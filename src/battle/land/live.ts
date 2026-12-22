@@ -25,8 +25,9 @@ import { GROUNDS, groundAt, type LandPlace } from './field';
 import { LandBattle, type Gate, type Hedge } from './sim';
 import { LAND, MOTION, type Kind } from './rules';
 import { calFor } from './shells';
+import { farther } from './nearer';
 import type { LandUnit } from './units';
-import type { Drill, MenBlock, MenOut, Round, Solid } from './drill';
+import type { Drill, Mark, MenBlock, MenOut, Round, Solid } from './drill';
 import { PIECES, openSteppe, ticketOf, type SetPiece, type Steppe } from './pieces';
 import { withSnipers } from './snipers';
 import { AFV_PER_DIV } from './wrecks';
@@ -96,6 +97,7 @@ export interface LiveDelta {
 
 /** Two points at one spot, facing one way. */
 const same = (a: Pt, b: Pt): boolean => a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
+const stood = (a: Pt, x: number, y: number, f: number): boolean => a[1] === x && a[2] === y && a[3] === f;
 
 const keyOf = (b: number, m: MenOut, fo: boolean): string => `${b}:${fo ? 'fo' : ''}${m.k}${m.j !== undefined ? `.${m.j}` : ''}`;
 
@@ -112,7 +114,45 @@ interface Kept {
   /** Not yet sent. */
   newAt: Pt[]; newCh: Ch[]; newS: number[];
   sentWho: boolean; sentD: boolean; sentMk: boolean; sentOut: number | undefined; sentTail: Pt | null;
+  /** The look he was last seen in (LiveKeeper.begin), and his marks as they last came, to tell a change with no text made. */
+  seen: number; mkSeen?: Mark[];
 }
+
+/** A man's change line: [t, pose, cover, aim x, aim y, hidden, buttoned], and aboard a lorry, with Men in lorries on, [..., her k, his seat, 1 while he gets down] (MenOut.sv), which older readers never read. */
+const chOf = (at: number, m: MenOut): Ch => {
+  const ch: Ch = [at, m.p, m.c, m.a ? r1(m.a[0]) : null, m.a ? r1(m.a[1]) : null, m.h ? 1 : 0, m.b ? 1 : 0];
+  if (m.sv) ch.push(...m.sv);
+  return ch;
+};
+/** Whether his change line would read as his last one but for its time (chOf's, term by term). */
+const sameCh = (ch: Ch, m: MenOut): boolean => {
+  if (ch[1] !== m.p || ch[2] !== m.c || ch[5] !== (m.h ? 1 : 0) || ch[6] !== (m.b ? 1 : 0)) return false;
+  if (m.a ? ch[3] !== r1(m.a[0]) || ch[4] !== r1(m.a[1]) : ch[3] !== null || ch[4] !== null) return false;
+  const sv = m.sv, n = sv ? sv.length : 0;
+  if (ch.length !== 7 + n) return false;
+  for (let i = 0; i < n; i++) if (ch[7 + i] !== sv![i]) return false;
+  return true;
+};
+/** Marks the same, term by term (never true where their text would differ). */
+const sameMarks = (a: Mark[], b: Mark[]): boolean => {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const p = a[i] as unknown[], q = b[i] as unknown[];
+    if (p.length !== q.length) return false;
+    for (let j = 0; j < p.length; j++) if (p[j] !== q[j]) return false;
+  }
+  return true;
+};
+/** Whether the line from a to p misses any of the points between by more than KEEP_M or KEEP_F. */
+const misses = (a: Pt, p: Pt, between: Pt[]): boolean => {
+  const a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3], span = p[0] - a0, dx = p[1] - a1, dy = p[2] - a2, df = turn(a3, p[3]);
+  for (let i = 0; i < between.length; i++) {
+    const q = between[i], u = span > 0 ? (q[0] - a0) / span : 0;
+    if (farther(q[1] - (a1 + dx * u), q[2] - (a2 + dy * u), KEEP_M)) return true;
+    if (Math.abs(turn(a3 + df * u, q[3])) > KEEP_F) return true;
+  }
+  return false;
+};
 
 /**
  * The recorder's track keeper, keeping what it has not yet sent. Its kept points are the recorder's own (the same line
@@ -122,59 +162,80 @@ export class LiveKeeper {
   private men = new Map<string, Kept>();
   private order: Kept[] = [];
 
-  see(t: number, b: number, m: MenOut, fo: boolean): void {
-    const key = keyOf(b, m, fo);
-    const p = [r2(t), r1(m.x), r1(m.y), r3(m.f)];
-    const ch: Ch = [r2(t), m.p, m.c, m.a ? r1(m.a[0]) : null, m.a ? r1(m.a[1]) : null, m.h ? 1 : 0, m.b ? 1 : 0];
-    // (aboard a lorry, with Men in lorries on: [..., her k, his seat, 1 while he gets down] (MenOut.sv), which older
-    // readers never read)
-    if (m.sv) ch.push(...m.sv);
-    let k = this.men.get(key);
+  /** Each block's tracks in the order its men were last listed (its spotters' apart): a man is nearly always where he stood in it the step before. */
+  private lists = new Map<number, Kept[]>();
+  /** The step being looked at (begin), as every man seen in it is stamped. */
+  private look = 0;
+  /** The track of the man last seen (block files it by his place in the list). */
+  private now?: Kept;
+
+  /** Opens one step's look: whoever is not seen before gone() has left. */
+  begin(): void { this.look++; }
+
+  /** One block's men as the drill lists them this step (fo: its spotters). */
+  block(t: number, b: number, men: MenOut[], fo: boolean): void {
+    const key = b * 2 + (fo ? 1 : 0);
+    let l = this.lists.get(key);
+    if (!l) this.lists.set(key, (l = []));
+    for (let i = 0; i < men.length; i++) {
+      const m = men[i], was = l[i];
+      this.see(t, b, m, fo, was !== undefined && was.who.k === m.k && was.who.j === m.j ? was : undefined);
+      l[i] = this.now!;
+    }
+    l.length = men.length;
+  }
+
+  /** One man, on his track where the caller has it at hand. Every man is looked at ten times a battle second, so nothing is made here for one who has not changed. */
+  see(t: number, b: number, m: MenOut, fo: boolean, k = this.men.get(keyOf(b, m, fo))): void {
+    const at = r2(t);
+    const x = r1(m.x), y = r1(m.y), f = r3(m.f);
     if (!k) {
+      const p = [at, x, y, f], ch = chOf(at, m);
       k = {
         n: this.order.length, who: { b, k: m.k, ...(m.j !== undefined ? { j: m.j } : {}), r: m.r, ...(fo ? { fo: 1 as const } : {}), ...(m.ml ? { ml: m.ml } : {}), ...(m.sw ? { sw: m.sw } : {}), ...(m.sn ? { sn: m.sn } : {}) },
-        last: p, pend: [], ch, shot: undefined, newAt: [p], newCh: [ch], newS: [], sentWho: false, sentD: false, sentMk: false, sentOut: undefined, sentTail: null,
+        last: p, pend: [], ch, shot: undefined, newAt: [p], newCh: [ch], newS: [], sentWho: false, sentD: false, sentMk: false, sentOut: undefined, sentTail: null, seen: this.look,
       };
-      this.men.set(key, k);
+      this.men.set(keyOf(b, m, fo), k);
       this.order.push(k);
     } else {
-      if (k.ch.length !== ch.length || k.ch.slice(1).some((v, i) => v !== ch[i + 1])) { k.ch = ch; k.newCh.push(ch); }
-      this.keep(k, p);
+      if (!sameCh(k.ch, m)) { k.ch = chOf(at, m); k.newCh.push(k.ch); }
+      // One who has stood still since his last kept point: only the time of his run's last point moves on (what keep
+      // comes to for him, with no point made).
+      const q = k.pend;
+      if (q.length === 2 && stood(q[1], x, y, f) && stood(q[0], x, y, f) && stood(k.last, x, y, f)) q[1][0] = at;
+      else this.keep(k, [at, x, y, f]);
     }
     if (m.s !== undefined && k.shot !== m.s) { k.shot = m.s; k.newS.push(m.s); }
     if (m.d !== undefined && k.d !== m.d) { k.d = m.d; k.sentD = false; }
-    if (m.mk) {
+    if (m.mk && !(k.mkSeen && sameMarks(k.mkSeen, m.mk))) {
+      k.mkSeen = m.mk;
       const mk = JSON.stringify(m.mk);
       if (mk !== k.mkKey) { k.mk = m.mk; k.mkKey = mk; k.sentMk = false; }
     }
     k.out = undefined;
+    k.seen = this.look;
+    this.now = k;
   }
 
   /** The recorder's line test: keep the previous point if the line from the last kept point to this one misses any point between. */
   private keep(k: Kept, p: Pt): void {
-    const a = k.last;
-    const off = (q: Pt): boolean => {
-      const span = p[0] - a[0];
-      const u = span > 0 ? (q[0] - a[0]) / span : 0;
-      const x = a[1] + (p[1] - a[1]) * u, y = a[2] + (p[2] - a[2]) * u, f = a[3] + turn(a[3], p[3]) * u;
-      return Math.hypot(q[1] - x, q[2] - y) > KEEP_M || Math.abs(turn(f, q[3])) > KEEP_F;
-    };
-    if (k.pend.some(off)) {
-      const q = k.pend[k.pend.length - 1];
+    const pend = k.pend;
+    if (pend.length && misses(k.last, p, pend)) {
+      const q = pend[pend.length - 1];
       k.last = q; k.newAt.push(q);
-      k.pend.length = 0;
+      pend.length = 0;
     }
     // A man standing still: of a run of points at one spot, only the run's first and last can miss a straight line by
     // the most (the miss grows evenly along the line, so it is largest at a run's ends), so the points between are let
     // go. The kept points are the recorder's still; the test no longer grows with the time he has stood there.
-    const n = k.pend.length;
-    if (n >= 2 && same(k.pend[n - 1], p) && same(k.pend[n - 2], p)) k.pend[n - 1] = p;
-    else k.pend.push(p);
+    const n = pend.length;
+    if (n >= 2 && same(pend[n - 1], p) && same(pend[n - 2], p)) pend[n - 1] = p;
+    else pend.push(p);
   }
 
   /** Men not seen this step: they left with their block (their last point kept, as the recorder does). */
-  gone(t: number, seen: Set<string>): void {
-    for (const [key, k] of this.men) if (!seen.has(key) && k.out === undefined) {
+  gone(t: number): void {
+    for (const k of this.order) if (k.seen !== this.look && k.out === undefined) {
       if (k.pend.length) { const q = k.pend[k.pend.length - 1]; k.last = q; k.newAt.push(q); k.pend.length = 0; }
       k.out = r2(t);
     }
@@ -192,7 +253,7 @@ export class LiveKeeper {
       // Where the scene has him last once this drain's kept points are in: its tail if that is later, else his last kept point.
       const shown = k.sentTail && k.sentTail[0] > k.last[0] ? k.sentTail : k.last;
       const tail = k.pend.length ? k.pend[k.pend.length - 1] : null;
-      if (tail && tail[0] > k.last[0] && !same(tail, shown)) { tails.push(k.n, tail[1], tail[2], tail[3]); k.sentTail = tail; }
+      if (tail && tail[0] > k.last[0] && !same(tail, shown)) { tails.push(k.n, tail[1], tail[2], tail[3]); k.sentTail = [...tail]; }
       const changed = !k.sentWho || k.newAt.length || k.newCh.length || k.newS.length || !k.sentD || !k.sentMk || k.out !== k.sentOut;
       if (!changed) continue;
       const d: TrackDelta = { n: k.n };
@@ -766,10 +827,10 @@ export class LiveBattle {
   private look(): void {
     const t = this.sim.t;
     const men = this.drill.view() as MenBlock[];
-    const seen = new Set<string>();
+    this.keeper.begin();
     for (const b of men) {
-      for (const m of b.men) { this.keeper.see(t, b.id, m, false); seen.add(keyOf(b.id, m, false)); }
-      for (const m of b.fo ?? []) { this.keeper.see(t, b.id, m, true); seen.add(keyOf(b.id, m, true)); }
+      this.keeper.block(t, b.id, b.men, false);
+      if (b.fo) this.keeper.block(t, b.id, b.fo, true);
       const last = this.phases.get(b.id);
       const now: [number, string, number | null, number | null] = [r2(t), b.ph, b.foWith ?? null, b.foOn ?? null];
       if (!last || last[1] !== now[1] || last[2] !== now[2] || last[3] !== now[3]) {
@@ -779,7 +840,7 @@ export class LiveBattle {
         this.phaseNew.set(b.id, ph);
       }
     }
-    this.keeper.gone(t, seen);
+    this.keeper.gone(t);
     // The drill keeps its rounds a short while only (data/battle/drill.json rounds.keep): taken every step, as the recorder does.
     for (const r of this.drill.rounds() as (Round & { n: number })[]) if (!this.seen.has(r.n)) { this.seen.add(r.n); this.roundsNew.push(r); }
     const v = this.sim.view();
