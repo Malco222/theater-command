@@ -438,6 +438,13 @@ namespace AirShow
 		/** (and the air seconds of fall it had left at (WantX, WantY) as it was last steered: kept, so that a hit waiting
 		 * for a bomb is weighed against each bomb without working its fall out again every frame) */
 		double LandLeft = 0.0;
+		/** (A bomb or a torpedo, for the eye only: nothing the fight counts reads these.) Which real one it is, its place
+		 * in Battle/AirBombs.h's Kinds (-1: none named), by the aircraft that let it go; its own number for the way it
+		 * rocks as the air takes its fins; and whether it was stowed nose up and leaves tail first (the He 111's and the
+		 * SM.79's). Drawn so with the row "flyBombLook" on. */
+		int Sort = -1;
+		double Sway = 0.0;
+		bool bTailFirst = false;
 	};
 
 	/** An aircraft's size and where its engines and gun stations are, in its own frame (X forward, Y right, Z up). */
@@ -1047,6 +1054,7 @@ namespace AirShow
 		int ShipWallSplashMost() const { return Gunners.WallSplashMost; }
 		double ShipWallPockMost() const { return Gunners.WallPockMost; }
 		double ShipFlakFarM = 2500.0;
+		double ShipFlakSpeckM = 5000.0; // (and past this as the kit's "ship_speck": one round puff, a speck against the sky; within ShipFlakFarM "ship_heavy". 22 December 2026: each of the three is seen to its own air_flak.<kind>.beyond_m, 14 km, where the air battle draws nothing else past 4)
 		double ApartM = 40.0 * 0.3048, ApartMost = 40.0, ApartLookS = 3.0, StragLookS = 8.0, StragAsideMost = 8.0, StragApartM = 60.0 * 0.3048;
 		double AsideLookS = 8.0, AsideMost = 8.0, AsideFloorM = 60.0, AsideApartM = 50.0 * 0.3048;
 		double PathSpan = 0.5, RollDamping = 0.7;

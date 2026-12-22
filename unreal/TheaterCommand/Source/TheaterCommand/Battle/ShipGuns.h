@@ -214,11 +214,29 @@ namespace ShipGuns
 		 * WallPockEyeM from the eye. Nothing here touches a plane's fate: kills are still only Kill's.
 		 */
 		bool bWall = false;
-		double WallRoundsMost = 12.0, WallBankS = 0.5;
-		int WallBurstsMost = 240;
-		double WallHangS = 25.0;
+		double WallRoundsMost = 14.0, WallBankS = 0.5;
+		int WallBurstsMost = 650;
+		double WallHangS = 50.0;
 		int WallStreamsMost = 96;
 		int WallSplashMost = 40;
+		/** (bWall, the heavier wall of 22 December 2026: Brian's Mac of 16 December showed some ten bursts in a view while
+		 * three hundred hung over the fleet, nearly all of them behind the planes and so behind the eye that follows
+		 * them.) A director laying the wall takes its lead between these of the true one: barrage fire is laid ahead of
+		 * the attackers, in the sky they must fly through, where before each burst fell 5 to 35 % short of its plane
+		 * (0.65 to 0.95). And a ship's fire is shown by how near the eye her director's plane is as well: within
+		 * WallEyePlaneM whole, up to three times as near, down to half as far. */
+		double WallLeadLo = 0.9, WallLeadHi = 1.35;
+		double WallEyePlaneM = 1200.0;
+		/** (bWall) Barrage fire: this share of the rounds laid on a plane on its run burst farther along its run, in the
+		 * sky between it and its ship that it has yet to fly through, up to WallAheadS of its flight ahead of where it
+		 * will be (never past its ship, never under WallAheadFloorM over the sea), scattered wider the farther ahead. A
+		 * burst hangs, so the attacker flies into a sky already full of them, and the eye that follows it sees them
+		 * ahead of it, where before they burst about and behind it and were left astern in a second or two. */
+		double WallAheadShare = 0.65, WallAheadS = 18.0, WallAheadFloorM = 80.0;
+		/** (bWall) Whom the batteries are laid on: of the planes on their runs, one within WallEyePickM of the eye is
+		 * taken as if it were nearer its ship (WallEyePickLeast of the way at the eye itself), so the ships that bear on
+		 * the planes the eye follows fire on them a little before the others they could have picked. The looks only. */
+		double WallEyePickM = 2500.0, WallEyePickLeast = 0.5;
 		double WallSplashS = 10.0;
 		double WallPockMost = 4.0, WallPockEyeM = 6000.0;
 		/** Where the eye is. */
@@ -295,6 +313,7 @@ namespace ShipGuns
 		 * their run at her and near her, and how near the eye she is. */
 		bool WallUp(const std::vector<Plane>& Planes) const;
 		double WallWeight(const Hull& H, const std::vector<Plane>& Planes) const;
+		double WallEyePick(const Plane& P) const; // (bWall: how much before the others a plane on its run near the eye is picked)
 		/** (bWall) The share of each ship's due rounds shown (0 to 1), each by her weight, so that the shares of all of them
 		 * come to WallRoundsMost a second: the heaviest first, the rest thinned evenly. */
 		static std::map<int, double> WallShares(const std::map<int, double>& Rate, const std::map<int, double>& Weight, double Most);

@@ -2724,3 +2724,81 @@ with what they send (nothing of it is in any recording today, so every golden st
    Release2Ship.cpp; M_AirPaint. Look for: the same three views as Brian's pictures, the shaded sides olive with their
    star and number readable, the bellies over the deck as before, the sunlit sides as before; over the sea under cloud
    the sides darker and bluer; at night as before.
+
+103. **Bombs as the real ones were** (release 2, 22 December 2026; Brian, 16 December, with a wartime photograph of a
+   B-17 letting go a tight string of ten finned bombs level from her open bay: "make the bombs look realistic"; the
+   Battle rules card's row `flyBombLook`, on in Release2Ship.cpp, `-TheaterAirBombLook` / `-TheaterAirNoBombLook`). What
+   was wrong: every bomb was one plain six-sided grey rod, 2 m by 0.4, and every torpedo one 5.5 m by 0.56
+   (`BombCopies`, AS2); the Mac's stills of 16 December showed them as grey bars close under the B-17s. How they left
+   was already right and is not touched: `Show::Bays` lets one go every 0.15 s from its station in two rows under the
+   open doors, moving as the aircraft moves, and the scene stands each along its velocity, so a stick leaves level in a
+   tight string and noses over as its fall steepens, which is the photograph. With the row on each is the real bomb or
+   torpedo its aircraft carried, built to its own size and paint in plain C++ (Battle/AirBombs.h, no engine in it, so
+   the cloud measures and Blender renders the very shapes the game draws): the US AN-M64 500 lb (1.50 m by 0.36 m, box
+   fin 0.48 m across, olive drab with yellow bands at the nose, the centre of gravity and the rear of the body) and
+   AN-M65 1,000 lb; the German SC 250 and SC 500 (field grey, a yellow stripe along the tail cone, strutted fins); the
+   British 500 and 1,000 lb MC (dark green, red and light green nose bands, the drum tail); the Japanese navy's Type 99
+   No. 25 and No. 80 (grey, green nose, braced fins); the Soviet FAB-100; an Italian 250 kg and a plain one for every
+   other country (ringed fins); and the US Mark 13, the Japanese Type 91 with its wooden tail plates, and an 18 in
+   torpedo. Sizes of the US, German, British and Japanese bombs from the ordnance pages read on 16 December (the
+   header names them); the German and Soviet paints, the Italian bomb and the torpedoes' figures from memory, for the
+   historian to check. One look for the whole war (paint never by the year). Which one: `AirBombs::LoadFor`, by the
+   aircraft's model (a B-17 the 500 lb, a Dauntless the 1,000 lb, a Lancaster the British 1,000 lb, an He 111 the SC
+   250, a Stuka the SC 500, a Val the 250 kg, a Kate the 800 kg or her torpedo), else by her country; the flight core
+   writes it on the bomb as it leaves (`Thing::Sort`, with `Sway`, its own number, and `bTailFirst`), plain data that
+   nothing the fight counts reads: the bomb's size, which decides its blast, its fall, its hit and the tally are as
+   they were, and Bremen's, Oahu's and Midway's tracks are the same to the byte with the change as without. Two shapes
+   each: a fine one of 300 to 510 triangles (twelve sides, the bands, lugs, nose fuze and its vane, fin struts) within
+   150 m of the eye through the 55 degree lens (a narrower lens carries it as much farther as it enlarges;
+   `-TheaterAirBombNearM=`), and a lighter one of 88 to 148 past it, the same length and width so the change does not
+   jump. Each is an instanced copy of its kind's mesh as the rod was (`BombCopiesOf`, kept in `PlaneStills` as
+   `bomb|<name>|near` and `|far`, on the plain ink, with its place a frame before), the raid's kinds made ready under
+   the opening's black (`WarmShapes`). As the air takes its fins each rocks 4 to 8 degrees about its fall and steadies
+   within two seconds, each bomb of a stick out of step with the next (`AirBombs::Sway`); a torpedo barely; the He
+   111's and the SM.79's, stowed nose up, leave tail first and swing over in about a second. Cost: a whole group of 48
+   B-17s' sticks in the air at once is 576 copies, at most 85,000 triangles were all of them the lighter shape, less
+   than one fine B-17; no new material. Off: every bomb the rod's copy, to the byte. Cloud tests:
+   Tools/air_show/air_bombs_test.cpp (271 checks: every shape against its drawing, whole, facing out, light enough;
+   which each aircraft lets go; the rocking; the game's side from its source) and air_bombs_fly_test.cpp (Bremen, Oahu
+   and Midway through the flight core: B17 the us-500, B5N the jp-800 and jp-91, D3A the jp-250, SBD the us-1000, TBD
+   the us-mk13). Pictures: Tools/bomb_look.py (Blender; a B-17 with her stick of twelve as the core lays it, the old
+   rod beside the new bomb, every kind in a row). Unreal-only: AirBattle.cpp (AirRowsRead, BombCopiesOf, WarmShapes,
+   Draw's bomb case), AirBattle.h, AirBattleState.h, LandLive.cpp, Release2Ship.cpp. Not yet: the bombs racked inside
+   the finer B-17's open bay are still her file's own plain ones. Look for: beside and under a B-17 on her run, olive
+   bombs with box fins and yellow bands leaving level one after another, rocking and steadying; a Stuka's single bomb;
+   a Kate's torpedo with its wooden tail; far sticks as dark specks as before; frame times against the off run.
+
+104. **The ships' wall, seen and flown into** (release 2, 22 December 2026; Brian's "tons of anti aircraft gun flak
+   like real like" again, after his Mac of 16 December showed 8 to 15 black bursts in a view and
+   `-TheaterAirShipFlakMost=24,480,160,80` changed nothing). Inside the row `flyShipFlak` (item 98): no new row, and
+   with the row off every scene and test is as before, to the byte. What was wrong, measured in the cloud
+   (Tools/air_show/air_flak_picture.cpp, a rough painter of the kit's pieces from the chase eye or a ship's deck):
+   (a) the air battle draws nothing farther than `air.draw_beyond_m`, 4 km, from the eye, so on the run in the barrage
+   over the fleet was not drawn at all; (b) a burst was dark for 9 s, pulled into a streak by `stretch_mps` 6, and
+   gone by 25 s; (c) the director's lead was 0.65 to 0.95 of the shell's flight, so the bursts went off astern of the
+   aircraft (on average 112 m astern over Midway) and the eye that follows her never saw them; (d) the fire shown was
+   shared by how near the eye each ship is, not the planes she fires at. Now: a ship's burst has three forms by how
+   far it is from the eye, `ship_heavy`, `heavy_far` past `ShipFlakFarM` 2.5 km and `ship_speck` past
+   `ShipFlakSpeckM` 5 km (AirShow.cpp; battle-fx-air-shipflak.json), each drawn out to its own
+   `air_flak.<kind>.beyond_m`, 14 km (TheaterFxCore: `Bit::OwnBeyond`, read where a burst is laid; a kind without
+   one is drawn as before), blacker, stretching 2.2 m/s, dark 12 to 17 s and hanging to 50 s
+   (`linger.flak.by.<kind>`); the wall's bounds `WallRoundsMost` 14, `WallBurstsMost` 650, `WallHangS` 50 (11.7 a
+   second sustained); barrage fire, the director's lead `WallLeadLo` 0.9 to `WallLeadHi` 1.35 and `WallAheadShare`
+   0.65 of the rounds laid on a plane on its run bursting up to `WallAheadS` 18 s of its flight farther along the
+   run (never past its ship, never under `WallAheadFloorM` 80 m), scattered wider the farther ahead; a ship's fire
+   shown by how near the eye the plane she is laid on is (`WallEyePlaneM` 1,200 m); and of the planes on their runs
+   a director or a light gun's crew could pick, one within `WallEyePickM` 2,500 m of the eye is taken as if nearer
+   (`WallEyePickLeast` 0.5). The looks only, as before: the ships' gunnery has its own dice and who falls is the
+   battle's. Measured (the chase eye on a group through its attack, the bursts of the last 9 s within 1 km of the
+   eye, 16 December's against now): Midway 7 and 29, 1 and 26, 4 and 14, 41 and 43, 9 and 16; Oahu 13 and 188, 17 and
+   68, 42 and 86, 29 and 61, 21 and 48; bursts hanging at most 200 and 364, 174 and 502; the bursts on average 11 m
+   ahead of the nearest aircraft where they were 112 m astern. The pieces: a heavy burst is 17, `ship_heavy` 11,
+   `heavy_far` 8, `ship_speck` 4, so the wall's sustained fire hanging 50 s (585 bursts) holds 976 pieces where the
+   four a second of before the row held 1,072 (fx_air_ten part E), and the room asked for at the painter's nine
+   moments stays under 3,000 where 16 December's passed it (Midway 2,314 at most against 3,198; Oahu 2,931 against
+   3,304). Tests: air_ship_flak_test (barrage: on average 252 m ahead against the old aim's 89 m astern; of two planes
+   as near a ship the watched one is fired on), fx_air_ten part E (seen at 9 km, not past the reach; the pieces; the
+   room). Not seen on the Mac yet. Look for (`-TheaterAirBattle=midway-fleet`, then `oahu`; follow a dive or torpedo
+   squadron in): from 8 to 10 km out a field of black specks over the fleet that thickens as she closes; bursts
+   opening ahead of the squadron and passed through, old ones paling behind; frame times against
+   `-TheaterAirNoShipFlak`. To judge more or less fire: `-TheaterAirShipFlakMost=20,1000,160,80`.

@@ -647,5 +647,24 @@ else
   STATUS=1
 fi
 "$OUT/air_radio_test" --source "$SRC" || STATUS=1
+# ---- Bombs as the real ones were (release 2, 22 December 2026; Brian, with a wartime photograph of a B-17 letting go her
+# stick: "make the bombs look realistic"; the Battle rules card's flyBombLook, Battle/AirBombs.h, AIR-SCENE.md item 103).
+# air_bombs_test: every real bomb's and torpedo's two shapes measured against its maker's drawing (length, body, tail),
+# whole and facing out, light enough to draw, which each aircraft lets go, how one rocks as it leaves, and the game's
+# side from its source. air_bombs_fly_test: Bremen, Oahu and Midway through the flight core, every bomb and torpedo let
+# go naming its own aircraft's kind, and its size (which decides its blast) as before. Built with clang++ too where it
+# is (the Mac's compiler, -Wshadow -Werror). ----
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" "$HERE/air_bombs_test.cpp" -o "$OUT/air_bombs_test"
+"$OUT/air_bombs_test" --source "$SRC" > "$OUT/air_bombs_test.txt" && tail -1 "$OUT/air_bombs_test.txt" || { grep "FAIL" "$OUT/air_bombs_test.txt" || true; STATUS=1; }
+if command -v clang++ > /dev/null 2>&1; then
+  clang++ ${AIR_SHOW_FLAGS:-} -std=c++20 -O1 -Wall -Wextra -Wshadow -Werror -I"$SRC" "$HERE/air_bombs_test.cpp" -o "$OUT/air_bombs_test_clang" \
+    && "$OUT/air_bombs_test_clang" > /dev/null && echo "pass: air_bombs_test and Battle/AirBombs.h build and pass with clang++ -Wshadow -Werror" || { echo "FAIL: air_bombs_test with clang++"; STATUS=1; }
+fi
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_bombs_fly_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_bombs_fly_test"
+"$OUT/air_bombs_fly_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 20 us-500 | tail -1 || STATUS=1
+"$OUT/air_bombs_fly_test" "$ROOT/Content/Data/AirBattles/oahu.json" 20 jp-800 jp-250 jp-91 | tail -1 || STATUS=1
+"$OUT/air_bombs_fly_test" "$ROOT/Content/Data/AirBattles/midway-fleet.json" 20 us-1000 us-mk13 | tail -1 || STATUS=1
 echo "tracks in $OUT"
 exit $STATUS
