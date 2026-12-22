@@ -296,7 +296,8 @@ export interface AshoreSaid {
  *
  * With 'The enemy under your fog' on (release 2) it is on what his staff would reckon with (`playersEye`), and it says
  * how much of the enemy's ground within reach he can see. A staff that sees less than half of it promises nothing in
- * green. `told`: the reports he has not checked, which count here as they do on his attack card. Corps of his side
+ * green. `told`: the reports he has not checked, which count here as they do on his attack card; where the call turns
+ * on them the line says what it would be without them. Corps of his side
  * near the beach with enemy ground between are named and not counted: Italy's card for Dalmatia (October 1942) promised
  * "about 14 divisions there", 12 of them Hungary's, Germany's and Bulgaria's beyond Yugoslavia's army, and the two that
  * landed were gone in a month.
@@ -306,7 +307,8 @@ export function ashoreSays(g: Game, cs: Corps[], to: Region, viewer: string | nu
   if (!S || !cs.length) return null;
   const fog = fogOn(g, viewer);
   const eye = playersEye(g, viewer, to, told);
-  const R = reckon(g, cs[0].nat, to, cs, 0, fog && !eye ? knownTo(g, viewer) : undefined, undefined, undefined, eye);
+  const on = (e: PlayersEye | null): Reckoning | null => reckon(g, cs[0].nat, to, cs, 0, fog && !eye ? knownTo(g, viewer) : undefined, undefined, undefined, e);
+  const R = on(eye);
   if (!R) return null;
   const months = ['no', 'one', 'two', 'three', 'four', 'five', 'six'][S.months] ?? String(S.months);
   const head = `${months.charAt(0).toUpperCase()}${months.slice(1)} months on`;
@@ -320,14 +322,18 @@ export function ashoreSays(g: Game, cs: Corps[], to: Region, viewer: string | nu
   const n = (x: number): string => { const k = count(x); return `${k} division${k === 1 ? '' : 's'}`; };
   if (R.theirs <= 0 && dark > 0) return { head, line: `No enemy army you know of can reach ${to.name} by land within ${months} months, but ${sees}.${blind ? look : ''}`, tone: blind ? 'even' : 'holds', chance: 1, divs: { ours: count(R.divs.ours), theirs: 0 } };
   if (R.theirs <= 0) return { head, line: `No enemy army can reach ${to.name} by land within ${months} months${reports}.`, tone: 'holds', chance: 1, divs: { ours: count(R.divs.ours), theirs: 0 } };
-  const call = R.chance >= S.sure ? 'holds' : R.chance >= S.even ? 'even' : 'lost';
+  const calls = (chance: number): 'holds' | 'even' | 'lost' => (chance >= S.sure ? 'holds' : chance >= S.even ? 'even' : 'lost');
+  const call = calls(R.chance);
   const says = call === 'holds' ? 'Your staff would expect to hold it.' : call === 'even' ? 'Your staff calls it an even thing.' : 'Your staff would not expect this force to be still ashore by then.';
   const tone = call === 'holds' && blind ? 'even' : call;
   // The corps of his side that the map shows him near the beach and that cannot come: said where they are half as many as the force, or more.
   const apart = R.apart ?? 0;
   const between = Math.round(apart) >= 1 && apart * 2 >= R.divs.ours ? ` Another ${count(apart) === 1 ? 'division of your side is' : `${n(apart)} of your side are`} near, but with enemy ground between.` : '';
+  // Where the call would be a better one without the reports he has not checked, it says so, as his attack card does.
+  const bare = call !== 'holds' && eye?.told.length ? calls(on({ ...eye, told: [] })?.chance ?? 0) : call;
+  const turns = bare === call ? '' : ` It turns on a report not yet checked: if that is false, your staff would ${bare === 'holds' ? 'expect to hold it' : 'call it an even thing'}.`;
   const guess = sees ? ` That is ${land?.seen ? 'partly ' : ''}a guess: ${sees}.${blind ? look : ''}` : '';
-  const said: AshoreSaid = { head, line: `Within ${months} months the enemy can bring about ${n(R.divs.theirs)} against ${to.name}${dark > 0 ? '' : reports}; you would have about ${n(R.divs.ours)} there.${between} ${says}${guess}`, tone, chance: R.chance, divs: { ours: count(R.divs.ours), theirs: count(R.divs.theirs) } };
+  const said: AshoreSaid = { head, line: `Within ${months} months the enemy can bring about ${n(R.divs.theirs)} against ${to.name}${dark > 0 ? '' : reports}; you would have about ${n(R.divs.ours)} there.${between} ${says}${turns}${guess}`, tone, chance: R.chance, divs: { ours: count(R.divs.ours), theirs: count(R.divs.theirs) } };
   if (tone === 'lost') {
     said.warn = {
       head: 'Ashore, then outnumbered',
