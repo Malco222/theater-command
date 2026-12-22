@@ -4792,7 +4792,8 @@ function landingPlan(ids: number[], to: number) {
     if (holdNow && !holdNow.open && !holdNow.island) warns.push({ tone: 'red', head: 'Ashore, then cut off', text: `The force can land, but the enemy can close the ${seaBehind} behind it and the troops would be cut off from their supplies.`, also: `And a force that did get ashore could be cut off: the enemy can close the ${seaBehind} behind it.` });
     // (Version 83.1, ruling 134(d).) The test of strength's own head, in the rules' words: red, third in the order,
     // after the fight's own and ASHORE, THEN CUT OFF. The order to sail stays his.
-    const said = ashoreSays(s, cs, s.regions[to]);
+    // (Release 2) The reports he has not checked count here as they do on the attack card (spyreport.ts).
+    const said = ashoreSays(s, cs, s.regions[to], s.human, ghostsOf(s, s.human));
     if (said?.warn) warns.push({ tone: 'red', head: said.warn.head, text: said.warn.text, also: said.warn.also });
     if (!p.surprise && !p.air && lossAtSea >= 25) warns.push({ tone: 'amber', head: 'A costly crossing', text: `About ${lossAtSea}% of the force would be lost at sea before it lands.`, also: `And about ${lossAtSea}% of the force would be lost at sea before it lands.` });
     if (holdNow && !holdNow.open && holdNow.island) warns.push({ tone: 'amber', head: 'Ashore, but on its own', text: `The force can take ${place}, but the enemy can close the ${seaBehind} behind it. Cut off, it can hold out for about ${months} months on what it carries.`, also: `And a force that took ${place} would be on its own: the enemy can close the ${seaBehind} behind it, and cut off it can hold out for about ${months} months on what it carries.` });
