@@ -465,10 +465,20 @@ describe('after the playtest\'s wars on the built goals (22 December 2026)', () 
     expect(p.sections.map((s) => s.text.split('\n').at(-1))).toEqual(['Won.', 'Lost: its time ran out, or the country fell.']);
   }, 240000);
 
-  it('a country that falls with nothing won gets no such card', () => {
+  // (22 December 2026: a fall with nothing won was told only by a strip under the map that leaves in twelve seconds.)
+  it('a country that falls with nothing won gets no such card, but the rules\' own card of its fall, closed with how its campaigns ended', () => {
     const { out } = fallOfPoland(999, 999);
     expect(out.fallen).toBe('POL');
     expect(out.announce.some((a) => a.title === 'WON BEFORE THE FALL')).toBe(false);
+    const card = out.announce[0];
+    expect(card.title, out.announce.map((a) => a.title).join(' | ')).toMatch(/^POLAND (HAS FALLEN|IS ANNEXED|IS OUT OF THE WAR)$/);
+    expect(card.text).toMatch(/^Poland .+ None of your campaigns was won: Through September \(lost\) and Longer than five weeks \(lost\)\.$/);
+    expect(card.kicker).toMatch(/^(Eliminated|Annexed|Out of the war) \u00B7 [A-Z][a-z]+ 19\d\d$/);
+    expect(card.more).toMatch(/^Poland can come back\. .+ and you are given it back to lead\.$|^Poland will not return\. |^The war goes on without you\.$/);
+    expect(card.facts?.map((f) => f.label)).toEqual([expect.stringMatching(/^(Fell to|Annexed by)$/), 'Home provinces', 'Week of the war']);
+    expect(card).toMatchObject({ nat: 'POL', good: false, ending: true });
+    // (one card of the fall, and it is the player's own)
+    expect(out.announce.filter((a) => /POLAND/.test(a.title))).toHaveLength(1);
     expect(page().headline).toBe('Nothing left to win');
   }, 240000);
 });

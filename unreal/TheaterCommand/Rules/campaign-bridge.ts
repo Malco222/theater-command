@@ -2369,6 +2369,15 @@ function wonBeforeFall(s: Game, nat: string, back: string): { nat: string; title
   };
 }
 
+/** How a fallen country's campaigns ended, none of them won, in one sentence for the card of its fall; '' where it had none. */
+function campaignsEnded(s: Game, nat: string): string {
+  try {
+    const end: Record<GoalState, string> = { won: 'won', lost: 'lost', out: 'not in play', open: 'not decided' };
+    const goals = GOAL_KEYS.flatMap((key) => { const goal = goalOf(s, nat, key); return goal ? [`${goal.title} (${end[goalState(s, key)]})`] : []; });
+    return goals.length ? `None of your campaigns was won: ${listNames(goals)}.` : '';
+  } catch { return ''; }
+}
+
 /** Opens the player's month once the others have had theirs. Returns the nation that fell, if the player's did. */
 function arrive(s: Game): string | null {
   if (s.human) judgeGoals(s, s.human);
@@ -4410,8 +4419,22 @@ function endMonth() {
   // fell that same month and was never told. Poland, whose campaigns are won by going down late, the same.) The country
   // has fallen with campaigns of its own won, this month or before: one card says which, with how it can come back.
   if (fallen) {
-    const card = wonBeforeFall(s, fallen, told.find((c) => c.nat === fallen && c.kind === 'fell')?.more ?? '');
+    const fell = told.find((c) => c.nat === fallen && c.kind === 'fell');
+    const card = wonBeforeFall(s, fallen, fell?.more ?? '');
     if (card) announce.unshift({ ...card, region: capitalOfNat(fallen) });
+    // (22 December 2026.) A country that fell with no campaign won was told of it by a strip under the map that leaves
+    // in twelve seconds, and by nothing else: the end of a player's war deserves its card. It is the rules' own card of
+    // the fall, the one every other country's fall is told by (who took it, in which week, whether it can come back),
+    // closed with how his campaigns ended. Where the roll has no entry to read, the plain words stand.
+    else {
+      const name = s.nations[fallen] ? theName(s, fallen) : fallen;
+      announce.unshift({
+        nat: fallen, title: (fell?.title ?? theWords(`${upFirst(name)} has fallen`)).toUpperCase(),
+        text: [fell?.text ?? said(fallen) ?? '', campaignsEnded(s, fallen)].filter((x) => x).join(' '),
+        more: fell?.more || 'The war goes on without you.', kicker: fell?.kicker ?? 'Your country', facts: fell?.facts ?? [],
+        region: fell && fell.region >= 0 ? fell.region : capitalOfNat(fallen), good: false, ending: true,
+      });
+    }
   }
   // The newsreel: the month's few great stories, each with the place to show while it is told. A quiet month has none.
   const short = (t: string, most = 230): string => (t.length <= most ? t : `${t.slice(0, t.lastIndexOf('.', most) + 1) || `${t.slice(0, most)}...`}`);
