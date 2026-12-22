@@ -231,6 +231,13 @@ describe('the 3D game\'s lines', () => {
     expect(pc).toContain('SetLessonPageOpen(bArsenalOpen || (IsBuildDoorStyle() && IsHomeFrontOpen()))');
     expect(pc).toContain('(IsHomeFrontOpen() ? 16u : 0u)');
   });
+  it('the picture steps\' notebook is one with the ten and their closing note done, and the step player knows its presses', () => {
+    const kept = JSON.parse(readFileSync(new URL('../unreal/TheaterCommand/Tools/field_notes/guide-notebook.json', import.meta.url), 'utf8'));
+    expect(readNotebook(kept).done).toEqual([...TEN, CLOSING.id]);
+    const player = read('Campaign/CampaignStepPlayer.cpp');
+    for (const verb of ['guide', 'note']) expect(player).toContain(`Verb == TEXT("${verb}")`);
+    expect(player).toContain('Page == TEXT("lessons")');
+  });
   it('How to play has goals, spies and towns on their own, and keeps the switched sentences beside their sections', () => {
     const page = pc.slice(pc.indexOf('::OpenHowToPlay()'), pc.indexOf('::CloseDocument()'));
     const order = ['WHAT WINNING MEANS', 'MOVING AND ATTACKING', 'WAR AND PEACE', 'YOUR SPIES', 'THE FOG OF WAR AND THE LAST ACT', 'YOUR TOWNS', 'OIL AND SUPPLIES', 'FINDING YOUR WAY ABOUT'].map((h) => page.indexOf(`TEXT("${h}")`));

@@ -7,7 +7,7 @@
 # key a note names against LandBattleScreen.cpp's OnKeyDown, and every screen word it names against the screen. With
 # them, release 2's chief of staff's whisper (Battle/StaffWhisper, Content/Data/Battle/staff-whispers.json: its words,
 # its keys, its desk) and the practice battle's STAFF NOTES FROM THE FIRST (the notebook from the first note again, the
-# front door's card read from CampaignHUD.cpp, the rows off in Release2Ship.cpp).
+# front door's card read from CampaignHUD.cpp, the rows on in Release2Ship.cpp).
 # Usage: Tools/field_notes/run.sh
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
