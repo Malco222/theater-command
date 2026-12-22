@@ -278,7 +278,7 @@ int main(int Argc, char** Argv)
 				&& Count(Minis, "bPlaneShade") == 4,
 			"the miniatures darken an aircraft's paint by its file's shade only behind their flag (off unless the air battle sets it), as AirLooks::ShadeKept does");
 		Check(AirLooks::ShadeStrengthMost == 1.5 && AirLooks::ShadeLeast == 0.2, "the miniatures' own numbers are ShadeKept's (1.5 and 0.2)");
-		Check(Count(Minis, "+ (bPlaneShade && Raw->bAircraft && Raw->Worn.Num() > 0 ? FString::Printf(TEXT(\"|shade%d\"), FMath::RoundToInt(PlaneShadeBy * 100.0f)) : FString());") == 1
+		Check(Count(Minis, "+ (bPlaneShade && Raw->bAircraft && Raw->Worn.Num() > 0 ? FString::Printf(TEXT(\"|shade%d\"), FMath::RoundToInt(PlaneShadeBy * 100.0f)) : FString())") == 1
 				&& Count(Battle, "const bool bShade = State && State->PlaneShadeOn == 1;") == 1
 				&& Count(Battle, "+ (bShade ? FString::Printf(TEXT(\"|shade%d\"), FMath::RoundToInt(State->PlaneShadeStrength * 100.0)) : FString());") == 1,
 			"a shaded shape is kept under a key of its own, by the miniatures and by the battle: a battle with the row off draws what it drew");
