@@ -4,7 +4,7 @@
 // same war the unsaved one would have.
 
 import { Rng } from '../core/rng';
-import { atWar, capitalDistances, computeSupply, createGame, openTheatres, wreckBump } from './game';
+import { atWar, capitalDistances, computeSupply, createGame, openTheatres, sameSources, wreckBump } from './game';
 import { seat } from './commanders';
 import { FIELDS } from './research';
 import { newStories } from './stories';
@@ -381,7 +381,11 @@ function readSave(text: string, promote: boolean): Game | null {
   for (const k of Object.keys(g.flags)) if (k.startsWith('stores:')) { if (stores.has(k)) g.flags[k] = stores.get(k)!; else delete g.flags[k]; }
   g.corps.forEach((c, i) => { c.supplied = fed[i]; });
   // On a map that has grown since, the saved picture is a region short: it is drawn afresh the first time it is asked for.
-  if (!grown) for (const [k, v] of Object.entries((d.supply ?? {}) as Record<string, string>)) g.supply[k] = Uint8Array.from(v, (ch) => (ch === '2' ? 2 : ch === '1' ? 1 : 0));
+  if (!grown) for (const [k, v] of Object.entries((d.supply ?? {}) as Record<string, string>)) {
+    const pic = Uint8Array.from(v, (ch) => (ch === '2' ? 2 : ch === '1' ? 1 : 0));
+    sameSources(g.supply[k], pic);
+    g.supply[k] = pic;
+  }
   // The railheads are counted from the picture as it stood.
   resetRailheads(g);
   g.supplyDirty = grown || !!d.dirty;

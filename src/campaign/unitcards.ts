@@ -15,12 +15,12 @@
 // off: the fields they set (Build vet, vetXp, vetMen, vetLost, rush, rushPaid; Corps cadreAt, refill) are never set then.
 
 import data from '../../data/campaign/unitcards.json';
-import { EASTERN, headline, onPortStores, weather } from './game';
+import { EASTERN, headline, onPortStores, onStores, weather } from './game';
 import { BUDGET, budgeted, canRaiseKind, corpsCost, corpsList, needsOf, orderCorps, raiseSite, specOf } from './economy';
 import { byHand } from './depth';
 import { drawMen, menLeft, returnMen } from './manpower';
 import { RETRAINED, atHome, drafted, grade, inLine, noteCorps, raisedXp } from './stories';
-import { inPocket, shutIn } from './siege';
+import { shutIn } from './siege';
 import { ownShare } from './drawn';
 import { isTeam } from './teams';
 import { campXp } from './buildings';
@@ -77,7 +77,7 @@ export function setRefill(g: Game, on: boolean): boolean {
 const mine = (g: Game, nat: string): boolean => budgeted(g) && nat === g.human && !!g.nations[nat]?.alive && byHand(g, nat, 'build');
 
 /** True where its own supply line reaches a corps: what the drafts need (game.ts, the month's drafts). */
-export const draftsReach = (g: Game, c: Corps): boolean => c.supplied && !onPortStores(g, c) && !shutIn(g, c) && !inPocket(g, c);
+export const draftsReach = (g: Game, c: Corps): boolean => c.supplied && !onPortStores(g, c) && !shutIn(g, c) && !onStores(g, c);
 
 // ---- Veteran cadres ---------------------------------------------------------------------------------------------
 

@@ -368,7 +368,7 @@ function hungryLine(s: Game, region: number): string {
     if (!s.human || !r || !s.nations[s.human].atWar.length) return '';
     ensureSupply(s);
     if (!storesEnd(s, s.human, r)) return '';
-    return `No supplies would reach you at ${r.name}: on this ground lorries carry them ${numberWord(CUTOFF.road)} provinces past the last railway or port, and a depot cut off from home feeds only the ${numberWord(CUTOFF.depot)} provinces round it.`;
+    return `No supplies would reach you at ${r.name}: on this ground lorries carry them ${numberWord(CUTOFF.road)} provinces past the last railway or port, and a depot no ship reaches feeds only its own country's ground and ${CUTOFF.depot === 1 ? 'one province' : `${numberWord(CUTOFF.depot)} provinces`} past the border, while its stores last.`;
   } catch { return ''; }
 }
 /** What taking a place is worth, and that no supplies would follow, where they would not: the card's own line. */
@@ -2239,23 +2239,24 @@ function seaFightsSince(s: Game, since: number): { zones: number[]; notes: strin
     for (const r of fresh) {
       const sides = [...r.att, ...r.def];
       if (!sides.some((x) => ours(x.nat))) continue;
-      const said: string[] = [];
+      // (Two fleets of one country in a fight are one sentence.)
+      const said = new Map<string, Record<string, number>>();
       sides.forEach((side, i) => {
-        const parts: string[] = [];
         for (const cls of ['bb', 'cv', 'ca', 'dd', 'ss']) {
           const n = (side.sunk as unknown as Record<string, number>)[cls] ?? 0;
           if (n <= 0) continue;
           // (Brian's memorial card) The battleships and carriers lost, by name, with their crews and the men lost (the rules' 'hulls').
           const ships = cls === 'bb' || cls === 'cv' ? (side.hulls ?? []).filter((h) => h.cls === cls) : [];
           sunk.push({ zone: r.zone, nat: side.nat, cls, n, ...(ships.length ? { ships } : {}) });
-          parts.push(`${n} ${SHIP_WORD[cls][n === 1 ? 0 : 1]}`);
+          if (!said.has(side.nat)) said.set(side.nat, {});
+          const all = said.get(side.nat)!;
+          all[cls] = (all[cls] ?? 0) + n;
         }
-        if (parts.length) said.push(`${adj(side.nat)} ships sunk: ${parts.join(', ')}.`);
         const big = ['bb', 'cv', 'ca'].find((cls) => ((side.sunk as unknown as Record<string, number>)[cls] ?? 0) > 0);
         const who = nats.indexOf(side.nat);
         if (big && who >= 0) s.flags[`wreck:${r.id}:${i}`] = ((r.turn * 100 + who) * 10 + (big === 'bb' ? 1 : big === 'cv' ? 2 : 3)) * 1000 + r.zone;
       });
-      if (said.length) lostIn.set(r.id, said.join(' '));
+      if (said.size) lostIn.set(r.id, [...said].map(([nat, all]) => `${adj(nat)} ships sunk: ${['bb', 'cv', 'ca', 'dd', 'ss'].filter((cls) => all[cls]).map((cls) => `${all[cls]} ${SHIP_WORD[cls][all[cls] === 1 ? 0 : 1]}`).join(', ')}.`).join(' '));
     }
   } catch { /* a fight whose losses cannot be read is told without them */ }
   return {
@@ -7132,7 +7133,10 @@ function repairsPage(s: Game): Page | null {
   const lost = plan.towns.reduce((t, x) => t + x.lost, 0);
   const rows: PageRow[] = plan.towns.map((t) => ({
     nat: '', title: `${t.town}  \u00B7  ${t.pct}% IN RUINS${t.hit ? '  \u00B7  HIT THIS MONTH' : ''}`,
-    lines: [`It pays ${moneyWords(t.lost)} a month less.  \u00B7  Repair ${moneyWords(t.cost)}, done at once.  \u00B7  Pays for itself in ${monthsWords(t.months)}.`, ...(t.why && !t.poor ? [t.why] : [])],
+    // (A small town's damage can cost next to nothing: then the months it would take to pay back are no help to anyone.)
+    lines: [shown(t.lost) > 0
+      ? `It pays ${moneyWords(t.lost)} a month less.  \u00B7  Repair ${moneyWords(t.cost)}, done at once.  \u00B7  Pays for itself in ${monthsWords(t.months)}.`
+      : `The damage hardly touches what it pays.  \u00B7  Repair ${moneyWords(t.cost)}, done at once.`, ...(t.why && !t.poor ? [t.why] : [])],
     buttons: [
       { label: `REPAIR \u00B7 ${moneyWords(t.cost)}`, act: `repair:${t.region}`, ok: up && t.why === null, tip: !up ? 'It is not your month.' : t.why ?? 'The town pays in full again from this month.' },
       { label: 'GO THERE', act: `goto:region:${t.region}`, ok: true, tip: 'Looks at the place on the map.' },
