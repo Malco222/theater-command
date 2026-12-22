@@ -51,7 +51,7 @@
 
 import { setTeams, TEAMS_RELEASE, teamsOn } from '../../../src/campaign/teams';
 import { setTeamFire, teamFireOn } from '../../../src/campaign/teamfire';
-import { DEFENCE, allied, atWar, bloc, collapseScore, createGame, ensureSupply, fieldArmy, frontage, hostileUnits, keepSupply, limitAttackers, men, moveCost, railReach as railReachOf, litTracks, railReachFor, railSays, rideLines, storesEnd, whyNoRoom, whyNoTrain, whyNoTrainFor, weather as weatherNow, worksOf } from '../../../src/campaign/game';
+import { DEFENCE, allied, atWar, bloc, byLorry, collapseScore, createGame, ensureSupply, fieldArmy, frontage, hostileUnits, keepSupply, limitAttackers, men, moveCost, railReach as railReachOf, litTracks, railReachFor, railSays, rideLines, storesEnd, whyNoRoom, whyNoTrain, whyNoTrainFor, weather as weatherNow, worksOf } from '../../../src/campaign/game';
 import { FIELDS, MAX_TEAMS, RESEARCH, arrival, bureauCost, doctrineOf, inService, lead, monthsAhead, nextStep, stepsOf, teamsFree, teamsTotal } from '../../../src/campaign/research';
 import type { Field, Skill } from '../../../src/campaign/types';
 import { ARSENAL as arsenalBook, airJoinsPlan, factoriesBuilt, joinsFleet, workLevel, yardLevel } from '../../../src/campaign/arsenal';
@@ -369,7 +369,7 @@ function hungryLine(s: Game, region: number): string {
     if (!s.human || !r || !s.nations[s.human].atWar.length) return '';
     ensureSupply(s);
     if (!storesEnd(s, s.human, r)) return '';
-    return `No supplies would reach you at ${r.name}: on this ground lorries carry them ${numberWord(CUTOFF.road)} provinces past the last railway or port, and a depot no ship reaches feeds only its own country's ground and ${CUTOFF.depot === 1 ? 'one province' : `${numberWord(CUTOFF.depot)} provinces`} past the border, while its stores last.`;
+    return `No supplies would reach you at ${r.name}: on this ground lorries carry them ${numberWord(byLorry(r, s.human))} provinces past the last railway or port${r.overseas ? `, and a depot no ship reaches feeds only its own country's ground and ${CUTOFF.depot === 1 ? 'one province' : `${numberWord(CUTOFF.depot)} provinces`} past the border, while its stores last` : ''}.`;
   } catch { return ''; }
 }
 /** What taking a place is worth, and that no supplies would follow, where they would not: the card's own line. */

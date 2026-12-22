@@ -1125,8 +1125,36 @@ const storesHeldKey = (id: number): string => `stores:held:${id}`;
 const storesAtKeys: string[] = [];
 const storesAtKey = (id: number): string => (storesAtKeys[id] ??= `stores:at:${id}`);
 
-/** Ground where a province is a step of road from the last railway or source of supply: the far side's, overseas (cutoff.ts). */
-export const byLorry = (r: Region): boolean => r.overseas && r.id >= FAR_FIRST;
+/**
+ * How many provinces of road past the last railway or source of supply an army of this country is fed on this ground
+ * (cutoff.ts), beyond Europe alone; 0 where the road is not counted. Overseas it is counted for everybody. Inside
+ * another people's own country (China first) it is counted for an army from outside, and the reach is shorter. At home
+ * an army lives off its own land, and Soviet ground has a long line of its own (east.json, reachInto). Whose country it
+ * is goes by its first owner: annexing it lays no roads.
+ */
+export const byLorry = (r: Region, nat: string): number => {
+  if (r.id < FAR_FIRST) return 0;
+  if (r.overseas) return CUTOFF.road;
+  const home = r.first ?? r.owner;
+  return home === nat || EASTERN.deepOwners.includes(home) ? 0 : CUTOFF.inland;
+};
+/** The same as a question about one country's armies (trimRoads). */
+const lorryOf = (nat: string) => (r: Region): number => byLorry(r, nat);
+/** The provinces a railway joins to each, and the steamers of a great river (cutoff.json `rivers`): what carries stores further than a lorry. */
+let haul: { size: number; at: Map<number, number[]> } | null = null;
+function haulsAt(regions: Region[]): (id: number) => number[] {
+  if (haul?.size !== regions.length) {
+    const at = new Map<number, number[]>(), named = new Map(regions.map((r) => [r.name, r.id]));
+    const join = (a: number, b: number): void => { at.set(a, [...(at.get(a) ?? railsAt(a)), b]); };
+    for (const banks of CUTOFF.rivers) for (let i = 1; i < banks.length; i++) {
+      const a = named.get(banks[i - 1]), b = named.get(banks[i]);
+      if (a !== undefined && b !== undefined) { join(a, b); join(b, a); }
+    }
+    haul = { size: regions.length, at };
+  }
+  const { at } = haul;
+  return (id) => at.get(id) ?? railsAt(id);
+}
 
 /**
  * What each picture handed out was drawn from, the seas the nation's supply ships had then, and which provinces live on
@@ -1156,7 +1184,7 @@ export function fedNextMonth(g: Game, nat: string): Uint8Array {
   const carry = soonCarry(g, from);
   if (sameBytes(carry, from.carry)) return ok;
   const next = ok.slice();
-  trimRoads(g.regions, next, from.seeds, from.cuts, carry, byLorry, (r) => r.owner === nat, railsAt);
+  trimRoads(g.regions, next, from.seeds, from.cuts, carry, lorryOf(nat), (r) => r.owner === nat, haulsAt(g.regions));
   return next;
 }
 /**
@@ -1211,7 +1239,7 @@ export function depotsMonth(g: Game, nat: string): void {
 export const pastStores = (g: Game, nat: string, r: Region): boolean => nat !== g.human && g.nations[nat].atWar.length > 0 && storesEnd(g, nat, r, true);
 /** (`staff`: as its staff reckons it, with what its cut-off depots will still carry next month.) */
 export function storesEnd(g: Game, nat: string, r: Region, staff = false): boolean {
-  if (!byLorry(r) || !farOn(g)) return false;
+  if (!byLorry(r, nat) || !farOn(g)) return false;
   const ok = g.supply[nat], from = ok && drawnFrom.get(ok);
   if (!from || !from.seeds.length) return false;
   const open = from.open, quay = (p: Region): boolean => !!open && p.port && p.seas.some((z) => open[z]), own = (p: Region): boolean => p.owner === nat;
@@ -1219,12 +1247,13 @@ export function storesEnd(g: Game, nat: string, r: Region, staff = false): boole
   const view: RoadsLeft = staff ? (from.soon ??= { carry: soonCarry(g, from) }) : (from.now ??= { carry: from.carry });
   if (!view.left || !view.fed) {
     view.fed = ok.slice(); view.left = new Uint8Array(ok.length);
-    view.by = trimRoads(g.regions, view.fed, from.seeds, from.cuts, view.carry, byLorry, own, railsAt, view.left);
+    view.by = trimRoads(g.regions, view.fed, from.seeds, from.cuts, view.carry, lorryOf(nat), own, haulsAt(g.regions), view.left);
   }
   const { fed, left, by } = view;
   if (fed[r.id]) return false;
-  if (r.nb.some((j) => ok[j])) return !r.nb.some((j) => fed[j] && (left[j] > 0 || (own(r) && by && by[j] >= 0)));
-  if (!view.could) trimRoads(g.regions, (view.could = new Uint8Array(ok.length).fill(1)), [...from.seeds, ...g.regions.filter(quay).map((p) => p.id)], from.cuts, view.carry, byLorry, own, railsAt);
+  const short = CUTOFF.road - byLorry(r, nat);
+  if (r.nb.some((j) => ok[j])) return !r.nb.some((j) => fed[j] && (left[j] > short || (own(r) && by && by[j] >= 0)));
+  if (!view.could) trimRoads(g.regions, (view.could = new Uint8Array(ok.length).fill(1)), [...from.seeds, ...g.regions.filter(quay).map((p) => p.id)], from.cuts, view.carry, lorryOf(nat), own, haulsAt(g.regions));
   return !view.could[r.id];
 }
 
@@ -1246,11 +1275,11 @@ function drawSupply(g: Game, id: string, pass: Uint8Array, seeds: number[], head
       ok[j] = 1; q.push(j);
       if (deep[j]) east = true;
       if (sand[j]) desert = true;
-      if (!over && byLorry(g.regions[j])) over = true;
+      if (!over && byLorry(g.regions[j], id)) over = true;
     }
   }
   // Beyond Europe the stores go only so far by road, and a depot nothing refills feeds the ground round it (cutoff.ts).
-  const by = over ? trimRoads(g.regions, ok, seeds, cuts, carry, byLorry, (r) => r.owner === id, railsAt) : null;
+  const by = over ? trimRoads(g.regions, ok, seeds, cuts, carry, lorryOf(id), (r) => r.owner === id, haulsAt(g.regions)) : null;
   // (Release 2, exile.ts) Colonies that feed their own garrisons: that ground and no step past it.
   for (const j of larder) if (!ok[j] && pass[j]) ok[j] = 1;
   // A country with no supplied ground inside the Soviet Union has no line there to measure, and one with none in

@@ -6,7 +6,7 @@
 import { vi, beforeAll, describe, expect, it } from 'vitest';
 vi.hoisted(() => { (globalThis as unknown as { TC_FAR: number }).TC_FAR = 1; });
 import { CUTOFF, depotCarry, depotEaten, depotMeal, trimRoads } from '../src/campaign/cutoff';
-import { atWar, computeSupply, depotsMonth, onDepotStores, pastStores, relocate, setWar, storesEnd } from '../src/campaign/game';
+import { atWar, byLorry, computeSupply, depotsMonth, onDepotStores, pastStores, relocate, setWar, storesEnd } from '../src/campaign/game';
 import { toStores } from '../src/campaign/ai';
 import { runTurnAI } from '../src/campaign/turn';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -41,32 +41,42 @@ describe('how far a road carries stores', () => {
   const drawn = (n: number): Uint8Array => { const ok = new Uint8Array(n).fill(1); ok[0] = 2; return ok; };
   it('goes three provinces past a source of supply, and one past a depot nothing refills', () => {
     expect([CUTOFF.road, CUTOFF.depot]).toEqual([3, 1]);
-    const a = drawn(12); trimRoads(line(12), a, [0], [], [], () => true, () => false, () => []);
+    const a = drawn(12); trimRoads(line(12), a, [0], [], [], () => CUTOFF.road, () => false, () => []);
     expect(fedOn(a)).toBe(4);
-    const b = drawn(12); trimRoads(line(12), b, [0], [0], [2], () => true, () => false, () => []);
+    const b = drawn(12); trimRoads(line(12), b, [0], [0], [2], () => CUTOFF.road, () => false, () => []);
     expect(fedOn(b)).toBe(2);
   });
   it('feeds a cut-off depot\'s own country round it, then a province more; half empty no more', () => {
     const all = 10 * CUTOFF.stock;
     expect([0, all / 2 - 1, all / 2, all - 1, all].map(depotCarry)).toEqual([2, 2, 1, 1, 1]);
-    const reach = (carry: number): string => { const a = drawn(12); trimRoads(line(12), a, [0], [0], [carry], () => true, (r) => r.id < 5, () => []); return [...a].map((v) => (v ? 1 : 0)).join(''); };
+    const reach = (carry: number): string => { const a = drawn(12); trimRoads(line(12), a, [0], [0], [carry], () => CUTOFF.road, (r) => r.id < 5, () => []); return [...a].map((v) => (v ? 1 : 0)).join(''); };
     expect([2, 1].map(reach)).toEqual(['111111000000', '111110000000']);
   });
   it('counts nothing for the railway that runs on from the source, and a road for one that begins at the end of a road', () => {
     const track = (from: number, to: number) => (r: number): number[] => [r - 1, r + 1].filter((j) => Math.min(r, j) >= from && Math.max(r, j) <= to);
-    const a = drawn(12); trimRoads(line(12), a, [0], [], [], () => true, () => false, track(0, 5));
+    const a = drawn(12); trimRoads(line(12), a, [0], [], [], () => CUTOFF.road, () => false, track(0, 5));
     expect(fedOn(a)).toBe(9);
-    const b = drawn(12); trimRoads(line(12), b, [0], [], [], () => true, () => false, track(2, 8));
+    const b = drawn(12); trimRoads(line(12), b, [0], [], [], () => CUTOFF.road, () => false, track(2, 8));
     expect(fedOn(b)).toBe(4);
   });
   it('leaves ground alone where roads are not counted: Europe, and a country at home', () => {
-    const a = drawn(12); trimRoads(line(12), a, [0], [], [], () => false, () => false, () => []);
+    const a = drawn(12); trimRoads(line(12), a, [0], [], [], () => 0, () => false, () => []);
     expect(fedOn(a)).toBe(12);
   });
+  it('goes two provinces inside another people\'s own country, and never further there because it came by longer roads', () => {
+    expect(CUTOFF.inland).toBe(2);
+    const a = drawn(12); trimRoads(line(12), a, [0], [], [], () => CUTOFF.inland, () => false, () => []);
+    expect(fedOn(a)).toBe(3);
+    // Two steps of colonial road, then that country's border: a third step is not taken over it.
+    const b = drawn(12); trimRoads(line(12), b, [0], [], [], (r) => (r.id < 3 ? CUTOFF.road : CUTOFF.inland), () => false, () => []);
+    expect(fedOn(b)).toBe(3);
+    const c = drawn(12); trimRoads(line(12), c, [0], [], [], (r) => (r.id < 3 ? CUTOFF.inland : CUTOFF.road), () => false, () => []);
+    expect(fedOn(c)).toBe(4);
+  });
   it('fills a depot again once a road from a true source reaches it', () => {
-    const far = drawn(12); far[5] = 2; trimRoads(line(12), far, [0, 5], [5], [2], () => true, () => false, () => []);
+    const far = drawn(12); far[5] = 2; trimRoads(line(12), far, [0, 5], [5], [2], () => CUTOFF.road, () => false, () => []);
     expect([...far].map((v) => (v ? 1 : 0)).join('')).toBe('111111100000');
-    const near = drawn(12); near[3] = 2; trimRoads(line(12), near, [0, 3], [3], [2], () => true, () => false, () => []);
+    const near = drawn(12); near[3] = 2; trimRoads(line(12), near, [0, 3], [3], [2], () => CUTOFF.road, () => false, () => []);
     expect([...near].map((v) => (v ? 1 : 0)).join('')).toBe('111100000000');
   });
 });
@@ -166,5 +176,63 @@ describe('Italian East Africa on the whole world', () => {
     setWar(g, 'JAP', 'UK'); setWar(g, 'JAP', 'USA'); g.human = 'ITA'; computeSupply(g);
     for (const n of ['Manila', 'Rangoon', 'Singapore', 'Batavia', 'Wake', 'Guam']) expect(pastStores(g, 'JAP', g.byName[n]), n).toBe(false);
     expect(g.regions.filter((r) => /^(Kota Bharu|Lingayen|Legaspi|Kuching|Lae)$/.test(r.name) && pastStores(g, 'JAP', r)).map((r) => r.name)).toEqual([]);
+  });
+});
+
+describe('an invader inside China', () => {
+  /** China with everything but `free` in Japan's hands and no army of either left to stand in the way. */
+  const china = (free: string[] = [], human: string | null = null): Game => {
+    const g = structuredClone(base); g.human = human;
+    const gone = (c: { nat: string; reg: number }): boolean => c.nat === 'CHN' || free.includes(g.regions[c.reg].name);
+    g.corps = g.corps.filter((c) => !gone(c));
+    for (const r of g.regions) { r.units = r.units.filter((c) => !gone(c)); if (r.first === 'CHN') delete r.garr; }
+    for (const r of g.regions) if (r.first === 'CHN') r.ctrl = free.includes(r.name) ? 'CHN' : 'JAP';
+    computeSupply(g);
+    return g;
+  };
+  /** The south that the railways of Hunan and Kwangsi run through, and the hills behind it. */
+  const SOUTH = ['Changsha', 'Hengyang', 'Lingling', 'Chuanhsien', 'Kweilin', 'Liuchow', 'Kukong', 'Changteh', 'Enshih', 'Pengshui', 'Tsunyi', 'Tushan', 'Kweiyang', 'Pichieh', 'Chihkiang'];
+  it('counts the road for an army from outside, not for China\'s own, and goes by whose country it first was', () => {
+    const g = structuredClone(base), at = (n: string): Region => g.byName[n];
+    expect([byLorry(at('Chungking'), 'JAP'), byLorry(at('Chungking'), 'SOV'), byLorry(at('Chungking'), 'CHN')]).toEqual([2, 2, 0]);
+    expect([byLorry(at('Nairobi'), 'UK'), byLorry(at('Nairobi'), 'ITA'), byLorry(at('Paris'), 'GER')]).toEqual([3, 3, 0]);
+    at('Chungking').owner = 'JAP';
+    expect(byLorry(at('Chungking'), 'JAP')).toBe(2);
+    expect(g.regions.filter((r) => r.first === 'SOV' && byLorry(r, 'JAP')).map((r) => r.name)).toEqual([]);
+  });
+  it('is fed at Ichang and Tushan, and never in the far west', () => {
+    const g = china();
+    for (const n of ['Peiping', 'Hankow', 'Ichang', 'Nanyang', 'Nanning', 'Tushan', 'Sian', 'Lanchow']) expect(fed(g, 'JAP', n), n).toBe(true);
+    for (const n of ['Kashgar', 'Khotan', 'Yarkand', 'Tihwa', 'Hami', 'Sikang', 'Lhasa', 'Chengtu']) expect(fed(g, 'JAP', n), n).toBe(false);
+  });
+  it('is fed at Chungking from the south, by the railways of Hunan and Kwangsi, and not up the gorges from Hankow', () => {
+    expect(fed(china(), 'JAP', 'Chungking')).toBe(true);
+    const g = china(SOUTH);
+    expect([fed(g, 'JAP', 'Ichang'), fed(g, 'JAP', 'Chungking')]).toEqual([true, false]);
+  });
+  it('is fed up the Yangtze by its steamers, as far as Ichang and while both banks are its own', () => {
+    // Japan on the river alone, as on the first day: the railway from Peking to Hankow runs through Chinese ground.
+    const RIVER = ['Shanghai', 'Nanking', 'Wuhu', 'Anking', 'Kiukiang', 'Hankow', 'Yochow', 'Sinyang', 'Shasi', 'Ichang'];
+    const but = (held: string[]): string[] => base.regions.filter((r) => r.first === 'CHN' && !held.includes(r.name)).map((r) => r.name);
+    const g = china(but([...RIVER, 'Enshih', 'Wanhsien', 'Chungking']));
+    expect(RIVER.filter((n) => !fed(g, 'JAP', n))).toEqual([]);
+    expect(['Enshih', 'Wanhsien', 'Chungking'].map((n) => fed(g, 'JAP', n)), 'above Ichang it is the lorries again').toEqual([true, true, false]);
+    const cut = china(but(RIVER.filter((n) => n !== 'Kiukiang')));
+    expect(RIVER.filter((n) => fed(cut, 'JAP', n))).toEqual(['Shanghai', 'Nanking', 'Wuhu', 'Anking']);
+  });
+  it('China\'s own army lives off its land wherever it stands', () => {
+    const g = structuredClone(base); computeSupply(g);
+    // (Yencheng is the pocket behind Japan's line in Kiangsu that no Chinese road leads to: hungry before this too.)
+    expect(g.regions.filter((r) => r.first === 'CHN' && r.ctrl === 'CHN' && !g.supply.CHN[r.id]).map((r) => r.name)).toEqual(['Yencheng']);
+    expect(g.corps.filter((c) => !c.dead && c.nat === 'CHN' && !c.supplied).map((c) => c.name)).toEqual(['Shantung-Kiangsu War Area (north Kiangsu)']);
+    // (And nobody of Japan's stands further out than his lorries go on the first day.)
+    expect(g.corps.filter((c) => !c.dead && c.nat === 'JAP' && !c.supplied).map((c) => c.name)).toEqual([]);
+  });
+  it('a player is told on the card before he goes there', () => {
+    const g = china(['Chengtu'], 'JAP'), chengtu = g.byName.Chengtu;
+    expect(storesEnd(g, 'JAP', chengtu)).toBe(true);
+    expect(pastStores(g, 'JAP', chengtu), 'and nothing stops him').toBe(false);
+    g.human = null;
+    expect(pastStores(g, 'JAP', chengtu)).toBe(true);
   });
 });

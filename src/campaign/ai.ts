@@ -414,13 +414,13 @@ export function toStores(g: Game, nat: string): Corps[] {
   if (!farOn(g) || nat === g.human || !g.nations[nat].atWar.length) return went;
   ensureSupply(g);
   const fed = fedNextMonth(g, nat);
-  const out = g.corps.filter((c) => c.nat === nat && !c.dead && c.kind !== 'fort' && !c.hold && !c.airborne && !c.town && c.joint === undefined && c.bookWorks === undefined && c.ap > 0 && !fed[c.reg] && byLorry(g.regions[c.reg]));
+  const out = g.corps.filter((c) => c.nat === nat && !c.dead && c.kind !== 'fort' && !c.hold && !c.airborne && !c.town && c.joint === undefined && c.bookWorks === undefined && c.ap > 0 && !fed[c.reg] && byLorry(g.regions[c.reg], nat) > 0);
   if (!out.length) return went;
   // How far each province lies from fed ground, over ground the side holds: the nearest go first and leave the road free.
   const road = (r: Region): boolean => allied(g, nat, ctl(g, r)) && !hostileUnits(g, r, nat).length;
   const d = new Int16Array(g.regions.length).fill(-1);
   const q: number[] = [];
-  for (const r of g.regions) if (fed[r.id] && byLorry(r) && road(r)) { d[r.id] = 0; q.push(r.id); }
+  for (const r of g.regions) if (fed[r.id] && byLorry(r, nat) > 0 && road(r)) { d[r.id] = 0; q.push(r.id); }
   for (let i = 0; i < q.length; i++) for (const j of g.regions[q[i]].nb) if (d[j] < 0 && road(g.regions[j])) { d[j] = d[q[i]] + 1; q.push(j); }
   for (const c of out.sort((a, b) => d[a.reg] - d[b.reg] || a.id - b.id)) {
     const was = c.reg;

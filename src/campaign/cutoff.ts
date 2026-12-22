@@ -5,10 +5,14 @@
 // Sahara, or from depots in Ethiopia that never ran down, and with nobody following history it walked through Kenya,
 // the Congo and the Rhodesias and took South Africa in nearly every war (found in the play of 22 December 2026).
 //
-// Two limits, both on the far side's overseas ground alone (Africa south of the desert, southern Asia, the islands):
+// Two limits, on the far side's ground alone (game.ts byLorry says which counts, and for whom):
 //   road   a source of supply that is refilled (a port ships still reach, a capital, an industrial province) feeds an
 //          army up to so many provinces of road past the last railway. A railway that runs on from the source costs
 //          nothing. One that begins at the far end of a road has no trains of his, and counts as a road.
+//   inland the same inside another people's own country (China first, found in the play of the same day: a player's
+//          Japan stood at Kashgar and Khotan by its first summer, fed over 3,000 kilometres of caravan track). The
+//          country's own army lives off its own land.
+//   rivers the great rivers whose steamers carry stores as a railway does (the Yangtze as far as Ichang).
 //   depot  a depot the far side's files mark (far-africa.json 'setup.depots', the command seats of Italian East
 //          Africa) stands for stores that are already there. While no refilled source reaches it, it feeds its country's
 //          own ground round it, and so many provinces past the border, and it runs down.
@@ -31,7 +35,7 @@
 import data from '../../data/campaign/cutoff.json';
 import type { Region } from './types';
 
-export const CUTOFF = data as unknown as { road: number; depot: number; stock: number; refill: number; fade: number; floor: number; order: number };
+export const CUTOFF = data as unknown as { road: number; inland: number; rivers: string[][]; depot: number; stock: number; refill: number; fade: number; floor: number; order: number };
 
 /** What a depot that nothing refills has given out so far is kept as `dep:<province>`, in tenths of a division's month. */
 export const depotEaten = (id: number): string => `dep:${id}`;
@@ -45,12 +49,11 @@ export const depotSpent = (eaten: number): boolean => eaten >= 10 * CUTOFF.stock
 /**
  * Takes out of a freshly drawn picture ('ok': 1 where supply comes, 2 at its sources) the ground that lies past both
  * limits. `cuts` are the depots among the sources that no ship fills, and `carry` how far each still feeds. `lorry`
- * says which ground counts a step of road, `own` which is the country's own, `rails` which provinces a railway joins to
- * one. `left`, where it is given,
- * is filled with the steps of road still to go beyond each province that is fed (past the border, for a depot's). Gives back, for each province that
+ * says how many steps of road reach a province at most, 0 where its ground does not count them, `own` which is the
+ * country's own, `rails` which provinces a railway or a river's steamers join to one. `left`, where it is given, is filled with the steps of road still to go beyond each province that is fed (past the border, for a depot's). Gives back, for each province that
  * lives on a cut-off depot, which depot that is, and -1 for every other; null where no depot is cut off.
  */
-export function trimRoads(regions: Region[], ok: Uint8Array, seeds: number[], cuts: number[], carry: number[], lorry: (r: Region) => boolean, own: (r: Region) => boolean, rails: (r: number) => number[], left?: Uint8Array): Int16Array | null {
+export function trimRoads(regions: Region[], ok: Uint8Array, seeds: number[], cuts: number[], carry: number[], lorry: (r: Region) => number, own: (r: Region) => boolean, rails: (r: number) => number[], left?: Uint8Array): Int16Array | null {
   const near = new Uint8Array(ok.length);
   const take = (j: number, ring: number[]): void => { near[j] = 1; ring.push(j); };
   // First the sources that are refilled, a ring at a time: what the source's own railway joins on is the first ring's,
@@ -65,7 +68,7 @@ export function trimRoads(regions: Region[], ok: Uint8Array, seeds: number[], cu
     if (left) for (const a of ring) left[a] = CUTOFF.road - step;
     if (step === CUTOFF.road) break;
     const next: number[] = [];
-    for (const a of ring) for (const j of regions[a].nb) if (ok[j] && !near[j]) take(j, next);
+    for (const a of ring) for (const j of regions[a].nb) if (ok[j] && !near[j] && step < lorry(regions[j])) take(j, next);
     ring = next;
   }
   // Then the depots none of that reached, those that still carry furthest first. One that carries less joins in at its
