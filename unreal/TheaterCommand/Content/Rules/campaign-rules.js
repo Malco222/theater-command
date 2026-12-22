@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a4c722b2 2026-12-16. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 68aff037 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -69031,9 +69031,25 @@
       pressedChance: 0.75,
       raid: 3
     },
+    muster: {
+      _about: "THE MUSTER (22 December 2026; /mnt/project-files/pacific-japan/playable-1215/roads/MUSTER-NOTES.md). Where Japan's war plans read, the landing forces of the strike south and the shipping that carries them are not given on a date (the rows of November 1941, the sea lift of October 1941): the staff gathers them when it PREPARES, and it prepares by cause. PRESS is what the map adds to the staff's favoured road (the sum of that road's 'reads', 0 to 1), times 'nerve' for its character, times an eagerness drawn once a war from the seed between 'eager'.'low' and 'high'. The staff begins to prepare when press reaches the favoured road's own 'gather' (a road's figure, under 'roads'), or when its oil is running down (the staff's oil reading at 'oil' or over, which it reaches only after a freeze), or when one of the two great enemies is at war with it already; and only with means: at least 'men'.'begin' divisions' worth of men in its reserve, and not losing in China. While it prepares, each month it calls up to 'pace' divisions' worth of the plan's rows (times the China figure below; never less than one row), the favoured road's own landing forces first. A row called forms the month after, as its dated row always formed, but now: the corps its 'from' names are taken where they stand, and what the row is worth beyond them is drawn from the reserve of men, with 'pp' production for each division's worth of the row. A row is not called while the reserve of men would fall under 'men'.'floor', or the treasury cannot pay. A landing row whose own quay is not in Japan's hands gathers on the first of the plan's quays that is (Hainan, an island: a force that waits there is drawn into no other war); any other row waits for its ground. 'standing' are rows of the plan that come by their dates as before: the China army's own (the 38th Division's three regiments, at Canton from the war's first months) and the one row of the plan dated after the blow of the record (the 65th Brigade); 'also' are rows that are no part of the plan's lists but belong to one that is (the brigade the Guards leave in Tokyo). SHIPPING ('lift'): the record's added sea lift is gathered 'month' sailings a month, each for 'pp' production, and none while Japan has under 'oil' months of oil in hand; while the ships are held and no blow has fallen, each costs 'keep' production a month (they carry no trade). CHINA: the share of the Chinese ground Japan holds against the most it has held in this war: at or over 'slow' it gathers at full pace, between 'stop' and 'slow' at half, under 'stop' not at all. STANDING DOWN: when press has stood under 'fade' times the road's 'gather' for 'patience' months running with no blow struck and no oil running down, the staff stands down: the ships go back to trade (their price is lost), the rows already formed stand where they are, and nothing more is called until it prepares again. A road is ready for its blow only when the shipping is whole and every landing force of that road's own blow has been called; readiness.ts's test is still the floor. After the blow the rest of the plan's rows are called on the same terms. No month is named anywhere here.",
+      eager: { low: 0.6, high: 1.4 },
+      nerve: { bold: 1.2, opportunist: 1, cautious: 0.8 },
+      fade: 0.6,
+      patience: 4,
+      pace: 2.5,
+      pp: 5,
+      oil: 0.15,
+      men: { begin: 20, floor: 15 },
+      china: { slow: 0.97, stop: 0.9 },
+      lift: { month: 3, pp: 6, keep: 1, oil: 3 },
+      standing: ["229th Infantry Regiment (with the 38th Division's headquarters)", "228th Infantry Regiment (the Ito Detachment)", "230th Infantry Regiment (the Shoji Detachment)", "14th Army (65th Brigade)"],
+      also: ["Mixed Guards Brigade (Tokyo)"]
+    },
     roads: [
       {
         id: "all",
+        gather: 0.1,
         name: "South and east together",
         declare: ["USA", "UK", "NED"],
         oil: true,
@@ -69043,6 +69059,7 @@
       },
       {
         id: "south",
+        gather: 0.56,
         name: "South, and America left alone",
         declare: ["UK", "NED"],
         oil: true,
@@ -69054,6 +69071,7 @@
       },
       {
         id: "east",
+        gather: 0.12,
         name: "America first",
         declare: ["USA"],
         oil: false,
@@ -69064,6 +69082,7 @@
       },
       {
         id: "west",
+        gather: 0.86,
         name: "West, to the mainland",
         declare: ["UK", "NED"],
         oil: true,
@@ -69091,6 +69110,8 @@
       on: "Japan's war plans are on: the computer's Japan chooses among several plans of war, by what it sees on the map, and the choice differs from war to war.",
       off: "Japan's war plans are off: the computer's Japan keeps to its one plan, the strike south on America, Britain and the Dutch together.",
       nowhere: "Japan's war plans reads only on the whole-world map.",
+      muster: "Merchant ships are being taken out of Japan's trade, and consuls report transports gathering at Formosa and Hainan.",
+      stood: "The transports gathered at Formosa and Hainan have dispersed, and Japan's merchant ships are back in trade.",
       all: "Japan has chosen to fight them all at once: it strikes south for the oil of the Indies and east at the American fleet in the same week.",
       south: "Japan has chosen to strike south and leave America alone: its blow falls on Malaya and the Indies, for their oil and rubber. The United States is still at peace with Japan.",
       east: "Japan has chosen to strike America first: its blow falls on the American fleet and the American islands of the Pacific, and nowhere else yet. Britain is still at peace with Japan.",
@@ -69115,6 +69136,10 @@
       }
     }
   };
+
+  // ../../src/campaign/musterhooks.ts
+  var rowHooks = { when: null };
+  var liftHook = { own: null };
 
   // ../../src/campaign/planfronts.ts
   var planHook = { read: null };
@@ -69443,6 +69468,7 @@
     const { R: R3, op } = X;
     const done = g2.flags[`st:done:${nat}:${op.id}`];
     if (done !== void 0 || g2.flags[R3.flag] !== void 0) {
+      musterMonth(g2, nat, op, null, true);
       if ((done ?? 0) > 0 && roadTaken(g2)) {
         secondMonth(g2, nat, R3, op);
         raidOwed(g2, nat, R3, op);
@@ -69450,13 +69476,18 @@
       return true;
     }
     const W2 = roadsWeighed(g2, nat);
-    if (!W2 || !W2.roads.length) return true;
+    if (!W2 || !W2.roads.length) {
+      musterMonth(g2, nat, op, null, [ROADS.america, ROADS.britain].some((id) => atWar(g2, nat, id)));
+      return true;
+    }
     const G5 = ROADS.go, { terms: terms2, pressed, roads } = W2;
+    musterMonth(g2, nat, op, W2, false);
     if (roads.some((x) => (x.as.strikes ?? []).some((s) => s.fleet === R3.gather.fleet) && armyOnQuays(g2, nat, x.as))) gatherFleet(g2, nat, R3);
     const best = (list6) => list6.reduce((a, b) => a && a.want >= b.want ? a : b, null);
     const favoured2 = best(roads.filter((x) => x.want > 0));
-    if (roads.some((x) => x.test.ready) && g2.flags[READY] === void 0) g2.flags[READY] = g2.turn;
-    const pick5 = favoured2?.test.ready ? favoured2 : pressed ? best(roads.filter((x) => x.want > 0 && x.road.oil && x.test.ready)) : null;
+    const ready = (x) => x.test.ready && mustered(g2, nat, op, x);
+    if (roads.some(ready) && g2.flags[READY] === void 0) g2.flags[READY] = g2.turn;
+    const pick5 = favoured2 && ready(favoured2) ? favoured2 : pressed ? best(roads.filter((x) => x.want > 0 && x.road.oil && ready(x))) : null;
     let chance = 0, struck = false;
     if (pick5) {
       const waited = g2.turn - (g2.flags[READY] ?? g2.turn);
@@ -69476,7 +69507,7 @@
       turn: g2.turn,
       terms: terms2,
       pressed,
-      roads: roads.map((x) => ({ id: x.road.id, want: x.want, open: x.open, ready: x.test.ready, forces: x.test.forces, asked: x.test.asked, fleet: x.test.fleet })),
+      roads: roads.map((x) => ({ id: x.road.id, want: x.want, open: x.open, ready: ready(x), forces: x.test.forces, asked: x.test.asked, fleet: x.test.fleet })),
       favoured: favoured2?.road.id ?? null,
       pick: pick5?.road.id ?? null,
       chance,
@@ -69484,6 +69515,216 @@
     });
     return true;
   }
+  var M_AT = "muster:at";
+  var M_ROAD = "muster:road";
+  var M_WHY = "muster:why";
+  var M_FADE = "muster:fade";
+  var M_LIFT = "muster:lift";
+  var M_CHINA = "muster:china";
+  var M_TOLD = "muster:told";
+  var M_STOOD = "muster:stood";
+  var mRow = (i) => `muster:r:${i}`;
+  var mPlace = (i) => `muster:p:${i}`;
+  var mMen = (i) => `muster:m:${i}`;
+  var musterWatch = { tell: null };
+  var preparing = (g2) => g2.flags[M_AT] !== void 0;
+  var rowSets = /* @__PURE__ */ new Map();
+  function musterRows(g2, nat, op) {
+    let S4 = rowSets.get(op);
+    if (!S4) {
+      const U = ROADS.muster, names = new Set(U.also);
+      for (const L3 of op.landings ?? []) {
+        names.add(L3.corps);
+        for (const w of L3.with ?? []) names.add(w);
+      }
+      for (const f of op.fronts ?? []) {
+        for (const nm of f.rows ?? []) names.add(nm);
+        for (const L3 of f.land ?? []) {
+          names.add(L3.corps);
+          for (const w of L3.with ?? []) names.add(w);
+        }
+      }
+      const all = [], seen2 = /* @__PURE__ */ new Map();
+      datedRows().forEach((row2, i) => {
+        const o = row2[6] ?? {};
+        if (row2[1] !== nat || !names.has(row2[2]) || U.standing.includes(row2[2]) || o.war || o.stay || seen2.has(row2[2])) return;
+        seen2.set(row2[2], i);
+        all.push(i);
+      });
+      rowSets.set(op, S4 = { all, names: seen2 });
+    }
+    const stop = stopOf(g2);
+    return S4.all.filter((i) => {
+      const st = datedRows()[i][6]?.stops;
+      return !st || st.includes(stop);
+    });
+  }
+  var rowWorth = (row2) => row2[4] * (row2[6]?.str ?? (typeof row2[6]?.est === "number" ? row2[6].est : 1));
+  function liftOwed(g2, nat) {
+    const rows = PACIFIC?.lift?.own?.[nat] ?? [];
+    let n = 0;
+    for (let i = 1; i < rows.length; i++) if (g2.flags[`lift:own:${nat}:${i}`] === void 0) n += rows[i][1] - rows[i - 1][1];
+    return n;
+  }
+  function chinaHeld(g2, nat, keep3) {
+    const C5 = PACIFIC.china;
+    let now = 0;
+    for (const r of g2.regions) if (r.owner === C5 && r.ctrl === nat) now++;
+    const most = Math.max(g2.flags[M_CHINA] ?? 0, now);
+    if (keep3 && most !== g2.flags[M_CHINA]) g2.flags[M_CHINA] = most;
+    return most > 0 ? now / most : 1;
+  }
+  function mustered(g2, nat, op, x) {
+    if (liftOwed(g2, nat) > 0) return false;
+    const rows = musterRows(g2, nat, op), all = datedRows();
+    const own = /* @__PURE__ */ new Set();
+    for (const L3 of x.as.landings ?? []) {
+      own.add(L3.corps);
+      for (const w of L3.with ?? []) own.add(w);
+    }
+    return rows.every((i) => !own.has(all[i][2]) || g2.flags[`sent:${i}`] || g2.flags[mRow(i)] !== void 0);
+  }
+  function musterMonth(g2, nat, op, W2, war) {
+    const U = ROADS.muster, n = g2.nations[nat], all = datedRows();
+    const rows = musterRows(g2, nat, op);
+    const china = chinaHeld(g2, nat, war || preparing(g2));
+    for (const i of rows) if (g2.flags[`sent:${i}`] === 2 && g2.flags[mMen(i)] !== void 0) {
+      returnMen(g2, nat, (g2.flags[mMen(i)] - 1) / 1e3);
+      delete g2.flags[mMen(i)];
+    }
+    const favoured2 = W2 ? W2.roads.filter((x) => x.want > 0).reduce((a, b) => a && a.want >= b.want ? a : b, null) : null;
+    const eager = U.eager.low + (U.eager.high - U.eager.low) * monthly(g2, nat, "road", "muster", "eager");
+    const press = favoured2 ? favoured2.open * (U.nerve[characterOf(g2, nat)] ?? 1) * eager : 0;
+    const bar = favoured2?.road.gather ?? Infinity;
+    let state = war ? "after" : "idle", why = null;
+    if (!war) {
+      if (g2.flags[M_AT] === void 0) {
+        const cause = W2 && (W2.pressed || W2.terms.oil >= U.oil) ? "oil" : press >= bar ? favoured2.top ?? "press" : null;
+        if (cause && menLeft(g2, nat) >= U.men.begin && china >= U.china.stop) {
+          g2.flags[M_AT] = g2.turn;
+          if (favoured2) g2.flags[M_ROAD] = favoured2.k + 1;
+          g2.flags[M_WHY] = TERMS.indexOf(cause) + 1;
+          delete g2.flags[M_FADE];
+          state = "begins";
+          why = cause;
+        }
+      } else if (!(W2 && (W2.pressed || W2.terms.oil >= U.oil)) && press < bar * U.fade) {
+        const faded = (g2.flags[M_FADE] ?? 0) + 1;
+        if (faded >= U.patience) {
+          const got = g2.flags[M_LIFT] ?? 0;
+          if (got > 0) {
+            n.sealift = Math.max(0, n.sealift - got);
+            const steps = PACIFIC?.lift?.own?.[nat] ?? [];
+            for (let i = 1; i < steps.length; i++) if (g2.flags[`lift:own:${nat}:${i}`] !== void 0 && g2.flags[`muster:step:${i}`] !== void 0) {
+              delete g2.flags[`lift:own:${nat}:${i}`];
+              delete g2.flags[`muster:step:${i}`];
+            }
+            if (g2.flags[M_TOLD] !== void 0) {
+              headline(g2, "event", ROADS.says.stood, nat);
+              delete g2.flags[M_TOLD];
+            }
+          }
+          delete g2.flags[M_LIFT];
+          delete g2.flags[M_CHINA];
+          delete g2.flags[M_AT];
+          delete g2.flags[M_ROAD];
+          delete g2.flags[M_WHY];
+          delete g2.flags[M_FADE];
+          delete g2.flags[READY];
+          g2.flags[M_STOOD] = g2.turn;
+          state = "stands down";
+        } else {
+          g2.flags[M_FADE] = faded;
+          state = "prepares";
+        }
+      } else {
+        delete g2.flags[M_FADE];
+        state = "prepares";
+      }
+    }
+    const called = [];
+    const active = war || state === "begins" || state === "prepares";
+    const pace2 = china >= U.china.slow ? 1 : china >= U.china.stop || war ? 0.5 : 0;
+    if (active && pace2 > 0) {
+      const first2 = /* @__PURE__ */ new Set(), landing2 = /* @__PURE__ */ new Set();
+      for (const L3 of favoured2?.as.landings ?? []) {
+        first2.add(L3.corps);
+        for (const w of L3.with ?? []) first2.add(w);
+      }
+      for (const L3 of op.landings ?? []) landing2.add(L3.corps);
+      const rank2 = (i) => first2.has(all[i][2]) ? 0 : landing2.has(all[i][2]) ? 1 : 2;
+      const open3 = rows.filter((i) => !g2.flags[`sent:${i}`] && g2.flags[mRow(i)] === void 0).sort((a, b) => rank2(a) - rank2(b) || a - b);
+      let budget = U.pace * pace2;
+      for (const i of open3) {
+        const row2 = all[i], o = row2[6] ?? {};
+        if (o.until && g2.turn >= o.until) continue;
+        let place3;
+        const at4 = g2.byName[row2[5]];
+        if (!at4 || !allied(g2, nat, at4.ctrl)) {
+          place3 = landing2.has(row2[2]) ? (op.quays ?? []).find((nm) => g2.byName[nm]?.ctrl === nat) : void 0;
+          if (!place3) continue;
+        }
+        const worth4 = rowWorth(row2);
+        if (called.length && worth4 > budget + 1e-9) break;
+        const from2 = Array.isArray(o.from) ? g2.corps.filter((c) => c.nat === nat && !c.dead && o.from.includes(c.name)).reduce((sum3, c) => sum3 + c.divs * c.str, 0) : 0;
+        const men2 = Math.max(0, worth4 - from2), pp = worth4 * U.pp;
+        if (menLeft(g2, nat) - men2 < U.men.floor || n.pp < pp) break;
+        drawMen(g2, nat, men2);
+        n.pp -= pp;
+        g2.flags[mRow(i)] = g2.turn;
+        if (men2 > 0) g2.flags[mMen(i)] = 1 + Math.round(men2 * 1e3);
+        if (place3) g2.flags[mPlace(i)] = g2.byName[place3].id + 1;
+        budget -= worth4;
+        called.push(row2[2]);
+      }
+      const owed = liftOwed(g2, nat);
+      let got = g2.flags[M_LIFT] ?? 0;
+      if (owed > got) {
+        const months4 = oilMonths(g2, nat);
+        if (!Number.isFinite(months4) || months4 >= U.lift.oil || freezeAt(g2) <= 0) {
+          for (let k = 0; k < Math.ceil(U.lift.month * pace2) && got < owed && n.pp >= U.lift.pp; k++) {
+            n.pp -= U.lift.pp;
+            n.sealift += 1;
+            got++;
+          }
+          g2.flags[M_LIFT] = got;
+          if (got > 0 && g2.flags[M_TOLD] === void 0) {
+            g2.flags[M_TOLD] = g2.turn;
+            headline(g2, "event", ROADS.says.muster, nat);
+          }
+        }
+        if (got >= owed) {
+          const steps = PACIFIC?.lift?.own?.[nat] ?? [];
+          for (let i = 1; i < steps.length; i++) if (g2.flags[`lift:own:${nat}:${i}`] === void 0) {
+            g2.flags[`lift:own:${nat}:${i}`] = g2.turn;
+            g2.flags[`muster:step:${i}`] = g2.turn;
+          }
+        }
+      }
+    }
+    if (!war && preparing(g2)) n.pp = Math.max(0, n.pp - U.lift.keep * (g2.flags[M_LIFT] ?? 0));
+    if (musterWatch.tell && (state !== "after" || called.length)) {
+      const left = rows.filter((i) => !g2.flags[`sent:${i}`] && g2.flags[mRow(i)] === void 0).map((i) => all[i][2]);
+      musterWatch.tell({ nat, turn: g2.turn, state, why, road: favoured2?.road.id ?? null, press, bar, china, lift: n.sealift, called, left, men: menLeft(g2, nat), pp: n.pp });
+    }
+  }
+  rowHooks.when = (g2, nat, i, row2) => {
+    if (!PACIFIC || nat !== PACIFIC.power || row2[1] !== nat || !reads(g2, nat)) return null;
+    const X = choice(g2, nat);
+    if (!X || !musterRows(g2, nat, X.op).includes(i)) return null;
+    const at4 = g2.flags[mRow(i)];
+    if (at4 === void 0) return { hold: true };
+    const p = g2.flags[mPlace(i)];
+    return { at: at4, place: p ? g2.regions[p - 1]?.name : void 0 };
+  };
+  liftHook.own = (g2, nat, _i, add) => {
+    if (!PACIFIC || nat !== PACIFIC.power) return void 0;
+    if (reads(g2, nat) && choice(g2, nat)) return false;
+    const got = g2.flags[M_LIFT];
+    if (!got) return void 0;
+    delete g2.flags[M_LIFT];
+    return Math.max(0, add - got);
+  };
   function secondMonth(g2, nat, R3, op) {
     const road = roadTaken(g2), S4 = road?.second;
     if (!road || !S4 || !roadsOn(g2) || g2.flags[SECOND] !== void 0) return;
@@ -82650,7 +82891,9 @@
       for (let i = 1; i < rows.length; i++) {
         const key8 = `lift:own:${nat}:${i}`;
         if (g2.turn < rows[i][0] || g2.flags[key8] !== void 0) continue;
-        n.sealift = Math.max(0, n.sealift + rows[i][1] - rows[i - 1][1]);
+        const add = rows[i][1] - rows[i - 1][1], hooked = liftHook.own?.(g2, nat, i, add);
+        if (hooked === false) continue;
+        n.sealift = Math.max(0, n.sealift + (hooked ?? add));
         g2.flags[key8] = g2.turn;
       }
     }
@@ -95064,13 +95307,20 @@
   var UNLESS = new Set((setup_1939_default.expeditions ?? []).map((row2) => row2[6]?.unless).filter((x) => !!x));
   var rowLanded = (g2, name) => (setup_1939_default.expeditions ?? []).some((row2, i) => row2[2] === name && (g2.flags[`came:${i}`] !== void 0 || g2.flags[`sent:${i}`] === 1));
   var bookWaitsNow = (g2, owner) => g2.flags[`book:${owner}`] === void 0 && !leavingThreat(g2, owner);
+  var datedRows = () => setup_1939_default.expeditions ?? [];
   function rowComes(g2, nat, j) {
-    const row2 = (setup_1939_default.expeditions ?? [])[j];
+    let row2 = (setup_1939_default.expeditions ?? [])[j];
     if (!row2 || row2[1] !== nat) return "notYet";
     if (g2.flags[`sent:${j}`]) return "ended";
+    const M2 = rowHooks.when?.(g2, nat, j, row2) ?? null;
+    if (M2 && "hold" in M2) return g2.turn >= row2[0] ? "due" : "notYet";
+    if (M2?.place) {
+      row2 = [...row2];
+      row2[5] = M2.place;
+    }
     const { booked: booked2, o } = rowWords(g2, nat, row2);
     const fromWar = g2.flags.open === 1 && !!o.war && o.after !== void 0;
-    if (!fromWar && g2.turn < row2[0]) return "notYet";
+    if (!fromWar && g2.turn < (M2 ? M2.at : row2[0])) return "notYet";
     if (o.open && g2.flags.open !== 1) return "notYet";
     if (o.stops && !o.stops.includes(stopOf(g2))) return "notYet";
     if (shipsItsOwn(g2, nat)) return "notYet";
@@ -95699,10 +95949,19 @@
       (setup_1939_default.expeditions ?? []).forEach((row2, i) => {
         var _a, _b;
         if (take3 !== void 0 && i !== take3) return;
+        const M2 = row2[1] === nat && !g2.flags[`sent:${i}`] ? rowHooks.when?.(g2, nat, i, row2) ?? null : null;
+        if (M2 && "hold" in M2) {
+          if (g2.turn >= row2[0]) waitRow(g2, i);
+          return;
+        }
+        if (M2?.place) {
+          row2 = [...row2];
+          row2[5] = M2.place;
+        }
         const { booked: booked2, o } = rowWords(g2, nat, row2);
         const fromWar = g2.flags.open === 1 && !!o.war && o.after !== void 0;
         const kept4 = row2[1] !== nat && keptLevy(g2, nat, row2);
-        if (row2[1] !== nat && !kept4 || !fromWar && g2.turn < row2[0]) return;
+        if (row2[1] !== nat && !kept4 || !fromWar && g2.turn < (M2 ? M2.at : row2[0])) return;
         if (o.open && g2.flags.open !== 1) return;
         if (o.stops && !o.stops.includes(stopOf(g2))) return;
         if (g2.flags[`sent:${i}`]) {
