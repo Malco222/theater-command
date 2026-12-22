@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 3fc191355 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 80019b3ff 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -125819,6 +125819,8 @@
       __publicField(this, "clearHeading", /* @__PURE__ */ new Map());
       /** Every piece's ships and way as the tick's steering began, while the pieces steer (clearAim), else null. */
       __publicField(this, "poses", null);
+      /** The second the tick's steering began at, as the poses were taken (own water reads the heads then too: seenAt). */
+      __publicField(this, "posesAt", 0);
       /** Ships turning back to their helm's course after keeping clear, until they are on it (crossed reads the line's). */
       __publicField(this, "clearBack", /* @__PURE__ */ new Set());
       /** Each piece's wake (own water: hullsOf): the places her leader has passed, newest first, one every length of hers. */
@@ -126276,10 +126278,12 @@
     // ---- The tick -------------------------------------------------------------------------------------------------
     step() {
       if (this.over) return;
+      const began = this.t;
       this.t = Math.round((this.t + DT) * 1e3) / 1e3;
       const tick = Math.round(this.t / DT);
       this.planLines();
       this.planRings();
+      if (this.ownWater) this.posesAt = began;
       if (this.ownWater) this.poses = new Map(this.units.filter(live5).map((u) => [u.id, { hulls: this.hullsOf(u), way: u.extra.way }]));
       for (const u of this.units) if (live5(u)) this.steer(u);
       this.poses = null;
@@ -127148,6 +127152,11 @@
     aimOf(foe) {
       return aimAt(foe.x, foe.y, foe.face, foe.extra.way);
     }
+    /** The moment own water reads the ships at, and so the heads too (lag-only tree): while the pieces steer, as the tick
+     *  began (poses); out of the steering, now. */
+    seenAt() {
+      return this.poses ? this.posesAt : this.t;
+    }
     /**
      * When the heads of a salvo would pass through a ship on her present course and way: the seconds from now, or null if
      * they never do (release 2's own water). The salvo runs from the tubes (x0, y0) to its aim point (x, y) in torp.travel
@@ -127166,7 +127175,7 @@
       const L3 = dist(x0, y0, x, y), T2 = SEA.torp.travel;
       if (L3 < 1) return null;
       const ux = (x - x0) / L3, uy = (y - y0) / L3, V = L3 / T2, R3 = SEA.torp.radius;
-      const h = V * Math.max(0, this.t - t0), left = T2 - Math.max(0, this.t - t0);
+      const ago = this.seenAt() - t0, h = V * ago, left = T2 - ago;
       const len = SEA.classes[u.extra.cls].len, beam = tubes + u.w / 2, way = pose ? pose.way : u.extra.way;
       let best = null;
       for (const [hx, hy, hf] of pose ? pose.hulls : this.hullsOf(u)) {
@@ -127179,7 +127188,7 @@
         const a = [a0[0] + va * tau[0], a0[1] + va * tau[1]], b = [b0[0] + vb * tau[0], b0[1] + vb * tau[1]];
         const room2 = [R3 * a[0] / L3 + beam, R3 * a[1] / L3];
         let lo = -0.5, hi = 0.5;
-        for (const [f0, f1] of [[-tau[0], -tau[1]], [tau[0] - left, tau[1]], [a[0] - L3, a[1]], [b[0] - room2[0], b[1] - room2[1]], [-b[0] - room2[0], -b[1] - room2[1]]]) {
+        for (const [f0, f1] of [[-tau[0], -tau[1]], [tau[0] - left, tau[1]], [a[0] - L3, a[1]], [b[0] - room2[0], b[1] - room2[1]], [-b[0] - room2[0], -b[1] - room2[1]], ...h < 0 ? [[-a[0], -a[1]]] : []]) {
           if (Math.abs(f1) < 1e-12) {
             if (f0 > 0) {
               lo = 1;
@@ -127337,7 +127346,7 @@
     notPast(u, s) {
       const L3 = dist(s.x0, s.y0, s.x, s.y);
       if (L3 < 1) return false;
-      const ux = (s.x - s.x0) / L3, uy = (s.y - s.y0) / L3, h = L3 * Math.max(0, this.t - s.t0) / SEA.torp.travel;
+      const ux = (s.x - s.x0) / L3, uy = (s.y - s.y0) / L3, h = L3 * Math.max(0, this.seenAt() - s.t0) / SEA.torp.travel;
       const len = SEA.classes[u.extra.cls].len;
       return this.hullsOf(u).some(([hx, hy, hf]) => HULL.some((k) => {
         const a = (hx + Math.sin(hf) * k * len - s.x0) * ux + (hy + Math.cos(hf) * k * len - s.y0) * uy;
@@ -129450,7 +129459,8 @@
           const x = r.extra;
           return { key: a.key, R: r.R, level: r.level, lines: r.lines, sunk: x.sunk, burnt: x.burnt };
         });
-        return { field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: a.ticket.place.zoneName }, view: viewOut(ses, sim.view(ses.me)) };
+        const field4 = { size: SEA.field.size, edge: SEA.field.edge, zoneName: a.ticket.place.zoneName, ...a.ticket.place.ownWater ? { ownWater: true } : {} };
+        return { field: field4, view: viewOut(ses, sim.view(ses.me)) };
       },
       airKinds(kinds) {
         return { kinds: flyKinds(Array.isArray(kinds) ? kinds.map(String) : void 0) };
@@ -145438,6 +145448,13 @@ ${standing7}`,
     settledtownsrule: (s) => {
       setSettledTowns(s, true);
       return settledTownsOn(s);
+    },
+    // (Release 2, battle/sea/ticket.ts ownWaterOn: Brian, 25 November 2026 12:52Z, "the friendly ships would pass though
+    // right in front of torpedoes". Fleet actions fought live only, switched in any month, so an older war takes it too;
+    // the 3D's list holds its row (ownwater) OFF until the Mac's destroyer clip.)
+    ownwaterrule: (s) => {
+      setOwnWater(s, true);
+      return ownWaterOn(s);
     },
     // (Release 2, buildings.ts; Brian 9 December 2026: three ideas for a town's buildings, switched in any month, so an older war takes them too.)
     secondyardrule: (s) => {
