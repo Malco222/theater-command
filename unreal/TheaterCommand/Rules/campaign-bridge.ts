@@ -143,6 +143,7 @@ import { rousedSet, rousedView, rousedWarLine, setRoused } from '../../../src/ca
 import { PARLEY, parleyAccept, parleyAsk, parleyHas, parleySet, parleyView, parleyWarLine, setParley } from '../../../src/campaign/parley';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
+import { WIDER, callWider, setWider, widerSet, widerView, widerWords } from '../../../src/campaign/wider';
 import { ROADS, roadsSet, seatOrder, seatView, setRoads } from '../../../src/campaign/roads';
 import { setWingByDate, wingByDateOn } from '../../../src/campaign/carriers';
 import { orderCarrierStrikeFleet } from '../../../src/campaign/turn';
@@ -1237,6 +1238,8 @@ function drawView(step = false) {
     shoreFree: shoreFreeSet(s),
     // (Release 2, berths.ts) Whether a raid on a harbour goes for the big ships and a computer's fleet in a tense peace spends some months at sea (the switch as set: it reads in the grand campaign).
     berths: berthsSet(s),
+    // (Release 2, wider.ts) Whether the player of a smaller country may call up more of its people than the yearly classes bring (the switch as set: it reads in the grand campaign).
+    widerCall: widerSet(s),
     // (Release 2, roads.ts) Whether the computer's Japan chooses among several plans of war, the choice differing from war to war (the switch as set: it reads on the whole-world chart, at the stops that keep no book, and never for a player's Japan).
     roads: roadsSet(s),
     wingByDate: wingByDateOn(s),
@@ -8223,6 +8226,13 @@ function menPage(s: Game): Page | null {
         buttons: [{ label: c.callUp.held ? 'LET IT RUN' : 'HOLD IT', act: `men:hold:${c.callUp.held ? 0 : 1}`, ok: up, tip: up ? (c.callUp.held ? 'New corps are raised from the reserve again, from next month.' : 'No new corps are raised from the reserve: the men stay for the corps in the field. It takes hold from next month.') : 'It is not your month.' }] });
     }
   }
+  // (Release 2, wider.ts) More of the country's people than the yearly classes bring. No row with that switch off, nor for a great power.
+  const w = widerView(s);
+  if (w) {
+    const t = widerWords(w), why = up ? w.why : 'It is not your month.', could = !w.why || w.wants === 'capital';
+    rows.push({ nat: s.human, title: 'A wider call-up', lines: [could ? `${t.brings} ${t.costs}` : '', t.gone ?? '', why ?? ''].filter(Boolean),
+      buttons: [{ label: 'CALL UP MORE', act: 'men:wider', ok: !why, danger: true, tip: why ?? `${t.brings} ${t.costs} The next such call can go out ${WIDER.gap} months after. It cannot be undone, and you are asked twice.` }] });
+  }
   return {
     id: 'men', title: 'THE RESERVE OF MEN',
     headline: `${count(x.men)} men in reserve  \u00B7  ${x.word}`,
@@ -8823,6 +8833,20 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       cabinetAsked = '';
       ok = !why && orderEarlyClass(s);
       note = ok ? 'The next class is called up early.' : why ?? 'They cannot be called up now.';
+    } else if (part[1] === 'wider') {
+      // (Release 2, wider.ts) More of the country's people, asked twice.
+      const w = widerView(s);
+      const why = !w ? 'A wider call-up is not open to your country.' : !humanUp(s) || onEve(s) ? 'It is not your month.' : w.why;
+      const asking = `${action}:${s.turn}`;
+      if (!why && w && cabinetAsked !== asking) {
+        cabinetAsked = asking;
+        const t = widerWords(w);
+        return { ok: false, note: `${t.brings} ${t.costs} It cannot be undone. Press it again to call them up.`, fly, flies, open, view: view() };
+      }
+      cabinetAsked = '';
+      const came = why ? 0 : callWider(s);
+      ok = came > 0;
+      note = ok ? `${came.toLocaleString('en')} men leave their work and join the reserve.` : why ?? 'They cannot be called up now.';
     } else if (part[1] === 'hold') {
       const hold = part[2] === '1';
       ok = orderCallUp(s, hold);
@@ -8996,6 +9020,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     setBerths(s, part[1] === 'on');
     ok = true;
     note = berthsSet(s) ? BERTHS.says.on : BERTHS.says.off;
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'widerrule') {
+    // (Release 2, wider.ts) A wider call-up, switched in any month. Built switched off until it has been seen on the Mac.
+    setWider(s, part[1] === 'on');
+    ok = true;
+    note = widerSet(s) ? WIDER.says.on : WIDER.says.off;
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'roadsrule') {
@@ -11029,6 +11060,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, berths.ts: Ships in harbour, 22 December 2026. Built switched off: its ship list row ships OFF until
   // Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
   berthsrule: (s) => setBerths(s, true),
+  // (Release 2, wider.ts: A wider call-up, 22 December 2026. Built switched off: its ship list row ships OFF until it
+  // has been seen on the Mac, so this is reached only when that row is turned on or a run asks by name.)
+  widerrule: (s) => setWider(s, true),
   // (Release 2, roads.ts: Japan's war plans, 16 December 2026. Built switched off: its ship list row ships OFF until
   // Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
   roadsrule: (s) => setRoads(s, true),

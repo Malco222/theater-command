@@ -42,6 +42,7 @@ import { armOrder, binds, canArm, carved, riflesRaised, unarmOrder } from './rif
 import { raiseMorale } from './morale';
 import { WORLD_MAP, armyIdle, peaceFooting, shoreOf, warFooting, warWorkLeft } from './world';
 import { footLabel, footLineStays, footShare } from './footing';
+import { widerMul } from './wider';
 import { bargainCost, bargainGoodsMoney, bargainMoney, bargainRules, bargainSales } from './bargains';
 
 export interface BuildSpec { label: string; divs: number; cost: number; months: number; blurb: string }
@@ -405,7 +406,9 @@ export function ledger(g: Game, nat: string): Ledger {
   const fed = budget ? supIncome(g, nat) : 1;
   // The player's ministers and decrees (the grand campaign).
   const cabinet = budget ? govMul(g, nat, 'income') : 1;
-  const gross = budget ? afterAir * tech * hard * gift.mul * fed * cabinet : income(g, nat);
+  // (Release 2, wider.ts: the work of the men a wider call-up took. 1 where nobody was called.)
+  const called = budget ? widerMul(g, nat) : 1;
+  const gross = budget ? afterAir * tech * hard * gift.mul * fed * cabinet * called : income(g, nat);
   const lines: LedgerLine[] = [
     { key: 'capital', label: budget ? 'The capital and the state' : 'The state', amount: seat },
     { key: 'factories', label: 'Factories at home', amount: facHome, count: nHome },
@@ -433,6 +436,7 @@ export function ledger(g: Game, nat: string): Ledger {
     { key: 'trait', label: gift.mulBy, amount: afterAir * tech * hard * (gift.mul - 1) },
     { key: 'supplies', label: 'Factories idle for want of supplies', amount: afterAir * tech * hard * gift.mul * (fed - 1) },
     { key: 'cabinet', label: 'The war cabinet and its decrees', amount: afterAir * tech * hard * gift.mul * fed * (cabinet - 1) },
+    { key: 'wider', label: 'Men called up from their work', amount: afterAir * tech * hard * gift.mul * fed * cabinet * (called - 1) },
   ];
   const costs = upkeep(g, nat);
   const upkeepTotal = costs.reduce((s, l) => s + l.amount, 0);
@@ -465,7 +469,7 @@ export function income(g: Game, nat: string): number {
     // The level of the campaign adds to the player's earnings, or to his rivals': at the fair level, nothing.
     const gift = traitMoney(g, nat);
     // Factories short of steel, coal and rubber stand idle part of the month.
-    return (sum * footShare(g, nat, n.atWar.length ? warFooting(g, nat) ?? 1 : peaceFooting(g, nat) ?? PRODUCTION.peaceIncome) + trade + gift.flat) * (1 - seaIncomeLoss(g, nat)) * (1 - airIncomeLoss(g, nat)) * techMul(g, nat, 'industry') * incomeMul(g, nat) * gift.mul * supIncome(g, nat) * govMul(g, nat, 'income');
+    return (sum * footShare(g, nat, n.atWar.length ? warFooting(g, nat) ?? 1 : peaceFooting(g, nat) ?? PRODUCTION.peaceIncome) + trade + gift.flat) * (1 - seaIncomeLoss(g, nat)) * (1 - airIncomeLoss(g, nat)) * techMul(g, nat, 'industry') * incomeMul(g, nat) * gift.mul * supIncome(g, nat) * govMul(g, nat, 'income') * widerMul(g, nat);
   }
   let fac = 0;
   for (const r of g.regions) if (r.ctrl === nat) fac += r.owner === nat ? r.fac : r.fac * PRODUCTION.occupiedIncome;

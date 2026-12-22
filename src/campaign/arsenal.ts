@@ -14,6 +14,7 @@ import { skyLive } from './airfog';
 import { fieldRules, fieldTier, setConcrete } from './fieldstate';
 import { syncWings } from './carriers';
 import { MANPOWER, classNow, menLeft, menRules, menSpare, menWords, noMenWords, raisable } from './manpower';
+import { widerHint } from './wider';
 import { carved, noRifles as riflesShort, orderNoun, riflesFor as riflesOf, riflesTakes } from './rifles';
 import { govMul } from './government';
 import { settledFor, settledTownsOn, whyNotWorksHere } from './buildings';
@@ -615,7 +616,8 @@ const POOR = 'The treasury cannot cover it.';
  * that cannot be ordered now says why. Costs are in production points: show them times BUDGET.scale.
  */
 export function offers(g: Game, nat: string, sel = -1): Offer[] {
-  return listOffers(g, nat, sel).map((o) => ({ ...o, poor: o.why === POOR }));
+  // (Release 2, wider.ts: a refusal for want of men says where more can be called up. As it was with that switch off.)
+  return listOffers(g, nat, sel).map((o) => ({ ...o, why: widerHint(g, nat, o.why), poor: o.why === POOR }));
 }
 
 function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
