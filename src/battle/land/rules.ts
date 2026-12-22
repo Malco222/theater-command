@@ -463,7 +463,7 @@ export const LAND = {
    * (tools/land-gate/paired.ts: off, on and a dice placebo on the same battles, both mirrors, the marks M1 to M6 of
    * P7); 'most', teams.mg, the close ground, split fire and the threat rule are fixed.
    *   guns.with 0.5 [0.4 to 0.6]; guns.without 0.35 [0.15 to 0.35; the ruling's first value 0.25]; guns.destroyers 0
-   *   [0 to 0.15; first 0.1]; guns.most 0.65 [0.55 to 0.65]; hand.open 0.2 [0.15 to 0.25]; hand.close 0.35
+   *   [0 to 0.15; first 0.1]; guns.most 0.65 [0.55 to 0.65] (the three set again on 22 December, below); hand.open 0.2 [0.15 to 0.25]; hand.close 0.35
    *   [0.3 to 0.4]; hand.at 100 [80 to 120]; close.open 0.15 [0.1 to 0.2]; close.close 0.25 [0.2 to 0.3]; close.at 30
    *   [25 to 40]; eng.open 0.3 [0.25 to 0.35]; eng.close 0.5 [0.4 to 0.6]; teams.mor 0.05 [0 to 0.1]; fort 0.6
    *   [0.5 to 0.8].
@@ -493,9 +493,16 @@ export const LAND = {
    *     defence with tanks at odds 1.2 it won 69 of 210 off and 42 on with the plain kit (12.9 points; plains 23.3),
    *     49 with the sample kit (9.5); defending against tanks, the attack won 74 off and 83 on (plain), 79 (sample).
    *     tools/land-gate/paired.ts --set SF, a reading with no bar.
+   * Set again 22 December 2026 (Brian, 26 November: keep it off until it plays fair). What was unfair was the guns'
+   * share, never the rule: a corps' own anti-tank guns are the weapon it stops tanks with, and at 0.5 half its fire on
+   * a tank was thrown away, though the card counts all of it. So now guns.with is 0.95 and guns.without 0.7 (the early
+   * small guns and the anti-tank rifles, which did stop the tanks of their day), guns.most 1. Rifles and machine guns
+   * still take nothing off her; a block's fire on a tank is its anti-tank guns' fire, and past their reach there is
+   * none. On 596 battles with tanks, the rules as shipped (tools/land-luck, the same battles off and on): the attack
+   * wins 62.3 in 100 off and 62.1 on; with the attack's tanks +0.7, tanks on both sides -0.7, the defence's -1.2.
    */
   pierce: {
-    guns: { with: 0.5, without: 0.35, destroyers: 0, most: 0.65 },
+    guns: { with: 0.95, without: 0.7, destroyers: 0, most: 1 },
     hand: { open: 0.2, close: 0.35, at: 100 },
     close: { open: 0.15, close: 0.25, at: 30 },
     eng: { open: 0.3, close: 0.5 },

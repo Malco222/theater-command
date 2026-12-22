@@ -216,10 +216,13 @@ function face(b: Sim, u: LandUnit, t: LandUnit, gap: number, on: { tank?: Ground
 /** Stands a block 'gap' metres south of the striker, edge to edge: on the same bearing as the tank it faces. */
 const south = (u: LandUnit, e: LandUnit, gap: number): void => { e.x = u.x; e.y = u.y - gap - edges(u, e); };
 
+/** A share, never past the whole of a blow. */
+const whole = (v: number): number => Math.min(P.most, v);
+
 describe('the pierce share (P1, P2)', () => {
-  it('the numbers stand inside the ranges the ruling gave, and the fixed ones as fixed', () => {
+  it('the numbers stand inside their ranges (the guns as set again on 22 December, the rest as ruled), and the fixed ones as fixed', () => {
     const inside: [string, number, number, number][] = [
-      ['guns.with', P.guns.with, 0.4, 0.6], ['guns.without', P.guns.without, 0.15, 0.35], ['guns.destroyers', P.guns.destroyers, 0, 0.15], ['guns.most', P.guns.most, 0.55, 0.65],
+      ['guns.with', P.guns.with, 0.9, 1], ['guns.without', P.guns.without, 0.6, 0.8], ['guns.destroyers', P.guns.destroyers, 0, 0.15], ['guns.most', P.guns.most, 0.9, 1],
       ['hand.open', P.hand.open, 0.15, 0.25], ['hand.close', P.hand.close, 0.3, 0.4], ['hand.at', P.hand.at, 80, 120],
       ['close.open', P.close.open, 0.1, 0.2], ['close.close', P.close.close, 0.2, 0.3], ['close.at', P.close.at, 25, 40],
       ['eng.open', P.eng.open, 0.25, 0.35], ['eng.close', P.eng.close, 0.4, 0.6], ['teams.mor', P.teams.mor, 0, 0.1], ['fort', P.fort, 0.5, 0.8],
@@ -249,7 +252,7 @@ describe('the pierce share (P1, P2)', () => {
     expect(at({ atGuns: true }, far)).toBe(P.guns.with);
     expect(at({ atGuns: true }, reach)).toBe(P.guns.with);
     expect(at({ atGuns: true }, reach + 1)).toBe(0);
-    expect(at({ atTd: true }, far)).toBeCloseTo(P.guns.without + P.guns.destroyers, 12);
+    expect(at({ atTd: true }, far)).toBeCloseTo(whole(P.guns.without + P.guns.destroyers), 12);
     expect(at({ atGuns: true, atTd: true }, far)).toBeCloseTo(Math.min(P.guns.most, P.guns.with + P.guns.destroyers), 12);
     expect(at(FULL_KIT, far)).toBeLessThanOrEqual(P.guns.most);
     // (The measure may leave the tank destroyers' number at the bottom of its range, nothing: the field is read all the
@@ -257,7 +260,7 @@ describe('the pierce share (P1, P2)', () => {
     const guns = P.guns as { destroyers: number }, td = guns.destroyers;
     try {
       guns.destroyers = 0.1;
-      expect(at({ atTd: true }, far)).toBeCloseTo(P.guns.without + 0.1, 12);
+      expect(at({ atTd: true }, far)).toBeCloseTo(whole(P.guns.without + 0.1), 12);
       expect(at({ atTd: true }, reach + 1)).toBe(0);
       expect(at({ atGuns: true, atTd: true }, reach)).toBeCloseTo(Math.min(P.guns.most, P.guns.with + 0.1), 12);
       expect(at({ atGuns: true, atTd: true }, reach + 1)).toBe(0);
@@ -269,23 +272,23 @@ describe('the pierce share (P1, P2)', () => {
     // The overrun's own field is not this rule's.
     expect(at({ at: true }, far)).toBe(P.guns.without);
     // Launchers: only where the kit has them, only within hand.at, by the ground.
-    expect(at({ atHand: true }, P.hand.at)).toBeCloseTo(P.guns.without + P.hand.open, 12);
+    expect(at({ atHand: true }, P.hand.at)).toBeCloseTo(whole(P.guns.without + P.hand.open), 12);
     expect(at({ atHand: true }, P.hand.at + 0.5)).toBe(P.guns.without);
-    expect(at({ atHand: true }, P.hand.at, { tank: 'woods' })).toBeCloseTo(P.guns.without + P.hand.close, 12);
+    expect(at({ atHand: true }, P.hand.at, { tank: 'woods' })).toBeCloseTo(whole(P.guns.without + P.hand.close), 12);
     expect(at({ atGuns: true }, P.hand.at)).toBe(P.guns.with);
-    expect(at({ atGuns: true, atHand: true }, P.close.at + 1)).toBeCloseTo(P.guns.with + P.hand.open, 12);
+    expect(at({ atGuns: true, atHand: true }, P.close.at + 1)).toBeCloseTo(whole(P.guns.with + P.hand.open), 12);
     // Close assault: every block on foot, only within close.at, by the ground.
-    expect(at({}, P.close.at)).toBeCloseTo(P.guns.without + P.close.open, 12);
+    expect(at({}, P.close.at)).toBeCloseTo(whole(P.guns.without + P.close.open), 12);
     expect(at({}, P.close.at + 0.5)).toBe(P.guns.without);
-    expect(at({}, 0)).toBeCloseTo(P.guns.without + P.close.open, 12);
-    expect(at({}, P.close.at, { tank: 'buildings' })).toBeCloseTo(P.guns.without + P.close.close, 12);
-    expect(at({ atGuns: true }, P.close.at)).toBeCloseTo(P.guns.with + P.close.open, 12);
+    expect(at({}, 0)).toBeCloseTo(whole(P.guns.without + P.close.open), 12);
+    expect(at({}, P.close.at, { tank: 'buildings' })).toBeCloseTo(whole(P.guns.without + P.close.close), 12);
+    expect(at({ atGuns: true }, P.close.at)).toBeCloseTo(whole(P.guns.with + P.close.open), 12);
     // Close ground: where the tank stands on woods, rough, buildings, industry or suburb, or the striker in its works.
     for (const g of GROUNDS) {
       const close = (P.ground as readonly string[]).includes(g);
-      expect(at({ atHand: true }, 50, { tank: g }), `tank on ${g}`).toBeCloseTo(P.guns.without + (close ? P.hand.close : P.hand.open), 12);
+      expect(at({ atHand: true }, 50, { tank: g }), `tank on ${g}`).toBeCloseTo(whole(P.guns.without + (close ? P.hand.close : P.hand.open)), 12);
       const works = (P.works as readonly string[]).includes(g);
-      expect(at({ atHand: true }, 50, { striker: g }), `striker on ${g}`).toBeCloseTo(P.guns.without + (works ? P.hand.close : P.hand.open), 12);
+      expect(at({ atHand: true }, 50, { striker: g }), `striker on ${g}`).toBeCloseTo(whole(P.guns.without + (works ? P.hand.close : P.hand.open)), 12);
     }
     // Never above today's weight, and never below nothing.
     expect(at(FULL_KIT, 10, { tank: 'woods' })).toBeCloseTo(Math.min(1, Math.min(P.guns.most, P.guns.with + P.guns.destroyers) + P.hand.close + P.close.close), 12);
@@ -301,8 +304,8 @@ describe('the pierce share (P1, P2)', () => {
       expect(at({ atGuns: true }, r), kind).toBe(P.guns.with);
       expect(at({ atGuns: true }, r + 1), kind).toBe(0);
       const near = kind === 'eng' ? P.eng : P.close;
-      expect(at({}, 10), kind).toBeCloseTo(P.guns.without + near.open, 12);
-      expect(at({}, 10, { tank: 'rough' }), kind).toBeCloseTo(P.guns.without + near.close, 12);
+      expect(at({}, 10), kind).toBeCloseTo(whole(P.guns.without + near.open), 12);
+      expect(at({}, 10, { tank: 'rough' }), kind).toBeCloseTo(whole(P.guns.without + near.close), 12);
     }
   }, LONG);
 
@@ -365,7 +368,7 @@ describe('the pierce share (P1, P2)', () => {
     foot.kit = { atGuns: true, atHand: true };
     face(b, foot, tank, 60, { tank: 'suburb' });
     const was = b.pierceShare(foot, tank), dice = b.rng.s;
-    expect(was).toBeCloseTo(P.guns.with + P.hand.close, 12);
+    expect(was).toBeCloseTo(whole(P.guns.with + P.hand.close), 12);
     foot.nat = 'GER'; tank.nat = 'SOV'; b.ticket.att.nat = 'SOV'; b.ticket.def.nat = 'GER'; b.ticket.turn = 58; b.ticket.date = 'June 1944';
     foot.str *= 0.3; foot.mor = 0.1; tank.str *= 0.5; foot.xp = 1; foot.state = 'wavering'; b.t = 200;
     expect(b.pierceShare(foot, tank)).toBe(was);
@@ -401,13 +404,13 @@ describe('a blow on a tank block (P1)', () => {
     const cases: [ForceKit, number, { tank?: Ground; striker?: Ground }, number][] = [
       [{}, 150, {}, P.guns.without],
       [{}, P.close.at + 1, {}, P.guns.without],
-      [{}, P.close.at, {}, P.guns.without + P.close.open],
-      [{}, P.close.at, { tank: 'woods' }, P.guns.without + P.close.close],
+      [{}, P.close.at, {}, whole(P.guns.without + P.close.open)],
+      [{}, P.close.at, { tank: 'woods' }, whole(P.guns.without + P.close.close)],
       [{ atGuns: true }, 150, {}, P.guns.with],
-      [{ atGuns: true, atTd: true }, 150, {}, Math.min(P.guns.most, P.guns.with + P.guns.destroyers)],
+      [{ atGuns: true, atTd: true }, 150, {}, Math.min(P.guns.most, whole(P.guns.with + P.guns.destroyers))],
       [{ atHand: true }, P.hand.at + 1, {}, P.guns.without],
-      [{ atHand: true }, P.hand.at, {}, P.guns.without + P.hand.open],
-      [{ atHand: true }, P.hand.at, { striker: 'works' }, P.guns.without + P.hand.close],
+      [{ atHand: true }, P.hand.at, {}, whole(P.guns.without + P.hand.open)],
+      [{ atHand: true }, P.hand.at, { striker: 'works' }, whole(P.guns.without + P.hand.close)],
       [FULL_KIT, 150, { tank: 'buildings' }, Math.min(P.guns.most, P.guns.with + P.guns.destroyers)],
       [FULL_KIT, 20, { tank: 'buildings' }, Math.min(1, Math.min(P.guns.most, P.guns.with + P.guns.destroyers) + P.hand.close + P.close.close)],
     ];

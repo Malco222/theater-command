@@ -135,9 +135,13 @@ namespace
 		{ TEXT("tankmg"), TEXT("Tank machine guns"), TEXT("Tanks fire their machine guns at enemy soldiers in short bursts, each tank at her own moment and at targets worth the rounds, with pauses between, and they ease off as their ammunition runs down. Off: tanks' machine guns stay silent."), TEXT("TheaterLandNoTankMg"), false, TEXT("TheaterLandRuleTankMg") },
 		// (Only anti-tank weapons take a tank, release 2: Brian, 25 November 15:58Z, "are bullets taking out german
 		// tanks? cannon fire or bazookas should be the only think taking them out". A REAL rule (the rules' sim.pierce,
-		// LAND.pierce): it changes results, so it stays off until the design director's ruling and the paired measure
-		// pass it, then a Mac off/on line; -TheaterLandRulePierce turns it on for a run.)
+		// LAND.pierce): it changes results. He kept it off until it plays fair, which it does since 22 December (the
+		// ship list has the figures), so it waits for his word; -TheaterLandRulePierce turns it on for a run.)
 		{ TEXT("pierce"), TEXT("Only anti-tank weapons stop tanks"), TEXT("Rifles and machine guns can no longer knock out a tank. A tank falls only to other tanks, to guns, to anti-tank launchers at short range, or to infantry assaulting it up close. Off: infantry fire wears tanks down from as far as it can reach."), TEXT("TheaterLandNoPierce"), false, TEXT("TheaterLandRulePierce") },
+		// (Planes hit what they fly over, release 2: the land playtest's HITS-7, 22 December. A real rule (the rules'
+		// sim.runs): the staff's fighters do the same harm, laid where they fly. On from the ship list (Release2Ship.cpp);
+		// -TheaterLandNoRuns turns it off for a run.)
+		{ TEXT("runs"), TEXT("Planes hit what they fly over"), TEXT("Fighters called in by either staff lay their strafing runs over the units they are after, and a unit they cannot reach in one pass waits for the next. Off: a run goes down the front of one unit, and others far to the side lose men to it as well."), TEXT("TheaterLandNoRuns"), false, TEXT("TheaterLandRuleRuns") },
 		// (Line of sight, release 2: the land playtest's AI-5, AI-6, GROUND-1, GROUND-2 and GROUND-14, 15 December. A REAL
 		// rule (the rules' sim.sight, LAND.los): it changes results. On from the ship list (Release2Ship.cpp);
 		// -TheaterLandNoSight turns it off for a run.)

@@ -573,6 +573,13 @@ export class LandBattle implements BattleSim<LandUnit> {
    */
   pierce = false;
   /**
+   * The staff's strafing runs fly over what they hit (release 2; the land playtest's HITS-7: men 200 metres from the
+   * strip fell to it). Each run is laid where its guns rake the most of what is owed (runsOver), not always down one
+   * block's front, and a block no run can reach waits: its share is kept for the next strike, and only the last strike
+   * pays it where it stands. All that is owed is paid, as ever. Off unless set, and then every run is as before.
+   */
+  runs = false;
+  /**
    * Line of sight (release 2; the land playtest's AI-5, AI-6, GROUND-1, GROUND-2 and GROUND-14, 15 December 2026; LAND.los,
    * sight.ts): a block strikes straight only at what it can see (hedges, woods, houses and the ground's rises between),
    * fire from far back only at what one of its side sees, a man lining a hedge bank is covered from fire across it, the
@@ -5127,12 +5134,47 @@ export class LandBattle implements BattleSim<LandUnit> {
     });
   }
 
+  /**
+   * The staff's runs for a strike (LandBattle.runs), at most LAND.air.legs: each the one, down a block's front or through
+   * two blocks, that rakes the most of what is owed and not yet under a run, its guns clear of their own men; with the
+   * blocks each covers, the one owed most first. Pure but for the blocks' own places; no dice.
+   */
+  private runsOver(s: Side, owed: [number, number][]): { run: [number, number, number, number]; on: number[] }[] {
+    const A = LAND.air, out: { run: [number, number, number, number]; on: number[] }[] = [];
+    let left = owed;
+    while (left.length && out.length < A.legs) {
+      const us = left.map(([id]) => this.unit(id)!), tries = [this.frontageRun(us[0])];
+      for (let i = 0; i < us.length; i++) {
+        if (i) tries.push(this.frontageRun(us[i]));
+        for (let j = i + 1; j < us.length; j++) {
+          const a = us[i], b = us[j], d = dist(a.x, a.y, b.x, b.y);
+          if (d < 1 || d > A.len) continue;
+          const end = Math.max(A.wide, A.minRun - d) / 2 / d;
+          tries.push(this.clipRun([a.x - (b.x - a.x) * end, a.y - (b.y - a.y) * end, b.x + (b.x - a.x) * end, b.y + (b.y - a.y) * end]));
+        }
+      }
+      let best: { run: [number, number, number, number]; on: number[] } | null = null, most = -1;
+      tries.forEach((run, i) => {
+        const under = new Set(this.runPoints(run, 20).flatMap(([x, y]) => this.underRun(s, x, y).map((e) => e.id)));
+        const on = left.filter(([id]) => under.has(id)), clear = this.clearShare(s, run);
+        if (i && clear < A.least) return;
+        const worth = on.reduce((n, [, v]) => n + v, 0) * clear;
+        if (on.length && worth > most) { most = worth; best = { run, on: on.map(([id]) => id) }; }
+      });
+      // (a fort is under no run: struck down its front, as before)
+      const got: { run: [number, number, number, number]; on: number[] } = best ?? { run: tries[0], on: [left[0][0]] };
+      out.push(got);
+      left = left.filter(([id]) => !got.on.includes(id));
+    }
+    return out;
+  }
+
   /** Call a strike down this run (the player's), or the staff's where run is left out. False where it cannot be called. */
   callAir(s: Side, run?: [number, number, number, number]): boolean {
     const r = run ? this.clipRun(run) : undefined;
     if (this.airWhyNot(s, r) !== null) return false;
     const on = this.airOn[s]!, bank = this.airBank[s];
-    const legs: Leg[] = [];
+    const legs: Leg[] = [], kept = new Map<number, [number, number]>();
     // A flight starts where its run's line puts it LAND.air.eta out, as flyStrike flies it in.
     const flight = (r: [number, number, number, number], models: number): Flight => {
       const len = Math.max(1, dist(r[0], r[1], r[2], r[3])), back = LAND.air.eta * LAND.air.speed;
@@ -5152,15 +5194,14 @@ export class LandBattle implements BattleSim<LandUnit> {
       const live1 = (id: number): LandUnit | undefined => { const u = this.unit(id); return u && live(u) ? u : undefined; };
       const owed = [...bank].filter(([id, v]) => v > 0 && live1(id)).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
       if (!owed.length) return false;
-      const top = owed.slice(0, LAND.air.legs), n = top.length;
-      top.forEach(([id], i) => {
-        const b = this.unit(id)!;
-        legs.push(leg(flight(this.frontageRun(b), Math.floor(LAND.air.models / n) + (i < LAND.air.models % n ? 1 : 0)), false));
-      });
+      const laid = this.runs ? this.runsOver(s, owed) : owed.slice(0, LAND.air.legs).map(([id]) => ({ run: this.frontageRun(this.unit(id)!), on: [id] })), n = laid.length;
+      laid.forEach(({ run }, i) => legs.push(leg(flight(run, Math.floor(LAND.air.models / n) + (i < LAND.air.models % n ? 1 : 0)), false)));
       for (const [id, v] of owed) {
         const b = this.unit(id)!;
-        let at = 0;
-        top.forEach(([tid], i) => { const t = this.unit(tid)!, a = this.unit(top[at][0])!; if (dist(t.x, t.y, b.x, b.y) < dist(a.x, a.y, b.x, b.y)) at = i; });
+        let at = this.runs ? laid.findIndex((l) => l.on.includes(id)) : 0;
+        // (under neither run: kept for the next strike, while there is one)
+        if (at < 0 && this.airLeft[s] > 1) { kept.set(id, [v, this.airNerve[s].get(id) ?? v]); continue; }
+        if (at < 0 || !this.runs) { at = 0; laid.forEach((l, i) => { const t = this.unit(l.on[0])!, a = this.unit(laid[at].on[0])!; if (dist(t.x, t.y, b.x, b.y) < dist(a.x, a.y, b.x, b.y)) at = i; }); }
         legs[at].owed.set(id, v); legs[at].nerve.set(id, this.airNerve[s].get(id) ?? v); legs[at].total += v;
       }
       // Blocks owed that have left the field still pay it, as the count of the day still counts them.
@@ -5168,6 +5209,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     }
     bank.clear();
     this.airNerve[s].clear();
+    for (const [id, [v, nerve]] of kept) { bank.set(id, v); this.airNerve[s].set(id, nerve); }
     const bombs = this.year() >= (LAND.air.bombsFrom[on.groups[this.airCalls[s] % on.groups.length].nat] ?? LAND.air.bombsFrom._);
     this.strikes.push({ side: s, by: r ? 'you' : 'staff', group: this.airCalls[s] % on.groups.length, nth: this.airCalls[s] + 1, called: this.t, legs, bombs, ended: false, lost: false });
     this.airCalls[s]++;

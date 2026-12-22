@@ -436,6 +436,11 @@ export interface LiveOpts {
    */
   pierce?: boolean;
   /**
+   * The staff's strafing runs fly over what they hit (release 2; the land playtest's HITS-7; the rules' sim.runs): a real
+   * rule, it moves when and where the fighters' harm lands, never how much. Off unless true.
+   */
+  runs?: boolean;
+  /**
    * Line of sight (release 2, a real rule; the land playtest's AI-5, AI-6, GROUND-1, GROUND-2 and GROUND-14; the rules'
    * sim.sight, LAND.los): a block strikes straight only at what it can see past hedges, woods, houses and rises, fire
    * from far back only at what its side's observers see; a man lining a hedge bank is covered from fire across it; and
@@ -765,6 +770,7 @@ export class LiveBattle {
     if (opts.blast === true) sim.blast = true;
     if (opts.escort === true) sim.escort = true;
     if (opts.pierce === true) sim.pierce = true;
+    if (opts.runs === true) sim.runs = true;
     if (opts.sight === true) sim.sight = true;
     if (opts.trucks === true) sim.trucks = true;
     if (opts.patrol !== false && opts.hide !== false) sim.patrol = true;
