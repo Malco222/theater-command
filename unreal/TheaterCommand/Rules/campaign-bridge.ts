@@ -107,7 +107,7 @@ import { GROUND, groundRules, groundSays } from '../../../src/campaign/ground';
 import { blocked, bridgeDown, crossingsOf, riverBetween, riverName, riverNotes, riversOf } from '../../../src/campaign/rivers';
 import { cutRail, railCut, railLinks, railNote, railsAt, ruinedAt, workingFactories, type RailCause } from '../../../src/campaign/rails';
 import { INTEL as SERVICE, agentAt, corpsKnown, cutSays, cutsKnown, layNetwork, orderSecretWar, photographedNow } from '../../../src/campaign/intel';
-import { GRADE_PIPS, ghostGrade, ghostShare, ghostSource, ghostsOf, liesOn, reportView, setLiesRule } from '../../../src/campaign/spyreport';
+import { GRADE_PIPS, bandWords, ghostGrade, ghostShare, ghostSource, ghostsOf, liesOn, reportView, setLiesRule } from '../../../src/campaign/spyreport';
 import { paperCost, paperName, papersFor, papersOn, patrolTip, patrolsOn, patrolsOut, pressOf, pressWords, prisonersOn, readPaper, readsPaper, sendPatrol, setPapersRule, setPatrolsRule, setPrisonersRule, whyNoPaper, whyNoPatrol } from '../../../src/campaign/spychecks';
 import { enemyDummyHelp, setStaffDummy, staffDummyOn } from '../../../src/campaign/staffdummy';
 import { setStaffChecks, staffChecksOn } from '../../../src/campaign/staffchecks';
@@ -184,7 +184,7 @@ import { FAR_PATHS } from '../../../src/campaign/far-rows';
 import { warGoesOn } from '../../../src/campaign/domination';
 import { atSea as fleetAtSea, shipCount as shipsIn } from '../../../src/campaign/navy';
 import { fleetKnown as fleetKnownTo, fleetsSeen, seaPicture as seaPictureOf } from '../../../src/campaign/carriers';
-import { airfieldsSeen, announcements, attackOutlook, openingForce, pocketAt, softenOptions, orderProbe, foldChoicesAt, orderFold, fieldworksLeft, rivalStaff, swapChoices, orderSwap, jointForce, whyNotAttack, corpsDetail, corpsKnownAs, fallenCapitalAt, flownRaids, knowledgeOf, nationsFallen, playerFell, playerLost, prize as prizeOfPlace, townIn, towns as townsOfMap } from '../../../src/campaign/turn';
+import { airfieldsSeen, announcements, attackOutlook, turnsOnReport, openingForce, pocketAt, softenOptions, orderProbe, foldChoicesAt, orderFold, fieldworksLeft, rivalStaff, swapChoices, orderSwap, jointForce, whyNotAttack, corpsDetail, corpsKnownAs, fallenCapitalAt, flownRaids, knowledgeOf, nationsFallen, playerFell, playerLost, prize as prizeOfPlace, townIn, towns as townsOfMap } from '../../../src/campaign/turn';
 import { STARTS } from './starts';
 import grandData from '../../../data/campaign/grand.json';
 // (the history book's dated arrivals, for the city panel's "Arriving" rows: the same rows game.ts reads as each month opens)
@@ -3567,6 +3567,15 @@ const chanceWords = (look: Look): string => (look.exact || Math.round(look.chanc
 // (Rules 84.3.1: the browser's endSaid, word for word.) `named` where the line has already named the staff.
 const endWords = (words: string, named = false): string => (words === 'about 100%' ? (named ? 'they are sure of it' : 'your staff is sure of it')
   : words === 'about 0%' ? (named ? 'they give it no chance' : 'your staff gives it no chance') : '');
+/**
+ * (Release 2, the intelligence report.) The card's odds line where it turns on a report nobody has checked: both
+ * chances, with the reported corps there and without them. '' on every other card, which says its odds as it always has.
+ */
+const oddsSaid = (look: Look | null, place: string): string => {
+  if (!look || !turnsOnReport(look)) return '';
+  const to = bandWords({ lo: look.chanceLo, hi: look.chanceHi });
+  return `${to === 'no chance' ? `No chance of taking ${place}` : `${to.charAt(0).toUpperCase()}${to.slice(1)} to take ${place}`} if the report is true  \u00B7  ${bandWords({ lo: look.unreported!.chanceLo, hi: look.unreported!.chanceHi })} if it is false`;
+};
 const chanceTo = (look: Look, place: string): string => {
   const words = chanceWords(look);
   return endWords(words) || `${words} to take ${place}`;
@@ -3607,7 +3616,14 @@ function massNote(s: Game, corps: Corps[], to: number, odds: number | null): { n
 }
 
 /** (Version 64) The last probe of a line this month: who went, what was found, what it cost. Said on the attack card afterwards. */
-let lastProbe: { turn: number; region: number; name: string; found: string[]; wear: number; lost: number; was: string; now: string } | null = null;
+let lastProbe: { turn: number; region: number; name: string; found: string[]; wear: number; lost: number; was: string; now: string; none: string } | null = null;
+
+/** (Release 2, the intelligence report) The corps only reported with the army the player would meet in a province, in the report's words; '' where there are none. */
+function reportedAt(s: Game, to: number): string {
+  if (!s.human) return '';
+  const gh = ghostShare(s, to, hostileUnits(s, s.regions[to], s.human), s.human);
+  return gh ? `${gh.corps} corps` : '';
+}
 
 /**
  * (Version 64) The row on the attack card that offers to soften the line first: a probe by one corps, or the
@@ -3617,17 +3633,19 @@ function softenRow(s: Game, corps: Corps[], to: number) {
   let v: ReturnType<typeof softenOptions> = null;
   try { v = softenOptions(s, corps, s.regions[to]); } catch { v = null; }
   const done = lastProbe && lastProbe.turn === s.turn && lastProbe.region === to ? lastProbe : null;
-  if (!v || (v.works <= 0 && v.probe.fresh <= 0 && !done)) return null;
+  // (Release 2, the intelligence report.) Corps only reported there are something to find: a probe is offered for them alone.
+  const told = reportedAt(s, to);
+  if (!v || (v.works <= 0 && v.probe.fresh <= 0 && !done && !told)) return null;
   const mo = (m: number): string => { const x = Math.round(m * 10) / 10; return x === 1 ? 'a month' : `${x} months`; };
   const num = (n: number): string => Math.round(n).toLocaleString('en');
-  const gains = [v.probe.fresh ? `name the ${v.probe.fresh === 1 ? 'corps' : `${v.probe.fresh} corps`} the staff cannot see` : '', v.probe.wear > 0 ? `take ${mo(v.probe.wear)} off their fieldworks` : ''].filter(Boolean).join(' and ');
+  const gains = [v.probe.fresh ? `name the ${v.probe.fresh === 1 ? 'corps' : `${v.probe.fresh} corps`} the staff cannot see` : '', told ? `show whether the ${told} reported there are real` : '', v.probe.wear > 0 ? `take ${mo(v.probe.wear)} off their fieldworks` : ''].filter(Boolean).join(' and ');
   // (Version 65) A corps too thin for a full probe does less: said, with what a full one takes.
   const pw = v.probe as typeof v.probe & { weight?: number; full?: number };
   const thin = pw.weight !== undefined && pw.weight < 0.995 ? ` It has the men for ${Math.max(1, Math.round(pw.weight * 100))}% of a full probe${pw.full ? `, which takes ${num(pw.full)} men` : ''}.` : '';
   const probeText = v.probe.why ?? (gains ? `It would ${gains}, for about ${menWord(v.probe.men)} men and ${v.probe.ap} of its moves. It is not a battle: nothing changes hands.${thin}` : 'There is nothing more a probe could find here.');
   return {
     head: v.works > 0 ? `The defenders stand in fieldworks of ${mo(v.works)}${v.works >= DEFENCE.entrench.months ? ', finished' : ''}.` : 'The defenders are not dug in.',
-    done: done ? `${done.name} has probed this line: it found ${listOf(done.found)}${done.wear > 0 ? `, and their fieldworks are ${mo(done.wear)} the worse` : ''}. It cost ${num(done.lost)} men.${done.was && done.now && done.was !== done.now ? ` Before it the staff gave ${done.was} to take the place; now ${endWords(done.now, true) || `it reads ${done.now}`}.` : ''}` : '',
+    done: done ? `${done.name} has probed this line: it found ${listOf(done.found)}${done.none ? `, and no sign of the ${done.none} reported there` : ''}${done.wear > 0 ? `, and their fieldworks are ${mo(done.wear)} the worse` : ''}. It cost ${num(done.lost)} men.${done.was && done.now && done.was !== done.now ? ` Before it the staff gave ${done.was} to take the place; now ${endWords(done.now, true) || `it reads ${done.now}`}.` : ''}` : '',
     probe: { label: `PROBE${v.probe.name ? ` WITH ${v.probe.name.toUpperCase()}` : ' THE LINE'}`, text: probeText, ok: !v.probe.why && !!gains, corps: v.probe.corps },
     bomb: v.bomb ? {
       label: 'BOMB THE LINE', ok: !v.bomb.why,
@@ -3709,7 +3727,8 @@ function preview(ids: number[], to: number, open = false, glance = false) {
   const pct = {
     chancePct: oddsPct(look?.chance ?? 0), chancePctLo: oddsPct(look?.chanceLo ?? look?.chance ?? 0), chancePctHi: oddsPct(look?.chanceHi ?? look?.chance ?? 0), hasChance: !!look, mass: mass?.note ?? '', massIds: mass?.ids ?? [],
     // (Version 63) the chance in words, the likely cost in men either way, and the corps the card opened with
-    chanceWords: look ? chanceWords(look) : '', cost: costLines(look), ids, opened, pickedIds,
+    // (Release 2, the intelligence report) ...and both chances, where they turn on a report nobody has checked
+    chanceWords: look ? chanceWords(look) : '', oddsSaid: oddsSaid(look, s.regions[to].name), cost: costLines(look), ids, opened, pickedIds,
     tone: look ? verdictOf(look).tone : '', verdict: look ? verdictOf(look).word : '',
     // (Version 64) soften the line first: a probe by one corps, or the bombers on its fieldworks
     soften: glance ? null : softenRow(s, corps, to),
@@ -9058,15 +9077,16 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     // (Version 65) The card's chance before the probe, where it was a guess, to set against what it reads after.
     const force = (part[3] ?? '').split('.').map(Number).filter((n) => Number.isFinite(n));
     const chanceOf = (): { words: string; exact: boolean } => {
-      try { const look = target && force.length ? attackOutlook(s, attackers(s, force, target.id), target) : null; return look ? { words: chanceWords(look), exact: look.exact } : { words: '', exact: true }; } catch { return { words: '', exact: true }; }
+      try { const look = target && force.length ? attackOutlook(s, attackers(s, force, target.id), target) : null; return look ? { words: chanceWords(look), exact: look.exact && !look.unreported } : { words: '', exact: true }; } catch { return { words: '', exact: true }; }
     };
     const before = chanceOf();
+    const told = target ? reportedAt(s, target.id) : '';
     const rep = who && target ? orderProbe(s, who, target) : null;
     ok = !!rep;
     if (rep) {
       const after = chanceOf();
-      lastProbe = { turn: s.turn, region: target.id, name: rep.name, found: rep.found, wear: rep.wear, lost: rep.lost, was: before.exact ? '' : before.words, now: after.words };
-      note = `${rep.name} has probed the line at ${target.name}: it found ${listOf(rep.found)}${rep.wear > 0 ? ', and wore their fieldworks down' : ''}. It cost ${rep.lost.toLocaleString('en')} men.`;
+      lastProbe = { turn: s.turn, region: target.id, name: rep.name, found: rep.found, wear: rep.wear, lost: rep.lost, was: before.exact ? '' : before.words, now: after.words, none: told && !reportedAt(s, target.id) ? told : '' };
+      note = `${rep.name} has probed the line at ${target.name}: it found ${listOf(rep.found)}${lastProbe.none ? `, and no sign of the ${lastProbe.none} reported there` : ''}${rep.wear > 0 ? ', and wore their fieldworks down' : ''}. It cost ${rep.lost.toLocaleString('en')} men.`;
     } else note = 'The line cannot be probed now.';
     return { ok, note, fly, flies, open, view: view() };
   }

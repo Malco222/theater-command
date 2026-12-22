@@ -10517,6 +10517,11 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 							{
 								Line += FString::Printf(TEXT(" Here it takes %.1f to 1 for an even chance."), Glance.Even);
 							}
+							if (Glance.bValid && !Glance.OddsSaid.IsEmpty())
+							{
+								// (Release 2, the intelligence report: the odds above count corps that are only reported)
+								Line += TEXT("\n") + Glance.OddsSaid + TEXT(".");
+							}
 						}
 					}
 					else if (bByRail || bBySea)
@@ -15311,6 +15316,12 @@ void ACampaignPlayerController::OpenFaceOff(int32 RegionId, bool bOpening, const
 		{
 			FaceOff.Prize = FText::FromString(Preview.Note + (Preview.Prize.IsEmpty() ? FString() : TEXT("\n") + Preview.Prize));
 		}
+	}
+
+	if (Preview.Alone.IsEmpty() && !Preview.OddsSaid.IsEmpty())
+	{
+		// (Release 2, the intelligence report.) The odds turn on corps that are only reported: both chances, not one.
+		FaceOff.OddsLine = FText::FromString(CampaignText::Phrases(Preview.OddsSaid));
 	}
 
 	// The Battle Ticket: what the campaign map says about this fight, and what each thing does in it.

@@ -38,6 +38,7 @@ export const LIES = data as unknown as {
   keep: number;
   trust: { start: number; rank: number; ci: number; eyes: number; near: number; late: number; fooled: number; agree: number };
   grades: { sure: number; likely: number; possible: number };
+  card: { apart: number };
 };
 const P = LIES.plant, T = LIES.trust;
 
@@ -312,16 +313,32 @@ export function ghostShare(g: Game, reg: number, defenders: Corps[], viewer: str
   return { share: real > 0 ? real / (real + divs) : 1, corps: list.reduce((s, x) => s + x.corps, 0), divs, list };
 }
 
-/** The attack card's line for a ghost counted in its odds. */
-export function ghostTicket(g: Game, gh: { corps: number; divs: number; list: Ghost[] }): TicketLine {
+/** The chance of taking the ground, from the low end of the staff's band to the high: one figure where they agree. */
+export interface ChanceBand { lo: number; hi: number }
+
+/** A chance in the card's words: "no chance", "about 45%", "20 to 60%", "certain". */
+export function bandWords(c: ChanceBand): string {
+  const pct = (p: number): number => (p >= 0.9995 ? 100 : p <= 0.0005 ? 0 : Math.min(99, Math.max(1, Math.round(p * 100))));
+  const lo = pct(c.lo), hi = pct(c.hi);
+  return lo !== hi ? `${lo} to ${hi}%` : lo === 0 ? 'no chance' : lo === 100 ? 'certain' : `about ${lo}%`;
+}
+
+/**
+ * The attack card's line for a ghost counted in its odds. `chance` is the attack's chance with the reported corps there
+ * and without them. (The campaign playtest, 22 December 2026: one report nobody had checked read "no chance" at Bern,
+ * and a probe turned it into 43%. A card that gives only the first figure is believed, and the front stands still.)
+ */
+export function ghostTicket(g: Game, gh: { corps: number; divs: number; list: Ghost[] }, chance?: { there: ChanceBand; gone: ChanceBand }): TicketLine {
   const x = gh.list[0], a = agentOf(g, x);
   const posts = gh.list.filter((y) => y.dummy !== undefined).length;
   const who = posts === gh.list.length ? 'Your forward posts report' : posts ? 'Your agents and your forward posts report' : gh.list.length > 1 ? 'Your agents report' : a ? `Agent ${a.name} reports` : 'A report says';
   const grade = gh.list.map((y) => ghostGrade(g, y)).sort((p, q) => GRADE_PIPS[q] - GRADE_PIPS[p])[0];
+  const there = chance ? bandWords(chance.there) : '', gone = chance ? bandWords(chance.gone) : '';
+  const counted = there === gone ? 'Counted in these odds.' : `Counted in these odds: ${there} with them there, ${gone} without them.`;
   return {
     label: 'Reported',
     value: `${who} ${ghostWords({ corps: gh.corps, divs: gh.divs, kind: gh.list.every((y) => y.kind === 'arm') ? 'arm' : 'inf' })} more here: ${grade.toLowerCase()}, not checked`,
-    effect: posts === gh.list.length ? 'Counted in these odds. An air photograph, an agent of yours at work there or a probe would show whether they are there.' : 'Counted in these odds. An air photograph, a second agent there or a probe would show whether they are there.',
+    effect: posts === gh.list.length ? `${counted} An air photograph, an agent of yours at work there or a probe would show whether they are there.` : `${counted} An air photograph, a second agent there or a probe would show whether they are there.`,
   };
 }
 

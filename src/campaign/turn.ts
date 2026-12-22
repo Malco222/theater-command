@@ -44,7 +44,7 @@ import {
   turnFoe, whyNotArrest, whyNotMission, whyNotRecruit, whyNotSend, whyNotTurn, type ArmySeen, type Books, type CityReport, type Known, type SpyRoom,
 } from './intel';
 import { turnToDate, type TicketLine } from '../core/ticket';
-import { ghostShare, ghostTicket } from './spyreport';
+import { LIES, ghostShare, ghostTicket } from './spyreport';
 import { couldJoin, joinArmy, leaveArmy, lendLimit, lentBy, whyNotJoin } from './joint';
 import { phaseFor, runAI } from './ai';
 import { RELATIONS, closeDiplomacy, court, majorsOf, monthlyDiplomacy, sideName, soreAtShut, soreForget, soreList, warForecast, wouldResent, type WarForecast } from './diplomacy';
@@ -580,7 +580,17 @@ export interface Outlook {
   lines: TicketLine[];
   /** WHAT YOU FACE, as his reports know it (the grand campaign; null in a history campaign): a sign and a sentence a line, four at most. */
   face: FaceLine[] | null;
+  /**
+   * (The intelligence report, release 2.) Where corps that are only reported are counted in the odds above: the same
+   * attack if they are not there. Absent where no such report is counted. Neither figure tells him which is true.
+   */
+  unreported?: { odds: number; chance: number; chanceLo: number; chanceHi: number };
 }
+/**
+ * True where the forecast turns on a report nobody has checked: with the reported corps there the odds do not favour
+ * him, and without them the chance is better by more than spyreport.json's `card.apart`.
+ */
+export const turnsOnReport = (look: Outlook): boolean => !!look.unreported && look.chance < FAVOURED && look.unreported.chance - look.chance >= LIES.card.apart;
 /** One result's bill as the player's staff can state it before the fight. */
 export interface CostSeen { ours: number; theirs: number | null; share: number }
 
@@ -611,10 +621,20 @@ function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[]
   // part of the defence as he believes it: the odds and the bill are reckoned against it, and a line on the ticket
   // says so. The battle itself meets only what is there. Nothing with the switch off.
   const ghost = ghostShare(g, target.id, believed.defenders, g.human);
-  const a: Assessment = ghost ? { ...believed, odds: believed.odds * ghost.share, lines: [...believed.lines, ghostTicket(g, ghost)] } : believed;
   // The run of the day's luck comes with the assessment: wider in the streets of a town, and on a line that is dug in and fed.
-  const dice = a.dice;
+  const dice = believed.dice;
   const chanceAt = (odds: number): number => chanceOn(odds, dice);
+  // Both figures stand on the ticket: the chance with the reported corps there, and without them.
+  const chances = (odds: number): { odds: number; chance: number; chanceLo: number; chanceHi: number; hi: number } => {
+    const b = oddsBand(g, believed.defenders, odds, target.id, g.human);
+    return b.exact ? { odds, chance: chanceAt(odds), chanceLo: chanceAt(odds), chanceHi: chanceAt(odds), hi: odds } : { odds: b.mid, chance: chanceAt(b.mid), chanceLo: chanceAt(b.lo), chanceHi: chanceAt(b.hi), hi: b.hi };
+  };
+  const there = ghost ? chances(believed.odds * ghost.share) : null, gone = ghost ? chances(believed.odds) : null;
+  const unreported = gone ? { unreported: { odds: gone.odds, chance: gone.chance, chanceLo: gone.chanceLo, chanceHi: gone.chanceHi } } : {};
+  const a: Assessment = ghost && there && gone ? {
+    ...believed, odds: believed.odds * ghost.share,
+    lines: [...believed.lines, ghostTicket(g, ghost, { there: { lo: there.chanceLo, hi: there.chanceHi }, gone: { lo: gone.chanceLo, hi: gone.chanceHi } })],
+  } : believed;
   const even = evenOdds(dice);
   const band = oddsBand(g, a.defenders, a.odds, target.id, g.human);
   const k = sortKnown(g, a.defenders, g.human);
@@ -624,10 +644,12 @@ function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[]
   const bill = billAt(band.exact ? a.odds : band.mid);
   if (!band.exact && !bill.won) bill.won = billAt(band.hi).won;
   if (!band.exact && !bill.lost) bill.lost = billAt(band.lo).lost;
+  // (A win that only the reported corps rule out is billed as it would be without them.)
+  if (gone && !bill.won) bill.won = billAt(gone.odds).won ?? billAt(gone.hi).won;
   const seen = (c: CostOf | null): CostSeen | null => (c ? { ours: c.ours, theirs: band.exact ? c.theirs : null, share: c.share } : null);
   const cost = { won: seen(bill.won), lost: seen(bill.lost) };
   const face = whatYouFace(g, a, target, g.human);
-  if (band.exact) return { exact: true, odds: a.odds, lo: a.odds, hi: a.odds, chance: chanceAt(a.odds), chanceLo: chanceAt(a.odds), chanceHi: chanceAt(a.odds), even, unidentified: 0, stale: 0, note: '', wide: false, guess: chanceAt(a.odds), narrow: '', cost, lines: a.lines, face };
+  if (band.exact) return { exact: true, odds: a.odds, lo: a.odds, hi: a.odds, chance: chanceAt(a.odds), chanceLo: chanceAt(a.odds), chanceHi: chanceAt(a.odds), even, unidentified: 0, stale: 0, note: '', wide: false, guess: chanceAt(a.odds), narrow: '', cost, lines: a.lines, face, ...unreported };
   const n = a.defenders.length;
   const corpsWord = (x: number): string => `${x} corps`;
   // What the ticket says of the defenders' numbers, spirit and armour is left out where it is not known.
@@ -679,7 +701,7 @@ function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[]
     unidentified: k.none.length, stale: k.report.length,
     note: `${what}, so the odds are the staff's estimate. ${probeRules(g) ? 'A probe by one corps' : 'A battle'}, an agent on watch or a reconnaissance flight over ${target.name} would show what is there.`,
     wide: chanceAt(band.hi) - chanceAt(band.lo) > 0.4, guess: Array.from({ length: 21 }, (_, i) => chanceAt(band.lo + ((band.hi - band.lo) * i) / 20)).reduce((s, x) => s + x, 0) / 21, narrow, cost,
-    lines, face,
+    lines, face, ...unreported,
   };
 }
 
@@ -1270,6 +1292,12 @@ export const FAVOURED = 0.6;
  */
 export interface Verdict { band: 'certain' | 'favoured' | 'even' | 'long' | 'none'; word: string; tone: 'win' | '' | 'loss' }
 export function verdictOf(look: Outlook, of: 'attack' | 'storm' | 'sortie' = 'attack'): Verdict {
+  // (The intelligence report, release 2.) No verdict is passed on a report nobody has checked: "This attack will fail" stood
+  // over corps that were not there. Where it is a long shot even without them, that is what it says.
+  if (turnsOnReport(look)) {
+    return look.unreported!.chance >= 0.3 ? { band: 'even', word: 'It turns on a report not yet checked', tone: '' }
+      : { band: 'long', word: 'A long shot, even if the report is false', tone: 'loss' };
+  }
   if (look.exact) return verdictAt(look.chance, of);
   const p = look.chance;
   const tone = p >= FAVOURED ? 'win' : p >= 0.3 ? '' : 'loss';

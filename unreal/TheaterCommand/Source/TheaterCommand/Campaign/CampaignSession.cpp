@@ -2895,6 +2895,7 @@ FAttackPreview ReadPreview(const TSharedPtr<FJsonObject>& Object, int32 RegionId
 		ReadIds(Object, TEXT("massIds"), Out.MassIds);
 		// (Version 63) the chance in words, the bill before the order, and how the card opened
 		Object->TryGetStringField(TEXT("chanceWords"), Out.ChanceWords);
+		Object->TryGetStringField(TEXT("oddsSaid"), Out.OddsSaid);
 		Object->TryGetStringField(TEXT("tone"), Out.VerdictTone);
 		Object->TryGetStringField(TEXT("verdict"), Out.VerdictWord);
 		Object->TryGetStringArrayField(TEXT("cost"), Out.Cost);
