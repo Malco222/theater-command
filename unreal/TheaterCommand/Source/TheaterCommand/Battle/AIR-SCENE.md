@@ -3022,6 +3022,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    Measured, one play each at 60 frames a second, share of a group's firing time with a fighter within 1.5 km of its
    box: lancaster-1944 20 to 84 in 100, wellington 35 to 98, bremen-b17 51 to 79; longest with none within 2.5 km:
    169 to 4 s, 180 to 2, 80 to 11. Losses to guns seen struck on lancaster-1944: 18 of 38 to 32 of 38.
+   No better for it: over six plays each, the share within 1.5 km is 83 and 81 in 100 on stuka-1940, 41 and 41 on
+   Oahu, 34 and 33 on Midway (off and on); on stuka-1940 gunners' kills seen struck fell from 10 of 12 to 5 of 12.
    Not mended: strikes at sea still have gaps of one to two minutes. The battle has one group fire on two boxes 7 km
    apart in height (torpedo planes on the water, dive bombers at 7,200 m), and few fighters can be by only one. Dive and
    torpedo bombers fly no rally, so after the turn they too are drawn 2 to 5 km from the battle's place.
