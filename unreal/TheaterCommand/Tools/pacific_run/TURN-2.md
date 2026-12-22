@@ -200,6 +200,22 @@ Pass: the month ends with no ERROR and both sentences can be read whole, in the 
 A second picture of the map at Pearl Harbor (`-TheaterLook=Pearl Harbor:0.15` on the save made after the month, if the
 step player offers one) is worth having: the battleship row thinner than before, and no carrier in the harbour.
 
+## T5c3. China is told it may join the Allies, seated as China (short, two pictures)
+
+`saves/chn-1942-03-alone.json.gz` is China in March 1942 (whole world, stop 3, seed 5), at war with Japan beside nobody
+while Britain and the United States fight Japan too. The first month's end brings the news and a row in the to-do list
+(src/campaign/commoncause.ts); pressing the row opens DIPLOMACY, which is the one new line of C++ here (PressToDo).
+
+```bash
+gunzip -kc "$P/Tools/pacific_run/saves/chn-1942-03-alone.json.gz" > "$W/steps/chn-alone.json"
+printf 'load\tchn-alone.json\tdoes\nend-month\t\tdoes\npress\tTHE ALLIES WOULD TAKE YOU IN\tdoes\n' > "$W/steps/t5c3-china.steps.txt"
+cd "$P" && caffeinate -dimsu Tools/take_pictures.sh "$W/shots/T5c3-china/" -TheaterWorld -TheaterFar -TheaterSpeedLog -TheaterSteps="$W/steps/t5c3-china.steps.txt"
+cp "$LOG" "$W/logs/T5c3.log"
+```
+
+Pass: the row reads whole under END THE MONTH, and the press opens DIPLOMACY with YOUR COUNTRY'S PATH saying "Britain
+and the United States are at war with Japan, as you are."
+
 ## T5d. January beyond Europe
 
 READ-FIRST's C3 again on this build: `-TheaterSeason=5` with
@@ -217,7 +233,7 @@ card with China seated on the whole world (the rifle store's lines); a raid card
 
 ## After
 
-JPEGs to `$OUT` by group (the sheet's F1 `jpg` function: `T3-options`, `T4-peace`, `T5-landing`, `T5b-blow`, `T5c-south`, `T5c2-pearl`, `T5d-january`, `T6-looks`),
+JPEGs to `$OUT` by group (the sheet's F1 `jpg` function: `T3-options`, `T4-peace`, `T5-landing`, `T5b-blow`, `T5c-south`, `T5c2-pearl`, `T5c3-china`, `T5d-january`, `T6-looks`),
 `$OUT/NOTES.md` with each step as PASS or FAIL and its line, the build rounds and mends, the month-end times and
 the heat word. Install `r2-pacific-door-2` as Play only if the build is clean, T2 passes and T3's as-shipped run
 shows OPTIONS as the owner saw it before plus the one row `fromwaitrule`; otherwise put Play back as the sheet's F2
