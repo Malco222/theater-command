@@ -209,6 +209,25 @@ describe('the order of the rows (ruling 64)', () => {
     const bridges = rows.find((r) => r.sign === 'eng')!;
     expect(bridges).toMatchObject({ tag: 'BLOCKED', tone: 'warn', picture: 'town', place: b.name });
   });
+
+  // (The campaign playtest, 22 December 2026: Turkey's own monthly probe at Sofia was the pictured lead of 64 month
+  // cards in a row. A probe is the player's routine order: it is told as a row, and the picture is kept for news.)
+  it("the player's own probe of a line is a row and never the pictured lead", () => {
+    const g = game();
+    const [a, b] = fields(g);
+    const mark = monthMark(g, ME);
+    const probe = `Storm 1 probes the line at ${a.name} and finds Line 1 and Line 2. Their fieldworks are a month the worse. It cost 1,200 men.`;
+    news(g, { kind: 'battle', arm: 'land', text: probe, nat: ME, region: a.id });
+    let card = monthCard(g, mark, ME);
+    expect(card.lead).toBeNull();
+    expect(card.quiet).toBe('');
+    expect(card.rows.filter((r) => r.region === a.id)).toHaveLength(1);
+    // Other fighting of the same weight leads as before, and the probe keeps its row beside it.
+    news(g, { kind: 'battle', arm: 'land', text: `German troops are thrown back at ${b.name}. It cost 1,200 men.`, nat: ME, region: b.id });
+    card = monthCard(g, mark, ME);
+    expect(card.lead).toMatchObject({ region: b.id });
+    expect(card.rows.filter((r) => r.region === a.id)).toHaveLength(1);
+  });
 });
 
 describe('the weight of the news (rulings 84 and 95)', () => {

@@ -89,7 +89,7 @@ import { BUDGET, PRODUCTION, budgeted, canRaise, corpsUpkeep, fortCost, income, 
 import { PRIZES, type PrizeKind, type ScorchPolicy } from '../../../src/campaign/prizes';
 import { COMMAND, SKILLS, corpsOf, fit, generalOf, rankOf, vacant, waiting, whyNotAssign, whyNotPromote, xpToNext } from '../../../src/campaign/commanders';
 import { STORIES, awardTitle, citation, designation, diaryText, fameOf, grade, honourDef, honoursOf, isGuards, stat, takeOver } from '../../../src/campaign/stories';
-import { KIND, TERRAIN_DEF } from '../../../src/campaign/types';
+import { KIND, MEN_PER_DIV, TERRAIN_DEF } from '../../../src/campaign/types';
 import { MANPOWER } from '../../../src/campaign/manpower';
 import { GOALS, GOAL_KEYS, goalChecks, goalEnds, goalState, goalWhen, judgeGoals, openGoals } from '../../../src/campaign/goals';
 import { isOpen, startOpen } from '../../../src/campaign/staff';
@@ -1144,7 +1144,8 @@ function drawView(step = false) {
         const words = (n: number): string => (n >= 1000000 ? `${(n / 1000000).toFixed(1).replace(/\.0$/, '')} million` : Math.round(n / 1000) * 1000 >= 1000 ? `${(Math.round(n / 1000) * 1000).toLocaleString('en-US')}` : `${Math.round(n)}`);
         return {
           share: Math.max(0, Math.min(1, m.share)), word: m.word, short: m.word === 'Short' || m.word === 'Spent',
-          tip: [m.line, `That is enough for about ${Math.floor(m.divs)} division${Math.floor(m.divs) === 1 ? '' : 's'}.`,
+          // (Under one division the sentence above already says how far off the next one is: "about 0 divisions" told nothing.)
+          tip: [m.line, ...(Math.floor(m.divs) >= 1 ? [`That is enough for about ${Math.floor(m.divs)} division${Math.floor(m.divs) === 1 ? '' : 's'}.`] : []),
             `Each month ${words(m.classMen)} more come of age${m.home < 0.995 ? `, from the ${Math.round(m.home * 100)}% of the homeland still in your hands` : ''}.`,
             `Drawn since the campaign opened: ${words(m.drawn)}.`, 'Every new corps and every replacement comes out of this reserve. When it is spent, nothing new can be raised.', 'Click for the count, and your say over the call-up.'].join('\n'),
         };
@@ -5690,7 +5691,7 @@ function alertsOf(s: Game): string[] {
   // (Version 59) The reserve of men running low, and a cabinet that has begun to doubt the player.
   try {
     const m = pictureMen(s);
-    if (m && (m.word === 'Short' || m.word === 'Spent')) out.push(m.word === 'Spent' ? 'The reserve of men is spent: nothing new can be raised until more come of age.' : `The reserve of men is short. ${m.line}`);
+    if (m && (m.word === 'Short' || m.word === 'Spent')) out.push(m.word === 'Spent' ? (m.oneIn > 0 && m.classMen < MEN_PER_DIV ? `The reserve of men is spent: the men for one new division are about ${m.oneIn === 1 ? 'a month' : `${m.oneIn} months`} away.` : 'The reserve of men is spent: nothing new can be raised until more come of age.') : `The reserve of men is short. ${m.line}`);
     const gov = pictureGov(s);
     if (gov?.mine && gov.doubts) out.push(`The cabinet doubts you.${gov.withheld ? ` ${gov.withheld}` : ''} Open DIPLOMACY, THE CABINET.`);
     const talk = gov as (typeof gov & { head?: { name: string; left: number } | null; promise?: { town: string; left: number } | null }) | null;

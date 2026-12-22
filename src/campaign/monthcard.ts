@@ -468,6 +468,12 @@ interface Ranked {
   fleet?: boolean; alone?: boolean; great?: boolean;
   /** A ring that closes on a corps or more of his side's: never under the fold (ruling 106). */
   ring?: boolean;
+  /**
+   * The player's own probe of a line (game.ts, "... probes the line at ..."): a routine order of his, told as a row and
+   * never as the pictured lead story (the campaign playtest, 22 December 2026: Turkey's monthly probe at Sofia was the
+   * lead of 64 month cards in a row, with no other row on them).
+   */
+  probe?: boolean;
   /** A siege laid, and the losses of the two sides in it: told with the town's own fight if that came the same month. */ laid?: { region: number; ours: number; theirs: number; first: CardFigure } }
 
 /**
@@ -840,6 +846,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // A siege of his side's town raised with no battle (its besiegers gone, or guns left alone falling back): one row,
   // HELD against the besieger, whose line is the head alone (ruling 211(f); the UI director's words of 17 November).
   const RAISED = /^The siege of .+? is raised\b|\. The siege is raised\.$/;
+  // (The words game.ts gives a probe the player ordered.)
+  const PROBE = / probes the line at /;
   const raisedNews = (h: Headline): boolean => h.arm === 'land' && h.region !== undefined && side(g.regions[h.region]?.ctrl) && RAISED.test(h.text);
   const raisedBy = new Map<number, string>();
   for (const h of hs) if (raisedNews(h) && foe(h.lost) && !raisedBy.has(h.region!)) raisedBy.set(h.region!, h.lost!);
@@ -930,7 +938,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     // (The score at sea counts what the rows say: a ship a line of news names is in it too.)
     if (good) sunk += sunkCount; else if (bad) shipsLost += sunkCount;
     const weight = h.arm === 'land' ? menNamed || (bad ? 0 : NEWS_MEN) : sunkCount ? sunkCount * shipMen(wordClass(sunkWord)) : NEWS_MEN;
-    ranked.push({ row, sub: h.arm === 'land' ? (menNamed || bad ? GROUND_FIGHTING : GROUND_NEWS) : 0, weight, alone: sunkCount > 0, great: /^(battleship|carrier)/.test(sunkWord), ...(ring && bad && menNamed >= CORPS_MEN ? { ring: true } : {}) });
+    ranked.push({ row, sub: h.arm === 'land' ? (menNamed || bad ? GROUND_FIGHTING : GROUND_NEWS) : 0, weight, alone: sunkCount > 0, great: /^(battleship|carrier)/.test(sunkWord), ...(ring && bad && menNamed >= CORPS_MEN ? { ring: true } : {}), ...(h.arm === 'land' && PROBE.test(h.text) ? { probe: true } : {}) });
   }
 
   // ---- 5. Goals and honours ---------------------------------------------------------------------------------
@@ -1115,7 +1123,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   const fighting = all.filter((r) => r.cls === 3 || r.cls === 4);
   // The lead story is the heaviest of ground, sea and air together; a light ground item never takes the picture
   // from a fleet action or a great ship sunk.
-  const topG = ranked.find((x) => x.row.cls === 3 && x.row.picture !== null), topS = ranked.find((x) => x.row.cls === 4 && x.row.picture !== null);
+  const topG = ranked.find((x) => x.row.cls === 3 && x.row.picture !== null && !x.probe), topS = ranked.find((x) => x.row.cls === 4 && x.row.picture !== null);
   const light = (x: Ranked): boolean => x.sub !== GROUND_FIGHTING || x.weight < CORPS_MEN;
   card.lead = (topG && topS ? ((topS.great && light(topG)) || order(topS) > order(topG) ? topS : topG) : topG ?? topS)?.row ?? null;
   // The month a stake falls due it leads, whatever was fought (ruling 118(f)), and the battle that would have led is

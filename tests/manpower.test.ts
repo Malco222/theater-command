@@ -220,7 +220,28 @@ describe('what the player is told', () => {
     expect(v.word).toBe('Spent');
     expect(menLevel(g, 'GER')).toBe(3);
     expect(v.line).toMatch(/The reserve is spent\. Only the 36,000 men who come of age each month reach the armies, and no new corps can be raised: a new infantry corps is about 2 months of them\./);
+    expect(v.oneIn).toBe(0);
     expect(manpowerOf(g, 'XXX')).toBeNull();
+  });
+
+  // (The campaign playtest, 22 December 2026: Sweden with 8,000 men in hand and 2,000 a month was told "a new infantry
+  // corps is about 30 months of them" when one division, which it can raise, was four months away.)
+  it('a small country with a spent reserve is told how far off its next single division is', () => {
+    const g = playing('SWE');
+    const cls = manpowerOf(g)!.classMen / MEN_PER_DIV;
+    expect(cls).toBeGreaterThan(0);
+    expect(cls).toBeLessThan(1);
+    const have = Math.min(0.5, cls * 0.9);
+    set(g, 'SWE', have);
+    const v = manpowerOf(g)!;
+    expect(v.word).toBe('Spent');
+    const months = Math.ceil((1 - have) / cls);
+    expect(v.oneIn).toBe(months);
+    expect(v.line).toBe(`The reserve is spent. Only the ${menWords(cls * MEN_PER_DIV)} men who come of age each month reach the armies: the men for one new division are about ${months === 1 ? 'a month' : `${months} months`} away.`);
+    expect(v.line).not.toMatch(/infantry corps/);
+    // With the men for a division in hand nothing is months away.
+    set(g, 'SWE', 1.4);
+    expect(manpowerOf(g)!.oneIn).toBe(0);
   });
 
   it('a warning once at each mark, and again only if the reserve has filled in between', () => {
