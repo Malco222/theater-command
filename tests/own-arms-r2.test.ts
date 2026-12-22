@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { bomberOf, designYear, fighterOf } from '../src/battle/air/doctrine';
 import { createGame } from '../src/campaign/game';
 import { startOpen } from '../src/campaign/staff';
-import { TECH, grantTech, hasTech, monthsFor, outOfTree, staffPick, techById, techOf } from '../src/campaign/tech';
+import { TECH, grantTech, hasTech, monthsFor, outOfTree, staffPick, techById, techOf, whyNotResearch } from '../src/campaign/tech';
 import type { Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -48,6 +48,9 @@ function opened(turn: number, seed = 3): Game {
   g.turn = turn;
   return startOpen(g);
 }
+
+/** The grand campaign on its first day with a country led by the player. */
+const createdFor = (human: string): Game => startOpen(createGame(3, human));
 
 /** Runs a check with the staffs' old order (ai.own 0), and puts the weight back. */
 function old<T>(f: () => T): T {
@@ -195,6 +198,26 @@ describe('the research page of the 3D game', () => {
     expect(pageRule('USA', 'escorts', jan(1944))).toBe('Fighters fight 8% harder. Your fighter squadrons fly the Mustang in place of the P-40.');
     // July 1943: America has the row, and the Mustang still waits for its year.
     expect(pageRule('USA', 'escorts', jan(1943) + 6)).toBe('Fighters fight 8% harder. From 1944 your fighter squadrons fly the Mustang in place of the P-40.');
+  }, 120000);
+
+  it('tells a dominion whose research brings the machine, since it cannot research the row itself', () => {
+    // (The playtest, 22 December 2026: Canada still flew the Wellington in September 1943 beside a Britain whose
+    // player never took the row. That is the rule, rider b542: the dominions have the four-engined bomber on British
+    // designs once Britain has it. So the page must not promise Canada a research of its own.)
+    expect(pageRule('CAN', 'heavybombers')).toBe('Bombers that get through do 8% more damage. Your bomber squadrons fly the Lancaster in place of the Wellington once the United Kingdom has researched this.');
+    expect(whyNotResearch(createdFor('CAN'), 'CAN', 'heavybombers')).toMatch(/British designs once the United Kingdom has/);
+    // Canada's fighters are her own research, and the Spitfire flies with or without the row: nothing is added.
+    expect(pageRule('CAN', 'escorts')).toBe('Fighters fight 8% harder.');
+    // January 1944: Britain's staff has had the row since 1943, Canada has it with her, and the page says it as a fact.
+    expect(pageRule('CAN', 'heavybombers', jan(1944))).toBe('Bombers that get through do 8% more damage. Your bomber squadrons fly the Lancaster in place of the Wellington.');
+    // The rule the sentence tells of: a dominion flies the Lancaster in the month Britain has her, and not before.
+    const g = opened(jan(1943) + 6);
+    expect(hasTech(g, 'CAN', 'heavybombers')).toBe(true);
+    expect(bomberOf('CAN', designYear(g, 'CAN', 'bombers'))).toBe('Lancaster');
+    const none = opened(jan(1942));
+    expect(hasTech(none, 'UK', 'heavybombers')).toBe(false);
+    expect(hasTech(none, 'CAN', 'heavybombers')).toBe(false);
+    expect(bomberOf('CAN', designYear(none, 'CAN', 'bombers'))).toBe('Wellington');
   }, 120000);
 
   it('names the same aircraft the battle draws: the words are read from the functions that pick the models', () => {
