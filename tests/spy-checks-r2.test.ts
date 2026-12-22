@@ -8,13 +8,13 @@ import { inOrAt } from '../src/campaign/towns';
 import { SIGHT, corpsKnown, sightOf } from '../src/campaign/intel';
 import { ghostsOf, reportView, setLiesRule } from '../src/campaign/spyreport';
 import {
-  CHECKS, checkPress, checksMonth, paperCost, papersFor, papersLive, papersOn, patrolFrom, patrolRisk, patrolsOn, patrolsOut, pressInSight, pressOf, prisonersOn, readPaper, readsPaper,
+  CHECKS, checkPress, checksMonth, paperCost, papersFor, papersLive, papersOn, patrolFrom, patrolRisk, patrolsOn, patrolsOut, pressInSight, pressOf, prisonersOn, prisonersTalk, readPaper, readsPaper,
   sendPatrol, setPapersRule, setPatrolsRule, setPrisonersRule, waryMul, whyNoPaper, whyNoPatrol, whyNotNeutral,
 } from '../src/campaign/spychecks';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
-import type { Corps, Game, Ghost, PressStory } from '../src/campaign/types';
+import type { BattleReport, Corps, Game, Ghost, PressStory } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
@@ -90,6 +90,25 @@ describe('prisoners talk', () => {
     g.turn++;
     checksMonth(g, 'FRA');
     expect(line()).toBe('NOT YET');
+  });
+  it('speaks of one corps as one, and names no corps where only a newspaper story stood beside the battle', () => {
+    const g = free(); setLiesRule(g, true); setPrisonersRule(g, true);
+    const { c, to } = front(g);
+    const at = g.regions[to].nb.find((j) => j !== c.reg && g.regions[j].ctrl === 'GER' && field(g, 'GER', j).length)!;
+    const x = ghost(g, at); x.corps = 1; x.divs = 1; x.kind = 'inf';
+    winAt(g, c, to);
+    expect(x.out?.text).toMatch(/ and no more: the further corps, about 1 division.* reported there was a German plant\.$/);
+    // Empty ground all round, and one story of an army on it: the prisoners identify nobody.
+    const h = free(); setLiesRule(h, true); setPrisonersRule(h, true); setPapersRule(h, true);
+    const f = front(h);
+    const beside = h.regions[f.to].nb.filter((j) => j !== f.c.reg);
+    for (const j of beside) for (const d of field(h, 'GER', j)) { d.dead = true; }
+    const empty = beside.find((j) => h.regions[j].ctrl === 'GER')!;
+    h.intel.press = [{ id: 1, paper: 'lisbon', nat: 'GER', reg: empty, corps: 2, divs: 6, turn: h.turn }];
+    // (Asked straight: in a whole battle the beaten corps would fall back beside it and be named.)
+    const line = prisonersTalk(h, { taken: true, defLost: 5000, attLost: 0 } as BattleReport, h.regions[f.to], [f.c], []);
+    expect(line).toMatchObject({ value: 'They say no army stands in the provinces beside this one', effect: 'A newspaper story of an army there is struck off' });
+    expect(h.intel.press[0].out?.so).toBe(false);
   });
   it('says nothing after a battle lost, one too small to take prisoners, or one of another country', () => {
     const g = free(); setPrisonersRule(g, true);
