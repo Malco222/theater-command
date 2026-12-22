@@ -20,9 +20,9 @@ import { liveTicket, ticketSky } from '../../src/battle/land/live';
 import { staffOnly } from '../../src/battle/land/offered';
 import { landTicket } from '../../src/battle/land/ticket';
 import { createGame, ensureSupply, hostileUnits, limitAttackers, atWar } from '../../src/campaign/game';
-import { startOpen } from '../../src/campaign/staff';
+import { loadGame } from '../../src/campaign/save';
 import { stepAI } from '../../src/campaign/turn';
-import { customLook } from '../../unreal/TheaterCommand/Rules/custom-bridge';
+import '../../unreal/TheaterCommand/Rules/campaign-bridge';
 import { REALLUCK, cardChance, middles, pointAt } from '../../src/battle/land/realluck';
 import { LAND } from '../../src/battle/land/rules';
 import { realLuckFor, setRealLuck } from '../../src/campaign/realluck';
@@ -31,6 +31,8 @@ import type { LandPlace } from '../../src/battle/land/field';
 import type { Game } from '../../src/campaign/types';
 
 type T = FieldTicket<LandPlace>;
+/** The calls his game's table makes, so a battle of your own here follows every switch his follows. */
+const TC = (globalThis as unknown as { TC: Record<string, (...a: unknown[]) => unknown> }).TC;
 interface Item { id: string; set: 'own' | 'war'; tags: string[]; odds: number; ticket: T; live: Record<string, unknown> }
 
 // ---- The tickets ------------------------------------------------------------------------------------------------------
@@ -62,19 +64,19 @@ function ownTickets(): Item[] {
     // (every other one, so that the set stays a good mix at a size that can be fought)
     if ((pi * 7 + mi * 3 + ta + td) % 2) continue;
     const pairs = [['GER', 'FRA'], ['USA', 'GER'], ['SOV', 'GER'], ['UK', 'ITA'], ['GER', 'SOV']][n++ % 5];
-    const look = customLook({ domain: 'land', place, size: 'great', role: 'att', seed: 1939, luck: true, me: { nat: pairs[0], kit: 3, train: ta, buys: a }, them: { nat: pairs[1], kit: 3, train: td, buys: d, works } }) as unknown as { ticket: T | null; live: Record<string, unknown> };
+    const look = TC.customLook({ domain: 'land', place, size: 'great', role: 'att', seed: 1939, luck: true, me: { nat: pairs[0], kit: 3, train: ta, buys: a }, them: { nat: pairs[1], kit: 3, train: td, buys: d, works } }) as unknown as { ticket: T | null; live: Record<string, unknown> };
     if (!look.ticket) continue;
     out.push({ id: `own:${place}:${name}:${ta}${td}${works ? ':dug' : ''}`, set: 'own', tags: tagsOf(look.ticket), odds: look.ticket.reckoning.odds, ticket: look.ticket, live: { designYears: look.live.designYears, kitYears: look.live.kitYears } });
   }
   return out;
 }
 
-/** The computer's war as his game runs it: the campaign rules that take in any month, as his ship list turns them on. */
-export function war(seed: number, flags: Record<string, number> = {}): Game {
-  const g = startOpen(createGame(seed, null));
-  g.flags.gunsByResearch = 1;
+/** The computer's war as his game starts one: every campaign rule that is on in this tree's own ship list. */
+function war(seed: number): Game {
+  TC.start({ human: null, view: 'grand', seed });
+  TC.r2Ship([...readFileSync(`${process.env.TREE ?? '.'}/unreal/TheaterCommand/Source/TheaterCommand/Release2Ship.cpp`, 'utf8').matchAll(/EKind::CampaignRule, TEXT\("[^"]*"\), TEXT\("[^"]*"\), TEXT\("([^"]*)"\), true/g)].map((m) => m[1]));
+  const g = loadGame((TC.save() as { text: string }).text) as Game;
   setRealLuck(g, true);
-  Object.assign(g.flags, flags);
   return g;
 }
 
