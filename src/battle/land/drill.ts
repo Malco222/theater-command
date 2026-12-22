@@ -505,7 +505,7 @@ const DR = data as unknown as {
   };
   ways: { ringRiver: number; lead: number; reach: [number, number]; leash: number };
   hulls: { pad: number; look: number; clear: number; steer: number; most: number; men: { ahead: number; half: number; short: number }; tank: [number, number]; lorry: [number, number]; gun: [number, number]; models: Record<string, [number, number]> };
-  trunks: { tracks: number; size: number; least: number; most: number; wheels: number; soft: string[]; look: number; side: number; again: number; off: number; stand: number; jam: number; going: Going & { lane: number } };
+  trunks: { tracks: number; size: number; least: number; most: number; wheels: number; soft: string[]; look: number; side: number; slow: number; again: number; off: number; stand: number; jam: number; going: Going & { lane: number } };
   life: {
     rush: { spread: number; wave: number; len: [number, number]; roll: number; knee: number; sprint: number; upright: number };
     drift: { across: number; along: number; every: [number, number] };
@@ -2451,7 +2451,7 @@ export class Drill {
     // (nor into a big tree, where its other side is clear of them)
     const T = this.trunks;
     if (turn && T) {
-      const lim = this.pushes(m), on = near + hl + 2, open = (a: number): boolean => T.leg(m.x, m.y, m.x + Math.sin(way + a) * on, m.y + Math.cos(way + a) * on, W / 2, lim, m.wind?.thru);
+      const lim = this.pushes(sq, m), on = near + hl + 2, open = (a: number): boolean => T.leg(m.x, m.y, m.x + Math.sin(way + a) * on, m.y + Math.cos(way + a) * on, W / 2, lim, m.wind?.thru);
       if (!open(turn) && open(wide) && (!this.wet || dry(wide))) turn = wide;
     }
     // (infantry with tanks: a man of her own side on his feet just ahead of her on her way, the way she now steers or
@@ -6399,7 +6399,8 @@ export class Drill {
           // He turns before he goes: a man about-turns on the spot, a tank, a lorry or a gun slows while her nose is off
           // her way and pivots where it is far off: no one walks backward or crabs.
           const c = Math.cos(wrap(want - m.face));
-          s = Math.min(d, m.v * DT * (c <= 0 ? 0 : veh ? Math.max(c, 0.15) : c));
+          // (among big trees she slows the more, or her tail would swing into one: bend)
+          s = Math.min(d, m.v * DT * (c <= 0 ? 0 : veh ? Math.max(bend ? c ** DR.trunks.slow : c, 0.15) : c));
           // A lorry slows in a turn, so the men seated in her bed (swung about her middle as she turns) go no further a
           // step than she can.
           if (m.role === 'lorry') s = Math.min(s, Math.max(0, 16 * DT - 0.85 * Math.abs(wrap(m.face - f0))));
@@ -6639,11 +6640,11 @@ export class Drill {
   // ---- Big trees (release 2): the vehicles go round the trunks they cannot push over ----------------------------------
 
   /** The radius of the thickest trunk she pushes over (DR.trunks): by her size on tracks, little on wheels, a gun none. */
-  private pushes(m: Man): number {
+  private pushes(sq: Squad, m: Man): number {
     let r = this.pushOf.get(m);
     if (r === undefined) {
       const K = DR.trunks, ml = m.ml?.split('|')[0], wheels = m.role === 'lorry' ? !ml || K.soft.includes(ml) : !!ml && K.soft.includes(ml);
-      const [L, W] = (ml && DR.hulls.models[ml]) || DR.hulls.tank;
+      const [L, W] = this.hullOf(sq, m);
       r = m.role === 'gun' && !ml ? 0 : wheels ? K.wheels : K.tracks * clamp(Math.sqrt((L * W) / K.size), K.least, K.most);
       this.pushOf.set(m, r);
     }
@@ -6661,7 +6662,7 @@ export class Drill {
   private stand(sq: Squad, m: Man, p: [number, number]): [number, number] {
     const T = this.trunks, f = this.b.field;
     if (!T) return p;
-    const [L, W] = this.hullOf(sq, m), o = T.off(p[0], p[1], sq.u.face, L / 2 + DR.trunks.stand, W / 2 + DR.trunks.stand, this.pushes(m), 12);
+    const [L, W] = this.hullOf(sq, m), o = T.off(p[0], p[1], sq.u.face, L / 2 + DR.trunks.stand, W / 2 + DR.trunks.stand, this.pushes(sq, m), 12);
     return o ? [clamp(p[0] + o[0], 1, f.w - 1), clamp(p[1] + o[1], 1, f.h - 1)] : p;
   }
 
@@ -6673,7 +6674,7 @@ export class Drill {
   private wind(sq: Squad, m: Man, to: readonly [number, number]): [number, number] | null {
     const T = this.trunks!, K = DR.trunks, f = this.b.field, dx = to[0] - m.x, dy = to[1] - m.y, d = Math.hypot(dx, dy);
     if (d < 0.5) { m.wind = undefined; return null; }
-    const W = this.hullOf(sq, m)[1], half = W / 2 + K.side, lim = this.pushes(m), look = Math.min(d, K.look);
+    const W = this.hullOf(sq, m)[1], half = W / 2 + K.side, lim = this.pushes(sq, m), look = Math.min(d, K.look);
     let w = m.wind;
     // (the end of what she looks at, off any trunk)
     const end = (): [number, number] => {
@@ -6733,7 +6734,7 @@ export class Drill {
     if (m.fell !== undefined) return;
     const goes = MOVING.has(m.pose) && m.v > 0, touches = this.putOff(sq, m, K.off, m.wind?.thru);
     if (!goes) { m.wind = undefined; m.jam = undefined; return; }
-    const [L, W] = this.hullOf(sq, m), lim = this.pushes(m);
+    const [L, W] = this.hullOf(sq, m), lim = this.pushes(sq, m);
     T.fell(m.x, m.y, this.hullFace(m), L / 2, W / 2, lim);
     if (!touches || Math.hypot(m.x - x0, m.y - y0) > 0.05) { if (m.jam !== undefined) m.jam = Math.max(0, m.jam - DT) || undefined; return; }
     m.jam = (m.jam ?? 0) + DT;
@@ -6744,7 +6745,7 @@ export class Drill {
 
   /** Puts a vehicle off the big trees she touches, 'most' metres at the most (the men seated in a lorry with her). Whether she touched any. */
   private putOff(sq: Squad, m: Man, most: number, thru?: ReadonlySet<number>): boolean {
-    const f = this.b.field, [L, W] = this.hullOf(sq, m), o = this.trunks!.off(m.x, m.y, this.hullFace(m), L / 2, W / 2, this.pushes(m), most, thru);
+    const f = this.b.field, [L, W] = this.hullOf(sq, m), o = this.trunks!.off(m.x, m.y, this.hullFace(m), L / 2, W / 2, this.pushes(sq, m), most, thru);
     if (!o) return false;
     const x = clamp(m.x + o[0], 1, f.w - 1), y = m.y < 0 || m.y > f.h ? m.y : clamp(m.y + o[1], 1, f.h - 1), dx = x - m.x, dy = y - m.y;
     if ((!dx && !dy) || (this.wet && riverAt(groundOf(f, x, y)))) return true;

@@ -141,8 +141,9 @@ export class Trunks {
   fell(x: number, y: number, face: number, hl: number, hw: number, lim: number): void {
     const fx = Math.sin(face), fy = Math.cos(face), R = Math.hypot(hl, hw) + this.most;
     this.within(x - R, y - R, x + R, y + R, lim, (i) => {
-      const dx = this.x[i] - x, dy = this.y[i] - y, ex = Math.max(0, Math.abs(dx * fx + dy * fy) - hl), ey = Math.max(0, Math.abs(dx * fy - dy * fx) - hw);
-      if (this.r[i] - Math.hypot(ex, ey) >= Math.max(FELLS.least, FELLS.share * this.r[i])) this.down[i] = 1;
+      const dx = this.x[i] - x, dy = this.y[i] - y, ex = Math.abs(dx * fx + dy * fy) - hl, ey = Math.abs(dx * fy - dy * fx) - hw;
+      const into = this.r[i] - (ex > 0 || ey > 0 ? Math.hypot(Math.max(0, ex), Math.max(0, ey)) : Math.max(ex, ey));
+      if (into >= Math.max(FELLS.least, FELLS.share * this.r[i])) this.down[i] = 1;
     });
   }
 

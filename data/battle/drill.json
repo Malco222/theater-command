@@ -128,8 +128,8 @@
     "tracks": 0.15, "size": 17, "least": 0.6, "most": 1.15, "wheels": 0.05,
     "_soft": "The models on wheels.",
     "soft": ["Truck", "FlakTruck", "ArmouredCar", "SdKfz222", "M8", "Jeep", "Kubelwagen", "GAZ67", "Kurogane", "Fiat508", "FieldCar", "Motorcycle", "R75", "M72", "WLA", "M20", "Alce", "Rikuo"],
-    "_way": "She looks 'look' metres ahead along her way and keeps 'side' metres past her side clear; her way is found again when her place has moved 'again' metres. 'off': the most she is put off a trunk in a step, metres. 'stand': the room round her place. 'jam': one that holds her so many seconds she goes through.",
-    "look": 34, "side": 0.05, "again": 4, "off": 0.25, "stand": 0.3, "jam": 2.5,
+    "_way": "She looks 'look' metres ahead along her way and keeps 'side' metres past her side clear; her way is found again when her place has moved 'again' metres. 'off': the most she is put off a trunk in a step, metres. 'stand': the room round her place. 'jam': one that holds her so many seconds she goes through. 'slow': the more she slows while her nose is off such a way (a power of the turn's cosine).",
+    "look": 34, "side": 0.05, "slow": 6, "again": 4, "off": 0.25, "stand": 0.3, "jam": 2.5,
     "_going": "What a way costs besides its length, each metre of it: over a bank no gate or lane opens, through a house, through a trunk, close by one (none 'room' metres off it).",
     "_lane": "'lane': a tree in a lane or a gate, which goes over with the bank as she comes through.",
     "going": { "bank": 3, "house": 20, "trunk": 12, "lane": 3, "near": 1.2, "room": 0.9 }
