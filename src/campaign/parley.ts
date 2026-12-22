@@ -42,10 +42,11 @@ export const parleySet = (g: Game): boolean => g.flags.parley === 1;
 /**
  * Switches Peace by asking on or off in a campaign under way. Switched off, the months counted and any offer that
  * stands are struck (months counted "running" cannot run through months nobody read); a truce already signed stays
- * in the campaign, unread while the switch is off.
+ * in the campaign, unread while the switch is off. Switched on, what stood in a war older than the campaign is read at
+ * once: a new war has the rule from its first day (the ship list), and what the player wins in that first month counts.
  */
 export function setParley(g: Game, on: boolean): boolean {
-  if (on) g.flags.parley = 1;
+  if (on) { g.flags.parley = 1; if (parleyOn(g)) layBases(g); }
   else {
     delete g.flags.parley;
     for (const k of Object.keys(g.flags)) if (k.startsWith('parley:n:') || k.startsWith('parley:offer:') || k.startsWith('parley:base:')) delete g.flags[k];
@@ -160,7 +161,7 @@ const bKey = (x: string, y: string): string => `parley:base:${x}:${y}`;
 /**
  * What stood between the two before their war was this campaign's to count. A war declared in the campaign (game.ts
  * declareWar notes its month) starts from nothing. A war older than the campaign, as Japan's in China is on the first
- * day, starts from the lead as the rule first read it (parleyMonth keeps it): the ground Japan held in China before the
+ * day, starts from the lead as the rule first read it (layBases keeps it): the ground Japan held in China before the
  * first month is no ground China has lost in the war the player fights, and without this China's condition would be
  * met before a shot is fired (the helper's finding, 15 December 2026). Until the rule has read such a war once,
  * nothing counts.
@@ -188,6 +189,17 @@ export function parleyGround(g: Game, x: string, y: string): { lost: number; tak
   }
   const before = groundBefore(g, x, y, lost - taken);
   return { lost, taken, before, met: lost - taken - before >= PARLEY.lead };
+}
+
+/** Notes, for each war of the player's that is older than the campaign and was not read before, the lead as it stands: that is what stood before. */
+function layBases(g: Game): void {
+  const me = player(g);
+  if (!me) return;
+  for (const y of parleyFoes(g)) {
+    if (g.flags[bKey(me.id, y)] !== undefined || !parleyOld(g, me.id, y)) continue;
+    const was = parleyGround(g, me.id, y);
+    g.flags[bKey(me.id, y)] = was.lost - was.taken;
+  }
 }
 
 /** The three conditions as they stand now, of country y against country x. */
@@ -274,12 +286,8 @@ export function parleyMonth(g: Game): void {
     if (!me || x !== me.id || !foes.includes(y)) delete g.flags[k];
   }
   if (!me) return;
+  layBases(g);
   for (const y of foes) {
-    // (A war older than the campaign: the lead as it stands at the rule's first reading is what stood before.)
-    if (g.flags[bKey(me.id, y)] === undefined && parleyOld(g, me.id, y)) {
-      const was = parleyGround(g, me.id, y);
-      g.flags[bKey(me.id, y)] = was.lost - was.taken;
-    }
     const read = parleyRead(g, me.id, y);
     if (read.all) g.flags[nKey(me.id, y)] = (g.flags[nKey(me.id, y)] ?? 0) + 1;
     else delete g.flags[nKey(me.id, y)];

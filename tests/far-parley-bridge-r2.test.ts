@@ -15,7 +15,7 @@ import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import parleyData from '../data/campaign/parley.json';
 import { atWar, createGame, declareWar, capture, removeCorps } from '../src/campaign/game';
 import { CLASSES } from '../src/campaign/navy';
-import { PARLEY, parleyMonth, parleyOffer, setParley, truceLeft } from '../src/campaign/parley';
+import { PARLEY, parleyGround, parleyMonth, parleyOffer, setParley, truceLeft } from '../src/campaign/parley';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
@@ -99,6 +99,31 @@ describe('the switch', () => {
     TC.load(japan);
     TC.r2Ship(['parleyrule']);
     expect(TC.view().parley).toBe(true);
+  });
+});
+
+describe('a war older than the campaign', () => {
+  it('is read the moment the switch goes on: what the player wins in the very first month counts toward a peace', () => {
+    TC.load(saveGame(seated('JAP')));
+    expect(now().flags['parley:base:JAP:CHN']).toBeUndefined();
+    TC.r2Ship(['parleyrule']);
+    const g = now(), base = g.flags['parley:base:JAP:CHN'], day1 = parleyGround(g, 'JAP', 'CHN');
+    expect(g.turn).toBe(1);
+    expect(base).toBe(day1.lost - day1.taken);
+    expect(base).toBeGreaterThan(0);
+    // Changsha, the prize of the first month's fighting, taken before the rule's first month opens.
+    const r = g.byName.Changsha;
+    for (const c of [...r.units, ...(r.garr ?? [])]) if (c.nat !== 'JAP') removeCorps(g, c);
+    capture(g, r, 'JAP');
+    opening(g);
+    const after = parleyGround(g, 'JAP', 'CHN');
+    expect(g.flags['parley:base:JAP:CHN']).toBe(base);
+    expect(after.lost - after.taken - after.before).toBe(r.vp);
+    // Switched off, what was read is struck; on again, the war is read anew from where it stands.
+    setParley(g, false);
+    expect(g.flags['parley:base:JAP:CHN']).toBeUndefined();
+    setParley(g, true);
+    expect(g.flags['parley:base:JAP:CHN']).toBe(base + r.vp);
   });
 });
 
