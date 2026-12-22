@@ -3601,6 +3601,28 @@ bool ACampaignPlayerController::IsSlimBarStyle()
 	return bAsked || CVarSlimBar.GetValueOnGameThread() != 0;
 }
 
+// ---- (release 2, tc.UI.SmallCard; Brian, 16 December 2026: "its still very big and cluttered")
+namespace
+{
+	// (Release 2; the campaign audit's fix C3.) The province picked as a small card, its whole panel on MORE.
+	// -TheaterSmallCard for a run; the ship list's row "smallcard" sets it.
+	TAutoConsoleVariable<int32> CVarSmallCard(
+		TEXT("tc.UI.SmallCard"), 0,
+		TEXT("1 shows a small card for the province picked (its name, its town's standing, whose it is, what it pays, who stands there, BUILD and TROOPS), with MORE for the whole panel; 0 the whole panel every time, as before (as -TheaterSmallCard)."));
+}
+
+bool ACampaignPlayerController::IsSmallCardStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterSmallCard"));
+	return bAsked || CVarSmallCard.GetValueOnGameThread() != 0;
+}
+
+int32 ACampaignPlayerController::GetTownStanding(int32 RegionId) const
+{
+	return IsTownStandingStyle() && TownStandingRows.IsValidIndex(RegionId) && TownStandingRows[RegionId].bKnown ? TownStandingRows[RegionId].Now : 0;
+}
+// ---- (end release 2)
+
 void ACampaignPlayerController::ToggleSlimMenu()
 {
 	bSlimMenuOpen = !bSlimMenuOpen;
@@ -12387,6 +12409,7 @@ void ACampaignPlayerController::SelectRegion(int32 RegionId)
 	if (RegionId != SelectedRegion)
 	{
 		ProvinceTab = 3; // (release 2: a town newly picked opens on AT A GLANCE, the art director's spec, section 4)
+		bFullCard = false; // (release 2, tc.UI.SmallCard: and as its small card)
 	}
 	SelectedRegion = RegionId;
 	Map->SetSelectedRegion(RegionId);

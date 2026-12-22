@@ -1302,7 +1302,12 @@ public:
 	void Announce(const FAnnouncement& Told) { Announcements.Add(Told); }
 	/** Which part of the province panel is open: 0 the province, 1 what can be raised there, 2 the works. */
 	int32 GetProvinceTab() const { return ProvinceTab; }
-	void SetProvinceTab(int32 Tab) { ProvinceTab = Tab; RegionPanel.Revision = ++PanelRevision; }
+	void SetProvinceTab(int32 Tab)
+	{
+		ProvinceTab = Tab;
+		bFullCard = true; // (release 2, tc.UI.SmallCard: a tab asked for is on the whole panel)
+		RegionPanel.Revision = ++PanelRevision;
+	}
 	/** Opens the town plan of the province picked on the map: its plots and what could be built on them. */
 	void OpenTownPlan();
 	/** The town's plots as a bar of pictures; whether it is to be shown; a click on a plot; and an order from its choices. */
@@ -1447,6 +1452,19 @@ public:
 	bool IsSlimMenuOpen() const { return bSlimMenuOpen && IsSlimBarStyle(); }
 	void ToggleSlimMenu();
 	void CloseSlimMenu() { bSlimMenuOpen = false; }
+	// ---- (end release 2)
+	// ---- (release 2, tc.UI.SmallCard; Brian, 16 December 2026: "the UI bars are big and hard to see the map some times", "its still very big and cluttered")
+	/**
+	 * A small card for the province picked, under tc.UI.SmallCard (-TheaterSmallCard for a run; the release 2 ship list's
+	 * row "smallcard" sets it): MORE on it opens the whole panel, LESS on the panel folds it back, and another province
+	 * picked begins small again. Whatever asks for one of the panel's tabs (SetProvinceTab) has the whole panel, or the
+	 * tab's board, as before. Off: the whole panel every time.
+	 */
+	static bool IsSmallCardStyle();
+	bool IsFullCard() const { return bFullCard; }
+	void SetFullCard(bool bFull) { bFullCard = bFull; }
+	/** (tc.UI.SmallCard, with tc.Map.TownStanding) The standing of the province's town, 1 to 9; 0 where none is known, or the tags are switched off. */
+	int32 GetTownStanding(int32 RegionId) const;
 	// ---- (end release 2)
 private:
 	// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
@@ -2583,6 +2601,7 @@ private:
 	bool IsSpeaking();
 	void SpeakAdviser();
 	bool bSlimMenuOpen = false; // (release 2, tc.UI.SlimBar) the slim top bar's MENU is dropped open
+	bool bFullCard = false; // (release 2, tc.UI.SmallCard) MORE was pressed, or a tab asked for: the province's whole panel stands
 	int32 ProvinceTab = 3; // (release 2) 3 AT A GLANCE, which a newly picked town opens on; 1 ORDER; 2 BUILD; 0 PROVINCE
 	int32 FleetInHand = INDEX_NONE; // the fleet picked up, by its id
 	int32 AgentInHand = INDEX_NONE; // (ruling 153) the agent picked up, by his id

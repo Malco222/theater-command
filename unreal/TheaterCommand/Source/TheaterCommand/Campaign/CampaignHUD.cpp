@@ -7941,6 +7941,21 @@ namespace
 							])
 						]
 
+						// (Release 2, tc.UI.SmallCard; Brian, 16 December 2026: "its still very big and cluttered".) The province picked
+						// as a small card, in the panel's place until MORE is pressed. (Laid out with the panel: LayOutSmallCard.)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0.0f, 0.0f, 16.0f, 0.0f)
+						[
+							Piece(SNew(SBox).WidthOverride(SmallCardWide)
+							.Visibility_Lambda([this]() { return SmallCardUp() ? EVisibility::Visible : EVisibility::Collapsed; })
+							[
+								SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(16.0f, 12.0f, 16.0f, 14.0f))
+								.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); }) // the card is not the map
+								[
+									SAssignNew(SmallCardBox, SVerticalBox)
+								]
+							])
+						]
+
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0.0f, 0.0f, 16.0f, 0.0f)
 						[
 							Piece(SAssignNew(EaseWidget[EasePanel][0], SBox).WidthOverride(390.0f) // (release 2, tc.UI.Ease: it fades and slides in)
@@ -7949,12 +7964,15 @@ namespace
 								const FRegionPanelInfo* Info = Region();
 								// (release 2, tc.UI.CalmLook: folded to its tab while another country's army there is looked at; tc.UI.OnePanel:
 								// and while the town's own board stands)
-								return Info && Info->bVisible && !TownFolded() ? EVisibility::Visible : EVisibility::Collapsed;
+								return Info && Info->bVisible && !TownFolded() && !SmallCardUp() ? EVisibility::Visible : EVisibility::Collapsed; // (release 2, tc.UI.SmallCard: the small card stands here until MORE)
 							})
 							[
 								SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(20.0f, 14.0f, 20.0f, 16.0f))
 								.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); }) // the panel is not the map
 								[
+									SNew(SOverlay)
+									+ SOverlay::Slot()
+									[
 									SNew(SVerticalBox)
 									// (Release 2, tc.UI.TownCard.) The head of a province with a town of the player's: its street, as
 									// it stands, across the panel's full width, the province's name lettered on it. (The box is laid
@@ -8028,6 +8046,30 @@ namespace
 											[
 												SAssignNew(ProvinceBox, SVerticalBox)
 											]
+										]
+									]
+									]
+									// (Release 2, tc.UI.SmallCard) LESS, at the panel's top right corner: back to the small card.
+									+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top)
+									[
+										SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(9.0f, 3.0f)).IsFocusable(false)
+										.Visibility_Lambda([this, Region]()
+										{
+											const FRegionPanelInfo* Info = Region();
+											return ACampaignPlayerController::IsSmallCardStyle() && Info && Info->OptionsTitle.ToString() == TEXT("PROVINCE") ? EVisibility::Visible : EVisibility::Collapsed;
+										})
+										.ToolTipText(FText::FromString(TEXT("Back to the small card.")))
+										.OnClicked_Lambda([this]()
+										{
+											if (Controller.IsValid())
+											{
+												Controller->SetProvinceTab(3); // (a TROOPS or BUILD board beside the panel goes with it)
+												Controller->SetFullCard(false);
+											}
+											return FReply::Handled();
+										})
+										[
+											SNew(STextBlock).Text(FText::FromString(TEXT("LESS"))).Font(SmallCaps()).ColorAndOpacity(BrightBrass)
 										]
 									]
 								]
@@ -10605,6 +10647,7 @@ namespace
 				const FRegionPanelInfo& Info = Controller->GetRegionPanel();
 				ShownProvince = Info.Revision;
 				ProvinceBox->ClearChildren();
+				LayOutSmallCard(Info); // (release 2, tc.UI.SmallCard)
 				bUnitBoardUp = false; // (tc.UI.UnitBoard: laid out again below while the panel stands on TROOPS)
 				// (release 2, tc.UI.CardWhy: the factory card a GO button lit stays lit while its town is the one picked)
 				if (Controller->GetCardWhyLit() != INDEX_NONE && (!Controller->GetMap() || Controller->GetMap()->GetSelectedRegion() != Controller->GetCardWhyLit()))
@@ -12058,6 +12101,170 @@ namespace
 			return ACampaignPlayerController::IsOnePanelStyle() && TownBoardWanted();
 		}
 
+		// ---- (release 2, tc.UI.SmallCard; Brian, 16 December 2026: "the UI bars are big and hard to see the map some times", "its still very big and cluttered")
+		/** (tc.UI.SmallCard) How wide the small card stands (the whole panel is 390). */
+		static constexpr float SmallCardWide = 290.0f;
+
+		/** (tc.UI.SmallCard) Whether the province picked stands as its small card: until MORE, or a tab or a board, is asked for. A fleet's or an air fleet's panel is always whole. */
+		bool SmallCardUp() const
+		{
+			if (!ACampaignPlayerController::IsSmallCardStyle() || !Controller.IsValid() || Controller->IsFullCard())
+			{
+				return false;
+			}
+			const FRegionPanelInfo& Picked = Controller->GetRegionPanel();
+			return Picked.bVisible && Picked.OptionsTitle.ToString() == TEXT("PROVINCE") && !TownFolded() && !TownBoardWanted();
+		}
+
+		/**
+		 * (tc.UI.SmallCard) The small card of the province picked: its flag, its name and its town's standing; whose it is;
+		 * what it pays and its factories; a siege or a cut road in red; who stands there and what is on order; and BUILD,
+		 * TROOPS and MORE. BUILD and TROOPS are the panel's own tabs of those names, there where the panel has them.
+		 */
+		void LayOutSmallCard(const FRegionPanelInfo& Place)
+		{
+			if (!SmallCardBox.IsValid())
+			{
+				return;
+			}
+			SmallCardBox->ClearChildren();
+			auto Standing = [this]() -> int32
+			{
+				const ACampaignMapActor* Table = Controller.IsValid() ? Controller->GetMap() : nullptr;
+				return Table ? Controller->GetTownStanding(Table->GetSelectedRegion()) : 0;
+			};
+			SmallCardBox->AddSlot().AutoHeight()
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 9.0f, 0.0f)
+				[
+					SNew(SBox).WidthOverride(27.0f).HeightOverride(18.0f)
+					[
+						SNew(SImage).Image(FlagBrush(Place.OwnerTag))
+					]
+				]
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+				[
+					SNew(STextBlock).Text(Place.Name).Font(Font(TEXT("Regular"), 19)).ColorAndOpacity(Cream).AutoWrapText(true)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
+				[
+					SNew(SBorder).BorderImage(&TownLook().Tag).Padding(FMargin(8.0f, 1.0f, 8.0f, 2.0f))
+					.Visibility_Lambda([Standing]() { return Standing() > 0 ? EVisibility::Visible : EVisibility::Collapsed; })
+					.ToolTipText(FText::FromString(TEXT("The town's standing, 1 to 9: what it is worth in money and victory points.")))
+					[
+						SNew(STextBlock).Font(Serif(TEXT("Bold"), 15.0f)).ColorAndOpacity(BrightBrass)
+						.Text_Lambda([Standing]() { return FText::AsNumber(Standing()); })
+					]
+				]
+			];
+			SmallCardBox->AddSlot().AutoHeight().Padding(0.0f, 4.0f, 0.0f, 0.0f)
+			[
+				SNew(STextBlock).Text(FText::FromString(Place.OwnerLine.ToString().ToUpper())).Font(SmallCaps()).ColorAndOpacity(Muted).AutoWrapText(true)
+			];
+			TArray<FString> Figures;
+			if (Place.TileYield > 0)
+			{
+				Figures.Add(FString::Printf(TEXT("Pays %s a month"), *Cash(Place.TileYield)));
+			}
+			const int32 Factories = Place.Industry >= 0 ? Place.Industry : Place.TileIndustry;
+			if (Factories > 0)
+			{
+				Figures.Add(FString::Printf(TEXT("%d %s"), Factories, Factories == 1 ? TEXT("factory") : TEXT("factories")));
+			}
+			if (Figures.Num() > 0)
+			{
+				SmallCardBox->AddSlot().AutoHeight().Padding(0.0f, 6.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(FString::Join(Figures, TEXT("  \u00B7  ")))).Font(Font(TEXT("Regular"), 12)).ColorAndOpacity(Muted).AutoWrapText(true)
+				];
+			}
+			// (what cannot wait for MORE: a town of his own under siege, and a province cut off)
+			if (Place.bSiegeOwn && !Place.SiegeTitle.IsEmpty())
+			{
+				SmallCardBox->AddSlot().AutoHeight().Padding(0.0f, 6.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock).Text(Place.SiegeTitle).Font(SmallCaps()).ColorAndOpacity(Alarm).AutoWrapText(true)
+				];
+			}
+			if (!Place.PocketText.IsEmpty() && !Place.PocketTitle.IsEmpty())
+			{
+				SmallCardBox->AddSlot().AutoHeight().Padding(0.0f, 6.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock).Text(Place.PocketTitle).Font(SmallCaps()).ColorAndOpacity(Alarm).AutoWrapText(true)
+				];
+			}
+			// Who stands here: a line an army, three at most (the corps under an enemy's army are on the whole panel).
+			TArray<FString> Told, Armies;
+			Place.Forces.ToString().ParseIntoArray(Told, TEXT("\n"));
+			for (const FString& Each : Told)
+			{
+				if (!Each.StartsWith(TEXT(" ")))
+				{
+					Armies.Add(Each);
+				}
+			}
+			const int32 Beyond = Armies.Num() - 3;
+			if (Beyond > 0)
+			{
+				Armies.SetNum(3);
+				Armies.Add(FString::Printf(TEXT("and %d more"), Beyond));
+			}
+			if (Armies.Num() > 0)
+			{
+				SmallCardBox->AddSlot().AutoHeight().Padding(0.0f, 6.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(FString::Join(Armies, TEXT("\n")))).Font(Font(TEXT("Regular"), 12)).ColorAndOpacity(Cream).AutoWrapText(true)
+				];
+			}
+			if (Place.Forming.Num() > 0)
+			{
+				SmallCardBox->AddSlot().AutoHeight().Padding(0.0f, 4.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%d on order here"), Place.Forming.Num()))).Font(Font(TEXT("Regular"), 12)).ColorAndOpacity(BrightBrass)
+				];
+			}
+			// BUILD and TROOPS, sorted as the panel sorts its tabs; and MORE.
+			int32 ToRaise = 0, ToBuild = 0;
+			for (const FProvinceOption& Option : Place.Options)
+			{
+				(Option.Action == TEXT("fort") || Option.Action.StartsWith(TEXT("work:")) ? ToBuild : ToRaise) += 1;
+			}
+			const bool bBuildHere = Place.bPlotsMine && ACampaignPlayerController::IsBoardsStyle();
+			auto Press = [this](const FString& Label, bool bBrass, const TCHAR* Tip, TFunction<void()> Do) -> TSharedRef<SWidget>
+			{
+				return SNew(SButton).ButtonStyle(bBrass ? &EndMonthStyle : &PlainButton).ContentPadding(FMargin(11.0f, 5.0f)).IsFocusable(false)
+					.ToolTipText(FText::FromString(Tip))
+					.OnClicked_Lambda([this, Do]() { if (Controller.IsValid()) { Do(); } return FReply::Handled(); })
+					[
+						SNew(STextBlock).Text(FText::FromString(Label)).Font(SmallCaps()).ColorAndOpacity(bBrass ? BrightBrass : Cream)
+					];
+			};
+			TSharedRef<SHorizontalBox> Presses = SNew(SHorizontalBox);
+			if (bBuildHere || ToBuild > 0)
+			{
+				const FString Label = bBuildHere ? FString(TEXT("BUILD")) : FString::Printf(TEXT("%s  %d"), ToRaise > 0 ? TEXT("BUILD") : TEXT("ORDERS"), ToBuild);
+				Presses->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 6.0f, 0.0f)
+				[
+					Press(Label, true, TEXT("What can be built or ordered here."), [this]() { Controller->SetProvinceTab(2); })
+				];
+			}
+			if (ToRaise > 0)
+			{
+				Presses->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 6.0f, 0.0f)
+				[
+					Press(FString::Printf(TEXT("%s  %d"), ACampaignPlayerController::IsUnitBoardStyle() ? TEXT("TROOPS") : TEXT("ORDER"), ToRaise), true, TEXT("The troops you can raise here."), [this]() { Controller->SetProvinceTab(1); })
+				];
+			}
+			Presses->AddSlot().FillWidth(1.0f)[SNew(SSpacer)];
+			Presses->AddSlot().AutoWidth().VAlign(VAlign_Center)
+			[
+				Press(TEXT("MORE"), false, TEXT("The whole panel: its garrison and orders, its town, its airfield, what it is worth, and everything you can do here."), [this]() { Controller->SetFullCard(true); })
+			];
+			SmallCardBox->AddSlot().AutoHeight().Padding(0.0f, 10.0f, 0.0f, 0.0f)[Presses];
+		}
+		// ---- (end release 2)
+
 		/** (tc.UI.CalmLook and tc.UI.OnePanel) The town's card folded to its tab now, for either. */
 		bool TownFolded() const
 		{
@@ -13447,7 +13654,7 @@ namespace
 			const bool bPanel = Controller.IsValid() && Controller->GetRegionPanel().bVisible;
 			const FBox2D Orders = InFrame(TrayOrders);
 			// (where the row starts: read where it stands; before its first frame, the tray's margin and padding, beside the panel if it is up)
-			const double Left = Orders.bIsValid ? Orders.Min.X : 24.0 + 18.0 + (bPanel ? 366.0 : 0.0);
+			const double Left = Orders.bIsValid ? Orders.Min.X : 24.0 + 18.0 + (!bPanel ? 0.0 : SmallCardUp() ? 266.0 : 366.0); // (release 2, tc.UI.SmallCard: the small card is 100 narrower)
 			// (the Mac's pictures of 11 December 2026: the tray still stood 9 from the small map, inside CardRowsHigh's 12, so
 			// its rows were cut to a strip: 6 more of margin keeps it clear)
 			return static_cast<float>(FMath::Max(320.0, BoardRight() - 10.0 - 8.0 - Left));
@@ -13469,7 +13676,8 @@ namespace
 			// and its buttons. They stop 12 short of it now, and fold to another row there.)
 			const bool bPanel = Controller.IsValid() && Controller->GetRegionPanel().bVisible;
 			// (release 2, tc.UI.CalmLook: the panel folded to its tab takes only the tab's room)
-			const float Beside = !bPanel ? 0.0f : Controller->IsTownTucked() && TownTab.IsValid() ? static_cast<float>(TownTab->GetDesiredSize().X) + 16.0f : 406.0f;
+			const float Beside = !bPanel ? 0.0f : Controller->IsTownTucked() && TownTab.IsValid() ? static_cast<float>(TownTab->GetDesiredSize().X) + 16.0f
+				: SmallCardUp() ? SmallCardWide + 16.0f : 406.0f; // (release 2, tc.UI.SmallCard: or as its small card, that card's)
 			// (The second pictures, 9 December: the army's orders, "If attacked ... GARRISON BERLIN ... PUT DOWN", make the
 			// tray wider than that beside a town's panel whatever its rows do. Where they do, the rows take the tray's
 			// width, which costs no more room and keeps the tray low; CardRowsHigh keeps it under the small map.)
@@ -25804,7 +26012,7 @@ namespace
 			case EaseResearch: return Controller->IsResearchOpen();
 			case EaseDiplomacy: return Controller->IsDiplomacyOpen();
 			case EaseGuide: return Controller->IsLessonGuideOpen();
-			case EasePanel: return Controller->GetRegionPanel().bVisible && !TownFolded(); // (release 2, tc.UI.CalmLook and tc.UI.OnePanel: folded to its tab)
+			case EasePanel: return Controller->GetRegionPanel().bVisible && !TownFolded() && !SmallCardUp(); // (release 2, tc.UI.CalmLook and tc.UI.OnePanel: folded to its tab)
 			default: return false;
 			}
 		}
@@ -25904,6 +26112,7 @@ namespace
 		TMap<FString, TSharedPtr<FSlateBrush>> FlagBrushes;
 		int32 ShownOpening = -1;
 		TSharedPtr<SVerticalBox> ProvinceBox;
+		TSharedPtr<SVerticalBox> SmallCardBox; // (release 2, tc.UI.SmallCard) what the small card says
 		TSharedPtr<SWrapBox> TrayOrders; // (tc.UI.UnitBoard, 9 December 2026: a wrap box, so the orders fold short of the small map)
 		TSharedPtr<SHorizontalBox> TrayRail;
 		TSharedPtr<SVerticalBox> TownBarBox;
