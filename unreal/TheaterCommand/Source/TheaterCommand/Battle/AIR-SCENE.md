@@ -3144,6 +3144,18 @@ with what they send (nothing of it is in any recording today, so every golden st
    bring it down goes a frame later where a gun of her own fired in the frame just drawn. Since the gunners' fire is not the
    same on as off, that alone can be the first thing to part two flights (fleet-us-1944: an SB2C, frame 17,928); the
    test takes it only where those falling differ by just such aircraft (`LateFall`).
+   One throw's gunfire is chance, and the bar of four fifths is no longer judged on one throw alone (found 22 December,
+   after item 117: with the row flyPlanesFine on, the made-up Lancaster day gave 31,454 gun-frames of gunners' streams
+   against 46,252 with this row off, and it looked like a fault of her finer file). Flown six times each way with other
+   dice for the show, that raid gave 46,000 to 88,000 gun-frames with this row off and 31,000 to 88,000 with it on, 94 in
+   100 on the average; with today's Lancaster file 26,000 to 79,000 and 39,000 to 72,000, and one throw in six under
+   the bar there as well. Putting her engines' boxes or the fighters' marks back where today's file has them moved one
+   throw's count as much as the row did (24,000 to 64,000). A fighter brought down a second sooner, and those behind him
+   fly other passes. So a recording under the bar in its own throw is flown four times more each way (`Fly`'s `Throw`, the
+   show's seed plus a thousand each) and the five are judged together; the Lancaster day with her finer file: 278,612
+   against 338,088, 82 in 100. The test still flies that raid with the row flyPlanesFine off, as it always did, where its
+   own throw is over the bar. KNOWN AND LEFT OUT: nothing here says the sky is as loud on the average to nearer than
+   about one part in six; whoever turns this row on should look at the gunners' fire on the Mac, not at this number.
 116. **Long flights are cut, not fast-forwarded** (release 2 pass 4, 22 December 2026; the row `flyTimeCut`, shipped ON;
    `-TheaterAirTimeCut` / `-TheaterAirNoTimeCut`). Brian, 22 December 2026 17:08Z, with a raid on his Mac's screen: "the
    bombers are still flying to fast past the clouds. i thought we fixed this". Fault: item 84 (`airRealPace`) halved the
