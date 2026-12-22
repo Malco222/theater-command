@@ -9,6 +9,7 @@
 #include "Battle/SeaReel.h" // (the ship detail plan, R1.1: the BEFORE reel)
 #include "Battle/SeaSailors.h"
 #include "Battle/SeaShow.h"
+#include "Battle/SeaSplashRows.h" // (the sea's dramatic splashes: which row a column of water is drawn by)
 #include "Battle/SeaWordsCore.h"
 #include "Battle/ShipGuns.h"
 #include "Battle/ShipPaintCore.h" // (the ship detail plan, round 1: the ships' paint at sea)
@@ -219,11 +220,16 @@ namespace SeaParts
 		OutAzimuth = FMath::Fmod(FMath::RadiansToDegrees(Bearing) + 360.0, 360.0);
 	}
 
-	/** The effects kit's size row for a column of water (the kit has no naval rows yet: the nearest it has; "small", a
-	 * boat's deck gun's or a merchant's gun's round, the kit's 105 mm shell's). */
-	static const TCHAR* SplashRow(const std::string& What)
+	/** The columns of water the stage throws beside a ship struck, by strike, as AAirStage::SetColumnRows takes them
+	 * (SeaSplashRows::Columns): none with the sea's two splash switches off. */
+	static TMap<FString, FString> ColumnRows(bool bSplashes, bool bTorpedo)
 	{
-		return What == "heavy" ? TEXT("bomb500") : What == "medium" ? TEXT("bomb250") : What == "small" ? TEXT("how105") : TEXT("how150");
+		TMap<FString, FString> Rows;
+		for (const std::pair<std::string, std::string>& Row : SeaSplashRows::Columns(bSplashes, bTorpedo))
+		{
+			Rows.Add(Wide(Row.first), Wide(Row.second));
+		}
+		return Rows;
 	}
 
 	/** The effects kit's nation rows (us, gb, de, it, jp, su, as the air scene's KitNation) from a ship's nation (USA,
@@ -1782,6 +1788,11 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	const bool bSeaSpray = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaSpray=");
 	Weather.Reset();
 	const bool bSeaIce = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaIce=");
+	// (the sea's dramatic splashes: the naval columns by calibre, -TheaterSeaSplashes=1, and a torpedo's own column,
+	// -TheaterSeaTorpedoColumn=1; each its own and both off by default. Off, the rows passed are the ones the scene has
+	// always passed and neither recipe file is laid over the kit's, below: Battle/SeaSplashRows.h)
+	bSplashRows = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaSplashes=");
+	bTorpedoColumn = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaTorpedoColumn=");
 	// (the ship detail plan, round 1: the ships at sea, each off by default and each for review pictures until the art
 	// director's Mac check, so, as the reel's two, never taken in the month's scene inside a campaign.
 	// -TheaterSeaShipLight=: the file's shade on each point and the ships' top light, the art director's 0.10 asked as 1 or
@@ -1871,6 +1882,17 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		Effects->LayOver(TEXT("battle-fx-sea-cases.json"));
 		UE_LOG(LogTheater, Log, TEXT("Sea battle: no ground gun's case thrown on the water (-TheaterSeaNoFalseCases, release 2)"));
 	}
+	// (the sea's dramatic splashes, release 2: each switch's rows laid over the recipe for this battle alone)
+	if (bSplashRows)
+	{
+		Effects->LayOver(UTF8_TO_TCHAR(SeaSplashRows::SplashesFile));
+		UE_LOG(LogTheater, Log, TEXT("Sea battle: the naval columns of water by calibre (-TheaterSeaSplashes=1, release 2)"));
+	}
+	if (bTorpedoColumn)
+	{
+		Effects->LayOver(UTF8_TO_TCHAR(SeaSplashRows::TorpedoFile));
+		UE_LOG(LogTheater, Log, TEXT("Sea battle: a torpedo's own column of water (-TheaterSeaTorpedoColumn=1, release 2)"));
+	}
 	// (its ground: a ship's deck where the point lies over one, so a hit that is not on armour bursts on her deck, not at
 	// the sea inside her hull; the sea's face everywhere else)
 	if (!Effects->Begin(Root, UnitsPerMetre, [this](const FVector& Point)
@@ -1927,6 +1949,9 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		// runs off the field's bearing)
 		Stage->SetSeaWind(Blowing > 0.0 ? FMath::Atan2(Blow.X, Blow.Y) : S.Show.WindFrom() + UE_DOUBLE_PI, FMath::Max(Blowing, 0.5),
 			Sky, bFieldDay ? FVector2D(SeaParts::GradeNow().X, SeaParts::GradeNow().Y * Day.BlueGain) : SeaParts::GradeNow());
+		// (the columns of water beside a ship struck: the naval rows with -TheaterSeaSplashes=1, a torpedo's with
+		// -TheaterSeaTorpedoColumn=1; both off, none named, and every look throws its own row as before)
+		Stage->SetColumnRows(SeaParts::ColumnRows(bSplashRows, bTorpedoColumn));
 	}
 	if (!Stage || !Stage->RaiseSea(FVector2D(Middle, Middle), SunAzimuth, SunElevation, UnitsPerMetre, Effects.Get(), Seed))
 	{
@@ -2951,7 +2976,7 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			// marks what it hit). Her looks (Battle/ShipLooks, by the shell's or the bomb's weight) keep her hurt, list,
 			// fires and steam; in a stretch a picture run skips, they play from the moment it lands, so a ship hit while
 			// the run skipped is as hurt in the next picture as she should be.
-			Stage->Hit(E.Key, Wide(E.What), Now);
+			Stage->Hit(E.Key, Wide(E.What), Now, E.Kind == SeaShow::FxKind::ShellHit ? Wide(SeaSplashRows::HitColumn(E.What, E.Size, bSplashRows)) : FString());
 			break;
 		case SeaShow::FxKind::TorpedoHit:
 			// (its sound is the battle's own cue)
@@ -3151,7 +3176,7 @@ void ASeaBattle::PlayEffects(bool bSkip)
 		case SeaShow::FxKind::Splash:
 			if (Kit)
 			{
-				Kit->ShellOfSize(OnSea, SplashRow(E.What), TEXT("water"));
+				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(SeaSplashRows::Shell(E.What, E.Size, bSplashRows)), TEXT("water"));
 			}
 			{
 				// (heard by its size, as it is drawn: the mix's sea.splashes.<heavy|medium|light|small>, its takes and its
@@ -3172,7 +3197,7 @@ void ASeaBattle::PlayEffects(bool bSkip)
 		case SeaShow::FxKind::NearMiss:
 			if (Kit)
 			{
-				Kit->ShellOfSize(OnSea, E.What == "bomb250" ? TEXT("bomb250") : TEXT("how105"), TEXT("water"));
+				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(SeaSplashRows::NearMiss(E.What, bSplashRows)), TEXT("water"));
 			}
 			Sound(TEXT("shell_splash"), OnSea, TEXT("explosions"));
 			break;

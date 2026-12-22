@@ -96,6 +96,10 @@ namespace SeaLookSwitches
 		{ "TheaterSeaShipShade=", "0", "review", "R1.3", true },
 		{ "TheaterSeaReel=", "off", "review", "R1.1", true },
 		{ "TheaterSeaRideStrip=", "off", "review", "R1.1", true },
+		// (the dramatic splashes, Battle/SeaSplashRows.h: a shell's, bomb's, near miss's and hit's naval column; and a
+		// torpedo's, which the air scene reads too, at Pearl Harbor and Midway. Each its own; off, no row and no draw differs)
+		{ "TheaterSeaSplashes=", "0", "own", "splashes", true },
+		{ "TheaterSeaTorpedoColumn=", "0", "own", "splashes", true },
 	};
 	inline constexpr int Count = static_cast<int>(sizeof(All) / sizeof(All[0]));
 

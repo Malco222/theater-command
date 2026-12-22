@@ -83,6 +83,9 @@ TABLE = [
     ("TheaterSeaShipShade=", "0, 1 (occlusion, 0.3 m contact shadows, shadow quality 3)", "0", "review", "R1.3", True),
     ("TheaterSeaReel=", "off, or shots by their planned names (with -TheaterSeaBattleShots=)", "off", "review", "R1.1", True),
     ("TheaterSeaRideStrip=", "off, or key,from,seconds (with -TheaterSeaBattleShots=)", "off", "review", "R1.1", True),
+    # (the dramatic splashes: the shells', bombs', near misses' and hits' naval columns; and a torpedo's, the air scene's too)
+    ("TheaterSeaSplashes=", "0, 1 (naval columns of water by the shell's calibre)", "0", "own", "splashes", True),
+    ("TheaterSeaTorpedoColumn=", "0, 1 (a torpedo's column against a ship's side; Pearl Harbor and Midway too)", "0", "own", "splashes", True),
 ]
 # The bench's own (step 0): measuring only, it draws nothing differently, so it is no look switch and not on the line.
 MEASURE = [("TheaterSeaBench=", "drop,span (seconds; Tools/sea_bench.sh)", "0", "Step 0", True)]

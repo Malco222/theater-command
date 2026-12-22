@@ -2013,7 +2013,7 @@ void AAirStage::LayShip(const FStageShip& Given)
 	Ship.Hull->SetRelativeLocationAndRotation(Ship.Base, FRotator(0.0, Ship.Yaw, 0.0));
 }
 
-void AAirStage::Hit(int32 Id, const FString& Strike, double Now)
+void AAirStage::Hit(int32 Id, const FString& Strike, double Now, const FString& ColumnRow)
 {
 	FShip* Ship = Ships.Find(Id);
 	if (!Ship || Ship->bGone)
@@ -2029,11 +2029,14 @@ void AAirStage::Hit(int32 Id, const FString& Strike, double Now)
 	{
 		return;
 	}
+	// (the column of water beside her: this hit's own row, else the scene's for the strike, SetColumnRows; none, as before)
+	const FString* Named = ColumnRows.Find(Strike);
+	const FString Column = !ColumnRow.IsEmpty() ? ColumnRow : Named ? *Named : FString();
 	if (Looks.IsReady())
 	{
 		// Each hit its own look (Battle/Fates): a fire put out or spreading, a torpedo's flooding and list, steam, a
 		// bomb bursting on armour, a carrier's deck park going up. Hurt: each hit she has taken counts a quarter.
-		Looks.Hit(Id, Ship->Given.Class, Strike, Ship->bHarbour, (Ship->Hits - 1) * 0.25, Now);
+		Looks.Hit(Id, Ship->Given.Class, Strike, Ship->bHarbour, (Ship->Hits - 1) * 0.25, Now, Column);
 		return;
 	}
 	const double U = UnitsPerMetre;
@@ -2044,8 +2047,11 @@ void AAirStage::Hit(int32 Id, const FString& Strike, double Now)
 	{
 		// A torpedo: the column of water at her side, the side the run came from (the effects kit's torpedo, 22:59Z: the
 		// tallest, narrowest column, over her mast, dark for its lower third).
-		Local += Abeam * ((Ship->Beam * 0.5 + 3.0) * U * (Shown.FRand() < 0.5f ? 1.0 : -1.0));
-		Effects->ShellOfSize(GetActorTransform().TransformPosition(Local), TEXT("torpedo"), TEXT("water"));
+		// (Inboard: the way to her from it, so a row that leans, the fleet action's sea_torpedo, falls back over her deck)
+		const double Sign = Shown.FRand() < 0.5f ? 1.0 : -1.0;
+		Local += Abeam * ((Ship->Beam * 0.5 + 3.0) * U * Sign);
+		Effects->ShellOfSize(GetActorTransform().TransformPosition(Local), Column.IsEmpty() ? FString(TEXT("torpedo")) : Column, TEXT("water"), false,
+			GetActorTransform().TransformVectorNoScale(-Abeam * Sign));
 		return;
 	}
 	// A bomb on her deck: the dive bombers' 250 kg, the level bombers' heavier armour-piercing bombs.
@@ -2058,6 +2064,18 @@ void AAirStage::Hit(int32 Id, const FString& Strike, double Now)
 		// (-1, true, here and at every fire on a ship: no id, and afloat, so the kit burns it as a ship's fire, never
 		// as a burning tank's however small or low it is: the effects kit's Burn bOnShip, 08a18f21)
 		Effects->Burn(Struck, static_cast<float>(Ship->Beam * 0.5), 240.0f, -1, true);
+	}
+}
+
+void AAirStage::SetColumnRows(const TMap<FString, FString>& Rows)
+{
+	ColumnRows.Reset();
+	for (const TPair<FString, FString>& Row : Rows)
+	{
+		if (!Row.Value.IsEmpty())
+		{
+			ColumnRows.Add(Row.Key, Row.Value);
+		}
 	}
 }
 
@@ -2079,8 +2097,10 @@ void AAirStage::Blast(FShip& Ship, bool bBig)
 		const FVector Spot = Forward + FVector(Shown.FRandRange(-1.0f, 1.0f) * Ship.Beam * 0.4 * U, Shown.FRandRange(-1.0f, 1.0f) * Ship.Beam * 0.4 * U, (Ship.High * 0.2 + K * 3.0) * U);
 		Effects->ShellOfSize(GetActorTransform().TransformPosition(Spot), TEXT("bomb500"), TEXT("water"), true);
 	}
-	// (and the sea thrown up beside the magazine: off armour, the effects kit draws a column of white water)
-	Effects->ShellOfSize(GetActorTransform().TransformPosition(Forward + Abeam * ((Ship.Beam * 0.5 + 2.0) * (Shown.FRand() < 0.5f ? 1.0 : -1.0) * U)), TEXT("bomb500"), TEXT("water"), false);
+	// (and the sea thrown up beside the magazine: off armour, the effects kit draws a column of white water; the scene's
+	// row for it where it named one, SetColumnRows: the fleet action's heaviest)
+	const FString* Magazine = ColumnRows.Find(TEXT("magazine"));
+	Effects->ShellOfSize(GetActorTransform().TransformPosition(Forward + Abeam * ((Ship.Beam * 0.5 + 2.0) * (Shown.FRand() < 0.5f ? 1.0 : -1.0) * U)), Magazine ? *Magazine : FString(TEXT("bomb500")), TEXT("water"), false);
 	// (in harbour she settles on the mud and burns on; at sea she is under in about 30 s, and her fire goes with her,
 	// her oil's column on the water burning on where she went down: the ship looks thread, 15:25Z)
 	Effects->Burn(GetActorTransform().TransformPosition(Forward + FVector(0.0, 0.0, Ship.High * 0.2 * U)), static_cast<float>(Ship.Beam * (bBig ? 2.0 : 1.2)), Ship.bHarbour ? 1800.0f : 32.0f, -1, true);

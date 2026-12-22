@@ -418,6 +418,9 @@ private:
 	 * it has nothing (Battle/SeaMarksPool.h: each one's shape as last made); by default, until the Mac's A/B, today's: both
 	 * meshes made afresh every frame. */
 	bool bMarksPool = false;
+	/** The sea's dramatic splashes (Battle/SeaSplashRows.h), as the scene took them at its opening, both off by default: the
+	 * naval columns by calibre (-TheaterSeaSplashes=1) and a torpedo's own column (-TheaterSeaTorpedoColumn=1). */
+	bool bSplashRows = false, bTorpedoColumn = false;
 	SeaMarksPool::Shape FoamShape, MarksShape;
 	/** (the ship detail plan, round 1) -TheaterSeaShipShade=1: occlusion, contact shadows and shadow quality 3 at sea, the
 	 * console's own values kept (KeptShipShade) and given back however the scene ends (EndPlay), and the sun's own contact

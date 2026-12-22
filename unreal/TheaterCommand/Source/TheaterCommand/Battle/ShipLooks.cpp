@@ -266,7 +266,7 @@ void FShipLooks::End()
 	NextCook = 0;
 }
 
-void FShipLooks::Hit(int32 Id, const FString& Class, const FString& Strike, bool bHarbour, double Hurt, double Now)
+void FShipLooks::Hit(int32 Id, const FString& Class, const FString& Strike, bool bHarbour, double Hurt, double Now, const FString& ColumnRow)
 {
 	if (!Picker.IsValid())
 	{
@@ -282,10 +282,23 @@ void FShipLooks::Hit(int32 Id, const FString& Class, const FString& Strike, bool
 	Blow.Nerve = 0.65;
 	Blow.bHarbour = bHarbour;
 	Blow.Unit = Id;
-	const Fates::Fate Look = Picker->Choose(Blow);
+	Fates::Fate Look = Picker->Choose(Blow);
 	if (Look.Key.empty())
 	{
 		return;
+	}
+	if (!ColumnRow.IsEmpty())
+	{
+		// (the scene's own row for the column the look throws beside her: the fleet action's naval rows, a torpedo's
+		// sea_torpedo at Pearl Harbor and Midway too)
+		const std::string Row(TCHAR_TO_UTF8(*ColumnRow));
+		for (Fates::Beat& Step : Look.Beats)
+		{
+			if (Step.Do == "column")
+			{
+				Step.Kind = Row;
+			}
+		}
 	}
 	if (Ends.Contains(Id))
 	{
@@ -549,7 +562,10 @@ void FShipLooks::Play(const FDue& Item, const FShipLie& Lie, FBattleEffects* Eff
 		const double Toward = Step.B < 0.0 ? -1.0 : Step.B > 0.0 ? 1.0 : Side;
 		// (from the sea's face, not her settled waterline: the sea has not moved)
 		const FVector Beside = FVector(Lie.Base.X, Lie.Base.Y, Lie.SeaZ) + Along * (ShipLookParts::AlongOf(At, Item.Mix) * Lie.Long * U) + Abeam * ((Lie.Beam * 0.5 + 3.0) * U * Toward);
-		Effects->ShellOfSize(Lie.World.TransformPosition(Beside), Kind.IsEmpty() ? FString(TEXT("bomb500")) : Kind, TEXT("water"));
+		// (Inboard: the way to her from it, so a row that leans, sea_torpedo, falls back over her deck; any other row has
+		// no lean and draws as it did)
+		Effects->ShellOfSize(Lie.World.TransformPosition(Beside), Kind.IsEmpty() ? FString(TEXT("bomb500")) : Kind, TEXT("water"), false,
+			Lie.World.TransformVectorNoScale(-Abeam * Toward));
 	}
 	else if (Do == TEXT("fire"))
 	{

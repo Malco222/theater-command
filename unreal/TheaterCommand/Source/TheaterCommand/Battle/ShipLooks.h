@@ -46,8 +46,10 @@ public:
 	bool IsReady() const { return Picker.IsValid(); }
 	void End();
 
-	/** A hit she survives (air:ship-hit). Strike: the air battle's "torpedo", "dive", "level" or "bomb". Hurt: 0..1. */
-	void Hit(int32 Id, const FString& Class, const FString& Strike, bool bHarbour, double Hurt, double Now);
+	/** A hit she survives (air:ship-hit). Strike: the air battle's "torpedo", "dive", "level" or "bomb". Hurt: 0..1.
+	 * ColumnRow: the effects kit's size row for a column of water the look throws beside her, in place of the table's
+	 * (a scene's naval rows, AAirStage::SetColumnRows); empty, the table's, as ever. */
+	void Hit(int32 Id, const FString& Class, const FString& Strike, bool bHarbour, double Hurt, double Now, const FString& ColumnRow = FString());
 	/** Her end as the numbers name it (How). The look's dials, for the scene's own act of that end: side (-1 or 1),
 	 * pace (her end's times multiplied by it), end ("bow", "stern", "even", "fore", "aft"), roll, cut. Null if none;
 	 * read it at once (the next Sink may move it). */

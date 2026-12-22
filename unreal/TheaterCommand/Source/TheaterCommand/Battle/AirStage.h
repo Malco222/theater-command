@@ -116,8 +116,20 @@ public:
 	/** The same from the view's JSON: view.ships = { guns, pieces: [{ id, cls, nat, name, x, y, face, dock }] }. */
 	void SetShipsFromView(const TSharedPtr<FJsonObject>& ShipsView);
 
-	/** air:ship-hit: a bomb or torpedo strikes ship Id. Strike: "torpedo", "dive", "level" or "bomb". */
-	void Hit(int32 Id, const FString& Strike, double Now);
+	/**
+	 * The effects kit's size rows a scene names for the columns of water thrown up beside a ship (the dramatic
+	 * splashes of 25 November), by the strike Hit is given ("torpedo", "dive", "level", "bomb",
+	 * "shell_heavy", "shell_medium", "shell_light"), and "magazine" for the sea thrown up beside an exploding magazine
+	 * (Blast). With the ship looks table a named row is the column a hit's look throws, in place of the table's; without
+	 * it, a torpedo's column. A strike the scene leaves out keeps the table's row (or the kit's "torpedo", or "bomb500"
+	 * beside a magazine), as before. The fleet action names its naval rows once at its start; the air scene names only
+	 * the torpedo's, "sea_torpedo", so Pearl Harbor and Midway show the new torpedo column too.
+	 */
+	void SetColumnRows(const TMap<FString, FString>& Rows);
+	/** air:ship-hit: a bomb or torpedo strikes ship Id. Strike: "torpedo", "dive", "level" or "bomb" (and the fleet
+	 * action's "shell_heavy", "shell_medium", "shell_light"). ColumnRow: this hit's own row for its column of water (a
+	 * shell's by its calibre), over the scene's row for the strike (SetColumnRows); empty, that row. */
+	void Hit(int32 Id, const FString& Strike, double Now, const FString& ColumnRow = FString());
 	/** air:ship-sunk: ship Id goes down. How: "settle", "sink", "capsize", "explode", "burn" or "break". bBig: the
 	 * first battleship or carrier to blow up (the biggest blast of the battle: 238(5)). End, where given ("bow",
 	 * "stern"), the way she goes over her look's (the sea scene's boat her crew scuttled after she struck: by the stern);
@@ -332,6 +344,8 @@ private:
 	TMap<int32, FShip> Ships;
 	/** How each hit on a ship looks, and the details of her end (Battle/Fates). */
 	FShipLooks Looks;
+	/** The columns of water by strike a scene named (SetColumnRows): none, the table's and the kit's own, as ever. */
+	TMap<FString, FString> ColumnRows;
 	/** The oil columns burning, by ship: how much each matters (StageParts::OilRank). */
 	TMap<int32, int32> OilLit;
 	static constexpr int32 MostOilFires = 8;

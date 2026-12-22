@@ -17,6 +17,7 @@
 #include "Misc/ScopeExit.h"
 #include "Battle/AirStage.h"
 #include "Battle/LandLive.h"
+#include "Battle/SeaSplashRows.h" // (a torpedo's own column of water: which row, which recipe file)
 #include "Battle/ShipGuns.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -1752,7 +1753,14 @@ bool AAirBattle::Open(const FString& Why)
 	Effects = MakeUnique<FBattleEffects>();
 	// (the Battle rules card's rows that change the recipe, ShowRowsRead: each overlay laid over both kits, the air's and
 	// the ground's, so a burst or a gun drawn by either is drawn alike; none on, the recipe as it was)
-	auto LayRows = [&S](FBattleEffects& Kit)
+	// (and a torpedo's own column of water against a ship's side, at Pearl Harbor and Midway, -TheaterSeaTorpedoColumn=1,
+	// off by default: the fleet action's switch, Battle/SeaSplashRows.h)
+	bool bTorpedoColumn = false;
+	{
+		FString Column;
+		bTorpedoColumn = FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaTorpedoColumn="), Column, false) && Column == TEXT("1");
+	}
+	auto LayRows = [&S, bTorpedoColumn](FBattleEffects& Kit)
 	{
 		if (S.bFlakLook)
 		{
@@ -1773,6 +1781,10 @@ bool AAirBattle::Open(const FString& Why)
 		if (S.bShipFlak)
 		{
 			Kit.LayOver(TEXT("battle-fx-air-shipflak.json")); // ("Ships throw up a wall of anti-aircraft fire", flyShipFlak)
+		}
+		if (bTorpedoColumn)
+		{
+			Kit.LayOver(UTF8_TO_TCHAR(SeaSplashRows::TorpedoFile));
 		}
 	};
 	LayRows(*Effects);
@@ -2020,6 +2032,15 @@ void AAirBattle::Raise()
 		if (Stage && Stage->Raise(AirParts::Wide(S.Board.StageKey), FVector2D(S.Board.StageAimX, S.Board.StageAimY), S.Board.StageTurn,
 			FVector2D(S.Board.TargetX, S.Board.TargetY), UnitsPerMetre, GroundFx ? GroundFx.Get() : Effects.Get()))
 		{
+			// (-TheaterSeaTorpedoColumn=1: a torpedo against a ship's side throws the naval column, sea_torpedo, as in the
+			// fleet action, dark and oily low and falling back over her deck; a bomb's column is the looks table's. Off: none
+			// named, as before)
+			TMap<FString, FString> ShipColumns;
+			for (const std::pair<std::string, std::string>& Row : SeaSplashRows::Columns(false, bTorpedoColumn))
+			{
+				ShipColumns.Add(AirParts::Wide(Row.first), AirParts::Wide(Row.second));
+			}
+			Stage->SetColumnRows(ShipColumns);
 			if (Effects)
 			{
 				Effects->SetSun(Stage->TowardSun());
