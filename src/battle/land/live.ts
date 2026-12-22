@@ -57,6 +57,13 @@ export interface TrackOut {
   sw?: Record<string, string>;
   /** A sniper team's man (release 2, looks only; MenOut.sn): 1 the sniper with his scoped rifle, 2 his spotter with his glasses. */
   sn?: 1 | 2;
+  /**
+   * Stretcher bearers (release 2; LiveOpts.bearers), absent with them off. rose: each time he fell lightly hurt and got up
+   * again, [fell, rose] in battle time, in order; d then is the fall he has not got up from, if any. cy: his carry to the
+   * aid post, [from, to, front bearer, rear bearer], the bearers by their tracks' places in men[].
+   */
+  rose?: [number, number][];
+  cy?: [number, number, number, number][];
 }
 
 /** What a delta says of one track: n its number in the order tracks were first seen; who it is only the first time. */
@@ -66,6 +73,12 @@ export interface TrackDelta {
   at?: Pt[]; ch?: Ch[]; s?: number[]; d?: number; mk?: unknown[];
   /** Battle time he left the list; -1: he is back on it. */
   out?: number;
+  /**
+   * Stretcher bearers (release 2; TrackOut.rose, cy), since the last delta: the falls taken back, [fell, rose], whether
+   * or not a delta had told the fall; a d beside it is a later fall, told as any. And the carries begun.
+   */
+  rose?: [number, number][];
+  cy?: [number, number, number, number][];
 }
 
 /** What the battle did since the last delta. */
@@ -114,6 +127,8 @@ interface Kept {
   d?: number; mk?: unknown[]; mkKey?: string; out?: number;
   /** Not yet sent. */
   newAt: Pt[]; newCh: Ch[]; newS: number[];
+  /** The bearers' (TrackDelta.rose, cy), not yet sent; made only for a man who has any. The carries told so far. */
+  newRose?: [number, number][]; newCy?: [number, number, number, number][]; carries?: number;
   sentWho: boolean; sentD: boolean; sentMk: boolean; sentOut: number | undefined; sentTail: Pt | null;
   /** The look he was last seen in (LiveKeeper.begin), and his marks as they last came, to tell a change with no text made. */
   seen: number; mkSeen?: Mark[];
@@ -207,7 +222,17 @@ export class LiveKeeper {
       else this.keep(k, [at, x, y, f]);
     }
     if (m.s !== undefined && k.shot !== m.s) { k.shot = m.s; k.newS.push(m.s); }
-    if (m.d !== undefined && k.d !== m.d) { k.d = m.d; k.sentD = false; }
+    if (k.d !== m.d) {
+      // (a light case dressed and up again: his fall is taken back, else the scene keeps him down for good: TESTS-5)
+      if (k.d !== undefined && (m.d === undefined || (m.back !== undefined && m.back >= k.d))) (k.newRose ??= []).push([k.d, m.back ?? at]);
+      k.d = m.d;
+      k.sentD = m.d === undefined;
+    }
+    if (m.cy !== undefined && m.cy.length > (k.carries ?? 0)) {
+      const by = (id: number): number => { const j = id % 1000; return this.men.get(`${b}:${(id - j) / 1000}${j ? `.${j}` : ''}`)?.n ?? -1; };
+      for (const c of m.cy.slice(k.carries ?? 0)) (k.newCy ??= []).push([c[0], c[1], by(c[2]), by(c[3])]);
+      k.carries = m.cy.length;
+    }
     if (m.mk && !(k.mkSeen && sameMarks(k.mkSeen, m.mk))) {
       k.mkSeen = m.mk;
       const mk = JSON.stringify(m.mk);
@@ -255,7 +280,7 @@ export class LiveKeeper {
       const shown = k.sentTail && k.sentTail[0] > k.last[0] ? k.sentTail : k.last;
       const tail = k.pend.length ? k.pend[k.pend.length - 1] : null;
       if (tail && tail[0] > k.last[0] && !same(tail, shown)) { tails.push(k.n, tail[1], tail[2], tail[3]); k.sentTail = [...tail]; }
-      const changed = !k.sentWho || k.newAt.length || k.newCh.length || k.newS.length || !k.sentD || !k.sentMk || k.out !== k.sentOut;
+      const changed = !k.sentWho || k.newAt.length || k.newCh.length || k.newS.length || !k.sentD || !k.sentMk || k.out !== k.sentOut || k.newRose !== undefined || k.newCy !== undefined;
       if (!changed) continue;
       const d: TrackDelta = { n: k.n };
       if (!k.sentWho) { Object.assign(d, k.who); k.sentWho = true; }
@@ -268,6 +293,8 @@ export class LiveKeeper {
       k.sentMk = true;
       // out -1: he is back on the list (the recorder deletes his out).
       if (k.out !== k.sentOut) { d.out = k.out ?? -1; k.sentOut = k.out; }
+      if (k.newRose) { d.rose = k.newRose; k.newRose = undefined; }
+      if (k.newCy) { d.cy = k.newCy; k.newCy = undefined; }
       out.push(d);
     }
     return { men: out, tails };
@@ -284,9 +311,12 @@ export class LiveKeeper {
         if (d.at) tr.at.push(...d.at);
         if (d.ch) tr.ch.push(...d.ch);
         if (d.s) tr.s.push(...d.s);
+        // (up again: the fall told is taken back; one told with it is a later one)
+        if (d.rose) { (tr.rose ??= []).push(...d.rose); delete tr.d; }
         if (d.d !== undefined) tr.d = d.d;
         if (d.mk) tr.mk = d.mk;
         if (d.out === -1) delete tr.out; else if (d.out !== undefined) tr.out = d.out;
+        if (d.cy) (tr.cy ??= []).push(...d.cy);
       }
     }
     return tracks;
@@ -327,6 +357,11 @@ export function landUnitOut(u: LandUnit, t: number, known = true, mine = false, 
     // Sound ranging (release 2, sim.ranging): the circle a battery firing from far back is known to stand in, till it is
     // located: [middle x, middle y, radius], metres. An enemy's is drawn in place of the battery itself.
     ...ringOut(u, sim),
+    // Found by its fire but not yet located, as the bridge writes it: the fire back at it is half aimed (LAND.hide.locate).
+    // Not where its own fire has drawn it a circle (above), which says it already.
+    ...(u.unloc !== undefined && t < u.unloc && !(sim && u.ranged && sim.ring(u)) ? { vague: 1 } : {}),
+    // And his own firing on cover to flush out what may hide there: its label says so (LAND.hide.search).
+    ...(mine && u.search ? { search: [r1(u.search[0]), r1(u.search[1])] } : {}),
     ...(u.orderAt !== undefined ? { orderIn: Math.max(0, r1(u.orderAt - t)) } : {}),
     // Hold until relieved (release 2, sim.relief), his own blocks only: waiting for a corps coming up from next door, dug in
     // where it stands while not free; late, help never came and its men break sooner.
@@ -417,6 +452,16 @@ export interface LiveOpts {
    * tank block only with what they carry that can pierce armour. Off unless true.
    */
   pierce?: boolean;
+  /**
+   * Long shots (release 2, a real rule; the land playtest's AI-10; the rules' sim.long, LAND.long): tanks fight tanks
+   * they can see from about 600 metres and close to about 330. Works only with line of sight on. Off unless true.
+   */
+  longshot?: boolean;
+  /**
+   * The staff's strafing runs fly over what they hit (release 2; the land playtest's HITS-7; the rules' sim.runs): a real
+   * rule, it moves when and where the fighters' harm lands, never how much. Off unless true.
+   */
+  runs?: boolean;
   /**
    * Line of sight (release 2, a real rule; the land playtest's AI-5, AI-6, GROUND-1, GROUND-2 and GROUND-14; the rules'
    * sim.sight, LAND.los): a block strikes straight only at what it can see past hedges, woods, houses and rises, fire
@@ -774,6 +819,8 @@ export class LiveBattle {
     if (opts.blast === true) sim.blast = true;
     if (opts.escort === true) sim.escort = true;
     if (opts.pierce === true) sim.pierce = true;
+    if (opts.runs === true) sim.runs = true;
+    if (opts.longshot === true) sim.long = true;
     if (opts.sight === true) sim.sight = true;
     if (opts.soundranging === true && opts.hide !== false) sim.ranging = true;
     if (opts.trucks === true) sim.trucks = true;

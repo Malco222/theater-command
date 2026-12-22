@@ -1549,6 +1549,11 @@ namespace LandMen
 			};
 			std::vector<Change> Ch;
 			double D = -1.0, OutT = -1.0;
+			/** The falls he got up from (Release 2's stretcher bearers: a light case dressed; "rose": [[fell, rose]]), in
+			 * order; D is the one he did not. */
+			struct Spell { double Fell = 0.0, Rose = 0.0; };
+			std::vector<Spell> Rises;
+			double FallAt(size_t I) const { return I < Rises.size() ? Rises[I].Fell : D; }
 			// A live battle's (Extend): the last point is provisional (where he stands at the delta's time, after his
 			// kept points), and whether he is on the map yet (TrackOf, and his man), which he is from his first point.
 			bool bTail = false;
@@ -2112,6 +2117,11 @@ namespace LandMen
 			bool bShooting = false;
 			float ShotW = 0.f;
 			// The fall.
+			size_t RiseN = 0;               // how many falls he has got up from so far (TrackData::Rises)
+			// Lying wounded (Info.bHurt): his stance there, and how far his body lies from where the rules have him (his
+			// fall threw him; field metres). He gets up where he lies, and walks (or is carried) back to his place.
+			int HurtShown = -1;
+			double OffX = 0.0, OffY = 0.0;
 			int FallClip = -1;
 			double FallAt = -1.0, FallDur = 0.0;
 			Pose FallFrom;
@@ -2179,6 +2189,7 @@ namespace LandMen
 			std::string Role;
 			bool bFo = false;
 			size_t AtFrom = 0, AtTo = 0, ChFrom = 0, ChTo = 0;
+			std::vector<TrackData::Spell> Rises;   // falls taken back: he got up
 			bool bD = false, bOut = false;
 			double D = 0.0, Out = 0.0;
 		};
@@ -3254,7 +3265,9 @@ namespace LandMen
 		Turnover TurnoverOf(const Soldier& S, Class From, Class To, bool bOffQuick) const
 		{
 			Turnover T;
-			const int Kneel = S.ClipIndex("kneel_down"), Stand = S.ClipIndex("stand_up"), ProneIx = S.ClipIndex("go_prone");
+			// (KneelIx, never Kneel: that is the class, and a clip of that name here hid it, so no man's kneeling down or standing
+			// up from a knee was ever played, and one going from a knee to the ground began it on his feet)
+			const int KneelIx = S.ClipIndex("kneel_down"), Stand = S.ClipIndex("stand_up"), ProneIx = S.ClipIndex("go_prone");
 			const float ProneLong = ProneIx >= 0 ? S.Clips[static_cast<size_t>(ProneIx)].Long : 1.9f;
 			// go_prone is on one knee about half way down (its knee_down event): a kneeling man starts there, and a man
 			// lying gets up to one knee by playing it back to there.
@@ -3266,9 +3279,9 @@ namespace LandMen
 					if (E.Fx == "knee_down") { KneeAt = E.T; break; }
 				}
 			}
-			if (From == Up && To == Kneel && Kneel >= 0)
+			if (From == Up && To == Kneel && KneelIx >= 0)
 			{
-				T.Clip = Kneel; T.From = 0.f; T.To = S.Clips[static_cast<size_t>(Kneel)].Long; T.Natural = T.To; T.Least = 0.25;
+				T.Clip = KneelIx; T.From = 0.f; T.To = S.Clips[static_cast<size_t>(KneelIx)].Long; T.Natural = T.To; T.Least = 0.25;
 			}
 			else if (From == Kneel && To == Up && Stand >= 0)
 			{
@@ -3321,6 +3334,8 @@ namespace LandMen
 			M.Queue.clear();
 			double Begin = At;
 			const bool bOffQuick = St.Play == Stance::Gait;
+			// (a wounded man lies on his back: he rolls over onto it, and off it to get up, no faster than HurtUp)
+			const bool bOffBack = M.Cur.Clip >= 0 && M.Cur.Clip == HurtClip(*M.S), bOnBack = !bOffBack && St.Clip == HurtClip(*M.S) && St.Clip >= 0;
 			if (From != St.Cl)
 			{
 				const Turnover T = TurnoverOf(*M.S, From, St.Cl, bOffQuick);
@@ -3329,14 +3344,14 @@ namespace LandMen
 					double Avail = Until > At ? Until - At : 0.6 * (NextChange - At);
 					Avail = std::min(Avail, NextShotStart(M, At) - At);
 					// (the clips' seconds are life's: on the battle's clock, 1 / Life of them)
-					const double Natural = T.Natural / std::max(0.5, static_cast<double>(M.Info.Jitter)) / Life;
+					const double Natural = (bOffBack ? HurtUp : T.Natural) / std::max(0.5, static_cast<double>(M.Info.Jitter)) / Life;
 					double Dur = std::min(Natural, Avail);
-					if (bOffQuick && From == Prone) Dur = std::min(Dur, 0.45 / Life);
+					if (bOffQuick && From == Prone) Dur = std::min(Dur, (bOffBack ? HurtUp : 0.45) / Life);
 					if (bOffQuick && From == Kneel) Dur = std::min(Dur, 0.35 / Life);
 					if (Dur >= T.Least * 0.6 / Life)
 					{
 						Dur = std::max(Dur, T.Least * 0.6 / Life);
-						Segment G = OnceOf(T.Clip, T.From, T.To, At, Dur, St.Cl, 0.15f);
+						Segment G = OnceOf(T.Clip, T.From, T.To, At, Dur, St.Cl, bOffBack ? 0.6f : 0.15f);
 						G.bShift = T.bShift;
 						G.LieA = T.LieA;
 						G.LieB = T.LieB;
@@ -3345,7 +3360,7 @@ namespace LandMen
 					}
 				}
 			}
-			Segment G = SegmentOf(M, St, Begin, Begin > At ? 0.12f : 0.2f);
+			Segment G = SegmentOf(M, St, Begin, bOnBack ? HurtRoll : Begin > At ? 0.12f : 0.2f);
 			if (Begin > At) M.Queue.push_back(G);
 			else
 			{
@@ -3369,6 +3384,16 @@ namespace LandMen
 				}
 			}
 			M.EndClass = St.Cl;
+		}
+
+		/** A wounded man's getting up and his roll onto his back, life seconds. */
+		static constexpr double HurtUp = 1.8;
+		static constexpr float HurtRoll = 1.2f;
+		/** The clip a wounded man lies in (StanceOf's wounded), or -1. */
+		static int HurtClip(const Soldier& S)
+		{
+			const int Own = S.ClipIndex("wounded_waiting");
+			return Own >= 0 ? Own : S.ClipIndex("carried_wounded");
 		}
 
 		void Start(Man& M, const Segment& G, double At)
@@ -3735,7 +3760,40 @@ namespace LandMen
 			return Off < 1.22 ? "front" : Off > 1.92 ? "back" : "side";
 		}
 
-		int ChooseFall(Man& M, const std::string& St, const std::string& From)
+		/** The stance he lies wounded in where the fall at D is a wound (the rules' pose at it: wounded), else -1. */
+		static int HurtStance(const Man& M, double D)
+		{
+			int At = -1;
+			for (size_t I = 0; I < M.Stances.size() && M.Stances[I].T <= D + 0.051; ++I) At = static_cast<int>(I);
+			return At >= 0 && M.Stances[static_cast<size_t>(At)].Pose == "wounded" && HurtClip(*M.S) >= 0 ? At : -1;
+		}
+
+		/** Whether a fall ends as a wounded man lies: his head to his front (within 45 degrees), no more than 2 m from where
+		 * he stood, so the roll onto his back does not swing him round. Read once a file. */
+		bool EndsHurt(const Soldier& S, int ClipIx)
+		{
+			std::vector<int8_t>& Known = HurtEnds[&S];
+			Known.resize(S.Clips.size(), -1);
+			int8_t& Fits = Known[static_cast<size_t>(ClipIx)];
+			if (Fits >= 0) return Fits > 0;
+			Fits = 0;
+			const Clip& C = S.Clips[static_cast<size_t>(ClipIx)];
+			const int Pelvis = S.BoneIndex("pelvis"), Head = S.BoneIndex("head");
+			if (!C.bEndOffset || Pelvis < 0 || Head < 0 || std::hypot(C.EndOffset.X, C.EndOffset.Y) > 2.f) return false;
+			Pose End;
+			Sample(C, C.Long, End);
+			Xform Fr[MaxBones];
+			BoneFrames(S, End, Fr);
+			const Vec3 P = Fr[Pelvis].Point(S.Bones[static_cast<size_t>(Pelvis)].Head), H = Fr[Head].Point(S.Bones[static_cast<size_t>(Head)].Head);
+			const float L = std::hypot(H.X - P.X, H.Y - P.Y);
+			Fits = L > 0.3f && (H.X - P.X) / L > 0.707f ? 1 : 0;
+			return Fits > 0;
+		}
+		std::map<const Soldier*, std::vector<int8_t>> HurtEnds;
+
+		/** bHurt: he falls wounded, not killed: only a fall he can lie wounded from (EndsHurt), and -1 with none (he goes
+		 * down of himself, as his stance does). */
+		int ChooseFall(Man& M, const std::string& St, const std::string& From, bool bHurt = false)
 		{
 			const Soldier& S = *M.S;
 			Dice D(Seed ^ Mix(static_cast<uint64_t>(M.Info.Block) * 1000003ull + static_cast<uint64_t>(M.Info.K))
@@ -3769,6 +3827,11 @@ namespace LandMen
 					std::vector<std::pair<std::string, std::string>> Given;
 					if (M.bGore) Given = GoreFalls(S, StrikeOf(M, St, BlastOf(M)));
 					auto Takes = [&](const std::string& Kind, const std::string& Name) {
+						if (bHurt)
+						{
+							const int Ix = Kind == "thrown" || Kind == "crawl" ? -1 : S.ClipIndex(Name);
+							return Ix >= 0 && EndsHurt(S, Ix);
+						}
 						return !M.bGore || std::find(Given.begin(), Given.end(), std::make_pair(Kind, Name)) != Given.end();
 					};
 					size_t Candidates = 0;
@@ -3845,6 +3908,7 @@ namespace LandMen
 					}
 				}
 			}
+			if (bHurt) { M.Info.FallKind = "wounded"; return -1; }
 			// The README's table until the deaths map comes: a man lying keeps his aim and goes limp; moving, he falls
 			// forward; kneeling or in cover, die_kneel; standing, die_back when hit from the front (or the side), and
 			// die_forward from behind.
@@ -3889,7 +3953,8 @@ namespace LandMen
 			// not gored)
 			M.Info.GoreFrom = M.bGore ? GoreSide(*M.S, StrikeOf(M, St, BlastOf(M))) : std::string();
 			const std::string From = FromWhere(M);
-			M.FallClip = ChooseFall(M, St, From);
+			M.HurtShown = HurtStance(M, D);
+			M.FallClip = ChooseFall(M, St, From, M.HurtShown >= 0);
 			M.FallAt = D;
 			M.FallFrom = M.Now;
 			M.FallLie0 = M.Lie;
@@ -3912,6 +3977,12 @@ namespace LandMen
 				}
 				M.State = Man::Falling;
 			}
+			else if (M.HurtShown >= 0)
+			{
+				// (no fall of his ends so: down onto his back by himself, as his stance turns him, TurnToStance)
+				M.Info.FallClip = "wounded";
+				M.Info.bHurt = true;
+			}
 			else
 			{
 				M.Info.FallClip = "settle";
@@ -3919,6 +3990,62 @@ namespace LandMen
 				M.FallPivot = Vec3();
 				M.State = Man::Settling;
 			}
+		}
+
+		/** His fall is over and he is only wounded: alive on his back where he fell (Stance wounded), waiting, until he is
+		 * carried off or up again. His fall's end rolls over into it. */
+		void LieHurt(Man& M, double Now)
+		{
+			const Clip& C = M.S->Clips[static_cast<size_t>(M.FallClip)];
+			const Stance& St = M.Stances[static_cast<size_t>(M.HurtShown)];
+			// (he lies where the fall's end put him: the track has him where he was hit)
+			double X = 0.0, Y = 0.0;
+			float F = 0.f, V = 0.f;
+			size_t Cursor = M.AtCursor;
+			Tracks[static_cast<size_t>(M.Track)].At(Now - M.Info.Delay, Cursor, X, Y, F, V);
+			const double Sf = std::sin(static_cast<double>(M.F)), Cf = std::cos(static_cast<double>(M.F)), Ex = C.EndOffset.X, Ey = C.EndOffset.Y;
+			M.OffX = M.X + Ex * Sf + Ey * Cf - X;
+			M.OffY = M.Y + Ex * Cf - Ey * Sf - Y;
+			Segment End;
+			End.Clip = M.FallClip;
+			End.How = Segment::Hold;
+			End.HoldT = C.Long;
+			End.LieA = End.LieB = 1.f;
+			End.bShift = true;
+			End.EndClass = Prone;
+			M.Queue.clear();
+			M.Cur = End;
+			Start(M, SegmentOf(M, St, Now, HurtRoll), Now);
+			M.EndClass = Prone;
+			M.Shown = M.HurtShown;
+			M.State = Man::Alive;
+			M.Info.bHurt = true;
+		}
+
+		/** Up again (TrackData::Rises): the falls he has got up from by now are over, and his next fall, if any, is to come.
+		 * The rules' stance gets him to his feet (TurnToStance), or he is there already. */
+		void Rise(Man& M, double Now)
+		{
+			const TrackData& Tr = Tracks[static_cast<size_t>(M.Track)];
+			if (M.RiseN >= Tr.Rises.size() || Now < Tr.Rises[M.RiseN].Rose) return;
+			if (M.State != Man::Alive)
+			{
+				// (up before his fall was done, or lying as a dead man does)
+				if (M.bGore) FromTwin(M);
+				if (M.State == Man::Falling && M.HurtShown >= 0) LieHurt(M, Now);
+				M.State = Man::Alive;
+				for (int L = 0; L < LodCount; ++L) { M.bSkinned[L] = false; M.RestAt[L].clear(); M.RestFacing[L].clear(); }
+				++M.Stamp;
+			}
+			while (M.RiseN < Tr.Rises.size() && Now >= Tr.Rises[M.RiseN].Rose) ++M.RiseN;
+			M.HurtShown = M.FallClip = -1;
+			M.Info.bHurt = false;
+			M.Info.FallClip.clear();
+			M.Info.FallKind.clear();
+			M.Info.GoreFrom.clear();
+			M.Info.FallStarted = M.Info.Rested = -1.0;
+			M.Info.Dead = Tr.FallAt(M.RiseN);
+			ChooseKill(M);
 		}
 
 		// ---------------------------------------------------------------------------------------------------------
@@ -4216,10 +4343,11 @@ namespace LandMen
 				StepRider(M, Now);
 				return;
 			}
+			Rise(M, Now);
 			if (M.State == Man::Rest || !M.bVisible) return;
 			// Effects (R2): his fall a gore one (SetGore): drawn as his file's twin from the frame he is struck, swapped
 			// before his file is read here, so the fall StartFall picks below is the twin's
-			if (bGore && !M.bGore && M.State == Man::Alive && M.Info.Dead >= 0.0 && Now >= M.Info.Dead)
+			if (bGore && !M.bGore && M.State == Man::Alive && !M.Info.bHurt && M.Info.Dead >= 0.0 && Now >= M.Info.Dead && HurtStance(M, M.Info.Dead) < 0)
 			{
 				if (const Soldier* Twin = GoreTwinFor(M, StanceForFall(M, M.Info.Dead))) ToTwin(M, Twin);
 			}
@@ -4265,11 +4393,24 @@ namespace LandMen
 				// would twitch at every kept point; as it is, his feet slip a little sideways where it wanders.)
 				M.F = F;
 				M.V = V;
+				if (M.OffX != 0.0 || M.OffY != 0.0)
+				{
+					// (thrown aside by the fall he lay wounded from: back to his place as he walks or is carried, 1.5 m/s)
+					const Stance* On = M.Shown >= 0 && static_cast<size_t>(M.Shown) < M.Stances.size() ? &M.Stances[static_cast<size_t>(M.Shown)] : nullptr;
+					if (On && (On->Play == Stance::Gait || On->Lift > 0.f))
+					{
+						const double K = std::max(0.0, 1.0 - 1.5 * Dt / std::hypot(M.OffX, M.OffY));
+						M.OffX *= K;
+						M.OffY *= K;
+					}
+					M.X += M.OffX;
+					M.Y += M.OffY;
+				}
 			}
-			if (M.State == Man::Alive && M.Info.Dead >= 0.0 && Now >= M.Info.Dead)
+			if (M.State == Man::Alive && !M.Info.bHurt && M.Info.Dead >= 0.0 && Now >= M.Info.Dead)
 			{
 				StartFall(M, M.Info.Dead);
-				if (!bQuiet && M.FallClip < 0)
+				if (!bQuiet && M.FallClip < 0 && !M.Info.bHurt)
 				{
 					Event Ev;
 					Ev.T = M.Info.Dead;
@@ -4308,7 +4449,7 @@ namespace LandMen
 					const Stance& Next = M.Stances[M.ChCursor + 1];
 					if (Next.Play == Stance::Gait && Next.Cl == Up && M.EndClass != Up)
 					{
-						const double Lead = M.EndClass == Prone ? 0.45 : 0.35;
+						const double Lead = M.EndClass == Prone ? (M.Cur.Clip == HurtClip(S) ? HurtUp / Life : 0.45) : 0.35;
 						if (Next.T - Tl <= Lead && M.Shown != static_cast<int>(M.ChCursor) + 1)
 						{
 							Want = static_cast<int>(M.ChCursor) + 1;
@@ -4606,7 +4747,8 @@ namespace LandMen
 			{
 				for (size_t I = M.ShotCur; I < M.Shots.size() && M.Shots[I].T <= Now; ++I) M.Shots[I].Done = M.Shots[I].How == Shot::Burst ? M.Shots[I].Bullets : 1;
 			}
-			if (bRest)
+			if (bRest && M.State == Man::Falling && M.HurtShown >= 0) LieHurt(M, Now);
+			else if (bRest)
 			{
 				// At rest for good: on the ground where he fell, laid on its slope about his pelvis. Skinned once per
 				// level when first asked, and never again.
@@ -4627,8 +4769,18 @@ namespace LandMen
 		}
 
 		/** One man back to the start of the battle (a man new to a live battle starts there too). */
-		static void ResetMan(Man& M)
+		void ResetMan(Man& M)
 		{
+			if (M.RiseN > 0)
+			{
+				// (his first fall again)
+				M.RiseN = 0;
+				M.Info.Dead = Tracks[static_cast<size_t>(M.Track)].FallAt(0);
+				ChooseKill(M);
+			}
+			M.HurtShown = -1;
+			M.Info.bHurt = false;
+			M.OffX = M.OffY = 0.0;
 			M.State = Man::Alive;
 			M.BankK = -1;
 			M.ShowA = M.ShowB = M.WasA = M.WasB = -1;
@@ -4918,7 +5070,7 @@ namespace LandMen
 			Mn.Info.Army = Army;
 			Mn.Info.FileArmy = Sol->first;
 			Mn.Info.bFo = Tr.bFo;
-			Mn.Info.Dead = Tr.D;
+			Mn.Info.Dead = Tr.FallAt(0);
 			Mn.Info.Out = Tr.D >= 0.0 ? -1.0 : Tr.OutT; // (a dead man never leaves: he lies where he fell)
 			// His own looks and his own small differences, from his block and model, so he keeps them all battle and
 			// from one run to the next: the face (a hash mod 8), the helmet's finish (a second hash, by share), a lag of
@@ -5294,6 +5446,8 @@ namespace LandMen
 			Tr.ReadWho(Src);
 			Tr.ReadPoints(Src["at"]);
 			Tr.ReadChanges(Src["ch"]);
+			const J& Rose = Src["rose"];
+			for (size_t R = 0; R < Rose.Size(); ++R) Tr.Rises.push_back({ Rose.At(R).Number(0), Rose.At(R).Number(1) });
 			if (Src.Has("d")) Tr.D = Src["d"].Num0();
 			if (Src.Has("out")) Tr.OutT = Src["out"].Num0();
 			if (Tr.T.empty()) continue;
@@ -5431,6 +5585,19 @@ namespace LandMen
 						else { Nw.ChFrom = Chs.size(); if (!ReadChanges()) return false; Nw.ChTo = Chs.size(); }
 						return true;
 					}
+					if (Is(Field, "rose") && In.AtList())
+					{
+						return In.Items([&](size_t) {
+							Nw.Rises.emplace_back();
+							TrackData::Spell& R = Nw.Rises.back();
+							if (!In.AtList()) return In.Skip();
+							return In.Items([&](size_t K) {
+								if (!In.Value(V)) return false;
+								if (K < 2) (K == 0 ? R.Fell : R.Rose) = V.Number();
+								return true;
+							});
+						});
+					}
 					if (!In.Value(V)) return false;
 					if (Is(Field, "n")) Nw.N = static_cast<int>(V.Num0(-1.0));
 					else if (Is(Field, "b")) { Nw.bWho = V.K != J::Null; Nw.B = static_cast<int>(V.Num0()); }
@@ -5524,6 +5691,12 @@ namespace LandMen
 				}
 			}
 			for (size_t C = Nw.ChFrom; C < Nw.ChTo; ++C) Tr.Ch.push_back(std::move(Chs[C]));
+			// (up again: the fall told before is taken back; one told with it is a later one)
+			if (!Nw.Rises.empty())
+			{
+				Tr.Rises.insert(Tr.Rises.end(), Nw.Rises.begin(), Nw.Rises.end());
+				Tr.D = -1.0;
+			}
 			if (Nw.bD) Tr.D = Nw.D;
 			// (out -1: he is back on the list)
 			if (Nw.bOut) Tr.OutT = Nw.Out < 0.0 ? -1.0 : Nw.Out;
@@ -5574,14 +5747,15 @@ namespace LandMen
 			{
 				if (!I.MakeMan(Ix, OutError)) return false;
 				const int Mx = I.Tracks[static_cast<size_t>(Ix)].Man;
-				if (Mx >= 0) Impl::ResetMan(I.Men[static_cast<size_t>(Mx)]);
+				if (Mx >= 0) I.ResetMan(I.Men[static_cast<size_t>(Mx)]);
 				continue;
 			}
 			const TrackData& Tr = I.Tracks[static_cast<size_t>(Ix)];
 			if (Tr.Man < 0) continue;
 			Impl::Man& Mn = I.Men[static_cast<size_t>(Tr.Man)];
-			if (Mn.Info.Dead != Tr.D) Dirty.push_back(Tr.Man);
-			Mn.Info.Dead = Tr.D;
+			const double Dead = Tr.FallAt(Mn.RiseN);
+			if (Mn.Info.Dead != Dead) Dirty.push_back(Tr.Man);
+			Mn.Info.Dead = Dead;
 			Mn.Info.Out = Tr.D >= 0.0 ? -1.0 : Tr.OutT;
 			// (back on the list after his block left: whole again, as the battle read whole never had him leave)
 			if (Mn.Info.Out < 0.0 && Mn.State == Impl::Man::Alive)
@@ -5689,7 +5863,11 @@ namespace LandMen
 			const auto MayFall = [&I, BattleTime](size_t K)
 			{
 				const Impl::Man& Mn = I.Men[K];
-				return !Mn.bRider && Mn.State == Impl::Man::Alive && Mn.Info.Dead >= 0.0 && BattleTime >= Mn.Info.Dead;
+				if (Mn.bRider) return false;
+				if (Mn.State == Impl::Man::Alive && !Mn.Info.bHurt && Mn.Info.Dead >= 0.0 && BattleTime >= Mn.Info.Dead) return true;
+				// (one who gets up now may fall again)
+				const std::vector<TrackData::Spell>& Up = I.Tracks[static_cast<size_t>(Mn.Track)].Rises;
+				return Mn.RiseN < Up.size() && BattleTime >= Up[Mn.RiseN].Rose;
 			};
 			size_t From = 0;
 			while (From < N)

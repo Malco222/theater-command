@@ -41,6 +41,26 @@ export const LAND = {
    * again on top of the card, which counts it already (b418, b420: the desert villages ran 38 points over their card).
    */
   reach: { inf: 200, mtn: 200, cav: 140, eng: 140, mot: 220, arm: 220, art: 1500, fort: 300 } as Record<Kind, number>,
+  /**
+   * Long shots (release 2; the land playtest's AI-10, 15 December 2026: tanks duelled at about 190 metres, muzzle to
+   * muzzle on open steppe; LandBattle.long): a tank block fires on an enemy tank block it can see out to 'reach' metres,
+   * and one sent at a tank block stands and fights it from 'stand' of that, not from its reach against foot. Against
+   * everything else its reach is as ever (b418: at 380 metres tanks struck foot that could not answer), and the nearest
+   * enemy is still its first. Past its old reach a blow weighs less the further it goes, evenly down to 'far' of itself
+   * at 'reach'. Needs line of sight (LAND.los): with it off no block knows what hides a tank, so nothing changes.
+   *   reach: tank actions in North-West Europe in 1944 and 1945 were fought at 701 yards (640 metres) on average, 556
+   *     casualties of the US First and Third Armies and the British Second Army, and most often near 330 yards (300
+   *     metres): the Ballistic Research Laboratories' 1951 paper, as Nicholas Moran quotes it ("The Chieftain's Hatch:
+   *     Range Maths"). So they open at about the average and close to about the commonest.
+   *   far: this game's judgment, set with 'bounds' so that who wins stays as it was: a blow at 600 metres does a quarter
+   *     of one at 200.
+   *   bounds: what a tank block's fire at tanks keeps while it is on the move ('moving' for everything else): tanks come on
+   *     at tanks in turns, some halted and firing while the others drive ("The platoon advances by fire and maneuver, one
+   *     section always covering the advance of the infantry and the other section", the US Army's FM 17-30, Tank Platoon,
+   *     1942, paragraph 40). Without it the side that must cross those last hundreds of metres paid for the whole way:
+   *     attackers fell from 58.6 to 54.6 wins in 100 (348 battles with tanks on both sides, the same seeds).
+   */
+  long: { reach: 600, stand: 0.55, far: 0.25, bounds: 0.7 },
   /** Frontage and depth in metres. */
   size: { inf: [150, 40], mtn: [140, 40], cav: [150, 50], eng: [120, 40], mot: [140, 60], arm: [130, 60], art: [110, 50], fort: [140, 50] } as Record<Kind, [number, number]>,
   /** Models on a full-strength tray (the art director, 17 November): one fades off for each share lost. */
@@ -473,7 +493,7 @@ export const LAND = {
    * (tools/land-gate/paired.ts: off, on and a dice placebo on the same battles, both mirrors, the marks M1 to M6 of
    * P7); 'most', teams.mg, the close ground, split fire and the threat rule are fixed.
    *   guns.with 0.5 [0.4 to 0.6]; guns.without 0.35 [0.15 to 0.35; the ruling's first value 0.25]; guns.destroyers 0
-   *   [0 to 0.15; first 0.1]; guns.most 0.65 [0.55 to 0.65]; hand.open 0.2 [0.15 to 0.25]; hand.close 0.35
+   *   [0 to 0.15; first 0.1]; guns.most 0.65 [0.55 to 0.65] (the three set again on 22 December, below); hand.open 0.2 [0.15 to 0.25]; hand.close 0.35
    *   [0.3 to 0.4]; hand.at 100 [80 to 120]; close.open 0.15 [0.1 to 0.2]; close.close 0.25 [0.2 to 0.3]; close.at 30
    *   [25 to 40]; eng.open 0.3 [0.25 to 0.35]; eng.close 0.5 [0.4 to 0.6]; teams.mor 0.05 [0 to 0.1]; fort 0.6
    *   [0.5 to 0.8].
@@ -503,15 +523,25 @@ export const LAND = {
    *     defence with tanks at odds 1.2 it won 69 of 210 off and 42 on with the plain kit (12.9 points; plains 23.3),
    *     49 with the sample kit (9.5); defending against tanks, the attack won 74 off and 83 on (plain), 79 (sample).
    *     tools/land-gate/paired.ts --set SF, a reading with no bar.
+   * Set again 22 December 2026 (Brian, 26 November: keep it off until it plays fair). What was unfair was the guns'
+   * share, never the rule: a corps' own anti-tank guns are the weapon it stops tanks with, and at 0.5 half its fire on
+   * a tank was thrown away, though the card counts all of it. So now guns.with is 0.95 and guns.without 0.7 (the early
+   * small guns and the anti-tank rifles, which did stop the tanks of their day), guns.most 1. Rifles and machine guns
+   * still take nothing off her; a block's fire on a tank is its anti-tank guns' fire, and past their reach there is
+   * none. On 596 battles with tanks, the rules as shipped (tools/land-luck, the same battles off and on): the attack
+   * wins 62.3 in 100 off and 62.1 on; with the attack's tanks +0.7, tanks on both sides -0.7, the defence's -1.2.
+   *   shy: a staff that knows what its blocks carry (ai.ts, laneFor) sends one whose fire on a tank is worth less than
+   *       this at whatever in its lane is not a tank: foot without armour piercing shot. A corps with it stands to tanks.
    */
   pierce: {
-    guns: { with: 0.5, without: 0.35, destroyers: 0, most: 0.65 },
+    guns: { with: 0.95, without: 0.7, destroyers: 0, most: 1 },
     hand: { open: 0.2, close: 0.35, at: 100 },
     close: { open: 0.15, close: 0.25, at: 30 },
     eng: { open: 0.3, close: 0.5 },
     most: 1,
     teams: { mg: 0, mor: 0.05, snp: 0 } as Record<Team, number>,
     fort: 0.6,
+    shy: 0.9,
     foot: ['inf', 'mtn', 'cav', 'eng', 'mot'] as Kind[],
     ground: ['woods', 'rough', 'buildings', 'industry', 'suburb'] as Ground[],
     works: ['works', 'bunker'] as Ground[],

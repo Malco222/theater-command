@@ -417,7 +417,7 @@ namespace LandMen
 		int J = 0;                      // a follower of key man K in his section (the drill's sections), 0 the key man
 		std::string Role, Army, FileArmy;
 		bool bFo = false;
-		double Dead = -1.0;             // battle time he fell (-1 never)
+		double Dead = -1.0;             // battle time he fell (-1 never): of a man who got up again, his next fall
 		double Out = -1.0;              // battle time he left with his block (-1 never)
 		int Face = 0;
 		int Finish = -1;                // -1: his own helmet
@@ -428,6 +428,9 @@ namespace LandMen
 		std::string GoreFrom;           // the side a gored man's falls are read from: front|behind|left|right (the burst's, or his gun's where it burst on him and his stance has no fall from under he may take), under (empty: not gored)
 		double FallStarted = -1.0;      // when his fall began, as played
 		double Rested = -1.0;           // when he came to rest and froze
+		/** He lies wounded, alive, since that fall (the rules' pose wounded: Release 2's stretcher bearers, or Wounded you
+		 * can see): never frozen; carried off, or up again (his fall and Dead then are his next, or none). */
+		bool bHurt = false;
 		/** Release 2 (tc.Look.Worn, Crowd::SetWearMix): his uniform's wear W, in twentieths, from 0.1 (a fresh replacement)
 		 * to 1 (six weeks or more in the line): his side's months in the line where uniforms age (Crowd::SetWorn) and
 		 * the recording gives them, else 0.8 (the art director's ruling of 25 November: her band, boots 30 in 100 of the

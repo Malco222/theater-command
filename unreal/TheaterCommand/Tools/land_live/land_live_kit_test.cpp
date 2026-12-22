@@ -541,6 +541,9 @@ int main(int Argc, char** Argv)
 	// pivot that much at once (her brakes and idle heard after it). Counted and named only where the event is her going's
 	// or standing's (from her move_off, drive, stop or idle clip) and the whole battle holds her within 0.1 m and that
 	// slack for a second either side of it; any other the grown battle alone gives is missing.
+	// So too a turn on the spot so slow that the whole battle's line has her only just going (LandKit's 0.06 rad a second;
+	// under 0.1 for the second before or after): the same slack shows the grown battle a pause in it, with its stop and
+	// its move-off (an M4 at 257.65 s, turning 0.062 rad a second; TESTS-5).
 	long Twitches = 0;
 	std::string TwitchWho;
 	const double FacingSlack = 0.05 * 180.0 / Pi;
@@ -578,12 +581,28 @@ int main(int Argc, char** Argv)
 		}
 		return true;
 	};
+	auto TurnsSlowly = [&](const Vehicle& V, double From)
+	{
+		double X0 = 0.0, Y0 = 0.0, F0 = 0.0;
+		Along(V.Words().At, From, X0, Y0, F0);
+		for (int S = 1; S <= 10; ++S)
+		{
+			double X = 0.0, Y = 0.0, F = 0.0;
+			Along(V.Words().At, From + S * 0.1, X, Y, F);
+			if (std::hypot(X - X0, Y - Y0) > 0.1 + 1e-6 || std::fabs(WrapDeg((F - F0) * 180.0 / Pi)) > 0.1 * 180.0 / Pi)
+			{
+				return false;
+			}
+		}
+		return true;
+	};
 	for (size_t I = 0; I < OnlyLive.size();)
 	{
 		const Event& E = OnlyLive[I];
 		const size_t V = static_cast<size_t>(E.Vehicle);
 		if (V < Whole.Vehicles().size() && V < Live.Vehicles().size() && GoingFx(Live.Vehicles()[V], E)
-			&& (Whole.Vehicles()[V].Died < 0.0 || E.T < Whole.Vehicles()[V].Died - 1.0) && HeldStill(Whole.Vehicles()[V], E.T))
+			&& (Whole.Vehicles()[V].Died < 0.0 || E.T < Whole.Vehicles()[V].Died - 1.0)
+			&& (HeldStill(Whole.Vehicles()[V], E.T) || TurnsSlowly(Whole.Vehicles()[V], E.T - 1.0) || TurnsSlowly(Whole.Vehicles()[V], E.T)))
 		{
 			++Twitches;
 			char Buf[160];

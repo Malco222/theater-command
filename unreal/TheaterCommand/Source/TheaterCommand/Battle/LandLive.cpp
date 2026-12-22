@@ -78,8 +78,8 @@ namespace
 		// (Brian, 22 November 17:33Z, "make it where we can toggle it off", and 21:21Z, each starting on)
 		{ TEXT("phones"), TEXT("Field telephones"), TEXT("The defence's posts are wired to their headquarters, so orders reach them quickly until shellfire cuts a line. Off: no telephone lines."), TEXT("TheaterLandNoPhones"), true, nullptr },
 		// (release 1.5: Stretcher bearers start off, the release 1.5 lead 23 Nov 05:37Z under Brian's rule that a new rule ships on only
-		// if it plays clean. The pre-check's land_live found a light case the rules stand back up still lying on screen: the live
-		// feed never takes his fall back, and the 3D has no man getting up. -TheaterLandRuleBearers turns them on for a run.)
+		// if it plays clean: a light case the rules stood back up still lay on the screen. Mended since (TESTS-5: TrackDelta.rose, and
+		// LandMen's man getting up), so release 2's ship list turns the row on. -TheaterLandRuleBearers turns them on for a run.)
 		{ TEXT("bearers"), TEXT("Stretcher bearers"), TEXT("Bearers carry the wounded back, and the lightly hurt return to the line later in the battle. Off: no one comes back."), TEXT("TheaterLandNoBearers"), false, TEXT("TheaterLandRuleBearers") },
 		{ TEXT("patrol"), TEXT("Night patrol"), TEXT("While you place your army, send a unit on foot out the night before to find hidden posts; it may be caught. Needs Forest ambushes. Off: no patrols."), TEXT("TheaterLandNoPatrol"), true, nullptr },
 		// (looks only, release 2: Brian, 23 November 01:11Z, "Do all of these"; the 3D game draws them once its own trial
@@ -141,9 +141,17 @@ namespace
 		{ TEXT("tankmg"), TEXT("Tank machine guns"), TEXT("Tanks fire their machine guns at enemy soldiers in short bursts, each tank at her own moment and at targets worth the rounds, with pauses between, and they ease off as their ammunition runs down. Off: tanks' machine guns stay silent."), TEXT("TheaterLandNoTankMg"), false, TEXT("TheaterLandRuleTankMg") },
 		// (Only anti-tank weapons take a tank, release 2: Brian, 25 November 15:58Z, "are bullets taking out german
 		// tanks? cannon fire or bazookas should be the only think taking them out". A REAL rule (the rules' sim.pierce,
-		// LAND.pierce): it changes results, so it stays off until the design director's ruling and the paired measure
-		// pass it, then a Mac off/on line; -TheaterLandRulePierce turns it on for a run.)
+		// LAND.pierce): it changes results. He kept it off until it played fair, and said yes to it on 22 December,
+		// when it did. On from the ship list (Release2Ship.cpp, with the figures); -TheaterLandNoPierce turns it off for a run.)
 		{ TEXT("pierce"), TEXT("Only anti-tank weapons stop tanks"), TEXT("Rifles and machine guns can no longer knock out a tank. A tank falls only to other tanks, to guns, to anti-tank launchers at short range, or to infantry assaulting it up close. Off: infantry fire wears tanks down from as far as it can reach."), TEXT("TheaterLandNoPierce"), false, TEXT("TheaterLandRulePierce") },
+		// (Planes hit what they fly over, release 2: the land playtest's HITS-7, 22 December. A real rule (the rules'
+		// sim.runs): the staff's fighters do the same harm, laid where they fly. On from the ship list (Release2Ship.cpp);
+		// -TheaterLandNoRuns turns it off for a run.)
+		{ TEXT("runs"), TEXT("Planes hit what they fly over"), TEXT("Fighters called in by either staff lay their strafing runs over the units they are after, and a unit they cannot reach in one pass waits for the next. Off: a run goes down the front of one unit, and others far to the side lose men to it as well."), TEXT("TheaterLandNoRuns"), false, TEXT("TheaterLandRuleRuns") },
+		// (Tanks duel at long range, release 2: the land playtest's AI-10, "tanks duelled muzzle to muzzle", 22 December.
+		// A REAL rule (the rules' sim.long, LAND.long), and only with Line of sight on. On or off from the ship list
+		// (Release2Ship.cpp); -TheaterLandNoLongshot turns it off for a run.)
+		{ TEXT("longshot"), TEXT("Tanks duel at long range"), TEXT("Tanks open fire on enemy tanks they can see from about 600 metres, close to about 330 and fight it out there; far shots do less. Against everything else they fight as before. Needs Line of sight. Off: tanks drive to within about 200 metres of each other before they fire."), TEXT("TheaterLandNoLongshot"), false, TEXT("TheaterLandRuleLongshot") },
 		// (Line of sight, release 2: the land playtest's AI-5, AI-6, GROUND-1, GROUND-2 and GROUND-14, 15 December. A REAL
 		// rule (the rules' sim.sight, LAND.los): it changes results. On from the ship list (Release2Ship.cpp);
 		// -TheaterLandNoSight turns it off for a run.)

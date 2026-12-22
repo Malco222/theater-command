@@ -39,6 +39,10 @@ namespace LandCarpet
 {
 	class Squares;
 }
+namespace LandFeed
+{
+	struct Grown;
+}
 namespace LandKit
 {
 	class Model;
@@ -406,6 +410,7 @@ private:
 		bool bShown = false;
 	};
 	TArray<FCarrySpan> CarrySpans;
+	bool bStretcherBad = false;   // the stretcher's file not read: said once, the carries shown by their men alone
 	/** The linemen's cable reels (Content/Models/Battle's CableReel): one copy a lineman ("ln") met, carried before him
 	 * by its handles while he walks his line out (the soldiers' reel_walk and its `reel` keys), set down by his right
 	 * knee while he splices, put away otherwise; the copies of a live battle's reset given back to Free. */
@@ -1161,6 +1166,10 @@ private:
 	/** The stretcher bearers' stretchers, one a carry, put away until it starts; and two stretchers laid by each aid
 	 * post (none where the recording carries no carries). */
 	void LayStretchers();
+	/** The stretcher's mesh and its copies' component, made the first time a carry needs them; false where they cannot be. */
+	bool MakeStretcherCopies();
+	/** A live battle's new carries (LandFeed::Grown::Hurt), each a copy put away until it starts. */
+	void GrowStretchers(const LandFeed::Grown& G);
 	/** This frame's stretchers: each carry's under its man between his two bearers, the rest put away. */
 	void MakeStretchers();
 	/** This frame's linemen: each one's reel in his hands or by his knee, and a cut wire's two ends in his fists while

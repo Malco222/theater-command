@@ -3847,8 +3847,9 @@ namespace
 	 * cloth and splashes mud higher, snow leaves white on shoulders and helmets). The soil: the field's dirt
 	 * (FieldDustOf, the hulls' own colour) as sRGB 0 to 1, or the soldier files' own dry dust where snow lies a quarter
 	 * or more of the ground (no earth shows) or the mean failed. The rain from the campaign's weather word as the field
-	 * took it (the recording's, or the Mac's -TheaterLandWeatherWord= stand-in): rain 1, mud 0.7, snow 0.15, else none;
-	 * the snow on the men only with the word snow, by the snow lying (at least half, at most whole). bRough: each
+	 * took it (the recording's, or the Mac's -TheaterLandWeatherWord= stand-in): rain 1, mud 0.7, snow 0.15 (0.5 where the
+	 * country holds no snow), else none; the snow on the men only with the word snow, by the snow lying (none where none
+	 * does, else at least half, at most whole). bRough: each
 	 * paint's roughness written into the men's points' alpha (ALandBattle::bMenRough). Each man's wear W is the crowd's
 	 * (his side's months in the line where uniforms age, SetWorn).
 	 */
@@ -3860,9 +3861,12 @@ namespace
 		FString Word(UTF8_TO_TCHAR(S.Rec.WeatherWord.c_str()));
 		FParse::Value(FCommandLine::Get(), TEXT("TheaterLandWeatherWord="), Word);
 		Word = Word.TrimStartAndEnd().ToLower();
-		Mix.Rain = Word == TEXT("rain") ? 1.0f : Word == TEXT("mud") ? 0.7f : Word == TEXT("snow") ? 0.15f : 0.0f;
 		const double Lying = S.Field ? FMath::Clamp(S.Field->SnowLying(), 0.0, 1.0) : 0.0;
-		Mix.Snow = Word == TEXT("snow") ? static_cast<float>(FMath::Clamp(Lying, 0.5, 1.0)) : 0.0f;
+		// (the word snow over a country that holds none, Crete's or Baghdad's in January: a wet winter's day, and no white
+		// on their shoulders; LandWeather's Pick lets rain fall there)
+		const bool bSnow = Word == TEXT("snow") && Lying > 0.0;
+		Mix.Rain = Word == TEXT("rain") ? 1.0f : Word == TEXT("mud") ? 0.7f : bSnow ? 0.15f : Word == TEXT("snow") ? 0.5f : 0.0f;
+		Mix.Snow = bSnow ? static_cast<float>(FMath::Clamp(Lying, 0.5, 1.0)) : 0.0f;
 		FLinearColor Dust;
 		const bool bMean = FieldDustOf(S, Dust);
 		const bool bField = bMean && Lying < 0.25;
@@ -9265,32 +9269,11 @@ void ALandBattle::LayStretchers()
 	{
 		return;
 	}
-	// The tank modeller's stretcher (Content/Models/Battle's Stretcher: head end +x, on its feet with its origin on the
-	// ground under its middle, the carried man's place "lie" 0.11 m up).
-	FString Text;
-	LandKit::Model Prop;
-	std::string Why;
-	if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Models/Battle/Stretcher.json"))) || !Prop.Load(LandParts::Narrow(Text), LandKit::Dress(), Why))
-	{
-		UE_LOG(LogTheater, Warning, TEXT("Land battle: Content/Models/Battle/Stretcher.json not read (%s): %d carries shown by their men alone"), *LandParts::Wide(Why), CarrySpans.Num());
-		CarrySpans.Reset();
-		return;
-	}
-	UStaticMesh* Made = LandParts::PropMesh(this, TEXT("LandStretcher"), Prop, false, ThingInk, UnitsPerMetre);
-	if (!Made)
+	if (!MakeStretcherCopies())
 	{
 		CarrySpans.Reset();
 		return;
 	}
-	PropMeshes.Add(Made);
-	StretcherCopies = NewObject<UInstancedStaticMeshComponent>(this, TEXT("LandStretchers"));
-	StretcherCopies->SetupAttachment(Root);
-	StretcherCopies->SetStaticMesh(Made);
-	StretcherCopies->SetMaterial(0, ThingInk);
-	StretcherCopies->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	StretcherCopies->SetCanEverAffectNavigation(false);
-	StretcherCopies->SetCullDistances(FMath::RoundToInt32(150.0 * UnitsPerMetre), FMath::RoundToInt32(200.0 * UnitsPerMetre));
-	StretcherCopies->RegisterComponent();
 	// Each carry's copy put away until its carry starts; two stretchers laid on the ground by each aid post, a little
 	// askew, waiting.
 	const FTransform Gone(FQuat::Identity, FVector::ZeroVector, FVector(1e-3));
@@ -9311,6 +9294,82 @@ void ALandBattle::LayStretchers()
 	StretcherCopies->AddInstances(Places, false, true);
 	UE_LOG(LogTheater, Log, TEXT("Land battle: stretcher bearers: %d carries, %d aid posts (%d stretchers laid by them)"), CarrySpans.Num(), static_cast<int32>(S.Rec.Aid.size()),
 		2 * static_cast<int32>(S.Rec.Aid.size()));
+}
+
+bool ALandBattle::MakeStretcherCopies()
+{
+	if (StretcherCopies)
+	{
+		return true;
+	}
+	if (bStretcherBad || !ThingInk)
+	{
+		return false;
+	}
+	bStretcherBad = true; // (until it is made)
+	// The tank modeller's stretcher (Content/Models/Battle's Stretcher: head end +x, on its feet with its origin on the
+	// ground under its middle, the carried man's place "lie" 0.11 m up).
+	FString Text;
+	LandKit::Model Prop;
+	std::string Why;
+	if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Models/Battle/Stretcher.json"))) || !Prop.Load(LandParts::Narrow(Text), LandKit::Dress(), Why))
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Land battle: Content/Models/Battle/Stretcher.json not read (%s): the carries shown by their men alone"), *LandParts::Wide(Why));
+		return false;
+	}
+	UStaticMesh* Made = LandParts::PropMesh(this, TEXT("LandStretcher"), Prop, false, ThingInk, UnitsPerMetre);
+	if (!Made)
+	{
+		return false;
+	}
+	PropMeshes.Add(Made);
+	StretcherCopies = NewObject<UInstancedStaticMeshComponent>(this, TEXT("LandStretchers"));
+	StretcherCopies->SetupAttachment(Root);
+	StretcherCopies->SetStaticMesh(Made);
+	StretcherCopies->SetMaterial(0, ThingInk);
+	StretcherCopies->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	StretcherCopies->SetCanEverAffectNavigation(false);
+	StretcherCopies->SetCullDistances(FMath::RoundToInt32(150.0 * UnitsPerMetre), FMath::RoundToInt32(200.0 * UnitsPerMetre));
+	StretcherCopies->RegisterComponent();
+	bStretcherBad = false;
+	return true;
+}
+
+void ALandBattle::GrowStretchers(const LandFeed::Grown& G)
+{
+	FLandBattleState& S = *State;
+	if (G.bReset && CarrySpans.Num() > 0)
+	{
+		// (every track dropped: no carry is anyone's)
+		CarrySpans.Reset();
+		if (StretcherCopies)
+		{
+			StretcherCopies->ClearInstances();
+		}
+	}
+	for (const int N : G.Hurt)
+	{
+		const std::vector<LandFeed::Track::Carry>& Carried = S.Rec.Tracks[static_cast<size_t>(N)].Carried;
+		int32 Known = 0;
+		for (const FCarrySpan& Span : CarrySpans)
+		{
+			Known += Span.Carried == N ? 1 : 0;
+		}
+		for (size_t K = static_cast<size_t>(Known); K < Carried.size(); ++K)
+		{
+			if (!MakeStretcherCopies())
+			{
+				return;
+			}
+			FCarrySpan& Span = CarrySpans.AddDefaulted_GetRef();
+			Span.Carried = N;
+			Span.By1 = Carried[K].By1;
+			Span.By2 = Carried[K].By2;
+			Span.From = Carried[K].From;
+			Span.To = Carried[K].To;
+			Span.Copy = StretcherCopies->AddInstance(FTransform(FQuat::Identity, FVector::ZeroVector, FVector(1e-3)), true);
+		}
+	}
 }
 
 void ALandBattle::MakeStretchers()

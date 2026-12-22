@@ -204,7 +204,7 @@ namespace LandPlay
 		/** For each 'shell' event, the round it is paired with (-1: a blast alone). */
 		std::vector<int> RoundOfEvent;
 		/** Each track's fall listed (a live battle's falls come in as they happen). */
-		std::vector<uint8_t> FallListed;
+		std::vector<int> FallListed;   // how many of each track's falls are in Falls (more than one: he got up, LandFeed's Rises)
 		/** The battle time played to (Step's To), -1 none yet. */
 		double PlayedTo = -1.0;
 		/** Pairs 'shell' events [From, To) with the kill rounds they draw (Begin's rule: the nearest unpaired kill round
