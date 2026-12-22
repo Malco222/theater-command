@@ -176,7 +176,7 @@ import { NAVY, subScene } from '../../../src/campaign/navy';
 import { subSceneOf } from './sub-scene'; // D1 (ruling 241): the month's submarine scene, staged; look only
 import { chanceOn, headline, offersOn, setTrueReach, trueReach, trueReachSettable } from '../../../src/campaign/game';
 // (Rules 84.2.6) Britain by the name the news gives her, every name's article where it follows a word, and a dominion's mother country.
-import { ENGINEERS_ALONE, GUNS_ALONE, corpsNamed, gunsRule, newsName, placeName, theWords } from '../../../src/campaign/game';
+import { ENGINEERS_ALONE, GUNS_ALONE, corpsNamed, gunsRule, hasRoom, newsName, placeName, theWords } from '../../../src/campaign/game';
 import { CHART_NOW, answersOf, attachWorld, closedCountry, motherLine, patronOf } from '../../../src/campaign/world';
 import { islandOf, roomSays } from '../../../src/campaign/islands';
 import { FAR_PATHS } from '../../../src/campaign/far-rows';
@@ -3109,7 +3109,9 @@ function reachOf(ids: number[]) {
     // place. The game asks takeOutlook what the march will meet before it sends anybody.
     try {
       const me = s.human;
-      if (me) for (const e of merged.values()) if (!e.attack && !e.war && atWar(s, me, s.regions[e.id].ctrl)) e.take = true;
+      // (The playtest, 22 December 2026: the Royal Artillery beside an empty Fez was shown the place as theirs to take,
+      // and stood still. Guns and engineers lead nowhere, rules 84.2.5: ground the rules refuse them is not marked.)
+      if (me) for (const e of merged.values()) if (!e.attack && !e.war && atWar(s, me, s.regions[e.id].ctrl) && !leadWhy(s, cs, e.id)) e.take = true;
     } catch { /* (a reach without the marks is still a reach) */ }
   }
   // Enemy reach (release 1): how far the enemy corps the player can see could strike next month. Kept to the ground
@@ -3507,12 +3509,20 @@ function move(ids: number[], to: number, army = '', armyIds: number[] = []) {
       ? `${leading(who)} ${many ? 'are' : 'is'} on the march to ${place}: ${inMonths(keptMonths)} more, going on as each month opens. Any other order ends the march.`
       : `${leading(who)} will march to ${place} from next month, ${inMonths(keptMonths)}. Any other order ends the march.`;
     note = note ? `${said} ${note}` : said;
+    // (The playtest, 22 December 2026: corps ordered to a province that already held all it has room for were told
+    // "about 2 months more", and halted on the road.) Said with the order, while he can still make room.
+    let full = false;
+    try { full = kept.some((c) => !hasRoom(s, s.regions[to], c)); } catch { full = false; }
+    if (full) note = `${note} ${placeName(place, true)} is full as things stand: the march will halt short of it unless a corps there moves on.`;
   }
   // (Rules 84.2.5; ruling 211(a).) His order has left only guns round a town he was besieging: the rules' line, as the infantry leave.
   for (const r of from) {
     const alone = r !== to && moved.length ? leftAloneAt(s, r) : '';
     if (alone) note = note ? `${note} ${alone}` : alone;
   }
+  // (The playtest, 22 December 2026: an order that moved nobody and said nothing.) Where nobody went and nothing else
+  // was said, the rules' own refusal is the answer: "Guns cannot take ground alone. Send infantry or tanks in with them."
+  if (!moved.length && !note) note = leadWhy(s, corpsById(s, ids), to);
   return { moved, note, view: view() };
 }
 
@@ -4030,6 +4040,8 @@ function garrisonWhy(region: number, ids?: number[]) {
 function takeOutlook(ids: number[], to: number) {
   const s = game();
   let m: ReturnType<typeof marchOutlook> = null;
+  // (The playtest, 22 December 2026.) No card promises a march the rules refuse: guns alone take no ground.
+  if (leadWhy(s, corpsById(s, ids), to)) return null;
   try { m = marchOutlook(s, corpsById(s, ids), to); } catch { m = null; }
   if (!m) return null;
   const shape = (look: Look | null) => (!look ? null : {
@@ -4101,7 +4113,7 @@ function take(ids: number[], to: number, assault = true) {
   const r = s.regions[to];
   const town = townSiege(s, to)?.town ?? r.name;
   const note = report ? battleNote(s, report)
-    : !res.moved ? ''
+    : !res.moved ? leadWhy(s, cs, to) // (the playtest, 22 December 2026: nobody marched, and the rules' refusal says why)
       : res.fell ? `${r.name} is yours: your army has marched in.`
         : res.stands === 'garrison' ? `Your army has closed round ${town}: the siege begins.`
           : res.stands === 'guard' ? `Your army stands round ${town}, and its town guard holds out. The assault can go in next month made ready.`
