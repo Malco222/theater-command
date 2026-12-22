@@ -8187,14 +8187,17 @@ function raidCardOf(s: Game, kind: string, target: number, picked: number[]) {
       const cut = name.search(/ (?:in|off) /);
       return { title: sea || name, who: cut > 0 ? name.slice(0, cut) : name };
     };
+    // (The sky over the target, weather.ts: "Cloud over Hamburg: ...", and after it the forecast's own sentence, where there is one.)
+    const overcast = p.sky?.startsWith('Cloud') ? p.sky.match(/(Your (?:good|fair) forecast .+)$/)?.[1] ?? p.sky : '';
     const bomb = (kind === 'bomb' || kind === 'night') && !!s.human && (() => { try { return atomArmedAt(s, s.human!) === target; } catch { return false; } })();
     const card = {
       kind, kindLabel: raidKinds(s).find((x) => x.key === kind)?.label ?? '', why: p.why ?? '',
       target: { id: target, name: here?.name ?? p.place, km: Math.round(here?.km ?? 0), holder: here?.holder ?? '', sort: raidSort(s, kind, target), act: '', now: true, picture: picture(target, here?.holder ?? ''), ...titled(here, p.place) },
       // (about twenty words of prose on the card at most: the first sentence of what a hit would do; the rest is on the pointer)
-      what: here?.what ?? '', effect: p.why ? '' : bomb ? p.effects[0] ?? '' : ((t: string): string => { const i = t.indexOf('. '); return i > 0 && t.length > 90 ? t.slice(0, i + 1) : t; })(p.effects[0] ?? ''),
+      // (Release 2, wxstations.ts: under cloud that line is the sky's, or what the forecast saves; the whole of it is on the pointer.)
+      what: here?.what ?? '', effect: p.why ? '' : overcast && !bomb ? overcast : bomb ? p.effects[0] ?? '' : ((t: string): string => { const i = t.indexOf('. '); return i > 0 && t.length > 90 ? t.slice(0, i + 1) : t; })(p.effects[0] ?? ''),
       // (Release 1.5.2: a fight for the sky sent with too few fighters to hold one says so, after what the fight should do.)
-      effects: p.why ? '' : [...p.effects, p.tooFew ?? ''].filter(Boolean).join(' '),
+      effects: p.why ? '' : [overcast ? p.sky! : '', ...p.effects, p.tooFew ?? ''].filter(Boolean).join(' '),
       // (Release 2, atom.ts; the UI director under ruling 134(f).) A raid that carries the atomic bomb: its one line in
       // full in place of the output, railway and city rows; BACK, the safe answer, is lit and takes Enter and Esc; the
       // raid itself takes a click only.

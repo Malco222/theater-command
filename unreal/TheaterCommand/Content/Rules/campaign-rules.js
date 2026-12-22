@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 20663801 2026-12-15. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 7f960482 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -55440,6 +55440,13 @@
     if (sky === "closed") return `${month3}: a closed sky, by your station's reports.`;
     return oddsOf(zone, g2.turn + 1)[2] > 0 ? `${month3}: the sky will not close, by your station's reports. Clear or cloud.` : odds2;
   }
+  function pickedLine(g2, nat, zone, kind) {
+    const q = forecastOf(g2, nat, zone);
+    if (q <= 0) return null;
+    if (kind === "landing") return `Your ${q >= 1 ? "good" : "fair"} forecast picks the calmest days: the landing fights ${Math.round(WXS.landing * q * 100)}% stronger ashore.`;
+    if (skyOf(g2, zone) !== "cloud") return null;
+    return `Your ${q >= 1 ? "good" : "fair"} forecast picks the clearest days: ${Math.round(WXS.raids * q * 100)}% of the bombs cloud would waste find the target.`;
+  }
   var stationWhere = (g2, s) => s.kind === "ship" ? seaWhere(g2.seas[s.at].name) : `at ${placeName(g2.regions[s.at].name)}`;
   var stationsOf = (g2, nat) => listOf5(g2).filter((s) => s.nat === nat);
   var wxBill = (g2, nat) => g2.wx?.length ? stationsOf(g2, nat).reduce((t, s) => t + WXS[s.kind].keep, 0) : 0;
@@ -57745,7 +57752,8 @@
     if (weatherOn(g2)) {
       const z = skyZone(g2, kind, target);
       const line = skyRaidLine(g2, z, place3);
-      if (line) plan.sky = line;
+      const picked = pickedLine(g2, nat, z, "raid");
+      if (line) plan.sky = picked ? `${line} ${picked}` : line;
       if (skyOf(g2, z) === "closed") {
         plan.why = `Closed sky this month: nothing flies over ${zoneName(z)}.`;
         return plan;
@@ -135049,6 +135057,7 @@ ${standing6}`,
         const cut2 = name.search(/ (?:in|off) /);
         return { title: sea2 || name, who: cut2 > 0 ? name.slice(0, cut2) : name };
       };
+      const overcast = p.sky?.startsWith("Cloud") ? p.sky.match(/(Your (?:good|fair) forecast .+)$/)?.[1] ?? p.sky : "";
       const bomb = (kind === "bomb" || kind === "night") && !!s.human && (() => {
         try {
           return armedAt(s, s.human) === target;
@@ -135062,13 +135071,14 @@ ${standing6}`,
         why: p.why ?? "",
         target: { id: target, name: here?.name ?? p.place, km: Math.round(here?.km ?? 0), holder: here?.holder ?? "", sort: raidSort(s, kind, target), act: "", now: true, picture: picture(target, here?.holder ?? ""), ...titled2(here, p.place) },
         // (about twenty words of prose on the card at most: the first sentence of what a hit would do; the rest is on the pointer)
+        // (Release 2, wxstations.ts: under cloud that line is the sky's, or what the forecast saves; the whole of it is on the pointer.)
         what: here?.what ?? "",
-        effect: p.why ? "" : bomb ? p.effects[0] ?? "" : ((t) => {
+        effect: p.why ? "" : overcast && !bomb ? overcast : bomb ? p.effects[0] ?? "" : ((t) => {
           const i = t.indexOf(". ");
           return i > 0 && t.length > 90 ? t.slice(0, i + 1) : t;
         })(p.effects[0] ?? ""),
         // (Release 1.5.2: a fight for the sky sent with too few fighters to hold one says so, after what the fight should do.)
-        effects: p.why ? "" : [...p.effects, p.tooFew ?? ""].filter(Boolean).join(" "),
+        effects: p.why ? "" : [overcast ? p.sky : "", ...p.effects, p.tooFew ?? ""].filter(Boolean).join(" "),
         // (Release 2, atom.ts; the UI director under ruling 134(f).) A raid that carries the atomic bomb: its one line in
         // full in place of the output, railway and city rows; BACK, the safe answer, is lit and takes Enter and Esc; the
         // raid itself takes a click only.

@@ -2,7 +2,9 @@
 // THE OCCUPIED LAND, their orders, their three Options rows, the sky sent to the map, and the province's own card.
 import { describe, expect, it } from 'vitest';
 import { loadGame, saveGame } from '../src/campaign/save';
-import { WXS } from '../src/campaign/wxstations';
+import { previewRaid } from '../src/campaign/turn';
+import { skyOf, zoneOfRegion, zoneOfSea } from '../src/campaign/weather';
+import { WXS, comesFrom } from '../src/campaign/wxstations';
 import type { Game } from '../src/campaign/types';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
@@ -84,6 +86,34 @@ describe('THE WEATHER', () => {
     const close = mine.rows[0].buttons[0].act;
     expect(TC.act(close).note).toBe('The station is packed up.');
     expect(TC.act(close).ok).toBe(false);
+  });
+});
+
+describe('the raid card', () => {
+  it('says what the sky over the target does to a raid, and what a forecast saves', () => {
+    TC.start({ human: 'GER', view: 'grand', world: true, from: 1 });
+    TC.r2Ship(RULES);
+    const g = now();
+    // (London, under cloud: the month is moved on to the first one with cloud over it.)
+    const london = g.regions.find((r) => r.id === g.nations.UK.capital)!;
+    const zone = zoneOfRegion(g, london.id);
+    while (skyOf(g, zone) !== 'cloud') g.turn++;
+    g.nations.GER.atWar = [...new Set([...g.nations.GER.atWar, 'UK'])];
+    TC.load(saveGame(g));
+    const going = previewRaid(now(), 'bomb', london.id).picked;
+    expect(going.length).toBeGreaterThan(0);
+    const card = (): any => TC.page(`plan:bomb:${london.id}:${going.join('.')}`).card;
+    const guess = card();
+    expect(guess.why).toBe('');
+    expect(guess.effect).toMatch(/^Cloud over .+: fewer bombs hit, and fewer bombers are found\.$/);
+    expect(guess.effects.startsWith(guess.effect)).toBe(true);
+    // Two weather ships of his in the seas that zone's weather comes from.
+    const h = now();
+    h.wx = h.seas.filter((x) => comesFrom(zone).includes(zoneOfSea(h, x.id))).slice(0, WXS.good).map((x) => ({ nat: 'GER', kind: 'ship', at: x.id, since: 0 }));
+    TC.load(saveGame(h));
+    const good = card();
+    expect(good.effect).toMatch(/^Your good forecast picks the clearest days: \d+% of the bombs cloud would waste find the target\.$/);
+    expect(good.effects).toContain('Cloud over');
   });
 });
 

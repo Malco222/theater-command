@@ -18806,8 +18806,11 @@ void ACampaignMapActor::ShowSkies(const TArray<FViewSky>& Skies)
 	for (const FViewSky& One : Skies)
 	{
 		Now.AppendInt(One.Sky);
+		Now.AppendChar(TEXT(':'));
+		Now.AppendInt(One.Regions.Num()); // (another chart has other provinces under the same skies)
+		Now.AppendChar(TEXT(' '));
 	}
-	if (Now == SkiesLaid)
+	if (Now == SkiesLaid || !Data.IsLoaded())
 	{
 		return;
 	}
