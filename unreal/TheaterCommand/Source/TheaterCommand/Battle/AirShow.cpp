@@ -8220,10 +8220,12 @@ namespace AirShow
 			Others[K] = Others.back();
 			Others.pop_back();
 			const Craft* V = Find(Each.Victim);
-			bool bShown = !V || AirT - V->StruckAt < OthersApartS;
+			bool bShown = !V || AirT - std::max(V->StruckAt, V->OtherAt) < OthersApartS;
 			for (const Landing& St : InFlight) bShown = bShown || (St.Victim == Each.Victim && St.At < Each.At + OthersApartS);
 			if (bShown) continue;
-			if (Shot* S = ShotOf(Each.Shot)) Each.Nth = S->Sent++;
+			// (drawn only: it takes no turn of the burst's own strikes, SendStrike's, and is no strike to the pilots or the
+			// battle's count. LandStrikes)
+			if (const Shot* S = ShotOf(Each.Shot)) Each.Nth = S->Sent;
 			Check.StrikesOthers++;
 			InFlight.push_back(Each);
 		}
@@ -8275,10 +8277,16 @@ namespace AirShow
 				H.Part = St.Part;
 				Check.Hits++;
 				Check.Strikes++;
-				V->StruckAt = AirT;
-				V->StruckBy = St.By;
+				if (St.bOther) V->OtherAt = AirT;
+				else
+				{
+					V->StruckAt = AirT;
+					V->StruckBy = St.By;
+				}
 			}
-			if (!S) continue;
+			// (one of a burst's other rounds is seen and no more: who struck it last, how long a pilot holds his sight on it
+			// and when its damage begins stay with the burst's own strikes, so every raid flies as it did before them)
+			if (!S || St.bOther) continue;
 			S->Landed++;
 			if (S->First >= 0.0) continue;
 			// The first of them home: the damage follows as the burst goes on, when it was timed to as they left
@@ -9163,6 +9171,7 @@ namespace AirShow
 					K.In = Each.In;
 					K.Kind = Each.Kind;
 					K.Part = "skin";
+					K.bOther = true;
 					Others.push_back(K);
 				}
 			}

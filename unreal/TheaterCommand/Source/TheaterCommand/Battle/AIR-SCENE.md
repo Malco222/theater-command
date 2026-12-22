@@ -3058,6 +3058,10 @@ with what they send (nothing of it is in any recording today, so every golden st
    slower rounds than his machine guns; where he had her true for a frame or two at 400 m the cannon's ended on her 0.22 s
    after the only strike. Now a gun's rounds that land with no strike near them in time have their own
    (`Checks::StrikesOthers`).
+   Such a strike is drawn and no more (`Landing::bOther`): it takes no turn of the burst's own strikes, is not the "struck a
+   moment ago" by which a pilot holds his sight on her or a loss finds its aircraft, and begins no damage. As first joined it
+   did all three, and the Spitfires of `data/raid-steps.json` flew a hair differently with every row off (the four pinned
+   `shake-*` reports of run.sh, 22 December): mended the same day, the pins untouched.
    Tests: air_shots_test (`--table`, `--falls`, `--rounds` for the measures) and run.sh's last block; air_show_test's opening
    now flies the formation rows the play does (it showed every raid's boxes loose). Look for: a big level raid's opening, the whole
    box in the picture, its top squadrons under the upper bar.

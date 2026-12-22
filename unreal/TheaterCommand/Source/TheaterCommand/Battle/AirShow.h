@@ -1473,6 +1473,7 @@ namespace AirShow
 			double PastT = -1.0;
 			double GunErr = 9.0;     // metres its place was lately out, a third of a second on, from where its flight then told (9: not known yet)
 			double StruckAt = -1e9;  // the last air time rounds struck it
+			double OtherAt = -1e9;   // (and the last time one of a burst's other rounds was drawn on it: LandOthers)
 			int StruckBy = -1;       // (the group whose guns they were)
 			int Struck = 0;          // the bursts that have struck it
 			int ShotOn = 0;          // the burst now bringing it down (a Shot's Id), 0: none
@@ -1608,6 +1609,7 @@ namespace AirShow
 			Vec Spot;                // (a little scatter about it, the victim's own frame)
 			Vec In;                  // the way back to the gun, in the world
 			std::string Kind, Part;
+			bool bOther = false;     // (LandOthers) one of a burst's slower or faster rounds: drawn where it lands, and nothing follows from it
 		};
 		/** One of a bomber's gun mounts: its row, the window its gunner stands at, the key of its first gun. */
 		struct MountAt
