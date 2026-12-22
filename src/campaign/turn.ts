@@ -46,6 +46,7 @@ import {
 import { turnToDate, type TicketLine } from '../core/ticket';
 import { LIES, ghostShare, ghostTicket, type ChanceBand } from './spyreport';
 import { couldJoin, joinArmy, leaveArmy, lendLimit, lentBy, whyNotJoin } from './joint';
+import { seatLeftOpen, type SeatOpen } from './seat';
 import { phaseFor, runAI } from './ai';
 import { RELATIONS, closeDiplomacy, court, majorsOf, monthlyDiplomacy, sideName, soreAtShut, soreForget, soreList, warForecast, wouldResent, type WarForecast } from './diplomacy';
 import { yieldMonth } from './yield';
@@ -603,12 +604,33 @@ export function attackOutlook(g: Game, corps: Corps[], target: Region): Outlook 
 }
 
 /**
+ * (Release 2; found 22 December 2026 while testing the warning rows, and in the game as shipped: the card opened with
+ * "every corps the roads will carry", the army in his capital among them; the attack won, every corps followed up,
+ * and the capital stood empty beside a second enemy army.) The corps the staff leaves at home when it widens an
+ * attack: those standing in the player's capital that he did not pick himself, where their going, with any he did
+ * pick there, would leave the city open to an enemy army he can see (seat.ts seatLeftOpen: one beside the city other
+ * than at the target, or one two marches off on an open road). `why` says which. Null where nothing is held back.
+ * The army that holds the capital goes into an attack on his own order only: picked by hand, or by "send everyone".
+ */
+export function seatHeldBack(g: Game, picked: Corps[], target: Region): { corps: Corps[]; why: SeatOpen } | null {
+  if (g.human === null || g.flags.open !== 1) return null;
+  const cap = g.nations[g.human]?.capital ?? -1;
+  if (cap < 0 || !g.regions[cap].nb.includes(target.id)) return null;
+  const extra = candidates(g, target).filter((c) => c.reg === cap && !picked.includes(c));
+  if (!extra.length) return null;
+  const why = seatLeftOpen(g, g.human, [...extra, ...picked.filter((c) => c.reg === cap)], target);
+  return why ? { corps: extra, why } : null;
+}
+
+/**
  * The force an attack card opens with (both interfaces): the corps the player picked, unless everyone the roads
  * will carry makes a better attack of it, in which case everyone in reach, for the player to take corps out of.
  * 'widened' says the staff brought more in than were picked.
  */
 export function openingForce(g: Game, picked: Corps[], target: Region): { corps: Corps[]; widened: boolean } {
-  const all = candidates(g, target);
+  // (Release 2) ...but never, by itself, the army that holds his capital where its going would leave the city open.
+  const back = seatHeldBack(g, picked, target);
+  const all = back ? candidates(g, target).filter((c) => !back.corps.includes(c)) : candidates(g, target);
   if (all.length <= picked.length) return { corps: picked, widened: false };
   const mine = previewAttack(g, picked, target), full = previewAttack(g, all, target);
   if (full && (!mine || full.odds > mine.odds * 1.02)) return { corps: all, widened: true };
