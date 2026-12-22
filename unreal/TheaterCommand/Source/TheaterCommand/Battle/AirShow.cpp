@@ -5107,6 +5107,30 @@ namespace AirShow
 			}
 			// (no steeper than the drop allows at its speed, no shallower than the drop asks)
 			double Want = Nose * Deg;
+			if (bBoxApart && C.bHeavy && (C.Falling == FallHow::Burn || C.Falling == FallHow::Struck || C.Falling == FallHow::Flamer))
+			{
+				// (a bomber burning at the shallowest look, 30 degrees down, gathers speed only as she loses height (Most,
+				// below), and from high up she could be 22 s late for the battle's 45. The least time down from here at a
+				// nose held this many degrees down: her speed grows by g times the sine of it, up to the most she may fly,
+				// so it is Way over that sine. Where even at her look's steepest she would be later than the quarter of
+				// her time the show allows, she steepens as a burning bomber did as her controls went, as far as the time
+				// left asks and never back; one who can meet her time flies as she did)
+				const double High = std::max(0.0, C.P.Z - Floor0), Fast = C.VTop + 20.0, Quick = std::clamp(C.Spd, 35.0, Fast);
+				const double AtEnd = std::sqrt(Quick * Quick + 2.0 * Gee * High);
+				const double Way = AtEnd <= Fast ? (AtEnd - Quick) / Gee : (Fast - Quick) / Gee + (High - (Fast * Fast - Quick * Quick) / (2.0 * Gee)) / Fast;
+				const double Steepest = C.Falling == FallHow::Flamer ? 35.0 + 10.0 * C.Look : 30.0 + 12.0 * C.Look;
+				// (begun over a cloud deck she is lost to sight in it, most often, and nobody sees when she strikes: as she was)
+				if (C.bFallOpen && C.FallSteep <= 0.0 && C.FallT + Way / std::sin(Steepest * Deg) > C.Dur + std::max(6.0, 0.25 * C.Dur))
+				{
+					C.FallSteep = Steepest * Deg;
+					Check.FallsSteepened++;
+				}
+				if (C.FallSteep > 0.0)
+				{
+					C.FallSteep = std::max(C.FallSteep, std::asin(std::min(Way / Left, std::sin(FallSteepest * Deg))));
+					Want = std::min(Want, -C.FallSteep);
+				}
+			}
 			const double GamRate = C.Falling == FallHow::Pilot ? 1.2 : 0.6;
 			if (bTightBox)
 			{
@@ -5511,6 +5535,7 @@ namespace AirShow
 		C.FallHigh = C.P.Z - GroundAt(C.P.X, C.P.Y);
 		C.FallZ0 = C.P.Z;
 		C.FallV0 = Len(C.FallV);
+		C.FallSteep = 0.0;
 		C.bAsideV = false;
 		// (an old recording says nothing of how long: a fighter is down in under a minute from its height, a heavy longer)
 		C.Dur = E.Dur > 0.0 ? E.Dur : (C.bFighter ? 45.0 : 75.0);
@@ -5524,6 +5549,7 @@ namespace AirShow
 		          : How == "struck" ? FallHow::Struck : FallHow::Burn;
 		if (C.Falling == FallHow::Struck && C.FireAt < 0.0) C.FireAt = 0.0;
 		C.FallDeck = DeckFor(C.P);
+		C.bFallOpen = C.FallDeck <= 0.0;
 		Check.Falls++;
 		Check.FallsBy[C.FallName]++;
 		Check.FlakFalls += E.bByFlak ? 1 : 0;
@@ -8111,8 +8137,30 @@ namespace AirShow
 		return false;
 	}
 
+	void Show::LandOthers()
+	{
+		// Every round that ends on an aircraft shows on it (Brian): one that lands with no strike on that aircraft within
+		// OthersApartS before it, nor one on its way to land so soon after, has a strike of its own. In a burst that goes
+		// on its fellows' strikes come ten a second or more, and none is added.
+		for (size_t K = 0; K < Others.size();)
+		{
+			if (Others[K].At > AirT) { ++K; continue; }
+			Landing Each = Others[K];
+			Others[K] = Others.back();
+			Others.pop_back();
+			const Craft* V = Find(Each.Victim);
+			bool bShown = !V || AirT - V->StruckAt < OthersApartS;
+			for (const Landing& St : InFlight) bShown = bShown || (St.Victim == Each.Victim && St.At < Each.At + OthersApartS);
+			if (bShown) continue;
+			if (Shot* S = ShotOf(Each.Shot)) Each.Nth = S->Sent++;
+			Check.StrikesOthers++;
+			InFlight.push_back(Each);
+		}
+	}
+
 	void Show::LandStrikes()
 	{
+		LandOthers();
 		for (size_t K = 0; K < InFlight.size();)
 		{
 			if (InFlight[K].At > AirT) { ++K; continue; }
@@ -9023,6 +9071,23 @@ namespace AirShow
 				S->LastLand = std::max(S->LastLand, AirT + Latest);
 				const Laid& One = True[static_cast<size_t>(S->Sent) % True.size()];
 				SendStrike(*S, One.Tof, One.Kind, One.In, One.End);
+				// (his cannon's rounds are slower on their way than his machine guns': where the burst is a frame or two long,
+				// theirs end on it a fifth of a second after the one strike that was sent. Each kept until it is there:
+				// LandOthers)
+				for (const Laid& Each : True)
+				{
+					if (std::fabs(Each.Tof - One.Tof) <= 0.05) continue;
+					Landing K;
+					K.At = AirT + Each.Tof;
+					K.Shot = S->Id;
+					K.Victim = S->Victim;
+					K.By = S->By;
+					K.World = Each.End;
+					K.In = Each.In;
+					K.Kind = Each.Kind;
+					K.Part = "skin";
+					Others.push_back(K);
+				}
 			}
 		}
 

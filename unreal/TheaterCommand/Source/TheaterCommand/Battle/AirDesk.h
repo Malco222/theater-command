@@ -490,6 +490,16 @@ namespace AirDesk
 		 * the three stood outside the picture; over Midway one of them slid under the bar from 3.2 s).
 		 */
 		static constexpr double RaidLow = 11.0, RaidAside = 20.0;
+		/**
+		 * And how much of the raid that shot holds (22 December 2026): of a raid of 48 or 60 drawn one to one, stacked
+		 * squadron over squadron, half stood over the picture's top. Where less than RaidKept of it would be in the
+		 * picture at some moment of the shot after its first second (RaidHigh degrees up and down to the flyover's bars,
+		 * half the lens to each side), the eye stands farther back until RaidHolds of it is: the art director's three
+		 * quarters, and a little for what drifts in the shot. Never farther than RaidBack times where its trailing three
+		 * are TrailShare wide, some 52 pixels of the 2881 then: half of what the set pieces' nearest are in theirs. A raid
+		 * already held is framed as before, the set pieces' among them.
+		 */
+		static constexpr double RaidKept = 0.72, RaidHolds = 0.8, RaidHigh = 12.7, RaidBack = 2.4;
 		/** Over a harbour, how far under the picture's middle the target is held while the look lifts (degrees). */
 		static constexpr double HarbourLow = 9.5;
 		/**
@@ -503,6 +513,8 @@ namespace AirDesk
 		double Length() const { return RaidLong + TargetLong + (Guard >= 0 ? GuardLong : 0.0) + (bClimb ? ClimbLong : 0.0); }
 		int RaidGroup() const { return Raid; }
 		int GuardGroup() const { return Guard; }
+		/** The raid's shot stands farther back than its trailing three ask, to hold a big raid (RaidHolds). */
+		bool StoodBack() const { const auto It = Stands.find(Raid); return It != Stands.end() && It->second.first > 1.0; }
 		/**
 		 * (11 December 2026, Brian's item 15: "it shows a clip of the bombers, and then the ground, which is supposed to
 		 * show the fighters ascending to go intercept the bombers. However, no fighters are ever shown"; the Battle rules
@@ -566,6 +578,8 @@ namespace AirDesk
 		mutable std::map<int, AirShow::Vec> Middles;
 		// (and each of the raid's trailing three as its shot begins, ahead, right and up of their own middle)
 		mutable std::map<int, std::vector<AirShow::Vec>> Trios;
+		// (and how many times farther back than its three alone ask the raid's shot stands, and how far on it looks)
+		mutable std::map<int, std::pair<double, double>> Stands;
 		/** The side the raid's shot is taken from, kept from its first frame (0 until then). */
 		mutable double RaidSide = 0.0;
 		const AirShow::Group* Find(const std::map<int, AirShow::Group>& Groups, int Id) const;

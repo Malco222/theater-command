@@ -3005,3 +3005,30 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_glass_test (every aircraft file, the look, the source), air_glass_material.py (the material's nodes against
    AirGlass::Look). Unreal-only: AirBattle.cpp and .h, AirBattleState.h, LandLive.cpp, Release2Ship.cpp, build_content.py.
    Look for: the bombardier in a clear nose, two pilots behind their windows, no sky through a hull, the glass still there.
+
+114. **The opening shot that holds the raid, the fall that meets its time, the hit that shows** (release 2 pass 4, 22
+   December 2026, branch air6/shots). Three faults mended for everyone: no row, and the three set pieces (Bremen, Oahu,
+   Midway) are flown and framed as before, to the byte. None of the three shows in them; a campaign's raids are bigger and of other kinds.
+   **The opening's shot of the raid** (`AirDesk::Flyover`, `Behind`) stood off by the size of its trailing three, so a
+   box of 60 drawn one to one, its boxes stacked, ran out over the top: 24 of 60 He 111s in the picture, 36 of 60
+   Lancasters, 30 of 54 Bettys. As the shot begins the eye now takes its stand once: as before where `RaidKept` (0.72) of
+   the raid is in the picture from there all the shot, else back until `RaidHolds` (0.8) is, looking on up to the
+   raid's middle where that is nearer, never past `RaidBack` (2.4) times. The push-in keeps its length in metres, so
+   the eye is no faster. The nearest three are then 56 to 120 pixels wide of 2881, not 125. Level boxes laid as 100 in one
+   formation still run out of the top (34 to 73 of 100; B-17s and Lancasters 85 and 88): their boxes stack 700 m high and more, and
+   the farther stand would make the nearest smaller than half. The biggest recorded is 60.
+   **The burning bomber** (`PilotFall`): one at the shallowest look held 30 degrees nose down, and with "Bombers never
+   drawn through one another" on she gathers only the speed her height gives her, so she came down up to 22 s after the battle's 45. The
+   least time down at a nose held so steep is known (her speed grows by g times its sine): where even that is later than
+   the quarter of her time allowed, she steepens as far as the time left asks, 41 to 44 degrees in the raids flown, `FallSteepest` (80)
+   at the most. One who can meet her time flies as she did (`Checks::FallsSteepened`), and so does
+   one whose fall began over a cloud deck (`bFallOpen`): she is mostly lost to sight in it, and one that comes down a hole may still
+   strike late (Bremen's one such fall is why the set pieces stay as they were). Left: a bomber whose
+   pilots are hit rears up first, and from 4,500 m cannot be down in 30 s at any nose: 9 s late, one He 111 of 24.
+   **The hit with no strike** (`LandOthers`): a frame's rounds on an aircraft sent one strike, from one gun. A Bf 109's wing cannon fire
+   slower rounds than his machine guns; where he had her true for a frame or two at 400 m the cannon's ended on her 0.22 s
+   after the only strike. Now a gun's rounds that land with no strike near them in time have their own
+   (`Checks::StrikesOthers`).
+   Tests: air_shots_test (`--table`, `--falls`, `--rounds` for the measures) and run.sh's last block; air_show_test's opening
+   now flies the formation rows the play does (it showed every raid's boxes loose). Look for: a big level raid's opening, the whole
+   box in the picture, its top squadrons under the upper bar.

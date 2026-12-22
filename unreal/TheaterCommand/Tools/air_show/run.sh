@@ -724,5 +724,24 @@ for C in "$CXX" clang++; do
   "$OUT/air_glass_test" --grid > "$OUT/air_glass_grid.txt" || STATUS=1
   python3 -I -B "$HERE/air_glass_material.py" "$ROOT/Tools/build_content.py" "$OUT/air_glass_grid.txt" | grep -v "  ok" || STATUS=1
 done
+
+# ---- Opening shots that hold the raid, falls that meet their time, and every hit shown (release 2 pass 4, 22 December
+# 2026; AIR-SCENE.md item 114; mended for everyone, no row). Raids the shipped recordings do not fly, with the rows as they
+# ship: Lancasters, a US carrier strike of 1944, He 111s of 1940, each formation laid as 12 to 60 aircraft too; and LeO
+# 451s against cannon-armed Bf 109s on the dice that left ten rounds with no strike. On d5a316aeb each of the three
+# faults fails here. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_shots_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_shots_test"; then echo "FAIL: air_shots_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_shots_test" "$HERE/data/lancaster-day.json" "$HERE/data/fleet-us-1944.json" "$HERE/data/he111-1940.json" "$HERE/data/leo-1940.json@2" > "$OUT/air_shots_test.txt"; then
+    echo "pass: the opening's shot holds three quarters of the raid, burning bombers fall in the battle's time, every round that hits shows ($C)"
+  else
+    echo "FAIL: the opening's shot, the falls or the strikes ($C; $OUT/air_shots_test.txt):"
+    grep "FAIL" "$OUT/air_shots_test.txt" || true
+    STATUS=1
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS

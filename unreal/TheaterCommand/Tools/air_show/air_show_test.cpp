@@ -1774,6 +1774,11 @@ int main(int Argc, char** Argv)
 		AirShow::Show Fly(Rec.Seed ? Rec.Seed : 238);
 		RowsFromEnv(Fly);
 		AirFeed::Apply(Rec.Board, Fly);
+		// (and the formations' rows as the play above flies them: the opening showed a raid's boxes loose whatever they said)
+		Fly.SetTightBox(Show.TightBox());
+		Fly.SetBoxClose(Show.BoxClose());
+		Fly.SetStragFall(Show.StragFall());
+		Fly.SetEscortOver(Show.EscortOver());
 		size_t FlyTaken = 0;
 		auto FlyTake = [&]()
 		{
@@ -2607,12 +2612,12 @@ int main(int Argc, char** Argv)
 		// (a battle with no guard has no guard picture: its lead figures stand at their starts)
 		const bool bGuardPicture = FlyLeadMost > 0.0;
 		Limits.push_back({ "the flyover's close shots hold their three near",
-		                   FlyLeadPictures >= 1 && FlyTrailLeast >= 100.0 && FlyTrailMost <= 160.0 && (!bGuardPicture || (FlyLeadLeast >= 120.0 && FlyLeadMost <= 180.0)) &&
+		                   FlyLeadPictures >= 1 && FlyTrailLeast >= (Flyover.StoodBack() ? 50.0 : 100.0) && FlyTrailMost <= 160.0 && (!bGuardPicture || (FlyLeadLeast >= 120.0 && FlyLeadMost <= 180.0)) &&
 		                       FlyLeastInFrame >= 3,
 		                   std::to_string(FlyLeadPictures) + " pictures, the raid's nearest three " + Num(FlyTrailLeast, 0) + " to " + Num(FlyTrailMost, 0) + " px wide, the guard's lead " +
 		                       (bGuardPicture ? Num(FlyLeadLeast, 0) + " to " + Num(FlyLeadMost, 0) : std::string("(no guard)")) + ", at least " +
 		                       std::to_string(FlyLeastInFrame) + " of the group in the picture",
-		                   "the raid's 100 to 160 px of 2881, the guard's 120 to 180 (the art director, builds 1750 and 1760), at least 3 in the picture after each shot's first second" });
+		                   "the raid's 100 to 160 px of 2881 (50 or more where the eye stood back to hold a big raid, AirDesk::Flyover::RaidBack), the guard's 120 to 180 (the art director, builds 1750 and 1760), at least 3 in the picture after each shot's first second" });
 		Limits.push_back({ "the flyover's raid shot shows the raid stretching ahead", FlyRaidShown > 0 && FlyRaidInFrame * 4 >= FlyRaidShown * 3,
 		                   std::to_string(FlyRaidInFrame) + " of its " + std::to_string(FlyRaidShown) + " planes in the picture",
 		                   "three quarters of the raid in the picture, seen from behind its trailing element (the art director, build 1760)" });

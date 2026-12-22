@@ -656,6 +656,7 @@ namespace AirShow
 		double MostLay = 0.0;              // degrees, the most a fighter's fixed guns were laid off his nose
 		int StrikesDropped = 0;            // strikes not drawn, an aircraft already going down being in the way
 		int StrikesWide = 0;               // strikes not drawn, the aircraft having turned out of the rounds' way while they flew
+		int StrikesOthers = 0;             // strikes drawn for a burst's slower or faster rounds, landing apart from any other
 		int HitsToFlak = 0, FlakStrikes = 0; // hits survived and bombers put out of their box by flak; the splinters drawn on them
 		int HitsUnderShips = 0;              // (SetShipFlak) of those, hits with a ship's light guns laid on the plane as it is struck
 		int FlakKillsShown = 0;              // (SetFlakHits) losses to flak whose shell was drawn hitting: the burst off the part, its splinters
@@ -689,6 +690,7 @@ namespace AirShow
 		// (release 2, pass 2 of 11 December 2026: Show::SetBoxApart)
 		long FallAsideSteps = 0;           // a falling bomber's steps eased out of the way of one still flying (FallAside)
 		int FallsCapped = 0;               // falls begun still flying whose speed the height lost held down, at least one step
+		int FallsSteepened = 0;            // of those, burning ones who steepened to come down in the battle's time
 		long FlyAsideSteps = 0;            // a bomber off her place, flying, her way given aside of another's (FlyAside)
 	};
 
@@ -759,6 +761,12 @@ namespace AirShow
 		/** A fall begun lower than this over the ground or the sea strikes as soon as it can (the loss is the battle's;
 		 * only its time down is shorter than the battle's figure for a fall from the band). */
 		double LowFallM = 400.0;
+		/**
+		 * A burning bomber's nose is never put down further than this many degrees to meet the battle's time (with
+		 * SetBoxApart, whose speed gathered by the height lost made the shallow ones late: PilotFall), short of the
+		 * vertical: as steep as her pilots being hit puts her (60 to 84, FallHow::Pilot).
+		 */
+		static constexpr double FallSteepest = 80.0;
 		double StickSteady = 1.5, RunBankMost = 2.0, RallyBankMost = 20.0, HeavyBankMost = 30.0, HeavyRollMost = 5.0;
 		/**
 		 * The bomb run, its doors shut once the bay is clear (FLandLive's row flyBombRun; Brian, 27 November 2026, 01:18:42Z
@@ -1323,6 +1331,8 @@ namespace AirShow
 			bool bHeavy = false;     // a bomber: slower rolls and spins, long curves
 			Vec FallV;               // a tumbling or spinning fall's own velocity (its nose no longer its way)
 			double FallZ0 = 0.0, FallV0 = 0.0; // (SetBoxApart) her height and speed as her fall began
+			bool bFallOpen = false;            // (SetBoxApart) no cloud deck under her as her fall began
+			double FallSteep = 0.0;            // (SetBoxApart) the nose this far down at least, radians: a burning bomber who would come down late
 			Vec AsideV;               // (SetBoxApart) her way the step before, for how fast her sink is growing (FallAside)
 			bool bAsideV = false;
 			bool bFallCapped = false;          // (SetBoxApart) her speed held down by the height she has lost, once at least
@@ -1658,6 +1668,11 @@ namespace AirShow
 		Dice Shots;
 		std::vector<Shot> Booked;
 		std::vector<Landing> InFlight;
+		/** The rounds of a fighter's slower or faster guns that end on it apart from the strike of the frame they left in. */
+		std::vector<Landing> Others;
+		/** Those landing now with no strike near them in time: each has its own (LandStrikes). */
+		void LandOthers();
+		static constexpr double OthersApartS = 0.19;
 		std::vector<Moment> Seen;
 		int NextShot = 1;
 		/** By gun, a stream that comes down on the ground or the sea: the rounds owed their strike there, and where its
