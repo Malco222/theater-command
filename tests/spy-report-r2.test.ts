@@ -443,7 +443,8 @@ describe('the 3D game is wired', () => {
     expect(pc).toContain('bTownUntucked = false;');
     expect(hud).toContain('Controller->UntuckTown()');
     // (release 2, tc.UI.OnePanel: the fold is asked through TownFolded, the calm look's tuck or the one panel's)
-    expect(hud).toContain('case EasePanel: return Controller->GetRegionPanel().bVisible && !TownFolded();');
+    // (release 2, tc.UI.SmallCard: and the whole panel stays away while the province stands as its small card)
+    expect(hud).toContain('case EasePanel: return Controller->GetRegionPanel().bVisible && !TownFolded() && !SmallCardUp();');
     expect(hud).toContain('return (Controller.IsValid() && Controller->IsTownTucked()) || TownFoldedForBoard() || TownFoldedForTips();');
     // Every corps only reported is one card, and the figures do not count it.
     expect(pc).toContain('Tray.Cards.Add(Gathered);');
