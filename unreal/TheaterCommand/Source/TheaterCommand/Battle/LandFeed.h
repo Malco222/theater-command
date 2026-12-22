@@ -406,6 +406,10 @@ namespace LandFeed
 		 * less than 0: by the place and the month). */
 		std::string Look;
 		double Snow = -1.0;
+		/** field.quiet (release 2, the rules' snowquiet; Brian, 28 November 2026): the share of its distance the rules hear a
+		 * moving tank at on this field, a half where snow lies deep on it and the rule is on; else 1. The engines' own sounds
+		 * carry by it, so a tank the rules do not hear is not heard here either. */
+		double Quiet = 1.0;
 		/** The deployment zones [x0, y0, x1, y1] of the attacker and the defender. */
 		double ZoneAtt[4] = { 0, 0, 0, 0 };
 		double ZoneDef[4] = { 0, 0, 0, 0 };

@@ -2060,15 +2060,16 @@ bool ALandBattle::Open()
 	// Sound (R2), snow deadens the field (Brian, 28 November 00:53Z: "in winter, gunfire and engines carry half as
 	// far"; LandSound::Mixer::bSnow, the numbers in mix.json land.acoustics.snow). Off unless its switch
 	// (-TheaterLandSoundSnow; release 2, on trial): on a field lying under deep snow, as this field is drawn, the
-	// rifles' and machine guns' distances are halved, in the core here and in the players' own (FamilyOf). The engines
-	// keep theirs until the rules' own snow row halves the distance a hidden tank is heard at (the design director,
-	// 28 November 02:36Z: what he hears and what the rules hear are one fact).
+	// rifles' and machine guns' distances are halved, in the core here and in the players' own (FamilyOf). The engines'
+	// only where the rules' own snow row halves the distance a hidden tank is heard at, and by its figure (the
+	// recording's field.quiet; the design director, 28 November 02:36Z: what he hears and what the rules hear are one
+	// fact).
 	// Off, or on a field without that snow, every distance as the mix gives it.
 	S.Mix.bSnow = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandSoundSnow"));
-	S.Mix.LieUnderSnow(FieldPtr->SnowLying());
-	UE_LOG(LogTheater, Log, TEXT("Land battle sound, snow: %s; snow lying %.2f on this field (deadens from %.2f)"),
+	S.Mix.LieUnderSnow(FieldPtr->SnowLying(), S.Rec.Ground.Quiet);
+	UE_LOG(LogTheater, Log, TEXT("Land battle sound, snow: %s; snow lying %.2f on this field%s (deadens from %.2f); the engines carry %.2f as far"),
 		!S.Mix.bSnow ? TEXT("off (-TheaterLandSoundSnow)") : S.Mix.SnowDeadens() ? TEXT("ON and this field deadened: rifles and machine guns carry a share as far (-TheaterLandSoundSnow, release 2, on trial)") : TEXT("ON, but this field does not lie under deep snow: every distance as before (-TheaterLandSoundSnow, release 2, on trial)"),
-		FieldPtr->SnowLying(), S.Mix.SnowLyingFrom());
+		FieldPtr->SnowLying(), S.Rec.Ground.Snow >= 0.0 ? TEXT(", as the rules sent it") : TEXT(""), S.Mix.SnowLyingFrom(), S.Mix.SnowCarry("engines"));
 	// Sound ranging (release 2, the rules' soundranging; Brian, 28 November 2026): a battery he knows only by its circle
 	// flashes and smokes for nobody, and is heard, and struck, at its circle. With the rule off no block has one.
 	PlayWorld.Veiled = [Watched = TWeakPtr<FLandBattleState>(State)](int Block, double& OutDx, double& OutDy)
@@ -11712,7 +11713,8 @@ USoundAttenuation* ALandBattle::FamilyOf(const FName& Name)
 {
 	// Sound (R2), snow deadens the field (-TheaterLandSoundSnow): on a field the core holds deadened, each family is
 	// kept under a key of its own (the family's name with a number), made with the share of its distances the core
-	// gives it (LandSound::Mixer::SnowCarry: a half for rifles and machine guns, the whole for the rest).
+	// gives it (LandSound::Mixer::SnowCarry: a half for rifles and machine guns, the engines' where the rules hear a
+	// tank less far too, the whole for the rest).
 	// Not deadened, the one check below and everything as before.
 	const bool bSnowed = State.IsValid() && State->Mix.SnowDeadens();
 	const FName FamilyKey = bSnowed ? FName(Name, 5001) : Name;

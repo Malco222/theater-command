@@ -135,7 +135,8 @@ namespace LandSight
 		/** Hidden men on foot, hidden guns and teams, hidden motorised blocks and tanks: seen within this of his block's
 		 * edge, metres. */
 		double Foot = 60.0, Guns = 100.0, Vehicles = 150.0;
-		/** A hidden tank on the move is heard within this, metres. */
+		/** A hidden tank on the move is heard within this, metres (over deep snow within LAND.hide.snow.heard of it, a
+		 * half, with the rules' snowquiet on; no ring or word of the mark's says this distance). */
 		double Heard = 350.0;
 		/** Men in hiding hold their fire until an enemy is this near, metres: on foot or motorised, a machine gun team,
 		 * and the most either holds to in true forest. */

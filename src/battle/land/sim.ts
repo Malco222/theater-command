@@ -597,6 +597,12 @@ export class LandBattle implements BattleSim<LandUnit> {
    */
   ranging = false;
   /**
+   * Snow deadens the field (release 2, a real rule; LAND.hide.snow): the share of its distance a tank moving in cover is
+   * heard at here, a half where snow lies deep on this field and the battle was opened with the rule on (snowOn), else 1.
+   * Works only with hiding on, as hearing does.
+   */
+  hush = 1;
+  /**
    * Men in lorries (release 1.5, looks only; Brian, 23 November 14:10Z and 15:50Z, "soldiers in the back of a truck and
    * they then hop out"): each man aboard says his lorry and seat (MenOut.sv), and lorried men get down over the tailboard
    * one at a time (Drill.alight, hopOut), the lorries standing meanwhile. Off unless turned on (the bridge's
@@ -2914,7 +2920,7 @@ export class LandBattle implements BattleSim<LandUnit> {
       if (!u.hid) continue;
       if (!live(u)) { delete u.hid; continue; }
       if (!this.inCover(u)) { this.reveal(u, 'out'); continue; }
-      const heard = u.speed > 0.5 ? H.heard[motionOf(u)] : 0;
+      const heard = u.speed > 0.5 ? H.heard[motionOf(u)] * this.hush : 0;
       // Smoke on call (release 2): nobody sees it through a screen standing between them (it may still be heard).
       const veiled = (e: LandUnit): boolean => this.smoke && this.screens.length > 0 && this.screened(e.x, e.y, u.x, u.y);
       // Closed up (LAND.closed), a tank block sees it only from nearer.
@@ -2922,6 +2928,11 @@ export class LandBattle implements BattleSim<LandUnit> {
       const by = this.units.find((e) => e.side !== u.side && fighting(e) && this.gap(u, e) <= Math.max(sees(e), heard) && (this.gap(u, e) <= heard || !veiled(e)));
       if (by) this.reveal(u, this.gap(u, by) <= sees(by) && !veiled(by) ? 'seen' : 'heard', by);
     }
+  }
+
+  /** Tells the battle how deep the snow lies on its field, 0 to 1 (snow.ts snowLying), before the clock runs (hush). */
+  snowOn(lying: number): void {
+    this.hush = this.hide && lying >= LAND.hide.snow.from ? LAND.hide.snow.heard : 1;
   }
 
   // ---- Sound ranging (release 2; Brian, 28 November 2026; LandBattle.ranging, rangedAt) ------------------------------
