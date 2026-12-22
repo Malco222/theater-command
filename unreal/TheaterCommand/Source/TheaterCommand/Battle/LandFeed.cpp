@@ -161,6 +161,13 @@ namespace LandFeed
 				Row.OrderIn = U["orderIn"].IsNumber() ? U["orderIn"].Num() : -1.0;
 				Row.Men = U["men"].Int(-1);
 				Row.bVague = U["vague"].Truth(false);
+				const Json& Ring = U["ring"];
+				if (Ring.IsArray() && Ring.Count() >= 3)
+				{
+					Row.RingX = Ring.Items[0].Num(0.0);
+					Row.RingY = Ring.Items[1].Num(0.0);
+					Row.RingR = std::max(0.0, Ring.Items[2].Num(0.0));
+				}
 				Row.bCutter = U["cutter"].Truth(false);
 				Row.Smoke = U["smoke"].Int(-1);
 				const Json& Waits = U["waits"];

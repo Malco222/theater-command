@@ -524,6 +524,13 @@ namespace
 		// flag is a line there). It is NOT looks only: it changes results. ON in release 2; -TheaterLandNoOwnKit turns it
 		// off for a run.)
 		{ TEXT("ownkit"), TEXT("Each army fights with its own kit"), TEXT("Each side's tanks, radios, field telephones, anti-tank weapons and hedge cutters come from its own research, never the battle's month, and every army waits alike for its orders, its telephone lines and its night patrols. Each nation still fields its own tanks of that year. Off: they go by the battle's month and the army's nation, as before. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoOwnKit"), false, TEXT("TheaterLandRuleOwnKit") },
+		// (Sound ranging, release 2: Brian, 28 November 2026, "approve all of these"; the design director's ruling DD-0236,
+		// form 1. Off, a battery that opens fire from cover is struck at half until the clock has run, whether it fires
+		// on or not. On, the clock runs only on its own fire: each round tightens the circle on his map and is worth more
+		// of the fire sent back, and a battery that falls silent in its cover keeps its secret (the rules' sim.ranging).
+		// One rule for both sides and every army. It is NOT looks only: it changes how long a silent battery is safe, so it
+		// waits for its paired measure, the Mac and Brian's eye. Off; -TheaterLandRuleSoundRanging turns it on for a run.)
+		{ TEXT("soundranging"), TEXT("Sound ranging"), TEXT("A battery that fires from cover gives itself away round by round: a circle on your map shows where it must be, and it closes as the guns go on firing. Fire at the circle counts for little at first and for more as it closes. A battery that falls silent stays hidden. The enemy listens for your guns the same way. Off: a battery is found by the clock, whether it fires on or not. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoSoundRanging"), false, TEXT("TheaterLandRuleSoundRanging") },
 		// (Sniper teams, release 2: Brian, 25 November 16:07Z, "should we add snipers? how would that impact the battle?",
 		// then "yes". The rules' LAND.snipers: each side's foot gives its army's share of its power to a few sniper teams,
 		// so the card's odds stand; they change how a battle goes, so this row waits for the design director's ruling and

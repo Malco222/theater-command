@@ -1190,6 +1190,28 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		const FLinearColor Ink = R.bChosen ? BrightBrass * FLinearColor(1.0f, 1.0f, 1.0f, R.Kind == 0 ? 0.95f : 0.7f) : Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.45f);
 		Lines(Points, Ink, R.bChosen && R.Kind == 0 ? 2.0f : 1.5f, 1);
 	}
+	// ---- Sound ranging (release 2, the rules' soundranging): the circle an enemy battery is known to stand in, in the
+	// enemy's red, closing as it fires, a ring going out from its middle at each shot; and round one of his own in hand,
+	// in brass, the circle the enemy has of it. ----
+	for (const FLandGeneralShown::RangeRing& R : G.Ranges)
+	{
+		auto Draw = [&](const std::vector<std::vector<std::pair<double, double>>>& Strokes, const FLinearColor& Ink, float Thick)
+		{
+			for (const std::vector<std::pair<double, double>>& Stroke : Strokes)
+			{
+				TArray<FVector2D> Points;
+				Points.Reserve(static_cast<int32>(Stroke.size()));
+				for (const std::pair<double, double>& P : Stroke)
+				{
+					Points.Add(Local(P.first, P.second));
+				}
+				Lines(Points, Ink, Thick, 1);
+			}
+		};
+		const FLinearColor Ink = R.bMine ? BrightBrass : Alarm;
+		Draw(R.Circle, Ink * FLinearColor(1.0f, 1.0f, 1.0f, R.bMine ? 0.8f : 0.95f), 2.5f + 1.5f * static_cast<float>(R.Beat));
+		Draw(R.Ripple, Ink * FLinearColor(1.0f, 1.0f, 1.0f, 0.7f * static_cast<float>(R.Beat)), 2.0f);
+	}
 	// (the mark's own lines, drawn under the views' chips at the top right further down: worked out here, so that a
 	// ring's word is not written under them. What a ring is, by the rules' kinds; how far off men lying in wait open
 	// fire, which is mostly farther than they are seen; who does not wait at all (guns, tanks and the mortar team,
@@ -1327,6 +1349,13 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		{
 			OwnerOf(*T, OwnerWords, OwnerPaper, OwnerInk, Air);
 			StateOf(*T, StateWords, StatePaper, StateInk);
+		}
+		else if (T->bRanged)
+		{
+			// (sound ranging: how near its own fire has placed it, to the ten metres)
+			StateWords = FString::Printf(TEXT("WITHIN %d M"), FMath::RoundToInt32(T->RingR / 10.0) * 10);
+			StatePaper = Slate;
+			StateInk = Cream;
 		}
 		else if (T->bVague && T->bKnown)
 		{
@@ -1931,6 +1960,14 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			{
 				Said.Add(Kind.IsEmpty() ? FString::Printf(TEXT("About %s men."), *Many) : Kind + FString::Printf(TEXT("about %s men."), *Many));
 			}
+		}
+		// (sound ranging: what its fire has given away so far, the enemy's and his own)
+		if (Over->RingR > 0.0)
+		{
+			const int32 Within = FMath::RoundToInt32(Over->RingR / 10.0) * 10;
+			Said.Add(Over->bMine ? FString::Printf(TEXT("Its fire has told the enemy where it is to within %d m."), Within)
+				: FString::Printf(TEXT("Its fire has told us where it is to within %d m."), Within));
+			Said.Add(TEXT("Each round it fires tightens the circle."));
 		}
 		// (his unit, once the battle runs: what it is doing now, the card's words as a sentence)
 		if (Over->bMine && !Clip.Deploying())

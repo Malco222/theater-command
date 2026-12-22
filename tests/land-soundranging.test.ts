@@ -3,6 +3,8 @@
 // located by its own fire: 25 seconds of it, its circle closing from 300 m to 60 m and the fire back at it rising from a
 // half to the whole by the same one function; silent under cover it keeps what is left of its circle; an enemy within its
 // sight locates it at once. Off, every battle is as before.
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LAND, LandBattle, sampleTicket, withTeams } from '../src/battle/land';
 import { landUnitOut, livePiece } from '../src/battle/land/live';
@@ -213,5 +215,19 @@ describe('the switch', () => {
     expect(news(b).some((e) => e.what === 'land:located')).toBe(false);
     run(b, L.secs - 9);
     expect(g.unloc).toBeUndefined();
+  });
+});
+
+// ---- The 3D game's side (Unreal-only files, read as text: they cannot be built here; what they show is checked by
+// Tools/land_live/ranging.sh) ----
+
+describe("the 3D game's side", () => {
+  const src = (f: string): string => readFileSync(`unreal/TheaterCommand/Source/TheaterCommand/${f}`, 'utf8');
+  it('one row on the Battle rules card, off there and off on the ship list, and passed by the bridge to the rules', () => {
+    expect(src('Battle/LandLive.cpp')).toMatch(/\{ TEXT\("soundranging"\), TEXT\("Sound ranging"\), TEXT\("[^"]+ Off: [^"]+"\), TEXT\("TheaterLandNoSoundRanging"\), false, TEXT\("TheaterLandRuleSoundRanging"\) \}/);
+    expect(src('Release2Ship.cpp')).toMatch(/\{ TEXT\("soundranging"\), EKind::LandRule, TEXT\(""\), TEXT\(""\), TEXT\("soundranging"\), false, /);
+    const bridge = readFileSync('unreal/TheaterCommand/Rules/land-bridge.ts', 'utf8');
+    expect(bridge).toContain('soundranging: opts?.soundranging === true');
+    expect(bridge).toContain('soundranging: o.soundranging === true');
   });
 });

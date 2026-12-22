@@ -255,6 +255,7 @@ void ALandBattle::ShowGeneral()
 	G.Comers.clear();
 	G.Sights.clear();
 	G.SightWords.clear();
+	G.Ranges.clear();
 	G.bSights = false;
 	if (!G.bOn)
 	{
@@ -267,7 +268,8 @@ void ALandBattle::ShowGeneral()
 	G.FoeHidden.clear();
 	for (const LandCommand::Tag& T : G.Clipboard.Tags())
 	{
-		if (!T.bMine && T.bHidden && T.Says != LandCommand::Chip::Gone)
+		// (sound ranging: and a battery he knows only by its circle, whose men and guns are not his to see yet)
+		if (!T.bMine && (T.bHidden || T.bRanged) && T.Says != LandCommand::Chip::Gone)
 		{
 			G.FoeHidden.push_back(T.Block);
 		}
@@ -383,6 +385,62 @@ void ALandBattle::ShowGeneral()
 			}
 		}
 	}
+	// Sound ranging (release 2, the rules' soundranging): the circle each enemy battery he is ranging stands in, and that of
+	// one of his own in hand as the enemy has it; a ring goes out from an enemy's middle at each shot it fires. With the
+	// rule off no block has a circle and this draws nothing.
+	for (const LandCommand::Tag& T : Tags)
+	{
+		if (T.RingR <= 0.0 || T.Says == LandCommand::Chip::Gone || (T.bMine && !T.bChosen))
+		{
+			continue;
+		}
+		FLandGeneralShown::RangeRing Ring;
+		Ring.Block = T.Block;
+		Ring.bMine = T.bMine;
+		auto Round = [this, &T, &OnView](double Reach, std::vector<std::vector<std::pair<double, double>>>& Into)
+		{
+			const int32 Around = 64;
+			std::vector<std::pair<double, double>> Stroke;
+			bool bSeen = false;
+			FVector2D Was(0.0, 0.0);
+			auto Flush = [&Into, &Stroke, &bSeen]()
+			{
+				if (Stroke.size() >= 2 && bSeen)
+				{
+					Into.push_back(Stroke);
+				}
+				Stroke.clear();
+				bSeen = false;
+			};
+			for (int32 K = 0; K <= Around; ++K)
+			{
+				const double Turn = 2.0 * UE_DOUBLE_PI * K / Around;
+				FVector2D P(0.0, 0.0);
+				if (!PixelOf(T.RingX + Reach * FMath::Sin(Turn), T.RingY + Reach * FMath::Cos(Turn), 0.6, P))
+				{
+					Flush();
+					continue;
+				}
+				// (judged by the stretch, as the spotter's rings are)
+				bSeen = bSeen || (!Stroke.empty() && OnView(P, FVector2D::Distance(Was, P)));
+				Stroke.push_back({ P.X, P.Y });
+				Was = P;
+			}
+			Flush();
+		};
+		Round(T.RingR, Ring.Circle);
+		const auto Heard = G.RangeHeard.find(T.Block);
+		const double Age = Heard != G.RangeHeard.end() ? S.Real - Heard->second : 10.0;
+		if (!T.bMine && Age >= 0.0 && Age < 0.9)
+		{
+			Ring.Beat = 1.0 - Age / 0.9;
+			Round(FMath::Max(2.0, T.RingR * Age / 0.9), Ring.Ripple);
+		}
+		if (!Ring.Circle.empty())
+		{
+			G.Ranges.push_back(std::move(Ring));
+		}
+	}
 	for (const LandCommand::Tag& T : Tags)
 	{
 		// (gone; or the enemy's, hidden in woods and not yet found: nothing of it shows)
@@ -415,7 +473,8 @@ void ALandBattle::ShowGeneral()
 					M.Corners[K * 2 + 1] = P.Y;
 				}
 			}
-			if (G.PrintInk > 0.01 && T.bKnown && T.W > 1.0 && T.D > 1.0)
+			// (sound ranging: not a battery's he knows only by its circle: the circle is its ground)
+			if (G.PrintInk > 0.01 && T.bKnown && !T.bRanged && T.W > 1.0 && T.D > 1.0)
 			{
 				// (its real frontage and depth on the ground, across its facing and along it)
 				const double Sn = FMath::Sin(T.Face), Cs = FMath::Cos(T.Face);

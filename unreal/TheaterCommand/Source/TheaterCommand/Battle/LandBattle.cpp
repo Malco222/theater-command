@@ -2069,6 +2069,24 @@ bool ALandBattle::Open()
 	UE_LOG(LogTheater, Log, TEXT("Land battle sound, snow: %s; snow lying %.2f on this field (deadens from %.2f)"),
 		!S.Mix.bSnow ? TEXT("off (-TheaterLandSoundSnow)") : S.Mix.SnowDeadens() ? TEXT("ON and this field deadened: rifles and machine guns carry a share as far (-TheaterLandSoundSnow, release 2, on trial)") : TEXT("ON, but this field does not lie under deep snow: every distance as before (-TheaterLandSoundSnow, release 2, on trial)"),
 		FieldPtr->SnowLying(), S.Mix.SnowLyingFrom());
+	// Sound ranging (release 2, the rules' soundranging; Brian, 28 November 2026): a battery he knows only by its circle
+	// flashes and smokes for nobody, and is heard, and struck, at its circle. With the rule off no block has one.
+	PlayWorld.Veiled = [Watched = TWeakPtr<FLandBattleState>(State)](int Block, double& OutDx, double& OutDy)
+	{
+		const TSharedPtr<FLandBattleState> Pinned = Watched.Pin();
+		if (!Pinned.IsValid() || !Pinned->General.bOn)
+		{
+			return false;
+		}
+		const LandCommand::Tag* T = Pinned->General.Clipboard.TagOf(Block);
+		if (!T || (T->VeilX == 0.0 && T->VeilY == 0.0))
+		{
+			return false;
+		}
+		OutDx = T->VeilX;
+		OutDy = T->VeilY;
+		return true;
+	};
 	S.Play.Begin(Rec, PlayWorld);
 	MakeRiders();
 	SeatLight(0);
@@ -10789,6 +10807,11 @@ void ALandBattle::PlaySound(double RealDt)
 	for (const LandPlay::Noise& N : S.Noises)
 	{
 		S.Mix.Hear(N, S.Real, S.Battle, SoundPace, Ear, S.Takes);
+		// (sound ranging: its circle beats at each shot)
+		if (N.Veiled >= 0)
+		{
+			S.General.RangeHeard[N.Veiled] = S.Real;
+		}
 	}
 	// The beds by how much of the battle is fighting round the ear, and the ground the ear stands on.
 	int32 Fighting = 0, Blocks = 0;

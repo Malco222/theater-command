@@ -105,7 +105,7 @@ else
   fi
   grep -qF "inf: 'foot', mtn: 'foot', cav: 'foot', eng: 'foot', mot: 'wheels', arm: 'tracks', art: 'guns'" "$RULES" || { echo "FAULT: rules.ts MOTION no longer sorts the kinds as the spotter's rings name them (on foot; guns and teams; tanks and motorised)"; STATUS=1; }
   grep -qF "this.gap(u, e) <= sight))) delete u.unloc" "$SIM" || { echo "FAULT: sim.ts spotHidden() no longer locates a block found by its fire once an enemy is within its sight (the spotter's mark's line on one that has fired)"; STATUS=1; }
-  grep -qF "if (vague) p *= LAND.hide.locate.fire;" "$SIM" || { echo "FAULT: sim.ts no longer strikes a block found by its fire, not yet located, at the locate share (the spotter's mark's line on one that has fired)"; STATUS=1; }
+  grep -qF "if (vague) p *= t.ranged ? rangedAt(t.unloc! - this.t).share : LAND.hide.locate.fire;" "$SIM" || { echo "FAULT: sim.ts no longer strikes a block found by its fire, not yet located, at the locate share (the spotter's mark's line on one that has fired)"; STATUS=1; }
   # (Sniper teams, release 2, behind their own switch: a sniper team is a gun block, team 'snp', that moves and is seen
   # as men on foot (motionOf), and a tank block a sniper has made close up (closedTo, LAND.closed) sees a hidden block
   # from nearer for a while. Neither touches any other block: motionOf is MOTION by kind for every block but a sniper

@@ -62,6 +62,11 @@ namespace LandPlay
 		 * so her burst is heard on her own gun's row (land.teamMg, through Noise.Mount). Empty, or this unset: her army's
 		 * row, as before. */
 		std::function<std::string(int Track)> TeamGunFile;
+		/** Sound ranging (release 2, the rules' soundranging): whether block Block is an enemy battery the player knows only by
+		 * the circle its fire has given away, and how far the circle's middle lies from it (Dx, Dy, metres). Its flash and
+		 * smoke are not drawn, its report is heard from the circle, and what lands on it bursts there, so nothing seen or
+		 * heard tells its place. False, or this unset: as before. */
+		std::function<bool(int Block, double& OutDx, double& OutDy)> Veiled;
 	};
 
 	/** One thing for the effects kit (BattleEffects), at battle time T. */
@@ -135,6 +140,9 @@ namespace LandPlay
 		 * sound of a round striking near the ear and of a shell heard coming in. */
 		bool bMiss = false;
 		double LandsAt = -1.0;
+		/** Sound ranging (release 2): a shot by a battery he knows only by its circle (World::Veiled): its block, for the
+		 * circle's beat; -1 any other. */
+		int Veiled = -1;
 	};
 
 	/** A man falling or a vehicle knocked out, for the scene's other cores and the camera. */
@@ -227,6 +235,9 @@ namespace LandPlay
 	private:
 		/** Where a round lands: on the ground at x, y; on a vehicle's skin where the rules name the face. */
 		Vec LandingOf(const LandFeed::Round& R, int Target, Vec& OutNormal) const;
+		/** Sound ranging: a place at block Block as the player may know it: moved by its circle's offset where he knows it
+		 * only by its circle (World::Veiled), else as it is. */
+		Vec VeilOf(int Block, const Vec& At, bool* OutVeiled = nullptr) const;
 		void Fire(const LandFeed::Round& R, int Index, std::vector<Effect>& OutFx, std::vector<Noise>& OutNoise);
 		void Land(const LandFeed::Round& R, int Index, std::vector<Effect>& OutFx, std::vector<Noise>& OutNoise);
 		void Blast(const LandFeed::Event& E, int Round, std::vector<Effect>& OutFx, std::vector<Noise>& OutNoise);

@@ -159,7 +159,7 @@ namespace LandScript
 		double Nearest = 1e300;
 		for (const LandCommand::Tag& T : G.Tags())
 		{
-			if (T.bMine || !T.bKnown || T.bHidden || T.bVague || !Standing(T)) continue;
+			if (T.bMine || !T.bKnown || T.bHidden || T.bVague || T.bRanged || !Standing(T)) continue;
 			const double Far = std::hypot(T.X - X, T.Y - Y);
 			if (Far < Nearest)
 			{

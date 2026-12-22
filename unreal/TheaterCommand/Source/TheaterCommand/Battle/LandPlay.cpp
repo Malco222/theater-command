@@ -452,7 +452,7 @@ namespace LandPlay
 			Noise N;
 			N.T = F.T;
 			N.Kind = F.bVehicle ? NoiseKind::KnockedOut : NoiseKind::Fall;
-			N.At = L.At + Vec(0.0, 0.0, F.bVehicle ? 1.5 : 0.3);
+			N.At = VeilOf(Tr.Block, L.At) + Vec(0.0, 0.0, F.bVehicle ? 1.5 : 0.3);
 			N.Track = F.Track;
 			const LandFeed::Block* B = Rec->BlockOf(Tr.Block);
 			N.Army = B ? B->Army : std::string();
@@ -461,6 +461,15 @@ namespace LandPlay
 			OutNoise.push_back(N);
 			++NextFall;
 		}
+	}
+
+	Vec Replay::VeilOf(int Block, const Vec& At, bool* OutVeiled) const
+	{
+		double Dx = 0.0, Dy = 0.0;
+		if (Block < 0 || !Here.Veiled || !Here.Veiled(Block, Dx, Dy)) return At;
+		if (OutVeiled) *OutVeiled = true;
+		// (as high over the ground there as it was over its own)
+		return Vec(At.X + Dx, At.Y + Dy, At.Z - HeightAt(At.X, At.Y) + HeightAt(At.X + Dx, At.Y + Dy));
 	}
 
 	void Replay::Fire(const Round& R, int Index, std::vector<Effect>& OutFx, std::vector<Noise>& OutNoise)
@@ -494,6 +503,11 @@ namespace LandPlay
 		N.Role = Role;
 		N.bSniper = R.bSn;
 		N.bHidden = R.bSn && R.bHd;
+		// (sound ranging: a battery he knows only by its circle: nothing of the shot is seen, and it is heard from the
+		// circle)
+		bool bVeiled = false;
+		N.At = N.From = VeilOf(R.By, At, &bVeiled);
+		if (bVeiled) N.Veiled = R.By;
 		// (the same gun the muzzle was put on: TankMg rolls the same for the same round)
 		if (R.W == "mg" && Role == "tank") N.Mount = TankMg(S, R.T, R.N, To, R.G);
 		else if (R.W == "mg" && Role == "hmg" && Here.TeamGunFile && S >= 0) N.Mount = Here.TeamGunFile(S);
@@ -536,8 +550,8 @@ namespace LandPlay
 				N.Rounds = Sh.Rounds;
 				N.PerSecond = Sh.PerSecond;
 			}
-			if (S >= 0) OutFx.push_back(M);
-			OutFx.push_back(Sh);
+			if (S >= 0 && !bVeiled) OutFx.push_back(M);
+			if (!bVeiled) OutFx.push_back(Sh);
 		}
 		else if (R.W == "grenade")
 		{
@@ -547,7 +561,7 @@ namespace LandPlay
 		{
 			M.Name = R.W == "tank" ? "tank_gun" : R.W == "at" ? "at_gun" : R.W == "gun" ? "howitzer" : R.W == "mortar" || R.W == "smoke" ? "mortar" : "rifle";
 			if (!Look.empty()) M.Name += ":" + Look; // (Effects (R2): a muzzle brake's side jets, "tank_gun:brake")
-			if (S >= 0) OutFx.push_back(M);
+			if (S >= 0 && !bVeiled) OutFx.push_back(M);
 		}
 		OutNoise.push_back(N);
 	}
@@ -562,7 +576,7 @@ namespace LandPlay
 		const LandFeed::Block* By = R.By >= 0 ? Rec->BlockOf(R.By) : nullptr;
 		const LandFeed::Block* On = R.On >= 0 ? Rec->BlockOf(R.On) : nullptr;
 		Vec Normal;
-		const Vec At = LandingOf(R, Target, Normal);
+		const Vec At = VeilOf(R.On, LandingOf(R, Target, Normal));
 		const std::string Ground = GroundAt(At.X, At.Y);
 		const bool bOnVehicle = Target >= 0 && Rec->Tracks[static_cast<size_t>(Target)].IsVehicle() && R.R != Result::Miss;
 		// Which way it came: from its muzzle (the shooter where he stood when he fired).
@@ -687,8 +701,13 @@ namespace LandPlay
 			const Round& R = Rec->Rounds[static_cast<size_t>(RoundIndex)];
 			Target = TargetTrack[static_cast<size_t>(RoundIndex)];
 			if (E.bArmour && Target >= 0) At = LandingOf(R, Target, Normal);
+			At = VeilOf(R.On, At);
 		}
-		else ++Alone;
+		else
+		{
+			++Alone;
+			At = VeilOf(E.On, At);
+		}
 		Effect F;
 		F.T = E.T;
 		F.Kind = FxKind::Shell;
