@@ -3922,12 +3922,13 @@ void ALandBattle::MakeMen()
 		}
 		auto One = std::make_shared<LandMen::Soldier>();
 		std::string Error;
-		if (!One->Load(LandParts::Narrow(Text), Error, bWornMen))
+		const bool bRead = One->Load(LandParts::Narrow(Text), Error, bWornMen);
+		Crouching += bRead && bCrouch && LandMen::CrouchLow(*One) ? 1 : 0;
+		if (!bRead)
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Land battle: soldier_%s.json: %s"), *Army, *LandParts::Wide(Error));
 			continue;
 		}
-		Crouching += bCrouch && LandMen::CrouchLow(*One) ? 1 : 0;
 		Crowd->AddSoldier(LandParts::Narrow(Army), One);
 		++Files;
 	}
