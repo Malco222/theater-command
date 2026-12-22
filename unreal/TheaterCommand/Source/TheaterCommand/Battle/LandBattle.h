@@ -212,6 +212,15 @@ private:
 	 * without it, and then the shrubs and trees carry their solid sprigs instead. */
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> LeafInk;
+	/** The same for the trees grown leaf by leaf (release 2's trial "leaftrees", LandTree; M_LandBoughs), and its copies
+	 * that sway with the lively trees' wood and the palms' (as LivelyLeafInk and PalmLeafInk); none without the material
+	 * or the word, and the trees are then the ones before. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> BoughInk;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> LivelyBoughInk;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> PalmBoughInk;
 	/** The corn's stalks near a low lens (M_LandStalks: lit as foliage, faded in past the lens and out where the bundles
 	 * take over; build_content.py); none without it, and then the corn keeps its bundles to the lens. */
 	UPROPERTY()

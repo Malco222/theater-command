@@ -1055,7 +1055,11 @@ int main(int Argc, char** Argv)
 		std::printf("    %-9s %6zu   %5zu / %4zu tris, far from %3.0f m, %.1f m high, %.1f m round%s\n", BaseNames[B], G.Instances(static_cast<LandField::Base>(B)).size(), Bm.Near.Tris(), Bm.Far.Tris(), Bm.FarFrom,
 		            Bm.Height, Bm.Radius, Bm.Cards.Empty() ? "" : (", leaves on " + std::to_string(Bm.Cards.Tris() / 2) + " cards (or " + std::to_string(Bm.Sprigs.Tris()) + " tris of sprigs)").c_str());
 		// (a leaf card mesh carries its picture's place at every point; no other mesh has any)
-		if (!(Bm.Cards.Uvs.size() == 2 * Bm.Cards.Points() && Bm.Near.Uvs.empty() && Bm.Far.Uvs.empty() && Bm.Sprigs.Uvs.empty())) BadCards += std::string(" ") + BaseNames[B];
+		// (nor its further levels, but the cards of a tree grown leaf by leaf, on trial "leaftrees")
+		bool bUvs = Bm.Near.Uvs.empty() && Bm.Far.Uvs.empty() && Bm.Sprigs.Uvs.empty() && Bm.Crown.Uvs.empty();
+		for (const LandField::Mesh* M : { &Bm.Cards, &Bm.FarCards, &Bm.CrownCards }) bUvs = bUvs && M->Uvs.size() == 2 * M->Points();
+		if (!Bm.bBoughs && !(Bm.FarCards.Empty() && Bm.Crown.Empty() && Bm.CrownCards.Empty())) bUvs = false;
+		if (!bUvs) BadCards += std::string(" ") + BaseNames[B];
 		if (!Bm.Cards.Empty()) ++Carded;
 	}
 	// LAND_FIELD_DIGEST=1: a digest of everything laid (the tiles' three meshes, the ring, every base's levels, every
@@ -1081,6 +1085,8 @@ int main(int Argc, char** Argv)
 		{
 			const LandField::BaseMesh& Bm = G.BaseOf(static_cast<LandField::Base>(B));
 			for (const LandField::Mesh* M : { &Bm.Near, &Bm.Mid, &Bm.Far, &Bm.Cards, &Bm.Sprigs }) Bases = Of(Bases, *M);
+			if (Bm.bBoughs)
+				for (const LandField::Mesh* M : { &Bm.FarCards, &Bm.Crown, &Bm.CrownCards }) Bases = Of(Bases, *M);
 			for (const LandField::Placed& P : G.Instances(static_cast<LandField::Base>(B)))
 			{
 				const float Pose[6] = { P.X, P.Y, P.Z, P.Yaw, P.Scale, P.ScaleZ };
@@ -1343,7 +1349,7 @@ int main(int Argc, char** Argv)
 		{
 			const LandField::BaseMesh& Bm = G.BaseOf(B);
 			const LandField::Mesh& From = Bm.Far.Empty() ? Bm.Near : Bm.Far;
-			if (From.Empty()) continue;
+			if (From.Empty() || Bm.bBoughs) continue; // (one grown leaf by leaf has its own: the check after this)
 			const LandField::Mesh C = LandField::CrownOf(From);
 			++Crowns;
 			double High = 0.0, Wide = 0.0, Mid[3] = { 0, 0, 0 };
@@ -1380,7 +1386,42 @@ int main(int Argc, char** Argv)
 			if (C.Tris() < 30 || C.Tris() > 48 || !bInside || !bOut || !bDark) Bad += std::string(" ") + BaseNames[static_cast<int>(B)];
 		}
 		std::printf("  far crowns (GS9), triangles:%s\n", Line.c_str());
-		Check(Crowns > 0 && Bad.empty(), "the trees far off as crowns of 30 to 48 triangles, inside the tree, faces out, darker beneath", Bad.empty() ? Fmt("%.0f trees", Crowns) : "wrong:" + Bad);
+		Check((Crowns > 0 || F.LeafTrees()) && Bad.empty(), "the trees far off as crowns of 30 to 48 triangles, inside the tree, faces out, darker beneath", Bad.empty() ? Fmt("%.0f trees", Crowns) : "wrong:" + Bad);
+	}
+	// The trees and hedges grown leaf by leaf (LandTree; on trial "leaftrees"): every level wood and cut-out boughs, each
+	// lighter than the last and none heavier than the trees before them (near 2,900 triangles at most, far 460, the crown 60),
+	// its foot where it stands, its trunk in its place, nothing of it far outside its own size, and its levels as bright as
+	// one another, so that none is seen to change.
+	if (F.LeafTrees())
+	{
+		std::string Line, Bad;
+		int Grown = 0;
+		for (int B = 0; B < static_cast<int>(LandField::Base::Count); ++B)
+		{
+			const LandField::BaseMesh& Bm = G.BaseOf(static_cast<LandField::Base>(B));
+			if (!Bm.bBoughs) continue;
+			++Grown;
+			const size_t Near = Bm.Near.Tris() + Bm.Cards.Tris(), Far = Bm.Far.Tris() + Bm.FarCards.Tris(), Crown = Bm.Crown.Tris() + Bm.CrownCards.Tris();
+			Line += " " + Bm.Name + " " + std::to_string(Near) + "/" + std::to_string(Far) + "/" + std::to_string(Crown) + ";";
+			if (Near > 2900 || Far > 460 || Crown > 60 || (Far > 0 && Far >= Near) || (Crown > 0 && Crown >= Far)) Bad += " " + Bm.Name + " (triangles)";
+			double Mean[3] = { 0.0, 0.0, 0.0 };
+			const LandField::Mesh* const Leaves[3] = { &Bm.Cards, &Bm.FarCards, &Bm.CrownCards };
+			for (int L = 0; L < 3; ++L)
+			{
+				double Out = 0.0;
+				for (size_t K = 0; K < Leaves[L]->Points(); ++K)
+				{
+					const float* P = &Leaves[L]->Positions[K * 3];
+					Out = std::max({ Out, std::hypot(static_cast<double>(P[0]), static_cast<double>(P[1])) - 1.35 * Bm.Radius - 0.5, P[2] - 1.1 * Bm.Height - 0.8 });
+					const LandField::Rgb8& C = Leaves[L]->Colours[K];
+					Mean[L] += (0.3 * C.R + 0.59 * C.G + 0.11 * C.B) / static_cast<double>(Leaves[L]->Points());
+				}
+				if (Out > 0.0) Bad += " " + Bm.Name + Fmt(" (level %.0f, %.1f m outside)", L, Out);
+				if (L > 0 && Mean[L] > 0.0 && std::fabs(Mean[L] / Mean[0] - 1.0) > 0.12) Bad += " " + Bm.Name + Fmt(" (level %.0f, its leaves %.2f as bright)", L, Mean[L] / Mean[0]);
+			}
+		}
+		std::printf("  grown leaf by leaf (leaftrees), triangles near/far/crown:%s\n", Line.c_str());
+		Check(Grown >= 10 && Bad.empty(), "the trial \"leaftrees\": every level of a tree or a hedge wood and boughs, within budget, inside its size, as bright near and far", Bad.empty() ? Fmt("%.0f kinds", Grown) : "wrong:" + Bad);
 	}
 	Check(BadCards.empty() && Carded == 10, "the hedge shrubs and the trees have their leaf cards, each point its place on the leaves' picture, and no other mesh has any",
 	      Fmt("%.0f bases with cards", Carded) + (BadCards.empty() ? std::string() : ", wrong:" + BadCards));
