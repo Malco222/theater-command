@@ -3563,7 +3563,7 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
     value += months * divs * AIRWAR.line.value;
     const took = Math.min(months, held), left = Math.max(0, held - months);
     result = took >= 0.05
-      ? `The bombing took ${monthsWord(took)} off the fieldworks at ${placeName(r.name)}, which leaves ${left < 0.05 ? 'nothing of them' : `${monthsWord(left)} of work in them`}. The troops there dig them back a month at a time: attack while it lasts.`
+      ? `The bombing took ${monthsWord(took)} off the fieldworks at ${placeName(r.name)}, which leaves ${left < 0.05 ? 'nothing of them' : `${monthsWord(left)} of work in them`}. The troops there dig them back a month at a time, so an attack this month meets the least of them.`
       : 'Too few bombers got through to break up the works.';
   } else if (m === 'ground') {
     // A raid on troops: the army there is harried for a month, and goes into its next battle the weaker for it.
