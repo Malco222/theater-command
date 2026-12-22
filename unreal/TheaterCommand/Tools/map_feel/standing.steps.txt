@@ -67,3 +67,9 @@ press	BACK TO THE WAR
 # factory built, a town bombed) wears its numeral green with a small up mark, or red with a down mark; most do not move
 end-month
 look-at	Berlin far
+# 032-033: (the Mac's pictures of 22 December 2026) the two places where a town's tag lay across an airfield's badge:
+# Vienna, and Newcastle in Northumbria, close to. Must show: the airfield's badge whole, and the town's plate with its
+# tag beside or under it, neither over the other, no tag over a harbour's badge either. (The run of Tuesday 22 December
+# looked only at the Ruhr, where the two never met, so the mend of that day was not seen.)
+look-at	Vienna near
+look-at	Northumbria near
