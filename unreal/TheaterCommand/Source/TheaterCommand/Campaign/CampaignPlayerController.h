@@ -1460,6 +1460,12 @@ public:
 	FCardFix HomeRaiseFix(const FHomeRaise& Offer);
 	/** (tc.UI.BuildDoor, with tc.UI.CardWhy) A RAISE card's press at x2 or x3: the board's own order Count times, stopping at the first the rules refuse, the board laid out once, one notice of how many. */
 	void RaiseFromHomeTimes(const FString& Act, int32 Count);
+	/**
+	 * (tc.UI.BuildDoor; Brian, 16 December 2026: "also how do you build tanks and planes?") The staff note on tanks and
+	 * planes for his own country, put on the desk now: which town can build them, or what comes first. False where there
+	 * is nothing to say (the door off, a historical scenario, not his month).
+	 */
+	bool ShowArmsLesson();
 	// ---- (end release 2)
 	// ---- (release 2, tc.UI.SlimBar; Brian, 16 December 2026: "the UI bars are big and hard to see the map some times", "its still very big and cluttered")
 	/**
@@ -2523,6 +2529,15 @@ private:
 	FLessonDesk Lessons;
 	FLessonNote LessonNote, LessonGone, LessonLaid;
 	bool bLessonNote = false;
+	// ---- (release 2, tc.UI.BuildDoor) the note on tanks and planes: the game's own, on the desk where the rules have none
+	FLessonNote ArmsNote;
+	bool bArmsNote = false;
+	FString ArmsTold; // (kept with the options) the countries it has been told for: "SWE GER"
+	int32 ArmsTriedTurn = INDEX_NONE;
+	FString ArmsHeading() const;
+	FString ArmsLesson(bool bWhole);
+	void OfferArmsLesson();
+	// ---- (end release 2)
 	bool bLessonLaid = false;
 	int32 LessonArrival = 0;
 	double LessonCameAt = 0.0, LessonGoneAt = -1.0, LessonStampAt = -1.0, LessonStampUntil = 0.0;
