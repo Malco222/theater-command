@@ -74,9 +74,10 @@ export function rubberSeen(g: Game, nat: string): Map<number, number> {
  * the real defenders and the dummy army together, so they are multiplied by this. 1 with no dummy army there; 0 where
  * nobody real stands with it.
  */
-export function realShare(g: Game, defenders: Corps[], rubber: number): number {
+export function realShare(g: Game, defenders: Corps[], rubber: number, reckoned?: number): number {
   if (!(rubber > 0)) return 1;
-  const real = defenders.reduce((s, u) => s + atkPower(g, u), 0);
+  // (The enemy under your fog, release 2: `reckoned` is the real defenders as the staff itself reads them, ai.ts seenAtk.)
+  const real = reckoned ?? defenders.reduce((s, u) => s + atkPower(g, u), 0);
   return real > 0 ? real / (real + rubber) : 0;
 }
 

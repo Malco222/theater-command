@@ -122,6 +122,6 @@ scroll-to	The enemy prepares
 # 043: the fifth, ON: The enemy retools (between them: The enemy's spies serve his general, The enemy's dummy armies,
 # The enemy checks your dummy armies)
 scroll-to	The enemy retools
-# 044: the last of them, ON: Countries take their chance (above it: The enemy under your fog, which says that for now
-# it covers armies and landings)
+# 044: the last of them, ON: Countries take their chance (above it: The enemy under your fog and, from the update
+# that carries the sea, air and spies fog, Scout before you raid)
 scroll-to	Countries take their chance

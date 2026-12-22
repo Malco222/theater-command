@@ -11,10 +11,12 @@ import { INTEL, SIGHT, armyKnown, corpsKnown, divisionsBand, identify, oddsBand,
 import { allied, assess, atWar, createGame, declareWar, fieldArmy, hostileUnits } from '../src/campaign/game';
 import { oddsAs } from '../src/campaign/ai';
 import { STRENGTH, reckon } from '../src/campaign/ashore';
+import { SIZE_SMALL, fleetFound } from '../src/campaign/carriers';
+import { atSea, fleetPower, fleetReach, fleetReckoned, fleetSpotted, fleetsOf, navalAI, seaReckoned, seaSide, surfaceShips } from '../src/campaign/navy';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { characterOf, fronts, startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
-import type { Corps, FoeAgent, Game, Region } from '../src/campaign/types';
+import type { Corps, FoeAgent, Fleet, Game, Region } from '../src/campaign/types';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
@@ -294,5 +296,87 @@ describe('a landing', () => {
     expect(Math.min(...home)).toBeGreaterThan(Math.min(...far));
     expect(Math.min(...home) / Math.min(...far)).toBeCloseTo(U.home / U.far, 6);
     expect(spread.get(g.nations.UK.capital) ?? 0).toBeGreaterThan(Math.max(...home.filter((d) => Math.abs(d - Math.min(...home)) < 1e-9)));
+  });
+});
+
+describe('at sea', () => {
+  /** Every sea where Germany's side would have this French fleet, put to sea there, known this well. */
+  const hides = (g: Game, f: Fleet, known: 'none' | 'report'): number[] => {
+    const was = { zone: f.zone, stance: f.stance }, out: number[] = [];
+    f.stance = 'patrol';
+    for (const z of g.seas) { f.zone = z.id; if (fleetFound(g, f, 'GER') === known) out.push(z.id); }
+    f.zone = was.zone; f.stance = was.stance;
+    return out;
+  };
+  /** A French fleet of surface ships put to sea where Germany's side knows it this well. */
+  const french = (g: Game, known: 'none' | 'report'): Fleet => {
+    for (const f of fleetsOf(g, 'FRA').filter((x) => surfaceShips(x) > 0)) for (const z of hides(g, f, known)) { f.zone = z; f.stance = 'patrol'; return f; }
+    throw new Error(`no sea where Germany has a French fleet '${known}'`);
+  };
+  const orders = (g: Game): string => { navalAI(g, 'GER'); return fleetsOf(g, 'GER').map((f) => `${f.id}:${f.stance}:${f.zone}`).join('|'); };
+
+  it('off, an admiral weighs every enemy fleet and every sea as it is', () => {
+    const g = opened(false);
+    french(g, 'none');
+    for (const f of g.fleets) { expect(fleetReckoned(g, f, 'GER')).toBe(fleetPower(g, f)); expect(fleetSpotted(g, f, 'GER')).toBe(true); }
+    for (const z of g.seas) expect(seaReckoned(g, z.id, 'GER')).toEqual(seaSide(g, z.id, 'GER', true));
+  });
+
+  it('a fleet nobody has found is not there as far as he knows, and moves none of his ships', () => {
+    const g = opened();
+    const f = french(g, 'none');
+    expect(fleetSpotted(g, f, 'GER')).toBe(false);
+    expect(fleetReckoned(g, f, 'GER')).toBe(0);
+    expect(seaReckoned(g, f.zone, 'GER').ships).toBeLessThan(seaSide(g, f.zone, 'GER', true).ships);
+  });
+
+  it('he sends no ship after a fleet nobody has found, where an admiral who sees the true map would', () => {
+    // French destroyers alone in a sea beside the beat of the German Baltic fleet, which is tied to no station here.
+    const at = (on: boolean, z: number | null): Game => {
+      const g = opened(on);
+      for (const f of fleetsOf(g, 'GER')) f.tied = false;
+      const f = fleetsOf(g, 'FRA').find((x) => surfaceShips(x) > 0)!;
+      f.ships = { bb: 0, cv: 0, ca: 0, dd: z === null ? 0 : 12, ss: 0 };
+      if (z !== null) { f.zone = z; f.stance = 'patrol'; }
+      return g;
+    };
+    const base = opened();
+    const small = fleetsOf(base, 'FRA').find((x) => surfaceShips(x) > 0)!;
+    small.ships = { bb: 0, cv: 0, ca: 0, dd: 12, ss: 0 };
+    const beats = new Set(fleetsOf(base, 'GER').filter((f) => f.duty === 'patrol').flatMap((f) => base.seas[f.station].adj));
+    const seas = hides(base, small, 'none').filter((z) => beats.has(z));
+    const drawn = seas.filter((z) => orders(at(false, z)) !== orders(at(false, null)));
+    expect(drawn.length).toBeGreaterThan(0);
+    const quiet = orders(at(true, null));
+    for (const z of drawn) expect(orders(at(true, z))).toBe(quiet);
+  });
+
+  it('a fleet he has only a report of he takes for what the player\'s word for it says, however strong or worn it is', () => {
+    const g = opened();
+    const f = french(g, 'report');
+    f.ships = { bb: 0, cv: 0, ca: 2, dd: 8, ss: 0 };
+    const small = fleetReckoned(g, f, 'GER');
+    expect(small).toBeGreaterThan(0);
+    // The same word for up to 'a small fleet', and neither its readiness nor its admiral shows.
+    const ready = f.ready;
+    f.ready = 0.3;
+    expect(fleetReckoned(g, f, 'GER')).toBeCloseTo(small, 9);
+    f.ready = ready;
+    f.ships.dd = SIZE_SMALL - 2;
+    expect(fleetFound(g, f, 'GER')).toBe('report');
+    expect(fleetReckoned(g, f, 'GER') / small).toBeGreaterThan(0.8);
+    expect(fleetReckoned(g, f, 'GER') / small).toBeLessThan(1.2);
+    f.ships.dd = SIZE_SMALL + 10;
+    expect(fleetReckoned(g, f, 'GER')).toBeGreaterThan(2 * small);
+  });
+
+  it('a fleet his side was in contact with this month he weighs as it is, and so does his ally', () => {
+    const g = opened();
+    const f = french(g, 'none');
+    f.seen = { ...(f.seen ?? {}), GER: g.turn };
+    expect(fleetReckoned(g, f, 'GER')).toBe(fleetPower(g, f));
+    // The player's own country never reads through this, whoever gives its fleets their orders.
+    const g2 = g.fleets.find((x) => x.nat === 'GER' && atSea(x) && surfaceShips(x) > 0) ?? g.fleets.find((x) => x.nat === 'GER')!;
+    expect(fleetReckoned(g, g2, 'FRA')).toBe(fleetPower(g, g2));
   });
 });
