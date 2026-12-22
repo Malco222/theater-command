@@ -1732,6 +1732,9 @@ struct FAttackPreview
 	// (Version 63) The chance in words (a best guess with its limits where the band is too wide to plan on), what the
 	// fight is likely to cost each side in men either way, and how the card opened: the corps it counts, a sentence
 	// where the staff brought in more than were picked, and the corps that were picked.
+	// (Release 2, the intelligence report) The whole odds line, where it turns on a report nobody has checked: the chance if
+	// the report is true and the chance if it is false. Empty on every other card.
+	FString OddsSaid;
 	FString VerdictTone, VerdictWord; // (rules 84.1) the staff's verdict in the rules' own word, and how it reads: "win", "" or "loss"
 	FString ChanceWords;
 	TArray<FString> Cost;
