@@ -632,7 +632,10 @@ export function deliverCivic(g: Game, nat: string, b: Build): string | null {
   if (rubble > 0) { if (rubble <= 1) delete g.flags[rubbleKey(l.id, r.id)]; else g.flags[rubbleKey(l.id, r.id)] = rubble - 1; }
   // (Town titles) The level that earns the town its title says so.
   const title = titlesOn(g) && lv === CIVIC.titles.level && titleOf(l.id) ? ` ${townName(r)} is now a ${titleOf(l.id).toLowerCase()}.` : '';
-  return `The ${l.levels[lv - 1].toLowerCase()} at ${townName(r)} is ${rubble > 0 ? 'rebuilt' : 'finished'}.${title}`;
+  // (The campaign playtest of 22 December 2026: "The cooperative farms at Craiova is finished." A name in the plural takes
+  // "are": the cooperative farms, the granaries, the food works, the barracks.)
+  const what = l.levels[lv - 1].toLowerCase();
+  return `The ${what} at ${townName(r)} ${what.endsWith('s') ? 'are' : 'is'} ${rubble > 0 ? 'rebuilt' : 'finished'}.${title}`;
 }
 
 // ---- What the buildings are worth ---------------------------------------------------------------------

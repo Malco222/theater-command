@@ -479,7 +479,7 @@ export function whyNoSize(g: Game, nat: string, kind: Kind, divs: number, region
   const t = sizeTerms(g, nat, kind, divs)!;
   const cost = handDownPrice(g, nat, kind, region, t.cost);
   if (g.nations[nat].pp < cost) return `A corps of ${divs} division${divs === 1 ? '' : 's'} costs ${money(cost)}; the treasury has ${money(g.nations[nat].pp)}.`;
-  if (menLeft(g, nat) < divs - 1e-9) return `The reserve of men cannot fill ${divs} divisions.`;
+  if (menLeft(g, nat) < divs - 1e-9) return `The reserve of men cannot fill ${divs} division${divs === 1 ? '' : 's'}.`;
   return null;
 }
 
