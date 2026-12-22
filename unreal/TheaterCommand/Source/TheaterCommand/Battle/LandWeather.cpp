@@ -97,9 +97,12 @@ namespace LandWeather
 			const double From = Num(Numbers, "pick.snow.from_cover", 0.88), Full = Num(Numbers, "pick.snow.full_cover", 1.0);
 			if (A.bDeck && Cover >= From)
 			{
-				W.Kind = WeatherFall::Kind::Snow;
+				// (the campaign's weather zones are wide: the Danube's holds Crete, the Middle East's holds Baghdad. Where the
+				// country itself holds no snow, LandScape's SnowOf, it rains: never snow falling on bare warm ground)
+				const bool bBare = A.SnowLying <= 0.0;
+				W.Kind = bBare ? WeatherFall::Kind::Rain : WeatherFall::Kind::Snow;
 				W.Strength = Num(Numbers, "pick.snow.least", 0.35) + (1.0 - Num(Numbers, "pick.snow.least", 0.35)) * Ease(From, Full, Cover);
-				W.Why = Fmt("the snow months under a deck of %.2f: snow falls", Cover);
+				W.Why = Fmt(bBare ? "the snow months under a deck of %.2f, in a country that holds no snow: rain falls" : "the snow months under a deck of %.2f: snow falls", Cover);
 			}
 			else
 			{
@@ -198,6 +201,8 @@ namespace LandWeather
 
 	double RainOnField(const Asked& A, const Book& Numbers)
 	{
+		// (asked before the field is laid, so nobody knows yet whether snow lies: under the word snow none is wetted)
+		if (Lower(A.Word) == "snow" && A.ForcedKind.empty()) return 0.0;
 		Asked Dry = A;
 		Dry.SnowLying = 0.0;
 		const Weather W = Pick(Dry, Numbers);

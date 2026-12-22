@@ -142,6 +142,10 @@ namespace
 		// sim.runs): the staff's fighters do the same harm, laid where they fly. On from the ship list (Release2Ship.cpp);
 		// -TheaterLandNoRuns turns it off for a run.)
 		{ TEXT("runs"), TEXT("Planes hit what they fly over"), TEXT("Fighters called in by either staff lay their strafing runs over the units they are after, and a unit they cannot reach in one pass waits for the next. Off: a run goes down the front of one unit, and others far to the side lose men to it as well."), TEXT("TheaterLandNoRuns"), false, TEXT("TheaterLandRuleRuns") },
+		// (Tanks duel at long range, release 2: the land playtest's AI-10, "tanks duelled muzzle to muzzle", 22 December.
+		// A REAL rule (the rules' sim.long, LAND.long), and only with Line of sight on. On or off from the ship list
+		// (Release2Ship.cpp); -TheaterLandNoLongshot turns it off for a run.)
+		{ TEXT("longshot"), TEXT("Tanks duel at long range"), TEXT("Tanks open fire on enemy tanks they can see from about 600 metres, close to about 330 and fight it out there; far shots do less. Against everything else they fight as before. Needs Line of sight. Off: tanks drive to within about 200 metres of each other before they fire."), TEXT("TheaterLandNoLongshot"), false, TEXT("TheaterLandRuleLongshot") },
 		// (Line of sight, release 2: the land playtest's AI-5, AI-6, GROUND-1, GROUND-2 and GROUND-14, 15 December. A REAL
 		// rule (the rules' sim.sight, LAND.los): it changes results. On from the ship list (Release2Ship.cpp);
 		// -TheaterLandNoSight turns it off for a run.)

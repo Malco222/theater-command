@@ -225,7 +225,7 @@ describe('the pierce share (P1, P2)', () => {
       ['guns.with', P.guns.with, 0.9, 1], ['guns.without', P.guns.without, 0.6, 0.8], ['guns.destroyers', P.guns.destroyers, 0, 0.15], ['guns.most', P.guns.most, 0.9, 1],
       ['hand.open', P.hand.open, 0.15, 0.25], ['hand.close', P.hand.close, 0.3, 0.4], ['hand.at', P.hand.at, 80, 120],
       ['close.open', P.close.open, 0.1, 0.2], ['close.close', P.close.close, 0.2, 0.3], ['close.at', P.close.at, 25, 40],
-      ['eng.open', P.eng.open, 0.25, 0.35], ['eng.close', P.eng.close, 0.4, 0.6], ['teams.mor', P.teams.mor, 0, 0.1], ['fort', P.fort, 0.5, 0.8],
+      ['eng.open', P.eng.open, 0.25, 0.35], ['eng.close', P.eng.close, 0.4, 0.6], ['teams.mor', P.teams.mor, 0, 0.1], ['fort', P.fort, 0.5, 0.8], ['shy', P.shy, 0.75, 0.95],
     ];
     for (const [name, v, lo, hi] of inside) { expect(v, name).toBeGreaterThanOrEqual(lo); expect(v, name).toBeLessThanOrEqual(hi); }
     expect(P.most).toBe(1);
@@ -233,7 +233,7 @@ describe('the pierce share (P1, P2)', () => {
     expect([...P.foot].sort()).toEqual(['cav', 'eng', 'inf', 'mot', 'mtn']);
     expect([...P.ground].sort()).toEqual(['buildings', 'industry', 'rough', 'suburb', 'woods']);
     expect([...P.works].sort()).toEqual(['bunker', 'works']);
-    expect(Object.keys(P).sort()).toEqual(['close', 'eng', 'foot', 'fort', 'ground', 'guns', 'hand', 'most', 'teams', 'works']);
+    expect(Object.keys(P).sort()).toEqual(['close', 'eng', 'foot', 'fort', 'ground', 'guns', 'hand', 'most', 'shy', 'teams', 'works']);
     // The numbers the rule must leave alone: off keeps the teams' own figures on armour.
     expect(LAND.teams.mg.armour).toBe(0.15);
     expect(LAND.teams.mor.armour).toBe(0.5);
@@ -679,7 +679,8 @@ describe('whole battles with the switch on', () => {
       ['forest', 1, false, { att: FULL_KIT, def: FULL_KIT }, ship],
     ] as [Parameters<typeof sampleTicket>[0], number, boolean, SampleOpts['kit'], (b: Sim) => void][]) {
       const base = sampleTicket(ground, 1.2, { seed: seedOf(n), ...(kit ? { kit } : {}) });
-      const seen = watched(withTeams(mir ? mirror(base) : base), (b) => { set(b); b.pierce = true; });
+      // (the staffs told not to think of it, tests/land-pierce-staff.test.ts: they keep foot off tanks, and it is foot on tanks that is looked at)
+      const seen = watched(withTeams(mir ? mirror(base) : base), (b) => { set(b); b.pierce = true; b.pierceStaff = false; });
       expect(seen.bad, `${ground} ${n}`).toEqual([]);
       expect(seen.footOnTank, `${ground} ${n}`).toBeGreaterThan(100);
       expect(seen.spills).toBeGreaterThan(0);

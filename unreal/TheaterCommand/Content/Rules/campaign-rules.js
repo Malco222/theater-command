@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 8af100ca5 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of eeaf308ee 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -294,6 +294,26 @@
      * again on top of the card, which counts it already (b418, b420: the desert villages ran 38 points over their card).
      */
     reach: { inf: 200, mtn: 200, cav: 140, eng: 140, mot: 220, arm: 220, art: 1500, fort: 300 },
+    /**
+     * Long shots (release 2; the land playtest's AI-10, 15 December 2026: tanks duelled at about 190 metres, muzzle to
+     * muzzle on open steppe; LandBattle.long): a tank block fires on an enemy tank block it can see out to 'reach' metres,
+     * and one sent at a tank block stands and fights it from 'stand' of that, not from its reach against foot. Against
+     * everything else its reach is as ever (b418: at 380 metres tanks struck foot that could not answer), and the nearest
+     * enemy is still its first. Past its old reach a blow weighs less the further it goes, evenly down to 'far' of itself
+     * at 'reach'. Needs line of sight (LAND.los): with it off no block knows what hides a tank, so nothing changes.
+     *   reach: tank actions in North-West Europe in 1944 and 1945 were fought at 701 yards (640 metres) on average, 556
+     *     casualties of the US First and Third Armies and the British Second Army, and most often near 330 yards (300
+     *     metres): the Ballistic Research Laboratories' 1951 paper, as Nicholas Moran quotes it ("The Chieftain's Hatch:
+     *     Range Maths"). So they open at about the average and close to about the commonest.
+     *   far: this game's judgment, set with 'bounds' so that who wins stays as it was: a blow at 600 metres does a quarter
+     *     of one at 200.
+     *   bounds: what a tank block's fire at tanks keeps while it is on the move ('moving' for everything else): tanks come on
+     *     at tanks in turns, some halted and firing while the others drive ("The platoon advances by fire and maneuver, one
+     *     section always covering the advance of the infantry and the other section", the US Army's FM 17-30, Tank Platoon,
+     *     1942, paragraph 40). Without it the side that must cross those last hundreds of metres paid for the whole way:
+     *     attackers fell from 58.6 to 54.6 wins in 100 (348 battles with tanks on both sides, the same seeds).
+     */
+    long: { reach: 600, stand: 0.55, far: 0.25, bounds: 0.7 },
     /** Frontage and depth in metres. */
     size: { inf: [150, 40], mtn: [140, 40], cav: [150, 50], eng: [120, 40], mot: [140, 60], arm: [130, 60], art: [110, 50], fort: [140, 50] },
     /** Models on a full-strength tray (the art director, 17 November): one fades off for each share lost. */
@@ -768,6 +788,8 @@
      * still take nothing off her; a block's fire on a tank is its anti-tank guns' fire, and past their reach there is
      * none. On 596 battles with tanks, the rules as shipped (tools/land-luck, the same battles off and on): the attack
      * wins 62.3 in 100 off and 62.1 on; with the attack's tanks +0.7, tanks on both sides -0.7, the defence's -1.2.
+     *   shy: a staff that knows what its blocks carry (ai.ts, laneFor) sends one whose fire on a tank is worth less than
+     *       this at whatever in its lane is not a tank: foot without armour piercing shot. A corps with it stands to tanks.
      */
     pierce: {
       guns: { with: 0.95, without: 0.7, destroyers: 0, most: 1 },
@@ -777,6 +799,7 @@
       most: 1,
       teams: { mg: 0, mor: 0.05, snp: 0 },
       fort: 0.6,
+      shy: 0.9,
       foot: ["inf", "mtn", "cav", "eng", "mot"],
       ground: ["woods", "rough", "buildings", "industry", "suburb"],
       works: ["works", "bunker"]
@@ -95518,9 +95541,9 @@
         }
         if (volWant[i] > 0) legionDrafts(g2, c, volWant[i]);
         const cold2 = frozen(g2, nat, g2.regions[c.reg]);
-        const bite = cold2 ? cmdWinter(g2, c) : 0;
-        if (cold2) c.str *= 1 - EASTERN.winter.attrition * bite;
-        const rest = ((c.fought ? 0.25 : 0.45) + restedOrg(g2, c) + ward(c).org) * lineStrength(g2, c).mul * columnShare(g2, c) * (1 - (1 - EASTERN.winter.rest) * bite) * cmdRally(g2, c);
+        const bite2 = cold2 ? cmdWinter(g2, c) : 0;
+        if (cold2) c.str *= 1 - EASTERN.winter.attrition * bite2;
+        const rest = ((c.fought ? 0.25 : 0.45) + restedOrg(g2, c) + ward(c).org) * lineStrength(g2, c).mul * columnShare(g2, c) * (1 - (1 - EASTERN.winter.rest) * bite2) * cmdRally(g2, c);
         if (!(far && withered(g2, c))) c.org = Math.min(1, c.org + (owed ? rest * (1 - BUDGET.debt.rest * owed) : rest));
         if (owed) c.str *= 1 - BUDGET.debt.desert * owed;
       } else {
@@ -98046,10 +98069,12 @@
       if (b.hide && b.ambushed.has(side5)) searchCover(b, side5, mine5);
       if (b.smoke) smokeIn(b, side5, mine5, foes);
       if (b.hide) counterSnipers(b, mine5, foes);
+      if (knowsKit(b)) gunsOnTanks(b, side5, mine5, foes);
       return;
     }
     defend2(b, side5, style, mine5, foes, stand);
     if (b.hide) counterSnipers(b, mine5, foes);
+    if (knowsKit(b)) gunsOnTanks(b, side5, mine5, foes);
     if (b.measured) seekFlanks(b, side5, mine5.filter((u) => u.reserve === "sent"));
     if (b.smoke) smokeIn(b, side5, mine5, foes);
   }
@@ -98147,6 +98172,49 @@
   };
   var hasTarget = (u, foes) => u.order?.kind === "attack" && foes.some((f) => f.id === u.order.target);
   var inLane = (u, foes) => foes.reduce((best, f) => Math.abs(f.x - u.x) + 0.3 * Math.abs(f.y - u.y) < Math.abs(best.x - u.x) + 0.3 * Math.abs(best.y - u.y) ? f : best, foes[0]);
+  var knowsKit = (b) => b.pierce && b.pierceStaff;
+  var bite = (b, u, t) => b.pierceShare(u, t, reachOf(u));
+  function laneFor(b, u, foes) {
+    const t = inLane(u, foes);
+    if (!knowsKit(b) || t.kind !== "arm" || bite(b, u, t) >= LAND.pierce.shy) return t;
+    const others = foes.filter((f) => f.kind !== "arm" && Math.abs(f.x - u.x) < LAND.quiet);
+    return others.length ? inLane(u, others) : t;
+  }
+  function stretchFor(b, u, struck, turn2, foes) {
+    const n = struck.length, first2 = struck[turn2 % n];
+    if (!knowsKit(b)) return first2;
+    for (let k = 0; k < n; k++) {
+      const at4 = struck[(turn2 + k) % n], foe = foes.find((f) => f.id === at4.engaged);
+      if (foe && foe.kind === "arm" === (u.kind === "arm")) return at4;
+    }
+    return first2;
+  }
+  function gunsOnTanks(b, side5, mine5, foes) {
+    const own = b.units.filter((u) => u.side === side5 && ok(u) && u.kind !== "art");
+    const need = [];
+    for (const t of foes) {
+      if (t.kind !== "arm" || t.hid) continue;
+      let worn = Infinity;
+      for (const u of own) if ((u.engaged === t.id || t.engaged === u.id) && b.pierceShare(u, t) < 1) worn = Math.min(worn, u.str / u.str0);
+      if (worn < Infinity) need.push({ t, worn });
+    }
+    need.sort((a, c) => a.worn - c.worn || a.t.id - c.t.id);
+    for (const g2 of mine5) {
+      if (g2.kind !== "art" || g2.team) continue;
+      const was = b.tankAims.get(g2.id);
+      if (g2.aim !== void 0 && g2.aim !== was && b.ticket[side5].human) continue;
+      const t = g2.order?.kind === "withdraw" ? void 0 : need.find((n) => b.gap(g2, n.t) <= reachOf(g2))?.t;
+      if (t) {
+        g2.aim = t.id;
+        b.tankAims.set(g2.id, t.id);
+        continue;
+      }
+      if (was === void 0) continue;
+      if (g2.aim === was) delete g2.aim;
+      b.tankAims.delete(g2.id);
+    }
+  }
+  var underTanks = (b, u, t, foes) => knowsKit(b) && LAND.pierce.foot.includes(u.kind) && !u.team && b.kitReach(u) === null && (t.kind === "arm" || foes.some((f) => f.kind === "arm" && !f.hid && b.gap(f, t) <= reachOf(f)));
   function teamUp(b, side5, u, foes) {
     if (!b.sight || u.team !== "mg" || u.order || u.hid || u.waits && !u.waits.free) return;
     if (foes.some((f) => !f.hid && b.gap(u, f) <= reachOf(u) && b.canSee(u, f))) return;
@@ -98160,7 +98228,7 @@
     if (b.sight && F2 > 0 && Math.abs(t.x - u.x) > F2 && foes.filter(ofLine).length < 0.5 * b.units.filter((f) => f.side !== side5 && ok(f) && ofLine(f)).length) {
       const met2 = foes.find((f) => f.id === u.engaged && ofLine(f)), near2 = foes.filter((f) => ofLine(f) && Math.abs(f.x - u.x) <= F2);
       if (met2 || near2.length) {
-        by(b, side5, u, met2 ?? inLane(u, near2), together);
+        by(b, side5, u, met2 ?? laneFor(b, u, near2), together);
         return;
       }
       const dir = side5 === "att" ? 1 : -1, level = dir * (t.y - u.y);
@@ -98245,7 +98313,7 @@
         const left = sorted[0], right2 = sorted[sorted.length - 1];
         t = dist(u.x, u.y, left.x, left.y) < dist(u.x, u.y, right2.x, right2.y) ? left : right2;
       } else {
-        goIn(b, side5, u, inLane(u, foes), foes);
+        goIn(b, side5, u, laneFor(b, u, foes), foes);
         continue;
       }
       by(b, side5, u, t);
@@ -98257,7 +98325,7 @@
     if (!sent.length) return;
     const struck = struckOf(mine5, foes);
     if (!struck.length) return;
-    sent.forEach((u, i) => by(b, side5, u, foes.find((f) => f.id === struck[i % struck.length].engaged)));
+    sent.forEach((u, i) => by(b, side5, u, foes.find((f) => f.id === stretchFor(b, u, struck, i, foes).engaged)));
   }
   function relieve3(b, side5, mine5, foes) {
     const skip = /* @__PURE__ */ new Set();
@@ -98291,7 +98359,9 @@
     if (!line.length) line = foes;
     line = [...line].sort((a, c) => a.x - c.x || a.id - c.id);
     const foeWeight = (f) => weight5(f) * (b.teamsRule ? 1 + b.ownTeamsPower(f) / Math.max(1e-9, f.power0) : 1);
-    const score = line.map((f, i2) => LAND.cover[coverAt(b.field, f.x, f.y)] / Math.max(1e-6, foeWeight(f)) * (i2 === 0 || i2 === line.length - 1 ? 1.25 : 1) * (f.dug ? 0.8 : 1));
+    const all = rest.reduce((a, u) => a + u.power0, 0);
+    const biteOf = (f) => knowsKit(b) && f.kind === "arm" && all > 0 ? rest.reduce((a, u) => a + u.power0 * bite(b, u, f), 0) / all : 1;
+    const score = line.map((f, i2) => LAND.cover[coverAt(b.field, f.x, f.y)] / Math.max(1e-6, foeWeight(f)) * (i2 === 0 || i2 === line.length - 1 ? 1.25 : 1) * (f.dug ? 0.8 : 1) * biteOf(f));
     let k = 0;
     for (let i2 = 1; i2 < line.length; i2++) if (score[i2] > score[k]) k = i2;
     P2.main = [line[k].id];
@@ -98362,7 +98432,7 @@
   function mainTarget(b, P2, u, foes) {
     const stretch = P2.main.map((id) => b.unit(id)).filter((f) => !!f && ok(f) && (!b.sight || foes.includes(f)));
     if (stretch.length) return stretch.reduce((m, f) => Math.abs(f.x - u.x) < Math.abs(m.x - u.x) ? f : m, stretch[0]);
-    return inLane(u, foes);
+    return laneFor(b, u, foes);
   }
   function planned2(b, side5, s, mine5, foes) {
     var _a;
@@ -98402,7 +98472,7 @@
     const pinFoot = rest.filter((u) => role(u) === "pin" && !isMobile(u));
     for (const u of pinFoot) {
       if (u.order?.kind === "withdraw" || hasTarget(u, foes)) continue;
-      goIn(b, side5, u, inLane(u, foes), foes, u.id);
+      goIn(b, side5, u, laneFor(b, u, foes), foes, u.id);
       P2.group[u.id] = u.id;
     }
     for (const u of rest) {
@@ -98415,7 +98485,7 @@
         if (partner && t2) {
           P2.group[u.id] = partner.id;
           by(b, side5, u, t2, partner.id);
-        } else goIn(b, side5, u, inLane(u, foes), foes);
+        } else goIn(b, side5, u, laneFor(b, u, foes), foes);
         continue;
       }
       if (r === "main" && going2) {
@@ -98501,7 +98571,7 @@
     const struck = struckOf(mine5, foes);
     let next = 0;
     const sendTo = (u) => {
-      const at4 = struck[next++ % struck.length];
+      const at4 = stretchFor(b, u, struck, next++, foes);
       u.reserve = "sent";
       by(b, side5, u, foes.find((f) => f.id === at4.engaged));
     };
@@ -98539,12 +98609,12 @@
         b.command({ do: "move", units: [u.id], x: u.home[0], y: u.home[1], face: Math.PI }, side5);
         continue;
       }
-      const shaky = foes.find((f) => f.state === "wavering" && b.gap(u, f) < finish2 && !outside(f));
+      const shaky = foes.find((f) => f.state === "wavering" && b.gap(u, f) < finish2 && !outside(f) && !underTanks(b, u, f, foes));
       if (shaky) {
         by(b, side5, u, shaky);
         continue;
       }
-      const round5 = foes.find((f) => dist(f.x, f.y, u.home[0], u.home[1]) < leash2 && !outside(f) && mine5.some((m) => !firesFromBack(b, m) && m.engaged === f.id && m !== u));
+      const round5 = foes.find((f) => dist(f.x, f.y, u.home[0], u.home[1]) < leash2 && !outside(f) && mine5.some((m) => !firesFromBack(b, m) && m.engaged === f.id && m !== u) && !underTanks(b, u, f, foes));
       if (round5) by(b, side5, u, round5);
     }
   }
@@ -107302,6 +107372,10 @@
        * { pierce: true }, the Battle rules card's row), and with it off every battle is as before to the last figure.
        */
       __publicField(this, "pierce", false);
+      /** (pierce) The staffs know what stops a tank, and send their blocks and guns by it (ai.ts, knowsKit). Always so with the rule on: only a measuring tool or a test turns it off, to weigh it. */
+      __publicField(this, "pierceStaff", true);
+      /** (pierce) The guns a staff has laid on a tank block for the foot she is fighting, and which (ai.ts, gunsOnTanks). */
+      __publicField(this, "tankAims", /* @__PURE__ */ new Map());
       /**
        * The staff's strafing runs fly over what they hit (release 2; the land playtest's HITS-7: men 200 metres from the
        * strip fell to it). Each run is laid where its guns rake the most of what is owed (runsOver), not always down one
@@ -107309,6 +107383,12 @@
        * pays it where it stands. All that is owed is paid, as ever. Off unless set, and then every run is as before.
        */
       __publicField(this, "runs", false);
+      /**
+       * Long shots (release 2; the land playtest's AI-10; LAND.long): tanks fight tanks they can see from the ranges tank
+       * actions were fought at, not muzzle to muzzle. Works only with line of sight on. Off unless set, and then every
+       * battle is as before to the last figure.
+       */
+      __publicField(this, "long", false);
       /**
        * Line of sight (release 2; the land playtest's AI-5, AI-6, GROUND-1, GROUND-2 and GROUND-14, 15 December 2026; LAND.los,
        * sight.ts): a block strikes straight only at what it can see (hedges, woods, houses and the ground's rises between),
@@ -108863,12 +108943,21 @@
       delete u.cut;
       const t = o.kind === "attack" && o.target !== void 0 ? this.unit(o.target) : void 0;
       const lost = t ? this.lostTrack(t) : null;
-      const at4 = lost ?? (t ? this.lanePoint(u, t, this.closeTo(u)) : [o.x, o.y]);
+      const at4 = lost ?? (t ? this.lanePoint(u, t, this.closeTo(u, t)) : [o.x, o.y]);
       u.path = at4 ? this.route(u, at4[0], at4[1]) : [];
     }
     /** How near a block closes on what it attacks before it stands and fights: well inside its reach. */
-    closeTo(u) {
+    closeTo(u, t) {
+      if (t && this.longShot(u, t)) return LAND.long.reach * LAND.long.stand;
       return reachOf(u) * (u.kind === "art" ? 0.85 : 0.6);
+    }
+    /** (long, with line of sight on) Whether these two fight as tanks do, from far off (LAND.long). */
+    longShot(u, e) {
+      return this.long && this.sight && u.kind === "arm" && e.kind === "arm" && !u.team && !e.team;
+    }
+    /** How far this block's fire carries at that one: its reach, or a tank's at a tank (LAND.long). */
+    reachAt(u, e) {
+      return this.longShot(u, e) ? LAND.long.reach : reachOf(u);
     }
     // (A joiner over dry ground keeps off the water only where the river bends away from the dry lanes; with no bend it wades.)
     going(u) {
@@ -110047,7 +110136,7 @@
       for (const e of this.units) {
         if (e.side === u.side || !live4(e) || e.hid) continue;
         const d = this.gap(u, e);
-        if (d > reach3 || snp && !this.sniperSees(u, e, d)) continue;
+        if (d > (this.long && !u.hid ? Math.max(reach3, this.reachAt(u, e)) : reach3) || snp && !this.sniperSees(u, e, d)) continue;
         if (!this.mayStrike(u, e)) continue;
         if (u.order?.kind === "attack" && u.order.target === e.id) return e;
         const off2 = Math.abs(turn(u.face, bearing(u.x, u.y, e.x, e.y)));
@@ -110503,7 +110592,8 @@
       if (this.bearers) p *= this.atHand(u);
       if (u.state === "wavering") p *= LAND.wavering;
       const rearguard = this.givingGround(t);
-      if (u.order && u.path.length && u.speed > 0.5 || rearguard) p *= LAND.moving;
+      if (rearguard) p *= LAND.moving;
+      else if (u.order && u.path.length && u.speed > 0.5) p *= this.long && this.longShot(u, t) ? LAND.long.bounds : LAND.moving;
       if (u.winded !== void 0 && this.t < u.winded) p *= LAND.double.blows;
       let nerveMul = 1;
       let fireN = 1, ambushN = 1;
@@ -110524,6 +110614,7 @@
         if (u.team && t.kind === "arm" && !this.pierce) p *= LAND.teams[u.team].armour;
       }
       if (u.kind === "arm" && LAND.tanksClose.ground.includes(gu)) p *= LAND.tanksClose.punch;
+      if (this.long && this.longShot(u, t)) p *= 1 - (1 - LAND.long.far) * clamp7((this.gap(u, t) - reachOf(u)) / (LAND.long.reach - reachOf(u)), 0, 1);
       if (this.sight) p *= this.closeIn(u, t, gu);
       if (u.kind === "arm" && motionOf(t) === "foot" && this.closed(u)) p *= LAND.closed.foot;
       const rise2 = this.sight ? this.lines().heightAt(uAt[0], uAt[1]) - this.lines().heightAt(tAt[0], tAt[1]) : heightAt(this.field, uAt[0], uAt[1]) - heightAt(this.field, tAt[0], tAt[1]);
@@ -110756,8 +110847,8 @@
             to = u.path[0];
           }
         } else {
-          const want = this.closeTo(u);
-          const far = this.standRule && u.stoodFor === t.id ? want + (reachOf(u) - want) / 2 : want;
+          const want = this.closeTo(u, t);
+          const far = this.standRule && u.stoodFor === t.id ? want + (this.reachAt(u, t) - want) / 2 : want;
           const blind = this.sight && u.kind !== "art" && this.gap(u, t) <= far && !this.wet(u, u.x, u.y) && !this.canSee(u, t) && !this.standsTo(u, t);
           const held4 = this.sight && this.standsTo(u, t, LAND.los.pass) && this.closeGround(u, this.unit(u.engaged));
           const at4 = held4 ? null : blind ? [t.x, t.y] : this.gap(u, t) > far || this.wet(u, u.x, u.y) ? this.lanePoint(u, t, want) : null;
@@ -110940,7 +111031,7 @@
       const lone = o.lane === void 0 || o.axis === void 0;
       const axis2 = lone ? bearing(u.x, u.y, t.x, t.y) : o.axis, lane = lone ? 0 : o.lane;
       const key8 = lone ? `${t.id}` : `${t.id}/${lane}/${axis2}`;
-      const hold4 = want + (reachOf(u) - want) / 2;
+      const hold4 = want + (this.reachAt(u, t) - want) / 2;
       const off2 = (x, y) => dist(x, y, t.x, t.y) - (Math.max(u.w, u.d) + Math.max(t.w, t.d)) / 4;
       const there = (s) => {
         if (dist(u.x, u.y, s[0], s[1]) >= 12) return s;

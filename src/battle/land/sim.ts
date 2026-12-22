@@ -572,6 +572,10 @@ export class LandBattle implements BattleSim<LandUnit> {
    * { pierce: true }, the Battle rules card's row), and with it off every battle is as before to the last figure.
    */
   pierce = false;
+  /** (pierce) The staffs know what stops a tank, and send their blocks and guns by it (ai.ts, knowsKit). Always so with the rule on: only a measuring tool or a test turns it off, to weigh it. */
+  pierceStaff = true;
+  /** (pierce) The guns a staff has laid on a tank block for the foot she is fighting, and which (ai.ts, gunsOnTanks). */
+  tankAims = new Map<number, number>();
   /**
    * The staff's strafing runs fly over what they hit (release 2; the land playtest's HITS-7: men 200 metres from the
    * strip fell to it). Each run is laid where its guns rake the most of what is owed (runsOver), not always down one
@@ -579,6 +583,12 @@ export class LandBattle implements BattleSim<LandUnit> {
    * pays it where it stands. All that is owed is paid, as ever. Off unless set, and then every run is as before.
    */
   runs = false;
+  /**
+   * Long shots (release 2; the land playtest's AI-10; LAND.long): tanks fight tanks they can see from the ranges tank
+   * actions were fought at, not muzzle to muzzle. Works only with line of sight on. Off unless set, and then every
+   * battle is as before to the last figure.
+   */
+  long = false;
   /**
    * Line of sight (release 2; the land playtest's AI-5, AI-6, GROUND-1, GROUND-2 and GROUND-14, 15 December 2026; LAND.los,
    * sight.ts): a block strikes straight only at what it can see (hedges, woods, houses and the ground's rises between),
@@ -2095,13 +2105,24 @@ export class LandBattle implements BattleSim<LandUnit> {
     // An attack's way is the one it will walk: to its place in the lane before its target, as the march works it out.
     const t = o.kind === 'attack' && o.target !== undefined ? this.unit(o.target) : undefined;
     const lost = t ? this.lostTrack(t) : null;
-    const at = lost ?? (t ? this.lanePoint(u, t, this.closeTo(u)) : [o.x, o.y]);
+    const at = lost ?? (t ? this.lanePoint(u, t, this.closeTo(u, t)) : [o.x, o.y]);
     u.path = at ? this.route(u, at[0], at[1]) : [];
   }
 
   /** How near a block closes on what it attacks before it stands and fights: well inside its reach. */
-  private closeTo(u: LandUnit): number {
+  private closeTo(u: LandUnit, t?: LandUnit): number {
+    if (t && this.longShot(u, t)) return LAND.long.reach * LAND.long.stand;
     return reachOf(u) * (u.kind === 'art' ? 0.85 : 0.6);
+  }
+
+  /** (long, with line of sight on) Whether these two fight as tanks do, from far off (LAND.long). */
+  private longShot(u: LandUnit, e: LandUnit): boolean {
+    return this.long && this.sight && u.kind === 'arm' && e.kind === 'arm' && !u.team && !e.team;
+  }
+
+  /** How far this block's fire carries at that one: its reach, or a tank's at a tank (LAND.long). */
+  private reachAt(u: LandUnit, e: LandUnit): number {
+    return this.longShot(u, e) ? LAND.long.reach : reachOf(u);
   }
 
   /**
@@ -3315,7 +3336,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     for (const e of this.units) {
       if (e.side === u.side || !live(e) || e.hid) continue;
       const d = this.gap(u, e);
-      if (d > reach || (snp && !this.sniperSees(u, e, d))) continue;
+      // (long shots: a tank's at a tank, never from hiding)
+      if (d > (this.long && !u.hid ? Math.max(reach, this.reachAt(u, e)) : reach) || (snp && !this.sniperSees(u, e, d))) continue;
       if (!this.mayStrike(u, e)) continue;
       if (u.order?.kind === 'attack' && u.order.target === e.id) return e;
       const off = Math.abs(turn(u.face, bearing(u.x, u.y, e.x, e.y)));
@@ -3566,7 +3588,7 @@ export class LandBattle implements BattleSim<LandUnit> {
    * reach; else with launchers (atHand) LAND.pierce.hand.at; else none (close assault and the early guns do not stop
    * tanks driving through). Never its army's name or the month: the overrun's old table is not read.
    */
-  private kitReach(e: LandUnit): number | null {
+  kitReach(e: LandUnit): number | null {
     if (!LAND.pierce.foot.includes(e.kind)) return null;
     return e.kit?.atGuns ? reachOf(e) : e.kit?.atHand ? LAND.pierce.hand.at : null;
   }
@@ -3795,7 +3817,9 @@ export class LandBattle implements BattleSim<LandUnit> {
     // weight of one struck by an enemy on the move (LAND.moving), as the enemy must come on after it, and on its front,
     // never its turned back (b496(1)).
     const rearguard = this.givingGround(t);
-    if ((u.order && u.path.length && u.speed > 0.5) || rearguard) p *= LAND.moving;
+    // (long shots: tanks coming on at tanks go by bounds, some standing to fire while the rest move: LAND.long.bounds)
+    if (rearguard) p *= LAND.moving;
+    else if (u.order && u.path.length && u.speed > 0.5) p *= this.long && this.longShot(u, t) ? LAND.long.bounds : LAND.moving;
     // Men getting their breath after a run at the double strike softer (direct command, release 2).
     if (u.winded !== undefined && this.t < u.winded) p *= LAND.double.blows;
     let nerveMul = 1;
@@ -3827,6 +3851,8 @@ export class LandBattle implements BattleSim<LandUnit> {
       if (u.team && t.kind === 'arm' && !this.pierce) p *= LAND.teams[u.team].armour;
     }
     if (u.kind === 'arm' && LAND.tanksClose.ground.includes(gu)) p *= LAND.tanksClose.punch;
+    // (long shots: past its reach against all else, a tank's fire finds a tank the less the further off she is)
+    if (this.long && this.longShot(u, t)) p *= 1 - (1 - LAND.long.far) * clamp((this.gap(u, t) - reachOf(u)) / (LAND.long.reach - reachOf(u)), 0, 1);
     if (this.sight) p *= this.closeIn(u, t, gu);
     // Closed up (LAND.closed): her commanders down inside, she finds less of the men on foot to fire at.
     if (u.kind === 'arm' && motionOf(t) === 'foot' && this.closed(u)) p *= LAND.closed.foot;
@@ -4087,10 +4113,10 @@ export class LandBattle implements BattleSim<LandUnit> {
       else {
         // Close until it is well in reach, then stand and fight.
         // Never stands in the water to fight, or on the bridge: it presses on to its own ground on the far bank.
-        const want = this.closeTo(u);
+        const want = this.closeTo(u, t);
         // A stand is kept (standRule): once it has stood to fight this target it stands while the target is within its
         // hold, the stand's own (lanePoint), and closes again only when the target is further off than that.
-        const far = this.standRule && u.stoodFor === t.id ? want + (reachOf(u) - want) / 2 : want;
+        const far = this.standRule && u.stoodFor === t.id ? want + (this.reachAt(u, t) - want) / 2 : want;
         // Line of sight on (LAND.los): a block that cannot see its target where it would stand walks on at it until it
         // can (guns and support teams stand: they fire from far back, or not at all).
         const blind = this.sight && u.kind !== 'art' && this.gap(u, t) <= far && !this.wet(u, u.x, u.y) && !this.canSee(u, t) && !this.standsTo(u, t);
@@ -4250,7 +4276,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     const key = lone ? `${t.id}` : `${t.id}/${lane}/${axis}`;
     // How far off its target a block may stand, at its own stretch, and still fight: half way from where it closes to
     // the end of its reach. A stand pushed further out by its friends, it never fires from (the review, b453).
-    const hold = want + (reachOf(u) - want) / 2;
+    const hold = want + (this.reachAt(u, t) - want) / 2;
     const off = (x: number, y: number): number => dist(x, y, t.x, t.y) - (Math.max(u.w, u.d) + Math.max(t.w, t.d)) / 4;
     const there = (s: [number, number]): [number, number] | null => {
       if (dist(u.x, u.y, s[0], s[1]) >= 12) return s;
