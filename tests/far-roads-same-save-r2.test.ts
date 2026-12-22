@@ -23,6 +23,9 @@
 // Retaken again on 17c71d29 the same day: how far an army is fed inside China (cutoff.json `inland` and `rivers`,
 // 36c28665) has no switch either. With those two at nothing (0 and an empty list) this test passed whole on that head
 // against the reference before.
+// And its last fingerprint, month thirty-four, on b51fad45 the same day: a landing on a far-side island leaves two marks
+// (navy.ts landCorps, for staff.ts againGuard), with no switch either. With the marks struck out this test passed
+// whole on that head against the reference before.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only
