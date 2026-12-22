@@ -124,7 +124,7 @@ describe('veterans hear it coming (looks only)', () => {
     expect(start(false).d.shellwise).toBe(false);
     const src = (f: string): string => readFileSync(`unreal/TheaterCommand/${f}`, 'utf8');
     expect(src('Source/TheaterCommand/Battle/LandLive.cpp')).toMatch(/\{ TEXT\("shellwise"\), TEXT\("[^"]+"\), TEXT\("[^"]+ Off: [^"]+"\), TEXT\("TheaterLandNoShellwise"\), false, TEXT\("TheaterLandRuleShellwise"\) \}/);
-    expect(src('Source/TheaterCommand/Release2Ship.cpp')).toMatch(/\{ TEXT\("shellwise"\), EKind::LandRule, TEXT\(""\), TEXT\(""\), TEXT\("shellwise"\), false, /);
+    expect(src('Source/TheaterCommand/Release2Ship.cpp')).toMatch(/\{ TEXT\("shellwise"\), EKind::LandRule, TEXT\(""\), TEXT\(""\), TEXT\("shellwise"\), true, /);
     const bridge = src('Rules/land-bridge.ts');
     expect(bridge).toContain('shellwise: opts?.shellwise === true'); expect(bridge).toContain('shellwise: o.shellwise === true');
   });
