@@ -9845,7 +9845,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const on = part[1] === 'on';
     ok = setOpenings(s, on);
     note = openingsOn(s)
-      ? 'Countries take their chance: a computer-led staff that sees an army taken up in one theatre strikes it in another. At war with you it attacks your thinner front on shorter odds; at peace, a country of the other side brings its army up to your frontier, you are warned, and it declares war unless you man that frontier or free your army. Allies attack to draw an enemy off a hard-pressed friend. How sharp each staff\'s eye is and how much it will risk are dealt afresh each war. It works from the History\'s shape setting of the history dial upward.'
+      ? 'Countries take their chance: a computer-led staff that sees an army taken up in one theatre strikes it in another. At war with you it attacks your thinner front on shorter odds; at peace, a country of the other side brings its army up to your frontier, you are warned, and it declares war unless you man that frontier or free your army. So does a member of an alliance one of whose members you made war on and conquered, to take that country back, for as long as you hold it. Allies attack to draw an enemy off a hard-pressed friend. How sharp each staff\'s eye is and how much it will risk are dealt afresh each war. It works from the History\'s shape setting of the history dial upward.'
       : 'Countries take their chance is off: every computer-led staff decides as it did before, and an army brought up for a chance is stood down.';
     return { ok, note, fly, flies, open, view: view() };
   }

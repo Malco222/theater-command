@@ -5,8 +5,8 @@
 import { describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
-import { OPENINGS, OPENING_OP, couldPounce, isOpeningOp, openingBoost, openingFor, openingOps, openingTold, openingWatch, openingsOn, pounceRead, setOpenings, tasteOf, tiedRead, type Opening } from '../src/campaign/opening';
-import { atWar, createGame, fieldArmy } from '../src/campaign/game';
+import { OPENINGS, OPENING_OP, couldPounce, isOpeningOp, openingBoost, openingFor, openingOps, openingTold, openingWatch, openingsOn, pounceRead, pounceTold, setOpenings, tasteOf, tiedRead, tookFrom, type Opening } from '../src/campaign/opening';
+import { atWar, capitulate, createGame, declareWar, fieldArmy } from '../src/campaign/game';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { decide, fronts, ops, opsOf, probing, prospect, staffPhase, startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, runTurnAI, stepAI } from '../src/campaign/turn';
@@ -320,3 +320,127 @@ describe('at peace', () => {
     expect(openingBoost(g, 'ITA', ['YUG'])).toBe(1);
   });
 });
+
+// The campaign playtester's find of 22 December 2026: a small country in the player's hands made war on its
+// neighbours one after another, members of both alliances among them, and no great power ever answered, because once
+// the friend had fallen nobody was at war with the taker any more. A country outside a side that made war on one of
+// its members, beat it and still holds its ground is that side's enemy: a member staff faithful enough may go for it
+// on that account alone, by the same lines as any chance at peace. Nothing is automatic.
+describe('a fallen friend\'s country', () => {
+  /** Yugoslavia has made war on Slovakia, which fights beside the Axis, beaten it, and holds it. */
+  function taken(me: string | null, seed = 1): Game {
+    const g = opened(me, seed);
+    declareWar(g, 'YUG', 'SVK');
+    capitulate(g, 'SVK', 'YUG');
+    return g;
+  }
+
+  it('is a cause to the members of its side for as long as the taker holds any of it', () => {
+    const g = opened('YUG');
+    expect(g.nations.SVK.align).toBe('axis_cobelligerent');
+    expect(tookFrom(g, 'axis', 'YUG')).toBeNull();
+    declareWar(g, 'YUG', 'SVK');
+    // While Slovakia fights, the war itself makes Yugoslavia its side's enemy, as it did before.
+    expect(tookFrom(g, 'axis', 'YUG')).toBeNull();
+    expect(couldPounce(g, 'ITA', 'YUG')).toBe(true);
+    capitulate(g, 'SVK', 'YUG');
+    expect(g.nations.SVK.alive).toBe(false);
+    expect(g.nations.YUG.atWar).toEqual([]);
+    expect(g.regions.some((r) => r.owner === 'SVK' && r.ctrl === 'YUG')).toBe(true);
+    // Nobody is at war with Yugoslavia now, and the Axis still has its cause. The Allies have none.
+    expect(tookFrom(g, 'axis', 'YUG')).toBe('SVK');
+    expect(tookFrom(g, 'allies', 'YUG')).toBeNull();
+    expect(couldPounce(g, 'ITA', 'YUG')).toBe(true);
+    expect(couldPounce(g, 'GER', 'YUG')).toBe(true);
+    // Not a country that only leans to that side, not the other side, and never the country itself.
+    expect(g.nations.HUN.align).toBe('leaning_axis');
+    expect(couldPounce(g, 'HUN', 'YUG')).toBe(false);
+    expect(couldPounce(g, 'GRE', 'YUG')).toBe(false);
+    expect(couldPounce(g, 'YUG', 'ITA')).toBe(false);
+    // Where history's book stands nobody takes a chance history did not, and with the rule off nobody at all.
+    const book = clone(g);
+    book.flags.hist = 2;
+    expect(couldPounce(book, 'ITA', 'YUG')).toBe(false);
+    const off = clone(g);
+    setOpenings(off, false);
+    expect(couldPounce(off, 'ITA', 'YUG')).toBe(false);
+    expect(pounceRead(off, 'ITA', 'YUG')).toBeNull();
+    // The ground lost again, the cause is gone with it.
+    const back = clone(g);
+    for (const r of back.regions) if (r.owner === 'SVK') r.ctrl = 'GER';
+    expect(tookFrom(back, 'axis', 'YUG')).toBeNull();
+    expect(couldPounce(back, 'ITA', 'YUG')).toBe(false);
+  });
+
+  it('is no cause where the fallen country began that war itself', () => {
+    const g = opened('YUG');
+    declareWar(g, 'SVK', 'YUG');
+    capitulate(g, 'SVK', 'YUG');
+    expect(g.regions.some((r) => r.owner === 'SVK' && r.ctrl === 'YUG')).toBe(true);
+    expect(tookFrom(g, 'axis', 'YUG')).toBeNull();
+    expect(couldPounce(g, 'ITA', 'YUG')).toBe(false);
+  });
+
+  it('a faithful staff goes for it on that account alone; a deaf one, and one that sits this war out, do not', () => {
+    let goes = 0, stays = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const g = taken('YUG', seed);
+      const t = tasteOf(g, 'ITA');
+      const why = pounceRead(g, 'ITA', 'YUG');
+      if (t.keen > 0 && t.loyalty >= OPENINGS.atPeace.took) { expect(why).toEqual({ why: 'took', tied: 0, with: null, friend: 'SVK' }); goes++; }
+      else { expect(why).toBeNull(); stays++; }
+    }
+    expect(goes).toBeGreaterThan(stays);
+    expect(stays).toBeGreaterThan(0);
+  });
+
+  it('brings the army up, tells the player why, and declares war when it is up, unless he mans the frontier', () => {
+    const g = taken('YUG', 2);
+    const t = tasteOf(g, 'ITA');
+    expect(t.keen).toBeGreaterThan(0);
+    expect(t.loyalty).toBeGreaterThanOrEqual(OPENINGS.atPeace.took);
+    const told: string[] = [];
+    openingWatch.tell = (e) => { told.push(`${e.what}:${e.nat}:${e.on}:${e.why ?? ''}:${e.friend ?? ''}`); };
+    try {
+      for (let m = 0; m < 24 && !g.flags['st:op:ITA']; m++) { if (m) g.turn++; decide(g, 'ITA'); }
+      const op = made(g, 'ITA');
+      expect(op.id).toBe('opening:YUG');
+      expect(op.declare).toEqual(['YUG']);
+      expect(told).toContain('up:ITA:YUG:took:SVK');
+      const card = g.headlines.find((h) => h.turn === g.turn && h.warn === 'An army on your frontier')!;
+      expect(card.text).toMatch(/^Italy is bringing its army up to your frontier: you made war on Slovakia, which stood on its side, and hold what you took\. Its staff means to take it back\. It may declare war as soon as /);
+      expect(card.text).toMatch(/Man the frontier you share with it and it will think again\.$/);
+      expect(staffPhase(g, 'ITA')?.declare ?? []).toEqual([]);
+
+      // He does nothing about it: the blow falls when the army is up, and the declaration says what it is for.
+      const go = clone(g);
+      for (let m = 0; m < t.prep + 1 && go.flags['st:go:ITA'] !== go.turn; m++) { go.turn++; decide(go, 'ITA'); }
+      expect(go.flags['st:go:ITA']).toBe(go.turn);
+      expect(staffPhase(go, 'ITA')!.declare).toEqual(['YUG']);
+      expect(pounceTold(go, 'ITA', 'YUG', 'go')).toBe('It means to take back what you took from Slovakia.');
+
+      // He mans the frontier Italy weighed: she stands down and says so. The cause stands, and she thinks again later.
+      const off = clone(g);
+      off.turn++;
+      const line = prospect(off, 'ITA', made(off, 'ITA'), undefined)!;
+      for (const c of off.corps) if (!c.dead && c.nat === 'YUG' && line.depth[c.reg] >= 1 && line.depth[c.reg] <= 2) c.divs *= 12;
+      const now = prospect(off, 'ITA', made(off, 'ITA'), undefined);
+      expect(now === null || now.ratio < 0.8 * OPENINGS.atPeace.odds).toBe(true);
+      decide(off, 'ITA');
+      expect(off.flags['st:op:ITA']).toBeUndefined();
+      expect(off.headlines.some((h) => h.turn === off.turn && /Italy has stood its army down from your frontier/.test(h.text))).toBe(true);
+      expect(tookFrom(off, 'axis', 'YUG')).toBe('SVK');
+    } finally { openingWatch.tell = null; }
+  });
+
+  it('an ally of the country threatened, and of the one that threatens, reads the same reason', () => {
+    // (Greece stands beside nobody here: the line for a friend is read through a seat allied to Italy.)
+    const g = taken(null, 2);
+    g.human = 'GER';
+    const n = g.headlines.length;
+    pounceTold(g, 'ITA', 'YUG', 'up', 1, ['YUG']);
+    expect(g.headlines.length).toBe(n + 1);
+    expect(g.headlines[n].text).toBe('Italy is bringing its army up to Yugoslavia\'s frontier: Yugoslavia made war on Slovakia, which stood on its side, and holds what it took.');
+  });
+});
+
