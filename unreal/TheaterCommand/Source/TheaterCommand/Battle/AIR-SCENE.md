@@ -3176,3 +3176,40 @@ with what they send (nothing of it is in any recording today, so every golden st
    cut ends: N air minutes flown behind the black in S real seconds"). What it does NOT change: how fast the
    clouds pass at the player's own pace. The decks' tops stand some 2.5 km under a box in the rules' MED band (4,500 m);
    a real B-17 box had 5.6 km of air under it. Drawing heavy day bombers higher is not built.
+
+117. **The Dauntless, the Kate and the Val from the modeller's finer files** (release 2 pass 4, 22 December 2026, branch
+   air10/carrier). The sixth, seventh and eighth aircraft of item 100, inside its row `flyPlanesFine`: no new row, no
+   new switch, no new engine call. With the row on they are drawn from Content/Models/DauntlessFine.json, KateFine.json
+   and ValFine.json; off, from today's three, untouched. Why: the Pearl Harbor and Midway strikes are flown by them, and
+   the modeller's files have better made men and cockpits and, on the Dauntless, a flat-paned
+   framed canopy, open over her gunner, where today's hood floats clear of the fuselage. The finer Kate and Val are
+   nearly today's from outside: what is new is the men and cockpits, to be seen with item 112's glass on.
+   `Tools/planes_fine.py` brings the files in (each pinned by its sha256) and mends two things: the Dauntless's stars
+   (0.25 m) and the Kate's wing discs, above and below (0.30 m), moved forward, whose after edges lay on the ailerons, so that every
+   wing marking is wholly on the main wing; and the Dauntless's two men turned right side out (3,080 triangles faced
+   into them), because her gunner sits in the open and is seen with item 112 off. The Kate's and the Val's men are left
+   as handed over and turned as the glass is opened (AirGlass, Turned). `Tools/plane_shade.py` lays the corner shade.
+   Discs are plain red, nothing depends on a date. Triangles, near and far: Dauntless 44,779 and 5,092 (today 28,240
+   and 4,740), Kate 56,594 and 11,146 (50,438 and 11,002), Val 52,578 and 10,942 (48,440 and 10,846).
+   Guns: the Dauntless's twin guns stand elsewhere in her finer file, so `LayTrueGuns` (item 111) and AirTurretLaws.h
+   (item 115) have a row for each of her files, and the show takes the finer one with the row on. The Kate's and the
+   Val's guns did not move. Their canopies are still modelled closed: laid level or below, the Kate's gun is shut out
+   over 90 parts in 100 of its train (84 today), the Val's 84 (77), so both stay among item 115's guns shut in; the
+   Dauntless's is free. Engines: unlike the Lancaster's these three keep the numbers they had. Moving the
+   Dauntless's 0.35 m to her file's socket changed which Zeros fell over Midway, a fighter's aim being taken at it; her
+   fire and smoke start inside her cowling as it is.
+   What it does NOT change: every aircraft of the Bremen, Oahu and Midway recordings flies and falls the same to the
+   last bit with the row on as off. Oahu's tracers are the same too; over Midway the Dauntless gunners' differ, fired
+   from where her guns now are. With the row off all of it is as before. The bombs let go are the same.
+   Cost, 8 near and the rest far: Oahu, 24 Kates and 14 Vals at once, 784,276 triangles (today's files the same way
+   731,380, with all near 1,888,672); Midway, 20 Dauntlesses, 419,336 (282,800; 564,800). They share the row's bound of
+   8 close-up shapes a battle (`-TheaterAirPlanesFineNear=N`): the ninth to come near stays on her far shape however
+   close, 11,146 triangles for a Kate, where today's Kate would go to her near one. Over Oahu a Kate has more than 8 of
+   these within 450 m, herself among them, three quarters of the time: judge on the Mac whether 12 is better there.
+   Tests: air_planes_fine_test, air_turret_test, air_gunners_test, air_glass_test, air_bombs_test, air_b17_fine_test,
+   air_unit_colours_test. Unreal-only: AirBattle.cpp (the list of files that must be in the build, now eight),
+   LandLive.cpp and Release2Ship.cpp (the row's words). Not seen on the Mac yet. Look for: over Midway, a Dauntless's
+   flat framed panes sitting on her fuselage and her gunner in the open behind twin guns, his face and helmet solid,
+   his tracers leaving those guns; from behind, the hood's far inner side, which is single-skinned and may show
+   as a gap; over Oahu, red discs clear of the ailerons, and any Kate close by that looks plainer than her neighbours
+   (the ninth). With `-TheaterAirGlass`, men in all three cockpits. The log must not say a file "is not in the build".
