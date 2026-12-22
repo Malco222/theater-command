@@ -87,6 +87,14 @@ namespace SeaLookSwitches
 		{ "TheaterSeaFreeEye=", "0", "own", "FE1", true },
 		{ "TheaterSeaFreeEyeRide=", "0", "with FreeEye", "FE1", true },
 		{ "TheaterSeaFreeEyeDrive=", "off", "with FreeEye", "FE1", true },
+		// (the dramatic moments, items 10 and 11, the sea's part: each off until the Mac's frame check and the art director
+		// pass it. The side a hit lists her to, the side it struck (M10.1); a salvo's muzzle smoke the kit's naval rows,
+		// where the kit has its sea lamps (M11.2); a ship leaving the line, the looks for a ship out of the fight (M10.7). The oil
+		// lane's -TheaterSeaOilLane= has no row yet: SeaShow records its leaks (OilLeak), and the row comes with the lane that
+		// lays them, the next round, when the scene first reads it)
+		{ "TheaterSeaTrueSide=", "0", "own", "M10.1", true },
+		{ "TheaterSeaGunSmoke=", "0", "own", "M11.2", true },
+		{ "TheaterSeaLimpLooks=", "0", "own", "M10.7", true },
 		// (the ship detail plan, round 1: the ships at sea, each for review pictures until the art director's Mac check; the
 		// light, the file's shade on each point and the top light, which takes a value (off or 0, none; 1 or on, 0.10; or a
 		// top light from 0.0 to 0.30: TakeReviewNumber); the skin, the rust ramp and the material's own wear; the shade,
@@ -173,6 +181,27 @@ namespace SeaLookSwitches
 			{
 				One.Value = "0";
 			}
+		}
+		return TakeOnOff(InForce, Name);
+	}
+
+	/** A switch of 0 or 1 that only some builds can draw (the dramatic moments' -TheaterSeaGunSmoke=, which needs the kit's
+	 * sea lamps): taken as TakeOnOff takes it where it can be drawn (bCan); where it cannot, off and, if it was asked for as
+	 * 1, refused (OutRefused, for the scene's warning) and said as 0 on the "Sea look:" line. */
+	inline bool TakeOnOffWhere(Look& InForce, const char* Name, bool bCan, bool* OutRefused = nullptr)
+	{
+		bool bRefused = false;
+		for (Asked& One : InForce.Given)
+		{
+			if (!bCan && One.Index >= 0 && One.Index < Count && std::string(All[One.Index].Name) == Name)
+			{
+				bRefused = bRefused || One.Value == "1";
+				One.Value = "0";
+			}
+		}
+		if (OutRefused)
+		{
+			*OutRefused = bRefused;
 		}
 		return TakeOnOff(InForce, Name);
 	}

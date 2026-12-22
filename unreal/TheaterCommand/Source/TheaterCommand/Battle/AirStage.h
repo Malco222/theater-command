@@ -128,8 +128,20 @@ public:
 	void SetColumnRows(const TMap<FString, FString>& Rows);
 	/** air:ship-hit: a bomb or torpedo strikes ship Id. Strike: "torpedo", "dive", "level" or "bomb" (and the fleet
 	 * action's "shell_heavy", "shell_medium", "shell_light"). ColumnRow: this hit's own row for its column of water (a
-	 * shell's by its calibre), over the scene's row for the strike (SetColumnRows); empty, that row. */
-	void Hit(int32 Id, const FString& Strike, double Now, const FString& ColumnRow = FString());
+	 * shell's by its calibre), over the scene's row for the strike (SetColumnRows); empty, that row. Side, where given
+	 * (the sea scene's -TheaterSeaTrueSide=1, SideOf), the side she was struck on: her look is drawn as before, then
+	 * turned so she lists, and a torpedo's column rises, on that side (Battle/ShipTrueSide). 0, the air scene's: as
+	 * before, the side her look rolled. */
+	void Hit(int32 Id, const FString& Strike, double Now, const FString& ColumnRow = FString(), double Side = 0.0);
+	/** The side of ship Id that a way in the world (WorldWay, a direction; its height not counted) points to, in the
+	 * frame she is drawn in: +1 her model's +Y side, the side a list plus lowers (her port side), -1 her starboard, 0 a
+	 * way along her, or a ship not laid or gone. For Hit's Side (the sea scene's). */
+	double SideOf(int32 Id, const FVector& WorldWay) const;
+	/** A ship leaving the line (the sea scene's -TheaterSeaLimpLooks=1, SeaShow's LeaveLine): her look for a ship out of
+	 * the fight, drawn like a hit's but from its own picker (FShipLooks::Out: limping, burning, down by the bow, losing
+	 * steam), toward the side her looks have her on already (none yet: as it draws). Strike: the last blow she took
+	 * ("torpedo", "shell", ...). Nothing for a ship gone, going down, or without the looks. */
+	void Out(int32 Id, const FString& Strike, double Now);
 	/** air:ship-sunk: ship Id goes down. How: "settle", "sink", "capsize", "explode", "burn" or "break". bBig: the
 	 * first battleship or carrier to blow up (the biggest blast of the battle: 238(5)). End, where given ("bow",
 	 * "stern"), the way she goes over her look's (the sea scene's boat her crew scuttled after she struck: by the stern);

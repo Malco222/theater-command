@@ -3,6 +3,7 @@
 #include "Battle/AirFeed.h"
 #include "Battle/AirGround.h"
 #include "Battle/SeaFace.h"
+#include "Battle/ShipTrueSide.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -2013,7 +2014,7 @@ void AAirStage::LayShip(const FStageShip& Given)
 	Ship.Hull->SetRelativeLocationAndRotation(Ship.Base, FRotator(0.0, Ship.Yaw, 0.0));
 }
 
-void AAirStage::Hit(int32 Id, const FString& Strike, double Now, const FString& ColumnRow)
+void AAirStage::Hit(int32 Id, const FString& Strike, double Now, const FString& ColumnRow, double Side)
 {
 	FShip* Ship = Ships.Find(Id);
 	if (!Ship || Ship->bGone)
@@ -2036,7 +2037,7 @@ void AAirStage::Hit(int32 Id, const FString& Strike, double Now, const FString& 
 	{
 		// Each hit its own look (Battle/Fates): a fire put out or spreading, a torpedo's flooding and list, steam, a
 		// bomb bursting on armour, a carrier's deck park going up. Hurt: each hit she has taken counts a quarter.
-		Looks.Hit(Id, Ship->Given.Class, Strike, Ship->bHarbour, (Ship->Hits - 1) * 0.25, Now, Column);
+		Looks.Hit(Id, Ship->Given.Class, Strike, Ship->bHarbour, (Ship->Hits - 1) * 0.25, Now, Column, Side);
 		return;
 	}
 	const double U = UnitsPerMetre;
@@ -2047,8 +2048,11 @@ void AAirStage::Hit(int32 Id, const FString& Strike, double Now, const FString& 
 	{
 		// A torpedo: the column of water at her side, the side the run came from (the effects kit's torpedo, 22:59Z: the
 		// tallest, narrowest column, over her mast, dark for its lower third).
-		// (Inboard: the way to her from it, so a row that leans, the fleet action's sea_torpedo, falls back over her deck)
-		const double Sign = Shown.FRand() < 0.5f ? 1.0 : -1.0;
+		// (the side she was struck on where the scene gives it, Abeam her model's +Y, the side Side's +1 names; the stream's
+		// draw is taken all the same, so every draw after it is as before. Inboard: the way to her from the column, so a row
+		// that leans, the fleet action's sea_torpedo, falls back over her deck)
+		const double Rolled = Shown.FRand() < 0.5f ? 1.0 : -1.0;
+		const double Sign = Side != 0.0 ? (Side < 0.0 ? -1.0 : 1.0) : Rolled;
 		Local += Abeam * ((Ship->Beam * 0.5 + 3.0) * U * Sign);
 		Effects->ShellOfSize(GetActorTransform().TransformPosition(Local), Column.IsEmpty() ? FString(TEXT("torpedo")) : Column, TEXT("water"), false,
 			GetActorTransform().TransformVectorNoScale(-Abeam * Sign));
@@ -2077,6 +2081,30 @@ void AAirStage::SetColumnRows(const TMap<FString, FString>& Rows)
 			ColumnRows.Add(Row.Key, Row.Value);
 		}
 	}
+}
+
+double AAirStage::SideOf(int32 Id, const FVector& WorldWay) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	if (!Ship || Ship->bGone)
+	{
+		return 0.0;
+	}
+	// (the way in the stage's own frame, where her yaw is laid: Steer, and the hull's place under the actor)
+	const FVector Local = GetActorTransform().InverseTransformVectorNoScale(WorldWay);
+	return ShipTrueSide::OfWay(Ship->Yaw, Local.X, Local.Y);
+}
+
+void AAirStage::Out(int32 Id, const FString& Strike, double Now)
+{
+	const FShip* Ship = Ships.Find(Id);
+	if (!Ship || Ship->bGone || !Ship->How.IsEmpty() || !Effects || !Looks.IsReady())
+	{
+		return;
+	}
+	// (toward the side her looks have her on already, under -TheaterSeaTrueSide=1 or not: the out look's picker is its own and
+	// has not her side, which the hits' picker keeps; none yet, the side it draws)
+	Looks.Out(Id, Ship->Given.Class, Strike, Ship->bHarbour, Ship->Hits * 0.25, Now, Looks.SideOf(Id));
 }
 
 void AAirStage::Blast(FShip& Ship, bool bBig)

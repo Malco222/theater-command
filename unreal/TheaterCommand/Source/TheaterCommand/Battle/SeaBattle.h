@@ -426,6 +426,21 @@ private:
 	 * console's own values kept (KeptShipShade) and given back however the scene ends (EndPlay), and the sun's own contact
 	 * shadow (KeptShipContact, below 0 when none is kept) given back with the room. */
 	bool bShipShade = false;
+	/** (the dramatic moments, item 10) -TheaterSeaTrueSide=1: a torpedo's or shell's hit lists her toward the side it struck
+	 * (the show's Fx Normal, StruckSide: worked out in the frame the stage draws her in, Battle/ShipTrueSide.h); by default,
+	 * the side her look rolled, as today. */
+	bool bTrueSide = false;
+	/** (the dramatic moments, item 11) -TheaterSeaGunSmoke=1: a salvo's muzzle smoke the kit's naval rows in seed mode
+	 * (SeaParts::NavalRow), only where the kit has its sea lamps (SeaParts::HasSeaLamps; without them the switch is refused
+	 * and read as off); by default, the land rows, as today. */
+	bool bGunSmoke = false;
+	/** (the dramatic moments, item 10) -TheaterSeaLimpLooks=1: a ship leaving the line (the show's LeaveLine) plays one of
+	 * the looks for a ship out of the fight (AAirStage::Out: limping, burning, down by the bow, losing steam), her last
+	 * blow's (LastStrike); by default none, as today. */
+	bool bLimpLooks = false;
+	TMap<int32, FString> LastStrike;
+	/** The side of her that a hit's Fx (its Normal) names, as the stage draws her (AAirStage::SideOf): 0 where none. */
+	double StruckSide(const SeaShow::Fx& E) const;
 	TArray<TPair<FString, FString>> KeptShipShade;
 	float KeptShipContact = -1.0f;
 	bool bKeptShipContactInWorld = false;

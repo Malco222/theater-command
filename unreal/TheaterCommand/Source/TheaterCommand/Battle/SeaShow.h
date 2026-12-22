@@ -530,6 +530,36 @@ namespace SeaShow
 		double Age = 0.0;     // seconds since it began
 	};
 
+	/**
+	 * A hole in a ship's hull her fuel oil runs out of (the dramatic moments' item 10, part 2): one for each torpedo that strikes her, each
+	 * heavy shell (300 mm and up) that strikes her and each bomb that bursts close aboard her (within CloseAboard of her side).
+	 * Its rate falls to nothing over 10 to 30 minutes, and stops where she goes down (her oil on the sea is then her slick).
+	 * Its numbers are hashed from the battle's seed, her key and the hole's number on her (Hashed): the show draws nothing for
+	 * it, so the show is the same ship for ship with it or without it (Show::bKeepLeaks; Tools/sea_show holds it to that). This
+	 * round records it only, read only (Show::OilLeaks): the lane that lays it on the sea is the effects thread's sea_leak and
+	 * the scene's DrawMarks, the next round, behind a switch of its own that nothing reads yet.
+	 */
+	struct OilLeak
+	{
+		int Ship = 0;        // her key
+		int Hole = 0;        // its number among her holes, from 0, in the order she was holed
+		std::string What;    // "torpedo", "shell_heavy" or "bomb" (one close aboard)
+		double Along = 0.0;  // where along her: a share of her length from amidships, plus toward her bow
+		double Side = 1.0;   // her side holed: +1 starboard, -1 port (as she heads; the board's frame, not the drawn one)
+		double From = 0.0;   // battle time she was holed
+		double Rate0 = 0.0;  // its rate as she is holed: a share of a torpedo hole's full flow, 0 to 1
+		double Life = 600.0; // seconds it runs, falling to nothing: 600 to 1,800
+		double Until = -1.0; // battle time it stopped short: she went down (below 0: it runs its life out)
+		/** Its rate at battle time T: 0 before she is holed, Rate0 as she is, falling smoothly (as the square of the share of
+		 * its life left) to 0 at From + Life, and 0 from Until on. It never rises. */
+		double RateAt(double T) const;
+		/** Its Rate0 and Life from the hash of Seed, Ship, Hole and What (the rest left as it is): a torpedo's hole 0.6 to 1,
+		 * a heavy shell's 0.2 to 0.45, a bomb's close aboard 0.1 to 0.3; each 600 to 1,800 s. */
+		static void Hashed(uint64_t Seed, OilLeak& Leak);
+		/** How close aboard a bomb's burst holes her: metres off her side. */
+		static constexpr double CloseAboard = 12.0;
+	};
+
 	/** What a man in the water is doing (his clip: the soldier files' sailors, the soldier modeller's, 22 November). */
 	enum class Swim : uint8_t
 	{
@@ -610,9 +640,14 @@ namespace SeaShow
 		             //   model's muzzle, her after gun's where her ShipOut's bAftGun, laid as its Train and Elevation; Until,
 		             //   when its round falls)
 		Splash,      // a shell into the sea: At, What ("heavy", "medium", "light"; "small": a boat's or a merchant's gun), Size (calibre mm)
-		ShellHit,    // a shell striking a ship: Key (ship), At, What ("shell_heavy", "shell_medium", "shell_light"), Size (calibre mm)
-		TorpedoHit,  // a torpedo striking a ship: Key (ship), At (at her side)
-		BombHit,     // a bomb striking a ship: Key (ship), At, What ("dive", "level", "torpedo" for an aerial torpedo)
+		ShellHit,    // a shell striking a ship: Key (ship), At, What ("shell_heavy", "shell_medium", "shell_light"), Size (calibre mm);
+		             //   Normal, her side that faced the gun (below)
+		TorpedoHit,  // a torpedo striking a ship: Key (ship), At (at her side); Normal, her side struck (below)
+		BombHit,     // a bomb striking a ship: Key (ship), At, What ("dive", "level", "torpedo" for an aerial torpedo); Normal, an
+		             //   aerial torpedo's side struck (below), none for a bomb on her deck
+		             // (Normal on these three, the dramatic moments' item 10: the way out of her side struck, level, of length 1,
+		             //   from her middle line toward it, as she lay at the hit, in the board's frame; a shell's is the side that
+		             //   faced the gun it came from; zero where none is known. -TheaterSeaTrueSide=1 lists her toward it.)
 		NearMiss,    // a bomb into the sea beside a ship: At, What ("bomb250", "bomb500")
 		Sink,        // a ship going down: Key (ship), What (how), Size (1 the battle's biggest blast, else 0), Text (the line)
 		LeaveLine,   // a ship out of the fight burning, leaving her line: Key (ship)
@@ -664,7 +699,7 @@ namespace SeaShow
 		double Size = 0.0, Until = 0.0, Since = 0.0;
 		int Side = -1;
 		double Rate = 0.0, Mv = 0.0; // a stream's rounds a minute and their speed (Gun)
-		Vec Normal;                  // PlaneHit
+		Vec Normal;                  // PlaneHit; ShellHit, TorpedoHit, BombHit: her side struck (FxKind)
 		double Spread = 0.0, Sinking = 0.0; // ChargeDrop
 	};
 
@@ -868,6 +903,11 @@ namespace SeaShow
 		/** Where ships went down: her wreckage, boats and rafts; her oil; her men in the water. */
 		const std::vector<FloatOut>& Floats() const { return OutFloats; }
 		const std::vector<SlickOut>& Slicks() const { return OutSlicks; }
+		/** The holes her oil runs out of (OilLeak), in the order they were holed: read only, nothing draws them yet. */
+		const std::vector<OilLeak>& OilLeaks() const { return Leaks; }
+		/** Whether the show keeps its OilLeaks (true, as made). The cloud test plays a battle without them too and holds the
+		 * two to one show, ship for ship and effect for effect: the record moves nothing and draws nothing. */
+		bool bKeepLeaks = true;
 		const std::vector<ManOut>& Men() const { return OutMen; }
 		/** A struck boat's crew on her casing and her boarding party (sea:surrender), drawn as men are; kept apart from Men(),
 		 * whose counts are the men in the water. A captor's whaler and its oarsmen (Swim::Boat, On its key) are here too. */
@@ -1281,6 +1321,9 @@ namespace SeaShow
 		std::vector<TorpOut> OutTorps;
 		std::vector<FloatOut> OutFloats;
 		std::vector<SlickOut> OutSlicks;
+		std::vector<OilLeak> Leaks;
+		std::map<int, int> HolesOf; // (by ship: her holes so far)
+		std::set<int> LeaksDown;    // (the ships the show has sent down, Sink's Fx: their holes stopped, Sunk)
 		std::vector<ManOut> OutMen;
 		/** Where a ship went down: when her crew go over the side and how many, her rafts and wreckage still to come, her
 		 * oil, and the ship picking her men up. */
@@ -1624,6 +1667,13 @@ namespace SeaShow
 		void TakeOut(Hull& H);
 		void Sink(Hull& H, const std::string& Words, const std::string& How = std::string());
 		void LeaveLine(Hull& H, const std::string& Words);
+		/** The dramatic moments' item 10: her side struck, from her middle line toward the way Toward points (Fx::Normal), and
+		 * a hole her oil runs out of (OilLeak) where she was struck there by What ("torpedo", "shell_heavy", "bomb"; empty: a
+		 * side only). Hashed from the seed: no new random draw. */
+		Vec SideStruck(const Hull& H, const Vec& Toward) const;
+		void Holed(const Hull& H, const std::string& What, const Vec& At, double Side);
+		/** Her holes stop running, and any made after stop at once: the show has sent her down (its Sink Fx). */
+		void Sunk(const Hull& H);
 		void LightZone(const Zone& Z, const Hull* H);
 		std::string WayDown(const Hull& H);
 		Vec Bow(const Hull& H) const;

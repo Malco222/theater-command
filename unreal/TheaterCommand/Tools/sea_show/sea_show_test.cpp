@@ -9,12 +9,15 @@
 // Plain C++20, no engine: it builds anywhere with g++ or clang++.
 
 #include "Battle/ConvoyLooksCore.h"
+#include "Battle/Fates.h"
 #include "Battle/SeaFeed.h"
 #include "Battle/SeaShow.h"
+#include "Battle/ShipTrueSide.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -49,6 +52,209 @@ namespace
 	}
 
 	double Flat(const Vec& V) { return std::hypot(V.X, V.Y); }
+
+	/** A frame's print of what the show drew, FNV-1a over the very bytes of its numbers (the dramatic moments' item 10: the
+	 * show that keeps its oil leaks against the show that keeps none, frame for frame). */
+	struct Print
+	{
+		uint64_t H = 1469598103934665603ULL;
+		void Bytes(const void* P, size_t N)
+		{
+			const unsigned char* B = static_cast<const unsigned char*>(P);
+			for (size_t K = 0; K < N; ++K)
+			{
+				H ^= B[K];
+				H *= 1099511628211ULL;
+			}
+		}
+		void D(double V) { Bytes(&V, sizeof V); }
+		void I(long long V) { Bytes(&V, sizeof V); }
+		void S(const std::string& T)
+		{
+			I(static_cast<long long>(T.size()));
+			Bytes(T.data(), T.size());
+		}
+		void V(const Vec& W)
+		{
+			D(W.X);
+			D(W.Y);
+			D(W.Z);
+		}
+	};
+
+	std::string ReadText(const std::string& Path)
+	{
+		std::ifstream In(Path, std::ios::binary);
+		std::stringstream Buf;
+		Buf << In.rdbuf();
+		return Buf.str();
+	}
+
+	/** The body of the function whose definition starts with Head, to its closing brace (empty if not found). */
+	std::string BodyAt(const std::string& Text, const std::string& Head)
+	{
+		const size_t At = Text.find(Head);
+		const size_t Open = At == std::string::npos ? std::string::npos : Text.find('{', At);
+		if (Open == std::string::npos) return std::string();
+		int Depth = 0;
+		for (size_t K = Open; K < Text.size(); ++K)
+		{
+			Depth += Text[K] == '{' ? 1 : Text[K] == '}' ? -1 : 0;
+			if (Depth == 0) return Text.substr(At, K + 1 - At);
+		}
+		return std::string();
+	}
+
+	/** Where a world way lies once turned by an FRotator (degrees: pitch, yaw, roll), as the engine's rotation matrix turns
+	 * it (FRotationMatrix's rows: a model's X, Y and Z axes in the world). */
+	Vec Turned(double PitchDeg, double YawDeg, double RollDeg, const Vec& Model)
+	{
+		const double P = PitchDeg * Pi / 180.0, Y = YawDeg * Pi / 180.0, R = RollDeg * Pi / 180.0;
+		const double SP = std::sin(P), CP = std::cos(P), SY = std::sin(Y), CY = std::cos(Y), SR = std::sin(R), CR = std::cos(R);
+		const Vec AxisX(CP * CY, CP * SY, SP);
+		const Vec AxisY(SR * SP * CY - CR * SY, SR * SP * SY + CR * CY, -SR * CP);
+		const Vec AxisZ(-(CR * SP * CY + SR * SY), CY * SR - CR * SP * SY, CR * CP);
+		return AxisX * Model.X + AxisY * Model.Y + AxisZ * Model.Z;
+	}
+
+	/** What the sea scene hands its ships' looks, in turn (the dramatic moments' item 10): a hit (Kind 0: its strike, as
+	 * SeaBattle's PlayEffects gives AAirStage::Hit, and the side it struck her on as the stage draws her, StruckSide; 0 none
+	 * known), a ship leaving the line (1) and her end (2: its way, SeaBattle's StageWay). */
+	struct LookEv
+	{
+		int Kind = 0;
+		int Key = 0;
+		std::string Class, What;
+		double Side = 0.0;
+	};
+
+	/** The sea scene's ships' looks, engine-free, as AAirStage's Hit, Out and Sink drive FShipLooks' (Battle/ShipLooks.cpp):
+	 * the game's own picker (Fates::Director) and table, the scene's looks seed (AAirStage::RaiseSea, Seed ^ 0x5EA), the
+	 * out looks' own picker (FShipLooks::Begin), each look turned to the side given (ShipTrueSide::Apply) and the side her
+	 * end rolls to kept as FShipLooks keeps it (Sides; AAirStage::Sink). The lines of the game's source it mirrors are read
+	 * from it where it is checked. bShared and bDialSides are the code before the mends, for the checks' contrast only: the
+	 * out look drawn from the hits' picker, and her side kept from a look's side dial only. */
+	struct SceneLooks
+	{
+		Fates::Director Picker, OutPicker;
+		bool bTrueSide = false, bLimpLooks = false, bShared = false, bDialSides = false;
+		std::map<int, int> Hits;
+		std::map<int, double> Sides;
+		std::map<int, std::string> LastStrike;
+		std::set<int> Ends, Gone;
+		std::vector<std::string> Prints; // every hit's and end's look, in turn, all of it
+		int Outs = 0;
+		// (by ship, for the end's side: the side she was last struck on that a look was drawn for before her end; whether a
+		// look drawn for a hit of no known side after it named one; whether any of her looks named one)
+		std::map<int, double> LastStruck;
+		std::map<int, bool> RolledSide, NamedSide;
+		struct EndSide
+		{
+			int Key = 0;
+			double Side = 0.0;
+		};
+		std::vector<EndSide> EndSides;
+
+		SceneLooks(const Fates::Table& Table, uint64_t SceneSeed)
+			: Picker(Table, SceneSeed ^ 0x5EAu), OutPicker(Table, (SceneSeed ^ 0x5EAu) ^ 0x6A09E667F3BCC909ull)
+		{
+		}
+
+		static std::string FamilyOf(const std::string& Class) { return Class == "ag" ? std::string("bb") : Class; }
+		static std::string WeaponOf(const std::string& Strike)
+		{
+			if (Strike == "shell_heavy" || Strike == "shell_medium" || Strike == "shell_light") return Strike;
+			return Strike == "torpedo" ? "torpedo" : Strike == "dive" ? "bomb" : Strike == "level" ? "bomb_heavy" : "bomb";
+		}
+		static std::string PrintOf(const Fates::Fate& F)
+		{
+			std::ostringstream O;
+			O.precision(17);
+			O << F.Key << "|" << F.Aspect;
+			for (const Fates::Beat& B : F.Beats) O << ";" << B.T << "," << B.Do << "," << B.At << "," << B.Kind << "," << B.A << "," << B.B << "," << B.C << "," << B.N;
+			for (const auto& D : F.Dials) O << "|" << D.first << "=" << D.second;
+			return O.str();
+		}
+
+		void Play(const LookEv& E)
+		{
+			if (E.Kind == 0)
+			{
+				// (AAirStage::Hit, then FShipLooks::Hit)
+				const int N = ++Hits[E.Key];
+				if (bLimpLooks) LastStrike[E.Key] = E.What;
+				const double Side = bTrueSide ? E.Side : 0.0;
+				Fates::Blow Blow;
+				Blow.Domain = "sea";
+				Blow.Family = ConvoyLook::HitLookFamily(FamilyOf(E.Class), WeaponOf(E.What));
+				Blow.Weapon = WeaponOf(E.What);
+				Blow.Result = "worn";
+				Blow.Hurt = std::clamp((N - 1) * 0.25, 0.0, 1.0);
+				Blow.Nerve = 0.65;
+				Blow.Unit = E.Key;
+				Fates::Fate Look = Picker.Choose(Blow);
+				if (Look.Key.empty()) return;
+				ShipTrueSide::Apply(Look, Side);
+				Prints.push_back(PrintOf(Look));
+				if (Ends.count(E.Key)) return;
+				const bool bNames = Look.Dials.count("side") > 0;
+				NamedSide[E.Key] = NamedSide[E.Key] || bNames;
+				if (Side != 0.0)
+				{
+					LastStruck[E.Key] = Side < 0.0 ? -1.0 : 1.0;
+					RolledSide[E.Key] = false;
+				}
+				else if (bNames)
+				{
+					RolledSide[E.Key] = true;
+				}
+				if (!bDialSides && Side != 0.0) Sides[E.Key] = Side < 0.0 ? -1.0 : 1.0;
+				else if (bNames) Sides[E.Key] = Look.Dial("side", 1.0) < 0.0 ? -1.0 : 1.0;
+			}
+			else if (E.Kind == 1)
+			{
+				// (SeaBattle's LeaveLine under -TheaterSeaLimpLooks=1, AAirStage::Out, then FShipLooks::Out)
+				if (!bLimpLooks || Gone.count(E.Key) || Ends.count(E.Key)) return;
+				const auto Last = LastStrike.find(E.Key);
+				const std::string Family = FamilyOf(E.Class);
+				Fates::Blow Blow;
+				Blow.Domain = "sea";
+				Blow.Family = Family == "mv" ? std::string("ap") : Family;
+				Blow.Weapon = WeaponOf(Last == LastStrike.end() ? std::string() : Last->second);
+				Blow.Result = "out";
+				const auto Took = Hits.find(E.Key);
+				Blow.Hurt = std::clamp((Took == Hits.end() ? 0 : Took->second) * 0.25, 0.0, 1.0);
+				Blow.Nerve = 0.65;
+				Blow.Unit = E.Key;
+				Fates::Fate Look = (bShared ? Picker : OutPicker).Choose(Blow);
+				if (Look.Key.empty()) return;
+				const auto Was = Sides.find(E.Key);
+				ShipTrueSide::Apply(Look, Was == Sides.end() ? 0.0 : Was->second);
+				if (Look.Dials.count("side")) Sides[E.Key] = Look.Dial("side", 1.0) < 0.0 ? -1.0 : 1.0;
+				++Outs;
+			}
+			else
+			{
+				// (AAirStage::Sink, once, then FShipLooks::Sink: her end's side the side her looks keep, else its own dial's)
+				if (!Gone.insert(E.Key).second) return;
+				Fates::Blow Blow;
+				Blow.Domain = "sea";
+				Blow.Family = FamilyOf(E.Class);
+				Blow.Weapon = "bomb";
+				Blow.Result = "lost";
+				Blow.How = E.What;
+				Blow.Hurt = 1.0;
+				Blow.Nerve = 0.65;
+				Blow.Unit = E.Key;
+				const Fates::Fate Look = Picker.Choose(Blow);
+				if (Look.Key.empty()) return;
+				Prints.push_back(PrintOf(Look));
+				Ends.insert(E.Key);
+				const auto Was = Sides.find(E.Key);
+				EndSides.push_back({ E.Key, Was != Sides.end() ? Was->second : (Look.Dial("side", 1.0) < 0.0 ? -1.0 : 1.0) });
+			}
+		}
+	};
 
 	/** A hull as two ends of its middle line and the half beam round it (a capsule, seen from above). */
 	struct Capsule
@@ -256,6 +462,24 @@ namespace
 		// man on her or in her hatches long after she was sent down (her Sink, struck: by key, when); her captor's whaler or
 		// a man in it in a hull, and each whaler's first height and when it reached the sea)
 		std::map<int, double> SentDownAt;
+		// (the dramatic moments, items 10 and 11: each frame's print of what the show drew; the oil leaks it kept; when each
+		// ship was seen going down; each hit's side as the show gave it, against the ship it struck as she was drawn; the holes
+		// owed, a torpedo's or a heavy shell's that struck; and every salvo of the big guns, for their smoke's count)
+		std::vector<uint64_t> Prints;
+		std::vector<SeaShow::OilLeak> Leaks;
+		std::map<int, double> SankSeen;
+		int SidesGiven = 0, SidesNone = 0, SidesNoShip = 0, SidesBent = 0, SidesDrawnOdd = 0, TorpSides = 0, TorpOffSide = 0, TorpNoSide = 0;
+		std::map<std::string, int> SidesBy, HolesOwed;
+		std::string SideOddAt;
+		struct BigSalvo
+		{
+			double T = 0.0, Calibre = 0.0;
+			std::string What;
+		};
+		std::vector<BigSalvo> BigSalvos;
+		double EndShown = 0.0;
+		std::vector<LookEv> LookEvs;     // (what the scene hands its ships' looks, in turn)
+		std::map<int, std::string> ClassSeen;
 		std::map<int, std::string> SinkEnd;                       // by key: each Sink's way and the stage's end for her ("way/end")
 		std::set<int> HandSeen;
 		std::map<int, std::pair<double, double>> WhalerLowered;  // by whaler: its first Z, the time first seen
@@ -619,7 +843,7 @@ namespace
 		return Out;
 	}
 
-	Played Play(const SeaFeed::Recording& Rec, double Fps, std::ofstream* Track, int Mine)
+	Played Play(const SeaFeed::Recording& Rec, double Fps, std::ofstream* Track, int Mine, bool bLeaks = true)
 	{
 		Played Out;
 		{
@@ -681,6 +905,7 @@ namespace
 			}
 		}
 		SeaShow::Show Show(Rec.Seed ? Rec.Seed : 239);
+		Show.bKeepLeaks = bLeaks; // (the dramatic moments' item 10: kept by default, as the game keeps them)
 		Show.SetField(Rec.Board);
 		// (the player's side as the game takes it, ASeaBattle::OpenOn: an enemy boat drawn only once found)
 		Show.SetMine(Mine);
@@ -831,6 +1056,8 @@ namespace
 			const std::vector<SeaShow::ShipOut>& Ships = Show.Ships();
 			std::map<int, const SeaShow::ShipOut*> ByKey;
 			for (const SeaShow::ShipOut& S : Ships) ByKey[S.Key] = &S;
+			if (!Show.Effects.empty())
+				for (const SeaShow::ShipOut& S : Ships) Out.ClassSeen[S.Key] = S.Class; // (each ship's class, for her end's look)
 			// (the ships hidden this frame, and their pieces: nothing of theirs may come out while they are)
 			auto Hidden = [&ByKey](int Key) { auto It = ByKey.find(Key); return It != ByKey.end() && !It->second->bShown; };
 			std::set<int> HiddenPieces;
@@ -853,9 +1080,132 @@ namespace
 				return nullptr;
 			};
 
+			// (the dramatic moments' item 10: this frame's print of everything the show drew, its ships, its effects, its aircraft,
+			// torpedoes, men and slicks, to hold the show with its oil leaks to the show without them, frame for frame)
+			{
+				Print Pr;
+				Pr.D(Show.Shown());
+				for (const SeaShow::ShipOut& S : Ships)
+				{
+					Pr.I(S.Key);
+					Pr.V(S.At);
+					Pr.D(S.Heading);
+					Pr.D(S.Heel);
+					Pr.D(S.Pitch);
+					Pr.D(S.Heave);
+					Pr.D(S.Speed);
+					Pr.D(S.Down);
+					Pr.I(S.bShown ? 1 : 0);
+					Pr.I(S.bBurning ? 1 : 0);
+					Pr.S(S.How);
+				}
+				for (const SeaShow::Fx& E : Show.Effects)
+				{
+					Pr.I(static_cast<long long>(E.Kind));
+					Pr.I(E.Key);
+					Pr.V(E.At);
+					Pr.V(E.Aim);
+					Pr.V(E.Vel);
+					Pr.S(E.What);
+					Pr.S(E.Text);
+					Pr.D(E.Size);
+					Pr.D(E.Until);
+					Pr.D(E.Since);
+					Pr.I(E.Side);
+					Pr.V(E.Normal);
+				}
+				for (const SeaShow::PlaneOut& Q : Show.Planes())
+				{
+					Pr.I(Q.Key);
+					Pr.V(Q.At);
+				}
+				for (const SeaShow::TorpOut& O : Show.Torpedoes())
+				{
+					Pr.I(O.Key);
+					Pr.V(O.At);
+				}
+				for (const SeaShow::ManOut& M : Show.Men())
+				{
+					Pr.I(M.Key);
+					Pr.V(M.At);
+				}
+				for (const SeaShow::SlickOut& Sl : Show.Slicks())
+				{
+					Pr.I(Sl.Key);
+					Pr.V(Sl.At);
+				}
+				Out.Prints.push_back(Pr.H);
+			}
+
 			for (const SeaShow::Fx& E : Show.Effects)
 			{
 				++Out.Fx[FxName(E.Kind)];
+				// (the dramatic moments' item 10: a hit's side struck, as the show gives it, against the ship it struck as she is
+				// drawn; and as the scene hands it to the stage, the board's X and Y swapped into the world (ASeaBattle::WorldVector)
+				// and her model turned onto her heading, bow toward its own -X (AAirStage::Steer), the side it names there)
+				if (E.Kind == SeaShow::FxKind::ShellHit || E.Kind == SeaShow::FxKind::TorpedoHit || E.Kind == SeaShow::FxKind::BombHit)
+				{
+					const bool bTorpedo = E.Kind == SeaShow::FxKind::TorpedoHit || (E.Kind == SeaShow::FxKind::BombHit && E.What == "torpedo");
+					const std::string Kind = E.Kind == SeaShow::FxKind::TorpedoHit ? "torpedo" : E.Kind == SeaShow::FxKind::ShellHit ? "shell" : bTorpedo ? "air torpedo" : "bomb";
+					if (bTorpedo) ++Out.HolesOwed["torpedo"];
+					const bool bGiven = E.Normal.X != 0.0 || E.Normal.Y != 0.0 || E.Normal.Z != 0.0;
+					if (E.Kind == SeaShow::FxKind::ShellHit && E.What == "shell_heavy" && bGiven) ++Out.HolesOwed["shell_heavy"];
+					const auto OnIt = ByKey.find(E.Key);
+					if (!bGiven)
+					{
+						++Out.SidesNone;
+						if (bTorpedo) ++Out.TorpNoSide;
+					}
+					else if (OnIt == ByKey.end())
+					{
+						++Out.SidesNoShip;
+					}
+					else
+					{
+						const SeaShow::ShipOut& On = *OnIt->second;
+						++Out.SidesGiven;
+						++Out.SidesBy[Kind];
+						const double H = On.Heading * Pi / 180.0;
+						const double AlongIt = E.Normal.X * std::sin(H) + E.Normal.Y * std::cos(H), Across = E.Normal.X * std::cos(H) - E.Normal.Y * std::sin(H);
+						const bool bLevel = std::fabs(E.Normal.Z) < 1e-12 && std::fabs(std::hypot(E.Normal.X, E.Normal.Y) - 1.0) < 1e-9 && std::fabs(AlongIt) <= 0.05;
+						const double ShowSide = Across > 0.0 ? 1.0 : -1.0;
+						const double Drawn = ShipTrueSide::OfWay(On.Heading + 180.0, E.Normal.Y, E.Normal.X);
+						const bool bDrawnOk = Drawn == -ShowSide;
+						bool bOnItsSide = true;
+						if (bTorpedo)
+						{
+							++Out.TorpSides;
+							bOnItsSide = (E.At.X - On.At.X) * E.Normal.X + (E.At.Y - On.At.Y) * E.Normal.Y > 0.0;
+							if (!bOnItsSide) ++Out.TorpOffSide;
+						}
+						if (!bLevel) ++Out.SidesBent;
+						if (!bDrawnOk) ++Out.SidesDrawnOdd;
+						if ((!bLevel || !bDrawnOk || !bOnItsSide) && Out.SideOddAt.empty())
+							Out.SideOddAt = Kind + " on ship " + std::to_string(E.Key) + " at " + Num(Show.Shown(), 1) + " s: normal (" + Num(E.Normal.X, 3) + ", " + Num(E.Normal.Y, 3) +
+							                ") on heading " + Num(On.Heading, 1) + ", drawn side " + Num(Drawn, 0);
+					}
+				}
+				// (and what the scene hands her looks: each hit, with the side it struck her on as the stage draws her where the
+				// show gives one (SeaBattle's StruckSide); each ship leaving the line; each end, by SeaBattle's StageWay)
+				if (E.Kind == SeaShow::FxKind::ShellHit || E.Kind == SeaShow::FxKind::TorpedoHit || E.Kind == SeaShow::FxKind::BombHit)
+				{
+					const auto OnIt = ByKey.find(E.Key);
+					if (OnIt != ByKey.end())
+					{
+						const SeaShow::ShipOut& On = *OnIt->second;
+						const bool bKnown = E.Normal.X != 0.0 || E.Normal.Y != 0.0;
+						Out.LookEvs.push_back({ 0, E.Key, On.Class, E.Kind == SeaShow::FxKind::TorpedoHit ? std::string("torpedo") : E.What,
+						                        bKnown ? ShipTrueSide::OfWay(On.Heading + 180.0, E.Normal.Y, E.Normal.X) : 0.0 });
+					}
+				}
+				else if ((E.Kind == SeaShow::FxKind::LeaveLine || E.Kind == SeaShow::FxKind::Sink) && Out.ClassSeen.count(E.Key))
+				{
+					const bool bSink = E.Kind == SeaShow::FxKind::Sink;
+					const std::string Way = E.What == "crushed" || E.What == "scuttled" || E.What == "rammed" || E.What == "shelled" ? std::string("sink") : E.What;
+					Out.LookEvs.push_back({ bSink ? 2 : 1, E.Key, Out.ClassSeen[E.Key], bSink ? Way : std::string(), 0.0 });
+				}
+				if (E.Kind == SeaShow::FxKind::Sink && !Out.SankSeen.count(E.Key)) Out.SankSeen[E.Key] = Show.Shown();
+				if (E.Kind == SeaShow::FxKind::Salvo && E.What != "ss" && E.What != "mv") Out.BigSalvos.push_back({ Show.Shown(), E.Size, E.What });
 				if (E.Kind == SeaShow::FxKind::Surrender && !Out.StruckAt.count(E.Key)) Out.StruckAt[E.Key] = Show.Shown();
 				if (E.Kind == SeaShow::FxKind::Sink && Out.StruckAt.count(E.Key) && !Out.SentDownAt.count(E.Key)) Out.SentDownAt[E.Key] = Show.Shown();
 				if (E.Kind == SeaShow::FxKind::Sink)
@@ -1849,6 +2199,8 @@ namespace
 		Out.Wind = Show.Wind();
 		Out.SeaState = Show.SeaState();
 		Out.ContactAt = Show.ContactAt();
+		Out.Leaks = Show.OilLeaks();
+		Out.EndShown = Show.Shown();
 		return Out;
 	}
 }
@@ -2037,6 +2389,9 @@ int main(int Argc, char** Argv)
 	const Played P = Play(Rec, Fps, &Track, Player);
 	const Played Again = Play(Rec, Fps, nullptr, Player);
 	const Played Half = Play(Rec, Fps * 0.5, nullptr, Player);
+	// (the dramatic moments' item 10: the show keeping none of its oil leaks, Show::bKeepLeaks, to hold it frame for frame to
+	// the show that keeps them)
+	const Played Dry = Play(Rec, Fps, nullptr, Player, false);
 	const SeaShow::Checks& C = P.Check;
 	// B4's come-back, forced (the pre-check, 21 November 19:24Z): no strike flown after the battle's first 150 s, so each
 	// ship that dodged has quiet water to come back to her place in, and every dodge is judged before the end.
@@ -2995,6 +3350,515 @@ int main(int Argc, char** Argv)
 	                   std::to_string(P.Fx.count("dispatch") ? P.Fx.at("dispatch") : 0) + " of " + std::to_string(Told), "all with words" });
 	Limits.push_back({ "the same show every time", P.EndWords == Again.EndWords, P.EndWords == Again.EndWords ? "same" : "different", "same" });
 	Limits.push_back({ "the same show at half the frame rate", Missing == 0 && MostDrift <= 25.0, Num(MostDrift, 1) + " m apart, " + std::to_string(Missing) + " missing", "25 m or less" });
+	// The dramatic moments' item 10, the show's part: the side each hit
+	// struck her on (Fx::Normal), which -TheaterSeaTrueSide=1 lists her toward as the stage draws her, and the holes her oil
+	// runs out of (SeaShow::OilLeak), kept as a record only that nothing draws yet (the effects thread's sea_leak, next round).
+	{
+		const uint64_t Seed = Rec.Seed ? Rec.Seed : 239;
+		const double Step = 0.05 + 1.0 / Fps + 1e-6; // (the show's fixed step and a frame: a Sink's step before it is seen)
+		auto SameLeak = [](const SeaShow::OilLeak& A, const SeaShow::OilLeak& B)
+		{
+			return A.Ship == B.Ship && A.Hole == B.Hole && A.What == B.What && A.Along == B.Along && A.Side == B.Side && A.From == B.From && A.Rate0 == B.Rate0 &&
+			       A.Life == B.Life && A.Until == B.Until;
+		};
+		bool bSameLeaks = P.Leaks.size() == Again.Leaks.size();
+		for (size_t K = 0; bSameLeaks && K < P.Leaks.size(); ++K) bSameLeaks = SameLeak(P.Leaks[K], Again.Leaks[K]);
+		std::map<std::string, int> ByWhat;
+		std::set<int> HoledShips;
+		std::map<int, int> NextHole;
+		int Unhashed = 0, OutOfRange = 0, Misnumbered = 0, SeedBlind = 0, Rises = 0, NotDone = 0, NotFromStart = 0, Unstopped = 0, StoppedOdd = 0, RunsOn = 0, StoppedSunk = 0,
+		    StoppedAtOnce = 0;
+		std::string LeakOddAt;
+		double FlowAtEnd = 0.0;
+		for (const SeaShow::OilLeak& L : P.Leaks)
+		{
+			const int OddBefore = Unhashed + OutOfRange + Misnumbered + Rises + NotDone + NotFromStart + Unstopped + StoppedOdd;
+			++ByWhat[L.What];
+			HoledShips.insert(L.Ship);
+			// (its numbers the hash of the seed, her key, the hole's number and its kind, nothing else: worked out again they
+			// are the same; from another seed, others)
+			SeaShow::OilLeak Again_ = L;
+			Again_.Rate0 = -1.0;
+			Again_.Life = -1.0;
+			SeaShow::OilLeak::Hashed(Seed, Again_);
+			if (Again_.Rate0 != L.Rate0 || Again_.Life != L.Life) ++Unhashed;
+			SeaShow::OilLeak Other = L;
+			SeaShow::OilLeak::Hashed(Seed + 1, Other);
+			if (Other.Rate0 == L.Rate0 && Other.Life == L.Life) ++SeedBlind;
+			const bool bKnown = L.What == "torpedo" || L.What == "shell_heavy" || L.What == "bomb";
+			const double Lo = L.What == "torpedo" ? 0.6 : L.What == "shell_heavy" ? 0.2 : 0.1, Hi = L.What == "torpedo" ? 1.0 : L.What == "shell_heavy" ? 0.45 : 0.3;
+			if (!bKnown || L.Rate0 < Lo || L.Rate0 > Hi || L.Life < 600.0 || L.Life > 1800.0 || std::fabs(L.Along) > 0.5 || std::fabs(L.Side) != 1.0) ++OutOfRange;
+			if (L.Hole != NextHole[L.Ship]++) ++Misnumbered;
+			// (its flow: none before she is holed, her first rate as she is, never rising, none at its life's end)
+			double Was = 1e18;
+			bool bRose = false;
+			for (int K = 0; K <= 400; ++K)
+			{
+				const double R = L.RateAt(L.From + L.Life * K / 400.0);
+				bRose = bRose || R > Was;
+				Was = R;
+			}
+			Rises += bRose ? 1 : 0;
+			if (L.RateAt(L.From + L.Life) != 0.0 || L.RateAt(L.From + L.Life + 1.0) != 0.0 || L.RateAt(L.From - 0.01) != 0.0) ++NotDone;
+			if ((L.Until < 0.0 || L.Until > L.From) && L.RateAt(L.From) != L.Rate0) ++NotFromStart;
+			// (stopped as the show sent her down: at the step its Sink was on, within a step and a frame before it was seen; or
+			// at once, holed after; and only a ship sent down)
+			const auto Sank = P.SankSeen.find(L.Ship);
+			if (Sank == P.SankSeen.end())
+			{
+				if (L.Until >= 0.0) ++StoppedOdd;
+				else ++RunsOn;
+			}
+			else if (L.Until < 0.0)
+			{
+				++Unstopped;
+			}
+			else
+			{
+				const bool bAtSinking = L.Until >= Sank->second - Step && L.Until <= Sank->second + 1e-9 && L.From <= L.Until;
+				const bool bAtOnce = L.Until == L.From && L.From >= Sank->second - Step;
+				if (!(bAtSinking || bAtOnce) || L.RateAt(L.Until) != 0.0 || L.RateAt(P.EndShown) != 0.0) ++StoppedOdd;
+				else if (bAtOnce && !bAtSinking) ++StoppedAtOnce;
+				else ++StoppedSunk;
+			}
+			FlowAtEnd += L.RateAt(P.EndShown);
+			if (LeakOddAt.empty() && Unhashed + OutOfRange + Misnumbered + Rises + NotDone + NotFromStart + Unstopped + StoppedOdd != OddBefore)
+				LeakOddAt = "ship " + std::to_string(L.Ship) + " hole " + std::to_string(L.Hole) + " (" + L.What + "): rate " + Num(L.Rate0, 3) + ", life " + Num(L.Life, 0) + " s, from " +
+				            Num(L.From, 2) + ", until " + Num(L.Until, 2) + (Sank == P.SankSeen.end() ? std::string(", not sent down") : ", sent down seen at " + Num(Sank->second, 2));
+		}
+		// (the same holes at half the frame rate, each with the same numbers: the hash, never the frame)
+		int HalfMatched = 0, HalfDiffer = 0;
+		for (const SeaShow::OilLeak& L : P.Leaks)
+			for (const SeaShow::OilLeak& M : Half.Leaks)
+				if (M.Ship == L.Ship && M.Hole == L.Hole && M.What == L.What)
+				{
+					++HalfMatched;
+					HalfDiffer += M.Rate0 == L.Rate0 && M.Life == L.Life ? 0 : 1;
+				}
+		bool bSamePrints = P.Prints.size() == Dry.Prints.size();
+		size_t FirstOff = P.Prints.size();
+		for (size_t K = 0; K < std::min(P.Prints.size(), Dry.Prints.size()); ++K)
+			if (P.Prints[K] != Dry.Prints[K])
+			{
+				bSamePrints = false;
+				FirstOff = K;
+				break;
+			}
+		const int Torps = ByWhat.count("torpedo") ? ByWhat.at("torpedo") : 0, Heavies = ByWhat.count("shell_heavy") ? ByWhat.at("shell_heavy") : 0,
+		          Bombs = ByWhat.count("bomb") ? ByWhat.at("bomb") : 0;
+		const int TorpOwed = P.HolesOwed.count("torpedo") ? P.HolesOwed.at("torpedo") : 0, HeavyOwed = P.HolesOwed.count("shell_heavy") ? P.HolesOwed.at("shell_heavy") : 0;
+		std::printf("  oil leaks (a record only, nothing drawn yet): %zu holes (%d torpedo, %d heavy shell, %d bomb close aboard) on %zu ships; %d stopped as she went down, %d holed after "
+		            "and stopped at once, %d running on at the end (flow %.2f of a torpedo hole's); %d the same at half the frame rate\n",
+		            P.Leaks.size(), Torps, Heavies, Bombs, HoledShips.size(), StoppedSunk, StoppedAtOnce, RunsOn, FlowAtEnd, HalfMatched);
+		Limits.push_back({ "oil leaks: the same holes every time, and the same at half the frame rate", bSameLeaks && HalfDiffer == 0,
+		                   std::string(bSameLeaks ? "same" : "different") + ", " + std::to_string(HalfMatched - HalfDiffer) + " of " + std::to_string(HalfMatched) + " alike at half the rate", "same" });
+		Limits.push_back({ "oil leaks: hashed from the seed, her key and the hole (no draw)", Unhashed == 0 && Misnumbered == 0 && OutOfRange == 0 && (P.Leaks.empty() || SeedBlind < static_cast<int>(P.Leaks.size())),
+		                   std::to_string(Unhashed) + " not the hash, " + std::to_string(Misnumbered) + " misnumbered, " + std::to_string(OutOfRange) + " out of range, " +
+		                       std::to_string(SeedBlind) + " of " + std::to_string(P.Leaks.size()) + " the same from another seed" + (LeakOddAt.empty() ? "" : " (" + LeakOddAt + ")"),
+		                   "the hash; torpedo 0.6-1, heavy shell 0.2-0.45, bomb 0.1-0.3; 600-1,800 s" });
+		Limits.push_back({ "oil leaks: each falls to nothing over 10 to 30 minutes, never rising", Rises == 0 && NotDone == 0 && NotFromStart == 0,
+		                   std::to_string(Rises) + " rising, " + std::to_string(NotDone) + " not done at their end, " + std::to_string(NotFromStart) + " not at their rate as holed", "0" });
+		Limits.push_back({ "oil leaks: stop as she goes down, run on only afloat", Unstopped == 0 && StoppedOdd == 0,
+		                   std::to_string(StoppedSunk + StoppedAtOnce) + " stopped as she went down, " + std::to_string(Unstopped) + " running on her sent down, " + std::to_string(StoppedOdd) + " stopped otherwise" +
+		                       (LeakOddAt.empty() ? "" : " (" + LeakOddAt + ")"),
+		                   "0 running on, 0 otherwise" });
+		Limits.push_back({ "oil leaks: one for each torpedo and heavy shell that struck", Torps == TorpOwed && Heavies == HeavyOwed,
+		                   std::to_string(Torps) + " of " + std::to_string(TorpOwed) + " torpedo, " + std::to_string(Heavies) + " of " + std::to_string(HeavyOwed) + " heavy shell", "all" });
+		Limits.push_back({ "oil leaks: the show the same without them, frame for frame", bSamePrints && Dry.EndWords == P.EndWords && Dry.Leaks.empty(),
+		                   std::to_string(std::min(FirstOff, P.Prints.size())) + " of " + std::to_string(P.Prints.size()) + " frames alike, " + std::to_string(Dry.Leaks.size()) + " kept without",
+		                   "every frame alike, none kept" });
+		std::string Kinds;
+		for (const auto& Pair : P.SidesBy) Kinds += (Kinds.empty() ? "" : ", ") + std::to_string(Pair.second) + " " + Pair.first;
+		Limits.push_back({ "every hit's side across her, and as the stage draws her the same side", P.SidesBent == 0 && P.SidesDrawnOdd == 0 && P.TorpOffSide == 0 && P.TorpNoSide == 0 && P.SidesNoShip == 0,
+		                   std::to_string(P.SidesGiven) + " sides (" + (Kinds.empty() ? std::string("none") : Kinds) + "), " + std::to_string(P.SidesNone) + " bombs on her deck with none; " +
+		                       std::to_string(P.SidesBent) + " bent, " + std::to_string(P.SidesDrawnOdd) + " drawn on the other side, " + std::to_string(P.TorpOffSide) + " torpedoes off their side, " +
+		                       std::to_string(P.TorpNoSide) + " torpedoes with none" + (P.SideOddAt.empty() ? "" : " (" + P.SideOddAt + ")"),
+		                   "0 of each" });
+	}
+	// The dramatic moments' item 11 (-TheaterSeaGunSmoke=1, off by default): the cost of the kit's naval rows in place of the
+	// land guns' at every salvo of the big guns (ASeaBattle's Salvo: three turrets a battleship, two any other; a boat's and a
+	// merchant's gun are not among them), counted from the effects head's rows (bb0d367b's fx json: muzzle.naval_heavy 18
+	// cloud and 10 ring puffs a call, naval_medium 14 and 8, naval_light 10; linger.gun.by: thick 3, 2 and 1 s, gone 45, 30
+	// and 15 s; keep 0.5, go_by 0.33), every puff of a call kept to its cloud's end and none shed for room, so the most there
+	// could be. Today's land rows' smoke is gone by 10 s (linger.gun.by.howitzer and tank_gun). A count for the Mac's frame
+	// check, not a check.
+	if (!P.BigSalvos.empty())
+	{
+		struct NavalRow
+		{
+			const char* Name;
+			double Puffs, Thick, Gone;
+		};
+		const NavalRow Rows[3] = { { "heavy", 28.0, 3.0, 45.0 }, { "medium", 22.0, 2.0, 30.0 }, { "light", 10.0, 1.0, 15.0 } };
+		const double Keep = 0.5, GoBy = 0.33, TodayGone = 10.0;
+		auto RowOf = [](double Calibre, const std::string& What) { return Calibre >= 280.0 ? 0 : Calibre >= 150.0 || (What == "ca" && Calibre >= 127.0) ? 1 : 2; };
+		auto PuffsAt = [&](const NavalRow& R, double Age)
+		{
+			if (Age < 0.0 || Age >= R.Gone) return 0.0;
+			if (Age < R.Thick) return R.Puffs;
+			const double Tail = GoBy * (R.Gone - R.Thick);
+			return Age < R.Thick + Tail ? R.Puffs * (1.0 - (1.0 - Keep) * (Age - R.Thick) / Tail) : R.Puffs * Keep;
+		};
+		int Calls[3] = { 0, 0, 0 }, Salvos[3] = { 0, 0, 0 };
+		for (const Played::BigSalvo& B : P.BigSalvos)
+		{
+			const int R = RowOf(B.Calibre, B.What);
+			++Salvos[R];
+			Calls[R] += B.What == "bb" ? 3 : 2;
+		}
+		double Most = 0.0, MostAt = 0.0, Sum = 0.0;
+		int MostCalls = 0, MostToday = 0, Samples = 0;
+		const double From = P.BigSalvos.front().T, To = P.BigSalvos.back().T + 45.0;
+		size_t First = 0;
+		for (double T = From; T <= To + 1e-9; T += 0.25)
+		{
+			while (First < P.BigSalvos.size() && P.BigSalvos[First].T < T - 45.0) ++First;
+			double Puffs = 0.0;
+			int CallsNow = 0, Today = 0;
+			for (size_t K = First; K < P.BigSalvos.size() && P.BigSalvos[K].T <= T; ++K)
+			{
+				const Played::BigSalvo& B = P.BigSalvos[K];
+				const NavalRow& R = Rows[RowOf(B.Calibre, B.What)];
+				const int N = B.What == "bb" ? 3 : 2;
+				const double Each = PuffsAt(R, T - B.T);
+				Puffs += N * Each;
+				CallsNow += Each > 0.0 ? N : 0;
+				Today += T - B.T < TodayGone ? N : 0;
+			}
+			if (Puffs > Most)
+			{
+				Most = Puffs;
+				MostAt = T;
+				MostCalls = CallsNow;
+			}
+			MostToday = std::max(MostToday, Today);
+			Sum += Puffs;
+			++Samples;
+		}
+		std::printf("  gun smoke under -TheaterSeaGunSmoke=1 (the kit's naval rows, the most there could be): %zu salvos of the big guns (%d heavy, %d medium, %d light row), "
+		            "%d muzzle calls; at once at the most %.0f puffs hanging (%.0f s, %d calls' smoke standing), %.0f on the mean over the firing; today's land rows: %d calls' smoke "
+		            "standing at the most, gone by 10 s; the kit's room %d puffs\n",
+		            P.BigSalvos.size(), Salvos[0], Salvos[1], Salvos[2], Calls[0] + Calls[1] + Calls[2], Most, MostAt, MostCalls, Samples ? Sum / Samples : 0.0, MostToday, 3000);
+	}
+	// The side as the stage draws her (the dramatic moments' item 10, -TheaterSeaTrueSide=1), worked through as the game works
+	// it: a torpedo from her port side and from her starboard side at every heading, her look drawn by the game's own picker
+	// from the game's own table (Content/Data/Battle/fates.json, SEA_SHOW_FATES), turned to the side it struck as the stage's
+	// FShipLooks::Hit turns it (ShipTrueSide::Apply, with the side ShipTrueSide::OfWay names in the frame the stage draws her
+	// in), her list eased in as the stage's Fates::Hull eases it, and her model turned as the stage turns it (MoveShip:
+	// FRotator(trim, her yaw, her list), the engine's own rotation): the side of her waterline that goes down is the side
+	// the torpedo struck. And the same without the turn, to show it is the turn that does it; and every pick the picker
+	// makes the same with the turn or without (it comes after the draw). The game's own lines this rests on are read from
+	// its source (SEA_SHOW_SRC), so the test's frame is the game's.
+	{
+		std::string Why;
+		Fates::Table Table;
+		const char* FatesPath = std::getenv("SEA_SHOW_FATES");
+		const bool bTable = FatesPath && Table.Load(ReadText(FatesPath), Why);
+		int Looks = 0, Toward = 0, Away = 0, Port = 0, Starboard = 0, PortToward = 0, StarboardToward = 0, PlainToward = 0, Level = 0;
+		std::string AwayAt;
+		const char* const Families[] = { "bb", "ca", "cv", "dd", "ap" };
+		for (int F = 0; bTable && F < 5; ++F)
+		{
+			for (int Deg = 0; Deg < 360; Deg += 15)
+			{
+				for (const double ShowSide : { -1.0, 1.0 })
+				{
+					// (the torpedo's side as the show gives it: the way out of her side struck, in the board's frame)
+					const double Hd = Deg * Pi / 180.0;
+					const Vec Normal = Vec(std::cos(Hd), -std::sin(Hd), 0.0) * ShowSide;
+					// (as the scene hands it to the stage: WorldVector swaps the board's X and Y; her yaw as Steer lays it)
+					const double Yaw = Deg + 180.0;
+					const double Drawn = ShipTrueSide::OfWay(Yaw, Normal.Y, Normal.X);
+					for (int Draw = 0; Draw < 4; ++Draw)
+					{
+						Fates::Director Picker(Table, 7919u * static_cast<uint64_t>(Deg + 1) + static_cast<uint64_t>(Draw) * 104729u + static_cast<uint64_t>(F) * 31u);
+						Fates::Blow Blow;
+						Blow.Domain = "sea";
+						Blow.Family = Families[F];
+						Blow.Weapon = "torpedo";
+						Blow.Result = "worn";
+						Blow.Hurt = 0.25 * Draw;
+						Blow.Nerve = 0.65;
+						Blow.Unit = 64 * (F + 1) + Draw;
+						const Fates::Fate Drawn0 = Picker.Choose(Blow);
+						bool bLists = false;
+						for (const Fates::Beat& B : Drawn0.Beats) bLists = bLists || B.Do == "list";
+						if (!bLists) continue;
+						// her pose at its fullest over her first five minutes, turned (as the stage) and not (as before)
+						auto LowSide = [&](const Fates::Fate& Look, double& OutLow)
+						{
+							Fates::Hull Hull;
+							Hull.Take(Look, 0.0);
+							double Fullest = 0.0, FullTrim = 0.0;
+							for (double T = 0.0; T <= 300.0; T += 1.0)
+							{
+								double List = 0.0, Trim = 0.0, Settle = 0.0;
+								Hull.Pose(T, List, Trim, Settle);
+								if (std::fabs(List) > std::fabs(Fullest))
+								{
+									Fullest = List;
+									FullTrim = Trim;
+								}
+							}
+							// (her model's +Y and -Y edges at her waterline amidships, turned as MoveShip turns her: the lower one,
+							// and which way across the sea it lies)
+							const Vec PlusY = Turned(FullTrim, Yaw, Fullest, Vec(0.0, 1.0, 0.0));
+							OutLow = std::fabs(Fullest);
+							const Vec Down = PlusY.Z < 0.0 ? PlusY : PlusY * -1.0;
+							// (the torpedo's way in the world: the scene's WorldVector of the show's Normal)
+							return Down.X * Normal.Y + Down.Y * Normal.X > 0.0;
+						};
+						Fates::Fate Look = Drawn0;
+						ShipTrueSide::Apply(Look, Drawn);
+						double Low = 0.0, PlainLow = 0.0;
+						const bool bToward = LowSide(Look, Low);
+						const bool bPlain = LowSide(Drawn0, PlainLow);
+						if (Low < 0.5) continue; // (a list taken all back: no side to see)
+						++Looks;
+						++(ShowSide > 0.0 ? Starboard : Port);
+						Toward += bToward ? 1 : 0;
+						(ShowSide > 0.0 ? StarboardToward : PortToward) += bToward ? 1 : 0;
+						PlainToward += bPlain ? 1 : 0;
+						Level += std::fabs(Low - PlainLow) < 1e-9 ? 1 : 0;
+						if (!bToward)
+						{
+							++Away;
+							if (AwayAt.empty()) AwayAt = std::string(Families[F]) + " heading " + std::to_string(Deg) + ", from " + (ShowSide > 0.0 ? "starboard" : "port") + ": " + Look.Key;
+						}
+					}
+				}
+			}
+		}
+		Limits.push_back({ "a torpedo from port lists her to port, from starboard to starboard, as the stage draws her", bTable && Looks > 0 && Away == 0 && Level == Looks && Port > 0 && Starboard > 0,
+		                   !bTable ? std::string("the looks table not read (SEA_SHOW_FATES: ") + (FatesPath ? FatesPath : "not given") + (Why.empty() ? "" : "; " + Why) + ")"
+		                           : std::to_string(Toward) + " of " + std::to_string(Looks) + " looks that list her down on the side struck (from port " + std::to_string(PortToward) + " of " +
+		                                 std::to_string(Port) + ", from starboard " + std::to_string(StarboardToward) + " of " + std::to_string(Starboard) + "), as far over as drawn " +
+		                                 std::to_string(Level) + "; as rolled, without the turn, " + std::to_string(PlainToward) + " of " + std::to_string(Looks) + (AwayAt.empty() ? "" : " (" + AwayAt + ")"),
+		                   "every one" });
+		// (the turn comes after the draw: two pickers on one seed, one turning every look it gives, pick alike, blow for blow)
+		int Picks = 0, PicksOdd = 0, StepsTurned = 0, DialsOdd = 0;
+		if (bTable)
+		{
+			Fates::Director A(Table, 241u), B(Table, 241u);
+			const char* const Weapons[] = { "torpedo", "bomb", "bomb_heavy", "shell_heavy", "shell_medium", "shell_light" };
+			const char* const Results[] = { "worn", "worn", "out", "lost" };
+			for (int K = 0; K < 240; ++K)
+			{
+				Fates::Blow Blow;
+				Blow.Domain = "sea";
+				Blow.Family = Families[K % 5];
+				Blow.Weapon = Weapons[(K / 5) % 6];
+				Blow.Result = Results[(K / 30) % 4];
+				Blow.Hurt = 0.1 * (K % 10);
+				Blow.Nerve = 0.65;
+				Blow.Unit = 1000 + K % 17;
+				Fates::Fate Kept = A.Choose(Blow);
+				const Fates::Fate Plain = B.Choose(Blow);
+				const double Side = K % 3 == 0 ? 0.0 : K % 3 == 1 ? 1.0 : -1.0;
+				StepsTurned += ShipTrueSide::Apply(Kept, Side);
+				++Picks;
+				bool bAlike = Kept.Key == Plain.Key && Kept.Aspect == Plain.Aspect && Kept.Beats.size() == Plain.Beats.size();
+				for (size_t J = 0; bAlike && J < Kept.Beats.size(); ++J)
+				{
+					const Fates::Beat &X = Kept.Beats[J], &Y = Plain.Beats[J];
+					const bool bSided = X.Do == "list" || X.Do == "column";
+					bAlike = X.T == Y.T && X.Do == Y.Do && X.At == Y.At && X.Kind == Y.Kind && X.A == Y.A && X.C == Y.C && X.N == Y.N &&
+					         (bSided && Side != 0.0 ? X.B == Side : X.B == Y.B);
+				}
+				for (const auto& Dial : Plain.Dials)
+				{
+					const auto Mine = Kept.Dials.find(Dial.first);
+					const bool bSideDial = Dial.first == "side" && Side != 0.0;
+					if (Mine == Kept.Dials.end() || (bSideDial ? Mine->second != (Side < 0.0 ? "-1" : "1") : Mine->second != Dial.second)) ++DialsOdd;
+				}
+				PicksOdd += bAlike ? 0 : 1;
+			}
+		}
+		Limits.push_back({ "the side turned after the draw: every pick the same", bTable && PicksOdd == 0 && DialsOdd == 0 && StepsTurned > 0,
+		                   std::to_string(Picks - PicksOdd) + " of " + std::to_string(Picks) + " picks alike, " + std::to_string(StepsTurned) + " steps turned, " + std::to_string(DialsOdd) + " dials odd",
+		                   "every pick alike" });
+		// (the game's own lines the frame above is the game's by, read from its source: the scene's WorldVector and the stage's
+		// yaw, its model turned by FRotator(trim, yaw, list), the stage laid at the world's origin unturned, the side worked out
+		// from the stage's own yaw, and the look turned after the picker's draw in both the hit and the ship out of the fight;
+		// the air battle's call as it was, taking the side's default)
+		const char* SrcPath = std::getenv("SEA_SHOW_SRC");
+		const std::string Src = SrcPath ? SrcPath : "";
+		const std::string Scene = Src.empty() ? "" : ReadText(Src + "/Battle/SeaBattle.cpp"), StageCpp = Src.empty() ? "" : ReadText(Src + "/Battle/AirStage.cpp"),
+		                  LooksCpp = Src.empty() ? "" : ReadText(Src + "/Battle/ShipLooks.cpp"), Air = Src.empty() ? "" : ReadText(Src + "/Battle/AirBattle.cpp");
+		auto Has = [](const std::string& Text, const std::string& Bit) { return Text.find(Bit) != std::string::npos; };
+		const std::string HitBody = BodyAt(LooksCpp, "void FShipLooks::Hit("), OutBody = BodyAt(LooksCpp, "void FShipLooks::Out(");
+		// (the hit's look drawn from the hits' picker, the out look from its own: FShipLooks::Begin)
+		auto TurnedAfterDraw = [&Has](const std::string& Body, const std::string& DrawLine)
+		{
+			const size_t Draw = Body.find(DrawLine), Turn = Body.find("ShipTrueSide::Apply(Look, Side);"), Take = Body.find("Hulls.FindOrAdd(Id).Take(Look, Now);");
+			return Has(Body, "ShipTrueSide::Apply(Look, Side);") && Draw != std::string::npos && Turn > Draw && Take > Turn;
+		};
+		std::vector<std::string> Lacks;
+		auto Need = [&Lacks, &Has](const std::string& Text, const std::string& Bit, const char* Where)
+		{
+			if (!Has(Text, Bit)) Lacks.push_back(Where);
+		};
+		Need(Scene, "return FVector(Y * UnitsPerMetre, X * UnitsPerMetre, Z * UnitsPerMetre);", "WorldVector");
+		Need(Scene, "Stage = Here->SpawnActor<AAirStage>(FVector::ZeroVector, FRotator::ZeroRotator);", "the stage laid");
+		Need(Scene, "return Stage->SideOf(E.Key, WorldVector(E.Normal.X, E.Normal.Y, 0.0));", "StruckSide");
+		Need(Scene, "const double Face = FMath::DegreesToRadians(Ship.Heading);", "the heading steered");
+		Need(BodyAt(StageCpp, "void AAirStage::Steer("), "Ship->Yaw = HeadingToYaw(Face) + 180.0;", "Steer");
+		Need(BodyAt(StageCpp, "double AAirStage::HeadingToYaw("), "return FMath::RadiansToDegrees(BoardHeading);", "HeadingToYaw");
+		Need(BodyAt(StageCpp, "void AAirStage::MoveShip("), "FRotator(Trim + Ship.WayTrim, Ship.Yaw, List + Ship.WayList)", "MoveShip");
+		Need(BodyAt(StageCpp, "double AAirStage::SideOf("), "return ShipTrueSide::OfWay(Ship->Yaw, Local.X, Local.Y);", "SideOf");
+		Need(BodyAt(StageCpp, "void AAirStage::Hit("), "Looks.Hit(Id, Ship->Given.Class, Strike, Ship->bHarbour, (Ship->Hits - 1) * 0.25, Now, Column, Side);", "the stage's Hit");
+		Need(Air, "Stage->Hit(E.Key, AirParts::Wide(E.What), Now);", "the air battle's call");
+		if (!TurnedAfterDraw(HitBody, "Fates::Fate Look = Picker->Choose(Blow);")) Lacks.push_back("FShipLooks::Hit");
+		if (!TurnedAfterDraw(OutBody, "Fates::Fate Look = OutPicker->Choose(Blow);")) Lacks.push_back("FShipLooks::Out");
+		std::string Lacking;
+		for (const std::string& M : Lacks) Lacking += (Lacking.empty() ? "" : ", ") + M;
+		Limits.push_back({ "the side's frame the game's own (its source read)", !Src.empty() && Lacks.empty(),
+		                   Src.empty() ? std::string("SEA_SHOW_SRC not given") : Lacks.empty() ? std::string("WorldVector, the stage laid, Steer, MoveShip, SideOf, Hit and Out, the air battle's call") : "not found: " + Lacking,
+		                   "all found" });
+		// (the dramatic moments' item 10, part 7, -TheaterSeaLimpLooks=1: the table's looks for a ship out of the fight
+		// (fates.json's ship.limp_burning, limp_bow and limp_steam, on "out"), which FShipLooks::Out draws as the scene's
+		// LeaveLine comes. No hit's blow ("worn") nor her end's ("lost") ever draws one, which is why they never played: worked
+		// through the game's own picker and table for every family the scene's ships take (a merchant's the transports'), every
+		// strike she can have taken last and her hurt; and in the game's source, the out blow, the scene's one call behind its
+		// switch, and none from the air battle)
+		int OutBlows = 0, OutLimp = 0, WornLimp = 0, LostLimp = 0;
+		std::map<std::string, int> OutKeys;
+		if (bTable)
+		{
+			Fates::Director OutPicker(Table, 4127u), Other(Table, 4127u);
+			const char* const LastBlows[] = { "torpedo", "shell_heavy", "shell_medium", "shell_light", "bomb", "bomb_heavy" };
+			for (int K = 0; K < 5 * 6 * 4; ++K)
+			{
+				Fates::Blow Blow;
+				Blow.Domain = "sea";
+				Blow.Family = Families[K % 5];
+				Blow.Weapon = LastBlows[(K / 5) % 6];
+				Blow.Hurt = 0.25 * ((K / 30) % 4);
+				Blow.Nerve = 0.65;
+				Blow.Unit = 2000 + K;
+				Blow.Result = "out";
+				const Fates::Fate Limp = OutPicker.Choose(Blow);
+				++OutBlows;
+				if (Limp.Key.rfind("ship.limp_", 0) == 0)
+				{
+					++OutLimp;
+					++OutKeys[Limp.Key];
+				}
+				Blow.Result = "worn";
+				WornLimp += Other.Choose(Blow).Key.rfind("ship.limp_", 0) == 0 ? 1 : 0;
+				Blow.Result = "lost";
+				LostLimp += Other.Choose(Blow).Key.rfind("ship.limp_", 0) == 0 ? 1 : 0;
+			}
+		}
+		size_t SceneOuts = 0;
+		for (size_t At = Scene.find("Stage->Out("); At != std::string::npos; At = Scene.find("Stage->Out(", At + 1)) ++SceneOuts;
+		const bool bOutSource = Has(OutBody, "Blow.Result = \"out\";") && SceneOuts == 1 &&
+		                        Has(Scene, "if (bLimpLooks)\n\t\t\t{\n\t\t\t\tconst FString* Last = LastStrike.Find(E.Key);\n\t\t\t\tStage->Out(E.Key, Last ? *Last : FString(), Now);") &&
+		                        Has(BodyAt(StageCpp, "void AAirStage::Out("), "Looks.Out(") && !Has(Air, "->Out(") && !Has(Air, "Looks.Out(");
+		std::string LimpKeys;
+		for (const auto& Pair : OutKeys) LimpKeys += (LimpKeys.empty() ? "" : ", ") + std::to_string(Pair.second) + " " + Pair.first.substr(5);
+		Limits.push_back({ "a ship out of the fight: the table's limp looks on her leaving the line, never from a hit or her end", bTable && OutBlows > 0 && OutLimp == OutBlows && OutKeys.size() == 3 && WornLimp == 0 && LostLimp == 0 && bOutSource,
+		                   !bTable ? std::string("the looks table not read")
+		                           : std::to_string(OutLimp) + " of " + std::to_string(OutBlows) + " out blows a limp look (" + (LimpKeys.empty() ? std::string("none") : LimpKeys) + "), " + std::to_string(WornLimp) +
+		                                 " from a hit, " + std::to_string(LostLimp) + " from her end; " +
+		                                 (bOutSource ? std::string("the out blow, the scene's one call under -TheaterSeaLimpLooks=1, none from the air battle") : std::string("the source not as built (") + std::to_string(SceneOuts) + " scene calls)"),
+		                   "every out blow, all three looks; none otherwise" });
+		// (-TheaterSeaLimpLooks=1 alone changes the look of the ship leaving the line and nothing else: its out look is drawn from
+		// a picker of its own (FShipLooks::Begin, OutPicker), because each draw moves a picker's count, which seeds every later
+		// blow's dice (Fates' Director::DiceFor), and its memories on. This recording's every hit, ship leaving the line and end,
+		// in turn, played through the scene's looks as the game plays them (SceneLooks), with the switch and without, with
+		// -TheaterSeaTrueSide=1 and without: every hit's and end's look the same, on every ship. Against it, the out look drawn
+		// from the hits' picker, as before the mend, for what that changed. The game's lines this rests on read from its source.)
+		int OutLooks = 0, LooksCompared = 0, LooksOdd = 0, SharedOdd = 0;
+		if (bTable)
+		{
+			const uint64_t SceneSeed = Rec.Seed ? Rec.Seed : 239;
+			for (const bool bTrue : { false, true })
+			{
+				SceneLooks Off(Table, SceneSeed), On(Table, SceneSeed), Shared(Table, SceneSeed);
+				Off.bTrueSide = On.bTrueSide = Shared.bTrueSide = bTrue;
+				On.bLimpLooks = Shared.bLimpLooks = true;
+				Shared.bShared = true;
+				for (const LookEv& E : P.LookEvs)
+				{
+					Off.Play(E);
+					On.Play(E);
+					Shared.Play(E);
+				}
+				OutLooks += bTrue ? 0 : On.Outs;
+				LooksCompared += static_cast<int>(Off.Prints.size());
+				LooksOdd += Off.Prints.size() == On.Prints.size() ? 0 : 1;
+				for (size_t K = 0; K < Off.Prints.size() && K < On.Prints.size(); ++K) LooksOdd += Off.Prints[K] == On.Prints[K] ? 0 : 1;
+				for (size_t K = 0; K < Off.Prints.size() && K < Shared.Prints.size(); ++K) SharedOdd += Off.Prints[K] == Shared.Prints[K] ? 0 : 1;
+			}
+		}
+		const std::string BeginBody = BodyAt(LooksCpp, "bool FShipLooks::Begin("), EndBody = BodyAt(LooksCpp, "void FShipLooks::End("),
+		                  SinkBody = BodyAt(LooksCpp, "const Fates::Fate* FShipLooks::Sink(");
+		// (every picker FShipLooks::Out names is its own)
+		size_t OutPickers = 0, OutOwnPickers = 0;
+		for (size_t At = OutBody.find("Picker"); At != std::string::npos; At = OutBody.find("Picker", At + 1)) ++OutPickers;
+		for (size_t At = OutBody.find("OutPicker"); At != std::string::npos; At = OutBody.find("OutPicker", At + 1)) ++OutOwnPickers;
+		const bool bOwnPicker = Has(BeginBody, "Picker = MakeUnique<Fates::Director>(*Table, Seed);") && Has(BeginBody, "OutPicker = MakeUnique<Fates::Director>(*Table, Seed ^ 0x6A09E667F3BCC909ull);") &&
+		                        Has(EndBody, "OutPicker.Reset();") && Has(OutBody, "Fates::Fate Look = OutPicker->Choose(Blow);") && OutPickers == OutOwnPickers &&
+		                        Has(HitBody, "Fates::Fate Look = Picker->Choose(Blow);") && Has(SinkBody, "const Fates::Fate Look = Picker->Choose(Blow);") && !Has(HitBody, "OutPicker") && !Has(SinkBody, "OutPicker") &&
+		                        Has(StageCpp, "Looks.Begin(Seed ^ 0x5EAu);") &&
+		                        Has(BodyAt(StageCpp, "void AAirStage::Out("), "Looks.Out(Id, Ship->Given.Class, Strike, Ship->bHarbour, Ship->Hits * 0.25, Now, Looks.SideOf(Id));");
+		Limits.push_back({ "a ship out of the fight changes no other look: every hit's and end's look the same with her out look drawn", bTable && LooksOdd == 0 && bOwnPicker,
+		                   !bTable ? std::string("the looks table not read")
+		                           : std::to_string(LooksCompared - LooksOdd) + " of " + std::to_string(LooksCompared) + " hit and end looks alike with -TheaterSeaLimpLooks=1 and without (" +
+		                                 std::to_string(OutLooks) + " out looks drawn; with -TheaterSeaTrueSide=1 and without); from the hits' picker, as before, " + std::to_string(SharedOdd) +
+		                                 " would differ; " + (bOwnPicker ? std::string("the out look's own picker in the game's source") : std::string("the source not as built")),
+		                   "every one alike" });
+		// (-TheaterSeaTrueSide=1: her end rolls to the side she was last struck on (AAirStage::Sink takes FShipLooks::SideOf, the
+		// side her looks keep). A hit struck on a known side keeps that side as hers, whether its look names a side (turned to
+		// it) or names none (splinters, a turret hit, a fire fought, her bow stove in), so a ship whose looks named none rolls
+		// to the side she was struck on, not the side her end's own look draws. Played through the scene's looks with the
+		// switch on: every end of a ship struck on a known side, on the side she was last struck on, leaving out only a ship
+		// whose look for a later hit of no known side (a bomb on her deck) named one; and against it, her side kept from a side
+		// dial only, as before the mend. The game's lines read from its source.)
+		int EndsKnown = 0, EndsOnStruck = 0, EndsNoneNamed = 0, EndsNoneNamedOnStruck = 0, EndsRolledLeft = 0, DialOnlyAway = 0;
+		if (bTable)
+		{
+			const uint64_t SceneSeed = Rec.Seed ? Rec.Seed : 239;
+			SceneLooks TrueRun(Table, SceneSeed), DialOnly(Table, SceneSeed);
+			TrueRun.bTrueSide = DialOnly.bTrueSide = true;
+			DialOnly.bDialSides = true;
+			for (const LookEv& E : P.LookEvs)
+			{
+				TrueRun.Play(E);
+				DialOnly.Play(E);
+			}
+			for (size_t K = 0; K < TrueRun.EndSides.size(); ++K)
+			{
+				const SceneLooks::EndSide& End = TrueRun.EndSides[K];
+				const auto Struck = TrueRun.LastStruck.find(End.Key);
+				if (Struck == TrueRun.LastStruck.end()) continue;
+				if (TrueRun.RolledSide[End.Key])
+				{
+					++EndsRolledLeft;
+					continue;
+				}
+				++EndsKnown;
+				const bool bOn = Struck->second == End.Side;
+				EndsOnStruck += bOn ? 1 : 0;
+				if (!TrueRun.NamedSide[End.Key])
+				{
+					++EndsNoneNamed;
+					EndsNoneNamedOnStruck += bOn ? 1 : 0;
+				}
+				if (K < DialOnly.EndSides.size() && DialOnly.EndSides[K].Key == End.Key && DialOnly.EndSides[K].Side != Struck->second) ++DialOnlyAway;
+			}
+		}
+		const bool bEndSource = Has(HitBody, "\tif (Side != 0.0)\n\t{\n") && Has(HitBody, "\t\tSides.Add(Id, Side < 0.0 ? -1.0 : 1.0);\n\t}\n\telse if (Look.Dials.count(\"side\"))\n\t{\n\t\tSides.Add(Id, Look.Dial(\"side\", 1.0) < 0.0 ? -1.0 : 1.0);\n\t}\n\tQueue(Id, Look, Now);") &&
+		                        Has(BodyAt(StageCpp, "void AAirStage::Sink("), "Ship->Side = Looks.SideOf(Id) != 0.0 ? Looks.SideOf(Id) : (Look->Dial(\"side\", 1.0) < 0.0 ? -1.0 : 1.0);");
+		Limits.push_back({ "her end rolls to the side she was last struck on, as the stage draws her", bTable && EndsOnStruck == EndsKnown && EndsNoneNamedOnStruck == EndsNoneNamed && bEndSource,
+		                   !bTable ? std::string("the looks table not read")
+		                           : std::to_string(EndsOnStruck) + " of " + std::to_string(EndsKnown) + " ends of ships struck on a known side (" + std::to_string(EndsNoneNamedOnStruck) + " of " +
+		                                 std::to_string(EndsNoneNamed) + " whose looks named no side), " + std::to_string(EndsRolledLeft) + " left out (a look for a later bomb on her deck named a side); " +
+		                                 "her side from a side dial only, as before, " + std::to_string(DialOnlyAway) + " away; " +
+		                                 (bEndSource ? std::string("the side kept in the game's source") : std::string("the source not as built")),
+		                   "every one" });
+	}
 	// (the slowest frame in a thousand, as the machine's own hiccups make the very worst one meaningless; and the least of
 	// three plays' such frames and means, as one busy stretch of a shared machine is not the show's: the air test's clock
 	// lines do the same, and Samar's sat on this line, 0.59 to 1.18 ms over twelve runs of one SeaShow.cpp, the pre-check,

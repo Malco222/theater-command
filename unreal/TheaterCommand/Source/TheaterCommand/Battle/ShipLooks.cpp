@@ -1,6 +1,7 @@
 #include "Battle/ShipLooks.h"
 
 #include "Battle/ConvoyLooksCore.h"
+#include "Battle/ShipTrueSide.h"
 #include "Effects/BattleEffects.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -238,6 +239,9 @@ bool FShipLooks::Begin(uint64 Seed)
 	}
 	Table = MoveTemp(Loaded);
 	Picker = MakeUnique<Fates::Director>(*Table, Seed);
+	// (a ship out of the fight draws from a picker of its own, never the hits' and ends': each draw moves a picker's count and
+	// memory on, so one shared would change every look drawn after it, on every ship, under -TheaterSeaLimpLooks=1)
+	OutPicker = MakeUnique<Fates::Director>(*Table, Seed ^ 0x6A09E667F3BCC909ull);
 	UE_LOG(LogTheater, Log, TEXT("Ship looks: %d looks read."), static_cast<int32>(Table->Ways().size()));
 	auto Has = [](bool bHas) { return bHas ? TEXT("yes") : TEXT("no"); };
 	UE_LOG(LogTheater, Log, TEXT("Ship looks: the effects kit has steam %s, cook-off %s, a fire beaten out %s, a ship's own fire %s, a glancing shot %s; riding a ship under way: fires %s, steam %s, cook-offs %s."),
@@ -249,6 +253,7 @@ bool FShipLooks::Begin(uint64 Seed)
 void FShipLooks::End()
 {
 	Picker.Reset();
+	OutPicker.Reset();
 	Table.Reset();
 	Due.Reset();
 	Hulls.Reset();
@@ -266,7 +271,7 @@ void FShipLooks::End()
 	NextCook = 0;
 }
 
-void FShipLooks::Hit(int32 Id, const FString& Class, const FString& Strike, bool bHarbour, double Hurt, double Now, const FString& ColumnRow)
+void FShipLooks::Hit(int32 Id, const FString& Class, const FString& Strike, bool bHarbour, double Hurt, double Now, const FString& ColumnRow, double Side)
 {
 	if (!Picker.IsValid())
 	{
@@ -300,6 +305,8 @@ void FShipLooks::Hit(int32 Id, const FString& Class, const FString& Strike, bool
 			}
 		}
 	}
+	// (the side she was struck on, where the scene gives it: her look turned to it after its draw, so nothing drawn changes)
+	ShipTrueSide::Apply(Look, Side);
 	if (Ends.Contains(Id))
 	{
 		// A hit that lands after her end (each strike's own wait: a dive bomber's 16 s after a torpedo has ended her):
@@ -309,12 +316,54 @@ void FShipLooks::Hit(int32 Id, const FString& Class, const FString& Strike, bool
 		return;
 	}
 	Hulls.FindOrAdd(Id).Take(Look, Now);
-	if (Look.Dials.count("side"))
+	if (Side != 0.0)
+	{
+		// (struck on a known side, whether or not her look names one (splinters, a turret hit, a fire fought name none): her
+		// side is the side she was struck on, the side her end rolls to; a look that names one is turned to it already)
+		Sides.Add(Id, Side < 0.0 ? -1.0 : 1.0);
+	}
+	else if (Look.Dials.count("side"))
 	{
 		Sides.Add(Id, Look.Dial("side", 1.0) < 0.0 ? -1.0 : 1.0);
 	}
 	Queue(Id, Look, Now);
 	UE_LOG(LogTheater, Log, TEXT("Ship looks: ship %d, %s, %s."), Id, *Strike, UTF8_TO_TCHAR(Look.Key.c_str()));
+}
+
+void FShipLooks::Out(int32 Id, const FString& Class, const FString& Strike, bool bHarbour, double Hurt, double Now, double Side)
+{
+	if (!OutPicker.IsValid() || Ends.Contains(Id))
+	{
+		return;
+	}
+	// The table's looks for a ship out of the fight (on "out"), which no hit's blow ("worn") nor her end's ("lost") can draw:
+	// burning as she turns away and listing, her bow stove in and down by the head, or wreathed in steam. A merchant's are the
+	// transports' (the table has no "mv"), as her shell hits' are.
+	const std::string Family = ShipLookParts::FamilyOf(Class);
+	Fates::Blow Blow;
+	Blow.Domain = "sea";
+	Blow.Family = Family == "mv" ? std::string("ap") : Family;
+	Blow.Weapon = ShipLookParts::WeaponOf(Strike);
+	Blow.Result = "out";
+	Blow.Hurt = FMath::Clamp(Hurt, 0.0, 1.0);
+	Blow.Nerve = 0.65;
+	Blow.bHarbour = bHarbour;
+	Blow.Unit = Id;
+	// (its own picker, so the hits' and ends' draws stay as they are; that picker has not her side, so she is turned to the
+	// side her looks have her on already, as the caller gives it)
+	Fates::Fate Look = OutPicker->Choose(Blow);
+	if (Look.Key.empty())
+	{
+		return;
+	}
+	ShipTrueSide::Apply(Look, Side);
+	Hulls.FindOrAdd(Id).Take(Look, Now);
+	if (Look.Dials.count("side"))
+	{
+		Sides.Add(Id, Look.Dial("side", 1.0) < 0.0 ? -1.0 : 1.0);
+	}
+	Queue(Id, Look, Now);
+	UE_LOG(LogTheater, Log, TEXT("Ship looks: ship %d, out of the fight, %s."), Id, UTF8_TO_TCHAR(Look.Key.c_str()));
 }
 
 const Fates::Fate* FShipLooks::Sink(int32 Id, const FString& Class, const FString& How, bool bHarbour, double Now)

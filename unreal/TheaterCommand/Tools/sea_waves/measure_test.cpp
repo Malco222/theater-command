@@ -264,7 +264,7 @@ int main(int Argc, char** Argv)
 	std::printf("The sea's switches and the \"Sea look:\" line (Battle/SeaLookSwitches)\n");
 	{
 		using namespace SeaLookSwitches;
-		Check("the plan's section 3: 53 switches of the release 2 sea (step 6 adds -TheaterSeaIce=, step 11 -TheaterSeaStars= and -TheaterSeaNightFight=, the ship detail plan's round 1 the ships' three and the reel's two, the shore guns plan its nine, the sea free eye its three, the dramatic splashes their two)", Count == 53, std::to_string(Count));
+		Check("the plan's section 3: 56 switches of the release 2 sea (step 6 adds -TheaterSeaIce=, step 11 -TheaterSeaStars= and -TheaterSeaNightFight=, the ship detail plan's round 1 the ships' three and the reel's two, the shore guns plan its nine, the sea free eye its three, the dramatic splashes their two, the dramatic moments' sea part three)", Count == 56, std::to_string(Count));
 		std::set<std::string> Names;
 		bool bNamed = true, bFilled = true, bOnAt = true;
 		const std::set<std::string> OnAts = { "1", "2", "3", "tier", "own", "with Swell", "with Day", "with Shore", "with FreeEye", "review", "extra", "none" };
@@ -323,14 +323,14 @@ int main(int Argc, char** Argv)
 		{
 			Built += One.bBuilt ? (Built.empty() ? "" : ", ") + std::string(One.Name) : "";
 		}
-		Check("built so far: step 1(a)'s -TheaterSeaMarksPool=, step 11's -TheaterSeaDay=, -TheaterSeaVisContrast= and -TheaterSeaStars=, step 6's -TheaterSeaSpray= and -TheaterSeaIce=, step 11's -TheaterSeaNightFight=, step 13's five weather switches, the shore guns plan's R1 -TheaterSeaShore=, the sea free eye's three, the ship detail plan's round 1 five, the dramatic splashes' two (each lands with its step; step 1(b)'s -TheaterSeaFarEdge= not yet)",
+		Check("built so far: step 1(a)'s -TheaterSeaMarksPool=, step 11's -TheaterSeaDay=, -TheaterSeaVisContrast= and -TheaterSeaStars=, step 6's -TheaterSeaSpray= and -TheaterSeaIce=, step 11's -TheaterSeaNightFight=, step 13's five weather switches, the shore guns plan's R1 -TheaterSeaShore=, the sea free eye's three, the ship detail plan's round 1 five, the dramatic splashes' two, the dramatic moments' three (each lands with its step; step 1(b)'s -TheaterSeaFarEdge= not yet)",
 			Built == "TheaterSeaMarksPool=, TheaterSeaDay=, TheaterSeaVisContrast=, TheaterSeaStars=, TheaterSeaSpray=, TheaterSeaIce=, TheaterSeaNightFight=, TheaterSeaClouds=, TheaterSeaCloudShade=, TheaterSeaRain=, TheaterSeaSkyStandIn=, TheaterSeaWeather=, "
-					 "TheaterSeaShore=, TheaterSeaFreeEye=, TheaterSeaFreeEyeRide=, TheaterSeaFreeEyeDrive=, TheaterSeaShipLight=, TheaterSeaShipSkin=, TheaterSeaShipShade=, TheaterSeaReel=, TheaterSeaRideStrip=, TheaterSeaSplashes=, TheaterSeaTorpedoColumn=",
+					 "TheaterSeaShore=, TheaterSeaFreeEye=, TheaterSeaFreeEyeRide=, TheaterSeaFreeEyeDrive=, TheaterSeaTrueSide=, TheaterSeaGunSmoke=, TheaterSeaLimpLooks=, TheaterSeaShipLight=, TheaterSeaShipSkin=, TheaterSeaShipShade=, TheaterSeaReel=, TheaterSeaRideStrip=, TheaterSeaSplashes=, TheaterSeaTorpedoColumn=",
 			Built.empty() ? "none" : Built);
 
 		const std::string Plain = Line(0, {});
 		Check("the line with nothing asked: tier 0, release 1.5's sea as made, every switch at today's value",
-			Plain == "Sea look: tier 0 (release 1.5's sea, as made); 23 of the release 2 sea's 53 switches built, in force: -TheaterSeaMarksPool=0, -TheaterSeaDay=seed, -TheaterSeaVisContrast=0.05, -TheaterSeaStars=0, -TheaterSeaSpray=0, -TheaterSeaIce=0, -TheaterSeaNightFight=0, -TheaterSeaClouds=0, -TheaterSeaCloudShade=0, -TheaterSeaRain=0, -TheaterSeaSkyStandIn=0, -TheaterSeaWeather=none, -TheaterSeaShore=0, -TheaterSeaFreeEye=0, -TheaterSeaFreeEyeRide=0, -TheaterSeaFreeEyeDrive=off, -TheaterSeaShipLight=0, -TheaterSeaShipSkin=0, -TheaterSeaShipShade=0, -TheaterSeaReel=off, -TheaterSeaRideStrip=off, -TheaterSeaSplashes=0, -TheaterSeaTorpedoColumn=0.", Plain);
+			Plain == "Sea look: tier 0 (release 1.5's sea, as made); 26 of the release 2 sea's 56 switches built, in force: -TheaterSeaMarksPool=0, -TheaterSeaDay=seed, -TheaterSeaVisContrast=0.05, -TheaterSeaStars=0, -TheaterSeaSpray=0, -TheaterSeaIce=0, -TheaterSeaNightFight=0, -TheaterSeaClouds=0, -TheaterSeaCloudShade=0, -TheaterSeaRain=0, -TheaterSeaSkyStandIn=0, -TheaterSeaWeather=none, -TheaterSeaShore=0, -TheaterSeaFreeEye=0, -TheaterSeaFreeEyeRide=0, -TheaterSeaFreeEyeDrive=off, -TheaterSeaTrueSide=0, -TheaterSeaGunSmoke=0, -TheaterSeaLimpLooks=0, -TheaterSeaShipLight=0, -TheaterSeaShipSkin=0, -TheaterSeaShipShade=0, -TheaterSeaReel=off, -TheaterSeaRideStrip=off, -TheaterSeaSplashes=0, -TheaterSeaTorpedoColumn=0.", Plain);
 		Lines << "look\t0||\t" << Plain << '\n';
 		Said.push_back(Plain);
 
@@ -344,7 +344,7 @@ int main(int Argc, char** Argv)
 		Given[1].Value = "2";
 		const std::string AskedLine = Line(0, Given);
 		Check("switches asked for before their step lands: said, in the table's order, to change nothing",
-			AskedLine == "Sea look: tier 0 (release 1.5's sea, as made); 23 of the release 2 sea's 53 switches built, in force: -TheaterSeaMarksPool=0, -TheaterSeaDay=seed, -TheaterSeaVisContrast=0.05, -TheaterSeaStars=0, -TheaterSeaSpray=0, -TheaterSeaIce=0, -TheaterSeaNightFight=0, -TheaterSeaClouds=0, -TheaterSeaCloudShade=0, -TheaterSeaRain=0, -TheaterSeaSkyStandIn=0, -TheaterSeaWeather=none, -TheaterSeaShore=0, -TheaterSeaFreeEye=0, -TheaterSeaFreeEyeRide=0, -TheaterSeaFreeEyeDrive=off, -TheaterSeaShipLight=0, -TheaterSeaShipSkin=0, -TheaterSeaShipShade=0, -TheaterSeaReel=off, -TheaterSeaRideStrip=off, -TheaterSeaSplashes=0, -TheaterSeaTorpedoColumn=0; "
+			AskedLine == "Sea look: tier 0 (release 1.5's sea, as made); 26 of the release 2 sea's 56 switches built, in force: -TheaterSeaMarksPool=0, -TheaterSeaDay=seed, -TheaterSeaVisContrast=0.05, -TheaterSeaStars=0, -TheaterSeaSpray=0, -TheaterSeaIce=0, -TheaterSeaNightFight=0, -TheaterSeaClouds=0, -TheaterSeaCloudShade=0, -TheaterSeaRain=0, -TheaterSeaSkyStandIn=0, -TheaterSeaWeather=none, -TheaterSeaShore=0, -TheaterSeaFreeEye=0, -TheaterSeaFreeEyeRide=0, -TheaterSeaFreeEyeDrive=off, -TheaterSeaTrueSide=0, -TheaterSeaGunSmoke=0, -TheaterSeaLimpLooks=0, -TheaterSeaShipLight=0, -TheaterSeaShipSkin=0, -TheaterSeaShipShade=0, -TheaterSeaReel=off, -TheaterSeaRideStrip=off, -TheaterSeaSplashes=0, -TheaterSeaTorpedoColumn=0; "
 						 "asked for but not built yet, so nothing changes: -TheaterSeaLook=2, -TheaterSeaProbe.", AskedLine);
 		Lines << "look\t0|-TheaterSeaLook=2, -TheaterSeaProbe|\t" << AskedLine << '\n';
 		Said.push_back(AskedLine);
@@ -377,12 +377,44 @@ int main(int Argc, char** Argv)
 		const std::string PoolLine = Line(On), JunkLine = Line(Junk);
 		Check("-TheaterSeaMarksPool=1 keeps the marks' meshes and says so; anything else asked is today's, said as 0; not asked, today's and said as today's",
 			bOn && !bJunk && !bNone
-				&& PoolLine == "Sea look: tier 0 (release 1.5's sea, as made); 23 of the release 2 sea's 53 switches built, in force: -TheaterSeaMarksPool=1 (asked), -TheaterSeaDay=seed, -TheaterSeaVisContrast=0.05, -TheaterSeaStars=0, -TheaterSeaSpray=0, -TheaterSeaIce=0, -TheaterSeaNightFight=0, -TheaterSeaClouds=0, -TheaterSeaCloudShade=0, -TheaterSeaRain=0, -TheaterSeaSkyStandIn=0, -TheaterSeaWeather=none, -TheaterSeaShore=0, -TheaterSeaFreeEye=0, -TheaterSeaFreeEyeRide=0, -TheaterSeaFreeEyeDrive=off, -TheaterSeaShipLight=0, -TheaterSeaShipSkin=0, -TheaterSeaShipShade=0, -TheaterSeaReel=off, -TheaterSeaRideStrip=off, -TheaterSeaSplashes=0, -TheaterSeaTorpedoColumn=0."
-				&& JunkLine == "Sea look: tier 0 (release 1.5's sea, as made); 23 of the release 2 sea's 53 switches built, in force: -TheaterSeaMarksPool=0 (asked), -TheaterSeaDay=seed, -TheaterSeaVisContrast=0.05, -TheaterSeaStars=0, -TheaterSeaSpray=0, -TheaterSeaIce=0, -TheaterSeaNightFight=0, -TheaterSeaClouds=0, -TheaterSeaCloudShade=0, -TheaterSeaRain=0, -TheaterSeaSkyStandIn=0, -TheaterSeaWeather=none, -TheaterSeaShore=0, -TheaterSeaFreeEye=0, -TheaterSeaFreeEyeRide=0, -TheaterSeaFreeEyeDrive=off, -TheaterSeaShipLight=0, -TheaterSeaShipSkin=0, -TheaterSeaShipShade=0, -TheaterSeaReel=off, -TheaterSeaRideStrip=off, -TheaterSeaSplashes=0, -TheaterSeaTorpedoColumn=0."
+				&& PoolLine == "Sea look: tier 0 (release 1.5's sea, as made); 26 of the release 2 sea's 56 switches built, in force: -TheaterSeaMarksPool=1 (asked), -TheaterSeaDay=seed, -TheaterSeaVisContrast=0.05, -TheaterSeaStars=0, -TheaterSeaSpray=0, -TheaterSeaIce=0, -TheaterSeaNightFight=0, -TheaterSeaClouds=0, -TheaterSeaCloudShade=0, -TheaterSeaRain=0, -TheaterSeaSkyStandIn=0, -TheaterSeaWeather=none, -TheaterSeaShore=0, -TheaterSeaFreeEye=0, -TheaterSeaFreeEyeRide=0, -TheaterSeaFreeEyeDrive=off, -TheaterSeaTrueSide=0, -TheaterSeaGunSmoke=0, -TheaterSeaLimpLooks=0, -TheaterSeaShipLight=0, -TheaterSeaShipSkin=0, -TheaterSeaShipShade=0, -TheaterSeaReel=off, -TheaterSeaRideStrip=off, -TheaterSeaSplashes=0, -TheaterSeaTorpedoColumn=0."
+				&& JunkLine == "Sea look: tier 0 (release 1.5's sea, as made); 26 of the release 2 sea's 56 switches built, in force: -TheaterSeaMarksPool=0 (asked), -TheaterSeaDay=seed, -TheaterSeaVisContrast=0.05, -TheaterSeaStars=0, -TheaterSeaSpray=0, -TheaterSeaIce=0, -TheaterSeaNightFight=0, -TheaterSeaClouds=0, -TheaterSeaCloudShade=0, -TheaterSeaRain=0, -TheaterSeaSkyStandIn=0, -TheaterSeaWeather=none, -TheaterSeaShore=0, -TheaterSeaFreeEye=0, -TheaterSeaFreeEyeRide=0, -TheaterSeaFreeEyeDrive=off, -TheaterSeaTrueSide=0, -TheaterSeaGunSmoke=0, -TheaterSeaLimpLooks=0, -TheaterSeaShipLight=0, -TheaterSeaShipSkin=0, -TheaterSeaShipShade=0, -TheaterSeaReel=off, -TheaterSeaRideStrip=off, -TheaterSeaSplashes=0, -TheaterSeaTorpedoColumn=0."
 				&& Line(None) == Plain,
 			PoolLine);
 		Lines << "look\t0||-TheaterSeaMarksPool=1 (asked)\t" << PoolLine << '\n';
 		Said.push_back(PoolLine);
+
+		// (the dramatic moments' three, the sea's part, each a 0 or 1 of its own as the scene takes it (OpenOn): the true side and
+		// the limp looks as TakeOnOff takes them; the gun smoke only where the kit can draw it (TakeOnOffWhere, the kit's sea
+		// lamps): elsewhere off, refused when asked as 1, and said as 0)
+		{
+			auto AskedOne = [](const char* Name, const char* Value)
+			{
+				Look Asks;
+				for (int K = 0; K < Count; ++K)
+				{
+					if (std::string(All[K].Name) == Name)
+					{
+						Asks.Given.push_back(Asked{ K, Value });
+					}
+				}
+				return Asks;
+			};
+			Look SmokeCan = AskedOne("TheaterSeaGunSmoke=", "1"), SmokeCannot = AskedOne("TheaterSeaGunSmoke=", "1"), SmokeZero = AskedOne("TheaterSeaGunSmoke=", "0"), SmokeUnasked;
+			bool bRefusedCan = true, bRefusedCannot = false, bRefusedZero = true, bRefusedUnasked = true;
+			const bool bSmokeCan = TakeOnOffWhere(SmokeCan, "TheaterSeaGunSmoke=", true, &bRefusedCan);
+			const bool bSmokeCannot = TakeOnOffWhere(SmokeCannot, "TheaterSeaGunSmoke=", false, &bRefusedCannot);
+			const bool bSmokeZero = TakeOnOffWhere(SmokeZero, "TheaterSeaGunSmoke=", false, &bRefusedZero);
+			const bool bSmokeUnasked = TakeOnOffWhere(SmokeUnasked, "TheaterSeaGunSmoke=", false, &bRefusedUnasked);
+			Look SideOn = AskedOne("TheaterSeaTrueSide=", "1"), LimpJunk = AskedOne("TheaterSeaLimpLooks=", "yes"), LimpOn = AskedOne("TheaterSeaLimpLooks=", "1");
+			const bool bSideOn = TakeOnOff(SideOn, "TheaterSeaTrueSide="), bLimpJunk = TakeOnOff(LimpJunk, "TheaterSeaLimpLooks="), bLimpOn = TakeOnOff(LimpOn, "TheaterSeaLimpLooks=");
+			const std::string Refused = Line(SmokeCannot);
+			Check("the dramatic moments' three: -TheaterSeaTrueSide=1 and -TheaterSeaLimpLooks=1 on only when asked as 1; -TheaterSeaGunSmoke=1 on only where the kit can draw it, elsewhere refused and said as 0; none asked, today's line",
+				bSmokeCan && !bRefusedCan && Has(Line(SmokeCan), "-TheaterSeaGunSmoke=1 (asked)") && !bSmokeCannot && bRefusedCannot && Has(Refused, "-TheaterSeaGunSmoke=0 (asked)") &&
+					!bSmokeZero && !bRefusedZero && !bSmokeUnasked && !bRefusedUnasked && Line(SmokeUnasked) == Plain && bSideOn && Has(Line(SideOn), "-TheaterSeaTrueSide=1 (asked)") &&
+					!bLimpJunk && Has(Line(LimpJunk), "-TheaterSeaLimpLooks=0 (asked)") && bLimpOn && Has(Line(LimpOn), "-TheaterSeaLimpLooks=1 (asked)"),
+				Refused.find("-TheaterSeaTrueSide") == std::string::npos ? Refused : Refused.substr(Refused.find("-TheaterSeaTrueSide")));
+		}
 
 		// the ship detail plan's light switch, a review switch that takes a number (OpenOn, TakeReviewNumber): off or 0, none;
 		// 1 or on, the art director's 0.10; a number in plain digits from 0.0 to 0.30, to at most four places after the point,
@@ -453,7 +485,7 @@ int main(int Argc, char** Argv)
 			const std::string LightLine = Line(Twelve);
 			Check("-TheaterSeaShipLight= takes off or 0 (none), 1 or on (0.10), or a top light from 0.0 to 0.30 to four places; anything else refused and taken as off; never in the month's scene; said as in force",
 				LightAt >= 0 && Wrong == 0 && SweepWrong == 0 && Took.Value == 0.12f && NotAsked.Value == 0.0f && !NotAsked.bRefused && Line(Unasked) == Plain && ShipPaintCore::SeaTopLightMost == 0.30f &&
-					LightLine == "Sea look: tier 0 (release 1.5's sea, as made); 23 of the release 2 sea's 53 switches built, in force: -TheaterSeaMarksPool=0, -TheaterSeaDay=seed, -TheaterSeaVisContrast=0.05, -TheaterSeaStars=0, -TheaterSeaSpray=0, -TheaterSeaIce=0, -TheaterSeaNightFight=0, -TheaterSeaClouds=0, -TheaterSeaCloudShade=0, -TheaterSeaRain=0, -TheaterSeaSkyStandIn=0, -TheaterSeaWeather=none, -TheaterSeaShore=0, -TheaterSeaFreeEye=0, -TheaterSeaFreeEyeRide=0, -TheaterSeaFreeEyeDrive=off, -TheaterSeaShipLight=0.12 (asked), -TheaterSeaShipSkin=0, -TheaterSeaShipShade=0, -TheaterSeaReel=off, -TheaterSeaRideStrip=off, -TheaterSeaSplashes=0, -TheaterSeaTorpedoColumn=0.",
+					LightLine == "Sea look: tier 0 (release 1.5's sea, as made); 26 of the release 2 sea's 56 switches built, in force: -TheaterSeaMarksPool=0, -TheaterSeaDay=seed, -TheaterSeaVisContrast=0.05, -TheaterSeaStars=0, -TheaterSeaSpray=0, -TheaterSeaIce=0, -TheaterSeaNightFight=0, -TheaterSeaClouds=0, -TheaterSeaCloudShade=0, -TheaterSeaRain=0, -TheaterSeaSkyStandIn=0, -TheaterSeaWeather=none, -TheaterSeaShore=0, -TheaterSeaFreeEye=0, -TheaterSeaFreeEyeRide=0, -TheaterSeaFreeEyeDrive=off, -TheaterSeaTrueSide=0, -TheaterSeaGunSmoke=0, -TheaterSeaLimpLooks=0, -TheaterSeaShipLight=0.12 (asked), -TheaterSeaShipSkin=0, -TheaterSeaShipShade=0, -TheaterSeaReel=off, -TheaterSeaRideStrip=off, -TheaterSeaSplashes=0, -TheaterSeaTorpedoColumn=0.",
 				std::to_string(std::size(Cases) - Wrong) + " of " + std::to_string(std::size(Cases)) + " values as ruled" + (FirstWrong.empty() ? "" : "; " + FirstWrong) + "; " +
 					std::to_string(3000 - SweepWrong) + " of 3000 from 0.0001 to 0.3000 said back exactly" + (FirstSweepWrong.empty() ? "" : "; " + FirstSweepWrong) + "; " + LightLine);
 		}
@@ -547,6 +579,21 @@ int main(int Argc, char** Argv)
 				Has(Opening, "SeaLookSwitches::TakesValue(One) ? FParse::Value(FCommandLine::Get(), *Name, Got, false) : FParse::Param(FCommandLine::Get(), *Name)") &&
 				Opening.find("SeaLook = ") < Opening.find("SeaFeed::Recording Rec;") && Has(H, "SeaLookSwitches::Look SeaLook;") && Has(H, "#include \"Battle/SeaLookSwitches.h\""),
 			Body == std::string::npos || Open == std::string::npos ? "SayThreadsAndLook or OpenOn not found" : "OpenOn, SayThreadsAndLook");
+		// (the dramatic moments' three, read once as the scene opens, before the battle is read, each off by default; the salvo's
+		// row, the hits' side and the limp looks each behind its own)
+		{
+			const std::size_t Read = Open == std::string::npos ? std::string::npos : Cpp.find("SeaFeed::Recording Rec;", Open);
+			const std::string OpenBody = Read == std::string::npos ? "" : Cpp.substr(Open, Read - Open);
+			Check("the dramatic moments' three taken as the scene opens (-TheaterSeaTrueSide=, -TheaterSeaGunSmoke= where the kit has its sea lamps, -TheaterSeaLimpLooks=), each behind its own and off by default",
+				Has(OpenBody, "bTrueSide = SeaLookSwitches::TakeOnOff(SeaLook, \"TheaterSeaTrueSide=\");") &&
+					Has(OpenBody, "bGunSmoke = SeaLookSwitches::TakeOnOffWhere(SeaLook, \"TheaterSeaGunSmoke=\", SeaParts::HasSeaLamps<FBattleEffects>(), &bRefused);") &&
+					Has(OpenBody, "bLimpLooks = SeaLookSwitches::TakeOnOff(SeaLook, \"TheaterSeaLimpLooks=\");") &&
+					Has(Cpp, "const TCHAR* Gun = (bFieldDay && SeaParts::HasSeaLamps<FBattleEffects>()) || bGunSmoke ? SeaParts::NavalRow(E.Size, E.What) :\n\t\t\t\t\tE.Size >= 180.0 ? TEXT(\"howitzer\") : TEXT(\"tank_gun\");") &&
+					Has(Cpp, "bSplashRows)) : FString(), bTrueSide ? StruckSide(E) : 0.0);") && Has(Cpp, "Stage->Hit(E.Key, TEXT(\"torpedo\"), Now, FString(), bTrueSide ? StruckSide(E) : 0.0);") &&
+					Has(Cpp, "if (bLimpLooks)\n\t\t\t{\n\t\t\t\tconst FString* Last = LastStrike.Find(E.Key);\n\t\t\t\tStage->Out(E.Key, Last ? *Last : FString(), Now);") &&
+					Has(H, "bool bTrueSide = false;") && Has(H, "bool bGunSmoke = false;") && Has(H, "bool bLimpLooks = false;"),
+				OpenBody.empty() ? "OpenOn not found" : "OpenOn, PlayEffects");
+		}
 		Check("the bench's run: counted from its drop, over at its span or the battle's end (\"drop,end\"), read only from the command line",
 			Has(Cpp, "FParse::Value(FCommandLine::Get(), TEXT(\"TheaterSeaBench=\"), Bench, false)") && Has(Cpp, "Quit(TEXT(\"the bench run is over\"));") &&
 				Has(Cpp, "BenchUntil = BenchSpan > 0.0 ? ThreadsFrom + FMath::Max(10.0, BenchSpan) : 1.0e12;") &&

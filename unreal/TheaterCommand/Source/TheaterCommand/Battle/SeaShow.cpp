@@ -349,6 +349,59 @@ namespace SeaShow
 		return Effects.back();
 	}
 
+	// ---------------------------------------------------------------------------------------------------------------
+	// The dramatic moments' item 10 (26 November): the side a hit struck her on, and the holes her oil runs out of.
+
+	double OilLeak::RateAt(double T) const
+	{
+		// (none before she is holed, none from its life's end on, the end taken as the time it names, and none once stopped)
+		if (T < From || T >= From + Life || (Until >= 0.0 && T >= Until) || !(Life > 0.0)) return 0.0;
+		const double Left = 1.0 - (T - From) / Life;
+		return Left <= 0.0 ? 0.0 : Rate0 * Left * Left;
+	}
+
+	void OilLeak::Hashed(uint64_t Seed, OilLeak& Leak)
+	{
+		const uint64_t Kind = Leak.What == "torpedo" ? 1u : Leak.What == "shell_heavy" ? 2u : 3u;
+		const uint64_t Key = Seed * 0x9E3779B97F4A7C15ULL ^ static_cast<uint64_t>(static_cast<uint32_t>(Leak.Ship)) * 0xBF58476D1CE4E5B9ULL ^
+		                     static_cast<uint64_t>(Leak.Hole + 1) * 0x94D049BB133111EBULL ^ Kind * 0x2545F4914F6CDD1DULL;
+		const double Lo = Kind == 1u ? 0.6 : Kind == 2u ? 0.2 : 0.1, Hi = Kind == 1u ? 1.0 : Kind == 2u ? 0.45 : 0.3;
+		Leak.Rate0 = Lo + (Hi - Lo) * Mix(Key + 1u);
+		Leak.Life = 600.0 + 1200.0 * Mix(Key + 2u);
+	}
+
+	Vec Show::SideStruck(const Hull& H, const Vec& Toward) const
+	{
+		// (the way out of her side that the way Toward points to, from her middle line: level, of length 1; none along her)
+		const Vec Right = RightOf(H.Hdg);
+		const double Across = Right.Dot(Toward);
+		return Across > 0.0 ? Right : Across < 0.0 ? -Right : Vec();
+	}
+
+	void Show::Holed(const Hull& H, const std::string& What, const Vec& At, double Side)
+	{
+		if (!bKeepLeaks || What.empty()) return;
+		const ClassSize& Sz = SizeOf(H.Class);
+		OilLeak L;
+		L.Ship = H.Key;
+		L.Hole = HolesOf[H.Key]++;
+		L.What = What;
+		L.Along = Clamp((At - H.P).Dot(Ahead(H.Hdg)) / std::max(1.0, Sz.Long), -0.5, 0.5);
+		L.Side = Side < 0.0 ? -1.0 : 1.0;
+		L.From = ShownT;
+		OilLeak::Hashed(F.Seed, L);
+		// (holed once the show has sent her down: it stops at once, her oil on the sea her slick)
+		if (LeaksDown.count(H.Key)) L.Until = ShownT;
+		Leaks.push_back(L);
+	}
+
+	void Show::Sunk(const Hull& H)
+	{
+		LeaksDown.insert(H.Key);
+		for (OilLeak& L : Leaks)
+			if (L.Ship == H.Key && L.Until < 0.0) L.Until = ShownT;
+	}
+
 	bool Show::PieceMiddle(int PieceId, Vec& OutAt, double& OutFace) const
 	{
 		auto It = Lines.find(PieceId);
@@ -762,6 +815,7 @@ namespace SeaShow
 		E.Size = bBig ? 1.0 : 0.0;
 		E.Text = Words;
 		E.Side = H.Side;
+		Sunk(H); // (her holes stop: OilLeak)
 		++Check.Sinks;
 		++Check.SinksBy[H.How];
 		// (her men over the side, her rafts, wreckage and oil: RunWrecks)
@@ -940,6 +994,7 @@ namespace SeaShow
 				Down.Size = 0.0;
 				Down.Text = E.Text;
 				Down.Side = H->Side;
+				Sunk(*H); // (her holes stop: OilLeak)
 				++Check.Sinks;
 				++Check.SinksBy[H->How];
 			}
@@ -1114,6 +1169,8 @@ namespace SeaShow
 			}
 			Fx& X = Emit(FxKind::TorpedoHit, Hit, "torpedo", Struck->Key);
 			X.Side = Struck->Side;
+			X.Normal = RightOf(Struck->Hdg) * Side; // (her side struck: the dramatic moments' item 10)
+			Holed(*Struck, "torpedo", Hit, Side);
 			Struck->LastBlow = "torpedo";
 			Struck->BlowAt = ShownT;
 			SightHit(*Struck); // (a boat struck is found: SetMine)
@@ -1340,11 +1397,19 @@ namespace SeaShow
 			const double Cal = bCarried ? ItsRound.Calibre : By && By->GunMm > 0.0 ? By->GunMm : By ? Calibre(By->Class, By->Nation) : 102.0;
 			const std::string Weapon = Cal >= 300.0 ? "shell_heavy" : Cal >= 180.0 ? "shell_medium" : "shell_light";
 			const ClassSize& Sz = SizeOf(On->Class);
+			// (the side that faced the gun: where its round was fired from, else where its piece is now; neither, none)
+			const bool bFrom = bCarried || By;
+			const Vec GunAt = bCarried ? ItsRound.Fired : By ? Vec(By->X, By->Y, 0.0) : Vec();
 			for (int K = 0; K < Struck; ++K)
 			{
 				Fx& X = Emit(FxKind::ShellHit, PlaceOn(*On, Roll.U(-0.35, 0.35), Roll.U(-0.3, 0.3) * Sz.Beam, Roll.U(4.0, 10.0)), Weapon, On->Key);
 				X.Size = Cal;
 				X.Side = On->Side;
+				if (bFrom)
+				{
+					X.Normal = SideStruck(*On, GunAt - On->P); // (the dramatic moments' item 10)
+					if (Weapon == "shell_heavy") Holed(*On, Weapon, X.At, RightOf(On->Hdg).Dot(X.Normal));
+				}
 				++Check.ShellHits;
 			}
 			On->LastBlow = Weapon;
@@ -3708,6 +3773,9 @@ namespace SeaShow
 				Fx& E = Emit(FxKind::ShellHit, PlaceOn(*On, Roll.U(-0.35, 0.35), Roll.U(-0.3, 0.3) * Sz.Beam, Roll.U(4.0, 10.0)), Weapon, On->Key);
 				E.Size = Fell.Calibre;
 				E.Side = On->Side;
+				// (her side that faced the guns, and a heavy shell's hole: the dramatic moments' item 10)
+				E.Normal = SideStruck(*On, Fell.Fired - On->P);
+				if (Weapon == "shell_heavy") Holed(*On, Weapon, E.At, RightOf(On->Hdg).Dot(E.Normal));
 				On->LastBlow = Weapon;
 				On->BlowAt = ShownT;
 				++Check.ShellHits;
@@ -4635,6 +4703,12 @@ namespace SeaShow
 									: PlaceOn(*On, Roll.U(-0.35, 0.35), Roll.U(-0.3, 0.3) * Sz.Beam, Roll.U(6.0, 12.0));
 								Fx& E = Emit(FxKind::BombHit, At, bTorp ? "torpedo" : S.bFromCoast ? "level" : "dive", On->Key);
 								E.Side = On->Side;
+								if (bTorp)
+								{
+									// (an aerial torpedo's side struck, and its hole: the dramatic moments' item 10)
+									E.Normal = SideStruck(*On, At - On->P);
+									Holed(*On, "torpedo", At, RightOf(On->Hdg).Dot(E.Normal));
+								}
 								On->LastBlow = bTorp ? "torpedo" : "dive";
 								On->BlowAt = ShownT;
 								SightHit(*On); // (a boat struck is found: SetMine)
@@ -4644,7 +4718,11 @@ namespace SeaShow
 								for (int Wing = 0; Wing < 2 && !bTorp; ++Wing)
 								{
 									const Vec Aboard = PlaceOn(*On, Roll.U(-0.45, 0.45), (Roll.U() < 0.5 ? -1.0 : 1.0) * Roll.U(Sz.Beam * 0.5 + 8.0, Sz.Beam * 0.5 + 45.0), 0.0);
-									if (!OnHull(Aboard, 6.0, -1) && Columns.Take(ShownT, Flat(Aboard - Eye)))
+									// (close aboard, it holes her, whether or not the kit has room for its column: OilLeak)
+									const bool bClear = !OnHull(Aboard, 6.0, -1);
+									const double OffSide = RightOf(On->Hdg).Dot(Aboard - On->P);
+									if (bClear && std::fabs(OffSide) <= Sz.Beam * 0.5 + OilLeak::CloseAboard) Holed(*On, "bomb", Aboard, OffSide);
+									if (bClear && Columns.Take(ShownT, Flat(Aboard - Eye)))
 									{
 										Emit(FxKind::NearMiss, Vec(Aboard.X, Aboard.Y, 0.0), "bomb60");
 										++Check.NearMisses;
@@ -4657,7 +4735,12 @@ namespace SeaShow
 								// (B5.5: a dive bomb's miss a tall column close aboard, most within 50 m of her side, a few wider)
 								const double Wide = bDive ? (Roll.U() < 0.75 ? Sz.Beam * 0.5 + 50.0 : 120.0) : 90.0;
 								const Vec At = PlaceOn(*On, Roll.U(-0.8, 0.8), (Roll.U() < 0.5 ? -1.0 : 1.0) * Roll.U(Sz.Beam * 0.5 + 10.0, Wide), 0.0);
-								if (!OnHull(At, 6.0, -1) && Columns.Take(ShownT, Flat(At - Eye)))
+								// (a bomb's miss close aboard holes her, whether or not the kit has room for its column; a torpedo
+								// plane's miss runs on and holes nothing: OilLeak)
+								const bool bClear = !OnHull(At, 6.0, -1);
+								const double OffSide = RightOf(On->Hdg).Dot(At - On->P);
+								if (bClear && (bDive || bLevel) && std::fabs(OffSide) <= Sz.Beam * 0.5 + OilLeak::CloseAboard) Holed(*On, "bomb", At, OffSide);
+								if (bClear && Columns.Take(ShownT, Flat(At - Eye)))
 								{
 									Emit(FxKind::NearMiss, Vec(At.X, At.Y, 0.0), bDive ? "bomb250" : bLevel ? "bomb60" : "torpedo");
 									++Check.NearMisses;

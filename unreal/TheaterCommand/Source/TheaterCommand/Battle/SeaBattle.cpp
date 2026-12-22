@@ -1646,6 +1646,19 @@ FVector ASeaBattle::WorldVector(double X, double Y, double Z) const
 	return FVector(Y * UnitsPerMetre, X * UnitsPerMetre, Z * UnitsPerMetre);
 }
 
+double ASeaBattle::StruckSide(const SeaShow::Fx& E) const
+{
+	// The show's Normal is the way out of her side struck, in the board's frame (SeaShow::Fx); the stage turns it into the
+	// frame it draws her in (the board's X and Y swapped into the world, WorldVector, then her model turned onto her
+	// heading), so the side is the drawn one, never the board's (Battle/ShipTrueSide.h). None known (a bomb on her deck,
+	// a shell whose gun is not known): 0, the side her look rolls.
+	if (!Stage || (E.Normal.X == 0.0 && E.Normal.Y == 0.0))
+	{
+		return 0.0;
+	}
+	return Stage->SideOf(E.Key, WorldVector(E.Normal.X, E.Normal.Y, 0.0));
+}
+
 FVector ASeaBattle::BoardOf(const FVector& WorldAt) const
 {
 	return FVector(WorldAt.Y, WorldAt.X, WorldAt.Z) / UnitsPerMetre;
@@ -1811,6 +1824,23 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	const bool bShipLight = ShipLight.Value > 0.0f;
 	const bool bShipSkin = SeaLookSwitches::TakeReview(SeaLook, "TheaterSeaShipSkin=", !bMonthScene);
 	bShipShade = SeaLookSwitches::TakeReview(SeaLook, "TheaterSeaShipShade=", !bMonthScene);
+	// (the dramatic moments, items 10 and 11, the sea's part, each off by default until the Mac's frame check and the art
+	// director pass it. -TheaterSeaTrueSide=1: a hit lists her toward the side it struck, not the side her look rolled.
+	// -TheaterSeaGunSmoke=1: a salvo's muzzle smoke the kit's naval rows, which hang 15 to 45 s, in place of the land guns'
+	// (only on a kit with its sea lamps; on another, refused and taken as off). -TheaterSeaLimpLooks=1: a ship leaving the
+	// line plays a look for a ship out of the fight. The oil lane's switch is not read yet: the show keeps its leaks (SeaShow
+	// OilLeaks) for the next round, when the effects thread's sea_leak strip comes.)
+	bTrueSide = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaTrueSide=");
+	{
+		bool bRefused = false;
+		bGunSmoke = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaGunSmoke=", SeaParts::HasSeaLamps<FBattleEffects>(), &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaGunSmoke=1 refused: this effects kit has no sea lamps and no naval muzzle rows. Taken as off."));
+		}
+	}
+	bLimpLooks = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaLimpLooks=");
+	LastStrike.Reset();
 	// (funnel smoke wherever the kit has its own "funnel" kind; with a kit before it, none: the air trail borrowed for it
 	// stood as a fence of streaks behind a ship, the first Mac frames of 21 November. "-TheaterSeaNoFunnels" for none.)
 	bFunnels = SeaParts::HasFunnelSmoke<FBattleEffects>() && !FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaNoFunnels"));
@@ -2976,11 +3006,29 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			// marks what it hit). Her looks (Battle/ShipLooks, by the shell's or the bomb's weight) keep her hurt, list,
 			// fires and steam; in a stretch a picture run skips, they play from the moment it lands, so a ship hit while
 			// the run skipped is as hurt in the next picture as she should be.
-			Stage->Hit(E.Key, Wide(E.What), Now, E.Kind == SeaShow::FxKind::ShellHit ? Wide(SeaSplashRows::HitColumn(E.What, E.Size, bSplashRows)) : FString());
+			// (-TheaterSeaTrueSide=1: toward the side it struck, StruckSide; by default 0, the side her look rolls, as today)
+			Stage->Hit(E.Key, Wide(E.What), Now, E.Kind == SeaShow::FxKind::ShellHit ? Wide(SeaSplashRows::HitColumn(E.What, E.Size, bSplashRows)) : FString(), bTrueSide ? StruckSide(E) : 0.0);
+			if (bLimpLooks)
+			{
+				LastStrike.Add(E.Key, Wide(E.What));
+			}
 			break;
 		case SeaShow::FxKind::TorpedoHit:
 			// (its sound is the battle's own cue)
-			Stage->Hit(E.Key, TEXT("torpedo"), Now);
+			Stage->Hit(E.Key, TEXT("torpedo"), Now, FString(), bTrueSide ? StruckSide(E) : 0.0);
+			if (bLimpLooks)
+			{
+				LastStrike.Add(E.Key, TEXT("torpedo"));
+			}
+			break;
+		case SeaShow::FxKind::LeaveLine:
+			// (-TheaterSeaLimpLooks=1: a ship out of the fight plays a look for it, her last blow's, toward the side her looks
+			// have her on already; by default nothing here, as today)
+			if (bLimpLooks)
+			{
+				const FString* Last = LastStrike.Find(E.Key);
+				Stage->Out(E.Key, Last ? *Last : FString(), Now);
+			}
 			break;
 		case SeaShow::FxKind::Sink:
 		{
@@ -3148,8 +3196,9 @@ void ASeaBattle::PlayEffects(bool bSkip)
 				const FVector2D ToAim = (FVector2D(E.Aim.X, E.Aim.Y) - FVector2D(From->At.X, From->At.Y)).GetSafeNormal();
 				const FVector Facing = (WorldVector(ToAim.X, ToAim.Y, 0.0).GetSafeNormal() + FVector(0.0, 0.0, 0.3)).GetSafeNormal();
 				const double Long = DrawnLong.Contains(E.Key) ? DrawnLong[E.Key] : From->Long;
-				// (in field mode, with a kit that has the sea's lamps, the naval rows by calibre; otherwise today's)
-				const TCHAR* Gun = bFieldDay && SeaParts::HasSeaLamps<FBattleEffects>() ? SeaParts::NavalRow(E.Size, E.What) :
+				// (in field mode, or under -TheaterSeaGunSmoke=1, with a kit that has the sea's lamps: the naval rows by calibre,
+				// whose smoke hangs; otherwise today's land rows. bGunSmoke is only ever on where the kit has them: OpenOn)
+				const TCHAR* Gun = (bFieldDay && SeaParts::HasSeaLamps<FBattleEffects>()) || bGunSmoke ? SeaParts::NavalRow(E.Size, E.What) :
 					E.Size >= 180.0 ? TEXT("howitzer") : TEXT("tank_gun");
 				TArray<double> Turrets;
 				if (E.What == "bb")

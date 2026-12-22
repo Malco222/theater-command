@@ -48,8 +48,18 @@ public:
 
 	/** A hit she survives (air:ship-hit). Strike: the air battle's "torpedo", "dive", "level" or "bomb". Hurt: 0..1.
 	 * ColumnRow: the effects kit's size row for a column of water the look throws beside her, in place of the table's
-	 * (a scene's naval rows, AAirStage::SetColumnRows); empty, the table's, as ever. */
-	void Hit(int32 Id, const FString& Class, const FString& Strike, bool bHarbour, double Hurt, double Now, const FString& ColumnRow = FString());
+	 * (a scene's naval rows, AAirStage::SetColumnRows); empty, the table's, as ever.
+	 * Side: the side she was struck on, as she is drawn (+1 her model's +Y, the side a list plus lowers; -1 her -Y:
+	 * Battle/ShipTrueSide), her look turned to it after it is drawn, so nothing drawn changes; and kept as her side
+	 * (SideOf), the side her end rolls to, whether her look names a side or not. 0 (the air battle's, and the sea scene's
+	 * unless -TheaterSeaTrueSide=1), the side her look drew. */
+	void Hit(int32 Id, const FString& Class, const FString& Strike, bool bHarbour, double Hurt, double Now, const FString& ColumnRow = FString(), double Side = 0.0);
+	/** She leaves the fight (the sea scene's LeaveLine, under -TheaterSeaLimpLooks=1 only; the air scene never calls it): one
+	 * of the table's looks for a ship out of the fight ("out": burning as she turns away, her bow stove in, steam), which no
+	 * hit plays. Strike: the last that struck her (her family's look, as Hit's; empty, a bomb's). Side as Hit's: the stage
+	 * gives SideOf, the side her looks have her on already. Drawn from a picker of its own (OutPicker), so every hit's and
+	 * end's look, on every ship, is drawn as it would be without it. Nothing if her end has come. */
+	void Out(int32 Id, const FString& Class, const FString& Strike, bool bHarbour, double Hurt, double Now, double Side = 0.0);
 	/** Her end as the numbers name it (How). The look's dials, for the scene's own act of that end: side (-1 or 1),
 	 * pace (her end's times multiplied by it), end ("bow", "stern", "even", "fore", "aft"), roll, cut. Null if none;
 	 * read it at once (the next Sink may move it). */
@@ -102,6 +112,7 @@ private:
 	};
 	TUniquePtr<Fates::Table> Table;
 	TUniquePtr<Fates::Director> Picker;
+	TUniquePtr<Fates::Director> OutPicker; // (Out's own: its draws never move the hits' and ends' picker on)
 	TArray<FDue> Due;
 	TMap<int32, Fates::Hull> Hulls;
 	TMap<int32, double> Sides;
