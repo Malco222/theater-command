@@ -240,6 +240,10 @@ namespace LandFeed
 		/** Found by its own fire but not yet located (the historian's check, 22 November: its men not yet plain, the fire
 		 * back at it halved for a while). */
 		bool bVague = false;
+		/** Sound ranging (release 2, the rules' soundranging): a battery found by its own fire from far back and still being
+		 * located by it: the circle it is known to stand in, its middle and its radius, metres (the rules' own numbers; the
+		 * middle is set off from the guns, so it never gives them away). Radius 0: none, or already located. */
+		double RingX = 0.0, RingY = 0.0, RingR = 0.0;
 		/** Firing into cover at a point to flush out what hides there (reconnaissance by fire), and the point. */
 		bool bSearch = false;
 		double SearchX = 0.0, SearchY = 0.0;

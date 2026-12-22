@@ -4,7 +4,8 @@
 //
 // Built and run by run.sh:  node land-live-deltas.mjs <out folder> [key] [seed] [me att|def|none] [seconds a tick] [orders]
 // "orders": the player gives a few orders on the way (an attack, a run at the double, one handed back to his staff),
-// so the test sees taken blocks and orders on the air.
+// so the test sees taken blocks and orders on the air. "answer": his guns are told to fire on the first enemy battery
+// his side ranges.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LiveKeeper, livePiece, liveTicket, type LiveDelta, type LiveOpts } from '../../../../src/battle/land/live';
@@ -14,11 +15,11 @@ import type { Side } from '../../../../src/battle/core/types';
 
 const [folder = '.', key = 'normandy-1944', seedArg, meArg = 'att', tickArg = '0.5', ordersArg = ''] = process.argv.slice(2);
 const me: Side | null = meArg === 'none' ? null : (meArg as Side);
-// (LAND_LIVE_SWITCHES=blast,escort,mech,spg,td,cars,aa,life,hatches,seasoned,leaders,tankmind,tankmg,pierce,exits,teamwork,snipers,trucks turns those Battle rules card rows on for the run (release 2). LAND_LIVE_BEARERS=0:
+// (LAND_LIVE_SWITCHES=blast,escort,mech,spg,td,cars,aa,life,hatches,seasoned,leaders,tankmind,tankmg,pierce,exits,teamwork,snipers,trucks,soundranging turns those Battle rules card rows on for the run (release 2). LAND_LIVE_BEARERS=0:
 // stretcher bearers off, as release 1.5 ships them; unset, on, as the rules start them. Deltas already written in the
 // run's folder are reused unless LAND_LIVE_FIGHT is set: set it whenever the rules or a switch changed.)
 const on = new Set((process.env.LAND_LIVE_SWITCHES ?? '').split(',').filter(Boolean));
-const opts: LiveOpts = { me, setup: false, ...(process.env.LAND_LIVE_BEARERS === '0' ? { bearers: false } : {}), ...(on.has('fallen') ? { fallen: true } : {}), ...(on.has('blast') ? { blast: true } : {}), ...(on.has('teams') ? { teams: true } : {}), ...(on.has('facing') ? { facing: true } : {}), ...(on.has('stand') ? { stand: true } : {}), ...(on.has('escort') ? { escort: true } : {}), ...(on.has('mech') ? { mech: true } : {}), ...(on.has('spg') ? { spg: true } : {}), ...(on.has('td') ? { td: true } : {}), ...(on.has('cars') ? { cars: true } : {}), ...(on.has('aa') ? { aa: true } : {}), ...(on.has('light') ? { light: true } : {}), ...(on.has('life') ? { life: true } : {}), ...(on.has('hatches') ? { hatches: true } : {}), ...(on.has('seasoned') ? { seasoned: true } : {}), ...(on.has('leaders') ? { leaders: true } : {}), ...(on.has('tankmind') ? { tankmind: true } : {}), ...(on.has('tankmg') ? { tankmg: true } : {}), ...(on.has('pierce') ? { pierce: true } : {}), ...(on.has('exits') ? { exits: true } : {}), ...(on.has('teamwork') ? { teamwork: true } : {}), ...(on.has('snipers') ? { snipers: true } : {}), ...(on.has('trucks') ? { trucks: true } : {}) };
+const opts: LiveOpts = { me, setup: false, ...(process.env.LAND_LIVE_BEARERS === '0' ? { bearers: false } : {}), ...(on.has('fallen') ? { fallen: true } : {}), ...(on.has('blast') ? { blast: true } : {}), ...(on.has('teams') ? { teams: true } : {}), ...(on.has('facing') ? { facing: true } : {}), ...(on.has('stand') ? { stand: true } : {}), ...(on.has('escort') ? { escort: true } : {}), ...(on.has('mech') ? { mech: true } : {}), ...(on.has('spg') ? { spg: true } : {}), ...(on.has('td') ? { td: true } : {}), ...(on.has('cars') ? { cars: true } : {}), ...(on.has('aa') ? { aa: true } : {}), ...(on.has('light') ? { light: true } : {}), ...(on.has('life') ? { life: true } : {}), ...(on.has('hatches') ? { hatches: true } : {}), ...(on.has('seasoned') ? { seasoned: true } : {}), ...(on.has('leaders') ? { leaders: true } : {}), ...(on.has('tankmind') ? { tankmind: true } : {}), ...(on.has('tankmg') ? { tankmg: true } : {}), ...(on.has('pierce') ? { pierce: true } : {}), ...(on.has('exits') ? { exits: true } : {}), ...(on.has('teamwork') ? { teamwork: true } : {}), ...(on.has('snipers') ? { snipers: true } : {}), ...(on.has('trucks') ? { trucks: true } : {}), ...(on.has('soundranging') ? { soundranging: true } : {}) };
 // (LAND_LIVE_CAMPAIGN=1: the set piece's ticket fought as a campaign battle, no set piece: its stand-in models, and the
 // self-propelled guns and tank destroyers the spg and td switches draw only there)
 // (LAND_LIVE_TICKET=<file>: a campaign battle's ticket file, {ticket, live} as the campaign hands it over (its sky and
@@ -44,11 +45,20 @@ const blocks = header.blocks as { id: number; side: string; kind: string }[];
 const mine = blocks.filter((b) => b.side === me);
 const theirs = blocks.filter((b) => b.side !== me);
 let guard = 0;
+let answered = false;
 while (!L.sim.over && guard++ < 100000) {
   const d = L.tick(Number(tickArg), 1000);
   deltas.push(d);
   lines.push(JSON.stringify(d));
-  if (ordersArg && me) {
+  // ("answer": his guns answer the first enemy battery his side is ranging by its fire, LAND_LIVE_SWITCHES=soundranging)
+  if (ordersArg === 'answer' && me && !answered) {
+    const ranged = (d.views.at(-1)?.units as { id: number; side: string; ring?: number[] }[] | undefined)?.find((u) => u.ring && u.side !== me);
+    if (ranged) {
+      L.order({ do: 'land:fire', units: mine.filter((b) => b.kind === 'art').map((b) => b.id), target: ranged.id });
+      answered = true;
+    }
+  }
+  if (ordersArg === 'orders' && me) {
     if (Math.abs(d.t - 20) < 0.3) L.order({ do: 'attack', units: [mine[0].id], target: theirs[0].id });
     if (Math.abs(d.t - 25) < 0.3) L.order({ do: 'move', units: [mine[1].id], x: 1500, y: 700, run: true });
     if (Math.abs(d.t - 60) < 0.3) L.order({ do: 'land:staff', units: [mine[0].id] });

@@ -72,6 +72,13 @@ namespace LandCommand
 		/** An enemy found by its fire, not yet located; and his own firing into cover at a point (reconnaissance by fire). */
 		bool bVague = false, bSearch = false;
 		double SearchX = 0.0, SearchY = 0.0;
+		/** Sound ranging (release 2): the circle a battery is known to stand in while its own fire is still locating it,
+		 * metres; 0 none. The enemy's (bRanged) stands on his screen by its circle alone: X and Y above are the circle's
+		 * middle, never the guns' own place, which is VeilX, VeilY short of it (what the scene moves its sound by; given a
+		 * moment before the circle too, for the first round), and a click anywhere in the circle is a click on it. His own
+		 * keeps its place: the circle is what the enemy has of it. */
+		bool bRanged = false;
+		double RingX = 0.0, RingY = 0.0, RingR = 0.0, VeilX = 0.0, VeilY = 0.0;
 		/** His own: a tank with hedge cutters (it can punch a gap in a hedge), and the smoke it can still lay (-1 none). */
 		bool bCutter = false;
 		int Smoke = -1;

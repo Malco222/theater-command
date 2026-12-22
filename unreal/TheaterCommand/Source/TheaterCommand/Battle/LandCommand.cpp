@@ -28,6 +28,9 @@ namespace LandCommand
 		double FromBlock(const Tag& B, double X, double Y)
 		{
 			const double Dx = X - B.X, Dy = Y - B.Y;
+			// (sound ranging: an enemy battery not yet located is anywhere in its circle, so all of it is the battery; a
+			// block he can see under the pointer still comes first)
+			if (B.bRanged) return std::max(0.5, std::sqrt(Dx * Dx + Dy * Dy) - B.RingR);
 			// (the facing's own axes: across it to the right, and along it forward; 0 north, clockwise)
 			const double S = std::sin(B.Face), C = std::cos(B.Face);
 			const double Across = Dx * C - Dy * S, Along = Dx * S + Dy * C;
@@ -222,6 +225,9 @@ namespace LandCommand
 			G.X = U.X;
 			G.Y = U.Y;
 			G.Face = U.Face;
+			G.RingX = U.RingX;
+			G.RingY = U.RingY;
+			G.RingR = U.RingR;
 			if (B && K > 0.0)
 			{
 				for (const LandFeed::Unit& N : B->Units)
@@ -232,8 +238,38 @@ namespace LandCommand
 						G.X += (N.X - U.X) * K;
 						G.Y += (N.Y - U.Y) * K;
 						G.Face += TurnOf(U.Face, N.Face) * K;
+						if (U.RingR > 0.0 && N.RingR > 0.0)
+						{
+							G.RingX += (N.RingX - U.RingX) * K;
+							G.RingY += (N.RingY - U.RingY) * K;
+							G.RingR += (N.RingR - U.RingR) * K;
+						}
 					}
 					break;
+				}
+			}
+			// (sound ranging: the enemy's battery is where its circle is, for all he sees, clicks and orders by)
+			G.bRanged = Me >= 0 && U.Side != Me && G.RingR > 0.0 && !Off(U.State);
+			if (G.bRanged)
+			{
+				G.VeilX = G.RingX - G.X;
+				G.VeilY = G.RingY - G.Y;
+				G.X = G.RingX;
+				G.Y = G.RingY;
+			}
+			// (and the first round he fires, which the views tell of up to a second later: hidden still, and about to have a
+			// circle, he is veiled already, or that one flash would give his place away)
+			else if (Me >= 0 && U.Side != Me && U.bHidden)
+			{
+				for (size_t Ahead = At + 1; Ahead < Rec.Views.size() && Ahead <= At + 2 && G.VeilX == 0.0 && G.VeilY == 0.0; ++Ahead)
+				{
+					for (const LandFeed::Unit& N : Rec.Views[Ahead].Units)
+					{
+						if (N.Id != U.Id || N.RingR <= 0.0) continue;
+						G.VeilX = N.RingX - N.X;
+						G.VeilY = N.RingY - N.Y;
+						break;
+					}
 				}
 			}
 			if (const Words* W = WordsOf(U.Id))
