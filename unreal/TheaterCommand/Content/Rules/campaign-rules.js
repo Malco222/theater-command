@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 48d51924 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b51fad45 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -19468,12 +19468,13 @@
     _guards: "The small islands' guards after capture (the design director, 00:46Z of 21 November 2026, on the historian's north-china-oob-and-island-guards.md, section 2): once taken, a small island far from a front was held by a navy guard unit or a detachment of a base force, a few hundred men, and the army came only when a front drew near. Each is a row at the record's weight, held and staying, dated the month after the record's capture and posted to its place: Guam 0.03 (the 54th Guard Unit; the South Seas Detachment left for Rabaul in January 1942), Kendari 0.04 (the navy's air base and its guard), Menado 0.02, Biak 0.02, Guadalcanal 0.02 (the guard of the airfield begun in July 1942; the construction units' 2,500 workers were not fighters). Where the place is not Japan's on the date the row comes ashore at Japan's nearest held port and the staff posts it (rider b642 part 2, game.ts ashoreFor). Morotai stays empty, as the record had it. Biak's guard stands until a row for the army's 222nd Regiment (December 1943) is laid; no file has one yet. The war each row waits for is the one that takes its island: the Dutch islands and the Solomons are taken in Japan's war with Britain, as the planner's rows for them have it. From the director's 16:44Z of 21 November 2026 the five are dated at the book's stops alone ('stops' [1, 2]); at stops 3 to 5 they fold into the rear garrison by cause ('open'.rear below, '_rear'), each at its figure here.",
     _21st: "The 21st Division at the book's stops (the design director's 19:40Z (g) and 19:56Z of 21 November 2026; the historian's japan-taken-towns-1942.md, sections 9 and 10). The record: the division passed to the Southern Army in November 1941, left the Tientsin-Pukow railway in month 27 and landed in Tonkin in month 30, less the detachment it sent to Bataan; its stretch at Hsuchow was taken by the 17th Division, which the chart has from the first day inside the 13th Army's row at Pengpu, so no new division is laid: from month 27 Hsuchow stands at about 0.5 and Pengpu at about 0.4 (the historian's shift, L), the men of the two old rows and no more (1.8 before, 0.5 + 0.4 + 0.65 + 0.25 after). In September 1943 the 17th sailed for Rabaul (first echelon ashore month 50, about 0.6 to 0.7) and the 65th Division, a security division formed that year, held Hsuchow to 1945 (about 0.55). Stops 1 and 2 only: at stops 3 to 5 nothing moves by a date, the division stays at Hsuchow and the old month-30 cut for Bataan stands (marked stops 3 to 5 here).",
     _rear: "The rear garrison of a taken port (the design director's rulings of 16:36Z, 16:44Z and 16:46Z of 21 November 2026, on the trace pacific-r2/membership/READ-STOOD-12.md and the historian's japan-taken-towns-1942.md, sections 3 to 6). In 12 wars a landing force alone in the port it had taken was kept there by the last-guard rule for 400 province-months, Rabaul's in every war: the rule worked and the record's rear was missing. No taken port was left empty: a navy base force in the navy's ground, garrison and line-of-communication troops in the army's, took each port over within weeks and the landing force went on. 'open'.rear: at the stops in 'stops' a computer staff's taken port (or city the last guard binds) on ground taken from a country in its table's 'of' gets a row of its own the month after it is taken, while held, once for each taking, never by date alone; it holds and stays; its weight is drawn from its owner's reserve of men as it comes and none comes while the reserve cannot give it (staff.ts rearMonth). 'towns' are the record's figures at their middles, [divisions' worth, the row's name]: 0.1 at a base force's seat, the town's own figure where the historian gives one, and 'each' (0.05, a lesser port) for a port the table does not name. Guam, Kendari, Menado, Biak and Guadalcanal keep the figures and names of their dated rows ('_guards'). Each owner reads its own table and nobody another's (the director's 19:24Z: the form is by owner): Japan's first; the United States' and Britain's from historian/rear-garrisons-us-britain-1941-45.md, a base command (a base section, an island command with its defense battalion, a sub-area) at the middle of 0.05 to 0.1, 0.075, with Saipan's island command at the historian's 0.2. 'of' is whose ground the table covers: China's is in nobody's (its taken towns have rider C's garrison ask, and one ground gets one rule). Taken means taken in war from an enemy still fought; a living ally's freed port is that ally's again and gets that ally's own row, as a country's own port does when it takes it back (the director's 19:40Z: Tarawa, Britain's; Guam's island command at the historian's 0.2); ground that passed into keeping as its owner fell was not taken. Australia's is a base sub-area at about 0.1 for a port it takes or takes back (Lae, Finschhafen; Buna's base 0.05), from the same file's section 2b (the director's 19:56Z); New Zealand's brigades stood at places the chart does not have (Vella Lavella, the Treasuries, Green Island), so it has no table yet. It is one rule for everybody (the director's 19:44Z): a player's country gets the same row at the same cost, and 'says' is the line his month's report carries. At the book's stops the record's dated rows hold the ports and nothing comes from here.",
+    _again: "An island that has gone back and forth (open.rear.again; staff.ts againGuard, 22 December 2026): taken from the sea a second time or more, it gets a guard of 'share' of the largest force that has yet landed on it, in place of the table's figure where that is less. Measured on wars of 60 months, Wake and Midway changed hands up to ten times, every second month, because each side left about 1,000 men behind and sailed on. Four wars each of 60 months (seeds 3, 17, 23, 101), Wake, Midway and Kwajalein together: 51 takings without it, 24 with a share of 0.35, 24 with 0.5, which cost nearly twice the men; 0.35 stands, a little over the one man in three that holds a beach. By cause only, one rule for every country, the men from its own reserve.",
     _khalkhin: "The two Khalkhin Gol rows hold (the design director, 19:30Z of 21 November 2026, form B, on the second rules builder's read of that day): release 1's event of eastern Poland takes every Soviet corps that is not held and stands them in turn on its six places, so with the whole world on the chart the 1st Army Group and its tanks left Tamsag Bulak for Polesie and Wilno in the war's first month. The record kept the group in Mongolia (the 17th Army from 1940, to 1945; historian/soviet-far-east-1941-45.md): its two rows hold and stay like the other sixteen rows of the Soviet Far East. The event is as it was; the Far East's real transfers west are after release.",
     _borneo: "The Kawaguchi Detachment's split (the design director's rulings of 07:16Z and 07:40Z of 22 November 2026, on the historian's second-division-and-british-borneo-1941-42.md, section 4; it replaces one row, one corps). The record gives no battalion numbers, so the shares are the historian's working (two battalions to Kuching, one left at Miri; a battalion about 0.07, marked unsure), taken as proportions of the row's ruled size: the row stands at 0.325 from the earlier reading of the same paper (sections 2 and 3), the shares sum to 0.3, and each is 0.325 / 0.3 of its figure. The book's stops only. In December 1941 the whole detachment makes Miri, Brunei and Kuching (far-pacific-war.json, the dated attacks), Kuching's fight at the record's 0.2. In January 1942 it is four rows: the western force 0.14 at Kuching (the record's 0.13, overland and by sea as one row at the chart's grain), which takes the detachment off the board, and three cut from it by that row: the Kuching guard 0.055 (0.05), which stays; the North Borneo battalion 0.075 (0.07) at Miri, for Jesselton and Sandakan; the Miri and Seria party 0.0325 (0.03), which stays. They sum to 0.3025: the record's loss off Kuching on 23 December is the rest, and the game's own fight for Kuching takes its own. At stops 3 to 5 the detachment is one row and its staff's, as it was. Where its men came from (the design director, 11:42Z of 22 November 2026, a note only): the detachment was formed from the 18th Division's 124th Infantry Regiment. A dated row strikes off the corps it names and comes at its written worth, so nothing is drawn from the division for it: the detachment's 0.325 and the 25th Army's 18th Division at 0.65 stand as written, and the 0.025 they leave of the division ends with its Canton row (china-setup.json; the 09:00Z ruling).",
     _palau: "G (a stand-in, to be read by the historian before the gate; a G never stays past it unread): the Kure 1st and 2nd landing forces (for Legaspi and Davao) are staged at Palau, not Yap, laid by the design director, 14:28Z, 25 November 2026, (c), from the historian's lean of 14:26Z (island-room-answers-1125.md, section 1: 'Staged at Palau, not Yap', memory). The row's 'at' below; far-world.json is the planner's (tools/make-far-world.mjs from pacific-planner/opening-armies.json, which still says Yap) and is not edited by hand. Palau's room is 2 divisions' worth of men since the island's room is counted in men.",
     _luzon1944: "The Tsuda Detachment (the design director's ruling of 07:33Z of 22 November 2026, on the historian's luzon-leyte-1944-45-2nd-tank-26th.md): the part of the 26th Division left on Luzon when the division sailed for Ormoc in November 1944, the 11th Independent Infantry less a battalion, about 0.125 (the middle of 0.1 to 0.15, marked unsure). The book's stops only; its stations and the division's are far-pacific-war.json's late rows. At stops 3 to 5 the 26th Division is one row at its present size.",
     open: {
-      rear: { stops: [3, 4, 5], xp: 0.1, says: ["A garrison detachment takes over the guard at {places}.", "Garrison detachments take over the guard at {places}."], by: {
+      rear: { stops: [3, 4, 5], xp: 0.1, again: { share: 0.35, name: "{place} garrison", says: "An island lost before gets a stronger guard this time: about {men} men at {place}." }, says: ["A garrison detachment takes over the guard at {places}.", "Garrison detachments take over the guard at {places}."], by: {
         JAP: { each: 0.05, name: "{place} guard detachment", says: ["A base force takes over the guard at {places}.", "Base forces take over the guard at {places}."], of: ["USA", "UK", "NED", "AUS", "NZL", "POR", "FRA", "THA"], towns: {
           Rabaul: [0.1, "8th Base Force (Rabaul)"],
           Singapore: [0.1, "10th Special Base Force (Singapore)"],
@@ -54094,31 +54095,44 @@
     }
   }
   var rearWatch = { tell: null };
+  var roundMen = (worth4) => (Math.round(worth4 * MEN_PER_DIV / 100) * 100).toLocaleString("en-US");
+  function againGuard(g2, r) {
+    const A2 = OPEN.rear?.again;
+    if (!A2 || (g2.flags[`isleTook:${r.id}`] ?? 0) < 2) return 0;
+    return Math.round(A2.share * (g2.flags[`isleForce:${r.id}`] ?? 0) * 100) / 100;
+  }
   function rearMonth(g2, nat) {
-    const C5 = OPEN.rear, T2 = C5?.by?.[nat], n = g2.nations[nat];
+    const C5 = OPEN.rear, own = C5?.by?.[nat], n = g2.nations[nat];
+    const T2 = own ?? (C5?.again ? { each: 0, name: C5.again.name, of: [], towns: {} } : void 0);
     if (!C5 || !T2 || !isOpen(g2) || !farOn(g2) || !C5.stops.includes(stopOf(g2)) || !n?.alive) return;
     const told3 = [];
     for (const r of g2.regions) {
-      if (!(r.port || r.vp > 0 || isCity(r)) || r.ctrl !== nat || !(r.owner === nat || T2.of.includes(r.owner)) || !pacificGround(g2, r)) continue;
+      if (!(r.port || r.vp > 0 || isCity(r)) || r.ctrl !== nat || !(own ? r.owner === nat || T2.of.includes(r.owner) : againGuard(g2, r) > 0) || !pacificGround(g2, r)) continue;
       if (r.owner !== nat && allied(g2, nat, r.owner) && g2.nations[r.owner]?.alive || !r.prev || !atWar(g2, nat, r.prev)) continue;
       const since = r.since ?? 0;
       if (since <= 0 || g2.turn <= since || g2.flags[`rear:${r.id}`] === since) continue;
-      const row2 = T2.towns[r.name], worth4 = row2?.[0] ?? T2.each;
-      const room2 = islandOf(g2, r) && worth4 > 0 ? fits(g2, r, nat, [{ nat, kind: "inf", divs: 1, str: worth4 }]) : roomForDivision(g2, r, nat, friendlyUnits(g2, r, nat).filter((u) => u.kind !== "eng").length);
-      if (hostileUnits(g2, r, nat).length || !room2) continue;
+      const row2 = T2.towns[r.name], usual = row2?.[0] ?? T2.each;
+      if (hostileUnits(g2, r, nat).length) continue;
+      const room2 = (w, slack) => islandOf(g2, r) && w > 0 ? fits(g2, r, nat, [{ nat, kind: "inf", divs: 1, str: w }], { slack }) : roomForDivision(g2, r, nat, friendlyUnits(g2, r, nat).filter((u) => u.kind !== "eng").length);
+      const given3 = (w) => !(menRules(g2) && menLeft(g2, nat) + 1e-9 < w) && canArm(g2, nat, w);
+      const again = againGuard(g2, r), more = again > usual && room2(again, again) && given3(again);
+      const worth4 = more ? again : usual;
+      if (!more && !room2(usual, 0)) continue;
       if (!(worth4 > 0)) {
         g2.flags[`rear:${r.id}`] = since;
         continue;
       }
-      if (menRules(g2) && menLeft(g2, nat) + 1e-9 < worth4) continue;
-      if (!canArm(g2, nat, worth4)) continue;
+      if (!more && !given3(usual)) continue;
       drawMen(g2, nat, worth4);
       armOrder(g2, nat, worth4);
       const c = addCorps(g2, nat, row2?.[1] ?? T2.name.replace("{place}", r.name), "inf", 1, r.id, { xp: C5.xp ?? 0.1, est: worth4, hold: 1, stay: 1 });
       c.str = worth4;
       g2.flags[`rear:${r.id}`] = since;
       g2.supplyDirty = true;
-      if (nat === g2.human) told3.push(r);
+      if (nat === g2.human) {
+        told3.push(r);
+        if (more && C5.again?.says) headline(g2, "info", C5.again.says.replace("{men}", roundMen(worth4)).replace("{place}", r.name), nat, r.id);
+      }
       rearWatch.tell?.({ nat, at: r, corps: c, worth: worth4 });
     }
     const says = T2.says ?? C5.says;
@@ -80940,6 +80954,7 @@
       g2.flags[`landedAt:${to.id}:${nat}`] = g2.turn;
       landWatch.tell?.({ nat, from: from2, to, path, surprise, force: cs, lostAtSea });
     }
+    const isle = farOn(g2) && (!!islandOf(g2, to) || !to.nb.length && beyondEurope(to)), ashore = isle ? worthOf(cs) : 0;
     let taken2 = true;
     let report = null;
     if (hostileUnits(g2, to, nat).length) {
@@ -80955,6 +80970,10 @@
       for (const c of rode) if (!c.dead) c.hold = false;
     }
     if (field4 !== null && taken2 && (to.ctrl !== held3 || fieldCtrl(g2, to) !== field4)) g2.flags[`shoreWon:${to.id}`] = g2.turn;
+    if (isle) {
+      g2.flags[`isleForce:${to.id}`] = Math.max(g2.flags[`isleForce:${to.id}`] ?? 0, Math.round(ashore * 100) / 100);
+      if (taken2 && to.ctrl !== held3) g2.flags[`isleTook:${to.id}`] = (g2.flags[`isleTook:${to.id}`] ?? 0) + 1;
+    }
     const adj = g2.nations[nat].adj;
     if (air2) headline(g2, "battle", taken2 ? `${adj} airborne troops take ${to.name} from the air.` : `A ${adj} airborne assault on ${to.name} is beaten off with heavy loss.`, nat, to.id, { arm: "land", won: taken2 ? nat : held3, lost: taken2 ? held3 : nat });
     else headline(g2, "battle", taken2 ? `${adj} troops land at ${to.name} from the sea.` : `A ${adj} landing at ${to.name} is thrown back into the sea.`, nat, to.id, { arm: "land", won: taken2 ? nat : held3, lost: taken2 ? held3 : nat });
