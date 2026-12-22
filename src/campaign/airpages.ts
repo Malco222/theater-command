@@ -152,11 +152,12 @@ function raidsPage(g: Game): Page | null {
   };
 }
 
-const lossLine = (p: RaidPlan): string => (p.fog && !p.fog.live ? fogLossLine(p, p.fog) : `Chance of success ${pct(p.success)}: ${p.verdict.toLowerCase()}. Likely losses: ${[p.bombers ? `${num(p.bomberLossN)} of ${num(p.bombers)} bombers (${pct(p.bomberLoss)})` : '', p.fighters ? `${num(p.fighterLossN)} of ${num(p.fighters)} fighters` : ''].filter(Boolean).join(', ') || 'none'}${p.foeLossN ? `, for about ${num(p.foeLossN)} enemy fighters` : ''}.`);
+// (A card with its own name for its chance, airwar.ts FIELD_VERDICT, says the name and the figure: the name is the verdict's meaning.)
+const lossLine = (p: RaidPlan): string => (p.fog && !p.fog.live ? fogLossLine(p, p.fog) : `${p.measure ? `${p.measure}: ${pct(p.success)}` : `Chance of success ${pct(p.success)}: ${p.verdict.toLowerCase()}`}. Likely losses: ${[p.bombers ? `${num(p.bomberLossN)} of ${num(p.bombers)} bombers (${pct(p.bomberLoss)})` : '', p.fighters ? `${num(p.fighterLossN)} of ${num(p.fighters)} fighters` : ''].filter(Boolean).join(', ') || 'none'}${p.foeLossN ? `, for about ${num(p.foeLossN)} enemy fighters` : ''}.`);
 
 /** Fog on raids (airfog.ts, its switch on): out of sight the same line gives each figure as a band, low end to high. */
 const fogLossLine = (p: RaidPlan, f: NonNullable<RaidPlan['fog']>): string =>
-  `Chance of success ${band(f.success[0], f.success[1])}, not scouted. Likely losses: ${[p.bombers ? `${band(f.bomberLossN[0], f.bomberLossN[1], false)} of ${num(p.bombers)} bombers (${band(f.loss[0], f.loss[1])})` : '', p.fighters ? `${band(f.fighterLossN[0], f.fighterLossN[1], false)} of ${num(p.fighters)} fighters` : ''].filter(Boolean).join(', ') || 'none'}.`;
+  `${p.measure ?? 'Chance of success'} ${band(f.success[0], f.success[1])}, not scouted. Likely losses: ${[p.bombers ? `${band(f.bomberLossN[0], f.bomberLossN[1], false)} of ${num(p.bombers)} bombers (${band(f.loss[0], f.loss[1])})` : '', p.fighters ? `${band(f.fighterLossN[0], f.fighterLossN[1], false)} of ${num(p.fighters)} fighters` : ''].filter(Boolean).join(', ') || 'none'}.`;
 
 /**
  * Every target of a raid as the sections of its page (Brian, 24 November 2026: "you cant bomb germany from london").
@@ -318,7 +319,7 @@ function planPage(g: Game, kind: RaidKind, target: number, picked: number[]): Pa
   return {
     id: `plan:${kind}:${target}:${p.picked.join('.')}`, title: p.title.toUpperCase(),
     // (Fog on raids: out of sight the forecast is a band, so the headline gives the band its note gives, not the high end alone.)
-    headline: p.why ?? (p.fog && !p.fog.live ? `Chance of success ${band(p.fog.success[0], p.fog.success[1])}: not scouted` : `${p.verdict}: ${pct(p.success)}`),
+    headline: p.why ?? (p.fog && !p.fog.live ? `${p.measure ?? 'Chance of success'} ${band(p.fog.success[0], p.fog.success[1])}: not scouted` : `${p.verdict}: ${pct(p.success)}`),
     note: p.why ? '' : [lossLine(p), ...p.effects, p.tooFew ?? '', p.massed, p.offPatrol].filter(Boolean).join(' '),
     top: [
       { label: 'FLY THE RAID', act: `raid:${kind}:${target}:${p.picked.join('.')}`, ok: up && !p.why, tip: p.why ?? 'Flown at once. Every group that goes is away for the rest of the month.' },

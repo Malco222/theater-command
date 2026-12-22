@@ -851,6 +851,11 @@ export interface RaidPlan {
   /** 0..1: the chance the raid costs the enemy more than it costs the raiders, and that in words. */
   success: number;
   verdict: string;
+  /**
+   * The card's own name for that chance, where "success" would misname it (an airfield raid: FIELD_VERDICT). Unset,
+   * the card says "Chance of success".
+   */
+  measure?: string;
   /** The share of the bombers likely to be lost, and the aircraft each side is likely to lose. */
   bomberLoss: number;
   bomberLossN: number;
@@ -950,12 +955,23 @@ const VERDICT: [number, string][] = [[0.8, 'Very likely to succeed'], [0.6, 'Lik
  * it costs you, and the sky itself cannot be won on the numbers sent, so the words claim the fight and no more.
  */
 const FIGHT_VERDICT: [number, string][] = [[0.8, 'Very likely to win the air fight'], [0.6, 'Likely to win the air fight'], [0.4, 'The air fight could go either way'], [0.2, 'Likely to lose the air fight'], [0, 'Very likely to lose the air fight']];
+/**
+ * The same chance, worded for what it weighs, for a raid on an airfield (the campaign playtest's find, 22 December 2026:
+ * "Chance of success 0%: very likely to fail" above "Should shut the field until its owner repairs it", on a raid that
+ * did shut it). The chance is the exchange: what the raid costs the enemy, in aircraft, against the aircraft it costs
+ * the raiders (damage.json field.worth: those destroyed on the ground, a share of those grounded, the levels burned).
+ * A field with nothing on it is shut all the same and is worth nothing by that count, so its card said the raid would
+ * fail and, a line lower, what it would do. The number and the rule stand; the words claim the exchange and no more,
+ * and the lines under them say what the bombs should do.
+ */
+const FIELD_VERDICT: [number, string][] = [[0.8, 'Very likely to be worth its losses'], [0.6, 'Likely to be worth its losses'], [0.4, 'It could go either way'], [0.2, 'Unlikely to be worth its losses'], [0, 'Very unlikely to be worth its losses']];
+const FIELD_MEASURE = 'Chance the raid costs the enemy more than it costs you';
 
 /** Damaged cities: the forecast's line for the lasting damage the bombs should leave on the town. */
 const cityLine = (g: Game, target: number, pts: number): string =>
   `Should leave about ${pts < 1 ? 'under 1' : Math.round(pts)}% more of ${townName(g.regions[target])} in ruins: its factories and its pay fall by as much until its holder repairs it.`;
 
-function effectsOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeof forecastAir>, nat: string): string[] {
+function effectsOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeof forecastAir>, nat: string, sky?: { escort: number; up: number }): string[] {
   const out: string[] = [];
   const place = placeOf(g, kind, target);
   // The atomic project (release 2, atom.ts): a raid on the armed city carries the bomb, and does nothing else there.
@@ -976,7 +992,11 @@ function effectsOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeo
   } else if (kind === 'airfield') {
     if (fc.field) out.push(...fieldLines(fc.field));
     if (!fc.field || (!fc.field.shut && !fc.field.levels && !fc.field.ground)) out.push(`Too few bombers would get through to do ${place} lasting harm: craters are filled in within the day.`);
-    out.push(`Fighter odds ${fc.odds >= 9 ? 'overwhelming' : `${fc.odds.toFixed(1)} to 1`} going in: the fighters based there go up to meet you first.`);
+    // (Who meets it, in the card's own counts: with nobody to come up there are no odds to give, and with no escort
+    // "0.0 to 1" said nothing a player could read.)
+    out.push(sky && sky.up < 1 ? 'No fighters will come up to meet it.'
+      : sky && sky.escort < 1 ? 'No fighters go with the bombers: the fighters based there go up to meet them first.'
+      : `Fighter odds ${fc.odds >= 9 ? 'overwhelming' : `${fc.odds.toFixed(1)} to 1`} going in: the fighters based there go up to meet you first.`);
   } else if (kind === 'strike') {
     out.push(shippingWords(g, fc.cut));
   } else if (kind === 'fleet' || kind === 'harbour') {
@@ -1159,11 +1179,13 @@ export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[]
   if (types) plan.fighterTypes = types;
   plan.success = fc.success;
   plan.verdict = VERDICT.find(([least]) => fc.success >= least)![1];
+  // (An airfield raid's chance is worded for the exchange it weighs: FIELD_VERDICT.)
+  if (kind === 'airfield') { plan.measure = FIELD_MEASURE; plan.verdict = FIELD_VERDICT.find(([least]) => fc.success >= least)![1]; }
   plan.bomberLoss = fc.bomberLoss;
   plan.bomberLossN = Math.round(fc.bmrLoss);
   plan.fighterLossN = Math.round(fc.ftrLoss);
   plan.foeLossN = Math.round(fc.foeLoss);
-  plan.effects = effectsOf(g, kind, target, fc, nat);
+  plan.effects = effectsOf(g, kind, target, fc, nat, { escort: a.E, up: a.D });
   // (Release 1.5.2: a fight for the sky sent with fewer fighters over the target than hold a sky, air.json sky.least,
   // cannot win it whatever the odds. The card says so in a line of its own, and words its chance for the fight alone.)
   // (With no fighters going it is a raid on the airfields and no fight for the sky at all: the card stands as it was.
