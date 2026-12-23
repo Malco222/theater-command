@@ -960,6 +960,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		if (T.Team == "mg") return TEXT("MACHINE-GUNS");
 		// (sniper teams, release 2: kind "art" like the other support teams, never the artillery's GUNS)
 		if (T.Team == "snp") return TEXT("SNIPERS");
+		if (T.Team == "atg") return TEXT("ANTI-TANK GUNS");
 		const std::string& Kind = T.Kind;
 		return Kind == "inf" ? TEXT("RIFLES") : Kind == "arm" ? TEXT("TANKS") : Kind == "art" ? TEXT("GUNS") : Kind == "mot" ? TEXT("MOTORISED") : Kind == "eng" ? TEXT("ENGINEERS")
 			: Kind == "mtn" ? TEXT("MOUNTAIN") : Kind == "cav" ? TEXT("CAVALRY") : Kind == "fort" ? TEXT("WORKS") : TEXT("");
@@ -1180,7 +1181,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	{
 		if (T.Team == "mor") return TEXT("mortar");
 		if (T.Team == "mg") return TEXT("machine-gun");
-		if (T.Team == "at") return TEXT("anti-tank");
+		if (T.Team == "at" || T.Team == "atg") return TEXT("anti-tank");
 		if (T.Team == "snp") return TEXT("sniper");
 		return T.Kind == "arm" ? TEXT("tank") : T.Kind == "art" ? TEXT("gun") : TEXT("infantry");
 	};
@@ -1290,6 +1291,38 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		}
 	}
 
+	// ---- His anti-tank guns while he sets his army out (release 2, the rules' atguns): the ring where tanks come under
+	// each battery's fire, the half before the guns bright, the one in hand's heavier. Its word on the one in hand, or on
+	// all of them while none is. ----
+	const bool bGunInHand = std::any_of(G.GunRings.begin(), G.GunRings.end(), [](const FLandGeneralShown::GunRing& R) { return R.bChosen; });
+	for (const FLandGeneralShown::GunRing& R : G.GunRings)
+	{
+		for (int32 Half = 0; Half < 2; ++Half)
+		{
+			const float Ink = (Half == 0 ? 0.9f : 0.3f) * (bGunInHand && !R.bChosen ? 0.55f : 1.0f);
+			for (const std::vector<std::pair<double, double>>& Run : Half == 0 ? R.Front : R.Rear)
+			{
+				TArray<FVector2D> Points;
+				Points.Reserve(static_cast<int32>(Run.size()));
+				for (const std::pair<double, double>& P : Run)
+				{
+					Points.Add(Local(P.first, P.second));
+				}
+				Lines(Points, BrightBrass * FLinearColor(1.0f, 1.0f, 1.0f, Ink), Half == 0 && R.bChosen ? 3.0f : 1.5f, 1);
+			}
+		}
+		if (R.bWord && (R.bChosen || !bGunInHand))
+		{
+			const FString Words = FString::Printf(TEXT("%s %d m"), R.bHidden ? TEXT("HIDDEN: FIRES ON TANKS WITHIN") : TEXT("IN THE OPEN: FIRES ON TANKS WITHIN"), static_cast<int32>(R.Metres + 0.5));
+			const FSlateFontInfo Face = Typed(10.0f, true, 30);
+			const FVector2D At = Local(R.WordX, R.WordY);
+			const double PlateW = WideOf(Words, Face) + 10.0;
+			const double PX = FMath::Clamp(At.X - PlateW * 0.5, 8.0, FMath::Max(8.0, Size.X - PlateW - 8.0));
+			Fill(PX, At.Y + 4.0, PlateW, 18.0, Plate, 2);
+			Write(Words, PX + 5.0, At.Y + 5.0, Face, BrightBrass, 3);
+		}
+	}
+
 	// ---- The spotter's mark (release 2, -TheaterLandSpotter): looking down on the field, a pale ring on the ground
 	// round each of his fighting units; a hidden enemy inside it is seen. Every unit's ring for hidden men on foot; a
 	// unit in hand's brighter, with dashed rings farther out for hidden guns and teams and for hidden tanks and
@@ -1346,6 +1379,10 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		SpotterLines.Add(FString::Printf(TEXT("MEN LYING IN WAIT FIRE ON TROOPS IN PLAIN SIGHT WITHIN %d m (MACHINE-GUNS %d m, IN FOREST %d m)"), static_cast<int32>(Finds.Ambush + 0.5), static_cast<int32>(Finds.AmbushMg + 0.5),
 			static_cast<int32>(Finds.AmbushForest + 0.5)));
 		SpotterLines.Add(TEXT("HIDDEN GUNS, MORTARS AND TANKS, AND ANY SENT TO ATTACK OR GIVEN A TARGET, DO NOT WAIT: FULL RANGE"));
+		if (FLandLive::RuleNow(TEXT("atguns")))
+		{
+			SpotterLines.Add(FString::Printf(TEXT("BUT HIDDEN ANTI-TANK GUNS WAIT FOR TANKS AND LORRIES WITHIN %d m, MEN ON FOOT WITHIN %d m"), static_cast<int32>(Finds.GunHold + 0.5), static_cast<int32>(Finds.GunHoldFoot + 0.5)));
+		}
 		SpotterLines.Add(TEXT("ONE THAT HAS FIRED IS PLACED AT ONCE INSIDE ITS RING: YOUR FIRE TELLS ON IT IN FULL"));
 		if (FLandLive::RuleNow(TEXT("smoke")))
 		{
@@ -1769,7 +1806,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		{
 			Ring.Add(Local(G.Corners[(K % 4) * 2], G.Corners[(K % 4) * 2 + 1]));
 		}
-		Lines(Ring, !G.bCarryOk ? Amber : G.bCarryWoods ? Leaf : Cream, 2.5f, 9);
+		Lines(Ring, !G.bCarryOk ? Amber : G.bCarryWoods || G.bCarryHouses ? Leaf : Cream, 2.5f, 9);
 	}
 	// ---- The mark answering an order: a ring opening out where it went, gone in a second and a bit. ----
 	if (G.bPingOn)

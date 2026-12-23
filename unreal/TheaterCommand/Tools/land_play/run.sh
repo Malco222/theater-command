@@ -103,6 +103,13 @@ else
   else
     echo "spotter's mark: its distances are the rules' (seen: foot guns wheels tracks $RULE_SIGHT m; a moving tank heard at $RULE_HEARD m; men in hiding hold their fire to foot wheels mg $RULE_AMBUSH m, $RULE_FOREST m in forest)"
   fi
+  # (Anti-tank guns, release 2, behind their own switch: the ring round each of his batteries while he sets his army out.)
+  RULE_GUNS="$(sed -n 's/^ *hold: { wheels: \([0-9]*\), foot: [0-9]* },.*/\1/p' "$RULES" | head -n 1) $(sed -n 's/^ *atg: { reach: \([0-9]*\),.*/\1/p' "$RULES" | head -n 1) $(sed -n 's/^ *hold: { wheels: [0-9]*, foot: \([0-9]*\) },.*/\1/p' "$RULES" | head -n 1)"
+  CORE_GUNS="$(sed -n 's/^.*double GunHold = \([0-9]*\)\.0, GunReach = \([0-9]*\)\.0, GunHoldFoot = \([0-9]*\)\.0;.*/\1 \2 \3/p' "$CODE/LandSight.h" | head -n 1)"
+  if [ "$RULE_GUNS" = "  " ] || [ "$RULE_GUNS" != "$CORE_GUNS" ]; then
+    echo "FAULT: the anti-tank guns' distances (LandSight.h Finds: hold, reach and hold on men on foot '$CORE_GUNS') are not the rules' (rules.ts LAND.atguns.hold.wheels, LAND.teams.atg.reach, LAND.atguns.hold.foot: '$RULE_GUNS')"
+    STATUS=1
+  fi
   grep -qF "inf: 'foot', mtn: 'foot', cav: 'foot', eng: 'foot', mot: 'wheels', arm: 'tracks', art: 'guns'" "$RULES" || { echo "FAULT: rules.ts MOTION no longer sorts the kinds as the spotter's rings name them (on foot; guns and teams; tanks and motorised)"; STATUS=1; }
   grep -qF "this.gap(u, e) <= sight))) delete u.unloc" "$SIM" || { echo "FAULT: sim.ts spotHidden() no longer locates a block found by its fire once an enemy is within its sight (the spotter's mark's line on one that has fired)"; STATUS=1; }
   grep -qF "if (vague) p *= t.ranged ? rangedAt(t.unloc! - this.t).share : LAND.hide.locate.fire;" "$SIM" || { echo "FAULT: sim.ts no longer strikes a block found by its fire, not yet located, at the locate share (the spotter's mark's line on one that has fired)"; STATUS=1; }
@@ -163,7 +170,7 @@ const marching = u.order && u.order.kind !== 'attack' && u.path.length > 0;
 if (u.kind === 'art' && marching) return null;
 if (u.order?.kind === 'withdraw') return null;
 let reach = reachOf(u);
-const snp = u.team === 'snp';
+const snp = u.team === 'snp', atg = u.team === 'atg';
 if (snp && ((u.quietTo !== undefined && this.t < u.quietTo) || u.slipTo !== undefined)) return null;
 if (u.aim !== undefined) { const a = this.unit(u.aim); if (a && live(a) && a.side !== u.side && !a.hid && this.gap(u, a) <= reach) return a; }
 if (u.hid && u.order?.kind !== 'attack' && !snp) reach = Math.min(reach, this.ambushAt(u));
@@ -173,10 +180,10 @@ let harm = 0;
 for (const e of this.units) {
 if (e.side === u.side || !live(e) || e.hid) continue;
 const d = this.gap(u, e);
-if (d > reach || (snp && !this.sniperSees(u, e, d))) continue;
+if (d > (atg ? this.atgReach(u, e) : reach) || (snp && !this.sniperSees(u, e, d))) continue;
 if (u.order?.kind === 'attack' && u.order.target === e.id) return e;
 const off = Math.abs(turn(u.face, bearing(u.x, u.y, e.x, e.y)));
-const s = d * (1 + off) * (snp ? this.sniperPick(e) : e.state === 'routing' ? 2 : 1);
+const s = d * (1 + off) * (snp ? this.sniperPick(e) : e.state === 'routing' ? 2 : 1) * (atg && e.kind === 'arm' ? LAND.atguns.first : 1);
 if (T) {
 const h = (e.kind === 'arm' ? T.armour : 1) * (d < T.closeAt ? T.close : 1);
 if (h < harm - 1e-9 || (h <= harm + 1e-9 && s >= score)) continue;
@@ -195,6 +202,16 @@ if (d <= reach && d < score) { score = d; best = e; }
 }
 return best;
 }"
+  # (And anti-tank guns, team 'atg', behind the rules' atguns: what they reach is atgReach's word, held whole below, and
+  # they take a tank before anything else in it. The mark's own line on them, and the gold rings while he sets them out,
+  # stand on it.)
+  ATG_WANT="private atgReach(u: LandUnit, e: LandUnit): number {
+const full = reachOf(u), H = LAND.atguns.hold;
+if (!u.hid || u.order?.kind === 'attack') return full;
+if (u.side === 'att' && this.units.some((f) => f.side === 'att' && !f.team && f.engaged !== undefined && f.kind !== 'art' && fighting(f))) return full;
+return Math.min(full, e.kind === 'arm' || e.kind === 'mot' ? H.wheels : H.foot);
+}"
+  [ "$(body_of 'private atgReach(u: LandUnit, e: LandUnit): number {')" = "$ATG_WANT" ] || { echo "FAULT: sim.ts atgReach() is no longer, line for line, how near a tank or men on foot come before a hidden anti-tank gun fires (the spotter's mark's line on them, and the gold rings while he sets them out). If the rule itself is unchanged bring this pin up to date; if it has changed, LandBattleScreen.cpp and LandSight.h must change with it"; STATUS=1; }
   # (Two forms of targetOf are held, each whole. The second is the ground thread's since 25 November (support teams
   # in battle, behind `teams`, off): two lines more before the search and six in it, by which a machine gun or
   # mortar team takes, of the enemies ALREADY within its reach, the one its weapon harms most, where every other
