@@ -11,6 +11,7 @@
 //   air_hull_test --lay <Content> <scheme> <in> <out>   triangles of paint (in: nine numbers a corner, its place, its facing
 //      and its colour) and a group's colours (scheme, -1 none) laid on her, for a picture (tools/b17-next/look.py)
 #include "Battle/AirHullPack.h"
+#include "Battle/AirLooks.h"
 #include "Battle/AirUnitColours.h"
 
 #include <algorithm>
@@ -174,6 +175,222 @@ namespace
 		return Off;
 	}
 
+	/** One of a marking's flat pieces as it is painted, seen on its own flat sheet: X up it, Y along it, in its radii. */
+	struct Flat
+	{
+		std::vector<std::pair<double, double>> Outline;
+		uint8_t Rgb[3] = { 0, 0, 0 };
+		bool Holds(double X, double Y) const
+		{
+			bool bIn = false;
+			for (size_t K = 0, L = Outline.size() - 1; K < Outline.size(); L = K++)
+			{
+				const auto& A = Outline[K];
+				const auto& B = Outline[L];
+				if ((A.second > Y) != (B.second > Y) && X < (B.first - A.first) * (Y - A.second) / (B.second - A.second) + A.first) bIn = !bIn;
+			}
+			return bIn;
+		}
+		double Edge(double X, double Y) const
+		{
+			double Best = 1e9;
+			for (size_t K = 0, L = Outline.size() - 1; K < Outline.size(); L = K++)
+			{
+				const double Ax = Outline[L].first, Ay = Outline[L].second, Bx = Outline[K].first - Ax, By = Outline[K].second - Ay;
+				const double T = std::clamp(((X - Ax) * Bx + (Y - Ay) * By) / (Bx * Bx + By * By), 0.0, 1.0);
+				Best = std::min(Best, std::hypot(X - Ax - Bx * T, Y - Ay - By * T));
+			}
+			return Best;
+		}
+	};
+
+	/** The star and bar as the miniatures paint it (Campaign/CampaignMiniatures.cpp, WingMarking's "USA-BAR"). */
+	std::vector<Flat> StarAndBar()
+	{
+		const auto Bar = [](double X, double Y) { return std::vector<std::pair<double, double>>{ { -X, -Y }, { X, -Y }, { X, Y }, { -X, Y } }; };
+		std::vector<std::pair<double, double>> Round, Star;
+		for (int K = 0; K < 18; ++K) Round.push_back({ std::cos(K * 6.283185307 / 18.0), std::sin(K * 6.283185307 / 18.0) });
+		for (int K = 0; K < 10; ++K)
+		{
+			const double R = K % 2 ? 0.38 : 0.95;
+			Star.push_back({ std::cos(K * 3.141592654 / 5.0) * R, std::sin(K * 3.141592654 / 5.0) * R });
+		}
+		return { { Bar(0.3, 2.05), { 27, 42, 92 } }, { Bar(0.24, 1.98), { 242, 240, 232 } }, { Round, { 27, 42, 92 } }, { Star, { 242, 240, 232 } } };
+	}
+
+	/** Every star and bar of hers handed over as the game does (Battle/AirBattleHull.inl): thin slabs one on another, each
+	 * with its top, its underside and its rim, every triangle facing its own way; then each looked at from outside, at
+	 * every level, point by point: the coat seen is the coat painted last there, and clear of the one under it. */
+	void StarsSeen(const AirUnitColours::Model& M, const Hull& H, const Skin& S, double& Wrong, double& Seen, double& Closest, size_t& Low, size_t& High, size_t& Given)
+	{
+		const std::vector<Flat> Coats = StarAndBar();
+		std::vector<Painted> All;
+		struct Set
+		{
+			V3 At, Out, Up, Along;
+			double R = 0.0;
+		};
+		std::vector<Set> Sets;
+		std::vector<AirLooks::Vec3> Points, Facings;
+		for (size_t K = 0; K < M.Near.Count(); ++K)
+		{
+			const V3 P = Near3(M.Near.Points, K), F = Near3(M.Near.Facings, K);
+			Points.push_back({ P.X, P.Y, P.Z });
+			Facings.push_back({ F.X, F.Y, F.Z });
+		}
+		for (const AirUnitColours::MarkPlace& K : M.Marks)
+		{
+			if (K.Tag == "#") continue;
+			for (int Way = 0; Way < (K.bBoth ? 2 : 1); ++Way)
+			{
+				const double Hand = Way == 0 ? 1.0 : -1.0;
+				Set Q;
+				Q.At = { K.At[0], K.At[1] * Hand, K.At[2] };
+				Q.Out = V3{ K.Facing[0], K.Facing[1] * Hand, K.Facing[2] }.Unit({ 0.0, 1.0, 0.0 });
+				Q.R = K.Radius;
+				const V3 Top = std::fabs(Q.Out.Z) > 0.8 ? V3{ 1.0, 0.0, 0.0 } : V3{ 0.0, 0.0, 1.0 };
+				Q.Up = (Top - Q.Out * Top.Dot(Q.Out)).Unit({ 1.0, 0.0, 0.0 });
+				Q.Along = Q.Up.Cross(Q.Out);
+				Sets.push_back(Q);
+				// (laid flat, each coat a hair above the last, then draped on the battle's shape of her: AirLooks::Drape)
+				std::vector<AirLooks::Vec3> Flats;
+				const auto Put = [&](double X, double Y, double Up)
+				{
+					const V3 P = Q.At + Q.Up * (X * Q.R) + Q.Along * (Y * Q.R) + Q.Out * Up;
+					Flats.push_back({ P.X, P.Y, P.Z });
+				};
+				for (size_t C = 0; C < Coats.size(); ++C)
+				{
+					for (size_t Side = 0; Side < 2; ++Side)
+					{
+						const double Up = static_cast<double>(C + Side) * 0.012 * Q.R;
+						Put(0.0, 0.0, Up);
+						for (const auto& P : Coats[C].Outline) Put(P.first, P.second, Up);
+					}
+				}
+				AirLooks::Drape(Flats, 0, { Q.At.X, Q.At.Y, Q.At.Z }, { Q.Out.X, Q.Out.Y, Q.Out.Z }, Q.R, Points, M.Near.Triangles, &Facings);
+				size_t Next = 0;
+				const auto Take = [&]()
+				{
+					const AirLooks::Vec3& P = Flats[Next++];
+					return V3{ P.X, P.Y, P.Z };
+				};
+				for (const Flat& F : Coats)
+				{
+					const auto Lay = [&](const V3& A, const V3& B, const V3& C, const V3& Facing)
+					{
+						const V3 Face = (B - A).Cross(C - A).Unit({});
+						const V3 Out = Face * (Face.Dot(Facing) < 0.0 ? -1.0 : 1.0);
+						for (const V3& P : { A, B, C }) All.push_back({ P, Out, { F.Rgb[0], F.Rgb[1], F.Rgb[2] } });
+					};
+					std::vector<V3> Lower, Upper;
+					const V3 MidLow = Take();
+					for (size_t K0 = 0; K0 < F.Outline.size(); ++K0) Lower.push_back(Take());
+					const V3 MidHigh = Take();
+					for (size_t K0 = 0; K0 < F.Outline.size(); ++K0) Upper.push_back(Take());
+					for (size_t K0 = 0; K0 < Upper.size(); ++K0)
+					{
+						const size_t K1 = (K0 + 1) % Upper.size();
+						Lay(MidLow, Lower[K0], Lower[K1], Q.Out * -1.0);
+						Lay(MidHigh, Upper[K0], Upper[K1], Q.Out);
+						const V3 Away = ((Upper[K0] + Upper[K1]) * 0.5 - MidHigh).Unit(Q.Up);
+						Lay(Lower[K0], Lower[K1], Upper[K1], Away);
+						Lay(Lower[K0], Upper[K1], Upper[K0], Away);
+					}
+				}
+			}
+		}
+		const std::vector<uint8_t> Under = CoatsUnder(All);
+		Low = 99;
+		High = 0;
+		Given = Under.size();
+		Ink I;
+		{
+			Layer On(H, S, I);
+			for (size_t T = 0; T < Under.size(); ++T)
+			{
+				Low = std::min<size_t>(Low, Under[T]);
+				High = std::max<size_t>(High, Under[T]);
+				On.LayMark(All[T * 3], All[T * 3 + 1], All[T * 3 + 2], Under[T]);
+			}
+		}
+		for (int Level = 0; Level < Levels; ++Level)
+		{
+			for (const Set& Q : Sets)
+			{
+				constexpr int Wide = 96, Tall = 48;
+				struct Hit
+				{
+					double Up = -1e9;
+					const uint8_t* Rgb = nullptr;
+				};
+				std::vector<std::vector<Hit>> Hits(static_cast<size_t>(Wide * Tall));
+				const auto Spot = [&](int A, int B) { return std::pair<double, double>{ ((B + 0.5) / Tall * 2.0 - 1.0) * 1.05, ((A + 0.5) / Wide * 2.0 - 1.0) * 2.1 }; };
+				for (const Ink::Laid& L : I.Of)
+				{
+					for (size_t T = 0; T + 2 < L.Corners.size(); T += 3)
+					{
+						double X[3], Y[3], Z[3];
+						bool bNear = true;
+						for (size_t C = 0; C < 3; ++C)
+						{
+							const size_t K = L.Corners[T + C];
+							const V3 P = L.At[K] + L.Out[K] * LiftOf(Level, L.Over[K]) - Q.At;
+							X[C] = P.Dot(Q.Up) / Q.R;
+							Y[C] = P.Dot(Q.Along) / Q.R;
+							Z[C] = P.Dot(Q.Out);
+							bNear = bNear && P.Size() < 2.5 * Q.R && L.Out[K].Dot(Q.Out) > 0.2;
+						}
+						const double Area = (X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0]);
+						if (!bNear || std::fabs(Area) < 1e-12) continue;
+						const int A0 = std::max(0, static_cast<int>((std::min({ Y[0], Y[1], Y[2] }) / 2.1 + 1.0) * 0.5 * Wide - 1.0)), A1 = std::min(Wide - 1, static_cast<int>((std::max({ Y[0], Y[1], Y[2] }) / 2.1 + 1.0) * 0.5 * Wide + 1.0));
+						const int B0 = std::max(0, static_cast<int>((std::min({ X[0], X[1], X[2] }) / 1.05 + 1.0) * 0.5 * Tall - 1.0)), B1 = std::min(Tall - 1, static_cast<int>((std::max({ X[0], X[1], X[2] }) / 1.05 + 1.0) * 0.5 * Tall + 1.0));
+						for (int B = B0; B <= B1; ++B)
+						{
+							for (int A = A0; A <= A1; ++A)
+							{
+								const auto P = Spot(A, B);
+								const double W1 = ((P.first - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (P.second - Y[0])) / Area, W2 = ((X[1] - X[0]) * (P.second - Y[0]) - (P.first - X[0]) * (Y[1] - Y[0])) / Area;
+								if (W1 < 0.0 || W2 < 0.0 || W1 + W2 > 1.0) continue;
+								Hits[static_cast<size_t>(B * Wide + A)].push_back({ Z[0] + (Z[1] - Z[0]) * W1 + (Z[2] - Z[0]) * W2, &L.Colour[static_cast<size_t>(L.Corners[T]) * 3] });
+							}
+						}
+					}
+				}
+				for (int B = 0; B < Tall; ++B)
+				{
+					for (int A = 0; A < Wide; ++A)
+					{
+						const auto P = Spot(A, B);
+						const Flat* Last = nullptr;
+						bool bEdge = false;
+						for (const Flat& F : Coats)
+						{
+							if (F.Holds(P.first, P.second)) Last = &F;
+							bEdge = bEdge || F.Edge(P.first, P.second) < 0.03;
+						}
+						if (!Last || bEdge) continue; // (within three hundredths of an edge: which side it is on is the drape's)
+						Seen += 1.0;
+						Hit Best;
+						for (const Hit& Each : Hits[static_cast<size_t>(B * Wide + A)])
+						{
+							if (Each.Up > Best.Up) Best = Each;
+						}
+						if (!Best.Rgb || std::memcmp(Best.Rgb, Last->Rgb, 3) != 0)
+						{
+							Wrong += 1.0;
+							continue;
+						}
+						for (const Hit& Each : Hits[static_cast<size_t>(B * Wide + A)])
+						{
+							if (std::memcmp(Each.Rgb, Best.Rgb, 3) != 0) Closest = std::min(Closest, Best.Up - Each.Up);
+						}
+					}
+				}
+			}
+		}
+	}
+
 	void EveryMark(const AirUnitColours::Model& M, Layer& On, double& AreaGiven, double& Off)
 	{
 		for (const AirUnitColours::MarkPlace& K : M.Marks)
@@ -319,7 +536,7 @@ int main(int Argc, char** Argv)
 			Out.write(reinterpret_cast<const char*>(Head), sizeof(Head));
 			for (size_t K = 0; K < L.At.size(); ++K)
 			{
-				const V3 P = L.At[K] + L.Out[K] * InkLift[0];
+				const V3 P = L.At[K] + L.Out[K] * LiftOf(0, L.Over[K]);
 				const float Row[15] = { static_cast<float>(P.X), static_cast<float>(P.Y), static_cast<float>(P.Z), static_cast<float>(L.Out[K].X), static_cast<float>(L.Out[K].Y), static_cast<float>(L.Out[K].Z),
 					static_cast<float>(L.Along[K].X), static_cast<float>(L.Along[K].Y), static_cast<float>(L.Along[K].Z), L.Side[K], L.Uv[K * 2], L.Uv[K * 2 + 1],
 					static_cast<float>(L.Colour[K * 3]), static_cast<float>(L.Colour[K * 3 + 1]), static_cast<float>(L.Colour[K * 3 + 2]) };
@@ -438,6 +655,12 @@ int main(int Argc, char** Argv)
 		Check(std::fabs(L.Area / Given - 1.0) < 0.01, "as big as they were", Said("%.3f square metres of %.3f", L.Area, Given));
 		Check(L.Farthest < 0.0025 && L.Longest < InkEdge * 1.1, "close on her curve", Said("%.2f mm off it at most, longest edge %.3f m", L.Farthest * 1000.0, L.Longest));
 		Check(L.Torn < L.Area * 0.002 && L.Backward < L.Area * 0.0002, "her sheet runs through them unbroken", Said("%.3f square metres torn, %.3f backward", L.Torn, L.Backward));
+		double Wrong = 0.0, Seen = 0.0, Closest = 1e9;
+		size_t Low = 0, High = 0, Many = 0;
+		StarsSeen(M, H, S, Wrong, Seen, Closest, Low, High, Many);
+		Check(Low == 0 && High == 3, "a star and bar's four coats known for what they are, on each side and wing", Said("%.0f to %.0f under a triangle, %.0f triangles given", static_cast<double>(Low), static_cast<double>(High), static_cast<double>(Many)));
+		Check(Seen > 10000.0 && Wrong <= Seen * 0.001, "every point of them the coat painted last there, at all three levels", Said("%.0f of %.0f wrong", Wrong, Seen));
+		Check(Closest > 0.0002, "each coat clear of the one under it", Said("%.2f mm at the closest", Closest * 1000.0));
 	}
 
 	std::printf("K4 a group's earned colours\n");

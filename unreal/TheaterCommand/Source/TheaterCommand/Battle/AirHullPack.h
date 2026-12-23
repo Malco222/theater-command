@@ -400,6 +400,7 @@ namespace AirHullPack
 			std::vector<V3> At, Out, Along;
 			std::vector<float> Uv, Side;
 			std::vector<uint8_t> Colour; // three a point
+			std::vector<uint8_t> Over;   // how many coats lie under it: a star's white on its blue
 			std::vector<uint32_t> Corners;
 		};
 		Laid Of[2];
@@ -415,9 +416,58 @@ namespace AirHullPack
 	};
 
 	/** The longest edge paint is laid with, metres; how far an edge may cut across her curve, and the shortest cut for it; how far the battle's shape may lie off
-	 * the skin that is seen; and how far paint is lifted off it at each level, more than that level strays from the first. */
-	constexpr double InkEdge = 0.12, InkBend = 0.0008, InkLeast = 0.012, InkReach = 0.08;
+	 * the skin that is seen, and how far off it a marking may stand; how far paint is lifted off it at each level, more than that level strays from the
+	 * first; and how much more for each coat under it, more than two coats cut unlike each other may bend apart. */
+	constexpr double InkEdge = 0.12, InkBend = 0.0008, InkLeast = 0.012, InkReach = 0.08, MarkReach = 0.2;
 	constexpr double InkLift[Levels] = { 0.0025, 0.009, 0.026 };
+	constexpr double InkCoat = 0.002;
+	constexpr int MostCoats = 6;
+	inline double LiftOf(int Level, int Over) { return InkLift[Level] + InkCoat * Over; }
+
+	/** How many coats lie under each triangle of a list of markings, given the bottom coat first as they are painted: a run
+	 * of touching triangles of one colour is one coat, and lies on the coats before it that it meets. One a triangle. */
+	inline std::vector<uint8_t> CoatsUnder(const std::vector<Painted>& Corners)
+	{
+		struct Box
+		{
+			V3 Low, High;
+			int Over = 0;
+			bool Meets(const Box& O, double Near) const
+			{
+				return Low.X < O.High.X + Near && O.Low.X < High.X + Near && Low.Y < O.High.Y + Near && O.Low.Y < High.Y + Near && Low.Z < O.High.Z + Near && O.Low.Z < High.Z + Near;
+			}
+			void Add(const V3& P)
+			{
+				Low = { std::min(Low.X, P.X), std::min(Low.Y, P.Y), std::min(Low.Z, P.Z) };
+				High = { std::max(High.X, P.X), std::max(High.Y, P.Y), std::max(High.Z, P.Z) };
+			}
+		};
+		std::vector<uint8_t> Each(Corners.size() / 3, 0);
+		std::vector<Box> Laid;
+		for (size_t T = 0; T < Each.size();)
+		{
+			const size_t First = T;
+			Box Coat;
+			Coat.Low = Coat.High = Corners[T * 3].At;
+			for (; T < Each.size() && std::memcmp(Corners[T * 3].Rgb, Corners[First * 3].Rgb, 3) == 0; ++T)
+			{
+				Box One;
+				One.Low = One.High = Corners[T * 3].At;
+				One.Add(Corners[T * 3 + 1].At);
+				One.Add(Corners[T * 3 + 2].At);
+				if (!One.Meets(Coat, 0.03)) break;
+				Coat.Add(One.Low);
+				Coat.Add(One.High);
+			}
+			for (const Box& Old : Laid)
+			{
+				if (Old.Meets(Coat, 0.01)) Coat.Over = std::max(Coat.Over, Old.Over + 1);
+			}
+			std::fill(Each.begin() + static_cast<std::ptrdiff_t>(First), Each.begin() + static_cast<std::ptrdiff_t>(T), static_cast<uint8_t>(std::min(Coat.Over, MostCoats)));
+			Laid.push_back(Coat);
+		}
+		return Each;
+	}
 
 	/** One triangle more of paint. */
 	class Layer
@@ -427,13 +477,25 @@ namespace AirHullPack
 
 		void Lay(const Painted& A, const Painted& B, const Painted& C)
 		{
+			Over = 0;
+			bMark = false;
 			Cut(Spotted(A), Spotted(B), Spotted(C), 0);
+		}
+
+		/** One triangle of a marking, with so many coats under it. A marking is made of thin slabs: only what faces the way
+		 * her skin does is laid, their undersides and rims are left out, so Out must be the way the triangle itself faces. */
+		void LayMark(const Painted& A, const Painted& B, const Painted& C, int Coats)
+		{
+			Over = static_cast<uint8_t>(std::clamp(Coats, 0, MostCoats));
+			bMark = true;
+			const Spot Sa = Spotted(A), Sb = Spotted(B), Sc = Spotted(C);
+			if (Sa.bOn || Sb.bOn || Sc.bOn) Cut(Sa, Sb, Sc, 0);
 		}
 
 	private:
 		struct Key
 		{
-			int32_t N[12];
+			int32_t N[13];
 			bool operator==(const Key& O) const { return std::memcmp(N, O.N, sizeof(N)) == 0; }
 		};
 		struct Mix
@@ -449,6 +511,8 @@ namespace AirHullPack
 		const Skin& On;
 		Ink& Into;
 		std::unordered_map<Key, uint32_t, Mix> Known[2];
+		uint8_t Over = 0;
+		bool bMark = false;
 
 		/** A corner and where on her skin it lies. */
 		struct Spot
@@ -462,7 +526,7 @@ namespace AirHullPack
 		{
 			Spot S;
 			S.Is = P;
-			S.bOn = On.On(P.At, P.Out, InkReach, S.On);
+			S.bOn = On.On(P.At, P.Out, bMark ? MarkReach : InkReach, S.On);
 			return S;
 		}
 
@@ -523,8 +587,10 @@ namespace AirHullPack
 		void Set(const Spot* const* P)
 		{
 			const V3 Mid = (P[0]->Is.At + P[1]->Is.At + P[2]->Is.At) * (1.0 / 3.0);
+			const V3 Out = (P[0]->Is.Out + P[1]->Is.Out + P[2]->Is.Out).Unit({});
 			Skin::Place Here;
-			const bool bOn = On.On(Mid, (P[0]->Is.Out + P[1]->Is.Out + P[2]->Is.Out).Unit({}), InkReach, Here);
+			const bool bOn = On.On(Mid, Out, bMark ? MarkReach : InkReach, Here);
+			if (bMark && (!bOn || Here.Out.Dot(Out) < 0.5)) return;
 			const int Kind = bOn ? Here.Kind : 1;
 			uint32_t Corner[3];
 			V3 At[3];
@@ -560,7 +626,7 @@ namespace AirHullPack
 			(bOn ? Into.OnSkin : Into.Off) += 1;
 			Ink::Laid& L = Into.Of[Kind];
 			// (set down on her they face the way her skin does, whichever way they were given)
-			const V3 Facing = bOn ? Here.Out : (P[0]->Is.Out + P[1]->Is.Out + P[2]->Is.Out);
+			const V3 Facing = bOn ? Here.Out : Out;
 			const bool bTurned = (At[1] - At[0]).Cross(At[2] - At[0]).Dot(Facing) < 0.0;
 			L.Corners.insert(L.Corners.end(), { Corner[0], Corner[bTurned ? 2 : 1], Corner[bTurned ? 1 : 2] });
 		}
@@ -576,7 +642,7 @@ namespace AirHullPack
 		{
 			const auto Whole = [](double V, double By) { return static_cast<int32_t>(std::lround(V * By)); };
 			const Key K = { { Whole(At.At.X, 2e4), Whole(At.At.Y, 2e4), Whole(At.At.Z, 2e4), Whole(At.Out.X, 256), Whole(At.Out.Y, 256), Whole(At.Out.Z, 256),
-				Whole(At.Uv[0], 65536), Whole(At.Uv[1], 65536), Whole(At.Side, 1), Rgb[0], Rgb[1], Rgb[2] } };
+				Whole(At.Uv[0], 65536), Whole(At.Uv[1], 65536), Whole(At.Side, 1), Rgb[0], Rgb[1], Rgb[2], Over } };
 			Ink::Laid& L = Into.Of[Kind];
 			const auto Added = Known[Kind].emplace(K, static_cast<uint32_t>(L.At.size()));
 			if (Added.second)
@@ -588,6 +654,7 @@ namespace AirHullPack
 				L.Uv.push_back(static_cast<float>(At.Uv[0]));
 				L.Uv.push_back(static_cast<float>(At.Uv[1]));
 				L.Colour.insert(L.Colour.end(), Rgb, Rgb + 3);
+				L.Over.push_back(Over);
 			}
 			return Added.first->second;
 		}
