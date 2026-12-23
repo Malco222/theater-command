@@ -692,6 +692,12 @@ namespace
 		// so the card's odds stand; they change how a battle goes, so this row waits for the design director's ruling and
 		// its paired measure, then the Mac and the art director. Off; -TheaterLandRuleSnipers turns it on for a run.)
 		{ TEXT("snipers"), TEXT("Sniper teams"), TEXT("Each army brings a few sniper pairs, hidden in houses, woods and hedges. They kill few, but they shoot officers, machine gunners and tank commanders, slow an advance and shake men's nerve; once found they are easily driven off. Needs Forest ambushes. Off: no snipers on the field."), TEXT("TheaterLandNoSnipers"), false, TEXT("TheaterLandRuleSnipers") },
+		// (Anti-tank guns of their own, release 2: Brian, 23 December 2026 14:05Z, "also dont forget anti tank cannon
+		// placements", "generals can place them in the starting deployment phase if they have them", 14:06Z "if their crews
+		// get killed then the anti tank gun is out of action". The rules' LAND.atguns: foot and lorried infantry whose country
+		// has researched anti-tank guns brings batteries carved from its own power, so the card's odds stand. A real rule.
+		// Off until it is measured fair and he has seen it; -TheaterLandRuleAtGuns turns it on for a run.)
+		{ TEXT("atguns"), TEXT("Anti-tank guns"), TEXT("Infantry whose country has researched anti-tank guns brings them to the battle. Before the clock starts you drag them where you want them, and the computer places its own. Hidden in woods, hedges or houses, they wait until the tanks are close. When a gun's crew is dead, that gun is out of action. Needs Forest ambushes. Off: anti-tank guns are counted with the infantry and never seen. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoAtGuns"), false, TEXT("TheaterLandRuleAtGuns") },
 	};
 	const TCHAR* const RulesSection = TEXT("TheaterCommand.LandRules");
 }
