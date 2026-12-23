@@ -3736,18 +3736,24 @@ function preview(ids: number[], to: number, open = false, glance = false) {
   let mass = massNote(s, corps, to, look?.odds ?? a.odds);
   // (Release 2, seat.ts) The army that holds his capital, which the staff leaves at home where its going would open the
   // city: said where the card says what it brought in, and on the offer to send everyone, which would take it out.
+  // (23 December 2026: asked of the corps ON THE CARD, before the front thins them. Asked of those that go in, the
+  // corps of the capital's army that he picked himself and that wait behind a narrow front counted as left at home by
+  // the staff: "except your army in Moscow: it holds your capital", above a ticket that says its army goes.)
   let back: ReturnType<typeof seatHeldBack> = null;
-  try { back = glance ? null : seatHeldBack(s, corps, s.regions[to]); } catch { back = null; }
+  const onCard = glance ? [] : wouldAttack(s, ids, to);
+  try { back = glance ? null : seatHeldBack(s, onCard, s.regions[to]); } catch { back = null; }
   const seat = s.human && s.nations[s.human].capital >= 0 ? s.regions[s.nations[s.human].capital].name : '';
   const seatSaid = (why: SeatOpen): string => why.beside !== undefined ? `an enemy army stands at ${s.regions[why.beside].name}, beside the city` : `an enemy army at ${s.regions[why.road!.from].name} is two marches from the city`;
   const seatWhy = back ? seatSaid(back.why) : '';
-  if (back && mass) mass = { ...mass, note: `${mass.note} That would take your army out of ${seat}, your capital, while ${seatWhy}.` };
+  // (..."the rest of" it, here and in the staff's sentence below, where some of that army is on the card by his own pick.)
+  const part = !!s.human && onCard.some((c) => c.reg === s.nations[s.human!].capital);
+  if (back && mass) mass = { ...mass, note: `${mass.note} That would take ${part ? 'the rest of your army' : 'your army'} out of ${seat}, your capital, while ${seatWhy}.` };
   // (Version 63) What was brought in over the pick, in a sentence.
   let opened = '';
   if (pickedIds.length && look) {
     const mine = corpsById(s, pickedIds), mineLook = mine.length ? attackOutlook(s, mine, s.regions[to]) : null;
     opened = `The staff has brought in every corps the roads will carry. ${corps.length === 1 ? 'One corps goes' : `${corps.length} corps go`} in at ${look.odds.toFixed(2)} to 1${mineLook ? `, where the ${mine.length === 1 ? 'corps' : `${mine.length} corps`} you picked ${mine.length === 1 ? 'reads' : 'read'} ${mineLook.odds.toFixed(2)} to 1` : ''}.`;
-    if (back) opened = opened.replace('The staff has brought in every corps the roads will carry.', `The staff has brought in every corps the roads will carry, except your army in ${seat}: it holds your capital, and ${seatWhy}.`);
+    if (back) opened = opened.replace('The staff has brought in every corps the roads will carry.', `The staff has brought in every corps the roads will carry, except ${part ? 'the rest of your army' : 'your army'} in ${seat}: it holds your capital, and ${seatWhy}.`);
   }
   const pct = {
     chancePct: oddsPct(look?.chance ?? 0), chancePctLo: oddsPct(look?.chanceLo ?? look?.chance ?? 0), chancePctHi: oddsPct(look?.chanceHi ?? look?.chance ?? 0), hasChance: !!look, mass: mass?.note ?? '', massIds: mass?.ids ?? [],
@@ -3763,12 +3769,14 @@ function preview(ids: number[], to: number, open = false, glance = false) {
   const evenLine = even > 1.21 && !saidAlready ? [{ label: 'An even chance', value: `${even.toFixed(1)} to 1`, effect: 'Luck runs wider in the streets of a town than in the open, and mostly against the attacker: it takes better odds here than in the field to make it an even chance.' }] : [];
   // (Release 2, seat.ts) His own order takes troops out of his capital while an enemy army is near the city (picked by
   // hand, or by the offer to send everyone): the ticket says what a win would do, since every corps that fights follows up.
-  let ownSeat: SeatOpen | null = null;
+  let ownSeat: SeatOpen | null = null, someStay = false;
   try {
     const going = s.human ? corps.filter((c) => c.reg === s.nations[s.human!].capital) : [];
     ownSeat = !glance && going.length ? seatLeftOpen(s, s.human!, going, s.regions[to]) : null;
+    // (A part of it, where the rest stays: kept at home by the staff, not picked, or waiting behind a narrow front.)
+    someStay = !!ownSeat && candidates(s, s.regions[to]).some((c) => c.reg === s.nations[s.human!].capital && !going.includes(c));
   } catch { ownSeat = null; }
-  if (ownSeat) evenLine.push({ label: 'Your capital', value: 'its army goes', effect: `If this attack wins, the troops you send from ${seat} follow up into ${s.regions[to].name}, while ${seatSaid(ownSeat)}.` });
+  if (ownSeat) evenLine.push({ label: 'Your capital', value: someStay ? 'part of its army goes' : 'its army goes', effect: `If this attack wins, the troops you send from ${seat} follow up into ${s.regions[to].name}, while ${seatSaid(ownSeat)}.` });
   const allies = [...new Set(corps.filter((c) => c.nat !== s.human).map((c) => s.nations[c.nat]?.name ?? c.nat))];
   const named = (c: Corps) => {
     const kn = c.nat !== s.human && s.human && !allied(s, c.nat, s.human) ? knowledgeOf(s, c) : { level: 'exact' as const, age: 0 };
