@@ -155,6 +155,18 @@ class APlayerController;
  *                         ground says from the first that it stands still, so its shadow is kept at once and not drawn
  *                         with the moving things' for a hundred frames. LandBattle.cpp, MakeRuts and SettleTorn. Read as
  *                         a land battle opens. 0: as before.
+ *   tc.Speed.SpareMen     1 (default, 23 December 2026): work on a land battle's men that nothing reads is left out
+ *                         (LandMen::Crowd::SetSpare). Each man's 30 to 48 bones were laid on the field every frame, though
+ *                         a far man is drawn from his bank's pose or bent by the graphics chip from his own axes, and only
+ *                         his head and chest are asked for (the camera's questions); they are laid when asked for, one
+ *                         bone or all. The drawn ground was asked five times over for every man every frame (its height
+ *                         and, for its slope, four more beside it), though only a man lying down is turned onto the
+ *                         slope, and most men have not moved since the frame before: its height alone is asked for a
+ *                         man who stands, and not again where he stands still until the torn ground changes
+ *                         (LandCrater::Field::Edits). Counted in the cloud on the game's own code, Vinnitsa's 6,300 men:
+ *                         a frame's work on them to about a third (on one core 29 to 36 ms before, 9 to 11 after), every
+ *                         man, his skin and his events the same to the bit (Tools/land_spare). LandBattle.cpp, MakeMen.
+ *                         Read as a land battle opens. 0: as before.
  *   tc.Speed.StandOne     1 (default): one ready fine sheet is stood a frame, and the next the frame after. Standing a
  *                         sheet stands the coarse sheet's tiles round it afresh and hands them and its own to the draw
  *                         thread: 25 to 30 ms, and two stood in one frame made a 45 ms one (the same capture). 0: every
@@ -403,6 +415,7 @@ namespace TheaterSpeed
 	bool SkyTrim(); // (tc.Speed.SkyTrim) a land battle's clouds drawn only where they could be seen: false the whole mesh, as before
 	bool BareParts(); // (tc.Speed.BareParts) a far vehicle's own empty parts passed over: false as before
 	bool TornShade(); // (tc.Speed.TornShade) the tracks' marks cast no shadow, and settled torn ground stands still: false as before
+	bool SpareMen(); // (tc.Speed.SpareMen) the men's work that nothing reads left out (LandMen::Crowd::SetSpare): false as before
 	bool KeepShade(); // (tc.Speed.KeepShade) a felled tree's shadow alone drawn again, not its whole kind's: false as before
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before
 	bool MonthSpread();

@@ -1339,6 +1339,7 @@ namespace LandCrater
 		Height = std::move(InHeight);
 		Under = std::move(InUnder);
 		Seed = InSeed ? InSeed : 1;
+		++EditNo;
 		Holes.clear();
 		Breaches.clear();
 		Scorches.clear();
@@ -1622,6 +1623,7 @@ namespace LandCrater
 			Cuts.push_back(std::move(CutLine));
 		}
 		const double HX = H.X, HY = H.Y;
+		++EditNo;
 		Holes.push_back(H);
 		constexpr double Square = 8.0;
 		for (int J = static_cast<int>(std::floor((HY - Reach) / Square)); J <= static_cast<int>(std::floor((HY + Reach) / Square)); ++J)

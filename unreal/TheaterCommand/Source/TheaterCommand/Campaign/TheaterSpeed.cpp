@@ -136,6 +136,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarTornShade(
 		TEXT("tc.Speed.TornShade"), 1,
 		TEXT("1 has the tracks a tank presses into bare ground, two centimetres high, cast no shadow of their own (in snow, where their rims are heaped, they do), so that a new piece of track no longer has the shadows round it drawn again; 0 as before. Read as a land battle opens."));
+	TAutoConsoleVariable<int32> CVarSpareMen(
+		TEXT("tc.Speed.SpareMen"), 1,
+		TEXT("1 leaves out work on a land battle's men that nothing reads: a far man's bones are not laid on the field one by one, the ground is not asked again for a man who has not moved, and only its height is asked where its slope is not wanted; 0 as before. Read as a land battle opens. Every man the same to the bit either way."));
 	TAutoConsoleVariable<int32> CVarStandOne(
 		TEXT("tc.Speed.StandOne"), 1,
 		TEXT("1 stands one ready fine sheet a frame, the next the frame after; 0 stands every ready one in the same frame, as before. The same picture either way."));
@@ -725,6 +728,11 @@ namespace TheaterSpeed
 	bool TornShade()
 	{
 		return CVarTornShade.GetValueOnGameThread() != 0;
+	}
+
+	bool SpareMen()
+	{
+		return CVarSpareMen.GetValueOnGameThread() != 0;
 	}
 
 	bool KeepShade()

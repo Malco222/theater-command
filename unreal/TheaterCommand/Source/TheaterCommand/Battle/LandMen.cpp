@@ -1594,33 +1594,63 @@ namespace LandMen
 		}
 	}
 
+	namespace
+	{
+		/** The ground a man was last given, and where (Crowd::SetSpare): asked again only as he moves or the ground changes. */
+		struct GroundHeld
+		{
+			double X = 0.0, Y = 0.0;
+			Ground G;
+			uint64_t No = 0;
+			bool bAny = false, bNormal = false;   // read at all; with its normal (else its height alone)
+		};
+
+		/** WorldOf, asking no more of the ground than it needs where HeightAt or Held are given: the same frame to the bit. */
+		Xform WorldBy(const Placing& P, const GroundFn& GroundAt, float* OutGround, const HeightFn* HeightAt, GroundHeld* Held, uint64_t No)
+		{
+			// The man's own axes are x forward, y to his RIGHT, z up; the field's x east, y north, z up, and his heading is
+			// clockwise from north. Forward goes to (sin f, cos f) and right to (cos f, -sin f): a mirror as well as a turn,
+			// since his axes are left-handed and the field's right-handed, which is why the files' triangles, wound one way
+			// in his axes, face outward the other way in the field's.
+			const float Sf = std::sin(P.Facing), Cf = std::cos(P.Facing);
+			const float Rf[9] = { Sf, Cf, 0.f, Cf, -Sf, 0.f, 0.f, 0.f, 1.f };
+			const double PX = P.X + static_cast<double>(Rf[0] * P.Pivot.X + Rf[1] * P.Pivot.Y);
+			const double PY = P.Y + static_cast<double>(Rf[3] * P.Pivot.X + Rf[4] * P.Pivot.Y);
+			Ground G;
+			if (GroundAt)
+			{
+				// (upright, the ground's normal is not read below: its height alone, where that can be asked)
+				const bool bNormal = P.Lie > 0.f || !HeightAt || !*HeightAt;
+				if (Held && Held->bAny && Held->No == No && Held->X == PX && Held->Y == PY && (Held->bNormal || !bNormal)) G = Held->G;
+				else
+				{
+					if (bNormal) G = GroundAt(PX, PY);
+					else G.Height = (*HeightAt)(PX, PY);
+					if (Held) *Held = GroundHeld{ PX, PY, G, No, true, bNormal };
+				}
+			}
+			float Tilt[9] = { 1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f };
+			const Vec3 N = Unit(G.Normal);
+			if (P.Lie > 0.f && N.Z < 0.99999f)
+			{
+				// Lying, he lies along the slope: the turn that takes straight up onto the ground's normal, as far as he lies.
+				const Vec3 Axis = Unit(Cross({ 0.f, 0.f, 1.f }, N));
+				AxisTurn(Axis, std::acos(std::min(1.f, std::max(-1.f, N.Z))) * Clamp01(P.Lie), Tilt);
+			}
+			Xform W;
+			M3Mul(Tilt, Rf, W.R);
+			const Vec3 RP = M3Vec(W.R, P.Pivot);
+			W.T[0] = static_cast<float>(PX) - RP.X;
+			W.T[1] = static_cast<float>(PY) - RP.Y;
+			W.T[2] = G.Height - RP.Z + P.Lift;
+			if (OutGround) *OutGround = G.Height;
+			return W;
+		}
+	}
+
 	Xform WorldOf(const Placing& P, const GroundFn& GroundAt, float* OutGround)
 	{
-		// The man's own axes are x forward, y to his RIGHT, z up; the field's x east, y north, z up, and his heading is
-		// clockwise from north. Forward goes to (sin f, cos f) and right to (cos f, -sin f): a mirror as well as a turn,
-		// since his axes are left-handed and the field's right-handed, which is why the files' triangles, wound one way
-		// in his axes, face outward the other way in the field's.
-		const float Sf = std::sin(P.Facing), Cf = std::cos(P.Facing);
-		const float Rf[9] = { Sf, Cf, 0.f, Cf, -Sf, 0.f, 0.f, 0.f, 1.f };
-		const double PX = P.X + static_cast<double>(Rf[0] * P.Pivot.X + Rf[1] * P.Pivot.Y);
-		const double PY = P.Y + static_cast<double>(Rf[3] * P.Pivot.X + Rf[4] * P.Pivot.Y);
-		const Ground G = GroundAt ? GroundAt(PX, PY) : Ground();
-		float Tilt[9] = { 1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f };
-		const Vec3 N = Unit(G.Normal);
-		if (P.Lie > 0.f && N.Z < 0.99999f)
-		{
-			// Lying, he lies along the slope: the turn that takes straight up onto the ground's normal, as far as he lies.
-			const Vec3 Axis = Unit(Cross({ 0.f, 0.f, 1.f }, N));
-			AxisTurn(Axis, std::acos(std::min(1.f, std::max(-1.f, N.Z))) * Clamp01(P.Lie), Tilt);
-		}
-		Xform W;
-		M3Mul(Tilt, Rf, W.R);
-		const Vec3 RP = M3Vec(W.R, P.Pivot);
-		W.T[0] = static_cast<float>(PX) - RP.X;
-		W.T[1] = static_cast<float>(PY) - RP.Y;
-		W.T[2] = G.Height - RP.Z + P.Lift;
-		if (OutGround) *OutGround = G.Height;
-		return W;
+		return WorldBy(P, GroundAt, OutGround, nullptr, nullptr, 0);
 	}
 
 	namespace
@@ -2321,10 +2351,12 @@ namespace LandMen
 			Pose Now;
 			Xform Model[MaxBones];          // the bones in his own axes
 			Xform World;
-			Xform Frames[MaxBones];         // the bones on the field
+			mutable Xform Frames[MaxBones]; // the bones on the field, read through FramesOf and FrameOf
+			mutable bool bFramesOwed = false; // (SetSpare: his World or Model moved on and Frames not made since)
 			Placing Place;
 			float Footing = 0.f;            // the ground's height read for World (PlaceAsPosed), once bFooting
 			bool bFooting = false;
+			GroundHeld Stood;               // the ground read for it, and where (SetSpare)
 			float Lie = 0.f;
 			float RifleDown = 0.f;
 			bool bShooting = false;
@@ -2448,6 +2480,9 @@ namespace LandMen
 		Crowd::WearMix Wear;
 		bool bSections = false;     // the recording has followers (the drill's sections)
 		GroundFn GroundAt;
+		HeightFn HeightAt;          // the ground's height alone, where it can be asked (SetSpare)
+		bool bSpare = false;        // work nobody sees left out (SetSpare)
+		uint64_t GroundNo = 0;      // the ground's number (SetGroundNo)
 		SeatFn SeatAt;              // the men aboard vehicles: their benches (SetSeats)
 		uint64_t Seed = 1;
 		int MonthNo = 0;
@@ -3224,7 +3259,7 @@ namespace LandMen
 				const FaceRest& R = *M.FaceAt[L];
 				for (const int P : *M.FaceMoved[L])
 				{
-					SkinPoint(static_cast<size_t>(P), R.At.data(), R.Facing.data(), Me.Part.data(), Me.Part2.data(), Me.W2.data(), M.Frames,
+					SkinPoint(static_cast<size_t>(P), R.At.data(), R.Facing.data(), Me.Part.data(), Me.Part2.data(), Me.W2.data(), FramesOf(M),
 						OutAt, OutFacing);
 				}
 			}
@@ -4600,21 +4635,44 @@ namespace LandMen
 			}
 		}
 
+		/** The ground's height alone. */
+		float HeightOf(double X, double Y) const { return !GroundAt ? 0.f : HeightAt ? HeightAt(X, Y) : GroundAt(X, Y).Height; }
+		/** A man's bones on the field: his World over his Model, made now where they are owed (SetSpare). */
+		static const Xform* FramesOf(const Man& M)
+		{
+			if (M.bFramesOwed)
+			{
+				const size_t NB = M.S->Bones.size();
+				for (size_t B = 0; B < NB; ++B) M.Frames[B] = Compose(M.World, M.Model[B]);
+				M.bFramesOwed = false;
+			}
+			return M.Frames;
+		}
+		/** One bone of them, the others left as they are. */
+		static Xform FrameOf(const Man& M, int B) { return M.bFramesOwed ? Compose(M.World, M.Model[B]) : M.Frames[B]; }
+		/** His World or his Model moved on: his bones laid on the field now, or owed (SetSpare). */
+		void LayFrames(Man& M) const
+		{
+			M.bFramesOwed = true;
+			if (!bSpare) FramesOf(M);
+		}
+
 		void PointOf(const Man& M, int SocketIx, int BoneIx, bool bRifle, Vec3& OutAt, Vec3& OutDir) const
 		{
 			const Soldier& S = *M.S;
 			if (SocketIx >= 0)
 			{
 				const Socket& So = S.Sockets[static_cast<size_t>(SocketIx)];
-				OutAt = M.Frames[So.Bone].Point(So.At);
-				OutDir = Unit(M.Frames[So.Bone].Turn(So.Facing));
+				const Xform Fr = FrameOf(M, So.Bone);
+				OutAt = Fr.Point(So.At);
+				OutDir = Unit(Fr.Turn(So.Facing));
 				return;
 			}
 			int B = BoneIx;
 			if (B < 0 && bRifle) B = S.WeaponBone();
 			if (B >= 0)
 			{
-				OutAt = M.Frames[B].Point(S.Bones[static_cast<size_t>(B)].Head);
+				OutAt = FrameOf(M, B).Point(S.Bones[static_cast<size_t>(B)].Head);
 				OutDir = Unit(M.World.Turn({ 1.f, 0.f, 0.f }));
 				return;
 			}
@@ -4708,6 +4766,7 @@ namespace LandMen
 			M.bGunAway = bStowed;
 			if (M.bDressed) M.Own.Kit = bStowed ? M.Own.Kit & ~S.Dressed->Gun : M.Own.Kit | S.Dressed->Gun;
 			const size_t NB = S.Bones.size();
+			M.bFramesOwed = false; // (a rider's are always made here: his stowed gun's are no longer his World over his Model)
 			for (size_t B = 0; B < NB; ++B)
 			{
 				M.Frames[B] = Compose(M.World, M.Model[B]);
@@ -5180,10 +5239,14 @@ namespace LandMen
 			if (BankK >= 0)
 			{
 				// (banked: his bones are the bake's, as it was framed; nothing lowered or dropped out there)
-				const Bank& Bk = *M.Banked;
-				M.Now = Bk.Poses[static_cast<size_t>(BankK)];
-				const Xform* From = &Bk.Model[static_cast<size_t>(BankK) * static_cast<size_t>(Bk.Bones)];
-				std::copy(From, From + Bk.Bones, M.Model);
+				// (still in the same pose, he has it already: every other pose he is given sets BankK away from it)
+				if (!bSpare || !bSameBank)
+				{
+					const Bank& Bk = *M.Banked;
+					M.Now = Bk.Poses[static_cast<size_t>(BankK)];
+					const Xform* From = &Bk.Model[static_cast<size_t>(BankK) * static_cast<size_t>(Bk.Bones)];
+					std::copy(From, From + Bk.Bones, M.Model);
+				}
 			}
 			else if (!bHeld)
 			{
@@ -5219,7 +5282,7 @@ namespace LandMen
 					Pl.Facing = Seat.Facing;
 					Pl.Lie = 0.f;
 					Pl.Pivot = Vec3();
-					const float Under = GroundAt ? GroundAt(Pl.X, Pl.Y).Height : 0.f;
+					const float Under = HeightOf(Pl.X, Pl.Y);
 					Pl.Lift = static_cast<float>((bSits ? Seat.Z : Seat.Floor) - static_cast<double>(Under));
 					bSeated = true;
 				}
@@ -5227,10 +5290,9 @@ namespace LandMen
 			M.bUnderCanvas = !bSeated && M.State == Man::Alive && M.Shown >= 0 && static_cast<size_t>(M.Shown) < M.Stances.size()
 				&& M.Stances[static_cast<size_t>(M.Shown)].bUnderCanvas;
 			M.Place = Pl;
-			M.World = WorldOf(Pl, GroundAt, &M.Footing);
+			M.World = bSpare ? WorldBy(Pl, GroundAt, &M.Footing, &HeightAt, &M.Stood, GroundNo) : WorldOf(Pl, GroundAt, &M.Footing);
 			M.bFooting = true;
-			const size_t NB = S.Bones.size();
-			for (size_t B = 0; B < NB; ++B) M.Frames[B] = Compose(M.World, M.Model[B]);
+			LayFrames(M);
 			if (!bQuiet) ShotEvents(M, M.Last, Now, Out);
 			else
 			{
@@ -5250,7 +5312,7 @@ namespace LandMen
 				M.Place = R;
 				M.World = WorldOf(R, GroundAt, &M.Footing);
 				M.bFooting = true;
-				for (size_t B = 0; B < NB; ++B) M.Frames[B] = Compose(M.World, M.Model[B]);
+				LayFrames(M);
 				M.State = Man::Rest;
 				M.Info.Rested = Now;
 			}
@@ -5409,6 +5471,7 @@ namespace LandMen
 
 		void ToTwin(Man& M, const Soldier* Twin)
 		{
+			FramesOf(M); // (his bones on the field are his own file's: made while he has it)
 			M.OwnS = M.S;
 			M.S = Twin;
 			M.bGore = true;
@@ -5419,6 +5482,7 @@ namespace LandMen
 		void FromTwin(Man& M)
 		{
 			if (!M.OwnS) return;
+			FramesOf(M);
 			M.S = M.OwnS;
 			M.OwnS = nullptr;
 			M.bGore = false;
@@ -6446,6 +6510,12 @@ namespace LandMen
 	}
 	void Crowd::SetThrift(bool bOn) { Inner->bThrift = bOn; }
 	void Crowd::SetRun(RunFn Run) { Inner->Run = std::move(Run); }
+	void Crowd::SetGroundNo(uint64_t No) { Inner->GroundNo = No; }
+	void Crowd::SetSpare(bool bOn, HeightFn HeightAt)
+	{
+		Inner->bSpare = bOn;
+		Inner->HeightAt = bOn ? std::move(HeightAt) : HeightFn();
+	}
 	void Crowd::SetLife(double LifePerBattleSecond) { Inner->Life = std::clamp(LifePerBattleSecond, 0.25, 4.0); }
 	void Crowd::SetRunStyles(bool bOn) { Inner->bRunStyles = bOn; }
 	void Crowd::SetCloth(bool bOn)
@@ -6556,10 +6626,11 @@ namespace LandMen
 				continue;
 			}
 			const size_t NB = M.S->Bones.size();
+			const Xform* Lies = Impl::FramesOf(M);
 			bool bOn = false;
 			for (size_t B = 0; B < NB && !bOn; ++B)
 			{
-				const double Bx = M.Frames[B].T[0] - X, By = M.Frames[B].T[1] - Y;
+				const double Bx = Lies[B].T[0] - X, By = Lies[B].T[1] - Y;
 				bOn = Bx * Bx + By * By <= Close * Close;
 			}
 			if (!bOn)
@@ -6568,7 +6639,7 @@ namespace LandMen
 			}
 			M.World = WorldOf(M.Place, Inner->GroundAt, &M.Footing);
 			M.bFooting = true;
-			for (size_t B = 0; B < NB; ++B) M.Frames[B] = Compose(M.World, M.Model[B]);
+			Inner->LayFrames(M);
 			for (int L = 0; L < LodCount; ++L) M.bSkinned[L] = false;
 			++M.Stamp;
 			++Laid;
@@ -6578,7 +6649,8 @@ namespace LandMen
 	uint32_t Crowd::Stamp(int Man) const { return Inner->Men[static_cast<size_t>(Man)].Stamp; }
 	Lod Crowd::LodOf(int Man) const { return Inner->Men[static_cast<size_t>(Man)].L; }
 	float Crowd::SeenDistance(int Man) const { return Inner->Men[static_cast<size_t>(Man)].EyeD; }
-	const Xform* Crowd::FramesOf(int Man) const { return Inner->Men[static_cast<size_t>(Man)].Frames; }
+	const Xform* Crowd::FramesOf(int Man) const { return Impl::FramesOf(Inner->Men[static_cast<size_t>(Man)]); }
+	Xform Crowd::BoneFrame(int Man, int Bone) const { return Impl::FrameOf(Inner->Men[static_cast<size_t>(Man)], Bone); }
 	const Soldier* Crowd::SoldierOf(int Man) const { return Inner->Men[static_cast<size_t>(Man)].S; }
 
 	bool Crowd::ReadPoseBank(const std::string& Text, std::string& OutError)
@@ -6795,7 +6867,7 @@ namespace LandMen
 		const Show Sh = BankShow(Man);
 		if (Sh.A < 0 || Mn.State == Impl::Man::Rest)
 		{
-			Out = Mn.Frames[Hb];
+			Out = Impl::FrameOf(Mn, Hb);
 			return true;
 		}
 		// (between the two poses' head frames as the body goes between them: the turn lerped and made square again)
@@ -6946,7 +7018,7 @@ namespace LandMen
 		else
 		{
 			const FaceRest& R = *Mn.FaceAt[L];
-			SkinMesh(V.M, Mn.Frames, At, Fa, R.At.data(), R.Facing.data());
+			SkinMesh(V.M, Impl::FramesOf(Mn), At, Fa, R.At.data(), R.Facing.data());
 		}
 		if (Mn.bGore && !Mn.S->Joins[L].Point.empty())
 		{
@@ -6959,7 +7031,7 @@ namespace LandMen
 			{
 				const int B = Tw.Cuts[K].BoneIx;
 				const Vec3 Head = Tw.Bones[static_cast<size_t>(B)].Head;
-				const Vec3 A = Mn.Frames[B].Point(Head), Q = Mn.Frames[Tw.Bones[static_cast<size_t>(B)].Parent].Point(Head);
+				const Vec3 A = Impl::FramesOf(Mn)[B].Point(Head), Q = Impl::FramesOf(Mn)[Tw.Bones[static_cast<size_t>(B)].Parent].Point(Head);
 				const float Dx = A.X - Q.X, Dy = A.Y - Q.Y, Dz = A.Z - Q.Z;
 				if (Dx * Dx + Dy * Dy + Dz * Dz > 1e-4f) Off |= 1u << K;
 			}
@@ -6971,10 +7043,10 @@ namespace LandMen
 				const int P = V.ToCompact[Jn.Point[K]];
 				if (P < 0) continue;
 				const size_t O = static_cast<size_t>(P) * 3;
-				SkinPoint(0, R.At.data() + O, R.Facing.data() + O, &Jn.Part[K], &Jn.Part2[K], &Jn.W2[K], Mn.Frames, At + O, Fa ? Fa + O : nullptr);
+				SkinPoint(0, R.At.data() + O, R.Facing.data() + O, &Jn.Part[K], &Jn.Part2[K], &Jn.W2[K], Impl::FramesOf(Mn), At + O, Fa ? Fa + O : nullptr);
 			}
 		}
-		if (Fi) SkinMesh(Fi->Lods[L], Mn.Frames, At + static_cast<size_t>(Body) * 3, Fa ? Fa + static_cast<size_t>(Body) * 3 : nullptr);
+		if (Fi) SkinMesh(Fi->Lods[L], Impl::FramesOf(Mn), At + static_cast<size_t>(Body) * 3, Fa ? Fa + static_cast<size_t>(Body) * 3 : nullptr);
 		if (bRest)
 		{
 			// A body is laid on the ground once: where the fall left a part of him a little under the ground's face (the
@@ -6985,7 +7057,7 @@ namespace LandMen
 				for (int P = 0; P < Total; ++P)
 				{
 					float* Pt = At + static_cast<size_t>(P) * 3;
-					const float G = I.GroundAt(Pt[0], Pt[1]).Height + 0.004f;
+					const float G = I.HeightOf(Pt[0], Pt[1]) + 0.004f;
 					if (Pt[2] < G) Pt[2] = G;
 				}
 			}
@@ -7017,7 +7089,7 @@ namespace LandMen
 		const Impl::Man& Mn = Inner->Men[static_cast<size_t>(Man)];
 		OutX = Mn.X;
 		OutY = Mn.Y;
-		OutZ = Mn.bRider ? static_cast<double>(Mn.World.T[2]) : Inner->GroundAt ? Inner->GroundAt(Mn.X, Mn.Y).Height : 0.0;
+		OutZ = Mn.bRider ? static_cast<double>(Mn.World.T[2]) : static_cast<double>(Inner->HeightOf(Mn.X, Mn.Y));
 		OutFacing = Mn.F;
 		return true;
 	}
