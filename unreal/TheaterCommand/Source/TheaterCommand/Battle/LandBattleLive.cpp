@@ -13,6 +13,7 @@
 // the press, and if the press is slow the reader waits on the last line printed rather than guessing the next.
 
 #include "Battle/LandBattle.h"
+#include "Battle/LandArmourInk.h"
 
 #include "Battle/LandBattleState.h"
 #include "Battle/LandFell.h"
@@ -375,7 +376,10 @@ bool ALandBattle::TickLiveOpening(float DeltaSeconds)
 			}
 		}
 		Decks += TEXT("]");
-		Live->Field(Hedges, Gates, Solids, Decks);
+		// (and its trees' trunks, for the drawn vehicles only: they go round the big ones, and push over the rest; without
+		// the look nothing is sent, and they drive as before: LandBattleTopple.cpp)
+		const FString Trunks = TrunksForTheRules();
+		Live->Field(Hedges, Gates, Solids, Decks, Trunks);
 		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d hedge lines, %d gateways, %d houses' and walls' boxes and %d bridges handed to the rules (%d KB)"), Lines, Ways, Boxes, Spans, (Hedges.Len() + Gates.Len() + Solids.Len() + Decks.Len()) / 1024);
 	}
 	return true;
@@ -747,6 +751,10 @@ void ALandBattle::MapLive(int32 TracksFrom, int32 VehiclesFrom, bool bReset, boo
 				}
 			}
 			BodiesDrawn.Reset();
+			if (ArmourInk.IsValid())
+			{
+				ArmourInk->Afresh(); // (their inks and loads go by their numbers)
+			}
 			++BodyRound;
 			NewFrom = 0;
 		}

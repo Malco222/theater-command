@@ -28,6 +28,13 @@ namespace CampaignFlags
 	 */
 	bool Paint(const FString& Tag, const FLinearColor& NationColour, TArray<FLinearColor>& OutPixels);
 
+	/**
+	 * Paints the flag a ship flies at sea (Battle/SeaFlags, FlagOf): the nation's own as Paint has it, but for Britain's,
+	 * whose ships never wore the Union Flag there: "UK.navy" is the White Ensign (St George's cross on white, the Union in
+	 * the corner) and "UK.trade" the merchants' Red Ensign. No hem: the table's darker edge is drawn for a flag on the map.
+	 */
+	bool PaintAtSea(const FString& Flag, const FLinearColor& NationColour, TArray<FLinearColor>& OutPixels);
+
 	/** Makes a texture (with smaller copies for when it is seen from far off) from a painted flag. */
 	UTexture2D* MakeTexture(const TArray<FLinearColor>& Pixels, const FName& Name);
 

@@ -340,6 +340,37 @@ export interface OccupiedGround {
   anger: number;
 }
 
+/** Bread a country sends every month, to a province it occupies or to a hungry neutral (bread.ts; release 2, with its switch on). */
+export interface BreadRun {
+  by: string;
+  /** The province, or the neutral country: one of the two. */
+  reg?: number;
+  nat?: string;
+  /** The month of the order. */
+  since: number;
+  /** Given to calm an angry province: it ends when the people are quiet. */
+  calms?: 1;
+  /** The share of the last month's bread that arrived, and all the supplies sent so far. */
+  got?: number;
+  sent?: number;
+  /** Why none left last month: nothing to spare, or no way open. */
+  why?: 'short' | 'way';
+}
+
+/** An army told to wait for a storm over an enemy province next door (stormwait.ts; release 2, with its switch on). */
+export interface StormWait {
+  nat: string;
+  /** The province it hides in, and the one it is to attack. */
+  from: number;
+  to: number;
+  /** The month from which it has been hiding: later than the order where the enemy has noticed it since. */
+  since: number;
+  /** The month of the order. */
+  told: number;
+  /** Its corps, by id. */
+  corps: number[];
+}
+
 /** A weather station (wxstations.ts; release 2, with its switch on). */
 export interface WxStation {
   nat: string;
@@ -425,6 +456,8 @@ export interface Build {
   revive?: number;
   /** One of the nation's special formations (the grand campaign): the id of its unit in traits.json. */
   elite?: string;
+  /** A corps' rifles drawn from the store when it was ordered, in divisions' worth (rifles.ts armOrder); set only where some were drawn. */
+  rifles?: number;
   /** Works or ships ordered in a conquered town that had settled (release 2, buildings.ts settledFor): delivered while the town is held, whatever the switch says by then. */
   conq?: boolean;
   /** An airborne corps, unlocked by the technology tree (the grand campaign). */
@@ -1122,6 +1155,8 @@ export interface ConvoyMonth {
   /** Release 2, with the convoy battle on (ruling 241), record only: the month's swing on the share sunk, and whether a night the player fought set it ('field'), or set it with a count held inside the dice's run ('clamped': a bare close result, b331). */
   swing?: number;
   fought?: 'field' | 'clamped';
+  /** Release 2, with the convoy battle on, record only: the convoy's ships sunk on the night the player fought, as fought (a whole count), which the month's headline tells apart from the month (W5b). */
+  nightShips?: number;
   /** Release 2, with Units decide (the convoy war by cause), record only: of subsLost, the boats the convoy's escorts sank in their attacks on it. */
   byEscorts?: number;
   /** Release 2, with Units decide and the sea patrol live (seapatrol.ts), record only: of subsLost, the boats the receiving nation's aircraft on patrol sank in the route's seas. */
@@ -1744,6 +1779,34 @@ export interface AirReport {
    * that fired by searchlight. Absent otherwise.
    */
   lights?: { level: number; cloud: boolean; lit: number };
+  /**
+   * With the strafers' rule on (the UI director, 19:10Z A5 and 19:17Z): those of `strafed` that went down with a weight on
+   * the troops under one fighter's (the game's own unit, the design director 19:09Z item 3), named and ordered as
+   * there; `alone` where they were all that reached the troops (no bomber's weight and no other strafer's), so the
+   * raider reads their line with no result sentence beside it. Written only with the rule on and only when not empty: a
+   * report without it (the switch off, an older save, or every strafer with a fighter's weight or more) is as before.
+   */
+  strafeLittle?: { names: string[]; alone?: true };
+  /**
+   * With the strafers' rule on, a raid fought out (the UI director, 21:22Z j and k, and 21:28Z): the groups whose strafing
+   * ended short with less than a fighter's weight on the troops, by what ended it as the battle knows it, named and
+   * ordered as the raid's groups: `short`, a group with the reach that bingo turned for home before it went down; `fuel`,
+   * one that went down and bingo turned for home; `caught`, one that went down and enemy fighters caught; `fuel` and
+   * `caught` only for a group that had finished no pass (one that had is read by the weight of its passes: among those
+   * that strafed with a fighter's weight or more, in strafeLittle with less; the UI director, 26 November 2026 03:59Z,
+   * refining her answer 4 of 02:06Z). A group is in
+   * one list only, and then not in strafeLittle. Written only with the rule on and only when not empty: a report without
+   * it (the switch off, an older save, a raid settled or handed to the staff, or none such) is as before.
+   */
+  strafeEnd?: { short?: string[]; fuel?: string[]; caught?: string[] };
+  /**
+   * With the strafers' rule on, a raid fought out (the UI director, 26 November 2026 03:59Z, 2), and settled or handed to
+   * the staff (her round eight, 05:17Z, 2): the raid's fighter groups that did not go down and have no strafeEnd of their
+   * own, named and ordered as the raid's groups, for the plain line after the cause lines ("{A} did not go down to
+   * strafe."). Written only with the rule on and only when not empty: a report without it (the switch off, an older
+   * save, or none such) is as before.
+   */
+  strafeStayed?: string[];
 }
 
 /** Ruling 236.2: how a battle for the sky over one province stands, for the side fighting for it. */
@@ -1977,6 +2040,10 @@ export interface Game {
   occ?: Record<number, OccupiedGround>;
   /** Release 2 (wxstations.ts), weather stations on: every country's posts and weather ships, in the order they were set up. Absent while there are none. */
   wx?: WxStation[];
+  /** Release 2 (stormwait.ts), attacking under a storm on: the armies told to wait for one. Absent while there are none. */
+  waits?: StormWait[];
+  /** Bread trains: every order that stands (bread.ts; release 2, with its switch on). */
+  bread?: BreadRun[];
   /** (Release 2, dumpfires.ts, behind its switch) Forward dumps set burning by enemy aircraft this month or last. Absent otherwise. */
   dumpFires?: DumpFire[];
   /** Release 2 (logistics.ts), moving the lorries on: the front each player nation sends its lorries to first, by nation. Absent otherwise. */
@@ -2031,6 +2098,12 @@ export interface Game {
    * save keeps only the last of. Absent until the first battle.
    */
   scars?: Record<number, { n: number; last: number; mudN?: number; mudLast?: number }>;
+  /**
+   * The contact rule's fight half (the design director, 06:10Z, 26 November 2026): for each province a land battle was
+   * resolved on under the switch 'fromWait', the ids of the living corps that took part in the last of them, attackers
+   * and defenders, every side. No month, no count. Absent until the first such battle, and with the switch off.
+   */
+  lastBattle?: Record<number, number[]>;
   /**
    * Old wrecks (release 2, looks only): for each region a land battle was fought in, the armoured vehicles its battles
    * left burnt out or knocked out on the field, by nation (game.ts wreckBump), and the month of the last that left any.
@@ -2152,6 +2225,8 @@ export interface Agent {
    * spyops.ts.) The month the agent last called for rifles for the partisans, while the drop still exposes the agent.
    */
   armed?: number;
+  /** (Escape lines, release 2: escapelines.ts.) The province the agent opened an escape line in: it runs while the agent works there. */
+  line?: number;
 }
 
 /**
@@ -2207,6 +2282,37 @@ export interface PressStory {
   turn: number;
   /** Checked: the month, whether it was near enough, and the words for the report. */
   out?: { turn: number; so: boolean; text: string };
+}
+
+/** (Escape lines, release 2: escapelines.ts.) A bomber crew or a fighter pilot of the player's, shot down and hidden by one of his agents' lines. */
+export interface HiddenMen {
+  id: number;
+  kind: 'crew' | 'pilot';
+  /** The agent whose line it is, its name, the province, the month of the raid and the month they should be home. */
+  agent: number;
+  by: string;
+  reg: number;
+  from: number;
+  due: number;
+  /** The group they flew with, what their bomber was called ('' for none), its row as it fell (bombers.ts), and the raid's target. */
+  fleet: number;
+  unit: string;
+  name: string;
+  row?: BomberRow;
+  over: number;
+  /** The raid's news has named them. */
+  told?: boolean;
+  /** (Double agents.) The enemy had turned their agent: they will not come home. Never shown. */
+  sold?: boolean;
+}
+
+/** (Radio silence, release 2: radiosilence.ts.) An army of the player's off the air: its corps, where it stood at the order, its first month and its last. */
+export interface QuietArmy {
+  id: number;
+  reg: number;
+  corps: number[];
+  from: number;
+  until: number;
 }
 
 /** (Secret operations, release 2: dummy armies, spyops.ts.) Rubber tanks and a radio unit playing an army, on one province. */
@@ -2458,6 +2564,17 @@ export interface Intel {
   wary?: Record<number, number>;
   press?: PressStory[];
   pressNext?: number;
+  /**
+   * (Radio silence, release 2; only while its switch is on; radiosilence.ts.) The player's quiet armies; rest: the month
+   * from which a corps that was quiet can go quiet again; late: the corps whose silence ended without a battle, and the
+   * month it did, in which its attack still pays for it.
+   */
+  quiet?: { armies: QuietArmy[]; next: number; rest?: Record<number, number>; late?: Record<number, number> };
+  /**
+   * (Escape lines, release 2; escapelines.ts.) The player's airmen hidden behind the enemy's lines, and the crews and
+   * pilots who came home by the lines, and who were taken with them.
+   */
+  escape?: { hidden: HiddenMen[]; next: number; home: [crews: number, pilots: number]; taken: [crews: number, pilots: number] };
 }
 
 export const MEN_PER_DIV = 15000;

@@ -101,6 +101,30 @@ struct FLandGeneralShown
 	std::vector<std::pair<double, double>> WoodsField, WoodsEdge;
 	/** The block carried would stand in woods: it would start hidden. */
 	bool bCarryWoods = false;
+	/** An anti-tank block carried would stand among houses, where its guns start hidden too (the rules' atguns); and where
+	 * on the field the block carried is held, metres. */
+	bool bCarryHouses = false;
+	double CarryX = 0.0, CarryY = 0.0;
+
+	/**
+	 * Anti-tank guns while he sets his army out (release 2, the rules' atguns; Brian, 23 December 2026: "generals can place
+	 * them in the starting deployment phase if they have them"): how near a tank must come before each of his batteries
+	 * opens fire, a ring on the ground round it, the half before the guns bright. The ring of one held in the hand goes
+	 * with it. In runs on the screen, those behind the eye left out.
+	 */
+	struct GunRing
+	{
+		int Block = -1;
+		bool bChosen = false;
+		/** It starts hidden (woods, houses), and holds its fire till tanks are near; else it fires at its whole reach. */
+		bool bHidden = false;
+		double Metres = 0.0;
+		std::vector<std::vector<std::pair<double, double>>> Front, Rear;
+		/** Where its word hangs on the screen, at the middle of the bright half. */
+		bool bWord = false;
+		double WordX = 0.0, WordY = 0.0;
+	};
+	std::vector<GunRing> GunRings;
 	/** The enemy's blocks hidden from him this frame (in woods, not yet found), sorted: their men, vehicles and tags are
 	 * not drawn, the film never frames them, and he cannot point at them. */
 	std::vector<int> FoeHidden;

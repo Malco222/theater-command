@@ -3024,6 +3024,16 @@ with what they send (nothing of it is in any recording today, so every golden st
    second lay on the edge's own thin face: a mark that does not lie whole where it was laid is moved in, a ring's width or
    two, to where it does, on the side of the wing it was struck from (`AirLooks::SeatOn`). Left: a man in an open cockpit
    can still wear a hole. air_looks_test L3b, L3c, L3d.
+   (That one black hole was still there on the build after, and was no mark at all: it was the pilot's goggles, a white
+   ring about a black spot. The modeller laid each glass, a pale disc, 1 mm over the end of its black cup; the files hold
+   whole millimetres, and on a head tipped back that rounds the glass into the cup's end, by 1.3 mm at the worst, so either
+   showed in slices. As a file is opened each glass is brought out 2 mm and smoked, to half its paint's value
+   (`AirGlass::Opened::Lenses`, LensLiftM, LensKept; the painted types' packs carry the same, tools/plane-skins/skin.py). Look for:
+   dark goggles on a flying helmet at 8 m, no white ring. air_glass_test G1.)
+   The marks themselves drawn again the same evening (in no Mac build yet): an even bright ring in a pale disc read as a
+   washer bolted on, and the disc as a sticker over a star. Now the bared metal is a flake, wide to one side, dark where
+   it is bent in; the soot dark, ragged and close about it; the hole ragged; no two alike (`LayStrike`; 192 triangles a
+   round as before, a shell's 452 now 668).
    `-TheaterAirGlassLook=veil,face,rim,glint` (0.16,0.08,0.85,1) for stills. Material: TC_REBUILD=M_AirGlass
    Tools/build_content.sh; missing or older, said once, painted glass kept.
    Tests: air_glass_test (every aircraft file, the look, the source), air_glass_material.py (the material's nodes against
@@ -3229,8 +3239,13 @@ with what they send (nothing of it is in any recording today, so every golden st
    set so that all are within a twentieth of one another's light, and one or two repairs each, in olive or seldom primer,
    where there were three to six and some in bare metal. What still tells them apart is her art, letters and tally, and
    close up whose engine is the sootier. The far shape past 300 m is one for all, at most 6% lighter than any of them.
-   `HullEdition` is 2: M_AirHull and M_AirHullInk have to be made again, which brings the sheets in again as well; an older
-   one is refused and the finer B-17 flies. `look.py --dirt N` draws the Nth.
+   `HullEdition` went to 2 with this (it is 3 since "InkPlain", item 120's "Any other aircraft"): M_AirHull and M_AirHullInk
+   have to be made again, which brings the sheets in again as well; an older one is refused and the finer B-17 flies. `look.py --dirt N` draws the Nth.
+   Her pale underside is cleaner than her olive since the evening of the same day (Brian: "the b-17 bottom looks to worn
+   down"): paint.py's `PALE_` shares leave it two fifths of the wind's streaks, a quarter of the broad runs, most of the smoke behind her
+   turbos and fainter joints, or the clean grey reads as a drawn grid again. That made it 15% lighter as flown (the twelve
+   still within a twentieth of one another), so the far shape's three greys in B17New.json went up by as much. Changed
+   sheets: a build needs `TC_REBUILD=M_AirHull,M_AirHullInk`, or she flies in the old paint and nothing says so.
 
 117. **The Dauntless, the Kate and the Val from the modeller's finer files** (release 2 pass 4, 22 December 2026, branch
    air10/carrier). The sixth, seventh and eighth aircraft of item 100, inside its row `flyPlanesFine`: no new row, no
@@ -3383,13 +3398,36 @@ with what they send (nothing of it is in any recording today, so every golden st
    own marks are a coarser copy of about a quarter of the triangles, lifted a little more (`FarInkBend`); both are filled on
    the pool's threads, and one bomber's marks are made a mesh every fourth frame (`HullOwnEvery`), so that a box coming near
    does not hold a frame. The first of them, and any that took over 8 ms, is said in the log.
+   Any other aircraft (23 December 2026; Brian: "make sure all the planes have the same level of detail and glass
+   cockpits"). Any aircraft's model can wear painted sheets and clear glass as she does, a type at a time: Battle/AirHullKinds.h
+   (names, finish and dirt a type), Battle/AirBattleSkins.inl (the drawing). A type is painted when
+   `Content/Models/Hull/<Kind>.hull` is there, Kind the file it flies as (`MustangBare`, `Bf109`, `DauntlessFine`): her pack's
+   own layout, everything seen close to in it (crew, pit, guns; the airscrews' hubs but not their blades or blur disc, which
+   the scene turns), its number of near points that of `Content/Models/<Kind>.json` or it is refused and says so; a part named
+   "body" always, bay doors "bay.<name>", and what turns with `flyGunsTurn` named as its gun position (and "<name>.guns"). Its
+   sheets lie beside it, `<Kind>_A_Colour`, `_A_Normal`, `_A_Finish` (.png, of any size; the finish's red as `paint.py`'s
+   worn), a second sheet `_B_` where it has one (without it, the pack's second kind reads the first), and one nation's own
+   colours as `<Kind>_A_Colour_<NATION>`. `TC_REBUILD=M_AirHull` brings all of them in, and again after any change to one.
+   Its json stays what every rule, mark, gun and strike reads; its far shape and copies are as they were, dirt of the row
+   `flyPlaneGrit` and all, and its near shape, never itself drawn, has none of that dirt, for the sheets carry it: each aircraft
+   wears the look of her own share (`AirHullKinds::LookOf`), so that near and far are one machine. Stars, numbers and a
+   group's colours are laid on its skin as on hers, once a look for all of a type; but as worn as the sheet's dirt makes them
+   there, whatever colours it has under them, and never metal ("InkPlain"): by the sheet's light, hers, a yellow nose over a black
+   one on bare metal came to less than half of itself, and a cross would wear its camouflage's edges. Bombs or a torpedo slung under it
+   are the scene's, not the pack's; rockets that never leave it are the pack's. A type's sheets and meshes are read when a
+   battle first makes one of it, under the opening's black, and let go with the battle. What only she has (letters, raids,
+   torn wings, soot meshes) is hers alone; `AirBattleHull.inl` draws her as before, and `air_hull_test` K10 holds it to that.
+   The Battle rules card's row `flyPlaneSkins`, "Painted aircraft", shipped ON since Brian's yes of 23 December 2026 (`State->PlaneSkinsOn`):
+   `-TheaterAirPlaneSkins` turns it on for a run, `-TheaterAirNoPlaneSkins` off, and
+   `-TheaterAirSkinLook=floor,spec,tone,marks,through` tries another finish on every such type. The types are item 125's. Not
+   seen on a Mac. Off, no file of one is looked for.
    KNOWN: (1) with `flyGunsTurn` on too, the show still fires by the finer one's travel (AirTurretLaws.h): her tail guns
    stop 15 degrees short of it, a cheek gun 40, her turrets up to 8 over her own back, so there a tracer can leave the
    line of a barrel. `air_turret_test --laws` with a row for her file cures it, once both rows are to ship together.
    (2) Her sheets are held whole, never streamed. (3) What she costs on a Mac is not known: judge the Bremen box and a
    ridden B-17 with the row on and off before anything else. (4) Her crew does not move.
    Off: her files are not opened, no ink is made, and every aircraft is made, drawn and flown as before.
-   Tests: air_hull_test (her file, levels, stars, colours, nose art, guns, what each wears of her own, and the row from its source), air_hull_material
+   Tests: air_hull_test (her file, levels, stars, colours, nose art, guns, what each wears of her own, the row from its source, and any other aircraft's rules), air_hull_material
    (her two materials' nodes run against M_AirMetal's law), and the whole of run.sh. To build on a Mac:
    `TC_REBUILD=M_AirHull,M_AirHullInk Tools/build_content.sh`. Look for: panel lines, rivets and worn edges that stay
    still as she passes; her stars whole at 25, 100 and 300 m; no seam where her far shape gives way at 300 m; her bay
@@ -3656,6 +3694,59 @@ with what they send (nothing of it is in any recording today, so every golden st
    the silver Mustang and a Fw 190 beside the new B-17 (do they belong to the same war), the stains running back
    from the exhausts, the star no cleaner than the skin round it, no glint off a stained panel; then the same at
    `-TheaterAirPlaneGritLook=1,0.6` and `1,1.4` to choose the film's weight; frame times as before.
+125. **The other aircraft painted the new B-17's way** (release 2, 23 December 2026; the row `flyPlaneSkins`, shipped ON
+   since Brian's yes, 23 December: "Add the repainted planes", if they look right and big raids stay smooth on his Mac; the game's half is item 120's "Any other aircraft"). Brian, 23
+   December, right after "much better" on the calmer bombers: "make sure all the planes have the same level of detail
+   and glass cockpits". The forty aircraft files have triangles enough (a fighter's near shape 27,600 to 43,100); what
+   they lack beside the new B-17 is a painted skin: each point wears one flat colour, and panel lines and rivets are
+   thin shapes laid over it. So the shapes stay as they are, and each is painted: `tools/plane-skins/skin.py KIND`
+   lays the file's own near shape flat on one sheet (xatlas), paints the file's own lines and rivets INTO the sheet
+   with the wear the new B-17's sheets carry (panels a little apart in tone, a film thicker underneath and in corners,
+   exhaust, gun smoke and oil running back in the airflow from the file's own sockets and stacks), and writes
+   `Content/Models/Hull/<Kind>.hull` (TCHULL02, `Battle/AirHullPack.h`, unchanged) with `<Kind>_A_Colour.png`,
+   `_A_Normal.png`, `_A_Finish.png`, 2,048 a side. No aircraft file, rule, gun or test of another item changes.
+   The pack: one group, "body" (a fighter does not come apart, and its airscrew blades and blur stay the game's own);
+   three levels (the near shape as it is, then the new B-17's two coarser errors, taking over at 24 m and 75 m); three
+   kinds: skin on the sheet with white points, fittings and crew of one colour each reading a square of a row of eight
+   finishes kept at the sheet's top, and glass, which is what `AirGlass::Open` calls a pane (asked of the game's own
+   law through `air_glass_test --taken`), with the walls behind it drawn again facing inward and her men turned right
+   side out, so a painted type needs nothing of the row `flyGlass` close up.
+   Painted AT ITS DIRTIEST: the game shows each of a squadron a share of the sheet's dirt (`AirHullOwn::DirtOf`, by
+   `AirHullKinds::LookOf`), so the tool sets the film where the MIDDLE share shows what the far shape shows at the
+   shipped law of item 124 (the silver Mustang: 0.62 of her coat's light), and the Finish sheet's red never passes 128
+   on bare metal (over it reads as a chip). Unit colours, stars and numbers are laid by the game from the near shape's
+   repainted triangles, so nose, boss and bands stay skin.
+   Camouflage (the files wear it as one flat colour a point, so an edge ran along triangles): the tool finds a file's
+   colours and lays them again on the sheet by a law a type, straight-edged splinter, a hard ragged edge or a sprayed one
+   (`SPLINTER`, `EDGED`, `GRADED` in skin.py), mottles and the belly's edge sprayed. Colours are the file's own, none
+   by date. A pale coat takes weaker lines, or it reads as a drawn grid; soot is brown-grey, not black.
+   What turns is a group of its own about the file's own pivot, as the game turns it by name: `flexgun.N` with its gunner's
+   hands, `turret.N` and `turret.N.guns`, `bay.port` and `bay.starboard`. Bombs and torpedoes are the scene's.
+   Painted (29, all but the two stand-ins, `Fighter` and `Bomber`, which wear their colours by nation): the silver Mustang,
+   Bf 109, Fw 190, Me 262, Stuka, He 111, Zero, Kate, Val, Betty, Nell, C.202, SM.79, D.520, LeO 451, Spitfire, Hurricane,
+   Lancaster, Wellington, Mustang, Hellcat, Wildcat, Warhawk, Dauntless, Devastator, the carrier fighter, Yak, Sturmovik and
+   Pe-2 (the finer files where item 100 has one). Fighters 2,048 a side, 4 to 7 MB in the repository; the four-engined and
+   the larger twin-engined up to 14. All 29, 227 MB. A pack is made from the file beside it: after any change to a
+   file's near shape (its men, by Tools/men_inside.py) make its pack again, or the game refuses it, and if only
+   places moved and no point was added, it flies the old ones without a word.
+   `tools/plane-skins/shot.py KIND today|0|1|2 VIEW OUT.png` draws one as the game would, today's file or a level of the
+   pack, in one light, with its country's marks (needs bpy): test pictures for judging by eye, not the Mac's.
+   A changed sheet needs `TC_REBUILD=M_AirHull`.
+   The Hellcat's number moved 13 cm forward in her file, off the root of her tailplane.
+   Found on the way: `AirGlass::Open` lines every wall within reach behind a pane, also a file's own inner wall that
+   already faces the room; that copy faces outward a little under the skin, unseen close up, but a coarser level's
+   skin cuts into it (a green wall on the Mustang's side past 75 m). The pack lines only walls that turn their back to
+   the room (the middle of the panes within reach): 1,814 of her 2,438.
+   Tests: `air_skins_test` (run.sh, clang++ too), over every pack but the new B-17's: reads whole and was written from
+   the file beside it; her body, and a group for each part that turns; three levels, each coarser, with skin and fittings; skin on the sheet, never in the
+   squares; corners wound to face out, facings a unit long and square to the sheet's right; her box inside the file's
+   and as wide; glass at every level; three sheets square and alike. `air_hull_test` K11 lays every type's stars and a group's colours on
+   its skin. Not yet: a look on the Mac, the cost of several painted types at once on the MacBook Air.
+   Known and left: at the coarsest level the canopy's rim is jagged along the sill (seen from 75 m on); a wing's
+   panels are the lines' own cells, so a panel crossed by no line is one tone; wheels are up in the file, so none are
+   drawn; the far shape (beyond 300 m) is the file's own with item 124's dirt, and the change from sheet to points is
+   not yet seen on the Mac. Test pictures (cloud renders, country markings painted, not Mac pictures):
+   /mnt/project-files/air-fix-1211/p18-skins/.
 126. **Every man inside his aircraft** (release 2, 23 December 2026; no row, no switch, no engine call: `Tools/men_inside.py`
    and eleven model files). Brian, of the silver Mustang: "the plilots arm is coming through the plane". The modeller sat
    one man of one size in every cockpit. Rays cast off every triangle of every man in the 35 files with a crew, near and far,
@@ -3675,5 +3766,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    windows (B-17, Wellington), the He 111's upper hood open behind, the padding of a cockpit's rim. The slit under the hood's
    foot on the Betty, the Nell and the twin-engined bomber shows a finger of a pilot's waist inside it.
    Known, not of this: the SM.79's windscreen is badly closed in the modeller's file (a hole over each pilot).
+   The first run left the glasses of the moved men's goggles where they had been, 2 to 8 cm off them (Betty, Nell, SM.79, the
+   twin-engined bomber: eighteen glasses): moved after them the same evening. `air_glass_test` G1 finds a cup under every glass.
    Tests: `python Tools/men_inside.py --check Content/Models` (any Python with bpy, 2 minutes); air_planes_fine_test pins the
    eleven files. Look for: a clean side below the Mustang's canopy, whole roofs, elbows behind the glass.

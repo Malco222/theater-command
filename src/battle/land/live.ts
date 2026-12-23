@@ -24,12 +24,13 @@ import { DROPS, LOOPS, TOWN } from '../core/cues';
 import { GROUNDS, groundAt, type LandPlace } from './field';
 import { LandBattle, type Gate, type Hedge } from './sim';
 import { LAND, MOTION, type Kind } from './rules';
-import { calFor } from './shells';
+import { calFor, MODEL_CAL } from './shells';
 import { farther } from './nearer';
 import type { LandUnit } from './units';
 import type { Drill, Mark, MenBlock, MenOut, Round, Solid } from './drill';
 import type { Deck } from './ford';
 import { PIECES, openSteppe, ticketOf, type SetPiece, type Steppe } from './pieces';
+import { withAtGuns } from './at-guns';
 import { withSnipers } from './snipers';
 import { AFV_PER_DIV } from './wrecks';
 import { snowLying, type SnowField } from './snow';
@@ -519,6 +520,13 @@ export interface LiveOpts {
    */
   snipers?: boolean;
   /**
+   * Anti-tank guns of their own (release 2; Brian, 23 December 2026; the rules' LAND.atguns, withAtGuns): foot whose
+   * country has researched anti-tank guns brings batteries of them, each side's to place before the clock starts, hidden in
+   * cover and holding their fire till the tanks are near; a gun whose crew is dead is out of action. Changes the fight.
+   * Off unless true, and only with hiding on (hide).
+   */
+  atguns?: boolean;
+  /**
    * Direct command (Brian, 03:09Z "do 1 2 and 3"; the rules' switches, sim.ts perUnit and radio). staff: a block he
    * orders is his, and his staff fights the rest of his side. radio: his orders land a few seconds later, longer where
    * the block is hit. Both on for the player unless turned off.
@@ -791,13 +799,15 @@ export class LiveBattle {
     this.me = opts.me ?? null;
     this.skyOf = opts.sky ?? ticketSky(opts.wet === false ? { ...ticket, weather: undefined } : ticket);
     // (sniper teams need hiding on, as the night patrol does: with it off no team is made and the field is as it was)
-    const sim = (this.sim = new LandBattle(opts.snipers === true && opts.hide !== false ? withSnipers(ticket) : ticket));
+    // (the anti-tank batteries first: the snipers' share is then of what is left, as each switch alone gives it)
+    const guns = opts.atguns === true && opts.hide !== false ? withAtGuns(ticket) : ticket;
+    const sim = (this.sim = new LandBattle(opts.snipers === true && opts.hide !== false ? withSnipers(guns) : guns));
     // (each army its own kit: before any block's model is read)
     if (opts.ownkit === true) { sim.ownkit = true; sim.ownYears = { ...(opts.kitYears ?? opts.designYears ?? {}) }; }
     this.steppe = piece?.open === 'steppe' ? openSteppe(sim.field, ticket.seed) : null;
     if (this.steppe) for (const u of sim.units) u.cover = groundAt(sim.field, u.x, u.y);
     // (every block, those of corps still coming up from next door too: neighbours join the fight, release 2)
-    for (const u of sim.allBlocks()) if (u.kind === 'arm') { const c = calFor('arm', u.nat, ticket.turn, opts.designYears?.[u.nat]); if (c) u.cal = c; }
+    for (const u of sim.allBlocks()) if (u.kind === 'arm') { const c = calFor('arm', u.nat, ticket.turn, opts.designYears?.[u.nat]); if (c) u.cal = c; } else if (u.team === 'atg') u.cal = MODEL_CAL[sim.vehicle(u)!];
     if (opts.fog) { sim.fog = true; sim.seen = new Set(opts.seen ?? []); }
     // The player's side is still thought for by its staff (the rules thread keeps the blocks he takes his own); the other
     // side's general fights as ever.
@@ -837,6 +847,8 @@ export class LiveBattle {
     if (opts.runs === true) sim.runs = true;
     if (opts.longshot === true) sim.long = true;
     if (opts.sight === true) sim.sight = true;
+    // (machine-gun teams go into the line where they see, before the field is told: LAND.teamLine)
+    sim.siteTeams();
     if (opts.soundranging === true && opts.hide !== false) sim.ranging = true;
     if (opts.trucks === true) sim.trucks = true;
     if (opts.patrol !== false && opts.hide !== false) sim.patrol = true;
@@ -860,11 +872,13 @@ export class LiveBattle {
       let model: string | null = null;
       if (a && u.kind === 'arm') model = a.tanks[Math.min(a.tanks.length - 1, tanksSeen[u.side]++)];
       else if (a && u.kind === 'art' && !u.team) model = a.gun;
+      // (an anti-tank battery: the gun its army's kit has come to, which the rules weigh it as)
+      else if (u.team === 'atg') model = sim.vehicle(u);
       // (the rules weigh a block as the model the set piece draws it with, so a Tiger on the screen fights as a Tiger)
-      if (model) sim.vehicleIs(u.id, model);
+      if (model && !u.team) sim.vehicleIs(u.id, model);
       // A campaign battle (no piece): the nearest model the 3D game has for the nation and year, looks only, so the
       // battle stays the one the campaign priced (the fight never reads it).
-      else if (!piece && (u.kind === 'arm' || (u.kind === 'art' && !u.team))) model = standInModel(u.kind, u.nat, opts.designYears?.[u.nat] ?? yearOf(ticket), tanksSeen[u.side]++, opts.japan === true);
+      else if (!piece && !u.team && (u.kind === 'arm' || u.kind === 'art')) model = standInModel(u.kind, u.nat, opts.designYears?.[u.nat] ?? yearOf(ticket), tanksSeen[u.side]++, opts.japan === true);
       const took = caught && u.kind === 'arm' && caughtLeft[u.side] > 0 ? caught[u.side as 'att' | 'def'] : undefined;
       if (took) {
         caughtLeft[u.side]--;
@@ -1127,6 +1141,15 @@ export class LiveBattle {
    */
   solids(list: Solid[]): number {
     return this.drill.solidsOn(list);
+  }
+
+  /**
+   * The 3D field's tree trunks as laid (release 2, the switch "bigtrees"), for the drawn vehicles only: they go round those
+   * too thick to push over. The fight never reads them. x, y, radius at the foot and at chest height of
+   * each, one after another; how many it took.
+   */
+  trunks(list: ArrayLike<number>): number {
+    return this.drill.trunksOn(list);
   }
 
   /**

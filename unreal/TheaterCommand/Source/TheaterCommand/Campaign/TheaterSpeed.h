@@ -123,6 +123,38 @@ class APlayerController;
  *                         Slate.MaxFontAtlasPagesBeforeFlush), where it had one and threw every letter away each time a
  *                         second was wanted: a 25 to 45 ms frame about ten times in a two-minute journey (the same
  *                         capture). Read once, as the table is laid. 0: one page, as before. The same letters either way.
+ *   tc.Speed.SkyTrim      1 (default, 23 December 2026): a land battle's clouds are drawn only as far as their one mesh
+ *                         holds puffs (it has room for the fullest sky, 576,000 triangles; over a field some six places
+ *                         in ten stand empty), and not at all in a frame whose picture no puff can stand in, as when the
+ *                         eye looks down on the field (AirSky::Chip::AnySeen; the battle's log says how many frames had
+ *                         none). 0: the whole mesh every frame, as before. The same picture either way.
+ *   tc.Speed.SpareLight   1 (default, 23 December 2026): the light Unreal works out every frame for lit see-through things
+ *                         in the air round the eye is left out (r.TranslucencyLightingVolume 0): every see-through
+ *                         material of the game's is unlit, so nothing reads it. Read once, as the table is laid. 0: it is
+ *                         worked out, as before. The same picture either way.
+ *   tc.Speed.KeepShade    1 (default, 23 December 2026): when a vehicle knocks a tree or a hedge shrub down, only the
+ *                         shadow it cast where it stood is drawn again. A kind's thousands of standing copies are one
+ *                         part to Unreal, and to move one of them made the shadows of them all be drawn every frame for
+ *                         the next hundred frames: with some six down a second (Vinnitsa on the Mac, 23 December) the
+ *                         woods' shadows were never kept through a fight. LandBattleTopple.cpp, WipeShade. Read as a
+ *                         land battle opens. 0: as before. The same picture either way.
+ *   tc.Speed.BareParts    1 (default, 23 December 2026): a far vehicle is drawn by her kind's instanced pieces (LandCrowd)
+ *                         and her own 28 to 62 parts have nothing to draw, but Unreal still went through each of them every
+ *                         frame, for the picture and again for the shadows: some 1,700 on screen at Vinnitsa for 260 with
+ *                         something in them, and 1,000 more in the shadows alone (the census of 23 December). Such a part
+ *                         is given a drawing distance of nothing, and is passed over by its bounds; its whole distance
+ *                         again the frame she comes near. LandBattle.cpp, DrawArmour. 0: as before. The same picture
+ *                         either way.
+ *   tc.Speed.TornShade    1 (default, 23 December 2026): the marks of tracks and wheels lie 2 to 4 cm over the ground
+ *                         (LandCrater::Ruts) and cast no shadow. Each new piece, up to four times a second a patch, made
+ *                         its patch's mesh afresh, and Unreal lets go of the shadows kept under a mesh that is made or
+ *                         thrown away: at Vinnitsa with the vehicles on the move, over some 50,000 m2 of the field a
+ *                         second (counted in the cloud on the game's own code), and again under each piece as it
+ *                         settled. What shadow a mark had beside it is left to the picture's contact shadows. In snow
+ *                         the marks keep theirs: their rims are heaped 5 cm. And a settled piece of the shell holes'
+ *                         ground says from the first that it stands still, so its shadow is kept at once and not drawn
+ *                         with the moving things' for a hundred frames. LandBattle.cpp, MakeRuts and SettleTorn. Read as
+ *                         a land battle opens. 0: as before.
  *   tc.Speed.StandOne     1 (default): one ready fine sheet is stood a frame, and the next the frame after. Standing a
  *                         sheet stands the coarse sheet's tiles round it afresh and hands them and its own to the draw
  *                         thread: 25 to 30 ms, and two stood in one frame made a 45 ms one (the same capture). 0: every
@@ -368,6 +400,10 @@ namespace TheaterSpeed
 	double TileTime(); // the ms of tiles stood up in a frame: 0 for no limit, as before
 	int32 QuietModel(); // 0 as before, 1 one thread a sheet, 2 the background's priority, 3 its own lowest thread, 4 and background work on a Mac
 	bool StandOne();
+	bool SkyTrim(); // (tc.Speed.SkyTrim) a land battle's clouds drawn only where they could be seen: false the whole mesh, as before
+	bool BareParts(); // (tc.Speed.BareParts) a far vehicle's own empty parts passed over: false as before
+	bool TornShade(); // (tc.Speed.TornShade) the tracks' marks cast no shadow, and settled torn ground stands still: false as before
+	bool KeepShade(); // (tc.Speed.KeepShade) a felled tree's shadow alone drawn again, not its whole kind's: false as before
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before
 	bool MonthSpread();
 	bool MonthQuick(); // (tc.Speed.MonthQuick) a new month laid the short way: false as before

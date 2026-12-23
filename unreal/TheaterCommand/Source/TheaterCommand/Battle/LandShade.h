@@ -239,6 +239,17 @@ namespace LandShade
 		return S;
 	}
 
+	/** The same shade as the general sees it from above (with the row "armourskin"; the Mac's pictures of 23 December: "the
+	 * dark smudge under every tank and vehicle is too strong"): as deep under the belly, where only a low eye looks, but
+	 * half as dark at the outline and gone in two thirds of the way, so no dark rim stands round her on the field. */
+	inline Shape Softer(const Shape& Laid)
+	{
+		Shape S = Laid;
+		S.Edge = 1.0 - 0.5 * (1.0 - Laid.Edge);
+		S.Feather = Laid.Feather * 2.0 / 3.0;
+		return S;
+	}
+
 	/** The shade's strength where snow lies (0 none to 1 the whole field): the snow throws the sun back up under a
 	 * vehicle, so less of it is lost there; at full snow 0.6 of the shade, which keeps a tank's belly over L 100 on
 	 * snow at L 158 (the material lays it as 1 - Strength x (1 - the share, linear)). */

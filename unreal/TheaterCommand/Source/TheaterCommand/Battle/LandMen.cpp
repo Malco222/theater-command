@@ -2295,7 +2295,7 @@ namespace LandMen
 			// bIdle: he had no change yet, so his one stance is the idle Build gives such a man.
 			size_t Firm = 0;
 			bool bIdle = false;
-			/** He serves a support team's weapon drawn at his place (Crowd::Serve): 1 lying behind it, 2 kneeling at it. */
+			/** He serves a support team's weapon drawn at his place, or is of her crew (Crowd::Serve): 1 lying at it, 2 kneeling. */
 			uint8_t Serves = 0;
 
 			// Now.
@@ -3453,8 +3453,11 @@ namespace LandMen
 				// A gun's crew and an MG's or a tube's number two serve the gun, not their rifles: kneeling at it, a crew
 				// man's rifle laid down by him, a loader's in his hands (no clip of his own yet: a crew's of loading and
 				// laying, a number two's of feeding the belt or dropping the bomb, are wanted).
-				Use("fire_kneel", Stance::Hold, Kneel);
-				St.bRifleDown = Role == "crew";
+				// (release 2's "teamguns": a number two whose team's weapon stands drawn lays his rifle down too, and lies
+				// beside a low gun as her gunner does, at her belt box)
+				if (Role == "loader" && Serves == 1) Use("fire_prone", Stance::Hold, Prone);
+				else Use("fire_kneel", Stance::Hold, Kneel);
+				St.bRifleDown = Role == "crew" || Serves != 0;
 			}
 			else if (Pose == "fire" || Pose == "deployed") { Use("fire_kneel", Stance::Hold, Kneel); St.bFiring = true; }
 			else if (Pose == "mounted" && S.ClipIndex("car_ride_back") >= 0)

@@ -176,7 +176,7 @@ namespace
 		{ "He111", 1023441u, 0x61927daadf32f42eull }, { "Stuka", 703628u, 0x44b4174492434893ull },
 		{ "Sturmovik", 639092u, 0xc935c41c92a07830ull }, { "Bomber", 936081u, 0x81b951e0be627671ull },
 		{ "He111Fine", 5627812u, 0xdda01809a75da75aull }, { "StukaFine", 4143189u, 0xad07b3dbe6602cafull },
-		{ "SturmovikFine", 3763342u, 0xc6a86de0c73cc4bdull }, { "BomberFine", 4478104u, 0x6c9538a73c750cdaull },
+		{ "SturmovikFine", 3763342u, 0xc6a86de0c73cc4bdull }, { "BomberFine", 4478142u, 0x60f1435debe05b0ull },
 		// (the Lancaster, 22 December 2026: today's as it stood at 8b1610ac7)
 		{ "Lancaster", 1699488u, 0x7bb57f39aa2b222aull }, { "LancasterFine", 5667276u, 0xc5b53606c885bae0ull },
 		// (the carrier aircraft, 22 December 2026: today's as they stood at 07e481b7f)
@@ -188,8 +188,8 @@ namespace
 		{ "MustangBare", 3277127u, 0x3be62e120b6c3091ull }, { "Hurricane", 2668749u, 0x1cf97a316717625full },
 		{ "Fw190", 2537411u, 0xa666ea48c0952b11ull }, { "CarrierFighter", 2517485u, 0xfc413e2b2d621503ull },
 		{ "Fighter", 2352586u, 0xcd8a7f943b302496ull }, { "Warhawk", 2630123u, 0x73adff5109ec80b9ull },
-		{ "Betty", 6453009u, 0x683aaf1adddbef19ull }, { "Nell", 5777743u, 0x9713ebcf71e57871ull },
-		{ "SM79", 5923081u, 0x56273be42541b813ull },
+		{ "Betty", 6453047u, 0x60dc73d7974b0fdull }, { "Nell", 5777781u, 0x530a3f86f2ce3cefull },
+		{ "SM79", 5923119u, 0xd74d86529766c0f9ull },
 	};
 
 	/** The flight core's engines for the four before the row was there (AirShow.cpp at fb268aacc). */

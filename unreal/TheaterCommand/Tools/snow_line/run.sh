@@ -20,4 +20,16 @@ grep -qF 'const double Line = FMath::Lerp(120.0, 800.0, static_cast<double>(Hard
   || { echo "FAULT: SnowLying's Europe line is not the one it always was"; exit 1; }
 grep -qF 'return 1.0f - static_cast<float>(FMath::SmoothStep(Line - 170.0, Line + 60.0, P.Y + Ragged));' "$SRC/Campaign/CampaignMapActor.cpp" \
   || { echo "FAULT: SnowLying's Europe edge is not the one it always was"; exit 1; }
+# (The looks' mend, 22 December 2026: the month's snow is painted on the ground beyond Europe too, by SnowLine.h's
+# MaskSnow, on the coarse sheet and on every fine sheet, on the whole world's map alone; and Europe's own paint of it is
+# word for word as before.)
+ACTOR="$SRC/Campaign/CampaignMapActor.cpp"
+need() { grep -qF "$1" "$ACTOR" || { echo "FAULT: $2"; exit 1; }; }
+need 'const float Plain = 0.15f * FMath::Sqrt(Hard) * Lying;' "Europe's dusting is not the one it always was"
+need 'const float High = 0.9f * FMath::SmoothStep(5.0f - 1.5f * Hard, 6.6f - 1.7f * Hard, H);' "Europe's mountain snow is not the one it always was"
+need 'TheaterSnowLine::MaskSnow(Mask.G / 255.0, Mask.R / 255.0, Shape.Height[Idx], P.X, P.Y, Lying, Hard, SouthHard)' "the snow beyond Europe is not painted by MaskSnow"
+need 'const bool bSnowOwed = LaySnowBeyond();' "nothing lays the month's snow beyond Europe"
+need 'CampaignTextures::Update(WorldSnowPicture, Pixels);' "the coarse sheet is not sent its snow"
+need 'CampaignTextures::Update(Sheet.SnowPicture, Pixels);' "the fine sheets are not sent their snow"
+need 'Hard = Data.bFar ? WinterHard : 0.0f;' "the snow beyond Europe is not held to the whole world's map"
 "$OUT/snow_line_test" "$@"

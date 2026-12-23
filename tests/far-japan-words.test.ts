@@ -45,7 +45,7 @@ describe('the briefing', () => {
   it('one ally is not "the strongest of them"', () => {
     const cards = TC().briefing().cards as { title: string; text: string }[];
     const allies = cards.find((c) => c.title === 'YOUR ALLIES')!;
-    expect(allies.text).toMatch(/^Manchukuo stands with you, with \d+ divisions?\.$/);
+    expect(allies.text).toMatch(/^Manchukuo stands with you, with (?:1 division|(?!1 )[\d,]+ divisions)\.$/);
   });
 
   it('counts his armies as YOUR FORCES does', () => {

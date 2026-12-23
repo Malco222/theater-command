@@ -57,12 +57,18 @@ Mend it on the Mac, with these limits:
   Pass: snow and whitewashed armies in Hokkaido and Manchuria only; none at Tokyo, Shanghai, Manila, Midway, Oahu,
   Sydney or Port Moresby; the southern places in summer light. Use a province name from src/generated/world-whole.json
   where one of these is not on the chart.
+  (Corrected 22 December: no army stands at Sapporo in September 1939, and only vehicles are whitewashed, never men. Look
+  for the whitewash at `Szepingkai:0.15;Mutankiang:0.15;Mukden:0.15`, where Japan's tanks stand. The log says what was
+  laid: "Snow beyond Europe:" and, under each picture, "the ground:".)
 
 ## Order, and when to stop
 
 1. **First (about an hour):** A (build), D0, B1, B2, B3, C2 (the whole map and Tokyo only), D1.
 2. **Second (about an hour and a half):** C1-day (one run), C3, D2, E1 and E2's island field (isl-base, isl-island,
    isl-japan) and rice-off and rice-on, E3's oahu recording, E4.
+   (Corrected 22 December: isl-island alone has near-white coral ground, which is not a fault of the run. For the warm
+   sand run `land isl-warm island-guadalcanal-1942 -TheaterLandRuleIsland -TheaterLandNoJapan
+   "-TheaterLandTrial=$TRIAL,islandsand,islandstop"`. The beach and the reef lie outside the field, past its edges.)
 3. **Third, only if the owner is not waiting for his Mac:** the rest of the sheet (B4 by hand, C1 night, the other E runs).
 
 After each group copy the JPEGs to `$OUT` (the sheet's F1) and write or extend `$OUT/NOTES.md`, so a cut-off session

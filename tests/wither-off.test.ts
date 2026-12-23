@@ -41,9 +41,9 @@ describe('the withering rule with the far side off', () => {
     computeSupply(g);
     expect(closedTo(g, r.seas[0], 'ITA')).toBe(true);
     expect(c.supplied).toBe(false);
-    // The card says what it always said: no word of stores or of a floor.
+    // The card has no word of stores or of a floor, and says how long it lasts.
     g.human = 'ITA';
-    expect(corpsMood(g, c).restLine).toBe('Cut off from supply: it gets no rest at all.');
+    expect(corpsMood(g, c).restLine).toBe('Cut off from supply: it gets no rest and loses men, and it lays down its arms within 3 months unless supplies reach it or it marches back to them.');
     const seen: string[] = [];
     for (let m = 1; m <= 3; m++) {
       g.turn++;

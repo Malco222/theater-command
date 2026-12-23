@@ -24,6 +24,8 @@
  *   held:ID             where it was told to hold, and whether the enemy was next door: (the region's id + 1) * 2 + 1 or 0
  *   woke:ID             the month the enemy came next door and where, as MONTH * 100000 + the region's id + 1
  *
+ * An army that hides and waits for a storm (release 2, stormwait.ts) has its order too, and is left out of the round.
+ *
  * The two numbers (ruling 88(c) as amended by ruling 101(e)): the round is every army with a move, but the count that
  * keeps NEXT ARMY bright and holds the light from END THE MONTH is only the armies at the front not yet touched, and
  * any army raised this month that has had no order. The rear is a second, quieter number: the other armies not yet
@@ -50,6 +52,7 @@
 import { atWar } from './game';
 import { sightOf } from './intel';
 import { marchOf } from './marches';
+import { waitsForStorm } from './stormwait';
 import { canOrder, humanUp, onEve, reach } from './turn';
 import type { Corps, Game } from './types';
 
@@ -83,7 +86,7 @@ function couldStand(g: Game, c: Corps): boolean {
 }
 
 /** A corps of the player's that still wants an order this month. */
-export const wantsOrder = (g: Game, c: Corps): boolean => couldStand(g, c) && !standsThisMonth(g, c) && !holdsLine(g, c);
+export const wantsOrder = (g: Game, c: Corps): boolean => couldStand(g, c) && !standsThisMonth(g, c) && !holdsLine(g, c) && !waitsForStorm(g, c);
 
 /**
  * True where the army there stands beside the enemy: the province, or one next door, is held by a country the player

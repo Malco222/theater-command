@@ -37,6 +37,95 @@ namespace AirParts
 		const FShape* Near = Shapes().Find(Shape);
 		return Near && Near->Kind == HullKind && Near->Fit == 1.0 && Near->Points.Num() > 0 ? Near : nullptr;
 	}
+
+	/** The near shape of any other aircraft that wears painted sheets (FShape::Skin, AirBattleSkins.inl). */
+	static const FShape* SkinShapeOf(const FString& Shape)
+	{
+		const FShape* Near = Shapes().Find(Shape);
+		return Near && !Near->Skin.IsEmpty() && Near->Points.Num() > 0 ? Near : nullptr;
+	}
+
+	/** A pack's groups as the meshes a battle makes of them, her body's first, and the name each goes by: her bay doors apart,
+	 * and her guns apart only where they turn (one mesh the fewer to draw for each that does not). */
+	static TArray<TArray<const AirHullPack::Group*>> HullPartsOf(const AirHullPack::Hull& Hull, const AirHullPack::Group& Body, bool bGunsTurn, TArray<FString>& Names)
+	{
+		TArray<TArray<const AirHullPack::Group*>> Parts;
+		Parts.AddDefaulted_GetRef().Add(&Body);
+		Names.Add(TEXT("body"));
+		for (const AirHullPack::Group& Each : Hull.Groups)
+		{
+			const FString Name = UTF8_TO_TCHAR(Each.Name.c_str());
+			if (&Each == &Body)
+			{
+				continue;
+			}
+			if (bGunsTurn || Name.StartsWith(TEXT("bay.")))
+			{
+				Parts.AddDefaulted_GetRef().Add(&Each);
+				Names.Add(Name);
+			}
+			else
+			{
+				Parts[0].Add(&Each);
+			}
+		}
+		return Parts;
+	}
+
+	/** What the scene painted on a near shape whose first Own points are its file's: its markings, laid after its file's own
+	 * points, and a group's earned colours, whose new corners come after those (UnitColoursLay's Earned, 1 where the colour is a
+	 * group's). */
+	static void HullPaintOf(const FShape& Near, int32 Own, AirHull::FPaint& Earned, AirHull::FPaint& Marks)
+	{
+		const bool bEarned = Near.Earned.Num() == Near.Points.Num();
+		const auto Code = [&Near, bEarned](int32 I) { return bEarned ? Near.Earned[I] : static_cast<uint8>(0); };
+		for (int32 T = 0; T + 2 < Near.Triangles.Num(); T += 3)
+		{
+			const int32 Corners[3] = { Near.Triangles[T], Near.Triangles[T + 1], Near.Triangles[T + 2] };
+			const uint8 Codes[3] = { Code(Corners[0]), Code(Corners[1]), Code(Corners[2]) };
+			const bool bMark = Corners[0] >= Own && Corners[1] >= Own && Corners[2] >= Own && Codes[0] == 0 && Codes[1] == 0 && Codes[2] == 0;
+			if (!bMark && !(Codes[0] == 1 && Codes[1] == 1 && Codes[2] == 1))
+			{
+				continue;
+			}
+			// (a marking's slabs are left their undersides and rims by the way each triangle faces, as FMiniatureMesh::Face
+			// winds it: a curved one's corners all carry the way out)
+			const FVector& C = Near.Points[Corners[2]];
+			const FVector Facing = FVector::CrossProduct(Near.Points[Corners[1]] - C, Near.Points[Corners[0]] - C).GetSafeNormal();
+			if (bMark && Facing.IsNearlyZero())
+			{
+				continue;
+			}
+			AirHull::FPaint& Into = bMark ? Marks : Earned;
+			for (const int32 Corner : Corners)
+			{
+				Into.Points.Add(Near.Points[Corner]);
+				Into.Facings.Add(bMark ? Facing : Near.Normals[Corner]);
+				Into.Colours.Add(Near.Colors[Corner]);
+			}
+		}
+	}
+}
+
+UMaterialInstanceDynamic* AAirBattle::HullInkOf(const TCHAR* Name, const TCHAR* Sentinel, float Edition)
+{
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Campaign/Materials/%s.%s"), Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UMaterialInstanceDynamic* Ink = Base ? UMaterialInstanceDynamic::Create(Base, this) : nullptr;
+	// (the stale-asset sentinel, never set by the game: one built before this build's nodes holds another)
+	return Ink && FMath::Abs(Ink->K2_GetScalarParameterValue(Sentinel) - Edition) <= 0.001f ? Ink : nullptr;
+}
+
+UMaterialInstanceDynamic* AAirBattle::HullPaneOf()
+{
+	UMaterialInstanceDynamic* Pane = HullInkOf(TEXT("M_AirGlass"), TEXT("GlassEdition"), static_cast<float>(AirGlass::Edition));
+	if (Pane)
+	{
+		const AirGlass::Tune PaneLook = AirGlass::Tune();
+		Pane->SetScalarParameterValue(TEXT("GlassVeil"), static_cast<float>(PaneLook.Veil));
+		Pane->SetScalarParameterValue(TEXT("GlassFace"), static_cast<float>(PaneLook.Face));
+		Pane->SetScalarParameterValue(TEXT("GlassRim"), static_cast<float>(PaneLook.Rim));
+	}
+	return Pane;
 }
 
 void AAirBattle::B17NewRead()
@@ -95,17 +184,10 @@ void AAirBattle::B17NewRead()
 		Refuse(Why);
 		return;
 	}
-	const auto InkOf = [this](const TCHAR* Name, const TCHAR* Sentinel, float Edition) -> UMaterialInstanceDynamic*
-	{
-		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Campaign/Materials/%s.%s"), Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
-		UMaterialInstanceDynamic* Ink = Base ? UMaterialInstanceDynamic::Create(Base, this) : nullptr;
-		// (the stale-asset sentinel, never set by the game: one built before this build's nodes holds another)
-		return Ink && FMath::Abs(Ink->K2_GetScalarParameterValue(Sentinel) - Edition) <= 0.001f ? Ink : nullptr;
-	};
 	for (int32 K = 0; K < AirParts::HullGlass; ++K)
 	{
 		const TCHAR* const Name = K < AirParts::HullPainted ? TEXT("M_AirHull") : TEXT("M_AirHullInk");
-		UMaterialInstanceDynamic* Ink = InkOf(Name, TEXT("HullEdition"), AirHull::Edition);
+		UMaterialInstanceDynamic* Ink = HullInkOf(Name, TEXT("HullEdition"), AirHull::Edition);
 		if (!Ink)
 		{
 			Refuse(FString::Printf(TEXT("/Game/Campaign/Materials/%s is missing or older than this build (run TC_REBUILD=%s Tools/build_content.sh with the editor closed)"), Name, Name));
@@ -124,16 +206,12 @@ void AAirBattle::B17NewRead()
 		}
 		HullInks.Add(Ink);
 	}
-	UMaterialInstanceDynamic* Pane = InkOf(TEXT("M_AirGlass"), TEXT("GlassEdition"), static_cast<float>(AirGlass::Edition));
+	UMaterialInstanceDynamic* Pane = HullPaneOf();
 	if (!Pane)
 	{
 		Refuse(TEXT("/Game/Campaign/Materials/M_AirGlass is missing or older than this build (run TC_REBUILD=M_AirGlass Tools/build_content.sh with the editor closed)"));
 		return;
 	}
-	const AirGlass::Tune PaneLook = AirGlass::Tune();
-	Pane->SetScalarParameterValue(TEXT("GlassVeil"), static_cast<float>(PaneLook.Veil));
-	Pane->SetScalarParameterValue(TEXT("GlassFace"), static_cast<float>(PaneLook.Face));
-	Pane->SetScalarParameterValue(TEXT("GlassRim"), static_cast<float>(PaneLook.Rim));
 	HullInks.Add(Pane);
 	State->B17NewOn = 1;
 	AirShow::SetNewB17(true);
@@ -162,6 +240,38 @@ int32 AAirBattle::HullNearMost()
 		return FMath::Clamp(Asked, 0, 1000);
 	}();
 	return Most;
+}
+
+void AAirBattle::HullFinish(UMaterialInstanceDynamic& Ink, bool bSkin, const AirHull::FLook& Look) const
+{
+	Ink.SetScalarParameterValue(TEXT("Roughness"), PaintRoughness);
+	Ink.SetScalarParameterValue(TEXT("SheenFloor"), Look.Floor);
+	Ink.SetScalarParameterValue(TEXT("SheenSpec"), Look.Spec);
+	Ink.SetScalarParameterValue(TEXT("HullTone"), bSkin ? Look.Tone : Look.Marks);
+	Ink.SetScalarParameterValue(TEXT("InkThrough"), Look.Through); // (M_AirHullInk's: the painted sheets have none)
+	Ink.SetScalarParameterValue(TEXT("Specular"), PaintSpecular);
+	Ink.SetScalarParameterValue(TEXT("FillMirror"), State->SkyFillOn == 1 && bPlaneInksAir ? static_cast<float>(FillMirror) : 0.0f);
+}
+
+UMaterialInstanceDynamic* AAirBattle::HullShade(UMaterialInstanceDynamic& Ink, bool bSkin, const AirHull::FLook& Look, const AirHullOwn::Dirt& Each)
+{
+	UMaterialInstanceDynamic* Shade = UMaterialInstanceDynamic::Create(Ink.Parent.Get(), this);
+	Shade->CopyParameterOverrides(&Ink);
+	if (bSkin)
+	{
+		Shade->SetScalarParameterValue(TEXT("HullWorn"), Each.Worn);
+		Shade->SetScalarParameterValue(TEXT("HullLean"), Each.Lean);
+		Shade->SetScalarParameterValue(TEXT("HullPhase"), Each.Phase);
+		// (one worn further has more soot and grime, not brighter chips)
+		Shade->SetScalarParameterValue(TEXT("HullMost"), Each.Worn > 0.0f ? 0.35f : 4.0f);
+		Shade->SetScalarParameterValue(TEXT("HullTone"), Look.Tone * Each.Tone);
+	}
+	else
+	{
+		Shade->SetScalarParameterValue(TEXT("HullTone"), Look.Marks * Each.Marks / AirHullOwn::MarksPainted);
+		Shade->SetScalarParameterValue(TEXT("InkThrough"), Look.Through * Each.Through);
+	}
+	return Shade;
 }
 
 bool AAirBattle::HullReady()
@@ -195,13 +305,7 @@ bool AAirBattle::HullReady()
 	UE_LOG(LogTheater, Display, TEXT("Air battle: new B-17: her finish: no smoother than %.2f, throws back %.2f, tone %.2f, her marks %.2f, %.2f of the dirt through them (-TheaterAirHullLook=floor,spec,tone,marks,through)."), Look.Floor, Look.Spec, Look.Tone, Look.Marks, Look.Through);
 	for (int32 K = 0; K < AirParts::HullGlass; ++K)
 	{
-		HullInks[K]->SetScalarParameterValue(TEXT("Roughness"), PaintRoughness);
-		HullInks[K]->SetScalarParameterValue(TEXT("SheenFloor"), Look.Floor);
-		HullInks[K]->SetScalarParameterValue(TEXT("SheenSpec"), Look.Spec);
-		HullInks[K]->SetScalarParameterValue(TEXT("HullTone"), K < AirParts::HullPainted ? Look.Tone : Look.Marks);
-		HullInks[K]->SetScalarParameterValue(TEXT("InkThrough"), Look.Through); // (M_AirHullInk's: the painted sheets have none)
-		HullInks[K]->SetScalarParameterValue(TEXT("Specular"), PaintSpecular);
-		HullInks[K]->SetScalarParameterValue(TEXT("FillMirror"), State->SkyFillOn == 1 && bPlaneInksAir ? static_cast<float>(FillMirror) : 0.0f);
+		HullFinish(*HullInks[K], K < AirParts::HullPainted, Look);
 	}
 	// (each of the dozen ways she is worn, AirHullOwn::DirtOf: her two sheets and the two under laid paint; -TheaterAirHullLook's
 	// tone and marks are told of one as worn as she is painted, each of these keeps its share)
@@ -209,23 +313,7 @@ bool AAirBattle::HullReady()
 	{
 		for (int32 K = 0; K < AirParts::HullGlass; ++K)
 		{
-			UMaterialInstanceDynamic* Shade = UMaterialInstanceDynamic::Create(HullInks[K]->Parent.Get(), this);
-			Shade->CopyParameterOverrides(HullInks[K].Get());
-			if (K < AirParts::HullPainted)
-			{
-				Shade->SetScalarParameterValue(TEXT("HullWorn"), Each.Worn);
-				Shade->SetScalarParameterValue(TEXT("HullLean"), Each.Lean);
-				Shade->SetScalarParameterValue(TEXT("HullPhase"), Each.Phase);
-				// (one worn further has more soot and grime, not brighter chips)
-				Shade->SetScalarParameterValue(TEXT("HullMost"), Each.Worn > 0.0f ? 0.35f : 4.0f);
-				Shade->SetScalarParameterValue(TEXT("HullTone"), Look.Tone * Each.Tone);
-			}
-			else
-			{
-				Shade->SetScalarParameterValue(TEXT("HullTone"), Look.Marks * Each.Marks / AirHullOwn::MarksPainted);
-				Shade->SetScalarParameterValue(TEXT("InkThrough"), Look.Through * Each.Through);
-			}
-			HullDirts.Add(Shade);
+			HullDirts.Add(HullShade(*HullInks[K], K < AirParts::HullPainted, Look, Each));
 		}
 	}
 	FString Why;
@@ -235,28 +323,8 @@ bool AAirBattle::HullReady()
 	{
 		return false;
 	}
-	// (her guns apart only where they turn: one mesh the fewer to draw for each that does not)
 	const bool bGunsTurn = State->GunsTurnOn == 1;
-	TArray<TArray<const AirHullPack::Group*>> Parts;
-	Parts.AddDefaulted_GetRef().Add(Body);
-	HullNames.Add(TEXT("body"));
-	for (const AirHullPack::Group& Each : Pack->Hull.Groups)
-	{
-		const FString Name = UTF8_TO_TCHAR(Each.Name.c_str());
-		if (&Each == Body)
-		{
-			continue;
-		}
-		if (bGunsTurn || Name.StartsWith(TEXT("bay.")))
-		{
-			Parts.AddDefaulted_GetRef().Add(&Each);
-			HullNames.Add(Name);
-		}
-		else
-		{
-			Parts[0].Add(&Each);
-		}
-	}
+	const TArray<TArray<const AirHullPack::Group*>> Parts = AirParts::HullPartsOf(Pack->Hull, *Body, bGunsTurn, HullNames);
 	const AirHull::FFrame Frame{ FVector::ZeroVector, UnitsPerMetre };
 	const TArray<UMaterialInterface*> Inks = { HullInks[AirParts::HullSkin].Get(), HullInks[AirParts::HullSkin + 1].Get(), HullInks[AirParts::HullGlass].Get() };
 	for (const TArray<const AirHullPack::Group*>& Part : Parts)
@@ -300,37 +368,8 @@ void AAirBattle::HullPaint(const FString& Shape)
 	{
 		return;
 	}
-	// (the miniatures lay her markings after her file's own points, and an earned colour's new corners come after those:
-	// UnitColoursLay's Earned, 1 where the colour is a group's)
-	const int32 Own = static_cast<int32>(Pack->Hull.NearPoints);
-	const bool bEarned = Near->Earned.Num() == Near->Points.Num();
-	const auto Code = [Near, bEarned](int32 I) { return bEarned ? Near->Earned[I] : static_cast<uint8>(0); };
 	AirHull::FPaint Earned, Marks;
-	for (int32 T = 0; T + 2 < Near->Triangles.Num(); T += 3)
-	{
-		const int32 Corners[3] = { Near->Triangles[T], Near->Triangles[T + 1], Near->Triangles[T + 2] };
-		const uint8 Codes[3] = { Code(Corners[0]), Code(Corners[1]), Code(Corners[2]) };
-		const bool bMark = Corners[0] >= Own && Corners[1] >= Own && Corners[2] >= Own && Codes[0] == 0 && Codes[1] == 0 && Codes[2] == 0;
-		if (!bMark && !(Codes[0] == 1 && Codes[1] == 1 && Codes[2] == 1))
-		{
-			continue;
-		}
-		// (a marking's slabs are left their undersides and rims by the way each triangle faces, as FMiniatureMesh::Face
-		// winds it: a curved one's corners all carry the way out)
-		const FVector& C = Near->Points[Corners[2]];
-		const FVector Facing = FVector::CrossProduct(Near->Points[Corners[1]] - C, Near->Points[Corners[0]] - C).GetSafeNormal();
-		if (bMark && Facing.IsNearlyZero())
-		{
-			continue;
-		}
-		AirHull::FPaint& Into = bMark ? Marks : Earned;
-		for (const int32 Corner : Corners)
-		{
-			Into.Points.Add(Near->Points[Corner]);
-			Into.Facings.Add(bMark ? Facing : Near->Normals[Corner]);
-			Into.Colours.Add(Near->Colors[Corner]);
-		}
-	}
+	AirParts::HullPaintOf(*Near, static_cast<int32>(Pack->Hull.NearPoints), Earned, Marks);
 	HullLayings.Add(Shape, AirHull::Lay(Pack, AirHull::FFrame{ Near->Middle, UnitsPerMetre }, MoveTemp(Earned), MoveTemp(Marks), State->TornOffOn == 1));
 }
 
@@ -454,7 +493,7 @@ UStaticMeshComponent* AAirBattle::HullHung(USceneComponent* To, UStaticMesh* Eac
 
 void AAirBattle::HullTurn(FPlaneMade& Made, const FString& Part, const FVector& Middle, const FVector& Pivot, const FQuat& Turn)
 {
-	const int32 K = HullNames.IndexOfByKey(Part);
+	const int32 K = HullNamesOf(Made).IndexOfByKey(Part);
 	if (Made.HullGone == 0 && Made.HullParts.IsValidIndex(K) && Made.HullParts[K].IsValid())
 	{
 		Made.HullParts[K]->SetRelativeLocationAndRotation(Pivot + Turn.RotateVector(-Middle - Pivot), Turn);
@@ -558,18 +597,24 @@ void AAirBattle::HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const
 	{
 		return; // (her doors and guns are as they were on what is left of her)
 	}
+	HullBay(Made, P.Bay);
+}
+
+void AAirBattle::HullBay(FPlaneMade& Made, double Bay)
+{
 	// Her bay doors as the flight core has them, turned only when they have moved: each of her file's doors by the part of
 	// hers that hangs at its hinge.
-	if (Made.bBay && Near->Doors.Num() == 2 && FMath::Abs(P.Bay - Made.BayShown) > 0.004)
+	const AirParts::FShape* Moved = !Made.bBay || FMath::Abs(Bay - Made.BayShown) <= 0.004 ? nullptr : Made.Skin.IsValid() ? AirParts::SkinShapeOf(Made.Shape) : AirParts::HullShapeOf(Made.Shape);
+	if (Moved && Moved->Doors.Num() == 2)
 	{
-		FString Why;
-		const AirHull::FPackRef Pack = AirHull::Read(Why);
-		const AirHull::FFrame Frame{ Near->Middle, UnitsPerMetre };
-		for (const AirParts::FShape::FPiece& Door : Near->Doors)
+		const AirParts::FShape& Near = *Moved;
+		const AirHull::FPackRef Pack = HullPackOf(Made);
+		const AirHull::FFrame Frame{ Near.Middle, UnitsPerMetre };
+		for (const AirParts::FShape::FPiece& Door : Near.Doors)
 		{
 			FString Part;
 			double Nearest = TNumericLimits<double>::Max();
-			for (const FString& Name : HullNames)
+			for (const FString& Name : HullNamesOf(Made))
 			{
 				const AirHullPack::Group* Group = Pack.IsValid() && Name.StartsWith(TEXT("bay.")) ? Pack->Hull.Find(TCHAR_TO_UTF8(*Name)) : nullptr;
 				const double Off = Group ? FVector::Dist(Frame.Place({ Group->Pivot[0], Group->Pivot[1], Group->Pivot[2] }), Door.Pivot) : Nearest;
@@ -579,9 +624,9 @@ void AAirBattle::HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const
 					Part = Name;
 				}
 			}
-			HullTurn(Made, Part, Near->Middle, Door.Pivot, FQuat(Door.Axis, FMath::DegreesToRadians(FMath::Clamp(P.Bay, 0.0, 1.0) * FMath::Min(80.0, Door.Most))));
+			HullTurn(Made, Part, Near.Middle, Door.Pivot, FQuat(Door.Axis, FMath::DegreesToRadians(FMath::Clamp(Bay, 0.0, 1.0) * FMath::Min(80.0, Door.Most))));
 		}
-		Made.BayShown = P.Bay;
+		Made.BayShown = Bay;
 	}
 }
 
@@ -657,14 +702,14 @@ void AAirBattle::HullDrop(FPlaneMade& Made)
 	}
 	Made.HullLoose.Reset();
 	Made.HullGone = 0;
+	Made.Skin.Reset();
 	Made.bHull = false;
 }
 
 bool AAirBattle::HullStrikes(FPlaneMade& Made, const TArray<int32>& Loose)
 {
-	const AirParts::FShape* Near = Made.bHull ? AirParts::HullShapeOf(Made.Shape) : nullptr;
-	FString Why;
-	const AirHull::FPackRef Pack = AirHull::Read(Why);
+	const AirParts::FShape* Near = !Made.bHull ? nullptr : Made.Skin.IsValid() ? AirParts::SkinShapeOf(Made.Shape) : AirParts::HullShapeOf(Made.Shape);
+	const AirHull::FPackRef Pack = HullPackOf(Made);
 	if (!Near || Near->Colors.Num() != Near->Points.Num() || Near->Normals.Num() != Near->Points.Num() || !Pack.IsValid() || Pack->Skin.Count() == 0)
 	{
 		return false;
@@ -714,10 +759,9 @@ TArray<FVector> AAirBattle::PanesOf(const FPlaneMade& Made, UProceduralMeshCompo
 	}
 	if (Made.bHull)
 	{
-		// (the new B-17's own, with the row "flyGlass" off too)
-		const AirParts::FShape* Near = AirParts::HullShapeOf(Made.Shape);
-		FString Why;
-		const AirHull::FPackRef Pack = AirHull::Read(Why);
+		// (her pack's own, the new B-17's or a painted type's, with the row "flyGlass" off too)
+		const AirParts::FShape* Near = Made.Skin.IsValid() ? AirParts::SkinShapeOf(Made.Shape) : AirParts::HullShapeOf(Made.Shape);
+		const AirHull::FPackRef Pack = HullPackOf(Made);
 		if (!Near || !Pack.IsValid())
 		{
 			return Panes;
@@ -779,9 +823,8 @@ TArray<FVector> AAirBattle::PanesOf(const FPlaneMade& Made, UProceduralMeshCompo
 
 void AAirBattle::HullAround(const FPlaneMade& Made, const FVector& At, double Reach, TArray<FVector>& Into) const
 {
-	const AirParts::FShape* Near = Made.bHull ? AirParts::HullShapeOf(Made.Shape) : nullptr;
-	FString Why;
-	const AirHull::FPackRef Pack = AirHull::Read(Why);
+	const AirParts::FShape* Near = !Made.bHull ? nullptr : Made.Skin.IsValid() ? AirParts::SkinShapeOf(Made.Shape) : AirParts::HullShapeOf(Made.Shape);
+	const AirHull::FPackRef Pack = HullPackOf(Made);
 	if (!Near || !Pack.IsValid())
 	{
 		return;
@@ -799,7 +842,9 @@ void AAirBattle::HullLightSet(double UnderScale)
 {
 	// What her glass mirrors and the sun's glint in it, GlassLightSet's sums on her own ink: her panes are see-through with
 	// the row flyGlass off too.
-	if (!State.IsValid() || State->B17NewOn != 1 || HullInks.Num() != AirParts::HullInksAll)
+	// (and every other painted aircraft's, which share the one: AirBattleSkins.inl)
+	UMaterialInstanceDynamic* const Panes[] = { State.IsValid() && State->B17NewOn == 1 && HullInks.Num() == AirParts::HullInksAll ? HullInks[AirParts::HullGlass].Get() : nullptr, SkinPane.Get() };
+	if (!State.IsValid() || (!Panes[0] && !Panes[1]))
 	{
 		return;
 	}
@@ -819,10 +864,15 @@ void AAirBattle::HullLightSet(double UnderScale)
 	HullSkyWas = SkyNow;
 	HullBelowWas = BelowNow;
 	HullSunWas = SunNow;
-	UMaterialInstanceDynamic* Pane = HullInks[AirParts::HullGlass];
-	Pane->SetVectorParameterValue(TEXT("GlassSky"), SkyNow);
-	Pane->SetVectorParameterValue(TEXT("GlassBelow"), BelowNow);
-	Pane->SetVectorParameterValue(TEXT("GlassSun"), SunNow);
+	for (UMaterialInstanceDynamic* Pane : Panes)
+	{
+		if (Pane)
+		{
+			Pane->SetVectorParameterValue(TEXT("GlassSky"), SkyNow);
+			Pane->SetVectorParameterValue(TEXT("GlassBelow"), BelowNow);
+			Pane->SetVectorParameterValue(TEXT("GlassSun"), SunNow);
+		}
+	}
 }
 
 // The row "flyTornOff" (AIR-SCENE.md item 123; Brian, 23 December 2026: "remember i want it to feel like a movie and realistic

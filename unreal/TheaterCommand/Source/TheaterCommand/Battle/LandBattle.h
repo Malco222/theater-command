@@ -13,12 +13,14 @@ class ACampaignMapActor;
 class FJsonObject;
 class FLandCrowd; // TK1
 class FLandCloth; // (release 2: the men dressed in cloth)
+class FLandArmourInk; // (release 2: the vehicles as the war leaves them)
 class FLandVat; // SO1
 class FLandLive;
 class FFrameGrabber;
 class SLandBattleScreen;
 class SWidget;
 class UAudioComponent;
+class UBoxComponent;
 class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
 class UMaterialInstanceDynamic;
@@ -47,6 +49,7 @@ namespace LandFeed
 namespace LandKit
 {
 	class Model;
+	struct Mesh;
 }
 struct FLandSky;
 
@@ -332,6 +335,13 @@ private:
 	 * hedge row or tree knock it down"; LandBattleTopple.cpp, the core LandTopple; "-TheaterLandTrial=knockdown"): read
 	 * once in Open. Off: none of what follows is filled or asked. */
 	bool bKnockDown = false;
+	/** The big trees stay up (release 2; Brian, 22 December: "can tansk really navigate through trees";
+	 * "-TheaterLandTrial=bigtrees", with "knockdown" on only): in a battle fought live the drill is handed the field's
+	 * trunks and steers the vehicles round those they could not push over, and none of those falls to a vehicle that only
+	 * comes by it. A recorded battle's vehicles know no trees, so there they all go over as before (bTrunksKnown). */
+	bool bBigTrees = false, bTrunksKnown = false;
+	/** The field's trunks as the rules take them (FLandLive::Field), empty where the look is off; notes that they went. */
+	FString TrunksForTheRules();
 	/** Where each of the field's things stands drawn, by its kind and its place in Ground::Instances: the copies it is in
 	 * (an index into ToppleStanding, -1: none) and its place there. Filled by LayThings. */
 	struct FToppleSlot
@@ -348,6 +358,17 @@ private:
 	TMap<uint64, int32> FelledBySquare;
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> RootPlates;
+	/** tc.Speed.KeepShade, read as the battle opens: the field's standing copies keep their shadows when one of them is
+	 * put away, and the shadow of that one is wiped by an unseen box set where it stood (WipeShade). The boxes hang on
+	 * Root, and are used again in turn. */
+	bool bKeepShade = false;
+	struct FShadeWiper
+	{
+		TWeakObjectPtr<UBoxComponent> Box;
+		uint64 Frame = 0;
+	};
+	TArray<FShadeWiper> ShadeWipers;
+	int32 ShadesWiped = 0;
 	/** A fall being drawn: which (LandTopple::Field::Falls), its copies and place, its plate's place (-1: none). */
 	struct FFelled
 	{
@@ -504,6 +525,8 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> TornBaked;
 	bool bTornBakes = true;
+	/** tc.Speed.TornShade, read as the battle opens; and whether the track marks cast a shadow (without it, or in snow). */
+	bool bTornShade = false, bRutsShade = true;
 	double TornSettleAfter = 3.0, TornBakeMs = 1.0;
 	/** For the 10 s log: sections sent, pieces baked, and the slowest frame's baking (ms). */
 	int32 TornSent = 0, TornBakedCount = 0;
@@ -600,6 +623,10 @@ private:
 		bool bFarSection = false;
 		bool bHeld = false;
 		double LinksRun = -1e300;
+		/** What her crew has strapped on this body (release 2, the row "armourskin"; Battle/LandArmourInk keeps it), its
+		 * points after the body's own in the near section; null, nothing. */
+		const LandKit::Mesh* Load = nullptr;
+		bool bWorn = false; // (her near section on M_LandArmour)
 	};
 	TArray<FBodyDrawn> BodiesDrawn;
 	UPROPERTY()
@@ -610,6 +637,11 @@ private:
 	TSharedPtr<FLandCrowd> FarCrowd;
 	UPROPERTY()
 	TArray<TObjectPtr<UObject>> CrowdKept;
+	/** Release 2, the row "armourskin": worn paint, rust, mud and what is strapped on, each vehicle her own (Battle/
+	 * LandArmourInk); null with it off, or without M_LandArmour. What it makes is held in ArmourKept. */
+	TSharedPtr<FLandArmourInk> ArmourInk;
+	UPROPERTY()
+	TArray<TObjectPtr<UObject>> ArmourKept;
 
 	// ---- The footprint shade (LandShade on M_LandShade: the art director's cut 4, fix 3) ----
 	/** The shade's ink (none without M_LandShade: then no shade is drawn, said once), its meshes (one a kind of tank,
@@ -1142,6 +1174,9 @@ private:
 	/** The day's cumulus or deck, the air battle's own (AirSky), laid once over the field; DrawSky turns them to the eye. */
 	void LaySky();
 	void DrawSky();
+	/** (tc.Speed.SkyTrim) The clouds' mesh drawn only as far as it holds puffs, and not at all while none can be in the
+	 * picture; once a frame, when the eye stands as the picture will be taken. */
+	void TrimSky();
 	/** The battle's eye kept as the camera the picture is drawn through, and its grade said in the log once. */
 	void KeepTheLook();
 	void ShowTheTable();
@@ -1166,6 +1201,8 @@ private:
 	void KnockDown();
 	/** A fall's standing copy put away and its own copy set up, falling from now. */
 	void RaiseFelled(int32 Which);
+	/** The shadow of a thing of this mesh that stood here is drawn again without it (tc.Speed.KeepShade). */
+	void WipeShade(const UStaticMesh* Mesh, const FTransform& Stood);
 	/** This frame's shells, bombs and grenades into the ground: their holes, kept the whole battle. */
 	void MakeCraters();
 	/** The field telephones' wires laid on the ground and their telephones (none where the recording has no wires). */

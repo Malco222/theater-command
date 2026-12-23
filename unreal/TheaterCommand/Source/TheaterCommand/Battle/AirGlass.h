@@ -47,6 +47,8 @@ namespace AirGlass
 		std::vector<Sort> Of; // by paint number; empty for a file without names
 		/** Which paints are the cockpit's own (inside, room), by number. */
 		std::vector<bool> Within;
+		/** The paints `lens` and `goggles`, by number; -1 for a file without one. */
+		int Lens = -1, Goggles = -1;
 		/** The lining's colour (sRGB): the file's `inside`, else its `room`, darkened by LiningKept. */
 		unsigned char Lining[3] = { 40, 46, 46 };
 		Sort At(int Paint) const { return Paint >= 0 && static_cast<size_t>(Paint) < Of.size() ? Of[static_cast<size_t>(Paint)] : Sort::Other; }
@@ -67,6 +69,20 @@ namespace AirGlass
 	/** The least triangles of a man's piece that may be turned right side out. */
 	constexpr int TurnedLeast = 20;
 
+	/**
+	 * A flier's goggles (Opened's Lenses). Brian's Mac, 23 December 2026, the silver Mustang from 8 m: a white ring about a
+	 * black spot on her pilot's brow, taken for a bullet's hole. The modeller laid each of the two glasses, a pale disc,
+	 * a millimetre over the end of its black cup; but the files hold whole millimetres, and on a head that is tipped back that
+	 * rounds the disc into the cup's end, so the two were drawn in slices of either. Each is brought out by LensLiftM along
+	 * its facing, clear of the cup, and smoked: it keeps LensKept of its sRGB value.
+	 */
+	constexpr double LensLiftM = 0.002;
+	constexpr double LensKept = 0.5;
+	/** The most triangles, and the most metres from its middle to its rim, of a glass; and how near its middle a point of
+	 * its cup lies. (A dial on the panel wears the same paint, and has no goggles by it.) */
+	constexpr int LensMost = 20;
+	constexpr double LensRimM = 0.022, LensCupM = 0.032;
+
 	struct Opened
 	{
 		/** Whether this aircraft's glass is opened: it has panes, men and an inside. */
@@ -76,6 +92,8 @@ namespace AirGlass
 		/** The triangles of its men's pieces laid inside out, to be wound the other way, and those pieces' points, whose
 		 * facings turn about; both rising. */
 		std::vector<int> Turned, TurnedPoints;
+		/** The points of its men's goggles' glasses, rising: to be brought out by LensLiftM and smoked by LensKept. */
+		std::vector<int> Lenses;
 		/** How many of its points are men's and its cockpit's. */
 		int Men = 0, Inside = 0;
 	};

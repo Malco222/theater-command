@@ -41,6 +41,7 @@ import { bookKeepsAgreement, owedNotBefore } from './pacific';
 import { dropSieges } from './siege';
 import { launch } from './staff';
 import type { Game } from './types';
+import { truceBars } from './parley';
 
 /** True where an alliance finishes its war together: the grand campaign, until its last act dissolves the alliances. */
 export const finishRules = (g: Game): boolean => g.flags.open === 1 && !g.flags.dom && !!LIB.finish;
@@ -115,7 +116,8 @@ export function finishMonthEnd(g: Game): void {
       if (left.length) launch(g, who, left, LIB.finish.push);
       // And those its allies are fighting without it: notice now, war when the months are up.
       for (const on of majors) {
-        if (!owesWar(g, who, on) || g.flags[noticeKey(who, on)]) continue;
+        // (Peace by asking, parley.ts: no notice of war is given to a country it stands in a truce with.)
+        if (!owesWar(g, who, on) || g.flags[noticeKey(who, on)] || truceBars(g, who, on)) continue;
         g.flags[noticeKey(who, on)] = g.turn;
         const when = turnToDate(dueOf(g, who, on, g.turn)).label;
         const said = `With ${theName(X)} beaten, ${theName(G)} stands by its allies`;
@@ -133,7 +135,8 @@ export function finishMonthOpen(g: Game): void {
   for (const n of warNotices(g)) {
     const key = noticeKey(n.who, n.on);
     // (A notice lapses when the war it stood for is over, when the two have come to one side, or when a player has taken the country in hand.)
-    if (!owesWar(g, n.who, n.on) || n.who === g.human) { delete g.flags[key]; continue; }
+    // (And, Peace by asking: when a truce has been signed between the two since it was given.)
+    if (!owesWar(g, n.who, n.on) || n.who === g.human || truceBars(g, n.who, n.on)) { delete g.flags[key]; continue; }
     if (g.turn < n.due) continue;
     delete g.flags[key];
     declareWar(g, n.who, n.on);

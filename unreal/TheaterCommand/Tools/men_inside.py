@@ -11,7 +11,7 @@ Run by any Python with the bpy module (pip install bpy), as plane_shade.py is: B
 
 What is done to a man of SEATS, in the near shape and in the far one alike:
 
-- He is moved whole, with his mask, its hose and his seat (a gunner's hands stay on his grips, and his arms reach): down, where his helmet stands through the roof or the glass, by
+- He is moved whole, with his mask, its hose, the glasses of his goggles and his seat (a gunner's hands stay on his grips, and his arms reach): down, where his helmet stands through the roof or the glass, by
   the least number of centimetres that puts it a centimetre inside; and toward the middle of the aircraft, where two men
   sit side by side with room between them.
 - What is still too wide of a man who was not moved down is drawn in: at each point of his suit, his vest and his seat's back the way is
@@ -54,6 +54,7 @@ REACH = 1.0                 # (metres out to the side that her skin is looked fo
 ARM = 0.25                  # (a hand that holds a grip stays on it as he is moved, and his arm follows him over this length)
 KEEP = 0.55                 # (this much of the way from his middle line to her skin is left as it was)
 WAYS, SEEN, LIFT = 128, 0.15, 0.0005
+GLASS = (15, 0.045)         # (a goggle's glass: its points, and the most metres across; a dial has 13 points and is 7 cm)
 
 # kind: each man who is mended: the box his pieces lie in (x, y, z from and to), how far toward the aircraft's middle and
 # how far down he goes (metres)
@@ -109,6 +110,12 @@ def pieces_of(P, T, paint, names, which, box):
     return out
 
 
+def glasses_of(P, T, paint, names, box):
+    """The glasses of the goggles of the men in the box: the points of each. They wear the paint of the panel's dials, which
+    are larger and stay where they are."""
+    return [("lens", p) for _, p in pieces_of(P, T, paint, names, ("lens",), box) if len(p) == GLASS[0] and np.ptp(P[p], axis=0).max() < GLASS[1]]
+
+
 def goes_with_him(P, his):
     """How much of his move each point of a man takes, 0 to 1: all of it, but for his hands and, less and less, his arms."""
     heads = [P[p].mean(axis=0) for n, p in his if n == "goggles"]
@@ -142,7 +149,7 @@ def mend(D, lod, seats):
     wall = tree_of(P, T[np.isin(paint[T], walls).all(axis=1)])
     said = []
     for box, inboard, down in seats:
-        his = pieces_of(P, T, paint, names, WITH_HIM, box)
+        his = pieces_of(P, T, paint, names, WITH_HIM, box) + glasses_of(P, T, paint, names, box)
         body = np.unique(np.concatenate([p for n, p in his if n in ("suit", "vest")]))
         middle = 0.5 * (P[body, 1].min() + P[body, 1].max()) if box[2] * box[3] >= 0 else 0.0
         toward = -math.copysign(inboard, middle) if inboard else 0.0
@@ -230,6 +237,23 @@ def rounded(old, new):
 
 
 ABOUT = " Her crew set inside her skin by Tools/men_inside.py (23 December 2026)."
+# (the first run of that day left the glasses of their goggles where they were, 2 to 8 cm off: a file it mended is given
+# only their move)
+ABOUT_GLASSES = " And their goggles' glasses with them."
+
+
+def glasses_too(D, lod, seats):
+    """The shape's points with the glasses of the men of `seats` moved as the men were, and how many."""
+    names = D["paint_names"]
+    P, _, T, paint = shape(D, lod)
+    n = 0
+    for box, inboard, down in seats:
+        its = glasses_of(P, T, paint, names, box) if inboard or down else []
+        for _, points in its:
+            P[points, 1] -= math.copysign(inboard, box[2] + box[3]) if inboard else 0.0
+            P[points, 2] -= down
+        n += len(its)
+    return P, n
 
 
 def mend_files(models, names, log=print):
@@ -239,7 +263,20 @@ def mend_files(models, names, log=print):
         text = open(path).read()
         D = json.loads(text)
         if ABOUT in D["about"]:
-            log("  %s.json: as it is (mended before)" % name)
+            moved = {lod: glasses_too(D, lod, SEATS[name]) for lod in ("near", "far")}
+            if ABOUT_GLASSES in D["about"] or not any(n for _, n in moved.values()):
+                log("  %s.json: as it is (mended before)" % name)
+                continue
+            for lod, (P, n) in moved.items():
+                N = D[lod]
+                if n:
+                    N["points"] = rounded(N["points"], P)
+                    text = planes_fine.put(text, lod, N)
+                log("  %s.json %s: %d glasses of their goggles moved with them" % (name, lod, n))
+            text = planes_fine.put_string(text, "about", D["about"] + ABOUT_GLASSES)
+            with open(path + ".tmp", "w") as f:
+                f.write(text)
+            os.replace(path + ".tmp", path)
             continue
         text = planes_fine.strip_shade(text)
         for lod in ("near", "far"):
@@ -248,7 +285,7 @@ def mend_files(models, names, log=print):
             N["points"], N["facings"] = rounded(N["points"], P), rounded(N["facings"], F)
             text = planes_fine.put(text, lod, N)
             log("  %s.json %s: %s" % (name, lod, "; ".join(said)))
-        text = planes_fine.put_string(text, "about", D["about"] + ABOUT)
+        text = planes_fine.put_string(text, "about", D["about"] + ABOUT + ABOUT_GLASSES)
         Out = json.loads(text)
         for lod in ("near", "far"):
             left = len(in_the_open(Out, lod))

@@ -169,6 +169,8 @@ struct FLandBattleState
 		bool bMountShown = false, bTurnedShown = false, bSwungShown = false;
 		/** Her gunner has been told he serves her (LandMen::Crowd::Serve). */
 		bool bServed = false;
+		/** How many of her crew (followers 1, 2 ...) have been told that she stands drawn. */
+		int Mates = 0;
 	};
 	bool bTeamGuns = false;
 	std::vector<LandTeamGun::Kind> TeamKinds;

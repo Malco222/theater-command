@@ -1,0 +1,18 @@
+{
+  "_about": "How far stores travel by road on the far side's overseas ground (src/campaign/cutoff.ts), the whole-world map only.",
+  "_road": "Provinces of road past the last railway that an army can be fed over from a source that is itself refilled. A province of inner Africa is 200 to 400 km across, so three are among the longest lorry lines of the war there (the British from Nairobi and Garissa toward Mogadishu and Harar in 1941, as remembered, not looked up). At four, lorries from Tripoli still fed an army at Khartoum over the Sahara. In five saved wars of 22 December 2026 only a handful of corps outside Italy's in Africa stood further out than this (the Fezzan, Mao, Fort-Archambault, Wau, Lekemti).",
+  "_inland": "The same inside another people's own country, for an army from outside: China first, and Mongolia, Tibet, Iran, Afghanistan, Siam, Arabia, Australia and the rest beyond Europe, the Soviet Union apart (east.json measures its line). China's provinces are about 200 km across, so two are some 400 km. That is as far past its railways and river steamers as Japan's army was ever fed there (Tushan, from the Kwangsi railway, in December 1944; as remembered, not looked up). On this chart it leaves Chungking out of reach from Ichang up the gorges, and in reach from the south once the Hunan and Kwangsi railways are taken.",
+  "_rivers": "Rivers whose steamers carry an army's stores as a railway does, from bank to bank in this order. The Yangtze as far as Ichang, below the gorges: ships of 10,000 tons went up to Hankow at high water and smaller steamers on to Ichang, which was long the end of steam navigation from the sea; above it the rapids begin (shippingwondersoftheworld.com/yangtze.html, read 22 December 2026). Without it Japan's 11th Army round Hankow, whose railway from the north ran through Chinese ground in 1939, stood hungry on the first day of the war.",
+  "_depot": "Provinces past its own country's border that a depot nothing refills can feed an army in. The Italian army in Ethiopia went no further than this in 1940 (Kassala, Gallabat, Moyale, British Somaliland) for want of petrol and tyres, and held posts all over its own colonies, Bender Cassim at the far tip of Somalia among them.",
+  "_stock": "What a cut-off depot holds, in divisions fed for a month. Six depots with 30 each keep the 17 or so divisions of Italian East Africa for about ten months, and carry over the border for half of that. The record: the air command there had stocks for a war of about six months (Wikipedia, 'East African campaign', read 22 December 2026), the Duke of Aosta was short of ammunition, petrol and above all tyres from the first day (the British official history, volume I, chapter IX), and the army broke in the spring of 1941, nine to eleven months in.",
+  "_fade": "With the stores spent: the share of its strength an army living off its colony loses each month, the share of its full size below which it does not melt, and the most order its rest brings back. Estimates of ours: the colonial battalions of Italian East Africa melted away by desertion as the campaign went against them, and Gondar still had to be stormed in November 1941.",
+  "road": 3,
+  "inland": 2,
+  "rivers": [["Nanking", "Wuhu", "Anking", "Kiukiang", "Hankow", "Shasi", "Ichang"]],
+  "depot": 1,
+  "stock": 30,
+  "refill": 0.25,
+  "fade": 0.1,
+  "floor": 0.25,
+  "order": 0.6
+}
