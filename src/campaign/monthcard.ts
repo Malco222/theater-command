@@ -51,6 +51,7 @@ import { cityDefences } from './citydefences';
 import { harbourOf } from './air';
 import { seaSaid, seaWhere } from './sea-words';
 import { rowsWaitingOnRows, struckOnCard } from './arrivalwaits';
+import { inExile } from './exile';
 
 export type CardTone = 'good' | 'bad' | 'warn' | 'plain';
 /** The eight pictures both builds have (art-director/raid-card/targets). */
@@ -1023,6 +1024,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // names it is its band. (One already at war that declares another is war and peace like anyone's: his band only
   // where it touches his own war.)
   const entered = new Set([...majors].filter((m) => !!g.nations[m]?.alive && g.nations[m].atWar.length > 0 && !mark.warring.includes(m)));
+  // (Release 2, exile.ts: his own country lost while he fights on from the colonies. Nothing the month brought is
+  // nearer to him, so it takes the first band, before a great power that enters the war.)
+  const away = inExile(g, me);
   hs.forEach((h) => {
     const warn = !!h.warn && mine(h.nat);
     const enters = h.kind === 'war' ? [...entered].filter((m) => m === h.nat || nameAt(m, h.text) >= 0) : [];
@@ -1047,7 +1051,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const head = h.head ?? said ?? first(h.text);
     // (A warning flies the flag of the country its news is about, Italy's for "Rome wavers": the art director's rule.)
     const nats = warn ? [h.about && g.nations[h.about] ? h.about : me] : declarers.length ? declarers.slice(0, 2) : [...new Set([h.nat, ...enters.filter((m) => nameAt(m, head) >= 0), p?.by])].filter((x): x is string => !!x && !!g.nations[x] && x !== 'none').slice(0, 2);
-    banded.push({ band: { word, title: warn ? h.warn : undefined, nats, head, text: h.text, week: h.week, when: '', ...dated(h.turn), region: h.region, ...(lib && (mine(h.nat) || side(lib.by)) ? { good: true } : {}) }, rank: great ? 0 : warn ? 1 : news ? 3 : 2, h, onHim: !!said, good: !!lib && (mine(h.nat) || side(lib.by)) });
+    banded.push({ band: { word, title: warn ? h.warn : undefined, nats, head, text: h.text, week: h.week, when: '', ...dated(h.turn), region: h.region, ...(lib && (mine(h.nat) || side(lib.by)) ? { good: true } : {}) }, rank: away && h.kind === 'fall' && mine(h.nat) ? -1 : great ? 0 : warn ? 1 : news ? 3 : 2, h, onHim: !!said, good: !!lib && (mine(h.nat) || side(lib.by)) });
     used.add(h);
   });
   // A seat's stake speaks for itself (rulings 121(c) and 123(a)). Its band is made from the stake as it stands when

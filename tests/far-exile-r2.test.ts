@@ -10,6 +10,7 @@ import { fallWarning } from '../src/campaign/danger';
 import { EXILE, abroad, colonyLarder, exileMonth, homeComing, inExile, seatFor, setExile } from '../src/campaign/exile';
 import { addCorps, allied, armySize, atWar, capitulate, capture, checkCollapse, computeSupply, createGame, declareWar, homeLost, homeOf, homeTaken, removeCorps, victorOf } from '../src/campaign/game';
 import { classNow, homeShare } from '../src/campaign/manpower';
+import { monthCard, monthMark } from '../src/campaign/monthcard';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
@@ -260,6 +261,18 @@ describe('what the player reads', () => {
     expect(told).not.toContain('gives in');
     expect(told).toMatch(/is lost/);
     expect(told).toMatch(/our government sails for Batavia to fight on from there/);
+  });
+
+  it('the month card gives it the first band, before a great power that enters the war', () => {
+    const g = war('NED');
+    const mark = monthMark(g, 'NED');
+    // (Three red bands' worth in one month, as in May 1940 played on: the card shows two.)
+    declareWar(g, 'ITA', 'FRA');
+    declareWar(g, 'GER', 'BEL');
+    capitulate(g, 'NED', 'GER');
+    const bands = monthCard(g, mark, 'NED').bands.map((b) => b.head);
+    expect(bands).toHaveLength(2);
+    expect(bands[0]).toBe('The Netherlands is lost, but the war is not');
   });
 
   it('the switch, the saved war and a month played on from Batavia', () => {
