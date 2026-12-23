@@ -19,6 +19,7 @@ class FFrameGrabber;
 class SLandBattleScreen;
 class SWidget;
 class UAudioComponent;
+class UBoxComponent;
 class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
 class UMaterialInstanceDynamic;
@@ -348,6 +349,17 @@ private:
 	TMap<uint64, int32> FelledBySquare;
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> RootPlates;
+	/** tc.Speed.KeepShade, read as the battle opens: the field's standing copies keep their shadows when one of them is
+	 * put away, and the shadow of that one is wiped by an unseen box set where it stood (WipeShade). The boxes hang on
+	 * Root, and are used again in turn. */
+	bool bKeepShade = false;
+	struct FShadeWiper
+	{
+		TWeakObjectPtr<UBoxComponent> Box;
+		uint64 Frame = 0;
+	};
+	TArray<FShadeWiper> ShadeWipers;
+	int32 ShadesWiped = 0;
 	/** A fall being drawn: which (LandTopple::Field::Falls), its copies and place, its plate's place (-1: none). */
 	struct FFelled
 	{
@@ -1169,6 +1181,8 @@ private:
 	void KnockDown();
 	/** A fall's standing copy put away and its own copy set up, falling from now. */
 	void RaiseFelled(int32 Which);
+	/** The shadow of a thing of this mesh that stood here is drawn again without it (tc.Speed.KeepShade). */
+	void WipeShade(const UStaticMesh* Mesh, const FTransform& Stood);
 	/** This frame's shells, bombs and grenades into the ground: their holes, kept the whole battle. */
 	void MakeCraters();
 	/** The field telephones' wires laid on the ground and their telephones (none where the recording has no wires). */

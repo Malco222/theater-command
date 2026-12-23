@@ -132,6 +132,12 @@ class APlayerController;
  *                         in the air round the eye is left out (r.TranslucencyLightingVolume 0): every see-through
  *                         material of the game's is unlit, so nothing reads it. Read once, as the table is laid. 0: it is
  *                         worked out, as before. The same picture either way.
+ *   tc.Speed.KeepShade    1 (default, 23 December 2026): when a vehicle knocks a tree or a hedge shrub down, only the
+ *                         shadow it cast where it stood is drawn again. A kind's thousands of standing copies are one
+ *                         part to Unreal, and to move one of them made the shadows of them all be drawn every frame for
+ *                         the next hundred frames: with some six down a second (Vinnitsa on the Mac, 23 December) the
+ *                         woods' shadows were never kept through a fight. LandBattleTopple.cpp, WipeShade. Read as a
+ *                         land battle opens. 0: as before. The same picture either way.
  *   tc.Speed.StandOne     1 (default): one ready fine sheet is stood a frame, and the next the frame after. Standing a
  *                         sheet stands the coarse sheet's tiles round it afresh and hands them and its own to the draw
  *                         thread: 25 to 30 ms, and two stood in one frame made a 45 ms one (the same capture). 0: every
@@ -378,6 +384,7 @@ namespace TheaterSpeed
 	int32 QuietModel(); // 0 as before, 1 one thread a sheet, 2 the background's priority, 3 its own lowest thread, 4 and background work on a Mac
 	bool StandOne();
 	bool SkyTrim(); // (tc.Speed.SkyTrim) a land battle's clouds drawn only where they could be seen: false the whole mesh, as before
+	bool KeepShade(); // (tc.Speed.KeepShade) a felled tree's shadow alone drawn again, not its whole kind's: false as before
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before
 	bool MonthSpread();
 	bool MonthQuick(); // (tc.Speed.MonthQuick) a new month laid the short way: false as before
