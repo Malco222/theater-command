@@ -271,6 +271,8 @@ describe('how he finds one out', () => {
     expect(a.out!.how).toBe('posts');
     expect(a.out!.text).toMatch(/^Your forward posts have seen through the German dummy army (in|at) /);
     expect(alone.g.headlines.some((h) => h.text === a.out!.text)).toBe(true);
+    // (A title of its own, so that the month's card carries the line.)
+    expect(alone.g.headlines.find((h) => h.text === a.out!.text)!.head).toMatch(/^The German dummy army (in|at) .+ is seen through$/);
     const w = watched.g.intel.ghosts!.find((x) => x.out)!;
     expect(w.out!.how).toBe('agent');
     expect(w.out!.text).toMatch(/^Agent Thimble, watching that ground, has seen through the German dummy army/);

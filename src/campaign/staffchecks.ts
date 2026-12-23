@@ -151,7 +151,7 @@ function foundOut(g: Game, d: DummyArmy, by: string, how: How): void {
     : `the fighting there showed the ${adj} staff what really stands in that province`;
   const text = `The enemy has seen through the dummy army ${inOrAt(r)}: ${why}. The rubber tanks are packed away.${checksBitten(g, d.reg)}`;
   note(g, { name: '', nat: d.nat }, d.reg, 'dummy', text, false);
-  headline(g, 'info', text, d.nat, d.reg);
+  headline(g, 'info', text, d.nat, d.reg, { head: `Your dummy army ${inOrAt(r)} is seen through` });
   checkWatch.tell?.({ what: how, nat: by, reg: d.reg });
 }
 

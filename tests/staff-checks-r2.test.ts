@@ -210,6 +210,8 @@ describe('he checks it', () => {
     expect(heard(() => staffPhotographed(g, 'GER', alsace)).told).toEqual([`air:GER:${alsace}`]);
     expect(dummiesOf(g, 'FRA')).toEqual([]);
     expect(news(g, n0)).toEqual(['The enemy has seen through the dummy army in Alsace: German aircraft photographed it, and tanks that cast no shadow fool no camera. The rubber tanks are packed away. No staff of his will believe another there for 6 months.']);
+    // (A title of its own, so that the month's card carries the line: monthcard.ts makes a NEWS item of it.)
+    expect(g.headlines[n0].head).toBe('Your dummy army in Alsace is seen through');
   });
 
   it('where it stopped an attack, one corps probes that line by the probe rule and finds it out', () => {

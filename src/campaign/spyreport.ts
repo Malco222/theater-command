@@ -218,7 +218,9 @@ export function foundOut(g: Game, x: Ghost, how: NonNullable<Ghost['out']>['how'
   record(g, a, 'wrong');
   if (a) (g.intel.fooled ??= {})[a.id] = g.turn;
   const me = g.human;
-  if (me) headline(g, 'info', text, me, x.reg);
+  // (The enemy's dummy armies, release 2: one of those found out is news with a title of its own, so that the month's
+  // card carries it. A plant fed to an agent is told as before.)
+  if (me) headline(g, 'info', text, me, x.reg, x.dummy !== undefined && g.regions[x.reg] ? { head: `The ${g.nations[x.nat]?.adj ?? 'enemy'} dummy army ${inOrAt(g.regions[x.reg])} is seen through` } : undefined);
 }
 
 /**
