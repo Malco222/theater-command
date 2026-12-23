@@ -178,6 +178,8 @@ def main(argv):
     check(share(soot) == 1.0 and share(chip) == 1.0 and of(chip)["metal"] == 0.8, "as painted unless she is asked otherwise, whatever the sheet's red")
     check(2.5 < share(soot, HullWorn=-1.0) < 2.0 ** 1.5 and 0.21 < share(chip, HullWorn=-1.0) < 0.26 and of(chip, HullWorn=-1.0)["metal"] == 0.0 and share(plain, HullWorn=-1.0) < 1.01,
           "nearly new: soot %.2f times lighter, a chip %.2f of itself and none of it metal, plain paint alike" % (share(soot, HullWorn=-1.0), share(chip, HullWorn=-1.0)))
+    hub = dict(plain, Finish=(red(0.0), 0.5, 1.0))
+    check(of(hub, HullWorn=-1.0)["metal"] == 1.0 and of(hub, HullWorn=1.4)["metal"] == 1.0, "a part that is bare metal by nature stays metal on any of them")
     check(0.46 < share(soot, HullWorn=0.7) < 2.0 ** -1.04 and share(chip, HullWorn=0.7, HullMost=0.35) < 2.0 ** 0.36 and of(chip, HullWorn=0.7)["metal"] == 0.8,
           "worn further: soot %.2f of itself, a chip at most %.2f times lighter" % (share(soot, HullWorn=0.7), share(chip, HullWorn=0.7, HullMost=0.35)))
     sways = [share(dict(soot, points=(0.5, 0.25, 1.0, k / 200.0)), HullLean=0.5, HullPhase=0.2) for k in range(201)]

@@ -3360,8 +3360,11 @@ def build_air_hull(name="M_AirHull", ink=False):
     to_property(lerp(m, rough, scalar(m, "Roughness", 0.9, -1000, 850), guard, 350, 700), "", unreal.MaterialProperty.MP_ROUGHNESS)
     to_property(lerp(m, scalar(m, "SheenSpec", 0.25, -1000, 950), scalar(m, "Specular", 0.15, -1000, 1050), guard, 350, 950), "", unreal.MaterialProperty.MP_SPECULAR)
     bare = (finish_of, "B")
-    if not ink:  # (fewer chips down to the metal on one less worn)
-        bare = times(m, bare, one_in(m, unreal.MaterialExpressionSaturate, plus(m, worn, 1.0, -300, 1150), -150, 1150), 0, 1100)
+    if not ink:
+        # (fewer chips down to the metal on one less worn: only where wear has lightened her, so that an airscrew's hub or
+        # a gun, bare by nature, stays metal)
+        chipped = one_in(m, unreal.MaterialExpressionSaturate, marked, -600, 1200)
+        bare = times(m, bare, one_in(m, unreal.MaterialExpressionSaturate, plus(m, times(m, worn, chipped, -450, 1150), 1.0, -300, 1150), -150, 1150), 0, 1100)
     metal = lerp(m, bare, 0.0, guard, 350, 1100)
     to_property(metal, "", unreal.MaterialProperty.MP_METALLIC)
 
