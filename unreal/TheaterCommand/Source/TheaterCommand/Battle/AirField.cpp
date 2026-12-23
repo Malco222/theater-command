@@ -1021,8 +1021,8 @@ namespace AirField
 				Ink Tile;
 				for (size_t K = 0; K < Patch.size() && Patch.size() < 400; ++K)
 				{
-					const int PI = static_cast<int>(Patch[K] % Wide), PJ = static_cast<int>(Patch[K] / Wide);
-					if (PI < 1 || PJ < 1 || PI + 1 >= Middle.W || PJ + 1 >= Middle.H) continue;
+					const int CellI = static_cast<int>(Patch[K] % Wide), CellJ = static_cast<int>(Patch[K] / Wide);
+					if (CellI < 1 || CellJ < 1 || CellI + 1 >= Middle.W || CellJ + 1 >= Middle.H) continue;
 					for (const size_t Next : { Patch[K] - 1, Patch[K] + 1, Patch[K] - Wide, Patch[K] + Wide })
 					{
 						if (!Taken[Next] && Roofed(Next))
@@ -1083,9 +1083,9 @@ namespace AirField
 				{
 					for (int DI = -5; DI <= 5; ++DI)
 					{
-						const int PI = TI + DI, PJ = TJ + DJ;
-						if (PI < 0 || PJ < 0 || PI >= Middle.W || PJ >= Middle.H) continue;
-						const size_t At = static_cast<size_t>(PJ) * Wide + static_cast<size_t>(PI);
+						const int CellI = TI + DI, CellJ = TJ + DJ;
+						if (CellI < 0 || CellJ < 0 || CellI >= Middle.W || CellJ >= Middle.H) continue;
+						const size_t At = static_cast<size_t>(CellJ) * Wide + static_cast<size_t>(CellI);
 						++Asked;
 						const bool bLeafy = Heights[At] > 2.6f && !Taken[At] && !Roofed(At);
 						Leafy += bLeafy ? 1 : 0;
