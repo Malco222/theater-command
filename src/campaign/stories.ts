@@ -16,6 +16,7 @@ import { turnToDate } from '../core/ticket';
 import { clamp } from '../core/math';
 import { DESERT, EASTERN, allied, atWar, fortRow, headline, relocate, weather, roomless } from './game';
 import { BOMBERS, bomberName, bondsMonth, countWord, flownMonth, flownWord, keptByName, muster, thePlace, theUnit, type ToursDone } from './bombers';
+import { crewsDown } from './escapelines';
 import { FORT_XP } from './fortrows';
 import { aceSchool, schoolPilots, unitsDecide } from './units';
 import { gainXp, generalOf } from './commanders';
@@ -844,6 +845,8 @@ export function toursWords(unit: string, t: ToursDone): string {
 function bombersFlew(g: Game, f: AirFleet, bombing: boolean, kills: number, at: number, sea: boolean, fallen?: BomberRow[], foe?: string, seen?: BomberShot[], guns?: number): void {
   if (!keptByName(f)) return;
   const struck = muster(g, f, fallen);
+  // (Release 2, escapelines.ts, behind its switch) Some of the player's crews lost over land are hidden by an agent's escape line.
+  if (!sea && struck.length && f.nat === g.human) crewsDown(g, f, struck, at);
   if (!f.bombers) return;
   const mine = f.nat === g.human;
   // An old hand that did not come back is news: the one with the most missions, if it had enough of them.
