@@ -104,8 +104,8 @@ export function silenceMul(g: Game, c: Corps): number {
   return Q.late?.[c.id] === g.turn || quietArmyOf(g, c) ? SILENCE.mul : 1;
 }
 
-/** Whether an attack of the player's falls on an enemy who has lost track of it: 'yes'; 'known' where the enemy has identified too much of it this month; 'fresh' where too much of it went quiet only this month. Null with no quiet corps in it, or too few. */
-export type Surprise = 'yes' | 'known' | 'fresh' | null;
+/** Whether an attack of the player's falls on an enemy who has lost track of it: 'yes'; 'known' where the enemy has identified too much of it this month; 'fresh' where too much of it went quiet only this month; 'few' where too little of it is quiet. Null with no quiet corps in it. */
+export type Surprise = 'yes' | 'known' | 'fresh' | 'few' | null;
 export function surpriseOf(g: Game, attackers: Corps[], defenders: Corps[]): Surprise {
   if (!g.intel?.quiet || !silenceOn(g) || !defenders.length) return null;
   const nats = [...new Set(defenders.map((d) => d.nat))];
@@ -120,7 +120,8 @@ export function surpriseOf(g: Game, attackers: Corps[], defenders: Corps[]): Sur
     if (nats.every((n) => underFog(g, n) && staffKnows(g, n, c).level !== 'exact')) unseen += w;
   }
   const least = all * SILENCE.share;
-  if (!quiet || quiet < least) return null;
+  if (!quiet) return null;
+  if (quiet < least) return 'few';
   return unseen >= least ? 'yes' : ripe >= least ? 'known' : 'fresh';
 }
 
@@ -134,6 +135,7 @@ export function silenceLines(g: Game, attackers: Corps[], surprise: Surprise): T
   if (surprise === 'yes') lines.push({ label: 'Surprise', value: 'The enemy did not see this army coming', effect: `Attack up ${Math.round((SILENCE.surprise - 1) * 100)}%, in this first battle only` });
   if (surprise === 'known') lines.push({ label: 'No surprise', value: 'The enemy has this army on its map: an agent, a photograph or a battle gave it away', effect: 'Nothing gained' });
   if (surprise === 'fresh') lines.push({ label: 'No surprise yet', value: 'This army went quiet only this month, and the enemy still knows where it was', effect: `From next month: attack up ${Math.round((SILENCE.surprise - 1) * 100)}%` });
+  if (surprise === 'few') lines.push({ label: 'No surprise', value: 'Most of this attack is on the air, and the enemy hears it coming', effect: `With at least ${Math.round(SILENCE.share * 100) === 50 ? 'half' : `${Math.round(SILENCE.share * 100)}%`} of it quiet: attack up ${Math.round((SILENCE.surprise - 1) * 100)}%` });
   return lines;
 }
 
