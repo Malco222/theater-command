@@ -264,17 +264,28 @@ export function linesMonth(g: Game, nat: string): void {
 export const lineText = (a?: Agent): string =>
   `Families there hide your airmen shot down near the way of your raids, about one crew or pilot in ${Math.round(1 / (a ? lineTake(a) : ESCAPE.take))}, and have them home in ${ESCAPE.months} months with all they have learned. It costs ${lineCost()} a month, and the police look for it: ${Math.round(ESCAPE.risk * 100)}% more chance each month that the agent is caught, and more for every crew hidden. If the agent is caught, so are they.`;
 
-export interface LineView { agent: number; name: string; reg: number; place: string; open: boolean; risk: number; hidden: { text: string; due: string }[] }
+/** One line of the men a line hides: a crew, or the pilots of one group (`pilots` names it) due home in one month. */
+export interface HiddenView { text: string; due: string; men: number; pilots?: string }
+export interface LineView { agent: number; name: string; reg: number; place: string; open: boolean; risk: number; hidden: HiddenView[] }
 export interface EscapeView { cost: string; text: string; home: [number, number]; taken: [number, number]; lines: LineView[] }
 
 /** The escape lines for the secret service's page: the open ones, and those closed that still have men on their way. */
 export function escapeView(g: Game): EscapeView | null {
   if (!g.human || !escapeOn(g)) return null;
   const E = g.intel.escape, open = linesOf(g), rows: LineView[] = [];
-  const men = (id: number) => hiddenBy(g, id).sort((a, b) => a.due - b.due || (b.row?.[5] ?? 0) - (a.row?.[5] ?? 0) || a.id - b.id).map((h) => ({
-    text: h.kind === 'pilot' ? `A fighter pilot of ${theUnit(h.unit)}` : `${h.name ? `The crew of ${h.name}` : 'A crew'}, ${theUnit(h.unit)}${h.row![5] ? `, ${h.row![5]} ${flownWord(g.human!)}${h.row![5] === 1 ? '' : 's'} flown` : ''}`,
-    due: turnToDate(h.due).label,
-  }));
+  const men = (id: number): HiddenView[] => {
+    const xs = hiddenBy(g, id).sort((a, b) => a.due - b.due || (b.row?.[5] ?? 0) - (a.row?.[5] ?? 0) || a.id - b.id), out: HiddenView[] = [];
+    for (const h of xs) {
+      const due = turnToDate(h.due).label, unit = theUnit(h.unit);
+      // (Pilots have no crew's name to know them by: those of one group due home in one month share a line.)
+      const same = h.kind === 'pilot' ? out.find((x) => x.pilots === unit && x.due === due) : undefined;
+      if (same) { same.men++; same.text = `${countWord(same.men, true)} fighter pilots of ${unit}`; continue; }
+      out.push(h.kind === 'pilot'
+        ? { text: `A fighter pilot of ${unit}`, due, men: 1, pilots: unit }
+        : { text: `${h.name ? `The crew of ${h.name}` : 'A crew'}, ${unit}${h.row![5] ? `, ${h.row![5]} ${flownWord(g.human!)}${h.row![5] === 1 ? '' : 's'} flown` : ''}`, due, men: 1 });
+    }
+    return out;
+  };
   for (const a of open) rows.push({ agent: a.id, name: a.name, reg: a.reg, place: g.regions[a.reg].name, open: true, risk: lineRisk(g, a), hidden: men(a.id) });
   for (const h of hiddenBy(g)) if (!rows.some((x) => x.agent === h.agent)) rows.push({ agent: h.agent, name: h.by, reg: h.reg, place: g.regions[h.reg].name, open: false, risk: 0, hidden: men(h.agent) });
   return { cost: lineCost(), text: lineText(), home: E?.home ?? [0, 0], taken: E?.taken ?? [0, 0], lines: rows };

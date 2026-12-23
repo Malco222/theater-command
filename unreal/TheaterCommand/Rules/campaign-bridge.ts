@@ -6481,7 +6481,7 @@ function spiesPage(s: Game, region: number): Page | null {
   const hushHere = here && silenceOn(s) ? quietView(s, region) : null, hushed = quietList(s), lines = escapeView(s);
   const tally = (n: [number, number]): string => [n[0] ? `${n[0] === 1 ? 'one bomber crew' : `${inWords(n[0])} bomber crews`}` : '', n[1] ? `${n[1] === 1 ? 'one fighter pilot' : `${inWords(n[1])} fighter pilots`}` : ''].filter(Boolean).join(' and ');
   const opsSections: { heading: string; text: string; rows: PageRow[] }[] = [
-      ...(silenceOn(s) ? [{ heading: 'RADIO SILENCE', text: silenceText(), rows: hushed.map((q) => ({
+      ...(silenceOn(s) ? [{ heading: 'RADIO SILENCE', text: `${hushed.length ? '' : 'Pick up an army of yours near the enemy and press RADIO SILENCE. '}${silenceText("A quiet army's")}`, rows: hushed.map((q) => ({
         nat: s.human ?? '', title: `Quiet army ${inOrAt(s.regions[q.reg])}`, lines: [q.text],
         buttons: [{ label: 'BACK ON THE AIR', act: `silence:speak:${q.id}`, ok: up, tip: quietView(s, q.reg)?.tip ?? '' }],
       })) }] : []),
@@ -6490,7 +6490,7 @@ function spiesPage(s: Game, region: number): Page | null {
         text: `${lines.lines.length ? '' : `An agent at work in occupied ground can open one, from its own row below. ${lines.text} `}${tally(lines.home) ? `Home so far: ${tally(lines.home)}.` : ''}${tally(lines.taken) ? `${tally(lines.home) ? ' ' : ''}Never came home: ${tally(lines.taken)}.` : ''}`.trim(),
         rows: lines.lines.map((l) => ({
           nat: s.regions[l.reg].owner, title: l.open ? `Agent ${l.name}'s escape line ${inOrAt(s.regions[l.reg])}` : `Still on their way from ${placeName(l.place)}`,
-          lines: [...(l.open ? [`${lines.cost} a month. It adds ${pct(l.risk)} to the chance that the agent is caught this month.`] : []), ...(l.hidden.length ? l.hidden.slice(0, 6).map((h) => `${h.text}. Home in ${h.due}.`) : ['Nobody is hidden there now.']), ...(l.hidden.length > 6 ? [`And ${inWords(l.hidden.length - 6)} more.`] : [])],
+          lines: [...(l.open ? [`${lines.cost} a month. It adds ${pct(l.risk)} to the chance that the agent is caught this month.`] : []), ...(l.hidden.length ? l.hidden.slice(0, 6).map((h) => `${h.text}. Home in ${h.due}.`) : ['Nobody is hidden there now.']), ...(l.hidden.length > 6 ? [`And ${inWords(l.hidden.slice(6).reduce((n, h) => n + h.men, 0))} more.`] : [])],
           buttons: l.open ? [{ label: 'CLOSE THE ESCAPE LINE', act: `spy:line:${l.agent}`, ok: up, tip: 'Nobody new is hidden and nothing more is paid. The men already on their way still come home.' }] : [],
         })),
       }] : []),

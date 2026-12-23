@@ -13,7 +13,7 @@ import {
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
-import type { Agent, AirFleet, Game } from '../src/campaign/types';
+import type { Agent, AirFleet, Game, HiddenMen } from '../src/campaign/types';
 
 const keep = structuredClone({ escape: ESCAPE, missions: INTEL.missions });
 afterEach(() => { Object.assign(ESCAPE, structuredClone(keep.escape)); Object.assign(INTEL.missions, structuredClone(keep.missions)); });
@@ -279,5 +279,15 @@ describe('home again', () => {
     expect(hiddenBy(g)).toEqual([]);
     expect(g.intel.escape!.home).toEqual([0, 0]);
     expect(news(g).at(-1)).toMatch(/^Our side holds Rotterdam now, but the crew of .* cannot be found\.$/);
+  });
+
+  it('pilots of one group due home together share a line on the page; crews keep their own', () => {
+    const g = opened(), a = plant(g);
+    openLine(g, 'UK', a.id);
+    const man = (id: number, over: Partial<HiddenMen>): HiddenMen => ({ id, agent: a.id, by: a.name, reg: a.reg, fleet: 0, unit: 'No. 9 Group', kind: 'pilot', from: g.turn, due: g.turn + 2, name: '', over: 0, ...over });
+    g.intel.escape ??= { hidden: [], next: 1, home: [0, 0], taken: [0, 0] };
+    g.intel.escape.hidden = [man(901, {}), man(902, {}), man(903, { unit: 'No. 12 Group' }), man(904, { due: g.turn + 1 })];
+    const rows = escapeView(g)!.lines[0].hidden;
+    expect(rows.map((x) => [x.text, x.men])).toEqual([['A fighter pilot of No. 9 Group', 1], ['Two fighter pilots of No. 9 Group', 2], ['A fighter pilot of No. 12 Group', 1]]);
   });
 });

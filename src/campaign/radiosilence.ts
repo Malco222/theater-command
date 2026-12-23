@@ -284,9 +284,9 @@ export interface QuietView {
   tip: string;
 }
 
-/** What going quiet does, for its button. */
-export const silenceText = (): string =>
-  `Its radios go off the air for ${months(SILENCE.months)}, and the enemy loses track of it wherever it marches: only its outposts still show. From next month its first attack takes him by surprise: up ${Math.round((SILENCE.surprise - 1) * 100)}%, less ${Math.round((1 - SILENCE.mul) * 100)}% because orders come by dispatch rider. An enemy agent, a photograph or a battle still gives it away.`;
+/** What going quiet does, for its button, and with `whose` named for a page that has no army in hand. */
+export const silenceText = (whose = 'Its'): string =>
+  `${whose} radios go off the air for ${months(SILENCE.months)}, and the enemy loses track of it wherever it marches: only its outposts still show. From next month its first attack takes him by surprise: up ${Math.round((SILENCE.surprise - 1) * 100)}%, less ${Math.round((1 - SILENCE.mul) * 100)}% because orders come by dispatch rider. An enemy agent, a photograph or a battle still gives it away.`;
 
 /** The state of the army in one province, for its button and its label. */
 export function quietView(g: Game, reg: number): QuietView | null {
