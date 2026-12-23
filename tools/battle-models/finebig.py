@@ -1014,7 +1014,8 @@ def capital(kind, tag, L):
         a1 = [q for q in cut(p1, tx - bay, False)]
         deckhouse(S, f1, Z0, A - Z0, ground=True)
         deckhouse(S, a1, Z0, A - Z0, ground=True)
-        deckhouse(S, rr(tx + bay + .1, tx - bay - .1, -2.0, 2.0, 0), Z0, A - Z0 - .1, ground=True, lip=0)
+        core = L.get("tube_core", 2.0)                          # (half the breadth of the house between the two banks: their breeches come within it on a narrow ship)
+        deckhouse(S, rr(tx + bay + .1, tx - bay - .1, -core, core, 0), Z0, A - Z0 - .1, ground=True, lip=0)
         S.on(tx)
         m.prism(rr(tx + bay, tx - bay, -h1, h1, 0), A - .16, A, "upper", top_paint="deck", bottom=True)
         F0 = Frame(m, (0, 0, 0))

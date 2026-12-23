@@ -320,7 +320,9 @@ def drop_buried(D, M, log):
         n = unit(np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0]))
         shut = np.zeros(len(idx), bool)
         shut[:] = ~torn[M.paint[T[:, 0]]]
-        for w in ((1, 1, 1), (8, 1, 1), (1, 8, 1), (1, 1, 8)):            # (its middle, and well toward each corner)
+        # (its middle, the middles of its edges and well into each corner: a deck's plate that comes a hand's breadth out from
+        # under a wall stays, or she is open to the sea along the wall's foot)
+        for w in ((1, 1, 1), (8, 1, 1), (1, 8, 1), (1, 1, 8), (12, 12, 1), (1, 12, 12), (12, 1, 12), (60, 1, 1), (1, 60, 1), (1, 1, 60)):
             at = np.flatnonzero(shut)
             if not len(at):
                 break
