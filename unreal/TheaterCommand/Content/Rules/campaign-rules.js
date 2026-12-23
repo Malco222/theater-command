@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1d077507b 2026-12-23. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of e3c9a326f 2026-12-23. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -110217,18 +110217,43 @@
     constructor(boxes, at4) {
       __publicField(this, "boxes", boxes);
       __publicField(this, "at", at4);
+      /** The wrecks and those at a halt, numbered on from the last house, and the squares they stand in. */
+      __publicField(this, "wrecks", []);
+      __publicField(this, "wreckAt", /* @__PURE__ */ new Map());
     }
-    /** The first house a straight run comes to, r metres of room either side of it; -1 for none. One he stands in already (put out of it by Drill.clearOf) is no matter. */
-    first(x0, y0, x1, y1, r) {
+    /**
+     * The wrecks on the field and the vehicles at a halt, as they stand now. A vehicle goes round one in the open by herself
+     * (Drill.steer); one that stands on a house's corner is a part of the house for her, or she would nose in between the two
+     * and stand there. Given each step.
+     */
+    hulks(list7) {
+      const was = this.wrecks;
+      if (list7.length === was.length && list7.every((b, i) => b.x === was[i].x && b.y === was[i].y)) return;
+      this.wrecks = list7;
+      this.wreckAt.clear();
+      list7.forEach((b, i) => {
+        const R3 = Math.hypot(b.hl, b.hd) + 3;
+        for (let gx = Math.floor((b.x - R3) / BOX_CELL); gx <= Math.floor((b.x + R3) / BOX_CELL); gx++)
+          for (let gy = Math.floor((b.y - R3) / BOX_CELL); gy <= Math.floor((b.y + R3) / BOX_CELL); gy++) {
+            const k = boxKey(gx * BOX_CELL, gy * BOX_CELL), l = this.wreckAt.get(k);
+            if (l) l.push(this.boxes.length + i);
+            else this.wreckAt.set(k, [this.boxes.length + i]);
+          }
+      });
+    }
+    box(j) {
+      return j < this.boxes.length ? this.boxes[j] : this.wrecks[j - this.boxes.length];
+    }
+    /** The first house a straight run comes to, r metres of room either side of it; -1 for none. One he stands in already (put out of it by Drill.clearOf) is no matter. 'hulks': or the first wreck. */
+    first(x0, y0, x1, y1, r, hulks = false) {
       const dx = x1 - x0, dy = y1 - y0, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / (BOX_CELL / 2)));
       let best = -1, bt = 1, last = -1;
       for (let i = 0; i <= n; i++) {
         const key9 = boxKey(x0 + dx * i / n, y0 + dy * i / n);
         if (key9 === last) continue;
         last = key9;
-        const l = this.at.get(key9);
-        if (l) for (const j of l) {
-          const b = this.boxes[j];
+        for (const l of hulks ? [this.at.get(key9), this.wreckAt.get(key9)] : [this.at.get(key9)]) if (l) for (const j of l) {
+          const b = this.box(j);
           if (b.wall || j === best) continue;
           const ax = x0 - b.x, ay = y0 - b.y, u = ax * b.c + ay * b.s, v = -ax * b.s + ay * b.c, U = b.hl + r, V = b.hd + r;
           if (Math.abs(u) < U && Math.abs(v) < V) continue;
@@ -110294,12 +110319,12 @@
     }
     /** Corner c of a house, e metres out from its walls (0 to 3, against the clock). */
     corner(b, c, e) {
-      const q = this.boxes[b], u = (c === 0 || c === 3 ? 1 : -1) * (q.hl + e), v = (c < 2 ? 1 : -1) * (q.hd + e);
+      const q = this.box(b), u = (c === 0 || c === 3 ? 1 : -1) * (q.hl + e), v = (c < 2 ? 1 : -1) * (q.hd + e);
       return [q.x + u * q.c - v * q.s, q.y + u * q.s + v * q.c];
     }
     /** The corner he passes a house by from (x, y), keeping it on his left (side 1) or his right: the outermost one he sees on that side. */
     outer(b, side6, x, y, e) {
-      const q = this.boxes[b], dx = q.x - x, dy = q.y - y;
+      const q = this.box(b), dx = q.x - x, dy = q.y - y;
       let best = 0, most = -Infinity;
       for (let c = 0; c < 4; c++) {
         const [cx, cy] = this.corner(b, c, e), ex = cx - x, ey = cy - y, a = -side6 * Math.atan2(dx * ey - dy * ex, dx * ex + dy * ey);
@@ -110313,7 +110338,7 @@
     /** Round house b and those that stand in the way to its corner c: the first house and corner he can walk straight to. */
     open(b, c, side6, x, y, g2) {
       for (let k = 0; k < 5; k++) {
-        const [cx, cy] = this.corner(b, c, g2.r + g2.gap), q = this.first(x, y, cx, cy, g2.r);
+        const [cx, cy] = this.corner(b, c, g2.r + g2.gap), q = this.first(x, y, cx, cy, g2.r, g2.hulks);
         if (q < 0) break;
         const o = this.outer(q, side6, x, y, g2.r + g2.gap);
         if (q === b && o === c) break;
@@ -110322,24 +110347,52 @@
       }
       return [b, c];
     }
-    /** The corners from (x, y) round house 'hit' on one hand till (tx, ty) lies clear ahead, and how long that way is; undefined where it leads back to where it began, or into ground he keeps off (bad). */
-    way(hit, side6, x, y, tx, ty, g2, bad) {
+    /** The corners from (x, y) round house 'hit' on one hand till (tx, ty) lies clear ahead, and how long that way is; undefined where it leads back to where it began, or into ground he keeps off (bad). 'on': at a corner from which another house stands before his place, on to that one (else round and round the first). */
+    way(hit, side6, x, y, tx, ty, g2, bad, on2 = false) {
       const e = g2.r + g2.gap, d0 = Math.hypot(tx - x, ty - y), look = Math.max(8, g2.look), pts = [];
       let b = hit, c = this.outer(hit, side6, x, y, e), px = x, py = y, len = 0;
       for (let n = 0; n < CORNERS; n++) {
         [b, c] = this.open(b, c, side6, px, py, g2);
         const [cx, cy] = this.corner(b, c, e);
-        if (bad?.(cx, cy) || pts.length > 2 && pts.some((q) => Math.hypot(q[0] - cx, q[1] - cy) < 0.1)) return void 0;
+        if (bad?.(cx, cy) || pts.length > 2 && pts.some((q2) => Math.hypot(q2[0] - cx, q2[1] - cy) < 0.1)) return void 0;
         len += Math.hypot(cx - px, cy - py);
         px = cx;
         py = cy;
         pts.push([cx, cy]);
         if (len > g2.far + 3 * d0) return void 0;
         const d = Math.hypot(tx - px, ty - py), k = Math.min(1, look / Math.max(d, 1e-6));
-        if (this.first(px, py, px + (tx - px) * k, py + (ty - py) * k, g2.r) < 0 && (d < d0 - 0.3 || d < 60 && this.first(px, py, tx, ty, g2.r) < 0)) return { pts, len: len + d };
-        c = (c + side6 + 4) % 4;
+        const q = this.first(px, py, px + (tx - px) * k, py + (ty - py) * k, g2.r, g2.hulks);
+        if (q < 0 && (d < d0 - 0.3 || d < 60 && this.first(px, py, tx, ty, g2.r) < 0)) return this.taut(pts, x, y, tx, ty, g2, bad);
+        if ((on2 || q >= this.boxes.length) && q >= 0 && q !== b) {
+          b = q;
+          c = this.outer(q, side6, px, py, e);
+        } else c = (c + side6 + 4) % 4;
       }
       return void 0;
+    }
+    /** Whether a straight run comes to a house, r metres of room either side of it. */
+    meets(x0, y0, x1, y1, r) {
+      return this.first(x0, y0, x1, y1, r) >= 0;
+    }
+    /** The way by those corners pulled straight, past each he need not touch (all along the inside of a yard, say), and its length. */
+    taut(way, x, y, tx, ty, g2, bad) {
+      const pts = [];
+      let ax = x, ay = y, len = 0;
+      way.forEach((p, i) => {
+        if (i < way.length - 1 && this.sees(ax, ay, way[i + 1][0], way[i + 1][1], g2, bad)) return;
+        len += Math.hypot(p[0] - ax, p[1] - ay);
+        [ax, ay] = p;
+        pts.push(p);
+      });
+      return { pts, len: len + Math.hypot(tx - ax, ty - ay) };
+    }
+    /** Whether a straight line lies clear of every house (and wreck), and over no ground he keeps off. */
+    sees(x0, y0, x1, y1, g2, bad) {
+      if (this.first(x0, y0, x1, y1, g2.r, g2.hulks) >= 0) return false;
+      if (bad) {
+        for (let n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 4), i = 1; i < n; i++) if (bad(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n)) return false;
+      }
+      return true;
     }
     /**
      * Where he makes for next on his way from (x, y) to (tx, ty): null, straight there, or the corner of a house; his own
@@ -110353,11 +110406,11 @@
       }
       const ahead2 = () => {
         const k = Math.min(1, g2.look / d);
-        return this.first(x, y, x + dx * k, y + dy * k, g2.r);
+        return this.first(x, y, x + dx * k, y + dy * k, g2.r, g2.hulks && !!T2);
       };
       let hit = -1;
       if (T2) {
-        const moved = Math.hypot(T2.to[0] - tx, T2.to[1] - ty) > AGAIN;
+        const moved = Math.hypot(T2.to[0] - tx, T2.to[1] - ty) > (T2.pts.length ? Math.max(AGAIN, d / 4) : AGAIN);
         if (!T2.pts.length && !moved) return [x, y];
         let on2 = T2.n++ % 5 === 0;
         while (T2.pts.length && Math.hypot(T2.pts[0][0] - x, T2.pts[0][1] - y) < g2.reach) {
@@ -110370,7 +110423,8 @@
           who.turn = void 0;
           return null;
         }
-        if (T2.pts.length && !moved && this.first(x, y, T2.pts[0][0], T2.pts[0][1], g2.r) < 0) return T2.pts[0];
+        while (T2.pts.length > 1 && this.sees(x, y, T2.pts[1][0], T2.pts[1][1], g2, bad)) T2.pts.shift();
+        if (T2.pts.length && !moved && this.first(x, y, T2.pts[0][0], T2.pts[0][1], g2.r, g2.hulks) < 0) return T2.pts[0];
       } else hit = ahead2();
       if (hit < 0) {
         who.turn = void 0;
@@ -110378,7 +110432,7 @@
       }
       let best, side6 = 1, least = Infinity;
       for (const q of [1, -1]) {
-        const w = this.way(hit, q, x, y, tx, ty, g2, bad), len = w ? w.len * (T2?.side === q ? 0.8 : 1) : Infinity;
+        const w = this.way(hit, q, x, y, tx, ty, g2, bad) ?? this.way(hit, q, x, y, tx, ty, g2, bad, true), len = w ? w.len * (T2?.side === q ? 0.8 : 1) : Infinity;
         if (w && len < least) {
           best = w;
           least = len;
@@ -110594,9 +110648,9 @@
   var DOOM_SNAP = 3;
   var CLEAR = {
     man: { r: 0.45, gap: 0.25, look: 6, reach: 0.5, far: 40 },
-    lorry: { r: 1.6, gap: 0.8, look: 16, reach: 2.5, far: Infinity },
-    gun: { r: 1.3, gap: 0.8, look: 12, reach: 2.5, far: Infinity },
-    tank: { r: 1.9, gap: 0.8, look: 16, reach: 2.5, far: Infinity },
+    lorry: { r: 1.6, gap: 0.8, look: 16, reach: 2.5, far: Infinity, hulks: true },
+    gun: { r: 1.3, gap: 0.8, look: 12, reach: 2.5, far: Infinity, hulks: true },
+    tank: { r: 1.9, gap: 0.8, look: 16, reach: 2.5, far: Infinity, hulks: true },
     // (one who runs for his life or leaves the field: whatever the way round)
     gone: { r: 0.45, gap: 0.25, look: 6, reach: 0.5, far: Infinity }
   };
@@ -111442,6 +111496,7 @@
       while (old < this.shots.length && this.shots[old].t < t - DR.rounds.keep) old++;
       if (old) this.shots.splice(0, old);
       this.hullGrid = this.hullsNow();
+      if (this.houses && this.hullGrid) this.houses.hulks(this.hulksNow(this.hullGrid));
       if (this.ford) this.deckBook();
       this.footGrid = b.escort && this.hullGrid ? this.footNow() : null;
       for (let i = this.bursts.length - 1; i >= 0; i--) if (this.bursts[i][2] <= t + 1e-6) {
@@ -112281,6 +112336,19 @@
       }
       return i > 1 ? g2 : null;
     }
+    /** A wreck, or a vehicle that has halted for good or ill: not one on the move, nor one in the line before a bridge. */
+    static rests(h) {
+      return h.fixed || h.m.v === 0 && !h.m.lined && !h.m.deck && !MOVING.has(h.m.pose);
+    }
+    /** The wrecks and the vehicles at a halt as boxes, for the way round a house (Houses.hulks). */
+    hulksNow(g2) {
+      const out = [];
+      for (const l of g2.values()) for (const h of l) if (_Drill.rests(h)) {
+        const f = this.hullFace(h.m);
+        out.push({ x: h.m.x, y: h.m.y, c: Math.sin(f), s: Math.cos(f), hl: h.l, hd: h.w, wall: false });
+      }
+      return out;
+    }
     /** The men on their feet (footGrid), as clearOfVehicles moves them out of a vehicle's way. */
     footNow() {
       const g2 = /* @__PURE__ */ new Map();
@@ -112336,7 +112404,7 @@
         const f = this.hullFace(om), fs = Math.sin(f), fc = Math.cos(f);
         const ra = Math.abs(fs * ux + fc * uy) * o.l + Math.abs(fc * ux - fs * uy) * o.w, rc = Math.abs(fs * px + fc * py) * o.l + Math.abs(fc * px - fs * py) * o.w;
         if (along - ra > look) continue;
-        const room2 = hw + rc + H.clear;
+        const room2 = hw + rc + (m.turn?.pts.length && _Drill.rests(o) ? -0.1 : H.clear);
         if (Math.abs(across) >= room2) continue;
         const goes = !o.fixed && (om.went ?? 0) > Math.max(0.5, 0.8 * m.v) && Math.cos(wrap((om.pose === "reverse" ? om.face + Math.PI : om.face) - way)) > 0.7;
         const leaves = !o.fixed && !m.lined && !om.lined && !D4 && !om.deck && om.v > 0 && MOVING.has(om.pose) && Math.hypot(om.spot[0] - om.x, om.spot[1] - om.y) > H.leaves;
@@ -112433,7 +112501,7 @@
         }
         pushed.set(m, was + d0 * k);
         m.x = clamp12(m.x + dx, 1, f.w - 1);
-        m.y = this.trunks && m.lv !== void 0 || m.y < 0 || m.y > f.h ? m.y + dy : clamp12(m.y + dy, 1, f.h - 1);
+        m.y = m.lv !== void 0 || m.y < 0 || m.y > f.h ? m.y + dy : clamp12(m.y + dy, 1, f.h - 1);
         const ddx = m.x - x0, ddy = m.y - y0;
         if (m.v === 0 || !MOVING.has(m.pose)) m.spot = [m.x, m.y];
         if (m.role === "lorry" && h.sq.veh.includes(m)) {
@@ -117646,12 +117714,16 @@
         }
         const gaps = this.b.gates.length > 0 || this.b.lanes.length > 0;
         let gap = MOVING.has(m.pose) && (veh ? gaps || this.wet : gaps) ? this.via(sq, m) : null;
+        let corner = !!gap && !m.deck && !m.lined && !!m.legs?.length && m.legs[0].k === void 0 && gap[0] === m.legs[0].x && gap[1] === m.legs[0].y;
         if (this.houses && m.v > 0 && MOVING.has(m.pose) && !m.deck && m.pose !== "mounted") {
           const p = this.roundTo(m, (gap ?? m.spot)[0], (gap ?? m.spot)[1], sq.phase === "flee");
           if (p && p[0] === m.x && p[1] === m.y) {
             m.spot = p;
             gap = null;
-          } else gap = p ?? gap;
+          } else if (p) {
+            gap = p;
+            corner = true;
+          }
         }
         const bend = veh && this.trunks && !m.deck && m.v > 0 && MOVING.has(m.pose) && !(m.role === "lorry" && sq.hop !== void 0) ? this.wind(sq, m, gap ?? m.spot) : null, via = bend ?? gap;
         const dx = (via ? via[0] : m.spot[0]) - m.x, dy = (via ? via[1] : m.spot[1]) - m.y, d = Math.hypot(dx, dy);
@@ -117661,7 +117733,7 @@
           if (d > 0.3) {
             let way = Math.atan2(dx, dy);
             if (veh && this.hullGrid) {
-              const st = this.steer(sq, m, way, d, !bend);
+              const st = this.steer(sq, m, way, d, !bend && !corner);
               if (st.way !== way) sw = way = st.way;
               cap24 = st.cap;
               stop = st.stop;
@@ -117981,12 +118053,14 @@
           } else w = m.wind = void 0;
         }
       }
+      const shut = (p) => this.houses?.meets(m.x, m.y, p[0], p[1], girthOf(m).r) === true;
+      if (w && shut(w.pts[0])) w = m.wind = void 0;
       if (!w) {
         const e = end2();
         if (T2.leg(m.x, m.y, e[0], e[1], half, lim)) return null;
         const found2 = this.windFrom(m, e, half, lim);
         if (!found2) return null;
-        w = m.wind = { ...found2, to: [to[0], to[1]] };
+        w = m.wind = shut(found2.pts[0]) && !shut(to) ? { pts: [[to[0], to[1]]], thru: /* @__PURE__ */ new Set(), to: [to[0], to[1]] } : { ...found2, to: [to[0], to[1]] };
       }
       return w.pts[0];
     }
