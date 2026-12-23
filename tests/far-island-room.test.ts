@@ -630,7 +630,9 @@ describe('one body', () => {
       // handed to the balance sweep, whose own commit reads it through `fits` and brings its own test. Owed before ON:
       // the design director, 00:20Z, 27 November 2026, D6, "before ON it must be one reading".)
       if (f.endsWith('/campaign/orderworth.ts')) continue;
-      if (/\broomAt\b/.test(src)) bad.push(`${f}: roomAt`);
+      // (A land battle's `roomAt`, sim.ts, is the ground a gun team needs to stand on: its files know no islands.)
+      const field = /\/battle\/land\//.test(f) && !/\/islands'/.test(src);
+      if (!field && /\broomAt\b/.test(src)) bad.push(`${f}: roomAt`);
       if (/islandOf\([^)]*\)\??\.room\b/.test(src)) bad.push(`${f}: islandOf(...).room`);
       // A count of corps (`.length`) compared with STACK is a room check by a path of its own, unless it is the
       // record's hand at stops 1 and 2 (marked so on its line) or the size of a landing (navy.ts, not a room).
