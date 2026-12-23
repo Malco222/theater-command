@@ -126,7 +126,7 @@ namespace
 	}
 
 	/** A dressed level as a mesh, in the set's army's colours. */
-	UStaticMesh* ClothMesh(UObject* Owner, const LandMen::Crowd& Men, int32 Set, const LandMen::ClothLevel& From, bool bFar, UMaterialInterface* Ink, double U)
+	UStaticMesh* ClothMesh(UObject* Owner, const LandMen::Crowd& Men, int32 Set, const LandMen::ClothLevel& From, bool bFar, bool bThrown, UMaterialInterface* Ink, double U)
 	{
 		const size_t Count = static_cast<size_t>(FMath::Max(0, From.Points));
 		if (Count == 0 || From.At.size() != Count * 3 || From.Facing.size() != Count * 3)
@@ -172,8 +172,9 @@ namespace
 		UStaticMesh* Mesh = MeshOf(Owner, S, Ink, U);
 		if (Mesh)
 		{
-			// (the card culls an instance by the mesh's bounds, which are his at rest: grown to hold him lying and reaching)
-			const FVector Over(U * 1.8, U * 1.8, U * 0.8);
+			// (the card culls an instance by the mesh's bounds, which are his at rest: grown to hold him lying and reaching,
+			// or thrown by a shell, his limb farther)
+			const FVector Over = bThrown ? FVector(U * 8.0, U * 8.0, U * 4.0) : FVector(U * 1.8, U * 1.8, U * 0.8);
 			Mesh->SetPositiveBoundsExtension(Over);
 			Mesh->SetNegativeBoundsExtension(Over);
 			Mesh->CalculateExtendedBounds();
@@ -337,7 +338,7 @@ bool FLandCloth::Grow(const LandMen::Crowd& Men, bool bAgain)
 		const int32 Finish = Men.Dressed(Man) ? Men.ClothOf(Man).Finish : -1;
 		if (Finish >= 0)
 		{
-			MakeHat(Men, Men.ClothSet(Man), Finish);
+			MakeHat(Men, Men.ClothHeadSet(Men.ClothSet(Man)), Finish);
 		}
 	}
 	GrownTo = Men.Count();
@@ -357,11 +358,12 @@ bool FLandCloth::MakeSet(const LandMen::Crowd& Men, int32 Set)
 	{
 		return false;
 	}
+	const bool bThrown = !Cloth->Limbs.empty();
 	for (int32 Level = 0; Level < Sizes; ++Level)
 	{
 		const bool bFar = Level == Farthest;
 		UMaterialInstanceDynamic* PartInk = InkFor(*Cloth, Level);
-		UStaticMesh* Mesh = PartInk ? ClothMesh(Owner.Get(), Men, Set, Cloth->Body[Level], bFar, PartInk, U) : nullptr;
+		UStaticMesh* Mesh = PartInk ? ClothMesh(Owner.Get(), Men, Set, Cloth->Body[Level], bFar, bThrown, PartInk, U) : nullptr;
 		if (!Mesh)
 		{
 			return false;
@@ -374,7 +376,7 @@ bool FLandCloth::MakeSet(const LandMen::Crowd& Men, int32 Set)
 		}
 		for (size_t Face = 0; Face < Cloth->Heads[Level].size(); ++Face)
 		{
-			UStaticMesh* HeadMesh = ClothMesh(Owner.Get(), Men, Set, Cloth->Heads[Level][Face], bFar, PartInk, U);
+			UStaticMesh* HeadMesh = ClothMesh(Owner.Get(), Men, Set, Cloth->Heads[Level][Face], bFar, bThrown, PartInk, U);
 			if (!HeadMesh)
 			{
 				return false;
@@ -520,8 +522,11 @@ bool FLandCloth::Place(const LandMen::Crowd& Men, int32 Man, const FTransform& A
 	const bool bNumbers = FMemory::Memcmp(M.Data, Now, sizeof(Now)) != 0;
 	FMemory::Memcpy(M.Data, Now, sizeof(Now));
 	Put(Man, Body, *Part, At, bNumbers);
-	const int32 Faces = static_cast<int32>(Cloth->Heads[Level].size());
-	const int32* Face = Faces > 0 ? PartOf.Find(PartId(Set, Head, FMath::Clamp(Who.Face, 0, Faces - 1), Level, true)) : nullptr;
+	// (a gore twin's men keep their own file's heads and helmets)
+	const int32 HeadSet = Men.ClothHeadSet(Set);
+	const LandMen::Soldier* HeadFile = Men.ClothSetFile(HeadSet);
+	const int32 Faces = HeadFile && HeadFile->Dressed ? static_cast<int32>(HeadFile->Dressed->Heads[Level].size()) : 0;
+	const int32* Face = Faces > 0 ? PartOf.Find(PartId(HeadSet, Head, FMath::Clamp(Who.Face, 0, Faces - 1), Level, true)) : nullptr;
 	if (Face && *Face >= 0)
 	{
 		Put(Man, Head, *Face, At, bNumbers);
@@ -530,7 +535,7 @@ bool FLandCloth::Place(const LandMen::Crowd& Men, int32 Man, const FTransform& A
 	{
 		Drop(Man, Head);
 	}
-	const int32* Worn = Who.Finish >= 0 && Cloth->Head >= 0 && Cloth->Head < BoneCount ? PartOf.Find(PartId(Set, Hat, Who.Finish, Level, bDark)) : nullptr;
+	const int32* Worn = Who.Finish >= 0 && Cloth->Head >= 0 && Cloth->Head < BoneCount ? PartOf.Find(PartId(HeadSet, Hat, Who.Finish, Level, bDark)) : nullptr;
 	if (Worn && *Worn >= 0)
 	{
 		// (a helmet is stiff: his head's turn as he is shown now, his build as one size, its middle where his head carries it)

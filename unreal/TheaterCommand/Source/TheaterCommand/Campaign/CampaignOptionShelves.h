@@ -128,6 +128,46 @@ namespace OptionShelves
 		return List[FMath::Clamp(Index, 0, Num - 1)];
 	}
 
+	/**
+	 * (Release 2, tc.UI.OptionBrief; the Mac's pictures of 23 December 2026: under a heading the page showed four switch
+	 * cards, each a wall of ten to thirteen lines of small type, and a plate "8 MORE" for a shelf of twelve.) What a
+	 * switch's card says of it at a glance: the beginning of its words, kept to one line of the card's typewriter face,
+	 * Room letters at most. Its first sentence whole where that has the room; else the words that fit, and three full
+	 * stops. The words in full are the card's tip, read by resting the pointer on it.
+	 */
+	inline FString Brief(const FString& Blurb, int32 Room)
+	{
+		const int32 Whole = Blurb.Len();
+		int32 Ends = Whole; // (the first sentence: to its full stop, where a space or the end follows)
+		for (int32 Spot = 0; Spot < Whole; ++Spot)
+		{
+			if (Blurb[Spot] == TEXT('.') && (Spot + 1 == Whole || Blurb[Spot + 1] == TEXT(' ')))
+			{
+				Ends = Spot + 1;
+				break;
+			}
+		}
+		if (Ends <= Room || Room < 8)
+		{
+			return Blurb.Left(Ends);
+		}
+		// Too long for the line: cut after the last whole word that leaves room for the three full stops.
+		int32 Cut = Room - 3;
+		for (int32 Spot = Cut; Spot > 0; --Spot)
+		{
+			if (Blurb[Spot] == TEXT(' '))
+			{
+				Cut = Spot;
+				break;
+			}
+		}
+		while (Cut > 1 && (Blurb[Cut - 1] == TEXT(' ') || Blurb[Cut - 1] == TEXT(',') || Blurb[Cut - 1] == TEXT(';') || Blurb[Cut - 1] == TEXT(':')))
+		{
+			--Cut;
+		}
+		return Blurb.Left(Cut) + TEXT("...");
+	}
+
 	/** The shelf of that key, or INDEX_NONE. */
 	inline int32 Find(const FString& Key)
 	{

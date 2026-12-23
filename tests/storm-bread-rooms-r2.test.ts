@@ -163,17 +163,17 @@ describe('BREAD TRAINS', () => {
     expect(TC.act('breadrule:on').view.pages.map((p: any) => p.id)).toContain('bread');
     const page = TC.page('bread'), hungry = section(page, /HUNGRY NEUTRALS/), row = hungry.rows.find((r: any) => r.buttons[0].label === 'SEND BREAD' && r.buttons[0].ok);
     expect(row.lines[0]).toMatch(/^Without the food it buys abroad it goes \d+% short\. Its people lean to /);
-    expect(row.lines[1]).toMatch(/^Bread costs [\d.]+ suppl(y|ies) a month, by (sea|rail), and wins its people over by about [\d.]+ points a month\./);
+    expect(row.lines[1]).toMatch(/^Bread costs [\d.]+ suppl(y|ies) a month, by (sea|land), and wins its people over by about [\d.]+ points a month\./);
     // (Those that can be fed stand before those that can't.)
     const can = hungry.rows.map((x: any) => x.buttons[0].ok);
     expect(can).toEqual([...can].sort((a, b) => Number(b) - Number(a)));
     const r = TC.act(row.buttons[0].act);
-    expect(r).toMatchObject({ ok: true, note: expect.stringMatching(/^Bread trains go to .* every month, for .*\. The first arrives as this month ends\.$/) });
+    expect(r).toMatchObject({ ok: true, note: expect.stringMatching(/^Bread (ships|trains) go to .* every month, for .*\. The first arrives as this month ends\.$/) });
     const fed = section(TC.page('bread'), /HUNGRY NEUTRALS/).rows.find((x: any) => x.title === row.title);
-    expect(fed.buttons[0].label).toBe('STOP THE TRAINS');
+    expect(fed.buttons[0].label).toBe('STOP THE BREAD');
     expect(fed.lines[1]).toMatch(/^You feed it for/);
     expect(TC.page('bread').headline).toMatch(/^You send bread to /);
-    expect(TC.act(fed.buttons[0].act).note).toMatch(/^Your bread trains to .* stop\.$/);
+    expect(TC.act(fed.buttons[0].act).note).toMatch(/^Your bread for .* stops\.$/);
     expect(now().bread).toBeUndefined();
   });
   it('feeds an angry province from the room, THE OCCUPIED LAND and the province\'s own card alike', () => {
@@ -185,7 +185,7 @@ describe('BREAD TRAINS', () => {
     for (const door of doors) {
       const act = door();
       expect(TC.act(act).ok).toBe(true);
-      expect(JSON.stringify(TC.page('occupied'))).toMatch(/Your bread trains feed it, for/);
+      expect(JSON.stringify(TC.page('occupied'))).toMatch(/Your bread feeds it, for/);
       expect(TC.act(`bread:stop:land:${reg}`).ok).toBe(true);
     }
     const job = TC.province(reg).jobs.find((j: any) => j.key === 'bread');

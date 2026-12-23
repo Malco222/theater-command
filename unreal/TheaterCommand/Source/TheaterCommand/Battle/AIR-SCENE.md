@@ -3034,8 +3034,25 @@ with what they send (nothing of it is in any recording today, so every golden st
    washer bolted on, and the disc as a sticker over a star. Now the bared metal is a flake, wide to one side, dark where
    it is bent in; the soot dark, ragged and close about it; the hole ragged; no two alike (`LayStrike`; 192 triangles a
    round as before, a shell's 452 now 668).
-   `-TheaterAirGlassLook=veil,face,rim,glint` (0.16,0.08,0.85,1) for stills. Material: TC_REBUILD=M_AirGlass
-   Tools/build_content.sh; missing or older, said once, painted glass kept.
+   Glass from afar (23 December 2026, for the update of that night; Brian's Mac the same day, a burning Lancaster
+   from 45 m against a bright sky: her greenhouse and her mid-upper turret cages of bare wire). Close up a pane is seen
+   by what is behind it, her men and her walls. From 45 m those are a few dots, a dome standing clear of her back has
+   only sky behind it, four fifths of that came through, and nothing of the glass was left but its frames, the far
+   side's lined ones with them. Now a pane's tint grows with its distance from the eye, by the pixel's depth in the
+   material: `Tune::Veil` (0.16) within 12 m, evenly more to `Tune::Far` (0.80) at 60 m and beyond
+   (`AirGlass::VeilFromM`, `VeilPerM`; M_AirGlass's "GlassVeilFar", "GlassVeilFromM", "GlassVeilPerM"). Looked at
+   squarely it takes 0.23 of what is behind it at 8 m and at 12 as before, 0.37 at 24 m, 0.63 at 45 m, 0.82 from 60 m:
+   dark smoked glass in its frames, near the painted glass her far shape takes over with at 300 m, so that change is
+   smaller too. Tried on her by the same sums from the Mac picture's place (a test drawing, not the game): 0.70 from
+   90 m still a cage, 0.85 from 45 m as good as painted. The new B-17's panes and the painted aircraft's are on the same
+   material and take it with their defaults. The material's edition stays 1: one built before this has no
+   "GlassVeilFar", is the same glass at any distance as it was, and the log says so once ("was built before its tint
+   from afar"); so the Mac build needs TC_REBUILD=M_AirGlass for it, and loses nothing without. Far set to the veil
+   (`-TheaterAirGlassLook=,,,,0.16`): as before. Unreal-only: four lines of AirBattle.cpp, the nodes in
+   build_content.py. Look for: a Lancaster or a B-17 from 40 to 60 m against the sky, her canopy and turrets dark glass
+   in frames, no sky between the bars; from 8 m her crew as clear as on 23 December. air_glass_test G3, G4, G5.
+   `-TheaterAirGlassLook=veil,face,rim,glint,far` (0.16,0.08,0.85,1,0.80) for stills. Material: TC_REBUILD=M_AirGlass
+   Tools/build_content.sh; missing or of another edition, said once, painted glass kept.
    Tests: air_glass_test (every aircraft file, the look, the source), air_glass_material.py (the material's nodes against
    AirGlass::Look). Unreal-only: AirBattle.cpp and .h, AirBattleState.h, LandLive.cpp, Release2Ship.cpp, build_content.py.
    Look for: the bombardier in a clear nose, two pilots behind their windows, no sky through a hull, the glass still there.
@@ -3694,6 +3711,35 @@ with what they send (nothing of it is in any recording today, so every golden st
    the silver Mustang and a Fw 190 beside the new B-17 (do they belong to the same war), the stains running back
    from the exhausts, the star no cleaner than the skin round it, no glint off a stained panel; then the same at
    `-TheaterAirPlaneGritLook=1,0.6` and `1,1.4` to choose the film's weight; frame times as before.
+129. **Old smoke the eye rides over** (release 2, 23 December 2026; no row and no engine call: one key of
+   `Content/Effects/battle-fx.json`, read by the effects kit as the battle opens). On Brian's Mac of 23 December the smoke
+   under a burning Lancaster ridden from 45 m read as two flat translucent boards with ruled edges, and a B-17's band of
+   smoke had a ruler-straight upper edge. It is not her own smoke, which paints as billows from there. It is the OLD smoke
+   of aircraft burning ahead in the stream: after `thin_after_s` a trail keeps one piece in six, each then some 50 m long and
+   up to 10 m to a side, laid flat to the screen; the eye that rides over or through one sees a huge flat wedge. The
+   distance rule of 22 November (`game.trail_near_eye_fade_m`, `_looms`, `_least_m`) only takes away what is within 38 m,
+   so the wedge stood at 40 to 150 m.
+   The rule: `game.trail_near_eye_wide` [0.06, 0.22] fades a trail by how wide it LOOMS (half its width over its distance
+   from the eye), at any distance: all of it under 0.06, none of it from 0.22, each end of a strip by its own. It is the
+   distance rule's own fade (`Battle::TrailNearK`), by width in the picture. It only ever takes away: no strip is moved or
+   reshaped, no end is denser than before, and an end that looms under 0.06 is laid to the byte as before. Without the
+   key there is no such rule and every frame is as it was (to leave it out of a build, delete the key). It applies where
+   the distance rule does: aircraft trails, contrails and gun smoke smears; never a light, a flash, or a ship's funnel plume.
+   Measured by the kit's own test (`Tools/fx_air_ten`, part G; the eye 16 m over and 10 m aside of the line a bomber burning
+   600 m ahead flew): the smoke within 150 m covers 0.32 of the picture without the rule and 0.10 with it (overlaps counted
+   again, each triangle by how dense it is). A bomber burning 1.3 km ahead: 0.15 and 0.08. Plain smoke, a narrow trail:
+   0.08 and 0.07. The ridden bomber keeps her own smoke (96% of every corner laid, the rest where it passes the eye; her
+   picture from 45 m is the same to the pixel) and so does the 60 m rear quarter shot (97%); from 300 m abeam the frame is
+   the same to the byte.
+   What it does not do: a wide old trail seen along its length from further off is still a flat wedge, only fainter near
+   the eye; rounder old smoke needs the pieces themselves to billow, which is not this. Tried and dropped the same day:
+   also narrowing a strip's dense core where it looms (a thin dark line ran down the middle of the piece nearest the eye,
+   whose middle point keeps the piece's own density while its far end has none); 0.08 to 0.3 (too little); 0.05 to 0.16
+   (it thinned the ridden bomber's own smoke).
+   Tests: `bash Tools/fx_air_ten/run.sh` (g++ and clang++, the same numbers from both); the six other tools that build the
+   kit pass unchanged (air_show's ship flak test, fx_lamps, air_ground, convoy_looks, sea_show, sea_waves). Look for, on
+   the Mac: a burning bomber ridden inside a bomber stream (the Lancaster's ride stills, Bremen's `10-dead-engine`): thin
+   haze low in the picture where the boards were; the smoke of the ridden bomber herself as before. Not yet seen there.
 125. **The other aircraft painted the new B-17's way** (release 2, 23 December 2026; the row `flyPlaneSkins`, shipped ON
    since Brian's yes, 23 December: "Add the repainted planes", if they look right and big raids stay smooth on his Mac; the game's half is item 120's "Any other aircraft"). Brian, 23
    December, right after "much better" on the calmer bombers: "make sure all the planes have the same level of detail
@@ -3770,3 +3816,55 @@ with what they send (nothing of it is in any recording today, so every golden st
    twin-engined bomber: eighteen glasses): moved after them the same evening. `air_glass_test` G1 finds a cup under every glass.
    Tests: `python Tools/men_inside.py --check Content/Models` (any Python with bpy, 2 minutes); air_planes_fine_test pins the
    eleven files. Look for: a clean side below the Mustang's canopy, whole roofs, elbows behind the glass.
+127. **An airfield under the take-off, in sunlight; and no hard line across the country** (release 2, 23 December 2026,
+   evening; the Battle rules card's new row `flyHomeField`, "An airfield under the take-off", shipped ON, inside
+   `flyClimbShot`; `-TheaterAirNoHomeField` and `-TheaterAirHomeField` for one run). The Mac's own pictures of item 121's
+   scramble that day: "the take-off scene is nearly black, smeared ground, no airfield". Three causes: the shot lies 15 to
+   40 km from the target, where the country's picture has 24 or 96 m a point; nothing was ever built there; and Bremen's deck
+   is unbroken, so its shade (`AirSky::DeckShade`) left the ground a sixth of the sun.
+   **The field** (`Battle/AirField.h`, `.cpp`: plain C++, no engine): set out in metres from where the squadron stood, along
+   its take-off (`Flyover::Home`). Its ground is three pictures, 0.5 m a point near to and 10 m far off, painted by the
+   country's own painter with the field laid over it: runway, joints, tyre marks, mended craters, taxiing track, hard
+   standings, worn grass. What stands on it is built (`Build`): hangars, one burnt out, a watch office, huts, earth-banked
+   pens, lorries, flak posts, crews; the woods, hedges and houses round it are raised off the picture. Fifteen of the
+   squadron's own fighters stand in the pens, before the hangars and taxiing out, drawn as any aircraft
+   (`HomeFighters`), on wheels the field gives them, for their files have none. Nothing of it is counted.
+   **In the scene** (`Battle/AirBattleHome.cpp`): asked for once the battle's own ground is laid, painted and built on a pool
+   thread at the background's priority (`HomeAsk`), then laid hidden, a piece a frame (`HomeLay`): 11 pieces for Bremen, 328,000
+   faces. It is shown with the third shot and through the glide after it, and all of it, pictures too, is let go
+   when the glide ends (`HomeGone`). If it is not ready when the shot begins it is left out whole and the log says so; a picture
+   run waits for it. A battle whose ground no painter painted (Oahu's own stage) keeps item 121's shot as it was.
+   **The sunlight** (`HomeSun`, `AirSky::OpenOver`): a gap in the deck's shade over the field, whole for 1,300 m and closed 1,500 m
+   on, laid with the battle's shade picture as the flyover begins. It stays for the battle: the field is far behind it.
+   **The hard line.** The live raid at x4 showed a straight seam across the ground, sharp fields one side and smeared the
+   other: the edge of `AirLand`'s 8 m picture against the 24 m one. Each picture's last kilometres are now painted ever
+   coarser, to the next one's step at the edge (`AirLand::Frame::Rim`, `StepAt`: 3 km of the 8 m picture, 9 km of the 24 m
+   one). For everyone, no row.
+   Trap: `FAirLandMade` moved from AirBattle.cpp to `AirBattleLand.h`, for two files need it.
+   Tests: air_field_test (366 checks over the eight recordings with a scramble and seven nations). Look for on the Mac:
+   Bremen's opening from 9.5 s to the glide's end (still "00-flyover-guard"), the lines "the take-off's field, ..." with its
+   seconds and "the take-off's field gets ... of the sun", and no jump in frames as it is laid; and the ground of a live
+   raid at x4.
+128. **What falls off an aircraft is that aircraft** (release 2, 23 December 2026, evening; the Battle rules card's new row
+   `flyRealWreck`, "Wreckage cut from the aircraft", shipped ON; `-TheaterAirNoRealWreck` and `-TheaterAirRealWreck` for one
+   run). The Mac's own picture of Bremen that day had "a flat grey-green board" under a burning wing. Every piece of every
+   aircraft but the new B-17 was that: one flat box (`Things.Box`, AirBattle.cpp's `ThingKind::Piece`), as long as the wing it
+   stood for, up to 14 m, laid afresh each frame, so that it also left ragged ghosts of itself.
+   **The cut** (`Battle/AirWreck.h`, `.cpp`: plain C++, no engine): her wings, tail and fuselage are cut out of the shape she is
+   drawn by, in her own paint and marks. The tear is ragged, the same line on both its sides; her plates are bent and burnt
+   toward it, bare metal at its very edge; behind it her own section stands as a dark frame, broken stringers and a wing's two
+   spars sticking out of it. A piece of no named part is a scrap, four of each kind: a panel of skin (under a tenth of her
+   span), a slab of wing with both its skins, and, one of an explosion, her nose. Every size goes by her span.
+   **In the scene** (`Battle/AirBattleWreck.inl`, after `AirBattleHull.inl`'s way of letting a piece go): a piece told of is cut
+   on the pool's threads (1 to 90 ms), aircraft that break up alike sharing one cut, and is not drawn until it is, a few
+   frames inside the burst that threw it. Then it hangs on a mesh of its own that is only moved, so it blurs as it should.
+   Within 350 m through the lens it is cut from her near shape, farther from her far one. At most 72 at once, 14 of them
+   near; new meshes wait once a frame's have taken 2 ms; panels past 1,200 m and slabs past 3,500 m are left out.
+   **What is left of her** (`WreckRest`): one that lost a wing or her tail and still falls (`PlaneOut::Gone`) kept both wings
+   until now. Within 2,500 m she is drawn as what is left of her, cut at the same line, her strikes put by and the
+   airscrews of the wing that went gone with it.
+   The new B-17's wings, tail and fuselage are her own breaks (item 123) while `flyTornOff` is on; only her scraps are these.
+   Known: a painted type's piece wears her model file's paint, not her sheets', and a falling wing has no airscrew.
+   Tests: air_wreck_test (over 12,000 checks: every part and scrap of all 42 aircraft files, near shape and far). Look for on the Mac:
+   any aircraft breaking up near the eye (Bremen's Fw 190s and Bf 109s, a Lancaster over the Ruhr), no flat board anywhere, no
+   jump in frames as one breaks up, and the lines "wreckage cut from the aircraft: ..." with each cut's faces and time.

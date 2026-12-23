@@ -309,6 +309,9 @@ namespace LandCrater
 		const Patch& PatchAt(int P) const { return PatchList[static_cast<size_t>(P)]; }
 		const LandField::Mesh& Section(const Place& Where) const { return PatchAt(Where.Patch).Sections[static_cast<size_t>(Where.Section)]; }
 		int Count() const { return static_cast<int>(Holes.size()); }
+		/** A number that goes up each time the torn ground changes (a hole, a breach or a scorch kept, or all of it begun
+		 * again): who keeps a height read from TopAt or an answer of InCut asks again once it has moved. */
+		uint64_t Edits() const { return EditNo; }
 		/** Whether a point is in a hole or on its rim (the grass and corn laid round the eye leave it bare). */
 		bool Bare(double X, double Y) const;
 		/**
@@ -371,6 +374,7 @@ namespace LandCrater
 		HeightFn Height;
 		ColourFn Under;
 		uint64_t Seed = 1;
+		uint64_t EditNo = 0;
 		std::string Earth;
 		std::vector<Hole> Holes;
 		/** The breaches among them (Holes' indexes, in the order laid): BreachFloor looks only at these, never the

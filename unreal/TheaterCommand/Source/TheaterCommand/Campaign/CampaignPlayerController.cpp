@@ -1663,7 +1663,10 @@ void ACampaignPlayerController::SaveOptions() const
 	const FString PiecesKept = FString::Printf(TEXT(",\"screenSize\":%d,\"smallMapFolded\":%s,\"compass\":%s"), GetScreenSize(), Word(bSmallMapFolded), Word(bCompass));
 	// (Release 2, tc.UI.BuildDoor) The countries whose note on tanks and planes he has had, kept once there is one.
 	const FString ArmsKept = ArmsTold.IsEmpty() ? FString() : FString::Printf(TEXT(",\"armsTold\":\"%s\""), *ArmsTold);
-	FFileHelper::SaveStringToFile(Text.LeftChop(2) + FString::Printf(TEXT(",\"reportOpens\":%s,\"enemyMoves\":%s,\"alliesNear\":%s,\"takeMe\":%s,\"cornerPings\":%s,\"sail\":%s,\"wakes\":%s,\"readyNotice\":%s%s%s%s}\n"), Word(bMonthReportOpens), Word(bEnemyMoves), Word(bAlliesNear), Word(bTakeMeThere), Word(bCornerPings), Word(bShipsSail), Word(bWakes), Word(bReadyNotice), *ScrambleKept, *SlideKept, *(PiecesKept + ArmsKept)), *OptionsFile());
+	// (Release 2, tc.UI.SlimTray) The army card's division cards shown, kept only once he has shown them, so that the
+	// file is written as before until then.
+	const FString TrayKept = bTrayCardsHidden ? FString() : FString(TEXT(",\"trayCardsHidden\":false"));
+	FFileHelper::SaveStringToFile(Text.LeftChop(2) + FString::Printf(TEXT(",\"reportOpens\":%s,\"enemyMoves\":%s,\"alliesNear\":%s,\"takeMe\":%s,\"cornerPings\":%s,\"sail\":%s,\"wakes\":%s,\"readyNotice\":%s%s%s%s}\n"), Word(bMonthReportOpens), Word(bEnemyMoves), Word(bAlliesNear), Word(bTakeMeThere), Word(bCornerPings), Word(bShipsSail), Word(bWakes), Word(bReadyNotice), *ScrambleKept, *SlideKept, *(PiecesKept + ArmsKept + TrayKept)), *OptionsFile());
 	// (the options page, if it is up, is drawn again)
 	++const_cast<ACampaignPlayerController*>(this)->Opening.Revision;
 }
@@ -1742,6 +1745,7 @@ void ACampaignPlayerController::LoadOptions()
 	}
 	bSmallMapFolded = Yes(TEXT("smallMapFolded"), false);
 	bCompass = Yes(TEXT("compass"), true);
+	bTrayCardsHidden = Yes(TEXT("trayCardsHidden"), true); // (release 2, tc.UI.SlimTray: hidden until he has shown them)
 	if (UWorld* World = GetWorld())
 	{
 		TActorIterator<ACampaignEnvironment> Room(World);
@@ -3830,6 +3834,74 @@ bool ACampaignPlayerController::IsOptionShelvesStyle()
 {
 	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterOptionShelves"));
 	return bAsked || CVarOptionShelves.GetValueOnGameThread() != 0;
+}
+// ---- (end release 2)
+
+// ---- (release 2, tc.UI.OptionBrief)
+namespace
+{
+	// (Release 2; Brian, 16 December 2026, of the campaign's screens: "its still very big and cluttered"; the Mac's pictures
+	// of 23 December 2026: under a heading the OPTIONS page showed four switch cards, each ten to thirteen lines of small
+	// type, and a plate "8 MORE" for a shelf of twelve.) Under the headings a switch's card says its name and one line,
+	// the beginning of its words; the words in full are its tip. -TheaterOptionBrief for a run; the ship list's row
+	// "optionbrief" sets it. It shows only where the headings do (tc.UI.OptionShelves).
+	TAutoConsoleVariable<int32> CVarOptionBrief(
+		TEXT("tc.UI.OptionBrief"), 0,
+		TEXT("1 keeps each switch card on the OPTIONS page's shelves to its name and one line, the beginning of what it does; the whole of it is read by resting the pointer on the card. Only with tc.UI.OptionShelves. 0 shows every card's words in full, as before (as -TheaterOptionBrief)."));
+}
+
+bool ACampaignPlayerController::IsOptionBriefStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterOptionBrief"));
+	return bAsked || CVarOptionBrief.GetValueOnGameThread() != 0;
+}
+// ---- (end release 2)
+
+// ---- (release 2, tc.UI.SlimTray)
+namespace
+{
+	// (Release 2; Brian, 16 December 2026: "the UI bars are big and hard to see the map some times", "its still very big
+	// and cluttered"; the Mac's pictures of 23 December 2026: a Soviet army of four corps in hand, its card 1,125 by 550
+	// of a window 1,441 by 878, over the very map he must right-click on to send it.) His own army's card stands slim:
+	// its name, its orders and one line of corps; the division cards come with SHOW DIVISIONS on the card and go with
+	// HIDE DIVISIONS, and that choice is kept. -TheaterSlimTray for a run; the ship list's row "slimtray" sets it.
+	TAutoConsoleVariable<int32> CVarSlimTray(
+		TEXT("tc.UI.SlimTray"), 0,
+		TEXT("1 lets the card of his own army in hand stand slim: under its orders one line, SHOW DIVISIONS and a small plate for each corps (its name, divisions, men and mood; lit where it goes with the army; a click takes it along or leaves it), in place of the rows of division cards, so that the map stays in sight. SHOW DIVISIONS opens the cards as before and HIDE DIVISIONS puts them away; the choice is kept in options.json. No order, card or rule is changed. 0: the cards always, as before (as -TheaterSlimTray)."));
+
+	/** A step file's run (-TheaterSteps=<file>): the division cards start shown, for the step files that press their buttons. */
+	bool SlimTrayStepRun()
+	{
+		static const bool bRun = FCString::Strifind(FCommandLine::Get(), TEXT("TheaterSteps=")) != nullptr;
+		return bRun;
+	}
+}
+
+bool ACampaignPlayerController::IsSlimTrayStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterSlimTray"));
+	return bAsked || CVarSlimTray.GetValueOnGameThread() != 0;
+}
+
+bool ACampaignPlayerController::AreTrayCardsHidden() const
+{
+	return SlimTrayStepRun() ? bTrayCardsHiddenInRun : bTrayCardsHidden;
+}
+
+void ACampaignPlayerController::SetTrayCardsHidden(bool bHide)
+{
+	if (AreTrayCardsHidden() == bHide)
+	{
+		return;
+	}
+	CampaignSounds::Play(this, TEXT("click"), 0.6f);
+	if (SlimTrayStepRun())
+	{
+		bTrayCardsHiddenInRun = bHide; // (a step file's run keeps nothing: the next run starts with the cards shown again)
+		return;
+	}
+	bTrayCardsHidden = bHide;
+	SaveOptions();
 }
 // ---- (end release 2)
 

@@ -164,7 +164,9 @@ describe('the page', () => {
   it('off, every row is listed as before; and the Mac\'s check still reads every row from the log either way', () => {
     expect(page).toMatch(/else\s*\{\s*OnShelf = Options;\s*\}/);
     expect(page).toContain('UE_LOG(LogTemp, Log, TEXT("Options page: %d rows: %s"), Options.Num(), *Shown);');
-    expect(page.indexOf('Options page: %d rows')).toBeLessThan(page.indexOf('IsOptionShelvesStyle'));
+    // (before the branch that sorts the rows; the short cards' own line above it, tc.UI.OptionBrief, only asks whether the headings show)
+    expect(page.indexOf('Options page: %d rows')).toBeLessThan(page.indexOf('if (ACampaignPlayerController::IsOptionShelvesStyle())'));
+    expect(page.indexOf('if (ACampaignPlayerController::IsOptionShelvesStyle())')).toBeGreaterThan(-1);
     expect(page).toContain('AddGrid(Cells, 2);');
   });
 });

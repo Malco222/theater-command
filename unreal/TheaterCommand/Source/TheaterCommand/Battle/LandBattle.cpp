@@ -1053,8 +1053,7 @@ namespace LandParts
 			return false;
 		}
 		const LandMen::Soldier* Sol = S.Men->SoldierOf(Man);
-		const LandMen::Xform* Frames = S.Men->FramesOf(Man);
-		if (!Sol || !Frames)
+		if (!Sol)
 		{
 			return false;
 		}
@@ -1079,8 +1078,9 @@ namespace LandParts
 		{
 			return false;
 		}
-		const LandMen::Vec3 Head = Frames[Bones.first].Point(Sol->Bones[static_cast<size_t>(Bones.first)].Head);
-		const LandMen::Vec3 Chest = Frames[Bones.second].Point(Sol->Bones[static_cast<size_t>(Bones.second)].Head);
+		// (these two bones alone: the rest of a far man's are not laid on the field for it, tc.Speed.SpareMen)
+		const LandMen::Vec3 Head = S.Men->BoneFrame(Man, Bones.first).Point(Sol->Bones[static_cast<size_t>(Bones.first)].Head);
+		const LandMen::Vec3 Chest = S.Men->BoneFrame(Man, Bones.second).Point(Sol->Bones[static_cast<size_t>(Bones.second)].Head);
 		// (the head bone starts at the neck: its top is some 0.25 m on, the way the neck runs)
 		const LandPlay::Vec Neck(Head.X, Head.Y, Head.Z), Breast(Chest.X, Chest.Y, Chest.Z);
 		const LandPlay::Vec Up = Neck - Breast;
@@ -2847,6 +2847,28 @@ bool ALandBattle::Open()
 		{
 			Shots.Add({ TEXT("11-the-guns-open"), GunsAt, GunsTrack >= 0 ? Kind(LandEye::Kind::Watch) : Kind(LandEye::Kind::Wide), GunsTrack });
 		}
+		// (a fall to look at: "-TheaterLandShotFall=<battle second>", the man on foot who falls nearest that second, as he falls
+		// and where he lies; the seconds of the men a shell strikes are printed by Tools/land_show's land_cloth_test)
+		float FallAt = -1.0f;
+		if (FParse::Value(FCommandLine::Get(), TEXT("TheaterLandShotFall="), FallAt) && FallAt >= 0.0f)
+		{
+			int32 Falls = -1;
+			for (int32 K = 0; K < static_cast<int32>(Rec.Tracks.size()); ++K)
+			{
+				const LandFeed::Track& T = Rec.Tracks[static_cast<size_t>(K)];
+				if (T.IsMan() && T.Fell >= 0.0 && !T.bTwin
+					&& (Falls < 0 || FMath::Abs(T.Fell - static_cast<double>(FallAt)) < FMath::Abs(Rec.Tracks[static_cast<size_t>(Falls)].Fell - static_cast<double>(FallAt))))
+				{
+					Falls = K;
+				}
+			}
+			if (Falls >= 0)
+			{
+				const double Fell = Rec.Tracks[static_cast<size_t>(Falls)].Fell;
+				Shots.Add({ TEXT("12-he-falls"), Fell + 0.8, Kind(LandEye::Kind::Watch), Falls });
+				Shots.Add({ TEXT("13-where-he-lies"), Fell + 7.0, Kind(LandEye::Kind::Low), Falls });
+			}
+		}
 		Shots.Sort([](const FShot& A, const FShot& B) { return A.At < B.At; });
 	}
 
@@ -4065,6 +4087,9 @@ void ALandBattle::MakeMen()
 		}
 	}
 	const bool bClothMen = ClothNear && ClothFar;
+	// (his winter dress in cloth, soldier_SOV_winter: a switch of its own, -TheaterLandWinterCloth, the row "wintercloth";
+	// without it he fights from November to March as his usual winter file draws him, and every other man stays dressed)
+	const bool bWinterCloth = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandWinterCloth"));
 	LandMen::Crowd::WearMix FieldMix;
 	if (bWornMen || bClothMen)
 	{
@@ -4202,7 +4227,7 @@ void ALandBattle::MakeMen()
 		const FString Name = TEXT("soldier_") + Army + TEXT(".json");
 		FString Text;
 		// (an army dressed in cloth is dressed on its usual file's body, so its detailed one is left alone)
-		const bool bDress = bClothMen && FPaths::FileExists(ClothFolder / Name);
+		const bool bDress = bClothMen && (bWinterCloth || !Army.EndsWith(TEXT("_winter"))) && FPaths::FileExists(ClothFolder / Name);
 		if (bDetailMen && !bDress && FFileHelper::LoadFileToString(Text, *(Folder / TEXT("Detail") / Name)))
 		{
 			auto Detail = std::make_shared<LandMen::Soldier>();
@@ -4267,7 +4292,7 @@ void ALandBattle::MakeMen()
 	// shell's burst may fall as it (LandMen::Crowd::SetGore). Off: no twin read, every man falls as before.
 	if (FParse::Param(FCommandLine::Get(), TEXT("TheaterLandGore")))
 	{
-		int32 Twins = 0;
+		int32 Twins = 0, Torn = 0;
 		for (const FString& Army : Armies)
 		{
 			FString Text;
@@ -4278,7 +4303,24 @@ void ALandBattle::MakeMen()
 			}
 			LandMen::Soldier Twin;
 			std::string Why;
-			if (!Twin.Load(LandParts::Narrow(Text), Why, bWornMen) || !Crowd->AddGore(LandParts::Narrow(Army), Twin, Why))
+			const bool bTwin = Twin.Load(LandParts::Narrow(Text), Why, bWornMen);
+			// (dressed as his file's men are, with sleeves and trouser legs that tear; drawn the old way where that is not read,
+			// or with -TheaterLandNoTornCloth)
+			const LandMen::Soldier* Own = Crowd->SoldierFile(LandParts::Narrow(Army));
+			FString TornText;
+			std::string TornWhy = "the file could not be read";
+			if (bTwin && Own && Own->Dressed && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoTornCloth")))
+			{
+				if (FFileHelper::LoadFileToString(TornText, *(ClothFolder / (TEXT("soldier_") + Army + TEXT("_gore.json")))) && Twin.DressTorn(*Own, LandParts::Narrow(TornText), TornWhy))
+				{
+					++Torn;
+				}
+				else
+				{
+					UE_LOG(LogTheater, Warning, TEXT("Land battle: Cloth/soldier_%s_gore.json: %s (a man a shell takes a limb off is drawn as before)"), *Army, *LandParts::Wide(TornWhy));
+				}
+			}
+			if (!bTwin || !Crowd->AddGore(LandParts::Narrow(Army), Twin, Why))
 			{
 				UE_LOG(LogTheater, Warning, TEXT("Land battle: soldier_%s_gore.json not used (gore): %s"), *Army, *LandParts::Wide(Why));
 				continue;
@@ -4286,7 +4328,7 @@ void ALandBattle::MakeMen()
 			++Twins;
 		}
 		Crowd->SetGore(true);
-		UE_LOG(LogTheater, Display, TEXT("Land battle: shell and tank hits take limbs off ON (gore twins of %d soldier files)"), Twins);
+		UE_LOG(LogTheater, Display, TEXT("Land battle: shell and tank hits take limbs off ON (gore twins of %d soldier files, %d of them dressed)"), Twins, Torn);
 	}
 	// Men who leave with their block walk or run off, and no man's body is left standing where the camera last saw him
 	// (release 2, on trial: "-TheaterLandTrial=leave", off until a Mac reading; -TheaterLandNoLeave off whatever the word
@@ -4359,6 +4401,27 @@ void ALandBattle::MakeMen()
 	}
 	UE_LOG(LogTheater, Display, TEXT("Land battle: the men stepped %s"),
 		FParse::Param(FCommandLine::Get(), TEXT("TheaterLandMenOneCore")) ? TEXT("on the game thread alone (-TheaterLandMenOneCore)") : TEXT("over the cores"));
+	// (tc.Speed.SpareMen: the men's work that nothing reads left out, every man the same to the bit. The height alone is
+	// GroundAt's own, without its slope: the field's, less the river's depth, or a shell hole's face, as above)
+	{
+		const bool bSpare = TheaterSpeed::SpareMen();
+		if (bSpare)
+		{
+			Crowd->SetSpare(true, [FieldPtr, HolesPtr](double X, double Y)
+			{
+				const double Z = FieldPtr->HeightAt(X, Y);
+				float Height = static_cast<float>(Z - FieldPtr->WadeDepth(X, Y));
+				double Top = 0.0;
+				if (HolesPtr->TopAt(X, Y, Top) && (Top > Z || HolesPtr->InCut(X, Y)))
+				{
+					Height = static_cast<float>(Top);
+				}
+				return Height;
+			});
+		}
+		UE_LOG(LogTheater, Display, TEXT("Land battle: the men's bones laid on the field %s (tc.Speed.SpareMen %d)"),
+			bSpare ? TEXT("when asked for, and the ground asked only as a man moves or it changes") : TEXT("every frame, and the ground asked for every man every frame, as before"), bSpare ? 1 : 0);
+	}
 	// The levels of detail by the man's share of the picture (the battle-scale plan's GS3), at the usual 50 deg lens and
 	// 665 lines tall: a 1.8 m man over NearPx lines (150) drawn Near, Mid to ShadowTo metres (80, where his shadow
 	// ends), Far beyond; under CullPx lines (2) not drawn but in the wide mass shot. "-TheaterLandNearPx=",
@@ -4622,7 +4685,7 @@ void ALandBattle::DrawMen(const FVector& EyeWorld)
 		}
 		// Dressed in cloth (release 2, Battle/LandCloth): an instance at his own size in the picture, bent by his bones on
 		// the card, near or far; grown in the mass shot and the general's view as a far man is below. (One who falls as his
-		// file's gore twin is drawn as before from then.)
+		// file's gore twin wears its torn cloth from then, or is drawn as before where it has none.)
 		if (Cloth.IsValid())
 		{
 			bool bPlaced = false;
@@ -8202,6 +8265,8 @@ void ALandBattle::Tick(float DeltaSeconds)
 		RideLight();
 		SeatCarriers();
 		RideLorries();
+		// (the torn ground as it now is: a man standing still is not asked for again until it changes, tc.Speed.SpareMen)
+		S.Men->SetGroundNo(S.Holes.Edits());
 		S.Men->Update(Shown);
 		// (release 2, "teamguns": the support teams' weapons at their key men as just posed, before the fire below,
 		// whose flashes leave their muzzles; their swing and lay by life's clock)

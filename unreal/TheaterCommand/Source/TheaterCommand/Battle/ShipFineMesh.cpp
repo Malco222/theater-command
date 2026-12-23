@@ -157,6 +157,7 @@ struct FShipFineStore::FJob
 	ShipIce::Frost Frost;
 	TSharedPtr<FShipFineHead, ESPMode::ThreadSafe> Head;
 	TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> Shape;
+	TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe> Decks; // (where her decks stand, if asked for: filled from the mesh)
 	double Seconds = 0.0;
 	bool bGood = false;
 	std::atomic<bool> bDone{ false };
@@ -173,6 +174,10 @@ struct FShipFineStore::FJob
 			std::vector<ShipFineCore::Coat> Coats;
 			ShipFineCore::PaintAll(Mesh, Head->Paints, Paint, Coats);
 			Fill(Mesh, Coats);
+			if (Decks.IsValid())
+			{
+				*Decks = ShipDecks::Of(Mesh.At.data(), Mesh.At.size() / 3, Mesh.Index.data(), Mesh.Index.size());
+			}
 		}
 		Seconds = FPlatformTime::Seconds() - Began;
 		bDone.store(true, std::memory_order_release);
@@ -439,6 +444,10 @@ TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> FShipFineStore::Shape(const FStr
 		Job->Frost = Frost;
 		Job->Head = Heads.FindRef(Name);
 		Job->Shape = FShipFineShape::Make();
+		if (Which == ShipFineCore::Form::Mid && !DeckGrids.Contains(Name))
+		{
+			Job->Decks = MakeShared<ShipDecks::Grid, ESPMode::ThreadSafe>();
+		}
 		Held.Making = Job;
 		if (bNow)
 		{
@@ -474,6 +483,10 @@ TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> FShipFineStore::Shape(const FStr
 		return nullptr;
 	}
 	Held.Made = Done->Shape;
+	if (Done->Decks.IsValid())
+	{
+		DeckGrids.Add(Name, Done->Decks);
+	}
 	FShipFineShape::Begin(Held.Made);
 	if (Which == ShipFineCore::Form::Mid)
 	{
@@ -484,6 +497,11 @@ TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> FShipFineStore::Shape(const FStr
 	UE_LOG(LogTheater, Log, TEXT("Stage: finer ship %s in hand: %u points, %u triangles, %.0f ms %s."), *Key, Held.Made->Ranges.Points, Held.Made->Ranges.Triangles,
 		Done->Seconds * 1000.0, bNow ? TEXT("in the frame") : TEXT("on a thread of its own"));
 	return Held.Made;
+}
+
+TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe> FShipFineStore::Decks(const FString& Name) const
+{
+	return DeckGrids.FindRef(Name);
 }
 
 bool FShipFineStore::Model(const FString& Name, ShipFineCore::Form Which, FMiniatureMesh& Out)

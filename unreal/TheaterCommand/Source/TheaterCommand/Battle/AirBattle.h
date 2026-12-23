@@ -30,13 +30,16 @@ class UStaticMeshComponent;
 namespace AirShow { struct Fx; struct Shape; struct Group; struct PlaneOut; struct Thing; }
 namespace AirSheen { struct Sheen; struct OwnFinish; struct FillTune; } // (Battle/AirSheen.h: the rows flyB17Sheen, flyMustangMetal, flySkyFill)
 namespace AirHull { struct FLaying; struct FSooting; struct FLook; struct FPack; } // (Battle/AirHull.h: the rows flyB17New and flyTornOff)
+namespace AirSky { struct DeckShade; } // (Battle/AirSky.h)
 namespace AirHullOwn { struct Dirt; } // (Battle/AirHullOwn.h: how worn one of her raid is)
+namespace AirWreck { struct Mesh; } // (Battle/AirWreck.h: the row flyRealWreck)
 class USceneComponent;
 class USkyLightComponent;
 class USoundAttenuation;
 class USoundBase;
 struct FAirBattleState;
 struct FAirLandMade;
+struct FAirHomeMade;
 class UTexture2D;
 
 /**
@@ -768,6 +771,29 @@ private:
 	};
 	TMap<int32, FHullPiece> HullPieces;
 	uint64 HullFrame = 0;
+	/** The row "flyRealWreck" (AirBattleWreck.inl): a piece of any aircraft that breaks up (by the flight core's key for it
+	 * and the parts of her it is), or what is left of one that has lost a wing or her tail and still falls (-1 less her key);
+	 * the cuts they are made from, shared by all that broke the same way, and the shapes being cut; the frame, and how long
+	 * its new meshes have taken. */
+	struct FWreckPiece
+	{
+		TWeakObjectPtr<UProceduralMeshComponent> Mesh;
+		FString Shape;
+		int32 Mask = 0, Kind = 0, Variant = 0;
+		double Share = 0.2;
+		bool bNear = false, bShadow = false;
+		FQuat Stood = FQuat::Identity;
+		FTransform From;
+		FVector Born = FVector::ZeroVector, Heart = FVector::ZeroVector, Off = FVector::ZeroVector;
+		uint64 Drawn = 0;
+	};
+	struct FWreckCut;
+	TMap<int32, FWreckPiece> WreckPieces;
+	TMap<FString, TSharedPtr<FWreckCut, ESPMode::ThreadSafe>> WreckCuts;
+	TMap<FString, TSharedPtr<AirWreck::Mesh, ESPMode::ThreadSafe>> WreckFrom;
+	uint64 WreckFrame = 0;
+	double WreckMs = 0.0;
+	int32 WreckSaid = 0;
 	/** What her glass mirrors and the sun's glint in it, as last set (GlassLightSet's, on her own ink). */
 	FLinearColor HullSkyWas = FLinearColor(-1.0f, -1.0f, -1.0f), HullBelowWas = FLinearColor(-1.0f, -1.0f, -1.0f), HullSunWas = FLinearColor(0.0f, 0.0f, 0.0f, -1.0f);
 	void HullLightSet(double UnderScale);
@@ -798,6 +824,21 @@ private:
 	TArray<TObjectPtr<UTexture2D>> LandPictures;
 	UPROPERTY()
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> LandInks;
+	/** The home field under the opening's take-off (AirBattleHome.cpp): painted and built on the pool's threads, laid a
+	 * piece a frame (the next one's number; -1 all laid), shown with its shot, done with for the battle. */
+	TSharedPtr<FAirHomeMade, ESPMode::ThreadSafe> HomeMade;
+	TFuture<void> HomePainting;
+	int32 HomeLaid = 0;
+	bool bHomeShown = false;
+	bool bHomeDone = false;
+	UPROPERTY()
+	TArray<TObjectPtr<UTexture2D>> HomePictures;
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> HomeInks;
+	UPROPERTY()
+	TArray<TObjectPtr<UProceduralMeshComponent>> HomeWorks;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> HomeWheels;
 	/** The near picture's texels as laid, kept for the craters. */
 	TArray<FColor> LandNear;
 	/** A bomb's crater on the near picture where it fell on land (AirLand's Scar), sent with its smaller copies. */
@@ -1167,6 +1208,19 @@ private:
 	/** The deck's shade on all under it (AirSky::ShadeOf), the key light's light function M_DeckShade: under a deck
 	 * the key keeps its whole strength, the shade taking the sun away point by point (the art director, 22:37Z). */
 	void LayDeckShade();
+	/** The picture that light function reads, of a shade. */
+	static UTexture2D* DeckShadePicture(const AirSky::DeckShade& Shade);
+	/** The home field under the opening's take-off (the row "flyHomeField", AirBattleHome.cpp): the sun let through the
+	 * deck to it as the flyover begins; each frame its painting asked for, its pieces laid out of sight, shown with the
+	 * shot and taken away after the glide (HomeStep); its other fighters given to Draw (HomeDrawn). */
+	void HomeSun();
+	void HomeStep();
+	void HomeAsk();
+	bool HomeLay(int32 Piece);
+	void HomeGone();
+	double HomeInto() const;
+	void HomeFighters(double Into, std::vector<AirShow::PlaneOut>& Out) const;
+	void HomeDrawn(std::vector<AirShow::PlaneOut>& Out) const;
 	/** The deck carried on past the drawn tiles to the horizon as one smooth sheet (the art director, 22:37Z: the far
 	 * deck melting into a smooth pale sheet; under an overcast no bright band under its far edge): pale from over it,
 	 * the base's grey from under it. */
@@ -1390,6 +1444,18 @@ private:
 	bool HullPiece(const AirShow::Thing& T, const FVector& At);
 	void HullPieceDrop(FHullPiece& Piece);
 	void HullPiecesTick();
+	/** The row "flyRealWreck" (AirBattleWreck.inl): read as a battle opens; a piece the flight core throws drawn as the wing,
+	 * tail, body or torn skin of the aircraft it came off (Away: metres through the battle's lens; false: the plain box); what
+	 * is left of one that has lost a wing or her tail drawn in place of her whole shape (WreckHolds: whether it is to be;
+	 * false from WreckRest while it is being cut); and those no longer told of taken down. */
+	void WreckRead();
+	bool WreckPiece(const AirShow::Thing& T, const FVector& At, double Away);
+	bool WreckHolds(const FPlaneMade& Made, const AirShow::PlaneOut& P, double Away) const;
+	bool WreckRest(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P, double Away);
+	void WreckTick();
+	FWreckCut* WreckCutOf(const FString& Shape, int32 Mask, double Share, int32 Kind, int32 Variant);
+	UProceduralMeshComponent* WreckMeshOf(FWreckPiece& Piece, USceneComponent* On, bool bShadow);
+	FString WreckShapeOf(const FPlaneMade& Made, double Away) const;
 	void HullShow(FPlaneMade& Made, bool bShow);
 	void HullSort(FPlaneMade& Made, int32 Order);
 	void HullDrop(FPlaneMade& Made);

@@ -9,6 +9,8 @@
 //   G3 the launch word's numbers (-TheaterAirGlassLook);
 //   G4 the look (AirGlass::Look): the share between nothing and all, clear looked at squarely, a mirror along its face,
 //      the sun's glint where it mirrors the sun alone and none by night, veil and mirror 0 leaving nothing;
+//      its tint from afar (a Lancaster's glass from 45 m, bare wire on Brian's Mac of 23 December 2026): as it was
+//      within 12 m, more with every metre to 60 m, the same from there on, and switched off by its own number;
 //   G5 the Unreal side read from its source: the row shipped OFF, read once, and nothing keyed, taken, inked or lit
 //      with it off.
 //   air_glass_test --grid              AirGlass::Look on a fixed grid, for air_glass_material.py
@@ -99,6 +101,9 @@ namespace
 		Tunes[1].Veil = 0.4;
 		Tunes[1].Face = 0.2;
 		Tunes[1].Rim = 0.6;
+		Tunes[1].Far = 0.9;
+		// (how far from the eye: close up, inside the growing veil, and past it)
+		const double Aways[5] = { 0.0, 9.0, 31.5, 60.0, 240.0 };
 		const AirSheen::Rgb Albedo{ 0.12, 0.2, 0.31 }, Sky{ 0.156, 0.183, 0.223 }, Below{ 0.2, 0.21, 0.24 };
 		for (const AirGlass::Tune& T : Tunes)
 			for (const double Sun : { 0.0, 0.5, 4.0 })
@@ -116,8 +121,9 @@ namespace
 										const double K = 2.0 * (N.X * S.X + N.Y * S.Y + N.Z * S.Z);
 										E = AirSheen::Vec3{ N.X * K - S.X, N.Y * K - S.Y, N.Z * K - S.Z };
 									}
-									const AirGlass::Seen G = AirGlass::Look(Albedo, N, E, S, Sun, Sky, Below, T);
-									const double Row[] = { T.Veil, T.Face, T.Rim, Sun, S.X, S.Y, S.Z, N.X, N.Y, N.Z, E.X, E.Y, E.Z, Albedo.R, Albedo.G, Albedo.B, Sky.R, Sky.G, Sky.B, Below.R, Below.G, Below.B, G.Light.R, G.Light.G, G.Light.B, G.Share };
+									const double AwayM = Aways[((NUp + 80) / 40 + NRound / 45 + ERound / 60 + (EUp + 60) / 30) % 5];
+									const AirGlass::Seen G = AirGlass::Look(Albedo, N, E, S, Sun, Sky, Below, T, AwayM);
+									const double Row[] = { T.Veil, T.Face, T.Rim, Sun, S.X, S.Y, S.Z, N.X, N.Y, N.Z, E.X, E.Y, E.Z, Albedo.R, Albedo.G, Albedo.B, Sky.R, Sky.G, Sky.B, Below.R, Below.G, Below.B, G.Light.R, G.Light.G, G.Light.B, G.Share, T.Far, AwayM };
 									for (const double V : Row) std::printf("%.17g ", V);
 									std::printf("\n");
 								}
@@ -318,8 +324,9 @@ int main(int Argc, char** Argv)
 	{
 		AirGlass::Tune T;
 		std::string Why;
-		Check(AirGlass::ParseLook("0.3,,0.5,2", T, Why) && T.Veil == 0.3 && T.Face == 0.08 && T.Rim == 0.5 && T.Glint == 2.0, "each one optional");
-		Check(!AirGlass::ParseLook("7,-1,x,9,1", T, Why) && T.Veil == 1.0 && T.Face == 0.0 && T.Rim == 0.5 && T.Glint == 4.0 && !Why.empty(), "clamped, said", Why);
+		Check(AirGlass::ParseLook("0.3,,0.5,2", T, Why) && T.Veil == 0.3 && T.Face == 0.08 && T.Rim == 0.5 && T.Glint == 2.0 && T.Far == 0.80, "each one optional");
+		Check(AirGlass::ParseLook(",,,,0.16", T, Why) && T.Veil == 0.3 && T.Glint == 2.0 && T.Far == 0.16, "the fifth its tint from afar");
+		Check(!AirGlass::ParseLook("7,-1,x,9,3,1", T, Why) && T.Veil == 1.0 && T.Face == 0.0 && T.Rim == 0.5 && T.Glint == 4.0 && T.Far == 1.0 && !Why.empty(), "clamped, said", Why);
 		// (the types whose glass stays painted: named whole, in the game's list or the run's)
 		Check(std::string(AirGlass::StillPainted).empty(), "no type keeps painted glass as shipped");
 		Check(!AirGlass::StaysPainted("Betty:JAP", "") && AirGlass::StaysPainted("Betty:JAP", "Betty") && AirGlass::StaysPainted("Betty", "Nell, Betty ,SM79") && AirGlass::StaysPainted("SM79:ITA", "Nell,Betty,SM79"),
@@ -356,6 +363,21 @@ int main(int Argc, char** Argv)
 		AirGlass::Tune Clear;
 		Clear.Veil = Clear.Face = Clear.Rim = 0.0;
 		Check(AirGlass::Look(Albedo, Ahead, { 0.6, 0.8, 0 }, HighSun, 0.0, Sky, Below, Clear).Share == 0.0, "veil and mirror 0: nothing there");
+		// (from afar, Brian's Mac of 23 December 2026: a Lancaster's greenhouse and turret from 45 m, cages of bare wire)
+		const double ToM = AirGlass::VeilFromM + 1.0 / AirGlass::VeilPerM;
+		auto ShareAt = [&](double AwayM, const AirGlass::Tune& With) { return AirGlass::Look(Albedo, Ahead, Ahead, HighSun, 0.0, Sky, Below, With, AwayM).Share; };
+		Check(AirGlass::Edition == 1.0 && AirGlass::VeilFromM == 12.0 && std::fabs(ToM - 60.0) < 1e-9 && T.Far == 0.80, "its tint from afar: 0.80 from 60 m, growing from 12 m (the material's edition still 1: an older asset is taken, and said)");
+		Check(ShareAt(0.0, T) == Square.Share && ShareAt(8.0, T) == Square.Share && ShareAt(AirGlass::VeilFromM, T) == Square.Share, "close up as it was: the cockpit seen into at 8 m and at 12");
+		bool bGrows = true;
+		for (double M = AirGlass::VeilFromM; M < ToM; M += 3.0)
+		{
+			bGrows = bGrows && ShareAt(M + 3.0, T) > ShareAt(M, T);
+		}
+		Check(bGrows && ShareAt(24.0, T) < 0.40 && ShareAt(45.0, T) > 0.55 && ShareAt(45.0, T) < 0.70, "more of it with every metre out: under two fifths at 24 m, at 45 m three fifths of what is behind it", std::to_string(ShareAt(24.0, T)) + " and " + std::to_string(ShareAt(45.0, T)));
+		Check(std::fabs(ShareAt(ToM, T) - (0.08 + 0.92 * 0.80)) < 1e-12 && ShareAt(300.0, T) == ShareAt(ToM, T) && ShareAt(5000.0, T) == ShareAt(ToM, T), "and from 60 m on four fifths: near the painted glass of the far shape that takes over at 300 m", std::to_string(ShareAt(300.0, T)));
+		AirGlass::Tune Same;
+		Same.Far = Same.Veil;
+		Check(ShareAt(45.0, Same) == Square.Share && ShareAt(300.0, Same) == Square.Share, "far set to the veil: the same glass at any distance, as before");
 	}
 
 	std::printf("G5 the game's side, read from its source\n");
@@ -369,6 +391,9 @@ int main(int Argc, char** Argv)
 		Check(Count(Battle, "GlassInk = nullptr;") == 1 && Count(Battle, "GlassInk = PaneMade;") == 1 && Count(Battle, "if (S.GlassOn == 1)\n\t{\n\t\tUMaterialInterface* PaneBase") == 1
 				&& Count(Battle, "M_AirGlass.M_AirGlass") == 1, "its material asked for with the row on alone");
 		Check(Count(Battle, "GetScalarParameterValue(TEXT(\"GlassEdition\")) - static_cast<float>(AirGlass::Edition)") == 1 && Count(Battle, "S.GlassOn = 0;") == 1, "missing or older: said, and the row off");
+		Check(Count(Battle, "PaneMade->SetScalarParameterValue(TEXT(\"GlassVeilFar\"), static_cast<float>(PaneLook.Far));") == 1
+				&& Count(Battle, "if (PaneMade->K2_GetScalarParameterValue(TEXT(\"GlassVeilFar\")) < 0.001f)") == 1 && Count(Battle, "TC_REBUILD=M_AirGlass") == 2,
+			"its tint from afar given to the material with the rest; a material built before it said once, and taken as it is");
 		Check(Count(Battle, "const bool bGlass = State && State->GlassOn == 1 && GlassInk && !AirGlass::StaysPainted(TCHAR_TO_UTF8(*Name), State->GlassNot);") == 1 && Count(Battle, "if (bGlass)\n\t{\n\t\tShapeKey += TEXT(\"|glass\");") == 1
 				&& Count(Battle, "TakePanes(") == 2 && Count(Battle, "if (bGlass && AirParts::TakePanes(") == 1, "off: no shape keyed or opened");
 		Check(Count(Battle, "AirGlass::LiningInsetM * U * Fit") == 1 && Count(Battle, "Shape.Points[Corner] - Shape.Normals[Corner] * Inset") == 1 && Count(Battle, "Into.Triangles.Append({ Three[0], Three[2], Three[1] });") == 1,

@@ -596,7 +596,7 @@ namespace AirDesk
 		bool Climbing() const { return bClimb; }
 		/** The climbing squadron T real seconds after Begin (the battle runs at x1 under the shots: the aircraft fly at
 		 * their own speed), keys from ClimbKey; empty outside the climb's shot. */
-		std::vector<AirShow::PlaneOut> Climbers(double T) const;
+		std::vector<AirShow::PlaneOut> Climbers(double T, double Past = 0.0) const;
 		static constexpr int ClimbKey = 900000;
 		/**
 		 * (23 December 2026, Brian: "why does the scramble fighters clip new show the fighters"; the same row.) The
@@ -622,6 +622,20 @@ namespace AirDesk
 		 * ScrambleClear metres of the ground it flies over, and the eye ScrambleEyeClear over its own.
 		 */
 		bool Scrambling() const { return bClimb && bScramble; }
+		/**
+		 * (23 December 2026, the Mac's own pictures of that shot: near black, the ground smeared, no airfield) The
+		 * scramble's field, for the scene to build there (Battle/AirField) and to let the sun through to: where the
+		 * squadron stood, the way it took off and its fighter, and where the shot's eye is halfway through and what it
+		 * looks at. False where the third shot is no scramble. HomeSeen: that shot is on, T real seconds after Begin.
+		 */
+		struct Field
+		{
+			AirShow::Vec At, Eye, Look;
+			double Heading = 0.0, Span = 11.0;
+			std::string Model, Nation;
+		};
+		bool Home(Field& Out) const;
+		bool HomeSeen(double T) const { return Scrambling() && Guard < 0 && T >= RaidLong + TargetLong && T < RaidLong + TargetLong + ClimbLong; }
 		static constexpr double ScrambleGapVics = 2.5, ScrambleGapFours = 3.0, ScrambleLast = 3.0, ScrambleRoll = 250.0;
 		static constexpr double ScrambleOff = 50.0, ScrambleGain = 3.0, ScrambleRise = 2.5, ScrambleRiseGain = 1.5;
 		static constexpr double ScrambleQuarter = 35.0, ScrambleLookDown = 10.0, ScrambleShare = 175.0 / 2881.0;
