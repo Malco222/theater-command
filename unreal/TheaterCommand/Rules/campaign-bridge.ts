@@ -115,6 +115,7 @@ import { setStaffChecks, staffChecksOn } from '../../../src/campaign/staffchecks
 import { retoolsHelp, setStaffRetools, staffRetoolsOn } from '../../../src/campaign/staffretools';
 import { setStaffFog, staffFogOn } from '../../../src/campaign/staffknows';
 import { openingsOn, setOpenings } from '../../../src/campaign/opening';
+import { capturedHelp, capturedOn, ordersView, setCaptured } from '../../../src/campaign/captured';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
 import { setStaffSpies, staffSpiesOn } from '../../../src/campaign/spystaff';
 import { armPartisans, armsCost, armsOn, buildDummy, dummyCost, dummyOn, opsView, setArmsRule, setDummyRule, setSwapRule, swapAgent, swapOn, whyNotArm, whyNotDummy, whyNotSwap } from '../../../src/campaign/spyops';
@@ -1327,6 +1328,14 @@ function drawView(step = false) {
     // (Release 2, airfog.ts: scout before you raid, the fog on raids.)
     raidFog: raidFogOn(s),
     openings: openingsOn(s), // (release 2, opening.ts: countries take their chance)
+    // (Release 2, captured.ts: captured orders.) The switch, and the orders the player holds this month: each set in a
+    // sentence, the provinces it shows him, and its plan's arrows in the shape the watch of the enemy's month draws
+    // (near-moves.ts: an army coming at him), with what each arrow is ('plan': blow, thrust, gather, landing).
+    captured: capturedOn(s),
+    orders: panel(() => (capturedOn(s) ? ordersView(s).map((o) => ({
+      from: o.from, name: o.name, at: o.at, place: o.place, general: o.general, until: o.untilLabel, line: o.line, seen: o.seen,
+      arrows: o.arrows.map((a) => ({ kind: 'move', from: a.from, to: a.to, nat: a.nat, war: true, corps: a.corps, divs: null, plan: a.kind })),
+    })) : [])),
     // Research teams of the player's with nothing to do: they never choose their own work, so the game says so.
     idle: panel(() => s.human ? pictureIdle(s, s.human) : 0),
     // The members of the League, the third alliance: their ground is shown in its own colour.
@@ -6355,6 +6364,8 @@ function spyReportPage(s: Game): Page | null {
   // (Armies beside his front that no agent reports on: a patrol can name them too.)
   const front = places.filter((x) => x.ok && !v.lines.some((l) => l.reg === x.region && l.open)).map((x): PageRow => ({ nat: s.regions[x.region].ctrl, title: `${s.regions[x.region].name}  \u00B7  no agent of yours reports on it`, lines: ['An enemy army stands there, seen from your front only.'], tones: ['muted'], buttons: [patrolButton(x.region)] }));
   const date = turnToDate(s.turn).label;
+  // (Release 2, captured.ts) The orders he holds, each in its sentence, while that rule is on.
+  const held: PageRow[] = capturedOn(s) ? ordersView(s).map((o) => ({ nat: o.from, title: `${o.place}  \u00B7  ${s.nations[o.from]?.adj ?? o.from} orders, good until the end of ${o.untilLabel}`, lines: [o.line], buttons: [], tones: [''] })) : [];
   // (Release 2, staffdummy.ts) What an enemy staff's dummy armies are and how they are found out, while that rule works.
   const rubber = enemyDummyHelp(s);
   return {
@@ -6364,6 +6375,7 @@ function spyReportPage(s: Game): Page | null {
     top: [{ label: 'BACK TO THE SECRET SERVICE', act: 'open:spies', ok: true, tip: '' }],
     sections: [
       ...(v.ci.length ? [{ heading: 'ENEMY COUNTER-INTELLIGENCE', text: '', rows: v.ci.map((c) => ({ nat: c.nat, title: `${s.nations[c.nat]?.adj ?? c.nat} counter-intelligence: ${c.word}`, lines: [c.text], tones: [c.word === 'STRONG' ? 'red' : c.word === 'FAIR' ? 'amber' : ''], buttons: [] })) }] : []),
+      ...(held.length ? [{ heading: 'CAPTURED ORDERS', text: 'Taken with an enemy general as his corps was destroyed. Until the month named, your map shows his armies round the place as they stand, and the arrows of his plan.', rows: held }] : []),
       { heading: 'WHAT YOUR AGENTS FOUND', text: rows.length ? '' : 'None of your agents abroad has an army in view this month. Send agents to watch enemy ground, and their reports come in here.', rows },
       ...(out.length || front.length ? [{ heading: 'NIGHT PATROLS', text: '', rows: [...out, ...front] }] : []),
       ...(papers.length ? [{ heading: 'WHAT THE NEUTRAL PAPERS SAY', text: press.length ? '' : 'The papers of neutral countries write of armies far beyond your agents\' reach. A cheap source, and always a doubtful one.', rows: [...paperRows, ...press] }] : []),
@@ -10503,6 +10515,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'Countries take their chance is off: every computer-led staff decides as it did before, and an army brought up for a chance is stood down.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'capturedrule') {
+    // (Release 2, captured.ts; Brian 23 December 2026 02:52Z, "keep going" on the idea: overrun an enemy headquarters
+    // and for a month see his real plan; he can capture yours the same way.) In any month.
+    const on = part[1] === 'on';
+    ok = setCaptured(s, on);
+    note = capturedHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'dummycheckrule') {
     // (Release 2, staffchecks.ts; Brian 15 December 2026 13:54Z "do all 3": the computer opponent plans like a general, piece 4) In any month.
     const on = part[1] === 'on';
@@ -11952,6 +11972,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   stafffogrule: (s) => setStaffFog(s, true),
   raidfogrule: (s) => switchRaidFog(s, true),
   openingsrule: (s) => setOpenings(s, true),
+  // (Release 2, captured.ts: captured orders; switched in any month. An older war gets its first plans to read once
+  // each staff has given a month's orders with the rule on.)
+  capturedrule: (s) => setCaptured(s, true),
   dummyrule: (s) => setDummyRule(s, true),
   armsrule: (s) => setArmsRule(s, true),
   swaprule: (s) => setSwapRule(s, true),

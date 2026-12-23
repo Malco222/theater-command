@@ -836,6 +836,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, opening.ts; Brian 16 December 2026: opportunistic countries, a different war each time, allies that help.)
 			Add(TEXT("openingsrule"), TEXT("Countries take their chance"), TEXT("A computer-led staff that sees an army taken up in one theatre strikes it in another. At war with you, it attacks your thinner front on shorter odds than it would otherwise ask. At peace, a country that stands with your enemies brings its army up to your frontier; you are warned, and it declares war when the army is up unless you have manned that frontier or freed your army. So does a member of an alliance one of whose members you made war on and conquered, to take that country back, for as long as you hold it. Allies, yours too, attack to draw an enemy off a hard-pressed friend, and send spare corps to hold a friend's line where it is thin: you are told when one comes to yours. A country that loses a province of its own across the water comes back for it by sea, and your coast watch reports its shipping even when one corps is all it sends. A staff with ships that sees your army taken up far from a coast it may land on turns its ships there without its usual wait; the landing must still pass every test a landing passes, and the history dial's order of the great landings stands. How sharp each staff's eye is, how much it will risk and how faithful a friend it is are dealt afresh each war, and each goes by what its own side can see. It works from History's shape upward on the history dial. Off, every staff decides as it did before."),
 				Now.bOpenings ? TEXT("ON") : TEXT("OFF"), Now.bOpenings);
+			// (Release 2, captured.ts; Brian 23 December 2026: captured orders.)
+			Add(TEXT("capturedrule"), TEXT("Captured orders"), TEXT("Destroy an enemy corps and take or kill its general, and his orders are yours. Until the end of the month after, your map shows his country's armies round the place as they stand, three provinces deep, any dummy army there is seen through, and where a computer-led staff gave the orders you read its plan: where its blow is to fall, in a sentence and as arrows on the map. The orders are a copy of the month they were given: the staff may change its plan, and the copy does not follow. He can take yours the same way: then his staff sees your armies round the place for as long, and which of them were dummies. Off: a general lost with his corps takes his orders with him."),
+				Now.bCaptured ? TEXT("ON") : TEXT("OFF"), Now.bCaptured);
 		}
 	}
 	// (The front door, 25 November 2026; Brian: "why can't you play as Japan?") Which map the game lays: the whole world,
@@ -1268,6 +1271,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bStaffRetools;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("capturedrule"))
+	{
+		// (Release 2, captured.ts; Brian 23 December 2026: captured orders) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bCaptured;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
@@ -10233,6 +10255,42 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 		bArrowsGrowing = Grow < 1.0;
 	}
 	// ---- (end release 2)
+	// ---- (release 2, captured orders; Rules captured.ts) The plans he holds lie on the table through his own month:
+	// the arrows of the orders he took with an enemy general, as the rules give them with the view. The watch of the
+	// others' month owns the table's arrows while it runs, and these come back when it is over.
+	if (Map.IsValid())
+	{
+		if (bWatching || bArrowsGrowing || ArrowsShown.Num() > 0)
+		{
+			OrdersDrawn = 0;
+		}
+		else
+		{
+			FCampaignSession* Held = GetSession();
+			const uint32 Stamp = Held && Held->GetView().bCaptured ? Held->GetView().OrdersStamp : 0;
+			if (Stamp != OrdersDrawn)
+			{
+				TArray<FStepArrow> Plan;
+				if (Stamp != 0)
+				{
+					for (const FOrdersArrow& Arrow : Held->GetView().OrdersArrows)
+					{
+						FStepArrow Drawn;
+						Drawn.From = Arrow.From;
+						Drawn.To = Arrow.To;
+						Drawn.Nation = Arrow.Nation;
+						Drawn.Kind = 0; // (an army coming: the blow has not fallen)
+						Drawn.bWar = true;
+						Drawn.Corps = Arrow.Corps;
+						Plan.Add(MoveTemp(Drawn));
+					}
+				}
+				Map->ShowStepArrows(Plan, Plan.Num() > 0 ? 1.0f : 0.0f);
+				OrdersDrawn = Stamp;
+			}
+		}
+	}
+	// ---- (end release 2, captured orders)
 	const bool bBusy = IsTableBusy();
 	// (Speed, b414 mark 1.) An order still being answered: the map takes no other order, and the pointer asks the rules
 	// nothing, until it is on the table. (The ground under the pointer stays lit: that asks nothing.) It is asked afresh at

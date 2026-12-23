@@ -1445,6 +1445,19 @@ struct FGunsAlone
 	int32 From = INDEX_NONE;
 };
 
+/**
+ * (Release 2, captured orders; Rules captured.ts.) One arrow of a plan the player holds: where the blow is to come
+ * from and where it is to fall, whose it is, how many of its corps stand at the foot of it, and what the arrow is.
+ */
+struct FOrdersArrow
+{
+	int32 From = INDEX_NONE;
+	int32 To = INDEX_NONE;
+	FString Nation;
+	int32 Corps = 1;
+	uint8 Plan = 0; // 0 the blow, 1 the armoured thrust, 2 fast troops gathering, 3 a landing from the sea
+};
+
 struct FCampaignView
 {
 	FString Rules; // "stand-in" until the real rules are bundled in
@@ -1645,6 +1658,11 @@ struct FCampaignView
 	bool bRaidFog = false;
 	/** (Release 2, opening.ts) 'Countries take their chance': a staff that sees an army taken up elsewhere strikes it; allies attack to help a hard-pressed friend. */
 	bool bOpenings = false;
+	/** (Release 2, captured.ts) 'Captured orders': a general lost with his corps loses his orders to the country that beat him, for a month. */
+	bool bCaptured = false;
+	/** (Captured orders) The arrows of the plans the player holds this month, as the rules give them (view 'orders'), and a stamp that changes when they do (0: none). */
+	TArray<FOrdersArrow> OrdersArrows;
+	uint32 OrdersStamp = 0;
 	TMap<FString, FIntVector> DesignYears; // by nation: the year its tank, fighter and bomber designs have reached
 	FString Level; // the difficulty the grand campaign is on ("Colonel"); empty in a scenario
 	// (rules version 66) How deep the player plays: the depth's name ("Theatre command", or "Your own mix"), the plain

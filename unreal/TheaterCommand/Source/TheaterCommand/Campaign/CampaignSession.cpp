@@ -1596,6 +1596,50 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("staffFog"), Out.bStaffFog); // (release 2, staffknows.ts: the enemy under your fog)
 	Object->TryGetBoolField(TEXT("raidFog"), Out.bRaidFog); // (release 2, airfog.ts: scout before you raid)
 	Object->TryGetBoolField(TEXT("openings"), Out.bOpenings); // (release 2, opening.ts: countries take their chance)
+	// ---- (release 2, captured orders: Rules captured.ts) the switch, and the arrows of the plans he holds this month
+	Object->TryGetBoolField(TEXT("captured"), Out.bCaptured);
+	Out.OrdersArrows.Reset();
+	Out.OrdersStamp = 0;
+	const TArray<TSharedPtr<FJsonValue>>* OrdersHeld = nullptr;
+	if (Object->TryGetArrayField(TEXT("orders"), OrdersHeld))
+	{
+		for (const TSharedPtr<FJsonValue>& Taken : *OrdersHeld)
+		{
+			const TSharedPtr<FJsonObject>* Set = nullptr;
+			const TArray<TSharedPtr<FJsonValue>>* Plan = nullptr;
+			if (!Taken.IsValid() || !Taken->TryGetObject(Set) || !(*Set)->TryGetArrayField(TEXT("arrows"), Plan))
+			{
+				continue;
+			}
+			for (const TSharedPtr<FJsonValue>& Drawing : *Plan)
+			{
+				const TSharedPtr<FJsonObject>* Arrow = nullptr;
+				if (!Drawing.IsValid() || !Drawing->TryGetObject(Arrow))
+				{
+					continue;
+				}
+				FOrdersArrow Drawn;
+				double Number = 0.0;
+				Drawn.From = (*Arrow)->TryGetNumberField(TEXT("from"), Number) ? FMath::RoundToInt32(Number) : INDEX_NONE;
+				Drawn.To = (*Arrow)->TryGetNumberField(TEXT("to"), Number) ? FMath::RoundToInt32(Number) : INDEX_NONE;
+				(*Arrow)->TryGetStringField(TEXT("nat"), Drawn.Nation);
+				Drawn.Corps = (*Arrow)->TryGetNumberField(TEXT("corps"), Number) ? FMath::RoundToInt32(Number) : 1;
+				FString What;
+				(*Arrow)->TryGetStringField(TEXT("plan"), What);
+				Drawn.Plan = What == TEXT("thrust") ? 1 : What == TEXT("gather") ? 2 : What == TEXT("landing") ? 3 : 0;
+				if (Drawn.From >= 0 && Drawn.To >= 0) // (an arrow from or to nowhere is not drawn)
+				{
+					Out.OrdersStamp = HashCombine(HashCombine(Out.OrdersStamp, GetTypeHash(Drawn.From)), HashCombine(GetTypeHash(Drawn.To), GetTypeHash(Drawn.Plan)));
+					Out.OrdersArrows.Add(MoveTemp(Drawn));
+				}
+			}
+		}
+		if (Out.OrdersArrows.Num() > 0 && Out.OrdersStamp == 0)
+		{
+			Out.OrdersStamp = 1; // (nothing is the stamp of no arrows alone)
+		}
+	}
+	// ---- (end release 2, captured orders)
 	const TSharedPtr<FJsonObject>* Designs = nullptr;
 	if (Object->TryGetObjectField(TEXT("designs"), Designs))
 	{

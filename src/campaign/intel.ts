@@ -116,6 +116,9 @@ export function sightOf(g: Game, viewer: string | null = g.human): Uint8Array {
   // Fog on raids (airfog.ts, its switch on): ground a nation's own aircraft photographed, this month or last, is seen
   // the same way, by the player and by every staff alike.
   if (g.flags.rfog === 1) for (const id of photographedBy(g, me)) if (dist[id] !== 0) { dist[id] = 0; ring.push(id); }
+  // Captured orders (captured.ts, its switch on): the provinces whose armies a general's orders name are seen the same
+  // way by the country that took them, the player or a staff, until the end of the month after.
+  if (g.flags.captured === 1) for (const o of g.intel.taken?.[me] ?? []) if (g.turn <= o.until) for (const id of o.seen) if (dist[id] !== 0) { dist[id] = 0; ring.push(id); }
   for (let d = 1; d <= far && ring.length; d++) {
     const next: number[] = [];
     for (const id of ring) for (const j of g.regions[id].nb) if (dist[j] < 0) { dist[j] = d; next.push(j); }
