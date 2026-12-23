@@ -2480,10 +2480,13 @@ export class Drill {
     return i > 1 ? g : null;
   }
 
-  /** The wrecks as boxes, for the way round a house (Houses.hulks). */
+  /** A wreck, or a vehicle that has halted for good or ill: not one on the move, nor one in the line before a bridge. */
+  private static rests(h: Hull): boolean { return h.fixed || (h.m.v === 0 && !h.m.lined && !h.m.deck && !MOVING.has(h.m.pose)); }
+
+  /** The wrecks and the vehicles at a halt as boxes, for the way round a house (Houses.hulks). */
   private hulksNow(g: Map<number, Hull[]>): Box[] {
     const out: Box[] = [];
-    for (const l of g.values()) for (const h of l) if (h.fixed) { const f = this.hullFace(h.m); out.push({ x: h.m.x, y: h.m.y, c: Math.sin(f), s: Math.cos(f), hl: h.l, hd: h.w, wall: false }); }
+    for (const l of g.values()) for (const h of l) if (Drill.rests(h)) { const f = this.hullFace(h.m); out.push({ x: h.m.x, y: h.m.y, c: Math.sin(f), s: Math.cos(f), hl: h.l, hd: h.w, wall: false }); }
     return out;
   }
 
@@ -2542,8 +2545,8 @@ export class Drill {
       const f = this.hullFace(om), fs = Math.sin(f), fc = Math.cos(f);
       const ra = Math.abs(fs * ux + fc * uy) * o.l + Math.abs(fc * ux - fs * uy) * o.w, rc = Math.abs(fs * px + fc * py) * o.l + Math.abs(fc * px - fs * py) * o.w;
       if (along - ra > look) continue;
-      // (on her way round a house, which knows the wrecks: past one as close as that way lies)
-      const room = hw + rc + (o.fixed && m.turn?.pts.length ? -0.1 : H.clear);
+      // (on her way round a house, which knows the wrecks and those at a halt: past one as close as that way lies)
+      const room = hw + rc + (m.turn?.pts.length && Drill.rests(o) ? -0.1 : H.clear);
       if (Math.abs(across) >= room) continue;
       // (going her way ahead of her, near as fast as she would: she keeps behind; a slower one she goes round)
       const goes = !o.fixed && (om.went ?? 0) > Math.max(0.5, 0.8 * m.v) && Math.cos(wrap((om.pose === 'reverse' ? om.face + Math.PI : om.face) - way)) > 0.7;
@@ -7240,12 +7243,15 @@ export class Drill {
         else w = m.wind = undefined;
       }
     }
+    // (never through a house: 'to' lies clear of them, roundTo, but a way found from elsewhere, or for another place, may not)
+    const shut = (p: readonly [number, number]): boolean => this.houses?.meets(m.x, m.y, p[0], p[1], girthOf(m).r) === true;
+    if (w && shut(w.pts[0])) w = m.wind = undefined;
     if (!w) {
       const e = end();
       if (T.leg(m.x, m.y, e[0], e[1], half, lim)) return null;
       const found = this.windFrom(m, e, half, lim);
       if (!found) return null;
-      w = m.wind = { ...found, to: [to[0], to[1]] };
+      w = m.wind = shut(found.pts[0]) && !shut(to) ? { pts: [[to[0], to[1]]], thru: new Set(), to: [to[0], to[1]] } : { ...found, to: [to[0], to[1]] };
     }
     return w.pts[0];
   }

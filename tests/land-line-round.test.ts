@@ -81,6 +81,28 @@ describe('round the houses', () => {
     }
   });
 
+  it('finds its way out of a yard though its far place moves on, and cuts straight past the corners', () => {
+    // (eleven houses past the bridge at Voronezh, two rows that meet in a corner: a dozen tanks and lorries drove round in it for 40 s)
+    const rows: [number, number, number][] = [[0, -43, 54], [6, -35, 54], [12, -27, 54], [17, -19, 54], [23, -12, 54], [16, -4, 144], [9, 1, 144], [1, 7, 144], [-6, 12, -126], [-12, 4, -126], [-18, -3, -126]];
+    const yard = rows.map(([x, y, a]) => box(x, y, 9.6, 9, (a * Math.PI) / 180)), H = housesOf(yard);
+    for (const from of [[5, -5], [9, -14], [-2, -2], [-8, -12]] as [number, number][]) {
+      const who: { turn?: Turn } = {};
+      let [x, y] = from, inn = 0, out = 0, corners = 0, was: unknown;
+      for (let i = 1; i <= 400 && !out; i++) {
+        // (his place 250 m off to the east, going on at 12 m a second)
+        const p = H.next(who, x, y, 250 + i * 1.2, 20, TANK), to = p ?? [250 + i * 1.2, 20], d = Math.hypot(to[0] - x, to[1] - y), s = Math.min(0.8, d);
+        if (p && p !== was) { corners++; was = p; }
+        x += ((to[0] - x) / d) * s; y += ((to[1] - y) / d) * s;
+        if (inside(yard, x, y)) inn++;
+        if (x > 40) out = i / 10;
+      }
+      expect(inn, `from ${from}`).toBe(0);
+      expect(out, `from ${from}, seconds to get out`).toBeGreaterThan(0);
+      expect(out, `from ${from}, seconds to get out`).toBeLessThan(22);
+      expect(corners, `from ${from}`).toBeLessThan(9);
+    }
+  });
+
   it('puts one who stands in a row of houses out of all of it at once', () => {
     const row = [box(0, 0, 10, 8), box(10, 1, 10, 8), box(20, 0, 10, 8)], H = housesOf(row);
     for (const [x, y] of [[9.9, 0], [10, 3], [0, 0], [14.8, -1]]) {

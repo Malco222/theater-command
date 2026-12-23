@@ -66,4 +66,18 @@ describe('nobody at the wheel waits for nothing', () => {
       expect(Math.hypot(m.x - h.x, m.y - h.y), `block ${blk}, ${off} m`).toBeGreaterThan(60);
     }
   });
+
+  it('her way among the big trees never leads through a house', () => {
+    const L = livePiece('prokhorovka-1943', 14, ROWS), D = L.drill as unknown as { squads: Map<number, { men: (M & { wind?: { pts: [number, number][]; to: [number, number]; thru: Set<number> } })[] }>; wind(sq: unknown, m: M, to: [number, number]): [number, number] | null };
+    const sq = D.squads.get(1)!, m = sq.men.find((q) => q.role === 'tank')!;
+    // (Pomerania: a house right before her, the corner she makes for on her right, a big tree behind her and one by the corner; the point she
+    // still had from before lay beyond the house, and she stood pushing at its wall)
+    m.x = 1005; m.y = 805.3; m.pose = 'drive'; m.v = 8;
+    expect(L.solids([{ x: 1000, y: 800, yaw: 0, long: 11, deep: 6.6 }])).toBe(1);
+    expect(L.trunks([1007.3, 806.4, 0.24, 0.2, 995, 806, 0.24, 0.2])).toBe(2);
+    m.wind = { pts: [[1005, 795], [991.8, 806.2]], to: [991.8, 806.2], thru: new Set() };
+    const p = D.wind(sq, m, [991.8, 806.2]);
+    expect(p).not.toBeNull();
+    for (let k = 0; k <= 20; k++) { const x = m.x + ((p![0] - m.x) * k) / 20, y = m.y + ((p![1] - m.y) * k) / 20; expect(Math.abs(x - 1000) < 5.5 && Math.abs(y - 800) < 3.3, `${x}, ${y}`).toBe(false); }
+  });
 });

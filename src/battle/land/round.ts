@@ -24,15 +24,16 @@ const CORNERS = 40;
 const AGAIN = 6;
 
 export class Houses {
-  /** The wrecks, numbered on from the last house, and the squares they stand in. */
+  /** The wrecks and those at a halt, numbered on from the last house, and the squares they stand in. */
   private wrecks: readonly Box[] = [];
   private readonly wreckAt = new Map<number, number[]>();
 
   constructor(private readonly boxes: readonly Box[], private readonly at: ReadonlyMap<number, readonly number[]>) {}
 
   /**
-   * The wrecks on the field as they lie now. A vehicle goes round one in the open by herself (Drill.steer); one that lies on
-   * a house's corner is a part of the house for her, or she would nose in between the two and stand there. Given each step.
+   * The wrecks on the field and the vehicles at a halt, as they stand now. A vehicle goes round one in the open by herself
+   * (Drill.steer); one that stands on a house's corner is a part of the house for her, or she would nose in between the two
+   * and stand there. Given each step.
    */
   hulks(list: readonly Box[]): void {
     const was = this.wrecks;
@@ -145,10 +146,31 @@ export class Houses {
       if (len > g.far + 3 * d0) return undefined;
       const d = Math.hypot(tx - px, ty - py), k = Math.min(1, look / Math.max(d, 1e-6));
       const q = this.first(px, py, px + (tx - px) * k, py + (ty - py) * k, g.r, g.hulks);
-      if (q < 0 && (d < d0 - 0.3 || (d < 60 && this.first(px, py, tx, ty, g.r) < 0))) return { pts, len: len + d };
+      if (q < 0 && (d < d0 - 0.3 || (d < 60 && this.first(px, py, tx, ty, g.r) < 0))) return this.taut(pts, x, y, tx, ty, g, bad);
       if ((on || q >= this.boxes.length) && q >= 0 && q !== b) { b = q; c = this.outer(q, side, px, py, e); } else c = (c + side + 4) % 4;
     }
     return undefined;
+  }
+
+  /** Whether a straight run comes to a house, r metres of room either side of it. */
+  meets(x0: number, y0: number, x1: number, y1: number, r: number): boolean { return this.first(x0, y0, x1, y1, r) >= 0; }
+
+  /** The way by those corners pulled straight, past each he need not touch (all along the inside of a yard, say), and its length. */
+  private taut(way: readonly [number, number][], x: number, y: number, tx: number, ty: number, g: Girth, bad?: (x: number, y: number) => boolean): { pts: [number, number][]; len: number } {
+    const pts: [number, number][] = [];
+    let ax = x, ay = y, len = 0;
+    way.forEach((p, i) => {
+      if (i < way.length - 1 && this.sees(ax, ay, way[i + 1][0], way[i + 1][1], g, bad)) return;
+      len += Math.hypot(p[0] - ax, p[1] - ay); [ax, ay] = p; pts.push(p);
+    });
+    return { pts, len: len + Math.hypot(tx - ax, ty - ay) };
+  }
+
+  /** Whether a straight line lies clear of every house (and wreck), and over no ground he keeps off. */
+  private sees(x0: number, y0: number, x1: number, y1: number, g: Girth, bad?: (x: number, y: number) => boolean): boolean {
+    if (this.first(x0, y0, x1, y1, g.r, g.hulks) >= 0) return false;
+    if (bad) for (let n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 4), i = 1; i < n; i++) if (bad(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n)) return false;
+    return true;
   }
 
   /**
@@ -162,13 +184,16 @@ export class Houses {
     const ahead = (): number => { const k = Math.min(1, g.look / d); return this.first(x, y, x + dx * k, y + dy * k, g.r, g.hulks && !!T); };
     let hit = -1;
     if (T) {
-      const moved = Math.hypot(T.to[0] - tx, T.to[1] - ty) > AGAIN;
+      // (a place far off that goes on with his block hardly turns his way: found again every few metres it moved, the way out
+      // of a yard began anew at each step he took back out of it, and he went round in the yard)
+      const moved = Math.hypot(T.to[0] - tx, T.to[1] - ty) > (T.pts.length ? Math.max(AGAIN, d / 4) : AGAIN);
       if (!T.pts.length && !moved) return [x, y];
       let on = T.n++ % 5 === 0;
       while (T.pts.length && Math.hypot(T.pts[0][0] - x, T.pts[0][1] - y) < g.reach) { T.pts.shift(); on = true; }
       if (!on && !moved) return T.pts[0];
       hit = ahead();
       if (hit < 0 && (d < Math.hypot(T.x - tx, T.y - ty) - 0.3 || (d < 60 && this.first(x, y, tx, ty, g.r) < 0))) { who.turn = undefined; return null; }
+      while (T.pts.length > 1 && this.sees(x, y, T.pts[1][0], T.pts[1][1], g, bad)) T.pts.shift();
       if (T.pts.length && !moved && this.first(x, y, T.pts[0][0], T.pts[0][1], g.r, g.hulks) < 0) return T.pts[0];
     } else hit = ahead();
     if (hit < 0) { who.turn = undefined; return null; }
