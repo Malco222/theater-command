@@ -47,14 +47,17 @@ namespace AirShow
 	namespace
 	{
 		bool bFineB17 = false;
+		bool bNewB17 = false;
 	}
 
 	void SetFineB17(bool bOn) { bFineB17 = bOn; }
 	bool FineB17() { return bFineB17; }
+	void SetNewB17(bool bOn) { bNewB17 = bOn; }
+	bool NewB17() { return bNewB17; }
 
 	std::string FileOf(const std::string& Kind, bool bFine)
 	{
-		return bFine && Kind == "B17" ? std::string("B17Fine") : Kind;
+		return bFine && Kind == "B17" ? std::string(bNewB17 ? "Hull/B17New" : "B17Fine") : Kind;
 	}
 
 	// ---- The finer bombers and attack aircraft (row flyPlanesFine)
@@ -110,7 +113,9 @@ namespace AirShow
 		// engine.4 put them, less the middle of her near shape's box (x -3.368, z 1.600), as the Betty's and the Wellington's
 		// are; her outer pair 0.46 m behind her inner, and lower. Her box is within 7 cm of the older file's (x -3.300, z
 		// 1.610), so her span, length and gunners' stations are the same numbers.)
-		if (Model == "B17" && bFineB17) { S.Span = 31.6; S.Long = 22.7; S.Engines = { Vec(7.99, -6.08, -1.55), Vec(8.45, -3.06, -1.70), Vec(8.45, 3.06, -1.70), Vec(7.99, 6.08, -1.55) }; Bomber(22.7, 2.2); }
+		// (and the new one, Hull/B17New.json, the row flyB17New: the same sockets, about her own box's middle, x -3.463, z 1.604)
+		if (Model == "B17" && bFineB17 && bNewB17) { S.Span = 31.6; S.Long = 22.7; S.Engines = { Vec(8.08, -6.08, -1.55), Vec(8.54, -3.06, -1.70), Vec(8.54, 3.06, -1.70), Vec(8.08, 6.08, -1.55) }; Bomber(22.7, 2.2); }
+		else if (Model == "B17" && bFineB17) { S.Span = 31.6; S.Long = 22.7; S.Engines = { Vec(7.99, -6.08, -1.55), Vec(8.45, -3.06, -1.70), Vec(8.45, 3.06, -1.70), Vec(7.99, 6.08, -1.55) }; Bomber(22.7, 2.2); }
 		else if (Model == "B17") { S.Span = 31.6; S.Long = 22.7; Engines({ -9.2, -4.9, 4.9, 9.2 }, 1.6, 0.2); Bomber(22.7, 2.2); }
 		// (the finer Lancaster, LancasterFine.json, while the battle's row flyPlanesFine is on: her four Merlins where her
 		// file's sockets engine.1 to engine.4 put them, less the middle of her near shape's box (x -0.325, z 0.385); the

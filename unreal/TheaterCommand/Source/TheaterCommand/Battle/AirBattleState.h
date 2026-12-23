@@ -169,6 +169,10 @@ struct FAirBattleState
 	 * -1 not yet read, 0 off (the older B-17, Content/Models/B17.json), 1 on (B17Fine.json). */
 	int B17FineOn = -1;
 
+	/** The Battle rules card's "New B-17" (rule "flyB17New"), read with it (AAirBattle::B17NewRead): -1 not yet read, 0 off
+	 * (B17FineOn's B-17), 1 on (Content/Models/Hull/B17New: her own meshes and painted sheets close to). */
+	int B17NewOn = -1;
+
 	/** The Battle rules card's "Finer bombers and attack aircraft" (rule "flyPlanesFine"), read as the battle began
 	 * (AAirBattle::PlanesFineRead): -1 not yet read, 0 off (today's He111, Stuka, Sturmovik, Bomber, Lancaster, Dauntless, Kate and Val files), 1 on. */
 	int PlanesFineOn = -1;
@@ -188,7 +192,8 @@ struct FAirBattleState
 	bool bNoseArtRead = false;
 	AirNoseArt::Index NoseArtList;
 	std::string NoseArtPanelsText;
-	/** (the finer B-17's own panel, Content/Data/NoseArt/panels-fine.json, read with the rest only while B17FineOn) */
+	/** (the finer B-17's own panel, Content/Data/NoseArt/panels-fine.json, read with the rest only while B17FineOn; with
+	 * B17NewOn the new one's, panels-new.json, in its place) */
 	std::string NoseArtFinePanelsText;
 	std::map<std::string, AirNoseArt::Panel> NoseArtPanels;
 	std::map<std::string, bool> NoseArtModels;

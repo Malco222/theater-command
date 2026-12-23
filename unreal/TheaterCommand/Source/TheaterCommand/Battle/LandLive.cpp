@@ -359,6 +359,13 @@ namespace
 		// until its Mac pictures; -TheaterAirGunsTurn turns it on for a run, -TheaterAirNoGunsTurn off; it needs flyGunTrue. The
 		// air battle reads it once as a battle opens; its key begins "fly" so it is never sent to the land rules.)
 		{ TEXT("flyGunsTurn"), TEXT("Guns and turrets follow their fire"), TEXT("In the battle in the air, a bomber's turrets and hand guns near you turn to the fighter each gunner is firing at, no faster than a man or a turret can, and go back to rest after. Needs \"Gunners' fire true to their guns\". Off: they stay as modelled, whichever way their fire goes."), TEXT("TheaterAirNoGunsTurn"), false, TEXT("TheaterAirGunsTurn") },
+		// (The new B-17, release 2, 22 December 2026, AIR-SCENE.md item 120: Brian, "can you redo the b-17 bombers to see what it
+		// would look like in opus 5.6 now? the graphics look a lot better", and "keep going". Looks only: the B-17 built and painted
+		// anew (tools/b17-next, Content/Models/Hull), close to on meshes of her own that wear painted sheets (Battle/AirHull,
+		// M_AirHull). Off here and in Release2Ship.cpp until Brian's Mac has timed it and he has seen it there;
+		// -TheaterAirB17New turns it on for a run, -TheaterAirNoB17New off; it needs b17Fine, whose place she takes. The air
+		// battle reads it once as a battle opens (AAirBattle::B17NewRead); its key begins "fly" so it is never sent to the land rules.)
+		{ TEXT("flyB17New"), TEXT("New B-17: painted skin and clear glass"), TEXT("In the battle in the air, the B-17s are the ones built anew in December: every panel, rivet, stain and chip painted on her olive drab skin, clear glass, and her crew at their guns behind it. Needs \"Finer B-17\". Off: the finer B-17 of November."), TEXT("TheaterAirNoB17New"), false, TEXT("TheaterAirB17New") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the

@@ -3293,3 +3293,39 @@ with what they send (nothing of it is in any recording today, so every golden st
    the Wellington's, the Betty's top gunner): the strip of bare neck under each helmet is gone. Look for on the Mac,
    with `-TheaterAirGlass`: from behind and above any cockpit or turret, a whole leather head down to the collar, and
    faces that are not black against a lit cockpit.
+120. **The new B-17** (row `flyB17New`, "New B-17: painted skin and clear glass", shipped OFF; release 2, 22 December
+   2026). Brian: "can you redo the b-17 bombers to see what it would look like in opus 5.6 now?", then, of getting her
+   ready, "keep going". Nothing of this has run in Unreal yet, and it does not go on the Mac before he says so.
+   What she is: the aircraft of `tools/b17-next`, modelled anew (every panel, rivet, pane and man by script, none of it
+   from another's file) and brought down to what the game can carry by `tools/b17-next/game.py`, which writes all of
+   `Content/Models/Hull/`: B17New.json, a model file as any other (near and far shape, parts, marks, sockets: every
+   name, pivot, gun, engine and place in it is the finer B-17's, so every rule reads her as it read the finer one);
+   B17New.hull, the skin that is seen close to, as the graphics card takes it: her body, two bay doors, three turrets,
+   their guns and six hand guns, each at three levels (263,000 triangles, 62,000 from 24 m, 22,000 from 75 m); and six
+   painted sheets of 4,096 by 4,096 (colour, relief and finish for each half of her), about 100 MB on the card.
+   How she is drawn: she takes the finer B-17's place (`AirShow::FileOf`, with "Finer B-17" on; with that off the older
+   one flies and the log says so). Far away she is her own far shape, painted by the corner as every aircraft is. Close
+   to, in place of the near shape's sections, she hangs meshes that are made once and shared by every one of her
+   (Battle/AirHull.h, AirBattleHull.inl), so a second bomber costs her triangles and no more; at most 24 are drawn close
+   to at once (`-TheaterAirB17FineNear=N`). Two new materials, `M_AirHull` and `M_AirHullInk` (`Tools/build_content.py`,
+   as is the bringing in of the sheets): her finish, her light and the low sun's guard are M_AirMetal's own laws, read
+   from a sheet instead of from her points. Glass is item 112's M_AirGlass, whether that row is on or off.
+   What the game lays on her, her country's star and bar, her group's number, a group's earned colours (item 95), is
+   laid on the skin that is seen, not on the plainer shape under it: each triangle of paint is cut fine, set down on her
+   curve and given the sheet's own place there, so rivets and seams show through the star, and each coat of a star
+   stands clear of the one under it at all three levels (Battle/AirHullPack.h, Skin and Layer). It is worked out on the
+   pool's threads as she is made and turned into a mesh over her body, one a frame. Bullet strikes find that skin too.
+   Her nose art lies on her side below her cockpit, 1.54 m wide where the finer one has 1 m, clear of every window
+   (`Tools/pack_nose_art.py --new`, Content/Data/NoseArt/panels-new.json). Her turrets, hand guns and bay doors are
+   parts of their own and turn as items 106 and 115 turn the finer one's.
+   KNOWN: (1) with `flyGunsTurn` on too, the show still fires by the finer one's travel (AirTurretLaws.h): her tail guns
+   stop 15 degrees short of it, a cheek gun 40, her turrets up to 8 over her own back, so there a tracer can leave the
+   line of a barrel. `air_turret_test --laws` with a row for her file cures it, once both rows are to ship together.
+   (2) Her sheets are held whole, never streamed. (3) What she costs on a Mac is not known: judge the Bremen box and a
+   ridden B-17 with the row on and off before anything else. (4) Her crew does not move.
+   Off: her files are not opened, no ink is made, and every aircraft is made, drawn and flown as before.
+   Tests: air_hull_test (her file, levels, stars, colours, nose art, guns, and the row from its source), air_hull_material
+   (her two materials' nodes run against M_AirMetal's law), and the whole of run.sh. To build on a Mac:
+   `TC_REBUILD=M_AirHull,M_AirHullInk Tools/build_content.sh`. Look for: panel lines, rivets and worn edges that stay
+   still as she passes; her stars whole at 25, 100 and 300 m; no seam where her far shape gives way at 300 m; her bay
+   doors opening on the run in; the log line "new B-17: on" with no warning after it.
