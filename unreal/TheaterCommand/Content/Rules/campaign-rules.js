@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 58b5711e5 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 5446b4206 2026-12-23. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -103527,15 +103527,16 @@
       return [sx * k, sy * k];
     }
     /**
-     * What goes over under a hull on the move all the same, there being no way round it: each trunk thicker than lim that it
-     * has driven well into (FELLS), as the 3D game sees it (LandTopple's Meet). Called once she has been put off the rest.
+     * What goes over under a hull on the move, as the 3D game sees it (LandTopple's Meet): each trunk she can push over as
+     * she touches it, so that a lorry behind a tank does not go round a tree that lies flat; and, there being no way round
+     * it, each thicker than lim that she has driven well into (FELLS). Called once she has been put off the rest.
      */
     fell(x, y, face, hl, hw, lim) {
       const fx = Math.sin(face), fy = Math.cos(face), R3 = Math.hypot(hl, hw) + this.most;
-      this.within(x - R3, y - R3, x + R3, y + R3, lim, (i) => {
+      this.within(x - R3, y - R3, x + R3, y + R3, 0, (i) => {
         const dx = this.x[i] - x, dy = this.y[i] - y, ex = Math.abs(dx * fx + dy * fy) - hl, ey = Math.abs(dx * fy - dy * fx) - hw;
         const into2 = this.r[i] - (ex > 0 || ey > 0 ? Math.hypot(Math.max(0, ex), Math.max(0, ey)) : Math.max(ex, ey));
-        if (into2 >= Math.max(FELLS.least, FELLS.share * this.r[i])) this.down[i] = 1;
+        if (into2 >= (this.chest[i] <= lim ? 0 : Math.max(FELLS.least, FELLS.share * this.r[i]))) this.down[i] = 1;
       });
     }
     /** Every standing trunk thicker than lim within R metres of a point. */
