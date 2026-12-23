@@ -175,6 +175,9 @@ struct FAirBattleState
 	int B17NewOn = -1;
 	/** The Battle rules card's "Wings and tails that tear off" (rule "flyTornOff"), read with it: 1 only with the new B-17 on. */
 	int TornOffOn = -1;
+	/** "Wreckage cut from the aircraft" (flyRealWreck, 23 December 2026): what falls off any other aircraft is her own wing, tail,
+	 * body and torn skin (AirBattleWreck.inl): 0 off (a flat box a piece, as before), 1 on. */
+	int RealWreckOn = -1;
 
 	/** The Battle rules card's "Painted aircraft" (rule "flyPlaneSkins"): painted sheets and clear glass for any other aircraft
 	 * that has them (AirBattleSkins.inl, Battle/AirHullKinds.h; read with it, AAirBattle::PlaneSkinsRead): 0 off (every one of them in its file's own paint, as before), 1 on. */

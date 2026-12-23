@@ -3799,3 +3799,26 @@ with what they send (nothing of it is in any recording today, so every golden st
    Bremen's opening from 9.5 s to the glide's end (still "00-flyover-guard"), the lines "the take-off's field, ..." with its
    seconds and "the take-off's field gets ... of the sun", and no jump in frames as it is laid; and the ground of a live
    raid at x4.
+128. **What falls off an aircraft is that aircraft** (release 2, 23 December 2026, evening; the Battle rules card's new row
+   `flyRealWreck`, "Wreckage cut from the aircraft", shipped ON; `-TheaterAirNoRealWreck` and `-TheaterAirRealWreck` for one
+   run). The Mac's own picture of Bremen that day had "a flat grey-green board" under a burning wing. Every piece of every
+   aircraft but the new B-17 was that: one flat box (`Things.Box`, AirBattle.cpp's `ThingKind::Piece`), as long as the wing it
+   stood for, up to 14 m, laid afresh each frame, so that it also left ragged ghosts of itself.
+   **The cut** (`Battle/AirWreck.h`, `.cpp`: plain C++, no engine): her wings, tail and fuselage are cut out of the shape she is
+   drawn by, in her own paint and marks. The tear is ragged, the same line on both its sides; her plates are bent and burnt
+   toward it, bare metal at its very edge; behind it her own section stands as a dark frame, broken stringers and a wing's two
+   spars sticking out of it. A piece of no named part is a scrap, four of each kind: a panel of skin (under a tenth of her
+   span), a slab of wing with both its skins, and, one of an explosion, her nose. Every size goes by her span.
+   **In the scene** (`Battle/AirBattleWreck.inl`, after `AirBattleHull.inl`'s way of letting a piece go): a piece told of is cut
+   on the pool's threads (1 to 90 ms), aircraft that break up alike sharing one cut, and is not drawn until it is, a few
+   frames inside the burst that threw it. Then it hangs on a mesh of its own that is only moved, so it blurs as it should.
+   Within 350 m through the lens it is cut from her near shape, farther from her far one. At most 72 at once, 14 of them
+   near; new meshes wait once a frame's have taken 2 ms; panels past 1,200 m and slabs past 3,500 m are left out.
+   **What is left of her** (`WreckRest`): one that lost a wing or her tail and still falls (`PlaneOut::Gone`) kept both wings
+   until now. Within 2,500 m she is drawn as what is left of her, cut at the same line, her strikes put by and the
+   airscrews of the wing that went gone with it.
+   The new B-17's wings, tail and fuselage are her own breaks (item 123) while `flyTornOff` is on; only her scraps are these.
+   Known: a painted type's piece wears her model file's paint, not her sheets', and a falling wing has no airscrew.
+   Tests: air_wreck_test (over 11,000 checks: every part and scrap of all 42 aircraft files, near shape and far). Look for on the Mac:
+   any aircraft breaking up near the eye (Bremen's Fw 190s and Bf 109s, a Lancaster over the Ruhr), no flat board anywhere, no
+   jump in frames as one breaks up, and the lines "wreckage cut from the aircraft: ..." with each cut's faces and time.
