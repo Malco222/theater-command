@@ -18,6 +18,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <thread>
 
@@ -30,7 +31,7 @@ namespace
 	struct Asked
 	{
 		std::map<std::string, double> Numbers;
-		std::string Out = "sea.ppm", Ship, Models;
+		std::string Out = "sea.ppm", Ship, Scene;
 		double Of(const char* Name, double Else) const
 		{
 			const auto It = Numbers.find(Name);
@@ -224,6 +225,72 @@ namespace
 		return true;
 	}
 
+	/** A ship where she stands (the board's metres; Way the way her bow points, radians from east toward north). */
+	struct Stood
+	{
+		const Hull* Of = nullptr;
+		double X = 0.0, Y = 0.0, Z = 0.0, Way = 0.0;
+	};
+	/** A moment of a battle, as scene_test.cpp writes it from the game's own code. */
+	struct Moment
+	{
+		FleetWake::Scene Marks;
+		std::vector<FleetSea::Fire> Fires;
+		double Wind = 9.0, Toward = 0.0, X = 0.0, Y = 0.0, Up = 20.0, Facing = 0.0, Pitch = 0.0, Lens = 40.0, Subject = 0.0;
+		struct Ship { std::string Class, Nation; double X, Y, Z, Way, Long; };
+		std::vector<Ship> Ships;
+	};
+	bool ReadMoment(const std::string& Path, Moment& Out)
+	{
+		std::ifstream In(Path);
+		std::string Line;
+		while (std::getline(In, Line))
+		{
+			std::istringstream At(Line);
+			std::string Kind;
+			At >> Kind;
+			if (Kind == "now") { At >> Out.Marks.Now; }
+			else if (Kind == "wind") { At >> Out.Wind >> Out.Toward; }
+			else if (Kind == "eye") { At >> Out.X >> Out.Y >> Out.Up >> Out.Facing >> Out.Pitch >> Out.Lens >> Out.Subject; }
+			else if (Kind == "ship")
+			{
+				FleetWake::Ship One;
+				size_t Count = 0;
+				At >> One.Key >> One.X >> One.Y >> One.AheadX >> One.AheadY >> One.Long >> One.Beam >> One.Speed >> One.Made >> One.bUnderWay >> Count;
+				One.Path.resize(Count);
+				for (FleetWake::Step& P : One.Path) { At >> P.X >> P.Y >> P.T >> P.Along >> P.Made >> P.Speed; }
+				Out.Marks.Ships.push_back(One);
+			}
+			else if (Kind == "track")
+			{
+				FleetWake::Track T;
+				At >> T.HeadX >> T.HeadY >> T.WayX >> T.WayY >> T.Run >> T.Strong >> T.Along;
+				Out.Marks.Tracks.push_back(T);
+			}
+			else if (Kind == "patch")
+			{
+				FleetWake::Patch P;
+				At >> P.X >> P.Y >> P.WayX >> P.WayY >> P.A >> P.B >> P.Fresh >> P.Old >> P.Smooth >> P.Oil >> P.Up >> P.Hollow >> P.Ragged >> P.Seed;
+				Out.Marks.Patches.push_back(P);
+			}
+			else if (Kind == "fire")
+			{
+				FleetSea::Fire F;
+				At >> F.X >> F.Y >> F.High >> F.Broad >> F.Bright;
+				Out.Fires.push_back(F);
+			}
+			else if (Kind == "hull")
+			{
+				Moment::Ship H;
+				double North = 0.0, Heel = 0.0, Pitch = 0.0;
+				At >> H.X >> H.Y >> H.Z >> North >> Heel >> Pitch >> H.Long >> H.Class >> H.Nation;
+				H.Way = (90.0 - North) * FleetSwell::Pi / 180.0;
+				Out.Ships.push_back(H);
+			}
+		}
+		return Out.Lens > 0.0 && Out.Marks.Now != 0.0;
+	}
+
 	struct Point
 	{
 		float X = 0, Y = 0, W = 0;     // the picture's place and the distance ahead
@@ -249,23 +316,31 @@ int main(int Argc, char** Argv)
 		const size_t Eq = Word.find('=');
 		if (Eq == std::string::npos)
 		{
-			std::printf("look out=PIC.ppm [ship=FILE.shp paints=..] wide= high= up= pitch= facing= lens= wind= toward= t= seed= sunfrom= sunup= super=\n");
+			std::printf("look out=PIC.ppm [ship=MODEL] [scene=FILE (scene_test's) models=FOLDER] wide= high= up= pitch= facing= lens= wind= toward= t= seed= sunfrom= sunup= super=\n");
 			return 2;
 		}
 		const std::string Name = Word.substr(0, Eq), Value = Word.substr(Eq + 1);
 		if (Name == "out") { Ask.Out = Value; }
 		else if (Name == "ship") { Ask.Ship = Value; }
+		else if (Name == "scene") { Ask.Scene = Value; }
 		else { Ask.Numbers[Name] = std::atof(Value.c_str()); }
 	}
 	constexpr double Deg = FleetSwell::Pi / 180.0;
 	const int Super = static_cast<int>(Ask.Of("super", 2)), Wide = static_cast<int>(Ask.Of("wide", 1280)) * Super, High = static_cast<int>(Ask.Of("high", 720)) * Super;
-	const double EyeUp = Ask.Of("up", 20.0), Pitch = Ask.Of("pitch", -1.0) * Deg, Facing = Ask.Of("facing", 90.0) * Deg;
-	const double HalfWide = 0.5 * Ask.Of("lens", 20.0) * Deg, HalfHigh = std::atan(std::tan(HalfWide) * High / Wide);
-	const double T = Ask.Of("t", 60.0), EyeX = Ask.Of("x", 3000.0), EyeY = Ask.Of("y", 3000.0);
+	Moment Told0;
+	const bool bMoment = !Ask.Scene.empty();
+	if (bMoment && !ReadMoment(Ask.Scene, Told0))
+	{
+		std::printf("cannot read %s\n", Ask.Scene.c_str());
+		return 1;
+	}
+	const double EyeUp = Ask.Of("up", bMoment ? Told0.Up : 20.0), Pitch = Ask.Of("pitch", bMoment ? Told0.Pitch / Deg : -1.0) * Deg, Facing = Ask.Of("facing", bMoment ? Told0.Facing / Deg : 90.0) * Deg;
+	const double HalfWide = 0.5 * Ask.Of("lens", bMoment ? Told0.Lens : 20.0) * Deg, HalfHigh = std::atan(std::tan(HalfWide) * High / Wide);
+	const double T = Ask.Of("t", 60.0), EyeX = Ask.Of("x", bMoment ? Told0.X : 3000.0), EyeY = Ask.Of("y", bMoment ? Told0.Y : 3000.0);
 
 	FleetSwell::Weather Told;
-	Told.Wind = Ask.Of("wind", 9.0);
-	Told.Toward = Ask.Of("toward", 200.0) * Deg;
+	Told.Wind = Ask.Of("wind", bMoment ? std::max(Told0.Wind, 0.5) : 9.0);
+	Told.Toward = Ask.Of("toward", bMoment ? Told0.Toward / Deg : 200.0) * Deg;
 	Told.Seed = static_cast<uint64_t>(Ask.Of("seed", 5));
 	Told.Choppy = Ask.Of("choppy", Told.Choppy);
 	Told.Foam = Ask.Of("foam", Told.Foam);
@@ -303,8 +378,24 @@ int main(int Argc, char** Argv)
 	Hull Her;
 	const bool bShip = !Ask.Ship.empty() && ReadHull(Ask.Ship, Away < 900.0 ? "near" : "mid", Her);
 	const double ShipX = EyeX + std::cos(Facing) * Away + std::sin(Facing) * Aside, ShipY = EyeY + std::sin(Facing) * Away - std::cos(Facing) * Aside;
-	FleetWake::Scene Marks;
-	Marks.Now = T;
+	FleetWake::Scene Marks = Told0.Marks;
+	std::map<std::string, Hull> Models;
+	std::vector<Stood> Standing;
+	if (bShip)
+	{
+		Standing.push_back({ &Her, ShipX, ShipY, 0.0, Head });
+	}
+	for (const Moment::Ship& One : Told0.Ships)
+	{
+		const double Off = std::hypot(One.X - EyeX, One.Y - EyeY);
+		if (Off > 14000.0) { continue; }
+		const std::string Kind = One.Class == "bb" ? "Battleship" : One.Class == "cv" ? "Carrier" : One.Class == "ca" || One.Class == "cl" ? "Cruiser" : "Destroyer", Form = Off < 900.0 ? "near" : Off < 3000.0 ? "mid" : "far";
+		const std::string Folder = "../../Content/Models/Ships/Fine/";
+		Hull& Of = Models[Kind + One.Nation + Form];
+		if (Of.Index.empty() && !ReadHull(Folder + Kind + "_" + One.Nation, Form, Of) && !ReadHull(Folder + Kind, Form, Of)) { continue; }
+		Standing.push_back({ &Of, One.X, One.Y, One.Z, One.Way });
+	}
+	if (!bMoment) { Marks.Now = T; }
 	if (bShip)
 	{
 		FleetWake::Ship One;
@@ -331,11 +422,13 @@ int main(int Argc, char** Argv)
 		Marks.Ships.push_back(One);
 	}
 	// Burning oil on the water ("fire=1"): a slick in the water, and one block of flames over it.
-	FleetSea::Fire Burning;
+	std::vector<FleetSea::Fire> Fires = Told0.Fires;
+	std::sort(Fires.begin(), Fires.end(), [&](const FleetSea::Fire& A, const FleetSea::Fire& B) { return std::hypot(A.X - EyeX, A.Y - EyeY) < std::hypot(B.X - EyeX, B.Y - EyeY); });
+	Fires.resize(std::min<size_t>(Fires.size(), FleetSea::MostFires));
 	if (Ask.Of("fire", 0.0) > 0.0)
 	{
 		const double Fa = Ask.Of("fireaway", 220.0), Fs = Ask.Of("fireaside", 0.0);
-		Burning = FleetSea::Fire{ EyeX + std::cos(Facing) * Fa + std::sin(Facing) * Fs, EyeY + std::sin(Facing) * Fa - std::cos(Facing) * Fs, Ask.Of("firehigh", 9.0), Ask.Of("firebroad", 22.0), Ask.Of("fire", 1.0) };
+		const FleetSea::Fire Burning = FleetSea::Fire{ EyeX + std::cos(Facing) * Fa + std::sin(Facing) * Fs, EyeY + std::sin(Facing) * Fa - std::cos(Facing) * Fs, Ask.Of("firehigh", 9.0), Ask.Of("firebroad", 22.0), Ask.Of("fire", 1.0) };
 		FleetWake::Patch Oil;
 		Oil.X = Burning.X;
 		Oil.Y = Burning.Y;
@@ -348,11 +441,12 @@ int main(int Argc, char** Argv)
 		Oil.Ragged = 0.45;
 		Oil.Seed = 11;
 		Marks.Patches.push_back(Oil);
+		Fires.assign(1, Burning);
 	}
 	FleetSea::Window Wins[2];
 	{
 		// (as Battle/FleetSea.cpp lays them)
-		FleetSea::WindowsFor(EyeX, EyeY, EyeUp, Facing, Pitch, HalfWide, bShip ? Away : Burning.Bright > 0.0 ? Ask.Of("fireaway", 220.0) : 0.0, Wins);
+		FleetSea::WindowsFor(EyeX, EyeY, EyeUp, Facing, Pitch, HalfWide, bMoment ? Told0.Subject : bShip ? Away : !Fires.empty() ? Ask.Of("fireaway", 220.0) : 0.0, Wins);
 		FleetWake::Window Fine(Wins[0].Side), Broad(Wins[1].Side);
 		const auto Began = std::chrono::steady_clock::now();
 		Fine.Draw(Marks, Wins[0].X, Wins[0].Y, Wins[0].Size);
@@ -368,7 +462,7 @@ int main(int Argc, char** Argv)
 	FleetSea::NumbersNow(Sea, Laid, EyeX, EyeY, EyeUp, Wins, Nums);
 	for (int K = 0; K < FleetSea::MostFires; ++K)
 	{
-		FleetSea::NumbersFire(K, K == 0 ? Burning : FleetSea::Fire(), EyeX, EyeY, Nums);
+		FleetSea::NumbersFire(K, static_cast<size_t>(K) < Fires.size() ? Fires[static_cast<size_t>(K)] : FleetSea::Fire(), EyeX, EyeY, Nums);
 	}
 	auto Num = [&Nums](FleetSea::Number Which) { const float* V = Nums[Which]; return float4(V[0], V[1], V[2], V[3]); };
 	using FN = FleetSea::Number;
@@ -549,14 +643,15 @@ int main(int Argc, char** Argv)
 		Count += Seen;
 	});
 	// The ship, over the water she stands before (each point's own light; no shadow).
-	if (bShip)
+	for (const Stood& One : Standing)
 	{
-		const double Cx = std::cos(Head), Cy = std::sin(Head);
-		std::vector<Point> Of(Her.Corners.size());
+		const double Cx = std::cos(One.Way), Cy = std::sin(One.Way);
+		const Hull& Built = *One.Of;
+		std::vector<Point> Of(Built.Corners.size());
 		for (size_t I = 0; I < Of.size(); ++I)
 		{
-			const Hull::Corner& C2 = Her.Corners[I];
-			Of[I].At = float3(static_cast<float>(ShipX - EyeX + C2.At.x * Cx + C2.At.y * Cy), static_cast<float>(ShipY - EyeY + C2.At.x * Cy - C2.At.y * Cx), C2.At.z);
+			const Hull::Corner& C2 = Built.Corners[I];
+			Of[I].At = float3(static_cast<float>(One.X - EyeX + C2.At.x * Cx + C2.At.y * Cy), static_cast<float>(One.Y - EyeY + C2.At.x * Cy - C2.At.y * Cx), C2.At.z + static_cast<float>(One.Z));
 			Of[I].Facing = float3(static_cast<float>(C2.Facing.x * Cx + C2.Facing.y * Cy), static_cast<float>(C2.Facing.x * Cy - C2.Facing.y * Cx), C2.Facing.z);
 			Of[I].Paint = C2.Paint;
 			See(Of[I]);
@@ -564,11 +659,11 @@ int main(int Argc, char** Argv)
 		Every(Bands, [&](int Band)
 		{
 			const int From = High * Band / Bands, To = High * (Band + 1) / Bands;
-			for (size_t K = 0; K + 2 < Her.Index.size(); K += 3)
+			for (size_t K = 0; K + 2 < Built.Index.size(); K += 3)
 			{
-				const Point& A = Of[Her.Index[K]];
-				const Point& B = Of[Her.Index[K + 1]];
-				const Point& D = Of[Her.Index[K + 2]];
+				const Point& A = Of[Built.Index[K]];
+				const Point& B = Of[Built.Index[K + 1]];
+				const Point& D = Of[Built.Index[K + 2]];
 				Fill(A, B, D, From, To, [&](int X, int Y, float Wa, float Wb, float Wd)
 				{
 					const float3 At = A.At * Wa + B.At * Wb + D.At * Wd;
@@ -582,7 +677,7 @@ int main(int Argc, char** Argv)
 		});
 	}
 	// The flames, as plain soft tongues of light (only to stand the mirror beside something: the game's own are the effects kit's).
-	if (Burning.Bright > 0.0)
+	for (const FleetSea::Fire& Burning : Fires)
 	{
 		for (int K = 0; K < 26; ++K)
 		{

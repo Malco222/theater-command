@@ -457,7 +457,8 @@ private:
 		FVector2D At = FVector2D::ZeroVector;
 		double Reach = 0.0, Lit = 0.0, Until = 0.0;
 	};
-	TMap<int32, FSeaFire> SeaFires;
+	TMap<int32, FSeaFire> SeaFires; // (by the kit's own number for it: OilIds and its zone's, StageOil and its ship's)
+	static constexpr int32 StageOil = 238000; // (as AAirStage::ShipOut numbers its ships' columns)
 	/** OpenOn, once the stage is raised: the real water begun with the battle's wind, sky and sun, and the flat one put away. */
 	void OpenRealSea(uint64 Seed, const FVector& SunWay);
 	/** Each frame, once the eye is aimed: the real water's waves, wakes and fires, and the eye held clear of its crests. */
