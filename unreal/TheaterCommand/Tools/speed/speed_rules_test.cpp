@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -130,6 +131,28 @@ int main()
 		const FWalk W = Walk(1800.0, 50.0, [](double) { return 21.8; });
 		Check(W.Ups + W.Backs + W.Downs <= 26, "a chip just short of the aim does not swing: few steps in half an hour");
 		Check(W.Under < 0.05, "...and seldom runs short for them");
+	}
+	{
+		// The chip's own times in four fights on the hot MacBook Air, 22 December 2026, five seconds apart, as the game stood
+		// (Normandy twice, Prokhorovka twice). Before the wait after a fall these gave 25, 15, 14 and 11 changes of size.
+		const std::vector<std::vector<double>> Fights = {
+			{ 14.7, 14.2, 21.2, 18.5, 19.3, 21.8, 21.4, 18.4, 19.1, 18.1, 17.7, 16.7, 21.1, 18.7, 19.8, 20.8, 22.2, 22.0, 21.5, 22.6, 25.3, 23.4, 20.5, 24.8, 25.3, 24.6, 19.2, 19.1, 20.3, 20.1, 18.6, 18.5, 16.8, 20.2, 23.0, 21.3, 20.8, 22.3, 20.4, 21.4, 23.2, 22.1, 21.2, 22.6, 20.8, 20.1, 20.0, 20.8, 23.9, 22.2, 21.4 },
+			{ 14.7, 14.2, 26.4, 22.6, 22.8, 25.6, 27.9, 27.3, 23.9, 22.4, 24.0, 23.2, 25.6, 23.4, 23.9, 24.3, 23.3, 21.1, 22.3, 23.0, 21.7, 24.5, 24.3, 24.5, 25.7, 27.0, 25.9, 25.2, 21.2, 21.8, 20.0, 19.8, 18.5, 22.5, 24.4, 24.3, 24.4, 24.2, 24.6, 22.8, 21.8, 19.2, 24.2, 26.4, 25.3, 24.5, 24.2, 23.8, 24.2, 24.0, 23.6 },
+			{ 13.5, 16.1, 18.2, 20.8, 20.3, 25.8, 21.3, 30.3, 26.3, 23.5, 31.1, 26.4, 30.6, 29.9, 26.9, 18.9, 26.3, 23.8, 24.6, 29.6, 22.7, 21.5, 21.3, 21.0, 22.2, 19.2, 17.8, 16.9, 17.3, 19.2, 24.8, 27.9, 27.1, 26.1, 20.8, 20.0, 25.2, 24.0, 19.9, 22.5, 22.7 },
+			{ 13.6, 12.9, 15.1, 16.2, 15.5, 20.1, 18.2, 23.0, 24.7, 21.7, 29.0, 26.1, 22.2, 32.1, 32.9, 36.0, 34.1, 31.2, 23.8, 25.8, 24.2, 22.0, 21.5, 22.0, 22.8, 21.8, 18.9, 19.5, 26.8, 20.0, 22.2, 29.6, 27.5, 31.0, 28.3, 22.9, 19.1, 22.8, 17.2, 19.7, 18.3 } };
+		for (const std::vector<double>& Fight : Fights)
+		{
+			const double Long = 5.0 * static_cast<double>(Fight.size());
+			const auto ChipAt = [&Fight](double At)
+			{
+				const std::size_t Which = static_cast<std::size_t>(At / 5.0);
+				return Which < Fight.size() ? Fight[Which] : 15.5;
+			};
+			const FWalk W = Walk(Long, 0.0, ChipAt);
+			Check(W.Ups + W.Backs + W.Downs <= 12, "a real fight on a hot Mac changes the size seldom");
+			const FWalk After = Walk(Long + 240.0, 0.0, ChipAt);
+			Check(After.Last == 1.0, "...and four minutes after it the picture is back at its own size");
+		}
 	}
 	{
 		FPictureSize Size;
