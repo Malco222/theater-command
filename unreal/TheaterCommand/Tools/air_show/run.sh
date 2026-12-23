@@ -738,7 +738,7 @@ for F in "$@"; do
 done
 
 # ---- Aircraft glass seen through (release 2 pass 4, 22 December 2026; Brian's Mac of 16 December: the finer B-17's nose a
-# solid blue cone with her crew modelled behind it; the Battle rules card's flyGlass, shipped off; Battle/AirGlass,
+# solid blue cone with her crew modelled behind it; the Battle rules card's flyGlass, shipped on 23 Dec; Battle/AirGlass,
 # AIR-SCENE.md item 112). air_glass_test: which triangles of every aircraft file are panes and which walls are lined, the
 # files left painted, the look's law and the game's side from its source; air_glass_material.py: M_AirGlass's own nodes
 # run on plain numbers against that law. Built and run with clang++ too where it is (the Mac's compiler, -Wshadow

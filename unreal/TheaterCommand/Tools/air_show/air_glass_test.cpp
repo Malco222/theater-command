@@ -328,7 +328,7 @@ int main(int Argc, char** Argv)
 		Check(ReadText(Source + "/Battle/LandLive.cpp", Live) && ReadText(Source + "/Release2Ship.cpp", Ship) && ReadText(Source + "/Battle/AirBattleState.h", State)
 				&& ReadText(Source + "/Battle/AirBattle.cpp", Battle) && ReadText(Source + "/Battle/AirBattle.h", Head), "the source read");
 		Check(Count(Live, "{ TEXT(\"flyGlass\"), TEXT(\"See-through glass: the crews in their aircraft\"),") == 1 && Count(Live, "TEXT(\"TheaterAirNoGlass\"), false, TEXT(\"TheaterAirGlass\") },") == 1, "its row on the Battle rules card and its two launch words");
-		Check(Count(Ship, "{ TEXT(\"flyGlass\"), EKind::LandRule, TEXT(\"\"), TEXT(\"\"), TEXT(\"flyGlass\"), false,") == 1, "shipped OFF until its Mac pictures are seen (Release2Ship.cpp)");
+		Check(Count(Ship, "{ TEXT(\"flyGlass\"), EKind::LandRule, TEXT(\"\"), TEXT(\"\"), TEXT(\"flyGlass\"), true,") == 1, "shipped ON (Release2Ship.cpp): Brian's ask of 23 December 2026, on the Mac update's word after its timed raid and stills");
 		Check(Count(State, "int GlassOn = -1;") == 1 && Count(Battle, "FLandLive::RuleNow(TEXT(\"flyGlass\"))") == 1 && Count(Battle, "if (S.GlassOn < 0)") == 1, "read once a battle into the state");
 		Check(Count(Battle, "GlassInk = nullptr;") == 1 && Count(Battle, "GlassInk = PaneMade;") == 1 && Count(Battle, "if (S.GlassOn == 1)\n\t{\n\t\tUMaterialInterface* PaneBase") == 1
 				&& Count(Battle, "M_AirGlass.M_AirGlass") == 1, "its material asked for with the row on alone");
