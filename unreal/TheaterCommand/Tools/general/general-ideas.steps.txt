@@ -1,0 +1,122 @@
+# The enemy plans like a general: the two ideas of 23 December 2026, "He has read your book" (foreseen.ts, the Options
+# row foreseenrule, the ship row "foreseen") and "Captured orders" (captured.ts, the Options row capturedrule, the ship
+# row "capturedorders"). Brian's "keep going" of 23 December 02:52Z had them built; BOTH SHIP ROWS ARE OFF, and this
+# file is run for his game only once he has said yes to them on his card. The seven skills of 22 December and the
+# pieces of the Saturday update have their own files beside this one, general-skills.steps.txt and
+# general-next.steps.txt.
+# Run with the release 2 ship list and -TheaterWorld beside -TheaterShots=<folder> -TheaterSteps=<this file, an ABSOLUTE
+# path>, in Brian's window (1441 by 878), WITHOUT -TheaterResultRibbon: a battle's result then stays on its card, which
+# steps 005 and 018 read. Each step's picture is step-NNN.png, NNN the step's number.
+# The two saves carry both rules switched on in the war itself (its flags), so the scenes play the same whether the two
+# ship rows are on or off; only the last picture, the Options page, differs (the two rows read ON in these wars).
+#
+# The saves were made by the cloud on the joined tree reh/next51 (14d8aa5ce) with this branch's commits laid on it,
+# with tools/general/scenes.ts, the whole ship list and both rules on, from the repository's root:
+#   npx esbuild tools/general/scenes.ts --bundle --platform=node --format=esm --outfile=dist/general-scenes.mjs --log-level=warning
+#   node dist/general-scenes.mjs --as3d --acts=capturedrule,foreseenrule --human=FRA --seed=2 \
+#     --make=unreal/TheaterCommand/Tools/general/general-book-fra-nov1939.save.json --until='November 1939' \
+#     --orders='September 1939=3rd Army>Saar;October 1939=3rd Army>Saar'
+#   node dist/general-scenes.mjs --as3d --acts=capturedrule,foreseenrule --human=FRA --seed=2 \
+#     --make=unreal/TheaterCommand/Tools/general/general-orders-fra-jul1940.save.json --until='July 1940'
+# and the cloud played each as these steps do and read the words named below:
+#   node dist/general-scenes.mjs --as3d --acts=capturedrule,foreseenrule --months=2 --say='waits for you' \
+#     --check=unreal/TheaterCommand/Tools/general/general-book-fra-nov1939.save.json \
+#     --orders='November 1939=3rd Army>Saar;December 1939=3rd Army>Saar'
+#   node dist/general-scenes.mjs --as3d --acts=capturedrule,foreseenrule --months=1 --page=spyreport --say='orders|CAPTURED' \
+#     --check=unreal/TheaterCommand/Tools/general/general-orders-fra-jul1940.save.json --orders='July 1940=2nd Army>Maine'
+# (--orders gives the attack as select-unit, order-province and SEND THEM IN give it; the second command also ends July,
+# which these steps never do.) The pictures themselves are only known from the Mac.
+# A SCENE HOLDS ONLY ON THE RULES IT WAS MADE WITH. The Saar scene holds on this branch alone and on the joined tree.
+# The Maine scene holds on the joined tree ONLY (on this branch alone the German corps in Maine is beaten and not
+# destroyed, and no orders are taken). After any change of the rules under them, run the two --check commands again
+# before a Mac run; where a scene no longer comes, make its save again with the --make command above and check once
+# more. If Maine still takes no orders, the scene has to be found again: a player's attack that DESTROYS a corps of a
+# computer-led country at war, whose general is then captured or killed (seven times in ten), after that country's
+# staff has had one month with the rule on.
+# A MONTH'S END: the 3D game asks once before a month ends while armies at the front wait without orders ("1 ARMY
+# WAITS"), so such a month takes end-month twice. scenes.ts --check prints which it is for each month.
+
+# ---- He has read your book: the enemy expects you where you keep failing ----
+# 001: France, November 1939 (seed 2). The player attacked the Saar in September and in October and was thrown back
+# both times
+load	general-book-fra-nov1939.save.json
+# 002: the Saar from the middle height: German, with the French 3rd Army across the frontier in Lorraine
+look-at	Saar middle
+# 003: the 3rd Army in hand, in Lorraine
+select-unit	3rd Army
+# 004: a right-click on the Saar: the attack card. "This attack will fail"; two corps go in (the staff brings one more)
+# at about 0.2 to 1. The ticket has 14 lines and opens folded to its main ones, and AMONG THOSE MAIN LINES, with no
+# press of SHOW ALL 14 LINES, must stand "Your habit: Attacks here were thrown back in 2 of the last 6 months" and its
+# effect "Thrown back here once more and the enemy will expect you at this place: its defence up 15% while you keep
+# coming"
+order-province	Saar	card The attack on Saar
+# 005: SEND THEM IN all the same. The result on the card: "Decisive defeat", "The attack was held. The ground is still
+# theirs." and the price (about 11,500 men, 10% of those sent in, against about 1,800 of theirs)
+press	SEND THEM IN	says The attack was held
+# 006: CONTINUE: the table again
+press	CONTINUE
+# 007-008: December 1939 (1 army waits: twice)
+end-month
+end-month
+# 009: the month's card, NOVEMBER 1939: a brass band NEWS, "The enemy waits for you in the Saar" (its whole text: "Three
+# times since September your attacks in the Saar have been thrown back. The German staff has read your book: it expects
+# you there again, and its troops will defend the place 15% stronger for as long as you keep coming. Another road would
+# find it less ready.")
+open-page	news
+# 010: back to the map
+close
+# 011: the 3rd Army in hand again
+select-unit	3rd Army
+# 012: the attack card on the Saar in December. Among its main lines now "Expected: Attacks here were thrown back in 3
+# of the last 6 months: the defenders expect the next one" with the effect "Defence up 15%" ("Your habit" is gone: the
+# warning has come true). "This attack will fail", about 0.07 to 1
+order-province	Saar	card The attack on Saar
+# 013: the card put down, nothing sent
+close
+
+# ---- Captured orders: beat a general and read his orders on your map ----
+# 014: France, July 1940 (seed 2; the player had only ended his months). The Germans hold the Somme, Champagne, Orleans
+# and Maine; Paris is still French, with the 2nd Army in it
+load	general-orders-fra-jul1940.save.json
+# 015: Paris from the middle height, BEFORE: no arrows on the map, and of the German armies round it only what
+# France's own posts see
+look-at	Paris middle
+# 016: the 2nd Army in hand, in Paris (the whole field army there, seven corps)
+select-unit	2nd Army
+# 017: a right-click on Maine: the attack card. "The odds favour you", about 85%; eight corps go in at 3 to 1
+order-province	Maine	card The attack on Maine
+# 018: SEND THEM IN. The result on the card: "Decisive victory", "The ground is yours.", the price (about 8,800 men, 5%
+# of those sent in, against 22,365, 100%, of theirs), "4,473 of theirs were taken prisoner." and then THE NEW SENTENCE:
+# "Georg-Hans Reinhardt's orders were taken with him: until the end of August 1940 your map shows the German army round
+# Maine as it stands, and the arrows on it are what his staff has ordered."
+press	SEND THEM IN	says orders were taken with him
+# 019: CONTINUE: the table again
+press	CONTINUE
+# 020: Paris from the middle height, AFTER: the German corps in the Somme, Rouen, Champagne, Aube and Orleans stand on
+# the map as they are, each by its name, and two arrows of the German plan are drawn: Champagne to Paris (four corps)
+# and Orleans to Maine (two corps)
+look-at	Paris middle
+# 021: Maine from the middle height: French again, the 2nd Army in it, the arrow from Orleans coming at it
+look-at	Maine middle
+# 022: Norway, Bergen from the middle height: the plan's arrows there, Bergen to Sorlandet and Bergen to Oppland; the
+# arrows of the landing ordered at Narvik and Trondheim start from Holland and may run off this picture
+look-at	Bergen middle
+# 023: the intelligence report (THE SECRET SERVICE · INTELLIGENCE REPORT): its section CAPTURED ORDERS, second from the
+# top: "Maine · German orders, good until the end of August 1940", and under it "Georg-Hans Reinhardt's orders, taken
+# in Maine in July 1940. Dated July 1940, they show Germany on the offensive against France, the United Kingdom, Norway
+# and Denmark: the blow is to fall on Paris, Savoy and Maine. Five corps at Berlin are to be kept back. A landing is
+# ordered from the sea at Narvik, Trondheim and Bergen."
+open-page	spyreport
+# 024: back to the map. (July is NOT ended: France falls that month in this war, and the orders' line of news would
+# come on a card nobody is shown)
+close
+
+# ---- The two switches ----
+# 025-026: MENU, then OPTIONS. A row's title is not a button a step can find, so the rows are read from the line the
+# page writes to the game's log each time it is laid out ("Options page: N rows: ..."): there capturedrule "Captured
+# orders" and foreseenrule "He has read your book", each ON
+press	MENU
+press	OPTIONS
+# 027: COMPUTER COUNTRIES (on a tree with the Options page under headings; a tree without them reads MISSING here and
+# nothing else changes). Must show both rows among that shelf's: "Captured orders" and "He has read your book"
+press	COMPUTER COUNTRIES
