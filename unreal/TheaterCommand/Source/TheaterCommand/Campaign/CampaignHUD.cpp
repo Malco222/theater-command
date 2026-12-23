@@ -8715,6 +8715,40 @@ namespace
 										]
 									]
 
+									// (Release 2, stormwait.ts; Brian, 23 December 2026) Or wait for the month a storm grounds the enemy's aircraft.
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 16.0f, 0.0f, 0.0f)
+									[
+										SNew(SVerticalBox)
+										.Visibility_Lambda([Face]() { const FFaceOff* F = Face(); return F && !F->bResolved && F->bWaitStorm ? EVisibility::Visible : EVisibility::Collapsed; })
+										+ SVerticalBox::Slot().AutoHeight()
+										[
+											SNew(STextBlock).Text(FText::FromString(TEXT("OR ATTACK UNDER A STORM"))).Font(SmallCaps()).ColorAndOpacity(Brass)
+										]
+										+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 7.0f, 0.0f, 0.0f)
+										[
+											SNew(SHorizontalBox)
+											+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top)
+											[
+												SNew(SBox).MinDesiredWidth(210.0f)
+												[
+													SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(12.0f, 6.0f)).IsFocusable(false).HAlign(HAlign_Center)
+													.IsEnabled_Lambda([Face]() { const FFaceOff* F = Face(); return F && F->bWaitStormOk; })
+													.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->WaitForStorm(); } return FReply::Handled(); })
+													[
+														SNew(STextBlock).Font(SmallCaps())
+														.ColorAndOpacity_Lambda([Face]() { const FFaceOff* F = Face(); return FSlateColor(F && F->bWaitStormOk ? BrightBrass : Faint); })
+														.Text_Lambda([Face]() { const FFaceOff* F = Face(); return F ? F->WaitStormLabel : FText::GetEmpty(); })
+													]
+												]
+											]
+											+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(12.0f, 0.0f, 0.0f, 0.0f)
+											[
+												SNew(STextBlock).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(Muted).AutoWrapText(true)
+												.Text_Lambda([Face]() { const FFaceOff* F = Face(); return F ? F->WaitStormText : FText::GetEmpty(); })
+											]
+										]
+									]
+
 									// The Battle Ticket: what the map says about this fight.
 									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 18.0f, 0.0f, 0.0f)
 									[

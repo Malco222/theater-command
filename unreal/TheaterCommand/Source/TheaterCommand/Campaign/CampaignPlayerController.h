@@ -787,6 +787,10 @@ struct FFaceOff
 	bool bProbeOk = false, bBomb = false, bBombOk = false;
 	int32 ProbeCorps = INDEX_NONE;
 	FString BombOpen;
+	// (Release 2, stormwait.ts) Or wait for the month a storm grounds the enemy's aircraft.
+	bool bWaitStorm = false, bWaitStormOk = false;
+	FText WaitStormLabel, WaitStormText;
+	FString WaitStormAct;
 	TArray<FFaceLine> Face; // (Version 84) WHAT YOU FACE, before the order
 	FString Paid, PaidSign; // (Version 84) who paid and to what, on the result
 	FText Ticket;
@@ -2042,6 +2046,8 @@ public:
 	void ProbeLine();
 	/** (Version 64) The raid planner, on this line: the attack is ordered again when the bombers are back. */
 	void BombLine();
+	/** (Release 2, stormwait.ts) WAIT FOR A STORM on the attack card: the army hides and attacks in the month the sky closes, and the card is put by. STOP WAITING takes that back, and the card is read again. */
+	void WaitForStorm();
 	/** (Version 64) The card that folds two worn corps of the army in hand into one. */
 	void OpenFold();
 	/** A long Battle Ticket opens folded to the lines that matter most: this unfolds it, or folds it again. */
