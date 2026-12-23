@@ -503,6 +503,8 @@ int main(int argc, char** argv)
 			else if (Word == "ground") I >> P.S.Ground.X >> P.S.Ground.Y >> P.S.Ground.Z;
 			else if (Word == "soil") I >> P.S.Soil.X >> P.S.Soil.Y >> P.S.Soil.Z;
 			else if (Word == "wet") I >> P.S.Field.Wet;
+			else if (Word == "tone") I >> P.S.Field.Tone;
+			else if (Word == "dirt") I >> P.S.Field.Dirt;
 			else if (Word == "snow") I >> P.S.Field.Snow;
 			else if (Word == "desert") I >> P.S.Field.bDesert;
 			else if (Word == "car")

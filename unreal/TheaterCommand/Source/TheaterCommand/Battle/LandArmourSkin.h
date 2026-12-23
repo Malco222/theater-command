@@ -42,6 +42,8 @@ namespace LandArmour
 		double Wet = 0.0;                         // 0 dry to 1 rain: more mud, less dust
 		double Snow = 0.0;                        // 0 none to 1 deep: hardly any dust, dark slush for mud
 		bool bDesert = false;                     // sand: no mud to speak of, dust everywhere, paint scoured
+		double Tone = 1.0;                        // the coat paler (over 1) or darker, all of them alike ("-TheaterLandArmourTone=1.1")
+		double Dirt = 1.0;                        // more or less of every wear (mud, dust, chips, rust, streaks), all of them alike ("-TheaterLandArmourDirt=0.7")
 	};
 
 	/** How one vehicle has been used: the chip's "Mine" and "Also", and where its pictures start on her. */

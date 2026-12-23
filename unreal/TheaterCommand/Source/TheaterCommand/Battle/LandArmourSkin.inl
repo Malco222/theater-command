@@ -198,9 +198,10 @@ struct FLandArmour
 		Metal = Metal * (1.0f - Sooty);
 
 		// Dust: the field's own soil, dried pale, on all that looks up and in every corner; the rain has washed lines in it.
+		// (thickest on her roofs and decks: pale tops over dark flanks are what the general finds her by from above)
 		float3 Dry = Mix3(Soil, float3(1.0f, 0.93f, 0.80f) * (Soil.x * 0.3f + Soil.y * 0.55f + Soil.z * 0.15f), 0.35f) * 1.25f;
 		float Low = Clamp01(1.0f - Height / 2.4f);
-		float Dusty = Mine.z * (0.07f + 0.32f * Top * Soft(0.15f, 0.8f, Uneven) + 0.30f * Low + 0.30f * Holds) * (1.0f - 0.65f * Down) * (1.0f - 0.35f * Worn);
+		float Dusty = Mine.z * (0.07f + 0.85f * Top * Soft(-0.1f, 0.7f, Uneven) + 0.30f * Low + 0.30f * Holds) * (1.0f - 0.65f * Down) * (1.0f - 0.35f * Worn);
 		Dusty = Clamp01(Dusty * (0.65f + 0.7f * Broad)) * (1.0f - 0.55f * Glass);
 		C = Mix3(C, Dry, 0.72f * Dusty);
 		Rough = Mix1(Rough, 0.97f, Dusty);
@@ -214,8 +215,8 @@ struct FLandArmour
 			+ 0.045f * Clamp01(1.8f - Height / High));
 		Part = Part * (1.0f - 0.45f * Top * Clamp01(Height * 1.5f - 0.6f)) * (1.0f - 0.45f * Worn * (1.0f - Track)) * (1.0f - 0.8f * Glass) * (1.0f - 0.35f * Track);
 		// (a thin film of it first, brushed and splashed over all that lies as low, so no clean paint shows between the cakes)
-		float Film = Clamp01(Mine.y * 1.2f) * Soft(0.0f, 0.55f, Reach) * (0.45f + 0.55f * Soft(0.15f, 0.6f, Mud.z)) * (1.0f - 0.8f * Glass) * (1.0f - 0.5f * Track);
-		C = Mix3(C, Mix3(Dry, Soil, 0.6f) * 0.62f, 0.78f * Film);
+		float Film = Clamp01(Mine.y * 1.2f) * Soft(0.0f, 0.55f, Reach) * (0.80f + 0.20f * Soft(0.15f, 0.6f, Mud.z)) * (1.0f - 0.8f * Glass) * (1.0f - 0.5f * Track);
+		C = Mix3(C, Mix3(Dry, Soil, 0.6f) * 0.70f, 0.80f * Film);
 		Rough = Mix1(Rough, 0.95f, Film);
 		Metal = Metal * (1.0f - 0.8f * Film);
 		float Lands = Mud.z * 0.80f + Steel.z * 0.20f;

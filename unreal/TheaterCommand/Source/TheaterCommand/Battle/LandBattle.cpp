@@ -3989,6 +3989,8 @@ namespace
 			On.Soil[1] = Dust.G;
 			On.Soil[2] = Dust.B;
 		}
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterLandArmourTone="), On.Tone);
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterLandArmourDirt="), On.Dirt);
 		return On;
 	}
 }
@@ -5139,7 +5141,7 @@ void ALandBattle::MakeArmour()
 	// looks: worn, muddy tanks"; Brian, 23 December: "can we make the tanks and vechicles upleveled in graphics now
 	// too?"): worn paint, chips, rust, streaks, soot, dust and mud by each model's own sheet, and packs, cans and spare
 	// links strapped on, no two vehicles alike (Battle/LandArmourInk, M_LandArmour). "-TheaterLandNoArmourSkin" off
-	// whatever the trial. A model without a sheet, and all of them without M_LandArmour, are drawn as before.
+	// whatever the trial; "-TheaterLandArmourTone=1.1" the coats paler, "-TheaterLandArmourDirt=0.7" less dirt. A model without a sheet, and all of them without M_LandArmour, are drawn as before.
 	ArmourInk.Reset();
 	ArmourKept.Reset();
 	if (LandParts::OnTrial("armourskin") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoArmourSkin")))

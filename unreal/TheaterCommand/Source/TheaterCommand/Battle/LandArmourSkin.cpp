@@ -53,7 +53,7 @@ namespace LandArmour
 		const double Crossed = Chance(Seed, 2);
 		double High = Between(0.70, 1.60, Crossed) * (bLow ? 0.62 : 1.0) + 0.35 * Wet;
 		double Mud = Between(0.50, 0.90, 0.65 * Crossed + 0.35 * Chance(Seed, 3)) + 0.25 * Wet;
-		double Dust = Between(0.10, 0.80, Chance(Seed, 4) * Chance(Seed, 11)) * (1.0 - 0.7 * Wet) * (1.0 - 0.75 * Snow);
+		double Dust = Between(0.28, 0.85, Chance(Seed, 4) * Chance(Seed, 11)) * (1.0 - 0.7 * Wet) * (1.0 - 0.75 * Snow);
 		if (On.bDesert)
 		{
 			High *= 0.6;
@@ -65,15 +65,16 @@ namespace LandArmour
 		const double Streaks = Between(0.55, 0.95, 0.5 * Age + 0.5 * Chance(Seed, 7)) * (On.bDesert ? 0.55 : 1.0);
 		const double Bleach = Between(0.25, 0.65, 0.6 * Age + 0.4 * Chance(Seed, 8));
 		// (each batch of paint its own: a few in a hundred darker or paler)
-		const double Tone = Between(0.80, 0.92, Chance(Seed, 9));
+		const double Tone = Between(0.88, 1.00, Chance(Seed, 9));
+		const double Dirt = std::clamp(On.Dirt, 0.0, 2.0);
 		O.Mine[0] = static_cast<float>(High);
-		O.Mine[1] = static_cast<float>(std::min(Mud, 1.0));
-		O.Mine[2] = static_cast<float>(Dust);
-		O.Mine[3] = static_cast<float>(std::min(Chips, 1.0));
-		O.Also[0] = static_cast<float>(Rust);
-		O.Also[1] = static_cast<float>(Streaks);
+		O.Mine[1] = static_cast<float>(std::min(Mud * Dirt, 1.0));
+		O.Mine[2] = static_cast<float>(std::min(Dust * Dirt, 1.0));
+		O.Mine[3] = static_cast<float>(std::min(Chips * Dirt, 1.0));
+		O.Also[0] = static_cast<float>(std::min(Rust * Dirt, 1.0));
+		O.Also[1] = static_cast<float>(std::min(Streaks * Dirt, 1.0));
 		O.Also[2] = static_cast<float>(Bleach);
-		O.Also[3] = static_cast<float>(Tone);
+		O.Also[3] = static_cast<float>(Tone * std::clamp(On.Tone, 0.5, 1.6));
 		for (uint32_t K = 0; K < 4; ++K)
 		{
 			O.Shift[K] = static_cast<float>(Chance(Seed, 20 + K));
