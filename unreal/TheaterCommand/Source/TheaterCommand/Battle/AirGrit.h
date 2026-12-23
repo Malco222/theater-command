@@ -90,6 +90,23 @@ namespace AirGrit
 	};
 	/** The most any of a law's numbers may be. */
 	constexpr double LawMost = 2.0;
+	/** The strengths the row flies with in the game (FAirBattleState::PlaneGritLaw), where no -TheaterAirPlaneGritLook
+	 * asks others: a step under the dirt as built. The first build of 23 December flew it as built; then the new B-17's
+	 * squadron was made cleaner than her paint of that morning, each ship keeping 22 to 70 in 100 of her sheets' dirt,
+	 * and Brian called that "much better". An escort as dirty as built would be the dirtiest thing in that sky, and on
+	 * bare metal the stains at full strength read as smudges. So the stains and the film are laid at seven tenths, the
+	 * seams and the panels' tone at four fifths; her markings are dulled as built, for they lie under the same dirt. A
+	 * Law() is still the dirt as built, which the tests measure and "-TheaterAirPlaneGritLook=1,1,1,1" flies again. Each
+	 * number is one KeyOf tells apart. */
+	inline Law Shipped()
+	{
+		Law L;
+		L.Soot = 0.70;
+		L.Film = 0.70;
+		L.Lines = 0.80;
+		L.Tone = 0.80;
+		return L;
+	}
 	/** "soot,film,lines,tone,marks", each optional ("1.3,,0.5" leaves the film as it is); false and why for one that is
 	 * not a number from 0 to LawMost. Out is changed only where the text gives a number. */
 	bool ParseLaw(const std::string& Text, Law& Out, std::string& Why);
