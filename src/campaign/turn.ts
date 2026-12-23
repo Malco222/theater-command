@@ -91,6 +91,7 @@ import { claimedNow, claimsView, historyMonth, type ClaimView } from './claims';
 import { watchMonth, watchOn } from './watch';
 import { aiStations, stationsMonth } from './wxstations';
 import { aiSqueeze, squeezeMonth } from './squeeze';
+import { aiBread, breadMonth } from './bread';
 import { STORM, dropWaits, readyAfter, settleWaits, stormNews, stormsHere, waitingCorps, waitsMonth } from './stormwait';
 import { aiWaits } from './stormstaff';
 import { finishMonthEnd, finishMonthOpen } from './finish';
@@ -151,6 +152,8 @@ function closePhase(g: Game, nat: string): void {
     stationsMonth(g);
     // The people of squeezed land grow angrier, and the angry strike (release 2, squeeze.ts).
     squeezeMonth(g);
+    // Bread goes to occupied provinces and hungry neutrals (release 2, bread.ts).
+    breadMonth(g);
     // Armies that hide and wait for a storm may be noticed by the enemy (release 2, stormwait.ts).
     waitsMonth(g);
     g.phase = 0; g.turn++; g.week = 1;
@@ -209,6 +212,8 @@ export function stepAI(g: Game): string {
     aiStations(g, nat);
     // And its administrators take more from the land it occupies, or ease off (release 2, squeeze.ts).
     aiSqueeze(g, nat);
+    // Or feeds it, and a hungry neutral (release 2, bread.ts).
+    aiBread(g, nat);
   }
   closePhase(g, nat);
   // Supply is clean whenever the rules hand the month on (release 2, the supply window): a step that ends with a

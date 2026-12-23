@@ -340,6 +340,23 @@ export interface OccupiedGround {
   anger: number;
 }
 
+/** Bread a country sends every month, to a province it occupies or to a hungry neutral (bread.ts; release 2, with its switch on). */
+export interface BreadRun {
+  by: string;
+  /** The province, or the neutral country: one of the two. */
+  reg?: number;
+  nat?: string;
+  /** The month of the order. */
+  since: number;
+  /** Given to calm an angry province: it ends when the people are quiet. */
+  calms?: 1;
+  /** The share of the last month's bread that arrived, and all the supplies sent so far. */
+  got?: number;
+  sent?: number;
+  /** Why none left last month: nothing to spare, or no way open. */
+  why?: 'short' | 'way';
+}
+
 /** An army told to wait for a storm over an enemy province next door (stormwait.ts; release 2, with its switch on). */
 export interface StormWait {
   nat: string;
@@ -1991,6 +2008,8 @@ export interface Game {
   wx?: WxStation[];
   /** Release 2 (stormwait.ts), attacking under a storm on: the armies told to wait for one. Absent while there are none. */
   waits?: StormWait[];
+  /** Bread trains: every order that stands (bread.ts; release 2, with its switch on). */
+  bread?: BreadRun[];
   /** (Release 2, dumpfires.ts, behind its switch) Forward dumps set burning by enemy aircraft this month or last. Absent otherwise. */
   dumpFires?: DumpFire[];
   /** Release 2 (logistics.ts), moving the lorries on: the front each player nation sends its lorries to first, by nation. Absent otherwise. */
