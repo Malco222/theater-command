@@ -37,6 +37,8 @@ namespace FilmLook
 		float Through = 0.5f;   // how much of the earth's own light and dark it carries
 		float Cool = 0.4f;      // how much thicker a blue or a violet is laid
 		float Blue = 1.12f;     // how much of its colour a blue or a violet keeps
+		float Steel = 1.7f;     // the same for a slate, a grey with a little blue in it (Germany)
+		float Stripes = 1.15f;  // how much further a stripe on occupied ground is carried toward its lawful owner's colour
 		float Unseen = 0.4f;    // how light the ground is that the player cannot see, against what he can (0.33 before, on brighter ground)
 		// The woods, the fields, the snow
 		float Woods = 0.94f, WoodsLight = 1.0f, WoodsSharp = 3.0f, WoodsRag = 1.1f, WoodsRagBroad = 1.4f;
