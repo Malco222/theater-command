@@ -14,15 +14,18 @@ import { DIPLOMACY } from '../../../src/campaign/diplomacy';
 import { keepsStores, stores } from '../../../src/campaign/resources';
 import { angerOf, occupiedLand, occupiedRow, squeezed } from '../../../src/campaign/squeeze';
 import { STORM, endWait, monthsHid, seenChance, setStormWait, stormWaitOn, stormWaitSet, stormWords, stormsHere, waitForStorm, waitOf, waitWords, waitingCorps, waitsOf, whyNotWait } from '../../../src/campaign/stormwait';
-import { canOrder, outlookUnderStorm } from '../../../src/campaign/turn';
+import { attackOutlook, canOrder, outlookUnderStorm } from '../../../src/campaign/turn';
 import type { BattleReport, Corps, Game, Region } from '../../../src/campaign/types';
 import { skyAt, weatherOn } from '../../../src/campaign/weather';
-import { NOT_UP, listed, money, see, tenth, type PageButton, type PageRow, type RoomPage } from './page-words';
+import { NOT_UP, cap, listed, money, see, tenth, type PageButton, type PageRow, type RoomPage } from './page-words';
 
 type Outlook = NonNullable<ReturnType<typeof outlookUnderStorm>>;
 type Job = { key: string; label: string; detail: string; ok: boolean; why: string };
 
 // ---- Under the storm: the attack card ---------------------------------------------------------------------------------
+
+/** From this chance on, the staff says an attack needs no storm. */
+const SURE = 0.95;
 
 export interface StormRow { label: string; text: string; ok: boolean; act: string }
 
@@ -53,10 +56,13 @@ export function stormRow(s: Game, corps: Corps[], picked: number[], to: number, 
   if (why) return { label: 'WAIT FOR A STORM', ok: false, act, text: why };
   const one = outlookUnderStorm(s, army, target, 1), full = outlookUnderStorm(s, army, target, STORM.ready.length - 1);
   const alone = army.length < corps.length;
+  // (Who rules the sky over the target loses by a storm there: said, so that he doesn't wait months for a worse attack.)
+  const today = full && attackOutlook(s, army, target);
+  const advice = !full || !today ? '' : today.guess >= SURE ? ' This attack needs no storm.' : full.guess <= today.guess ? ' Here the storm costs you more than it gives: it grounds your own planes too.' : '';
   // (Where even the best storm would not carry it, the staff holds the army back that month: turn.ts stormGoesIn.)
   const odds = !one || !full ? ''
     : full.guess < STORM.hold ? ` But${alone ? ' alone' : ''} this army would most likely fail even under it (${says(full)}), and your staff would hold it back. Bring more troops up beside it first.`
-      : ` Under it nothing flies, for either side. Hidden for a month${alone ? ', and alone,' : ''} this army would have ${says(one)} to win; hidden for ${STORM.ready.length - 1} months, ${says(full)}.${now ? ` Today's attack has ${now}.` : ''}`;
+      : ` Under it nothing flies, for either side. Hidden for a month${alone ? ', and alone,' : ''} this army would have ${says(one)} to win; hidden for ${STORM.ready.length - 1} months, ${says(full)}.${now ? ` Today's attack has ${now}.` : ''}${advice}`;
   return { label: 'WAIT FOR A STORM', ok: true, act, text: `Your army at ${where} hides and waits. ${stormWords(s, nat, to)}${odds}` };
 }
 
@@ -142,7 +148,7 @@ function folkRow(s: Game, x: HungryRow, up: boolean): PageRow {
         : x.run.why === 'way' ? 'Your trains stood still last month: no way was open.'
           : `You feed it for ${bill(s, x.cost)} a month${runs > 0 ? `, ${runs === 1 ? 'since last month' : `for ${runs} months now`}` : ''}.${sunk}`
       : x.why && x.way === 'none' ? '' : `Bread costs ${bill(s, x.cost)} a month, by ${x.way === 'sea' ? 'sea' : 'rail'}, and wins its people over by about ${tenth(x.pull)} points a month.${sunk}`,
-    others.length ? `${listed(others)} ${others.length > 1 ? 'feed' : 'feeds'} it too.` : '',
+    others.length ? `${cap(listed(others))} ${others.length > 1 ? 'feed' : 'feeds'} it too.` : '',
   ];
   return {
     nat: x.nat, title: `${T.name.toUpperCase()}  \u00B7  ${HUNGER(x.hunger)}`, lines: lines.filter(Boolean), meter: Math.min(1, x.hunger),
@@ -157,8 +163,8 @@ function landRow(s: Game, r: Region, up: boolean): PageRow {
   const run = landRun(s, r), x = occupiedRow(s, r), why = run ? null : whyNotFeedLand(s, s.human!, r.id);
   return {
     nat: r.owner, title: `${placeName(r.name).toUpperCase()}  \u00B7  ${x.word}`, meter: x.anger / 100,
-    lines: [run ? run.why === 'short' ? 'Your trains stood still last month: your own armies needed the supplies.' : run.why === 'way' ? 'Your trains stood still last month: no way was open.' : `You feed it for ${bill(s, landCost(s, r))} a month. The anger dies down faster, and fewer join the partisans.`
-      : `Bread costs ${bill(s, landCost(s, r))} a month.${squeezed(s, r) ? ' You are taking more from it now: bread ends that.' : ''}`],
+    lines: [run ? run.why === 'short' ? 'Your trains stood still last month: your own armies needed the supplies.' : run.why === 'way' ? 'Your trains stood still last month: no way was open.' : `You feed it for ${bill(s, landCost(s, r))} a month. ${x.anger > 0 ? 'The anger dies down faster, and fewer' : 'Fewer of its people'} join the partisans.`
+      : `Bread costs ${bill(s, landCost(s, r))} a month.${squeezed(s, r) ? ' You are taking more from it now: bread ends that.' : x.anger <= 0 ? ' Its people are quiet: it would only thin out the partisans on its roads.' : ''}`],
     tones: [run?.why ? 'amber' : run ? 'green' : ''],
     buttons: [run ? { label: 'STOP THE TRAINS', act: `bread:stop:land:${r.id}`, ok: up, tip: up ? 'The anger dies down slowly by itself, as it did.' : NOT_UP }
       : { label: 'SEND BREAD', act: `bread:land:${r.id}`, ok: up && !why, tip: !up ? NOT_UP : why ?? 'Every month until its people are quiet, or until you stop it.' }, see(r.id)],
@@ -172,7 +178,9 @@ const LISTED = 6;
 export function breadPage(s: Game, up: boolean): RoomPage | null {
   const nat = s.human;
   if (!nat || !breadRoom(s)) return null;
-  const side = mine(s), folk = side ? hungryNeutrals(s, nat) : [], runs = runsOf(s, nat);
+  const side = mine(s), runs = runsOf(s, nat);
+  // (Those he feeds first, then those he can feed, the hungriest first.)
+  const folk = (side ? hungryNeutrals(s, nat) : []).sort((a, b) => (a.run ? 0 : a.why ? 2 : 1) - (b.run ? 0 : b.why ? 2 : 1));
   const land = occupiedLand(s, nat).filter((r) => landRun(s, r) || whyNotFeedLand(s, nat, r.id) === null)
     .sort((a, b) => (landRun(s, b) ? 1 : 0) - (landRun(s, a) ? 1 : 0) || angerOf(s, b) - angerOf(s, a) || a.id - b.id);
   const sections: RoomPage['sections'] = [];
