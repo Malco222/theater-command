@@ -1053,8 +1053,7 @@ namespace LandParts
 			return false;
 		}
 		const LandMen::Soldier* Sol = S.Men->SoldierOf(Man);
-		const LandMen::Xform* Frames = S.Men->FramesOf(Man);
-		if (!Sol || !Frames)
+		if (!Sol)
 		{
 			return false;
 		}
@@ -1079,8 +1078,9 @@ namespace LandParts
 		{
 			return false;
 		}
-		const LandMen::Vec3 Head = Frames[Bones.first].Point(Sol->Bones[static_cast<size_t>(Bones.first)].Head);
-		const LandMen::Vec3 Chest = Frames[Bones.second].Point(Sol->Bones[static_cast<size_t>(Bones.second)].Head);
+		// (these two bones alone: the rest of a far man's are not laid on the field for it, tc.Speed.SpareMen)
+		const LandMen::Vec3 Head = S.Men->BoneFrame(Man, Bones.first).Point(Sol->Bones[static_cast<size_t>(Bones.first)].Head);
+		const LandMen::Vec3 Chest = S.Men->BoneFrame(Man, Bones.second).Point(Sol->Bones[static_cast<size_t>(Bones.second)].Head);
 		// (the head bone starts at the neck: its top is some 0.25 m on, the way the neck runs)
 		const LandPlay::Vec Neck(Head.X, Head.Y, Head.Z), Breast(Chest.X, Chest.Y, Chest.Z);
 		const LandPlay::Vec Up = Neck - Breast;
@@ -4359,6 +4359,27 @@ void ALandBattle::MakeMen()
 	}
 	UE_LOG(LogTheater, Display, TEXT("Land battle: the men stepped %s"),
 		FParse::Param(FCommandLine::Get(), TEXT("TheaterLandMenOneCore")) ? TEXT("on the game thread alone (-TheaterLandMenOneCore)") : TEXT("over the cores"));
+	// (tc.Speed.SpareMen: the men's work that nothing reads left out, every man the same to the bit. The height alone is
+	// GroundAt's own, without its slope: the field's, less the river's depth, or a shell hole's face, as above)
+	{
+		const bool bSpare = TheaterSpeed::SpareMen();
+		if (bSpare)
+		{
+			Crowd->SetSpare(true, [FieldPtr, HolesPtr](double X, double Y)
+			{
+				const double Z = FieldPtr->HeightAt(X, Y);
+				float Height = static_cast<float>(Z - FieldPtr->WadeDepth(X, Y));
+				double Top = 0.0;
+				if (HolesPtr->TopAt(X, Y, Top) && (Top > Z || HolesPtr->InCut(X, Y)))
+				{
+					Height = static_cast<float>(Top);
+				}
+				return Height;
+			});
+		}
+		UE_LOG(LogTheater, Display, TEXT("Land battle: the men's bones laid on the field %s (tc.Speed.SpareMen %d)"),
+			bSpare ? TEXT("when asked for, and the ground asked only as a man moves or it changes") : TEXT("every frame, and the ground asked for every man every frame, as before"), bSpare ? 1 : 0);
+	}
 	// The levels of detail by the man's share of the picture (the battle-scale plan's GS3), at the usual 50 deg lens and
 	// 665 lines tall: a 1.8 m man over NearPx lines (150) drawn Near, Mid to ShadowTo metres (80, where his shadow
 	// ends), Far beyond; under CullPx lines (2) not drawn but in the wide mass shot. "-TheaterLandNearPx=",
@@ -8202,6 +8223,8 @@ void ALandBattle::Tick(float DeltaSeconds)
 		RideLight();
 		SeatCarriers();
 		RideLorries();
+		// (the torn ground as it now is: a man standing still is not asked for again until it changes, tc.Speed.SpareMen)
+		S.Men->SetGroundNo(S.Holes.Edits());
 		S.Men->Update(Shown);
 		// (release 2, "teamguns": the support teams' weapons at their key men as just posed, before the fire below,
 		// whose flashes leave their muzzles; their swing and lay by life's clock)

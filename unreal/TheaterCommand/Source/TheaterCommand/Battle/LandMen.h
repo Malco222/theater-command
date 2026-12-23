@@ -399,6 +399,9 @@ namespace LandMen
 		Vec3 Normal { 0.f, 0.f, 1.f };
 	};
 	using GroundFn = std::function<Ground(double X, double Y)>;
+	/** The ground's height alone under a point: a GroundFn's Height to the bit, without working out its normal (which on
+	 * the drawn field is four more heights). Asked from several threads at once, as GroundFn is. */
+	using HeightFn = std::function<float(double X, double Y)>;
 
 	/**
 	 * A seat in a vehicle's bed: a lorried man aboard (the rules' pose "mounted") was drawn kneeling on the ground where
@@ -800,6 +803,19 @@ namespace LandMen
 		 */
 		void SetRun(RunFn Run);
 		/**
+		 * Work nobody sees left out, every man, his skin and his events the same to the bit (the speed thread, 23 December):
+		 * a man's bones are laid on the field only when something asks for them (most men are far off and drawn from their
+		 * bank, or bent by the graphics chip from their own axes, and nothing does); a man who stays in one pose of the bank
+		 * does not have it copied to him again; the ground is not asked again for a man who has not moved; and HeightAt (the
+		 * GroundFn's height alone, to the bit; may be unset) is asked in the GroundFn's place where its normal is not wanted
+		 * (a man who stands upright, a man's place, a dead man's skin). Off by default, as before. On, the scene says when
+		 * the ground itself has changed (SetGroundNo), and one man's bones are read (FramesOf, Skin, a socket) from one
+		 * thread at a time.
+		 */
+		void SetSpare(bool bOn, HeightFn HeightAt = HeightFn());
+		/** The ground's number (SetSpare): any other than the last says that the GroundFn may now answer otherwise than it did. */
+		void SetGroundNo(uint64_t No);
+		/**
 		 * Life seconds a battle second: the rules' clock runs faster than life (about twice: a man rushing at 6 m/s, a
 		 * tank across a field at 10), so the scene plays the fight at half the battle's clock. The clips are life's: a
 		 * man goes prone, reloads, loops his idle and falls in his clip's own seconds, 1 / Life of them on the battle's
@@ -982,6 +998,8 @@ namespace LandMen
 		bool PropFrame(int Man, const std::string& Track, Xform& Out) const;
 		/** His bone frames on the field now (the soldier's bones in order), for tests and pictures. */
 		const Xform* FramesOf(int Man) const;
+		/** One bone of them (FramesOf(Man)[Bone], to the bit): where the others are not wanted, they are not made (SetSpare). */
+		Xform BoneFrame(int Man, int Bone) const;
 		const Soldier* SoldierOf(int Man) const;
 
 		/**
