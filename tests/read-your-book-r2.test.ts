@@ -362,6 +362,11 @@ describe('He has read your book: the 3D game', () => {
     expect(pc).toContain('Now.bForeseen ? TEXT("ON") : TEXT("OFF"), Now.bForeseen');
     expect(readFileSync(`${root}Campaign/CampaignView.h`, 'utf8')).toContain('bool bForeseen = false;');
     expect(readFileSync(`${root}Campaign/CampaignSession.cpp`, 'utf8')).toContain('TryGetBoolField(TEXT("foreseen"), Out.bForeseen)');
+    // (A long attack card opens folded to its main lines: the warning and the defence that waits are among them, by the
+    // very labels the rules write.)
+    const key = /static const TCHAR\* const Key\[\] = \{([^}]*)\}/.exec(pc)?.[1] ?? '';
+    expect(key).toContain('TEXT("Your habit")');
+    expect(key).toContain('TEXT("Expected")');
     // (The Options words say the data's own numbers.)
     expect(pc).toMatch(/three of six months[^"]*15% stronger/);
     expect([FORESEEN.times, FORESEEN.window, FORESEEN.defence]).toEqual([3, 6, 0.15]);
