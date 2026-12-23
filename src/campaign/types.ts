@@ -2408,6 +2408,13 @@ export interface Intel {
    */
   issued?: Record<string, OrdersPlan>;
   /**
+   * (Release 2, foreseen.ts 'He has read your book', behind its switch.) `hits`: by province, the attacks thrown back
+   * there in the months the rule looks over (the month, the attacker, the ground's holder). `kept`: by "holder:province",
+   * the reserve a staff keeps where it expects the next attack (the corps wanted there, the corps that stood there the
+   * day the lesson was drawn, and that month). `swept`: the month old hits were last dropped.
+   */
+  foreseen?: { hits: Record<number, { t: number; by: string; def: string }[]>; kept?: Record<string, { want: number; had: number; since: number }>; swept?: number };
+  /**
    * Cut railways as the player last knew them (rulings 113 and 114): the month, whether he saw the cut or has it by
    * the report of his own raid, agent or troops, and the cause where it was known. One record a province.
    */

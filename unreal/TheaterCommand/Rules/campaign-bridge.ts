@@ -116,6 +116,7 @@ import { retoolsHelp, setStaffRetools, staffRetoolsOn } from '../../../src/campa
 import { setStaffFog, staffFogOn } from '../../../src/campaign/staffknows';
 import { openingsOn, setOpenings } from '../../../src/campaign/opening';
 import { capturedHelp, capturedOn, ordersView, setCaptured } from '../../../src/campaign/captured';
+import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../src/campaign/foreseen';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
 import { setStaffSpies, staffSpiesOn } from '../../../src/campaign/spystaff';
 import { armPartisans, armsCost, armsOn, buildDummy, dummyCost, dummyOn, opsView, setArmsRule, setDummyRule, setSwapRule, swapAgent, swapOn, whyNotArm, whyNotDummy, whyNotSwap } from '../../../src/campaign/spyops';
@@ -1331,6 +1332,7 @@ function drawView(step = false) {
     // (Release 2, captured.ts: captured orders.) The switch, and the orders the player holds this month: each set in a
     // sentence, the provinces it shows him, and its plan's arrows in the shape the watch of the enemy's month draws
     // (near-moves.ts: an army coming at him), with what each arrow is ('plan': blow, thrust, gather, landing).
+    foreseen: foreseenOn(s), // (release 2, foreseen.ts: he has read your book)
     captured: capturedOn(s),
     orders: panel(() => (capturedOn(s) ? ordersView(s).map((o) => ({
       from: o.from, name: o.name, at: o.at, place: o.place, general: o.general, until: o.untilLabel, line: o.line, seen: o.seen,
@@ -3909,11 +3911,16 @@ function preview(ids: number[], to: number, open = false, glance = false) {
       : kn.level === 'report' ? { id: c.id, nat: c.nat, name: `${corpsNamed(s, c.nat, c.name)} (a report ${kn.age} month${kn.age === 1 ? '' : 's'} old)`, kind: c.kind, divs: c.divs, men: 0, gen: null }
         : { id: c.id, nat: c.nat, name: corpsNamed(s, c.nat, c.name), kind: c.kind, divs: c.divs, men: men(c), gen: generalOf(s, c)?.name ?? null };
   };
+  // (Release 2, foreseen.ts 'He has read your book', behind its switch: one failed attack short of a habit, his card
+  // says so. His own battles only. Once it is a habit, the ticket's own 'Expected' line stands, where the defence is
+  // seen; where it is only reckoned, this line says it.)
+  const habit = foreseenLine(s, to, (look && !look.exact ? look.lines : look?.lines ?? a.lines).some((l) => l.label === 'Expected'));
+  const habitLine = habit ? [habit] : [];
   if (look && !look.exact) {
     return {
       region: to, allies, prize: prizeLine(s, to), attack: look.odds, defence: 1, odds: look.odds, ...pct,
       exact: false, lo: look.lo, hi: look.hi, chance: look.chance, chanceLo: look.chanceLo, chanceHi: look.chanceHi, note: `${look.note}${look.wide && look.narrow ? ` ${look.narrow}` : ''}`, even,
-      lines: briefTicket([...look.lines, ...(frontLine(s, ids, to) ? [frontLine(s, ids, to)!] : []), ...evenLine], look.face),
+      lines: briefTicket([...look.lines, ...(frontLine(s, ids, to) ? [frontLine(s, ids, to)!] : []), ...evenLine, ...habitLine], look.face),
       attackers: corps.map((c) => ({ id: c.id, name: corpsNamed(s, c.nat, c.name), kind: c.kind, divs: c.divs, men: men(c), gen: generalOf(s, c)?.name ?? null })),
       defenders: [...a.defenders.map(named), ...ghostDefenders(s, to, a.defenders)],
     };
@@ -3930,7 +3937,7 @@ function preview(ids: number[], to: number, open = false, glance = false) {
     attack: a.A,
     defence: seenOdds !== a.odds && seenOdds > 0 ? a.A / seenOdds : a.D,
     odds: seenOdds,
-    lines: briefTicket([...(look?.lines ?? a.lines), ...(frontLine(s, ids, to) ? [frontLine(s, ids, to)!] : []), ...evenLine], look?.face),
+    lines: briefTicket([...(look?.lines ?? a.lines), ...(frontLine(s, ids, to) ? [frontLine(s, ids, to)!] : []), ...evenLine, ...habitLine], look?.face),
     attackers: corps.map((c) => ({ id: c.id, name: corpsNamed(s, c.nat, c.name), kind: c.kind, divs: c.divs, men: men(c), gen: generalOf(s, c)?.name ?? null })),
     defenders: [...a.defenders.map((c) => ({ id: c.id, nat: c.nat, name: corpsNamed(s, c.nat, c.name), kind: c.kind, divs: c.divs, men: men(c), gen: generalOf(s, c)?.name ?? null })), ...ghostDefenders(s, to, a.defenders)],
   };
@@ -10515,6 +10522,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'Countries take their chance is off: every computer-led staff decides as it did before, and an army brought up for a chance is stood down.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'foreseenrule') {
+    // (Release 2, foreseen.ts; Brian 23 December 2026 02:52Z, "keep going" on the idea: attack three times by the same
+    // road and the enemy waits there.) In any month.
+    const on = part[1] === 'on';
+    ok = setForeseen(s, on);
+    note = foreseenHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'capturedrule') {
     // (Release 2, captured.ts; Brian 23 December 2026 02:52Z, "keep going" on the idea: overrun an enemy headquarters
     // and for a month see his real plan; he can capture yours the same way.) In any month.
@@ -11975,6 +11990,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, captured.ts: captured orders; switched in any month. An older war gets its first plans to read once
   // each staff has given a month's orders with the rule on.)
   capturedrule: (s) => setCaptured(s, true),
+  // (Release 2, foreseen.ts: he has read your book; switched in any month. Battles before the switch are not counted.)
+  foreseenrule: (s) => setForeseen(s, true),
   dummyrule: (s) => setDummyRule(s, true),
   armsrule: (s) => setArmsRule(s, true),
   swaprule: (s) => setSwapRule(s, true),
