@@ -306,6 +306,13 @@ namespace TheaterFx
 			TrailLoomsWhole = SafeNum(Num("game.trail_near_eye_looms.0", 0.06), 0.001, 2.0, 0.06);
 			TrailLoomsGone = SafeNum(Num("game.trail_near_eye_looms.1", 0.2), TrailLoomsWhole + 0.001, 4.0, TrailLoomsWhole + 0.14);
 		}
+		TrailWideWhole = TrailWideGone = 0.0;
+		if (TrailNearWhole > 0.0 && Has("game.trail_near_eye_wide.0"))
+		{
+			// (Brian's Mac, 23 December: a trail that looms wide in the picture thins out. Without the key, as before)
+			TrailWideWhole = SafeNum(Num("game.trail_near_eye_wide.0", 0.06), 0.001, 2.0, 0.06);
+			TrailWideGone = SafeNum(Num("game.trail_near_eye_wide.1", 0.22), TrailWideWhole + 0.001, 4.0, TrailWideWhole + 0.16);
+		}
 		TrailLeastGone = SafeNum(Num("game.trail_near_eye_least_m.0", 8.0), 0.5, 500.0, 8.0);
 		TrailLeastWhole = SafeNum(Num("game.trail_near_eye_least_m.1", 16.0), TrailLeastGone + 0.1, 1000.0, TrailLeastGone + 8.0);
 		Beyond = Num("game.draw_beyond_m", 1500.0);
@@ -16709,6 +16716,11 @@ namespace TheaterFx
 			const double Small = Clamp01((TrailLoomsGone - Looms) / std::max(TrailLoomsGone - TrailLoomsWhole, 1e-6));
 			Shows = std::max(Shows, Small * Clamp01((OffEye - TrailLeastGone) / std::max(TrailLeastWhole - TrailLeastGone, 1e-3)));
 		}
+		if (TrailWideGone > 0.0 && HalfWide >= 0.0)
+		{
+			// (game.trail_near_eye_wide: and never more of it than its width in the picture leaves, at any distance)
+			Shows = std::min(Shows, Clamp01((TrailWideGone - HalfWide / std::max(OffEye, 1e-3)) / std::max(TrailWideGone - TrailWideWhole, 1e-6)));
+		}
 		return Shows * Shows * (3.0 - 2.0 * Shows);
 	}
 
@@ -17171,7 +17183,7 @@ namespace TheaterFx
 				A = std::max(OwnA, 1e-3);
 				bTailShows = TailA >= 0.004;
 			}
-			else if (Dist < TrailNearWhole)
+			else if (Dist < TrailNearWhole || (TrailWideGone > 0.0 && Rad > TrailWideWhole * Dist))
 			{
 				A *= TrailNearK(Dist, Rad);
 				if (A < 0.004)

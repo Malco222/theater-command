@@ -3711,6 +3711,35 @@ with what they send (nothing of it is in any recording today, so every golden st
    the silver Mustang and a Fw 190 beside the new B-17 (do they belong to the same war), the stains running back
    from the exhausts, the star no cleaner than the skin round it, no glint off a stained panel; then the same at
    `-TheaterAirPlaneGritLook=1,0.6` and `1,1.4` to choose the film's weight; frame times as before.
+129. **Old smoke the eye rides over** (release 2, 23 December 2026; no row and no engine call: one key of
+   `Content/Effects/battle-fx.json`, read by the effects kit as the battle opens). On Brian's Mac of 23 December the smoke
+   under a burning Lancaster ridden from 45 m read as two flat translucent boards with ruled edges, and a B-17's band of
+   smoke had a ruler-straight upper edge. It is not her own smoke, which paints as billows from there. It is the OLD smoke
+   of aircraft burning ahead in the stream: after `thin_after_s` a trail keeps one piece in six, each then some 50 m long and
+   up to 10 m to a side, laid flat to the screen; the eye that rides over or through one sees a huge flat wedge. The
+   distance rule of 22 November (`game.trail_near_eye_fade_m`, `_looms`, `_least_m`) only takes away what is within 38 m,
+   so the wedge stood at 40 to 150 m.
+   The rule: `game.trail_near_eye_wide` [0.06, 0.22] fades a trail by how wide it LOOMS (half its width over its distance
+   from the eye), at any distance: all of it under 0.06, none of it from 0.22, each end of a strip by its own. It is the
+   distance rule's own fade (`Battle::TrailNearK`), by width in the picture. It only ever takes away: no strip is moved or
+   reshaped, no end is denser than before, and an end that looms under 0.06 is laid to the byte as before. Without the
+   key there is no such rule and every frame is as it was (to leave it out of a build, delete the key). It applies where
+   the distance rule does: aircraft trails, contrails and gun smoke smears; never a light, a flash, or a ship's funnel plume.
+   Measured by the kit's own test (`Tools/fx_air_ten`, part G; the eye 16 m over and 10 m aside of the line a bomber burning
+   600 m ahead flew): the smoke within 150 m covers 0.32 of the picture without the rule and 0.10 with it (overlaps counted
+   again, each triangle by how dense it is). A bomber burning 1.3 km ahead: 0.15 and 0.08. Plain smoke, a narrow trail:
+   0.08 and 0.07. The ridden bomber keeps her own smoke (96% of every corner laid, the rest where it passes the eye; her
+   picture from 45 m is the same to the pixel) and so does the 60 m rear quarter shot (97%); from 300 m abeam the frame is
+   the same to the byte.
+   What it does not do: a wide old trail seen along its length from further off is still a flat wedge, only fainter near
+   the eye; rounder old smoke needs the pieces themselves to billow, which is not this. Tried and dropped the same day:
+   also narrowing a strip's dense core where it looms (a thin dark line ran down the middle of the piece nearest the eye,
+   whose middle point keeps the piece's own density while its far end has none); 0.08 to 0.3 (too little); 0.05 to 0.16
+   (it thinned the ridden bomber's own smoke).
+   Tests: `bash Tools/fx_air_ten/run.sh` (g++ and clang++, the same numbers from both); the six other tools that build the
+   kit pass unchanged (air_show's ship flak test, fx_lamps, air_ground, convoy_looks, sea_show, sea_waves). Look for, on
+   the Mac: a burning bomber ridden inside a bomber stream (the Lancaster's ride stills, Bremen's `10-dead-engine`): thin
+   haze low in the picture where the boards were; the smoke of the ridden bomber herself as before. Not yet seen there.
 125. **The other aircraft painted the new B-17's way** (release 2, 23 December 2026; the row `flyPlaneSkins`, shipped ON
    since Brian's yes, 23 December: "Add the repainted planes", if they look right and big raids stay smooth on his Mac; the game's half is item 120's "Any other aircraft"). Brian, 23
    December, right after "much better" on the calmer bombers: "make sure all the planes have the same level of detail
