@@ -195,15 +195,17 @@ struct FleetSeaFns
 
 		// The foam: where the crests are pressed together, and what they leave behind them; the ships' own over it.
 		float Far = saturate(Most * 0.62f - 0.30f);
-		float2 LaceAt = At * Foam.w;
+		// (the lace comes again every 17 m, which a long wake seen from above would show as rungs: the slow patches pull it about,
+		// and the same lace drawn eleven times as large takes over as the small one gets too fine to see)
+		float2 Along = Two(Wind.x * Wind.z, Wind.y * Wind.z);
+		float4 Large = FS_READ(Lace, Laid(At, Along.x, Along.y), Laid(Gx, Along.x, Along.y), Laid(Gy, Along.x, Along.y));
+		float2 LaceAt = float2(At.x * Foam.w + 1.7f * Patch.w, At.y * Foam.w - 1.7f * Patch2.w);
 		float4 Lc = FS_READ(Lace, LaceAt, Gx * Foam.w, Gy * Foam.w);
 		float4 Ls = FS_READ(Lace, float2(LaceAt.y * 2.7f + 0.31f, 0.17f - LaceAt.x * 2.7f), float2(Gx.y, -Gx.x) * (2.7f * Foam.w), float2(Gy.y, -Gy.x) * (2.7f * Foam.w));
-		float Net = Lc.x * 0.62f + Ls.x * 0.38f;
+		float Net = lerp(Lc.x * 0.62f + Ls.x * 0.38f, Large.x, 0.15f + 0.55f * saturate(Most * 1.5f - 0.25f));
 		float Crest = saturate((Foam.x - Squeeze) / max(Foam.x - Foam.y, 1e-3f)) * (1.0f - 0.8f * Smooth);
 		// (the wind's long streaks, thin and dull, where it blows)
-		float2 Along = Two(Wind.x * Wind.z, Wind.y * Wind.z);
-		float Streaks = FS_READ(Lace, Laid(At, Along.x, Along.y), Laid(Gx, Along.x, Along.y), Laid(Gy, Along.x, Along.y)).z;
-		Streaks = Ease(0.80f, 1.0f, Streaks) * Foam.z * saturate(0.6f + Gust) * (1.0f - Smooth);
+		float Streaks = Ease(0.80f, 1.0f, Large.z) * Foam.z * saturate(0.6f + Gust) * (1.0f - Smooth);
 		float Much = 1.0f - (1.0f - Crest) * (1.0f - Streaks * 0.5f) * (1.0f - saturate(Mark.y));
 		// (thin foam is a net with the water showing through it, thick foam a sheet)
 		float White = lerp(Ease(0.10f + 0.62f * Net, 0.42f + 0.62f * Net, Much) * (0.35f + 0.65f * Much), Much * Much * (0.9f - 0.1f * Much), Far);
@@ -244,7 +246,9 @@ struct FleetSeaFns
 		float Flat = 0.45f * White;
 		Facing = normalize(float3(N.x * (1.0f - Flat), N.y * (1.0f - Flat), N.z));
 		float Coarse = sqrt(sqrt(Lost));
-		Finish = float3(saturate(lerp(Coarse, 0.85f, max(White, Hz))), 0.25f * (1.0f - White) * Clear, White);
+		// (the sun's own path on it held to a good third of a clear day's: whole, it burns out half the picture toward the sun.
+		// The engine takes the share of the grazing shine from the specular below 0.25, so this holds both)
+		Finish = float3(saturate(lerp(Coarse, 0.85f, max(White, Hz))), 0.09f * (1.0f - White) * Clear, White);
 		Said = Two(White, Hz);
 	}
 };

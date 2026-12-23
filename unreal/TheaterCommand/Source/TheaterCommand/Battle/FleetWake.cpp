@@ -234,7 +234,7 @@ namespace FleetWake
 			Out.Sternward = F(Astern > 0.0 ? Astern / Unit : -1.0);
 			// (not under her: her own side has its wave above)
 			Out.Clear = Astern > 0.0 ? 1.0f : 0.0f;
-			Out.Breaks = F(0.8 * std::exp(-X / (2.6 * L)) * Quick * M);
+			Out.Breaks = F(0.75 * std::exp(-X / (1.3 * L)) * Quick * M);
 		}
 		Out.Reach = F(Reach);
 		return Out;
@@ -297,10 +297,11 @@ namespace FleetWake
 			const float Roll = Waves().Read(In.Roll, Cross) - (In.Sternward > 0.0f ? 0.6f * Waves().Read(In.Sternward, Cross) : 0.0f);
 			const float Clear = In.Clear > 0.5f ? 1.0f : Slope(0.0f, 6.0f, Y - In.Hull);
 			Out.Up += In.Fade * Roll * Edge * Clear;
-			if (In.Breaks > 0.02f && Roll > 0.45f)
+			if (In.Breaks > 0.02f && Roll > 0.62f)
 			{
-				// (the arms' own crests break near her)
-				Out.Fresh = std::max(Out.Fresh, In.Breaks * Slope(0.45f, 0.95f, Roll) * Slope(0.2f, 0.33f, Y / std::max(In.X, 1.0f)) * Slope(0.30f, 0.75f, Wander(Along * 0.091f, Y * 0.111f, Hand + 41)));
+				// (the arms' own crests break near her, in short torn lines along their tops)
+				const float Torn = Slope(0.42f, 0.80f, 0.55f * Wander(Along * 0.091f, Y * 0.111f, Hand + 41) + 0.45f * Wander(Along * 0.41f, Y * 0.37f, Hand + 43));
+				Out.Fresh = std::max(Out.Fresh, In.Breaks * Slope(0.62f, 1.05f, Roll) * Slope(0.2f, 0.33f, Y / std::max(In.X, 1.0f)) * Torn);
 			}
 		}
 		return Out;

@@ -3783,6 +3783,125 @@ def build_land_cloth_or_tell(name, far):
             unreal.log_error(f"Theater Command: and the half-built {name} could not be removed:\n" + traceback.format_exc())
 
 
+def _fleet_sea_texts():
+    """The two texts of M_FleetSea's Custom nodes, for the points of the sheet and for the picture: Battle/FleetSeaInk.inl,
+    its words for textures and outputs turned into the shader's (Tools/fleet_sea/chip_check.py compiles both in the cloud)."""
+    import re
+    ink = _battle_text("FleetSeaInk.inl")
+    four = lambda found: ", ".join(f"FS_TEXTURE({found.group(1)}{k})" for k in range(4))
+    ink = re.sub(r"FS_TEXTURES4\((\w+)\)", four, ink)
+    # (a picture handed on from one of its functions to another goes with its sampler)
+    ink = re.sub(r"FS_TEXTURE\((\w+)\)", r"Texture2D \1, SamplerState \1Sampler", ink)
+    ink = re.sub(r"FS_READ_AT\((\w+), ", r"\1.SampleLevel(\1Sampler, ", ink)
+    ink = re.sub(r"FS_READ\((\w+), ", r"\1.SampleGrad(\1Sampler, ", ink)
+    ink = re.sub(r"FS_OUT\((\w+)\)", r"out \1", ink)
+    left = re.search(r"FS_\w+\(.{0,40}", ink)
+    if left:
+        raise RuntimeError("Battle/FleetSeaInk.inl holds a word that build_fleet_sea does not know: " + left.group(0))
+    given = lambda *names: ", ".join(f"{n}, {n}Sampler" for n in names)
+    points = ink + f"""
+// (the glue: one point of the sheet; its texture coordinate is its column and row)
+FleetSeaFns Sea;
+float2 SeaUv = float2(SeaRaw.x / Fan1.z, SeaRaw.y / Fan1.y);
+float2 SeaAt = Sea.Rest(SeaUv, Fan0, Fan1);
+float SeaApart = Sea.Apart(SeaUv, Fan0, Fan1);
+float3 SeaPush = Sea.Push(SeaAt, SeaApart, Turn0, Turn1, Per0, Per1, Cells, {given("Place0", "Place1", "Place2", "Place3")});
+float2 SeaStands = float2(SeaAt.x + SeaPush.x, SeaAt.y + SeaPush.y);
+SeaUp = SeaPush.z + Sea.Heaped(SeaStands, SeaApart, Win0, Win1, Lift, {given("Shape0", "Shape1")});
+SeaPlaces = float4(SeaAt.x, SeaAt.y, SeaStands.x, SeaStands.y);
+return float3(SeaStands.y, SeaStands.x, SeaUp) * Eye.w + float3(Eye.x, Eye.y, Eye.z);
+"""
+    pixels = ink + f"""
+// (the glue: one point of the picture; the board's east and north are the world's Y and X)
+FleetSeaFns Sea;
+float2 SeaAt = float2(SeaPlaces.x, SeaPlaces.y);
+float2 SeaStands = float2(SeaPlaces.z, SeaPlaces.w);
+float3 SeaWay = float3(-SeaStands.x, -SeaStands.y, Fan1.w - SeaUp);
+float SeaOff = max(length(SeaWay), 0.01f);
+float3 SeaBase;
+float3 SeaGlow;
+float3 SeaFacing;
+float3 SeaFinish;
+float2 SeaSaid;
+Sea.Water(SeaAt, SeaStands, ddx(SeaAt), ddy(SeaAt), SeaWay / SeaOff, SeaOff, Turn0, Turn1, Per0, Per1, Foam, Slope, Wind, Sky, High, Deep, Haze, Sun,
+	Win0, Win1, Lift, Fire0, Fire1, Fire2, Fire3, Fires, {given("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")},
+	SeaBase, SeaGlow, SeaFacing, SeaFinish, SeaSaid);
+SeaLight = SeaGlow;
+SeaNormal = float3(SeaFacing.y, SeaFacing.x, SeaFacing.z);
+SeaRest = SeaFinish;
+return SeaBase;
+"""
+    return points, pixels
+
+
+def build_fleet_sea():
+    """THE FLEET'S SEA (Brian, 23 December 2026: "lets make the water more real"; the row "realsea", Battle/FleetSea.h).
+
+    One sheet whose points hold only their column and row (the first texture coordinate, whole numbers). The first Custom
+    node lays each out in a fan round the eye and lifts it with the waves ("Place0" to "Place3", four sizes of them, worked
+    out afresh each frame) and with the ships' own ("Shape0", "Shape1"). The second runs for each point of the picture: the
+    waves' slopes ("Lean0" to "Lean3"), the foam's lace ("Lace"), the wakes and the oil ("Mark0", "Mark1"), the sky mirrored
+    in it and the four fires nearest ("Fire0" to "Fire3"). What clear water mirrors it gives as its own light, since the
+    room has no other mirror; foam is lit by the lamps as the ships are, and the ambient occlusion pin keeps the sky's soft
+    light to the foam. All the numbers are Battle/FleetSeaCore.h's, by name, and FleetSea.cpp sets them; "Eye" is the point
+    of the still sea under the eye from the sheet's middle (world units), and the units of a metre."""
+    O = unreal.CustomMaterialOutputType
+    m = new_material("M_FleetSea")
+    m.set_editor_property("tangent_space_normal", False)  # (its facing is given in the world)
+    m.set_editor_property("two_sided", True)
+    points, pixels = _fleet_sea_texts()
+    # (numbers that draw a quiet sea in the editor's own preview; the game sets every one)
+    defaults = {"Fan0": (0.0, 1.0, 1.0, 1.0), "Fan1": (6.0, 800.0, 176.0, 20.0), "Per0": (0.001, 0.0, 0.004, 0.0), "Per1": (0.015, 0.0, 0.06, 0.0), "Cells": (8.0, 2.0, 0.5, 0.13),
+                "Foam": (0.6, 0.2, 0.3, 0.05), "Slope": (0.005, 0.1, 6.0, 0.001), "Wind": (1.0, 0.0, 0.01, 0.001), "Sky": (0.57, 0.62, 0.71, 9.0), "High": (0.1, 0.12, 0.16, 1.0),
+                "Deep": (0.004, 0.011, 0.016, 1.0), "Haze": (0.9, 0.0001, 1.5, 0.0), "Sun": (0.5, 0.5, 0.7, 1.0), "Lift": (0.5, 1.0, 4.0, 0.0), "Fires": (1.0, 1.0, 1.0, 1.0), "Eye": (0.0, 0.0, 0.0, 100.0)}
+    kept = {}
+
+    def number(name):
+        if name not in kept:
+            kept[name] = (vector(m, name, defaults.get(name, (0.0, 0.0, 0.0, 0.0)), -3200, 160 * len(kept)), "RGBA")
+        return kept[name]
+
+    def given(name):
+        if name not in kept:
+            kept[name] = node(m, unreal.MaterialExpressionTextureObjectParameter, -2800, 160 * len(kept), parameter_name=name, texture=stand_in(True), sampler_type=sampler_for(stand_in(True)))
+        return kept[name]
+
+    pins = {"SeaRaw": node(m, unreal.MaterialExpressionTextureCoordinate, -2800, -200, coordinate_index=0)}
+    pins.update({n: number(n) for n in ("Fan0", "Fan1", "Turn0", "Turn1", "Per0", "Per1", "Cells", "Win0", "Win1", "Lift", "Eye")})
+    pins.update({n: given(n) for n in ("Place0", "Place1", "Place2", "Place3", "Shape0", "Shape1")})
+    sheet = custom(m, -2200, 0, "FleetSeaPoints", points, pins, (("SeaPlaces", O.CMOT_FLOAT4), ("SeaUp", O.CMOT_FLOAT1)))
+    to_property(sheet, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+
+    pins = {"SeaPlaces": one_in(m, unreal.MaterialExpressionVertexInterpolator, (sheet, "SeaPlaces"), -1800, 200),
+            "SeaUp": one_in(m, unreal.MaterialExpressionVertexInterpolator, (sheet, "SeaUp"), -1800, 350)}
+    pins.update({n: number(n) for n in ("Fan1", "Turn0", "Turn1", "Per0", "Per1", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun", "Win0", "Win1", "Lift", "Fire0", "Fire1", "Fire2", "Fire3", "Fires")})
+    pins.update({n: given(n) for n in ("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")})
+    water = custom(m, -1300, 200, "FleetSeaPicture", pixels, pins, (("SeaLight", O.CMOT_FLOAT3), ("SeaNormal", O.CMOT_FLOAT3), ("SeaRest", O.CMOT_FLOAT3)))
+    to_property(water, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    to_property(water, "SeaLight", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    to_property(water, "SeaNormal", unreal.MaterialProperty.MP_NORMAL)
+    one = lambda y, **which: node_from(m, unreal.MaterialExpressionComponentMask, (water, "SeaRest"), -900, y, **which)
+    to_property(one(400, r=True, g=False, b=False, a=False), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    to_property(one(500, r=False, g=True, b=False, a=False), "", unreal.MaterialProperty.MP_SPECULAR)
+    to_property(one(600, r=False, g=False, b=True, a=False), "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    finish(m)
+
+
+def build_fleet_sea_or_tell():
+    """M_FleetSea is the sea battle's alone (the row "realsea"), and without it the battle keeps its old sea
+    (Battle/FleetSea.cpp, Begin): whatever goes wrong in it is told, and the rest of the content is built as before."""
+    import traceback
+    try:
+        build_fleet_sea()
+    except Exception:
+        unreal.log_error("Theater Command: M_FleetSea was not built (the sea battle keeps its old sea):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_FleetSea"):
+                eal.delete_asset(f"{MATERIALS}/M_FleetSea")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_FleetSea could not be removed:\n" + traceback.format_exc())
+
+
 ARMOUR_TEXTURES = "/Game/Campaign/Textures/Armour"
 
 
@@ -3927,125 +4046,6 @@ def build_land_armour_or_tell():
                 eal.delete_asset(f"{MATERIALS}/M_LandArmour")
         except Exception:
             unreal.log_error("Theater Command: and the half-built M_LandArmour could not be removed:\n" + traceback.format_exc())
-
-
-def _fleet_sea_texts():
-    """The two texts of M_FleetSea's Custom nodes, for the points of the sheet and for the picture: Battle/FleetSeaInk.inl,
-    its words for textures and outputs turned into the shader's (Tools/fleet_sea/chip_check.py compiles both in the cloud)."""
-    import re
-    ink = _battle_text("FleetSeaInk.inl")
-    four = lambda found: ", ".join(f"FS_TEXTURE({found.group(1)}{k})" for k in range(4))
-    ink = re.sub(r"FS_TEXTURES4\((\w+)\)", four, ink)
-    # (a picture handed on from one of its functions to another goes with its sampler)
-    ink = re.sub(r"FS_TEXTURE\((\w+)\)", r"Texture2D \1, SamplerState \1Sampler", ink)
-    ink = re.sub(r"FS_READ_AT\((\w+), ", r"\1.SampleLevel(\1Sampler, ", ink)
-    ink = re.sub(r"FS_READ\((\w+), ", r"\1.SampleGrad(\1Sampler, ", ink)
-    ink = re.sub(r"FS_OUT\((\w+)\)", r"out \1", ink)
-    left = re.search(r"FS_\w+\(.{0,40}", ink)
-    if left:
-        raise RuntimeError("Battle/FleetSeaInk.inl holds a word that build_fleet_sea does not know: " + left.group(0))
-    given = lambda *names: ", ".join(f"{n}, {n}Sampler" for n in names)
-    points = ink + f"""
-// (the glue: one point of the sheet; its texture coordinate is its column and row)
-FleetSeaFns Sea;
-float2 SeaUv = float2(SeaRaw.x / Fan1.z, SeaRaw.y / Fan1.y);
-float2 SeaAt = Sea.Rest(SeaUv, Fan0, Fan1);
-float SeaApart = Sea.Apart(SeaUv, Fan0, Fan1);
-float3 SeaPush = Sea.Push(SeaAt, SeaApart, Turn0, Turn1, Per0, Per1, Cells, {given("Place0", "Place1", "Place2", "Place3")});
-float2 SeaStands = float2(SeaAt.x + SeaPush.x, SeaAt.y + SeaPush.y);
-SeaUp = SeaPush.z + Sea.Heaped(SeaStands, SeaApart, Win0, Win1, Lift, {given("Shape0", "Shape1")});
-SeaPlaces = float4(SeaAt.x, SeaAt.y, SeaStands.x, SeaStands.y);
-return float3(SeaStands.y, SeaStands.x, SeaUp) * Eye.w + float3(Eye.x, Eye.y, Eye.z);
-"""
-    pixels = ink + f"""
-// (the glue: one point of the picture; the board's east and north are the world's Y and X)
-FleetSeaFns Sea;
-float2 SeaAt = float2(SeaPlaces.x, SeaPlaces.y);
-float2 SeaStands = float2(SeaPlaces.z, SeaPlaces.w);
-float3 SeaWay = float3(-SeaStands.x, -SeaStands.y, Fan1.w - SeaUp);
-float SeaOff = max(length(SeaWay), 0.01f);
-float3 SeaBase;
-float3 SeaGlow;
-float3 SeaFacing;
-float3 SeaFinish;
-float2 SeaSaid;
-Sea.Water(SeaAt, SeaStands, ddx(SeaAt), ddy(SeaAt), SeaWay / SeaOff, SeaOff, Turn0, Turn1, Per0, Per1, Foam, Slope, Wind, Sky, High, Deep, Haze, Sun,
-	Win0, Win1, Lift, Fire0, Fire1, Fire2, Fire3, Fires, {given("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")},
-	SeaBase, SeaGlow, SeaFacing, SeaFinish, SeaSaid);
-SeaLight = SeaGlow;
-SeaNormal = float3(SeaFacing.y, SeaFacing.x, SeaFacing.z);
-SeaRest = SeaFinish;
-return SeaBase;
-"""
-    return points, pixels
-
-
-def build_fleet_sea():
-    """THE FLEET'S SEA (Brian, 23 December 2026: "lets make the water more real"; the row "realsea", Battle/FleetSea.h).
-
-    One sheet whose points hold only their column and row (the first texture coordinate, whole numbers). The first Custom
-    node lays each out in a fan round the eye and lifts it with the waves ("Place0" to "Place3", four sizes of them, worked
-    out afresh each frame) and with the ships' own ("Shape0", "Shape1"). The second runs for each point of the picture: the
-    waves' slopes ("Lean0" to "Lean3"), the foam's lace ("Lace"), the wakes and the oil ("Mark0", "Mark1"), the sky mirrored
-    in it and the four fires nearest ("Fire0" to "Fire3"). What clear water mirrors it gives as its own light, since the
-    room has no other mirror; foam is lit by the lamps as the ships are, and the ambient occlusion pin keeps the sky's soft
-    light to the foam. All the numbers are Battle/FleetSeaCore.h's, by name, and FleetSea.cpp sets them; "Eye" is the point
-    of the still sea under the eye from the sheet's middle (world units), and the units of a metre."""
-    O = unreal.CustomMaterialOutputType
-    m = new_material("M_FleetSea")
-    m.set_editor_property("tangent_space_normal", False)  # (its facing is given in the world)
-    m.set_editor_property("two_sided", True)
-    points, pixels = _fleet_sea_texts()
-    # (numbers that draw a quiet sea in the editor's own preview; the game sets every one)
-    defaults = {"Fan0": (0.0, 1.0, 1.0, 1.0), "Fan1": (6.0, 800.0, 176.0, 20.0), "Per0": (0.001, 0.0, 0.004, 0.0), "Per1": (0.015, 0.0, 0.06, 0.0), "Cells": (8.0, 2.0, 0.5, 0.13),
-                "Foam": (0.6, 0.2, 0.3, 0.05), "Slope": (0.005, 0.1, 6.0, 0.001), "Wind": (1.0, 0.0, 0.01, 0.001), "Sky": (0.57, 0.62, 0.71, 9.0), "High": (0.1, 0.12, 0.16, 1.0),
-                "Deep": (0.004, 0.011, 0.016, 1.0), "Haze": (0.9, 0.0001, 1.5, 0.0), "Sun": (0.5, 0.5, 0.7, 1.0), "Lift": (0.5, 1.0, 4.0, 0.0), "Fires": (1.0, 1.0, 1.0, 1.0), "Eye": (0.0, 0.0, 0.0, 100.0)}
-    kept = {}
-
-    def number(name):
-        if name not in kept:
-            kept[name] = (vector(m, name, defaults.get(name, (0.0, 0.0, 0.0, 0.0)), -3200, 160 * len(kept)), "RGBA")
-        return kept[name]
-
-    def given(name):
-        if name not in kept:
-            kept[name] = node(m, unreal.MaterialExpressionTextureObjectParameter, -2800, 160 * len(kept), parameter_name=name, texture=stand_in(True), sampler_type=sampler_for(stand_in(True)))
-        return kept[name]
-
-    pins = {"SeaRaw": node(m, unreal.MaterialExpressionTextureCoordinate, -2800, -200, coordinate_index=0)}
-    pins.update({n: number(n) for n in ("Fan0", "Fan1", "Turn0", "Turn1", "Per0", "Per1", "Cells", "Win0", "Win1", "Lift", "Eye")})
-    pins.update({n: given(n) for n in ("Place0", "Place1", "Place2", "Place3", "Shape0", "Shape1")})
-    sheet = custom(m, -2200, 0, "FleetSeaPoints", points, pins, (("SeaPlaces", O.CMOT_FLOAT4), ("SeaUp", O.CMOT_FLOAT1)))
-    to_property(sheet, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
-
-    pins = {"SeaPlaces": one_in(m, unreal.MaterialExpressionVertexInterpolator, (sheet, "SeaPlaces"), -1800, 200),
-            "SeaUp": one_in(m, unreal.MaterialExpressionVertexInterpolator, (sheet, "SeaUp"), -1800, 350)}
-    pins.update({n: number(n) for n in ("Fan1", "Turn0", "Turn1", "Per0", "Per1", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun", "Win0", "Win1", "Lift", "Fire0", "Fire1", "Fire2", "Fire3", "Fires")})
-    pins.update({n: given(n) for n in ("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")})
-    water = custom(m, -1300, 200, "FleetSeaPicture", pixels, pins, (("SeaLight", O.CMOT_FLOAT3), ("SeaNormal", O.CMOT_FLOAT3), ("SeaRest", O.CMOT_FLOAT3)))
-    to_property(water, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    to_property(water, "SeaLight", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    to_property(water, "SeaNormal", unreal.MaterialProperty.MP_NORMAL)
-    one = lambda y, **which: node_from(m, unreal.MaterialExpressionComponentMask, (water, "SeaRest"), -900, y, **which)
-    to_property(one(400, r=True, g=False, b=False, a=False), "", unreal.MaterialProperty.MP_ROUGHNESS)
-    to_property(one(500, r=False, g=True, b=False, a=False), "", unreal.MaterialProperty.MP_SPECULAR)
-    to_property(one(600, r=False, g=False, b=True, a=False), "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
-    finish(m)
-
-
-def build_fleet_sea_or_tell():
-    """M_FleetSea is the sea battle's alone (the row "realsea"), and without it the battle keeps its old sea
-    (Battle/FleetSea.cpp, Begin): whatever goes wrong in it is told, and the rest of the content is built as before."""
-    import traceback
-    try:
-        build_fleet_sea()
-    except Exception:
-        unreal.log_error("Theater Command: M_FleetSea was not built (the sea battle keeps its old sea):\n" + traceback.format_exc())
-        try:
-            if eal.does_asset_exist(f"{MATERIALS}/M_FleetSea"):
-                eal.delete_asset(f"{MATERIALS}/M_FleetSea")
-        except Exception:
-            unreal.log_error("Theater Command: and the half-built M_FleetSea could not be removed:\n" + traceback.format_exc())
 
 
 def build_land_leaves_or_tell():

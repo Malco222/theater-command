@@ -253,6 +253,11 @@ public:
 	/** Where ship Id broke in two: the sea's face over her cut where she lies now (world) and when her end came (the
 	 * scene's seconds, as Sink was given them); false unless she has broken in two. */
 	bool BreakOf(int32 Id, FVector& OutWorld, double& OutAt) const;
+	/** Whether a ship's oil burns on the water where she went down (or round her, ablaze from end to end): one of the
+	 * stage's own black columns. For the real water, which mirrors it (row "realsea"). */
+	bool OilBurns(int32 Id) const { return OilLit.Contains(Id); }
+	/** Fires burning on a ship's deck now. */
+	int32 FiresOn(int32 Id, double Now) const { return Looks.FiresOn(Id, Now); }
 	/** The way toward the sun at the hour of the record's attack, in world axes. */
 	FVector TowardSun() const;
 	/**
@@ -444,14 +449,14 @@ private:
 	 * ship's are kept with her mesh. */
 	mutable TMap<FString, TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe>> OlderDecks;
 
+	/** The open sea's sheet (BuildSea), for ShowSea. */
+	TWeakObjectPtr<UTheaterStillMesh> OpenSea;
+
 	/** Where ship's decks, roofs and sides stand, in metres in her own frame; null if they are not known (or with
 	 * "-TheaterShipFiresAsWere", every fire at the old set heights, to compare). */
 	const ShipDecks::Grid* DecksOf(const FShip& Ship) const;
 	/** Where she lies now, as her looks take it (Battle/ShipLooks). */
 	void LieOf(const FShip& Ship, FShipLie& Lie) const;
-	/** The open sea's sheet (BuildSea), for ShowSea. */
-	TWeakObjectPtr<UTheaterStillMesh> OpenSea;
-
 	bool ReadStage(const FString& Key);
 	void BuildGround();
 	void BuildWorks();

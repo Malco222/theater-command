@@ -3231,7 +3231,7 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			{
 				break;
 			}
-			SeaFires.Add(E.Key, FSeaFire{ FVector2D(E.At.X, E.At.Y), E.Size, Now - E.Since, E.Until }); // (its slick and its light on the real water)
+			SeaFires.Add(OilIds + E.Key, FSeaFire{ FVector2D(E.At.X, E.At.Y), E.Size, Now - E.Since, E.Until }); // (its slick and its light on the real water)
 			if (bSkip)
 			{
 				FOilLater& Oil = OilLater.AddDefaulted_GetRef();
@@ -4614,10 +4614,29 @@ void ASeaBattle::LightRealSea()
 	TArray<FFleetSeaSheet::FFire> Fires;
 	// (flames never stand still: two slow beats of each fire's own)
 	auto Flicker = [this](int32 Key) { return 0.86 + 0.09 * FMath::Sin(RealT * 7.3 + Key * 1.7) + 0.05 * FMath::Sin(RealT * 17.1 + Key * 2.9); };
-	// (a burning slick too: its flames stay where the show lit them, as OilFire, and so does their light)
+	// The ships: their burning oil where the stage lit it as each went down (it stays there when she is gone), and the
+	// fires on the decks of those afloat.
+	for (const SeaShow::ShipOut& Ship : S.Show.Ships())
+	{
+		const double Long = DrawnLong.Contains(Ship.Key) ? DrawnLong[Ship.Key] : Ship.Long;
+		if (Ship.Doing == SeaShow::Fate::Sinking && Stage->OilBurns(Ship.Key) && !SeaFires.Contains(StageOil + Ship.Key))
+		{
+			SeaFires.Add(StageOil + Ship.Key, FSeaFire{ FVector2D(Ship.At.X, Ship.At.Y), 0.6 * Long, Now, S.EndT + 60.0 });
+		}
+		const int32 Alight = FMath::Max(Stage->FiresOn(Ship.Key, Now), Ship.bBurning ? 2 : 0);
+		if (Alight > 0 && Ship.bShown && Ship.Down < 0.6)
+		{
+			Fires.Add(FFleetSeaSheet::FFire{ Ship.At.X, Ship.At.Y, 16.0, FMath::Clamp(0.07 * Long * Alight, 6.0, 0.6 * Long), FMath::Min(0.35 + 0.1 * Alight, 0.8) * Flicker(Ship.Key) });
+		}
+	}
+	// (a burning slick's flames stay where the show lit them, as OilFire, and so does their light)
 	for (auto It = SeaFires.CreateIterator(); It; ++It)
 	{
-		const FSeaFire& Fire = It.Value();
+		FSeaFire& Fire = It.Value();
+		if (It.Key() >= StageOil && It.Key() < SeaParts::OilIds && Now < Fire.Until && !Stage->OilBurns(It.Key() - StageOil))
+		{
+			Fire.Until = Now; // (put out, a greater ship's column needing its room)
+		}
 		if (Now > Fire.Until + 60.0)
 		{
 			It.RemoveCurrent();
@@ -4627,14 +4646,6 @@ void ASeaBattle::LightRealSea()
 		if (Burns > 0.02)
 		{
 			Fires.Add(FFleetSeaSheet::FFire{ Fire.At.X, Fire.At.Y, FMath::Clamp(0.25 * Fire.Reach, 5.0, 12.0), FMath::Max(0.85 * Fire.Reach, 4.0), Burns * Flicker(It.Key()) });
-		}
-	}
-	// (and a ship on fire: the flames on her deck, some eight metres up amidships)
-	for (const SeaShow::ShipOut& Ship : S.Show.Ships())
-	{
-		if (Ship.bBurning && Ship.bShown && Ship.Down < 0.7)
-		{
-			Fires.Add(FFleetSeaSheet::FFire{ Ship.At.X, Ship.At.Y, 18.0, FMath::Clamp(0.15 * Ship.Long, 6.0, 30.0), 0.55 * Flicker(Ship.Key) });
 		}
 	}
 	RealSea->SetFires(Fires);
@@ -4682,7 +4693,7 @@ void ASeaBattle::TickRealSea()
 		{
 			const double Lift = 0.35 * FMath::Loge(1.0 + FMath::Exp(FMath::Min(Short / 0.35, 60.0))) * U;
 			Look.At.Z += Lift;
-			Eye->SetActorLocation(Eye->GetActorLocation() + FVector(0.0, 0.0, Lift));
+			Eye->SetActorLocation(EyeAt + (Under ? Under->ShakeAt(S.BattleT) : FVector::ZeroVector) + FVector(0.0, 0.0, Lift)); // (from EyeAt, as AimEye sets it: never on top of the last)
 		}
 	}
 	RealSea->Tick(S.BattleT, RealT, Look, bBelow);

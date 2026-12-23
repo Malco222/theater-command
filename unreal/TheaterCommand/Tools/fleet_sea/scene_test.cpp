@@ -1,0 +1,353 @@
+// The real water's scene, from the sea battle's own code: ASeaBattle::LayRealSea and LightRealSea, cut out of
+// Battle/SeaBattle.cpp as it stands (scene_cut.py), play over a recorded battle at 30 frames a second, and what they hand
+// to the water is held to its rules: every ship making way has her wake, its points in the order of time and joined to her
+// stern; nothing is handed over that is not a number, or lies off the sea; the oil and the fires stand where the battle has
+// them. With a time and a place to look from, that moment is written out for look.cpp ("scene=FILE") to draw.
+// Usage: scene_test recording.json [out=FILE at=SECONDS ship=N away=METRES round=DEGREES up=METRES lens=DEGREES fire=1]
+#include "marks_shim.h"
+
+#include "Battle/FleetWake.h"
+#include "Battle/SeaFeed.h"
+#include "Battle/SeaShow.h"
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <sstream>
+#include <string>
+
+namespace SeaParts
+{
+#include "marks_parts.inc"
+}
+
+struct FSeaBattleState
+{
+	explicit FSeaBattleState(uint64 Seed) : Show(Seed) {}
+	SeaShow::Show Show;
+	double BattleT = 0.0, EndT = 0.0;
+};
+
+/** The engine's side of the water (Battle/FleetSea.h), as much of it as the two functions use. */
+class FFleetSeaSheet
+{
+public:
+	struct FFire
+	{
+		double X = 0.0, Y = 0.0, High = 10.0, Broad = 10.0, Bright = 1.0;
+	};
+	FleetWake::Scene& Scene() { return Laying; }
+	void SetFires(const TArray<FFire>& Given) { Fires = Given; }
+	FleetWake::Scene Laying;
+	TArray<FFire> Fires;
+};
+
+/** The stage (Battle/AirStage.h), as the fires ask it: here every ship but a submarine burns on the water as she goes down
+ * (the stage keeps eight), and Hurt burns on her deck. */
+class AAirStage
+{
+public:
+	bool OilBurns(int32 Id) const { return Burning.count(Id) > 0; }
+	int32 FiresOn(int32 Id, double) const { return Id == Hurt ? 3 : 0; }
+	std::map<int32, bool> Burning;
+	int32 Hurt = -1;
+};
+
+class ASeaBattle
+{
+public:
+#include "marks_structs.inc"
+
+	TSharedPtr<FSeaBattleState> State;
+	std::unique_ptr<FFleetSeaSheet> RealSea = std::make_unique<FFleetSeaSheet>();
+	double UnitsPerMetre = 100.0, WakeStrength = 1.0, RealT = 0.0;
+	TMap<int32, double> DrawnLong;
+	TMap<int32, FBreakUp> Breaks;
+	TMap<int32, TArray<FWakePoint>> Wakes;
+	TMap<int32, FTrackLine> Tracks;
+	TMap<int32, FSeaFire> SeaFires;
+	static constexpr int32 StageOil = 238000;
+	AAirStage* Stage = nullptr;
+	TSet<int32> MenJumping;
+	TMap<int32, double> MenLanded;
+	FVector EyeAt = FVector::ZeroVector;
+
+	void LayWakes();
+	void SeeMenLand();
+	void LayRealSea();
+	void LightRealSea();
+	FVector World(double X, double Y, double Z) const;
+	FVector BoardOf(const FVector& WorldAt) const;
+};
+
+#include "marks_bodies.inc"
+
+namespace
+{
+	int Checks = 0, Failed = 0;
+	void Check(const char* What, bool bOk, const std::string& Got)
+	{
+		++Checks;
+		Failed += bOk ? 0 : 1;
+		std::printf("  %s  %s: %s\n", bOk ? "ok  " : "FAIL", What, Got.c_str());
+	}
+	/** A rule every frame is held to: how often it broke, and where first. */
+	struct Rule
+	{
+		const char* What;
+		explicit Rule(const char* Said) : What(Said) {}
+		long long Held = 0, Broke = 0;
+		std::string First;
+		void Ask(bool bOk, double T, int Key)
+		{
+			++Held;
+			if (!bOk && Broke++ == 0) First = "at " + std::to_string(T) + " s, " + std::to_string(Key);
+		}
+	};
+	bool Fine(std::initializer_list<double> All)
+	{
+		for (const double V : All)
+		{
+			if (!std::isfinite(V)) return false;
+		}
+		return true;
+	}
+
+	void WriteOut(const std::string& Path, ASeaBattle& G, const SeaFeed::Recording& Rec, const SeaShow::Vec& Eye, double Lens, const SeaShow::Vec& At)
+	{
+		std::ofstream F(Path);
+		F.precision(12);
+		const FleetWake::Scene& S = G.RealSea->Laying;
+		const SeaShow::Vec Blow = G.State->Show.Wind();
+		const double Dx = At.X - Eye.X, Dy = At.Y - Eye.Y, Off = std::hypot(Dx, Dy);
+		F << "now " << S.Now << "\nwind " << G.State->Show.WindSpeed() << ' ' << std::atan2(Blow.Y, Blow.X) << '\n';
+		F << "eye " << Eye.X << ' ' << Eye.Y << ' ' << Eye.Z << ' ' << std::atan2(Dy, Dx) << ' ' << std::atan2(At.Z - Eye.Z, Off) << ' ' << Lens << ' ' << Off << '\n';
+		for (const FleetWake::Ship& Ship : S.Ships)
+		{
+			F << "ship " << Ship.Key << ' ' << Ship.X << ' ' << Ship.Y << ' ' << Ship.AheadX << ' ' << Ship.AheadY << ' ' << Ship.Long << ' ' << Ship.Beam << ' ' << Ship.Speed << ' ' << Ship.Made << ' ' << Ship.bUnderWay << ' ' << Ship.Path.size();
+			for (const FleetWake::Step& P : Ship.Path) F << ' ' << P.X << ' ' << P.Y << ' ' << P.T << ' ' << P.Along << ' ' << P.Made << ' ' << P.Speed;
+			F << '\n';
+		}
+		for (const FleetWake::Track& T : S.Tracks) F << "track " << T.HeadX << ' ' << T.HeadY << ' ' << T.WayX << ' ' << T.WayY << ' ' << T.Run << ' ' << T.Strong << ' ' << T.Along << '\n';
+		for (const FleetWake::Patch& P : S.Patches) F << "patch " << P.X << ' ' << P.Y << ' ' << P.WayX << ' ' << P.WayY << ' ' << P.A << ' ' << P.B << ' ' << P.Fresh << ' ' << P.Old << ' ' << P.Smooth << ' ' << P.Oil << ' ' << P.Up << ' ' << P.Hollow << ' ' << P.Ragged << ' ' << P.Seed << '\n';
+		for (const FFleetSeaSheet::FFire& One : G.RealSea->Fires) F << "fire " << One.X << ' ' << One.Y << ' ' << One.High << ' ' << One.Broad << ' ' << One.Bright << '\n';
+		for (const SeaShow::ShipOut& Ship : G.State->Show.Ships())
+		{
+			if (Ship.bShown && Ship.Dived < 3.0) F << "hull " << Ship.At.X << ' ' << Ship.At.Y << ' ' << Ship.At.Z + Ship.Heave << ' ' << Ship.Heading << ' ' << Ship.Heel << ' ' << Ship.Pitch << ' ' << Ship.Long << ' ' << Ship.Class << ' ' << (Ship.Nation.empty() ? "-" : Ship.Nation) << '\n';
+		}
+		(void)Rec;
+	}
+}
+
+int main(int Argc, char** Argv)
+{
+	if (Argc < 2)
+	{
+		std::printf("scene_test recording.json [out=FILE at=SECONDS ship=N away= round= up= lens= hurt=N fire=K list=1]\n");
+		return 2;
+	}
+	std::map<std::string, std::string> Ask;
+	for (int K = 2; K < Argc; ++K)
+	{
+		const std::string Word = Argv[K];
+		Ask[Word.substr(0, Word.find('='))] = Word.substr(Word.find('=') + 1);
+	}
+	auto Num = [&Ask](const char* Name, double Else) { const auto It = Ask.find(Name); return It == Ask.end() ? Else : std::atof(It->second.c_str()); };
+	std::ifstream In(Argv[1], std::ios::binary);
+	std::stringstream Text;
+	Text << In.rdbuf();
+	SeaFeed::Recording Rec;
+	std::string Error;
+	if (!SeaFeed::ReadRecording(Text.str(), Rec, Error) || Rec.Views.empty())
+	{
+		std::printf("cannot read %s: %s\n", Argv[1], Error.c_str());
+		return 1;
+	}
+	std::printf("%s\n", Argv[1]);
+	ASeaBattle G;
+	G.State = std::make_shared<FSeaBattleState>(Rec.Seed ? Rec.Seed : 239);
+	AAirStage Stage;
+	Stage.Hurt = static_cast<int32>(Num("hurt", -1.0));
+	G.Stage = &Stage;
+	G.State->EndT = Rec.Views.back().Head.T;
+	SeaShow::Show& Show = G.State->Show;
+	Show.SetField(Rec.Board);
+	Show.SetMine(SeaFeed::SideOf(Rec.Views.front().Head.Me));
+	size_t Taken = 0;
+	auto TakeNext = [&]()
+	{
+		const SeaFeed::Frame& F = Rec.Views[Taken++];
+		Show.Take(F.Head.T, F.Pieces, F.Events, F.bZones ? &F.Zones : nullptr, F.Head.Contact);
+	};
+	TakeNext();
+	const double BeginT = Rec.Views.front().Head.T, EndT = Ask.count("at") ? Num("at", 0.0) : Rec.Views.back().Head.T;
+	const int Frames = static_cast<int>(std::floor((EndT - BeginT) * 30.0)) + 1;
+
+	Rule Numbers{ "every number handed to the water is one" }, OnBoard{ "nothing lies further off than the sea is broad" }, Unit{ "every way is of length 1" }, Order{ "a wake's points run on in time, and on along her path" },
+		Joined{ "a ship making way has her wake up to her stern" }, WayMade{ "every ship shown making way is there, once" }, Oiled{ "each slick of the battle is in the water, as large as the battle has it" }, Shares{ "every share lies from 0 to 1" };
+	size_t MostShips = 0, MostTracks = 0, MostPatches = 0, MostSteps = 0;
+	int32 MostFires = 0;
+	double Took = 0.0, Longest = 0.0;
+	long long Laid = 0;
+	SeaShow::Vec Eye(0.0, -3000.0, 900.0);
+	for (int Fr = 0; Fr < Frames; ++Fr)
+	{
+		const double T = BeginT + Fr / 30.0;
+		while (Taken < Rec.Views.size() && Rec.Views[Taken - 1].Head.T <= T + 1e-9) TakeNext();
+		// (the eye goes from ship to ship, a minute at each, close over the water, so that the men's rings are asked for too)
+		if (!Show.Ships().empty())
+		{
+			const SeaShow::ShipOut& By = Show.Ships()[static_cast<size_t>(T / 60.0) % Show.Ships().size()];
+			Eye = SeaShow::Vec(By.At.X + 180.0, By.At.Y + 60.0, 20.0);
+		}
+		G.EyeAt = G.World(Eye.X, Eye.Y, Eye.Z);
+		Show.Eye = Eye;
+		Show.Advance(T);
+		G.State->BattleT = T;
+		G.RealT = T;
+		G.LayWakes();
+		for (const SeaShow::Fx& E : Show.Effects)
+		{
+			// (PlayEffects' own lines, as Tools/sea_waves/marks_pool_test.cpp pins them)
+			if (E.Kind == SeaShow::FxKind::TrackStart)
+			{
+				ASeaBattle::FTrackLine& Line = G.Tracks.FindOrAdd(E.Key);
+				Line.From = Line.Head = FVector2D(E.At.X, E.At.Y);
+				Line.StopT = -1.0;
+			}
+			else if (E.Kind == SeaShow::FxKind::TrackMove || E.Kind == SeaShow::FxKind::TrackStop)
+			{
+				if (ASeaBattle::FTrackLine* Line = G.Tracks.Find(E.Key))
+				{
+					Line->Head = FVector2D(E.At.X, E.At.Y);
+					if (E.Kind == SeaShow::FxKind::TrackStop) Line->StopT = T;
+				}
+			}
+			else if (E.Kind == SeaShow::FxKind::OilFire && E.What != "sunk")
+			{
+				G.SeaFires.Add(SeaParts::OilIds + E.Key, ASeaBattle::FSeaFire{ FVector2D(E.At.X, E.At.Y), E.Size, T - E.Since, E.Until });
+			}
+		}
+		for (const SeaShow::ShipOut& Ship : Show.Ships())
+		{
+			if (Ship.Doing != SeaShow::Fate::Sinking || G.Breaks.Contains(Ship.Key) || Ship.How != "break") continue;
+			ASeaBattle::FBreakUp& Made = G.Breaks.Add(Ship.Key);
+			Made.At = FVector2D(Ship.At.X, Ship.At.Y);
+			Made.T = T;
+			Made.Heading = Ship.Heading;
+			Made.Long = Ship.Long;
+			Made.Beam = Ship.Beam;
+		}
+		for (const SeaShow::ShipOut& Ship : Show.Ships())
+		{
+			if (Ship.Doing == SeaShow::Fate::Sinking && Ship.Class != "ss" && Stage.Burning.size() < 8) Stage.Burning[Ship.Key] = true;
+		}
+		G.SeeMenLand();
+		if (Fr % 2 != 0 && Fr + 1 != Frames) continue;
+		const auto Began = std::chrono::steady_clock::now();
+		G.LayRealSea();
+		G.LightRealSea();
+		const double Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count();
+		Took += Ms;
+		Longest = std::max(Longest, Ms);
+		++Laid;
+
+		const FleetWake::Scene& S = G.RealSea->Laying;
+		const double Far = 4.0 * Rec.Board.Size + 100000.0;
+		auto Near = [Far](double X, double Y) { return std::fabs(X) < Far && std::fabs(Y) < Far; };
+		auto One = [](double X, double Y) { return std::fabs(std::hypot(X, Y) - 1.0) < 1e-6; };
+		auto Whole = [](double V) { return V >= 0.0 && V <= 1.0 + 1e-9; };
+		std::map<int, int> Ways;
+		size_t Steps = 0;
+		for (const FleetWake::Ship& Ship : S.Ships)
+		{
+			Numbers.Ask(Fine({ Ship.X, Ship.Y, Ship.AheadX, Ship.AheadY, Ship.Long, Ship.Beam, Ship.Speed, Ship.Made }), T, Ship.Key);
+			OnBoard.Ask(Near(Ship.X, Ship.Y), T, Ship.Key);
+			Unit.Ask(One(Ship.AheadX, Ship.AheadY), T, Ship.Key);
+			Shares.Ask(Whole(Ship.Made), T, Ship.Key);
+			Steps += Ship.Path.size();
+			for (size_t K = 0; K < Ship.Path.size(); ++K)
+			{
+				const FleetWake::Step& P = Ship.Path[K];
+				Numbers.Ask(Fine({ P.X, P.Y, P.T, P.Along, P.Made, P.Speed }), T, Ship.Key);
+				Shares.Ask(Whole(P.Made), T, Ship.Key);
+				if (K > 0) Order.Ask(P.T >= Ship.Path[K - 1].T && P.Along >= Ship.Path[K - 1].Along - 1e-6 && P.T - Ship.Path[K - 1].T <= 6.0 + 1e-6, T, Ship.Key);
+			}
+			if (Ship.bUnderWay)
+			{
+				++Ways[Ship.Key];
+				const bool bHas = !Ship.Path.empty();
+				const double Sx = Ship.X - Ship.AheadX * 0.48 * Ship.Long, Sy = Ship.Y - Ship.AheadY * 0.48 * Ship.Long;
+				Joined.Ask(bHas && std::hypot(Ship.Path.back().X - Sx, Ship.Path.back().Y - Sy) < 1.0 && std::fabs(Ship.Path.back().T - T) < 1e-6, T, Ship.Key);
+			}
+		}
+		for (const SeaShow::ShipOut& Ship : Show.Ships())
+		{
+			const bool bWay = Ship.bShown && Ship.Wake > 0.2 && Ship.Dived < 1.5 && (Ship.Doing != SeaShow::Fate::Sinking || Ship.Down < 0.35);
+			if (bWay && T > BeginT + 5.0) WayMade.Ask(Ways[Ship.Key] == 1, T, Ship.Key);
+		}
+		for (const FleetWake::Track& Track : S.Tracks)
+		{
+			Numbers.Ask(Fine({ Track.HeadX, Track.HeadY, Track.WayX, Track.WayY, Track.Run, Track.Strong, Track.Along }), T, -1);
+			Unit.Ask(One(Track.WayX, Track.WayY), T, -1);
+			Shares.Ask(Whole(Track.Strong), T, -1);
+		}
+		for (const FleetWake::Patch& P : S.Patches)
+		{
+			Numbers.Ask(Fine({ P.X, P.Y, P.WayX, P.WayY, P.A, P.B, P.Fresh, P.Old, P.Smooth, P.Oil, P.Up, P.Hollow, P.Ragged }), T, P.Seed);
+			OnBoard.Ask(Near(P.X, P.Y) && P.A > 0.0 && P.B > 0.0 && P.A < 5000.0, T, P.Seed);
+			Unit.Ask(One(P.WayX, P.WayY), T, P.Seed);
+			Shares.Ask(Whole(P.Fresh) && Whole(P.Old) && Whole(P.Smooth) && Whole(P.Oil) && Whole(P.Hollow) && Whole(P.Ragged), T, P.Seed);
+		}
+		for (const SeaShow::SlickOut& Oil : Show.Slicks())
+		{
+			if (Oil.Dark <= 0.01 || Oil.Long < 1.0) continue;
+			bool bThere = false;
+			for (const FleetWake::Patch& P : S.Patches) bThere = bThere || (P.Oil > 0.0 && std::hypot(P.X - Oil.At.X, P.Y - Oil.At.Y) < 0.01 && std::fabs(2.0 * P.A - Oil.Long) < 0.01);
+			Oiled.Ask(bThere, T, Oil.Key);
+		}
+		for (const FFleetSeaSheet::FFire& Fire : G.RealSea->Fires)
+		{
+			Numbers.Ask(Fine({ Fire.X, Fire.Y, Fire.High, Fire.Broad, Fire.Bright }), T, -2);
+			Shares.Ask(Whole(Fire.Bright), T, -2);
+		}
+		MostShips = std::max(MostShips, S.Ships.size());
+		MostTracks = std::max(MostTracks, S.Tracks.size());
+		MostPatches = std::max(MostPatches, S.Patches.size());
+		MostSteps = std::max(MostSteps, Steps);
+		MostFires = std::max(MostFires, G.RealSea->Fires.Num());
+	}
+	for (const Rule* R : { &Numbers, &OnBoard, &Unit, &Order, &Joined, &WayMade, &Oiled, &Shares })
+	{
+		Check(R->What, R->Broke == 0, std::to_string(R->Held) + " asked, " + std::to_string(R->Broke) + " broke it" + (R->First.empty() ? "" : ", first " + R->First));
+	}
+	std::printf("  note  at the most %zu ships, %zu points of their wakes, %zu tracks, %zu patches, %d fires; %.3f ms to lay (longest %.2f)\n", MostShips, MostSteps, MostTracks, MostPatches, MostFires, Took / static_cast<double>(std::max<long long>(1, Laid)), Longest);
+	if (Ask.count("list"))
+	{
+		for (const SeaShow::ShipOut& Ship : Show.Ships()) std::printf("  ship %d %s %s at %.0f %.0f heading %.0f, %.1f m/s, wake %.2f%s%s\n", Ship.Key, Ship.Class.c_str(), Ship.Nation.c_str(), Ship.At.X, Ship.At.Y, Ship.Heading, Ship.Speed, Ship.Wake, Ship.bBurning ? ", burning" : "", Ship.Doing == SeaShow::Fate::Sinking ? ", sinking" : "");
+		for (const FFleetSeaSheet::FFire& Fire : G.RealSea->Fires) std::printf("  fire at %.0f %.0f, %.0f high, %.0f broad, %.2f\n", Fire.X, Fire.Y, Fire.High, Fire.Broad, Fire.Bright);
+	}
+	if (Ask.count("out"))
+	{
+		SeaShow::Vec At;
+		if (Ask.count("fire") && G.RealSea->Fires.Num() > 0)
+		{
+			const FFleetSeaSheet::FFire& Fire = G.RealSea->Fires[std::min(static_cast<int32>(Num("fire", 0.0)), G.RealSea->Fires.Num() - 1)];
+			At = SeaShow::Vec(Fire.X, Fire.Y, 0.0);
+		}
+		else if (const SeaShow::ShipOut* Ship = Show.Ship(static_cast<int>(Num("ship", Show.Ships().empty() ? 0 : Show.Ships().front().Key))))
+		{
+			At = Ship->At;
+		}
+		const double Round = Num("round", 40.0) * UE_DOUBLE_PI / 180.0, Away = Num("away", 400.0);
+		const SeaShow::Vec From(At.X + std::sin(Round) * Away, At.Y + std::cos(Round) * Away, Num("up", 14.0));
+		At.Z = Num("look", 6.0);
+		WriteOut(Ask["out"], G, Rec, From, Num("lens", 40.0), At);
+	}
+	std::printf("%d checks, %d failed\n", Checks, Failed);
+	return Failed == 0 ? 0 : 1;
+}
