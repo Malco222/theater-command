@@ -274,6 +274,10 @@ export interface Man {
    * k), and the battle time he last stepped out of a vehicle's way (Drill.clearOfVehicles).
    */
   esc?: number;
+  /** The battle time since when a man of her own side on foot stands in her way (Drill.steer), while he does. */
+  manned?: number;
+  /** Out of a vehicle's way he stopped (Drill.clearOfVehicles): where he goes, and the battle time he keeps there to. */
+  aside?: [number, number, number];
   dodged?: number;
   /**
    * Squad life (release 2, Drill.life): the battle time he takes up his block's new phase (till then he goes on with what
@@ -335,7 +339,7 @@ const NO_MAN_YET: Blank<Man> = {
   lv: undefined, lvGo: undefined, lvV: undefined, lvDir: undefined, lvA: undefined, lvP: undefined, lvOut: undefined, lvHk: undefined,
   road: undefined, roadF: undefined, fired: undefined, burst: undefined, marks: undefined, el: undefined, rapid: undefined, call: undefined,
   short: undefined, callAt: undefined, due: undefined, coax: undefined, cmdDown: undefined, shutAt: undefined, shutTo: undefined, wd: undefined,
-  light: undefined, back: undefined, cy: undefined, gone: undefined, br: undefined, job: undefined, behind: undefined, esc: undefined, dodged: undefined,
+  light: undefined, back: undefined, cy: undefined, gone: undefined, br: undefined, job: undefined, behind: undefined, esc: undefined, dodged: undefined, manned: undefined, aside: undefined,
   lagTo: undefined, riseAt: undefined, sentry: undefined, lay: undefined, cj: undefined, feed: undefined, hand: undefined, dn: undefined,
   dk: undefined, doom: undefined, doomAt: undefined, hug: undefined, hp: undefined, low: undefined, lowAt: undefined, closing: undefined,
 };
@@ -526,7 +530,7 @@ const DR = data as unknown as {
     duel: { first: number; after: number; range: [number, number][] };
   };
   ways: { ringRiver: number; deck: FordNums; lead: number; reach: [number, number]; leash: number };
-  hulls: { pad: number; look: number; clear: number; steer: number; most: number; men: { ahead: number; half: number; short: number }; tank: [number, number]; lorry: [number, number]; gun: [number, number]; models: Record<string, [number, number]> };
+  hulls: { pad: number; look: number; clear: number; leaves: number; steer: number; most: number; men: { ahead: number; half: number; short: number; wait: number; round: number[]; patience: number; aside: number }; tank: [number, number]; lorry: [number, number]; gun: [number, number]; models: Record<string, [number, number]> };
   trunks: { tracks: number; size: number; least: number; most: number; wheels: number; soft: string[]; look: number; side: number; slow: number; again: number; off: number; stand: number; jam: number; ease: number; nose: number; going: Going & { lane: number } };
   life: {
     rush: { spread: number; wave: number; len: [number, number]; roll: number; knee: number; sprint: number; upright: number };
@@ -2420,6 +2424,8 @@ export class Drill {
           m.pose = 'run'; m.v = Math.max(m.v, 4.5); m.until = t + C.dodge; m.aim = undefined; m.dodged = t;
           m.spot = Math.hypot(m.spot[0] - m.x, m.spot[1] - m.y) < 0.5 ? out : m.spot;
           if (m.esc === undefined) m.spot = out;
+          // (one who has stopped her a while keeps out of her way till she is by, whatever his section is at)
+          if (o.v.manned !== undefined && t - o.v.manned > DR.hulls.men.patience) m.aside = [out[0], out[1], t + DR.hulls.men.aside];
           break;
         }
       }
@@ -2520,8 +2526,10 @@ export class Drill {
       if (Math.abs(across) >= room) continue;
       // (going her way ahead of her, near as fast as she would: she keeps behind; a slower one she goes round)
       const goes = !o.fixed && (om.went ?? 0) > Math.max(0.5, 0.8 * m.v) && Math.cos(wrap((om.pose === 'reverse' ? om.face + Math.PI : om.face) - way)) > 0.7;
-      // (standing on her place, or going her way: she keeps short of it)
-      if (goes || (last && !(D && o.fixed) && Math.abs(d - along) < ra + hl && Math.abs(across) < rc + hw)) {
+      // (standing on her place, or going her way: she keeps short of it. One on her own way elsewhere is off it soon: two whose
+      // places lay behind each other would each wait for the other. Not in the line before a bridge, which has its order)
+      const leaves = !o.fixed && !m.lined && !om.lined && !D && !om.deck && om.v > 0 && MOVING.has(om.pose) && Math.hypot(om.spot[0] - om.x, om.spot[1] - om.y) > H.leaves;
+      if (goes || (last && !leaves && !(D && o.fixed) && Math.abs(d - along) < ra + hl && Math.abs(across) < rc + hw)) {
         const gap = along - ra - hl - (goes ? 1.5 : 0.5);
         out.cap = Math.min(out.cap, Math.max(0, gap));
         if (!goes && gap < 0.05) out.stop = true;
@@ -2554,16 +2562,41 @@ export class Drill {
       if (!open(turn) && open(wide) && (!this.wet || dry(wide))) turn = wide;
     }
     // (infantry with tanks: a man of her own side on his feet just ahead of her on her way, the way she now steers or
-    // backs, she waits for: he gets out of it, clearOfVehicles)
+    // backs, she waits for: he gets out of it, clearOfVehicles. One at work there, a gunner behind his gun, goes back to
+    // his place each time: after DR.hulls.men.wait seconds of him she drives round him, or, where he lies on her own
+    // place, halts short of it)
     const fg = this.footGrid;
     if (fg) {
-      const [vx, vy] = fwd(way + turn), [qx, qy] = right(way + turn), reach = hl + H.men.ahead;
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [om, side] of fg.get((cx + i) * 65536 + cy + j) ?? []) {
-        if (side !== sq.u.side) continue;
-        const ox = om.x - m.x, oy = om.y - m.y, along = ox * vx + oy * vy;
-        if (along <= 0 || along > reach || Math.abs(ox * qx + oy * qy) >= hw + (D ? DR.escort.clear.deck : H.men.half)) continue;
-        out.cap = Math.min(out.cap, Math.max(0, along - hl - H.men.short));
+      const reach = hl + H.men.ahead, half = hw + (D ? DR.escort.clear.deck : H.men.half);
+      let who: Man | undefined;
+      const room = (a: number): number => {
+        const [vx, vy] = fwd(a), [qx, qy] = right(a);
+        let cap = Infinity;
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [om, side] of fg.get((cx + i) * 65536 + cy + j) ?? []) {
+          if (side !== sq.u.side) continue;
+          const ox = om.x - m.x, oy = om.y - m.y, along = ox * vx + oy * vy;
+          if (along <= 0 || along > reach || Math.abs(ox * qx + oy * qy) >= half) continue;
+          const c = Math.max(0, along - hl - H.men.short);
+          if (c < cap) { cap = c; who = om; }
+        }
+        return cap;
+      };
+      let cap = room(way + turn);
+      if (cap > 0.05) m.manned = undefined;
+      else if (!D && m.lined === undefined) {
+        const t = this.b.t;
+        m.manned ??= t;
+        if (t - m.manned > H.men.wait) {
+          if (last && Math.hypot(who!.x - m.spot[0], who!.y - m.spot[1]) < half + 0.5) out.stop = true;
+          else for (const a of H.men.round) {
+            const on = hl + H.men.ahead;
+            if (room(way + a) < Infinity || (this.wet && !(this.ford ? this.ford.clear(m.x, m.y, m.x + Math.sin(way + a) * on, m.y + Math.cos(way + a) * on) : this.clearLeg(m.x, m.y, m.x + Math.sin(way + a) * on, m.y + Math.cos(way + a) * on, hw))) || (T && !T.leg(m.x, m.y, m.x + Math.sin(way + a) * on, m.y + Math.cos(way + a) * on, W / 2, this.pushes(sq, m), m.wind?.thru))) continue;
+            turn = a; cap = Infinity;
+            break;
+          }
+        }
       }
+      out.cap = Math.min(out.cap, cap);
     }
     out.way = way + turn;
     return out;
@@ -5470,8 +5503,10 @@ export class Drill {
         if (!off.length) { this.follow(sq, v, toWorld(u, sq.heading, 0, u.d / 2 - 8 - i * 18), 'drive'); return; }
         all = false;
         const cx = off.reduce((a, m) => a + m.x, 0) / off.length, cy = off.reduce((a, m) => a + m.y, 0) / off.length, d = Math.hypot(cx - v.x, cy - v.y);
-        // Up to its men, and halted there (once halted for them, it waits till all are aboard).
-        if (d > 6 && v.pose !== 'parked') { v.spot = [cx, cy]; v.slotAt = v.spot; v.pose = 'drive'; v.v = clamp(d * 0.5, 3, 16); }
+        // Up to its men, and halted there (once halted for them, it waits till all are aboard; so too once the first of them
+        // is up with it: it would have to drive over him to get nearer to the others).
+        const up = off.some((m) => { const at = this.mountAt(sq, m); return !!at && Math.hypot(at[0] - m.x, at[1] - m.y) < 1; });
+        if (d > 6 && v.pose !== 'parked' && !up) { v.spot = [cx, cy]; v.slotAt = v.spot; v.pose = 'drive'; v.v = clamp(d * 0.5, 3, 16); }
         else { v.spot = [v.x, v.y]; v.slotAt = v.spot; v.pose = 'parked'; v.v = 0; }
       });
       for (const m of men) if (m.pose !== 'mounted') afoot(m, this.lorryOf(sq, m));
@@ -6770,6 +6805,12 @@ export class Drill {
     };
     const walkOne = (m: Man): void => {
       if (m.role === 'gun' && this.ford && this.onHitch(sq, m)) return;
+      // (out of a vehicle's way, clearOfVehicles: he goes there first and stays till she is by)
+      if (m.aside) {
+        if (t >= m.aside[2] || m.fell !== undefined || CARRIED.has(m.pose)) m.aside = undefined;
+        else if (Math.hypot(m.aside[0] - m.x, m.aside[1] - m.y) > 0.4) { m.pose = 'run'; m.v = Math.max(m.v, 3.5); m.aim = undefined; m.spot = [m.aside[0], m.aside[1]]; }
+        else if (MOVING.has(m.pose)) { m.pose = 'wait'; m.v = 0; m.spot = [m.x, m.y]; }
+      }
       // A man firing, kneeling or lying is still: he goes nowhere until his next order gets him up.
       if (m.v > 0 && !MOVING.has(m.pose) && !CARRIED.has(m.pose)) { m.v = 0; m.spot = [m.x, m.y]; }
       // (support teams at work: a number two at his gun shuffles round with it as it traverses, on his own place by it)
