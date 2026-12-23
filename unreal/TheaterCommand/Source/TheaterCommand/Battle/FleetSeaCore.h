@@ -12,7 +12,7 @@ namespace FleetSea
 {
 	enum class Number : int
 	{
-		Fan0, Fan1, Turn0, Turn1, Per0, Per1, Cells, Foam, Slope, Wind, Sky, High, Deep, Haze, Sun, Win0, Win1, Lift, Count
+		Fan0, Fan1, Turn0, Turn1, Per0, Per1, Cells, Foam, Slope, Wind, Sky, High, Deep, Haze, Sun, Win0, Win1, Lift, Fire0, Fire1, Fire2, Fire3, Fires, Count
 	};
 	inline constexpr int NumberCount = static_cast<int>(Number::Count);
 	/** The parameter's name in the material. */
@@ -40,6 +40,14 @@ namespace FleetSea
 	 * (Subject metres off along the sea; 0: where its middle meets the water), a broad one some twelve times as wide. */
 	void WindowsFor(double EyeX, double EyeY, double EyeUp, double Facing, double Pitch, double HalfWide, double Subject, Window (&Out)[2]);
 
+	/** A fire on or over the water: its foot on the board, how high its flames stand and how broad it is (metres), how bright
+	 * (0 to 1; 0: none). The waves mirror the nearest and brightest four. */
+	struct Fire
+	{
+		double X = 0.0, Y = 0.0, High = 0.0, Broad = 0.0, Bright = 0.0;
+	};
+	inline constexpr int MostFires = 4;
+
 	struct Numbers
 	{
 		float V[NumberCount][4] = {};
@@ -51,4 +59,6 @@ namespace FleetSea
 	void NumbersOf(const FleetSwell::Field& Sea, const Light& By, int Rows, int Columns, Numbers& Out);
 	/** A frame's: the eye's place on the board (metres) and height, the fan laid for it, the wake windows. */
 	void NumbersNow(const FleetSwell::Field& Sea, const FleetSwell::Fan& Laid, double EyeX, double EyeY, double EyeUp, const Window (&Wins)[2], Numbers& Out);
+	/** The Kth fire's (0 to MostFires - 1), from the eye's place on the board. */
+	void NumbersFire(int K, const Fire& One, double EyeX, double EyeY, Numbers& Out);
 }

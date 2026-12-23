@@ -330,10 +330,29 @@ int main(int Argc, char** Argv)
 		One.Path.assign(Back.rbegin(), Back.rend());
 		Marks.Ships.push_back(One);
 	}
+	// Burning oil on the water ("fire=1"): a slick in the water, and one block of flames over it.
+	FleetSea::Fire Burning;
+	if (Ask.Of("fire", 0.0) > 0.0)
+	{
+		const double Fa = Ask.Of("fireaway", 220.0), Fs = Ask.Of("fireaside", 0.0);
+		Burning = FleetSea::Fire{ EyeX + std::cos(Facing) * Fa + std::sin(Facing) * Fs, EyeY + std::sin(Facing) * Fa - std::cos(Facing) * Fs, Ask.Of("firehigh", 9.0), Ask.Of("firebroad", 22.0), Ask.Of("fire", 1.0) };
+		FleetWake::Patch Oil;
+		Oil.X = Burning.X;
+		Oil.Y = Burning.Y;
+		Oil.WayX = std::cos(Told.Toward);
+		Oil.WayY = std::sin(Told.Toward);
+		Oil.A = 1.6 * Burning.Broad;
+		Oil.B = 0.9 * Burning.Broad;
+		Oil.Oil = 0.95;
+		Oil.Smooth = 0.85;
+		Oil.Ragged = 0.45;
+		Oil.Seed = 11;
+		Marks.Patches.push_back(Oil);
+	}
 	FleetSea::Window Wins[2];
 	{
 		// (as Battle/FleetSea.cpp lays them)
-		FleetSea::WindowsFor(EyeX, EyeY, EyeUp, Facing, Pitch, HalfWide, bShip ? Away : 0.0, Wins);
+		FleetSea::WindowsFor(EyeX, EyeY, EyeUp, Facing, Pitch, HalfWide, bShip ? Away : Burning.Bright > 0.0 ? Ask.Of("fireaway", 220.0) : 0.0, Wins);
 		FleetWake::Window Fine(Wins[0].Side), Broad(Wins[1].Side);
 		const auto Began = std::chrono::steady_clock::now();
 		Fine.Draw(Marks, Wins[0].X, Wins[0].Y, Wins[0].Size);
@@ -347,6 +366,10 @@ int main(int Argc, char** Argv)
 		LoadWindow(Broad, Mark1, Shape1);
 	}
 	FleetSea::NumbersNow(Sea, Laid, EyeX, EyeY, EyeUp, Wins, Nums);
+	for (int K = 0; K < FleetSea::MostFires; ++K)
+	{
+		FleetSea::NumbersFire(K, K == 0 ? Burning : FleetSea::Fire(), EyeX, EyeY, Nums);
+	}
 	auto Num = [&Nums](FleetSea::Number Which) { const float* V = Nums[Which]; return float4(V[0], V[1], V[2], V[3]); };
 	using FN = FleetSea::Number;
 	std::printf("sea: wind %.1f, waves %.2f m, foam %.4f of it; fan %.1f deg wide from %.1f m, grows %.2f\n", Told.Wind, Sea.Significant(), Sea.Cover(), Laid.Span / Deg, Laid.Near, Laid.Grow);
@@ -449,7 +472,7 @@ int main(int Argc, char** Argv)
 
 	// The lamps (the engine's: a paint's light is its colour over pi times the lamp; the shine is GGX with Schlick's share).
 	const float3 Key(7.0f * 1.06f, 7.0f * 0.97f, 7.0f * 0.80f); // (4,900 K, as the engine whitens it)
-	auto Lit = [&](const float3& Base, const float3& N, const float3& V, float Roughness, float Specular, float Metal)
+	auto Lit = [&](const float3& Base, const float3& N, const float3& V, float Roughness, float Specular, float Soft)
 	{
 		const float Nl = std::max(N.x * Sun.x + N.y * Sun.y + N.z * Sun.z, 0.0f), Nv = std::max(N.x * V.x + N.y * V.y + N.z * V.z, 0.02f);
 		const float3 H = Chip::normalize(Sun + V);
@@ -460,8 +483,8 @@ int main(int Argc, char** Argv)
 		const float Spec = Dist * G * Fr * Nl * (Specular > 0.0f ? 1.0f : 0.0f);
 		// (the sky's own light on a paint: 0.72 of the sky lamp, half the sky at its high colour, half between)
 		const float Up = 0.5f + 0.5f * N.z;
-		const float3 Dome(0.72f * (0.55f * Hi.x + 0.45f * Sky.x) * Up, 0.72f * (0.55f * Hi.y + 0.45f * Sky.y) * Up, 0.72f * (0.55f * Hi.z + 0.45f * Sky.z) * Up);
-		const float K = Nl / 3.14159f * (1.0f - Metal);
+		const float3 Dome(0.72f * Soft * (0.55f * Hi.x + 0.45f * Sky.x) * Up, 0.72f * Soft * (0.55f * Hi.y + 0.45f * Sky.y) * Up, 0.72f * Soft * (0.55f * Hi.z + 0.45f * Sky.z) * Up);
+		const float K = Nl / 3.14159f ;
 		return float3(Base.x * (Key.x * K + Dome.x) + Spec * Key.x, Base.y * (Key.y * K + Dome.y) + Spec * Key.y, Base.z * (Key.z * K + Dome.z) + Spec * Key.z);
 	};
 
@@ -514,10 +537,11 @@ int main(int Argc, char** Argv)
 			const float Off = std::sqrt(V.x * V.x + V.y * V.y + V.z * V.z);
 			V = V * (1.0f / Off);
 			float3 Base, Glow, N;
-			float2 Finish, Said;
+			float3 Finish;
+			float2 Said;
 			Fns.Water(Rest, float2(At.x, At.y), Gx, Gy, V, Off, Num(FN::Turn0), Num(FN::Turn1), Num(FN::Per0), Num(FN::Per1), Num(FN::Foam), Num(FN::Slope), Num(FN::Wind), Num(FN::Sky), Num(FN::High), Num(FN::Deep), Num(FN::Haze),
-				Num(FN::Sun), Num(FN::Win0), Num(FN::Win1), Num(FN::Lift), Lean[0], Lean[1], Lean[2], Lean[3], Lace, Mark0, Mark1, Shape0, Shape1, Base, Glow, N, Finish, Said);
-			C.Light[K] = Lit(Base, N, V, Finish.x, Finish.y, 0.0f) + Glow;
+				Num(FN::Sun), Num(FN::Win0), Num(FN::Win1), Num(FN::Lift), Num(FN::Fire0), Num(FN::Fire1), Num(FN::Fire2), Num(FN::Fire3), Num(FN::Fires), Lean[0], Lean[1], Lean[2], Lean[3], Lace, Mark0, Mark1, Shape0, Shape1, Base, Glow, N, Finish, Said);
+			C.Light[K] = Lit(Base, N, V, Finish.x, Finish.y, Finish.z) + Glow;
 			Whites += Said.x;
 			++Seen;
 		}
@@ -552,10 +576,33 @@ int main(int Argc, char** Argv)
 					V = Chip::normalize(V);
 					float3 N = Chip::normalize(A.Facing * Wa + B.Facing * Wb + D.Facing * Wd);
 					if (N.x * V.x + N.y * V.y + N.z * V.z < 0.0f) { N = N * -1.0f; }
-					C.Light[static_cast<size_t>(Y) * Wide + X] = Lit(A.Paint * Wa + B.Paint * Wb + D.Paint * Wd, N, V, 0.6f, 0.4f, 0.0f);
+					C.Light[static_cast<size_t>(Y) * Wide + X] = Lit(A.Paint * Wa + B.Paint * Wb + D.Paint * Wd, N, V, 0.6f, 0.4f, 1.0f);
 				});
 			}
 		});
+	}
+	// The flames, as plain soft tongues of light (only to stand the mirror beside something: the game's own are the effects kit's).
+	if (Burning.Bright > 0.0)
+	{
+		for (int K = 0; K < 26; ++K)
+		{
+			const double A = std::fmod(K * 0.618034, 1.0) - 0.5, D = std::fmod(K * 0.414214, 1.0) - 0.5, Tall = Burning.High * (0.45 + 0.55 * std::fmod(K * 0.7320508, 1.0)) * (1.0 - 1.1 * A * A);
+			Point Foot;
+			Foot.At = float3(static_cast<float>(Burning.X - EyeX + std::sin(Facing) * A * Burning.Broad + std::cos(Facing) * D * 8.0), static_cast<float>(Burning.Y - EyeY - std::cos(Facing) * A * Burning.Broad + std::sin(Facing) * D * 8.0), 0.0f);
+			See(Foot);
+			if (Foot.W < 1.0f) { continue; }
+			const double Per = Scale / Foot.W, Half = 0.17 * Tall * Per;
+			for (int Y = std::max(0, static_cast<int>(Foot.Y - Tall * Per)); Y < std::min(High, static_cast<int>(Foot.Y) + 1); ++Y)
+			{
+				const double V = (Foot.Y - Y) / (Tall * Per), Mid = Foot.X + Half * 0.5 * std::sin(V * 5.0 + K), Broad = Half * std::pow(std::max(1.0 - V, 0.0), 0.7) * (0.75 + 0.25 * std::sin(V * 11.0 + 2.0 * K));
+				for (int X = std::max(0, static_cast<int>(Mid - Broad)); X < std::min(Wide, static_cast<int>(Mid + Broad) + 1); ++X)
+				{
+					const double S = Broad > 0.0 ? (X - Mid) / Broad : 1.0, In = std::max(1.0 - S * S, 0.0) * (1.0 - 0.7 * V);
+					float3& L = C.Light[static_cast<size_t>(Y) * Wide + X];
+					L = L * static_cast<float>(1.0 - 0.8 * In) + float3(6.0f, 2.1f, 0.45f) * static_cast<float>(In);
+				}
+			}
+		}
 	}
 	std::printf("white in the picture: %.4f of the water\n", Count > 0 ? 0.001 * static_cast<double>(White) / static_cast<double>(Count) : 0.0);
 
