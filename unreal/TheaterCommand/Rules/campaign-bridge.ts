@@ -157,7 +157,7 @@ import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../s
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
 import { CUTOFF } from '../../../src/campaign/cutoff';
 import { EXILE, exileSet, setExile } from '../../../src/campaign/exile';
-import { WIDER, callWider, setWider, widerSet, widerView, widerWords } from '../../../src/campaign/wider';
+import { WIDER, callWider, setWider, widerHint, widerSet, widerView, widerWords } from '../../../src/campaign/wider';
 import { ROADS, roadsSet, seatOrder, seatView, setRoads } from '../../../src/campaign/roads';
 import { setWingByDate, wingByDateOn } from '../../../src/campaign/carriers';
 import { orderCarrierStrikeFleet } from '../../../src/campaign/turn';
@@ -8426,7 +8426,7 @@ function homeBoard(s: Game): HomeBoard | null {
     return {
       ...whole, label: `${o.label}, ${sized}`, cost: shown(small.cost), months: small.months,
       note: `Smaller than the usual corps of ${small.own} divisions (${shown(o.cost).toLocaleString('en-US')})${far}. A town's TROOPS tab raises any size.`,
-      ok: up && small.ok, why: !up ? notUp : small.ok ? '' : small.men ? shortWords(small.cost, me.pp, earns, 'en-US') : `The reserve of men cannot fill ${sized}.${wait}`,
+      ok: up && small.ok, why: !up ? notUp : small.ok ? '' : small.men ? shortWords(small.cost, me.pp, earns, 'en-US') : widerHint(s, me.id, `The reserve of men cannot fill ${sized}.${wait}`) ?? '',
       act: `home:raise:${o.key.slice(6)}:${small.divs}`,
     };
   });
