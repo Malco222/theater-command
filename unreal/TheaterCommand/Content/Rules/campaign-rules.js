@@ -132212,7 +132212,7 @@
     const why = r ? whyNotSallyOut(s, region) : "Pick a province.";
     const report = why ? null : orderSally(s, region);
     const paid = report?.paid && !report.yielded ? { text: report.paid.att, sign: report.paid.sign ?? "" } : null;
-    return { report: namedReport(s, report), siege: false, fell: false, stands: "", marched: 0, note: report ? battleNote(s, report) : why ?? "", price: report ? priceLine(s, report) : "", paid, moved: [], view: view2() };
+    return { report: namedReport(s, report), siege: false, fell: false, stands: "", marched: 0, note: report ? battleNote(s, report) : why ?? "", price: report ? priceLine(s, report) : "", orders: report ? ordersWonLine(s, report) : "", paid, moved: [], view: view2() };
   }
   function garrisonWhy(region, ids2) {
     try {
@@ -132335,7 +132335,7 @@
     const town = townSiege(s, to)?.town ?? r.name;
     const note4 = report ? battleNote(s, report) : !res.moved ? "" : res.fell ? `${r.name} is yours: your army has marched in.` : res.stands === "garrison" ? `Your army has closed round ${town}: the siege begins.` : res.stands === "guard" ? `Your army stands round ${town}, and its town guard holds out. The assault can go in next month made ready.` : "";
     const paid = report?.paid && !report.yielded ? { text: report.paid.att, sign: report.paid.sign ?? "" } : null;
-    return { report: namedReport(s, report), siege: false, fell: res.fell, stands: res.stands ?? "", marched: res.moved, note: note4, price: report ? priceLine(s, report) : "", paid, moved, view: view2() };
+    return { report: namedReport(s, report), siege: false, fell: res.fell, stands: res.stands ?? "", marched: res.moved, note: note4, price: report ? priceLine(s, report) : "", orders: report ? ordersWonLine(s, report) : "", paid, moved, view: view2() };
   }
   function stormLook(region) {
     const s = game();
@@ -132429,7 +132429,7 @@
       inside2 = 0;
     }
     const paid = report?.paid && !report.yielded ? { text: report.paid.att, sign: report.paid.sign ?? "" } : null;
-    return { report: namedReport(s, report), siege: false, fell: fell2, stands: fell2 || !report ? "" : inside2 > 0 ? "garrison" : "guard", marched: 0, note: report ? battleNote(s, report) : why ?? "", price: report ? priceLine(s, report) : "", paid, moved: [], view: view2() };
+    return { report: namedReport(s, report), siege: false, fell: fell2, stands: fell2 || !report ? "" : inside2 > 0 ? "garrison" : "guard", marched: 0, note: report ? battleNote(s, report) : why ?? "", price: report ? priceLine(s, report) : "", orders: report ? ordersWonLine(s, report) : "", paid, moved: [], view: view2() };
   }
   function gateAsk(gate) {
     const s = game();
@@ -132489,7 +132489,7 @@
     const moved = report ? s.corps.filter((c) => !c.dead && (c.nat === s.human || !!s.human && c.joint === s.human) && c.reg === to && before.get(c.id) !== to).map((c) => ({ id: c.id, path: [to] })) : [];
     const siege = !!report?.siege;
     const paid = report?.paid && !report.yielded ? { text: report.paid.att, sign: report.paid.sign ?? "" } : null;
-    return { report: namedReport(s, report && siege ? { ...report, taken: false } : report), siege, note: report ? battleNote(s, report) : "", price: report ? priceLine(s, report) : "", paid, moved, view: view2() };
+    return { report: namedReport(s, report && siege ? { ...report, taken: false } : report), siege, note: report ? battleNote(s, report) : "", price: report ? priceLine(s, report) : "", orders: report ? ordersWonLine(s, report) : "", paid, moved, view: view2() };
   }
   var monthBook = null;
   var lastCard = null;
