@@ -3021,6 +3021,10 @@ with what they send (nothing of it is in any recording today, so every golden st
    second lay on the edge's own thin face: a mark that does not lie whole where it was laid is moved in, a ring's width or
    two, to where it does, on the side of the wing it was struck from (`AirLooks::SeatOn`). Left: a man in an open cockpit
    can still wear a hole. air_looks_test L3b, L3c, L3d.
+   The marks themselves drawn again the same evening (in no Mac build yet): an even bright ring in a pale disc read as a
+   washer bolted on, and the disc as a sticker over a star. Now the bared metal is a flake, wide to one side, dark where
+   it is bent in; the soot dark, ragged and close about it; the hole ragged; no two alike (`LayStrike`; 192 triangles a
+   round as before, a shell's 452 now 668).
    `-TheaterAirGlassLook=veil,face,rim,glint` (0.16,0.08,0.85,1) for stills. Material: TC_REBUILD=M_AirGlass
    Tools/build_content.sh; missing or older, said once, painted glass kept.
    Tests: air_glass_test (every aircraft file, the look, the source), air_glass_material.py (the material's nodes against
