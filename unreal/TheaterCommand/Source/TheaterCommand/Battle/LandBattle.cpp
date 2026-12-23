@@ -2594,6 +2594,9 @@ bool ALandBattle::Open()
 	S.Ruts.Begin([FieldPtr](double X, double Y) { return FieldPtr->HeightAt(X, Y); }, [FieldPtr](double X, double Y) { return FieldPtr->ColourAt(X, Y); },
 		LandCrater::Ruts::KindOn(*FieldPtr));
 	S.Ruts.Snow = FieldPtr->SnowLying();
+	// (tc.Speed.TornShade: the marks, 2 to 4 cm over the ground, cast none; in snow, whose rims are heaped, they do)
+	bTornShade = TheaterSpeed::TornShade();
+	bRutsShade = !bTornShade || S.Ruts.Snow >= 0.5;
 	{
 		const LandCrater::Field* DugHoles = &S.Holes;
 		S.Ruts.DugAt = [DugHoles](double X, double Y) { return DugHoles->InCut(X, Y); };
@@ -10973,7 +10976,7 @@ void ALandBattle::MakeRuts()
 	{
 		while (RutMeshes.Num() <= Where.Patch)
 		{
-			RutMeshes.Add(LandParts::NewMesh(this, Root, FName(*FString::Printf(TEXT("LandRuts%d"), RutMeshes.Num())), true));
+			RutMeshes.Add(LandParts::NewMesh(this, Root, FName(*FString::Printf(TEXT("LandRuts%d"), RutMeshes.Num())), bRutsShade));
 		}
 		UProceduralMeshComponent* Mesh = RutMeshes[Where.Patch];
 		if (!Mesh)
@@ -11082,7 +11085,12 @@ void ALandBattle::SettleTorn()
 			Baked->SetMaterial(0, GroundInk);
 			Baked->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Baked->SetCanEverAffectNavigation(false);
-			Baked->SetCastShadow(true);
+			Baked->SetCastShadow(Piece->Kind != 1 || bRutsShade);
+			if (bTornShade)
+			{
+				// (it never moves: its shadow kept from the first, not drawn with the moving things' until Unreal is sure)
+				Baked->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;
+			}
 			Baked->SetVisibility(bShown);
 			Baked->RegisterComponent();
 			TornBaked.Add(Baked);
