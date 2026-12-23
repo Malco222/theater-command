@@ -110,7 +110,7 @@ open-page	news
 # 042: the page closed
 close
 
-# ---- PART 7. Ships in harbour (rule berths, OFF in tonight's game: this saved war carries it on, and the picture decides for a later switch). America, November 1941 ----
+# ---- PART 7. Ships in harbour (rule berths, ON since Brian's pick of 23 December: this saved war carries it on too, and the picture decides whether it stays on). America, November 1941 ----
 # 043: at peace, with Japan's war plans and Ships in harbour on
 load	usa-1941-11-before-pearl-harbor.json	does
 # 044: no army waits: ONE press ends the month. MONTH-END TIME 6 of 6
@@ -122,7 +122,7 @@ close
 # 047: the harbour after the raid: the battleship row thinner, no carrier in it
 look-at	Pearl Harbor near
 
-# ---- PART 8. Fight on from the colonies (rule exile, OFF in tonight's game: the saved war carries it on). The Netherlands, May 1940 ----
+# ---- PART 8. Fight on from the colonies (rule exile, ON since Brian's pick of 23 December: the saved war carries it on too). The Netherlands, May 1940 ----
 # 048: German troops a march from Amsterdam
 load	ned-1940-05-exile-on.json	does
 # 049: 2 armies wait: the first press shows the nudge
@@ -136,7 +136,7 @@ close
 # 053: the crown or star that marks the capital stands at Batavia
 look-at	Batavia near
 
-# ---- PART 9. A wider call-up (rule wider, OFF in tonight's game: the saved war carries it on). Manchukuo, September 1939 ----
+# ---- PART 9. A wider call-up (rule wider, ON since Brian's pick of 23 December: the saved war carries it on too). Manchukuo, September 1939 ----
 # 054: its reserve holds 14,190 men, too few for any division
 load	man-1939-09-wider.json	does
 # 055: THE RESERVE OF MEN: the row "A wider call-up" with its two sentences whole and the button CALL UP MORE

@@ -15,20 +15,22 @@ a Mac.
 | `takenheld` Taken ground must be held | ON | Brian's pick, 22 Dec ("Yes, leave troops behind") | OFF, one word |
 | `roused` America's patience | ON since 15 Dec | Brian's pick, 15 Dec ("Events on the map decide") | not judged tonight |
 | `roads` Japan's war plans differ from war to war | **ON since tonight** | Brian's ask, 16 Dec ("make sure japan attacks east and west and it changes game to game") | OFF, one word |
-| `berths` Ships in harbour | OFF | asked of Brian on a card, 23 Dec 21:15Z | stays OFF |
-| `exile` Fight on from the colonies | OFF | the same card | stays OFF |
-| `wider` A wider call-up | OFF | the same card | stays OFF |
+| `berths` Ships in harbour | **ON since tonight** | Brian's pick on a card, 23 Dec 22:18Z ("Yes, turn on all three") | OFF, one word |
+| `exile` Fight on from the colonies | **ON since tonight** | the same pick | OFF, one word |
+| `wider` A wider call-up | **ON since tonight** | the same pick | OFF, one word |
 | looks `island`, `islandsand`, `islandstop`, `japan`, `rice`, `kunai` | OFF | never seen with tonight's `gritty` | stay OFF |
 | `far` Map: the whole world | OFF, always | he switches the whole world on himself in OPTIONS | |
 
 No switch: January's snow beyond Europe (C++), the news that the Allies would take a lone China in, and the four new
 orders on the whole-world map (rules).
 
-**The three rows on the card** go ON only with Brian's own yes for that row **and** its picture passing (parts 7, 8, 9
-below; their saved wars carry the rule switched on, so the picture shows it whatever the ship list says). The switch is
-one word, `false` to `true`, in the row's line of `Release2Ship.cpp`. Whether that happens on the Mac tonight or waits
-for the next update is the manager's call; the Pacific thread pushes the same change with its tests once he has
-answered, and tells the manager's thread what he picked.
+**The three rows of Brian's card** (`berths`, `exile`, `wider`) are ON by his own pick of 23 Dec 22:18Z ("Yes, turn on
+all three"). The card said: each is turned on only if it also works on his MacBook Air tonight, and each can be turned
+off in OPTIONS. Parts 7, 8 and 9 below decide that; their saved wars carry the rule switched on, so the picture shows it
+whatever the ship list says. The switch is one word in the row's line of `Release2Ship.cpp`. In the Pacific thread's
+head the three words read `true` since that pick; a part that fails, or never ran, turns its row back to `false`. If
+tonight's tree was closed before that head reached it, the rows read `false` there, and whether the three words are set
+on the Mac once parts 7, 8 and 9 have passed, or wait for the next update, is the manager's call.
 
 **Materials for `build_content.py`: none.** The snow beyond Europe is painted into the map's own sheets as the game
 runs, and no look of the Pacific's is switched on.
@@ -65,9 +67,9 @@ file's own notes say what each picture must show, word for word as read in the c
 | 4 | 018 to 025 | `shorefree` stays ON | the card "Land at Wake?" opens whole and never says "no landing ships"; the month ends with no ERROR (won or thrown back: both pass) | 1.5 |
 | 5 | 026 to 038 | `roads` stays ON (a player's Japan) | THE SOUTHERN ARMY reads whole in its three states, the order is taken | 1.5 |
 | 6 | 039 to 042 | `roads` stays ON (the computer's Japan) | the month ends with no ERROR and the news names the plan Japan chose | 1 |
-| 7 | 043 to 047 | `berths` is fit to switch on | both sentences of the raid read whole | 1 |
-| 8 | 048 to 053 | `exile` is fit to switch on | June 1940 opens with no end screen, the red band reads whole, the capital's mark stands at Batavia | 1 |
-| 9 | 054 to 058 | `wider` is fit to switch on | the row, the question and 44,190 men after the second press | 0.5 |
+| 7 | 043 to 047 | `berths` stays ON | both sentences of the raid read whole | 1 |
+| 8 | 048 to 053 | `exile` stays ON | June 1940 opens with no end screen, the red band reads whole, the capital's mark stands at Batavia | 1 |
+| 9 | 054 to 058 | `wider` stays ON | the row, the question and 44,190 men after the second press | 0.5 |
 | 10 | 059 to 064 | the Allies' offer to China (no switch) | DIPLOMACY says Britain and the United States fight Japan as you do | 1 |
 | 11 | 065 to 072 | the first look at PEACE TALKS; land Japan cannot see under the lighter haze (`softfog`, the map look thread's row: 069 to 072 are its far-side pictures) | the room whole; Manila, Singapore and Sydney keep their colour, not flat grey | 1 |
 
@@ -78,8 +80,9 @@ A press that reads MISSING on a to-do row (012, 062) is no fault of the rule: go
 
 **The OPTIONS rows cost no launch of their own.** In the log of the manager's own OPTIONS run as shipped
 (`-TheaterR2RowsAsShipped`), the line `Options page: N rows: ...` must name `parleyrule` (THIS WAR), `takenheldrule` and
-`fromwaitrule` (ARMIES), `shorefreerule` (THE SEA) and `roadsrule` (COMPUTER COUNTRIES), and must **not** name
-`exilerule`, `widerrule` or `berthsrule`. No bar may read OTHER RULES for any of them.
+`fromwaitrule` (ARMIES), `shorefreerule` (THE SEA) and `roadsrule` (COMPUTER COUNTRIES); and, where the tree holds
+Brian's pick of 22:18Z, also `exilerule` (THIS WAR), `widerrule` (ARMIES) and `berthsrule` (THE SEA). Where it does
+not, those three must be absent. No bar may read OTHER RULES for any of them.
 
 ## Run B. January beyond Europe, one launch, about 5 minutes
 
@@ -145,10 +148,10 @@ number under its bar is said plainly at the top of the report ("the Pacific play
 
 ## If the hour runs short
 
-Dropped first, in this order: run C's second launch, run C, run B, then parts 11, 10, 9 of run A (a step file cut
-after step 053). Parts 1 to 6 are what must be known before the game is handed back. A row whose part never ran:
-`roads` goes OFF (it is new tonight); `parley`, `shorefree` and `takenheld` stay ON only if another run of the evening
-played a whole-world month without a fault.
+Dropped first, in this order: run C's second launch, run C, run B, then parts 11 and 10 of run A (a step file cut
+after step 058). Parts 1 to 9 are what must be known before the game is handed back. A row whose part never ran:
+`roads`, `berths`, `exile` and `wider` go OFF (they are new tonight); `parley`, `shorefree` and `takenheld` stay ON
+only if another run of the evening played a whole-world month without a fault.
 
 ## What comes back
 
