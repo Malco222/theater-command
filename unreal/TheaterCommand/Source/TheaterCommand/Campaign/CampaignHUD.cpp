@@ -23297,7 +23297,8 @@ namespace
 				return;
 			}
 			bListRunsOn = true;
-			// As high as the lines that fit whole above the plate's band; none at all, only on the smallest frame.
+			// As high as the lines that fit whole above the plate's band. A line taller than the room by itself is shown as far
+			// as the room goes (23 December 2026: it showed nothing at all, an empty page over its plate).
 			const double Room = FMath::Max(Area - static_cast<double>(PlateBand), 0.0);
 			double Fit = 0.0;
 			for (int32 Index = 0; Index < ListFeet.Num(); ++Index)
@@ -23309,7 +23310,7 @@ namespace
 					Fit = FMath::Max(Fit, Foot);
 				}
 			}
-			ListViewHigh = static_cast<float>(FMath::Min(FMath::CeilToDouble(Fit), Room));
+			ListViewHigh = static_cast<float>(Fit > 0.5 ? FMath::Min(FMath::CeilToDouble(Fit), Room) : Room);
 			// The cards not wholly in sight below, for the plate's count (nations, never headings).
 			for (int32 Index = 0; Index < ListFeet.Num() && Index < ListCountAt.Num(); ++Index)
 			{
@@ -24544,7 +24545,10 @@ namespace
 			{
 				TArray<TSharedRef<SWidget>> Cells;
 				Cells.Add(MakePractice());
-				Cells.Add(MakeBattleRules());
+				for (const TArray<int32>& Part : BattleRuleParts())
+				{
+					Cells.Add(MakeBattleRules(Part, Cells.Num() == 1));
+				}
 				AddGrid(Cells, 2);
 				// (for the Mac's pictures, which cannot scroll by hand: "-TheaterOpeningScroll" opens the list at its foot,
 				// where the practice and Battle rules cards are)
@@ -25053,26 +25057,14 @@ namespace
 		}
 
 		/**
-		 * (release 2) The battle rules beside the practice card, each a line he clicks to switch on or off (Brian, 22
-		 * November 17:33Z: "make it where we can toggle it off if someone doesnt want it"). Kept in his settings, read when
-		 * a battle opens (FLandLive's rules).
+		 * The battle rules shared out to cards short enough for the list, eight to a card. (23 December 2026.) The list shows
+		 * only rows that fit whole, and a hundred rules on one card had long stood many times taller than its room: at the
+		 * list's end the page was empty under "2 MORE", and no rule could be reached.
 		 */
-		TSharedRef<SWidget> MakeBattleRules()
+		static TArray<TArray<int32>> BattleRuleParts()
 		{
-			TSharedRef<SVerticalBox> Body = SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()
-				[
-					SNew(STextBlock).Text(FText::FromString(TEXT("Battle rules"))).Font(Font(TEXT("Bold"), 14)).ColorAndOpacity(Cream)
-				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 3.0f, 0.0f, 4.0f)
-				[
-					Folding(TEXT("Rules.Intro"), SNew(STextBlock).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Brass).AutoWrapText(true)
-					.Text(FText::FromString(TEXT("Click a rule to switch it on or off for your next battle."))))
-				];
-			// (the UI director, 22 November 20:56Z: each line a kit switch, lit brass when on and unlit when off, with ON
-			// or OFF beside it so it never rests on the word alone; nothing on the card is red)
-			static const FSlateRoundedBoxBrush SwitchTrack(FLinearColor::White, 8.0f, FLinearColor(FColor::FromHex(TEXT("8A6E44"))), 1.0f);
-			static const FSlateRoundedBoxBrush SwitchKnob(FLinearColor::White, 6.0f);
+			constexpr int32 PerCard = 8; // (about 300 high with the first card's title and line)
+			TArray<TArray<int32>> Parts;
 			FLandLive::FlipFromCommandLine();
 			for (int32 Index = 0; Index < FLandLive::RuleCount(); ++Index)
 			{
@@ -25080,6 +25072,41 @@ namespace
 				{
 					continue; // (a row whose piece is not in this build is not drawn: FLandLive::RuleDrawn)
 				}
+				if (Parts.Num() == 0 || Parts.Last().Num() >= PerCard)
+				{
+					Parts.AddDefaulted();
+				}
+				Parts.Last().Add(Index);
+			}
+			return Parts;
+		}
+
+		/**
+		 * (release 2) The battle rules beside the practice card, each a line he clicks to switch on or off (Brian, 22
+		 * November 17:33Z: "make it where we can toggle it off if someone doesnt want it"). Kept in his settings, read when
+		 * a battle opens (FLandLive's rules).
+		 */
+		TSharedRef<SWidget> MakeBattleRules(const TArray<int32>& Part, bool bFirst)
+		{
+			TSharedRef<SVerticalBox> Body = SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, bFirst ? 0.0f : 4.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(bFirst ? TEXT("Battle rules") : TEXT("Battle rules, continued"))).Font(Font(TEXT("Bold"), 14)).ColorAndOpacity(Cream)
+				];
+			if (bFirst)
+			{
+				Body->AddSlot().AutoHeight().Padding(0.0f, 3.0f, 0.0f, 4.0f)
+				[
+					Folding(TEXT("Rules.Intro"), SNew(STextBlock).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Brass).AutoWrapText(true)
+					.Text(FText::FromString(TEXT("Click a rule to switch it on or off for your next battle. Rest the pointer on it to read what it does."))))
+				];
+			}
+			// (the UI director, 22 November 20:56Z: each line a kit switch, lit brass when on and unlit when off, with ON
+			// or OFF beside it so it never rests on the word alone; nothing on the card is red)
+			static const FSlateRoundedBoxBrush SwitchTrack(FLinearColor::White, 8.0f, FLinearColor(FColor::FromHex(TEXT("8A6E44"))), 1.0f);
+			static const FSlateRoundedBoxBrush SwitchKnob(FLinearColor::White, 6.0f);
+			for (const int32 Index : Part)
+			{
 				const FLandLive::FRule& Rule = FLandLive::RuleAt(Index);
 				Body->AddSlot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
 				[
@@ -25133,16 +25160,9 @@ namespace
 						]
 						+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 						[
-							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().AutoHeight()
-							[
-								SNew(STextBlock).Text(FText::FromString(Rule.Label)).Font(Font(TEXT("Bold"), 11))
-								.ColorAndOpacity_Lambda([Index]() { return FSlateColor(FLandLive::RuleOn(Index) ? Cream : Muted); })
-							]
-							+ SVerticalBox::Slot().AutoHeight()
-							[
-								Folding(TEXT("Rules.Tip"), SNew(STextBlock).Text(FText::FromString(Rule.Tip)).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(Muted).AutoWrapText(true))
-							]
+							// (its name alone, so that eight stand on a card: what it does is the row's tip, above)
+							SNew(STextBlock).Text(FText::FromString(Rule.Label)).Font(Font(TEXT("Bold"), 11))
+							.ColorAndOpacity_Lambda([Index]() { return FSlateColor(FLandLive::RuleOn(Index) ? Cream : Muted); })
 						]
 					]
 				];
