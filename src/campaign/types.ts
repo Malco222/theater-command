@@ -340,6 +340,20 @@ export interface OccupiedGround {
   anger: number;
 }
 
+/** An army told to wait for a storm over an enemy province next door (stormwait.ts; release 2, with its switch on). */
+export interface StormWait {
+  nat: string;
+  /** The province it hides in, and the one it is to attack. */
+  from: number;
+  to: number;
+  /** The month from which it has been hiding: later than the order where the enemy has noticed it since. */
+  since: number;
+  /** The month of the order. */
+  told: number;
+  /** Its corps, by id. */
+  corps: number[];
+}
+
 /** A weather station (wxstations.ts; release 2, with its switch on). */
 export interface WxStation {
   nat: string;
@@ -1975,6 +1989,8 @@ export interface Game {
   occ?: Record<number, OccupiedGround>;
   /** Release 2 (wxstations.ts), weather stations on: every country's posts and weather ships, in the order they were set up. Absent while there are none. */
   wx?: WxStation[];
+  /** Release 2 (stormwait.ts), attacking under a storm on: the armies told to wait for one. Absent while there are none. */
+  waits?: StormWait[];
   /** (Release 2, dumpfires.ts, behind its switch) Forward dumps set burning by enemy aircraft this month or last. Absent otherwise. */
   dumpFires?: DumpFire[];
   /** Release 2 (logistics.ts), moving the lorries on: the front each player nation sends its lorries to first, by nation. Absent otherwise. */
