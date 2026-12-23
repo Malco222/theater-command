@@ -3339,3 +3339,65 @@ with what they send (nothing of it is in any recording today, so every golden st
    the third opening shot over Bremen and over Oahu (stills "00-flyover-guard"), fighters in their own markings
    climbing away from the eye in threes with sky behind the leading sections, none through the ground, and the log
    line above.
+
+122. **An engine dies where you can see it** (release 2, 23 December 2026, night; the Battle rules card's new row
+   `flyEngineOut`, shipped on in `Release2Ship.cpp`; `AirShow::Show::SetEngineOut`; -TheaterAirEngineOut on,
+   -TheaterAirNoEngineOut off). Brian, 23 December: "remember i want it to feel like a movie and realistic with
+   engines being show out an bombers being slowed"; his 11 December list: "if an engine goes out, they start slowing
+   down and losing their spot in the formation, which makes it easier to be picked off".
+   What was there, measured at his pace (the clock's x1, half the old one; 30 frames a second) over the three shipped
+   recordings and the 18 made-up raids with every row as shipped: smoke or fire at once (item 3), and then nothing an
+   eye could follow. A bomber out of her box was 14 to 20 real seconds losing one length (25 m) on it, 19 to 33
+   losing 60 m and 30 to 45 losing 150 m, never slower than 0.76 of her box's speed; one her box kept sagged 3 m in
+   10 s (`flyStragFall`); no wing moved; and her airscrew stood between one frame and the next. The speeds are the
+   battle's and true to life (a four-engined bomber on three falls behind at 4.5 to 9 m/s of the battle's clock,
+   which at his pace is a quarter of the wall's): it was real, in slow motion, with the moment itself missing.
+   With the row on, three things, all looks:
+   - **The wing.** As an engine dies the wing it hangs on goes down: `EngineDropDeg` (8 degrees) for an outer engine
+     of four, 0.6 to 1.15 of that by how far out it hangs, a quarter more on a twin, over `EngineDropIn` (1.4 air s);
+     her pilot brings it back over `EngineDropOut` (3.2) and holds that side `EngineHoldDeg` (2 degrees) high from
+     then on (two dead on one side, the same; one on each, level). It is drawn only: `Show::BankOf` adds it to the
+     bank the flying has, for `PlaneOut::Bank`, her guns' places (`Show::Local`), her rounds and her course ahead;
+     nothing turns for it and no place in a box moves. On her run her wings are the bombsight's: brought level from
+     `EngineLevelS` (3 air s) before her doors open and held so while they are (`Craft::LurchLevel`, `Bays`), and the
+     bank she may fly comes down to the run's 2 degrees over the same seconds, not at a step as the doors open. With
+     her own bank it is never past a heavy bomber's `HeavyBankMost`. An aircraft the show has one engine for drops
+     no wing.
+   - **The way lost.** Out of her box she loses a length of her own within `StaggerIn` (3.5 air s) besides what the
+     battle has her behind (`StaggerLongs`), her place is let run back at `StaggerPull` (10 m/s2, where it was 2) for
+     `StaggerFor` (8 air s), and her speed follows what she is asked in `StaggerLag` (0.8 air s, where it was 4:
+     `Cmd::Lag`): thrust gone at once, not eased off. One her box keeps comes to her sag at `SagPull` (6 m/s2, where
+     it was 0.3) for the same seconds. Then the battle's own distance, as before. Over the 21 recordings, every type
+     alike: a length behind in 7.3 to 8.9 real seconds where it was 14.1 to 16.8, 60 m in 11.2 to 13.3 where it was
+     19.4 to 25.6 (Oahu's torpedo and dive bombers, coming down to their runs: 12.7 and 16.0 where they were 19.6 and
+     32.7; Midway's 60 m is as it was, her torpedo planes slowing for their drop with the rest). It is about twice the
+     pace of before, a film's liberty with the first seconds only; where she ends is the battle's.
+     Her heading is taken from her box's own way on, never from her place's as it runs back from her (`Steer` turns
+     an aircraft by what she is asked across over what she is asked ahead; with her place going back 40 m/s the metre
+     or two a second she was asked across rolled a He 111 to 18 degrees).
+   - **The airscrew.** A feathered airscrew runs down over `ScrewRunDown` (3 air s, six seconds at his pace):
+     `PlaneOut::DeadTurned`, one for each of `DeadEngines`, is under 0 while it still turns too fast for its blades to
+     be seen (the scene keeps its disc), then the degrees its blades have turned since they first showed, at
+     `ScrewSeenTurns` (4 a second) as they show and slower to their stop, and the same number from then on
+     (`Show::ScrewTurned`). A windmilling one (never feathered: the single-engined types) turns as before.
+   Who loses an engine, when, how far behind the battle has her and who is shot down are the battle's: on all 21
+   recordings as many bombers fall from each formation with the row on as off. Which of the bombers drawn takes a
+   given loss can differ, as with any row that moves an aircraft. Off: the flying, the airscrews and every report
+   as they were, to the byte.
+   Unreal-only edits, not built in the cloud: `AirBattle.cpp` (`EngineOutOn`, `EngineOutRead` and its two calls as
+   a battle opens, a log line when on; the airscrew disc loop reads `P.DeadTurned`: a feathered blade set is shown
+   only from 0 on, turned from where its disc stood); `LandLive.cpp`, the row; `Release2Ship.cpp`, its line.
+   Known and left: the Sturmovik has no shape of her own in `ShapeOf` and flies as the plain twin, so she drops a
+   wing for an engine she has not got (she flies no raid the game shows); soot behind a dead engine (`PlaneOut::Soot`)
+   is drawn only on the new B-17 (item 123); a bomber slowing hard in a tight box is given room by `FlyAside` as
+   before, and now and then rocks 15 degrees doing it.
+   Tests: air_engine_out_test (the run down's law; Bremen, a made-up Lancaster raid and a He 111 raid flown at his
+   pace with the row off and on: the wing toward the dead engine for 2 in 3 and more of the engines lost away from a
+   run and hardly one with it off, 3 degrees at most with her doors open and her stick aboard, a length behind in 0.7
+   of the time or less and 60 m in 0.8, every dead engine's run down told, hidden then turning then still, never
+   back and no jump between frames, as many lost; off, nothing told, and a show never told of the row the same as
+   one told it is off; the Unreal side's lines from their source; `--table` prints the figures for any recording),
+   built with clang++ too. run.sh flies Bremen's and Oahu's tight boxes with the row on and every check of the show
+   over the recordings given with it on beside every row as shipped. Look for on the Mac, from the squadron camera
+   over Bremen: a B-17's wing dip as an engine is hit, her slide back out of the box within about ten seconds, the
+   propeller's blades appearing and winding down to a stop close up, and frame times as before.
