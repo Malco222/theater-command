@@ -114,6 +114,9 @@ def lin(h):
 
 FRESH, FADED, FABRIC, GRAY, GRAY2, ALU, SOOT, OIL, DIRT = [lin(h) for h in ("393a26", "57543b", "3d3a28", "6b7070", "7f8380", "8d8f8c", "14110d", "1a150f", "2f281d")]
 PAL = np.stack([FRESH, FADED, FABRIC, GRAY, GRAY2, ALU, SOOT, OIL, DIRT])
+LIT = np.array([0.30, 0.59, 0.11])     # (what the eye makes of red, green and blue: M_AirHullInk's)
+# how much of each wear one of her has that is nearly new: chips, rubbed edges, grime, soot, oil, the dark of the joints
+NEW = np.array([0.30, 0.45, 0.20, 0.24, 0.12, 0.72])
 
 XF = np.array(sorted([7.02, 6.60, 5.66, 4.62, 3.66, 2.48, 1.25, -0.12, -1.30, -2.18, -3.05, -4.50, -6.25, -7.62, -8.95, -10.15, -11.15, -12.28, -13.42]))
 YW = np.array([1.60, 2.42, 3.70, 5.36, 6.75, 7.72, 8.48, 9.72, 11.0, 12.3, 13.55, 14.72])
@@ -126,8 +129,9 @@ CAPS = np.array([[2.05, 0.42], [4.55, 0.46], [7.25, 0.42], [9.1, 0.40], [11.7, 0
 
 # ------------------------------------------------------------------------------------------------ first coat
 @njit(parallel=True, cache=True)
-def coat(A, kd, P, col, rgh, info):
-    """Paint as it left the works and as the sun has had it since. info: 1 grey, 2 fabric, 0 olive metal."""
+def coat(A, kd, P, col, rgh, info, worn):
+    """Paint as it left the works and as the sun has had it since. info: 1 grey, 2 fabric, 0 olive metal. worn: how much
+    lighter the sun has made each place than the same machine a few weeks out of the works, in doublings of its light."""
     H, W = kd.shape
     for r in prange(H):
         for c in range(W):
@@ -172,6 +176,13 @@ def coat(A, kd, P, col, rgh, info):
             f = min(max(f, 0.0), 0.95)
             hue = 0.035 * (fbm(x * 1.3 + 40, y * 1.3, z * 1.3, 3) - 0.5)
             g2 = min(max(0.35 + 1.7 * (fbm(x * 0.8 + 9, y * 0.8, z * 0.8, 4) - 0.5) + 0.3 * (h3(int(np.floor(x / 1.1)), int(np.floor(y / 1.3)), 31) - 0.5), 0.0), 1.0)
+            # (Brian, 23 December 2026: "dont have all the planes the same levels of dirty": the same coat still nearly even)
+            young = 0.14 + 0.30 * f; g3 = 0.35 + 0.30 * (g2 - 0.35)
+            now, then = 0.0, 0.0
+            for q in range(3):
+                now += LIT[q] * ((P[0, q] * (1 - f) + P[1, q] * f) * (1 - grey) + (P[3, q] * (1 - g2) + P[4, q] * g2) * grey)
+                then += LIT[q] * ((P[0, q] * (1 - young) + P[1, q] * young) * (1 - grey) + (P[3, q] * (1 - g3) + P[4, q] * g3) * grey)
+            worn[r, c] = np.log2(now / then)
             for q in range(3):
                 o = P[0, q] * (1 - f) + P[1, q] * f
                 if fab: o = 0.72 * o + 0.28 * P[2, q]
@@ -184,7 +195,7 @@ def coat(A, kd, P, col, rgh, info):
 
 # ------------------------------------------------------------------------------------------------ joints, rivets, wear, dirt
 @njit(parallel=True, cache=True)
-def work(A, kd, P, col, rgh, met, hgt, info, px, chord, BOX):
+def work(A, kd, P, col, rgh, met, hgt, info, worn, px, chord, BOX):
     H, W = kd.shape
     t = 1.0 / px
     ln = max(0.0016, 0.55 * t)                    # half width of a joint line
@@ -436,15 +447,23 @@ def work(A, kd, P, col, rgh, met, hgt, info, px, chord, BOX):
             dirt = min(dirt, 1.3) * 0.52; soot = min(soot, 0.94); oil = min(oil, 0.80)
             line = np.exp(-(seam / (ln * 1.35)) ** 2) * min(1.0, 0.0024 / ln) * 0.88 * faint
             grain = 1 + 0.22 * (fbm(x * 45, y * 45, z * 45, 2) - 0.5) + 0.05 * fine
+            bare = 0.80 + 0.35 * fbm(x * 20, y * 20, z * 20, 2) if m > 0 else 0.0
+            # (twice over: as she is painted, and as the same place of one nearly new, only to know how far apart they are)
+            now, then, keep = 0.0, 0.0, 0.0
             for q in range(3):
-                v = col[r, c, q] * grain
-                v = v * (1 - rub) + rub * (v * 1.35 + 0.012)
-                v = v * (1 - m) + P[5, q] * m * (0.80 + 0.35 * fbm(x * 20, y * 20, z * 20, 2))
-                v = v * (1 - dirt * (1 - 0.4 * m)) + P[8, q] * dirt * (1 - 0.4 * m) * 0.75
-                v = v * (1 - oil) + P[7, q] * oil
-                v = v * (1 - soot) + P[6, q] * soot
-                v = v * (1 - line)
-                col[r, c, q] = v
+                for new in range(2):
+                    m1, r1, d1, s1, o1, l1 = (m * NEW[0], rub * NEW[1], dirt * NEW[2], soot * NEW[3], oil * NEW[4], line * NEW[5]) if new else (m, rub, dirt, soot, oil, line)
+                    v = col[r, c, q] * grain
+                    v = v * (1 - r1) + r1 * (v * 1.35 + 0.012)
+                    v = v * (1 - m1) + P[5, q] * m1 * bare
+                    v = v * (1 - d1 * (1 - 0.4 * m1)) + P[8, q] * d1 * (1 - 0.4 * m1) * 0.75
+                    v = v * (1 - o1) + P[7, q] * o1
+                    v = v * (1 - s1) + P[6, q] * s1
+                    v = v * (1 - l1)
+                    if new: then += LIT[q] * v
+                    else: now += LIT[q] * v; keep = v
+                col[r, c, q] = keep
+            worn[r, c] += np.log2((now + 0.0012) / (then + 0.0012))
             R = rgh[r, c]
             R = R * (1 - rub) + 0.62 * rub
             R = R * (1 - m) + (0.46 + 0.20 * fbm(x * 25, y * 25, z * 25, 2)) * m
@@ -582,6 +601,9 @@ def normals(h, kd, px, out, gain):
             out[r, c, 0] = 0.5 - 0.5 * gx * L; out[r, c, 1] = 0.5 - 0.5 * gy * L; out[r, c, 2] = 0.5 + 0.5 * L
 
 
+WORN = 32.0     # (steps of a picture's 255 to a doubling: M_AirHull's "255 / 32")
+
+
 def srgb(c):
     return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.power(np.maximum(c, 1e-6), 1 / 2.4) - 0.055)
 
@@ -597,14 +619,14 @@ def main(kitf, out, px=360.0, bare=False):
     for sheet in ("skinA", "skinB"):
         t = time.time()
         A, kd = lay(kit, sheet, px, W)
-        col = np.zeros((W, W, 3), np.float32); rgh = np.zeros((W, W), np.float32); met = np.zeros((W, W), np.float32); hgt = np.zeros((W, W), np.float32); info = np.zeros((W, W), np.uint8)
-        coat(A, kd, PAL, col, rgh, info)
+        col = np.zeros((W, W, 3), np.float32); rgh = np.zeros((W, W), np.float32); met = np.zeros((W, W), np.float32); hgt = np.zeros((W, W), np.float32); worn = np.zeros((W, W), np.float32); info = np.zeros((W, W), np.uint8)
+        coat(A, kd, PAL, col, rgh, info, worn)
         print(sheet, "coat", round(time.time() - t, 1), flush=True)
         if not bare: markings(A, kd, col, rgh, info, px, sheet)
-        work(A, kd, PAL, col, rgh, met, hgt, info, px, ch, BOX)
+        work(A, kd, PAL, col, rgh, met, hgt, info, worn, px, ch, BOX)
         print(sheet, "work", round(time.time() - t, 1), flush=True)
         del A
-        st = np.concatenate([col, rgh[..., None], met[..., None], hgt[..., None]], -1); del col, rgh, met
+        st = np.concatenate([col, rgh[..., None], met[..., None], hgt[..., None], worn[..., None]], -1); del col, rgh, met, worn
         spread(kd, st, 6)
         nm = np.empty((W, W, 3), np.float32); normals(st[..., 5], kd, px, nm, 1.0)
         d = lambda: rng.random((W, W, 1), np.float32) - 0.5
@@ -617,6 +639,8 @@ def main(kitf, out, px=360.0, bare=False):
         save((nm * 255 + 0.5 + d() * 0.98).clip(0, 255).astype(np.uint8), sheet + "_normal")
         orm = np.zeros((W, W, 3), np.uint8); orm[..., 0] = 255; orm[..., 1] = (st[..., 3] * 255).clip(0, 255); orm[..., 2] = (st[..., 4] * 255).clip(0, 255); orm[fill] = (255, 130, 0)
         save(orm, sheet + "_orm")
+        # (how far each place is from one of her nearly new, in doublings of its light: 128 none, 32 to one, game.py's red of her finish)
+        far = (st[..., 6] * WORN + 128.5).clip(0, 255).astype(np.uint8); far[fill] = 128; save(far, sheet + "_worn")
         print(sheet, "saved", round(time.time() - t, 1), flush=True)
 
 

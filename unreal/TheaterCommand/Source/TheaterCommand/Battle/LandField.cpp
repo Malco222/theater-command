@@ -9579,6 +9579,13 @@ namespace LandField
 		return Out;
 	}
 	const std::vector<HedgeOpening>& Ground::Openings() const { return In->OpeningOut; }
+	std::vector<Deck> Ground::Decks() const
+	{
+		std::vector<Deck> Out;
+		for (const Impl::Bridge& Br : In->Bridges) Out.push_back({ Br.A.X, Br.A.Y, Br.B.X, Br.B.Y, Br.Half, Br.bBlown });
+		return Out;
+	}
+
 	std::vector<SolidBox> Ground::Solids() const
 	{
 		std::vector<SolidBox> Out;
