@@ -204,7 +204,7 @@ bool AAirBattle::HullReady()
 		HullInks[K]->SetScalarParameterValue(TEXT("FillMirror"), State->SkyFillOn == 1 && bPlaneInksAir ? static_cast<float>(FillMirror) : 0.0f);
 	}
 	// (each of the dozen ways she is worn, AirHullOwn::DirtOf: her two sheets and the two under laid paint; -TheaterAirHullLook's
-	// tone and marks are told of the first of them, the others keep their share)
+	// tone and marks are told of one as worn as she is painted, each of these keeps its share)
 	for (const AirHullOwn::Dirt& Each : AirHullOwn::DirtOf)
 	{
 		for (int32 K = 0; K < AirParts::HullGlass; ++K)
@@ -219,11 +219,10 @@ bool AAirBattle::HullReady()
 				// (one worn further has more soot and grime, not brighter chips)
 				Shade->SetScalarParameterValue(TEXT("HullMost"), Each.Worn > 0.0f ? 0.35f : 4.0f);
 				Shade->SetScalarParameterValue(TEXT("HullTone"), Look.Tone * Each.Tone);
-				Shade->SetVectorParameterValue(TEXT("HullTint"), FLinearColor(Each.Tint[0], Each.Tint[1], Each.Tint[2], 1.0f));
 			}
 			else
 			{
-				Shade->SetScalarParameterValue(TEXT("HullTone"), Look.Marks * Each.Marks / AirHullOwn::DirtOf[0].Marks);
+				Shade->SetScalarParameterValue(TEXT("HullTone"), Look.Marks * Each.Marks / AirHullOwn::MarksPainted);
 				Shade->SetScalarParameterValue(TEXT("InkThrough"), Look.Through * Each.Through);
 			}
 			HullDirts.Add(Shade);

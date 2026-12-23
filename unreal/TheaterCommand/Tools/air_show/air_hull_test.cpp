@@ -920,7 +920,8 @@ int main(int Argc, char** Argv)
 		Check(AirHullOwn::OnTriangle("American 91st Bomb Group") && AirHullOwn::Of(0, 0, "100th Bombardment Group").Group == 'D' && !AirHullOwn::OnTriangle("390th Bomb Group") && !AirHullOwn::Named("1st Bombardment Group")
 				&& !AirHullOwn::Named("VIII Bomber Command") && !AirHullOwn::Named("303rd Fighter Group") && !AirHullOwn::Named("") && !AirHullOwn::Named("Eighth Air Force"),
 			"known by the number in its name; any other under a square of its own");
-		// (Brian, 23 December 2026: "dont have all the planes the same levels of dirty": how worn each is, by her key)
+		// (Brian, 23 December 2026: "dont have all the planes the same levels of dirty", and of the first dozen "the bombers look
+		// to dirty and mismatched now": how worn each is, by her key; no two in a row the same, and one squadron all the same)
 		std::string Alike, Askew;
 		float Cleanest = 9.0f, Filthiest = -9.0f, Nearest = 9.0f;
 		for (int Key = 0; Key < 600; ++Key)
@@ -946,8 +947,8 @@ int main(int Argc, char** Argv)
 			}
 			if (One.Worn - One.Lean < -1.1f || One.Lean < 0.0f || One.Through > 1.0f) Askew += Said(" %.2f", One.Worn);
 		}
-		Check(Alike.empty() && Nearest >= 0.25f, "no bomber as dirty as any of the three after her", Said("%.2f apart at least, from one to the next", Nearest) + Alike);
-		Check(Cleanest <= -0.7f && Cleanest >= -0.8f && Filthiest >= 0.8f && Askew.empty(), "from nearly fresh to very worn, her tally and her stars to match", Said("%.2f to %.2f", Cleanest, Filthiest) + Askew);
+		Check(Alike.empty() && Nearest >= 0.07f, "no bomber as dirty as any of the three after her", Said("%.2f apart at least, from one to the next", Nearest) + Alike);
+		Check(Cleanest >= -0.8f && Filthiest <= -0.25f && Filthiest - Cleanest >= 0.4f && Askew.empty(), "all cleaner than her sheets are painted, none spotless, her tally and her stars to match", Said("%.2f to %.2f", Cleanest, Filthiest) + Askew);
 		Check(AirHullOwn::Across(0.0, -15.8) < 60 && AirHullOwn::Across(0.0, 15.8) > 195 && AirHullOwn::Across(7.0, 0.0) > AirHullOwn::Across(-12.0, 0.0) + 40 && AirHullOwn::Across(-99.0, -99.0) == 0 && AirHullOwn::Across(99.0, 99.0) == 255,
 			"her place across told from tip to tip and from nose to tail");
 		// (a raid of three groups of eighteen)

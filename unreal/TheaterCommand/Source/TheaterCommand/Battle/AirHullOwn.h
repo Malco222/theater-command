@@ -32,8 +32,8 @@ namespace AirHullOwn
 		uint8_t R = 0, G = 0, B = 0;
 	};
 	/** Paint as it is after a winter outdoors, never clean: the blue-black of a group's letter, the yellow of the numbers,
-	 * the grey of the codes; a panel in fresh olive, in primer and in bare metal gone dull. */
-	constexpr Rgb Dark{ 28, 31, 40 }, Yellow{ 158, 117, 34 }, Grey{ 142, 143, 134 }, Olive{ 42, 45, 29 }, Primer{ 80, 84, 47 }, Metal{ 78, 81, 77 };
+	 * the grey of the codes; a panel in fresh olive and in primer. */
+	constexpr Rgb Dark{ 28, 31, 40 }, Yellow{ 158, 117, 34 }, Grey{ 142, 143, 134 }, Olive{ 42, 45, 29 }, Primer{ 80, 84, 47 };
 
 	struct Wear
 	{
@@ -95,34 +95,38 @@ namespace AirHullOwn
 	}
 
 	/**
-	 * How dirty each is (Brian, 23 December 2026: "dont have all the planes the same levels of dirty. i dont want them all to
-	 * look exactly the same"): a dozen of her, from one a week from the depot (never clean: "gritty and dark not
-	 * pristine") to one that should have gone back to it.
+	 * How dirty each is. Brian, 23 December 2026: "dont have all the planes the same levels of dirty. i dont want them all to
+	 * look exactly the same"; and of the first dozen, which ran from nearly new to filthy, each in a paint of its own: "the
+	 * bombers look to dirty and mismatched now". So they are one squadron: the same paint, as light as one another within a
+	 * twentieth, all of them cleaner than the sheets are painted (none spotless: "gritty and dark not pristine"), and what
+	 * differs is small and close up: a little more soot on this one's engine, a few more chips on that one's wing.
 	 * Worn is how much of the sheets' dirt, soot, chips and fading she has (M_AirHull's "HullWorn": -1 nearly none, 0 as they
 	 * are painted, over 0 more), Lean how far that sways across her, Phase where, so that no two have the same engine
-	 * filthy; Tone and Tint what the weather has made of the paint itself, dark and green when new, pale and brown when old;
-	 * Marks and Through her stars and letters, how white they still are and how much of the dirt shows on them; Raids the
-	 * fewest and the most on the tally by her nose. In the order a group flies them: each is far from the one before.
+	 * sootiest; Tone keeps them as light as one another (less dirt leaves more light); Marks and Through her stars and
+	 * letters, how white they still are and how much of the dirt shows on them; Raids the fewest and the most on the tally by
+	 * her nose. In the order a group flies them: each a little cleaner or dirtier than the one before.
 	 */
 	struct Dirt
 	{
-		float Worn, Lean, Phase, Tone, Tint[3], Marks, Through;
+		float Worn, Lean, Phase, Tone, Marks, Through;
 		int Raids[2];
 	};
+	/** How white her stars and letters are on one as worn as the sheets are painted (AirHull::FLook's own). */
+	inline constexpr float MarksPainted = 0.68f;
 	inline constexpr int Dirts = 12;
 	inline constexpr Dirt DirtOf[Dirts] = {
-		{ 0.00f, 0.25f, 0.10f, 1.00f, { 1.00f, 1.00f, 1.00f }, 0.68f, 1.00f, { 12, 28 } },
-		{ -0.72f, 0.22f, 0.35f, 0.78f, { 0.93f, 1.02f, 0.88f }, 0.86f, 0.60f, { 1, 5 } },
-		{ 1.30f, 0.40f, 0.60f, 1.17f, { 1.08f, 1.00f, 0.89f }, 0.50f, 1.00f, { 42, 64 } },
-		{ -0.45f, 0.40f, 0.85f, 0.88f, { 0.97f, 1.01f, 0.94f }, 0.78f, 0.75f, { 5, 14 } },
-		{ 0.50f, 0.45f, 0.25f, 1.36f, { 1.06f, 1.00f, 0.91f }, 0.60f, 1.00f, { 26, 42 } },
-		{ -0.62f, 0.30f, 0.05f, 0.96f, { 0.96f, 1.01f, 0.92f }, 0.83f, 0.65f, { 2, 8 } },
-		{ 0.35f, 0.60f, 0.50f, 0.80f, { 1.00f, 0.99f, 1.02f }, 0.62f, 1.00f, { 18, 36 } },
-		{ 0.95f, 0.30f, 0.90f, 1.30f, { 1.09f, 1.00f, 0.88f }, 0.54f, 1.00f, { 36, 56 } },
-		{ -0.55f, 0.35f, 0.70f, 0.76f, { 0.92f, 1.02f, 0.90f }, 0.81f, 0.70f, { 3, 10 } },
-		{ 1.45f, 0.25f, 0.15f, 1.05f, { 1.04f, 0.99f, 0.93f }, 0.46f, 1.00f, { 48, 70 } },
-		{ -0.25f, 0.50f, 0.40f, 1.24f, { 1.05f, 1.00f, 0.93f }, 0.74f, 0.85f, { 10, 22 } },
-		{ 0.70f, 0.60f, 0.80f, 1.10f, { 1.07f, 1.00f, 0.88f }, 0.57f, 1.00f, { 28, 46 } } };
+		{ -0.56f, 0.14f, 0.10f, 0.90f, 0.76f, 0.72f, { 20, 29 } },
+		{ -0.78f, 0.10f, 0.35f, 0.85f, 0.81f, 0.62f, { 5, 14 } },
+		{ -0.34f, 0.18f, 0.60f, 0.95f, 0.71f, 0.82f, { 35, 44 } },
+		{ -0.66f, 0.16f, 0.85f, 0.90f, 0.78f, 0.68f, { 14, 23 } },
+		{ -0.52f, 0.20f, 0.25f, 0.89f, 0.75f, 0.74f, { 23, 32 } },
+		{ -0.74f, 0.10f, 0.05f, 0.88f, 0.80f, 0.64f, { 8, 17 } },
+		{ -0.44f, 0.18f, 0.50f, 0.93f, 0.73f, 0.78f, { 29, 38 } },
+		{ -0.30f, 0.16f, 0.90f, 0.93f, 0.70f, 0.84f, { 38, 47 } },
+		{ -0.70f, 0.12f, 0.70f, 0.89f, 0.79f, 0.66f, { 11, 20 } },
+		{ -0.40f, 0.20f, 0.15f, 0.94f, 0.72f, 0.80f, { 32, 41 } },
+		{ -0.62f, 0.14f, 0.40f, 0.87f, 0.77f, 0.70f, { 17, 26 } },
+		{ -0.48f, 0.18f, 0.80f, 0.90f, 0.74f, 0.76f, { 26, 35 } } };
 	/** Which of them the bomber of that key is: neighbours in a box have keys that follow one another, and never the same. */
 	inline int DirtFor(int Key)
 	{
@@ -322,8 +326,8 @@ namespace AirHullOwn
 			{ 0.55, 6.9, 0.4, 0, 1, 0.70, 0.62 }, { -0.55, 8.6, 0.4, 0, 1, 0.48, 0.80 }, { 0.75, -7.3, 0.4, 0, 1, 0.55, 0.90 }, { -0.35, -8.9, 0.4, 0, 1, 0.62, 0.50 }, { 0.25, 3.9, 0.3, 0, 1, 0.52, 0.66 }, { 0.30, -3.8, 0.3, 0, 1, 0.75, 0.48 },
 			{ -9.7, 3.1, 0.9, 0, 1, 0.42, 0.62 }, { -9.6, -2.6, 0.9, 0, 1, 0.50, 0.50 }, { -9.95, 0.1, 2.05, 1, 0, 0.46, 0.34 }, { -9.75, -0.1, 2.15, -1, 0, 0.38, 0.44 } };
 		constexpr uint32_t ManySpots = sizeof(Spots) / sizeof(Spots[0]);
-		// (one fresh from the depot has had little to mend)
-		const uint32_t Panels = DirtOf[W.Look].Worn < -0.7f ? 1 : 3 + static_cast<uint32_t>(Share(W.Seed, 3) * 4.0), First = static_cast<uint32_t>(Share(W.Seed, 4) * ManySpots);
+		// (one or two, in her own olive, seldom in primer: more of them, or bare metal, and she looks put together from others)
+		const uint32_t Panels = 1 + static_cast<uint32_t>(Share(W.Seed, 3) * 2.0), First = static_cast<uint32_t>(Share(W.Seed, 4) * ManySpots);
 		for (uint32_t K = 0; K < Panels; ++K)
 		{
 			const Spot3& Q = Spots[(First + K * 5) % ManySpots]; // (five and fourteen share no factor: no place twice)
@@ -337,7 +341,7 @@ namespace AirHullOwn
 			B.Up = Here.Out.Cross(B.Right);
 			const double Size = 0.75 + 0.5 * Share(W.Seed, 10 + K), Kind = Share(W.Seed, 30 + K);
 			const double A = 0.5 * Q.Wide * Size, H = 0.5 * Q.High * Size;
-			Fill(Brush, B, { { -A, -H }, { A, -H }, { A, H }, { -A, H } }, Kind < 0.5 ? Olive : Kind < 0.72 ? Primer : Metal, Under);
+			Fill(Brush, B, { { -A, -H }, { A, -H }, { A, H }, { -A, H } }, Kind < 0.85 ? Olive : Primer, Under);
 		}
 		for (const double Hand : { 1.0, -1.0 })
 		{
