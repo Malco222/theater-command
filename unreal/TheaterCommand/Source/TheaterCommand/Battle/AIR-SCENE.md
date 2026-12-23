@@ -3195,11 +3195,16 @@ with what they send (nothing of it is in any recording today, so every golden st
    doublings, goes into the finish sheet's red (128 none, 32 a doubling). M_AirHull takes that much more or less of it:
    `HullWorn` -1 nearly new, 0 as painted, over 0 worn further; `HullLean`, `HullRuns` and `HullPhase` sway it across her by
    each point's alpha (`AirHullOwn::Across`, set in `AirHull::MeshOf`), so that one engine is filthy and the next is not;
-   `HullMost` keeps bare chips from glowing; `HullTone` and `HullTint` are what the weather made of the paint. `DirtOf` holds
-   the dozen, from -0.72 (never spotless: he wants her "gritty and dark not pristine") to 1.45, in the order a group flies
-   them, with her marks' whiteness and her tally to match; `DirtFor` gives a bomber hers by her key, and none is as worn as
-   the next three. `HullDirts` are their inks, four a look, set by `HullDirty` on every mesh of hers, a torn wing's and a
-   wreck's too. The far shape past 300 m is one for all; each look's light stays within a third of it.
+   `HullMost` keeps bare chips from glowing; `HullTone` and `HullTint` darken and tint the paint itself. `DirtOf` holds a
+   dozen in the order a group flies them, with her marks' whiteness and her tally to match; `DirtFor` gives a bomber hers by
+   her key, and none is as worn as the next three. `HullDirts` are their inks, four a look, set by `HullDirty` on every mesh
+   of hers, a torn wing's and a wreck's too.
+   The first dozen ran from -0.72 to 1.45, each with a tint and a tone of its own. Brian of its picture, the same day: "the
+   bombers look to dirty and mismatched now". Since then they are one squadron: `HullWorn` from -0.78 to -0.30 (all cleaner
+   than the sheets are painted, none spotless: he wants her "gritty and dark not pristine"), no tint of their own, `HullTone`
+   set so that all are within a twentieth of one another's light, and one or two repairs each, in olive or seldom primer,
+   where there were three to six and some in bare metal. What still tells them apart is her art, letters and tally, and
+   close up whose engine is the sootier. The far shape past 300 m is one for all, at most 6% lighter than any of them.
    `HullEdition` is 2: M_AirHull and M_AirHullInk have to be made again, which brings the sheets in again as well; an older
    one is refused and the finer B-17 flies. `look.py --dirt N` draws the Nth.
 

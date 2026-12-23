@@ -19,11 +19,11 @@ FINISH = "0.62,0.12,1.0,0.68,1.0"      # (AirHull::FLook: no smoother than, thro
 
 
 def dirt(A, game):
-    """(worn, lean, phase, tone, tint, marks, through) of the one asked for, out of the game's own table; as painted if none is"""
-    if "--dirt" not in A: return 0, 0, 0, 1, (1, 1, 1), None, None
+    """(worn, lean, phase, tone, marks, through) of the one asked for, out of the game's own table; as painted if none is"""
+    if "--dirt" not in A: return 0, 0, 0, 1, None, None
     t = open(f"{game}/Source/TheaterCommand/Battle/AirHullOwn.h").read(); t = t[t.index("constexpr Dirt DirtOf"):]; t = t[:t.index("} };") + 1]
     v = [[float(q) for q in re.findall(r"-?\d+\.\d+(?=f)", l)] for l in t.split("\n")[1:]]; w = v[int(A[A.index("--dirt") + 1]) % len(v)]
-    return w[0], w[1], w[2], w[3], w[4:7], w[7], w[8]
+    return w[:6]
 
 
 def read(path):
@@ -49,7 +49,7 @@ def read(path):
 def over(A, o, which, game, hull, D, obj, mats, G, bpy):
     """what the game lays over her close to: her stars and colours, her nose art, her airscrews' discs"""
     from PIL import Image
-    fin = [float(q) for q in o("--finish", FINISH).split(",")]; w = dirt(A, game); fin[3:] = [w[5] or fin[3], w[6] or fin[4]]
+    fin = [float(q) for q in o("--finish", FINISH).split(",")]; w = dirt(A, game); fin[3:] = [w[4] or fin[3], w[5] or fin[4]]
     if "--ink" in A:
         import subprocess, tempfile
         f = os.path.join(tempfile.mkdtemp(), "ink.bin"); subprocess.run([o("--ink", ""), "--lay", f"{game}/Content", which, o("--scheme", "-1"), f, *(o("--own", "").split(",") if "--own" in A else ())], check=True); d = open(f, "rb").read(); at = 0
@@ -137,7 +137,7 @@ def main():
             m = G.pbr("hull" + s, (1, 1, 1), .5); nt = m.node_tree; b = nt.nodes["Principled BSDF"]; N, L = nt.nodes.new, nt.links.new
             def im(k, data):
                 t = N("ShaderNodeTexImage"); t.image = bpy.data.images.load(f"{hull}/B17New_{s}_{k}.png", check_existing=True); t.image.colorspace_settings.name = "Non-Color" if data else "sRGB"; return t.outputs[0]
-            v = N("ShaderNodeVertexColor"); v.layer_name = "Col"; x = N("ShaderNodeMix"); x.data_type = "RGBA"; x.blend_type = "MULTIPLY"; x.inputs[0].default_value = 1; L(decals(m, im("Colour", False)) if True else 0, x.inputs[6]); L(v.outputs[0], x.inputs[7]); t = N("ShaderNodeVectorMath"); t.operation = "SCALE"; L(x.outputs[2], t.inputs[0]); u = N("ShaderNodeVectorMath"); u.operation = "MULTIPLY"; u.inputs[1].default_value = worn[4]; L(t.outputs[0], u.inputs[0]); L(u.outputs[0], b.inputs["Base Color"])
+            v = N("ShaderNodeVertexColor"); v.layer_name = "Col"; x = N("ShaderNodeMix"); x.data_type = "RGBA"; x.blend_type = "MULTIPLY"; x.inputs[0].default_value = 1; L(decals(m, im("Colour", False)) if True else 0, x.inputs[6]); L(v.outputs[0], x.inputs[7]); t = N("ShaderNodeVectorMath"); t.operation = "SCALE"; L(x.outputs[2], t.inputs[0]); L(t.outputs[0], b.inputs["Base Color"])
             f = N("ShaderNodeSeparateColor"); L(im("Finish", True), f.inputs[0])
             # (M_AirHull's "HullWorn": the sheet's red in doublings of light, more or less of it, swayed across her)
             def mt(op, *x):
