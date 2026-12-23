@@ -141482,13 +141482,15 @@ ${next.text}` : ""}` : next ? next.also : "";
     const r = target >= 0 ? s.regions[target] : null;
     const lead2 = r ? `Your army is about to cross the frontier into ${r.name}. ${The3} ${stands2}. Marching in means war.` : `${The3} ${stands2}.`;
     const mother = motherOf(s, on2);
+    const his = f.friends.find((x) => x.nat === s.human)?.why;
     const ties = /* @__PURE__ */ new Map();
-    for (const x of f.friends) if (x.nat !== mother) ties.set(x.why, [...ties.get(x.why) ?? [], theName2(s, x.nat)]);
+    for (const x of f.friends) if (x.nat !== mother && x.nat !== s.human) ties.set(x.why, [...ties.get(x.why) ?? [], theName2(s, x.nat)]);
     const said = [
-      ...mother ? [`${newsName(s.nations[mother])} (${motherLine(mother, on2, n.name).replace(/^The /, "the ").replace(/\.$/, "")})`] : [],
+      ...mother && mother !== s.human ? [`${newsName(s.nations[mother])} (${motherLine(mother, on2, n.name).replace(/^The /, "the ").replace(/\.$/, "")})`] : [],
       ...[...ties].map(([why, who]) => `${listOf10(who)} (${why})`)
     ];
-    const friendsLine = said.length ? `Its friends: ${said.join("; ")}.` : `${The3} has no close friends among the nations.`;
+    const hisLine = his ? `You count among its friends yourself (${his}).` : "";
+    const friendsLine = [said.length ? `${hisLine ? "Its other friends" : "Its friends"}: ${said.join("; ")}.` : hisLine ? "" : `${The3} has no close friends among the nations.`, hisLine].filter(Boolean).reverse().join(" ");
     return { ok: true, name: theName2(s, on2), lead: lead2, friends: friendsLine, lines: lines2 };
   }
   var domAsked = 0;
