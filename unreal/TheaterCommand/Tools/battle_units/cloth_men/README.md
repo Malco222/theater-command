@@ -25,6 +25,10 @@ A man's hair is made in two halves that the game multiplies: the picture (`cloth
 half of his skin's brightness, and his face's tint (`faces.py`) turns it into his own colour. Judge it from behind and in
 the shade with the battle camera's contrast on: without that, hair that will come out black looks right.
 
+A man far off has to be looked at with every hat and kit he may wear, one size at a time (`filed.py NAME C`): what is thinned
+badly shows there and in no test. A helmet is three sheets a few millimetres apart, so `fewer.py` thins its steel alone and
+gives it a plain lid for an underside, and `settle.py` (`under_hats`) draws the skull in until every hat covers it.
+
 The Soviet winter dress is a man of its own, `SOV_winter`: the quilted jacket and trousers (`quilt` in `armies.py` is how far
 apart its seams run), felt boots, wool gloves and the fur cap with its ear flaps tied up or, for a third of the men, let
 down. He has his own row, `wintercloth` (`-TheaterLandWinterCloth`), and moves as the summer man does.

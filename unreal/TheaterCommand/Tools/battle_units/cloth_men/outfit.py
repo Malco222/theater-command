@@ -91,7 +91,7 @@ BUDGET = {
     'bay_spike': (96, 30, 8, 0),
     'bay_socket': (100, 24, 0, 0),
     'face': (None, 1500, 250, 50),
-    'hands': (None, 420, 90, 26),
+    'hands': (None, 420, 130, 26),
     'eyes': (None, 0, 0, 0),
     'chin': (None, 60, 0, 0),
     'helmet': (None, 280, 90, 54),

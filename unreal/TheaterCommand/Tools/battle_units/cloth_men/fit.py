@@ -12,7 +12,7 @@ from PIL import Image
 
 from bake import closest, raster, rays_ao
 from cloth import vert_n
-from fewer import fewer
+from fewer import fewer, helmet
 from gunview import hard
 from man import paints
 from outfit import Outfit, budget
@@ -42,13 +42,25 @@ DENS = dict(
 def one(d):
     """fewer triangles for one piece; what each new point is on the fine one"""
     want = WANT.get(d['name']) or len(d['t'])
-    p, t = fewer(d['p'], d['t'], want) if want < len(d['t']) else (d['p'], d['t'])
+    p, t = (helmet if d['name'] == 'helmet' else fewer)(d['p'], d['t'], want)
     hn = d['n'] if 'n' in d else vert_n(d['p'], d['t'])
     if d['kind'] in SHARP:
         q, T, n = hard(p, t)
     else:
-        q, T, n = p, t, vert_n(p, t)
+        q, T = apart(p, t) if want < len(d['t']) else (p, t)
+        n = vert_n(q, T)
     return q, T, n, hn
+
+
+def apart(p, t):
+    """thinned flat, a finger or a crest has its two sides on the same points, which then face nowhere and are drawn
+    black: there each triangle gets points of its own"""
+    lost = (np.linalg.norm(vert_n(p, t), axis=1) < 0.5)[t]
+    t = t.copy()
+    q = np.r_[p, p[t[lost]]]
+    t[lost] = len(p) + np.arange(lost.sum())
+    used, k = np.unique(t, return_inverse=True)
+    return q[used], k.reshape(-1, 3)
 
 
 def near_on(q, nq, d, hn, k=8):

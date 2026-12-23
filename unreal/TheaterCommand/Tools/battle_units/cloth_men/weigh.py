@@ -7,7 +7,7 @@ from armies import ARMIES
 from faces import face
 from outfit import SKIN, Outfit, gaits
 from ride import ride
-from settle import DROP, bury, hang, over, sew_down, snug, tuck
+from settle import DROP, bury, hang, over, sew_down, snug, tuck, under_hats
 
 
 def main(army):
@@ -35,6 +35,7 @@ def main(army):
     for kind in ('spade_', 'shovel_'):
         hang(levels, kind, 'tunic', 'trousers', 'scabbard')
     hang(levels, 'bottle', 'tunic', 'trousers')
+    under_hats(levels)
     near = o.L['paints'] == SKIN
     snug(levels, [(p[near], n[near]) for p, n, _ in (face(o.man, o.L, k) for k in range(len(o.man.d['faces'])))])
     pickle.dump(levels, open(low + '_levels.pkl', 'wb'))
