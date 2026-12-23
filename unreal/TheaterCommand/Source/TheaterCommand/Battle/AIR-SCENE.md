@@ -2974,7 +2974,10 @@ with what they send (nothing of it is in any recording today, so every golden st
    seat, only aft.
 
 112. **See-through glass: the crews in their aircraft** (release 2 pass 4, 22 December 2026, branch air5/glass; the row
-   `flyGlass`, shipped OFF until its Mac pictures are seen; `-TheaterAirGlass` on, `-TheaterAirNoGlass` off). Brian's Mac,
+   `flyGlass`; `-TheaterAirGlass` on, `-TheaterAirNoGlass` off. Shipped OFF until its Mac pictures were seen; ON from
+   23 December 2026 on Brian's ask of that day, "make sure all the planes have the same level of detail and glass
+   cockpits", in a commit the Mac update takes only after its timed raid of 48 holds 60 frames a second with the row
+   and the close stills read right on his MacBook Air, and leaves out otherwise). Brian's Mac,
    16 December: the finer B-17's nose is a solid blue cone, with her whole crew modelled behind it. The game painted
    glass as one more opaque paint. Counted by rays through every pane from 24 bearings: behind a B-17's glass the eye
    meets a man 14 parts in 100, the cockpit's walls 29, skin 22, fittings 6, nothing (clear through her) 15, and the
