@@ -1916,15 +1916,16 @@ export class Drill {
     } else {
       const gun = veh && m.role === 'lorry' ? this.toFetch(sq, m) : undefined;
       const river = veh && this.ford ? this.leaveVia(sq, m, gun) : null;
-      const want = river ? bearing(m.x, m.y, river[0], river[1]) : gun ? bearing(m.x, m.y, gun.x, gun.y) : (m.lvDir! > 0 ? 0 : Math.PI) + m.lvA!;
+      // (in line for a bridge and up to her place, or by a river no bridge leads over: she stands, and faces as she did)
+      const halt = river !== null && Math.hypot(river[0] - m.x, river[1] - m.y) < 0.05;
+      const want = halt ? m.face : river ? bearing(m.x, m.y, river[0], river[1]) : gun ? bearing(m.x, m.y, gun.x, gun.y) : (m.lvDir! > 0 ? 0 : Math.PI) + m.lvA!;
       const rate = (m.role === 'tank' ? TURN.tank : veh ? TURN.wheels : m.pose === 'ride' ? TURN.ride : TURN.foot) * DT;
       m.face = turnTo(m.face, want, rate);
       const go = t >= m.lvGo!;
       if (go) { m.pose = m.lvP!; m.v = m.lvV!; }
       if (go || (MOVING.has(m.pose) && m.v > 0)) {
         if (m.deck) m.v = Math.max(m.v, DR.ways.deck.pace);
-          // (in line for a bridge, up to her place: she stands)
-        const c = Math.cos(wrap(want - m.face)), s = river && Math.hypot(river[0] - m.x, river[1] - m.y) < 0.05 ? 0 : m.v * DT * Math.max(c, 0.15);
+        const c = Math.cos(wrap(want - m.face)), s = halt ? 0 : m.v * DT * Math.max(c, 0.15);
         m.x = clamp(m.x + Math.sin(m.face) * s, 1, f.w - 1); m.y += Math.cos(m.face) * s;
       } else m.v = 0;
     }
@@ -4219,7 +4220,12 @@ export class Drill {
       if (Math.hypot(L.x - m.x, L.y - m.y) >= DR.ways.reach[0]) return [L.x, L.y];
       m.legs.shift();
     }
-    return gaps();
+    // (no bridge leads there, as where the only one is blown: she halts short of the river, for driven on into its margin
+    // and turned back out of it at each step she shook to and fro on the bank)
+    const gap = gaps();
+    if (!m.wayDry || m.wayDry.cells) return gap;
+    const to = gap ?? sp, dx = to[0] - m.x, dy = to[1] - m.y, d = Math.hypot(dx, dy), near = DR.ways.deck.look;
+    return d <= near || F.clear(m.x, m.y, m.x + (dx / d) * near, m.y + (dy / d) * near) ? gap : [m.x, m.y];
   }
 
   /**
