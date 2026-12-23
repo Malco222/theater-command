@@ -10,12 +10,15 @@
 //   K5 her nose art's panel (Content/Data/NoseArt/panels-new.json): clear of her skin at all three levels, and over no glass;
 //   K6 her guns: the finer one's to the name and the place, their travel what the show's table (Battle/AirTurretLaws.h,
 //      made from the finer one's file) lets them fire in, within a few degrees, but her tail guns';
-//   K7 the Unreal side read from its source: the row shipped OFF, and nothing drawn or read with it off.
+//   K7 the Unreal side read from its source: the row in the ship list, and nothing drawn or read with it off.
 //   K8 what each bomber of a raid wears of her own (Battle/AirHullOwn.h): her group's letter on its square, her letters, her
 //      number, her tally and her mended panels: on her skin, over no glass, none of them alike, and clear of one another.
+//   K9 her body torn apart (Battle/AirHullTear.h): her parts are all of her once, each torn end at its break, what goes with
+//      a wing, how it tumbles, her marks cut with her, and a dead engine's soot.
 //   air_hull_test --lay <Content> <level> <scheme> <out> [<group> <nth> [<name>]]   her stars and a group's colours (scheme, -1 none)
 //      as they are laid on her at that level, and what the nth bomber of a group wears, for a picture (tools/b17-next/look.py)
 #include "Battle/AirHullPack.h"
+#include "Battle/AirHullTear.h"
 #include "Battle/AirHullOwn.h"
 #include "Battle/AirFeed.h"
 #include "Battle/AirLooks.h"
@@ -985,6 +988,189 @@ int main(int Argc, char** Argv)
 		}
 	}
 
+	std::printf("K9 her wings and her tail torn off, and a dead engine's soot\n");
+	{
+		using namespace AirHullTear;
+		AirHullTear::Torn T3;
+		const auto Tearing = std::chrono::steady_clock::now();
+		Tear(H, T3);
+		const double TearTook = Since(Tearing);
+		const Group* const Body = H.Find("body");
+		const auto AreaIn = [](const Piece& P)
+		{
+			double A = 0.0;
+			for (size_t K = 0; K + 2 < P.Corners.size(); K += 3) A += AreaOf(At3(P.At, P.Corners[K]), At3(P.At, P.Corners[K + 1]), At3(P.At, P.Corners[K + 2]));
+			return A;
+		};
+		for (int L = 0; L < Levels; ++L)
+		{
+			double WholeArea = 0.0, Together = 0.0, Strays = 0.0;
+			size_t Empty = 0;
+			for (int Kind = 0; Kind < Kinds; ++Kind)
+			{
+				WholeArea += AreaIn(Body->Of[L][Kind]);
+				for (int K = 0; K < AirHullTear::Parts; ++K)
+				{
+					const Piece& P = T3.Of[K].Of[L][Kind];
+					Together += AreaIn(P);
+					for (size_t C = 0; C + 2 < P.Corners.size(); C += 3)
+					{
+						const V3 Mid = (At3(P.At, P.Corners[C]) + At3(P.At, P.Corners[C + 1]) + At3(P.At, P.Corners[C + 2])) * (1.0 / 3.0);
+						if (PartOf(Mid) != K) Strays += AreaOf(At3(P.At, P.Corners[C]), At3(P.At, P.Corners[C + 1]), At3(P.At, P.Corners[C + 2]));
+					}
+				}
+			}
+			for (int K = 0; K < AirHullTear::Parts; ++K) Empty += T3.Of[K].Of[L][0].Corners.empty() && T3.Of[K].Of[L][1].Corners.empty() ? 1 : 0;
+			for (int B = 0; B < Breaks; ++B) Empty += T3.Shows[B][0].Of[L][1].Corners.empty() || T3.Shows[B][1].Of[L][1].Corners.empty() ? 1 : 0;
+			Check(std::fabs(Together / WholeArea - 1.0) < 0.0005, "level " + std::to_string(L) + ": her parts together are all of her, once", Said("%.3f square metres of %.3f", Together, WholeArea));
+			Check(Strays < WholeArea * 0.002, "level " + std::to_string(L) + ": each on its own side of a break", Said("%.3f square metres over it", Strays));
+			Check(Empty == 0, "level " + std::to_string(L) + ": none of her parts and no torn end empty (the engine would draw no level after it)");
+		}
+		{
+			// (what a torn end shows lies within what was there: nothing hangs in the air beside a whole wing; broken ends and
+			// cables reach over the break, no farther than a tall man)
+			double Farthest = 0.0;
+			size_t Most = 0;
+			for (int B = 0; B < Breaks; ++B)
+			{
+				for (int Goes = 0; Goes < 2; ++Goes)
+				{
+					size_t Many = 0;
+					for (int Kind = 0; Kind < Kinds; ++Kind)
+					{
+						const Piece& P = T3.Shows[B][Goes].Of[0][Kind];
+						Many += P.Corners.size() / 3;
+						for (size_t K = 0; K < P.Points(); ++K)
+						{
+							const V3 Q = At3(P.At, K);
+							Farthest = std::max(Farthest, std::fabs((IsWing(B) ? Hand(B) * Q.Y : -Q.X) - LineOf(B)));
+						}
+					}
+					Most = std::max(Most, Many);
+				}
+			}
+			Check(Farthest < 2.6 && Most < 45000, "a torn end is at the break it is of", Said("%.2f m from it at most, %.0f triangles at most, all of her cut in %.0f ms on one core here", Farthest, static_cast<double>(Most), TearTook));
+		}
+		{
+			// (what each way of coming apart takes, and which torn ends then show)
+			const int Out = Lost(false, true, false, 0.28), In = Lost(true, false, false, 0.2), Back = Lost(false, false, true, 0.0);
+			int Open[2] = { 0, 0 };
+			for (int B = 0; B < Breaks; ++B)
+			{
+				Open[0] += OpenOn(B, AirHullTear::AllParts & ~Out) == 1 && OpenOn(B, Out) == 2 ? 1 : OpenOn(B, Out) != 0 || OpenOn(B, AirHullTear::AllParts & ~Out) != 0 ? 100 : 0;
+				Open[1] += OpenOn(B, 1 << Middle) == 1 || B == PortOut || B == StarOut ? 1 : 100;
+			}
+			Check(Out == 1 << StarTip && In == ((1 << PortMid) | (1 << PortTip)) && Back == 1 << Tail && Lost(false, false, false, 0.2) == 0 && Open[0] == 1 && Open[1] == Breaks,
+				"a wing parts outside its outer engine or between the two, her tail behind her waist guns, one torn end on each side");
+			Check(PartOfEngine(1) == PartOf({ EngineAt[0][0], EngineAt[0][1], EngineAt[0][2] }) && PartOfEngine(2) == PartOf({ EngineAt[1][0], EngineAt[1][1], EngineAt[1][2] })
+					&& PartOfEngine(3) == PartOf({ EngineAt[2][0], EngineAt[2][1], EngineAt[2][2] }) && PartOfEngine(4) == PartOf({ EngineAt[3][0], EngineAt[3][1], EngineAt[3][2] }),
+				"each engine goes with the wing it is on");
+			const V3 Of = Heart(T3, Out), All = Heart(T3, AirHullTear::AllParts);
+			Check(PartOf(Of) == StarTip && std::fabs(All.Y) < 0.05, "a piece's weight is in the piece", Said("%.1f m out on a starboard wing's end", Of.Y));
+			// (it goes on from how she stood, no jerk: turned by nothing as it parts, and slowly at first)
+			double Jerk = 0.0, Fast = 0.0, Folds = 0.0;
+			for (const int Mask : { Out, In, Back, 1 << Middle })
+			{
+				for (double Spin = 0.0; Spin <= 6.0; Spin += 0.5)
+				{
+					for (const bool bFlutters : { false, true })
+					{
+						const Swing At0 = SwingOf(Mask, bFlutters, Spin, 0.0);
+						Jerk = std::max({ Jerk, std::fabs(At0.Round), std::fabs(At0.Roll), std::fabs(At0.Over) });
+						for (double Age = 0.0; Age < 90.0; Age += 0.25)
+						{
+							const Swing A = SwingOf(Mask, bFlutters, Spin, Age), C = SwingOf(Mask, bFlutters, Spin, Age + 0.05);
+							Fast = std::max({ Fast, std::fabs(C.Round - A.Round) / 0.05, std::fabs(C.Roll - A.Roll) / 0.05, std::fabs(C.Over - A.Over) / 0.05 });
+						}
+					}
+				}
+			}
+			Folds = SwingOf(Out, true, 3.0, 1.0).Roll;
+			Check(Jerk < 1e-9 && Fast < 4.6 && Folds < -0.7 && SwingOf(In, true, 3.0, 1.0).Roll > 0.7, "it leaves her as she stood, its tip folding up, and never turns faster than the eye can follow",
+				Said("%.0f degrees a second at most, %.0f degrees up after a second", Fast * 57.2958, -Folds * 57.2958));
+		}
+		{
+			// (the paint laid over her, her stars and her own letters, cut the same way: none lost, none on two)
+			Ink I;
+			{
+				Layer On(H, S, I);
+				double Given = 0.0, Off = 0.0;
+				EveryMark(M, On, Given, Off);
+			}
+			AirHullOwn::Lay(H, S, AirHullOwn::Of(0, 3), 0, I);
+			std::vector<Ink> Cut(static_cast<size_t>(AirHullTear::Parts));
+			TearInk(I, Cut.data());
+			const auto InkArea = [](const Ink& Of)
+			{
+				double A = 0.0;
+				for (const Ink::Laid& L : Of.Of)
+				{
+					for (size_t K = 0; K + 2 < L.Corners.size(); K += 3) A += AreaOf(L.At[L.Corners[K]], L.At[L.Corners[K + 1]], L.At[L.Corners[K + 2]]);
+				}
+				return A;
+			};
+			double Together = 0.0;
+			Ink Joined;
+			for (const Ink& Each : Cut)
+			{
+				Together += InkArea(Each);
+				Join(Joined, Each);
+			}
+			Check(std::fabs(Together / InkArea(I) - 1.0) < 0.0005 && std::fabs(InkArea(Joined) / InkArea(I) - 1.0) < 0.0005, "her stars and letters cut with her, none lost", Said("%.3f square metres of %.3f", Together, InkArea(I)));
+			Check(Cut[Tail].Triangles() > 0 && Cut[PortTip].Triangles() > 0 && Cut[StarTip].Triangles() > 0, "a torn wing and a torn tail carry their own");
+		}
+		{
+			size_t Most[Levels] = { 0, 0, 0 };
+			double Wrong = 0.0, Off = 0.0;
+			bool bGrows = true;
+			for (int E = 1; E <= 4; ++E)
+			{
+				double Was = 0.0;
+				for (const double Share : { 0.35, 0.7, 1.0 })
+				{
+					Group G;
+					Soot(H, E, Share, G);
+					double Darker = 0.0;
+					for (int L = 0; L < Levels; ++L)
+					{
+						size_t Many = 0;
+						for (int Kind = 0; Kind < Glass; ++Kind)
+						{
+							const Piece& P = G.Of[L][Kind];
+							Many += P.Corners.size() / 3;
+							for (size_t K = 0; K < P.Points(); K += 7)
+							{
+								const V3 Q = At3(P.At, K);
+								if (PartOf(Q) != PartOfEngine(E)) Wrong += 1.0;
+								Skin::Place Here;
+								if (L == 0 && S.On(Q, {}, 0.3, Here)) Off = std::max(Off, Here.Away);
+							}
+							for (size_t K = 0; L == 0 && K + 2 < P.Corners.size(); K += 3)
+							{
+								Darker += AreaOf(At3(P.At, P.Corners[K]), At3(P.At, P.Corners[K + 1]), At3(P.At, P.Corners[K + 2])) * (1.0 - P.Colour[static_cast<size_t>(P.Corners[K]) * 4] / 255.0);
+							}
+						}
+						Most[L] = std::max(Most[L], Many);
+						bGrows = bGrows && Many > 0;
+					}
+					bGrows = bGrows && Darker > Was;
+					Was = Darker;
+				}
+			}
+			Check(bGrows && Most[0] < 45000 && Most[1] < 12000 && Most[2] < 4000, "a dead engine's soot at every level, darker the longer it has been building", Said("%.0f, %.0f and %.0f triangles at most", static_cast<double>(Most[0]), static_cast<double>(Most[1]), static_cast<double>(Most[2])));
+			Check(Wrong == 0.0, "all of it on the part its engine goes with", Said("%.0f places are not", Wrong));
+			(void)Off;
+		}
+		{
+			// (the flight core's word for what has gone: each of its falls says it of the aircraft and of the piece)
+			std::string Show, ShowHead;
+			ReadAll(std::string(Argv[2]) + "/Battle/AirShow.cpp", Show);
+			ReadAll(std::string(Argv[2]) + "/Battle/AirShow.h", ShowHead);
+			Check(Count(Show, "Small.back().Part = ") == 4 && Count(Show, "Small.back().PartAt = ") == 3 && Count(Show, "C.Gone |= ") == 2 && Count(Show, "P.Gone = C.Gone;") == 1 && Count(ShowHead, "int Gone = 0;") == 2,
+				"a wing, a tail and a breaking up say which part it is");
+		}
+	}
+
 	std::printf("K7 the Unreal side\n");
 	{
 		const std::string Source = Argv[2];
@@ -1002,6 +1188,11 @@ int main(int Argc, char** Argv)
 			"her near shape's own sections made wherever her meshes are not hung");
 		Check(Count(Marks, "Made.bHull && (Made.bNear || !bSkinMarks) && HullStrikes(Made, Loose)") == 1, "strikes laid on her own skin only where she wears it");
 		Check(Count(Art, "const bool bNew = S.B17NewOn == 1;") == 1 && Count(Art, "panels-new.json") == 2, "her nose art's panel read only while she flies");
+		const size_t TornShipped = Ship.find("{ TEXT(\"flyTornOff\"), EKind::LandRule, TEXT(\"\"), TEXT(\"\"), TEXT(\"flyTornOff\"), false, TEXT(\"OFF: ");
+		Check(Count(Rules, "TEXT(\"TheaterAirNoTornOff\"), false, TEXT(\"TheaterAirTornOff\") }") == 1 && TornShipped != std::string::npos, "torn wings and tails: the row shipped OFF in both lists");
+		Check(Count(Own, "RuleNow(TEXT(\"flyTornOff\")) ? 1 : 0;") == 1 && Own.find("RuleNow(TEXT(\"flyTornOff\"))") > Own.find("State->B17NewOn = 1;") && Count(Own, "State->TornOffOn = 0;") == 3
+				&& Count(Own, "State->TornOffOn != 1") == 2 && Count(Own, "HullTearReady();") == 1 && Count(Battle, "HullTorn(*Lit, P)") == 1 && Count(Battle, "if (HullPiece(T, At))") == 1,
+			"off: she is not cut, nothing of hers is drawn torn, and every piece is drawn as before");
 	}
 	std::printf(Bad == 0 ? "air_hull_test: all well\n" : "air_hull_test: %d FAILED\n", Bad);
 	return Bad == 0 ? 0 : 1;

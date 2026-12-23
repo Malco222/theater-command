@@ -3350,3 +3350,24 @@ with what they send (nothing of it is in any recording today, so every golden st
    `TC_REBUILD=M_AirHull,M_AirHullInk Tools/build_content.sh`. Look for: panel lines, rivets and worn edges that stay
    still as she passes; her stars whole at 25, 100 and 300 m; no seam where her far shape gives way at 300 m; her bay
    doors opening on the run in; the log line "new B-17: on" with no warning after it.
+123. **The new B-17 comes apart, and a dead engine burns** (row `flyTornOff`, "B-17 wings and tails that tear off", shipped
+   OFF: it waits for Brian's own yes; needs `flyB17New`; release 2, 23 December 2026. Items 121 and 122 are the air thread's:
+   the opening's scramble, and engines dying and bombers dropping behind). Brian: "remember i want it to feel like a movie and
+   realistic with engines being show out an bombers being slowed", and "what happens if one gets shot down". Until now a
+   bomber the flight core tore a wing or a tail from was drawn whole to the ground, a flat board falling beside her.
+   Battle/AirHullTear.h cuts her body, once a battle and under the opening's black, into six parts at five breaks: each wing
+   between its engines and outside the outer one, and her tail behind the waist guns; each break ragged by plates and rivet
+   lines, the same on both sides, with torn skin, ribs, spars, stringers and cables in it and her paint burnt for a metre
+   round. The flight core says what has gone and how far out (`PlaneOut::Gone`, `GoneAt`), and of a piece which part it is
+   (`Thing::Part`, `PartAt`; the bits are `AirShow::PartOf`); nothing in the flying reads them back. She is then drawn from
+   the parts left to her (`HullTear`), and the piece is the rest (`HullPiece`), in her own paint, stars, letters, holes and
+   soot, its airscrews standing still, tumbling by its own weight (`AirHullTear::SwingOf`); at most 48 pieces, and any past
+   that, or any other aircraft's, is a board as before. Her paint and her own marks are cut the same way on the thread that
+   lays them (`TearInk`), and joined for what is left the first time it is asked for (`HullCut`, kept by its parts).
+   A dead engine's nacelle is scorched and its soot and oil streaked back over her wing in three stages, by the flight core's
+   own count (`PlaneOut::Soot`, which nothing drew before): `HullSootOf`, one engine and stage made a frame, on a thread.
+   A battle sought back to before a loss makes her whole again. Off: nothing is cut, made or asked, and she falls whole.
+   KNOWN: (1) not seen on a Mac: judge the cut's time in the log ("wings and tails that tear off: on"), and the frame a wing
+   goes in (her paint's joining is on the game thread). (2) Only the new B-17; every other aircraft falls whole. (3) Past
+   300 m she keeps her near meshes once torn (`bNearShape`), so many torn at once cost more than whole ones far off.
+   Test: air_hull_test K9. Launch words `-TheaterAirTornOff`, `-TheaterAirNoTornOff`.
