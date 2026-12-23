@@ -115,7 +115,7 @@ import { setStaffChecks, staffChecksOn } from '../../../src/campaign/staffchecks
 import { retoolsHelp, setStaffRetools, staffRetoolsOn } from '../../../src/campaign/staffretools';
 import { setStaffFog, staffFogOn } from '../../../src/campaign/staffknows';
 import { openingsOn, setOpenings } from '../../../src/campaign/opening';
-import { capturedHelp, capturedOn, ordersView, setCaptured } from '../../../src/campaign/captured';
+import { capturedHelp, capturedOn, ordersView, ordersWonLine, setCaptured } from '../../../src/campaign/captured';
 import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../src/campaign/foreseen';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
 import { setStaffSpies, staffSpiesOn } from '../../../src/campaign/spystaff';
@@ -3956,6 +3956,11 @@ function namedReport<R extends { attackers: { nat: string; name: string }[]; def
 
 /** What a battle came to, in a sentence. */
 function battleNote(s: Game, r: BattleReport): string {
+  // (Captured orders, release 2: where this battle took a general's orders, the result says so in one more sentence.)
+  const said = battleSaid(s, r), won = ordersWonLine(s, r);
+  return won ? `${said} ${won}` : said;
+}
+function battleSaid(s: Game, r: BattleReport): string {
   if (r.yielded) return `The ${s.nations[r.defNat].adj} troops fell back from ${r.regionName} without a fight.`;
   const prisoners = r.prisoners > 0 ? `, ${r.prisoners.toLocaleString('en')} prisoners` : '';
   const x = r as BattleReport & { siege?: boolean; town?: boolean; relief?: boolean; sally?: boolean; gates?: boolean; prepared?: number };

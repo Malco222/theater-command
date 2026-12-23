@@ -768,6 +768,8 @@ export interface ReportUnit {
 }
 
 export interface BattleReport {
+  /** (Captured orders, release 2: captured.ts.) The general whose orders the PLAYER took in this battle: what his result card adds. */
+  orders?: string;
   id: number;
   turn: number;
   week: number;

@@ -159,6 +159,8 @@ export function ordersTaken(g: Game, gen: General, c: Corps, rep: BattleReport, 
       dummies++;
     }
     // (A second set from the same army in the same month is the same orders: they are said once.)
+    // (His own result card says so at once: ordersWonLine below. Written only where the captor is the player.)
+    rep.orders = gen.name;
     const plan = !o.plan ? '' : had.some((x) => x.plan) ? ` They are the orders taken ${inOrAt(g.regions[had.find((x) => x.plan)!.at])}.` : ` ${planWords(g, o.from, o.plan)}`;
     headline(g, 'event', `${gen.name}'s orders were taken with him ${inOrAt(r)}. Until the end of ${until} your map shows the ${adj} army round ${around} as it stands, three provinces deep.${plan}`, c.nat, at, { arm: 'land', head: `Orders captured ${inOrAt(r)}` });
   } else if (his) {
@@ -258,6 +260,18 @@ export function planArrows(g: Game, from: string, p: OrdersPlan): OrdersArrow[] 
   }
   for (const l of p.landings) if (foe(l.to)) put(l.from, l.to, 'landing');
   return out.slice(0, CAPTURED.arrows);
+}
+
+/**
+ * What the player's own result card adds where the battle just fought took a general's orders: one sentence, or ''.
+ * (The month's news says it too, but a month later; the map changes at once, and a change nobody announced is missed.)
+ */
+export function ordersWonLine(g: Game, rep: BattleReport): string {
+  if (!capturedOn(g) || !rep.orders || !g.human) return '';
+  const o = ordersHeld(g, g.human).find((x) => x.at === rep.region && x.turn === rep.turn && x.general === rep.orders);
+  if (!o) return '';
+  const arrows = o.plan ? planArrows(g, o.from, o.plan).length : 0;
+  return `${o.general}'s orders were taken with him: until the end of ${turnToDate(o.until).label} your map shows the ${g.nations[o.from].adj} army round ${g.regions[o.at].name} as it stands${arrows ? ', and the arrows on it are what his staff has ordered' : ''}.`;
 }
 
 /** One set of orders in the player's hands, for an interface. */
