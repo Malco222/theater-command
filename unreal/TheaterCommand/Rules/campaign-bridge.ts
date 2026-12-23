@@ -115,6 +115,8 @@ import { setStaffChecks, staffChecksOn } from '../../../src/campaign/staffchecks
 import { retoolsHelp, setStaffRetools, staffRetoolsOn } from '../../../src/campaign/staffretools';
 import { setStaffFog, staffFogOn } from '../../../src/campaign/staffknows';
 import { openingsOn, setOpenings } from '../../../src/campaign/opening';
+import { capturedHelp, capturedOn, ordersView, ordersWonLine, setCaptured } from '../../../src/campaign/captured';
+import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../src/campaign/foreseen';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
 import { setStaffSpies, staffSpiesOn } from '../../../src/campaign/spystaff';
 import { armPartisans, armsCost, armsOn, buildDummy, dummyCost, dummyOn, opsView, setArmsRule, setDummyRule, setSwapRule, swapAgent, swapOn, whyNotArm, whyNotDummy, whyNotSwap } from '../../../src/campaign/spyops';
@@ -1327,6 +1329,15 @@ function drawView(step = false) {
     // (Release 2, airfog.ts: scout before you raid, the fog on raids.)
     raidFog: raidFogOn(s),
     openings: openingsOn(s), // (release 2, opening.ts: countries take their chance)
+    // (Release 2, captured.ts: captured orders.) The switch, and the orders the player holds this month: each set in a
+    // sentence, the provinces it shows him, and its plan's arrows in the shape the watch of the enemy's month draws
+    // (near-moves.ts: an army coming at him), with what each arrow is ('plan': blow, thrust, gather, landing).
+    foreseen: foreseenOn(s), // (release 2, foreseen.ts: he has read your book)
+    captured: capturedOn(s),
+    orders: panel(() => (capturedOn(s) ? ordersView(s).map((o) => ({
+      from: o.from, name: o.name, at: o.at, place: o.place, general: o.general, until: o.untilLabel, line: o.line, seen: o.seen,
+      arrows: o.arrows.map((a) => ({ kind: 'move', from: a.from, to: a.to, nat: a.nat, war: true, corps: a.corps, divs: null, plan: a.kind })),
+    })) : [])),
     // Research teams of the player's with nothing to do: they never choose their own work, so the game says so.
     idle: panel(() => s.human ? pictureIdle(s, s.human) : 0),
     // The members of the League, the third alliance: their ground is shown in its own colour.
@@ -3851,18 +3862,24 @@ function preview(ids: number[], to: number, open = false, glance = false) {
   let mass = massNote(s, corps, to, look?.odds ?? a.odds);
   // (Release 2, seat.ts) The army that holds his capital, which the staff leaves at home where its going would open the
   // city: said where the card says what it brought in, and on the offer to send everyone, which would take it out.
+  // (23 December 2026: asked of the corps ON THE CARD, before the front thins them. Asked of those that go in, the
+  // corps of the capital's army that he picked himself and that wait behind a narrow front counted as left at home by
+  // the staff: "except your army in Moscow: it holds your capital", above a ticket that says its army goes.)
   let back: ReturnType<typeof seatHeldBack> = null;
-  try { back = glance ? null : seatHeldBack(s, corps, s.regions[to]); } catch { back = null; }
+  const onCard = glance ? [] : wouldAttack(s, ids, to);
+  try { back = glance ? null : seatHeldBack(s, onCard, s.regions[to]); } catch { back = null; }
   const seat = s.human && s.nations[s.human].capital >= 0 ? s.regions[s.nations[s.human].capital].name : '';
   const seatSaid = (why: SeatOpen): string => why.beside !== undefined ? `an enemy army stands at ${s.regions[why.beside].name}, beside the city` : `an enemy army at ${s.regions[why.road!.from].name} is two marches from the city`;
   const seatWhy = back ? seatSaid(back.why) : '';
-  if (back && mass) mass = { ...mass, note: `${mass.note} That would take your army out of ${seat}, your capital, while ${seatWhy}.` };
+  // (..."the rest of" it, here and in the staff's sentence below, where some of that army is on the card by his own pick.)
+  const part = !!s.human && onCard.some((c) => c.reg === s.nations[s.human!].capital);
+  if (back && mass) mass = { ...mass, note: `${mass.note} That would take ${part ? 'the rest of your army' : 'your army'} out of ${seat}, your capital, while ${seatWhy}.` };
   // (Version 63) What was brought in over the pick, in a sentence.
   let opened = '';
   if (pickedIds.length && look) {
     const mine = corpsById(s, pickedIds), mineLook = mine.length ? attackOutlook(s, mine, s.regions[to]) : null;
     opened = `The staff has brought in every corps the roads will carry. ${corps.length === 1 ? 'One corps goes' : `${corps.length} corps go`} in at ${look.odds.toFixed(2)} to 1${mineLook ? `, where the ${mine.length === 1 ? 'corps' : `${mine.length} corps`} you picked ${mine.length === 1 ? 'reads' : 'read'} ${mineLook.odds.toFixed(2)} to 1` : ''}.`;
-    if (back) opened = opened.replace('The staff has brought in every corps the roads will carry.', `The staff has brought in every corps the roads will carry, except your army in ${seat}: it holds your capital, and ${seatWhy}.`);
+    if (back) opened = opened.replace('The staff has brought in every corps the roads will carry.', `The staff has brought in every corps the roads will carry, except ${part ? 'the rest of your army' : 'your army'} in ${seat}: it holds your capital, and ${seatWhy}.`);
   }
   const pct = {
     chancePct: oddsPct(look?.chance ?? 0), chancePctLo: oddsPct(look?.chanceLo ?? look?.chance ?? 0), chancePctHi: oddsPct(look?.chanceHi ?? look?.chance ?? 0), hasChance: !!look, mass: mass?.note ?? '', massIds: mass?.ids ?? [],
@@ -3879,12 +3896,14 @@ function preview(ids: number[], to: number, open = false, glance = false) {
   const evenLine = even > 1.21 && !saidAlready ? [{ label: 'An even chance', value: `${even.toFixed(1)} to 1`, effect: 'Luck runs wider in the streets of a town than in the open, and mostly against the attacker: it takes better odds here than in the field to make it an even chance.' }] : [];
   // (Release 2, seat.ts) His own order takes troops out of his capital while an enemy army is near the city (picked by
   // hand, or by the offer to send everyone): the ticket says what a win would do, since every corps that fights follows up.
-  let ownSeat: SeatOpen | null = null;
+  let ownSeat: SeatOpen | null = null, someStay = false;
   try {
     const going = s.human ? corps.filter((c) => c.reg === s.nations[s.human!].capital) : [];
     ownSeat = !glance && going.length ? seatLeftOpen(s, s.human!, going, s.regions[to]) : null;
+    // (A part of it, where the rest stays: kept at home by the staff, not picked, or waiting behind a narrow front.)
+    someStay = !!ownSeat && candidates(s, s.regions[to]).some((c) => c.reg === s.nations[s.human!].capital && !going.includes(c));
   } catch { ownSeat = null; }
-  if (ownSeat) evenLine.push({ label: 'Your capital', value: 'its army goes', effect: `If this attack wins, the troops you send from ${seat} follow up into ${s.regions[to].name}, while ${seatSaid(ownSeat)}.` });
+  if (ownSeat) evenLine.push({ label: 'Your capital', value: someStay ? 'part of its army goes' : 'its army goes', effect: `If this attack wins, the troops you send from ${seat} follow up into ${s.regions[to].name}, while ${seatSaid(ownSeat)}.` });
   const allies = [...new Set(corps.filter((c) => c.nat !== s.human).map((c) => s.nations[c.nat]?.name ?? c.nat))];
   const named = (c: Corps) => {
     const kn = c.nat !== s.human && s.human && !allied(s, c.nat, s.human) ? knowledgeOf(s, c) : { level: 'exact' as const, age: 0 };
@@ -3892,11 +3911,16 @@ function preview(ids: number[], to: number, open = false, glance = false) {
       : kn.level === 'report' ? { id: c.id, nat: c.nat, name: `${corpsNamed(s, c.nat, c.name)} (a report ${kn.age} month${kn.age === 1 ? '' : 's'} old)`, kind: c.kind, divs: c.divs, men: 0, gen: null }
         : { id: c.id, nat: c.nat, name: corpsNamed(s, c.nat, c.name), kind: c.kind, divs: c.divs, men: men(c), gen: generalOf(s, c)?.name ?? null };
   };
+  // (Release 2, foreseen.ts 'He has read your book', behind its switch: one failed attack short of a habit, his card
+  // says so. His own battles only. Once it is a habit, the ticket's own 'Expected' line stands, where the defence is
+  // seen; where it is only reckoned, this line says it.)
+  const habit = foreseenLine(s, to, (look && !look.exact ? look.lines : look?.lines ?? a.lines).some((l) => l.label === 'Expected'));
+  const habitLine = habit ? [habit] : [];
   if (look && !look.exact) {
     return {
       region: to, allies, prize: prizeLine(s, to), attack: look.odds, defence: 1, odds: look.odds, ...pct,
       exact: false, lo: look.lo, hi: look.hi, chance: look.chance, chanceLo: look.chanceLo, chanceHi: look.chanceHi, note: `${look.note}${look.wide && look.narrow ? ` ${look.narrow}` : ''}`, even,
-      lines: briefTicket([...look.lines, ...(frontLine(s, ids, to) ? [frontLine(s, ids, to)!] : []), ...evenLine], look.face),
+      lines: briefTicket([...look.lines, ...(frontLine(s, ids, to) ? [frontLine(s, ids, to)!] : []), ...evenLine, ...habitLine], look.face),
       attackers: corps.map((c) => ({ id: c.id, name: corpsNamed(s, c.nat, c.name), kind: c.kind, divs: c.divs, men: men(c), gen: generalOf(s, c)?.name ?? null })),
       defenders: [...a.defenders.map(named), ...ghostDefenders(s, to, a.defenders)],
     };
@@ -3913,7 +3937,7 @@ function preview(ids: number[], to: number, open = false, glance = false) {
     attack: a.A,
     defence: seenOdds !== a.odds && seenOdds > 0 ? a.A / seenOdds : a.D,
     odds: seenOdds,
-    lines: briefTicket([...(look?.lines ?? a.lines), ...(frontLine(s, ids, to) ? [frontLine(s, ids, to)!] : []), ...evenLine], look?.face),
+    lines: briefTicket([...(look?.lines ?? a.lines), ...(frontLine(s, ids, to) ? [frontLine(s, ids, to)!] : []), ...evenLine, ...habitLine], look?.face),
     attackers: corps.map((c) => ({ id: c.id, name: corpsNamed(s, c.nat, c.name), kind: c.kind, divs: c.divs, men: men(c), gen: generalOf(s, c)?.name ?? null })),
     defenders: [...a.defenders.map((c) => ({ id: c.id, nat: c.nat, name: corpsNamed(s, c.nat, c.name), kind: c.kind, divs: c.divs, men: men(c), gen: generalOf(s, c)?.name ?? null })), ...ghostDefenders(s, to, a.defenders)],
   };
@@ -3932,6 +3956,13 @@ function namedReport<R extends { attackers: { nat: string; name: string }[]; def
 
 /** What a battle came to, in a sentence. */
 function battleNote(s: Game, r: BattleReport): string {
+  // (Captured orders, release 2: where this battle took a general's orders, the result says so in one more sentence.
+  // The 3D game shows a note only where no result card stands, after a landing or a march; a battle's own card is
+  // built from the report, its price and who paid, so each of those calls gives the sentence again as `orders`.)
+  const said = battleSaid(s, r), won = ordersWonLine(s, r);
+  return won ? `${said} ${won}` : said;
+}
+function battleSaid(s: Game, r: BattleReport): string {
   if (r.yielded) return `The ${s.nations[r.defNat].adj} troops fell back from ${r.regionName} without a fight.`;
   const prisoners = r.prisoners > 0 ? `, ${r.prisoners.toLocaleString('en')} prisoners` : '';
   const x = r as BattleReport & { siege?: boolean; town?: boolean; relief?: boolean; sally?: boolean; gates?: boolean; prepared?: number };
@@ -4149,7 +4180,7 @@ function sally(region: number) {
   const why = r ? whyNotSallyOut(s, region) : 'Pick a province.';
   const report = why ? null : orderSally(s, region);
   const paid = report?.paid && !report.yielded ? { text: report.paid.att, sign: report.paid.sign ?? '' } : null;
-  return { report: namedReport(s, report), siege: false, fell: false, stands: '', marched: 0, note: report ? battleNote(s, report) : why ?? '', price: report ? priceLine(s, report) : '', paid, moved: [] as { id: number; path: number[] }[], view: view() };
+  return { report: namedReport(s, report), siege: false, fell: false, stands: '', marched: 0, note: report ? battleNote(s, report) : why ?? '', price: report ? priceLine(s, report) : '', orders: report ? ordersWonLine(s, report) : '', paid, moved: [] as { id: number; path: number[] }[], view: view() };
 }
 
 /**
@@ -4249,7 +4280,7 @@ function take(ids: number[], to: number, assault = true) {
           : res.stands === 'guard' ? `Your army stands round ${town}, and its town guard holds out. The assault can go in next month made ready.`
             : '';
   const paid = report?.paid && !report.yielded ? { text: report.paid.att, sign: report.paid.sign ?? '' } : null;
-  return { report: namedReport(s, report), siege: false, fell: res.fell, stands: res.stands ?? '', marched: res.moved, note, price: report ? priceLine(s, report) : '', paid, moved, view: view() };
+  return { report: namedReport(s, report), siege: false, fell: res.fell, stands: res.stands ?? '', marched: res.moved, note, price: report ? priceLine(s, report) : '', orders: report ? ordersWonLine(s, report) : '', paid, moved, view: view() };
 }
 
 /**
@@ -4315,7 +4346,7 @@ function storm(region: number) {
   let inside = 0;
   try { inside = townSiege(s, region)?.inside ?? 0; } catch { inside = 0; }
   const paid = report?.paid && !report.yielded ? { text: report.paid.att, sign: report.paid.sign ?? '' } : null;
-  return { report: namedReport(s, report), siege: false, fell, stands: fell || !report ? '' : inside > 0 ? 'garrison' : 'guard', marched: 0, note: report ? battleNote(s, report) : why ?? '', price: report ? priceLine(s, report) : '', paid, moved: [] as { id: number; path: number[] }[], view: view() };
+  return { report: namedReport(s, report), siege: false, fell, stands: fell || !report ? '' : inside > 0 ? 'garrison' : 'guard', marched: 0, note: report ? battleNote(s, report) : why ?? '', price: report ? priceLine(s, report) : '', orders: report ? ordersWonLine(s, report) : '', paid, moved: [] as { id: number; path: number[] }[], view: view() };
 }
 
 /** (Rules 84.1; ruling 176(e).) The gate's question for its holder: what the order does and whose trade it costs, as rows, before he gives it. */
@@ -4378,7 +4409,7 @@ function attack(ids: number[], to: number, fought?: number, field?: FieldBill) {
   const paid = report?.paid && !report.yielded ? { text: report.paid.att, sign: report.paid.sign ?? '' } : null;
   // (The Japan playtest's finding 9: a refused attack says why, in the rules' words.)
   const note = report ? battleNote(s, report) : (whyNotAttackWith(s, corpsById(s, ids), s.regions[to]) ?? 'The attack cannot be made.');
-  return { report: namedReport(s, report && siege ? { ...report, taken: false } : report), siege, note, price: report ? priceLine(s, report) : '', paid, moved, view: view() };
+  return { report: namedReport(s, report && siege ? { ...report, taken: false } : report), siege, note, price: report ? priceLine(s, report) : '', orders: report ? ordersWonLine(s, report) : '', paid, moved, view: view() };
 }
 
 // ---- The month on one card ---------------------------------------------------------------------------
@@ -6347,6 +6378,8 @@ function spyReportPage(s: Game): Page | null {
   // (Armies beside his front that no agent reports on: a patrol can name them too.)
   const front = places.filter((x) => x.ok && !v.lines.some((l) => l.reg === x.region && l.open)).map((x): PageRow => ({ nat: s.regions[x.region].ctrl, title: `${s.regions[x.region].name}  \u00B7  no agent of yours reports on it`, lines: ['An enemy army stands there, seen from your front only.'], tones: ['muted'], buttons: [patrolButton(x.region)] }));
   const date = turnToDate(s.turn).label;
+  // (Release 2, captured.ts) The orders he holds, each in its sentence, while that rule is on.
+  const held: PageRow[] = capturedOn(s) ? ordersView(s).map((o) => ({ nat: o.from, title: `${o.place}  \u00B7  ${s.nations[o.from]?.adj ?? o.from} orders, good until the end of ${o.untilLabel}`, lines: [o.line], buttons: [], tones: [''] })) : [];
   // (Release 2, staffdummy.ts) What an enemy staff's dummy armies are and how they are found out, while that rule works.
   const rubber = enemyDummyHelp(s);
   return {
@@ -6356,6 +6389,7 @@ function spyReportPage(s: Game): Page | null {
     top: [{ label: 'BACK TO THE SECRET SERVICE', act: 'open:spies', ok: true, tip: '' }],
     sections: [
       ...(v.ci.length ? [{ heading: 'ENEMY COUNTER-INTELLIGENCE', text: '', rows: v.ci.map((c) => ({ nat: c.nat, title: `${s.nations[c.nat]?.adj ?? c.nat} counter-intelligence: ${c.word}`, lines: [c.text], tones: [c.word === 'STRONG' ? 'red' : c.word === 'FAIR' ? 'amber' : ''], buttons: [] })) }] : []),
+      ...(held.length ? [{ heading: 'CAPTURED ORDERS', text: 'Taken with an enemy general as his corps was destroyed. Until the month named, your map shows his armies round the place as they stand, and the arrows of his plan.', rows: held }] : []),
       { heading: 'WHAT YOUR AGENTS FOUND', text: rows.length ? '' : 'None of your agents abroad has an army in view this month. Send agents to watch enemy ground, and their reports come in here.', rows },
       ...(out.length || front.length ? [{ heading: 'NIGHT PATROLS', text: '', rows: [...out, ...front] }] : []),
       ...(papers.length ? [{ heading: 'WHAT THE NEUTRAL PAPERS SAY', text: press.length ? '' : 'The papers of neutral countries write of armies far beyond your agents\' reach. A cheap source, and always a doubtful one.', rows: [...paperRows, ...press] }] : []),
@@ -10495,6 +10529,22 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'Countries take their chance is off: every computer-led staff decides as it did before, and an army brought up for a chance is stood down.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'foreseenrule') {
+    // (Release 2, foreseen.ts; Brian 23 December 2026 02:52Z, "keep going" on the idea: attack three times by the same
+    // road and the enemy waits there.) In any month.
+    const on = part[1] === 'on';
+    ok = setForeseen(s, on);
+    note = foreseenHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'capturedrule') {
+    // (Release 2, captured.ts; Brian 23 December 2026 02:52Z, "keep going" on the idea: overrun an enemy headquarters
+    // and for a month see his real plan; he can capture yours the same way.) In any month.
+    const on = part[1] === 'on';
+    ok = setCaptured(s, on);
+    note = capturedHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'dummycheckrule') {
     // (Release 2, staffchecks.ts; Brian 15 December 2026 13:54Z "do all 3": the computer opponent plans like a general, piece 4) In any month.
     const on = part[1] === 'on';
@@ -11944,6 +11994,11 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   stafffogrule: (s) => setStaffFog(s, true),
   raidfogrule: (s) => switchRaidFog(s, true),
   openingsrule: (s) => setOpenings(s, true),
+  // (Release 2, captured.ts: captured orders; switched in any month. An older war gets its first plans to read once
+  // each staff has given a month's orders with the rule on.)
+  capturedrule: (s) => setCaptured(s, true),
+  // (Release 2, foreseen.ts: he has read your book; switched in any month. Battles before the switch are not counted.)
+  foreseenrule: (s) => setForeseen(s, true),
   dummyrule: (s) => setDummyRule(s, true),
   armsrule: (s) => setArmsRule(s, true),
   swaprule: (s) => setSwapRule(s, true),

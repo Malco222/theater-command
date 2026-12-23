@@ -352,6 +352,7 @@ namespace LandField
 		Col Scaled(const Col& A, double K) { return { A.R * K, A.G * K, A.B * K }; }
 		/** Lighter or darker by L, warmer (+) or cooler by W: patches and grain. */
 		Col Varied(const Col& A, double L, double W) { return { A.R * L * (1.0 + W), A.G * L, A.B * L * (1.0 - W) }; }
+		double LumaOf(const Col& C) { return 0.2126 * C.R + 0.7152 * C.G + 0.0722 * C.B; }
 		Rgb8 Byte(const Col& C)
 		{
 			Rgb8 Out;
@@ -359,6 +360,17 @@ namespace LandField
 			Out.G = static_cast<uint8_t>(std::clamp(std::lround(C.G), 0L, 255L));
 			Out.B = static_cast<uint8_t>(std::clamp(std::lround(C.B), 0L, 255L));
 			return Out;
+		}
+
+		/** A thing's paint dirtied ("gritty"): every colour drained by Drain towards dust of its own value, then Dark. */
+		void GritPaint(std::vector<Rgb8>& Paint, double Dark, double Drain)
+		{
+			const Col Dust = Rgb(124, 110, 78);
+			for (Rgb8& P : Paint)
+			{
+				const Col C{ static_cast<double>(P.R), static_cast<double>(P.G), static_cast<double>(P.B) };
+				P = Byte(Scaled(Mixed(C, Scaled(Dust, LumaOf(C) / LumaOf(Dust)), Drain), Dark));
+			}
 		}
 
 		// ------------------------------------------------------------------ the ground's kinds
@@ -620,6 +632,8 @@ namespace LandField
 		double RainWet = 0.0;
 		/** Each field's own tone and state over its crop's paint (on trial, "fieldtone"): Toned. */
 		bool bTone = false;
+		/** The land worn and dirty, as weeks of war leave it (on trial, "gritty"): Gritted and GritPaint. */
+		bool bGritty = false;
 		/** On trial "builtcells" (the land playtest's GROUND-7): a village's or a town's houses stand on the rules' built
 		 * cells (buildings, suburb, industry), where the fight gives its men a house's cover, and not on its roads, open
 		 * ground and fields in a circle round the town's middle. A house of the village (within VillageReach of the town's
@@ -889,12 +903,16 @@ namespace LandField
 		Col GroundBare(double X, double Y, const LandScape::Spot* Pre = nullptr) const;
 		/** A parcel's own tone and state over its plants' paint where bTone (C as it is everywhere else). */
 		Col Toned(Col C, double X, double Y) const;
+		/** The ground worn and dirty where bGritty (C as it is everywhere else), and snow trodden on it. */
+		Col Gritted(Col C, double X, double Y) const;
+		Col GrittySnow(Col C, double X, double Y) const;
 		Col SteppeColour(double X, double Y, const LandScape::Spot* Pre = nullptr) const;
 		Col FarColour(double X, double Y) const;
 		Col FarBare(double X, double Y) const;
 		void MakeTiles();
 		void MakeRing();
 		void MakeBases();
+		void GritBase(Base B, BaseMesh& M) const;
 	};
 
 	/** What a region may ask of the ground being laid, and lay on it (LandScape::Host). While the sites are laid
@@ -1398,6 +1416,7 @@ namespace LandField
 		bWet = PlainFx == 4 && Fd.Weather == "mud" && !Fd.Trial.empty() && Fd.Tried("wet"); // (its look, on trial)
 		if (RainWet > 0.0) bWet = true; // (rain's wet ground, wherever it falls: Wetted)
 		bTone = !Fd.Trial.empty() && Fd.Tried("fieldtone"); // (each field its own tone: on trial)
+		bGritty = !Fd.Trial.empty() && Fd.Tried("gritty"); // (the land worn and dirty: on trial)
 		bRivers = !Fd.Trial.empty() && Fd.Tried("rivers");
 		bOnBuilt = !Fd.Trial.empty() && Fd.Tried("builtcells") && Fd.bTown && LookIs != LandScape::Look::City && !LandScape::IsCityField(Fd);
 		if (bOnBuilt)
@@ -5376,14 +5395,68 @@ namespace LandField
 	 */
 	Col Ground::Impl::GroundColour(double X, double Y) const
 	{
-		if (!SnowLay) return Wetted(bTone ? Toned(GroundBare(X, Y), X, Y) : GroundBare(X, Y), X, Y);
-		if (!InRaster(X, Y)) return Snowed(Wetted(bTone ? Toned(GroundBare(X, Y), X, Y) : GroundBare(X, Y), X, Y), X, Y, false);
+		if (!SnowLay) return Wetted(Gritted(bTone ? Toned(GroundBare(X, Y), X, Y) : GroundBare(X, Y), X, Y), X, Y);
+		if (!InRaster(X, Y)) return GrittySnow(Snowed(Wetted(Gritted(bTone ? Toned(GroundBare(X, Y), X, Y) : GroundBare(X, Y), X, Y), X, Y), X, Y, false), X, Y);
 		// (under snow the place read once, for the ground's colour and the snow's both: read twice, the snow cost as much
 		// as the ground under it, and the track marks ask this colour at every step of every tank)
 		const LandScape::Spot S = SpotAt(X, Y, true);
-		const Col C = Wetted(bTone ? Toned(GroundBare(X, Y, &S), X, Y) : GroundBare(X, Y, &S), X, Y);
+		const Col C = Wetted(Gritted(bTone ? Toned(GroundBare(X, Y, &S), X, Y) : GroundBare(X, Y, &S), X, Y), X, Y);
 		const LandScape::Tone T = SnowLay->Over(LandScape::Tone{ C.R, C.G, C.B }, S);
-		return Col{ T.R, T.G, T.B };
+		return GrittySnow(Col{ T.R, T.G, T.B }, X, Y);
+	}
+
+	/**
+	 * The land as weeks of war leave it (release 2, on trial: "gritty"; Brian, 23 December: "i want it to be gritty and
+	 * dark not pristine"): the grass's fresh green drained to a dead olive, more in some patches than in others; trodden
+	 * to bare mud in ragged blots, by the lanes and in the gateways most; the whole darker. Wear only, no craters, no
+	 * burns and no wrecks: those the battle makes, where something hits. The mud is each land's own soil (the bocage's
+	 * brown, the steppe's black earth, a region's own ground sodden). Its blots are 9 m and wider, or the tiles' points,
+	 * 4 m apart, can't carry them; the finer grit is the ground material's (LandBattle's LoadInks).
+	 */
+	Col Ground::Impl::Gritted(Col C, double X, double Y) const
+	{
+		if (!bGritty) return C;
+		const double Value = LumaOf(C);
+		if (Value < 1.0) return C;
+		if (C.B > 1.02 * C.R && C.B > 0.94 * C.G) return Scaled(C, 0.85); // (water: only darker)
+		const double Fine = Noise(X / 9.0, Y / 9.0, Seed ^ 0x6A18);
+		const double Blot = 0.62 * Noise(X / 26.0, Y / 26.0, Seed ^ 0x6A17) + 0.38 * Fine;
+		// (the green drained at its own value; what is no plant's keeps its hue)
+		const Col Dead = Rgb(124, 110, 78);
+		const double Green = Smooth(0.0, 0.14, (C.G - C.R) / std::max(1.0, C.G));
+		C = Mixed(C, Scaled(Dead, Value / LumaOf(Dead)), (0.14 + 0.2 * Green) * (1.0 + 0.8 * Smooth(-0.1, 0.45, Blot)));
+		double Tread = 0.5 * Smooth(0.12, 0.42, Blot);
+		// (the ways feet and wheels took across it: winding strips some 5 m wide, broken here and there)
+		const double Way = std::fabs(Noise(X / 85.0, Y / 85.0, Seed ^ 0x6A19) + 0.1 * Fine);
+		Tread = std::max(Tread, 0.6 * Smooth(0.075, 0.02, Way) * Smooth(-0.55, 0.1, Blot));
+		if (InRaster(X, Y))
+		{
+			const double Out = Bilinear(LaneD, X, Y);
+			Tread = std::max(Tread, 0.7 * Smooth(9.0, 1.0, Out + 3.5 * Fine));
+			if (OccR[Pix(X, Y)] & OcGate) Tread = std::max(Tread, 0.75);
+		}
+		const Col Mud = Rg ? Varied(C, 0.68, 0.05) : Sp ? Rgb(78, 69, 50) : Rgb(88, 77, 51);
+		C = Mixed(C, Mud, Tread);
+		// (pale fields darkened most and dark earth hardly, so the men and the tanks still stand out against it)
+		return Scaled(C, Lerp(0.91, 0.69, Smooth(75.0, 135.0, LumaOf(C))) + 0.05 * Fine);
+	}
+
+	/** Snow men and carts have been over ("gritty"): greyer all over, and trodden to dirty slush in the same blots. */
+	Col Ground::Impl::GrittySnow(Col C, double X, double Y) const
+	{
+		if (!bGritty) return C;
+		const double White = Smooth(130.0, 190.0, LumaOf(C));
+		if (White <= 0.0) return C;
+		const double Blot = 0.62 * Noise(X / 26.0, Y / 26.0, Seed ^ 0x6A17) + 0.38 * Noise(X / 9.0, Y / 9.0, Seed ^ 0x6A18);
+		double Tread = 0.4 * Smooth(0.05, 0.4, Blot);
+		if (InRaster(X, Y))
+		{
+			Tread = std::max(Tread, 0.6 * Smooth(9.0, 1.0, Bilinear(LaneD, X, Y)));
+			// (between the houses, where everyone walks: mostly slush, clean snow left in patches)
+			const uint8_t Kind = Rgn[Pix(X, Y)];
+			if (Kind == RgVillage || Kind == RgYard) Tread = std::max(Tread, 0.6 * Smooth(-0.35, 0.15, Blot));
+		}
+		return Mixed(C, Mixed(Scaled(C, 0.88), Rgb(138, 124, 102), Tread), White);
 	}
 
 	/**
@@ -5604,8 +5677,8 @@ namespace LandField
 	/** Beyond the band: the same parcels by their seeds, their crops, woods; hedges as a darkening along the parcels' edges. */
 	Col Ground::Impl::FarColour(double X, double Y) const
 	{
-		const Col C = FarBare(X, Y);
-		return SnowLay ? Snowed(C, X, Y, true) : Soaked(C); // (rain's soak as near, without its pools: Soaked)
+		const Col C = Gritted(FarBare(X, Y), X, Y);
+		return SnowLay ? GrittySnow(Snowed(C, X, Y, true), X, Y) : Soaked(C); // (rain's soak as near, without its pools: Soaked)
 	}
 
 	Col Ground::Impl::FarBare(double X, double Y) const
@@ -7236,6 +7309,7 @@ namespace LandField
 						C = Varied(C, 0.92 + 0.08 * N2, 0.0);
 					}
 					else C = GroundColour(Q.X, Q.Y);
+					if (A < Half + LaneWall + 0.01) C = Gritted(C, Q.X, Q.Y);
 					if (SnowLay && !Rg && A < Half + LaneWall + 0.01) C = bSnowLane ? LaneSnowed(C, Mid, Q.X, Q.Y, A, Half) : Snowed(C, Q.X, Q.Y, false);
 					// (rain: the lane's floor and walls soaked and pooled as the ground is, and water lying along its ruts)
 					if (RainWet > 0.0 && A < Half + LaneWall + 0.01)
@@ -7281,6 +7355,7 @@ namespace LandField
 						// (a hedge bank mostly grass and weeds over its earth: the second cut's read as bare clay)
 						C = Mixed(C, Earth, Clamp01(0.25 * Steep - 0.15 + 0.3 * N1) * (Rn.Kind == HkLaneBank ? 1.0 : 0.35));
 					}
+					if (A <= 1.0) C = Gritted(C, Q.X, Q.Y);
 					// (under snow the bank holds it on its top and gentle sides; thinner at the hedge's foot, where the hedge
 					// took the fall, and on a lane bank's steep face, the earth showing through in streaks)
 					if (SnowLay && A <= 1.0)
@@ -7310,7 +7385,7 @@ namespace LandField
 					SinceFar = 0.0;
 					Section F;
 					F.P = { S.P[0] + V3{ 0, 0, 0.15 }, (S.P[2] + S.P[3]) * 0.5 - V3{ 0, 0, 0.1 * High }, S.P[5] + V3{ 0, 0, 0.15 } };
-					F.C = { S.C[0], SnowLay ? Mixed(S.C[2], S.C[3], 0.5) : Mixed(HedgeFoot, BankGrass, 0.4), S.C[5] };
+					F.C = { S.C[0], SnowLay || bGritty ? Mixed(S.C[2], S.C[3], 0.5) : Mixed(HedgeFoot, BankGrass, 0.4), S.C[5] };
 					FarSecs.push_back(F);
 				}
 			}
@@ -8307,6 +8382,21 @@ namespace LandField
 		}
 	}
 
+	/**
+	 * A plant's or a thing's paint as grimy as the ground under it ("gritty"): grass and crops as much darker as the ground
+	 * (the sward but for its tint, which is the ground's own colour); leaves dustier but hardly darker, for the grade
+	 * already takes them close to black; houses, walls and carts weathered and stained.
+	 */
+	void Ground::Impl::GritBase(Base B, BaseMesh& M) const
+	{
+		if (B == Base::Sward) return;
+		const bool bGrass = B == Base::Haystack || (B >= Base::Haycock && B <= Base::Clut5);
+		const bool bLeaves = B <= Base::Apple || B == Base::Birch || M.bTree || M.bBoughs || M.Paint == 1;
+		const double Dark = bGrass ? 0.75 : bLeaves ? 0.95 : 0.84;
+		const double Drain = bGrass ? 0.26 : bLeaves ? 0.3 : 0.16;
+		for (Mesh* Part : { &M.Near, &M.Mid, &M.Far, &M.Cards, &M.Sprigs, &M.FarCards, &M.Crown, &M.CrownCards }) GritPaint(Part->Colours, Dark, Drain);
+	}
+
 	void Ground::Impl::MakeBases()
 	{
 		Bases.assign(static_cast<size_t>(Base::Count), BaseMesh());
@@ -9235,6 +9325,9 @@ namespace LandField
 			const char* const Roofs = Kd == 10 ? (HouseModels[K].Roof == 1 ? "Mud" : HouseModels[K].Roof == 2 ? "Two" : "Lime") : Kd == 9 ? (HouseModels[K].Roof == 1 ? "Clay" : "Logs") : Kd >= 7 ? (HouseModels[K].Roof == 1 ? "Thatch" : "Plank") : (HouseModels[K].Roof == 1 ? "Tile" : "Slate");
 			M.Name = std::string(Kinds[Kd]) + Roofs + Hurts[std::clamp(HouseModels[K].Hurt, 0, 3)] + std::to_string(K);
 		}
+		// (the land worn and dirty, on trial: every plant and thing on it as grimy as the ground under it)
+		if (bGritty)
+			for (size_t K = 0; K < Bases.size(); ++K) GritBase(static_cast<Base>(K), Bases[K]);
 		// Snow over it all: the broadleaf trees bare, snow on what faces up (a kit's middle level, which the snow does not
 		// reach, dropped: its near level is drawn to its far one).
 		if (SnowLay)
@@ -9345,6 +9438,9 @@ namespace LandField
 		MakeFeet();
 		MakeTiles();
 		MakeRing();
+		// (the field walls and a city's blocks sooty and stained: "gritty")
+		if (bGritty)
+			for (Tile& T : TileList) GritPaint(T.Built.Colours, 0.84, 0.16);
 		// (snow on the roofs and the walls' tops)
 		if (SnowLay)
 			for (Tile& T : TileList) SnowLay->Built(T.Built);
@@ -9524,6 +9620,13 @@ namespace LandField
 		return Out;
 	}
 	const std::vector<HedgeOpening>& Ground::Openings() const { return In->OpeningOut; }
+	std::vector<Deck> Ground::Decks() const
+	{
+		std::vector<Deck> Out;
+		for (const Impl::Bridge& Br : In->Bridges) Out.push_back({ Br.A.X, Br.A.Y, Br.B.X, Br.B.Y, Br.Half, Br.bBlown });
+		return Out;
+	}
+
 	std::vector<SolidBox> Ground::Solids() const
 	{
 		std::vector<SolidBox> Out;

@@ -195,10 +195,11 @@ int main(int Argc, char** Argv)
 	// (15 December 2026: both aircraft files pinned again with Tools/plane_shade.py's "shade" list baked in as the last list
 	// of each shape, and no other byte changed: air_plane_shade_test checks the lists. 22 December: B17Fine.json again with
 	// her navigator, Tools/plane_crew.py, after its near shape's last point and triangle; that tool's
-	// --check holds the rest of the file to the sha256 it had.)
+	// --check holds the rest of the file to the sha256 it had. Late on 22 December: again, her men right side out in her
+	// file and the back of a head in each of her nine helmets (AIR-SCENE.md item 119), by the same tool.)
 	Check(bOld && OldText.size() == 1635687u && Print(OldText) == 0xe1ec44f7681d6dc0ull, "B17.json the base's bytes, as pinned here (the row off reads them; changed on purpose? update the pin)",
 		std::to_string(OldText.size()) + " bytes, " + Hex(Print(OldText)));
-	Check(bFineFile && FineText.size() == 11062655u && Print(FineText) == 0x28ec94631952d7b1ull, "B17Fine.json the modeller's file as handed over (sha256 5e1f3900...d0d79b) with its shade baked in and her navigator added, as pinned here",
+	Check(bFineFile && FineText.size() == 11151490u && Print(FineText) == 0x77ca63529e11ad68ull, "B17Fine.json the modeller's file as handed over (sha256 5e1f3900...d0d79b) with her men right side out, its shade baked in, her navigator added and the backs of her men's heads, as pinned here",
 		std::to_string(FineText.size()) + " bytes, " + Hex(Print(FineText)));
 	Check(bPanels && Panels.size() == 186570u && Print(Panels) == 0x24d2774256b94f3full, "panels.json the base's bytes, as pinned here (the row off reads it alone; changed on purpose? update the pin)",
 		std::to_string(Panels.size()) + " bytes, " + Hex(Print(Panels)));

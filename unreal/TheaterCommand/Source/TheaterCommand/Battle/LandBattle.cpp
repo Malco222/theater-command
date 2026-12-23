@@ -1270,6 +1270,15 @@ void ALandBattle::LoadInks()
 		GroundInk = UMaterialInstanceDynamic::Create(LandSurface, this);
 		GroundInk->SetScalarParameterValue(TEXT("Roughness"), 0.95f);
 		GroundInk->SetScalarParameterValue(TEXT("Specular"), 0.15f);
+		// (the land worn and dirty, release 2's "gritty", under LandField's own: more of the grass worn through, to mud in
+		// place of dust, and its grain kept farther out, where the fields went smooth)
+		if (LandParts::OnTrial("gritty"))
+		{
+			GroundInk->SetScalarParameterValue(TEXT("Wear"), 1.7f);
+			GroundInk->SetScalarParameterValue(TEXT("WornMix"), 0.7f);
+			GroundInk->SetVectorParameterValue(TEXT("WornColour"), FLinearColor(0.1f, 0.078f, 0.05f));
+			GroundInk->SetScalarParameterValue(TEXT("DetailFar"), 0.55f);
+		}
 	}
 	else
 	{

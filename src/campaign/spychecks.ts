@@ -31,7 +31,7 @@ import { blocked } from './rivers';
 import { km } from './air';
 import { BUDGET } from './economy';
 import { SIGHT, corpsKnown, fogOn, identify, intelRules, note, sightOf } from './intel';
-import { falseWord, foundOut, furtherWords, ghostsOf, liesOn, reportedBy, troopsOf, usualDivs, wereWord } from './spyreport';
+import { falseWord, foundOut, furtherWords, ghostsOf, liesOn, outside, reportedBy, troopsOf, usualDivs, wereWord } from './spyreport';
 
 export interface Paper { id: string; nat: string; place: string }
 export const CHECKS = data as unknown as {
@@ -103,7 +103,7 @@ function tell(g: Game, reg: number, by: 'prisoners' | 'patrol', who: string, at:
   const fakes = ghostsOf(g, me).filter((x) => x.reg === reg);
   for (const x of fakes) {
     const there = troopsOf(g, x.nat, reg);
-    foundOut(g, x, by, `${who} ${force(there)} ${stand(there)} ${inOrAt(r)} and no more: ${furtherWords(x)} ${reportedBy(g, x)} there ${wereWord(x)} ${falseWord(g, x)}.`);
+    foundOut(g, x, by, `${who} ${force(there)} ${stand(there)} ${inOrAt(r)}${outside(g, x.nat, reg)} and no more: ${furtherWords(x)} ${reportedBy(g, x)} there ${wereWord(x)} ${falseWord(g, x)}.`);
   }
   // (Told once his month is over, in a battle he held: it is fresh news in the month he opens next.)
   const when = countsIn(g);
@@ -224,9 +224,9 @@ function patrolsMonth(g: Game): void {
       say(`The patrol ${c.name} sent ${into(r)} was caught: about ${num(PT.lost)} men are lost, and there is no report.`, false);
     } else {
       pay(c, PT.home);
-      const t = tell(g, p.reg, 'patrol', `The patrol back from ${placeName(r.name)} says`, c.name);
+      const t = tell(g, p.reg, 'patrol', `The patrol back from ${placeName(r.name)} says`, c.name), shut = outside(g, r.ctrl, p.reg);
       // (A false report found out has its own line of news, foundOut: the patrol's does not say it again.)
-      say(t.real.length ? `The patrol ${c.name} sent ${into(r)} is back: ${t.fakes.length ? 'the false report is struck off, and your map shows what really stands there' : `${force(t.real)} ${stand(t.real)} there`}.` : `The patrol ${c.name} sent ${into(r)} is back: the army there has gone.`, true);
+      say(t.real.length ? `The patrol ${c.name} sent ${into(r)} is back: ${t.fakes.length ? 'the false report is struck off, and your map shows what really stands there' : `${force(t.real)} ${stand(t.real)} there`}.` : `The patrol ${c.name} sent ${into(r)} is back: ${shut ? `no army stands there${shut}` : 'the army there has gone'}.`, true);
     }
   }
   const left = out.filter((x) => x.sent >= g.turn);

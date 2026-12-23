@@ -5,6 +5,10 @@ of them who can be seen, the B-17's navigator; the other two are made here and s
     python plane_crew.py Content/Models [--only=B17Fine]       write the men (Python with the bpy module: the shade needs it)
     python plane_crew.py --check Content/Models                change nothing; fail if a file is not what this writes
                                                                (without bpy: all but the new men's shade is checked)
+    python plane_crew.py --turn-base Content/Models            (done once, 22 December 2026) the B-17 without these men, her
+                                                               own men turned right side out and her shade taken off: bake
+                                                               that with Tools/plane_shade.py, set BASE to what
+    python plane_crew.py --base-sha Content/Models             says of it, and write the men
 
 Run after Tools/planes_fine.py and Tools/plane_shade.py, which know nothing of these men; run it twice and the file is the same.
 
@@ -23,7 +27,15 @@ Run after Tools/planes_fine.py and Tools/plane_shade.py, which know nothing of t
 - The finer B-17's finish (Content/Data/AirSkin/B17Fine-sheen.json, one gloss and metal a point): his points get what the
   same paint has on her other men and guns; `base_sha256` and `base_fnv64` are her file's again (less its shade lists).
 
-What a file is without these men is pinned by its sha256 (BASE): the file as it is is cut back to that and the men laid anew.
+- The backs of the heads (22 December 2026; Brian of a gunner seen from behind: "the gunners helmet isnt attached to this
+  head"). Every man of the modeller's is a face, a neck and a helmet that is a shell with nothing in it, and every one was
+  laid inside out. The other files are mended by Tools/planes_fine.py; this one here, with its functions. Her base's men
+  are turned right side out and the base baked anew (--turn-base, above: the bake gives every other point of hers the
+  shade it had, to the number, and her men the shade of men seen from outside, where it had been the darkest the bake
+  goes). Then, after the navigator, the back of a head is laid into each of her nine helmets (his too), their points the
+  last of all, shaded as his are and finished as her helmets are.
+
+What a file is without these men and heads is pinned by its sha256 (BASE): the file as it is is cut back to that and they are laid anew.
 """
 import hashlib
 import json
@@ -35,11 +47,13 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import planes_fine  # noqa: E402  (men_right_side_out, backs_of_heads, MODELLED)
 
-# (each file as it was before these men: its near shape's points and triangles, and the whole file's sha256)
+# (each file as it is without these men: its near shape's points and triangles, and the whole file's sha256. The B-17's
+# since 22 December 2026 with her own men right side out, BASE_INSIDE_OUT below being hers of before)
 BASE = {
-    "B17Fine": (143899, 142896, "c3898bf298b20c9e59875979f585cc2f681df50ad313de3a0c5ef788d57bb8fa"),
-    "He111Fine": (76394, 76017, "ec57b298f9b05d9561e32591d43303b393fa11dd5e7e09c317bca49b786974dd"),
+    "B17Fine": (143899, 142896, "87ad7874fd4fbe84d75267f54bfd33cd863a0a08ae2ab02ef5867bcc0b86f95a"),
+    "He111Fine": (76736, 76593, "925885c3782751fb8955235866e91d3bedb79a0200747c8f361df3f2accc557c"),
 }
 LISTS = ("paints", "blend", "soot", "wear", "part")
 UP = np.array((0.0, 0.0, 1.0))
@@ -283,7 +297,7 @@ def shade_of(D, first):
 
 
 def crewed(text, name):
-    """The file's text with its men (their shade not yet laid), and how many points it had without them."""
+    """The file's text with its men and the backs of their heads (their shade not yet laid)."""
     D = cut_back(json.loads(text), name)
     digest = hashlib.sha256(dump(D).encode()).hexdigest()
     assert digest == BASE[name][2], "%s without these men is not the file they were made for (sha256 %s)" % (name, digest)
@@ -293,7 +307,27 @@ def crewed(text, name):
         p, t = len(D["near"]["paints"]), len(D["near"]["triangles"]) // 3
         make(D).add_to(D["near"])
         said.append("%s: %d points, %d triangles" % (make.__name__.replace("_", " "), len(D["near"]["paints"]) - p, len(D["near"]["triangles"]) // 3 - t))
+    # (then the back of every head, the new men's too: the last points of all)
+    shade = D["near"].pop("shade")
+    D["near"], heads = planes_fine.backs_of_heads(D, planes_fine.MODELLED[name])
+    D["near"]["shade"] = shade
+    said.append(heads)
     return D, said
+
+
+# (the finer B-17 without these men as she was until 22 December 2026, her own men inside out: what --turn-base starts from)
+BASE_INSIDE_OUT = {"B17Fine": "c3898bf298b20c9e59875979f585cc2f681df50ad313de3a0c5ef788d57bb8fa"}
+
+
+def turn_base(text, name):
+    """The file without these men, its own men turned right side out and its shade taken off (to be baked anew)."""
+    D = cut_back(json.loads(text), name)
+    digest = hashlib.sha256(dump(D).encode()).hexdigest()
+    assert digest == BASE_INSIDE_OUT[name], "%s without these men is not the base of before (sha256 %s)" % (name, digest)
+    for lod in ("near", "far"):
+        del D[lod]["shade"]
+    D["near"], said = planes_fine.men_right_side_out(D)
+    return dump(D), said
 
 
 def fnv(data):
@@ -331,6 +365,20 @@ def main(argv):
     if len(folders) != 1 or not all(n in MEN for n in only):
         print(__doc__)
         return 2
+    if "--turn-base" in argv or "--base-sha" in argv:
+        for name in only or BASE_INSIDE_OUT:
+            path = os.path.join(folders[0], name + ".json")
+            text = open(path).read()
+            if "--base-sha" in argv:
+                D = json.loads(text)
+                print("  %s: (%d, %d, \"%s\")" % (name, len(D["near"]["paints"]), len(D["near"]["triangles"]) // 3, hashlib.sha256(dump(D).encode()).hexdigest()))
+                continue
+            text, said = turn_base(text, name)
+            with open(path + ".tmp", "w") as f:
+                f.write(text)
+            os.replace(path + ".tmp", path)
+            print("  %s: without these men, %s; her shade taken off (bake it now: Tools/plane_shade.py)" % (name, said))
+        return 0
     try:
         import bpy  # noqa: F401
         rays = True

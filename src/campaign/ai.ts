@@ -25,6 +25,7 @@ import { byHand } from './depth';
 import { NAVY, canSailTo, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, landCorps, landingOpts, landingTargets, liftLeft, navalAI, onOwnShipping, planLanding, rebase, seaPath, shipCount, shipsFor, useLift, whyNotLand } from './navy';
 import { shoreAI } from './fleets';
 import { plannedStrike } from './carriers';
+import { ordersIssued } from './captured';
 import { readinessMonth } from './readiness';
 import { shoreOpen, stopOf, stormHeldBy, unitsFree } from './history';
 import { RIVALS, afterDeclaring, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, holdsOurs, isOpen, lostOverSea, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaChance, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
@@ -1096,6 +1097,9 @@ function mainCampaign(g: Game, nat: string): void {
   const planned = phaseFor(g, nat);
   // Some phases wait on someone else's war: Germany's allies only march east if Germany does.
   const ph = planned?.ifAtWar && !atWar(g, planned.ifAtWar[0], planned.ifAtWar[1]) ? null : planned;
+  // (Captured orders, release 2, captured.ts, behind its switch: the orders the army is given this month are noted
+  // as they go out, for whoever takes one of its generals with his papers. Nothing with the switch off.)
+  ordersIssued(g, nat, ph);
   if (ph?.declare) {
     let go = true;
     if (ph.declareWhenCollapsing) {

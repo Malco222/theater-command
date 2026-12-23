@@ -6,8 +6,8 @@
 # month an enemy comes there, and the chief's list says so (the row THE ENEMY IS BESIDE <PROVINCE>).
 # Run with the release 2 ship list (its row "holdorder" turns it on), or with -TheaterHoldOrder, beside
 # -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by 878). Each step's picture is step-NNN.png.
-# Before pictures: the same file with -TheaterR2Without=holdorder: STAND THIS MONTH alone on the card, steps 004, 006
-# and 010 MISSING (no such button), which is right.
+# Before pictures: the same file with -TheaterR2Without=holdorder: STAND THIS MONTH alone on the card, steps 004, 007
+# and 013 MISSING (no such button), which is right.
 
 # 001: the table as it opens (Germany, September 1939, seed 1)
 start	GER 1939-09 seed 1
@@ -27,17 +27,23 @@ close
 # count beside NEXT ARMY one lower
 select-unit	XII Corps
 press	HOLD THIS LINE
-# 008: Esc, and the month ended: the order outlasts the month
+# 008: Esc puts the army down
 close
+# 009-010: the month ended: the order outlasts the month. A run of steps is asked as he is (only a run that takes
+# its pictures by itself is not): with armies still waiting, the first press ends nothing and says so on END THE MONTH,
+# which 009 must show, still in September 1939: "10 ARMIES WAIT" and under it "without orders. ENTER again ends the
+# month, TAB shows them." (ten, not eleven: XII Corps holds at the front and is not asked about). The second press ends the month:
+# 010 must show October 1939
 end-month
-# 010: Tab, the next army that waits. Must NOT be V Corps in the Rhineland or XII Corps on the Saar
+end-month
+# 011: Tab, the next army that waits. Must NOT be V Corps in the Rhineland or XII Corps on the Saar
 key	tab
-# 011: V Corps taken in hand again in October. Must show HOLDING THIS LINE still lit, and no STAND THIS MONTH
+# 012: V Corps taken in hand again in October. Must show HOLDING THIS LINE still lit, and no STAND THIS MONTH
 select-unit	V Corps
-# 012: the lit button pressed: the order is taken back. Must show "This month:", STAND THIS MONTH and HOLD THIS LINE
+# 013: the lit button pressed: the order is taken back. Must show "This month:", STAND THIS MONTH and HOLD THIS LINE
 # again, and the notice "The order to hold is taken back: this army waits for orders again."
 press	HOLDING THIS LINE
-# 013: the Guide's typed page. Must show, under MOVING AND ATTACKING: "STAND THIS MONTH on an army's card tells it to
+# 014-015: Esc, then the Guide's typed page. Must show, under MOVING AND ATTACKING: "STAND THIS MONTH on an army's card tells it to
 # wait where it is, and HOLD THIS LINE keeps it there in every month until you order it again."
 close
 open-page	guide

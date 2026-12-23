@@ -184,7 +184,7 @@ namespace
 
 	TAutoConsoleVariable<int32> CVarHighMap(
 		TEXT("tc.Speed.HighMap"), 0,
-		TEXT("0 draws the campaign's table the same way from every height, as before. 1, from high up: the railways are not handed to the graphics chip where their ink has faded to nothing (over 12,500), and over 14,000 the chip is no longer asked of each model whether another hides it, for on a table looked down on none does. The same picture. 2: as 1, and over 16,000 the lamp throws no shadows: from there only the pieces' poles and plates still throw one, a pixel or two long. It changes the picture that little: not on without the art director's pair. In any run, so that -TheaterTime can price it."));
+		TEXT("0 draws the campaign's table the same way from every height, as before. 1 (or more), from high up: over 16,000 the lamp throws no shadows, for from there only the pieces' poles and plates still throw one, a pixel or two long; the railways are not handed to the graphics chip where their ink has faded to nothing (over 12,500); and over 14,000 the chip is no longer asked of each model whether another hides it, for on a table looked down on none does. The hot MacBook Air on 22 December 2026, the whole-world view: 52.1 frames a second at 0, 59.7 with all three. The shadows are the whole gain: the other two by themselves gave none (that was 1 until then, and 2 was all three). In any run, so that -TheaterTime can price it."));
 
 	TAutoConsoleVariable<int32> CVarPace(
 		TEXT("tc.Speed.Pace"), 0,
@@ -347,7 +347,7 @@ namespace
 	};
 	FHighTrim HighTrims[] = {
 		{ TEXT("r.AllowOcclusionQueries"), TEXT("0"), 1, 14000.0 },
-		{ TEXT("r.ShadowQuality"), TEXT("0"), 2, 16000.0 } };
+		{ TEXT("r.ShadowQuality"), TEXT("0"), 1, 16000.0 } };
 	int32 PaceLevel = 0; // (tc.Speed.Pace: the step in force: 0 none, 1 the warm pace, 2 the hot one)
 	int32 PaceHeat = -1; // (...the heat it was last told: the Mac's own word, or tc.Speed.PaceTry's)
 	int32 PaceRelapses = 0; // (...how many times running the Mac warmed again soon after a step was lifted, to three)

@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 75668a573 2026-12-23. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 72c6ad1ea 2026-12-23. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -3621,35 +3621,13 @@
     ways: {
       _about: "Vehicles' ways (GROUND-4, GROUND-6): a tank, half-track, lorry, car or gun goes through a hedge by a gap in it (a gate, or a cut the cutters made), square through its middle, and never stands on a bank; where the river is in her way she goes round it by the rules' 25 m cells and over a bridge, lined up on it a cell before and after, and never stands in it. One left outside the ring round her block's box (where it went on without her) is carried to it only where that is dry, unless she is more than 'ringRiver' metres outside it. Looks only.",
       ringRiver: 250,
+      _deck: "Where the 3D game has laid its river and its bridges' decks (ford.ts; Brian, 23 December 2026: 'they should only go over bridges'): a vehicle's middle keeps 'bank' metres off the river's squares (the drawn water runs up to 10 m past them). A deck's run begins 'lead' metres before its bank is behind her; short of it by 'up' metres the vehicles stand in line for it in three 'files' (metres right of its middle: tanks, tanks, the rest), 'gap' metres apart; the next goes when the one before is 'go' metres along the run (less than 0: short of it), making for the point of her lane 'look' metres ahead, at 'pace' metres a second at least, however her block halts ('swing' at most till she is on its line). A deck 'two' metres and more either side of its middle has two lanes, and those at one end take both while nobody waits at the other; a narrower one has one, and while others wait at the far end each end has it 'turn' seconds at a time; at one end those who came first go first, a tank as if she had come 'tank' seconds sooner. No vehicle stands within 'aside' metres of a run's sides, or before its ends as far off as the line begins.",
+      deck: { bank: 11, lead: 8, look: 7, pace: 8, swing: 5, two: 4.2, turn: 25, tank: 10, aside: 3, up: 12, files: [7, 12.5, 18], gap: 3, go: -5 },
       _lead: "A vehicle out of line with a gap she makes for lines up on it 'lead' metres further out than its mouth (her half length and 3 m out) first. She counts a point of her way passed within 'reach' metres of it: [through a hedge, round the river].",
       lead: 8,
       reach: [2, 3],
       _leash: "A vehicle takes a gap up to 'leash' metres further out from her block's box than a man on foot does (as far as the ring round it).",
       leash: 25
-    },
-    trunks: {
-      _about: "Big trees (release 2, the switch 'bigtrees'; Brian, 22 December 2026). The 3D field hands its trunks over (LiveBattle.trunks): a drawn vehicle goes round every one thicker than she can push over, stands clear of them, and goes through one only where there is no way round. Looks only.",
-      _push: "The radius at chest height, metres, of the thickest tree a vehicle pushes over: on tracks 'tracks' (US Army FM 5-102: a medium tank single trees up to 30 cm thick) by the square root of her hull's length by width over 'size' (a Sherman's), from least to most times; on wheels 'wheels'; a gun none. The same numbers as LandTopple::PushesOver in the 3D game (tests/land-big-trees.test.ts holds the two together).",
-      tracks: 0.15,
-      size: 17,
-      least: 0.6,
-      most: 1.15,
-      wheels: 0.05,
-      _soft: "The models on wheels.",
-      soft: ["Truck", "FlakTruck", "ArmouredCar", "SdKfz222", "M8", "Jeep", "Kubelwagen", "GAZ67", "Kurogane", "Fiat508", "FieldCar", "Motorcycle", "R75", "M72", "WLA", "M20", "Alce", "Rikuo"],
-      _way: "She looks 'look' metres ahead along her way and keeps 'side' metres past her side clear; her way is found again when her place has moved 'again' metres. 'off': the most she is put off a trunk in a step, metres. 'stand': the room round her place. 'jam': one that holds her so many seconds she goes through. 'slow': the more she slows while her nose is off such a way (a power of the turn's cosine). 'ease': the share of the turn still to make she makes in a step, at the most (gentle, or she swings over her way and back). 'nose': she goes where her nose points up to so many radians off her way.",
-      look: 34,
-      side: 0.05,
-      slow: 6,
-      again: 4,
-      off: 0.25,
-      stand: 0.3,
-      jam: 2.5,
-      ease: 0.25,
-      nose: 0.5,
-      _going: "What a way costs besides its length, each metre of it: over a bank no gate or lane opens, through a house, through a trunk, close by one (none 'room' metres off it).",
-      _lane: "'lane': a tree in a lane or a gate, which goes over with the bank as she comes through.",
-      going: { bank: 3, house: 20, trunk: 12, lane: 3, near: 1.2, room: 0.9 }
     },
     hulls: {
       _about: "Hulls apart (AI-2): no tank, half-track, lorry, car or gun is drawn inside another. Each is a box its model's length by its width, metres (measured from the 3D game's own models; 'tank', 'lorry' and 'gun' where the model is not named), 'pad' more each way. A vehicle on the move steers round one standing in her way (by at most 'steer' radians), slows behind one going her way ahead of her, and halts short of one standing on her place; and after each step any two still touching are pushed apart, no one further than 'most' metres a step (a wreck never moves). Each tank's own place in her block stands at least tanks.apart metres from her mates' (the rules' wreck places, moved apart where two lie closer). Looks only.",
@@ -4003,328 +3981,6 @@
     }
   };
 
-  // ../../src/battle/land/trunks.ts
-  var SQUARE = 8;
-  var STEP = 0.75;
-  var SWING = 14;
-  var SIDE = 96;
-  var Trunks = class {
-    /** list: x, y, radius at the foot and radius at chest height of each, metres, one after another. */
-    constructor(list, w, h) {
-      /** How many stand in the field. */
-      __publicField(this, "n");
-      __publicField(this, "x");
-      __publicField(this, "y");
-      __publicField(this, "r");
-      /** How thick each is at a man's chest, 1.3 m up, its radius: what a vehicle pushes over goes by this, what it takes up at the foot by r. */
-      __publicField(this, "chest");
-      /** Gone over (Trunks.fell). */
-      __publicField(this, "down");
-      /** The thickest one's radius. */
-      __publicField(this, "most");
-      __publicField(this, "cols");
-      __publicField(this, "rows");
-      __publicField(this, "first");
-      __publicField(this, "order");
-      const N = Math.floor(list.length / 4), X = [], Y = [], R = [], H = [];
-      let most = 0;
-      for (let i = 0; i < N; i++) {
-        const x = list[4 * i], y = list[4 * i + 1], r = list[4 * i + 2], c = list[4 * i + 3];
-        if (!(x >= 0 && y >= 0 && x <= w && y <= h && r > 0 && r < 5 && c > 0)) continue;
-        X.push(x);
-        Y.push(y);
-        R.push(r);
-        H.push(c);
-        most = Math.max(most, r);
-      }
-      this.n = X.length;
-      this.most = most;
-      this.x = Float32Array.from(X);
-      this.y = Float32Array.from(Y);
-      this.r = Float32Array.from(R);
-      this.chest = Float32Array.from(H);
-      this.down = new Uint8Array(this.n);
-      this.cols = Math.max(1, Math.ceil(w / SQUARE));
-      this.rows = Math.max(1, Math.ceil(h / SQUARE));
-      const at = (i) => Math.min(this.rows - 1, Math.floor(this.y[i] / SQUARE)) * this.cols + Math.min(this.cols - 1, Math.floor(this.x[i] / SQUARE));
-      this.first = new Uint32Array(this.cols * this.rows + 1);
-      this.order = new Uint32Array(this.n);
-      for (let i = 0; i < this.n; i++) this.first[at(i) + 1]++;
-      for (let k = 0; k < this.cols * this.rows; k++) this.first[k + 1] += this.first[k];
-      const fill = this.first.slice();
-      for (let i = 0; i < this.n; i++) this.order[fill[at(i)]++] = i;
-    }
-    /** Every standing trunk thicker than lim whose middle lies in a box, till each says stop (true). */
-    within(x0, y0, x1, y1, lim, each) {
-      const c0 = Math.max(0, Math.floor(x0 / SQUARE)), c1 = Math.min(this.cols - 1, Math.floor(x1 / SQUARE));
-      const r0 = Math.max(0, Math.floor(y0 / SQUARE)), r13 = Math.min(this.rows - 1, Math.floor(y1 / SQUARE));
-      for (let r = r0; r <= r13; r++) for (let k = this.first[r * this.cols + c0], e = this.first[r * this.cols + c1 + 1]; k < e; k++) {
-        const i = this.order[k];
-        if (this.down[i] || this.chest[i] <= lim || this.x[i] < x0 || this.x[i] > x1 || this.y[i] < y0 || this.y[i] > y1) continue;
-        if (each(i)) return;
-      }
-    }
-    /** Whether a run from (x0, y0) to (x1, y1), 'half' metres either side of it, is clear of trunks thicker than lim (but those she goes through: thru). */
-    leg(x0, y0, x1, y1, half, lim, thru) {
-      const dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy, pad = half + this.most;
-      let clear = true;
-      this.within(Math.min(x0, x1) - pad, Math.min(y0, y1) - pad, Math.max(x0, x1) + pad, Math.max(y0, y1) + pad, lim, (i) => {
-        const px = this.x[i] - x0, py = this.y[i] - y0, k = l2 > 0 ? Math.max(0, Math.min(1, (px * dx + py * dy) / l2)) : 0;
-        const ex = px - k * dx, ey = py - k * dy, room = half + this.r[i];
-        if (ex * ex + ey * ey >= room * room || k === 0 && px * dx + py * dy <= 0 || thru?.has(i)) return false;
-        clear = false;
-        return true;
-      });
-      return clear;
-    }
-    /** A point brought clear of the trunks thicker than lim by 'room' metres: a place she can stand. */
-    clear(x, y, room, lim) {
-      for (let pass = 0; pass < 8; pass++) {
-        let worst = 0.01, wx = 0, wy = 0;
-        const pad = room + this.most;
-        this.within(x - pad, y - pad, x + pad, y + pad, lim, (i) => {
-          const dx = x - this.x[i], dy = y - this.y[i], d = Math.hypot(dx, dy), in1 = room + this.r[i] - d;
-          if (in1 > worst) {
-            worst = in1;
-            const k = d > 1e-6 ? in1 / d : 0;
-            wx = d > 1e-6 ? dx * k : in1;
-            wy = d > 1e-6 ? dy * k : 0;
-          }
-        });
-        if (!wx && !wy) break;
-        x += wx * 1.02;
-        y += wy * 1.02;
-      }
-      return [x, y];
-    }
-    /**
-     * How far a hull (its middle, the way it points, half its length and width) is to go so as to touch no trunk thicker
-     * than lim: out of the one it is deepest in, by the least way, and again; at most 'most' metres. Null where it touches
-     * none.
-     */
-    off(x, y, face, hl, hw, lim, most, thru) {
-      const fx = Math.sin(face), fy = Math.cos(face), R = Math.hypot(hl, hw) + this.most;
-      let sx = 0, sy = 0, any = false;
-      for (let pass = 0; pass < 4; pass++) {
-        let worst = 5e-3, mx = 0, my = 0;
-        this.within(x + sx - R, y + sy - R, x + sx + R, y + sy + R, lim, (i) => {
-          if (thru?.has(i)) return;
-          const dx = this.x[i] - x - sx, dy = this.y[i] - y - sy, along = dx * fx + dy * fy, across = dx * fy - dy * fx;
-          const al = Math.abs(along), ac = Math.abs(across), r = this.r[i];
-          if (al >= hl + r || ac >= hw + r) return;
-          let depth, ax, ay;
-          if (al <= hl && ac <= hw) {
-            if (hw - ac <= hl - al) {
-              depth = hw - ac + r;
-              ax = 0;
-              ay = across < 0 ? 1 : -1;
-            } else {
-              depth = hl - al + r;
-              ax = along < 0 ? 1 : -1;
-              ay = 0;
-            }
-          } else {
-            const ex = Math.max(0, al - hl), ey = Math.max(0, ac - hw), e = Math.hypot(ex, ey);
-            depth = r - e;
-            if (depth <= 0) return;
-            ax = (along < 0 ? 1 : -1) * (ex / e);
-            ay = (across < 0 ? 1 : -1) * (ey / e);
-          }
-          if (depth > worst) {
-            worst = depth;
-            mx = (ax * fx + ay * fy) * depth;
-            my = (ax * fy - ay * fx) * depth;
-          }
-        });
-        if (!mx && !my) break;
-        any = true;
-        sx += mx;
-        sy += my;
-      }
-      if (!any) return null;
-      const d = Math.hypot(sx, sy), k = d > most ? most / d : 1;
-      return [sx * k, sy * k];
-    }
-    /**
-     * What goes over under a hull on the move, as the 3D game sees it (LandTopple's Meet): each trunk she can push over as
-     * she touches it, so that a lorry behind a tank does not go round a tree that lies flat; and, there being no way round
-     * it, each thicker than lim that she has driven well into (FELLS). Called once she has been put off the rest.
-     */
-    fell(x, y, face, hl, hw, lim) {
-      const fx = Math.sin(face), fy = Math.cos(face), R = Math.hypot(hl, hw) + this.most;
-      this.within(x - R, y - R, x + R, y + R, 0, (i) => {
-        const dx = this.x[i] - x, dy = this.y[i] - y, ex = Math.abs(dx * fx + dy * fy) - hl, ey = Math.abs(dx * fy - dy * fx) - hw;
-        const into = this.r[i] - (ex > 0 || ey > 0 ? Math.hypot(Math.max(0, ex), Math.max(0, ey)) : Math.max(ex, ey));
-        if (into >= (this.chest[i] <= lim ? 0 : Math.max(FELLS.least, FELLS.share * this.r[i]))) this.down[i] = 1;
-      });
-    }
-    /** Every trunk thicker than lim that touches a hull is in nobody's way from now on (one held by them drives through). */
-    give(x, y, face, hl, hw, lim) {
-      const fx = Math.sin(face), fy = Math.cos(face), R = Math.hypot(hl, hw) + this.most;
-      this.within(x - R, y - R, x + R, y + R, lim, (i) => {
-        const dx = this.x[i] - x, dy = this.y[i] - y;
-        if (Math.abs(dx * fx + dy * fy) < hl + this.r[i] && Math.abs(dx * fy - dy * fx) < hw + this.r[i]) this.down[i] = 1;
-      });
-    }
-    /** Every standing trunk thicker than lim within R metres of a point. */
-    about(x, y, R, lim) {
-      const out = /* @__PURE__ */ new Set();
-      this.within(x - R, y - R, x + R, y + R, lim, (i) => {
-        if (Math.hypot(this.x[i] - x, this.y[i] - y) < R) out.add(i);
-      });
-      return out;
-    }
-    /**
-     * A way from (x0, y0) to (x1, y1) for a hull 'half' metres either side of its middle, round the trunks thicker than
-     * lim: over squares of STEP metres, the least of its length and what it crosses (go), then pulled straight wherever a
-     * straight run is no dearer. Its points after the first, and the trunks it has to go through where no way leads round.
-     * Undefined where the river shuts her in.
-     */
-    way(x0, y0, x1, y1, half, lim, go, ground, lane) {
-      const X0 = Math.min(x0, x1) - SWING, Y0 = Math.min(y0, y1) - SWING;
-      const C = Math.min(SIDE, Math.ceil((Math.abs(x1 - x0) + 2 * SWING) / STEP) + 1), R = Math.min(SIDE, Math.ceil((Math.abs(y1 - y0) + 2 * SWING) / STEP) + 1), N = C * R;
-      const cost = new Float32Array(N).fill(go.room), span2 = half + go.room, soft = lane ? new Uint8Array(N) : null;
-      this.within(X0 - span2 - this.most, Y0 - span2 - this.most, X0 + C * STEP + span2 + this.most, Y0 + R * STEP + span2 + this.most, lim, (i) => {
-        const x = this.x[i], y = this.y[i], r = this.r[i], reach = r + span2, falls = lane?.(i) === true;
-        const c0 = Math.max(0, Math.ceil((x - reach - X0) / STEP)), c1 = Math.min(C - 1, Math.floor((x + reach - X0) / STEP));
-        const r0 = Math.max(0, Math.ceil((y - reach - Y0) / STEP)), r13 = Math.min(R - 1, Math.floor((y + reach - Y0) / STEP));
-        for (let q = r0; q <= r13; q++) for (let c = c0; c <= c1; c++) {
-          const d = Math.hypot(X0 + c * STEP - x, Y0 + q * STEP - y) - r - half, k2 = q * C + c;
-          if (falls) {
-            if (d < HARD && soft) soft[k2] = 1;
-          } else if (d < cost[k2]) cost[k2] = d;
-        }
-      });
-      const known = new Uint8Array(N);
-      const dear = (k2) => {
-        if (known[k2]) return cost[k2];
-        known[k2] = 1;
-        const d = cost[k2];
-        let v = d < HARD ? go.trunk : soft?.[k2] ? go.lane ?? 0 : d < go.room ? go.near * (go.room - d) / go.room : 0;
-        const g2 = ground?.(X0 + k2 % C * STEP, Y0 + Math.floor(k2 / C) * STEP);
-        if (g2 === "river") v = Infinity;
-        else if (g2 === "house") v = Math.max(v, go.house);
-        else if (g2 === "bank") v += go.bank;
-        cost[k2] = 1 + v;
-        return cost[k2];
-      };
-      const at = (x, y) => Math.max(0, Math.min(R - 1, Math.round((y - Y0) / STEP))) * C + Math.max(0, Math.min(C - 1, Math.round((x - X0) / STEP)));
-      const s = at(x0, y0), g = at(x1, y1);
-      if (s === g) return { pts: [[x1, y1]], thru: /* @__PURE__ */ new Set() };
-      if (dear(s) === Infinity) cost[s] = 1;
-      const gs = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), shut = new Uint8Array(N), gc = g % C, gr = (g - gc) / C;
-      const h = (i) => {
-        const c = i % C, dx = Math.abs(c - gc), dy = Math.abs((i - c) / C - gr);
-        return STEP * (Math.max(dx, dy) + 0.4142 * Math.min(dx, dy));
-      };
-      const hi = [], hv = [];
-      const push = (i, v) => {
-        let k2 = hi.length;
-        hi.push(i);
-        hv.push(v);
-        while (k2 > 0) {
-          const p = k2 - 1 >> 1;
-          if (hv[p] <= v) break;
-          hi[k2] = hi[p];
-          hv[k2] = hv[p];
-          k2 = p;
-        }
-        hi[k2] = i;
-        hv[k2] = v;
-      };
-      const pop = () => {
-        const top = hi[0], li = hi.pop(), lv = hv.pop();
-        if (hi.length) {
-          let k2 = 0;
-          for (; ; ) {
-            const a = 2 * k2 + 1, b = a + 1;
-            let c = k2, cv = lv;
-            if (a < hi.length && hv[a] < cv) {
-              c = a;
-              cv = hv[a];
-            }
-            if (b < hi.length && hv[b] < cv) c = b;
-            if (c === k2) break;
-            hi[k2] = hi[c];
-            hv[k2] = hv[c];
-            k2 = c;
-          }
-          hi[k2] = li;
-          hv[k2] = lv;
-        }
-        return top;
-      };
-      gs[s] = 0;
-      push(s, h(s));
-      while (hi.length) {
-        const i = pop();
-        if (shut[i]) continue;
-        shut[i] = 1;
-        if (i === g) break;
-        const c = i % C, r = (i - c) / C;
-        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
-          const cc = c + a, rr = r + b;
-          if (!a && !b || cc < 0 || rr < 0 || cc >= C || rr >= R) continue;
-          const j = rr * C + cc;
-          if (shut[j] || dear(j) === Infinity) continue;
-          const v = gs[i] + STEP * (a && b ? 1.4142 : 1) * 0.5 * (cost[i] + cost[j]);
-          if (v < gs[j]) {
-            gs[j] = v;
-            from[j] = i;
-            push(j, v + h(j));
-          }
-        }
-      }
-      if (!shut[g]) return void 0;
-      const cells = [g];
-      for (let i = g; i !== s; ) {
-        i = from[i];
-        cells.push(i);
-      }
-      cells.reverse();
-      const X = (i) => X0 + i % C * STEP, Y = (i) => Y0 + Math.floor(i / C) * STEP;
-      const run = (ax, ay, bx, by2) => {
-        const d = Math.hypot(bx - ax, by2 - ay), n = Math.max(1, Math.ceil(d / (STEP * 0.75)));
-        let sum = 0;
-        for (let k2 = 0; k2 <= n; k2++) {
-          const v = dear(at(ax + (bx - ax) * k2 / n, ay + (by2 - ay) * k2 / n));
-          sum += k2 && k2 < n ? v : v / 2;
-        }
-        return sum / n * d;
-      };
-      const pts = [];
-      let P = [x0, y0], k = 0;
-      const last = cells.length - 1;
-      while (k < last) {
-        let j = k + 1;
-        for (let q = last; q > k + 1; q = q - k > 8 ? q - 3 : q - 1) {
-          const tx = q === last ? x1 : X(cells[q]), ty = q === last ? y1 : Y(cells[q]);
-          if (run(P[0], P[1], tx, ty) <= gs[cells[q]] - gs[cells[k]] + 0.35) {
-            j = q;
-            break;
-          }
-        }
-        P = j === last ? [x1, y1] : [X(cells[j]), Y(cells[j])];
-        pts.push(P);
-        k = j;
-      }
-      const thru = /* @__PURE__ */ new Set();
-      let A = [x0, y0];
-      for (const B of pts) {
-        const dx = B[0] - A[0], dy = B[1] - A[1], l2 = dx * dx + dy * dy || 1, pad = half + this.most;
-        this.within(Math.min(A[0], B[0]) - pad, Math.min(A[1], B[1]) - pad, Math.max(A[0], B[0]) + pad, Math.max(A[1], B[1]) + pad, lim, (i) => {
-          const px = this.x[i] - A[0], py = this.y[i] - A[1], t = Math.max(0, Math.min(1, (px * dx + py * dy) / l2));
-          if (Math.hypot(px - t * dx, py - t * dy) < half + this.r[i] - THRU) thru.add(i);
-        });
-        A = B;
-      }
-      return { pts, thru };
-    }
-  };
-  var HARD = 0.08;
-  var THRU = 0.12;
-  var FELLS = { share: 0.6, least: 0.25 };
-
   // ../../src/battle/land/tactics.ts
   var BOOK = drill_default.book;
   function schoolOf(nat) {
@@ -4421,6 +4077,285 @@
     }
   }
 
+  // ../../src/battle/land/ford.ts
+  var FINE = 2.5;
+  var wetGround = (g) => g === "water" || g === "blown" || g === "bridge";
+  var Ford = class _Ford {
+    constructor(f, decks, n) {
+      __publicField(this, "runs", []);
+      __publicField(this, "f");
+      __publicField(this, "n");
+      __publicField(this, "cols");
+      __publicField(this, "rows");
+      __publicField(this, "near");
+      this.f = f;
+      this.n = n;
+      this.cols = Math.ceil(f.w / FINE);
+      this.rows = Math.ceil(f.h / FINE);
+      this.near = new Uint8Array(this.cols * this.rows);
+      const cs = f.cell, M = n.bank;
+      for (let r = 0; r < f.rows; r++) for (let c = 0; c < f.cols; c++) {
+        if (!wetGround(GROUNDS[f.ground[r * f.cols + c]])) continue;
+        const x0 = c * cs, x1 = x0 + cs, y0 = r * cs, y1 = y0 + cs;
+        for (let j = Math.max(0, Math.floor((y0 - M) / FINE)); j < Math.min(this.rows, Math.ceil((y1 + M) / FINE)); j++)
+          for (let i = Math.max(0, Math.floor((x0 - M) / FINE)); i < Math.min(this.cols, Math.ceil((x1 + M) / FINE)); i++) {
+            const x = (i + 0.5) * FINE, y = (j + 0.5) * FINE;
+            if (Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1)) < M) this.near[j * this.cols + i] = 1;
+          }
+      }
+      for (const d of decks) {
+        if (d.blown) continue;
+        const l = Math.hypot(d.bx - d.ax, d.by - d.ay), ux = (d.bx - d.ax) / l, uy = (d.by - d.ay) / l;
+        const out = (x2, y2, s) => {
+          let e = 0;
+          while (e < 60 && this.wet(x2 + ux * s * e, y2 + uy * s * e)) e++;
+          return e < 60 ? e + n.lead : -1;
+        };
+        const e0 = out(d.ax, d.ay, -1), e1 = out(d.bx, d.by, 1);
+        if (e0 < 0 || e1 < 0) continue;
+        const x = d.ax - ux * e0, y = d.ay - uy * e0, len = l + e0 + e1;
+        const run = { x, y, ux, uy, len, half: d.half, cell: [-1, -1] };
+        run.cell = [this.dryCell(x, y), this.dryCell(x + ux * len, y + uy * len)];
+        if (run.cell[0] >= 0 && run.cell[1] >= 0) this.runs.push(run);
+      }
+    }
+    /** Undefined where the field has no river, or no deck stands over it (the drill then keeps to the squares, as before). */
+    static of(f, decks, n) {
+      const ok2 = (Array.isArray(decks) ? decks : []).filter((d) => d && typeof d === "object" && [d.ax, d.ay, d.bx, d.by, d.half].every((v) => typeof v === "number" && Number.isFinite(v)) && d.half > 0 && Math.hypot(d.bx - d.ax, d.by - d.ay) > 1);
+      if (!ok2.length || !f.ground.some((g) => wetGround(GROUNDS[g]))) return void 0;
+      return new _Ford(f, ok2, n);
+    }
+    /** Whether a point is in the river or within 'bank' metres of its squares: where no vehicle goes but over a deck. */
+    wet(x, y) {
+      if (x < 0 || y < 0 || x >= this.f.w || y >= this.f.h) return false;
+      return this.near[Math.floor(y / FINE) * this.cols + Math.floor(x / FINE)] === 1;
+    }
+    /** How far along deck k's run a point is, going dir, and how far to the right of its middle. */
+    along(k, dir, x, y) {
+      const R = this.runs[k], dx = x - R.x, dy = y - R.y, s = dx * R.ux + dy * R.uy, v = dx * R.uy - dy * R.ux;
+      return dir > 0 ? [s, v] : [R.len - s, -v];
+    }
+    /** The point s metres along deck k's run, going dir, v to the right of its middle. */
+    at(k, dir, s, v = 0) {
+      const R = this.runs[k], q = dir > 0 ? s : R.len - s, w = dir > 0 ? v : -v;
+      return [R.x + R.ux * q + R.uy * w, R.y + R.uy * q - R.ux * w];
+    }
+    /** Whether a point lies on a deck's run (its deck and the way onto it), 'pad' metres wider each side. */
+    onRun(x, y, pad = 0, ends = pad) {
+      for (const R of this.runs) {
+        const dx = x - R.x, dy = y - R.y, s = dx * R.ux + dy * R.uy;
+        if (s > -ends && s < R.len + ends && Math.abs(dx * R.uy - dy * R.ux) < R.half + pad) return true;
+      }
+      return false;
+    }
+    /** Where no vehicle may stand: the river, its edge, and the bridges and the ways onto them. */
+    bars(x, y) {
+      return this.wet(x, y) || this.onRun(x, y, this.n.aside, this.n.up);
+    }
+    /** Whether the straight way between two points keeps out of the river (a deck counts as the river here: she takes it by its run). */
+    clear(x0, y0, x1, y1) {
+      const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 4));
+      for (let i = 0; i <= n; i++) if (this.wet(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n)) return false;
+      return true;
+    }
+    /** The nearest place to a point where a vehicle may stand (bars), or merely be out of the water; within 90 m. */
+    dry(x, y, stand = true) {
+      const bad = stand ? (a, b) => this.bars(a, b) : (a, b) => this.wet(a, b);
+      for (let r = 2; r <= 90; r += 2) {
+        const n = Math.max(12, Math.ceil(r));
+        for (let i = 0; i < n; i++) {
+          const a = i * 2 * Math.PI / n, px = x + Math.sin(a) * r, py = y + Math.cos(a) * r;
+          if (px >= 1 && py >= 1 && px <= this.f.w - 1 && py <= this.f.h - 1 && !bad(px, py)) return [px, py];
+        }
+      }
+      return void 0;
+    }
+    /** Where a vehicle drives to for a place in the river: the nearest where she may stand, and up to 3 m further from the water, for she stops a little past it as often as short of it. */
+    shore(x, y) {
+      const to = this.dry(x, y);
+      if (!to) return void 0;
+      const d = Math.hypot(to[0] - x, to[1] - y);
+      for (let e = 3; e > 0; e--) {
+        const px = to[0] + (to[0] - x) / d * e, py = to[1] + (to[1] - y) / d * e;
+        if (px >= 1 && py >= 1 && px <= this.f.w - 1 && py <= this.f.h - 1 && !this.bars(px, py)) return [px, py];
+      }
+      return to;
+    }
+    /** The rules' square at a point, or the nearest that is not the river's; -1 for none within three. */
+    dryCell(x, y) {
+      const f = this.f, C = f.cols, R = f.rows;
+      const c0 = Math.min(C - 1, Math.max(0, Math.floor(x / f.cell))), r0 = Math.min(R - 1, Math.max(0, Math.floor(y / f.cell)));
+      let best = -1, bd = Infinity;
+      for (let k = 0; k <= 3 && best < 0; k++) for (let a = -k; a <= k; a++) for (let b = -k; b <= k; b++) {
+        const c = c0 + a, r = r0 + b;
+        if (Math.max(Math.abs(a), Math.abs(b)) !== k || c < 0 || r < 0 || c >= C || r >= R || wetGround(GROUNDS[f.ground[r * C + c]])) continue;
+        const e = Math.hypot((c + 0.5) * f.cell - x, (r + 0.5) * f.cell - y);
+        if (e < bd) {
+          bd = e;
+          best = r * C + c;
+        }
+      }
+      return best;
+    }
+    /** The way over the squares from one to another, dry all along but where a run carries it from one bank to the other. */
+    squares(s, g) {
+      const f = this.f, C = f.cols, R = f.rows, N = C * R;
+      const dry = (i) => !wetGround(GROUNDS[f.ground[i]]);
+      const gs = new Float64Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), shut = new Uint8Array(N);
+      const gc = g % C, gr = (g - gc) / C;
+      const span2 = (i, j) => {
+        const a = Math.abs(i % C - j % C), b = Math.abs(Math.floor(i / C) - Math.floor(j / C));
+        return Math.max(a, b) + 0.4142 * Math.min(a, b);
+      };
+      const h = (i) => {
+        const c = i % C, dx = Math.abs(c - gc), dy = Math.abs((i - c) / C - gr);
+        return Math.max(dx, dy) + 0.4142 * Math.min(dx, dy);
+      };
+      const hi = [], hv = [];
+      const push = (i, v) => {
+        let k = hi.length;
+        hi.push(i);
+        hv.push(v);
+        while (k > 0) {
+          const p = k - 1 >> 1;
+          if (hv[p] <= v) break;
+          hi[k] = hi[p];
+          hv[k] = hv[p];
+          k = p;
+        }
+        hi[k] = i;
+        hv[k] = v;
+      };
+      const pop = () => {
+        const top = hi[0], li = hi.pop(), lv = hv.pop();
+        if (hi.length) {
+          let k = 0;
+          for (; ; ) {
+            const a = 2 * k + 1, b = a + 1;
+            let c = k, cv = lv;
+            if (a < hi.length && hv[a] < cv) {
+              c = a;
+              cv = hv[a];
+            }
+            if (b < hi.length && hv[b] < cv) c = b;
+            if (c === k) break;
+            hi[k] = hi[c];
+            hv[k] = hv[c];
+            k = c;
+          }
+          hi[k] = li;
+          hv[k] = lv;
+        }
+        return top;
+      };
+      const reach = (i, j, cost) => {
+        const v = gs[i] + cost;
+        if (v < gs[j]) {
+          gs[j] = v;
+          from[j] = i;
+          push(j, v + h(j));
+        }
+      };
+      gs[s] = 0;
+      push(s, h(s));
+      while (hi.length) {
+        const i = pop();
+        if (shut[i]) continue;
+        shut[i] = 1;
+        if (i === g) break;
+        const c = i % C, r = (i - c) / C;
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+          const cc = c + a, rr = r + b;
+          if (!a && !b || cc < 0 || rr < 0 || cc >= C || rr >= R) continue;
+          const j = rr * C + cc;
+          if (shut[j] || !dry(j) || a && b && (!dry(r * C + cc) || !dry(rr * C + c))) continue;
+          reach(i, j, a && b ? 1.4142 : 1);
+        }
+        for (const q of this.runs) for (const e of [0, 1]) if (q.cell[e] === i && !shut[q.cell[1 - e]]) reach(i, q.cell[1 - e], Math.max(q.len / f.cell, span2(i, q.cell[1 - e])));
+      }
+      if (!shut[g]) return void 0;
+      const out = [g];
+      for (let i = g; i !== s; ) {
+        i = from[i];
+        out.push(i);
+      }
+      return out.reverse();
+    }
+    /**
+     * A vehicle's way from (x, y) to (tx, ty) where the straight way runs into the river: her next few points, a deck's
+     * run among them where the place lies over the water (the whole way is found again as she goes). Undefined where she may
+     * go straight, or where nothing leads there. The squares' way is kept in 'was' while her place keeps to its square.
+     */
+    way(x, y, tx, ty, was) {
+      if (this.clear(x, y, tx, ty)) return { kept: was };
+      const f = this.f, C = f.cols, cs = f.cell, s = this.dryCell(x, y), g = this.dryCell(tx, ty);
+      if (s < 0 || g < 0) return { kept: was };
+      let cells;
+      if (was && was.g === g) {
+        if (!was.cells) {
+          if (was.s === s) return { kept: was };
+        } else {
+          const k = was.cells.indexOf(s);
+          if (k >= 0) cells = was.cells.slice(k);
+        }
+      }
+      let kept = was;
+      if (!cells) {
+        cells = s === g ? [s] : this.squares(s, g);
+        kept = { g, s, cells };
+      }
+      if (!cells) return { kept };
+      const mid = (i) => [(i % C + 0.5) * cs, (Math.floor(i / C) + 0.5) * cs];
+      const legs = [], last = cells.length - 1;
+      const over = (q2) => {
+        if (q2 >= last) return void 0;
+        const a = cells[q2], b = cells[q2 + 1];
+        if (Math.max(Math.abs(a % C - b % C), Math.abs(Math.floor(a / C) - Math.floor(b / C))) <= 1 && this.clear(...mid(a), ...mid(b))) return void 0;
+        for (let k = 0; k < this.runs.length; k++) for (const e of [0, 1]) if (this.runs[k].cell[e] === a && this.runs[k].cell[1 - e] === b) return [k, e === 0 ? 1 : -1];
+        return void 0;
+      };
+      let [px, py] = [x, y], q = 0;
+      while (legs.length < 6) {
+        let to = q, run = over(q);
+        while (!run && to < last && to < q + 14) run = over(++to);
+        const end = run ? this.at(run[0], run[1], 0) : to === last ? [tx, ty] : void 0;
+        if (end && this.clear(px, py, end[0], end[1])) {
+          if (!run) break;
+          legs.push({ x: end[0], y: end[1] });
+          [px, py] = this.at(run[0], run[1], this.runs[run[0]].len);
+          legs.push({ x: px, y: py, k: run[0], dir: run[1] });
+          q = to + 1;
+          continue;
+        }
+        let j = -1;
+        for (let i = q; i <= to; i++) {
+          const [ax, ay] = mid(cells[i]);
+          if (this.clear(px, py, ax, ay)) {
+            if (Math.hypot(ax - px, ay - py) > 1) j = i;
+          } else if (j >= 0) break;
+        }
+        if (j < 0) {
+          if (q >= to) {
+            if (run) {
+              legs.push({ x: end[0], y: end[1] });
+              [px, py] = this.at(run[0], run[1], this.runs[run[0]].len);
+              legs.push({ x: px, y: py, k: run[0], dir: run[1] });
+              q = to + 1;
+              continue;
+            }
+            break;
+          }
+          j = q + 1;
+        }
+        [px, py] = mid(cells[j]);
+        legs.push({ x: px, y: py });
+        if (j === last) break;
+        q = j;
+      }
+      return { legs: legs.length ? legs : void 0, kept };
+    }
+  };
+
   // ../../src/battle/land/nearer.ts
   var UNDER = 1 - 1e-9;
   var OVER = 1 + 1e-9;
@@ -4454,11 +4389,17 @@
     shots: void 0,
     cyc: void 0,
     via: void 0,
-    wind: void 0,
-    jam: void 0,
     viaFor: void 0,
     viaAt: void 0,
     wayDry: void 0,
+    deck: void 0,
+    legs: void 0,
+    lined: void 0,
+    late: void 0,
+    shore: void 0,
+    gapFor: void 0,
+    gapAt: void 0,
+    lvTo: void 0,
     aim: void 0,
     shot: void 0,
     fell: void 0,
@@ -4679,10 +4620,6 @@
       /** The 3D field's houses and stone walls (solidsOn), filed by BOX_CELL square: the drawn men keep clear of them. */
       __publicField(this, "boxes", []);
       __publicField(this, "boxAt", /* @__PURE__ */ new Map());
-      /** The 3D field's tree trunks (trunksOn; none: the vehicles drive as they always did). */
-      __publicField(this, "trunks", null);
-      /** The thickest trunk each vehicle pushes over (its radius): pushes. */
-      __publicField(this, "pushOf", /* @__PURE__ */ new Map());
       /** Shells in flight (HITS-5): [x, y, when it lands]; men near it duck as it bursts. */
       __publicField(this, "bursts", []);
       /** Where each wreck lies as drawn (the rules' wreck id to where her tank fell): she burns where she stood. */
@@ -4698,6 +4635,14 @@
       /** Vehicles' ways (GROUND-4, GROUND-6): the hedge lines by cell, and whether the field has a river. */
       __publicField(this, "banks", null);
       __publicField(this, "wetField");
+      /** The river and its bridges' decks as the 3D game drew them (decksOn); undefined: the rules' squares, as before. */
+      __publicField(this, "ford");
+      /** Those in line for each deck (deck k from its first end 2k, from its other 2k + 1); its lanes, one along the middle
+       * or two side by side: how far right of the middle (going from the first end), and either way how many are in it and
+       * how far along the last of them is; and which way a deck of one lane was last given to, and since when. */
+      __publicField(this, "crossings", []);
+      __publicField(this, "lanes", []);
+      __publicField(this, "turnsAt", []);
       __publicField(this, "seed");
       __publicField(this, "settled", false);
       /**
@@ -5391,7 +5336,6 @@
         v.slotAt = s;
         v.pose = "parked";
       });
-      if (this.trunks) this.clearTrunks(sq);
       if (u.kind === "mot") {
         if (sq.phase === "hold" || sq.phase === "startline" || sq.phase === "fight" || sq.phase === "pinned" || !sq.veh.length) {
           sq.down = true;
@@ -5416,6 +5360,7 @@
         }
       }
       this.clearAll(sq);
+      this.dryAll(sq);
     }
     // ---- Each step ----------------------------------------------------------------------------------------------------
     step() {
@@ -5432,6 +5377,7 @@
       while (old < this.shots.length && this.shots[old].t < t - DR.rounds.keep) old++;
       if (old) this.shots.splice(0, old);
       this.hullGrid = this.hullsNow();
+      if (this.ford) this.deckBook();
       this.footGrid = b.escort && this.hullGrid ? this.footNow() : null;
       for (let i = this.bursts.length - 1; i >= 0; i--) if (this.bursts[i][2] <= t + 1e-6) {
         const [x, y] = this.bursts[i];
@@ -5733,11 +5679,8 @@
         }
       } else {
         const gun = veh && m.role === "lorry" ? this.toFetch(sq, m) : void 0;
-        let want = gun ? bearing2(m.x, m.y, gun.x, gun.y) : (m.lvDir > 0 ? 0 : Math.PI) + m.lvA;
-        if (veh && this.trunks) {
-          const far = gun ? Math.hypot(gun.x - m.x, gun.y - m.y) : DR.trunks.look, p = this.wind(sq, m, [m.x + Math.sin(want) * far, m.y + Math.cos(want) * far]);
-          if (p) want = bearing2(m.x, m.y, p[0], p[1]);
-        }
+        const river = veh && this.ford ? this.leaveVia(sq, m, gun) : null;
+        const want = river ? bearing2(m.x, m.y, river[0], river[1]) : gun ? bearing2(m.x, m.y, gun.x, gun.y) : (m.lvDir > 0 ? 0 : Math.PI) + m.lvA;
         const rate = (m.role === "tank" ? TURN.tank : veh ? TURN.wheels : m.pose === "ride" ? TURN.ride : TURN.foot) * DT;
         m.face = turnTo(m.face, want, rate);
         const go = t >= m.lvGo;
@@ -5746,15 +5689,24 @@
           m.v = m.lvV;
         }
         if (go || MOVING.has(m.pose) && m.v > 0) {
-          const c = Math.cos(wrap(want - m.face)), s = m.v * DT * Math.max(c, 0.15);
+          if (m.deck) m.v = Math.max(m.v, DR.ways.deck.pace);
+          const c = Math.cos(wrap(want - m.face)), s = river && Math.hypot(river[0] - m.x, river[1] - m.y) < 0.05 ? 0 : m.v * DT * Math.max(c, 0.15);
           m.x = clamp2(m.x + Math.sin(m.face) * s, 1, f.w - 1);
           m.y += Math.cos(m.face) * s;
         } else m.v = 0;
       }
-      if (veh && this.trunks) this.offTrunks(sq, m, x0, y0);
       m.spot = [m.x, m.y];
       m.slotAt = [m.x, m.y];
       m.went = Math.hypot(m.x - x0, m.y - y0) / DT;
+    }
+    /** A leaving vehicle's next point where the river lies between her and her edge (or the gun she goes to fetch): fordVia. */
+    leaveVia(sq, m, gun) {
+      const f = this.b.field;
+      if (!m.lvTo) {
+        const y = m.lvDir > 0 ? f.h - 2 : 2;
+        m.lvTo = [clamp2(m.x + Math.abs(y - m.y) * Math.tan(m.lvA) * m.lvDir, 2, f.w - 2), y];
+      }
+      return this.fordVia(sq, m, gun ? [gun.x, gun.y] : m.lvTo, () => null);
     }
     /**
      * Where a man of a block in the fight may step (walk): on the field, 1 m short of its edges; a man still beyond an
@@ -6257,7 +6209,7 @@
      * most DR.hulls.steer, to the side it is not on; keeps behind one going her way ahead of her (cap: her step no longer
      * than the room); and halts short of one standing on her place (stop).
      */
-    steer(sq, m, way, d, last = true) {
+    steer(sq, m, way, d) {
       const H = DR.hulls, g = this.hullGrid, out = { way, cap: Infinity, stop: false };
       if (!g) return out;
       const [L2, W] = this.hullOf(sq, m), hl = L2 / 2 + H.pad, hw = W / 2 + H.pad;
@@ -6267,6 +6219,7 @@
       for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) for (const o of g.get((cx + i) * 65536 + cy + j) ?? []) {
         const om = o.m;
         if (om === m || o.sq === sq && om.role === "gun" !== (m.role === "gun") && (om.role === "lorry" || m.role === "lorry")) continue;
+        if (m.deck && (o.fixed || !om.deck || om.deck[2] !== m.deck[2])) continue;
         const ox = om.x - m.x, oy = om.y - m.y, along = ox * ux + oy * uy, across = ox * px + oy * py;
         if (along <= 0) continue;
         const f = this.hullFace(om), fs = Math.sin(f), fc = Math.cos(f);
@@ -6275,7 +6228,7 @@
         const room = hw + rc + H.clear;
         if (Math.abs(across) >= room) continue;
         const goes = !o.fixed && (om.went ?? 0) > Math.max(0.5, 0.8 * m.v) && Math.cos(wrap((om.pose === "reverse" ? om.face + Math.PI : om.face) - way)) > 0.7;
-        if (goes || last && Math.abs(d - along) < ra + hl && Math.abs(across) < rc + hw) {
+        if (goes || Math.abs(d - along) < ra + hl && Math.abs(across) < rc + hw) {
           const gap = along - ra - hl - (goes ? 1.5 : 0.5);
           out.cap = Math.min(out.cap, Math.max(0, gap));
           if (!goes && gap < 0.05) out.stop = true;
@@ -6288,7 +6241,7 @@
           wide = -side * Math.min(H.steer, Math.atan2(room + Math.abs(across), Math.max(1, along - ra)));
         }
       }
-      const dry = (a) => this.clearLeg(m.x, m.y, m.x + Math.sin(way + a) * (near + hl + 2), m.y + Math.cos(way + a) * (near + hl + 2), hw);
+      const dry = (a) => this.ford ? !m.deck && this.ford.clear(m.x, m.y, m.x + Math.sin(way + a) * (near + hl + 2), m.y + Math.cos(way + a) * (near + hl + 2)) : this.clearLeg(m.x, m.y, m.x + Math.sin(way + a) * (near + hl + 2), m.y + Math.cos(way + a) * (near + hl + 2), hw);
       if (turn3 && this.wet && !dry(turn3)) {
         if (dry(wide)) turn3 = wide;
         else {
@@ -6297,11 +6250,6 @@
           if (gap < 0.05) out.stop = true;
           turn3 = 0;
         }
-      }
-      const T = this.trunks;
-      if (turn3 && T) {
-        const lim = this.pushes(sq, m), on = near + hl + 2, open = (a) => T.leg(m.x, m.y, m.x + Math.sin(way + a) * on, m.y + Math.cos(way + a) * on, W / 2, lim, m.wind?.thru);
-        if (!open(turn3) && open(wide) && (!this.wet || dry(wide))) turn3 = wide;
       }
       const fg = this.footGrid;
       if (fg) {
@@ -6328,10 +6276,18 @@
       const move = (h, dx0, dy0) => {
         const m = h.m, x0 = m.x, y0 = m.y, was = pushed.get(m) ?? 0, d0 = Math.hypot(dx0, dy0), k = d0 > 1e-9 ? Math.min(1, Math.max(0, most - was) / d0) : 0;
         if (k <= 0) return;
-        const dx = dx0 * k, dy = dy0 * k;
+        let dx = dx0 * k, dy = dy0 * k;
+        if (m.deck && this.ford) {
+          const R = this.ford.runs[m.deck[0]], s = dx * R.ux + dy * R.uy;
+          dx = R.ux * s;
+          dy = R.uy * s;
+        } else if (this.ford && this.ford.wet(m.x + dx, m.y + dy)) {
+          const out = this.ford.wet(m.x, m.y) ? this.ford.dry(m.x, m.y, false) : void 0;
+          if (!out || (out[0] - m.x) * dx + (out[1] - m.y) * dy <= 0) return;
+        }
         pushed.set(m, was + d0 * k);
         m.x = clamp2(m.x + dx, 1, f.w - 1);
-        m.y = this.trunks && m.lv !== void 0 || m.y < 0 || m.y > f.h ? m.y + dy : clamp2(m.y + dy, 1, f.h - 1);
+        m.y = m.y < 0 || m.y > f.h ? m.y + dy : clamp2(m.y + dy, 1, f.h - 1);
         const ddx = m.x - x0, ddy = m.y - y0;
         if (m.v === 0 || !MOVING.has(m.pose)) m.spot = [m.x, m.y];
         if (m.role === "lorry" && h.sq.veh.includes(m)) {
@@ -6347,7 +6303,7 @@
         for (const [key, cell] of g) {
           const cx = Math.floor(key / 65536), cy = key - cx * 65536;
           for (const a of cell) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of g.get((cx + i) * 65536 + cy + j) ?? []) {
-            if (b.i <= a.i || a.fixed && b.fixed || _Drill.hitched(a, b)) continue;
+            if (b.i <= a.i || a.fixed && b.fixed || _Drill.hitched(a, b) || a.fixed && b.m.deck || b.fixed && a.m.deck) continue;
             const o = boxOverlap(a.m.x, a.m.y, this.hullFace(a.m), a.l, a.w, b.m.x, b.m.y, this.hullFace(b.m), b.l, b.w);
             if (!o) continue;
             const wa = weight2(a), wb = weight2(b), sum = wa + wb, push = o[0] + 0.02;
@@ -7838,11 +7794,6 @@
         if (s > best.v) best = { x: cx, y: cy, kind: c.kind, v: s };
       }
       if (best.v === -Infinity) best = { x: clamp2(p[0], 3, f.w - 3), y: clamp2(p[1], 3, f.h - 3), kind: "none", v: 0 };
-      if (this.trunks && VEHICLE.has(m.role)) {
-        const at = this.stand(sq, m, [best.x, best.y]);
-        best.x = at[0];
-        best.y = at[1];
-      }
       return best;
     }
     /** How much shelter a point gives a man (or a tank: a crest is her hull-down) facing 'dir'. */
@@ -8161,6 +8112,225 @@
       const to = dry(m.x, m.y);
       if (to) m.spot = to;
     }
+    // ---- Over the river by the decks the 3D game drew, and nowhere else (Ford) ---------------------------------------
+    /** Who is in each lane of each deck and how far the last of them has got, and who still waits for it (each step, before anyone moves). */
+    deckBook() {
+      const F = this.ford, t = this.b.t;
+      F.runs.forEach((R, k) => {
+        var _a;
+        const w = R.half / 2;
+        (_a = this.lanes)[k] ?? (_a[k] = (R.half >= DR.ways.deck.two ? [w, -w] : [0]).map((off) => ({ off, on: [0, 0], last: [Infinity, Infinity] })));
+        for (const L2 of this.lanes[k]) {
+          L2.on = [0, 0];
+          L2.last = [Infinity, Infinity];
+        }
+        for (const e of [2 * k, 2 * k + 1]) this.crossings[e] = (this.crossings[e] ?? []).filter((q) => q.m.fell === void 0 && !q.m.deck && t - q.seen < 1);
+      });
+      for (const sq of this.squads.values()) for (const list of [sq.men, sq.veh]) for (const m of list) {
+        if (!m.deck || m.fell !== void 0 || !(live(sq.u) || this.leavingNow(m))) continue;
+        const [k, dir, l] = m.deck, L2 = this.lanes[k][l], e = dir > 0 ? 0 : 1;
+        L2.on[e]++;
+        L2.last[e] = Math.min(L2.last[e], F.along(k, dir, m.x, m.y)[0]);
+        m.late = true;
+      }
+    }
+    /**
+     * Whether a vehicle on her way over a deck (m.deck) has still to swing onto her lane from the line, the water ahead of
+     * her: she goes slowly and makes for its near end till she is square to the bridge.
+     */
+    swinging(m) {
+      const [k, dir, l] = m.deck, [s, v] = this.ford.along(k, dir, m.x, m.y);
+      return s < DR.ways.deck.lead + DR.ways.deck.bank && Math.abs(v - this.lanes[k][l].off * dir) > 1;
+    }
+    /** The point she makes for on her way over a deck: a little ahead of her in her lane. */
+    inLane(m) {
+      const [k, dir, l] = m.deck, F = this.ford, N = DR.ways.deck, [s] = F.along(k, dir, m.x, m.y);
+      return F.at(k, dir, this.swinging(m) ? Math.min(s + N.look, Math.max(s, 0) + 2) : s + N.look, this.lanes[k][l].off * dir);
+    }
+    /**
+     * A vehicle come to deck k's near end takes her place in the line for it: three files to the right of the way onto it,
+     * clear of those coming off it, tanks in the first two, the rest in the third, each behind those who came before her.
+     * Undefined when it is her turn and she is on her way over it: she heads a file and is up to it, nobody who heads
+     * another has waited longer (a tank counts DR.ways.deck.tank seconds more), and there is a lane for her with nobody
+     * coming the other way and the one before her well on. On a deck of two lanes that is the right one, and the left too
+     * while nobody waits at the far end; one of a single lane goes by turns, DR.ways.deck.turn seconds to each end while
+     * others wait at the other. Else her place in the file, or where she stands once she is up to it.
+     */
+    inLine(sq, m, k, dir) {
+      const F = this.ford, N = DR.ways.deck, t = this.b.t, e = dir > 0 ? 0 : 1, line = this.crossings[2 * k + e], far = this.crossings[2 * k + 1 - e], lanes = this.lanes[k];
+      const tank = m.role === "tank", files = N.files;
+      let me = line.find((q) => q.m === m);
+      if (!me) {
+        const [x, y] = F.at(k, dir, 0);
+        if (Math.hypot(x - m.x, y - m.y) > 60 + 3.5 * line.length) return F.at(k, dir, -N.up - 4 * line.length, files[tank ? 0 : 2]);
+        const n = (f) => line.reduce((a, q) => a + (q.file === f ? 1 : 0), 0), file = tank ? n(1) < n(0) ? 1 : 0 : 2;
+        const tows = m.role === "lorry" && sq.men.some((g) => g.role === "gun" && !g.ml && g.pose === "towed" && g.fell === void 0 && this.tractorOf(sq, g) === m);
+        line.push(me = { m, file, tank, since: t, seen: t, long: this.hullOf(sq, m)[0] + N.gap + (tows ? 6 : 0) });
+      }
+      me.seen = t;
+      m.lined = m.late = true;
+      let back = N.up, head = true;
+      for (const q of line) {
+        if (q === me) break;
+        if (q.file === me.file) {
+          back += q.long;
+          head = false;
+        }
+      }
+      const [s, v] = F.along(k, dir, m.x, m.y), off = files[me.file];
+      const up = (q, way = dir) => {
+        const [a, w] = F.along(k, way, q.m.x, q.m.y);
+        return a > -N.up - 8 && a < 6 && Math.abs(w - files[q.file]) < 12;
+      };
+      if (head && up(me)) {
+        const due = (q) => q.since - (q.tank ? N.tank : 0), seen = /* @__PURE__ */ new Set([me.file]);
+        let first = true;
+        for (const q of line) {
+          if (seen.has(q.file)) continue;
+          seen.add(q.file);
+          if (up(q) && due(q) < due(me)) {
+            first = false;
+            break;
+          }
+        }
+        const room = (l2) => lanes[l2].on[1 - e] === 0 && lanes[l2].last[e] > N.go, theirs = far.some((q) => up(q, -dir));
+        let l = -1;
+        if (lanes.length > 1) l = room(e) ? e : !theirs && room(1 - e) ? 1 - e : -1;
+        else {
+          const own = this.turnsAt[k] ?? (this.turnsAt[k] = [dir, t]), ours = own[0] === dir;
+          if (room(0) && !(theirs && t - own[1] > N.turn === ours)) {
+            l = 0;
+            if (first && !ours) this.turnsAt[k] = [dir, t];
+          }
+        }
+        if (first && l >= 0) {
+          line.splice(line.indexOf(me), 1);
+          lanes[l].on[e]++;
+          lanes[l].last[e] = s;
+          m.deck = [k, dir, l];
+          m.lined = void 0;
+          return void 0;
+        }
+      }
+      if (s > -back - 2.5 && s < -back + 4 && Math.abs(v - off) < 3) return [m.x, m.y];
+      return F.at(k, dir, -back, off);
+    }
+    /**
+     * Where a vehicle makes for next where the river is on her way (Ford.way): round it to a deck's near end, there in line
+     * till her turn comes (inLine), and along it to the far bank, whatever becomes of her place meanwhile. Null:
+     * straight to her place, or by the gaps in the hedges (gaps).
+     */
+    fordVia(sq, m, sp, gaps) {
+      const F = this.ford;
+      m.lined = void 0;
+      if (m.deck) {
+        const [k, dir] = m.deck;
+        if (F.along(k, dir, m.x, m.y)[0] < F.runs[k].len - 1) return this.inLane(m);
+        m.deck = void 0;
+        m.legs = void 0;
+        m.viaFor = void 0;
+      }
+      if (F.wet(m.x, m.y)) {
+        const to = F.dry(m.x, m.y, false);
+        if (to) return to;
+      }
+      if (!m.viaFor || farther(sp[0] - m.viaFor[0], sp[1] - m.viaFor[1], 2) || !m.viaAt || farther(m.x - m.viaAt[0], m.y - m.viaAt[1], 5)) {
+        m.viaFor = [sp[0], sp[1]];
+        m.viaAt = [m.x, m.y];
+        const w = F.way(m.x, m.y, sp[0], sp[1], m.wayDry);
+        m.legs = w.legs;
+        m.wayDry = w.kept;
+        m.via = void 0;
+      }
+      while (m.legs?.length) {
+        const L2 = m.legs[0], D2 = L2.k !== void 0 ? L2 : m.legs[1]?.k !== void 0 ? m.legs[1] : void 0;
+        if (D2) return this.inLine(sq, m, D2.k, D2.dir) ?? this.inLane(m);
+        if (Math.hypot(L2.x - m.x, L2.y - m.y) >= DR.ways.reach[0]) return [L2.x, L2.y];
+        m.legs.shift();
+      }
+      return gaps();
+    }
+    /**
+     * A towed gun goes over a bridge, and stands in line for it, on her tractor's hitch, 6 m behind her (as a leaving one does, leaveStep), and is off
+     * the deck when she is past its run. False: no tractor of hers by her that does, and she goes as she did.
+     */
+    onHitch(sq, m) {
+      if (m.ml || m.pose !== "towed") return false;
+      const w = this.tractorOf(sq, m);
+      if (!w || w.fell !== void 0 || !w.deck && !m.deck && !w.lined) return false;
+      const e = Math.hypot(w.x - m.x, w.y - m.y);
+      if (e > 14 || e < 0.5) return false;
+      m.late = true;
+      if (w.deck) m.deck = [w.deck[0], w.deck[1], w.deck[2]];
+      else if (m.deck && this.ford.along(m.deck[0], m.deck[1], m.x, m.y)[0] > this.ford.runs[m.deck[0]].len) m.deck = void 0;
+      const k = 1 - 6 / e, dx = (w.x - m.x) * k, dy = (w.y - m.y) * k, d = Math.hypot(dx, dy), s = Math.min(1, ((w.went ?? 0) + 2) * DT / Math.max(d, 1e-6));
+      m.x += dx * s;
+      m.y += dy * s;
+      m.face = turnTo(m.face, bearing2(m.x, m.y, w.x, w.y), TURN.wheels * DT);
+      m.v = w.v;
+      m.spot = [m.x, m.y];
+      return true;
+    }
+    /** On a deck she keeps going, whatever her block does or she would fire at: nobody halts on a bridge. */
+    onward(sq, m) {
+      if (m.role === "lorry" && sq.hop !== void 0) return;
+      if (!MOVING.has(m.pose) || m.pose === "reverse") m.pose = m.role === "gun" ? "towed" : "drive";
+      m.v = Math.max(m.v, DR.ways.deck.pace);
+      if (this.swinging(m)) m.v = Math.min(m.v, DR.ways.deck.swing);
+    }
+    /** A vehicle's place kept where she may stand (Ford.bars): out of the river, and off the bridges and the ways onto them. */
+    offFord(m) {
+      const F = this.ford;
+      if (m.deck) return;
+      if (!MOVING.has(m.pose) || m.v === 0) {
+        if (F.bars(m.x, m.y)) {
+          const to2 = F.dry(m.x, m.y);
+          if (to2) this.settle1(m, to2);
+          return;
+        }
+        if (F.bars(m.spot[0], m.spot[1])) m.spot = [m.x, m.y];
+        return;
+      }
+      if (!F.bars(m.spot[0], m.spot[1])) {
+        m.shore = void 0;
+        return;
+      }
+      const to = F.shore(m.spot[0], m.spot[1]), was = m.shore;
+      if (!to) return;
+      if (was && Math.hypot(was[0] - m.spot[0], was[1] - m.spot[1]) < Math.hypot(to[0] - m.spot[0], to[1] - m.spot[1]) + 15) m.spot = [was[0], was[1]];
+      else {
+        m.shore = to;
+        m.spot = [to[0], to[1]];
+      }
+    }
+    /** Every vehicle standing where none may, put on the nearest ground where she may (as the men are laid, before the clock runs). */
+    dryAll(sq) {
+      const F = this.ford;
+      if (!F) return;
+      for (const list of [sq.men, sq.veh]) for (const m of list) {
+        if (!VEHICLE.has(m.role) || m.fell !== void 0 || !F.bars(m.x, m.y)) continue;
+        const to = F.dry(m.x, m.y);
+        if (to) {
+          m.x = to[0];
+          m.y = to[1];
+          m.spot = to;
+        }
+      }
+    }
+    /**
+     * The 3D field's bridges as it laid them (LiveBattle.decks; Brian, 23 December 2026: "the tanks are driving in the
+     * water", "they should only go over bridges"): from now on every vehicle keeps off the water as it is drawn and crosses
+     * it on their decks alone. None, or a field with no river: by the rules' squares, as before. Looks only: the fight never
+     * reads them. How many decks can be crossed.
+     */
+    decksOn(list) {
+      this.ford = Ford.of(this.b.field, list, DR.ways.deck);
+      this.crossings = [];
+      this.lanes = [];
+      this.turnsAt = [];
+      for (const sq of this.squads.values()) this.dryAll(sq);
+      return this.ford?.runs.length ?? 0;
+    }
     /**
      * A vehicle's way to her place (via): round the river and over a bridge where the straight way runs into it by her
      * half width and more (dryWay), else through the gap in the hedge where it meets one (gateFor, the gap's middle, from
@@ -8176,6 +8346,7 @@
     }
     via(sq, m) {
       const sp = m.spot, veh = VEHICLE.has(m.role);
+      if (veh && this.ford) return this.fordVia(sq, m, sp, () => this.gapVia(sq, m, sp));
       if (!m.viaFor || farther(sp[0] - m.viaFor[0], sp[1] - m.viaFor[1], 2) || !m.via?.length && (!m.viaAt || farther(m.x - m.viaAt[0], m.y - m.viaAt[1], 5))) {
         m.viaFor = [sp[0], sp[1]];
         m.viaAt = [m.x, m.y];
@@ -8186,6 +8357,24 @@
         if (!m.via.length) {
           m.viaAt = [m.x, m.y];
           m.via = veh ? this.wayFor(sq, m) : this.gateFor(sq, m);
+          break;
+        }
+      }
+      return m.via?.[0] ?? null;
+    }
+    /** The gap in the hedge a vehicle makes for next (gateFor), where the river is not on her way (fordVia). */
+    gapVia(sq, m, sp) {
+      if (!this.b.gates.length && !this.b.lanes.length) return null;
+      if (!m.gapFor || farther(sp[0] - m.gapFor[0], sp[1] - m.gapFor[1], 2) || !m.via?.length && (!m.gapAt || farther(m.x - m.gapAt[0], m.y - m.gapAt[1], 5))) {
+        m.gapFor = [sp[0], sp[1]];
+        m.gapAt = [m.x, m.y];
+        m.via = this.gateFor(sq, m, true);
+      }
+      while (m.via?.length && Math.hypot(m.via[0][0] - m.x, m.via[0][1] - m.y) < DR.ways.reach[0]) {
+        m.via.shift();
+        if (!m.via.length) {
+          m.gapAt = [m.x, m.y];
+          m.via = this.gateFor(sq, m, true);
           break;
         }
       }
@@ -8244,7 +8433,6 @@
      */
     follow(sq, m, s, pose, mul = 1, pace = sq.speed, slack = 0) {
       const v = pace, on = v > 0.4, [hx, hy] = fwd(sq.heading);
-      if (!on && this.trunks && VEHICLE.has(m.role)) s = this.stand(sq, m, s);
       const off = Math.hypot(s[0] - m.x, s[1] - m.y), behind = (s[0] - m.x) * hx + (s[1] - m.y) * hy;
       const lead = on ? v * 1.5 + clamp2(-behind, 0, 10) : 0;
       m.spot = [s[0] + hx * lead, s[1] + hy * lead];
@@ -10083,7 +10271,7 @@
         if (!own && i > 0) return;
         const s = toWorld(u, u.face, own ? (i - (sq.veh.length - 1) / 2) * 16 : 0, -u.d / 2 - 50);
         if (Math.hypot(s[0] - tr.slotAt[0], s[1] - tr.slotAt[1]) > 20) {
-          tr.spot = this.stand(sq, tr, s);
+          tr.spot = s;
           tr.slotAt = s;
           tr.pose = "drive";
           tr.v = 4;
@@ -11056,7 +11244,6 @@
         const x0 = m.x, y0 = m.y;
         walkOne(m);
         if (this.boxes.length) this.clearOf(m);
-        if (this.trunks && VEHICLE.has(m.role)) this.offTrunks(sq, m, x0, y0);
         m.went = Math.hypot(m.x - x0, m.y - y0) / DT;
         if (m.role === "tank") m.way = Math.max(m.went, (m.way ?? 0) - TANK_SHED * DT);
         if (this.b.trucks && m.role === "lorry") {
@@ -11068,6 +11255,7 @@
         }
       };
       const walkOne = (m) => {
+        if (m.role === "gun" && this.ford && this.onHitch(sq, m)) return;
         if (m.v > 0 && !MOVING.has(m.pose) && !CARRIED.has(m.pose)) {
           m.v = 0;
           m.spot = [m.x, m.y];
@@ -11087,13 +11275,14 @@
         if (m.role === "tank") m.v = Math.min(m.v, tankTop(sq));
         const veh = m.role === "tank" || m.role === "lorry" || m.role === "gun";
         const rate = (m.role === "tank" ? TURN.tank : veh ? TURN.wheels : m.pose === "ride" ? TURN.ride : TURN.foot) * DT;
+        if (veh && m.deck && this.ford) this.onward(sq, m);
         if (veh && (this.b.hedges.length || this.wet) && !(m.role === "lorry" && sq.hop !== void 0)) {
-          this.offBank(sq, m);
-          if (this.wet) this.offWater(m);
+          if (!m.deck) this.offBank(sq, m);
+          if (this.ford) this.offFord(m);
+          else if (this.wet) this.offWater(m);
         }
         const gaps = this.b.gates.length > 0 || this.b.lanes.length > 0;
-        const gap = MOVING.has(m.pose) && (veh ? gaps || this.wet : gaps) ? this.via(sq, m) : null;
-        const bend = veh && this.trunks && m.v > 0 && MOVING.has(m.pose) && !(m.role === "lorry" && sq.hop !== void 0) ? this.wind(sq, m, gap ?? m.spot) : null, via = bend ?? gap;
+        const via = MOVING.has(m.pose) && (veh ? gaps || this.wet : gaps) ? this.via(sq, m) : null;
         const dx = (via ? via[0] : m.spot[0]) - m.x, dy = (via ? via[1] : m.spot[1]) - m.y, d = Math.hypot(dx, dy);
         if (m.v > 0 && (d > 0.05 || MOVING.has(m.pose))) {
           let s = Math.min(d, m.v * DT);
@@ -11101,20 +11290,20 @@
           if (d > 0.3) {
             let way = Math.atan2(dx, dy);
             if (veh && this.hullGrid) {
-              const st = this.steer(sq, m, way, d, !bend);
+              const st = this.steer(sq, m, way, d);
               if (st.way !== way) sw = way = st.way;
               cap = st.cap;
               stop = st.stop;
             }
-            if (m.role === "tank" && m.pose === "drive" && (bend ? Math.hypot(m.spot[0] - m.x, m.spot[1] - m.y) : d) < 30 && Math.abs(wrap(way - m.face)) > 1.9) {
+            if (m.role === "tank" && m.pose === "drive" && d < 30 && !m.deck && !m.lined && Math.abs(wrap(way - m.face)) > 1.9) {
               m.pose = "reverse";
               m.v = Math.min(m.v, 4);
               s = Math.min(d, m.v * DT);
             }
             const want = way + (m.pose === "reverse" ? Math.PI : 0), f0 = m.face;
-            m.face = turnTo(m.face, want, veh && this.trunks ? Math.min(rate, DR.trunks.ease * Math.abs(wrap(want - m.face)) + 2e-3) : rate);
+            m.face = turnTo(m.face, want, rate);
             const c = Math.cos(wrap(want - m.face));
-            s = Math.min(d, m.v * DT * (c <= 0 ? 0 : veh ? Math.max(bend ? c ** DR.trunks.slow : c, 0.15) : c));
+            s = Math.min(d, m.v * DT * (c <= 0 ? 0 : veh ? Math.max(c, 0.15) : c));
             if (m.role === "lorry") s = Math.min(s, Math.max(0, 16 * DT - 0.85 * Math.abs(wrap(m.face - f0))));
           }
           if (m.role === "tank") s = Math.min(s, ((m.way ?? 0) + TANK_GAIN * DT) * DT);
@@ -11131,13 +11320,6 @@
           }
           if (d > 0 && !stop) {
             let ux = sw !== void 0 ? Math.sin(sw) : dx / d, uy = sw !== void 0 ? Math.cos(sw) : dy / d;
-            if (bend) {
-              const way = Math.atan2(ux, uy), nose = way + clamp2(wrap((m.pose === "reverse" ? m.face + Math.PI : m.face) - way), -DR.trunks.nose, DR.trunks.nose);
-              if (!this.wet || !riverAt(groundOf(f, m.x + Math.sin(nose) * s, m.y + Math.cos(nose) * s))) {
-                ux = Math.sin(nose);
-                uy = Math.cos(nose);
-              }
-            }
             if (crowd && !veh && s > 0.02 && s < d - 1e-9 && MOVING.has(m.pose)) {
               let rx = 0, ry = 0, slow = 1;
               const cx = Math.floor(m.x / SPACE.cell), cy = Math.floor(m.y / SPACE.cell);
@@ -11208,17 +11390,20 @@
         const extra = m.role === "lorry" ? 120 : 0;
         const slack = this.life && !veh && !CREWED.has(m.role) ? DR.life.react.leash * roll(this.seed, u.id, m.n, 153) : 0;
         const here = [m.x, m.y], in1 = this.leash(sq, here, extra + slack);
-        if (in1 === here) return;
+        if (in1 === here) {
+          m.late = void 0;
+          return;
+        }
         const gd = Math.hypot(in1[0] - m.x, in1[1] - m.y);
         if (gd === 0) return;
-        const fast = m.role === "tank" ? tankTop(sq) : veh ? 16 : m.pose === "ride" || m.pose === "mounted" ? 14 : CATCH_UP, need2 = Math.min(fast, Math.max(3, sq.speed * 1.25));
+        const fast = m.role === "tank" ? tankTop(sq) : veh ? 16 : m.pose === "ride" || m.pose === "mounted" ? 14 : CATCH_UP, need2 = m.late ? fast : Math.min(fast, Math.max(3, sq.speed * 1.25));
         const own = m.role !== "holder" && m.pose !== "ride" && m.pose !== "mounted" && sq.boarding === void 0;
         if (own && gd > 2 && m.role !== "lorry") {
           const [a, l] = this.slot(sq, m, sq.phase === "rest" ? "rest" : "line");
           m.slotAt = toWorld(u, u.face, a, l);
           m.spot = this.leash(sq, m.slotAt, -4);
         } else if (sq.boarding === void 0) m.spot = this.leash(sq, m.spot, extra ? extra - 4 : -4);
-        const back = (p) => m.role === "tank" && Math.hypot(p[0] - m.x, p[1] - m.y) < 30 && Math.abs(wrap(Math.atan2(p[0] - m.x, p[1] - m.y) - m.face)) > 1.9;
+        const back = (p) => m.role === "tank" && !m.deck && !m.lined && Math.hypot(p[0] - m.x, p[1] - m.y) < 30 && Math.abs(wrap(Math.atan2(p[0] - m.x, p[1] - m.y) - m.face)) > 1.9;
         if (own && (!MOVING.has(m.pose) ? gd > 0.05 : gd > 2 && m.v < (m.pose === "reverse" ? Math.min(need2, 4) : need2))) {
           if (gd <= 2 || m.role === "lorry") m.spot = this.leash(sq, m.slotAt, extra ? extra - 4 : -4);
           m.aim = void 0;
@@ -11376,163 +11561,10 @@
       }
       if (m.behind) return;
       const x = u.x + cx * R / r, y = u.y + cy * R / r;
+      if (this.ford?.runs.length && VEHICLE.has(m.role) && (m.deck || m.late || !this.ford.clear(m.x, m.y, x, y))) return;
       if (this.wet && VEHICLE.has(m.role) && r < R + DR.ways.ringRiver && !this.clearLeg(m.x, m.y, x, y, 0)) return;
       m.x = x;
       m.y = y;
-    }
-    // ---- Big trees (release 2): the vehicles go round the trunks they cannot push over ----------------------------------
-    /** The radius of the thickest trunk she pushes over (DR.trunks): by her size on tracks, little on wheels, a gun none. */
-    pushes(sq, m) {
-      let r = this.pushOf.get(m);
-      if (r === void 0) {
-        const K = DR.trunks, ml = m.ml?.split("|")[0], wheels = m.role === "lorry" ? !ml || K.soft.includes(ml) : !!ml && K.soft.includes(ml);
-        const [L2, W] = this.hullOf(sq, m);
-        r = m.role === "gun" && !ml ? 0 : wheels ? K.wheels : K.tracks * clamp2(Math.sqrt(L2 * W / K.size), K.least, K.most);
-        this.pushOf.set(m, r);
-      }
-      return r;
-    }
-    /** A trunk in a lane or a gate of the hedge goes over with the bank as she comes through: she passes it by only where that is easy. */
-    inLane(i) {
-      const T = this.trunks, x = T.x[i], y = T.y[i], R = LAND.crossing.width / 2 + T.r[i];
-      for (const l of [this.b.lanes, this.b.gates]) for (const g of l) if (Math.abs(g.x - x) < R && Math.abs(g.y - y) < R) return true;
-      return false;
-    }
-    /** Where she stands for a place: it, or the nearest clear of the big trees as she faces with her block. */
-    stand(sq, m, p) {
-      const T = this.trunks, f = this.b.field;
-      if (!T) return p;
-      const [L2, W] = this.hullOf(sq, m), o = T.off(p[0], p[1], sq.u.face, L2 / 2 + DR.trunks.stand, W / 2 + DR.trunks.stand, this.pushes(sq, m), 12);
-      return o ? [clamp2(p[0] + o[0], 1, f.w - 1), clamp2(p[1] + o[1], 1, f.h - 1)] : p;
-    }
-    /**
-     * The next point on her way round the big trees between her and where she makes for, or null where the straight way is
-     * clear. She looks DR.trunks.look metres on; a way once found she keeps, its side of each tree with it, and only adds to
-     * its end as her place moves on with her block: she looks for a new one where that end no longer leads there.
-     */
-    wind(sq, m, to) {
-      const T = this.trunks, K = DR.trunks, f = this.b.field, dx = to[0] - m.x, dy = to[1] - m.y, d = Math.hypot(dx, dy);
-      if (d < 0.5) {
-        m.wind = void 0;
-        return null;
-      }
-      const W = this.hullOf(sq, m)[1], half = W / 2 + K.side, lim = this.pushes(sq, m), look = Math.min(d, K.look);
-      let w = m.wind;
-      const end = () => {
-        const [x, y] = T.clear(m.x + dx / d * look, m.y + dy / d * look, half + 0.1, lim);
-        return [clamp2(x, 1, f.w - 1), m.lv !== void 0 ? y : clamp2(y, 1, f.h - 1)];
-      };
-      const open = (x0, y0, p) => T.leg(x0, y0, p[0], p[1], half, lim, w?.thru) && (!this.wet || this.clearLeg(x0, y0, p[0], p[1], half)) && (!this.b.hedges.length || !this.b.hedgeMeet(x0, y0, p[0], p[1]));
-      if (w) {
-        while (w.pts.length && (Math.hypot(w.pts[0][0] - m.x, w.pts[0][1] - m.y) < 0.8 || w.pts.length > 1 && open(m.x, m.y, w.pts[1]))) w.pts.shift();
-        if (!w.pts.length) w = m.wind = void 0;
-        else if (farther(to[0] - w.to[0], to[1] - w.to[1], K.again)) {
-          const last = w.pts[w.pts.length - 1], was = w.pts.length > 1 ? w.pts[w.pts.length - 2] : [m.x, m.y], e = end();
-          const on = (e[0] - last[0]) * (last[0] - was[0]) + (e[1] - last[1]) * (last[1] - was[1]) > 0 && w.pts.length < 8;
-          if (on && open(last[0], last[1], e)) {
-            w.pts.push(e);
-            w.to = [to[0], to[1]];
-          } else w = m.wind = void 0;
-        }
-      }
-      if (!w) {
-        const e = end();
-        if (T.leg(m.x, m.y, e[0], e[1], half, lim)) return null;
-        const found = this.windFrom(m, e, half, lim);
-        if (!found) return null;
-        w = m.wind = { ...found, to: [to[0], to[1]] };
-      }
-      return w.pts[0];
-    }
-    /** Her way round the big trees to a point (Trunks.way): over no river, and through a bank or a house only where nothing else is left. */
-    windFrom(m, e, half, lim) {
-      const b = this.b, f = b.field, x0 = Math.min(m.x, e[0]) - 16, x1 = Math.max(m.x, e[0]) + 16, y0 = Math.min(m.y, e[1]) - 16, y1 = Math.max(m.y, e[1]) + 16;
-      const segs = /* @__PURE__ */ new Set(), g = this.bankSegs(), R = half + 0.5;
-      if (g) for (let c = Math.floor(x0 / 25); c <= Math.floor(x1 / 25); c++) for (let r = Math.floor(y0 / 25); r <= Math.floor(y1 / 25); r++) for (const s of g.get(c * 4096 + r) ?? []) segs.add(s);
-      const banks = [...segs], ways = banks.length ? [...b.gates, ...b.lanes].filter((q) => q.x > x0 && q.x < x1 && q.y > y0 && q.y < y1) : [];
-      const houses = this.boxes.filter((q) => !q.wall && Math.abs(q.x - (x0 + x1) / 2) < (x1 - x0) / 2 + q.hl && Math.abs(q.y - (y0 + y1) / 2) < (y1 - y0) / 2 + q.hl);
-      const ground = this.wet || banks.length || houses.length ? (x, y) => {
-        if (this.wet && riverAt(groundOf(f, x, y))) return "river";
-        for (const q of houses) {
-          const [u, v] = this.inBox(q, [x, y]);
-          if (Math.abs(u) < q.hl + half && Math.abs(v) < q.hd + half) return "house";
-        }
-        for (const s of banks) {
-          const dx = s[2] - s[0], dy = s[3] - s[1], l2 = dx * dx + dy * dy, k = l2 > 0 ? clamp2(((x - s[0]) * dx + (y - s[1]) * dy) / l2, 0, 1) : 0, qx = s[0] + dx * k - x, qy = s[1] + dy * k - y;
-          if (qx * qx + qy * qy < R * R) return ways.some((q) => !farther(q.x - x, q.y - y, R + 0.5)) ? null : "bank";
-        }
-        return null;
-      } : void 0;
-      return this.trunks.way(m.x, m.y, e[0], e[1], half, lim, DR.trunks.going, ground, banks.length ? (i) => this.inLane(i) : void 0);
-    }
-    /**
-     * After each step: a vehicle touching a big tree is put off it, by the least way and no further than DR.trunks.off a
-     * step. One she has driven well into all the same (no way round it) goes over, as the 3D game fells it; and those that
-     * have held her DR.trunks.jam seconds are in her way no longer: she drives through them, and the 3D game fells them as
-     * she does.
-     */
-    offTrunks(sq, m, x0, y0) {
-      const T = this.trunks, K = DR.trunks;
-      if (m.fell !== void 0) return;
-      const goes = MOVING.has(m.pose) && m.v > 0, touches = this.putOff(sq, m, K.off, m.wind?.thru);
-      if (!goes) {
-        m.wind = void 0;
-        m.jam = void 0;
-        return;
-      }
-      const [L2, W] = this.hullOf(sq, m), lim = this.pushes(sq, m);
-      T.fell(m.x, m.y, this.hullFace(m), L2 / 2, W / 2, lim);
-      if (!touches || Math.hypot(m.x - x0, m.y - y0) > 0.05) {
-        if (m.jam !== void 0) m.jam = Math.max(0, m.jam - DT) || void 0;
-        return;
-      }
-      m.jam = (m.jam ?? 0) + DT;
-      if (m.jam < K.jam) return;
-      m.jam = void 0;
-      T.give(m.x, m.y, this.hullFace(m), L2 / 2 + 0.6, W / 2 + 0.3, lim);
-    }
-    /** Puts a vehicle off the big trees she touches, 'most' metres at the most (the men seated in a lorry with her). Whether she touched any. */
-    putOff(sq, m, most, thru) {
-      const f = this.b.field, [L2, W] = this.hullOf(sq, m), o = this.trunks.off(m.x, m.y, this.hullFace(m), L2 / 2, W / 2, this.pushes(sq, m), most, thru);
-      if (!o) return false;
-      const x = clamp2(m.x + o[0], 1, f.w - 1), y = m.lv !== void 0 ? m.y + o[1] : m.y < 0 || m.y > f.h ? m.y : clamp2(m.y + o[1], 1, f.h - 1), dx = x - m.x, dy = y - m.y;
-      if (!dx && !dy || this.wet && riverAt(groundOf(f, x, y))) return true;
-      m.x = x;
-      m.y = y;
-      if (m.road) m.road = [m.road[0] + dx, m.road[1] + dy];
-      if (m.v === 0 || !MOVING.has(m.pose)) m.spot = [x, y];
-      if (m.role === "lorry" && sq.veh.includes(m)) {
-        for (const q of sq.men) if (q.pose === "mounted" && q.fell === void 0 && this.lorryOf(sq, q) === m) {
-          q.x += dx;
-          q.y += dy;
-          q.spot = [q.x, q.y];
-        }
-      }
-      return true;
-    }
-    /** A block's vehicles put clear of the big trees where they stand, at once (as the field is laid). */
-    clearTrunks(sq) {
-      for (const m of sq.men) if (VEHICLE.has(m.role) && m.fell === void 0) this.putOff(sq, m, 12);
-      for (const m of sq.veh) if (m.fell === void 0) this.putOff(sq, m, 12);
-    }
-    /**
-     * The 3D field's tree trunks as it laid them (LiveBattle.trunks): x, y, radius at the foot and at chest height of each, metres,
-     * one after another. From now on every drawn vehicle goes round those she cannot push over, and those standing now are put clear at once.
-     * Looks only: the fight never reads them. A list given again replaces the last. How many were taken.
-     */
-    trunksOn(list) {
-      const f = this.b.field, T = new Trunks(list, f.w, f.h);
-      this.trunks = T.n ? T : null;
-      for (const sq of this.squads.values()) {
-        for (const m of [...sq.men, ...sq.veh]) m.wind = void 0;
-        if (this.trunks) this.clearTrunks(sq);
-      }
-      if (this.trunks && this.b.t <= 0) for (let i = 0; i < 4; i++) {
-        this.hullsApart(Infinity);
-        this.hullGrid = null;
-        for (const sq of this.squads.values()) this.clearTrunks(sq);
-      }
-      return T.n;
     }
     // ---- What the 3D game reads ---------------------------------------------------------------------------------------
     /**
@@ -19711,12 +19743,12 @@
       return this.drill.solidsOn(list);
     }
     /**
-     * The 3D field's tree trunks as laid (release 2, the switch "bigtrees"), for the drawn vehicles only: they go round those
-     * too thick to push over. The fight never reads them. x, y, radius at the foot and at chest height of
-     * each, one after another; how many it took.
+     * The 3D field's bridges as it drew them over its river (Brian, 23 December 2026: "they should only go over bridges"),
+     * for the drawn vehicles only: the drill takes them over their decks and keeps them off the water. The fight never reads
+     * them. How many can be crossed.
      */
-    trunks(list) {
-      return this.drill.trunksOn(list);
+    decks(list) {
+      return this.drill.decksOn(list);
     }
     /**
      * The 3D field's hedges and their gates, before the clock runs (the rules' sim.hedgesOn; the historian's check, 22
@@ -19961,12 +19993,12 @@
     landBegin() {
       return { ok: need().begin() };
     },
-    landHedges(hedges, gates, solids, trunks) {
+    landHedges(hedges, gates, solids, decks) {
       const l = need();
       const boxes = Array.isArray(solids) ? l.solids(solids) : 0;
+      const over = Array.isArray(decks) ? l.decks(decks) : 0;
       const ok2 = Array.isArray(hedges) && l.hedges(hedges, Array.isArray(gates) ? gates : []);
-      const stems = Array.isArray(trunks) ? { trunks: l.trunks(trunks) } : null;
-      return { ok: ok2, hedges: l.sim.hedges.length, gates: l.sim.gates.length, solids: boxes, ...stems };
+      return { ok: ok2, hedges: l.sim.hedges.length, gates: l.sim.gates.length, solids: boxes, decks: over };
     },
     landResult() {
       return { over: live3?.sim.over ?? null };

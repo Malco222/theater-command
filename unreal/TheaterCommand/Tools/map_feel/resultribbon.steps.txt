@@ -42,7 +42,8 @@ press	SEND THEM IN
 # 012: Enter. Must show: the ribbon gone, and STILL September 1939: the key put the ribbon away and ended no month,
 # as it put the result's card down before
 key	enter
-# 013: X Corps in hand, in Lower Silesia
+# 013: X Corps in hand, at Poznan: the staff brought it in from Lower Silesia for the first attack and it followed up, so
+# the five corps that took Poznan are in hand together
 select-unit	X Corps
 # 014: a right-click on Lodz: the attack card
 order-province	Lodz

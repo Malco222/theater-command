@@ -500,6 +500,17 @@ namespace LandField
 		bool bWall = false;
 	};
 
+	/** A bridge's deck as laid over the river (on trial "rivers"): its middle line from bank to bank, on dry ground 10 m
+	 * back from the water at either end, and its half width between its parapets; bBlown where its middle span is gone.
+	 * Metres from the field's south-west corner. Handed to the rules with the hedges, so the drawn vehicles (the drill)
+	 * cross the river on it and nowhere else (Brian, 23 December 2026: "the tanks are driving in the water", "they
+	 * should only go over bridges"): the rules know a bridge only as squares 25 m wide, three or four times the deck. */
+	struct Deck
+	{
+		double AX = 0.0, AY = 0.0, BX = 0.0, BY = 0.0, Half = 0.0;
+		bool bBlown = false;
+	};
+
 	/** A recorded vehicle's way through a hedge's bank, opened where the field was laid: the crossing's place, the
 	 * hedge's heading there (radians from east), the gap opened (bank end to bank end), the hedge's kind (HedgeLine's),
 	 * and the way (Field::Ways' index, and its Track) and how far along its points it crossed (K + T: between point K
@@ -625,6 +636,8 @@ namespace LandField
 		const std::vector<HedgeOpening>& Openings() const;
 		/** Every house, barn, byre and church part, then every stone wall's runs, as laid (SolidBox). */
 		std::vector<SolidBox> Solids() const;
+		/** The bridges' decks as laid (Deck); none off "rivers", where a bridge is a strip of the ground itself. */
+		std::vector<Deck> Decks() const;
 		/** The recorded vehicles' ways through the hedges, as opened (none where a cut stands: Field::Cuts). */
 		const std::vector<HedgeCrossing>& Crossings() const;
 		/** The nearest bank's middle line within Reach metres of a place (a hedgerow's, a lane's, a wood's edge or a

@@ -1159,6 +1159,8 @@ namespace AirDesk
 		bOverHarbour = bHarbour;
 		Raid = Guard = -1;
 		bClimb = false; // (the climb's shot is BeginClimb's, after this: the row flyClimbShot)
+		bScramble = false;
+		ClimbGround = {};
 		ClimbSlots.clear();
 		Last.clear();
 		Leads.clear();
@@ -1544,6 +1546,52 @@ namespace AirDesk
 		else if (T < RaidLong + TargetLong)
 		{
 			OverTarget(T - RaidLong);
+		}
+		else if (bClimb && bScramble)
+		{
+			// The defence off its field (BeginClimb where it waits on the ground): from the right rear quarter of its last
+			// section and above it, near enough that each of that section is ScrambleShare of the picture across at the
+			// push-in's middle (from 1.15 to 0.9 of that), the look laid on the whole squadron (below), so that the stream
+			// rises away across the picture. The eye rides with the last section; never in a cloud whose base lies over
+			// the field, never nearer the ground under it than ScrambleEyeClear.
+			const double Into = std::clamp(T - RaidLong - TargetLong, 0.0, ClimbLong);
+			const int Sections = (static_cast<int>(ClimbSlots.size()) + ScramblePer - 1) / std::max(1, ScramblePer);
+			const AirShow::Vec Rear = ScrambleLeader(Sections - 1, Into), Front = ScrambleLeader(0, Into);
+			const AirShow::Vec Flat(std::sin(ClimbHeading), std::cos(ClimbHeading), 0.0), Right(std::cos(ClimbHeading), -std::sin(ClimbHeading), 0.0);
+			const double Quarter = ScrambleQuarter * Pi / 180.0, Down = ScrambleLookDown * Pi / 180.0;
+			const AirShow::Vec Seen = Flat * std::cos(Quarter) - Right * std::sin(Quarter);
+			const double Near = ClimbSpan / (2.0 * std::tan(Lens * 0.5 * Pi / 180.0) * ScrambleShare);
+			const double Far = Near * (1.15 - 0.25 * Ease(Into / ClimbLong));
+			Out.Eye = Rear - Seen * (Far * std::cos(Down)) + Up * (Far * std::sin(Down));
+			Out.Eye.Z = std::min(Out.Eye.Z, ClimbCeiling - ClimbUnderBase);
+			Out.Eye.Z = std::max(Out.Eye.Z, (ClimbGround ? std::max(0.0, ClimbGround(Out.Eye.X, Out.Eye.Y)) : 0.0) + ScrambleEyeClear);
+			// (the look: between the last section and the lead, then turned so that the squadron, each aircraft where it
+			// is that moment, lies as far from the picture's left edge as from its right and as far from the upper bar as
+			// from the lower. Aimed midway between the two leaders alone, the last section's wingmen, the nearest and so
+			// the widest apart, lay on the lower bar and under it: Bremen's fours, 46 aircraft-frames of the shot's 1,272)
+			const AirShow::Vec ToRear = (Rear - Out.Eye).Unit(Seen), ToFront = (Front - Out.Eye).Unit(Seen);
+			const AirShow::Vec Aim = (ToRear + ToFront).Unit(Seen);
+			const double Level = std::hypot(Aim.X, Aim.Y);
+			AirShow::Vec Bent = Aim;
+			if (Level > 1e-6)
+			{
+				const AirShow::Vec Aside(Aim.Y / Level, -Aim.X / Level, 0.0), Over(-Aim.X * Aim.Z / Level, -Aim.Y * Aim.Z / Level, Level);
+				double Left = 1e9, RightMost = -1e9, Low = 1e9, High = -1e9;
+				for (const AirShow::Vec& At : ScramblePlaces(Into))
+				{
+					const AirShow::Vec To = At - Out.Eye;
+					const double Ahead = To.Dot(Aim);
+					if (Ahead < 1.0) continue;
+					const double Across = std::atan2(To.Dot(Aside), Ahead), Above = std::atan2(To.Dot(Over), Ahead);
+					Left = std::min(Left, Across);
+					RightMost = std::max(RightMost, Across);
+					Low = std::min(Low, Above);
+					High = std::max(High, Above);
+				}
+				if (Left <= RightMost) Bent = (Aim + Aside * std::tan(0.5 * (Left + RightMost)) + Over * std::tan(0.5 * (Low + High))).Unit(Aim);
+			}
+			Out.Look = Out.Eye + Bent * Far;
+			Out.Index = 3;
 		}
 		else if (bClimb)
 		{
@@ -2037,54 +2085,204 @@ namespace AirDesk
 
 	// ---- The camera (11 December 2026, Brian's items 13, 14, 15 and 25; the camera helper, branch air/camera) ----
 
-	bool Flyover::BeginClimb(const AirFeed::Sky& Board, const std::map<int, AirShow::Group>& Groups)
+	bool Flyover::BeginClimb(const AirFeed::Sky& Board, const std::map<int, AirShow::Group>& Groups, const std::function<double(double, double)>& Ground)
 	{
 		bClimb = false;
+		bScramble = false;
+		ClimbGround = {};
 		ClimbSlots.clear();
 		if (Raid < 0 || Guard >= 0) return false;
-		// (the raider's view: his groups stand and none of the defender's is seen yet. A defender sees all his own, so
-		// he never gets this shot, nor does a raid with some of the defence already in sight)
-		bool bRaider = false;
+		// (the view: the raider's groups, and what it holds of the defence: its fighters standing on their fields, the
+		// biggest of those groups and how many aircraft they are, and whether one of its fighters is in the air)
+		bool bRaider = false, bDefence = false, bDefenceUp = false;
+		const AirShow::Group* Waits = nullptr;
+		int WaitingAircraft = 0;
 		for (const auto& Pair : Groups)
 		{
-			if (Pair.second.Side == 1) return false;
-			bRaider = bRaider || Pair.second.Side == 0;
-		}
-		if (!bRaider) return false;
-		const auto Model = Board.Models.find(Board.DefNat + ":ftr");
-		if (Board.DefNat.empty() || Model == Board.Models.end() || Model->second.empty()) return false;
-		// (the defence up as the battle opens: a start that does not wait on the ground and is none of the raider's
-		// groups; of those, the one nearest the target)
-		const AirFeed::Sky::Start* From = nullptr;
-		double Nearest = 1e18;
-		for (const AirFeed::Sky::Start& Start : Board.Starts)
-		{
-			if (Start.bWait || Groups.count(Start.Unit)) continue;
-			const double Far = std::hypot(Start.X - TargetX, Start.Y - TargetY);
-			if (Far < Nearest)
+			const AirShow::Group& G = Pair.second;
+			bRaider = bRaider || G.Side == 0;
+			if (G.Side != 1) continue;
+			bDefence = true;
+			if (!G.bFighter || G.Doing == AirShow::Act::Down) continue;
+			if (G.Doing == AirShow::Act::Idle || (G.Job == "wait" && G.Alt < 30.0))
 			{
-				Nearest = Far;
-				From = &Start;
+				const int Size = std::max(G.N, G.Figures);
+				WaitingAircraft += Size;
+				if (!Waits || Size > std::max(Waits->N, Waits->Figures)) Waits = &G;
+			}
+			else
+			{
+				bDefenceUp = true;
 			}
 		}
-		if (!From) return false;
-		static const double BandsAsWas[3] = { 1800.0, 4500.0, 7200.0 };
-		const size_t Band = static_cast<size_t>(std::clamp(From->Band, 0, 2));
-		double Alt = Band < Board.Bands.size() && Board.Bands[Band] > 0.0 ? Board.Bands[Band] : BandsAsWas[Band];
-		// (its band just under the cloud or in it: from just under the cloud's base, so the lead flies up into it. A day
-		// with no cloud given stands as the scene lays it, the kind's own; a clear day has none)
+		if (!bRaider) return false;
+		// Whose a start is. The board's starts are the two sides' together, each by its corps (ticket.ts), and nothing on
+		// the board says whose; the view's groups go by numbers of their own, counted from 1 (sim.ts), their corps named
+		// only where the rules send it. So: the raid's own starts are where it came on from, behind each of its groups on
+		// that group's line in to the target (at the opening, where the group stands), or the start of a raiding group's
+		// own corps. (Until 23 December 2026 a start was taken for the raid's where its corps' number was one of the
+		// view's groups' numbers, two different counts: over a defence that waits on its fields, Bremen's, the raid's own
+		// start, the only one not waiting, was taken for the defence's and its fighters shown climbing from amid the
+		// bombers; and the defence's own start left out where its number was a raiding group's.)
+		const auto RaidsOwn = [this, &Groups](const AirFeed::Sky::Start& Start)
+		{
+			for (const auto& Pair : Groups)
+			{
+				const AirShow::Group& G = Pair.second;
+				if (G.Side != 0) continue;
+				if (G.Corps >= 0 && G.Corps == Start.Unit) return true;
+				const double InX = G.X - TargetX, InY = G.Y - TargetY, Out = std::hypot(InX, InY);
+				if (Out < 1.0) continue;
+				const double Back = ((Start.X - G.X) * InX + (Start.Y - G.Y) * InY) / Out;
+				const double Aside = std::fabs((Start.X - G.X) * InY - (Start.Y - G.Y) * InX) / Out;
+				if (Back >= -OwnStartAhead && Aside <= OwnStartAside) return true;
+			}
+			return false;
+		};
+		const auto Model = Board.Models.find(Board.DefNat + ":ftr");
+		const bool bModel = !Board.DefNat.empty() && Model != Board.Models.end() && !Model->second.empty();
 		const AirSky::Day& Cloud = Board.Cloud;
-		if (Cloud.Cover != 0.0 && Cloud.Top > Cloud.Base && Alt >= Cloud.Base - 600.0 && Alt <= Cloud.Top) Alt = Cloud.Base - ClimbBelowCloud;
-		ClimbCeiling = Cloud.Cover != 0.0 && Cloud.Top > Cloud.Base && Alt < Cloud.Base ? Cloud.Base : 1e9;
-		ClimbFrom = AirShow::Vec(From->X, From->Y, std::max(Alt, 300.0));
-		const AirShow::Vec ToRaid = RaidAt - ClimbFrom;
-		ClimbHeading = std::hypot(ToRaid.X, ToRaid.Y) > 1.0 ? std::atan2(ToRaid.X, ToRaid.Y) : std::atan2(Toward.X, Toward.Y);
-		ClimbModel = Model->second;
-		ClimbNation = Board.DefNat;
+		// The defence up as the battle opens and none of it seen: the raider's view, his groups standing and none of the
+		// defender's (a defender sees all his own, so he never gets this, nor does a raid with some of the defence
+		// already in sight); a start that does not wait on the ground and is none of the raider's groups; of those, the
+		// one nearest the target.
+		if (!bDefence && bModel)
+		{
+			const AirFeed::Sky::Start* From = nullptr;
+			double Nearest = 1e18;
+			for (const AirFeed::Sky::Start& Start : Board.Starts)
+			{
+				if (Start.bWait || RaidsOwn(Start)) continue;
+				const double Far = std::hypot(Start.X - TargetX, Start.Y - TargetY);
+				if (Far < Nearest)
+				{
+					Nearest = Far;
+					From = &Start;
+				}
+			}
+			if (From)
+			{
+				static const double BandsAsWas[3] = { 1800.0, 4500.0, 7200.0 };
+				const size_t Band = static_cast<size_t>(std::clamp(From->Band, 0, 2));
+				double Alt = Band < Board.Bands.size() && Board.Bands[Band] > 0.0 ? Board.Bands[Band] : BandsAsWas[Band];
+				// (its band just under the cloud or in it: from just under the cloud's base, so the lead flies up into it. A day
+				// with no cloud given stands as the scene lays it, the kind's own; a clear day has none)
+				if (Cloud.Cover != 0.0 && Cloud.Top > Cloud.Base && Alt >= Cloud.Base - 600.0 && Alt <= Cloud.Top) Alt = Cloud.Base - ClimbBelowCloud;
+				ClimbCeiling = Cloud.Cover != 0.0 && Cloud.Top > Cloud.Base && Alt < Cloud.Base ? Cloud.Base : 1e9;
+				ClimbFrom = AirShow::Vec(From->X, From->Y, std::max(Alt, 300.0));
+				const AirShow::Vec ToRaid = RaidAt - ClimbFrom;
+				ClimbHeading = std::hypot(ToRaid.X, ToRaid.Y) > 1.0 ? std::atan2(ToRaid.X, ToRaid.Y) : std::atan2(Toward.X, Toward.Y);
+				ClimbModel = Model->second;
+				ClimbNation = Board.DefNat;
+				ClimbSpan = std::max(6.0, AirShow::ShapeOf(ClimbModel, true).Span);
+				ClimbSlots = FormationOf(ClimbNation, Board.Year, Board.Month, ClimbSpan);
+				bClimb = !ClimbSlots.empty();
+				return bClimb;
+			}
+		}
+		// The defence still on its fields (23 December 2026, "why does the scramble fighters clip new show the
+		// fighters"): the first squadron off the grass. From the field of the biggest of its fighter groups the view holds
+		// standing there (the set pieces, and a defender's own view), the way the flight core will take it off (its
+		// facing: toward the target), no more aircraft than they are; or, the view holding none of the defence (the
+		// raider's), from the board's waiting start nearest the target, toward the target, a whole squadron. Never with one
+		// of the defence's fighters seen in the air.
+		double FieldX = 0.0, FieldY = 0.0;
+		int Count = 0;
+		if (Waits && !bDefenceUp)
+		{
+			FieldX = Waits->X;
+			FieldY = Waits->Y;
+			ClimbHeading = Waits->Face;
+			ClimbModel = !Waits->Model.empty() ? Waits->Model : bModel ? Model->second : std::string();
+			ClimbNation = !Waits->Nation.empty() ? Waits->Nation : Board.DefNat;
+			Count = WaitingAircraft;
+		}
+		else if (!bDefence && bModel)
+		{
+			const AirFeed::Sky::Start* From = nullptr;
+			double Nearest = 1e18;
+			for (const AirFeed::Sky::Start& Start : Board.Starts)
+			{
+				if (!Start.bWait || RaidsOwn(Start)) continue;
+				const double Far = std::hypot(Start.X - TargetX, Start.Y - TargetY);
+				if (Far < Nearest)
+				{
+					Nearest = Far;
+					From = &Start;
+				}
+			}
+			if (!From) return false;
+			FieldX = From->X;
+			FieldY = From->Y;
+			ClimbHeading = Nearest > 1.0 ? std::atan2(TargetX - FieldX, TargetY - FieldY) : std::atan2(Toward.X, Toward.Y);
+			ClimbModel = Model->second;
+			ClimbNation = Board.DefNat;
+		}
+		else
+		{
+			return false;
+		}
+		if (ClimbModel.empty()) return false;
+		ClimbGround = Ground;
+		ClimbFrom = AirShow::Vec(FieldX, FieldY, ClimbGround ? std::max(0.0, ClimbGround(FieldX, FieldY)) : 0.0);
 		ClimbSpan = std::max(6.0, AirShow::ShapeOf(ClimbModel, true).Span);
+		ScramblePer = InFours(ClimbNation, Board.Year, Board.Month) ? 4 : 3;
 		ClimbSlots = FormationOf(ClimbNation, Board.Year, Board.Month, ClimbSpan);
-		bClimb = !ClimbSlots.empty();
+		// (whole sections of them, one at the least; fewer aircraft than a section: those)
+		if (Count > 0 && Count < static_cast<int>(ClimbSlots.size())) ClimbSlots.resize(static_cast<size_t>(Count >= ScramblePer ? Count / ScramblePer * ScramblePer : Count));
+		ClimbCeiling = Cloud.Cover != 0.0 && Cloud.Top > Cloud.Base ? Cloud.Base : 1e9;
+		bScramble = bClimb = !ClimbSlots.empty();
 		return bClimb;
+	}
+
+	bool Flyover::InFours(const std::string& Nation, int Year, int Month)
+	{
+		const double When = Year + Month / 12.0;
+		return Nation == "GER" || Nation == "FIN" || (Nation == "UK" && When >= 1941.5) || (Nation == "USA" && When >= 1942.0)
+			|| (Nation == "JAP" && When >= 1944.0) || (Nation == "USSR" && When >= 1943.0);
+	}
+
+	void Flyover::ScramblePath(double Tau, double& Along, double& High, double& Over, double& Rise)
+	{
+		// Off the grass at ScrambleOff over the ground and ScrambleRise up, each growing by the second until it is the
+		// climb's own (ClimbSpeed along its path, ClimbRate up): a fighter holds her nose down for speed as her wheels
+		// come up, then lifts it into her best climb.
+		Tau = std::max(0.0, Tau);
+		const double Level = std::sqrt(std::max(1.0, ClimbSpeed * ClimbSpeed - ClimbRate * ClimbRate));
+		const double OverBy = (Level - ScrambleOff) / ScrambleGain, RiseBy = (ClimbRate - ScrambleRise) / ScrambleRiseGain;
+		Over = Tau < OverBy ? ScrambleOff + ScrambleGain * Tau : Level;
+		Along = Tau < OverBy ? ScrambleOff * Tau + 0.5 * ScrambleGain * Tau * Tau : ScrambleOff * OverBy + 0.5 * ScrambleGain * OverBy * OverBy + Level * (Tau - OverBy);
+		Rise = Tau < RiseBy ? ScrambleRise + ScrambleRiseGain * Tau : ClimbRate;
+		High = Tau < RiseBy ? ScrambleRise * Tau + 0.5 * ScrambleRiseGain * Tau * Tau : ScrambleRise * RiseBy + 0.5 * ScrambleRiseGain * RiseBy * RiseBy + ClimbRate * (Tau - RiseBy);
+	}
+
+	std::vector<AirShow::Vec> Flyover::ScramblePlaces(double Into) const
+	{
+		std::vector<AirShow::Vec> Out;
+		Out.reserve(ClimbSlots.size());
+		const AirShow::Vec Ahead(std::sin(ClimbHeading), std::cos(ClimbHeading), 0.0), Aside(std::cos(ClimbHeading), -std::sin(ClimbHeading), 0.0);
+		for (size_t K = 0; K < ClimbSlots.size(); ++K)
+		{
+			const int Section = static_cast<int>(K) / std::max(1, ScramblePer);
+			const AirShow::Vec Off = ClimbSlots[K] - ClimbSlots[static_cast<size_t>(Section * ScramblePer)];
+			double Over = 0.0, Rise = 0.0;
+			const AirShow::Vec Lead = ScrambleLeader(Section, Into, &Over, &Rise);
+			AirShow::Vec At = Lead + Aside * Off.X + Ahead * Off.Y + AirShow::Vec(0.0, 0.0, 1.0) * (Off.Z + Off.Y * Rise / std::max(1.0, Over));
+			At.Z = std::max(At.Z, (ClimbGround ? std::max(0.0, ClimbGround(At.X, At.Y)) : 0.0) + ScrambleClear);
+			Out.push_back(At);
+		}
+		return Out;
+	}
+
+	AirShow::Vec Flyover::ScrambleLeader(int Section, double Into, double* Over, double* Rise) const
+	{
+		const int Sections = (static_cast<int>(ClimbSlots.size()) + ScramblePer - 1) / std::max(1, ScramblePer);
+		const double Gap = ScramblePer == 4 ? ScrambleGapFours : ScrambleGapVics;
+		double Along = 0.0, High = 0.0, OverNow = 0.0, RiseNow = 0.0;
+		ScramblePath(Into + ScrambleLast + (Sections - 1 - Section) * Gap, Along, High, OverNow, RiseNow);
+		if (Over) *Over = OverNow;
+		if (Rise) *Rise = RiseNow;
+		return ClimbFrom + AirShow::Vec(std::sin(ClimbHeading), std::cos(ClimbHeading), 0.0) * (ScrambleRoll + Along) + AirShow::Vec(0.0, 0.0, 1.0) * High;
 	}
 
 	std::vector<AirShow::Vec> Flyover::FormationOf(const std::string& Nation, int Year, int Month, double Span)
@@ -2096,9 +2294,7 @@ namespace AirDesk
 		// 1940 (Red, Yellow, Blue and Green sections), three, nine, for the Japanese chutai, the Italian squadriglia and
 		// the Soviet eskadrilya. Closed up to climb through cloud together, as squadrons did (each in sight of the
 		// next): a wingman 1.6 spans out and 1.2 back from his leader, the sections 5 to 8 spans apart.
-		const double When = Year + Month / 12.0;
-		const bool bFours = Nation == "GER" || Nation == "FIN" || (Nation == "UK" && When >= 1941.5) || (Nation == "USA" && When >= 1942.0)
-			|| (Nation == "JAP" && When >= 1944.0) || (Nation == "USSR" && When >= 1943.0);
+		const bool bFours = InFours(Nation, Year, Month);
 		std::vector<AirShow::Vec> Slots;
 		auto Put = [&Slots, Span](double Right, double Ahead, double Up) { Slots.push_back(AirShow::Vec(Right * Span, Ahead * Span, Up * Span)); };
 		if (bFours)
@@ -2131,6 +2327,37 @@ namespace AirDesk
 		std::vector<AirShow::PlaneOut> Out;
 		const double Into = T - RaidLong - TargetLong;
 		if (!bClimb || Guard >= 0 || Into < 0.0 || Into >= ClimbLong) return Out;
+		if (bScramble)
+		{
+			// (the first squadron off its field: each section on the same climb-out, the later the lower; a wingman where
+			// FormationOf has him by his section's leader, on the leader's own slope; none nearer the ground than
+			// ScrambleClear)
+			const std::vector<AirShow::Vec> Places = ScramblePlaces(Into);
+			for (size_t K = 0; K < ClimbSlots.size(); ++K)
+			{
+				double Over = 0.0, Rise = 0.0;
+				ScrambleLeader(static_cast<int>(K) / std::max(1, ScramblePer), Into, &Over, &Rise);
+				AirShow::PlaneOut P;
+				P.Key = ClimbKey + static_cast<int>(K);
+				P.Group = -1;
+				P.Side = 1;
+				P.bFighter = true;
+				P.Model = ClimbModel;
+				P.Nation = ClimbNation;
+				P.At = Places[K];
+				P.Heading = ClimbHeading * 180.0 / Pi;
+				if (P.Heading < 0.0) P.Heading += 360.0;
+				// (the nose a couple of degrees over the path, as in the climb)
+				P.Pitch = std::atan2(Rise, Over) * 180.0 / Pi + 2.0;
+				P.Bank = 0.0;
+				P.Span = ClimbSpan;
+				P.Speed = std::hypot(Over, Rise);
+				P.Task = "closing";
+				P.Leader = K == 0 ? -1 : ClimbKey;
+				Out.push_back(P);
+			}
+			return Out;
+		}
 		const double Gamma = std::asin(std::clamp(ClimbRate / ClimbSpeed, 0.0, 0.5));
 		const AirShow::Vec Flat(std::sin(ClimbHeading), std::cos(ClimbHeading), 0.0), Right(std::cos(ClimbHeading), -std::sin(ClimbHeading), 0.0);
 		const AirShow::Vec Up(0.0, 0.0, 1.0);

@@ -175,14 +175,14 @@ namespace
 	const Pin Pins[] = {
 		{ "He111", 1023441u, 0x61927daadf32f42eull }, { "Stuka", 703628u, 0x44b4174492434893ull },
 		{ "Sturmovik", 639092u, 0xc935c41c92a07830ull }, { "Bomber", 936081u, 0x81b951e0be627671ull },
-		{ "He111Fine", 5598924u, 0x37e9b8d01b6212a9ull }, { "StukaFine", 4123476u, 0x43dccc098fb61c09ull },
-		{ "SturmovikFine", 3762468u, 0x9a62d72a05f7744dull }, { "BomberFine", 4437354u, 0x73090ffd4bfb92b4ull },
+		{ "He111Fine", 5627812u, 0xdda01809a75da75aull }, { "StukaFine", 4143189u, 0xad07b3dbe6602cafull },
+		{ "SturmovikFine", 3762406u, 0x68795d91398c1890ull }, { "BomberFine", 4475751u, 0xb0365a927d9cc1fcull },
 		// (the Lancaster, 22 December 2026: today's as it stood at 8b1610ac7)
-		{ "Lancaster", 1699488u, 0x7bb57f39aa2b222aull }, { "LancasterFine", 5609472u, 0xf15ec02880161190ull },
+		{ "Lancaster", 1699488u, 0x7bb57f39aa2b222aull }, { "LancasterFine", 5667276u, 0xc5b53606c885bae0ull },
 		// (the carrier aircraft, 22 December 2026: today's as they stood at 07e481b7f)
-		{ "Dauntless", 2054242u, 0x23caa930cf24a1b3ull }, { "DauntlessFine", 3459143u, 0xa0d4c6fa771a62e3ull },
-		{ "Kate", 3974101u, 0xa66404ffabe6906bull }, { "KateFine", 4393137u, 0xc51cd127f9c08451ull },
-		{ "Val", 3880666u, 0x996465a36e0bfd0cull }, { "ValFine", 4157975u, 0x11d6f772df39548bull },
+		{ "Dauntless", 2054242u, 0x23caa930cf24a1b3ull }, { "DauntlessFine", 3459114u, 0xfd55cbb4c4328161ull },
+		{ "Kate", 3974101u, 0xa66404ffabe6906bull }, { "KateFine", 4393787u, 0x8142b56fa522a557ull },
+		{ "Val", 3880666u, 0x996465a36e0bfd0cull }, { "ValFine", 4158724u, 0x570778f3b7bdf8ffull },
 	};
 
 	/** The flight core's engines for the four before the row was there (AirShow.cpp at fb268aacc). */
@@ -374,7 +374,10 @@ int main(int Argc, char** Argv)
 		const size_t Worst = static_cast<size_t>(std::min(Formation, 8)) * NearT + static_cast<size_t>(std::max(0, Formation - 8)) * FarT;
 		char Tri[200];
 		std::snprintf(Tri, sizeof Tri, "near %zu, far %zu; %d in formation, 8 near and the rest far: %zu triangles", NearT, FarT, Formation, Worst);
-		Check(FarT <= 12000u && NearT <= 80000u, (Kind + ": far shape at most 12,000 triangles, near at most 80,000").c_str(), Tri);
+		// (near: 80,000 until late on 22 December 2026, when the backs of the men's heads went in, 192 triangles a man: the
+		// Lancaster's six took her from 78,912 to 80,064. The bound is there to catch a near shape grown by a tenth, not
+		// by a thousandth, and what it costs to draw is in Worst, beside it.)
+		Check(FarT <= 12000u && NearT <= 81000u, (Kind + ": far shape at most 12,000 triangles, near at most 81,000").c_str(), Tri);
 		if (Called.count(F))
 		{
 			// The carrier aircraft: the same load by either file's name; one rear gun position in each file, a law of its own for each;

@@ -195,6 +195,9 @@ int main(int Argc, char** Argv)
 	// (pass 2 of 11 December 2026: "Bombers never drawn through one another", AIR_BOX_APART=1, AirShow::Show::SetBoxApart;
 	// every gate as it is, to hold the box as tight with it on; unset, the report as it was)
 	if (const char* Apart = std::getenv("AIR_BOX_APART")) Show.SetBoxApart(std::string(Apart) == "1");
+	// (23 December 2026: "An engine dies where you can see it", AIR_ENGINE_OUT=1, AirShow::Show::SetEngineOut; every gate
+	// as it is, to hold the box as tight while one staggers back down her lane; unset, the report as it was)
+	if (const char* Engine = std::getenv("AIR_ENGINE_OUT")) Show.SetEngineOut(std::string(Engine) == "1");
 	Show.Eye = AirShow::Vec(Rec.Board.TargetX, Rec.Board.TargetY - 6000.0, 5000.0);
 	const std::shared_ptr<const AirGround::BoardLand> BoardGround =
 		Rec.Board.StageKey.empty() ? std::make_shared<const AirGround::BoardLand>(Rec.Board.Land) : std::shared_ptr<const AirGround::BoardLand>();

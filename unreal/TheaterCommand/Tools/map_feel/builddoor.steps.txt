@@ -25,7 +25,7 @@ key	space
 # line in the rules' own words where both wings are locked; a card that can be ordered with "Forms in Stockholm." (or the
 # town the rules pick) under its name and price and x1 x2 x3 under that, x1 lit; a card that cannot be ordered slim, two
 # lines: its name and price greyed with the quiet RAISE or a short GO button (OPEN RESEARCH) beside them, and under them
-# over the card's whole width what is missing ("Short by 2,847: about 4 months of saving.", on one line). For Sweden in
+# over the card's whole width what is missing (the infantry corps: "Short by 2,647: about 3 months of saving.", on one line). For Sweden in
 # September 1939 the four army cards and THE ARMY's head stand whole in the list without scrolling (the Mac's pictures
 # of 22 December showed two and the head of a third); "On order" at the foot
 key	1

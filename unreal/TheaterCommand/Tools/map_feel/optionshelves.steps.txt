@@ -1,0 +1,61 @@
+# The OPTIONS page under headings (release 2, tc.UI.OptionShelves; Brian, 16 December 2026, of the campaign's screens:
+# "its still very big and cluttered", "easy, intuitive, and fun"). The Mac's pictures of 22 December 2026 showed
+# OPTIONS inside a war as 8 rows and a plate reading "158 MORE": one list with no headings, so a switch that a
+# card promises "you can turn it off in Options" stood dozens of presses down. Now the rows stand on shelves by
+# subject. Under the page's opening line the shelves are low bars, five to a line, each with the count of its rows; one
+# is open and lit; under the bars stand its heading and its rows alone, two to a line as rows always were. A bar's tip
+# says what its shelf holds. A press on a bar opens that shelf at its top. No row is added, changed or taken away.
+# Run with the release 2 ship list, whose row "optionshelves" must be on, beside -TheaterShots=<folder>
+# -TheaterSteps=<this file>, in Brian's window (1441 by 878), with -TheaterScreenSize=medium and with
+# -TheaterR2RowsAsShipped (without it a picture run lists the rows the ship list holds off too, which Brian does not
+# see). Each step's picture is step-NNN.png.
+# Before pictures: the same file with -TheaterR2Without=optionshelves: 005 shows the one long list and its plate, and
+# 006 to 009, 011 and 012 are MISSING (no such bars).
+# The cloud counted the shelves on the joined version of 23 December (198 rows as shipped): BATTLE LOOKS 30, THE
+# CAMPAIGN MAP 29, ARMIES 23, THE SEA 21, and no row left on OTHER RULES. COMPUTER COUNTRIES and SPEED hold rows of
+# other threads only, so on this thread's branch alone they have no bar and step 007 reads MISSING: run it on the
+# joined version. How it looks is only known from the Mac.
+
+# 001: the table as it opens (Sweden, September 1939, seed 1)
+start	SWE 1939-09 seed 1
+# 002: the opening flight skipped, as Space does
+key	space
+# 003: whatever card the first month opened with put down
+close
+# 004: MENU on the slim top bar: its doors, OPTIONS among them
+press	MENU
+# 005: OPTIONS. Must show, under the opening line, three lines of low bars, five to a line, each with a small count at
+# its right end and none cut short: THIS WAR, THE SCREEN, THE CAMPAIGN MAP, THE MONTH'S END, SOUND AND FILM; ARMIES,
+# SUPPLY, TOWNS AND TRADE, THE SEA, THE AIR; THE SECRET WAR, COMPUTER COUNTRIES, BATTLE LOOKS, BATTLE EFFECTS, SPEED. The
+# first is lit as a chosen card is, and under the bars stand its heading in brass and its few rows. NO plate that counts
+# 150 or more below. No bar reads OTHER RULES (every row has its shelf)
+press	OPTIONS
+# 006: THE SECRET WAR. Must show that bar lit and the first unlit; the heading THE SECRET WAR; and its rows two to a
+# line: The secret war, Night drops, Cover stories, Radio hunters, Dummy armies and the rest, at least two lines of
+# them in sight. Night patrols is among them, a few presses of the plate away at most (it stood about 37 down before)
+press	THE SECRET WAR
+# 007: COMPUTER COUNTRIES. Must show its rows: The enemy prepares, The enemy under your fog, Countries take their
+# chance, America's patience and the rest
+press	COMPUTER COUNTRIES
+# 008: THE SCREEN. Must show its first rows: The adviser, Sliding the map at the window's edge, Two-finger slide on a
+# trackpad, Screen size, The small map in the corner, The compass. Its last two (the practice battle's staff notes, and
+# "Front door: OPTIONS sorted under headings" reading ON) stand in sight or under the plate, one press away
+press	THE SCREEN
+# 009: ARMIES. Must show the bar lit, the heading, and the first rows of some twenty: more than the page holds, so the
+# plate under them counts the rest ("... MORE")
+press	ARMIES
+# 010: the plate: the list moves down by one row of cards, as it always did; the bars slide up with it
+press	MORE
+# 011: the bars brought back into sight, as the wheel would
+scroll-to	BATTLE LOOKS
+# 012: BATTLE LOOKS. Must show the page at its TOP: the bars, BATTLE LOOKS lit, its heading and its first rows (a shelf
+# opens at its top, as another tab does)
+press	BATTLE LOOKS
+# 013: BACK TO THE WAR: the table again, nothing changed
+press	BACK TO THE WAR
+# 014 and 015: MENU and OPTIONS once more. Must show BATTLE LOOKS still open: the page remembers the shelf while this
+# war's screen stands
+press	MENU
+press	OPTIONS
+# 016: back to the war
+press	BACK TO THE WAR
