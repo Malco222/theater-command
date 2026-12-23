@@ -76,7 +76,7 @@ def world_uv(material, tiling_name, tiling_default, x, y):
     return scaled
 
 
-def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, worn=False, alpha_rough=False, air=False):
+def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, worn=False, alpha_rough=False, air=False, shroud=False):
     """Land, sea and inked lines: the colour comes from the mesh itself, painted point by point in C++.
     The material adds what paint on a model has and a computer colour does not: a little unevenness and a slight tooth.
     (TK1: with soot, M_LandSteel, the far tanks', guns' and lorries' instanced pieces: the same surface, each point's
@@ -106,7 +106,12 @@ def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, 
     first texture coordinate by Battle/AirSheen, and the light of the sky above and the cloud or sea below on the side
     the sun does not reach (its emissive, AirSheen::FillOf). At nothing carried and no fill set it gives M_MapSurface's
     numbers exactly. Brian, 26 November 2026: "make the new ones work"; 27 November, of the Mustang: "it should be shiny
-    silver"; 15 December: "even more realistic".)"""
+    silver"; 15 December: "even more realistic".)
+    (With shroud, M_MapShroud, the campaign map's towns, works and trees under the soft fog of war, release 2's
+    tc.Map.SoftFog (Campaign/CampaignSoftFog.h): the same surface, and on ground out of sight a share, "DrawnMist", of
+    the haze's own slate, "DrawnMistColour", laid over its paint, as it is laid over the ground. A town there was a
+    block of near black: its dark roofs were only made darker. "DrawnMist" 0, the default, gives M_MapSurface's
+    numbers exactly.)"""
     m = new_material(name)
     # (the air battle draws its aircraft past 300 m with this surface by instancing, AS1; the ground battle its hedges,
     # trees and grass)
@@ -182,7 +187,10 @@ def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, 
     # (The fog of war as a haze: what stands on unseen ground, a town or a wood, is in shadow with the ground it stands
     # on: two thirds as bright, half its colour gone, the same cold cast. It was drawn on paper there before.)
     sketched = times(m, vector(m, "DrawnTone", (0.92, 1.0, 1.07, 1.0), -300, -1150), lerp(m, tinted, light2, 0.5, -300, -1050), -150, -1050)
-    tinted = lerp(m, tinted, times(m, sketched, scalar(m, "DrawnDark", 0.67, -150, -1150), 0, -950), drawn, 150, -500)
+    shaded = times(m, sketched, scalar(m, "DrawnDark", 0.67, -150, -1150), 0, -950)
+    if shroud:
+        shaded = lerp(m, shaded, vector(m, "DrawnMistColour", (0.13, 0.165, 0.21, 1.0), -150, -1400), scalar(m, "DrawnMist", 0.0, -150, -1280), 80, -1050)
+    tinted = lerp(m, tinted, shaded, drawn, 150, -500)
     # (The weather's sky lies on the towns and the woods as it lies on the ground they stand on; never on a piece or
     # a flag, whose materials never say "SkyOn".)
     tinted = sky_over(m, tinted, node_from(m, unreal.MaterialExpressionComponentMask, where, -1300, -2400, r=True, g=True, b=False, a=False), -1100, -5200, full=False)
@@ -3148,6 +3156,23 @@ def build_air_paint_or_tell():
             unreal.log_error("Theater Command: and the half-built M_AirPaint could not be removed:\n" + traceback.format_exc())
 
 
+def build_map_shroud_or_tell():
+    """M_MapShroud (M_MapSurface with the haze laid over what stands on ground out of sight: see build_map_surface's
+    shroud) is drawn only under the soft fog of war (tc.Map.SoftFog): without it the towns and the trees there are
+    lighter than they were, with no mist over them, and the game says so. Whatever goes wrong in it is told, and the
+    rest of the content is built as before."""
+    import traceback
+    try:
+        build_map_surface("M_MapShroud", shroud=True)
+    except Exception:
+        unreal.log_error("Theater Command: M_MapShroud was not built (no mist lies over towns and woods out of sight):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_MapShroud"):
+                eal.delete_asset(f"{MATERIALS}/M_MapShroud")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_MapShroud could not be removed:\n" + traceback.format_exc())
+
+
 def build_air_glass():
     """AN AIRCRAFT'S GLASS SEEN THROUGH (release 2, the Battle rules card's row flyGlass, AIR-SCENE item 112; Brian's Mac of
     16 December 2026 shows the B-17's nose a solid blue cone with her whole crew modelled behind it). The panes of an
@@ -4068,7 +4093,9 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # M_LandCloudShade, the clouds' shadows on the field, the same; they and M_LandSurface, M_LandLeaves and M_LandStalks read
 # Tools/land_look/T_LandCloudWind.png: TC_REBUILD=M_LandBlades,M_LandCloudShade,M_LandSurface,M_LandLeaves,M_LandStalks
 # once, and again after make_sky_textures.py.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+# (M_MapShroud, the campaign map's towns and trees under the soft fog of war (row softfog), the same: built once when
+# missing; TC_REBUILD=M_MapShroud after a change to M_MapSurface.)
+for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)
