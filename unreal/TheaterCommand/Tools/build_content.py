@@ -3902,6 +3902,9 @@ def build_fleet_sea_or_tell():
             unreal.log_error("Theater Command: and the half-built M_FleetSea could not be removed:\n" + traceback.format_exc())
 
 
+SHIP_SCARS = 12  # (ShipScarCore::Most: the marks of hits a ship can carry at once)
+
+
 def _ship_steel_text():
     """The text of M_ShipSteel's Custom node: Battle/ShipGritInk.inl, its words for what it hands back turned into the
     shader's, and what gives it one point of one ship."""
@@ -3916,7 +3919,8 @@ def _ship_steel_text():
 ShipGritFns Grit;
 float SgPiece = floor((SgMark.x + 0.5f) / 16.0f);
 float SgKind = SgMark.x - 16.0f * SgPiece;
-float3 SgAt = float3(-SgPlace.x, -SgPlace.y, SgPlace.z) / SgUnits + float3(SgPiece * 5.3f, 0.0f, SgMark.y);
+float3 SgHere = float3(-SgPlace.x, -SgPlace.y, SgPlace.z) / SgUnits + float3(0.0f, 0.0f, SgMark.y);
+float3 SgAt = SgHere + float3(SgPiece * 5.3f, 0.0f, 0.0f);
 float3 SgFace = float3(-SgFacing.x, -SgFacing.y, SgFacing.z);
 SgFace = SgFace / max(length(SgFace), 0.0001f);
 float SgPixel = max(length(ddx(SgWhere)), length(ddy(SgWhere))) / SgUnits;
@@ -3927,6 +3931,14 @@ float3 SgLeant = SgFace + SgBend;
 SgLeant = SgLeant / max(length(SgLeant), 0.0001f);
 SteelFacing = float3(-SgLeant.x, -SgLeant.y, SgLeant.z);
 SteelFinish = SgEnd;
+// (the marks of the hits she has taken, from the first pin on; a ship not hit yet has none and costs one question)
+if (SgScar0.w >= 0.0f)
+{
+float3 SgMet = float3(0.0f, 0.0f, 1000.0f);
+""" + "".join(f"SgMet = Grit.Struck(SgHere, SgFace, SgPiece, SgScar{k}.xyz, SgScar{k}.w, SgMet);\n" for k in range(SHIP_SCARS)) + """float3 SgLast;
+SgOut = Grit.Scarred(SgHere, SgFace, SgOut, SgKind, SgPixel, SgMet, SgEnd, SgLast);
+SteelFinish = SgLast;
+}
 return SgOut;
 """
 
@@ -3939,7 +3951,9 @@ def build_ship_steel():
     painted as (Battle/ShipFineMesh). One Custom node lays on it, for each pixel, what no point is near enough to another to
     hold: plates and seams, rust, grime, salt, wet and a deck's planks, by where the pixel lies on her at rest, so that it
     goes with her and with each turret as it turns. No picture is read. "Her" (0 to 8) is her own chance and "Strong" (0 to 1)
-    how worn she is; C++ makes one instance a ship. The cloud's painter (Tools/ship_grit/look.cpp) compiles the same text."""
+    how worn she is; C++ makes one instance a ship. "Scar_0" to "Scar_11" are the
+    marks of the hits she has taken (the row "shipscars", Battle/ShipScarCore.h), none by themselves. The cloud's painter
+    (Tools/ship_grit/look.cpp) compiles the same text."""
     O = unreal.CustomMaterialOutputType
     m = new_material("M_ShipSteel")
     m.set_editor_property("tangent_space_normal", False)  # (her facing is given in the world)
@@ -3956,6 +3970,8 @@ def build_ship_steel():
     pins = {"SgMesh": node(m, unreal.MaterialExpressionVertexColor, -1900, 0), "SgPlace": own, "SgFacing": facing, "SgWhere": where,
             "SgMark": node(m, unreal.MaterialExpressionTextureCoordinate, -1900, 650, coordinate_index=0),
             "SgHer": scalar(m, "Her", 0.37, -1900, 800), "SgStrong": scalar(m, "Strong", 1.0, -1900, 900), "SgUnits": scalar(m, "UnitsPerMetre", 100.0, -1900, 1000)}
+    # (all four of a vector's numbers from its RGBA pin: its first, RGB, holds three)
+    pins.update({f"SgScar{k}": (vector(m, f"Scar_{k}", (0.0, 0.0, 0.0, -1.0), -1900, 1100 + 100 * k), "RGBA") for k in range(SHIP_SCARS)})
     steel = custom(m, -1200, 200, "ShipSteel", _ship_steel_text(), pins, (("SteelFacing", O.CMOT_FLOAT3), ("SteelFinish", O.CMOT_FLOAT3)))
     to_property(steel, "", unreal.MaterialProperty.MP_BASE_COLOR)
     leant = node(m, unreal.MaterialExpressionTransform, -700, 400,
@@ -3971,8 +3987,8 @@ def build_ship_steel():
 
 
 def build_ship_steel_or_tell():
-    """M_ShipSteel is the sea battle's finer ships' alone (the row "shipgrit"), and without it they keep their plain steel
-    (AAirStage::SetFineShips): whatever goes wrong in it is told, and the rest of the content is built as before."""
+    """M_ShipSteel is the sea battle's finer ships' alone (the rows "shipgrit" and "shipscars"), and without it they keep their
+    plain steel (AAirStage::SetFineShips): whatever goes wrong in it is told, and the rest of the content is built as before."""
     import traceback
     try:
         build_ship_steel()

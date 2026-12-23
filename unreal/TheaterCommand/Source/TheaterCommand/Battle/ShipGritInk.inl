@@ -283,4 +283,101 @@ struct ShipGritFns
 		Finish = float3(Rough, Spec, 0.0f);
 		return Out;
 	}
+
+	// ---- What the hits she has taken have left (the row "shipscars", Battle/ShipScarCore.h).
+
+	/**
+	 * One mark on her, met with what the ones before it leave at a point. At: the point, Where: the mark, both on her piece
+	 * Piece. What: ShipScarCore::Packed's number, under 0 for none. Met: x how sooted the point is (0 to 1), y how much of its
+	 * paint is burnt off, z how many metres it lies outside the torn edge of the nearest hole (under 0: in it).
+	 */
+	float3 Struck(float3 At, float3 Face, float Piece, float3 Where, float What, float3 Met)
+	{
+		float Whose = floor(What / 64.0f);
+		if (What < 0.0f || abs(Whose - Piece) > 0.5f)
+		{
+			return Met;
+		}
+		float Sizes = What - 64.0f * Whose;
+		float Hole = 0.125f * floor(Sizes);
+		float Soot = 32.0f * Part(Sizes);
+		float3 Gap = At - Where;
+		// (soot goes up with the heat, and aft with the wind of her way)
+		float3 Drawn = float3(Gap.x * (Gap.x < 0.0f ? 0.72f : 1.25f), Gap.y, Gap.z * (Gap.z > 0.0f ? 0.62f : 1.7f));
+		float Far = length(Drawn) / max(Soot, 0.01f);
+		if (Far < 1.3f)
+		{
+			// (its edge licks out in tongues)
+			float Tongue = Noise(Gap.x * 0.9f + Gap.y * 0.7f + Where.x, Gap.z * 0.33f + Gap.y * 0.5f, 111.0f) - 0.5f;
+			float Black = Ease(1.0f, 0.12f, Far + 0.5f * Tongue * saturate(2.0f * Far));
+			Met.x = 1.0f - (1.0f - Met.x) * (1.0f - Black);
+			float Scald = max(2.1f * Hole, 0.42f * Soot);
+			Met.y = max(Met.y, Ease(1.0f, 0.35f, length(Gap) / max(Scald, 0.01f)));
+		}
+		if (Hole > 0.05f)
+		{
+			// Its edge: where a ball about its middle meets her plating, torn into teeth.
+			float Out = length(Gap);
+			if (Out < 2.0f * Hole)
+			{
+				float Down = Gap.x * Face.x + Gap.y * Face.y + Gap.z * Face.z;
+				float3 Flat = Gap - Face * Down;
+				Flat = Flat / max(length(Flat), 0.001f);
+				float A = Flat.x + 0.6f * Flat.y;
+				float B = Flat.y + Flat.z;
+				float Teeth = 0.55f * Noise(A * 1.9f + Where.x, B * 1.9f + Where.y, 112.0f) + 0.30f * Noise(A * 5.3f, B * 5.3f + Where.x, 113.0f) + 0.15f * Noise(A * 13.0f + Where.y, B * 13.0f, 114.0f);
+				Met.z = min(Met.z, Out - Hole * (0.66f + 0.68f * Teeth));
+			}
+		}
+		return Met;
+	}
+
+	/** Her steel or her planks as those marks leave them. Paint: what Steel gave there; Finish: Steel's, changed here too. */
+	float3 Scarred(float3 At, float3 Face, float3 Paint, float Kind, float Pixel, float3 Met, float3 Was, SG_OUT(float3) Finish)
+	{
+		Finish = Was;
+		if (Met.x < 0.004f && Met.z > 0.6f)
+		{
+			return Paint;
+		}
+		float3 Out = Paint;
+		bool bWood = (Kind > 3.5f && Kind < 4.5f) || Kind > 7.5f;
+		float Along = At.x + 0.8f * At.y;
+		float Broad = Cloud(Along, At.z + 0.6f * At.y, 2.4f, Pixel, 115.0f);
+		float Fine = Cloud(Along, At.z + 0.7f * At.y, 0.55f, Pixel, 116.0f);
+		// Her paint blistered and burnt off: brown and ash-grey steel, a wooden deck charred along its planks.
+		float Burnt = Ease(0.20f, 0.75f, Met.y + 0.8f * (Broad - 0.5f) + 0.6f * (Fine - 0.5f));
+		float3 Bare = Mix(float3(0.052f, 0.029f, 0.019f), float3(0.088f, 0.082f, 0.077f), Ease(0.45f, 0.70f, Fine) * 0.75f);
+		if (bWood)
+		{
+			Bare = Mix(float3(0.010f, 0.009f, 0.008f), float3(0.050f, 0.040f, 0.032f), Ease(0.5f, 0.75f, Fine));
+		}
+		Out = Mix(Out, Bare, 0.85f * Burnt);
+		// Soot over it all, thinner where the fire was hottest.
+		float Thick = saturate(Met.x * (0.72f + 0.85f * Broad) + 0.25f * Met.x * (Fine - 0.5f)) * (1.0f - 0.30f * Burnt);
+		Out = Mix(Out, Under(Out * 0.6f, float3(0.0105f, 0.0098f, 0.0090f)), 0.94f * Thick);
+		// What flew off it: nicks and small holes about it, bright or black, each with a rusty lip.
+		float Cell = 0.42f;
+		float Cx = floor(Along / Cell);
+		float Cz = floor((At.z + 0.9f * At.y) / Cell);
+		if (Of(Cx, Cz, 117.0f) < 0.30f * Met.x * Seen(0.10f, Pixel))
+		{
+			float Dx = Along - (Cx + 0.25f + 0.5f * Of(Cx, Cz, 118.0f)) * Cell;
+			float Dz = At.z + 0.9f * At.y - (Cz + 0.25f + 0.5f * Of(Cx, Cz, 119.0f)) * Cell;
+			float R = length(float3(Dx, Dz, 0.0f)) / (0.018f + 0.050f * Of(Cx, Cz, 120.0f));
+			Out = Mix(Out, float3(0.046f, 0.024f, 0.014f), 0.7f * Ease(2.2f, 1.0f, R));
+			Out = Mix(Out, float3(0.004f, 0.004f, 0.004f), Ease(1.0f, 0.75f, R));
+		}
+		// The torn edge, bent plate that shows its bare metal in places (a deck's raw wood), and the dark inside her, a deck's
+		// or a frame's end across it here and there.
+		float Lip = Ease(0.15f, 0.0f, Met.z) * Ease(0.35f, 0.70f, Fine + 0.25f * (Broad - 0.5f));
+		Out = Mix(Out, bWood ? float3(0.150f, 0.096f, 0.052f) : float3(0.150f, 0.140f, 0.130f), 0.75f * Lip * Seen(0.1f, Pixel));
+		float In = Ease(0.5f * max(Pixel, 0.03f), -0.5f * max(Pixel, 0.03f), Met.z);
+		float Beam = max(Line(abs(Part(At.z / 2.45f + 0.5f) - 0.5f) * 2.45f, 0.10f, Pixel) * Ease(0.6f, 0.3f, abs(Face.z)), 0.6f * Line(abs(Part(Along / 1.35f + 0.5f) - 0.5f) * 1.35f, 0.07f, Pixel));
+		float3 Inside = Three(0.0035f + 0.020f * Beam * Ease(-2.2f, -0.15f, Met.z));
+		Out = Mix(Out, Inside, In);
+		float Dull = saturate(max(Thick, max(Burnt, In)));
+		Finish = float3(lerp(Was.x, 0.90f, Dull), lerp(Was.y, 0.12f, Dull) * (1.0f - In), 0.0f);
+		return Out;
+	}
 };

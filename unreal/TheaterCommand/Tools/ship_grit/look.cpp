@@ -3,10 +3,16 @@
 //
 //   look <Content/Models/Ships/Fine> <ship> <out.ppm> <strength, 0 to 1> <wide> <high> <samples a side> <eye x y z> <to x y z>
 //        <lens, degrees across> [sun: bearing off the bow, height, degrees]          (metres: x to her bow, y to starboard, z up)
+//        [burst x hand size] [side x z hand size] [fire x hand across] ...   (what hits left on her: Battle/ShipScarCore.h, put
+//        where Battle/ShipDecks finds her deck and her side, as the game puts them; hand 1 starboard, -1 port; size a row's name)
 #include "chip.h"
 #include "ship_file.h"
 
+#include "Battle/ShipDecks.h"
+#include "Battle/ShipScarCore.h"
+
 #include <array>
+#include <cctype>
 #include <cstdlib>
 #include <thread>
 
@@ -63,6 +69,8 @@ namespace
 		for (std::thread& Each : All) Each.join();
 	}
 
+	double Part(size_t K) { return std::fmod(0.31 + 0.618034 * static_cast<double>(K), 1.0); }
+
 	float3 SkyAt(float3 Way)
 	{
 		const float Up = std::max(Way.z, 0.0f), Low = std::exp(-6.0f * Up);
@@ -72,6 +80,16 @@ namespace
 
 int main(int Count, char** Said)
 {
+	// (what is said of hits is read once she is)
+	std::vector<std::string> Hits;
+	for (int K = 15; K < Count; ++K)
+	{
+		if (std::isalpha(static_cast<unsigned char>(Said[K][0])))
+		{
+			Hits.assign(Said + K, Said + Count);
+			Count = K;
+		}
+	}
 	if (Count < 15)
 	{
 		std::fprintf(stderr, "look <folder> <ship> <out.ppm> <strength> <wide> <high> <samples> <eye x y z> <to x y z> <lens> [sun bearing, height]\n");
@@ -94,6 +112,62 @@ int main(int Count, char** Said)
 	const float Scale = 0.5f * static_cast<float>(Wide) / std::tan(0.5f * Lens);
 	const ShipFineCore::Mesh& Mesh = Ship.Mesh;
 	const size_t Triangles = Mesh.Index.size() / 3;
+
+	std::vector<ShipScarCore::Four> Scars;
+	{
+		const ShipDecks::Grid Decks = ShipDecks::Of(Mesh.At.data(), Mesh.Points, Mesh.Index.data(), Mesh.Index.size());
+		const double Long = Mesh.Most[0] - Mesh.Least[0];
+		for (size_t K = 0; K + 3 < Hits.size();)
+		{
+			const std::string& What = Hits[K];
+			auto Is = [&](size_t N) { return std::atof(Hits[K + N].c_str()); };
+			ShipDecks::Place Place;
+			ShipScarCore::Size Size;
+			bool bFound = false;
+			const double Chance = Part(K);
+			if (What == "side" && K + 4 < Hits.size())
+			{
+				bFound = ShipDecks::Plating(Decks, -Is(1), Is(2), -Is(3), Place);
+				Place.Y -= ShipScarCore::SideIn * (Is(3) > 0.0 ? -1.0 : 1.0);
+				Place.Z = Hits[K + 4] == "torpedo" ? -static_cast<double>(ShipScarCore::TorpedoDeep) : Place.Z;
+				Size = Hits[K + 4] == "torpedo" ? ShipScarCore::TorpedoOf(Chance) : ShipScarCore::EntryOf(ShipScarCore::BurstOf(Hits[K + 4], false, Chance));
+				K += 5;
+			}
+			else
+			{
+				bFound = ShipDecks::For(Decks, What == "fire" ? ShipDecks::Look::Fire : ShipDecks::Look::OnDeck, -Is(1), What == "fire" ? Is(3) : 2.0, 0.04 * Long, -Is(2), Place);
+				Size = What == "fire" ? ShipScarCore::FireOf(Is(3)) : ShipScarCore::BurstOf(Hits[K + 3], false, Chance);
+				K += 4;
+			}
+			std::printf("%s at %.1f %.1f %.1f: a hole of %.2f m, soot to %.1f m%s\n", What.c_str(), -Place.X, -Place.Y, Place.Z, Size.Hole, Size.Soot, bFound ? "" : " (not on her)");
+			if (bFound)
+			{
+				const float At3[3] = { static_cast<float>(-Place.X), static_cast<float>(-Place.Y), static_cast<float>(Place.Z) };
+				auto Add = [&](int Piece, const ShipScarCore::Size& Of) { Scars.push_back({ At3[0], At3[1], At3[2], ShipScarCore::Packed(Piece, Of.Hole, Of.Soot) }); };
+				int Piece = 0;
+				for (int Turret = 0; What != "side" && ShipScarCore::HouseOf(Turret) < static_cast<int>(Mesh.Groups.size()); ++Turret)
+				{
+					const ShipFineCore::Range& Run = Mesh.Groups[static_cast<size_t>(ShipScarCore::HouseOf(Turret))];
+					float Low[3] = { 1e9f, 1e9f, 1e9f }, Most[3] = { -1e9f, -1e9f, -1e9f };
+					for (uint32_t I = Run.FirstIndex; I < Run.FirstIndex + Run.Indices; ++I)
+					{
+						for (size_t Axis = 0; Axis < 3; ++Axis)
+						{
+							const float V = Mesh.At[Mesh.Index[I] * 3 + Axis] * (Axis < 2 ? -1.0f : 1.0f);
+							Low[Axis] = std::min(Low[Axis], V);
+							Most[Axis] = std::max(Most[Axis], V);
+						}
+					}
+					Piece = ShipScarCore::OnHouse(At3[0], At3[1], At3[2], Low, Most) ? ShipScarCore::HouseOf(Turret) : Piece;
+				}
+				Add(Piece, Size);
+				if (Piece != 0)
+				{
+					Add(0, ShipScarCore::RoundOf(Size));
+				}
+			}
+		}
+	}
 
 	// (her points in her own frame: the file's in the game's, turned half round)
 	std::vector<float3> At(Mesh.Points), Face(Mesh.Points);
@@ -158,6 +232,17 @@ int main(int Count, char** Said)
 		});
 	});
 
+	// (each point's piece, which a scar is on one of: her hull, a turret or its guns, as the game's mesh has them)
+	std::vector<int> Whose(Mesh.Points, 0);
+	for (size_t Group = 0; Group < Mesh.Groups.size(); ++Group)
+	{
+		const ShipFineCore::Range& Run = Mesh.Groups[Group];
+		for (uint32_t K = Run.FirstIndex; K < Run.FirstIndex + Run.Indices; ++K)
+		{
+			Whose[Mesh.Index[K]] = static_cast<int>(Group);
+		}
+	}
+
 	std::vector<float3> Light(Front.size());
 	const float3 SunLight(3.1f, 2.85f, 2.5f);
 	Shared(High, [&](int First, int Past)
@@ -200,8 +285,14 @@ int main(int Count, char** Said)
 				};
 				const float3 Paint(Stored(&ShipPaintCore::Linear::R), Stored(&ShipPaintCore::Linear::G), Stored(&ShipPaintCore::Linear::B));
 				const float Slant = std::max(std::fabs(Dot(N, Ray)), 0.08f), Pixel = Away * static_cast<float>(Samples) / Scale / Slant;
-				float3 Finish, Lean;
-				const float3 Base = Ink.Steel(P, N, Paint, static_cast<float>(Ship.KindAt(I[0])), Pixel, 0.37f, Strong, Finish, Lean);
+				float3 Worn, Finish, Lean;
+				const float3 Clean = Ink.Steel(P, N, Paint, static_cast<float>(Ship.KindAt(I[0])), Pixel, 0.37f, Strong, Worn, Lean);
+				float3 Met(0.0f, 0.0f, 1000.0f);
+				for (const ShipScarCore::Four& Scar : Scars)
+				{
+					Met = Ink.Struck(P, N, static_cast<float>(Whose[I[0]]), float3(Scar.X, Scar.Y, Scar.Z), Scar.W, Met);
+				}
+				const float3 Base = Ink.Scarred(P, N, Clean, static_cast<float>(Ship.KindAt(I[0])), Pixel, Met, Worn, Finish);
 				const float3 Bent = Unit(N + Lean);
 				const float ToSun = std::max(Dot(Bent, Sun), 0.0f), Shade = ToSun > 0.0f && Dot(N, Sun) > 0.0f ? Sunlit(P + N * 0.05f) : 0.0f;
 				const float3 Sky = float3(0.40f, 0.47f, 0.56f) * (0.5f + 0.5f * Bent.z) + float3(0.07f, 0.09f, 0.10f) * (0.5f - 0.5f * Bent.z);

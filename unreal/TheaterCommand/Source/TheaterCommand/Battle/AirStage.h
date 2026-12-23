@@ -7,6 +7,7 @@
 #include "Battle/SeaFlags.h"
 #include "Battle/ShipFineCore.h" // (the finer ships, 22 December)
 #include "Battle/ShipPaintCore.h" // (the ship detail plan, round 1)
+#include "Battle/ShipScarCore.h"
 #include "Effects/BattleEffects.h"
 
 #include <functional>
@@ -122,12 +123,15 @@ public:
 	 * so that they train (TrainGun). NearMost: how many at once in the nearest form (a battleship's 250,000 triangles). bAtOnce:
 	 * the nearest form read in the frame that wants it, not on a thread beside it (a picture run, whose stills must not catch
 	 * her before it is in hand). bWorn: their steel worn by the sea (under -TheaterSeaShipGrit=1; Battle/ShipGritInk.inl in
-	 * M_ShipSteel: plates, rust, grime, salt, planks), each ship in her own way; without that material, as ever. Off, or never
-	 * called, as by the air scene, Pearl Harbor and Midway: the ships as ever.
+	 * M_ShipSteel: plates, rust, grime, salt, planks), each ship in her own way. bScarred: each hit leaves its hole and its
+	 * soot on her (under -TheaterSeaShipScars=1; Battle/ShipScarCore), by the same material, worn or not; without that
+	 * material, neither. Off, or never called, as by the air scene, Pearl Harbor and Midway: the ships as ever.
 	 */
-	void SetFineShips(bool bOn, int32 NearMost = 2, bool bAtOnce = false, bool bWorn = false);
-	/** Whether the finer ships laid now are drawn in the worn steel (asked for, and its material there). */
-	bool WornSteel() const { return WornInk != nullptr; }
+	void SetFineShips(bool bOn, int32 NearMost = 2, bool bAtOnce = false, bool bWorn = false, bool bScarred = false);
+	/** Whether the finer ships laid now are worn by the sea, and whether their hits scar them (each asked for, and the material
+	 * there). */
+	bool WornSteel() const { return bWornSteel && WornInk != nullptr; }
+	bool ScarredSteel() const { return bScarredSteel && WornInk != nullptr; }
 	/**
 	 * A flag on every ship (the sea battle's, after RaiseSea and SetSeaWind, under -TheaterSeaFlags=1; Battle/SeaFlags): each
 	 * surface ship flies her nation's, moving in the wind over her as Advance goes. Off, or never called, as by the air
@@ -346,6 +350,7 @@ private:
 		FString FineName;
 		TObjectPtr<UShipFineComponent> FineHull = nullptr;
 		ShipFineCore::Form FineForm = ShipFineCore::Form::Mid;
+		ShipScarCore::Scars Scars; // (LayScars; empty without -TheaterSeaShipScars=1)
 		// Where the fire of a ship limping out of the fight stands on her (FireSeat; metres, her own frame), once asked.
 		FVector LimpSeat = FVector::ZeroVector;
 		bool bLimpSeat = false;
@@ -429,9 +434,13 @@ private:
 	TArray<TObjectPtr<UShipFineComponent>> FineParts;
 	ShipFineCore::Limits FineLimits;
 	bool bFineAtOnce = false;
-	/** M_ShipSteel, where the finer ships' steel is worn (SetFineShips); none by default. */
+	/** M_ShipSteel, where the finer ships' steel is worn or scarred (SetFineShips); none by default. */
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> WornInk = nullptr;
+	bool bWornSteel = false, bScarredSteel = false;
+	/** (Advance.) The marks the hits' looks have left since the last frame laid on the ships they struck, and each ship's own
+	 * ink told of what is new on her, or of a fire's soot that has spread. */
+	void LayScars(double Now);
 	/** (SetFineShips.) The ink a finer ship is drawn with: her own of the worn steel, or the stage's one steel. */
 	UMaterialInterface* FineInk(int32 Id);
 	/** The flags (SetFlags): one mesh for all the ships that fly the same one, its cloth's points laid afresh each frame. */

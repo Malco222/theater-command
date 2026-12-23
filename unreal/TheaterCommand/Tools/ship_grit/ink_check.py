@@ -16,7 +16,10 @@ here = os.path.dirname(os.path.abspath(__file__))
 source = open(os.path.join(here, "..", "build_content.py"), encoding="utf-8").read()
 taken = {n.name: ast.get_source_segment(source, n) for n in ast.parse(source).body if isinstance(n, ast.FunctionDef)}
 battle = os.path.join(here, "..", "..", "Source", "TheaterCommand", "Battle")
-room = {"_battle_text": lambda name: open(os.path.join(battle, name), encoding="utf-8").read()}
+scars = int(re.search(r"^SHIP_SCARS = (\d+)", source, re.M).group(1))
+most = int(re.search(r"Most = (\d+);", open(os.path.join(battle, "ShipScarCore.h"), encoding="utf-8").read()).group(1))
+assert scars == most, f"the material takes {scars} marks and Battle/ShipScarCore.h hands it {most}"
+room = {"_battle_text": lambda name: open(os.path.join(battle, name), encoding="utf-8").read(), "SHIP_SCARS": scars}
 exec(taken["_ship_steel_text"], room)
 text = room["_ship_steel_text"]()
 
@@ -24,8 +27,10 @@ text = room["_ship_steel_text"]()
 build = taken["build_ship_steel"]
 kinds = {"SgMesh": "float4", "SgPlace": "float3", "SgFacing": "float3", "SgWhere": "float3", "SgMark": "float2", "SgHer": "float", "SgStrong": "float", "SgUnits": "float"}
 wired = set(re.findall(r'"(Sg\w+)":', build))
+assert 'f"SgScar{k}": (vector(m, f"Scar_{k}", (0.0, 0.0, 0.0, -1.0)' in build and '"RGBA") for k in range(SHIP_SCARS)' in build, "build_ship_steel wires no marks, or none that are off by themselves"
 handed = re.findall(r'\("(Steel\w+)", O\.CMOT_FLOAT3\)', build)
 assert wired == set(kinds), f"build_ship_steel wires {sorted(wired)}, and this looks for {sorted(kinds)}"
+kinds.update({f"SgScar{k}": "float4" for k in range(scars)})
 assert sorted(handed) == ["SteelFacing", "SteelFinish"], f"build_ship_steel hands back {handed}"
 
 program = f"""
@@ -40,7 +45,7 @@ namespace Chip
 	}}
 	#undef out
 }}
-int main() {{ Chip::float3 A, B; return Chip::Custom({{}}, {{}}, {{}}, {{}}, {{}}, 0.0f, 1.0f, 100.0f, A, B).x < 0.0f; }}
+int main() {{ Chip::float3 A, B; return Chip::Custom({{}}, {{}}, {{}}, {{}}, {{}}, 0.0f, 1.0f, 100.0f, {"{}, " * scars}A, B).x < 0.0f; }}
 """
 folder = sys.argv[1]
 os.makedirs(folder, exist_ok=True)

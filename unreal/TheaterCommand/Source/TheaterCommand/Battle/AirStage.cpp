@@ -2626,6 +2626,10 @@ void AAirStage::Advance(double Now)
 		LieOf(*Ship, Lie);
 		return true;
 	});
+	if (ScarredSteel())
+	{
+		LayScars(Now);
+	}
 	for (TPair<int32, FShip>& Pair : Ships)
 	{
 		MoveShip(Pair.Value, Now);
@@ -2690,7 +2694,7 @@ void AAirStage::ShowNearOrFar()
 // ---------------------------------------------------------------------------------------------------------------
 // The finer ships (22 December: Battle/ShipFineMesh, Battle/ShipFineCore).
 
-void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn)
+void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn, bool bScarred)
 {
 	for (TObjectPtr<UShipFineComponent>& Part : FineParts)
 	{
@@ -2705,7 +2709,9 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn)
 	FineLimits.NearMost = FMath::Clamp(NearMost, 0, 16);
 	bFineAtOnce = bAtOnce;
 	WornInk = nullptr;
-	if (bOn && bWorn)
+	bWornSteel = bWorn;
+	bScarredSteel = bScarred;
+	if (bOn && (bWorn || bScarred))
 	{
 		WornInk = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_ShipSteel.M_ShipSteel"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (!WornInk)
@@ -2713,6 +2719,7 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn)
 			UE_LOG(LogTheater, Warning, TEXT("Stage: M_ShipSteel is missing (Tools/build_content.py makes it, TC_REBUILD=M_ShipSteel): the ships keep their plain steel."));
 		}
 	}
+	Looks.KeepMarks(ScarredSteel());
 	if (bOn)
 	{
 		FineShips = MakeShared<FShipFineStore>(UnitsPerMetre, ShipPaint, Frost, WornInk != nullptr);
@@ -2728,9 +2735,69 @@ UMaterialInterface* AAirStage::FineInk(int32 Id)
 	const ShipGritCore::Worn Worn = ShipGritCore::WornOf(Id);
 	UMaterialInstanceDynamic* Hers = UMaterialInstanceDynamic::Create(WornInk, this);
 	Hers->SetScalarParameterValue(TEXT("Her"), Worn.Her);
-	Hers->SetScalarParameterValue(TEXT("Strong"), Frost.On() ? 0.35f * Worn.Strong : Worn.Strong); // (ice lies over most of it)
+	Hers->SetScalarParameterValue(TEXT("Strong"), !bWornSteel ? 0.0f : Frost.On() ? 0.35f * Worn.Strong : Worn.Strong); // (ice lies over most of it)
 	Hers->SetScalarParameterValue(TEXT("UnitsPerMetre"), static_cast<float>(UnitsPerMetre));
 	return Hers;
+}
+
+void AAirStage::LayScars(double Now)
+{
+	const double U = UnitsPerMetre;
+	for (const FShipLooks::FMark& Left : Looks.TakeMarks())
+	{
+		FShip* Ship = Ships.Find(Left.Ship);
+		if (!Ship || !Ship->Hull || Ship->FineName.IsEmpty())
+		{
+			continue;
+		}
+		const std::string Row(TCHAR_TO_UTF8(*Left.Row));
+		const ShipScarCore::Size Burst = ShipScarCore::BurstOf(Row, Left.bHolds, Left.Chance);
+		const bool bFire = Left.What == FShipLooks::FMark::EWhat::Fire;
+		const ShipScarCore::Size Size = bFire ? ShipScarCore::FireOf(Left.Across) : Left.What == FShipLooks::FMark::EWhat::Torpedo ? ShipScarCore::TorpedoOf(Left.Chance)
+			: Left.What == FShipLooks::FMark::EWhat::Side ? ShipScarCore::EntryOf(Burst) : Burst;
+		const double Spreads = bFire ? ShipScarCore::FireSpreads : 0.0;
+		// (the ink's own frame: her bow and her right hand plus, where the model has them minus)
+		auto Take = [&](int32 Piece, const FVector& Mine, const ShipScarCore::Size& Of)
+		{
+			Ship->Scars.Take(static_cast<float>(-Mine.X), static_cast<float>(-Mine.Y), static_cast<float>(Mine.Z), Piece, Of, Now, Spreads);
+		};
+		// One on a turret is the turret's, and turns with it: there from its own pivot, and soot alone on the deck round it.
+		int32 House = INDEX_NONE;
+		FVector OnHouse = FVector::ZeroVector;
+		for (int32 K = 0; K < Ship->Guns.Num() && House == INDEX_NONE && (bFire || Left.What == FShipLooks::FMark::EWhat::Burst); ++K)
+		{
+			if (const UMeshComponent* Mount = Ship->Guns[K].Mount.Get())
+			{
+				const FVector Pivot = Mount->GetRelativeLocation() / U;
+				const FBox Box = Mount->CalcBounds(FTransform::Identity).GetBox();
+				const float Low[3] = { static_cast<float>(Box.Min.X / U), static_cast<float>(Box.Min.Y / U), static_cast<float>(Box.Min.Z / U + Pivot.Z) };
+				const float High[3] = { static_cast<float>(Box.Max.X / U), static_cast<float>(Box.Max.Y / U), static_cast<float>(Box.Max.Z / U + Pivot.Z) };
+				OnHouse = FVector(Left.Mine.X - Pivot.X, Left.Mine.Y - Pivot.Y, Left.Mine.Z);
+				House = ShipScarCore::OnHouse(static_cast<float>(OnHouse.X), static_cast<float>(OnHouse.Y), static_cast<float>(OnHouse.Z), Low, High) ? K : INDEX_NONE;
+			}
+		}
+		if (House != INDEX_NONE)
+		{
+			Take(ShipScarCore::HouseOf(House), OnHouse, Size);
+		}
+		Take(0, Left.Mine, House != INDEX_NONE ? ShipScarCore::RoundOf(Size) : Size);
+	}
+	for (TPair<int32, FShip>& Pair : Ships)
+	{
+		FShip& Ship = Pair.Value;
+		if (Ship.Scars.Num() == 0 || Ship.bGone || !Ship.Hull || !Ship.Scars.Stir(Now))
+		{
+			continue;
+		}
+		if (UMaterialInstanceDynamic* Hers = Cast<UMaterialInstanceDynamic>(Ship.Hull->GetMaterial(0)))
+		{
+			for (int32 K = 0; K < Ship.Scars.Num(); ++K)
+			{
+				const ShipScarCore::Four Of = Ship.Scars.Of(K);
+				Hers->SetVectorParameterValue(FName(TEXT("Scar"), K + 1), FLinearColor(Of.X, Of.Y, Of.Z, Of.W)); // ("Scar_0" on)
+			}
+		}
+	}
 }
 
 bool AAirStage::LayFine(FShip& Ship)

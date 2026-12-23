@@ -3868,7 +3868,7 @@ int main(int Argc, char** Argv)
 				if (K < DialOnly.EndSides.size() && DialOnly.EndSides[K].Key == End.Key && DialOnly.EndSides[K].Side != Struck->second) ++DialOnlyAway;
 			}
 		}
-		const bool bEndSource = Has(HitBody, "\tif (Side != 0.0)\n\t{\n") && Has(HitBody, "\t\tSides.Add(Id, Side < 0.0 ? -1.0 : 1.0);\n\t}\n\telse if (Look.Dials.count(\"side\"))\n\t{\n\t\tSides.Add(Id, Look.Dial(\"side\", 1.0) < 0.0 ? -1.0 : 1.0);\n\t}\n\tQueue(Id, Look, Now);") &&
+		const bool bEndSource = Has(HitBody, "\tif (Side != 0.0)\n\t{\n") && Has(HitBody, "\t\tSides.Add(Id, Side < 0.0 ? -1.0 : 1.0);\n\t}\n\telse if (Look.Dials.count(\"side\"))\n\t{\n\t\tSides.Add(Id, Look.Dial(\"side\", 1.0) < 0.0 ? -1.0 : 1.0);\n\t}\n\tQueue(Id, Look, Now, false, Blow.Weapon);") &&
 		                        Has(BodyAt(StageCpp, "void AAirStage::Sink("), "Ship->Side = Looks.SideOf(Id) != 0.0 ? Looks.SideOf(Id) : (Look->Dial(\"side\", 1.0) < 0.0 ? -1.0 : 1.0);");
 		Limits.push_back({ "her end rolls to the side she was last struck on, as the stage draws her", bTable && EndsOnStruck == EndsKnown && EndsNoneNamedOnStruck == EndsNoneNamed && bEndSource,
 		                   !bTable ? std::string("the looks table not read")

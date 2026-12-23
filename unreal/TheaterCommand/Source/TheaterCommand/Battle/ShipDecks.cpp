@@ -447,4 +447,40 @@ namespace ShipDecks
 		Out.Z = Z;
 		return true;
 	}
+
+	bool Plating(const Grid& Of, double X, double Z, double Hand, Place& Out)
+	{
+		const int KX = static_cast<int>(std::floor((X - Of.X0) / Of.Cell)), KZ = static_cast<int>(std::floor((Z - Of.Z0) / Of.Cell));
+		if (!Of.Good() || KX < 0 || KX >= Of.Cols || KZ < 0 || KZ >= Of.Tall)
+		{
+			return false;
+		}
+		const std::vector<float>& Side = Of.Side[Hand > 0.0 ? 0 : 1];
+		float Best = Grid::Nothing;
+		int Least = 1 << 20;
+		for (int DZ = -2; DZ <= 2; ++DZ)
+		{
+			for (int DX = -2; DX <= 2; ++DX)
+			{
+				const int AX = KX + DX, AZ = KZ + DZ, Far = DX * DX + DZ * DZ;
+				if (Far < Least && AX >= 0 && AX < Of.Cols && AZ >= 0 && AZ < Of.Tall)
+				{
+					const float Has = Side[static_cast<size_t>(AZ) * static_cast<size_t>(Of.Cols) + static_cast<size_t>(AX)];
+					if (Has > Grid::Nothing)
+					{
+						Best = Has;
+						Least = Far;
+					}
+				}
+			}
+		}
+		if (!(Best > Grid::Nothing))
+		{
+			return false;
+		}
+		Out.X = X;
+		Out.Y = Best * (Hand > 0.0 ? 1.0 : -1.0);
+		Out.Z = Z;
+		return true;
+	}
 }
