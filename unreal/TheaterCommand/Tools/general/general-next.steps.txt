@@ -1,0 +1,125 @@
+# The enemy plans like a general: the pieces that go into the Play game with the update of Saturday 26 December 2026
+# (release 2; Brian's pick of 22 December 20:36Z, "All 39, Saturday at 7:30 PM", which carries from this work: enemy
+# fleets, planes, spies and trade under the fog, with "Scout before you raid" on his own raid card; great powers come
+# for a friend you conquered; computer allies help hold a line; computer countries come back by sea for their own
+# province; enemies land where your coast is thin). The seven skills of 22 December have their own file beside this
+# one, general-skills.steps.txt.
+# Run with the release 2 ship list beside -TheaterShots=<folder> -TheaterSteps=<this file, an ABSOLUTE path>, in Brian's
+# window (1441 by 878), the slim bar on as the ship list has it. Each step's picture is step-NNN.png, NNN the step's
+# number. About two seconds a step on the MacBook Air, three and a half for a month's end.
+# The four saves were made by the cloud on the joined tree reh/next49 (4a5c7e57e) with tools/general/scenes.ts and the
+# whole ship list on: Britain (seed 1) at October 1939 and Poland (seed 3) at December 1942, wars in which the player
+# had only ended his months; Romania at March 1945 and Ireland at September 1941, wars the campaign playtest played
+# (its saves ROM-7-bold.m48 and IRL-ulster.m24), carried on by the cloud with the seat only ending its months. The cloud
+# played each from its save as these steps do and read the words named below; the pictures themselves are only known
+# from the Mac. A scene holds only on the rules it was made with: after any change of the rules under it, check each
+# save again (scenes.ts --check) before a Mac run.
+# A MONTH'S END: the 3D game asks once before a month ends while armies at the front wait without orders ("N ARMIES
+# WAIT"), so such a month takes end-month twice, and a month in which none waits takes it once (a second one would end
+# the month after it too). scenes.ts --check prints which it is for each month of a save; it is written at each month
+# below. After end-month the picture is the map in the new month; open-page news then brings up the month's card.
+
+# ---- Scout before you raid (airfog.ts, the ship row raidfog), on his own raid card ----
+# 001: Britain, October 1939 (seed 1)
+load	general-raidfog-uk-oct1939.save.json
+# 002: Hanover from the middle height: German, and nothing of its defence in his sight
+look-at	Hanover middle
+# 003: the raid card DAY BOMBING: HANOVER with No. 1 and No. 2 Group picked. The target's line: "1 factory, a railway
+# junction, built guns not known and 60 light, fighters not known". THE FORECAST: "Unknown" over "fighters in reach: not
+# scouted" and "Unknown" over the AA guns, "not scouted"; BY DAY "1 to 32%" of the bombers lost, and at its foot "Losses
+# forecast: 1 to 32% (not scouted)"
+open-page	plan:bomb:4:8.35	card DAY BOMBING: HANOVER
+# 004: back to the map
+close
+# 005: SCOUT FROM THE AIR: one line for each place a flight can reach, Hanover the fourth ("111 km · cloud. Only a flag
+# and a count are known.")
+open-page	raid:recon
+# 006: SEND THE FLIGHT on Hanover's line (the fourth such button): "Aircraft of the Home Fleet carrier fighters
+# photographed Hanover: no troops there. 2 aircraft did not come back."
+press	SEND THE FLIGHT#4	says photographed Hanover
+# 007: back to the map
+close
+# 008: the same raid card after the flight. The target's line: "1 factory, a railway junction, 60 light guns"; the
+# fighters by number and by name (the 2. Jagddivision), and one figure for the losses: "Losses forecast: 22% (scouted)"
+open-page	plan:bomb:4:8.35	card DAY BOMBING: HANOVER
+# 009: back to the map
+close
+
+# ---- A great power comes for a friend you conquered (opening.ts, the reason 'took') ----
+# 010: Romania, March 1945 (the playtest's bold Romania, seed 7): she made war on Poland, which stood with the Allies,
+# and holds Warsaw. Germany is beaten and the Soviet army is free
+load	general-took-rom-mar1945.save.json
+# 011: Bessarabia, on the Soviet frontier, from the middle height
+look-at	Bessarabia middle
+# 012: April 1945 (no army waits: once)
+end-month
+# 013: the month's card: a red band, WARNING, AN ARMY ON YOUR FRONTIER: "The Soviet Union is bringing its army up to
+# your frontier" (its whole text: "... : you made war on Poland, which stood on its side, and hold what you took. Its
+# staff means to take it back. It may declare war as soon as next month. Man the frontier you share with it and it
+# will think again.")
+open-page	news
+# 014: SHOW ON MAP on that band: the frontier it means
+press	SHOW ON MAP
+# 015: May 1945 (no army waits: once), nobody having manned that frontier
+end-month
+# 016: the month's card: a band WAR, "The Soviet Union declares war on Romania" (its whole text adds "It means to take
+# back what you took from Poland."), and the lead story "Warsaw is lost"
+open-page	news
+# 017: back to the map
+close
+# 018: Warsaw: Soviet troops in it
+look-at	Warsaw middle
+
+# ---- A country comes back by sea for its own province (staff.ts lostOverSea), the coast watch a month ahead ----
+# 019: Ireland, September 1941 (the playtest's Ireland, seed 7): she took Belfast in the war's second month and has held
+# Ulster for two years, with Britain's army across the water
+load	general-ownshore-irl-sep1941.save.json
+# 020: Ulster from the middle height: Irish
+look-at	Ulster middle
+# 021: October 1941 (no army waits: once)
+end-month
+# 022: the month's card: a red band, WARNING, COAST WATCH: "The coast watch reports British shipping gathering at
+# London" (its whole text: "... , with troops on the quays: enough to carry 3 corps. Ulster is within their reach, and
+# a landing could come as soon as next month.")
+open-page	news
+# 023: back to the map
+close
+# 024-025: November 1941 (one army waits: twice)
+end-month
+end-month
+# 026: December 1941 (no army waits: once)
+end-month
+# 027: January 1942 (no army waits: once): the British have landed
+end-month
+# 028: the month's card: the lead story "Ulster is lost", AT HOME "The British II Commonwealth Corps took Ulster.", and
+# a red band THE COUNTRY IN DANGER (British troops a march from Dublin). In the month's news: "British troops land at
+# Ulster from the sea."
+open-page	news
+# 029: back to the map
+close
+# 030: Ulster: British again
+look-at	Ulster middle
+
+# ---- An ally stands by you (opening.ts standsBy) ----
+# 031: Poland, December 1942 (seed 3): a Poland that still stands, the Germans before Warsaw
+load	general-help-pol-dec1942.save.json
+# 032: Warsaw from the middle height: two Polish corps
+look-at	Warsaw middle
+# 033-034: January 1943 (one army waits: twice). In the month's news: "The Soviet Union stands by you: its 66th Rifle
+# Corps is coming up to help hold Warsaw. It stays its own to command, and goes home when its own line needs it."
+end-month
+end-month
+# 035: the month's card. On reh/next49 that line is NOT on the card's face: it is one of the "48 more lines of news"
+# its foot leaves to the Newsreel, so this picture can only show that the card says nothing of it (found while this
+# file was made; see the sheet for the mend and whether it is in)
+open-page	news
+# 036: back to the map
+close
+
+# ---- The switches ----
+# 037-038: MENU, then OPTIONS. The page is long and a row's title is not a button a step can find, so the rows are
+# read from the line the page writes to the game's log each time it is laid out ("Options page: N rows: ..."): there
+# raidfogrule "Scout before you raid" ON, stafffogrule "The enemy under your fog" ON, openingsrule "Countries take
+# their chance" ON
+press	MENU
+press	OPTIONS
