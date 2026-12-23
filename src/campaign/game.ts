@@ -312,7 +312,7 @@ export function placeOwns(name: string, start = false): string {
 }
 
 export function headline(g: Game, kind: Headline['kind'], text: string, nat?: string, region?: number, tag?: NewsTag): void {
-  g.headlines.push({ turn: g.turn, week: newsWeek(g), text: theWords(text), kind, nat, region, ...tag });
+  g.headlines.push({ turn: g.turn, week: newsWeek(g), text: theWords(text), kind, nat, region, ...tag, ...(tag?.head ? { head: theWords(tag.head) } : {}) });
 }
 
 /**
@@ -333,8 +333,12 @@ export function newsWeek(g: Game): number {
   return Math.max(g.week, floor);
 }
 
-/** The two tags on news of fighting (Version 80, display only): the arm that fought, and who had the better and the worse of it. */
-export type NewsTag = Pick<Headline, 'arm' | 'won' | 'lost' | 'ready' | 'unit'>;
+/**
+ * The two tags on news of fighting (Version 80, display only): the arm that fought, and who had the better and the worse of it.
+ * And a title of its own (`head`, display only): the month's card heads the line with it and sets it above the battles,
+ * where a line without one is left to the Newsreel.
+ */
+export type NewsTag = Pick<Headline, 'arm' | 'won' | 'lost' | 'ready' | 'unit' | 'head'>;
 
 /** News the player must not miss: a warning with a short title, set out as a card of its own in the month's news. */
 export function warning(g: Game, title: string, text: string, nat?: string, region?: number, about?: string): void {

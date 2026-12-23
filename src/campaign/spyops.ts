@@ -169,9 +169,11 @@ function dummyMonth(g: Game, nat: string): void {
     if (draw(g, g.turn, 'blown', d.id) < (eyes ? D.watcher : D.blown)) {
       list.splice(list.indexOf(d), 1);
       // (The enemy checks your dummy armies, release 2, staffchecks.ts: once bitten. '' with its switch off.)
-      const text = `The enemy has seen through the dummy army ${inOrAt(r)}${eyes ? ': one of its agents watches that ground' : ''}. The rubber tanks are packed away.${checksBitten(g, d.reg)}`;
+      const bitten = checksBitten(g, d.reg);
+      const text = `The enemy has seen through the dummy army ${inOrAt(r)}${eyes ? ': one of its agents watches that ground' : ''}. The rubber tanks are packed away.${bitten}`;
       note(g, { name: '', nat }, d.reg, 'dummy', text, false);
-      headline(g, 'info', text, nat, d.reg);
+      // (With that rule working the line has a title of its own, as its own checks' line has: the month's card carries it.)
+      headline(g, 'info', text, nat, d.reg, bitten ? { head: `Your dummy army ${inOrAt(r)} is seen through` } : undefined);
     }
   }
 }

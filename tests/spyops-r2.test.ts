@@ -117,6 +117,9 @@ describe('dummy armies', () => {
     opsMonth(g, 'FRA');
     expect(dummiesOf(g, 'FRA').length).toBe(0);
     expect(g.intel.notes.at(-1)!.text).toMatch(/seen through/);
+    // (No title of its own on the news unless "The enemy checks your dummy armies" is working: staff-checks-r2.)
+    expect(g.headlines.at(-1)!.text).toMatch(/seen through/);
+    expect(g.headlines.at(-1)!.head).toBeUndefined();
     SPYOPS.dummy.blown = 0;
     buildDummy(g, 'FRA', reg);
     for (let m = 0; m < SPYOPS.dummy.months; m++) { g.turn++; opsMonth(g, 'FRA'); }
