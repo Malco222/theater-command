@@ -16152,7 +16152,10 @@ namespace
 	 */
 	void WriteTicket(const TArray<FTicketLine>& Ticket, FFaceOff& Out)
 	{
-		static const TCHAR* const Key[] = { TEXT("Forces"), TEXT("Troops"), TEXT("Dug in"), TEXT("Supply"), TEXT("Earlier attacks"), TEXT("Weight of attack") };
+		// (He has read your book, release 2, foreseen.ts: its two lines, "Your habit" the warning one failed attack ahead
+		// and "Expected" the defence waiting for him, are among the lines that matter most. A warning folded away behind
+		// SHOW ALL LINES warns nobody. Neither line is ever on a ticket while that rule is off.)
+		static const TCHAR* const Key[] = { TEXT("Forces"), TEXT("Troops"), TEXT("Dug in"), TEXT("Supply"), TEXT("Earlier attacks"), TEXT("Weight of attack"), TEXT("Your habit"), TEXT("Expected") };
 		TArray<FString> Lines, Main;
 		for (const FTicketLine& Line : Ticket)
 		{
