@@ -222,6 +222,84 @@ class Light:
         return occ, shut > 0.985
 
 
+def face_out(D, M, log):
+    """Turns the pieces of a named ship that were made inside out: plates joined over the edges two of them share, whose
+    faces see no sky while their backs do (a funnel's mouth, a breakwater, a gallery's edge). The game draws a plate from
+    its face only, so each was a hole. And a small open sheet seen from both sides (a floatplane's wing, the overhang of a
+    flight deck) gets a back of its own, a centimetre behind its face. What a broken back lays open ("torn") looks into
+    her on purpose and is left."""
+    names = np.array(D["paint_names"])
+    key = np.concatenate([np.round(M.P * 1000.0).astype(np.int64), M.part[:, None]], 1)
+    W = np.unique(key, axis=0, return_inverse=True)[1].ravel()[M.T]
+    a, b, f = W.ravel(), np.roll(W, -1, 1).ravel(), np.repeat(np.arange(len(M.T)), 3)
+    k = np.minimum(a, b) * (int(W.max()) + 1) + np.maximum(a, b)
+    order = np.argsort(k, kind="stable")
+    k, f, up = k[order], f[order], (a < b)[order]
+    first = np.flatnonzero(np.r_[True, k[1:] != k[:-1]])
+    two = first[np.diff(np.r_[first, len(k)]) == 2]       # (an edge three plates meet on joins nothing)
+    ok = up[two] != up[two + 1]
+    i, j = f[two][ok], f[two + 1][ok]
+    piece = np.arange(len(M.T))
+    while True:                                           # (each plate takes the lowest number among its neighbours')
+        now = piece.copy()
+        np.minimum.at(now, i, piece[j])
+        np.minimum.at(now, j, piece[i])
+        now = now[now]
+        if (now == piece).all():
+            break
+        piece = now
+    piece = np.unique(piece, return_inverse=True)[1].ravel()
+    e = M.P[M.T]
+    n = np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0])
+    area = np.linalg.norm(n, axis=1) / 2.0
+    n = unit(n)
+    whole, count = np.bincount(piece, area), np.bincount(piece)
+    # what each piece's face and back see, from at most 48 of its plates, picked by their size
+    dice, by, start = np.random.default_rng(1), np.argsort(piece, kind="stable"), np.r_[0, np.cumsum(count)]
+    at, share = [], []
+    for g in range(len(count)):
+        q = by[start[g]:start[g + 1]]
+        if len(q) > 48 and whole[g] > 0:
+            q = dice.choice(q, 48, p=area[q] / whole[g])
+            share.append(np.full(48, 1.0 / 48))
+        else:
+            share.append(area[q] / max(whole[g], 1e-12))
+        at.append(q)
+    at, share = np.concatenate(at), np.concatenate(share)
+    tree, sees = Tree(M.P, M.T), []
+    for side in (1.0, -1.0):
+        v = np.zeros(len(at))
+        for w in ((1, 1, 1), (6, 1, 1), (1, 6, 1), (1, 1, 6)):
+            q = np.einsum("j,ijk->ik", np.array(w, float) / sum(w), e[at])
+            v += (1.0 - tree.occlude(q, side * n[at], 60.0, 120.0, 0.004, 32)[1]) / 4.0
+        sees.append(np.bincount(piece[at], share * v, len(count)))
+    face, back = sees
+    torn = np.bincount(piece, names[M.paint[M.T[:, 0]]] == "torn") > 0
+    wrong = (back > 0.1) & (face < 0.1 * back) & ~torn
+    turn, line = wrong[piece], ((back > 0.1) & ~wrong & ~torn & (count <= 64) & (whole > 0.2))[piece]
+    log("      pieces turned right side out: %d, %d faces, %.0f square metres; sheets given a back: %d, %d faces" % (
+        wrong.sum(), turn.sum(), area[turn].sum(), len(np.unique(piece[line])), line.sum()))
+    if not (turn | line).any():
+        return
+    # either way her new plates go round the other way, on points of their own that look the other way
+    def other_side(faces, behind):
+        old, new = np.unique(faces, return_inverse=True)
+        made = (len(M.P) + new.reshape(-1, 3))[:, ::-1]
+        M.P, M.N = np.concatenate([M.P, M.P[old] - behind * M.N[old]]), np.concatenate([M.N, -M.N[old]])
+        M.paint, M.part = np.concatenate([M.paint, M.paint[old]]), np.concatenate([M.part, M.part[old]])
+        for q in M.A:
+            M.A[q] = np.concatenate([M.A[q], M.A[q][old]])
+        return made
+
+    kept = M.T[~turn]
+    M.T = np.concatenate([kept, other_side(M.T[turn], 0.0), other_side(M.T[line], 0.01)])
+    used, to = np.unique(M.T, return_inverse=True)
+    M.T = to.reshape(-1, 3)
+    M.P, M.N, M.paint, M.part = M.P[used], M.N[used], M.paint[used], M.part[used]
+    for q in M.A:
+        M.A[q] = M.A[q][used]
+
+
 def drop_buried(D, M, log):
     """Leaves out the faces no one can ever see: those of a half of her hull and what is fixed to it that lie wholly
     within something solid of the same half (the foot of a mast under its deck, a pipe's end in a wall). What trains,
@@ -627,6 +705,8 @@ def finish(D, mid=None, far=None, cuts=True, log=print, buried=False):
         log("      %d faces with no face to them left out" % M.flat)
     if buried:
         drop_buried(D, M, log)
+    else:
+        face_out(D, M, log)     # (the class ships' own maker, ship.py, lays its pieces right side out)
     light = Light(D, M)
     shade_near(D, M, light, log)
     if cuts:
