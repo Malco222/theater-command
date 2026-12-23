@@ -4870,7 +4870,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 		{
 			// (the row "flyClimbShot", Brian's item 15: where no guard is up to show, the defence's squadron climbing toward
 			// the raid, staged and drawn only in its shot: AirDesk::Flyover::BeginClimb and Climbers, Draw; off, as it was.
-			// 23 December 2026, "why does the scramble fighters clip never show the fighters": where the defence still
+			// 23 December 2026, "why does the scramble fighters clip new show the fighters": where the defence still
 			// waits on its fields, its first squadron off the grass, over the flight core's own ground)
 			if (S.bClimbShot && S.Fly.BeginClimb(S.Board, S.Show.Groups(), S.Show.Ground))
 			{
@@ -5332,6 +5332,35 @@ static int32 TimeEyeAsked()
 		return Word.Equals(TEXT("box"), ESearchCase::IgnoreCase) ? 1 : Word.Equals(TEXT("far"), ESearchCase::IgnoreCase) ? 2 : Word.Equals(TEXT("both"), ESearchCase::IgnoreCase) ? 3 : 0;
 	}();
 	return Asked;
+}
+
+// Development only, "-TheaterAirRideType=SBD": every ride the view picks for itself is taken on that aircraft type (the
+// name the battle's recording gives it) while one of it can be ridden, so that a picture run can be made to look at one
+// type close up. Nothing without the word, and nothing while none of the type is among those offered.
+static void RideTypeOnly(std::vector<AirShow::PlaneOut>& Offered)
+{
+	static const FString Asked = []()
+	{
+		FString Word;
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterAirRideType="), Word);
+		return Word;
+	}();
+	if (Asked.IsEmpty())
+	{
+		return;
+	}
+	std::vector<AirShow::PlaneOut> Only;
+	for (const AirShow::PlaneOut& P : Offered)
+	{
+		if (Asked.Equals(AirParts::Wide(P.Model), ESearchCase::IgnoreCase))
+		{
+			Only.push_back(P);
+		}
+	}
+	if (!Only.empty())
+	{
+		Offered = Only;
+	}
 }
 
 void AAirBattle::RealPaceRead()
@@ -10127,6 +10156,7 @@ void AAirBattle::AimEye(double Real)
 						Ours.push_back(P);
 					}
 				}
+				RideTypeOnly(Ours); // (development only, -TheaterAirRideType: nothing without the word)
 				// (a fighter closing on what it fights, so that is in the picture too; on a bomber, one coming at it
 				// head-on most of all: Brian on the Bremen film, "where are the german fighters?")
 				Next = AirDesk::ChooseRide(Ours, Out, S.Show.Eye, bLost ? -1 : S.Subject.Plane);

@@ -3479,3 +3479,12 @@ with what they send (nothing of it is in any recording today, so every golden st
    over the recordings given with it on beside every row as shipped. Look for on the Mac, from the squadron camera
    over Bremen: a B-17's wing dip as an engine is hit, her slide back out of the box within about ten seconds, the
    propeller's blades appearing and winding down to a stop close up, and frame times as before.
+   Beside it, for the Mac's picture runs and development only (no row; nothing without the word):
+   `-TheaterAirRideType=SBD` has every ride the view picks for itself taken on that aircraft type, by the name the
+   battle's recording gives it (SBD, TBD, Wildcat, Zero over Midway; B5N, D3A, Warhawk, Zero over Oahu; B17, Fw190,
+   Mustang over Bremen), while one of it is among those offered; with none of it left the rides are as without the
+   word. In a picture run that is the still "03-ride-a-fighter" for the viewing side's types and "05-ride-again" for
+   the other side's (whichever of the two sides flies the type gets it, the other still is as without the word); the
+   chase-view, strike-marks, dead-engine and ace stills pick their own aircraft as before. `RideTypeOnly` in
+   `AirBattle.cpp` and its one call where a ride is chosen: Unreal-only, not built in the cloud. Asked for by the Mac
+   update, 23 December, to see the finer Dauntless's gunner and her stars close up (items 117 and 118).
