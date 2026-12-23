@@ -119,6 +119,18 @@ export class Ford {
     return undefined;
   }
 
+  /** Where a vehicle drives to for a place in the river: the nearest where she may stand, and up to 3 m further from the water, for she stops a little past it as often as short of it. */
+  shore(x: number, y: number): [number, number] | undefined {
+    const to = this.dry(x, y);
+    if (!to) return undefined;
+    const d = Math.hypot(to[0] - x, to[1] - y);
+    for (let e = 3; e > 0; e--) {
+      const px = to[0] + ((to[0] - x) / d) * e, py = to[1] + ((to[1] - y) / d) * e;
+      if (px >= 1 && py >= 1 && px <= this.f.w - 1 && py <= this.f.h - 1 && !this.bars(px, py)) return [px, py];
+    }
+    return to;
+  }
+
   /** The rules' square at a point, or the nearest that is not the river's; -1 for none within three. */
   private dryCell(x: number, y: number): number {
     const f = this.f, C = f.cols, R = f.rows;
