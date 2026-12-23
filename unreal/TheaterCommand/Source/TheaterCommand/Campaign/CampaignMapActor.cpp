@@ -9,6 +9,7 @@
 #include "EngineUtils.h"
 #include "Campaign/CampaignClimate.h"
 #include "Campaign/CampaignEnvironment.h"
+#include "Campaign/CampaignFilmLook.h" // (release 2, the film look: tc.Map.Film)
 
 // (the land's own sun and shade at the evening: kept with the rest of the evening's look, in the room)
 FLinearColor ACampaignEnvironment_DuskSun();
@@ -2510,7 +2511,8 @@ void ACampaignMapActor::UpdateSeaMotion(float CameraDistance, const FVector& Cam
 		}
 	}
 	// (by night the same paint came out at 57% of ground in view, where two thirds is asked: it is lifted a little there)
-	LandScalar(TEXT("HazeDark"), FMath::Lerp(HazeDark, HazeDark * ACampaignEnvironment::MoonLook().Haze, Moon)); // (ruling 205(a): the fog by night stays as built while the ground in view is lifted)
+	const float HazeByDay = FilmLook::On() && HazeDark == 0.33f ? FilmLook::Numbers().Unseen : HazeDark; // (the film look's ground is darker to begin with; a trial's number stands)
+	LandScalar(TEXT("HazeDark"), FMath::Lerp(HazeByDay, HazeDark * ACampaignEnvironment::MoonLook().Haze, Moon)); // (ruling 205(a): the fog by night stays as built while the ground in view is lifted)
 	LandScalar(TEXT("HazeDrain"), FMath::Lerp(HazeDrain, HazeDrainNight, Moon));
 	LandScalar(TEXT("HazeFloor"), HazeFloor * FMath::Lerp(1.0f, ACampaignEnvironment::MoonLook().HazeFloor, Moon)); // (ruling 205(a): by night the floor comes down with the share, so the fog stays as dark as it was built)
 	{
@@ -3141,7 +3143,7 @@ void ACampaignMapActor::PaintGround()
 		NoStripesPicture = CampaignTextures::Create(4, 4, Free, true, false, TEXT("TableNoStripes"));
 	}
 	LandMaterial->SetTextureParameterValue(TEXT("Relief"), ReliefPicture);
-	LandScalar(TEXT("Band"), 0.4f);
+	LandScalar(TEXT("Band"), FilmLook::On() ? FilmLook::Numbers().Edge : 0.4f);
 	LandMaterial->SetTextureParameterValue(TEXT("Masks"), MasksPicture);
 	LandMaterial->SetTextureParameterValue(TEXT("Cover"), CoverPicture);
 	LandMaterial->SetTextureParameterValue(TEXT("Fields"), FieldsPicture);
@@ -3169,6 +3171,21 @@ void ACampaignMapActor::PaintGround()
 	// (the nation's stain lies over the canopy at a little under half its strength: a wood is green first, and its owner's second)
 	LandScalar(TEXT("WoodsStain"), 0.42f);
 	LandVector(TEXT("FirColour"), FLinearColor(0.015f, 0.034f, 0.028f));
+	if (FilmLook::On())
+	{
+		// (the film look: a dark, brown-green cloth for a wood, its edge torn and not cut)
+		const FilmLook::FNumbers& Film = FilmLook::Numbers();
+		LandVector(TEXT("FirColour"), FLinearColor(0.02f, 0.036f, 0.028f) * Film.WoodsLight);
+		LandScalar(TEXT("WoodsSharp"), Film.WoodsSharp);
+		LandScalar(TEXT("WoodsRag"), Film.WoodsRag);
+		LandScalar(TEXT("WoodsRagBroad"), Film.WoodsRagBroad);
+		if (SceneryMaterial)
+		{
+			// (and the towns' roofs, the trains and the works stand in their own soot)
+			SceneryMaterial->SetScalarParameterValue(TEXT("Grey"), Film.TownGrey);
+			SceneryMaterial->SetVectorParameterValue(TEXT("Tint"), FLinearColor(1.0f, 0.95f, 0.88f) * Film.Town);
+		}
+	}
 	{
 		// (the whole-world map) The canopy of the tropics: the art director's jungle, seen at about (54, 87, 56).
 		// ("-TheaterJungle=r,g,b" tries another.)
@@ -3249,6 +3266,10 @@ void ACampaignMapActor::PaintGround()
 	}
 	LandVector(TEXT("RockColour"), FCampaignGround::RockColour());
 	LandVector(TEXT("SnowColour"), FCampaignGround::SnowColour() * 0.86f); // (the baked sun lifts it to white where it is lit)
+	if (FilmLook::On())
+	{
+		LandVector(TEXT("SnowColour"), FCampaignGround::SnowColour() * FLinearColor(0.86f, 0.88f, 0.9f) * FilmLook::Numbers().Snow); // (old snow, blown and trodden)
+	}
 	LandVector(TEXT("SandColour"), FCampaignGround::SandColour());
 	{
 		// The staff map at the top of the zoom (art fix 11): parchment, sepia shading, a hand's tint.
@@ -8382,7 +8403,7 @@ void ACampaignMapActor::SetColourStrength(int32 Level)
 	if (LandMaterial)
 	{
 		static const float Bands[3] = { 0.32f, 0.4f, 0.48f };
-		LandScalar(TEXT("Band"), Bands[ColourStrength]);
+		LandScalar(TEXT("Band"), Bands[ColourStrength] * (FilmLook::On() ? FilmLook::Numbers().Edge / 0.4f : 1.0f));
 	}
 }
 
@@ -10209,9 +10230,12 @@ void ACampaignMapActor::SetNight(float Night, bool bLamplight)
 		// (The art director's ruling of round 26: the moon's grading comes in after the evening, not through it. The
 		// evening has a sun and a shade of its own on the land: gold on the slopes the lamp lights, cool in the shade.)
 		const float Moon = bLamplight ? 0.0f : ACampaignEnvironment::MoonOf(Night), Dusk = bLamplight ? 0.0f : ACampaignEnvironment::DuskOf(Night);
-		LandVector(TEXT("SunColour"), FMath::Lerp(FMath::Lerp(FLinearColor(0.69f, 0.62f, 0.5f), ACampaignEnvironment_DuskSun(), Dusk), ACampaignEnvironment::MoonLook().Sun, Moon));
+		// (the film look's day: a warmer light on the slopes, and a colder and deeper shade)
+		const bool bFilmLook = FilmLook::On();
+		const FLinearColor DaySun = bFilmLook ? FLinearColor(0.72f, 0.62f, 0.48f) : FLinearColor(0.69f, 0.62f, 0.5f), DayShade = bFilmLook ? FLinearColor(0.4f, 0.46f, 0.57f) : FLinearColor(0.43f, 0.48f, 0.58f);
+		LandVector(TEXT("SunColour"), FMath::Lerp(FMath::Lerp(DaySun, ACampaignEnvironment_DuskSun(), Dusk), ACampaignEnvironment::MoonLook().Sun, Moon));
 		LandScalar(TEXT("WetMoon"), Moon); // (the lesser painted waters sink toward their ground by moonlight: see the land's paint)
-		LandVector(TEXT("ShadeColour"), FMath::Lerp(FMath::Lerp(FLinearColor(0.43f, 0.48f, 0.58f), ACampaignEnvironment_DuskShade(), Dusk), ACampaignEnvironment::MoonLook().Shade, Moon));
+		LandVector(TEXT("ShadeColour"), FMath::Lerp(FMath::Lerp(DayShade, ACampaignEnvironment_DuskShade(), Dusk), ACampaignEnvironment::MoonLook().Shade, Moon));
 		if (PieceMaterial)
 		{
 			// (and the pieces: under a blue moon a blue base was the loudest thing on the table after the fires.
@@ -10225,7 +10249,8 @@ void ACampaignMapActor::SetNight(float Night, bool bLamplight)
 		if (WoodsMaterial)
 		{
 			// (and the woods are cooled and dimmed with it, or the yellows of autumn shine like lamps in the blackout)
-			WoodsMaterial->SetVectorParameterValue(TEXT("Tint"), FMath::Lerp(FLinearColor::White, ACampaignEnvironment::MoonLook().Trees, Moon));
+			const float Trees = FilmLook::On() ? FilmLook::Numbers().Trees : 1.0f;
+			WoodsMaterial->SetVectorParameterValue(TEXT("Tint"), FMath::Lerp(FLinearColor(Trees, 0.97f * Trees, 0.92f * Trees), ACampaignEnvironment::MoonLook().Trees, Moon));
 		}
 		// (the grey floor a wood keeps under the snow: the art director's ruling of round 19)
 		LandVector(TEXT("SnowWoodFloor"), SnowWoodFloor);
@@ -10240,14 +10265,19 @@ void ACampaignMapActor::SetNight(float Night, bool bLamplight)
 		const float Moon = bLamplight ? 0.0f : ACampaignEnvironment::MoonOf(Night);
 		if (SeaMaterial)
 		{
-			SeaScalar(TEXT("Grey"), SeaNight.X * Moon);
-			SeaVector(TEXT("Tint"), FMath::Lerp(FLinearColor::White, SeaNightTint, Moon));
+			// (the film look's sea by day: cold steel, not turquoise. By moonlight it is the same sea as before.)
+			const FilmLook::FNumbers& Film = FilmLook::Numbers();
+			const float DayGrey = FilmLook::On() ? Film.SeaGrey : 0.0f;
+			const FLinearColor DayTint = FilmLook::On() ? FLinearColor(Film.SeaRed, Film.SeaGreen, Film.SeaBlue) : FLinearColor::White;
+			SeaScalar(TEXT("Grey"), FMath::Lerp(DayGrey, SeaNight.X, Moon));
+			SeaVector(TEXT("Tint"), FMath::Lerp(DayTint, SeaNightTint, Moon));
 			SeaVector(TEXT("Lift"), FMath::Lerp(FLinearColor::Black, SeaNightLift, Moon));
 			SeaScalar(TEXT("Surf"), FMath::Lerp(0.45f, SeaNight.Y, Moon));
 		}
 		if (WaterMaterial)
 		{
-			WaterMaterial->SetVectorParameterValue(TEXT("Tint"), FMath::Lerp(FLinearColor::White, RiverNightTint, Moon));
+			const FLinearColor DayRiver = FilmLook::On() ? FLinearColor(1.15f, 0.95f, 0.85f) * FilmLook::Numbers().River : FLinearColor::White;
+			WaterMaterial->SetVectorParameterValue(TEXT("Tint"), FMath::Lerp(DayRiver, RiverNightTint, Moon));
 		}
 		// The shipping lanes and trade routes are dimmed with the land by night: in the blackout they shone like chalk.
 		if (LanesInk)
@@ -14303,7 +14333,8 @@ void ACampaignMapActor::SetSeason(int32 Turn)
 		SouthWinterHard = WinterHardInMonth(Month + 6); // (and with it the snow beyond Europe, which UpdateFineSheets lays: LaySnowBeyond)
 		if (LandMaterial)
 		{
-			LandVector(TEXT("WoodsColour"), Cloth[TreeLook]);
+			// (under the film look the cloth is browner and a little darker: dead wood in it, and no fresh green)
+			LandVector(TEXT("WoodsColour"), FilmLook::On() ? (Cloth[TreeLook] * FLinearColor(1.35f, 0.95f, 0.75f) + FLinearColor(0.008f, 0.004f, 0.0f)) * FilmLook::Numbers().WoodsLight : Cloth[TreeLook]);
 		}
 		if (bTrees && TreeMeshes.Num() > 0)
 		{
@@ -18951,7 +18982,7 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	// (By moonlight the cloth is laid thinner: a wood on the player's own ground was as dark as the fog of war beside
 	// it, and read as fog. See FMoonLook::Woods.)
 	const float WoodsMoon = bLamplightNow ? 0.0f : ACampaignEnvironment::MoonOf(NightNow);
-	const float Woods = FMath::Lerp(0.8f, 0.86f, FMath::SmoothStep(3200.0f, 6500.0f, CameraDistance)) // (close to it is the dark floor of the forest)
+	const float Woods = (FilmLook::On() ? FilmLook::Numbers().Woods : FMath::Lerp(0.8f, 0.86f, FMath::SmoothStep(3200.0f, 6500.0f, CameraDistance))) // (close to it is the dark floor of the forest)
 		* FMath::Lerp(1.0f, ACampaignEnvironment::MoonLook().Woods, WoodsMoon);
 	if (LandMaterial && FMath::Abs(Woods - WoodsShown) > 0.01f)
 	{
@@ -18965,7 +18996,8 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	// lines), and fading out toward the top of the zoom. Its hedges are seen only close to.
 	// (by moonlight the quilt is halved: the blocks showed under the moon)
 	const float Fields = (CameraDistance < 9000.0f ? FMath::GetMappedRangeValueClamped(FVector2f(3000.0f, 9000.0f), FVector2f(FieldsNear, FieldsWorking), CameraDistance)
-		: FMath::GetMappedRangeValueClamped(FVector2f(9000.0f, 19000.0f), FVector2f(FieldsWorking, FieldsWorking * 0.45f), CameraDistance)) * (1.0f - 0.5f * GetMoonlight());
+		: FMath::GetMappedRangeValueClamped(FVector2f(9000.0f, 19000.0f), FVector2f(FieldsWorking, FieldsWorking * 0.45f), CameraDistance)) * (1.0f - 0.5f * GetMoonlight())
+		* (FilmLook::On() ? FMath::GetMappedRangeValueClamped(FVector2f(2500.0f, 7500.0f), FVector2f(FilmLook::Numbers().FieldsNear, FilmLook::Numbers().Fields), CameraDistance) : 1.0f); // (the film look: the quilt is plain close to, and quiet from working height, where it read as brush strokes)
 	const float Hedges = FMath::GetMappedRangeValueClamped(FVector2f(2600.0f, 7000.0f), FVector2f(HedgesNear, 0.0f), CameraDistance);
 	// (On the world's coarse sheet, which is what is seen from high up beyond Europe, the quilt all but goes as the
 	// eye climbs: its squares and strips were ruled lines from there, and where one manner of field met another the
@@ -19292,7 +19324,12 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 				LandScalar(TEXT("Band"), Band);
 			}
 		}
-		const float Wash = (CameraDistance > 9000.0f ? Far : Near) * Strengths[FMath::Clamp(ColourStrength, 0, 2)] * Tried;
+		// (The film look: the stain is a glaze, thinner close to, where the ground is what is looked at. Its frontier band
+		// is the stronger for it, so whose ground it is still reads at a glance.)
+		const float Glaze = !FilmLook::On() ? 1.0f
+			: CameraDistance > 9000.0f ? FMath::GetMappedRangeValueClamped(FVector2f(9000.0f, 13000.0f), FVector2f(FilmLook::Numbers().Glaze, FilmLook::Numbers().GlazeFar), CameraDistance)
+			: FMath::GetMappedRangeValueClamped(FVector2f(1500.0f, 6500.0f), FVector2f(FilmLook::Numbers().GlazeNear, FilmLook::Numbers().Glaze), CameraDistance);
+		const float Wash = (CameraDistance > 9000.0f ? Far : Near) * Strengths[FMath::Clamp(ColourStrength, 0, 2)] * Tried * Glaze;
 		if (LandMaterial && FMath::Abs(Wash - WashShown) > 0.004f)
 		{
 			WashShown = Wash;

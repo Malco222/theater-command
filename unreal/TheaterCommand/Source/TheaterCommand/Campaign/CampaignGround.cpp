@@ -3,6 +3,7 @@
 #include "Campaign/CampaignWorldRivers.h"
 
 #include "Campaign/CampaignClimate.h"
+#include "Campaign/CampaignFilmLook.h"
 #include "Campaign/CampaignMapData.h"
 #include "Campaign/CampaignTerrain.h"
 #include "Campaign/TheaterSpeed.h"
@@ -347,6 +348,48 @@ namespace
 			}
 		}
 		return Kept;
+	}
+
+	/**
+	 * (The film look: tc.Map.Film.) Bare ground as a war leaves it: the colour drained and taken down, worn to brown earth in
+	 * wide uneven patches, burnt or boggy in others. Each step is a share of the ground's own colour, so a desert stays
+	 * sand, a jungle green and the tundra pale, in every part of the world.
+	 */
+	FSeen WornGround(const FSeen& Clean, const FVector2D& P, float Metres)
+	{
+		const FilmLook::FNumbers& Film = FilmLook::Numbers();
+		auto Cloudy = [&P](double Scale, double OffX, double OffY)
+		{
+			const FVector2D At = P * Scale + FVector2D(OffX, OffY);
+			return 0.5f + 0.5f * (0.62f * FMath::PerlinNoise2D(At) + 0.28f * FMath::PerlinNoise2D(At * 2.3 + FVector2D(5.0, 19.0)) + 0.16f * FMath::PerlinNoise2D(At * 5.1 + FVector2D(31.0, 7.0)));
+		};
+		// (three sizes of patch, the small ones breaking the edges of the large: a soft-edged dark patch reads as a cloud's shadow)
+		const float Wide = Cloudy(0.021, 13.0, 47.0), Near = Cloudy(0.085, 3.0, 29.0), Small = Cloudy(0.31, 61.0, 11.0);
+		const float High = FMath::SmoothStep(900.0f, 2000.0f, Metres);
+		const float Worn = Film.Earth * FMath::SmoothStep(0.36f, 0.68f, 0.45f * Wide + 0.33f * Near + 0.22f * Small) * (1.0f - 0.7f * High);
+		const float Burnt = Film.Loam * FMath::SmoothStep(0.5f, 0.68f, 0.5f * Cloudy(0.045, 71.0, 5.0) + 0.3f * Cloudy(0.12, 17.0, 83.0) + 0.2f * Small);
+		const float Grey = Clean.Light();
+		FSeen C = Mix(Clean, FSeen(Grey, Grey, Grey), Film.Drain);
+		C = FSeen(C.R * FMath::Lerp(0.95f, 1.04f, Worn), C.G * FMath::Lerp(0.98f, 0.83f, Worn), C.B * FMath::Lerp(0.88f, 0.62f, Worn));
+		return C * (Film.Dark * (1.0f - Burnt) * (0.86f + 0.28f * Small));
+	}
+
+	/** (The film look.) A country's colour as the paint carries it: duller and darker, the hue its own, so that no two are drawn nearer to one another than their dullness brings them. */
+	FSeen GlazeOf(const FSeen& Colour)
+	{
+		if (!FilmLook::On())
+		{
+			return Colour;
+		}
+		const FilmLook::FNumbers& Film = FilmLook::Numbers();
+		const float Grey = Colour.Light();
+		// (Brown earth under a thin blue comes out as nobody's grey: a blue or a violet is laid with more colour than its
+		// own, not less, and the earth takes the rest out again.)
+		// (Germany's field grey is a slate with very little blue in it, and came out as khaki: it is laid as steel, with
+		// more than its own colour, so that the ground it holds is told at a glance from the earth and from the Soviet red.)
+		const float Cool = Colour.B - FMath::Max(Colour.R, Colour.G);
+		const float Kept = FMath::Lerp(Film.Stain, FMath::Lerp(Film.Steel, Film.Blue, FMath::SmoothStep(0.1f, 0.25f, Cool)), FMath::SmoothStep(0.0f, 0.04f, Cool));
+		return FSeen(FMath::Max(Grey + (Colour.R - Grey) * Kept, 0.0f), FMath::Max(Grey + (Colour.G - Grey) * Kept, 0.0f), FMath::Min(Grey + (Colour.B - Grey) * Kept, 1.0f)) * Film.Deepen;
 	}
 
 	FVector3f Tone()
@@ -1133,6 +1176,7 @@ void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain
 		}
 	}
 
+	const bool bFilm = FilmLook::On(); // (the film look: worn ground, deeper hills, a glaze for a stain)
 	// The bare ground as nature made it, before any nation's stain: green lowland rising through paler upland to
 	// grey high ground, ochre where the country is dry (the south, and the steppe), sand in the desert, darker
 	// and bluer in the far north, and dull in the marshes. The nations' colours are a stain over this.
@@ -1256,6 +1300,10 @@ void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain
 				}
 			}
 			C = C * (0.95f + 0.10f * Fine);
+			if (bFilm)
+			{
+				C = WornGround(C, P, Metres);
+			}
 			GroundR[Idx] = C.R;
 			GroundG[Idx] = C.G;
 			GroundB[Idx] = C.B;
@@ -1511,6 +1559,12 @@ void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain
 				Sun *= FMath::Lerp(0.74f, 1.0f, FMath::SmoothStep(RiverHalf[Idx] * 0.4f, RiverHalf[Idx] + 1.6f, RiverAt[Idx]));
 			}
 			Sun -= 0.3f * FMath::Clamp((Surround[Idx] - Metres[Idx]) / 260.0f, -0.6f, 0.6f);
+			if (bFilm)
+			{
+				// (the film look: the hills are cut deeper by the light, and a valley's floor lies damp and dark)
+				const FilmLook::FNumbers& Film = FilmLook::Numbers();
+				Sun = 1.0f + (Sun - 1.0f) * Film.Carve - Film.Damp * FMath::Clamp((Surround[Idx] - Metres[Idx]) / 140.0f, 0.0f, 1.0f);
+			}
 			// A little unevenness, so that large areas do not look printed.
 			Sun *= 1.0f + 0.03f * (1.0f - 0.6f * Lowland) * FMath::PerlinNoise2D(FVector2D(I * 0.61, J * 0.61));
 			// (Beyond Europe a canopy is one great roof: it takes half the relief's light and shade that bare ground
@@ -2261,7 +2315,7 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 			// A member of the League: its ground is the League's teal, with a trace of the country's own colour.
 			Colour = FColor(ToByte(FMath::Lerp(Colour.R / 255.0f, 0x1F / 255.0f, 0.9f)), ToByte(FMath::Lerp(Colour.G / 255.0f, 0xA8 / 255.0f, 0.9f)), ToByte(FMath::Lerp(Colour.B / 255.0f, 0xA6 / 255.0f, 0.9f)));
 		}
-		RegionStain[Region.Id] = FSeen::Bytes(Colour.R, Colour.G, Colour.B);
+		RegionStain[Region.Id] = GlazeOf(FSeen::Bytes(Colour.R, Colour.G, Colour.B));
 		RegionBoost[Region.Id] = WashBoost(Colour);
 		// (The art director's round 31, "blue beside gold".) Beyond Europe, ground held under a blue or violet paint
 		// is marked for the material by a half added to its boost (see the land's material: its ripe wheat, its trees
@@ -2271,6 +2325,12 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 			const bool bThick = Region.Owner == TEXT("ARG") || Region.Owner == TEXT("URU");
 			RegionBoost[Region.Id] = 1.0f + (bThick ? 0.35f : RegionBoost[Region.Id] - 1.0f) + 0.5f;
 		}
+		else if (FilmLook::On() && (IsCoolPaint(Colour) || Colour.B >= FMath::Max(Colour.R, Colour.G) + 8))
+		{
+			// (The film look's glaze is thin and its earth brown, which greys a blue: France, Greece and Germany take more of it.
+			// Never as much as 0.45: from there up the material takes it for the mark above, and lays the New World's wheat.)
+			RegionBoost[Region.Id] = FMath::Max(RegionBoost[Region.Id], 1.0f + FMath::Min(FilmLook::Numbers().Cool, 0.42f));
+		}
 	}
 	// (The ownership paint.) Occupied ground: the stripe's colour, for each province whose holder is not its lawful
 	// owner. And the sieges: the besieger's stain, and how far each point of the field lies from the side it comes by.
@@ -2278,7 +2338,7 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 	{
 		const FCampaignNation* Nation = Data.FindNation(Tag);
 		const FColor Colour = Nation ? Nation->Color : FColor(150, 150, 150);
-		return FSeen::Bytes(Colour.R, Colour.G, Colour.B);
+		return GlazeOf(FSeen::Bytes(Colour.R, Colour.G, Colour.B));
 	};
 	TArray<FSeen> RegionStripe;
 	TArray<uint8> RegionOccupied;
@@ -2306,7 +2366,10 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 		// (too alike to tell apart: the holder's own stain, darker. At four fifths of its brightness, as the brief
 		// began, the Soviet Union over Poland measured 5.4 in the game's pictures, under the 8 asked: seven tenths.)
 		// (and darker still under snow, which lifts it)
-		RegionStripe[Region.Id] = Share < 0.0f ? RegionStain[Region.Id] * (0.68f - 0.2f * Snow) : Mix(RegionStain[Region.Id], Owner, Share);
+		// (Under the film look the glaze is thinner than the wash the reckoning was measured on, and a stripe quieter with
+		// it: it is carried further toward the old owner's colour. The holder's shade stays the main one.)
+		const float Carried = FilmLook::On() ? FMath::Max(Share, FMath::Min(Share * FilmLook::Numbers().Stripes, 0.8f)) : Share;
+		RegionStripe[Region.Id] = Share < 0.0f ? RegionStain[Region.Id] * (0.68f - 0.2f * Snow) : Mix(RegionStain[Region.Id], Owner, Carried);
 		RegionOccupied[Region.Id] = 1;
 		// ("-TheaterStripeLog" says what each occupied province was given)
 		static const bool bSayEach = FParse::Param(FCommandLine::Get(), TEXT("TheaterStripeLog"));
@@ -2340,6 +2403,7 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 	// shelf). The stain itself is a fifth darker at the line, so the band is always a deeper shade of the
 	// country's own colour and never a brighter one.
 	const FVector3f Toned = Tone();
+	const bool bFilm = FilmLook::On();
 	for (int32 J = J0; J <= J1; ++J)
 	{
 		for (int32 I = I0; I <= I1; ++I)
@@ -2351,7 +2415,8 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 			float Band = 0.0f, Boost = 0.0f;
 			if (Id >= 0)
 			{
-				const float Shade = 0.42f + 1.05f * Bare.Light();
+				// (under the film look the earth's own light and dark comes up through the glaze much more strongly)
+				const float Shade = bFilm ? FMath::Lerp(0.42f + 1.05f * Bare.Light(), 2.3f * Bare.Light(), FilmLook::Numbers().Through) : 0.42f + 1.05f * Bare.Light();
 				C = RegionStain[Id] * Shade;
 				const double Far = Terrain.BorderDistance[Idx] * Terrain.Cell;
 				Band = Terrain.Region[Idx] >= 0 ? FMath::Pow(FMath::Clamp(1.0f - static_cast<float>(Far / BandReach), 0.0f, 1.0f), 1.7f) : 0.0f;

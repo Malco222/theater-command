@@ -715,10 +715,10 @@ private:
 	TMap<int32, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>> HullOwns;
 	/** The frame from which the next of them may be made a mesh (0: none has been). */
 	uint64 HullOwnFrom = 0;
-	/** Her two painted sheets again, lighter and darker (AirHullOwn::ToneOf from 1 on, two a tone): each bomber's paint has
-	 * gone its own way. */
+	/** Her two painted sheets and the two under laid paint again for each of AirHullOwn::DirtOf, four a look, as HullInks has
+	 * them: no two bombers side by side are as dirty as each other. */
 	UPROPERTY()
-	TArray<TObjectPtr<UMaterialInstanceDynamic>> HullTones;
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> HullDirts;
 	/** The row "flyTornOff" (AIR-SCENE.md item 123): her body's parts as meshes of their own, and after them what each break
 	 * shows on what stays and on what goes; where the weight of any of them together is, about her file's origin; and each engine's
 	 * soot, by engine and stage, as they are asked for. Empty with the row off. */
@@ -1332,7 +1332,9 @@ private:
 	void HullTurn(FPlaneMade& Made, const FString& Part, const FVector& Middle, const FVector& Pivot, const FQuat& Turn);
 	void HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P);
 	/** Paint laid and made a mesh, hung over her (null while it is not made). */
-	UStaticMeshComponent* HullOver(UStaticMesh* Laid, USceneComponent* To, const FVector& Middle);
+	UStaticMeshComponent* HullOver(UStaticMesh* Laid, USceneComponent* To, int32 Key, const FVector& Middle);
+	/** A mesh of hers in the inks of the bomber of that key: as dirty as she is. */
+	void HullDirty(UStaticMeshComponent* Part, int32 Key) const;
 	/** (the row "flyTornOff") The same paint on these of her parts alone: made the first time it is asked for, null while it
 	 * is not laid or where they wear none. */
 	UStaticMesh* HullCut(const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>& Laying, int32 Mask);
@@ -1401,7 +1403,7 @@ private:
 	bool bTimeEyeQuit = false;
 	/** The key of an aircraft's shape in AirParts::Shapes (its near shape, and its far one under "|far"), the shapes
 	 * made the first time they are asked for (once a run: they are kept from raid to raid). */
-	FString ShapeFor(const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle);
+	FString ShapeFor(const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle, int32 Own = 0);
 	/** Aircraft Key's mesh, made the first time; bTorpedo for one of a torpedo group (a model with both loads carries its torpedo). */
 	UProceduralMeshComponent* PlaneMesh(int32 Key, const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle);
 	/** Shows aircraft Key's near shape (made the first time) or its far one. */

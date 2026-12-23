@@ -920,6 +920,37 @@ int main(int Argc, char** Argv)
 		Check(AirHullOwn::OnTriangle("American 91st Bomb Group") && AirHullOwn::Of(0, 0, "100th Bombardment Group").Group == 'D' && !AirHullOwn::OnTriangle("390th Bomb Group") && !AirHullOwn::Named("1st Bombardment Group")
 				&& !AirHullOwn::Named("VIII Bomber Command") && !AirHullOwn::Named("303rd Fighter Group") && !AirHullOwn::Named("") && !AirHullOwn::Named("Eighth Air Force"),
 			"known by the number in its name; any other under a square of its own");
+		// (Brian, 23 December 2026: "dont have all the planes the same levels of dirty", and of the first dozen "the bombers look
+		// to dirty and mismatched now": how worn each is, by her key; no two in a row the same, and one squadron all the same)
+		std::string Alike, Askew;
+		float Cleanest = 9.0f, Filthiest = -9.0f, Nearest = 9.0f;
+		for (int Key = 0; Key < 600; ++Key)
+		{
+			const AirHullOwn::Dirt& One = AirHullOwn::DirtOf[AirHullOwn::DirtFor(Key)];
+			for (int Next = 1; Next <= 3; ++Next)
+			{
+				if (AirHullOwn::DirtFor(Key) == AirHullOwn::DirtFor(Key + Next)) Alike += " " + std::to_string(Key) + "/" + std::to_string(Key + Next);
+			}
+			Nearest = std::min(Nearest, std::fabs(One.Worn - AirHullOwn::DirtOf[AirHullOwn::DirtFor(Key + 1)].Worn));
+			const AirHullOwn::Wear W = AirHullOwn::Of(0, Key % 72, "", Key);
+			if (W.Raids < One.Raids[0] || W.Raids > One.Raids[1]) Askew += " " + std::to_string(Key);
+		}
+		for (const AirHullOwn::Dirt& One : AirHullOwn::DirtOf)
+		{
+			Cleanest = std::min(Cleanest, One.Worn);
+			Filthiest = std::max(Filthiest, One.Worn);
+			// (the more she is worn the more raids she has flown and the greyer her stars; none cleaner than clean; her marks'
+			// ink never takes more of the dirt than there is)
+			for (const AirHullOwn::Dirt& Other : AirHullOwn::DirtOf)
+			{
+				if (One.Worn < Other.Worn && (One.Marks <= Other.Marks || One.Raids[1] >= Other.Raids[1] || One.Through > Other.Through)) Askew += Said(" %.2f against", One.Worn) + Said(" %.2f", Other.Worn);
+			}
+			if (One.Worn - One.Lean < -1.1f || One.Lean < 0.0f || One.Through > 1.0f) Askew += Said(" %.2f", One.Worn);
+		}
+		Check(Alike.empty() && Nearest >= 0.07f, "no bomber as dirty as any of the three after her", Said("%.2f apart at least, from one to the next", Nearest) + Alike);
+		Check(Cleanest >= -0.8f && Filthiest <= -0.25f && Filthiest - Cleanest >= 0.4f && Askew.empty(), "all cleaner than her sheets are painted, none spotless, her tally and her stars to match", Said("%.2f to %.2f", Cleanest, Filthiest) + Askew);
+		Check(AirHullOwn::Across(0.0, -15.8) < 60 && AirHullOwn::Across(0.0, 15.8) > 195 && AirHullOwn::Across(7.0, 0.0) > AirHullOwn::Across(-12.0, 0.0) + 40 && AirHullOwn::Across(-99.0, -99.0) == 0 && AirHullOwn::Across(99.0, 99.0) == 255,
+			"her place across told from tip to tip and from nose to tail");
 		// (a raid of three groups of eighteen)
 		size_t Coarse = 0;
 		size_t Least = SIZE_MAX, Most = 0, OffSkin = 0;
@@ -971,6 +1002,42 @@ int main(int Argc, char** Argv)
 			Given = Squares(M, On);
 		}
 		Check(Given == 96 && Under.Off == 0 && Under.OnSkin >= Given, "her group's squares on both sides of her fin and on her starboard wing", Said("%.0f triangles laid", static_cast<double>(Under.OnSkin)));
+		// (Brian, 23 December 2026: "the D on the tail is wrapping around the tail and shouldnt be": all round each shape the
+		// skin under it faces nearly its way, and none of it hangs past her edge)
+		for (const bool bTriangle : { false, true })
+		{
+			double Steepest = 0.0, Past = 0.0;
+			size_t Lost = 0;
+			for (const AirUnitColours::MarkPlace& K : M.Marks)
+			{
+				if (K.Tag != "USA-GROUP") continue;
+				const bool bWing = std::fabs(K.Facing[2]) > 0.8;
+				for (const double Hand : { 1.0, -1.0 })
+				{
+					if (Hand < 0.0 && !K.bBoth) continue;
+					const V3 At{ K.At[0], K.At[1] * Hand, K.At[2] }, Out = bWing ? V3{ 0.0, 0.0, 1.0 } : V3{ 0.0, Hand, 0.0 }, Up = bWing ? V3{ 1.0, 0.0, 0.0 } : V3{ 0.0, 0.0, 1.0 }, Along = Up.Cross(Out);
+					const V3 Foot = bWing ? At + Up * (AirHullOwn::TriWingX - AirHullOwn::WingX) : At + V3{ AirHullOwn::TriFinX - AirHullOwn::FinX, 0.0, AirHullOwn::TriFinZ - AirHullOwn::FinSquareZ };
+					for (int Side = 0; Side < (bTriangle ? 3 : 4); ++Side)
+					{
+						for (int Step = 0; Step < 24; ++Step)
+						{
+							const double Go = Step / 24.0, Turn = 2.0 * Go - 1.0;
+							const double Square[4][2] = { { Turn, -1.0 }, { 1.0, Turn }, { -Turn, 1.0 }, { -1.0, -Turn } }, Three[3][2] = { { Turn, 0.0 }, { 1.0, Go }, { -1.0, 1.0 - Go } };
+							const std::array<double, 2> Tri = AirHullOwn::TriAt(Three[Side % 3][0], Three[Side % 3][1]);
+							const V3 Want = bTriangle ? Foot + Along * Tri[0] + Up * Tri[1] : At + (Along * Square[Side][0] + Up * Square[Side][1]) * K.Radius;
+							Skin::Place Here;
+							if (!S.On(Want, Out, 0.6, Here)) { ++Lost; continue; }
+							const V3 Off = Here.At - Want;
+							Steepest = std::max(Steepest, std::acos(std::clamp(Here.Out.Dot(Out), -1.0, 1.0)) * 57.2958);
+							const V3 Aside = Off - Out * Off.Dot(Out);
+							Past = std::max(Past, std::sqrt(Aside.Dot(Aside)));
+						}
+					}
+				}
+			}
+			Check(Lost == 0 && Steepest < 15.0 && Past < 0.03, bTriangle ? "a group's triangle lies flat on her, wrapped round no edge" : "a group's square lies flat on her, wrapped round no edge",
+				Said("%.1f degrees at the steepest, %.0f mm past her at most, %.0f lost", Steepest, Past * 1000.0, static_cast<double>(Lost)));
+		}
 		for (const char* Named : { "303rd Bomb Group", "91st Bomb Group", "384th Bomb Group" })
 		{
 			Ink Shape, Letter;

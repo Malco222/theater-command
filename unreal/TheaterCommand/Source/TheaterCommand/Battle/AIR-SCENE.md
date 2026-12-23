@@ -2974,7 +2974,10 @@ with what they send (nothing of it is in any recording today, so every golden st
    seat, only aft.
 
 112. **See-through glass: the crews in their aircraft** (release 2 pass 4, 22 December 2026, branch air5/glass; the row
-   `flyGlass`, shipped OFF until its Mac pictures are seen; `-TheaterAirGlass` on, `-TheaterAirNoGlass` off). Brian's Mac,
+   `flyGlass`; `-TheaterAirGlass` on, `-TheaterAirNoGlass` off. Shipped OFF until its Mac pictures were seen; ON from
+   23 December 2026 on Brian's ask of that day, "make sure all the planes have the same level of detail and glass
+   cockpits", in a commit the Mac update takes only after its timed raid of 48 holds 60 frames a second with the row
+   and the close stills read right on his MacBook Air, and leaves out otherwise). Brian's Mac,
    16 December: the finer B-17's nose is a solid blue cone, with her whole crew modelled behind it. The game painted
    glass as one more opaque paint. Counted by rays through every pane from 24 bearings: behind a B-17's glass the eye
    meets a man 14 parts in 100, the cockpit's walls 29, skin 22, fittings 6, nothing (clear through her) 15, and the
@@ -3189,6 +3192,25 @@ with what they send (nothing of it is in any recording today, so every golden st
    clouds pass at the player's own pace. The decks' tops stand some 2.5 km under a box in the rules' MED band (4,500 m);
    a real B-17 box had 5.6 km of air under it. Drawing heavy day bombers higher is not built.
 
+   Not all as dirty (Brian, 23 December 2026: "dont have all the planes the same levels of dirty. i dont want them all to
+   look exactly the same"). paint.py works out every place of her sheets twice, as painted and as on one of her nearly new
+   (a fifth of the grime, a quarter of the soot, a third of the chips, less fading), and the difference in light, in
+   doublings, goes into the finish sheet's red (128 none, 32 a doubling). M_AirHull takes that much more or less of it:
+   `HullWorn` -1 nearly new, 0 as painted, over 0 worn further; `HullLean`, `HullRuns` and `HullPhase` sway it across her by
+   each point's alpha (`AirHullOwn::Across`, set in `AirHull::MeshOf`), so that one engine is filthy and the next is not;
+   `HullMost` keeps bare chips from glowing; `HullTone` and `HullTint` darken and tint the paint itself. `DirtOf` holds a
+   dozen in the order a group flies them, with her marks' whiteness and her tally to match; `DirtFor` gives a bomber hers by
+   her key, and none is as worn as the next three. `HullDirts` are their inks, four a look, set by `HullDirty` on every mesh
+   of hers, a torn wing's and a wreck's too.
+   The first dozen ran from -0.72 to 1.45, each with a tint and a tone of its own. Brian of its picture, the same day: "the
+   bombers look to dirty and mismatched now". Since then they are one squadron: `HullWorn` from -0.78 to -0.30 (all cleaner
+   than the sheets are painted, none spotless: he wants her "gritty and dark not pristine"), no tint of their own, `HullTone`
+   set so that all are within a twentieth of one another's light, and one or two repairs each, in olive or seldom primer,
+   where there were three to six and some in bare metal. What still tells them apart is her art, letters and tally, and
+   close up whose engine is the sootier. The far shape past 300 m is one for all, at most 6% lighter than any of them.
+   `HullEdition` is 2: M_AirHull and M_AirHullInk have to be made again, which brings the sheets in again as well; an older
+   one is refused and the finer B-17 flies. `look.py --dirt N` draws the Nth.
+
 117. **The Dauntless, the Kate and the Val from the modeller's finer files** (release 2 pass 4, 22 December 2026, branch
    air10/carrier). The sixth, seventh and eighth aircraft of item 100, inside its row `flyPlanesFine`: no new row, no
    new switch, no new engine call. With the row on they are drawn from Content/Models/DauntlessFine.json, KateFine.json
@@ -3325,11 +3347,12 @@ with what they send (nothing of it is in any recording today, so every golden st
    grime; no part of her smoother than 0.62 and 0.12 thrown straight back (0.45 and 0.25 before). `AirHull::FLook` holds
    the finish and `-TheaterAirHullLook=floor,spec,tone,marks,through` tries another for a run (still too shiny: 0.8,0.06).
    Her file's one number gives way to a white square on both sides of her fin and on her starboard wing (the mark
-   `USA-GROUP`, drawn near and far). Close to, each of her wears what no other does, made up from her group and her key
+   `USA-GROUP`, drawn near and far); on her fin all of it stands on the flat between the round of the front edge and the
+   rudder (the first one hung round that edge: Brian, "the D on the tail is wrapping around the tail"). Close to, each of her wears what no other does, made up from her group and her key
    (Battle/AirHullOwn.h, laid as her stars are, one mesh an aircraft of 6,000 to 12,000 triangles): her group's letter on
    the square, her serial number and her letter in yellow, her squadron's two and her own abaft her waist window, a small
-   bomb for each raid by her nose, three to six mended panels in fresh olive, primer or bare metal; and one of five
-   shades of paint (`HullTones`). None of it goes by the year. Past 300 m only the square, her stars and her shape are left.
+   bomb for each raid by her nose, one to six mended panels in fresh olive, primer or bare metal; and one of a dozen ways
+   she is worn (below). None of it goes by the year. Past 300 m only the square, her stars and her shape are left.
    Each 24 of a bigger group fly as a group of their own, with its letter and squadrons, so no two of a raid are lettered
    alike (`AirHullOwn::Of`, counted from the group's first key, `AirShow::Show::FirstKey`). One whose name in the battle is a
    group of the war's ("303rd Bomb Group", `AirHullOwn::Named`: ten of the 1st Division, six of the 3rd) keeps its own letter
@@ -3526,21 +3549,71 @@ with what they send (nothing of it is in any recording today, so every golden st
    (`ShineKept`; about half on the average) goes with the model (`FMiniatureMesh::GritShine`) and `SheenOnto` makes
    the finer B-17's and the silver Mustang's sheen that much shallower, so the Mustang comes out dull, streaked
    metal, not flat grey. Earned colours are dirtied as the paint they cover (`AirUnitColours::Paint`'s `Grit`).
-   Nothing is random from run to run and nothing depends on who flies her: two of a type carry the same dirt. No
+   Each aircraft her own share of it (Brian, 23 December 12:44Z, the hour the row went into his game: "dont have
+   all the planes the same levels of dirty. i dont want them all to look exactly the same"). One painted shape a
+   type had given every Mustang of a squadron the same streaks at the same strength, to the point. Now a law
+   carries which of five shares an aircraft flies with (`AirGrit::Law::Own`, `OwnMany`, `Shares`): each lays the
+   stains, the film, the seams' dirt and the tone by its own numbers and with streaks, patches, blots and panels
+   in places of its own (of sixteen patterns tried for each share on all 41 files, one that leaves no side much
+   cleaner than the other, 0.80 at the least, and the far shape within 0.07 of the near one).
+   One squadron, one paint (Brian, 13:58Z, of the first set of shares, which went from a machine not long from
+   the depot to one overdue for a wash, 0.67 down to 0.33 of her coat's light, and of the new B-17s' own dozen
+   kinds of wear beside them: "the bombers look to dirty and mismatched now"; the measure was agreed with the
+   B-17 thread that hour). Share 0, the dirt as built, is now the most worn of a type and no share lays anything
+   more strongly: share 1 is the freshest (soot 0.60, film 0.93, seams 0.90, tone 0.96 of as built), share 2
+   smoking engines on a skin a little cleaner (1.00, 0.93, 0.95, 0.99), share 3 a skin as worn behind cleaner
+   engines (0.65, 0.98, 1.00, 0.99), share 4 between (0.80, 0.95, 0.92, 0.97). So that such small steps are the
+   shares' and not chance's, a share is evened in `AirGrit::Lay`: where its streaks, patches and panels happen to
+   lie had moved a coat's light by a twentieth and more either way, as much as the shares are meant to differ by,
+   so what her stains, her film and her panels' tone come to over her coat is brought to share 0's (within a
+   fiftieth; point for point, not by her paint's colours) and then laid by her share's strengths. A day finish
+   keeps, of her coat's light: share 0 0.45 to 0.57, share 3 0.46 to 0.57, shares 2 and 4 0.47 to 0.58, share 1
+   0.49 to 0.58; the freshest of a type is lighter than her most worn by a sixteenth of her light on the middle
+   aircraft of the 41 (0.02 on the old plain B-17 and He 111, 0.13 on the camouflaged plain fighter, Hurricane,
+   Yak and finer Sturmovik, whose pale undersides count for more), a night bomber's by 0.03 at most, and no share
+   is darker than share 0 by a hundredth. None is clean: no share lays under half of anything. Share 0
+   is the dirt every aircraft carried before, to the byte (the test pins it), with the key it had. An aircraft's
+   share is her number in the battle's (`AirGrit::OwnOf(PlaneOut::Key)`: 0 2 4 1 3 and round again, so two
+   numbered one after the other never match and any five in a row are all five), the same wherever her shape is
+   asked for: `PlaneMesh`, the opening's `WarmShapes` (a side not yet in the air is made ready in every share),
+   her earned colours. Each share is a shape of its own a type, near and far (`ShapeFor`'s new last argument; the
+   key's `|grit<n>` takes the share above its five strengths), so the far copies of a type are drawn in up to five
+   groups where they were one, and the opening waits once a run for up to four more painted shapes a type: by the
+   Mac's log of 22 December about 0.12 s each for a fighter and 0.2 s for a Kate or a Val, some 1.5 s more for
+   Bremen's three fighter types and some 4 s for Oahu's six (the raw files are read once, as before). Development
+   only: `-TheaterAirPlaneGritOwn=1` gives every aircraft of a type the same dirt as before, 2 to 5 that many
+   shares, for the Mac's eye and its clock. The new B-17 is left alone as before; the B-17 thread gives her her own.
+   Nothing is random from run to run and nothing depends on who flies her: an aircraft's number gives her share. No
    model file is changed; colours only, worked out once a shape, nothing each frame. Off: nothing of it runs and
    every point, key and shape is as before, to the byte. The new B-17 (item 120) carries her dirt on her own
    painted sheets and is left alone: she does go through the miniatures' build (her far shape, and the colours her
    marks and earned colours take from her near one), so the battle never sets the flag for her and gives her earned
    colours no marks (`AirGrit::OwnPaint`: anything in Content/Models/Hull/, and B17New by name; the Mac update
    manager's find on the joined tree, 23 December). With flyB17New off the finer B-17 takes the dirt like the rest.
+   Shipped a step lighter (`AirGrit::Shipped`, 14:40Z that day). The calmer new B-17s, each keeping 22 to 70 in
+   100 of her sheets' dirt and every one cleaner than her paint of that morning, Brian called "much better"
+   (14:28Z). Beside them an escort as dirty as built would be the dirtiest thing in the sky, and on bare metal
+   the stains at full strength read as smudges. So the row flies at 0.70 of the stains and the film and 0.80 of
+   the seams and the panels' tone (`FAirBattleState::PlaneGritLaw = AirGrit::Shipped()`); her markings are dulled
+   as built. A `Law()` is still the dirt as built, which every measure above is of and which
+   `-TheaterAirPlaneGritLook=1,1,1,1` flies again. Measured on the 41 files: every share of every aircraft keeps
+   more of her coat's light than the same share as built, by 0.10 to 0.12 by day and 0.02 to 0.06 on a night
+   bomber; a day finish's most worn keeps 0.57 to 0.67 where 0.45 to 0.57; a type's shares stay within a tenth
+   of one another with share 0 the most worn; the darkest point keeps 0.17; near and far within 0.05. Whether
+   that is the right weight beside the new B-17 is the Mac's to say (one still of her beside a Mustang).
    For the Mac's eye, development only: `-TheaterAirPlaneGritLook=soot,film,lines,tone,marks`, each 0 to 2 and
-   optional ("1,0.6" lays the film at six tenths), a shape key for each (`|grit<n>`).
+   optional ("1,0.6" lays the film at six tenths; what is left out stays as shipped), a shape key for each (`|grit<n>`).
    Unreal-only edits, not built in the cloud: `Campaign/CampaignMiniatures.h/.cpp` (`bPlaneGrit`, `PlaneGritBy`,
    `GritShine`; `FRaw::GritRoles` read from the file's `paint_names`; the key's `|grit` term; the marks laid in
    `Sculpted`'s aircraft branch, the markings after them; `Stamp` carries the shine), `AirBattleState.h`
    (`PlaneGritOn`, `PlaneGritLaw`), `AirBattle.cpp` (`AirRowsRead` reads the row and the word; `ShapeFor`'s key and
    the miniatures' statics set and put back; `SheenOnto`'s last argument and its four calls),
    `AirBattleUnitColours.cpp` (the marks given to `Paint`), `LandLive.cpp` (the row), `Release2Ship.cpp` (its line).
+   For the shares, the same day and not built in the cloud either: `CampaignMiniatures.h/.cpp` (`PlaneGritOwn`, read
+   into the law before its key), `AirBattleState.h` (`PlaneGritOwns`, `UnitColoursOwn`), `AirBattle.h/.cpp`
+   (`ShapeFor`'s last argument `Own` and the law it keys and tells the miniatures by; `PlaneMesh`'s and
+   `WarmShapes`' calls; `AirRowsRead` reads `-TheaterAirPlaneGritOwn=` and logs the count),
+   `AirBattleUnitColours.cpp` (`UnitColoursFor` notes the aircraft's share, `UnitColoursLay` lays by it).
    Any cloud build line that names `AirUnitColours.cpp` now needs `AirGrit.cpp` beside it (run.sh's seven have it).
    Known and left: the nose art and the tally are meshes of their own and stay clean; the panels of tone are the
    dirt's own bricks, not the model's panel lines; the six old plain files (B17, Bomber, He111, Lancaster, Stuka,

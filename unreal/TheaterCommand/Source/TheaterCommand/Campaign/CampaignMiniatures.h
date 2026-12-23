@@ -179,6 +179,10 @@ struct FMiniatureMesh
 	 * Otherwise every aircraft is painted as before, to the byte, as every aircraft on the map is. */
 	static bool bPlaneGrit;
 	static double PlaneGritBy[5];
+	/** Which share of that dirt the aircraft being built flies with (AirGrit::Law's Own, 0 to AirGrit::OwnMany - 1; Brian,
+	 * 23 December 2026: "dont have all the planes the same levels of dirty. i dont want them all to look exactly the
+	 * same"): 0 the type's dirt as built, and each share a painted model kept apart, as each strength is. */
+	static int32 PlaneGritOwn;
 
 	/**
 	 * A real vehicle, built from its measurements: "PanzerIV", "T34", "Sherman", "Matilda". Metre is the size

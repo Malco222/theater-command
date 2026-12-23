@@ -207,7 +207,7 @@ namespace AirHull
 				for (int32 Kind = 0; Kind < Kinds; ++Kind)
 				{
 					const AirHullPack::Piece& From = Group->Of[L][Kind];
-					Filled[L].Add(Kind, static_cast<int32>(From.Points()), From.Corners, [&From, &Frame](int32 I, FVector3f& At, FVector3f& Out, FVector3f& Along, float& Side, FVector2f& Uv, FColor& Colour)
+					Filled[L].Add(Kind, static_cast<int32>(From.Points()), From.Corners, [&From, &Frame, Kind](int32 I, FVector3f& At, FVector3f& Out, FVector3f& Along, float& Side, FVector2f& Uv, FColor& Colour)
 					{
 						const size_t K = static_cast<size_t>(I);
 						At = FVector3f(Frame.Place({ From.At[K * 3], From.At[K * 3 + 1], From.At[K * 3 + 2] }));
@@ -215,7 +215,8 @@ namespace AirHull
 						Along = FVector3f(Frame.Way({ From.Along[K * 4] / 32767.0, From.Along[K * 4 + 1] / 32767.0, From.Along[K * 4 + 2] / 32767.0 }));
 						Side = From.Along[K * 4 + 3] < 0 ? -1.0f : 1.0f;
 						Uv = FVector2f(From.Uv[K * 2], From.Uv[K * 2 + 1]);
-						Colour = FColor(From.Colour[K * 4], From.Colour[K * 4 + 1], From.Colour[K * 4 + 2], From.Colour[K * 4 + 3]);
+						// (on her painted sheets the alpha is her place across, for M_AirHull's sway; on her glass, its own)
+						Colour = FColor(From.Colour[K * 4], From.Colour[K * 4 + 1], From.Colour[K * 4 + 2], Kind < 2 ? AirHullOwn::Across(From.At[K * 3], From.At[K * 3 + 1]) : From.Colour[K * 4 + 3]);
 					});
 				}
 			}
