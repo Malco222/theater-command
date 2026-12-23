@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Battle/AirDesk.h"
 #include "Battle/AirFeed.h"
+#include "Battle/AirGrit.h"
 #include "Battle/AirNoseArt.h"
 #include "Battle/AirRadio.h"
 #include "Battle/AirShow.h"
@@ -266,6 +267,12 @@ struct FAirBattleState
 	/** The baked shade's strength (AirLooks::ShadeKept's): 1, or the development word -TheaterAirPlaneShadeStrength=. */
 	double PlaneShadeStrength = 1.0;
 	int PlaneWornOn = -1;
+	// ---- Aircraft that look flown (23 December 2026, Brian: "remember i want it to be gritty and dark not pristine unless
+	// they are hit"; Battle/AirGrit.h, the row flyPlaneGrit, AIR-SCENE.md item 124). Read once as the battle opens
+	// (AirRowsRead): -1 not yet read, 0 off (as before, to the byte), 1 on. Looks only: nothing the rules count reads it. ----
+	int PlaneGritOn = -1;
+	/** How strongly each part of the dirt is laid: as built, or the development word -TheaterAirPlaneGritLook=. */
+	AirGrit::Law PlaneGritLaw;
 	// ---- The aircraft's own finish and the sky's light on them (15 December 2026, Brian's pass 3; AIR-SCENE.md items 101
 	// and 102, Battle/AirSheen.h). The rows "flyB17Sheen" and "flyMustangMetal" read once as the battle begins
 	// (AAirBattle::B17SheenRead, MustangMetalRead), "flySkyFill" as it opens (AirRowsRead): -1 not yet read, 0 off (as

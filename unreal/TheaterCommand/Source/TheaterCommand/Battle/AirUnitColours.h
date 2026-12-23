@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Battle/AirGrit.h"
+
 #include <cstdint>
 #include <map>
 #include <string>
@@ -152,6 +154,9 @@ namespace AirUnitColours
 	{
 		std::vector<double> Points, Facings;
 		std::vector<int> Paints, Parts, Triangles, Soot, Blend;
+		/** How worn each point's paint is (the file's "wear", 0 to 100); empty where the file has none. Only the row
+		 * flyPlaneGrit reads it (GritOf). */
+		std::vector<int> Wear;
 		/** Each point's baked shade (the file's "shade", Tools/plane_shade.py: 1 open to the sky, less in a corner);
 		 * empty where the file has none. Only the row flyPlaneShade reads it (AAirBattle::UnitColoursLay). */
 		std::vector<double> Shade;
@@ -302,7 +307,9 @@ namespace AirUnitColours
 		std::vector<Takes> Took; // each point's (Keep for the rest)
 	};
 	/** The coat a look gives a model's mesh (bFar: the far one). Nothing for a look that is not valid. */
-	Coat Paint(const Model& M, const Found& F, bool bFar, const Palette& P, const Look& L);
+	/** Grit: with the row flyPlaneGrit on, the mesh's marks (GritOf), and every earned colour is dirtied as the paint it
+	 * covers is (a parted triangle's new corner by its corners' marks, mixed by weight); null, laid clean as before. */
+	Coat Paint(const Model& M, const Found& F, bool bFar, const Palette& P, const Look& L, const std::vector<AirGrit::Mark>* Grit = nullptr);
 	/**
 	 * A shape's triangles with a coat's cuts laid in: the shape's own triangles (corners numbered as the file's points,
 	 * PointCount of them, in whatever order and turn the shape keeps them; any corner past PointCount, a marking's, is
@@ -315,6 +322,13 @@ namespace AirUnitColours
 	/** A mesh's colours as the game paints them from its file (each paint's colour, the upper surfaces' blend into the
 	 * second colour and the exhausts' soot mixed in, as CampaignMiniatures does): for the test and the pictures. */
 	std::vector<Rgb> BaseColours(const Model& M, bool bFar);
+	/** The dirt the row flyPlaneGrit lays on a mesh of a model (Battle/AirGrit.h): a mark a point, worked out from the
+	 * file's own lists as the miniatures work it out (FMiniatureMesh::bPlaneGrit). */
+	std::vector<AirGrit::Mark> GritOf(const Model& M, bool bFar, const AirGrit::Law& L);
+	/** The skin under a mesh's markings, from the marks GritOf gave it by the same law (AirGrit::Under). */
+	AirGrit::Under UnderOf(const Model& M, bool bFar, const std::vector<AirGrit::Mark>& Marks, const AirGrit::Law& L);
+	/** A colour with a mark laid on it as the game lays it (in linear light, toward the model's own soot colour). */
+	Rgb Gritted(const Model& M, Rgb C, const AirGrit::Mark& G);
 	/** Whether the look is drawn on a night finish on this model: by night, or on black undersides. */
 	bool NightFinish(const Model& M, const Look& L);
 	/** A short key for a look on a model's coat ("GER 3 t2 night"): two aircraft with the same key wear the same. */

@@ -1527,6 +1527,24 @@ static void AirRowsRead(FAirBattleState& S)
 				S.PlaneShadeStrength);
 		}
 	}
+	// (aircraft that look flown, 23 December 2026: Battle/AirGrit.h's flyPlaneGrit)
+	if (S.PlaneGritOn < 0)
+	{
+		S.PlaneGritOn = FLandLive::RuleNow(TEXT("flyPlaneGrit")) ? 1 : 0;
+		if (S.PlaneGritOn == 1)
+		{
+			// (development only: -TheaterAirPlaneGritLook=soot,film,lines,tone,marks lays each part of the dirt that many
+			// times as strong, 0 to 2, for the Mac's eye; "1.4,,0.5" leaves the film as built)
+			FString GritAsked;
+			std::string GritWhy;
+			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirPlaneGritLook="), GritAsked, false) && !AirGrit::ParseLaw(TCHAR_TO_UTF8(*GritAsked), S.PlaneGritLaw, GritWhy))
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Air battle: -TheaterAirPlaneGritLook=%s is not read (%s): the dirt is laid as built."), *GritAsked, UTF8_TO_TCHAR(GritWhy.c_str()));
+			}
+			UE_LOG(LogTheater, Display, TEXT("Air battle: aircraft that look flown: on (the Battle rules card's row flyPlaneGrit, or -TheaterAirPlaneGrit): each aircraft's own stains brought up, a streaked film of grime, dirt in her seams, her panels apart in tone, her markings dirtied with her; strengths %.2f, %.2f, %.2f, %.2f, %.2f."),
+				S.PlaneGritLaw.Soot, S.PlaneGritLaw.Film, S.PlaneGritLaw.Lines, S.PlaneGritLaw.Tone, S.PlaneGritLaw.Marks);
+		}
+	}
 	if (S.PlaneWornOn < 0)
 	{
 		S.PlaneWornOn = FLandLive::RuleNow(TEXT("flyPlaneWorn")) ? 1 : 0;
@@ -5985,11 +6003,13 @@ namespace AirParts
 	 * shape's point K is her file's point K (the miniature kit lays one point a file point, in order, her markings after
 	 * them), so point K takes Own's gloss and metal at K, its sheen shallower by the light her corner keeps (Shade, her
 	 * file's baked shade, at the row flyPlaneShade's strength: AirLooks::ShadeKept; with that row off, or no shade, all of
-	 * it), and each point past her file's (her marks) Marks. Her colour is never touched here: the miniatures darken it
+	 * it), and each point past her file's (her marks) Marks; with the row flyPlaneGrit on, each shallower again by the share
+	 * of her shine the point keeps under its dirt (GritShine, the miniatures' FMiniatureMesh::GritShine of the mesh the shape
+	 * was made from: point for point the same). Her colour is never touched here: the miniatures darken it
 	 * once by the same shade (one ink a plane, no double darkening). Nothing unless Own is of one size and the shape holds
 	 * at least as many points.
 	 */
-	static void SheenOnto(FShape& Shape, const AirSheen::Level& Own, const std::vector<float>& Shade, double ShadeStrength, const AirSheen::Carried& Marks)
+	static void SheenOnto(FShape& Shape, const AirSheen::Level& Own, const std::vector<float>& Shade, double ShadeStrength, const AirSheen::Carried& Marks, const TArray<float>& GritShine)
 	{
 		const size_t Count = Own.Count();
 		if (Count == 0 || Own.Metal.size() != Count || Shape.Points.Num() < static_cast<int32>(Count))
@@ -6001,7 +6021,14 @@ namespace AirParts
 		for (int32 K = 0; K < Shape.Points.Num(); ++K)
 		{
 			const size_t At = static_cast<size_t>(K);
-			const AirSheen::Carried C = At < Count ? AirSheen::Carry(Own.Gloss[At], Own.Metal[At], bShaded ? AirLooks::ShadeKept(Shade[At], ShadeStrength) : 1.0) : Marks;
+			// (the row flyPlaneGrit: soot and grime are matt, so her sheen is shallower again by the share of her shine the
+			// point keeps under its dirt, a mark's by the skin under it; no list, the row off: all of it, as before)
+			const double Dirty = GritShine.IsValidIndex(K) ? static_cast<double>(GritShine[K]) : 1.0;
+			AirSheen::Carried C = At < Count ? AirSheen::Carry(Own.Gloss[At], Own.Metal[At], (bShaded ? AirLooks::ShadeKept(Shade[At], ShadeStrength) : 1.0) * Dirty) : Marks;
+			if (At >= Count && Dirty < 1.0)
+			{
+				C.U *= static_cast<float>(FMath::Sqrt(Dirty));
+			}
 			Shape.Sheen[K] = FVector2D(C.U, C.V);
 		}
 	}
@@ -7434,6 +7461,13 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 	{
 		ShapeKey += TEXT("|sheen");
 	}
+	// (and with "Aircraft that look flown" on, a shape of its own, dirtied by the strengths asked: the row flyPlaneGrit,
+	// FMiniatureMesh::bPlaneGrit)
+	const bool bGrit = State && State->PlaneGritOn == 1;
+	if (bGrit)
+	{
+		ShapeKey += FString::Printf(TEXT("|grit%d"), AirGrit::KeyOf(State->PlaneGritLaw));
+	}
 	// (and with "Bombs as the real ones were" on, a bomber a shape of its own, the store slung under her lifted out of her
 	// near shape to be hung as the real one and to go as it falls: with the row off she is drawn as she was before)
 	const bool bHang = State && !bFighter && BombLookNow(*State);
@@ -7469,6 +7503,15 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 		FMiniatureMesh::bGroupTriangle = bOnTriangle;
 		FMiniatureMesh::bPlaneShade = bShade;
 		FMiniatureMesh::PlaneShadeBy = bShade ? static_cast<float>(State->PlaneShadeStrength) : 1.0f;
+		FMiniatureMesh::bPlaneGrit = bGrit;
+		if (bGrit)
+		{
+			FMiniatureMesh::PlaneGritBy[0] = State->PlaneGritLaw.Soot;
+			FMiniatureMesh::PlaneGritBy[1] = State->PlaneGritLaw.Film;
+			FMiniatureMesh::PlaneGritBy[2] = State->PlaneGritLaw.Lines;
+			FMiniatureMesh::PlaneGritBy[3] = State->PlaneGritLaw.Tone;
+			FMiniatureMesh::PlaneGritBy[4] = State->PlaneGritLaw.Marks;
+		}
 		// (an aircraft in the battle is seen close: it wears its country's own layered mark where the map keeps the simpler
 		// one drawn by hand, Sweden's three crowns (UnitTable::SetCloseMarks, as the parade does); put back after)
 		const bool bCloseBefore = ::UnitTable::CloseMarks();
@@ -7480,6 +7523,11 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 			FMiniatureMesh::bGroupTriangle = false;
 			FMiniatureMesh::bPlaneShade = false;
 			FMiniatureMesh::PlaneShadeBy = 1.0f;
+			FMiniatureMesh::bPlaneGrit = false;
+			for (double& GritBy : FMiniatureMesh::PlaneGritBy)
+			{
+				GritBy = 1.0;
+			}
 		};
 		FMiniatureMesh Made;
 		Made.Vehicle(Name, FVector::ZeroVector, UnitsPerMetre, 0.0, true);
@@ -7498,11 +7546,11 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 				: bBare ? AirSheen::Carry(BareNow->MarkGloss, BareNow->MarkMetal, 1.0) : AirSheen::Carried();
 			if (bSheen)
 			{
-				AirParts::SheenOnto(Near, SheenNow->Near, SheenNow->NearShade, SheenShadeBy, SheenMarks);
+				AirParts::SheenOnto(Near, SheenNow->Near, SheenNow->NearShade, SheenShadeBy, SheenMarks, Made.GritShine);
 			}
 			else if (bBare)
 			{
-				AirParts::SheenOnto(Near, BareNow->Near, BareNow->NearShade, SheenShadeBy, SheenMarks);
+				AirParts::SheenOnto(Near, BareNow->Near, BareNow->NearShade, SheenShadeBy, SheenMarks, Made.GritShine);
 			}
 			FString Kind, Whose;
 			Name.Split(TEXT(":"), &Kind, &Whose);
@@ -7537,11 +7585,11 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 				AirParts::FShape Away = AirParts::ShapeOf(Far, Middle, Fit);
 				if (bSheen)
 				{
-					AirParts::SheenOnto(Away, SheenNow->Far, SheenNow->FarShade, SheenShadeBy, SheenMarks);
+					AirParts::SheenOnto(Away, SheenNow->Far, SheenNow->FarShade, SheenShadeBy, SheenMarks, Far.GritShine);
 				}
 				else if (bBare)
 				{
-					AirParts::SheenOnto(Away, BareNow->Far, BareNow->FarShade, SheenShadeBy, SheenMarks);
+					AirParts::SheenOnto(Away, BareNow->Far, BareNow->FarShade, SheenShadeBy, SheenMarks, Far.GritShine);
 				}
 				if (bNavy)
 				{
