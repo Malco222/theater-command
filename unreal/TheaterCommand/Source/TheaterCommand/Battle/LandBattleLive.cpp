@@ -13,6 +13,7 @@
 // the press, and if the press is slow the reader waits on the last line printed rather than guessing the next.
 
 #include "Battle/LandBattle.h"
+#include "Battle/LandArmourInk.h"
 
 #include "Battle/LandBattleState.h"
 #include "Battle/LandFell.h"
@@ -719,6 +720,10 @@ void ALandBattle::MapLive(int32 TracksFrom, int32 VehiclesFrom, bool bReset, boo
 				}
 			}
 			BodiesDrawn.Reset();
+			if (ArmourInk.IsValid())
+			{
+				ArmourInk->Afresh(); // (their inks and loads go by their numbers)
+			}
 			++BodyRound;
 			NewFrom = 0;
 		}

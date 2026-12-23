@@ -292,6 +292,12 @@ UMaterialInterface* FLandCrowd::InkFor(const LandKit::Model& Model, FKind& Kind)
 	// (the burnt coat, release 2: each point's own burnt colour, carried in her far meshes' texture coordinates; an
 	// M_LandSteel built before it has no such number and keeps the one colour)
 	Ink->SetScalarParameterValue(TEXT("BurntByPoint"), Model.bBurntCoat ? 1.0f : 0.0f);
+	if (Model.bSkin)
+	{
+		// (release 2, "armourskin": the flat, dirty skin her near mesh wears, whose mean her far points carry)
+		Ink->SetScalarParameterValue(TEXT("Roughness"), 0.86f);
+		Ink->SetScalarParameterValue(TEXT("Specular"), 0.3f);
+	}
 	Keep->Add(Ink);
 	// (its own settings, given back when the general's view is put away)
 	Kind.Ink = Ink;
