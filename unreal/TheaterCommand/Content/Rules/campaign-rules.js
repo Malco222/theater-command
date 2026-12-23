@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 2f5f1ded9e 2026-12-23. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 2f127e4239 2026-12-23. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -132965,6 +132965,7 @@
     };
     const namedIn = (text) => Object.keys(g2.nations).map((id) => ({ id, at: nameAt(id, text) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at).map((x) => x.id);
     const entered3 = new Set([...majors].filter((m) => !!g2.nations[m]?.alive && g2.nations[m].atWar.length > 0 && !mark2.warring.includes(m)));
+    const away2 = inExile(g2, me);
     hs.forEach((h) => {
       const warn = !!h.warn && mine5(h.nat);
       const enters = h.kind === "war" ? [...entered3].filter((m) => m === h.nat || nameAt(m, h.text) >= 0) : [];
@@ -132983,7 +132984,7 @@
       const declarers = said2 ? namedIn(said2.slice(0, said2.search(/\bdeclares? war\b|\bwar on\b/))).filter((x) => x !== me) : [];
       const head = h.head ?? said2 ?? first(h.text);
       const nats = warn ? [h.about && g2.nations[h.about] ? h.about : me] : declarers.length ? declarers.slice(0, 2) : [.../* @__PURE__ */ new Set([h.nat, ...enters.filter((m) => nameAt(m, head) >= 0), p?.by])].filter((x) => !!x && !!g2.nations[x] && x !== "none").slice(0, 2);
-      banded.push({ band: { word: word3, title: warn ? h.warn : void 0, nats, head, text: h.text, week: h.week, when: "", ...dated2(h.turn), region: h.region, ...lib && (mine5(h.nat) || side6(lib.by)) ? { good: true } : {} }, rank: great ? 0 : warn ? 1 : news4 ? 3 : 2, h, onHim: !!said2, good: !!lib && (mine5(h.nat) || side6(lib.by)) });
+      banded.push({ band: { word: word3, title: warn ? h.warn : void 0, nats, head, text: h.text, week: h.week, when: "", ...dated2(h.turn), region: h.region, ...lib && (mine5(h.nat) || side6(lib.by)) ? { good: true } : {} }, rank: away2 && h.kind === "fall" && mine5(h.nat) ? -1 : great ? 0 : warn ? 1 : news4 ? 3 : 2, h, onHim: !!said2, good: !!lib && (mine5(h.nat) || side6(lib.by)) });
       used.add(h);
     });
     const stake = stakeWarning(g2, me);
