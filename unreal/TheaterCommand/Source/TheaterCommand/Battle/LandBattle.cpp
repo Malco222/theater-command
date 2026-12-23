@@ -8282,6 +8282,7 @@ void ALandBattle::Tick(float DeltaSeconds)
 	}
 	WalkPan(Real);
 	LorryPan(Real);
+	PlacedEye();
 	ReadDark(Real);
 	LandFell::Phase("tick: the dispatches");
 	if (!bNight)
@@ -8750,6 +8751,100 @@ void ALandBattle::LorryPan(double Real)
 		FScreenshotRequest::RequestScreenshot(FPaths::Combine(Folder, FString::Printf(TEXT("%s-lorrypan-%02d.png"), *Key, LorryPanStills)), true, false);
 		UE_LOG(LogTheater, Display, TEXT("Land battle: the lorry pan's still %02d at %.1f s"), LorryPanStills, S.Battle);
 		++LorryPanStills;
+	}
+}
+
+void ALandBattle::PlacedEye()
+{
+	if (PlacedEyes.Num() == 0 || !State.IsValid())
+	{
+		return;
+	}
+	FLandBattleState& S = *State;
+	int32 Now = -1;
+	for (int32 K = 0; K < PlacedEyes.Num(); ++K)
+	{
+		if (S.Battle >= PlacedEyes[K].At && S.Battle < PlacedEyes[K].At + PlacedEyes[K].For)
+		{
+			Now = K; // (of two at once, the later in the list)
+		}
+	}
+	if (Now < 0)
+	{
+		if (PlacedEyeNow >= 0)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Land battle: placed eye %02d done at %.1f s: %d stills"), PlacedEyeNow, S.Battle, PlacedStills);
+			// (the film's own shot again, laid round as on a cut)
+			S.Pose.bCut = true;
+		}
+		PlacedEyeNow = -1;
+		// (four times the battle's pace to within 6 s of the next, then its own; and after the last the game quits, where
+		// no other picture run and no campaign waits for the battle's end)
+		double Next = -1.0;
+		for (const FPlacedEye& Later : PlacedEyes)
+		{
+			if (Later.At > S.Battle && (Next < 0.0 || Later.At < Next))
+			{
+				Next = Later.At;
+			}
+		}
+		const double Pace = Next > S.Battle + 6.0 ? 4.0 : 1.0;
+		if (Next >= 0.0 && Pace != PlacedPace)
+		{
+			PlacedPace = Pace;
+			SetSpeed(Pace);
+		}
+		if (Next < 0.0 && QuitAt < 0.0 && ShotFolder.IsEmpty() && ScriptFolder.IsEmpty() && !HandBack)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Land battle: the last placed eye is done; the game quits"));
+			PlacedEyes.Reset();
+			QuitAt = RealT + 2.0;
+		}
+		return;
+	}
+	const FPlacedEye& E = PlacedEyes[Now];
+	const bool bNew = Now != PlacedEyeNow;
+	auto GroundAt = [&S](double X, double Y)
+	{
+		return S.EyeWorld.Height ? S.EyeWorld.Height(X, Y) : 0.0;
+	};
+	LandPlay::Vec Stand(E.X, E.Y, GroundAt(E.X, E.Y) + E.Up);
+	// (a house or a hedge of the 3D field's where the eye would stand: straight up till it is clear, 12 m at the most)
+	double Lift = 0.0;
+	while (S.EyeWorld.Free && Lift < 12.0 && !S.EyeWorld.Free(LandPlay::Vec(Stand.X, Stand.Y, Stand.Z + Lift)))
+	{
+		Lift += 0.5;
+	}
+	Stand.Z += Lift;
+	if (bNew)
+	{
+		PlacedEyeNow = Now;
+		if (PlacedPace != 1.0)
+		{
+			PlacedPace = 1.0;
+			SetSpeed(1.0);
+		}
+		PlacedStills = 0;
+		PlacedStillAt = RealT + 0.5;
+		UE_LOG(LogTheater, Display, TEXT("Land battle: placed eye %02d from %.1f s for %.0f s: at %.0f, %.0f, %.1f m up, looking at %.0f, %.0f"),
+			Now, S.Battle, E.For, E.X, E.Y, E.Up + Lift, E.LookX, E.LookY);
+	}
+	S.Pose.Eye = Stand;
+	S.Pose.Look = LandPlay::Vec(E.LookX, E.LookY, GroundAt(E.LookX, E.LookY) + E.LookUp);
+	S.Pose.Fov = E.Fov;
+	S.Pose.Roll = 0.0;
+	// (sharp through, as the lorry pan)
+	S.Pose.Shot = LandEye::Kind::Low;
+	S.Pose.Subject = -1;
+	S.Pose.Focus = 0.0;
+	S.Pose.bCut = bNew;
+	if (RealT >= PlacedStillAt)
+	{
+		PlacedStillAt = RealT + 1.0;
+		const FString Folder = ShotFolder.IsEmpty() ? FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("LandEyes")) : ShotFolder;
+		FScreenshotRequest::RequestScreenshot(FPaths::Combine(Folder, FString::Printf(TEXT("%s-eye%02d-%02d.png"), *Key, Now, PlacedStills)), true, false);
+		UE_LOG(LogTheater, Display, TEXT("Land battle: placed eye %02d, still %02d at %.1f s"), Now, PlacedStills, S.Battle);
+		++PlacedStills;
 	}
 }
 

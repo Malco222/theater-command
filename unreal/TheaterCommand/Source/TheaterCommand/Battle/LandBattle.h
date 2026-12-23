@@ -850,6 +850,20 @@ private:
 	double LorryPanAt = -1.0, LorryPanFor = 40.0, LorryPanStillAt = -1.0, LorryPanHeading = 0.0;
 	int32 LorryPanBlock = -1, LorryPanVehicle = -1, LorryPanSide = 1, LorryPanStills = 0, LorryPanTries = 12;
 	void LorryPan(double Real);
+	/** The placed eyes ("-TheaterLandEyes=<battle s>/<seconds>/<x>/<y>/<up>/<look x>/<look y>/<look up>[/<fov>],...": the
+	 * Mac's stills of one thing at one moment, where the cloud has fought the same battle and says where to stand): from
+	 * each battle second, for so many battle seconds, the eye stands at x, y (the field's metres), so high over the ground,
+	 * and looks at a point so high over the ground there, a still half a second after the cut and each real second after
+	 * it. The battle runs at four times its pace between them, and the game quits after the last. A live battle's only.
+	 * Which of them holds the eye now (-1 none), the stills' next real time, its stills, and the pace last set. */
+	struct FPlacedEye
+	{
+		double At = 0.0, For = 6.0, X = 0.0, Y = 0.0, Up = 2.0, LookX = 0.0, LookY = 0.0, LookUp = 1.0, Fov = 40.0;
+	};
+	TArray<FPlacedEye> PlacedEyes;
+	int32 PlacedEyeNow = -1, PlacedStills = 0;
+	double PlacedStillAt = -1.0, PlacedPace = 1.0;
+	void PlacedEye();
 	/** The dark reading for the camera director's dark rule (LandEye::World::DarkNow; the art director, cut 4 fix 6 and
 	 * cut 5: a shot over 30% darker than L 25 of 255 is left): the drawn frame copied at 64 x 36 four times a real second
 	 * by the engine's frame grabber, which waits on nothing, and the share of it under L 25 (-1 until the first comes
