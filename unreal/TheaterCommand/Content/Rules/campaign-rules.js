@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of caa8f4405 2026-12-23. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 3771e1b41 2026-12-23. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -575,6 +575,27 @@
       cover: ["buildings", "suburb", "industry"],
       lay: { def: [-150, 40], att: [-200, -30], view: 500 },
       blast: 1.25
+    },
+    /**
+     * Machine-gun teams in the line (release 2, with the `teams` rule and line of sight both on; Brian, 23 December 2026:
+     * "are their mortar and machine gun teams?", "i havent seen them yet"). They fire straight, so they stand where they
+     * see: before the clock starts each is sited beside its own division's foot, where the ground lies most open before it
+     * (siteTeams), and later comes up only behind foot of its own part of the front, or beside it where houses and trees hide the enemy
+     * from behind it, one team to a block (ai.ts teamUp).
+     * Drawn up 250 m back with the guns, houses and woods before them, most of them saw nobody all day, and then all went
+     * to the one block first in a fight.
+     *   lay: how far behind and ahead of the front edge of that foot, metres ('def', 'att'); view: the metres of ground
+     *     before it that count; shelter: what cover is worth beside a whole open view (1.5).
+     *   across: how far along the front it goes to stand behind a block in a fight, metres.
+     *   nest: a defender's line that runs through a town sees nothing past the next houses. Where no place beside that foot
+     *     has more than 'under' of an open view, its team takes a nest in the houses up to 'ahead' metres before them.
+     */
+    teamLine: {
+      lay: { def: [-160, 0], att: [-160, -30] },
+      view: 600,
+      shelter: 0.2,
+      across: 300,
+      nest: { under: 0.2, ahead: 40 }
     },
     /**
      * Sniper teams (release 2; Brian, 25 November 16:07Z: "should we add snipers? how would that impact the battle?", then
@@ -108167,9 +108188,21 @@
   function teamUp(b, side6, u, foes) {
     if (!b.sight || u.team !== "mg" && u.team !== "atg" || u.order || u.hid || u.waits && !u.waits.free) return;
     if (foes.some((f) => !f.hid && b.gap(u, f) <= reachOf(u) && b.canSee(u, f))) return;
-    const up = b.units.filter((f) => f.side === side6 && ok(f) && isFoot3(f) && !f.team && f.engaged !== void 0).reduce((m, f) => !m || dist(f.x, f.y, u.x, u.y) < dist(m.x, m.y, u.x, u.y) ? f : m, null);
+    const free2 = (f) => !(b.teamsRule && ownArm(u)) || Math.abs(f.x - u.x) <= LAND.teamLine.across && !b.units.some((o) => o !== u && o.side === side6 && o.team === "mg" && ok(o) && Math.abs((o.order?.x ?? o.x) - f.x) < f.w / 2 && Math.abs((o.order?.y ?? o.y) - f.y) < f.d + 100);
+    const up = b.units.filter((f) => f.side === side6 && ok(f) && isFoot3(f) && !f.team && f.engaged !== void 0 && free2(f)).reduce((m, f) => !m || dist(f.x, f.y, u.x, u.y) < dist(m.x, m.y, u.x, u.y) ? f : m, null);
     if (!up) return;
     const dir = side6 === "att" ? 1 : -1, y = up.y - dir * ((up.d + u.d) / 2 + 30);
+    if (b.teamsRule && ownArm(u)) {
+      const near2 = foes.filter((f) => !f.hid && b.gap(up, f) <= reachOf(u)), sees = (x, to) => near2.some((f) => b.wouldSee(u, x, to, f));
+      if (near2.length && !sees(up.x, y)) {
+        const off2 = (up.w + u.w) / 2 + LAND.placeClear, side1 = u.x < up.x ? -1 : 1;
+        const x = [up.x + side1 * off2, up.x - side1 * off2].find((q) => b.roomAt(u, q, up.y) && sees(q, up.y));
+        if (x !== void 0) {
+          b.command({ do: "move", units: [u.id], x, y: up.y, face: dir > 0 ? 0 : Math.PI }, side6);
+          return;
+        }
+      }
+    }
     if (dir * (y - u.y) > 40) b.command({ do: "move", units: [u.id], x: up.x, y, face: dir > 0 ? 0 : Math.PI }, side6);
   }
   function goIn(b, side6, u, t, foes, together2) {
@@ -120666,9 +120699,52 @@
         if (best) this.place(u, best.x, best.y);
       });
     }
-    /** The share of open ground in the LAND.atguns.lay.view metres before a place, 0 to 1: along three lines, each as far as the first woods, houses or hedge past its own cover. */
-    viewAhead(x, y, dir) {
-      const V = LAND.atguns.lay.view, cell = 25;
+    /**
+     * Machine-gun teams in the line (LAND.teamLine; teamsRule with sight on): before the clock starts each side's are sited
+     * beside their own division's foot, where the ground lies most open before them, cover or not. By the map alone, never
+     * by where the enemy stands. His own start there too, his to move in the setup step.
+     */
+    siteTeams() {
+      if (this.t > 0 || this.over || !this.teamsRule || !this.sight) return;
+      const S4 = LAND.teamLine;
+      for (const side6 of ["att", "def"]) {
+        const dir = side6 === "att" ? 1 : -1, z = this.field.zones[side6], own2 = this.units.filter((u) => u.side === side6 && live4(u));
+        const room2 = [
+          Math.min(z[0], ...own2.map((u) => u.x - u.w / 2)),
+          Math.min(z[1], ...own2.map((u) => u.y - u.d / 2)),
+          Math.max(z[2], ...own2.map((u) => u.x + u.w / 2)),
+          Math.max(z[3], ...own2.map((u) => u.y + u.d / 2))
+        ];
+        const [lo, hi] = S4.lay[side6], step2 = this.field.cell;
+        for (const u of own2.filter((q) => q.team === "mg").sort((a, b) => a.x - b.x || a.id - b.id)) {
+          const mine6 = this.ownLine(u).filter(live4), line = mine6.length ? mine6 : own2.filter((p) => !p.team && p.kind !== "art" && p.kind !== "fort" && p.kind !== "arm");
+          if (!line.length) continue;
+          const front = dir > 0 ? Math.max(...line.map((p) => p.y + p.d / 2)) : Math.min(...line.map((p) => p.y - p.d / 2));
+          const x0 = Math.min(...line.map((p) => p.x - p.w / 2)) - u.w, x1 = Math.max(...line.map((p) => p.x + p.w / 2)) + u.w, mid = (x0 + x1) / 2;
+          const find3 = (from2, to, nest = false) => {
+            let best = null;
+            for (let dy = from2; dy >= to; dy -= step2) for (let x = x0; x <= x1; x += step2) {
+              const px = Math.round(x), y = Math.round(front + dir * dy), c = coverAt(this.field, clamp11(px, 0, this.field.w - 1), clamp11(y, 0, this.field.h - 1));
+              const houses = LAND.atguns.cover.includes(c);
+              if (nest && !houses) continue;
+              const view3 = this.viewAhead(px, y, dir, S4.view), shelter2 = houses || c === "woods" || c === "rough" || this.onHedge(px, y);
+              const score = 1.5 * view3 + (shelter2 ? S4.shelter : 0) + dy * 1e-3 - Math.abs(x - mid) * 2e-4;
+              if (best && score <= best.score) continue;
+              if (this.standWhy(u, px, y, nest ? [room2[0], room2[1] - S4.nest.ahead - u.d, room2[2], room2[3]] : room2) !== null) continue;
+              best = { x: px, y, score, view: view3 };
+            }
+            return best;
+          };
+          let at4 = find3(hi, lo);
+          if (side6 === "def" && at4 && at4.view < S4.nest.under) at4 = find3(S4.nest.ahead, hi + 1, true) ?? at4;
+          if (at4) this.place(u, at4.x, at4.y);
+          if (at4 && this.room && side6 === this.setup) this.room[1] = Math.min(this.room[1], at4.y - u.d / 2);
+        }
+      }
+    }
+    /** The share of open ground in the 'V' metres before a place, 0 to 1: along three lines, each as far as the first woods, houses or hedge past its own cover. */
+    viewAhead(x, y, dir, V = LAND.atguns.lay.view) {
+      const cell = 25;
       let sum3 = 0;
       for (const side6 of [-0.35, 0, 0.35]) {
         for (let s = 40; s <= V; s += cell) {
@@ -121342,6 +121418,15 @@
       const E = LAND.los.eye, seen2 = this.lines().sees(a, E[motionOf(a)], b, E[motionOf(b)]);
       this.seenBy.set(key9, now2 * 2 + (seen2 ? 1 : 0));
       return seen2;
+    }
+    /** Whether a block standing at (x, y) would see an enemy where he stands now, whom its own arm reaches from there (a machine-gun team picking its place, ai.ts teamUp). */
+    wouldSee(u, x, y, e) {
+      const at4 = { ...u, x, y }, E = LAND.los.eye;
+      return this.gap(at4, e) <= reachOf(u) && this.lines().sees(at4, E[motionOf(u)], e, E[motionOf(e)]);
+    }
+    /** Whether a block has room to stand at (x, y): on dry ground, inside the field, and clear of every other. */
+    roomAt(u, x, y) {
+      return this.standWhy(u, x, y, [0, 0, this.field.w, this.field.h]) === null;
     }
     /**
      * Whether a side's observers see an enemy block now (fire from far back falls on it): any block of the side still
