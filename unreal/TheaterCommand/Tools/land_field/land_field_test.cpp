@@ -1427,6 +1427,51 @@ int main(int Argc, char** Argv)
 		std::printf("  grown leaf by leaf (leaftrees), triangles near/far/crown:%s\n", Line.c_str());
 		Check(Grown >= 10 && Bad.empty(), "the trial \"leaftrees\": every level of a tree or a hedge wood and boughs, within budget, inside its size, its paint near and far alike", Bad.empty() ? Fmt("%.0f kinds", Grown) : "wrong:" + Bad);
 	}
+	// The land worn and dirty (on trial "gritty"): the same field without it, point for point and triangle for triangle,
+	// only its paint another: darker, but no darker than men and tanks still stand out against, and drained of green.
+	if (F.Trial != "all" && F.Tried("gritty"))
+	{
+		LandField::Field Before = F;
+		Before.Trial.clear();
+		for (size_t P = 0; P < F.Trial.size();)
+		{
+			const size_t E = std::min(F.Trial.find(',', P), F.Trial.size());
+			const std::string Word = F.Trial.substr(P, E - P);
+			if (Word != "gritty") Before.Trial += (Before.Trial.empty() ? "" : ",") + Word;
+			P = E + 1;
+		}
+		const LandField::Ground Clean(Before);
+		bool bSame = Clean.Tiles().size() == G.Tiles().size();
+		double Sum[2][3] = {}, Points = 0.0;
+		size_t Black = 0;
+		for (size_t At = 0; bSame && At < G.Tiles().size(); ++At)
+		{
+			const LandField::Mesh &Now = G.Tiles()[At].Near, &Was = Clean.Tiles()[At].Near;
+			bSame = Now.Positions == Was.Positions && Now.Triangles == Was.Triangles && Now.Colours.size() == Was.Colours.size();
+			for (size_t K = 0; bSame && K < Now.Colours.size(); ++K, Points += 1.0)
+			{
+				const LandField::Rgb8 C[2] = { Was.Colours[K], Now.Colours[K] };
+				for (int A = 0; A < 2; ++A)
+				{
+					Sum[A][0] += C[A].R;
+					Sum[A][1] += C[A].G;
+					Sum[A][2] += C[A].B;
+				}
+				Black += C[1].G < 24 && C[0].G >= 24 ? 1 : 0;
+			}
+		}
+		for (int B = 0; bSame && B < static_cast<int>(LandField::Base::Count); ++B)
+		{
+			const LandField::Base K = static_cast<LandField::Base>(B);
+			bSame = G.BaseOf(K).Near.Positions == Clean.BaseOf(K).Near.Positions && G.Instances(K).size() == Clean.Instances(K).size();
+		}
+		const auto Luma = [](const double (&C)[3]) { return 0.2126 * C[0] + 0.7152 * C[1] + 0.0722 * C[2]; };
+		const double Darker = bSame && Points > 0.0 ? Luma(Sum[1]) / std::max(1.0, Luma(Sum[0])) : 0.0;
+		const double GreenWas = Sum[0][1] / std::max(1.0, Sum[0][0]), GreenNow = Sum[1][1] / std::max(1.0, Sum[1][0]);
+		Check(bSame && Darker > 0.62 && Darker < 0.95 && GreenNow <= GreenWas + 0.005 && Black * 500 < Points,
+		      "the trial \"gritty\": the same ground and things, only their paint darker, drained of green, and nowhere gone to black",
+		      bSame ? Fmt("%.2f as bright", Darker) + Fmt(", green over red %.3f to %.3f", GreenWas, GreenNow) + Fmt(", %.0f points gone black", static_cast<double>(Black)) : std::string("the field itself differs"));
+	}
 	Check(BadCards.empty() && Carded == (F.LeafTrees() ? Leafed : 10), "the hedge shrubs and the trees have their leaf cards, each point its place on the leaves' picture, and no other mesh has any",
 	      Fmt("%.0f bases with cards", Carded) + (BadCards.empty() ? std::string() : ", wrong:" + BadCards));
 
