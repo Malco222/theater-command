@@ -920,6 +920,36 @@ int main(int Argc, char** Argv)
 		Check(AirHullOwn::OnTriangle("American 91st Bomb Group") && AirHullOwn::Of(0, 0, "100th Bombardment Group").Group == 'D' && !AirHullOwn::OnTriangle("390th Bomb Group") && !AirHullOwn::Named("1st Bombardment Group")
 				&& !AirHullOwn::Named("VIII Bomber Command") && !AirHullOwn::Named("303rd Fighter Group") && !AirHullOwn::Named("") && !AirHullOwn::Named("Eighth Air Force"),
 			"known by the number in its name; any other under a square of its own");
+		// (Brian, 23 December 2026: "dont have all the planes the same levels of dirty": how worn each is, by her key)
+		std::string Alike, Askew;
+		float Cleanest = 9.0f, Filthiest = -9.0f, Nearest = 9.0f;
+		for (int Key = 0; Key < 600; ++Key)
+		{
+			const AirHullOwn::Dirt& One = AirHullOwn::DirtOf[AirHullOwn::DirtFor(Key)];
+			for (int Next = 1; Next <= 3; ++Next)
+			{
+				if (AirHullOwn::DirtFor(Key) == AirHullOwn::DirtFor(Key + Next)) Alike += " " + std::to_string(Key) + "/" + std::to_string(Key + Next);
+			}
+			Nearest = std::min(Nearest, std::fabs(One.Worn - AirHullOwn::DirtOf[AirHullOwn::DirtFor(Key + 1)].Worn));
+			const AirHullOwn::Wear W = AirHullOwn::Of(0, Key % 72, "", Key);
+			if (W.Raids < One.Raids[0] || W.Raids > One.Raids[1]) Askew += " " + std::to_string(Key);
+		}
+		for (const AirHullOwn::Dirt& One : AirHullOwn::DirtOf)
+		{
+			Cleanest = std::min(Cleanest, One.Worn);
+			Filthiest = std::max(Filthiest, One.Worn);
+			// (the more she is worn the more raids she has flown and the greyer her stars; none cleaner than clean; her marks'
+			// ink never takes more of the dirt than there is)
+			for (const AirHullOwn::Dirt& Other : AirHullOwn::DirtOf)
+			{
+				if (One.Worn < Other.Worn && (One.Marks <= Other.Marks || One.Raids[1] >= Other.Raids[1] || One.Through > Other.Through)) Askew += Said(" %.2f against", One.Worn) + Said(" %.2f", Other.Worn);
+			}
+			if (One.Worn - One.Lean < -1.1f || One.Lean < 0.0f || One.Through > 1.0f) Askew += Said(" %.2f", One.Worn);
+		}
+		Check(Alike.empty() && Nearest >= 0.25f, "no bomber as dirty as any of the three after her", Said("%.2f apart at least, from one to the next", Nearest) + Alike);
+		Check(Cleanest <= -0.7f && Cleanest >= -0.8f && Filthiest >= 0.8f && Askew.empty(), "from nearly fresh to very worn, her tally and her stars to match", Said("%.2f to %.2f", Cleanest, Filthiest) + Askew);
+		Check(AirHullOwn::Across(0.0, -15.8) < 60 && AirHullOwn::Across(0.0, 15.8) > 195 && AirHullOwn::Across(7.0, 0.0) > AirHullOwn::Across(-12.0, 0.0) + 40 && AirHullOwn::Across(-99.0, -99.0) == 0 && AirHullOwn::Across(99.0, 99.0) == 255,
+			"her place across told from tip to tip and from nose to tail");
 		// (a raid of three groups of eighteen)
 		size_t Coarse = 0;
 		size_t Least = SIZE_MAX, Most = 0, OffSkin = 0;

@@ -44,7 +44,8 @@ namespace AirHullOwn
 		std::string Squadron = "LD";
 		char Letter = 'A';
 		std::string Serial;
-		int Raids = 0;
+		/** How worn she is (DirtOf), and the raids on her tally. */
+		int Look = 0, Raids = 0;
 		uint32_t Seed = 0;
 	};
 
@@ -93,11 +94,51 @@ namespace AirHullOwn
 		return Each && Each->bTriangle;
 	}
 
+	/**
+	 * How dirty each is (Brian, 23 December 2026: "dont have all the planes the same levels of dirty. i dont want them all to
+	 * look exactly the same"): a dozen of her, from one a week from the depot (never clean: "gritty and dark not
+	 * pristine") to one that should have gone back to it.
+	 * Worn is how much of the sheets' dirt, soot, chips and fading she has (M_AirHull's "HullWorn": -1 nearly none, 0 as they
+	 * are painted, over 0 more), Lean how far that sways across her, Phase where, so that no two have the same engine
+	 * filthy; Tone and Tint what the weather has made of the paint itself, dark and green when new, pale and brown when old;
+	 * Marks and Through her stars and letters, how white they still are and how much of the dirt shows on them; Raids the
+	 * fewest and the most on the tally by her nose. In the order a group flies them: each is far from the one before.
+	 */
+	struct Dirt
+	{
+		float Worn, Lean, Phase, Tone, Tint[3], Marks, Through;
+		int Raids[2];
+	};
+	inline constexpr int Dirts = 12;
+	inline constexpr Dirt DirtOf[Dirts] = {
+		{ 0.00f, 0.25f, 0.10f, 1.00f, { 1.00f, 1.00f, 1.00f }, 0.68f, 1.00f, { 12, 28 } },
+		{ -0.72f, 0.22f, 0.35f, 0.78f, { 0.93f, 1.02f, 0.88f }, 0.86f, 0.60f, { 1, 5 } },
+		{ 1.30f, 0.40f, 0.60f, 1.17f, { 1.08f, 1.00f, 0.89f }, 0.50f, 1.00f, { 42, 64 } },
+		{ -0.45f, 0.40f, 0.85f, 0.88f, { 0.97f, 1.01f, 0.94f }, 0.78f, 0.75f, { 5, 14 } },
+		{ 0.50f, 0.45f, 0.25f, 1.36f, { 1.06f, 1.00f, 0.91f }, 0.60f, 1.00f, { 26, 42 } },
+		{ -0.62f, 0.30f, 0.05f, 0.96f, { 0.96f, 1.01f, 0.92f }, 0.83f, 0.65f, { 2, 8 } },
+		{ 0.35f, 0.60f, 0.50f, 0.80f, { 1.00f, 0.99f, 1.02f }, 0.62f, 1.00f, { 18, 36 } },
+		{ 0.95f, 0.30f, 0.90f, 1.30f, { 1.09f, 1.00f, 0.88f }, 0.54f, 1.00f, { 36, 56 } },
+		{ -0.55f, 0.35f, 0.70f, 0.76f, { 0.92f, 1.02f, 0.90f }, 0.81f, 0.70f, { 3, 10 } },
+		{ 1.45f, 0.25f, 0.15f, 1.05f, { 1.04f, 0.99f, 0.93f }, 0.46f, 1.00f, { 48, 70 } },
+		{ -0.25f, 0.50f, 0.40f, 1.24f, { 1.05f, 1.00f, 0.93f }, 0.74f, 0.85f, { 10, 22 } },
+		{ 0.70f, 0.60f, 0.80f, 1.10f, { 1.07f, 1.00f, 0.88f }, 0.57f, 1.00f, { 28, 46 } } };
+	/** Which of them the bomber of that key is: neighbours in a box have keys that follow one another, and never the same. */
+	inline int DirtFor(int Key)
+	{
+		const int K = std::max(0, Key);
+		return (K + K / Dirts * 5) % Dirts;
+	}
+	/** How far across her a place is, 0 her port wing's tip to 255 her starboard's, on the slant, so that her nose and her tail
+	 * are two places too (her file's metres, X ahead and Y to starboard): each point's alpha, which M_AirHull's sway reads. */
+	inline uint8_t Across(double X, double Y) { return static_cast<uint8_t>(std::lround(std::clamp((Y + 0.55 * X + 24.0) / 48.0, 0.0, 1.0) * 255.0)); }
+
 	/** What the Nth bomber of a group wears, counted from its first: the same for the same two. Four squadrons of six make a
 	 * group as it flew, so each 24 of a bigger one are a group of their own, with its letter on their squares; in a raid of
 	 * six groups of 72 no two are alike in their letters. One the battle names as a group of the war (Named) keeps its own
-	 * letter and squadrons however many it sends: up to 96, and no two alike. */
-	inline Wear Of(int Group, int Nth, const std::string& Name = std::string())
+	 * letter and squadrons however many it sends: up to 96, and no two alike. Key is her own in the battle, which says how
+	 * worn she is (without one, her place in the group). */
+	inline Wear Of(int Group, int Nth, const std::string& Name = std::string(), int Key = -1)
 	{
 		struct Of3
 		{
@@ -128,16 +169,12 @@ namespace AirHullOwn
 		// (the last figure of the year she was ordered, and her number: a run of blocks, never two alike in a group)
 		std::snprintf(Text, sizeof(Text), "2%05d", 29000 + (G * 131 + N * 37) % 3000 + static_cast<int>(Share(W.Seed, 1) * 3.0) * 3000);
 		W.Serial = Text;
-		// (some fresh from the depot, most a few weeks in, a few old hands)
-		const double Old = Share(W.Seed, 2);
-		W.Raids = 2 + static_cast<int>(Old * Old * 68.0);
+		// (as many raids as her paint has seen)
+		W.Look = DirtFor(Key < 0 ? N : Key);
+		const int(&Seen)[2] = DirtOf[W.Look].Raids;
+		W.Raids = Seen[0] + static_cast<int>(Share(W.Seed, 2) * (Seen[1] - Seen[0] + 1));
 		return W;
 	}
-
-	/** Her tone: how light her paint has gone, 1 as her sheets are painted: some newly painted and dark, some bleached. */
-	constexpr int Tones = 5;
-	constexpr float ToneOf[Tones] = { 1.0f, 0.80f, 1.17f, 0.90f, 1.30f };
-	inline int ToneFor(int Key) { return std::clamp(static_cast<int>(Share(static_cast<uint32_t>(Key), 5) * Tones), 0, Tones - 1); }
 
 	using Line = std::vector<std::array<double, 2>>;
 
@@ -285,7 +322,8 @@ namespace AirHullOwn
 			{ 0.55, 6.9, 0.4, 0, 1, 0.70, 0.62 }, { -0.55, 8.6, 0.4, 0, 1, 0.48, 0.80 }, { 0.75, -7.3, 0.4, 0, 1, 0.55, 0.90 }, { -0.35, -8.9, 0.4, 0, 1, 0.62, 0.50 }, { 0.25, 3.9, 0.3, 0, 1, 0.52, 0.66 }, { 0.30, -3.8, 0.3, 0, 1, 0.75, 0.48 },
 			{ -9.7, 3.1, 0.9, 0, 1, 0.42, 0.62 }, { -9.6, -2.6, 0.9, 0, 1, 0.50, 0.50 }, { -9.95, 0.1, 2.05, 1, 0, 0.46, 0.34 }, { -9.75, -0.1, 2.15, -1, 0, 0.38, 0.44 } };
 		constexpr uint32_t ManySpots = sizeof(Spots) / sizeof(Spots[0]);
-		const uint32_t Panels = 3 + static_cast<uint32_t>(Share(W.Seed, 3) * 4.0), First = static_cast<uint32_t>(Share(W.Seed, 4) * ManySpots);
+		// (one fresh from the depot has had little to mend)
+		const uint32_t Panels = DirtOf[W.Look].Worn < -0.7f ? 1 : 3 + static_cast<uint32_t>(Share(W.Seed, 3) * 4.0), First = static_cast<uint32_t>(Share(W.Seed, 4) * ManySpots);
 		for (uint32_t K = 0; K < Panels; ++K)
 		{
 			const Spot3& Q = Spots[(First + K * 5) % ManySpots]; // (five and fourteen share no factor: no place twice)

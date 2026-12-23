@@ -1,21 +1,29 @@
 """Pictures of the game's own copy of her, straight from the files the game reads: the pack, its sheets and the far shape.
 
     python look.py LEVEL|far|near VIEW OUT.png GAME [--ink air_hull_test] [--scheme N] [--art N] [--w 1600] [--h 900] [--spp 48] [--plain] [--threads N]
-                   [--own GROUP,NTH] [--finish FLOOR,SPEC,TONE,MARKS,THROUGH]
+                   [--own GROUP,NTH] [--finish FLOOR,SPEC,TONE,MARKS,THROUGH] [--dirt N]
 
 Everything the game lays on top (stars, numbers, nose art, the turning discs) is the game's and is not in the pack. For a
 picture for people they are laid here: with --ink the stars, and a group's colours (--scheme), by the game's own code
 (Tools/air_show/air_hull_test.cpp, built; its --lay) with M_AirHullInk's law; else as pictures thrown on her from the
 file's own marks, as her number is; --art the nose art of that number on her panel (Content/Data/NoseArt/panels-new.json);
 the discs of her near shape. --own lays what the nth bomber of a group wears of her own as well (Battle/AirHullOwn.h, with
---ink). --finish is the game's -TheaterAirHullLook. --plain leaves all of it out.
+--ink). --finish is the game's -TheaterAirHullLook, --dirt how worn the Nth of the game's dozen is (AirHullOwn::DirtOf). --plain leaves all of it out.
 """
-import sys, os, json, struct, math, zlib
+import sys, os, re, json, struct, math, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 
 
 FINISH = "0.62,0.12,1.0,0.68,1.0"      # (AirHull::FLook: no smoother than, thrown straight back, her tone, her marks' tone, the dirt through them)
+
+
+def dirt(A, game):
+    """(worn, lean, phase, tone, tint, marks, through) of the one asked for, out of the game's own table; as painted if none is"""
+    if "--dirt" not in A: return 0, 0, 0, 1, (1, 1, 1), None, None
+    t = open(f"{game}/Source/TheaterCommand/Battle/AirHullOwn.h").read(); t = t[t.index("constexpr Dirt DirtOf"):]; t = t[:t.index("} };") + 1]
+    v = [[float(q) for q in re.findall(r"-?\d+\.\d+(?=f)", l)] for l in t.split("\n")[1:]]; w = v[int(A[A.index("--dirt") + 1]) % len(v)]
+    return w[0], w[1], w[2], w[3], w[4:7], w[7], w[8]
 
 
 def read(path):
@@ -41,7 +49,7 @@ def read(path):
 def over(A, o, which, game, hull, D, obj, mats, G, bpy):
     """what the game lays over her close to: her stars and colours, her nose art, her airscrews' discs"""
     from PIL import Image
-    fin = [float(q) for q in o("--finish", FINISH).split(",")]
+    fin = [float(q) for q in o("--finish", FINISH).split(",")]; w = dirt(A, game); fin[3:] = [w[5] or fin[3], w[6] or fin[4]]
     if "--ink" in A:
         import subprocess, tempfile
         f = os.path.join(tempfile.mkdtemp(), "ink.bin"); subprocess.run([o("--ink", ""), "--lay", f"{game}/Content", which, o("--scheme", "-1"), f, *(o("--own", "").split(",") if "--own" in A else ())], check=True); d = open(f, "rb").read(); at = 0
@@ -76,7 +84,7 @@ def over(A, o, which, game, hull, D, obj, mats, G, bpy):
 def main():
     import bpy, stage as G, flight as F, marks as K
     A = sys.argv; o = lambda k, d: type(d)(A[A.index(k) + 1]) if k in A else d
-    finish = [float(q) for q in o("--finish", FINISH).split(",")]
+    finish = [float(q) for q in o("--finish", FINISH).split(",")]; worn = dirt(A, A[4])
     which, view, out, game = A[1:5]; hull = f"{game}/Content/Models/Hull"
     bpy.ops.wm.read_factory_settings(use_empty=True)
     G.materials(); D = json.load(open(f"{hull}/B17New.json"))
@@ -129,8 +137,18 @@ def main():
             m = G.pbr("hull" + s, (1, 1, 1), .5); nt = m.node_tree; b = nt.nodes["Principled BSDF"]; N, L = nt.nodes.new, nt.links.new
             def im(k, data):
                 t = N("ShaderNodeTexImage"); t.image = bpy.data.images.load(f"{hull}/B17New_{s}_{k}.png", check_existing=True); t.image.colorspace_settings.name = "Non-Color" if data else "sRGB"; return t.outputs[0]
-            v = N("ShaderNodeVertexColor"); v.layer_name = "Col"; x = N("ShaderNodeMix"); x.data_type = "RGBA"; x.blend_type = "MULTIPLY"; x.inputs[0].default_value = 1; L(decals(m, im("Colour", False)) if True else 0, x.inputs[6]); L(v.outputs[0], x.inputs[7]); t = N("ShaderNodeVectorMath"); t.operation = "SCALE"; t.inputs["Scale"].default_value = finish[2]; L(x.outputs[2], t.inputs[0]); L(t.outputs[0], b.inputs["Base Color"])
-            f = N("ShaderNodeSeparateColor"); L(im("Finish", True), f.inputs[0]); L(f.outputs[2], b.inputs["Metallic"])
+            v = N("ShaderNodeVertexColor"); v.layer_name = "Col"; x = N("ShaderNodeMix"); x.data_type = "RGBA"; x.blend_type = "MULTIPLY"; x.inputs[0].default_value = 1; L(decals(m, im("Colour", False)) if True else 0, x.inputs[6]); L(v.outputs[0], x.inputs[7]); t = N("ShaderNodeVectorMath"); t.operation = "SCALE"; L(x.outputs[2], t.inputs[0]); u = N("ShaderNodeVectorMath"); u.operation = "MULTIPLY"; u.inputs[1].default_value = worn[4]; L(t.outputs[0], u.inputs[0]); L(u.outputs[0], b.inputs["Base Color"])
+            f = N("ShaderNodeSeparateColor"); L(im("Finish", True), f.inputs[0])
+            # (M_AirHull's "HullWorn": the sheet's red in doublings of light, more or less of it, swayed across her)
+            def mt(op, *x):
+                n = N("ShaderNodeMath"); n.operation = op
+                for i, q in enumerate(x):
+                    if isinstance(q, (int, float)): n.inputs[i].default_value = q
+                    else: L(q, n.inputs[i])
+                return n.outputs[0]
+            tc = N("ShaderNodeTexCoord"); at = N("ShaderNodeSeparateXYZ"); L(tc.outputs["Object"], at.inputs[0]); place = mt("ADD", mt("MULTIPLY_ADD", at.outputs[0], .55 / 48, .5), mt("MULTIPLY", at.outputs[1], -1 / 48))
+            d = mt("MULTIPLY_ADD", mt("SINE", mt("MULTIPLY_ADD", place, 2 * math.pi * 5.3, 2 * math.pi * worn[2])), worn[1], worn[0]); e = mt("MINIMUM", mt("MULTIPLY", mt("MULTIPLY_ADD", f.outputs[0], 255 / 32, -4.0), d), .35 if worn[0] > 0 else 4.0)
+            L(mt("MULTIPLY", mt("POWER", mt("MULTIPLY_ADD", e, math.log(2) / 16, 1.0), 16.0), finish[2] * worn[3]), t.inputs["Scale"]); k = mt("ADD", d, 1.0); k.node.use_clamp = True; L(mt("MULTIPLY", f.outputs[2], k), b.inputs["Metallic"])
             r = N("ShaderNodeMath"); r.operation = "MAXIMUM"; r.inputs[1].default_value = finish[0]; L(f.outputs[1], r.inputs[0]); L(r.outputs[0], b.inputs["Roughness"])      # (M_AirHull's SheenFloor and SheenSpec)
             c = N("ShaderNodeSeparateColor"); L(im("Normal", True), c.inputs[0]); i = N("ShaderNodeMath"); i.operation = "SUBTRACT"; i.inputs[0].default_value = 1; L(c.outputs[1], i.inputs[1]); d = N("ShaderNodeCombineColor"); L(c.outputs[0], d.inputs[0]); L(i.outputs[0], d.inputs[1]); L(c.outputs[2], d.inputs[2])
             q = N("ShaderNodeNormalMap"); L(d.outputs[0], q.inputs["Color"]); L(q.outputs[0], b.inputs["Normal"]); b.inputs["Specular IOR Level"].default_value = finish[1]; mats[s] = m

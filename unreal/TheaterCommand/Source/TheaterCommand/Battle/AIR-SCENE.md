@@ -3189,6 +3189,20 @@ with what they send (nothing of it is in any recording today, so every golden st
    clouds pass at the player's own pace. The decks' tops stand some 2.5 km under a box in the rules' MED band (4,500 m);
    a real B-17 box had 5.6 km of air under it. Drawing heavy day bombers higher is not built.
 
+   Not all as dirty (Brian, 23 December 2026: "dont have all the planes the same levels of dirty. i dont want them all to
+   look exactly the same"). paint.py works out every place of her sheets twice, as painted and as on one of her nearly new
+   (a fifth of the grime, a quarter of the soot, a third of the chips, less fading), and the difference in light, in
+   doublings, goes into the finish sheet's red (128 none, 32 a doubling). M_AirHull takes that much more or less of it:
+   `HullWorn` -1 nearly new, 0 as painted, over 0 worn further; `HullLean`, `HullRuns` and `HullPhase` sway it across her by
+   each point's alpha (`AirHullOwn::Across`, set in `AirHull::MeshOf`), so that one engine is filthy and the next is not;
+   `HullMost` keeps bare chips from glowing; `HullTone` and `HullTint` are what the weather made of the paint. `DirtOf` holds
+   the dozen, from -0.72 (never spotless: he wants her "gritty and dark not pristine") to 1.45, in the order a group flies
+   them, with her marks' whiteness and her tally to match; `DirtFor` gives a bomber hers by her key, and none is as worn as
+   the next three. `HullDirts` are their inks, four a look, set by `HullDirty` on every mesh of hers, a torn wing's and a
+   wreck's too. The far shape past 300 m is one for all; each look's light stays within a third of it.
+   `HullEdition` is 2: M_AirHull and M_AirHullInk have to be made again, which brings the sheets in again as well; an older
+   one is refused and the finer B-17 flies. `look.py --dirt N` draws the Nth.
+
 117. **The Dauntless, the Kate and the Val from the modeller's finer files** (release 2 pass 4, 22 December 2026, branch
    air10/carrier). The sixth, seventh and eighth aircraft of item 100, inside its row `flyPlanesFine`: no new row, no
    new switch, no new engine call. With the row on they are drawn from Content/Models/DauntlessFine.json, KateFine.json
@@ -3329,8 +3343,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    rudder (the first one hung round that edge: Brian, "the D on the tail is wrapping around the tail"). Close to, each of her wears what no other does, made up from her group and her key
    (Battle/AirHullOwn.h, laid as her stars are, one mesh an aircraft of 6,000 to 12,000 triangles): her group's letter on
    the square, her serial number and her letter in yellow, her squadron's two and her own abaft her waist window, a small
-   bomb for each raid by her nose, three to six mended panels in fresh olive, primer or bare metal; and one of five
-   shades of paint (`HullTones`). None of it goes by the year. Past 300 m only the square, her stars and her shape are left.
+   bomb for each raid by her nose, one to six mended panels in fresh olive, primer or bare metal; and one of a dozen ways
+   she is worn (below). None of it goes by the year. Past 300 m only the square, her stars and her shape are left.
    Each 24 of a bigger group fly as a group of their own, with its letter and squadrons, so no two of a raid are lettered
    alike (`AirHullOwn::Of`, counted from the group's first key, `AirShow::Show::FirstKey`). One whose name in the battle is a
    group of the war's ("303rd Bomb Group", `AirHullOwn::Named`: ten of the 1st Division, six of the 3rd) keeps its own letter

@@ -11,6 +11,7 @@ No Unreal here. Usage:
     python3 -I -B Tools/air_show/air_hull_material.py Tools/build_content.py grid.txt
 """
 import importlib.util
+import math
 import os
 import sys
 
@@ -35,6 +36,8 @@ def ev(n, ctx, memo):
         r = ctx["points"]
     elif n.kind == "MaterialExpressionPower":
         r = metal.op(lambda a, b: a ** b, pin("Base"), n.props["const_exponent"])
+    elif n.kind == "MaterialExpressionSine":
+        r = math.sin(2.0 * math.pi * pin("") / n.props["period"])
     elif n.kind == "MaterialExpressionDivide":
         r = metal.op(lambda a, b: a / b, pin("A"), pin("B"))
     elif n.kind == "MaterialExpressionMin":
@@ -53,7 +56,8 @@ def ev(n, ctx, memo):
 
 _metal_pick = metal.pick
 metal.ev = ev  # (its own calls for a node's inputs come here too, and a picture's "RGB" is all of it)
-metal.pick = lambda value, kind, o: _metal_pick(value, kind, "" if o == "RGB" else o)
+# (and each point's colour is its RGB, its place across her the "A")
+metal.pick = lambda value, kind, o: _metal_pick(value, "Vector" if kind == "MaterialExpressionVertexColor" else kind, "" if o == "RGB" else o)
 
 
 class Unreal(metal.Unreal):
@@ -136,16 +140,16 @@ def main(argv):
           "both in the build's list of materials, by their own names")
     known = {"SheenSun", "SheenLowSun", "SheenGlare", "SheenFloor", "SheenSpec", "Roughness", "Specular", "FillSky", "FillBelow", "FillSun", "FillMirror",
              "HullTone", "HullRelief", "HullEdition"}
-    for named, out, more in (("M_AirHull", hull, set()), ("M_AirHullInk", ink, {"InkThrough"})):
+    for named, out, more in (("M_AirHull", hull, {"HullWorn", "HullLean", "HullRuns", "HullPhase", "HullMost", "HullTint"}), ("M_AirHullInk", ink, {"InkThrough"})):
         params = {n.param: n.default for n in nodes_of(out) if n.param}
         sheets = sorted({n.props["parameter_name"] for n in nodes_of(out) if n.kind == "MaterialExpressionTextureSampleParameter2D"})
-        check(set(params) == known | more and params["HullEdition"] == 1.0 and sheets == ["Colour", "Finish", "Normal"], "%s: the numbers and pictures the game knows, edition 1" % named)
+        check(set(params) == known | more and params["HullEdition"] == 2.0 and sheets == ["Colour", "Finish", "Normal"], "%s: the numbers and pictures the game knows, edition 2" % named)
 
     def ctx_of(x):
         tune, inks, s, e, n, u, v = x[0:7], x[7:9], tuple(x[9:12]), tuple(x[12:15]), tuple(x[15:18]), x[18], x[19]
         params = {"Roughness": inks[0], "Specular": inks[1], "SheenFloor": tune[1], "SheenSpec": tune[2], "SheenGlare": tune[5],
                   "SheenSun": s + (0.0,), "FillSky": tuple(x[28:31]) + (0.0,), "FillBelow": tuple(x[31:34]) + (0.0,), "FillSun": s + (x[34],), "FillMirror": x[35]}
-        return {"N": n, "E": e, "points": (1.0, 1.0, 1.0), "params": params, "Normal": (0.0, 0.0, 1.0),
+        return {"N": n, "E": e, "points": (1.0, 1.0, 1.0, 0.3), "params": params, "Normal": (0.0, 0.0, 1.0),
                 "Colour": tuple(x[25:28]), "Colour about": tuple(x[25:28]), "Finish": (1.0, 0.9 - u, v)}
     worst, cases, guarded = 0.0, 0, 0
     with open(argv[1]) as f:
@@ -159,13 +163,27 @@ def main(argv):
             guarded += 1 if abs(got["rough"] - max(0.9 - u, x[1])) > 1e-6 else 0
             cases += 1
     check(cases > 200 and guarded > 20 and worst <= 1e-9, "her finish and her light are M_AirPaint's laws: %d cases (%d where the low sun's guard speaks), worst difference %.3g" % (cases, guarded, worst))
-    plain = {"N": (0.0, 0.0, 1.0), "E": (0.0, 0.6, 0.8), "points": (0.5, 0.25, 1.0), "params": {}, "Normal": (0.1, 0.2, 0.97), "Colour": (0.06, 0.06, 0.04),
+    plain = {"N": (0.0, 0.0, 1.0), "E": (0.0, 0.6, 0.8), "points": (0.5, 0.25, 1.0, 1.0), "params": {}, "Normal": (0.1, 0.2, 0.97), "Colour": (0.06, 0.06, 0.04),
              "Colour about": (0.06, 0.06, 0.04), "Finish": (1.0, 0.5, 0.0)}
-    linear = tuple(c ** 2.2 for c in plain["points"])
+    linear = tuple(c ** 2.2 for c in plain["points"][:3])
     near = lambda a, b: max(abs(p - q) for p, q in zip(a, b)) <= 1e-12
     got = run(hull, plain)
     check(near(got["colour"], tuple(a * b for a, b in zip(plain["Colour"], linear))) and near(got["normal"], plain["Normal"]) and got["emissive"] == (0.0, 0.0, 0.0),
           "her colour is the sheet's times the point's, her facing the sheet's, and with nothing set she gives no light of her own")
+    # HOW WORN: the sheet's red, in doublings of light 32 steps each about 128 (paint.py's worn).
+    red = lambda doublings: (128.0 + 32.0 * doublings) / 255.0
+    soot, chip = dict(plain, Finish=(red(-1.5), 0.5, 0.0)), dict(plain, Finish=(red(2.0), 0.5, 0.8))
+    of = lambda ctx, **asked: run(hull, dict(ctx, params=asked))
+    share = lambda ctx, **asked: of(ctx, **asked)["colour"][0] / (ctx["Colour"][0] * linear[0])
+    check(share(soot) == 1.0 and share(chip) == 1.0 and of(chip)["metal"] == 0.8, "as painted unless she is asked otherwise, whatever the sheet's red")
+    check(2.5 < share(soot, HullWorn=-1.0) < 2.0 ** 1.5 and 0.21 < share(chip, HullWorn=-1.0) < 0.26 and of(chip, HullWorn=-1.0)["metal"] == 0.0 and share(plain, HullWorn=-1.0) < 1.01,
+          "nearly new: soot %.2f times lighter, a chip %.2f of itself and none of it metal, plain paint alike" % (share(soot, HullWorn=-1.0), share(chip, HullWorn=-1.0)))
+    check(0.46 < share(soot, HullWorn=0.7) < 2.0 ** -1.04 and share(chip, HullWorn=0.7, HullMost=0.35) < 2.0 ** 0.36 and of(chip, HullWorn=0.7)["metal"] == 0.8,
+          "worn further: soot %.2f of itself, a chip at most %.2f times lighter" % (share(soot, HullWorn=0.7), share(chip, HullWorn=0.7, HullMost=0.35)))
+    sways = [share(dict(soot, points=(0.5, 0.25, 1.0, k / 200.0)), HullLean=0.5, HullPhase=0.2) for k in range(201)]
+    turns = sum(1 for a, b, c in zip(sways, sways[1:], sways[2:]) if b > a and b >= c)
+    check(turns in (5, 6) and 1.5 < max(sways) < 1.72 and 0.58 < min(sways) < 0.65, "and swayed across her: %d clean places from tip to tip, her soot %.2f to %.2f of itself" % (turns, min(sways), max(sways)))
+    check(all(abs(a - b) < 1e-12 for a, b in zip(of(plain, HullTint=(0.9, 1.0, 0.8, 1.0))["colour"], (plain["Colour"][k] * linear[k] * (0.9, 1.0, 0.8)[k] for k in range(3)))), "her tint is times her colour")
     seam = dict(plain, Colour=(0.012, 0.012, 0.008))
     edge = dict(plain, Colour=(0.5, 0.5, 0.5))
     even, dark, pale = (run(ink, c)["colour"] for c in (plain, seam, edge))
