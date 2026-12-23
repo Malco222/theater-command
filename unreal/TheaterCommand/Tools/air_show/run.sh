@@ -917,5 +917,24 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- Painted sheets for the aircraft other than the new B-17 (AIR-SCENE.md item 125, release 2, 23 December 2026;
+# Brian: "make sure all the planes have the same level of detail and glass cockpits"). air_skins_test, over every pack
+# tools/plane-skins/skin.py has written into Content/Models/Hull (the new B-17's own is air_hull_test's): it reads whole
+# with the game's reader and was written from the aircraft file beside it; one group, "body"; three levels, each coarser,
+# each with skin and fittings; skin on the sheet and never in the corner of squares; corners wound to face out; her box
+# inside her file's and as wide; glass at every level where the file has panes and a cockpit; three sheets, square and
+# alike. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_skins_test.cpp" -o "$OUT/air_skins_test"; then echo "FAIL: air_skins_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_skins_test" "$ROOT/Content" > "$OUT/air_skins_test.txt"; then
+    echo "pass: every painted aircraft's pack reads whole and is laid as the game draws it ($C)"
+  else
+    echo "FAIL: painted aircraft packs ($C; $OUT/air_skins_test.txt):"
+    grep "FAIL" "$OUT/air_skins_test.txt" || true
+    STATUS=1
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS

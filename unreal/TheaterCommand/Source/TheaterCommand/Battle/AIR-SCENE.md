@@ -3672,6 +3672,48 @@ with what they send (nothing of it is in any recording today, so every golden st
    the silver Mustang and a Fw 190 beside the new B-17 (do they belong to the same war), the stains running back
    from the exhausts, the star no cleaner than the skin round it, no glint off a stained panel; then the same at
    `-TheaterAirPlaneGritLook=1,0.6` and `1,1.4` to choose the film's weight; frame times as before.
+125. **The other aircraft painted the new B-17's way** (release 2, 23 December 2026; no row of its own yet, nothing of
+   it in the game until the brand-new B-17 branch's game half is joined and a row is asked of Brian). Brian, 23
+   December, right after "much better" on the calmer bombers: "make sure all the planes have the same level of detail
+   and glass cockpits". The forty aircraft files have triangles enough (a fighter's near shape 27,600 to 43,100); what
+   they lack beside the new B-17 is a painted skin: each point wears one flat colour, and panel lines and rivets are
+   thin shapes laid over it. So the shapes stay as they are, and each is painted: `tools/plane-skins/skin.py KIND`
+   lays the file's own near shape flat on one sheet (xatlas), paints the file's own lines and rivets INTO the sheet
+   with the wear the new B-17's sheets carry (panels a little apart in tone, a film thicker underneath and in corners,
+   exhaust, gun smoke and oil running back in the airflow from the file's own sockets and stacks), and writes
+   `Content/Models/Hull/<Kind>.hull` (TCHULL02, `Battle/AirHullPack.h`, unchanged) with `<Kind>_A_Colour.png`,
+   `_A_Normal.png`, `_A_Finish.png`, 2,048 a side. No aircraft file, rule, gun or test of another item changes.
+   The pack: one group, "body" (a fighter does not come apart, and its airscrew blades and blur stay the game's own);
+   three levels (the near shape as it is, then the new B-17's two coarser errors, taking over at 24 m and 75 m); three
+   kinds: skin on the sheet with white points, fittings and crew of one colour each reading a square of a row of eight
+   finishes kept at the sheet's top, and glass, which is what `AirGlass::Open` calls a pane (asked of the game's own
+   law through `air_glass_test --taken`), with the walls behind it drawn again facing inward and her men turned right
+   side out, so a painted type needs nothing of the row `flyGlass` close up.
+   Painted AT ITS DIRTIEST: the game shows each of a squadron a share of the sheet's dirt (`AirHullOwn::DirtOf`, by
+   `AirHullKinds::LookOf`), so the tool sets the film where the MIDDLE share shows what the far shape shows at the
+   shipped law of item 124 (the silver Mustang: 0.62 of her coat's light), and the Finish sheet's red never passes 128
+   on bare metal (over it reads as a chip). Unit colours, stars and numbers are laid by the game from the near shape's
+   repainted triangles, so nose, boss and bands stay skin.
+   The game's half is the brand-new B-17 branch's (its AIR-SCENE item 120, "Any other aircraft": `AirHullKinds.h`,
+   `AirBattleSkins.inl`, `State->PlaneSkinsOn`, `-TheaterAirPlaneSkins` until a row sets it; a changed sheet needs
+   `TC_REBUILD=M_AirHull`); it is not on this branch, and here the pack is files nothing reads.
+   First: `MustangBare` (15,108 skin triangles laid flat in 445 pieces on 72 % of the sheet, 6 mm a texel; 188 panels;
+   22,909 / 6,203 / 3,338 triangles at the three levels; 1.6 MB of pack, 4.5 MB of sheets). Then Bf 109, Fw 190,
+   Dauntless, Kate, Val, Zero, and the rest.
+   Found on the way: `AirGlass::Open` lines every wall within reach behind a pane, also a file's own inner wall that
+   already faces the room; that copy faces outward a little under the skin, unseen close up, but a coarser level's
+   skin cuts into it (a green wall on the Mustang's side past 75 m). The pack lines only walls that turn their back to
+   the room (the middle of the panes within reach): 1,814 of her 2,438.
+   Tests: `air_skins_test` (run.sh, clang++ too), over every pack but the new B-17's: reads whole and was written from
+   the file beside it; one group; three levels, each coarser, with skin and fittings; skin on the sheet, never in the
+   squares; corners wound to face out, facings a unit long and square to the sheet's right; her box inside the file's
+   and as wide; glass at every level; three sheets square and alike. Not yet: an engine compile of anything (there is
+   no Unreal line here), a look on the Mac, the cost of several painted types at once on the MacBook Air.
+   Known and left: at the coarsest level the canopy's rim is jagged along the sill (seen from 75 m on); a wing's
+   panels are the lines' own cells, so a panel crossed by no line is one tone; wheels are up in the file, so none are
+   drawn; the far shape (beyond 300 m) is the file's own with item 124's dirt, and the change from sheet to points is
+   not yet seen on the Mac. Test pictures (cloud renders, country markings painted, not Mac pictures):
+   /mnt/project-files/air-fix-1211/p18-skins/.
 126. **Every man inside his aircraft** (release 2, 23 December 2026; no row, no switch, no engine call: `Tools/men_inside.py`
    and eleven model files). Brian, of the silver Mustang: "the plilots arm is coming through the plane". The modeller sat
    one man of one size in every cockpit. Rays cast off every triangle of every man in the 35 files with a crew, near and far,
