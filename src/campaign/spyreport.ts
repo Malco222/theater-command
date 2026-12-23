@@ -24,8 +24,9 @@ import { Rng, hashString } from '../core/rng';
 import type { Agent, Corps, Game, Ghost } from './types';
 import type { TicketLine } from '../core/ticket';
 import { allied, atWar, headline } from './game';
-import { inOrAt } from './towns';
-import { INTEL, abroad, agentsOf, atWork, intelRules, note, rankOf, skillOf } from './intel';
+import { inOrAt, townName } from './towns';
+import { garrisonOf } from './siege';
+import { INTEL, SIGHT, abroad, agentAt, agentsOf, atWork, corpsKnown, intelRules, note, rankOf, sightOf, skillOf } from './intel';
 import { hasVans, lateNews } from './spycraft';
 import { enemyDummiesLive } from './staffdummy';
 import { toldOf } from './spychecks';
@@ -111,6 +112,18 @@ function viewOf(g: Game, a: Agent): number[] {
 
 /** A country's troops in the field in a province (not fortress troops, not a town's garrison). */
 export const troopsOf = (g: Game, nat: string, reg: number): Corps[] => g.regions[reg].units.filter((c) => !c.dead && c.nat === nat && c.kind !== 'fort');
+
+/**
+ * " outside Saarbrucken", where the player's map shows him this enemy's troops inside the town, or nothing. A check
+ * counts the army in the field: without the word, "3 corps and no more" stood beside a map that showed a fourth, in the
+ * town (the Mac's pictures of 22 December 2026). It tells him of no garrison his map does not (the glance's own rule).
+ */
+export function outside(g: Game, nat: string, reg: number): string {
+  const r = g.regions[reg], me = g.human, inside = garrisonOf(r).filter((c) => !c.dead && c.nat === nat);
+  if (!me || !inside.length) return '';
+  if (!agentAt(g, reg, me) && (sightOf(g, me)[reg] !== SIGHT.full || !inside.some((c) => corpsKnown(g, c, me).level !== 'none'))) return '';
+  return townName(r) === r.name ? ' outside the town' : ` outside ${townName(r)}`;
+}
 
 /** How many divisions a usual corps of this country has, at least 1. */
 export function usualDivs(g: Game, nat: string): number {
@@ -282,7 +295,7 @@ export function noteFought(g: Game, corps: Corps[]): void {
     // (The enemy's dummy armies, release 2: a dummy army is reported BESIDE the real corps, and "met 5 corps, not the 3
     // reported" read as if the report had been too small. Its sentence says the further corps were the dummy army.)
     foundOut(g, x, 'battle', x.dummy !== undefined
-      ? `The battle ${inOrAt(g.regions[x.reg])} met ${troopWords(real)} and no more: ${furtherWords(x)} ${reportedBy(g, x)} there ${wereWord(x)} ${falseWord(g, x)}.`
+      ? `The battle ${inOrAt(g.regions[x.reg])} met ${troopWords(real)}${outside(g, x.nat, x.reg)} and no more: ${furtherWords(x)} ${reportedBy(g, x)} there ${wereWord(x)} ${falseWord(g, x)}.`
       : `The battle ${inOrAt(g.regions[x.reg])} met ${troopWords(real)}, not the ${ghostWords(x)} ${reportedBy(g, x)} there: ${falseWord(g, x)}.`);
   }
 }
@@ -294,7 +307,7 @@ export function checkLies(g: Game, photographed: Set<number>): void {
     if (x.out || goneNow(g, x) || !photographed.has(x.reg)) continue;
     const real = troopsOf(g, x.nat, x.reg);
     foundOut(g, x, 'air', x.dummy !== undefined
-      ? `An air photograph ${inOrAt(g.regions[x.reg])} found ${troopWords(real)}${real.length ? ' and no more' : ''}: ${furtherWords(x)} ${reportedBy(g, x)} ${wereWord(x)} rubber tanks and empty tents, ${falseWord(g, x)}.`
+      ? `An air photograph ${inOrAt(g.regions[x.reg])} found ${troopWords(real)}${outside(g, x.nat, x.reg)}${real.length ? ' and no more' : ''}: ${furtherWords(x)} ${reportedBy(g, x)} ${wereWord(x)} rubber tanks and empty tents, ${falseWord(g, x)}.`
       : `An air photograph ${inOrAt(g.regions[x.reg])} found ${troopWords(real)}, not the ${ghostWords(x)} ${reportedBy(g, x)}: the rest were rubber tanks and empty tents, ${falseWord(g, x)}.`);
   }
 }
