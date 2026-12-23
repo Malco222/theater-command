@@ -385,7 +385,10 @@ namespace
 		const float Grey = Colour.Light();
 		// (Brown earth under a thin blue comes out as nobody's grey: a blue or a violet is laid with more colour than its
 		// own, not less, and the earth takes the rest out again.)
-		const float Kept = FMath::Lerp(Film.Stain, Film.Blue, FMath::SmoothStep(0.0f, 0.12f, Colour.B - FMath::Max(Colour.R, Colour.G)));
+		// (Germany's field grey is a slate with very little blue in it, and came out as khaki: it is laid as steel, with
+		// more than its own colour, so that the ground it holds is told at a glance from the earth and from the Soviet red.)
+		const float Cool = Colour.B - FMath::Max(Colour.R, Colour.G);
+		const float Kept = FMath::Lerp(Film.Stain, FMath::Lerp(Film.Steel, Film.Blue, FMath::SmoothStep(0.1f, 0.25f, Cool)), FMath::SmoothStep(0.0f, 0.04f, Cool));
 		return FSeen(FMath::Max(Grey + (Colour.R - Grey) * Kept, 0.0f), FMath::Max(Grey + (Colour.G - Grey) * Kept, 0.0f), FMath::Min(Grey + (Colour.B - Grey) * Kept, 1.0f)) * Film.Deepen;
 	}
 
@@ -2322,9 +2325,9 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 			const bool bThick = Region.Owner == TEXT("ARG") || Region.Owner == TEXT("URU");
 			RegionBoost[Region.Id] = 1.0f + (bThick ? 0.35f : RegionBoost[Region.Id] - 1.0f) + 0.5f;
 		}
-		else if (FilmLook::On() && IsCoolPaint(Colour))
+		else if (FilmLook::On() && (IsCoolPaint(Colour) || Colour.B >= FMath::Max(Colour.R, Colour.G) + 8))
 		{
-			// (The film look's glaze is thin and its earth brown, which greys a blue: France and Greece take more of it.
+			// (The film look's glaze is thin and its earth brown, which greys a blue: France, Greece and Germany take more of it.
 			// Never as much as 0.45: from there up the material takes it for the mark above, and lays the New World's wheat.)
 			RegionBoost[Region.Id] = FMath::Max(RegionBoost[Region.Id], 1.0f + FMath::Min(FilmLook::Numbers().Cool, 0.42f));
 		}
@@ -2363,7 +2366,10 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 		// (too alike to tell apart: the holder's own stain, darker. At four fifths of its brightness, as the brief
 		// began, the Soviet Union over Poland measured 5.4 in the game's pictures, under the 8 asked: seven tenths.)
 		// (and darker still under snow, which lifts it)
-		RegionStripe[Region.Id] = Share < 0.0f ? RegionStain[Region.Id] * (0.68f - 0.2f * Snow) : Mix(RegionStain[Region.Id], Owner, Share);
+		// (Under the film look the glaze is thinner than the wash the reckoning was measured on, and a stripe quieter with
+		// it: it is carried further toward the old owner's colour. The holder's shade stays the main one.)
+		const float Carried = FilmLook::On() ? FMath::Max(Share, FMath::Min(Share * FilmLook::Numbers().Stripes, 0.8f)) : Share;
+		RegionStripe[Region.Id] = Share < 0.0f ? RegionStain[Region.Id] * (0.68f - 0.2f * Snow) : Mix(RegionStain[Region.Id], Owner, Carried);
 		RegionOccupied[Region.Id] = 1;
 		// ("-TheaterStripeLog" says what each occupied province was given)
 		static const bool bSayEach = FParse::Param(FCommandLine::Get(), TEXT("TheaterStripeLog"));
