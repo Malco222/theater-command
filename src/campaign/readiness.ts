@@ -19,6 +19,8 @@
 //        its beaches in enemy hands, with the choice's own corps for that beach, every row that sails in their lift
 //        (rider b631 (i)), and what the ships can bring in after them. The reckoning counts as enemies the countries the choice declares on and those that follow them
 //        (ashore.ts, `also`): at peace it would otherwise find nobody to count.
+//        Where 'The enemy under your fog' reads (staffknows.ts), the enemy at those beaches is counted as the staff
+//        knows him and not as he is: what its side sees and has reports of, and what it reckons of the rest.
 //   THE DRAW. From its first month, in each month it is ready, the staff strikes with a chance of one half, drawn
 //     from the war's seed as its other great choices are. In the window's last month it strikes, ready or not: its
 //     oil is running down.
@@ -51,6 +53,7 @@ import { WORLD } from './world';
 import { allied, atWar } from './game';
 import { alongside } from './stations';
 import { byHand } from './depth';
+import { staffEye } from './staffknows';
 
 /** What the test reads in one month. */
 export interface Readiness {
@@ -166,6 +169,9 @@ export function weighed(g: Game, nat: string, R: ReadyRules, op: Op, pressed: bo
   const asked = Math.min(g.nations[nat].sealift, (op.landings ?? []).length);
   // 3. The test of strength at the beaches that lead to the places the opening is for.
   const ask = strengthAsked(g, nat);
+  // (The enemy under your fog, staffknows.ts: the staff counts the enemy at those beaches as it knows him, by what
+  // its side sees and has reports of, and what it reckons of the rest. Null, the true map as before.)
+  const eye = staffEye(g, nat, characterOf(g, nat));
   const strength: Record<string, boolean | null> = {};
   const waves: Record<string, string[]> = {}, besides: Record<string, string[]> = {};
   for (const [place, beaches] of Object.entries(R.leads)) {
@@ -177,7 +183,7 @@ export function weighed(g: Game, nat: string, R: ReadyRules, op: Op, pressed: bo
     if (!wave.length) { strength[place] = false; continue; }
     // (One ground, both sides: the plan's rows for its other beaches, as they sail, count where theirs is counted from. Rider b642.)
     const beside = onQuays.filter((x) => x.beach !== b).flatMap((x) => sailing(g, nat, op, [x.c]).filter((c) => !wave.includes(c)).map((c) => ({ c, at: x.beach })));
-    const K = ask === null ? null : reckon(g, nat, b, wave, followUp(g, nat, g.regions[wave[0].reg], wave, b, undefined, beside.map((x) => x.c)), undefined, also, beside);
+    const K = ask === null ? null : reckon(g, nat, b, wave, followUp(g, nat, g.regions[wave[0].reg], wave, b, undefined, beside.map((x) => x.c)), undefined, also, beside, eye);
     besides[place] = K?.rows ?? [];
     strength[place] = !K || K.chance >= ask!;
   }

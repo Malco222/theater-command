@@ -62,6 +62,8 @@ import { plannedStrike } from './carriers';
 import { asGoes, characterOf, launch, monthly, ops, type Op } from './staff';
 import { sailedKey, type FollowOn, type PlanFront } from './planfronts';
 import { armyOnQuays, gatherFleet, weighed, type Readiness } from './readiness';
+import { staffEye } from './staffknows';
+import { tiedRead } from './opening';
 
 /** What a road reads on the map, each from 0 to 1 (`roadTerms`). */
 export interface Terms { oil: number; britainBusy: number; americaBusy: number; orphan: number; china: number; patience: number; axisBritain: number; axisAmerica: number; drag: number }
@@ -139,6 +141,9 @@ export const secondAt = (g: Game): number => (roadTaken(g) ? g.flags[SECOND] ?? 
  * roads.json 'busy': it is at war with somebody other than the watcher; it has fought one of them on land of late;
  * one of them holds ground of its home country; and the share of its field army and of its warships that stands off
  * the watcher's side of the world (the old chart, the Americas, the far side: world.ts shoreOf). It changes nothing.
+ * Where 'The enemy under your fog' reads for the watcher, the fourth is not read off the true map: it is how much of
+ * the target's army the watcher's side sees and reckons to be taken up elsewhere (opening.ts tiedRead), and where its
+ * ships lie is not counted, since no staff knows that of a navy it has not found.
  * (One small function on purpose: the computer-opponent thread's general reading takes its place.)
  */
 export function busyElsewhere(g: Game, watcher: string, target: string): number {
@@ -149,6 +154,10 @@ export function busyElsewhere(g: Game, watcher: string, target: string): number 
   const fought = foes.some((e) => Math.max(T.lastFight[e] ?? -99, g.nations[e].lastFight[target] ?? -99) >= g.turn - B.months) ? 1 : 0;
   const homeSide = T.capital >= 0 ? shoreOf(T.capital) : -1;
   const home = g.regions.some((r) => r.owner === target && shoreOf(r) === homeSide && foes.includes(r.ctrl)) ? 1 : 0;
+  // (The enemy under your fog, staffknows.ts: where another country's corps and ships stand is not the watcher's to
+  // read off the map. It reads how much of that army is taken up elsewhere as its side sees and reckons it:
+  // opening.ts tiedRead. The three above are public: declared wars, battles in the news, who holds what ground.)
+  if (staffEye(g, watcher, characterOf(g, watcher))) return clamp(B.war * war + B.fought * fought + B.home * home + B.away * tiedRead(g, watcher, target).tied);
   const side = shoreOf(W.capital);
   let army = 0, near = 0, ships = 0, shipsNear = 0;
   for (const c of g.corps) {
