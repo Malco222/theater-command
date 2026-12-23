@@ -2277,8 +2277,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   // Massed guns break it up, and the first blows of a new offensive by an army trained to it catch it off balance.
   const offBalance = wide && !town && surprised(g, attNat, new Set([...dN, target.ctrl])) ? DEFENCE.prepared.surprise : 0;
   // (Release 2, stormwait.ts) An army that hid and waited comes at it out of the storm: 0 for every other attack.
-  const unseen = wide && !town && land && !opts.sally ? opts.storm ?? outOfTheStorm(g, attackers, target) : 0;
-  const caught = Math.max(offBalance, unseen * STORM.surprise);
+  const underStorm = wide && !town && land && !opts.sally ? opts.storm ?? outOfTheStorm(g, attackers, target) : 0;
+  const caught = Math.max(offBalance, underStorm * STORM.surprise);
   // And tanks break into a line that has no armour of its own to meet them.
   const pierced = armorShock ? DEFENCE.prepared.armour * (at ? 1 - at.strength : 1) : 0;
   const prepared = wide && !town && D > 0 ? Math.min(1, readyD / D) * (1 - soften) * (1 - mortar) * (1 - caught) * (1 - pierced) : 0;
@@ -2333,7 +2333,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     }
   }
   A *= 1 + S.attack * airEdge;
-  if (unseen > 0) A *= 1 + STORM.attack * unseen;
+  if (underStorm > 0) A *= 1 + STORM.attack * underStorm;
   D *= 1 - S.defence * airEdge;
   D = Math.max(D, 0.01);
   // Support teams (release 2, behind `teams`, off: teamfire.ts; the design director, 25 November 21:40Z and 21:47Z). A
@@ -2548,9 +2548,9 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
       ? { label: 'Landing', value: 'From the sea, on the day war is declared', effect: 'The defenders are caught unready: the landing fights at full strength' }
       : { label: 'Landing', value: 'From the sea, against a defended shore', effect: `Attack cut to ${Math.round(opts.sea * 100)}%` });
   if (calm > 1) lines.push({ label: 'The forecast', value: 'The landing waits for the calmest days of the month', effect: `Attack up ${Math.round((calm - 1) * 100)}%` });
-  if (unseen > 0) {
-    const off = Math.round(STORM.surprise * unseen * 100);
-    lines.push({ label: 'Under the storm', value: 'The army has hidden and waited for this storm', effect: `Attack up ${Math.max(1, Math.round(STORM.attack * unseen * 100))}%${readyD > 0 && caught > offBalance ? `, and the prepared line is worth ${off}% less on the day` : ''}` });
+  if (underStorm > 0) {
+    const off = Math.round(STORM.surprise * underStorm * 100);
+    lines.push({ label: 'Under the storm', value: 'The army has hidden and waited for this storm', effect: `Attack up ${Math.max(1, Math.round(STORM.attack * underStorm * 100))}%${readyD > 0 && caught > offBalance ? `, and the prepared line is worth ${off}% less on the day` : ''}` });
   }
   if (helpA > 1) lines.push({ label: 'The people', value: `Angry at what ${theName(g.nations[target.ctrl])} has taken, they guide the attackers and hinder the defence`, effect: `Attack up ${Math.round((helpA - 1) * 100)}%` });
   if (trap) lines.push({ label: 'Encirclement', value: 'The defenders have no line of retreat', effect: 'A general who knows how to close a pocket hits 15% harder' });

@@ -88,7 +88,7 @@ namespace OptionShelves
 			// ---- TOWNS AND TRADE
 			{ TEXT("settledtownsrule"), TEXT("towns") }, { TEXT("secondyardrule"), TEXT("towns") }, { TEXT("towntitlesrule"), TEXT("towns") }, { TEXT("townsgrowrule"), TEXT("towns") },
 			{ TEXT("governorsrule"), TEXT("towns") }, { TEXT("railtownsrule"), TEXT("towns") }, { TEXT("evacworksrule"), TEXT("towns") }, { TEXT("builderssoldiersrule"), TEXT("towns") },
-			{ TEXT("townqueuerule"), TEXT("towns") }, { TEXT("squeezerule"), TEXT("towns") }, { TEXT("atomrule"), TEXT("towns") }, { TEXT("bargainsrule"), TEXT("towns") },
+			{ TEXT("townqueuerule"), TEXT("towns") }, { TEXT("squeezerule"), TEXT("towns") }, { TEXT("breadrule"), TEXT("towns") }, { TEXT("atomrule"), TEXT("towns") }, { TEXT("bargainsrule"), TEXT("towns") },
 			{ TEXT("splitsalerule"), TEXT("towns") }, { TEXT("borderwatchrule"), TEXT("towns") }, { TEXT("surplusrule"), TEXT("towns") },
 			// ---- THE SEA
 			{ TEXT("fleetattackrule"), TEXT("sea") }, { TEXT("taskforcerule"), TEXT("sea") }, { TEXT("shadowrule"), TEXT("sea") }, { TEXT("voyagelogrule"), TEXT("sea") },
@@ -97,7 +97,7 @@ namespace OptionShelves
 			{ TEXT("wingbydaterule"), TEXT("sea") }, { TEXT("fleetwhyrule"), TEXT("sea") },
 			// ---- THE AIR
 			{ TEXT("airnames"), TEXT("air") }, { TEXT("crewrollrule"), TEXT("air") }, { TEXT("raidfogrule"), TEXT("air") }, { TEXT("citydefencesrule"), TEXT("air") },
-			{ TEXT("sheltersrule"), TEXT("air") }, { TEXT("bombedbuildingsrule"), TEXT("air") }, { TEXT("weatherrule"), TEXT("air") }, { TEXT("wxstationsrule"), TEXT("air") },
+			{ TEXT("sheltersrule"), TEXT("air") }, { TEXT("bombedbuildingsrule"), TEXT("air") }, { TEXT("weatherrule"), TEXT("air") }, { TEXT("stormwaitrule"), TEXT("air") }, { TEXT("wxstationsrule"), TEXT("air") },
 			// ---- THE SECRET WAR
 			{ TEXT("secretwar"), TEXT("spies") }, { TEXT("spydroprule"), TEXT("spies") }, { TEXT("spycoverrule"), TEXT("spies") }, { TEXT("spyradiorule"), TEXT("spies") },
 			{ TEXT("dummyrule"), TEXT("spies") }, { TEXT("armsrule"), TEXT("spies") }, { TEXT("swaprule"), TEXT("spies") }, { TEXT("liesrule"), TEXT("spies") },
