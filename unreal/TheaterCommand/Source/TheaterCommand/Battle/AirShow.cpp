@@ -5796,6 +5796,7 @@ namespace AirShow
 		C.Ended = -1.0;
 		C.Spin = 0.0;
 		C.FallV = Velocity(C);
+		C.Gone = 0;
 		C.FallHigh = C.P.Z - GroundAt(C.P.X, C.P.Y);
 		C.FallZ0 = C.P.Z;
 		C.FallV0 = Len(C.FallV);
@@ -5868,22 +5869,24 @@ namespace AirShow
 			const Vec R = RightOf(C.Hdg);
 			const int Smoking = 1 + C.Look % 2;
 			int Made = 0;
-			auto Part = [&](const Vec& At, const Vec& Push, double Size, double Flutter)
+			auto Part = [&](int Of, const Vec& At, const Vec& Push, double Size, double Flutter)
 			{
 				Piece(C, 2 + Made, At, V * 0.85 + Push, Size, Flutter, Made < Smoking ? (Made == 0 ? "fire" : "smoke") : nullptr, 120.0);
+				Small.back().Part = Of;
+				Small.back().PartAt = 0.2;
 				Made++;
 			};
 			if (bCut)
 			{
-				Part(Local(C, Vec(C.Form.Long * 0.2, 0.0, 0.0)), Vec(0.0, 0.0, -4.0), C.Form.Long * 0.55, 0.0);
-				Part(Local(C, Vec(-C.Form.Long * 0.3, 0.0, 0.0)), Vec(0.0, 0.0, 2.0), C.Form.Long * 0.4, 0.0);
+				Part(PartBody | PartStarboard | PartPort, Local(C, Vec(C.Form.Long * 0.2, 0.0, 0.0)), Vec(0.0, 0.0, -4.0), C.Form.Long * 0.55, 0.0);
+				Part(PartTail, Local(C, Vec(-C.Form.Long * 0.3, 0.0, 0.0)), Vec(0.0, 0.0, 2.0), C.Form.Long * 0.4, 0.0);
 			}
 			else
 			{
-				Part(C.P, Vec(0.0, 0.0, -6.0), C.Form.Long * 0.6, 0.0);                                        // the fuselage
-				Part(C.P + R * (C.Form.Span * 0.3), R * 9.0 + Vec(0.0, 0.0, 4.0), C.Form.Span * 0.42, 14.0);   // the starboard wing
-				if (C.Look < 2) Part(C.P - R * (C.Form.Span * 0.3), R * -9.0 + Vec(0.0, 0.0, 4.0), C.Form.Span * 0.42, 14.0); // the port wing
-				Part(Local(C, Vec(-C.Form.Long * 0.45, 0.0, 0.0)), Vec(0.0, 0.0, 6.0), C.Form.Span * 0.3, 0.0); // the tail
+				Part(C.Look < 2 ? PartBody : PartBody | PartPort, C.P, Vec(0.0, 0.0, -6.0), C.Form.Long * 0.6, 0.0);                                        // the fuselage
+				Part(PartStarboard, C.P + R * (C.Form.Span * 0.3), R * 9.0 + Vec(0.0, 0.0, 4.0), C.Form.Span * 0.42, 14.0);   // the starboard wing
+				if (C.Look < 2) Part(PartPort, C.P - R * (C.Form.Span * 0.3), R * -9.0 + Vec(0.0, 0.0, 4.0), C.Form.Span * 0.42, 14.0); // the port wing
+				Part(PartTail, Local(C, Vec(-C.Form.Long * 0.45, 0.0, 0.0)), Vec(0.0, 0.0, 6.0), C.Form.Span * 0.3, 0.0); // the tail
 			}
 			C.bShown = false;
 			break;
@@ -5894,6 +5897,10 @@ namespace AirShow
 			// from the torn root, on fire in looks 2 and 3 (the art director's break point and root fire).
 			const double Out_ = (C.Turn < 0.0 ? -1.0 : 1.0) * C.Form.Span * (C.Look == 1 ? 0.2 : C.Look == 3 ? 0.35 : 0.28);
 			Piece(C, 2, Local(C, Vec(0.0, Out_, 0.0)), V * 0.6 + RightOf(C.Hdg) * (Out_ > 0.0 ? 6.0 : -6.0), C.Form.Span * 0.45, 9.0 + 2.0 * C.Look, nullptr, 90.0);
+			C.Gone |= Out_ > 0.0 ? PartStarboard : PartPort;
+			C.GoneAt = std::fabs(Out_) / std::max(1.0, C.Form.Span);
+			Small.back().Part = Out_ > 0.0 ? PartStarboard : PartPort;
+			Small.back().PartAt = C.GoneAt;
 			if (!C.TrailKey) C.TrailKey = C.Key * 8 + 1;
 			Fx& T = Emit(FxKind::TrailStart, Local(C, Vec(0.0, Out_ * 0.3, 0.0)), C.Look >= 2 ? "fire" : "glycol", C.TrailKey);
 			T.Vel = V;
@@ -5903,6 +5910,8 @@ namespace AirShow
 		case FallHow::Tail:
 			// The tail unit breaks away, fluttering (looks 0, 2) or tumbling, a little smoke (1, 3) or none.
 			Piece(C, 2, Local(C, Vec(-C.Form.Long * 0.42, 0.0, 0.5)), V * 0.7, C.Form.Span * 0.3, C.Look % 2 == 0 ? 11.0 : 0.0, nullptr, 90.0);
+			C.Gone |= PartTail;
+			Small.back().Part = PartTail;
 			if (C.Look % 2 == 1)
 			{
 				if (!C.TrailKey) C.TrailKey = C.Key * 8 + 1;
@@ -6302,6 +6311,10 @@ namespace AirShow
 			// (a wing panel flutters; an engine and the rest fall fast)
 			const double Size = C.Form.Span * (K == 0 ? 0.45 : Roll.U(0.12, 0.3));
 			Piece(C, 2 + K, At, Thrown, Size, K == 1 ? 12.0 : 0.0, K < Burning ? (K == 0 ? "fire" : K == 1 ? "smoke" : "fire") : nullptr);
+			// (the biggest of them her wings and her tail, but what has gone before)
+			const int Of = K == 0 ? (C.Look % 2 == 0 ? PartPort : PartStarboard) : K == 1 ? (C.Look % 2 == 0 ? PartStarboard : PartPort) : K == 2 ? PartTail : 0;
+			Small.back().Part = Of & ~C.Gone;
+			Small.back().PartAt = 0.2;
 		}
 		C.Falling = FallHow::Explode;
 		C.FallT = 0.0;
@@ -10424,6 +10437,8 @@ namespace AirShow
 			P.At.Z += Lifted(C);
 			P.Struck = C.Struck;
 			P.NamedArt = C.NamedArt;
+			P.Gone = C.Gone;
+			P.GoneAt = C.GoneAt;
 			if (bGunsTurn && bGunTrue && !C.bFighter) TellGunLines(C, P);
 			Out.push_back(P);
 		}

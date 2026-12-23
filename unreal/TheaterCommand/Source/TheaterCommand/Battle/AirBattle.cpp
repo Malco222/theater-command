@@ -8735,8 +8735,10 @@ void AAirBattle::Draw(double Real)
 		// (held on the near shape while its bay doors are open: the far shape has no bay, the art director, 06:48Z)
 		// (a finer B-17 past the most close-up copies a battle keeps stays on her far shape, as a copy with the rest; the
 		// ridden one never: B17FineNearRoom, the rule "b17Fine")
-		const bool bNearShape = Lit && Lit->bTwoShapes && (bRidden || Away < (Lit->bNear ? 450.0 : 300.0) || (Lit->bNear && Lit->bBay && P.Bay > 0.0))
+		const bool bNearAsked = Lit && Lit->bTwoShapes && (bRidden || Away < (Lit->bNear ? 450.0 : 300.0) || (Lit->bNear && Lit->bBay && P.Bay > 0.0))
 			&& (bRidden || B17FineNearRoom(*Lit));
+		// (the row "flyTornOff": one that has lost a wing or her tail stays on her own torn shape, or it would grow back far off)
+		const bool bNearShape = bNearAsked || (Lit && Lit->bTwoShapes && HullTorn(*Lit, P));
 		// (the row "flyPropSpin", or "flyPropBlur": one with an engine stopped and feathered stays on its own mesh, where its
 		// still blades are)
 		const bool bFeatheredFar = (S.PropSpinOn == 1 || S.PropBlurOn == 1) && P.bFeathered && !P.DeadEngines.empty() && ScrewHazeInk();
@@ -8987,6 +8989,10 @@ void AAirBattle::Draw(double Real)
 		}
 		case AirShow::ThingKind::Piece:
 		{
+			if (HullPiece(T, At))
+			{
+				break; // (the row "flyTornOff": it is the new B-17's own wing, tail or fuselage)
+			}
 			const double Turn = FMath::RadiansToDegrees(T.Spin * T.Age) + T.Key * 37.0;
 			const double Side = FMath::Max(0.3, T.Size);
 			Things.Box(At, FVector(Side * U, Side * 0.6 * U, 0.08 * U), (T.Key % 3 == 0) ? AirParts::Scorched : AirParts::Skin, Turn, Turn * 0.7);

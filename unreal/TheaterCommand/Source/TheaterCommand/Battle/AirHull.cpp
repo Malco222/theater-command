@@ -196,7 +196,7 @@ namespace AirHull
 		return Kept;
 	}
 
-	UStaticMesh* MeshOf(UObject* Owner, const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, const TArray<UMaterialInterface*>& Inks)
+	UStaticMesh* MeshOf(UObject* Owner, const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body)
 	{
 		TArray<FHullLevel> Filled;
 		Filled.SetNum(Levels);
@@ -220,14 +220,26 @@ namespace AirHull
 				}
 			}
 		});
-		return HullMesh(Owner, TEXT("AirHullMesh"), Filled, Inks, Frame.U, FBox(ForceInit));
+		return HullMesh(Owner, TEXT("AirHullMesh"), Filled, Inks, Frame.U, Body ? Body->GetBounds().GetBox() : FBox(ForceInit));
 	}
 
-	TSharedPtr<FLaying, ESPMode::ThreadSafe> Lay(const FPackRef& Pack, const FFrame& Frame, FPaint&& Earned, FPaint&& Marks)
+	namespace
+	{
+		/** The paint laid, cut as she tears: a wreck's parts take their own. */
+		void CutInk(FLaying& Laying)
+		{
+			Laying.Cut = MakeUnique<AirHullPack::Ink[]>(AirHullTear::Parts);
+			Laying.CutFar = MakeUnique<AirHullPack::Ink[]>(AirHullTear::Parts);
+			AirHullTear::TearInk(Laying.Ink, Laying.Cut.Get());
+			AirHullTear::TearInk(Laying.Far, Laying.CutFar.Get());
+		}
+	}
+
+	TSharedPtr<FLaying, ESPMode::ThreadSafe> Lay(const FPackRef& Pack, const FFrame& Frame, FPaint&& Earned, FPaint&& Marks, bool bCut)
 	{
 		TSharedPtr<FLaying, ESPMode::ThreadSafe> Laying = MakeShared<FLaying, ESPMode::ThreadSafe>();
 		// (the thread holds what it reads and what it fills: a battle that ends before it is done leaves it to finish)
-		Laying->Done = Async(EAsyncExecution::ThreadPool, [Filled = Laying, From = Pack, Where = Frame, Coat = MoveTemp(Earned), Stars = MoveTemp(Marks)]()
+		Laying->Done = Async(EAsyncExecution::ThreadPool, [Filled = Laying, From = Pack, Where = Frame, Coat = MoveTemp(Earned), Stars = MoveTemp(Marks), bCut]()
 		{
 			const double Began = FPlatformTime::Seconds();
 			const auto Painted = [&Where](const FPaint& Paint, int32 I)
@@ -263,23 +275,56 @@ namespace AirHull
 			LayAll(AirHullPack::Layer(From->Hull, From->Skin, Filled->Ink));
 			LayAll(AirHullPack::Layer(From->Hull, From->Skin, Filled->Far, AirHullPack::FarInkBend, AirHullPack::FarInkEdge));
 			Filled->Filled = FillInk(Filled->Ink, Filled->Far, FFrame{ FVector::ZeroVector, Where.U });
+			if (bCut)
+			{
+				CutInk(*Filled);
+			}
 			Filled->Ms = 1000.0 * (FPlatformTime::Seconds() - Began);
 		});
 		return Laying;
 	}
 
-	TSharedPtr<FLaying, ESPMode::ThreadSafe> LayOwn(const FPackRef& Pack, const AirHullOwn::Wear& Wear, int32 Under, double U)
+	TSharedPtr<FLaying, ESPMode::ThreadSafe> LayOwn(const FPackRef& Pack, const AirHullOwn::Wear& Wear, int32 Under, double U, bool bCut)
 	{
 		TSharedPtr<FLaying, ESPMode::ThreadSafe> Laying = MakeShared<FLaying, ESPMode::ThreadSafe>();
-		Laying->Done = Async(EAsyncExecution::ThreadPool, [Filled = Laying, From = Pack, Worn = Wear, Under, U]()
+		Laying->Done = Async(EAsyncExecution::ThreadPool, [Filled = Laying, From = Pack, Worn = Wear, Under, U, bCut]()
 		{
 			const double Began = FPlatformTime::Seconds();
 			AirHullOwn::Lay(From->Hull, From->Skin, Worn, Under, Filled->Ink);
 			AirHullOwn::Lay(From->Hull, From->Skin, Worn, Under, Filled->Far, AirHullPack::FarInkBend, AirHullPack::FarInkEdge);
 			Filled->Filled = FillInk(Filled->Ink, Filled->Far, FFrame{ FVector::ZeroVector, U });
+			if (bCut)
+			{
+				CutInk(*Filled);
+			}
 			Filled->Ms = 1000.0 * (FPlatformTime::Seconds() - Began);
 		});
 		return Laying;
+	}
+
+	TUniquePtr<AirHullTear::Torn> TearApart(const FPackRef& Pack)
+	{
+		if (!Pack.IsValid())
+		{
+			return nullptr;
+		}
+		// (each thread fills its own level of every part and break: nothing is shared but what they read)
+		TUniquePtr<AirHullTear::Torn> Torn = MakeUnique<AirHullTear::Torn>();
+		ParallelFor(Levels, [&Torn, &Pack](int32 L) { AirHullTear::TearLevel(Pack->Hull, L, *Torn); });
+		AirHullTear::Finish(*Torn);
+		return Torn;
+	}
+
+	TSharedPtr<FSooting, ESPMode::ThreadSafe> LaySoot(const FPackRef& Pack, int32 Engine, int32 Stage)
+	{
+		TSharedPtr<FSooting, ESPMode::ThreadSafe> Sooting = MakeShared<FSooting, ESPMode::ThreadSafe>();
+		Sooting->Done = Async(EAsyncExecution::ThreadPool, [Filled = Sooting, From = Pack, Engine, Share = SootAt[FMath::Clamp(Stage, 0, SootStages)]]()
+		{
+			const double Began = FPlatformTime::Seconds();
+			AirHullTear::Soot(From->Hull, Engine, Share, Filled->Soot);
+			Filled->Ms = 1000.0 * (FPlatformTime::Seconds() - Began);
+		});
+		return Sooting;
 	}
 
 	TSharedPtr<FInkFilled, ESPMode::ThreadSafe> FillInk(const AirHullPack::Ink& Near, const AirHullPack::Ink& Far, const FFrame& Frame)

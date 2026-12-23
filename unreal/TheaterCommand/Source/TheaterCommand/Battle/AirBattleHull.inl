@@ -50,6 +50,14 @@ void AAirBattle::B17NewRead()
 	HullOwns.Reset();
 	HullOwnFrom = 0;
 	HullTones.Reset();
+	HullTornMeshes.Reset();
+	HullSootMeshes.Reset();
+	HullSoots.Reset();
+	for (TPair<int32, FHullPiece>& Piece : HullPieces)
+	{
+		HullPieceDrop(Piece.Value);
+	}
+	HullPieces.Reset();
 	bHullTried = false;
 	HullSkyWas = FLinearColor(-1.0f, -1.0f, -1.0f);
 	HullBelowWas = FLinearColor(-1.0f, -1.0f, -1.0f);
@@ -59,6 +67,7 @@ void AAirBattle::B17NewRead()
 		return;
 	}
 	State->B17NewOn = 0;
+	State->TornOffOn = 0;
 	if (!FLandLive::RuleNow(TEXT("flyB17New")))
 	{
 		return;
@@ -128,6 +137,7 @@ void AAirBattle::B17NewRead()
 	HullInks.Add(Pane);
 	State->B17NewOn = 1;
 	AirShow::SetNewB17(true);
+	State->TornOffOn = FLandLive::RuleNow(TEXT("flyTornOff")) ? 1 : 0;
 	const AirHullPack::Group* Body = Pack->Hull.Find("body");
 	int32 Triangles[AirHullPack::Levels] = {};
 	for (int32 L = 0; L < AirHullPack::Levels; ++L)
@@ -248,6 +258,7 @@ bool AAirBattle::HullReady()
 	}
 	UE_LOG(LogTheater, Display, TEXT("Air battle: new B-17: her %d meshes made in %.0f ms (her guns %s)."), HullMeshes.Num(), 1000.0 * (FPlatformTime::Seconds() - Began),
 		bGunsTurn ? TEXT("each apart, to turn") : TEXT("with her body"));
+	HullTearReady(); // (the row "flyTornOff": nothing with it off)
 	return true;
 }
 
@@ -305,11 +316,12 @@ void AAirBattle::HullPaint(const FString& Shape)
 			Into.Colours.Add(Near->Colors[Corner]);
 		}
 	}
-	HullLayings.Add(Shape, AirHull::Lay(Pack, AirHull::FFrame{ Near->Middle, UnitsPerMetre }, MoveTemp(Earned), MoveTemp(Marks)));
+	HullLayings.Add(Shape, AirHull::Lay(Pack, AirHull::FFrame{ Near->Middle, UnitsPerMetre }, MoveTemp(Earned), MoveTemp(Marks), State->TornOffOn == 1));
 }
 
 void AAirBattle::HullTick()
 {
+	HullPiecesTick(); // (the row "flyTornOff": those no longer falling taken down; nothing with it off)
 	if (!State || State->B17NewOn != 1 || HullLayings.Num() == 0)
 	{
 		return;
@@ -384,57 +396,62 @@ bool AAirBattle::HullHang(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade&
 	{
 		return false;
 	}
-	const int32 Tone = AirHullOwn::ToneFor(Key); // (0: her sheets as they are painted)
 	for (UStaticMesh* Each : HullMeshes)
 	{
-		UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this, MakeUniqueObjectName(this, UStaticMeshComponent::StaticClass(), *FString::Printf(TEXT("AirHull_%d"), Key)));
-		Part->SetupAttachment(Mesh);
-		Part->SetMobility(EComponentMobility::Movable);
-		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Part->SetCastShadow(Made.bShadow);
-		Part->LightingChannels.bChannel1 = true;
-		Part->SetTranslucentSortPriority(ScrewSort()); // (her glass, among the see-through things as her airscrews are)
-		Part->SetStaticMesh(Each);
-		if (HullTones.IsValidIndex(Tone * AirParts::HullPainted - 1))
+		Made.HullParts.Add(HullHung(Mesh, Each, Key, Near->Middle, Made.bShadow));
+	}
+	Made.HullGone = 0;
+	return true;
+}
+
+UStaticMeshComponent* AAirBattle::HullHung(USceneComponent* To, UStaticMesh* Each, int32 Key, const FVector& Middle, bool bShadow)
+{
+	const int32 Tone = AirHullOwn::ToneFor(Key); // (0: her sheets as they are painted)
+	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this, MakeUniqueObjectName(this, UStaticMeshComponent::StaticClass(), *FString::Printf(TEXT("AirHull_%d"), Key)));
+	Part->SetupAttachment(To);
+	Part->SetMobility(EComponentMobility::Movable);
+	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Part->SetCastShadow(bShadow);
+	Part->LightingChannels.bChannel1 = true;
+	Part->SetTranslucentSortPriority(ScrewSort()); // (her glass, among the see-through things as her airscrews are)
+	Part->SetStaticMesh(Each);
+	if (HullTones.IsValidIndex(Tone * AirParts::HullPainted - 1))
+	{
+		for (int32 Slot = 0; Slot < Part->GetNumMaterials(); ++Slot)
 		{
-			for (int32 Slot = 0; Slot < Part->GetNumMaterials(); ++Slot)
+			for (int32 K = 0; K < AirParts::HullPainted; ++K)
 			{
-				for (int32 K = 0; K < AirParts::HullPainted; ++K)
+				if (Part->GetMaterial(Slot) == HullInks[K])
 				{
-					if (Part->GetMaterial(Slot) == HullInks[K])
-					{
-						Part->SetMaterial(Slot, HullTones[(Tone - 1) * AirParts::HullPainted + K].Get());
-						break;
-					}
+					Part->SetMaterial(Slot, HullTones[(Tone - 1) * AirParts::HullPainted + K].Get());
+					break;
 				}
 			}
 		}
-		// (her meshes about her file's own origin, her shape about its middle)
-		Part->SetRelativeLocation(-Near->Middle);
-		Part->RegisterComponent();
-		Made.HullParts.Add(Part);
 	}
-	return true;
+	// (her meshes about her file's own origin, her shape about its middle)
+	Part->SetRelativeLocation(-Middle);
+	Part->RegisterComponent();
+	return Part;
 }
 
 void AAirBattle::HullTurn(FPlaneMade& Made, const FString& Part, const FVector& Middle, const FVector& Pivot, const FQuat& Turn)
 {
 	const int32 K = HullNames.IndexOfByKey(Part);
-	if (Made.HullParts.IsValidIndex(K) && Made.HullParts[K].IsValid())
+	if (Made.HullGone == 0 && Made.HullParts.IsValidIndex(K) && Made.HullParts[K].IsValid())
 	{
 		Made.HullParts[K]->SetRelativeLocationAndRotation(Pivot + Turn.RotateVector(-Middle - Pivot), Turn);
 	}
 }
 
-UStaticMeshComponent* AAirBattle::HullOver(const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>& Laying, UProceduralMeshComponent* Mesh, const FVector& Middle)
+UStaticMeshComponent* AAirBattle::HullOver(UStaticMesh* Laid, USceneComponent* To, const FVector& Middle)
 {
-	UStaticMesh* Laid = Laying.IsValid() && Laying->bMade ? Laying->Mesh.Get() : nullptr;
 	if (!Laid)
 	{
 		return nullptr;
 	}
 	UStaticMeshComponent* Ink = NewObject<UStaticMeshComponent>(this, MakeUniqueObjectName(this, UStaticMeshComponent::StaticClass(), TEXT("AirHullInk")));
-	Ink->SetupAttachment(Mesh);
+	Ink->SetupAttachment(To);
 	Ink->SetMobility(EComponentMobility::Movable);
 	Ink->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Ink->SetCastShadow(false);
@@ -452,11 +469,29 @@ void AAirBattle::HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const
 	{
 		return;
 	}
+	// (the row "flyTornOff": what has gone of her since, and what that leaves of the paint over her)
+	if (State->TornOffOn == 1)
+	{
+		const int32 Gone = HullTorn(Made, P) ? AirHullTear::Lost((P.Gone & AirShow::PartPort) != 0, (P.Gone & AirShow::PartStarboard) != 0, (P.Gone & AirShow::PartTail) != 0, P.GoneAt) : 0;
+		if ((Made.HullGone & ~Gone) != 0)
+		{
+			Made.Span = -1.0; // (a battle sought back to before it: made again whole, PlaneMesh, the next frame)
+			return;
+		}
+		if (Gone != Made.HullGone)
+		{
+			HullTear(Made, Mesh, Near->Middle, P.Key, Gone);
+		}
+	}
+	const auto LaidOf = [this, &Made](const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>& Laying) -> UStaticMesh*
+	{
+		return Made.HullGone != 0 ? HullCut(Laying, AirHullTear::AllParts & ~Made.HullGone) : Laying.IsValid() && Laying->bMade ? Laying->Mesh.Get() : nullptr;
+	};
 	// (the paint over her, once it is laid)
 	if (!Made.HullInk.IsValid())
 	{
 		const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>* Laying = HullLayings.Find(Made.Shape);
-		Made.HullInk = Laying ? HullOver(*Laying, Mesh, Near->Middle) : nullptr;
+		Made.HullInk = Laying ? HullOver(LaidOf(*Laying), Mesh, Near->Middle) : nullptr;
 	}
 	// (and what no other of the raid wears: her group's keys run on from its first, so its squadrons and its letters do too)
 	if (!Made.HullOwnInk.IsValid())
@@ -469,12 +504,42 @@ void AAirBattle::HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const
 			if (Pack.IsValid())
 			{
 				const auto Flown = State->Show.Groups().find(P.Group); // (one named for a group of the war wears its marks)
-				Own = AirHull::LayOwn(Pack, AirHullOwn::Of(P.Group, P.Key - FMath::Max(0, State->Show.FirstKey(P.Group)), Flown != State->Show.Groups().end() ? Flown->second.Name : std::string()), Near->Earned.Num() == Near->Points.Num() ? 1 : 0, UnitsPerMetre);
+				Own = AirHull::LayOwn(Pack, AirHullOwn::Of(P.Group, P.Key - FMath::Max(0, State->Show.FirstKey(P.Group)), Flown != State->Show.Groups().end() ? Flown->second.Name : std::string()), Near->Earned.Num() == Near->Points.Num() ? 1 : 0, UnitsPerMetre, State->TornOffOn == 1);
 			}
 		}
-		Made.HullOwnInk = HullOver(Own, Mesh, Near->Middle);
+		Made.HullOwnInk = HullOver(LaidOf(Own), Mesh, Near->Middle);
+	}
+	// (the soot behind each engine that is dead: AirShow's own count of how far it has come)
+	for (int32 Engine = 1; State->TornOffOn == 1 && Engine <= 4; ++Engine)
+	{
+		if ((Made.HullGone >> AirHullTear::PartOfEngine(Engine) & 1) != 0)
+		{
+			continue; // (gone with its wing: HullPiece hangs it there)
+		}
+		const bool bDead = std::find(P.DeadEngines.begin(), P.DeadEngines.end(), Engine) != P.DeadEngines.end();
+		const int32 Stage = !bDead || P.Soot < 0.02 ? 0 : P.Soot < 0.3 ? 1 : P.Soot < 0.75 ? 2 : AirHull::SootStages;
+		TWeakObjectPtr<UStaticMeshComponent>& Hung = Made.HullSoot[Engine - 1];
+		if (Stage == Made.HullSootAt[Engine - 1] && (Stage == 0) == !Hung.IsValid())
+		{
+			continue;
+		}
+		UStaticMesh* Black = Stage > 0 ? HullSootOf(Engine, Stage) : nullptr;
+		if (Stage > 0 && !Black)
+		{
+			continue; // (being made: as it was till then)
+		}
+		if (Hung.IsValid())
+		{
+			Hung->DestroyComponent();
+		}
+		Hung = Black ? HullHung(Mesh, Black, P.Key, Near->Middle, false) : nullptr;
+		Made.HullSootAt[Engine - 1] = Stage;
 	}
 	HullShow(Made, true);
+	if (Made.HullGone != 0)
+	{
+		return; // (her doors and guns are as they were on what is left of her)
+	}
 	// Her bay doors as the flight core has them, turned only when they have moved: each of her file's doors by the part of
 	// hers that hangs at its hinge.
 	if (Made.bBay && Near->Doors.Num() == 2 && FMath::Abs(P.Bay - Made.BayShown) > 0.004)
@@ -523,7 +588,7 @@ void AAirBattle::HullShow(FPlaneMade& Made, bool bShow)
 			Part->SetCastShadow(Made.bShadow);
 		}
 	}
-	for (const TWeakObjectPtr<UStaticMeshComponent>& Ink : { Made.HullInk, Made.HullOwnInk })
+	for (const TWeakObjectPtr<UStaticMeshComponent>& Ink : { Made.HullInk, Made.HullOwnInk, Made.HullSoot[0], Made.HullSoot[1], Made.HullSoot[2], Made.HullSoot[3] })
 	{
 		if (Ink.IsValid() && Ink->IsVisible() != bShow)
 		{
@@ -553,7 +618,7 @@ void AAirBattle::HullDrop(FPlaneMade& Made)
 		}
 	}
 	Made.HullParts.Reset();
-	for (TWeakObjectPtr<UStaticMeshComponent>* Ink : { &Made.HullInk, &Made.HullOwnInk })
+	for (TWeakObjectPtr<UStaticMeshComponent>* Ink : { &Made.HullInk, &Made.HullOwnInk, &Made.HullSoot[0], &Made.HullSoot[1], &Made.HullSoot[2], &Made.HullSoot[3] })
 	{
 		if (Ink->IsValid())
 		{
@@ -561,6 +626,19 @@ void AAirBattle::HullDrop(FPlaneMade& Made)
 		}
 		Ink->Reset();
 	}
+	for (int32& Stage : Made.HullSootAt)
+	{
+		Stage = 0;
+	}
+	for (const TWeakObjectPtr<UProceduralMeshComponent>& Screw : Made.HullLoose)
+	{
+		if (Screw.IsValid())
+		{
+			Screw->DestroyComponent();
+		}
+	}
+	Made.HullLoose.Reset();
+	Made.HullGone = 0;
 	Made.bHull = false;
 }
 
@@ -637,4 +715,377 @@ void AAirBattle::HullLightSet(double UnderScale)
 	Pane->SetVectorParameterValue(TEXT("GlassSky"), SkyNow);
 	Pane->SetVectorParameterValue(TEXT("GlassBelow"), BelowNow);
 	Pane->SetVectorParameterValue(TEXT("GlassSun"), SunNow);
+}
+
+// The row "flyTornOff" (AIR-SCENE.md item 123; Brian, 23 December 2026: "remember i want it to feel like a movie and realistic
+// with engines being show out an bombers being slowed"): a B-17 whose wing or tail the flight core tears away
+// (PlaneOut::Gone) is drawn from there without it, her torn end showing, and the piece that falls (Thing::Part) is that wing
+// or tail of hers, in her own paint and marks, in place of a board. One of hers broken up or blown apart falls the same way.
+// And a dead engine is burnt, its soot and oil streaked back over her wing as long as it has been building.
+// Battle/AirHullTear.h cuts her, once a battle, under the opening's black. Off: nothing of this is made or asked.
+
+void AAirBattle::HullTearReady()
+{
+	if (!State || State->TornOffOn != 1 || HullMeshes.Num() == 0 || HullTornMeshes.Num() > 0)
+	{
+		return;
+	}
+	const double Began = FPlatformTime::Seconds();
+	FString Why;
+	const AirHull::FPackRef Pack = AirHull::Read(Why);
+	const TUniquePtr<AirHullTear::Torn> Torn = AirHull::TearApart(Pack);
+	if (!Torn.IsValid())
+	{
+		State->TornOffOn = 0;
+		return;
+	}
+	const double Cut = FPlatformTime::Seconds();
+	const AirHull::FFrame Frame{ FVector::ZeroVector, UnitsPerMetre };
+	const TArray<UMaterialInterface*> Inks = { HullInks[AirParts::HullSkin].Get(), HullInks[AirParts::HullSkin + 1].Get(), HullInks[AirParts::HullGlass].Get() };
+	for (int32 K = 0; K < AirHullTear::Parts + AirHullTear::Breaks * 2; ++K)
+	{
+		TArray<const AirHullPack::Group*> Groups;
+		if (K >= AirHullTear::Parts)
+		{
+			Groups.Add(&Torn->Shows[(K - AirHullTear::Parts) / 2][(K - AirHullTear::Parts) % 2]);
+		}
+		else
+		{
+			Groups.Add(&Torn->Of[K]);
+			// (her doors, turrets and hand guns, at rest, on the part each of them is on)
+			for (const AirHullPack::Group& Each : Pack->Hull.Groups)
+			{
+				if (Each.Name != "body" && AirHullTear::PartOf({ Each.Pivot[0], Each.Pivot[1], Each.Pivot[2] }) == K)
+				{
+					Groups.Add(&Each);
+				}
+			}
+		}
+		UStaticMesh* Made = AirHull::MeshOf(this, Groups, Frame, Inks, HullMeshes[0].Get());
+		if (!Made)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Air battle: wings and tails that tear off: on, but the new B-17's part %d could not be made, so she falls whole as before."), K);
+			HullTornMeshes.Reset();
+			State->TornOffOn = 0;
+			return;
+		}
+		HullTornMeshes.Add(Made);
+	}
+	HullHearts.Reset();
+	for (int32 Mask = 0; Mask <= AirHullTear::AllParts; ++Mask)
+	{
+		HullHearts.Add(Frame.Place(AirHullTear::Heart(*Torn, Mask)));
+	}
+	UE_LOG(LogTheater, Display, TEXT("Air battle: wings and tails that tear off: on (the Battle rules card, or -TheaterAirTornOff): the new B-17 in %d parts and %d torn ends, cut in %.0f ms, their meshes made in %.0f ms."),
+		static_cast<int32>(AirHullTear::Parts), static_cast<int32>(AirHullTear::Breaks) * 2, 1000.0 * (Cut - Began), 1000.0 * (FPlatformTime::Seconds() - Cut));
+}
+
+bool AAirBattle::HullTorn(const FPlaneMade& Made, const AirShow::PlaneOut& P) const
+{
+	return State && State->TornOffOn == 1 && P.Gone != 0 && HullTornMeshes.Num() > 0 && AirParts::HullShapeOf(Made.Shape) != nullptr;
+}
+
+void AAirBattle::HullHangTorn(USceneComponent* To, int32 Key, const FVector& Middle, bool bShadow, int32 Mask, TArray<TWeakObjectPtr<UStaticMeshComponent>>& Into)
+{
+	for (int32 K = 0; K < AirHullTear::Parts; ++K)
+	{
+		if ((Mask >> K & 1) != 0)
+		{
+			Into.Add(HullHung(To, HullTornMeshes[K], Key, Middle, bShadow));
+		}
+	}
+	for (int32 B = 0; B < AirHullTear::Breaks; ++B)
+	{
+		if (const int32 Side = AirHullTear::OpenOn(B, Mask); Side != 0)
+		{
+			Into.Add(HullHung(To, HullTornMeshes[AirHullTear::Parts + B * 2 + Side - 1], Key, Middle, bShadow));
+		}
+	}
+}
+
+void AAirBattle::HullTear(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const FVector& Middle, int32 Key, int32 Gone)
+{
+	// Her whole meshes put by for those of the parts left to her, the paint over her for the same paint on those.
+	for (const TWeakObjectPtr<UStaticMeshComponent>& Part : Made.HullParts)
+	{
+		if (Part.IsValid())
+		{
+			Part->DestroyComponent();
+		}
+	}
+	Made.HullParts.Reset();
+	for (TWeakObjectPtr<UStaticMeshComponent>* Ink : { &Made.HullInk, &Made.HullOwnInk })
+	{
+		if (Ink->IsValid())
+		{
+			(*Ink)->DestroyComponent();
+		}
+		Ink->Reset();
+	}
+	HullHangTorn(Mesh, Key, Middle, Made.bShadow, AirHullTear::AllParts & ~Gone, Made.HullParts);
+	const AirHull::FFrame Frame{ Middle, UnitsPerMetre };
+	const auto IsGone = [Gone, &Frame](const FVector& At) { return (Gone >> AirHullTear::PartOf(Frame.PlaceBack(At)) & 1) != 0; };
+	// (an engine's soot goes with its wing, its stage kept for the piece; its airscrew too)
+	for (int32 Engine = 1; Engine <= 4; ++Engine)
+	{
+		if (TWeakObjectPtr<UStaticMeshComponent>& Black = Made.HullSoot[Engine - 1]; (Gone >> AirHullTear::PartOfEngine(Engine) & 1) != 0 && Black.IsValid())
+		{
+			Black->DestroyComponent();
+			Black.Reset();
+		}
+	}
+	for (int32 K = Made.Discs.Num() - 1; K >= 0; --K)
+	{
+		UProceduralMeshComponent* Screw = Made.Discs[K].Get();
+		if (!Screw || !IsGone(Screw->GetRelativeLocation()))
+		{
+			continue;
+		}
+		Screw->SetVisibility(false);
+		Made.HullLoose.Add(Screw);
+		if (Made.DiscEngine.Num() == Made.Discs.Num() && Made.DiscStill.Num() == Made.Discs.Num())
+		{
+			Made.DiscEngine.RemoveAt(K);
+			Made.DiscStill.RemoveAt(K);
+		}
+		Made.Discs.RemoveAt(K);
+	}
+	// (and the holes shot in it)
+	const int32 Holes = Made.Marks.Num();
+	LiftMarks(Made);
+	Made.Marks.RemoveAll([&IsGone](const FPlaneMade::FMark& Mark) { return IsGone(Mark.At); });
+	if (Made.Marks.Num() != Holes)
+	{
+		Made.StrikeSkinLaid = -1;
+		if (Made.Marks.Num() == 0 && Made.StrikeSkin.IsValid())
+		{
+			Made.StrikeSkin->DestroyComponent();
+			Made.StrikeSkin.Reset();
+			Made.StrikeSkinLaid = 0;
+			Made.StrikeSkinShape = -1;
+		}
+	}
+	Made.HullGone = Gone;
+	UE_LOG(LogTheater, Display, TEXT("Air battle: wings and tails that tear off: bomber %d has lost parts %02x; %d meshes left on her."), Key, Gone, Made.HullParts.Num());
+}
+
+UStaticMesh* AAirBattle::HullCut(const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>& Laying, int32 Mask)
+{
+	if (!Laying.IsValid() || !Laying->bMade || !Laying->Cut.IsValid() || HullMeshes.Num() == 0)
+	{
+		return nullptr;
+	}
+	if (const TWeakObjectPtr<UStaticMesh>* Has = Laying->CutMeshes.Find(Mask))
+	{
+		return Has->Get();
+	}
+	AirHullPack::Ink Of, Far;
+	for (int32 K = 0; K < AirHullTear::Parts; ++K)
+	{
+		if ((Mask >> K & 1) != 0)
+		{
+			AirHullTear::Join(Of, Laying->Cut[K]);
+			AirHullTear::Join(Far, Laying->CutFar[K]);
+		}
+	}
+	const TArray<UMaterialInterface*> Inks = { HullInks[AirParts::HullPainted].Get(), HullInks[AirParts::HullPainted + 1].Get() };
+	// (a scrap of paint too small for the coarser laying is the same at every level: a level with nothing in it is no mesh)
+	const TSharedPtr<AirHull::FInkFilled, ESPMode::ThreadSafe> Filled = AirHull::FillInk(Of, Far.Triangles() > 0 ? Far : Of, AirHull::FFrame{ FVector::ZeroVector, UnitsPerMetre });
+	UStaticMesh* Made = AirHull::InkMeshOf(this, Filled.Get(), Inks, HullMeshes[0].Get());
+	if (Made)
+	{
+		HullInkMeshes.Add(Made);
+	}
+	Laying->CutMeshes.Add(Mask, Made);
+	return Made;
+}
+
+UStaticMesh* AAirBattle::HullSootOf(int32 Engine, int32 Stage)
+{
+	TSharedPtr<AirHull::FSooting, ESPMode::ThreadSafe>& Sooting = HullSoots.FindOrAdd(Engine * 8 + Stage);
+	if (!Sooting.IsValid())
+	{
+		FString Why;
+		Sooting = AirHull::LaySoot(AirHull::Read(Why), Engine, Stage);
+	}
+	if (!Sooting->bMade && Sooting->Done.IsReady() && HullSootFrame != HullFrame)
+	{
+		// (one a frame)
+		HullSootFrame = HullFrame;
+		Sooting->bMade = true;
+		const double Began = FPlatformTime::Seconds();
+		const TArray<UMaterialInterface*> Inks = { HullInks[AirParts::HullSkin].Get(), HullInks[AirParts::HullSkin + 1].Get() };
+		if (UStaticMesh* Made = AirHull::MeshOf(this, { &Sooting->Soot }, AirHull::FFrame{ FVector::ZeroVector, UnitsPerMetre }, Inks, HullMeshes[0].Get()))
+		{
+			HullSootMeshes.Add(Made);
+			Sooting->Mesh = Made;
+		}
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the soot behind the new B-17's engine %d, stage %d: %.0f ms on a thread, its mesh %.1f ms."), Engine, Stage, Sooting->Ms, 1000.0 * (FPlatformTime::Seconds() - Began));
+		Sooting->Soot = AirHullPack::Group();
+	}
+	return Sooting->Mesh.Get();
+}
+
+bool AAirBattle::HullPiece(const AirShow::Thing& T, const FVector& At)
+{
+	if (!State || State->TornOffOn != 1 || T.Part == 0 || HullTornMeshes.Num() == 0)
+	{
+		return false;
+	}
+	// (a wreck may let go of a second piece under the first one's number: its wing, and later the rest of it)
+	const int32 Named = T.Key * 16 + T.Part;
+	FHullPiece* Piece = HullPieces.Find(Named);
+	if (!Piece)
+	{
+		constexpr int32 MostPieces = 48;
+		const int32 Of = T.Key / 8;
+		FPlaneMade* Made = PlaneMade.Find(Of);
+		const AirParts::FShape* Near = Made ? AirParts::HullShapeOf(Made->Shape) : nullptr;
+		if (!Near || HullPieces.Num() >= MostPieces)
+		{
+			return false;
+		}
+		int32 Mask = AirHullTear::Lost((T.Part & AirShow::PartPort) != 0, (T.Part & AirShow::PartStarboard) != 0, (T.Part & AirShow::PartTail) != 0, T.PartAt);
+		if ((T.Part & AirShow::PartBody) != 0)
+		{
+			// (her fuselage, and what of her wings is not said to be off it)
+			Mask |= 1 << AirHullTear::Middle;
+		}
+		for (const TPair<int32, FHullPiece>& Other : HullPieces)
+		{
+			Mask &= Other.Value.Of == Of ? ~Other.Value.Mask : ~0;
+		}
+		if (Mask == 0)
+		{
+			return false;
+		}
+		Piece = &HullPieces.Add(Named);
+		Piece->Of = Of;
+		Piece->Mask = Mask;
+		Piece->Shape = Made->Shape;
+		Piece->Heart = HullHearts[Mask] - Near->Middle;
+		// (from where that part of her was, as she stood, so that it leaves her where it was on her; one first seen well
+		// after it parted goes from the piece's own place)
+		Piece->Stood = Made->Was.GetRotation();
+		Piece->Off = Made->Was.TransformPosition(Piece->Heart) - At;
+		if (Piece->Off.Size() > 25.0 * UnitsPerMetre)
+		{
+			Piece->Off = FVector::ZeroVector;
+		}
+		USceneComponent* Root = NewObject<USceneComponent>(this, MakeUniqueObjectName(this, USceneComponent::StaticClass(), TEXT("AirHullPiece")));
+		Root->SetupAttachment(GetRootComponent());
+		Root->SetMobility(EComponentMobility::Movable);
+		Root->SetUsingAbsoluteLocation(true);
+		Root->SetUsingAbsoluteRotation(true);
+		Root->SetUsingAbsoluteScale(true);
+		Root->SetWorldLocationAndRotation(Made->Was.GetLocation(), Piece->Stood);
+		Root->RegisterComponent();
+		Piece->Root = Root;
+		HullHangTorn(Root, Of, Near->Middle, Made->bShadow, Mask, Piece->Hung);
+		for (int32 Engine = 1; Engine <= 4; ++Engine)
+		{
+			UStaticMesh* Black = (Mask >> AirHullTear::PartOfEngine(Engine) & 1) != 0 && Made->HullSootAt[Engine - 1] > 0 ? HullSootOf(Engine, Made->HullSootAt[Engine - 1]) : nullptr;
+			if (Black)
+			{
+				Piece->Hung.Add(HullHung(Root, Black, Of, Near->Middle, false));
+			}
+		}
+		// Its airscrews with it, standing still: those that went with a wing (HullTear), or that were still turning on one
+		// blown apart.
+		const AirHull::FFrame Frame{ Near->Middle, UnitsPerMetre };
+		for (TArray<TWeakObjectPtr<UProceduralMeshComponent>>* From : { &Made->HullLoose, &Made->Discs })
+		{
+			for (int32 K = From->Num() - 1; K >= 0; --K)
+			{
+				UProceduralMeshComponent* Screw = (*From)[K].Get();
+				if (!Screw || (Mask >> AirHullTear::PartOf(Frame.PlaceBack(Screw->GetRelativeLocation())) & 1) == 0)
+				{
+					continue;
+				}
+				Screw->AttachToComponent(Root, FAttachmentTransformRules::KeepRelativeTransform);
+				if (Screw->GetNumSections() > 1)
+				{
+					Screw->SetMeshSectionVisible(0, false);
+					Screw->SetMeshSectionVisible(1, true);
+				}
+				Screw->SetVisibility(true);
+				Piece->Screws.Add(Screw);
+				if (From == &Made->Discs && Made->DiscEngine.Num() == From->Num() && Made->DiscStill.Num() == From->Num())
+				{
+					Made->DiscEngine.RemoveAt(K);
+					Made->DiscStill.RemoveAt(K);
+				}
+				From->RemoveAt(K);
+			}
+		}
+		// (hers no more: shown again after this, a battle sought back, she is made again whole)
+		Made->HullGone |= Mask;
+	}
+	USceneComponent* Root = Piece->Root.Get();
+	const AirParts::FShape* Near = AirParts::HullShapeOf(Piece->Shape);
+	if (!Root || !Near)
+	{
+		return false;
+	}
+	Piece->Drawn = HullFrame;
+	// (its paint, as soon as it is cut)
+	if (!Piece->Ink.IsValid())
+	{
+		const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>* Laying = HullLayings.Find(Piece->Shape);
+		Piece->Ink = Laying ? HullOver(HullCut(*Laying, Piece->Mask), Root, Near->Middle) : nullptr;
+	}
+	if (!Piece->OwnInk.IsValid())
+	{
+		const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>* Own = HullOwns.Find(Piece->Of);
+		Piece->OwnInk = Own ? HullOver(HullCut(*Own, Piece->Mask), Root, Near->Middle) : nullptr;
+	}
+	// How it has turned since it parted, about the way she stood, and its weight on the piece's path.
+	const AirHullTear::Swing Turned = AirHullTear::SwingOf(Piece->Mask, T.Flutter > 0.0, T.Spin, T.Age);
+	const FQuat HalfRound = FRotator(0.0, 180.0, 0.0).Quaternion();
+	const FQuat Now = FQuat(FVector::UpVector, Turned.Round) * Piece->Stood * HalfRound.Inverse()
+		* FRotator(FMath::RadiansToDegrees(Turned.Over), 0.0, FMath::RadiansToDegrees(Turned.Roll)).Quaternion() * HalfRound;
+	Root->SetWorldLocationAndRotation(At + Piece->Off - Now.RotateVector(Piece->Heart), Now);
+	return true;
+}
+
+void AAirBattle::HullPieceDrop(FHullPiece& Piece)
+{
+	for (const TWeakObjectPtr<UStaticMeshComponent>& Part : Piece.Hung)
+	{
+		if (Part.IsValid())
+		{
+			Part->DestroyComponent();
+		}
+	}
+	for (const TWeakObjectPtr<UProceduralMeshComponent>& Screw : Piece.Screws)
+	{
+		if (Screw.IsValid())
+		{
+			Screw->DestroyComponent();
+		}
+	}
+	for (const TWeakObjectPtr<UStaticMeshComponent>& Ink : { Piece.Ink, Piece.OwnInk })
+	{
+		if (Ink.IsValid())
+		{
+			Ink->DestroyComponent();
+		}
+	}
+	if (Piece.Root.IsValid())
+	{
+		Piece.Root->DestroyComponent();
+	}
+}
+
+void AAirBattle::HullPiecesTick()
+{
+	++HullFrame;
+	for (auto Piece = HullPieces.CreateIterator(); Piece; ++Piece)
+	{
+		if (Piece.Value().Drawn + 1 < HullFrame)
+		{
+			HullPieceDrop(Piece.Value());
+			Piece.RemoveCurrent();
+		}
+	}
 }

@@ -337,6 +337,13 @@ namespace
 		// -TheaterAirB17New turns it on for a run, -TheaterAirNoB17New off; it needs b17Fine, whose place she takes. The air
 		// battle reads it once as a battle opens (AAirBattle::B17NewRead); its key begins "fly" so it is never sent to the land rules.)
 		{ TEXT("flyB17New"), TEXT("New B-17: painted skin and clear glass"), TEXT("In the battle in the air, the B-17s are the ones built anew in December: every panel, rivet, stain and chip painted on her olive drab skin, clear glass, and her crew at their guns behind it. Needs \"Finer B-17\". Off: the finer B-17 of November."), TEXT("TheaterAirNoB17New"), false, TEXT("TheaterAirB17New") },
+		// (Wings and tails that tear off, release 2, 23 December 2026, AIR-SCENE.md item 123: Brian, "remember i want it to feel
+		// like a movie and realistic with engines being show out an bombers being slowed". Looks only: a B-17 the flight core takes
+		// a wing or the tail off is drawn without it, and it falls beside her in its own paint; a dead engine is burnt, soot and oil
+		// back over the wing. Off here and in Release2Ship.cpp until its Mac pictures and Brian's own yes; -TheaterAirTornOff turns it
+		// on for a run, -TheaterAirNoTornOff off; it needs flyB17New. The air battle reads it once as a battle opens
+		// (AAirBattle::B17NewRead); its key begins "fly" so it is never sent to the land rules.)
+		{ TEXT("flyTornOff"), TEXT("B-17 wings and tails that tear off"), TEXT("In the battle in the air, a new B-17 that loses a wing or her tail really loses it: ragged metal, broken ribs and hanging cables where it was, and the wing itself tumbling down beside her in its own paint. An engine shot out is scorched, with soot and oil streaked back over the wing. Needs \"New B-17\". Off: she falls whole."), TEXT("TheaterAirNoTornOff"), false, TEXT("TheaterAirTornOff") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the

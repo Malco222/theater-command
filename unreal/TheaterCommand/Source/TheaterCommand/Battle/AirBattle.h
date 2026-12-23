@@ -27,9 +27,9 @@ class UDecalComponent;
 class UInstancedStaticMeshComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
-namespace AirShow { struct Fx; struct Shape; struct Group; struct PlaneOut; }
+namespace AirShow { struct Fx; struct Shape; struct Group; struct PlaneOut; struct Thing; }
 namespace AirSheen { struct Sheen; struct OwnFinish; struct FillTune; } // (Battle/AirSheen.h: the rows flyB17Sheen, flyMustangMetal, flySkyFill)
-namespace AirHull { struct FLaying; } // (Battle/AirHull.h: the row flyB17New)
+namespace AirHull { struct FLaying; struct FSooting; } // (Battle/AirHull.h: the rows flyB17New and flyTornOff)
 class USceneComponent;
 class USkyLightComponent;
 class USoundAttenuation;
@@ -256,6 +256,13 @@ private:
 		TWeakObjectPtr<UStaticMeshComponent> HullInk;
 		/** What she alone wears (Battle/AirHullOwn.h): her group's letter, her own, her number, her raids, her mended panels. */
 		TWeakObjectPtr<UStaticMeshComponent> HullOwnInk;
+		/** The row "flyTornOff": her parts that have torn away (AirHullTear::Part, a bit each), HullParts then being those left
+		 * and what their breaks show; the airscrews that went, until the piece they went with takes them; and the soot
+		 * behind each dead engine, and its stage (0 none). */
+		int32 HullGone = 0;
+		TArray<TWeakObjectPtr<UProceduralMeshComponent>> HullLoose;
+		TWeakObjectPtr<UStaticMeshComponent> HullSoot[4];
+		int32 HullSootAt[4] = { 0, 0, 0, 0 };
 		/** Drawn this frame as a copy (AS1: PlaneCopies), its own mesh hidden; as a copy of its light shape (past
 		 * AirLight::LightFromM); and where it was drawn the frame before, as a copy or on its own mesh, for the copies'
 		 * motion (bWas false: not drawn the frame before). */
@@ -712,6 +719,33 @@ private:
 	 * gone its own way. */
 	UPROPERTY()
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> HullTones;
+	/** The row "flyTornOff" (AIR-SCENE.md item 123): her body's parts as meshes of their own, and after them what each break
+	 * shows on what stays and on what goes; where the weight of any of them together is, about her file's origin; and each engine's
+	 * soot, by engine and stage, as they are asked for. Empty with the row off. */
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMesh>> HullTornMeshes;
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMesh>> HullSootMeshes;
+	TMap<int32, TSharedPtr<AirHull::FSooting, ESPMode::ThreadSafe>> HullSoots;
+	TArray<FVector> HullHearts; // (by the parts in one piece, a bit each)
+	uint64 HullSootFrame = 0;
+	/** A wing, her tail or her fuselage falling by itself, drawn in the place of a wreck's piece (AirShow::Thing): what
+	 * hangs on Root, how she stood as it parted, where its weight is on her and how far that was from the piece's own place.
+	 * Kept while the piece is told of (Drawn: the frame it last was). */
+	struct FHullPiece
+	{
+		TWeakObjectPtr<USceneComponent> Root;
+		TArray<TWeakObjectPtr<UStaticMeshComponent>> Hung;
+		TArray<TWeakObjectPtr<UProceduralMeshComponent>> Screws;
+		TWeakObjectPtr<UStaticMeshComponent> Ink, OwnInk;
+		FString Shape;
+		int32 Of = 0, Mask = 0;
+		FQuat Stood = FQuat::Identity;
+		FVector Heart = FVector::ZeroVector, Off = FVector::ZeroVector;
+		uint64 Drawn = 0;
+	};
+	TMap<int32, FHullPiece> HullPieces;
+	uint64 HullFrame = 0;
 	/** What her glass mirrors and the sun's glint in it, as last set (GlassLightSet's, on her own ink). */
 	FLinearColor HullSkyWas = FLinearColor(-1.0f, -1.0f, -1.0f), HullBelowWas = FLinearColor(-1.0f, -1.0f, -1.0f), HullSunWas = FLinearColor(0.0f, 0.0f, 0.0f, -1.0f);
 	void HullLightSet(double UnderScale);
@@ -1293,10 +1327,27 @@ private:
 	bool HullTriangle(const AirShow::PlaneOut& P) const;
 	void HullTick();
 	bool HullHang(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade& Made);
+	/** One of her meshes hung on To in her own tone of paint, her file's origin at its place there. */
+	UStaticMeshComponent* HullHung(USceneComponent* To, UStaticMesh* Each, int32 Key, const FVector& Middle, bool bShadow);
 	void HullTurn(FPlaneMade& Made, const FString& Part, const FVector& Middle, const FVector& Pivot, const FQuat& Turn);
 	void HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P);
 	/** Paint laid and made a mesh, hung over her (null while it is not made). */
-	UStaticMeshComponent* HullOver(const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>& Laying, UProceduralMeshComponent* Mesh, const FVector& Middle);
+	UStaticMeshComponent* HullOver(UStaticMesh* Laid, USceneComponent* To, const FVector& Middle);
+	/** (the row "flyTornOff") The same paint on these of her parts alone: made the first time it is asked for, null while it
+	 * is not laid or where they wear none. */
+	UStaticMesh* HullCut(const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>& Laying, int32 Mask);
+	/** The row "flyTornOff" (AirBattleHull.inl): her torn meshes made with the rest; whether an aircraft is to be drawn close
+	 * to whatever its distance, as something of it has gone; those parts taken off her (HullFly); the soot behind her dead
+	 * engines; a wreck's piece drawn as her own wing, tail or fuselage (false: not one of hers, drawn as any other); one
+	 * such taken down, and those no longer told of. */
+	void HullTearReady();
+	bool HullTorn(const FPlaneMade& Made, const AirShow::PlaneOut& P) const;
+	void HullTear(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const FVector& Middle, int32 Key, int32 Gone);
+	void HullHangTorn(USceneComponent* To, int32 Key, const FVector& Middle, bool bShadow, int32 Mask, TArray<TWeakObjectPtr<UStaticMeshComponent>>& Into);
+	UStaticMesh* HullSootOf(int32 Engine, int32 Stage);
+	bool HullPiece(const AirShow::Thing& T, const FVector& At);
+	void HullPieceDrop(FHullPiece& Piece);
+	void HullPiecesTick();
 	void HullShow(FPlaneMade& Made, bool bShow);
 	void HullSort(FPlaneMade& Made, int32 Order);
 	void HullDrop(FPlaneMade& Made);
