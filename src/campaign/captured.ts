@@ -127,6 +127,9 @@ function planFrom(g: Game, nat: string, ph: PlanPhase): OrdersPlan {
   };
 }
 
+/** A copy that no later month writes on. (The 3D game's engine is the language alone, JavaScriptCore: it has no structuredClone.) */
+const copied = (p: OrdersPlan | null): OrdersPlan | null => JSON.parse(JSON.stringify(p));
+
 /**
  * A general has gone into the bag, or been killed, as his corps was destroyed (commanders.ts hazard): his orders go to
  * the country that beat him, where the two are at war. Nothing with the switch off.
@@ -141,7 +144,7 @@ export function ordersTaken(g: Game, gen: General, c: Corps, rep: BattleReport, 
   if (had.some((x) => x.at === at)) return;
   const o: OrdersTaken = {
     from: c.nat, at, turn: g.turn, until: g.turn + CAPTURED.months, general: gen.name, corps: c.name,
-    seen: named(g, c.nat, at), plan: mine && !his ? structuredClone(planOf(g, c.nat)) : null,
+    seen: named(g, c.nat, at), plan: mine && !his ? copied(planOf(g, c.nat)) : null,
   };
   const book = (g.intel.taken ??= {});
   // (Orders past their use are dropped as new ones come: nothing else reads them by then.)
