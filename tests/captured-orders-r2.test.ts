@@ -551,7 +551,7 @@ describe('Captured orders: the 3D game', () => {
     tc.r2Ship(['capturedrule']);
     expect(tc.view().captured).toBe(true);
     const root = 'unreal/TheaterCommand/Source/TheaterCommand/';
-    expect(readFileSync(`${root}Release2Ship.cpp`, 'utf8')).toMatch(/\{ TEXT\("captured"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("capturedrule"\), (true|false),/);
+    expect(readFileSync(`${root}Release2Ship.cpp`, 'utf8')).toMatch(/\{ TEXT\("capturedorders"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("capturedrule"\), (true|false),/);
     const pc = readFileSync(`${root}Campaign/CampaignPlayerController.cpp`, 'utf8');
     expect(pc).toContain('Add(TEXT("capturedrule"), TEXT("Captured orders")');
     expect(pc).toContain('else if (Id == TEXT("capturedrule"))');
