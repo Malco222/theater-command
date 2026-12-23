@@ -3484,6 +3484,12 @@ void ALandBattle::LayThings()
 			Copies->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Copies->SetCanEverAffectNavigation(false);
 			Windblown(Copies, bSways, bClutter);
+			// (tc.Speed.KeepShade: to put one of these away no longer has the shadows of them all drawn again. Nothing but
+			// RaiseFelled changes them once they stand, and it wipes the one's own shadow, WipeShade)
+			if (bKnockDown && bKeepShade && !bClutter)
+			{
+				Copies->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;
+			}
 			const bool bCornTwin = bClutter && Base == LandField::Base::Wheat && CornShadowTo > 0.0f;
 			Copies->SetCastShadow((!bClutter || Base == LandField::Base::Wheat || bStalks) && !bCornTwin);
 			// (a thing with no far level is not drawn past where the field gives it up: gates, the well, the cart, the

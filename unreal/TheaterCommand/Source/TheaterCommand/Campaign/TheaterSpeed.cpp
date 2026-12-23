@@ -127,6 +127,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarSpareLight(
 		TEXT("tc.Speed.SpareLight"), 1,
 		TEXT("1 leaves out a piece of lighting Unreal works out every frame for lit smoke and lit glass, which nothing in this game reads (r.TranslucencyLightingVolume 0); 0 has it worked out, as before. Read as the table is laid. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarKeepShade(
+		TEXT("tc.Speed.KeepShade"), 1,
+		TEXT("1 draws again only the shadow of the tree or hedge a vehicle knocked down; 0 the shadow of every tree of its kind on the field, for a hundred frames, as before. Read as a land battle opens. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarStandOne(
 		TEXT("tc.Speed.StandOne"), 1,
 		TEXT("1 stands one ready fine sheet a frame, the next the frame after; 0 stands every ready one in the same frame, as before. The same picture either way."));
@@ -706,6 +709,11 @@ namespace TheaterSpeed
 	bool SkyTrim()
 	{
 		return CVarSkyTrim.GetValueOnGameThread() != 0;
+	}
+
+	bool KeepShade()
+	{
+		return CVarKeepShade.GetValueOnGameThread() != 0;
 	}
 
 	bool MonthQuick()
