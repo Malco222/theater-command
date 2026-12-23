@@ -133,6 +133,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarBareParts(
 		TEXT("tc.Speed.BareParts"), 1,
 		TEXT("1 has Unreal pass over the many own parts of a tank or lorry that is far off and drawn by her light copies, for they have nothing to draw; 0 has each of them looked at every frame, once for the picture and once for the shadows, as before. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarTornShade(
+		TEXT("tc.Speed.TornShade"), 1,
+		TEXT("1 has the tracks a tank presses into bare ground, two centimetres high, cast no shadow of their own (in snow, where their rims are heaped, they do), so that a new piece of track no longer has the shadows round it drawn again; 0 as before. Read as a land battle opens."));
 	TAutoConsoleVariable<int32> CVarStandOne(
 		TEXT("tc.Speed.StandOne"), 1,
 		TEXT("1 stands one ready fine sheet a frame, the next the frame after; 0 stands every ready one in the same frame, as before. The same picture either way."));
@@ -717,6 +720,11 @@ namespace TheaterSpeed
 	bool BareParts()
 	{
 		return CVarBareParts.GetValueOnGameThread() != 0;
+	}
+
+	bool TornShade()
+	{
+		return CVarTornShade.GetValueOnGameThread() != 0;
 	}
 
 	bool KeepShade()

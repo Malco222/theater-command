@@ -516,6 +516,8 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> TornBaked;
 	bool bTornBakes = true;
+	/** tc.Speed.TornShade, read as the battle opens; and whether the track marks cast a shadow (without it, or in snow). */
+	bool bTornShade = false, bRutsShade = true;
 	double TornSettleAfter = 3.0, TornBakeMs = 1.0;
 	/** For the 10 s log: sections sent, pieces baked, and the slowest frame's baking (ms). */
 	int32 TornSent = 0, TornBakedCount = 0;
