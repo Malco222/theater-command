@@ -176,7 +176,7 @@ export const AIRWAR = warData as unknown as {
   /** Ruling 227 (b433): what a won sky lends the land battle in the air war; see the note in the data. */
   sky: { land: number; attack: number; defence: number; own: number; radar: string };
   /** Fog and reconnaissance on air raids (airfog.ts; off as shipped): see the note in the data. */
-  fog: { on: boolean; months: number; forget: number; stale: number; scouts: number; round: number; reads: Record<string, number>; gunsUnknown: number; words: string[] };
+  fog: { on: boolean; months: number; forget: number; stale: number; scouts: number; round: number; reads: Record<string, number>; gunsUnknown: number; fightersUnknown?: { industry: number; small: number }; words: string[] };
   success: { k: number; factory: number };
   ai: { escortReady: number; basing: { better: number; least: number; presence?: number; fields?: number; idle?: boolean }; raids: { share: number; least: number; loss: number; rail: number; ready: number; success: number; look: number; worth: number; sweeps: number; sky: number; skyWorth: number; sour?: { trade: number; dear: number; times: number; rest: number }; beach?: { groups: number; home: number; monthly: number; sky: number } }; back?: FightBack };
 };
@@ -2541,6 +2541,11 @@ export interface KnownDefence {
   /** Fighters besides those, last seen in reach of the target and counted as all rising, and whose they were. */
   extra: number;
   extraNat: string;
+  /**
+   * For the card's words only: the extra fighters are no sighting near the place. It was never seen, and they are
+   * what the side has seen of its holder elsewhere (airfog.ts SkyKnown.guess). Nothing in the rules reads it.
+   */
+  blind?: boolean;
   /** The level of the guns round the target as this side counts them. */
   aa: number;
   /**
@@ -3011,7 +3016,7 @@ export function assessAir(g: Game, fleets: AirFleet[], m: AirMission, target: nu
     label: 'Forces',
     // (Fog on raids: weighed on one side's knowledge, only the groups it knows of for sure are named, and the fighters
     // last seen near the place are said as last seen, not as there.)
-    value: `${[af ? planes(af, 'fighter') : '', ab ? planes(ab, 'bomber') : ''].filter(Boolean).join(' and ')} against ${known ? `${df ? planes(df, 'fighter') : 'no fighters'} known for sure${unseenUp > 0 ? `; about ${Math.round(known.extra).toLocaleString('en-US')} ${df ? 'more ' : ''}were last seen near it` : ''}` : df ? planes(df, 'fighter') : 'no fighters'}`,
+    value: `${[af ? planes(af, 'fighter') : '', ab ? planes(ab, 'bomber') : ''].filter(Boolean).join(' and ')} against ${known ? `${df ? planes(df, 'fighter') : 'no fighters'} known for sure${unseenUp > 0 ? (known.blind ? `; never seen, so reckoned at the worst: about ${Math.round(known.extra).toLocaleString('en-US')}${df ? ' more' : ''}` : `; about ${Math.round(known.extra).toLocaleString('en-US')} ${df ? 'more ' : ''}were last seen near it`) : ''}` : df ? planes(df, 'fighter') : 'no fighters'}`,
     effect: out.D < df ? `About ${Math.round(out.D).toLocaleString('en-US')} of the defending fighters can meet the raids` : undefined,
   });
   // (A raid flown on an order the defender's agent read: the report says so, ruling 135(c).)
@@ -3033,12 +3038,15 @@ export function assessAir(g: Game, fleets: AirFleet[], m: AirMission, target: nu
       label: 'In range to intercept',
       value: `About ${planes(out.squadrons, 'fighter squadron')}`,
       effect: unseenUp > 0
-        ? `From ${list(out.def.map((x) => theUnit(x.f.name)))}, and the others last seen near it: about ${Math.round(out.D).toLocaleString('en-US')} fighters may meet the raid.`
+        ? `From ${list(out.def.map((x) => theUnit(x.f.name)))}, and ${known?.blind ? 'the others reckoned at the worst, the place never having been seen' : 'the others last seen near it'}: about ${Math.round(out.D).toLocaleString('en-US')} fighters may meet the raid.`
         : `From ${list(out.def.map((x) => theUnit(x.f.name)))}: about ${Math.round(out.D).toLocaleString('en-US')} fighters can meet the raid.`,
     });
   } else if (unseenUp > 0) {
     // (Fog on raids: no group known for sure, but the forecast counts the fighters last seen near the place, all rising.)
-    out.lines.push({ label: 'In range to intercept', value: `About ${planes(out.squadrons, 'fighter squadron')}, not seen now`, effect: `Reckoned from the fighters last seen near it, all of them rising: about ${Math.round(out.D).toLocaleString('en-US')} fighters may meet the raid.` });
+    // (Never seen: the most the side has seen of its holder elsewhere, said as the guns' worst is said.)
+    out.lines.push(known?.blind
+      ? { label: 'In range to intercept', value: `Not scouted, so reckoned at the worst: about ${planes(out.squadrons, 'fighter squadron')}`, effect: `It was never seen. About ${Math.round(out.D).toLocaleString('en-US')} fighters may meet the raid, or far fewer: a scouting flight tells.` }
+      : { label: 'In range to intercept', value: `About ${planes(out.squadrons, 'fighter squadron')}, not seen now`, effect: `Reckoned from the fighters last seen near it, all of them rising: about ${Math.round(out.D).toLocaleString('en-US')} fighters may meet the raid.` });
   } else out.lines.push({ label: 'In range to intercept', value: known ? 'No enemy fighters known for sure' : 'No enemy fighters' });
   if (out.height && out.B > 0) {
     // An escorted raid: where the warning puts the defenders against the bombers, and where the escort's roles put it.

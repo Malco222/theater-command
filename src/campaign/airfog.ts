@@ -115,6 +115,14 @@ export interface SkyKnown {
    * of its holder's fighters), what the high end then counts; -1 where nothing near it was seen either.
    */
   near: number;
+  /**
+   * Where the place itself was never seen: what the side has seen of its holder anywhere, which the high end counts
+   * where it is more than `near` (a place near it seen with no fighters in reach is no proof that none reach this one).
+   * The most fighters last seen in reach of any one place the same country holds, and never less than what such a
+   * country's places hold at most as a rule (airwar.json fog.fightersUnknown: a few places seen with nobody in reach
+   * are no proof either). 0 where the place was seen, and with that key left out.
+   */
+  guess: number;
 }
 
 /** What one side knows of one province now. */
@@ -123,17 +131,33 @@ export function skyKnown(g: Game, nat: string, t: number, sight?: Uint8Array): S
   const scouted = by !== undefined && g.turn - by < F().months;
   if (!raidFogOn(g) || !fogOn(g, nat) || inSight(g, nat, t, sight)) {
     const [, fighters, groups, guns, ruin] = looked(g, nat, t);
-    return { live: true, scouted, ago: 0, fighters, groups, guns, ruin: ruin / 100, near: fighters };
+    return { live: true, scouted, ago: 0, fighters, groups, guns, ruin: ruin / 100, near: fighters, guess: 0 };
   }
   const book = g.intel?.airSeen?.[nat] ?? {};
   const s = book[t];
-  if (s && g.turn - s[0] < F().forget) return { live: false, scouted: false, ago: g.turn - s[0], fighters: s[1], groups: s[2], guns: s[3], ruin: s[4] / 100, near: s[1] };
+  if (s && g.turn - s[0] < F().forget) return { live: false, scouted: false, ago: g.turn - s[0], fighters: s[1], groups: s[2], guns: s[3], ruin: s[4] / 100, near: s[1], guess: 0 };
   // Never seen: the fighters seen in reach of the places near it may be in reach of it too. Their reach is the holder's
   // fighters' as a group based there has it (on the far side the far rows and the cover cap, as reach() reads them).
   const R = fighterReach(g, g.regions[t].ctrl, t);
   let near = -1;
   for (const [id, x] of Object.entries(book)) if (g.turn - x[0] < F().forget && x[1] > near && km(g, +id, t) <= R) near = x[1];
-  return { live: false, scouted: false, ago: -1, fighters: -1, groups: 0, guns: -1, ruin: -1, near };
+  return { live: false, scouted: false, ago: -1, fighters: -1, groups: 0, guns: -1, ruin: -1, near, guess: blindGuess(g, book, g.regions[t].ctrl) };
+}
+
+/**
+ * The fighters the high end counts at a place of this holder's that was never seen (found 23 December 2026: with
+ * nothing seen near a place, or a place near it seen with no fighters in reach, the band counted none, so Hamburg's
+ * card read "1 to 4%" lost and the raid met 19%). What the side has seen of him elsewhere stands for it: the most
+ * fighters last seen in reach of any one place he holds, and never less than the figure such a country's places hold
+ * at most as a rule (fog.fightersUnknown: one for a country with an aircraft industry of its own in the record, one
+ * for the rest), which also serves where nothing of his was seen at all.
+ */
+function blindGuess(g: Game, book: Record<number, Seen>, holder: string): number {
+  const U = F().fightersUnknown;
+  if (!U) return 0;
+  let most = AIR.production[holder] ? U.industry : U.small;
+  for (const [id, x] of Object.entries(book)) if (g.turn - x[0] < F().forget && x[1] > most && g.regions[+id]?.ctrl === holder) most = x[1];
+  return most;
 }
 
 /**
@@ -141,8 +165,9 @@ export function skyKnown(g: Game, nat: string, t: number, sight?: Uint8Array): S
  * this side has in full sight now (a carrier wing, where its fleet is identified). The low end counts those alone, and
  * the guns last seen (works stand where they are built; none where never seen, the light flak any target has). The high
  * end adds every other fighter last seen in reach of the place, all of them rising (where the place was never seen, the
- * most seen in reach of a place near it: SkyKnown.near), and the guns last seen, or the heaviest that can be built
- * where none were ever seen.
+ * most seen in reach of a place near it, SkyKnown.near, or the most seen in reach of any place its holder holds,
+ * SkyKnown.guess, whichever is more), and the guns last seen, or the heaviest that can be built where none were ever
+ * seen.
  */
 export function knownDefence(g: Game, nat: string, t: number, end: 'low' | 'high', sight?: Uint8Array): KnownDefence {
   return bothEnds(g, nat, t, sight ?? sightOf(g, nat))[end];
@@ -159,9 +184,9 @@ function bothEnds(g: Game, nat: string, t: number, S: Uint8Array): Ends {
   // The fighters known for sure in reach are counted by name, with their own distance: the rest of what was seen is extra.
   const known = fightersInReach(g, t, nat).filter(sure).reduce((s, f) => s + f.ftr, 0);
   const at = (end: 'low' | 'high'): KnownDefence => {
-    const extra = end === 'high' && k.near > 0 ? Math.max(0, k.near - known) : 0;
+    const extra = end === 'high' ? Math.max(0, Math.max(k.near, k.guess) - known) : 0;
     const aa = k.guns >= 0 ? k.guns : end === 'high' ? F().gunsUnknown : 0;
-    return { sure, extra, extraNat: g.regions[t].ctrl, aa, ruined: Math.max(0, k.ruin), seen: k.guns, ago: k.ago };
+    return { sure, extra, extraNat: g.regions[t].ctrl, ...(extra > 0 && k.guess > k.near ? { blind: true } : {}), aa, ruined: Math.max(0, k.ruin), seen: k.guns, ago: k.ago };
   };
   return { low: at('low'), high: at('high') };
 }
