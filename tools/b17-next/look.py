@@ -1,9 +1,12 @@
 """Pictures of the game's own copy of her, straight from the files the game reads: the pack, its sheets and the far shape.
 
-    python look.py LEVEL|far|near VIEW OUT.png GAME [--w 1600] [--h 900] [--spp 48] [--plain]
+    python look.py LEVEL|far|near VIEW OUT.png GAME [--ink air_hull_test] [--scheme N] [--art N] [--w 1600] [--h 900] [--spp 48] [--plain] [--threads N]
 
-Everything the game lays on top (stars, numbers, nose art, the turning discs) is the game's and is not in the pack; the
-stars are laid here from the file's own marks so that a picture for people shows them (--plain leaves them out).
+Everything the game lays on top (stars, numbers, nose art, the turning discs) is the game's and is not in the pack. For a
+picture for people they are laid here: with --ink the stars, and a group's colours (--scheme), by the game's own code
+(Tools/air_show/air_hull_test.cpp, built; its --lay) with M_AirHullInk's law; else as pictures thrown on her from the
+file's own marks, as her number is; --art the nose art of that number on her panel (Content/Data/NoseArt/panels-new.json);
+the discs of her near shape. --plain leaves all of it out.
 """
 import sys, os, json, struct, math, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -30,6 +33,40 @@ def read(path):
     return out
 
 
+def over(A, o, which, game, hull, D, obj, mats, G, bpy):
+    """what the game lays over her close to: her stars and colours, her nose art, her airscrews' discs"""
+    from PIL import Image
+    if "--ink" in A:
+        import subprocess, tempfile
+        f = os.path.join(tempfile.mkdtemp(), "ink.bin"); subprocess.run([o("--ink", ""), "--lay", f"{game}/Content", which, o("--scheme", "-1"), f], check=True); d = open(f, "rb").read(); at = 0
+        for s in "AB":
+            nv, ni = struct.unpack_from("<2I", d, at); at += 8; R = np.frombuffer(d, "<f4", nv * 15, at).reshape(nv, 15); at += R.nbytes; T = np.frombuffer(d, "<u4", ni, at).reshape(-1, 3); at += T.nbytes
+            if not ni: continue
+            # (M_AirHullInk: the sheet's light here over its light about here, 0.7 of it, 1.35 at most)
+            m = mats[s].copy(); m.name = "ink" + s; nt = m.node_tree; N, L = nt.nodes.new, nt.links.new; b = nt.nodes["Principled BSDF"]
+            q = Image.open(f"{hull}/B17New_{s}_Colour.png").convert("RGB"); w = q.width; q = q.resize((w // 32, w // 32), Image.BOX); a = np.asarray(q)[::-1] / 255.0; r = bpy.data.images.new("about" + s, *q.size); r.pixels.foreach_set(np.dstack([a, np.ones(a.shape[:2])]).astype(np.float32).ravel()); r.pack()
+            def lit(image):
+                t = N("ShaderNodeTexImage"); t.image = image; v = N("ShaderNodeVectorMath"); v.operation = "DOT_PRODUCT"; v.inputs[1].default_value = (.3, .59, .11); L(t.outputs[0], v.inputs[0]); return v.outputs["Value"]
+            def mt(op, *x):
+                n = N("ShaderNodeMath"); n.operation = op
+                for i, v in enumerate(x):
+                    if isinstance(v, (int, float)): n.inputs[i].default_value = v
+                    else: L(v, n.inputs[i])
+                return n.outputs[0]
+            k = mt("MINIMUM", mt("MULTIPLY_ADD", mt("DIVIDE", lit(bpy.data.images.load(f"{hull}/B17New_{s}_Colour.png", check_existing=True)), mt("MAXIMUM", lit(r), .004)), .7, .3), 1.35)
+            v = N("ShaderNodeVertexColor"); v.layer_name = "Col"; x = N("ShaderNodeVectorMath"); x.operation = "SCALE"; L(v.outputs[0], x.inputs[0]); L(k, x.inputs["Scale"]); L(x.outputs[0], b.inputs["Base Color"])
+            obj("ink" + s, R[:, :3], R[:, 3:6], T, R[:, 12:15] / 255, m, R[:, 10:12])
+    if "--art" in A:
+        n = o("--art", 1); q = json.load(open(f"{game}/Content/Data/NoseArt/panels-new.json"))["models"]["Hull/B17New"]; c, r = q["cols"], q["rows"]
+        m = G.pbr("art", (1, 1, 1), .6); nt = m.node_tree; t = nt.nodes.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(f"{game}/Content/Data/NoseArt/art-{n:03d}.png"); b = nt.nodes["Principled BSDF"]; nt.links.new(t.outputs[0], b.inputs["Base Color"]); nt.links.new(t.outputs[1], b.inputs["Alpha"]); b.inputs["Specular IOR Level"].default_value = .15
+        R = np.array(q["port"]["points"]); i = (np.arange(r - 1)[:, None] * c + np.arange(c - 1)).ravel(); T = np.concatenate([np.stack([i, i + 1, i + c + 1], 1), np.stack([i, i + c + 1, i + c], 1)])
+        P = R[:, :3]; F = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); T = np.where(((F * R[T[:, 0], 3:6]).sum(1) < 0)[:, None], T[:, [0, 2, 1]], T); obj("art", P, R[:, 3:6], T, np.ones((len(P), 3)), m, R[:, 6:8])
+    M = D["near"]; T = np.array(M["triangles"]).reshape(-1, 3); T = T[np.isin(np.array(M["paints"])[T[:, 0]], (20, 21))]
+    if len(T):
+        m = bpy.data.materials.new("disc"); m.use_nodes = True; nt = m.node_tree; b = nt.nodes["Principled BSDF"]; b.inputs["Base Color"].default_value = (.02, .02, .02, 1); b.inputs["Alpha"].default_value = .16; b.inputs["Roughness"].default_value = .6
+        P, F = (np.array(M[k], float).reshape(-1, 3) for k in ("points", "facings")); obj("discs", P, F, T, np.ones((len(P), 3)), m)
+
+
 def main():
     import bpy, stage as G, flight as F, marks as K
     A = sys.argv; o = lambda k, d: type(d)(A[A.index(k) + 1]) if k in A else d
@@ -47,6 +84,7 @@ def main():
                 else: L(q, n.inputs[i])
             return n.outputs[0]
         for k in D["marks"]:
+            if k["tag"] != "#" and "--ink" in A and which not in ("far", "near"): continue
             if k["tag"] == "#": pic = K.word("11", .55, .09, 200, K.WHITE)
             else: pic = K.star_bar(k["radius"], 260)
             a, w, h = pic; im = bpy.data.images.new("decal", a.shape[1], a.shape[0], alpha=True); im.pixels.foreach_set((a[::-1].astype(np.float32) / 255).ravel()); im.pack()
@@ -84,14 +122,17 @@ def main():
             def im(k, data):
                 t = N("ShaderNodeTexImage"); t.image = bpy.data.images.load(f"{hull}/B17New_{s}_{k}.png", check_existing=True); t.image.colorspace_settings.name = "Non-Color" if data else "sRGB"; return t.outputs[0]
             v = N("ShaderNodeVertexColor"); v.layer_name = "Col"; x = N("ShaderNodeMix"); x.data_type = "RGBA"; x.blend_type = "MULTIPLY"; x.inputs[0].default_value = 1; L(decals(m, im("Colour", False)) if True else 0, x.inputs[6]); L(v.outputs[0], x.inputs[7]); L(x.outputs[2], b.inputs["Base Color"])
-            f = N("ShaderNodeSeparateColor"); L(im("Finish", True), f.inputs[0]); L(f.outputs[1], b.inputs["Roughness"]); L(f.outputs[2], b.inputs["Metallic"])
+            f = N("ShaderNodeSeparateColor"); L(im("Finish", True), f.inputs[0]); L(f.outputs[2], b.inputs["Metallic"])
+            r = N("ShaderNodeMath"); r.operation = "MAXIMUM"; r.inputs[1].default_value = .45; L(f.outputs[1], r.inputs[0]); L(r.outputs[0], b.inputs["Roughness"])      # (M_AirHull's SheenFloor and SheenSpec)
             c = N("ShaderNodeSeparateColor"); L(im("Normal", True), c.inputs[0]); i = N("ShaderNodeMath"); i.operation = "SUBTRACT"; i.inputs[0].default_value = 1; L(c.outputs[1], i.inputs[1]); d = N("ShaderNodeCombineColor"); L(c.outputs[0], d.inputs[0]); L(i.outputs[0], d.inputs[1]); L(c.outputs[2], d.inputs[2])
-            q = N("ShaderNodeNormalMap"); L(d.outputs[0], q.inputs["Color"]); L(q.outputs[0], b.inputs["Normal"]); b.inputs["Specular IOR Level"].default_value = .45; mats[s] = m
+            q = N("ShaderNodeNormalMap"); L(d.outputs[0], q.inputs["Color"]); L(q.outputs[0], b.inputs["Normal"]); b.inputs["Specular IOR Level"].default_value = .25; mats[s] = m
         for name, (pivot, lv) in read(f"{hull}/B17New.hull").items():
             for k, x in enumerate(lv[int(which)]):
                 if x is not None: obj(name + "AB-"[k], x["P"], x["N"], x["T"], x["C"][:, :3] / 255, (mats["A"], mats["B"], bpy.data.materials["glass"])[k], x["UV"]); n += len(x["T"])
+        if "--plain" not in A: over(A, o, which, game, hull, D, obj, mats, G, bpy)
     w, h, spp = o("--w", 1600), o("--h", 900), o("--spp", 48); v = F.V[view]
     F.air(v, w, h); G.camera(v["at"], v["to"], v["lens"], v.get("roll", 0)); sc = G.cycles(w, h, spp, 6); sc.view_settings.look = "AgX - High Contrast"; sc.view_settings.exposure = v.get("ev", 0.0)
+    if "--threads" in A: sc.render.threads_mode = "FIXED"; sc.render.threads = o("--threads", 1)
     G.shoot(out); print(out, n, "triangles")
 
 

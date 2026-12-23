@@ -11,8 +11,8 @@
 //   K6 her guns: the finer one's to the name and the place, their travel what the show's table (Battle/AirTurretLaws.h,
 //      made from the finer one's file) lets them fire in, within a few degrees, but her tail guns';
 //   K7 the Unreal side read from its source: the row shipped OFF, and nothing drawn or read with it off.
-//   air_hull_test --lay <Content> <scheme> <in> <out>   triangles of paint (in: nine numbers a corner, its place, its facing
-//      and its colour) and a group's colours (scheme, -1 none) laid on her, for a picture (tools/b17-next/look.py)
+//   air_hull_test --lay <Content> <level> <scheme> <out>   her stars and a group's colours (scheme, -1 none) as they are
+//      laid on her at that level, for a picture (tools/b17-next/look.py)
 #include "Battle/AirHullPack.h"
 #include "Battle/AirFeed.h"
 #include "Battle/AirLooks.h"
@@ -226,19 +226,19 @@ namespace
 		return { { Bar(0.3, 2.05), { 27, 42, 92 } }, { Bar(0.24, 1.98), { 242, 240, 232 } }, { Round, { 27, 42, 92 } }, { Star, { 242, 240, 232 } } };
 	}
 
+	/** Where a star and bar is, and its own axes. */
+	struct Set
+	{
+		V3 At, Out, Up, Along;
+		double R = 0.0;
+	};
+
 	/** Every star and bar of hers handed over as the game does (Battle/AirBattleHull.inl): thin slabs one on another, each
-	 * with its top, its underside and its rim, every triangle facing its own way; then each looked at from outside, at
-	 * every level, point by point: the coat seen is the coat painted last there, and clear of the one under it. */
-	void StarsSeen(const AirUnitColours::Model& M, const Hull& H, const Skin& S, double& Wrong, double& Seen, double& Closest, size_t& Low, size_t& High, size_t& Given)
+	 * with its top, its underside and its rim, every triangle facing its own way; three corners each, in the order painted. */
+	std::vector<Painted> StarsGiven(const AirUnitColours::Model& M, std::vector<Set>& Sets)
 	{
 		const std::vector<Flat> Coats = StarAndBar();
 		std::vector<Painted> All;
-		struct Set
-		{
-			V3 At, Out, Up, Along;
-			double R = 0.0;
-		};
-		std::vector<Set> Sets;
 		std::vector<AirLooks::Vec3> Points, Facings;
 		for (size_t K = 0; K < M.Near.Count(); ++K)
 		{
@@ -308,6 +308,16 @@ namespace
 				}
 			}
 		}
+		return All;
+	}
+
+	/** Each of them looked at from outside, at every level, point by point: the coat seen is the coat painted last there,
+	 * and clear of the one under it. */
+	void StarsSeen(const AirUnitColours::Model& M, const Hull& H, const Skin& S, double& Wrong, double& Seen, double& Closest, size_t& Low, size_t& High, size_t& Given)
+	{
+		const std::vector<Flat> Coats = StarAndBar();
+		std::vector<Set> Sets;
+		const std::vector<Painted> All = StarsGiven(M, Sets);
 		const std::vector<uint8_t> Under = CoatsUnder(All);
 		Low = 99;
 		High = 0;
@@ -583,24 +593,12 @@ int main(int Argc, char** Argv)
 			Layer On(H, S, I);
 			double Given = 0.0;
 			size_t Many = 0;
-			const int Scheme = std::atoi(Argv[3]);
+			const int Scheme = std::atoi(Argv[4]);
 			if (Scheme >= 0) Earned(M, AirUnitColours::Paint(M, F, false, Pal, LookOf(Scheme)), On, Given, Many);
-			std::string Paint;
-			ReadAll(Argv[4], Paint);
-			std::vector<float> Row(Paint.size() / 4);
-			if (!Row.empty()) std::memcpy(Row.data(), Paint.data(), Row.size() * 4);
-			for (size_t K = 0; K + 26 < Row.size(); K += 27)
-			{
-				Painted P[3];
-				for (size_t C = 0; C < 3; ++C)
-				{
-					const float* R = &Row[K + C * 9];
-					P[C].At = { R[0], R[1], R[2] };
-					P[C].Out = { R[3], R[4], R[5] };
-					for (int A = 0; A < 3; ++A) P[C].Rgb[A] = static_cast<uint8_t>(R[6 + A]);
-				}
-				On.Lay(P[0], P[1], P[2]);
-			}
+			std::vector<Set> Sets;
+			const std::vector<Painted> Stars = StarsGiven(M, Sets);
+			const std::vector<uint8_t> Under = CoatsUnder(Stars);
+			for (size_t K = 0; K < Under.size(); ++K) On.LayMark(Stars[K * 3], Stars[K * 3 + 1], Stars[K * 3 + 2], Under[K]);
 		}
 		std::ofstream Out(Argv[5], std::ios::binary);
 		for (int Kind = 0; Kind < 2; ++Kind)
@@ -610,7 +608,7 @@ int main(int Argc, char** Argv)
 			Out.write(reinterpret_cast<const char*>(Head), sizeof(Head));
 			for (size_t K = 0; K < L.At.size(); ++K)
 			{
-				const V3 P = L.At[K] + L.Out[K] * LiftOf(0, L.Over[K]);
+				const V3 P = L.At[K] + L.Out[K] * LiftOf(std::clamp(std::atoi(Argv[3]), 0, Levels - 1), L.Over[K]);
 				const float Row[15] = { static_cast<float>(P.X), static_cast<float>(P.Y), static_cast<float>(P.Z), static_cast<float>(L.Out[K].X), static_cast<float>(L.Out[K].Y), static_cast<float>(L.Out[K].Z),
 					static_cast<float>(L.Along[K].X), static_cast<float>(L.Along[K].Y), static_cast<float>(L.Along[K].Z), L.Side[K], L.Uv[K * 2], L.Uv[K * 2 + 1],
 					static_cast<float>(L.Colour[K * 3]), static_cast<float>(L.Colour[K * 3 + 1]), static_cast<float>(L.Colour[K * 3 + 2]) };
