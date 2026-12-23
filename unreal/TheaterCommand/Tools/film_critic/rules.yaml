@@ -288,6 +288,8 @@ rules:
       who: Brian
       when: "2026-11-26 03:57Z"
       said: "also in the begining of a raid it shows the ground and then clouds, I'm assuming its trying to show the interceptor planes coming but it never shows any planes"
+      also:
+        - {who: Brian, when: "2026-12-23 03:48Z", said: "why does the scramble fighters clip new show the fighters (new read as never)"}
     tags: [air-flyover]
     picture: >
       Is at least one aircraft clearly visible in this picture (more than a speck: about 1% of the picture's width or
@@ -298,7 +300,7 @@ rules:
     owner: air
     weight: high
     known: open
-    known_note: "the air thread is measuring it in his Epirus battle and Bremen (26 Nov 04:08Z)"
+    known_note: "cause found 23 Dec: a defence with no radar waits on its fields and the shot looked only for fighters already up; the fix waits on his card for the 26 Dec update"
 
   - id: aircraft-fly-smoothly
     title: Aircraft fly without shaking
@@ -463,8 +465,8 @@ rules:
       flat untextured paint and blob-like windows. CAN'T TELL if no aircraft is that close.
     owner: models
     weight: high
-    known: "off"
-    known_note: "the fine B-17 is built (b17Fine) with its row OFF; the other aircraft open"
+    known: open
+    known_note: "the brand-new B-17 is in his game since 23 Dec; finer Lancaster, Dauntless, Kate, Val, He 111, Stuka, Sturmovik and twin bomber too; the rest open"
 
   - id: aircraft-glass-and-windows-true
     title: Aircraft glass and windows are right
@@ -486,8 +488,8 @@ rules:
       is a round bubble. CAN'T TELL if no bomber is close.
     owner: models
     weight: high
-    known: "off"
-    known_note: "fixed in the model files (22 Nov); in the game only with b17Fine, which is OFF"
+    known: fixed
+    known_note: "the brand-new B-17 is in his game since 23 Dec: a regression check there"
 
   - id: aircrew-whole-at-stations
     title: Air crews are whole, at their posts
@@ -503,6 +505,7 @@ rules:
         - {who: Brian, when: "2026-11-19 01:20Z", said: "seen: a gunner's head cut off; it should be inside the turret with both hands on the guns"}
         - {who: Brian, when: "2026-11-21 03:59Z", said: "make sure their necks connect to their heads"}
         - {who: Brian, when: "2026-11-21 18:10Z", said: "the bombadier in the window doesnt have a body"}
+        - {who: Brian, when: "2026-12-22 21:00Z", said: "the gunners helmet isnt attached to this head"}
     tags: [air-chase]
     picture: >
       Through each window, opening and turret you can see into: does each crewman have a head joined by a neck to a
@@ -511,8 +514,8 @@ rules:
       crew can be seen.
     owner: models
     weight: high
-    known: unknown
-    known_note: "bodies, necks and the B-17 crew are mended in the model files; whether the game's copies carry them was not found"
+    known: open
+    known_note: "every crew's heads and helmets mended in all 32 aircraft files on 22 Dec, in his game since 23 Dec: a loose helmet or a floating head now is new"
 
   - id: no-inside-parts-through-skin
     title: Nothing shows through a closed skin
@@ -629,6 +632,105 @@ rules:
     weight: high
     known: unknown
     known_note: "damage layers built for 28 aircraft and handed over; not confirmed in the game"
+
+  - id: dead-engine-shows-and-slows
+    title: A shot-out engine shows, and slows the bomber
+    words: >
+      When an engine is shot out it is plain to see: its airscrew runs down and stands still, smoke or oil streaks back
+      from it, a wing dips, and the bomber falls behind its formation.
+    from:
+      who: Brian
+      when: "2026-12-23 04:06Z"
+      said: "remember i want it to feel like a movie and realistic with engines being show out an bombers being slowed"
+    tags: [air-chase]
+    picture: >
+      Does the shot's description, or a smoking or burning engine you can see, say that an aircraft near you has an
+      engine out? If so, does that engine look different from the others: its airscrew still or feathered (blades seen
+      sharply), smoke, flame, oil or soot at it? FAIL if an engine is said to be out and every engine on that aircraft
+      looks the same and clean. CAN'T TELL if no such aircraft is close enough to see its engines.
+    later: "the bomber dropping back: its place behind its own group, by the second after the engine dies, in the facts file"
+    owner: air
+    weight: high
+    known: open
+    known_note: "the airscrew that runs down, the wing dip and a length lost in about 8 s are built (23 Dec) and wait on his card for the 26 Dec update"
+
+  - id: aircraft-gritty-not-shiny
+    title: Warplanes look dirty and flat, not shiny
+    words: >
+      A warplane at war looks used: flat, dull paint with exhaust soot, oil streaks, chips and grime; never a wet gloss,
+      a mirror glint along the body, or a clean coat fresh from the factory. Bare-metal aircraft shine softly and are
+      stained too.
+    from:
+      who: Brian
+      when: "2026-12-23 03:46Z"
+      said: "they look great but to shiny (the new B-17)"
+      also:
+        - {who: Brian, when: "2026-12-23 03:46Z", said: "i want it to ne gritty and realistic"}
+        - {who: Brian, when: "2026-12-23 03:48Z", said: "remember i want it to be gritty and dark not pristine unless they are hit"}
+    tags: [air-chase]
+    picture: >
+      Look at the nearest aircraft, if it fills at least about a tenth of the picture's width. Is its painted skin flat
+      and worn (dull paint, with soot behind the engines, streaks, chips or grime)? FAIL if painted skin (not glass, not
+      bare metal) shows a bright glossy highlight like a polished car, or if it is spotless all over. CAN'T TELL if no
+      aircraft is that close.
+    owner: air
+    weight: high
+    known: open
+    known_note: "his game flies the new B-17 in her first, shinier paint until the 26 Dec update brings the flat, dirty one; the fighters' dirt is built, switched off, waiting on his card"
+
+  - id: bombers-each-her-own
+    title: Every bomber is her own aircraft
+    words: >
+      Bombers of one formation are the same type but never the same aircraft: each has her own letter and number, nose
+      art, patches and stains.
+    from:
+      who: Brian
+      when: "2026-12-23 03:52Z"
+      said: "i want the individuality of each bomber to be shown"
+    tags: [air-chase]
+    picture: >
+      Can you see two or more bombers of the same type and nation close enough to read the letters on their sides or see
+      their stains? If so, do they differ (letters, numbers, nose art, patches, dirt)? FAIL if two carry the same
+      letters and the same marks in the same places, like copies. CAN'T TELL if fewer than two are that close.
+    owner: air
+    weight: high
+    known: open
+    known_note: "built with the new B-17's flat paint (23 Dec), due in the 26 Dec update"
+
+  - id: us-bombers-group-mark-on-tail
+    title: American bombers wear their group's mark on the tail
+    words: >
+      An American heavy bomber of the war over Europe carries her group's sign on her tail fin: a white triangle or
+      square with the group's letter in it.
+    from:
+      who: Brian
+      when: "2026-12-23 03:50Z"
+      said: "where is the bomber group division symbols on the tail"
+    tags: [air-chase]
+    picture: >
+      Is there an American four-engined bomber (white star marking) whose tall tail fin is seen from the side, big
+      enough to read? If so, does the fin carry a white triangle or square with a letter in it? FAIL if the fin is
+      plainly in view and has no such sign. CAN'T TELL if no such fin is seen from the side, or it is too small.
+    owner: marks
+    weight: high
+    known: open
+    known_note: "built with the new B-17's flat paint (23 Dec), due in the 26 Dec update"
+
+  - id: bombers-never-race-past-clouds
+    title: Bombers never race past the clouds
+    words: >
+      Aircraft cross the sky at a believable pace whenever they can be seen; a long flight is cut like a film (a short
+      black with the minutes that pass), never shown in fast forward.
+    from:
+      who: Brian
+      when: "2026-12-22 17:08Z"
+      said: "the bombers are still flying to fast past the clouds. i thought we fixed this"
+    tags: [air-battle]
+    later: "the night's own runs keep the fast forward in view on purpose (their pictures are timed by it), so this is read from the log of a battle he starts himself: 'long flights cut: on'"
+    owner: air
+    weight: high
+    known: fixed
+    known_note: "in his game since 23 Dec, tested over 23 recorded raids: a regression check by the air thread's own test"
 
   - id: aircraft-paint-true-in-light
     title: Aircraft keep their paint colours
@@ -1524,6 +1626,7 @@ rules:
       also:
         - {who: Brian, when: "2026-11-26 03:53Z", said: "i did a tank battle in the cairo and the british tank didn't have any marketing"}
         - {who: Brian, when: "2026-11-26 03:56Z", said: "those are the little things that shouldnt matter which year it is ... same for plane, troops, and ships"}
+        - {who: Brian, when: "2026-12-22 21:00Z", said: "the plane is also missing the country logos (the Dauntless)"}
     tags: [land-vehicles, land-close-men, air-battle, air-chase, air-bombs, sea-close, map-fleet-rest]
     picture: >
       Look at each tank, aircraft and ship close enough to see its sides or wings. Does each carry a national marking (a
@@ -1792,6 +1895,7 @@ rules:
       said: "Make different faces for the soldiers so it's all not the same looking person"
       also:
         - {who: Brian, when: "2026-11-23 01:12Z", said: "The faces need a lot of work"}
+        - {who: Brian, when: "2026-12-22 16:48Z", said: "the soldier graphics dont look good (Soviet infantry close to)"}
     tags: [land-close-men]
     picture: >
       Are there men close enough to see their faces? If so, are the faces natural and human, and do men next to each
@@ -1801,6 +1905,25 @@ rules:
     weight: high
     known: fixed
     known_note: "8 faces and rebuilt near faces: a regression check"
+
+  - id: soldiers-each-their-own-look
+    title: Every soldier looks like his own person
+    words: >
+      Men of one unit wear the same uniform but are not copies: they differ in build, kit, how they wear it, dirt and
+      what they carry.
+    from:
+      who: Brian
+      when: "2026-12-22 16:49Z"
+      said: "i want each person to feel like their own person and not unified group running with the same look and feel"
+    tags: [land-close-men]
+    picture: >
+      Are there three or more soldiers of one side close enough to see their clothes and kit? If so, do they differ from
+      each other (packs, pouches, coats, rolled sleeves, headgear, height, dirt, weapon)? FAIL if three or more are the
+      same figure in every detail but their pose. CAN'T TELL if fewer than three are that close.
+    owner: soldiers
+    weight: high
+    known: open
+    known_note: "new dressed soldiers for all nine armies go into his game on 26 Dec if battles stay smooth; copies before that are known"
 
   - id: joints-bend-humanly
     title: Limbs bend the human way
@@ -2174,6 +2297,25 @@ rules:
     weight: normal
     known: open
 
+  - id: vehicles-knock-down-hedges
+    title: Tanks knock down the hedges and trees they drive through
+    words: >
+      A tank or lorry that goes through a hedge or a tree knocks it down: the hedge lies flat in its track and the tree
+      falls; it never glides through a plant that stands whole.
+    from:
+      who: Brian
+      when: "2026-12-22 16:43Z"
+      said: "when a tank or vechicle goes through a hedge row or tree knock it down"
+    tags: [land-vehicles, land-advance]
+    picture: >
+      Is a tank, gun carrier or lorry in, or just past, a hedge or a tree? If so, is the plant broken, bent or lying flat
+      where the vehicle is or went? FAIL if the vehicle's body stands in the middle of a hedge or tree that is whole
+      and upright round it. A vehicle beside or behind a hedge is a PASS. CAN'T TELL if no vehicle touches a plant.
+    owner: ground
+    weight: high
+    known: open
+    known_note: "built 22 Dec, goes into his game on 26 Dec if battles stay smooth"
+
   - id: no-identical-copies
     title: No identical twins in one view
     words: >
@@ -2496,21 +2638,24 @@ rules:
     title: Trees look like their kind
     words: >
       Every plant reads as its kind at every range: broken leafy crowns and trunks with bark and soft shading; never
-      balls, shards, striped poles, lollipops or flat cards.
+      blocks, balls, shards, striped poles, lollipops or flat cards.
     from:
       who: Brian
       when: "2026-11-24"
       said: "seen: lollipop trees"
       also:
         - {who: art director, when: "2026-11-25", said: "seen: crowns and hedges as balls and shards up close; birch trunks like black-and-white surveyor's poles; snow-laden spruce breaking into shards under 15 m; flat cut-out firs; cyan pollard limbs"}
+        - {who: Brian, when: "2026-12-22 16:45Z", said: "the trees look blocky"}
     tags: [land-opening, land-advance, land-close-men, land-village]
     picture: >
       Look at the trees and hedges. Do they look like real trees, with broken leafy crowns and trunks with bark? FAIL if
-      they look like round balls on sticks (lollipops), sharp shards, black-and-white striped poles, or flat cut-out
+      they look blocky (crowns of a few big flat faces with hard straight edges), like round balls on sticks
+      (lollipops), sharp shards, black-and-white striped poles, or flat cut-out
       cards (thin sheets when seen edge-on). CAN'T TELL if no trees can be seen.
     owner: environment
     weight: high
     known: open
+    known_note: "new leafy trees go into his game on 26 Dec if battles stay smooth; blocky trees before that are known"
 
   - id: grass-not-through-solids
     title: Grass never grows through things

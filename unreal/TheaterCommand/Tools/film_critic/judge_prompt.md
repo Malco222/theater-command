@@ -104,3 +104,6 @@ Rules for the JSON:
 - A red card AN ARMY ON YOUR FRONTIER a month before a country at peace declares war.
 - The DUMMY ARMY button greyed for six months in a province where the enemy saw through one.
 - Groups grounded and cards that speak of a closed sky: bad weather keeps aircraft on the ground.
+- An air battle's short black frame with the raid's name and words such as THE FORMATIONS CLOSE, THE FLIGHT HOME or
+  7 MINUTES LATER: a long flight cut as a film cuts it. It is meant to be black; answer CANT_TELL to the rules about
+  what the picture shows, and PASS to the one that asks whether it is readable, if the words are there to read.
