@@ -56,7 +56,9 @@ namespace AirHullOwn
 		return static_cast<double>(H) / 4294967296.0;
 	}
 
-	/** What the Nth bomber of a group wears: the same for the same two, and no two of any 24 that follow one another alike. */
+	/** What the Nth bomber of a group wears, counted from its first: the same for the same two. Four squadrons of six make a
+	 * group as it flew, so each 24 of a bigger one are a group of their own, with its letter on their squares; in a raid of
+	 * six groups of 72 no two are alike in their letters. */
 	inline Wear Of(int Group, int Nth)
 	{
 		struct Of3
@@ -68,14 +70,14 @@ namespace AirHullOwn
 			{ 'C', { "AW", "BX", "QJ", "MZ" } } };
 		static const char Letters[] = "FKBRMDXGTAWNHSCYEPJLUVZO";
 		constexpr int Many = 24, Kinds = 5;
-		const int G = std::max(0, Group), N = std::max(0, Nth);
+		const int G = std::max(0, Group), N = std::max(0, Nth), Wing = G * 3 + N / Many;
 		Wear W;
 		W.Seed = static_cast<uint32_t>(G * 977 + N * 31 + 7);
-		const Of3& Each = Groups[G % Kinds];
+		const Of3& Each = Groups[Wing % Kinds];
 		W.Group = Each.Letter;
 		// (a squadron flies together: six of a box, then the next)
-		W.Squadron = Each.Squadrons[(N / 6 + G / Kinds) % 4];
-		W.Letter = Letters[(N * 5 + G * 7) % Many];
+		W.Squadron = Each.Squadrons[(N % Many / 6 + Wing / Kinds) % 4];
+		W.Letter = Letters[(N * 5 + Wing % Kinds * 7) % Many];
 		char Text[16];
 		// (the last figure of the year she was ordered, and her number: a run of blocks, never two alike in a group)
 		std::snprintf(Text, sizeof(Text), "2%05d", 29000 + (G * 131 + N * 37) % 3000 + static_cast<int>(Share(W.Seed, 1) * 3.0) * 3000);
@@ -212,11 +214,12 @@ namespace AirHullOwn
 	/** Where her marks are, metres in her file's frame: the squares' middles are her file's own marks (tools/b17-next/game.py). */
 	constexpr double FinX = -10.40, FinSquareZ = 3.70, WingX = 0.74, WingY = 11.60;
 
-	/** All she wears of her own, laid on her: Under is how many coats lie over her skin already (a group's colours: 1). */
-	inline void Lay(const AirHullPack::Hull& From, const Skin& On, const Wear& W, int Under, AirHullPack::Ink& Into)
+	/** All she wears of her own, laid on her: Under is how many coats lie over her skin already (a group's colours: 1); Bend
+	 * and Edge as Layer has them. */
+	inline void Lay(const AirHullPack::Hull& From, const Skin& On, const Wear& W, int Under, AirHullPack::Ink& Into, double Bend = 0.0017, double Edge = AirHullPack::InkEdge)
 	{
 		// (cut coarser than her stars, for there is a set of it an aircraft: still less than the 2.5 mm it is lifted off her)
-		Layer Brush(From, On, Into, 0.0017);
+		Layer Brush(From, On, Into, Bend, Edge);
 		const std::string Group(1, W.Group), Own(1, W.Letter);
 		// (the panels first: what is written goes over them)
 		struct Spot3

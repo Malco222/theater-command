@@ -316,7 +316,7 @@ namespace
 
 	/** Each of them looked at from outside, at every level, point by point: the coat seen is the coat painted last there,
 	 * and clear of the one under it. */
-	void StarsSeen(const AirUnitColours::Model& M, const Hull& H, const Skin& S, double& Wrong, double& Seen, double& Closest, size_t& Low, size_t& High, size_t& Given)
+	void StarsSeen(const AirUnitColours::Model& M, const Hull& H, const Skin& S, double& Wrong, double& Seen, double& Closest, double& FarShare, size_t& Low, size_t& High, size_t& Given)
 	{
 		const std::vector<Flat> Coats = StarAndBar();
 		std::vector<Set> Sets;
@@ -325,16 +325,18 @@ namespace
 		Low = 99;
 		High = 0;
 		Given = Under.size();
-		Ink I;
+		Ink Near, Far;
 		{
-			Layer On(H, S, I);
+			Layer On(H, S, Near), Off(H, S, Far, FarInkBend, FarInkEdge);
 			for (size_t T = 0; T < Under.size(); ++T)
 			{
 				Low = std::min<size_t>(Low, Under[T]);
 				High = std::max<size_t>(High, Under[T]);
 				On.LayMark(All[T * 3], All[T * 3 + 1], All[T * 3 + 2], Under[T]);
+				Off.LayMark(All[T * 3], All[T * 3 + 1], All[T * 3 + 2], Under[T]);
 			}
 		}
+		FarShare = static_cast<double>(Far.Triangles()) / static_cast<double>(Near.Triangles());
 		for (int Level = 0; Level < Levels; ++Level)
 		{
 			for (const Set& Q : Sets)
@@ -347,7 +349,7 @@ namespace
 				};
 				std::vector<std::vector<Hit>> Hits(static_cast<size_t>(Wide * Tall));
 				const auto Spot = [&](int A, int B) { return std::pair<double, double>{ ((B + 0.5) / Tall * 2.0 - 1.0) * 1.05, ((A + 0.5) / Wide * 2.0 - 1.0) * 2.1 }; };
-				for (const Ink::Laid& L : I.Of)
+				for (const Ink::Laid& L : (Level == 0 ? Near : Far).Of)
 				{
 					for (size_t T = 0; T + 2 < L.Corners.size(); T += 3)
 					{
@@ -619,9 +621,10 @@ int main(int Argc, char** Argv)
 	};
 	if (bInk)
 	{
+		const int Level = std::clamp(std::atoi(Argv[3]), 0, Levels - 1);
 		Ink I;
 		{
-			Layer On(H, S, I);
+			Layer On(H, S, I, Level == 0 ? InkBend : FarInkBend, Level == 0 ? InkEdge : FarInkEdge);
 			double Given = 0.0;
 			size_t Many = 0;
 			const int Scheme = std::atoi(Argv[4]);
@@ -632,7 +635,7 @@ int main(int Argc, char** Argv)
 			for (size_t K = 0; K < Under.size(); ++K) On.LayMark(Stars[K * 3], Stars[K * 3 + 1], Stars[K * 3 + 2], Under[K]);
 			Squares(M, On);
 		}
-		if (Argc == 8) AirHullOwn::Lay(H, S, AirHullOwn::Of(std::atoi(Argv[6]), std::atoi(Argv[7])), 0, I);
+		if (Argc == 8) AirHullOwn::Lay(H, S, AirHullOwn::Of(std::atoi(Argv[6]), std::atoi(Argv[7])), 0, I, Level == 0 ? 0.0017 : FarInkBend, Level == 0 ? InkEdge : FarInkEdge);
 		std::ofstream Out(Argv[5], std::ios::binary);
 		for (int Kind = 0; Kind < 2; ++Kind)
 		{
@@ -641,7 +644,7 @@ int main(int Argc, char** Argv)
 			Out.write(reinterpret_cast<const char*>(Head), sizeof(Head));
 			for (size_t K = 0; K < L.At.size(); ++K)
 			{
-				const V3 P = L.At[K] + L.Out[K] * LiftOf(std::clamp(std::atoi(Argv[3]), 0, Levels - 1), L.Over[K]);
+				const V3 P = L.At[K] + L.Out[K] * LiftOf(Level, L.Over[K]);
 				const float Row[15] = { static_cast<float>(P.X), static_cast<float>(P.Y), static_cast<float>(P.Z), static_cast<float>(L.Out[K].X), static_cast<float>(L.Out[K].Y), static_cast<float>(L.Out[K].Z),
 					static_cast<float>(L.Along[K].X), static_cast<float>(L.Along[K].Y), static_cast<float>(L.Along[K].Z), L.Side[K], L.Uv[K * 2], L.Uv[K * 2 + 1],
 					static_cast<float>(L.Colour[K * 3]), static_cast<float>(L.Colour[K * 3 + 1]), static_cast<float>(L.Colour[K * 3 + 2]) };
@@ -760,12 +763,13 @@ int main(int Argc, char** Argv)
 		Check(std::fabs(L.Area / Given - 1.0) < 0.01, "as big as they were", Said("%.3f square metres of %.3f", L.Area, Given));
 		Check(L.Farthest < 0.0025 && L.Longest < InkEdge * 1.1, "close on her curve", Said("%.2f mm off it at most, longest edge %.3f m", L.Farthest * 1000.0, L.Longest));
 		Check(L.Torn < L.Area * 0.002 && L.Backward < L.Area * 0.0002, "her sheet runs through them unbroken", Said("%.3f square metres torn, %.3f backward", L.Torn, L.Backward));
-		double Wrong = 0.0, Seen = 0.0, Closest = 1e9;
+		double Wrong = 0.0, Seen = 0.0, Closest = 1e9, FarShare = 1.0;
 		size_t Low = 0, High = 0, Many = 0;
-		StarsSeen(M, H, S, Wrong, Seen, Closest, Low, High, Many);
+		StarsSeen(M, H, S, Wrong, Seen, Closest, FarShare, Low, High, Many);
 		Check(Low == 0 && High == 3, "a star and bar's four coats known for what they are, on each side and wing", Said("%.0f to %.0f under a triangle, %.0f triangles given", static_cast<double>(Low), static_cast<double>(High), static_cast<double>(Many)));
 		Check(Seen > 10000.0 && Wrong <= Seen * 0.001, "every point of them the coat painted last there, at all three levels", Said("%.0f of %.0f wrong", Wrong, Seen));
 		Check(Closest > 0.0002, "each coat clear of the one under it", Said("%.2f mm at the closest", Closest * 1000.0));
+		Check(FarShare < 0.35, "laid coarser for her further levels", Said("%.0f in a hundred of the triangles", FarShare * 100.0));
 	}
 
 	std::printf("K4 a group's earned colours\n");
@@ -879,9 +883,25 @@ int main(int Argc, char** Argv)
 
 	std::printf("K8 what each bomber wears of her own\n");
 	{
+		// (six groups of 72 of the game's, each counted from its first: a letter a 24, and 48 of one group never one)
+		std::map<std::string, int> Worn, Numbers;
+		std::string Mixed;
+		for (int G = 0; G < 6; ++G)
+		{
+			for (int N = 0; N < 72; ++N)
+			{
+				const AirHullOwn::Wear W = AirHullOwn::Of(G, N);
+				Worn[std::string(1, W.Group) + W.Squadron + W.Letter] += 1;
+				Numbers[W.Serial] += 1;
+				if (W.Group != AirHullOwn::Of(G, N / 24 * 24).Group || (N >= 24 && W.Group == AirHullOwn::Of(G, N - 24).Group)) Mixed += " " + std::to_string(G) + "/" + std::to_string(N);
+			}
+		}
+		Check(Worn.size() == 432, "no two of 432 alike in their letters", Said("%.0f, and %.0f numbers", static_cast<double>(Worn.size()), static_cast<double>(Numbers.size())));
+		Check(Mixed.empty(), "each 24 under one group's letter, the next 24 under another's", Mixed);
 		// (a raid of three groups of eighteen)
+		size_t Coarse = 0;
 		size_t Least = SIZE_MAX, Most = 0, OffSkin = 0;
-		double Farthest = 0.0, Torn = 0.0, Backward = 0.0, Area = 0.0, Took = 0.0;
+		double Farthest = 0.0, Torn = 0.0, Backward = 0.0, Area = 0.0, Took = 0.0, FarOff = 0.0, FarArea = 0.0;
 		std::map<std::string, int> Letters, Serials;
 		for (int G = 0; G < 3; ++G)
 		{
@@ -903,11 +923,18 @@ int main(int Argc, char** Argv)
 				Torn += L.Torn;
 				Backward += L.Backward;
 				Area += L.Area;
+				Ink Far;
+				AirHullOwn::Lay(H, S, W, 0, Far, FarInkBend, FarInkEdge);
+				const Laid Off = Look(Far, S);
+				Coarse = std::max(Coarse, Far.Triangles());
+				FarOff = std::max(FarOff, Off.Farthest);
+				FarArea += Off.Area;
 			}
 		}
 		Check(Letters.size() == 54 && Serials.size() == 54, "no two of a raid of 54 alike in their letters or their numbers", Said("%.0f and %.0f", static_cast<double>(Letters.size()), static_cast<double>(Serials.size())));
 		Check(OffSkin == 0 && Least > 1000 && Most < 20000, "all of it set down on her skin", Said("%.0f to %.0f triangles, %.0f off it, %.0f ms at most here", static_cast<double>(Least), static_cast<double>(Most), static_cast<double>(OffSkin), Took));
 		Check(Farthest < 0.0035, "close on her curve", Said("%.2f mm off it at most", Farthest * 1000.0));
+		Check(Coarse * 4 < Most && std::fabs(FarArea / Area - 1.0) < 0.01 && FarOff < LiftOf(1, 0), "laid coarser for her further levels, no less of it, and nowhere sunk in her", Said("%.0f triangles at most, %.2f mm off her at most, %.4f of the area", static_cast<double>(Coarse), FarOff * 1000.0, FarArea / Area));
 		Check(Torn < Area * 0.004 && Backward < Area * 0.0005, "her sheet runs through it unbroken", Said("%.3f square metres of %.1f torn, %.3f backward", Torn, Area, Backward));
 		std::string Bare;
 		for (const char* Each = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"; *Each; ++Each)
