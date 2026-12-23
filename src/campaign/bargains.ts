@@ -32,6 +32,7 @@ import { BARGAINS_STAGE } from './stage';
 import { turnToDate } from '../core/ticket';
 import { fronts } from './staff';
 import { knowsBooks } from './intel';
+import { underFog } from './staffknows';
 import { LEGIONS, legionFeeds } from './legions';
 import type { BargainBook, BargainHeld, Game, Nation } from './types';
 import smallData from '../../data/campaign/smallpowers.json';
@@ -247,15 +248,25 @@ export function biddersOf(g: Game, row: BargainRow, ctx: TradeCtx = new Map()): 
   return Object.keys(g.nations).filter((b) => whyNoBargain(g, row, b, ctx) === null);
 }
 
+/**
+ * The bids of a round that can be taken this month. The others stay in the book and off the card: a country that has
+ * fallen or made peace buys nothing, and one whose way is shut (Germany's ore in a hard winter) bids again when it opens.
+ */
+export function standing(g: Game, row: BargainRow, bids: Record<string, number>, ctx: TradeCtx = new Map()): Record<string, number> {
+  return Object.fromEntries(Object.entries(bids).filter(([b]) => whyNoBargain(g, row, b, ctx) === null));
+}
+
 // ---- What a bargain is worth, and the computer's bid -------------------------------------------------------------
 
 /** What a bargain is worth to a country a month, in production points: its goods, the production it keeps going, a base right at the floor. */
-export function worthTo(g: Game, row: BargainRow, buyer: string): number {
+export function worthTo(g: Game, row: BargainRow, buyer: string, by?: string): number {
   const B = BARGAINS.bid, goods = goodsOf(g, row);
   const amount = row.inLane?.includes(buyer) ? 0 : goods.sup + goods.oil;
   let w = keepsStores(g, buyer) ? amount * B.unit : amount * BARGAINS.asMoney;
   const out = row.output?.[buyer] ?? 0;
-  if (out > 0) w += out * Math.max(0, income(g, buyer));
+  // (The enemy under your fog, release 2: `by` is a computer country weighing what the goods are worth to a rival. Its
+  // income is in its books; without them the staff goes by what the map shows of its ground, trade.ts wealthOf.)
+  if (out > 0) w += out * Math.max(0, by && underFog(g, by) && !knowsBooks(g, buyer, by) ? wealthOf(g, buyer) : income(g, buyer));
   if (row.gives.base) w += B.floor / B.share;
   return w;
 }
@@ -267,7 +278,7 @@ export const bidMost = (g: Game, buyer: string): number => r2(BARGAINS.bid.most 
 export function computerBid(g: Game, row: BargainRow, buyer: string, rivals: string[]): number {
   const B = BARGAINS.bid;
   let w = worthTo(g, row, buyer), deny = 0;
-  for (const r of rivals) if (r !== buyer && atWar(g, r, buyer)) deny = Math.max(deny, worthTo(g, row, r));
+  for (const r of rivals) if (r !== buyer && atWar(g, r, buyer)) deny = Math.max(deny, worthTo(g, row, r, buyer));
   w += B.deny * deny;
   if (w < B.floor) return 0;
   const most = bidMost(g, buyer);
@@ -328,6 +339,8 @@ export function sellerChoice(g: Game, row: BargainRow, bids: Record<string, numb
 const money = (pp: number): string => `${Math.round(pp * BUDGET.scale)}`;
 const capOf = (g: Game, nat: string): number | undefined => { const c = g.nations[nat]?.capital ?? -1; return c >= 0 ? c : undefined; };
 const named = (row: BargainRow): boolean => !row.generic;
+/** A bargain as its seller hears of it: "your Swedish iron ore", "your airfields" (Brazil's), "the Azores". */
+const yours = (row: BargainRow): string => (row.name.startsWith('the ') ? row.name : `your ${row.name.replace(/^\S+'s /, '')}`);
 
 /** Refreshes how a bargain's goods go to its buyer this month. */
 function refresh(g: Game, row: BargainRow, h: BargainHeld, ctx: TradeCtx): void {
@@ -364,20 +377,26 @@ function setTerm(g: Game, row: BargainRow, buyer: string | null, price: number, 
 /** What the player clicks on the 3D map to open the bids: the brass letter over the seller's capital (BargainLayer.cpp's seal). */
 const letterAt = (g: Game, S: Nation): string => { const at = g.regions[S.capital]?.name; return at ? `the brass letter over ${at}` : 'the brass letter on the map'; };
 
-/** Opens a round of bids, if anybody can bid: the computer's bids go in at once; the player bids on the card this month. */
+/**
+ * Opens a round of bids, if anybody can bid: the computer's bids go in at once; the player bids on the card this month.
+ * The player's own sale waits for a first bid. A round of his that opened with none would stay open until he sold to
+ * nobody for a year, and a buyer whose way opens later could not come into it (Spain's wolfram, October 1939: Britain and
+ * France may bid and offer nothing, and Germany has no way through France until the summer).
+ */
 function openRound(g: Game, row: BargainRow, ctx: TradeCtx): void {
   const bidders = biddersOf(g, row, ctx);
   if (!bidders.length) return;
-  const h = held(g, row.id);
-  h.round = { opened: g.turn, bids: {} };
+  const h = held(g, row.id), bids: Record<string, number> = {};
   for (const b of bidders) {
     if (b === g.human) continue;
     const p = computerBid(g, row, b, bidders);
-    if (p > 0) h.round.bids[b] = p;
+    if (p > 0) bids[b] = p;
   }
+  if (row.seller === g.human && !Object.keys(bids).length) return;
+  h.round = { opened: g.turn, bids };
   const me = g.human, S = g.nations[row.seller];
   if (!me) return;
-  if (me === row.seller) headline(g, 'info', `The countries at war are bidding for your ${row.name}. Click ${letterAt(g, S)} to choose a buyer, or sell to nobody.`, me, S.capital);
+  if (me === row.seller) headline(g, 'info', `The countries at war are bidding for ${yours(row)}. Click ${letterAt(g, S)} to choose a buyer, or sell to nobody.`, me, S.capital);
   else if (bidders.includes(me)) headline(g, 'info', `${S.name} is selling ${row.name} for a year. Click ${letterAt(g, S)} to make your offer this month.`, me, S.capital);
 }
 
@@ -456,8 +475,7 @@ export function chooseSplit(g: Game, seller: string, id: string): string | null 
   const row = rowById(g, id), h = row ? book(g).rows[row.id] : undefined;
   if (!row || row.seller !== seller || !h?.round) return 'No round of bids is open for it.';
   if (row.gives.base) return 'A right to a base goes to one country: it cannot be split.';
-  const ok: Record<string, number> = {};
-  for (const [b, p] of Object.entries(h.round.bids)) if (whyNoBargain(g, row, b) === null) ok[b] = p;
+  const ok = standing(g, row, h.round.bids);
   const two = splitBids(g, row, ok);
   if (!two) return 'A sale is split only between the two sides: a bid has to stand from each.';
   const [a, b] = ok[two.axis] >= ok[two.allies] ? [two.axis, two.allies] : [two.allies, two.axis];
@@ -498,7 +516,7 @@ export function bargainsMonth(g: Game): void {
       }
       if (!stillTakes(g, row, st)) {
         const gone = st.half && stillTakesOne(g, row, st.buyer) ? st.half.buyer : st.buyer;
-        endTerm(g, row, st, `${theName(g.nations[gone], true)} can no longer take ${S.name}'s ${row.name}: the term is at an end.`);
+        endTerm(g, row, st, `${theName(g.nations[gone], true)} can no longer take ${row.name}: the term is at an end.`);
         st.until = g.turn - 1;
       }
     }
@@ -510,20 +528,28 @@ export function bargainsMonth(g: Game): void {
       if (next !== undefined && from !== undefined && next !== st.buyer && st.since < from && st.until > g.turn && (next === null || whyNoBargain(g, row, next, ctx) === null)) st.until = g.turn;
     }
     // A round opened last month closes: the computer's seller chooses; the player's waits for him, reminded once.
+    // (The player's closes by itself once nobody is left to sell to: every bid made can no longer be taken, or none was
+    // made (a save from before his sale waited for a first bid). A new round opens at once if others bid, or in the first
+    // month that anyone does.)
+    let lapsed: 'gone' | 'never' | null = null;
+    if (st.round && st.round.opened < g.turn && row.seller === g.human && !Object.keys(standing(g, row, st.round.bids, ctx)).length) {
+      lapsed = Object.keys(st.round.bids).length ? 'gone' : 'never';
+      delete st.round;
+    }
     if (st.round && st.round.opened < g.turn) {
       if (row.seller === g.human) {
         // A term that has run out ends: nothing is sold until he chooses (the design director, 03:47 UTC).
-        if (st.buyer && g.turn > st.until) endTerm(g, row, st, `Your term with ${theName(g.nations[st.buyer])} for your ${row.name} is over.`);
+        if (st.buyer && g.turn > st.until) endTerm(g, row, st, `Your term with ${theName(g.nations[st.buyer])} for ${yours(row)} is over.`);
         if (st.round.reminded === undefined) {
           st.round.reminded = g.turn;
-          const n = Object.keys(st.round.bids).length;
-          warning(g, 'Bids are waiting', `${n === 0 ? 'No bid stands' : n === 1 ? 'One bid stands' : `${n} bids stand`} for your ${row.name}. Nothing is sold until you choose a buyer, or nobody. Click ${letterAt(g, S)}.`, g.human, S.capital);
+          const n = Object.keys(standing(g, row, st.round.bids, ctx)).length;
+          warning(g, 'Bids are waiting', `${n === 0 ? 'No bid stands' : n === 1 ? 'One bid stands' : `${n} bids stand`} for ${yours(row)}. Nothing is sold until you choose a buyer, or nobody. Click ${letterAt(g, S)}.`, g.human, S.capital);
         }
         continue;
       }
-      // (A computer's seller takes only the bids that can still be taken. The player's bids stand while he waits: he is
-      // refused one that cannot be taken when he chooses it.)
-      for (const b of Object.keys(st.round.bids)) if (whyNoBargain(g, row, b, ctx) !== null) delete st.round.bids[b];
+      // (A computer's seller takes only the bids that can still be taken. The player's bids stand while he waits, and
+      // his card shows those that can be taken: bargainsView.)
+      st.round.bids = standing(g, row, st.round.bids, ctx);
       // (Split the sale: a computer's seller with the armies of both sides at its door sells half to each.)
       const halves = computerSplits(g, row, st.round.bids);
       if (halves) { setSplit(g, row, halves[0], halves[1], st.round.bids, ctx); continue; }
@@ -533,6 +559,10 @@ export function bargainsMonth(g: Game): void {
     }
     // A round opens in a term's last month, or at once when no term runs.
     if (!st.round && g.turn >= st.until) openRound(g, row, ctx);
+    if (lapsed && !st.round && !st.buyer) {
+      const peace = !Object.values(g.nations).some((n) => n.alive && n.atWar.length);
+      headline(g, 'info', `${peace ? 'The war is over: nobody' : 'Nobody'} bids for ${yours(row)}${lapsed === 'gone' || peace ? ' any more' : ' yet'}.`, row.seller, S.capital);
+    }
     // A term that has run out ends, whether a round has opened for the next or nobody can bid for one.
     if (st.buyer && g.turn > st.until) endTerm(g, row, st, `${S.name}'s term with ${theName(g.nations[st.buyer])} for ${row.name} is over${st.round ? '; a new round of bids is open' : ', and nobody bids for another'}.`);
   }
@@ -974,16 +1004,17 @@ function cargoOf(g: Game, row: BargainRow, h: BargainHeld, viewer: string | null
 /** Every bargain with a buyer or an open round, as a viewer's map shows them. */
 export function bargainsView(g: Game, viewer: string | null = g.human): BargainView[] {
   if (!bargainRules(g)) return [];
-  const out: BargainView[] = [];
+  const out: BargainView[] = [], ctx: TradeCtx = new Map();
   for (const row of rowsOf(g)) {
     const h = book(g).rows[row.id], S = g.nations[row.seller];
     if (!h || !S || (!h.buyer && !h.round) || !sells(g, row.seller)) continue;
     let lossAt = -1;
     if (h.way === 'sea' && h.lost > 0 && h.seas.length) lossAt = h.seas[Math.floor(h.seas.length / 2)];
+    const bids = h.round ? standing(g, row, h.round.bids, ctx) : {};
     const round = h.round ? {
       months: g.turn - h.round.opened + 1,
-      // (Only the bids the viewer may see: that a rival has bid at all is part of its sealed bid.)
-      bids: Object.entries(h.round.bids).filter(([nat]) => viewer && seesBid(g, viewer, row, nat)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([nat, offer]) => ({ nat, offer })),
+      // (Only the bids that can be taken, and that the viewer may see: that a rival has bid at all is part of its sealed bid.)
+      bids: Object.entries(bids).filter(([nat]) => viewer && seesBid(g, viewer, row, nat)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([nat, offer]) => ({ nat, offer })),
       mine: viewer ? h.round.bids[viewer] ?? null : null,
       steps: viewer && viewer !== row.seller ? bidSteps(g, viewer) : [],
       canBid: viewer && viewer !== row.seller ? (h.round.opened === g.turn ? whyNoBargain(g, row, viewer) : 'The bids are in: the seller is choosing.') : 'It is yours to sell.',
@@ -994,7 +1025,7 @@ export function bargainsView(g: Game, viewer: string | null = g.human): BargainV
       .map(([k, v]) => ({ nat: k.split(':')[0], left: seesPatience(g, viewer, row.seller, k.split(':')[0]) ? v : null }))
       .sort((a, b) => (a.left === null ? 1 : 0) - (b.left === null ? 1 : 0) || (a.left ?? 0) - (b.left ?? 0) || (a.nat < b.nat ? -1 : 1));
     // (Split the sale: the seller's own card says whether it can sell half to each side now.)
-    const split = viewer === row.seller && h.round && splitSaleOn(g) ? (row.gives.base ? 'A right to a base goes to one country: it cannot be split.' : splitBids(g, row, h.round.bids) ? null : 'A sale is split only between the two sides: a bid has to stand from each.') : undefined;
+    const split = viewer === row.seller && h.round && splitSaleOn(g) ? (row.gives.base ? 'A right to a base goes to one country: it cannot be split.' : splitBids(g, row, bids) ? null : 'A sale is split only between the two sides: a bid has to stand from each.') : undefined;
     out.push({
       halfBuyer: h.half?.buyer ?? null, ...(split !== undefined ? { split } : {}),
       id: row.id, seller: row.seller, sellerName: S.name, capital: S.capital, name: row.name, sign: row.sign,

@@ -585,6 +585,37 @@ namespace LandScape
 			}
 		}
 
+		/** A few bare stems standing where a hedge's shrub grew, from its foot out to most of the way to its cards' ends. */
+		static void Stems(LandField::BaseMesh& M, const Tone& Of, uint64_t S)
+		{
+			double Wide = 0.3, High = 0.3;
+			for (size_t K = 0; K + 2 < M.Cards.Positions.size(); K += 3)
+			{
+				Wide = std::max(Wide, std::hypot(static_cast<double>(M.Cards.Positions[K]), static_cast<double>(M.Cards.Positions[K + 1])));
+				High = std::max(High, static_cast<double>(M.Cards.Positions[K + 2]));
+			}
+			LandField::Mesh& N = M.Near;
+			N = LandField::Mesh();
+			for (int K = 0; K < 7; ++K)
+			{
+				const double A = 0.9 * K + Unit(Hash(S, static_cast<uint64_t>(K))), Out = Wide * (0.35 + 0.35 * Unit(Hash(S ^ 0x57, static_cast<uint64_t>(K)))), Up = High * (0.6 + 0.3 * Unit(Hash(S ^ 0x58, static_cast<uint64_t>(K))));
+				const uint32_t First = static_cast<uint32_t>(N.Points());
+				for (int C = 0; C < 4; ++C)
+				{
+					// (three sides at its foot, one point at its tip)
+					const double B = A + 2.0943951 * C, R = C < 3 ? 0.035 : 0.0;
+					N.Positions.push_back(static_cast<float>(R * std::cos(B) + (C < 3 ? 0.12 * Wide : Out) * std::cos(A)));
+					N.Positions.push_back(static_cast<float>(R * std::sin(B) + (C < 3 ? 0.12 * Wide : Out) * std::sin(A)));
+					N.Positions.push_back(static_cast<float>(C < 3 ? -0.2 : Up));
+					N.Normals.push_back(static_cast<float>(C < 3 ? std::cos(B) : std::cos(A)));
+					N.Normals.push_back(static_cast<float>(C < 3 ? std::sin(B) : std::sin(A)));
+					N.Normals.push_back(0.0f);
+					N.Colours.push_back(Byte(Of));
+				}
+				for (uint32_t C = 0; C < 3; ++C) N.Triangles.insert(N.Triangles.end(), { First + C, First + (C + 1) % 3, First + 3 });
+			}
+		}
+
 		/** A broadleaf crown bare for the winter: its leaves gone, a share of the cards and sprigs left as the twig mass
 		 * (their places kept, recoloured), the snow on its limbs' tops. Dense for a hedge's thorn, sparse for a tree. */
 		void Bare(LandField::BaseMesh& M, const Tone& TwigOf, double Keep, double CapShare, uint64_t Salt, double Brown = 0.0) const
@@ -600,6 +631,9 @@ namespace LandScape
 			const std::vector<LandField::Rgb8>& NC = M.Near.Colours;
 			const std::vector<uint32_t>& NT = M.Near.Triangles;
 			KeepTris(M.Near, [&NC, &NT](size_t T) { return !(Leafy(NC[NT[3 * T]]) && Leafy(NC[NT[3 * T + 1]]) && Leafy(NC[NT[3 * T + 2]])); });
+			// (a hedge's shrub is leaves and nothing else: with them gone it had no triangle left, and the game draws no copy
+			// of an empty mesh, twigs and all, so that a winter's hedgerow was a bare bank. Its stems.)
+			if (M.Near.Triangles.empty() && !M.Cards.Triangles.empty()) Stems(M, TwigOf, Seed ^ Salt);
 			// the leaf cards: a card in Keep left, as its twigs; the sprigs the same
 			const uint64_t S = Seed ^ Salt;
 			KeepTris(M.Cards, [S, Keep](size_t T) { return Unit(Hash(S, static_cast<uint64_t>(T / 2))) < Keep; });

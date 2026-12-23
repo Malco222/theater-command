@@ -126,6 +126,8 @@ namespace
 		Check(Pick("rain", 0.85, true, 0.0, "desert").Strength < Pick("rain", 0.85, true).Strength, "rain over the desert lighter");
 		Check(Pick("snow", 0.85, true, 0.8).Kind == WeatherFall::Kind::None, "the snow months under a 0.85 deck: the snow lies, none falls");
 		Check(Pick("snow", 0.95, false, 0.8).Kind == WeatherFall::Kind::None, "the snow months under scattered cloud: none falls");
+		Check(Pick("snow", 0.95, true, 0.0).Kind == WeatherFall::Kind::Rain, "the snow months in a country that holds no snow (Crete, Baghdad): it rains");
+		Check(Pick("snow", 0.95, true, 0.35).Kind == WeatherFall::Kind::Snow, "over thin snow: it snows");
 		const LandWeather::Weather Snow = Pick("snow", 0.95, true, 0.8);
 		Check(Snow.Kind == WeatherFall::Kind::Snow && Snow.Strength > 0.35, Said("the snow months under a 0.95 deck: snow falls (%.2f)", Snow.Strength));
 		Check(Snow.Wet == 0.0 && Snow.GroundRough < 0.0 && Snow.Sound == 0.0, "snow leaves things dry and quiet");

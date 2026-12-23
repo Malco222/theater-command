@@ -15,12 +15,14 @@
 // The same code serves the player's card and every staff, of every nation alike.
 
 import type { AirFleet, AirMission, Game } from './types';
-import { AIRWAR, assessAir, carrierOf, fighterReach, fightersInReach, forecastAir, gunsAt, km, kmTo, seenAgo, type AirAssess, type AirForecast, type KnownDefence } from './air';
+import { AIR, AIRWAR, assessAir, carrierOf, fighterReach, fightersInReach, forecastAir, gunsAt, km, kmTo, seenAgo, type AirAssess, type AirForecast, type KnownDefence } from './air';
 import { SIGHT, fogOn, sightOf } from './intel';
-import { fleetKnown } from './carriers';
+import { fleetFound, fleetKnown } from './carriers';
+import { fieldKnown, roomBuilt } from './fieldstate';
+import { STAFF_FOG, underFog } from './staffknows';
 import { damageOf } from './citydamage';
 import { characterOf } from './staff';
-import { atWar } from './game';
+import { allied, atWar } from './game';
 import { scout } from './airwar';
 
 const F = () => AIRWAR.fog;
@@ -35,6 +37,17 @@ export const raidFogShipped = (): boolean => F().on === true;
 export function setRaidFog(g: Game, on: boolean): void {
   if (on) g.flags.rfog = 1;
   else delete g.flags.rfog;
+}
+
+/**
+ * The Options switch and the release 2 ship list ('Scout before you raid'), in any month of a grand campaign. Switched on
+ * in the middle of a war, the player's side notes at once what it has in sight; every staff does as its month opens.
+ */
+export function switchRaidFog(g: Game, on: boolean): boolean {
+  if (g.flags.open !== 1) return false;
+  setRaidFog(g, on);
+  if (on) rememberSkies(g, g.human);
+  return raidFogOn(g) === on;
 }
 
 /** The raids whose target is a province: those the fog lies on. A strike at sea has its own search (carriers.ts). */
@@ -102,6 +115,14 @@ export interface SkyKnown {
    * of its holder's fighters), what the high end then counts; -1 where nothing near it was seen either.
    */
   near: number;
+  /**
+   * Where the place itself was never seen: what the side has seen of its holder anywhere, which the high end counts
+   * where it is more than `near` (a place near it seen with no fighters in reach is no proof that none reach this one).
+   * The most fighters last seen in reach of any one place the same country holds, and never less than what such a
+   * country's places hold at most as a rule (airwar.json fog.fightersUnknown: a few places seen with nobody in reach
+   * are no proof either). 0 where the place was seen, and with that key left out.
+   */
+  guess: number;
 }
 
 /** What one side knows of one province now. */
@@ -110,17 +131,33 @@ export function skyKnown(g: Game, nat: string, t: number, sight?: Uint8Array): S
   const scouted = by !== undefined && g.turn - by < F().months;
   if (!raidFogOn(g) || !fogOn(g, nat) || inSight(g, nat, t, sight)) {
     const [, fighters, groups, guns, ruin] = looked(g, nat, t);
-    return { live: true, scouted, ago: 0, fighters, groups, guns, ruin: ruin / 100, near: fighters };
+    return { live: true, scouted, ago: 0, fighters, groups, guns, ruin: ruin / 100, near: fighters, guess: 0 };
   }
   const book = g.intel?.airSeen?.[nat] ?? {};
   const s = book[t];
-  if (s && g.turn - s[0] < F().forget) return { live: false, scouted: false, ago: g.turn - s[0], fighters: s[1], groups: s[2], guns: s[3], ruin: s[4] / 100, near: s[1] };
+  if (s && g.turn - s[0] < F().forget) return { live: false, scouted: false, ago: g.turn - s[0], fighters: s[1], groups: s[2], guns: s[3], ruin: s[4] / 100, near: s[1], guess: 0 };
   // Never seen: the fighters seen in reach of the places near it may be in reach of it too. Their reach is the holder's
   // fighters' as a group based there has it (on the far side the far rows and the cover cap, as reach() reads them).
   const R = fighterReach(g, g.regions[t].ctrl, t);
   let near = -1;
   for (const [id, x] of Object.entries(book)) if (g.turn - x[0] < F().forget && x[1] > near && km(g, +id, t) <= R) near = x[1];
-  return { live: false, scouted: false, ago: -1, fighters: -1, groups: 0, guns: -1, ruin: -1, near };
+  return { live: false, scouted: false, ago: -1, fighters: -1, groups: 0, guns: -1, ruin: -1, near, guess: blindGuess(g, book, g.regions[t].ctrl) };
+}
+
+/**
+ * The fighters the high end counts at a place of this holder's that was never seen (found 23 December 2026: with
+ * nothing seen near a place, or a place near it seen with no fighters in reach, the band counted none, so Hamburg's
+ * card read "1 to 4%" lost and the raid met 19%). What the side has seen of him elsewhere stands for it: the most
+ * fighters last seen in reach of any one place he holds, and never less than the figure such a country's places hold
+ * at most as a rule (fog.fightersUnknown: one for a country with an aircraft industry of its own in the record, one
+ * for the rest), which also serves where nothing of his was seen at all.
+ */
+function blindGuess(g: Game, book: Record<number, Seen>, holder: string): number {
+  const U = F().fightersUnknown;
+  if (!U) return 0;
+  let most = AIR.production[holder] ? U.industry : U.small;
+  for (const [id, x] of Object.entries(book)) if (g.turn - x[0] < F().forget && x[1] > most && g.regions[+id]?.ctrl === holder) most = x[1];
+  return most;
 }
 
 /**
@@ -128,11 +165,16 @@ export function skyKnown(g: Game, nat: string, t: number, sight?: Uint8Array): S
  * this side has in full sight now (a carrier wing, where its fleet is identified). The low end counts those alone, and
  * the guns last seen (works stand where they are built; none where never seen, the light flak any target has). The high
  * end adds every other fighter last seen in reach of the place, all of them rising (where the place was never seen, the
- * most seen in reach of a place near it: SkyKnown.near), and the guns last seen, or the heaviest that can be built
- * where none were ever seen.
+ * most seen in reach of a place near it, SkyKnown.near, or the most seen in reach of any place its holder holds,
+ * SkyKnown.guess, whichever is more), and the guns last seen, or the heaviest that can be built where none were ever
+ * seen.
  */
 export function knownDefence(g: Game, nat: string, t: number, end: 'low' | 'high', sight?: Uint8Array): KnownDefence {
-  const S = sight ?? sightOf(g, nat);
+  return bothEnds(g, nat, t, sight ?? sightOf(g, nat))[end];
+}
+
+/** Both ends of the band for one target, from one reading of what the side knows (the two differ only in what they add to it). */
+function bothEnds(g: Game, nat: string, t: number, S: Uint8Array): Ends {
   const k = skyKnown(g, nat, t, S);
   const sure = (f: AirFleet): boolean => {
     if (f.ship === undefined) return S[f.base] === SIGHT.full;
@@ -141,10 +183,23 @@ export function knownDefence(g: Game, nat: string, t: number, end: 'low' | 'high
   };
   // The fighters known for sure in reach are counted by name, with their own distance: the rest of what was seen is extra.
   const known = fightersInReach(g, t, nat).filter(sure).reduce((s, f) => s + f.ftr, 0);
-  const extra = end === 'high' && k.near > 0 ? Math.max(0, k.near - known) : 0;
-  const aa = k.guns >= 0 ? k.guns : end === 'high' ? F().gunsUnknown : 0;
-  return { sure, extra, extraNat: g.regions[t].ctrl, aa, ruined: Math.max(0, k.ruin), seen: k.guns, ago: k.ago };
+  const at = (end: 'low' | 'high'): KnownDefence => {
+    const extra = end === 'high' ? Math.max(0, Math.max(k.near, k.guess) - known) : 0;
+    const aa = k.guns >= 0 ? k.guns : end === 'high' ? F().gunsUnknown : 0;
+    return { sure, extra, extraNat: g.regions[t].ctrl, ...(extra > 0 && k.guess > k.near ? { blind: true } : {}), aa, ruined: Math.max(0, k.ruin), seen: k.guns, ago: k.ago };
+  };
+  return { low: at('low'), high: at('high') };
 }
+interface Ends { low: KnownDefence; high: KnownDefence }
+
+/**
+ * One staff's look at one moment (the speed pass of 22 December 2026: a month's end weighed the same sight thousands
+ * of times over). Its sight, drawn once, and the two ends of the band for each target it has worked out from that
+ * sight. A staff that weighs many raids with nothing flown in between makes one and hands it to each weighing
+ * (staffWeigh), which then reads what a fresh sight would have told it. The moment anything flies, it makes another.
+ */
+export interface StaffLook { sight: Uint8Array; ends: Map<number, Ends> }
+export const staffLook = (g: Game, nat: string): StaffLook => ({ sight: sightOf(g, nat), ends: new Map() });
 
 /** A mission weighed on one side's knowledge: the forecast at both ends of the band (one and the same in sight). */
 export interface FoggedForecast {
@@ -161,8 +216,9 @@ export function weighKnown(g: Game, nat: string, fleets: AirFleet[], m: AirMissi
     const one = { a, fc: a.why ? null : forecastAir(g, a, m, t) };
     return { live: true, lo: one, hi: one };
   }
+  const E = bothEnds(g, nat, t, S!);
   const end = (e: 'low' | 'high') => {
-    const a = assessAir(g, fleets, m, t, knownDefence(g, nat, t, e, S));
+    const a = assessAir(g, fleets, m, t, E[e]);
     return { a, fc: a.why ? null : forecastAir(g, a, m, t) };
   };
   return { live: false, lo: end('low'), hi: end('high') };
@@ -186,11 +242,23 @@ export const staffReads = (g: Game, nat: string): number => F().reads[characterO
  * its sight, its own knowledge read at its own point in the band. The assessment returned is the high end's (whether
  * the mission can be flown is the same at both ends).
  */
-export function staffWeigh(g: Game, nat: string, fleets: AirFleet[], m: AirMission, t: number, sight?: Uint8Array): { a: AirAssess; fc: AirForecast | null } {
-  if (!raidFogOn(g)) { const a = assessAir(g, fleets, m, t); return { a, fc: a.why ? null : forecastAir(g, a, m, t) }; }
-  const w = weighKnown(g, nat, fleets, m, t, sight);
-  if (w.live || !w.lo.fc || !w.hi.fc) return w.hi;
-  return { a: w.hi.a, fc: bandAt(w.lo.fc, w.hi.fc, staffReads(g, nat)) };
+export function staffWeigh(g: Game, nat: string, fleets: AirFleet[], m: AirMission, t: number, by?: Uint8Array | StaffLook): { a: AirAssess; fc: AirForecast | null } {
+  const plain = (): { a: AirAssess; fc: AirForecast | null } => { const a = assessAir(g, fleets, m, t); return { a, fc: a.why ? null : forecastAir(g, a, m, t) }; };
+  if (!raidFogOn(g)) return plain();
+  // (The sight is drawn only where the fog can lie on this raid at all, and once for a staff's whole look.)
+  if (!LAND.has(m) || !g.regions[t] || !fogOn(g, nat)) return plain();
+  const look = by && !(by instanceof Uint8Array) ? by : null;
+  const S = look ? look.sight : by instanceof Uint8Array ? by : sightOf(g, nat);
+  if (S[t] === SIGHT.full) return plain();
+  let E = look?.ends.get(t);
+  if (!E) { E = bothEnds(g, nat, t, S); look?.ends.set(t, E); }
+  const end = (d: KnownDefence): { a: AirAssess; fc: AirForecast | null } => { const a = assessAir(g, fleets, m, t, d); return { a, fc: a.why ? null : forecastAir(g, a, m, t) }; };
+  // (A staff that reads the high end of the band needs the high end alone.)
+  const hi = end(E.high), at = staffReads(g, nat);
+  if (at >= 1 || !hi.fc) return hi;
+  const lo = end(E.low);
+  if (!lo.fc) return hi;
+  return { a: hi.a, fc: bandAt(lo.fc, hi.fc, at) };
 }
 
 /** True where a staff should look again before it raids a place: out of its sight, and never seen or last seen 'stale' months ago or more. */
@@ -226,6 +294,62 @@ export function staffScouts(g: Game, nat: string, mine: AirFleet[], targets: num
       break;
     }
   }
+}
+
+// ---- Where a staff reckons the enemy's aircraft to be (The enemy under your fog, staffknows.ts) --------------------
+
+/** One enemy air group as a staff reckons it: the group where it is known to be, or a field's likely load where nothing is known. */
+export type SkyReckoned = Pick<AirFleet, 'nat' | 'name' | 'base' | 'ftr' | 'bmr' | 'parent' | 'ship' | 'ashore' | 'raised'> & { how: 'seen' | 'met' | 'field' };
+
+/**
+ * The enemy's air force as a computer staff knows it, by the player's own rules: the groups on fields its side has in
+ * full sight or an agent stands at (the player's map gives him those, their number and their aircraft),
+ * and carrier wings whose fleet has been found; the groups its side met in the air in the last months, on the fields
+ * they flew from then and as strong as they went home; and every other airfield an enemy holds, which is on everyone's
+ * map with its size, at the load such a field has as a rule (stafffog.json 'air'). Null where the staff reads the true
+ * map: the switch off, the player's country, the fog lifted.
+ */
+export function skiesReckoned(g: Game, nat: string): SkyReckoned[] | null {
+  if (!underFog(g, nat)) return null;
+  const A = STAFF_FOG.air, sight = sightOf(g, nat);
+  const out: SkyReckoned[] = [];
+  // (Known by the one gate every reader of an airfield uses, fieldstate.ts fieldKnown: in full sight, or an agent there.)
+  const seenAt = (id: number): boolean => fieldKnown(g, nat, id, sight);
+  const known = new Set<number>(), fields = new Set<number>();
+  for (const f of g.airFleets) {
+    if (!atWar(g, nat, f.nat) || f.ftr + f.bmr <= 0) continue;
+    if (f.ship !== undefined) { const c = carrierOf(g, f); if (!c || fleetFound(g, c, nat) === 'none') continue; }
+    else if (!seenAt(f.base)) continue;
+    known.add(f.id);
+    out.push({ nat: f.nat, name: f.name, base: f.base, ftr: f.ftr, bmr: f.bmr, parent: f.parent, ship: f.ship, ashore: f.ashore, raised: f.raised, how: 'seen' });
+  }
+  // Those it met: the last report of each that its side was in, the newest first.
+  for (let i = g.airReports.length - 1; i >= 0 && g.airReports[i].turn > g.turn - A.met; i--) {
+    const r = g.airReports[i];
+    for (const [side, other] of [[r.att, r.def], [r.def, r.att]] as const) {
+      if (!other.some((x) => x.nat === nat || allied(g, x.nat, nat)) && !(side === r.att && (r.defNat === nat || allied(g, r.defNat, nat)))) continue;
+      for (const x of side) {
+        if (x.id === undefined || x.at || x.base === undefined || x.base < 0 || known.has(x.id) || !atWar(g, nat, x.nat)) continue;
+        known.add(x.id);
+        // (Its field has been taken since, or is in sight and it is not there: it has gone where nobody knows.)
+        if (!atWar(g, nat, g.regions[x.base].ctrl) || seenAt(x.base)) continue;
+        const ftr = Math.max(0, x.ftr - x.lostFtr), bmr = Math.max(0, x.bmr - x.lostBmr);
+        if (ftr + bmr <= 0) continue;
+        fields.add(x.base);
+        out.push({ nat: x.nat, name: '', base: x.base, ftr, bmr, how: 'met' });
+      }
+    }
+  }
+  // The rest of his airfields: their places and sizes are on the map, what stands on them is not.
+  for (const r of g.regions) {
+    if (!r.ctrl || !atWar(g, nat, r.ctrl) || fields.has(r.id) || seenAt(r.id)) continue;
+    const holds = roomBuilt(g, r.id);
+    if (holds <= 0) continue;
+    const cap = g.nations[r.ctrl]?.capital === r.id;
+    const fill = AIR.production[r.ctrl] ? (cap ? A.fill.capital : r.overseas ? A.fill.far : r.owner === r.ctrl ? A.fill.home : A.fill.held) : cap ? A.fill.small : 0;
+    if (fill > 0) out.push({ nat: r.ctrl, name: '', base: r.id, ftr: holds * fill * A.fighters, bmr: holds * fill * (1 - A.fighters), how: 'field' });
+  }
+  return out;
 }
 
 // ---- The card's words --------------------------------------------------------------------------------------------

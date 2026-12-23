@@ -114,6 +114,12 @@ public:
 	/** Army, ArmyIds: (one voice after a press) the army in hand's name as its tray names it, and its corps in the field, so that the line names whom it is true of. */
 	FMarchPlan PlanMarch(const TArray<int32>& CorpsIds, int32 RegionId, const FString& Army = FString(), const TArray<int32>& ArmyIds = TArray<int32>());
 	/**
+	 * (Release 2, tc.UI.GroupOrder) Several armies in hand and one order: whether it can go to that place (his own
+	 * ground or a friend's, never an attack), about how many months the slowest takes, and where it cannot, the rules'
+	 * reason in Line. The same question as PlanMarch's, asked of them together: nothing is ordered by asking.
+	 */
+	FMarchPlan PlanTogether(const TArray<int32>& CorpsIds, int32 RegionId);
+	/**
 	 * (Ruling 102.) The province of the army the round goes to next, by the rules' own order: those not yet visited
 	 * this round first, the nearest to From (on the map's own scale) among equals. InOutSeen is the round so far and
 	 * comes back with this one added. INDEX_NONE when every army has its orders.
@@ -123,6 +129,14 @@ public:
 	FString Stand(int32 RegionId, bool bOn);
 	/** How the army in a province stands this month, without changing it. */
 	FString Stands(int32 RegionId);
+	/**
+	 * (Release 2, tc.UI.HoldOrder) HOLD THIS LINE for the army in a province, or taking it back: the order to stand with
+	 * no month in it, kept by the rules with the saved game. Returns how much of the army there now holds ("all", "some",
+	 * "none", or empty); OutNote is the rules' sentence for the notice line, empty where nothing changed.
+	 */
+	FString Hold(int32 RegionId, bool bOn, FString& OutNote);
+	/** (Release 2, tc.UI.HoldOrder) How much of the army in a province holds its line, without changing it: read from the answer to Stands' own question. */
+	FString Holds(int32 RegionId);
 	/** (For the photographer only.) Gives a province anti-aircraft guns of a level, for a picture of the raid card's defences. */
 	void StageGuns(int32 RegionId, int32 Level);
 	/** (For the photographer only.) Cuts a province's railway, with a cause; "report" or "seen" only writes down that the player knows of a cut there. */

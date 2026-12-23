@@ -2390,6 +2390,117 @@ with the switch off and on (`Tools/land_show`). The bench window (`LandKit::Benc
 Two exposure words came with it (`LandScape::AirOf`): `desertstop` takes the desert's fields half a stop down and
 `islandstop` an island's a third, for sand that washed pale on the Mac. Both off until a before and after still.
 
+## Field notes for a new general (release 2, off until passed)
+
+Brian's guided start (27 November 2026, "add all of them": a builder to teach a new player, with a guided first battle
+and a first campaign turn). The first campaign turn is FIRST COMMAND's ten staff notes, already in the game; the field
+had none. Field notes carry the same staff note (headed STAFF NOTE, as FIRST COMMAND's) onto the general's screen of a
+live ground battle: one note at a time, 30 words at most and one deed, stamped DONE when he does it, never taking the
+controls; the brass corners frame what it names. Seven, in this order (the design director 28 November 2026: the pace
+before the first unit in hand), each when its moment comes: set out your army (only in the setup step; placing a unit or
+BEGIN THE BATTLE), look over the field (the view moved 25 m, turned 20 degrees, zoomed a fifth, or the top view), take
+your time (PAUSE or a pace of his own), take a unit in hand, give an order, what decides it (the core idea: nothing is
+scripted; men and machines, training, doctrine, the ground and his orders decide who holds the field; a unit pointed
+at), and who gives up the field (the bar and HOW NEAR TO BREAKING OFF; a minute fought). Then the closing note, once
+(CLOSE alone). LATER puts a note away for this battle; NOTES OFF for good, and says once that the Guide turns them on
+again: the staff notes are one switch, the Guide's on the campaign map and NOTES OFF in a battle; FIRST COMMAND turns
+them on too (all of them again once all were done). One tip leads into the field: on the first attack card that offers
+FIGHT IT YOURSELF, a TIP line says what it and SEND THEM IN are. Hidden while FILM has the camera.
+
+Every claim a note makes is traced to the file and line that makes it true (joins/guided-start/NOTES.md's table); a
+claim with no line comes out (supply and the air above are out of note 6 until the live battle reads them as such:
+today they reach it only inside each side's starting strength). The test reads every key a note names against
+`OnKeyDown`'s branch for his screen and fails where it does another deed, and every screen word against the screen.
+
+- `FieldNotes.h/.cpp`: the words, the notebook and the desk (which note is up from the battle's facts). Plain C++;
+  `Tools/field_notes/run.sh` plays a first battle through it with both compilers' strict flags (216 checks with the
+  whisper's and the practice card's, the shipped words among them: 30 words a note at most, each key and screen word against `LandBattleScreen.cpp`).
+- `FieldNotesStore.h/.cpp`: the switch, the words file, the player's notebook (`Saved/Campaign/field-notes.json`, kept
+  with the player, never a save), the attack card's tip, the Guide's switch (`SetOn`, `OffInBattle`, `TakeOffAsked`).
+- `LandBattleNotes.cpp`: ALandBattle's side: the desk begun when his screen first comes up, its facts each frame (after
+  `ShowGeneral`), the notebook written when a note is stamped. `OrderLive` and `PlaceLive` count his orders and units set
+  down; the screen hands it the unit under his pointer (a tag or a card).
+- `SLandBattleScreen::PaintFieldNote`: the note (the art director's first-hour look: paper, clip, head row STAFF NOTE
+  and "3 OF 7", LATER, heading, sentences, the deed line, DONE), at the left edge under a full dispatches strip (its top
+  at y 146: the strip holds `GeneralStripLines`, three), or the right edge where it would lie on a unit in hand or on
+  what it points at; never over ALL FALL BACK's question or the after card.
+- Words: `Content/Data/Battle/field-notes.json` (the design director's to rule; the UI director rules the look).
+- Switch: the ship list's row `fieldnotes` (`-TheaterFieldNotes`), ON since the December pass (unseen on a Mac when written). A run (pictures, steps, a scripted walk) keeps
+  its own notebook (`field-notes-runs.json`) with the notes off: `-TheaterFieldNotesRun` starts it as a new general with
+  them on, `-TheaterKeepFieldNotes` keeps what the last run left. Off: nothing drawn, nothing read, nothing written.
+
+### The chief of staff's whisper, the practice battle's notes (release 2, off until passed)
+
+Brian's yes, 28 November 2026 00:09Z, to the guided start's three ideas; each behind its own row (ON since the December pass, unseen on a Mac when written).
+
+- **The whisper** (`StaffWhisper.h/.cpp`, words `Content/Data/Battle/staff-whispers.json`, row `whisper`,
+  `-TheaterStaffWhisper`): one quiet line, CHIEF OF STAFF in brass before it and QUIET after it, low on the left above
+  his cards, about the first unit in his hand when there is something true to say: an order on its way and the seconds
+  till it lands (live.ts orderIn), a unit wavering (R sends it back to his edge and out of the battle: sim.ts's
+  withdraw), one hidden in cover (firing springs its ambush and gives it away, as leaving cover or an enemy close does:
+  sim.ts's reveal; never a sniper team, found only by odds), hedge cutters (X, then a hedge), smoke to lay (K), guns
+  (every unit in hand a gun or a machine gun or mortar team, never a sniper team: a click on an enemy in reach fires on
+  it; out of reach they fire on what is). Each once a battle (the wavering one once for each unit); the unit held 0.6 s
+  first; up 7 s, then 10 s quiet; never over a staff note, a question or the after card. Its words at the staff note's
+  body size (Serif 15). No key for QUIET, as LATER and NOTES OFF have none. It follows the staff notes' one switch, and
+  QUIET or NOTES OFF puts it away for the battle. `LandBattleNotes.cpp` fills its facts.
+- **The practice battle with staff notes** (row `practicenotes`, `-TheaterPracticeNotes`, only beside `fieldnotes`):
+  the front door's practice card is the way in and the one bright press, brass edged with FIGHT THE BATTLE in brass at its
+  foot (no key cap: ENTER on the front door is the campaign's, and does nothing on this page). Under it (never inside its
+  button: one press, one battle) a line: "Your staff notes come with it, one short note at a time." until a staff note has
+  ever been given (`Book::bGiven`, kept in the notebook), then "Your staff notes can start again from the first, one short
+  note at a time." with the second press, an outline, STAFF NOTES FROM THE FIRST; with the notes off and none ever given,
+  neither. It opens the battle with them again from the first note (`FieldNotes::Book::StartOver`, `FieldNotesStore::StartOver`): on, none done, the closing
+  note to come, the tips seen kept, and the campaign map's staff notes owed on (`TakeOnAsked`, the Guide's one switch, as
+  NOTES OFF owes the off).
+
+## The replay map (release 2, off until passed)
+
+Brian's yes, 28 November 2026 00:09Z. After a land battle the after card offers REPLAY MAP (key M) beside CONTINUE, and
+the whole battle plays again in 20 real seconds on a map seen from straight above, north up. The UI director's marks of
+28 November (02:16Z) are in it, below.
+
+- **The ground.** Woods, town and wet ground shaded (`LandReplay::LookOf` names which ground words): each traced round
+  its cells, straightened, its corners cut twice, a clearing its own ring (`Shape`), so an edge runs as the wood does and
+  never in the cells' steps; wet ground pale and hatched, never the enemy's slate. The scene's own hedgerows, walls and
+  lanes as thin lines and its buildings as small dark blocks (LandField's, added once the map is laid): a farm's walls
+  are broken by its own buildings, so without the blocks they read as loose strokes. The town's name and the scale on
+  pale plates over the units; north.
+- **Fieldworks** (the rules' works and bunker, dug under every dug-in block and along the front): dug square as the rules
+  dig them, DUG IN in the key where the field has any. An outline in their own shape until his side has found who is in
+  them, filled from then on (`Filled`). The rules' fog hides units and never ground ("fieldworks are known where they are
+  built", sim.ts), so the outline stands from the first frame; found is the first view in which a block he can see, an
+  enemy once found or his own come into it, has some of its ground in the work. His own side's zone, and a film's: filled
+  from the first view.
+- **The units.** Each a keylined bar of its side's ink, its frontage long and its depth thick, where the recording's view
+  had it (the rules send one a second of battle; between two, in proportion; only this battle's own blocks, a corps from
+  next door from the view it walks on). His side brass, the enemy slate (never red). An enemy his side had not yet met
+  (live.ts `known`) only its outline; the battle's last view knows every block, so the last frame shows what he knew the
+  view before. Behind each that went 60 m or more the way it went (kept every 20 m), a plain line that ends under its bar:
+  no head, for the bar is where it went. Slate ones in the bars' own slate, at full, so they never read as a track.
+- **How a unit's part ended**, each its own mark and word, the bar and its way at 45% with a thin edge, under every bar
+  still in the fight: DESTROYED (its strength 0: a cross where it stood), FLED (the rules' gone, it broke and ran off the
+  field: just inside the edge it crossed, a short stroke with an open head out past it), FELL BACK (withdrawn: R, ALL
+  FALL BACK, or the rules' own pulling back: faded only), GONE (in no later view, the recording does not say why: a cross).
+- **The key**, one vocabulary, nations and never YOURS or THE ENEMY: the brass swatch names every nation with a bar in
+  brass, the side's lead nation first ("AMERICAN, BRITISH AND CANADIAN"), the slate one the other side's, then DUG IN, the
+  ends, NOT YET FOUND last, each only where the map has one, all through the 20 seconds. An enemy nation he never found is
+  left out; where that leaves none, the other side's lead nation. The adjectives are the sides' own, and where a side has
+  more nations than one the live header's `nations` (live.ts `nationsOn`, from `ForceTicket.adj`; absent for one-nation
+  sides and in every older recording). The web page's practice armies are no nation's: YOUR ARMY and ENEMY ARMY.
+- **The 20 seconds.** A second on the first view, then the battle at an even pace, then it holds on the last. AGAIN
+  (SPACE) plays it again (an outline while it plays, lit brass once done), CLOSE (ESC, M or Enter) is back to the after card.
+
+- `LandReplay.h/.cpp`: the map from the recording (`Build`), a block's pose at a battle time, its way so far, its
+  corners, the fit onto the screen, the 20 seconds' player, the clock. Plain C++; `Tools/replay_map/run.sh` lays both
+  shipped battles' recordings and fields made by hand, plays the 20 seconds, and reads the screen's words, keys and row
+  from their files (196 checks, g++ and clang++). `tests/replay-nations-r2.test.ts` holds the header's nations.
+- `LandBattleReplay.cpp`: the map laid once the after card is up (with the scene's hedgerows, walls, lanes and
+  buildings), its 20 seconds ticked, REPLAY MAP, AGAIN and CLOSE; the log line counts the units and each end.
+- `SLandBattleScreen::PaintReplay`: the panel over the after card. The Mac walk presses REPLAY MAP after its after
+  card still and takes `12-replay-start`, `13-replay-half-way` and `14-replay-end`, then CLOSE.
+- Switch: the ship list's row `replaymap` (`-TheaterReplayMap`). Off: nothing laid, nothing drawn.
+
 ## Packaging
 
 Stage `Content/Data` (LandBattles, Battle, Sound) and `Content/Models` (Soldiers, Battle) with the game, as

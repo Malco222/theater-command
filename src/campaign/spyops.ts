@@ -20,13 +20,14 @@
 
 import data from '../../data/campaign/spyops.json';
 import { Rng, hashString } from '../core/rng';
-import type { Agent, DummyArmy, FoeAgent, Game, HeldAgent, HeldFoe, Region } from './types';
+import { KIND, type Agent, type DummyArmy, type FoeAgent, type Game, type HeldAgent, type HeldFoe, type Region } from './types';
 import { allied, atWar, headline, placeName, theName } from './game';
 import { inOrAt } from './towns';
 import { BUDGET } from './economy';
 import { atkPower } from './ai';
 import { columnsOn } from './columns';
-import { INTEL, abroad, agentById, agentsOf, atWork, homeBase, intelRules, mostAgents, note } from './intel';
+import { INTEL, SIGHT, abroad, agentById, agentsOf, atWork, homeBase, intelRules, mostAgents, note } from './intel';
+import { countWorth, staffEye } from './staffknows';
 import { dropReach } from './spycraft';
 import { armedAgainst, staffOffers, staffSpares } from './spystaff';
 import { checksBar, checksBitten, checksHelp } from './staffchecks';
@@ -125,15 +126,21 @@ function typicalCorps(g: Game, nat: string): number {
  * What the computer's staff of this country believes stands in each province of the player's where a dummy army of his
  * stands, in its own measure of attack power: the dummy armies of countries at war with it on ground they still hold.
  * Empty for the player's own country, and with the switch off. Read by ai.ts defend.
+ *
+ * (The enemy under your fog, release 2, staffknows.ts.) Under the fog a dummy army is believed only where the staff's
+ * side can see the province, as the enemy's own is shown to the player by his forward posts; and it is taken for so
+ * many corps of the staff's own guess (staffknows.ts countWorth), not for his army's true average.
  */
 export function phantoms(g: Game, viewer: string): Map<number, number> {
   const out = new Map<number, number>();
-  if (!dummyOn(g) || viewer === g.human) return out;
+  if (!dummyOn(g) || viewer === g.human || !g.intel.dummies?.length) return out;
+  const eye = staffEye(g, viewer, 'cautious');
   for (const d of g.intel.dummies ?? []) {
     if (d.until < g.turn || !atWar(g, viewer, d.nat)) continue;
     const c = g.regions[d.reg]?.ctrl;
     if (c !== d.nat && !allied(g, c, d.nat)) continue;
-    const p = D.corps * typicalCorps(g, d.nat);
+    if (eye && eye.sight[d.reg] === SIGHT.none) continue;
+    const p = eye ? countWorth(g, eye, d.nat, D.corps) * KIND.inf.atk : D.corps * typicalCorps(g, d.nat);
     if (p > 0) out.set(d.reg, (out.get(d.reg) ?? 0) + p);
   }
   return out;
@@ -162,9 +169,11 @@ function dummyMonth(g: Game, nat: string): void {
     if (draw(g, g.turn, 'blown', d.id) < (eyes ? D.watcher : D.blown)) {
       list.splice(list.indexOf(d), 1);
       // (The enemy checks your dummy armies, release 2, staffchecks.ts: once bitten. '' with its switch off.)
-      const text = `The enemy has seen through the dummy army ${inOrAt(r)}${eyes ? ': one of its agents watches that ground' : ''}. The rubber tanks are packed away.${checksBitten(g, d.reg)}`;
+      const bitten = checksBitten(g, d.reg);
+      const text = `The enemy has seen through the dummy army ${inOrAt(r)}${eyes ? ': one of its agents watches that ground' : ''}. The rubber tanks are packed away.${bitten}`;
       note(g, { name: '', nat }, d.reg, 'dummy', text, false);
-      headline(g, 'info', text, nat, d.reg);
+      // (With that rule working the line has a title of its own, as its own checks' line has: the month's card carries it.)
+      headline(g, 'info', text, nat, d.reg, bitten ? { head: `Your dummy army ${inOrAt(r)} is seen through` } : undefined);
     }
   }
 }
@@ -341,7 +350,7 @@ function prisonMonth(g: Game, nat: string): void {
       }
       if (draw(g, g.turn, 'shot', h.agent.id) < S.shot) {
         list.splice(list.indexOf(h), 1);
-        const text = `Agent ${h.agent.name}, caught ${inOrAt(r)}, has been shot by the ${by.adj}.`;
+        const text = `Agent ${h.agent.name}, caught ${inOrAt(r)}, has been shot by the ${by.adj} authorities.`;
         note(g, h.agent, h.at, 'shot', text, false);
         headline(g, 'event', text, nat, h.at);
       }

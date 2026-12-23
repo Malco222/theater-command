@@ -193,6 +193,8 @@ public:
 	bool GetAgentSpot(int32 Index, FVector2D& OutSpot) const;
 	/** The agent in hand: where the foot of his base is just now, and how tall he stands. False with none in hand, or from so high that he is a sign. */
 	bool GetAgentInHandStand(FVector& OutFoot, double& OutHigh) const;
+	/** (Release 2, the guided start: the staff note on agents) The same of any agent of his, in hand or not. */
+	bool GetAgentStandOf(int32 AgentId, FVector& OutFoot, double& OutHigh) const;
 	/**
 	 * (Release 2; Brian, 8 December 2026: "i want a country icon over a spy so you can see them better and know which
 	 * country they are from".) Where each agent's flag hangs over the table: over the crown of his hat from where he plays,
@@ -240,6 +242,7 @@ public:
 	void FindSharedEdges();
 	/** The time of year, from the month of the war (1 is September 1939): snow lies over the north and the high ground in winter. */
 	void SetSeason(int32 Turn);
+	bool IsSeasonDue(int32 Turn) const; // whether SetSeason has another month of the year to lay than the one that lies
 	/** The chief town of each province with what it pays, from the rules: the labels are written again to say so. */
 	void SetTowns(const TArray<FTownInfo>& InTowns);
 	bool HasTowns() const { return Towns.Num() > 0; }
@@ -612,8 +615,8 @@ public:
 	void ShowWrecked(const TArray<int32>& FromRules);
 	/** Provinces with factories and nothing on order: their chimneys stand cold, the town's own and those of works built since. */
 	void ShowIdle(const TArray<int32>& FromRules);
-	/** Works going up from the arsenal: pairs, the region and what. A builder's yard in scaffolding stands there meanwhile. Call it before ShowBuildings. */
-	void ShowWorksGoing(const TArray<int32>& FromRules);
+	/** Works going up from the arsenal: pairs, the region and what. A builder's yard in scaffolding stands there meanwhile. Call it before ShowBuildings. With bStandAgain false the works are not stood again here: ShowBuildings, called next, does it. */
+	void ShowWorksGoing(const TArray<int32>& FromRules, bool bStandAgain = true);
 	/**
 	 * The drawn front line (release 1): the wars as pairs of tags, and whom the player leads. A crayon line is laid
 	 * along every frontier between the holdings of two countries at war: bold, with barbs toward the enemy, where
@@ -630,6 +633,8 @@ public:
 	 * its nation's colours. The groups themselves are seen by clicking the airfield.
 	 */
 	void ShowAirfieldSigns(const TArray<FViewAirfield>& Fields);
+	/** Which airfields are in use, for how they are built: ShowAirfieldSigns asks it, and called before ShowBuildings with bStandAgain false it saves building them twice. */
+	void UseAirfields(const TArray<FViewAirfield>& Fields, bool bStandAgain = true);
 	/** Where an airfield stands in the world, for its badge on the screen; false if the province has none on the table. */
 	bool GetAirfieldWorld(int32 RegionId, FVector& OutWorld) const;
 	/**
@@ -1692,6 +1697,25 @@ private:
 	bool bRiverInksKept[2] = { false, false };
 	bool bRiverInksFor = false;
 	bool RecolourRivers();
+	/**
+	 * (Speed: tc.Speed.MonthQuick.) Every cross-section of the rivers' ribbons as it was laid: where it is, its paints
+	 * before any ice, how wholly it is frozen, and where its five points are in its section. With these TurnRivers lays a
+	 * new month's ice on the ribbons as they lie, the same paints as if they were laid again. False if it cannot.
+	 */
+	struct FRiverCut
+	{
+		FVector2D At = FVector2D::ZeroVector;
+		FLinearColor Midstream = FLinearColor::Black, Bank = FLinearColor::Black, EdgeLeft = FLinearColor::Black, EdgeRight = FLinearColor::Black;
+		float Brown = 0.0f; // how wholly it is a brown river of the jungle
+		float Frozen = 0.0f;
+		int32 Section = 0, First = 0;
+	};
+	TArray<FRiverCut> RiverCuts;
+	/** How wholly a river is frozen at a place, the winter being so hard: it freezes in the depth of winter, where the snow lies. */
+	static float RiverFrozen(const FVector2D& At, float Hard);
+	/** The paints of a cross-section's five points before the haze: the margin on the left, the bank, the midstream, the bank, the margin on the right. */
+	static void RiverCutInks(const FRiverCut& Cut, FColor (&Inks)[5]);
+	bool TurnRivers();
 	/**
 	 * How deep the snow lies at a place on the map (0 to 1) when the winter is this hard. (The front door's mends: on
 	 * the whole world east of the Urals, SouthHard is how hard the winter is south of the equator, which lays the

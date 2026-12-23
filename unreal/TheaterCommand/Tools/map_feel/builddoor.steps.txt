@@ -20,13 +20,20 @@ key	space
 # 003: the key 1: THE HOME FRONT board, 1380 by 888, whole on the window. Must show: the head "THE HOME FRONT · SWEDEN ·
 # SEPTEMBER 1939", its headline, and at its head TRADE AGREEMENTS (where offered), ALL FORCES and CLOSE; the four tiles;
 # the staff strip; "Build in your towns, richest first" on the left with each town's BUILD; "Raise corps, wings and ships"
-# on the right: ORDER AGAIN, then (in cream, over THE ARMY) "Tanks need the technology Tank arm and a town with 2 factories. ..." (both hold for Sweden) and the aircraft
-# line in the rules' own words where both wings are locked; each card with "Forms in Stockholm." (or the town the rules
-# pick) under its name and price; corps it can order with x1 x2 x3 under them, x1 lit; "On order" at the foot
+# on the right: no ORDER AGAIN box while nothing has been raised (it stands there, lit, once there is something to repeat),
+# then (in cream, over THE ARMY) "Tanks need the technology Tank arm and a town with 2 factories. ..." (both hold for Sweden) and the aircraft
+# line in the rules' own words where both wings are locked; a card that can be ordered with "Forms in Stockholm." (or the
+# town the rules pick) under its name and price and x1 x2 x3 under that, x1 lit; a card that cannot be ordered slim, two
+# lines: its name and price greyed with the quiet RAISE or a short GO button (OPEN RESEARCH) beside them, and under them
+# over the card's whole width what is missing (the infantry corps: "Short by 2,647: about 3 months of saving.", on one line). For Sweden in
+# September 1939 the four army cards and THE ARMY's head stand whole in the list without scrolling (the Mac's pictures
+# of 22 December showed two and the head of a third); "On order" at the foot
 key	1
-# 004: the locked armoured card brought into view. Must show: its name and price greyed, "Forms in ..." only if the rules
-# name a town, the arsenal's note in italics, then the plain line "Needs a town with 2 factories. Your best, <town>, has 1."
-# and under it the GO button "BUILD A FACTORY WORKS IN <TOWN> · 8 MONTHS" (none where no town takes a works)
+# 004: the locked armoured card brought into view. Must show: its name and price greyed with the quiet RAISE beside them,
+# then over the card's whole width the plain line "Needs a town with 2 factories. Your best, <town>, has 1." and under it
+# the GO button "BUILD A FACTORY WORKS IN <TOWN> · 8 MONTHS" (none where no town takes a works; where the card is held by
+# its technology the line says so and OPEN RESEARCH stands beside the name, and "scroll-to" finds nothing and says so).
+# Where it would form is in the card's tip, not on its face
 scroll-to	FACTORY WORKS IN
 # 005: GO pressed: the board put away, <town>'s BUILD board open beside its panel (or low along the foot, one panel at a
 # time), the factory works card in a brass frame

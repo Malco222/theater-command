@@ -1,0 +1,201 @@
+{
+ "what": "A torpedo's column against a ship's side (release 2, behind -TheaterSeaTorpedoColumn, off as made; the fleet action's, and the air scene's at Pearl Harbor and Midway). Laid over battle-fx.json for that battle alone (FBattleEffects::LayOver): one row of its own name, sizes.sea_torpedo, passed only when the switch is on.",
+ "sizes": {
+  "sea_torpedo": {
+   "_what": "a torpedo against a ship's side (the fleet action's and the air scene's: AAirStage::SetColumnRows): a burst of oily water 46 to 60 m, higher than her funnels; its foot dark and oily (water, smoke and fuel oil) and narrower than its white broken head, which leans over her (inboard: the scene passes the way to her), its crown still climbing through the two or three seconds it stands; then it falls in streaks, white water pours off her deck edge (deck_pour [streaks, metres, pieces]: that many down her side from that height) and her side stands in white wash (base_sheet [pieces, height]); back on the sea by nine to eleven; foam for about twenty seconds and a torn bank of mist down the wind. inboard_clear: its low water is kept on the sea side of her plating, 3 m from the hit, and spread along her instead; only its head and curtain go over her deck. The other keys as fx-sea-splashes.json tells them (_sea_rows).",
+   "scale": 5.2,
+   "crown_m": [
+    46.0,
+    60.0
+   ],
+   "spout_m": [
+    46.0,
+    60.0
+   ],
+   "crater_m": 0.0,
+   "linger_s": [
+    60,
+    120
+   ],
+   "shake_within_m": 200,
+   "cue_size": "bomb",
+   "lens_near_m": 30.0,
+   "spout": {
+    "colour": [
+     255,
+     255,
+     255
+    ],
+    "rise_s": 0.9,
+    "hang_s": [
+     2.0,
+     3.0
+    ],
+    "curtain_s": [
+     3.2,
+     4.2
+    ],
+    "wide": 0.165,
+    "crown_wide": 0.355,
+    "piece_max_m": 2.5,
+    "body": 80,
+    "fingers": [
+     12,
+     14
+    ],
+    "finger_lean_deg": [
+     4,
+     22
+    ],
+    "finger_reach": [
+     0.7,
+     0.94
+    ],
+    "streamers": [
+     0,
+     1
+    ],
+    "streamer_pieces": 3,
+    "streamer_out": [
+     0.24,
+     0.4
+    ],
+    "streamer_thick": 2.2,
+    "side_spray": 2,
+    "foot": 24,
+    "surge": 22,
+    "foam": 16,
+    "foam_reach": 0.5,
+    "foam_alpha": 0.65,
+    "foam_s": [
+     18,
+     24
+    ],
+    "mist": 3,
+    "mist_alpha": [
+     0.18,
+     0.26
+    ],
+    "mist_s": [
+     12,
+     18
+    ],
+    "mist_keep": 0.25,
+    "mist_r": [
+     0.075,
+     0.095
+    ],
+    "mist_up": [
+     0.05,
+     0.16
+    ],
+    "mist_stretch": [
+     4.0,
+     5.5
+    ],
+    "base_to": 0.5,
+    "base_colour": [
+     50,
+     52,
+     48
+    ],
+    "foot_white": 0.0,
+    "foot_keep": 0.0,
+    "inboard": 0.8,
+    "halve_past": 1800,
+    "quarter_past": 2300,
+    "busy_quarter": 0.45,
+    "side_shade_steep": 4.0,
+    "far_px": 70,
+    "far_foot": 0.15,
+    "hang_spray": 0.14,
+    "hang_droop_deg": [
+     8.0,
+     15.0
+    ],
+    "hang_rise": 0.05,
+    "spray_keep": 0.6,
+    "mist_hold": 0.4,
+    "mist_sink": 0.3,
+    "mist_rest": 1.0,
+    "mist_lumps": 5,
+    "mist_lumps_px": 30,
+    "surge_streak": 1.0,
+    "foam_keep": 0.5,
+    "curtain_hold": 0.4,
+    "foot_break_s": [
+     1.2,
+     2.6
+    ],
+    "full_px": 300,
+    "far_least": 0.2,
+    "far_over": 1.15,
+    "side_shade": 1.0,
+    "shadow": [
+     86,
+     94,
+     104
+    ],
+    "busy_coarse_max": 1.3,
+    "curtain_true": 1,
+    "curtain_streak": [
+     2.5,
+     0.45
+    ],
+    "curtain_spread": 1.2,
+    "finger_fade": [
+     0.12,
+     0.3
+    ],
+    "body_low": 1.45,
+    "dark_soft": 14,
+    "near_piece_px": 60,
+    "near_busy_pieces": 2,
+    "curtain_near": [
+     0.0,
+     0.8,
+     100
+    ],
+    "crown_haze": [
+     5,
+     0.32,
+     0.085
+    ],
+    "crown_rain": 20,
+    "hang_skirt": 22,
+    "fall_surge": 9,
+    "ghost": [
+     8,
+     0.4
+    ],
+    "mist_lead": -0.05,
+    "mist_trail": 0.7,
+    "mist_shade": 0.5,
+    "mist_rough": 0.9,
+    "mist_crest": 4,
+    "mist_near_alpha": 0.05,
+    "far_shade": [
+     200,
+     0.75
+    ],
+    "busy_full_past": 2000,
+    "jet_stretch": [
+     1.6,
+     2.4
+    ],
+    "crown_mid": 0.9,
+    "base_sheet": [
+     14,
+     0.32
+    ],
+    "inboard_clear": 0.85,
+    "deck_pour": [
+     6,
+     9,
+     4
+    ],
+    "hang_skirt_from": 0.9
+   }
+  }
+ }
+}

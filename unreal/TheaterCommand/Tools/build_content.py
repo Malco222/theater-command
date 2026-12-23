@@ -2925,7 +2925,29 @@ def build_land_surface():
     finish(m)
 
 
-def build_land_leaves():
+def not_edge_on(m, cut, x, y):
+    """A card's cut-out (cut) let go as the card turns edge on to the eye: times 0 where its face is under 0.14 off the
+    way to the eye (a cosine), whole from 0.39. Its shadow is cast by the cut-out alone. The painter's picture does the
+    same (land_field_picture.cpp, Fill)."""
+    where = node(m, unreal.MaterialExpressionWorldPosition, x, y)
+    where.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
+    face = node(m, unreal.MaterialExpressionCrossProduct, x + 300, y)
+    connect(one_in(m, unreal.MaterialExpressionDDX, where, x + 150, y), "", face, "A")
+    connect(one_in(m, unreal.MaterialExpressionDDY, where, x + 150, y + 100), "", face, "B")
+    # (the cross of two slopes is short, a pixel's ground across: made longer before it is made one, or it is nothing)
+    face = one_in(m, unreal.MaterialExpressionNormalize, times(m, face, 1000.0, x + 400, y), x + 500, y)
+    toward = node(m, unreal.MaterialExpressionDotProduct, x + 650, y)
+    connect(face, "", toward, "A")
+    connect(node(m, unreal.MaterialExpressionCameraVectorWS, x + 500, y + 150), "", toward, "B")
+    seen = times(m, plus(m, one_in(m, unreal.MaterialExpressionAbs, toward, x + 800, y), -0.14, x + 900, y), 4.0, x + 1000, y)
+    kept = times(m, cut, one_in(m, unreal.MaterialExpressionSaturate, seen, x + 1100, y), x + 1200, y)
+    cast = node(m, unreal.MaterialExpressionShadowReplace, x + 1350, y)
+    connect(kept, "", cast, "Default")
+    connect(cut, "", cast, "Shadow")
+    return cast
+
+
+def build_land_leaves(name="M_LandLeaves", picture="T_LandLeaves", edges=False):
     """THE HEDGES' AND THE TREES' LEAVES (release 2; Brian, 22 November: "i want the grass and bushes and plants to
     look more realistic"). The ground battle's shrubs and trees carry their leaves on flat cards (LandField's LeafCard),
     each a spray of the leaves' picture (T_LandLeaves, Tools/land_look/make_leaf_textures.py): its twigs and leaves cut
@@ -2933,14 +2955,19 @@ def build_land_leaves():
     vertex colour is its paint (sRGB, made linear, as M_MapSurface's), the picture's colour a number about it (0.5 as
     painted: each leaf a little lighter or darker, a pale midrib, the twigs dark). Lit as foliage: what the sun shines
     through from behind glows a little, yellow-green ("Through", "ThroughStrength"). Instanced, as the shrubs and trees
-    are. Without it (build_content.py not run since it came) the game draws the old solid sprigs instead, said once."""
-    m = new_material("M_LandLeaves")
+    are. Without it (build_content.py not run since it came) the game draws the old solid sprigs instead, said once.
+    name, picture (M_LandBoughs, T_LandBoughs; Brian, 22 December: "the trees look blocky"): the same for the trees grown
+    leaf by leaf (LandTree, the trial "leaftrees"), whose cards carry whole branch ends and boughs at every distance
+    (Tools/land_look/make_bough_textures.py). edges: such a big card seen nearly edge on is a sliver of smeared leaves,
+    so it is thinned away as it turns: whole from 23 degrees off its edge, gone under 15. By the card's own face, from
+    the slope of the ground it covers in the picture, as its normals are bent round to the crown's. Its shadow keeps it."""
+    m = new_material(name)
     m.set_editor_property("used_with_instanced_static_meshes", True)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
     m.set_editor_property("two_sided", True)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     m.set_editor_property("opacity_mask_clip_value", 0.5)
-    leaves_picture = land_texture("T_LandLeaves", cut_out=True)
+    leaves_picture = land_texture(picture, cut_out=True)
     colour = node(m, unreal.MaterialExpressionVertexColor, -900, 0)
     to_linear = node(m, unreal.MaterialExpressionPower, -700, 0, const_exponent=2.2)
     connect(colour, "", to_linear, "Base")
@@ -2951,13 +2978,15 @@ def build_land_leaves():
     through = times(m, times(m, painted, vector(m, "Through", (0.9, 1.0, 0.45, 1.0), -350, 300), -200, 250),
                     scalar(m, "ThroughStrength", 0.6, -350, 400), -50, 300)
     to_property(through, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
-    to_property((leaves, "A") if False else node_from(m, unreal.MaterialExpressionComponentMask, (leaves, "A"), -500, 500, r=True, g=False, b=False, a=False),
-                "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    cut = node_from(m, unreal.MaterialExpressionComponentMask, (leaves, "A"), -500, 500, r=True, g=False, b=False, a=False)
+    if edges:
+        cut = windy(name + "'s cards seen edge on", lambda: not_edge_on(m, cut, -1500, 700)) or cut
+    to_property(cut, "", unreal.MaterialProperty.MP_OPACITY_MASK)
     to_property(scalar(m, "Roughness", 0.75, -200, 600), "", unreal.MaterialProperty.MP_ROUGHNESS)
     to_property(scalar(m, "Specular", 0.3, -200, 700), "", unreal.MaterialProperty.MP_SPECULAR)
     # (the wind: the tree or the shrub bends as its wood does, M_LandBlades with the same numbers, and each card
     # flutters besides; nothing unless C++ says. Brian, 23 November: grass, trees and sky "more visually realistic")
-    sway = windy("M_LandLeaves", lambda: wind_sway(m, -1800, 1000, leaves=True))
+    sway = windy(name, lambda: wind_sway(m, -1800, 1000, leaves=True))
     if sway is not None:
         to_property(sway, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
     finish(m)
@@ -3420,6 +3449,259 @@ def build_land_men_worn_or_tell(name, crowd):
             unreal.log_error(f"Theater Command: and the half-built {name} could not be removed:\n" + traceback.format_exc())
 
 
+def _battle_text(name):
+    """A file of Source/TheaterCommand/Battle as it stands."""
+    import os
+    places = []
+    try:
+        places.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Source", "TheaterCommand", "Battle", name))
+    except NameError:  # (run where the script's own path is not given)
+        pass
+    places.append(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Source", "TheaterCommand", "Battle", name))
+    for path in places:
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                return f.read()
+    raise RuntimeError(f"Battle/{name} was not found at " + " or ".join(places))
+
+
+def _cloth_chip_text():
+    """Battle/LandClothChip.inl as it stands: what bends and colours the men dressed in cloth, which the cloud test also
+    compiles as C++ (Tools/land_show/land_cloth_test.cpp)."""
+    return _battle_text("LandClothChip.inl")
+
+
+def _cloth_bones_wide():
+    """The texels of a dressed man's one pose in his line of bones: three a bone (LandClothPack::BonesWide)."""
+    import re
+    return 3 * int(re.search(r"constexpr int MostBones = (\d+);", _battle_text("LandClothPack.h")).group(1))
+
+
+MEN_TEXTURES = "/Game/Campaign/Textures/Men"
+
+
+def men_textures():
+    """The dressed men's pictures (Content/Models/Soldiers/Cloth/T_Cloth_*.png, made by Tools/battle_units/cloth_men):
+    for each army and size its relief (T_Cloth_<ARMY>_<size>_N: the lean in red and green, how much weave shows in blue,
+    how open the place is in alpha) and its wear (_M: the tone, where the sun fades it, where dirt gathers, how rough it
+    is), and the weave that repeats over them all. Plain numbers, kept as BC7, always whole (never streamed: some 15 MB an
+    army on the field). Returns the weave, one relief and one wear, as stand-ins in the ink."""
+    import glob
+    import os
+    folder = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Content", "Models", "Soldiers", "Cloth")
+    sources = sorted(glob.glob(os.path.join(folder, "T_Cloth_*.png")))
+    tasks = []
+    for source in sources:
+        task = unreal.AssetImportTask()
+        task.set_editor_property("filename", source)
+        task.set_editor_property("destination_path", MEN_TEXTURES)
+        task.set_editor_property("destination_name", os.path.splitext(os.path.basename(source))[0])
+        task.set_editor_property("automated", True)
+        task.set_editor_property("replace_existing", True)
+        task.set_editor_property("save", False)
+        tasks.append(task)
+    asset_tools.import_asset_tasks(tasks)
+    found = {}
+    for source in sources:
+        name = os.path.splitext(os.path.basename(source))[0]
+        texture = unreal.load_asset(f"{MEN_TEXTURES}/{name}")
+        if texture is None:
+            raise RuntimeError(f"{MEN_TEXTURES}/{name} was not imported")
+        texture.set_editor_property("srgb", False)
+        texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+        texture.set_editor_property("never_stream", True)
+        eal.save_asset(texture.get_path_name(), only_if_is_dirty=False)
+        found[name] = texture
+        unreal.log(f"Theater Command: wrote {texture.get_path_name()}")
+    relief = next((t for n, t in found.items() if n.endswith("_N")), None)
+    wear = next((t for n, t in found.items() if n.endswith("_M")), None)
+    if "T_Cloth_Weave" not in found or relief is None or wear is None:
+        raise RuntimeError(f"no dressed men's pictures in {folder}")
+    return found["T_Cloth_Weave"], relief, wear
+
+
+def custom(m, x, y, title, code, inputs, outputs, kind=None):
+    """A Custom node: its text, its inputs by name (each wired from a node or a (node, output) pair), and what it hands
+    back besides its own value, each a (name, type)."""
+    O = unreal.CustomMaterialOutputType
+    n = node(m, unreal.MaterialExpressionCustom, x, y)
+    n.set_editor_property("description", title)
+    n.set_editor_property("output_type", kind or O.CMOT_FLOAT3)
+    n.set_editor_property("code", code)
+    pins = []
+    for name in inputs:
+        each = unreal.CustomInput()
+        each.set_editor_property("input_name", name)
+        pins.append(each)
+    n.set_editor_property("inputs", pins)
+    more = []
+    for name, of in outputs:
+        each = unreal.CustomOutput()
+        each.set_editor_property("output_name", name)
+        each.set_editor_property("output_type", of)
+        more.append(each)
+    n.set_editor_property("additional_outputs", more)
+    for name, source in inputs.items():
+        connect(*(source if isinstance(source, tuple) else (source, "")), n, name)
+    return n
+
+
+def build_land_cloth(name="M_LandCloth", far=False):
+    """THE MEN DRESSED IN REAL CLOTH, EACH HIS OWN PERSON (release 2, the row "clothmen"; Brian, 22 December 2026: "the
+    soldier graphics dont look good", "i want each person to feel like their own person"; Battle/LandCloth.h).
+
+    Every man is an instance of his army's one mesh at rest. The mesh gives each point its two bones (the second texture
+    coordinate), the second's share and its piece of kit (the third), its colour and, in the alpha, whether it is cloth or
+    skin. The instance's eight numbers: 0 his line in "Bones" twice over and which half he goes to, 1 and 2 how far he has
+    gone there, now and a frame before (for the anti-aliasing), 3 the kit he has on, 4 and 5 how faded and how soiled he
+    is, 6 and 7 the tone of his cloth and of his face. The first Custom node runs Battle/LandClothChip.inl where the points
+    are placed: it reads his bones, bends the point, drops the kit he has not got and works out the point's own colour.
+    The second runs it for each pixel: the relief of the cloth and its weave on the facing, the fading, the dirt and the
+    shine from his army's pictures ("ClothRelief", "ClothWear"), the field's "Soil", its "Rain" and "Snow".
+
+    far (M_LandClothFar): no pictures; the wear is the mesh's own, a point at a time (its first and fourth texture
+    coordinates), and one bone a point does."""
+    O = unreal.CustomMaterialOutputType
+    m = new_material(name)
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    m.set_editor_property("tangent_space_normal", False)  # (his facing is given in the world)
+    chip, wide = _cloth_chip_text(), _cloth_bones_wide()
+    colour = node(m, unreal.MaterialExpressionVertexColor, -3400, 0)
+    own = [node(m, unreal.MaterialExpressionPerInstanceCustomData, -3400, 200 + 90 * k, data_index=k) for k in range(8)]
+    bones = node(m, unreal.MaterialExpressionTextureObjectParameter, -3400, 1000, parameter_name="Bones", texture=stand_in(True), sampler_type=sampler_for(stand_in(True)))
+    soil = vector(m, "Soil", (0.165, 0.125, 0.075, 1.0), -3400, 1500)
+    rain, snow = scalar(m, "Rain", 0.0, -3400, 1650), scalar(m, "Snow", 0.0, -3400, 1750)
+    units = scalar(m, "UnitsPerMetre", 100.0, -3400, 1850)
+
+    pins = {"LcAt": node(m, unreal.MaterialExpressionPreSkinnedPosition, -3400, -400), "LcFacing": node(m, unreal.MaterialExpressionPreSkinnedNormal, -3400, -300),
+            "LcMesh": colour, "LcKind": (colour, "A"), "LcRides": node(m, unreal.MaterialExpressionTextureCoordinate, -3400, 1100, coordinate_index=1),
+            "LcShare": node(m, unreal.MaterialExpressionTextureCoordinate, -3400, 1200, coordinate_index=2), "LcBones": bones, "LcUnits": units}
+    for k, pin in enumerate(("LcLine", "LcGone", "LcWas", "LcKit", "LcBleach", "LcDirt", "LcTone", "LcSkin")):
+        pins[pin] = own[k]
+    if far:
+        pins["LcWearA"] = node(m, unreal.MaterialExpressionTextureCoordinate, -3400, 1300, coordinate_index=0)
+        pins["LcWearB"] = node(m, unreal.MaterialExpressionTextureCoordinate, -3400, 1400, coordinate_index=3)
+        pins["LcSoil"], pins["LcRain"], pins["LcSnow"] = soil, rain, snow
+
+    def bone(half, which):
+        return "float4 " + ", ".join(f"Lc{half}{which}{r} = LcBones.Load(int3(Lc{half} + Lc{which} + {r}, LcRow, 0))" for r in range(3)) + ";\n"
+
+    second = "" if far else bone("From", "B") + bone("To", "B")
+    b, share = ("A", "0.0f") if far else ("B", "LcShare.x")
+    frames = lambda gone: ", ".join(f"Cloth.Row(LcFromA{r}, LcFrom{b}{r}, LcToA{r}, LcTo{b}{r}, {share}, {gone})" for r in range(3))
+    text = chip + f"""
+// (the glue: one point of one man)
+FLandCloth Cloth;
+Cloth.Pad = 0.0f;
+int LcWhole = (int)(LcLine + 0.5f);
+int LcRow = LcWhole / 2;
+int LcTo = (LcWhole - LcRow * 2) * {wide};
+int LcFrom = {wide} - LcTo;
+int LcA = (int)(LcRides.x + 0.5f) * 3;
+int LcB = (int)(LcRides.y + 0.5f) * 3;
+float3 LcRest = LcAt / LcUnits;
+{bone("From", "A")}{bone("To", "A")}{second}FLandClothBent LcNow = Cloth.Bend(LcRest, LcFacing, {frames("LcGone")});
+FLandClothBent LcThen = Cloth.Bend(LcRest, LcFacing, {frames("LcWas")});
+if (Cloth.Worn(LcShare.y, LcKit) < 0.5f)
+{{
+	LcNow.At = float3(0.0f, 0.0f, 1.0f);
+	LcThen.At = LcNow.At;
+}}
+ClothThen = LcThen.At * LcUnits - LcAt;
+ClothFacing = LcNow.Facing / max(length(LcNow.Facing), 0.0001f);
+float3 LcPaint = Cloth.Paint(float4(LcMesh.x, LcMesh.y, LcMesh.z, LcKind), LcTone, LcSkin);
+"""
+    if far:
+        text += "ClothColour = Cloth.Worked(LcPaint, float4(LcWearA.x, LcWearA.y, LcWearB.x, LcWearB.y), LcBleach, LcDirt, LcSoil, LcRain, LcSnow, 1.0f, ClothFacing.z);\n"
+    else:
+        text += "ClothColour = float4(LcPaint.x, LcPaint.y, LcPaint.z, LcBleach);\n"
+    text += "return LcNow.At * LcUnits - LcAt;\n"
+    points = custom(m, -2700, 400, "LandClothPoints", text, pins, (("ClothThen", O.CMOT_FLOAT3), ("ClothFacing", O.CMOT_FLOAT3), ("ClothColour", O.CMOT_FLOAT4)))
+
+    def to_world(v, x, y):
+        n = node(m, unreal.MaterialExpressionTransform, x, y,
+                 transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL,
+                 transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+        connect(*(v if isinstance(v, tuple) else (v, "")), n, "")
+        return n
+
+    # (his points where they are, and where they were a frame before for the anti-aliasing: crowd_poses' way)
+    now, before = to_world(points, -2300, 400), to_world((points, "ClothThen"), -2300, 550)
+    offset = now
+    try:
+        switch = node(m, unreal.MaterialExpressionPreviousFrameSwitch, -2050, 470)
+        for current_pin, previous_pin in (("Current Frame", "Previous Frame"), ("CurrentFrame", "PreviousFrame")):
+            if mel.connect_material_expressions(now, "", switch, current_pin) and mel.connect_material_expressions(before, "", switch, previous_pin):
+                offset = switch
+                break
+        if offset is not switch:
+            unreal.log_warning(f"Theater Command: {name}: the frame-before switch's pins were not found; the men's limbs give the anti-aliasing this frame's only")
+    except Exception as e:
+        unreal.log_warning(f"Theater Command: {name}: no frame-before switch ({e}); the men's limbs give the anti-aliasing this frame's only")
+    to_property(offset, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+
+    painted = one_in(m, unreal.MaterialExpressionVertexInterpolator, (points, "ClothColour"), -2050, 900)
+    facing = to_world((points, "ClothFacing"), -2300, 700)
+    top = scalar(m, "TopLight", 0.08, -1700, 1400)
+    if far:
+        facing = one_in(m, unreal.MaterialExpressionNormalize, one_in(m, unreal.MaterialExpressionVertexInterpolator, facing, -2050, 700), -1850, 700)
+        base = node_from(m, unreal.MaterialExpressionComponentMask, painted, -1850, 900, r=True, g=True, b=True, a=False)
+        rough = node_from(m, unreal.MaterialExpressionComponentMask, painted, -1850, 1000, r=False, g=False, b=False, a=True)
+        up = one_in(m, unreal.MaterialExpressionSaturate, node_from(m, unreal.MaterialExpressionComponentMask, facing, -1650, 700, r=False, g=False, b=True, a=False), -1500, 700)
+        to_property(times(m, base, plus(m, 1.0, times(m, up, top, -1350, 750), -1200, 750), -1050, 850), "", unreal.MaterialProperty.MP_BASE_COLOR)
+        to_property(facing, "", unreal.MaterialProperty.MP_NORMAL)
+        to_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    else:
+        weave, relief, wear = men_textures()
+        turned = one_in(m, unreal.MaterialExpressionVertexInterpolator, pair(m, facing, one_in(m, unreal.MaterialExpressionSaturate, own[5], -2300, 800), -2150, 720), -2000, 700)
+        uv = node(m, unreal.MaterialExpressionTextureCoordinate, -2300, 1200, coordinate_index=0)
+        n = node(m, unreal.MaterialExpressionTextureSampleParameter2D, -1900, 1100, parameter_name="ClothRelief", texture=relief, sampler_type=sampler_for(relief))
+        w = node(m, unreal.MaterialExpressionTextureSampleParameter2D, -1900, 1350, parameter_name="ClothWear", texture=wear, sampler_type=sampler_for(wear))
+        t = node(m, unreal.MaterialExpressionTextureSample, -1900, 1600, texture=weave, sampler_type=sampler_for(weave))
+        connect(uv, "", n, "UVs")
+        connect(uv, "", w, "UVs")
+        connect(times(m, uv, scalar(m, "WeaveTiling", 34.0, -2300, 1650), -2100, 1600), "", t, "UVs")
+        where = node(m, unreal.MaterialExpressionWorldPosition, -1900, 1850)
+        where.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
+        text = chip + """
+// (the glue: one pixel of one man)
+FLandCloth Cloth;
+Cloth.Pad = 0.0f;
+float3 LcN = float3(LcTurned.x, LcTurned.y, LcTurned.z) / max(length(float3(LcTurned.x, LcTurned.y, LcTurned.z)), 0.0001f);
+float2 LcLean = float2(LcRelief.x * 2.0f - 1.0f + (LcWeave.x * 2.0f - 1.0f) * LcRelief.z * LcWeaveDeep,
+	LcRelief.y * 2.0f - 1.0f + (LcWeave.y * 2.0f - 1.0f) * LcRelief.z * LcWeaveDeep);
+ClothNormal = Cloth.Relief(LcN, ddx(LcWhere), ddy(LcWhere), ddx(LcUv), ddy(LcUv), LcLean);
+float4 LcOut = Cloth.Worked(float3(LcPainted.x, LcPainted.y, LcPainted.z), float4(LcWear.x, LcWear.y, LcWear.z, LcRough), LcPainted.w, LcTurned.w, LcSoil, LcRain, LcSnow, LcSky, ClothNormal.z);
+ClothRough = LcOut.w;
+return float3(LcOut.x, LcOut.y, LcOut.z) * (1.0f + saturate(ClothNormal.z) * LcTop);
+"""
+        pins = {"LcTurned": turned, "LcPainted": painted, "LcUv": uv, "LcWhere": where, "LcRelief": (n, "RGB"), "LcSky": (n, "A"), "LcWear": (w, "RGB"), "LcRough": (w, "A"),
+                "LcWeave": (t, "RGB"), "LcWeaveDeep": scalar(m, "WeaveDeep", 0.55, -1700, 1700), "LcSoil": soil, "LcRain": rain, "LcSnow": snow, "LcTop": top}
+        pixels = custom(m, -1300, 900, "LandClothPixels", text, pins, (("ClothNormal", O.CMOT_FLOAT3), ("ClothRough", O.CMOT_FLOAT1)))
+        to_property(pixels, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        to_property(pixels, "ClothNormal", unreal.MaterialProperty.MP_NORMAL)
+        to_property(pixels, "ClothRough", unreal.MaterialProperty.MP_ROUGHNESS)
+        to_property(n, "A", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    to_property(scalar(m, "Specular", 0.25, -700, 1200), "", unreal.MaterialProperty.MP_SPECULAR)
+    finish(m)
+
+
+def build_land_cloth_or_tell(name, far):
+    """M_LandCloth and M_LandClothFar are the ground battle's dressed men's alone (the row "clothmen"), and without either
+    the men are drawn as before (Battle/LandBattle.cpp, MakeMen): whatever goes wrong in them is told, and the rest of the
+    content is built as before."""
+    import traceback
+    try:
+        build_land_cloth(name, far)
+    except Exception:
+        unreal.log_error(f"Theater Command: {name} was not built (the men are not dressed in cloth):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/{name}"):
+                eal.delete_asset(f"{MATERIALS}/{name}")
+        except Exception:
+            unreal.log_error(f"Theater Command: and the half-built {name} could not be removed:\n" + traceback.format_exc())
+
+
 def build_land_leaves_or_tell():
     """M_LandLeaves is the ground battle's alone, and the battle falls back to its solid sprigs without it: whatever goes
     wrong in it is told, and the rest of the content is built as before."""
@@ -3433,6 +3715,21 @@ def build_land_leaves_or_tell():
                 eal.delete_asset(f"{MATERIALS}/M_LandLeaves")
         except Exception:
             unreal.log_error("Theater Command: and the half-built M_LandLeaves could not be removed:\n" + traceback.format_exc())
+
+
+def build_land_boughs_or_tell():
+    """M_LandBoughs is the ground battle's alone, and the battle keeps the trees before it without it (LandBattle's
+    LoadInks): whatever goes wrong in it is told, and the rest of the content is built as before."""
+    import traceback
+    try:
+        build_land_leaves("M_LandBoughs", "T_LandBoughs", edges=True)
+    except Exception:
+        unreal.log_error("Theater Command: M_LandBoughs was not built (the ground battle keeps its trees as before):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_LandBoughs"):
+                eal.delete_asset(f"{MATERIALS}/M_LandBoughs")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_LandBoughs could not be removed:\n" + traceback.format_exc())
 
 
 def build_land_cloud_shade():
@@ -3745,12 +4042,16 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # (M_LandSurface, the ground battle's ground, comes after M_MapSurface and can never stop the rest: see
 # build_land_surface_or_tell. After the pictures are painted again, TC_REBUILD=M_LandSurface brings them in again.
 # M_LandLeaves, its hedges' and trees' leaves, the same: TC_REBUILD=M_LandLeaves after make_leaf_textures.py.
+# M_LandBoughs, the boughs of its trees grown leaf by leaf, the same: TC_REBUILD=M_LandBoughs after make_bough_textures.py.
 # M_LandShade, the footprint shade under tanks, guns and men, the same; M_LandStalks, the corn's stalks near the lens,
 # the same. M_LandSteel, the far vehicles' instanced pieces with their soot (TK1), the same: TC_REBUILD=M_LandSteel
 # after a change to M_MapSurface. M_LandCrowd, the mid and far men as posed instances (SO1), the same:
 # TC_REBUILD=M_LandCrowd after a change to M_MapSurface. M_LandWorn, the vehicles' worn paint (release 2, tc.Look.Worn),
 # the same: built when missing, TC_REBUILD=M_LandWorn after a change to M_MapSurface; and the men's, M_LandManWorn and
 # M_LandCrowdWorn, the same: TC_REBUILD=M_LandManWorn,M_LandCrowdWorn after a change to M_MapSurface or crowd_poses.)
+# (Release 2, 22 December: M_LandCloth and M_LandClothFar, the men dressed in cloth, the same; TC_REBUILD=M_LandCloth,
+# M_LandClothFar after a change to Battle/LandClothChip.inl, whose text their Custom nodes hold, and M_LandCloth also
+# after Tools/battle_units/cloth_men has made a new army's pictures, which it brings in.)
 # (GS6: M_CloudTurned, the clouds turned on the graphics chip, the same: TC_REBUILD=M_CloudTurned after a change to
 # Battle/AirSkyChip.inl, whose text its Custom node holds, or to M_Cloud's pixels, which it repeats.)
 # (Release 2, G10: M_LandFall, the rain and snow seen falling, the same: TC_REBUILD=M_LandFall after a change to
@@ -3767,7 +4068,7 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # M_LandCloudShade, the clouds' shadows on the field, the same; they and M_LandSurface, M_LandLeaves and M_LandStalks read
 # Tools/land_look/T_LandCloudWind.png: TC_REBUILD=M_LandBlades,M_LandCloudShade,M_LandSurface,M_LandLeaves,M_LandStalks
 # once, and again after make_sky_textures.py.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+for name, build in (("M_MapSurface", build_map_surface), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)

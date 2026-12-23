@@ -867,7 +867,8 @@ struct FLessonAim
 {
 	enum EKind : uint8 { Nothing, Screen, Ground };
 	EKind Kind = Nothing;
-	/** On the screen: "giveorders", "line", "end", "send", "siege", "depth", "arsenal", "fly", "otherraid", "act:<the act>". */
+	/** On the screen: "giveorders", "line", "end", "send", "siege", "depth", "arsenal", "fly", "otherraid", "act:<the act>";
+	 * and for the four notes after the ten "goals", "spies", "slimmenu", "townbuild". */
 	FName Name;
 	/** On the ground: the frame, already 6 px clear of the thing it frames, in the viewport's pixels; and the ground under
 	 * the thing in the world, whose height the frame is laid at. */
@@ -1444,6 +1445,19 @@ struct FGunsAlone
 	int32 From = INDEX_NONE;
 };
 
+/**
+ * (Release 2, captured orders; Rules captured.ts.) One arrow of a plan the player holds: where the blow is to come
+ * from and where it is to fall, whose it is, how many of its corps stand at the foot of it, and what the arrow is.
+ */
+struct FOrdersArrow
+{
+	int32 From = INDEX_NONE;
+	int32 To = INDEX_NONE;
+	FString Nation;
+	int32 Corps = 1;
+	uint8 Plan = 0; // 0 the blow, 1 the armoured thrust, 2 fast troops gathering, 3 a landing from the sea
+};
+
 struct FCampaignView
 {
 	FString Rules; // "stand-in" until the real rules are bundled in
@@ -1572,6 +1586,7 @@ struct FCampaignView
 	bool bCrewRoll = false; // (release 2, airpages.ts; Brian 27 November 2026 05:23Z) a bomber group's crews page
 	bool bWarDiary = false; // (release 2, diary.ts; Brian 27 November 2026 13:40Z) the war diary
 	bool bHeldLine = false; // (release 2, heldline.ts; Brian 27 November 2026 13:40Z) the 'held the line' medal
+	bool bArmisticeArmy = false; // (release 2, armistice.ts; the playtest's find of 22 December 2026) the armistice leaves Vichy France an army at home
 	bool bDumpFires = false; // (release 2, dumpfires.ts; Brian 27 November 2026 13:40Z) supply dumps that burn
 	bool bTrueReachOn = false, bTrueReachCan = false; // (release 2, game.ts trueReach; the design director's gate 27 November 2026 15:53Z) true reach, and whether it can still be switched (a September 1939 war's first month)
 	bool bWornOut = false; // (release 2, wornout.ts; Brian 27 November 2026 17:10Z) worn out in the line
@@ -1639,8 +1654,17 @@ struct FCampaignView
 	bool bStaffRetools = false;
 	/** (Release 2, staffknows.ts) 'The enemy under your fog': computer staffs read the enemy by what their side sees and has identified, by the player's own rules of sight. */
 	bool bStaffFog = false;
+	/** (Release 2, airfog.ts) 'Scout before you raid': the raid card and every air staff know of a target's fighters and guns only what their side has seen. */
+	bool bRaidFog = false;
 	/** (Release 2, opening.ts) 'Countries take their chance': a staff that sees an army taken up elsewhere strikes it; allies attack to help a hard-pressed friend. */
 	bool bOpenings = false;
+	/** (Release 2, captured.ts) 'Captured orders': a general lost with his corps loses his orders to the country that beat him, for a month. */
+	bool bCaptured = false;
+	/** (Release 2, foreseen.ts) 'He has read your book': whoever throws the same attack back from one province month after month expects the next one there. */
+	bool bForeseen = false;
+	/** (Captured orders) The arrows of the plans the player holds this month, as the rules give them (view 'orders'), and a stamp that changes when they do (0: none). */
+	TArray<FOrdersArrow> OrdersArrows;
+	uint32 OrdersStamp = 0;
 	TMap<FString, FIntVector> DesignYears; // by nation: the year its tank, fighter and bomber designs have reached
 	FString Level; // the difficulty the grand campaign is on ("Colonel"); empty in a scenario
 	// (rules version 66) How deep the player plays: the depth's name ("Theatre command", or "Your own mix"), the plain
@@ -1749,6 +1773,9 @@ struct FAttackPreview
 	// (Version 63) The chance in words (a best guess with its limits where the band is too wide to plan on), what the
 	// fight is likely to cost each side in men either way, and how the card opened: the corps it counts, a sentence
 	// where the staff brought in more than were picked, and the corps that were picked.
+	// (Release 2, the intelligence report) The whole odds line, where it turns on a report nobody has checked: the chance if
+	// the report is true and the chance if it is false. Empty on every other card.
+	FString OddsSaid;
 	FString VerdictTone, VerdictWord; // (rules 84.1) the staff's verdict in the rules' own word, and how it reads: "win", "" or "loss"
 	FString ChanceWords;
 	TArray<FString> Cost;
@@ -1794,6 +1821,7 @@ struct FAttackResult
 	int32 Prisoners = 0;
 	FString Price; // (Version 63) what it cost each side in men, and the share of those sent in, in a sentence
 	FString Paid, PaidSign; // (Version 84) who paid most of it and to what, in a sentence or two, with its sign (or none)
+	FString OrdersWon; // (release 2, the rule "Captured orders") a general's orders were taken in this battle: the rules' sentence, or none
 	float Odds = 0.0f; // the odds as they stood on the day
 	TArray<FTicketLine> Lines; // the Battle Ticket as it was on the day, read in the past
 	TArray<FBattleUnit> Attackers;
@@ -1927,6 +1955,8 @@ struct FMonthResult
 	FYearCard Year; // set when the month that opens is a January
 	TArray<FNewsCard> Reel; // the month's stories; empty in a quiet month
 	TArray<FReadyUnit> Ready; // (release 2) the units handed over to him as his month opened
+	TArray<FNewsCard> Wars; // (release 2, tc.UI.MomentBanner) the month's declarations of war: whose, the line's own title where it has one, and its words
+	TArray<FNewsCard> Events; // (release 2, tc.UI.MomentBanner) the month's other events, the same way: a peace made is told among them
 	FScrambleOffer Scramble; // (release 2) set when the month stopped on an enemy raid he can meet: the rest waits on it
 };
 

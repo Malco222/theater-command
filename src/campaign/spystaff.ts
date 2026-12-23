@@ -25,9 +25,9 @@ import { allied, atWar, theName } from './game';
 import { inOrAt } from './towns';
 import { BUDGET } from './economy';
 import { effortsOf, offensiveSince, type Effort } from './staff';
-import { onNet, railCut } from './rails';
+import { onNet } from './rails';
 import { columnsOn } from './columns';
-import { intelRules } from './intel';
+import { cutKnownTo, intelRules } from './intel';
 import { SPYOPS, armsOn, cellsOf, occupied, swapOn } from './spyops';
 import { dropReach } from './spycraft';
 
@@ -137,7 +137,8 @@ export function staffAgent(g: Game, nat: string, foe: string, lead: number): { r
       const r = g.regions[id];
       if (r.ctrl !== nat || taken.has(id)) continue;
       const w = SPYSTAFF.weights[d] ?? 1;
-      if (r.owner === nat) { if (!r.overseas && onNet(id) && !railCut(g, id)) places.push({ reg: id, w, kind: 'rail' }); }
+      // (The enemy under your fog, release 2: a line is left out only where the service knows it to be cut, intel.ts cutKnownTo.)
+      if (r.owner === nat) { if (!r.overseas && onNet(id) && !cutKnownTo(g, foe, id)) places.push({ reg: id, w, kind: 'rail' }); }
       else if ((g.flags[armedKey(id)] ?? -1) < g.turn + lead && armsFor(g, foe, r)) places.push({ reg: id, w, kind: 'arms' });
     }
     if (!places.length) continue;

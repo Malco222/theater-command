@@ -34,7 +34,8 @@ import { checkLies, liesMonth, noteFought } from './spyreport';
 import { checkPress, checksMonth } from './spychecks';
 import { staffAgent, staffArmsCan, staffArmsDrop, staffHelp, staffRepost, staffSent, staffSpiesMonth, staffSpiesOn, staffWeighs } from './spystaff';
 import { enemyDummyMonth } from './staffdummy';
-import { staffEyes, staffIdentified, staffKnows } from './staffknows';
+import { staffEyes, staffIdentified, staffKnows, underFog } from './staffknows';
+import { skiesReckoned } from './airfog';
 import { checksRepost, checksWeigh, staffFought } from './staffchecks';
 import { COVERS, COVER_WORDS, RADIOS, RADIO_WORDS, VANS_TEXT, businessBooks, computerVans, coverBar, coverOf, craftRisk, dropRisk, expelled, hasVans, huntBoost, lateNews, pressPass, radioOf, radioOn, coverOn, dropOn, vansCost, whyNotCover, whyNotRadio, whyNotVans, type Cover, type Radio } from './spycraft';
 
@@ -100,8 +101,11 @@ export function sightOf(g: Game, viewer: string | null = g.human): Uint8Array {
   // Who is on the viewer's side, asked once a nation.
   const side = new Map<string, boolean>();
   const ours = (n: string): boolean => { let v = side.get(n); if (v === undefined) side.set(n, (v = allied(g, n, me))); return v; };
+  // (Asked thousands of times a month by the computer staffs: a plain walk, with no helper made for each province.)
   for (const r of g.regions) {
-    if (ours(r.ctrl) || r.units.some((u) => !u.dead && ours(u.nat))) { dist[r.id] = 0; ring.push(r.id); }
+    let mine = ours(r.ctrl);
+    if (!mine) { const U = r.units; for (let i = 0; i < U.length; i++) if (!U[i].dead && ours(U[i].nat)) { mine = true; break; } }
+    if (mine) { dist[r.id] = 0; ring.push(r.id); }
   }
   for (const a of agentsOf(g, me)) if (atWork(g, a) && dist[a.reg] !== 0) { dist[a.reg] = 0; ring.push(a.reg); }
   // (The enemy under your fog, release 2, staffknows.ts: a computer country's agents on foreign ground are its eyes
@@ -112,6 +116,9 @@ export function sightOf(g: Game, viewer: string | null = g.human): Uint8Array {
   // Fog on raids (airfog.ts, its switch on): ground a nation's own aircraft photographed, this month or last, is seen
   // the same way, by the player and by every staff alike.
   if (g.flags.rfog === 1) for (const id of photographedBy(g, me)) if (dist[id] !== 0) { dist[id] = 0; ring.push(id); }
+  // Captured orders (captured.ts, its switch on): the provinces whose armies a general's orders name are seen the same
+  // way by the country that took them, the player or a staff, until the end of the month after.
+  if (g.flags.captured === 1) for (const o of g.intel.taken?.[me] ?? []) if (g.turn <= o.until) for (const id of o.seen) if (dist[id] !== 0) { dist[id] = 0; ring.push(id); }
   for (let d = 1; d <= far && ring.length; d++) {
     const next: number[] = [];
     for (const id of ring) for (const j of g.regions[id].nb) if (dist[j] < 0) { dist[j] = d; next.push(j); }
@@ -1393,21 +1400,58 @@ function watchersMonth(g: Game, nat: string): void {
   }
 }
 
-/** Where a plot is aimed, as the services pick it: an airfield he flies from (with its switch), a railway or a factory. */
-function plotAim(g: Game, nat: string, foe: string): { reg: number; kind: FoeAgent['kind'] } | null {
-  const K = INTEL.enemy.kinds;
-  if (airPiece(g, 'field') && draw(g, g.turn, 'field', foe) < AIRV.field.enemyShare) {
-    const pool: Region[] = [];
-    for (const r of g.regions) if (r.ctrl === nat && r.owner === nat && !r.overseas) for (const _ of groupsOnField(g, r.id, (n) => n === nat)) pool.push(r);
-    if (pool.length) return { reg: pool[Math.floor(draw(g, g.turn, 'fieldwhere', foe) * pool.length) % pool.length].id, kind: 'airfield' };
+// ---- The enemy under your fog (release 2, staffknows.ts): what a service knows of his ground when it aims a plot ----
+// With that switch on a service aims by the player's own rules. An airfield only where its side knows air groups of
+// his to be: on a field in its full sight, or met in the air these months (airfog.ts skiesReckoned), one for each.
+// A railway is known to be cut where its side sees the place, or where saboteurs or bombers cut it; a town's working
+// factories where its side sees it, and anywhere else the factories the map shows. An agent sent to a field its group
+// has left, a line already cut or works already in ruins finds what it finds: the plot is spent. With the switch off
+// every plot is aimed as it always was.
+
+/** True where this country knows the railway there to be cut: the truth with the fog switch off. */
+export function cutKnownTo(g: Game, nat: string, id: number, sight?: ArrayLike<number>): boolean {
+  if (!railCut(g, id)) return false;
+  if (!underFog(g, nat)) return true;
+  const why = cutCause(g, id);
+  return why === 'saboteurs' || why === 'bombed' || (sight ?? sightOf(g, nat))[id] === SIGHT.full;
+}
+
+/** The fields on the player's home ground where this service knows air groups of his to be, one for each group; null with the fog switch off. */
+function fieldsKnownTo(g: Game, nat: string, foe: string): Region[] | null {
+  const sky = skiesReckoned(g, foe);
+  if (!sky) return null;
+  const pool: Region[] = [];
+  for (const x of sky) {
+    if (x.nat !== nat || x.how === 'field' || x.ship !== undefined || x.base < 0) continue;
+    const r = g.regions[x.base];
+    if (r.ctrl === nat && r.owner === nat && !r.overseas) pool.push(r);
   }
-  const rail = draw(g, g.turn, 'kind', foe) < K.rail / (K.rail + K.factory);
+  return pool;
+}
+
+/** The places a plot against a railway or a factory is drawn from: factories by how many a province has, a railway anywhere on home ground. */
+function plotPool(g: Game, nat: string, foe: string, rail: boolean): Region[] {
+  const sight = underFog(g, foe) ? sightOf(g, foe) : null;
   const pool: Region[] = [];
   for (const r of g.regions) {
     if (r.ctrl !== nat || r.owner !== nat || r.overseas) continue;
-    if (rail) { if (onNet(r.id) && !railCut(g, r.id)) pool.push(r); }
-    else if (workingFactories(g, r) > 0 && ruinedAt(g, r) < ruinMost(r)) for (let k = 0, w = workingFactories(g, r) + sabotageWeight(g, foe, r); k < w; k++) pool.push(r);
+    if (rail) { if (onNet(r.id) && !(sight ? cutKnownTo(g, foe, r.id, sight) : railCut(g, r.id))) pool.push(r); }
+    else if (!sight || sight[r.id] === SIGHT.full) { if (workingFactories(g, r) > 0 && ruinedAt(g, r) < ruinMost(r)) for (let k = 0, w = workingFactories(g, r) + sabotageWeight(g, foe, r); k < w; k++) pool.push(r); }
+    else if (r.fac > 0) for (let k = 0, w = r.fac + sabotageWeight(g, foe, r); k < w; k++) pool.push(r);
   }
+  return pool;
+}
+
+/** Where a plot is aimed, as the services pick it: an airfield he flies from (with its switch), a railway or a factory. */
+export function plotAim(g: Game, nat: string, foe: string): { reg: number; kind: FoeAgent['kind'] } | null {
+  const K = INTEL.enemy.kinds;
+  if (airPiece(g, 'field') && draw(g, g.turn, 'field', foe) < AIRV.field.enemyShare) {
+    let pool = fieldsKnownTo(g, nat, foe);
+    if (!pool) { pool = []; for (const r of g.regions) if (r.ctrl === nat && r.owner === nat && !r.overseas) for (const _ of groupsOnField(g, r.id, (n) => n === nat)) pool.push(r); }
+    if (pool.length) return { reg: pool[Math.floor(draw(g, g.turn, 'fieldwhere', foe) * pool.length) % pool.length].id, kind: 'airfield' };
+  }
+  const rail = draw(g, g.turn, 'kind', foe) < K.rail / (K.rail + K.factory);
+  const pool = plotPool(g, nat, foe, rail);
   if (!pool.length) return null;
   return { reg: pool[Math.floor(draw(g, g.turn, 'where', foe) * pool.length) % pool.length].id, kind: rail ? 'rail' : 'factory' };
 }
@@ -1552,10 +1596,14 @@ export function enemyOrders(g: Game, viewer: string | null = g.human): { text: s
  */
 function plotField(g: Game, nat: string, foe: string): boolean {
   const mine = (n: string): boolean => n === nat;
-  const pool: Region[] = [];
-  for (const r of g.regions) {
-    if (r.ctrl !== nat || r.owner !== nat || r.overseas || fieldWrecked(g, r.id)) continue;
-    for (const _ of groupsOnField(g, r.id, mine)) pool.push(r);
+  // (The enemy under your fog: only a field where its side knows a group of his to be. One that has left since is found gone.)
+  let pool = fieldsKnownTo(g, nat, foe)?.filter((r) => !fieldWrecked(g, r.id)) ?? null;
+  if (!pool) {
+    pool = [];
+    for (const r of g.regions) {
+      if (r.ctrl !== nat || r.owner !== nat || r.overseas || fieldWrecked(g, r.id)) continue;
+      for (const _ of groupsOnField(g, r.id, mine)) pool.push(r);
+    }
   }
   if (!pool.length) return false;
   const F = g.nations[foe];
@@ -1587,12 +1635,7 @@ function plots(g: Game, nat: string): void {
     if (airPiece(g, 'field') && draw(g, g.turn, 'field', foe) < AIRV.field.enemyShare && plotField(g, nat, foe)) continue;
     const rail = draw(g, g.turn, 'kind', foe) < K.rail / (K.rail + K.factory);
     // Factories are picked by how many a province has; a railway anywhere on home ground will do.
-    const pool: Region[] = [];
-    for (const r of g.regions) {
-      if (r.ctrl !== nat || r.owner !== nat || r.overseas) continue;
-      if (rail) { if (onNet(r.id) && !railCut(g, r.id)) pool.push(r); }
-      else if (workingFactories(g, r) > 0 && ruinedAt(g, r) < ruinMost(r)) for (let k = 0, w = workingFactories(g, r) + sabotageWeight(g, foe, r); k < w; k++) pool.push(r);
-    }
+    const pool = plotPool(g, nat, foe, rail);
     if (!pool.length) continue;
     const r = pool[Math.floor(draw(g, g.turn, 'where', foe) * pool.length) % pool.length];
     const G = guardChance(g, nat, r.id);

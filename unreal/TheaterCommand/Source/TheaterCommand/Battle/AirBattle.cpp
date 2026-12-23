@@ -21,6 +21,7 @@
 #include "Battle/AirStage.h"
 #include "Battle/AirTurret.h"
 #include "Battle/LandLive.h"
+#include "Battle/SeaSplashRows.h" // (a torpedo's own column of water: which row, which recipe file)
 #include "Battle/ShipGuns.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -866,6 +867,26 @@ static void PressOnRead(AirShow::Show& Show)
 	}
 }
 
+// (release 2, 23 December 2026, AIR-SCENE.md item 122: Brian, "i want it to feel like a movie and realistic with engines
+// being show out an bombers being slowed") The Battle rules card's "An engine dies where you can see it" (FLandLive's rule
+// "flyEngineOut"; -TheaterAirEngineOut on, -TheaterAirNoEngineOut off), read once as a battle opens into
+// AirShow::Show::SetEngineOut: on, a bomber's wing drops toward the engine she loses, she loses way at once, and its
+// feathered airscrew runs down to its stop (PlaneOut::DeadTurned, read where the airscrews are turned). Looks only: who
+// loses an engine and when stay the battle's. Said in the log only when on: off, the log is as it was, line for line.
+static bool EngineOutOn()
+{
+	return FLandLive::RuleNow(TEXT("flyEngineOut"));
+}
+
+static void EngineOutRead(AirShow::Show& Show)
+{
+	Show.SetEngineOut(EngineOutOn());
+	if (Show.EngineOut())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"An engine dies where you can see it\" (flyEngineOut) on: a bomber's wing drops toward the engine she loses, she loses way at once, and its feathered airscrew runs down to its stop."));
+	}
+}
+
 // (release 2, pass 4 of 22 December 2026, AIR-SCENE.md item 115) The Battle rules card's "Guns and turrets follow their fire"
 // (FLandLive's rule "flyGunsTurn"; -TheaterAirGunsTurn on, -TheaterAirNoGunsTurn off), read once as a battle opens: on, the
 // show tells which way each gunner has his gun (AirShow::Show::SetGunsTurn), and a near aircraft's turrets and guns are
@@ -1284,6 +1305,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	BoxApartRead(S.Show); // (the bombers kept apart, read once as the battle opens; off, nothing changes)
 	GunTrueRead(S.Show); // (the gunners' fire from their own guns, read once as the battle opens; off, nothing changes)
 	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
+	EngineOutRead(S.Show); // (an engine's death marked: the wing drop, the way lost, the airscrew run down; off, nothing changes)
 	GunsTurnRead(S); // (the guns drawn turned to their fire, read once as the battle opens; off, nothing changes)
 	ShipFlakRead(S); // (the ships' wall of fire, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
@@ -1383,6 +1405,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	BoxApartRead(S.Show); // (the bombers kept apart, read once as the battle opens; off, nothing changes)
 	GunTrueRead(S.Show); // (the gunners' fire from their own guns, read once as the battle opens; off, nothing changes)
 	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
+	EngineOutRead(S.Show); // (an engine's death marked: the wing drop, the way lost, the airscrew run down; off, nothing changes)
 	GunsTurnRead(S); // (the guns drawn turned to their fire, read once as the battle opens; off, nothing changes)
 	ShipFlakRead(S); // (the ships' wall of fire, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
@@ -1502,6 +1525,33 @@ static void AirRowsRead(FAirBattleState& S)
 			S.PlaneShadeStrength = FMath::Clamp(static_cast<double>(ShadeStrength), 0.0, AirLooks::ShadeStrengthMost);
 			UE_LOG(LogTheater, Display, TEXT("Air battle: shadow in the aircraft's corners: on (the Battle rules card's row flyPlaneShade, or -TheaterAirPlaneShade): each point's paint darkened by its file's own shade, baked in Blender (Tools/plane_shade.py), strength %.2f; a file with no shade is drawn as before."),
 				S.PlaneShadeStrength);
+		}
+	}
+	// (aircraft that look flown, 23 December 2026: Battle/AirGrit.h's flyPlaneGrit)
+	if (S.PlaneGritOn < 0)
+	{
+		S.PlaneGritOn = FLandLive::RuleNow(TEXT("flyPlaneGrit")) ? 1 : 0;
+		if (S.PlaneGritOn == 1)
+		{
+			// (development only: -TheaterAirPlaneGritLook=soot,film,lines,tone,marks lays each part of the dirt that many
+			// times as strong, 0 to 2, for the Mac's eye; "1.4,,0.5" leaves the film as built)
+			FString GritAsked;
+			std::string GritWhy;
+			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirPlaneGritLook="), GritAsked, false) && !AirGrit::ParseLaw(TCHAR_TO_UTF8(*GritAsked), S.PlaneGritLaw, GritWhy))
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Air battle: -TheaterAirPlaneGritLook=%s is not read (%s): the dirt is laid as built."), *GritAsked, UTF8_TO_TCHAR(GritWhy.c_str()));
+			}
+			// (each aircraft her own share of the dirt, by her number: AirGrit::OwnOf. Development only:
+			// -TheaterAirPlaneGritOwn=1 gives every aircraft of a type the same dirt, as before there were shares; 2 to 5 that
+			// many shares, for the Mac's eye and its clock)
+			int32 GritOwns = AirGrit::OwnMany;
+			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirPlaneGritOwn="), GritOwns))
+			{
+				S.PlaneGritOwns = FMath::Clamp(GritOwns, 1, AirGrit::OwnMany);
+			}
+			UE_LOG(LogTheater, Display, TEXT("Air battle: aircraft that look flown: each aircraft flies one of %d shares of that dirt, by her number (-TheaterAirPlaneGritOwn=1: every aircraft of a type the same)."), S.PlaneGritOwns);
+			UE_LOG(LogTheater, Display, TEXT("Air battle: aircraft that look flown: on (the Battle rules card's row flyPlaneGrit, or -TheaterAirPlaneGrit): each aircraft's own stains brought up, a streaked film of grime, dirt in her seams, her panels apart in tone, her markings dirtied with her; strengths %.2f, %.2f, %.2f, %.2f, %.2f."),
+				S.PlaneGritLaw.Soot, S.PlaneGritLaw.Film, S.PlaneGritLaw.Lines, S.PlaneGritLaw.Tone, S.PlaneGritLaw.Marks);
 		}
 	}
 	if (S.PlaneWornOn < 0)
@@ -1874,7 +1924,14 @@ bool AAirBattle::Open(const FString& Why)
 	Effects = MakeUnique<FBattleEffects>();
 	// (the Battle rules card's rows that change the recipe, ShowRowsRead: each overlay laid over both kits, the air's and
 	// the ground's, so a burst or a gun drawn by either is drawn alike; none on, the recipe as it was)
-	auto LayRows = [&S](FBattleEffects& Kit)
+	// (and a torpedo's own column of water against a ship's side, at Pearl Harbor and Midway, -TheaterSeaTorpedoColumn=1,
+	// off by default: the fleet action's switch, Battle/SeaSplashRows.h)
+	bool bTorpedoColumn = false;
+	{
+		FString Column;
+		bTorpedoColumn = FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaTorpedoColumn="), Column, false) && Column == TEXT("1");
+	}
+	auto LayRows = [&S, bTorpedoColumn](FBattleEffects& Kit)
 	{
 		if (S.bFlakLook)
 		{
@@ -1895,6 +1952,10 @@ bool AAirBattle::Open(const FString& Why)
 		if (S.bShipFlak)
 		{
 			Kit.LayOver(TEXT("battle-fx-air-shipflak.json")); // ("Ships throw up a wall of anti-aircraft fire", flyShipFlak)
+		}
+		if (bTorpedoColumn)
+		{
+			Kit.LayOver(UTF8_TO_TCHAR(SeaSplashRows::TorpedoFile));
 		}
 	};
 	LayRows(*Effects);
@@ -2142,6 +2203,17 @@ void AAirBattle::Raise()
 		if (Stage && Stage->Raise(AirParts::Wide(S.Board.StageKey), FVector2D(S.Board.StageAimX, S.Board.StageAimY), S.Board.StageTurn,
 			FVector2D(S.Board.TargetX, S.Board.TargetY), UnitsPerMetre, GroundFx ? GroundFx.Get() : Effects.Get()))
 		{
+			// (-TheaterSeaTorpedoColumn=1: a torpedo against a ship's side throws the naval column, sea_torpedo, as in the
+			// fleet action, dark and oily low and falling back over her deck; a bomb's column is the looks table's. Off: none
+			// named, as before)
+			TMap<FString, FString> ShipColumns;
+			FString Column;
+			const bool bTorpedoColumn = FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaTorpedoColumn="), Column, false) && Column == TEXT("1");
+			for (const std::pair<std::string, std::string>& Row : SeaSplashRows::Columns(false, bTorpedoColumn))
+			{
+				ShipColumns.Add(AirParts::Wide(Row.first), AirParts::Wide(Row.second));
+			}
+			Stage->SetColumnRows(ShipColumns);
 			if (Effects)
 			{
 				Effects->SetSun(Stage->TowardSun());
@@ -4824,10 +4896,13 @@ void AAirBattle::Tick(float DeltaSeconds)
 		if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterNoFlyover")) && S.Fly.Begin(S.Show.Groups(), S.Board.TargetX, S.Board.TargetY, S.Board.PlaceKind == "harbour"))
 		{
 			// (the row "flyClimbShot", Brian's item 15: where no guard is up to show, the defence's squadron climbing toward
-			// the raid, staged and drawn only in its shot: AirDesk::Flyover::BeginClimb and Climbers, Draw; off, as it was)
-			if (S.bClimbShot && S.Fly.BeginClimb(S.Board, S.Show.Groups()))
+			// the raid, staged and drawn only in its shot: AirDesk::Flyover::BeginClimb and Climbers, Draw; off, as it was.
+			// 23 December 2026, "why does the scramble fighters clip new show the fighters": where the defence still
+			// waits on its fields, its first squadron off the grass, over the flight core's own ground)
+			if (S.bClimbShot && S.Fly.BeginClimb(S.Board, S.Show.Groups(), S.Show.Ground))
 			{
-				UE_LOG(LogTheater, Display, TEXT("Air battle: the flyover's third shot, the defence climbing toward the raid (\"The defence climbs in the opening\", flyClimbShot)."));
+				UE_LOG(LogTheater, Display, TEXT("Air battle: the flyover's third shot, %s (\"The defence climbs in the opening\", flyClimbShot)."),
+					S.Fly.Scrambling() ? TEXT("the defence's first squadron off its field") : TEXT("the defence climbing toward the raid"));
 			}
 			S.bFlying = true;
 			S.FlyT = 0.0;
@@ -5284,6 +5359,35 @@ static int32 TimeEyeAsked()
 		return Word.Equals(TEXT("box"), ESearchCase::IgnoreCase) ? 1 : Word.Equals(TEXT("far"), ESearchCase::IgnoreCase) ? 2 : Word.Equals(TEXT("both"), ESearchCase::IgnoreCase) ? 3 : 0;
 	}();
 	return Asked;
+}
+
+// Development only, "-TheaterAirRideType=SBD": every ride the view picks for itself is taken on that aircraft type (the
+// name the battle's recording gives it) while one of it can be ridden, so that a picture run can be made to look at one
+// type close up. Nothing without the word, and nothing while none of the type is among those offered.
+static void RideTypeOnly(std::vector<AirShow::PlaneOut>& Offered)
+{
+	static const FString Asked = []()
+	{
+		FString Word;
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterAirRideType="), Word);
+		return Word;
+	}();
+	if (Asked.IsEmpty())
+	{
+		return;
+	}
+	std::vector<AirShow::PlaneOut> Only;
+	for (const AirShow::PlaneOut& P : Offered)
+	{
+		if (Asked.Equals(AirParts::Wide(P.Model), ESearchCase::IgnoreCase))
+		{
+			Only.push_back(P);
+		}
+	}
+	if (!Only.empty())
+	{
+		Offered = Only;
+	}
 }
 
 void AAirBattle::RealPaceRead()
@@ -5908,11 +6012,13 @@ namespace AirParts
 	 * shape's point K is her file's point K (the miniature kit lays one point a file point, in order, her markings after
 	 * them), so point K takes Own's gloss and metal at K, its sheen shallower by the light her corner keeps (Shade, her
 	 * file's baked shade, at the row flyPlaneShade's strength: AirLooks::ShadeKept; with that row off, or no shade, all of
-	 * it), and each point past her file's (her marks) Marks. Her colour is never touched here: the miniatures darken it
+	 * it), and each point past her file's (her marks) Marks; with the row flyPlaneGrit on, each shallower again by the share
+	 * of her shine the point keeps under its dirt (GritShine, the miniatures' FMiniatureMesh::GritShine of the mesh the shape
+	 * was made from: point for point the same). Her colour is never touched here: the miniatures darken it
 	 * once by the same shade (one ink a plane, no double darkening). Nothing unless Own is of one size and the shape holds
 	 * at least as many points.
 	 */
-	static void SheenOnto(FShape& Shape, const AirSheen::Level& Own, const std::vector<float>& Shade, double ShadeStrength, const AirSheen::Carried& Marks)
+	static void SheenOnto(FShape& Shape, const AirSheen::Level& Own, const std::vector<float>& Shade, double ShadeStrength, const AirSheen::Carried& Marks, const TArray<float>& GritShine)
 	{
 		const size_t Count = Own.Count();
 		if (Count == 0 || Own.Metal.size() != Count || Shape.Points.Num() < static_cast<int32>(Count))
@@ -5924,7 +6030,14 @@ namespace AirParts
 		for (int32 K = 0; K < Shape.Points.Num(); ++K)
 		{
 			const size_t At = static_cast<size_t>(K);
-			const AirSheen::Carried C = At < Count ? AirSheen::Carry(Own.Gloss[At], Own.Metal[At], bShaded ? AirLooks::ShadeKept(Shade[At], ShadeStrength) : 1.0) : Marks;
+			// (the row flyPlaneGrit: soot and grime are matt, so her sheen is shallower again by the share of her shine the
+			// point keeps under its dirt, a mark's by the skin under it; no list, the row off: all of it, as before)
+			const double Dirty = GritShine.IsValidIndex(K) ? static_cast<double>(GritShine[K]) : 1.0;
+			AirSheen::Carried C = At < Count ? AirSheen::Carry(Own.Gloss[At], Own.Metal[At], (bShaded ? AirLooks::ShadeKept(Shade[At], ShadeStrength) : 1.0) * Dirty) : Marks;
+			if (At >= Count && Dirty < 1.0)
+			{
+				C.U *= static_cast<float>(FMath::Sqrt(Dirty));
+			}
 			Shape.Sheen[K] = FVector2D(C.U, C.V);
 		}
 	}
@@ -7314,7 +7427,7 @@ static bool BombLookNow(const FAirBattleState& Held)
 	return Held.BombLookOn == 1 || (Held.BombLookOn < 0 && FLandLive::RuleNow(TEXT("flyBombLook")));
 }
 
-FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle)
+FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle, int32 Own)
 {
 	// A sculpted model has two shapes: its far one (a few thousand points) for every aircraft, and its near one (tens
 	// of thousands) made only for those that come near the eye (PlaneNear): two hundred aircraft at the near shape were
@@ -7357,6 +7470,18 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 	{
 		ShapeKey += TEXT("|sheen");
 	}
+	// (and with "Aircraft that look flown" on, a shape of its own, dirtied by the strengths asked: the row flyPlaneGrit,
+	// FMiniatureMesh::bPlaneGrit. Never the new B-17 of the row flyB17New, who carries her dirt on her own painted
+	// sheets: her far shape and her marks take their colours from this build of her, and would be dirtied twice)
+	const bool bGrit = State && State->PlaneGritOn == 1 && !AirGrit::OwnPaint(TCHAR_TO_UTF8(*Name));
+	// (and each aircraft her own share of it, Own (AirGrit::OwnOf of her number): a shape of its own a share, share 0's
+	// key the one the type's had before there were shares)
+	AirGrit::Law GritLaw = bGrit ? State->PlaneGritLaw : AirGrit::Law();
+	GritLaw.Own = bGrit ? AirGrit::OwnIn(Own) : 0;
+	if (bGrit)
+	{
+		ShapeKey += FString::Printf(TEXT("|grit%d"), AirGrit::KeyOf(GritLaw));
+	}
 	// (and with "Bombs as the real ones were" on, a bomber a shape of its own, the store slung under her lifted out of her
 	// near shape to be hung as the real one and to go as it falls: with the row off she is drawn as she was before)
 	const bool bHang = State && !bFighter && BombLookNow(*State);
@@ -7392,6 +7517,16 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 		FMiniatureMesh::bGroupTriangle = bOnTriangle;
 		FMiniatureMesh::bPlaneShade = bShade;
 		FMiniatureMesh::PlaneShadeBy = bShade ? static_cast<float>(State->PlaneShadeStrength) : 1.0f;
+		FMiniatureMesh::bPlaneGrit = bGrit;
+		if (bGrit)
+		{
+			FMiniatureMesh::PlaneGritBy[0] = State->PlaneGritLaw.Soot;
+			FMiniatureMesh::PlaneGritBy[1] = State->PlaneGritLaw.Film;
+			FMiniatureMesh::PlaneGritBy[2] = State->PlaneGritLaw.Lines;
+			FMiniatureMesh::PlaneGritBy[3] = State->PlaneGritLaw.Tone;
+			FMiniatureMesh::PlaneGritBy[4] = State->PlaneGritLaw.Marks;
+			FMiniatureMesh::PlaneGritOwn = GritLaw.Own;
+		}
 		// (an aircraft in the battle is seen close: it wears its country's own layered mark where the map keeps the simpler
 		// one drawn by hand, Sweden's three crowns (UnitTable::SetCloseMarks, as the parade does); put back after)
 		const bool bCloseBefore = ::UnitTable::CloseMarks();
@@ -7403,6 +7538,12 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 			FMiniatureMesh::bGroupTriangle = false;
 			FMiniatureMesh::bPlaneShade = false;
 			FMiniatureMesh::PlaneShadeBy = 1.0f;
+			FMiniatureMesh::bPlaneGrit = false;
+			for (double& GritBy : FMiniatureMesh::PlaneGritBy)
+			{
+				GritBy = 1.0;
+			}
+			FMiniatureMesh::PlaneGritOwn = 0;
 		};
 		FMiniatureMesh Made;
 		Made.Vehicle(Name, FVector::ZeroVector, UnitsPerMetre, 0.0, true);
@@ -7421,11 +7562,11 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 				: bBare ? AirSheen::Carry(BareNow->MarkGloss, BareNow->MarkMetal, 1.0) : AirSheen::Carried();
 			if (bSheen)
 			{
-				AirParts::SheenOnto(Near, SheenNow->Near, SheenNow->NearShade, SheenShadeBy, SheenMarks);
+				AirParts::SheenOnto(Near, SheenNow->Near, SheenNow->NearShade, SheenShadeBy, SheenMarks, Made.GritShine);
 			}
 			else if (bBare)
 			{
-				AirParts::SheenOnto(Near, BareNow->Near, BareNow->NearShade, SheenShadeBy, SheenMarks);
+				AirParts::SheenOnto(Near, BareNow->Near, BareNow->NearShade, SheenShadeBy, SheenMarks, Made.GritShine);
 			}
 			FString Kind, Whose;
 			Name.Split(TEXT(":"), &Kind, &Whose);
@@ -7460,11 +7601,11 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 				AirParts::FShape Away = AirParts::ShapeOf(Far, Middle, Fit);
 				if (bSheen)
 				{
-					AirParts::SheenOnto(Away, SheenNow->Far, SheenNow->FarShade, SheenShadeBy, SheenMarks);
+					AirParts::SheenOnto(Away, SheenNow->Far, SheenNow->FarShade, SheenShadeBy, SheenMarks, Far.GritShine);
 				}
 				else if (bBare)
 				{
-					AirParts::SheenOnto(Away, BareNow->Far, BareNow->FarShade, SheenShadeBy, SheenMarks);
+					AirParts::SheenOnto(Away, BareNow->Far, BareNow->FarShade, SheenShadeBy, SheenMarks, Far.GritShine);
 				}
 				if (bNavy)
 				{
@@ -7582,7 +7723,8 @@ UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model,
 		Planes.Remove(Key);
 		PlaneMade.Remove(Key);
 	}
-	const FString ShapeKey = ShapeFor(Model, Nation, bFighter, Span, bTorpedo, bTriangle);
+	// (her own share of the dirt of the row flyPlaneGrit, by her number: no two numbered one after the other the same)
+	const FString ShapeKey = ShapeFor(Model, Nation, bFighter, Span, bTorpedo, bTriangle, State ? AirGrit::OwnOf(Key, State->PlaneGritOwns) : 0);
 	TMap<FString, AirParts::FShape>& Shapes = AirParts::Shapes();
 	// (her bay's racked load, for where her stick's bombs leave her: the flight core's BaysOf, in metres forward, to the
 	// right and up from the point she is drawn about; the shape has her nose toward -X and her right hand at -Y)
@@ -8453,9 +8595,9 @@ void AAirBattle::WarmShapes()
 	const double Began = FPlatformTime::Seconds();
 	TSet<FString> Done;
 	const int32 Before = AirParts::Shapes().Num();
-	auto Ready = [&](const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle)
+	auto Ready = [&](const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle, int32 Own)
 	{
-		const FString ShapeKey = ShapeFor(Model, Nation, bFighter, Span, bTorpedo, bTriangle);
+		const FString ShapeKey = ShapeFor(Model, Nation, bFighter, Span, bTorpedo, bTriangle, Own);
 		if (Done.Contains(ShapeKey))
 		{
 			return;
@@ -8473,7 +8615,7 @@ void AAirBattle::WarmShapes()
 	{
 		const auto Flown = S.Show.Groups().find(P.Group);
 		const bool bTorpedo = !P.bFighter && Flown != S.Show.Groups().end() && Flown->second.Strike == "torpedo";
-		Ready(AirParts::Wide(P.Model), AirParts::Wide(P.Nation), P.bFighter, P.Span, bTorpedo, HullTriangle(P));
+		Ready(AirParts::Wide(P.Model), AirParts::Wide(P.Nation), P.bFighter, P.Span, bTorpedo, HullTriangle(P), AirGrit::OwnOf(P.Key, S.PlaneGritOwns));
 	}
 	// (the row "flyBombLook": the meshes of the bombs and torpedoes this raid's bombers carry, fine and lighter, so the
 	// first stick to leave makes none in flight)
@@ -8514,7 +8656,12 @@ void AAirBattle::WarmShapes()
 		{
 			continue;
 		}
-		Ready(Model, Nat, bFighter, 12.0, false, false);
+		// (in every share of the dirt its aircraft may fly with, the row flyPlaneGrit: which of them come up is not known
+		// yet. Off, or an aircraft the row leaves alone, every share is the one shape and it is made once)
+		for (int32 Own = 0; Own < S.PlaneGritOwns; ++Own)
+		{
+			Ready(Model, Nat, bFighter, 12.0, false, false, Own);
+		}
 	}
 	UE_LOG(LogTheater, Display, TEXT("Air battle: the raid's %d aircraft shapes made ready under the opening's black (%d near and far shapes new this run), with their copies' meshes, in %.0f ms."),
 		Done.Num(), AirParts::Shapes().Num() - Before, 1000.0 * (FPlatformTime::Seconds() - Began));
@@ -8872,15 +9019,22 @@ void AAirBattle::Draw(double Real)
 				{
 					continue;
 				}
-				const bool bDead = std::find(P.DeadEngines.begin(), P.DeadEngines.end(), Turning->DiscEngine[K]) != P.DeadEngines.end();
-				const bool bStill = bDead && P.bFeathered;
+				const auto DeadIt = std::find(P.DeadEngines.begin(), P.DeadEngines.end(), Turning->DiscEngine[K]);
+				const bool bDead = DeadIt != P.DeadEngines.end();
+				// (flyEngineOut, PlaneOut::DeadTurned: a feathered airscrew running down. Under 0 it still turns too fast for
+				// its blades to be seen: its disc as a live one's. From 0 its blades are shown, turned that many degrees since
+				// they showed and slowing to their stop. None told, the row off: stopped at once where it stands, as before.)
+				const size_t DeadNth = bDead ? static_cast<size_t>(DeadIt - P.DeadEngines.begin()) : 0;
+				const double RunDown = bDead && DeadNth < P.DeadTurned.size() ? P.DeadTurned[DeadNth] : 0.0;
+				const bool bStill = bDead && P.bFeathered && RunDown >= 0.0;
 				if (Turning->DiscStill[K] != bStill && Disc->GetNumSections() > 1)
 				{
 					Turning->DiscStill[K] = bStill;
 					Disc->SetMeshSectionVisible(0, !bStill);
 					Disc->SetMeshSectionVisible(1, bStill);
 				}
-				const double Own = bStill ? Turning->Phase : bDead ? FMath::Fmod(RealT * Turns * 0.45 * 360.0 + Turning->Phase, 360.0) : Angle;
+				const double Own = bStill ? (RunDown > 0.0 ? FMath::Fmod(Turning->Phase + RunDown, 360.0) : Turning->Phase)
+					: bDead && !P.bFeathered ? FMath::Fmod(RealT * Turns * 0.45 * 360.0 + Turning->Phase, 360.0) : Angle;
 				Disc->SetRelativeRotation(FRotator(0.0, 0.0, Own + K * 23.0));
 			}
 		}
@@ -10072,6 +10226,7 @@ void AAirBattle::AimEye(double Real)
 						Ours.push_back(P);
 					}
 				}
+				RideTypeOnly(Ours); // (development only, -TheaterAirRideType: nothing without the word)
 				// (a fighter closing on what it fights, so that is in the picture too; on a bomber, one coming at it
 				// head-on most of all: Brian on the Bremen film, "where are the german fighters?")
 				Next = AirDesk::ChooseRide(Ours, Out, S.Show.Eye, bLost ? -1 : S.Subject.Plane);
@@ -12359,7 +12514,8 @@ void AAirBattle::TakeShots(double Real)
 			{ TEXT("00-flyover-raid"), 3.0, false }, { TEXT("00-flyover-target"), RaidSeconds + 2.5, false }, { TEXT("00-flyover-guard"), RaidSeconds + TargetSeconds + 2.0, true } };
 		for (int32 K = 0; K < 3; ++K)
 		{
-			if ((S.FlyPictures & (1 << K)) == 0 && S.FlyT >= FlyShots[K].At && (!FlyShots[K].bGuard || S.Fly.GuardGroup() >= 0))
+			// (the third: the guard's, or the staged climb's or scramble's where the row "flyClimbShot" gives one)
+			if ((S.FlyPictures & (1 << K)) == 0 && S.FlyT >= FlyShots[K].At && (!FlyShots[K].bGuard || S.Fly.GuardGroup() >= 0 || S.Fly.Climbing()))
 			{
 				S.FlyPictures |= 1 << K;
 				FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotFolder, AirParts::Wide(S.Recording.Key) + TEXT("-") + FlyShots[K].Name + TEXT(".png")), true, false);

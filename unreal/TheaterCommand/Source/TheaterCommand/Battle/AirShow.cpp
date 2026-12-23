@@ -430,10 +430,72 @@ namespace AirShow
 		const Vec F = Ahead(C.Hdg, C.Gam);
 		const Vec R0 = RightOf(C.Hdg);
 		const Vec U0 = R0.Cross(F);
-		const double Cb = std::cos(C.Bank), Sb = std::sin(C.Bank);
+		const double Drawn = BankOf(C); // (SetEngineOut: as she is drawn, a wing dropped toward a dead engine)
+		const double Cb = std::cos(Drawn), Sb = std::sin(Drawn);
 		const Vec R = R0 * Cb - U0 * Sb;
 		const Vec U = U0 * Cb + R0 * Sb;
 		return C.P + F * L.X + R * L.Y + U * L.Z;
+	}
+
+	double Show::ScrewTurned(double Since, double RunDown, double SeenTurns, double SeenUnder)
+	{
+		// Its speed falls away as the square of the time left, (1 - t / RunDown) squared: quickly at first, as the
+		// blades turn edge on to the air, and gently to its stop. Its blades are seen from SeenUnder of its speed, turning
+		// SeenTurns an air second then, and what they have turned since is that speed summed.
+		const double D = std::max(RunDown, 1e-3), Under = std::max(1e-3, std::min(1.0, SeenUnder));
+		const double Seen = 1.0 - std::sqrt(Under); // (the share of RunDown gone when they show)
+		const double X = std::max(0.0, std::min(1.0, Since / D));
+		if (Since < 0.0 || X < Seen) return -1.0;
+		const double Left0 = 1.0 - Seen, Left = 1.0 - X;
+		return 360.0 * SeenTurns / Under * (D / 3.0) * (Left0 * Left0 * Left0 - Left * Left * Left);
+	}
+
+	void Show::EnginesNow(Craft& C)
+	{
+		if (!bEngineOut) return;
+		if (!C.bFeathered) C.FeatherAt = -1.0;
+		else if (C.FeatherAt < 0.0) C.FeatherAt = AirT;
+		// (those no longer told dead forgotten; each newly dead from now)
+		std::vector<std::pair<int, double>> Kept;
+		int Fresh = 0;
+		for (int Engine : C.DeadEngines)
+		{
+			double Died = -1.0;
+			for (const auto& Was : C.DeadAt) if (Was.first == Engine) Died = Was.second;
+			if (Died < 0.0) { Died = AirT; Fresh = Engine; }
+			Kept.emplace_back(Engine, Died);
+		}
+		C.DeadAt = Kept;
+		if (Fresh <= 0 || C.bFighter || C.Form.Engines.size() < 2 || C.Doing == Role::Fall || C.Doing == Role::Gone || C.Doing == Role::Ground) return;
+		// Her wing drops toward it: by how far out along the wing it stands (the outer engine of a B-17 at 0.6 of her
+		// half span, the inner at 0.27), more where it was one of two; one on her centre line drops none. Then her
+		// pilot holds the side with more dead engines a little high.
+		const double Half = std::max(1.0, 0.5 * C.Form.Span);
+		const double Along = EngineOf(C, Fresh).Y / Half;
+		double Net = 0.0;
+		for (int Engine : C.DeadEngines) { const double Y = EngineOf(C, Engine).Y; if (std::fabs(Y) > 0.5) Net += Y > 0.0 ? 1.0 : -1.0; }
+		C.LurchFrom = BankOf(C) - C.Bank;
+		C.LurchAt = AirT;
+		C.LurchDrop = std::fabs(Along) * Half <= 0.5 ? 0.0
+			: (Along > 0.0 ? 1.0 : -1.0) * EngineDropDeg * Deg * Clamp(0.55 + 0.75 * std::fabs(Along), 0.6, 1.15) * (C.Form.Engines.size() == 2 ? 1.25 : 1.0);
+		C.LurchHold = -Clamp(Net, -1.0, 1.0) * EngineHoldDeg * Deg;
+		if (C.LurchDrop != 0.0) Check.WingDrops++;
+	}
+
+	double Show::BankOf(const Craft& C, double At) const
+	{
+		if (C.LurchAt < 0.0 || C.Doing == Role::Fall) return C.Bank;
+		const auto Ease = [](double X) { X = std::max(0.0, std::min(1.0, X)); return X * X * (3.0 - 2.0 * X); };
+		const double T = At - C.LurchAt, In = std::max(EngineDropIn, 1e-3), Back = std::max(EngineDropOut, 1e-3);
+		// (down toward it over EngineDropIn from where her wings were, then back and up to what her pilot holds)
+		const double Peak = C.LurchDrop != 0.0 ? C.LurchDrop : C.LurchHold;
+		double Dropped = T < In ? C.LurchFrom + (Peak - C.LurchFrom) * Ease(T / In) : Peak + (C.LurchHold - Peak) * Ease((T - In) / Back);
+		// (level on her bomb run, Bays)
+		Dropped *= 1.0 - Ease(C.LurchLevel);
+		// (and never past a heavy bomber's most, HeavyBankMost, on the side she is already banked to: turning for home
+		// at 26 degrees with her dead side held up, a Lancaster was drawn at 34)
+		if (Dropped * C.Bank > 0.0) Dropped = (Dropped > 0.0 ? 1.0 : -1.0) * std::min(std::fabs(Dropped), std::max(0.0, HeavyBankMost * Deg - std::fabs(C.Bank)));
+		return C.Bank + Dropped;
 	}
 
 	double Show::Lifted(const Craft& C) const
@@ -2071,7 +2133,16 @@ namespace AirShow
 			if (!C.bFighter && (bTwin || C.Doing == Role::Slot) && C.Doing != Role::Fall)
 			{
 				const bool bOnRun = C.Bay > 0.0 && (!C.bDropped || C.StickLeft > 0 || (C.StickDone >= 0.0 && AirT < C.StickDone + StickSteady));
-				const double Most = bOnRun ? RunBankMost : C.Doing == Role::Slot ? RallyBankMost : HeavyBankMost;
+				double Most = bOnRun ? RunBankMost : C.Doing == Role::Slot ? RallyBankMost : HeavyBankMost;
+				// (SetEngineOut: one with an engine dead comes to her run's bank as her doors are about to open, as her
+				// wing comes level for them (LurchLevel, Bays), not at a step when they do. Falling out of her box she
+				// is behind it and going out to her side in seconds now, where it took her half a minute: a Nell hit
+				// 1.8 air s before her doors swung 5 degrees off her run and began to open them banked 26)
+				if (bEngineOut && !bOnRun && !C.bDropped && C.LurchLevel > 0.0 && !C.DeadEngines.empty())
+				{
+					const double L = std::min(1.0, C.LurchLevel);
+					Most += (RunBankMost - Most) * L * L * (3.0 - 2.0 * L);
+				}
 				BankWant = Clamp(BankWant, -Most * Deg, Most * Deg);
 				if (C.Doing == Role::Slot && !bOnRun && bTwin)
 				{
@@ -2145,7 +2216,7 @@ namespace AirShow
 		// (a leader flies with a little throttle in hand so that his wingman can hold him: the wingman has it)
 		// (and one parted from him comes back flat out, the throttle through the gate)
 		const double PushMost = bHeld ? C.FlownPush : C.Step != Phase::Wing ? 3.0 : C.bRejoin ? 5.6 : 4.2;
-		const double Push = Clamp((K.Spd - S) / 4.0, -4.0, PushMost);
+		const double Push = Clamp((K.Spd - S) / K.Lag, -4.0, PushMost);
 		const double Load2 = TurnG * TurnG + Vert * Vert;
 		const double Bleed = C.Doing == Role::Fall ? 0.0 : 0.3 * std::max(0.0, Load2 - 1.0);
 		C.Spd = Clamp(S + (Push - Gee * std::sin(C.Gam) * 0.85 - Bleed) * Dt, C.Doing == Role::Fall ? 20.0 : C.VMin * 0.75, C.VTop);
@@ -2367,7 +2438,10 @@ namespace AirShow
 						C.StragBack = Mine->Back;
 						C.StragDown = Mine->Down;
 					}
-					To = Box + F * (C.StragFrom.X - C.StragBack) + RightOf(Face) * (C.Hand * G->W * 0.3) + Up * (C.StragFrom.Z - C.StragDown);
+					// (SetEngineOut: and she loses way at once, a length of her own within StaggerIn, besides that)
+					const double Lost = std::min(1.0, std::max(0.0, AirT - C.StragAt) / std::max(StaggerIn, 1e-3));
+					const double Stagger = bEngineOut ? C.Form.Long * StaggerLongs * Lost * Lost * (3.0 - 2.0 * Lost) : 0.0;
+					To = Box + F * (C.StragFrom.X - C.StragBack - Stagger) + RightOf(Face) * (C.Hand * G->W * 0.3) + Up * (C.StragFrom.Z - C.StragDown);
 					if (TightKept(*G))
 					{
 						// (the tight combat box, SetTightBox: she drops back at her own height, which no other flight of
@@ -2469,7 +2543,8 @@ namespace AirShow
 					const double BoxClimb = BoxVel.Z;
 					// (SetStragFall: out to the side behind her box quicker than one closing up in it, StragOutMost)
 					const bool bGoingOut = bStragFall && C.bStragOut && !C.bStragClear && TightKept(*G);
-					To = PlaceWant(C, Box, Face, To, true, StragAheadMost, StragAheadPull, bGoingOut ? StragOutMost : SlotCloseMost, bGoingOut ? StragOutPull : SlotPull, Dt, BoxVel);
+					To = PlaceWant(C, Box, Face, To, true, StragAheadMost, bEngineOut && AirT - C.StragAt < StaggerFor ? std::max(StragAheadPull, StaggerPull) : StragAheadPull,
+						bGoingOut ? StragOutMost : SlotCloseMost, bGoingOut ? StragOutPull : SlotPull, Dt, BoxVel);
 					if (bBoxApart)
 					{
 						// (SetBoxApart: and the place she is eased to on the way there given way too, level, before she comes
@@ -2521,6 +2596,21 @@ namespace AirShow
 				// (below a box drawn low, a torpedo group's at wave-top: no lower than it, never into the sea)
 				To.Z = std::max(To.Z, std::max(GroundAt(C.P.X, C.P.Y), GroundAt(To.X, To.Y)) + TorpedoLowM);
 				Cmd K = Steer(C, To, BoxVel, 0.08, C.VMin, C.VMax);
+				if (bEngineOut && bSmooth && bBoxKeep)
+				{
+					// (SetEngineOut: her heading by her box's own way on, never by her place's as it runs back from her.
+					// Steer turns her by what she is asked across over what she is asked ahead, and her place going back
+					// 40 m/s on a box flying 85 left half of that ahead: the metre or two a second she was asked across as
+					// she fell out turned a He 111 two and a half degrees each way and rolled her to 18, twice what any
+					// did before. Her speed is still her place's.)
+					Vec Want = BoxVel + (To - C.P) * 0.08;
+					const double On = Want.Dot(F), Least = 0.9 * Flat(GV);
+					if (On < Least)
+					{
+						Want += F * (Least - On);
+						K.Hdg = std::atan2(Want.X, Want.Y);
+					}
+				}
 				if (StragSwing != 0.0)
 				{
 					// (no steeper than her box's rally bank and a little: chasing her place 500 m behind it as it turned,
@@ -2531,6 +2621,8 @@ namespace AirShow
 				}
 				// (a torpedo plane on her group's run, hurt: slowing for the drop with the rest)
 				if (G->Strike == "torpedo" && !C.bDropped && G->Run > 0.3) K.Spd = std::min(K.Spd, TorpedoSpeed(C.Model));
+				// (SetEngineOut: the thrust gone at once, not eased off)
+				if (bEngineOut && AirT - C.StragAt < StaggerFor && K.Spd < C.Spd) K.Lag = StaggerLag;
 				Fly(C, K, Dt, true);
 				return;
 			}
@@ -2572,9 +2664,11 @@ namespace AirShow
 		Vec Want = bTightBox ? TightJoin(C, *G, SlotPlace(*G, C.Slot), bInLane) : SlotPlace(*G, C.Slot);
 		// (SetStragFall: a bomber her box keeps in it with an engine out, its airscrew feathered, labours in her place:
 		// SagBackM back along her own lane and SagDownM down, eased there as any move of her place)
-		if (bStragFall && bSmooth && bBoxKeep && !C.bFighter && !C.DeadEngines.empty() && !C.bJoining && !bLine)
-			Want += Up * (-SagDownM) - Ahead(G->Face) * SagBackM;
-		Vec To = bSmooth && bBoxKeep && !C.bFighter ? PlaceWant(C, Vec(G->X, G->Y, G->Alt), G->Face, Want, false, SlotAheadMost, SlotAheadPull,
+		const bool bSag = bStragFall && bSmooth && bBoxKeep && !C.bFighter && !C.DeadEngines.empty() && !C.bJoining && !bLine;
+		if (bSag) Want += Up * (-SagDownM) - Ahead(G->Face) * SagBackM;
+		// (SetEngineOut: and comes to it at once, no harder than SagPull, for StaggerFor after the engine died)
+		const bool bSagNow = bSag && bEngineOut && C.LurchAt >= 0.0 && AirT - C.LurchAt < StaggerFor;
+		Vec To = bSmooth && bBoxKeep && !C.bFighter ? PlaceWant(C, Vec(G->X, G->Y, G->Alt), G->Face, Want, false, SlotAheadMost, bSagNow ? std::max(SlotAheadPull, SagPull) : SlotAheadPull,
 			bLine ? TorpedoLineMost : SlotCloseMost, SlotPull, Dt, ToVel)
 			: Want;
 		bool bStation = C.bFighter && G->Doing != Act::Fight && EscortStation(C, *G, To, ToVel);
@@ -2685,7 +2779,10 @@ namespace AirShow
 			const double Along = std::max(0.0, (To - C.P).Dot(Ahead(G->Face)));
 			Most = Clamp(Len(ToVel) + std::min(JoinCloseMost, std::sqrt(2.0 * JoinEase * Along)) + 1.0, C.VMin, Most);
 		}
-		Fly(C, Steer(C, To, ToVel, Gap > 2000.0 ? 0.05 : 0.12, C.VMin, Most), Dt, true);
+		Cmd InPlace = Steer(C, To, ToVel, Gap > 2000.0 ? 0.05 : 0.12, C.VMin, Most);
+		// (SetEngineOut: sagging to her place as the engine dies, its thrust gone at once)
+		if (bSagNow && InPlace.Spd < C.Spd) InPlace.Lag = StaggerLag;
+		Fly(C, InPlace, Dt, true);
 	}
 
 	void Show::PilotGround(Craft& C, const Group& G, double Dt)
@@ -5764,6 +5861,8 @@ namespace AirShow
 
 	void Show::StartFall(Craft& C, const Event& E)
 	{
+		// (SetEngineOut: she goes down from as she is drawn, a wing dropped or held up for a dead engine)
+		if (C.LurchAt >= 0.0) { C.Bank = Wrap(BankOf(C)); C.LurchAt = -1.0; }
 		C.Doing = Role::Fall;
 		C.Step = Phase::None;
 		C.FallT = 0.0;
@@ -6354,6 +6453,7 @@ namespace AirShow
 					// thin dark streak that stays (the art director, 15:38Z, on Brian's 15:29Z ask), its airscrew feathered.
 					C.bFireOut = true;
 					C.bFeathered = C.bFeathered || E.bFeather;
+					EnginesNow(C);
 					LayTrail(C, "doused");
 					C.TrailPlan = { { AirT + 2.0, "streak" } };
 					Check.FiresOut++;
@@ -6456,6 +6556,7 @@ namespace AirShow
 				C.bFeathered = E.bFeather || N > 1;
 				C.bFireOut = true;
 				if (C.SootAt < 0.0) C.SootAt = AirT;
+				EnginesNow(C);
 				LayTrail(C, "fire");
 				C.TrailPlan = { { AirT + For, "doused" }, { AirT + For + 2.0, "streak" } };
 				Check.FiresOut++;
@@ -6960,6 +7061,15 @@ namespace AirShow
 			const bool bClearing = bBombRun && C.bStickBay && C.StickLeft == 0 && C.StickDone >= 0.0 && AirT < C.StickDone + StickSteady;
 			const bool bWant = (bLevel && bOnRun) || (C.bStickBay && C.StickLeft > 0) || bClearing;
 			if (Dt > 0.0) C.Bay = bWant ? std::min(1.0, C.Bay + Dt / std::max(0.1, BayOpenS)) : std::max(0.0, C.Bay - Dt / std::max(0.1, BayShutS));
+			// (SetEngineOut: on her run her wings are the bombsight's. A wing dropped for a dead engine, or held up for
+			// one, is brought level from EngineLevelS before her doors open, a little quicker than that, held level while
+			// they are open, and let go again as slowly once they have shut; an engine that dies there drops none until then)
+			if (bEngineOut && Dt > 0.0)
+			{
+				const double Over = std::max(0.2, EngineLevelS);
+				const bool bRunSoon = bLevel && !C.bDropped && !bBoxDone && Run > 0.0 && Run >= 1.0 - Lead - Over / 45.0;
+				C.LurchLevel = bRunSoon || bWant || C.Bay > 0.0 ? std::min(1.0, C.LurchLevel + 1.25 * Dt / Over) : std::max(0.0, C.LurchLevel - Dt / Over);
+			}
 			// (her doors full open on her run: from now her heading is held until her stick has gone, Pilot)
 			if (bOnRun && C.Bay >= 1.0 && !C.bRunHeld) { C.bRunHeld = true; C.RunHdg = C.Hdg; }
 			if (!bOnRun && !C.bDropped) C.bRunHeld = false;
@@ -7285,6 +7395,8 @@ namespace AirShow
 				C.bFeathered = E.bFeather;
 				C.bFireOut = false;
 				if (C.SootAt < 0.0) C.SootAt = AirT;
+				EnginesNow(C);
+				if (bEngineOut) Check.Staggers++;
 				const Vec Socket = EngineOf(C, C.DeadEngines.front());
 				C.Hand = Socket.Y < 0.0 ? -1.0 : 1.0;
 				if (C.TrailKey2) { Emit(FxKind::TrailStop, C.P, std::string(), C.TrailKey2); C.TrailKey2 = 0; }
@@ -7637,7 +7749,8 @@ namespace AirShow
 		const Vec F = Ahead(Q.Hdg, Q.Gam);
 		const Vec R0 = RightOf(Q.Hdg);
 		const Vec U0 = R0.Cross(F);
-		const double Cb = std::cos(Q.Bank), Sb = std::sin(Q.Bank);
+		const double Drawn = BankOf(Q);
+		const double Cb = std::cos(Drawn), Sb = std::sin(Drawn);
 		const Vec R = R0 * Cb - U0 * Sb;
 		const Vec U = U0 * Cb + R0 * Sb;
 		return Vec(W.Dot(F), W.Dot(R), W.Dot(U));
@@ -7673,7 +7786,8 @@ namespace AirShow
 			At.P.Z += LiftAt(Copy, AirT + On);
 			At.F = Ahead(Copy.Hdg, Copy.Gam);
 			const Vec R0 = RightOf(Copy.Hdg), U0 = R0.Cross(At.F);
-			const double Cb = std::cos(Copy.Bank), Sb = std::sin(Copy.Bank);
+			const double Drawn = BankOf(Copy, AirT + On);
+			const double Cb = std::cos(Drawn), Sb = std::sin(Drawn);
 			At.R = R0 * Cb - U0 * Sb;
 			At.U = U0 * Cb + R0 * Sb;
 			Co.At.push_back(At);
@@ -7951,7 +8065,8 @@ namespace AirShow
 			const Vec F = Ahead(Q.Hdg, Q.Gam);
 			const Vec R0 = RightOf(Q.Hdg);
 			const Vec U0 = R0.Cross(F);
-			const double Cb = std::cos(Q.Bank), Sb = std::sin(Q.Bank);
+			const double Drawn = BankOf(Q);
+			const double Cb = std::cos(Drawn), Sb = std::sin(Drawn);
 			const Vec R = R0 * Cb - U0 * Sb;
 			const Vec U = U0 * Cb + R0 * Sb;
 			const Vec Vel = P.Dir * P.Speed;
@@ -10409,7 +10524,7 @@ namespace AirShow
 			P.At = C.P;
 			P.Heading = std::fmod(C.Hdg / Deg + 360.0, 360.0);
 			P.Pitch = C.Gam / Deg;
-			P.Bank = C.Bank / Deg;
+			P.Bank = BankOf(C) / Deg;
 			P.Span = C.Form.Span;
 			P.bShown = C.bShown;
 			P.bOnGround = C.Doing == Role::Ground;
@@ -10431,6 +10546,13 @@ namespace AirShow
 			P.Vapour = TrailM > 0.0 && C.Doing != Role::Fall && C.Doing != Role::Gone && C.Doing != Role::Ground && bEngines ? Clamp((C.P.Z - TrailM) / 600.0, 0.0, 1.0) : 0.0;
 			P.bFeathered = C.bFeathered;
 			P.Soot = C.SootAt >= 0.0 ? std::max(0.0, std::min(1.0, (AirT - C.SootAt) / 30.0)) : 0.0;
+			// (SetEngineOut: each dead engine's airscrew running down, from when it died or was feathered, the later)
+			if (bEngineOut) for (int Engine : C.DeadEngines)
+			{
+				double Died = AirT;
+				for (const auto& Was : C.DeadAt) if (Was.first == Engine) Died = Was.second;
+				P.DeadTurned.push_back(ScrewTurned(AirT - std::max(Died, C.FeatherAt), ScrewRunDown, ScrewSeenTurns, ScrewSeenUnder));
+			}
 			P.Bay = C.Bay * C.Bay * (3.0 - 2.0 * C.Bay); // (eased at both ends)
 			P.bBombsGone = C.StickDone >= 0.0;
 			P.StickAway = C.StickAway;
@@ -10593,7 +10715,7 @@ namespace AirShow
 		P.V = C.Doing == Role::Fall ? C.FallV : Velocity(C);
 		P.Hdg = C.Hdg;
 		P.Gam = C.Gam;
-		P.Bank = C.Bank;
+		P.Bank = BankOf(C);
 		P.Span = C.Form.Span;
 		P.Long = C.Form.Long;
 		P.Side = C.Side;

@@ -158,6 +158,11 @@ export interface ForceTicket {
   first?: number;
   /** Its divisions as the campaign's army tray shows them (land): the name and short name, strength, experience, men. */
   divisions?: { name: string; short: string; str: number; xp: number; men: number }[];
+  /**
+   * Land, words only (release 2's replay map, whose key names every nation with a bar on it): its nation's adjective
+   * ("British"), set only where it is not its side's lead nation, whose adjective the side carries. Nothing in the fight reads it.
+   */
+  adj?: string;
   /** Its share of its side's power in the reckoning, 0..1. The shares of a side, its joiners' too, add up to 1. */
   share: number;
   /** The battles it has come through before this one, staff-settled or fought (its record): from the third, a tank unit's crews name their tanks (b477). */

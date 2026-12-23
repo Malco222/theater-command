@@ -67,6 +67,16 @@ const lentWeights = (g: Game, cs: Corps[], weigh: (c: Corps) => number, arm: (k:
 const sideWeight = (g: Game, cs: Corps[], weigh: (c: Corps) => number, arm: (k: Kind) => number): number =>
   cs.reduce((a, c) => a + weigh(c), 0) + lentWeights(g, cs, weigh, arm).reduce((a, b) => a + b, 0);
 
+/**
+ * A force's own adjective (ForceTicket.adj), only where its nation is not its side's lead: allies who hold a province
+ * together, a joint army, a town's guard. Words only (the 3D game's replay map names every nation on it), so a side of
+ * one nation is written exactly as it was.
+ */
+const adjOf = (g: Game, nat: string, lead: string): { adj?: string } => {
+  const adj = nat !== lead ? g.nations[nat]?.adj : undefined;
+  return adj ? { adj } : {};
+};
+
 function sideOf(g: Game, nat: string, cs: Corps[], weigh: (c: Corps) => number, arm: (k: Kind) => number, crosses?: (c: Corps) => boolean): SideTicket {
   const N = g.nations[nat];
   const w = cs.map(weigh), lent = lentWeights(g, cs, weigh, arm);
@@ -84,6 +94,7 @@ function sideOf(g: Game, nat: string, cs: Corps[], weigh: (c: Corps) => number, 
     ...(c.wear !== undefined ? { wear: c.wear } : {}),
     ...(c.fresh ? { fresh: c.fresh } : {}),
     ...pierceKit(g, c),
+    ...adjOf(g, c.nat, nat),
   }));
   // (Release 2, unitcards.ts 'Battle groups') Each lent division on the field as a block of its own arm, beside its battle
   // group's: on-screen, what the card counted (Brian's standing rule of 22 November: the numbers are the units brought).
@@ -97,6 +108,7 @@ function sideOf(g: Game, nat: string, cs: Corps[], weigh: (c: Corps) => number, 
       divisions: [{ name: c.lent.name, short: c.lent.name.replace(' Division', ''), str: ld.w, xp: c.lent.xp, men: menOf }],
       share: lent[i] / tot, battles: 0,
       ...(crosses && !crosses(c) ? { cross: false } : {}),
+      ...adjOf(g, c.nat, nat),
     });
   }
   // The general of the strongest corps commands on the field.
@@ -233,6 +245,7 @@ function withGuard(g: Game, target: Region, guard: number, tot: number, side: Si
     corps: guardForce(target), name, nat: target.ctrl, kind: 'inf', divs: d, men, str, org: SIEGE.guardOrg, xp: 0.1, mor: 0.5, dug: true,
     divisions: Array.from({ length: n }, (_, i) => ({ name: n > 1 ? `${name} (${i + 1})` : name, short, str, xp: 0.1, men: Math.round(men / n) })),
     share: w / all, battles: 0,
+    ...adjOf(g, target.ctrl, side.nat),
   };
   return { ...side, forces: [...side.forces.map((f) => ({ ...f, share: (f.share * tot) / all })), force] };
 }

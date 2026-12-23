@@ -98,14 +98,14 @@ import {
 } from '../air';
 import { FIGHTERS, raidCardLines, setFighterTypes } from '../fighters';
 import {
-  FLEETS, NAVY, adrift, airborne as byAir, assaultStrength, atSea, baseTargets, canPass, closedLine, closedTo, cutOff, cutOffLine, fleetPower, fleetReach, fleetsOf, harbourFor, liftLeft, numberWord, oreRoute, ownBoatsReach, faultyRaiders, torpedoWords, seaAt, seaBorders, seaRisk, seaSide, seaWar, shipCount, shipList, surfaceShips, whyNotShip, zoneOf,
+  FLEETS, NAVY, adrift, airborne as byAir, assaultStrength, atSea, baseTargets, canPass, closedLine, closedTo, cutOff, cutOffLine, fleetPower, fleetReach, fleetsOf, harbourFor, liftLeft, monthsLong, oreRoute, ownBoatsReach, faultyRaiders, torpedoWords, seaAt, seaBorders, seaRisk, seaSide, seaWar, shipCount, shipList, surfaceShips, whyNotShip, zoneOf,
   type CrossingAccount, type CrossingOutlook, type SeaHold,
 } from '../navy';
 import { LANE_NO_STAFF, LANE_UNCOUNTED, laneCarries } from '../navy';
 import { bombard, fleetDoing, squadronName, type FleetCard, type ShipCard } from '../fleets';
 import { phaseFor, theatrePhases } from '../ai';
 import { SIDE_NAME, shareWords } from '../domination';
-import { GOALS, GOAL_KEYS, goalChecks, goalEndsIn, goalState, goalWhen, judgeGoals, openGoals, weeksLasted } from '../goals';
+import { GOALS, GOAL_KEYS, GOAL_NAME, goalChecks, goalEndsIn, goalOf, goalState, goalWhen, judgeGoals, openGoals, weeksLasted } from '../goals';
 import { RIVALS, fronts, isOpen, startOpen, type Front } from '../staff';
 import { ashoreSays } from '../ashore';
 import { LIB, liberate } from '../liberation';
@@ -3269,13 +3269,13 @@ function followAlert(kind: string): void {
 /** The player's short and long campaign, with what each one asks for ticked off as it is done. */
 function goalsBlock(): string {
   const me = g.human;
-  if (!me || !GOALS[me]) return '';
+  if (!me) return '';
   const rows = GOAL_KEYS.map((key) => {
-    const goal = GOALS[me]![key];
+    const goal = goalOf(g, me, key);
     const st = goalState(g, key);
     if (!goal || st === 'out') return '';
     const when = goalWhen(goal, date, goalEndsIn(g, me, goal), goal.war && g.nations[goal.war.with] ? theName(goal.war.with) : '');
-    return `<div class="goal ${st}"><span class="gk">${key === 'short' ? 'Short campaign' : 'Long campaign'} · ${when}</span><b>${esc(goal.title)}${st === 'won' ? ' <span class="tag good">Won</span>' : st === 'lost' ? ' <span class="tag bad">Lost</span>' : ''}</b><small>${esc(goal.text)}</small><span class="gchecks">${goalChecks(g, me, goal).map((c) => `<span class="${c.done ? 'done' : ''}">${c.done ? '✓' : '○'} ${esc(c.label)}</span>`).join('')}</span></div>`;
+    return `<div class="goal ${st}"><span class="gk">${GOAL_NAME[key][0].toUpperCase()}${GOAL_NAME[key].slice(1)} · ${when}</span><b>${esc(goal.title)}${st === 'won' ? ' <span class="tag good">Won</span>' : st === 'lost' ? ' <span class="tag bad">Lost</span>' : ''}</b><small>${esc(goal.text)}</small><span class="gchecks">${goalChecks(g, me, goal).map((c) => `<span class="${c.done ? 'done' : ''}">${c.done ? '✓' : '○'} ${esc(c.label)}</span>`).join('')}</span></div>`;
   }).join('');
   return rows ? `<h3>Campaign goals</h3>${rows}` : '';
 }
@@ -6076,7 +6076,7 @@ function landWhy(plan: ReturnType<typeof previewLanding>, to: Region): string {
 function holdLine(h: SeaHold, to: Region): string {
   const sea = esc(seaWhat(g.seas[h.sea].name)), is = seaIs(g.seas[h.sea].name), it = seaPlural(g.seas[h.sea].name) ? 'them' : 'it';
   if (!h.open) return h.island
-    ? `<div class="sub costwarn">Once ashore the force is on its own: it can take ${esc(to.name)}, but the enemy can close ${sea} behind it. Cut off, it can hold out for about ${numberWord(h.months)} months on what it carries.</div>`
+    ? `<div class="sub costwarn">Once ashore the force is on its own: it can take ${esc(to.name)}, but the enemy can close ${sea} behind it. Cut off, it can hold out for about ${monthsLong(h.months)} on what it carries.</div>`
     : `<div class="sub holdwarn">Once ashore, the enemy can close ${sea} behind the force: he can bring more than twice your strength into ${it}.</div>`;
   return h.contested ? `<div class="sub costwarn">Once ashore, ${sea} behind the force ${is} contested: yours today, but the enemy can bring ships enough to fight you for ${it}.</div>` : '';
 }
@@ -6253,7 +6253,7 @@ function landingCard(): string {
     const out = ashoreSays(g, cs, target)?.warn;
     if (out) warns.push({ cls: 'loss', warn: 'holdwarn', head: out.head, text: esc(out.text), also: esc(out.also) });
     if (!plan.surprise && loss >= 25) warns.push({ cls: 'costly', warn: 'costwarn', head: 'A costly crossing', text: `About ${loss}% of the force would be lost at sea before it lands.`, also: `And about ${loss}% of the force would be lost at sea before it lands.` });
-    if (h && !h.open && h.island) warns.push({ cls: 'costly', warn: 'costwarn', head: 'Ashore, but on its own', text: `The force can take ${esc(target.name)}, but the enemy can close ${sea} behind it. Cut off, it can hold out for about ${numberWord(h.months)} months on what it carries.`, also: `And a force that took ${esc(target.name)} would be on its own: the enemy can close ${sea} behind it, and cut off it can hold out for about ${numberWord(h.months)} months on what it carries.` });
+    if (h && !h.open && h.island) warns.push({ cls: 'costly', warn: 'costwarn', head: 'Ashore, but on its own', text: `The force can take ${esc(target.name)}, but the enemy can close ${sea} behind it. Cut off, it can hold out for about ${monthsLong(h.months)} on what it carries.`, also: `And a force that took ${esc(target.name)} would be on its own: the enemy can close ${sea} behind it, and cut off it can hold out for about ${monthsLong(h.months)} on what it carries.` });
     if (h && h.contested) warns.push({ cls: 'costly', warn: 'costwarn', head: 'Ashore, on a contested sea', text: `The force can land and ${sea} behind it ${is} yours today. But the enemy can bring ships enough to fight you for ${it}, and if he wins the troops are cut off.`, also: `And ${sea} behind the force ${is} contested: yours today, but the enemy can bring ships enough to fight you for ${it}.` });
     const p = a ? chanceOn(a.odds, a.dice) : 1;
     const hopeless = !!a && p < 0.3;
@@ -6276,7 +6276,7 @@ function landingCard(): string {
       ${air ? `<h3>The flight</h3><p class="lead" style="font-size:13px">Transport aircraft and gliders carry the force across the water. It needs no ships and no fleet can stop it, but the transports can mount only one assault a month${plan.sky ? ', and your air force holds the sky over the target' : ''}.</p>` : `<h3>The crossing</h3><p class="lead" style="font-size:13px">By way of ${esc(route)}. ${crossing}</p>${plan.account && plan.account.risk > 0 ? crossingTicket(plan.account) : ''}${plan.hold ? holdTicket(plan.hold) : ''}`}
       ${a ? `<h3>Battle Ticket</h3><table class="ticket">${a.lines.map((l) => `<tr><td>${esc(l.label)}</td><td>${esc(l.value)}</td><td class="fx">${esc(l.effect ?? '')}</td></tr>`).join('')}</table>` : ''}
       <h3>${air ? 'Going in' : 'Going ashore'}</h3>${cs.map((c) => `<div class="pickrow pick">${icon(c)}<span class="grow"><b>${esc(c.name)}</b><br><span style="font-size:11.5px;color:var(--ink-2)">from ${esc(g.regions[c.reg].name)} · ${c.divs} division${c.divs > 1 ? 's' : ''} · ${num(men(c))} men</span></span></div>`).join('')}
-      <div class="note${h && !h.open ? (h.island ? ' holdamber' : ' holdbad') : h && h.contested ? ' holdamber' : ''}"><b>Once ${air ? 'down' : 'ashore'}</b> the force is supplied through a port you hold on a sea the enemy has not closed. ${h && !h.open && h.island ? `As things stand the enemy can close ${sea} behind it. On an island the force can hold out for about ${numberWord(h.months)} months on what it carries: beat his fleets or bring more of your own ships and aircraft into that sea in that time.` : h && !h.open ? `As things stand the enemy can close ${sea} behind it, and the troops would be cut off: beat his fleets or bring more of your own ships and aircraft into that sea first.` : h && h.contested ? `As things stand ${sea} behind it ${is} yours, but contested: the enemy can bring ships enough to fight you for ${it}. More of your own ships and aircraft in that sea would make it safe.` : h ? `As things stand the enemy cannot close ${sea} behind it.` : 'If your navy loses that sea, the troops are cut off.'}</div>${onceYours(target)}${ashoreNote(cs, target)}`;
+      <div class="note${h && !h.open ? (h.island ? ' holdamber' : ' holdbad') : h && h.contested ? ' holdamber' : ''}"><b>Once ${air ? 'down' : 'ashore'}</b> the force is supplied through a port you hold on a sea the enemy has not closed. ${h && !h.open && h.island ? `As things stand the enemy can close ${sea} behind it. On an island the force can hold out for about ${monthsLong(h.months)} on what it carries: beat his fleets or bring more of your own ships and aircraft into that sea in that time.` : h && !h.open ? `As things stand the enemy can close ${sea} behind it, and the troops would be cut off: beat his fleets or bring more of your own ships and aircraft into that sea first.` : h && h.contested ? `As things stand ${sea} behind it ${is} yours, but contested: the enemy can bring ships enough to fight you for ${it}. More of your own ships and aircraft in that sea would make it safe.` : h ? `As things stand the enemy cannot close ${sea} behind it.` : 'If your navy loses that sea, the troops are cut off.'}</div>${onceYours(target)}${ashoreNote(cs, target)}`;
   }
   const fromAir = byAir(cs);
   return `<header><button class="x" data-act="close" aria-label="Close">×</button><div class="kick">${fromAir ? 'Airborne assault' : 'Landing from the sea'} · ${date(g.turn)}</div><h2>${fromAir ? 'Assault on' : 'Landing at'} ${esc(target.name)}</h2></header>
@@ -7489,7 +7489,7 @@ function startCard(): string {
   // year picked begins before the month history brought it into the war.
   const seat = pick.nat ? GRAND.nations.find((n) => n.id === pick.nat) : undefined;
   const under = seat?.under && (seat.peaceUntil === undefined || pick.year.turn < seat.peaceUntil) ? seat.under : '';
-  const goals = pick.nat && pick.year.turn === 1 ? GOAL_KEYS.map((key) => { const goal = GOALS[pick.nat]?.[key]; return goal ? `<span class="sgoal"><i>${key === 'short' ? 'Short campaign' : 'Long campaign'}</i>${esc(goal.text)}</span>` : ''; }).join('') : '';
+  const goals = pick.nat && pick.year.turn === 1 ? GOAL_KEYS.map((key) => { const goal = GOALS[pick.nat]?.[key]; return goal ? `<span class="sgoal"><i>${GOAL_NAME[key][0].toUpperCase()}${GOAL_NAME[key].slice(1)}</i>${esc(goal.text)}</span>` : ''; }).join('') : '';
   return `${startHead('Theater Command')}
     <div class="body"><p class="lead">Pick a country and a year, then <b>make your own history</b>. From the day you take over nobody follows the history books: you decide where your armies, fleets and air fleets go, and so does the staff of every other nation.</p>
     ${resume ? `<div class="sides">${resume}</div>` : staleSave(readSave() ?? '') ? '<div class="note">The campaign saved in this browser was played on an earlier, smaller map and cannot be continued in this version. Starting a new game replaces it.</div>' : ''}
@@ -7514,7 +7514,7 @@ function startCard(): string {
 }
 
 function scenarioCard(): string {
-  const aims = (id: string | null, from: number): string => (id && from === 1 ? GOAL_KEYS.map((key) => { const goal = GOALS[id]?.[key]; return goal ? `<span class="sgoal"><i>${key === 'short' ? 'Short campaign' : 'Long campaign'}</i>${esc(goal.text)}</span>` : ''; }).join('') : '');
+  const aims = (id: string | null, from: number): string => (id && from === 1 ? GOAL_KEYS.map((key) => { const goal = GOALS[id]?.[key]; return goal ? `<span class="sgoal"><i>${GOAL_NAME[key][0].toUpperCase()}${GOAL_NAME[key].slice(1)}</i>${esc(goal.text)}</span>` : ''; }).join('') : '');
   const side = (id: string | null, name: string, blurb: string, wide = false, from = 1, view = '') => `<button class="sidebtn${wide ? ' wide' : ''}" data-act="start" data-nat="${id ?? ''}" data-from="${from}" data-view="${view}">${id ? `<b>${flagIcon(id, g.nations[id].color, 26)} ${name}</b>` : `<b>${name}</b>`}<span>${blurb}</span>${aims(id, from)}</button>`;
   return `${startHead('Historical scenarios')}
     <div class="body"><p class="lead"><button class="btn small" data-act="menu" data-menu="grand">◂ Back to the grand campaign</button></p>

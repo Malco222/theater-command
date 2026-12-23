@@ -652,8 +652,17 @@ export interface CivicSum {
 
 const ZERO: CivicSum = { commerce: 0, farms: 0, tax: 0, sup: 0, research: 0, drafts: 0, trade: 0, pc: 0, houses: 0, count: 0 };
 
-/** Everything a nation's buildings add up to this month. 'keeps' says whether it is a power that keeps stocks of supplies. */
-export function civicSum(g: Game, nat: string, keeps = false): CivicSum {
+/** One line's money in one town for civicSum's 'each': its province, whether it is shops or taxes, and what it pays before the town's damage and its governor. */
+export type CivicPay = (r: Region, kind: 'commerce' | 'tax', pays: number) => void;
+
+/** What a town's damage leaves of its shops' and offices' pay, with its governor's lift. */
+export const civicKeep = (g: Game, r: Region): number => keepOf(g, r) * merchantLift(g, r);
+
+/**
+ * Everything a nation's buildings add up to this month. 'keeps' says whether it is a power that keeps stocks of supplies.
+ * 'each' is told every sum of money as it is added, in the order it is added (economy.ts, incomeBook).
+ */
+export function civicSum(g: Game, nat: string, keeps = false, each?: CivicPay): CivicSum {
   if (!g.flags['cv:any'] || !civicRules(g)) return ZERO;
   const s: CivicSum = { ...ZERO };
   const C = CIVIC.caps;
@@ -662,14 +671,18 @@ export function civicSum(g: Game, nat: string, keeps = false): CivicSum {
     const own = r.owner === nat;
     // A damaged town's shops and offices take that much less until it is repaired (citydamage.ts); farms lie outside it.
     // (A merchant governor: the shops and the taxes pay more.)
-    const keep = keepOf(g, r) * merchantLift(g, r);
+    const keep = civicKeep(g, r);
     for (const l of CIVIC.lines) {
       const at = g.flags[key(l.id, r.id)] ?? 0;
       if (at <= 0) continue;
       s.count++;
       // (Town titles: a line at its title's level does the bonus more; the trading house still opens at its own level.)
       const lv = at >= TOP ? titled(g, at) : at;
-      if (l.money) s.commerce += l.money * lv * placeWorth(r) * (own ? 1 : OCCUPIED) * keep;
+      if (l.money) {
+        const pays = l.money * lv * placeWorth(r) * (own ? 1 : OCCUPIED);
+        s.commerce += pays * keep;
+        each?.(r, 'commerce', pays);
+      }
       if (l.sup) { if (keeps) s.sup += l.sup * lv * (own ? 1 : OCCUPIED); else s.farms += (l.moneyElse ?? 0) * lv * (own ? 1 : OCCUPIED); }
       // A conquered town that has settled serves its holder as at home (release 2): its learning, training and trade
       // houses count. Its taxes and political capital stay with home ground: there its administration adds the
@@ -680,7 +693,11 @@ export function civicSum(g: Game, nat: string, keeps = false): CivicSum {
       if (l.research) s.research += l.research * lv;
       if (l.drafts) s.drafts += l.drafts * lv;
       if (!own) continue;
-      if (l.tax) s.tax += l.tax * lv * keep;
+      if (l.tax) {
+        const pays = l.tax * lv;
+        s.tax += pays * keep;
+        each?.(r, 'tax', pays);
+      }
       if (l.pc) s.pc += l.pc * lv;
     }
   }

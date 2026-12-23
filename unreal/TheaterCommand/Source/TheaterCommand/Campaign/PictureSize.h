@@ -10,8 +10,11 @@
  *
  * The answer is a share of the size the game would draw at by itself: 1 its own size, 0.85 the least. It is a slow hand.
  * It looks at stretches of two seconds. A stretch that made too few frames, with the chip the reason, takes the size down
- * by as much as should mend it, at most a tenth; ten seconds and more of good stretches let one small step back up, on
- * trial: if the frames fall again soon after, the step is taken back and the next try waits twice as long.
+ * by as much as should mend it, at most a tenth; a minute of good stretches lets one small step back up, on trial: if the
+ * frames fall again soon after, the step is taken back and the next try waits twice as long. Where the frames are well
+ * over what is asked the step comes sooner, but not within three quarters of a minute of the last time the size had to
+ * come down: a fight has quiet seconds, and in Normandy on the hot MacBook Air (22 December 2026) each of them brought
+ * the size up and the next salvo took it down again, some 25 times in four minutes.
  *
  * Whether a stretch fell short is told by the frames made against the frames asked, not by the chip's own time: under a
  * cap Apple's chips slow their own clock to fill the time they are given, so a chip with room to spare reads as a busy one.
@@ -79,6 +82,7 @@ struct FPictureSize
 				TryFrom = 0.0;
 				Wait = Wait * 2.0 < WaitMost ? Wait * 2.0 : WaitMost;
 				Share = TryBefore;
+				Fell(Now);
 				return Settle(Now, EStep::TakenBack);
 			}
 			if (Share <= Least)
@@ -95,6 +99,7 @@ struct FPictureSize
 			Factor = Factor < 0.90 ? 0.90 : Factor > 0.97 ? 0.97 : Factor;
 			Share = Share * Factor > Least ? Share * Factor : Least;
 			TryFrom = 0.0;
+			Fell(Now);
 			return Settle(Now, EStep::Down);
 		}
 		++Good;
@@ -103,14 +108,15 @@ struct FPictureSize
 			TryFrom = 0.0; // (the step tried has held)
 			Wait = Wait * 0.5 > WaitLeast ? Wait * 0.5 : WaitLeast;
 		}
-		// Up again: at once where there is room that can be seen (frames well over the aim with no cap to hide them),
-		// after the wait where there is not.
-		const bool bRoom = Made >= 1.12 * Ask;
+		// Up again: soon where there is room that can be seen (frames well over the aim with no cap to hide them) and the
+		// size has not had to come down for a while, after the wait where there is not.
+		const bool bRoom = Made >= 1.2 * Ask && Now - FellAt >= Calm;
 		if (Share < 1.0 && TryFrom == 0.0 && Good >= (bRoom ? 3 : 5) && (bRoom || Now - MovedAt >= Wait))
 		{
 			TryBefore = Share;
 			TryFrom = Now;
-			Share = Share * 1.04 < 0.995 ? Share * 1.04 : 1.0;
+			RoseAt = Now;
+			Share = Share * 1.06 < 0.995 ? Share * 1.06 : 1.0;
 			return Settle(Now, EStep::Up);
 		}
 		return EStep::None;
@@ -120,7 +126,8 @@ private:
 	static constexpr double Stretch = 2.0; // seconds of fair frames judged together
 	static constexpr double PointsPart = 0.5; // the part of the chip's time that goes with the points drawn
 	static constexpr double TryFor = 12.0; // seconds a step up is on trial
-	static constexpr double WaitLeast = 30.0, WaitMost = 240.0; // seconds at a size before a step up is tried with no room seen
+	static constexpr double WaitLeast = 60.0, WaitMost = 240.0; // seconds at a size before a step up is tried with no room seen
+	static constexpr double CalmLeast = 45.0, CalmMost = 120.0; // seconds since the size last came down before room seen counts
 
 	double Clock = 0.0, Chip = 0.0;
 	int Frames = 0;
@@ -128,11 +135,27 @@ private:
 	double Wait = WaitLeast;
 	double MovedAt = 0.0, QuietUntil = 0.0;
 	double TryFrom = 0.0, TryBefore = 1.0;
+	double Calm = CalmLeast;
+	double FellAt = -1.0e9, RoseAt = -1.0e9; // (when the size last came down, and last went up: long ago)
 
 	void Clear()
 	{
 		Clock = Chip = 0.0;
 		Frames = 0;
+	}
+
+	/** The size has had to come down: soon after a step up, the next room seen is waited on for longer. */
+	void Fell(double Now)
+	{
+		if (Now - RoseAt <= 60.0)
+		{
+			Calm = Calm * 2.0 < CalmMost ? Calm * 2.0 : CalmMost;
+		}
+		else if (Now - FellAt > 2.0 * Calm)
+		{
+			Calm = CalmLeast;
+		}
+		FellAt = Now;
 	}
 
 	EStep Settle(double Now, EStep Step)

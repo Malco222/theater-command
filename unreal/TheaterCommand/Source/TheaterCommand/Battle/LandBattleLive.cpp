@@ -18,6 +18,7 @@
 #include "Battle/LandFell.h"
 #include "Battle/LandLive.h"
 #include "Battle/LandMen.h"
+#include "Battle/LandCloth.h"
 #include "Battle/LandVat.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
@@ -457,6 +458,15 @@ void ALandBattle::PumpLive()
 				S.Men->SetPoseBankMid(false);
 			}
 		}
+		if (Cloth && S.Men)
+		{
+			LandFell::Phase("live: the dressed men grown");
+			if (!Cloth->Grow(*S.Men, G.bReset))
+			{
+				S.Men->SetCloth(false);
+				Cloth->OutAll();
+			}
+		}
 		Lap(MsCrowd);
 		// (a reset made her vehicles again: kept as they are drawn if they are the same vehicles in the same order)
 		std::vector<LandKit::TrackWords> WordsBefore;
@@ -486,6 +496,7 @@ void ALandBattle::PumpLive()
 		Lap(MsTanks);
 		LandFell::Phase("live: mapped to the drawn", bVehiclesKept ? 0 : 1);
 		MapLive(static_cast<int32>(G.NewTracksFrom), VehiclesBefore, G.bReset, bVehiclesKept);
+		GrowStretchers(G);
 		// (the old wrecks, release 2: any one this piece's men or machines are to come near cleared away before they are
 		// drawn there; nothing where none was laid)
 		GuardOldWrecks(G.bReset);
@@ -800,6 +811,7 @@ void ALandBattle::OrderLive(const FString& CommandJson)
 		Command = Command.LeftChop(1) + FString::Printf(TEXT(",\"at\":%.2f}"), State->Battle);
 	}
 	Live->Order(Command);
+	++State->FieldOrders; // (field notes: an order given)
 }
 
 void ALandBattle::PlaceLive(int32 Block, double X, double Y, double Face)
@@ -807,6 +819,10 @@ void ALandBattle::PlaceLive(int32 Block, double X, double Y, double Face)
 	if (Live.IsValid())
 	{
 		Live->Place(Block, X, Y, Face);
+		if (State.IsValid())
+		{
+			++State->FieldPlaced; // (field notes: a unit set down)
+		}
 	}
 }
 

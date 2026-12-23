@@ -24,7 +24,7 @@ import { INTEL, abroad, agentsOf, arrest, atWork, enemySends, foesFound, intelRu
 import { doublesOn, watchersOn } from './secretwar';
 import { cabinetOff, officeSecure, setCabinet, setCanFall } from './government';
 import { airAI, airFleetsOf } from './air';
-import { atSea, crossingsOf, fleetsOf, navalAI, numberWord, plannedCrossing } from './navy';
+import { atSea, crossingsOf, fleetsOf, monthsLong, navalAI, plannedCrossing } from './navy';
 import { seaHead, seaIs, seaPlural, seaWhat, seaWhere } from './sea-words';
 import { landingForce } from './staff';
 import { staysOut } from './history';
@@ -190,7 +190,7 @@ export function crossingWord(g: Game, nat: string): CrossingWord | null {
   if (wanting.length) return { ...plan, state: 'waiting', text: `Your staff is preparing ${way}. Still wanting: ${listAnd(wanting)}.` };
   const h = x.account.hold;
   if (!h.open) return { ...plan, state: 'warned', text: h.island
-    ? `Your staff has ${way} prepared, and it waits: the force can take ${plan.to.name}, but the enemy can close ${seaWhat(g.seas[h.sea].name)} behind it, and cut off it holds out for about ${numberWord(h.months)} months on what it carries. The order to sail under that warning is yours alone.`
+    ? `Your staff has ${way} prepared, and it waits: the force can take ${plan.to.name}, but the enemy can close ${seaWhat(g.seas[h.sea].name)} behind it, and cut off it holds out for about ${monthsLong(h.months)} on what it carries. The order to sail under that warning is yours alone.`
     : `Your staff has ${way} prepared, and it waits: once the force is ashore the enemy can close ${seaWhat(g.seas[h.sea].name)} behind it. The order to sail under that warning is yours alone.` };
   const lost = Math.round(x.account.loss * 100);
   return { ...plan, state: 'ready', text: `Your staff reports ${way} ready: the way is open, ${force} corps stand on the quay and the ships can carry ${Math.min(force, lift.lift)} of them in a month${lost > 0 ? `, with about ${lost} men in a hundred likely to be lost at sea` : ''}.${h.contested ? ` ${seaHead(g.seas[h.sea].name)} behind the beach ${seaIs(g.seas[h.sea].name)} yours today, but the enemy can bring ships enough to fight you for ${seaPlural(g.seas[h.sea].name) ? 'them' : 'it'}.` : ''} The order to land is yours.` };

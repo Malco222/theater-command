@@ -66,6 +66,32 @@
     "id": "yours", "head": "The war is yours",
     "text": "STAFF hands you each desk when you want it: research, building, envoys, agents, air, navy. GOALS shows what you are playing for. Every lesson is in the Guide."
   },
+  "more": {
+    "_about": "Four more notes, one a month, after the ten and their closing note (the guided start's December pass, 22 December 2026): what the game gained after FIRST COMMAND was written. The 3D game's alone: the browser game lists the ten. Same look, same setting, 30 words at most and one deed each; 'due' and the deed are read by the 3D game's doorway file, which knows the pages they name. 'months' counts from the month the campaign was taken over.",
+    "label": "After the ten · Goals, towns and agents",
+    "notes": [
+      {
+        "id": "goals", "head": "What winning means",
+        "text": "GOALS (O) shows what your country plays for: a short campaign and a long one, each with its own list. Win one, and the war goes on if you like.",
+        "deed": "Open GOALS.", "does": "goals", "due": "goals", "months": 4
+      },
+      {
+        "id": "town", "head": "A town's number",
+        "text": "The number by a town's name, 1 to 9, is what it is worth. Open BUILD and order one building: a market hall there pays you more every month.",
+        "deed": "Order one building in a town.", "does": "town", "due": "town", "months": 5
+      },
+      {
+        "id": "agent", "head": "Your agents",
+        "text": "Your agents see where your armies cannot. Click one on the map and right-click a province: it goes there and reports what stands in it. SPIES lists them all.",
+        "deed": "Send one agent.", "does": "agent", "due": "agent", "months": 6
+      },
+      {
+        "id": "report", "head": "True or false",
+        "text": "Not all your agents hear is true. SPIES opens the INTELLIGENCE REPORT: each line says how sure it is. PHOTOGRAPH IT, or SEND A PATROL, before you march on it.",
+        "deed": "Check one line of the report.", "does": "check", "due": "report", "months": 7
+      }
+    ]
+  },
   "tips": [
     { "id": "kept", "text": "It will keep marching each month until it arrives. Any other order ends the march.", "when": "kept" },
     { "id": "cut", "text": "A red lamp: this line is cut. Send engineers to relay the track. Guns in this province would have stopped some of the bombers.", "when": "cut" }

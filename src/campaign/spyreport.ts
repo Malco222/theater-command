@@ -24,8 +24,9 @@ import { Rng, hashString } from '../core/rng';
 import type { Agent, Corps, Game, Ghost } from './types';
 import type { TicketLine } from '../core/ticket';
 import { allied, atWar, headline } from './game';
-import { inOrAt } from './towns';
-import { INTEL, abroad, agentsOf, atWork, intelRules, note, rankOf, skillOf } from './intel';
+import { inOrAt, townName } from './towns';
+import { garrisonOf } from './siege';
+import { INTEL, SIGHT, abroad, agentAt, agentsOf, atWork, corpsKnown, intelRules, note, rankOf, sightOf, skillOf } from './intel';
 import { hasVans, lateNews } from './spycraft';
 import { enemyDummiesLive } from './staffdummy';
 import { toldOf } from './spychecks';
@@ -38,6 +39,7 @@ export const LIES = data as unknown as {
   keep: number;
   trust: { start: number; rank: number; ci: number; eyes: number; near: number; late: number; fooled: number; agree: number };
   grades: { sure: number; likely: number; possible: number };
+  card: { apart: number; wide: number };
 };
 const P = LIES.plant, T = LIES.trust;
 
@@ -111,6 +113,18 @@ function viewOf(g: Game, a: Agent): number[] {
 /** A country's troops in the field in a province (not fortress troops, not a town's garrison). */
 export const troopsOf = (g: Game, nat: string, reg: number): Corps[] => g.regions[reg].units.filter((c) => !c.dead && c.nat === nat && c.kind !== 'fort');
 
+/**
+ * " outside Saarbrucken", where the player's map shows him this enemy's troops inside the town, or nothing. A check
+ * counts the army in the field: without the word, "3 corps and no more" stood beside a map that showed a fourth, in the
+ * town (the Mac's pictures of 22 December 2026). It tells him of no garrison his map does not (the glance's own rule).
+ */
+export function outside(g: Game, nat: string, reg: number): string {
+  const r = g.regions[reg], me = g.human, inside = garrisonOf(r).filter((c) => !c.dead && c.nat === nat);
+  if (!me || !inside.length) return '';
+  if (!agentAt(g, reg, me) && (sightOf(g, me)[reg] !== SIGHT.full || !inside.some((c) => corpsKnown(g, c, me).level !== 'none'))) return '';
+  return townName(r) === r.name ? ' outside the town' : ` outside ${townName(r)}`;
+}
+
 /** How many divisions a usual corps of this country has, at least 1. */
 export function usualDivs(g: Game, nat: string): number {
   let sum = 0, n = 0;
@@ -176,6 +190,15 @@ export function ghostWords(x: Pick<Ghost, 'corps' | 'divs' | 'kind'>): string {
   const kind = x.kind === 'arm' ? 'armoured ' : '';
   return `${x.corps} ${kind}corps, about ${x.divs} division${x.divs === 1 ? '' : 's'}`;
 }
+/** What a ghost claimed beyond the troops that stand there, to open a sentence's second half: "the further 3 corps, about 9 divisions", "the further corps, about 2 divisions". */
+export const furtherWords = (x: Pick<Ghost, 'corps' | 'divs' | 'kind'>): string => `the further ${ghostWords(x).replace(/^1 /, '')}`;
+/** Troops that stand somewhere, in words: "2 corps, 7 divisions", "1 corps, 1 division", or none at all. */
+const troopWords = (xs: Corps[]): string => {
+  const d = Math.round(xs.reduce((s, c) => s + c.divs, 0));
+  return xs.length ? `${xs.length} corps, ${d} division${d === 1 ? '' : 's'}` : 'no troops at all';
+};
+/** "were" for the corps a ghost claimed, "was" for a single one. */
+export const wereWord = (x: Pick<Ghost, 'corps'>): string => (x.corps === 1 ? 'was' : 'were');
 
 function record(g: Game, a: Agent | undefined, field: 'wrong' | 'saw'): void {
   if (!a) return;
@@ -195,7 +218,9 @@ export function foundOut(g: Game, x: Ghost, how: NonNullable<Ghost['out']>['how'
   record(g, a, 'wrong');
   if (a) (g.intel.fooled ??= {})[a.id] = g.turn;
   const me = g.human;
-  if (me) headline(g, 'info', text, me, x.reg);
+  // (The enemy's dummy armies, release 2: one of those found out is news with a title of its own, so that the month's
+  // card carries it. A plant fed to an agent is told as before.)
+  if (me) headline(g, 'info', text, me, x.reg, x.dummy !== undefined && g.regions[x.reg] ? { head: `The ${g.nations[x.nat]?.adj ?? 'enemy'} dummy army ${inOrAt(g.regions[x.reg])} is seen through` } : undefined);
 }
 
 /**
@@ -271,10 +296,9 @@ export function noteFought(g: Game, corps: Corps[]): void {
     const real = troopsOf(g, x.nat, x.reg);
     // (The enemy's dummy armies, release 2: a dummy army is reported BESIDE the real corps, and "met 5 corps, not the 3
     // reported" read as if the report had been too small. Its sentence says the further corps were the dummy army.)
-    const divs = real.reduce((s, c) => s + c.divs, 0);
     foundOut(g, x, 'battle', x.dummy !== undefined
-      ? `The battle ${inOrAt(g.regions[x.reg])} met ${real.length} corps, ${divs} division${divs === 1 ? '' : 's'} and no more: the further ${ghostWords(x)} ${reportedBy(g, x)} there were ${falseWord(g, x)}.`
-      : `The battle ${inOrAt(g.regions[x.reg])} met ${real.length} corps, ${divs} divisions, not the ${ghostWords(x)} ${reportedBy(g, x)} there: ${falseWord(g, x)}.`);
+      ? `The battle ${inOrAt(g.regions[x.reg])} met ${troopWords(real)}${outside(g, x.nat, x.reg)} and no more: ${furtherWords(x)} ${reportedBy(g, x)} there ${wereWord(x)} ${falseWord(g, x)}.`
+      : `The battle ${inOrAt(g.regions[x.reg])} met ${troopWords(real)}, not the ${ghostWords(x)} ${reportedBy(g, x)} there: ${falseWord(g, x)}.`);
   }
 }
 
@@ -284,10 +308,9 @@ export function checkLies(g: Game, photographed: Set<number>): void {
   for (const x of g.intel.ghosts) {
     if (x.out || goneNow(g, x) || !photographed.has(x.reg)) continue;
     const real = troopsOf(g, x.nat, x.reg);
-    const divs = real.reduce((s, c) => s + c.divs, 0);
     foundOut(g, x, 'air', x.dummy !== undefined
-      ? `An air photograph ${inOrAt(g.regions[x.reg])} found ${real.length ? `${real.length} corps, ${divs} division${divs === 1 ? '' : 's'} and no more` : 'no troops at all'}: the further ${ghostWords(x)} ${reportedBy(g, x)} were rubber tanks and empty tents, ${falseWord(g, x)}.`
-      : `An air photograph ${inOrAt(g.regions[x.reg])} found ${real.length} corps, ${divs} divisions, not the ${ghostWords(x)} ${reportedBy(g, x)}: the rest were rubber tanks and empty tents, ${falseWord(g, x)}.`);
+      ? `An air photograph ${inOrAt(g.regions[x.reg])} found ${troopWords(real)}${outside(g, x.nat, x.reg)}${real.length ? ' and no more' : ''}: ${furtherWords(x)} ${reportedBy(g, x)} ${wereWord(x)} rubber tanks and empty tents, ${falseWord(g, x)}.`
+      : `An air photograph ${inOrAt(g.regions[x.reg])} found ${troopWords(real)}, not the ${ghostWords(x)} ${reportedBy(g, x)}: the rest were rubber tanks and empty tents, ${falseWord(g, x)}.`);
   }
 }
 
@@ -312,16 +335,36 @@ export function ghostShare(g: Game, reg: number, defenders: Corps[], viewer: str
   return { share: real > 0 ? real / (real + divs) : 1, corps: list.reduce((s, x) => s + x.corps, 0), divs, list };
 }
 
-/** The attack card's line for a ghost counted in its odds. */
-export function ghostTicket(g: Game, gh: { corps: number; divs: number; list: Ghost[] }): TicketLine {
+/** The chance of taking the ground, from the low end of the staff's band to the high: one figure where they agree. */
+export interface ChanceBand { lo: number; hi: number }
+
+/** True where a band is so wide that its ends say nothing: from a long shot to a near certainty. */
+export const anyonesGuess = (c: ChanceBand): boolean => c.hi - c.lo > LIES.card.wide;
+
+/** A chance in the card's words: "no chance", "about 45%", "20 to 60%", "certain", and "anyone's guess" where the band says nothing. */
+export function bandWords(c: ChanceBand): string {
+  const pct = (p: number): number => (p >= 0.9995 ? 100 : p <= 0.0005 ? 0 : Math.min(99, Math.max(1, Math.round(p * 100))));
+  const lo = pct(c.lo), hi = pct(c.hi);
+  if (anyonesGuess(c)) return "anyone's guess";
+  return lo !== hi ? `${lo} to ${hi}%` : lo === 0 ? 'no chance' : lo === 100 ? 'certain' : `about ${lo}%`;
+}
+
+/**
+ * The attack card's line for a ghost counted in its odds. `chance` is the attack's chance with the reported corps there
+ * and without them. (The campaign playtest, 22 December 2026: one report nobody had checked read "no chance" at Bern,
+ * and a probe turned it into 43%. A card that gives only the first figure is believed, and the front stands still.)
+ */
+export function ghostTicket(g: Game, gh: { corps: number; divs: number; list: Ghost[] }, chance?: { there: ChanceBand; gone: ChanceBand }): TicketLine {
   const x = gh.list[0], a = agentOf(g, x);
   const posts = gh.list.filter((y) => y.dummy !== undefined).length;
   const who = posts === gh.list.length ? 'Your forward posts report' : posts ? 'Your agents and your forward posts report' : gh.list.length > 1 ? 'Your agents report' : a ? `Agent ${a.name} reports` : 'A report says';
   const grade = gh.list.map((y) => ghostGrade(g, y)).sort((p, q) => GRADE_PIPS[q] - GRADE_PIPS[p])[0];
+  const there = chance ? bandWords(chance.there) : '', gone = chance ? bandWords(chance.gone) : '';
+  const counted = there === gone ? 'Counted in these odds.' : `Counted in these odds: ${there} with them there, ${gone} without them.`;
   return {
     label: 'Reported',
     value: `${who} ${ghostWords({ corps: gh.corps, divs: gh.divs, kind: gh.list.every((y) => y.kind === 'arm') ? 'arm' : 'inf' })} more here: ${grade.toLowerCase()}, not checked`,
-    effect: posts === gh.list.length ? 'Counted in these odds. An air photograph, an agent of yours at work there or a probe would show whether they are there.' : 'Counted in these odds. An air photograph, a second agent there or a probe would show whether they are there.',
+    effect: posts === gh.list.length ? `${counted} An air photograph, an agent of yours at work there or a probe would show whether they are there.` : `${counted} An air photograph, a second agent there or a probe would show whether they are there.`,
   };
 }
 

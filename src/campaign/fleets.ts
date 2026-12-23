@@ -17,7 +17,7 @@ import { SIGHT, fogOn, sightOf } from './intel';
 import {
   laneCounts,
   CLASSES, FLEETS, NAVY, atSea, boatsOut, patrolRow, fuelLine, torpedoWords, escort, fit, afloatWatch, fleetPower, fleetReach, fleetsOf, harbourPatrol, huntShareOf, huntShareSunk, huntersIn, keptAfloat, keptByHand, laneLoss, openFleetRows, quality, screenGap, seaRng,
-  passageWhy, sail, seaRoutes, seaSide, seaWar, shipCount, shipList, sinkShips, torpedoRisk, whyNotEscort,
+  passageWhy, sail, seaReckoned, seaRoutes, seaSide, seaWar, shipCount, shipList, sinkShips, torpedoRisk, whyNotEscort,
 } from './navy';
 import { lanesTo } from './resources';
 import { SIEGE, besieged, besiegerOf, breachOf, hitTown, planTownHit, siegeRules, siegeView, townHeld, townHitText, townShare, townWorksPhrase, type TownHit } from './siege';
@@ -656,7 +656,7 @@ export function shoreAI(g: Game, nat: string): void {
   for (const f of fleetsOf(g, nat)) {
     if (f.ready < FLEETS.ai.ready || f.shelled === g.turn || gunsRaw(f.ships) < B.least) continue;
     if (atSea(f)) {
-      if (f.stance !== 'patrol' || seaSide(g, f.zone, nat, false).total < seaSide(g, f.zone, nat, true).total) continue;
+      if (f.stance !== 'patrol' || seaSide(g, f.zone, nat, false).total < seaReckoned(g, f.zone, nat).total) continue;
       let best: Region | null = null, bv = 0;
       for (const id of g.seas[f.zone].coast) {
         const r = g.regions[id];
@@ -674,7 +674,7 @@ export function shoreAI(g: Game, nat: string): void {
     const mine = fleetPower(g, f);
     let at = -1, best: Region | null = null, bv = 0;
     for (const z of fleetReach(g, f)) {
-      if (seaSide(g, z, nat, false).total + mine < FLEETS.ai.sortie * seaSide(g, z, nat, true).total) continue;
+      if (seaSide(g, z, nat, false).total + mine < FLEETS.ai.sortie * seaReckoned(g, z, nat).total) continue;
       for (const id of g.seas[z].coast) {
         const v = worth(g.regions[id]);
         if (v > bv) { bv = v; best = g.regions[id]; at = z; }

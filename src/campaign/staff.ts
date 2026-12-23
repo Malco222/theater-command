@@ -22,7 +22,7 @@ import { turnToDate } from '../core/ticket';
 import { holds, leavings, majorsOf } from './diplomacy';
 import { concertFor, landingsFor, nerveOf, seat, type Landings } from './difficulty';
 import { DOMINATION, dominating } from './domination';
-import { bookIf, leanFor, leash, moodMul, stopDef, stopOf } from './history';
+import { bookIf, leanFor, leash, moodMul, shoreOpen, stopDef, stopOf } from './history';
 import { lineOwes, lineShut } from './line';
 import { blocked } from './rivers';
 import { openAirWar, openPilots, openWorldAir, skyDenies } from './air';
@@ -31,8 +31,9 @@ import { openCarriers } from './carriers';
 import { fieldCtrl, openSieges, raiseGarrisons, startGarrisons } from './siege';
 import { SIGHT, agentsOf, atWork, knowsBooks, oddsBand } from './intel';
 import { STAFF_FOG, genericDiv, reckonSeen, staffEye, underFog, unseenAt } from './staffknows';
-import { OPENINGS, OPENING_OP, isOpeningOp, keepReadings, openingBoost, openingEffort, openingFor, openingOps, openingTold, pounceRead, pounceTold, type Opening } from './opening';
+import { OPENINGS, OPENING_OP, atOnce, isOpeningOp, keepReadings, openingBoost, openingEffort, openingFor, openingOps, openingTold, pounceRead, pounceTold, staffsOwn, type Opening } from './opening';
 import { interceptEffort } from './intercepts';
+import { foreseenStaging } from './foreseen';
 import { startEngineers } from './engineers';
 import { openMorale } from './morale';
 import { numberDivisions } from './armies';
@@ -1503,17 +1504,20 @@ export function probing(g: Game, nat: string): { enemies: Set<string>; odds: num
   // (Countries take their chance, release 2, opening.ts: a staff that sees an enemy's army taken up elsewhere does
   // not wait for the front to go quiet before it strikes at his weak points. Never with that switch off.)
   let seen: Map<string, Opening> | undefined;
-  for (const e of n.atWar) {
-    if (!g.nations[e]?.alive) continue;
-    const quiet = quietWith(g, nat, e);
-    const at = flag(g, `st:probe:${nat}:${e}`);
-    const step = at && g.turn - at <= I.effort ? flag(g, `st:probeK:${nat}:${e}`) : I.after.filter((m) => quiet >= m).length;
-    if (step) { enemies.add(e); k = Math.max(k, step); }
-    if (g.flags.openings === 1 && OPENINGS.atWar.local) {
-      const O = openingFor(g, nat, { enemies: [e] });
-      if (O) { (seen ??= new Map()).set(e, O); if (!step) { enemies.add(e); k = Math.max(k, 1); } }
+  // (One moment for the whole round of readings: nothing moves while a staff looks at its enemies. opening.ts atOnce.)
+  atOnce(g, () => {
+    for (const e of n.atWar) {
+      if (!g.nations[e]?.alive) continue;
+      const quiet = quietWith(g, nat, e);
+      const at = flag(g, `st:probe:${nat}:${e}`);
+      const step = at && g.turn - at <= I.effort ? flag(g, `st:probeK:${nat}:${e}`) : I.after.filter((m) => quiet >= m).length;
+      if (step) { enemies.add(e); k = Math.max(k, step); }
+      if (g.flags.openings === 1 && OPENINGS.atWar.local) {
+        const O = openingFor(g, nat, { enemies: [e] });
+        if (O) { (seen ??= new Map()).set(e, O); if (!step) { enemies.add(e); k = Math.max(k, 1); } }
+      }
     }
-  }
+  });
   return k ? { enemies, odds: I.local[Math.min(k, I.local.length) - 1], most: I.locals, step: k, ...(seen ? { seen } : {}) } : null;
 }
 
@@ -2263,6 +2267,9 @@ function build(g: Game, nat: string, skip?: FrontOpts['skip']): PlanPhase | null
     if (!op.staging || flag(g, `st:done:${nat}:${op.id}`) || g.turn > (op.to ?? 999)) continue;
     phase.staging = { ...(phase.staging ?? {}), ...op.staging };
   }
+  // (Release 2, foreseen.ts 'He has read your book', behind its switch.) Where the same attack has been thrown back
+  // month after month the staff expects the next one, and keeps a reserve in the place. Nothing with the switch off.
+  for (const [name, count] of Object.entries(foreseenStaging(g, nat, phase))) phase.staging = { ...(phase.staging ?? {}), [name]: Math.max(phase.staging?.[name] ?? 0, count) };
   // By the book, ground beyond the record's line is named in none of the staff's orders (line.ts).
   const open = (nm: string): boolean => !g.byName[nm] || !lineShut(g, nat, g.byName[nm]);
   for (const k of ['targets', 'objectives', 'axis', 'haltOrder'] as const) if (phase[k]?.some((nm) => !open(nm))) phase[k] = phase[k]!.filter(open);
@@ -2459,6 +2466,84 @@ const dated = (g: Game): boolean => !stopDef(g).ambitions;
 /** True once an enemy of a country stands on its home ground, or holds any of it. */
 const entered = (g: Game, id: string): boolean => g.regions.some((r) => r.owner === id && !r.overseas && (atWar(g, id, r.ctrl) || r.units.some((u) => !u.dead && atWar(g, id, u.nat))));
 /**
+ * Its own country across the water (release 2, with 'Countries take their chance' on; the campaign playtest's find
+ * of 22 December 2026: Ireland took Ulster with one division in 1940 and held it to the war's end, with fifteen to
+ * thirty-six British divisions at home and ships for five corps a month, and Britain's staff made no landing
+ * anywhere in those years). Home ground of a staff's own nation that an enemy holds, where the enemy's ground it
+ * lies in (walked from it over land, through ground held by countries the nation is at war with) nowhere touches
+ * ground the nation or a friend of it holds: there is no front an army could march to it from, so the ships must.
+ * Such ground is not "the enemy on its own soil" that keeps a staff's ships at home (`seaFoe`: that was written for
+ * an invaded mainland, where the army is wanted on the front); its holder is the ships' first business, with no
+ * year's wait and no monthly dice (`holdsOurs`, ai.ts crossSea); and it is open to the staff whatever history's list
+ * of shores says (`opensOn`, `builtUp`). The landing itself passes every test a landing passes: the crossing's
+ * risk, the odds on a defended beach, the army within a march of it, the test of strength.
+ *
+ * False with the switch off and where history's book stands (dial stops 1 and 2); for a province behind a front,
+ * however deep (the old rule stands whole there); and for the ground of Asia and the Pacific, which the Pacific's
+ * own landings look after (ai.ts, the hops).
+ */
+export function lostOverSea(g: Game, nat: string, r: Region): boolean {
+  if (r.owner !== nat || r.overseas || !staffsOwn(g) || !atWar(g, nat, r.ctrl) || pacificGround(g, r)) return false;
+  const seen = new Uint8Array(g.regions.length), todo = [r.id];
+  seen[r.id] = 1;
+  for (let i = 0; i < todo.length; i++) {
+    for (const j of g.regions[todo[i]].nb) {
+      if (seen[j]) continue;
+      seen[j] = 1;
+      const z = g.regions[j].ctrl;
+      if (z === nat || allied(g, nat, z)) return false;
+      if (atWar(g, nat, z)) todo.push(j);
+    }
+  }
+  return true;
+}
+/** True for an enemy who holds a harbour on such ground of a staff's own country. */
+export function holdsOurs(g: Game, nat: string, e: string): boolean {
+  return staffsOwn(g) && g.regions.some((r) => r.ctrl === e && r.owner === nat && !!r.port && r.seas.length > 0 && lostOverSea(g, nat, r));
+}
+
+/** The seas within a landing's range of some seas. */
+function seasInReach(g: Game, from: number[]): Uint8Array {
+  const d = new Int16Array(g.seas.length).fill(-1), on = new Uint8Array(g.seas.length), q = [...from];
+  for (const z of from) d[z] = 1;
+  for (let i = 0; i < q.length; i++) {
+    on[q[i]] = 1;
+    if (d[q[i]] >= NAVY.landing.range) continue;
+    for (const j of g.seas[q[i]].adj) if (d[j] < 0) { d[j] = d[q[i]] + 1; q.push(j); }
+  }
+  return on;
+}
+/** The seas a staff's home army sails from: those of its own harbours at home, on the ground in one piece with its capital. */
+const homeSeas = (g: Game, nat: string): number[] => [...new Set(homeGround(g, nat).list.map((id) => g.regions[id]).filter((r) => r.port && r.owner === nat && !r.overseas).flatMap((r) => r.seas))];
+
+/**
+ * A chance at sea (release 2, part of 'Countries take their chance'; Brian, 16 December 2026: "if they see your
+ * bogged down in one thearter they might try and take advantage of it else where"). A staff with ships looks across
+ * the sea only at an enemy it has had no land fighting with for a year, and then throws dice each month for its
+ * landing (open.json, 'descent': 'after', 'chance'). One that sees an opening on him waits for neither. The opening
+ * is the one it would see on a front (opening.ts `openingFor`), read from his shores: the harbours he holds within a
+ * landing of the seas it sails from, that it may open on today. His army, as the staff knows it, is taken up
+ * against his other enemies, or against this staff's own army in another theatre (opening.ts tiedRead, `self`),
+ * and away from those shores, by more than this staff's eye asks; or a landing would take the weight off a friend
+ * he is pressing. The staff then keeps its force at a quay and names its beach a month
+ * ahead, as for any landing (so his coast watch reports the shipping), and lands the month every test of a landing
+ * passes. Nothing asked of a landing is made easier: the crossing's risk, the forecast of the sea behind the beach,
+ * the odds on it, the army within a march of it and the test of strength stand whole, and so do history's list of
+ * shores and its dates at the stops that keep them (`opensOn`, history.ts `shoreOpen`): a shore shut to the staff
+ * today is no shore to read an opening from.
+ *
+ * Null with the switch off, where history's book stands (dial stops 1 and 2), for the player's own country, for the
+ * staffs whose wars are the Pacific's to decide (openings.json 'leave') and on the Pacific's ground (its landings
+ * are the hops', pacific.ts), and where the staff sees no opening.
+ */
+export function seaChance(g: Game, nat: string, e: string, from: number[] = homeSeas(g, nat)): Opening | null {
+  if (!staffsOwn(g) || nat === g.human || !OPENINGS.atSea || OPENINGS.leave.includes(nat) || !from.length) return null;
+  const reach = seasInReach(g, from);
+  const shores = harbours(g, e).filter((r) => r.seas.some((z) => reach[z]) && !pacificGround(g, r) && opensOn(g, nat, r) && shoreOpen(g, r.owner, !!r.overseas, r.name)).map((r) => r.id);
+  return shores.length ? openingFor(g, nat, { enemies: [e], ours: [], edge: shores, self: true }) : null;
+}
+
+/**
  * True where a staff may open a second front by a landing of its own (see `planned`). History's dates (Version 79,
  * the design director's ruling 60): at the stops where they hold, a mainland shore with a date under 'from' is not
  * opened before that month. An island is open always, and a date lapses for as long as an enemy of the country
@@ -2466,6 +2551,8 @@ const entered = (g: Game, id: string): boolean => g.regions.some((r) => r.owner 
  * province named under 'not' is no part of the list, whoever owns it (Albania is not the Italian mainland).
  */
 export function opensOn(g: Game, nat: string, r: Region): boolean {
+  // (Its own country across the water is open to it always: `lostOverSea`.)
+  if (lostOverSea(g, nat, r)) return true;
   const P = planned(g, nat);
   // (A staff that waits behind its allies opens no front of its own on a mainland at any stop: Version 83, ruling 89(e).)
   if (!P && waitsUndated(g, nat) && !r.overseas && r.nb.length > 0 && !ownShore(g, nat, r)) return false;
@@ -2522,7 +2609,7 @@ export function onTheDay(g: Game, nat: string, you: string, sfx: string): boolea
  */
 export function builtUp(g: Game, nat: string, r: Region): boolean {
   const need = planned(g, nat)?.with;
-  return !need || !!r.overseas || !r.nb.length || ownShore(g, nat, r) || armyAcross(g, nat) >= need;
+  return !need || !!r.overseas || !r.nb.length || ownShore(g, nat, r) || lostOverSea(g, nat, r) || armyAcross(g, nat) >= need;
 }
 /** The field corps a nation has across its ocean. */
 function armyAcross(g: Game, nat: string): number {
@@ -2697,7 +2784,8 @@ export function seaFoe(g: Game, nat: string, slot = 0): { foe: string; L: Landin
   const L = landingsFor(g, nat), you = seat(g);
   if (L && you !== null && atWar(g, nat, you)) return { foe: you, L };
   if (!D || !isOpen(g)) return null;
-  if (g.regions.some((r) => r.owner === nat && !r.overseas && atWar(g, nat, r.ctrl))) return null;
+  // (Ground of its own that only ships can reach is no invaded mainland: `lostOverSea`. Nothing passes it with that rule off.)
+  if (g.regions.some((r) => r.owner === nat && !r.overseas && atWar(g, nat, r.ctrl) && !lostOverSea(g, nat, r))) return null;
   const ids = Object.keys(g.nations);
   const key = `st:foe:${nat}`, at = `st:foeAt:${nat}`;
   const home = homeGround(g, nat);
@@ -2730,22 +2818,35 @@ export function seaFoe(g: Game, nat: string, slot = 0): { foe: string; L: Landin
   };
   const turnsTo = (e: string): boolean => { const x = g.nations[e]; return e !== kept && !!x?.alive && x.capital >= 0 && due(e) > (kept ? due(kept) : 0) && !inTouch(g, nat, e, home.on); };
   const later = !!kept && !!P?.from && !lodgment(g, nat) && n.atWar.some(turnsTo);
-  if (kept && g.nations[kept].alive && atWar(g, nat, kept) && !later) {
-    if (g.turn - flag(g, at) < 12 || lodgment(g, nat)) return { foe: kept, L: D, second: true };
-    if (inReach(kept) && !inTouch(g, nat, kept, home.on)) { g.flags[at] = g.turn; return { foe: kept, L: D, second: true }; }
+  // (An enemy who holds ground of its own country across the water is the ships' first business: the staff turns to
+  // him from whomever it had chosen, unless it has men ashore with a front to hold.)
+  const ours = staffsOwn(g) ? [...n.atWar].sort().find((e) => g.nations[e]?.alive && g.nations[e].capital >= 0 && holdsOurs(g, nat, e) && !inTouch(g, nat, e, home.on) && inReach(e)) : undefined;
+  const first = ours !== undefined && kept !== ours && !lodgment(g, nat);
+  // (A chance at sea, `seaChance`: an enemy chosen for an opening is kept for a season, not a year, and after it
+  // only while the opening still reads or the quiet year has come. Nothing with that rule off: no choice is so marked.)
+  const by = `st:foeCh:${nat}`, chosen = flag(g, by) === 1;
+  if (kept && g.nations[kept].alive && atWar(g, nat, kept) && !later && !first) {
+    if (g.turn - flag(g, at) < (chosen ? D.every : 12) || lodgment(g, nat)) return { foe: kept, L: D, second: true };
+    if (inReach(kept) && !inTouch(g, nat, kept, home.on) && (!chosen || quietWith(g, nat, kept) >= D.after || seaChance(g, nat, kept, from))) { g.flags[at] = g.turn; return { foe: kept, L: D, second: true }; }
   }
-  let best: string | null = null, bq = D.after - 1;
+  let best: string | null = null, bq = D.after - 1, chance = false;
   // (A country that went to war for ground across the sea does not wait a year to cross it: the history dial's ambitions.)
   const claim = ids[flag(g, `st:claim:${nat}`) - 1];
   for (const e of [...n.atWar].sort()) {
     const x = g.nations[e];
     if (!x?.alive || x.capital < 0) continue;
     // (Nor does a staff beyond the old chart wait a year for an enemy on its own side of the ocean: he is its first business. Version 81.)
-    const q = e === claim ? 999 : later && turnsTo(e) ? 900 + due(e) : neighbourAcrossTheWater(g, nat, e) ? 500 + quietWith(g, nat, e) : quietWith(g, nat, e);
-    if (q > bq && !inTouch(g, nat, e, home.on) && inReach(e)) { bq = q; best = e; }
+    const q = e === claim ? 999 : e === ours ? 950 : later && turnsTo(e) ? 900 + due(e) : neighbourAcrossTheWater(g, nat, e) ? 500 + quietWith(g, nat, e) : quietWith(g, nat, e);
+    if (q > bq) { if (!inTouch(g, nat, e, home.on) && inReach(e)) { bq = q; best = e; chance = false; } continue; }
+    // (A chance at sea: the enemy the staff sees an opening on comes before one it has merely not fought for a year,
+    // the widest opening first, and after every enemy the older rules put first.)
+    if (bq >= 500 || !staffsOwn(g) || inTouch(g, nat, e, home.on) || !inReach(e)) continue;
+    const O = seaChance(g, nat, e, from);
+    if (O && 400 + 100 * (1 - O.ask) > bq) { bq = 400 + 100 * (1 - O.ask); best = e; chance = true; }
   }
-  if (!best) { delete g.flags[key]; return null; }
+  if (!best) { delete g.flags[key]; delete g.flags[by]; return null; }
   g.flags[key] = ids.indexOf(best) + 1;
+  if (chance) g.flags[by] = 1; else delete g.flags[by];
   g.flags[at] = g.turn;
   return { foe: best, L: D, second: true };
 }

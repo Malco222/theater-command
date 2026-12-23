@@ -1255,8 +1255,8 @@ int main(int Argc, char** Argv)
 			"her near shape's own sections made wherever her meshes are not hung");
 		Check(Count(Marks, "Made.bHull && (Made.bNear || !bSkinMarks) && HullStrikes(Made, Loose)") == 1, "strikes laid on her own skin only where she wears it");
 		Check(Count(Art, "const bool bNew = S.B17NewOn == 1;") == 1 && Count(Art, "panels-new.json") == 2, "her nose art's panel read only while she flies");
-		const size_t TornShipped = Ship.find("{ TEXT(\"flyTornOff\"), EKind::LandRule, TEXT(\"\"), TEXT(\"\"), TEXT(\"flyTornOff\"), false, TEXT(\"OFF: ");
-		Check(Count(Rules, "TEXT(\"TheaterAirNoTornOff\"), false, TEXT(\"TheaterAirTornOff\") }") == 1 && TornShipped != std::string::npos, "torn wings and tails: the row shipped OFF in both lists");
+		const size_t TornShipped = Ship.find("{ TEXT(\"flyTornOff\"), EKind::LandRule, TEXT(\"\"), TEXT(\"\"), TEXT(\"flyTornOff\"), true, TEXT(\"ON: Brian's card of 23 Dec 2026, ");
+		Check(Count(Rules, "TEXT(\"TheaterAirNoTornOff\"), false, TEXT(\"TheaterAirTornOff\") }") == 1 && TornShipped != std::string::npos, "torn wings and tails: the row off in the rules card, ON in the ship list by Brian's card");
 		Check(Count(Own, "RuleNow(TEXT(\"flyTornOff\")) ? 1 : 0;") == 1 && Own.find("RuleNow(TEXT(\"flyTornOff\"))") > Own.find("State->B17NewOn = 1;") && Count(Own, "State->TornOffOn = 0;") == 3
 				&& Count(Own, "State->TornOffOn != 1") == 2 && Count(Own, "HullTearReady();") == 1 && Count(Battle, "HullTorn(*Lit, P)") == 1 && Count(Battle, "if (HullPiece(T, At))") == 1,
 			"off: she is not cut, nothing of hers is drawn torn, and every piece is drawn as before");

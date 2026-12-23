@@ -127,6 +127,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarShowSpread(
 		TEXT("tc.Speed.ShowSpread"), 80000,
 		TEXT("How many points of the towns' and the trees' squares are newly shown in one frame when the eye crosses a height at which they change (the nearest squares first, one always), the rest the frames after; 0 shows every square in the same frame, as before. The same picture either way, a few frames later."));
+	TAutoConsoleVariable<int32> CVarMonthQuick(
+		TEXT("tc.Speed.MonthQuick"), 1,
+		TEXT("1 lays a new month the short way: only the ice on the rivers, the bridges' rivers looked for near them, the works and airfields built once, the mud over the cores, and the season in a frame of its own; 0 the long way, as before. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarMonthSpread(
 		TEXT("tc.Speed.MonthSpread"), 1,
 		TEXT("1 spreads the month's turn: the season's masks sent only when the winter changes, snow's paint only in the box it moved in, and the rest of the table and the save a frame and two after; 0 does it all in the month's frame, as before. The same picture either way."));
@@ -181,7 +184,7 @@ namespace
 
 	TAutoConsoleVariable<int32> CVarHighMap(
 		TEXT("tc.Speed.HighMap"), 0,
-		TEXT("0 draws the campaign's table the same way from every height, as before. 1, from high up: the railways are not handed to the graphics chip where their ink has faded to nothing (over 12,500), and over 14,000 the chip is no longer asked of each model whether another hides it, for on a table looked down on none does. The same picture. 2: as 1, and over 16,000 the lamp throws no shadows: from there only the pieces' poles and plates still throw one, a pixel or two long. It changes the picture that little: not on without the art director's pair. In any run, so that -TheaterTime can price it."));
+		TEXT("0 draws the campaign's table the same way from every height, as before. 1 (or more), from high up: over 16,000 the lamp throws no shadows, for from there only the pieces' poles and plates still throw one, a pixel or two long; the railways are not handed to the graphics chip where their ink has faded to nothing (over 12,500); and over 14,000 the chip is no longer asked of each model whether another hides it, for on a table looked down on none does. The hot MacBook Air on 22 December 2026, the whole-world view: 52.1 frames a second at 0, 59.7 with all three. The shadows are the whole gain: the other two by themselves gave none (that was 1 until then, and 2 was all three). In any run, so that -TheaterTime can price it."));
 
 	TAutoConsoleVariable<int32> CVarPace(
 		TEXT("tc.Speed.Pace"), 0,
@@ -344,7 +347,7 @@ namespace
 	};
 	FHighTrim HighTrims[] = {
 		{ TEXT("r.AllowOcclusionQueries"), TEXT("0"), 1, 14000.0 },
-		{ TEXT("r.ShadowQuality"), TEXT("0"), 2, 16000.0 } };
+		{ TEXT("r.ShadowQuality"), TEXT("0"), 1, 16000.0 } };
 	int32 PaceLevel = 0; // (tc.Speed.Pace: the step in force: 0 none, 1 the warm pace, 2 the hot one)
 	int32 PaceHeat = -1; // (...the heat it was last told: the Mac's own word, or tc.Speed.PaceTry's)
 	int32 PaceRelapses = 0; // (...how many times running the Mac warmed again soon after a step was lifted, to three)
@@ -692,6 +695,11 @@ namespace TheaterSpeed
 	int32 ShowSpread()
 	{
 		return FMath::Clamp(CVarShowSpread.GetValueOnGameThread(), 0, 100000000);
+	}
+
+	bool MonthQuick()
+	{
+		return CVarMonthQuick.GetValueOnGameThread() != 0;
 	}
 
 	bool MonthSpread()

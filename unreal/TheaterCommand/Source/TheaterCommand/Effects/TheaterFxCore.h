@@ -299,6 +299,17 @@ namespace TheaterFx
 		double CarryFor = 0.0;
 		bool bCarried = false;
 		uint32_t Ride = 0;
+		// (a standing sea column's water, Spout's hang_rise and hang_droop_deg: DriftFor over 0, from DriftFrom seconds old
+		// it moves Drift metres in all over DriftFor seconds, eased in and out, so its crown climbs and its fingers lean
+		// out and arc down through the column's hang, never a still bouquet. 0: never, as ever)
+		Vec Drift;
+		double DriftFrom = 0.0, DriftFor = 0.0;
+		// (and through its fall, Spout's curtain_spread: SweepFor over 0, from SweepFrom seconds old it goes Sweep metres in all
+		// over SweepFor seconds, slowly at first, so the water spreads out over the sea as it comes down. NarrowTo under 1:
+		// it is drawn that much narrower by the time its stretch is reached (StretchAfter, StretchBy), so a falling piece
+		// draws out into a streak, never a blade as broad as it was. 1: as wide as its radius says, as ever)
+		Vec Sweep;
+		double SweepFrom = 0.0, SweepFor = 0.0, NarrowTo = 1.0;
 		// (a falling aircraft's piece: its other flat way at birth, square to Along; how fast it tumbles about Along,
 		// radians a second; how strongly it catches the sun)
 		Vec Face;
@@ -453,8 +464,11 @@ namespace TheaterFx
 		std::string SizeOfCalibre(const char* Calibre) const;
 
 		/** A shell, mortar bomb, grenade or bomb landing at At at Now. Size is a sizes row ("how105"), Ground a grounds
-		 * row ("earth", "sand", "snow", "mud", "town", "woods", "water"). On armour: sparks and a grey puff, no earth. */
-		void Shell(double Now, const Vec& At, const char* Size, const char* Ground, bool bOnArmour = false);
+		 * row ("earth", "sand", "snow", "mud", "town", "woods", "water"). On armour: sparks and a grey puff, no earth.
+		 * Inboard: on water, for a column against a ship's side, the level way from the column toward her (any length);
+		 * a size whose spout row has inboard throws its crown and spray that way, over her deck. None (zero, the
+		 * default): as ever, the same dice. */
+		void Shell(double Now, const Vec& At, const char* Size, const char* Ground, bool bOnArmour = false, const Vec& Inboard = Vec());
 		/** An armour-piercing round that misses: a low spurt of earth and a skip, no crown and no crater. */
 		void Skip(double Now, const Vec& At, const Vec& Heading, const char* Ground);
 		/** A gun firing, its muzzle at At, pointing along Facing. Gun is a muzzle row ("tank_gun", "mg", "howitzer").
@@ -848,7 +862,9 @@ namespace TheaterFx
 			Span Throw{ 2.0, 4.0 }, Up{ 1.0, 2.5 }, Lie{ 2.0, 4.0 }, Tumble{ 15.0, 30.0 };
 			Rgb Col, Dark;
 		};
-		bool CaseRowOf(const std::string& Gun, const Vec& At, CaseRow& Out_) const; // (false: none for this gun, too far off, or no room)
+		// (false: none for this gun, too far off, or no room. Ground, when given, is what the gun stands on: none on a
+		// ground named in ground_cases.not_on, as the sea scene's turrets on "water" (Effects (R2), -TheaterSeaNoFalseCases))
+		bool CaseRowOf(const std::string& Gun, const Vec& At, CaseRow& Out_, const char* Ground = nullptr) const;
 		void GroundCase(double T, const Vec& Breech, const Vec& Away, const CaseRow& C, Dice& D);
 		int LayCase(int Slot, const Bit& B, double Age, const Vec& P, double A, const View& Eye, int Room); // (a spent case's shadow, tube and mouth: the places it took)
 		/** Effects (R2), -TheaterLandGunFlash (Brian, 23 November: "how does the gun fire look when they shoot? can we make
@@ -1787,7 +1803,10 @@ namespace TheaterFx
 			double DyeK = 0.0, DyeTop = 0.3, DyeFoot = 0.5, DyePale = 0.5, StainK = 0.0, MistDye = 0.4;
 			double FarOver = 1.0, FarFoot = 0.0, MistS = 0.0, FootWhite = 0.0;
 		};
-		void Spout(double T0, const Vec& At, double CrownH, const std::string& Size, Dice& D, const SplashLook* Look = nullptr); // a hit in the sea: white water thrown up and falling back
+		// (a size whose own spout row has hang_s, the sea scene's naval rows: its column stands and falls as SeaSplash's
+		// does, from its own row's numbers. False, and Stands and the dice untouched, for any size without it)
+		bool StandOf(const std::string& Size, double CrownH, const Vec& At, Dice& D, SplashLook& Stands) const;
+		void Spout(double T0, const Vec& At, double CrownH, const std::string& Size, Dice& D, const SplashLook* Look = nullptr, const Vec& Inboard = Vec()); // a hit in the sea: white water thrown up and falling back
 		void Scar(double T0, const Vec& At, double Across, const Paint& P, bool bSnow, Dice& D);
 		void Armour(double T0, const Vec& At, double Scale, Dice& D);
 		/** A tracer's streak (two layers, paler along its middle), its tail at Start when born, flying at Vel along Way;

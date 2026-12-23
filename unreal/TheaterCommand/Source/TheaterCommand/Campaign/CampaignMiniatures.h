@@ -2,6 +2,8 @@
 
 #include "CoreMinimal.h"
 
+namespace ShipPaintCore { struct Options; }
+
 /**
  * Small models for the army pieces, made in code: a rifleman, a tank, a field
  * gun, a lorry, a horseman, a mountain soldier by his rock, a bunker.
@@ -22,6 +24,9 @@ struct FMiniatureMesh
 	TArray<int32> Triangles;
 	TArray<FVector> Normals;
 	TArray<FColor> Colors;
+	/** With the row flyPlaneGrit on, a dirtied aircraft's shine: the share each point keeps under its dirt (AirGrit::
+	 * ShineKept), one a point, for the air battle's own finish on her (its SheenOnto). Empty for everything else. */
+	TArray<float> GritShine;
 
 	/**
 	 * (fleets) The wake of ships under way: foam lying on the water, in a mesh of its own that is drawn see-through
@@ -160,6 +165,24 @@ struct FMiniatureMesh
 	 * for a file with no shade, every aircraft is painted as before, to the byte, as every aircraft on the map is. */
 	static bool bPlaneShade;
 	static float PlaneShadeBy;
+	/** Set by the sea battle's stage while it lays a ship (AAirStage::LayShip through its HullModel, from the sea battle's own
+	 * switches; the ship detail plan's round 1): how a battle model's ship is painted point by point (Battle/ShipPaintCore:
+	 * the file's shade, the rust ramp). As made, today's paint: the campaign map, Pearl Harbor, Midway and the air battles
+	 * never set it, and a model painted under it is kept apart from today's (its cache key says so). */
+	static ShipPaintCore::Options ShipPaint;
+	/** Set by the air battle while it builds its aircraft with the Battle rules card's "Aircraft that look flown" on (row
+	 * flyPlaneGrit; Brian, 23 December 2026: "remember i want it to be gritty and dark not pristine unless they are
+	 * hit"): each point of an aircraft is painted with what a season's flying leaves on it (Battle/AirGrit.h: her file's
+	 * own stains brought up to where they show, a streaked film of grime, dirt in her seams, her panels a little apart
+	 * in tone), her markings with the dirt of the skin under them, and the model so painted is kept apart. PlaneGritBy
+	 * is AirGrit::Law's five numbers in its order (the stains, the film, the lines, the tone, the markings; 1: as built).
+	 * Otherwise every aircraft is painted as before, to the byte, as every aircraft on the map is. */
+	static bool bPlaneGrit;
+	static double PlaneGritBy[5];
+	/** Which share of that dirt the aircraft being built flies with (AirGrit::Law's Own, 0 to AirGrit::OwnMany - 1; Brian,
+	 * 23 December 2026: "dont have all the planes the same levels of dirty. i dont want them all to look exactly the
+	 * same"): 0 the type's dirt as built, and each share a painted model kept apart, as each strength is. */
+	static int32 PlaneGritOwn;
 
 	/**
 	 * A real vehicle, built from its measurements: "PanzerIV", "T34", "Sherman", "Matilda". Metre is the size

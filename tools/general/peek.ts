@@ -19,6 +19,7 @@
 //   --hard=1 does not shuffle but overdoes it: his unseen army all veteran tanks, massed in the nearest unseen ground;
 //   his unseen fighters all on the nearest unseen field. A staff that peeks at all should take fright.
 //   --fog=0 plays with the switch off, for comparison: how much a staff that sees the true map changes its orders.
+//   --scouts=0 and --strikes=0 leave out what a staff may honestly learn or read in the air (see below).
 //   --trace=army lists the lines of the rules that read an unseen corps' strength, kind or order in those months.
 
 import { readFileSync } from 'node:fs';
@@ -27,6 +28,7 @@ import { allied, atWar } from '../../src/campaign/game';
 import { SIGHT, sightOf } from '../../src/campaign/intel';
 import { loadGame, saveGame } from '../../src/campaign/save';
 import { staffKnows } from '../../src/campaign/staffknows';
+import { AIRWAR, CARRIERS } from '../../src/campaign/air';
 import { stepAI } from '../../src/campaign/turn';
 import type { Corps, Game } from '../../src/campaign/types';
 import '../../unreal/TheaterCommand/Rules/campaign-bridge';
@@ -37,6 +39,11 @@ const arg = (k: string, d: string): string => { const a = process.argv.find((x) 
 const seed = Number(arg('seed', '1')), from = Number(arg('from', '2')), months = Number(arg('months', '30')), every = Number(arg('every', '1')), world = arg('world', '1') === '1';
 const what = arg('what', 'army').split(','), nats = arg('nats', '').split(',').filter(Boolean), fog = arg('fog', '1') === '1', verbose = arg('v', '0') === '1';
 const hard = arg('hard', '0') === '1', trace = arg('trace', ''), drop = arg('drop', '').split(',').filter(Boolean);
+
+// (--scouts=0: no staff photographs a target first. What a flight shows it that month is honestly seen, and marks no peek.)
+if (arg('scouts', '1') === '0') AIRWAR.fog.scouts = 0;
+// (--strikes=0: no strikes on ships, which staff and player alike weigh on the true fighters over the sea.)
+if (arg('strikes', '1') === '0') CARRIERS.ai.success = 2;
 
 const cpp = readFileSync('unreal/TheaterCommand/Source/TheaterCommand/Release2Ship.cpp', 'utf8');
 const acts: string[] = [];
