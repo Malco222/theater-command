@@ -311,6 +311,21 @@ in Hokkaido and Manchuria and nowhere else in the list; the vehicles at Szepingk
 "Snow beyond Europe:" line and the "the ground:" line under each picture, and one map speed reading at Hsinking with
 the heat word, since the snow is a new texture layer.
 
+## T5e. The island's sand, with and without the battlefield grime
+
+TUESDAY-PICTURES.md's section 2 (the ticket `island-guadalcanal-1942`, 1441x878, no `-TheaterShots=`) on this build. The
+trees thread's row `gritty` (23 December; the owner decides on it for 26 December) dirties the island too: by its own
+measure the sand comes out at about 0.64 of its brightness, jungle 0.72, rice 0.75. `islandstop` takes a third of a stop
+off the whole picture on top. So take the trial words from the log first and look whether `gritty` is among them:
+
+- `gritty` there: two runs, `$TRIAL,islandsand` and `$TRIAL,islandsand,islandstop`. Expected: the first is the keeper, and
+  `islandstop` stays OFF in the list. Sand or jungle still too dark in the first: say so in the notes, the trees thread
+  offered to lighten the island.
+- `gritty` not there: one run, `$TRIAL,islandsand,islandstop`, as before.
+
+Wanted either way: warm sand, neither white nor brown mud; men and tanks plain from the general's height; an average
+frame rate within 3 of the last island run's 48.5. The keeper's words are what `island` goes ON with.
+
 ## T6. The join's looks (only if the owner is not waiting for his Mac)
 
 From the join's notes: the map with `-TheaterSet=tc.Map.SeasonTurn=1` and with `-TheaterSet=tc.Map.FleetBerths=1`
@@ -320,7 +335,7 @@ card with China seated on the whole world (the rifle store's lines); a raid card
 
 ## After
 
-JPEGs to `$OUT` by group (the sheet's F1 `jpg` function: `T3-options`, `T4-peace`, `T5-landing`, `T5b-blow`, `T5c-south`, `T5c2-pearl`, `T5c3-china`, `T5c4-wider`, `T5c5-exile`, `T5d-january`, `T6-looks`),
+JPEGs to `$OUT` by group (the sheet's F1 `jpg` function: `T3-options`, `T4-peace`, `T5-landing`, `T5b-blow`, `T5c-south`, `T5c2-pearl`, `T5c3-china`, `T5c4-wider`, `T5c5-exile`, `T5d-january`, `T5e-island`, `T6-looks`),
 `$OUT/NOTES.md` with each step as PASS or FAIL and its line, the build rounds and mends, the month-end times and
 the heat word. Install `r2-pacific-door-2` as Play only if the build is clean, T2 passes and T3's as-shipped run
 shows OPTIONS as the owner saw it before plus the one row `fromwaitrule`; otherwise put Play back as the sheet's F2
