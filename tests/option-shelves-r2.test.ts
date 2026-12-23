@@ -101,6 +101,11 @@ describe('where a row stands', () => {
     expect(shelfOf('screensize', 'Screen size')).toBe('screen');
     expect(shelfOf('askend', 'Ask before a month ends with idle armies')).toBe('month');
     expect(shelfOf('armisticearmyrule', 'The Armistice Army')).toBe('armies');
+    // (the Pacific's rows, 23 December 2026: three of them were promised him with "you can turn it off in Options")
+    for (const [id, shelf] of [['parleyrule', 'war'], ['exilerule', 'war'], ['fromwaitrule', 'armies'], ['takenheldrule', 'armies'], ['widerrule', 'armies'], ['shorefreerule', 'sea'], ['berthsrule', 'sea'], ['roadsrule', 'rivals']]) {
+      expect(ownRows.some((r) => r.id === id), id).toBe(true);
+      expect(shelfOf(id, ownRows.find((r) => r.id === id)!.name), id).toBe(shelf);
+    }
     expect(shelfOf('r2:holdorder', 'Map: HOLD THIS LINE on an army\'s card')).toBe('map');
     expect(shelfOf('r2:optionshelves', 'Front door: OPTIONS sorted under headings')).toBe('screen');
   });

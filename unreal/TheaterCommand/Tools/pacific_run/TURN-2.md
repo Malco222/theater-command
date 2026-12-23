@@ -15,12 +15,12 @@ in `$OUT`, which the thread reads from the approved folder. Compile mends come b
 `$OUT/patches/`; nothing is pushed from the Mac.
 
 This page waits for two things: the owner's own yes for the Pacific's rebuild, on a day he picks, and the head to
-build, which the Pacific thread sends after it has joined Play (as the 22 December update leaves it) in the cloud.
+build, which the Pacific thread sends after it has joined Play (as the big update of 23 December leaves it) in the cloud.
 
 **Two things about the step files.** Where armies stand without orders the map first says "ARMIES WAIT, without
 orders. ENTER again ends the month": write the `end-month` line twice in a row there, and read in the log that one month
 passed and not two. And a saved war stops showing its scene when a rule far from the scene changes: every save below
-was opened in the cloud on the tree of 23 December 2026 (Play of 22 December and this branch); opened on any later
+was opened in the cloud on the tree of 23 December 2026 (that day's big update and this branch); opened on any later
 tree, they are read again in the cloud first and the words below brought up to date.
 
 ## What the branch gained since the first run was built
@@ -58,6 +58,8 @@ The first run built `r2-pacific-door` from the branch as it stood before these t
     places (`takenheldrule`, `takenHeld`, `bTakenHeld`), and rule code in `src/campaign/takenheld.ts`. Beside it, with
     no C++: how far an army is fed inside China (`data/campaign/cutoff.json`).
 
+12. **The eight rows' headings in OPTIONS** (23 December): lines in `Campaign/CampaignOptionShelves.h`, a header only.
+
 **A cloud test build compiled items 1 to 7** joined to Play as it stood on 22 December before that evening's update
 (156 files, one error, mended since; it cannot see code inside `#if PLATFORM_MAC`, nor whether the game runs). Items 8
 to 11 and the join with the newer Play are checked the same way before this turn; the Pacific thread says so with the head.
@@ -89,29 +91,32 @@ what the compiler asks for, one small commit a mend, four failed builds at most,
 
 `start GER 1939-09 seed 1`, three `end-month`, on the default map. Pass: every step DOES, no ERROR.
 
-## T3. The seven new OPTIONS rows
+## T3. The eight new OPTIONS rows
 
-One step run on the opening screen, as the sheet's B1 (`press OPTIONS`), with `-TheaterWorld -TheaterFar`. Keep
-the log line `Options page: N rows: ...` and one still of each row in view. A row's title is not a button, and
-`scroll-to` looks for a button's words: for a row below the fold try its own button (`OFF#n`), and if that does not
-bring it into view say so and let the log line stand as the proof.
+Since the update of 23 December OPTIONS stands under headings: bars with one open, and only that heading's rows on the
+page. A row's title is not a button and `scroll-to` never reached one; a step presses the heading's bar instead (its
+words exactly), then `press MORE` where the row stands far down. The page opens on THIS WAR.
 
-| Row id | Title | Ships |
-|---|---|---|
-| `fromwaitrule` | Arrivals wait while their corps are at the front | shows in a normal run too (it has no ship row), OFF |
-| `parleyrule` | Peace by asking | shows in a normal run too, ON |
-| `shorefreerule` | Pacific landings by your own ships | shows in a normal run too, ON |
-| `roadsrule` | Japan's war plans differ from war to war | hidden in a normal run, OFF |
-| `berthsrule` | Ships in harbour | hidden in a normal run, OFF |
-| `widerrule` | A wider call-up | hidden in a normal run, OFF |
-| `exilerule` | Fight on from the colonies | hidden in a normal run, OFF |
-| `takenheldrule` | Taken ground must be held | shows in a normal run too, ON |
+One step run on the opening screen, as the sheet's B1, with `-TheaterWorld -TheaterFar`: `press OPTIONS`, then
+`press THIS WAR`, `press ARMIES`, `press THE SEA`, `press COMPUTER COUNTRIES`, a still after each (and after `press MORE`
+where the row is not yet in view). Keep the log line `Options page: N rows: ...`: it names every row, whatever is open.
 
-Press `fromwaitrule` on and off once (`OFF#n` then `ON#n`, counted from the log line). Pass: the eight rows are
-there with their words whole, and the press turns the first one on and off. Then one run with
-`-TheaterR2RowsAsShipped`: the rows marked hidden must **not** be on the page, and the three marked ON must be there and
-read ON. If the Pacific thread's note
-with the head says a row now ships ON, that row must be there and read ON in both runs.
+| Row id | Title | Heading | Ships |
+|---|---|---|---|
+| `parleyrule` | Peace by asking | THIS WAR | shows in a normal run too, ON |
+| `exilerule` | Fight on from the colonies | THIS WAR | hidden in a normal run, OFF |
+| `fromwaitrule` | Arrivals wait while their corps are at the front | ARMIES | shows in a normal run too (it has no ship row), OFF |
+| `takenheldrule` | Taken ground must be held | ARMIES | shows in a normal run too, ON |
+| `widerrule` | A wider call-up | ARMIES | hidden in a normal run, OFF |
+| `shorefreerule` | Pacific landings by your own ships | THE SEA | shows in a normal run too, ON |
+| `berthsrule` | Ships in harbour | THE SEA | hidden in a normal run, OFF |
+| `roadsrule` | Japan's war plans differ from war to war | COMPUTER COUNTRIES | hidden in a normal run, OFF |
+
+With THIS WAR open press `parleyrule` off and on once (`ON#n` then `OFF#n`, n counted among the buttons of the open
+heading). Pass: the eight rows stand under their headings with their words whole, no bar reads OTHER RULES, and the
+press turns the row off and on. Then one run with `-TheaterR2RowsAsShipped`: the rows marked hidden must **not** be on
+the page, and the three marked ON must be there and read ON. If the Pacific thread's note with the head says a row now
+ships ON, that row must be there and read ON in both runs.
 
 ## T4. PEACE TALKS, seated as Japan
 
