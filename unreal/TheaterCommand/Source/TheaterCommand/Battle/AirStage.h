@@ -97,6 +97,9 @@ public:
 	 * the water's paint keeps its colour on the screen under another.
 	 */
 	void SetSeaWind(double Downwind, double Speed, const FLinearColor& SkyAtHorizon, const FVector2D& GradeRedBlue = FVector2D(1.08, 0.87));
+	/** The open sea's sheet drawn or not: the sea battle draws its own water in its place (Battle/FleetSea, row "realsea"),
+	 * but for the eye under the water, which sees this one from below. */
+	void ShowSea(bool bShown);
 	/** S6 hook (ship ice; the sea battle's, before its ships are laid, under -TheaterSeaIce=1): the frost each hull is glazed by
 	 * as LayShip lays her (Battle/ShipIce). Never set, as in every air battle, Pearl Harbor and Midway: none, the hulls as made. */
 	void SetFrost(const ShipIce::Frost& Given) { Frost = Given; }
@@ -409,6 +412,9 @@ private:
 	FRandomStream Shown = FRandomStream(238);
 	/** Each ship's funnel tops on her fitted model (her hull's own frame, in units; W the width in metres), bow to stern. */
 	TMap<int32, TArray<FVector4>> FunnelsOf;
+
+	/** The open sea's sheet (BuildSea), for ShowSea. */
+	TWeakObjectPtr<UTheaterStillMesh> OpenSea;
 
 	bool ReadStage(const FString& Key);
 	void BuildGround();
