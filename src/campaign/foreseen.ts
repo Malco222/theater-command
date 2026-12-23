@@ -23,7 +23,7 @@
 import data from '../../data/campaign/foreseen.json';
 import { turnToDate, type TicketLine } from '../core/ticket';
 import { allied, atWar, headline, placed } from './game';
-import { roomAt } from './islands';
+import { roomLeft } from './islands';
 import { fieldCtrl } from './siege';
 import { inOrAt } from './towns';
 import type { BattleReport, Game, PlanPhase, Region } from './types';
@@ -153,7 +153,7 @@ export function foreseenStaging(g: Game, nat: string, ph: PlanPhase): Record<str
     if (next.some((x) => strikes.has(x.name) || (foes !== null && foes.has(fieldCtrl(g, x))))) continue;
     let kept = b.kept?.[k];
     if (!kept) {
-      const had = own(r, nat), free = Math.max(0, roomAt(g, r, nat) - placed(g, r, nat).length);
+      const had = own(r, nat), free = Math.max(0, Math.floor(roomLeft(g, r, nat, placed(g, r, nat).length)));
       kept = (b.kept ??= {})[k] = { want: had + Math.min(F.corps, free), had, since: g.turn };
       foreseenWatch.tell?.({ what: 'kept', nat, reg: id, want: kept.want });
     }

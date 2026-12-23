@@ -190,11 +190,21 @@ def light(S, kind, x, y, z, bearing, r=None, m=None, F=None):
         fit.flak(y_, x, y, z, bearing, 2, 3.6, .08, .62, 2.4, 1.6, 18, 5, base=1.2, **k)
     elif kind == "p40":
         fit.bofors(y_, x, y, z, bearing, 2, 20, ammo_ring=r or 0, room=r)
+    elif kind == "s100":                                     # the Soviet single 100 mm high-angle gun in its deep shield
+        fit.flak(y_, x, y, z, bearing, 1, 4.7, .078, .7, 2.6, 1.7, 16, 5, base=1.15, **k)
+    elif kind == "s76":                                      # the single 76 mm, open, on its pedestal
+        fit.flak(y_, x, y, z, bearing, 1, 3.7, .058, .5, 0, 1.45, 24, 4, base=.85, **k)
+    elif kind == "s45":                                      # the short 45 mm, open
+        fit.flak(y_, x, y, z, bearing, 1, 1.8, .04, .3, 0, 1.3, 24, 3, base=.55, **k)
+    elif kind == "s37":                                      # the 37 mm automatic gun
+        fit.flak(y_, x, y, z, bearing, 1, 2.5, .036, .34, 0, 1.35, 24, 4, base=.7, **k)
+    elif kind == "s12":                                      # the heavy machine gun on its post
+        fit.flak(y_, x, y, z, bearing, 1, 1.05, .018, .2, 0, 1.35, 28, 1, base=.36, **k)
     else:
         raise KeyError(kind)
 
 
-ROOM = {"jp3": 1.6, "jp2": 1.45, "jp1": 1.2, "bof4": 2.55, "bof2": 2.05, "20": 1.3, "g37": 1.75, "g20": 1.5, "g1": 1.2, "pom8": 2.3, "pom4": 1.8, "i37": 1.7, "i20": 1.35, "f37": 1.65, "f13": 1.4, "p40": 2.0, "20x2": 1.95, "g105": 2.45, "i90": 2.1, "f100": 2.3}
+ROOM = {"jp3": 1.6, "jp2": 1.45, "jp1": 1.2, "bof4": 2.55, "bof2": 2.05, "20": 1.3, "g37": 1.75, "g20": 1.5, "g1": 1.2, "pom8": 2.3, "pom4": 1.8, "i37": 1.7, "i20": 1.35, "f37": 1.65, "f13": 1.4, "p40": 2.0, "20x2": 1.95, "g105": 2.45, "i90": 2.1, "f100": 2.3, "s100": 2.4, "s76": 1.9, "s45": 1.45, "s37": 1.7, "s12": 1.05}
 
 
 def aa(S, kind, x, y, z, bearing, edge=None, foot=None, up=0.0, r=None, boxed=True):
@@ -1004,7 +1014,8 @@ def capital(kind, tag, L):
         a1 = [q for q in cut(p1, tx - bay, False)]
         deckhouse(S, f1, Z0, A - Z0, ground=True)
         deckhouse(S, a1, Z0, A - Z0, ground=True)
-        deckhouse(S, rr(tx + bay + .1, tx - bay - .1, -2.0, 2.0, 0), Z0, A - Z0 - .1, ground=True, lip=0)
+        core = L.get("tube_core", 2.0)                          # (half the breadth of the house between the two banks: their breeches come within it on a narrow ship)
+        deckhouse(S, rr(tx + bay + .1, tx - bay - .1, -core, core, 0), Z0, A - Z0 - .1, ground=True, lip=0)
         S.on(tx)
         m.prism(rr(tx + bay, tx - bay, -h1, h1, 0), A - .16, A, "upper", top_paint="deck", bottom=True)
         F0 = Frame(m, (0, 0, 0))
@@ -1156,9 +1167,10 @@ def ends_of_ship(S, L):
         fit.capstan(S.F(lerp(z, -LL * .47, .72), 0), (0, 0, 0), .5, .95)
     S.deck_rails(-LL * .488, LL * .478, every=2.2)
     belt = (S.back - 6, S.front + 6) if S.c.get("belt", True) else None
+    none = tuple(L.get("no_scuttles", ()))                   # (where guns stand in her side)
     D = S.c["hull"]["D"]
-    S.scuttles(-LL * .43, LL * .43, 1.3, 2.6, .17, low=2.2)
-    S.scuttles(-LL * .40 + 1.2, LL * .42, 3.5, 2.6, .17, low=2.4, skip=(belt,) if belt else ())
+    S.scuttles(-LL * .43, LL * .43, 1.3, 2.6, .17, low=2.2, skip=none)
+    S.scuttles(-LL * .40 + 1.2, LL * .42, 3.5, 2.6, .17, low=2.4, skip=((belt,) if belt else ()) + none)
     if D + S.c["hull"].get("sheer", 0) > 9:
         S.scuttles(LL * .2, LL * .42, 5.7, 2.6, .17, low=2.8)
     if L.get("cable", True):
@@ -1310,12 +1322,13 @@ def cruiser_ita():
     return capital("cruiser", "ITA", L)
 
 
-def stripes(S):
+def stripes(S, start=None, wide=4.2, n=8):
     """The red and white stripes Italy's navy painted over its forecastles, for its own airmen's eyes."""
     h, m = S.h, S.m
+    start = h.L * .33 if start is None else start
     m.use("fore")
-    for i in range(8):
-        x0, x1 = h.L * .33 + i * 4.2, h.L * .33 + (i + 1) * 4.2
+    for i in range(n):
+        x0, x1 = start + i * wide, start + (i + 1) * wide
         rows = [[Vector((x, t * (h.half_at(x) - .42), S.D(x, t * (h.half_at(x) - .42)) + .022)) for t in (-1, -.85, -.6, -.3, 0, .3, .6, .85, 1)] for x in (x0, (x0 + x1) / 2, x1)]
         m.sheet(rows, "red" if i % 2 == 0 else "white", Z, smooth=False)
 

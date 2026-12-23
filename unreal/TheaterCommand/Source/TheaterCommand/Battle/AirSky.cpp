@@ -841,6 +841,29 @@ namespace AirSky
 		return Here + (1.0 - Here) * Over;
 	}
 
+	void OpenOver(DeckShade& S, const Vec& P, const Vec& Sun, double Whole, double Fade)
+	{
+		if (S.Side <= 0 || S.Period <= 0.0 || S.Light.size() != static_cast<size_t>(S.Side) * static_cast<size_t>(S.Side))
+		{
+			return;
+		}
+		// (where the ray from the place to the sun crosses the deck's middle, as At reads it; the way round the square)
+		const double Along = std::max(0.0, (S.Z - P.Z) / std::max(0.05, Sun.Z));
+		const double X = P.X + Sun.X * Along - S.Origin.X, Y = P.Y + Sun.Y * Along - S.Origin.Y;
+		const double Step = S.Period / S.Side;
+		auto Round = [&S](double D) { return D - S.Period * std::floor(D / S.Period + 0.5); };
+		for (int J = 0; J < S.Side; ++J)
+		{
+			for (int I = 0; I < S.Side; ++I)
+			{
+				const double Away = std::hypot(Round((I + 0.5) * Step - X), Round((J + 0.5) * Step - Y));
+				const double Open = 1.0 - Smooth((Away - Whole) / std::max(1.0, Fade));
+				uint8_t& Light = S.Light[static_cast<size_t>(J) * S.Side + I];
+				Light = std::max(Light, static_cast<uint8_t>(std::clamp(Light + (255.0 - Light) * Open + 0.5, 0.0, 255.0)));
+			}
+		}
+	}
+
 	double DeckShade::Mean() const
 	{
 		if (Light.empty())

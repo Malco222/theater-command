@@ -175,6 +175,16 @@ struct FAirBattleState
 	int B17NewOn = -1;
 	/** The Battle rules card's "Wings and tails that tear off" (rule "flyTornOff"), read with it: 1 only with the new B-17 on. */
 	int TornOffOn = -1;
+	/** "Wreckage cut from the aircraft" (flyRealWreck, 23 December 2026): what falls off any other aircraft is her own wing, tail,
+	 * body and torn skin (AirBattleWreck.inl): 0 off (a flat box a piece, as before), 1 on. */
+	int RealWreckOn = -1;
+
+	/** The Battle rules card's "Painted aircraft" (rule "flyPlaneSkins"): painted sheets and clear glass for any other aircraft
+	 * that has them (AirBattleSkins.inl, Battle/AirHullKinds.h; read with it, AAirBattle::PlaneSkinsRead): 0 off (every one of them in its file's own paint, as before), 1 on. */
+	int PlaneSkinsOn = 0;
+	/** (the types drawn so this battle: a group's colours on their near shapes, which are laid on the painted skin, take none
+	 * of the row flyPlaneGrit's dirt, for the sheets carry it: UnitColoursLay) */
+	std::set<std::string> PlaneSkinned;
 
 	/** The Battle rules card's "Finer bombers and attack aircraft" (rule "flyPlanesFine"), read as the battle began
 	 * (AAirBattle::PlanesFineRead): -1 not yet read, 0 off (today's He111, Stuka, Sturmovik, Bomber, Lancaster, Dauntless, Kate and Val files), 1 on. */
@@ -323,6 +333,9 @@ struct FAirBattleState
 	int Watch = -1;
 	/** "The defence climbs in the opening" (flyClimbShot, item 15): the flyover's climb (AirDesk::Flyover::BeginClimb). */
 	bool bClimbShot = false;
+	/** "An airfield under the take-off" (flyHomeField, 23 December 2026): the scramble's field built under that shot, with
+	 * the sun let through the deck to it (AirBattleHome.cpp). */
+	bool bHomeField = false;
 	/** "Click an aircraft to fly with it" (flyLockOn, item 25): the aircraft clicked (LockKey, -1 none) and the eye on a
 	 * boom about it (Battle/FreeEye: drag to turn round it, the wheel to zoom); the player's drag and wheel since the
 	 * last frame; the real seconds it has been falling or down (-1 flying: held LockFallS, then let go); its label and

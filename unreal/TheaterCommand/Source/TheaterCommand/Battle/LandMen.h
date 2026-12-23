@@ -249,6 +249,14 @@ namespace LandMen
 		 * out of breath, 2 one with a pack, 3 one hit in the left leg, 4 the right). */
 		struct Gait { int Clip = -1; int Who = 0; };
 		std::vector<std::vector<Gait>> Gaits;       // per clip of the file; empty: only itself
+		/** A gore twin's (Soldier::DressTorn): for each arm and leg, the pieces (Kits' bits) drawn while it is whole, and
+		 * those once a bone of it is off, the bone nearest his body first. Empty in a man's own file. */
+		struct Limb
+		{
+			uint32_t Whole = 0;
+			std::vector<std::pair<int, uint32_t>> Off;
+		};
+		std::vector<Limb> Limbs;
 	};
 
 	/** One soldier file (soldier_<ARMY>.json), read once. */
@@ -361,6 +369,13 @@ namespace LandMen
 		 * with nothing changed, where the text is not a dressed file of this skeleton.
 		 */
 		bool Dress(const std::string& Text, std::string& OutError);
+		/**
+		 * A gore twin dressed as its file File is (Cloth/soldier_<ARMY>_gore.json, made by Tools/battle_units/cloth_men/
+		 * limbs.py; before AddGore): File's own cloth, its sleeves and trouser legs torn where a limb comes off, so a man a
+		 * shell hits keeps the uniform he wore. No heads: his own file's are drawn (Crowd::ClothHeadSet). False, with
+		 * nothing changed, where the text does not fit File's cloth.
+		 */
+		bool DressTorn(const Soldier& File, const std::string& Text, std::string& OutError);
 
 		int ClipIndex(const std::string& Name) const;
 		int BoneIndex(const std::string& Name) const;
@@ -909,6 +924,8 @@ namespace LandMen
 		int ClothSet(int Man) const;
 		int ClothSets() const;
 		const Soldier* ClothSetFile(int Set) const;
+		/** The set whose heads and helmet finishes a set's men wear: itself, or for a gore twin's its file's. */
+		int ClothHeadSet(int Set) const;
 		uint32_t ClothPaint(int Set, int Paint) const;
 		/** A helmet finish of the set's file at a level: its points in his axes at rest and its colours (Mesh, Look). */
 		bool HatMesh(int Set, int Finish, Lod L, std::vector<float>& OutPoints, std::vector<float>& OutFacings, Look& OutLook) const;
@@ -944,7 +961,8 @@ namespace LandMen
 		 * "teamguns"): 1 lying behind his machine gun, 2 kneeling or sitting at it or at his mortar. Either way his rifle
 		 * is laid down and his hands are on her while his pose is `fire` or `deployed` (the soldiers' own clips where his
 		 * file has them: hmg_fire_prone, hmg_fire_sit, mortar_sight). 0, as he is made: his role's stance as before.
-		 * Said when his weapon is first drawn; his stances are taken again from then. */
+		 * Said when his weapon is first drawn; his stances are taken again from then. Said of her crew too: her number two
+		 * at his work (`fire`, `deployed`) then has no rifle in his hands, and lies beside a low gun. */
 		void Serve(int Man, int How);
 		/** Changes whenever his mesh would: skin him again only when it moved. */
 		uint32_t Stamp(int Man) const;

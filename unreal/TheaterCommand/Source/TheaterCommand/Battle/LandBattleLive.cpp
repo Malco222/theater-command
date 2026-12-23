@@ -13,6 +13,7 @@
 // the press, and if the press is slow the reader waits on the last line printed rather than guessing the next.
 
 #include "Battle/LandBattle.h"
+#include "Battle/LandArmourInk.h"
 
 #include "Battle/LandBattleState.h"
 #include "Battle/LandFell.h"
@@ -220,6 +221,39 @@ bool ALandBattle::BeginLiveFrom(const FString& InKey, int32 Seed, const FString&
 		UE_LOG(LogTheater, Display, TEXT("Land battle (live): the lorry pan asked: from %.0f s for %.0f s, beside a lorry with men aboard%s"),
 			LorryPanAt, LorryPanFor, LorryPanBlock >= 0 ? *FString::Printf(TEXT(" of block %d"), LorryPanBlock) : TEXT(""));
 	}
+	// (the placed eyes: "-TheaterLandEyes=<battle s>/<seconds>/<x>/<y>/<up>/<look x>/<look y>/<look up>[/<fov>]", a comma
+	// between two; PlacedEye in LandBattle.cpp)
+	PlacedEyes.Reset();
+	PlacedEyeNow = -1;
+	PlacedPace = 1.0;
+	FString EyesAsked;
+	if (FParse::Value(FCommandLine::Get(), TEXT("TheaterLandEyes="), EyesAsked, false))
+	{
+		TArray<FString> Each;
+		EyesAsked.ParseIntoArray(Each, TEXT(","), true);
+		for (const FString& One : Each)
+		{
+			TArray<FString> N;
+			One.ParseIntoArray(N, TEXT("/"), false);
+			if (N.Num() < 8)
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Land battle (live): a placed eye takes eight numbers or nine: %s"), *One);
+				continue;
+			}
+			FPlacedEye E;
+			E.At = FMath::Max(0.0, FCString::Atod(*N[0]));
+			E.For = FMath::Clamp(FCString::Atod(*N[1]), 1.0, 180.0);
+			E.X = FCString::Atod(*N[2]);
+			E.Y = FCString::Atod(*N[3]);
+			E.Up = FMath::Clamp(FCString::Atod(*N[4]), 0.3, 200.0);
+			E.LookX = FCString::Atod(*N[5]);
+			E.LookY = FCString::Atod(*N[6]);
+			E.LookUp = FCString::Atod(*N[7]);
+			E.Fov = N.Num() > 8 ? FMath::Clamp(FCString::Atod(*N[8]), 5.0, 90.0) : 40.0;
+			PlacedEyes.Add(E);
+		}
+		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d placed eyes asked"), PlacedEyes.Num());
+	}
 	// The crash locator (LandFell): on for the walk, or by -TheaterLandFell=<folder> for any live battle; a crash then
 	// leaves fell-over.txt (where it fell, its stack as library and offset) and fell-over-ring.txt (the frame's last
 	// parts, kept as it goes) in that folder.
@@ -381,7 +415,10 @@ bool ALandBattle::TickLiveOpening(float DeltaSeconds)
 			}
 		}
 		Decks += TEXT("]");
-		Live->Field(Hedges, Gates, Solids, Decks);
+		// (and its trees' trunks, for the drawn vehicles only: they go round the big ones, and push over the rest; without
+		// the look nothing is sent, and they drive as before: LandBattleTopple.cpp)
+		const FString Trunks = TrunksForTheRules();
+		Live->Field(Hedges, Gates, Solids, Decks, Trunks);
 		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d hedge lines, %d gateways, %d houses' and walls' boxes and %d bridges handed to the rules (%d KB)"), Lines, Ways, Boxes, Spans, (Hedges.Len() + Gates.Len() + Solids.Len() + Decks.Len()) / 1024);
 	}
 	return true;
@@ -755,6 +792,10 @@ void ALandBattle::MapLive(int32 TracksFrom, int32 VehiclesFrom, bool bReset, boo
 				}
 			}
 			BodiesDrawn.Reset();
+			if (ArmourInk.IsValid())
+			{
+				ArmourInk->Afresh(); // (their inks and loads go by their numbers)
+			}
 			++BodyRound;
 			NewFrom = 0;
 		}

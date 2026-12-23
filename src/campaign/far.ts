@@ -35,8 +35,9 @@ import { FAR_FIRST, farOn } from './world';
 import { addCorps, armySize, atWar, bloc, capture, headline, relocate, removeCorps, sameSide, setWar, theName, roomless } from './game';
 import { signPeace } from './diplomacy';
 import { chartDist2 } from './wrap';
-import { roomAt } from './islands';
+import { fits } from './islands';
 import type { Corps, Game, Region } from './types';
+import { truceBars } from './parley';
 
 interface ClientRow { patron: string; wars: string[] }
 
@@ -179,6 +180,8 @@ function answers(g: Game, client: string, e: string, quiet: boolean): boolean {
   const patron = CLIENTS[client].patron;
   const C = g.nations[client], P = g.nations[patron], E = g.nations[e];
   if (e === patron || !E?.alive || !madeOn(g, client, e) || P.atWar.includes(e) || sameSide(g, patron, e)) return false;
+  // (Peace by asking, parley.ts: a patron that stands in a truce with the other does not answer for its client while it lasts.)
+  if (truceBars(g, patron, e)) return false;
   setWar(g, patron, e);
   g.flags[`war:${e}:${patron}`] = g.turn;
   g.flags[dutyFlag(client, e)] = g.turn;
@@ -272,7 +275,7 @@ function parts(g: Game, client: string, patron: string): void {
     for (const c of g.corps.filter((x) => x.nat === client && x.reg === from.id && !x.dead)) {
       let best: Region | null = null, bd = Infinity;
       for (const r of g.regions) {
-        if (r === from || r.ctrl !== client || r.units.filter((u) => !roomless(g, u)).length >= roomAt(g, r, client) || r.units.some((u) => u.nat !== client)) continue;
+        if (r === from || r.ctrl !== client || !fits(g, r, client, [c], { rows: r.units.filter((u) => !roomless(g, u)).length }) || r.units.some((u) => u.nat !== client)) continue;
         const d = chartDist2(g, r, from);
         if (d < bd) { bd = d; best = r; }
       }

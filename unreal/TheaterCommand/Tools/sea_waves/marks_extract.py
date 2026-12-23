@@ -8,7 +8,7 @@ marks_shim.h stands in for the engine names it uses. Each piece carries a #line 
 in it points at the game's own line. Three files are written into OUT:
   - marks_parts.inc    SeaParts' helpers DrawMarks and LayWakes call (inside the test's namespace SeaParts);
   - marks_structs.inc  ASeaBattle's own structs they use (inside the test's class ASeaBattle);
-  - marks_bodies.inc   the member functions themselves: World, BoardOf, LayWakes, DrawMarks and step 1(a)'s
+  - marks_bodies.inc   the member functions themselves: World, BoardOf, LayWakes, SeeMenLand, DrawMarks and step 1(a)'s
                        DrawMarksPooled and PoolMarks.
 
 Usage: python3 -I -B Tools/sea_waves/marks_extract.py SRC OUT   (SRC: Source/TheaterCommand)
@@ -38,6 +38,7 @@ BODIES = [
     "FVector ASeaBattle::World(double X, double Y, double Z) const",
     "FVector ASeaBattle::BoardOf(const FVector& WorldAt) const",
     "void ASeaBattle::LayWakes()",
+    "void ASeaBattle::SeeMenLand()",
     "void ASeaBattle::DrawMarks()",
     "void ASeaBattle::DrawMarksPooled(",
     "void ASeaBattle::PoolMarks(",

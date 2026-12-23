@@ -908,6 +908,90 @@ bool FBattleEffects::SetSoftContact(float Metres)
 	return bSoft || !bWanted;
 }
 
+bool FBattleEffects::SetFilm(bool bOn)
+{
+	// (on this thread only, as SetSoftContact)
+	if (!Mesh.IsValid() || !Ink.IsValid())
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Battle effects: filmed fires asked before Begin; none"));
+		return false;
+	}
+	// (the picture's four corners fall on points of a puff's rings only when these divide by four; and the mesh, made at the
+	// first frame drawn, must be made with room for the pictures' places)
+	const bool bFits = Core.Ring() % 4 == 0 && Sections == 0 && !bSoftInk;
+	UMaterialInterface* Film = bOn && bOwnPuffs && bFits ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_SeaFire.M_SeaFire"), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+	if (bOn && !Film)
+	{
+		if (bFits)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Battle effects: %s is missing, so fires burn as before (run Tools/build_content.sh with TC_REBUILD=M_SeaFire)"), bOwnPuffs ? TEXT("M_SeaFire") : TEXT("M_BattlePuffs"));
+		}
+		else
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Battle effects: filmed fires asked with %d points a ring, %d sections made and soft contact %s, so fires burn as before"), Core.Ring(), Sections, bSoftInk ? TEXT("on") : TEXT("off"));
+		}
+		return false;
+	}
+	if (!bOn)
+	{
+		return !bFilmInk; // (never taken off again in a scene's life: it is asked for once, as the scene opens)
+	}
+	UMaterialInstanceDynamic* Instance = UMaterialInstanceDynamic::Create(Film, Mesh.Get());
+	Instance->SetScalarParameterValue(TEXT("Brightness"), InkBrightness);
+	float Gain = 0.0f;
+	if (FParse::Value(FCommandLine::Get(), TEXT("TheaterFilmGain="), Gain) && Gain > 0.0f && Gain < 20.0f)
+	{
+		Instance->SetScalarParameterValue(TEXT("FlameGain"), Gain);
+	}
+	Mesh->SetMaterial(0, Instance);
+	Ink = Instance;
+	bFilmInk = true;
+	Do([=, this]()
+	{
+		Core.SetFilm(true, true);
+	});
+	UE_LOG(LogTheater, Log, TEXT("Battle effects: fires and their smoke from the filmed sheet (M_SeaFire)"));
+	return true;
+}
+
+bool FBattleEffects::FillFilm(int32 FirstPuff, int32 Puffs)
+{
+	const int32 PerPuff = Core.PerPuff();
+	constexpr int32 Told = TheaterFx::Battle::FilmTold;
+	const std::vector<float>& Films = Core.Films();
+	bool bAny = false;
+	for (int32 Each = 0; Each < PuffsASection; ++Each)
+	{
+		FVector2D Shows(0.0, 0.0), Light(0.0, 0.0), Wear(0.0, 0.0);
+		const size_t At = static_cast<size_t>(FirstPuff + Each) * Told;
+		if (Each < Puffs && At + Told <= Films.size() && Films[At] > 0.0f)
+		{
+			Shows = FVector2D(Films[At], Films[At + 1]);
+			Light = FVector2D(Films[At + 2], Films[At + 3]);
+			Wear = FVector2D(Films[At + 4], Films[At + 5]);
+			bAny = true;
+		}
+		for (int32 Point = Each * PerPuff; Point < (Each + 1) * PerPuff; ++Point)
+		{
+			FilmShows[Point] = Shows;
+			FilmLight[Point] = Light;
+			FilmWear[Point] = Wear;
+		}
+	}
+	return bAny;
+}
+
+void FBattleEffects::SendSection(int32 Section, bool bFilmed)
+{
+	if (bFilmed || (FilmedSections.IsValidIndex(Section) && FilmedSections[Section]))
+	{
+		Mesh->UpdateMeshSection(Section, Points, TArray<FVector>(), TArray<FVector2D>(), FilmShows, FilmLight, FilmWear, Colours, TArray<FProcMeshTangent>());
+		FilmedSections[Section] = bFilmed;
+		return;
+	}
+	Mesh->UpdateMeshSection(Section, Points, TArray<FVector>(), TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>());
+}
+
 void FBattleEffects::Clear()
 {
 	TickEnd(); // (the kit drawing on its worker: it ends that frame first)
@@ -945,9 +1029,25 @@ void FBattleEffects::MakeSections(const FVector& Fill)
 	TArray<FVector> Normals;
 	Normals.Init(FVector::UpVector, Points.Num());
 	Sections = FMath::Max(1, FMath::DivideAndRoundUp(Core.Room(), PuffsASection));
+	FilmSpots.Reset(); // (empty without SetFilm: the mesh as before)
+	FilmedSections.Reset();
+	if (bFilmInk)
+	{
+		FilmSpots.SetNum(Points.Num());
+		for (int32 Index = 0; Index < Points.Num(); ++Index)
+		{
+			double U = 0.5, V = 0.5;
+			Core.FilmSpot(Index % PerPuff, U, V);
+			FilmSpots[Index] = FVector2D(U, V);
+		}
+		FilmShows.Init(FVector2D::ZeroVector, Points.Num());
+		FilmLight.Init(FVector2D::ZeroVector, Points.Num());
+		FilmWear.Init(FVector2D::ZeroVector, Points.Num());
+		FilmedSections.Init(false, Sections);
+	}
 	for (int32 Section = 0; Section < Sections; ++Section)
 	{
-		Mesh->CreateMeshSection(Section, Points, Triangles, Normals, TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>(), false);
+		Mesh->CreateMeshSection(Section, Points, Triangles, Normals, FilmSpots, Colours, TArray<FProcMeshTangent>(), false);
 		Mesh->SetMaterial(Section, Ink.Get());
 		Mesh->SetMeshSectionVisible(Section, false);
 	}
@@ -1136,7 +1236,7 @@ void FBattleEffects::Lay(double Now, const FVector& Eye, int32 Drawn, double Day
 			Points[Index] = Fold;
 			Colours[Index] = FColor(0, 0, 0, 0);
 		}
-		Mesh->UpdateMeshSection(Section, Points, TArray<FVector>(), TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>());
+		SendSection(Section, bFilmInk && FillFilm(FirstPuff, Real / PerPuff));
 		const bool bUse = Section < Used;
 		if (bUse != (Section < SectionsUsed))
 		{

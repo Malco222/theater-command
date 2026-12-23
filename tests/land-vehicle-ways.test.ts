@@ -58,6 +58,20 @@ function decksOf(L: LiveBattle, half: number, blown = false): TestDeck[] {
   return out;
 }
 
+/** Grown trees on both banks, one each 9 m or so in a belt 90 m deep, none on the ways onto the bridges. */
+function banks(L: LiveBattle, decks: TestDeck[]): number[] {
+  const f = L.sim.field, out: number[] = [], wetAt = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < f.w && y < f.h && RIVER.has(GROUNDS[f.ground[Math.floor(y / f.cell) * f.cols + Math.floor(x / f.cell)]]);
+  let s = 77;
+  const luck = (): number => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let y = 5; y < f.h; y += 9) for (let x = 5; x < f.w; x += 9) {
+    const X = x + (luck() - 0.5) * 5, Y = y + (luck() - 0.5) * 5;
+    if (wetAt(X, Y) || !(wetAt(X, Y + 90) || wetAt(X, Y - 90) || wetAt(X, Y + 45) || wetAt(X, Y - 45))) continue;
+    if (decks.some((d) => { const dx = d.bx - d.ax, dy = d.by - d.ay, l = Math.hypot(dx, dy), a = ((X - d.ax) * dx + (Y - d.ay) * dy) / l; return a > -25 && a < l + 25 && Math.abs((X - d.ax) * dy - (Y - d.ay) * dx) / l < 12; })) continue;
+    out.push(X, Y, 0.45, 0.36);
+  }
+  return out;
+}
+
 /** Normandy with hedge lines across the whole field every 150 m, each with a gateway every 100 m along it. */
 function hedged(seed: number, drill = true): { L: LiveBattle; hedges: [number, number][][]; gates: { x: number; y: number; width: number }[] } {
   const L = livePiece('normandy-1944', seed, ROWS as never);
@@ -122,11 +136,14 @@ describe("vehicles' ways: through the gaps in the hedges and over the bridges (G
   });
 
   it('takes every vehicle over the river on a deck as the 3D game drew it, and nowhere else', () => {
-    // (a bridge of one lane, one of two that runs slantwise, and one blown, in the rules as on the 3D field)
-    for (const [seed, half, blown] of [[11, 3.2, false], [12, 4.8, false], [11, 4.8, true]] as [number, number, boolean][]) {
+    // (a bridge of one lane, one of two that runs slantwise, and one blown, in the rules as on the 3D field; and the slantwise
+    // one among big trees on both banks, which they go round without going into the water: bigtrees)
+    for (const [seed, half, blown, trees] of [[11, 3.2, false, false], [12, 4.8, false, false], [11, 4.8, true, false], [12, 4.8, false, true]] as [number, number, boolean, boolean][]) {
       const L = river(seed, true, blown), f = L.sim.field, decks = decksOf(L, half, blown);
       expect(decks.length).toBeGreaterThan(0);
       expect(L.decks(decks)).toBe(blown ? 0 : decks.length);
+      const trunks = trees ? banks(L, decks) : [];
+      if (trees) { expect(trunks.length / 4).toBeGreaterThan(200); expect(L.trunks(trunks)).toBe(trunks.length / 4); }
       // (the river as drawn: its squares and up to 9 m past them)
       const river9 = (x: number, y: number): boolean => [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9]].some(([dx, dy]) => {
         const c = Math.floor((x + dx) / f.cell), r = Math.floor((y + dy) / f.cell);
@@ -157,9 +174,9 @@ describe("vehicles' ways: through the gaps in the hedges and over the bridges (G
       }
       expect(samples).toBeGreaterThan(10000);
       if (!blown) expect(over).toBeGreaterThan(0);
-      expect(wet / samples, `seed ${seed}, half ${half}: ${wet} of ${samples}`).toBeLessThan(0.0005);
+      expect(wet / samples, `seed ${seed}, half ${half}${trees ? ', trees' : ''}: ${wet} of ${samples}`).toBeLessThan(0.0005);
       expect(thrown).toBe(0);
-      expect(Math.max(0, ...shook.values()), `seed ${seed}, ${blown ? 'blown' : 'standing'}: steps back and forth`).toBeLessThan(60);
+      expect(Math.max(0, ...shook.values()), `seed ${seed}, ${blown ? 'blown' : 'standing'}${trees ? ', trees' : ''}: steps back and forth`).toBeLessThan(60);
     }
   });
 

@@ -55,4 +55,10 @@ describe('8: a declaration of war', () => {
     for (const n of joined) expect(out.note).toContain(g.nations[n].name);
     expect(out.note).toMatch(/to war with you at once beside the United Kingdom\./);
   });
+
+  it('names the tie as his own where the country he turns on is his friend', () => {
+    fresh();
+    expect(TC().warPlan('MAN').friends).toBe("You count among its friends yourself (the protocol of 1932, which puts its defence in Japan's hands).");
+    expect(TC().warPlan('MGL').friends).toBe('Its friends: the Soviet Union (the pact of mutual help of 1936).');
+  });
 });

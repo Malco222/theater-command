@@ -62,6 +62,7 @@ namespace OptionShelves
 		static const FPlace List[] = {
 			// ---- THIS WAR
 			{ TEXT("cabinet"), TEXT("war") }, { TEXT("office"), TEXT("war") }, { TEXT("depth"), TEXT("war") }, { TEXT("wholeworld"), TEXT("war") },
+			{ TEXT("parleyrule"), TEXT("war") }, { TEXT("exilerule"), TEXT("war") },
 			// ---- THE SCREEN
 			{ TEXT("screensize"), TEXT("screen") }, { TEXT("smallmap"), TEXT("screen") }, { TEXT("compass"), TEXT("screen") }, { TEXT("edge"), TEXT("screen") },
 			{ TEXT("trackpadslide"), TEXT("screen") }, { TEXT("adviser"), TEXT("screen") },
@@ -82,30 +83,32 @@ namespace OptionShelves
 			{ TEXT("retrainrule"), TEXT("armies") }, { TEXT("owncorpsrule"), TEXT("armies") }, { TEXT("traitsrule"), TEXT("armies") }, { TEXT("habitsrule"), TEXT("armies") },
 			{ TEXT("handdownrule"), TEXT("armies") }, { TEXT("groupsrule"), TEXT("armies") }, { TEXT("gunsbyresearchrule"), TEXT("armies") }, { TEXT("realluckrule"), TEXT("armies") },
 			{ TEXT("tankstandrule"), TEXT("armies") }, { TEXT("tankworthrule"), TEXT("armies") }, { TEXT("pressedtanksrule"), TEXT("armies") },
+			{ TEXT("fromwaitrule"), TEXT("armies") }, { TEXT("takenheldrule"), TEXT("armies") }, { TEXT("widerrule"), TEXT("armies") },
 			// ---- SUPPLY
 			{ TEXT("columns"), TEXT("supply") }, { TEXT("logistics:lorryShift"), TEXT("supply") }, { TEXT("logistics:wagons"), TEXT("supply") }, { TEXT("logistics:dumps"), TEXT("supply") },
 			{ TEXT("dumpfiresrule"), TEXT("supply") }, { TEXT("truereachrule"), TEXT("supply") },
 			// ---- TOWNS AND TRADE
 			{ TEXT("settledtownsrule"), TEXT("towns") }, { TEXT("secondyardrule"), TEXT("towns") }, { TEXT("towntitlesrule"), TEXT("towns") }, { TEXT("townsgrowrule"), TEXT("towns") },
 			{ TEXT("governorsrule"), TEXT("towns") }, { TEXT("railtownsrule"), TEXT("towns") }, { TEXT("evacworksrule"), TEXT("towns") }, { TEXT("builderssoldiersrule"), TEXT("towns") },
-			{ TEXT("townqueuerule"), TEXT("towns") }, { TEXT("squeezerule"), TEXT("towns") }, { TEXT("atomrule"), TEXT("towns") }, { TEXT("bargainsrule"), TEXT("towns") },
+			{ TEXT("townqueuerule"), TEXT("towns") }, { TEXT("squeezerule"), TEXT("towns") }, { TEXT("breadrule"), TEXT("towns") }, { TEXT("atomrule"), TEXT("towns") }, { TEXT("bargainsrule"), TEXT("towns") },
 			{ TEXT("splitsalerule"), TEXT("towns") }, { TEXT("borderwatchrule"), TEXT("towns") }, { TEXT("surplusrule"), TEXT("towns") },
 			// ---- THE SEA
 			{ TEXT("fleetattackrule"), TEXT("sea") }, { TEXT("taskforcerule"), TEXT("sea") }, { TEXT("shadowrule"), TEXT("sea") }, { TEXT("voyagelogrule"), TEXT("sea") },
 			{ TEXT("sailorsrule"), TEXT("sea") }, { TEXT("ownwaterrule"), TEXT("sea") }, { TEXT("seaminesrule"), TEXT("sea") }, { TEXT("heavyseasrule"), TEXT("sea") },
 			{ TEXT("shadowrelayrule"), TEXT("sea") }, { TEXT("seekoncerule"), TEXT("sea") }, { TEXT("beatreachrule"), TEXT("sea") }, { TEXT("carrierstrikerule"), TEXT("sea") },
-			{ TEXT("wingbydaterule"), TEXT("sea") }, { TEXT("fleetwhyrule"), TEXT("sea") },
+			{ TEXT("wingbydaterule"), TEXT("sea") }, { TEXT("fleetwhyrule"), TEXT("sea") }, { TEXT("shorefreerule"), TEXT("sea") }, { TEXT("berthsrule"), TEXT("sea") },
 			// ---- THE AIR
 			{ TEXT("airnames"), TEXT("air") }, { TEXT("crewrollrule"), TEXT("air") }, { TEXT("raidfogrule"), TEXT("air") }, { TEXT("citydefencesrule"), TEXT("air") },
-			{ TEXT("sheltersrule"), TEXT("air") }, { TEXT("bombedbuildingsrule"), TEXT("air") }, { TEXT("weatherrule"), TEXT("air") }, { TEXT("wxstationsrule"), TEXT("air") },
+			{ TEXT("sheltersrule"), TEXT("air") }, { TEXT("bombedbuildingsrule"), TEXT("air") }, { TEXT("weatherrule"), TEXT("air") }, { TEXT("stormwaitrule"), TEXT("air") }, { TEXT("wxstationsrule"), TEXT("air") },
 			// ---- THE SECRET WAR
 			{ TEXT("secretwar"), TEXT("spies") }, { TEXT("spydroprule"), TEXT("spies") }, { TEXT("spycoverrule"), TEXT("spies") }, { TEXT("spyradiorule"), TEXT("spies") },
 			{ TEXT("dummyrule"), TEXT("spies") }, { TEXT("armsrule"), TEXT("spies") }, { TEXT("swaprule"), TEXT("spies") }, { TEXT("liesrule"), TEXT("spies") },
 			{ TEXT("prisonersrule"), TEXT("spies") }, { TEXT("patrolsrule"), TEXT("spies") }, { TEXT("papersrule"), TEXT("spies") }, { TEXT("interceptsrule"), TEXT("spies") },
+			{ TEXT("silencerule"), TEXT("spies") }, { TEXT("escaperule"), TEXT("spies") },
 			// ---- COMPUTER COUNTRIES
 			{ TEXT("preparesrule"), TEXT("rivals") }, { TEXT("spystaffrule"), TEXT("rivals") }, { TEXT("enemydummyrule"), TEXT("rivals") }, { TEXT("dummycheckrule"), TEXT("rivals") },
 			{ TEXT("retoolsrule"), TEXT("rivals") }, { TEXT("stafffogrule"), TEXT("rivals") }, { TEXT("openingsrule"), TEXT("rivals") }, { TEXT("rousedrule"), TEXT("rivals") },
-			{ TEXT("capturedrule"), TEXT("rivals") }, { TEXT("foreseenrule"), TEXT("rivals") },
+			{ TEXT("capturedrule"), TEXT("rivals") }, { TEXT("foreseenrule"), TEXT("rivals") }, { TEXT("roadsrule"), TEXT("rivals") },
 		};
 		OutCount = UE_ARRAY_COUNT(List);
 		return List;
@@ -123,6 +126,46 @@ namespace OptionShelves
 		int32 Num = 0;
 		const FShelf* List = Shelves(Num);
 		return List[FMath::Clamp(Index, 0, Num - 1)];
+	}
+
+	/**
+	 * (Release 2, tc.UI.OptionBrief; the Mac's pictures of 23 December 2026: under a heading the page showed four switch
+	 * cards, each a wall of ten to thirteen lines of small type, and a plate "8 MORE" for a shelf of twelve.) What a
+	 * switch's card says of it at a glance: the beginning of its words, kept to one line of the card's typewriter face,
+	 * Room letters at most. Its first sentence whole where that has the room; else the words that fit, and three full
+	 * stops. The words in full are the card's tip, read by resting the pointer on it.
+	 */
+	inline FString Brief(const FString& Blurb, int32 Room)
+	{
+		const int32 Whole = Blurb.Len();
+		int32 Ends = Whole; // (the first sentence: to its full stop, where a space or the end follows)
+		for (int32 Spot = 0; Spot < Whole; ++Spot)
+		{
+			if (Blurb[Spot] == TEXT('.') && (Spot + 1 == Whole || Blurb[Spot + 1] == TEXT(' ')))
+			{
+				Ends = Spot + 1;
+				break;
+			}
+		}
+		if (Ends <= Room || Room < 8)
+		{
+			return Blurb.Left(Ends);
+		}
+		// Too long for the line: cut after the last whole word that leaves room for the three full stops.
+		int32 Cut = Room - 3;
+		for (int32 Spot = Cut; Spot > 0; --Spot)
+		{
+			if (Blurb[Spot] == TEXT(' '))
+			{
+				Cut = Spot;
+				break;
+			}
+		}
+		while (Cut > 1 && (Blurb[Cut - 1] == TEXT(' ') || Blurb[Cut - 1] == TEXT(',') || Blurb[Cut - 1] == TEXT(';') || Blurb[Cut - 1] == TEXT(':')))
+		{
+			--Cut;
+		}
+		return Blurb.Left(Cut) + TEXT("...");
 	}
 
 	/** The shelf of that key, or INDEX_NONE. */

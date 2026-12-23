@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Battle/ShipDecks.h"
 #include "Battle/ShipFineCore.h"
 #include "Battle/ShipIce.h"
 #include "Battle/ShipPaintCore.h"
@@ -59,6 +60,8 @@ public:
 	bool InHand(const FString& Name, ShipFineCore::Form Which, int32 Her) const;
 	/** The whole of a form as a model of points (for a hull breaking in two), painted; false where there is none. */
 	bool Model(const FString& Name, ShipFineCore::Form Which, FMiniatureMesh& Out);
+	/** Where her decks, roofs and sides stand, read off her middle form as it was read; null before that. */
+	TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe> Decks(const FString& Name) const;
 	/** Lets go of a near mesh nobody has asked for in a while (a ship still drawn with it keeps it). Now: seconds. */
 	void Tidy(double Now);
 
@@ -79,6 +82,7 @@ private:
 	double Now = 0.0;
 	TMap<FString, TSharedPtr<FShipFineHead, ESPMode::ThreadSafe>> Heads;
 	TMap<FString, FHeld> Shapes;
+	TMap<FString, TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe>> DeckGrids;
 };
 
 /**

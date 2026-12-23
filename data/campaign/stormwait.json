@@ -1,0 +1,17 @@
+{
+  "_about": "Under the storm (release 2; Brian, 23 December 2026 03:45Z, 'keep going' to five ideas, this one: 'an army waits to attack until a storm grounds the enemy's planes'). The grand campaign only, with the weather on (weather.json), behind its own switch (the flag 'stormwait'). The same for every country. The rules are in src/campaign/stormwait.ts. Off, nothing here is read.",
+  "_most": "The most armies one country can have waiting at a time: hiding an army takes staff officers, nets and radio silence.",
+  "most": 3,
+  "_ready": "How ready a hidden army is after so many months of waiting, 0 to 1: nothing in the month of the order, all of it after three. 'surprise' is the part of a prepared line's worth it then takes away on the day (as a new offensive of an army trained to it does, defence.json 'prepared.surprise' 0.85: a storm hides the guns moving up, but does not train the army), and 'attack' what it adds to the blow, both in proportion to how ready it is and to the share of the attack that waited.",
+  "ready": [0, 0.45, 0.8, 1],
+  "surprise": 0.7,
+  "attack": 0.1,
+  "_seen": "The chance each month that the enemy next door notices the army making ready, by the sky over it that month, with 'agent' more where the enemy has an agent in the province. Seen, the surprise is gone and the hiding starts again from nothing.",
+  "seen": { "clear": 0.12, "cloud": 0.07, "closed": 0.02, "agent": 0.2 },
+  "_hold": "Left to itself the army goes in as the player ends the month of the storm. It is held back where the staff gives the attack fewer than 'hold' chances in one.",
+  "hold": 0.35,
+  "_ahead": "How many months ahead a staff looks when it says how likely a storm is.",
+  "ahead": 3,
+  "_ai": "The computer's staffs, by the same rules, on what they know (their own reports of the defence, their own forecast, the season's odds). A staff prepares one such blow at a time. Where its weather stations tell it of a storm next month it looks for a use of it every time; without them it gambles on the season a share of its months, drawn for each country and war between 'least' and 'most'. It picks a place where everything it has next door gives it fewer than 'plain' chances in one today (a staff asks about that much of an ordinary attack), and at least 'go', and 'gain' times today's, under a storm after two months of hiding (one, where the storm is told); and only where a closed sky is at least 'storm' likely in the coming months. The largest armies there hide, 'at' at most and never the one in its capital, for at most 'months' months, and go in under the storm when it gives them 'strike' chances in one. They are let go at once when the enemy comes next to the capital, or when the ordinary attack has 'sure' chances in one and no longer needs a storm.",
+  "ai": { "at": 2, "least": 0.3, "most": 0.9, "plain": 0.75, "sure": 0.9, "go": 0.5, "strike": 0.45, "gain": 1.15, "storm": 0.3, "months": 6 }
+}

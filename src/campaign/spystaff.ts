@@ -21,7 +21,7 @@
 import data from '../../data/campaign/spystaff.json';
 import { Rng, hashString } from '../core/rng';
 import type { FoeAgent, Game, HeldAgent, Region } from './types';
-import { allied, atWar, theName } from './game';
+import { allied, atWar, peopleOf, theName } from './game';
 import { inOrAt } from './towns';
 import { BUDGET } from './economy';
 import { effortsOf, offensiveSince, type Effort } from './staff';
@@ -173,10 +173,9 @@ export function staffArmsDrop(g: Game, nat: string, f: FoeAgent): string {
   const A = SPYOPS.arms, F = g.nations[f.nat], r = g.regions[f.reg];
   F.pp -= A.cost;
   g.flags[armedKey(r.id)] = g.turn + A.months - 1;
-  const people = g.nations[r.owner];
   void nat;
   spyWatch.tell?.({ what: 'drop', nat: f.nat, reg: r.id });
-  return `Rifles are dropped by night to the ${people?.adj ?? 'local'} partisans ${inOrAt(r)}. Your police blame ${F.adj} agents. For ${A.months} months the partisans ambush more of your supply columns there and beside it; troops holding the ground down blunt them.`;
+  return `Rifles are dropped by night to the ${peopleOf(g, r)} partisans ${inOrAt(r)}. Your police blame ${F.adj} agents. For ${A.months} months the partisans ambush more of your supply columns there and beside it; troops holding the ground down blunt them.`;
 }
 
 /**

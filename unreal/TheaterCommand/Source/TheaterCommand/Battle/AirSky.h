@@ -334,6 +334,10 @@ namespace AirSky
 		double Mean() const;
 	};
 	DeckShade ShadeOf(const Field& F, int Side = 256);
+	/** A gap opened in a deck's shade over one place (P, Sun as in DeckShade::At), as a broken deck has them: the whole sun
+	 * within Whole metres of it, faded back into the deck's own shade over Fade more. For what must be seen lit: the
+	 * field under the opening's take-off (AirBattleHome.cpp). */
+	void OpenOver(DeckShade& S, const Vec& P, const Vec& Sun, double Whole, double Fade);
 
 	/** The deck's place for the raid's bands (the art director's rule): Base and Top in, moved; returns how far the
 	 * top moved. Band and LowBand as in Placing. */

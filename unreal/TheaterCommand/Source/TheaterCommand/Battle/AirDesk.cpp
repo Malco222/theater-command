@@ -2235,6 +2235,24 @@ namespace AirDesk
 		return bClimb;
 	}
 
+	bool Flyover::Home(Field& Out) const
+	{
+		if (!Scrambling() || Guard >= 0)
+		{
+			return false;
+		}
+		// (the scramble's shot reads neither the groups nor the aircraft: At's branch for it)
+		const Shot Half = At(RaidLong + TargetLong + 0.5 * ClimbLong, {}, {});
+		Out.At = ClimbFrom;
+		Out.Eye = Half.Eye;
+		Out.Look = Half.Look;
+		Out.Heading = ClimbHeading;
+		Out.Span = ClimbSpan;
+		Out.Model = ClimbModel;
+		Out.Nation = ClimbNation;
+		return true;
+	}
+
 	bool Flyover::InFours(const std::string& Nation, int Year, int Month)
 	{
 		const double When = Year + Month / 12.0;
@@ -2322,11 +2340,11 @@ namespace AirDesk
 		return Slots;
 	}
 
-	std::vector<AirShow::PlaneOut> Flyover::Climbers(double T) const
+	std::vector<AirShow::PlaneOut> Flyover::Climbers(double T, double Past) const
 	{
 		std::vector<AirShow::PlaneOut> Out;
 		const double Into = T - RaidLong - TargetLong;
-		if (!bClimb || Guard >= 0 || Into < 0.0 || Into >= ClimbLong) return Out;
+		if (!bClimb || Guard >= 0 || Into < 0.0 || Into >= ClimbLong + Past) return Out;
 		if (bScramble)
 		{
 			// (the first squadron off its field: each section on the same climb-out, the later the lower; a wingman where

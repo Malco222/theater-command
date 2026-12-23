@@ -20,9 +20,9 @@
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { corpsInContact } from '../src/campaign/drawn';
-import { atWar, createGame, declareWar, relocate, rowOffers, startPhase, takeOffer } from '../src/campaign/game';
+import { addCorps, atWar, createGame, declareWar, relocate, rowOffers, startPhase, takeOffer } from '../src/campaign/game';
 import { setStop } from '../src/campaign/history';
 import { onLiveFront } from '../src/campaign/planfronts';
 import { startOpen } from '../src/campaign/staff';
@@ -36,12 +36,20 @@ const D56 = '56th Division', SAKAGUCHI = 'Sakaguchi Detachment (56th Mixed Infan
 
 /** A grand campaign with the far side on and the switch 'fromWait' set by hand, as a campaign opened with it on carries it. */
 const open = (seed: number, seat: string | null): Game => { const g = startOpen(createGame(seed, seat)); g.flags.fromWait = 1; return g; };
-const inContact = (g: Game, c: Corps): boolean => corpsInContact(g, c.nat, c);
 const rows = (setup as any).expeditions as any[][];
 const index = (name: string): number => rows.findIndex((r) => r[1] === 'JAP' && r[2] === name);
 const corps = (g: Game, name: string): Corps | undefined => g.corps.find((c) => c.nat === 'JAP' && c.name === name && !c.dead);
 const at = (g: Game, c: Corps): string => g.regions[c.reg].name;
-const month = (g: Game, t: number): void => { g.turn = t; startPhase(g, 'JAP'); };
+/**
+ * (The contact rule's second form, the design director's ruling of 06:10Z, 26 November 2026: a corps beside the enemy
+ * is held while it took part in the battle last resolved on its ground, or where nobody of its side keeps its province.
+ * This board's corps at the front stand with others of their side, so each is set, by hand, as having fought the battle
+ * last resolved where it stands, and is held as the board means. The relieved case: tests/contact-fact.test.ts.)
+ */
+const fought = (g: Game): void => { if (g.flags.fromWait !== 1) return; g.lastBattle = {}; for (const c of g.corps) if (!c.dead) (g.lastBattle[c.reg] ??= []).push(c.id); };
+/** Read on this board: every corps as having fought where it stands (`fought`), so the test reads `beside`, as the board means. */
+const inContact = (g: Game, c: Corps): boolean => { fought(g); return corpsInContact(g, c.nat, c); };
+const month = (g: Game, t: number): void => { fought(g); g.turn = t; startPhase(g, 'JAP'); };
 const months = (g: Game, from: number, to: number): void => { for (let t = from; t <= to; t++) month(g, t); };
 const enemyHeld = (g: Game, r: Region): boolean => (!!r.ctrl && atWar(g, 'JAP', r.ctrl)) || r.units.some((u) => !u.dead && atWar(g, 'JAP', u.nat));
 /** A province of Japan's with no enemy on it and an enemy at war beside it: a place in the line. */
@@ -201,6 +209,21 @@ describe('on, a dated row takes no corps standing in contact', () => {
     expect(src.reg).toBe(line.id);
     expect(g.flags[`wait:${index(LESS)}`]).toBe(30);
   });
+
+  it("the contact rule's second form: the same corps there, relieved by a corps of its side it did not fight beside, is lifted to Hsuchow in the row's month", () => {
+    // (The design director's ruling of 06:10Z, 26 November 2026: held only where nobody of its side keeps its province,
+    // unless it took part in the battle last resolved there. No battle is recorded on this board.)
+    const g = open(3, null);
+    const src = corps(g, GARRISON)!;
+    const line = g.regions.find((r) => r.ctrl === 'JAP' && r.name !== 'Hsuchow' && !enemyHeld(g, r) && r.nb.some((j) => enemyHeld(g, g.regions[j])))!;
+    relocate(g, src, line);
+    addCorps(g, 'JAP', 'Relief Test Corps', 'inf', 2, line.id, {});
+    expect(corpsInContact(g, 'JAP', src)).toBe(false);
+    g.turn = 30; startPhase(g, 'JAP');
+    expect(corps(g, GARRISON)).toBeUndefined();
+    expect(at(g, corps(g, LESS)!)).toBe('Hsuchow');
+    expect(g.flags[`wait:${index(LESS)}`]).toBeUndefined();
+  });
 });
 
 describe("the dial: the rule acts at stops 3 to 5, and at the book's stops the book's rows keep their book", () => {
@@ -232,6 +255,112 @@ describe("the dial: the rule acts at stops 3 to 5, and at the book's stops the b
     expect(at(g, corps(g, ARMY7)!)).toBe(line.name);
     expect(g.flags[`wait:${index(D7)}`]).toBe(12);
     expect(g.flags[`sent:${index(D7)}`]).toBeUndefined();
+  });
+});
+
+describe("a closed book brings the contact rule in: at the book's stops it acts where the row's book is closed", () => {
+  // The design director's ruling of 22:05Z, 25 November 2026: "the contact rule acts where the stop is 3 to 5 OR the
+  // row's theatre's book is closed". The row is due at Sapporo, far-side ground: it reads the Pacific's book (her
+  // 22:12Z, reading A; history.ts `contactRuleActs`).
+  const inLine = (stop: number, shut: string[]): { g: Game; src: Corps; line: Region } => {
+    const g = open(3, null);
+    expect(setStop(g, stop, true)).toBe(true);
+    for (const t of shut) g.flags[`hist:off:${t}`] = 9;
+    const src = corps(g, ARMY7)!, line = inTheLine(g);
+    relocate(g, src, line);
+    expect(inContact(g, src)).toBe(true);
+    expect(onLiveFront(g, 'JAP', src)).toBe(false);
+    month(g, 12);
+    return { g, src, line };
+  };
+  it.each([1, 2])('at stop %i with the Pacific\'s book closed the row waits and the corps keeps its name and its place', (stop) => {
+    const { g, src, line } = inLine(stop, ['pacific']);
+    expect(corps(g, D7)).toBeUndefined();
+    expect(corps(g, ARMY7)).toBe(src);
+    expect(src.reg).toBe(line.id);
+    expect(g.flags[`wait:${index(D7)}`]).toBe(12);
+    expect(g.flags[`sent:${index(D7)}`]).toBeUndefined();
+  });
+  it.each([1, 2])('at stop %i with the Pacific\'s book open the row takes its corps out of the line at its date', (stop) => {
+    const { g } = inLine(stop, []);
+    expect(g.flags['hist:off:pacific']).toBeUndefined();
+    expect(at(g, corps(g, D7)!)).toBe('Sapporo');
+    expect(corps(g, ARMY7)).toBeUndefined();
+    expect(g.flags[`wait:${index(D7)}`]).toBeUndefined();
+    expect(g.flags[`sent:${index(D7)}`]).toBe(1);
+  });
+  // (A state set by hand that the game cannot reach: with the far side on the Pacific's book hangs on the west's
+  // (`after: ['west']`, no `stays`), so claims.ts `closeBook` closes it in the same call that closes the west's. The
+  // test is kept only to pin reading A: a far row reads the Pacific's book, never the west's. logic-1.)
+  it.each([1, 2])('at stop %i with only the west\'s book closed by hand, the Pacific\'s open, the far row still takes at its date', (stop) => {
+    const { g } = inLine(stop, ['west']);
+    expect(g.flags['hist:off:pacific']).toBeUndefined();
+    expect(at(g, corps(g, D7)!)).toBe('Sapporo');
+    expect(corps(g, ARMY7)).toBeUndefined();
+    expect(g.flags[`wait:${index(D7)}`]).toBeUndefined();
+    expect(g.flags[`sent:${index(D7)}`]).toBe(1);
+  });
+});
+
+// (logic-5: the two doors' twins the far side on.) With the far side on a row due on the old chart's ground goes
+// through the far side's clause, not the old chart's statement, and reads the west's book (her 22:12Z, reading A); the
+// draw (drawn.ts `heldAlready`) reads the Pacific's for a row due on far-side ground. The design director's ruling of
+// 22:05Z, 25 November 2026: "the contact rule acts where the stop is 3 to 5 OR the row's theatre's book is closed".
+describe("a closed book, the far side on: an old-chart row through the far side's clause, and the draw", () => {
+  let added = 0;
+  const addRow = (row: any[]): number => { rows.push(row); added++; return rows.length - 1; };
+  afterEach(() => { while (added > 0) { rows.pop(); added--; } });
+  /** Germany's "Test Corps" in contact at Grenzmark (Poznan beside it, Poland at war), a row of month 2 taking it whole to Magdeburg. */
+  const west = (stop: number, shut: string[]): { g: Game; i: number; held: Corps } => {
+    const g = open(3, null);
+    expect(setStop(g, stop, true)).toBe(true);
+    for (const t of shut) g.flags[`hist:off:${t}`] = 1;
+    const held = addCorps(g, 'GER', 'Test Corps', 'inf', 2, g.byName.Grenzmark.id, {});
+    expect(inContact(g, held)).toBe(true);
+    const i = addRow([2, 'GER', 'Test Army', 'inf', 2, 'Magdeburg', { from: ['Test Corps'] }]);
+    fought(g);
+    g.turn = 2; startPhase(g, 'GER');
+    return { g, i, held };
+  };
+  const german = (g: Game, name: string): Corps | undefined => g.corps.find((c) => c.nat === 'GER' && c.name === name && !c.dead);
+  it.each([1, 2])("at stop %i with the west's book closed (and the Pacific's with it, as the book closes them) the old-chart row waits and its corps stays in the fight", (stop) => {
+    const { g, i, held } = west(stop, ['west', 'pacific']);
+    expect(g.flags[`wait:${i}`]).toBe(2);
+    expect(g.flags[`sent:${i}`]).toBeUndefined();
+    expect(at(g, held)).toBe('Grenzmark');
+    expect(german(g, 'Test Army')).toBeUndefined();
+  });
+  it.each([1, 2])("at stop %i with only the Pacific's book closed, the west's open, the old-chart row takes its corps at its date", (stop) => {
+    const { g, i, held } = west(stop, ['pacific']);
+    expect(g.flags[`wait:${i}`]).toBeUndefined();
+    expect(g.flags[`sent:${i}`]).toBe(1);
+    expect(held.dead).toBe(true);
+    expect(at(g, german(g, 'Test Army')!)).toBe('Magdeburg');
+  });
+
+  /** Japan's "12th Army (5th Division)" put in the line, on no live front, and a row of month 12 for Sapporo that names the 5th Division. */
+  const draw = (stop: number, shut: string[]): { g: Game; i: number; src: Corps; line: Region } => {
+    const g = open(3, null);
+    expect(setStop(g, stop, true)).toBe(true);
+    for (const t of shut) g.flags[`hist:off:${t}`] = 9;
+    const src = corps(g, '12th Army (5th Division)')!, line = inTheLine(g);
+    relocate(g, src, line);
+    expect(inContact(g, src)).toBe(true);
+    expect(onLiveFront(g, 'JAP', src)).toBe(false);
+    const i = addRow([12, 'JAP', 'Test Army (5th Division)', 'inf', 1, 'Sapporo', {}]);
+    month(g, 12);
+    return { g, i, src, line };
+  };
+  it.each([1, 2])("at stop %i with the Pacific's book closed the draw leaves the 5th Division in the fight: the corps keeps its name and its place", (stop) => {
+    const { g, src, line } = draw(stop, ['pacific']);
+    expect(corps(g, '12th Army (5th Division)')).toBe(src);
+    expect(src.reg).toBe(line.id);
+    expect(corps(g, 'Test Army (5th Division)')).toBeUndefined();
+  });
+  it.each([1, 2])("at stop %i with the Pacific's book open the row draws the 5th Division at its date, fight or not", (stop) => {
+    const { g } = draw(stop, []);
+    expect(corps(g, '12th Army (5th Division)')).toBeUndefined();
+    expect(at(g, corps(g, 'Test Army (5th Division)')!)).toBe('Sapporo');
   });
 });
 

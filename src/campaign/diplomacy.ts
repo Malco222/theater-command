@@ -8,7 +8,7 @@ import './far-rows'; // the far side's rows are laid over the data before anythi
 import data from '../../data/campaign/diplomacy.json';
 import relationsData from '../../data/campaign/relations.json';
 import type { Align, Game, Nation, Region } from './types';
-import { roomAt } from './islands';
+import { fits, roomLeft, roomForDivision } from './islands';
 import { addCorps, allied, atWar, bloc, capture, declareWar, endVoyages, headline, keptStoresHolder, newsName, patronPress, relocate, removeCorps, standsByWhom, theName, theWords, warning, roomless } from './game';
 import { leagueMonth, ownPath, playersOwn, spared, standsWith } from './league';
 import { turnToDate } from '../core/ticket';
@@ -28,7 +28,10 @@ import { weatherMonth } from './weather';
 import { guarantorsOf, type Guarantor } from './guarantees';
 import { stationed } from './far';
 import { liftMonth, pacificOpening, pacificSides, pactBinds } from './pacific';
+import { commonCauseMonth } from './commoncause';
 import { rousedDue, rousedMonth, rousedWar, rousedWords } from './roused';
+import { parleyMonth, truceBars, truceMonth } from './parley';
+import { takenMonth } from './takenheld';
 
 export interface DiploEvent {
   id: string; from: number; to: number; if?: string[]; text: string;
@@ -685,7 +688,7 @@ export function withdraw(g: Game, nat: string, from: Region): void {
     if (c.nat !== nat) continue;
     let best: Region | null = null, bd = 1e12;
     for (const r of g.regions) {
-      if (r.owner !== nat || r.ctrl !== nat || r.units.filter((u) => !roomless(g, u)).length >= roomAt(g, r, nat)) continue;
+      if (r.owner !== nat || r.ctrl !== nat || !fits(g, r, nat, [c], { rows: r.units.filter((u) => !roomless(g, u)).length })) continue;
       const d = chartDist2(g, r, from);
       if (d < bd) { bd = d; best = r; }
     }
@@ -829,6 +832,8 @@ function fire(g: Game, e0: DiploEvent): boolean {
       if (barred.has(a) || !A?.alive || !B?.alive || A.atWar.includes(b)) continue;
       // In free play no event drags a country at peace into the war: that decision is its own.
       if (g.flags.open === 1 && !B.atWar.length) continue;
+      // (Peace by asking, parley.ts: no event makes a war a truce bars, in either country's name, and none tells of one.)
+      if (truceBars(g, a, b)) continue;
       // An entry whose countries were on their side already tells its news with the first war it brings.
       if (e.enter && !told && !allied(g, a, b) && e.tell !== 'war') { headline(g, 'event', e.text, e.enter.nations[0]); told = true; }
       const at = g.headlines.length;
@@ -938,7 +943,7 @@ function fire(g: Game, e0: DiploEvent): boolean {
     let at: Region | undefined;
     const seen = new Set([r.id]);
     for (let ring = [r], step = 0; ring.length && !at && step <= 3; step++) {
-      at = ring.find((x) => x.units.filter((u) => !roomless(g, u)).length < roomAt(g, x, row[0]));
+      at = ring.find((x) => roomForDivision(g, x, row[0], x.units.filter((u) => !roomless(g, u)).length));
       const next: Region[] = [];
       for (const x of ring) for (const j of x.nb) if (!seen.has(j) && g.regions[j].ctrl === row[0]) { seen.add(j); next.push(g.regions[j]); }
       ring = next;
@@ -979,6 +984,9 @@ export const fireEvent = (g: Game, id: string): boolean => { const e = DIPLOMACY
 export function monthlyDiplomacy(g: Game): void {
   // The last act of the grand campaign: no alliances, no courting, no treaties, and history's calendar is closed.
   if ((g.flags.dom ?? 0) > 0) { liftMonth(g); warWorkMonth(g); footingMonth(g); weatherMonth(g); traitsMonth(g); techMonth(g); return; }
+  // Peace by asking (release 2, parley.ts): a truce that has run its months is over as the month opens, and told
+  // before any staff is free to act on it. Nothing with its switch off.
+  truceMonth(g);
   const m = momentum(g);
   // A gate its holder has shut: the neutrals whose trade it turned back move a point a month away from his side (ruling 177(a)).
   const sore = soreMonth(g);
@@ -1017,6 +1025,8 @@ export function monthlyDiplomacy(g: Game): void {
   }
   // The far side: who stands where once the month's events are in (Japan beside the Axis, China with the Allies).
   pacificSides(g);
+  // A player's small country that now shares an enemy with a bloc is told so: the choice is his (commoncause.ts).
+  commonCauseMonth(g);
   // (For 'taken': each watched place that stands in other hands, now that its flag is raised, is noted.)
   for (const [side, place, flag] of WATCHED) {
     const r = g.byName[place], h = r ? g.nations[r.ctrl] : undefined;
@@ -1024,6 +1034,12 @@ export function monthlyDiplomacy(g: Game): void {
   }
   romeWavers(g);
   romeWaversOwn(g);
+  // Taken ground must be held (release 2, takenheld.ts): what nobody has held for long enough goes back to its people,
+  // before the peace talks read who has lost what. Nothing with its switch off.
+  takenMonth(g);
+  // Peace by asking (release 2, parley.ts): the month's count for each war the player fights that the rule reads, an
+  // offer made or withdrawn, a truce run out. Nothing with its switch off, and nothing with nobody at the table.
+  parleyMonth(g);
 }
 
 /** The events read as a month closes. None while the far side's switch is off. */

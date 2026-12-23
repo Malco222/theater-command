@@ -85,6 +85,14 @@ namespace AirGlass
 			const bool bInside = Names[K] == "inside", bRoom = Names[K] == "room";
 			Are.Of.push_back(SortOf(Names[K]));
 			Are.Within.push_back(bInside || bRoom);
+			if (Names[K] == "lens")
+			{
+				Are.Lens = static_cast<int>(K);
+			}
+			else if (Names[K] == "goggles")
+			{
+				Are.Goggles = static_cast<int>(K);
+			}
 			if (bInside || (bRoom && Best < 0))
 			{
 				Best = static_cast<int>(K);
@@ -330,6 +338,68 @@ namespace AirGlass
 		}
 		std::sort(Found.Turned.begin(), Found.Turned.end());
 		Found.TurnedPoints.assign(About.begin(), About.end());
+		// (the glasses of their goggles: the small pieces of `lens` that have a cup about them)
+		if (Are.Lens >= 0 && Are.Goggles >= 0)
+		{
+			std::vector<size_t> Cups;
+			for (size_t K = 0; K < Known; ++K)
+			{
+				if (PointPaints[K] == Are.Goggles)
+				{
+					Cups.push_back(K * 3);
+				}
+			}
+			std::map<int, std::vector<int>> Glasses; // (their triangles, by the piece's root)
+			std::vector<std::pair<int, int>> OfLens;
+			for (size_t T = 0; T < Count; ++T)
+			{
+				const int* Three = &Triangles[T * 3];
+				if (std::all_of(Three, Three + 3, [&](int P) { return P >= 0 && static_cast<size_t>(P) < Known && PointPaints[static_cast<size_t>(P)] == Are.Lens; }))
+				{
+					const int First = PlaceOf(Three[0]), Second = PlaceOf(Three[1]), Third = PlaceOf(Three[2]);
+					Joined[static_cast<size_t>(RootOf(Second))] = RootOf(First);
+					Joined[static_cast<size_t>(RootOf(Third))] = RootOf(First);
+					OfLens.push_back({ static_cast<int>(T), First });
+				}
+			}
+			for (const auto& One : OfLens)
+			{
+				Glasses[RootOf(One.second)].push_back(One.first);
+			}
+			for (const auto& Glass : Glasses)
+			{
+				std::set<int> Its;
+				double Low[3] = { 1.0e9, 1.0e9, 1.0e9 }, High[3] = { -1.0e9, -1.0e9, -1.0e9 };
+				for (const int T : Glass.second)
+				{
+					Its.insert(&Triangles[static_cast<size_t>(T) * 3], &Triangles[static_cast<size_t>(T) * 3] + 3);
+				}
+				for (const int P : Its)
+				{
+					for (size_t A = 0; A < 3; ++A)
+					{
+						Low[A] = std::min(Low[A], Points[static_cast<size_t>(P) * 3 + A]);
+						High[A] = std::max(High[A], Points[static_cast<size_t>(P) * 3 + A]);
+					}
+				}
+				const auto Within = [&](size_t At, double Reach)
+				{
+					double Square = 0.0;
+					for (size_t A = 0; A < 3; ++A)
+					{
+						const double Off = Points[At + A] - (Low[A] + High[A]) * 0.5;
+						Square += Off * Off;
+					}
+					return Square < Reach * Reach;
+				};
+				if (Glass.second.size() <= static_cast<size_t>(LensMost) && std::all_of(Its.begin(), Its.end(), [&](int P) { return Within(static_cast<size_t>(P) * 3, LensRimM); })
+					&& std::any_of(Cups.begin(), Cups.end(), [&](size_t At) { return Within(At, LensCupM); }))
+				{
+					Found.Lenses.insert(Found.Lenses.end(), Its.begin(), Its.end());
+				}
+			}
+			std::sort(Found.Lenses.begin(), Found.Lenses.end());
+		}
 		for (const int T : Walls)
 		{
 			const Tile Wall = TileAt(static_cast<size_t>(T));
@@ -403,9 +473,9 @@ namespace AirGlass
 
 	bool ParseLook(const std::string& Words, Tune& T, std::string& Why)
 	{
-		const char* Names[4] = { "veil", "face", "rim", "glint" };
-		const double Most[4] = { 1.0, 1.0, 1.0, 4.0 };
-		double* Into[4] = { &T.Veil, &T.Face, &T.Rim, &T.Glint };
+		const char* Names[5] = { "veil", "face", "rim", "glint", "far" };
+		const double Most[5] = { 1.0, 1.0, 1.0, 4.0, 1.0 };
+		double* Into[5] = { &T.Veil, &T.Face, &T.Rim, &T.Glint, &T.Far };
 		Why.clear();
 		auto Say = [&Why](const std::string& What) { Why += (Why.empty() ? "" : "; ") + What; };
 		size_t Start = 0;
@@ -414,9 +484,9 @@ namespace AirGlass
 			const size_t Comma = std::min(Words.find(',', Start), Words.size());
 			const std::string Word = Words.substr(Start, Comma - Start);
 			Start = Comma + 1;
-			if (Index >= 4)
+			if (Index >= 5)
 			{
-				Say("more than four numbers: the rest ignored");
+				Say("more than five numbers: the rest ignored");
 				break;
 			}
 			if (Word.find_first_not_of(' ') == std::string::npos)
@@ -439,7 +509,7 @@ namespace AirGlass
 		return Why.empty();
 	}
 
-	Seen Look(const AirSheen::Rgb& Albedo, const AirSheen::Vec3& N, const AirSheen::Vec3& E, const AirSheen::Vec3& S, double Sun, const AirSheen::Rgb& Sky, const AirSheen::Rgb& Below, const Tune& T)
+	Seen Look(const AirSheen::Rgb& Albedo, const AirSheen::Vec3& N, const AirSheen::Vec3& E, const AirSheen::Vec3& S, double Sun, const AirSheen::Rgb& Sky, const AirSheen::Rgb& Below, const Tune& T, double AwayM)
 	{
 		// (how much it mirrors: little looked at squarely, nearly all along its face, as the fifth power of the slant)
 		const double Toward = GlassDot(N, E);
@@ -458,7 +528,9 @@ namespace AirGlass
 			Spot *= Spot;
 		}
 		const double Lit = Spot * Sun;
-		const double Tint = (1.0 - Mirrors) * T.Veil;
+		// (its tint from afar: the veil it has close up within VeilFromM, evenly more to Far)
+		const double Veil = GlassMix(T.Veil, T.Far, GlassSat((AwayM + VeilFromM * -1.0) * VeilPerM));
+		const double Tint = (1.0 - Mirrors) * Veil;
 		Seen Out;
 		Out.Share = GlassSat(Mirrors + Tint + Spot * GlassSat(Sun));
 		const double Over = std::max(Out.Share, 0.01);

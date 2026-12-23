@@ -28,6 +28,7 @@ import { noteFed } from './dumpfires';
 import { partisansArmed } from './spyops';
 import type { Corps, Game } from './types';
 import { angryBands, offTheLand } from './squeeze';
+import { breadQuiets } from './breadstate';
 
 export const COLUMNS = data as unknown as {
   lorries: { perDiv: number };
@@ -159,9 +160,10 @@ export function partisansAt(g: Game, nat: string, p: number): number {
   // (Secret operations, release 2: rifles dropped to the partisans by the player, there or beside it, spyops.ts. Nothing
   // with its switch off: the sum is the one it was.)
   // (Squeezing the occupied land, release 2, squeeze.ts: the people's anger feeds the bands. Nothing with its switch off.)
-  const armed = partisansArmed(g, nat, p) + angryBands(g, r);
-  if (armed > 0) return Math.min(1, ((P.terrain[r.terrain] ?? P.terrain.plains) * ramp * fights + armed) * (1 - held / (held + P.garrisonHalf)));
-  return (P.terrain[r.terrain] ?? P.terrain.plains) * ramp * fights * (1 - held / (held + P.garrisonHalf));
+  // (Bread trains, release 2, bread.ts: people who are fed shelter fewer of them. Nothing with its switch off.)
+  const armed = partisansArmed(g, nat, p) + angryBands(g, r), calm = g.bread ? breadQuiets(g, r) : 1;
+  if (armed > 0) return Math.min(1, ((P.terrain[r.terrain] ?? P.terrain.plains) * ramp * fights + armed) * (1 - held / (held + P.garrisonHalf))) * calm;
+  return (P.terrain[r.terrain] ?? P.terrain.plains) * ramp * fights * (1 - held / (held + P.garrisonHalf)) * calm;
 }
 
 /** The road back from a province to the railhead, a province at a time, by the safest of the shortest ways. */

@@ -383,18 +383,25 @@ namespace AirLooks
 			return static_cast<double>((H ^ (H >> 7) ^ (H >> 13)) % 1000u) / 1000.0;
 		};
 		const bool bBent = Skin && Skin->size() >= 3;
+		// (a fan's colour from its middle, Rgb, out to its rim, Rim, mixed as light: soot thins out into her paint, and torn metal
+		// is in the hole's shade where it is bent in)
+		auto Mixed = [](const unsigned char Rgb[3], const unsigned char Rim[3], double T, unsigned char Into[3]) {
+			for (int K = 0; K < 3; ++K) Into[K] = T <= 0.0 ? Rgb[K] : T >= 1.0 ? Rim[K] : Paint(Light(Rgb[K]) * (1.0 - T) + Light(Rim[K]) * T);
+		};
 		// (bent along her skin: Rings rings of points, each brought down onto it, and none past its edge)
-		auto Bent = [&](int Sides, int Rings, double Lift, const unsigned char Rgb[3], auto&& Reach) {
+		auto Bent = [&](int Sides, int Rings, double Lift, const unsigned char Rgb[3], const unsigned char Rim[3], auto&& Reach) {
 			// (as high over her skin as its place was given: the new B-17's stand clear of the markings laid on hers)
 			const Pane Here = NearestPane(At, Way, *Skin);
-			auto Point = [&](const Vec3& On, const Vec3& N) {
+			auto Point = [&](const Vec3& On, const Vec3& N, double T) {
 				const Vec3 P = Add(On, Mul(N, Lift * Units + Here.Away));
 				Out.Points.insert(Out.Points.end(), { P.X, P.Y, P.Z });
 				Out.Normals.insert(Out.Normals.end(), { N.X, N.Y, N.Z });
-				Out.Rgb.insert(Out.Rgb.end(), { Rgb[0], Rgb[1], Rgb[2] });
+				unsigned char C[3];
+				Mixed(Rgb, Rim, T, C);
+				Out.Rgb.insert(Out.Rgb.end(), { C[0], C[1], C[2] });
 			};
 			const int Middle = Out.Count();
-			Point(Here.At, Here.Out);
+			Point(Here.At, Here.Out, 0.0);
 			for (int K = 0; K < Sides; ++K)
 			{
 				const double A = TwoPi * K / Sides;
@@ -414,7 +421,7 @@ namespace AirLooks
 				for (int Ring = 1; Ring <= Rings; ++Ring)
 				{
 					const Pane On = NearestPane(Add(At, Mul(To, Far * Ring / Rings)), Way, *Skin);
-					Point(On.At, On.Out);
+					Point(On.At, On.Out, static_cast<double>(Ring) / Rings);
 				}
 			}
 			auto Face = [&Out](int A, int B, int C) { Out.Triangles.insert(Out.Triangles.end(), { A, B, C, A, C, B }); };
@@ -429,10 +436,10 @@ namespace AirLooks
 				}
 			}
 		};
-		auto Fan = [&](int Sides, double Lift, const unsigned char Rgb[3], auto&& Reach) {
+		auto Fan = [&](int Sides, double Lift, const unsigned char Rgb[3], const unsigned char Rim[3], auto&& Reach) {
 			if (bBent)
 			{
-				Bent(Sides, S.Kind == 0 ? 2 : Sides > 10 ? 5 : 3, Lift, Rgb, Reach);
+				Bent(Sides, S.Kind == 0 ? 2 : Sides > 10 ? 5 : 3, Lift, Rgb, Rim, Reach);
 				return;
 			}
 			const int Middle = Out.Count();
@@ -448,7 +455,8 @@ namespace AirLooks
 			for (int K = 0; K <= Sides; ++K)
 			{
 				Out.Normals.insert(Out.Normals.end(), { Way.X, Way.Y, Way.Z });
-				Out.Rgb.insert(Out.Rgb.end(), { Rgb[0], Rgb[1], Rgb[2] });
+				const unsigned char* C2 = K == 0 ? Rgb : Rim;
+				Out.Rgb.insert(Out.Rgb.end(), { C2[0], C2[1], C2[2] });
 			}
 			for (int K = 0; K < Sides; ++K)
 			{
@@ -457,25 +465,38 @@ namespace AirLooks
 				Out.Triangles.insert(Out.Triangles.end(), { Middle, A, B, Middle, B, A });
 			}
 		};
-		// The soot: her own paint darkened toward soot, drawn out behind the hole by the air (more behind, less ahead).
-		unsigned char Sooty[3];
-		const double Share = std::clamp(0.25 + 0.55 * S.Dark, 0.0, 0.9);
-		for (int K = 0; K < 3; ++K) Sooty[K] = Paint(Light(S.Skin[K]) * (1.0 - Share) + Light(SootRgb[K]) * Share);
-		Fan(14, StrikeLiftM, Sooty, [&](int K, double A) {
-			const double Behind = std::max(0.0, std::cos(A + Turn));
-			return Half * (0.85 + 0.3 * S.Ragged * Rough(K)) * (1.0 + 0.9 * Behind * Behind);
+		// The soot: nearly soot itself, ragged, a little thinner at its rim, drawn out behind the hole by the air (more behind,
+		// less ahead). Dark enough to read as a scorch over a star or a number too: a wide disc of her paint only half darkened
+		// read as a sticker there.
+		unsigned char Sooty[3], Thin[3];
+		const double Share = std::clamp(0.60 + 0.35 * S.Dark, 0.0, 0.95);
+		for (int K = 0; K < 3; ++K)
+		{
+			Sooty[K] = Paint(Light(S.Skin[K]) * (1.0 - Share) + Light(SootRgb[K]) * Share);
+			Thin[K] = Paint(Light(S.Skin[K]) * (1.0 - 0.7 * Share) + Light(SootRgb[K]) * 0.7 * Share);
+		}
+		Fan(S.Kind == 0 ? 14 : 26, StrikeLiftM, Sooty, Thin, [&](int K, double A) {
+			const double Behind = std::pow(std::max(0.0, std::cos(A + Turn)), 3.0);
+			return Half * (0.45 + 0.2 * Behind + (K % 2 == 0 ? 0.5 : 0.15) * Rough(K)) * (1.0 + 1.1 * Behind);
 		});
-		// The torn skin: bright bare metal round the hole (a shell's torn into a star of petals).
+		// The torn skin: bare metal where the paint has flaked off round the hole, wide on the side the round came slanting in
+		// from, here and there none (a shell's torn into a star of petals no two alike). An even ring reads as a washer bolted
+		// on (23 December 2026, looked at from 5 m).
 		const double HoleR = Half * std::clamp(S.Hole, 0.1, 0.9);
-		const int Petals = S.Star > 0.0 ? 10 : 8;
-		Fan(Petals, StrikeLiftM * 1.8, MetalRgb, [&](int K, double) {
-			const double Point = S.Star > 0.0 && K % 2 == 0 ? 1.0 + 0.9 * S.Star : 1.0;
-			return HoleR * (1.45 + 0.35 * S.Ragged * Rough(K + 31)) * Point;
+		const int Petals = S.Star > 0.0 ? 10 : 9;
+		const double Slant = TwoPi * Rough(90);
+		auto Slanted = [&](int K) { return std::max(0.0, std::cos(TwoPi * K / Petals - Slant)); };
+		unsigned char Shade[3];
+		for (int K = 0; K < 3; ++K) Shade[K] = Paint(Light(MetalRgb[K]) * 0.12);
+		Fan(Petals, StrikeLiftM * 1.8, Shade, MetalRgb, [&](int K, double) {
+			const double Flake = Rough(K + 31);
+			if (S.Star > 0.0) return HoleR * (1.2 + 0.4 * Flake) * (K % 2 == 0 ? 1.0 + 1.5 * S.Star * Rough(K + 71) : 1.0);
+			return HoleR * std::min(1.9, 0.95 + 0.45 * Flake * Flake + 0.7 * Slanted(K) * Slanted(K));
 		});
-		// The hole: near black, ragged as the metal round it.
-		Fan(Petals, StrikeLiftM * 2.6, HoleRgb, [&](int K, double) {
+		// The hole: near black, ragged, drawn out a little along the round's slant.
+		Fan(Petals, StrikeLiftM * 2.6, HoleRgb, HoleRgb, [&](int K, double) {
 			const double Point = S.Star > 0.0 && K % 2 == 0 ? 1.0 + 0.6 * S.Star : 1.0;
-			return HoleR * (0.9 + 0.2 * S.Ragged * Rough(K + 57)) * Point;
+			return HoleR * (0.7 + 0.3 * Rough(K + 57) + 0.12 * Slanted(K)) * Point;
 		});
 		return static_cast<int>(Out.Triangles.size() / 3) - Before;
 	}

@@ -197,6 +197,7 @@ void ACampaignGameMode::InitGame(const FString& MapName, const FString& Options,
 		|| FCString::Strifind(FCommandLine::Get(), TEXT("TheaterStage=")) != nullptr
 		|| FCString::Strifind(FCommandLine::Get(), TEXT("TheaterLandBattle=")) != nullptr
 		|| FCString::Strifind(FCommandLine::Get(), TEXT("TheaterLandLive=")) != nullptr
+		|| FCString::Strifind(FCommandLine::Get(), TEXT("TheaterLandTicket=")) != nullptr
 		|| FCString::Strifind(FCommandLine::Get(), TEXT("TheaterSeaBattle=")) != nullptr;
 	if (FParse::Value(FCommandLine::Get(), TEXT("TheaterShots="), ShotFolder) && !bSceneTakesThem)
 	{

@@ -90,7 +90,7 @@ namespace ShipGuns
 	 * war: the .50 calibre giving way to the 20 mm through 1942, the 40 mm from late 1942, the Japanese 25 mm doubled
 	 * and doubled again from mid 1943), and her name where the historian has her own fit (the Midway carriers). The
 	 * historian's stages and reaches: /mnt/project-files/naval-battles/ship-air-defence.md, parts A5, B1 and B2.
-	 * Commonwealth navies fire Britain's guns.
+	 * Commonwealth navies fire Britain's guns, Vichy and Free France France's (NavyKin.h).
 	 */
 	Battery BatteryOf(const std::string& Nation, const std::string& Class, int Year, int Month, const std::string& Name = std::string());
 

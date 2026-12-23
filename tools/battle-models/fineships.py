@@ -675,7 +675,7 @@ def destroyer_jap():
     """The Japanese destroyer: a high forecastle stepped down to a long low waist, three houses of two guns, two raked
     funnels, tubes in shields with their reloads beside them, brown linoleum decks, a flat grey ship."""
     S = Ship("Destroyer_JAP", "Destroyer, Japanese layout (our own model)", "destroyer", "JAP",
-             dict(L=118.5, B=10.8, D=3.3, T=3.7, step_at=19.0, step=2.3, sheer=2.4, sheer_aft=.3, rake=7.0, counter=2.4, flare=.7, fine=1.55, full=.72, rows=(1.4, 2.0, 2.6), upper=4),
+             dict(L=118.5, B=10.8, D=3.3, T=3.7, step_at=19.0, step=2.3, sheer=2.4, sheer_aft=.3, rake=7.0, counter=2.4, flare=.7, fine=1.6, full=.72, rows=(1.4, 2.0, 2.6), upper=4),
              break_x=1.0, colours={"deck": "53585B", "roof": "4C5255", "door": "4E5458", "boat": "7C8285", "bag": "A8A290", "lino": "5F4437", "canvas": "A19A82"},
              deck=lambda q, n: "lino" if q.x < 34.0 else "deck")
     m, y = S.m, S.y
@@ -1150,15 +1150,18 @@ MUST = ("break", "wake.", "muzzle.", "funnel.", "torpedo.", "depth.", "ensign", 
 
 
 def fine():
-    """Every ship's builder by her name (the big ones are in finebig.py, the merchantmen in finemerch.py, the carrier in finecarrier.py)."""
+    """Every ship's builder by her name (the big ones are in finebig.py, the Soviet navy's in finesov.py, France's and Italy's
+    later ones in finemed.py, the merchantmen in finemerch.py, the carrier in finecarrier.py)."""
     import finebig
     import finecarrier
+    import finemed
     import finemerch
+    import finesov
     import finesubs
     import ships
     from types import SimpleNamespace
     boats = {n: (lambda n=n: SimpleNamespace(m=ships.BUILDERS[n](True)[0])) for n in ships.BUILDERS if n.startswith("Submarine")}    # (the submarines of ships.py, made fine there)
-    return {**boats, **finesubs.SUBS, **FINE, **finebig.BIG, **finemerch.MERCHANTS, **finecarrier.CARRIERS}
+    return {**boats, **finesubs.SUBS, **FINE, **finebig.BIG, **finesov.SOVIET, **finemed.MED, **finemerch.MERCHANTS, **finecarrier.CARRIERS}
 
 
 def compare(new, was):

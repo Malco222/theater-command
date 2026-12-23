@@ -31,7 +31,7 @@
 // his figure (k) and, for every man but the figure's key man, his place in its section (j, from 1). A track and a round
 // carry j as the drill gives it: a round's j is the shooter's, its oj the man it struck. A man with no j is the key man.
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { FieldTicket, ForceTicket, SideTicket } from '../../../../src/battle/core/types';
 import { DT } from '../../../../src/battle/core/types';
@@ -535,6 +535,8 @@ function fight(p: SetPiece, seed: number): Fought {
   for (const u of sim.units) if (u.kind === 'arm') { const c = calFor('arm', u.nat, ticket.turn); if (c) u.cal = c; }
   // Full sections: every man of a section, crew and team drawn and falling on his own (looks only, ruling 217).
   const drill = sim.drillOn({ sections: true, ...(p.drill ?? {}) });
+  // (LAND_RECORD_TRUNKS=<file>: the field's trunks, from Tools/land_topple with LAND_TOPPLE_TRUNKS: the vehicles go round them)
+  if (process.env.LAND_RECORD_TRUNKS) console.log(`trunks told: ${drill.trunksOn(JSON.parse(readFileSync(process.env.LAND_RECORD_TRUNKS, 'utf8')) as number[])}`);
   const f = sim.field;
 
   // What the scene draws each block with (looks only): its soldiers' file, its tank or gun model.

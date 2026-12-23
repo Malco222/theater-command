@@ -62,16 +62,29 @@ namespace
 	constexpr double SmokeHalfWidth = 80.0;
 
 	/** Whether the rules' cell under a place is woods (a block standing there at the start is hidden). */
-	bool WoodsAt(const LandFeed::Field& F, double X, double Y)
+	/** What the ground is at a place of the field, in the rules' word; empty off a field that does not say. */
+	std::string GroundWordAt(const LandFeed::Field& F, double X, double Y)
 	{
 		if (F.Cols <= 0 || F.Rows <= 0 || F.Cell <= 0.0 || F.Ground.size() < static_cast<size_t>(F.Cols) * static_cast<size_t>(F.Rows))
 		{
-			return false;
+			return std::string();
 		}
 		const int Col = FMath::Clamp(static_cast<int>(std::floor(X / F.Cell)), 0, F.Cols - 1);
 		const int Row = FMath::Clamp(static_cast<int>(std::floor(Y / F.Cell)), 0, F.Rows - 1);
 		const size_t Kind = F.Ground[static_cast<size_t>(Row) * static_cast<size_t>(F.Cols) + static_cast<size_t>(Col)];
-		return Kind < F.Grounds.size() && F.Grounds[Kind] == "woods";
+		return Kind < F.Grounds.size() ? F.Grounds[Kind] : std::string();
+	}
+
+	bool WoodsAt(const LandFeed::Field& F, double X, double Y)
+	{
+		return GroundWordAt(F, X, Y) == "woods";
+	}
+
+	/** Houses an anti-tank gun hides among (the rules' LAND.atguns.cover). */
+	bool HousesAt(const LandFeed::Field& F, double X, double Y)
+	{
+		const std::string Word = GroundWordAt(F, X, Y);
+		return Word == "buildings" || Word == "suburb" || Word == "industry";
 	}
 
 	/** The woods' edges within a box (x0, y0, x1, y1, field metres): where a woods cell meets one that is not, along a
@@ -256,6 +269,7 @@ void ALandBattle::ShowGeneral()
 	G.Sights.clear();
 	G.SightWords.clear();
 	G.Ranges.clear();
+	G.GunRings.clear();
 	G.bSights = false;
 	if (!G.bOn)
 	{
@@ -586,6 +600,58 @@ void ALandBattle::ShowGeneral()
 		Along(G.RoomEdge, Room[2], Room[1], Room[2], Room[3], 0.5);
 		Along(G.RoomEdge, Room[2], Room[3], Room[0], Room[3], 0.5);
 		Along(G.RoomEdge, Room[0], Room[3], Room[0], Room[1], 0.5);
+
+		// His anti-tank guns: how near a tank must come before each battery opens fire (the rules' LAND.atguns.hold where
+		// it starts hidden, its whole reach in the open), a ring round it; the one in his hand where he holds it. With the
+		// rule off no block is one and this draws nothing.
+		const LandSight::Finds Finds;
+		constexpr int32 Around = 60;
+		for (const LandCommand::Tag& T : Tags)
+		{
+			if (!T.bMine || T.Team != "atg" || T.Says == LandCommand::Chip::Gone)
+			{
+				continue;
+			}
+			const bool bHeld = G.bCarry && G.Carried == T.Block;
+			const double AtX = bHeld ? G.CarryX : T.X, AtY = bHeld ? G.CarryY : T.Y;
+			FLandGeneralShown::GunRing Ring;
+			Ring.Block = T.Block;
+			Ring.bChosen = bHeld || T.bChosen;
+			Ring.bHidden = bHeld ? G.bCarryWoods || G.bCarryHouses : T.bHidden;
+			Ring.Metres = Ring.bHidden ? Finds.GunHold : Finds.GunReach;
+			for (int32 Half = 0; Half < 2; ++Half)
+			{
+				// (from its left hand round before the guns to its right hand, then on round behind them)
+				std::vector<std::vector<std::pair<double, double>>>& Into = Half == 0 ? Ring.Front : Ring.Rear;
+				std::vector<std::pair<double, double>> Run;
+				for (int32 K = 0; K <= Around / 2; ++K)
+				{
+					const double Turn = T.Face + UE_DOUBLE_PI * (Half - 0.5 + 2.0 * K / Around);
+					FVector2D P(0.0, 0.0);
+					if (PixelOf(AtX + Ring.Metres * FMath::Sin(Turn), AtY + Ring.Metres * FMath::Cos(Turn), 0.5, P))
+					{
+						Run.push_back({ P.X, P.Y });
+						if (Half == 0 && K == Around / 4 && OnView(P, -60.0))
+						{
+							Ring.bWord = true;
+							Ring.WordX = P.X;
+							Ring.WordY = P.Y;
+						}
+						continue;
+					}
+					if (Run.size() >= 2)
+					{
+						Into.push_back(Run);
+					}
+					Run.clear();
+				}
+				if (Run.size() >= 2)
+				{
+					Into.push_back(std::move(Run));
+				}
+			}
+			G.GunRings.push_back(std::move(Ring));
+		}
 	}
 	// The corps coming up from next door (neighbours join the fight, release 2): a chip over the place on the field's edge
 	// where it will walk on when that is in sight, else just inside the screen's edge on the way to it, like the arrow at
@@ -799,7 +865,10 @@ void ALandBattle::GeneralMove(const FVector2D& Pixel, int32 OnTag)
 		{
 			G.bCarryOk = Clip.MayStand(GeneralCarry, X, Y);
 			G.bCarryWoods = G.bCarryOk && WoodsAt(State->Rec.Ground, X, Y);
-			G.Would = G.bCarryWoods ? "HIDE IN THE WOODS" : G.bCarryOk ? "" : "NOT ON YOUR GROUND";
+			G.bCarryHouses = G.bCarryOk && T->Team == "atg" && HousesAt(State->Rec.Ground, X, Y);
+			G.CarryX = X;
+			G.CarryY = Y;
+			G.Would = G.bCarryWoods ? "HIDE IN THE WOODS" : G.bCarryHouses ? "HIDE IN THE HOUSES" : G.bCarryOk ? "" : "NOT ON YOUR GROUND";
 			const double S1 = FMath::Sin(GeneralCarryFace), C1 = FMath::Cos(GeneralCarryFace);
 			const double Hw = FMath::Max(T->W, 20.0) * 0.5, Hd = FMath::Max(T->D, 12.0) * 0.5;
 			const double Corner[4][2] = { { -Hw, -Hd }, { Hw, -Hd }, { Hw, Hd }, { -Hw, Hd } };
@@ -1881,6 +1950,18 @@ void ALandBattle::TickScript()
 		}
 		int32 Block = LandScript::Mine(Clip, "inf", Used());
 		Block = Block >= 0 ? Block : LandScript::Mine(Clip, "", Used());
+		// (the second his anti-tank guns, where he has any: their ring goes with them)
+		if (ScriptUsed.Num() == 1)
+		{
+			for (const LandCommand::Tag& T : Clip.Tags())
+			{
+				if (T.bMine && T.Team == "atg" && T.Says != LandCommand::Chip::Gone && !ScriptUsed.Contains(T.Block))
+				{
+					Block = T.Block;
+					break;
+				}
+			}
+		}
 		double X = 0.0, Y = 0.0;
 		if (Block < 0 || !LandScript::WoodsFor(Clip, S.Rec.Ground, Block, Taken, X, Y))
 		{
@@ -1914,6 +1995,10 @@ void ALandBattle::TickScript()
 			if (ScriptUsed.Num() == 0)
 			{
 				ScriptStill(TEXT("02-carry-into-woods"));
+			}
+			else if (const LandCommand::Tag* Guns = Clip.TagOf(ScriptUnit); Guns && Guns->Team == "atg")
+			{
+				ScriptStill(TEXT("02-carry-guns"));
 			}
 		}
 		ScriptNext(3);

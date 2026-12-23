@@ -1,0 +1,81 @@
+# Under the storm and Bread trains (release 2, stormwait.ts and bread.ts; Brian, 23 December 2026 03:45Z, "keep going"):
+# the attack card's WAIT FOR A STORM, the storm when it comes, the attack that goes in under it, the BREAD TRAINS room
+# and bread for a province. One launch, 29 steps, about three minutes. Run it with the release 2 ship list on (it
+# holds both), -TheaterShots=<folder> and -TheaterSteps=<this file> both as ABSOLUTE paths, window 1441 by 878.
+# The save beside this file was made by the cloud with the whole ship list on: the Soviet Union (seed 12), October 1941,
+# a war in which the player had only ended his months: the enemy stands at Tula, before Moscow. The second is the one of
+# Tools/sky_land (the Soviet Union, December 1939), and lies there: put it beside this file for the run.
+# The words below were read in the cloud, played as these steps play. A month ends on the second end-month where armies
+# stand without orders, as they do in October and November 1941 here, and on the first in December 1939.
+# Most useful first, if the evening is short: 004, 014, 007, 010, 017, 023.
+
+# ---- Under the storm ----
+# 001: October 1941
+load	storm-bread-sov-oct1941.save.json
+# 002: Moscow from the middle height, and the enemy at Tula to the south
+look-at	Moscow middle
+# 003: the army at Moscow in hand
+select-unit	26th Rifle Corps
+# 004: the attack card, about 26% today. Below it the block OR ATTACK UNDER A STORM with its button: "Your army at Moscow
+# hides and waits. About 7 chances in 10 of a storm over Northern Russia within 3 months...." Look: is the block whole,
+# no word cut, no button pushed off the card?
+order-province	Tula
+# 005: pressed: the card closes, a line says "Your army at Moscow hides and waits for a storm over Tula...."
+press	WAIT FOR A STORM
+# 006: THE WEATHER, with ARMIES WAITING FOR A STORM: MOSCOW, WAITS TO ATTACK TULA, and STOP WAITING
+open-page	weather
+scroll-to	STOP WAITING
+# 008
+close
+
+# ---- Bread trains ----
+# 009: the room: HUNGRY NEUTRALS, five of them, Spain first: how short of food each goes, what bread costs, whose people
+# it wins and how fast. Those he can't feed stand last and say why
+open-page	bread
+# 010: pressed: "Bread ships go to Spain every month, for ... supplies. The first arrives as this month ends."
+press	SEND BREAD
+# 011
+close
+
+# ---- The storm comes ----
+# 012-013: November 1941. The news: "The storm is over Tula: the enemy's aircraft are grounded. Your army at Moscow
+# attacks this month...." The chief's list begins with THE STORM IS OVER TULA
+end-month
+end-month
+# 014: Tula from the middle height, under the storm cloud
+look-at	Tula middle
+# 015-016: December 1941. The month's film shows the attack: "Under the storm, your army at Moscow attacks Tula: it is
+# thrown back." (About 38% to win: an honest try that failed.)
+end-month
+end-month
+# 017: the bread room two months on: Spain is fed, STOP THE BREAD, and its people think better of the Allies
+open-page	bread
+# 018
+close
+
+# ---- Bread for a province ----
+# 019: the Soviet Union, December 1939, with six Polish provinces
+load	sky-land-sov-dec1939.save.json
+# 020: THE OCCUPIED LAND: each province has SEND BREAD beside TAKE MORE. Look: do three buttons fit on a row?
+open-page	occupied
+# 021: pressed for the first in the list (Volhynia): "Bread trains go to Volhynia every month, for ... supplies...."
+press	SEND BREAD
+# 022
+close
+# 023: the bread room with THE LAND YOU OCCUPY: Volhynia first, STOP THE BREAD
+open-page	bread
+# 024
+close
+# 025: Volhynia's own card: "Stop the bread" among its jobs, and the line on the bread it gets
+click-mark	Volhynia
+# 026
+close
+
+# ---- The two switches ----
+# 027
+press	MENU
+# 028: OPTIONS: the rows "Attack under a storm" and "Bread trains", both ON, stand after "The weather" and its two. With
+# the headings of the Options page in the build, open the heading that holds "The weather" first
+press	OPTIONS
+# 029
+scroll-to	Bread trains
