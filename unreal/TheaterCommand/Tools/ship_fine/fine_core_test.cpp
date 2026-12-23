@@ -56,6 +56,65 @@ namespace
 		return A.Points == B.Points && A.Triangles == B.Triangles && A.Index == B.Index && A.At == B.At;
 	}
 
+	/** The last sixth of her at the bow (-X in the game's frame), drawn from abeam and from 35 degrees off the bow, both sides,
+	 *  at five points of the picture a metre: the largest share of a picture where what lies foremost shows its back. */
+	double BackShare(const ShipFineCore::Mesh& Mesh)
+	{
+		std::vector<uint32_t> Drawn(Mesh.Index.size());
+		ShipFineCore::Turned(Mesh, Drawn.data());
+		const double Fine = 5.0, Long = static_cast<double>(Mesh.Most[0]) - Mesh.Least[0], Foremost = Mesh.Least[0];
+		double Worst = 0.0;
+		for (const double Bearing : { 90.0, -90.0, 55.0, -55.0 })
+		{
+			// the look runs aft and across; Right lies square to it, and each point's place on the picture is counted from the stem
+			const double Turn = Bearing * 3.14159265358979 / 180.0;
+			const double Look[2] = { std::cos(Turn), std::sin(Turn) }, Right[2] = { Look[1], -Look[0] };
+			const double Way = Right[0] > 0.0 ? 1.0 : -1.0;
+			const int Wide = static_cast<int>(Long * 0.17 * Fine * std::fabs(Right[0])) + 1, High = static_cast<int>(16.0 * Fine);
+			std::vector<double> Depth(static_cast<size_t>(Wide) * static_cast<size_t>(High), 1e9);
+			std::vector<int8_t> Shows(Depth.size(), 0);
+			for (size_t K = 0; K + 2 < Drawn.size(); K += 3)
+			{
+				double X[3], Y[3], Z[3];
+				for (size_t Corner = 0; Corner < 3; ++Corner)
+				{
+					const float* P = &Mesh.At[static_cast<size_t>(Drawn[K + Corner]) * 3];
+					X[Corner] = Way * Fine * ((P[0] - Foremost) * Right[0] + P[1] * Right[1]);
+					Y[Corner] = Fine * P[2];
+					Z[Corner] = P[0] * Look[0] + P[1] * Look[1];
+				}
+				const double Twice = (X[1] - X[0]) * (Y[2] - Y[0]) - (Y[1] - Y[0]) * (X[2] - X[0]);
+				if (Twice == 0.0) continue;
+				// (seen from its face its corners run one way over the picture, from its back the other; Way mirrors the picture)
+				const int8_t Side = Twice * Way < 0.0 ? 1 : -1;
+				const int Left = std::max(0, static_cast<int>(std::floor(std::min({ X[0], X[1], X[2] })))), Last = std::min(Wide - 1, static_cast<int>(std::ceil(std::max({ X[0], X[1], X[2] }))));
+				const int Low = std::max(0, static_cast<int>(std::floor(std::min({ Y[0], Y[1], Y[2] })))), Top = std::min(High - 1, static_cast<int>(std::ceil(std::max({ Y[0], Y[1], Y[2] }))));
+				for (int Row = Low; Row <= Top; ++Row)
+				{
+					for (int Column = Left; Column <= Last; ++Column)
+					{
+						const double Px = Column + 0.5, Py = Row + 0.5;
+						const double A = ((X[1] - Px) * (Y[2] - Py) - (Y[1] - Py) * (X[2] - Px)) / Twice;
+						const double B = ((X[2] - Px) * (Y[0] - Py) - (Y[2] - Py) * (X[0] - Px)) / Twice;
+						const double C = 1.0 - A - B;
+						if (A < 0.0 || B < 0.0 || C < 0.0) continue;
+						const double Far = A * Z[0] + B * Z[1] + C * Z[2];
+						const size_t Here = static_cast<size_t>(Row) * static_cast<size_t>(Wide) + static_cast<size_t>(Column);
+						if (Far < Depth[Here])
+						{
+							Depth[Here] = Far;
+							Shows[Here] = Side;
+						}
+					}
+				}
+			}
+			const double Backs = static_cast<double>(std::count(Shows.begin(), Shows.end(), static_cast<int8_t>(-1)));
+			const double Faces = static_cast<double>(std::count(Shows.begin(), Shows.end(), static_cast<int8_t>(1)));
+			Worst = std::max(Worst, Backs + Faces > 0.0 ? Backs / (Backs + Faces) : 1.0);
+		}
+		return Worst;
+	}
+
 	void Files(const std::filesystem::path& Folder)
 	{
 		int Ships = 0;
@@ -155,6 +214,14 @@ namespace
 					if (Way[0] * Out[0] + Way[1] * Out[1] + Way[2] * Out[2] < 0.0) Inside += Area;
 				}
 				Check(Plating > 100.0 && Inside < Plating * 1e-4, Told + ": her plates drawn from outside (" + std::to_string(Inside) + " of " + std::to_string(Plating) + " square metres are not)");
+				// her bow is closed: seen from abeam and from off the bow, both sides, what lies foremost shows its face. (Where a
+				// plate is missing or looks inward one sees the back of what is behind it. Mid and far are made from near; their
+				// simpler shapes pinch a sliver here and there, so near alone is held to it.)
+				if (Which == ShipFineCore::Form::Near)
+				{
+					const double Backs = BackShare(Mesh);
+					Check(Backs < 0.01, Told + ": her bow is closed (" + std::to_string(Backs * 100.0) + " percent of it shows a back)");
+				}
 				// each turret's guns lie ahead of her house, where the game's own frame has it (her bow at -X)
 				for (size_t K = 0; K < Turrets.Count(); ++K)
 				{
