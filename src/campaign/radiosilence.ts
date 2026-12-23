@@ -9,6 +9,10 @@
 // what sees through the dark: an agent, a camera over the province, a battle. The month a corps is identified in one of
 // those ways it is known for what it is, quiet or not.
 //
+// Nor is one army a surprise twice. One that is off the air and also hides for a storm (stormwait.ts) gets the larger of
+// the two for its blow, not both; what the storm takes from a prepared line it takes all the same. And it is looked for
+// once a month, at the larger of the two chances (stormwait.ts waitsMonth): whoever finds it ends both.
+//
 // The attack that ends it: orders by dispatch rider are slower than orders by radio, so each quiet corps attacks weaker
 // (the price); and an enemy who did not see the army coming is caught by surprise, if it has been quiet since an earlier
 // month and nobody has given it away. That first battle ends the silence of the whole army. And silence lasts only some
@@ -30,11 +34,12 @@ import { Rng, hashString } from '../core/rng';
 import type { Corps, Game, QuietArmy, Region } from './types';
 import type { TicketLine } from '../core/ticket';
 import { allied, atWar, headline, placeName, theWords } from './game';
-import { capturedOn, ordersHeld, ordersSeen } from './captured';
+import { capturedOn, ordersHeld } from './captured';
 import { inOrAt } from './towns';
 import { armyOf } from './joint';
 import { fogOn, intelRules, note } from './intel';
 import { staffFogOn, staffKnows, underFog } from './staffknows';
+import { waitsForStorm } from './stormwait';
 import { turnToDate } from '../core/ticket';
 import { chartDist } from './wrap';
 
@@ -72,7 +77,7 @@ export function quietArmyOf(g: Game, c: Corps): QuietArmy | null {
 }
 
 /** True where the captured orders a country holds name the province a corps stands in (captured.ts): silence hides nothing there. */
-const inOrders = (g: Game, c: Corps, viewer: string): boolean => g.intel.taken?.[viewer] !== undefined && ordersSeen(g, viewer).includes(c.reg);
+const inOrders = (g: Game, c: Corps, viewer: string, ahead = 0): boolean => g.intel.taken?.[viewer] !== undefined && ordersHeld(g, viewer).some((o) => o.until >= g.turn + ahead && o.seen.includes(c.reg));
 
 /** True where a country has lost track of a corps: the player's, quiet, no friend of the one who looks, and not where that country's captured orders name it. What it has identified this very month it knows all the same (staffknows.ts asks that first). */
 export const hushed = (g: Game, c: Corps, viewer: string): boolean => quietArmyOf(g, c) !== null && viewer !== c.nat && !allied(g, c.nat, viewer) && !inOrders(g, c, viewer);
@@ -118,27 +123,30 @@ export function quietSwell(g: Game, viewer: string, defenders: Corps[], exact: (
 // ---- The price --------------------------------------------------------------------------------------------
 
 /** What a corps' attack is worth for its radio silence: exactly 1 for one on the air. */
-export function silenceMul(g: Game, c: Corps): number {
+export function silenceMul(g: Game, c: Corps, ahead = 0): number {
   const Q = g.intel?.quiet;
   if (!Q || c.nat !== g.human || !silenceOn(g)) return 1;
-  return Q.late?.[c.id] === g.turn || quietArmyOf(g, c) ? SILENCE.mul : 1;
+  const q = quietArmyOf(g, c);
+  // (Months ahead: until the month after its last, which still pays.)
+  return Q.late?.[c.id] === g.turn + ahead || (q && (!ahead || g.turn + ahead <= q.until + 1)) ? SILENCE.mul : 1;
 }
 
 /** Whether an attack of the player's falls on an enemy who has lost track of it: 'yes'; 'known' where the enemy has identified too much of it this month; 'orders' where the captured orders he holds name too much of it; 'fresh' where too much of it went quiet only this month; 'few' where too little of it is quiet. Null with no quiet corps in it. */
 export type Surprise = 'yes' | 'known' | 'orders' | 'fresh' | 'few' | null;
-export function surpriseOf(g: Game, attackers: Corps[], defenders: Corps[]): Surprise {
+export function surpriseOf(g: Game, attackers: Corps[], defenders: Corps[], ahead = 0): Surprise {
   if (!g.intel?.quiet || !silenceOn(g) || !defenders.length) return null;
   const nats = [...new Set(defenders.map((d) => d.nat))];
   let all = 0, quiet = 0, ripe = 0, unseen = 0, named = 0;
   for (const c of attackers) {
     const w = c.divs * c.str, q = quietArmyOf(g, c);
     all += w;
-    if (!q) continue;
+    if (!q || (ahead && g.turn + ahead > q.until)) continue;
     quiet += w;
-    if (q.from >= g.turn) continue;
+    if (q.from >= g.turn + ahead) continue;
     ripe += w;
-    if (nats.some((n) => inOrders(g, c, n))) named += w;
-    else if (nats.every((n) => underFog(g, n) && staffKnows(g, n, c).level !== 'exact')) unseen += w;
+    if (nats.some((n) => inOrders(g, c, n, ahead))) named += w;
+    // (What he has identified this month is a stale report in a later one.)
+    else if (nats.every((n) => underFog(g, n) && (ahead > 0 || staffKnows(g, n, c).level !== 'exact'))) unseen += w;
   }
   const least = all * SILENCE.share;
   if (!quiet) return null;
@@ -146,9 +154,12 @@ export function surpriseOf(g: Game, attackers: Corps[], defenders: Corps[]): Sur
   return unseen >= least ? 'yes' : ripe < least ? 'fresh' : unseen + named >= least ? 'orders' : 'known';
 }
 
+/** True where a corps of these is off the air now and no longer will be so many months ahead. */
+export const silenceEnds = (g: Game, corps: Corps[], ahead: number): boolean => corps.some((c) => { const q = quietArmyOf(g, c); return q !== null && g.turn + ahead > q.until; });
+
 /** The attack card's lines: what the silence costs, and what it brings. */
-export function silenceLines(g: Game, attackers: Corps[], surprise: Surprise): TicketLine[] {
-  const out = attackers.filter((c) => silenceMul(g, c) < 1);
+export function silenceLines(g: Game, attackers: Corps[], surprise: Surprise, ahead = 0): TicketLine[] {
+  const out = attackers.filter((c) => silenceMul(g, c, ahead) < 1);
   const lines: TicketLine[] = [{
     label: 'Radio silence', value: `Orders come by dispatch rider: ${listAnd(out.map((c) => c.name))}`,
     effect: `Attack down ${Math.round((1 - SILENCE.mul) * 100)}% for ${out.length === 1 ? 'that corps' : 'those corps'}, in this first battle only`,
@@ -161,12 +172,12 @@ export function silenceLines(g: Game, attackers: Corps[], surprise: Surprise): T
   return lines;
 }
 
-/** Takes corps out of their quiet armies: from now on they are on the air, and only some months later can they go quiet again. */
-function speak(g: Game, ids: number[], late: boolean): void {
+/** Takes corps out of their quiet armies: from the month `from` they are on the air, and only some months later can they go quiet again. */
+function speak(g: Game, ids: number[], late: boolean, from = g.turn): void {
   const Q = g.intel.quiet;
   if (!Q) return;
   for (const id of ids) {
-    (Q.rest ??= {})[id] = g.turn + SILENCE.rest;
+    (Q.rest ??= {})[id] = from + SILENCE.rest;
     if (late) (Q.late ??= {})[id] = g.turn;
   }
   for (const q of Q.armies) q.corps = q.corps.filter((id) => !ids.includes(id));
@@ -190,6 +201,14 @@ export function silenceBroken(g: Game, attackers: Corps[], defenders: Corps[]): 
 /** After a probe: the enemy has met the corps, so its silence is over; the first battle is still to come. */
 export function silenceProbed(g: Game, met: Corps[]): void {
   if (g.intel?.quiet && silenceOn(g)) speak(g, met.filter((c) => quietArmyOf(g, c)).map((c) => c.id), true);
+}
+
+/** The enemy has found an army of the player's by other means as the month ends (stormwait.ts): the quiet armies with corps there are on the air again from the next one. True where there were any. */
+export function silenceFound(g: Game, reg: number): boolean {
+  if (!g.intel?.quiet || !silenceOn(g)) return false;
+  const found = new Set(g.regions[reg].units.filter((c) => !c.dead).map((c) => quietArmyOf(g, c)).filter((q) => q !== null));
+  speak(g, [...found].flatMap((q) => q!.corps), false, g.turn + 1);
+  return found.size > 0;
 }
 
 /** A corps has been broken up (breakup.ts): the part is as quiet as the corps it was taken from, and owes what it owed. */
@@ -263,6 +282,19 @@ export function quietPlaces(g: Game, q: QuietArmy): { reg: number; corps: Corps[
 
 // ---- The month -------------------------------------------------------------------------------------------
 
+/** True where an enemy agent watches the ground of one of these places, or the province beside it. */
+function watchedAt(g: Game, regs: number[]): boolean {
+  const foes = (g.intel.foes ?? []).filter((f) => !allied(g, f.nat, g.human!)).map((f) => f.reg);
+  return regs.some((reg) => foes.includes(reg) || g.regions[reg].nb.some((j) => foes.includes(j)));
+}
+
+/** The chance that the enemy finds a quiet army with corps in a province as this month ends: 0 where none stands there, or its time is up by then. */
+export function silenceSought(g: Game, reg: number): number {
+  if (!g.intel?.quiet || !silenceOn(g)) return 0;
+  const here = quietArmies(g).filter((q) => q.until > g.turn && g.regions[reg].units.some((c) => !c.dead && q.corps.includes(c.id)));
+  return Math.max(0, ...here.map((q) => (watchedAt(g, quietPlaces(g, q).map((p) => p.reg)) ? SILENCE.watched : SILENCE.found)));
+}
+
 /** The month opens for the player: a quiet army whose time is up is back on the air, and the enemy may notice another. */
 export function silenceMonth(g: Game, nat: string): void {
   const Q = g.intel.quiet;
@@ -271,7 +303,6 @@ export function silenceMonth(g: Game, nat: string): void {
   const alive = new Set(g.corps.filter((c) => !c.dead && c.nat === nat).map((c) => c.id));
   for (const q of Q.armies) q.corps = q.corps.filter((id) => alive.has(id));
   Q.armies = Q.armies.filter((q) => q.corps.length);
-  const foes = (g.intel.foes ?? []).filter((f) => !allied(g, f.nat, nat)).map((f) => f.reg);
   for (const q of [...Q.armies].sort((a, b) => a.id - b.id)) {
     if (q.from >= g.turn) continue;
     const at = quietPlaces(g, q), r = g.regions[at[0]?.reg ?? q.reg];
@@ -281,7 +312,9 @@ export function silenceMonth(g: Game, nat: string): void {
       speak(g, [...q.corps], true);
       continue;
     }
-    const eyes = at.some((p) => foes.includes(p.reg) || g.regions[p.reg].nb.some((j) => foes.includes(j)));
+    // (One that also hides for a storm was looked for as the last month ended: stormwait.ts waitsMonth.)
+    if (at.some((p) => p.corps.some((c) => waitsForStorm(g, c)))) continue;
+    const eyes = watchedAt(g, at.map((p) => p.reg));
     if (draw(g, g.turn, 'found', q.id) < (eyes ? SILENCE.watched : SILENCE.found)) {
       say(`${g.nations[nat].atWar.length ? 'The enemy has' : 'Foreign listeners have'} found your quiet army ${inOrAt(r)}${eyes ? ': an agent is watching that ground' : ', by the silence where its radios used to be'}. It is back on the air.`, false);
       speak(g, [...q.corps], false);

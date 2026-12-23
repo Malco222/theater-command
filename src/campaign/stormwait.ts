@@ -19,6 +19,7 @@
 import data from '../../data/campaign/stormwait.json';
 import { Rng, hashString } from '../core/rng';
 import { allied, atWar, corpsBase, fights, headline, hostileUnits, placeName, theName } from './game';
+import { silenceFound, silenceSought } from './radiosilence';
 import { oddsOf, skyAt, weatherOn, zoneName, zoneOfRegion } from './weather';
 import { skyTold } from './wxstations';
 import type { Corps, Game, Region, StormWait } from './types';
@@ -94,9 +95,10 @@ export function stormWithin(g: Game, nat: string, reg: number, months = STORM.ah
   return 1 - none;
 }
 
-/** The chance this month that the enemy next door notices an army making ready. */
+/** The chance this month that the enemy next door notices an army making ready. One of the player's that is off the air as well (radiosilence.ts) is looked for once, at the larger of the two chances. */
 export function seenChance(g: Game, w: StormWait): number {
-  return Math.min(1, STORM.seen[skyAt(g, w.from)] + (agentThere(g, w) ? STORM.seen.agent : 0));
+  const own = Math.min(1, STORM.seen[skyAt(g, w.from)] + (agentThere(g, w) ? STORM.seen.agent : 0));
+  return w.nat === g.human ? Math.max(own, silenceSought(g, w.from)) : own;
 }
 /** True where somebody at war with the army's country has an agent in the province it hides in. */
 const agentThere = (g: Game, w: StormWait): boolean =>
@@ -191,7 +193,8 @@ export function waitsMonth(g: Game): void {
     w.since = g.turn + 1;
     if (!g.human || hid <= 0) continue;
     const place = placeName(g.regions[w.from].name), target = placeName(g.regions[w.to].name);
-    if (w.nat === g.human) headline(g, 'event', `The enemy has noticed your army hiding at ${place}. The surprise is gone, and it starts to hide again. It still waits for a storm over ${target}.`, g.human, w.from);
+    // (Radio silence, release 2, radiosilence.ts: the same army off the air is found as well.)
+    if (w.nat === g.human) headline(g, 'event', `The enemy has noticed your army hiding at ${place}. The surprise is gone, ${silenceFound(g, w.from) ? 'its radios are back on the air, ' : ''}and it starts to hide again. It still waits for a storm over ${target}.`, g.human, w.from);
     else if (allied(g, g.human, g.regions[w.to].ctrl) && atWar(g, g.human, w.nat)) headline(g, 'event', `Patrols at ${target} have found ${theName(g.nations[w.nat])}'s army at ${place} hiding its guns under nets and branches. It is waiting for a storm to attack under.`, g.human, w.to);
   }
 }

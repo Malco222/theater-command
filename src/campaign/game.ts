@@ -1859,6 +1859,8 @@ export interface AttackOpts {
    * over this place, with nobody's aircraft up and an army this ready (0 to 1) coming out of it unseen.
    */
   storm?: number;
+  /** (With `storm`.) How many months ahead that is: what an army off the air is worth by then (radiosilence.ts). */
+  ahead?: number;
   /** The garrison of a besieged town comes out against the army round it (the grand campaign): the attackers are the corps inside. */
   sally?: boolean;
   /**
@@ -2073,8 +2075,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   let wary = 1;
   // (Release 2, radiosilence.ts, behind its switch) True where a corps of the player's attacks out of radio silence, and
   // whether the enemy has lost track of that army.
-  let hushA = false;
-  const unseen = wide && g.intel?.quiet && !town ? surpriseOf(g, attackers, defenders) : null;
+  let hushA = false, caughtOut = false;
+  const unseen = wide && g.intel?.quiet && !town ? surpriseOf(g, attackers, defenders, opts.ahead) : null;
   const grpA: Corps[] = [], grpD: Corps[] = [];
   // What one division of an arm is worth in this attack, on this ground, beside these arms, as the loop below reckons
   // it: a battle group's lent division is weighed by it against the corps' own (unitcards.ts lentShare).
@@ -2138,8 +2140,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     // (Release 2, spychecks.ts 'Night patrols', behind its switch) The enemy is on his guard after the player's patrol.
     if (wide) { const up = waryMul(g, c.nat, target); if (up !== 1) { p *= up; wary = up; } }
     // (Release 2, radiosilence.ts, behind its switch) The player's corps' first attack out of radio silence.
-    if (g.intel?.quiet) { const still = silenceMul(g, c); if (still !== 1) { p *= still; hushA = true; } }
-    if (unseen === 'yes' && !sneakOn(g, c.nat, target.ctrl)) p *= SILENCE.surprise;
+    if (g.intel?.quiet) { const still = silenceMul(g, c, opts.ahead); if (still !== 1) { p *= still; hushA = true; } }
+    if (unseen === 'yes' && !sneakOn(g, c.nat, target.ctrl)) { p *= SILENCE.surprise; caughtOut = true; }
     // Tanks without fuel and troops without shells: a nation whose depots are empty fights weaker (the grand campaign).
     if (wide) { const short = shortAttack(g, c); if (short !== 1) { p *= short; shortA = Math.min(shortA, short); } }
     // An agent at work in the province has mapped its defences for the attackers (the grand campaign).
@@ -2333,7 +2335,9 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     }
   }
   A *= 1 + S.attack * airEdge;
-  if (underStorm > 0) A *= 1 + STORM.attack * underStorm;
+  // (An army off the air that also waited for the storm surprises him once: the larger of the two counts, radiosilence.ts.)
+  const stormA = Math.max(1, (1 + STORM.attack * underStorm) / (caughtOut ? SILENCE.surprise : 1));
+  if (underStorm > 0) A *= stormA;
   D *= 1 - S.defence * airEdge;
   D = Math.max(D, 0.01);
   // Support teams (release 2, behind `teams`, off: teamfire.ts; the design director, 25 November 21:40Z and 21:47Z). A
@@ -2550,7 +2554,9 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   if (calm > 1) lines.push({ label: 'The forecast', value: 'The landing waits for the calmest days of the month', effect: `Attack up ${Math.round((calm - 1) * 100)}%` });
   if (underStorm > 0) {
     const off = Math.round(STORM.surprise * underStorm * 100);
-    lines.push({ label: 'Under the storm', value: 'The army has hidden and waited for this storm', effect: `Attack up ${Math.max(1, Math.round(STORM.attack * underStorm * 100))}%${readyD > 0 && caught > offBalance ? `, and the prepared line is worth ${off}% less on the day` : ''}` });
+    lines.push({ label: 'Under the storm', value: 'The army has hidden and waited for this storm', effect: stormA > 1
+      ? `Attack up ${Math.max(1, Math.round((stormA - 1) * 100))}%${readyD > 0 && caught > offBalance ? `, and the prepared line is worth ${off}% less on the day` : ''}`
+      : `${readyD > 0 && caught > offBalance ? `The prepared line is worth ${off}% less on the day. The` : 'The'} army is off the air as well, and surprise counts once` });
   }
   if (helpA > 1) lines.push({ label: 'The people', value: `Angry at what ${theName(g.nations[target.ctrl])} has taken, they guide the attackers and hinder the defence`, effect: `Attack up ${Math.round((helpA - 1) * 100)}%` });
   if (trap) lines.push({ label: 'Encirclement', value: 'The defenders have no line of retreat', effect: 'A general who knows how to close a pocket hits 15% harder' });
@@ -2630,7 +2636,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     });
   }
   if (wary < 1) lines.push(WARY_LINE());
-  if (hushA) lines.push(...silenceLines(g, attackers, sneaked && unseen === 'yes' ? null : unseen));
+  if (hushA) lines.push(...silenceLines(g, attackers, sneaked && unseen === 'yes' ? null : unseen, opts.ahead));
   if (grpA.length || grpD.length) {
     const a = groupNamesOf(g, grpA), d = groupNamesOf(g, grpD);
     lines.push({

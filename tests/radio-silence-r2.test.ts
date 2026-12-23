@@ -8,13 +8,15 @@ import { capturedOn, ordersSeen, ordersTaken, setCaptured } from '../src/campaig
 import { identify } from '../src/campaign/intel';
 import { blocked } from '../src/campaign/rivers';
 import {
-  SILENCE, canHush, endSilence, hush, hushed, quietArmies, quietList, quietView, setSilenceRule, silenceMonth, silenceMul, silenceOn, whyNotHush,
+  SILENCE, canHush, endSilence, hush, hushed, quietArmies, quietList, quietView, setSilenceRule, silenceEnds, silenceMonth, silenceMul, silenceOn, whyNotHush,
 } from '../src/campaign/radiosilence';
 import { breakUp, setBreakUp } from '../src/campaign/breakup';
 import { locatedBy, reckonSeen, setStaffFog, staffEye, staffIdentified, staffKnows } from '../src/campaign/staffknows';
 import { characterOf, oddsAs, startOpen } from '../src/campaign/staff';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { STORM, endWait, outOfTheStorm, readyAfter, seenChance, setStormWait, waitForStorm, waitsMonth, waitsOf } from '../src/campaign/stormwait';
 import { beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
+import { setWeather, skyAt } from '../src/campaign/weather';
 import type { BattleReport, Corps, FoeAgent, Game } from '../src/campaign/types';
 
 const keep = structuredClone(SILENCE);
@@ -337,6 +339,98 @@ describe('captured orders (captured.ts): paper gives a silent army away', () => 
     expect(capturedOn(g)).toBe(false);
     expect(assess(g, force, g.regions[to]).lines.some((l) => l.label === 'Surprise')).toBe(true);
     expect(quietView(g, at)!.tip).not.toMatch(/captured orders/);
+  });
+});
+
+describe('an army off the air that also hides for a storm (stormwait.ts)', () => {
+  /** A French army that is off the air, or not, and waits, or not, in the month the storm has come over its target; the same war each time. */
+  function both(quiet: boolean, waits: boolean): { g: Game; at: number; to: number; force: Corps[] } {
+    const g = opened();
+    setWeather(g, true); setStormWait(g, true);
+    const at = front(g), cs = army(g, at), to = target(g, at, cs), force = cs.filter((x) => !blocked(g, x, g.regions[to]));
+    while (skyAt(g, to) === 'closed') g.turn++;
+    if (quiet) expect(hush(g, at)).not.toBeNull();
+    if (waits) expect(waitForStorm(g, 'FRA', force, to)).toBeNull();
+    do g.turn++; while (skyAt(g, to) !== 'closed');
+    return { g, at, to, force };
+  }
+  const line = (g: Game, force: Corps[], to: number, label: string) => assess(g, force, g.regions[to]).lines.find((l) => l.label === label);
+  it('surprises the enemy once: the larger of the two counts for the blow, and the storm still takes its part from a prepared line', () => {
+    const odds = (quiet: boolean, waits: boolean): number => { const x = both(quiet, waits); return assess(x.g, x.force, x.g.regions[x.to]).odds; };
+    const storm = both(false, true), u = outOfTheStorm(storm.g, storm.force, storm.g.regions[storm.to]);
+    expect(u).toBeGreaterThan(0);
+    const plain = odds(false, false), quiet = odds(true, false), wait = odds(false, true), two = odds(true, true);
+    expect(quiet / plain).toBeCloseTo(SILENCE.mul * SILENCE.surprise, 6);
+    // What the storm is worth beside its own addition to the blow: the prepared line. It is the same for a quiet army.
+    const guns = wait / plain / (1 + STORM.attack * u);
+    expect(guns).toBeGreaterThanOrEqual(1);
+    expect(two / plain).toBeCloseTo(SILENCE.mul * SILENCE.surprise * guns, 6);
+    const x = both(true, true);
+    expect(line(x.g, x.force, x.to, 'Surprise')?.effect).toBe('Attack up 20%, in this first battle only');
+    expect(line(x.g, x.force, x.to, 'Under the storm')?.effect).toMatch(/army is off the air as well, and surprise counts once$/);
+    expect(line(storm.g, storm.force, storm.to, 'Under the storm')?.effect).toMatch(/^Attack up \d+%/);
+  });
+  it('gets the storm\'s own surprise where its silence brings none', () => {
+    const x = both(true, true);
+    staffIdentified(x.g, x.force, 'GER');
+    expect(line(x.g, x.force, x.to, 'Surprise')).toBeUndefined();
+    expect(line(x.g, x.force, x.to, 'Under the storm')?.effect).toMatch(/^Attack up \d+%/);
+  });
+  it('found hiding, it is on the air again as well, from the next month and with nothing owed', () => {
+    const seen = { ...STORM.seen };
+    const { g, at, force } = both(true, true);
+    try { Object.assign(STORM.seen, { clear: 1, cloud: 1, closed: 1 }); waitsMonth(g); } finally { Object.assign(STORM.seen, seen); }
+    expect(quietArmies(g)).toHaveLength(0);
+    expect(silenceMul(g, force[0])).toBe(1);
+    expect(g.headlines[g.headlines.length - 1].text).toMatch(/The surprise is gone, its radios are back on the air, and it starts to hide again\./);
+    const free = g.turn + 1 + SILENCE.rest;
+    expect(g.intel.quiet!.rest![force[0].id]).toBe(free);
+    // Where no radio was silent the news says nothing of radios.
+    const loud = both(false, true);
+    try { Object.assign(STORM.seen, { clear: 1, cloud: 1, closed: 1 }); waitsMonth(loud.g); } finally { Object.assign(STORM.seen, seen); }
+    expect(loud.g.headlines[loud.g.headlines.length - 1].text).toMatch(/The surprise is gone, and it starts to hide again\./);
+    expect(army(g, at).length).toBeGreaterThan(0);
+  });
+  it('is looked for once a month, at the larger of the two chances', () => {
+    const { g, at } = both(true, true), w = waitsOf(g, 'FRA')[0];
+    g.intel.quiet!.armies[0].until = g.turn + 1;
+    const storm = STORM.seen[skyAt(g, at)];
+    SILENCE.found = 0.3; SILENCE.watched = 0.9;
+    expect(seenChance(g, w)).toBe(Math.max(storm, 0.3));
+    SILENCE.found = 0.001;
+    expect(seenChance(g, w)).toBe(Math.max(storm, 0.001));
+    (g.intel.foes ??= []).push({ id: 990, nat: 'GER', reg: g.regions[at].nb[0], strike: 0, kind: 'watch' } as unknown as FoeAgent);
+    expect(seenChance(g, w)).toBe(0.9);
+    // Its time is up by next month: there is nothing left to listen for.
+    g.intel.quiet!.armies[0].until = g.turn;
+    expect(seenChance(g, w)).toBe(storm);
+    // The month's own search for quiet armies passes it by, and finds the same army once it waits no more.
+    g.intel.quiet!.armies[0].until = g.turn + 1;
+    SILENCE.found = 1; SILENCE.watched = 1;
+    silenceMonth(g, 'FRA');
+    expect(quietArmies(g)).toHaveLength(1);
+    expect(endWait(g, 'FRA', at)).toBeNull();
+    silenceMonth(g, 'FRA');
+    expect(quietArmies(g)).toHaveLength(0);
+  });
+  it('the card looks ahead: the surprise of next month\'s storm for an army quiet since today, and none once its silence is over', () => {
+    const g = opened();
+    setWeather(g, true); setStormWait(g, true);
+    const at = front(g), cs = army(g, at), to = target(g, at, cs), force = cs.filter((x) => !blocked(g, x, g.regions[to])), T = g.regions[to];
+    const under = (months: number): number => assess(g, force, T, { storm: readyAfter(months), ahead: months }).odds;
+    const loud = [1, 2, 3, 4].map(under);
+    const q = hush(g, at)!;
+    expect(q.until).toBe(g.turn + 2);
+    const blow = (m: number): number => 1 + STORM.attack * readyAfter(m);
+    expect(under(1) / loud[0]).toBeCloseTo(SILENCE.mul * SILENCE.surprise / blow(1), 6);
+    expect(under(2) / loud[1]).toBeCloseTo(SILENCE.mul * SILENCE.surprise / blow(2), 6);
+    // The month after its last still pays for the silence, and surprises nobody; then it is an army like any other.
+    expect(under(3) / loud[2]).toBeCloseTo(SILENCE.mul, 6);
+    expect(under(4)).toBeCloseTo(loud[3], 6);
+    expect(silenceEnds(g, force, 2)).toBe(false);
+    expect(silenceEnds(g, force, 3)).toBe(true);
+    // Today's own card is as it was: quiet only since this month.
+    expect(assess(g, force, T).lines.some((l) => l.label === 'No surprise yet')).toBe(true);
   });
 });
 

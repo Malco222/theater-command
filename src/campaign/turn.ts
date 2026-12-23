@@ -293,7 +293,7 @@ export function stormGoesIn(g: Game): void {
 }
 
 /** (Release 2, stormwait.ts.) The same attack under a storm after so many months of hiding: what the player's card holds against today's. Null where there is none. */
-export const outlookUnderStorm = (g: Game, corps: Corps[], target: Region, months: number): Outlook | null => attackOutlook(g, corps, target, { storm: readyAfter(months) });
+export const outlookUnderStorm = (g: Game, corps: Corps[], target: Region, months: number): Outlook | null => attackOutlook(g, corps, target, { storm: readyAfter(months), ahead: months });
 
 /**
  * Troops under orders to dig in who spent the whole month where they stood are entrenched from now on. Anyone
@@ -636,7 +636,7 @@ export const turnsOnReport = (look: Outlook): boolean => !!look.unreported && lo
 /** One result's bill as the player's staff can state it before the fight. */
 export interface CostSeen { ours: number; theirs: number | null; share: number }
 
-export function attackOutlook(g: Game, corps: Corps[], target: Region, opts: Pick<AttackOpts, 'storm'> = {}): Outlook | null {
+export function attackOutlook(g: Game, corps: Corps[], target: Region, opts: Pick<AttackOpts, 'storm' | 'ahead'> = {}): Outlook | null {
   const a = previewAttack(g, corps, target, opts);
   if (!a) return null;
   // The same force the battle will count: the bill is reckoned on it.

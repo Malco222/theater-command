@@ -11,6 +11,7 @@ import {
   BREAD, breadBill, breadOn, feedFolk, feedLand, folkRun, hungryNeutrals, landCost, landRun, runsOf, setBread, spare, stopBread, whyNotFeedLand, type HungryRow,
 } from '../../../src/campaign/bread';
 import { DIPLOMACY } from '../../../src/campaign/diplomacy';
+import { silenceEnds } from '../../../src/campaign/radiosilence';
 import { keepsStores, stores } from '../../../src/campaign/resources';
 import { angerOf, occupiedLand, occupiedRow, squeezed } from '../../../src/campaign/squeeze';
 import { STORM, endWait, monthsHid, seenChance, setStormWait, stormWaitOn, stormWaitSet, stormWords, stormsHere, waitForStorm, waitOf, waitWords, waitingCorps, waitsOf, whyNotWait } from '../../../src/campaign/stormwait';
@@ -58,11 +59,13 @@ export function stormRow(s: Game, corps: Corps[], picked: number[], to: number, 
   const alone = army.length < corps.length;
   // (Who rules the sky over the target loses by a storm there: said, so that he doesn't wait months for a worse attack.)
   const today = full && attackOutlook(s, army, target);
-  const advice = !full || !today ? '' : today.guess >= SURE ? ' This attack needs no storm.' : full.guess <= today.guess ? ' Here the storm costs you more than it gives: it grounds your own planes too.' : '';
+  // (An army off the air whose silence ends before then has the better chance in the earlier month: radiosilence.ts.)
+  const best = Math.max(one?.guess ?? 0, full?.guess ?? 0), ends = silenceEnds(s, army, STORM.ready.length - 1);
+  const advice = !full || !today ? '' : today.guess >= SURE ? ' This attack needs no storm.' : best <= today.guess ? ' Here the storm costs you more than it gives: it grounds your own planes too.' : '';
   // (Where even the best storm would not carry it, the staff holds the army back that month: turn.ts stormGoesIn.)
   const odds = !one || !full ? ''
-    : full.guess < STORM.hold ? ` But${alone ? ' alone' : ''} this army would most likely fail even under it (${says(full)}), and your staff would hold it back. Bring more troops up beside it first.`
-      : ` Under it nothing flies, for either side. Hidden for a month${alone ? ', and alone,' : ''} this army would have ${says(one)} to win; hidden for ${STORM.ready.length - 1} months, ${says(full)}.${now ? ` Today's attack has ${now}.` : ''}${advice}`;
+    : best < STORM.hold ? ` But${alone ? ' alone' : ''} this army would most likely fail even under it (${says(one.guess > full.guess ? one : full)}), and your staff would hold it back. Bring more troops up beside it first.`
+      : ` Under it nothing flies, for either side. Hidden for a month${alone ? ', and alone,' : ''} this army would have ${says(one)} to win; hidden for ${STORM.ready.length - 1} months, ${says(full)}${ends && full.guess < one.guess ? ', because its radio silence is over by then' : ''}.${now ? ` Today's attack has ${now}.` : ''}${advice}`;
   return { label: 'WAIT FOR A STORM', ok: true, act, text: `Your army at ${where} hides and waits. ${stormWords(s, nat, to)}${odds}` };
 }
 
