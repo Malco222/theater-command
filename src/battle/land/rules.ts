@@ -309,6 +309,25 @@ export const LAND = {
     blast: 1.25,
   },
   /**
+   * Machine-gun teams in the line (release 2, with the `teams` rule and line of sight both on; Brian, 23 December 2026:
+   * "are their mortar and machine gun teams?", "i havent seen them yet"). They fire straight, so they stand where they
+   * see: before the clock starts each is sited beside its own division's foot, where the ground lies most open before it
+   * (siteTeams), and later comes up only behind foot of its own part of the front, or beside it where houses and trees hide the enemy
+   * from behind it, one team to a block (ai.ts teamUp).
+   * Drawn up 250 m back with the guns, houses and woods before them, most of them saw nobody all day, and then all went
+   * to the one block first in a fight.
+   *   lay: how far behind and ahead of the front edge of that foot, metres ('def', 'att'); view: the metres of ground
+   *     before it that count; shelter: what cover is worth beside a whole open view (1.5).
+   *   across: how far along the front it goes to stand behind a block in a fight, metres.
+   *   nest: a defender's line that runs through a town sees nothing past the next houses. Where no place beside that foot
+   *     has more than 'under' of an open view, its team takes a nest in the houses up to 'ahead' metres before them.
+   */
+  teamLine: {
+    lay: { def: [-160, 0] as [number, number], att: [-160, -30] as [number, number] }, view: 600, shelter: 0.2,
+    across: 300,
+    nest: { under: 0.2, ahead: 40 },
+  },
+  /**
    * Sniper teams (release 2; Brian, 25 November 16:07Z: "should we add snipers? how would that impact the battle?", then
    * "yes" to a small specialist team, not a common unit, small in kills and large in nerve and tempo; the design form at
    * snipers/form.md, ruled by the design director). Only where the switch put them on the field (withSnipers): a team

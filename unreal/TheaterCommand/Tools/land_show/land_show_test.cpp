@@ -1152,6 +1152,10 @@ int main(int Argc, char** Argv)
 			R << (K ? "," : "") << "{\"b\": " << (K < 3 ? 1 : 2) << ", \"k\": " << K % 3 << ", \"r\": \"" << (K < 3 ? "hmg" : "mortar") << "\", \"at\": [[0, " << 10 * K
 			  << ", 0, 0], [6, " << 10 * K << ", 0, 0], [12, " << 10 * K << ", 9, 0]], \"ch\": [[0, \"deployed\", \"none\", null, null, 0, 0], [2, \"fire\", \"none\", "
 			  << 10 * K << ", 300, 0, 0], [5, \"wait\", \"none\", null, null, 0, 0], [6, \"walk\", \"none\", null, null, 0, 0]]}";
+			// (and his number two a metre on, serving her as he does)
+			R << ",{\"b\": " << (K < 3 ? 1 : 2) << ", \"k\": " << K % 3 << ", \"j\": 1, \"r\": \"loader\", \"at\": [[0, " << 10 * K + 1 << ", 0, 0], [6, " << 10 * K + 1
+			  << ", 0, 0], [12, " << 10 * K + 1 << ", 9, 0]], \"ch\": [[0, \"deployed\", \"none\", null, null, 0, 0], [2, \"fire\", \"none\", null, null, 0, 0], "
+			  << "[5, \"wait\", \"none\", null, null, 0, 0], [6, \"walk\", \"none\", null, null, 0, 0]]}";
 		}
 		R << "], \"rounds\": []}";
 		Crowd Teams;
@@ -1171,6 +1175,10 @@ int main(int Argc, char** Argv)
 			Teams.Serve(Gun1, 1);
 			Teams.Serve(Tube1, 2);
 			Teams.Serve(-1, 1); // (no such man: nothing)
+			// (their number twos: the first of each team told nothing, the second told with his gunner, the third at 3 s)
+			const int Two0 = Teams.Find(1, 0, 1), Two1 = Teams.Find(1, 1, 1), Two2 = Teams.Find(1, 2, 1), Bomb0 = Teams.Find(2, 0, 1), Bomb1 = Teams.Find(2, 1, 1);
+			Teams.Serve(Two1, 1);
+			Teams.Serve(Bomb1, 2);
 			int Faults = 0;
 			const auto Shows = [&](int Man, const std::string& Clip, bool bDown, const char* What, double When)
 			{
@@ -1190,6 +1198,7 @@ int main(int Argc, char** Argv)
 				{
 					Teams.Serve(Gun2, 2);
 					Teams.Serve(Tube2, 2);
+					Teams.Serve(Two2, 2);
 					bTold = true;
 				}
 				Teams.Update(T);
@@ -1202,6 +1211,15 @@ int main(int Argc, char** Argv)
 					Shows(Tube0, "fire_kneel", false, "a mortar man not told he serves his tube", T);
 					Shows(Tube1, AtTube, true, "a mortar man at his tube", T);
 					Shows(Tube2, bFiring ? AtTube : "fire_kneel", bFiring, "a mortar man told at 3 s he serves his tube", T);
+					Shows(Two0, "fire_kneel", false, "a number two not told his team's gun stands there", T);
+					Shows(Two2, "fire_kneel", bFiring, "a number two told at 3 s, kneeling at a high gun", T);
+					Shows(Bomb0, "fire_kneel", false, "a mortar's number two not told his tube stands there", T);
+					Shows(Bomb1, "fire_kneel", true, "a mortar's number two at his tube", T);
+				}
+				if (bFiring || std::fabs(T - 1.9) < Dt * 0.5)
+				{
+					// (told as the battle opens, he was on one knee: he goes down first)
+					Shows(Two1, "fire_prone", true, "a number two lying at a low gun", T);
 				}
 				if (bWaiting)
 				{
@@ -1213,9 +1231,9 @@ int main(int Argc, char** Argv)
 				}
 				if (bWalking)
 				{
-					for (int Man : { Gun0, Gun1, Gun2, Tube0, Tube1, Tube2 })
+					for (int Man : { Gun0, Gun1, Gun2, Tube0, Tube1, Tube2, Two0, Two1, Two2, Bomb0, Bomb1 })
 					{
-						Shows(Man, "walk", false, "a team's key man walking off", T);
+						Shows(Man, "walk", false, "a team's man walking off", T);
 					}
 				}
 			}

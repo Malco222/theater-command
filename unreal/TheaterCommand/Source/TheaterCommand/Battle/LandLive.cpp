@@ -638,7 +638,7 @@ namespace
 		// Since the design director's ruling of 17:52Z the same switch turns on the rules' sim.teamsRule in every
 		// battle, the custom battles too: a team's fire shakes by its own harm, and a defence's line stays in its
 		// places while its teams fire. So the line says "into battle", not "campaign battles".)
-		{ TEXT("teams"), TEXT("Support teams in battle"), TEXT("Every infantry corps takes its own machine gun and mortar teams into battle, drawn from its own men, not extra ones, and they fire in support from behind its line. This changes how battles turn out. A change takes effect from the next battle. It works only with Units face the fire that hurts most and Units keep their stand on."), TEXT("TheaterLandNoTeams"), false, TEXT("TheaterLandRuleTeams") },
+		{ TEXT("teams"), TEXT("Support teams in battle"), TEXT("Every infantry corps takes its own machine gun and mortar teams into battle, drawn from its own men, not extra ones, and they fire in support: the machine guns from beside its line, the mortars from behind it. This changes how battles turn out. A change takes effect from the next battle. It works only with Units face the fire that hurts most and Units keep their stand on."), TEXT("TheaterLandNoTeams"), false, TEXT("TheaterLandRuleTeams") },
 		// (Units face the fire that hurts most, release 2: the design director's ruling of 25 November 21:54Z on the
 		// fairness gate's trace. Off, any blow on a block's front holds it to its facing, at any range, however light
 		// and whatever its cover: ruled a fault. On, a block is held only by the enemy whose blows cost it most after
