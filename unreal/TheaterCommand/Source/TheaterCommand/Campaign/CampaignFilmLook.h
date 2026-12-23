@@ -23,7 +23,7 @@ namespace FilmLook
 	struct FNumbers
 	{
 		// The ground's paint
-		float Dark = 0.88f;     // how light the ground is against the old paint
+		float Dark = 0.94f;     // how light the ground is against the old paint
 		float Drain = 0.38f;     // how much of its colour goes to grey
 		float Earth = 1.0f;    // how far worn ground goes to bare brown earth
 		float Loam = 0.42f;     // how dark the burnt and boggy patches are
@@ -39,10 +39,13 @@ namespace FilmLook
 		float Blue = 1.12f;     // how much of its colour a blue or a violet keeps
 		float Steel = 1.7f;     // the same for a slate, a grey with a little blue in it (Germany)
 		float Stripes = 1.15f;  // how much further a stripe on occupied ground is carried toward its lawful owner's colour
-		float Unseen = 0.4f;    // how light the ground is that the player cannot see, against what he can (0.33 before, on brighter ground)
+		float Unseen = 0.48f;    // how light the ground is that the player cannot see, against what he can (0.33 before, on brighter ground)
 		// The woods, the fields, the snow
-		float Woods = 0.94f, WoodsLight = 1.0f, WoodsSharp = 3.0f, WoodsRag = 1.1f, WoodsRagBroad = 1.4f;
-		float Trees = 0.8f;     // the single trees that stand on the cloth
+		// (The Mac's first pictures, the same day: Sweden came out all but black. Most of it is wood, the trees that stand on
+		// the cloth are nearly black themselves, and the film's own darks went on top. A wood is dark and dead under this look,
+		// but never darker than it was in the bright map's mist: about 40 of 255 with its trees on, 50 where it is seen.)
+		float Woods = 0.88f, WoodsLight = 1.75f, WoodsSharp = 3.0f, WoodsRag = 1.1f, WoodsRagBroad = 1.4f;
+		float Trees = 1.05f;    // the single trees that stand on the cloth
 		float Fields = 0.7f, FieldsNear = 1.1f;
 		float Snow = 0.8f;
 		// The towns
@@ -51,10 +54,10 @@ namespace FilmLook
 		float SeaGrey = 0.42f, SeaRed = 0.52f, SeaGreen = 0.6f, SeaBlue = 0.66f;
 		float River = 0.55f;
 		// The lamp
-		float LampPitch = -34.0f, LampKelvin = -550.0f, Lamp = 1.2f, Fill = 0.8f, Sky = 0.85f; // (its height; how much warmer; and against the old strengths)
+		float LampPitch = -34.0f, LampKelvin = -550.0f, Lamp = 1.2f, Fill = 0.95f, Sky = 0.95f; // (its height; how much warmer; and against the old strengths)
 		float Air = 0.72f;      // the far haze: smoke, not white mist
 		// The lens
-		float Colour = 0.84f, Contrast = 1.13f, Vignette = 0.7f, Grain = 0.28f;
+		float Colour = 0.84f, Contrast = 1.07f, Vignette = 0.52f, Grain = 0.28f;
 	};
 
 	/** Whether the map wears it. Asked for the first time when a war's map is made, and the same from then on. */

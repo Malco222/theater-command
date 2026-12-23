@@ -26,3 +26,12 @@ close
 pan-zoom	Bavaria far
 pan-zoom	Paris middle
 pan-zoom	Paris near
+# 013-014: Stockholm, forest under the fog of war (France cannot see Sweden), from working height and from high up. The first
+# build of 23 December was all but black here. Must show: grey forest with its trees and its hills told apart, no black sheet
+look-at	Stockholm middle
+look-at	Stockholm far
+# 015-018 (018 is the picture): the same ground seen, as Sweden itself: a dark, dead green forest, the trees told from the ground under them
+start	SWE 1939-09 seed 1
+key	space
+close
+look-at	Stockholm middle
