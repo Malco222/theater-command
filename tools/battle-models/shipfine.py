@@ -320,13 +320,29 @@ def drop_buried(D, M, log):
         n = unit(np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0]))
         shut = np.zeros(len(idx), bool)
         shut[:] = ~torn[M.paint[T[:, 0]]]
-        for w in ((1, 1, 1), (8, 1, 1), (1, 8, 1), (1, 1, 8)):            # (its middle, and well toward each corner)
+        # (its middle, the middles of its edges and well into each corner: a deck's plate that comes a hand's breadth out from
+        # under a wall stays, or she is open to the sea along the wall's foot)
+        for w in ((1, 1, 1), (8, 1, 1), (1, 8, 1), (1, 1, 8), (12, 12, 1), (1, 12, 12), (12, 1, 12), (60, 1, 1), (1, 60, 1), (1, 1, 60)):
             at = np.flatnonzero(shut)
             if not len(at):
                 break
             q = np.einsum("j,ijk->ik", np.array(w, float) / sum(w), e[at])
             occ, sh = tree.occlude(q, n[at], 60.0, 120.0, 0.004, 48)
             shut[at] = (sh > 0.999) & (occ > 0.3)
+        # (and a broad plate every quarter metre: a roof may be hidden by a wall along one edge and a floor over the other,
+        # with a strip between them that is seen)
+        long = np.sqrt(((e - e[:, [1, 2, 0]]) ** 2).sum(2)).max(1)
+        steps = np.minimum(np.ceil(long / 0.25), 60).astype(int)
+        at, w = [], []
+        for k in np.unique(steps[shut & (steps > 3)]):
+            grid = np.array([(a + 1 / 3, b + 1 / 3, k - a - b - 2 / 3) for a in range(k) for b in range(k - a)]) / k
+            who = np.flatnonzero(shut & (steps == k))
+            at.append(np.repeat(who, len(grid)))
+            w.append(np.tile(grid, (len(who), 1)))
+        if at:
+            at, w = np.concatenate(at), np.concatenate(w)
+            occ, sh = tree.occlude(np.einsum("ij,ijk->ik", w, e[at]), n[at], 60.0, 120.0, 0.004, 48)
+            shut[at[~((sh > 0.999) & (occ > 0.3))]] = False
         keep[idx[shut]] = False
     gone = int((~keep).sum())
     M.T = M.T[keep]

@@ -135,7 +135,7 @@ def cruiser_sov():
             man(Frame(S.m, (15.4, hand * 3.5, Z2), 90 * hand), "stand")
         alley(S, 37.0, -8.0, S.h1, 2, 4.6)
         alley(S, -18.0, -44.0, S.h1, 5, 4.5, skip=((-37.2, -19.4),))
-    L = dict(style="ITA", bridge=bridge_sov, more=more, wells=((6.0, -5.6),), tube_style="UK", tube_lift=.62, tube_crew=False, funnel_style="ITA", deck="deck", funnel={1: dict(size=(9.0, 6.4, 4.2, .13))},
+    L = dict(style="ITA", bridge=bridge_sov, more=more, wells=((6.0, -5.6),), tube_style="UK", tube_lift=.62, tube_core=1.1, tube_crew=False, funnel_style="ITA", deck="deck", funnel={1: dict(size=(9.0, 6.4, 4.2, .13))},
              colours=GREYS,
              aa=[("s100", -21.6, 6.5, "A", 85, dict(pillar=True)), ("s100", -28.2, 6.5, "A", 92, dict(pillar=True)), ("s100", -34.8, 6.3, "A", 100, dict(pillar=True)), ("s37", 26.6, 6.3, "A", 75), ("s37", 21.6, 6.3, "A", 86), ("s37", 16.6, 6.3, "A", 90),
                  ("s37", -30.6, 3.2, "2", 110), ("s12", 40.0, 2.6, "A", 40), ("s45", -72.0, 4.2, "D", 130, dict(bare=True)), ("s45", 80.0, 2.3, "D", 45, dict(bare=True))])
@@ -170,12 +170,12 @@ def battleship_sov():
     """The old battleship, rebuilt: four houses of three great guns along one level deck, two of them amidships between her
     funnels; the fat round foremast hung with platforms, the fore funnel swept back from it; sixteen guns in her sides,
     open 76 mm guns on the roofs of her end turrets; boats and two cranes about the after funnel."""
-    size, lng, bore = 10.8, 13.0, .305
-    guns = [(56.0, False, 3), (14.0, False, 3), (-21.0, False, 3), (-58.0, False, 3)]
+    size, lng, bore = 10.8, 12.0, .305
+    guns = [(56.0, False, 3), (14.0, False, 3), (-21.0, False, 3), (-59.5, False, 3)]
     hull = dict(L=185.0, B=26.9, D=6.7, T=9.0, sheer=2.1, rake=6.0, counter=4.5, flare=.4, fine=1.9, full=.64, rows=(1.8, 2.8, 3.8), upper=4)
     S = Ship("Battleship_SOV", "Battleship, Soviet layout (our own model)", "battleship", "SOV", hull, break_x=1.2, colours=GREYS, deck="planks", frames=150)
     m, y = S.m, S.y
-    S.c = dict(guns=guns, gun_size=size, gun_long=lng, bore=bore, hull=hull, funnels=[27.0, -8.2], funnel=(12.4, 6.4, 5.0, .2), belt=False)
+    S.c = dict(guns=guns, gun_size=size, gun_long=lng, bore=bore, hull=hull, funnels=[27.0, -8.6], funnel=(12.4, 6.4, 5.0, .2), belt=False)
     S.k, S.bb, S.style, S.q, S.stack = 1.0, True, "SOV", None, 1
     S.h1, S.h2 = 7.2, 5.0
     Z0 = y.deck(0.0)
@@ -273,37 +273,37 @@ def battleship_sov():
         fit.raft(Frame(S.on(38.6), (39.4, hand * 5.9, A)), (0, 0, 0), 2.5, 1.2, .16, stack=3)
         man(Frame(m, (36.6, hand * 6.3, A), 80 * hand), "ease")
 
-    # ---- the after funnel between the two middle turrets, her boats and cranes about it
-    zd = y.deck(-8.0)
-    q2 = rpoly(sym([(-4.5, 2.4), (-5.3, 3.2), (-11.2, 3.2), (-11.9, 2.4)]), 1.0, 4)
-    S.on(-8.2)
+    # ---- the after funnel between the two middle turrets, in the six metres between B's muzzles and the back of X, her boats and cranes about it
+    zd = y.deck(-8.4)
+    q2 = rpoly(sym([(-5.5, 2.3), (-6.3, 3.2), (-11.1, 3.2), (-11.9, 2.3)]), .8, 4)
+    S.on(-8.6)
     fit.house(m, 0, 0, 0, zd, 2.7, plan=q2, on=S.D)
     for hand in (PORT, STBD):
-        fit.dress(m, -5.4, -11.1, hand * 3.2, zd + .15, 2.5, hand, 81, doors=(.3,))
+        fit.dress(m, -6.4, -11.0, hand * 3.2, zd + .15, 2.5, hand, 81, doors=(.3,))
         G = Frame(m, (0, 0, 0))
-        fit.crane(G, (-12.2, hand * 8.9, S.D(-12.2, 8.9)), 10.0, 12.5, 18 * hand, 34)
-        fit.cowl(Frame(m, (-5.2, hand * 1.5, zd + 2.7)), (0, 0, 0), .46, 2.1)
-        fit.cowl(Frame(m, (-11.2, hand * 1.5, zd + 2.7)), (0, 0, 0), .46, 2.1)
-        man(S.F(-4.4, hand * 7.2, None, 150 * hand), "point")
-        man(S.F(-10.4, hand * 7.6, None, 20 * hand), "haul")
-    fit.funnel(y, -8.2, zd + 2.7, 13.4, 5.9, 4.6, .04, .09, "UK", n=44, platform=.4)
-    y.fire_points.append((-5.0, 0.0, zd + 2.7))
-    deck_boats(S, ((-7.4, 5.0, 9.6, "motor", False), (-7.4, -5.0, 9.6, "motor", True), (-3.6, 9.0, 8.6, "whaler", True), (-3.6, -9.0, 8.6, "whaler", False)), S.D(-6.0, 7.0))
+        fit.crane(G, (-12.6, hand * 8.9, S.D(-12.6, 8.9)), 10.0, 12.5, 18 * hand, 34)
+        fit.cowl(Frame(m, (-6.7, hand * 2.65, zd + 2.7)), (0, 0, 0), .4, 2.1)
+        fit.cowl(Frame(m, (-10.5, hand * 2.65, zd + 2.7)), (0, 0, 0), .4, 2.1)
+        man(S.F(-4.8, hand * 7.2, None, 150 * hand), "point")
+        man(S.F(-10.8, hand * 7.6, None, 20 * hand), "haul")
+    fit.funnel(y, -8.6, zd + 2.7, 13.4, 5.6, 4.6, .04, .09, "UK", n=44, platform=.4)
+    y.fire_points.append((-5.8, 0.0, zd + 2.7))
+    deck_boats(S, ((-7.8, 5.0, 9.6, "motor", False), (-7.8, -5.0, 9.6, "motor", True), (-4.0, 9.0, 8.6, "whaler", True), (-4.0, -9.0, 8.6, "whaler", False)), S.D(-6.4, 7.0))
 
-    # ---- the after island: a house, the after control on it, the mainmast before it
-    zd = y.deck(-43.0)
+    # ---- the after island, clear of X's muzzles: a house, the after control on it, the mainmast before it
+    zd = y.deck(-45.5)
     A3 = zd + 2.7
-    p4 = rpoly(sym([(-38.3, 3.0), (-39.8, 5.7), (-47.2, 5.7), (-48.6, 3.0)]), 1.3, 5)
+    p4 = rpoly(sym([(-40.7, 3.0), (-42.2, 5.7), (-48.6, 5.7), (-49.9, 3.0)]), 1.3, 5)
     deckhouse(S, p4, zd, A3 - zd, ground=True)
-    sides(S, -40.0, -47.0, 5.7, zd, A3 - zd, 15, (), (.4,), ground=True)
-    big.after_control(S, -44.6, A3, 6.6, .86, 3.6)
-    S.aft_x = -44.6
-    main, _ = fit.mast(y, -39.3, A3, 25.0, lean=.03, yards=((.66, .17),), r=.3, gaff=(.5, 2.8))
+    sides(S, -42.4, -48.4, 5.7, zd, A3 - zd, 15, (), (.4,), ground=True)
+    big.after_control(S, -46.0, A3, 6.6, .86, 3.6)
+    S.aft_x = -46.0
+    main, _ = fit.mast(y, -41.7, A3, 25.0, lean=.03, yards=((.66, .17),), r=.3, gaff=(.5, 2.8))
     S.main = main
-    m.socket("ensign", (main.x - 2.0, 0, main.z - 6.0), (-1, 0, 0), y.half(-39.3), "the battle ensign flies from the mainmast's gaff")
-    aa(S, "s37", -42.6, 5.0, A3, 95, 5.7)
-    big.edge_rail(S, p4, A3, gaps=[(-42.6, hand * 5.0, 1.95) for hand in (PORT, STBD)])
-    y.fire_points.append((-44.0, 0.0, A3))
+    m.socket("ensign", (main.x - 2.0, 0, main.z - 6.0), (-1, 0, 0), y.half(-41.7), "the battle ensign flies from the mainmast's gaff")
+    aa(S, "s37", -44.8, 5.0, A3, 95, 5.7)
+    big.edge_rail(S, p4, A3, gaps=[(-44.8, hand * 5.0, 1.95) for hand in (PORT, STBD)])
+    y.fire_points.append((-45.6, 0.0, A3))
 
     # ---- the guns in her sides, eight to a side in pairs
     casing = ((61.0, 26), (53.6, 12), (37.0, 22), (30.0, 6), (-14.0, 4), (-21.4, -10), (-40.0, -8), (-47.4, -24))
@@ -313,7 +313,7 @@ def battleship_sov():
     alley(S, 45.0, 24.0, 7.4, 2, 5.0)
     alley(S, 22.0, 2.0, 9.7, 5, 5.2)
     alley(S, -15.0, -37.0, 9.7, 1, 5.2)
-    alley(S, -38.0, -49.0, 5.9, 3, 5.0)
+    alley(S, -40.5, -50.0, 5.9, 3, 5.0)
     big.ends_of_ship(S, dict(no_scuttles=[(x - 2.3, x + 2.3) for x, _ in casing]))
     S.screws(4, 3, 2.3)
     return S.done(1.05)
@@ -327,7 +327,7 @@ def destroyer_sov():
     director over it and a tripod close abaft; two raked funnels; two banks of three tubes; rails for mines along her
     quarterdeck."""
     S = Ship("Destroyer_SOV", "Destroyer, Soviet layout (our own model)", "destroyer", "SOV",
-             dict(L=112.8, B=10.4, D=3.3, T=3.7, step_at=13.4, step=2.3, sheer=2.2, rake=6.5, counter=2.4, flare=.65, fine=1.58, full=.72, rows=(1.4, 2.0, 2.6), upper=4), break_x=-1.8, colours=GREYS)
+             dict(L=112.8, B=10.4, D=3.3, T=3.7, step_at=13.4, step=2.3, sheer=2.2, rake=6.5, counter=2.4, flare=.65, fine=1.72, full=.72, rows=(1.4, 2.0, 2.6), upper=4), break_x=-1.8, colours=GREYS)
     m, y = S.m, S.y
     Z0 = y.deck(0.0)
     zb = y.deck(30.6) + 2.3
@@ -414,7 +414,7 @@ def destroyer_sov():
     fs.light_tower(S, -26.2, zh, 2.6, .46)
     for hand in (PORT, STBD):
         light(S, "s37", -26.6, hand * 2.75, tub_on(S, -26.6, hand * 2.75, zh, 1.35, 2.7, open_to=-hand * 90), hand * 95, 1.35)
-    main, _ = fit.mast(y, -24.0, S.D(-24.0), 12.0, lean=.02, yards=((.84, .15),), r=.13)
+    main, _ = fit.mast(y, -24.0, S.D(-24.0), 12.0, lean=.02, yards=((.84, .15),), r=.19)
     y.fire_points.append((-30.0, 0.0, zh))
     # ---- her quarterdeck: mine rails, depth charges, hatches
     m.use("aft")
@@ -445,7 +445,7 @@ def destroyer_sov():
     ens, jack = S.staffs()
     S.screws(2, 3, 1.5)
     top = S.head
-    S.wires([(top - Z * .3, jack - Z * .1, 0), (top - Z * .4 + Y * .2, main - Z * .1 + Y * .5, .7), (top - Z * .4 - Y * .2, main - Z * .1 - Y * .5, .7), (main - Z * .2, ens + Z * 4.0, .6)])
+    S.wires([(top - Z * .3, jack - Z * .1, 0), (top - Z * 3.13 + Y * .9, main - Z * 1.92 + Y * .9, .7), (top - Z * 3.13 - Y * .9, main - Z * 1.92 - Y * .9, .7), (main - Z * .2, ens + Z * 4.0, .6)])
     return S.done(1.25)
 
 
