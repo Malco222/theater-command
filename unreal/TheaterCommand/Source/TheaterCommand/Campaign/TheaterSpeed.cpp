@@ -130,6 +130,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarKeepShade(
 		TEXT("tc.Speed.KeepShade"), 1,
 		TEXT("1 draws again only the shadow of the tree or hedge a vehicle knocked down; 0 the shadow of every tree of its kind on the field, for a hundred frames, as before. Read as a land battle opens. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarBareParts(
+		TEXT("tc.Speed.BareParts"), 1,
+		TEXT("1 has Unreal pass over the many own parts of a tank or lorry that is far off and drawn by her light copies, for they have nothing to draw; 0 has each of them looked at every frame, once for the picture and once for the shadows, as before. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarStandOne(
 		TEXT("tc.Speed.StandOne"), 1,
 		TEXT("1 stands one ready fine sheet a frame, the next the frame after; 0 stands every ready one in the same frame, as before. The same picture either way."));
@@ -709,6 +712,11 @@ namespace TheaterSpeed
 	bool SkyTrim()
 	{
 		return CVarSkyTrim.GetValueOnGameThread() != 0;
+	}
+
+	bool BareParts()
+	{
+		return CVarBareParts.GetValueOnGameThread() != 0;
 	}
 
 	bool KeepShade()

@@ -138,6 +138,13 @@ class APlayerController;
  *                         the next hundred frames: with some six down a second (Vinnitsa on the Mac, 23 December) the
  *                         woods' shadows were never kept through a fight. LandBattleTopple.cpp, WipeShade. Read as a
  *                         land battle opens. 0: as before. The same picture either way.
+ *   tc.Speed.BareParts    1 (default, 23 December 2026): a far vehicle is drawn by her kind's instanced pieces (LandCrowd)
+ *                         and her own 28 to 62 parts have nothing to draw, but Unreal still went through each of them every
+ *                         frame, for the picture and again for the shadows: some 1,700 on screen at Vinnitsa for 260 with
+ *                         something in them, and 1,000 more in the shadows alone (the census of 23 December). Such a part
+ *                         is given a drawing distance of nothing, and is passed over by its bounds; its whole distance
+ *                         again the frame she comes near. LandBattle.cpp, DrawArmour. 0: as before. The same picture
+ *                         either way.
  *   tc.Speed.StandOne     1 (default): one ready fine sheet is stood a frame, and the next the frame after. Standing a
  *                         sheet stands the coarse sheet's tiles round it afresh and hands them and its own to the draw
  *                         thread: 25 to 30 ms, and two stood in one frame made a 45 ms one (the same capture). 0: every
@@ -384,6 +391,7 @@ namespace TheaterSpeed
 	int32 QuietModel(); // 0 as before, 1 one thread a sheet, 2 the background's priority, 3 its own lowest thread, 4 and background work on a Mac
 	bool StandOne();
 	bool SkyTrim(); // (tc.Speed.SkyTrim) a land battle's clouds drawn only where they could be seen: false the whole mesh, as before
+	bool BareParts(); // (tc.Speed.BareParts) a far vehicle's own empty parts passed over: false as before
 	bool KeepShade(); // (tc.Speed.KeepShade) a felled tree's shadow alone drawn again, not its whole kind's: false as before
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before
 	bool MonthSpread();
