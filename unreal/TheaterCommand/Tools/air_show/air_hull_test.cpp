@@ -971,6 +971,42 @@ int main(int Argc, char** Argv)
 			Given = Squares(M, On);
 		}
 		Check(Given == 96 && Under.Off == 0 && Under.OnSkin >= Given, "her group's squares on both sides of her fin and on her starboard wing", Said("%.0f triangles laid", static_cast<double>(Under.OnSkin)));
+		// (Brian, 23 December 2026: "the D on the tail is wrapping around the tail and shouldnt be": all round each shape the
+		// skin under it faces nearly its way, and none of it hangs past her edge)
+		for (const bool bTriangle : { false, true })
+		{
+			double Steepest = 0.0, Past = 0.0;
+			size_t Lost = 0;
+			for (const AirUnitColours::MarkPlace& K : M.Marks)
+			{
+				if (K.Tag != "USA-GROUP") continue;
+				const bool bWing = std::fabs(K.Facing[2]) > 0.8;
+				for (const double Hand : { 1.0, -1.0 })
+				{
+					if (Hand < 0.0 && !K.bBoth) continue;
+					const V3 At{ K.At[0], K.At[1] * Hand, K.At[2] }, Out = bWing ? V3{ 0.0, 0.0, 1.0 } : V3{ 0.0, Hand, 0.0 }, Up = bWing ? V3{ 1.0, 0.0, 0.0 } : V3{ 0.0, 0.0, 1.0 }, Along = Up.Cross(Out);
+					const V3 Foot = bWing ? At + Up * (AirHullOwn::TriWingX - AirHullOwn::WingX) : At + V3{ AirHullOwn::TriFinX - AirHullOwn::FinX, 0.0, AirHullOwn::TriFinZ - AirHullOwn::FinSquareZ };
+					for (int Side = 0; Side < (bTriangle ? 3 : 4); ++Side)
+					{
+						for (int Step = 0; Step < 24; ++Step)
+						{
+							const double Go = Step / 24.0, Turn = 2.0 * Go - 1.0;
+							const double Square[4][2] = { { Turn, -1.0 }, { 1.0, Turn }, { -Turn, 1.0 }, { -1.0, -Turn } }, Three[3][2] = { { Turn, 0.0 }, { 1.0, Go }, { -1.0, 1.0 - Go } };
+							const std::array<double, 2> Tri = AirHullOwn::TriAt(Three[Side % 3][0], Three[Side % 3][1]);
+							const V3 Want = bTriangle ? Foot + Along * Tri[0] + Up * Tri[1] : At + (Along * Square[Side][0] + Up * Square[Side][1]) * K.Radius;
+							Skin::Place Here;
+							if (!S.On(Want, Out, 0.6, Here)) { ++Lost; continue; }
+							const V3 Off = Here.At - Want;
+							Steepest = std::max(Steepest, std::acos(std::clamp(Here.Out.Dot(Out), -1.0, 1.0)) * 57.2958);
+							const V3 Aside = Off - Out * Off.Dot(Out);
+							Past = std::max(Past, std::sqrt(Aside.Dot(Aside)));
+						}
+					}
+				}
+			}
+			Check(Lost == 0 && Steepest < 15.0 && Past < 0.03, bTriangle ? "a group's triangle lies flat on her, wrapped round no edge" : "a group's square lies flat on her, wrapped round no edge",
+				Said("%.1f degrees at the steepest, %.0f mm past her at most, %.0f lost", Steepest, Past * 1000.0, static_cast<double>(Lost)));
+		}
 		for (const char* Named : { "303rd Bomb Group", "91st Bomb Group", "384th Bomb Group" })
 		{
 			Ink Shape, Letter;

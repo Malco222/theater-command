@@ -3325,7 +3325,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    grime; no part of her smoother than 0.62 and 0.12 thrown straight back (0.45 and 0.25 before). `AirHull::FLook` holds
    the finish and `-TheaterAirHullLook=floor,spec,tone,marks,through` tries another for a run (still too shiny: 0.8,0.06).
    Her file's one number gives way to a white square on both sides of her fin and on her starboard wing (the mark
-   `USA-GROUP`, drawn near and far). Close to, each of her wears what no other does, made up from her group and her key
+   `USA-GROUP`, drawn near and far); on her fin all of it stands on the flat between the round of the front edge and the
+   rudder (the first one hung round that edge: Brian, "the D on the tail is wrapping around the tail"). Close to, each of her wears what no other does, made up from her group and her key
    (Battle/AirHullOwn.h, laid as her stars are, one mesh an aircraft of 6,000 to 12,000 triangles): her group's letter on
    the square, her serial number and her letter in yellow, her squadron's two and her own abaft her waist window, a small
    bomb for each raid by her nose, three to six mended panels in fresh olive, primer or bare metal; and one of five
