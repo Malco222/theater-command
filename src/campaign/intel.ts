@@ -38,6 +38,7 @@ import { staffEyes, staffIdentified, staffKnows, underFog } from './staffknows';
 import { skiesReckoned } from './airfog';
 import { checksRepost, checksWeigh, staffFought } from './staffchecks';
 import { COVERS, COVER_WORDS, RADIOS, RADIO_WORDS, VANS_TEXT, businessBooks, computerVans, coverBar, coverOf, craftRisk, dropRisk, expelled, hasVans, huntBoost, lateNews, pressPass, radioOf, radioOn, coverOn, dropOn, vansCost, whyNotCover, whyNotRadio, whyNotVans, type Cover, type Radio } from './spycraft';
+import { truceBars } from './parley';
 
 interface MissionRow { caught: number; success?: number; gain?: number; months?: number; cut?: number }
 
@@ -1084,6 +1085,8 @@ function attempt(g: Game, a: Agent): void {
 function theftWar(g: Game, a: Agent, host: string): boolean {
   const H = g.nations[host];
   if (!H?.alive || host === a.nat || atWar(g, host, a.nat) || allied(g, host, a.nat)) return false;
+  // (Peace by asking, parley.ts: a country that stands in a truce with the thief's keeps it, and the news promises no war.)
+  if (truceBars(g, host, a.nat)) return false;
   return draw(g, g.turn, a.id, 'war') < (INTEL.caught.war ?? 0);
 }
 

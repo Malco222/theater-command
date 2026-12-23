@@ -35,6 +35,11 @@
 //     inTheWay), with its strikes and landings cut to their ground (staff.ts asGoes). Everything above reads that
 //     choice: a strike that leaves America out asks no striking fleet and gathers none, and nobody in the way is no
 //     strike. Stops 1 to 3 read history's choice exactly as before.
+//   JAPAN'S WAR PLANS (release 2, roads.ts; a switch, built off). Where that rule reads, at stops 3 to 5 for a Japan
+//     the computer runs, this file's month is not read: the staff weighs several roads each month and raises the
+//     strike's flag itself (ai.ts asks roads.ts first). It reads READY here for each road, the strike south cut to
+//     that road's enemies (`weighed`), and gives the gathering's order by the same hand (`gatherFleet`). With the
+//     switch off, at stops 1 and 2, and for a player's Japan, everything above stands as it was.
 
 import type { Corps, Game, Region } from './types';
 import { PACIFIC, freezeAt, readyRules, type ReadyRules } from './pacific';
@@ -118,7 +123,7 @@ function sailing(g: Game, nat: string, op: Op, named: Corps[]): Corps[] {
 }
 
 /** True where the plan's landing corps stand on their quays, as many as its sealift can carry (the readiness test's 'forces' at or above 'asked'). */
-function armyOnQuays(g: Game, nat: string, op: Op): boolean {
+export function armyOnQuays(g: Game, nat: string, op: Op): boolean {
   const also = meant(op);
   const onQuays = forces(g, nat, op, (id) => atWar(g, nat, id) || also.has(id)).filter((x) => x.quay).length;
   return onQuays >= Math.min(g.nations[nat].sealift, (op.landings ?? []).length);
@@ -129,13 +134,26 @@ export function readiness(g: Game, nat: string): Readiness | null {
   const X = testFor(g, nat), freeze = freezeAt(g);
   if (!X || !freeze) return null;
   const { R, op } = X;
-  const also = meant(op);
-  const foe = (id: string): boolean => atWar(g, nat, id) || also.has(id);
   // The first month, by the staff's character.
   const who = characterOf(g, nat);
   const fought = (a: string, b: string): number => Math.max(g.nations[a]?.lastFight[b] ?? -99, g.nations[b]?.lastFight[a] ?? -99);
   const busy = R.busy.of.some((e) => fought(e, R.busy.with) >= g.turn - RIVALS.effort.busy);
   const first = who === 'opportunist' && busy ? Math.min(R.first[who] ?? R.window[0], R.busy.first) : R.first[who] ?? R.window[0];
+  // (At stops 4 and 5, from the window's last month, its oil running down, the staff no longer waits for the odds:
+  // the fleet fit and the army on its quays are enough. Nothing forces the blow there; see readinessMonth.)
+  const month = g.turn - freeze, pressed = !!stopDef(g).ambitions && month >= R.window[1];
+  return { month, first, ...weighed(g, nat, R, op, pressed) };
+}
+
+/**
+ * The three things READY is, read for a choice as it would go (the strike south whole, or cut to some of its enemies:
+ * roads.ts reads it for each of Japan's war plans): the striking fleet, the landing forces on their quays, and the
+ * test of strength at the beaches that lead to the places the opening is for. `pressed`: the staff no longer waits
+ * for the odds.
+ */
+export function weighed(g: Game, nat: string, R: ReadyRules, op: Op, pressed: boolean): Omit<Readiness, 'month' | 'first'> {
+  const also = meant(op);
+  const foe = (id: string): boolean => atWar(g, nat, id) || also.has(id);
   // 1. The striking fleet. (A choice that orders no strike asks for none.)
   const s = op.strikes?.[0];
   const f = s ? fleetsOf(g, nat).find((x) => x.name === s.fleet) : undefined;
@@ -163,11 +181,18 @@ export function readiness(g: Game, nat: string): Readiness | null {
     besides[place] = K?.rows ?? [];
     strength[place] = !K || K.chance >= ask!;
   }
-  // (At stops 4 and 5, from the window's last month, its oil running down, the staff no longer waits for the odds:
-  // the fleet fit and the army on its quays are enough. Nothing forces the blow there; see readinessMonth.)
-  const month = g.turn - freeze, pressed = !!stopDef(g).ambitions && month >= R.window[1];
   const ready = fleet && onQuays.length >= asked && (pressed || Object.values(strength).every((v) => v !== false));
-  return { month, first, fleet, forces: onQuays.length, asked, strength, waves, beside: besides, ready };
+  return { fleet, forces: onQuays.length, asked, strength, waves, beside: besides, ready };
+}
+
+/**
+ * The gathering's order: the striking fleet to the anchorage its strike is flown from, and held there while the
+ * gathering stands. (Beyond a month's steaming the gathering is a voyage: release 2, the far chart, the ruling of
+ * 15:48Z, 3. Held there so no fleet's standing forward takes it away: navy.ts holdTo.)
+ */
+export function gatherFleet(g: Game, nat: string, R: ReadyRules): void {
+  const f = fleetsOf(g, nat).find((x) => x.name === R.gather.fleet);
+  if (f) { orderedTo(g, f, R.gather, undefined, true); holdTo(g, f); }
 }
 
 /**
@@ -184,12 +209,7 @@ export function readinessMonth(g: Game, nat: string): void {
   // flies none), from the month the plan's landing corps stand on their quays (Units decide audit item 44, the design
   // director's rulings of 16:19Z and 16:30Z, 25 November 2026).
   const byCause = (): boolean => (op.strikes ?? []).some((s) => s.fleet === R.gather.fleet) && armyOnQuays(g, nat, op);
-  if (stopOf(g) <= 2 ? m >= R.gather.after : byCause()) {
-    const f = fleetsOf(g, nat).find((x) => x.name === R.gather.fleet);
-    // (Beyond a month's steaming the gathering is a voyage: release 2, the far chart, the ruling of 15:48Z, 3. Held there
-    // while the gathering stands, so no fleet's standing forward takes it away: navy.ts holdTo.)
-    if (f) { orderedTo(g, f, R.gather, undefined, true); holdTo(g, f); }
-  }
+  if (stopOf(g) <= 2 ? m >= R.gather.after : byCause()) gatherFleet(g, nat, R);
   if (m < R.window[0]) return;
   const now = readiness(g, nat);
   if (!now) return;

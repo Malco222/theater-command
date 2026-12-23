@@ -4,7 +4,7 @@
 // same war the unsaved one would have.
 
 import { Rng } from '../core/rng';
-import { atWar, capitalDistances, computeSupply, createGame, openTheatres, wreckBump } from './game';
+import { atWar, capitalDistances, computeSupply, createGame, openTheatres, sameSources, wreckBump } from './game';
 import { seat } from './commanders';
 import { FIELDS } from './research';
 import { newStories } from './stories';
@@ -117,6 +117,9 @@ export function saveGame(g: Game): string {
     // Scarred ground (release 2): the grand campaign's own; a historical save is written as it always was, and is given
     // its scars back from its reports when loaded.
     scars: g.flags.open === 1 ? g.scars : undefined,
+    // The battle last resolved on each province (the contact rule's fight half): kept whole, only under its switch
+    // 'fromWait', so a save with the switch off is written as it always was.
+    lastBattle: g.flags.fromWait === 1 ? g.lastBattle : undefined,
     captured: g.flags.open === 1 ? g.captured : undefined,
     // Old wrecks (release 2): kept as the scars are, and given back from the reports to a save without them.
     wrecks: g.flags.open === 1 ? g.wrecks : undefined,
@@ -341,6 +344,8 @@ function readSave(text: string, promote: boolean): Game | null {
   if (d.qs && typeof d.qs === 'object') g.qs = d.qs;
   // Scarred ground: as saved, or for a save without it, from the battles its reports still hold.
   if (d.captured && typeof d.captured === 'object') g.captured = d.captured;
+  // The battle last resolved on each province: as saved, never rebuilt from the reports nor seeded from `fought`.
+  if (d.lastBattle && typeof d.lastBattle === 'object') g.lastBattle = d.lastBattle;
   if (d.scars && typeof d.scars === 'object') g.scars = d.scars;
   else
     for (const r of g.reports ?? []) {
@@ -382,7 +387,11 @@ function readSave(text: string, promote: boolean): Game | null {
   for (const k of Object.keys(g.flags)) if (k.startsWith('stores:')) { if (stores.has(k)) g.flags[k] = stores.get(k)!; else delete g.flags[k]; }
   g.corps.forEach((c, i) => { c.supplied = fed[i]; });
   // On a map that has grown since, the saved picture is a region short: it is drawn afresh the first time it is asked for.
-  if (!grown) for (const [k, v] of Object.entries((d.supply ?? {}) as Record<string, string>)) g.supply[k] = Uint8Array.from(v, (ch) => (ch === '2' ? 2 : ch === '1' ? 1 : 0));
+  if (!grown) for (const [k, v] of Object.entries((d.supply ?? {}) as Record<string, string>)) {
+    const pic = Uint8Array.from(v, (ch) => (ch === '2' ? 2 : ch === '1' ? 1 : 0));
+    sameSources(g.supply[k], pic);
+    g.supply[k] = pic;
+  }
   // The railheads are counted from the picture as it stood.
   resetRailheads(g);
   g.supplyDirty = grown || !!d.dirty;

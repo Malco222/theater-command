@@ -939,6 +939,13 @@ namespace
 			Air->TryGetStringField(TEXT("foe"), Out.Air.Foe);
 			Air->TryGetStringField(TEXT("sky"), Out.Air.Sky);
 			Air->TryGetStringField(TEXT("skyBy"), Out.Air.SkyBy);
+			// (City defences: the rules send "lights" only with the switch on.) The searchlights' level and the shelf's row.
+			const TSharedPtr<FJsonObject>* LightsObject = nullptr;
+			if (Air->TryGetObjectField(TEXT("lights"), LightsObject) && LightsObject && (*LightsObject).IsValid())
+			{
+				(*LightsObject)->TryGetNumberField(TEXT("level"), Out.Air.Lights);
+				(*LightsObject)->TryGetStringField(TEXT("shelf"), Out.Air.LightsLine);
+			}
 			const TSharedPtr<FJsonObject>* AddObject = nullptr;
 			if (Air->TryGetObjectField(TEXT("add"), AddObject) && AddObject && (*AddObject).IsValid())
 			{
@@ -1492,6 +1499,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("fleetWhy"), Out.bFleetWhy); // (release 2, fleetwhy.ts)
 	Object->TryGetBoolField(TEXT("rearguard"), Out.bRearguard); // (release 2, rearguard.ts)
 	Object->TryGetBoolField(TEXT("supportTeams"), Out.bSupportTeams); // (release 2, teams.ts)
+	Object->TryGetBoolField(TEXT("fromWait"), Out.bFromWait); // (release 2, arrivalwaits.ts)
 	Object->TryGetBoolField(TEXT("rearBridges"), Out.bRearBridges); // (release 2, rearguard.ts)
 	Object->TryGetBoolField(TEXT("shadow"), Out.bShadowRule); // (release 2, shadow.ts)
 	Object->TryGetBoolField(TEXT("voyageLog"), Out.bVoyageLog); // (release 2, voyage.ts)
@@ -1505,6 +1513,13 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("atomBomb"), Out.bAtomBomb); // (release 2, atom.ts)
 	Object->TryGetBoolField(TEXT("carrierStrike"), Out.bCarrierStrike); // (release 2, harbourstrike.ts)
 	Object->TryGetBoolField(TEXT("roused"), Out.bRoused); // (release 2, roused.ts)
+	Object->TryGetBoolField(TEXT("parley"), Out.bParley); // (release 2, parley.ts)
+	Object->TryGetBoolField(TEXT("takenHeld"), Out.bTakenHeld); // (release 2, takenheld.ts)
+	Object->TryGetBoolField(TEXT("shoreFree"), Out.bShoreFree); // (release 2, pacific.ts)
+	Object->TryGetBoolField(TEXT("berths"), Out.bBerths); // (release 2, berths.ts)
+	Object->TryGetBoolField(TEXT("widerCall"), Out.bWiderCall); // (release 2, wider.ts)
+	Object->TryGetBoolField(TEXT("exile"), Out.bExile); // (release 2, exile.ts)
+	Object->TryGetBoolField(TEXT("roads"), Out.bRoads); // (release 2, roads.ts)
 	Object->TryGetBoolField(TEXT("wingByDate"), Out.bWingByDate); // (release 2, carriers.ts)
 	Object->TryGetBoolField(TEXT("settledTowns"), Out.bSettledTowns); // (release 2, buildings.ts)
 	Object->TryGetBoolField(TEXT("secondYard"), Out.bSecondYard); // (release 2, buildings.ts: Brian 9 December 2026)
@@ -4566,6 +4581,7 @@ FArsenal FCampaignSession::Arsenal(int32 RegionId)
 	Object->TryGetBoolField(TEXT("budget"), Out.bBudget);
 	Object->TryGetNumberField(TEXT("money"), Out.Money);
 	Object->TryGetStringField(TEXT("region"), Out.Region);
+	Object->TryGetStringArrayField(TEXT("notes"), Out.Notes); // absent unless the nation's rifle store binds
 	const TArray<TSharedPtr<FJsonValue>>* Offers = nullptr;
 	if (Object->TryGetArrayField(TEXT("offers"), Offers))
 	{
