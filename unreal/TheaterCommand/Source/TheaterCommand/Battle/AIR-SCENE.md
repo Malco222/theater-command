@@ -3489,7 +3489,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    `AirBattle.cpp` and its one call where a ride is chosen: Unreal-only, not built in the cloud. Asked for by the Mac
    update, 23 December, to see the finer Dauntless's gunner and her stars close up (items 117 and 118).
 124. **Aircraft that look flown** (release 2, 23 December 2026, small hours; the Battle rules card's new row
-   `flyPlaneGrit`, shipped OFF in `Release2Ship.cpp` until Brian's yes and the Mac's eye; -TheaterAirPlaneGrit on for
+   `flyPlaneGrit`, ON in `Release2Ship.cpp` since Brian's yes on his card, 23 December 12:41Z, which the card ties to
+   its looking right on his MacBook Air on Saturday 26 December (shipped OFF until then); -TheaterAirPlaneGrit on for
    a run, -TheaterAirNoPlaneGrit off; `Battle/AirGrit.h/.cpp`, plain C++. Number 123 is the brand-new B-17's torn
    wings, on its own branch). Brian, 23 December: "i want it to ne gritty and realistic", "remember i want it to be
    gritty and dark not pristine unless they are hit". On his Mac the evening before the new B-17 flew dark and
