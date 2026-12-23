@@ -1288,6 +1288,13 @@ namespace AirShow
 		std::vector<Fx> Effects;
 		/** A group's middle as shown now, at its height; false where there is no such group. */
 		bool Middle(int GroupId, Vec& OutAt, double& OutFace) const;
+		/** The key of a group's first aircraft, whose others' run on from it (-1: no such group): only read, for what each
+		 * wears of her own (Battle/AirHullOwn.h). */
+		int FirstKey(int GroupId) const
+		{
+			const auto First = FirstOf.find(GroupId);
+			return First == FirstOf.end() ? -1 : First->second;
+		}
 		/** The groups as shown now (interpolated), for labels and the camera. */
 		const std::map<int, Group>& Groups() const { return Now; }
 		const Checks& Checked() const { return Check; }

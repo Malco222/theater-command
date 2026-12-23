@@ -59,12 +59,18 @@ namespace AirHull
 	/** These groups of her as one mesh in Frame, on her inks (sheet A, sheet B, glass). Null where nothing was laid. */
 	UStaticMesh* MeshOf(UObject* Owner, const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, const TArray<UMaterialInterface*>& Inks);
 
+	/** Paint filled into the engine's own points and triangles, a level each (AirHull.cpp's). */
+	struct FInkFilled;
+
 	/** The paint of one of the battle's shapes of her (her stars and number, a group's colours), laid on her skin on a
 	 * thread of the pool; read it only once Done is ready. */
 	struct FLaying
 	{
 		TFuture<void> Done;
-		AirHullPack::Ink Ink;
+		/** As it lies on her first level, and coarser for the further ones. */
+		AirHullPack::Ink Ink, Far;
+		/** Both as the engine's own points and triangles (FillInk's), ready to be made a mesh; let go once it is. */
+		TSharedPtr<FInkFilled, ESPMode::ThreadSafe> Filled;
 		double Ms = 0.0;
 		/** The mesh of it, once made (kept by the battle), or that there is none to make. */
 		TWeakObjectPtr<UStaticMesh> Mesh;
@@ -79,10 +85,11 @@ namespace AirHull
 	};
 	/** A group's colours, and over them the markings, bottom coat first and each triangle facing its own way, laid on her. */
 	TSharedPtr<FLaying, ESPMode::ThreadSafe> Lay(const FPackRef& Pack, const FFrame& Frame, FPaint&& Earned, FPaint&& Marks);
-	/** What one bomber wears of her own (Battle/AirHullOwn.h), laid on her the same way, over so many coats. */
-	TSharedPtr<FLaying, ESPMode::ThreadSafe> LayOwn(const FPackRef& Pack, const AirHullOwn::Wear& Wear, int32 Under);
+	/** What one bomber wears of her own (Battle/AirHullOwn.h), laid on her the same way, over so many coats, U engine units a metre. */
+	TSharedPtr<FLaying, ESPMode::ThreadSafe> LayOwn(const FPackRef& Pack, const AirHullOwn::Wear& Wear, int32 Under, double U);
 
-	/** That paint as a mesh over her body's, lifted off it a little more at each level and for each coat under it, and measured as her body is, so
-	 * that both change level together. */
-	UStaticMesh* InkMeshOf(UObject* Owner, const AirHullPack::Ink& Ink, const FFrame& Frame, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body);
+	/** That paint filled, lifted off her a little more at each level and for each coat under it: Near on her first level, Far on the rest. On any thread. */
+	TSharedPtr<FInkFilled, ESPMode::ThreadSafe> FillInk(const AirHullPack::Ink& Near, const AirHullPack::Ink& Far, const FFrame& Frame);
+	/** And as a mesh over her body's, measured as her body is, so that both change level together (null: none was laid). On the game's thread. */
+	UStaticMesh* InkMeshOf(UObject* Owner, const FInkFilled* Filled, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body);
 }

@@ -158,6 +158,12 @@ namespace
 
 namespace AirHull
 {
+	struct FInkFilled
+	{
+		TArray<FHullLevel> Of;
+		double U = 100.0;
+	};
+
 	FPackRef Read(FString& Why)
 	{
 		static FPackRef Kept;
@@ -234,11 +240,6 @@ namespace AirHull
 				Each.Rgb[2] = Paint.Colours[I].B;
 				return Each;
 			};
-			AirHullPack::Layer Brush(From->Hull, From->Skin, Filled->Ink);
-			for (int32 T = 0; T + 2 < Coat.Points.Num(); T += 3)
-			{
-				Brush.Lay(Painted(Coat, T), Painted(Coat, T + 1), Painted(Coat, T + 2));
-			}
 			std::vector<AirHullPack::Painted> Corners;
 			Corners.reserve(static_cast<size_t>(Stars.Points.Num()));
 			for (int32 I = 0; I < Stars.Points.Num(); ++I)
@@ -248,41 +249,50 @@ namespace AirHull
 			// (over a group's colours: a tail in them carries her number)
 			const int32 Under = Coat.Points.Num() > 0 ? 1 : 0;
 			const std::vector<uint8_t> Coats = AirHullPack::CoatsUnder(Corners);
-			for (size_t T = 0; T < Coats.size(); ++T)
+			const auto LayAll = [&](AirHullPack::Layer&& Brush)
 			{
-				Brush.LayMark(Corners[T * 3], Corners[T * 3 + 1], Corners[T * 3 + 2], Under + Coats[T]);
-			}
+				for (int32 T = 0; T + 2 < Coat.Points.Num(); T += 3)
+				{
+					Brush.Lay(Painted(Coat, T), Painted(Coat, T + 1), Painted(Coat, T + 2));
+				}
+				for (size_t T = 0; T < Coats.size(); ++T)
+				{
+					Brush.LayMark(Corners[T * 3], Corners[T * 3 + 1], Corners[T * 3 + 2], Under + Coats[T]);
+				}
+			};
+			LayAll(AirHullPack::Layer(From->Hull, From->Skin, Filled->Ink));
+			LayAll(AirHullPack::Layer(From->Hull, From->Skin, Filled->Far, AirHullPack::FarInkBend, AirHullPack::FarInkEdge));
+			Filled->Filled = FillInk(Filled->Ink, Filled->Far, FFrame{ FVector::ZeroVector, Where.U });
 			Filled->Ms = 1000.0 * (FPlatformTime::Seconds() - Began);
 		});
 		return Laying;
 	}
 
-	TSharedPtr<FLaying, ESPMode::ThreadSafe> LayOwn(const FPackRef& Pack, const AirHullOwn::Wear& Wear, int32 Under)
+	TSharedPtr<FLaying, ESPMode::ThreadSafe> LayOwn(const FPackRef& Pack, const AirHullOwn::Wear& Wear, int32 Under, double U)
 	{
 		TSharedPtr<FLaying, ESPMode::ThreadSafe> Laying = MakeShared<FLaying, ESPMode::ThreadSafe>();
-		Laying->Done = Async(EAsyncExecution::ThreadPool, [Filled = Laying, From = Pack, Worn = Wear, Under]()
+		Laying->Done = Async(EAsyncExecution::ThreadPool, [Filled = Laying, From = Pack, Worn = Wear, Under, U]()
 		{
 			const double Began = FPlatformTime::Seconds();
 			AirHullOwn::Lay(From->Hull, From->Skin, Worn, Under, Filled->Ink);
+			AirHullOwn::Lay(From->Hull, From->Skin, Worn, Under, Filled->Far, AirHullPack::FarInkBend, AirHullPack::FarInkEdge);
+			Filled->Filled = FillInk(Filled->Ink, Filled->Far, FFrame{ FVector::ZeroVector, U });
 			Filled->Ms = 1000.0 * (FPlatformTime::Seconds() - Began);
 		});
 		return Laying;
 	}
 
-	UStaticMesh* InkMeshOf(UObject* Owner, const AirHullPack::Ink& Ink, const FFrame& Frame, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body)
+	TSharedPtr<FInkFilled, ESPMode::ThreadSafe> FillInk(const AirHullPack::Ink& Near, const AirHullPack::Ink& Far, const FFrame& Frame)
 	{
-		if (Ink.Triangles() == 0 || !Body)
-		{
-			return nullptr;
-		}
-		TArray<FHullLevel> Filled;
-		Filled.SetNum(Levels);
-		ParallelFor(Levels, [&Filled, &Ink, &Frame](int32 L)
+		TSharedPtr<FInkFilled, ESPMode::ThreadSafe> Filled = MakeShared<FInkFilled, ESPMode::ThreadSafe>();
+		Filled->U = Frame.U;
+		Filled->Of.SetNum(Levels);
+		for (int32 L = 0; L < Levels; ++L)
 		{
 			for (int32 Kind = 0; Kind < Glass; ++Kind)
 			{
-				const AirHullPack::Ink::Laid& From = Ink.Of[Kind];
-				Filled[L].Add(Kind, static_cast<int32>(From.At.size()), From.Corners, [&From, &Frame, L](int32 I, FVector3f& At, FVector3f& Out, FVector3f& Along, float& Side, FVector2f& Uv, FColor& Colour)
+				const AirHullPack::Ink::Laid& From = (L == 0 ? Near : Far).Of[Kind];
+				Filled->Of[L].Add(Kind, static_cast<int32>(From.At.size()), From.Corners, [&From, &Frame, L](int32 I, FVector3f& At, FVector3f& Out, FVector3f& Along, float& Side, FVector2f& Uv, FColor& Colour)
 				{
 					const size_t K = static_cast<size_t>(I);
 					At = FVector3f(Frame.Place(From.At[K] + From.Out[K] * AirHullPack::LiftOf(L, From.Over[K])));
@@ -293,7 +303,12 @@ namespace AirHull
 					Colour = FColor(From.Colour[K * 3], From.Colour[K * 3 + 1], From.Colour[K * 3 + 2], 255);
 				});
 			}
-		});
-		return HullMesh(Owner, TEXT("AirHullInk"), Filled, Inks, Frame.U, Body->GetBounds().GetBox());
+		}
+		return Filled;
+	}
+
+	UStaticMesh* InkMeshOf(UObject* Owner, const FInkFilled* Filled, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body)
+	{
+		return Filled && Body ? HullMesh(Owner, TEXT("AirHullInk"), Filled->Of, Inks, Filled->U, Body->GetBounds().GetBox()) : nullptr;
 	}
 }

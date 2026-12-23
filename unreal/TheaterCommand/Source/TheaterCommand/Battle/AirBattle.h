@@ -706,6 +706,8 @@ private:
 	TMap<FString, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>> HullLayings;
 	/** What each of her wears of her own, by her key, laid the first time she comes near and kept for the battle. */
 	TMap<int32, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>> HullOwns;
+	/** The frame from which the next of them may be made a mesh (0: none has been). */
+	uint64 HullOwnFrom = 0;
 	/** Her two painted sheets again, lighter and darker (AirHullOwn::ToneOf from 1 on, two a tone): each bomber's paint has
 	 * gone its own way. */
 	UPROPERTY()
