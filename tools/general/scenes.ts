@@ -19,7 +19,7 @@
 //   twice there (the 3D game asks once while armies at the front wait without orders).
 //   --from=<save> (with --find or --make) carries a saved war on instead of beginning one, its seat only ending its
 //   months: for a scene that needs a war somebody played (a .gz of the save's text is read too).
-//   --orders='September 1939=3rd Army>Saar;October 1939=3rd Army>Saar' (with --check) gives the player's own attacks,
+//   --orders='September 1939=3rd Army>Saar;October 1939=3rd Army>Saar' (with --check or --make) gives the player's own attacks,
 //   each in its month before the month ends, as the steps `select-unit`, `order-province <place> card` and
 //   `press SEND THEM IN` give them: the army is every corps of his that takes orders in the named corps's province,
 //   the card is the bridge's own (its verdict, how many go in, and the ticket lines matching --card, 'Your habit|Expected'
@@ -75,6 +75,43 @@ const seeds = (s: string): number[] => {
 const months = Number(arg('months', '14'));
 const find = arg('find', ''), make = arg('make', ''), check = arg('check', '');
 
+// The player's own attacks, month by month (--orders), given as the 3D game's steps give them.
+const orders = arg('orders', '').split(';').map((x) => x.trim()).filter(Boolean).map((x) => { const [when, what] = x.split('='); const [army, place] = what.split('>'); return { when: when.trim(), army: army.trim(), place: place.trim() }; });
+const card = new RegExp(arg('card', 'Your habit|Expected'), 'i');
+const pageId = arg('page', '');
+const nameOf = (id: number): string => String(TC.province(id)?.name ?? id);
+const held = new Set<string>();
+const give = (o: { army: string; place: string }): number => {
+  const v = TC.view(), found = TC.find(o.army), to = Number(TC.find(o.place).region);
+  // (`select-unit` takes in hand every corps of the player's that takes orders in that corps's province: the army in
+  // the field, and the town's garrison only where nobody stands in the field. CampaignPlayerController PickUpArmyIn.)
+  const there = (v.corps as { id: number; nat: string; reg: number; canOrder: boolean; town: boolean }[]).filter((c) => c.nat === v.human && c.reg === found.corpsRegion && c.canOrder);
+  const ids = (there.some((c) => !c.town) ? there.filter((c) => !c.town) : there).map((c) => c.id);
+  const named = (v.corps as { id: number; nat: string }[]).find((c) => c.id === found.corps);
+  if (named && named.nat !== v.human) console.log(`    ${o.army}: the name answers to a corps of ${named.nat}, not the player's: the step would not pick it up`);
+  if (found.corps < 0 || to < 0 || !ids.length) { console.log(`    ${o.army} > ${o.place}: NOT FOUND (corps ${found.corps}, province ${to}, ${ids.length} in hand)`); return 0; }
+  const p = TC.previewAttack(ids, to, true);
+  const lines = ((p.lines ?? []) as { label: string; value: string; effect?: string }[]);
+  console.log(`    ${o.army} (${ids.length} corps in hand, in ${nameOf(found.corpsRegion)}) > ${o.place}: the card says '${p.verdict ?? ''}', ${p.chanceWords ?? ''}; ${(p.ids ?? []).length} corps go in at ${p.exact ? Number(p.odds).toFixed(2) : `${Number(p.lo).toFixed(2)} to ${Number(p.hi).toFixed(2)}`} to 1; ${lines.length} ticket lines${p.alone ? `; CANNOT GO: ${p.alone}` : ''}`);
+  let n = 0;
+  for (const l of lines) if (card.test(l.label)) { n++; console.log(`      ${l.label}:  ${l.value}${l.effect ? `  ·  ${l.effect}` : ''}`); }
+  if (p.alone) return n;
+  // (The card opens with the staff's wider pick in hand, every corps the roads will carry, and SEND THEM IN sends those:
+  // CampaignPlayerController OpenFaceOff.)
+  const r = TC.attack((p.pickedIds ?? []).length && (p.ids ?? []).length ? p.ids : ids, to);
+  console.log(`      SEND THEM IN: ${String(r?.note ?? 'REFUSED').slice(0, 520)}`);
+  // (The 3D result card is built from the report and its price, not from the note; a captured general's orders are the
+  // one sentence it is handed beside them.)
+  if (r?.orders) { n++; console.log(`      THE RESULT CARD ADDS: ${String(r.orders)}`); }
+  for (const x of (TC.view().orders ?? []) as { line: string; arrows: { from: number; to: number; kind: string; corps: number }[]; seen: number[] }[]) {
+    if (held.has(x.line)) continue;
+    held.add(x.line); n++;
+    console.log(`      ORDERS HELD: ${x.line}`);
+    console.log(`        the map shows ${x.seen.length} provinces round it (${x.seen.map(nameOf).join(', ')}) and ${x.arrows.length} arrows${x.arrows.length ? `: ${x.arrows.map((a) => `${nameOf(a.from)} > ${nameOf(a.to)} (${a.kind}, ${a.corps} corps)`).join('; ')}` : ''}`);
+  }
+  return n;
+};
+
 if (find) {
   const re = new RegExp(find, 'i');
   for (const asked of from ? [''] : list(arg('human', 'UK'))) for (const seed of from ? [0] : seeds(arg('seeds', '1-4'))) {
@@ -93,7 +130,12 @@ if (find) {
 } else if (make) {
   const human = arg('human', 'UK'), seed = Number(arg('seed', '1')), until = arg('until', '');
   begin(human, seed);
-  for (let k = 0; k < 80 && TC.view().date !== until; k++) TC.endMonth();
+  for (let k = 0; k < 80 && TC.view().date !== until; k++) {
+    const now = String(TC.view().date), mine = orders.filter((o) => o.when === now);
+    if (mine.length) console.log(`  ${now}, the player's attacks:`);
+    for (const o of mine) give(o);
+    TC.endMonth();
+  }
   if (TC.view().date !== until) throw new Error(`${from || `${human} seed ${seed}`}: never reached '${until}' (the game writes a month as 'February 1940')`);
   const text = String(TC.save().text);
   writeFileSync(make, text);
@@ -109,35 +151,6 @@ if (find) {
     const done = where ? TC.act(act, TC.find(where).region) : TC.act(act);
     console.log(`  ${p}: ${done?.ok === false ? 'REFUSED' : 'ok'} ${String(done?.note ?? '').slice(0, 300)}`);
   }
-  // The player's own attacks, month by month (--orders), given as the 3D game's steps give them.
-  const orders = arg('orders', '').split(';').map((x) => x.trim()).filter(Boolean).map((x) => { const [when, what] = x.split('='); const [army, place] = what.split('>'); return { when: when.trim(), army: army.trim(), place: place.trim() }; });
-  const card = new RegExp(arg('card', 'Your habit|Expected'), 'i');
-  const pageId = arg('page', '');
-  const nameOf = (id: number): string => String(TC.province(id)?.name ?? id);
-  const held = new Set<string>();
-  const give = (o: { army: string; place: string }): number => {
-    const v = TC.view(), found = TC.find(o.army), to = Number(TC.find(o.place).region);
-    // (`select-unit` takes in hand every corps of the player's that takes orders in that corps's province.)
-    const ids = (v.corps as { id: number; nat: string; reg: number; canOrder: boolean }[]).filter((c) => c.nat === v.human && c.reg === found.corpsRegion && c.canOrder).map((c) => c.id);
-    const named = (v.corps as { id: number; nat: string }[]).find((c) => c.id === found.corps);
-    if (named && named.nat !== v.human) console.log(`    ${o.army}: the name answers to a corps of ${named.nat}, not the player's: the step would not pick it up`);
-    if (found.corps < 0 || to < 0 || !ids.length) { console.log(`    ${o.army} > ${o.place}: NOT FOUND (corps ${found.corps}, province ${to}, ${ids.length} in hand)`); return 0; }
-    const p = TC.previewAttack(ids, to, true);
-    const lines = ((p.lines ?? []) as { label: string; value: string; effect?: string }[]);
-    console.log(`    ${o.army} (${ids.length} corps in hand, in ${nameOf(found.corpsRegion)}) > ${o.place}: the card says '${p.verdict ?? ''}', ${p.chanceWords ?? ''}; ${(p.ids ?? []).length} corps go in at ${p.exact ? Number(p.odds).toFixed(2) : `${Number(p.lo).toFixed(2)} to ${Number(p.hi).toFixed(2)}`} to 1; ${lines.length} ticket lines${p.alone ? `; CANNOT GO: ${p.alone}` : ''}`);
-    let n = 0;
-    for (const l of lines) if (card.test(l.label)) { n++; console.log(`      ${l.label}:  ${l.value}${l.effect ? `  ·  ${l.effect}` : ''}`); }
-    if (p.alone) return n;
-    const r = TC.attack(ids, to);
-    console.log(`      SEND THEM IN: ${String(r?.note ?? 'REFUSED').slice(0, 260)}`);
-    for (const x of (TC.view().orders ?? []) as { line: string; arrows: { from: number; to: number; kind: string; corps: number }[]; seen: number[] }[]) {
-      if (held.has(x.line)) continue;
-      held.add(x.line); n++;
-      console.log(`      ORDERS HELD: ${x.line}`);
-      console.log(`        the map shows ${x.seen.length} provinces round it (${x.seen.map(nameOf).join(', ')}) and ${x.arrows.length} arrows${x.arrows.length ? `: ${x.arrows.map((a) => `${nameOf(a.from)} > ${nameOf(a.to)} (${a.kind}, ${a.corps} corps)`).join('; ')}` : ''}`);
-    }
-    return n;
-  };
   let hits = 0;
   for (let k = 0; k < months; k++) {
     const ending = String(TC.view().date);

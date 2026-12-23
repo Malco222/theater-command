@@ -1787,6 +1787,7 @@ struct FAttackResult
 	int32 Prisoners = 0;
 	FString Price; // (Version 63) what it cost each side in men, and the share of those sent in, in a sentence
 	FString Paid, PaidSign; // (Version 84) who paid most of it and to what, in a sentence or two, with its sign (or none)
+	FString OrdersWon; // (release 2, the rule "Captured orders") a general's orders were taken in this battle: the rules' sentence, or none
 	float Odds = 0.0f; // the odds as they stood on the day
 	TArray<FTicketLine> Lines; // the Battle Ticket as it was on the day, read in the past
 	TArray<FBattleUnit> Attackers;

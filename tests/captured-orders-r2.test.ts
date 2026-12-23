@@ -241,6 +241,21 @@ describe('Captured orders: the player takes a staff\'s', () => {
     expect(ordersWonLine(g, rep)).toBe('');
   });
 
+  it('the 3D result card is given that sentence: the bridge hands it on with every battle, and the card adds it', () => {
+    // (The card of a fought battle is built from the report, its price and who paid, never from the note: found when
+    // the Mac's picture steps were written. The ribbon that stands for the card on the map reads the same words.)
+    const bridge = readFileSync('unreal/TheaterCommand/Rules/campaign-bridge.ts', 'utf8');
+    const gives = bridge.match(/price: report \? priceLine\(s, report\) : '',[^\n]*/g) ?? [];
+    expect(gives.length).toBe(4);
+    for (const g of gives) expect(g).toContain("orders: report ? ordersWonLine(s, report) : '',");
+    const src = 'unreal/TheaterCommand/Source/TheaterCommand/Campaign/';
+    expect(readFileSync(`${src}CampaignSession.cpp`, 'utf8')).toContain('TryGetStringField(TEXT("orders"), Out.OrdersWon)');
+    const card = readFileSync(`${src}CampaignPlayerController.cpp`, 'utf8');
+    const at = card.indexOf('Cost += TEXT("  ") + Result.OrdersWon;');
+    expect(at).toBeGreaterThan(0);
+    expect(card.indexOf('FaceOff.ResultDetail = FText::FromString(Outcome + TEXT("  ") + Cost);')).toBeGreaterThan(at);
+  });
+
   it('orders older than last month\'s are no orders: he reads the armies and no plan', () => {
     const g = opened();
     const at = germanFrontier(g);
