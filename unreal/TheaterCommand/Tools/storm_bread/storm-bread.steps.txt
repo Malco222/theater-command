@@ -32,7 +32,7 @@ close
 # 009: the room: HUNGRY NEUTRALS, five of them, Spain first: how short of food each goes, what bread costs, whose people
 # it wins and how fast. Those he can't feed stand last and say why
 open-page	bread
-# 010: pressed: "Bread trains go to Spain every month, for ... supplies. The first arrives as this month ends."
+# 010: pressed: "Bread ships go to Spain every month, for ... supplies. The first arrives as this month ends."
 press	SEND BREAD
 # 011
 close
@@ -48,7 +48,7 @@ look-at	Tula middle
 # thrown back." (About 38% to win: an honest try that failed.)
 end-month
 end-month
-# 017: the bread room two months on: Spain is fed, STOP THE TRAINS, and its people think better of the Allies
+# 017: the bread room two months on: Spain is fed, STOP THE BREAD, and its people think better of the Allies
 open-page	bread
 # 018
 close
@@ -62,11 +62,11 @@ open-page	occupied
 press	SEND BREAD
 # 022
 close
-# 023: the bread room with THE LAND YOU OCCUPY: Volhynia first, STOP THE TRAINS
+# 023: the bread room with THE LAND YOU OCCUPY: Volhynia first, STOP THE BREAD
 open-page	bread
 # 024
 close
-# 025: Volhynia's own card: "Stop the bread trains" among its jobs, and the line on the bread it gets
+# 025: Volhynia's own card: "Stop the bread" among its jobs, and the line on the bread it gets
 click-mark	Volhynia
 # 026
 close

@@ -341,6 +341,8 @@ export function theWords(text: string, before = ''): string {
 export function placeName(name: string, start = false): string {
   return PLACES.the.includes(name) ? `${start ? 'The' : 'the'} ${name}` : name;
 }
+/** The word for the people of a province: "Polish" at Lublin. In a colony it is "local": nobody at Manila is American, nor Dutch at Batavia. */
+export const peopleOf = (g: Game, r: Region): string => (r.overseas ? 'local' : g.nations[r.owner]?.adj ?? 'local');
 /**
  * A place's name owning something, as theWords sets it: "the Ruhr's output", "the Midlands' output" (a plural name of
  * the list owns with the apostrophe alone), "Warsaw's output".

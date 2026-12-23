@@ -89,13 +89,15 @@ export const hungerCtx = (): HungerCtx => ({ trade: new Map() });
 
 /** How open a country's ways to the world's food are, 0 to 1: its harbours and its land neighbours. */
 export function waysOpen(g: Game, nat: string, ctx: HungerCtx = hungerCtx()): { open: number; sea: number | null; land: number | null } {
-  const seas = new Set<number>(), beside = new Set<string>();
+  // (A country with no harbour on the map still has its fishing ports, as in trade.ts: Ireland's bread comes by sea.)
+  const ports = new Set<number>(), coasts = new Set<number>(), beside = new Set<string>();
   for (const r of g.regions) {
     if (r.owner !== nat || r.ctrl !== nat || r.overseas) continue;
-    if (r.port) for (const z of r.seas) seas.add(z);
+    for (const z of r.seas) { coasts.add(z); if (r.port) ports.add(z); }
     for (const j of r.nb) { const o = g.regions[j]; if (!o.overseas && o.owner !== nat) beside.add(o.ctrl); }
   }
   beside.delete(nat);
+  const seas = ports.size ? ports : coasts;
   const roads = seas.size ? (ctx.roads ??= roadsIn(g)) : null;
   const sea = roads ? Math.max(...[...seas].map((z) => roads[z])) : null;
   const land = beside.size ? [...beside].reduce((s, id) => s + (g.nations[id]?.atWar.length ? BREAD.through : 1), 0) / beside.size : null;
@@ -146,7 +148,11 @@ export function folkPull(g: Game, nat: string, to: string, ctx?: HungerCtx): num
 
 /** True where the bread can reach a province: by ground its side holds, from its own land, or by a harbour whose sea is not shut to it. */
 export function roadToLand(g: Game, nat: string, r: Region): boolean {
-  if (r.port && r.seas.some((z) => !seaOdds(g, z, nat).shut)) return true;
+  return (r.port && r.seas.some((z) => !seaOdds(g, z, nat).shut)) || groundTo(g, nat, r);
+}
+
+/** True where ground its side holds joins a province to the giver's own land. */
+function groundTo(g: Game, nat: string, r: Region): boolean {
   const seen = new Set([r.id]), next = [r.id];
   while (next.length) {
     const at = g.regions[next.pop()!];
@@ -158,6 +164,9 @@ export function roadToLand(g: Game, nat: string, r: Region): boolean {
   }
   return false;
 }
+
+/** True where a giver's bread goes by ship and not by train, to a province it holds or to a neutral. */
+export const byShip = (g: Game, nat: string, to: number | string): boolean => (typeof to === 'number' ? !groundTo(g, nat, g.regions[to]) : wayTo(g, nat, to).way === 'sea');
 
 /** The supplies a country could send this month and still give its own armies and people all they need at the next reckoning; for one that keeps no stores, what its money buys. */
 export function spare(g: Game, nat: string): number {
@@ -181,7 +190,7 @@ export function whyNotFeedLand(g: Game, nat: string, reg: number): string | null
   const name = placeName(r.name);
   if (r.ctrl !== nat) return `You do not hold ${name}.`;
   if (!occupies(g, nat, r)) return r.owner === nat ? `The people of ${name} are your own.` : `The people of ${name} are an ally's.`;
-  if (landRun(g, r)) return `Your bread trains go to ${name} already.`;
+  if (landRun(g, r)) return `Your bread goes to ${name} already.`;
   if (angerOf(g, r) <= 0 && !squeezed(g, r) && partisansAt(g, nat, r.id) <= 0) return `The people of ${name} are quiet. They need no bread from you.`;
   if (!roadToLand(g, nat, r)) return `${name} is cut off: no train and no ship of yours can reach it.`;
   return null;
@@ -305,7 +314,7 @@ export function breadMonth(g: Game): void {
       if (o && o.by === run.by && o.anger > 0) o.anger = Math.max(0, o.anger - BREAD.calm);
       if (run.calms && angerOf(g, r) <= 0) {
         if (o && o.since === undefined) { delete g.occ![r.id]; if (!Object.keys(g.occ!).length) delete g.occ; }
-        tell(run.by, `The people of ${placeName(r.name)} are quiet again. Your bread trains there have done their work and stop.`, r.id);
+        tell(run.by, `The people of ${placeName(r.name)} are quiet again. Your bread has done its work there and stops.`, r.id);
         end(g, run);
       }
       continue;
@@ -313,8 +322,8 @@ export function breadMonth(g: Game): void {
     const T = g.nations[run.nat!], b = sideOf(g, run.by);
     if (!T || !b || !courtable(T) || ownPath(g, T.id)) {
       if (T) {
-        tell(run.by, T.alive && allied(g, T.id, run.by) ? `${T.name} stands on your side now, and your bread helped. The trains there stop.`
-          : `${!T.alive ? `${T.name} has fallen.` : T.atWar.length ? `${T.name} is at war now.` : `${T.name} is no longer open to being won over.`} Your bread trains there stop.`, T.capital);
+        tell(run.by, T.alive && allied(g, T.id, run.by) ? `${T.name} stands on your side now, and your bread helped. No more is sent.`
+          : `${!T.alive ? `${T.name} has fallen.` : T.atWar.length ? `${T.name} is at war now.` : `${T.name} is no longer open to being won over.`} No more of your bread goes there.`, T.capital);
       }
       end(g, run);
       continue;

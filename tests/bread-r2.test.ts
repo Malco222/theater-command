@@ -2,7 +2,7 @@
 // calm an angry province or win over a hungry neutral"): who is hungry, what it costs, what it does, and when nothing
 // leaves. The same for every country. Behind its own switch.
 import { describe, expect, it } from 'vitest';
-import { BREAD, aiBread, breadBill, breadMonth, feedFolk, feedLand, folkCost, folkPull, folkRun, givingOf, hungerOf, hungryNeutrals, landCost, landRun, runsOf, setBread, spare, stopBread, waysOpen, wayTo, whyNotFeedFolk, whyNotFeedLand } from '../src/campaign/bread';
+import { BREAD, aiBread, breadBill, breadMonth, byShip, feedFolk, feedLand, folkCost, folkPull, folkRun, givingOf, hungerOf, hungryNeutrals, landCost, landRun, runsOf, setBread, spare, stopBread, waysOpen, wayTo, whyNotFeedFolk, whyNotFeedLand } from '../src/campaign/bread';
 import { partisansAt } from '../src/campaign/columns';
 import { DIPLOMACY, court } from '../src/campaign/diplomacy';
 import { createGame } from '../src/campaign/game';
@@ -116,6 +116,17 @@ describe('a hungry neutral', () => {
     expect(hungerOf(h, 'ROM')).toBe(0);
     expect(whyNotFeedFolk(h, 'GER', 'ROM')).toMatch(/enough to eat/);
   });
+  it('with no harbour on the map still has its fishing ports, as in trade: Ireland is fed by sea until the sea is shut', () => {
+    const g = startOpen(createGame(4, null)); setBread(g, true);
+    expect(g.regions.some((r) => r.owner === 'IRL' && r.port)).toBe(false);
+    for (const n of Object.values(g.nations)) n.atWar = [];
+    expect(waysOpen(g, 'IRL').sea).toBe(1);
+    // (Its one neighbour at war lets less through, and the sea makes it good.)
+    g.nations.UK.atWar = ['POR']; g.nations.POR.atWar = ['UK'];
+    expect(waysOpen(g, 'IRL').land).toBeCloseTo(BREAD.through);
+    expect(hungerOf(g, 'IRL')).toBeLessThan(BREAD.needs.IRL * (1 - BREAD.through));
+    expect(byShip(g, 'UK', 'IRL')).toBe(false);
+  });
   it('turns toward the side that feeds it, for what the missing food costs, as far as friendship goes', () => {
     const g = alps(), T = g.nations.SUI;
     T.opinion = 0;
@@ -177,9 +188,9 @@ describe('a hungry neutral', () => {
       expect(folkRun(g, 'GER', 'SUI')).toBeUndefined();
       return g.headlines.map((h) => h.text).join(' ');
     };
-    expect(said((g) => { g.nations.SUI.align = 'axis'; })).toMatch(/Switzerland stands on your side now, and your bread helped\. The trains there stop\./);
-    expect(said((g) => { g.nations.SUI.alive = false; })).toMatch(/Switzerland has fallen\. Your bread trains there stop\./);
-    expect(said((g) => { g.nations.SUI.atWar = ['SOV']; g.nations.SOV.atWar.push('SUI'); })).toMatch(/Switzerland is at war now\. Your bread trains there stop\./);
+    expect(said((g) => { g.nations.SUI.align = 'axis'; })).toMatch(/Switzerland stands on your side now, and your bread helped\. No more is sent\./);
+    expect(said((g) => { g.nations.SUI.alive = false; })).toMatch(/Switzerland has fallen\. No more of your bread goes there\./);
+    expect(said((g) => { g.nations.SUI.atWar = ['SOV']; g.nations.SOV.atWar.push('SUI'); })).toMatch(/Switzerland is at war now\. No more of your bread goes there\./);
   });
 });
 

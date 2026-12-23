@@ -19,7 +19,7 @@ import data from '../../data/campaign/escapelines.json';
 import { Rng, hashString } from '../core/rng';
 import type { Agent, AirFleet, BomberRow, Game, HiddenMen } from './types';
 import { turnToDate } from '../core/ticket';
-import { allied, atWar, headline, placeName } from './game';
+import { allied, atWar, headline, peopleOf, placeName } from './game';
 import { inOrAt } from './towns';
 import { airPool, km, poolIn } from './air';
 import { BUDGET } from './economy';
@@ -81,7 +81,7 @@ export function openLine(g: Game, nat: string, id: number): boolean {
   const a = agentsOf(g, nat).find((x) => x.id === id)!, r = g.regions[a.reg];
   g.nations[nat].pp -= ESCAPE.cost;
   a.line = a.reg;
-  note(g, a, r.id, 'line', `Agent ${a.name} has opened an escape line ${inOrAt(r)}: ${g.nations[r.owner]?.adj ?? 'local'} families hide your airmen shot down near there and pass them on toward home.`, true);
+  note(g, a, r.id, 'line', `Agent ${a.name} has opened an escape line ${inOrAt(r)}: ${peopleOf(g, r)} families hide your airmen shot down near there and pass them on toward home.`, true);
   return true;
 }
 

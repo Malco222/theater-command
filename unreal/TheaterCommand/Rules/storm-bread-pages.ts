@@ -8,7 +8,7 @@
 
 import { bloc, placeName, theName } from '../../../src/campaign/game';
 import {
-  BREAD, breadBill, breadOn, feedFolk, feedLand, folkRun, hungryNeutrals, landCost, landRun, runsOf, setBread, spare, stopBread, whyNotFeedLand, type HungryRow,
+  BREAD, breadBill, breadOn, byShip, feedFolk, feedLand, folkRun, hungryNeutrals, landCost, landRun, runsOf, setBread, spare, stopBread, whyNotFeedLand, type HungryRow,
 } from '../../../src/campaign/bread';
 import { DIPLOMACY } from '../../../src/campaign/diplomacy';
 import { silenceEnds } from '../../../src/campaign/radiosilence';
@@ -147,16 +147,16 @@ function folkRow(s: Game, x: HungryRow, up: boolean): PageRow {
   const lines = [
     `Without the food it buys abroad it goes ${Math.round(x.hunger * 100)}% short. ${feeling(s, x.nat)}`,
     x.run
-      ? x.run.why === 'short' ? 'Your trains stood still last month: your own armies needed the supplies.'
-        : x.run.why === 'way' ? 'Your trains stood still last month: no way was open.'
+      ? x.run.why === 'short' ? 'None of your bread left last month: your own armies needed the supplies.'
+        : x.run.why === 'way' ? 'None of your bread arrived last month: no way was open.'
           : `You feed it for ${bill(s, x.cost)} a month${runs > 0 ? `, ${runs === 1 ? 'since last month' : `for ${runs} months now`}` : ''}.${sunk}`
-      : x.why && x.way === 'none' ? '' : `Bread costs ${bill(s, x.cost)} a month, by ${x.way === 'sea' ? 'sea' : 'rail'}, and wins its people over by about ${tenth(x.pull)} points a month.${sunk}`,
+      : x.why && x.way === 'none' ? '' : `Bread costs ${bill(s, x.cost)} a month, by ${x.way === 'sea' ? 'sea' : 'land'}, and wins its people over by about ${tenth(x.pull)} points a month.${sunk}`,
     others.length ? `${cap(listed(others))} ${others.length > 1 ? 'feed' : 'feeds'} it too.` : '',
   ];
   return {
     nat: x.nat, title: `${T.name.toUpperCase()}  \u00B7  ${HUNGER(x.hunger)}`, lines: lines.filter(Boolean), meter: Math.min(1, x.hunger),
     tones: [x.hunger >= 0.4 ? 'red' : x.hunger >= 0.2 ? 'amber' : '', x.run?.why ? 'amber' : x.run ? 'green' : ''],
-    buttons: [x.run ? { label: 'STOP THE TRAINS', act: `bread:stop:folk:${x.nat}`, ok: up, tip: up ? 'What the bread won fades slowly by itself.' : NOT_UP }
+    buttons: [x.run ? { label: 'STOP THE BREAD', act: `bread:stop:folk:${x.nat}`, ok: up, tip: up ? 'What the bread won fades slowly by itself.' : NOT_UP }
       : { label: 'SEND BREAD', act: `bread:folk:${x.nat}`, ok: up && !x.why, tip: !up ? NOT_UP : x.why ?? `${bill(s, x.cost)} a month until you stop it. Your own armies come first.` },
     ...(T.capital >= 0 ? [see(T.capital)] : [])],
   };
@@ -166,10 +166,10 @@ function landRow(s: Game, r: Region, up: boolean): PageRow {
   const run = landRun(s, r), x = occupiedRow(s, r), why = run ? null : whyNotFeedLand(s, s.human!, r.id);
   return {
     nat: r.owner, title: `${placeName(r.name).toUpperCase()}  \u00B7  ${x.word}`, meter: x.anger / 100,
-    lines: [run ? run.why === 'short' ? 'Your trains stood still last month: your own armies needed the supplies.' : run.why === 'way' ? 'Your trains stood still last month: no way was open.' : `You feed it for ${bill(s, landCost(s, r))} a month. ${x.anger > 0 ? 'The anger dies down faster, and fewer' : 'Fewer of its people'} join the partisans.`
+    lines: [run ? run.why === 'short' ? 'None of your bread left last month: your own armies needed the supplies.' : run.why === 'way' ? 'None of your bread arrived last month: no way was open.' : `You feed it for ${bill(s, landCost(s, r))} a month. ${x.anger > 0 ? 'The anger dies down faster, and fewer' : 'Fewer of its people'} join the partisans.`
       : `Bread costs ${bill(s, landCost(s, r))} a month.${squeezed(s, r) ? ' You are taking more from it now: bread ends that.' : x.anger <= 0 ? ' Its people are quiet: it would only thin out the partisans on its roads.' : ''}`],
     tones: [run?.why ? 'amber' : run ? 'green' : ''],
-    buttons: [run ? { label: 'STOP THE TRAINS', act: `bread:stop:land:${r.id}`, ok: up, tip: up ? 'The anger dies down slowly by itself, as it did.' : NOT_UP }
+    buttons: [run ? { label: 'STOP THE BREAD', act: `bread:stop:land:${r.id}`, ok: up, tip: up ? 'The anger dies down slowly by itself, as it did.' : NOT_UP }
       : { label: 'SEND BREAD', act: `bread:land:${r.id}`, ok: up && !why, tip: !up ? NOT_UP : why ?? 'Every month until its people are quiet, or until you stop it.' }, see(r.id)],
   };
 }
@@ -202,30 +202,30 @@ export function breadPage(s: Game, up: boolean): RoomPage | null {
   return {
     id: 'bread', title: 'BREAD TRAINS',
     headline: runs.length ? `You send bread to ${listed(runs.map((b) => (b.nat ? theName(s.nations[b.nat]) : placeName(s.regions[b.reg!].name))))}` : folk.length ? `${folk.length === 1 ? 'One neutral country goes' : `${folk.length} neutral countries go`} hungry` : 'No bread trains of yours run',
-    note: `${runs.length ? `The trains cost ${bill(s, cost)} a month. ` : ''}${sup ? `Your depots hold ${bill(s, sup.stock)} and ${gain >= 0 ? 'gain' : 'lose'} ${tenth(Math.abs(gain))} a month${runs.length ? ', bread counted' : ''}. ` : ''}Your own armies always eat first.`,
+    note: `${runs.length ? `The bread costs ${bill(s, cost)} a month. ` : ''}${sup ? `Your depots hold ${bill(s, sup.stock)} and ${gain >= 0 ? 'gain' : 'lose'} ${tenth(Math.abs(gain))} a month${runs.length ? ', bread counted' : ''}. ` : ''}Your own armies always eat first.`,
     top: [], sections,
   };
 }
 
 // ---- The buttons in the other rooms and on a province's own card -------------------------------------------------------------
 
-/** SEND BREAD or STOP THE TRAINS on a province's row in THE OCCUPIED LAND; none where its people are quiet. */
+/** SEND BREAD or STOP THE BREAD on a province's row in THE OCCUPIED LAND; none where its people are quiet. */
 export function breadButton(s: Game, reg: number, up: boolean): PageButton[] {
   if (!s.human || !breadOn(s)) return [];
   const r = s.regions[reg];
-  if (landRun(s, r)) return [{ label: 'STOP THE TRAINS', act: `bread:stop:land:${reg}`, ok: up, tip: up ? 'The anger dies down slowly by itself, as it did.' : NOT_UP }];
+  if (landRun(s, r)) return [{ label: 'STOP THE BREAD', act: `bread:stop:land:${reg}`, ok: up, tip: up ? 'The anger dies down slowly by itself, as it did.' : NOT_UP }];
   const why = whyNotFeedLand(s, s.human, reg);
   return why ? [] : [{ label: 'SEND BREAD', act: `bread:land:${reg}`, ok: up, tip: up ? `${bill(s, landCost(s, r))} a month from your own depots. The anger dies down faster.${squeezed(s, r) ? ' It ends the taking.' : ''}` : NOT_UP }];
 }
 /** What a fed province's row says of it, or ''. */
-export const breadSaid = (s: Game, reg: number): string => { const run = breadOn(s) ? landRun(s, s.regions[reg]) : undefined; return !run ? '' : run.why ? 'Your bread trains stood still last month.' : `Your bread trains feed it, for ${bill(s, landCost(s, s.regions[reg]))} a month.`; };
+export const breadSaid = (s: Game, reg: number): string => { const run = breadOn(s) ? landRun(s, s.regions[reg]) : undefined; return !run ? '' : run.why ? 'None of your bread got there last month.' : `Your bread feeds it, for ${bill(s, landCost(s, s.regions[reg]))} a month.`; };
 
 /** The orders on a province's own card: bread for its angry people, and the order to wait for a storm taken back. */
 export function stormBreadJobs(s: Game, r: Region, up: boolean): Job[] {
   const out: Job[] = [], nat = s.human;
   if (!nat) return out;
   if (breadOn(s) && r.ctrl === nat) {
-    if (landRun(s, r)) out.push({ key: 'nobread', label: 'Stop the bread trains', detail: `They cost ${bill(s, landCost(s, r))} a month.`, ok: up, why: up ? '' : NOT_UP });
+    if (landRun(s, r)) out.push({ key: 'nobread', label: 'Stop the bread', detail: `It costs ${bill(s, landCost(s, r))} a month.`, ok: up, why: up ? '' : NOT_UP });
     else if (whyNotFeedLand(s, nat, r.id) === null) out.push({ key: 'bread', label: `Send bread \u00B7 ${bill(s, landCost(s, r))} a month`, detail: `From your own depots, after your armies have eaten. The anger here dies down faster, and fewer join the partisans.${squeezed(s, r) ? ' You stop taking more from it.' : ''}`, ok: up, why: up ? '' : NOT_UP });
   }
   if (stormWaitOn(s) && waitsOf(s, nat).some((w) => w.from === r.id && waitingCorps(s, w).length)) out.push({ key: 'nowait', label: 'Stop waiting for a storm', detail: 'The army comes out of hiding and waits for your orders again.', ok: up, why: up ? '' : NOT_UP });
@@ -264,13 +264,13 @@ export function stormBreadAct(s: Game, part: string[], up: boolean): { ok: boole
     const place = land ? placeName(s.regions[reg].name) : theName(s.nations[which]);
     if (part[1] === 'stop') {
       const why = stopBread(s, nat, land ? reg : which);
-      return { ok: why === null, note: why ?? `Your bread trains to ${place} stop.` };
+      return { ok: why === null, note: why ?? `Your bread for ${place} stops.` };
     }
     if (part[1] !== 'land' && part[1] !== 'folk') return null;
     const why = land ? feedLand(s, nat, reg) : feedFolk(s, nat, which);
     if (why) return { ok: false, note: why };
     const cost = land ? landCost(s, s.regions[reg]) : hungryNeutrals(s, nat).find((x) => x.nat === which)?.cost ?? 0;
-    return { ok: true, note: `Bread trains go to ${place} every month, for ${bill(s, cost)}. The first arrives as this month ends.${cost > spare(s, nat) ? ' You cannot spare that much now: they stand still until you can.' : ''}` };
+    return { ok: true, note: `Bread ${byShip(s, nat, land ? reg : which) ? 'ships' : 'trains'} go to ${place} every month, for ${bill(s, cost)}. The first arrives as this month ends.${cost > spare(s, nat) ? ' You cannot spare that much now: none leaves until you can.' : ''}` };
   }
   return null;
 }
