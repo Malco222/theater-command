@@ -132,6 +132,8 @@ namespace LandHulk
 		 * PatchMeshRings rings, fine enough to carry a ragged edge and the fuel's crisp one (round 2's four and 20 made
 		 * 4,400 triangles a patch). */
 		constexpr int PatchSub = 3, PatchMeshRings = 16;
+		/** The field's lightness (0 to 255) from which her patch darkens with it, and where it is as dark as it goes (Patch). */
+		constexpr double DarkFieldFrom = 102.0, DarkFieldFull = 86.0;
 		/** A point of the mesh, metres along her and to her right: ring Ri, spoke S, Reach the outline's spokes' reaches. */
 		void PatchMeshAt(const Hulk& H, int Ri, int S, const double (&Reach)[PatchSpokes], double& OutAlong, double& OutAcross)
 		{
@@ -3913,6 +3915,27 @@ namespace LandHulk
 		{
 			Reach[S] = SpokeReach(H, S);
 		}
+		// How dark the field lies round her (1: dark earth or trodden ground, 0: grass as light as the patch's tones were
+		// made on; from eight points of the patch's own edge). What burnt there is darker too: on dark ground the same ash
+		// stood out pale and the rim ran round her like a glowing line.
+		double DarkField = 0.0;
+		if (Colour)
+		{
+			double Light = 0.0;
+			for (int I = 0; I < 8; ++I)
+			{
+				double A = 0.0, B = 0.0;
+				PatchMeshAt(H, RingCount - 1, I * Spokes / 8, Reach, A, B);
+				const Rgb8 C = Colour(H.X + Fx * A + Rx * B, H.Y + Fy * A + Ry * B);
+				Light += (0.2126 * C.R + 0.7152 * C.G + 0.0722 * C.B) / 8.0;
+			}
+			DarkField = Smooth(DarkFieldFrom, DarkFieldFull, Light);
+		}
+		const auto OnDark = [DarkField](const Tone& T, double Least)
+		{
+			const double By = 1.0 + (Least - 1.0) * DarkField;
+			return Tone(T.R * By, T.G * By, T.B * By);
+		};
 		const uint64_t Seed = H.Seed;
 		std::vector<uint32_t> Index(static_cast<size_t>(Spokes * RingCount));
 		for (int Ri = 0; Ri < RingCount; ++Ri)
@@ -3949,7 +3972,7 @@ namespace LandHulk
 				// puffs of smoke); the burnt grass inside the rim a dark brown (some 65,53,36), not black; her fuel's stain a
 				// cool near-black, oily, a little green-blue (some 22,23,23).
 				const double Ash = Core * Smooth(-0.3, 0.4, Along + 0.7 * (Noise3(X * 0.9, Y * 0.9, 1.3, Seed ^ 0x5A4ull) - 0.5));
-				const Tone AshTone = Mixed(Tone(58, 58, 56), Tone(102, 100, 96), 0.65 * Smooth(0.45, 0.8, Noise3(X * 1.5, Y * 1.5, 2.1, Seed ^ 0x5A5ull)));
+				const Tone AshTone = OnDark(Mixed(Tone(58, 58, 56), Tone(102, 100, 96), 0.65 * Smooth(0.45, 0.8, Noise3(X * 1.5, Y * 1.5, 2.1, Seed ^ 0x5A5ull))), 0.74);
 				// (her fuel's stain: soaked in beside her, a pool with a crisp lobed edge, not a soft blot: a soft dark blot
 				// beside her reads as her shadow)
 				const double Fa = (A - FuelA) * Ct + (B - FuelB) * St, Fb = -(A - FuelA) * St + (B - FuelB) * Ct;
@@ -3960,7 +3983,7 @@ namespace LandHulk
 				Tone C = Own;
 				const double RimBy = 0.9 * Rim * Fresh, CoreBy = (Core - Ash) * Fresh, AshBy = Ash * Fresh, FuelBy = 0.96 * Fuel * FuelLeft;
 				// (the rim's grass browned and yellowed outward, burnt darker inward)
-				C = Mixed(C, Mixed(Tone(112, 92, 56), Tone(88, 68, 44), Smooth(-0.04, -RimW, U)), RimBy);
+				C = Mixed(C, OnDark(Mixed(Tone(112, 92, 56), Tone(88, 68, 44), Smooth(-0.04, -RimW, U)), 0.8), RimBy);
 				C = Mixed(C, Tone(74, 60, 40), CoreBy);
 				C = Mixed(C, AshTone, AshBy);
 				C = Mixed(C, FuelTone, FuelBy);
@@ -3968,7 +3991,7 @@ namespace LandHulk
 				const double N = Noise3(X * 0.6, Y * 0.6, 1.5, H.Seed ^ 0xF6ull);
 				const double In = 1.0 - Smooth(0.5, 1.0, Ring + 0.16 * (N - 0.5));
 				const double BrownBy = 0.55 * Brown * std::max(In, Core + Rim);
-				C = Mixed(C, Tone(84, 66, 46), BrownBy);
+				C = Mixed(C, OnDark(Tone(84, 66, 46), 0.88), BrownBy);
 				const double Halo = Smooth(0.25, 0.6, Ring) * (1.0 - Smooth(0.85, 1.0, Ring));
 				const double LushBy = Lush * (0.35 + 0.4 * Halo) * In;
 				C = Mixed(C, Tone(Own.R * 0.72, Own.G * 0.86, Own.B * 0.6), LushBy);
