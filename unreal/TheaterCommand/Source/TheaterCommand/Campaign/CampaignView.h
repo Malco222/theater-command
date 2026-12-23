@@ -105,6 +105,14 @@ struct FPatrolPlace
 	FString Tip;
 };
 
+/** (Release 2, radiosilence.ts 'Radio silence') An army of the player's own near the enemy's ground: the order to go off the air, or back on, in the rules' words. */
+struct FQuietPlace
+{
+	bool bCan = false;
+	bool bQuiet = false; // it, or part of it, is off the air
+	FString Label, Action, Tip;
+};
+
 struct FViewCorps
 {
 	int32 Id = INDEX_NONE;
@@ -1642,6 +1650,11 @@ struct FCampaignView
 	// neutral newspapers. Each its own switch on the options page, any month; and the enemy armies a patrol could go to.
 	bool bSpyPrisoners = false, bSpyPatrols = false, bSpyPapers = false;
 	TMap<int32, FPatrolPlace> PatrolAt;
+	// (Release 2, radiosilence.ts and escapelines.ts; Brian 23 December 2026 "keep going") An army off the air that the enemy
+	// loses track of, and airmen shot down hidden by an agent's escape line. Each its own switch on the options page, any
+	// month; and the armies of his own that could go quiet, or are.
+	bool bRadioSilence = false, bEscapeLines = false;
+	TMap<int32, FQuietPlace> QuietAt;
 	/** (Release 2, staffcards.ts) 'The enemy prepares': computer staffs use the unit cards' orders for their own countries. */
 	bool bStaffPrepares = false;
 	/** (Release 2, spystaff.ts) 'The enemy's spies serve his general': a staff's main effort gets an agent behind its sector and the watchers on it. */

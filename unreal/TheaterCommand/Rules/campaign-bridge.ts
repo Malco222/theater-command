@@ -119,6 +119,8 @@ import { capturedHelp, capturedOn, ordersView, ordersWonLine, setCaptured } from
 import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../src/campaign/foreseen';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
 import { setStaffSpies, staffSpiesOn } from '../../../src/campaign/spystaff';
+import { quietList, quietPlacesAt, quietView, endSilence, hush, setSilenceRule, silenceOn, silenceText, whyNotHush } from '../../../src/campaign/radiosilence';
+import { closeLine, escapeOn, escapeView, lineCost, lineOpen, lineText, openLine, setEscapeRule, whyNotLine } from '../../../src/campaign/escapelines';
 import { armPartisans, armsCost, armsOn, buildDummy, dummyCost, dummyOn, opsView, setArmsRule, setDummyRule, setSwapRule, swapAgent, swapOn, whyNotArm, whyNotDummy, whyNotSwap } from '../../../src/campaign/spyops';
 import { SPYCRAFT, buildVans, coverOn, dropAgent, dropCost, dropOn, dropRiskPct, radioOn, setCoverRule, setDropRule, setRadio, setRadioRule, takeCover, vansCost, whyNotCover, whyNotDrop, whyNotRadio, whyNotVans, type Cover, type Radio } from '../../../src/campaign/spycraft';
 import { secretWarOn, secretWarSettable } from '../../../src/campaign/secretwar';
@@ -1315,6 +1317,10 @@ function drawView(step = false) {
     // for the look at an enemy army beside his front, whether a patrol can go there and what it would cost.
     spyPrisoners: prisonersOn(s), spyPatrols: patrolsOn(s), spyPapers: papersOn(s),
     patrolAt: panel(() => patrolPlaces(s)) ?? [],
+    // (Release 2, radiosilence.ts and escapelines.ts; Brian 23 December 2026 "keep going") their Options switches, and for
+    // the card of an army of his own the order to go off the air, or back on.
+    radioSilence: silenceOn(s), escapeLines: escapeOn(s),
+    quietAt: panel(() => quietPlacesAt(s, humanUp(s) && !onEve(s))) ?? [],
     // (Release 2, staffcards.ts; Brian 15 December 2026 "do all 3": the computer opponent plans like a general) its Options switch.
     staffPrepares: staffCardsOn(s),
     // (Release 2, spystaff.ts; the same ask, piece 2: the enemy's spies serve his general) its Options switch.
@@ -6427,6 +6433,12 @@ function spiesPage(s: Game, region: number): Page | null {
       const whyArm = whyNotArm(s, s.human, a.id);
       if (whyArm === null || !/occupied ground/.test(whyArm)) buttons.push({ label: `ARM THE PARTISANS  \u00B7  ${armsCost().toLocaleString('en-US')}`, act: `spy:arms:${a.id}`, ok: up && whyArm === null, tip: whyArm ?? (ops.arms?.text ?? '') });
     }
+    // (Release 2, escapelines.ts) An escape line, for an agent at work in occupied ground.
+    if (escapeOn(s) && s.human && a.atWork && a.abroad) {
+      const me = s.intel.agents.find((x) => x.id === a.id), runs = !!me && lineOpen(s, me), whyLine = runs ? null : whyNotLine(s, s.human, a.id);
+      if (runs) buttons.push({ label: 'CLOSE THE ESCAPE LINE', act: `spy:line:${a.id}`, ok: up, tip: 'Nobody new is hidden and nothing more is paid. The men already on their way still come home.' });
+      else if (whyLine === null || !/occupied ground/.test(whyLine)) buttons.push({ label: `OPEN AN ESCAPE LINE  \u00B7  ${lineCost()} A MONTH`, act: `spy:line:${a.id}`, ok: up && whyLine === null, tip: whyLine ?? lineText(me) });
+    }
     buttons.push({ label: 'RETIRE', act: `spy:retire:${a.id}`, ok: up, tip: 'The agent leaves the service, which frees a place in it.', danger: true });
     // (The UI director, 22 November: "Berlin, in Germany: watching and reporting."; an agent at home cannot be caught,
     // so that line is only for one abroad.)
@@ -6465,7 +6477,23 @@ function spiesPage(s: Game, region: number): Page | null {
   // (Release 2, spyops.ts) The dummy armies standing, the partisans armed, the prisoners both ways. (The Mac's pictures,
   // 9 December 2026: a section with rows stands above YOUR AGENTS, where it is seen without scrolling past every agent;
   // one with only its words stays below.)
+  // (Release 2, radiosilence.ts, escapelines.ts) His quiet armies, and the airmen his agents hide, where their switches are on.
+  const hushHere = here && silenceOn(s) ? quietView(s, region) : null, hushed = quietList(s), lines = escapeView(s);
+  const tally = (n: [number, number]): string => [n[0] ? `${n[0] === 1 ? 'one bomber crew' : `${inWords(n[0])} bomber crews`}` : '', n[1] ? `${n[1] === 1 ? 'one fighter pilot' : `${inWords(n[1])} fighter pilots`}` : ''].filter(Boolean).join(' and ');
   const opsSections: { heading: string; text: string; rows: PageRow[] }[] = [
+      ...(silenceOn(s) ? [{ heading: 'RADIO SILENCE', text: silenceText(), rows: hushed.map((q) => ({
+        nat: s.human ?? '', title: `Quiet army ${inOrAt(s.regions[q.reg])}`, lines: [q.text],
+        buttons: [{ label: 'BACK ON THE AIR', act: `silence:speak:${q.id}`, ok: up, tip: quietView(s, q.reg)?.tip ?? '' }],
+      })) }] : []),
+      ...(lines ? [{
+        heading: 'ESCAPE LINES',
+        text: `${lines.lines.length ? '' : `An agent at work in occupied ground can open one, from its own row below. ${lines.text} `}${tally(lines.home) ? `Home so far: ${tally(lines.home)}.` : ''}${tally(lines.taken) ? `${tally(lines.home) ? ' ' : ''}Never came home: ${tally(lines.taken)}.` : ''}`.trim(),
+        rows: lines.lines.map((l) => ({
+          nat: s.regions[l.reg].owner, title: l.open ? `Agent ${l.name}'s escape line ${inOrAt(s.regions[l.reg])}` : `Still on their way from ${placeName(l.place)}`,
+          lines: [...(l.open ? [`${lines.cost} a month. It adds ${pct(l.risk)} to the chance that the agent is caught this month.`] : []), ...(l.hidden.length ? l.hidden.slice(0, 6).map((h) => `${h.text}. Home in ${h.due}.`) : ['Nobody is hidden there now.']), ...(l.hidden.length > 6 ? [`And ${inWords(l.hidden.length - 6)} more.`] : [])],
+          buttons: l.open ? [{ label: 'CLOSE THE ESCAPE LINE', act: `spy:line:${l.agent}`, ok: up, tip: 'Nobody new is hidden and nothing more is paid. The men already on their way still come home.' }] : [],
+        })),
+      }] : []),
       ...(ops.dummy ? [{ heading: 'DUMMY ARMIES', text: ops.dummy.text, rows: ops.dummy.list.map((d) => ({ nat: s.human ?? '', title: `Dummy army ${inOrAt(s.regions[d.reg])}`, lines: [`${d.left === 1 ? 'Packed away at the end of this month.' : `Stands ${monthAndMore(d.left)}.`} ${d.text}`], buttons: [] })) }] : []),
       ...(ops.arms && ops.arms.list.length ? [{ heading: 'ARMED PARTISANS', text: ops.arms.text, rows: ops.arms.list.map((x) => ({ nat: s.regions[x.reg].owner, title: `Partisans ${inOrAt(s.regions[x.reg])}`, lines: [`Armed for ${monthAndMore(x.left)}. ${x.burned > 0 ? `Last month the partisans there and beside it burned ${x.burned.toLocaleString('en-US')} enemy lorries.` : 'No enemy column has been caught there yet.'}`], buttons: [] })) }] : []),
       ...(ops.swap && (ops.swap.held.length || ops.swap.cells.length) ? [{
@@ -6491,6 +6519,8 @@ function spiesPage(s: Game, region: number): Page | null {
       ...(liesOn(s) ? [{ label: 'INTELLIGENCE REPORT', act: 'open:spyreport', ok: true, tip: 'What your agents found this month, graded by how far the service trusts each source: some of it may be false.' }] : []),
       // (Release 2, spyops.ts: dummy armies) On the province picked on the map.
       ...(ops.dummy ? [{ label: here ? `DUMMY ARMY ${inOrAt(here).toUpperCase()}  \u00B7  ${ops.dummy.cost.toLocaleString('en-US')}` : `SET OUT A DUMMY ARMY  \u00B7  ${ops.dummy.cost.toLocaleString('en-US')}`, act: 'spy:dummy', ok: up && !!here && ops.dummy.why === null, tip: here ? ops.dummy.why ?? ops.dummy.text : `Click a province of yours on the front, then open the secret service again. ${ops.dummy.text}` }] : []),
+      // (Release 2, radiosilence.ts) For the army of his in the province picked on the map; the army's own card has it too.
+      ...(hushHere && hushHere.corps && hushHere.quiet < hushHere.corps ? [{ label: `RADIO SILENCE ${inOrAt(here!).toUpperCase()}`, act: `silence:hush:${region}`, ok: up && hushHere.why === null, tip: hushHere.tip }] : []),
       { label: room.fog ? 'LIFT THE FOG OF WAR' : 'LAY THE FOG OF WAR AGAIN', act: room.fog ? 'fog:off' : 'fog:on', ok: true, tip: room.fog ? 'Show every army on the map, as before spies were in the game. Agents and sabotage go on either way.' : 'Hide again what your armies and agents cannot see.' },
     ],
     sections: [
@@ -10582,6 +10612,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
         : (papersOn(s) ? `Neutral newspapers are on: the Stockholm and Lisbon papers can be read in the intelligence report, for a little money each month.${lone ? ' They work only while False reports is switched on too.' : ''}` : 'Neutral newspapers are off: nobody reads them, nothing is paid, and their stories leave your map.');
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'silencerule' || part[0] === 'escaperule') {
+    // (Release 2, radiosilence.ts and escapelines.ts; Brian 23 December 2026 "keep going") Each in any month.
+    const on = part[1] === 'on';
+    ok = part[0] === 'silencerule' ? setSilenceRule(s, on) : setEscapeRule(s, on);
+    note = part[0] === 'silencerule'
+      ? (silenceOn(s) ? `Radio silence is on: pick up an army of yours near the enemy and press RADIO SILENCE, and the enemy loses track of it.${staffFogOn(s) ? '' : ' It works only while The enemy under your fog is switched on too.'}` : 'Radio silence is off: every army of yours is on the air again.')
+      : (escapeOn(s) ? `Escape lines are on: in the secret service, an agent at work in occupied ground can hide your airmen shot down nearby and send them home, for ${lineCost()} a month.` : 'Escape lines are off: the lines close, and the men already on their way still come home.');
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'dummyrule' || part[0] === 'armsrule' || part[0] === 'swaprule') {
     // (Release 2, spyops.ts; Brian 9 December 2026: yes to Dummy armies, Arm the resistance, Prisoner swaps) Each in any month.
     const on = part[1] === 'on';
@@ -10732,6 +10771,29 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const why = s.human ? whyNotDummy(s, s.human, region) : 'There is nobody at the table.';
     ok = why === null && !!buildDummy(s, s.human!, region);
     note = ok ? `A dummy army stands ${s.regions[region] ? inOrAt(s.regions[region]) : 'there'} now.` : why ?? 'No dummy army can be set out there.';
+  }
+  else if (part[0] === 'silence' && part[1] === 'hush') {
+    // (Release 2, radiosilence.ts: 'silence:hush:<province>', the army there goes off the air.)
+    const at = Number(part[2]), why = whyNotHush(s, at), q = why === null ? hush(s, at) : null;
+    ok = !!q;
+    note = q ? `Your army ${inOrAt(s.regions[at])} is off the air: ${q.corps.length === 1 ? 'one corps' : `${inWords(q.corps.length)} corps`}, until ${turnToDate(q.until).label} or its first attack.` : why ?? 'That army cannot go quiet now.';
+  }
+  else if (part[0] === 'silence' && part[1] === 'speak') {
+    // (Release 2, radiosilence.ts: 'silence:speak:<id>', a quiet army back on the air.)
+    ok = endSilence(s, Number(part[2]));
+    note = ok ? 'That army is back on the air, and on the enemy\'s map.' : 'That army is on the air already.';
+  }
+  else if (part[0] === 'spy' && part[1] === 'line') {
+    // (Release 2, escapelines.ts: 'spy:line:<id>', the agent's escape line opened, or closed where one runs.)
+    const id = Number(part[2]), me = s.intel.agents.find((x) => x.id === id && x.nat === s.human);
+    if (me && lineOpen(s, me)) {
+      ok = closeLine(s, s.human!, id);
+      note = `Agent ${me.name}'s escape line is closed. The men already on their way still come home.`;
+    } else {
+      const why = s.human ? whyNotLine(s, s.human, id) : 'There is nobody at the table.';
+      ok = why === null && openLine(s, s.human!, id);
+      note = ok ? `Agent ${me!.name} has opened an escape line ${inOrAt(s.regions[me!.reg])}: your airmen shot down near there have friends to knock for.` : why ?? 'No escape line can be opened now.';
+    }
   }
   else if (part[0] === 'spy' && part[1] === 'arms') {
     // (Release 2, spyops.ts: 'spy:arms:<id>', rifles for the partisans where the agent stands.)
@@ -11978,6 +12040,10 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   prisonersrule: (s) => setPrisonersRule(s, true),
   patrolsrule: (s) => setPatrolsRule(s, true),
   papersrule: (s) => setPapersRule(s, true),
+  // (Release 2, radiosilence.ts and escapelines.ts: Brian's "keep going" of 23 December 2026 03:45Z to two spy ideas, each
+  // switched in any month of a grand campaign.)
+  silencerule: (s) => setSilenceRule(s, true),
+  escaperule: (s) => setEscapeRule(s, true),
   // (Release 2, staffcards.ts: Brian's "do all 3" of 15 December 2026 13:54Z, the computer opponent plans like a general.
   // 'The staff prepares': computer staffs give four of the unit cards' orders for their own countries, switched in any month.)
   preparesrule: (s) => setStaffCards(s, true),

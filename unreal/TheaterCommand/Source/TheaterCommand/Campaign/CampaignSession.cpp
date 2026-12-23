@@ -1588,6 +1588,27 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 			}
 		}
 	}
+	Object->TryGetBoolField(TEXT("radioSilence"), Out.bRadioSilence); // (release 2, radiosilence.ts)
+	Object->TryGetBoolField(TEXT("escapeLines"), Out.bEscapeLines); // (release 2, escapelines.ts)
+	const TArray<TSharedPtr<FJsonValue>>* QuietRows = nullptr;
+	if (Object->TryGetArrayField(TEXT("quietAt"), QuietRows))
+	{
+		Out.QuietAt.Reset();
+		for (const TSharedPtr<FJsonValue>& QuietRow : *QuietRows)
+		{
+			const TSharedPtr<FJsonObject> QuietEntry = QuietRow->AsObject();
+			int32 QuietRegion = INDEX_NONE;
+			if (QuietEntry.IsValid() && QuietEntry->TryGetNumberField(TEXT("region"), QuietRegion))
+			{
+				FQuietPlace& QuietSpot = Out.QuietAt.Add(QuietRegion);
+				QuietEntry->TryGetBoolField(TEXT("ok"), QuietSpot.bCan);
+				QuietEntry->TryGetBoolField(TEXT("quiet"), QuietSpot.bQuiet);
+				QuietEntry->TryGetStringField(TEXT("label"), QuietSpot.Label);
+				QuietEntry->TryGetStringField(TEXT("act"), QuietSpot.Action);
+				QuietEntry->TryGetStringField(TEXT("tip"), QuietSpot.Tip);
+			}
+		}
+	}
 	Object->TryGetBoolField(TEXT("staffPrepares"), Out.bStaffPrepares); // (release 2, staffcards.ts: the enemy prepares)
 	Object->TryGetBoolField(TEXT("staffSpies"), Out.bStaffSpies); // (release 2, spystaff.ts: the enemy's spies serve his general)
 	Object->TryGetBoolField(TEXT("staffDummies"), Out.bStaffDummies); // (release 2, staffdummy.ts: the enemy's dummy armies)

@@ -812,6 +812,11 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 				Now.bSpyPatrols ? TEXT("ON") : TEXT("OFF"), Now.bSpyPatrols);
 			Add(TEXT("papersrule"), TEXT("Neutral newspapers"), TEXT("In the intelligence report, have the Stockholm or Lisbon papers read for a little money each month, while their country is neutral. They write of enemy armies far out of your sight: about half of it is so, the rest is propaganda, and all of it is graded DOUBTFUL. A story stands on your map as a pale army with a question mark until a photograph, an agent, a patrol or prisoners check it. It works only while False reports is on. It can be switched in any month."),
 				Now.bSpyPapers ? TEXT("ON") : TEXT("OFF"), Now.bSpyPapers);
+			// (Release 2, radiosilence.ts and escapelines.ts; Brian 23 December 2026 "keep going": two more spy ideas.)
+			Add(TEXT("silencerule"), TEXT("Radio silence"), TEXT("Pick up an army of yours near the enemy and press RADIO SILENCE. Its radios go off the air for up to three months, and the other countries lose track of it wherever it marches: only its outposts still show. From the next month on its first attack takes the enemy by surprise, though orders sent by dispatch rider make it fight a little less smoothly. An enemy agent, a photograph or a battle gives it away. Two armies at a time. It works only while The enemy under your fog is on. It can be switched in any month."),
+				Now.bRadioSilence ? TEXT("ON") : TEXT("OFF"), Now.bRadioSilence);
+			Add(TEXT("escaperule"), TEXT("Escape lines"), TEXT("In the secret service, an agent at work in occupied ground can open an escape line for a little money each month. Families there hide some of your bomber crews and fighter pilots shot down on raids that pass near it, and two months later they are home with all they have learned. The police look for the safe houses, the harder the more men are in them: if the agent is caught, everyone still hidden is taken prisoner. It can be switched in any month."),
+				Now.bEscapeLines ? TEXT("ON") : TEXT("OFF"), Now.bEscapeLines);
 			// (Release 2, staffcards.ts; Brian 15 December 2026 13:54Z "do all 3": the computer opponent plans like a general.)
 			Add(TEXT("preparesrule"), TEXT("The enemy prepares"), TEXT("Computer-led countries use the unit cards as you do, by the same rules and at the same prices. They send replacements at once to the worn corps of an attack, their tank corps in contact take an infantry division from the corps beside them, they rush new units while an enemy stands near their capital, and they raise new corps round veterans. Each only while that order's own switch is on. Your allies' staffs do the same. Switched off, they leave all four to you. It can be switched in any month."),
 				Now.bStaffPrepares ? TEXT("ON") : TEXT("OFF"), Now.bStaffPrepares);
@@ -1459,16 +1464,19 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		return; // (kept by the campaign, not with the options)
 	}
 	else if (Id == TEXT("dummyrule") || Id == TEXT("armsrule") || Id == TEXT("swaprule") || Id == TEXT("liesrule")
-		|| Id == TEXT("prisonersrule") || Id == TEXT("patrolsrule") || Id == TEXT("papersrule"))
+		|| Id == TEXT("prisonersrule") || Id == TEXT("patrolsrule") || Id == TEXT("papersrule")
+		|| Id == TEXT("silencerule") || Id == TEXT("escaperule"))
 	{
 		// (Release 2, spyops.ts; Brian 9 December 2026: yes to Dummy armies, Arm the resistance, Prisoner swaps) Each in any month.
 		// (Release 2, spyreport.ts; Brian 10 December 2026) False reports, the same way.
 		// (Release 2, spychecks.ts; Brian 22 December 2026) Prisoners talk, Night patrols, Neutral newspapers, the same way.
+		// (Release 2, radiosilence.ts and escapelines.ts; Brian 23 December 2026) Radio silence, Escape lines, the same way.
 		if (FCampaignSession* Session = GetSession())
 		{
 			const FCampaignView& Was = Session->GetView();
 			const bool bOn = Id == TEXT("dummyrule") ? Was.bOpsDummy : Id == TEXT("armsrule") ? Was.bOpsArms : Id == TEXT("swaprule") ? Was.bOpsSwap
-				: Id == TEXT("prisonersrule") ? Was.bSpyPrisoners : Id == TEXT("patrolsrule") ? Was.bSpyPatrols : Id == TEXT("papersrule") ? Was.bSpyPapers : Was.bSpyLies;
+				: Id == TEXT("prisonersrule") ? Was.bSpyPrisoners : Id == TEXT("patrolsrule") ? Was.bSpyPatrols : Id == TEXT("papersrule") ? Was.bSpyPapers
+				: Id == TEXT("silencerule") ? Was.bRadioSilence : Id == TEXT("escaperule") ? Was.bEscapeLines : Was.bSpyLies;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
@@ -12867,6 +12875,7 @@ void ACampaignPlayerController::LayOutLook()
 		Tray.bPatrolCan = PatrolHere->bCan;
 		Tray.PatrolRegion = LookRegion;
 	}
+	Tray.QuietButton = FText::GetEmpty(); // (release 2, radiosilence.ts: only on an army of his own in hand)
 	// (Ruling 176: a unit that takes no orders says why. Fortress troops never march, and the rules' sentence says so.)
 	const bool bAllFortress = bMine && !Tray.Cards.ContainsByPredicate([](const FTrayCard& Each) { return Each.KindId != TEXT("fort"); });
 	FString RulesSay;
@@ -14058,6 +14067,18 @@ void ACampaignPlayerController::RefreshOrders()
 	// Allied corps standing beside the army that could be asked to march with it.
 	Tray.JoinButton = FText::GetEmpty();
 	Tray.PatrolButton = FText::GetEmpty(); // (release 2, spychecks.ts: only on an army looked at)
+	// (Release 2, radiosilence.ts 'Radio silence'; Brian 23 December 2026 "keep going") The army in hand off the air, or back on.
+	Tray.QuietButton = FText::GetEmpty();
+	Tray.QuietTip = FText::GetEmpty();
+	Tray.QuietAction.Reset();
+	Tray.bQuietCan = false;
+	if (const FQuietPlace* QuietHere = View.bRadioSilence ? View.QuietAt.Find(ArmyRegion) : nullptr)
+	{
+		Tray.QuietButton = FText::FromString(QuietHere->Label);
+		Tray.QuietTip = FText::FromString(QuietHere->Tip);
+		Tray.QuietAction = QuietHere->Action;
+		Tray.bQuietCan = QuietHere->bCan;
+	}
 	if (const FString* Could = View.Joins.Find(ArmyRegion))
 	{
 		Tray.JoinButton = FText::FromString(FString::Printf(TEXT("ASK %s CORPS TO JOIN"), *Could->ToUpper()));
