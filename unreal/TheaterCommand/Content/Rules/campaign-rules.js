@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 7a582fe99 2026-12-23. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of ee3ade16a 2026-12-23. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -279,7 +279,7 @@
   // ../../src/battle/land/rules.ts
   var ARMS = ground_default.arms;
   var SUPPORT_COVER = support_default.antiTank.alone.cover;
-  var TEAMS2 = ["mg", "mor", "snp"];
+  var TEAMS2 = ["mg", "mor", "snp", "atg"];
   var MOTION = { inf: "foot", mtn: "foot", cav: "foot", eng: "foot", mot: "wheels", arm: "tracks", art: "guns", fort: "fixed" };
   var HEDGE_NEAR = 12;
   var LOCATE = { secs: 25, fire: 0.5 };
@@ -542,7 +542,39 @@
       mg: { reach: 800, punch: 0.35, nerve: 2.5, close: 1, closeAt: 0, armour: 0.15, speed: 5, size: [70, 30], figures: 3 },
       mor: { reach: 1200, punch: 0.4, nerve: 1.8, close: 0.3, closeAt: 100, armour: 0.5, speed: 4.5, size: [80, 40], figures: 3 },
       // Sniper teams (release 2, LAND.snipers): a few aimed rounds a minute, each at a man who matters; no harm to armour.
-      snp: { reach: 600, punch: 0.12, nerve: 4, close: 0.25, closeAt: 80, armour: 0, speed: 5, size: [40, 20], figures: 2 }
+      snp: { reach: 600, punch: 0.12, nerve: 4, close: 0.25, closeAt: 80, armour: 0, speed: 5, size: [40, 20], figures: 2 },
+      // Anti-tank batteries (release 2, LAND.atguns): guns laid straight at what they see, tanks first.
+      atg: { reach: 700, punch: 0.55, nerve: 1.2, close: 1, closeAt: 0, armour: 2.2, speed: 5, size: [70, 30], figures: 3 }
+    },
+    /**
+     * Anti-tank guns of their own (release 2; Brian, 23 December 2026: "generals can place them in the starting deployment
+     * phase if they have them", "if their crews get killed then the anti tank gun is out of action"; at-guns.ts,
+     * withAtGuns). Only where the switch put them on the field: a support team block ('atg', LAND.teams.atg) of a corps
+     * that has the guns, carved from that corps' own power, so the card's odds stand (b418). A battery's weight is its
+     * crews': as they fall its guns fall silent, and it strikes with what is left.
+     *   share: the share of such a corps' power in its anti-tank guns; men: of its men who serve them (few men, much metal).
+     *   kinds: the arms that bring them.
+     *   per: one battery for every 'per' of those corps' blocks, at least one, at most 'most' a side.
+     *   first: how much nearer a tank block counts than any other when it picks what to fire at (its score's multiplier).
+     *   hold: hidden, it lets the enemy come on and opens fire only within these metres: tanks and lorried men ('wheels'),
+     *     men on foot ('foot'). Every shot after gives it away, as any hidden block's does (LAND.hide). Not in an attack
+     *     once the army's own foot are in the fight: there it is up to help them forward, and fires its whole reach.
+     *   cover: the ground it can hide on, beside woods and a hedge line: the edge of a town.
+     *   lay: where a staff puts them before the clock starts, metres from its foremost foot ('def', 'att': how far behind
+     *     and ahead of it), looking for cover with open ground before it, where tanks will come: 'view' metres of it count.
+     *   blast: the harm it takes from shells and mortar bombs, times this: a crew in the open behind a shield.
+     */
+    atguns: {
+      share: 0.06,
+      men: 0.015,
+      kinds: ["inf", "mot", "mtn"],
+      per: 4,
+      most: 4,
+      first: 0.25,
+      hold: { wheels: 450, foot: 150 },
+      cover: ["buildings", "suburb", "industry"],
+      lay: { def: [-150, 40], att: [-200, -30], view: 500 },
+      blast: 1.25
     },
     /**
      * Sniper teams (release 2; Brian, 25 November 16:07Z: "should we add snipers? how would that impact the battle?", then
@@ -807,7 +839,7 @@
       close: { open: 0.15, close: 0.25, at: 30 },
       eng: { open: 0.3, close: 0.5 },
       most: 1,
-      teams: { mg: 0, mor: 0.05, snp: 0 },
+      teams: { mg: 0, mor: 0.05, snp: 0, atg: 2.2 },
       fort: 0.6,
       shy: 0.9,
       foot: ["inf", "mtn", "cav", "eng", "mot"],
@@ -89954,6 +89986,12 @@
     const own2 = lineAt(ownLine(nat), year), peer = lineAt(PEER_LINE, year);
     return own2.nth === 0 && peer.from > own2.from ? peer.model : own2.model;
   }
+  var AT_GUNS = { GER: [["Pak40", 1942]], SOV: [["ZiS3", 1942]] };
+  function atGunOf(nat, year) {
+    let m = "AntiTankGun";
+    for (const [name, from2] of AT_GUNS[nat] ?? []) if (year >= from2) m = name;
+    return m;
+  }
   function kitVehicleOf(kind, nat, year) {
     const m = kind === "arm" ? kitTankOf(nat, year) : modelOf(kind, nat, year);
     return m && ARMOUR.models[m] && (kind !== "arm" || ARMOUR.duels[m]) ? m : null;
@@ -94072,7 +94110,7 @@
     return n + (s[(v - 20) % 10] || s[v] || s[0]);
   };
   var KIND_WORD4 = { inf: "Infantry", mtn: "Mountain", cav: "Cavalry", eng: "Engineers", mot: "Motorized", arm: "Armoured", art: "Artillery", fort: "Fortress" };
-  var TEAM_WORD = { mg: "Machine-Gun Battalion", mor: "Mortar Battalion", snp: "Sniper Detachment" };
+  var TEAM_WORD = { mg: "Machine-Gun Battalion", mor: "Mortar Battalion", snp: "Sniper Detachment", atg: "Anti-Tank Battalion" };
   var teamOf = (f) => TEAMS2.includes(f.kind) ? f.kind : void 0;
   function partsFor(forces2, least = LAND.blocks.least) {
     const parts2 = forces2.map((f) => Array.from({ length: Math.max(1, Math.round(f.divs)) }, (_, i) => ({ divs: [i] })));
@@ -102660,7 +102698,7 @@
   var isFoot2 = (u) => MOTION[u.kind] === "foot";
   var isMobile = (u) => u.kind === "arm" || u.kind === "mot";
   var ownArm = (u) => u.team === "mg" || u.team === "mor";
-  var firesFromBack = (b, m) => m.team === "snp" || b.teamsRule && ownArm(m);
+  var firesFromBack = (b, m) => m.team === "snp" || m.team === "atg" || b.teamsRule && ownArm(m);
   var CLOSE2 = ["woods", "buildings", "industry", "suburb"];
   var MAIN = 1e5;
   function thinkFor(b, side5) {
@@ -102830,7 +102868,7 @@
   }
   var underTanks = (b, u, t, foes) => knowsKit(b) && LAND.pierce.foot.includes(u.kind) && !u.team && b.kitReach(u) === null && (t.kind === "arm" || foes.some((f) => f.kind === "arm" && !f.hid && b.gap(f, t) <= reachOf(f)));
   function teamUp(b, side5, u, foes) {
-    if (!b.sight || u.team !== "mg" || u.order || u.hid || u.waits && !u.waits.free) return;
+    if (!b.sight || u.team !== "mg" && u.team !== "atg" || u.order || u.hid || u.waits && !u.waits.free) return;
     if (foes.some((f) => !f.hid && b.gap(u, f) <= reachOf(u) && b.canSee(u, f))) return;
     const up = b.units.filter((f) => f.side === side5 && ok(f) && isFoot2(f) && !f.team && f.engaged !== void 0).reduce((m, f) => !m || dist(f.x, f.y, u.x, u.y) < dist(m.x, m.y, u.x, u.y) ? f : m, null);
     if (!up) return;
@@ -103056,7 +103094,7 @@
     for (const u of mine5) if (u.team === "snp") snipersUp(b, side5, u, mine5, foes);
     const role = (u) => P2.role[u.id] ?? "pin";
     for (const g2 of guns2) {
-      if (b.teamsRule && ownArm(g2)) delete g2.aim;
+      if (g2.team === "atg" || b.teamsRule && ownArm(g2)) delete g2.aim;
       else if (s.plan) {
         const t2 = mainNow(b, P2);
         if (t2) g2.aim = t2.id;
@@ -103351,6 +103389,7 @@
       _about: "Support teams (release 2; Brian, 21 November 2026, 03:49Z: 'units you can place at the begining of a battle on your side and they can then attack from the back'): a machine-gun team's three guns on their tripods (role hmg) or a mortar team's three tubes (role mortar), each with its crew, carried by hand. hmg.burst: seconds between a tripod gun's bursts [least, most] (longer and closer than a section's light gun). mortar.every: a tube's shots as a share of the style's gunEvery (a mortar fires faster than a field gun). file: metres between the crews carrying their weapons in file on the march; pace: metres a battle second a crew runs its weapon to a new place in the line; sep: metres kept between two weapons set up.",
       hmg: { burst: [0.8, 1.6] },
       mortar: { every: 0.5 },
+      atg: { every: 0.6, back: 80, wreck: 0.4 },
       file: 7,
       pace: 3.5,
       sep: 8
@@ -105797,6 +105836,20 @@
         if (u.state === "gone" && (own2.y < 0 || own2.y > this.b.field.h)) continue;
         const key8 = u.id + ":" + m.k, by2 = this.byOf.get(key8), shell = this.shellKills.delete(key8);
         this.byOf.delete(key8);
+        if (u.team === "atg" && m.role === "gun" && !this.manned(sq, m)) {
+          const st = by2 !== void 0 ? this.b.unit(by2) : this.strikerOf(u), big = !!st && (st.kind === "arm" || st.kind === "art" && !st.team);
+          if (!big || roll(this.seed, u.id, m.n, 84) >= DR.teams.atg.wreck) {
+            m.fell = t;
+            m.v = 0;
+            m.aim = void 0;
+            m.hidden = void 0;
+            m.buttoned = void 0;
+            m.pose = "deployed";
+            m.spot = [m.x, m.y];
+            sq.memo = void 0;
+            continue;
+          }
+        }
         let lands = shell ? this.landAt.get(key8) : void 0;
         if (!shell && by2 !== void 0) lands = this.killRound(this.b.unit(by2), sq, m);
         else if (!shell && sq.esc) {
@@ -105815,6 +105868,19 @@
         this.fallNow(sq, m);
       }
       if (sq.tier >= 1) this.thin(sq);
+    }
+    /**
+     * Who of an anti-tank battery falls next (release 2, LAND.atguns): gun by gun, the crew of the gun the rules lift next
+     * before any other's, so a gun is out of action as its last man falls and the others fire on. Any other block: all of them.
+     */
+    crewFirst(sq, n, cand) {
+      if (sq.u.team !== "atg") return cand;
+      const out = [];
+      for (const k of [...new Set(cand.map((m) => m.sec ?? m.k))].sort((a, b) => b - a)) {
+        if (out.length >= n) break;
+        out.push(...cand.filter((m) => (m.sec ?? m.k) === k));
+      }
+      return out;
     }
     /** A comrade goes to a man who fell, where one is near and the block is not running (nor riding, nor mounting again). */
     aid(sq, m) {
@@ -106246,7 +106312,7 @@
         return;
       }
       if (n <= 0) return;
-      const cand = sq.men.filter((m) => m.j !== void 0 && m.fell === void 0 && !m.job && m.doom === void 0);
+      const cand = this.crewFirst(sq, n, sq.men.filter((m) => m.j !== void 0 && m.fell === void 0 && !m.job && m.doom === void 0));
       if (!cand.length) return;
       for (const [by2, k] of this.strikersFor(sq, n)) {
         if (!cand.length) break;
@@ -107130,7 +107196,7 @@
       }
       if (u.kind === "art") {
         if (u.team === "snp") this.snipers(sq);
-        else if (u.team) this.teams(sq);
+        else if (u.team && u.team !== "atg") this.teams(sq);
         else this.guns(sq);
         return;
       }
@@ -107620,7 +107686,7 @@
         if (qx !== cx || qy !== cy) continue;
         const g2 = groundOf5(f, cx, cy);
         if (pace2[g2] <= (going2 === "foot" ? 0 : 0.12)) continue;
-        const c = this.shelter(cx, cy, g2, dir, going2 === "foot", m.role === "tank");
+        const c = this.shelter(cx, cy, g2, dir, going2 === "foot", m.role === "tank", m.role === "gun" && u.team === "atg");
         let s = c.v - (settle2 ? 8e-3 : 0.015) * Math.hypot(cx - p[0], cy - p[1]);
         if (!(s > best.v)) continue;
         for (const o of near2) if (nearer(o.spot[0] - cx, o.spot[1] - cy, sep)) s -= 0.3;
@@ -107629,8 +107695,8 @@
       if (best.v === -Infinity) best = { x: clamp9(p[0], 3, f.w - 3), y: clamp9(p[1], 3, f.h - 3), kind: "none", v: 0 };
       return best;
     }
-    /** How much shelter a point gives a man (or a tank: a crest is her hull-down) facing 'dir'. */
-    shelter(x, y, g2, dir, foot, tank) {
+    /** How much shelter a point gives a man (or a tank: a crest is her hull-down) facing 'dir'. sees: an anti-tank gun, which must see over what is before it, so no crest. */
+    shelter(x, y, g2, dir, foot, tank, sees = false) {
       const f = this.b.field, C5 = DR.cover;
       let v = tank ? g2 === "woods" || BUILT.includes(g2) ? 0.4 : 0 : C5.ground[g2];
       let kind = COVER_OF[g2] ?? "none";
@@ -107641,7 +107707,7 @@
       }
       const rise2 = heightOf(f, x + dir[0] * 15, y + dir[1] * 15) - heightOf(f, x, y);
       const [lo, hi] = DR.ranges.hullDown;
-      if (rise2 >= (tank ? lo : 0.8) && rise2 <= (tank ? hi : 4)) {
+      if (!sees && rise2 >= (tank ? lo : 0.8) && rise2 <= (tank ? hi : 4)) {
         const c = tank ? 0.8 : C5.crest;
         if (c > v - 0.05) {
           v = Math.max(v, c) + 0.05;
@@ -110146,10 +110212,14 @@
      * wood's edge. They fire by the style's drill: together, as fast as each can, or one after another down the line;
      * over open sights when the enemy is close or its tanks are near. Shelled, the crews go down a moment. A spotter goes
      * up with the friendly foot nearest the target while the guns fire far.
+     *
+     * An anti-tank battery (release 2, LAND.atguns) stands in cover that looks out on the ground before it, its tractors
+     * further back, and fires over open sights only, each gun as fast as its crew can. A gun whose crew is dead is silent.
      */
     guns(sq) {
       const u = sq.u, b = this.b, t = b.t, N = this.nums(u), dir = this.threatDir(sq), h = sq.heading;
       const e = this.stillIn(u.aim !== void 0 ? b.unit(u.aim) ?? null : u.engaged !== void 0 ? b.unit(u.engaged) ?? null : null, u);
+      const atg = u.team === "atg";
       const guns2 = this.up(sq).filter((m) => m.role === "gun"), tractor = sq.veh[0];
       const own2 = sq.tier >= 1 && sq.veh.length > 1;
       if (sq.phase === "limbered" || sq.phase === "flee" || sq.phase === "fallback") {
@@ -110171,7 +110241,7 @@
       }
       sq.veh.forEach((tr, i) => {
         if (!own2 && i > 0) return;
-        const s = toWorld(u, u.face, own2 ? (i - (sq.veh.length - 1) / 2) * 16 : 0, -u.d / 2 - 50);
+        const s = toWorld(u, u.face, own2 ? (i - (sq.veh.length - 1) / 2) * 16 : 0, -u.d / 2 - (atg ? DR.teams.atg.back : 50));
         if (Math.hypot(s[0] - tr.slotAt[0], s[1] - tr.slotAt[1]) > 20) {
           tr.spot = s;
           tr.slotAt = s;
@@ -110183,12 +110253,15 @@
         }
       });
       const firing = u.engaged !== void 0 && !!e;
-      const direct = !!e && (b.gap(u, e) < LAND.guns.closeAt || e.kind === "arm" && b.gap(u, e) < 800);
+      const direct = !!e && (atg || b.gap(u, e) < LAND.guns.closeAt || e.kind === "arm" && b.gap(u, e) < 800);
       const hit = t - sq.shelledAt < DR.pin.shelled || sq.harm > DR.pin.harm;
       let fireNow = () => false;
       const ranging = this.byBook && firing && !direct && e ? this.mission(sq, guns2, e, 1, N) : void 0;
       if (this.byBook && firing && !direct) fireNow = (g2) => g2.due !== void 0 && t >= g2.due;
-      else if (firing && t >= sq.salvoAt) {
+      else if (atg && firing) {
+        const every = N.gunEvery * DR.teams.atg.every;
+        fireNow = (g2) => t - (g2.shot ?? sq.since) >= every * (0.7 + 0.6 * roll(this.seed, u.id, g2.n, Math.floor((g2.shot ?? 0) * 10), 83));
+      } else if (firing && t >= sq.salvoAt) {
         if (N.salvo === "battery") {
           sq.salvoAt = t + N.gunEvery;
           fireNow = () => true;
@@ -110212,6 +110285,12 @@
         }
         if (Math.hypot(g2.x - g2.spot[0], g2.y - g2.spot[1]) > 1.5) return;
         g2.v = 0;
+        if (atg && !this.manned(sq, g2)) {
+          g2.pose = "deployed";
+          g2.aim = void 0;
+          g2.hidden = void 0;
+          return;
+        }
         g2.hidden = hit && roll(this.seed, u.id, g2.n, Math.floor(t)) < 0.5 ? true : void 0;
         if (firing && fireNow(g2, i) && !g2.hidden) {
           g2.shot = t;
@@ -110221,7 +110300,11 @@
         g2.aim = !e ? void 0 : ranging?.[0] === g2 ? ranging[1] : this.liftAim(sq, g2, e, "gun");
         g2.buttoned = direct || void 0;
       });
-      this.spotter(sq, e, firing && !!e && b.gap(u, e) > DR.ranges.fo);
+      this.spotter(sq, e, !atg && firing && !!e && b.gap(u, e) > DR.ranges.fo);
+    }
+    /** An anti-tank gun has someone of its crew on his feet (its crew drawn at all: drawn as sections). */
+    manned(sq, g2) {
+      return !g2.hasSec || sq.men.some((m) => m.j !== void 0 && m.fell === void 0 && m.doom === void 0 && (m.sec ?? m.k) === g2.k);
     }
     /**
      * A support team (release 2; Brian, 21 November 2026, 03:49Z: "attack from the back of the battle"): a machine-gun
@@ -111509,7 +111592,7 @@
         }
         if (m.shot !== void 0 && m.shot !== m.fired) {
           m.fired = m.shot;
-          const w = m.role === "tank" ? "tank" : m.role === "gun" ? "gun" : m.role === "mortar" ? "mortar" : m.pose === "throw_grenade" ? "grenade" : m.role === "at" ? "at" : void 0;
+          const w = m.role === "tank" || m.role === "gun" && u.team === "atg" ? "tank" : m.role === "gun" ? "gun" : m.role === "mortar" ? "mortar" : m.pose === "throw_grenade" ? "grenade" : m.role === "at" ? "at" : void 0;
           if (w && m.aim && m.shot > t - 0.05) this.round(sq, m, w, m.aim);
         }
         const hmg = m.role === "hmg" && m.pose === "fire", coax = m.role === "tank" && !!m.coax && m.pose !== "fire";
@@ -111673,7 +111756,7 @@
       let p = 0;
       if (may) {
         const [best, half] = R3.odds[w];
-        p = this.tankmind && w === "tank" && v.role === "tank" ? this.duelOdds(m, on2.id, v, range2) : best / (1 + (range2 / half) ** 2);
+        p = this.tankmind && w === "tank" && m.role === "tank" && v.role === "tank" ? this.duelOdds(m, on2.id, v, range2) : best / (1 + (range2 / half) ** 2);
         if ((m.went ?? 0) > 0.5) p *= R3.shooterMoving;
         if ((v.went ?? 0) > 0.5) p *= R3.targetMoving;
         p *= R3.cover[v.cover] ?? 1;
@@ -111745,7 +111828,7 @@
      */
     killer(by2, v, at4, shellAt) {
       const t = this.b.t, tq = by2 ? this.squads.get(by2.id) : void 0;
-      let s, w = shellAt ? by2?.kind === "arm" ? "tank" : by2?.team === "mor" ? "mortar" : "gun" : "rifle";
+      let s, w = shellAt ? by2?.kind === "arm" || by2?.team === "atg" ? "tank" : by2?.team === "mor" ? "mortar" : "gun" : "rifle";
       let from2 = [];
       if (tq) {
         const shells = (x) => x.role === "tank" || x.role === "gun" || x.role === "mortar";
@@ -113033,13 +113116,13 @@
         if (c) u.crew = c;
       }
       for (const u of this.units) {
-        const c = u.team ? u.team === "mor" ? "mortar" : void 0 : calFor(u.kind, u.nat, ticket.turn);
+        const c = u.team ? this.teamCal(u) : calFor(u.kind, u.nat, ticket.turn);
         if (c) u.cal = c;
       }
       for (const u of joining) {
         const c = crewFor(u, ticket[u.side].joiners?.find((f) => f.corps === u.corps)?.battles ?? 0);
         if (c) u.crew = c;
-        const k2 = u.team ? u.team === "mor" ? "mortar" : void 0 : calFor(u.kind, u.nat, ticket.turn);
+        const k2 = u.team ? this.teamCal(u) : calFor(u.kind, u.nat, ticket.turn);
         if (k2) u.cal = k2;
       }
       const dry = ticket.place.dryEnd ?? "west";
@@ -113709,7 +113792,7 @@
     // same places (its LandTopple). Geometry only: nothing here draws on the dice.
     /** Goes on foot: its kind, a support team's men, and lorried men once they have been in contact (they are down by then). */
     afoot(u) {
-      return !!u.team || motionOf(u) === "foot" || u.kind === "mot" && !!u.met;
+      return !!u.team && u.team !== "atg" || motionOf(u) === "foot" || u.kind === "mot" && !!u.met;
     }
     /** Drives, and flattens what it drives through: tanks, and lorried men till they get down. */
     drives(u) {
@@ -114859,9 +114942,13 @@
       this.drill?.relay(u);
     }
     // ---- Measured armour (release 2; armour.ts) ----------------------------------------------------------------------
+    /** What a support team throws: a mortar team its bombs, an anti-tank battery its gun's shell; the rest bullets alone. */
+    teamCal(u) {
+      return u.team === "mor" ? "mortar" : u.team === "atg" ? MODEL_CAL[atGunOf(u.nat, turnToDate(this.ticket.turn).year)] : void 0;
+    }
     /** The tank or gun model a block fights with in this battle's month, where the sheet knows it: null for the rest. */
     vehicle(u) {
-      if (!this.models.has(u.id)) this.models.set(u.id, u.team ? null : this.ownkit ? kitVehicleOf(u.kind, u.nat, this.kitYear(u)) : vehicleOf(u.kind, u.nat, this.ticket.turn));
+      if (!this.models.has(u.id)) this.models.set(u.id, u.team === "atg" ? atGunOf(u.nat, this.ownkit ? this.kitYear(u) : turnToDate(this.ticket.turn).year) : u.team ? null : this.ownkit ? kitVehicleOf(u.kind, u.nat, this.kitYear(u)) : vehicleOf(u.kind, u.nat, this.ticket.turn));
       return this.models.get(u.id);
     }
     /**
@@ -114904,6 +114991,7 @@
       if (this.t > 0 || this.over) return false;
       this.hide = true;
       for (const s of ["att", "def"]) if (this.ticket[s].human && this.units.some((u) => u.team === "snp" && u.side === s)) this.laySnipers(s);
+      for (const s of ["att", "def"]) if (this.ticket[s].human && this.units.some((u) => u.team === "atg" && u.side === s)) this.layAtGuns(s);
       for (const u of this.units) this.markHid(u);
       return true;
     }
@@ -115041,7 +115129,7 @@
     }
     /** Cover a block can hide in: woods, or a hedge line; a sniper team also buildings, rubble and rough (LAND.snipers.cover). */
     inCover(u) {
-      return this.inWoods(u) || this.onHedge(u.x, u.y) || u.team === "snp" && this.sniperCover(u.x, u.y);
+      return this.inWoods(u) || this.onHedge(u.x, u.y) || u.team === "snp" && this.sniperCover(u.x, u.y) || u.team === "atg" && LAND.atguns.cover.includes(coverAt(this.field, u.x, u.y));
     }
     // ---- Sniper teams (release 2; Brian, 25 November 16:07Z; LAND.snipers, withSnipers; the design director's ruling of
     // 16:30Z, sniper teams Q1 to Q8) --------------------------------------------------------------------------------------
@@ -115236,7 +115324,67 @@
         if (best) this.place(u, best.x, best.y);
       });
     }
-    /** Where a sniper team hides, in words: the hedges, the houses, the ruins, the rocks. */
+    /**
+     * How far an anti-tank battery fires on that block now (LAND.atguns.hold): hidden, it lets them come on, tanks and
+     * lorries nearer than men on foot; found, sent in, in the open, or helping its own foot in an attack, its whole reach.
+     */
+    atgReach(u, e) {
+      const full2 = reachOf(u), H = LAND.atguns.hold;
+      if (!u.hid || u.order?.kind === "attack") return full2;
+      if (u.side === "att" && this.units.some((f) => f.side === "att" && !f.team && f.engaged !== void 0 && f.kind !== "art" && fighting2(f))) return full2;
+      return Math.min(full2, e.kind === "arm" || e.kind === "mot" ? H.wheels : H.foot);
+    }
+    /**
+     * A staff puts its anti-tank batteries where tanks will come (LAND.atguns.lay): one to each stretch of its front, on
+     * the edge of cover with the most open ground before it, near its foremost foot, inside its own ground and clear of
+     * every other block. It reads the map alone, never where the enemy stands. In the open where a stretch has no cover.
+     */
+    layAtGuns(side5) {
+      const S4 = LAND.atguns, dir = side5 === "att" ? 1 : -1, z = this.field.zones[side5];
+      const own2 = this.units.filter((u) => u.side === side5 && live4(u));
+      const guns2 = own2.filter((u) => u.team === "atg" && !u.taken), foot = own2.filter((u) => !u.team && u.kind !== "art" && u.kind !== "fort");
+      if (!guns2.length || !foot.length) return;
+      const room2 = [
+        Math.min(z[0], ...own2.map((u) => u.x - u.w / 2)),
+        Math.min(z[1], ...own2.map((u) => u.y - u.d / 2)),
+        Math.max(z[2], ...own2.map((u) => u.x + u.w / 2)),
+        Math.max(z[3], ...own2.map((u) => u.y + u.d / 2))
+      ];
+      const front = dir > 0 ? Math.max(...foot.map((u) => u.y + u.d / 2)) : Math.min(...foot.map((u) => u.y - u.d / 2));
+      const x0 = Math.min(...foot.map((u) => u.x - u.w / 2)) - 100, span2 = Math.max(...foot.map((u) => u.x + u.w / 2)) + 100 - x0;
+      const [lo, hi] = S4.lay[side5], step2 = this.hedgeMap ? Math.min(this.field.cell, HEDGE_CELL) : this.field.cell;
+      guns2.sort((a, b) => a.x - b.x || a.id - b.id);
+      guns2.forEach((u, i) => {
+        const cx = x0 + span2 * (i + 0.5) / guns2.length, half = span2 / guns2.length / 2;
+        let best = null;
+        for (let dy = lo; dy <= hi; dy += step2) for (let dx = -half; dx <= half; dx += step2) {
+          const x = Math.round(cx + dx), y = Math.round(front + dir * dy), c = coverAt(this.field, clamp8(x, 0, this.field.w - 1), clamp8(y, 0, this.field.h - 1));
+          const hides = c === "woods" || S4.cover.includes(c) || this.onHedge(x, y);
+          const view3 = this.viewAhead(x, y, dir);
+          const score = (hides ? 1 : 0) + 1.5 * view3 - Math.abs(dx) * 5e-4;
+          if (best && score <= best.score) continue;
+          if (this.standWhy(u, x, y, room2) !== null) continue;
+          best = { x, y, score };
+        }
+        if (best) this.place(u, best.x, best.y);
+      });
+    }
+    /** The share of open ground in the LAND.atguns.lay.view metres before a place, 0 to 1: along three lines, each as far as the first woods, houses or hedge past its own cover. */
+    viewAhead(x, y, dir) {
+      const V = LAND.atguns.lay.view, cell = 25;
+      let sum3 = 0;
+      for (const side5 of [-0.35, 0, 0.35]) {
+        for (let s = 40; s <= V; s += cell) {
+          const px = x + side5 * s, py = y + dir * s;
+          if (px < 0 || py < 0 || px >= this.field.w || py >= this.field.h) break;
+          const c = coverAt(this.field, px, py);
+          if (c === "woods" || LAND.atguns.cover.includes(c) || this.onHedge(px, py)) break;
+          sum3 += cell;
+        }
+      }
+      return Math.min(1, sum3 / (3 * (V - 40)));
+    }
+    /** Where a sniper team or an anti-tank battery hides, in words: the hedges, the houses, the ruins, the rocks. */
     sniperWhere(u) {
       if (this.onHedge(u.x, u.y)) return "the hedges";
       const c = coverAt(this.field, u.x, u.y);
@@ -115276,6 +115424,7 @@
       this.hidStarted = true;
       if (this.ai.def && !this.ticket.def.human) this.layAmbush("def");
       for (const s of ["att", "def"]) if (this.ai[s] && !this.ticket[s].human && this.units.some((u) => u.team === "snp" && u.side === s)) this.laySnipers(s);
+      for (const s of ["att", "def"]) if (this.ai[s] && !this.ticket[s].human && this.units.some((u) => u.team === "atg" && u.side === s)) this.layAtGuns(s);
       if (this.ranging) {
         for (const s of ["att", "def"]) if (this.ai[s] && !this.ticket[s].human) this.coverGuns(s);
       }
@@ -115365,8 +115514,8 @@
       if (how === "fired" && this.ranging && this.farBack(u, by2)) u.ranged = true;
       const mineFound = this.ticket[u.side].human, theirs = this.ticket[other2(u.side)].human;
       if (theirs) u.found = true;
-      const where = this.inWoods(u) ? "the woods" : u.team === "snp" ? this.sniperWhere(u) : "the hedges";
-      const text = u.ranged ? mineFound ? `${this.named(u)} opens fire from ${where}. Each round it fires helps the enemy find it.` : theirs ? `Enemy ${u.team === "mor" ? "mortars" : "guns"} hidden in ${where} open fire${by2 ? ` on your ${by2.name}` : ""}. Each round they fire tightens the circle round them.` : "" : u.team === "snp" && how === "fired" ? mineFound ? `${this.named(u)} has been spotted by its fire in ${where}.` : theirs ? `${by2 ? `Your ${by2.name} has` : "We have"} spotted an enemy sniper in ${where}.` : "" : mineFound ? how === "fired" ? `${this.named(u)} springs its ambush from ${where}.` : how === "seen" ? `${this.named(u)} has been seen in ${where}.` : how === "heard" ? `${this.named(u)} has been heard moving in ${where}.` : how === "out" ? `${this.named(u)} has left cover and can be seen.` : how === "searched" ? `${this.named(u)} is flushed out of ${where} by fire.` : how === "patrol" ? `An enemy patrol found ${this.named(u)} in ${where} in the night.` : `${this.named(u)} is struck in ${where}: the enemy knows it is there.` : theirs ? how === "fired" && by2 ? `Enemy troops hidden in ${where} open fire on your ${by2.name}.` : (how === "seen" || how === "heard") && by2 ? `Your ${by2.name} has found enemy troops in ${where}.` : how === "searched" && by2 ? `Your ${by2.name} has flushed enemy troops out of ${where}.` : how === "patrol" ? "Our night patrol found a hidden post." : how === "out" ? "Enemy troops come out of cover." : `Enemy troops found in ${where}.` : "";
+      const where = this.inWoods(u) ? "the woods" : u.team === "snp" || u.team === "atg" ? this.sniperWhere(u) : "the hedges", who = u.team === "atg" ? "anti-tank guns" : "troops";
+      const text = u.ranged ? mineFound ? `${this.named(u)} opens fire from ${where}. Each round it fires helps the enemy find it.` : theirs ? `Enemy ${u.team === "mor" ? "mortars" : "guns"} hidden in ${where} open fire${by2 ? ` on your ${by2.name}` : ""}. Each round they fire tightens the circle round them.` : "" : u.team === "snp" && how === "fired" ? mineFound ? `${this.named(u)} has been spotted by its fire in ${where}.` : theirs ? `${by2 ? `Your ${by2.name} has` : "We have"} spotted an enemy sniper in ${where}.` : "" : mineFound ? how === "fired" ? `${this.named(u)} springs its ambush from ${where}.` : how === "seen" ? `${this.named(u)} has been seen in ${where}.` : how === "heard" ? `${this.named(u)} has been heard moving in ${where}.` : how === "out" ? `${this.named(u)} has left cover and can be seen.` : how === "searched" ? `${this.named(u)} is flushed out of ${where} by fire.` : how === "patrol" ? `An enemy patrol found ${this.named(u)} in ${where} in the night.` : `${this.named(u)} is struck in ${where}: the enemy knows it is there.` : theirs ? how === "fired" && by2 ? `Enemy ${who} hidden in ${where} open fire on your ${by2.name}.` : (how === "seen" || how === "heard") && by2 ? `Your ${by2.name} has found enemy ${who} in ${where}.` : how === "searched" && by2 ? `Your ${by2.name} has flushed enemy troops out of ${where}.` : how === "patrol" ? "Our night patrol found a hidden post." : how === "out" ? "Enemy troops come out of cover." : `Enemy troops found in ${where}.` : "";
       const at4 = this.ring(u) ?? u;
       this.say({ what: "land:found", unit: u.id, side: u.side, text, x: at4.x, y: at4.y, extra: { how, ...by2 ? { by: by2.id } : {} } });
     }
@@ -115767,7 +115916,7 @@
       if (u.kind === "art" && marching2) return null;
       if (u.order?.kind === "withdraw") return null;
       let reach3 = reachOf(u);
-      const snp = u.team === "snp";
+      const snp = u.team === "snp", atg = u.team === "atg";
       if (snp && (u.quietTo !== void 0 && this.t < u.quietTo || u.slipTo !== void 0)) return null;
       if (u.aim !== void 0) {
         const a = this.unit(u.aim);
@@ -115780,10 +115929,10 @@
       for (const e of this.units) {
         if (e.side === u.side || !live4(e) || e.hid) continue;
         const d = this.gap(u, e);
-        if (d > reach3 || snp && !this.sniperSees(u, e, d)) continue;
+        if (d > (atg ? this.atgReach(u, e) : reach3) || snp && !this.sniperSees(u, e, d)) continue;
         if (u.order?.kind === "attack" && u.order.target === e.id) return e;
         const off2 = Math.abs(turn(u.face, bearing(u.x, u.y, e.x, e.y)));
-        const s = d * (1 + off2) * (snp ? this.sniperPick(e) : e.state === "routing" ? 2 : 1);
+        const s = d * (1 + off2) * (snp ? this.sniperPick(e) : e.state === "routing" ? 2 : 1) * (atg && e.kind === "arm" ? LAND.atguns.first : 1);
         if (T2) {
           const h = (e.kind === "arm" ? T2.armour : 1) * (d < T2.closeAt ? T2.close : 1);
           if (h < harm - 1e-9 || h <= harm + 1e-9 && s >= score) continue;
@@ -115823,7 +115972,7 @@
       if (u.kind === "art" && marching2) return null;
       if (u.order?.kind === "withdraw") return null;
       let reach3 = reachOf(u);
-      const snp = u.team === "snp";
+      const snp = u.team === "snp", atg = u.team === "atg";
       if (snp && (u.quietTo !== void 0 && this.t < u.quietTo || u.slipTo !== void 0)) return null;
       if (u.aim !== void 0) {
         const a = this.unit(u.aim);
@@ -115836,11 +115985,11 @@
       for (const e of this.units) {
         if (e.side === u.side || !live4(e) || e.hid) continue;
         const d = this.gap(u, e);
-        if (d > (this.long && !u.hid ? Math.max(reach3, this.reachAt(u, e)) : reach3) || snp && !this.sniperSees(u, e, d)) continue;
+        if (d > (atg ? this.atgReach(u, e) : this.long && !u.hid ? Math.max(reach3, this.reachAt(u, e)) : reach3) || snp && !this.sniperSees(u, e, d)) continue;
         if (!this.mayStrike(u, e)) continue;
         if (u.order?.kind === "attack" && u.order.target === e.id) return e;
         const off2 = Math.abs(turn(u.face, bearing(u.x, u.y, e.x, e.y)));
-        const s = d * (1 + off2) * (snp ? this.sniperPick(e) : e.state === "routing" ? 2 : 1);
+        const s = d * (1 + off2) * (snp ? this.sniperPick(e) : e.state === "routing" ? 2 : 1) * (atg && e.kind === "arm" ? LAND.atguns.first : 1);
         if (T2) {
           const h = (e.kind === "arm" ? T2.armour : 1) * (d < T2.closeAt ? T2.close : 1);
           if (h < harm - 1e-9 || h <= harm + 1e-9 && s >= score) continue;
@@ -116055,7 +116204,7 @@
      * gun's over open sights, a fort's, foot with its own anti-tank weapon its reach. Support teams' bullets and bombs: none.
      */
     tankReach(e) {
-      if (e.team) return null;
+      if (e.team) return e.team === "atg" ? reachOf(e) : null;
       if (e.kind === "arm" || e.kind === "fort") return reachOf(e);
       if (e.kind === "art") return gunsOf(e).closeAt;
       if (this.pierce) return this.kitReach(e);
@@ -116323,7 +116472,7 @@
       const aspect = rearguard || pair2 ? "front" : aspectOf(t.face, t.x, t.y, u.x, u.y);
       const [am, nm] = LAND.aspect[aspect];
       let amx = 1;
-      const plate = this.measured && t.kind === "arm" && (u.kind === "arm" || u.kind === "art" && !u.team && this.gap(u, t) < gunsOf(u).closeAt);
+      const plate = this.measured && t.kind === "arm" && (u.kind === "arm" || u.team === "atg" || u.kind === "art" && !u.team && this.gap(u, t) < gunsOf(u).closeAt);
       if (plate) amx = this.armourAt(u, t, faceOfAspect(aspect), this.gap(u, t)) ?? 1;
       const ground = this.sight ? this.bankTake(u, t, this.groundTake(t, tAt), uAt, tAt) : this.groundTake(t, tAt);
       let take3 = ground;
@@ -116334,6 +116483,7 @@
         take3 *= LAND.snipers.take.fragile;
         if (u.team === "mor" || u.kind === "art" && !u.team || u.kind === "arm") take3 *= LAND.snipers.take.blast;
       }
+      if (t.team === "atg" && (u.team === "mor" || u.kind === "art" && !u.team)) take3 *= LAND.atguns.blast;
       const roll4 = spill ? spill.roll : u.team === "snp" ? this.snpRoll(u, 342) : this.rng.next();
       const luck = 1 + LAND.jitter * (roll4 * 2 - 1);
       const f = this.lean === void 0 ? this.fortune : this.fortune * this.lean;
