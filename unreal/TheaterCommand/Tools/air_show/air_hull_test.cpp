@@ -1326,8 +1326,8 @@ int main(int Argc, char** Argv)
 				&& ReadAll(Source + "/Battle/AirBattleUnitColours.inl", Lights) && ReadAll(Source + "/Battle/AirBattleState.h", State), "the source read");
 		std::string CardRules, ShipList;
 		Check(ReadAll(Source + "/Battle/LandLive.cpp", CardRules) && ReadAll(Source + "/Release2Ship.cpp", ShipList) && Count(CardRules, "{ TEXT(\"flyPlaneSkins\"), TEXT(\"Painted aircraft\"), ") == 1 && Count(CardRules, "TEXT(\"TheaterAirNoPlaneSkins\"), false, TEXT(\"TheaterAirPlaneSkins\") }") == 1
-				&& Count(ShipList, "{ TEXT(\"flyPlaneSkins\"), EKind::LandRule, TEXT(\"\"), TEXT(\"\"), TEXT(\"flyPlaneSkins\"), false, TEXT(\"OFF: waits for Brian's own yes") == 1,
-			"the row, off on the card and in the ship list until Brian's yes");
+				&& Count(ShipList, "{ TEXT(\"flyPlaneSkins\"), EKind::LandRule, TEXT(\"\"), TEXT(\"\"), TEXT(\"flyPlaneSkins\"), true, TEXT(\"ON: Brian's card of 23 Dec 2026, 'Add the repainted planes'") == 1,
+			"the row, off on the card and on in the ship list since Brian's yes");
 		const size_t Asks = Skins.find("TSharedPtr<AAirBattle::FSkinSet> AAirBattle::SkinFor(");
 		Check(Count(State, "int PlaneSkinsOn = 0;") == 1 && Count(Skins, "State->PlaneSkinsOn != 1 || !Name.Split(") == 1 && Skins.find("State->PlaneSkinsOn != 1 || !Name.Split(") > Asks && Skins.find("State->PlaneSkinsOn != 1 || !Name.Split(") < Skins.find("SkinKindFor(Kind)", Asks)
 				&& Count(Skins, "State->PlaneSkinsOn = FLandLive::RuleNow(TEXT(\"flyPlaneSkins\")) ? 1 : 0;") == 1 && Skins.find("RuleNow(TEXT(\"flyPlaneSkins\"))") < Skins.find("if (State->PlaneSkinsOn != 1)"),

@@ -65,6 +65,7 @@ MIDDLE = (0.90, 0.52)                              # the middle share of a squad
 # own numbers for her fittings, and flat paint for the skin
 PLAIN = {"steel": (0.42, 0.6), "engine": (0.55, 0.3), "exhaust": (0.70, 0.4), "gunmetal": (0.40, 0.7), "glass": (0.07, 0.0), "leg": (0.45, 0.6), "tyre": (0.92, 0.0),
          "bomb": (0.70, 0.0), "torpedo": (0.45, 0.6), "boss": (0.66, 0.0), "nose": (0.68, 0.0), "glare": (0.85, 0.0), "leather": (0.70, 0.0), "goggles": (0.35, 0.0)}
+SMOKED = (0.002, 0.5)                              # Battle/AirGlass.h LensLiftM and LensKept
 COAT = (0.76, 0.0)                                 # her flat paint, as the new B-17's
 MENDED = {"skin", "suit", "vest", "boot", "head", "inside", "soot", "torn", "blur", "blur_tip", "lens", "canvas"}   # cloth and the like: 0.90
 CHIP = np.array([0.50, 0.505, 0.51])               # bright metal where the paint is gone
@@ -93,14 +94,15 @@ class Craft:
 
 
 def taken(game, kind):
-    """the numbers of the file's triangles that AirGlass::Open calls panes (p), lined walls (l) and turned men (t)"""
+    """the numbers of the file's triangles that AirGlass::Open calls panes (p), lined walls (l) and turned men (t), and the
+    numbers of its points that are the glasses of their goggles (g)"""
     src = os.path.join(game, "Source", "TheaterCommand"); exe = os.path.join(tempfile.gettempdir(), "plane-skins", "air_glass_test")
     files = [os.path.join(game, "Tools", "air_show", "air_glass_test.cpp")] + [os.path.join(src, "Battle", n + ".cpp") for n in ("AirGlass", "AirScrew", "AirSheen", "LandJson")]
     if not os.path.exists(exe) or any(os.path.getmtime(f) > os.path.getmtime(exe) for f in files):
         os.makedirs(os.path.dirname(exe), exist_ok=True)
         subprocess.run(["g++", "-std=c++20", "-O2", "-I" + src, *files, "-o", exe], check=True)
     out = subprocess.run([exe, "--taken", os.path.join(game, "Content", "Models", kind + ".json")], capture_output=True, text=True, check=True).stdout
-    got = {"p": [], "l": [], "t": []}
+    got = {"p": [], "l": [], "t": [], "g": []}
     for line in out.split("\n"):
         if line: got[line[0]].append(int(line[2:]))
     return {k: np.array(v, np.int64) for k, v in got.items()}
@@ -120,6 +122,8 @@ def load(models, kind, glass):
     f = (g * c.N[T].sum(1)).sum(1) < 0                       # a triangle faces the way its corners' facings say
     T[f] = T[f][:, [0, 2, 1]]
     c.T = T
+    c.P[glass["g"]] += c.N[glass["g"]] * SMOKED[0]          # (their goggles' glasses clear of the cups, as the game brings them out of a file)
+    c.smoked = np.zeros(len(c.P), bool); c.smoked[glass["g"]] = True
     c.names = list(D["paint_names"])
     c.col = np.array([G.lin(h) for h in D["colours"]])
     c.paint = np.array(M["paints"], np.int64)
@@ -535,6 +539,7 @@ def pieces(c, src, tri, px, side, group):
         out[0].own = c.wear[src][used]                         # (each point's own paint: what a coarser level may not smear, see level)
     ao = 1 - 0.55 * (1 - c.shade)
     pc = c.col[c.paint] * ao[:, None]
+    q = G.srgb(pc[c.smoked]) * SMOKED[1]; pc[c.smoked] = np.where(q <= 0.04045, q / 12.92, ((q + 0.055) / 1.055) ** 2.4)
     fin = np.array([finish_of(r, m) for r, m in zip(c.rough, c.metal)])
     plain = (c.role == "plain") & its
     men = plain & np.isin(c.tname, list(MEN))
@@ -626,7 +631,7 @@ def write_pack(path, sets, near, far, side):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("kind"); ap.add_argument("--side", type=int, default=0); ap.add_argument("--game", default=os.path.join(HERE, "..", "..", "unreal", "TheaterCommand"))
-    ap.add_argument("--out"); ap.add_argument("--kept", type=float, default=0.62); ap.add_argument("--keep")
+    ap.add_argument("--out"); ap.add_argument("--kept", type=float, default=0.62); ap.add_argument("--keep"); ap.add_argument("--pack-only", action="store_true", help="the sheets stay as they are: for a change that leaves her skin as it was laid out")
     a = ap.parse_args(); t0 = time.time()
     models = os.path.join(a.game, "Content", "Models"); out = a.out or os.path.join(models, "Hull"); os.makedirs(out, exist_ok=True)
     glass = taken(a.game, a.kind)
@@ -638,9 +643,10 @@ def main():
     c.area = float(np.linalg.norm(np.cross(c.P[t[:, 1]] - c.P[t[:, 0]], c.P[t[:, 2]] - c.P[t[:, 0]]), axis=1).sum() / 2)
     a.side = a.side or (2048 if c.area < 210 else 4096)       # (a bomber's skin wants the bigger sheet: 2,048 is under a texel a centimetre of it)
     src, tri, px = unwrap(c, a.side)
-    A, kd = lay(c, src, tri, px, a.side)
-    img, info = paint(c, A, kd, a.kept, a.side)
-    for name, sl in (("Colour", slice(0, 3)), ("Normal", slice(3, 6)), ("Finish", slice(6, 9))):
+    if not a.pack_only:
+        A, kd = lay(c, src, tri, px, a.side)
+        img, info = paint(c, A, kd, a.kept, a.side)
+    for name, sl in () if a.pack_only else (("Colour", slice(0, 3)), ("Normal", slice(3, 6)), ("Finish", slice(6, 9))):
         f = os.path.join(out, f"{a.kind}_A_{name}.png"); Image.fromarray(img[..., sl]).save(f, compress_level=6)
         say(" ", os.path.basename(f), f"{os.path.getsize(f) / 1e6:.2f} MB")
     sets = [(g, c.pivot[g] if g != "body" else (0.0, 0.0, 0.0), pieces(c, src, tri, px, a.side, g)) for g in c.groups]

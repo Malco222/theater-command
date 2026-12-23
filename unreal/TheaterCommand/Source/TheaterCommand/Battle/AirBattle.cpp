@@ -6700,6 +6700,15 @@ namespace AirParts
 		{
 			Shape.Normals[Point] = -Shape.Normals[Point];
 		}
+		// (the glasses of their goggles clear of their cups, and smoked, or they read as a bullet's hole: AirGlass::LensLiftM)
+		for (const int Point : Found.Lenses)
+		{
+			Shape.Points[Point] += Shape.Normals[Point] * (AirGlass::LensLiftM * U * Fit);
+			FColor& Smoked = Shape.Colors[Point];
+			Smoked.R = static_cast<uint8>(Smoked.R * AirGlass::LensKept);
+			Smoked.G = static_cast<uint8>(Smoked.G * AirGlass::LensKept);
+			Smoked.B = static_cast<uint8>(Smoked.B * AirGlass::LensKept);
+		}
 		const double Inset = AirGlass::LiningInsetM * U * Fit;
 		auto Lift = [&Shape, Inset](const std::vector<int>& Which, FShape::FPiece& Into, bool bInward, const FColor& Within)
 		{
