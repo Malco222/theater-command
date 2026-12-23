@@ -30,6 +30,39 @@ namespace LandJson
 			return std::pow(10.0, E);
 		}
 
+		/** A number at P: sign, digits, a point and digits, an exponent. Exact to the last digit or two of a double,
+		 * which is all a model's millimetres or a track's tenths of a second need. P is left past what was read; false,
+		 * and why, when no number stands there. */
+		bool NumberAt(const char*& P, const char* End, double& Out, const char*& OutWhy)
+		{
+			bool bNegative = false;
+			if (*P == '-') { bNegative = true; ++P; }
+			double Whole = 0.0;
+			int Digits = 0;
+			while (P < End && *P >= '0' && *P <= '9') { Whole = Whole * 10.0 + (*P - '0'); ++P; ++Digits; }
+			int Scale = 0;
+			if (P < End && *P == '.')
+			{
+				++P;
+				while (P < End && *P >= '0' && *P <= '9') { Whole = Whole * 10.0 + (*P - '0'); ++P; ++Digits; --Scale; }
+			}
+			if (Digits == 0) { OutWhy = "a bad number"; return false; }
+			if (P < End && (*P == 'e' || *P == 'E'))
+			{
+				++P;
+				bool bDown = false;
+				if (P < End && (*P == '+' || *P == '-')) { bDown = *P == '-'; ++P; }
+				int E = 0;
+				bool bAny = false;
+				while (P < End && *P >= '0' && *P <= '9') { E = E * 10 + (*P - '0'); ++P; bAny = true; if (E > 400) E = 400; }
+				if (!bAny) { OutWhy = "a bad exponent"; return false; }
+				Scale += bDown ? -E : E;
+			}
+			Out = Scale >= 0 ? Whole * Ten(Scale) : Whole / Ten(-Scale);
+			if (bNegative) Out = -Out;
+			return true;
+		}
+
 		struct Reader
 		{
 			const char* P = nullptr;
@@ -129,35 +162,11 @@ namespace LandJson
 				return Fail("a string left open");
 			}
 
-			/** A number: sign, digits, a point and digits, an exponent. Exact to the last digit or two of a double,
-			 * which is all a model's millimetres or a track's tenths of a second need. */
+			/** A number, by the one reader every number goes through (LandJson::ReadNumber): the same fault words as ever. */
 			bool ReadNumber(double& Out)
 			{
-				bool bNegative = false;
-				if (*P == '-') { bNegative = true; ++P; }
-				double Whole = 0.0;
-				int Digits = 0;
-				while (P < End && *P >= '0' && *P <= '9') { Whole = Whole * 10.0 + (*P - '0'); ++P; ++Digits; }
-				int Scale = 0;
-				if (P < End && *P == '.')
-				{
-					++P;
-					while (P < End && *P >= '0' && *P <= '9') { Whole = Whole * 10.0 + (*P - '0'); ++P; ++Digits; --Scale; }
-				}
-				if (Digits == 0) return Fail("a bad number");
-				if (P < End && (*P == 'e' || *P == 'E'))
-				{
-					++P;
-					bool bDown = false;
-					if (P < End && (*P == '+' || *P == '-')) { bDown = *P == '-'; ++P; }
-					int E = 0;
-					bool bAny = false;
-					while (P < End && *P >= '0' && *P <= '9') { E = E * 10 + (*P - '0'); ++P; bAny = true; if (E > 400) E = 400; }
-					if (!bAny) return Fail("a bad exponent");
-					Scale += bDown ? -E : E;
-				}
-				Out = Scale >= 0 ? Whole * Ten(Scale) : Whole / Ten(-Scale);
-				if (bNegative) Out = -Out;
+				const char* Why = nullptr;
+				if (!NumberAt(P, End, Out, Why)) return Fail(Why);
 				return true;
 			}
 
@@ -266,6 +275,13 @@ namespace LandJson
 	const std::string& Json::Str() const
 	{
 		return Kind == Type::String ? Text : NoText();
+	}
+
+	bool ReadNumber(const char*& P, const char* End, double& Out)
+	{
+		if (P >= End || !(*P == '-' || (*P >= '0' && *P <= '9'))) return false;
+		const char* Why = nullptr;
+		return NumberAt(P, End, Out, Why);
 	}
 
 	bool Parse(const std::string& Source, Json& OutValue, std::string& OutError)

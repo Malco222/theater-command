@@ -906,38 +906,17 @@ namespace LandFeed
 		return true;
 	}
 
-	bool AppendDelta(const std::string& Source, Recording& R, Grown& Out, std::string& OutError)
+	namespace
 	{
-		Json Root;
-		if (!LandJson::Parse(Source, Root, OutError)) return false;
-		if (!Root.IsObject() || !Root["men"].IsArray() || !Root["t"].IsNumber())
+		/** A track noted once in a list of a delta's news (they come in order). */
+		void Note(std::vector<int>& List, int I)
 		{
-			OutError = "not a live ground battle's delta (no t or no men)";
-			return false;
+			if (List.empty() || List.back() != I) List.push_back(I);
 		}
-		Out = Grown();
-		Out.T = Root["t"].Num();
-		Out.bReset = Root["reset"].Truth(false);
-		if (Out.bReset)
-		{
-			// The men placed again before the clock ran: their tracks begin again (the rules' numbers with them).
-			R.Tracks.clear();
-			R.Views.clear();
-			R.Phases.clear();
-			R.Rounds.clear();
-			R.Events.clear();
-			R.Craters.clear();
-			R.CraterIds.clear();
-		}
-		Out.NewTracksFrom = R.Tracks.size();
-		Out.RoundsFrom = R.Rounds.size();
-		Out.EventsFrom = R.Events.size();
-		Out.ViewsFrom = R.Views.size();
-		Out.CratersFrom = R.Craters.size();
-		auto Note = [](std::vector<int>& List, int I) { if (List.empty() || List.back() != I) List.push_back(I); };
 
-		// The tracks' news. A track's n is its place in the order first seen: the next new one is the next index.
-		for (const Json& M : Root["men"].Items)
+		/** One track's news in a delta taken into the recording, by the tree's way: who he is when he is new, his kept
+		 * points, changes, shots, falls, outs, scars, wounds and carries. False (and why) on a fault. */
+		bool TakeMan(const Json& M, Recording& R, Grown& Out, std::string& OutError)
 		{
 			const int N = M["n"].Int(-1);
 			if (N < 0 || N > static_cast<int>(R.Tracks.size()))
@@ -986,16 +965,371 @@ namespace LandFeed
 			if (M["mk"].IsArray()) { ReadScars(M["mk"], T.Marks); Note(Out.Marked, N); }
 			const bool bHurt = ReadHurt(M, T);
 			if (ReadCarries(M, T, R) || bHurt) Note(Out.Hurt, N);
+			return true;
+		}
+
+		// ---- A piece read as it goes (AppendDelta's quick way, tc.Speed.PlainPiece) ----------------------------------
+		//
+		// Nine tenths of a big battle's piece are two plain lists of numbers: each moving man's place now ("tails", three
+		// fifths of Vinnitsa's 104 KB a piece) and the kept points of the men who moved ("men", { n, at } alone for six in
+		// seven of them). Read into a tree, every one of those numbers was a node of 136 bytes with its own lists, some
+		// 25,000 nodes a piece made and thrown away twenty times a real second at x4: 4.6 ms of the 8.5 a piece cost the
+		// game thread in the cloud. Here those two lists are read as they go into flat numbers, by the tree's own number
+		// reader (LandJson::ReadNumber: the same double to the bit), and only what is left is read into a tree: the men
+		// with more to tell (a change, a shot, a fall, who a new one is), each from his own text, and the root without
+		// the two lists. What is then taken is taken by the same code in the same order.
+		// Nothing is taken before the whole piece is read, so a piece this reader does not know for sound and plain is
+		// read whole by the tree, as before, and says what is wrong with it in the tree's words.
+
+		struct QuickPiece
+		{
+			struct Man
+			{
+				size_t Begin = 0, End = 0;                // (his text in the piece)
+				int Odd = -1;                             // (his tree in Odd, when he tells more than n and at; -1 plain)
+				double N = 0.0;
+				size_t PointsFrom = 0, PointCount = 0;    // (his kept points in Points, four numbers each)
+			};
+			std::vector<Man> Men;
+			std::vector<Json> Odd;
+			std::vector<double> Points;   // (t, x, y, f; 0 where a point is short, as the tree reads it)
+			std::vector<double> Tails;    // (n, x, y, f, ...)
+			std::string Rest;             // (the root without "men" and "tails")
+			std::vector<std::pair<const char*, size_t>> Names;   // (the root's names so far: one twice is the tree's to read)
+		};
+
+		struct QuickScan
+		{
+			const char* P = nullptr;
+			const char* End = nullptr;
+
+			void Space()
+			{
+				while (P < End && (*P == ' ' || *P == '\t' || *P == '\n' || *P == '\r')) ++P;
+			}
+
+			/** Past the character, if it is the next thing but space. */
+			bool Is(char C)
+			{
+				Space();
+				if (P < End && *P == C) { ++P; return true; }
+				return false;
+			}
+
+			/** A name in quotes with nothing escaped in it, and its colon. */
+			bool Name(const char*& OutBegin, size_t& OutLength)
+			{
+				Space();
+				if (P >= End || *P != '"') return false;
+				OutBegin = ++P;
+				while (P < End && *P != '"')
+				{
+					if (*P == '\\') return false;
+					++P;
+				}
+				if (P >= End) return false;
+				OutLength = static_cast<size_t>(P - OutBegin);
+				++P;
+				return Is(':');
+			}
+
+			bool Number(double& Out)
+			{
+				Space();
+				return LandJson::ReadNumber(P, End, Out);
+			}
+
+			bool SkipString()
+			{
+				++P; // (the opening quote)
+				while (P < End)
+				{
+					const char C = *P++;
+					if (C == '"') return true;
+					if (C == '\\')
+					{
+						if (P >= End) return false;
+						++P;
+					}
+				}
+				return false;
+			}
+
+			/** Past one value of any kind, by its brackets and strings alone: whether it is sound is the tree's to say,
+			 * which reads every value passed over here before anything is taken. */
+			bool Skip()
+			{
+				Space();
+				if (P >= End) return false;
+				if (*P == '"') return SkipString();
+				if (*P == '[' || *P == '{')
+				{
+					int Depth = 0;
+					while (P < End)
+					{
+						const char C = *P;
+						if (C == '"')
+						{
+							if (!SkipString()) return false;
+							continue;
+						}
+						++P;
+						if (C == '[' || C == '{') ++Depth;
+						else if ((C == ']' || C == '}') && --Depth == 0) return true;
+					}
+					return false;
+				}
+				const char* From = P;
+				while (P < End && *P != ',' && *P != ']' && *P != '}' && *P != ' ' && *P != '\t' && *P != '\n' && *P != '\r') ++P;
+				return P > From;
+			}
+		};
+
+		/** A man who tells only his number and his kept points, { "n": 12, "at": [[t, x, y, f], ...] }: his numbers into
+		 * the piece's lists. False when he tells anything else or anything not plain (the lists are then as they were). */
+		bool ScanPlainMan(QuickScan& S, QuickPiece& Q, QuickPiece::Man& M)
+		{
+			const size_t PointsBefore = Q.Points.size();
+			M.PointsFrom = PointsBefore;
+			M.PointCount = 0;
+			bool bN = false, bAt = false, bOk = S.Is('{');
+			while (bOk)
+			{
+				const char* Key = nullptr;
+				size_t Length = 0;
+				if (!S.Name(Key, Length)) { bOk = false; break; }
+				if (Length == 1 && Key[0] == 'n' && !bN)
+				{
+					bN = true;
+					if (!S.Number(M.N)) { bOk = false; break; }
+				}
+				else if (Length == 2 && Key[0] == 'a' && Key[1] == 't' && !bAt)
+				{
+					bAt = true;
+					if (!S.Is('[')) { bOk = false; break; }
+					if (!S.Is(']'))
+					{
+						for (;;)
+						{
+							if (!S.Is('[')) { bOk = false; break; }
+							const size_t At = Q.Points.size();
+							Q.Points.resize(At + 4, 0.0);
+							if (!S.Is(']'))
+							{
+								for (size_t K = 0;; ++K)
+								{
+									double V = 0.0;
+									if (!S.Number(V)) { bOk = false; break; }
+									if (K < 4) Q.Points[At + K] = V;
+									if (S.Is(',')) continue;
+									if (!S.Is(']')) bOk = false;
+									break;
+								}
+								if (!bOk) break;
+							}
+							++M.PointCount;
+							if (S.Is(',')) continue;
+							if (!S.Is(']')) bOk = false;
+							break;
+						}
+						if (!bOk) break;
+					}
+				}
+				else { bOk = false; break; }
+				if (S.Is(',')) continue;
+				if (!S.Is('}')) bOk = false;
+				break;
+			}
+			if (bOk && bN) return true;
+			Q.Points.resize(PointsBefore);
+			M.PointCount = 0;
+			return false;
+		}
+
+		/** The whole piece read, nothing taken: the plain men and the tails as numbers, the other men and the rest of the
+		 * root as trees (Root). False when it is not a piece this reader knows for sound: the tree then reads it whole. */
+		bool ScanPiece(const std::string& Source, QuickPiece& Q, Json& Root)
+		{
+			Q.Men.clear();
+			Q.Odd.clear();
+			Q.Points.clear();
+			Q.Tails.clear();
+			Q.Rest.clear();
+			Q.Names.clear();
+			QuickScan S;
+			S.P = Source.data();
+			S.End = Source.data() + Source.size();
+			if (!S.Is('{')) return false;
+			Q.Rest.push_back('{');
+			bool bMen = false;
+			std::string Why;
+			for (;;)
+			{
+				const char* Key = nullptr;
+				size_t Length = 0;
+				if (!S.Name(Key, Length)) return false;
+				for (const std::pair<const char*, size_t>& Seen : Q.Names)
+				{
+					if (Seen.second == Length && std::equal(Key, Key + Length, Seen.first)) return false;
+				}
+				Q.Names.emplace_back(Key, Length);
+				if (Length == 3 && std::equal(Key, Key + 3, "men"))
+				{
+					bMen = true;
+					if (!S.Is('[')) return false;
+					if (!S.Is(']'))
+					{
+						for (;;)
+						{
+							S.Space();
+							QuickPiece::Man M;
+							const char* From = S.P;
+							if (!ScanPlainMan(S, Q, M))
+							{
+								// (he tells more: his own text read into a tree now, taken by the tree's way in his turn)
+								S.P = From;
+								if (!S.Skip()) return false;
+								M.Odd = static_cast<int>(Q.Odd.size());
+								Q.Odd.emplace_back();
+								if (!LandJson::Parse(std::string(From, static_cast<size_t>(S.P - From)), Q.Odd.back(), Why)) return false;
+							}
+							M.Begin = static_cast<size_t>(From - Source.data());
+							M.End = static_cast<size_t>(S.P - Source.data());
+							Q.Men.push_back(M);
+							if (S.Is(',')) continue;
+							if (!S.Is(']')) return false;
+							break;
+						}
+					}
+				}
+				else if (Length == 5 && std::equal(Key, Key + 5, "tails"))
+				{
+					if (!S.Is('[')) return false;
+					if (!S.Is(']'))
+					{
+						for (;;)
+						{
+							double V = 0.0;
+							if (!S.Number(V)) return false;
+							Q.Tails.push_back(V);
+							if (S.Is(',')) continue;
+							if (!S.Is(']')) return false;
+							break;
+						}
+					}
+				}
+				else
+				{
+					S.Space();
+					const char* From = S.P;
+					if (!S.Skip()) return false;
+					if (Q.Rest.size() > 1) Q.Rest.push_back(',');
+					Q.Rest.push_back('"');
+					Q.Rest.append(Key, Length);
+					Q.Rest.append("\":");
+					Q.Rest.append(From, static_cast<size_t>(S.P - From));
+				}
+				if (S.Is(',')) continue;
+				if (!S.Is('}')) return false;
+				break;
+			}
+			S.Space();
+			if (S.P != S.End || !bMen) return false;
+			Q.Rest.push_back('}');
+			return LandJson::Parse(Q.Rest, Root, Why);
+		}
+
+		/** A man of a piece read the quick way, taken: the plain one's kept points as TakeMan takes them (he tells
+		 * nothing else), any other by TakeMan itself from his tree. */
+		bool TakeQuickMan(const QuickPiece& Q, const QuickPiece::Man& Mn, const std::string& Source, Recording& R, Grown& Out, std::string& OutError)
+		{
+			if (Mn.Odd >= 0) return TakeMan(Q.Odd[static_cast<size_t>(Mn.Odd)], R, Out, OutError);
+			const int N = static_cast<int>(std::lround(Mn.N)); // (as Json::Int reads a number)
+			if (N < 0 || N >= static_cast<int>(R.Tracks.size()))
+			{
+				// (a track not known yet, or none: the tree's way says what is wrong with him, in its own words)
+				Json M;
+				if (!LandJson::Parse(Source.substr(Mn.Begin, Mn.End - Mn.Begin), M, OutError)) return false;
+				return TakeMan(M, R, Out, OutError);
+			}
+			if (Mn.PointCount == 0) return true;
+			Track& T = R.Tracks[static_cast<size_t>(N)];
+			Point Tail;
+			const bool bHadTail = T.bTail && !T.At.empty();
+			if (bHadTail) { Tail = T.At.back(); T.At.pop_back(); T.bTail = false; }
+			T.At.reserve(T.At.size() + Mn.PointCount);
+			for (size_t K = 0; K < Mn.PointCount; ++K)
+			{
+				const double* V = &Q.Points[Mn.PointsFrom + 4 * K];
+				Point Pt;
+				Pt.T = V[0];
+				Pt.X = V[1];
+				Pt.Y = V[2];
+				Pt.F = V[3];
+				T.At.push_back(Pt);
+			}
+			if (bHadTail && Tail.T > T.At.back().T) { T.At.push_back(Tail); T.bTail = true; }
+			Note(Out.Moved, N);
+			return true;
+		}
+	}
+
+	bool AppendDelta(const std::string& Source, Recording& R, Grown& Out, std::string& OutError, bool bQuick)
+	{
+		// (the piece read before anything of it is taken: the quick way where it is asked for and knows the piece, else
+		// whole into a tree, as ever)
+		static thread_local QuickPiece Scratch;
+		Json Root;
+		const QuickPiece* const Quick = bQuick && ScanPiece(Source, Scratch, Root) ? &Scratch : nullptr;
+		if (!Quick && !LandJson::Parse(Source, Root, OutError)) return false;
+		if (!Root.IsObject() || (!Quick && !Root["men"].IsArray()) || !Root["t"].IsNumber())
+		{
+			OutError = "not a live ground battle's delta (no t or no men)";
+			return false;
+		}
+		Out = Grown();
+		Out.bPlain = Quick != nullptr;
+		Out.T = Root["t"].Num();
+		Out.bReset = Root["reset"].Truth(false);
+		if (Out.bReset)
+		{
+			// The men placed again before the clock ran: their tracks begin again (the rules' numbers with them).
+			R.Tracks.clear();
+			R.Views.clear();
+			R.Phases.clear();
+			R.Rounds.clear();
+			R.Events.clear();
+			R.Craters.clear();
+			R.CraterIds.clear();
+		}
+		Out.NewTracksFrom = R.Tracks.size();
+		Out.RoundsFrom = R.Rounds.size();
+		Out.EventsFrom = R.Events.size();
+		Out.ViewsFrom = R.Views.size();
+		Out.CratersFrom = R.Craters.size();
+
+		// The tracks' news. A track's n is its place in the order first seen: the next new one is the next index.
+		if (Quick)
+		{
+			for (const QuickPiece::Man& Mn : Quick->Men)
+			{
+				if (!TakeQuickMan(*Quick, Mn, Source, R, Out, OutError)) return false;
+			}
+		}
+		else
+		{
+			for (const Json& M : Root["men"].Items)
+			{
+				if (!TakeMan(M, R, Out, OutError)) return false;
+			}
 		}
 		// Where each moving man stands now: [n, x, y, f] at t, his provisional last point. (Each man noted as moved once, by
 		// a mark a track: a search of the moved so far for each tail, thousands of tails against thousands of moved men,
 		// was 12 ms of a big battle's 31 a piece in the cloud. Release 1.5's Orel stall note, 23 November.)
 		std::vector<uint8_t> MovedNow(R.Tracks.size(), 0);
 		for (const int N : Out.Moved) MovedNow[static_cast<size_t>(N)] = 1;
-		const Json& Tails = Root["tails"];
-		for (size_t K = 0; K + 3 < Tails.Count(); K += 4)
+		auto TakeTail = [&R, &Out, &OutError, &MovedNow](int N, double X, double Y, double F)
 		{
-			const int N = Tails.At(K).Int(-1);
 			if (N < 0 || N >= static_cast<int>(R.Tracks.size()))
 			{
 				OutError = "a delta's tail names track " + std::to_string(N);
@@ -1005,15 +1339,33 @@ namespace LandFeed
 			if (T.bTail && !T.At.empty()) T.At.pop_back();
 			Point P;
 			P.T = Out.T;
-			P.X = Tails.At(K + 1).Num(0.0);
-			P.Y = Tails.At(K + 2).Num(0.0);
-			P.F = Tails.At(K + 3).Num(0.0);
+			P.X = X;
+			P.Y = Y;
+			P.F = F;
 			T.At.push_back(P);
 			T.bTail = true;
 			if (!MovedNow[static_cast<size_t>(N)])
 			{
 				MovedNow[static_cast<size_t>(N)] = 1;
 				Out.Moved.push_back(N);
+			}
+			return true;
+		};
+		if (Quick)
+		{
+			const std::vector<double>& Tails = Quick->Tails;
+			for (size_t K = 0; K + 3 < Tails.size(); K += 4)
+			{
+				// (the number as Json::Int reads one)
+				if (!TakeTail(static_cast<int>(std::lround(Tails[K])), Tails[K + 1], Tails[K + 2], Tails[K + 3])) return false;
+			}
+		}
+		else
+		{
+			const Json& Tails = Root["tails"];
+			for (size_t K = 0; K + 3 < Tails.Count(); K += 4)
+			{
+				if (!TakeTail(Tails.At(K).Int(-1), Tails.At(K + 1).Num(0.0), Tails.At(K + 2).Num(0.0), Tails.At(K + 3).Num(0.0))) return false;
 			}
 		}
 		std::sort(Out.Moved.begin(), Out.Moved.end());
