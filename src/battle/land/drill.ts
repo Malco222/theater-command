@@ -349,7 +349,13 @@ const NO_MAN_YET: Blank<Man> = {
  * bearers walking to him), lifting (at his side, turning to the way), carrying him to the aid post, or walking home; where
  * he was lifted, the aid post and the way between; the battle times the carry began and reaches the aid post.
  */
-interface Carry { man: Man; front: Man; rear: Man; stage: 'fetch' | 'lift' | 'carry' | 'home'; from: [number, number]; to: [number, number]; way: number; t0: number; t1: number }
+interface Carry {
+  man: Man; front: Man; rear: Man; stage: 'fetch' | 'lift' | 'carry' | 'home'; from: [number, number]; to: [number, number]; way: number; t0: number; t1: number;
+  /** The corners on the way (round the 3D field's houses, over a river by a deck), each passed in turn, the aid post last (litterWay). */
+  by: [number, number][];
+  /** The same for its front and its rear bearer on their way to him and home, where a river or a house lies on it. */
+  on: [[number, number][], [number, number][]];
+}
 
 /**
  * What fired a round: a tank's gun, an anti-tank launcher or rifle, a field gun, a machine gun (a rifle section's or a
@@ -716,6 +722,12 @@ const CLEAR: Record<'man' | 'lorry' | 'gun' | 'tank' | 'gone', Girth> = {
   // (one who runs for his life or leaves the field: whatever the way round)
   gone: { r: 0.45, gap: 0.25, look: 6, reach: 0.5, far: Infinity },
 };
+/** How fast a stretcher swings round to its next corner, radians a second. */
+const SWING = 1.5;
+/** How far in from a deck's edge a stretcher keeps, metres. */
+const DECK_EDGE = 0.6;
+/** A stretcher and its two bearers, who go round every house whatever the way: 2.5 m from end to end, so they keep well out at a corner. */
+const LITTER: Girth = { r: 0.8, gap: 0.8, look: 8, reach: 0.5, far: Infinity };
 const girthOf = (m: Man): Girth => (m.role === 'lorry' || m.role === 'gun' || m.role === 'tank' ? CLEAR[m.role] : CLEAR.man);
 /** One who finds himself in a house or a wall comes out of it at this pace at least, metres a second. */
 const COME_OUT = 2.5;
@@ -2976,8 +2988,8 @@ export class Drill {
       const free = sq.brs.filter((m) => !m.job && this.stands(sq, m) && !CARRIED.has(m.pose));
       for (let i = 0; i + 1 < free.length && sq.lying.length; i += 2) {
         const man = sq.lying.shift()!, [ax, ay] = b.aidOf(u);
-        const to: [number, number] = [clamp(ax, 3, f.w - 3), clamp(ay, 3, f.h - 3)], way = bearing(man.x, man.y, to[0], to[1]);
-        const c: Carry = { man, front: free[i], rear: free[i + 1], stage: 'fetch', from: [man.x, man.y], to, way, t0: t, t1: t };
+        const by = this.litterWay([man.x, man.y], [clamp(ax, 3, f.w - 3), clamp(ay, 3, f.h - 3)]), to = by[by.length - 1];
+        const c: Carry = { man, front: free[i], rear: free[i + 1], stage: 'fetch', from: [man.x, man.y], to, way: bearing(man.x, man.y, by[0][0], by[0][1]), t0: t, t1: t, by, on: [[], []] };
         for (const m of [c.front, c.rear]) { m.job = c; m.aim = undefined; m.hidden = undefined; m.pose = 'walk'; m.v = B.pace; }
         carries.push(c);
         sq.memo = undefined;
@@ -2988,19 +3000,74 @@ export class Drill {
     if (carries.some((c) => c.front.job !== c && c.rear.job !== c)) sq.carries = carries.filter((c) => c.front.job === c || c.rear.job === c);
   }
 
+  /**
+   * A stretcher's way from where he lies to the aid post, or its bearers' to him or home: over a river by a deck that
+   * stands (Ford.way), along the edge of it, and clear of the 3D field's houses; the corners it passes, the place it goes
+   * to last (the aid post beside a house it would lie in). Walked through once as they set out, so the carry's length, and
+   * so the time it gets there, is known when he is lifted, as the 3D game is told it. No river and no houses: straight.
+   */
+  private litterWay(from: [number, number], to: [number, number], G = LITTER): [number, number][] {
+    const H = this.houses, F = this.ford, end = H?.out(to[0], to[1], G.r + G.gap, false) ?? to, legs: [number, number][] = [];
+    if (F) {
+      let [x, y] = from, kept: Parameters<Ford['way']>[4];
+      for (let n = 0; n < 12; n++) {
+        const w = F.way(x, y, end[0], end[1], kept);
+        kept = w.kept;
+        if (!w.legs) break;
+        for (const l of w.legs) {
+          if (l.k !== undefined && l.dir !== undefined && legs.length) {
+            const R = F.runs[l.k], v = Math.max(0, R.half - DECK_EDGE);
+            legs[legs.length - 1] = F.at(l.k, l.dir, 0, v); legs.push(F.at(l.k, l.dir, R.len, v));
+          } else legs.push([l.x, l.y]);
+        }
+        const l = w.legs[w.legs.length - 1];
+        if (Math.hypot(l.x - x, l.y - y) < 0.5) break;
+        [x, y] = [l.x, l.y];
+      }
+    }
+    legs.push([end[0], end[1]]);
+    if (!H) return legs;
+    const by: [number, number][] = [];
+    let at = from;
+    for (const l of legs) { by.push(...this.pastHouses(at, l, G)); at = by[by.length - 1]; }
+    return by;
+  }
+
+  /** The corners of the 3D field's houses passed on foot from one place to another, that place last. Straight there where no way leads round. */
+  private pastHouses(from: [number, number], to: [number, number], G: Girth): [number, number][] {
+    const by: [number, number][] = [], who: { turn?: Turn } = {};
+    let [x, y] = from, last: [number, number] | null = null;
+    for (let n = Math.ceil(4 * Math.hypot(to[0] - x, to[1] - y)) + 200; ; n--) {
+      const h = this.houses!.next(who, x, y, to[0], to[1], G), p = h ?? to, d = Math.hypot(p[0] - x, p[1] - y);
+      if (n < 0 || (h && d < 1e-9)) return [to];
+      // (where the way turns off for another corner, or for the place itself, is a corner of it)
+      if (last && (last[0] !== p[0] || last[1] !== p[1])) by.push([x, y]);
+      last = [p[0], p[1]];
+      if (d > 0.5) { x += ((p[0] - x) / d) * 0.5; y += ((p[1] - y) / d) * 0.5; continue; }
+      [x, y] = p;
+      if (!h) break;
+    }
+    by.push(to);
+    return by.filter((p, i) => i === by.length - 1 || Math.hypot(p[0] - (i ? by[i - 1][0] : from[0]), p[1] - (i ? by[i - 1][1] : from[1])) > 0.3);
+  }
+
   /** A carry's step: the bearers walk to the man, lift him, carry him to the aid post and walk home. */
   private carryStep(sq: Squad, c: Carry): void {
     const u = sq.u, t = this.b.t, B = LAND.bearers, rate = TURN.foot * DT, [wx, wy] = fwd(c.way);
     const FRONT = 1.12, REAR = 1.35;
-    // One step toward p at pace v, turning as he can (he turns before he goes): whether he is there.
+    // One step toward p at pace v, turning as he can (he turns before he goes), by the corners on his way: whether he is there.
     const stride = (m: Man, p: [number, number], v: number): boolean => {
-      const ddx = p[0] - m.x, ddy = p[1] - m.y, d = Math.hypot(ddx, ddy);
-      if (d < 0.05) { m.went = 0; return true; }
+      const on = c.on[m === c.front ? 0 : 1];
+      if (!on.length && ((this.ford && !this.ford.clear(m.x, m.y, p[0], p[1])) || this.houses?.next({}, m.x, m.y, p[0], p[1], { ...CLEAR.gone, look: 2 * CLEAR.gone.look }))) on.push(...this.litterWay([m.x, m.y], p, CLEAR.gone));
+      const q = on[0] ?? p, ddx = q[0] - m.x, ddy = q[1] - m.y, d = Math.hypot(ddx, ddy);
+      if (d < 0.05) { m.went = 0; on.shift(); return !on.length && Math.hypot(p[0] - m.x, p[1] - m.y) < 0.05; }
       const want = Math.atan2(ddx, ddy);
       m.face = turnTo(m.face, want, rate);
       const s = Math.min(d, v * DT) * Math.max(0, Math.cos(wrap(want - m.face)));
       m.x += (ddx / d) * s; m.y += (ddy / d) * s; m.went = s / DT;
-      return s >= d - 1e-9;
+      if (s < d - 1e-9) return false;
+      on.shift();
+      return !on.length && Math.hypot(p[0] - m.x, p[1] - m.y) < 0.05;
     };
     const bearers = [c.front, c.rear];
     if (c.stage === 'fetch') {
@@ -3015,7 +3082,9 @@ export class Drill {
       for (const m of [...bearers, c.man]) m.face = turnTo(m.face, c.way, rate);
       if (![...bearers, c.man].every((m) => Math.abs(wrap(m.face - c.way)) < 1e-6)) return;
       c.stage = 'carry'; c.t0 = t;
-      c.t1 = Math.round((t + Math.hypot(c.to[0] - c.man.x, c.to[1] - c.man.y) / B.pace) * 1000) / 1000;
+      let far = 0, px = c.man.x, py = c.man.y;
+      for (const [x, y] of c.by) { far += Math.hypot(x - px, y - py); px = x; py = y; }
+      c.t1 = Math.round((t + far / B.pace) * 1000) / 1000;
       c.from = [c.man.x, c.man.y];
       (c.man.cy ??= []).push([c.t0, c.t1, this.byId(c.front), this.byId(c.rear)]);
       c.man.pose = 'carried'; c.front.pose = 'stretcher_front'; c.rear.pose = 'stretcher_rear';
@@ -3023,15 +3092,26 @@ export class Drill {
       return;
     }
     if (c.stage === 'carry') {
-      const left = Math.hypot(c.to[0] - c.man.x, c.to[1] - c.man.y), s = Math.min(left, B.pace * DT);
-      c.man.x += wx * s; c.man.y += wy * s; c.man.spot = [c.man.x, c.man.y];
-      c.front.x = c.man.x + wx * FRONT; c.front.y = c.man.y + wy * FRONT;
-      c.rear.x = c.man.x - wx * REAR; c.rear.y = c.man.y - wy * REAR;
-      for (const m of bearers) { m.face = c.way; m.went = s / DT; }
-      if (s < left - 1e-9) return;
+      // On to the next corner, and past it with what is left of the step; the stretcher swings round to it as it goes.
+      let go = B.pace * DT;
+      while (go > 1e-9 && c.by.length) {
+        const [x, y] = c.by[0], left = Math.hypot(x - c.man.x, y - c.man.y), s = Math.min(left, go);
+        if (left > 1e-9) { c.man.x += ((x - c.man.x) / left) * s; c.man.y += ((y - c.man.y) / left) * s; }
+        go -= s;
+        if (s < left - 1e-9) break;
+        c.by.shift();
+      }
+      const next = c.by[0] ?? c.to;
+      if (Math.hypot(next[0] - c.man.x, next[1] - c.man.y) > 0.1) c.way = turnTo(c.way, bearing(c.man.x, c.man.y, next[0], next[1]), SWING * DT);
+      const [ax, ay] = fwd(c.way);
+      c.man.spot = [c.man.x, c.man.y]; c.man.face = c.way;
+      c.front.x = c.man.x + ax * FRONT; c.front.y = c.man.y + ay * FRONT;
+      c.rear.x = c.man.x - ax * REAR; c.rear.y = c.man.y - ay * REAR;
+      for (const m of bearers) { m.face = c.way; m.went = B.pace; }
+      if (c.by.length) return;
       // At the aid post: he is set down there, and the bearers walk home.
       c.man.gone = t; c.man.pose = 'wounded';
-      c.stage = 'home';
+      c.stage = 'home'; c.on = [[], []];
       for (const m of bearers) { m.pose = 'walk'; m.v = B.pace; }
       return;
     }

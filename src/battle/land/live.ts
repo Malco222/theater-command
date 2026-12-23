@@ -1154,8 +1154,8 @@ export class LiveBattle {
 
   /**
    * The 3D field's bridges as it drew them over its river (Brian, 23 December 2026: "they should only go over bridges"),
-   * for the drawn vehicles only: the drill takes them over their decks and keeps them off the water. The fight never reads
-   * them. How many can be crossed.
+   * for the drawn vehicles and stretchers only: the drill takes them over their decks and keeps them off the water. The
+   * fight never reads them. How many can be crossed.
    */
   decks(list: Deck[]): number {
     return this.drill.decksOn(list);
