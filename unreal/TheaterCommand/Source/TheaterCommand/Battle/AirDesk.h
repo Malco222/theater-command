@@ -3,6 +3,7 @@
 #include "Battle/AirFeed.h"
 #include "Battle/AirShow.h"
 
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -503,7 +504,8 @@ namespace AirDesk
 	 *     sea or the cloud deck is behind them, pushing in as the shot runs;
 	 *  2. what it comes for: from beyond the target, the far side from the raid, pushing in over it while the look lifts
 	 *     from the target toward where the raid comes from (over a harbour the target held in the picture's lower third);
-	 *  3. the guard, when the defender has fighters up: the same as the raid's, on its lead three.
+	 *  3. the guard, when the defender has fighters up: the same as the raid's, on its lead three. (Where none of them
+	 *     is seen: a squadron of them climbing, or the first one off its field: BeginClimb, the row flyClimbShot.)
 	 * Then the scene glides into its strategy view over Glide seconds. A click or a key ends it at once. Eyes and looks
 	 * are in the show's metres (X east, Y north, Z up from the sea); the scene keeps the eye over the ground.
 	 */
@@ -575,8 +577,9 @@ namespace AirDesk
 		 * at ClimbSpeed, seen from its right rear quarter (ClimbQuarter) and a little above (ClimbLookDown), their wings and backs
 		 * against the cloud or the ground under them; where its band lies just
 		 * under the cloud or in it, from just under the cloud's base, so the lead flies up into it. False (no shot,
-		 * the opening as it was) where the guard is up, the defender has no such fighters (all on the ground, waiting for
-		 * the raid to come near: Bremen's and Pearl Harbor's), or the board does not say. A staging: the aircraft are not
+		 * the opening as it was) where the guard is up, the defender has no fighters, or the board does not say. Where
+		 * they are all on the ground, waiting for the raid to come near (Bremen's and Pearl Harbor's): the scramble,
+		 * below. A staging: the aircraft are not
 		 * the rules' (the raider's view does not hold them), drawn only in this shot (Climbers), never counted.
 		 */
 		static constexpr double ClimbLong = 3.5;
@@ -589,12 +592,50 @@ namespace AirDesk
 		 * squadron instead, steeper than its climb so that the wings still show (their undersides), never within ClimbUnderBase
 		 * metres of the base, and ClimbUnderBack times farther off (seen from under, its fours lie up the picture too). */
 		static constexpr double ClimbLookUnder = 25.0, ClimbUnderBase = 30.0, ClimbUnderBack = 1.3;
-		bool BeginClimb(const AirFeed::Sky& Board, const std::map<int, AirShow::Group>& Groups);
+		bool BeginClimb(const AirFeed::Sky& Board, const std::map<int, AirShow::Group>& Groups, const std::function<double(double, double)>& Ground = {});
 		bool Climbing() const { return bClimb; }
 		/** The climbing squadron T real seconds after Begin (the battle runs at x1 under the shots: the aircraft fly at
 		 * their own speed), keys from ClimbKey; empty outside the climb's shot. */
 		std::vector<AirShow::PlaneOut> Climbers(double T) const;
 		static constexpr int ClimbKey = 900000;
+		/**
+		 * (23 December 2026, Brian: "why does the scramble fighters clip never show the fighters"; the same row.) The
+		 * same shot where the defence is still on its fields as the battle opens. A defender with no radar warning waits
+		 * on the ground until the raid is within 50 km of its target (sim.ts scramble; place.starts with wait): most
+		 * raids, and the set pieces of Bremen and Pearl Harbor, 18 of the 23 recordings. BeginClimb found nobody in the
+		 * air to show, so their opening was still the raid and the target alone. There the shot is the first squadron
+		 * off its field: its sections (FormationOf's vics or fours, as many as the defence's fighters fill where the
+		 * view holds them) in a stream, ScrambleGap seconds apart, the last ScrambleLast seconds off the grass and the
+		 * lead a hundred metres up, each flying the same climb-out (ScramblePath: from ScrambleOff m/s level, gaining
+		 * ScrambleGain a second to the climb's ClimbSpeed, its climb growing from ScrambleRise by ScrambleRiseGain a
+		 * second to ClimbRate), toward the target it defends (the way the flight core takes it off, Show::PilotGround).
+		 * Seen from the right rear quarter of its last section (ScrambleQuarter off its tail, ScrambleLookDown above),
+		 * each of that section ScrambleShare of the picture's width at the push-in's middle and the sections ahead
+		 * rising away across the picture into the sky, the look turned so that the whole squadron lies as far from one
+		 * edge of the picture as from the other and as far from the upper bar as from the lower; the eye rides with the
+		 * last section. Already off the ground as the shot begins, never rolling on it: the fighters' files have no
+		 * undercarriage (a tail wheel alone), and one standing on its field lies on its belly. A staging like the
+		 * climb's: drawn only in its shot (Climbers), never counted; the rules' own aircraft stand on the field behind
+		 * the eye and are scrambled when the raid comes near, as before. Not where the view holds a fighter of the
+		 * defence in the air (the guard's shot, or none), nor where the defence has no fighters.
+		 * Ground: the flight core's ground (Show::Ground; none: the sea), kept for the shot: no aircraft of it within
+		 * ScrambleClear metres of the ground it flies over, and the eye ScrambleEyeClear over its own.
+		 */
+		bool Scrambling() const { return bClimb && bScramble; }
+		static constexpr double ScrambleGapVics = 2.5, ScrambleGapFours = 3.0, ScrambleLast = 3.0, ScrambleRoll = 250.0;
+		static constexpr double ScrambleOff = 50.0, ScrambleGain = 3.0, ScrambleRise = 2.5, ScrambleRiseGain = 1.5;
+		static constexpr double ScrambleQuarter = 35.0, ScrambleLookDown = 10.0, ScrambleShare = 175.0 / 2881.0;
+		static constexpr double ScrambleClear = 8.0, ScrambleEyeClear = 62.0;
+		/** A start of the raid's own (BeginClimb: never taken for the defence's): one no more than OwnStartAhead metres
+		 * ahead of one of the raider's groups on that group's line in to the target, and within OwnStartAside to
+		 * either side of it. The rules start a raid's groups 750 to 1,900 m to the side of their corps' start, level
+		 * with it, 69 km from the target; a defender's field 15 to 40 km from the target (book.ts fields). */
+		static constexpr double OwnStartAhead = 3000.0, OwnStartAside = 6000.0;
+		/** The climb-out Tau seconds after a section left the grass: how far along the ground from where it left it,
+		 * how high over the field, and its speed over the ground and up. */
+		static void ScramblePath(double Tau, double& Along, double& High, double& Over, double& Rise);
+		/** Whether the nation's squadron of that month flies in fours (FormationOf; else in vics of three). */
+		static bool InFours(const std::string& Nation, int Year, int Month);
 		/** The climb's formation by nation and date, for the shot and its test: the aircraft's slots, metres right, ahead
 		 * and up of the leader's, in its sections (vics of three or fours). */
 		static std::vector<AirShow::Vec> FormationOf(const std::string& Nation, int Year, int Month, double Span);
@@ -603,6 +644,17 @@ namespace AirDesk
 		int Raid = -1, Guard = -1;
 		/** The climb (BeginClimb): its squadron's model, nation and span, where its leader starts and the way it climbs. */
 		bool bClimb = false;
+		/** The scramble (BeginClimb where the defence waits on its field): ClimbFrom the field, ClimbHeading the way it
+		 * takes off, ClimbSlots its sections of ScramblePer, and the flight core's ground. */
+		bool bScramble = false;
+		int ScramblePer = 3;
+		std::function<double(double, double)> ClimbGround;
+		/** The leader of a section of the scramble (0 its lead) Into seconds into the shot, and his speed over the
+		 * ground and up. */
+		AirShow::Vec ScrambleLeader(int Section, double Into, double* Over = nullptr, double* Rise = nullptr) const;
+		/** Where each aircraft of the scramble is Into seconds into the shot, by its slot (Climbers draws them there,
+		 * and the shot is aimed by them). */
+		std::vector<AirShow::Vec> ScramblePlaces(double Into) const;
 		std::string ClimbModel, ClimbNation;
 		double ClimbSpan = 11.0, ClimbHeading = 0.0;
 		/** The cloud's base over the squadron as it starts (no cloud over it: far above everything). */

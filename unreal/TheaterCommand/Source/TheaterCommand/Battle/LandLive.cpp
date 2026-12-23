@@ -571,7 +571,7 @@ namespace
 		// (Item 15, "no fighters are ever shown": where no defending fighters are seen yet, the opening's third shot shows
 		// a squadron of the defence's fighters that the board has up climbing toward the raid, staged, never counted;
 		// with none up, no such shot. AirDesk::Flyover::BeginClimb.)
-		{ TEXT("flyClimbShot"), TEXT("The defence climbs in the opening"), TEXT("In the opening shots of a raid, where the defending fighters are already in the air, a squadron of them is shown climbing in formation toward the bombers. Off: the opening shows the raid and its target only."), TEXT("TheaterAirNoClimbShot"), false, TEXT("TheaterAirClimbShot") },
+		{ TEXT("flyClimbShot"), TEXT("The defence climbs in the opening"), TEXT("In the opening shots of a raid a squadron of the defending fighters is shown: climbing in formation toward the bombers where they are already in the air, or climbing out from its airfield where they are still on the ground. Off: the opening shows the raid and its target only."), TEXT("TheaterAirNoClimbShot"), false, TEXT("TheaterAirClimbShot") },
 		// (Item 25, "if you click on a plane it locks on to it and you can follow around it with a 360 view. if you click off
 		// it then you can move around again": Battle/FreeEye's boom about the aircraft clicked, its label under it.)
 		{ TEXT("flyLockOn"), TEXT("Click an aircraft to fly with it"), TEXT("In the battle in the air, click an aircraft and the camera flies with it: drag to turn all the way round it, scroll to zoom, and a label says its type, squadron and pilot where known. Click the sky or press Esc to let go. Off: a click picks squadrons only."), TEXT("TheaterAirNoLockOn"), false, TEXT("TheaterAirLockOn") },

@@ -4847,10 +4847,13 @@ void AAirBattle::Tick(float DeltaSeconds)
 		if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterNoFlyover")) && S.Fly.Begin(S.Show.Groups(), S.Board.TargetX, S.Board.TargetY, S.Board.PlaceKind == "harbour"))
 		{
 			// (the row "flyClimbShot", Brian's item 15: where no guard is up to show, the defence's squadron climbing toward
-			// the raid, staged and drawn only in its shot: AirDesk::Flyover::BeginClimb and Climbers, Draw; off, as it was)
-			if (S.bClimbShot && S.Fly.BeginClimb(S.Board, S.Show.Groups()))
+			// the raid, staged and drawn only in its shot: AirDesk::Flyover::BeginClimb and Climbers, Draw; off, as it was.
+			// 23 December 2026, "why does the scramble fighters clip never show the fighters": where the defence still
+			// waits on its fields, its first squadron off the grass, over the flight core's own ground)
+			if (S.bClimbShot && S.Fly.BeginClimb(S.Board, S.Show.Groups(), S.Show.Ground))
 			{
-				UE_LOG(LogTheater, Display, TEXT("Air battle: the flyover's third shot, the defence climbing toward the raid (\"The defence climbs in the opening\", flyClimbShot)."));
+				UE_LOG(LogTheater, Display, TEXT("Air battle: the flyover's third shot, %s (\"The defence climbs in the opening\", flyClimbShot)."),
+					S.Fly.Scrambling() ? TEXT("the defence's first squadron off its field") : TEXT("the defence climbing toward the raid"));
 			}
 			S.bFlying = true;
 			S.FlyT = 0.0;
@@ -12382,7 +12385,8 @@ void AAirBattle::TakeShots(double Real)
 			{ TEXT("00-flyover-raid"), 3.0, false }, { TEXT("00-flyover-target"), RaidSeconds + 2.5, false }, { TEXT("00-flyover-guard"), RaidSeconds + TargetSeconds + 2.0, true } };
 		for (int32 K = 0; K < 3; ++K)
 		{
-			if ((S.FlyPictures & (1 << K)) == 0 && S.FlyT >= FlyShots[K].At && (!FlyShots[K].bGuard || S.Fly.GuardGroup() >= 0))
+			// (the third: the guard's, or the staged climb's or scramble's where the row "flyClimbShot" gives one)
+			if ((S.FlyPictures & (1 << K)) == 0 && S.FlyT >= FlyShots[K].At && (!FlyShots[K].bGuard || S.Fly.GuardGroup() >= 0 || S.Fly.Climbing()))
 			{
 				S.FlyPictures |= 1 << K;
 				FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotFolder, AirParts::Wide(S.Recording.Key) + TEXT("-") + FlyShots[K].Name + TEXT(".png")), true, false);

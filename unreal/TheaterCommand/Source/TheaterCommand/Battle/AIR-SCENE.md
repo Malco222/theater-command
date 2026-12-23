@@ -3371,3 +3371,49 @@ with what they send (nothing of it is in any recording today, so every golden st
    goes in (her paint's joining is on the game thread). (2) Only the new B-17; every other aircraft falls whole. (3) Past
    300 m she keeps her near meshes once torn (`bNearShape`), so many torn at once cost more than whole ones far off.
    Test: air_hull_test K9. Launch words `-TheaterAirTornOff`, `-TheaterAirNoTornOff`.
+121. **The opening shows the defence where it waits on its fields** (release 2, 23 December 2026, night; the row
+   `flyClimbShot`, "The defence climbs in the opening", on since 11 December: no new row, no new switch. Number 120 is
+   the brand-new B-17's, on its own branch). Brian, 23 December: "why does the scramble fighters clip new show the
+   fighters". Two faults, both in `AirDesk::Flyover::BeginClimb`.
+   The first: the opening's third shot was laid only for a defence already in the air. The guard's shot needs a
+   defending fighter group flying in the view; item 15's staged climb needed a start on the board that does not wait.
+   But a defence with no radar waits on its fields until the raid is within 50 km of its target (the rules' ticket,
+   `wait: !a.radar`), so on 18 of the 23 recordings (Bremen's and Oahu's among them) neither was laid and the opening
+   cut from the target on the ground straight to the battle. Now, where the defence stands on its fields, the shot is
+   the scramble: its first squadron already off the ground and climbing out toward the target it guards, sections one
+   behind the other at take-off intervals (vics of three; pairs of fours for the nations that fly them, `InFours`), the
+   eye low behind the last section and looking up the stream, so that the fighters are large and the sky is behind
+   them. From the defender's own view it is the biggest waiting fighter group it holds, from its own field and on its
+   own facing, in its own type and markings; from a raider's view, which holds none of the defence, it is the board's
+   waiting start nearest the target, heading for it. Nobody rolls on the ground: the fighters' files have no
+   undercarriage (a parked one lies on its belly), so the shot begins with every aircraft at least `ScrambleClear`
+   (8 m) over the ground under it, the last section lowest. `ScramblePath` is the climb-out (a level run of
+   `ScrambleRoll`, then a climb that steepens to `ScrambleRise` m/s and gathers speed); `ScrambleLeader` each
+   section's leader along it, `ScramblePlaces` every aircraft. The eye rides behind the rear section, never under
+   `ScrambleEyeClear` (62 m) over the ground nor into a cloud's base, and the look is bent to the angular middle of the
+   whole squadron so that it lies as far from one edge of the picture as from the other and as far from the upper bar
+   as from the lower. It is a staging for the film, as item 15's climb is: nothing of it is counted, the rules still
+   scramble the defence when the raid comes within reach, and the aircraft parked on the field are behind the eye.
+   The second, found while testing the first: the board's starts are named by corps and the view's groups by a count
+   of their own, and the 11 December code asked whether a start was the raid's by looking its corps number up among
+   the view's group numbers. In a raider's view of Bremen it took the raid's own start for the defence's (the staged
+   defenders climbed at the bombers' own starting point) and passed over the defence's real one because a raiding
+   group happened to carry its number. `RaidsOwn` now asks the ground: a start is the raid's where a raiding group
+   names its corps, or where it lies behind a raiding group along its way in (no more than `OwnStartAhead` ahead of it,
+   within `OwnStartAside` of its track).
+   Unreal-only edits, not built in the cloud: `AirBattle.cpp` hands the show's ground to `BeginClimb`, says in the log
+   which of the two the third shot is ("Air battle: the flyover's third shot, the defence's first squadron off its
+   field" or "... the defence climbing toward the raid"), and the picture run takes its third flyover still for the
+   staged shot as for the guard's; `LandLive.cpp` and `Release2Ship.cpp`, the row's words. With the scramble the
+   opening is 13.0 s where it was 9.5 s (Bremen, Oahu).
+   Tests: air_camera_test (`TestScramble`: the climb-out path; on every recording handed to it the view as recorded,
+   the squadron's count, type and nation, drawn in its own shot only, no two within 1.2 spans, none within 8 m of the
+   ground, none sinking, the lead above the last and climbing, every aircraft inside the picture and its bars with 60
+   px to spare, the nearest 150 to 280 px across and the farthest 30 or more, wings seen at an angle, the eye never
+   within 40 m of an aircraft, never under 60 m over the ground, never jumping, never in cloud; the raider's view from
+   the defence's field and never from the raid's own start, with the raid's groups named by count and by corps;
+   defences of 2 and of 7; rising ground under a low cloud base; `InFours` by nation; `TestClimb`'s own cases moved to
+   what they now mean). 718 checks over the 18 made-up raids and the shipped recordings, 0 faults. Look for on the Mac:
+   the third opening shot over Bremen and over Oahu (stills "00-flyover-guard"), fighters in their own markings
+   climbing away from the eye in threes with sky behind the leading sections, none through the ground, and the log
+   line above.
