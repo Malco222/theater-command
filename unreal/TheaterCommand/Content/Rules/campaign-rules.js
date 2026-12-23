@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 835d20d66 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 92f3e983a 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -127271,6 +127271,7 @@
       ]
     };
   }
+  var LISTED = 6;
   function occupiedPage(s, up) {
     const nat = s.human;
     if (!nat || !occupiedRoom(s)) return null;
@@ -127279,11 +127280,11 @@
     const people = [...new Set(all.map((x) => x.people))];
     const sections = people.map((who) => {
       const rows = all.filter((x) => x.people === who), on2 = rows.filter((x) => x.squeezed), angry = rows.reduce((t, x) => t + x.anger, 0) / rows.length;
-      const shown2 = rows.filter((x, i) => i < 3 || x.anger >= SQUEEZE.from).slice(0, 6);
+      const shown2 = rows.length <= LISTED ? rows : rows.filter((x, i) => i < 3 || x.anger >= SQUEEZE.from).slice(0, LISTED), out = rows.length - shown2.length;
       const whole2 = {
         nat: who,
         title: `ALL OF IT  ·  ${rows.length} ${rows.length === 1 ? "PROVINCE" : "PROVINCES"}`,
-        lines: [`Gives ${gives(rows.reduce((t, x) => t + x.money, 0), rows.reduce((t, x) => t + x.goods, 0), rows.reduce((t, x) => t + x.oil, 0))} a month in all.${on2.length ? ` You are squeezing ${on2.length === rows.length ? "all of it" : `${on2.length} of them`}.` : ""}`],
+        lines: [`Gives ${gives(rows.reduce((t, x) => t + x.money, 0), rows.reduce((t, x) => t + x.goods, 0), rows.reduce((t, x) => t + x.oil, 0))} a month in all.${on2.length ? ` You are squeezing ${on2.length === rows.length ? "all of it" : `${on2.length} of them`}.` : ""}`, ...out ? [`${out} more ${out === 1 ? "is" : "are"} not listed here. A province's own card has the same order.`] : []],
         meter: angry / 100,
         buttons: [
           { label: "TAKE MORE FROM ALL", act: `land:take:all:${who}`, ok: up && on2.length < rows.length, tip: !up ? NOT_UP : on2.length < rows.length ? "Every province of theirs you hold." : "You are squeezing all of it already." },
