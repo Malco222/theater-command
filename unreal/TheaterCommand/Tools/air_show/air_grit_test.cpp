@@ -621,7 +621,7 @@ namespace
 			Check(G[Side].Dirt > 0.0f && G[Down].Dirt > G[Side].Dirt && G[Up].Dirt == G[Side].Dirt && G[Corner].Dirt > G[Side].Dirt && G[Walked].Dirt > G[Up].Dirt && G[WornSide].Dirt == G[Side].Dirt,
 				"at one place the film is thicker on what faces the ground, in a corner, and where crews walk on worn paint");
 			Check(G[Seam].Dirt > G[Rivet].Dirt && G[Rivet].Dirt > G[Side].Dirt && G[Bit].Dirt < G[Side].Dirt && G[Bit].Dirt > 0.0f,
-				"a seam holds the most dirt, a rivet more than the skin round it, a fitting less");
+				"where dirt has gathered in the lines a seam holds the most, a rivet more than the skin round it, a fitting less");
 			Check(G[Seam].Kept == G[Side].Kept && G[Bit].Kept > G[Side].Kept - 1e-6f && G[Bit].Kept < 1.0f, "a seam keeps its panel's light; a fitting loses a little and is of no panel");
 		}
 		{
@@ -654,7 +654,38 @@ namespace
 			Mean /= static_cast<double>(N);
 			char Text[160];
 			std::snprintf(Text, sizeof(Text), "from %.2f to %.2f of the way to the grime, %.2f on the average; %.1f times as uneven across as along", Low, High, Mean, Across / Along);
-			Check(Across > 3.0 * Along && Low < 0.16 && Low > 0.08 && High > 0.50 && High <= AirGrit::DirtMost && Mean > 0.25 && Mean < 0.42, "the film lies in streaks fore and aft, clean skin between them", Text);
+			// (eight times: dirt runs back with the air, so a fin a metre and a bit from front to back is streaked along its
+			// chord and not blotched across it; with streaks 1.8 m long this was 6.7 and the fins were patched)
+			Check(Across > 8.0 * Along && Low < 0.16 && Low > 0.08 && High > 0.50 && High <= AirGrit::DirtMost && Mean > 0.25 && Mean < 0.42, "the film lies in long streaks fore and aft, clean skin between them", Text);
+		}
+		{
+			// (the dirt in a line is not laid evenly from end to end, which reads as a grid drawn on a pale skin: it
+			// fades out in places and gathers in others)
+			Made S;
+			const int Places = 600;
+			std::vector<std::pair<size_t, size_t>> Pairs;
+			for (int K = 0; K < Places; ++K)
+			{
+				const double X = K * 0.11, Y = 0.3 + (K % 7) * 0.9, Z = 0.1 + (K % 5) * 0.7;
+				const size_t Skin = S.Add(X, Y, Z, PCoat);
+				Pairs.emplace_back(Skin, S.Add(X, Y, Z, PLine));
+			}
+			const std::vector<Mark> G = S.Lay();
+			int None = 0, Gathered = 0;
+			double Most = 0.0, Sum = 0.0;
+			for (const std::pair<size_t, size_t>& Pair : Pairs)
+			{
+				const double Extra = static_cast<double>(G[Pair.second].Dirt) - static_cast<double>(G[Pair.first].Dirt);
+				if (Extra < 0.01) ++None;
+				if (Extra > 1.3 * AirGrit::SeamDirt) ++Gathered;
+				Most = std::max(Most, Extra);
+				Sum += Extra;
+			}
+			char Text[160];
+			std::snprintf(Text, sizeof(Text), "of %d places along seams %d carry no more dirt than the skin, %d much more; %.2f on the average, %.2f at the most", Places, None, Gathered, Sum / Places, Most);
+			Check(None * 100 >= Places * 3 && None * 100 <= Places * 35 && Gathered * 100 >= Places * 5 && Most <= AirGrit::BlotMost * AirGrit::SeamDirt + 1e-6
+					&& Sum / Places > 0.4 * AirGrit::SeamDirt && Sum / Places < 1.1 * AirGrit::SeamDirt && AirGrit::SeamDirt <= 0.20 && AirGrit::RivetDirt <= 0.08,
+				"the dirt in a seam is light, fades out in places and gathers in others: no grid drawn on a pale skin", Text);
 		}
 		{
 			// (panels: one tone a panel, a spread of tones across them)

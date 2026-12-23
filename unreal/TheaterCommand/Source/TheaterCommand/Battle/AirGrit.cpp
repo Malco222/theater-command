@@ -58,10 +58,10 @@ namespace AirGrit
 		}
 
 		/** A streak's strength from 0 to 1: long fore and aft, narrow across, clean between one streak and the next. */
-		double Streaks(double X, double Y, double Z, double Long, double Wide, uint32_t Seed)
+		double Streaks(double X, double Y, double Z, double Long, double Wide, double FineLong, uint32_t Seed)
 		{
 			const double Broad = Noise(X / Long, Y / Wide, Z / Wide, Seed);
-			const double Fine = Noise(X / (Long * 0.45), Y / (Wide * 0.45), Z / (Wide * 0.45), Seed ^ 0x9E3779B9u);
+			const double Fine = Noise(X / (Long * FineLong), Y / (Wide * 0.45), Z / (Wide * 0.45), Seed ^ 0x9E3779B9u);
 			return Smooth(Clamp((0.65 * Broad + 0.35 * Fine - StreakFrom) / (StreakTo - StreakFrom), 0.0, 1.0));
 		}
 
@@ -237,7 +237,7 @@ namespace AirGrit
 			if (RoleAt(K) != Role::Coat) continue;
 			const double Soot = FileSoot(K);
 			if (Soot <= 0.0) continue;
-			const double Uneven = StainLow + (1.0 - StainLow) * Streaks(X(K), Y(K), Z(K), StainLong, StainWide, 0x5354414Eu);
+			const double Uneven = StainLow + (1.0 - StainLow) * Streaks(X(K), Y(K), Z(K), StainLong, StainWide, StainFine, 0x5354414Eu);
 			Stain[K] = static_cast<float>(Clamp(StainMost * (1.0 - std::exp(-Soot / StainKnee)) * Uneven, 0.0, 0.92));
 		}
 		// Seams, rivets and fittings take the stain of the skin they lie on: the nearest point of the coat within reach.
@@ -269,15 +269,17 @@ namespace AirGrit
 			const double Up = S.Facings ? (S.Facings[K * 3 + 2] > 0.5 ? 1.0 : 0.0) : 0.0;
 			const double Corner = S.Shade ? Clamp(1.0 - static_cast<double>(S.Shade[K]), 0.0, CornerDeep) : 0.0;
 			const double Worn = S.Wear ? Clamp(static_cast<double>(S.Wear[K]), 0.0, 100.0) / 100.0 : 0.0;
-			const double Streak = Streaks(X(K), Y(K), Z(K), StreakLong, StreakWide, 0x46494C4Du);
-			const double Patch = Noise(X(K) / PatchWide, Y(K) / PatchWide, Z(K) / PatchWide, 0x50415443u);
+			// (which streaks: of nine patterns tried, the one that leaves no side of the silver Mustang, the Zero, the Fw 190
+			// or the Spitfire cleaner than the rest of her)
+			const double Streak = Streaks(X(K), Y(K), Z(K), StreakLong, StreakWide, StreakFine, 0x46494C52u);
+			const double Patch = Noise(X(K) / (PatchWide * PatchLong), Y(K) / PatchWide, Z(K) / PatchWide, 0x50415443u);
 			double Film = (FilmBase + FilmUnder * Smooth(Down) + FilmCorner * Corner + FilmWalk * Worn * Up) * (FilmLow + FilmSpan * Streak) * (PatchLow + PatchSpan * Patch);
 			if (Is == Role::Bit) Film *= BitFilm;
 			double Dirt = L.Film * Film;
 			if (Is == Role::Seam || Is == Role::Rivet)
 			{
 				const double Blot = Noise(X(K) / BlotWide, Y(K) / BlotWide, Z(K) / BlotWide, 0x424C4F54u);
-				Dirt += L.Lines * (Is == Role::Seam ? SeamDirt : RivetDirt) * (0.6 + 0.8 * Blot);
+				Dirt += L.Lines * (Is == Role::Seam ? SeamDirt : RivetDirt) * BlotMost * Smooth(Clamp((Blot - BlotFrom) / (BlotTo - BlotFrom), 0.0, 1.0));
 			}
 			M.Dirt = static_cast<float>(Clamp(Dirt, 0.0, DirtMost));
 			if (Is != Role::Bit) M.Kept = static_cast<float>(Clamp(1.0 - L.Tone * (ToneDull + TonePanel * Panel(X(K), Y(K), Z(K))), KeptLeast, 1.0));
