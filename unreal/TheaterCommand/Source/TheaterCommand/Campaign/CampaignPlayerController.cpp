@@ -7799,8 +7799,8 @@ namespace
 	/**
 	 * The voices this computer has, by name: asked of it once, on a thread of its own, and never let go. Null until the
 	 * answer is in. (Asked in the frame that first had something to say, the map stood still for as long as the speaking
-	 * program took to list them: 499 to 556 ms on the Mac, 23 December 2026, some seconds into the first war of every run;
-	 * 365 to 829 in the player's own of November.)
+	 * program took to list them: 485 to 556 ms on the Mac in the 29 runs of 23 December 2026 that opened a war, once in
+	 * each, some seconds in; 365 to 829 in the player's own of November.)
 	 */
 	std::atomic<const TSet<FString>*> VoicesHere{ nullptr };
 
