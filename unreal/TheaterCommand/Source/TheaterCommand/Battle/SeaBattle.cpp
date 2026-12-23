@@ -1992,6 +1992,13 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		if (bFilmedFires)
 		{
 			bFilmedFires = Effects->SetFilm(true); // (without its sheet: a line in the log, and the fires as before)
+			// (burning oil's flames ride the real water, row "realsea": its waves are this frame's, since TickRealSea comes
+			// before the kit's Tick; 0 with the flat sea)
+			Effects->SetSeaUp([this](const FVector& World)
+			{
+				const FVector Board = BoardOf(World);
+				return SeaUpAt(Board.X, Board.Y);
+			});
 		}
 	}
 
