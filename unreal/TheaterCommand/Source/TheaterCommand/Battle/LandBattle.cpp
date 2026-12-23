@@ -4,6 +4,7 @@
 #include "Async/ParallelFor.h"
 
 #include "Battle/AirSky.h"
+#include "Battle/LandArmourInk.h"
 #include "Battle/LandBattleScreen.h"
 #include "Battle/LandBattleState.h"
 #include "Battle/LandBench.h"
@@ -949,6 +950,70 @@ namespace LandParts
 			for (int32 I = 0; I < T->Num(); ++I)
 			{
 				(*T)[I] = static_cast<int32>(M.Triangles[static_cast<size_t>(KitFront(I))]);
+			}
+		}
+	}
+
+	/** The same for a near body that wears the war (release 2, "armourskin": M_LandArmour), and Load, what is strapped on
+	 * it, after it: each point's colour as FromBody mixes it, and in the alpha how much the fire has left of the paint
+	 * (the ink's own chips, dust and shine go as it does). What is strapped on burns as the hull about it. */
+	static void FromWorn(const LandKit::Mesh& M, const LandKit::Mesh* Load, const uint8_t* Burnt, double Soot, double U, TArray<FVector>& P, TArray<FVector>& N, TArray<FColor>& C, TArray<int32>* T)
+	{
+		FromBody(M, Burnt, Soot, U, P, N, C, T);
+		for (int32 I = 0; I < C.Num(); ++I)
+		{
+			const size_t K = static_cast<size_t>(I);
+			const double S = Soot > 0.0 && K < M.Soot.size() ? FMath::Clamp(M.Soot[K] * Soot, 0.0, 1.0) : 0.0;
+			C[I].A = static_cast<uint8>(FMath::RoundToInt(255.0 * (1.0 - S)));
+		}
+		if (!Load || Load->Triangles.empty())
+		{
+			return;
+		}
+		const int32 First = P.Num(), Count = static_cast<int32>(Load->Count());
+		P.AddUninitialized(Count);
+		N.AddUninitialized(Count);
+		C.AddUninitialized(Count);
+		const double S = FMath::Clamp(Soot, 0.0, 1.0);
+		auto Mixed = [S](uint8_t From, uint8_t To) { return static_cast<uint8>(FMath::RoundToInt(From + (To - From) * S)); };
+		for (int32 I = 0; I < Count; ++I)
+		{
+			const size_t K = static_cast<size_t>(I);
+			P[First + I] = FVector(Load->Points[K * 3], Load->Points[K * 3 + 1], Load->Points[K * 3 + 2]) * U;
+			N[First + I] = FVector(Load->Normals[K * 3], Load->Normals[K * 3 + 1], Load->Normals[K * 3 + 2]);
+			C[First + I] = FColor(Mixed(Load->Colours[K * 4], Burnt[0]), Mixed(Load->Colours[K * 4 + 1], Burnt[1]), Mixed(Load->Colours[K * 4 + 2], Burnt[2]), static_cast<uint8>(FMath::RoundToInt(255.0 * (1.0 - S))));
+		}
+		if (T)
+		{
+			const int32 From = T->Num(), More = static_cast<int32>(Load->Triangles.size());
+			T->AddUninitialized(More);
+			for (int32 I = 0; I < More; ++I)
+			{
+				(*T)[From + I] = First + static_cast<int32>(Load->Triangles[static_cast<size_t>(KitFront(I))]);
+			}
+		}
+	}
+
+	/** What a worn near body's ink is given a point (LandArmour::Points), its load's after its own, as the engine's four
+	 * texture coordinates. */
+	static void WornPlaces(const LandKit::Model& Model, const LandKit::Body& Body, const LandGear::Load* Load, TArray<FVector2D> (&Places)[4])
+	{
+		LandArmour::Points Own, More;
+		LandArmour::PointsOf(Model, Body, Body.Near, Own);
+		if (Load)
+		{
+			LandArmour::PointsOf(Body, Load->Mesh, Load->Stuff, More);
+		}
+		for (int32 Pair = 0; Pair < 4; ++Pair)
+		{
+			TArray<FVector2D>& Out = Places[Pair];
+			Out.Reset(static_cast<int32>((Own.Pair[Pair].size() + More.Pair[Pair].size()) / 2));
+			for (const std::vector<float>* From : { &Own.Pair[Pair], &More.Pair[Pair] })
+			{
+				for (size_t K = 0; K + 1 < From->size(); K += 2)
+				{
+					Out.Emplace((*From)[K], (*From)[K + 1]);
+				}
 			}
 		}
 	}
@@ -3912,6 +3977,35 @@ namespace
 			bRough ? TEXT("written into their points' alpha") : TEXT("not written (the men's worn inks are not built: one roughness, as before)"));
 		return Mix;
 	}
+
+	/**
+	 * Release 2, the row "armourskin": the field as the vehicles' dirt needs it. The soil is the field's own (FieldDustOf,
+	 * the hulls' and the boots' colour), or the plain brown of LandArmour::Field where snow lies a quarter or more of the
+	 * ground or the mean failed; the rain and the snow by the campaign's weather word, as the men's (MenWear); a little
+	 * snow lies on a vehicle that stands in it, whatever the sky does; and a desert's vehicles are scoured, not muddy.
+	 */
+	LandArmour::Field ArmourField(FLandBattleState& S)
+	{
+		LandArmour::Field On;
+		FString Word(UTF8_TO_TCHAR(S.Rec.WeatherWord.c_str()));
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterLandWeatherWord="), Word);
+		Word = Word.TrimStartAndEnd().ToLower();
+		const double Lying = S.Field ? FMath::Clamp(S.Field->SnowLying(), 0.0, 1.0) : 0.0;
+		const bool bSnow = Word == TEXT("snow") && Lying > 0.0;
+		On.Wet = Word == TEXT("rain") ? 1.0 : Word == TEXT("mud") ? 0.7 : bSnow ? 0.15 : Word == TEXT("snow") ? 0.5 : 0.0;
+		On.Snow = FMath::Max(bSnow ? FMath::Clamp(Lying, 0.5, 1.0) : 0.0, 0.35 * Lying);
+		On.bDesert = S.Field && LandScape::LookOf(S.Field->LookWord()) == LandScape::Look::Desert;
+		FLinearColor Dust;
+		if (FieldDustOf(S, Dust) && Lying < 0.25)
+		{
+			On.Soil[0] = Dust.R;
+			On.Soil[1] = Dust.G;
+			On.Soil[2] = Dust.B;
+		}
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterLandArmourTone="), On.Tone);
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterLandArmourDirt="), On.Dirt);
+		return On;
+	}
 }
 
 // ---- The men ---------------------------------------------------------------------------------------------------
@@ -5056,6 +5150,29 @@ void ALandBattle::MakeArmour()
 	// TC_REBUILD=M_LandSteel): with the old one they stay the one black until they come near.
 	Armour->bBurntCoat = LandParts::OnTrial("burntcoat") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoBurntCoat"));
 	UE_LOG(LogTheater, Log, TEXT("Land battle: the burnt coat %s"), Armour->bBurntCoat ? TEXT("ON (-TheaterLandTrial=burntcoat, release 2): wrecks in soot, rust and ash") : TEXT("off"));
+	// The vehicles as the war leaves them (release 2, on trial: "-TheaterLandTrial=armourskin", the Options row "Battle
+	// looks: worn, muddy tanks"; Brian, 23 December: "can we make the tanks and vechicles upleveled in graphics now
+	// too?"): worn paint, chips, rust, streaks, soot, dust and mud by each model's own sheet, and packs, cans and spare
+	// links strapped on, no two vehicles alike (Battle/LandArmourInk, M_LandArmour). "-TheaterLandNoArmourSkin" off
+	// whatever the trial; "-TheaterLandArmourTone=1.1" the coats paler, "-TheaterLandArmourDirt=0.7" less dirt. A model without a sheet, and all of them without M_LandArmour, are drawn as before.
+	ArmourInk.Reset();
+	ArmourKept.Reset();
+	if (LandParts::OnTrial("armourskin") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoArmourSkin")))
+	{
+		ArmourInk = MakeShared<FLandArmourInk>(this, ArmourKept);
+		if (ArmourInk->Ready())
+		{
+			ArmourInk->SetField(ArmourField(S));
+			const TSharedPtr<FLandArmourInk> Ink = ArmourInk; // (held by the kit that asks it)
+			Armour->Skins = [Ink](const std::string& ModelFile, std::string& OutBytes) { return Ink->SkinOf(ModelFile, OutBytes); };
+			Armour->Skinned = [Ink](LandKit::Model& Look) { LandArmour::DirtFar(Look, Ink->Field()); };
+		}
+		else
+		{
+			ArmourInk.Reset();
+			UE_LOG(LogTheater, Warning, TEXT("Land battle: M_LandArmour is missing (run TC_REBUILD=M_LandArmour Tools/build_content.sh): the vehicles are drawn as before"));
+		}
+	}
 	std::string Error;
 	{
 		// How a pierced tank ends by the face struck (the modeller's measured odds: a rear hit on a Tiger or a Panther
@@ -6067,6 +6184,13 @@ void ALandBattle::MakeBodies(int32 FromVehicle)
 		const LandKit::Vehicle& Vehicle = S.Armour->Vehicles()[V];
 		const LandKit::Model& Model = Vehicle.Look();
 		const bool bEnlisted = FarCrowd->Enlist(static_cast<int32>(V), Model); // TK1
+		// (release 2, "armourskin": her own ink, and what is strapped on her, by her number in the battle)
+		const uint32 Own = HashCombine(GetTypeHash(static_cast<int32>(V)), GetTypeHash(static_cast<uint64>(S.Rec.Seed)));
+		UMaterialInterface* WornInk = Model.bSkin && ArmourInk.IsValid() ? ArmourInk->InkFor(static_cast<int32>(V), Model, Own, SteelInk.Get()) : nullptr;
+		if (ArmourInk.IsValid() && !Model.bSkin)
+		{
+			ArmourInk->SayUnfit(Model);
+		}
 		for (size_t B = 0; B < Model.Bodies.size(); ++B)
 		{
 			const LandKit::Body& Body = Model.Bodies[B];
@@ -6078,7 +6202,20 @@ void ALandBattle::MakeBodies(int32 FromVehicle)
 			const FString Name = BodyRound == 0 ? FString::Printf(TEXT("LandBody%d_%d"), static_cast<int32>(V), static_cast<int32>(B))
 				: FString::Printf(TEXT("LandBody%d_%d_%d"), static_cast<int32>(V), static_cast<int32>(B), BodyRound);
 			UProceduralMeshComponent* Mesh = LandParts::NewMesh(this, Root, FName(*Name), true);
-			if (!Body.Near.Triangles.empty())
+			const LandGear::Load* Load = nullptr;
+			if (WornInk && !Body.Near.Triangles.empty())
+			{
+				for (const LandGear::Load& Each : ArmourInk->LoadOf(static_cast<int32>(V), Model, Own))
+				{
+					Load = Each.Body == static_cast<int>(B) && !Each.Mesh.Triangles.empty() ? &Each : Load;
+				}
+				TArray<FVector2D> Places[4];
+				LandParts::FromWorn(Body.Near, Load ? &Load->Mesh : nullptr, Model.BurntColour, 0.0, UnitsPerMetre, P, N, C, &T);
+				LandParts::WornPlaces(Model, Body, Load, Places);
+				Mesh->CreateMeshSection(0, P, T, N, Places[0], Places[1], Places[2], Places[3], C, TArray<FProcMeshTangent>(), false);
+				Mesh->SetMaterial(0, WornInk);
+			}
+			else if (!Body.Near.Triangles.empty())
 			{
 				LandParts::FromBody(Body.Near, Model.BurntColour, 0.0, UnitsPerMetre, P, N, C, &T);
 				Mesh->CreateMeshSection(0, P, T, N, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false);
@@ -6113,7 +6250,13 @@ void ALandBattle::MakeBodies(int32 FromVehicle)
 			}
 			D.bFarSection = bFarSection; // TK1
 			D.LinksRun = Body.Side < 0 ? Vehicle.RunLeft : Vehicle.RunRight; // TK3: links as made, posed once she runs
+			D.Load = Load ? &Load->Mesh : nullptr;
+			D.bWorn = WornInk != nullptr;
 		}
+	}
+	if (ArmourInk.IsValid())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Land battle: the vehicles as the war leaves them ON (armourskin, release 2): %s"), *ArmourInk->Told());
 	}
 }
 
@@ -6251,7 +6394,14 @@ void ALandBattle::DrawArmour(const FVector& EyeWorld)
 				{
 					continue;
 				}
-				LandParts::FromBody(M, Model.BurntColour, V.Soot, UnitsPerMetre, P, N, C, nullptr);
+				if (Section == 0 && D.bWorn)
+				{
+					LandParts::FromWorn(M, D.Load, Model.BurntColour, V.Soot, UnitsPerMetre, P, N, C, nullptr);
+				}
+				else
+				{
+					LandParts::FromBody(M, Model.BurntColour, V.Soot, UnitsPerMetre, P, N, C, nullptr);
+				}
 				Mesh->UpdateMeshSection(Section, P, N, TArray<FVector2D>(), C, TArray<FProcMeshTangent>());
 				SootRoom -= P.Num(); // TK1 (soot)
 				if (Section == 0 && D.bTrack)
@@ -6319,6 +6469,10 @@ int32 ALandBattle::ShadeCopyFor(const LandKit::Model& Model)
 			: Model.Kind == "carrier" ? LandShade::Lorry(LoX, LoY, HiX, HiY)
 			: Model.Kind == "car"	  ? LandShade::Car(LoX, LoY, HiX, HiY)
 									  : LandShade::Tank(LoX, LoY, HiX, HiY);
+		if (ArmourInk.IsValid()) // (the row "armourskin": a worn, darker vehicle with no dark rim round her)
+		{
+			Shape = LandShade::Softer(Shape);
+		}
 		Shape.Seed = GetTypeHash(ModelKey);
 		LandShade::Mesh Laid;
 		LandShade::Make(Shape, Laid);

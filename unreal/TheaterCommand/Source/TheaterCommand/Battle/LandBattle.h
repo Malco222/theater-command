@@ -13,6 +13,7 @@ class ACampaignMapActor;
 class FJsonObject;
 class FLandCrowd; // TK1
 class FLandCloth; // (release 2: the men dressed in cloth)
+class FLandArmourInk; // (release 2: the vehicles as the war leaves them)
 class FLandVat; // SO1
 class FLandLive;
 class FFrameGrabber;
@@ -47,6 +48,7 @@ namespace LandFeed
 namespace LandKit
 {
 	class Model;
+	struct Mesh;
 }
 struct FLandSky;
 
@@ -600,6 +602,10 @@ private:
 		bool bFarSection = false;
 		bool bHeld = false;
 		double LinksRun = -1e300;
+		/** What her crew has strapped on this body (release 2, the row "armourskin"; Battle/LandArmourInk keeps it), its
+		 * points after the body's own in the near section; null, nothing. */
+		const LandKit::Mesh* Load = nullptr;
+		bool bWorn = false; // (her near section on M_LandArmour)
 	};
 	TArray<FBodyDrawn> BodiesDrawn;
 	UPROPERTY()
@@ -610,6 +616,11 @@ private:
 	TSharedPtr<FLandCrowd> FarCrowd;
 	UPROPERTY()
 	TArray<TObjectPtr<UObject>> CrowdKept;
+	/** Release 2, the row "armourskin": worn paint, rust, mud and what is strapped on, each vehicle her own (Battle/
+	 * LandArmourInk); null with it off, or without M_LandArmour. What it makes is held in ArmourKept. */
+	TSharedPtr<FLandArmourInk> ArmourInk;
+	UPROPERTY()
+	TArray<TObjectPtr<UObject>> ArmourKept;
 
 	// ---- The footprint shade (LandShade on M_LandShade: the art director's cut 4, fix 3) ----
 	/** The shade's ink (none without M_LandShade: then no shade is drawn, said once), its meshes (one a kind of tank,
