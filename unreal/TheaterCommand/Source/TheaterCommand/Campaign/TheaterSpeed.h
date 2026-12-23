@@ -281,14 +281,14 @@ class APlayerController;
  *                         still reads as it was laid and whose quality group has not been laid again since: one
  *                         changed since is left and named, and the line counts what was read back. Not laid where the battle keeps the map's light (-TheaterLandMapLight). It
  *                         changes the picture a little: off until the art director has passed the pairs.
- *   tc.Speed.HighMap      0 (default): nothing, as before. 1: from high up the railways, whose ink has faded to nothing
- *                         over 12,500, are not drawn at all, and over 14,000 the graphics chip is not asked of every
- *                         model whether another hides it (r.AllowOcclusionQueries 0, as a land battle has it). The same
- *                         picture. 2: as 1, and over 16,000 the lamp throws no shadows (r.ShadowQuality 0): from there
- *                         only the pieces' poles and plates still throw one. Each is laid at the rank it has and put
- *                         back 1,500 lower, or as a sea or air battle takes the view. Off until the hot Mac has priced
- *                         it on the whole-world view (43.3 frames a second at its lowest, settled hot, 28 November,
- *                         where 45 are asked), and 2 until the art director's pair.
+ *   tc.Speed.HighMap      0 (default): nothing, as before. 1 (or more): from high up, over 16,000 the lamp throws no
+ *                         shadows (r.ShadowQuality 0): from there only the pieces' poles and plates still throw one, a
+ *                         pixel or two long; the railways, whose ink has faded to nothing over 12,500, are not drawn at
+ *                         all; and over 14,000 the graphics chip is not asked of every model whether another hides it
+ *                         (r.AllowOcclusionQueries 0, as a land battle has it). Each is laid at the rank it has and put
+ *                         back 1,500 lower, or as a sea or air battle takes the view. The hot MacBook Air, 22 December
+ *                         2026: 52.1 frames a second without, 59.7 with; the shadows are the whole gain (until then 1
+ *                         was the other two, which gave none, and 2 all three).
  * And the log's line on held frames, each five seconds: the cap in force, how long the engine waited each frame to
  * keep to it and by how much its waits overran what it asked, and in how many frames the game's window was in front.
  * And the log's line on the machine itself, each five seconds, on a Mac: the system's own word on its heat (nominal,
