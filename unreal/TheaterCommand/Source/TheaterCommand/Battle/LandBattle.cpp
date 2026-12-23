@@ -6303,6 +6303,7 @@ void ALandBattle::DrawArmour(const FVector& EyeWorld)
 	const int RiddenTrack = bOwnPicture ? -1 : LandEye::RiddenBy(S.FilmPose);
 	// (the wrecks' soot steps spread over frames: at most this many points sent a frame, a body shown again sent at once)
 	int32 SootRoom = 40000; // TK1 (soot)
+	const bool bBareParts = TheaterSpeed::BareParts();
 	for (FBodyDrawn& D : BodiesDrawn)
 	{
 		UProceduralMeshComponent* Mesh = D.Mesh.Get();
@@ -6336,6 +6337,9 @@ void ALandBattle::DrawArmour(const FVector& EyeWorld)
 		if (bHeld != D.bHeld)
 		{
 			D.bHeld = bHeld;
+			// (tc.Speed.BareParts: with nothing to draw she is not gone through either, for the picture or the shadows: a
+			// drawing distance of a centimetre, and none, that is any distance, the frame she comes back)
+			Mesh->SetCullDistance(bHeld && bBareParts ? 1.0f : 0.0f);
 			if (!Body.Near.Triangles.empty())
 			{
 				Mesh->SetMeshSectionVisible(0, !bHeld && D.bNear);
@@ -6377,7 +6381,7 @@ void ALandBattle::DrawArmour(const FVector& EyeWorld)
 		// she keeps the links she had, and is posed at once as she comes back into it, moving or not.
 		const double LinksRun = Body.Side < 0 ? V.RunLeft : V.RunRight; // TK3
 		if (D.bTrack && D.bNear && !Body.Near.Triangles.empty() && LinksRun != D.LinksRun // TK3
-			&& (!FarCrowd.IsValid() || FarCrowd->LinksDue(D.Vehicle, Mesh->WasRecentlyRendered(0.1f)))) // TK3
+			&& (!FarCrowd.IsValid() || FarCrowd->LinksDue(D.Vehicle, bBack || Mesh->WasRecentlyRendered(0.1f)))) // TK3
 		{
 			D.LinksRun = LinksRun; // TK3
 			const int32 Points = static_cast<int32>(Body.Near.Count());
