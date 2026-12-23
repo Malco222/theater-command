@@ -20,6 +20,7 @@
 #include "Battle/LandMen.h"
 #include "Battle/LandCloth.h"
 #include "Battle/LandVat.h"
+#include "Campaign/TheaterSpeed.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
@@ -238,6 +239,11 @@ bool ALandBattle::BeginLiveFrom(const FString& InKey, int32 Seed, const FString&
 	LiveWaited = 0.0;
 	LiveHeld = 0.0;
 	LiveUnread = 0;
+	// (tc.Speed.PlainPiece: a piece's two long lists of plain numbers, the moving men's places now and the kept points of
+	// the men who only moved, read as they go and not into a tree; the battle laid from them the same to the bit)
+	bLivePlain = TheaterSpeed::PlainPiece();
+	LivePieces = 0;
+	LivePlain = 0;
 	LiveStaffAt = -1.0;
 	LiveOverAt = -1.0;
 	SetActorTickEnabled(true);
@@ -458,7 +464,7 @@ void ALandBattle::PumpLive()
 		LandFeed::Grown G;
 		std::string Error;
 		LandFell::Phase("live: a piece read", Taken);
-		if (!LandFeed::AppendDelta(Delta, S.Rec, G, Error))
+		if (!LandFeed::AppendDelta(Delta, S.Rec, G, Error, bLivePlain))
 		{
 			// (SCREEN-4: counted, so a battle whose last piece is not read is offered its way on, WatchLive)
 			++LiveUnread;
@@ -466,6 +472,8 @@ void ALandBattle::PumpLive()
 			continue;
 		}
 		LiveLastPiece = RealT;
+		++LivePieces;
+		LivePlain += G.bPlain ? 1 : 0;
 		Lap(MsRead);
 		S.Play.Extend(G);
 		Lap(MsPlay);
@@ -874,6 +882,8 @@ void ALandBattle::CloseLive()
 	if (Live.IsValid())
 	{
 		UE_LOG(LogTheater, Display, TEXT("Land battle (live): closed at %.1f s fought; the rules' last piece %.0f ms, the slowest %.0f ms"), Live->Fought(), Live->LastMs(), Live->MostMs());
+		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d pieces read, %d of them with their men's places and kept points read as they went, the rest whole into a tree (tc.Speed.PlainPiece %d)"),
+			LivePieces, LivePlain, bLivePlain ? 1 : 0);
 		LandFell::Disarm();
 		if (Live->Stuck(LiveStallSecs))
 		{

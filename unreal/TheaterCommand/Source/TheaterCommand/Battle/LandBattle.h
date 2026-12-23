@@ -918,6 +918,11 @@ private:
 	 * RealT when he handed a battle that had stopped coming through to his staff (-1 not). */
 	double LiveLastPiece = 0.0;
 	int32 LiveUnread = 0;
+	/** (tc.Speed.PlainPiece, read as a live battle opens) Whether a piece's two long lists are read as they go; how many
+	 * pieces were read, and how many of them so. */
+	bool bLivePlain = false;
+	int32 LivePieces = 0;
+	int32 LivePlain = 0;
 	double LiveStaffAt = -1.0;
 	/** (SCREEN-4) RealT when the rules were first seen to have ended the battle (-1 not yet). */
 	double LiveOverAt = -1.0;
