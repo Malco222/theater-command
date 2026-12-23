@@ -389,6 +389,11 @@ namespace
 		// on for a run, -TheaterAirNoTornOff off; it needs flyB17New. The air battle reads it once as a battle opens
 		// (AAirBattle::B17NewRead); its key begins "fly" so it is never sent to the land rules.)
 		{ TEXT("flyTornOff"), TEXT("B-17 wings and tails that tear off"), TEXT("In the battle in the air, a new B-17 that loses a wing or her tail really loses it: ragged metal, broken ribs and hanging cables where it was, and the wing itself tumbling down beside her in its own paint. An engine shot out is scorched, with soot and oil streaked back over the wing. Needs \"New B-17\". Off: she falls whole."), TEXT("TheaterAirNoTornOff"), false, TEXT("TheaterAirTornOff") },
+		// (Every other aircraft painted as the new B-17 is, Brian 23 December 2026: "make sure all the planes have the same level
+		// of detail and glass cockpits". Off until he says yes to it for his game; -TheaterAirPlaneSkins turns it on for a run,
+		// -TheaterAirNoPlaneSkins off. The air battle reads it once as a battle opens (AAirBattle::PlaneSkinsRead); its key begins
+		// "fly" so it is never sent to the land rules.)
+		{ TEXT("flyPlaneSkins"), TEXT("Painted aircraft"), TEXT("In the battle in the air, every aircraft close to you is painted as finely as the new B-17: its own camouflage, panel lines and rivets, chipped and faded paint, soot behind the exhausts, and clear glass over the crew. Each battle takes a little longer to open. Off: each point of an aircraft wears one plain colour."), TEXT("TheaterAirNoPlaneSkins"), false, TEXT("TheaterAirPlaneSkins") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the
