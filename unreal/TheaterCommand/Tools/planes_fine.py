@@ -11,7 +11,11 @@ beside today's, as the finer B-17 was (Content/Models/B17Fine.json, row b17Fine)
                                                                                  KateFine.json and ValFine.json
     /home/user/blender-env/venv/bin/python Tools/plane_shade.py Content/Models/{He111,Stuka,Sturmovik,Bomber,Lancaster,Dauntless,Kate,Val}Fine.json
     (--only=Lancaster: that one alone; the others' files as they are)
-    python3 Tools/planes_fine.py --check Content/Models                         check the eight files, change nothing
+    python3 Tools/planes_fine.py --check Content/Models                         check the eight files and the men of the 23
+                                                                                 others, change nothing
+    python3 Tools/planes_fine.py --men Content/Models                            mend the men of the 23 other files with such
+                                                                                 men where they lie (PLAIN below; --only=Zero:
+                                                                                 that one), then plane_shade.py over each
 
 Each file is checked against everything the game reads from an aircraft's file (Campaign/CampaignMiniatures.cpp's
 BuildRaw, Battle/AirBattle.cpp's readers of the airscrews, the bay, the tally and the blur, Battle/AirUnitColours.cpp,
@@ -42,18 +46,22 @@ modeller's, byte for byte, until plane_shade.py adds its "shade" lists):
   over the hinge onto the aileron (0.02 m of the Dauntless's stars, 0.23 m of the Kate's red discs, which are 1.4 m
   across on a main wing 1.51 m deep). Each is laid again as the Stuka's crosses are: the same span station and size, on
   the middle of the main wing's own chord, on its skin. Their colours and far shapes are the modeller's.
-- Dauntless again, and the Sturmovik (hers on 22 December, a week after she came in): their two men's heads, helmets and
-  eyes, laid inside out as in every one of the modeller's files with such men (Battle/AirGlass.h). The others' sit
-  behind painted glass, and are turned as they are read with the row that opens it (flyGlass); the Dauntless's gunner sits
-  in the open behind a hood slid forward and the Sturmovik's in an open cockpit behind the armoured hood, seen with every
-  row off, and each would be the far inside of a hollow head (so the Sturmovik's stood in the game from 16 December). Both
-  men of each are turned here, by that same law, before the shade is baked.
-- Val: nothing but her men's heads (below). Otherwise as handed over (her discs lie on her main wing by 0.04 m).
-- Sturmovik, Dauntless, Kate, Val: the backs of their men's heads. The modeller's man is a face, a neck and a helmet that is a shell
+- Every one of the eight: her men, right side out. The modeller's man (his head, his helmet, his eyes and his boots) is
+  laid inside out in every one of his files of 21 November and later (Battle/AirGlass.h tells such a man). The Dauntless's
+  gunner sits in the open behind a hood slid forward and the Sturmovik's in an open cockpit behind the armoured hood, seen
+  with every row off, and each was the far inside of a hollow head (the Sturmovik's stood so in the game from 16
+  December): those two files' men were turned first. The others sit behind painted glass and were turned as they were read
+  by the row that opens it (flyGlass). That left a fault whoever turned them: Tools/plane_shade.py baked each man's
+  corner shade from facings that looked into his own head, so his helmet stood near the darkest the bake goes (0.40) and
+  his face at 0.50, on every man, however open his seat. So every file's men are turned here (men_right_side_out, by that
+  same law), before the shade is baked, and the law finds nothing left to turn as they are read.
+- Every one of the eight: the backs of her men's heads. The modeller's man is a face, a neck and a helmet that is a shell
   open below and cut away behind from the ears down, with nothing inside it: from behind, a hollow helmet stands over a
   thin neck with the sky between them (Brian, 22 December 2026, of the finer Dauntless's gunner, who sits in the open:
   "the gunners helmet isnt attached to this head"). The back of each head is laid in, in the helmet's own leather
-  (backs_of_heads below); nothing of the modeller's is changed.
+  (backs_of_heads below); nothing of the modeller's is changed. Where he modelled fewer men than her crew (MODELLED
+  below: the He 111's three of five, the plain bomber's four of five, the Lancaster's six of seven), each man he made.
+- Val: nothing but her men. Otherwise as handed over (her discs lie on her main wing by 0.04 m).
 - Sturmovik: her far shape. It carries the near shape's eight RS-82 rockets whole, 996 triangles each, 7,968 of her far
   shape's 16,050: an 82 mm rocket is a tenth of a pixel at 300 m. Each is drawn there as a six-sided rod with a pointed
   nose, 22 triangles, of the rocket's own length, girth, paint and part. Her near shape keeps them as made.
@@ -65,12 +73,22 @@ the game reads by name (upper, upper2, under, nose, boss, blade, blur, glass, ri
 engine and a spin part prop.N for each, inside her span; a bay of two doors with their pivots, axes and limits where
 she has bomb doors; her span her shape's; her underside a day finish, not black (the Lancaster's a night
 finish, black); every wing marking wholly on her wing; her far shape at most FAR_MOST
-triangles; and of the Sturmovik, the Dauntless, the Kate and the Val, the back of a head in each of her crew's helmets.
+triangles; a helmet for each man the modeller made, the back of a head in each, and no man inside out.
+
+The 23 other files with such men (PLAIN below: every fighter, and the bombers and torpedo aircraft the game still flies
+from the modeller's files as handed over) are in Content/Models already and are read by name all over the game, so they
+are mended where they lie and not brought in anew: --men strips each one's baked shade, turns her men, lays the backs of
+their heads and says so at the end of her "about"; Tools/plane_shade.py then bakes her again. A file already mended is
+left as it is, and one half mended is refused. --check wants the same of their men as of the eight's. The finer B-17 is
+Tools/plane_crew.py's, which calls backs_of_heads for her nine men after it lays her navigator. Not touched: the plain
+Dauntless, Kate and Val of 19 November (another make of man, whole and right side out, and the files the row's "off"
+is pinned to), and the six files with nobody in them (B17, Bomber, He111, Lancaster, Stuka, Sturmovik).
 """
 import hashlib
 import json
 import math
 import os
+import re
 import sys
 
 import numpy as np
@@ -435,13 +453,12 @@ def thin_lancaster_far(D):
 MEN = ("skin", "suit", "vest", "leather", "goggles", "boot", "head")
 
 
-def men_right_side_out(D):
-    """The near shape's men's pieces laid inside out, turned right side out: Battle/AirGlass.cpp's own law (Turned), done in
-    the file for an aircraft whose gunner sits in the open, where no row need be on for him to be seen. A piece is what
-    joins at the same places (0.1 mm) in one paint; one of 20 triangles or more, whole (four in five of its edges shared by
-    two), whose facings point into it has its facings turned about and its triangles wound the other way."""
+def inside_out(D):
+    """The triangles of the near shape's men's pieces that are laid inside out: Battle/AirGlass.cpp's own law (Turned). A
+    piece is what joins at the same places (0.1 mm) in one paint; one of 20 triangles or more, whole (four in five of its
+    edges shared by two), whose facings point into it is inside out."""
     names = D["paint_names"]
-    N = dict(D["near"])
+    N = D["near"]
     P = np.array(N["points"], float).reshape(-1, 3)
     F = np.array(N["facings"], float).reshape(-1, 3)
     T = np.array(N["triangles"], int).reshape(-1, 3)
@@ -487,6 +504,18 @@ def men_right_side_out(D):
         middles = Q.mean(axis=1)
         if np.sum((middles - middles.mean(axis=0)) * way) < 0.0:
             turned += piece
+    return turned
+
+
+def men_right_side_out(D):
+    """The near shape's men's pieces laid inside out (inside_out) turned right side out, in the file: each such piece has its
+    facings turned about and its triangles wound the other way. First for the two aircraft whose gunner sits in the open,
+    where no row need be on for him to be seen; then for every file with such men, since a man's corner shade is baked
+    from his facings: baked inside out, a helmet is as dark as the bake goes (0.40) and a face 0.50, whoever turns him
+    later."""
+    N = dict(D["near"])
+    T = np.array(N["triangles"], int).reshape(-1, 3)
+    turned = inside_out(D)
     points = np.unique(T[turned])
     assert len(turned) > 0 and not np.isin(np.delete(T, turned, axis=0), points).any(), "whole pieces of the men only"
     facings, tris = list(N["facings"]), list(N["triangles"])
@@ -496,11 +525,20 @@ def men_right_side_out(D):
     for t in turned:
         tris[3 * t + 1], tris[3 * t + 2] = tris[3 * t + 2], tris[3 * t + 1]
     N["facings"], N["triangles"] = facings, tris
-    return N, "her two men's heads, helmets and eyes turned right side out (%d triangles)" % len(turned)
+    men = len(helmets_of(D))
+    whose = "man's head, helmet" if men == 1 else "%s men's heads, helmets" % NUMBER.get(men, str(men))
+    return N, "her %s and eyes turned right side out (%d triangles)" % (whose, len(turned))
 
 
-OPEN = ("Dauntless", "Sturmovik")   # (those with a man who sits in the open, seen with every row off: their men turned here)
-HEADS = ("Sturmovik", "Dauntless", "Kate", "Val")   # (the files whose men's heads are closed behind here)
+NUMBER = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine"}
+# The men modelled in each file with the modeller's man (a face, a neck and a helmet), where they are not her whole crew: a
+# gun position drawn unmanned, or (the Betty) a man more than her card counts. The finer eight are named without "Fine".
+MODELLED = {"He111": 3, "Bomber": 4, "Lancaster": 6, "B17Fine": 9, "Betty": 8, "LeO451": 3, "Nell": 6, "Pe2": 2, "SM79": 2}
+# The other files with such men, mended where they lie (--men): the fighters and the bombers the game flies from the
+# modeller's files as handed over. Not the Dauntless, the Kate and the Val of 19 November, whose men are another make
+# (whole heads, right side out), and not the finer B-17, whose file Tools/plane_crew.py keeps.
+PLAIN = ("Betty", "Bf109", "C202", "CarrierFighter", "D520", "Devastator", "Fighter", "Fw190", "Hellcat", "Hurricane", "LeO451", "Me262",
+         "Mustang", "MustangBare", "Nell", "Pe2", "SM79", "Spitfire", "Warhawk", "Wellington", "Wildcat", "Yak", "Zero")
 HEAD_INSIDE = 0.003       # (the back of a head lies this far inside the least reach of its helmet's shell behind the ears)
 HEAD_BEHIND = 0.012       # (and begins this far behind the middle of the head: behind the after edge of the face)
 HEAD_RINGS, HEAD_AROUND = 6, 16
@@ -563,7 +601,7 @@ def helmets_of(D):
     return out
 
 
-def backs_of_heads(D):
+def backs_of_heads(D, men_modelled=None):
     """Each man's head in the near shape closed behind. His helmet is a shell open below and cut away behind from the ears
     down, and there is nothing in it but the back of his face and the top of his neck: seen from behind, a hollow helmet
     over a thin neck. The back of his head is laid in, in the helmet's leather: the part of a ball about the helmet's
@@ -578,9 +616,13 @@ def backs_of_heads(D):
     T = np.array(N["triangles"], int).reshape(-1, 3)
     part = np.array(N["part"], int)
     leather = names.index("leather")
-    lists = {k: list(N[k]) for k in ("points", "facings", "paints", "triangles", "blend", "soot", "wear", "part")}
+    # (every list the shape keeps one a point: blend, soot and wear, and the bare Mustang's gloss and metal)
+    a_point = [k for k in N if k not in ("points", "facings", "paints", "triangles", "part")]
+    assert all(len(N[k]) == len(N["paints"]) for k in a_point), "every other list one a point"
+    lists = {k: list(N[k]) for k in ["points", "facings", "paints", "triangles", "part"] + a_point}
     men = helmets_of(D)
-    assert len(men) == D["crew"], "a helmet for each of her crew (%d found, %d crew)" % (len(men), D["crew"])
+    want = D["crew"] if men_modelled is None else men_modelled
+    assert len(men) == want, "a helmet for each of her men (%d found, %d modelled)" % (len(men), want)
     added = 0
     for piece, middle, _, ahead in men:
         shell = np.unique(T[piece])
@@ -630,12 +672,14 @@ def backs_of_heads(D):
             lists["facings"] += facing
             lists["paints"].append(leather)
             lists["part"].append(of_part)
-            for k in ("blend", "soot", "wear"):
+            for k in a_point:
                 lists[k].append(N[k][int(shell[0])])
         added += len(tris)
     N.update(lists)
+    if len(men) == 1:
+        return N, "the back of her man's head laid in under his helmet, in the helmet's leather (%d triangles)" % added
     return N, "the backs of her %s men's heads laid in under their helmets, in the helmets' leather (%d triangles)" % (
-        {2: "two", 3: "three"}.get(len(men), str(len(men))), added)
+        NUMBER.get(len(men), str(len(men))), added)
 
 
 def heads_closed(D):
@@ -666,6 +710,19 @@ def heads_closed(D):
 
 
 # ---- Checks
+
+def men_whole(D, name):
+    """What is not right about a file's men: a helmet for each man modelled, the back of a head in each, none inside out."""
+    bad = []
+    closed, helmets = heads_closed(D)
+    want = MODELLED.get(name, D.get("crew"))
+    if helmets != want or closed != helmets:
+        bad.append("the back of a head in each of her men's helmets (%d of %d, %s modelled)" % (closed, helmets, want))
+    wrong = len(inside_out(D))
+    if wrong:
+        bad.append("her men right side out (%d triangles of theirs inside out)" % wrong)
+    return bad
+
 
 def check(D, name, log):
     bad = []
@@ -747,9 +804,7 @@ def check(D, name, log):
                     half = r * math.sqrt(1 - f * f)
                     worst = min(worst, (xs.max() - (x + half)) if len(xs) else -1, ((x - half) - xs.min()) if len(xs) else -1)
                 need(worst >= 0.0, "wing marking at y %+.2f wholly on the wing (%.2f m off)" % (y, -worst))
-    if name in [n + "Fine" for n in HEADS]:
-        closed, helmets = heads_closed(D)
-        need(helmets == D.get("crew") and closed == helmets, "the back of a head in each of her crew's helmets (%d of %d, %s crew)" % (closed, helmets, D.get("crew")))
+    bad += men_whole(D, name[:-len("Fine")])
     for what in bad:
         log("  FAIL %s: %s" % (name, what))
     return not bad
@@ -787,24 +842,23 @@ def bring(src_folder, models, names=NAMES, log=print):
             marks, s = lay_on_main_wing(D)
             text = put(text, "marks", marks)
             said.append("her wing markings on her main wing, clear of the aileron's hinge: " + "; ".join(s))
-        later = "" if name in SECOND else " (22 December 2026)"
-        if name in OPEN:
-            near, s = men_right_side_out(D)
-            text = put(text, "near", near)
-            said.append(s + later)
-        if name in HEADS:
-            near, s = backs_of_heads(json.loads(text))
-            text = put(text, "near", near)
-            said.append(s + later)
-        if name == "Sturmovik":
-            far, s = rods_for_far_load(D)
-            text = put(text, "far", far)
-            said.append(s)
         if name == "Lancaster":
             both, s = panel_in_cockpit(D)
             said.append(s)
             text = put(text, "near", both["near"])
             far, s = thin_lancaster_far(dict(D, far=both["far"]))
+            text = put(text, "far", far)
+            said.append(s)
+        # (every one's men: right side out, then the backs of their heads, on the near shape as it now is)
+        later = "" if name in SECOND else " (22 December 2026)"
+        near, s = men_right_side_out(json.loads(text))
+        text = put(text, "near", near)
+        said.append(s + later)
+        near, s = backs_of_heads(json.loads(text), MODELLED.get(name))
+        text = put(text, "near", near)
+        said.append(s + later)
+        if name == "Sturmovik":
+            far, s = rods_for_far_load(D)
             text = put(text, "far", far)
             said.append(s)
         if said:
@@ -824,6 +878,53 @@ def bring(src_folder, models, names=NAMES, log=print):
     return ok
 
 
+def strip_shade(text):
+    """The file's text without its baked shade (Tools/plane_shade.py bakes it again, over the mended shape)."""
+    for lod in ("near", "far"):
+        at = text.find('"%s":{' % lod)
+        if at >= 0:
+            end = text.find("}", at)      # (a shape holds only lists of numbers: its first closing brace is its own)
+            text = text[:at] + re.sub(r',"shade":\[[^\]]*\]', "", text[at:end]) + text[end:]
+    return text
+
+
+def mend_men(models, names=PLAIN, log=print):
+    """The other files' men mended where the files lie: right side out, the backs of their heads laid in, the baked shade
+    taken off (it is baked again after). A file whose men are already whole is left as it is, to the byte."""
+    ok = True
+    for name in names:
+        path = os.path.join(models, name + ".json")
+        text = open(path).read()
+        D = json.loads(text)
+        want = MODELLED.get(name, D["crew"])
+        closed, helmets = heads_closed(D)
+        wrong = len(inside_out(D))
+        if helmets == want and closed == helmets and not wrong:
+            log("  %s.json: as it is (%s, whole and right side out)" % (name, "1 man" if want == 1 else "%d men" % want))
+            continue
+        if helmets != want or closed or not wrong:
+            log("  FAIL %s.json: neither as handed over nor mended (%d helmets for %d men, %d heads closed, %d triangles inside out)" % (name, helmets, want, closed, wrong))
+            ok = False
+            continue
+        text = strip_shade(text)
+        near, turned = men_right_side_out(json.loads(text))
+        text = put(text, "near", near)
+        near, backs = backs_of_heads(json.loads(text), want)
+        text = put(text, "near", near)
+        text = put_string(text, "about", D["about"] + " Her men mended by Tools/planes_fine.py (22 December 2026): %s; %s." % (turned, backs))
+        Out = json.loads(text)
+        changed = sorted(k for k in set(D) | set(Out) if D.get(k) != Out.get(k))
+        bad = men_whole(Out, name)
+        log("  %s.json: %s; %s; changed: %s%s" % (name, turned, backs, ", ".join(changed), "".join("; FAIL " + b for b in bad)))
+        if bad or changed != ["about", "far", "near"]:
+            ok = False
+            continue
+        with open(path + ".tmp", "w") as f:
+            f.write(text)
+        os.replace(path + ".tmp", path)
+    return ok
+
+
 def main(argv):
     if len(argv) == 2 and argv[0] == "--check":
         ok = True
@@ -834,9 +935,24 @@ def main(argv):
             print("  %s %sFine.json: %s; shade %s" % ("ok  " if good else "FAIL", name, summary(D),
                                                       "baked" if all("shade" in D[l] for l in ("near", "far")) else "NOT baked (run Tools/plane_shade.py)"))
             ok = ok and good and all("shade" in D[l] for l in ("near", "far"))
+        for name in PLAIN:
+            D = json.load(open(os.path.join(argv[1], name + ".json")))
+            bad = men_whole(D, name)
+            for lod in ("near", "far"):
+                n = len(D[lod]["paints"])
+                if any(len(v) != (3 * n if k in ("points", "facings") else n) for k, v in D[lod].items() if k != "triangles"):
+                    bad.append("%s lists one a point" % lod)
+                if "shade" not in D[lod]:
+                    bad.append("%s shade NOT baked (run Tools/plane_shade.py)" % lod)
+            for what in bad:
+                print("  FAIL %s: %s" % (name, what))
+            print("  %s %s.json: her men (%d) whole and right side out; %s" % ("FAIL" if bad else "ok  ", name, MODELLED.get(name, D["crew"]), summary(D)))
+            ok = ok and not bad
         return 0 if ok else 1
     only = [a[len("--only="):] for a in argv if a.startswith("--only=")]
     argv = [a for a in argv if not a.startswith("--only=")]
+    if len(argv) == 2 and argv[0] == "--men" and all(n in PLAIN for n in only):
+        return 0 if mend_men(argv[1], only or PLAIN) else 1
     if len(argv) == 2 and all(n in NAMES for n in only):
         return 0 if bring(argv[0], argv[1], only or NAMES) else 1
     print(__doc__)

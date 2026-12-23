@@ -3254,3 +3254,42 @@ with what they send (nothing of it is in any recording today, so every golden st
    need no turning; the Kate's and the Val's are turned as before, 3,874 and 2,703 triangles, the backs of their heads
    not among them), `planes_fine.py --check` (the back of a head in each of these four files' helmets). Look for on the
    Mac: over Midway, from ahead of and above a Dauntless, her gunner's helmet whole down to his collar.
+119. **Every crew's men whole and right side out in their own files** (release 2 pass 4, 22 December 2026, late evening;
+   no row, no switch; closes item 118's "known and left out"). Item 118 gave four files' men the backs of their heads and
+   left 28 files with hollow helmets, and 30 with men still inside out in the file, turned only as they were read with
+   item 112's glass on. Before that glass is judged on the Mac every man it shows should be whole, so all of them are
+   mended now: 74 men turned in their files (97,873 triangles, by item 112's own law, which now finds nobody to turn in
+   any file), and the back of a head laid into the 69 helmets that had none (192 triangles a man, 13,248), so that all
+   78 of the modeller's men in the 32 files that carry them are whole. `Tools/planes_fine.py` does it: for the eight
+   finer files as it brings them in (every one now, where item 118 named four), and for the 23 others where they lie
+   (`--men`: every fighter, and the Betty, Devastator, LeO 451, Nell, Pe-2, SM.79 and Wellington), saying so at the end
+   of each one's "about". `Tools/plane_crew.py` does it for the finer B-17 (her base turned and baked anew, her navigator
+   laid, then her nine head backs; her near shape goes from 147,166 points to 148,192 and from 146,462 triangles to
+   148,190, and her sheen file is made again with her). Nothing of the modeller's but his men's facings and the order of
+   their triangles' corners is changed; the new points come after his.
+   Turning them in the file found a second fault. `Tools/plane_shade.py` (item 96's corner shade) had been baked over
+   men whose facings looked into their own heads, so the rays that ask how shut in a point is left through the inside of
+   the head and found it shut in on every side: every helmet stood near the darkest the bake goes (0.40) and every face
+   at 0.50, in an open cockpit as in a closed one, and stayed so whoever turned the men later. Baked again right side
+   out the helmets' leather stands at 0.53 on the mean of the files (from 0.45) and the faces at 0.56 (from 0.52): a
+   little lighter, most where the hood is open to the sky (a Yak's or a Mustang's pilot 0.60), least deep in a hull (the
+   B-17's, 0.43). And the bake's far rule is mended: a far point took its shade from the nearest near points whatever
+   they were, so the hood's frame and the sill beside a man took his (the far Zero's skin by the hood stood 0.85 for 1);
+   now a far point takes it from near points of its own kind, a man's from the men, the rest from the rest. Files with
+   nobody in them bake to the same number as before.
+   Not touched: the plain Dauntless, Kate and Val (19 November's men are another make, whole and right side out, and
+   those files are what item 117's row is pinned to when off), which therefore keep the far shade of the rule before;
+   the six files with nobody in them. The bombers' men the modeller never made are still not there (a Lancaster's
+   seventh, the He 111's two, the B-17's ball gunner in his shut ball).
+   One source change the engine reads: `AirBattle.cpp`'s B17SheenRead names her point counts, and her near count is
+   now 148,192 (air_metal_test reads the number out of the source and holds it to her file, so the two cannot part
+   again). `AirGlass.h`: its words only.
+   Tests: air_planes_fine_test (the eight files' new sizes and prints; its bound on a near shape goes from 80,000
+   triangles to 81,000, because the Lancaster's six head backs took her from 78,912 to 80,064: said there), air_glass_test
+   (no file has a man to turn; what the law does with one is its own made man's), air_b17_fine_test and air_metal_test
+   (her new size, print and counts; the bare Mustang's), `planes_fine.py --check` (31 files: a helmet for each man made,
+   the back of a head in each, nobody inside out, the lists one a point), `plane_crew.py --check`. Pictures, cloud
+   renders with the glass see-through, before and after (the top turret of the B-17, a Spitfire's and a Zero's pilot,
+   the Wellington's, the Betty's top gunner): the strip of bare neck under each helmet is gone. Look for on the Mac,
+   with `-TheaterAirGlass`: from behind and above any cockpit or turret, a whole leather head down to the collar, and
+   faces that are not black against a lit cockpit.
