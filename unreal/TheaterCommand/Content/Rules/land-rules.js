@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 27fac78d6 2026-12-23. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of d152ed192 2026-12-23. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -2435,7 +2435,9 @@
      * the battle over); 'out', how far to a flank of the tank it looks for a place, from 'from' in steps of 'step' (a
      * side shot wants 60 degrees off her bow: about 350 m aside when she fights a block 200 m before it).
      */
-    shift: { far: 500, from: 350, out: 600, step: 50 }
+    shift: { far: 500, from: 350, out: 600, step: 50 },
+    /** 'onGuns': the mortar teams a staff lays on one found battery that has its tanks under its guns (0: none). */
+    fire: { onGuns: 1 }
   };
   var ok = (u) => u.state !== "gone" && u.state !== "withdrawn" && u.state !== "routing";
   var ofLine = (u) => !u.team && u.kind !== "art" && u.kind !== "fort";
@@ -2530,7 +2532,7 @@
     const inReach = (g, t) => !t.hid && b.gap(g, t) <= reachOf(g);
     const tanks = b.units.filter((u) => u.side === side && ok(u) && u.kind === "arm");
     const mortars = mine.filter((g) => g.team === "mor" && live4(g));
-    if (tanks.length) {
+    if (tanks.length && GUNWISE.fire.onGuns > 0) {
       const guns = foes.filter((f) => f.team === "atg" && !f.hid && tanks.some((t) => b.gap(f, t) <= reachOf(f))).sort((a, c) => a.id - c.id);
       for (const f of guns) {
         const m = mortars.filter((g) => !want.has(g.id) && inReach(g, f)).reduce((x, g) => !x || b.gap(g, f) < b.gap(x, f) ? g : x, null);
