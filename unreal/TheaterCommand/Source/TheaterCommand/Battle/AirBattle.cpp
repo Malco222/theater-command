@@ -7462,8 +7462,9 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 		ShapeKey += TEXT("|sheen");
 	}
 	// (and with "Aircraft that look flown" on, a shape of its own, dirtied by the strengths asked: the row flyPlaneGrit,
-	// FMiniatureMesh::bPlaneGrit)
-	const bool bGrit = State && State->PlaneGritOn == 1;
+	// FMiniatureMesh::bPlaneGrit. Never the new B-17 of the row flyB17New, who carries her dirt on her own painted
+	// sheets: her far shape and her marks take their colours from this build of her, and would be dirtied twice)
+	const bool bGrit = State && State->PlaneGritOn == 1 && !AirGrit::OwnPaint(TCHAR_TO_UTF8(*Name));
 	if (bGrit)
 	{
 		ShapeKey += FString::Printf(TEXT("|grit%d"), AirGrit::KeyOf(State->PlaneGritLaw));

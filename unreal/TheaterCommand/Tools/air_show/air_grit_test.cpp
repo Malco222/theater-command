@@ -430,6 +430,19 @@ namespace
 		Check(Unplaced.empty(), "every paint name of every aircraft file has its place (a new paint is placed in Battle/AirGrit.cpp before it ships)", Listed(std::vector<std::string>(Unplaced.begin(), Unplaced.end())));
 		Check(OddNames.empty(), "a file that names no paints is read by the plain build's eighteen", Listed(OddNames));
 		Check(NoCoat.empty(), "on every shape the coat is a tenth of the points and more, a thousand at least, and some points are never dirtied (glass, men, blades)", Listed(NoCoat));
+		// (the aircraft the row leaves alone: the new B-17 of the row flyB17New, who carries her dirt on painted sheets of her
+		// own; the Mac update manager, 23 December 2026: on the joined tree she goes through the same build of the
+		// miniatures, and her far shape and her marks would be dirtied twice)
+		Check(AirGrit::OwnPaint("Hull/B17New:USA") && AirGrit::OwnPaint("Hull/B17New") && AirGrit::OwnPaint("B17New:USA") && AirGrit::OwnPaint("B17New")
+				&& !AirGrit::OwnPaint("B17Fine:USA") && !AirGrit::OwnPaint("B17:USA") && !AirGrit::OwnPaint("B17NewFine:USA") && !AirGrit::OwnPaint("MustangBare:USA")
+				&& !AirGrit::OwnPaint("Fighter:GER") && !AirGrit::OwnPaint("") && !AirGrit::OwnPaint(":USA") && !AirGrit::OwnPaint("Mustang:Hull/B17New"),
+			"the new B-17 is left alone, by her file's name with or without her nation after it (Hull/B17New, B17New); the older B-17s and every other name are not");
+		std::vector<std::string> Own;
+		for (const Loaded& One : All)
+		{
+			if (AirGrit::OwnPaint(One.Kind) || AirGrit::OwnPaint(One.Kind + ":USA")) Own.push_back(One.Kind);
+		}
+		Check(Own.empty(), "none of this folder's aircraft files is left out of the dirt", Listed(Own));
 	}
 
 	void LawsRead()
@@ -842,17 +855,17 @@ namespace
 		Check(Count(State, "int PlaneGritOn = -1;") == 1 && Count(State, "AirGrit::Law PlaneGritLaw;") == 1 && Count(Battle, "S.PlaneGritOn = FLandLive::RuleNow(TEXT(\"flyPlaneGrit\")) ? 1 : 0;") == 1
 				&& Count(Battle, "FParse::Value(FCommandLine::Get(), TEXT(\"TheaterAirPlaneGritLook=\"), GritAsked, false) && !AirGrit::ParseLaw(TCHAR_TO_UTF8(*GritAsked), S.PlaneGritLaw, GritWhy)") == 1,
 			"the battle: the row read once as it opens, the development word's strengths with it");
-		Check(Count(Battle, "const bool bGrit = State && State->PlaneGritOn == 1;") == 1 && Count(Battle, "ShapeKey += FString::Printf(TEXT(\"|grit%d\"), AirGrit::KeyOf(State->PlaneGritLaw));") == 1
+		Check(Count(Battle, "const bool bGrit = State && State->PlaneGritOn == 1 && !AirGrit::OwnPaint(TCHAR_TO_UTF8(*Name));") == 1 && Count(Battle, "ShapeKey += FString::Printf(TEXT(\"|grit%d\"), AirGrit::KeyOf(State->PlaneGritLaw));") == 1
 				&& Count(Battle, "FMiniatureMesh::bPlaneGrit = bGrit;") == 1 && Count(Battle, "FMiniatureMesh::bPlaneGrit = false;") == 1
 				&& Count(Battle, "FMiniatureMesh::PlaneGritBy[4] = State->PlaneGritLaw.Marks;") == 1 && Count(Battle, "for (double& GritBy : FMiniatureMesh::PlaneGritBy)") == 1,
-			"the battle: a dirtied shape a key of its own, the miniatures told while it is made and put back after");
+			"the battle: a dirtied shape a key of its own, the miniatures told while it is made and put back after; never the new B-17");
 		Check(Count(Battle, "SheenMarks, Made.GritShine);") == 2 && Count(Battle, "SheenMarks, Far.GritShine);") == 2
 				&& Count(Battle, "const double Dirty = GritShine.IsValidIndex(K) ? static_cast<double>(GritShine[K]) : 1.0;") == 1
 				&& Count(Battle, "(bShaded ? AirLooks::ShadeKept(Shade[At], ShadeStrength) : 1.0) * Dirty) : Marks;") == 1 && Count(Battle, "C.U *= static_cast<float>(FMath::Sqrt(Dirty));") == 1,
 			"the battle: a glossy or bare metal skin's sheen shallower by her dirt, near and far, her markings' with the skin under them");
-		Check(Count(Colours, "S.PlaneGritOn == 1 ? AirUnitColours::GritOf(M, bFar, S.PlaneGritLaw) : std::vector<AirGrit::Mark>();") == 1
+		Check(Count(Colours, "S.PlaneGritOn == 1 && !AirGrit::OwnPaint(S.UnitColoursKind) ? AirUnitColours::GritOf(M, bFar, S.PlaneGritLaw) : std::vector<AirGrit::Mark>();") == 1
 				&& Count(Colours, "S.UnitColoursLook, GritMarks.empty() ? nullptr : &GritMarks);") == 1,
-			"the battle: earned colours given the same marks, none with the row off");
+			"the battle: earned colours given the same marks, none with the row off, none on the new B-17");
 		Check(Count(Live, "{ TEXT(\"flyPlaneGrit\"), TEXT(\"Aircraft that look flown\"), TEXT(\"In the battle in the air, every aircraft carries the dirt of a season's flying:") == 1
 				&& Count(Live, "TEXT(\"TheaterAirNoPlaneGrit\"), false, TEXT(\"TheaterAirPlaneGrit\") },") == 1 && Count(Live, "\"flyPlaneGrit\"") == 1,
 			"the Battle rules card's row: Aircraft that look flown, off in the card, its words for a run");
