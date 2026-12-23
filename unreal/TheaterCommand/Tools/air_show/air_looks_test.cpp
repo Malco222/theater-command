@@ -681,6 +681,69 @@ int main(int Argc, char** Argv)
 		}
 	}
 
+	// ---- L3d ----
+	std::printf("L3d a strike on what is inside her cockpit comes out to the glass, one on an edge in beside it (flyHitSkin)\n");
+	{
+		const double U = 100.0;
+		using AirLooks::Vec3;
+		auto Quad = [](std::vector<Vec3>& Into, const Vec3& A, const Vec3& B, const Vec3& C, const Vec3& D) { Into.insert(Into.end(), { A, B, C, A, C, D }); };
+		// (a cockpit: a box of skin a metre each way and 0.6 m deep, open on top; over it a roof of glass at 0.5 m on four glass
+		// walls, a bar of frame 5 cm wide across the roof; in it a head, a small plate looking ahead at 0.2 m)
+		std::vector<Vec3> Skin, Panes;
+		const double H = 0.5 * U, Low = -0.6 * U, Top = 0.5 * U;
+		const Vec3 Round[4] = { { -H, -H, 0.0 }, { H, -H, 0.0 }, { H, H, 0.0 }, { -H, H, 0.0 } };
+		for (int K = 0; K < 4; ++K)
+		{
+			const Vec3 &A = Round[K], &B = Round[(K + 1) % 4];
+			Quad(Skin, { A.X, A.Y, Low }, { B.X, B.Y, Low }, B, A);
+			Quad(Panes, A, B, { B.X, B.Y, Top }, { A.X, A.Y, Top });
+		}
+		Quad(Skin, { -H, -H, Low }, { -H, H, Low }, { H, H, Low }, { H, -H, Low });
+		Quad(Panes, { -H, -H, Top }, { -0.025 * U, -H, Top }, { -0.025 * U, H, Top }, { -H, H, Top });
+		Quad(Panes, { 0.025 * U, -H, Top }, { H, -H, Top }, { H, H, Top }, { 0.025 * U, H, Top });
+		Quad(Skin, { -0.025 * U, -H, Top }, { 0.025 * U, -H, Top }, { 0.025 * U, H, Top }, { -0.025 * U, H, Top });
+		Quad(Skin, { 0.0, -0.1 * U, 0.1 * U }, { 0.0, 0.1 * U, 0.1 * U }, { 0.0, 0.1 * U, 0.3 * U }, { 0.0, -0.1 * U, 0.3 * U });
+		const double Reach = 0.06 * AirLooks::StrikeReach * U;
+		const Vec3 Face{ 0.0, 0.0, 0.2 * U }, Ahead{ 1.0, 0.0, 0.0 };
+		AirLooks::Brought Out = AirLooks::BringOut(Face, Ahead, { 0.6, 0.0, 0.8 }, Reach, U, Panes, Skin);
+		Check(Out.bInside && Out.On.bOn && std::fabs(Out.On.At.Z - Top) < 1e-6 && Out.On.Out.Z > 0.99, "a strike on the pilot's face: on the glass over it, looking out", Fmt("%.1f cm up", Out.On.At.Z));
+		Out = AirLooks::BringOut(Face, Ahead, { 0.0, 0.0, 1.0 }, Reach, U, Panes, Skin);
+		Check(Out.bInside && Out.On.bOn && std::fabs(Out.On.At.Z - Top) < 1e-6 && std::fabs(Out.On.At.X) > 0.024 * U, "one behind a bar of the frame: on the pane beside the bar", Fmt("%.1f cm aside", std::fabs(Out.On.At.X)));
+		Out = AirLooks::BringOut({ 0.0, 0.0, Low + 0.01 }, { 0.0, 0.0, 1.0 }, { 0.0, 0.9, 0.436 }, Reach, U, Panes, Skin);
+		Check(Out.bInside && !Out.On.bOn && std::fabs(Out.Outside.At.Y - H) < 1e-6 && Out.Outside.Out.Y > 0.99, "one on the floor by the side: on her side's skin, looking out", Fmt("%.1f cm out", Out.Outside.At.Y));
+		Out = AirLooks::BringOut({ H, 0.0, -0.1 * U }, Ahead, Ahead, Reach, U, Panes, Skin);
+		Check(!Out.bInside, "one on her side under the glass: outside, left where it lies", "");
+		Out = AirLooks::BringOut({ 0.0, 0.0, Top }, { 0.0, 0.0, 1.0 }, { 0.0, 0.0, 1.0 }, Reach, U, Panes, Skin);
+		Check(!Out.bInside, "one on the frame's own outer face: outside, left where it lies", "");
+
+		// (a wing 1.5 m deep whose trailing edge at X 0 is a face 8 mm thick, a round come by 10 cm behind it and 3 cm over it)
+		std::vector<Vec3> Wing;
+		const double Y = 2.0 * U, Thin = 0.004 * U, Thick = 0.12 * U;
+		Quad(Wing, { -1.5 * U, -Y, Thick }, { 0.0, -Y, Thin }, { 0.0, Y, Thin }, { -1.5 * U, Y, Thick });
+		Quad(Wing, { -1.5 * U, Y, -Thick }, { 0.0, Y, -Thin }, { 0.0, -Y, -Thin }, { -1.5 * U, -Y, -Thick });
+		Quad(Wing, { 0.0, -Y, -Thin }, { 0.0, Y, -Thin }, { 0.0, Y, Thin }, { 0.0, -Y, Thin });
+		const double Ring = 0.06 * 0.55 * 1.7 * U;
+		for (const double Side : { 1.0, -1.0 })
+		{
+			const Vec3 Struck{ 0.1 * U, 0.0, Side * 0.03 * U };
+			const AirLooks::Pane Edge = AirLooks::NearestPane(Struck, Ahead, Wing);
+			const AirLooks::Pane Seat = AirLooks::SeatOn(Edge.At, Edge.Out, Struck, Ring, U, Wing);
+			Check(Seat.bOn && Seat.At.X < -Ring && Seat.At.X > -2.5 * Ring && Seat.At.Z * Side > 0.0 && Seat.Out.Z * Side > 0.9,
+				std::string("a mark on a thin trailing edge: moved in, whole on the wing's ") + (Side > 0.0 ? "upper" : "lower") + " side, looking out of it", Fmt("%.1f cm in, facing %.2f", -Seat.At.X, Seat.Out.Z));
+			AirLooks::Strike S;
+			S.Soot = 0.06; S.Hole = 0.55; S.Dark = 0.35; S.Ragged = 0.2; S.Turn = 40;
+			S.At[0] = Seat.At.X; S.At[1] = Seat.At.Y; S.At[2] = Seat.At.Z; S.Out[0] = Seat.Out.X; S.Out[1] = Seat.Out.Y; S.Out[2] = Seat.Out.Z;
+			AirLooks::Coloured Laid;
+			AirLooks::LayStrike(S, U, Laid, &Wing);
+			double Past = -1e9;
+			for (size_t K = 0; K < Laid.Points.size(); K += 3) Past = std::max(Past, Laid.Points[K]);
+			Check(Past < 0.012 * U, "and nothing of it hangs behind the wing", Fmt("%.1f mm past the edge", Past * 10.0));
+		}
+		const Vec3 Mid{ -0.7 * U, 0.0, Thin + (Thick - Thin) * 0.7 / 1.5 };
+		const AirLooks::Pane Stay = AirLooks::SeatOn(Mid, { 0.08, 0.0, 0.9968 }, { -0.7 * U, 0.0, 0.3 * U }, Ring, U, Wing);
+		Check(Stay.At.X == Mid.X && Stay.At.Y == Mid.Y && Stay.At.Z == Mid.Z, "a mark in the middle of the wing: left where it lies", "");
+	}
+
 	// ---- L4 ----
 	std::printf("L4 wing marks lie on the skin (flyMarkFit)\n");
 	{
@@ -832,6 +895,7 @@ int main(int Argc, char** Argv)
 			&& Battle.find("!bFeatheredFar && !bStruckHeld)") != std::string::npos, "flyHitSkin: a struck aircraft near the eye kept off the copies");
 		Check(Marks.find("const bool bSkinMarks = S.HitSkinOn == 1 && PlaneInk;") != std::string::npos && Marks.find("AirLooks::LayStrike(One, U, *Mark.Laid, &Skin);") != std::string::npos
 			&& Marks.find("if (!bMarkInksTried && !bSkinMarks)") != std::string::npos, "flyHitSkin: strikes laid on her own ink, M_HitMark not looked for");
+		Check(Marks.find("AirLooks::BringOut(") != std::string::npos && Marks.find("AirLooks::SeatOn(") != std::string::npos, "flyHitSkin: a strike inside her cockpit brought out, one on an edge moved in");
 		Check(Marks.find("if (bSkinMarks && Made.StrikeSkinShape >= 0 && Made.StrikeSkinShape != DrawnShape)") != std::string::npos
 			&& Marks.find("Made.StrikeSkinShape = DrawnShape;") != std::string::npos, "flyHitSkin: her strikes laid again on her near shape's skin when she comes close (and on her far one's going away)");
 		Check(Marks.find("LayFresh(Made, Mesh, Fresh, Struck, bSkinMarks);") != std::string::npos && Marks.find("AirLooks::LayCrack(One, U, Panes, *Mark.Laid);\n\t\t\tcontinue;") != std::string::npos
