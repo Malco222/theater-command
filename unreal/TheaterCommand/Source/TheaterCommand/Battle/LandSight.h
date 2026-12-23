@@ -141,6 +141,10 @@ namespace LandSight
 		/** Men in hiding hold their fire until an enemy is this near, metres: on foot or motorised, a machine gun team,
 		 * and the most either holds to in true forest. */
 		double Ambush = 150.0, AmbushMg = 200.0, AmbushForest = 100.0;
+		/** Anti-tank guns (the rules' atguns): hidden, they hold their fire until a tank or a lorry is this near; set out
+		 * in the open they fire as far as they reach; and hidden, on men on foot only this near, metres
+		 * (LAND.atguns.hold, LAND.teams.atg). */
+		double GunHold = 450.0, GunReach = 700.0, GunHoldFoot = 150.0;
 	};
 	/** A ring's reach from the middle of a block W wide and D deep: the rules' sight and a quarter of its longer side. */
 	inline double FindsWithin(double Sight, double W, double D) { return Sight + 0.25 * (W > D ? W : D); }

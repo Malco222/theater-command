@@ -2301,6 +2301,16 @@ void ACampaignPhotographer::Tick(float DeltaSeconds)
 		UE_LOG(LogTheater, Display, TEXT("Photographer: %s at %.1f frames a second (%dx%d; game %.1f ms, draw %.1f ms, graphics chip %.1f ms)"),
 			*Shot.Name, Frames / Clock, View.X, View.Y,
 			FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+		// (The looks' mend, 22 December 2026: what the ground in the middle of the picture is painted with, and whether
+		// the haze lies on it, for the pictures of the far side that came out flat and grey.)
+		{
+			const ACampaignPlayerController* Looker = Cast<ACampaignPlayerController>(GetWorld()->GetFirstPlayerController());
+			const ACampaignCameraPawn* LookerEye = Looker ? Cast<ACampaignCameraPawn>(Looker->GetPawn()) : nullptr;
+			if (LookerEye && Looker->GetMap())
+			{
+				UE_LOG(LogTheater, Display, TEXT("Photographer: %s: the ground: %s"), *Shot.Name, *Looker->GetMap()->SayGround(LookerEye->GetFocus()));
+			}
+		}
 		bTaken = true;
 		// ("-TheaterClip=24,0.25": the first picture is followed by so many more of the same view, so many seconds
 		// apart, named after it, to be put together as a short clip by Tools/clip.swift.)

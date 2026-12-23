@@ -2235,6 +2235,8 @@ int main(int Argc, char** Argv)
 		};
 		const Kind Kinds[] = { { "tank", LandShade::Tank(-3.2, -1.85, 3.2, 1.85) }, { "car", LandShade::Car(-1.7, -0.8, 1.7, 0.8) },
 			{ "gun", LandShade::Gun(-3.5, -0.9, 1.2, 0.9) },
+			{ "worn tank", LandShade::Softer(LandShade::Tank(-3.2, -1.85, 3.2, 1.85)) }, { "worn car", LandShade::Softer(LandShade::Car(-1.7, -0.8, 1.7, 0.8)) },
+			{ "worn gun", LandShade::Softer(LandShade::Gun(-3.5, -0.9, 1.2, 0.9)) },
 			{ "standing man", LandShade::Standing() }, { "prone man", LandShade::Prone() }, { "body", LandShade::Body() } };
 		for (const Kind& K : Kinds)
 		{
@@ -2284,6 +2286,20 @@ int main(int Argc, char** Argv)
 			Check(NearestOut >= Lo && FarthestOut <= Hi && FarthestOut - NearestOut >= K.S.Feather * K.S.Wander && N < 1500,
 				(std::string("the ") + K.Name + "'s footprint shade fades out over its feather, its edge wavering, in under 1,500 points").c_str(),
 				Fmt("%.2f to ", NearestOut) + Fmt("%.2f m out, ", FarthestOut) + Fmt("%.0f points", static_cast<double>(N)));
+		}
+		// (the row "armourskin": what the general sees of it from above, the rim past her outline, takes under half the light
+		// it took; under her belly it is as deep as before)
+		{
+			const LandShade::Shape Was = LandShade::Tank(-3.2, -1.85, 3.2, 1.85), Now = LandShade::Softer(Was);
+			const LandShade::Fitted Fi = LandShade::Fit(Was);
+			double Before = 0.0, After = 0.0;
+			for (double D = 0.005; D < 1.5; D += 0.01)
+			{
+				Before += 1.0 - LandShade::LightAt(Was, Fi.Deep, D, Was.Feather);
+				After += 1.0 - LandShade::LightAt(Now, Fi.Deep, D, Now.Feather);
+			}
+			Check(After < 0.5 * Before && After > 0.2 * Before && Now.Belly == Was.Belly, "a worn tank's footprint shade shows under half the rim from above, as deep under her",
+				Fmt("%.2f of what it was", After / Before));
 		}
 		// (a car's whole shade no longer than 1.2 of her, and on full snow no share darker than L 100 on snow at L 158:
 		// the art director's Mac pass 1, B4)

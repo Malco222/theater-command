@@ -1912,6 +1912,13 @@ bool AAirBattle::Open(const FString& Why)
 					UE_LOG(LogTheater, Warning, TEXT("Air battle: see-through glass: -TheaterAirGlassLook=%s: %s."), *PaneAsked, UTF8_TO_TCHAR(PaneWhy.c_str()));
 				}
 			}
+			// (and the types that keep their painted glass, AirGlass::StaysPainted: -TheaterAirGlassNot=Betty,Nell)
+			FString PaintedAsked;
+			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirGlassNot="), PaintedAsked, false))
+			{
+				S.GlassNot = TCHAR_TO_UTF8(*PaintedAsked);
+				UE_LOG(LogTheater, Display, TEXT("Air battle: see-through glass: painted still, for this run, on %s (-TheaterAirGlassNot)."), *PaintedAsked);
+			}
 			PaneMade->SetScalarParameterValue(TEXT("GlassVeil"), static_cast<float>(PaneLook.Veil));
 			PaneMade->SetScalarParameterValue(TEXT("GlassFace"), static_cast<float>(PaneLook.Face));
 			PaneMade->SetScalarParameterValue(TEXT("GlassRim"), static_cast<float>(PaneLook.Rim));
@@ -5207,6 +5214,7 @@ void AAirBattle::B17FineRead()
 			B17FineNearMost());
 	}
 	B17NewRead(); // (the row "flyB17New", which takes the finer one's place: AirBattleHull.inl)
+	PlaneSkinsRead(); // (and painted sheets for any other aircraft that has them: AirBattleSkins.inl)
 }
 
 void AAirBattle::B17SheenRead()
@@ -5552,7 +5560,8 @@ bool AAirBattle::PlanesFineNearRoom(const FPlaneMade& Made)
 	{
 		Kept += Each.Value.bPlanesFine && Each.Value.bNearMade ? 1 : 0;
 	}
-	if (Kept < PlanesFineNearMost())
+	// (painted ones share their type's meshes, as the new B-17s do hers: as many of them)
+	if (Kept < (SkinWorn(Made.Shape) ? FMath::Max(HullNearMost(), PlanesFineNearMost()) : PlanesFineNearMost()))
 	{
 		return true;
 	}
@@ -5768,16 +5777,29 @@ TArray<UMaterialInstanceDynamic*> AAirBattle::AirInks() const
 	{
 		Out.Add(HullInks[K].Get());
 	}
-	for (const TObjectPtr<UMaterialInstanceDynamic>& Each : HullTones)
+	for (const TObjectPtr<UMaterialInstanceDynamic>& Each : HullDirts)
 	{
 		Out.Add(Each.Get());
+	}
+	// (and every other painted aircraft's the same, AirBattleSkins.inl; none with them off)
+	for (const TPair<FString, TSharedPtr<FSkinSet>>& Each : SkinSets)
+	{
+		if (Each.Value.IsValid())
+		{
+			Out.Append(Each.Value->Inks);
+			Out.Append(Each.Value->Worn);
+		}
 	}
 	return Out;
 }
 
 void AAirBattle::SheenSunSet()
 {
-	const TArray<UMaterialInstanceDynamic*> Inks = AirInks();
+	SheenSunOn(AirInks());
+}
+
+void AAirBattle::SheenSunOn(const TArray<UMaterialInstanceDynamic*>& Inks)
+{
 	if (Inks.Num() == 0)
 	{
 		return;
@@ -5983,6 +6005,9 @@ namespace AirParts
 		FAirTallySide Kills;
 		bool bKillsRead = false;
 		FString Kind;
+		/** (AirBattleSkins.inl) A near shape whose aircraft is drawn by painted meshes in its place: whose, as ModelFor names
+		 * her ("Bf109:GER"). Empty for every other shape, the new B-17's too. */
+		FString Skin;
 		FVector Middle = FVector::ZeroVector;
 		double Fit = 1.0;
 	};
@@ -6632,6 +6657,10 @@ namespace AirParts
 		{
 			return false; // (the row "flyB17New": her glass is in meshes of her own, AirBattleHull.inl)
 		}
+		if (!Shape.Skin.IsEmpty())
+		{
+			return false; // (and so is any other painted aircraft's, AirBattleSkins.inl)
+		}
 		FString Text;
 		if (!(Fit > 0.0) || Shape.Points.Num() != Made.Vertices.Num() || Shape.Normals.Num() != Shape.Points.Num() || Shape.Colors.Num() != Shape.Points.Num()
 			|| !FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Models") / (Kind + TEXT(".json")))))
@@ -6670,6 +6699,15 @@ namespace AirParts
 		for (const int Point : Found.TurnedPoints)
 		{
 			Shape.Normals[Point] = -Shape.Normals[Point];
+		}
+		// (the glasses of their goggles clear of their cups, and smoked, or they read as a bullet's hole: AirGlass::LensLiftM)
+		for (const int Point : Found.Lenses)
+		{
+			Shape.Points[Point] += Shape.Normals[Point] * (AirGlass::LensLiftM * U * Fit);
+			FColor& Smoked = Shape.Colors[Point];
+			Smoked.R = static_cast<uint8>(Smoked.R * AirGlass::LensKept);
+			Smoked.G = static_cast<uint8>(Smoked.G * AirGlass::LensKept);
+			Smoked.B = static_cast<uint8>(Smoked.B * AirGlass::LensKept);
 		}
 		const double Inset = AirGlass::LiningInsetM * U * Fit;
 		auto Lift = [&Shape, Inset](const std::vector<int>& Which, FShape::FPiece& Into, bool bInward, const FColor& Within)
@@ -7489,8 +7527,9 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 	{
 		ShapeKey += TEXT("|hang");
 	}
-	// (and with "See-through glass" on, its material found, a shape of its own, its panes and its lining apart from it)
-	const bool bGlass = State && State->GlassOn == 1 && GlassInk;
+	// (and with "See-through glass" on, its material found, a shape of its own, its panes and its lining apart from it; but
+	// for a type named among those whose glass stays painted, AirGlass::StillPainted)
+	const bool bGlass = State && State->GlassOn == 1 && GlassInk && !AirGlass::StaysPainted(TCHAR_TO_UTF8(*Name), State->GlassNot);
 	if (bGlass)
 	{
 		ShapeKey += TEXT("|glass");
@@ -7500,6 +7539,13 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 	if (bGuns)
 	{
 		ShapeKey += TEXT("|guns");
+	}
+	// (and one of a type that wears painted sheets, AirBattleSkins.inl, a shape of its own: its near shape, not itself drawn, has
+	// none of the row flyPlaneGrit's dirt, which its sheets carry; its far shape has it as before)
+	const bool bSkin = !bStandIn && SkinFor(Name).IsValid();
+	if (bSkin)
+	{
+		ShapeKey += TEXT("|skin");
 	}
 	// (and with the new B-17 on, one of a group that wore its letter on a triangle a shape of her own: AirHullOwn::OnTriangle)
 	const bool bOnTriangle = bTriangle && State && State->B17NewOn == 1 && Name.StartsWith(AirParts::Wide(AirShow::FileOf("B17", true)) + TEXT(":"));
@@ -7546,7 +7592,10 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 			FMiniatureMesh::PlaneGritOwn = 0;
 		};
 		FMiniatureMesh Made;
-		Made.Vehicle(Name, FVector::ZeroVector, UnitsPerMetre, 0.0, true);
+		{
+			TGuardValue<bool> Dirtied(FMiniatureMesh::bPlaneGrit, bGrit && !bSkin); // (her far shape below as dirty as the row has it)
+			Made.Vehicle(Name, FVector::ZeroVector, UnitsPerMetre, 0.0, true);
+		}
 		AirParts::FShape Near;
 		if (Made.Vertices.Num() > 0)
 		{
@@ -7588,8 +7637,15 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 			}
 			// (its bay's doors and racked load, lifted out to turn and to go: after its coat, so that they wear it)
 			AirParts::TakeBay(Near, Made, Kind, Middle, Fit, UnitsPerMetre, !bHang ? nullptr : bTorpedo ? TEXT("torpedo") : TEXT("bombs"));
+			// (a painted type's pack leaves its load to the scene, AirBattleSkins.inl: with the row "flyBombLook" off too, the
+			// store slung under it is a piece of its own, drawn from its file)
+			if (bSkin && !bHang && !bFighter && Near.Racked.Points.Num() == 0)
+			{
+				AirParts::TakeBay(Near, Made, Kind, Middle, Fit, UnitsPerMetre, bTorpedo ? TEXT("torpedo") : TEXT("bombs"));
+			}
 			// (its kill slots are read from its file when an ace first needs them, as its points were brought in)
 			Near.Kind = Kind;
+			Near.Skin = bSkin ? Name : FString();
 			Near.Middle = Middle;
 			Near.Fit = Fit;
 			// (the stand-ins too: the plain Fighter and Bomber models have far parts, and they are half of each battle)
@@ -7675,6 +7731,7 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 }
 
 #include "Battle/AirBattleHull.inl"
+#include "Battle/AirBattleSkins.inl"
 
 UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle)
 {
@@ -7800,6 +7857,7 @@ UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model,
 	Made.Marks = MoveTemp(Struck);
 	Made.Shape = UnitColoursShape(Key, Mesh, Made.Shape, Shapes); // (a group's earned colours: AirBattleUnitColours.inl)
 	HullPaint(Made.Shape); // (the row "flyB17New": her stars, number and colours laid on her painted skin, aside)
+	SkinPaint(Made.Shape); // (and any other painted aircraft's on hers; nothing for one that is not)
 	PlaneMade.Add(Key, Made);
 	return Mesh;
 }
@@ -7820,6 +7878,7 @@ void AAirBattle::PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear
 		}
 		// (the row "flyB17New": her own meshes hung in place of this section, her doors' and her guns')
 		Made->bHull = HullHang(Key, Mesh, *Made);
+		Made->bHull = Made->bHull || SkinHang(Key, Mesh, *Made); // (and any other painted aircraft's, AirBattleSkins.inl)
 		if (!Made->bHull)
 		{
 			Mesh->CreateMeshSection(1, Near->Points, Near->Triangles, Near->Normals, AirParts::UvOf(Near->Sheen, Near->Points.Num()), Near->Colors, TArray<FProcMeshTangent>(), false);
@@ -7841,7 +7900,7 @@ void AAirBattle::PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear
 			Mesh->CreateMeshSection(4, AirParts::HungLeft(*HungHere, Made->HungAway), HungHere->Triangles, HungHere->Normals, TArray<FVector2D>(), HungHere->Colors, TArray<FProcMeshTangent>(), false);
 			Mesh->SetMaterial(4, PlainInk);
 		}
-		else if (Near->Doors.Num() == 2 && Near->Racked.Triangles.Num() > 0)
+		else if ((Near->Doors.Num() == 2 || !Near->Skin.IsEmpty()) && Near->Racked.Triangles.Num() > 0) // (a painted type's, slung too)
 		{
 			Mesh->CreateMeshSection(4, Near->Racked.Points, Near->Racked.Triangles, Near->Racked.Normals, AirParts::UvOf(Near->Racked.Sheen, Near->Racked.Points.Num()), Near->Racked.Colors, TArray<FProcMeshTangent>(), false);
 			Mesh->SetMaterial(4, InkFor(Made->Shape, false));
@@ -7990,6 +8049,11 @@ void AAirBattle::PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear
 	{
 		Mesh->SetMeshSectionVisible(4, false);
 		Made->bHungShown = false;
+	}
+	else if (Made->bHull && !Made->bBay && Mesh->GetNumSections() > 4)
+	{
+		// (a painted type's own, slung under it with that row off: gone with its near shape)
+		Mesh->SetMeshSectionVisible(4, bNear);
 	}
 	Made->bNear = bNear;
 	ShowDiscs(*Made, bNear);
@@ -8585,6 +8649,19 @@ void AAirBattle::WarmUp()
 	{
 		Quad(TEXT("AirWarmHull"), HullInks[K].Get(), K + 1 < HullInks.Num(), true);
 	}
+	// (any other painted aircraft's, the same three shaders: only where the new B-17 has not just had them made)
+	if (State->PlaneSkinsOn == 1 && SkinPane && HullInks.Num() == 0)
+	{
+		for (const TCHAR* Name : { TEXT("M_AirHull"), TEXT("M_AirHullInk") })
+		{
+			if (UMaterialInstanceDynamic* Ink = HullInkOf(Name, TEXT("HullEdition"), AirHull::Edition))
+			{
+				WarmKeep.Add(Ink);
+				Quad(TEXT("AirWarmSkin"), Ink, true, true);
+			}
+		}
+		Quad(TEXT("AirWarmSkin"), SkinPane.Get(), false, true);
+	}
 }
 
 void AAirBattle::WarmShapes()
@@ -8610,6 +8687,7 @@ void AAirBattle::WarmShapes()
 			PlaneStill(ShapeKey, true);
 		}
 		HullPaint(ShapeKey); // (the row "flyB17New": her marks laid on her skin, aside; nothing for any other shape)
+		SkinPaint(ShapeKey); // (and any other painted aircraft's; nothing for one that is not)
 	};
 	for (const AirShow::PlaneOut& P : S.Show.Planes())
 	{
@@ -8663,6 +8741,7 @@ void AAirBattle::WarmShapes()
 			Ready(Model, Nat, bFighter, 12.0, false, false, Own);
 		}
 	}
+	SkinsReady(); // (and the meshes of the raid's painted types; nothing with them off)
 	UE_LOG(LogTheater, Display, TEXT("Air battle: the raid's %d aircraft shapes made ready under the opening's black (%d near and far shapes new this run), with their copies' meshes, in %.0f ms."),
 		Done.Num(), AirParts::Shapes().Num() - Before, 1000.0 * (FPlatformTime::Seconds() - Began));
 }
@@ -8734,6 +8813,7 @@ void AAirBattle::Draw(double Real)
 	TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_Draw);
 	FAirBattleState& S = *State;
 	HullTick(); // (the row "flyB17New": paint laid aside made a mesh, one a frame; nothing with it off)
+	SkinTick(); // (and any other painted aircraft's)
 	// Every aircraft where the flight core has it: its nose along its path, banked into its turn. The models are built
 	// nose toward -X with the right hand at -Y, so each is turned half round before its heading, climb and bank.
 	const FQuat HalfRound = FRotator(0.0, 180.0, 0.0).Quaternion();
@@ -8949,6 +9029,7 @@ void AAirBattle::Draw(double Real)
 		if (Lit && Lit->bHull && Lit->bNear)
 		{
 			HullFly(*Lit, Mesh, P);
+			SkinFly(*Lit, Mesh, P); // (any other painted aircraft: hers do nothing for each other's)
 		}
 		// Its bay doors as the flight core has them, while it is near (turned only when they have moved), and its racked
 		// load gone once its stick begins to fall.

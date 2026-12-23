@@ -308,7 +308,7 @@ function homeAgain(g: Game, h: HeldAgent): Agent {
   a.reg = home >= 0 ? home : a.reg;
   a.ready = g.turn + INTEL.agents.travel;
   a.mission = 'guard';
-  delete a.drop; delete a.came; delete a.recover; delete a.armed; delete a.rest;
+  delete a.drop; delete a.came; delete a.recover; delete a.armed; delete a.line; delete a.rest;
   g.intel.agents.push(a);
   return a;
 }

@@ -20,6 +20,7 @@ import { reckonSeen, staffEye, unseenAt } from './staffknows';
 import type { Game, Region } from './types';
 import { feedClaims, lapseFeedClaims } from './bargains';
 import { keepsWatch, watchOdds } from './watch';
+import { truceBars } from './parley';
 
 const listOf = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const cap = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -228,6 +229,8 @@ export function claimedNow(g: Game): Set<string> {
 /** The claimant takes the field: war on the holder, a side if the holder has enemies, and an offensive pressed for a season. */
 function march(g: Game, a: Ambition, why: string): void {
   const n = g.nations[a.nat], H = g.nations[a.on];
+  // (Peace by asking, parley.ts: no staff marches for a claim on a country it stands in a truce with.)
+  if (a.nat !== g.human && truceBars(g, a.nat, a.on)) return;
   if (a.lift) { n.sealift = Math.max(n.sealift ?? 0, a.lift); g.flags[`st:claim:${a.nat}`] = Object.keys(g.nations).indexOf(a.on) + 1; }
   const hb = bloc(H);
   declareWar(g, a.nat, a.on);

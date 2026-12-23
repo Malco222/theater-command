@@ -118,6 +118,11 @@ namespace AirGrit
 	 * type, near and far, made once a run: on the Mac of 22 December a fighter's took 0.12 s and a finer bomber's 0.2
 	 * to 0.5 s, so this is the most a battle's opening is asked to wait for. */
 	constexpr int OwnMany = 5;
+	/** How many of them the battle's aircraft fly with: the most worn and the freshest. On the MacBook Air of 23 December
+	 * 2026 the opening's black lasted 4.2 to 4.6 s with one, 5.7 to 6.2 with two, 6.6 to 7.0 with three and 8.2 to 9.0
+	 * with all five (a raid of 48, Bremen, Oahu), and no number of them cost a frame in flight. More of them wait for a
+	 * cheaper way to make a share. */
+	constexpr int OwnShipped = 2;
 	/** How a share is laid, by the type's dirt as built: the stains, the film, the dirt in the seams and round the
 	 * rivets, the tone. */
 	struct Share

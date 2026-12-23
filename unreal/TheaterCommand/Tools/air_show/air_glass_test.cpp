@@ -3,7 +3,8 @@
 //   air_glass_test <Content/Models> <Source/TheaterCommand>
 //   G1 every aircraft file: one with a crew behind its glass opens, one without keeps its painted glass; its panes are
 //      exactly the triangles whose three corners are glass or glint, none of them lined; every lined triangle a wall
-//      with its back to a pane near it; no man, fitting or marking lined; every whole piece of a man left facing out;
+//      with its back to a pane near it; no man, fitting or marking lined; every whole piece of a man left facing out; the
+//      glasses of their goggles found (and no dial), and clear of their cups once brought out;
 //   G2 what is left as it was: a file without names, points past the file's own, no men, no inside, short lists;
 //   G3 the launch word's numbers (-TheaterAirGlassLook);
 //   G4 the look (AirGlass::Look): the share between nothing and all, clear looked at squarely, a mirror along its face,
@@ -11,7 +12,8 @@
 //   G5 the Unreal side read from its source: the row shipped OFF, read once, and nothing keyed, taken, inked or lit
 //      with it off.
 //   air_glass_test --grid              AirGlass::Look on a fixed grid, for air_glass_material.py
-//   air_glass_test --taken <file>      a file's panes ("p" lines) lined triangles ("l") and men's turned ("t"), for a ray check or a picture
+//   air_glass_test --taken <file>      a file's panes ("p" lines) lined triangles ("l") and men's turned ("t"), and the points of their goggles'
+//                                     glasses ("g"), for a ray check or a picture
 #include "Battle/AirGlass.h"
 #include "Battle/AirScrew.h"
 #include "Battle/LandJson.h"
@@ -137,6 +139,7 @@ int main(int Argc, char** Argv)
 		for (const int T : Got.Panes) std::printf("p %d\n", T);
 		for (const int T : Got.Lining) std::printf("l %d\n", T);
 		for (const int T : Got.Turned) std::printf("t %d\n", T);
+		for (const int P : Got.Lenses) std::printf("g %d\n", P);
 		return 0;
 	}
 	if (Argc != 3)
@@ -216,6 +219,33 @@ int main(int Argc, char** Argv)
 		const AirGlass::Opened Again = AirGlass::Open(Are, After.Paints, After.Points, After.Facings, After.Triangles);
 		Check(NotMen == 0 && Got.Turned.empty() == bRight && Off.Turned == Got.Turned && Off.Panes == Got.Panes && Again.Turned.empty() && Again.Panes == Got.Panes && Again.Lining == Got.Lining,
 			std::string(Name) + ": her men right side out", std::to_string(Got.Turned.size()) + " triangles of theirs turned");
+		// (their goggles: a cup's end reaches past its glass by how much, as the file has it and once the glass is brought out;
+		// the files hold whole millimetres, and a glass was laid one over its cup)
+		const std::vector<std::string> Names = [&] { std::vector<std::string> Out; const size_t K = Made.Text.find("\"paint_names\""), B = Made.Text.find('[', K), E = Made.Text.find(']', B);
+			for (size_t At = B; (At = Made.Text.find('"', At)) < E;) { const size_t To = Made.Text.find('"', At + 1); Out.push_back(Made.Text.substr(At + 1, To - At - 1)); At = To + 1; } return Out; }();
+		double Past = -1.0;
+		size_t NotLens = 0;
+		for (const int P : Got.Lenses) NotLens += Names[static_cast<size_t>(Made.Paints[static_cast<size_t>(P)])] == "lens" ? 0 : 1;
+		for (size_t G = 0; G + 15 <= Got.Lenses.size(); G += 15) // (a glass is fifteen points, one after another)
+		{
+			double Mid[3] = { 0.0, 0.0, 0.0 }, Way[3] = { 0.0, 0.0, 0.0 }, Least = 1.0;
+			for (size_t K = 0; K < 15; ++K)
+				for (size_t A = 0; A < 3; ++A) { Mid[A] += Made.Points[static_cast<size_t>(Got.Lenses[G + K]) * 3 + A] / 15.0; Way[A] += Made.Facings[static_cast<size_t>(Got.Lenses[G + K]) * 3 + A]; }
+			const double Long = std::hypot(Way[0], Way[1], Way[2]);
+			auto Over = [&](size_t P, double& Side) { double Up = 0.0, All = 0.0; for (size_t A = 0; A < 3; ++A) { const double D = Made.Points[P * 3 + A] - Mid[A]; Up += D * Way[A] / Long; All += D * D; } Side = std::sqrt(std::max(0.0, All - Up * Up)); return Up; };
+			double Side = 0.0, Cup = -1.0;
+			for (size_t K = 0; K < 15; ++K) Least = std::min(Least, Over(static_cast<size_t>(Got.Lenses[G + K]), Side));
+			for (size_t Q = 0; Q < Made.Paints.size(); ++Q)
+			{
+				if (Names[static_cast<size_t>(Made.Paints[Q])] != "goggles") continue;
+				const double Up = Over(Q, Side);
+				if (Side < 0.0245 && std::fabs(Up) < 0.004) Cup = std::max(Cup, Up); // (the end of its own cup, not the other's)
+			}
+			Past = std::max(Past, Cup > -0.5 ? Cup - Least : 1.0); // (no cup under it: left behind when its man was moved, as in four files on 23 December 2026)
+		}
+		const bool bOld = std::set<std::string>{ "Dauntless", "Fighter", "Kate", "Val", "Yak" }.count(Name) == 1; // (their men wear goggles with no glasses in them)
+		Check(NotLens == 0 && Got.Lenses == Off.Lenses && std::is_sorted(Got.Lenses.begin(), Got.Lenses.end()) && (bOld ? Got.Lenses.empty() : !Got.Lenses.empty() && Got.Lenses.size() % 30 == 0 && Past < AirGlass::LensLiftM - 0.0002),
+			std::string(Name) + ": the glasses of her men's goggles clear of their cups", std::to_string(Got.Lenses.size() / 30) + " men, a cup's end at most " + std::to_string(Past * 1000.0) + " mm past its glass before");
 	}
 
 	std::printf("G2 what is left as it was\n");
@@ -290,6 +320,12 @@ int main(int Argc, char** Argv)
 		std::string Why;
 		Check(AirGlass::ParseLook("0.3,,0.5,2", T, Why) && T.Veil == 0.3 && T.Face == 0.08 && T.Rim == 0.5 && T.Glint == 2.0, "each one optional");
 		Check(!AirGlass::ParseLook("7,-1,x,9,1", T, Why) && T.Veil == 1.0 && T.Face == 0.0 && T.Rim == 0.5 && T.Glint == 4.0 && !Why.empty(), "clamped, said", Why);
+		// (the types whose glass stays painted: named whole, in the game's list or the run's)
+		Check(std::string(AirGlass::StillPainted).empty(), "no type keeps painted glass as shipped");
+		Check(!AirGlass::StaysPainted("Betty:JAP", "") && AirGlass::StaysPainted("Betty:JAP", "Betty") && AirGlass::StaysPainted("Betty", "Nell, Betty ,SM79") && AirGlass::StaysPainted("SM79:ITA", "Nell,Betty,SM79"),
+			"a type named in -TheaterAirGlassNot keeps hers");
+		Check(!AirGlass::StaysPainted("BomberFine:USA", "Bomber") && !AirGlass::StaysPainted("Bomber:USA", "BomberFine") && !AirGlass::StaysPainted("Betty:JAP", "JAP,Bett, ,,") && !AirGlass::StaysPainted(":JAP", " ,") && !AirGlass::StaysPainted("", ""),
+			"and no other, by a part of a name or an empty one");
 	}
 
 	std::printf("G4 the look\n");
@@ -333,12 +369,13 @@ int main(int Argc, char** Argv)
 		Check(Count(Battle, "GlassInk = nullptr;") == 1 && Count(Battle, "GlassInk = PaneMade;") == 1 && Count(Battle, "if (S.GlassOn == 1)\n\t{\n\t\tUMaterialInterface* PaneBase") == 1
 				&& Count(Battle, "M_AirGlass.M_AirGlass") == 1, "its material asked for with the row on alone");
 		Check(Count(Battle, "GetScalarParameterValue(TEXT(\"GlassEdition\")) - static_cast<float>(AirGlass::Edition)") == 1 && Count(Battle, "S.GlassOn = 0;") == 1, "missing or older: said, and the row off");
-		Check(Count(Battle, "const bool bGlass = State && State->GlassOn == 1 && GlassInk;") == 1 && Count(Battle, "if (bGlass)\n\t{\n\t\tShapeKey += TEXT(\"|glass\");") == 1
+		Check(Count(Battle, "const bool bGlass = State && State->GlassOn == 1 && GlassInk && !AirGlass::StaysPainted(TCHAR_TO_UTF8(*Name), State->GlassNot);") == 1 && Count(Battle, "if (bGlass)\n\t{\n\t\tShapeKey += TEXT(\"|glass\");") == 1
 				&& Count(Battle, "TakePanes(") == 2 && Count(Battle, "if (bGlass && AirParts::TakePanes(") == 1, "off: no shape keyed or opened");
 		Check(Count(Battle, "AirGlass::LiningInsetM * U * Fit") == 1 && Count(Battle, "Shape.Points[Corner] - Shape.Normals[Corner] * Inset") == 1 && Count(Battle, "Into.Triangles.Append({ Three[0], Three[2], Three[1] });") == 1,
 			"the lining turned to face in, a little inside its wall");
 		Check(Count(Battle, "for (const int Triangle : Found.Turned)") == 1 && Count(Battle, "for (const int Point : Found.TurnedPoints)") == 1 && Count(Battle, "Shape.Points[K] / (U * Fit) + Middle / U;") == 1,
 			"her men put right side out in the file's own metres");
+		Check(Count(Battle, "Shape.Points[Point] += Shape.Normals[Point] * (AirGlass::LensLiftM * U * Fit);") == 1 && Count(Battle, "* AirGlass::LensKept);") == 3, "their goggles' glasses brought out and smoked as they are read");
 		Check(Count(Battle, "if (GlassInk && Near->Panes.Triangles.Num() > 0)") == 1 && Count(Battle, "CreateMeshSection(7,") == 1 && Count(Battle, "CreateMeshSection(8,") == 1
 				&& Count(Battle, "Made->bGlass = true;") == 1 && Count(Battle, "if (Made->bGlass)") == 1 && Count(Head, "bool bGlass = false;") == 1, "off: no section made, shown or hidden");
 		Check(Count(Battle, "if (!State.IsValid() || State->GlassOn != 1 || !GlassInk)") == 1 && Count(Battle, "if (GlassInk)\n") == 1, "off: no light set, no shader warmed");

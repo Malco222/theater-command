@@ -13,6 +13,7 @@
 // the press, and if the press is slow the reader waits on the last line printed rather than guessing the next.
 
 #include "Battle/LandBattle.h"
+#include "Battle/LandArmourInk.h"
 
 #include "Battle/LandBattleState.h"
 #include "Battle/LandFell.h"
@@ -46,6 +47,20 @@ namespace
 	{
 		const FTCHARToUTF8 Utf8(*Text);
 		return std::string(Utf8.Get(), static_cast<size_t>(Utf8.Length()));
+	}
+
+	/** Whether the drawn vehicles cross a river only by its bridges as drawn (release 2, the trial word "bridgeonly").
+	 * -TheaterLandNoBridgeOnly: as before, for a picture of the two. */
+	bool BridgesOnlyOn()
+	{
+		FString Trial;
+		if (!FParse::Value(FCommandLine::Get(), TEXT("TheaterLandTrial="), Trial, false) || FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoBridgeOnly")))
+		{
+			return false;
+		}
+		TArray<FString> Words;
+		Trial.Replace(TEXT(" "), TEXT("")).ParseIntoArray(Words, TEXT(","), true);
+		return Words.ContainsByPredicate([](const FString& Word) { return Word.Equals(TEXT("bridgeonly"), ESearchCase::IgnoreCase) || Word.Equals(TEXT("all"), ESearchCase::IgnoreCase); });
 	}
 
 	/** The screen's middle note is said in capitals, as every other. */
@@ -347,8 +362,25 @@ bool ALandBattle::TickLiveOpening(float DeltaSeconds)
 			}
 		}
 		Solids += TEXT("]");
-		Live->Field(Hedges, Gates, Solids);
-		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d hedge lines, %d gateways and %d houses' and walls' boxes handed to the rules (%d KB)"), Lines, Ways, Boxes, (Hedges.Len() + Gates.Len() + Solids.Len()) / 1024);
+		// (and the bridges' decks as laid over the river, for the drawn vehicles only: they cross it on them and nowhere
+		// else; Brian, 23 December 2026: "the tanks are driving in the water", "they should only go over bridges")
+		FString Decks = TEXT("[");
+		int32 Spans = 0;
+		if (S.Field && BridgesOnlyOn())
+		{
+			for (const LandField::Deck& D : S.Field->Decks())
+			{
+				Decks += FString::Printf(TEXT("%s{\"ax\":%.2f,\"ay\":%.2f,\"bx\":%.2f,\"by\":%.2f,\"half\":%.2f%s}"), Spans ? TEXT(",") : TEXT(""),
+					D.AX, D.AY, D.BX, D.BY, D.Half, D.bBlown ? TEXT(",\"blown\":true") : TEXT(""));
+				++Spans;
+			}
+		}
+		Decks += TEXT("]");
+		// (and its trees' trunks, for the drawn vehicles only: they go round the big ones, and push over the rest; without
+		// the look nothing is sent, and they drive as before: LandBattleTopple.cpp)
+		const FString Trunks = TrunksForTheRules();
+		Live->Field(Hedges, Gates, Solids, Decks, Trunks);
+		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d hedge lines, %d gateways, %d houses' and walls' boxes and %d bridges handed to the rules (%d KB)"), Lines, Ways, Boxes, Spans, (Hedges.Len() + Gates.Len() + Solids.Len() + Decks.Len()) / 1024);
 	}
 	return true;
 }
@@ -719,6 +751,10 @@ void ALandBattle::MapLive(int32 TracksFrom, int32 VehiclesFrom, bool bReset, boo
 				}
 			}
 			BodiesDrawn.Reset();
+			if (ArmourInk.IsValid())
+			{
+				ArmourInk->Afresh(); // (their inks and loads go by their numbers)
+			}
 			++BodyRound;
 			NewFrom = 0;
 		}

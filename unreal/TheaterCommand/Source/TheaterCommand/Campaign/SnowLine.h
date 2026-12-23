@@ -166,4 +166,45 @@ namespace TheaterSnowLine
 		}
 		return North > South ? North : South;
 	}
+
+	// ---- (the looks' mend, 22 December 2026: the snow that lies, painted on the ground beyond Europe's own sheet) ----
+
+	/** The equator (map y): south of it the winter that lies is the southern one. */
+	inline constexpr double EquatorY = Lat0 * UnitsSouth;
+
+	/**
+	 * How much of the mountains' winter snow is laid beyond Europe's sheet, where Lying is what the snow line lays at the
+	 * place. Europe's own sheet brings the snow down every mountain in winter, wherever it stands, and its south edge is
+	 * at 28.6 N: so west of the Urals all of it as far as 28 N, that the two sheets meet with no line between them, and
+	 * none south of 25 N (Africa and Arabia). East of the Urals, eased over ten degrees, only where the snow line lays
+	 * snow: none on Formosa's mountains, or New Guinea's, by the month.
+	 */
+	inline double FarMountains(double X, double Y, double Lying)
+	{
+		const double West = Smooth(25.0, 28.0, Lat0 - Y / UnitsSouth);
+		if (!BeyondUrals(X))
+		{
+			return West;
+		}
+		return West + Smooth(UralsLon, UralsLon + 10.0, EastOf(X)) * (Lying - West);
+	}
+
+	/**
+	 * The snow (0 to 1) of a point of the ground's masks picture beyond Europe's own sheet, with what lies there the
+	 * whole year (Was), its bare rock (Rock) and its height on the table (Height). It is Europe's own paint
+	 * (ACampaignMapActor::MakeSnowMasks): a thin dusting on the plain, that the country's colour shows through, and the
+	 * mountains' snow come down; the mountains' part held to FarMountains.
+	 */
+	inline double MaskSnow(double Was, double Rock, double Height, double X, double Y, double Lying, double Hard, double SouthHard)
+	{
+		const double Here = Y > EquatorY ? SouthHard : Hard;
+		if (Here <= 0.0)
+		{
+			return Was;
+		}
+		const double Plain = 0.15 * std::sqrt(Here) * Lying * (1.0 - 0.35 * Rock);
+		const double High = 0.9 * Smooth(5.0 - 1.5 * Here, 6.6 - 1.7 * Here, Height) * FarMountains(X, Y, Lying);
+		const double Laid = Plain > High ? Plain : High;
+		return Laid > Was ? Laid : Was;
+	}
 }

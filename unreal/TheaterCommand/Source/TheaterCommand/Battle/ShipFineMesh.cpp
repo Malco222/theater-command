@@ -248,7 +248,7 @@ private:
 			Into.ColorVertexBuffer.VertexColor(Slot) = Colours[K];
 		}
 		Shape->IndexBuffer.Indices.SetNumUninitialized(static_cast<int32>(Mesh.Index.size()));
-		FMemory::Memcpy(Shape->IndexBuffer.Indices.GetData(), Mesh.Index.data(), Mesh.Index.size() * sizeof(uint32));
+		ShipFineCore::Turned(Mesh, Shape->IndexBuffer.Indices.GetData());
 		Shape->Ranges = ShipFineCore::Mesh();
 		Shape->Ranges.Points = Mesh.Points;
 		Shape->Ranges.Triangles = Mesh.Triangles;
@@ -507,10 +507,7 @@ bool FShipFineStore::Model(const FString& Name, ShipFineCore::Form Which, FMinia
 		Out.Colors[K] = ShipFineParts::Stored(Coats[static_cast<size_t>(K)]);
 	}
 	Out.Triangles.SetNumUninitialized(static_cast<int32>(Mesh.Index.size()));
-	for (int32 K = 0; K < Out.Triangles.Num(); ++K)
-	{
-		Out.Triangles[K] = static_cast<int32>(Mesh.Index[static_cast<size_t>(K)]);
-	}
+	ShipFineCore::Turned(Mesh, Out.Triangles.GetData());
 	return true;
 }
 

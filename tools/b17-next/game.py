@@ -443,7 +443,7 @@ def write_shape(path, ms, sheets, game):
     # bomber to be shown": her group's white square on her fin and her starboard wing, drawn near and far; the one number
     # every one of her wore gives way to each one's own letters, laid close to by Battle/AirHullOwn.h)
     marks = [k for k in marks if k["tag"] != "#"]
-    for at, face, radius, place, both in (((-10.40, 0.08, 3.70), (0, 1, 0), 0.56, "fin", True), ((0.74, 11.60, 0.62), (0, 0, 1), 0.86, "wing", False)):
+    for at, face, radius, place, both in (((-10.63, 0.08, 3.64), (0, 1, 0), 0.52, "fin", True), ((0.74, 11.60, 0.62), (0, 0, 1), 0.86, "wing", False)):
         r, q, n = skin.on(list(at)); print("  group's square", place, "moved", round(r, 3), q.round(4), n.round(4))
         k = dict(tag="USA-GROUP", at=[round(float(v), 4) for v in q], radius=radius, facing=[round(float(v), 4) for v in (n if place == "wing" else np.array([0.0, 1.0, 0.0]))], curve=0.0)
         if both: k["both"] = True
@@ -481,11 +481,13 @@ def write_sheets(src, sky, out, which="AB"):
             v[..., 1] *= -1                                  # (the game counts a sheet's green downward)
             n[r:r + 512] = np.clip((v + 1) * 127.5 + .5, 0, 255)
         o = f("orm").reshape(SIDE // 2, 4, SIDE // 2, 4, 3).mean((1, 3)); o = (o + .5).astype(np.uint8)
+        # (red: how far each place is from one of her nearly new, paint.py's: M_AirHull takes more or less of it a bomber)
+        w = np.asarray(Image.open(f"{src}/skin{s}_worn.png")); o[..., 0] = (w.reshape(SIDE // 2, 4, SIDE // 2, 4).mean((1, 3)) + .5).astype(np.uint8)
         if s == "B":
             for k, m in enumerate(SWATCH):
                 hexa, rough, metal = PLAIN.get(m, ("ffffff", 0.62, 0)); y, x = k // 8 * SW, k % 8 * SW
                 q[y:y + SW, x:x + SW] = [int(hexa[i:i + 2], 16) for i in (0, 2, 4)]; n[y:y + SW, x:x + SW] = (128, 128, 255)
-                o[y // 2:(y + SW) // 2, x // 2:(x + SW) // 2] = (255, round(rough * 255), round(metal * 255))
+                o[y // 2:(y + SW) // 2, x // 2:(x + SW) // 2] = (128, round(rough * 255), round(metal * 255))
         for k, v in (("Colour", q), ("Normal", n), ("Finish", o)):
             p = f"{out}/B17New_{s}_{k}.png"; Image.fromarray(v).save(p, compress_level=6); print(" ", os.path.basename(p), v.shape[0], f"{os.path.getsize(p) / 1e6:.1f} MB", flush=True)
 

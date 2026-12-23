@@ -811,6 +811,7 @@ namespace LandField
 		/** Metres from a place to the nearest cow path's edge (less than nothing on it; a lot where none is near). */
 		double CowPath(double X, double Y) const;
 		void MakePlants();
+		void MakeYoung();
 		void Plant(Base B, double X, double Y, double Yaw, double Scale, double ScaleZ, Rgb8 Tint, bool bThrough = false);
 
 		// meshes
@@ -4344,6 +4345,45 @@ namespace LandField
 		P.ScaleZ = static_cast<float>(ScaleZ);
 		P.Tint = Tint;
 		Inst[static_cast<size_t>(B)].push_back(P);
+	}
+
+	/**
+	 * Young trees in the woods (release 2, the look "bigtrees": vehicles go round the big trees, so a wood needs some thin
+	 * enough for them to push over; Brian, 22 December: "can tansk really navigate through trees"). One in five of a wood's
+	 * bushes grows into an ash, a beech or a birch of 5 to 9 m, its trunk 13 to 27 cm thick at a man's chest: the bushes
+	 * stand mostly in the outer 7 m, where a wood is young, and every grown tree stays, so its edge keeps its bulk (the
+	 * trees thread's trial, 22 December: half the edge's trees made young let the sky through it). Where each stands and
+	 * how many things there are stay as they were.
+	 */
+	void Ground::Impl::MakeYoung()
+	{
+		const auto Grows = [this](Base B) { return !Inst[static_cast<size_t>(B)].empty(); };
+		if (!Grows(Base::Ash)) return; // (a country without our own woods)
+		const bool bBirch = Grows(Base::Birch), bBeech = !bBirch && Grows(Base::Beech);
+		for (const Base From : { Base::ShrubA, Base::ShrubB, Base::ShrubC })
+		{
+			std::vector<Placed>& Them = Inst[static_cast<size_t>(From)];
+			size_t Kept = 0;
+			for (size_t K = 0; K < Them.size(); ++K)
+			{
+				Placed P = Them[K];
+				const uint64_t H = Hash(Seed ^ 0x5A911, static_cast<uint64_t>(std::llround(P.X * 100.0)), static_cast<uint64_t>(std::llround(P.Y * 100.0)));
+				if (Unit(H) >= 0.2 || !InRaster(P.X, P.Y) || Rgn[Pix(P.X, P.Y)] != RgWoods || WayRoom({ P.X, P.Y }) < 0.4)
+				{
+					Them[Kept++] = P;
+					continue;
+				}
+				const double High = 5.0 + 4.0 * Unit(Hash(H, 1)), Thick = 0.1 + 0.022 * High + 0.05 * Unit(Hash(H, 2));
+				P.Kind = bBirch && Unit(Hash(H, 3)) < 0.6 ? Base::Birch : bBeech && Unit(Hash(H, 3)) < 0.25 ? Base::Beech : Base::Ash;
+				// (Thick: its trunk's width near the foot, the bases' own some 0.8 m and a birch's 0.5; never narrower than six
+				// tenths of its height's scale, or it reads as a clipped cypress, nor wider than a grown one)
+				const double Tall = High / TreeHigh(P.Kind), Foot = P.Kind == Base::Birch ? 0.5 : P.Kind == Base::Beech ? 0.93 : 0.8;
+				P.ScaleZ = static_cast<float>(Tall);
+				P.Scale = static_cast<float>(std::clamp(Thick / Foot, 0.6 * Tall, Tall));
+				Inst[static_cast<size_t>(P.Kind)].push_back(P);
+			}
+			Them.resize(Kept);
+		}
 	}
 
 	/**
@@ -9385,6 +9425,7 @@ namespace LandField
 		MakeHedges();
 		MakeCowPaths();
 		MakePlants();
+		if (Fd.Tried("bigtrees") && Fd.Tried("knockdown")) MakeYoung();
 		// (rain: the hay in its cocks and stacks soaked darker, Soaked; the corn and the stubble as they are laid, Clutter)
 		if (RainWet > 0.0)
 			for (const Base B : { Base::Haycock, Base::Haystack })
@@ -9579,6 +9620,13 @@ namespace LandField
 		return Out;
 	}
 	const std::vector<HedgeOpening>& Ground::Openings() const { return In->OpeningOut; }
+	std::vector<Deck> Ground::Decks() const
+	{
+		std::vector<Deck> Out;
+		for (const Impl::Bridge& Br : In->Bridges) Out.push_back({ Br.A.X, Br.A.Y, Br.B.X, Br.B.Y, Br.Half, Br.bBlown });
+		return Out;
+	}
+
 	std::vector<SolidBox> Ground::Solids() const
 	{
 		std::vector<SolidBox> Out;

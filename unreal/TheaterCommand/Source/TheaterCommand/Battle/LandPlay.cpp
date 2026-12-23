@@ -59,9 +59,9 @@ namespace LandPlay
 			if (Model == "LightTank" || Model == "7TP" || Model == "M8") return 37.0;
 			if (Model == "Matilda") return 40.0;
 			if (Model == "M13" || Model == "CharB1" || Model == "Type97:47") return 47.0; // (the B1's turret gun, the Chi-Ha's new turret)
-			if (Model == "Type97") return 57.0;
+			if (Model == "Type97" || Model == "AntiTankGun") return 57.0;
 			if (Model == "SdKfz222" || Model == "ArmouredCar") return 20.0;
-			if (Model == "T34" || Model == "KV1" || Model == "KV1Cast" || Model == "SU76" || Model == "M10") return 76.0;
+			if (Model == "T34" || Model == "KV1" || Model == "KV1Cast" || Model == "SU76" || Model == "M10" || Model == "ZiS3") return 76.0;
 			if (Model == "T34-85" || Model == "SU85") return 85.0;
 			if (Model == "Tiger" || Model == "KingTiger" || Model == "Sexton") return 88.0;
 			if (Model == "M7") return 105.0;
