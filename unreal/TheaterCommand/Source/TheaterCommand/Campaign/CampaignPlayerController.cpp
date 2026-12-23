@@ -3837,6 +3837,26 @@ bool ACampaignPlayerController::IsOptionShelvesStyle()
 }
 // ---- (end release 2)
 
+// ---- (release 2, tc.UI.OptionBrief)
+namespace
+{
+	// (Release 2; Brian, 16 December 2026, of the campaign's screens: "its still very big and cluttered"; the Mac's pictures
+	// of 23 December 2026: under a heading the OPTIONS page showed four switch cards, each ten to thirteen lines of small
+	// type, and a plate "8 MORE" for a shelf of twelve.) Under the headings a switch's card says its name and one line,
+	// the beginning of its words; the words in full are its tip. -TheaterOptionBrief for a run; the ship list's row
+	// "optionbrief" sets it. It shows only where the headings do (tc.UI.OptionShelves).
+	TAutoConsoleVariable<int32> CVarOptionBrief(
+		TEXT("tc.UI.OptionBrief"), 0,
+		TEXT("1 keeps each switch card on the OPTIONS page's shelves to its name and one line, the beginning of what it does; the whole of it is read by resting the pointer on the card. Only with tc.UI.OptionShelves. 0 shows every card's words in full, as before (as -TheaterOptionBrief)."));
+}
+
+bool ACampaignPlayerController::IsOptionBriefStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterOptionBrief"));
+	return bAsked || CVarOptionBrief.GetValueOnGameThread() != 0;
+}
+// ---- (end release 2)
+
 // ---- (release 2, tc.UI.SlimTray)
 namespace
 {

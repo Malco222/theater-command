@@ -1768,6 +1768,13 @@ public:
 	 */
 	static bool IsOptionShelvesStyle();
 	/**
+	 * (Release 2, tc.UI.OptionBrief; the Mac's pictures of 23 December 2026: four switch cards to a page, each a wall of
+	 * small type.) Whether a switch's card under the OPTIONS page's headings says its name and one line only, the words in
+	 * full being its tip (CampaignHUD.cpp; OptionShelves::Brief cuts the line). Nothing a switch does is changed.
+	 * -TheaterOptionBrief for a run.
+	 */
+	static bool IsOptionBriefStyle();
+	/**
 	 * (Release 2, tc.UI.SlimTray; Brian, 16 December 2026: "the UI bars are big and hard to see the map some times"; the
 	 * Mac's pictures of 23 December 2026: an army of four corps in hand, its card over two thirds of the window.) His
 	 * own army's card stands slim, a line of corps in place of the division cards, until he asks for them with SHOW

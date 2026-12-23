@@ -12,6 +12,14 @@
 # see). Each step's picture is step-NNN.png.
 # Before pictures: the same file with -TheaterR2Without=optionshelves: 005 shows the one long list and its plate, and
 # 006 to 009, 011 and 012 are MISSING (no such bars).
+# SHORT SWITCH CARDS (release 2, tc.UI.OptionBrief, the ship list's row "optionbrief"; since 23 December): with it on,
+# every card under a heading is its switch's name and ONE line of its words ending in three full stops, about a third
+# as tall as before, and the page's opening line ends "Rest the pointer on a switch to read all that it does." So
+# 006 must show ALL TWELVE switches of THE SECRET WAR at once, six lines of two; the plate under them then reads MORE
+# with no number (THE CONTROLS stand below) or counts two at most; no card's line may fold to a second line. The words
+# in full are the card's tip, which no step can show:
+# BY HAND, rest the pointer on a card and read them. Before pictures of the cards alone: the same file with
+# -TheaterR2Without=optionbrief (four cards in sight in 006, each ten to thirteen lines of small type).
 # The cloud counted the shelves on the joined version of 23 December (198 rows as shipped): BATTLE LOOKS 30, THE
 # CAMPAIGN MAP 29, ARMIES 23, THE SEA 21, and no row left on OTHER RULES. COMPUTER COUNTRIES and SPEED hold rows of
 # other threads only, so on this thread's branch alone they have no bar and step 007 reads MISSING: run it on the

@@ -24176,10 +24176,17 @@ namespace
 			if (Opening.Tab == 2)
 			{
 				// ---- The options: the game's standing choices, each with what it does and a button that changes it.
+				// ---- (release 2, tc.UI.OptionBrief; the Mac's pictures of 23 December 2026: under a heading the page showed four
+				// switch cards, each ten to thirteen lines of small type, and a plate "8 MORE" for a shelf of twelve.) Under the
+				// headings a card says its switch's name and one line, the beginning of its words (OptionShelves::Brief: 45
+				// letters, where the card's line holds 48 of its typewriter face), and the words in full are the card's tip. The
+				// page's opening line says so. Without the headings, and with the switch off, every card is as before.
+				const bool bBriefCards = ACampaignPlayerController::IsOptionBriefStyle() && ACampaignPlayerController::IsOptionShelvesStyle();
+				// ---- (end release 2)
 				Starts->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 14.0f)
 				[
 					Folding(TEXT("Options.Intro"), SNew(STextBlock).Font(Font(TEXT("Italic"), 12)).ColorAndOpacity(Muted).AutoWrapText(true)
-					.Text(FText::FromString(TEXT("How the game looks, sounds and handles. What you choose here is remembered the next time you play."))))
+					.Text(FText::FromString(FString(TEXT("How the game looks, sounds and handles. What you choose here is remembered the next time you play.")) + (bBriefCards ? TEXT(" Rest the pointer on a switch to read all that it does.") : TEXT("")))))
 				];
 				const TArray<FGameOption> Options = Controller.IsValid() ? Controller->GetOptions() : TArray<FGameOption>();
 				// (Release 2 assembly, 26 November 2026: the Mac's OPTIONS check reads the rows from the log, since a row's title
@@ -24294,8 +24301,11 @@ namespace
 				for (const FGameOption& Option : OnShelf)
 				{
 					const FString Id = Option.Id;
+					// (release 2, tc.UI.OptionBrief: one line of the switch's words on the card, all of them as its tip)
+					const FText BlurbShown = bBriefCards ? FText::FromString(OptionShelves::Brief(Option.Blurb.ToString(), 45)) : Option.Blurb;
 					Cells.Add(
 						SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(14.0f, 9.0f, 10.0f, 10.0f))
+						.ToolTipText(bBriefCards ? Option.Blurb : FText::GetEmpty())
 						[
 							SNew(SHorizontalBox)
 							+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(0.0f, 0.0f, 12.0f, 0.0f)
@@ -24307,7 +24317,7 @@ namespace
 								]
 								+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 3.0f, 0.0f, 0.0f)
 								[
-									Folding(TEXT("Options.Blurb"), SNew(STextBlock).Text(Option.Blurb).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Muted).AutoWrapText(true).LineHeightPercentage(1.15f))
+									Folding(TEXT("Options.Blurb"), SNew(STextBlock).Text(BlurbShown).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Muted).AutoWrapText(true).LineHeightPercentage(1.15f))
 								]
 							]
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
