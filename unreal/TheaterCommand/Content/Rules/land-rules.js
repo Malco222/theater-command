@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 2f25d3d9c 2026-12-23. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of e265fb570 2026-12-23. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -4170,6 +4170,17 @@
       }
       return void 0;
     }
+    /** Where a vehicle drives to for a place in the river: the nearest where she may stand, and up to 3 m further from the water, for she stops a little past it as often as short of it. */
+    shore(x, y) {
+      const to = this.dry(x, y);
+      if (!to) return void 0;
+      const d = Math.hypot(to[0] - x, to[1] - y);
+      for (let e = 3; e > 0; e--) {
+        const px = to[0] + (to[0] - x) / d * e, py = to[1] + (to[1] - y) / d * e;
+        if (px >= 1 && py >= 1 && px <= this.f.w - 1 && py <= this.f.h - 1 && !this.bars(px, py)) return [px, py];
+      }
+      return to;
+    }
     /** The rules' square at a point, or the nearest that is not the river's; -1 for none within three. */
     dryCell(x, y) {
       const f = this.f, C = f.cols, R = f.rows;
@@ -8284,7 +8295,7 @@
         m.shore = void 0;
         return;
       }
-      const to = F.dry(m.spot[0], m.spot[1]), was = m.shore;
+      const to = F.shore(m.spot[0], m.spot[1]), was = m.shore;
       if (!to) return;
       if (was && Math.hypot(was[0] - m.spot[0], was[1] - m.spot[1]) < Math.hypot(to[0] - m.spot[0], to[1] - m.spot[1]) + 15) m.spot = [was[0], was[1]];
       else {
