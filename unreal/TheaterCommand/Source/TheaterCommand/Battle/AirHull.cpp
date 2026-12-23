@@ -164,6 +164,30 @@ namespace AirHull
 		double U = 100.0;
 	};
 
+	namespace
+	{
+		/** Content/Models/Hull/<Kind>.hull read, and her skin sorted; null, and why, where it cannot be. */
+		FPackRef ReadHull(const FString& Kind, FString& Why)
+		{
+			const FString File = FString::Printf(TEXT("Hull/%s.hull"), *Kind);
+			TArray<uint8> Bytes;
+			if (!FFileHelper::LoadFileToArray(Bytes, *(FPaths::ProjectContentDir() / TEXT("Models") / File), FILEREAD_Silent))
+			{
+				Why = FString::Printf(TEXT("Content/Models/%s is not in the build"), *File);
+				return nullptr;
+			}
+			TSharedPtr<FPack, ESPMode::ThreadSafe> Fresh = MakeShared<FPack, ESPMode::ThreadSafe>();
+			std::string Said;
+			if (!AirHullPack::Read(Bytes.GetData(), static_cast<size_t>(Bytes.Num()), Fresh->Hull, Said))
+			{
+				Why = FString::Printf(TEXT("Content/Models/%s could not be read: %s"), *File, UTF8_TO_TCHAR(Said.c_str()));
+				return nullptr;
+			}
+			Fresh->Skin.Make(Fresh->Hull);
+			return Fresh;
+		}
+	}
+
 	FPackRef Read(FString& Why)
 	{
 		static FPackRef Kept;
@@ -172,42 +196,39 @@ namespace AirHull
 		if (!bRead)
 		{
 			bRead = true;
-			TArray<uint8> Bytes;
-			if (!FFileHelper::LoadFileToArray(Bytes, *(FPaths::ProjectContentDir() / TEXT("Models/Hull/B17New.hull")), FILEREAD_Silent))
-			{
-				Refused = TEXT("Content/Models/Hull/B17New.hull is not in the build");
-			}
-			else
-			{
-				TSharedPtr<FPack, ESPMode::ThreadSafe> Fresh = MakeShared<FPack, ESPMode::ThreadSafe>();
-				std::string Said;
-				if (AirHullPack::Read(Bytes.GetData(), static_cast<size_t>(Bytes.Num()), Fresh->Hull, Said))
-				{
-					Fresh->Skin.Make(Fresh->Hull);
-					Kept = Fresh;
-				}
-				else
-				{
-					Refused = FString::Printf(TEXT("Content/Models/Hull/B17New.hull could not be read: %s"), UTF8_TO_TCHAR(Said.c_str()));
-				}
-			}
+			Kept = ReadHull(TEXT("B17New"), Refused);
 		}
 		Why = Refused;
 		return Kept;
 	}
 
-	UStaticMesh* MeshOf(UObject* Owner, const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body)
+	FPackRef ReadKind(const FString& Kind, FString& Why)
+	{
+		static TMap<FString, TWeakPtr<const FPack, ESPMode::ThreadSafe>> Lent;
+		if (const TWeakPtr<const FPack, ESPMode::ThreadSafe>* Had = Lent.Find(Kind))
+		{
+			if (const FPackRef Still = Had->Pin(); Still.IsValid())
+			{
+				return Still;
+			}
+		}
+		const FPackRef Fresh = ReadHull(Kind, Why);
+		Lent.Add(Kind, TWeakPtr<const FPack, ESPMode::ThreadSafe>(Fresh));
+		return Fresh;
+	}
+
+	UStaticMesh* MeshOf(UObject* Owner, const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body, double Half)
 	{
 		TArray<FHullLevel> Filled;
 		Filled.SetNum(Levels);
-		ParallelFor(Levels, [&Filled, &Groups, &Frame](int32 L)
+		ParallelFor(Levels, [&Filled, &Groups, &Frame, Half](int32 L)
 		{
 			for (const AirHullPack::Group* Group : Groups)
 			{
 				for (int32 Kind = 0; Kind < Kinds; ++Kind)
 				{
 					const AirHullPack::Piece& From = Group->Of[L][Kind];
-					Filled[L].Add(Kind, static_cast<int32>(From.Points()), From.Corners, [&From, &Frame, Kind](int32 I, FVector3f& At, FVector3f& Out, FVector3f& Along, float& Side, FVector2f& Uv, FColor& Colour)
+					Filled[L].Add(Kind, static_cast<int32>(From.Points()), From.Corners, [&From, &Frame, Kind, Half](int32 I, FVector3f& At, FVector3f& Out, FVector3f& Along, float& Side, FVector2f& Uv, FColor& Colour)
 					{
 						const size_t K = static_cast<size_t>(I);
 						At = FVector3f(Frame.Place({ From.At[K * 3], From.At[K * 3 + 1], From.At[K * 3 + 2] }));
@@ -216,7 +237,7 @@ namespace AirHull
 						Side = From.Along[K * 4 + 3] < 0 ? -1.0f : 1.0f;
 						Uv = FVector2f(From.Uv[K * 2], From.Uv[K * 2 + 1]);
 						// (on her painted sheets the alpha is her place across, for M_AirHull's sway; on her glass, its own)
-						Colour = FColor(From.Colour[K * 4], From.Colour[K * 4 + 1], From.Colour[K * 4 + 2], Kind < 2 ? AirHullOwn::Across(From.At[K * 3], From.At[K * 3 + 1]) : From.Colour[K * 4 + 3]);
+						Colour = FColor(From.Colour[K * 4], From.Colour[K * 4 + 1], From.Colour[K * 4 + 2], Kind < 2 ? AirHullOwn::Across(From.At[K * 3], From.At[K * 3 + 1], Half) : From.Colour[K * 4 + 3]);
 					});
 				}
 			}

@@ -138,6 +138,16 @@ def main(argv):
     check(sorted(hull) == feeds and sorted(ink) == feeds, "both feed colour, normal, roughness, specular, metal and their own light")
     check(src.count('("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False))') == 1 and src.count('("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True))') == 1,
           "both in the build's list of materials, by their own names")
+    # ANY OTHER AIRCRAFT'S SHEETS (Battle/AirHullKinds.h): which of Content/Models/Hull's files are brought in with them.
+    space = {}
+    exec(compile(src[src.index("\ndef painted_sheets("):src.index("\ndef hull_texture(")], "build_content.py", "exec"), space)
+    hers = ["B17New.hull", "B17New.json"] + ["B17New_%s_%s.png" % (s, k) for s in "AB" for k in ("Colour", "Normal", "Finish")]
+    others = ["Bf109.hull", "Bf109_A_Colour.png", "Bf109_A_Colour_ITA.png", "Bf109_A_Normal.png", "Bf109_A_Finish.png", "Bf109_A_Normal_GER.png", "Bf109_old.png",
+              "MustangBare.hull", "MustangBare_A_Colour.png", "MustangBare_B_Finish.png", "Zero_A_Colour.png"]
+    check(space["painted_sheets"](hers) == {} and space["painted_sheets"](others + hers) == {
+        "Bf109": [("Bf109", "A", "Colour"), ("Bf109", "A", "Colour_ITA"), ("Bf109", "A", "Finish"), ("Bf109", "A", "Normal")],
+        "MustangBare": [("MustangBare", "A", "Colour"), ("MustangBare", "B", "Finish")]},
+        "every other painted aircraft's sheets found by its pack, and the new B-17's brought in as before")
     known = {"SheenSun", "SheenLowSun", "SheenGlare", "SheenFloor", "SheenSpec", "Roughness", "Specular", "FillSky", "FillBelow", "FillSun", "FillMirror",
              "HullTone", "HullRelief", "HullEdition"}
     for named, out, more in (("M_AirHull", hull, {"HullWorn", "HullLean", "HullRuns", "HullPhase", "HullMost", "HullTint"}), ("M_AirHullInk", ink, {"InkThrough"})):

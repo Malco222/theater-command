@@ -3359,13 +3359,32 @@ with what they send (nothing of it is in any recording today, so every golden st
    own marks are a coarser copy of about a quarter of the triangles, lifted a little more (`FarInkBend`); both are filled on
    the pool's threads, and one bomber's marks are made a mesh every fourth frame (`HullOwnEvery`), so that a box coming near
    does not hold a frame. The first of them, and any that took over 8 ms, is said in the log.
+   Any other aircraft (23 December 2026; Brian: "make sure all the planes have the same level of detail and glass
+   cockpits"). Any aircraft's model can wear painted sheets and clear glass as she does, a type at a time: Battle/AirHullKinds.h
+   (names, finish and dirt a type), Battle/AirBattleSkins.inl (the drawing). A type is painted when
+   `Content/Models/Hull/<Kind>.hull` is there, Kind the file it flies as (`MustangBare`, `Bf109`, `DauntlessFine`): her pack's
+   own layout, everything seen close to in it (crew, pit, guns; the airscrews' hubs but not their blades or blur disc, which
+   the scene turns), its number of near points that of `Content/Models/<Kind>.json` or it is refused and says so; a part named
+   "body" always, bay doors "bay.<name>", and what turns with `flyGunsTurn` named as its gun position (and "<name>.guns"). Its
+   sheets lie beside it, `<Kind>_A_Colour`, `_A_Normal`, `_A_Finish` (.png, of any size; the finish's red as `paint.py`'s
+   worn), a second sheet `_B_` where it has one (without it, the pack's second kind reads the first), and one nation's own
+   colours as `<Kind>_A_Colour_<NATION>`. `TC_REBUILD=M_AirHull` brings all of them in, and again after any change to one.
+   Its json stays what every rule, mark, gun and strike reads; its far shape and copies are as they were, dirt of the row
+   `flyPlaneGrit` and all, and its near shape, never itself drawn, has none of that dirt, for the sheets carry it: each aircraft
+   wears the look of her own share (`AirHullKinds::LookOf`), so that near and far are one machine. Stars, numbers and a
+   group's colours are laid on its skin as on hers, once a look for all of a type. A type's sheets and meshes are read when a
+   battle first makes one of it, under the opening's black, and let go with the battle. What only she has (letters, raids,
+   torn wings, soot meshes) is hers alone; `AirBattleHull.inl` draws her as before, and `air_hull_test` K10 holds it to that.
+   Switched by `State->PlaneSkinsOn`, off, with no row yet: `-TheaterAirPlaneSkins` turns it on for a run, and
+   `-TheaterAirSkinLook=floor,spec,tone,marks,through` tries another finish on every such type. Not seen on a Mac: no other type
+   is painted yet. Off, no file of one is looked for.
    KNOWN: (1) with `flyGunsTurn` on too, the show still fires by the finer one's travel (AirTurretLaws.h): her tail guns
    stop 15 degrees short of it, a cheek gun 40, her turrets up to 8 over her own back, so there a tracer can leave the
    line of a barrel. `air_turret_test --laws` with a row for her file cures it, once both rows are to ship together.
    (2) Her sheets are held whole, never streamed. (3) What she costs on a Mac is not known: judge the Bremen box and a
    ridden B-17 with the row on and off before anything else. (4) Her crew does not move.
    Off: her files are not opened, no ink is made, and every aircraft is made, drawn and flown as before.
-   Tests: air_hull_test (her file, levels, stars, colours, nose art, guns, what each wears of her own, and the row from its source), air_hull_material
+   Tests: air_hull_test (her file, levels, stars, colours, nose art, guns, what each wears of her own, the row from its source, and any other aircraft's rules), air_hull_material
    (her two materials' nodes run against M_AirMetal's law), and the whole of run.sh. To build on a Mac:
    `TC_REBUILD=M_AirHull,M_AirHullInk Tools/build_content.sh`. Look for: panel lines, rivets and worn edges that stay
    still as she passes; her stars whole at 25, 100 and 300 m; no seam where her far shape gives way at 300 m; her bay
