@@ -1,5 +1,9 @@
 # The Pacific Mac run, second turn (written 16 December 2026, brought up to date 23 December)
 
+**For the update of 23 December 2026 the Mac's list is `TONIGHT.md` beside this page** (one launch of 72 steps in
+`pacific-tonight.steps.txt`, then January's snow and the island's sand; no build of its own). This page is kept for the
+background of each piece; its build, branch and install steps are not for that evening.
+
 For a Mac turn **after** the first run of 15 December has sent its closing report and released the lock. The names
 and commands are the sheet's (`MAC-RUN-PACIFIC.md` section 0); the mend limits and what becomes of Play are
 `READ-FIRST.md`'s. Where this page differs from either, this page wins for this turn. Nothing here was compiled or
@@ -37,7 +41,7 @@ The first run built `r2-pacific-door` from the branch as it stood before these t
 3. **Pacific landings by your own ships** (rule `shorefree`, ship row ON since 22 December, Brian's choice): the same four places (`shorefreerule`,
    `shoreFree`, `bShoreFree`).
 
-4. **Japan's war plans differ from war to war** (rule `roads`, ship row OFF, added 16 December): the same four
+4. **Japan's war plans differ from war to war** (rule `roads`, added 16 December; ship row ON since 23 December, Brian's ask of 16 December): the same four
    places (`roadsrule`, `roads`, `bRoads`), and rule code in `src/campaign/roads.ts`.
 
 5. **Japan's landing forces gather by cause** (22 December; rules only, inside the rule `roads`): the computer's
@@ -110,7 +114,7 @@ where the row is not yet in view). Keep the log line `Options page: N rows: ...`
 | `widerrule` | A wider call-up | ARMIES | hidden in a normal run, OFF |
 | `shorefreerule` | Pacific landings by your own ships | THE SEA | shows in a normal run too, ON |
 | `berthsrule` | Ships in harbour | THE SEA | hidden in a normal run, OFF |
-| `roadsrule` | Japan's war plans differ from war to war | COMPUTER COUNTRIES | hidden in a normal run, OFF |
+| `roadsrule` | Japan's war plans differ from war to war | COMPUTER COUNTRIES | shows in a normal run too, ON (since 23 December) |
 
 With THIS WAR open press `parleyrule` off and on once (`ON#n` then `OFF#n`, n counted among the buttons of the open
 heading). Pass: the eight rows stand under their headings with their words whole, no bar reads OTHER RULES, and the
