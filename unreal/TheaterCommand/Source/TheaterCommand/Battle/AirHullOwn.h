@@ -257,8 +257,10 @@ namespace AirHullOwn
 		}
 	}
 
-	/** Where her marks are, metres in her file's frame: the squares' middles are her file's own marks (tools/b17-next/game.py). */
-	constexpr double FinX = -10.40, FinSquareZ = 3.70, WingX = 0.74, WingY = 11.60;
+	/** Where her marks are, metres in her file's frame: the squares' middles are her file's own marks (tools/b17-next/game.py).
+	 * On her fin all of a square stands on the flat between the round of its front edge and the rudder, which leaves it no
+	 * more than a hand's breadth ahead and abaft (Brian, 23 December 2026: "the D on the tail is wrapping around the tail"). */
+	constexpr double FinX = -10.63, FinSquareZ = 3.64, WingX = 0.74, WingY = 11.60;
 	/** A triangle is as wide as it was painted, 80 inches, which on her fin runs onto the rudder: half its foot and its height;
 	 * the middle of its foot on her fin and on her wing (whose apex points ahead); its letter's height and stroke, and how far
 	 * the letter's middle stands over the foot. */
@@ -303,7 +305,7 @@ namespace AirHullOwn
 		{
 			const double X = W.bTriangle ? TriFinX : FinX;
 			if (W.bTriangle) Write(Brush, Side(X, TriFinZ + TriRise, Hand, 0.08), Group, TriLetter, TriThick, Dark, Under + 1, 0.72);
-			else Write(Brush, Side(X, FinSquareZ, Hand, 0.08), Group, 0.78, 0.155, Dark, Under + 1, 0.72);
+			else Write(Brush, Side(X, FinSquareZ, Hand, 0.08), Group, 0.74, 0.147, Dark, Under + 1, 0.72);
 			Write(Brush, Side(X, 2.93, Hand, 0.10), W.Serial, 0.27, 0.047, Yellow, Under);
 			Write(Brush, Side(X, 2.40, Hand, 0.12), Own, 0.58, 0.10, Yellow, Under);
 			// (abaft her waist window: her squadron's two, a space, her own)

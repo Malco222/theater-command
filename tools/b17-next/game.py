@@ -443,7 +443,7 @@ def write_shape(path, ms, sheets, game):
     # bomber to be shown": her group's white square on her fin and her starboard wing, drawn near and far; the one number
     # every one of her wore gives way to each one's own letters, laid close to by Battle/AirHullOwn.h)
     marks = [k for k in marks if k["tag"] != "#"]
-    for at, face, radius, place, both in (((-10.40, 0.08, 3.70), (0, 1, 0), 0.56, "fin", True), ((0.74, 11.60, 0.62), (0, 0, 1), 0.86, "wing", False)):
+    for at, face, radius, place, both in (((-10.63, 0.08, 3.64), (0, 1, 0), 0.52, "fin", True), ((0.74, 11.60, 0.62), (0, 0, 1), 0.86, "wing", False)):
         r, q, n = skin.on(list(at)); print("  group's square", place, "moved", round(r, 3), q.round(4), n.round(4))
         k = dict(tag="USA-GROUP", at=[round(float(v), 4) for v in q], radius=radius, facing=[round(float(v), 4) for v in (n if place == "wing" else np.array([0.0, 1.0, 0.0]))], curve=0.0)
         if both: k["both"] = True
