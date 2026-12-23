@@ -573,7 +573,7 @@ int main(int Argc, char** Argv)
 		const float Nh = std::max(N.x * H.x + N.y * H.y + N.z * H.z, 0.0f), Vh = std::max(V.x * H.x + V.y * H.y + V.z * H.z, 0.0f);
 		const float A = std::max(Roughness * Roughness, 0.002f), A2 = A * A, Dd = (Nh * Nh * (A2 - 1.0f) + 1.0f);
 		const float Dist = A2 / (3.14159f * Dd * Dd), G = 0.5f / std::max(Nl * (Nv * (1 - A) + A) + Nv * (Nl * (1 - A) + A), 1e-4f);
-		const float F0 = 0.08f * Specular, Fr = F0 + (1.0f - F0) * std::pow(1.0f - Vh, 5.0f);
+		const float F0 = 0.08f * Specular, Fr = F0 + (std::min(50.0f * F0, 1.0f) - F0) * std::pow(1.0f - Vh, 5.0f); // (as the engine's F_Schlick has it)
 		const float Spec = Dist * G * Fr * Nl * (Specular > 0.0f ? 1.0f : 0.0f);
 		// (the sky's own light on a paint: 0.72 of the sky lamp, half the sky at its high colour, half between)
 		const float Up = 0.5f + 0.5f * N.z;

@@ -244,7 +244,9 @@ struct FleetSeaFns
 		float Flat = 0.45f * White;
 		Facing = normalize(float3(N.x * (1.0f - Flat), N.y * (1.0f - Flat), N.z));
 		float Coarse = sqrt(sqrt(Lost));
-		Finish = float3(saturate(lerp(Coarse, 0.85f, max(White, Hz))), 0.25f * (1.0f - White) * Clear, White);
+		// (the sun's own path on it held to a good third of a clear day's: whole, it burns out half the picture toward the sun.
+		// The engine takes the share of the grazing shine from the specular below 0.25, so this holds both)
+		Finish = float3(saturate(lerp(Coarse, 0.85f, max(White, Hz))), 0.09f * (1.0f - White) * Clear, White);
 		Said = Two(White, Hz);
 	}
 };
