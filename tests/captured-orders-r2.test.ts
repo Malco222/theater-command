@@ -7,12 +7,13 @@
 // where the loser is a computer staff and the captor the player, the staff's plan is copied for him to read. The same
 // roll that takes the general takes the orders: the war's dice fall as they did.
 import { afterEach, describe, expect, it } from 'vitest';
-import { CAPTURED, capturedHelp, capturedOn, ordersHeld, ordersSeen, ordersTaken, ordersView, ordersWatch, planArrows, planOf, planWords, setCaptured } from '../src/campaign/captured';
+import { CAPTURED, capturedHelp, capturedOn, ordersHeld, ordersSeen, ordersTaken, ordersView, ordersWatch, planArrows, planOf, planWords, setCaptured, ordersWonLine } from '../src/campaign/captured';
 import { afterBattle } from '../src/campaign/commanders';
 import { allied, atWar, createGame, declareWar } from '../src/campaign/game';
 import { SIGHT, corpsKnown, sightOf } from '../src/campaign/intel';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { fieldCtrl } from '../src/campaign/siege';
+import { turnToDate } from '../src/core/ticket';
 import { buildDummy, dummiesOf, setDummyRule } from '../src/campaign/spyops';
 import { setLiesRule } from '../src/campaign/spyreport';
 import { startOpen } from '../src/campaign/staff';
@@ -210,6 +211,34 @@ describe('Captured orders: the player takes a staff\'s', () => {
     g.intel.issued!.GER.posture = 'defend';
     g.intel.issued!.GER.targets.length = 0;
     expect(JSON.stringify(g.intel.taken!.FRA[0].plan)).toBe(kept);
+  });
+
+  it('his own result card says so at once: one sentence on the battle that took them, and on no other', () => {
+    const g = opened();
+    const at = germanFrontier(g);
+    const rep = report(g, at, 'FRA', 'GER');
+    expect(ordersWonLine(g, rep), 'a battle that took no orders adds nothing').toBe('');
+    const gen = general(g, 'GER');
+    ordersTaken(g, gen, field(g, 'GER', at)[0], rep, 'FRA');
+    expect(rep.orders).toBe(gen.name);
+    const o = g.intel.taken!.FRA[0];
+    const line = ordersWonLine(g, rep);
+    expect(line).toContain(`${gen.name}'s orders were taken with him`);
+    expect(line).toContain(`until the end of ${turnToDate(o.until).label}`);
+    expect(line).toContain(`the German army round ${g.regions[at].name}`);
+    // (The arrows are named only where the map draws some.)
+    expect(/the arrows on it/.test(line)).toBe(planArrows(g, 'GER', o.plan!).length > 0);
+    // A second battle at the same place that month takes no second set, and its card says nothing of orders.
+    const again = report(g, at, 'FRA', 'GER');
+    ordersTaken(g, gen, field(g, 'GER', at)[0], again, 'FRA');
+    expect(again.orders).toBeUndefined();
+    expect(ordersWonLine(g, again)).toBe('');
+    // A staff's capture marks no report (only the player has a result card), and with the switch off nothing is said.
+    const his = report(g, frenchFrontier(g), 'GER', 'FRA');
+    ordersTaken(g, general(g, 'FRA'), field(g, 'FRA', his.region)[0], his, 'GER');
+    expect(his.orders).toBeUndefined();
+    setCaptured(g, false);
+    expect(ordersWonLine(g, rep)).toBe('');
   });
 
   it('orders older than last month\'s are no orders: he reads the armies and no plan', () => {

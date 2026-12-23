@@ -19,14 +19,24 @@
 //   twice there (the 3D game asks once while armies at the front wait without orders).
 //   --from=<save> (with --find or --make) carries a saved war on instead of beginning one, its seat only ending its
 //   months: for a scene that needs a war somebody played (a .gz of the save's text is read too).
+//   --orders='September 1939=3rd Army>Saar;October 1939=3rd Army>Saar' (with --check) gives the player's own attacks,
+//   each in its month before the month ends, as the steps `select-unit`, `order-province <place> card` and
+//   `press SEND THEM IN` give them: the army is every corps of his that takes orders in the named corps's province,
+//   the card is the bridge's own (its verdict, how many go in, and the ticket lines matching --card, 'Your habit|Expected'
+//   unless given), then the attack and what it said, and any orders of an enemy general he now holds with the arrows
+//   his map draws for them. --page=spyreport prints that page's sentences matching --say after a month's attacks.
+//   --as3d sets the three globals the 3D game sets before the rules load (the home front, the one build door, hold
+//   this line), to play a save exactly as the Mac will.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import '../../unreal/TheaterCommand/Rules/campaign-bridge';
+const arg = (k: string, d: string): string => { const a = process.argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
+// (As CampaignSession.cpp sets them with the release 2 ship list, before the rules are read.)
+if (process.argv.includes('--as3d')) Object.assign(globalThis, { TC_HOME_FRONT: 1, TC_BUILD_DOOR: 1, TC_HOLD_ORDER: 1 });
+await import('../../unreal/TheaterCommand/Rules/campaign-bridge');
 
 type Call = (...a: unknown[]) => any;
 const TC = (globalThis as unknown as { TC: Record<string, Call> }).TC;
-const arg = (k: string, d: string): string => { const a = process.argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
 const list = (s: string): string[] => s.split(',').map((x) => x.trim()).filter(Boolean);
 
 const cpp = readFileSync('unreal/TheaterCommand/Source/TheaterCommand/Release2Ship.cpp', 'utf8');
@@ -99,9 +109,42 @@ if (find) {
     const done = where ? TC.act(act, TC.find(where).region) : TC.act(act);
     console.log(`  ${p}: ${done?.ok === false ? 'REFUSED' : 'ok'} ${String(done?.note ?? '').slice(0, 300)}`);
   }
+  // The player's own attacks, month by month (--orders), given as the 3D game's steps give them.
+  const orders = arg('orders', '').split(';').map((x) => x.trim()).filter(Boolean).map((x) => { const [when, what] = x.split('='); const [army, place] = what.split('>'); return { when: when.trim(), army: army.trim(), place: place.trim() }; });
+  const card = new RegExp(arg('card', 'Your habit|Expected'), 'i');
+  const pageId = arg('page', '');
+  const nameOf = (id: number): string => String(TC.province(id)?.name ?? id);
+  const held = new Set<string>();
+  const give = (o: { army: string; place: string }): number => {
+    const v = TC.view(), found = TC.find(o.army), to = Number(TC.find(o.place).region);
+    // (`select-unit` takes in hand every corps of the player's that takes orders in that corps's province.)
+    const ids = (v.corps as { id: number; nat: string; reg: number; canOrder: boolean }[]).filter((c) => c.nat === v.human && c.reg === found.corpsRegion && c.canOrder).map((c) => c.id);
+    const named = (v.corps as { id: number; nat: string }[]).find((c) => c.id === found.corps);
+    if (named && named.nat !== v.human) console.log(`    ${o.army}: the name answers to a corps of ${named.nat}, not the player's: the step would not pick it up`);
+    if (found.corps < 0 || to < 0 || !ids.length) { console.log(`    ${o.army} > ${o.place}: NOT FOUND (corps ${found.corps}, province ${to}, ${ids.length} in hand)`); return 0; }
+    const p = TC.previewAttack(ids, to, true);
+    const lines = ((p.lines ?? []) as { label: string; value: string; effect?: string }[]);
+    console.log(`    ${o.army} (${ids.length} corps in hand, in ${nameOf(found.corpsRegion)}) > ${o.place}: the card says '${p.verdict ?? ''}', ${p.chanceWords ?? ''}; ${(p.ids ?? []).length} corps go in at ${p.exact ? Number(p.odds).toFixed(2) : `${Number(p.lo).toFixed(2)} to ${Number(p.hi).toFixed(2)}`} to 1; ${lines.length} ticket lines${p.alone ? `; CANNOT GO: ${p.alone}` : ''}`);
+    let n = 0;
+    for (const l of lines) if (card.test(l.label)) { n++; console.log(`      ${l.label}:  ${l.value}${l.effect ? `  ·  ${l.effect}` : ''}`); }
+    if (p.alone) return n;
+    const r = TC.attack(ids, to);
+    console.log(`      SEND THEM IN: ${String(r?.note ?? 'REFUSED').slice(0, 260)}`);
+    for (const x of (TC.view().orders ?? []) as { line: string; arrows: { from: number; to: number; kind: string; corps: number }[]; seen: number[] }[]) {
+      if (held.has(x.line)) continue;
+      held.add(x.line); n++;
+      console.log(`      ORDERS HELD: ${x.line}`);
+      console.log(`        the map shows ${x.seen.length} provinces round it (${x.seen.map(nameOf).join(', ')}) and ${x.arrows.length} arrows${x.arrows.length ? `: ${x.arrows.map((a) => `${nameOf(a.from)} > ${nameOf(a.to)} (${a.kind}, ${a.corps} corps)`).join('; ')}` : ''}`);
+    }
+    return n;
+  };
   let hits = 0;
   for (let k = 0; k < months; k++) {
     const ending = String(TC.view().date);
+    const mine = orders.filter((o) => o.when === ending);
+    if (mine.length) console.log(`  ${ending}, the player's attacks:`);
+    for (const o of mine) hits += give(o);
+    if (mine.length && pageId) for (const t of texts(TC.page(pageId)).filter((x) => re.test(x))) console.log(`      PAGE ${pageId}: ${t.slice(0, 700)}`);
     // (The 3D game asks once before a month ends while armies at the front wait without orders: with any waiting, a
     // step file needs `end-month` twice for that month, and with none a second one would end the month after it too.)
     const wait = Number(TC.view().round?.bright ?? 0);
