@@ -258,6 +258,11 @@ struct FArmyTray
 	FText PatrolButton, PatrolTip;
 	bool bPatrolCan = false;
 	int32 PatrolRegion = INDEX_NONE;
+	// (Release 2, radiosilence.ts 'Radio silence') On an army of his own near the enemy's ground: RADIO SILENCE, or BACK ON THE AIR for
+	// one that is quiet, dimmed with the reason as its tip where it cannot. Empty elsewhere and with the switch off.
+	FText QuietButton, QuietTip;
+	bool bQuietCan = false;
+	FString QuietAction;
 	FText FoldButton, FoldTip; // (Version 64) two corps of the army are worn thin and could be folded into one. Empty when there are none
 	// (Brian, 18 November 2026: "troops should be able to garrison a city", and of an army beaten into its town, "im not
 	// able to attack them again".) The town's orders for the army in hand, as plain buttons on its own tray: until

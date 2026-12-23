@@ -21,15 +21,17 @@
 // and probeLine: a battle ends it), breakup.ts (a part of a quiet corps), intel.ts (the month), the 3D bridge.
 
 import data from '../../data/campaign/radiosilence.json';
+import airData from '../../data/campaign/air.json';
 import { Rng, hashString } from '../core/rng';
 import type { Corps, Game, QuietArmy, Region } from './types';
 import type { TicketLine } from '../core/ticket';
-import { allied, headline, placeName } from './game';
+import { allied, atWar, headline, placeName } from './game';
 import { inOrAt } from './towns';
 import { armyOf } from './joint';
 import { fogOn, intelRules, note } from './intel';
 import { staffFogOn, staffKnows, underFog } from './staffknows';
 import { turnToDate } from '../core/ticket';
+import { chartDist } from './wrap';
 
 export const SILENCE = data as unknown as { months: number; most: number; rest: number; found: number; watched: number; mul: number; surprise: number; share: number; swell: number };
 
@@ -306,3 +308,32 @@ export const quietList = (g: Game): { id: number; reg: number; name: string; cor
       text: `${upFirst(inWords(q.corps.length))} corps off the air ${left <= 1 ? 'until the end of this month' : `for ${months(left)}, this one counted`}${at.length > 1 ? `, spread over ${listAnd(at.map((p) => placeName(g.regions[p.reg].name)))}` : ''}.`,
     };
   });
+
+/** How far the enemy's ground may be for an army's card to offer the order: provinces to march, or kilometres (over a strait). */
+const NEAR = { steps: 2, km: 300 };
+const enemyNear = (g: Game, reg: number): boolean => {
+  const foe = (j: number): boolean => { const c = g.regions[j].ctrl; return !!c && c !== g.human && atWar(g, g.human!, c); };
+  let edge = [reg];
+  const met = new Set(edge);
+  for (let k = 0; k < NEAR.steps; k++) edge = edge.flatMap((i) => g.regions[i].nb).filter((j) => !met.has(j) && met.add(j));
+  return [...met].some(foe) || g.regions.some((r) => foe(r.id) && chartDist(g, g.regions[reg], r) * airData.kmPerUnit <= NEAR.km);
+};
+
+export interface QuietPlace { region: number; quiet: boolean; ok: boolean; label: string; act: string; tip: string }
+
+/**
+ * The button on each of the player's own army cards: the order for an army near the enemy's ground, or its end for one
+ * that is quiet. Nothing where the order could do nothing (no enemy near, or the other countries see everything).
+ */
+export function quietPlacesAt(g: Game, up = true): QuietPlace[] {
+  if (!silenceOn(g) || !g.human) return [];
+  const out: QuietPlace[] = [], hides = staffFogOn(g) && fogOn(g);
+  for (const r of g.regions) {
+    const v = r.units.some((c) => c.nat === g.human) ? quietView(g, r.id) : null;
+    if (!v || !v.corps) continue;
+    const all = v.quiet === v.corps;
+    if (all) out.push({ region: r.id, quiet: true, ok: up, label: 'BACK ON THE AIR', act: `silence:speak:${v.id}`, tip: up ? v.tip : 'It is not your month.' });
+    else if (hides && enemyNear(g, r.id)) out.push({ region: r.id, quiet: v.quiet > 0, ok: up && v.why === null, label: 'RADIO SILENCE', act: `silence:hush:${r.id}`, tip: up ? v.tip : 'It is not your month.' });
+  }
+  return out;
+}

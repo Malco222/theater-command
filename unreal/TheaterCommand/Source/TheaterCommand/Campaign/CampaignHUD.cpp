@@ -11221,6 +11221,21 @@ namespace
 						]
 					];
 				}
+				// (Release 2, radiosilence.ts 'Radio silence') An army of his own near the enemy's ground: off the air, or back on.
+				if (!Army.bLook && !Army.QuietButton.IsEmpty())
+				{
+					TrayOrders->AddSlot().Padding(Army.PendingButton.IsEmpty() ? 22.0f : 0.0f, 0.0f, 6.0f, 0.0f)
+					[
+						SNew(SBox).ToolTipText(Army.QuietTip)
+						[
+							SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false).IsEnabled(Army.bQuietCan)
+							.OnClicked_Lambda([this, QuietAct = Army.QuietAction]() { if (Controller.IsValid()) { Controller->UnitCardOrder(QuietAct); } return FReply::Handled(); })
+							[
+								SNew(STextBlock).Text(Army.QuietButton).Font(SmallCaps()).ColorAndOpacity(Army.bQuietCan ? BrightBrass : Muted)
+							]
+						]
+					];
+				}
 				TrayOrders->AddSlot().Padding(Army.PendingButton.IsEmpty() ? 22.0f : 0.0f, 0.0f, 8.0f, 0.0f)
 				[
 					OrderButton(Army.bLook ? TEXT("CLOSE") : TEXT("PUT DOWN"), false, [this, bLook = Army.bLook]() { if (Controller.IsValid()) { if (bLook) { Controller->StopLooking(); } else { Controller->PutDownArmy(); } } })
