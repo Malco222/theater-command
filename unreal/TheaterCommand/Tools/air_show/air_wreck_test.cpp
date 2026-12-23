@@ -7,13 +7,14 @@
 #include "Battle/LandJson.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
-#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -199,6 +200,19 @@ int main(int Argc, char** Argv)
 				const Seen Both = Cut(AirWreck::Body | AirWreck::Port, Share, H);
 				Check(Both.Least[1] < -0.45 * Of.Span && Both.Most[1] < Out + 1.0, Name + ": her fuselage with a wing still on it");
 				Cut(AirWreck::Body | AirWreck::Port | AirWreck::Starboard, Share, H);
+				// (one that lost a wing and flies on: her tail is on her, with no tear and no burn where it joins)
+				const Seen On = Cut(AirWreck::Body | AirWreck::Port | AirWreck::Tail, Share, H);
+				Check(On.Least[1] < -0.45 * Of.Span && On.Most[1] < 0.3 * Of.Span && On.Least[0] < Of.Astern + 0.1 && On.Area > 0.6 * Hers.Area, Name + ": what is left of her when a wing has gone");
+				AirWreck::Vec J;
+				const AirWreck::Mesh Left_ = AirWreck::CutPart(Whole, AirWreck::Body | AirWreck::Port | AirWreck::Tail, Share, J);
+				size_t New = 0;
+				std::set<std::array<float, 3>> Own;
+				for (size_t K = 0; K < Whole.Points.size(); K += 3) Own.insert({ Whole.Points[K], Whole.Points[K + 1], Whole.Points[K + 2] });
+				for (size_t K = 0; K < Left_.Points.size(); K += 3)
+				{
+					New += Left_.Points[K + 1] < 0.0f && !Own.count({ Left_.Points[K], Left_.Points[K + 1], Left_.Points[K + 2] }) ? 1 : 0;
+				}
+				Check(New == 0, Name + ": nothing of her touched on the side she lost nothing from (" + std::to_string(New) + " new points)");
 			}
 			for (const int Kind_ : { AirWreck::Panel, AirWreck::Slab, AirWreck::Nose })
 			{

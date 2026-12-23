@@ -489,16 +489,14 @@ namespace AirWreck
 			const double Rag = Ragged(P, Stray, 3);
 			const double Behind = Tail_ + Rag - P.X;                    // over 0: her tail
 			const double Out = std::fabs(P.Y) - Wing - Rag;             // over 0: a wing, ahead of that
-			const double OfTail = Behind, OfWing = std::min(Out, -Behind), OfBody = std::min(-Out, -Behind);
-			double In = -1e9;
-			if ((Mask & Tail) != 0) In = std::max(In, OfTail);
-			if ((Mask & (P.Y > 0.0 ? Starboard : Port)) != 0)
-			{
-				// (with her fuselage too, there is no tear between them)
-				In = std::max(In, (Mask & Body) != 0 ? -Behind : OfWing);
-			}
-			else if ((Mask & Body) != 0) In = std::max(In, OfBody);
-			if ((Mask & Tail) != 0 && (Mask & Body) != 0) In = std::max(In, Out > 0.0 && (Mask & (P.Y > 0.0 ? Starboard : Port)) == 0 ? In : std::fabs(Behind) + 0.01);
+			const bool bTail = (Mask & Tail) != 0, bBody = (Mask & Body) != 0, bWing = (Mask & (P.Y > 0.0 ? Starboard : Port)) != 0;
+			// (where two parts of one piece meet there is no tear, and nothing is burnt)
+			constexpr double Whole_ = 1000.0;
+			if (bBody && bTail) return bWing ? Whole_ : std::max(-Out, Behind);
+			if (bBody) return bWing ? -Behind : std::min(-Out, -Behind);
+			double In = -Whole_;
+			if (bTail) In = std::max(In, Behind);
+			if (bWing) In = std::max(In, std::min(Out, -Behind));
 			return In;
 		};
 		Cutter Cut(Whole, Lost, Stray, 3);

@@ -3819,6 +3819,6 @@ with what they send (nothing of it is in any recording today, so every golden st
    airscrews of the wing that went gone with it.
    The new B-17's wings, tail and fuselage are her own breaks (item 123) while `flyTornOff` is on; only her scraps are these.
    Known: a painted type's piece wears her model file's paint, not her sheets', and a falling wing has no airscrew.
-   Tests: air_wreck_test (over 11,000 checks: every part and scrap of all 42 aircraft files, near shape and far). Look for on the Mac:
+   Tests: air_wreck_test (over 12,000 checks: every part and scrap of all 42 aircraft files, near shape and far). Look for on the Mac:
    any aircraft breaking up near the eye (Bremen's Fw 190s and Bf 109s, a Lancaster over the Ruhr), no flat board anywhere, no
    jump in frames as one breaks up, and the lines "wreckage cut from the aircraft: ..." with each cut's faces and time.
