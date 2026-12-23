@@ -8306,8 +8306,41 @@ namespace
 								// (Release 2, tc.UI.UnitBoard) The army's figures: its men, divisions and corps.
 								+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 6.0f, 8.0f, 0.0f)
 								[
-									SAssignNew(TrayFigures, SHorizontalBox)
-									.Visibility_Lambda([this]() { return bWrapCards && TrayFigures.IsValid() && TrayFigures->GetChildren()->Num() > 0 ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+									SNew(SHorizontalBox)
+									// (gone, with the room above it, where it holds neither figures nor the slim card's button: as the figures alone were)
+									.Visibility_Lambda([this]() { return (bWrapCards && TrayFigures.IsValid() && TrayFigures->GetChildren()->Num() > 0) || TraySlimOffered() ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
+									+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom)
+									[
+										SAssignNew(TrayFigures, SHorizontalBox)
+										.Visibility_Lambda([this]() { return bWrapCards && TrayFigures.IsValid() && TrayFigures->GetChildren()->Num() > 0 ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+									]
+									// ---- (release 2, tc.UI.SlimTray) Beside "14 DIVISIONS  4 CORPS", in the same place whether the division
+									// cards are shown or hidden, and costing no line of its own: the button that shows or hides them. It
+									// says what a press will do. (See the slim card's line, below the orders.)
+									+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+									[
+										SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(10.0f, 4.0f)).IsFocusable(false).VAlign(VAlign_Center)
+										.Visibility_Lambda([this]() { return TraySlimOffered() ? EVisibility::Visible : EVisibility::Collapsed; })
+										.ToolTipText_Lambda([this]()
+										{
+											return FText::FromString(TraySlimNow()
+												? TEXT("Show every division of this army as a card, with the cards' buttons: refill, school, retrain, split off, lend. They stay shown, for every army, until you hide them again.")
+												: TEXT("Put the division cards away and keep one line of corps, so that the map stays in sight while you give the army its order. They stay away, for every army, until you show them again."));
+										})
+										.OnClicked_Lambda([this]()
+										{
+											if (Controller.IsValid())
+											{
+												Controller->SetTrayCardsHidden(!Controller->AreTrayCardsHidden());
+											}
+											return FReply::Handled();
+										})
+										[
+											SNew(STextBlock).Font(Font(TEXT("Bold"), 10, 120)).ColorAndOpacity(BrightBrass)
+											.Text_Lambda([this]() { return FText::FromString(TraySlimNow() ? TEXT("SHOW DIVISIONS") : TEXT("HIDE DIVISIONS")); })
+										]
+									]
+									// ---- (end release 2)
 								]
 								// (tc.UI.UnitBoard; the Mac's pictures, 9 December 2026: beside Berlin's panel PUT DOWN stood out past the
 								// tray's edge, and the orders alone carried the tray in under the small map, where its rows had to scroll.)
@@ -8323,6 +8356,23 @@ namespace
 								[
 									SAssignNew(TrayRail, SHorizontalBox)
 								]
+								// ---- (release 2, tc.UI.SlimTray; Brian, 16 December 2026: "the UI bars are big and hard to see the map some
+								// times", "its still very big and cluttered"; the Mac's pictures of 23 December 2026: a Soviet army of four
+								// corps in hand, its card over two thirds of the window, 1,125 by 550 of 1,441 by 878, and the map he must
+								// right-click on under it.) His own army's card stands slim: under its orders one line, each corps as a
+								// small plate (its name; its divisions, men and mood), lit where it goes with the army and taking the
+								// press a corps' card takes. SHOW DIVISIONS, beside the army's figures, opens the cards as they were and
+								// this line goes; HIDE DIVISIONS, in the same place, brings it back; and the choice is kept (the
+								// controller's AreTrayCardsHidden). Off, a fleet, or an army only looked at: no button, no line, the
+								// cards as before.
+								+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 10.0f, 8.0f, 0.0f)
+								[
+									SAssignNew(TraySlimLine, SWrapBox)
+									.Visibility_Lambda([this]() { return TraySlimNow() ? EVisibility::Visible : EVisibility::Collapsed; })
+									.PreferredSize_Lambda([this]() { return OrdersRoom(); })
+									.InnerSlotPadding(FVector2D(8.0f, 6.0f))
+								]
+								// ---- (end release 2)
 								+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 10.0f, 0.0f, 0.0f)
 								[
 									SNew(SScrollBox).Orientation(Orient_Horizontal)
@@ -8335,7 +8385,7 @@ namespace
 								+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 10.0f, 0.0f, 0.0f)
 								[
 									SAssignNew(CardRowsBox, SBox)
-									.Visibility_Lambda([this]() { return bWrapCards ? EVisibility::Visible : EVisibility::Collapsed; })
+									.Visibility_Lambda([this]() { return bWrapCards && !TraySlimNow() ? EVisibility::Visible : EVisibility::Collapsed; }) // (release 2, tc.UI.SlimTray: not while the card stands slim)
 									.WidthOverride_Lambda([this]() { return FOptionalSize(CardRowsWide()); })
 									.MaxDesiredHeight_Lambda([this]() { return FOptionalSize(CardRowsHigh()); })
 									[
@@ -11908,6 +11958,61 @@ namespace
 				{
 					CardsWrap->ClearChildren();
 				}
+				// ---- (release 2, tc.UI.SlimTray) The slim card's line: a plate for each corps, which stands only while the
+				// division cards are hidden. A plate is lit as a corps' card is lit (it goes with the army), takes the same
+				// press (ToggleCorps) and is dead where the card is dead, with the rules' own reason as its tip.
+				if (TraySlimLine.IsValid())
+				{
+					TraySlimLine->ClearChildren();
+					if (TraySlimOffered())
+					{
+						for (const FTrayCard& InLine : Army.Cards)
+						{
+							const bool bLineGoes = InLine.bPicked && InLine.bCanOrder;
+							FString LineSays = FString::Printf(TEXT("%d %s"), InLine.Divisions, InLine.Divisions == 1 ? TEXT("division") : TEXT("divisions"));
+							if (InLine.Men > 0)
+							{
+								LineSays += FString::Printf(TEXT("  \u00B7  %s men"), *FText::AsNumber(InLine.Men).ToString());
+							}
+							if (!InLine.MoraleWord.IsEmpty())
+							{
+								LineSays += FString::Printf(TEXT("  \u00B7  %s"), *InLine.MoraleWord);
+							}
+							const FString LineTip = !InLine.Apart.IsEmpty() ? InLine.Apart
+								: !InLine.NoOrders.IsEmpty() ? InLine.NoOrders
+								: !InLine.bCanOrder ? FString(TEXT("This corps takes no orders this month. SHOW DIVISIONS opens its card."))
+								: bLineGoes ? FString(TEXT("Goes with the army. Click to leave this corps behind. SHOW DIVISIONS opens its card."))
+								: FString(TEXT("Stays behind. Click to take this corps along. SHOW DIVISIONS opens its card."));
+							// (As a corps' card does, a plate brings up the bigger card of its corps while the pointer rests on it.)
+							TraySlimLine->AddSlot()
+							[
+								BigCardTarget(SNew(SButton).ButtonStyle(bLineGoes ? &PickedCard : &LeftCard).ContentPadding(FMargin(9.0f, 4.0f, 10.0f, 5.0f)).IsFocusable(false)
+								.IsEnabled(InLine.bCanOrder && InLine.Apart.IsEmpty())
+								.ToolTipText(FText::FromString(LineTip))
+								.OnClicked_Lambda([this, LineCorps = InLine.CorpsId]()
+								{
+									if (Controller.IsValid())
+									{
+										Controller->ToggleCorps(LineCorps);
+									}
+									return FReply::Handled();
+								})
+								[
+									SNew(SVerticalBox)
+									+ SVerticalBox::Slot().AutoHeight()
+									[
+										SNew(STextBlock).Text(InLine.Name).Font(Font(TEXT("Bold"), 10)).ColorAndOpacity(bLineGoes ? Cream : Muted)
+									]
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 1.0f, 0.0f, 0.0f)
+									[
+										SNew(STextBlock).Text(FText::FromString(LineSays)).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(bLineGoes ? Muted : Faint)
+									]
+								], InLine.CorpsId, INDEX_NONE)
+							];
+						}
+					}
+				}
+				// ---- (end release 2)
 				auto AddCard = [this](const TSharedRef<SWidget>& Card, float Gap)
 				{
 					if (bWrapCards)
@@ -13978,6 +14083,26 @@ namespace
 				Most = FMath::Min(Most, static_cast<float>(FMath::Max(110.0, Held.Max.Y - (Small.Max.Y + 10.0) - Above - Below)));
 			}
 			return Most;
+		}
+
+		/**
+		 * (Release 2, tc.UI.SlimTray) The slim card's line stands: the switch on, the unit board's rows of cards (what it
+		 * hides), and an army of his own in hand: never a fleet, whose ships are its cards, and never an army only looked at.
+		 */
+		bool TraySlimOffered() const
+		{
+			if (!ACampaignPlayerController::IsSlimTrayStyle() || !ACampaignPlayerController::IsUnitBoardStyle() || !Controller.IsValid())
+			{
+				return false;
+			}
+			const FArmyTray& InHandNow = Controller->GetArmyTray();
+			return InHandNow.bVisible && !InHandNow.bLook && !InHandNow.bFleet;
+		}
+
+		/** (Release 2, tc.UI.SlimTray) And the card stands slim now: the line stands, and the division cards are hidden. */
+		bool TraySlimNow() const
+		{
+			return TraySlimOffered() && Controller->AreTrayCardsHidden();
 		}
 
 		/**
@@ -26724,6 +26849,7 @@ namespace
 		TSharedPtr<SVerticalBox> ProvinceBox;
 		TSharedPtr<SVerticalBox> SmallCardBox; // (release 2, tc.UI.SmallCard) what the small card says
 		TSharedPtr<SWrapBox> TrayOrders; // (tc.UI.UnitBoard, 9 December 2026: a wrap box, so the orders fold short of the small map)
+		TSharedPtr<SWrapBox> TraySlimLine; // (release 2, tc.UI.SlimTray: while the division cards are hidden, a plate for each corps)
 		TSharedPtr<SHorizontalBox> TrayRail;
 		TSharedPtr<SVerticalBox> TownBarBox;
 		int32 ShownTownBar = -1;
