@@ -14,6 +14,7 @@ Beside the release 2 ship list, `-TheaterShots=<a folder for each>`, `-TheaterSc
 screen lit and unlocked. One more launch, 30 seconds, steps 001 to 003 only with `-TheaterNight`: the night map must be no darker than in his game today.
 
 ## It stays off when
+0. In 013, 014 or 018 the forest reads as one black sheet.
 1. In 002 to 006 an army piece, a town's name, a tag or a badge is harder to read than in the bright run at the same step, at arm's length from the screen.
 2. In 002 or 004 it cannot be told at a glance who holds a piece of ground (Germany, France, Britain, Italy, the Soviet Union), or the stripes of 004 are gone.
 3. In 007 or 008 the ring, the reach or the arrow is hard to find.
@@ -24,9 +25,11 @@ screen lit and unlocked. One more launch, 30 seconds, steps 001 to 003 only with
 Off is one word in Release2Ship.cpp, the row's `true` to `false`.
 
 ## If it is only too dark or too strong
-Numbers can be tried without a build, on launch 1's line: `-TheaterFilm=Dark:0.98,Contrast:1.06,Vignette:0.5` (lighter ground, softer lens), `Unseen:0.5` (lighter ground
-under the fog of war), `Glaze:0.85,GlazeFar:0.75` (stronger country colours). Send the pictures of the first run and of the best try to the thread "Upgrade campaign map graphics": it sets
-the numbers in CampaignFilmLook.h. Until then the row stays off.
+The Mac's first run (23 December, about 11 AM) was all but black over Sweden's forests. The cloud's preview shows the same: woods at 20 to 25 of 255 where the bright map has 49
+to 67. The numbers were lightened that day: woods 43 to 57, unseen ground as light as in the bright map. Steps 013, 014 and 018 look at it.
+Numbers can still be tried without a build, on launch 1's line: `-TheaterFilm=WoodsLight:2.4,Unseen:0.55` (lighter woods, lighter ground under the fog of war), `Contrast:1.03,Vignette:0.4`
+(softer lens), `Glaze:0.85,GlazeFar:0.75` (stronger country colours). Send the pictures of the first run and of the best try to the thread "Upgrade campaign map graphics": it sets the
+numbers in CampaignFilmLook.h. Until then the row stays off.
 
 ## Send back
-Pictures 002 to 008 of launches 1 and 2 (JPEG, 90), the two night pictures 002 and 003, the frame rates of 010 to 012 for all four launches with the heat word at each start.
+Pictures 002 to 008, 013, 014 and 018 of launches 1 and 2 (JPEG, 90), the two night pictures 002 and 003, the frame rates of 010 to 012 for all four launches with the heat word at each start.
