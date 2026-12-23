@@ -3331,7 +3331,11 @@ with what they send (nothing of it is in any recording today, so every golden st
    bomb for each raid by her nose, three to six mended panels in fresh olive, primer or bare metal; and one of five
    shades of paint (`HullTones`). None of it goes by the year. Past 300 m only the square, her stars and her shape are left.
    Each 24 of a bigger group fly as a group of their own, with its letter and squadrons, so no two of a raid are lettered
-   alike (`AirHullOwn::Of`, counted from the group's first key, `AirShow::Show::FirstKey`). From 24 m off her stars and her
+   alike (`AirHullOwn::Of`, counted from the group's first key, `AirShow::Show::FirstKey`). One whose name in the battle is a
+   group of the war's ("303rd Bomb Group", `AirHullOwn::Named`: ten of the 1st Division, six of the 3rd) keeps its own letter
+   and its own four squadrons' codes on every aircraft, up to 96 with none alike, and the 1st Division's wear theirs on a
+   white triangle, 80 inches wide, in place of the square: a shape of its own ("|triangle", `FMiniatureMesh::bGroupTriangle`).
+   Checked against 303rdbg.com and the lists of USAAF markings and squadron codes, 23 December 2026. From 24 m off her stars and her
    own marks are a coarser copy of about a quarter of the triangles, lifted a little more (`FarInkBend`); both are filled on
    the pool's threads, and one bomber's marks are made a mesh every fourth frame (`HullOwnEvery`), so that a box coming near
    does not hold a frame. The first of them, and any that took over 8 ms, is said in the log.

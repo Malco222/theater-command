@@ -251,6 +251,16 @@ bool AAirBattle::HullReady()
 	return true;
 }
 
+bool AAirBattle::HullTriangle(const AirShow::PlaneOut& P) const
+{
+	if (!State || State->B17NewOn != 1 || P.bFighter)
+	{
+		return false;
+	}
+	const auto Flown = State->Show.Groups().find(P.Group);
+	return Flown != State->Show.Groups().end() && AirHullOwn::OnTriangle(Flown->second.Name);
+}
+
 void AAirBattle::HullPaint(const FString& Shape)
 {
 	if (!State || State->B17NewOn != 1 || HullLayings.Contains(Shape))
@@ -458,7 +468,8 @@ void AAirBattle::HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const
 			const AirHull::FPackRef Pack = AirHull::Read(Why);
 			if (Pack.IsValid())
 			{
-				Own = AirHull::LayOwn(Pack, AirHullOwn::Of(P.Group, P.Key - FMath::Max(0, State->Show.FirstKey(P.Group))), Near->Earned.Num() == Near->Points.Num() ? 1 : 0, UnitsPerMetre);
+				const auto Flown = State->Show.Groups().find(P.Group); // (one named for a group of the war wears its marks)
+				Own = AirHull::LayOwn(Pack, AirHullOwn::Of(P.Group, P.Key - FMath::Max(0, State->Show.FirstKey(P.Group)), Flown != State->Show.Groups().end() ? Flown->second.Name : std::string()), Near->Earned.Num() == Near->Points.Num() ? 1 : 0, UnitsPerMetre);
 			}
 		}
 		Made.HullOwnInk = HullOver(Own, Mesh, Near->Middle);
