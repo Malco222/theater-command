@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Async/Future.h"
+#include "Battle/AirHullOwn.h"
 #include "Battle/AirHullPack.h"
 #include "CoreMinimal.h"
 
@@ -17,6 +18,16 @@ namespace AirHull
 	/** M_AirHull's and M_AirHullInk's "HullEdition" (Tools/build_content.py, build_air_hull): one built before this build's
 	 * nodes holds another. */
 	constexpr float Edition = 1.0f;
+
+	/** Her finish (Brian, 22 December 2026, of her first flight on the Mac: "they look great but to shiny", "i want it to ne
+	 * gritty and realistic"): M_AirHull's "SheenFloor" (no part of her smoother than this: 0 a mirror, 1 chalk), "SheenSpec"
+	 * (how much light her paint throws straight back) and "HullTone" (her paint as painted at 1, darker under it), and of
+	 * what is laid over her, her stars and letters, the tone and how far her sheets' dirt and seams show through it
+	 * ("InkThrough"). -TheaterAirHullLook=floor,spec,tone,marks,through tries others for a run. */
+	struct FLook
+	{
+		float Floor = 0.62f, Spec = 0.12f, Tone = 1.0f, Marks = 0.68f, Through = 1.0f;
+	};
 
 	/** From how far off, metres, each level is drawn (at the usual 50 degree lens; a long lens keeps the finer longer). */
 	constexpr double LevelFromM[AirHullPack::Levels] = { 0.0, 24.0, 75.0 };
@@ -68,6 +79,8 @@ namespace AirHull
 	};
 	/** A group's colours, and over them the markings, bottom coat first and each triangle facing its own way, laid on her. */
 	TSharedPtr<FLaying, ESPMode::ThreadSafe> Lay(const FPackRef& Pack, const FFrame& Frame, FPaint&& Earned, FPaint&& Marks);
+	/** What one bomber wears of her own (Battle/AirHullOwn.h), laid on her the same way, over so many coats. */
+	TSharedPtr<FLaying, ESPMode::ThreadSafe> LayOwn(const FPackRef& Pack, const AirHullOwn::Wear& Wear, int32 Under);
 
 	/** That paint as a mesh over her body's, lifted off it a little more at each level and for each coat under it, and measured as her body is, so
 	 * that both change level together. */

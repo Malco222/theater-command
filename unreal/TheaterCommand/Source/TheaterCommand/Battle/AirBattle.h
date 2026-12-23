@@ -254,6 +254,8 @@ private:
 		bool bHull = false;
 		TArray<TWeakObjectPtr<UStaticMeshComponent>> HullParts;
 		TWeakObjectPtr<UStaticMeshComponent> HullInk;
+		/** What she alone wears (Battle/AirHullOwn.h): her group's letter, her own, her number, her raids, her mended panels. */
+		TWeakObjectPtr<UStaticMeshComponent> HullOwnInk;
 		/** Drawn this frame as a copy (AS1: PlaneCopies), its own mesh hidden; as a copy of its light shape (past
 		 * AirLight::LightFromM); and where it was drawn the frame before, as a copy or on its own mesh, for the copies'
 		 * motion (bWas false: not drawn the frame before). */
@@ -702,6 +704,12 @@ private:
 	bool bHullTried = false;
 	/** The paint of each of her shapes (its key in AirParts::Shapes), laid on the pool's threads (HullPaint). */
 	TMap<FString, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>> HullLayings;
+	/** What each of her wears of her own, by her key, laid the first time she comes near and kept for the battle. */
+	TMap<int32, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>> HullOwns;
+	/** Her two painted sheets again, lighter and darker (AirHullOwn::ToneOf from 1 on, two a tone): each bomber's paint has
+	 * gone its own way. */
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> HullTones;
 	/** What her glass mirrors and the sun's glint in it, as last set (GlassLightSet's, on her own ink). */
 	FLinearColor HullSkyWas = FLinearColor(-1.0f, -1.0f, -1.0f), HullBelowWas = FLinearColor(-1.0f, -1.0f, -1.0f), HullSunWas = FLinearColor(0.0f, 0.0f, 0.0f, -1.0f);
 	void HullLightSet(double UnderScale);
@@ -1283,6 +1291,8 @@ private:
 	bool HullHang(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade& Made);
 	void HullTurn(FPlaneMade& Made, const FString& Part, const FVector& Middle, const FVector& Pivot, const FQuat& Turn);
 	void HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P);
+	/** Paint laid and made a mesh, hung over her (null while it is not made). */
+	UStaticMeshComponent* HullOver(const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>& Laying, UProceduralMeshComponent* Mesh, const FVector& Middle);
 	void HullShow(FPlaneMade& Made, bool bShow);
 	void HullSort(FPlaneMade& Made, int32 Order);
 	void HullDrop(FPlaneMade& Made);

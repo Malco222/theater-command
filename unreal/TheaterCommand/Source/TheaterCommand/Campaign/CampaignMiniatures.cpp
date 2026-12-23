@@ -1878,6 +1878,29 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 					{
 						Fresh.PaintedNumerals(At, Mark.Radius, Number, Facing, SideInk);
 					}
+					else if (Mark.Tag == TEXT("USA-GROUP"))
+					{
+						// (the white square a bomb group's letter stands on, Brian, 23 December 2026: "where is the bomber
+						// group division symbols on the tail"; the letter is each aircraft's own, Battle/AirHullOwn.h. In
+						// four by four, so that it follows the skin under it.)
+						const int32 MarkFirst = Fresh.Vertices.Num();
+						const FVector Out = Facing.GetSafeNormal();
+						const FVector Ahead = FMath::Abs(Out.Z) > 0.8 ? FVector(1.0, 0.0, 0.0) : FVector(0.0, 0.0, 1.0);
+						const FVector Up = (Ahead - Out * FVector::DotProduct(Ahead, Out)).GetSafeNormal(), Along = FVector::CrossProduct(Up, Out);
+						const FColor White = FLinearColor(FColor::FromHex(TEXT("CECCC0"))).ToFColor(true);
+						auto Place = [&](int32 A, int32 B) { return At + (Along * (A * 0.5 - 1.0) + Up * (B * 0.5 - 1.0)) * Mark.Radius + Out * 0.006; };
+						for (int32 A = 0; A < 4; ++A)
+						{
+							for (int32 B = 0; B < 4; ++B)
+							{
+								Fresh.Quad(Place(A, B), Place(A + 1, B), Place(A + 1, B + 1), Place(A, B + 1), Out, White);
+							}
+						}
+						if (bMarkFit)
+						{
+							DrapeMark(Fresh, MarkFirst, At, Facing, Mark.Radius * 1.45, *Raw, MarkSkin);
+						}
+					}
 					else
 					{
 						const int32 MarkFirst = Fresh.Vertices.Num();

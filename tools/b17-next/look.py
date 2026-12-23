@@ -1,16 +1,21 @@
 """Pictures of the game's own copy of her, straight from the files the game reads: the pack, its sheets and the far shape.
 
     python look.py LEVEL|far|near VIEW OUT.png GAME [--ink air_hull_test] [--scheme N] [--art N] [--w 1600] [--h 900] [--spp 48] [--plain] [--threads N]
+                   [--own GROUP,NTH] [--finish FLOOR,SPEC,TONE,MARKS,THROUGH]
 
 Everything the game lays on top (stars, numbers, nose art, the turning discs) is the game's and is not in the pack. For a
 picture for people they are laid here: with --ink the stars, and a group's colours (--scheme), by the game's own code
 (Tools/air_show/air_hull_test.cpp, built; its --lay) with M_AirHullInk's law; else as pictures thrown on her from the
 file's own marks, as her number is; --art the nose art of that number on her panel (Content/Data/NoseArt/panels-new.json);
-the discs of her near shape. --plain leaves all of it out.
+the discs of her near shape. --own lays what the nth bomber of a group wears of her own as well (Battle/AirHullOwn.h, with
+--ink). --finish is the game's -TheaterAirHullLook. --plain leaves all of it out.
 """
 import sys, os, json, struct, math, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
+
+
+FINISH = "0.62,0.12,1.0,0.68,1.0"      # (AirHull::FLook: no smoother than, thrown straight back, her tone, her marks' tone, the dirt through them)
 
 
 def read(path):
@@ -36,9 +41,10 @@ def read(path):
 def over(A, o, which, game, hull, D, obj, mats, G, bpy):
     """what the game lays over her close to: her stars and colours, her nose art, her airscrews' discs"""
     from PIL import Image
+    fin = [float(q) for q in o("--finish", FINISH).split(",")]
     if "--ink" in A:
         import subprocess, tempfile
-        f = os.path.join(tempfile.mkdtemp(), "ink.bin"); subprocess.run([o("--ink", ""), "--lay", f"{game}/Content", which, o("--scheme", "-1"), f], check=True); d = open(f, "rb").read(); at = 0
+        f = os.path.join(tempfile.mkdtemp(), "ink.bin"); subprocess.run([o("--ink", ""), "--lay", f"{game}/Content", which, o("--scheme", "-1"), f, *(o("--own", "").split(",") if "--own" in A else ())], check=True); d = open(f, "rb").read(); at = 0
         for s in "AB":
             nv, ni = struct.unpack_from("<2I", d, at); at += 8; R = np.frombuffer(d, "<f4", nv * 15, at).reshape(nv, 15); at += R.nbytes; T = np.frombuffer(d, "<u4", ni, at).reshape(-1, 3); at += T.nbytes
             if not ni: continue
@@ -53,7 +59,7 @@ def over(A, o, which, game, hull, D, obj, mats, G, bpy):
                     if isinstance(v, (int, float)): n.inputs[i].default_value = v
                     else: L(v, n.inputs[i])
                 return n.outputs[0]
-            k = mt("MINIMUM", mt("MULTIPLY_ADD", mt("DIVIDE", lit(bpy.data.images.load(f"{hull}/B17New_{s}_Colour.png", check_existing=True)), mt("MAXIMUM", lit(r), .004)), .7, .3), 1.35)
+            k = mt("MINIMUM", mt("MULTIPLY_ADD", mt("DIVIDE", lit(bpy.data.images.load(f"{hull}/B17New_{s}_Colour.png", check_existing=True)), mt("MAXIMUM", lit(r), .004)), fin[4], 1 - fin[4]), 1.35); k = mt("MULTIPLY", k, fin[3])
             v = N("ShaderNodeVertexColor"); v.layer_name = "Col"; x = N("ShaderNodeVectorMath"); x.operation = "SCALE"; L(v.outputs[0], x.inputs[0]); L(k, x.inputs["Scale"]); L(x.outputs[0], b.inputs["Base Color"])
             obj("ink" + s, R[:, :3], R[:, 3:6], T, R[:, 12:15] / 255, m, R[:, 10:12])
     if "--art" in A:
@@ -70,6 +76,7 @@ def over(A, o, which, game, hull, D, obj, mats, G, bpy):
 def main():
     import bpy, stage as G, flight as F, marks as K
     A = sys.argv; o = lambda k, d: type(d)(A[A.index(k) + 1]) if k in A else d
+    finish = [float(q) for q in o("--finish", FINISH).split(",")]
     which, view, out, game = A[1:5]; hull = f"{game}/Content/Models/Hull"
     bpy.ops.wm.read_factory_settings(use_empty=True)
     G.materials(); D = json.load(open(f"{hull}/B17New.json"))
@@ -86,6 +93,7 @@ def main():
         for k in D["marks"]:
             if k["tag"] != "#" and "--ink" in A and which not in ("far", "near"): continue
             if k["tag"] == "#": pic = K.word("11", .55, .09, 200, K.WHITE)
+            elif k["tag"] == "USA-GROUP": pic = np.full((8, 8, 4), 255, np.uint8) * np.uint8(1), 2 * k["radius"], 2 * k["radius"]; pic[0][..., :3] = (206, 204, 192)
             else: pic = K.star_bar(k["radius"], 260)
             a, w, h = pic; im = bpy.data.images.new("decal", a.shape[1], a.shape[0], alpha=True); im.pixels.foreach_set((a[::-1].astype(np.float32) / 255).ravel()); im.pack()
             x, y, z = k["at"]
@@ -112,7 +120,7 @@ def main():
         M = D[which]; P, N = (np.array(M[k], float).reshape(-1, 3) for k in ("points", "facings")); T = np.array(M["triangles"]).reshape(-1, 3); pa = np.array(M["paints"])
         from game import lin, srgb
         c = np.array([lin(h) for h in D["colours"]]); C = c[pa]; b = np.array(M["blend"])[:, None] / 100; C = np.where((pa == 0)[:, None], C * (1 - b) + c[1] * b, C); s = np.array(M["soot"])[:, None] / 100 * .72; C = (C * (1 - s) + c[11] * s) * np.array(M["shade"])[:, None]
-        blur = np.isin(pa[T[:, 0]], (20, 21)); m = G.pbr("paint", (1, 1, 1), .5); a = m.node_tree.nodes.new("ShaderNodeVertexColor"); a.layer_name = "Col"
+        blur = np.isin(pa[T[:, 0]], (20, 21)); m = G.pbr("paint", (1, 1, 1), .9); m.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = .15; a = m.node_tree.nodes.new("ShaderNodeVertexColor"); a.layer_name = "Col"
         m.node_tree.links.new(decals(m, a.outputs[0]), m.node_tree.nodes["Principled BSDF"].inputs["Base Color"])
         obj(which, P, N, T[~blur], srgb(C), m); n = (~blur).sum()
     else:
@@ -121,11 +129,11 @@ def main():
             m = G.pbr("hull" + s, (1, 1, 1), .5); nt = m.node_tree; b = nt.nodes["Principled BSDF"]; N, L = nt.nodes.new, nt.links.new
             def im(k, data):
                 t = N("ShaderNodeTexImage"); t.image = bpy.data.images.load(f"{hull}/B17New_{s}_{k}.png", check_existing=True); t.image.colorspace_settings.name = "Non-Color" if data else "sRGB"; return t.outputs[0]
-            v = N("ShaderNodeVertexColor"); v.layer_name = "Col"; x = N("ShaderNodeMix"); x.data_type = "RGBA"; x.blend_type = "MULTIPLY"; x.inputs[0].default_value = 1; L(decals(m, im("Colour", False)) if True else 0, x.inputs[6]); L(v.outputs[0], x.inputs[7]); L(x.outputs[2], b.inputs["Base Color"])
+            v = N("ShaderNodeVertexColor"); v.layer_name = "Col"; x = N("ShaderNodeMix"); x.data_type = "RGBA"; x.blend_type = "MULTIPLY"; x.inputs[0].default_value = 1; L(decals(m, im("Colour", False)) if True else 0, x.inputs[6]); L(v.outputs[0], x.inputs[7]); t = N("ShaderNodeVectorMath"); t.operation = "SCALE"; t.inputs["Scale"].default_value = finish[2]; L(x.outputs[2], t.inputs[0]); L(t.outputs[0], b.inputs["Base Color"])
             f = N("ShaderNodeSeparateColor"); L(im("Finish", True), f.inputs[0]); L(f.outputs[2], b.inputs["Metallic"])
-            r = N("ShaderNodeMath"); r.operation = "MAXIMUM"; r.inputs[1].default_value = .45; L(f.outputs[1], r.inputs[0]); L(r.outputs[0], b.inputs["Roughness"])      # (M_AirHull's SheenFloor and SheenSpec)
+            r = N("ShaderNodeMath"); r.operation = "MAXIMUM"; r.inputs[1].default_value = finish[0]; L(f.outputs[1], r.inputs[0]); L(r.outputs[0], b.inputs["Roughness"])      # (M_AirHull's SheenFloor and SheenSpec)
             c = N("ShaderNodeSeparateColor"); L(im("Normal", True), c.inputs[0]); i = N("ShaderNodeMath"); i.operation = "SUBTRACT"; i.inputs[0].default_value = 1; L(c.outputs[1], i.inputs[1]); d = N("ShaderNodeCombineColor"); L(c.outputs[0], d.inputs[0]); L(i.outputs[0], d.inputs[1]); L(c.outputs[2], d.inputs[2])
-            q = N("ShaderNodeNormalMap"); L(d.outputs[0], q.inputs["Color"]); L(q.outputs[0], b.inputs["Normal"]); b.inputs["Specular IOR Level"].default_value = .25; mats[s] = m
+            q = N("ShaderNodeNormalMap"); L(d.outputs[0], q.inputs["Color"]); L(q.outputs[0], b.inputs["Normal"]); b.inputs["Specular IOR Level"].default_value = finish[1]; mats[s] = m
         for name, (pivot, lv) in read(f"{hull}/B17New.hull").items():
             for k, x in enumerate(lv[int(which)]):
                 if x is not None: obj(name + "AB-"[k], x["P"], x["N"], x["T"], x["C"][:, :3] / 255, (mats["A"], mats["B"], bpy.data.materials["glass"])[k], x["UV"]); n += len(x["T"])

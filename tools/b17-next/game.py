@@ -439,6 +439,15 @@ def write_shape(path, ms, sheets, game):
         if k["place"] == "side": k["at"][0] = -3.42; k["at"][2] = 0.03; k["at"][1] = float(S.hull(np.array([-3.42]), np.array([np.pi / 2]))[0, 1])
         r, q, n = skin.on(k["at"]); k["at"] = [round(float(v), 4) for v in q]; k["facing"] = [round(float(v), 4) for v in n]; print("  mark", k["tag"], k["place"], "moved", round(r, 3), k["at"], k["facing"])
         if k["place"] == "side": k["curve"] = round(k["at"][1] + 0.05, 3)
+    # (Brian, 23 December 2026: "where is the bomber group division symbols on the tail", "i want the individuality of each
+    # bomber to be shown": her group's white square on her fin and her starboard wing, drawn near and far; the one number
+    # every one of her wore gives way to each one's own letters, laid close to by Battle/AirHullOwn.h)
+    marks = [k for k in marks if k["tag"] != "#"]
+    for at, face, radius, place, both in (((-10.40, 0.08, 3.70), (0, 1, 0), 0.56, "fin", True), ((0.74, 11.60, 0.62), (0, 0, 1), 0.86, "wing", False)):
+        r, q, n = skin.on(list(at)); print("  group's square", place, "moved", round(r, 3), q.round(4), n.round(4))
+        k = dict(tag="USA-GROUP", at=[round(float(v), 4) for v in q], radius=radius, facing=[round(float(v), 4) for v in (n if place == "wing" else np.array([0.0, 1.0, 0.0]))], curve=0.0)
+        if both: k["both"] = True
+        k["place"] = place; marks.append(k)
     out["marks"] = marks
     tally = json.loads(json.dumps(D["tally"])); far_off = 0
     for g in ("missions", "kills"):

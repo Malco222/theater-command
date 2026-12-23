@@ -5687,6 +5687,10 @@ TArray<UMaterialInstanceDynamic*> AAirBattle::AirInks() const
 	{
 		Out.Add(HullInks[K].Get());
 	}
+	for (const TObjectPtr<UMaterialInstanceDynamic>& Each : HullTones)
+	{
+		Out.Add(Each.Get());
+	}
 	return Out;
 }
 

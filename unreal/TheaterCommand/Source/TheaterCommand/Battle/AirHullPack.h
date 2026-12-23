@@ -473,7 +473,8 @@ namespace AirHullPack
 	class Layer
 	{
 	public:
-		Layer(const Hull& InHull, const Skin& InSkin, Ink& InInto) : From(InHull), On(InSkin), Into(InInto) {}
+		/** InBend: how far an edge may cut across her curve (less than the paint is lifted off her, or it sinks in). */
+		Layer(const Hull& InHull, const Skin& InSkin, Ink& InInto, double InBend = InkBend) : From(InHull), On(InSkin), Into(InInto), Bend(InBend) {}
 
 		void Lay(const Painted& A, const Painted& B, const Painted& C)
 		{
@@ -510,6 +511,7 @@ namespace AirHullPack
 		const Hull& From;
 		const Skin& On;
 		Ink& Into;
+		const double Bend;
 		std::unordered_map<Key, uint32_t, Mix> Known[2];
 		uint8_t Over = 0;
 		bool bMark = false;
@@ -548,7 +550,7 @@ namespace AirHullPack
 				Mid.Out = (From0.Is.Out + To0.Is.Out).Unit(From0.Is.Out);
 				for (int R = 0; R < 3; ++R) Mid.Rgb[R] = static_cast<uint8_t>((From0.Is.Rgb[R] + To0.Is.Rgb[R] + 1) / 2);
 				M[K] = Spotted(Mid);
-				bCut[K] = Long > InkEdge || (Long > InkLeast && From0.bOn && To0.bOn && M[K].bOn && (M[K].On.At - (From0.On.At + To0.On.At) * 0.5).Size() > InkBend);
+				bCut[K] = Long > InkEdge || (Long > InkLeast && From0.bOn && To0.bOn && M[K].bOn && (M[K].On.At - (From0.On.At + To0.On.At) * 0.5).Size() > Bend);
 				Many += bCut[K] ? 1 : 0;
 			}
 			if (Many == 0 || Deep >= 8)

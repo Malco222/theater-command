@@ -112,7 +112,7 @@ def lin(h):
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
-FRESH, FADED, FABRIC, GRAY, GRAY2, ALU, SOOT, OIL, DIRT = [lin(h) for h in ("3f402a", "5d5b43", "423f2b", "7d8386", "8f9492", "b4b6b6", "17130f", "1d1710", "3a3226")]
+FRESH, FADED, FABRIC, GRAY, GRAY2, ALU, SOOT, OIL, DIRT = [lin(h) for h in ("393a26", "57543b", "3d3a28", "6b7070", "7f8380", "8d8f8c", "14110d", "1a150f", "2f281d")]
 PAL = np.stack([FRESH, FADED, FABRIC, GRAY, GRAY2, ALU, SOOT, OIL, DIRT])
 
 XF = np.array(sorted([7.02, 6.60, 5.66, 4.62, 3.66, 2.48, 1.25, -0.12, -1.30, -2.18, -3.05, -4.50, -6.25, -7.62, -8.95, -10.15, -11.15, -12.28, -13.42]))
@@ -156,29 +156,29 @@ def coat(A, kd, P, col, rgh, info):
             if k == FIN and x < -11.3718 + 0.1325 * (z - 2.9638) and z > 0.97: fab = 1
             # how far the sun has bleached her: her back most, by big soft patches, each panel its own
             up = 0.5 + 0.5 * nz
-            f = 0.30 + 0.34 * up + 0.55 * (fbm(x * 0.55, y * 0.55, z * 0.55, 4) - 0.5) + 0.18 * (fbm(x * 2.6, y * 2.6, z * 2.6, 3) - 0.5)
+            f = 0.20 + 0.34 * up + 0.95 * (fbm(x * 0.55, y * 0.55, z * 0.55, 4) - 0.5) + 0.45 * (fbm(x * 2.6, y * 2.6, z * 2.6, 3) - 0.5)
             if k == HULL:
                 d, i, bay = near(XF, x); g = b / 0.66 + (bay % 3) * 0.33; j = int(np.floor(g))
-                f += 0.30 * (h3(bay, j, 3) - 0.5)
+                f += 0.44 * (h3(bay, j, 3) - 0.5) - 0.55 * (h3(bay, j, 77) < 0.07)      # (a panel mended, in fresh paint)
             elif k == WING:
                 d, i, bay = near(YW, a); d, i, q = near(CW, b); sg = 1 if y > 0 else 0
-                f += 0.26 * (h3(bay, q, 5 + sg) - 0.5)
+                f += 0.38 * (h3(bay, q, 5 + sg) - 0.5) - 0.50 * (h3(bay, q, 79 + sg) < 0.08)
             elif k == TAILP:
                 d, i, bay = near(YT, a); d, i, q = near(CT, b); f += 0.22 * (h3(bay, q, 9) - 0.5)
             elif k == FIN:
                 d, i, bay = near(ZF, z); f += 0.24 * (h3(bay, int(np.floor(x / 0.9)), 13) - 0.5)
             elif k == COWL:
                 f += 0.24 * (h3(int(np.floor((b + 0.5) / 2.094)), int(a / 0.55), 17 + int(y)) - 0.5)
-            f = min(max(f, 0.05), 0.92)
+            f = min(max(f, 0.0), 0.95)
             hue = 0.035 * (fbm(x * 1.3 + 40, y * 1.3, z * 1.3, 3) - 0.5)
-            g2 = min(max(0.35 + 1.1 * (fbm(x * 0.8 + 9, y * 0.8, z * 0.8, 4) - 0.5) + 0.3 * (h3(int(np.floor(x / 1.1)), int(np.floor(y / 1.3)), 31) - 0.5), 0.0), 1.0)
+            g2 = min(max(0.35 + 1.7 * (fbm(x * 0.8 + 9, y * 0.8, z * 0.8, 4) - 0.5) + 0.3 * (h3(int(np.floor(x / 1.1)), int(np.floor(y / 1.3)), 31) - 0.5), 0.0), 1.0)
             for q in range(3):
                 o = P[0, q] * (1 - f) + P[1, q] * f
                 if fab: o = 0.72 * o + 0.28 * P[2, q]
                 o *= 1 + hue * (1 - q)
                 g = P[3, q] * (1 - g2) + P[4, q] * g2
                 col[r, c, q] = o * (1 - grey) + g * grey
-            rgh[r, c] = 0.34 + 0.10 * f + 0.05 * grey + (0.20 if fab else 0.0) + 0.10 * (fbm(x * 3, y * 3, z * 3, 3) - 0.5)
+            rgh[r, c] = 0.76 + 0.08 * f + 0.03 * grey + (0.06 if fab else 0.0) + 0.12 * (fbm(x * 3, y * 3, z * 3, 3) - 0.5)      # (flat paint: olive drab was made to give no shine)
             info[r, c] = 2 if fab else (1 if grey > 0.5 else 0)
 
 
@@ -380,16 +380,18 @@ def work(A, kd, P, col, rgh, met, hgt, info, px, chord, BOX):
                 e = edge * (0.55 + 0.9 * n1)
                 e += 0.10 * np.exp(-seam / 0.010) * (0.4 + edge * 2) + (0.12 * (rv > 0.15)) * (0.3 + edge * 2.5)
                 lvl = e + 0.55 * (n2 - 0.5) + 0.34 * (n3 - 0.5) + 0.20 * (scr - 0.5) + 0.20 * (n1 - 0.5)
-                m = ss(0.335, 0.375, lvl)
-                rub = ss(0.10, 0.34, lvl) * 0.22
+                m = ss(0.300, 0.352, lvl)
+                rub = ss(0.10, 0.34, lvl) * 0.26
             else:
                 rub = 0.0
             # ---- dirt: runs back with the wind from every joint and rivet, and gathers under her
             st = fbm(x * 0.8, sl * 26 + 3, z * 0.5, 4); st2 = fbm(x * 2.2 + 7, sl * 70, y * 0.6, 3)
             dirt = 0.42 * ss(0.50, 0.80, st) + 0.26 * ss(0.52, 0.85, st2)
-            dirt += 0.30 * np.exp(-seam / 0.012) * (0.4 + fbm(x * 6, y * 6, z * 6, 2))
+            dirt += 0.45 * np.exp(-seam / 0.012) * (0.4 + fbm(x * 6, y * 6, z * 6, 2)) + 0.30 * np.exp(-seam / 0.05) * fbm(x * 3, y * 3, z * 3, 3)
+            # (what shows from a hundred metres: broad runs and stains)
+            dirt += 0.50 * ss(0.46, 0.74, fbm(x * 0.32, sl * 6.5 + 11, z * 0.3, 4)) + 0.42 * ss(0.48, 0.72, fbm(x * 0.8 + 5, y * 0.8, z * 0.8, 5))
             if rd < 6: dirt += 0.16 * np.exp(-max(rd - 0.8, 0) * 0.9)
-            if grey: dirt = dirt * 1.05 + 0.08
+            if grey: dirt = dirt * 1.10 + 0.14
             soot, oil = 0.0, 0.0
             if k == WING:
                 for q in range(2):
@@ -397,37 +399,41 @@ def work(A, kd, P, col, rgh, met, hgt, info, px, chord, BOX):
                     if nz < 0:
                         bk = xt - 0.22 - x
                         if bk > 0:
-                            wd = 0.15 + 0.10 * bk
-                            soot += 0.95 * np.exp(-((a - ye - 0.02 * bk) / wd) ** 2) * np.exp(-bk / 3.4) * (0.62 + 0.7 * fbm(x * 0.9, a * 16, 1.0, 3))
+                            wd = 0.21 + 0.12 * bk
+                            soot += 1.15 * np.exp(-((a - ye - 0.02 * bk) / wd) ** 2) * np.exp(-bk / 5.0) * (0.62 + 0.7 * fbm(x * 0.9, a * 16, 1.0, 3))
                     else:
                         bk = 1.9 - x
                         wd = 0.50 - 0.02 * bk
-                        oil += 0.50 * np.exp(-((a - ye) / wd) ** 4) * ss(-0.6, 1.4, bk) * np.exp(-max(bk - 1.2, 0) / 2.4) * ss(0.36, 0.78, fbm(x * 0.7, a * 19, 2.0, 4))
+                        oil += 0.78 * np.exp(-((a - ye) / wd) ** 4) * ss(-0.6, 1.4, bk) * np.exp(-max(bk - 1.2, 0) / 3.2) * ss(0.33, 0.74, fbm(x * 0.7, a * 19, 2.0, 4))
+                        soot += 0.42 * np.exp(-((a - ye) / (wd * 1.2)) ** 2) * ss(-0.4, 1.0, bk) * np.exp(-max(bk - 1.0, 0) / 3.0) * (0.4 + fbm(x * 0.8, a * 9, 6.0, 3))
                 if nz > 0:
                     for q3 in range(len(CAPS)):
                         bk = b * chord[0, min(int(a / 0.02), 799)] - CAPS[q3, 1] * chord[0, min(int(a / 0.02), 799)]
                         if bk > 0: oil += 0.42 * np.exp(-((a - CAPS[q3, 0]) / (0.045 + 0.03 * bk)) ** 2) * np.exp(-bk / 1.1) * (0.4 + fbm(x * 2, a * 30, 5.0, 2))
             elif k == COWL:
-                oil += 0.55 * ss(0.40, 0.75, fbm(a * 1.2, sl * 16, y, 4)) * ss(0.35, 1.3, a) + 0.30 * np.exp(-abs(a - 1.085) / 0.02)
+                oil += 0.80 * ss(0.36, 0.72, fbm(a * 1.2, sl * 16, y, 4)) * ss(0.25, 1.2, a) + 0.40 * np.exp(-abs(a - 1.085) / 0.03)
+                soot += 0.40 * ss(0.95, 1.4, a) * (0.4 + fbm(a * 3, sl * 7, y, 3))
             elif k == NAC:
-                oil += 0.62 * ss(0.36, 0.76, fbm(x * 0.8, sl * 17, y, 4)) * ss(1.4, 3.4, x)
+                oil += 0.85 * ss(0.32, 0.72, fbm(x * 0.8, sl * 17, y, 4)) * ss(1.0, 3.2, x)
                 ang = abs(abs(b) - 2.45)
-                soot += 0.45 * np.exp(-(ang / 0.35) ** 2)
+                soot += 0.62 * np.exp(-(ang / 0.45) ** 2) * (0.55 + 0.7 * fbm(x * 1.2, sl * 8, y, 3))
             elif k == HULL:
                 for q in range(3):     # powder smoke behind the guns
-                    gx0, gz0, gs = ((7.15, 0.22, 0.45), (-5.35, 0.0, 0.40), (-13.9, 0.1, 0.30))[q]
+                    gx0, gz0, gs = ((7.15, 0.22, 0.62), (-5.35, 0.0, 0.62), (-13.9, 0.1, 0.45))[q]
                     bk = gx0 - x
-                    if bk > 0: soot += gs * np.exp(-((z - gz0) / (0.13 + 0.10 * bk)) ** 2) * np.exp(-bk / 0.8) * (0.5 + fbm(x * 2, sl * 20, 0.0, 3))
-                oil += 0.40 * ss(-0.75, -1.05, z) * ss(3.5, 0.5, x) * ss(0.40, 0.75, fbm(x * 0.6, sl * 18, 4.0, 4))
+                    if bk > 0: soot += gs * np.exp(-((z - gz0) / (0.15 + 0.11 * bk)) ** 2) * np.exp(-bk / 1.3) * (0.5 + fbm(x * 2, sl * 20, 0.0, 3))
+                oil += 0.70 * ss(-0.70, -1.05, z) * ss(3.8, 0.8, x) * ss(0.36, 0.72, fbm(x * 0.6, sl * 18, 4.0, 4))
+                # (the inner engines' smoke along her flanks, back from the wing)
+                soot += 0.46 * np.exp(-((z + 0.30) / 0.55) ** 2) * ss(1.2, -1.8, x) * np.exp(-max(-2.0 - x, 0) / 5.5) * (0.25 + 1.1 * fbm(x * 0.5, sl * 5, 8.0, 4))
                 soot += 0.25 * np.exp(-((b) / 0.30) ** 2) * ss(2.7, 2.2, x) * np.exp(-max(2.4 - x, 0) / 0.9)
             elif k == TUR:
                 soot += 0.25 * ss(0.4, 0.8, fbm(x * 4, y * 4, z * 4, 3))
-            dirt = min(dirt, 1.0) * 0.40; soot = min(soot, 0.93); oil = min(oil, 0.75)
-            line = np.exp(-(seam / (ln * 1.15)) ** 2) * min(1.0, 0.0022 / ln) * 0.80
-            grain = 1 + 0.10 * (fbm(x * 45, y * 45, z * 45, 2) - 0.5) + 0.05 * fine
+            dirt = min(dirt, 1.3) * 0.52; soot = min(soot, 0.94); oil = min(oil, 0.80)
+            line = np.exp(-(seam / (ln * 1.35)) ** 2) * min(1.0, 0.0024 / ln) * 0.88
+            grain = 1 + 0.22 * (fbm(x * 45, y * 45, z * 45, 2) - 0.5) + 0.05 * fine
             for q in range(3):
                 v = col[r, c, q] * grain
-                v = v * (1 - rub) + rub * (v * 1.35 + 0.02)
+                v = v * (1 - rub) + rub * (v * 1.35 + 0.012)
                 v = v * (1 - m) + P[5, q] * m * (0.80 + 0.35 * fbm(x * 20, y * 20, z * 20, 2))
                 v = v * (1 - dirt * (1 - 0.4 * m)) + P[8, q] * dirt * (1 - 0.4 * m) * 0.75
                 v = v * (1 - oil) + P[7, q] * oil
@@ -435,12 +441,12 @@ def work(A, kd, P, col, rgh, met, hgt, info, px, chord, BOX):
                 v = v * (1 - line)
                 col[r, c, q] = v
             R = rgh[r, c]
-            R = R * (1 - rub) + 0.30 * rub
-            R = R * (1 - m) + (0.27 + 0.16 * fbm(x * 25, y * 25, z * 25, 2)) * m
-            R = R + 0.20 * dirt + 0.28 * soot - 0.14 * oil * (soot < 0.2) + 0.10 * line
+            R = R * (1 - rub) + 0.62 * rub
+            R = R * (1 - m) + (0.46 + 0.20 * fbm(x * 25, y * 25, z * 25, 2)) * m
+            R = R + 0.10 * dirt + 0.14 * soot - 0.20 * oil * (soot < 0.2) + 0.05 * line
             R += 0.10 * (st - 0.5) + 0.05 * fine
-            rgh[r, c] = min(max(R, 0.16), 0.95)
-            met[r, c] = m * (1 - 0.6 * dirt) * (1 - soot) * (1 - 0.5 * oil)
+            rgh[r, c] = min(max(R, 0.46), 0.96)
+            met[r, c] = 0.55 * m * (1 - 0.6 * dirt) * (1 - soot) * (1 - 0.5 * oil)
             hgt[r, c] = h - 0.00010 * m
 
 
