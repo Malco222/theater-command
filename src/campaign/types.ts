@@ -2152,6 +2152,8 @@ export interface Agent {
    * spyops.ts.) The month the agent last called for rifles for the partisans, while the drop still exposes the agent.
    */
   armed?: number;
+  /** (Escape lines, release 2: escapelines.ts.) The province the agent opened an escape line in: it runs while the agent works there. */
+  line?: number;
 }
 
 /**
@@ -2207,6 +2209,28 @@ export interface PressStory {
   turn: number;
   /** Checked: the month, whether it was near enough, and the words for the report. */
   out?: { turn: number; so: boolean; text: string };
+}
+
+/** (Escape lines, release 2: escapelines.ts.) A bomber crew or a fighter pilot of the player's, shot down and hidden by one of his agents' lines. */
+export interface HiddenMen {
+  id: number;
+  kind: 'crew' | 'pilot';
+  /** The agent whose line it is, its name, the province, the month of the raid and the month they should be home. */
+  agent: number;
+  by: string;
+  reg: number;
+  from: number;
+  due: number;
+  /** The group they flew with, what their bomber was called ('' for none), its row as it fell (bombers.ts), and the raid's target. */
+  fleet: number;
+  unit: string;
+  name: string;
+  row?: BomberRow;
+  over: number;
+  /** The raid's news has named them. */
+  told?: boolean;
+  /** (Double agents.) The enemy had turned their agent: they will not come home. Never shown. */
+  sold?: boolean;
 }
 
 /** (Radio silence, release 2: radiosilence.ts.) An army of the player's off the air: its corps, where it stood at the order, its first month and its last. */
@@ -2473,6 +2497,11 @@ export interface Intel {
    * month it did, in which its attack still pays for it.
    */
   quiet?: { armies: QuietArmy[]; next: number; rest?: Record<number, number>; late?: Record<number, number> };
+  /**
+   * (Escape lines, release 2; escapelines.ts.) The player's airmen hidden behind the enemy's lines, and the crews and
+   * pilots who came home by the lines, and who were taken with them.
+   */
+  escape?: { hidden: HiddenMen[]; next: number; home: [crews: number, pilots: number]; taken: [crews: number, pilots: number] };
 }
 
 export const MEN_PER_DIV = 15000;

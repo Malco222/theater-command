@@ -33,6 +33,7 @@ import { armsOn, armsRisk, holdAgent, holdFoe, opsMonth, swapOn } from './spyops
 import { checkLies, liesMonth, noteFought } from './spyreport';
 import { checkPress, checksMonth } from './spychecks';
 import { silenceMonth } from './radiosilence';
+import { escapeOn, lineBroken, lineRisk, linesMonth } from './escapelines';
 import { staffAgent, staffArmsCan, staffArmsDrop, staffHelp, staffRepost, staffSent, staffSpiesMonth, staffSpiesOn, staffWeighs } from './spystaff';
 import { enemyDummyMonth } from './staffdummy';
 import { staffEyes, staffIdentified, staffKnows, underFog } from './staffknows';
@@ -760,6 +761,8 @@ export function caughtChance(g: Game, a: Agent, m: Mission = a.mission): number 
   if (dropOn(g)) p += dropRisk(g, a);
   // (Secret operations, release 2: a drop of rifles to the partisans brings the agent into the open, this month and next.)
   if (armsOn(g)) p += armsRisk(g, a);
+  // (Escape lines, release 2, escapelines.ts: safe houses are looked for, the more the more men are in them.)
+  if (escapeOn(g)) p += lineRisk(g, a);
   return clamp(p, 0, 0.95);
 }
 
@@ -1723,7 +1726,9 @@ export function intelTick(g: Game, nat: string): void {
       const changed = was === 'orders' ? cancelOrders(g, a) : '';
       // (Brian, 18 November: a great power that catches a spy at its plans may declare war on the country that sent it.)
       const war = isTheft(was) && theftWar(g, a, r.ctrl);
-      const after = `${changed}${war ? ` ${host.name} declares war on ${g.nations[nat].name} over the attempt on its plans.` : resent(g, a, r.ctrl)}`;
+      // (Escape lines, release 2: whoever the agent's line still hides is taken too.)
+      const hid = lineBroken(g, a);
+      const after = `${hid}${changed}${war ? ` ${host.name} declares war on ${g.nations[nat].name} over the attempt on its plans.` : resent(g, a, r.ctrl)}`;
       // (Secret operations, release 2: prisoner swaps. The agent is held by the country that caught it, to be traded home.)
       if (swapOn(g)) holdAgent(g, a, r.ctrl, `Agent ${a.name} is caught at ${r.name} by ${host.adj} counter-intelligence and held prisoner.${after}`);
       else lose(g, a, `Agent ${a.name} is caught at ${r.name} by ${host.adj} counter-intelligence. Nothing more is heard.${after}`, 'caught');
@@ -1753,6 +1758,8 @@ export function intelTick(g: Game, nat: string): void {
   checksMonth(g, nat);
   // (Radio silence, release 2, radiosilence.ts: a quiet army's time runs out, or the enemy finds it. Nothing with its switch off.)
   silenceMonth(g, nat);
+  // (Escape lines, release 2, escapelines.ts: the lines are paid, and the men hidden two months ago are home. Nothing with its switch off and nobody hidden.)
+  linesMonth(g, nat);
   for (const k of Object.keys(g.intel.heat)) if (g.intel.heat[+k] <= g.turn) delete g.intel.heat[+k];
   // (A field wrecked in an earlier month is mended: its mark goes.)
   if (airPiece(g, 'field')) for (const k of Object.keys(g.flags)) if (k.startsWith('wreck:') && (g.flags[k] ?? 0) < g.turn) delete g.flags[k];

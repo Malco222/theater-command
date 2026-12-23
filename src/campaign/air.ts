@@ -53,6 +53,7 @@ import { airPiece, nightGunShare, whyNotField, wrecked } from './airversion';
 import { cityDefences, cityNight, lightsAt, lightsFloor, markNightRaid } from './citydefences';
 import { FIELD, burnedRoom, damageField, fieldKnown, fieldRules, fieldShut, fieldTier, planFieldHit, type FieldBlow, type FieldHit } from './fieldstate';
 import { sightOf } from './intel';
+import { linesReady, pilotsDown } from './escapelines';
 import { raidFogOn, rememberSkies, skiesReckoned, staffLook, staffScouts, staffWeigh, type StaffLook } from './airfog';
 import { reckonSeen, staffEye, underFog } from './staffknows';
 import { characterOf } from './staff';
@@ -3303,6 +3304,9 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
   if (battle?.fell) for (const x of a.att) if (battle.fell[x.f.id]) muster(g, x.f);
   const C = AIR.combat, I = intensity(m);
   const sea = m === 'strike' || m === 'fleet', night = m === 'night';
+  // (Release 2, escapelines.ts, behind its switch) The player runs an escape line: his rosters are made up as the raid
+  // sets out, and the pilots he has lost so far are noted, so that those lost on this raid are known. -1 for none.
+  const lostPilots = !sea && !transit && linesReady(g, nat, a.att.map((x) => x.f)) ? airPool(g, nat).lostPilots : -1;
   // The sea fought over: the one struck, or the one the fleet struck is in.
   const zone = m === 'fleet' ? a.ships[0].zone : target;
   // Where at sea, as the UI director's sea words say it: "in the North Sea", "off the Azores".
@@ -3750,6 +3754,8 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
   if (a.lights) rep.lights = { ...a.lights };
   g.airReports.push(rep);
   storyAir(g, m === 'fleet' ? 'strike' : m === 'harbour' || m === 'town' || m === 'airfield' ? 'bomb' : m, sea ? zone : target, a.att.map((x) => x.f), a.def.map((x) => x.f), { sky, sunk: shipsSunk, attLost: aLost, defLost: dLost, guns, ...(battle?.fell ? { fallen: battle.fell, shot: battle.shot } : {}) });
+  // (Release 2, escapelines.ts, behind its switch) The fighter pilots who came down, and the news of those the line hides.
+  if (lostPilots >= 0) pilotsDown(g, a.att.map((x, i) => ({ f: x.f, lost: att[i].lostFtr })), airPool(g, nat).lostPilots - lostPilots, target);
   // (Release 2, earned names for air groups under the switch 'nicknames', airnicks.ts: the missions completed and the
   // hard fights, read from what the raid has just recorded. Off, nothing is counted or written.)
   if (nicknamesOn(g)) airRaidFlown(g, m, { odds: rep.odds, bombers: a.B, bombed, E: a.E, D: a.D, sky: sky || held }, a.att.map((x, i) => ({ f: x.f, side: att[i] })), a.def.map((x, i) => ({ f: x.f, side: def[i] })), sea ? -1 : target);
