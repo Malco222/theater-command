@@ -18,7 +18,9 @@
 #include "Campaign/FilmCritic.h" // film critic: the development facts (-FilmCritic)
 #include "Campaign/TownStanding.h" // (release 2, tc.Map.TownStanding: the towns' standing tags)
 #include "TheaterCommand.h"
+#include "Async/Async.h" // (AsyncThread)
 #include "HAL/FileManager.h"
+#include "HAL/PlatformProcess.h"
 #include "Components/InputComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -45,6 +47,7 @@
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "Misc/Parse.h"
 #include "Release2Ship.h"
+#include <atomic>
 
 namespace
 {
@@ -6989,18 +6992,28 @@ void ACampaignPlayerController::OpenForces()
 
 namespace
 {
-	/** The voices this computer has, by name: asked of it once. */
-	const TSet<FString>& InstalledVoices()
+	/**
+	 * The voices this computer has, by name: asked of it once, on a thread of its own, and never let go. Null until the
+	 * answer is in. (Asked in the frame that first had something to say, the map stood still for as long as the speaking
+	 * program took to list them: 499 to 556 ms on the Mac, 23 December 2026, some seconds into the first war of every run;
+	 * 365 to 829 in the player's own of November.)
+	 */
+	std::atomic<const TSet<FString>*> VoicesHere{ nullptr };
+
+	void AskVoices()
 	{
-		static TSet<FString> Names;
-		static bool bAsked = false;
-		if (!bAsked)
+		static bool bAsked = false; // (the game thread's own)
+		if (bAsked)
 		{
-			bAsked = true;
-#if PLATFORM_MAC
+			return;
+		}
+		bAsked = true;
+		AsyncThread([]()
+		{
+			TSet<FString>* const Names = new TSet<FString>();
 			FString Listed, Errors;
 			int32 Code = 0;
-			if (FPlatformProcess::ExecProcess(TEXT("/usr/bin/say"), TEXT("-v ?"), &Code, &Listed, &Errors))
+			if (PLATFORM_MAC && FPlatformProcess::ExecProcess(TEXT("/usr/bin/say"), TEXT("-v ?"), &Code, &Listed, &Errors))
 			{
 				TArray<FString> Lines;
 				Listed.ParseIntoArrayLines(Lines);
@@ -7013,20 +7026,24 @@ namespace
 					int32 Space = INDEX_NONE;
 					if (Left.FindLastChar(TEXT(' '), Space))
 					{
-						Names.Add(Left.Left(Space).TrimEnd());
+						Names->Add(Left.Left(Space).TrimEnd());
 					}
 				}
 			}
-#endif
-		}
-		return Names;
+			VoicesHere.store(Names);
+		}, 0, TPri_Lowest);
 	}
 
 	/** True if the computer has this voice. (It lists some by a longer name: "Daniel (English (UK))".) */
 	bool HasVoice(const FString& Name)
 	{
+		const TSet<FString>* const Here = VoicesHere.load();
+		if (!Here)
+		{
+			return false;
+		}
 		const FString Longer = Name + TEXT(" (");
-		for (const FString& Had : InstalledVoices())
+		for (const FString& Had : *Here)
 		{
 			if (Had == Name || Had.StartsWith(Longer))
 			{
@@ -7303,7 +7320,12 @@ void ACampaignPlayerController::Speak(const FString& Words, const FString& Voice
 
 void ACampaignPlayerController::PumpVoice()
 {
-	if (VoiceQueue.Num() == 0 || IsSpeaking())
+	// (The voices are asked for with the first frame, well before the first word; a word that comes sooner waits for them.)
+	if (bNarrator)
+	{
+		AskVoices();
+	}
+	if (VoiceQueue.Num() == 0 || IsSpeaking() || !VoicesHere.load())
 	{
 		return;
 	}
