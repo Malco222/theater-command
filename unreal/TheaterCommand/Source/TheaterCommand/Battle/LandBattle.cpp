@@ -6456,6 +6456,10 @@ int32 ALandBattle::ShadeCopyFor(const LandKit::Model& Model)
 			: Model.Kind == "carrier" ? LandShade::Lorry(LoX, LoY, HiX, HiY)
 			: Model.Kind == "car"	  ? LandShade::Car(LoX, LoY, HiX, HiY)
 									  : LandShade::Tank(LoX, LoY, HiX, HiY);
+		if (ArmourInk.IsValid()) // (the row "armourskin": a worn, darker vehicle with no dark rim round her)
+		{
+			Shape = LandShade::Softer(Shape);
+		}
 		Shape.Seed = GetTypeHash(ModelKey);
 		LandShade::Mesh Laid;
 		LandShade::Make(Shape, Laid);
