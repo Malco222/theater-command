@@ -4262,7 +4262,7 @@ export class Drill {
     if (!F.bars(m.spot[0], m.spot[1])) { m.shore = undefined; return; }
     // (her place in the river moves with her block: she keeps to the bank she was given while that is about as near, and
     // doesn't go from one side of a bridge to the other as the nearest one changes)
-    const to = F.dry(m.spot[0], m.spot[1]), was = m.shore;
+    const to = F.shore(m.spot[0], m.spot[1]), was = m.shore;
     if (!to) return;
     if (was && Math.hypot(was[0] - m.spot[0], was[1] - m.spot[1]) < Math.hypot(to[0] - m.spot[0], to[1] - m.spot[1]) + 15) m.spot = [was[0], was[1]];
     else { m.shore = to; m.spot = [to[0], to[1]]; }
