@@ -4483,6 +4483,117 @@ def build_battle_puffs(name="M_BattlePuffs", soft=False):
     finish(m)
 
 
+# Which two of the sheet's pictures a point of a filmed piece shows (build_sea_fire): the one it is at and the next. The
+# sheet is two of 64 pictures, 8 by 8, one over the other: the flames in its upper half, the smoke in its lower.
+SEA_FIRE_WHERE_HLSL = """
+float2 Own = clamp(Spot, 0.004, 0.996);
+float Frame = Shows.y + 0.01;
+float One = fmod(floor(Frame), 64.0);
+float Two = fmod(One + 1.0, 64.0);
+float Half = Shows.x > 1.5 ? 0.5 : 0.0;
+Next = float2((fmod(Two, 8.0) + Own.x) / 8.0, (floor(Two / 8.0) + Own.y) / 16.0 + Half);
+return float2((fmod(One, 8.0) + Own.x) / 8.0, (floor(One / 8.0) + Own.y) / 16.0 + Half);
+"""
+
+# What a filmed piece looks like there. Flames: the picture's own colour, FlameGain times as bright. Smoke: the picture
+# holds how much light reaches each spot from the right (red), from above (green) and from the left (blue); Light says how
+# much of the piece's light comes from the side (under 0 the left) and from above, the rest reaching all of it alike.
+# Wear.x eats it away from its thin edges in, Wear.y is the fire's glow on its underside. Any other piece: plain.
+SEA_FIRE_LOOK_HLSL = """
+float Part = frac(Shows.y + 0.01);
+float4 Sheet = lerp(float4(OneInk, OneSeen), float4(TwoInk, TwoSeen), Part);
+float3 Ink = pow(max(Paint, 0.0), 2.2) * Brightness;
+float3 Lit = Ink;
+float There = PaintSeen * Opacity;
+if (Shows.x > 1.5)
+{
+	float Aside = Light.x >= 0.0 ? Sheet.r : Sheet.b;
+	float Under = 1.0 - Sheet.g;
+	float Body = saturate((Sheet.a - Wear.x) / (0.3 + 0.6 * Wear.x));
+	Lit = Ink * (1.0 - abs(Light.x) * (1.0 - Aside) - Light.y * Under) + UnderGlow * (Under * Under * Wear.y);
+	There *= Body * Body * (3.0 - 2.0 * Body);
+}
+else if (Shows.x > 0.5)
+{
+	Lit = Ink * pow(max(Sheet.rgb, 0.0), 2.2) * FlameGain;
+	There *= Sheet.a;
+}
+Seen = saturate(There);
+return max(Lit, 0.0) * Tint;
+"""
+
+
+def sea_fire_sheet():
+    """T_SeaFire, the sheet of flames and smoke (Tools/sea_fire/make_sheet.sh paints it; kept beside its makers): brought in
+    under /Game/Campaign/Textures/Sea as plain numbers, BC7, always whole in memory (streamed in, a battle's first fires
+    would be a blur)."""
+    import os
+    folder, name = "/Game/Campaign/Textures/Sea", "T_SeaFire"
+    source = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools", "sea_fire", name + ".png")
+    if not os.path.isfile(source):
+        raise RuntimeError(f"{source} is missing: run Tools/sea_fire/make_sheet.sh")
+    task = unreal.AssetImportTask()
+    for key, value in (("filename", source), ("destination_path", folder), ("destination_name", name), ("automated", True), ("replace_existing", True), ("save", False)):
+        task.set_editor_property(key, value)
+    asset_tools.import_asset_tasks([task])
+    texture = unreal.load_asset(f"{folder}/{name}")
+    if texture is None:
+        raise RuntimeError(f"{folder}/{name} was not imported")
+    texture.set_editor_property("srgb", False)
+    texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+    texture.set_editor_property("never_stream", True)
+    eal.save_asset(texture.get_path_name(), only_if_is_dirty=False)
+    unreal.log(f"Theater Command: wrote {texture.get_path_name()}")
+    return texture
+
+
+def build_sea_fire():
+    """M_SeaFire, the sea battle's fires as moving pictures (release 2, the row "seafire"; the owner, 23 December 2026: "the
+    fire in the water doesnt look real"). M_BattlePuffs, whose every piece it draws the same, and besides it a piece may
+    show a picture: a flame or a billow of smoke out of T_SeaFire. What each piece shows comes with its points
+    (FBattleEffects::SetFilm; TheaterFx::Battle::Films): the first texture coordinate is where the picture lies on it, the
+    second which kind and which picture, the third its light, the fourth its wear."""
+    m = new_material("M_SeaFire")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    F2, F1 = unreal.CustomMaterialOutputType.CMOT_FLOAT2, unreal.CustomMaterialOutputType.CMOT_FLOAT1
+    sheet = sea_fire_sheet()
+    spot, shows, light, wear = (node(m, unreal.MaterialExpressionTextureCoordinate, -1800, 150 * k, coordinate_index=k) for k in range(4))
+    where = custom(m, -1500, 0, "SeaFireWhere", SEA_FIRE_WHERE_HLSL, {"Spot": spot, "Shows": shows}, (("Next", F2),), F2)
+    one = node(m, unreal.MaterialExpressionTextureSample, -1150, -100, texture=sheet, sampler_type=sampler_for(sheet))
+    two = node(m, unreal.MaterialExpressionTextureSample, -1150, 200, texture=sheet, sampler_type=sampler_for(sheet))
+    connect(where, "", one, "UVs")
+    connect(where, "Next", two, "UVs")
+    paint = node(m, unreal.MaterialExpressionVertexColor, -1150, 500)
+    rgb = lambda name, value, y: node_from(m, unreal.MaterialExpressionComponentMask, vector(m, name, value, -1350, y), -1150, y, r=True, g=True, b=True, a=False)
+    look = custom(m, -600, 0, "SeaFireLook", SEA_FIRE_LOOK_HLSL,
+                  {"OneInk": one, "OneSeen": (one, "A"), "TwoInk": two, "TwoSeen": (two, "A"), "Shows": shows, "Light": light, "Wear": wear,
+                   "Paint": paint, "PaintSeen": (paint, "A"), "Brightness": scalar(m, "Brightness", 1.0, -1150, 650), "Opacity": scalar(m, "Opacity", 1.0, -1150, 750),
+                   "FlameGain": scalar(m, "FlameGain", 1.5, -1150, 850), "UnderGlow": rgb("UnderGlow", (0.55, 0.15, 0.022, 1.0), 950),
+                   "Tint": rgb("Tint", (1.0, 1.0, 1.0, 1.0), 1100)}, (("Seen", F1),))
+    to_property(look, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    to_property(look, "Seen", unreal.MaterialProperty.MP_OPACITY)
+    # (marks where its pieces are, as M_BattlePuffs does)
+    m.set_editor_property("allow_translucent_custom_depth_writes", True)
+    m.set_editor_property("opacity_mask_clip_value", 0.1)
+    finish(m)
+
+
+def build_sea_fire_or_tell():
+    """M_SeaFire is the sea battle's alone, and its fires burn as before without it: whatever goes wrong in it is told, and
+    the rest of the content is built as before."""
+    import traceback
+    try:
+        build_sea_fire()
+    except Exception:
+        unreal.log_error("Theater Command: M_SeaFire was not built (the sea battle's fires burn as before):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_SeaFire"):
+                eal.delete_asset(f"{MATERIALS}/M_SeaFire")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_SeaFire could not be removed:\n" + traceback.format_exc())
+
+
 # The fire's spread, after the scene's grade: in the post-process input (the picture as the screen shows it), a pixel
 # the kit marked and the opaque world does not hide has its colour spread from its own grey by Spread when it is fire's
 # (orange to yellow, deep in colour, or bright and a little coloured) or a bluish-green light (bright and coloured: a
@@ -4554,6 +4665,12 @@ if REBUILD == "all" or "M_BattlePuffs" in REBUILD.split(",") or not eal.does_ass
     build_battle_puffs()
 else:
     unreal.log(f"Theater Command: {MATERIALS}/M_BattlePuffs already exists, left alone")
+# (M_SeaFire, the sea battle's fires as moving pictures (FBattleEffects::SetFilm): built when missing, or with
+# TC_REBUILD=M_SeaFire or all, which also brings its sheet in again)
+if REBUILD == "all" or "M_SeaFire" in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/M_SeaFire"):
+    build_sea_fire_or_tell()
+else:
+    unreal.log(f"Theater Command: {MATERIALS}/M_SeaFire already exists, left alone")
 # (M_TallyMark, the air battle's aces' marks: built when missing, or with TC_REBUILD=M_TallyMark or all. Without it no
 # ace's victories are painted)
 if REBUILD == "all" or "M_TallyMark" in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/M_TallyMark"):

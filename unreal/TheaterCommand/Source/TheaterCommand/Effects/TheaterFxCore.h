@@ -376,6 +376,19 @@ namespace TheaterFx
 		// burst behind it, drawn wherever it is within far.draw_beyond_m)
 		uint8_t FarRep = 0;
 		Vec FarAt;
+		// (a piece that shows a moving picture, Battle::SetFilm: Film 1, standing flames; 2, a billow of oil smoke. Its
+		// picture is one of FilmFrames in a sheet, at its birth the FilmFrom'th, going on FilmRate a second. Standing
+		// flames: R1 is half the picture's width, FilmTall its height over that width, FilmLean how far its top is blown
+		// over, metres for each metre of its height; it stands with its foot half its height under From. FilmFlip: seen
+		// in a mirror, so two of them side by side are never the same fire twice. A billow: it lies about the puff's own
+		// middle, turned by Turn, its lumps lit from the sun's own side; FilmGlow is how brightly the fire under it lights
+		// its underside at the fire's seat FilmSeat, a third of that FilmReach metres higher or that much farther off to the side)
+		uint8_t Film = 0;
+		bool FilmFlip = false;
+		double FilmFrom = 0.0, FilmRate = 24.0, FilmTall = 1.0;
+		double FilmGlow = 0.0, FilmReach = 1.0;
+		Vec FilmSeat;
+		Vec FilmLean;
 	};
 
 	class Battle
@@ -716,6 +729,26 @@ namespace TheaterFx
 		double SmokeThinned() const { return ThinShare; }
 		const std::vector<Vec>& Points() const { return Out; }
 		const std::vector<uint8_t>& Colours() const { return OutRgba; } // four a point: red, green, blue, alpha (linear)
+		/** The sea battle's fires as moving pictures (the owner, 23 December 2026: "the fire in the water doesnt look
+		 * real"; burning oil was a row of orange cones). bFlames: burning oil and a burning ship's deck carry standing
+		 * flames from a sheet of FilmFrames pictures of a simulated oil fire, in place of the coloured cones and tongues;
+		 * bSmoke: the oil's black smoke and a burning ship's are billows from a sheet of their own. The caller's material
+		 * must be able to show them (FBattleEffects::SetFilm). Off, as at the start: every fire is laid as before, to the
+		 * byte. */
+		static constexpr int FilmFrames = 64;
+		void SetFilm(bool bFlames, bool bSmoke) { bFilmFlames = bFlames; bFilmSmoke = bSmoke; }
+		bool HasFilm() const { return bFilmFlames || bFilmSmoke; }
+		/** FilmTold numbers a puff of the last Draw, in the order laid. 0: what it shows (0 no picture, 1 flames, 2 smoke).
+		 * 1: which picture of the sheet, 0 to FilmFrames, its part after the point how far on to the next. For smoke, whose
+		 * sheet holds how much light reaches each spot from the right (red), from above (green) and from the left (blue):
+		 * 2, how much of its light comes from one side, over 0 from the right and under 0 from the left; 3, how much from
+		 * above (the rest reaches all of it alike); 4, how far it is eaten away, 0 whole to 1 gone; 5, the fire's glow on
+		 * its underside. Empty without SetFilm. */
+		static constexpr int FilmTold = 6;
+		const std::vector<float>& Films() const { return OutFilm; }
+		/** Where the picture lies on a puff's points, the same for every puff: for point I of PerPuff(), U across from 0 at
+		 * the left, V down from 0 at the top. The outer ring runs round the picture's border from its foot's left corner. */
+		void FilmSpot(int I, double& U, double& V) const;
 		bool Busy(double Now) const;
 
 		struct Lamp
@@ -1295,6 +1328,8 @@ namespace TheaterFx
 			double NextGlow = 0.0; // (a burning thing's warm glow on the ground, fire.glow, by the clock)
 			bool bLandColumn = false; // (a big fire's own column, Kind 3, that stands over a burning vehicle on land: fire.land_column)
 			bool bVent = false; // (a burning thing: a burning opening, Vent: never joined, no column of its own, fire.vent_tongues)
+			std::vector<double> FilmNext; // (its standing flames, FilmFire: when each seat's next is born)
+			std::vector<int> FilmCount; // (and how many it has had)
 		};
 		struct Paint
 		{
@@ -1677,6 +1712,12 @@ namespace TheaterFx
 		Rgb TracerCol, TracerPale, TracerDayCore, FlameCol, FlashCoreCol, GunSmokeCol, CannonHeartCol;
 		std::vector<Vec> Out;
 		std::vector<uint8_t> OutRgba;
+		std::vector<float> OutFilm; // (Films)
+		bool bFilmFlames = false, bFilmSmoke = false;
+		void FilmFire(Source& S, double Now); // (a fire's standing flames up to now: each seat's next as its last burns down)
+		int LayFlames(int Slot, const Bit& B, double Now, const View& Eye); // (a piece of them)
+		void AsBillow(Bit& B, const Source& S) const; // (a puff of a fire's smoke made a billow of the smoke's sheet)
+		int LaySmokeFilm(int Slot, const Bit& B, double Age, const Vec& At, double Rad, const Rgb& Dark, const Rgb& Lit, double Alpha, const View& Eye);
 		struct Order
 		{
 			const Bit* B;
