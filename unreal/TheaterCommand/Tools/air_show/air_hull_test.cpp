@@ -431,7 +431,7 @@ namespace
 
 	/** Her group's white squares, or the triangles in their place, as the game hands them over
 	 * (Campaign/CampaignMiniatures.cpp, the mark USA-GROUP): each in four by four, draped on the battle's shape of her. */
-	size_t Squares(const AirUnitColours::Model& M, Layer& On, bool bTriangle = false)
+	size_t Squares(const AirUnitColours::Model& M, Layer& On, bool bTriangle = false, int Under = 0)
 	{
 		size_t Many = 0;
 		for (const AirUnitColours::MarkPlace& K : M.Marks)
@@ -452,8 +452,8 @@ namespace
 				{
 					for (int B = 0; B < 4; ++B)
 					{
-						On.LayMark(Put(A, B), Put(A + 1, B), Put(A + 1, B + 1), 0);
-						On.LayMark(Put(A, B), Put(A + 1, B + 1), Put(A, B + 1), 0);
+						On.LayMark(Put(A, B), Put(A + 1, B), Put(A + 1, B + 1), Under);
+						On.LayMark(Put(A, B), Put(A + 1, B + 1), Put(A, B + 1), Under);
 						Many += 2;
 					}
 				}
@@ -631,19 +631,19 @@ int main(int Argc, char** Argv)
 	{
 		const int Level = std::clamp(std::atoi(Argv[3]), 0, Levels - 1);
 		Ink I;
+		const int Scheme = std::atoi(Argv[4]), Coat = Scheme >= 0 ? 1 : 0; // (a group's colours lie under every mark: AirHull::Lay)
 		{
 			Layer On(H, S, I, Level == 0 ? InkBend : FarInkBend, Level == 0 ? InkEdge : FarInkEdge);
 			double Given = 0.0;
 			size_t Many = 0;
-			const int Scheme = std::atoi(Argv[4]);
 			if (Scheme >= 0) Earned(M, AirUnitColours::Paint(M, F, false, Pal, LookOf(Scheme)), On, Given, Many);
 			std::vector<Set> Sets;
 			const std::vector<Painted> Stars = StarsGiven(M, Sets);
 			const std::vector<uint8_t> Under = CoatsUnder(Stars);
-			for (size_t K = 0; K < Under.size(); ++K) On.LayMark(Stars[K * 3], Stars[K * 3 + 1], Stars[K * 3 + 2], Under[K]);
-			Squares(M, On, Argc == 9 && AirHullOwn::OnTriangle(Argv[8]));
+			for (size_t K = 0; K < Under.size(); ++K) On.LayMark(Stars[K * 3], Stars[K * 3 + 1], Stars[K * 3 + 2], Coat + Under[K]);
+			Squares(M, On, Argc == 9 && AirHullOwn::OnTriangle(Argv[8]), Coat);
 		}
-		if (Argc >= 8) AirHullOwn::Lay(H, S, AirHullOwn::Of(std::atoi(Argv[6]), std::atoi(Argv[7]), Argc == 9 ? Argv[8] : ""), 0, I, Level == 0 ? 0.0017 : FarInkBend, Level == 0 ? InkEdge : FarInkEdge);
+		if (Argc >= 8) AirHullOwn::Lay(H, S, AirHullOwn::Of(std::atoi(Argv[6]), std::atoi(Argv[7]), Argc == 9 ? Argv[8] : ""), Coat, I, Level == 0 ? 0.0017 : FarInkBend, Level == 0 ? InkEdge : FarInkEdge);
 		std::ofstream Out(Argv[5], std::ios::binary);
 		for (int Kind = 0; Kind < 2; ++Kind)
 		{

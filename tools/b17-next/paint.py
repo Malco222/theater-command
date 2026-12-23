@@ -197,6 +197,7 @@ def work(A, kd, P, col, rgh, met, hgt, info, px, chord, BOX):
             x, y, z, nx, ny, nz, a, b = A[r, c]
             fab = info[r, c] == 2; grey = info[r, c] == 1
             seam = 9.0            # distance to a joint
+            gap = 9.0             # distance to a real opening: a moving surface's edge, a hatch's outline
             rv, rd, rid = 0.0, 99.0, 0  # rivet dome; nearest rivet distance; its number
             h = 0.0
             edge = 0.0            # how much this place is rubbed
@@ -261,7 +262,7 @@ def work(A, kd, P, col, rgh, met, hgt, info, px, chord, BOX):
                         can = (h3(int(np.floor(fx)) + 100 * (y > 0), int(np.floor(g4)), 7 + top) * 1.5 - 1.05) * np.sin(np.pi * (fx - np.floor(fx))) * np.sin(np.pi * (g4 - np.floor(g4)))
                 # the gap ahead of the moving surfaces
                 if (1.58 < a < 14.76) if w else (0.58 < a < 6.24):
-                    seam = min(seam, max(abs(b - hin) * ch - 0.004, 0.0))
+                    gap = max(abs(b - hin) * ch - 0.004, 0.0); seam = min(seam, gap)
                     if b > hin - 0.002:
                         if w: seam = min(seam, max(min(abs(a - 8.48), min(abs(a - 1.62), abs(a - 14.72))) - 0.005, 0.0))
                         else: seam = min(seam, max(min(abs(a - 0.62), abs(a - 6.2)) - 0.004, 0.0))
@@ -361,7 +362,7 @@ def work(A, kd, P, col, rgh, met, hgt, info, px, chord, BOX):
                     if e < -0.004 and BOX[q, 7] > 0:         # a plain plate: nothing of the skin's joints runs through it
                         seam = 9.0
                         if e < -0.03: rv = 0.0; rd = 99.0
-                    seam = min(seam, abs(e))
+                    seam = min(seam, abs(e)); gap = min(gap, abs(e))
                     if -0.03 < e < 0:
                         v, q2, m = rivet(e + 0.014, x + b, 0.036, rr); rv = max(rv, v)
                     edge += 0.10 * np.exp(-abs(e) / 0.02)
@@ -387,7 +388,11 @@ def work(A, kd, P, col, rgh, met, hgt, info, px, chord, BOX):
             # ---- dirt: runs back with the wind from every joint and rivet, and gathers under her
             st = fbm(x * 0.8, sl * 26 + 3, z * 0.5, 4); st2 = fbm(x * 2.2 + 7, sl * 70, y * 0.6, 3)
             dirt = 0.42 * ss(0.50, 0.80, st) + 0.26 * ss(0.52, 0.85, st2)
-            dirt += 0.45 * np.exp(-seam / 0.012) * (0.4 + fbm(x * 6, y * 6, z * 6, 2)) + 0.30 * np.exp(-seam / 0.05) * fbm(x * 3, y * 3, z * 3, 3)
+            # (on her pale underside a dark joint round every sheet reads as a drawn grid: there only an opening keeps its full
+            # line, and a lap between two sheets shows in places and fades in others)
+            faint = 1.0
+            if grey: faint = max(0.14 + 0.56 * ss(0.44, 0.74, fbm(x * 0.9 + 4, y * 0.9, z * 0.9 + 2, 4)), np.exp(-gap / 0.010))
+            dirt += (0.45 * np.exp(-seam / 0.012) * (0.4 + fbm(x * 6, y * 6, z * 6, 2)) + 0.30 * np.exp(-seam / 0.05) * fbm(x * 3, y * 3, z * 3, 3)) * faint
             # (what shows from a hundred metres: broad runs and stains)
             dirt += 0.50 * ss(0.46, 0.74, fbm(x * 0.32, sl * 6.5 + 11, z * 0.3, 4)) + 0.42 * ss(0.48, 0.72, fbm(x * 0.8 + 5, y * 0.8, z * 0.8, 5))
             if rd < 6: dirt += 0.16 * np.exp(-max(rd - 0.8, 0) * 0.9)
@@ -429,7 +434,7 @@ def work(A, kd, P, col, rgh, met, hgt, info, px, chord, BOX):
             elif k == TUR:
                 soot += 0.25 * ss(0.4, 0.8, fbm(x * 4, y * 4, z * 4, 3))
             dirt = min(dirt, 1.3) * 0.52; soot = min(soot, 0.94); oil = min(oil, 0.80)
-            line = np.exp(-(seam / (ln * 1.35)) ** 2) * min(1.0, 0.0024 / ln) * 0.88
+            line = np.exp(-(seam / (ln * 1.35)) ** 2) * min(1.0, 0.0024 / ln) * 0.88 * faint
             grain = 1 + 0.22 * (fbm(x * 45, y * 45, z * 45, 2) - 0.5) + 0.05 * fine
             for q in range(3):
                 v = col[r, c, q] * grain
