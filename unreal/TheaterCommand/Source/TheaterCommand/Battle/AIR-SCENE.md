@@ -3410,3 +3410,64 @@ with what they send (nothing of it is in any recording today, so every golden st
    chase-view, strike-marks, dead-engine and ace stills pick their own aircraft as before. `RideTypeOnly` in
    `AirBattle.cpp` and its one call where a ride is chosen: Unreal-only, not built in the cloud. Asked for by the Mac
    update, 23 December, to see the finer Dauntless's gunner and her stars close up (items 117 and 118).
+124. **Aircraft that look flown** (release 2, 23 December 2026, small hours; the Battle rules card's new row
+   `flyPlaneGrit`, shipped OFF in `Release2Ship.cpp` until Brian's yes and the Mac's eye; -TheaterAirPlaneGrit on for
+   a run, -TheaterAirNoPlaneGrit off; `Battle/AirGrit.h/.cpp`, plain C++. Number 123 is the brand-new B-17's torn
+   wings, on its own branch). Brian, 23 December: "i want it to ne gritty and realistic", "remember i want it to be
+   gritty and dark not pristine unless they are hit". On his Mac the evening before the new B-17 flew dark and
+   streaked and the silver P-51 beside her chalk white and clean.
+   What was there: every other aircraft is painted from her file a point at a time by the miniatures
+   (`FMiniatureMesh::Sculpted`): a paint's flat colour, the file's `soot` toward its twelfth paint (0.72 at most),
+   then the row `flyPlaneShade`'s baked shade. The files' soot is a true map of where the stains lay (back from the
+   exhausts, under the belly, behind the guns, along the hinge lines) but faint: on about one coat point in twelve,
+   0.02 to 0.05 of the way to soot on the average over those (the old plain He 111, Lancaster, Stuka and Sturmovik
+   0.04 to 0.18). The silver Mustang's skin is E0E3E5. Nothing else dirtied an aircraft.
+   What is laid, with the row on, three numbers a point (`AirGrit::Mark`), worked out from the file's own lists
+   (points, facings, paints, soot, wear, shade) once a shape and laid on the point's finished paint after its soot
+   and before its shade:
+   - the stains: the file's own soot brought up (2 of 100 becomes 0.07 to 0.23 of the way to soot; 0.16 to 0.26 on
+     the average over a file's sooted points, the old plain files' 0.22 to 0.42), in streaks 1.4 m by 0.16 m fore
+     and aft; a rivet or a seam takes the stain of the skin it lies on, a fitting most of it;
+   - the film: grime (sRGB 62, 54, 44) in streaks 1.8 m by 0.24 m fore and aft, 0.12 to 0.63 of the way to it and
+     0.35 on the average; a third more on what faces the ground, more in corners by the file's baked shade and where
+     the file says crews have worn the paint; dirt in the seams (0.30) and round the rivets (0.12);
+   - the tone: 6% of her light lost everywhere and up to 22% more panel by panel (bricks 0.75 m by 0.60 m).
+   A day finish keeps 0.42 to 0.56 of her coat's light on the average (a night bomber's black, darker than the
+   grime, 0.74 to 0.90), no point under a twelfth, her far shape within 0.08 of her near one. Never touched: glass,
+   the men, lamps, tyres, blades and blur, engines seen through the cowling, torn metal, the cockpit's inside.
+   Her markings (every point laid past the file's own) take the dirt of the coat's nearest point under them, the
+   file's own soot with it (`AirGrit::Under`, within 0.3 m, on a far shape's sparse wing within 0.9 m), and are
+   dulled a little more (`Dull`), so none reads as a sticker. Dirt is matt: the share of her shine a point keeps
+   (`ShineKept`; about half on the average) goes with the model (`FMiniatureMesh::GritShine`) and `SheenOnto` makes
+   the finer B-17's and the silver Mustang's sheen that much shallower, so the Mustang comes out dull, streaked
+   metal, not flat grey. Earned colours are dirtied as the paint they cover (`AirUnitColours::Paint`'s `Grit`).
+   Nothing is random from run to run and nothing depends on who flies her: two of a type carry the same dirt. No
+   model file is changed; colours only, worked out once a shape, nothing each frame. Off: nothing of it runs and
+   every point, key and shape is as before, to the byte. The new B-17 (item 120) is not painted by the miniatures
+   and is not touched.
+   For the Mac's eye, development only: `-TheaterAirPlaneGritLook=soot,film,lines,tone,marks`, each 0 to 2 and
+   optional ("1,0.6" lays the film at six tenths), a shape key for each (`|grit<n>`).
+   Unreal-only edits, not built in the cloud: `Campaign/CampaignMiniatures.h/.cpp` (`bPlaneGrit`, `PlaneGritBy`,
+   `GritShine`; `FRaw::GritRoles` read from the file's `paint_names`; the key's `|grit` term; the marks laid in
+   `Sculpted`'s aircraft branch, the markings after them; `Stamp` carries the shine), `AirBattleState.h`
+   (`PlaneGritOn`, `PlaneGritLaw`), `AirBattle.cpp` (`AirRowsRead` reads the row and the word; `ShapeFor`'s key and
+   the miniatures' statics set and put back; `SheenOnto`'s last argument and its four calls),
+   `AirBattleUnitColours.cpp` (the marks given to `Paint`), `LandLive.cpp` (the row), `Release2Ship.cpp` (its line).
+   Any cloud build line that names `AirUnitColours.cpp` now needs `AirGrit.cpp` beside it (run.sh's seven have it).
+   Known and left: the nose art and the tally are meshes of their own and stay clean; the panels of tone are the
+   dirt's own bricks, not the model's panel lines; the six old plain files (B17, Bomber, He111, Lancaster, Stuka,
+   Sturmovik) name no paints and are read by the plain build's eighteen; a streak can be no finer than the skin's
+   own points (a wing's lie about 13 cm apart); a black earned colour comes out a little lighter under grime, as
+   dust on black does; only the air battle sets the flag, so aircraft on the campaign map, in the parade and on the
+   sea battle's decks are painted clean as before.
+   Tests: air_grit_test, 51 checks over all 41 aircraft files, near and far, built with clang++ too (every paint
+   name placed; strengths of nought paint every point as today to the byte; marks the same run to run, in bounds,
+   never on glass, men or blades; a faint stain brought up in streaks, a rivet in a streak stained with its skin; the
+   film thicker underneath, in corners and seams, 6.7 times as uneven across as along; panels of one tone, up to a
+   fifth apart; every coat darker, none black, far as near; markings with the skin's dirt; earned colours dirtied
+   point for point; the Unreal side's lines from their source; `--table` prints each file's figures, `--dump` and
+   `--under` feed the test pictures). Pictures of all 41 clean and dirtied, markings painted:
+   /mnt/project-files/air-fix-1211/p16-grit/. Look for on the Mac, over Bremen from the squadron camera and close:
+   the silver Mustang and a Fw 190 beside the new B-17 (do they belong to the same war), the stains running back
+   from the exhausts, the star no cleaner than the skin round it, no glint off a stained panel; then the same at
+   `-TheaterAirPlaneGritLook=1,0.6` and `1,1.4` to choose the film's weight; frame times as before.

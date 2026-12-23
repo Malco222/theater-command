@@ -244,7 +244,7 @@ fi
 # aircraft model's spinner, nose band and tail found and coloured at every step, and a hand-made raid's board read
 # (unit_colours_raid.json: place.corpsMarks and its groups' corps).
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
-  "$HERE/air_unit_colours_test.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  "$HERE/air_unit_colours_test.cpp" "$SRC/Battle/AirGrit.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_unit_colours_test"
 "$OUT/air_unit_colours_test" "$ROOT/Content/Data/Air/unit-colours.json" "$ROOT/Content/Models" "$HERE/unit_colours_raid.json" || STATUS=1
 # The clouds turned on the graphics chip (Battle/AirSky's Chip and Battle/AirSkyChip.inl, the text the chip runs):
@@ -266,7 +266,7 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
 # her everywhere (her file, her engines, her panel, her lines' colours, each airscrew on its own engine), and the B-17
 # raid flown through the show with her engines.
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
-  "$HERE/air_b17_fine_test.cpp" "$SRC/Battle/AirNoseArt.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  "$HERE/air_b17_fine_test.cpp" "$SRC/Battle/AirNoseArt.cpp" "$SRC/Battle/AirGrit.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_b17_fine_test"
 "$OUT/air_b17_fine_test" "$ROOT/Content/Models" "$ROOT/Content/Data/NoseArt" "$SRC" || STATUS=1
 # The bomb run (Battle/AirShow's Bays and DropOnLead; the rules card's "Bomb bay doors shut once the bay is clear",
@@ -435,7 +435,7 @@ AIR_SHOW_PILOTS=1 "$OUT/air_show_test" "$ROOT/Content/Data/AirBattles/bremen-b17
 # marks laid on its skin, and the game's side read from its source. AIR_LOOKS_PICTURES=1 for the before and after sheets
 # in $OUT/looks (Tools/air_show/air_looks_pictures.py, a painting from Content/Data/NoseArt/art-001.png; needs PIL).
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
-  "$HERE/air_looks_test.cpp" "$SRC/Battle/AirLooks.cpp" "$SRC/Battle/AirNoseArt.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  "$HERE/air_looks_test.cpp" "$SRC/Battle/AirLooks.cpp" "$SRC/Battle/AirNoseArt.cpp" "$SRC/Battle/AirGrit.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_looks_test"
 if [ "${AIR_LOOKS_PICTURES:-}" = "1" ]; then
   mkdir -p "$OUT/looks"
@@ -578,7 +578,7 @@ done
 # Battle/AirLooks.h). air_plane_shade_test: every aircraft file's baked shade (Tools/plane_shade.py, Blender's ray caster)
 # whole and where it belongs, as the earned colours read it, and the game's side from its source. ----
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
-  "$HERE/air_plane_shade_test.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  "$HERE/air_plane_shade_test.cpp" "$SRC/Battle/AirGrit.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_plane_shade_test"
 "$OUT/air_plane_shade_test" "$SRC" "$ROOT/Content" || STATUS=1
 # ---- The finer bombers and attack aircraft (release 2 pass 3, 15 December 2026, AIR-SCENE.md item 100; the Battle rules
@@ -587,7 +587,7 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
 # engines on the finer files' sockets, their airscrews, lines and triangles, and the game's side from its source. Since
 # 22 December the Lancaster is the fifth, and the three carrier aircraft the sixth to the eighth. ----
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
-  "$HERE/air_planes_fine_test.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  "$HERE/air_planes_fine_test.cpp" "$SRC/Battle/AirGrit.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_planes_fine_test"
 "$OUT/air_planes_fine_test" "$ROOT/Content/Models" "$SRC" || STATUS=1
 # ---- The aircraft's own finish and the sky's light on them (release 2 pass 3, 15 December 2026; AIR-SCENE.md items 101
@@ -597,7 +597,7 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
 # air_metal_material.py: M_AirPaint's own nodes run on plain numbers against the law, case for case. Built with clang++
 # too where it is (the Mac's compiler, -Wshadow -Werror). ----
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
-  "$HERE/air_metal_test.cpp" "$SRC/Battle/AirSheen.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" \
+  "$HERE/air_metal_test.cpp" "$SRC/Battle/AirSheen.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirGrit.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" \
   -o "$OUT/air_metal_test"
 "$OUT/air_metal_test" "$ROOT/Content" "$SRC" "$ROOT/Tools/build_content.py" || STATUS=1
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
@@ -606,7 +606,7 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
 python3 -I -B "$HERE/air_metal_material.py" "$ROOT/Tools/build_content.py" "$OUT/air_metal_grid.txt" || STATUS=1
 if command -v clang++ > /dev/null 2>&1; then
   clang++ ${AIR_SHOW_FLAGS:-} -std=c++20 -O1 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
-    "$HERE/air_metal_test.cpp" "$SRC/Battle/AirSheen.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" \
+    "$HERE/air_metal_test.cpp" "$SRC/Battle/AirSheen.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirGrit.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" \
     -o "$OUT/air_metal_test_clang" && echo "pass: air_metal_test and Battle/AirSheen build with clang++ -Wshadow -Werror" || { echo "FAIL: air_metal_test with clang++"; STATUS=1; }
 fi
 # ---- Ships throw up a wall of anti-aircraft fire (release 2, 15 December 2026; Brian: "when the torpedo or dive bombers
@@ -848,6 +848,27 @@ for F in "$@"; do
   else
     echo "FAIL: with flyEngineOut and every row as shipped on, the show over $(basename "$F") ($OUT/engine-out/$(basename "$F" .json).txt):"
     grep "FAIL" "$OUT/engine-out/$(basename "$F" .json).txt" || true
+    STATUS=1
+  fi
+done
+# ---- "Aircraft that look flown" (the Battle rules card's flyPlaneGrit, Battle/AirGrit, release 2, 23 December 2026;
+# AIR-SCENE.md item 124; Brian: "remember i want it to be gritty and dark not pristine unless they are hit").
+# air_grit_test, over every aircraft file in Content/Models, near and far: every paint name placed; strengths of nought
+# and the row off paint every point as today, to the byte; the marks the same from run to run, within their bounds, never
+# on glass, men or blades; a faint stain brought up in streaks and a rivet in a streak stained with its skin; the film
+# thicker underneath, in corners and seams, in streaks fore and aft; panels apart in tone; every coat darker by about
+# half, none black, far as near; her markings with the dirt of the skin under them; earned colours dirtied the same; the
+# game's side from its source. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_grit_test.cpp" "$SRC/Battle/AirGrit.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_grit_test"; then echo "FAIL: air_grit_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_grit_test" "$SRC" "$ROOT/Content" > "$OUT/air_grit_test.txt"; then
+    echo "pass: with flyPlaneGrit on every aircraft looks flown, and off she is painted as before ($C)"
+  else
+    echo "FAIL: aircraft that look flown ($C; $OUT/air_grit_test.txt):"
+    grep "FAIL" "$OUT/air_grit_test.txt" || true
     STATUS=1
   fi
 done

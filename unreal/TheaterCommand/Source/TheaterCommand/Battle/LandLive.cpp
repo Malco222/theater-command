@@ -312,6 +312,15 @@ namespace
 		// it on for a run, -TheaterAirNoEngineOut off. The air battle reads it once as a battle opens; its key begins "fly"
 		// so it is never sent to the land rules.)
 		{ TEXT("flyEngineOut"), TEXT("An engine dies where you can see it"), TEXT("In the battle in the air, when a bomber loses an engine her wing drops toward it and her pilot fights it level, she loses way at once and slides back a length before she drifts on behind her formation, and the dead engine's propeller winds down to a stop. Who is hit and when is still the battle's. Off: she drifts back slowly and the propeller stops in an instant."), TEXT("TheaterAirNoEngineOut"), false, TEXT("TheaterAirEngineOut") },
+		// (Aircraft that look flown, release 2, 23 December 2026, AIR-SCENE.md item 124: Brian, "remember i want it to be gritty
+		// and dark not pristine unless they are hit". On his Mac the new B-17 flew dark and streaked and the silver P-51
+		// beside her chalk white: every other aircraft's stains lie in her file at a fiftieth of where they show. Battle/
+		// AirGrit.h works the dirt out from each file's own lists and the miniatures lay it on her paint; no model file is
+		// changed and nothing costs a frame (colours only, worked out once a shape). Looks only. Off here and in
+		// Release2Ship.cpp until Brian's yes and the Mac's eye; -TheaterAirPlaneGrit turns it on for a run, -TheaterAirNoPlaneGrit off; the development word
+		// -TheaterAirPlaneGritLook=soot,film,lines,tone,marks sets how strongly each part is laid. The air battle reads it
+		// once as a battle opens; its key begins "fly" so it is never sent to the land rules.)
+		{ TEXT("flyPlaneGrit"), TEXT("Aircraft that look flown"), TEXT("In the battle in the air, every aircraft carries the dirt of a season's flying: exhaust and gun smoke streaked back along her skin, oil under her belly, grime in her seams, her panels a little apart in tone, and her markings dirtied with her. Off: every aircraft in clean paint, as new from the works."), TEXT("TheaterAirNoPlaneGrit"), false, TEXT("TheaterAirPlaneGrit") },
 		// (Guns and turrets follow their fire, release 2, pass 4 of 22 December 2026, AIR-SCENE.md item 115: the turrets and hand
 		// guns drawn never moved, so a top turret fired aft with its barrels ahead. Looks only. Off here and in Release2Ship.cpp
 		// until its Mac pictures; -TheaterAirGunsTurn turns it on for a run, -TheaterAirNoGunsTurn off; it needs flyGunTrue. The
