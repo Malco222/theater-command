@@ -14,6 +14,7 @@
 import data from '../../data/campaign/breakup.json';
 import { removeCorps } from './game';
 import { divisionsOf } from './armies';
+import { silenceSplit } from './radiosilence';
 import { MEN_PER_DIV, type Corps, type Game } from './types';
 
 export const BREAKUP = data as unknown as { detached: string };
@@ -96,6 +97,8 @@ export function breakUp(g: Game, c: Corps, slots: number[]): Corps | null {
   p.part = c.part ?? c.id;
   p.whole = whole;
   c.whole = whole;
+  // (Release 2, radiosilence.ts, behind its switch) A part of a quiet corps is as quiet as the corps was.
+  if (g.intel?.quiet) silenceSplit(g, c, p);
   // It stands next to the corps it came from, in the province's order.
   const r = g.regions[c.reg];
   r.units.splice(r.units.indexOf(c) + 1, 0, p);

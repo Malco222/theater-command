@@ -36,6 +36,7 @@ import { divisionsOf, growCorps, numberCorps, numbersUnderFlag } from './armies'
 import { DRAWN, corpsInContact, countingFor, formsAny, heldAlready, heldLine, joinNames, joinsAlone, keepCounted, layOnce, namesNow, ownShare, rowOver } from './drawn';
 import { INTEL, corpsKnown, identify, intelAttack, intelTick, seeCuts } from './intel';
 import { WARY_LINE, prisonersTalk, waryMul } from './spychecks';
+import { SILENCE, silenceBroken, silenceLines, silenceMul, silenceProbed, surpriseOf } from './radiosilence';
 import { plansOnCapture } from './plans';
 import { armyOf, jointHold, jointMonth } from './joint';
 import { SeaPicture, canPass, closedLine, coastReport, fleetsOnFall, navalUpkeep, openSeas, openingStations, opensAt, roadsHome, sailFirst, sameSeaState, seaOpenAt, seaSide, seaStarts, setupNavy, shipCorps, type SeaState } from './navy';
@@ -2033,6 +2034,10 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   let habA = 1, habD = 1;
   // (Release 2, spychecks.ts, behind its switch) A night patrol of the player's has put the enemy here on his guard.
   let wary = 1;
+  // (Release 2, radiosilence.ts, behind its switch) True where a corps of the player's attacks out of radio silence, and
+  // whether the enemy has lost track of that army.
+  let hushA = false;
+  const unseen = wide && g.intel?.quiet && !town ? surpriseOf(g, attackers, defenders) : null;
   const grpA: Corps[] = [], grpD: Corps[] = [];
   // What one division of an arm is worth in this attack, on this ground, beside these arms, as the loop below reckons
   // it: a battle group's lent division is weighed by it against the corps' own (unitcards.ts lentShare).
@@ -2095,6 +2100,9 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     if (c.habit) { const old = habitMul(g, c); if (old !== 1) { p *= old; habA = Math.min(habA, old); } }
     // (Release 2, spychecks.ts 'Night patrols', behind its switch) The enemy is on his guard after the player's patrol.
     if (wide) { const up = waryMul(g, c.nat, target); if (up !== 1) { p *= up; wary = up; } }
+    // (Release 2, radiosilence.ts, behind its switch) The player's corps' first attack out of radio silence.
+    if (g.intel?.quiet) { const still = silenceMul(g, c); if (still !== 1) { p *= still; hushA = true; } }
+    if (unseen === 'yes' && !sneakOn(g, c.nat, target.ctrl)) p *= SILENCE.surprise;
     // Tanks without fuel and troops without shells: a nation whose depots are empty fights weaker (the grand campaign).
     if (wide) { const short = shortAttack(g, c); if (short !== 1) { p *= short; shortA = Math.min(shortA, short); } }
     // An agent at work in the province has mapped its defences for the attackers (the grand campaign).
@@ -2536,6 +2544,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     });
   }
   if (wary < 1) lines.push(WARY_LINE());
+  if (hushA) lines.push(...silenceLines(g, attackers, sneaked && unseen === 'yes' ? null : unseen));
   if (grpA.length || grpD.length) {
     const a = groupNamesOf(g, grpA), d = groupNamesOf(g, grpD);
     lines.push({
@@ -3275,6 +3284,8 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
   // Whoever fights an army learns what it is made of: each side has identified the other's corps.
   identify(g, defenders, attNat);
   for (const nat of new Set(defenders.map((c) => c.nat))) identify(g, attackers, nat);
+  // (Release 2, radiosilence.ts, behind its switch) And a quiet corps that has fought is on the air again.
+  if (g.intel?.quiet) silenceBroken(g, attackers, defenders);
 
   // (Who carried the ground is the throw's; how far, today's run's. Off, they are one and the same.)
   const level: VictoryLevel = win ? (RL >= 3 ? 'Heroic victory' : RL >= 2 ? 'Decisive victory' : attLost > defLost ? 'Pyrrhic victory' : 'Close victory') : RL >= 0.8 ? 'Close defeat' : 'Decisive defeat';
@@ -3613,6 +3624,7 @@ export function probeLine(g: Game, c: Corps, target: Region): ProbeReport | null
   // Whoever is felt out is known, and so is the corps that came to feel.
   identify(g, defenders, nat);
   for (const d of new Set(defenders.map((x) => x.nat))) identify(g, [c], d);
+  if (g.intel?.quiet) silenceProbed(g, [c, ...defenders]);
   g.flags[`probed:${target.id}`] = g.turn;
   const rep: ProbeReport = { turn: g.turn, region: target.id, nat, corps: c.id, name: c.name, lost, found: defenders.map((d) => d.name), fresh, wear, works: Math.round(left * 10) / 10 };
   const months = (m: number): string => (m === 1 ? 'a month' : `${m} months`);

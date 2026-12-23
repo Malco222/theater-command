@@ -32,6 +32,7 @@ import { fieldOrder } from './air';
 import { armsOn, armsRisk, holdAgent, holdFoe, opsMonth, swapOn } from './spyops';
 import { checkLies, liesMonth, noteFought } from './spyreport';
 import { checkPress, checksMonth } from './spychecks';
+import { silenceMonth } from './radiosilence';
 import { staffAgent, staffArmsCan, staffArmsDrop, staffHelp, staffRepost, staffSent, staffSpiesMonth, staffSpiesOn, staffWeighs } from './spystaff';
 import { enemyDummyMonth } from './staffdummy';
 import { staffEyes, staffIdentified, staffKnows } from './staffknows';
@@ -1707,6 +1708,8 @@ export function intelTick(g: Game, nat: string): void {
   enemyDummyMonth(g, nat);
   // (Three ways to check a report, release 2, spychecks.ts: the patrols come back, the neutral papers print. Nothing with their switches off.)
   checksMonth(g, nat);
+  // (Radio silence, release 2, radiosilence.ts: a quiet army's time runs out, or the enemy finds it. Nothing with its switch off.)
+  silenceMonth(g, nat);
   for (const k of Object.keys(g.intel.heat)) if (g.intel.heat[+k] <= g.turn) delete g.intel.heat[+k];
   // (A field wrecked in an earlier month is mended: its mark goes.)
   if (airPiece(g, 'field')) for (const k of Object.keys(g.flags)) if (k.startsWith('wreck:') && (g.flags[k] ?? 0) < g.turn) delete g.flags[k];

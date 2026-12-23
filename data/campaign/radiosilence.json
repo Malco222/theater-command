@@ -1,0 +1,19 @@
+{
+  "_about": "Radio silence (release 2; pitched to Brian on 23 December 2026, his 'keep going' of 03:45Z the same day). The player orders an army to go quiet: its radios are off the air and its orders go by dispatch rider. The grand campaign only, and only ever for the player: no computer country has it. It needs 'The enemy under your fog' (stafffog.json): without it every staff reads the true map and there is nothing to hide from. The switch is g.flags['quiet'], set by the release 2 ship list and turned off or on in Options in any month. Off, no figure here is read, no die is thrown and every war plays out as before. The rules are in src/campaign/radiosilence.ts.",
+  "months": 3,
+  "_months": "How many of the player's months an army can stay quiet, the month of the order counted.",
+  "most": 2,
+  "_most": "How many armies can be quiet at the same time.",
+  "rest": 2,
+  "_rest": "How many months a corps must be back on the air before it can go quiet again: its signallers have to catch up.",
+  "found": 0.1,
+  "watched": 0.45,
+  "_found": "The chance each month that the enemy's listeners notice that an army has fallen silent and look for it, and the chance where one of his agents watches that ground or the province beside it. Found, the army is back on the air at once.",
+  "mul": 0.9,
+  "_mul": "What a corps' attack is worth in its first battle out of radio silence: its orders came by dispatch rider and its guns and aircraft are out of touch. Also in the month the silence ends by the player's own order or runs out, so that it cannot be ended for nothing. Never in defence, and not where the enemy found it.",
+  "surprise": 1.2,
+  "share": 0.5,
+  "_surprise": "What the first battle of a quiet army is worth in attack beside that price: the enemy did not see it coming. It counts for the whole attack where at least 'share' of its strength has been quiet since an earlier month and nobody it falls on has identified those corps this month; not in the storm of a town, and not on top of the surprise of a war declared that month (relations.json 'sneak'). Measured on 23 December 2026 over 26 front provinces in four wars: the enemy sent fewer troops against a quiet army in one case in four and as many as before in the others, so without this the player would mostly have paid the price for nothing.",
+  "swell": 1.5,
+  "_swell": "The most a computer staff's own odds against a province are raised by the quiet corps it has lost track of there: it takes the outposts for all there is, but no staff believes in a front with nobody behind it."
+}
