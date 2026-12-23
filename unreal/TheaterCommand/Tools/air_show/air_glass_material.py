@@ -31,6 +31,8 @@ def ev(n, ctx, memo):
         return n.consts[p]
     if n.kind == "MaterialExpressionVertexColor":
         r = ctx["colour"]
+    elif n.kind == "MaterialExpressionPixelDepth":
+        r = ctx["depth"]  # (the engine's units, a hundredth of a metre)
     elif n.kind == "MaterialExpressionPower":
         power = n.props["const_exponent"]
         r = metal.op(lambda a, b: a ** b, pin("Base"), power)
@@ -123,25 +125,29 @@ def main(argv):
     seen = set()
     for s, _ in out.values():
         walk(s, seen)
-    check(params.get("GlassEdition") == 1.0 and (params.get("GlassVeil"), params.get("GlassFace"), params.get("GlassRim")) == (0.16, 0.08, 0.85),
-          "its defaults AirGlass::Tune's, its edition AirGlass::Edition's (1)")
-    check(sorted(params) == ["GlassBelow", "GlassEdition", "GlassFace", "GlassRim", "GlassSky", "GlassSun", "GlassVeil"], "its parameters the seven the game knows")
-    worst, cases, glints = 0.0, 0, 0
+    check(params.get("GlassEdition") == 1.0 and (params.get("GlassVeil"), params.get("GlassFace"), params.get("GlassRim")) == (0.16, 0.08, 0.85)
+          and (params.get("GlassVeilFar"), params.get("GlassVeilFromM"), params.get("GlassVeilPerM")) == (0.80, 12.0, 1.0 / 48.0),
+          "its defaults AirGlass::Tune's and AirGlass's from afar, its edition AirGlass::Edition's (1)")
+    check(sorted(params) == ["GlassBelow", "GlassEdition", "GlassFace", "GlassRim", "GlassSky", "GlassSun", "GlassVeil", "GlassVeilFar", "GlassVeilFromM", "GlassVeilPerM"],
+          "its parameters the ten the game knows")
+    worst, cases, glints, aways = 0.0, 0, 0, set()
     with open(argv[1]) as f:
         for line in f:
             x = [float(t) for t in line.split()]
-            if len(x) != 26:
+            if len(x) != 28:
                 check(False, "a grid line of %d numbers" % len(x))
                 break
-            ctx = dict(N=tuple(x[7:10]), E=tuple(x[10:13]), colour=tuple(c ** (1 / 2.2) for c in x[13:16]),
-                       params={"GlassVeil": x[0], "GlassFace": x[1], "GlassRim": x[2], "GlassSun": (x[4], x[5], x[6], x[3]),
+            ctx = dict(N=tuple(x[7:10]), E=tuple(x[10:13]), colour=tuple(c ** (1 / 2.2) for c in x[13:16]), depth=x[27] * 100.0,
+                       params={"GlassVeil": x[0], "GlassVeilFar": x[26], "GlassFace": x[1], "GlassRim": x[2], "GlassSun": (x[4], x[5], x[6], x[3]),
                                "GlassSky": tuple(x[16:19]) + (0.0,), "GlassBelow": tuple(x[19:22]) + (0.0,)})
             memo = {}
             got = {k: metal.pick(ev(s, ctx, memo), s.kind, o) for k, (s, o) in out.items()}
             worst = max([worst, abs(got["share"] - x[25])] + [abs(a - b) for a, b in zip(got["emissive"], x[22:25])])
             glints += 1 if x[22] > 1.0 else 0
+            aways.add(x[27])
             cases += 1
-    check(cases > 1000 and glints > 50 and worst <= 1e-9, "its nodes give AirGlass::Look's numbers: %d cases (%d in the sun's glint), worst difference %.3g" % (cases, glints, worst))
+    check(cases > 1000 and glints > 50 and len(aways) >= 5 and worst <= 1e-9,
+          "its nodes give AirGlass::Look's numbers: %d cases (%d in the sun's glint, %d distances from the eye), worst difference %.3g" % (cases, glints, len(aways), worst))
     print("air_glass_material: %s" % ("FAILED" if bad else "ok"))
     return 1 if bad else 0
 

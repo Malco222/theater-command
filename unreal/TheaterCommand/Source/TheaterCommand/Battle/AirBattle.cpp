@@ -1901,7 +1901,7 @@ bool AAirBattle::Open(const FString& Why)
 		}
 		else
 		{
-			// (its numbers, for stills without a rebuild: -TheaterAirGlassLook=veil,face,rim,glint, each optional)
+			// (its numbers, for stills without a rebuild: -TheaterAirGlassLook=veil,face,rim,glint,far, each optional)
 			AirGlass::Tune PaneLook;
 			FString PaneAsked;
 			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirGlassLook="), PaneAsked, false))
@@ -1922,10 +1922,17 @@ bool AAirBattle::Open(const FString& Why)
 			PaneMade->SetScalarParameterValue(TEXT("GlassVeil"), static_cast<float>(PaneLook.Veil));
 			PaneMade->SetScalarParameterValue(TEXT("GlassFace"), static_cast<float>(PaneLook.Face));
 			PaneMade->SetScalarParameterValue(TEXT("GlassRim"), static_cast<float>(PaneLook.Rim));
+			// (its tint from afar, AirGlass::VeilFromM: Brian's Mac, 23 December 2026, a Lancaster's glass from 45 m bare wire.
+			// A material built before it has no such number, reads 0 here, and is the same glass at any distance as it was)
+			if (PaneMade->K2_GetScalarParameterValue(TEXT("GlassVeilFar")) < 0.001f)
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Air battle: see-through glass: /Game/Campaign/Materials/M_AirGlass was built before its tint from afar: glass stays as clear from afar as close up (run TC_REBUILD=M_AirGlass Tools/build_content.sh with the editor closed)."));
+			}
+			PaneMade->SetScalarParameterValue(TEXT("GlassVeilFar"), static_cast<float>(PaneLook.Far));
 			GlassGlint = PaneLook.Glint * AirGlass::GlintLight;
 			GlassInk = PaneMade;
-			UE_LOG(LogTheater, Display, TEXT("Air battle: see-through glass: on (the Battle rules card's row flyGlass, or -TheaterAirGlass): the panes of an aircraft near the eye on M_AirGlass, tint %.2f, mirroring %.2f looked at squarely and %.2f at the rim, sun's glint %.2f (-TheaterAirGlassLook=veil,face,rim,glint); far shapes keep painted glass."),
-				PaneLook.Veil, PaneLook.Face, PaneLook.Rim, PaneLook.Glint);
+			UE_LOG(LogTheater, Display, TEXT("Air battle: see-through glass: on (the Battle rules card's row flyGlass, or -TheaterAirGlass): the panes of an aircraft near the eye on M_AirGlass, tint %.2f close up and %.2f from %.0f m out, mirroring %.2f looked at squarely and %.2f at the rim, sun's glint %.2f (-TheaterAirGlassLook=veil,face,rim,glint,far); far shapes keep painted glass."),
+				PaneLook.Veil, PaneLook.Far, AirGlass::VeilFromM + 1.0 / AirGlass::VeilPerM, PaneLook.Face, PaneLook.Rim, PaneLook.Glint);
 		}
 	}
 	Effects = MakeUnique<FBattleEffects>();
