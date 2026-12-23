@@ -1,0 +1,160 @@
+// Round the 3D field's houses, for the drawn men and vehicles (looks only; the fight never reads any of it).
+//
+// The rules know a town as ground, not as houses, so a man's place lies as often behind a house as beside one. The drill
+// put whoever walked into one out by its nearest face and slid him along it (GROUND-5), three houses a step at most: he
+// went sideways with his nose to the wall, and between two houses close together he was thrown from the one to the other,
+// 2 to 17 metres in a tenth of a second (at Voronezh some thirty men a second, and the lorries as well). Here is the way
+// round: whoever sees a house on his way a few metres ahead goes round it by its corners and by those of the houses that
+// stand against it, by the side that is the shorter way, till his place lies clear ahead. No map of the town and no search:
+// a few boxes a step for those near a house, and the corners counted off once for each side when he comes up to one.
+
+/** A house's or a wall's box as the drill keeps it (Drill.solidsOn): its middle, the cosine and sine of its turn, half its length and depth. */
+export interface Box { x: number; y: number; c: number; s: number; hl: number; hd: number; wall: boolean }
+/** The filing square of the houses' and walls' boxes, metres, and its key. */
+export const BOX_CELL = 8;
+export const boxKey = (x: number, y: number): number => (Math.floor(x / BOX_CELL) + 4096) * 8192 + Math.floor(y / BOX_CELL) + 4096;
+
+/** Someone on his way round: the corners still to pass, with the houses on this hand (1 his left); where he came up to the first, the place he was going to then, and the steps since. No corners: his place is no nearer by any way he would take, and he stays on this side of the houses till it moves. */
+export interface Turn { side: 1 | -1; pts: [number, number][]; x: number; y: number; to: [number, number]; n: number }
+/** How a man or a vehicle goes round: clear of a wall by 'r', by the corners 'gap' further out, looking 'look' metres ahead, past a corner within 'reach' metres of it, and no way longer than 'far' metres and three times the straight one. */
+export interface Girth { r: number; gap: number; look: number; reach: number; far: number }
+
+/** The most corners a way round is followed over, and how far his place moves before it is found again, metres. */
+const CORNERS = 40;
+const AGAIN = 6;
+
+export class Houses {
+  constructor(private readonly boxes: readonly Box[], private readonly at: ReadonlyMap<number, readonly number[]>) {}
+
+  /** The first house a straight run comes to, r metres of room either side of it; -1 for none. One he stands in already (put out of it by Drill.clearOf) is no matter. */
+  private first(x0: number, y0: number, x1: number, y1: number, r: number): number {
+    const dx = x1 - x0, dy = y1 - y0, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / (BOX_CELL / 2)));
+    let best = -1, bt = 1, last = -1;
+    for (let i = 0; i <= n; i++) {
+      const key = boxKey(x0 + (dx * i) / n, y0 + (dy * i) / n);
+      if (key === last) continue;
+      last = key;
+      const l = this.at.get(key);
+      if (l) for (const j of l) {
+        const b = this.boxes[j];
+        if (b.wall || j === best) continue;
+        const ax = x0 - b.x, ay = y0 - b.y, u = ax * b.c + ay * b.s, v = -ax * b.s + ay * b.c, U = b.hl + r, V = b.hd + r;
+        if (Math.abs(u) < U && Math.abs(v) < V) continue;
+        const du = dx * b.c + dy * b.s, dv = -dx * b.s + dy * b.c;
+        let t0 = 0, t1 = bt;
+        if (Math.abs(du) < 1e-9) { if (Math.abs(u) >= U) continue; } else { const p = (-U - u) / du, q = (U - u) / du; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); }
+        if (Math.abs(dv) < 1e-9) { if (Math.abs(v) >= V) continue; } else { const p = (-V - v) / dv, q = (V - v) / dv; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); }
+        if (t0 < t1 - 1e-9) { best = j; bt = t0; }
+      }
+    }
+    return best;
+  }
+
+  /**
+   * The nearest place to a point that is in no house and r metres clear of every one: out by the wall of the one it is in,
+   * and of the next where that leads into another built against it. Walls of stone count where 'walls' says so (out on the
+   * side he is on). The point itself where it is in none; undefined where no way out of the lot is found.
+   */
+  out(x: number, y: number, r: number, walls: boolean): [number, number] | undefined {
+    let best: [number, number] | undefined, least = Infinity;
+    const E = 0.02;
+    const go = (px: number, py: number, deep: number): void => {
+      let inn: Box | undefined;
+      const l = this.at.get(boxKey(px, py));
+      if (l) for (const j of l) {
+        const b = this.boxes[j];
+        if (b.wall && !walls) continue;
+        const ax = px - b.x, ay = py - b.y;
+        if (Math.abs(ax * b.c + ay * b.s) < b.hl + r && Math.abs(-ax * b.s + ay * b.c) < b.hd + r) { inn = b; if (!b.wall) break; }
+      }
+      const d = Math.hypot(px - x, py - y);
+      if (d >= least) return;
+      if (!inn) { best = [px, py]; least = d; return; }
+      if (deep <= 0) return;
+      const b = inn, ax = px - b.x, ay = py - b.y, u = ax * b.c + ay * b.s, v = -ax * b.s + ay * b.c, su = u < 0 ? -1 : 1, sv = v < 0 ? -1 : 1, U = b.hl + r + E, V = b.hd + r + E;
+      const ways: [number, number][] = b.wall ? [[u, sv * V]] : [[su * U, v], [u, sv * V], [-su * U, v], [u, -sv * V]];
+      if (!b.wall) ways.sort((p, q) => Math.abs(p[0] - u) + Math.abs(p[1] - v) - Math.abs(q[0] - u) - Math.abs(q[1] - v));
+      for (const [nu, nv] of ways) go(b.x + nu * b.c - nv * b.s, b.y + nu * b.s + nv * b.c, deep - 1);
+    };
+    go(x, y, 4);
+    return best;
+  }
+
+  /** Corner c of a house, e metres out from its walls (0 to 3, against the clock). */
+  private corner(b: number, c: number, e: number): [number, number] {
+    const q = this.boxes[b], u = (c === 0 || c === 3 ? 1 : -1) * (q.hl + e), v = (c < 2 ? 1 : -1) * (q.hd + e);
+    return [q.x + u * q.c - v * q.s, q.y + u * q.s + v * q.c];
+  }
+
+  /** The corner he passes a house by from (x, y), keeping it on his left (side 1) or his right: the outermost one he sees on that side. */
+  private outer(b: number, side: 1 | -1, x: number, y: number, e: number): number {
+    const q = this.boxes[b], dx = q.x - x, dy = q.y - y;
+    let best = 0, most = -Infinity;
+    for (let c = 0; c < 4; c++) {
+      const [cx, cy] = this.corner(b, c, e), ex = cx - x, ey = cy - y, a = -side * Math.atan2(dx * ey - dy * ex, dx * ex + dy * ey);
+      if (a > most) { most = a; best = c; }
+    }
+    return best;
+  }
+
+  /** Round house b and those that stand in the way to its corner c: the first house and corner he can walk straight to. */
+  private open(b: number, c: number, side: 1 | -1, x: number, y: number, g: Girth): [number, number] {
+    for (let k = 0; k < 5; k++) {
+      const [cx, cy] = this.corner(b, c, g.r + g.gap), q = this.first(x, y, cx, cy, g.r);
+      if (q < 0) break;
+      const o = this.outer(q, side, x, y, g.r + g.gap);
+      if (q === b && o === c) break;
+      b = q; c = o;
+    }
+    return [b, c];
+  }
+
+  /** The corners from (x, y) round house 'hit' on one hand till (tx, ty) lies clear ahead, and how long that way is; undefined where it leads back to where it began, or into ground he keeps off (bad). */
+  private way(hit: number, side: 1 | -1, x: number, y: number, tx: number, ty: number, g: Girth, bad?: (x: number, y: number) => boolean): { pts: [number, number][]; len: number } | undefined {
+    const e = g.r + g.gap, d0 = Math.hypot(tx - x, ty - y), look = Math.max(8, g.look), pts: [number, number][] = [];
+    let b = hit, c = this.outer(hit, side, x, y, e), px = x, py = y, len = 0;
+    for (let n = 0; n < CORNERS; n++) {
+      [b, c] = this.open(b, c, side, px, py, g);
+      const [cx, cy] = this.corner(b, c, e);
+      if (bad?.(cx, cy) || (pts.length > 2 && pts.some((q) => Math.hypot(q[0] - cx, q[1] - cy) < 0.1))) return undefined;
+      len += Math.hypot(cx - px, cy - py); px = cx; py = cy;
+      pts.push([cx, cy]);
+      if (len > g.far + 3 * d0) return undefined;
+      const d = Math.hypot(tx - px, ty - py), k = Math.min(1, look / Math.max(d, 1e-6));
+      if (this.first(px, py, px + (tx - px) * k, py + (ty - py) * k, g.r) < 0 && (d < d0 - 0.3 || (d < 60 && this.first(px, py, tx, ty, g.r) < 0))) return { pts, len: len + d };
+      c = (c + side + 4) % 4;
+    }
+    return undefined;
+  }
+
+  /**
+   * Where he makes for next on his way from (x, y) to (tx, ty): null, straight there, or the corner of a house; his own
+   * place, where he stays on this side of the houses. 'who' keeps the way round he has taken (turn).
+   */
+  next(who: { turn?: Turn }, x: number, y: number, tx: number, ty: number, g: Girth, bad?: (x: number, y: number) => boolean): [number, number] | null {
+    const dx = tx - x, dy = ty - y, d = Math.hypot(dx, dy), T = who.turn;
+    if (d < 0.3) { who.turn = undefined; return null; }
+    const ahead = (): number => { const k = Math.min(1, g.look / d); return this.first(x, y, x + dx * k, y + dy * k, g.r); };
+    let hit = -1;
+    if (T) {
+      const moved = Math.hypot(T.to[0] - tx, T.to[1] - ty) > AGAIN;
+      if (!T.pts.length && !moved) return [x, y];
+      let on = T.n++ % 5 === 0;
+      while (T.pts.length && Math.hypot(T.pts[0][0] - x, T.pts[0][1] - y) < g.reach) { T.pts.shift(); on = true; }
+      if (!on && !moved) return T.pts[0];
+      hit = ahead();
+      if (hit < 0 && (d < Math.hypot(T.x - tx, T.y - ty) - 0.3 || (d < 60 && this.first(x, y, tx, ty, g.r) < 0))) { who.turn = undefined; return null; }
+      if (T.pts.length && !moved && this.first(x, y, T.pts[0][0], T.pts[0][1], g.r) < 0) return T.pts[0];
+    } else hit = ahead();
+    if (hit < 0) { who.turn = undefined; return null; }
+    let best: { pts: [number, number][]; len: number } | undefined, side: 1 | -1 = 1, least = Infinity;
+    for (const q of [1, -1] as const) {
+      const w = this.way(hit, q, x, y, tx, ty, g, bad), len = w ? w.len * (T?.side === q ? 0.8 : 1) : Infinity;
+      if (w && len < least) { best = w; least = len; side = q; }
+    }
+    // (a vehicle no way leads round for goes straight on, as she always did)
+    if (!best && g.far === Infinity) { who.turn = undefined; return null; }
+    who.turn = { side, pts: best?.pts ?? [], x, y, to: [tx, ty], n: 1 };
+    return best ? best.pts[0] : [x, y];
+  }
+}

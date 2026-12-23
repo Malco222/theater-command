@@ -76,7 +76,7 @@ def world_uv(material, tiling_name, tiling_default, x, y):
     return scaled
 
 
-def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, worn=False, alpha_rough=False, air=False):
+def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, worn=False, alpha_rough=False, air=False, shroud=False):
     """Land, sea and inked lines: the colour comes from the mesh itself, painted point by point in C++.
     The material adds what paint on a model has and a computer colour does not: a little unevenness and a slight tooth.
     (TK1: with soot, M_LandSteel, the far tanks', guns' and lorries' instanced pieces: the same surface, each point's
@@ -106,7 +106,12 @@ def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, 
     first texture coordinate by Battle/AirSheen, and the light of the sky above and the cloud or sea below on the side
     the sun does not reach (its emissive, AirSheen::FillOf). At nothing carried and no fill set it gives M_MapSurface's
     numbers exactly. Brian, 26 November 2026: "make the new ones work"; 27 November, of the Mustang: "it should be shiny
-    silver"; 15 December: "even more realistic".)"""
+    silver"; 15 December: "even more realistic".)
+    (With shroud, M_MapShroud, the campaign map's towns, works and trees under the soft fog of war, release 2's
+    tc.Map.SoftFog (Campaign/CampaignSoftFog.h): the same surface, and on ground out of sight a share, "DrawnMist", of
+    the haze's own slate, "DrawnMistColour", laid over its paint, as it is laid over the ground. A town there was a
+    block of near black: its dark roofs were only made darker. "DrawnMist" 0, the default, gives M_MapSurface's
+    numbers exactly.)"""
     m = new_material(name)
     # (the air battle draws its aircraft past 300 m with this surface by instancing, AS1; the ground battle its hedges,
     # trees and grass)
@@ -182,7 +187,10 @@ def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, 
     # (The fog of war as a haze: what stands on unseen ground, a town or a wood, is in shadow with the ground it stands
     # on: two thirds as bright, half its colour gone, the same cold cast. It was drawn on paper there before.)
     sketched = times(m, vector(m, "DrawnTone", (0.92, 1.0, 1.07, 1.0), -300, -1150), lerp(m, tinted, light2, 0.5, -300, -1050), -150, -1050)
-    tinted = lerp(m, tinted, times(m, sketched, scalar(m, "DrawnDark", 0.67, -150, -1150), 0, -950), drawn, 150, -500)
+    shaded = times(m, sketched, scalar(m, "DrawnDark", 0.67, -150, -1150), 0, -950)
+    if shroud:
+        shaded = lerp(m, shaded, vector(m, "DrawnMistColour", (0.13, 0.165, 0.21, 1.0), -150, -1400), scalar(m, "DrawnMist", 0.0, -150, -1280), 80, -1050)
+    tinted = lerp(m, tinted, shaded, drawn, 150, -500)
     # (The weather's sky lies on the towns and the woods as it lies on the ground they stand on; never on a piece or
     # a flag, whose materials never say "SkyOn".)
     tinted = sky_over(m, tinted, node_from(m, unreal.MaterialExpressionComponentMask, where, -1300, -2400, r=True, g=True, b=False, a=False), -1100, -5200, full=False)
@@ -3148,13 +3156,34 @@ def build_air_paint_or_tell():
             unreal.log_error("Theater Command: and the half-built M_AirPaint could not be removed:\n" + traceback.format_exc())
 
 
+def build_map_shroud_or_tell():
+    """M_MapShroud (M_MapSurface with the haze laid over what stands on ground out of sight: see build_map_surface's
+    shroud) is drawn only under the soft fog of war (tc.Map.SoftFog): without it the towns and the trees there are
+    lighter than they were, with no mist over them, and the game says so. Whatever goes wrong in it is told, and the
+    rest of the content is built as before."""
+    import traceback
+    try:
+        build_map_surface("M_MapShroud", shroud=True)
+    except Exception:
+        unreal.log_error("Theater Command: M_MapShroud was not built (no mist lies over towns and woods out of sight):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_MapShroud"):
+                eal.delete_asset(f"{MATERIALS}/M_MapShroud")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_MapShroud could not be removed:\n" + traceback.format_exc())
+
+
 def build_air_glass():
     """AN AIRCRAFT'S GLASS SEEN THROUGH (release 2, the Battle rules card's row flyGlass, AIR-SCENE item 112; Brian's Mac of
     16 December 2026 shows the B-17's nose a solid blue cone with her whole crew modelled behind it). The panes of an
     aircraft near the eye are a mesh section of their own (Battle/AirGlass.h) in this: see-through, light that is not
     shaded (the cheapest kind there is), one face only. Three things in it: its own faint tint, the file's glass paint lit
     by the half of the world it faces; the sky above and the cloud, sea or ground below mirrored in it, a little looked at
-    squarely and nearly all along its face; and the sun's glint. The sums are AirGlass::Look's, node for node
+    squarely and nearly all along its face; and the sun's glint. Its tint grows with its distance from the eye, from
+    "GlassVeil" within "GlassVeilFromM" metres to "GlassVeilFar" 1 / "GlassVeilPerM" metres further out (Brian's Mac,
+    23 December 2026: a Lancaster's greenhouse and turret from 45 m against a bright sky, cages of bare wire with nothing
+    of the glass to be seen; an asset built before it has no "GlassVeilFar", which the game reads and says). The sums are
+    AirGlass::Look's, node for node
     (Tools/air_show/air_glass_material.py runs these nodes on plain numbers against it). "GlassEdition" is the game's
     stale-asset sentinel, never set by it: change it here and in AirGlass.h with any change to these nodes."""
     m = new_material("M_AirGlass")
@@ -3185,7 +3214,13 @@ def build_air_glass():
     connect(node(m, unreal.MaterialExpressionVertexColor, -2000, 1000), "", paint, "Base")
     face_up = node_from(m, unreal.MaterialExpressionComponentMask, facing, -1650, 900, r=False, g=False, b=True, a=False)
     face_half = plus(m, times(m, face_up, 0.5, -1500, 900), 0.5, -1350, 900)
-    tint = times(m, one_in(m, unreal.MaterialExpressionOneMinus, mirrors, -900, 700), scalar(m, "GlassVeil", 0.16, -900, 800), -750, 750)
+    # (from afar: the pixel's depth from the lens in metres, less "GlassVeilFromM", by "GlassVeilPerM", between 0 and 1)
+    away = times(m, node(m, unreal.MaterialExpressionPixelDepth, -1650, 1150), 0.01, -1500, 1150)
+    past = times(m, plus(m, away, times(m, scalar(m, "GlassVeilFromM", 12.0, -1500, 1230), -1.0, -1350, 1230), -1200, 1150),
+                 scalar(m, "GlassVeilPerM", 1.0 / 48.0, -1200, 1250), -1050, 1150)
+    veil = lerp(m, scalar(m, "GlassVeil", 0.16, -1050, 800), scalar(m, "GlassVeilFar", 0.80, -1050, 880),
+                one_in(m, unreal.MaterialExpressionSaturate, past, -900, 1150), -900, 850)
+    tint = times(m, one_in(m, unreal.MaterialExpressionOneMinus, mirrors, -900, 700), veil, -750, 750)
     own = times(m, times(m, paint, lerp(m, below, sky, face_half, -1200, 900), -1050, 950), tint, -600, 850)
     # The sun in it, a spot some eight degrees across (the 256th power, by eight squarings); "GlassSun" the way to the sun,
     # its alpha the glint's strength, both set by C++.
@@ -3230,14 +3265,35 @@ AIR_TEXTURES = "/Game/Campaign/Textures/Air"
 HULL_SHEETS = [("B17New", sheet, kind) for sheet in "AB" for kind in ("Colour", "Normal", "Finish")]
 
 
+def hull_folder():
+    """Content/Models/Hull, where every painted aircraft's pack and sheets lie."""
+    import os
+    return os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "Models", "Hull")
+
+
+def painted_sheets(files, but=("B17New",)):
+    """The sheets of every painted aircraft in a list of Content/Models/Hull's files but those named, a list a type (Battle/
+    AirHullKinds.h names them; AIR-SCENE item 120, "Any other aircraft"): <Kind>.hull is its pack, <Kind>_<A or B>_<Colour,
+    Normal or Finish>.png its sheets, <Kind>_<A or B>_Colour_<NATION>.png one nation's own colours. One without its pack
+    is not flown, so not brought in."""
+    import re
+    kinds = {each[:-len(".hull")] for each in files if each.endswith(".hull")} - set(but)
+    found = {}
+    for each in sorted(files):
+        named = re.fullmatch(r"(.+)_([AB])_(Colour_[A-Z]+|Colour|Normal|Finish)\.png", each)
+        if named and named.group(1) in kinds:
+            found.setdefault(named.group(1), []).append(named.groups())
+    return found
+
+
 def hull_texture(name, sheet, kind):
     """One of an aircraft's painted sheets (row flyB17New), written by tools/b17-next/game.py beside her model in
     Content/Models/Hull and brought in as /Game/Campaign/Textures/Air/T_<name>_<sheet>_<kind>. Colour as a picture file
-    keeps it; the normal map as one (its green runs down the sheet, as the engine counts it); the finish plain numbers
-    (green her roughness, blue her metal). All six kept whole in memory while a battle flies her: a mesh made as the
-    game runs tells the streamer nothing of how close it is seen."""
+    keeps it (and one nation's, "Colour_GER"); the normal map as one (its green runs down the sheet, as the engine counts
+    it); the finish plain numbers (green her roughness, blue her metal). Every one kept whole in memory while a battle flies
+    her: a mesh made as the game runs tells the streamer nothing of how close it is seen."""
     import os
-    source = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "Models", "Hull", f"{name}_{sheet}_{kind}.png")
+    source = os.path.join(hull_folder(), f"{name}_{sheet}_{kind}.png")
     if not os.path.isfile(source):
         raise RuntimeError(f"{source} is missing")
     asset = f"T_{name}_{sheet}_{kind}"
@@ -3253,13 +3309,26 @@ def hull_texture(name, sheet, kind):
     if texture is None:
         raise RuntimeError(f"{AIR_TEXTURES}/{asset} was not imported")
     settings = unreal.TextureCompressionSettings
-    texture.set_editor_property("srgb", kind == "Colour")
+    texture.set_editor_property("srgb", kind.startswith("Colour"))
     texture.set_editor_property("compression_settings", settings.TC_NORMALMAP if kind == "Normal" else settings.TC_BC7)
     texture.set_editor_property("flip_green_channel", False)
     texture.set_editor_property("never_stream", True)
     eal.save_asset(texture.get_path_name(), only_if_is_dirty=False)
     unreal.log(f"Theater Command: wrote {texture.get_path_name()}")
     return texture
+
+
+def other_hulls_or_tell():
+    """The sheets of every other painted aircraft, brought in with M_AirHull, which wears them all. One type whose sheets
+    cannot be is told, and flies in its plain paint; the others, and the new B-17, are made as before."""
+    import os
+    import traceback
+    for kind, sheets in sorted(painted_sheets(os.listdir(hull_folder())).items()):
+        try:
+            for each in sheets:
+                hull_texture(*each)
+        except Exception:
+            unreal.log_error(f"Theater Command: the painted sheets of {kind} were not brought in (it flies in its plain paint):\n" + traceback.format_exc())
 
 
 def build_air_hull(name="M_AirHull", ink=False):
@@ -3273,7 +3342,7 @@ def build_air_hull(name="M_AirHull", ink=False):
     ("FillSky", "FillBelow", "FillSun"), here by her rivets' own facing.
     ink (M_AirHullInk): the paint laid over her, a country's star, her number, a group's colours: each point's colour as
     it is given, darkened and lightened as the sheet under it is about its own middle, so seams, rivets and wear show
-    through it ("InkThrough" how much), with the skin's own bumps and finish.
+    through it ("InkThrough" how much), with the skin's own bumps and finish; or by the sheet's dirt alone ("InkPlain").
     "HullEdition" is the game's stale-asset sentinel, never set by it (Battle/AirHull.h, AirHull::Edition): change both
     with any change to these nodes. Tools/air_show/air_hull_material.py runs them on plain numbers."""
     sheets = {kind: unreal.load_asset(f"{AIR_TEXTURES}/T_B17New_A_{kind}") for kind in ("Colour", "Normal", "Finish")}
@@ -3306,6 +3375,14 @@ def build_air_hull(name="M_AirHull", ink=False):
         share = node(m, unreal.MaterialExpressionDivide, -1850, 100)
         connect(lit(own, -2200, 50), "", share, "A")
         connect(least, "", share, "B")
+        # ("InkPlain" 1, any other aircraft's, Battle/AirBattleSkins.inl: by what the finish sheet says dirt did here and not
+        # by the sheet's colours, or a star over the edge of two camouflage colours, or a squadron's yellow over a nose the
+        # sheet has black, would wear that edge as a stain; and paint covers the bare metal under it)
+        plain = scalar(m, "InkPlain", 0.0, -2000, 500)
+        marked = plus(m, times(m, (finish_of, "R"), 255.0 / 32.0, -2200, 600), -128.0 / 32.0, -2050, 600)
+        light_of = node(m, unreal.MaterialExpressionPower, -1850, 600, const_exponent=16.0)
+        connect(plus(m, times(m, marked, 0.6931472 / 16.0, -1950, 650), 1.0, -1900, 650), "", light_of, "Base")
+        share = lerp(m, share, light_of, plain, -1750, 400)
         kept = node(m, unreal.MaterialExpressionMin, -1550, 100)
         _feed(m, kept, "A", lerp(m, 1.0, share, scalar(m, "InkThrough", 0.7, -1850, 250), -1700, 100))
         _feed(m, kept, "B", 1.35)
@@ -3360,7 +3437,9 @@ def build_air_hull(name="M_AirHull", ink=False):
     to_property(lerp(m, rough, scalar(m, "Roughness", 0.9, -1000, 850), guard, 350, 700), "", unreal.MaterialProperty.MP_ROUGHNESS)
     to_property(lerp(m, scalar(m, "SheenSpec", 0.25, -1000, 950), scalar(m, "Specular", 0.15, -1000, 1050), guard, 350, 950), "", unreal.MaterialProperty.MP_SPECULAR)
     bare = (finish_of, "B")
-    if not ink:
+    if ink:
+        bare = times(m, bare, one_in(m, unreal.MaterialExpressionOneMinus, plain, -300, 1250), 0, 1100)
+    else:
         # (fewer chips down to the metal on one less worn: only where wear has lightened her, so that an airscrew's hub or
         # a gun, bare by nature, stays metal)
         chipped = one_in(m, unreal.MaterialExpressionSaturate, marked, -600, 1200)
@@ -3392,20 +3471,22 @@ def build_air_hull(name="M_AirHull", ink=False):
     mirror_half = one_in(m, unreal.MaterialExpressionSaturate, plus(m, times(m, mirror_up, 0.5, 1050, 3800), 0.5, 1200, 3800), 1350, 3800)
     mirror_fill = times(m, times(m, times(m, paint, lerp(m, fill_below, fill_sky, mirror_half, 1500, 3700), 1650, 3700), metal, 1800, 3750),
                         scalar(m, "FillMirror", 1.0, 1650, 3850), 1950, 3750)
-    # (times half of "HullEdition", 2, the sentinel: wired, so that the asset keeps it)
-    to_property(times(m, plus(m, diffuse_fill, mirror_fill, 2100, 3300), times(m, scalar(m, "HullEdition", 2.0, 1950, 3450), 0.5, 2100, 3450), 2250, 3300), "",
+    # (times a third of "HullEdition", 3, the sentinel: wired, so that the asset keeps it)
+    to_property(times(m, plus(m, diffuse_fill, mirror_fill, 2100, 3300), times(m, scalar(m, "HullEdition", 3.0, 1950, 3450), 1.0 / 3.0, 2100, 3450), 2250, 3300), "",
                 unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish(m)
 
 
 def build_air_hull_or_tell(name, ink):
-    """M_AirHull (with her six sheets brought in first) and M_AirHullInk are the row flyB17New's alone: without either the
-    row says so once and today's B-17 flies. Whatever goes wrong is told, and the rest of the content is built as before."""
+    """M_AirHull (with her six sheets, and every other painted aircraft's, brought in first) and M_AirHullInk: without either
+    the row flyB17New says so once and today's B-17 flies, and every other aircraft in its plain paint. Whatever goes wrong is
+    told, and the rest of the content is built as before."""
     import traceback
     try:
         if not ink:
             for each in HULL_SHEETS:
                 hull_texture(*each)
+            other_hulls_or_tell()
         build_air_hull(name, ink)
     except Exception:
         unreal.log_error(f"Theater Command: {name} was not built (today's finer B-17 flies in the new one's place):\n" + traceback.format_exc())
@@ -3700,6 +3781,271 @@ def build_land_cloth_or_tell(name, far):
                 eal.delete_asset(f"{MATERIALS}/{name}")
         except Exception:
             unreal.log_error(f"Theater Command: and the half-built {name} could not be removed:\n" + traceback.format_exc())
+
+
+def _fleet_sea_texts():
+    """The two texts of M_FleetSea's Custom nodes, for the points of the sheet and for the picture: Battle/FleetSeaInk.inl,
+    its words for textures and outputs turned into the shader's (Tools/fleet_sea/chip_check.py compiles both in the cloud)."""
+    import re
+    ink = _battle_text("FleetSeaInk.inl")
+    four = lambda found: ", ".join(f"FS_TEXTURE({found.group(1)}{k})" for k in range(4))
+    ink = re.sub(r"FS_TEXTURES4\((\w+)\)", four, ink)
+    # (a picture handed on from one of its functions to another goes with its sampler)
+    ink = re.sub(r"FS_TEXTURE\((\w+)\)", r"Texture2D \1, SamplerState \1Sampler", ink)
+    ink = re.sub(r"FS_READ_AT\((\w+), ", r"\1.SampleLevel(\1Sampler, ", ink)
+    ink = re.sub(r"FS_READ\((\w+), ", r"\1.SampleGrad(\1Sampler, ", ink)
+    ink = re.sub(r"FS_OUT\((\w+)\)", r"out \1", ink)
+    left = re.search(r"FS_\w+\(.{0,40}", ink)
+    if left:
+        raise RuntimeError("Battle/FleetSeaInk.inl holds a word that build_fleet_sea does not know: " + left.group(0))
+    given = lambda *names: ", ".join(f"{n}, {n}Sampler" for n in names)
+    points = ink + f"""
+// (the glue: one point of the sheet; its texture coordinate is its column and row)
+FleetSeaFns Sea;
+float2 SeaUv = float2(SeaRaw.x / Fan1.z, SeaRaw.y / Fan1.y);
+float2 SeaAt = Sea.Rest(SeaUv, Fan0, Fan1);
+float SeaApart = Sea.Apart(SeaUv, Fan0, Fan1);
+float3 SeaPush = Sea.Push(SeaAt, SeaApart, Turn0, Turn1, Per0, Per1, Cells, {given("Place0", "Place1", "Place2", "Place3")});
+float2 SeaStands = float2(SeaAt.x + SeaPush.x, SeaAt.y + SeaPush.y);
+SeaUp = SeaPush.z + Sea.Heaped(SeaStands, SeaApart, Win0, Win1, Lift, {given("Shape0", "Shape1")});
+SeaPlaces = float4(SeaAt.x, SeaAt.y, SeaStands.x, SeaStands.y);
+return float3(SeaStands.y, SeaStands.x, SeaUp) * Eye.w + float3(Eye.x, Eye.y, Eye.z);
+"""
+    pixels = ink + f"""
+// (the glue: one point of the picture; the board's east and north are the world's Y and X)
+FleetSeaFns Sea;
+float2 SeaAt = float2(SeaPlaces.x, SeaPlaces.y);
+float2 SeaStands = float2(SeaPlaces.z, SeaPlaces.w);
+float3 SeaWay = float3(-SeaStands.x, -SeaStands.y, Fan1.w - SeaUp);
+float SeaOff = max(length(SeaWay), 0.01f);
+float3 SeaBase;
+float3 SeaGlow;
+float3 SeaFacing;
+float3 SeaFinish;
+float2 SeaSaid;
+Sea.Water(SeaAt, SeaStands, ddx(SeaAt), ddy(SeaAt), SeaWay / SeaOff, SeaOff, Turn0, Turn1, Per0, Per1, Foam, Slope, Wind, Sky, High, Deep, Haze, Sun,
+	Win0, Win1, Lift, Fire0, Fire1, Fire2, Fire3, Fires, {given("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")},
+	SeaBase, SeaGlow, SeaFacing, SeaFinish, SeaSaid);
+SeaLight = SeaGlow;
+SeaNormal = float3(SeaFacing.y, SeaFacing.x, SeaFacing.z);
+SeaRest = SeaFinish;
+return SeaBase;
+"""
+    return points, pixels
+
+
+def build_fleet_sea():
+    """THE FLEET'S SEA (Brian, 23 December 2026: "lets make the water more real"; the row "realsea", Battle/FleetSea.h).
+
+    One sheet whose points hold only their column and row (the first texture coordinate, whole numbers). The first Custom
+    node lays each out in a fan round the eye and lifts it with the waves ("Place0" to "Place3", four sizes of them, worked
+    out afresh each frame) and with the ships' own ("Shape0", "Shape1"). The second runs for each point of the picture: the
+    waves' slopes ("Lean0" to "Lean3"), the foam's lace ("Lace"), the wakes and the oil ("Mark0", "Mark1"), the sky mirrored
+    in it and the four fires nearest ("Fire0" to "Fire3"). What clear water mirrors it gives as its own light, since the
+    room has no other mirror; foam is lit by the lamps as the ships are, and the ambient occlusion pin keeps the sky's soft
+    light to the foam. All the numbers are Battle/FleetSeaCore.h's, by name, and FleetSea.cpp sets them; "Eye" is the point
+    of the still sea under the eye from the sheet's middle (world units), and the units of a metre."""
+    O = unreal.CustomMaterialOutputType
+    m = new_material("M_FleetSea")
+    m.set_editor_property("tangent_space_normal", False)  # (its facing is given in the world)
+    m.set_editor_property("two_sided", True)
+    points, pixels = _fleet_sea_texts()
+    # (numbers that draw a quiet sea in the editor's own preview; the game sets every one)
+    defaults = {"Fan0": (0.0, 1.0, 1.0, 1.0), "Fan1": (6.0, 800.0, 176.0, 20.0), "Per0": (0.001, 0.0, 0.004, 0.0), "Per1": (0.015, 0.0, 0.06, 0.0), "Cells": (8.0, 2.0, 0.5, 0.13),
+                "Foam": (0.6, 0.2, 0.3, 0.05), "Slope": (0.005, 0.1, 6.0, 0.001), "Wind": (1.0, 0.0, 0.01, 0.001), "Sky": (0.57, 0.62, 0.71, 9.0), "High": (0.1, 0.12, 0.16, 1.0),
+                "Deep": (0.004, 0.011, 0.016, 1.0), "Haze": (0.9, 0.0001, 1.5, 0.0), "Sun": (0.5, 0.5, 0.7, 1.0), "Lift": (0.5, 1.0, 4.0, 0.0), "Fires": (1.0, 1.0, 1.0, 1.0), "Eye": (0.0, 0.0, 0.0, 100.0)}
+    kept = {}
+
+    def number(name):
+        if name not in kept:
+            kept[name] = (vector(m, name, defaults.get(name, (0.0, 0.0, 0.0, 0.0)), -3200, 160 * len(kept)), "RGBA")
+        return kept[name]
+
+    def given(name):
+        if name not in kept:
+            kept[name] = node(m, unreal.MaterialExpressionTextureObjectParameter, -2800, 160 * len(kept), parameter_name=name, texture=stand_in(True), sampler_type=sampler_for(stand_in(True)))
+        return kept[name]
+
+    pins = {"SeaRaw": node(m, unreal.MaterialExpressionTextureCoordinate, -2800, -200, coordinate_index=0)}
+    pins.update({n: number(n) for n in ("Fan0", "Fan1", "Turn0", "Turn1", "Per0", "Per1", "Cells", "Win0", "Win1", "Lift", "Eye")})
+    pins.update({n: given(n) for n in ("Place0", "Place1", "Place2", "Place3", "Shape0", "Shape1")})
+    sheet = custom(m, -2200, 0, "FleetSeaPoints", points, pins, (("SeaPlaces", O.CMOT_FLOAT4), ("SeaUp", O.CMOT_FLOAT1)))
+    to_property(sheet, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+
+    pins = {"SeaPlaces": one_in(m, unreal.MaterialExpressionVertexInterpolator, (sheet, "SeaPlaces"), -1800, 200),
+            "SeaUp": one_in(m, unreal.MaterialExpressionVertexInterpolator, (sheet, "SeaUp"), -1800, 350)}
+    pins.update({n: number(n) for n in ("Fan1", "Turn0", "Turn1", "Per0", "Per1", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun", "Win0", "Win1", "Lift", "Fire0", "Fire1", "Fire2", "Fire3", "Fires")})
+    pins.update({n: given(n) for n in ("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")})
+    water = custom(m, -1300, 200, "FleetSeaPicture", pixels, pins, (("SeaLight", O.CMOT_FLOAT3), ("SeaNormal", O.CMOT_FLOAT3), ("SeaRest", O.CMOT_FLOAT3)))
+    to_property(water, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    to_property(water, "SeaLight", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    to_property(water, "SeaNormal", unreal.MaterialProperty.MP_NORMAL)
+    one = lambda y, **which: node_from(m, unreal.MaterialExpressionComponentMask, (water, "SeaRest"), -900, y, **which)
+    to_property(one(400, r=True, g=False, b=False, a=False), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    to_property(one(500, r=False, g=True, b=False, a=False), "", unreal.MaterialProperty.MP_SPECULAR)
+    to_property(one(600, r=False, g=False, b=True, a=False), "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    finish(m)
+
+
+def build_fleet_sea_or_tell():
+    """M_FleetSea is the sea battle's alone (the row "realsea"), and without it the battle keeps its old sea
+    (Battle/FleetSea.cpp, Begin): whatever goes wrong in it is told, and the rest of the content is built as before."""
+    import traceback
+    try:
+        build_fleet_sea()
+    except Exception:
+        unreal.log_error("Theater Command: M_FleetSea was not built (the sea battle keeps its old sea):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_FleetSea"):
+                eal.delete_asset(f"{MATERIALS}/M_FleetSea")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_FleetSea could not be removed:\n" + traceback.format_exc())
+
+
+ARMOUR_TEXTURES = "/Game/Campaign/Textures/Armour"
+
+
+def armour_textures():
+    """The ground battle's vehicles' own sheets (Content/Models/Battle/Skin/T_Armour_<model>.png, made from each model's
+    shape by Tools/land_armour: red how near a proud edge, green how open to the light, blue what runs down onto it, alpha
+    how well it holds dirt) and the two pictures that repeat over them all (Tools/land_armour/T_ArmourSteel.png and
+    T_ArmourMud.png). Plain numbers, kept as BC7, always whole: a mesh made as the game runs tells the streamer nothing of
+    how close it is seen, and a battle holds only its own vehicles' sheets (1.4 MB each, 5.6 for the largest). Returns one
+    sheet, as a stand-in in the ink, the steel and the mud."""
+    import glob
+    import os
+    project = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
+    sources = sorted(glob.glob(os.path.join(project, "Content", "Models", "Battle", "Skin", "T_Armour_*.png")))
+    tiles = [os.path.join(project, "Tools", "land_armour", f"T_Armour{tile}.png") for tile in ("Steel", "Mud")]
+    missing = [tile for tile in tiles if not os.path.isfile(tile)]
+    if not sources or missing:
+        raise RuntimeError(f"the vehicles' pictures are not there: {len(sources)} sheets, missing {missing}")
+    tasks = []
+    for source in sources + tiles:
+        task = unreal.AssetImportTask()
+        task.set_editor_property("filename", source)
+        task.set_editor_property("destination_path", ARMOUR_TEXTURES)
+        task.set_editor_property("destination_name", os.path.splitext(os.path.basename(source))[0])
+        task.set_editor_property("automated", True)
+        task.set_editor_property("replace_existing", True)
+        task.set_editor_property("save", False)
+        tasks.append(task)
+    asset_tools.import_asset_tasks(tasks)
+    found = []
+    for source in sources + tiles:
+        name = os.path.splitext(os.path.basename(source))[0]
+        texture = unreal.load_asset(f"{ARMOUR_TEXTURES}/{name}")
+        if texture is None:
+            raise RuntimeError(f"{ARMOUR_TEXTURES}/{name} was not imported")
+        texture.set_editor_property("srgb", False)
+        texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+        texture.set_editor_property("never_stream", True)
+        eal.save_asset(texture.get_path_name(), only_if_is_dirty=False)
+        found.append(texture)
+    unreal.log(f"Theater Command: wrote {len(found)} pictures to {ARMOUR_TEXTURES}")
+    return found[0], found[-2], found[-1]
+
+
+def build_land_armour(name="M_LandArmour"):
+    """THE TANKS, LORRIES AND GUNS AS THE WAR LEAVES THEM (release 2, the row "armourskin"; Brian, 23 December 2026: "can we
+    make the tanks and vechicles upleveled in graphics now too?"; Battle/LandArmourSkin.h, Battle/LandArmourInk.h).
+
+    A near body's points give her clean coat (as a picture file keeps it; in the alpha, how much of it the fire has left),
+    and in four texture coordinates where each point lies on her model's sheet, where it lies on her at rest, what stuff it
+    is and how sooty and how high it is (LandArmour::Points). One Custom node runs Battle/LandArmourSkin.inl for each
+    pixel: worn paint, chips, rust, streaks, soot, dust and mud, by her sheet ("ArmourSheet") and two pictures that repeat
+    ("ArmourSteel", "ArmourMud"), laid on her from the two sides a plate faces most, nine readings in all. "ArmourMine",
+    "ArmourAlso" and "ArmourShift" are who she is, no two alike; "Soil", "Rain" and "Snow" the field's. C++ makes one
+    instance a vehicle. The cloud's painter (Tools/land_armour/armour_picture.cpp, SkinAt) has this glue in C++: keep the
+    two alike."""
+    O = unreal.CustomMaterialOutputType
+    sheet, steel, mud = armour_textures()
+    m = new_material(name)
+    m.set_editor_property("tangent_space_normal", False)  # (her facing is given in the world)
+    colour = node(m, unreal.MaterialExpressionVertexColor, -2400, 0)
+    pins = {"LaMesh": colour, "LaKept": (colour, "A"), "LaFacing": node(m, unreal.MaterialExpressionVertexNormalWS, -2400, 200)}
+    where = node(m, unreal.MaterialExpressionWorldPosition, -2400, 300)
+    where.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
+    pins["LaWhere"] = where
+    for k, pin in enumerate(("LaSpot", "LaAhead", "LaUp", "LaSoot")):
+        pins[pin] = node(m, unreal.MaterialExpressionTextureCoordinate, -2400, 400 + 100 * k, coordinate_index=k)
+    for k, (pin, parameter, texture) in enumerate((("LaSheet", "ArmourSheet", sheet), ("LaSteel", "ArmourSteel", steel), ("LaMud", "ArmourMud", mud))):
+        pins[pin] = node(m, unreal.MaterialExpressionTextureObjectParameter, -2400, 850 + 250 * k, parameter_name=parameter, texture=texture, sampler_type=sampler_for(texture))
+    for k, (pin, parameter, value) in enumerate((("LaMine", "ArmourMine", (0.8, 0.6, 0.4, 0.5)), ("LaAlso", "ArmourAlso", (0.4, 0.5, 0.4, 1.0)),
+                                                 ("LaShift", "ArmourShift", (0.0, 0.0, 0.0, 0.0)), ("LaSoil", "Soil", (0.105, 0.080, 0.050, 1.0)))):
+        pins[pin] = vector(m, parameter, value, -2000, 400 + 150 * k)
+    # (a vector parameter's own pin gives three of its four numbers: the fourth by its alpha)
+    pins["LaMine4"], pins["LaAlso4"] = (pins["LaMine"], "A"), (pins["LaAlso"], "A")
+    for k, (pin, parameter, value) in enumerate((("LaRain", "Rain", 0.0), ("LaSnow", "Snow", 0.0), ("LaTop", "TopLight", 0.08), ("LaUnits", "UnitsPerMetre", 100.0))):
+        pins[pin] = scalar(m, parameter, value, -2000, 1050 + 100 * k)
+    text = _battle_text("LandArmourSkin.inl") + """
+// (the glue: one pixel of one vehicle)
+FLandArmour Armour;
+Armour.Pad = 0.0f;
+float LaBias = View.MaterialTextureMipBias;
+float3 LaRest = float3(LaAhead.x, LaAhead.y, LaUp.x);
+float3 LaRestX = ddx(LaRest);
+float3 LaRestY = ddy(LaRest);
+float3 LaWay = cross(LaRestX, LaRestY);
+LaWay = LaWay / max(length(LaWay), 1e-12f);
+float3 LaSides = Armour.Sides(LaWay);
+float3 LaN = LaFacing / max(length(LaFacing), 0.0001f);
+// (the least of the three ways is put out, so two readings do: the first from her end or her side, the second from above
+// or, on a plate that faces no way up, her side)
+bool LaEnd = LaSides.x > 0.0f;
+bool LaAbove = LaSides.z > 0.0f;
+float LaOne = LaEnd ? LaSides.x : LaSides.y;
+float LaTwo = 1.0f - LaOne;
+float2 LaA = float2(LaEnd ? LaRest.y : LaRest.x, LaRest.z);
+float2 LaB = float2(LaRest.x, LaAbove ? LaRest.y : LaRest.z);
+float3 LaAcross = LaEnd ? float3(0.0f, 1.0f, 0.0f) : float3(1.0f, 0.0f, 0.0f);
+float3 LaOver = LaAbove ? float3(0.0f, 1.0f, 0.0f) : float3(0.0f, 0.0f, 1.0f);
+float LaTs = 1.0f / 0.62f;
+float LaTm = 1.0f / 1.35f;
+float LaTb = 1.0f / 5.3f;
+float4 LaSteelA = Texture2DSampleBias(LaSteel, LaSteelSampler, LaA * LaTs + LaShift.xy, LaBias);
+float4 LaSteelB = Texture2DSampleBias(LaSteel, LaSteelSampler, LaB * LaTs + LaShift.xy, LaBias);
+float4 LaMudA = Texture2DSampleBias(LaMud, LaMudSampler, LaA * LaTm + LaShift.yz, LaBias);
+float4 LaMudB = Texture2DSampleBias(LaMud, LaMudSampler, LaB * LaTm + LaShift.yz, LaBias);
+float LaBroad = Texture2DSampleBias(LaSteel, LaSteelSampler, LaA * LaTb + LaShift.zx, LaBias).w * LaOne
+	+ Texture2DSampleBias(LaSteel, LaSteelSampler, LaB * LaTb + LaShift.zx, LaBias).w * LaTwo;
+float LaAlong = LaSides.x > LaSides.y ? LaRest.y : LaRest.x;
+float LaStreak = Texture2DSampleBias(LaMud, LaMudSampler, float2(LaAlong / 1.15f + LaShift.z, LaRest.z / 2.7f + LaShift.x), LaBias).w;
+float LaScrape = Texture2DSampleBias(LaSteel, LaSteelSampler, float2(LaAlong * 0.42f + LaShift.x, LaRest.z * 5.1f + LaShift.y), LaBias).z;
+float4 LaOwn = Texture2DSampleBias(LaSheet, LaSheetSampler, LaSpot * 0.5f + 0.5f, LaBias);
+float3 LaSteelLean = Armour.Lean(LaSteelA, LaAcross, float3(0.0f, 0.0f, 1.0f)) * LaOne + Armour.Lean(LaSteelB, float3(1.0f, 0.0f, 0.0f), LaOver) * LaTwo;
+float3 LaMudLean = Armour.Lean(LaMudA, LaAcross, float3(0.0f, 0.0f, 1.0f)) * LaOne + Armour.Lean(LaMudB, float3(1.0f, 0.0f, 0.0f), LaOver) * LaTwo;
+FLandArmourSpot LaOut = Armour.Skin(pow(max(LaMesh.xyz, 0.0f), 2.2f), floor(LaUp.y + 0.5f), LaSoot.y, LaN.z, LaOwn,
+	LaSteelA * LaOne + LaSteelB * LaTwo, LaSteelLean, LaMudA * LaOne + LaMudB * LaTwo, LaMudLean, LaStreak, LaScrape, LaBroad,
+	float4(LaMine.xyz, LaMine4), float4(LaAlso.xyz, LaAlso4), LaSoil.xyz, saturate(LaSoot.x), LaRain * 0.8f, LaSnow, 1.0f - LaKept, Armour.AwayOf(length(LaWhere) / LaUnits));
+ArmourNormal = Armour.Facing(LaN, ddx(LaWhere), ddy(LaWhere), LaRestX * LaUnits, LaRestY * LaUnits, LaOut.Slope);
+ArmourFinish = float4(LaOut.Rough, LaOut.Metal, LaOut.Shine, LaOut.Shade);
+return LaOut.Colour * (1.0f + saturate(ArmourNormal.z) * LaTop);
+"""
+    pixels = custom(m, -1300, 500, "LandArmourPixels", text, pins, (("ArmourNormal", O.CMOT_FLOAT3), ("ArmourFinish", O.CMOT_FLOAT4)))
+    to_property(pixels, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    to_property(pixels, "ArmourNormal", unreal.MaterialProperty.MP_NORMAL)
+    for k, of in enumerate((unreal.MaterialProperty.MP_ROUGHNESS, unreal.MaterialProperty.MP_METALLIC, unreal.MaterialProperty.MP_SPECULAR, unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)):
+        one = node(m, unreal.MaterialExpressionComponentMask, -700, 500 + 120 * k, r=k == 0, g=k == 1, b=k == 2, a=k == 3)
+        connect(pixels, "ArmourFinish", one, "")
+        to_property(one, "", of)
+    finish(m)
+
+
+def build_land_armour_or_tell():
+    """M_LandArmour is the ground battle's tanks', lorries' and guns' alone (the row "armourskin"), and without it they are
+    drawn as before (Battle/LandArmourInk.h, Ready): whatever goes wrong in it is told, and the rest of the content is
+    built as before."""
+    import traceback
+    try:
+        build_land_armour()
+    except Exception:
+        unreal.log_error("Theater Command: M_LandArmour was not built (the tanks are drawn as before):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_LandArmour"):
+                eal.delete_asset(f"{MATERIALS}/M_LandArmour")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_LandArmour could not be removed:\n" + traceback.format_exc())
 
 
 def build_land_leaves_or_tell():
@@ -4049,6 +4395,9 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # TC_REBUILD=M_LandCrowd after a change to M_MapSurface. M_LandWorn, the vehicles' worn paint (release 2, tc.Look.Worn),
 # the same: built when missing, TC_REBUILD=M_LandWorn after a change to M_MapSurface; and the men's, M_LandManWorn and
 # M_LandCrowdWorn, the same: TC_REBUILD=M_LandManWorn,M_LandCrowdWorn after a change to M_MapSurface or crowd_poses.)
+# (Release 2, 23 December: M_LandArmour, the tanks, lorries and guns in worn paint and mud, the same: built once when
+# missing; TC_REBUILD=M_LandArmour after a change to Battle/LandArmourSkin.inl, whose text its Custom node holds, or to
+# the pictures in Content/Models/Battle/Skin and Tools/land_armour, which its build brings in again.)
 # (Release 2, 22 December: M_LandCloth and M_LandClothFar, the men dressed in cloth, the same; TC_REBUILD=M_LandCloth,
 # M_LandClothFar after a change to Battle/LandClothChip.inl, whose text their Custom nodes hold, and M_LandCloth also
 # after Tools/battle_units/cloth_men has made a new army's pictures, which it brings in.)
@@ -4068,7 +4417,11 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # M_LandCloudShade, the clouds' shadows on the field, the same; they and M_LandSurface, M_LandLeaves and M_LandStalks read
 # Tools/land_look/T_LandCloudWind.png: TC_REBUILD=M_LandBlades,M_LandCloudShade,M_LandSurface,M_LandLeaves,M_LandStalks
 # once, and again after make_sky_textures.py.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+# (M_MapShroud, the campaign map's towns and trees under the soft fog of war (row softfog), the same: built once when
+# missing; TC_REBUILD=M_MapShroud after a change to M_MapSurface.)
+# (M_FleetSea, the sea battle's real water (the row "realsea"), the same: built once when missing; TC_REBUILD=M_FleetSea
+# after a change to Battle/FleetSeaInk.inl or to build_fleet_sea.)
+for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)

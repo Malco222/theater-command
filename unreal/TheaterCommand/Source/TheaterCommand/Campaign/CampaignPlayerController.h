@@ -315,6 +315,11 @@ struct FArmyTray
 	FText PatrolButton, PatrolTip;
 	bool bPatrolCan = false;
 	int32 PatrolRegion = INDEX_NONE;
+	// (Release 2, radiosilence.ts 'Radio silence') On an army of his own near the enemy's ground: RADIO SILENCE, or BACK ON THE AIR for
+	// one that is quiet, dimmed with the reason as its tip where it cannot. Empty elsewhere and with the switch off.
+	FText QuietButton, QuietTip;
+	bool bQuietCan = false;
+	FString QuietAction;
 	FText FoldButton, FoldTip; // (Version 64) two corps of the army are worn thin and could be folded into one. Empty when there are none
 	// (Brian, 18 November 2026: "troops should be able to garrison a city", and of an army beaten into its town, "im not
 	// able to attack them again".) The town's orders for the army in hand, as plain buttons on its own tray: until
@@ -782,6 +787,10 @@ struct FFaceOff
 	bool bProbeOk = false, bBomb = false, bBombOk = false;
 	int32 ProbeCorps = INDEX_NONE;
 	FString BombOpen;
+	// (Release 2, stormwait.ts) Or wait for the month a storm grounds the enemy's aircraft.
+	bool bWaitStorm = false, bWaitStormOk = false;
+	FText WaitStormLabel, WaitStormText;
+	FString WaitStormAct;
 	TArray<FFaceLine> Face; // (Version 84) WHAT YOU FACE, before the order
 	FString Paid, PaidSign; // (Version 84) who paid and to what, on the result
 	FText Ticket;
@@ -1527,6 +1536,8 @@ private:
 	/** (tc.UI.OnePanel) Frames the town in the stretch of the screen no panel covers that it need travel least to reach, where it lies under a panel now. */
 	void FrameTownClear(int32 RegionId);
 	bool bSmallMapFolded = false; // (release 2, screen pieces) kept in options.json as "smallMapFolded"
+	bool bTrayCardsHidden = true; // (release 2, tc.UI.SlimTray) kept in options.json as "trayCardsHidden", once he has shown them
+	bool bTrayCardsHiddenInRun = false; // (and a step file's run: shown until a step hides them, nothing kept)
 	bool bCompass = true; // (release 2, screen pieces) kept as "compass"
 	int32 FrameTownFor = INDEX_NONE; // (tc.UI.OnePanel) the town to frame clear of its board once the view is still
 	double FrameTownFrom = 0.0, FrameTownUntil = 0.0;
@@ -1756,6 +1767,27 @@ public:
 	 * where). The rows themselves, what each does and what is remembered are as before. -TheaterOptionShelves for a run.
 	 */
 	static bool IsOptionShelvesStyle();
+	/**
+	 * (Release 2, tc.UI.OptionBrief; the Mac's pictures of 23 December 2026: four switch cards to a page, each a wall of
+	 * small type.) Whether a switch's card under the OPTIONS page's headings says its name and one line only, the words in
+	 * full being its tip (CampaignHUD.cpp; OptionShelves::Brief cuts the line). Nothing a switch does is changed.
+	 * -TheaterOptionBrief for a run.
+	 */
+	static bool IsOptionBriefStyle();
+	/**
+	 * (Release 2, tc.UI.SlimTray; Brian, 16 December 2026: "the UI bars are big and hard to see the map some times"; the
+	 * Mac's pictures of 23 December 2026: an army of four corps in hand, its card over two thirds of the window.) His
+	 * own army's card stands slim, a line of corps in place of the division cards, until he asks for them with SHOW
+	 * DIVISIONS on the card (CampaignHUD.cpp). No order, no card and no rule is changed. -TheaterSlimTray for a run.
+	 */
+	static bool IsSlimTrayStyle();
+	/**
+	 * (Release 2, tc.UI.SlimTray) The division cards are hidden, as he last left them with the card's own button, kept
+	 * in options.json. A step file's run starts with them shown, whatever is kept, and keeps nothing: the step files
+	 * written before the slim card press buttons on those cards.
+	 */
+	bool AreTrayCardsHidden() const;
+	void SetTrayCardsHidden(bool bHide);
 	/** (Release 2, tc.UI.ResultRibbon) A battle's result stands on the ribbon at this moment. */
 	bool IsResultUp() const;
 	/** The question at the month's end, put once a month when armies at the front have had no orders. */
@@ -2037,6 +2069,8 @@ public:
 	void ProbeLine();
 	/** (Version 64) The raid planner, on this line: the attack is ordered again when the bombers are back. */
 	void BombLine();
+	/** (Release 2, stormwait.ts) WAIT FOR A STORM on the attack card: the army hides and attacks in the month the sky closes, and the card is put by. STOP WAITING takes that back, and the card is read again. */
+	void WaitForStorm();
 	/** (Version 64) The card that folds two worn corps of the army in hand into one. */
 	void OpenFold();
 	/** A long Battle Ticket opens folded to the lines that matter most: this unfolds it, or folds it again. */

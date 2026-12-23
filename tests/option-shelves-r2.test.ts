@@ -101,6 +101,11 @@ describe('where a row stands', () => {
     expect(shelfOf('screensize', 'Screen size')).toBe('screen');
     expect(shelfOf('askend', 'Ask before a month ends with idle armies')).toBe('month');
     expect(shelfOf('armisticearmyrule', 'The Armistice Army')).toBe('armies');
+    // (the Pacific's rows, 23 December 2026: three of them were promised him with "you can turn it off in Options")
+    for (const [id, shelf] of [['parleyrule', 'war'], ['exilerule', 'war'], ['fromwaitrule', 'armies'], ['takenheldrule', 'armies'], ['widerrule', 'armies'], ['shorefreerule', 'sea'], ['berthsrule', 'sea'], ['roadsrule', 'rivals']]) {
+      expect(ownRows.some((r) => r.id === id), id).toBe(true);
+      expect(shelfOf(id, ownRows.find((r) => r.id === id)!.name), id).toBe(shelf);
+    }
     expect(shelfOf('r2:holdorder', 'Map: HOLD THIS LINE on an army\'s card')).toBe('map');
     expect(shelfOf('r2:optionshelves', 'Front door: OPTIONS sorted under headings')).toBe('screen');
   });
@@ -125,8 +130,15 @@ describe('the page', () => {
     expect(page).toContain('++ShelfHeld[OptionShelves::Of(Option.Id, Option.Name.ToString())];');
     expect(page).toMatch(/if \(ShelfHeld\[ShelfAt\] == 0\)\s*\{\s*continue;/); // (an empty shelf has no bar)
     expect(page).toContain('for (int32 BarFirst = 0; BarFirst < ShelfBars.Num(); BarFirst += 5)');
-    // The bars are lines of the list but not rows of cards: the plate counts switches, and the card stands tall enough
-    // for the first row of them (LookAtList reads both from the rows AddGrid lays).
+    // The bars stand above the list, so they stay in sight while it scrolls (23 December 2026), and every page that is
+    // laid out clears them first, so that no other page keeps them.
+    expect(page).toContain('BarLines->AddSlot()');
+    expect(page).not.toMatch(/Starts->AddSlot\(\)[^;]*\[BarLine\]/);
+    expect(page).toContain('ListPinned->SetVisibility(EVisibility::SelfHitTestInvisible);');
+    expect(hud).toMatch(/Starts->ClearChildren\(\);[\s\S]{0,2600}ListPinned->SetContent\(SNullWidget::NullWidget\);\s*ListPinned->SetVisibility\(EVisibility::Collapsed\);\s*if \(Opening\.Tab == 3\)/);
+    expect(hud.indexOf('SAssignNew(ListPinned, SBox)')).toBeLessThan(hud.indexOf('SAssignNew(ListArea, SBox)'));
+    // They are not rows of cards: the plate counts switches, and the card stands tall enough for the first row of them
+    // (LookAtList reads both from the rows AddGrid lays).
     expect(page).not.toContain('AddGrid(ShelfBars');
     expect(hud).toMatch(/void AddGrid\(const TArray<TSharedRef<SWidget>>& Cells, int32 Columns\)[\s\S]{0,900}ListRows\.Emplace\(/);
     expect(page).toContain('ListHead(OptionShelves::At(ShelfOpen).Name)');
@@ -152,7 +164,9 @@ describe('the page', () => {
   it('off, every row is listed as before; and the Mac\'s check still reads every row from the log either way', () => {
     expect(page).toMatch(/else\s*\{\s*OnShelf = Options;\s*\}/);
     expect(page).toContain('UE_LOG(LogTemp, Log, TEXT("Options page: %d rows: %s"), Options.Num(), *Shown);');
-    expect(page.indexOf('Options page: %d rows')).toBeLessThan(page.indexOf('IsOptionShelvesStyle'));
+    // (before the branch that sorts the rows; the short cards' own line above it, tc.UI.OptionBrief, only asks whether the headings show)
+    expect(page.indexOf('Options page: %d rows')).toBeLessThan(page.indexOf('if (ACampaignPlayerController::IsOptionShelvesStyle())'));
+    expect(page.indexOf('if (ACampaignPlayerController::IsOptionShelvesStyle())')).toBeGreaterThan(-1);
     expect(page).toContain('AddGrid(Cells, 2);');
   });
 });
@@ -179,7 +193,7 @@ describe('the picture steps', () => {
     expect(steps).toEqual([
       'start\tSWE 1939-09 seed 1', 'key\tspace', 'close', 'press\tMENU', 'press\tOPTIONS',
       'press\tTHE SECRET WAR', 'press\tCOMPUTER COUNTRIES', 'press\tTHE SCREEN', 'press\tARMIES', 'press\tMORE',
-      'scroll-to\tBATTLE LOOKS', 'press\tBATTLE LOOKS', 'press\tBACK TO THE WAR', 'press\tMENU', 'press\tOPTIONS', 'press\tBACK TO THE WAR',
+      'press\tMORE', 'press\tBATTLE LOOKS', 'press\tBACK TO THE WAR', 'press\tMENU', 'press\tOPTIONS', 'press\tBACK TO THE WAR',
     ]);
     const names = shelves.map((s) => s.name);
     for (const bar of ['THE SECRET WAR', 'COMPUTER COUNTRIES', 'THE SCREEN', 'ARMIES', 'BATTLE LOOKS']) expect(names).toContain(bar);

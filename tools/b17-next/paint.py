@@ -117,6 +117,11 @@ PAL = np.stack([FRESH, FADED, FABRIC, GRAY, GRAY2, ALU, SOOT, OIL, DIRT])
 LIT = np.array([0.30, 0.59, 0.11])     # (what the eye makes of red, green and blue: M_AirHullInk's)
 # how much of each wear one of her has that is nearly new: chips, rubbed edges, grime, soot, oil, the dark of the joints
 NEW = np.array([0.30, 0.45, 0.20, 0.24, 0.12, 0.72])
+# her pale underside (Brian, 23 December 2026: "the b-17 bottom looks to worn down"): how much of each stain it keeps beside
+# her olive: the wind's streaks, the broad runs seen from a hundred metres, the smoke behind her turbos, any other smoke, oil,
+# her joints (with less dirt about them they would read as a drawn grid again), and how far one patch of the grey may be from
+# the next
+PALE_STREAK, PALE_RUN, PALE_TURBO, PALE_SMOKE, PALE_OIL, PALE_JOINT, PALE_PATCH = 0.40, 0.26, 0.80, 0.40, 0.40, 0.62, 0.50
 
 XF = np.array(sorted([7.02, 6.60, 5.66, 4.62, 3.66, 2.48, 1.25, -0.12, -1.30, -2.18, -3.05, -4.50, -6.25, -7.62, -8.95, -10.15, -11.15, -12.28, -13.42]))
 YW = np.array([1.60, 2.42, 3.70, 5.36, 6.75, 7.72, 8.48, 9.72, 11.0, 12.3, 13.55, 14.72])
@@ -175,9 +180,9 @@ def coat(A, kd, P, col, rgh, info, worn):
                 f += 0.24 * (h3(int(np.floor((b + 0.5) / 2.094)), int(a / 0.55), 17 + int(y)) - 0.5)
             f = min(max(f, 0.0), 0.95)
             hue = 0.035 * (fbm(x * 1.3 + 40, y * 1.3, z * 1.3, 3) - 0.5)
-            g2 = min(max(0.35 + 1.7 * (fbm(x * 0.8 + 9, y * 0.8, z * 0.8, 4) - 0.5) + 0.3 * (h3(int(np.floor(x / 1.1)), int(np.floor(y / 1.3)), 31) - 0.5), 0.0), 1.0)
+            g2 = min(max(0.42 + PALE_PATCH * (1.7 * (fbm(x * 0.8 + 9, y * 0.8, z * 0.8, 4) - 0.5) + 0.3 * (h3(int(np.floor(x / 1.1)), int(np.floor(y / 1.3)), 31) - 0.5)), 0.0), 1.0)
             # (Brian, 23 December 2026: "dont have all the planes the same levels of dirty": the same coat still nearly even)
-            young = 0.14 + 0.30 * f; g3 = 0.35 + 0.30 * (g2 - 0.35)
+            young = 0.14 + 0.30 * f; g3 = 0.42 + 0.30 * (g2 - 0.42)
             now, then = 0.0, 0.0
             for q in range(3):
                 now += LIT[q] * ((P[0, q] * (1 - f) + P[1, q] * f) * (1 - grey) + (P[3, q] * (1 - g2) + P[4, q] * g2) * grey)
@@ -398,16 +403,17 @@ def work(A, kd, P, col, rgh, met, hgt, info, worn, px, chord, BOX):
                 rub = 0.0
             # ---- dirt: runs back with the wind from every joint and rivet, and gathers under her
             st = fbm(x * 0.8, sl * 26 + 3, z * 0.5, 4); st2 = fbm(x * 2.2 + 7, sl * 70, y * 0.6, 3)
-            dirt = 0.42 * ss(0.50, 0.80, st) + 0.26 * ss(0.52, 0.85, st2)
+            streak, run = (PALE_STREAK, PALE_RUN) if grey else (1.0, 1.0)
+            dirt = (0.42 * ss(0.50, 0.80, st) + 0.26 * ss(0.52, 0.85, st2)) * streak
             # (on her pale underside a dark joint round every sheet reads as a drawn grid: there only an opening keeps its full
             # line, and a lap between two sheets shows in places and fades in others)
             faint = 1.0
-            if grey: faint = max(0.14 + 0.56 * ss(0.44, 0.74, fbm(x * 0.9 + 4, y * 0.9, z * 0.9 + 2, 4)), np.exp(-gap / 0.010))
+            if grey: faint = PALE_JOINT * max(0.14 + 0.56 * ss(0.44, 0.74, fbm(x * 0.9 + 4, y * 0.9, z * 0.9 + 2, 4)), np.exp(-gap / 0.010))
             dirt += (0.45 * np.exp(-seam / 0.012) * (0.4 + fbm(x * 6, y * 6, z * 6, 2)) + 0.30 * np.exp(-seam / 0.05) * fbm(x * 3, y * 3, z * 3, 3)) * faint
             # (what shows from a hundred metres: broad runs and stains)
-            dirt += 0.50 * ss(0.46, 0.74, fbm(x * 0.32, sl * 6.5 + 11, z * 0.3, 4)) + 0.42 * ss(0.48, 0.72, fbm(x * 0.8 + 5, y * 0.8, z * 0.8, 5))
+            dirt += (0.50 * ss(0.46, 0.74, fbm(x * 0.32, sl * 6.5 + 11, z * 0.3, 4)) + 0.42 * ss(0.48, 0.72, fbm(x * 0.8 + 5, y * 0.8, z * 0.8, 5))) * run
             if rd < 6: dirt += 0.16 * np.exp(-max(rd - 0.8, 0) * 0.9)
-            if grey: dirt = dirt * 1.10 + 0.14
+            if grey: dirt = dirt * 1.10 + 0.08
             soot, oil = 0.0, 0.0
             if k == WING:
                 for q in range(2):
@@ -444,6 +450,7 @@ def work(A, kd, P, col, rgh, met, hgt, info, worn, px, chord, BOX):
                 soot += 0.25 * np.exp(-((b) / 0.30) ** 2) * ss(2.7, 2.2, x) * np.exp(-max(2.4 - x, 0) / 0.9)
             elif k == TUR:
                 soot += 0.25 * ss(0.4, 0.8, fbm(x * 4, y * 4, z * 4, 3))
+            if grey: soot *= PALE_TURBO if k == WING else PALE_SMOKE; oil *= PALE_OIL
             dirt = min(dirt, 1.3) * 0.52; soot = min(soot, 0.94); oil = min(oil, 0.80)
             line = np.exp(-(seam / (ln * 1.35)) ** 2) * min(1.0, 0.0024 / ln) * 0.88 * faint
             grain = 1 + 0.22 * (fbm(x * 45, y * 45, z * 45, 2) - 0.5) + 0.05 * fine

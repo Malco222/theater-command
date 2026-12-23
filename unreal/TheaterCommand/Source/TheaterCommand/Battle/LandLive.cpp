@@ -389,6 +389,11 @@ namespace
 		// on for a run, -TheaterAirNoTornOff off; it needs flyB17New. The air battle reads it once as a battle opens
 		// (AAirBattle::B17NewRead); its key begins "fly" so it is never sent to the land rules.)
 		{ TEXT("flyTornOff"), TEXT("B-17 wings and tails that tear off"), TEXT("In the battle in the air, a new B-17 that loses a wing or her tail really loses it: ragged metal, broken ribs and hanging cables where it was, and the wing itself tumbling down beside her in its own paint. An engine shot out is scorched, with soot and oil streaked back over the wing. Needs \"New B-17\". Off: she falls whole."), TEXT("TheaterAirNoTornOff"), false, TEXT("TheaterAirTornOff") },
+		// (Every other aircraft painted as the new B-17 is, Brian 23 December 2026: "make sure all the planes have the same level
+		// of detail and glass cockpits". Off until he says yes to it for his game; -TheaterAirPlaneSkins turns it on for a run,
+		// -TheaterAirNoPlaneSkins off. The air battle reads it once as a battle opens (AAirBattle::PlaneSkinsRead); its key begins
+		// "fly" so it is never sent to the land rules.)
+		{ TEXT("flyPlaneSkins"), TEXT("Painted aircraft"), TEXT("In the battle in the air, every aircraft close to you is painted as finely as the new B-17: its own camouflage, panel lines and rivets, chipped and faded paint, soot behind the exhausts, and clear glass over the crew. Each battle takes a little longer to open. Off: each point of an aircraft wears one plain colour."), TEXT("TheaterAirNoPlaneSkins"), false, TEXT("TheaterAirPlaneSkins") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the
@@ -588,6 +593,9 @@ namespace
 		// a squadron of the defence's fighters that the board has up climbing toward the raid, staged, never counted;
 		// with none up, no such shot. AirDesk::Flyover::BeginClimb.)
 		{ TEXT("flyClimbShot"), TEXT("The defence climbs in the opening"), TEXT("In the opening shots of a raid a squadron of the defending fighters is shown: climbing in formation toward the bombers where they are already in the air, or climbing out from its airfield where they are still on the ground. Off: the opening shows the raid and its target only."), TEXT("TheaterAirNoClimbShot"), false, TEXT("TheaterAirClimbShot") },
+		// (23 December 2026, the Mac's own pictures of that shot: near black, the ground smeared, no airfield: AirBattleHome.cpp)
+		{ TEXT("flyHomeField"), TEXT("An airfield under the take-off"), TEXT("In the opening of a raid, where the defence's fighters climb out from the ground, their airfield is built under them: runway, hangars, parked fighters, ground crews, and sunlight through a gap in the clouds. Off: they climb out over open country."), TEXT("TheaterAirNoHomeField"), false, TEXT("TheaterAirHomeField") },
+		{ TEXT("flyRealWreck"), TEXT("Wreckage cut from the aircraft"), TEXT("When an aircraft breaks up, what falls is its own wing, tail, body and nose, in its own paint, torn ragged and scorched with broken ribs showing, and one that has lost a wing falls without it. Off: every piece is a flat grey board."), TEXT("TheaterAirNoRealWreck"), false, TEXT("TheaterAirRealWreck") },
 		// (Item 25, "if you click on a plane it locks on to it and you can follow around it with a 360 view. if you click off
 		// it then you can move around again": Battle/FreeEye's boom about the aircraft clicked, its label under it.)
 		{ TEXT("flyLockOn"), TEXT("Click an aircraft to fly with it"), TEXT("In the battle in the air, click an aircraft and the camera flies with it: drag to turn all the way round it, scroll to zoom, and a label says its type, squadron and pilot where known. Click the sky or press Esc to let go. Off: a click picks squadrons only."), TEXT("TheaterAirNoLockOn"), false, TEXT("TheaterAirLockOn") },
@@ -633,7 +641,7 @@ namespace
 		// Since the design director's ruling of 17:52Z the same switch turns on the rules' sim.teamsRule in every
 		// battle, the custom battles too: a team's fire shakes by its own harm, and a defence's line stays in its
 		// places while its teams fire. So the line says "into battle", not "campaign battles".)
-		{ TEXT("teams"), TEXT("Support teams in battle"), TEXT("Every infantry corps takes its own machine gun and mortar teams into battle, drawn from its own men, not extra ones, and they fire in support from behind its line. This changes how battles turn out. A change takes effect from the next battle. It works only with Units face the fire that hurts most and Units keep their stand on."), TEXT("TheaterLandNoTeams"), false, TEXT("TheaterLandRuleTeams") },
+		{ TEXT("teams"), TEXT("Support teams in battle"), TEXT("Every infantry corps takes its own machine gun and mortar teams into battle, drawn from its own men, not extra ones, and they fire in support: the machine guns from beside its line, the mortars from behind it. This changes how battles turn out. A change takes effect from the next battle. It works only with Units face the fire that hurts most and Units keep their stand on."), TEXT("TheaterLandNoTeams"), false, TEXT("TheaterLandRuleTeams") },
 		// (Units face the fire that hurts most, release 2: the design director's ruling of 25 November 21:54Z on the
 		// fairness gate's trace. Off, any blow on a block's front holds it to its facing, at any range, however light
 		// and whatever its cover: ruled a fault. On, a block is held only by the enemy whose blows cost it most after
@@ -692,6 +700,12 @@ namespace
 		// so the card's odds stand; they change how a battle goes, so this row waits for the design director's ruling and
 		// its paired measure, then the Mac and the art director. Off; -TheaterLandRuleSnipers turns it on for a run.)
 		{ TEXT("snipers"), TEXT("Sniper teams"), TEXT("Each army brings a few sniper pairs, hidden in houses, woods and hedges. They kill few, but they shoot officers, machine gunners and tank commanders, slow an advance and shake men's nerve; once found they are easily driven off. Needs Forest ambushes. Off: no snipers on the field."), TEXT("TheaterLandNoSnipers"), false, TEXT("TheaterLandRuleSnipers") },
+		// (Anti-tank guns of their own, release 2: Brian, 23 December 2026 14:05Z, "also dont forget anti tank cannon
+		// placements", "generals can place them in the starting deployment phase if they have them", 14:06Z "if their crews
+		// get killed then the anti tank gun is out of action". The rules' LAND.atguns: foot and lorried infantry whose country
+		// has researched anti-tank guns brings batteries carved from its own power, so the card's odds stand. A real rule.
+		// Off until it is measured fair and he has seen it; -TheaterLandRuleAtGuns turns it on for a run.)
+		{ TEXT("atguns"), TEXT("Anti-tank guns"), TEXT("Infantry whose country has researched anti-tank guns brings them to the battle. Before the clock starts you drag them where you want them, and the computer places its own. Hidden in woods, hedges or houses, they wait until the tanks are close. When a gun's crew is dead, that gun is out of action. Needs Forest ambushes. Off: anti-tank guns are counted with the infantry and never seen. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoAtGuns"), false, TEXT("TheaterLandRuleAtGuns") },
 	};
 	const TCHAR* const RulesSection = TEXT("TheaterCommand.LandRules");
 }
@@ -937,9 +951,10 @@ void FLandLive::Begin()
 	if (Wake) Wake->Trigger();
 }
 
-void FLandLive::Field(const FString& HedgesJson, const FString& GatesJson, const FString& SolidsJson, const FString& DecksJson)
+void FLandLive::Field(const FString& HedgesJson, const FString& GatesJson, const FString& SolidsJson, const FString& DecksJson, const FString& TrunksJson)
 {
-	Requests.Enqueue({ TEXT("hedges"), TEXT("landHedges"), TEXT("[") + HedgesJson + TEXT(",") + GatesJson + TEXT(",") + SolidsJson + TEXT(",") + DecksJson + TEXT("]"), FString() });
+	Requests.Enqueue({ TEXT("hedges"), TEXT("landHedges"), TEXT("[") + HedgesJson + TEXT(",") + GatesJson + TEXT(",") + SolidsJson + TEXT(",") + DecksJson
+		+ (TrunksJson.IsEmpty() ? FString() : TEXT(",") + TrunksJson) + TEXT("]"), FString() });
 	if (Wake) Wake->Trigger();
 }
 

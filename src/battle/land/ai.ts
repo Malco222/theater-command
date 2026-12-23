@@ -44,7 +44,7 @@ const ownArm = (u: LandUnit): boolean => u.team === 'mg' || u.team === 'mor';
  */
 // (b: the battle whose rows say which kinds count: a sniper pair by its being there, the machine-gun and mortar teams by
 // b.teamsRule. Joined at release 2's assembly as the sniper thread and the design director asked, 26 November 2026.)
-const firesFromBack = (b: LandBattle, m: LandUnit): boolean => m.team === 'snp' || (b.teamsRule && ownArm(m));
+const firesFromBack = (b: LandBattle, m: LandUnit): boolean => m.team === 'snp' || m.team === 'atg' || (b.teamsRule && ownArm(m));
 /** Close ground where tanks see little: they keep with their foot there and never hook (item 7). */
 const CLOSE: Ground[] = ['woods', 'buildings', 'industry', 'suburb'];
 
@@ -300,12 +300,25 @@ const underTanks = (b: LandBattle, u: LandUnit, t: LandUnit, foes: LandUnit[]): 
  * hedges and houses before it, it fired on no one all day.)
  */
 function teamUp(b: LandBattle, side: Side, u: LandUnit, foes: LandUnit[]): void {
-  if (!b.sight || u.team !== 'mg' || u.order || u.hid || (u.waits && !u.waits.free)) return;
+  if (!b.sight || (u.team !== 'mg' && u.team !== 'atg') || u.order || u.hid || (u.waits && !u.waits.free)) return;
   if (foes.some((f) => !f.hid && b.gap(u, f) <= reachOf(u) && b.canSee(u, f))) return;
-  const up = b.units.filter((f) => f.side === side && ok(f) && isFoot(f) && !f.team && f.engaged !== undefined)
+  // (Support teams in battle, sim.teamsRule: only behind foot of its own part of the front, and one team to a block.
+  // Without it every team on the field went to the one block first in a fight.)
+  const free = (f: LandUnit): boolean => !(b.teamsRule && ownArm(u)) || (Math.abs(f.x - u.x) <= LAND.teamLine.across
+    && !b.units.some((o) => o !== u && o.side === side && o.team === 'mg' && ok(o) && Math.abs((o.order?.x ?? o.x) - f.x) < f.w / 2 && Math.abs((o.order?.y ?? o.y) - f.y) < f.d + 100));
+  const up = b.units.filter((f) => f.side === side && ok(f) && isFoot(f) && !f.team && f.engaged !== undefined && free(f))
     .reduce<LandUnit | null>((m, f) => (!m || dist(f.x, f.y, u.x, u.y) < dist(m.x, m.y, u.x, u.y) ? f : m), null);
   if (!up) return;
   const dir = side === 'att' ? 1 : -1, y = up.y - dir * ((up.d + u.d) / 2 + 30);
+  // (Among houses and trees it sees nobody past its own foot: then beside them, on the flank it sees the enemy from.)
+  if (b.teamsRule && ownArm(u)) {
+    const near = foes.filter((f) => !f.hid && b.gap(up, f) <= reachOf(u)), sees = (x: number, to: number): boolean => near.some((f) => b.wouldSee(u, x, to, f));
+    if (near.length && !sees(up.x, y)) {
+      const off = (up.w + u.w) / 2 + LAND.placeClear, side1 = u.x < up.x ? -1 : 1;
+      const x = [up.x + side1 * off, up.x - side1 * off].find((q) => b.roomAt(u, q, up.y) && sees(q, up.y));
+      if (x !== undefined) { b.command({ do: 'move', units: [u.id], x, y: up.y, face: dir > 0 ? 0 : Math.PI }, side); return; }
+    }
+  }
   if (dir * (y - u.y) > 40) b.command({ do: 'move', units: [u.id], x: up.x, y, face: dir > 0 ? 0 : Math.PI }, side);
 }
 
@@ -591,7 +604,7 @@ function planned(b: LandBattle, side: Side, s: Style, mine: LandUnit[], foes: La
   for (const g of guns) {
     // (Support teams in battle, sim.teamsRule: a team is never laid on the main effort's target. It fires on what its own
     // weapon harms most, the sim's targetOf: the design director, 25 November 20:03Z, mend 2.)
-    if (b.teamsRule && ownArm(g)) delete g.aim;
+    if (g.team === 'atg' || (b.teamsRule && ownArm(g))) delete g.aim;
     else if (s.plan) { const t = mainNow(b, P); if (t) g.aim = t.id; else delete g.aim; }
     if (g.order?.kind !== 'withdraw') gunsUp(b, side, g, foes);
   }

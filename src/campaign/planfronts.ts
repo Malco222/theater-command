@@ -27,10 +27,12 @@
 
 import { allied, hostileUnits } from './game';
 import { isOpen, ops, type Op } from './staff';
+import { planHook } from './musterhooks';
 import { bookKept } from './stations';
 import type { Corps, Game, Region } from './types';
 
-export interface FollowOn { month: number; corps: string; with?: string[]; to: string[]; after?: string[]; from?: string[]; stage?: boolean; minOdds?: number }
+/** (`free`: a move to a harbour, `stage`, that lets its rows go when they arrive: they are their front's in the field from then. Japan's war plans, roads.ts.) */
+export interface FollowOn { month: number; corps: string; with?: string[]; to: string[]; after?: string[]; from?: string[]; stage?: boolean; minOdds?: number; free?: boolean }
 export interface PlanFront { id: string; place: string; rows: string[]; held?: string[]; land?: { corps: string; with?: string[]; to: string }[]; then?: FollowOn[] }
 export interface FrontPlan { op: Op; at: number; fronts: PlanFront[] }
 /**
@@ -79,7 +81,11 @@ export function planFronts(g: Game, nat: string): FrontPlan | null {
   for (const op of ops(nat)) {
     if (!op.fronts?.length) continue;
     const at = g.flags[`st:done:${nat}:${op.id}`] ?? 0;
-    if (at > 0) return bookKept(g, nat) ? null : { op, at, fronts: op.fronts };
+    if (at > 0) {
+      if (bookKept(g, nat)) return null;
+      const road = planHook.read?.(g, nat, op);
+      return road ? { op: road.op, at, fronts: road.fronts } : { op, at, fronts: op.fronts };
+    }
   }
   return null;
 }

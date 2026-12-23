@@ -99,6 +99,9 @@ public:
 	 * the water's paint keeps its colour on the screen under another.
 	 */
 	void SetSeaWind(double Downwind, double Speed, const FLinearColor& SkyAtHorizon, const FVector2D& GradeRedBlue = FVector2D(1.08, 0.87));
+	/** The open sea's sheet drawn or not: the sea battle draws its own water in its place (Battle/FleetSea, row "realsea"),
+	 * but for the eye under the water, which sees this one from below. */
+	void ShowSea(bool bShown);
 	/** S6 hook (ship ice; the sea battle's, before its ships are laid, under -TheaterSeaIce=1): the frost each hull is glazed by
 	 * as LayShip lays her (Battle/ShipIce). Never set, as in every air battle, Pearl Harbor and Midway: none, the hulls as made. */
 	void SetFrost(const ShipIce::Frost& Given) { Frost = Given; }
@@ -250,6 +253,11 @@ public:
 	/** Where ship Id broke in two: the sea's face over her cut where she lies now (world) and when her end came (the
 	 * scene's seconds, as Sink was given them); false unless she has broken in two. */
 	bool BreakOf(int32 Id, FVector& OutWorld, double& OutAt) const;
+	/** Whether a ship's oil burns on the water where she went down (or round her, ablaze from end to end): one of the
+	 * stage's own black columns. For the real water, which mirrors it (row "realsea"). */
+	bool OilBurns(int32 Id) const { return OilLit.Contains(Id); }
+	/** Fires burning on a ship's deck now. */
+	int32 FiresOn(int32 Id, double Now) const { return Looks.FiresOn(Id, Now); }
 	/** The way toward the sun at the hour of the record's attack, in world axes. */
 	FVector TowardSun() const;
 	/**
@@ -440,6 +448,9 @@ private:
 	/** Where the older ships' decks stand (Battle/ShipDecks), read off each model the first time one is asked for; a finer
 	 * ship's are kept with her mesh. */
 	mutable TMap<FString, TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe>> OlderDecks;
+
+	/** The open sea's sheet (BuildSea), for ShowSea. */
+	TWeakObjectPtr<UTheaterStillMesh> OpenSea;
 
 	/** Where ship's decks, roofs and sides stand, in metres in her own frame; null if they are not known (or with
 	 * "-TheaterShipFiresAsWere", every fire at the old set heights, to compare). */

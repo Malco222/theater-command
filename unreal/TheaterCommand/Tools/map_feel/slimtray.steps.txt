@@ -1,0 +1,52 @@
+# A slim army card (release 2, tc.UI.SlimTray; Brian, 16 December 2026: "the UI bars are big and hard to see the map
+# some times", "its still very big and cluttered"). The Mac's pictures of 23 December 2026 showed a Soviet army of four
+# corps in hand with its card 1,125 by 550 of a window 1,441 by 878: the rows of division cards lay over the very map he
+# must right-click on to send the army. Now the card of his own army stands slim: its name, its figures with a button
+# SHOW DIVISIONS beside them, its orders, and one line with a small plate for each corps (its name; its divisions, men
+# and mood), lit where the corps goes with the army; a click on a plate takes the corps along or leaves it, as a click
+# on its card does. SHOW DIVISIONS opens the division cards as they always were and the plates go; the button then reads
+# HIDE DIVISIONS, in the same place; and the game remembers which he chose. No order, card or rule is changed; a
+# fleet's card and the card of an army only looked at are as before.
+# A STEP FILE'S RUN STARTS WITH THE DIVISION CARDS SHOWN, whatever is remembered, and remembers nothing, because the step
+# files written before this press buttons on those cards. So here the cards are hidden by a press, in step 004.
+# Run with the release 2 ship list (its row "slimtray" turns it on), or with -TheaterSlimTray, beside
+# -TheaterShots=<folder> -TheaterSteps=<this file> -TheaterScreenSize=medium, in Brian's window (1441 by 878). Each
+# step's picture is step-NNN.png. Before pictures: the same file with -TheaterR2Without=slimtray: no HIDE DIVISIONS beside
+# the figures in 003, and steps 004 to 008 and 011 MISSING (no such button), which is right.
+# BY HAND, once, since no step can show it: start the game by its icon and take any army in hand. Its card must stand
+# slim at once. Press SHOW DIVISIONS, quit, start again: the cards must still be shown (options.json holds
+# "trayCardsHidden":false). Press HIDE DIVISIONS before leaving, so that Brian meets the slim card first.
+
+# 001: the table as it opens (Germany, September 1939, seed 1)
+start	GER 1939-09 seed 1
+# 002: the opening flight skipped, as Space does
+key	space
+# 003: XVI Corps in hand, in Upper Silesia: an army of four corps (XVI, XV, IV and XI Corps; ten divisions, 150,000
+# men; counted in the cloud on this start, 23 December 2026). Must show the card as it always was (rows of division
+# cards, the turning model at their head) and, new, one brass button HIDE DIVISIONS on the line of the army's figures,
+# right of "... 10 DIVISIONS  4 CORPS". The card no taller than before, and no line of corps plates
+select-unit	XVI Corps
+# 004: HIDE DIVISIONS. Must show the card SLIM: title, figures with the button now reading SHOW DIVISIONS in the same
+# place, the row of orders, and under it one line of four plates side by side, each a corps' name in cream over a
+# line such as "3 divisions · 45,000 men · Confident", all four lit as picked cards are. No division card, no turning
+# model. The card's foot line under the plates. The card must be about 200 high where it was about 450, and the map
+# and the flags of Upper Silesia in sight above it
+press	HIDE DIVISIONS
+# 005: a plate pressed: XVI Corps is left behind. Must show its plate dim (name muted, line faint) beside three lit
+# ones, and the orders say "3 OF 4 CORPS GOING"
+press	XVI CORPS
+# 006: pressed again: it goes with the army again, four plates lit, "4 OF 4 CORPS GOING"
+press	XVI CORPS
+# 007: SHOW DIVISIONS. Must show the rows of division cards again, exactly as in 003, the button reading HIDE DIVISIONS
+press	SHOW DIVISIONS
+# 008: hidden again, for the next steps
+press	HIDE DIVISIONS
+# 009: Esc puts the army down: the card gone, the table clear
+close
+# 010: X Corps in hand, in Lower Silesia: another army, of three corps (X, XIII and XIV Corps). Must show ITS card
+# slim too, three plates, without a press: the choice is for every army, not for one
+select-unit	X Corps
+# 011: SHOW DIVISIONS here: its cards, so the run ends as it began
+press	SHOW DIVISIONS
+# 012: Esc
+close

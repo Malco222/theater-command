@@ -82,8 +82,9 @@ namespace AirLooks
 		unsigned char Skin[3] = { 80, 82, 60 };
 	};
 	/**
-	 * Lays one strike onto Out: soot blown back over her paint (her own paint darkened, drawn out toward the tail), a lip
-	 * of torn bare metal (bright aluminium: the paint is gone there), and the hole, near black; a shell's torn into a star.
+	 * Lays one strike onto Out: soot blown back over her paint (her own paint darkened, thinning out to it, drawn out toward
+	 * the tail), bare metal where the paint has flaked off (bright aluminium, uneven, wider to one side), and the hole, near
+	 * black and ragged; a shell's torn into a star. No two alike, by their Turn.
 	 * Each a fan a few millimetres over the one under it (LiftM each), both faces. Returns the triangles laid.
 	 * Skin: her skin's triangles about it (three corners each, any order round), where given: each fan is bent along that
 	 * skin and ends at its edge, so that nothing of a mark by a wing's trailing edge or a canopy's rear hangs in the air

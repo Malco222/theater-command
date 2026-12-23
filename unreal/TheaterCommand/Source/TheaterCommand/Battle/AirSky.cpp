@@ -841,6 +841,29 @@ namespace AirSky
 		return Here + (1.0 - Here) * Over;
 	}
 
+	void OpenOver(DeckShade& S, const Vec& P, const Vec& Sun, double Whole, double Fade)
+	{
+		if (S.Side <= 0 || S.Period <= 0.0 || S.Light.size() != static_cast<size_t>(S.Side) * static_cast<size_t>(S.Side))
+		{
+			return;
+		}
+		// (where the ray from the place to the sun crosses the deck's middle, as At reads it; the way round the square)
+		const double Along = std::max(0.0, (S.Z - P.Z) / std::max(0.05, Sun.Z));
+		const double X = P.X + Sun.X * Along - S.Origin.X, Y = P.Y + Sun.Y * Along - S.Origin.Y;
+		const double Step = S.Period / S.Side;
+		auto Round = [&S](double D) { return D - S.Period * std::floor(D / S.Period + 0.5); };
+		for (int J = 0; J < S.Side; ++J)
+		{
+			for (int I = 0; I < S.Side; ++I)
+			{
+				const double Away = std::hypot(Round((I + 0.5) * Step - X), Round((J + 0.5) * Step - Y));
+				const double Open = 1.0 - Smooth((Away - Whole) / std::max(1.0, Fade));
+				uint8_t& Light = S.Light[static_cast<size_t>(J) * S.Side + I];
+				Light = std::max(Light, static_cast<uint8_t>(std::clamp(Light + (255.0 - Light) * Open + 0.5, 0.0, 255.0)));
+			}
+		}
+	}
+
 	double DeckShade::Mean() const
 	{
 		if (Light.empty())
@@ -2362,6 +2385,11 @@ namespace AirSky
 		return Painter(SideCount).Triangles(RoomSlots);
 	}
 
+	std::vector<int> Chip::PieceTriangles(int Piece) const
+	{
+		return Painter(SideCount).Triangles(SlotsIn(Piece));
+	}
+
 	void Chip::PointPlaces(std::vector<float>& OutRing, std::vector<float>& OutSlot) const
 	{
 		const size_t Points = static_cast<size_t>(RoomSlots) * PerPuff();
@@ -2387,6 +2415,50 @@ namespace AirSky
 	void Chip::SetOrderTurn(double InTurn)
 	{
 		Turn = std::isfinite(InTurn) ? Clamp(InTurn, 0.002, 0.2) : DefaultOrderTurn;
+	}
+
+	bool Chip::AnySeen(const Vec& Eye, const Vec& Drift, const Vec& Ahead, const Vec& Across, const Vec& Up, double TanAcross, double TanUp) const
+	{
+		const Vec Seen = Eye - Drift;
+		// (the picture's four sides, as planes through the eye whose inside is over nought: a point is inside one where its way
+		// across, or up, is no more than the side's tangent of its way ahead; and the plane of the lens itself)
+		const Vec Sides[5] = { Ahead, Ahead * TanUp - Up, Ahead * TanUp + Up, Ahead * TanAcross - Across, Ahead * TanAcross + Across };
+		for (int Slot = 0; Slot < LastLaid; ++Slot)
+		{
+			// (AirSkyChip.inl: its middle, turned flat to the eye; an upright one's on its cloud's foot, or as much over it as
+			// its picture's floor is deep; the rings out by the sprite's span, or a base's own, and by as much again as the
+			// puff is drawn out; and every way up the picture shortened by the puff's own flatness, here never)
+			const float* const T = &Cells[(static_cast<size_t>(1 + Slot / PuffsPerRow) * Wide + static_cast<size_t>((Slot % PuffsPerRow) * TexelsPerPuff)) * 4];
+			const double DX = T[0] - Seen.X, DY = T[1] - Seen.Y, DZ = T[2] - Seen.Z, Level2 = DX * DX + DY * DY, Level = std::sqrt(Level2);
+			const double Dist = std::max(1e-9, std::sqrt(Level2 + DZ * DZ));
+			const Vec Right = Level > 1e-6 * Dist ? Vec(DY / Level, -DX / Level, 0.0) : Vec(1.0, 0.0, 0.0);
+			const double UpZ = Level / Dist, UpLevel = std::fabs(DZ) / Dist;
+			const int Flags = static_cast<int>(T[29] + 0.5f);
+			const bool bFlatFoot = (Flags & 1) != 0, bLid = (Flags & 16) != 0;
+			const double Span = (Flags & 2) != 0 ? T[31] : Painter::SpriteSpan * T[3], Reaches = Span * std::max(1.0f, T[24]);
+			double Low = DZ, High = DZ;
+			if (!bLid && (bFlatFoot || (T[28] > 2.5f && Seen.Z < T[6] + T[7])))
+			{
+				const double Slide = bFlatFoot && T[6] > Seen.Z ? 0.33 * Span : 0.0;
+				Low = T[6] - Seen.Z - Slide;
+				High = T[6] - Seen.Z + Slide + FragmentFloor / 0.98 * Span * UpZ;
+			}
+			bool bIn = true;
+			for (const Vec& N : Sides)
+			{
+				const double Off = N.X * Right.X + N.Y * Right.Y, Along = std::fabs(N.X * Right.Y - N.Y * Right.X) * UpLevel + std::fabs(N.Z) * UpZ;
+				if (N.X * DX + N.Y * DY + std::max(N.Z * Low, N.Z * High) + Reaches * std::sqrt(Off * Off + Along * Along) < 0.0)
+				{
+					bIn = false;
+					break;
+				}
+			}
+			if (bIn)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	int Chip::SlotPuff(int Slot) const

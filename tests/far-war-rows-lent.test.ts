@@ -15,7 +15,7 @@ import { divisionsOf } from '../src/campaign/armies';
 import { signPeace } from '../src/campaign/diplomacy';
 import { createGame, loansEnding, rowOffers, setWar, startPhase } from '../src/campaign/game';
 import { startOpen } from '../src/campaign/staff';
-import { farOn } from '../src/campaign/world';
+import { beyondEurope, farOn } from '../src/campaign/world';
 import type { Game } from '../src/campaign/types';
 
 const E = (setup as any).expeditions as any[];
@@ -31,7 +31,9 @@ const held = (g: Game): Map<string, number> => {
   }
   return m;
 };
-const men = (g: Game): number => living(g).reduce((s, c) => s + c.divs * c.str, 0);
+// (Europe's chart only: the army of East Africa is cut off by the war with Britain and lives on its depots, which run
+// out by the rule of 22 December 2026 whatever becomes of the war with Greece.)
+const men = (g: Game): number => living(g).filter((c) => !beyondEurope(c.reg)).reduce((s, c) => s + c.divs * c.str, 0);
 const italy = (human: string | null): Game => {
   const g = startOpen(createGame(1, human));
   if (human) g.flags.offers = 1;

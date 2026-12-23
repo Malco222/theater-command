@@ -1613,6 +1613,15 @@ void AAirStage::BuildSea()
 	Sea->CreateMeshSection(0, V, T, N, OnShore, C, TArray<FProcMeshTangent>(), false);
 	Sea->SetMaterial(0, SeaInk);
 	StillMeshes.Add(Sea);
+	OpenSea = Sea;
+}
+
+void AAirStage::ShowSea(bool bShown)
+{
+	if (UTheaterStillMesh* Sea = OpenSea.Get(); Sea && Sea->IsVisible() != bShown)
+	{
+		Sea->SetVisibility(bShown);
+	}
 }
 
 void AAirStage::BuildGround()

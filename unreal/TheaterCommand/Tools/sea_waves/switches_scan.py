@@ -82,6 +82,8 @@ TABLE = [
     ("TheaterSeaTrueSide=", "0, 1 (a torpedo's or shell's hit lists her toward the side it struck)", "0", "own", "M10.1", True),
     ("TheaterSeaGunSmoke=", "0, 1 (a salvo's smoke the kit's naval rows; refused, off, on a kit without its sea lamps)", "0", "own", "M11.2", True),
     ("TheaterSeaLimpLooks=", "0, 1 (a ship leaving the line plays a look for a ship out of the fight)", "0", "own", "M10.7", True),
+    # (the real water of 23 December: the owner's "lets make the water more real"; Battle/FleetSea)
+    ("TheaterSeaRealWater=", "0, 1 (real waves, with the wakes, the oil and the fires' light in them; needs M_FleetSea)", "0", "own", "real water", True),
     # (the dramatic splashes: the shells', bombs', near misses' and hits' naval columns; and a torpedo's, the air scene's too)
     ("TheaterSeaSplashes=", "0, 1 (naval columns of water by the shell's calibre)", "0", "own", "splashes", True),
     ("TheaterSeaTorpedoColumn=", "0, 1 (a torpedo's column against a ship's side; Pearl Harbor and Midway too)", "0", "own", "splashes", True),

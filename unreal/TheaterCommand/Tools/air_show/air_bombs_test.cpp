@@ -532,7 +532,7 @@ int main(int Argc, char** Argv)
 			&& Has(Scene, "const bool bHang = State && !bFighter && BombLookNow(*State);"), "a store slung outside is lifted out of her shape only with the row on");
 		Check(Has(Scene, "if (State && !bFighter && Bayed && Bayed->Racked.Points.Num() > 0 && BombLookNow(*State))"), "a load is hung as real bombs only with the row on");
 		Check(Has(Scene, "const int32 Many = bTorpedo ? 1 : AirShow::Show::BombsOf(Flown, Span, false);"), "as many hang as the flight core lets go");
-		Check(Has(Scene, "else if (Near->Doors.Num() == 2 && Near->Racked.Triangles.Num() > 0)") && Has(Scene, "if (Mesh->GetNumSections() > 4 && Bay->Hung.IsEmpty())"), "with the row off her file's own load is drawn and hidden as before");
+		Check(Has(Scene, "else if ((Near->Doors.Num() == 2 || !Near->Skin.IsEmpty()) && Near->Racked.Triangles.Num() > 0)") && Has(Scene, "if (Mesh->GetNumSections() > 4 && Bay->Hung.IsEmpty())"), "with the row off her file's own load is drawn and hidden as before");
 		Check(Has(Scene, "const bool bHangs = P.StickAway < static_cast<int32>(HungNow->Load.At.size()) && (!Loaded->bBay || P.Bay > 0.0);"), "it is seen while her doors are open, or slung outside, until the last has gone");
 	}
 

@@ -190,7 +190,8 @@ bool AAirBattle::UnitColoursLay(bool bFar, const FVector& Middle, double Fit, TA
 	// alone (AirGrit::OwnPaint, the new B-17): none, and laid as before.)
 	AirGrit::Law GritLaw = S.PlaneGritLaw;
 	GritLaw.Own = S.UnitColoursOwn; // (the aircraft's own share of it: the marks of the shape this look is laid on)
-	const std::vector<AirGrit::Mark> GritMarks = S.PlaneGritOn == 1 && !AirGrit::OwnPaint(S.UnitColoursKind) ? AirUnitColours::GritOf(M, bFar, GritLaw) : std::vector<AirGrit::Mark>();
+	const bool bSheets = !bFar && S.PlaneSkinned.count(S.UnitColoursKind) > 0; // (nor a painted type's near shape: its sheets carry it, AirBattleSkins.inl)
+	const std::vector<AirGrit::Mark> GritMarks = !bSheets && S.PlaneGritOn == 1 && !AirGrit::OwnPaint(S.UnitColoursKind) ? AirUnitColours::GritOf(M, bFar, GritLaw) : std::vector<AirGrit::Mark>();
 	const AirUnitColours::Coat Coat = AirUnitColours::Paint(M, Known->second.Found, bFar, S.UnitColoursPalette, S.UnitColoursLook, GritMarks.empty() ? nullptr : &GritMarks);
 	if (Coat.Points.empty() && Coat.Cuts.empty())
 	{

@@ -88,6 +88,7 @@ void AAirBattle::CameraRowsRead()
 	S.bPaceEase = FLandLive::RuleNow(TEXT("flyPaceEase"));
 	S.bFollowKeep = FLandLive::RuleNow(TEXT("flyFollowKeep"));
 	S.bClimbShot = FLandLive::RuleNow(TEXT("flyClimbShot"));
+	S.bHomeField = S.bClimbShot && FLandLive::RuleNow(TEXT("flyHomeField")); // (AirBattleHome.cpp)
 	S.bLockOn = FLandLive::RuleNow(TEXT("flyLockOn"));
 	const bool bNoStall = FLandLive::RuleNow(TEXT("flyNoStall"));
 	S.Show.SetNoStall(bNoStall);

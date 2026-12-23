@@ -28,6 +28,7 @@ import { fieldClass, seedClass, seedFields } from './air';
 import { newLab, researches } from './research';
 import { rearmedAt } from './footing';
 import type { Game, Region } from './types';
+import { truceBars } from './parley';
 
 interface WorldMap {
   frame: { x0: number; y0: number; x1: number; y1: number };
@@ -366,6 +367,8 @@ export function worldMonth(g: Game): void {
     for (const e of M.atWar) {
       const E = g.nations[e];
       if (!E?.alive || n.atWar.includes(e) || allied(g, id, e)) continue;
+      // (Peace by asking, parley.ts: a dominion that stands in a truce with that country keeps it.)
+      if (truceBars(g, id, e)) continue;
       setWar(g, id, e);
       headline(g, 'war', `${theName(n, true)} is at war with ${theName(E)}, beside ${theName(M)}.`, id);
     }
