@@ -1394,10 +1394,6 @@ private:
 	void HullSort(FPlaneMade& Made, int32 Order);
 	void HullDrop(FPlaneMade& Made);
 	bool HullStrikes(FPlaneMade& Made, const TArray<int32>& Loose);
-	/** The panes she is drawn with now, clear or painted, three corners a pane in her mesh's own frame (none on a far shape). */
-	TArray<FVector> PanesOf(const FPlaneMade& Made, UProceduralMeshComponent* Mesh) const;
-	/** Her own meshes' skin (Made.bHull) within Reach metres of a place on it, three corners a triangle, in the same frame. */
-	void HullAround(const FPlaneMade& Made, const FVector& At, double Reach, TArray<FVector>& Into) const;
 	/** Her bay doors turned to stand as open as Bay (0 shut, 1 open); and whose pack and parts an aircraft drawn by meshes of
 	 * her own wears, the new B-17's or her type's. */
 	void HullBay(FPlaneMade& Made, double Bay);
@@ -1418,6 +1414,10 @@ private:
 	bool SkinHang(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade& Made);
 	void SkinFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P);
 	void SkinDirty(UStaticMeshComponent* Part, const FSkinSet& Set, int32 Key) const;
+	/** The panes she is drawn with now, clear or painted, three corners a pane in her mesh's own frame (none on a far shape). */
+	TArray<FVector> PanesOf(const FPlaneMade& Made, UProceduralMeshComponent* Mesh) const;
+	/** Her own meshes' skin (Made.bHull) within Reach metres of a place on it, three corners a triangle, in the same frame. */
+	void HullAround(const FPlaneMade& Made, const FVector& At, double Reach, TArray<FVector>& Into) const;
 	bool B17FineNearRoom(const FPlaneMade& Made);
 	/** Whether the log has said the most finer B-17 close-up shapes are made, this battle. */
 	bool bB17FineHeldSaid = false;

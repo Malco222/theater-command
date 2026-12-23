@@ -759,10 +759,9 @@ TArray<FVector> AAirBattle::PanesOf(const FPlaneMade& Made, UProceduralMeshCompo
 	}
 	if (Made.bHull)
 	{
-		// (the new B-17's own, with the row "flyGlass" off too)
-		const AirParts::FShape* Near = AirParts::HullShapeOf(Made.Shape);
-		FString Why;
-		const AirHull::FPackRef Pack = AirHull::Read(Why);
+		// (her pack's own, the new B-17's or a painted type's, with the row "flyGlass" off too)
+		const AirParts::FShape* Near = Made.Skin.IsValid() ? AirParts::SkinShapeOf(Made.Shape) : AirParts::HullShapeOf(Made.Shape);
+		const AirHull::FPackRef Pack = HullPackOf(Made);
 		if (!Near || !Pack.IsValid())
 		{
 			return Panes;
@@ -824,9 +823,8 @@ TArray<FVector> AAirBattle::PanesOf(const FPlaneMade& Made, UProceduralMeshCompo
 
 void AAirBattle::HullAround(const FPlaneMade& Made, const FVector& At, double Reach, TArray<FVector>& Into) const
 {
-	const AirParts::FShape* Near = Made.bHull ? AirParts::HullShapeOf(Made.Shape) : nullptr;
-	FString Why;
-	const AirHull::FPackRef Pack = AirHull::Read(Why);
+	const AirParts::FShape* Near = !Made.bHull ? nullptr : Made.Skin.IsValid() ? AirParts::SkinShapeOf(Made.Shape) : AirParts::HullShapeOf(Made.Shape);
+	const AirHull::FPackRef Pack = HullPackOf(Made);
 	if (!Near || !Pack.IsValid())
 	{
 		return;
