@@ -130,6 +130,7 @@ namespace
 				Skin::Place Here;
 				if (!S.On(Mid, Out, 0.1, Here)) continue; // (a boss: off her skin)
 				L.Area += Area;
+				if (Kind != Here.Kind && Here.Away > 0.01 && (Mid - Here.At).Dot(Here.Out) < 0.0) continue; // (hidden inside her: a hub in its spinner)
 				L.Farthest = std::max(L.Farthest, Here.Away);
 				L.Aloof += Here.Away > 0.002 ? Area : 0.0;
 				for (int E = 0; E < 3; ++E) L.Longest = std::max(L.Longest, (P.At[C[(E + 1) % 3]] - P.At[C[E]]).Size());
@@ -1323,9 +1324,13 @@ int main(int Argc, char** Argv)
 		std::string Battle, Skins, Own, Lights, Colours, State;
 		Check(ReadAll(Source + "/Battle/AirBattle.cpp", Battle) && ReadAll(Source + "/Battle/AirBattleSkins.inl", Skins) && ReadAll(Source + "/Battle/AirBattleHull.inl", Own) && ReadAll(Source + "/Battle/AirBattleUnitColours.cpp", Colours)
 				&& ReadAll(Source + "/Battle/AirBattleUnitColours.inl", Lights) && ReadAll(Source + "/Battle/AirBattleState.h", State), "the source read");
+		std::string CardRules, ShipList;
+		Check(ReadAll(Source + "/Battle/LandLive.cpp", CardRules) && ReadAll(Source + "/Release2Ship.cpp", ShipList) && Count(CardRules, "{ TEXT(\"flyPlaneSkins\"), TEXT(\"Painted aircraft\"), ") == 1 && Count(CardRules, "TEXT(\"TheaterAirNoPlaneSkins\"), false, TEXT(\"TheaterAirPlaneSkins\") }") == 1
+				&& Count(ShipList, "{ TEXT(\"flyPlaneSkins\"), EKind::LandRule, TEXT(\"\"), TEXT(\"\"), TEXT(\"flyPlaneSkins\"), false, TEXT(\"OFF: waits for Brian's own yes") == 1,
+			"the row, off on the card and in the ship list until Brian's yes");
 		const size_t Asks = Skins.find("TSharedPtr<AAirBattle::FSkinSet> AAirBattle::SkinFor(");
 		Check(Count(State, "int PlaneSkinsOn = 0;") == 1 && Count(Skins, "State->PlaneSkinsOn != 1 || !Name.Split(") == 1 && Skins.find("State->PlaneSkinsOn != 1 || !Name.Split(") > Asks && Skins.find("State->PlaneSkinsOn != 1 || !Name.Split(") < Skins.find("SkinKindFor(Kind)", Asks)
-				&& Count(Skins, "State->PlaneSkinsOn = FParse::Param(FCommandLine::Get(), TEXT(\"TheaterAirPlaneSkins\")) ? 1 : 0;") == 1,
+				&& Count(Skins, "State->PlaneSkinsOn = FLandLive::RuleNow(TEXT(\"flyPlaneSkins\")) ? 1 : 0;") == 1 && Skins.find("RuleNow(TEXT(\"flyPlaneSkins\"))") < Skins.find("if (State->PlaneSkinsOn != 1)"),
 			"off: no pack and no sheet of any other aircraft opened");
 		Check(Count(Battle, "const bool bSkin = !bStandIn && SkinFor(Name).IsValid();") == 1 && Count(Battle, "ShapeKey += TEXT(\"|skin\");") == 1 && Count(Battle, "Near.Skin = bSkin ? Name : FString();") == 1
 				&& Count(Battle, "TGuardValue<bool> Dirtied(FMiniatureMesh::bPlaneGrit, bGrit && !bSkin);") == 1 && Battle.find("TGuardValue<bool> Dirtied(") < Battle.find("Far.Sculpted(Kind, Whose,"),
@@ -1335,7 +1340,7 @@ int main(int Argc, char** Argv)
 			"hung where the new B-17 is not, with its glass, its marks and its group's colours on its own skin");
 		// (what only she has stays hers: none of it asks for any other's shape, and hers are asked for by her own file alone)
 		Check(Count(Own, "Near->Kind == HullKind && Near->Fit == 1.0") == 1 && Count(Own, "AirHull::MeshOf(this, Part, Frame, Inks);") == 1 && Count(Own, "AirHull::Lay(Pack, AirHull::FFrame{ Near->Middle, UnitsPerMetre }, MoveTemp(Earned), MoveTemp(Marks), State->TornOffOn == 1)") == 1
-				&& Count(Own, "SkinShapeOf(") == 3 && Count(Own, "Made.Skin.IsValid() ? AirParts::SkinShapeOf(Made.Shape) : AirParts::HullShapeOf(Made.Shape)") == 2,
+				&& Count(Own, "SkinShapeOf(") == 5 && Count(Own, "Made.Skin.IsValid() ? AirParts::SkinShapeOf(Made.Shape) : AirParts::HullShapeOf(Made.Shape)") == 4,
 			"her letters, her soot and her torn wings the new B-17's alone, and her meshes made as before");
 		Check(Count(Skins, "Ink->SetScalarParameterValue(TEXT(\"InkPlain\"), 1.0f);") == 1 && Count(Own, "InkPlain") == 0 && Count(Battle, "InkPlain") == 0 && Count(Skins, "K < AirParts::HullPainted ? Of->Look : Laid") == 1,
 			"what is laid on them is flat paint, worn by the sheet's dirt alone; on the new B-17 as before");

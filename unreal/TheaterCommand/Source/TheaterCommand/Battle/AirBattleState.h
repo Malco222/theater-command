@@ -176,8 +176,8 @@ struct FAirBattleState
 	/** The Battle rules card's "Wings and tails that tear off" (rule "flyTornOff"), read with it: 1 only with the new B-17 on. */
 	int TornOffOn = -1;
 
-	/** Painted sheets and clear glass for any other aircraft that has them (AirBattleSkins.inl, Battle/AirHullKinds.h; read
-	 * with it, AAirBattle::PlaneSkinsRead): 0 off (every one of them in its file's own paint, as before), 1 on. */
+	/** The Battle rules card's "Painted aircraft" (rule "flyPlaneSkins"): painted sheets and clear glass for any other aircraft
+	 * that has them (AirBattleSkins.inl, Battle/AirHullKinds.h; read with it, AAirBattle::PlaneSkinsRead): 0 off (every one of them in its file's own paint, as before), 1 on. */
 	int PlaneSkinsOn = 0;
 	/** (the types drawn so this battle: a group's colours on their near shapes, which are laid on the painted skin, take none
 	 * of the row flyPlaneGrit's dirt, for the sheets carry it: UnitColoursLay) */

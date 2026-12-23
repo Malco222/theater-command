@@ -114,7 +114,7 @@ namespace
 			const bool bTurns = Each.Name.rfind("flexgun.", 0) == 0 || Each.Name.rfind("turret.", 0) == 0 || Each.Name.rfind("bay.", 0) == 0;
 			bool bHere = bTurns && Pivot.size() == 3;
 			for (int A = 0; bHere && A < 3; ++A) bHere = std::fabs(Pivot[A] - Each.Pivot[A]) < 1e-4 && Each.High[A] > Each.Low[A];
-			for (int L = 0; L < AirHullPack::Levels; ++L) bHere = bHere && Each.Of[L][0].Corners.size() + Each.Of[L][1].Corners.size() >= 36;
+			for (int L = 0; L < AirHullPack::Levels; ++L) bHere = bHere && Each.Of[L][0].Corners.size() + Each.Of[L][1].Corners.size() >= (L == 0 ? 36u : L == 1 ? 12u : 6u); // (a thin barrel from 24 and 75 m on)
 			Astray += bHere ? 0 : 1;
 			Turns += ", " + Each.Name;
 		}
@@ -204,7 +204,14 @@ namespace
 		}
 		bool bInside = Outside == 0;
 		for (int A = 0; A < 3; ++A) bInside = bInside && B.Low[A] >= Low[A] - 0.02 && B.High[A] <= High[A] + 0.02;
-		const double Wide = B.High[1] - B.Low[1], FileWide = High[1] - Low[1], LongOf = B.High[0] - B.Low[0], FileLong = High[0] - Low[0];
+		// (as long as her file's with what turns: a turret in her nose or tail is a group of its own)
+		double Ahead = B.High[0], Astern = B.Low[0];
+		for (const AirHullPack::Group& Each : H.Groups)
+		{
+			Ahead = std::max(Ahead, static_cast<double>(Each.High[0]));
+			Astern = std::min(Astern, static_cast<double>(Each.Low[0]));
+		}
+		const double Wide = B.High[1] - B.Low[1], FileWide = High[1] - Low[1], LongOf = Ahead - Astern, FileLong = High[0] - Low[0];
 		Check(bInside && std::fabs(Wide - FileWide) < 0.05 && LongOf > 0.93 * FileLong, "S6 her box holds her, lies inside her file's and is as wide",
 			Said("%.2f m wide and %.2f long, her file %.2f and %.2f", Wide, LongOf, FileWide, FileLong));
 

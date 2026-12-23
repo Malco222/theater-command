@@ -44,9 +44,7 @@ void AAirBattle::PlaneSkinsRead()
 		return;
 	}
 	State->PlaneSkinned.clear();
-	// (the row that turns it on is the air scene's to add here, with its first painted type; until then a word of the command
-	// line, for the Mac's eye)
-	State->PlaneSkinsOn = FParse::Param(FCommandLine::Get(), TEXT("TheaterAirPlaneSkins")) ? 1 : 0;
+	State->PlaneSkinsOn = FLandLive::RuleNow(TEXT("flyPlaneSkins")) ? 1 : 0;
 	if (State->PlaneSkinsOn != 1)
 	{
 		return;
@@ -65,7 +63,7 @@ void AAirBattle::PlaneSkinsRead()
 		UE_LOG(LogTheater, Warning, TEXT("Air battle: painted aircraft: on, but M_AirGlass is missing or older than this build (run TC_REBUILD=M_AirGlass Tools/build_content.sh with the editor closed): every aircraft in its plain paint."));
 		return;
 	}
-	UE_LOG(LogTheater, Display, TEXT("Air battle: painted aircraft: on (-TheaterAirPlaneSkins): each type with its sheets in the build wears them close to."));
+	UE_LOG(LogTheater, Display, TEXT("Air battle: painted aircraft: on (the Battle rules card's Painted aircraft, or -TheaterAirPlaneSkins): each type with its sheets in the build wears them close to."));
 }
 
 TSharedPtr<AAirBattle::FSkinKind> AAirBattle::SkinKindFor(const FString& Kind)
