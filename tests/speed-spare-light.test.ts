@@ -1,11 +1,11 @@
 // The 3D game leaves out a piece of lighting that Unreal works out every frame for lit smoke and lit glass
 // (tc.Speed.SpareLight, TheaterSpeed.cpp), because nothing in the game reads it: every see-through material is unlit.
 // One made lit later would be drawn black, so the material script is held to it here.
+// @ts-ignore (node's own module: the test reads the 3D game's sources from the tree)
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const at = (...path: string[]) => readFileSync(join(__dirname, '..', 'unreal', 'TheaterCommand', ...path), 'utf8');
+const at = (...path: string[]): string => readFileSync(['unreal/TheaterCommand', ...path].join('/'), 'utf8');
 
 describe('the light left out of the air is read by nothing', () => {
   it('every see-through material the game builds is unlit', () => {
