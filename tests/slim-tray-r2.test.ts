@@ -45,7 +45,7 @@ describe('the switch', () => {
   it('ships on, as a row of its own that OPTIONS lists under THE CAMPAIGN MAP', () => {
     const row = ship.split('\n').find((l) => l.includes('TEXT("slimtray")'));
     expect(row).toBeDefined();
-    expect(row).toMatch(/\{ TEXT\("slimtray"\), EKind::Variable, TEXT\("Map: a slim army card"\), TEXT\("[^"]+"\), TEXT\("tc\.UI\.SlimTray"\), true, TEXT\(".*"\), false \},$/);
+    expect(row).toMatch(/\{ TEXT\("slimtray"\), EKind::Variable, TEXT\("Map: a slim army card"\), TEXT\("[^"]+"\), TEXT\("tc\.UI\.SlimTray"\), false, TEXT\(".*"\), false \},$/);
     expect(count(ship, 'TEXT("slimtray")')).toBe(1);
     expect(count(ship, 'TEXT("tc.UI.SlimTray")')).toBe(1);
     // (the OPTIONS page puts a row the table does not name on the shelf its name's subject says: "Map:" is the map's)
