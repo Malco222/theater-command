@@ -8841,7 +8841,13 @@ void ALandBattle::PlacedEye()
 	if (RealT >= PlacedStillAt)
 	{
 		PlacedStillAt = RealT + 1.0;
-		const FString Folder = ShotFolder.IsEmpty() ? FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("LandEyes")) : ShotFolder;
+		// (into the run's own picture folder, -TheaterLandBattleShots or -TheaterShots, else Saved/LandEyes)
+		FString Folder = ShotFolder;
+		if (Folder.IsEmpty() && !FParse::Value(FCommandLine::Get(), TEXT("TheaterShots="), Folder))
+		{
+			Folder = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("LandEyes"));
+		}
+		IFileManager::Get().MakeDirectory(*Folder, true);
 		FScreenshotRequest::RequestScreenshot(FPaths::Combine(Folder, FString::Printf(TEXT("%s-eye%02d-%02d.png"), *Key, Now, PlacedStills)), true, false);
 		UE_LOG(LogTheater, Display, TEXT("Land battle: placed eye %02d, still %02d at %.1f s"), Now, PlacedStills, S.Battle);
 		++PlacedStills;
