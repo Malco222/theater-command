@@ -100,6 +100,28 @@ public:
 	void PutOut(int32 Id, double Now);
 	/** Her list (degrees, plus toward her +Y side), trim (degrees, plus down by the bow) and settle (metres) now. */
 	bool Pose(int32 Id, double Now, double& OutList, double& OutTrim, double& OutSettle) const;
+	/** What a step of a look leaves on her for good (the row "shipscars"): kept from KeepMarks(true) on, for the scene to take
+	 * each frame after Advance and lay on her steel (Battle/ShipScarCore). Places in her own frame, metres, as FShipLie's. */
+	struct FMark
+	{
+		enum class EWhat : uint8
+		{
+			Burst,  // where a shell or a bomb burst on her
+			Side,   // where that shell went in at her side
+			Fire,   // where a fire burns
+			Torpedo // where a torpedo tore her open, at her waterline
+		};
+		int32 Ship = 0;
+		EWhat What = EWhat::Burst;
+		FVector Mine = FVector::ZeroVector;
+		FString Row;           // (Burst, Side) the kit's size row it burst with
+		double Across = 0.0;   // (Fire) metres
+		bool bHolds = false;   // (Burst) on armour that held
+		double Chance = 0.5;   // 0 to 1, its own: no two alike
+	};
+	void KeepMarks(bool bOn) { bMarks = bOn; Marks.Reset(); }
+	TArray<FMark> TakeMarks() { return MoveTemp(Marks); }
+
 	/** The side her looks have her flooding on (-1 or 1), or 0 if none yet. */
 	double SideOf(int32 Id) const;
 	/** Fires burning on her now, her looks' and the scene's own; AddFire counts one of the scene's own. */
@@ -134,6 +156,7 @@ private:
 		int32 Ship = 0;
 		Fates::Beat Step;
 		uint32 Mix = 0; // (a number of the step's own, for where on the deck "deck" falls)
+		bool bShell = false, bTorpedo = false, bHolds = false; // what struck her, and whether her armour held (FMark)
 	};
 	TUniquePtr<Fates::Table> Table;
 	TUniquePtr<Fates::Director> Picker;
@@ -167,8 +190,13 @@ private:
 	int32 NextCook = 0;
 	FBattleEffects* Kit = nullptr;    // the kit the last Advance played on (to stop her steam between plays)
 	int32 NextBurn = 0;
+	bool bMarks = false;
+	TArray<FMark> Marks;
 
-	void Queue(int32 Id, const Fates::Fate& Look, double Now, bool bBurstsOnly = false);
+	/** Weapon: the table's, what struck her ("shell_heavy", "torpedo"...); empty for a look no blow of its own plays. */
+	void Queue(int32 Id, const Fates::Fate& Look, double Now, bool bBurstsOnly = false, const std::string& Weapon = std::string());
+	/** Keeps the marks of the step just played (KeepMarks): Mine where it burst, Before where its look asked for it. */
+	void Mark(const FDue& Item, const FShipLie& Lie, const FVector& Mine, const FVector& Before, double Side);
 	static bool IsBurst(const Fates::Beat& Step);
 	void GiveWay(int32 Id, bool bUnder, double Now, bool bKeepOuts = false);
 	void StopLeaks(int32 Id);

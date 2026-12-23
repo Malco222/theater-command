@@ -14273,6 +14273,7 @@ namespace TheaterFx
 				Dice D((S.Seed ^ (static_cast<uint64_t>(I + 1) * 0xD6E8FEB86659FD93ull)) + static_cast<uint64_t>(static_cast<uint32_t>(++S.FilmCount[I])) * 0xC2B2AE3D27D4EB4Full);
 				Bit F;
 				F.Film = 1;
+				F.bAfloat = bOil;
 				F.bLight = true;
 				F.Born = T;
 				F.Life = D.U(4.5, 7.5);
@@ -14309,7 +14310,11 @@ namespace TheaterFx
 		double A = Eased(F / 0.12) * (1.0 - Eased((F - 0.72) / 0.28));
 		const double HalfW = B.R1 * (0.75 + 0.25 * Grown), Tall = 2.0 * B.R1 * B.FilmTall * Grown;
 		const Vec Mid = Where(B, Age);
-		const Vec Foot = Mid - ZUp * (B.R1 * B.FilmTall);
+		Vec Foot = Mid - ZUp * (B.R1 * B.FilmTall);
+		if (B.bAfloat && SeaUp)
+		{
+			Foot.Z += SafeNum(SeaUp(Foot.X, Foot.Y), -20.0, 20.0, 0.0);
+		}
 		const Vec To = Foot + ZUp * (0.4 * Tall) - Eye.Eye;
 		const double Dist = To.Length();
 		if (Dist > (B.bKeep ? KeepBeyond : std::max(Beyond, B.OwnBeyond)) || To.Dot(Eye.Forward) < -B.R1)

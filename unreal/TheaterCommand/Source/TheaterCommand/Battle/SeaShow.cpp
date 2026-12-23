@@ -266,9 +266,9 @@ namespace SeaShow
 	{
 		const std::string Nation = NavyKin::ShipsOf(Hers);
 		// The main guns of each navy's ships of the class in the war's middle years, millimetres.
-		if (Class == "bb") return Nation == "USA" ? 406.0 : Nation == "JAP" ? 410.0 : Nation == "GER" ? 380.0 : Nation == "UK" ? 381.0 : Nation == "ITA" ? 381.0 : Nation == "FRA" ? 380.0 : 356.0;
-		if (Class == "ca") return 203.0;
-		if (Class == "dd") return Nation == "USA" || Nation == "JAP" || Nation == "GER" ? 127.0 : 120.0;
+		if (Class == "bb") return Nation == "USA" ? 406.0 : Nation == "JAP" ? 410.0 : Nation == "GER" ? 380.0 : Nation == "UK" ? 381.0 : Nation == "ITA" ? 381.0 : Nation == "FRA" ? 380.0 : Nation == "SOV" ? 305.0 : 356.0;
+		if (Class == "ca") return Nation == "SOV" ? 180.0 : 203.0;
+		if (Class == "dd") return Nation == "USA" || Nation == "JAP" || Nation == "GER" ? 127.0 : Nation == "SOV" ? 130.0 : Nation == "FRA" ? 138.6 : 120.0;
 		// A boat's deck gun until the battle names it (gunMm; estimates for the historian): a German's 88 mm (a Type IX's
 		// 105 the battle names); a British boat's 4-inch (102 mm); an American's 3-inch to 1941, 4-inch 1942-43, 5-inch
 		// from 1944 (by year, as the show knows no boat's class); a Japanese boat's 140 mm (the naval rules thread's historian:

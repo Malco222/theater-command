@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <limits>
 #include <map>
 #include <string>
@@ -385,6 +386,7 @@ namespace TheaterFx
 		// its underside at the fire's seat FilmSeat, a third of that FilmReach metres higher or that much farther off to the side)
 		uint8_t Film = 0;
 		bool FilmFlip = false;
+		bool bAfloat = false; // (standing flames of burning oil: their foot rides the sea, Battle::SetSeaUp)
 		double FilmFrom = 0.0, FilmRate = 24.0, FilmTall = 1.0;
 		double FilmGlow = 0.0, FilmReach = 1.0;
 		Vec FilmSeat;
@@ -738,6 +740,10 @@ namespace TheaterFx
 		static constexpr int FilmFrames = 64;
 		void SetFilm(bool bFlames, bool bSmoke) { bFilmFlames = bFlames; bFilmSmoke = bSmoke; }
 		bool HasFilm() const { return bFilmFlames || bFilmSmoke; }
+		/** How high the moving sea stands over the still one at a place of the field, metres (X, Y as every place here):
+		 * burning oil's standing flames ride it, each on its own bit of water. Asked in Draw, on the thread that calls it,
+		 * once a flame shown. Empty, as at the start: a still sea. */
+		void SetSeaUp(std::function<double(double X, double Y)> Up) { SeaUp = std::move(Up); }
 		/** FilmTold numbers a puff of the last Draw, in the order laid. 0: what it shows (0 no picture, 1 flames, 2 smoke).
 		 * 1: which picture of the sheet, 0 to FilmFrames, its part after the point how far on to the next. For smoke, whose
 		 * sheet holds how much light reaches each spot from the right (red), from above (green) and from the left (blue):
@@ -1720,6 +1726,7 @@ namespace TheaterFx
 		std::vector<uint8_t> OutRgba;
 		std::vector<float> OutFilm; // (Films)
 		bool bFilmFlames = false, bFilmSmoke = false;
+		std::function<double(double, double)> SeaUp;
 		void FilmFire(Source& S, double Now); // (a fire's standing flames up to now: each seat's next as its last burns down)
 		int LayFlames(int Slot, const Bit& B, double Now, const View& Eye); // (a piece of them)
 		void AsBillow(Bit& B, const Source& S) const; // (a puff of a fire's smoke made a billow of the smoke's sheet)
