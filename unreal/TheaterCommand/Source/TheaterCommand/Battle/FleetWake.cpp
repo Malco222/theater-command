@@ -73,7 +73,7 @@ namespace FleetWake
 			std::vector<float> At;
 			Wedge() : At(static_cast<size_t>(Rows) * Cols)
 			{
-				constexpr int Ways = 120;
+				constexpr int Ways = 72;
 				double Most = 0.0;
 				for (int R = 0; R < Rows; ++R)
 				{
@@ -142,6 +142,15 @@ namespace FleetWake
 		return HullHalf(Long, Beam, Back) * 0.92 + 0.35 + 0.155 * Back;
 	}
 
+	namespace
+	{
+		/** How far behind her stem the arms of her wave are still drawn (metres): longer ones are too faint to see. */
+		double ArmsLast(double Speed)
+		{
+			return std::min(60.0 * Speed * Speed / G, 1500.0);
+		}
+	}
+
 	Lane LaneBy(const By& Her)
 	{
 		Lane Out;
@@ -156,6 +165,14 @@ namespace FleetWake
 		Out.X = F(X);
 		Out.Hull = F(Hull);
 		Out.Crest = F(Crest);
+		for (int Side = 0; Side < 2; ++Side)
+		{
+			const int Hand = (Her.Seed * 2 + Side) & 63;
+			Out.Ragged[Side] = Wander(F(Her.Along * 0.182), 0.0f, Hand + 11);
+			Out.Longer[Side] = Wander(F(Her.Along * 0.0435), 0.0f, Hand + 71);
+			Out.Broader[Side] = Wander(F(Her.Along * 0.111), 0.0f, Hand + 31);
+		}
+		Out.Clear3 = F(Ease(3.2, 1.2, Her.Point));
 		double Reach = 0.0;
 
 		// Her bow wave: from her stem out and back, whole for a third of her length, then falling to pieces.
@@ -185,7 +202,9 @@ namespace FleetWake
 			const double Wide = 0.55 + 0.45 * Quick;
 			Out.Side = F(1.05 * M * std::min(Quick + 0.15, 1.0) * Thin(Wide));
 			Out.SideOut = Over(Wide);
-			Out.Along = F(0.30 * Rise * std::cos(2.0 * Pi * (X - 0.02 * L) / Wave) * Ease(0.0, 0.12 * L, X));
+			// (a crest by her bow and her stern, a shallower hollow between)
+			const double Swing = std::cos(2.0 * Pi * (X - 0.02 * L) / Wave);
+			Out.Along = F((Swing > 0.0 ? 0.32 : 0.17) * Rise * Swing * Ease(0.0, 0.12 * L, X));
 			Out.AlongOut = F(1.0 / (0.10 * Wave + 1.0));
 			Out.Slick = F(0.55 * M * Ease(0.1 * L, 0.6 * L, X));
 			Reach = std::max(Reach, Hull + 4.0 / Out.AlongOut);
@@ -210,7 +229,7 @@ namespace FleetWake
 		if (Unit > 0.6 && X > 0.0)
 		{
 			Out.Unit = F(1.0 / Unit);
-			Out.Fade = F(std::min(0.62 * Rise + 0.05 * M, 1.1) * std::exp(-X / (30.0 * Unit)));
+			Out.Fade = F(std::min(0.62 * Rise + 0.05 * M, 1.1) * std::exp(-X / (30.0 * Unit)) * Ease(ArmsLast(V), 0.6 * ArmsLast(V), X));
 			Out.Roll = F(X / Unit);
 			Out.Sternward = F(Astern > 0.0 ? Astern / Unit : -1.0);
 			// (not under her: her own side has its wave above)
@@ -225,10 +244,12 @@ namespace FleetWake
 	{
 		Water Out;
 		const float Y = std::fabs(Off);
-		const int Hand = (Seed * 2 + (Off > 0.0f ? 1 : 0)) & 63;
+		const int Star = Off > 0.0f ? 1 : 0, Hand = (Seed * 2 + Star) & 63;
+		// (a pattern finer than the picture's points would only make it flicker: its mean there)
+		auto Seen = [&In](float V) { return 0.5f + (V - 0.5f) * In.Clear3; };
 		if (Y < In.Reach)
 		{
-			const float Ragged = Wander(Along * 0.182f, 0.0f, Hand + 11), Longer = Wander(Along * 0.0435f, 0.0f, Hand + 71);
+			const float Ragged = Seen(In.Ragged[Star]), Longer = In.Longer[Star];
 			if (In.Swell > 0.0f || In.Froth > 0.0f)
 			{
 				const float Away = Y - In.Crest - In.Wander * (Ragged - 0.5f);
@@ -237,7 +258,7 @@ namespace FleetWake
 				if (In.Wash > 0.01f && Y > In.Hull - 1.0f && Y < In.Crest + 1.0f)
 				{
 					// (the white water between the wave and her side, drawn out along her)
-					const float Threads = 0.55f * Wander(Along * 0.071f, Y * 1.33f, Hand + 21) + 0.45f * Wander(Along * 0.2f, Y * 3.1f, Hand + 22);
+					const float Threads = Seen(0.55f * Wander(Along * 0.071f, Y * 1.33f, Hand + 21) + 0.45f * Wander(Along * 0.2f, Y * 3.1f, Hand + 22));
 					Out.Old = In.Wash * Slope(-0.8f, 0.6f, In.Crest - Y) * (0.25f + 0.95f * Threads);
 				}
 				if (In.Left > 0.01f)
@@ -255,12 +276,12 @@ namespace FleetWake
 			}
 			if (In.Glass > 0.004f)
 			{
-				const float Half = In.Half * (0.90f + 0.28f * Wander(Along * 0.111f, 0.0f, Hand + 31) - 0.08f * Longer);
+				const float Half = In.Half * (0.90f + 0.28f * In.Broader[Star] - 0.08f * Longer);
 				Out.Smooth = std::max(Out.Smooth, In.Glass * Slope(1.18f * Half + In.Soft, 0.95f * Half - In.Soft, Y));
 				if (Y < Half + 2.0f * In.Soft + 1.0f)
 				{
 					const float Inside = Slope(Half + In.Soft, Half - In.Soft, Y);
-					const float Curds = 0.6f * Wander(Along * 0.32f, Off * 0.43f, 32) + 0.4f * Wander(Along * 0.118f, Off * 0.24f, 33);
+					const float Curds = Seen(0.6f * Wander(Along * 0.32f, Off * 0.43f, 32) + 0.4f * Wander(Along * 0.118f, Off * 0.24f, 33));
 					Out.Fresh = std::max(Out.Fresh, Inside * (In.Boil * (0.80f + 0.30f * Curds) + 0.42f * In.Net * In.Net * Curds));
 					// (brightest at its two edges, where the water she threw out turns under)
 					const float Rim = Bell((Y - 0.86f * Half) / (Y < 0.86f * Half ? 0.26f * Half + 0.5f : 0.14f * Half + 0.4f));
@@ -296,6 +317,14 @@ namespace FleetWake
 
 	void Window::Draw(const Scene& Of, double X, double Y, double InSize)
 	{
+		Begin(X, Y, InSize);
+		Strip All;
+		Lay(Of, 0, Points, All);
+		Finish(&All, 1);
+	}
+
+	void Window::Begin(double X, double Y, double InSize)
+	{
 		const size_t Count = static_cast<size_t>(Points) * Points;
 		Across = std::max(InSize, 1.0);
 		Cell = Across / Points;
@@ -318,31 +347,37 @@ namespace FleetWake
 		Low[0] = Low[1] = Points;
 		High[0] = High[1] = -1;
 		bAny = false;
+	}
+
+	void Window::Lay(const Scene& Of, int From, int To, Strip& In)
+	{
+		In.From = std::max(From, 0);
+		In.To = std::min(To, Points);
+		In.Low[0] = In.Low[1] = Points;
+		In.High[0] = In.High[1] = -1;
 		for (const Ship& One : Of.Ships)
 		{
-			LayShip(One, Of.Now);
+			LayShip(One, Of.Now, In);
 		}
 		for (const Track& One : Of.Tracks)
 		{
-			LayTrack(One);
+			LayTrack(One, In);
 		}
 		for (const Patch& One : Of.Patches)
 		{
-			LayPatch(One);
+			LayPatch(One, In);
 		}
-		Finish();
 	}
 
-	void Window::Touch(int X0, int Y0, int X1, int Y1)
+	void Window::Strip::Touch(int X0, int Y0, int X1, int Y1)
 	{
 		Low[0] = std::min(Low[0], X0);
 		Low[1] = std::min(Low[1], Y0);
 		High[0] = std::max(High[0], X1);
 		High[1] = std::max(High[1], Y1);
-		bAny = true;
 	}
 
-	void Window::LayShip(const Ship& Of, double Now)
+	void Window::LayShip(const Ship& Of, double Now, Strip& Into)
 	{
 		const double West = Mx - 0.5 * Across, South = My - 0.5 * Across;
 		// The line she has come by: from ahead of her stem to her stern, then back along her path.
@@ -371,7 +406,9 @@ namespace FleetWake
 			else
 			{
 				const double Gap = std::hypot(Line.back().X - P.X, Line.back().Y - P.Y);
-				if (Gap < 0.5)
+				// (far astern, or in a coarse picture, a piece of her path is longer than the steps she left: only a bend needs them)
+				const double Asked = std::max(std::max(0.5, 2.0 * Cell), 0.035 * Back);
+				if (Gap < Asked && K > 0 && Line.back().T - P.T < 5.0)
 				{
 					continue;
 				}
@@ -391,8 +428,8 @@ namespace FleetWake
 		auto Reach = [&Of](const Node& N)
 		{
 			const double Arms = std::min(8.0 + 0.40 * std::max(N.Back, 0.0) + 0.6 * Of.Beam, 24.0 * N.Speed * N.Speed / G + Of.Beam);
-			const double Fading = std::exp(-std::max(N.Back - 3.0 * Of.Long, 0.0) / (9.0 * std::max(N.Speed, 1.0) * std::max(N.Speed, 1.0)));
-			return std::max(Arms * std::min(Fading, 1.0), 1.4 * Of.Beam + 1.0 * std::sqrt(std::max(N.Back, 0.0)) + 6.0);
+			const bool bArms = N.Back < ArmsLast(N.Speed);
+			return std::max(bArms ? Arms : 0.0, 1.4 * Of.Beam + 1.0 * std::sqrt(std::max(N.Back, 0.0)) + 6.0);
 		};
 		std::vector<Lane> Lanes;
 		for (size_t K = 0; K + 1 < Line.size(); ++K)
@@ -413,10 +450,9 @@ namespace FleetWake
 			Dx /= Run;
 			Dy /= Run;
 			const double Wide = std::max(Reach(A), Reach(B));
-			const double Pad = Wide + Run;
-			const int X0 = std::max(0, static_cast<int>(std::floor((std::min(A.X, B.X) - Pad - West) / Cell))), X1 = std::min(Points - 1, static_cast<int>(std::ceil((std::max(A.X, B.X) + Pad - West) / Cell)));
-			const int Y0 = std::max(0, static_cast<int>(std::floor((std::min(A.Y, B.Y) - Pad - South) / Cell))), Y1 = std::min(Points - 1, static_cast<int>(std::ceil((std::max(A.Y, B.Y) + Pad - South) / Cell)));
-			if (X0 > X1 || Y0 > Y1)
+			// (nothing of it in the picture)
+			const double Mid[2] = { 0.5 * (A.X + B.X) - West, 0.5 * (A.Y + B.Y) - South }, Round = Wide + 0.5 * Run + Cell;
+			if (Mid[0] < -Round || Mid[1] < Into.From * Cell - Round || Mid[0] > Across + Round || Mid[1] > Into.To * Cell + Round)
 			{
 				continue;
 			}
@@ -437,6 +473,14 @@ namespace FleetWake
 				Ax = Bx = Dy;
 				Ay = Bz = -Dx;
 			}
+			// Row by row, over the four corners' own breadth.
+			const double Corner[4][2] = { { A.X - Ax * Wide, A.Y - Ay * Wide }, { A.X + Ax * Wide, A.Y + Ay * Wide }, { B.X + Bx * Wide, B.Y + Bz * Wide }, { B.X - Bx * Wide, B.Y - Bz * Wide } };
+			const auto [LowY, HighY] = std::minmax({ Corner[0][1], Corner[1][1], Corner[2][1], Corner[3][1] });
+			const int Y0 = std::max(Into.From, static_cast<int>(std::floor((LowY - South) / Cell)) - 1), Y1 = std::min(Into.To - 1, static_cast<int>(std::ceil((HighY - South) / Cell)) + 1);
+			if (Y0 > Y1)
+			{
+				continue;
+			}
 			// What holds across it, stretch by stretch: short ones beside her, longer ones far astern.
 			const double Piece = std::max(std::clamp(0.02 * (std::max(A.Back, 0.0) + 20.0), 0.6, 15.0), 0.8 * Cell);
 			const int Pieces = std::clamp(static_cast<int>(std::ceil(Run / Piece)), 1, 2000);
@@ -448,14 +492,14 @@ namespace FleetWake
 				Her.Long = L;
 				Her.Beam = Of.Beam;
 				Her.Point = Cell;
+				Her.Seed = Of.Key;
+				Her.Along = A.Along + (B.Along - A.Along) * Share;
 				Her.X = A.Back + (B.Back - A.Back) * Share;
 				Her.Speed = A.Speed + (B.Speed - A.Speed) * Share;
 				Her.Made = A.Made + (B.Made - A.Made) * Share;
 				Her.Age = std::max(Now - (A.T + (B.T - A.T) * Share), 0.0);
 				Lanes[static_cast<size_t>(P)] = LaneBy(Her);
 			}
-			// Row by row, over the four corners' own breadth.
-			const double Corner[4][2] = { { A.X - Ax * Wide, A.Y - Ay * Wide }, { A.X + Ax * Wide, A.Y + Ay * Wide }, { B.X + Bx * Wide, B.Y + Bz * Wide }, { B.X - Bx * Wide, B.Y - Bz * Wide } };
 			const float FirstDa = static_cast<float>(-(West + 0.5 * Cell - A.X) * Ay), FirstDb = static_cast<float>(-(West + 0.5 * Cell - B.X) * Bz);
 			const float Fdx = static_cast<float>(Dx), Fdy = static_cast<float>(Dy), Fwide = static_cast<float>(Wide), Frun = static_cast<float>(Run), Fcell = static_cast<float>(Cell);
 			const float FromA = static_cast<float>(A.Along), ToB = static_cast<float>(B.Along - A.Along);
@@ -469,8 +513,8 @@ namespace FleetWake
 					{
 						const double* P = Corner[C];
 						const double* Q = Corner[E];
-						const double LowY = std::min(P[1], Q[1]) - Cell, TopY = std::max(P[1], Q[1]) + Cell;
-						if (Py < LowY || Py > TopY)
+						const double Under = std::min(P[1], Q[1]) - Cell, Over = std::max(P[1], Q[1]) + Cell;
+						if (Py < Under || Py > Over)
 						{
 							continue;
 						}
@@ -485,7 +529,7 @@ namespace FleetWake
 						}
 					}
 				}
-				const int XFrom = std::max(X0, static_cast<int>(std::floor((Least - West) / Cell)) - 1), XTo = std::min(X1, static_cast<int>(std::ceil((Most - West) / Cell)) + 1);
+				const int XFrom = std::max(0, static_cast<int>(std::floor((Least - West) / Cell)) - 1), XTo = std::min(Points - 1, static_cast<int>(std::ceil((Most - West) / Cell)) + 1);
 				if (XFrom > XTo)
 				{
 					continue;
@@ -523,13 +567,13 @@ namespace FleetWake
 				}
 				if (bDrew)
 				{
-					Touch(XFrom, Iy, XTo, Iy);
+					Into.Touch(XFrom, Iy, XTo, Iy);
 				}
 			}
 		}
 	}
 
-	void Window::LayTrack(const Track& Of)
+	void Window::LayTrack(const Track& Of, Strip& Into)
 	{
 		if (Of.Run < 1.0 || Of.Strong <= 0.0)
 		{
@@ -538,12 +582,12 @@ namespace FleetWake
 		const double West = Mx - 0.5 * Across, South = My - 0.5 * Across;
 		const double TailX = Of.HeadX - Of.WayX * Of.Run, TailY = Of.HeadY - Of.WayY * Of.Run, Pad = 6.0 + 2.0 * Cell;
 		const int X0 = std::max(0, static_cast<int>((std::min(Of.HeadX, TailX) - Pad - West) / Cell)), X1 = std::min(Points - 1, static_cast<int>((std::max(Of.HeadX, TailX) + Pad - West) / Cell));
-		const int Y0 = std::max(0, static_cast<int>((std::min(Of.HeadY, TailY) - Pad - South) / Cell)), Y1 = std::min(Points - 1, static_cast<int>((std::max(Of.HeadY, TailY) + Pad - South) / Cell));
+		const int Y0 = std::max(Into.From, static_cast<int>((std::min(Of.HeadY, TailY) - Pad - South) / Cell)), Y1 = std::min(Into.To - 1, static_cast<int>((std::max(Of.HeadY, TailY) + Pad - South) / Cell));
 		if (X0 > X1 || Y0 > Y1)
 		{
 			return;
 		}
-		Touch(X0, Y0, X1, Y1);
+		Into.Touch(X0, Y0, X1, Y1);
 		for (int Iy = Y0; Iy <= Y1; ++Iy)
 		{
 			for (int Ix = X0; Ix <= X1; ++Ix)
@@ -566,18 +610,18 @@ namespace FleetWake
 		}
 	}
 
-	void Window::LayPatch(const Patch& Of)
+	void Window::LayPatch(const Patch& Of, Strip& Into)
 	{
 		const double West = Mx - 0.5 * Across, South = My - 0.5 * Across, Pad = 1.6 * std::max(Of.A, Of.B) + 2.0 * Cell;
 		const int X0 = std::max(0, static_cast<int>((Of.X - Pad - West) / Cell)), X1 = std::min(Points - 1, static_cast<int>((Of.X + Pad - West) / Cell));
-		const int Y0 = std::max(0, static_cast<int>((Of.Y - Pad - South) / Cell)), Y1 = std::min(Points - 1, static_cast<int>((Of.Y + Pad - South) / Cell));
+		const int Y0 = std::max(Into.From, static_cast<int>((Of.Y - Pad - South) / Cell)), Y1 = std::min(Into.To - 1, static_cast<int>((Of.Y + Pad - South) / Cell));
 		const double A = std::max(Of.A, 0.6 * Cell), B = std::max(Of.B, 0.6 * Cell), Thin = std::max(Of.A, 0.05) * std::max(Of.B, 0.05) / (A * B);
 		const double Lobe = 0.35 * std::min(A, B) + 0.3;
 		if (X0 > X1 || Y0 > Y1)
 		{
 			return;
 		}
-		Touch(X0, Y0, X1, Y1);
+		Into.Touch(X0, Y0, X1, Y1);
 		for (int Iy = Y0; Iy <= Y1; ++Iy)
 		{
 			for (int Ix = X0; Ix <= X1; ++Ix)
@@ -607,8 +651,16 @@ namespace FleetWake
 		}
 	}
 
-	void Window::Finish()
+	void Window::Finish(const Strip* Of, int Many)
 	{
+		for (int K = 0; K < Many; ++K)
+		{
+			Low[0] = std::min(Low[0], Of[K].Low[0]);
+			Low[1] = std::min(Low[1], Of[K].Low[1]);
+			High[0] = std::max(High[0], Of[K].High[0]);
+			High[1] = std::max(High[1], Of[K].High[1]);
+		}
+		bAny = High[0] >= Low[0] && High[1] >= Low[1];
 		size_t Whole = 0;
 		for (int L = 0; L < Deep; ++L)
 		{

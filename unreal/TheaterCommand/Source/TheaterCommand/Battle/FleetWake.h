@@ -71,6 +71,8 @@ namespace FleetWake
 		double Long = 100.0, Beam = 10.0, Speed = 10.0, Made = 1.0;
 		double X = 0.0, Age = 0.0;
 		double Point = 0.3; // how fine the picture is (metres a point)
+		double Along = 0.0; // the place's own point of her path (metres), so that its pattern stays with the water
+		int Seed = 0;
 	};
 	/** All that holds across her path there, worked out once for a stretch of it. */
 	struct Lane
@@ -81,6 +83,8 @@ namespace FleetWake
 		float Wash = 0, Left = 0, LeftAt = 0, LeftIn = 1, LeftOut = 1;           // between it and her side; the thread it leaves
 		float Side = 0, SideOut = 1, Along = 0, AlongOut = 1, Slick = 0;         // the white line along her, and her own wave there
 		float Boil = 0, Net = 0, Rim = 0, Glass = 0, Half = 1, Soft = 1, Heap = 0, HeapOut = 1; // her screws' water
+		float Ragged[2] = { 0.5f, 0.5f }, Longer[2] = { 0.5f, 0.5f }, Broader[2] = { 0.5f, 0.5f }; // 0 to 1 along her path, to port and to starboard
+		float Clear3 = 1;                                                        // whether the picture is fine enough for a pattern of three metres
 		float Roll = 0, Unit = 0, Fade = 0, Sternward = -1, Breaks = 0, Clear = 0; // her arms and rollers
 	};
 	Lane LaneBy(const By& Her);
@@ -100,6 +104,18 @@ namespace FleetWake
 		explicit Window(int InSide);
 		/** Draws the scene over a square Size metres a side round X, Y. */
 		void Draw(const Scene& Of, double X, double Y, double InSize);
+
+		/** The same in three steps, so that several hands can draw one picture: Begin, then Lay for bands of rows that do not
+		 * overlap (each its own Strip, at the same time if need be), then Finish with all the strips. */
+		struct Strip
+		{
+			int From = 0, To = 0;
+			int Low[2] = { 0, 0 }, High[2] = { -1, -1 }; // the points touched, west and south to east and north
+			void Touch(int X0, int Y0, int X1, int Y1);
+		};
+		void Begin(double X, double Y, double InSize);
+		void Lay(const Scene& Of, int From, int To, Strip& In);
+		void Finish(const Strip* Of, int Many);
 
 		int Side() const { return Points; }
 		int Levels() const { return Deep; }
@@ -123,10 +139,8 @@ namespace FleetWake
 		std::vector<uint8_t> MarkBytes;
 		std::vector<uint16_t> ShapeHalves;
 
-		void LayShip(const Ship& Of, double Now);
-		void LayTrack(const Track& Of);
-		void LayPatch(const Patch& Of);
-		void Touch(int X0, int Y0, int X1, int Y1);
-		void Finish();
+		void LayShip(const Ship& Of, double Now, Strip& Into);
+		void LayTrack(const Track& Of, Strip& Into);
+		void LayPatch(const Patch& Of, Strip& Into);
 	};
 }

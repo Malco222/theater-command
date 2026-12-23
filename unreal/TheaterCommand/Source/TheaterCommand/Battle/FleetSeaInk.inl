@@ -162,7 +162,7 @@ struct FleetSeaFns
 		float3 Reflected = SkyAt(Rise, Sky, High) * (Mirror * High.w);
 
 		// The foam: where the crests are pressed together, and what they leave behind them; the ships' own over it.
-		float Far = saturate(Most * 0.45f - 0.35f);
+		float Far = saturate(Most * 0.62f - 0.30f);
 		float2 LaceAt = At * Foam.w;
 		float4 Lc = FS_READ(Lace, LaceAt, Gx * Foam.w, Gy * Foam.w);
 		float4 Ls = FS_READ(Lace, float2(LaceAt.y * 2.7f + 0.31f, 0.17f - LaceAt.x * 2.7f), float2(Gx.y, -Gx.x) * (2.7f * Foam.w), float2(Gy.y, -Gy.x) * (2.7f * Foam.w));
