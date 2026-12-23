@@ -7628,6 +7628,12 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 			}
 			// (its bay's doors and racked load, lifted out to turn and to go: after its coat, so that they wear it)
 			AirParts::TakeBay(Near, Made, Kind, Middle, Fit, UnitsPerMetre, !bHang ? nullptr : bTorpedo ? TEXT("torpedo") : TEXT("bombs"));
+			// (a painted type's pack leaves its load to the scene, AirBattleSkins.inl: with the row "flyBombLook" off too, the
+			// store slung under it is a piece of its own, drawn from its file)
+			if (bSkin && !bHang && !bFighter && Near.Racked.Points.Num() == 0)
+			{
+				AirParts::TakeBay(Near, Made, Kind, Middle, Fit, UnitsPerMetre, bTorpedo ? TEXT("torpedo") : TEXT("bombs"));
+			}
 			// (its kill slots are read from its file when an ace first needs them, as its points were brought in)
 			Near.Kind = Kind;
 			Near.Skin = bSkin ? Name : FString();
@@ -7885,7 +7891,7 @@ void AAirBattle::PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear
 			Mesh->CreateMeshSection(4, AirParts::HungLeft(*HungHere, Made->HungAway), HungHere->Triangles, HungHere->Normals, TArray<FVector2D>(), HungHere->Colors, TArray<FProcMeshTangent>(), false);
 			Mesh->SetMaterial(4, PlainInk);
 		}
-		else if (Near->Doors.Num() == 2 && Near->Racked.Triangles.Num() > 0)
+		else if ((Near->Doors.Num() == 2 || !Near->Skin.IsEmpty()) && Near->Racked.Triangles.Num() > 0) // (a painted type's, slung too)
 		{
 			Mesh->CreateMeshSection(4, Near->Racked.Points, Near->Racked.Triangles, Near->Racked.Normals, AirParts::UvOf(Near->Racked.Sheen, Near->Racked.Points.Num()), Near->Racked.Colors, TArray<FProcMeshTangent>(), false);
 			Mesh->SetMaterial(4, InkFor(Made->Shape, false));
@@ -8034,6 +8040,11 @@ void AAirBattle::PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear
 	{
 		Mesh->SetMeshSectionVisible(4, false);
 		Made->bHungShown = false;
+	}
+	else if (Made->bHull && !Made->bBay && Mesh->GetNumSections() > 4)
+	{
+		// (a painted type's own, slung under it with that row off: gone with its near shape)
+		Mesh->SetMeshSectionVisible(4, bNear);
 	}
 	Made->bNear = bNear;
 	ShowDiscs(*Made, bNear);

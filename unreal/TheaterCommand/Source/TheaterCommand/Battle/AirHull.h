@@ -19,7 +19,7 @@ namespace AirHull
 {
 	/** M_AirHull's and M_AirHullInk's "HullEdition" (Tools/build_content.py, build_air_hull): one built before this build's
 	 * nodes holds another. */
-	constexpr float Edition = 2.0f;
+	constexpr float Edition = 3.0f;
 
 	/** Her finish (Brian, 22 December 2026, of her first flight on the Mac: "they look great but to shiny", "i want it to ne
 	 * gritty and realistic"): M_AirHull's "SheenFloor" (no part of her smoother than this: 0 a mirror, 1 chalk), "SheenSpec"

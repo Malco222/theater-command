@@ -5,7 +5,8 @@ Runs Tools/build_content.py's own build_air_hull() on air_metal_material.py's st
 painted sheets keeps M_AirPaint's two laws, the glare guard and the fill, so on the cases of air_metal_grid that both can
 hold (a point with a finish of its own, no worn chips) her roughness, specular, metal and emissive are AirSheen::Law's and
 FillLaw's to the last figure: a node wired to the wrong pin or a number changed on one side alone fails here. And the
-paint laid over her: its own colour on plain skin, darker in a seam, never more than a third lighter on a worn edge.
+paint laid over her: its own colour on plain skin, darker in a seam, never more than a third lighter on a worn edge; over
+any other aircraft's, by the sheet's dirt alone.
 No Unreal here. Usage:
     air_metal_grid > grid.txt
     python3 -I -B Tools/air_show/air_hull_material.py Tools/build_content.py grid.txt
@@ -150,10 +151,10 @@ def main(argv):
         "every other painted aircraft's sheets found by its pack, and the new B-17's brought in as before")
     known = {"SheenSun", "SheenLowSun", "SheenGlare", "SheenFloor", "SheenSpec", "Roughness", "Specular", "FillSky", "FillBelow", "FillSun", "FillMirror",
              "HullTone", "HullRelief", "HullEdition"}
-    for named, out, more in (("M_AirHull", hull, {"HullWorn", "HullLean", "HullRuns", "HullPhase", "HullMost", "HullTint"}), ("M_AirHullInk", ink, {"InkThrough"})):
+    for named, out, more in (("M_AirHull", hull, {"HullWorn", "HullLean", "HullRuns", "HullPhase", "HullMost", "HullTint"}), ("M_AirHullInk", ink, {"InkThrough", "InkPlain"})):
         params = {n.param: n.default for n in nodes_of(out) if n.param}
         sheets = sorted({n.props["parameter_name"] for n in nodes_of(out) if n.kind == "MaterialExpressionTextureSampleParameter2D"})
-        check(set(params) == known | more and params["HullEdition"] == 2.0 and sheets == ["Colour", "Finish", "Normal"], "%s: the numbers and pictures the game knows, edition 2" % named)
+        check(set(params) == known | more and params["HullEdition"] == 3.0 and sheets == ["Colour", "Finish", "Normal"], "%s: the numbers and pictures the game knows, edition 3" % named)
 
     def ctx_of(x):
         tune, inks, s, e, n, u, v = x[0:7], x[7:9], tuple(x[9:12]), tuple(x[12:15]), tuple(x[15:18]), x[18], x[19]
@@ -201,6 +202,14 @@ def main(argv):
     even, dark, pale = (run(ink, c)["colour"] for c in (plain, seam, edge))
     check(near(even, linear) and all(0.3 * a < b < 0.6 * a for a, b in zip(linear, dark)) and near(pale, tuple(1.35 * a for a in linear)),
           "paint laid over her: its own colour on plain skin, %.2f of it in a seam a fifth as light, 1.35 at the most on a worn edge" % (dark[0] / linear[0]))
+    # ANY OTHER AIRCRAFT'S ("InkPlain"): the dirt under it and not the colours, and never metal.
+    laid = lambda ctx, plainly: run(ink, dict(ctx, params={"InkPlain": plainly}))
+    black = dict(plain, Colour=(0.012, 0.012, 0.012), Finish=(red(0.0), 0.5, 0.0))
+    check(all(laid(c, 0.0) == run(ink, c) for c in (plain, seam, edge, chip, hub, black)) and run(ink, hub)["metal"] == 1.0 and all(laid(c, 1.0)["metal"] == 0.0 for c in (chip, hub)),
+          "on the new B-17 as before; on any other it is paint, over bare metal too")
+    clean, sooty, bright = (laid(c, 1.0)["colour"][0] / linear[0] for c in (black, soot, chip))
+    check(abs(clean - 1.0) < 1e-12 and run(ink, black)["colour"][0] < 0.5 * linear[0] and 0.5 < sooty < 0.56 and bright == 1.35,
+          "a squadron's colour over a nose the sheet has black is that colour (%.2f of it by the sheet's light), over soot %.2f of it, 1.35 at the most" % (run(ink, black)["colour"][0] / linear[0], sooty))
     print("air_hull_material: %s" % ("FAILED" if bad else "ok"))
     return 1 if bad else 0
 

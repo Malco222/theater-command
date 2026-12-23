@@ -17,6 +17,8 @@
 //      a wing, how it tumbles, her marks cut with her, and a dead engine's soot.
 //   K10 any other aircraft in painted sheets (Battle/AirHullKinds.h, AirBattleSkins.inl): the finish and the dirt each wears,
 //      its sheets' names, and from the source that the new B-17's code is as it was and nothing of it runs switched off.
+//   K11 each pack of theirs in Content/Models/Hull (tools/plane-skins): its points its json's, whole at every level, and its
+//      country's marks and a group's colours laid on it as on her.
 //   air_hull_test --lay <Content> <level> <scheme> <out> [<group> <nth> [<name>]]   her stars and a group's colours (scheme, -1 none)
 //      as they are laid on her at that level, and what the nth bomber of a group wears, for a picture (tools/b17-next/look.py)
 #include "Battle/AirHullPack.h"
@@ -35,6 +37,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <set>
@@ -421,6 +424,31 @@ namespace
 		}
 	}
 
+	/** How far a lighter level's outer skin stands out of the first level's, on which paint is laid (Worst, metres), and how much of it
+	 * stands out farther than paint is lifted there (Over, of All, square metres). */
+	void Prouder(const Hull& H, const Skin& S, int L, double& Worst, double& Over, double& All)
+	{
+		const Group* Body = H.Find("body");
+		for (int K = 0; K < Glass; ++K)
+		{
+			const Piece& P = Body->Of[L][K];
+			for (size_t C = 0; C + 2 < P.Corners.size(); C += 3)
+			{
+				const size_t I[3] = { P.Corners[C], P.Corners[C + 1], P.Corners[C + 2] };
+				if (K == 1 && P.Uv[I[0] * 2] < H.SquaresU && P.Uv[I[0] * 2 + 1] < H.SquaresV) continue;
+				const V3 Mid = (At3(P.At, I[0]) + At3(P.At, I[1]) + At3(P.At, I[2])) * (1.0 / 3.0);
+				const double Area = AreaOf(At3(P.At, I[0]), At3(P.At, I[1]), At3(P.At, I[2]));
+				Skin::Place Here;
+				const V3 N = (Dir(P.Out, I[0]) + Dir(P.Out, I[1]) + Dir(P.Out, I[2])).Unit({});
+				if (!S.On(Mid, N, 0.1, Here)) continue;
+				const double Proud = (Mid - Here.At).Dot(Here.Out);
+				All += Area;
+				Worst = std::max(Worst, Proud);
+				Over += Proud > InkLift[L] ? Area : 0.0;
+			}
+		}
+	}
+
 	void EveryMark(const AirUnitColours::Model& M, Layer& On, double& AreaGiven, double& Off)
 	{
 		for (const AirUnitColours::MarkPlace& K : M.Marks)
@@ -722,28 +750,10 @@ int main(int Argc, char** Argv)
 	Check(S.Count() > 30000, "her painted skin found", Said("%.0f triangles, sorted in %.0f ms", static_cast<double>(S.Count()), SkinTook));
 	{
 		// (every corner of the battle's shape and of each lighter level that lies on her outer skin)
-		const Group* Body = H.Find("body");
 		for (int L = 1; L < Levels; ++L)
 		{
 			double Worst = 0.0, Over = 0.0, All = 0.0;
-			for (int K = 0; K < Glass; ++K)
-			{
-				const Piece& P = Body->Of[L][K];
-				for (size_t C = 0; C + 2 < P.Corners.size(); C += 3)
-				{
-					const size_t I[3] = { P.Corners[C], P.Corners[C + 1], P.Corners[C + 2] };
-					if (K == 1 && P.Uv[I[0] * 2] < H.SquaresU && P.Uv[I[0] * 2 + 1] < H.SquaresV) continue;
-					const V3 Mid = (At3(P.At, I[0]) + At3(P.At, I[1]) + At3(P.At, I[2])) * (1.0 / 3.0);
-					const double Area = AreaOf(At3(P.At, I[0]), At3(P.At, I[1]), At3(P.At, I[2]));
-					Skin::Place Here;
-					const V3 N = (Dir(P.Out, I[0]) + Dir(P.Out, I[1]) + Dir(P.Out, I[2])).Unit({});
-					if (!S.On(Mid, N, 0.1, Here)) continue;
-					const double Proud = (Mid - Here.At).Dot(Here.Out);
-					All += Area;
-					Worst = std::max(Worst, Proud);
-					Over += Proud > InkLift[L] ? Area : 0.0;
-				}
-			}
+			Prouder(H, S, L, Worst, Over, All);
 			Check(Over <= All * 0.002, "level " + std::to_string(L) + " stands no prouder than paint is lifted on it", Said("%.1f mm at most, paint lifted %.1f; %.3f of %.0f square metres over", Worst * 1000.0, InkLift[L] * 1000.0, Over, All));
 		}
 		double Far = 0.0;
@@ -1327,6 +1337,87 @@ int main(int Argc, char** Argv)
 		Check(Count(Own, "Near->Kind == HullKind && Near->Fit == 1.0") == 1 && Count(Own, "AirHull::MeshOf(this, Part, Frame, Inks);") == 1 && Count(Own, "AirHull::Lay(Pack, AirHull::FFrame{ Near->Middle, UnitsPerMetre }, MoveTemp(Earned), MoveTemp(Marks), State->TornOffOn == 1)") == 1
 				&& Count(Own, "SkinShapeOf(") == 3 && Count(Own, "Made.Skin.IsValid() ? AirParts::SkinShapeOf(Made.Shape) : AirParts::HullShapeOf(Made.Shape)") == 2,
 			"her letters, her soot and her torn wings the new B-17's alone, and her meshes made as before");
+		Check(Count(Skins, "Ink->SetScalarParameterValue(TEXT(\"InkPlain\"), 1.0f);") == 1 && Count(Own, "InkPlain") == 0 && Count(Battle, "InkPlain") == 0 && Count(Skins, "K < AirParts::HullPainted ? Of->Look : Laid") == 1,
+			"what is laid on them is flat paint, worn by the sheet's dirt alone; on the new B-17 as before");
+		Check(Count(Battle, "if (bSkin && !bHang && !bFighter && Near.Racked.Points.Num() == 0)") == 1 && Count(Battle, "else if ((Near->Doors.Num() == 2 || !Near->Skin.IsEmpty()) && Near->Racked.Triangles.Num() > 0)") == 1 && Count(Battle, "else if (Made->bHull && !Made->bBay && Mesh->GetNumSections() > 4)") == 1,
+			"a bomb slung under one is drawn whether or not the row \"flyBombLook\" hangs the real one there");
+	}
+
+	std::printf("K11 their packs\n");
+	{
+		std::vector<std::string> Packs;
+		for (const std::filesystem::directory_entry& Each : std::filesystem::directory_iterator(Content + "/Models/Hull"))
+		{
+			if (Each.path().extension() == ".hull" && Each.path().stem() != "B17New") Packs.push_back(Each.path().stem().string());
+		}
+		std::sort(Packs.begin(), Packs.end());
+		std::printf("       %zu there\n", Packs.size());
+		for (const std::string& Kind : Packs)
+		{
+			std::string Held, Written, Note;
+			Hull Its;
+			AirUnitColours::Model Json;
+			const bool bPack = ReadAll(Content + "/Models/Hull/" + Kind + ".hull", Held) && Read(reinterpret_cast<const uint8_t*>(Held.data()), Held.size(), Its, Note) && ReadAll(Content + "/Models/" + Kind + ".json", Written) && AirUnitColours::ReadModel(Written, Kind, Json, Note);
+			const Group* Trunk = bPack ? Its.Find("body") : nullptr;
+			Check(bPack && Trunk && AirHullKinds::MayWear(Kind) && Its.NearPoints == Json.Near.Count() && Its.FarPoints == Json.Far.Count(), Kind + ": read, for the file as it is", Note);
+			if (!Trunk) continue;
+			Skin On;
+			On.Make(Its);
+			bool bWhole = true;
+			for (int L = 0; L < Levels; ++L) bWhole = bWhole && !Trunk->Of[L][0].Corners.empty() && !Trunk->Of[L][Glass].Corners.empty();
+			double Proudest = 0.0, Prouds = 0.0;
+			for (int L = 1; L < Levels; ++L)
+			{
+				double Worst = 0.0, Over = 0.0, All = 0.0;
+				Prouder(Its, On, L, Worst, Over, All);
+				Proudest = std::max(Proudest, Worst / InkLift[L]);
+				Prouds = std::max(Prouds, Over / std::max(1e-9, All));
+			}
+			Check(bWhole && Prouds < 0.002, Kind + ": skin and panes at every level, none prouder than paint is lifted", Said("%.2f of the lift at most", Proudest));
+			if (!Json.Marks.empty())
+			{
+				Ink I;
+				double Given = 0.0, Off = 0.0;
+				{
+					Layer Lay(Its, On, I);
+					EveryMark(Json, Lay, Given, Off);
+				}
+				const Laid L = Look(I, On);
+				Check(I.Off == 0 && std::fabs(L.Area / Given - 1.0) < 0.02 && L.Farthest < 0.004 && L.Torn < L.Area * 0.002 && L.Backward < L.Area * 0.0002, Kind + ": its country's marks whole on its skin",
+					Said("%.3f square metres of %.3f, %.2f mm off it at most, %.0f triangles off it", L.Area, Given, L.Farthest * 1000.0, static_cast<double>(I.Off)));
+			}
+			// (one scheme of each pattern: the rest differ in colour alone)
+			const AirUnitColours::Found Places = AirUnitColours::Find(Json);
+			std::set<std::string> Patterns;
+			double WorstArea = 0.0, WorstTorn = 0.0, Farthest = 0.0;
+			size_t OffSkin = 0;
+			for (int Scheme = 0; Scheme < 16; ++Scheme)
+			{
+				const AirUnitColours::Look Worn = LookOf(Scheme);
+				const AirUnitColours::Scheme* Row = Pal.Of(Worn.Nation, Scheme);
+				if (!Row || !Patterns.insert(Row->Pattern).second) continue;
+				Ink I;
+				double Given = 0.0;
+				size_t Many = 0;
+				{
+					Layer Lay(Its, On, I);
+					Earned(Json, AirUnitColours::Paint(Json, Places, false, Pal, Worn), Lay, Given, Many);
+				}
+				if (Many == 0) continue;
+				const Laid L = Look(I, On);
+				double All = 0.0;
+				for (int K = 0; K < Glass; ++K)
+				{
+					const Ink::Laid& P = I.Of[K];
+					for (size_t C = 0; C + 2 < P.Corners.size(); C += 3) All += AreaOf(P.At[P.Corners[C]], P.At[P.Corners[C + 1]], P.At[P.Corners[C + 2]]);
+				}
+				WorstArea = std::max(WorstArea, std::fabs(All / Given - 1.0));
+				WorstTorn = std::max(WorstTorn, L.Torn / std::max(1e-9, L.Area));
+				Farthest = std::max(Farthest, L.Farthest);
+				OffSkin = std::max(OffSkin, I.Off);
+			}
+			Check(WorstArea < 0.03 && WorstTorn < 0.005 && Farthest < 0.01, Kind + ": a group's colours whole on it", Said("the area within %.1f in a hundred, %.2f mm off it at most, %.0f triangles off it", WorstArea * 100.0, Farthest * 1000.0, static_cast<double>(OffSkin)));
+		}
 	}
 	std::printf(Bad == 0 ? "air_hull_test: all well\n" : "air_hull_test: %d FAILED\n", Bad);
 	return Bad == 0 ? 0 : 1;
