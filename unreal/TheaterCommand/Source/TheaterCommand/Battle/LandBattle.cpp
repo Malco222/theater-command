@@ -9774,6 +9774,12 @@ void ALandBattle::MakeTeamGuns(double LifeDt)
 				S.Men->Serve(Man, Kind.bKneels ? 2 : 1);
 				G.bServed = true;
 			}
+			// (and her crew, as each comes into the crowd: her number two at his work holds no rifle)
+			for (int Mate = S.Men->Find(Tr.Block, Tr.K, G.Mates + 1); Mate >= 0; Mate = S.Men->Find(Tr.Block, Tr.K, G.Mates + 1))
+			{
+				S.Men->Serve(Mate, Kind.bKneels ? 2 : 1);
+				++G.Mates;
+			}
 			C.bDown = C.bDown || S.Men->IsFalling(Man) || S.Men->Frozen(Man);
 			C.bShown = S.Men->Visible(Man) && S.Men->Fade(Man) >= 0.5f && !HiddenMan(Man);
 			const LandMen::Xform& Frame = S.Men->WorldFrame(Man);

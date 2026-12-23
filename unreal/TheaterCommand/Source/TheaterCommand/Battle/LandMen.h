@@ -928,7 +928,8 @@ namespace LandMen
 		 * "teamguns"): 1 lying behind his machine gun, 2 kneeling or sitting at it or at his mortar. Either way his rifle
 		 * is laid down and his hands are on her while his pose is `fire` or `deployed` (the soldiers' own clips where his
 		 * file has them: hmg_fire_prone, hmg_fire_sit, mortar_sight). 0, as he is made: his role's stance as before.
-		 * Said when his weapon is first drawn; his stances are taken again from then. */
+		 * Said when his weapon is first drawn; his stances are taken again from then. Said of her crew too: her number two
+		 * at his work (`fire`, `deployed`) then has no rifle in his hands, and lies beside a low gun. */
 		void Serve(int Man, int How);
 		/** Changes whenever his mesh would: skin him again only when it moved. */
 		uint32_t Stamp(int Man) const;
