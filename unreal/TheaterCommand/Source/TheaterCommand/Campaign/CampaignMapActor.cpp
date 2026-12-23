@@ -19701,6 +19701,114 @@ void ACampaignMapActor::ShowSkies(const TArray<FViewSky>& Skies)
 	ShowSky(Zones);
 }
 
+void ACampaignMapActor::SkyOverSea(const TArray<uint8>& Kind, uint8 Of, int32 NX, int32 NY, double Texel, bool bRound, TFunctionRef<bool(int32)> OnWater, TArray<float>& OutShare)
+{
+	const SoftFog::FNumbers& Soft = SoftFog::Numbers();
+	OutShare.Init(0.0f, NX * NY);
+	// The nearest point of the shore under that sky, for every point of water it can reach: each hands its own on to the
+	// eight round it, over water alone, for as long as that brings one of them a nearer shore than it had.
+	TArray<int32> Shore, Front, Next;
+	Shore.Init(INDEX_NONE, NX * NY);
+	const double Most = (Soft.SkyFar + 2.0 * Soft.SkyWander) / Texel;
+	auto Apart = [NX, bRound](int32 A, int32 B) -> double // (squared, in points of the picture)
+	{
+		int32 Across = FMath::Abs(A % NX - B % NX);
+		Across = bRound ? FMath::Min(Across, NX - Across) : Across;
+		const int32 Down = A / NX - B / NX;
+		return static_cast<double>(Across) * Across + static_cast<double>(Down) * Down;
+	};
+	for (int32 Index = 0; Index < Kind.Num(); ++Index)
+	{
+		if (Kind[Index] == Of)
+		{
+			const int32 I = Index % NX, J = Index / NX;
+			Shore[Index] = Index;
+			if (I == 0 || J == 0 || I == NX - 1 || J == NY - 1 || Kind[Index - 1] != Of || Kind[Index + 1] != Of || Kind[Index - NX] != Of || Kind[Index + NX] != Of)
+			{
+				Front.Add(Index);
+			}
+		}
+	}
+	while (Front.Num() > 0)
+	{
+		Next.Reset();
+		for (const int32 From : Front)
+		{
+			const int32 I = From % NX, J = From / NX;
+			for (int32 Down = -1; Down <= 1; ++Down)
+			{
+				for (int32 Across = -1; Across <= 1; ++Across)
+				{
+					const int32 NI = bRound ? (I + Across + NX) % NX : I + Across, NJ = J + Down;
+					if (NI < 0 || NJ < 0 || NI >= NX || NJ >= NY)
+					{
+						continue;
+					}
+					const int32 To = NJ * NX + NI;
+					if (To == From || Kind[To] > 0)
+					{
+						continue;
+					}
+					const double Far = Apart(To, Shore[From]);
+					if (Far <= Most * Most && (Shore[To] == INDEX_NONE || Far < Apart(To, Shore[To])) && OnWater(To))
+					{
+						Shore[To] = Shore[From];
+						Next.Add(To);
+					}
+				}
+			}
+		}
+		Swap(Front, Next);
+	}
+	TArray<int32> Reached;
+	for (int32 Index = 0; Index < Kind.Num(); ++Index)
+	{
+		if (Kind[Index] == Of)
+		{
+			OutShare[Index] = 1.0f;
+		}
+		else if (Shore[Index] != INDEX_NONE)
+		{
+			const double X = (Index % NX) * Texel, Y = (Index / NX) * Texel;
+			const double Wander = Soft.SkyWander * (FMath::PerlinNoise2D(FVector2D(X / 85.0 + 3.7, Y / 85.0 + 11.3)) + 0.45 * FMath::PerlinNoise2D(FVector2D(X / 31.0 + 17.1, Y / 31.0 + 5.9)));
+			OutShare[Index] = static_cast<float>(1.0 - FMath::SmoothStep(static_cast<double>(Soft.SkyNear), FMath::Max(static_cast<double>(Soft.SkyFar), Soft.SkyNear + 1.0), FMath::Sqrt(Apart(Index, Shore[Index])) * Texel + Wander));
+			Reached.Add(Index);
+		}
+	}
+	// Between two shores the nearest one changes all at once, which leaves a crease in the sky down the middle of the sea:
+	// the water's share is evened out over what lies round it, first broadly and then closely. (Land under another sky
+	// counts as none, so that this one thins out toward it and does not end at its beach.)
+	TArray<float> Evened;
+	Evened.SetNumUninitialized(Reached.Num());
+	for (const double Broad : { 12.0, 4.0 })
+	{
+		const int32 Stride = FMath::Max(1, FMath::RoundToInt32(Broad / Texel));
+		for (int32 K = 0; K < Reached.Num(); ++K)
+		{
+			const int32 I = Reached[K] % NX, J = Reached[K] / NX;
+			float Sum = 0.0f, Weights = 0.0f;
+			for (int32 Down = -2; Down <= 2; ++Down)
+			{
+				for (int32 Across = -2; Across <= 2; ++Across)
+				{
+					const int32 NI = bRound ? (I + Across * Stride + NX) % NX : I + Across * Stride, NJ = J + Down * Stride;
+					if (NI >= 0 && NJ >= 0 && NI < NX && NJ < NY)
+					{
+						const float Weight = static_cast<float>((3 - FMath::Abs(Across)) * (3 - FMath::Abs(Down)));
+						Sum += Weight * OutShare[NJ * NX + NI];
+						Weights += Weight;
+					}
+				}
+			}
+			Evened[K] = Sum / FMath::Max(Weights, 1.0f);
+		}
+		for (int32 K = 0; K < Reached.Num(); ++K)
+		{
+			OutShare[Reached[K]] = Evened[K];
+		}
+	}
+}
+
 void ACampaignMapActor::ShowSky(const TArray<FSkyZone>& Zones)
 {
 	SkyZones = Zones;
@@ -19871,6 +19979,29 @@ void ACampaignMapActor::ShowSky(const TArray<FSkyZone>& Zones)
 	}
 	// A zone takes the water off its shores with it (north-west Europe with the Channel and the North Sea is one):
 	// its sky spreads over the sea for some thirty-six units of the map, and stops at any other land.
+	TArray<float> SeaCloud, SeaClosed; // (how thickly each sky lies over the water: only with tc.Map.SoftFog)
+	if (SoftFog::On())
+	{
+		// (Counted in steps of the picture, east, west, north and south, that sky ended at sea in ruled lines and sharp
+		// corners: on the Mac, September 1939, a bright arrowhead of open water in the grey of the North Sea. With the
+		// switch the distance is the true one, its edge wanders, and the sky thins out over a broad belt of sea.)
+		// (And it lies over the islands that are no province's as over the water round them: they shone out of a closed sky.)
+		TArray<int8> Open; // (unknown until asked)
+		Open.Init(-1, NX * NY);
+		auto OnWater = [&](int32 Index) -> bool
+		{
+			int8& Goes = Open[Index];
+			if (Goes < 0)
+			{
+				const double X = X0 + (Index % NX + 0.5) * Texel, Y = Y0 + (Index / NX + 0.5) * Texel;
+				Goes = GroundAt(X, Y) <= 0.0f || Data.FindRegionAt(X, Y) == INDEX_NONE ? 1 : 0;
+			}
+			return Goes == 1;
+		};
+		SkyOverSea(Kind, 1, NX, NY, Texel, bWhole, OnWater, SeaCloud);
+		SkyOverSea(Kind, 2, NX, NY, Texel, bWhole, OnWater, SeaClosed);
+	}
+	else
 	{
 		TArray<int8> Wet; // (unknown until asked: the ground's height is only looked up along the spreading edge)
 		Wet.Init(-1, NX * NY);
@@ -19919,6 +20050,12 @@ void ACampaignMapActor::ShowSky(const TArray<FSkyZone>& Zones)
 	{
 		Cloud[Index] = Kind[Index] == 1 ? 1.0f : 0.0f;
 		Closed[Index] = Kind[Index] == 2 ? 1.0f : 0.0f;
+		if (SeaClosed.Num() > 0 && Kind[Index] == 0)
+		{
+			Closed[Index] = SeaClosed[Index];
+			Cloud[Index] = SeaCloud[Index] * (1.0f - SeaClosed[Index]);
+			Kind[Index] = Closed[Index] > 0.5f ? 2 : Cloud[Index] > 0.5f ? 1 : 0; // (for the count in the log)
+		}
 	}
 	FCampaignTerrain::Smooth(Cloud, NX, NY, 1, 1);
 	FCampaignTerrain::Smooth(Closed, NX, NY, 1, 1);
@@ -20209,6 +20346,13 @@ void ACampaignMapActor::UpdateSky(float CameraDistance, const FVector& CameraFoc
 		// present ink is near enough, so each weather keeps its own)
 		const FLinearColor RainInk = FMath::Lerp(bSnow ? FLinearColor(0.86f, 0.865f, 0.875f) : FLinearColor(0.776f, 0.823f, 0.888f), FLinearColor(0.24f, 0.26f, 0.31f), Moon);
 		const float Dim = FMath::Lerp(0.57f, 0.71f, Moon);
+		// (With tc.Map.SoftFog the lid over the ground, its towns and its woods leaves each country its colour, by day: a
+		// month of closed sky over the west turned Britain, France and the Low Countries one grey, and their towns black.
+		// The seas keep theirs.)
+		const bool bSoftLid = SoftFog::On();
+		const SoftFog::FNumbers& Soft = SoftFog::Numbers();
+		const float GroundDim = FMath::Lerp(Soft.SkyDim, 0.71f, Moon), GroundDrain = FMath::Lerp(Soft.SkyDrain, 0.32f, Moon);
+		const FLinearColor GroundCast = FMath::Lerp(FLinearColor(Soft.SkyRed, Soft.SkyGreen, Soft.SkyBlue), FLinearColor(0.89f, 0.977f, 1.117f), Moon);
 		for (UMaterialInstanceDynamic* Each : Wearing)
 		{
 			if (!SkyDressed.Contains(Each))
@@ -20223,7 +20367,13 @@ void ACampaignMapActor::UpdateSky(float CameraDistance, const FVector& CameraFoc
 			Each->SetScalarParameterValue(TEXT("SkyOn"), bSkyKnown && SkyPicture ? 1.0f - FMath::Clamp(GetPaper(), 0.0f, 1.0f) : 0.0f);
 			Each->SetScalarParameterValue(TEXT("SkyView"), SkyViewNow);
 			Each->SetScalarParameterValue(TEXT("SkyTravel"), Travel);
-			Each->SetScalarParameterValue(TEXT("SkyDim"), Dim);
+			const bool bGroundLid = bSoftLid && Each != SeaMaterial && Each != WorldSeaMaterial && Each != WaterMaterial;
+			Each->SetScalarParameterValue(TEXT("SkyDim"), bGroundLid ? GroundDim : Dim);
+			if (bGroundLid)
+			{
+				Each->SetScalarParameterValue(TEXT("SkyDrain"), GroundDrain);
+				Each->SetVectorParameterValue(TEXT("SkyCast"), GroundCast);
+			}
 			// (Her fault 2, the same ruling: inside a 100 by 100 patch of washed land the spread of brightness is to be
 			// no more than a quarter of the patch's mean, where Touraine stood at 0.45. The falling weather is the loud
 			// part of that spread, so it is laid on at about three fifths of its old weight; its marks are softened and

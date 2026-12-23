@@ -9,7 +9,7 @@ namespace
 {
 	TAutoConsoleVariable<int32> CVarSoftFog(
 		TEXT("tc.Map.SoftFog"), 0,
-		TEXT("1: the campaign map's fog of war is mist (unseen ground keeps its country's colour, towns and woods stand in the haze, islands lie under the fog of their shore, the chart's veil has a soft edge); 0: the fog as before. Release 2; off as it comes. Counts from the next start."));
+		TEXT("1: the campaign map's fog of war is mist (unseen ground keeps its country's colour, towns and woods stand in the haze, islands lie under the fog of their shore, the chart's veil and the weather's sky have a soft edge at sea, a closed sky greys the ground less); 0: the fog as before. Release 2; off as it comes. Counts from the next start."));
 }
 
 bool SoftFog::On()
@@ -47,6 +47,8 @@ const SoftFog::FNumbers& SoftFog::Numbers()
 			{ TEXT("Drain"), &N.Drain }, { TEXT("Dark"), &N.Dark }, { TEXT("DarkFilm"), &N.DarkFilm }, { TEXT("Wisps"), &N.Wisps }, { TEXT("CastRed"), &N.CastRed }, { TEXT("CastBlue"), &N.CastBlue },
 			{ TEXT("Stands"), &N.Stands }, { TEXT("StandsAlone"), &N.StandsAlone }, { TEXT("Mist"), &N.Mist }, { TEXT("MistTrees"), &N.MistTrees },
 			{ TEXT("SeaReach"), &N.SeaReach }, { TEXT("SeaWander"), &N.SeaWander }, { TEXT("SeaVeil"), &N.SeaVeil }, { TEXT("SeaThin"), &N.SeaThin },
+			{ TEXT("SkyNear"), &N.SkyNear }, { TEXT("SkyFar"), &N.SkyFar }, { TEXT("SkyWander"), &N.SkyWander },
+			{ TEXT("SkyDim"), &N.SkyDim }, { TEXT("SkyDrain"), &N.SkyDrain }, { TEXT("SkyRed"), &N.SkyRed }, { TEXT("SkyGreen"), &N.SkyGreen }, { TEXT("SkyBlue"), &N.SkyBlue },
 		};
 		TArray<FString> Parts;
 		Asked.ParseIntoArray(Parts, TEXT(","));

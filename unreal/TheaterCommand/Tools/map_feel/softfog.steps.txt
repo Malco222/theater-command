@@ -9,7 +9,8 @@ key	space
 close
 # 004: the Channel at the height he plays at. Must show: Britain red-brown, France blue, Belgium ochre and Holland orange-brown,
 # each told from its neighbour at a glance and all of it plainly darker than ground in view; London, Birmingham and Lille read
-# as towns in mist, their roofs told apart, none a near-black block
+# as towns in mist, their roofs told apart, none a near-black block. The west lies under a closed sky that month: it thins out softly
+# over the North Sea, with no bright arrowhead between East Anglia and Holland, and the Isle of Wight is as dark as Hampshire
 look-at	Kent middle
 # 005: Antwerp closer: the town and the trees round it stand in the haze with their ground, not on top of it as pale stickers
 look-at	Antwerp middle

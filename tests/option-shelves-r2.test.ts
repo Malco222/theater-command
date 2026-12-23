@@ -130,8 +130,15 @@ describe('the page', () => {
     expect(page).toContain('++ShelfHeld[OptionShelves::Of(Option.Id, Option.Name.ToString())];');
     expect(page).toMatch(/if \(ShelfHeld\[ShelfAt\] == 0\)\s*\{\s*continue;/); // (an empty shelf has no bar)
     expect(page).toContain('for (int32 BarFirst = 0; BarFirst < ShelfBars.Num(); BarFirst += 5)');
-    // The bars are lines of the list but not rows of cards: the plate counts switches, and the card stands tall enough
-    // for the first row of them (LookAtList reads both from the rows AddGrid lays).
+    // The bars stand above the list, so they stay in sight while it scrolls (23 December 2026), and every page that is
+    // laid out clears them first, so that no other page keeps them.
+    expect(page).toContain('BarLines->AddSlot()');
+    expect(page).not.toMatch(/Starts->AddSlot\(\)[^;]*\[BarLine\]/);
+    expect(page).toContain('ListPinned->SetVisibility(EVisibility::SelfHitTestInvisible);');
+    expect(hud).toMatch(/Starts->ClearChildren\(\);[\s\S]{0,2600}ListPinned->SetContent\(SNullWidget::NullWidget\);\s*ListPinned->SetVisibility\(EVisibility::Collapsed\);\s*if \(Opening\.Tab == 3\)/);
+    expect(hud.indexOf('SAssignNew(ListPinned, SBox)')).toBeLessThan(hud.indexOf('SAssignNew(ListArea, SBox)'));
+    // They are not rows of cards: the plate counts switches, and the card stands tall enough for the first row of them
+    // (LookAtList reads both from the rows AddGrid lays).
     expect(page).not.toContain('AddGrid(ShelfBars');
     expect(hud).toMatch(/void AddGrid\(const TArray<TSharedRef<SWidget>>& Cells, int32 Columns\)[\s\S]{0,900}ListRows\.Emplace\(/);
     expect(page).toContain('ListHead(OptionShelves::At(ShelfOpen).Name)');
@@ -184,7 +191,7 @@ describe('the picture steps', () => {
     expect(steps).toEqual([
       'start\tSWE 1939-09 seed 1', 'key\tspace', 'close', 'press\tMENU', 'press\tOPTIONS',
       'press\tTHE SECRET WAR', 'press\tCOMPUTER COUNTRIES', 'press\tTHE SCREEN', 'press\tARMIES', 'press\tMORE',
-      'scroll-to\tBATTLE LOOKS', 'press\tBATTLE LOOKS', 'press\tBACK TO THE WAR', 'press\tMENU', 'press\tOPTIONS', 'press\tBACK TO THE WAR',
+      'press\tMORE', 'press\tBATTLE LOOKS', 'press\tBACK TO THE WAR', 'press\tMENU', 'press\tOPTIONS', 'press\tBACK TO THE WAR',
     ]);
     const names = shelves.map((s) => s.name);
     for (const bar of ['THE SECRET WAR', 'COMPUTER COUNTRIES', 'THE SCREEN', 'ARMIES', 'BATTLE LOOKS']) expect(names).toContain(bar);

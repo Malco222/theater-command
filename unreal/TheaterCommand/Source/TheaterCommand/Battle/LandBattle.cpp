@@ -2594,6 +2594,9 @@ bool ALandBattle::Open()
 	S.Ruts.Begin([FieldPtr](double X, double Y) { return FieldPtr->HeightAt(X, Y); }, [FieldPtr](double X, double Y) { return FieldPtr->ColourAt(X, Y); },
 		LandCrater::Ruts::KindOn(*FieldPtr));
 	S.Ruts.Snow = FieldPtr->SnowLying();
+	// (tc.Speed.TornShade: the marks, 2 to 4 cm over the ground, cast none; in snow, whose rims are heaped, they do)
+	bTornShade = TheaterSpeed::TornShade();
+	bRutsShade = !bTornShade || S.Ruts.Snow >= 0.5;
 	{
 		const LandCrater::Field* DugHoles = &S.Holes;
 		S.Ruts.DugAt = [DugHoles](double X, double Y) { return DugHoles->InCut(X, Y); };
@@ -3484,6 +3487,12 @@ void ALandBattle::LayThings()
 			Copies->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Copies->SetCanEverAffectNavigation(false);
 			Windblown(Copies, bSways, bClutter);
+			// (tc.Speed.KeepShade: to put one of these away no longer has the shadows of them all drawn again. Nothing but
+			// RaiseFelled changes them once they stand, and it wipes the one's own shadow, WipeShade)
+			if (bKnockDown && bKeepShade && !bClutter)
+			{
+				Copies->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;
+			}
 			const bool bCornTwin = bClutter && Base == LandField::Base::Wheat && CornShadowTo > 0.0f;
 			Copies->SetCastShadow((!bClutter || Base == LandField::Base::Wheat || bStalks) && !bCornTwin);
 			// (a thing with no far level is not drawn past where the field gives it up: gates, the well, the cart, the
@@ -6297,6 +6306,7 @@ void ALandBattle::DrawArmour(const FVector& EyeWorld)
 	const int RiddenTrack = bOwnPicture ? -1 : LandEye::RiddenBy(S.FilmPose);
 	// (the wrecks' soot steps spread over frames: at most this many points sent a frame, a body shown again sent at once)
 	int32 SootRoom = 40000; // TK1 (soot)
+	const bool bBareParts = TheaterSpeed::BareParts();
 	for (FBodyDrawn& D : BodiesDrawn)
 	{
 		UProceduralMeshComponent* Mesh = D.Mesh.Get();
@@ -6330,6 +6340,9 @@ void ALandBattle::DrawArmour(const FVector& EyeWorld)
 		if (bHeld != D.bHeld)
 		{
 			D.bHeld = bHeld;
+			// (tc.Speed.BareParts: with nothing to draw she is not gone through either, for the picture or the shadows: a
+			// drawing distance of a centimetre, and none, that is any distance, the frame she comes back)
+			Mesh->SetCullDistance(bHeld && bBareParts ? 1.0f : 0.0f);
 			if (!Body.Near.Triangles.empty())
 			{
 				Mesh->SetMeshSectionVisible(0, !bHeld && D.bNear);
@@ -6371,7 +6384,7 @@ void ALandBattle::DrawArmour(const FVector& EyeWorld)
 		// she keeps the links she had, and is posed at once as she comes back into it, moving or not.
 		const double LinksRun = Body.Side < 0 ? V.RunLeft : V.RunRight; // TK3
 		if (D.bTrack && D.bNear && !Body.Near.Triangles.empty() && LinksRun != D.LinksRun // TK3
-			&& (!FarCrowd.IsValid() || FarCrowd->LinksDue(D.Vehicle, Mesh->WasRecentlyRendered(0.1f)))) // TK3
+			&& (!FarCrowd.IsValid() || FarCrowd->LinksDue(D.Vehicle, bBack || Mesh->WasRecentlyRendered(0.1f)))) // TK3
 		{
 			D.LinksRun = LinksRun; // TK3
 			const int32 Points = static_cast<int32>(Body.Near.Count());
@@ -10963,7 +10976,7 @@ void ALandBattle::MakeRuts()
 	{
 		while (RutMeshes.Num() <= Where.Patch)
 		{
-			RutMeshes.Add(LandParts::NewMesh(this, Root, FName(*FString::Printf(TEXT("LandRuts%d"), RutMeshes.Num())), true));
+			RutMeshes.Add(LandParts::NewMesh(this, Root, FName(*FString::Printf(TEXT("LandRuts%d"), RutMeshes.Num())), bRutsShade));
 		}
 		UProceduralMeshComponent* Mesh = RutMeshes[Where.Patch];
 		if (!Mesh)
@@ -11072,7 +11085,12 @@ void ALandBattle::SettleTorn()
 			Baked->SetMaterial(0, GroundInk);
 			Baked->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Baked->SetCanEverAffectNavigation(false);
-			Baked->SetCastShadow(true);
+			Baked->SetCastShadow(Piece->Kind != 1 || bRutsShade);
+			if (bTornShade)
+			{
+				// (it never moves: its shadow kept from the first, not drawn with the moving things' until Unreal is sure)
+				Baked->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;
+			}
 			Baked->SetVisibility(bShown);
 			Baked->RegisterComponent();
 			TornBaked.Add(Baked);
