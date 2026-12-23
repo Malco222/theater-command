@@ -1,0 +1,635 @@
+// The cloud's own picture of the fleet sea (Tools/fleet_sea): the waves of Battle/FleetSwell, the sheet's points and the
+// water's light of Battle/FleetSeaInk.inl (the shader's text, compiled as C++), a ship's own model on it, the lamps and
+// the camera's film as the battle has them, drawn without a graphics chip. What it leaves out: shadows, clouds, smoke,
+// the engine's own sharpening. Usage: see Say below.
+#include "Battle/FleetSeaCore.h"
+#include "Battle/FleetSwell.h"
+#include "Battle/FleetWake.h"
+#include "Battle/ShipFineCore.h"
+#include "chip.h"
+
+#include <zlib.h>
+
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <string>
+#include <thread>
+
+using Chip::float2;
+using Chip::float3;
+using Chip::float4;
+
+namespace
+{
+	struct Asked
+	{
+		std::map<std::string, double> Numbers;
+		std::string Out = "sea.ppm", Ship, Models;
+		double Of(const char* Name, double Else) const
+		{
+			const auto It = Numbers.find(Name);
+			return It == Numbers.end() ? Else : It->second;
+		}
+	};
+
+	void Every(int Count, const std::function<void(int)>& Do)
+	{
+		const int Hands = std::max(1u, std::thread::hardware_concurrency());
+		std::atomic<int> Next{ 0 };
+		std::vector<std::thread> All;
+		for (int H = 0; H < Hands; ++H)
+		{
+			All.emplace_back([&]()
+			{
+				for (int I = Next++; I < Count; I = Next++)
+				{
+					Do(I);
+				}
+			});
+		}
+		for (std::thread& T : All)
+		{
+			T.join();
+		}
+	}
+
+	// ---- The camera's film: the engine's own grade and curve with the battle's numbers (Campaign/CampaignBattleLook.cpp:
+	// contrast 1.42, darks 0.55, middles 0.72; the sea's gains 1.0, 1.0, 0.97), held to the owner's screenshot of 23
+	// December: the sky's 0.57, 0.62, 0.71 comes out at 220, 222, 226, as it does there.
+	double Curve(double C)
+	{
+		constexpr double Slope = 0.88, Toe = 0.55, Shoulder = 0.26, WhiteClip = 0.04;
+		const double L = std::log10(std::max(C, 1e-9));
+		constexpr double ToeScale = 1.0 - Toe, ShoulderScale = 1.0 + WhiteClip - Shoulder, Mid = 0.18;
+		static const double Bt = Mid / ToeScale - 1.0;
+		static const double ToeAt = std::log10(Mid) - 0.5 * std::log((1.0 + Bt) / (1.0 - Bt)) * (ToeScale / Slope);
+		static const double StraightAt = (1.0 - Toe) / Slope - ToeAt, ShoulderAt = Shoulder / Slope - StraightAt;
+		const double Straight = Slope * (L + StraightAt);
+		const double T = L < ToeAt ? 2.0 * ToeScale / (1.0 + std::exp((-2.0 * Slope / ToeScale) * (L - ToeAt))) : Straight;
+		const double S = L > ShoulderAt ? 1.0 + WhiteClip - 2.0 * ShoulderScale / (1.0 + std::exp((2.0 * Slope / ShoulderScale) * (L - ShoulderAt))) : Straight;
+		double K = std::clamp((L - ToeAt) / (ShoulderAt - ToeAt), 0.0, 1.0);
+		K = ShoulderAt < ToeAt ? 1.0 - K : K;
+		K = (3.0 - 2.0 * K) * K * K;
+		return T + (S - T) * K;
+	}
+	void Film(const float3& Light, uint8_t* Out)
+	{
+		static const double To[3][3] = { { 0.6131324224, 0.3395380158, 0.0474166960 }, { 0.0701243808, 0.9163940113, 0.0134515240 }, { 0.0205876575, 0.1095745716, 0.8697854040 } };
+		static const double Back[3][3] = { { 1.70505, -0.62179, -0.08326 }, { -0.13026, 1.14080, -0.01055 }, { -0.02400, -0.12897, 1.15297 } };
+		static const double Luma[3] = { 0.2722287168, 0.6740817658, 0.0536895174 }, Gain[3] = { 1.0, 1.0, 0.97 };
+		double C[3];
+		for (int I = 0; I < 3; ++I)
+		{
+			C[I] = std::max(0.0, To[I][0] * Light.x + To[I][1] * Light.y + To[I][2] * Light.z);
+		}
+		const double Y = C[0] * Luma[0] + C[1] * Luma[1] + C[2] * Luma[2];
+		auto Step = [](double A, double B, double X) { const double T = std::clamp((X - A) / (B - A), 0.0, 1.0); return T * T * (3.0 - 2.0 * T); };
+		const double Darks = 1.0 - Step(0.0, 0.09, Y), Brights = Step(0.5, 1.0, Y), Middles = 1.0 - Darks - Brights;
+		double G[3];
+		for (int I = 0; I < 3; ++I)
+		{
+			auto Graded = [&](double Much) { return std::pow(std::max(Y + (C[I] - Y) * Much, 0.0) / 0.18, 1.42) * 0.18 * Gain[I]; };
+			G[I] = Graded(0.55) * Darks + Graded(0.72) * Middles + Graded(1.0) * Brights;
+		}
+		double Y1 = G[0] * Luma[0] + G[1] * Luma[1] + G[2] * Luma[2];
+		for (double& V : G)
+		{
+			V = Curve(Y1 + (V - Y1) * 0.96);
+		}
+		Y1 = G[0] * Luma[0] + G[1] * Luma[1] + G[2] * Luma[2];
+		for (double& V : G)
+		{
+			V = Y1 + (V - Y1) * 0.93;
+		}
+		for (int I = 0; I < 3; ++I)
+		{
+			const double V = std::clamp(Back[I][0] * G[0] + Back[I][1] * G[1] + Back[I][2] * G[2], 0.0, 1.0);
+			Out[I] = static_cast<uint8_t>(255.0 * (V <= 0.0031308 ? 12.92 * V : 1.055 * std::pow(V, 1.0 / 2.4) - 0.055) + 0.5);
+		}
+	}
+
+	void Load(const std::vector<uint16_t>& Halves, Chip::Picture& Out)
+	{
+		if (Out.Side != FleetSwell::N)
+		{
+			Out.Shape(FleetSwell::N, FleetSwell::Levels, true);
+		}
+		for (size_t I = 0; I < Out.At.size(); ++I)
+		{
+			Out.At[I] = FleetSwell::Whole(Halves[I]);
+		}
+	}
+	void LoadBytes(const std::vector<uint8_t>& Bytes, int Side, bool bRepeats, Chip::Picture& Out)
+	{
+		int Levels = 1;
+		while ((Side >> Levels) > 0)
+		{
+			++Levels;
+		}
+		Out.Shape(Side, Levels, bRepeats);
+		for (size_t I = 0; I < static_cast<size_t>(Side) * Side * 4; ++I)
+		{
+			Out.At[I] = static_cast<float>(Bytes[I]) / 255.0f;
+		}
+		Out.Shrink();
+	}
+
+	/** A wake window as the chip holds it. */
+	void LoadWindow(const FleetWake::Window& From, Chip::Picture& Marks, Chip::Picture& Shapes)
+	{
+		Marks.Shape(From.Side(), From.Levels(), false);
+		Shapes.Shape(From.Side(), From.Levels(), false);
+		for (size_t I = 0; I < Marks.At.size(); ++I)
+		{
+			Marks.At[I] = static_cast<float>(From.Marks()[I]) / 255.0f;
+			Shapes.At[I] = FleetSwell::Whole(From.Shapes()[I]);
+		}
+	}
+
+	std::vector<uint8_t> Bytes(const std::string& Path)
+	{
+		std::ifstream In(Path, std::ios::binary);
+		return std::vector<uint8_t>((std::istreambuf_iterator<char>(In)), std::istreambuf_iterator<char>());
+	}
+
+	/** A ship's own model, painted: her points in the board's way about her middle (x ahead, y to starboard, z up). */
+	struct Hull
+	{
+		struct Corner { float3 At, Facing, Paint; };
+		std::vector<Corner> Corners;
+		std::vector<uint32_t> Index;
+		float Long = 100.0f, Beam = 10.0f;
+	};
+	std::vector<std::string> Strings(const std::string& Json, const std::string& Name)
+	{
+		std::vector<std::string> Out;
+		size_t At = Json.find("\"" + Name + "\":[");
+		if (At == std::string::npos) { return Out; }
+		At = Json.find('[', At) + 1;
+		const size_t End = Json.find(']', At);
+		while (At < End)
+		{
+			const size_t A = Json.find('"', At), B = Json.find('"', A + 1);
+			if (A == std::string::npos || A > End) { break; }
+			Out.push_back(Json.substr(A + 1, B - A - 1));
+			At = B + 1;
+		}
+		return Out;
+	}
+	double Value(const std::string& Json, const std::string& Name, double Else)
+	{
+		const size_t At = Json.find("\"" + Name + "\":");
+		return At == std::string::npos ? Else : std::atof(Json.c_str() + At + Name.size() + 3);
+	}
+	bool ReadHull(const std::string& Stem, const std::string& Form, Hull& Out)
+	{
+		const std::vector<uint8_t> Packed = Bytes(Stem + "." + Form + ".shp"), Told = Bytes(Stem + ".json");
+		uint32_t Whole = 0;
+		const size_t Head = Packed.empty() ? 0 : ShipFineCore::PackedHead(Packed.data(), Packed.size(), Whole);
+		if (Head == 0) { return false; }
+		std::vector<uint8_t> Raw(Whole);
+		uLongf Got = Whole;
+		ShipFineCore::Mesh Mesh;
+		if (uncompress(Raw.data(), &Got, Packed.data() + Head, Packed.size() - Head) != Z_OK || !ShipFineCore::Read(Raw.data(), Raw.size(), Mesh)) { return false; }
+		const std::string Json(Told.begin(), Told.end());
+		ShipFineCore::Paints Paints;
+		for (const std::string& Hex : Strings(Json, "colours"))
+		{
+			const long V = std::strtol(Hex.c_str(), nullptr, 16);
+			auto Lin = [](long C) { const double S = static_cast<double>(C) / 255.0; return static_cast<float>(S <= 0.04045 ? S / 12.92 : std::pow((S + 0.055) / 1.055, 2.4)); };
+			ShipPaintCore::Linear L;
+			L.R = Lin((V >> 16) & 255); L.G = Lin((V >> 8) & 255); L.B = Lin(V & 255);
+			Paints.Colours.push_back(L);
+		}
+		Paints.Names(Strings(Json, "paint_names"));
+		std::vector<ShipFineCore::Coat> Coats;
+		ShipFineCore::PaintAll(Mesh, Paints, ShipPaintCore::Options(), Coats);
+		Out.Long = static_cast<float>(Value(Json, "length", 100.0));
+		Out.Beam = static_cast<float>(Value(Json, "beam", 10.0));
+		for (uint32_t I = 0; I < Mesh.Points; ++I)
+		{
+			Hull::Corner C;
+			C.At = float3(-Mesh.At[3 * I], -Mesh.At[3 * I + 1], Mesh.At[3 * I + 2]);
+			C.Facing = float3(-static_cast<float>(Mesh.Facing[3 * I]) / 127.0f, -static_cast<float>(Mesh.Facing[3 * I + 1]) / 127.0f, static_cast<float>(Mesh.Facing[3 * I + 2]) / 127.0f);
+			C.Paint = float3(Coats[I].Colour.R, Coats[I].Colour.G, Coats[I].Colour.B);
+			Out.Corners.push_back(C);
+		}
+		Out.Index = Mesh.Index;
+		return true;
+	}
+
+	struct Point
+	{
+		float X = 0, Y = 0, W = 0;     // the picture's place and the distance ahead
+		float3 At;                     // its place from the eye's foot
+		float2 Rest;                   // on the still sea
+		float3 Facing, Paint;          // a ship's
+	};
+
+	struct Canvas
+	{
+		int Wide = 0, High = 0;
+		std::vector<float> Deep;       // 1 / the distance ahead
+		std::vector<float3> Light;
+	};
+}
+
+int main(int Argc, char** Argv)
+{
+	Asked Ask;
+	for (int I = 1; I < Argc; ++I)
+	{
+		const std::string Word = Argv[I];
+		const size_t Eq = Word.find('=');
+		if (Eq == std::string::npos)
+		{
+			std::printf("look out=PIC.ppm [ship=FILE.shp paints=..] wide= high= up= pitch= facing= lens= wind= toward= t= seed= sunfrom= sunup= super=\n");
+			return 2;
+		}
+		const std::string Name = Word.substr(0, Eq), Value = Word.substr(Eq + 1);
+		if (Name == "out") { Ask.Out = Value; }
+		else if (Name == "ship") { Ask.Ship = Value; }
+		else { Ask.Numbers[Name] = std::atof(Value.c_str()); }
+	}
+	constexpr double Deg = FleetSwell::Pi / 180.0;
+	const int Super = static_cast<int>(Ask.Of("super", 2)), Wide = static_cast<int>(Ask.Of("wide", 1280)) * Super, High = static_cast<int>(Ask.Of("high", 720)) * Super;
+	const double EyeUp = Ask.Of("up", 20.0), Pitch = Ask.Of("pitch", -1.0) * Deg, Facing = Ask.Of("facing", 90.0) * Deg;
+	const double HalfWide = 0.5 * Ask.Of("lens", 20.0) * Deg, HalfHigh = std::atan(std::tan(HalfWide) * High / Wide);
+	const double T = Ask.Of("t", 60.0), EyeX = Ask.Of("x", 3000.0), EyeY = Ask.Of("y", 3000.0);
+
+	FleetSwell::Weather Told;
+	Told.Wind = Ask.Of("wind", 9.0);
+	Told.Toward = Ask.Of("toward", 200.0) * Deg;
+	Told.Seed = static_cast<uint64_t>(Ask.Of("seed", 5));
+	Told.Choppy = Ask.Of("choppy", Told.Choppy);
+	Told.Foam = Ask.Of("foam", Told.Foam);
+	FleetSwell::Field Sea;
+	Sea.Begin(Told);
+	std::vector<Chip::Picture> Place(4), Lean(4);
+	FleetSwell::Sheet Frames[4];
+	Every(4, [&](int B)
+	{
+		FleetSwell::Sheet Before;
+		for (int K = 24; K >= 0; --K)
+		{
+			Sea.Make(B, T - 0.25 * K, &Before, Frames[B]);
+			if (K > 0) { std::swap(Before, Frames[B]); }
+		}
+		Load(Frames[B].Place, Place[static_cast<size_t>(B)]);
+		Load(Frames[B].Lean, Lean[static_cast<size_t>(B)]);
+	});
+	std::vector<uint8_t> LaceBytes;
+	constexpr int LaceSide = 512;
+	FleetSwell::MakeLace(LaceSide, LaceBytes);
+	Chip::Picture Lace, Mark0, Mark1, Shape0, Shape1;
+	LoadBytes(LaceBytes, LaceSide, true, Lace);
+	const int Rows = static_cast<int>(Ask.Of("rows", 800)), Columns = static_cast<int>(Ask.Of("columns", 176));
+	FleetSea::Light By;
+	By.SunFrom = Ask.Of("sunfrom", 250.0) * Deg;
+	By.SunUp = Ask.Of("sunup", 32.0) * Deg;
+	FleetSea::Numbers Nums;
+	FleetSea::NumbersOf(Sea, By, Rows, Columns, Nums);
+	const FleetSwell::Fan Laid = FleetSwell::FanFor(EyeUp, Facing, Pitch, HalfWide, HalfHigh, 0.75 * Sea.Significant());
+	// The ship: Away metres off along the line of sight (or the middle of the picture), her heading, her speed; she has
+	// come a long way, turning a little where "turn" says.
+	const double Away = Ask.Of("away", 600.0), Speed = Ask.Of("speed", 15.0), Aside = Ask.Of("aside", 0.0);
+	const double Head = Ask.Of("heading", 0.0) * Deg, Turn = Ask.Of("turn", 0.0) * Deg;
+	Hull Her;
+	const bool bShip = !Ask.Ship.empty() && ReadHull(Ask.Ship, Away < 900.0 ? "near" : "mid", Her);
+	const double ShipX = EyeX + std::cos(Facing) * Away + std::sin(Facing) * Aside, ShipY = EyeY + std::sin(Facing) * Away - std::cos(Facing) * Aside;
+	FleetWake::Scene Marks;
+	Marks.Now = T;
+	if (bShip)
+	{
+		FleetWake::Ship One;
+		One.Key = 3;
+		One.X = ShipX;
+		One.Y = ShipY;
+		One.AheadX = std::cos(Head);
+		One.AheadY = std::sin(Head);
+		One.Long = Her.Long;
+		One.Beam = Her.Beam;
+		One.Speed = Speed;
+		One.Made = Ask.Of("made", 1.0);
+		double X = ShipX - One.AheadX * 0.48 * Her.Long, Y = ShipY - One.AheadY * 0.48 * Her.Long, H = Head;
+		std::vector<FleetWake::Step> Back;
+		const double Far = 9000.0;
+		for (double S = 0.0; S < Far; S += 15.0)
+		{
+			Back.push_back({ X, Y, T - S / Speed, Far - S, One.Made, Speed });
+			H -= Turn * 15.0 / 100.0 * std::sin(S / 420.0);
+			X -= std::cos(H) * 15.0;
+			Y -= std::sin(H) * 15.0;
+		}
+		One.Path.assign(Back.rbegin(), Back.rend());
+		Marks.Ships.push_back(One);
+	}
+	// Burning oil on the water ("fire=1"): a slick in the water, and one block of flames over it.
+	FleetSea::Fire Burning;
+	if (Ask.Of("fire", 0.0) > 0.0)
+	{
+		const double Fa = Ask.Of("fireaway", 220.0), Fs = Ask.Of("fireaside", 0.0);
+		Burning = FleetSea::Fire{ EyeX + std::cos(Facing) * Fa + std::sin(Facing) * Fs, EyeY + std::sin(Facing) * Fa - std::cos(Facing) * Fs, Ask.Of("firehigh", 9.0), Ask.Of("firebroad", 22.0), Ask.Of("fire", 1.0) };
+		FleetWake::Patch Oil;
+		Oil.X = Burning.X;
+		Oil.Y = Burning.Y;
+		Oil.WayX = std::cos(Told.Toward);
+		Oil.WayY = std::sin(Told.Toward);
+		Oil.A = 1.6 * Burning.Broad;
+		Oil.B = 0.9 * Burning.Broad;
+		Oil.Oil = 0.95;
+		Oil.Smooth = 0.85;
+		Oil.Ragged = 0.45;
+		Oil.Seed = 11;
+		Marks.Patches.push_back(Oil);
+	}
+	FleetSea::Window Wins[2];
+	{
+		// (as Battle/FleetSea.cpp lays them)
+		FleetSea::WindowsFor(EyeX, EyeY, EyeUp, Facing, Pitch, HalfWide, bShip ? Away : Burning.Bright > 0.0 ? Ask.Of("fireaway", 220.0) : 0.0, Wins);
+		FleetWake::Window Fine(Wins[0].Side), Broad(Wins[1].Side);
+		const auto Began = std::chrono::steady_clock::now();
+		Fine.Draw(Marks, Wins[0].X, Wins[0].Y, Wins[0].Size);
+		const auto Half = std::chrono::steady_clock::now();
+		Broad.Draw(Marks, Wins[1].X, Wins[1].Y, Wins[1].Size);
+		const auto Ended = std::chrono::steady_clock::now();
+		std::printf("windows: %.0f m (%.1f ms) and %.0f m (%.1f ms)\n", Wins[0].Size, std::chrono::duration<double, std::milli>(Half - Began).count(), Wins[1].Size, std::chrono::duration<double, std::milli>(Ended - Half).count());
+		Wins[0].X = Fine.MiddleX(); Wins[0].Y = Fine.MiddleY(); Wins[0].bOn = Fine.Any();
+		Wins[1].X = Broad.MiddleX(); Wins[1].Y = Broad.MiddleY(); Wins[1].bOn = Broad.Any();
+		LoadWindow(Fine, Mark0, Shape0);
+		LoadWindow(Broad, Mark1, Shape1);
+	}
+	FleetSea::NumbersNow(Sea, Laid, EyeX, EyeY, EyeUp, Wins, Nums);
+	for (int K = 0; K < FleetSea::MostFires; ++K)
+	{
+		FleetSea::NumbersFire(K, K == 0 ? Burning : FleetSea::Fire(), EyeX, EyeY, Nums);
+	}
+	auto Num = [&Nums](FleetSea::Number Which) { const float* V = Nums[Which]; return float4(V[0], V[1], V[2], V[3]); };
+	using FN = FleetSea::Number;
+	std::printf("sea: wind %.1f, waves %.2f m, foam %.4f of it; fan %.1f deg wide from %.1f m, grows %.2f\n", Told.Wind, Sea.Significant(), Sea.Cover(), Laid.Span / Deg, Laid.Near, Laid.Grow);
+
+	// The camera.
+	const double Fx = std::cos(Facing) * std::cos(Pitch), Fy = std::sin(Facing) * std::cos(Pitch), Fz = std::sin(Pitch);
+	const double Rx = std::sin(Facing), Ry = -std::cos(Facing);
+	const double Ux = Ry * Fz, Uy = -Rx * Fz, Uz = Rx * Fy - Ry * Fx;
+	const double Scale = 0.5 * Wide / std::tan(HalfWide);
+	auto See = [&](Point& P)
+	{
+		const double X = P.At.x, Y = P.At.y, Z = P.At.z - EyeUp;
+		const double Ahead = X * Fx + Y * Fy + Z * Fz;
+		P.W = static_cast<float>(Ahead);
+		if (Ahead > 0.05)
+		{
+			P.X = static_cast<float>(0.5 * Wide + (X * Rx + Y * Ry) / Ahead * Scale);
+			P.Y = static_cast<float>(0.5 * High - (X * Ux + Y * Uy + Z * Uz) / Ahead * Scale);
+		}
+	};
+
+	Canvas C;
+	C.Wide = Wide;
+	C.High = High;
+	C.Deep.assign(static_cast<size_t>(Wide) * High, 0.0f);
+	C.Light.assign(static_cast<size_t>(Wide) * High, float3());
+	Chip::FleetSeaFns Fns;
+	const float4 Sky = Num(FN::Sky), Hi = Num(FN::High);
+	const float3 Sun(Num(FN::Sun).x, Num(FN::Sun).y, Num(FN::Sun).z);
+
+	// The sheet's points.
+	const float Bump = static_cast<float>(Ask.Of("flat", 0.0)) > 0.5f ? 0.0f : 1.0f;
+	std::vector<Point> Points(static_cast<size_t>(Rows + 1) * (Columns + 1));
+	Every(Rows + 1, [&](int R)
+	{
+		for (int K = 0; K <= Columns; ++K)
+		{
+			Point& P = Points[static_cast<size_t>(R * (Columns + 1) + K)];
+			const float2 Uv(static_cast<float>(K) / static_cast<float>(Columns), static_cast<float>(R) / static_cast<float>(Rows));
+			P.Rest = Fns.Rest(Uv, Num(FN::Fan0), Num(FN::Fan1));
+			const float3 Push = Fns.Push(P.Rest, Fns.Apart(Uv, Num(FN::Fan0), Num(FN::Fan1)), Num(FN::Turn0), Num(FN::Turn1), Num(FN::Per0), Num(FN::Per1), Num(FN::Cells), Place[0], Place[1], Place[2], Place[3]);
+			P.At = float3(P.Rest.x + Push.x * Bump, P.Rest.y + Push.y * Bump, Push.z * Bump);
+			P.At.z += Fns.Heaped(float2(P.At.x, P.At.y), Fns.Apart(Uv, Num(FN::Fan0), Num(FN::Fan1)), Num(FN::Win0), Num(FN::Win1), Num(FN::Lift), Shape0, Shape1);
+			See(P);
+		}
+	});
+
+	// A triangle's points, one after another: Shade is told the three shares.
+	auto Fill = [&](const Point& A, const Point& B, const Point& D, int From, int To, const auto& Shade)
+	{
+		if (A.W < 0.05f || B.W < 0.05f || D.W < 0.05f) { return; }
+		const float Area = (B.X - A.X) * (D.Y - A.Y) - (D.X - A.X) * (B.Y - A.Y);
+		if (std::fabs(Area) < 1e-9f) { return; }
+		const int X0 = std::max(0, static_cast<int>(std::ceil(std::min({ A.X, B.X, D.X }) - 0.5f))), X1 = std::min(Wide - 1, static_cast<int>(std::floor(std::max({ A.X, B.X, D.X }) - 0.5f)));
+		const int Y0 = std::max(From, static_cast<int>(std::ceil(std::min({ A.Y, B.Y, D.Y }) - 0.5f))), Y1 = std::min(To - 1, static_cast<int>(std::floor(std::max({ A.Y, B.Y, D.Y }) - 0.5f)));
+		const float Ia = 1.0f / A.W, Ib = 1.0f / B.W, Id = 1.0f / D.W, Over = 1.0f / Area;
+		for (int Y = Y0; Y <= Y1; ++Y)
+		{
+			for (int X = X0; X <= X1; ++X)
+			{
+				const float Px = static_cast<float>(X) + 0.5f, Py = static_cast<float>(Y) + 0.5f;
+				const float Wa = ((B.X - Px) * (D.Y - Py) - (D.X - Px) * (B.Y - Py)) * Over, Wb = ((D.X - Px) * (A.Y - Py) - (A.X - Px) * (D.Y - Py)) * Over, Wd = 1.0f - Wa - Wb;
+				if (Wa < 0.0f || Wb < 0.0f || Wd < 0.0f) { continue; }
+				const float Deep = Wa * Ia + Wb * Ib + Wd * Id;
+				float& Held = C.Deep[static_cast<size_t>(Y) * Wide + X];
+				if (Deep <= Held) { continue; }
+				Held = Deep;
+				Shade(X, Y, Wa * Ia / Deep, Wb * Ib / Deep, Wd * Id / Deep);
+			}
+		}
+	};
+
+	// Which triangle shows in each point first (as the chip's depth pass), then its light.
+	std::vector<int32_t> Shown(static_cast<size_t>(Wide) * High, -1);
+	std::vector<float2> Shares(static_cast<size_t>(Wide) * High);
+	const int Bands = 32;
+	Every(Bands, [&](int Band)
+	{
+		const int From = High * Band / Bands, To = High * (Band + 1) / Bands;
+		for (int R = 0; R < Rows; ++R)
+		{
+			for (int K = 0; K < Columns; ++K)
+			{
+				const int32_t I = R * (Columns + 1) + K;
+				const int32_t Ids[2][3] = { { I, I + 1, I + Columns + 2 }, { I, I + Columns + 2, I + Columns + 1 } };
+				for (int H = 0; H < 2; ++H)
+				{
+					const Point& A = Points[static_cast<size_t>(Ids[H][0])];
+					const Point& B = Points[static_cast<size_t>(Ids[H][1])];
+					const Point& D = Points[static_cast<size_t>(Ids[H][2])];
+					Fill(A, B, D, From, To, [&](int X, int Y, float, float Wb, float Wd)
+					{
+						Shown[static_cast<size_t>(Y) * Wide + X] = I * 2 + H;
+						Shares[static_cast<size_t>(Y) * Wide + X] = float2(Wb, Wd);
+					});
+				}
+			}
+		}
+	});
+
+	// The lamps (the engine's: a paint's light is its colour over pi times the lamp; the shine is GGX with Schlick's share).
+	const float3 Key(7.0f * 1.06f, 7.0f * 0.97f, 7.0f * 0.80f); // (4,900 K, as the engine whitens it)
+	auto Lit = [&](const float3& Base, const float3& N, const float3& V, float Roughness, float Specular, float Soft)
+	{
+		const float Nl = std::max(N.x * Sun.x + N.y * Sun.y + N.z * Sun.z, 0.0f), Nv = std::max(N.x * V.x + N.y * V.y + N.z * V.z, 0.02f);
+		const float3 H = Chip::normalize(Sun + V);
+		const float Nh = std::max(N.x * H.x + N.y * H.y + N.z * H.z, 0.0f), Vh = std::max(V.x * H.x + V.y * H.y + V.z * H.z, 0.0f);
+		const float A = std::max(Roughness * Roughness, 0.002f), A2 = A * A, Dd = (Nh * Nh * (A2 - 1.0f) + 1.0f);
+		const float Dist = A2 / (3.14159f * Dd * Dd), G = 0.5f / std::max(Nl * (Nv * (1 - A) + A) + Nv * (Nl * (1 - A) + A), 1e-4f);
+		const float F0 = 0.08f * Specular, Fr = F0 + (1.0f - F0) * std::pow(1.0f - Vh, 5.0f);
+		const float Spec = Dist * G * Fr * Nl * (Specular > 0.0f ? 1.0f : 0.0f);
+		// (the sky's own light on a paint: 0.72 of the sky lamp, half the sky at its high colour, half between)
+		const float Up = 0.5f + 0.5f * N.z;
+		const float3 Dome(0.72f * Soft * (0.55f * Hi.x + 0.45f * Sky.x) * Up, 0.72f * Soft * (0.55f * Hi.y + 0.45f * Sky.y) * Up, 0.72f * Soft * (0.55f * Hi.z + 0.45f * Sky.z) * Up);
+		const float K = Nl / 3.14159f ;
+		return float3(Base.x * (Key.x * K + Dome.x) + Spec * Key.x, Base.y * (Key.y * K + Dome.y) + Spec * Key.y, Base.z * (Key.z * K + Dome.z) + Spec * Key.z);
+	};
+
+	// The sky behind.
+	Every(High, [&](int Y)
+	{
+		for (int X = 0; X < Wide; ++X)
+		{
+			const double Dx = (X + 0.5 - 0.5 * Wide) / Scale, Dy = (0.5 * High - Y - 0.5) / Scale;
+			const double Zz = Fz + Dy * Uz, Len = std::sqrt(1.0 + Dx * Dx + Dy * Dy);
+			const float El = static_cast<float>(std::asin(std::clamp(Zz / Len, -1.0, 1.0)));
+			// (the still's sky: even for some eight degrees up, then falling to its high colour)
+			const float K = std::exp(-std::max(El - 0.12f, 0.0f) * 5.0f);
+			C.Light[static_cast<size_t>(Y) * Wide + X] = float3(Hi.x * 1.6f + (Sky.x - Hi.x * 1.6f) * K, Hi.y * 1.6f + (Sky.y - Hi.y * 1.6f) * K, Hi.z * 1.6f + (Sky.z - Hi.z * 1.6f) * K);
+		}
+	});
+
+	// The water's light.
+	auto RestAt = [&](int32_t Tri, double Px, double Py)
+	{
+		const int32_t I = Tri / 2;
+		const Point& A = Points[static_cast<size_t>(I)];
+		const Point& B = Points[static_cast<size_t>((Tri & 1) ? I + Columns + 2 : I + 1)];
+		const Point& D = Points[static_cast<size_t>((Tri & 1) ? I + Columns + 1 : I + Columns + 2)];
+		const double Area = (static_cast<double>(B.X) - A.X) * (static_cast<double>(D.Y) - A.Y) - (static_cast<double>(D.X) - A.X) * (static_cast<double>(B.Y) - A.Y);
+		double Wa = ((B.X - Px) * (D.Y - Py) - (D.X - Px) * (B.Y - Py)) / Area, Wb = ((D.X - Px) * (A.Y - Py) - (A.X - Px) * (D.Y - Py)) / Area, Wd = 1.0 - Wa - Wb;
+		Wa /= A.W; Wb /= B.W; Wd /= D.W;
+		const double S = 1.0 / (Wa + Wb + Wd);
+		return float2(static_cast<float>((A.Rest.x * Wa + B.Rest.x * Wb + D.Rest.x * Wd) * S), static_cast<float>((A.Rest.y * Wa + B.Rest.y * Wb + D.Rest.y * Wd) * S));
+	};
+	std::atomic<long long> White{ 0 }, Count{ 0 };
+	Every(High, [&](int Y)
+	{
+		double Whites = 0.0;
+		long long Seen = 0;
+		for (int X = 0; X < Wide; ++X)
+		{
+			const size_t K = static_cast<size_t>(Y) * Wide + X;
+			if (Shown[K] < 0) { continue; }
+			const int32_t Tri = Shown[K], I = Tri / 2;
+			const Point& A = Points[static_cast<size_t>(I)];
+			const Point& B = Points[static_cast<size_t>((Tri & 1) ? I + Columns + 2 : I + 1)];
+			const Point& D = Points[static_cast<size_t>((Tri & 1) ? I + Columns + 1 : I + Columns + 2)];
+			const float Wb = Shares[K].x, Wd = Shares[K].y, Wa = 1.0f - Wb - Wd;
+			const float3 At = A.At * Wa + B.At * Wb + D.At * Wd;
+			const float2 Rest = A.Rest * Wa + B.Rest * Wb + D.Rest * Wd;
+			// (a picture point is drawn over its whole width: the readings' widths are the full picture's, not the finer raster's)
+			const float2 Gx = (RestAt(Tri, X + 1.5, Y + 0.5) - Rest) * 1.0f, Gy = (RestAt(Tri, X + 0.5, Y + 1.5) - Rest) * 1.0f;
+			float3 V(-At.x, -At.y, static_cast<float>(EyeUp) - At.z);
+			const float Off = std::sqrt(V.x * V.x + V.y * V.y + V.z * V.z);
+			V = V * (1.0f / Off);
+			float3 Base, Glow, N;
+			float3 Finish;
+			float2 Said;
+			Fns.Water(Rest, float2(At.x, At.y), Gx, Gy, V, Off, Num(FN::Turn0), Num(FN::Turn1), Num(FN::Per0), Num(FN::Per1), Num(FN::Foam), Num(FN::Slope), Num(FN::Wind), Num(FN::Sky), Num(FN::High), Num(FN::Deep), Num(FN::Haze),
+				Num(FN::Sun), Num(FN::Win0), Num(FN::Win1), Num(FN::Lift), Num(FN::Fire0), Num(FN::Fire1), Num(FN::Fire2), Num(FN::Fire3), Num(FN::Fires), Lean[0], Lean[1], Lean[2], Lean[3], Lace, Mark0, Mark1, Shape0, Shape1, Base, Glow, N, Finish, Said);
+			C.Light[K] = Lit(Base, N, V, Finish.x, Finish.y, Finish.z) + Glow;
+			Whites += Said.x;
+			++Seen;
+		}
+		White += static_cast<long long>(Whites * 1000.0);
+		Count += Seen;
+	});
+	// The ship, over the water she stands before (each point's own light; no shadow).
+	if (bShip)
+	{
+		const double Cx = std::cos(Head), Cy = std::sin(Head);
+		std::vector<Point> Of(Her.Corners.size());
+		for (size_t I = 0; I < Of.size(); ++I)
+		{
+			const Hull::Corner& C2 = Her.Corners[I];
+			Of[I].At = float3(static_cast<float>(ShipX - EyeX + C2.At.x * Cx + C2.At.y * Cy), static_cast<float>(ShipY - EyeY + C2.At.x * Cy - C2.At.y * Cx), C2.At.z);
+			Of[I].Facing = float3(static_cast<float>(C2.Facing.x * Cx + C2.Facing.y * Cy), static_cast<float>(C2.Facing.x * Cy - C2.Facing.y * Cx), C2.Facing.z);
+			Of[I].Paint = C2.Paint;
+			See(Of[I]);
+		}
+		Every(Bands, [&](int Band)
+		{
+			const int From = High * Band / Bands, To = High * (Band + 1) / Bands;
+			for (size_t K = 0; K + 2 < Her.Index.size(); K += 3)
+			{
+				const Point& A = Of[Her.Index[K]];
+				const Point& B = Of[Her.Index[K + 1]];
+				const Point& D = Of[Her.Index[K + 2]];
+				Fill(A, B, D, From, To, [&](int X, int Y, float Wa, float Wb, float Wd)
+				{
+					const float3 At = A.At * Wa + B.At * Wb + D.At * Wd;
+					float3 V(-At.x, -At.y, static_cast<float>(EyeUp) - At.z);
+					V = Chip::normalize(V);
+					float3 N = Chip::normalize(A.Facing * Wa + B.Facing * Wb + D.Facing * Wd);
+					if (N.x * V.x + N.y * V.y + N.z * V.z < 0.0f) { N = N * -1.0f; }
+					C.Light[static_cast<size_t>(Y) * Wide + X] = Lit(A.Paint * Wa + B.Paint * Wb + D.Paint * Wd, N, V, 0.6f, 0.4f, 1.0f);
+				});
+			}
+		});
+	}
+	// The flames, as plain soft tongues of light (only to stand the mirror beside something: the game's own are the effects kit's).
+	if (Burning.Bright > 0.0)
+	{
+		for (int K = 0; K < 26; ++K)
+		{
+			const double A = std::fmod(K * 0.618034, 1.0) - 0.5, D = std::fmod(K * 0.414214, 1.0) - 0.5, Tall = Burning.High * (0.45 + 0.55 * std::fmod(K * 0.7320508, 1.0)) * (1.0 - 1.1 * A * A);
+			Point Foot;
+			Foot.At = float3(static_cast<float>(Burning.X - EyeX + std::sin(Facing) * A * Burning.Broad + std::cos(Facing) * D * 8.0), static_cast<float>(Burning.Y - EyeY - std::cos(Facing) * A * Burning.Broad + std::sin(Facing) * D * 8.0), 0.0f);
+			See(Foot);
+			if (Foot.W < 1.0f) { continue; }
+			const double Per = Scale / Foot.W, Half = 0.17 * Tall * Per;
+			for (int Y = std::max(0, static_cast<int>(Foot.Y - Tall * Per)); Y < std::min(High, static_cast<int>(Foot.Y) + 1); ++Y)
+			{
+				const double V = (Foot.Y - Y) / (Tall * Per), Mid = Foot.X + Half * 0.5 * std::sin(V * 5.0 + K), Broad = Half * std::pow(std::max(1.0 - V, 0.0), 0.7) * (0.75 + 0.25 * std::sin(V * 11.0 + 2.0 * K));
+				for (int X = std::max(0, static_cast<int>(Mid - Broad)); X < std::min(Wide, static_cast<int>(Mid + Broad) + 1); ++X)
+				{
+					const double S = Broad > 0.0 ? (X - Mid) / Broad : 1.0, In = std::max(1.0 - S * S, 0.0) * (1.0 - 0.7 * V);
+					float3& L = C.Light[static_cast<size_t>(Y) * Wide + X];
+					L = L * static_cast<float>(1.0 - 0.8 * In) + float3(6.0f, 2.1f, 0.45f) * static_cast<float>(In);
+				}
+			}
+		}
+	}
+	std::printf("white in the picture: %.4f of the water\n", Count > 0 ? 0.001 * static_cast<double>(White) / static_cast<double>(Count) : 0.0);
+
+	// The picture, its points brought together under the film's curve (as the engine's own sharpening brings its frames).
+	const int OutW = Wide / Super, OutH = High / Super;
+	std::vector<uint8_t> Rgb(static_cast<size_t>(OutW) * OutH * 3);
+	Every(OutH, [&](int Y)
+	{
+		for (int X = 0; X < OutW; ++X)
+		{
+			float3 Sum;
+			float Weight = 0.0f;
+			for (int B = 0; B < Super; ++B)
+			{
+				for (int A = 0; A < Super; ++A)
+				{
+					const float3& L = C.Light[static_cast<size_t>(Y * Super + B) * Wide + static_cast<size_t>(X * Super + A)];
+					const float W = 1.0f / (1.0f + 0.3f * L.x + 0.6f * L.y + 0.1f * L.z);
+					Sum = Sum + L * W;
+					Weight += W;
+				}
+			}
+			Film(Sum * (1.0f / Weight), &Rgb[(static_cast<size_t>(Y) * OutW + X) * 3]);
+		}
+	});
+	std::ofstream File(Ask.Out, std::ios::binary);
+	File << "P6\n" << OutW << " " << OutH << "\n255\n";
+	File.write(reinterpret_cast<const char*>(Rgb.data()), static_cast<std::streamsize>(Rgb.size()));
+	return 0;
+}

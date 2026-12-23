@@ -95,6 +95,8 @@ namespace SeaLookSwitches
 		{ "TheaterSeaTrueSide=", "0", "own", "M10.1", true },
 		{ "TheaterSeaGunSmoke=", "0", "own", "M11.2", true },
 		{ "TheaterSeaLimpLooks=", "0", "own", "M10.7", true },
+		// (the real water, Battle/FleetSea.h: waves that rise, bow waves and wakes that are part of them, fires mirrored on them)
+		{ "TheaterSeaRealWater=", "0", "own", "real water", true },
 		// (the dramatic splashes, Battle/SeaSplashRows.h: a shell's, bomb's, near miss's and hit's naval column; and a
 		// torpedo's, which the air scene reads too, at Pearl Harbor and Midway. Each its own; off, no row and no draw differs)
 		{ "TheaterSeaSplashes=", "0", "own", "splashes", true },
