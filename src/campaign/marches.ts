@@ -38,7 +38,7 @@
  */
 import { hashString } from '../core/rng';
 import { garrisonLine } from './armies';
-import { allied, atWar, ensureSupply, headline, moveCost } from './game';
+import { allied, atWar, ensureSupply, hasRoom, headline, hostileUnits, moveCost } from './game';
 import { blocked } from './rivers';
 import { canOrder, humanUp, onEve, orderMove, reach, sight, type Reach } from './turn';
 import type { Corps, Game } from './types';
@@ -320,8 +320,14 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[] } 
     const leg = marchLeg(g, c, way.road);
     if (!leg.length) {
       // The next province is full, or cannot be entered this month: it waits one month, and then halts.
-      if (g.flags[`marchWait:${id}`]) halt('closed', 'the way is closed');
-      else { g.flags[`marchWait:${id}`] = 1; g.flags[`marchAs:${id}`] = standing(c); }
+      // (The campaign playtest, 22 December 2026: "the way is closed" read as a road the enemy had cut, of corps
+      // halted at Lombardy behind a full province.) Where all that stops it is that the next province on its road has
+      // no room for it, the halt names that province: the player can make room, or send it another way.
+      if (g.flags[`marchWait:${id}`]) {
+        const next = g.regions[way.road[0]];
+        const full = !!next && allied(g, c.nat, next.ctrl) && !hostileUnits(g, next, c.nat).length && !hasRoom(g, next, c);
+        halt('closed', full ? `${next.name}, next on its road, is full` : 'the way is closed');
+      } else { g.flags[`marchWait:${id}`] = 1; g.flags[`marchAs:${id}`] = standing(c); }
       continue;
     }
     const stop = leg[leg.length - 1];

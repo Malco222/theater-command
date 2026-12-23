@@ -356,6 +356,9 @@ namespace AirShow
 	};
 
 	/** One aircraft as it is to be drawn. */
+	/** The parts an aircraft comes apart into; a wreck's piece may be several of them still in one. */
+	enum PartOf : int { PartBody = 1, PartStarboard = 2, PartPort = 4, PartTail = 8 };
+
 	struct PlaneOut
 	{
 		int Key = 0;
@@ -422,6 +425,10 @@ namespace AirShow
 			bool bFiring = false;
 		};
 		std::vector<GunLine> GunLines;
+		/** What of it has torn away on its way down (PartOf; 0 whole), and how far out a wing parted, as a share of the span
+		 * from its middle. The piece that falls says the same of itself (Thing::Part). For the drawing of it only. */
+		int Gone = 0;
+		double GoneAt = 0.0;
 	};
 
 	/** The small things drawn in one mesh: a parachute, a piece of a wreck, a bomb or a torpedo. */
@@ -465,6 +472,10 @@ namespace AirShow
 		int Sort = -1;
 		double Sway = 0.0;
 		bool bTailFirst = false;
+		/** A piece: which of its aircraft's parts it is (PartOf; 0 a panel or a scrap), and where a wing of it parted, as
+		 * PlaneOut::GoneAt. Its aircraft's key is an eighth of its own. For the drawing of it only. */
+		int Part = 0;
+		double PartAt = 0.0;
 	};
 
 	/** An aircraft's size and where its engines and gun stations are, in its own frame (X forward, Y right, Z up). */
@@ -495,8 +506,12 @@ namespace AirShow
 	 */
 	void SetFineB17(bool bOn);
 	bool FineB17();
-	/** The model file a sculpted model is read from (Content/Models/<it>.json): "B17Fine" for "B17" when bFine, else its
-	 * own name. AAirBattle::ModelFor names its shapes by it, so every reader and every kept shape follows. */
+	/** The new B-17 in the finer one's place (the Battle rules card's row "flyB17New", with the Finer B-17 on; AIR-SCENE.md
+	 * item 120): set once as an air battle begins (AAirBattle::B17NewRead), read by FileOf and ShapeOf. Off unless set. */
+	void SetNewB17(bool bOn);
+	bool NewB17();
+	/** The model file a sculpted model is read from (Content/Models/<it>.json): "B17Fine" for "B17" when bFine ("Hull/B17New"
+	 * with NewB17), else its own name. AAirBattle::ModelFor names its shapes by it, so every reader and every kept shape follows. */
 	std::string FileOf(const std::string& Kind, bool bFine);
 	/**
 	 * The finer bombers and attack aircraft (the Battle rules card's "Finer bombers and attack aircraft", row flyPlanesFine):
@@ -1328,6 +1343,13 @@ namespace AirShow
 		std::vector<Fx> Effects;
 		/** A group's middle as shown now, at its height; false where there is no such group. */
 		bool Middle(int GroupId, Vec& OutAt, double& OutFace) const;
+		/** The key of a group's first aircraft, whose others' run on from it (-1: no such group): only read, for what each
+		 * wears of her own (Battle/AirHullOwn.h). */
+		int FirstKey(int GroupId) const
+		{
+			const auto First = FirstOf.find(GroupId);
+			return First == FirstOf.end() ? -1 : First->second;
+		}
 		/** The groups as shown now (interpolated), for labels and the camera. */
 		const std::map<int, Group>& Groups() const { return Now; }
 		const Checks& Checked() const { return Check; }
@@ -1340,6 +1362,10 @@ namespace AirShow
 		 * called, the one who let go first, while she flies; before that, the one who will (BoxHead with the bomb run's
 		 * row on, BoxLead off), or the next in her place when she is down. -1: none in their places. A read only. */
 		int RunLead(int GroupId) const;
+		/** (Release 2, the crew radio, Battle/AirRadio) A bomber's own moment to let her stick go on her box's lead's
+		 * (DropOnLead), air time, as it is set when the bombs are called; -1 where none is due. A read only: her
+		 * bombardier says "the lead's dropping" only where it ends before his own "bombs away". */
+		double DropDueOf(int Key) const;
 		/** The ships' guns' own count (the cloud test reads it). */
 		const ShipGuns::Tally& ShipTally() const { return Gunners.Tallied(); }
 		/** One line an aircraft: its role, its phase (a falling one's way down), its quarry (a debug overlay; the cloud
@@ -1431,6 +1457,8 @@ namespace AirShow
 			std::string FallName;    // the event's how (struck and collide play as another way, kept here as named)
 			int Look = 0;
 			double Turn = 1.0;       // +1 or -1: the way it rolls, spins or banks away
+			int Gone = 0;            // what has torn away (PartOf), and how far out: PlaneOut's
+			double GoneAt = 0.0;
 			double FireAt = -1.0, BoomAt = -1.0, Dur = 60.0; // fall seconds: its fire shows, it blows apart, it strikes
 			bool bDitch = false;
 			bool bLit = false;       // its fire showing

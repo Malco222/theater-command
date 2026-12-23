@@ -5,6 +5,7 @@
 #include "Battle/AirFeed.h"
 #include "Battle/AirGrit.h"
 #include "Battle/AirNoseArt.h"
+#include "Battle/AirRadio.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirUnitColours.h"
 #include "Battle/FreeEye.h"
@@ -169,6 +170,12 @@ struct FAirBattleState
 	 * -1 not yet read, 0 off (the older B-17, Content/Models/B17.json), 1 on (B17Fine.json). */
 	int B17FineOn = -1;
 
+	/** The Battle rules card's "New B-17" (rule "flyB17New"), read with it (AAirBattle::B17NewRead): -1 not yet read, 0 off
+	 * (B17FineOn's B-17), 1 on (Content/Models/Hull/B17New: her own meshes and painted sheets close to). */
+	int B17NewOn = -1;
+	/** The Battle rules card's "Wings and tails that tear off" (rule "flyTornOff"), read with it: 1 only with the new B-17 on. */
+	int TornOffOn = -1;
+
 	/** The Battle rules card's "Finer bombers and attack aircraft" (rule "flyPlanesFine"), read as the battle began
 	 * (AAirBattle::PlanesFineRead): -1 not yet read, 0 off (today's He111, Stuka, Sturmovik, Bomber, Lancaster, Dauntless, Kate and Val files), 1 on. */
 	int PlanesFineOn = -1;
@@ -188,7 +195,8 @@ struct FAirBattleState
 	bool bNoseArtRead = false;
 	AirNoseArt::Index NoseArtList;
 	std::string NoseArtPanelsText;
-	/** (the finer B-17's own panel, Content/Data/NoseArt/panels-fine.json, read with the rest only while B17FineOn) */
+	/** (the finer B-17's own panel, Content/Data/NoseArt/panels-fine.json, read with the rest only while B17FineOn; with
+	 * B17NewOn the new one's, panels-new.json, in its place) */
 	std::string NoseArtFinePanelsText;
 	std::map<std::string, AirNoseArt::Panel> NoseArtPanels;
 	std::map<std::string, bool> NoseArtModels;
@@ -321,6 +329,14 @@ struct FAirBattleState
 	double LockGlideT = -1.0;
 	FVector LockGlideEye = FVector::ZeroVector;
 	FRotator LockGlideFacing = FRotator::ZeroRotator;
+	// ---- The crew radio (15 December 2026, release 2, Battle/AirRadio.h's flyCrewRadio). ----
+	/** "Crew radio chatter" (flyCrewRadio): the director that picks which of the recorded crews' lines (Content/Data/
+	 * Radio/crew-radio.json) the aircraft the eye is close to says, and when (AAirBattle::RadioRead builds it as the
+	 * battle opens; Tick steps it after the show). Null with the row off: then nothing is read or loaded and the battle
+	 * is as it was, to the byte. It only listens: nothing the rules count reads it. */
+	std::unique_ptr<AirRadio::Director> Radio;
+	/** Whether it has been told the way toward the sun (the stage's or the place's, on its first frame: AAirBattle::RadioTick). */
+	bool bRadioSun = false;
 
 	/** His side's own groups of one kind, as shown now. */
 	std::vector<int> MineOf(bool bFighter) const

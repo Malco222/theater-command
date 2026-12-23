@@ -496,7 +496,7 @@ done
 # The sky's picture (the clouds as the scene lays and turns them, drawn by a small software painter): AIR_SKY_PICTURES=1.
 if [ "${AIR_SKY_PICTURES:-}" = "1" ]; then
   $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
-    "$HERE/air_sky_picture.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirLand.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    "$HERE/air_sky_picture.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirLand.cpp" "$SRC/Battle/AirLandClimate.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
     -o "$OUT/air_sky_picture"
   for F in "$@"; do "$OUT/air_sky_picture" "$F" "$OUT" || STATUS=1; done
 fi
@@ -504,10 +504,12 @@ fi
 # (Bremen's sun from its latitude at half past twelve, sun time; the north given here stands only for a recording from
 # before place.ground.north, and Bremen's now carries its own. The ground is read as the scene reads it, through the
 # anisotropic filter; AIR_LAND_ANISO=1 for plain trilinear, AIR_LAND_W and AIR_LAND_H for the picture's size, and
-# AIR_LAND_CAM="eye east north up  look east north up  lens" in metres from the aim for one shot of one's own.)
+# AIR_LAND_CAM="eye east north up  look east north up  lens" in metres from the aim for one shot of one's own;
+# AIR_LAND_AT="<lat>,<lon>" paints the board in the climate of that place, Battle/AirLandClimate: AIR_LAND_AT=-12.46,130.84
+# is Bremen's board in Darwin's country, its season the south's.)
 if [ "${AIR_LAND_PICTURES:-}" = "1" ]; then
   $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
-    "$HERE/air_land_picture.cpp" "$SRC/Battle/AirLand.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    "$HERE/air_land_picture.cpp" "$SRC/Battle/AirLand.cpp" "$SRC/Battle/AirLandClimate.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
     -pthread -o "$OUT/air_land_picture"
   for F in "$@"; do
     case "$F" in
@@ -639,6 +641,29 @@ for R in oahu midway-fleet; do
     fi
   fi
 done
+# ---- Crew radio chatter (15 December 2026, release 2, branch radio/director: the Battle rules card's flyCrewRadio,
+# Battle/AirRadio). air_radio_test plays Bremen as the game ships it with the director listening as the eye is with the
+# lead B-17 of the first box, a B-17 of it shot down, a Mustang of the escort and an eye circling the box; Oahu's
+# Japanese crews and flights and its Warhawks; and the nose art raid's three boxes, whose named bombers fall. Each
+# listener's transcript ($OUT/radio/radio-*.txt) is judged: nobody over anybody, no cue again inside its rest, every
+# clock and height call true from the caller's nose, pictures at most one in three spots, two minutes out about 120 s
+# before the bomber's first bomb, the doors before bombs away and bombs away within half a second of it, a bomber called
+# by name only where she falls in the box, and her chutes as the battle counts them. Again at 60 frames a second at x2,
+# and the game's side read from its source (the row, the hook, the mix's air.radio, build_sounds.py's Sounds/Radio). ----
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_radio_test.cpp" "$SRC/Battle/AirRadio.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_radio_test"
+mkdir -p "$OUT/radio" "$OUT/radio-60x2"
+RADIO=("$ROOT/Content/Data/Radio/crew-radio.json" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$ROOT/Content/Data/AirBattles/oahu.json" "$HERE/nose_art_raid.json")
+"$OUT/air_radio_test" "${RADIO[@]}" "$OUT/radio" 30 1 || STATUS=1
+if "$OUT/air_radio_test" "${RADIO[@]}" "$OUT/radio-60x2" 60 2 > "$OUT/radio-60x2/report.txt"; then
+  echo "pass: the crew radio at 60 frames a second at x2, every check ($OUT/radio-60x2/report.txt)"
+else
+  echo "FAIL: the crew radio at 60 frames a second at x2 ($OUT/radio-60x2/report.txt):"
+  grep "FAIL" "$OUT/radio-60x2/report.txt" || true
+  STATUS=1
+fi
+"$OUT/air_radio_test" --source "$SRC" || STATUS=1
 # ---- Bombs as the real ones were (release 2, 22 December 2026; Brian, with a wartime photograph of a B-17 letting go her
 # stick: "make the bombs look realistic"; the Battle rules card's flyBombLook, Battle/AirBombs.h, AIR-SCENE.md item 103).
 # air_bombs_test: every real bomb's and torpedo's two shapes measured against its maker's drawing (length, body, tail),
@@ -733,6 +758,26 @@ for C in "$CXX" clang++; do
   "$OUT/air_glass_test" --grid > "$OUT/air_glass_grid.txt" || STATUS=1
   python3 -I -B "$HERE/air_glass_material.py" "$ROOT/Tools/build_content.py" "$OUT/air_glass_grid.txt" | grep -v "  ok" || STATUS=1
 done
+
+# ---- The new B-17 (release 2, 22 December 2026; Brian: "can you redo the b-17 bombers to see what it would look like in opus
+# 5.6 now?"; the Battle rules card's flyB17New, shipped off; Battle/AirHullPack.h, AirHull, AirBattleHull.inl, AIR-SCENE.md
+# item 120). air_hull_test: her file, her three levels, her stars, number, group's colours and nose art on her own skin, her
+# guns, and the game's side from its source; air_hull_material.py: M_AirHull's and M_AirHullInk's own nodes run on plain
+# numbers against M_AirMetal's light. Built and run with clang++ too where it is (the Mac's compiler, -Wshadow -Werror). ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_hull_test.cpp" "$SRC/Battle/AirLooks.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirNoseArt.cpp" "$SRC/Battle/AirTurret.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_hull_test"; then echo "FAIL: air_hull_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_hull_test" "$ROOT/Content" "$SRC" > "$OUT/air_hull_test.txt"; then
+    echo "pass: the new B-17: her skin, levels, paint, nose art and guns ($C)"
+  else
+    echo "FAIL: the new B-17 ($C; $OUT/air_hull_test.txt):"
+    grep "FAIL" "$OUT/air_hull_test.txt" || true
+    STATUS=1
+  fi
+done
+python3 -I -B "$HERE/air_hull_material.py" "$ROOT/Tools/build_content.py" "$OUT/air_metal_grid.txt" | grep -v "  ok" || STATUS=1
 
 # ---- Opening shots that hold the raid, falls that meet their time, and every hit shown (release 2 pass 4, 22 December
 # 2026; AIR-SCENE.md item 114; mended for everyone, no row). Raids the shipped recordings do not fly, with the rows as they

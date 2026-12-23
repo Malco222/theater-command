@@ -55,6 +55,9 @@ namespace LandCommand
 		 * or guns, or none drawn yet). The historian, 22 November 05:50Z: the parent line carries the real men and the
 		 * ratio, as Brian's 04:14Z rule asks. */
 		int Men = -1, Men0 = 0, Drawn = 0, Ratio = 0;
+		/** (SCREEN-3, Brian's rule 4) A tank block's real tanks (0 not said, or not a tank block) and the tanks drawn for it
+		 * on the field so far: its plate says "about 50 tanks, shown as 5". */
+		int Afv = 0, Tanks = 0;
 		/** steady, wavering, routing, gone, withdrawn ("unknown" for an enemy not met); what it is doing. */
 		std::string State, Act;
 		bool bMine = false;
@@ -69,6 +72,13 @@ namespace LandCommand
 		/** An enemy found by its fire, not yet located; and his own firing into cover at a point (reconnaissance by fire). */
 		bool bVague = false, bSearch = false;
 		double SearchX = 0.0, SearchY = 0.0;
+		/** Sound ranging (release 2): the circle a battery is known to stand in while its own fire is still locating it,
+		 * metres; 0 none. The enemy's (bRanged) stands on his screen by its circle alone: X and Y above are the circle's
+		 * middle, never the guns' own place, which is VeilX, VeilY short of it (what the scene moves its sound by; given a
+		 * moment before the circle too, for the first round), and a click anywhere in the circle is a click on it. His own
+		 * keeps its place: the circle is what the enemy has of it. */
+		bool bRanged = false;
+		double RingX = 0.0, RingY = 0.0, RingR = 0.0, VeilX = 0.0, VeilY = 0.0;
 		/** His own: a tank with hedge cutters (it can punch a gap in a hedge), and the smoke it can still lay (-1 none). */
 		bool bCutter = false;
 		int Smoke = -1;
@@ -213,7 +223,7 @@ namespace LandCommand
 			int Id = 0, Side = -1;
 			std::string Name, Short, Parent, Kind, Team;
 			double W = 0.0, D = 0.0;
-			int Figures0 = 0, Men0 = 0;
+			int Figures0 = 0, Men0 = 0, Afv = 0;
 			/** Drawn as tanks or guns (a model), not men. */
 			bool bVehicles = false;
 		};
@@ -228,6 +238,8 @@ namespace LandCommand
 		std::vector<Words> Blocks;
 		/** The men drawn for each block (by Blocks' order), counted from the tracks so far; each side's ratio. */
 		std::vector<int> DrawnOf;
+		/** (SCREEN-3) The tanks drawn for each block (by Blocks' order), counted with the men. */
+		std::vector<int> TanksOf;
 		size_t Counted = 0;
 		int RatioOf[2] = { 0, 0 };
 		/** The men's tracks counted up to the recording's now, and each side's ratio from them. */

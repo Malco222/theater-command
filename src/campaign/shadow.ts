@@ -27,7 +27,7 @@ import { Rng, hashString } from '../core/rng';
 import { fleetKnown } from './carriers';
 import { atWar, headline } from './game';
 import { HEAVY, inGale } from './heavyseas';
-import { atSea, fleetName, fleetPower, fleetReach, passageWhy, sail, shipCount, surfaceShips } from './navy';
+import { atSea, fleetName, fleetReach, fleetReckoned, passageWhy, sail, shipCount, surfaceShips } from './navy';
 import { seaWhere } from './sea-words';
 import type { Fleet, Game } from './types';
 
@@ -212,7 +212,7 @@ export function aiShadows(g: Game, nat: string): void {
   if (!free.length) return;
   const prey = g.fleets
     .filter((t) => atSea(t) && atWar(g, nat, t.nat) && surfaceShips(t) > 0 && fleetKnown(g, t, nat) !== 'none')
-    .sort((a, b) => fleetPower(g, b) - fleetPower(g, a) || a.id - b.id);
+    .sort((a, b) => fleetReckoned(g, b, nat) - fleetReckoned(g, a, nat) || a.id - b.id);
   for (const t of prey) {
     const f = free.find((x) => ruleOut(g, x, t) === null);
     if (f && setOn(g, f, t)) return;

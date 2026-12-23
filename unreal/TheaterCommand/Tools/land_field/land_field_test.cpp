@@ -15,6 +15,7 @@
 #include "Battle/LandWeather.h"
 #include "weather_fall_picture.h"
 
+#include <array>
 #include <algorithm>
 #include <chrono>
 #include <cctype>
@@ -1054,7 +1055,11 @@ int main(int Argc, char** Argv)
 		std::printf("    %-9s %6zu   %5zu / %4zu tris, far from %3.0f m, %.1f m high, %.1f m round%s\n", BaseNames[B], G.Instances(static_cast<LandField::Base>(B)).size(), Bm.Near.Tris(), Bm.Far.Tris(), Bm.FarFrom,
 		            Bm.Height, Bm.Radius, Bm.Cards.Empty() ? "" : (", leaves on " + std::to_string(Bm.Cards.Tris() / 2) + " cards (or " + std::to_string(Bm.Sprigs.Tris()) + " tris of sprigs)").c_str());
 		// (a leaf card mesh carries its picture's place at every point; no other mesh has any)
-		if (!(Bm.Cards.Uvs.size() == 2 * Bm.Cards.Points() && Bm.Near.Uvs.empty() && Bm.Far.Uvs.empty() && Bm.Sprigs.Uvs.empty())) BadCards += std::string(" ") + BaseNames[B];
+		// (nor its further levels, but the cards of a tree grown leaf by leaf, on trial "leaftrees")
+		bool bUvs = Bm.Near.Uvs.empty() && Bm.Far.Uvs.empty() && Bm.Sprigs.Uvs.empty() && Bm.Crown.Uvs.empty();
+		for (const LandField::Mesh* M : { &Bm.Cards, &Bm.FarCards, &Bm.CrownCards }) bUvs = bUvs && M->Uvs.size() == 2 * M->Points();
+		if (!Bm.bBoughs && !(Bm.FarCards.Empty() && Bm.Crown.Empty() && Bm.CrownCards.Empty())) bUvs = false;
+		if (!bUvs) BadCards += std::string(" ") + BaseNames[B];
 		if (!Bm.Cards.Empty()) ++Carded;
 	}
 	// LAND_FIELD_DIGEST=1: a digest of everything laid (the tiles' three meshes, the ring, every base's levels, every
@@ -1080,6 +1085,8 @@ int main(int Argc, char** Argv)
 		{
 			const LandField::BaseMesh& Bm = G.BaseOf(static_cast<LandField::Base>(B));
 			for (const LandField::Mesh* M : { &Bm.Near, &Bm.Mid, &Bm.Far, &Bm.Cards, &Bm.Sprigs }) Bases = Of(Bases, *M);
+			if (Bm.bBoughs)
+				for (const LandField::Mesh* M : { &Bm.FarCards, &Bm.Crown, &Bm.CrownCards }) Bases = Of(Bases, *M);
 			for (const LandField::Placed& P : G.Instances(static_cast<LandField::Base>(B)))
 			{
 				const float Pose[6] = { P.X, P.Y, P.Z, P.Yaw, P.Scale, P.ScaleZ };
@@ -1342,7 +1349,7 @@ int main(int Argc, char** Argv)
 		{
 			const LandField::BaseMesh& Bm = G.BaseOf(B);
 			const LandField::Mesh& From = Bm.Far.Empty() ? Bm.Near : Bm.Far;
-			if (From.Empty()) continue;
+			if (From.Empty() || Bm.bBoughs) continue; // (one grown leaf by leaf has its own: the check after this)
 			const LandField::Mesh C = LandField::CrownOf(From);
 			++Crowns;
 			double High = 0.0, Wide = 0.0, Mid[3] = { 0, 0, 0 };
@@ -1379,9 +1386,93 @@ int main(int Argc, char** Argv)
 			if (C.Tris() < 30 || C.Tris() > 48 || !bInside || !bOut || !bDark) Bad += std::string(" ") + BaseNames[static_cast<int>(B)];
 		}
 		std::printf("  far crowns (GS9), triangles:%s\n", Line.c_str());
-		Check(Crowns > 0 && Bad.empty(), "the trees far off as crowns of 30 to 48 triangles, inside the tree, faces out, darker beneath", Bad.empty() ? Fmt("%.0f trees", Crowns) : "wrong:" + Bad);
+		Check((Crowns > 0 || F.LeafTrees()) && Bad.empty(), "the trees far off as crowns of 30 to 48 triangles, inside the tree, faces out, darker beneath", Bad.empty() ? Fmt("%.0f trees", Crowns) : "wrong:" + Bad);
 	}
-	Check(BadCards.empty() && Carded == 10, "the hedge shrubs and the trees have their leaf cards, each point its place on the leaves' picture, and no other mesh has any",
+	// The trees and hedges grown leaf by leaf (LandTree; on trial "leaftrees"): every level wood and cut-out boughs, each
+	// lighter than the last and none heavier than the trees before them (near 3,100 triangles at most, a jungle's giant with its
+	// roots; far 800; the crown 100, a palm with its leaves or a tree bare in winter with its limbs seen through it),
+	// its foot where it stands, its trunk in its place, nothing of it far outside its own size. (Its levels are as bright as one another as
+	// drawn, within 3 in 100, by the picture; by their paint the further ones are a little lighter, as they have fewer leaves
+	// hidden deep in the crown.)
+	int Leafed = 0; // (the kinds grown so that carry their own leaves near; undergrowth is grown only far off)
+	if (F.LeafTrees())
+	{
+		std::string Line, Bad;
+		int Grown = 0;
+		for (int B = 0; B < static_cast<int>(LandField::Base::Count); ++B)
+		{
+			const LandField::BaseMesh& Bm = G.BaseOf(static_cast<LandField::Base>(B));
+			if (!Bm.bBoughs) continue;
+			++Grown;
+			if (!Bm.Cards.Empty()) ++Leafed;
+			const size_t Near = Bm.Near.Tris() + Bm.Cards.Tris(), Far = Bm.Far.Tris() + Bm.FarCards.Tris(), Crown = Bm.Crown.Tris() + Bm.CrownCards.Tris();
+			Line += " " + Bm.Name + " " + std::to_string(Near) + "/" + std::to_string(Far) + "/" + std::to_string(Crown) + ";";
+			if ((Near > 3100 && !Bm.Cards.Empty()) || Far > 800 || Crown > 100 || (Far > 0 && Far >= Near) || (Crown > 0 && Crown >= Far)) Bad += " " + Bm.Name + " (triangles)";
+			double Mean[3] = { 0.0, 0.0, 0.0 };
+			const LandField::Mesh* const Leaves[3] = { &Bm.Cards, &Bm.FarCards, &Bm.CrownCards };
+			for (int L = 0; L < 3; ++L)
+			{
+				double Out = 0.0;
+				for (size_t K = 0; K < Leaves[L]->Points(); ++K)
+				{
+					const float* P = &Leaves[L]->Positions[K * 3];
+					Out = std::max({ Out, std::hypot(static_cast<double>(P[0]), static_cast<double>(P[1])) - 1.35 * Bm.Radius - 0.5, P[2] - 1.1 * Bm.Height - 0.8 });
+					const LandField::Rgb8& C = Leaves[L]->Colours[K];
+					Mean[L] += (0.3 * C.R + 0.59 * C.G + 0.11 * C.B) / static_cast<double>(Leaves[L]->Points());
+				}
+				if (Out > 0.0) Bad += " " + Bm.Name + Fmt(" (level %.0f, %.1f m outside)", L, Out);
+				if (L > 0 && Mean[0] > 0.0 && Mean[L] > 0.0 && (Mean[L] < 0.75 * Mean[0] || Mean[L] > 1.45 * Mean[0])) Bad += " " + Bm.Name + Fmt(" (level %.0f, its leaves %.2f as bright)", L, Mean[L] / Mean[0]);
+			}
+		}
+		std::printf("  grown leaf by leaf (leaftrees), triangles near/far/crown:%s\n", Line.c_str());
+		Check(Grown >= 10 && Bad.empty(), "the trial \"leaftrees\": every level of a tree or a hedge wood and boughs, within budget, inside its size, its paint near and far alike", Bad.empty() ? Fmt("%.0f kinds", Grown) : "wrong:" + Bad);
+	}
+	// The land worn and dirty (on trial "gritty"): the same field without it, point for point and triangle for triangle,
+	// only its paint another: darker, but no darker than men and tanks still stand out against, and drained of green.
+	if (F.Trial != "all" && F.Tried("gritty"))
+	{
+		LandField::Field Before = F;
+		Before.Trial.clear();
+		for (size_t P = 0; P < F.Trial.size();)
+		{
+			const size_t E = std::min(F.Trial.find(',', P), F.Trial.size());
+			const std::string Word = F.Trial.substr(P, E - P);
+			if (Word != "gritty") Before.Trial += (Before.Trial.empty() ? "" : ",") + Word;
+			P = E + 1;
+		}
+		const LandField::Ground Clean(Before);
+		bool bSame = Clean.Tiles().size() == G.Tiles().size();
+		double Sum[2][3] = {}, Points = 0.0;
+		size_t Black = 0;
+		for (size_t At = 0; bSame && At < G.Tiles().size(); ++At)
+		{
+			const LandField::Mesh &Now = G.Tiles()[At].Near, &Was = Clean.Tiles()[At].Near;
+			bSame = Now.Positions == Was.Positions && Now.Triangles == Was.Triangles && Now.Colours.size() == Was.Colours.size();
+			for (size_t K = 0; bSame && K < Now.Colours.size(); ++K, Points += 1.0)
+			{
+				const LandField::Rgb8 C[2] = { Was.Colours[K], Now.Colours[K] };
+				for (int A = 0; A < 2; ++A)
+				{
+					Sum[A][0] += C[A].R;
+					Sum[A][1] += C[A].G;
+					Sum[A][2] += C[A].B;
+				}
+				Black += C[1].G < 24 && C[0].G >= 24 ? 1 : 0;
+			}
+		}
+		for (int B = 0; bSame && B < static_cast<int>(LandField::Base::Count); ++B)
+		{
+			const LandField::Base K = static_cast<LandField::Base>(B);
+			bSame = G.BaseOf(K).Near.Positions == Clean.BaseOf(K).Near.Positions && G.Instances(K).size() == Clean.Instances(K).size();
+		}
+		const auto Luma = [](const double (&C)[3]) { return 0.2126 * C[0] + 0.7152 * C[1] + 0.0722 * C[2]; };
+		const double Darker = bSame && Points > 0.0 ? Luma(Sum[1]) / std::max(1.0, Luma(Sum[0])) : 0.0;
+		const double GreenWas = Sum[0][1] / std::max(1.0, Sum[0][0]), GreenNow = Sum[1][1] / std::max(1.0, Sum[1][0]);
+		Check(bSame && Darker > 0.62 && Darker < 0.95 && GreenNow <= GreenWas + 0.005 && Black * 500 < Points,
+		      "the trial \"gritty\": the same ground and things, only their paint darker, drained of green, and nowhere gone to black",
+		      bSame ? Fmt("%.2f as bright", Darker) + Fmt(", green over red %.3f to %.3f", GreenWas, GreenNow) + Fmt(", %.0f points gone black", static_cast<double>(Black)) : std::string("the field itself differs"));
+	}
+	Check(BadCards.empty() && Carded == (F.LeafTrees() ? Leafed : 10), "the hedge shrubs and the trees have their leaf cards, each point its place on the leaves' picture, and no other mesh has any",
 	      Fmt("%.0f bases with cards", Carded) + (BadCards.empty() ? std::string() : ", wrong:" + BadCards));
 
 	// The clutter: what a soldier's eye gets round it, and that boxes that overlap agree.
@@ -2392,7 +2483,13 @@ int main(int Argc, char** Argv)
 			E.second = std::max(E.second, D);
 		}
 		// And along the banks and lanes, where it matters most (a man stands on the bank, a tank in the lane).
-		int Banks = 0, OnBank = 0;
+		// (a hedge's line runs on through its own gaps, the gateways, the breaches and the ways the recording's vehicles
+		// opened, where no bank is drawn by design: those points are left out of the count, so a recording with more gaps
+		// is held to the same share of bank, not failed for its gaps; TESTS-8, the playtest of 15 December)
+		std::vector<std::array<double, 3>> Gaps;
+		for (const LandField::HedgeOpening& O : G.Openings()) Gaps.push_back({ O.X, O.Y, 0.5 * O.Width + 1.0 });
+		for (const LandField::HedgeCrossing& C : G.Crossings()) Gaps.push_back({ C.X, C.Y, 0.5 * C.Width + 1.0 });
+		int Banks = 0, OnBank = 0, InGaps = 0;
 		std::vector<double> BankDiff;
 		for (const LandField::HedgeLine& H : G.Hedges())
 		{
@@ -2401,6 +2498,11 @@ int main(int Argc, char** Argv)
 			{
 				const double X = H.Points[K].first, Y = H.Points[K].second;
 				if (X < 0.0 || Y < 0.0 || X > F.Width() || Y > F.Depth()) continue;
+				if (std::any_of(Gaps.begin(), Gaps.end(), [X, Y](const std::array<double, 3>& Gp) { return std::hypot(X - Gp[0], Y - Gp[1]) < Gp[2]; }))
+				{
+					++InGaps;
+					continue;
+				}
 				++Banks;
 				const LandField::Surface Su = G.At(X, Y);
 				if (Su.What == LandField::Drawn::Bank) ++OnBank;
@@ -2447,7 +2549,7 @@ int main(int Argc, char** Argv)
 		{
 			Check(!BankDiff.empty() && Pct(BankDiff, 0.5) < 0.03 && Pct(BankDiff, 0.95) < 0.12, "At() stands on the drawn banks",
 			      Fmt("%.0f places, median %.3f m, 95%% %.3f m, worst %.3f m", static_cast<double>(BankDiff.size()), Pct(BankDiff, 0.5), Pct(BankDiff, 0.95), BankDiff.empty() ? 0.0 : BankDiff.back()));
-			Check(Banks > 0 && OnBank > Banks * 0.9, "a hedge's line is drawn as its bank", Fmt("%.0f of %.0f", OnBank, Banks));
+			Check(Banks > 0 && OnBank > Banks * 0.9, "a hedge's line is drawn as its bank (its gaps left out)", Fmt("%.0f of %.0f (%.0f points in its gaps left out)", OnBank, Banks, InGaps));
 		}
 		Check(LanePts > 0 && OnLane > LanePts * 0.97, "a lane's middle is drawn as lane", Fmt("%.0f of %.0f", OnLane, LanePts));
 		if (bRegion)

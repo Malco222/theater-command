@@ -20,14 +20,17 @@
 
 import data from '../../data/campaign/spyops.json';
 import { Rng, hashString } from '../core/rng';
-import type { Agent, DummyArmy, FoeAgent, Game, HeldAgent, HeldFoe, Region } from './types';
+import { KIND, type Agent, type DummyArmy, type FoeAgent, type Game, type HeldAgent, type HeldFoe, type Region } from './types';
 import { allied, atWar, headline, placeName, theName } from './game';
 import { inOrAt } from './towns';
 import { BUDGET } from './economy';
 import { atkPower } from './ai';
 import { columnsOn } from './columns';
-import { INTEL, abroad, agentById, agentsOf, atWork, homeBase, intelRules, mostAgents, note } from './intel';
+import { INTEL, SIGHT, abroad, agentById, agentsOf, atWork, homeBase, intelRules, mostAgents, note } from './intel';
+import { countWorth, staffEye } from './staffknows';
 import { dropReach } from './spycraft';
+import { armedAgainst, staffOffers, staffSpares } from './spystaff';
+import { checksBar, checksBitten, checksHelp } from './staffchecks';
 
 export const SPYOPS = data as unknown as {
   dummy: { cost: number; months: number; most: number; corps: number; blown: number; watcher: number };
@@ -91,6 +94,9 @@ export function whyNotDummy(g: Game, nat: string, reg: number): string | null {
   if (!foesBeside(g, nat, r).length) return `${placeName(r.name, true)} is not on a front: no enemy holds ground beside it, so nobody would see the dummy army.`;
   const mine = dummiesOf(g, nat);
   if (mine.some((d) => d.reg === reg)) return `A dummy army already stands ${inOrAt(r)}.`;
+  // (The enemy checks your dummy armies, release 2, staffchecks.ts: once bitten. Null with its switch off.)
+  const bitten = checksBar(g, reg);
+  if (bitten) return bitten;
   if (mine.length >= D.most) return `You have ${D.most === 1 ? 'a dummy army' : `${D.most} dummy armies`} out already: the radio units and the rubber tanks are all in use.`;
   if ((g.nations[nat]?.pp ?? 0) < D.cost) return `A dummy army costs ${dummyCost().toLocaleString('en-US')}. The treasury does not have it.`;
   return null;
@@ -120,15 +126,21 @@ function typicalCorps(g: Game, nat: string): number {
  * What the computer's staff of this country believes stands in each province of the player's where a dummy army of his
  * stands, in its own measure of attack power: the dummy armies of countries at war with it on ground they still hold.
  * Empty for the player's own country, and with the switch off. Read by ai.ts defend.
+ *
+ * (The enemy under your fog, release 2, staffknows.ts.) Under the fog a dummy army is believed only where the staff's
+ * side can see the province, as the enemy's own is shown to the player by his forward posts; and it is taken for so
+ * many corps of the staff's own guess (staffknows.ts countWorth), not for his army's true average.
  */
 export function phantoms(g: Game, viewer: string): Map<number, number> {
   const out = new Map<number, number>();
-  if (!dummyOn(g) || viewer === g.human) return out;
+  if (!dummyOn(g) || viewer === g.human || !g.intel.dummies?.length) return out;
+  const eye = staffEye(g, viewer, 'cautious');
   for (const d of g.intel.dummies ?? []) {
     if (d.until < g.turn || !atWar(g, viewer, d.nat)) continue;
     const c = g.regions[d.reg]?.ctrl;
     if (c !== d.nat && !allied(g, c, d.nat)) continue;
-    const p = D.corps * typicalCorps(g, d.nat);
+    if (eye && eye.sight[d.reg] === SIGHT.none) continue;
+    const p = eye ? countWorth(g, eye, d.nat, D.corps) * KIND.inf.atk : D.corps * typicalCorps(g, d.nat);
     if (p > 0) out.set(d.reg, (out.get(d.reg) ?? 0) + p);
   }
   return out;
@@ -156,9 +168,12 @@ function dummyMonth(g: Game, nat: string): void {
     const eyes = watched.has(d.reg) || r.nb.some((j) => watched.has(j));
     if (draw(g, g.turn, 'blown', d.id) < (eyes ? D.watcher : D.blown)) {
       list.splice(list.indexOf(d), 1);
-      const text = `The enemy has seen through the dummy army ${inOrAt(r)}${eyes ? ': one of its agents watches that ground' : ''}. The rubber tanks are packed away.`;
+      // (The enemy checks your dummy armies, release 2, staffchecks.ts: once bitten. '' with its switch off.)
+      const bitten = checksBitten(g, d.reg);
+      const text = `The enemy has seen through the dummy army ${inOrAt(r)}${eyes ? ': one of its agents watches that ground' : ''}. The rubber tanks are packed away.${bitten}`;
       note(g, { name: '', nat }, d.reg, 'dummy', text, false);
-      headline(g, 'info', text, nat, d.reg);
+      // (With that rule working the line has a title of its own, as its own checks' line has: the month's card carries it.)
+      headline(g, 'info', text, nat, d.reg, bitten ? { head: `Your dummy army ${inOrAt(r)} is seen through` } : undefined);
     }
   }
 }
@@ -229,7 +244,11 @@ export function armedPlaces(g: Game): { reg: number; until: number }[] {
  * beside it by the player (only against a country at war with him): 0 with the switch off. Read by columns.ts.
  */
 export function partisansArmed(g: Game, nat: string, p: number): number {
-  if (!armsOn(g) || !g.human || !atWar(g, nat, g.human)) return 0;
+  if (!armsOn(g) || !g.human) return 0;
+  // (The enemy's spies serve his general, release 2, spystaff.ts: rifles an enemy service dropped in ground the player
+  // occupies count against his own lorries. Nothing with that switch off.)
+  if (nat === g.human) return armedAgainst(g, p);
+  if (!atWar(g, nat, g.human)) return 0;
   if ((g.flags[`arms:${p}`] ?? -1) >= g.turn) return A.add;
   return g.regions[p].nb.some((j) => (g.flags[`arms:${j}`] ?? -1) >= g.turn) ? A.near : 0;
 }
@@ -322,9 +341,16 @@ function prisonMonth(g: Game, nat: string): void {
       note(g, a, h.at, 'freed', text, true);
       headline(g, 'info', text, nat, a.reg);
     } else if (atWar(g, nat, h.by)) {
+      // (The enemy's spies serve his general, release 2, spystaff.ts: a country does not shoot a prisoner it could
+      // trade, and lets him know once that it would.)
+      if (staffSpares(g, h.by)) {
+        const offer = staffOffers(g, h);
+        if (offer) { note(g, h.agent, h.at, 'offer', offer, true); headline(g, 'info', offer, nat, h.at); }
+        continue;
+      }
       if (draw(g, g.turn, 'shot', h.agent.id) < S.shot) {
         list.splice(list.indexOf(h), 1);
-        const text = `Agent ${h.agent.name}, caught ${inOrAt(r)}, has been shot by the ${by.adj}.`;
+        const text = `Agent ${h.agent.name}, caught ${inOrAt(r)}, has been shot by the ${by.adj} authorities.`;
         note(g, h.agent, h.at, 'shot', text, false);
         headline(g, 'event', text, nat, h.at);
       }
@@ -365,7 +391,7 @@ export function opsView(g: Game, nat: string, here: number): OpsView {
   return {
     dummy: dummyOn(g) ? {
       on: true, cost: dummyCost(), why: whyNotDummy(g, nat, here), place: r ? r.name : '',
-      text: `Rubber tanks, empty tents and a radio unit playing an army's traffic, on a province of yours on the front: for ${D.months} months the enemy beside it weighs it as ${D.corps} corps and sends its reserves that way, unless it sees through it (likelier where one of its agents watches). At most ${D.most} at a time.`,
+      text: `Rubber tanks, empty tents and a radio unit playing an army's traffic, on a province of yours on the front: for ${D.months} months the enemy beside it weighs it as ${D.corps} corps and sends its reserves that way, unless it sees through it (likelier where one of its agents watches). At most ${D.most} at a time.${checksHelp(g)}`,
       list: dummiesOf(g, nat).map((d) => ({ reg: d.reg, name: g.regions[d.reg].name, left: left(d.until), text: drawnWords(g, d) })),
     } : null,
     arms: armsOn(g) ? {

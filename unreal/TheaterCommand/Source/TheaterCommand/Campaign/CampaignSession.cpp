@@ -196,25 +196,55 @@ bool FCampaignSession::Prepare(FString& OutError)
 	{
 		return false;
 	}
-	// (Release 2, the whole world) -TheaterFar beside -TheaterWorld: the rules play the far side, Asia, the Indies and
-	// the Pacific, on the whole world's chart (src/campaign/stage.ts reads TC_FAR when its bundle loads), as the table
-	// draws it (FCampaignMapData::FarSwitch). With stage.json's "far" on, the bundle is built with it and needs nothing.
-	if (bReal && FParse::Param(FCommandLine::Get(), TEXT("TheaterWorld")) && FParse::Param(FCommandLine::Get(), TEXT("TheaterFar"))
-		&& !Host->Evaluate(TEXT("globalThis.TC_FAR = 1;"), TEXT("release 2 the far side"), OutError))
+#endif
+	// (Release 2, the whole world; the front door, 25 November 2026.) The rules are told which map the table has laid,
+	// in every build, before their bundle loads (src/campaign/stage.ts reads TC_FAR as it does). Where the table laid
+	// the whole world, they play the far side, Asia, the Indies and the Pacific, on the whole world's chart. Where it
+	// did not, but data/campaign/stage.json "far" says true (their bundle would play the whole world untold: the player
+	// has switched it OFF under OPTIONS, or this build has no chart of it), they are told it is off. Otherwise they are
+	// told nothing, and the run is the run it always was. (It was -TheaterFar beside -TheaterWorld, in development
+	// builds only: the table now makes that wish with the others, FCampaignMapData::ChartChoice.)
+	const FChartChoice& Laid = FCampaignMapData::ChartChoice();
+	if (bReal && (Laid.bWholeLaid || Laid.bStageFar)
+		&& !Host->Evaluate(Laid.bWholeLaid ? TEXT("globalThis.TC_FAR = 1;") : TEXT("globalThis.TC_FAR = 0;"), TEXT("release 2 the far side"), OutError))
 	{
 		return false;
 	}
-#endif
 	// (Release 2, THE HOME FRONT; tc.UI.HomeFront, as -TheaterHomeFront.) The board's door on the top bar and its chip
 	// under END THE MONTH are the rules' to name (the view's rooms and its to-do list), and they name them only when
 	// asked here. In a shipped build too: the ship list turns the board on by its launch word.
 	{
 		const IConsoleVariable* HomeFront = IConsoleManager::Get().FindConsoleVariable(TEXT("tc.UI.HomeFront"));
-		if (bReal && (FParse::Param(FCommandLine::Get(), TEXT("TheaterHomeFront")) || (HomeFront && HomeFront->GetInt() != 0))
+		// ---- (release 2, tc.UI.BuildDoor; Brian, 16 December 2026: "i still dont find an easy place to build units?")
+		// The one BUILD door opens this board: the rules are asked for its room with it (-TheaterBuildDoor, or the ship
+		// list's row "builddoor").
+		const IConsoleVariable* BuildDoor = IConsoleManager::Get().FindConsoleVariable(TEXT("tc.UI.BuildDoor"));
+		const bool bBuildDoor = FParse::Param(FCommandLine::Get(), TEXT("TheaterBuildDoor")) || (BuildDoor && BuildDoor->GetInt() != 0);
+		// ---- (end release 2)
+		if (bReal && (FParse::Param(FCommandLine::Get(), TEXT("TheaterHomeFront")) || (HomeFront && HomeFront->GetInt() != 0) || bBuildDoor)
 			&& !Host->Evaluate(TEXT("globalThis.TC_HOME_FRONT = 1;"), TEXT("release 2 the home front"), OutError))
 		{
 			return false;
 		}
+		// ---- (release 2, tc.UI.BuildDoor; the campaign playtest of 22 December 2026: with the one BUILD door the to-do
+		// tips, the airfield pages and lesson 10 still said "Open the ARSENAL" and "Open THE HOME FRONT", doors it hides.)
+		// The rules name the door in their own sentences (src/campaign/doorwords.ts), so they are told which one shows.
+		if (bReal && bBuildDoor
+			&& !Host->Evaluate(TEXT("globalThis.TC_BUILD_DOOR = 1;"), TEXT("release 2 the one build door"), OutError))
+		{
+			return false;
+		}
+		// ---- (end release 2)
+		// ---- (release 2, tc.UI.HoldOrder) The FORCES page is laid out by the rules: they are told that HOLD THIS LINE is
+		// offered, so that the page offers it only where the army's own card does (-TheaterHoldOrder, or the ship list's
+		// row "holdorder").
+		const IConsoleVariable* HoldLine = IConsoleManager::Get().FindConsoleVariable(TEXT("tc.UI.HoldOrder"));
+		if (bReal && (FParse::Param(FCommandLine::Get(), TEXT("TheaterHoldOrder")) || (HoldLine && HoldLine->GetInt() != 0))
+			&& !Host->Evaluate(TEXT("globalThis.TC_HOLD_ORDER = 1;"), TEXT("release 2 hold this line"), OutError))
+		{
+			return false;
+		}
+		// ---- (end release 2)
 	}
 	if (!Host->LoadScript(bReal ? RealRules : FPaths::Combine(RulesFolder, TEXT("stand-in-rules.js")), OutError))
 	{
@@ -244,6 +274,10 @@ TArray<FStartGroup> FCampaignSession::Starts()
 		return Out;
 	}
 	Years.Reset();
+	// (The front door, 25 November 2026.) With the whole world on the rules offer September 1939 alone, and "only" is
+	// their sentence that says so: the door shows it by the years. Empty where every day is offered.
+	YearsOnly.Empty();
+	Object->TryGetStringField(TEXT("only"), YearsOnly);
 	const TArray<TSharedPtr<FJsonValue>>* YearValues = nullptr;
 	if (Object->TryGetArrayField(TEXT("years"), YearValues))
 	{
@@ -331,7 +365,60 @@ namespace
 	/** The arguments of TC.grand: the month, the dice, and the wider world where the table has it. */
 	FString GrandArgs(int32 From, int32 Seed)
 	{
-		return FString::Printf(TEXT("[%d,%d,%s]"), From, Seed, FParse::Param(FCommandLine::Get(), TEXT("TheaterWorld")) ? TEXT("true") : TEXT("false"));
+		// (The front door: where the table LAID the wider chart, which the whole world brings with it, -TheaterWorld or not.)
+		return FString::Printf(TEXT("[%d,%d,%s]"), From, Seed, FCampaignMapData::ChartChoice().bWideLaid ? TEXT("true") : TEXT("false"));
+	}
+
+	/**
+	 * (The front door.) TC.grand's answer read: the map the rules play, in their own word ("europe", "americas" or
+	 * "whole"). Empty from rules that do not say.
+	 */
+	FString ReadGrandChart(const TSharedPtr<FJsonObject>& Object)
+	{
+		FString Word;
+		if (Object.IsValid())
+		{
+			Object->TryGetStringField(TEXT("chart"), Word);
+		}
+		return Word;
+	}
+
+	/**
+	 * (The front door.) TC.grand's answer read: the rules' line about the map this game is not on ("beyond": on Europe
+	 * with the Americas, where Japan, China and the Pacific are and how to reach them). Empty from rules that have none.
+	 */
+	FString ReadGrandBeyond(const TSharedPtr<FJsonObject>& Object)
+	{
+		FString Line;
+		if (Object.IsValid())
+		{
+			Object->TryGetStringField(TEXT("beyond"), Line);
+		}
+		return Line;
+	}
+
+	/**
+	 * (The front door.) TC.grand's answer read: the great powers that can be led, but not from this year ("absent"),
+	 * each by the rules' own line for it ("Poland can be led from 1939."). None where every great power is on the list.
+	 */
+	TArray<FString> ReadGrandAbsent(const TSharedPtr<FJsonObject>& Object)
+	{
+		TArray<FString> Out;
+		const TArray<TSharedPtr<FJsonValue>>* Listed = nullptr;
+		if (!Object.IsValid() || !Object->TryGetArrayField(TEXT("absent"), Listed))
+		{
+			return Out;
+		}
+		for (const TSharedPtr<FJsonValue>& Value : *Listed)
+		{
+			const TSharedPtr<FJsonObject> Entry = Value->AsObject();
+			FString Line;
+			if (Entry.IsValid() && Entry->TryGetStringField(TEXT("line"), Line) && !Line.IsEmpty())
+			{
+				Out.Add(Line);
+			}
+		}
+		return Out;
 	}
 
 	/** TC.grand's answer read: who can be led. */
@@ -354,6 +441,7 @@ namespace
 			Entry->TryGetStringField(TEXT("nat"), Nation.Nation);
 			Entry->TryGetStringField(TEXT("name"), Nation.Name);
 			Entry->TryGetStringField(TEXT("blurb"), Nation.Blurb);
+			Entry->TryGetStringField(TEXT("door"), Nation.DoorLine); // (the front door: a far seat's own line, shown after its blurb)
 			Entry->TryGetStringField(TEXT("standing"), Nation.Standing);
 			Entry->TryGetBoolField(TEXT("major"), Nation.bMajor);
 			Entry->TryGetBoolField(TEXT("small"), Nation.bSmall);
@@ -377,9 +465,14 @@ TArray<FGrandNation> FCampaignSession::GrandNations(int32 From, int32 Seed)
 		|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Object) || !Object.IsValid())
 	{
 		UE_LOG(LogTheater, Warning, TEXT("The rules could not say who can be led from month %d: %s"), From, *Error);
+		RulesBeyond.Empty(); // (the front door: no list, and no lines about who is not on it)
+		RulesAbsent.Reset();
 		return Out;
 	}
 	Out = ReadGrandNations(Object);
+	RulesChart = ReadGrandChart(Object); // (the front door: which map the rules say they play)
+	RulesBeyond = ReadGrandBeyond(Object); // (and who is not on the list: the map this game is not on, and the seats of other years)
+	RulesAbsent = ReadGrandAbsent(Object);
 	UE_LOG(LogTheater, Display, TEXT("Grand campaign from month %d: %d countries can be led (worked out in %.0f ms)"), From, Out.Num(), (FPlatformTime::Seconds() - Began) * 1000.0);
 	return Out;
 }
@@ -393,11 +486,17 @@ void FCampaignSession::GrandNationsAside(int32 From, int32 Seed, bool bAside, TF
 	}
 	const double Began = FPlatformTime::Seconds();
 	Order(TEXT("grand"), GrandArgs(From, Seed), true, nullptr,
-		[From, Began, Then = MoveTemp(InThen)](const TSharedPtr<FJsonObject>& Answer)
+		[this, From, Began, Then = MoveTemp(InThen)](const TSharedPtr<FJsonObject>& Answer)
 		{
 			TArray<FGrandNation> Listed = ReadGrandNations(Answer);
+			// (The front door: who is not on the list, read with the list it goes with; nothing from an answer that failed.)
+			RulesBeyond = ReadGrandBeyond(Answer);
+			RulesAbsent = ReadGrandAbsent(Answer);
 			if (Answer.IsValid())
 			{
+				// (The front door: which map the rules say they play. This runs on the game thread, from Deliver, while
+				// the session stands: an answer whose session has gone is dropped unrun.)
+				RulesChart = ReadGrandChart(Answer);
 				UE_LOG(LogTheater, Display, TEXT("Grand campaign from month %d: %d countries can be led (worked out beside the game in %.0f ms)"), From, Listed.Num(), (FPlatformTime::Seconds() - Began) * 1000.0);
 			}
 			else
@@ -416,9 +515,10 @@ bool FCampaignSession::Begin(const FString& Human, int32 From, const FString& Vi
 		return false;
 	}
 	// (rules version 74: with -TheaterWorld the grand campaign is played on the wider chart, which the table then has laid out)
+	// (The front door: wherever the table LAID the wider chart, which the whole world brings with it, -TheaterWorld or not.)
 	const FString Arguments = FString::Printf(TEXT("[{\"human\":%s,\"from\":%d,\"view\":%s,\"seed\":%d%s%s%s%s%s}]"),
 		Human.IsEmpty() ? TEXT("null") : *JsonQuote(Human), From, *JsonQuote(ViewMode), Seed,
-		FParse::Param(FCommandLine::Get(), TEXT("TheaterWorld")) ? TEXT(",\"world\":true") : TEXT(""),
+		FCampaignMapData::ChartChoice().bWideLaid ? TEXT(",\"world\":true") : TEXT(""),
 		Level.IsEmpty() ? TEXT("") : *(TEXT(",\"level\":") + JsonQuote(Level)),
 		Depth.IsEmpty() ? TEXT("") : *(TEXT(",\"depth\":") + JsonQuote(Depth)),
 		History > 0 ? *FString::Printf(TEXT(",\"history\":%d"), History) : TEXT(""),
@@ -487,6 +587,29 @@ FString FCampaignSession::DescribeSave(const FString& SaveText)
 	Object->TryGetBoolField(TEXT("open"), bFreePlay);
 	const FString Who = Name.IsEmpty() ? FString(bFreePlay ? TEXT("Watching a free-play war") : TEXT("Watching history")) : Name;
 	return FString::Printf(TEXT("%s, %s%s"), *Who, *Date, !Name.IsEmpty() && bFreePlay ? TEXT(", free play") : TEXT(""));
+}
+
+FSaveChart FCampaignSession::PeekChart(const FString& SaveText)
+{
+	FSaveChart Out;
+	FString Json, Error;
+	TSharedPtr<FJsonObject> Object;
+	Settle(); // (an order still being answered on the rules' thread comes first, as for every other call)
+	if (!bReady || SaveText.IsEmpty() || !Host->Call(TEXT("peekChart"), FString::Printf(TEXT("[%s]"), *JsonQuote(SaveText)), Json, Error))
+	{
+		return Out; // (rules that have no such reading: the caller judges as it did before the door)
+	}
+	Out.bAsked = true;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Object) || !Object.IsValid())
+	{
+		return Out; // (no saved war of this game's)
+	}
+	Out.bValid = true;
+	Object->TryGetStringField(TEXT("chart"), Out.Chart);
+	Object->TryGetStringField(TEXT("now"), Out.Now);
+	Object->TryGetBoolField(TEXT("fits"), Out.bFits);
+	Object->TryGetStringField(TEXT("why"), Out.Why);
+	return Out;
 }
 
 bool FCampaignSession::Load(const FString& SaveText)
@@ -1264,6 +1387,30 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 			}
 		}
 	}
+	// (Release 2, weather.ts) The month's sky over every weather zone, for the map's own sky layer; none with the weather off.
+	const TArray<TSharedPtr<FJsonValue>>* Skies = nullptr;
+	if (Object->TryGetArrayField(TEXT("skies"), Skies))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Skies)
+		{
+			const TSharedPtr<FJsonObject> Entry = Value.IsValid() ? Value->AsObject() : nullptr;
+			if (!Entry.IsValid())
+			{
+				continue;
+			}
+			FViewSky& ZoneSky = Out.Skies.AddDefaulted_GetRef();
+			Entry->TryGetStringField(TEXT("name"), ZoneSky.Name);
+			Entry->TryGetNumberField(TEXT("sky"), ZoneSky.Sky);
+			const TArray<TSharedPtr<FJsonValue>>* Under = nullptr;
+			if (Entry->TryGetArrayField(TEXT("regions"), Under))
+			{
+				for (const TSharedPtr<FJsonValue>& RegionValue : *Under)
+				{
+					ZoneSky.Regions.Add(FMath::RoundToInt32(RegionValue->AsNumber()));
+				}
+			}
+		}
+	}
 	// (Release 2, columns.ts) The month's supply columns: their roads as map points, and where each was caught (four
 	// numbers a place: x, y, 1 aircraft or 2 partisans, lorries lost).
 	const TArray<TSharedPtr<FJsonValue>>* Columns = nullptr;
@@ -1357,6 +1504,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("beatReach"), Out.bBeatReach); // (release 2, navy.ts: beatReachOn)
 	Object->TryGetBoolField(TEXT("atomBomb"), Out.bAtomBomb); // (release 2, atom.ts)
 	Object->TryGetBoolField(TEXT("carrierStrike"), Out.bCarrierStrike); // (release 2, harbourstrike.ts)
+	Object->TryGetBoolField(TEXT("roused"), Out.bRoused); // (release 2, roused.ts)
 	Object->TryGetBoolField(TEXT("wingByDate"), Out.bWingByDate); // (release 2, carriers.ts)
 	Object->TryGetBoolField(TEXT("settledTowns"), Out.bSettledTowns); // (release 2, buildings.ts)
 	Object->TryGetBoolField(TEXT("secondYard"), Out.bSecondYard); // (release 2, buildings.ts: Brian 9 December 2026)
@@ -1372,16 +1520,24 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("crewRoll"), Out.bCrewRoll); // (release 2, airpages.ts)
 	Object->TryGetBoolField(TEXT("warDiary"), Out.bWarDiary); // (release 2, diary.ts)
 	Object->TryGetBoolField(TEXT("heldLine"), Out.bHeldLine); // (release 2, heldline.ts)
+	Object->TryGetBoolField(TEXT("armisticeArmy"), Out.bArmisticeArmy); // (release 2, armistice.ts)
 	Object->TryGetBoolField(TEXT("dumpFires"), Out.bDumpFires); // (release 2, dumpfires.ts)
 	Object->TryGetBoolField(TEXT("trueReachOn"), Out.bTrueReachOn); // (release 2, game.ts trueReach)
 	Object->TryGetBoolField(TEXT("trueReachCan"), Out.bTrueReachCan);
 	Object->TryGetBoolField(TEXT("wornOut"), Out.bWornOut); // (release 2, wornout.ts)
 	Object->TryGetBoolField(TEXT("fieldHospitals"), Out.bFieldHospitals); // (release 2, fieldhospitals.ts)
 	Object->TryGetBoolField(TEXT("intercepts"), Out.bIntercepts); // (release 2, intercepts.ts)
+	Object->TryGetBoolField(TEXT("gunsByResearch"), Out.bGunsByResearch); // (release 2, support.ts; ODDS-4)
+	Object->TryGetBoolField(TEXT("realLuck"), Out.bRealLuck); // (release 2, realluck.ts; ODDS-6 to ODDS-8)
+	Object->TryGetBoolField(TEXT("tankStand"), Out.bTankStand); // (release 2, tankcard.ts; ODDS-5)
+	Object->TryGetBoolField(TEXT("tankWorth"), Out.bTankWorth); // (release 2, tankcard.ts; ODDS-2)
 	Object->TryGetBoolField(TEXT("bargains"), Out.bBargains); // (release 2, bargains.ts: the neutrals' war sales)
 	Object->TryGetBoolField(TEXT("splitSale"), Out.bSplitSale); // (release 2, bargains.ts: split the sale)
 	Object->TryGetBoolField(TEXT("borderWatch"), Out.bBorderWatch); // (release 2, watch.ts: the armed watch)
 	Object->TryGetBoolField(TEXT("surplusArms"), Out.bSurplusArms); // (release 2, surplus.ts: surplus arms)
+	Object->TryGetBoolField(TEXT("weatherOver"), Out.bWeatherOver); // (release 2, weather.ts: the weather over the war)
+	Object->TryGetBoolField(TEXT("wxStations"), Out.bWxStations); // (release 2, wxstations.ts: weather stations)
+	Object->TryGetBoolField(TEXT("squeezeLand"), Out.bSqueezeLand); // (release 2, squeeze.ts: squeezing the occupied land)
 	// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z) The unit cards' three ideas.
 	Object->TryGetBoolField(TEXT("vetCadres"), Out.bVetCadres);
 	Object->TryGetBoolField(TEXT("rushOrders"), Out.bRushOrders);
@@ -1412,6 +1568,79 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetNumberField(TEXT("opsDummyCost"), Out.OpsDummyCost);
 	Object->TryGetNumberField(TEXT("opsArmsCost"), Out.OpsArmsCost);
 	Object->TryGetBoolField(TEXT("spyLies"), Out.bSpyLies); // (release 2, spyreport.ts: false reports)
+	Object->TryGetBoolField(TEXT("spyPrisoners"), Out.bSpyPrisoners); // (release 2, spychecks.ts: prisoners talk)
+	Object->TryGetBoolField(TEXT("spyPatrols"), Out.bSpyPatrols); // (release 2, spychecks.ts: night patrols)
+	Object->TryGetBoolField(TEXT("spyPapers"), Out.bSpyPapers); // (release 2, spychecks.ts: neutral newspapers)
+	const TArray<TSharedPtr<FJsonValue>>* PatrolRows = nullptr;
+	if (Object->TryGetArrayField(TEXT("patrolAt"), PatrolRows))
+	{
+		Out.PatrolAt.Reset();
+		for (const TSharedPtr<FJsonValue>& PatrolRow : *PatrolRows)
+		{
+			const TSharedPtr<FJsonObject> PatrolEntry = PatrolRow->AsObject();
+			int32 PatrolRegion = INDEX_NONE;
+			if (PatrolEntry.IsValid() && PatrolEntry->TryGetNumberField(TEXT("region"), PatrolRegion))
+			{
+				FPatrolPlace& PatrolSpot = Out.PatrolAt.Add(PatrolRegion);
+				PatrolEntry->TryGetBoolField(TEXT("ok"), PatrolSpot.bCan);
+				PatrolEntry->TryGetBoolField(TEXT("out"), PatrolSpot.bOut);
+				PatrolEntry->TryGetStringField(TEXT("tip"), PatrolSpot.Tip);
+			}
+		}
+	}
+	Object->TryGetBoolField(TEXT("staffPrepares"), Out.bStaffPrepares); // (release 2, staffcards.ts: the enemy prepares)
+	Object->TryGetBoolField(TEXT("staffSpies"), Out.bStaffSpies); // (release 2, spystaff.ts: the enemy's spies serve his general)
+	Object->TryGetBoolField(TEXT("staffDummies"), Out.bStaffDummies); // (release 2, staffdummy.ts: the enemy's dummy armies)
+	Object->TryGetBoolField(TEXT("staffChecks"), Out.bStaffChecks); // (release 2, staffchecks.ts: the enemy checks your dummy armies)
+	Object->TryGetBoolField(TEXT("staffRetools"), Out.bStaffRetools); // (release 2, staffretools.ts: the enemy retools)
+	Object->TryGetBoolField(TEXT("staffFog"), Out.bStaffFog); // (release 2, staffknows.ts: the enemy under your fog)
+	Object->TryGetBoolField(TEXT("raidFog"), Out.bRaidFog); // (release 2, airfog.ts: scout before you raid)
+	Object->TryGetBoolField(TEXT("openings"), Out.bOpenings); // (release 2, opening.ts: countries take their chance)
+	// ---- (release 2, captured orders: Rules captured.ts) the switch, and the arrows of the plans he holds this month
+	Object->TryGetBoolField(TEXT("captured"), Out.bCaptured);
+	Object->TryGetBoolField(TEXT("foreseen"), Out.bForeseen); // (release 2, foreseen.ts: he has read your book)
+	Out.OrdersArrows.Reset();
+	Out.OrdersStamp = 0;
+	const TArray<TSharedPtr<FJsonValue>>* OrdersHeld = nullptr;
+	if (Object->TryGetArrayField(TEXT("orders"), OrdersHeld))
+	{
+		for (const TSharedPtr<FJsonValue>& Taken : *OrdersHeld)
+		{
+			const TSharedPtr<FJsonObject>* Set = nullptr;
+			const TArray<TSharedPtr<FJsonValue>>* Plan = nullptr;
+			if (!Taken.IsValid() || !Taken->TryGetObject(Set) || !(*Set)->TryGetArrayField(TEXT("arrows"), Plan))
+			{
+				continue;
+			}
+			for (const TSharedPtr<FJsonValue>& Drawing : *Plan)
+			{
+				const TSharedPtr<FJsonObject>* Arrow = nullptr;
+				if (!Drawing.IsValid() || !Drawing->TryGetObject(Arrow))
+				{
+					continue;
+				}
+				FOrdersArrow Drawn;
+				double Number = 0.0;
+				Drawn.From = (*Arrow)->TryGetNumberField(TEXT("from"), Number) ? FMath::RoundToInt32(Number) : INDEX_NONE;
+				Drawn.To = (*Arrow)->TryGetNumberField(TEXT("to"), Number) ? FMath::RoundToInt32(Number) : INDEX_NONE;
+				(*Arrow)->TryGetStringField(TEXT("nat"), Drawn.Nation);
+				Drawn.Corps = (*Arrow)->TryGetNumberField(TEXT("corps"), Number) ? FMath::RoundToInt32(Number) : 1;
+				FString What;
+				(*Arrow)->TryGetStringField(TEXT("plan"), What);
+				Drawn.Plan = What == TEXT("thrust") ? 1 : What == TEXT("gather") ? 2 : What == TEXT("landing") ? 3 : 0;
+				if (Drawn.From >= 0 && Drawn.To >= 0) // (an arrow from or to nowhere is not drawn)
+				{
+					Out.OrdersStamp = HashCombine(HashCombine(Out.OrdersStamp, GetTypeHash(Drawn.From)), HashCombine(GetTypeHash(Drawn.To), GetTypeHash(Drawn.Plan)));
+					Out.OrdersArrows.Add(MoveTemp(Drawn));
+				}
+			}
+		}
+		if (Out.OrdersArrows.Num() > 0 && Out.OrdersStamp == 0)
+		{
+			Out.OrdersStamp = 1; // (nothing is the stamp of no arrows alone)
+		}
+	}
+	// ---- (end release 2, captured orders)
 	const TSharedPtr<FJsonObject>* Designs = nullptr;
 	if (Object->TryGetObjectField(TEXT("designs"), Designs))
 	{
@@ -2478,6 +2707,34 @@ FString FCampaignSession::Stands(int32 RegionId)
 	return Now;
 }
 
+// ---- (release 2, tc.UI.HoldOrder) HOLD THIS LINE: the rules keep the order with the saved game, as they keep STAND THIS MONTH.
+FString FCampaignSession::Hold(int32 RegionId, bool bOn, FString& OutNote)
+{
+	FString Now;
+	TSharedPtr<FJsonObject> Object;
+	OutNote.Reset();
+	if (CallRules(TEXT("hold"), FString::Printf(TEXT("[%d,%s]"), RegionId, bOn ? TEXT("true") : TEXT("false")), Object))
+	{
+		Object->TryGetStringField(TEXT("holds"), Now);
+		Object->TryGetStringField(TEXT("note"), OutNote);
+		TakeView(Object);
+	}
+	return Now;
+}
+
+FString FCampaignSession::Holds(int32 RegionId)
+{
+	FString Now;
+	TSharedPtr<FJsonObject> Object;
+	// (Asked with the stand's own question: "stands" is kept while nothing has been ordered, so this is no second asking.)
+	if (CallRules(TEXT("stands"), RegionArgs(RegionId), Object))
+	{
+		Object->TryGetStringField(TEXT("holds"), Now);
+	}
+	return Now;
+}
+// ---- (end release 2)
+
 FMarchPlan FCampaignSession::PlanMarch(const TArray<int32>& CorpsIds, int32 RegionId, const FString& Army, const TArray<int32>& ArmyIds)
 {
 	FMarchPlan Plan;
@@ -2499,6 +2756,23 @@ FMarchPlan FCampaignSession::PlanMarch(const TArray<int32>& CorpsIds, int32 Regi
 			Plan.Road.Add(FMath::RoundToInt32(Value->AsNumber()));
 		}
 	}
+	return Plan;
+}
+
+FMarchPlan FCampaignSession::PlanTogether(const TArray<int32>& CorpsIds, int32 RegionId)
+{
+	FMarchPlan Plan;
+	TSharedPtr<FJsonObject> Object;
+	// (the fifth word asks of them together; the army's name and its corps, the third and fourth, are not used for it)
+	if (CorpsIds.Num() == 0 || !CallRules(TEXT("marchPlan"), FString::Printf(TEXT("[[%s],%d,\"\",[],true]"), *IdList(CorpsIds), RegionId), Object))
+	{
+		return Plan;
+	}
+	Object->TryGetBoolField(TEXT("ok"), Plan.bOk);
+	Object->TryGetBoolField(TEXT("spent"), Plan.bSpent);
+	Object->TryGetBoolField(TEXT("now"), Plan.bNow);
+	Object->TryGetNumberField(TEXT("months"), Plan.Months);
+	Object->TryGetStringField(TEXT("line"), Plan.Line);
 	return Plan;
 }
 
@@ -2722,6 +2996,7 @@ FAttackPreview ReadPreview(const TSharedPtr<FJsonObject>& Object, int32 RegionId
 		ReadIds(Object, TEXT("massIds"), Out.MassIds);
 		// (Version 63) the chance in words, the bill before the order, and how the card opened
 		Object->TryGetStringField(TEXT("chanceWords"), Out.ChanceWords);
+		Object->TryGetStringField(TEXT("oddsSaid"), Out.OddsSaid);
 		Object->TryGetStringField(TEXT("tone"), Out.VerdictTone);
 		Object->TryGetStringField(TEXT("verdict"), Out.VerdictWord);
 		Object->TryGetStringArrayField(TEXT("cost"), Out.Cost);
@@ -2976,6 +3251,7 @@ namespace
 			Out.Odds = static_cast<float>(Odds);
 		}
 		Object->TryGetStringField(TEXT("price"), Out.Price);
+		Object->TryGetStringField(TEXT("orders"), Out.OrdersWon); // (release 2, the rule "Captured orders")
 		{
 			// (Version 84) who paid, and to what
 			const TSharedPtr<FJsonObject>* Paid = nullptr;
@@ -3243,6 +3519,26 @@ FMonthResult FCampaignSession::ReadMonth(const TSharedPtr<FJsonObject>& Object, 
 			}
 		}
 	}
+	// ---- (release 2, tc.UI.MomentBanner) The declarations of war and the events, each with whose it is and its own title:
+	// the rules have always sent them ("headlines"), and the big moments' banner is told from them.
+	const TArray<TSharedPtr<FJsonValue>>* Every = nullptr;
+	if (Object->TryGetArrayField(TEXT("headlines"), Every))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Every)
+		{
+			const TSharedPtr<FJsonObject> Entry = Value->AsObject();
+			FString Kind;
+			if (!Entry.IsValid() || !Entry->TryGetStringField(TEXT("kind"), Kind) || (Kind != TEXT("war") && Kind != TEXT("event")))
+			{
+				continue;
+			}
+			FNewsCard& Line = (Kind == TEXT("war") ? Out.Wars : Out.Events).AddDefaulted_GetRef();
+			Entry->TryGetStringField(TEXT("nat"), Line.Tag);
+			Entry->TryGetStringField(TEXT("head"), Line.Title);
+			Entry->TryGetStringField(TEXT("text"), Line.Text);
+		}
+	}
+	// ---- (end release 2)
 	Object->TryGetStringField(TEXT("fallen"), Out.Fallen);
 	// (Release 2; Brian, 24 November 2026 18:30Z) The units handed over to him as his month opened.
 	const TArray<TSharedPtr<FJsonValue>>* ReadyList = nullptr;
@@ -3931,6 +4227,7 @@ FProvinceInfo FCampaignSession::Province(int32 RegionId)
 	int32 Industry = 0, Works = 0;
 	bool bHarbour = false;
 	Object->TryGetNumberField(TEXT("industry"), Industry);
+	Info.Industry = Object->HasField(TEXT("industry")) ? Industry : -1; // (release 2, tc.UI.CardWhy: what a locked card on the TROOPS board measures against)
 	Object->TryGetNumberField(TEXT("works"), Works);
 	Object->TryGetBoolField(TEXT("harbour"), bHarbour);
 	TArray<FString> Holdings;
@@ -4215,6 +4512,11 @@ TArray<FTownInfo> FCampaignSession::Towns()
 		Entry->TryGetStringField(TEXT("size"), Town.Size);
 		Entry->TryGetNumberField(TEXT("worth"), Town.Worth);
 		Entry->TryGetNumberField(TEXT("rank"), Town.Rank);
+		// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+		// (the rules' TownView has them already: towns.ts 'factories' and 'vp'; nothing else reads them)
+		Entry->TryGetNumberField(TEXT("factories"), Town.Factories);
+		Entry->TryGetNumberField(TEXT("vp"), Town.VictoryPoints);
+		// ---- (end release 2)
 	}
 	return Out;
 }
@@ -4329,6 +4631,8 @@ FArsenal FCampaignSession::Arsenal(int32 RegionId)
 			Entry->TryGetNumberField(TEXT("upkeep"), Offer.Upkeep);
 			Entry->TryGetNumberField(TEXT("months"), Offer.Months);
 			Entry->TryGetBoolField(TEXT("poor"), Offer.bPoor);
+			Entry->TryGetNumberField(TEXT("at"), Offer.At); // (release 2, tc.UI.CardWhy: where it would form; -1 nowhere)
+			Entry->TryGetStringField(TEXT("where"), Offer.Where);
 		}
 	}
 	const TArray<TSharedPtr<FJsonValue>>* Orders = nullptr;

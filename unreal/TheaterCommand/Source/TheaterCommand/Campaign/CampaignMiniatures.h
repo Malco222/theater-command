@@ -2,6 +2,8 @@
 
 #include "CoreMinimal.h"
 
+namespace ShipPaintCore { struct Options; }
+
 /**
  * Small models for the army pieces, made in code: a rifleman, a tank, a field
  * gun, a lorry, a horseman, a mountain soldier by his rock, a bunker.
@@ -152,6 +154,9 @@ struct FMiniatureMesh
 	 * flyMarkFit, Battle/AirLooks.h): each of an aircraft's flat national marks is laid onto the curve of its skin
 	 * (AirLooks::Drape), and the model so painted is kept apart. Otherwise the marks are flat discs, as before. */
 	static bool bMarkFit;
+	/** Set by the air battle while it builds the new B-17 for a group whose division painted its letter on a white triangle
+	 * (AirHullOwn::OnTriangle): her file's mark USA-GROUP is laid as one, and the model so painted is kept apart. */
+	static bool bGroupTriangle;
 	/** Set by the air battle while it builds its aircraft with the Battle rules card's "Planes shaded in their corners" on
 	 * (row flyPlaneShade; Brian, 15 December 2026: "use blender or whatever you need to help improving the graphics to make
 	 * it look even more realistic"): each point of an aircraft is painted in its colour times its file's `shade`, 0 to 1,
@@ -160,6 +165,11 @@ struct FMiniatureMesh
 	 * for a file with no shade, every aircraft is painted as before, to the byte, as every aircraft on the map is. */
 	static bool bPlaneShade;
 	static float PlaneShadeBy;
+	/** Set by the sea battle's stage while it lays a ship (AAirStage::LayShip through its HullModel, from the sea battle's own
+	 * switches; the ship detail plan's round 1): how a battle model's ship is painted point by point (Battle/ShipPaintCore:
+	 * the file's shade, the rust ramp). As made, today's paint: the campaign map, Pearl Harbor, Midway and the air battles
+	 * never set it, and a model painted under it is kept apart from today's (its cache key says so). */
+	static ShipPaintCore::Options ShipPaint;
 	/** Set by the air battle while it builds its aircraft with the Battle rules card's "Aircraft that look flown" on (row
 	 * flyPlaneGrit; Brian, 23 December 2026: "remember i want it to be gritty and dark not pristine unless they are
 	 * hit"): each point of an aircraft is painted with what a season's flying leaves on it (Battle/AirGrit.h: her file's
@@ -361,6 +371,14 @@ struct FMiniatureMesh
 	 */
 	static FLinearColor UniformColour(const FString& Tag);
 	static FLinearColor VehicleColour(const FString& Tag);
+	/**
+	 * (Release 2, tc.UI.BattlePortraits: Campaign/CampaignBattlePortraits.cpp) A nation's rifleman as the figures dress
+	 * him (CampaignSoldiers.cpp's kit, the art director's table): the head he wears, "pot", "stahl", "brodie", "soviet",
+	 * "adrian", "round", "eastern", "cap", "dome", "peaked", "sun" or "fieldcap"; and, into OutPaints where given, the
+	 * seven colours of his tunic, trousers, boots, lower legs, straps, helmet and pack, in that order (the soldier files'
+	 * first seven paints). Nothing is built.
+	 */
+	static FString FigureKit(const FString& Tag, TArray<FLinearColor>* OutPaints = nullptr);
 
 	// ---- The bare makings, for the files that build models.
 	int32 Add(const FVector& Position, const FVector& Normal, const FColor& Colour);

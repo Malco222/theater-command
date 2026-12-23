@@ -1,0 +1,779 @@
+#include "Battle/LandCloth.h"
+
+#include "Battle/LandMen.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/SceneComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "GameFramework/Actor.h"
+#include "HAL/PlatformTime.h"
+#include "Materials/MaterialInstance.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "MeshDescription.h"
+#include "StaticMeshAttributes.h"
+#include "TextureResource.h"
+#include "TheaterCommand.h"
+#include "UObject/UObjectGlobals.h"
+
+namespace
+{
+	constexpr int32 Sizes = LandMen::Cloth::Levels;
+	constexpr int32 Farthest = Sizes - 1;
+	constexpr int32 LineFloats = LandClothPack::Wide * 4;
+
+	UTexture2D* PictureOf(const std::string& Name, const TCHAR* Kind)
+	{
+		const FString Asset = FString(UTF8_TO_TCHAR(Name.c_str())) + Kind;
+		return LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/Campaign/Textures/Men/%s.%s"), *Asset, *Asset), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+
+	/** A mesh of the men's to be: points (metres, his own axes), their facings, colours (sRGB, alpha as the ink reads it),
+	 * up to four texture coordinates a point and the triangles. */
+	struct FShape
+	{
+		int32 Points = 0;
+		const float* At = nullptr;
+		const float* Facing = nullptr;
+		const std::vector<uint32_t>* Triangles = nullptr;
+		TArray<FColor> Colours;
+		TArray<FVector2f> Uv[4];
+		int32 Uvs = 1;
+		/** (the picture's place on a 2048 sheet and a nearer man's facing: kept whole, not in halfs) */
+		bool bFine = false;
+	};
+
+	UStaticMesh* MeshOf(UObject* Owner, const FShape& S, UMaterialInterface* Ink, double U)
+	{
+		if (!Owner || !Ink || S.Points <= 0 || !S.At || !S.Facing || !S.Triangles || S.Triangles->empty() || S.Colours.Num() != S.Points)
+		{
+			return nullptr;
+		}
+		FMeshDescription D;
+		FStaticMeshAttributes Attributes(D);
+		Attributes.Register();
+		auto Positions = Attributes.GetVertexPositions();
+		auto Normals = Attributes.GetVertexInstanceNormals();
+		auto Tangents = Attributes.GetVertexInstanceTangents();
+		auto Signs = Attributes.GetVertexInstanceBinormalSigns();
+		auto Colours = Attributes.GetVertexInstanceColors();
+		auto Uvs = Attributes.GetVertexInstanceUVs();
+		Uvs.SetNumChannels(S.Uvs);
+		const FPolygonGroupID Group = D.CreatePolygonGroup();
+		Attributes.GetPolygonGroupMaterialSlotNames()[Group] = TEXT("Ink");
+		D.ReserveNewVertices(S.Points);
+		D.ReserveNewVertexInstances(S.Points);
+		D.ReserveNewTriangles(static_cast<int32>(S.Triangles->size() / 3));
+		TArray<FVertexInstanceID> Corners;
+		Corners.SetNum(S.Points);
+		for (int32 I = 0; I < S.Points; ++I)
+		{
+			const float* P = S.At + static_cast<size_t>(I) * 3;
+			const float* F = S.Facing + static_cast<size_t>(I) * 3;
+			const FVertexID Vertex = D.CreateVertex();
+			Positions[Vertex] = FVector3f(static_cast<float>(P[0] * U), static_cast<float>(P[1] * U), static_cast<float>(P[2] * U));
+			const FVertexInstanceID Corner = D.CreateVertexInstance(Vertex);
+			const FVector3f Normal = FVector3f(F[0], F[1], F[2]).GetSafeNormal(1e-6f, FVector3f::UpVector);
+			Normals[Corner] = Normal;
+			// (the relief is laid by the ink from the picture's own lie: any tangent across the facing will do)
+			const FVector3f Across = FMath::Abs(Normal.Z) < 0.9f ? FVector3f::UpVector : FVector3f::ForwardVector;
+			Tangents[Corner] = FVector3f::CrossProduct(Across, Normal).GetSafeNormal(1e-6f, FVector3f::ForwardVector);
+			Signs[Corner] = 1.0f;
+			Colours[Corner] = FVector4f(FLinearColor(S.Colours[I]));
+			for (int32 C = 0; C < S.Uvs; ++C)
+			{
+				Uvs.Set(Corner, C, S.Uv[C].IsValidIndex(I) ? S.Uv[C][I] : FVector2f::ZeroVector);
+			}
+			Corners[I] = Corner;
+		}
+		int32 Laid = 0;
+		for (size_t K = 0; K + 2 < S.Triangles->size(); K += 3)
+		{
+			const uint32_t A = (*S.Triangles)[K], B = (*S.Triangles)[K + 1], C = (*S.Triangles)[K + 2];
+			const uint32_t Count = static_cast<uint32_t>(S.Points);
+			if (A >= Count || B >= Count || C >= Count)
+			{
+				return nullptr;
+			}
+			if (A == B || B == C || A == C)
+			{
+				continue;
+			}
+			const FVertexInstanceID Three[3] = { Corners[static_cast<int32>(A)], Corners[static_cast<int32>(B)], Corners[static_cast<int32>(C)] };
+			D.CreateTriangle(Group, TArrayView<const FVertexInstanceID>(Three, 3));
+			++Laid;
+		}
+		if (Laid == 0)
+		{
+			return nullptr;
+		}
+		UStaticMesh* Made = NewObject<UStaticMesh>(Owner, MakeUniqueObjectName(Owner, UStaticMesh::StaticClass(), FName(TEXT("LandClothMesh"))));
+		Made->GetStaticMaterials().Add(FStaticMaterial(Ink, TEXT("Ink")));
+		TArray<const FMeshDescription*> Levels;
+		Levels.Add(&D);
+		TArray<UStaticMesh::FBuildMeshDescriptionsLODParams> Fine;
+		UStaticMesh::FBuildMeshDescriptionsLODParams& First = Fine.AddDefaulted_GetRef();
+		First.bUseFullPrecisionUVs = S.bFine;
+		First.bUseHighPrecisionTangentBasis = S.bFine;
+		UStaticMesh::FBuildMeshDescriptionsParams Params;
+		Params.bMarkPackageDirty = false;
+		Params.bBuildSimpleCollision = false;
+		Params.bCommitMeshDescription = false;
+		Params.bFastBuild = true;
+		Params.PerLODOverrides = Fine;
+		Made->BuildFromMeshDescriptions(Levels, Params);
+		return Made;
+	}
+
+	/** A dressed level as a mesh, in the set's army's colours. */
+	UStaticMesh* ClothMesh(UObject* Owner, const LandMen::Crowd& Men, int32 Set, const LandMen::ClothLevel& From, bool bFar, UMaterialInterface* Ink, double U)
+	{
+		const size_t Count = static_cast<size_t>(FMath::Max(0, From.Points));
+		if (Count == 0 || From.At.size() != Count * 3 || From.Facing.size() != Count * 3)
+		{
+			return nullptr;
+		}
+		FShape S;
+		S.Points = From.Points;
+		S.At = From.At.data();
+		S.Facing = From.Facing.data();
+		S.Triangles = &From.Triangles;
+		S.Uvs = bFar ? 4 : 3;
+		S.bFine = !bFar;
+		S.Colours.SetNumUninitialized(From.Points);
+		for (int32 C = 0; C < S.Uvs; ++C)
+		{
+			S.Uv[C].SetNumUninitialized(From.Points);
+		}
+		TMap<int32, uint32> Paints;
+		for (int32 I = 0; I < From.Points; ++I)
+		{
+			const size_t K = static_cast<size_t>(I);
+			const int32 Paint = From.Paint[K];
+			uint32* Known = Paints.Find(Paint);
+			const uint32 Rgb = Known ? *Known : Paints.Add(Paint, Men.ClothPaint(Set, Paint));
+			const auto Toned = [&From, K](uint32 Channel, size_t Which)
+			{
+				const float By = From.Tint.empty() ? 1.0f : From.Tint[K * 3 + Which];
+				return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(static_cast<float>(Channel & 0xFFu) * By), 0, 255));
+			};
+			// (his cloth's tone goes on kind 1, his face's on 2: the ink reads the alpha, a half and whole)
+			const uint8 Kind = From.Kind[K] == 1 ? 128 : From.Kind[K] == 2 ? 255 : 0;
+			S.Colours[I] = FColor(Toned(Rgb >> 16, 0), Toned(Rgb >> 8, 1), Toned(Rgb, 2), Kind);
+			const float* Mul = From.Mul.empty() ? nullptr : &From.Mul[K * 4];
+			S.Uv[0][I] = bFar ? (Mul ? FVector2f(Mul[0], Mul[1]) : FVector2f(0.5f, 0.0f)) : From.Uv.empty() ? FVector2f::ZeroVector : FVector2f(From.Uv[K * 2], From.Uv[K * 2 + 1]);
+			S.Uv[1][I] = FVector2f(static_cast<float>(From.Part[K]), static_cast<float>(From.Part2[K]));
+			S.Uv[2][I] = FVector2f(From.W2[K], static_cast<float>(From.Kit[K]));
+			if (bFar)
+			{
+				S.Uv[3][I] = Mul ? FVector2f(Mul[2], Mul[3]) : FVector2f(0.0f, 0.9f);
+			}
+		}
+		UStaticMesh* Mesh = MeshOf(Owner, S, Ink, U);
+		if (Mesh)
+		{
+			// (the card culls an instance by the mesh's bounds, which are his at rest: grown to hold him lying and reaching)
+			const FVector Over(U * 1.8, U * 1.8, U * 0.8);
+			Mesh->SetPositiveBoundsExtension(Over);
+			Mesh->SetNegativeBoundsExtension(Over);
+			Mesh->CalculateExtendedBounds();
+		}
+		return Mesh;
+	}
+}
+
+FLandCloth::FLandCloth(AActor* InOwner, USceneComponent* InParent, UMaterialInterface* InNear, UMaterialInterface* InFar, UMaterialInterface* InInk,
+	double InUnitsPerMetre, TArray<TObjectPtr<UObject>>& InKeep)
+	: Owner(InOwner)
+	, Parent(InParent)
+	, NearInk(InNear)
+	, FarInk(InFar)
+	, Ink(InInk)
+	, U(InUnitsPerMetre)
+	, Keep(&InKeep)
+{
+	OneAt.SetNum(1);
+	OneBefore.SetNum(1);
+}
+
+bool FLandCloth::HasPictures(const LandMen::Cloth& File)
+{
+	for (const std::string& Name : File.Picture)
+	{
+		if (!Name.empty() && (!PictureOf(Name, TEXT("_N")) || !PictureOf(Name, TEXT("_M"))))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void FLandCloth::SetWeather(const FLinearColor& InSoil, float InRain, float InSnow)
+{
+	Soil = InSoil;
+	Rain = InRain;
+	Snow = InSnow;
+	for (const TPair<FString, TWeakObjectPtr<UMaterialInstanceDynamic>>& Each : Inks)
+	{
+		if (UMaterialInstanceDynamic* One = Each.Value.Get())
+		{
+			One->SetVectorParameterValue(TEXT("Soil"), Soil);
+			One->SetScalarParameterValue(TEXT("Rain"), Rain);
+			One->SetScalarParameterValue(TEXT("Snow"), Snow);
+		}
+	}
+}
+
+UMaterialInstanceDynamic* FLandCloth::InkFor(const LandMen::Cloth& File, int32 Level)
+{
+	const std::string& Name = File.Picture[Level];
+	const FString Id(UTF8_TO_TCHAR(Name.c_str()));
+	if (const TWeakObjectPtr<UMaterialInstanceDynamic>* Known = Inks.Find(Id))
+	{
+		return Known->Get();
+	}
+	UMaterialInterface* From = Name.empty() ? FarInk.Get() : NearInk.Get();
+	UMaterialInstanceDynamic* Made = From && Owner.IsValid() ? UMaterialInstanceDynamic::Create(From, Owner.Get()) : nullptr;
+	if (!Made)
+	{
+		return nullptr;
+	}
+	if (UMaterialInstance* Men = Cast<UMaterialInstance>(Ink.Get()))
+	{
+		Made->CopyParameterOverrides(Men);
+	}
+	if (!Name.empty())
+	{
+		UTexture2D* Relief = PictureOf(Name, TEXT("_N"));
+		UTexture2D* Wear = PictureOf(Name, TEXT("_M"));
+		if (!Relief || !Wear)
+		{
+			return nullptr;
+		}
+		Made->SetTextureParameterValue(TEXT("ClothRelief"), Relief);
+		Made->SetTextureParameterValue(TEXT("ClothWear"), Wear);
+	}
+	Made->SetTextureParameterValue(TEXT("Bones"), Bones.Get());
+	Made->SetScalarParameterValue(TEXT("UnitsPerMetre"), static_cast<float>(U));
+	Made->SetVectorParameterValue(TEXT("Soil"), Soil);
+	Made->SetScalarParameterValue(TEXT("Rain"), Rain);
+	Made->SetScalarParameterValue(TEXT("Snow"), Snow);
+	Keep->Add(Made);
+	Inks.Add(Id, Made);
+	return Made;
+}
+
+void FLandCloth::MakeBones(int32 Men)
+{
+	const int32 Wanted = LandClothPack::LinesFor(Men);
+	if (Bones.IsValid() && Lines >= Wanted)
+	{
+		return;
+	}
+	Lines = FMath::Max3(Wanted, Lines * 2, 960);
+	Cells.resize(static_cast<size_t>(Lines) * LineFloats, 0.0f);
+	Marked.assign(static_cast<size_t>(Lines), 0);
+	UTexture2D* Picture = UTexture2D::CreateTransient(LandClothPack::Wide, Lines, PF_A32B32G32R32F);
+	if (!Picture || !Picture->GetPlatformData() || Picture->GetPlatformData()->Mips.Num() == 0)
+	{
+		Bones.Reset();
+		return;
+	}
+	Picture->CompressionSettings = TC_HDR_F32;
+	Picture->SRGB = false;
+	Picture->Filter = TF_Nearest;
+	Picture->AddressX = TA_Clamp;
+	Picture->AddressY = TA_Clamp;
+	Picture->NeverStream = true;
+	{
+		FTexture2DMipMap& Mip = Picture->GetPlatformData()->Mips[0];
+		const int64 Bytes = static_cast<int64>(Cells.size()) * static_cast<int64>(sizeof(float));
+		Mip.BulkData.Lock(LOCK_READ_WRITE);
+		void* To = Mip.BulkData.Realloc(Bytes);
+		FMemory::Memcpy(To, Cells.data(), Bytes);
+		Mip.BulkData.Unlock();
+	}
+	Picture->UpdateResource();
+	Keep->Add(Picture);
+	Bones = Picture;
+	for (const TPair<FString, TWeakObjectPtr<UMaterialInstanceDynamic>>& Each : Inks)
+	{
+		if (UMaterialInstanceDynamic* One = Each.Value.Get())
+		{
+			One->SetTextureParameterValue(TEXT("Bones"), Picture);
+		}
+	}
+}
+
+bool FLandCloth::Grow(const LandMen::Crowd& Men, bool bAgain)
+{
+	if (!NearInk.IsValid() || !FarInk.IsValid() || !Ink.IsValid() || !Owner.IsValid() || !Keep)
+	{
+		return false;
+	}
+	const double Began = FPlatformTime::Seconds();
+	if (bAgain)
+	{
+		OutAll();
+		GrownTo = 0;
+	}
+	Drawn.SetNum(FMath::Max(0, Men.Count()));
+	MakeBones(Men.Count());
+	if (!Bones.IsValid())
+	{
+		return false;
+	}
+	const int32 PartsBefore = Parts.Num();
+	for (; SetsMade < Men.ClothSets(); ++SetsMade)
+	{
+		if (!MakeSet(Men, SetsMade))
+		{
+			SetsLost.Add(SetsMade);
+			UE_LOG(LogTheater, Warning, TEXT("Land battle: the dressed men's set %d could not be made: its men are drawn as before"), SetsMade);
+		}
+	}
+	for (int32 Man = FMath::Clamp(GrownTo, 0, Men.Count()); Man < Men.Count(); ++Man)
+	{
+		const int32 Finish = Men.Dressed(Man) ? Men.ClothOf(Man).Finish : -1;
+		if (Finish >= 0)
+		{
+			MakeHat(Men, Men.ClothSet(Man), Finish);
+		}
+	}
+	GrownTo = Men.Count();
+	if (Parts.Num() > PartsBefore)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Land battle: the men dressed in cloth: %d sets, %d parts made now, %d in all, bones for %d men; %.0f ms"),
+			Men.ClothSets(), Parts.Num() - PartsBefore, Parts.Num(), Lines, (FPlatformTime::Seconds() - Began) * 1000.0);
+	}
+	return SetsLost.Num() == 0;
+}
+
+bool FLandCloth::MakeSet(const LandMen::Crowd& Men, int32 Set)
+{
+	const LandMen::Soldier* File = Men.ClothSetFile(Set);
+	const LandMen::Cloth* Cloth = File ? File->Dressed.get() : nullptr;
+	if (!Cloth)
+	{
+		return false;
+	}
+	for (int32 Level = 0; Level < Sizes; ++Level)
+	{
+		const bool bFar = Level == Farthest;
+		UMaterialInstanceDynamic* PartInk = InkFor(*Cloth, Level);
+		UStaticMesh* Mesh = PartInk ? ClothMesh(Owner.Get(), Men, Set, Cloth->Body[Level], bFar, PartInk, U) : nullptr;
+		if (!Mesh)
+		{
+			return false;
+		}
+		Keep->Add(Mesh);
+		PartOf.Add(PartId(Set, Body, 0, Level, true), AddPart(Mesh, PartInk, true, true));
+		if (bFar)
+		{
+			PartOf.Add(PartId(Set, Body, 0, Level, false), AddPart(Mesh, PartInk, false, true));
+		}
+		for (size_t Face = 0; Face < Cloth->Heads[Level].size(); ++Face)
+		{
+			UStaticMesh* HeadMesh = ClothMesh(Owner.Get(), Men, Set, Cloth->Heads[Level][Face], bFar, PartInk, U);
+			if (!HeadMesh)
+			{
+				return false;
+			}
+			Keep->Add(HeadMesh);
+			PartOf.Add(PartId(Set, Head, static_cast<int32>(Face), Level, true), AddPart(HeadMesh, PartInk, true, true));
+		}
+	}
+	return true;
+}
+
+bool FLandCloth::MakeHat(const LandMen::Crowd& Men, int32 Set, int32 Finish)
+{
+	bool bTried = false;
+	HatsTried.Add(PartId(Set, Hat, Finish, 0, true), &bTried);
+	if (bTried)
+	{
+		return true;
+	}
+	bool bAll = true;
+	for (int32 Level = 0; Level < Sizes; ++Level)
+	{
+		const LandMen::Lod L = Level < 2 ? LandMen::Near : Level < Farthest ? LandMen::Mid : LandMen::Far;
+		std::vector<float> At, Facing;
+		LandMen::Look Paint;
+		if (!Men.HatMesh(Set, Finish, L, At, Facing, Paint) || Paint.Points <= 0 || At.size() != static_cast<size_t>(Paint.Points) * 3 || Facing.size() != At.size())
+		{
+			bAll = false;
+			continue;
+		}
+		FShape S;
+		S.Points = Paint.Points;
+		S.At = At.data();
+		S.Facing = Facing.data();
+		S.Triangles = &Paint.Triangles;
+		S.Colours.SetNumUninitialized(S.Points);
+		FVector Middle = FVector::ZeroVector;
+		for (int32 I = 0; I < S.Points; ++I)
+		{
+			const size_t K = static_cast<size_t>(I) * 3;
+			S.Colours[I] = K + 2 < Paint.Rgb.size() ? FColor(Paint.Rgb[K], Paint.Rgb[K + 1], Paint.Rgb[K + 2], Paint.Alpha(static_cast<size_t>(I))) : FColor(90, 90, 80, 255);
+			Middle += FVector(At[K], At[K + 1], At[K + 2]);
+		}
+		UStaticMesh* Mesh = MeshOf(Owner.Get(), S, Ink.Get(), U);
+		if (!Mesh)
+		{
+			bAll = false;
+			continue;
+		}
+		Keep->Add(Mesh);
+		for (const bool bShade : { true, false })
+		{
+			if (!bShade && Level != Farthest)
+			{
+				continue;
+			}
+			const int32 Part = AddPart(Mesh, Ink.Get(), bShade, false);
+			if (Part >= 0)
+			{
+				Parts[Part].Middle = Middle / static_cast<double>(S.Points);
+			}
+			PartOf.Add(PartId(Set, Hat, Finish, Level, bShade), Part);
+		}
+	}
+	return bAll;
+}
+
+int32 FLandCloth::AddPart(UStaticMesh* Mesh, UMaterialInterface* PartInk, bool bShade, bool bOwn)
+{
+	AActor* Scene = Owner.Get();
+	if (!Mesh || !PartInk || !Scene)
+	{
+		return -1;
+	}
+	UInstancedStaticMeshComponent* Copies = NewObject<UInstancedStaticMeshComponent>(Scene,
+		MakeUniqueObjectName(Scene, UInstancedStaticMeshComponent::StaticClass(), FName(TEXT("LandCloth"))));
+	if (USceneComponent* On = Parent.Get())
+	{
+		Copies->SetupAttachment(On);
+	}
+	Copies->SetStaticMesh(Mesh);
+	Copies->SetMaterial(0, PartInk);
+	Copies->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Copies->SetCanEverAffectNavigation(false);
+	Copies->SetCastShadow(bShade);
+	if (bOwn)
+	{
+		Copies->SetNumCustomDataFloats(LandClothPack::Numbers);
+	}
+	// (as FLandVat's: swap-removal, each instance's place a frame before kept, hidden until a man is placed in it)
+	Copies->SetRemoveSwap();
+	Copies->SetMobility(EComponentMobility::Movable);
+	Copies->SetHasPerInstancePrevTransforms(true);
+	Copies->SetVisibility(false);
+	Copies->RegisterComponent();
+	Keep->Add(Copies);
+	FPart& Part = Parts.AddDefaulted_GetRef();
+	Part.Copies = Copies;
+	Part.bOwn = bOwn;
+	return Parts.Num() - 1;
+}
+
+bool FLandCloth::Place(const LandMen::Crowd& Men, int32 Man, const FTransform& At, double Pixels, bool bShade)
+{
+	const int32 Set = Men.ClothSet(Man);
+	if (!Drawn.IsValidIndex(Man) || Set < 0 || Set >= SetsMade || SetsLost.Contains(Set) || !Bones.IsValid())
+	{
+		return false;
+	}
+	const LandMen::Soldier* File = Men.ClothSetFile(Set);
+	const LandMen::Cloth* Cloth = File ? File->Dressed.get() : nullptr;
+	const LandMen::Xform* Model = Men.ModelOf(Man);
+	const int32 Line = LandClothPack::LineOf(Man);
+	if (!Cloth || !Model || Line >= Lines)
+	{
+		return false;
+	}
+	FMan& M = Drawn[Man];
+	const int32 Level = LandClothPack::LevelOf(Pixels, M.Level);
+	const bool bDark = Level < Farthest || bShade;
+	const int32* Part = PartOf.Find(PartId(Set, Body, 0, Level, bDark));
+	if (!Part || *Part < 0)
+	{
+		return false;
+	}
+	M.Level = Level;
+	++ToldAt[Level];
+	// His bones: posed again, or gone on toward the pose he has (LandClothPack::Step). One out of sight a while begins anew.
+	if (M.Seen != Frame && M.Seen + 1 != Frame)
+	{
+		M.Gone.bLive = false;
+	}
+	M.Seen = Frame;
+	float* Texels = Cells.data() + static_cast<size_t>(Line) * LineFloats;
+	const int32 BoneCount = static_cast<int32>(File->Bones.size());
+	if (LandClothPack::Step(M.Gone, Model, BoneCount, Men.PoseNo(Man), Men.HeldFor(Man), Texels))
+	{
+		Marked[static_cast<size_t>(Line)] = 1;
+	}
+	const LandMen::Crowd::ClothMan& Who = Men.ClothOf(Man);
+	const float Now[LandClothPack::Numbers] = { static_cast<float>(Line * 2 + M.Gone.Half), M.Gone.W, M.Gone.Before, static_cast<float>(Who.Kit),
+		Who.Bleach, Who.Dirt, LandClothPack::PackTone(Who.Tone), LandClothPack::PackTone(Who.Skin) };
+	const bool bNumbers = FMemory::Memcmp(M.Data, Now, sizeof(Now)) != 0;
+	FMemory::Memcpy(M.Data, Now, sizeof(Now));
+	Put(Man, Body, *Part, At, bNumbers);
+	const int32 Faces = static_cast<int32>(Cloth->Heads[Level].size());
+	const int32* Face = Faces > 0 ? PartOf.Find(PartId(Set, Head, FMath::Clamp(Who.Face, 0, Faces - 1), Level, true)) : nullptr;
+	if (Face && *Face >= 0)
+	{
+		Put(Man, Head, *Face, At, bNumbers);
+	}
+	else
+	{
+		Drop(Man, Head);
+	}
+	const int32* Worn = Who.Finish >= 0 && Cloth->Head >= 0 && Cloth->Head < BoneCount ? PartOf.Find(PartId(Set, Hat, Who.Finish, Level, bDark)) : nullptr;
+	if (Worn && *Worn >= 0)
+	{
+		// (a helmet is stiff: his head's turn as he is shown now, his build as one size, its middle where his head carries it)
+		const LandMen::Xform X = LandClothPack::Shown(M.Gone, Texels, Cloth->Head);
+		const FVector Mid = Parts[*Worn].Middle;
+		const FVector Size(FMath::Max(0.1f, Who.Size[0]), FMath::Max(0.1f, Who.Size[1]), FMath::Max(0.1f, Who.Size[2]));
+		const auto Column = [&X, &Size](int32 C) { return FVector(X.R[C] / Size.X, X.R[3 + C] / Size.Y, X.R[6 + C] / Size.Z); };
+		FTransform On(FMatrix(Column(0), Column(1), Column(2), FVector::ZeroVector));
+		const double One = (Size.X + Size.Y + Size.Z) / 3.0;
+		On.SetScale3D(FVector(One));
+		const FVector Carried(X.R[0] * Mid.X + X.R[1] * Mid.Y + X.R[2] * Mid.Z + X.T[0], X.R[3] * Mid.X + X.R[4] * Mid.Y + X.R[5] * Mid.Z + X.T[1],
+			X.R[6] * Mid.X + X.R[7] * Mid.Y + X.R[8] * Mid.Z + X.T[2]);
+		On.SetLocation((Carried - On.TransformVector(Mid)) * U);
+		Put(Man, Hat, *Worn, On * At, false);
+	}
+	else
+	{
+		Drop(Man, Hat);
+	}
+	return true;
+}
+
+void FLandCloth::Put(int32 Man, int32 Piece, int32 Wanted, const FTransform& At, bool bNumbers)
+{
+	FMan& M = Drawn[Man];
+	FPlace& Here = M.On[Piece];
+	FPart& P = Parts[Wanted];
+	UInstancedStaticMeshComponent* Copies = P.Copies.Get();
+	if (!Copies)
+	{
+		Drop(Man, Piece);
+		return;
+	}
+	const TArrayView<const float> Own(M.Data, LandClothPack::Numbers);
+	if (Here.Part != Wanted || Here.Slot < 0)
+	{
+		// (a new part: his old place given back, the one after this part's last man taken, with no move)
+		Drop(Man, Piece);
+		Here.Slot = P.Holder.Add(Man * Pieces + Piece);
+		if (Here.Slot < Copies->GetInstanceCount())
+		{
+			SetPlace(Copies, Here.Slot, At, At);
+		}
+		else
+		{
+			const int32 Added = Copies->AddInstance(At, false);
+			ensureMsgf(Added == Here.Slot, TEXT("LandCloth: a part's instance %d added for its place %d"), Added, Here.Slot);
+		}
+		if (P.bOwn)
+		{
+			Copies->SetCustomData(Here.Slot, Own, false);
+		}
+		Here.Part = Wanted;
+		Here.At = Here.Before = At;
+		Here.Moved = 0;
+		P.bDirty = true;
+		return;
+	}
+	if (!Here.At.Equals(At, 1e-3))
+	{
+		SetPlace(Copies, Here.Slot, At, Here.At);
+		Here.Before = Here.At;
+		Here.At = At;
+		if (Here.Moved != Frame)
+		{
+			Here.Moved = Frame;
+			MovingNow.Add(Man * Pieces + Piece);
+		}
+		P.bDirty = true;
+	}
+	if (P.bOwn && bNumbers)
+	{
+		Copies->SetCustomData(Here.Slot, Own, false);
+		P.bDirty = true;
+	}
+}
+
+void FLandCloth::Drop(int32 Man, int32 Piece)
+{
+	FPlace& Here = Drawn[Man].On[Piece];
+	if (Parts.IsValidIndex(Here.Part) && Here.Slot >= 0)
+	{
+		// (kept packed: the part's last man moved into his place, with his own move; Send removes the places past the last)
+		FPart& P = Parts[Here.Part];
+		const int32 LastSlot = P.Holder.Num() - 1;
+		if (Here.Slot < LastSlot)
+		{
+			const int32 Moved = P.Holder[LastSlot];
+			FMan& Other = Drawn[Moved / Pieces];
+			FPlace& There = Other.On[Moved % Pieces];
+			if (UInstancedStaticMeshComponent* Copies = P.Copies.Get())
+			{
+				SetPlace(Copies, Here.Slot, There.At, There.Before);
+				if (P.bOwn)
+				{
+					Copies->SetCustomData(Here.Slot, TArrayView<const float>(Other.Data, LandClothPack::Numbers), false);
+				}
+			}
+			P.Holder[Here.Slot] = Moved;
+			There.Slot = Here.Slot;
+		}
+		if (LastSlot >= 0)
+		{
+			P.Holder.Pop(EAllowShrinking::No);
+		}
+		P.bDirty = true;
+	}
+	Here.Part = Here.Slot = -1;
+	Here.Moved = 0;
+}
+
+void FLandCloth::SetPlace(UInstancedStaticMeshComponent* Copies, int32 Slot, const FTransform& At, const FTransform& Before)
+{
+	OneAt[0] = At;
+	OneBefore[0] = Before;
+	Copies->BatchUpdateInstancesTransforms(Slot, OneAt, OneBefore, false, false, false);
+}
+
+void FLandCloth::Out(int32 Man)
+{
+	if (!Drawn.IsValidIndex(Man))
+	{
+		return;
+	}
+	for (int32 Piece = 0; Piece < Pieces; ++Piece)
+	{
+		Drop(Man, Piece);
+	}
+	Drawn[Man].Level = -1;
+	Drawn[Man].Gone.bLive = false;
+}
+
+void FLandCloth::OutAll()
+{
+	for (int32 Man = 0; Man < Drawn.Num(); ++Man)
+	{
+		Out(Man);
+	}
+}
+
+void FLandCloth::SendBones()
+{
+	UTexture2D* Picture = Bones.Get();
+	LandClothPack::Runs(Marked, ToSend);
+	if (!Picture || ToSend.empty())
+	{
+		return;
+	}
+	int32 Rows = 0;
+	for (const std::pair<int, int>& Run : ToSend)
+	{
+		Rows += Run.second;
+	}
+	// (a copy for the drawing thread, the runs one under another, freed when they are on the card)
+	const int32 Count = static_cast<int32>(ToSend.size());
+	const size_t Each = static_cast<size_t>(LineFloats);
+	float* Copy = static_cast<float*>(FMemory::Malloc(static_cast<size_t>(Rows) * Each * sizeof(float)));
+	FUpdateTextureRegion2D* Regions = new FUpdateTextureRegion2D[Count];
+	int32 Row = 0;
+	for (int32 K = 0; K < Count; ++K)
+	{
+		const std::pair<int, int>& Run = ToSend[static_cast<size_t>(K)];
+		FMemory::Memcpy(Copy + static_cast<size_t>(Row) * Each, Cells.data() + static_cast<size_t>(Run.first) * Each, static_cast<size_t>(Run.second) * Each * sizeof(float));
+		Regions[K] = FUpdateTextureRegion2D(0, static_cast<uint32>(Run.first), 0, Row, LandClothPack::Wide, static_cast<uint32>(Run.second));
+		Row += Run.second;
+	}
+	Picture->UpdateTextureRegions(0, static_cast<uint32>(Count), Regions, static_cast<uint32>(Each * sizeof(float)), 4 * sizeof(float), reinterpret_cast<uint8*>(Copy),
+		[](uint8* Data, const FUpdateTextureRegion2D* Sent)
+		{
+			FMemory::Free(Data);
+			delete[] Sent;
+		});
+	ToldLines += Rows;
+	ToldRuns += Count;
+}
+
+void FLandCloth::Send()
+{
+	// (one sent moving the frame before and not this one: stopped. His place a frame before is made his place now, once, or
+	// he would be drawn smeared along his last step)
+	for (const int32 Entry : MovingBefore)
+	{
+		const int32 Man = Entry / Pieces;
+		if (!Drawn.IsValidIndex(Man))
+		{
+			continue;
+		}
+		FPlace& Here = Drawn[Man].On[Entry % Pieces];
+		if (Here.Moved == 0 || Here.Moved == Frame || !Parts.IsValidIndex(Here.Part) || Here.Slot < 0)
+		{
+			continue;
+		}
+		Here.Moved = 0;
+		Here.Before = Here.At;
+		FPart& P = Parts[Here.Part];
+		UInstancedStaticMeshComponent* Copies = P.Copies.Get();
+		if (Copies && Here.Slot < Copies->GetInstanceCount())
+		{
+			SetPlace(Copies, Here.Slot, Here.At, Here.At);
+			P.bDirty = true;
+		}
+	}
+	Swap(MovingBefore, MovingNow);
+	MovingNow.Reset();
+	SendBones();
+	for (FPart& P : Parts)
+	{
+		UInstancedStaticMeshComponent* Copies = P.bDirty ? P.Copies.Get() : nullptr;
+		if (Copies)
+		{
+			const int32 Engine = Copies->GetInstanceCount();
+			if (Engine > P.Holder.Num())
+			{
+				TArray<int32> Left;
+				Left.Reserve(Engine - P.Holder.Num());
+				for (int32 Slot = Engine - 1; Slot >= P.Holder.Num(); --Slot)
+				{
+					Left.Add(Slot);
+				}
+				Copies->RemoveInstances(Left, true);
+			}
+			Copies->SetVisibility(P.Holder.Num() > 0);
+			Copies->MarkRenderInstancesDirty();
+		}
+		P.bDirty = false;
+	}
+	++ToldFrames;
+	++Frame;
+	if (Frame < 2)
+	{
+		Frame = 2;
+	}
+}
+
+FString FLandCloth::Told()
+{
+	const double Frames = static_cast<double>(FMath::Max<int64>(1, ToldFrames));
+	const FString Said = FString::Printf(TEXT("dressed men a frame, near to far: %.0f, %.0f, %.0f, %.0f; bones sent for %.0f lines in %.0f runs"),
+		ToldAt[0] / Frames, ToldAt[1] / Frames, ToldAt[2] / Frames, ToldAt[3] / Frames, ToldLines / Frames, ToldRuns / Frames);
+	ToldFrames = ToldLines = ToldRuns = 0;
+	for (int64& Each : ToldAt)
+	{
+		Each = 0;
+	}
+	return Said;
+}

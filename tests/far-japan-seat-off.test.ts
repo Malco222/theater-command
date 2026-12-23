@@ -10,7 +10,9 @@ describe("Japan's seat file with the switch off", () => {
     expect(FAR_LAID).toEqual([]);
     expect(GOALS.JAP).toBeUndefined();
     expect(GOALS.USA.long).toMatchObject({ title: 'Victory in Europe', beaten: ['GER'], by: 76 });
-    expect(Object.keys(GOALS).sort()).toEqual(['FRA', 'GER', 'ITA', 'POL', 'SOV', 'UK', 'USA']);
+    // (Release 2, 22 December 2026: the 24 middle-sized countries and Luxembourg have goals of their own; Japan still has none here.)
+    const smaller = ['ARG', 'BEL', 'BRA', 'BUL', 'CAN', 'CHL', 'COL', 'DEN', 'ESP', 'FIN', 'GRE', 'HUN', 'IRL', 'LUX', 'MEX', 'NED', 'NOR', 'PER', 'POR', 'ROM', 'SUI', 'SWE', 'TUR', 'VEN', 'YUG'];
+    expect(Object.keys(GOALS).sort()).toEqual([...smaller, 'FRA', 'GER', 'ITA', 'POL', 'SOV', 'UK', 'USA'].sort());
   });
 
   it('and the technology tree has no row for Japan', () => {

@@ -3293,6 +3293,84 @@ with what they send (nothing of it is in any recording today, so every golden st
    the Wellington's, the Betty's top gunner): the strip of bare neck under each helmet is gone. Look for on the Mac,
    with `-TheaterAirGlass`: from behind and above any cockpit or turret, a whole leather head down to the collar, and
    faces that are not black against a lit cockpit.
+120. **The new B-17** (row `flyB17New`, "New B-17: painted skin and clear glass", shipped OFF; release 2, 22 December
+   2026). Brian: "can you redo the b-17 bombers to see what it would look like in opus 5.6 now?", then, of getting her
+   ready, "keep going". Nothing of this has run in Unreal yet, and it does not go on the Mac before he says so.
+   What she is: the aircraft of `tools/b17-next`, modelled anew (every panel, rivet, pane and man by script, none of it
+   from another's file) and brought down to what the game can carry by `tools/b17-next/game.py`, which writes all of
+   `Content/Models/Hull/`: B17New.json, a model file as any other (near and far shape, parts, marks, sockets: every
+   name, pivot, gun, engine and place in it is the finer B-17's, so every rule reads her as it read the finer one);
+   B17New.hull, the skin that is seen close to, as the graphics card takes it: her body, two bay doors, three turrets,
+   their guns and six hand guns, each at three levels (263,000 triangles, 62,000 from 24 m, 22,000 from 75 m); and six
+   painted sheets of 4,096 by 4,096 (colour, relief and finish for each half of her), about 100 MB on the card.
+   How she is drawn: she takes the finer B-17's place (`AirShow::FileOf`, with "Finer B-17" on; with that off the older
+   one flies and the log says so). Far away she is her own far shape, painted by the corner as every aircraft is. Close
+   to, in place of the near shape's sections, she hangs meshes that are made once and shared by every one of her
+   (Battle/AirHull.h, AirBattleHull.inl), so a second bomber costs her triangles and no more; at most 24 are drawn close
+   to at once (`-TheaterAirB17FineNear=N`). Two new materials, `M_AirHull` and `M_AirHullInk` (`Tools/build_content.py`,
+   as is the bringing in of the sheets): her finish, her light and the low sun's guard are M_AirMetal's own laws, read
+   from a sheet instead of from her points. Glass is item 112's M_AirGlass, whether that row is on or off.
+   What the game lays on her, her country's star and bar, her group's number, a group's earned colours (item 95), is
+   laid on the skin that is seen, not on the plainer shape under it: each triangle of paint is cut fine, set down on her
+   curve and given the sheet's own place there, so rivets and seams show through the star, and each coat of a star
+   stands clear of the one under it at all three levels (Battle/AirHullPack.h, Skin and Layer). It is worked out on the
+   pool's threads as she is made and turned into a mesh over her body, one a frame. Bullet strikes find that skin too.
+   Her nose art lies on her side below her cockpit, 1.54 m wide where the finer one has 1 m, clear of every window
+   (`Tools/pack_nose_art.py --new`, Content/Data/NoseArt/panels-new.json). Her turrets, hand guns and bay doors are
+   parts of their own and turn as items 106 and 115 turn the finer one's.
+   Gritty, and each her own (23 December 2026; Brian, of her first flight on the Mac: "they look great but to shiny", "i
+   want it to ne gritty and realistic", "where is the bomber group division symbols on the tail", "i want the
+   individuality of each bomber to be shown"). Her sheets are painted again (`tools/b17-next/paint.py`): darker olive in
+   uneven coats, mended panels, soot behind every engine and gun, oil down her nacelles and belly, seams black with
+   grime; no part of her smoother than 0.62 and 0.12 thrown straight back (0.45 and 0.25 before). `AirHull::FLook` holds
+   the finish and `-TheaterAirHullLook=floor,spec,tone,marks,through` tries another for a run (still too shiny: 0.8,0.06).
+   Her file's one number gives way to a white square on both sides of her fin and on her starboard wing (the mark
+   `USA-GROUP`, drawn near and far). Close to, each of her wears what no other does, made up from her group and her key
+   (Battle/AirHullOwn.h, laid as her stars are, one mesh an aircraft of 6,000 to 12,000 triangles): her group's letter on
+   the square, her serial number and her letter in yellow, her squadron's two and her own abaft her waist window, a small
+   bomb for each raid by her nose, three to six mended panels in fresh olive, primer or bare metal; and one of five
+   shades of paint (`HullTones`). None of it goes by the year. Past 300 m only the square, her stars and her shape are left.
+   Each 24 of a bigger group fly as a group of their own, with its letter and squadrons, so no two of a raid are lettered
+   alike (`AirHullOwn::Of`, counted from the group's first key, `AirShow::Show::FirstKey`). One whose name in the battle is a
+   group of the war's ("303rd Bomb Group", `AirHullOwn::Named`: ten of the 1st Division, six of the 3rd) keeps its own letter
+   and its own four squadrons' codes on every aircraft, up to 96 with none alike, and the 1st Division's wear theirs on a
+   white triangle, 80 inches wide, in place of the square: a shape of its own ("|triangle", `FMiniatureMesh::bGroupTriangle`).
+   Checked against 303rdbg.com and the lists of USAAF markings and squadron codes, 23 December 2026. From 24 m off her stars and her
+   own marks are a coarser copy of about a quarter of the triangles, lifted a little more (`FarInkBend`); both are filled on
+   the pool's threads, and one bomber's marks are made a mesh every fourth frame (`HullOwnEvery`), so that a box coming near
+   does not hold a frame. The first of them, and any that took over 8 ms, is said in the log.
+   KNOWN: (1) with `flyGunsTurn` on too, the show still fires by the finer one's travel (AirTurretLaws.h): her tail guns
+   stop 15 degrees short of it, a cheek gun 40, her turrets up to 8 over her own back, so there a tracer can leave the
+   line of a barrel. `air_turret_test --laws` with a row for her file cures it, once both rows are to ship together.
+   (2) Her sheets are held whole, never streamed. (3) What she costs on a Mac is not known: judge the Bremen box and a
+   ridden B-17 with the row on and off before anything else. (4) Her crew does not move.
+   Off: her files are not opened, no ink is made, and every aircraft is made, drawn and flown as before.
+   Tests: air_hull_test (her file, levels, stars, colours, nose art, guns, what each wears of her own, and the row from its source), air_hull_material
+   (her two materials' nodes run against M_AirMetal's law), and the whole of run.sh. To build on a Mac:
+   `TC_REBUILD=M_AirHull,M_AirHullInk Tools/build_content.sh`. Look for: panel lines, rivets and worn edges that stay
+   still as she passes; her stars whole at 25, 100 and 300 m; no seam where her far shape gives way at 300 m; her bay
+   doors opening on the run in; the log line "new B-17: on" with no warning after it.
+123. **The new B-17 comes apart, and a dead engine burns** (row `flyTornOff`, "B-17 wings and tails that tear off", shipped
+   OFF: it waits for Brian's own yes; needs `flyB17New`; release 2, 23 December 2026. Items 121 and 122 are the air thread's:
+   the opening's scramble, and engines dying and bombers dropping behind). Brian: "remember i want it to feel like a movie and
+   realistic with engines being show out an bombers being slowed", and "what happens if one gets shot down". Until now a
+   bomber the flight core tore a wing or a tail from was drawn whole to the ground, a flat board falling beside her.
+   Battle/AirHullTear.h cuts her body, once a battle and under the opening's black, into six parts at five breaks: each wing
+   between its engines and outside the outer one, and her tail behind the waist guns; each break ragged by plates and rivet
+   lines, the same on both sides, with torn skin, ribs, spars, stringers and cables in it and her paint burnt for a metre
+   round. The flight core says what has gone and how far out (`PlaneOut::Gone`, `GoneAt`), and of a piece which part it is
+   (`Thing::Part`, `PartAt`; the bits are `AirShow::PartOf`); nothing in the flying reads them back. She is then drawn from
+   the parts left to her (`HullTear`), and the piece is the rest (`HullPiece`), in her own paint, stars, letters, holes and
+   soot, its airscrews standing still, tumbling by its own weight (`AirHullTear::SwingOf`); at most 48 pieces, and any past
+   that, or any other aircraft's, is a board as before. Her paint and her own marks are cut the same way on the thread that
+   lays them (`TearInk`), and joined for what is left the first time it is asked for (`HullCut`, kept by its parts).
+   A dead engine's nacelle is scorched and its soot and oil streaked back over her wing in three stages, by the flight core's
+   own count (`PlaneOut::Soot`, which nothing drew before): `HullSootOf`, one engine and stage made a frame, on a thread.
+   A battle sought back to before a loss makes her whole again. Off: nothing is cut, made or asked, and she falls whole.
+   KNOWN: (1) not seen on a Mac: judge the cut's time in the log ("wings and tails that tear off: on"), and the frame a wing
+   goes in (her paint's joining is on the game thread). (2) Only the new B-17; every other aircraft falls whole. (3) Past
+   300 m she keeps her near meshes once torn (`bNearShape`), so many torn at once cost more than whole ones far off.
+   Test: air_hull_test K9. Launch words `-TheaterAirTornOff`, `-TheaterAirNoTornOff`.
 121. **The opening shows the defence where it waits on its fields** (release 2, 23 December 2026, night; the row
    `flyClimbShot`, "The defence climbs in the opening", on since 11 December: no new row, no new switch. Number 120 is
    the brand-new B-17's, on its own branch). Brian, 23 December: "why does the scramble fighters clip new show the

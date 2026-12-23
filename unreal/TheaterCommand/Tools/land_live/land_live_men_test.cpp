@@ -18,6 +18,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <string>
 #include <tuple>
@@ -192,6 +193,14 @@ int main(int Argc, char** Argv)
 	long long ManFrames = 0, ClipSame = 0, Over01 = 0, Over025 = 0, CountDiff = 0, DeadDiff = 0, FrozenDiff = 0, FallingDiff = 0;
 	long long ShotFrames = 0, ShotFramesDiff = 0, ShotsW = 0, ShotsL = 0, FallsW = 0, FallsL = 0, FallsDiff = 0;
 	long long AllW = 0, AllSame = 0;
+	// The wounded who lie alive (ManInfo::bHurt), and those who get up again: alike both ways, no body jumping.
+	long long HurtFrames = 0, HurtDiff = 0;
+	std::vector<char> WasHurt;
+	std::vector<Vec3> HurtAt;
+	std::set<int> Hurt, DownAgain;
+	std::map<int, double> UpAgain;   // (and when)
+	double HurtJump = 0.0, HurtJumpT = 0.0;
+	int HurtJumpMan = -1;
 	double MostOff = 0.0, SumOff = 0.0;
 	double MostOffT = 0.0;
 	int MostOffMan = -1;
@@ -305,6 +314,29 @@ int main(int Argc, char** Argv)
 				Fail("man %d at %.3f s: whole fall %s, live fall %s", I, T, bA ? W.Info(I).FallClip.c_str() : "-", bB ? L.Info(I).FallClip.c_str() : "-");
 			}
 		}
+		WasHurt.resize(static_cast<size_t>(W.Count()), 0);
+		HurtAt.resize(static_cast<size_t>(W.Count()));
+		for (int I = 0; I < N; ++I)
+		{
+			const size_t K = static_cast<size_t>(I);
+			const bool bHurt = W.Info(I).bHurt;
+			HurtFrames += bHurt;
+			HurtDiff += bHurt != L.Info(I).bHurt;
+			// (from his fall till three seconds after he is up: his body never jumps from one frame to the next)
+			const auto Up = UpAgain.find(I);
+			const bool bWatch = bHurt || W.IsFalling(I) || (Up != UpAgain.end() && T < Up->second + 3.0);
+			const Vec3 At = bWatch ? PelvisOf(W, I) : Vec3();
+			if (bWatch && WasHurt[K])
+			{
+				const double J = std::hypot(static_cast<double>(At.X - HurtAt[K].X), static_cast<double>(At.Y - HurtAt[K].Y));
+				if (J > HurtJump) { HurtJump = J; HurtJumpT = T; HurtJumpMan = I; }
+			}
+			if (bHurt) Hurt.insert(I);
+			else if (WasHurt[K] == 2) UpAgain[I] = T;
+			if (UpAgain.count(I) && W.Info(I).FallStarted >= 0.0) DownAgain.insert(I);
+			WasHurt[K] = bHurt ? 2 : bWatch ? 1 : 0;
+			HurtAt[K] = At;
+		}
 		FellW.resize(static_cast<size_t>(W.Count()), -1.0);
 		FellL.resize(static_cast<size_t>(L.Count()), -1.0);
 		for (int I = 0; I < W.Count(); ++I) FellW[static_cast<size_t>(I)] = W.Info(I).FallStarted;
@@ -340,6 +372,15 @@ int main(int Argc, char** Argv)
 		if (Off > 0.25 || W.Info(I).FallClip != L.Info(I).FallClip || W.Info(I).Rested != L.Info(I).Rested) ++BodiesOff;
 	}
 
+	// (and nobody who got up lies there still)
+	int StillDown = 0;
+	for (const auto& Up : UpAgain)
+	{
+		const int I = Up.first;
+		if (W.Info(I).FallStarted < 0.0 && (W.Frozen(I) || W.PlayingOf(I).Clip == "wounded_waiting" || W.LieOf(I) > 0.5f)
+			&& W.PlayingOf(I).Clip.rfind("fire_prone", 0) != 0 && W.PlayingOf(I).Clip != "crawl" && W.PlayingOf(I).Clip != "lmg_burst") ++StillDown;
+	}
+
 	const double ClipShare = ManFrames ? 100.0 * static_cast<double>(ClipSame) / static_cast<double>(ManFrames) : 100.0;
 	std::printf("%s: %d men, %d frames at 60 a second to %.1f s, the screen %.1f s behind the latest of %zu deltas\n", Folder.c_str(), W.Count(),
 		Frames, End + 8.0, Lag, Deltas.size());
@@ -361,6 +402,8 @@ int main(int Argc, char** Argv)
 		AllW ? 100.0 * static_cast<double>(AllSame) / static_cast<double>(AllW) : 100.0, AllW);
 	std::printf("  once over: %d bodies at rest, the most %.3f m from the whole battle's, %d off (place, fall or rest time); %d differ in being at rest\n",
 		Bodies, BodyMost, BodiesOff, RestDiff);
+	std::printf("  the wounded: %zu men lay alive (%lld man-frames, %lld differing), %zu up again, %zu of them down again, %d still lying;"
+		" the most a body moved in a frame %.3f m (man %d at %.2f s)\n", Hurt.size(), HurtFrames, HurtDiff, UpAgain.size(), DownAgain.size(), StillDown, HurtJump, HurtJumpMan, HurtJumpT);
 	std::printf("  Extend: %.1f ms in all, %.2f ms a delta, the most %.1f ms; the first (%zu bytes, every man new) %.1f ms, the most after it %.1f ms;"
 		" over 8 ms:", ExtendMs, ExtendMs / static_cast<double>(Deltas.size()), ExtendMost, Deltas.front().Text.size(), FirstMs, ExtendMostAfter);
 	if (SlowDeltas.empty()) std::printf(" none");
@@ -372,6 +415,9 @@ int main(int Argc, char** Argv)
 	if (Over025) Fail("%lld man-frames more than 0.25 m from the whole battle's place", Over025);
 	if (DeadDiff) Fail("%lld man-frames with a fall time wrong or not known when shown", DeadDiff);
 	if (FrozenDiff || FallingDiff) Fail("%lld man-frames at rest and %lld falling differently", FrozenDiff, FallingDiff);
+	if (HurtDiff) Fail("%lld man-frames lying wounded differently", HurtDiff);
+	if (StillDown) Fail("%d men up again in the rules lie there still", StillDown);
+	if (HurtJump > 0.5) Fail("a wounded man's body jumped %.2f m in a frame", HurtJump);
 	if (ClipShare < 99.0) Fail("the clips are the same in only %.2f%% of man-frames", ClipShare);
 	if (ShotFramesDiff) Fail("%lld frames with different shots or falls", ShotFramesDiff);
 	if (BodiesOff || RestDiff) Fail("%d bodies lie elsewhere or fell otherwise, %d differ in being at rest", BodiesOff, RestDiff);

@@ -26,8 +26,10 @@ class UProceduralMeshComponent;
 class UDecalComponent;
 class UInstancedStaticMeshComponent;
 class UStaticMesh;
-namespace AirShow { struct Fx; struct Shape; struct Group; struct PlaneOut; }
+class UStaticMeshComponent;
+namespace AirShow { struct Fx; struct Shape; struct Group; struct PlaneOut; struct Thing; }
 namespace AirSheen { struct Sheen; struct OwnFinish; struct FillTune; } // (Battle/AirSheen.h: the rows flyB17Sheen, flyMustangMetal, flySkyFill)
+namespace AirHull { struct FLaying; struct FSooting; } // (Battle/AirHull.h: the rows flyB17New and flyTornOff)
 class USceneComponent;
 class USkyLightComponent;
 class USoundAttenuation;
@@ -246,6 +248,21 @@ private:
 		bool bGuns = false;
 		std::vector<AirTurret::Laid> GunsLaid;
 		double GunsAt = -1.0;
+		/** The row "flyB17New" (AirBattleHull.inl): her near shape is drawn by meshes of her own on her painted sheets, one a
+		 * part (HullNames; a part that turns apart from her body), and the paint laid over her body; her near shape's
+		 * sections 1 to 3 and 9 on are not made. */
+		bool bHull = false;
+		TArray<TWeakObjectPtr<UStaticMeshComponent>> HullParts;
+		TWeakObjectPtr<UStaticMeshComponent> HullInk;
+		/** What she alone wears (Battle/AirHullOwn.h): her group's letter, her own, her number, her raids, her mended panels. */
+		TWeakObjectPtr<UStaticMeshComponent> HullOwnInk;
+		/** The row "flyTornOff": her parts that have torn away (AirHullTear::Part, a bit each), HullParts then being those left
+		 * and what their breaks show; the airscrews that went, until the piece they went with takes them; and the soot
+		 * behind each dead engine, and its stage (0 none). */
+		int32 HullGone = 0;
+		TArray<TWeakObjectPtr<UProceduralMeshComponent>> HullLoose;
+		TWeakObjectPtr<UStaticMeshComponent> HullSoot[4];
+		int32 HullSootAt[4] = { 0, 0, 0, 0 };
 		/** Drawn this frame as a copy (AS1: PlaneCopies), its own mesh hidden; as a copy of its light shape (past
 		 * AirLight::LightFromM); and where it was drawn the frame before, as a copy or on its own mesh, for the copies'
 		 * motion (bWas false: not drawn the frame before). */
@@ -539,8 +556,9 @@ private:
 	bool UnitColoursFor(int32 Key, const FString& Kind, FString& Look);
 	/** A shape's arrays (its points brought in from its file's as the scene does: about Middle, by Fit) with the look
 	 * UnitColoursFor found laid on: its points recoloured, its parted triangles' pieces added. bFar: the far shape. False,
-	 * and nothing changed, where the shape's points are not its file's. */
-	bool UnitColoursLay(bool bFar, const FVector& Middle, double Fit, TArray<FVector>& Points, TArray<int32>& Triangles, TArray<FVector>& Normals, TArray<FColor>& Colors);
+	 * and nothing changed, where the shape's points are not its file's. Earned, where asked for (the row "flyB17New"): one a
+	 * point, 1 where the colour is the look's, 2 a new corner in her own paint. */
+	bool UnitColoursLay(bool bFar, const FVector& Middle, double Fit, TArray<FVector>& Points, TArray<int32>& Triangles, TArray<FVector>& Normals, TArray<FColor>& Colors, TArray<uint8>* Earned = nullptr);
 	/** Parachutes, pieces and bombs: one mesh, laid afresh each frame. */
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> Small;
@@ -678,6 +696,59 @@ private:
 	void GlassLightSet(double UnderScale);
 	FLinearColor GlassSkyWas = FLinearColor(-1.0f, -1.0f, -1.0f), GlassBelowWas = FLinearColor(-1.0f, -1.0f, -1.0f), GlassSunWas = FLinearColor(0.0f, 0.0f, 0.0f, -1.0f);
 	double GlassGlint = 0.0;
+	/** The row "flyB17New" (Battle/AirHull.h, AirBattleHull.inl; AIR-SCENE.md item 120): the new B-17's inks, made as the
+	 * battle begins and empty with the row off: her two painted sheets on M_AirHull, the same two for the paint laid over
+	 * her on M_AirHullInk, and her glass on M_AirGlass. */
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> HullInks;
+	/** Her parts' meshes, one set for every one of her, and each one's group in her file (made under the opening's black:
+	 * HullReady); and each paint job's mesh, once laid. */
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMesh>> HullMeshes;
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMesh>> HullInkMeshes;
+	TArray<FString> HullNames;
+	bool bHullTried = false;
+	/** The paint of each of her shapes (its key in AirParts::Shapes), laid on the pool's threads (HullPaint). */
+	TMap<FString, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>> HullLayings;
+	/** What each of her wears of her own, by her key, laid the first time she comes near and kept for the battle. */
+	TMap<int32, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>> HullOwns;
+	/** The frame from which the next of them may be made a mesh (0: none has been). */
+	uint64 HullOwnFrom = 0;
+	/** Her two painted sheets again, lighter and darker (AirHullOwn::ToneOf from 1 on, two a tone): each bomber's paint has
+	 * gone its own way. */
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> HullTones;
+	/** The row "flyTornOff" (AIR-SCENE.md item 123): her body's parts as meshes of their own, and after them what each break
+	 * shows on what stays and on what goes; where the weight of any of them together is, about her file's origin; and each engine's
+	 * soot, by engine and stage, as they are asked for. Empty with the row off. */
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMesh>> HullTornMeshes;
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMesh>> HullSootMeshes;
+	TMap<int32, TSharedPtr<AirHull::FSooting, ESPMode::ThreadSafe>> HullSoots;
+	TArray<FVector> HullHearts; // (by the parts in one piece, a bit each)
+	uint64 HullSootFrame = 0;
+	/** A wing, her tail or her fuselage falling by itself, drawn in the place of a wreck's piece (AirShow::Thing): what
+	 * hangs on Root, how she stood as it parted, where its weight is on her and how far that was from the piece's own place.
+	 * Kept while the piece is told of (Drawn: the frame it last was). */
+	struct FHullPiece
+	{
+		TWeakObjectPtr<USceneComponent> Root;
+		TArray<TWeakObjectPtr<UStaticMeshComponent>> Hung;
+		TArray<TWeakObjectPtr<UProceduralMeshComponent>> Screws;
+		TWeakObjectPtr<UStaticMeshComponent> Ink, OwnInk;
+		FString Shape;
+		int32 Of = 0, Mask = 0;
+		FQuat Stood = FQuat::Identity;
+		FVector Heart = FVector::ZeroVector, Off = FVector::ZeroVector;
+		uint64 Drawn = 0;
+	};
+	TMap<int32, FHullPiece> HullPieces;
+	uint64 HullFrame = 0;
+	/** What her glass mirrors and the sun's glint in it, as last set (GlassLightSet's, on her own ink). */
+	FLinearColor HullSkyWas = FLinearColor(-1.0f, -1.0f, -1.0f), HullBelowWas = FLinearColor(-1.0f, -1.0f, -1.0f), HullSunWas = FLinearColor(0.0f, 0.0f, 0.0f, -1.0f);
+	void HullLightSet(double UnderScale);
 	/** Whether PlaneInk and PlaneWornInk are themselves M_AirPaint's (the row flySkyFill on: every aircraft is lit
 	 * alike), not M_MapSurface's. */
 	bool bPlaneInksAir = false;
@@ -778,6 +849,21 @@ private:
 	TMap<FName, TObjectPtr<USoundAttenuation>> Families;
 	UPROPERTY()
 	TMap<FName, TObjectPtr<USoundBase>> Sounds;
+	/** (release 2, the crew radio: the row flyCrewRadio) The crews' recorded lines loaded so far, by take (RadioOf), the
+	 * takes not in /Game/Campaign/Sounds/Radio (said once each in the log), and the line being said now, unplaced at the
+	 * eye (one at a time: AirRadio's director lets one man speak at once). Empty with the row off. */
+	UPROPERTY()
+	TMap<FName, TObjectPtr<USoundBase>> RadioTakes;
+	TSet<FName> RadioMissing;
+	TWeakObjectPtr<UAudioComponent> RadioVoice;
+	/** (release 2, the crew radio) The listening run, for the builder to hear the game as it plays: with
+	 * "-TheaterAirRadioListenFrom=600 -TheaterAirRadioListenTill=830 -TheaterAirRadioListenDir=<folder>" the eye flies
+	 * with the first box's run lead from 20 air seconds before the first time, the game's whole sound is recorded from
+	 * the first air time to the second into <folder>/crew-radio-<battle>.wav, each line said is logged, and the game
+	 * quits. Air seconds, so the same stretch of the battle at any pace. Without the switches, nothing. */
+	double ListenFrom = -1.0, ListenTill = -1.0;
+	FString ListenFolder;
+	bool bListening = false, bListenDone = false;
 
 	FString PendingReplay;
 	double UnitsPerMetre = 100.0;
@@ -1156,6 +1242,16 @@ private:
 	/** A one-shot at Where in its mix family: After seconds from now, cut off Cut seconds in, begun From seconds into its take. */
 	UAudioComponent* Sound(const TCHAR* Name, const FVector& Where, const TCHAR* Family, float Volume = 1.0f, float After = 0.0f, float Cut = 0.0f, float From = 0.0f, float Priority = 0.0f);
 	USoundBase* SoundOf(const TCHAR* Name, bool bLoop = false);
+	/** (release 2, the crew radio) A crew's line by its take's name, from /Game/Campaign/Sounds/Radio (Tools/build_sounds.py
+	 * brings Sounds/Radio in); null when it is not there. */
+	USoundBase* RadioOf(const FString& Take);
+	/** (release 2, the crew radio, with flyCrewRadio on only) Each frame after the show advances and before its effects
+	 * are played and cleared: the director stepped, each line it begins laid on at the eye, the line's level kept to the
+	 * eye's distance from its crew. */
+	void RadioTick(double Real);
+	/** (release 2, the crew radio's listening run, with its switches only) Each frame after RadioTick: the eye kept with
+	 * the first box's run lead, the recording begun and ended at its air times, then the quit. */
+	void ListenTick();
 	USoundAttenuation* FamilyOf(const TCHAR* Name);
 	void EngineSounds();
 	void TakeShots(double Real);
@@ -1217,6 +1313,45 @@ private:
 	 * this aircraft may go to its close-up shape now: any aircraft but a finer B-17, one whose close-up shape is made,
 	 * or one while fewer than the most are made. */
 	static int32 B17FineNearMost();
+	/** The Battle rules card's "New B-17" (rule "flyB17New", with the Finer B-17), read with it (B17FineRead) into its
+	 * state's B17NewOn and the flight core's AirShow::SetNewB17; off, said once, when a file or a material of hers is not in
+	 * the build. The rest is AirBattleHull.inl's: how many of her a battle makes close to (they share her meshes); her
+	 * meshes made; a shape's paint begun; the paint that is laid made a mesh, one a frame; an aircraft's parts hung on her
+	 * mesh; a part turned about Pivot; what Draw does with her each frame she is near; her parts shown, sorted, taken down;
+	 * and the strikes in Loose laid on the skin that is seen. */
+	void B17NewRead();
+	static int32 HullNearMost();
+	bool HullReady();
+	void HullPaint(const FString& Shape);
+	/** Whether her group's letter stands on a triangle, by the group's name (AirHullOwn::OnTriangle). */
+	bool HullTriangle(const AirShow::PlaneOut& P) const;
+	void HullTick();
+	bool HullHang(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade& Made);
+	/** One of her meshes hung on To in her own tone of paint, her file's origin at its place there. */
+	UStaticMeshComponent* HullHung(USceneComponent* To, UStaticMesh* Each, int32 Key, const FVector& Middle, bool bShadow);
+	void HullTurn(FPlaneMade& Made, const FString& Part, const FVector& Middle, const FVector& Pivot, const FQuat& Turn);
+	void HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P);
+	/** Paint laid and made a mesh, hung over her (null while it is not made). */
+	UStaticMeshComponent* HullOver(UStaticMesh* Laid, USceneComponent* To, const FVector& Middle);
+	/** (the row "flyTornOff") The same paint on these of her parts alone: made the first time it is asked for, null while it
+	 * is not laid or where they wear none. */
+	UStaticMesh* HullCut(const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>& Laying, int32 Mask);
+	/** The row "flyTornOff" (AirBattleHull.inl): her torn meshes made with the rest; whether an aircraft is to be drawn close
+	 * to whatever its distance, as something of it has gone; those parts taken off her (HullFly); the soot behind her dead
+	 * engines; a wreck's piece drawn as her own wing, tail or fuselage (false: not one of hers, drawn as any other); one
+	 * such taken down, and those no longer told of. */
+	void HullTearReady();
+	bool HullTorn(const FPlaneMade& Made, const AirShow::PlaneOut& P) const;
+	void HullTear(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const FVector& Middle, int32 Key, int32 Gone);
+	void HullHangTorn(USceneComponent* To, int32 Key, const FVector& Middle, bool bShadow, int32 Mask, TArray<TWeakObjectPtr<UStaticMeshComponent>>& Into);
+	UStaticMesh* HullSootOf(int32 Engine, int32 Sooted);
+	bool HullPiece(const AirShow::Thing& T, const FVector& At);
+	void HullPieceDrop(FHullPiece& Piece);
+	void HullPiecesTick();
+	void HullShow(FPlaneMade& Made, bool bShow);
+	void HullSort(FPlaneMade& Made, int32 Order);
+	void HullDrop(FPlaneMade& Made);
+	bool HullStrikes(FPlaneMade& Made, const TArray<int32>& Loose);
 	bool B17FineNearRoom(const FPlaneMade& Made);
 	/** Whether the log has said the most finer B-17 close-up shapes are made, this battle. */
 	bool bB17FineHeldSaid = false;
@@ -1266,9 +1401,9 @@ private:
 	bool bTimeEyeQuit = false;
 	/** The key of an aircraft's shape in AirParts::Shapes (its near shape, and its far one under "|far"), the shapes
 	 * made the first time they are asked for (once a run: they are kept from raid to raid). */
-	FString ShapeFor(const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo);
+	FString ShapeFor(const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle);
 	/** Aircraft Key's mesh, made the first time; bTorpedo for one of a torpedo group (a model with both loads carries its torpedo). */
-	UProceduralMeshComponent* PlaneMesh(int32 Key, const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo);
+	UProceduralMeshComponent* PlaneMesh(int32 Key, const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle);
 	/** Shows aircraft Key's near shape (made the first time) or its far one. */
 	void PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear);
 	void ShowScreen();

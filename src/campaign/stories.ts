@@ -14,7 +14,7 @@ import budget from '../../data/campaign/budget.json';
 import { Rng, hashString } from '../core/rng';
 import { turnToDate } from '../core/ticket';
 import { clamp } from '../core/math';
-import { DESERT, EASTERN, allied, atWar, fortRow, headline, relocate, weather, roomless } from './game';
+import { DESERT, EASTERN, allied, atWar, fortRow, headline, pluralName, relocate, weather, roomless } from './game';
 import { BOMBERS, bomberName, bondsMonth, countWord, flownMonth, flownWord, keptByName, muster, thePlace, theUnit, type ToursDone } from './bombers';
 import { FORT_XP } from './fortrows';
 import { aceSchool, schoolPilots, unitsDecide } from './units';
@@ -139,7 +139,9 @@ export function citation(g: Game, a: Award): string {
   const d = DEF.get(a.hon);
   if (!d) return '';
   const N = g.nations[a.nat];
-  return fill(d.cite, { unit: a.name, place: placeName(g, a.kind, a.at) || 'the front', where: a.kind === 'fleet' && g.seas[a.at] ? seaWhere(g.seas[a.at].name) : `in ${placeName(g, a.kind, a.at) || 'the front'}`, year: turnToDate(a.turn).year, n: a.n, rival: a.rival, designation: designation(a.nat), adj: N?.adj });
+  // (A unit named in the plural takes "have": "Mobile Fleet carrier fighters have driven...", the playtest's finding 12.)
+  const cite = pluralName(a.name) ? d.cite.replace(/\{unit\} has /g, '{unit} have ') : d.cite;
+  return fill(cite, { unit: a.name, place: placeName(g, a.kind, a.at) || 'the front', where: a.kind === 'fleet' && g.seas[a.at] ? seaWhere(g.seas[a.at].name) : `in ${placeName(g, a.kind, a.at) || 'the front'}`, year: turnToDate(a.turn).year, n: a.n, rival: a.rival, designation: designation(a.nat), adj: N?.adj });
 }
 
 /** What an honour is worth when it is cashed in: more for the first of its kind in the nation. */
@@ -555,7 +557,10 @@ function rivals(g: Game, mine: Corps[], theirs: Corps[], won: boolean, target: R
     c.rival = r.id;
     note(g, c, 'rival', target.id, r.id);
     moment(g, 5, 'rival', c, target.id, { x: lead.name });
-    headline(g, 'info', `${c.name} and the ${g.nations[lead.nat].adj} ${lead.name} have now met ${m[0]} times. The men on both sides know who is in front of them.`, c.nat, target.id);
+    // (A corps named for its country is not given the country twice: "the British Troops in Egypt". The campaign playtest of 22 December 2026.)
+    const theirAdj = g.nations[lead.nat].adj;
+    const foeName = lead.name.toLowerCase().startsWith(`${theirAdj.toLowerCase()} `) ? lead.name : `${theirAdj} ${lead.name}`;
+    headline(g, 'info', `${c.name} and the ${foeName} have now met ${m[0]} times. The men on both sides know who is in front of them.`, c.nat, target.id);
   }
 }
 

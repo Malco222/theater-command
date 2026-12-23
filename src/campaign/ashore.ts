@@ -20,7 +20,8 @@
 import './far-rows'; // the far side's rows are laid over the data before anything reads it (off unless stage.json says so)
 import openData from '../../data/campaign/open.json';
 import { allied, atWar, corpsBase, roomless } from './game';
-import { corpsKnown, fogOn } from './intel';
+import { SIGHT, corpsKnown, fogOn, sightOf } from './intel';
+import { genericDiv, reckonSeen, staffFogOn, unseenAt, type StaffEye } from './staffknows';
 import { fieldCtrl } from './siege';
 import { roomAt } from './islands';
 import { KIND, TERRAIN_DEF, type Corps, type Game, type Region } from './types';
@@ -77,7 +78,17 @@ export interface Reckoning {
   chance: number;
   /** The same two sides in divisions at their present strength, with the same shares: what a card can say in a number a player knows. */
   divs: { theirs: number; ours: number };
+  /** With the player's own eye (`playersEye`): the enemy's provinces within the marches, the place itself left out, and how many of them he sees. */
+  inland?: { all: number; seen: number };
+  /** With the player's own eye: the divisions of his side within the marches that no ground of its own joins to the place, left out of `ours`. */
+  apart?: number;
 }
+
+/** Enemy corps the player has been told of and has not checked (spyreport.ts, false reports): where, whose, how many and how strong. */
+export interface Told { nat: string; reg: number; corps: number; divs: number }
+
+/** The player's own eye for his landing card: a staff's eye (staffknows.ts), with the reports he has not checked beside it. */
+export interface PlayersEye extends StaffEye { told: Told[] }
 
 /**
  * The reckoning for a force put down at a place. `follow` is the strength the ships can bring in after it within the
@@ -89,9 +100,16 @@ export interface Reckoning {
  * every enemy corps within the marches of the place, those the plan's other landings are aimed at with them, so `ours`
  * counts every row of the plan that lands within the ground theirs is counted from: in full on a beach within the
  * marches, at the reserve's share on his ground beyond in one piece with it, as it would defend its own beach).
+ * `eye` (The enemy under your fog, release 2, staffknows.ts): a computer staff's own picture. With it the enemy is
+ * counted as that staff knows him and not as he is: a corps it has a report of at that report's figures, the rest of
+ * an army in sight as its estimate or its count, reckoned as infantry, and on ground it cannot see whatever it reckons
+ * his unseen divisions there to be. Who holds the ground, and its own side's corps, it knows as anyone does. The
+ * player's own eye (`playersEye`) is read the same way, with the reports he has not checked counted in full, as his
+ * attack card counts them; and it counts beside his force only the corps of his side that can walk to it over ground
+ * his side holds (`apart`): the others must first beat the army that stands between.
  * Null where the rules have no such test.
  */
-export function reckon(g: Game, nat: string, at: Region, force: Corps[], follow = 0, seen?: (c: Corps) => number, also?: ReadonlySet<string>, beside?: { c: Corps; at: Region }[]): Reckoning | null {
+export function reckon(g: Game, nat: string, at: Region, force: Corps[], follow = 0, seen?: (c: Corps) => number, also?: ReadonlySet<string>, beside?: { c: Corps; at: Region }[], eye?: StaffEye | PlayersEye | null): Reckoning | null {
   const S = STRENGTH;
   if (!S) return null;
   const N = g.regions.length, M = S.months;
@@ -137,12 +155,31 @@ export function reckon(g: Game, nat: string, at: Region, force: Corps[], follow 
     for (const j of r.nb) if (atWar(g, c.nat, held[j])) { tied = true; if (far[j] >= 0) here = true; }
     return { tied, here: here || r.id === at.id };
   };
+  const told = eye && 'told' in eye ? eye.told : null;
+  if (eye && told) {
+    const his = q.filter((id) => id !== at.id && foe(held[id]));
+    out.inland = { all: his.length, seen: his.filter((id) => eye.sight[id] !== SIGHT.none).length };
+  }
+  // The ground within those marches that ground of his own side's joins to the place (the player's card alone asks).
+  const joined = told ? new Set([at.id]) : null;
+  if (joined) {
+    out.apart = 0;
+    let ring = [at.id];
+    for (let d = 1; d <= M; d++) { const next: number[] = []; for (const id of ring) for (const j of g.regions[id].nb) if (!joined.has(j) && ours(held[j])) { joined.add(j); next.push(j); } ring = next; }
+  }
   for (let id = 0; id < N; id++) {
     if (far[id] < 0 && !rail[id]) continue;
     const r = g.regions[id];
     for (const u of r.units) {
       if (!field(u) || mine.has(u.id)) continue;
-      if (ours(u.nat)) { if (far[id] >= 0) { out.friends += stands(g, u, r); out.divs.ours += u.divs * u.str; } continue; }
+      if (ours(u.nat)) {
+        if (far[id] < 0) continue;
+        if (joined && !joined.has(id)) { out.apart! += u.divs * u.str; continue; }
+        out.friends += stands(g, u, r);
+        out.divs.ours += u.divs * u.str;
+        continue;
+      }
+      if (eye) continue; // under the fog the enemy is counted below, from the staff's own picture
       if (!foe(u.nat)) continue;
       const share = seen ? seen(u) : 1;
       if (share <= 0) continue;
@@ -152,6 +189,31 @@ export function reckon(g: Game, nat: string, at: Region, force: Corps[], follow 
       if (far[id] >= 0) { out.near += counts * p; out.corps++; }
       else if (counts > 0) { out.reserve += counts * p; out.behind++; }
       out.divs.theirs += counts * share * u.divs * u.str;
+    }
+    if (eye) {
+      // The same shares, on what this staff knows. A group it has only estimated or counted, and what it reckons
+      // to stand where it sees nothing, is in the line where an enemy of that country holds the ground beside it.
+      const put = (e: string, p: number, divs: number, L: { tied: boolean; here: boolean }, n: number): void => {
+        const atHome = !!S.own && !r.overseas && r.owner === e && !host.has(e);
+        const counts = far[id] >= 0 ? (L.tied && !L.here ? S.line : 1) : L.tied || atHome ? 0 : door.has(e) ? S.door ?? S.reserve : S.reserve;
+        if (far[id] >= 0) { out.near += counts * p; out.corps += n; }
+        else if (counts > 0) { out.reserve += counts * p; out.behind += n; }
+        out.divs.theirs += counts * divs;
+      };
+      const lineOf = (e: string, units: boolean): { tied: boolean; here: boolean } => {
+        let tied = units && r.units.some((u) => !u.dead && atWar(g, e, u.nat)), here = tied;
+        for (const j of r.nb) if (atWar(g, e, held[j])) { tied = true; if (far[j] >= 0) here = true; }
+        return { tied, here: here || r.id === at.id };
+      };
+      for (const x of reckonSeen(g, eye, r, (u) => field(u) && foe(u.nat) && !mine.has(u.id))) {
+        if (x.corps) put(x.nat, strikes(g, x.corps) * x.mul, x.divs, inLine(x.corps, r), 1);
+        else put(x.nat, x.divs * genericDiv(g, x.nat) * KIND.inf.atk, x.divs, lineOf(x.nat, true), x.n);
+      }
+      for (const x of told ?? []) if (x.reg === id && foe(x.nat) && eye.sight[id] !== SIGHT.none) put(x.nat, x.divs * genericDiv(g, x.nat) * KIND.inf.atk, x.divs, lineOf(x.nat, true), x.corps);
+      if (eye.sight[id] === SIGHT.none && foe(r.ctrl)) {
+        const divs = unseenAt(g, eye, r.ctrl, id);
+        if (divs > 0) put(r.ctrl, divs * genericDiv(g, r.ctrl) * KIND.inf.atk, divs, lineOf(r.ctrl, false), 0);
+      }
     }
   }
   out.theirs = out.near + out.reserve;
@@ -189,12 +251,31 @@ export function followUp(g: Game, nat: string, quay: Region, wave: Corps[], at: 
 /** How much of an enemy corps a nation's side knows of: all of one identified or reported, nothing of one never seen. */
 export const knownTo = (g: Game, viewer: string | null) => (c: Corps): number => (corpsKnown(g, c, viewer).level === 'none' ? 0 : 1);
 
+/**
+ * The player's own eye for his landing card (release 2; the campaign playtest, 22 December 2026). Until then the card
+ * counted the corps he had a report of and took all the rest for nobody: "Your staff would expect to hold it", in
+ * green, of a beach at Nantes with 14 divisions within reach of it, two corps of them flagged on his own map and the
+ * ground behind them dark. A computer's staff under the same fog knows better than to call what it cannot see empty
+ * (staffknows.ts): it takes the size of an army as anyone may know it, and spreads what it cannot find over the
+ * ground that army holds. So does his. Like a man at a dark window: that he sees nobody in the garden says little.
+ *
+ * It holds nothing his map does not show him: his own reports (not his allies' books), what he has in sight, and the
+ * armies as the Powers table gives them. The place itself he knows as far as its flags: the card's own fight for the
+ * beach is told him anyway. Null where he sees everything, and with 'The enemy under your fog' off.
+ */
+export function playersEye(g: Game, viewer: string | null, at: Region, told: Told[] = []): PlayersEye | null {
+  if (!viewer || viewer !== g.human || !staffFogOn(g) || !fogOn(g, viewer)) return null;
+  const sight = sightOf(g, viewer);
+  if (sight[at.id] === SIGHT.none) sight[at.id] = SIGHT.glimpse;
+  return { nat: viewer, sight, q: 0.5, books: [g.intel.known ?? {}], typical: new Map(), located: null, spread: new Map(), told };
+}
+
 /** The reckoning as a player's landing card says it. */
 export interface AshoreSaid {
   /** The small head of the line: 'Three months on'. */
   head: string;
   line: string;
-  /** How the staff would call it: it would expect to hold, an even thing, or it would not expect the force to be still ashore. */
+  /** How the staff would call it: it would expect to hold, an even thing, or it would not expect the force to be still ashore. ('even', the card's amber, too where it expects to hold and sees less than half of the ground it speaks of.) */
   tone: 'holds' | 'even' | 'lost';
   chance: number;
   /** The divisions the line names: the enemy's within the months, and his own there. */
@@ -212,22 +293,47 @@ export interface AshoreSaid {
  * before they sail, for his own force at that beach, on what his side knows of the enemy. It counts the force and
  * the corps of his side already within the marches, and nothing that might follow: what follows is his to order.
  * It never stops him. Null where the rules have no such test.
+ *
+ * With 'The enemy under your fog' on (release 2) it is on what his staff would reckon with (`playersEye`), and it says
+ * how much of the enemy's ground within reach he can see. A staff that sees less than half of it promises nothing in
+ * green. `told`: the reports he has not checked, which count here as they do on his attack card; where the call turns
+ * on them the line says what it would be without them. Corps of his side
+ * near the beach with enemy ground between are named and not counted: Italy's card for Dalmatia (October 1942) promised
+ * "about 14 divisions there", 12 of them Hungary's, Germany's and Bulgaria's beyond Yugoslavia's army, and the two that
+ * landed were gone in a month.
  */
-export function ashoreSays(g: Game, cs: Corps[], to: Region, viewer: string | null = g.human): AshoreSaid | null {
+export function ashoreSays(g: Game, cs: Corps[], to: Region, viewer: string | null = g.human, told: Told[] = []): AshoreSaid | null {
   const S = STRENGTH;
   if (!S || !cs.length) return null;
   const fog = fogOn(g, viewer);
-  const R = reckon(g, cs[0].nat, to, cs, 0, fog ? knownTo(g, viewer) : undefined);
+  const eye = playersEye(g, viewer, to, told);
+  const on = (e: PlayersEye | null): Reckoning | null => reckon(g, cs[0].nat, to, cs, 0, fog && !eye ? knownTo(g, viewer) : undefined, undefined, undefined, e);
+  const R = on(eye);
   if (!R) return null;
   const months = ['no', 'one', 'two', 'three', 'four', 'five', 'six'][S.months] ?? String(S.months);
   const head = `${months.charAt(0).toUpperCase()}${months.slice(1)} months on`;
-  const reports = fog ? ', by your reports' : '';
+  // What he sees of the enemy's ground within reach: nothing more to say where that is all of it.
+  const land = R.inland, dark = land ? land.all - land.seen : 0;
+  const blind = !!land && land.seen * 2 < land.all;
+  const reports = !fog ? '' : dark > 0 ? ", by your reports and your staff's guess" : ', by your reports';
+  const sees = !land || dark <= 0 ? '' : land.all === 1 ? 'you cannot see the one enemy province in reach' : `you see ${land.seen === 0 ? 'none' : blind ? `only ${land.seen}` : land.seen} of the ${land.all} enemy provinces in reach`;
+  const look = ' An agent or an air photograph there would tell you more.';
   const count = (x: number): number => Math.max(1, Math.round(x));
   const n = (x: number): string => { const k = count(x); return `${k} division${k === 1 ? '' : 's'}`; };
+  if (R.theirs <= 0 && dark > 0) return { head, line: `No enemy army you know of can reach ${to.name} by land within ${months} months, but ${sees}.${blind ? look : ''}`, tone: blind ? 'even' : 'holds', chance: 1, divs: { ours: count(R.divs.ours), theirs: 0 } };
   if (R.theirs <= 0) return { head, line: `No enemy army can reach ${to.name} by land within ${months} months${reports}.`, tone: 'holds', chance: 1, divs: { ours: count(R.divs.ours), theirs: 0 } };
-  const tone = R.chance >= S.sure ? 'holds' : R.chance >= S.even ? 'even' : 'lost';
-  const says = tone === 'holds' ? 'Your staff would expect to hold it.' : tone === 'even' ? 'Your staff calls it an even thing.' : 'Your staff would not expect this force to be still ashore by then.';
-  const said: AshoreSaid = { head, line: `Within ${months} months the enemy can bring about ${n(R.divs.theirs)} against ${to.name}${reports}; you would have about ${n(R.divs.ours)} there. ${says}`, tone, chance: R.chance, divs: { ours: count(R.divs.ours), theirs: count(R.divs.theirs) } };
+  const calls = (chance: number): 'holds' | 'even' | 'lost' => (chance >= S.sure ? 'holds' : chance >= S.even ? 'even' : 'lost');
+  const call = calls(R.chance);
+  const says = call === 'holds' ? 'Your staff would expect to hold it.' : call === 'even' ? 'Your staff calls it an even thing.' : 'Your staff would not expect this force to be still ashore by then.';
+  const tone = call === 'holds' && blind ? 'even' : call;
+  // The corps of his side that the map shows him near the beach and that cannot come: said where they are half as many as the force, or more.
+  const apart = R.apart ?? 0;
+  const between = Math.round(apart) >= 1 && apart * 2 >= R.divs.ours ? ` Another ${count(apart) === 1 ? 'division of your side is' : `${n(apart)} of your side are`} near, but with enemy ground between.` : '';
+  // Where the call would be a better one without the reports he has not checked, it says so, as his attack card does.
+  const bare = call !== 'holds' && eye?.told.length ? calls(on({ ...eye, told: [] })?.chance ?? 0) : call;
+  const turns = bare === call ? '' : ` It turns on a report not yet checked: if that is false, your staff would ${bare === 'holds' ? 'expect to hold it' : 'call it an even thing'}.`;
+  const guess = sees ? ` That is ${land?.seen ? 'partly ' : ''}a guess: ${sees}.${blind ? look : ''}` : '';
+  const said: AshoreSaid = { head, line: `Within ${months} months the enemy can bring about ${n(R.divs.theirs)} against ${to.name}${dark > 0 ? '' : reports}; you would have about ${n(R.divs.ours)} there.${between} ${says}${turns}${guess}`, tone, chance: R.chance, divs: { ours: count(R.divs.ours), theirs: count(R.divs.theirs) } };
   if (tone === 'lost') {
     said.warn = {
       head: 'Ashore, then outnumbered',

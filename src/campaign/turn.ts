@@ -4,7 +4,7 @@
 import type { FoughtAir } from './airfought';
 import { KIND, MEN_PER_DIV, STACK, type Agent, type AirFleet, type AirMission, type AirReport, type BattleReport, type Build, type Cash, type Corps, type CrewOrder, type Field, type Fleet, type Game, type General, type Headline, type Ships, type ShoreReport, type Kind, type Mission, type Posture, type Region, type Skill, type Stance } from './types';
 import { plansView, type PlanItem } from './plans';
-import { airBattles, airBases, airTargets, crowdedNews, moveTargets, overOcean, previewAir, rebaseAir, setMission, shipAir, spreadAir, type AirAssess } from './air';
+import { AIRWAR, airBattles, airBases, airTargets, airWar, crowdedNews, moveTargets, overOcean, previewAir, rebaseAir, setMission, shipAir, spreadAir, type AirAssess } from './air';
 import { raidFogOn, rememberSkies } from './airfog';
 import { fleetKnown, fleetsSeen, flyAboard, flyAshore, plannedStrike, searchOptions, searchSea, seaPicture, syncWings, wingCards, type DeckOption, type FleetSeen, type SeaPicture, type SearchOption, type WingCard } from './carriers';
 import { planSeaBattle, type SeaPlan } from './seaplan';
@@ -20,7 +20,7 @@ import {
   DEFENCE, aloneLine, allied, assess, atWar, battleCost, bloc, chanceOn, corpsBase, declareWar, ensureSupply, evacuate, evenOdds, fights, friendlyUnits, groundWorks, gunsMayFollow, gunsRule, hasRoom, headline, holdCallUp, hostileUnits, limitAttackers,
   endPhase, foldNews, sidesAtPeace, standingCallUp, moveCorps, moveCost, openTheatres, probeCost, probeLine, probeRules, probeWeight, railMove, sameSide, swapCorps, whyNoSwap, resolveBattle, shipMove, sovietEvent, startPhase, theName, whyNoProbe, worksOf,
   type Assessment, type CostOf, type FieldBill, type GroundWorks, type ProbeReport,
-  worksMonth,
+  worksMonth, asIfProbed,
   declineOffer, rowOffers, takeOffer, type RowOffer,
 } from './game';
 import { foldChoices, foldCorps, type FoldView } from './fold';
@@ -44,8 +44,9 @@ import {
   turnFoe, whyNotArrest, whyNotMission, whyNotRecruit, whyNotSend, whyNotTurn, type ArmySeen, type Books, type CityReport, type Known, type SpyRoom,
 } from './intel';
 import { turnToDate, type TicketLine } from '../core/ticket';
-import { ghostShare, ghostTicket } from './spyreport';
+import { LIES, ghostShare, ghostTicket, type ChanceBand } from './spyreport';
 import { couldJoin, joinArmy, leaveArmy, lendLimit, lentBy, whyNotJoin } from './joint';
+import { seatLeftOpen, type SeatOpen } from './seat';
 import { phaseFor, runAI } from './ai';
 import { RELATIONS, closeDiplomacy, court, majorsOf, monthlyDiplomacy, sideName, soreAtShut, soreForget, soreList, warForecast, wouldResent, type WarForecast } from './diplomacy';
 import { yieldMonth } from './yield';
@@ -57,7 +58,7 @@ import { setCrewOrder } from './bombers';
 import { sendHero } from './valour';
 import { contenders, dominating, keepPeace, startDomination, warDecided, whyNotDomination, worldBoard, worldWinner, type Decided, type WorldBoard } from './domination';
 import { fallenNations, liberationMonth, passingCard, passingsIn, standDown, type FallenRow, type PassingCard } from './liberation';
-import { armyCard, corpsCard, corpsSeen, type ArmyCard, type CorpsCard } from './armies';
+import { armyCard, corpsCard, corpsSeen, whyNotOrder, type ArmyCard, type CorpsCard } from './armies';
 export { FORT_NO_ORDERS, garrisonLine, whyNotOrder, whyNotOrderGarrison } from './armies';
 export { gunsLeftAlone } from './siege';
 import { corpsMood, type Mood } from './morale';
@@ -87,12 +88,15 @@ import { dropBehind, pressQueue } from './townqueue';
 import { HISTORY, dialView, setStop, whyNotStop, type DialView, type Stop } from './history';
 import { claimedNow, claimsView, historyMonth, type ClaimView } from './claims';
 import { watchMonth, watchOn } from './watch';
+import { aiStations, stationsMonth } from './wxstations';
+import { aiSqueeze, squeezeMonth } from './squeeze';
 import { finishMonthEnd, finishMonthOpen } from './finish';
 import { staffRuns, type DeskId } from './depth';
 import { makeTask, releaseTask, retask, taskForcesMonth, whyNotTask } from './taskforce';
 import { aiShadows, orderShadow, shadowOn, shadowTargets, shadowsFollow, stopShadow, whyNotShadow } from './shadow';
 import { logVoyages } from './voyage';
-import { ATOM, PACES, aiAtom, armStrike, atomFly, atomOn, atomView, beginPlants, chooseSite, disarmStrike, pausePlants, setAtom, setMaking, setPace, whyNotPlants, whyNotStrike, type AtomView } from './atom';
+import { ATOM, PACES, aiAtom, armStrike, atomOn, atomView, beginPlants, chooseSite, disarmStrike, pausePlants, setAtom, setMaking, setPace, whyNotPlants, whyNotStrike, type AtomView } from './atom';
+import { atomFly } from './atomfly';
 import type { AtomPace } from './types';
 import { aiMines, mineSeas, minesMonth, minesStrike, orderMines, seaMinesOn, whyNotMines } from './mines';
 import { orderCarrierStrike, type CarrierStrikeResult } from './harbourstrike';
@@ -100,6 +104,7 @@ import { galeNews } from './heavyseas';
 import { orderRearguard, standDown as standRearDown, whyNotRearguard } from './rearguard';
 import { minesKnown, whatYouFace } from './facing';
 import { SUPPORT, type FaceLine } from './support';
+import { STAND_LINE, TANKS_LINE } from './tankcard';
 import './far-rows'; // the far side's rows are laid over the data before anything reads it (off unless stage.json says so)
 import EVE from '../../data/campaign/eve.json';
 import { airWarMonth } from './aircampaigns';
@@ -139,6 +144,10 @@ function closePhase(g: Game, nat: string): void {
     logVoyages(g);
     // Minefields wear and are swept (release 2, mines.ts; nothing with that switch off).
     minesMonth(g);
+    // Weather ships meet the enemy's fleets and the month's gales, and posts fall with their ground (release 2, wxstations.ts).
+    stationsMonth(g);
+    // The people of squeezed land grow angrier, and the angry strike (release 2, squeeze.ts).
+    squeezeMonth(g);
     g.phase = 0; g.turn++; g.week = 1;
     // Airfields as targets: the repairs in hand do the month's work (fieldstate.ts; nothing with the switch off).
     fieldsMonth(g);
@@ -188,6 +197,10 @@ export function stepAI(g: Game): string {
     aiShadows(g, nat);
     // And lay their mines (release 2, mines.ts).
     aiMines(g, nat);
+    // And its weather service sets up a station, or raids one it has heard (release 2, wxstations.ts).
+    aiStations(g, nat);
+    // And its administrators take more from the land it occupies, or ease off (release 2, squeeze.ts).
+    aiSqueeze(g, nat);
   }
   closePhase(g, nat);
   // Supply is clean whenever the rules hand the month on (release 2, the supply window): a step that ends with a
@@ -568,7 +581,17 @@ export interface Outlook {
   lines: TicketLine[];
   /** WHAT YOU FACE, as his reports know it (the grand campaign; null in a history campaign): a sign and a sentence a line, four at most. */
   face: FaceLine[] | null;
+  /**
+   * (The intelligence report, release 2.) Where corps that are only reported are counted in the odds above: the same
+   * attack if they are not there. Absent where no such report is counted. Neither figure tells him which is true.
+   */
+  unreported?: { odds: number; chance: number; chanceLo: number; chanceHi: number };
 }
+/**
+ * True where the forecast turns on a report nobody has checked: with the reported corps there the odds do not favour
+ * him, and without them the chance is better by more than spyreport.json's `card.apart`.
+ */
+export const turnsOnReport = (look: Outlook): boolean => !!look.unreported && look.chance < FAVOURED && look.unreported.chance - look.chance >= LIES.card.apart;
 /** One result's bill as the player's staff can state it before the fight. */
 export interface CostSeen { ours: number; theirs: number | null; share: number }
 
@@ -581,12 +604,33 @@ export function attackOutlook(g: Game, corps: Corps[], target: Region): Outlook 
 }
 
 /**
+ * (Release 2; found 22 December 2026 while testing the warning rows, and in the game as shipped: the card opened with
+ * "every corps the roads will carry", the army in his capital among them; the attack won, every corps followed up,
+ * and the capital stood empty beside a second enemy army.) The corps the staff leaves at home when it widens an
+ * attack: those standing in the player's capital that he did not pick himself, where their going, with any he did
+ * pick there, would leave the city open to an enemy army he can see (seat.ts seatLeftOpen: one beside the city other
+ * than at the target, or one two marches off on an open road). `why` says which. Null where nothing is held back.
+ * The army that holds the capital goes into an attack on his own order only: picked by hand, or by "send everyone".
+ */
+export function seatHeldBack(g: Game, picked: Corps[], target: Region): { corps: Corps[]; why: SeatOpen } | null {
+  if (g.human === null || g.flags.open !== 1) return null;
+  const cap = g.nations[g.human]?.capital ?? -1;
+  if (cap < 0 || !g.regions[cap].nb.includes(target.id)) return null;
+  const extra = candidates(g, target).filter((c) => c.reg === cap && !picked.includes(c));
+  if (!extra.length) return null;
+  const why = seatLeftOpen(g, g.human, [...extra, ...picked.filter((c) => c.reg === cap)], target);
+  return why ? { corps: extra, why } : null;
+}
+
+/**
  * The force an attack card opens with (both interfaces): the corps the player picked, unless everyone the roads
  * will carry makes a better attack of it, in which case everyone in reach, for the player to take corps out of.
  * 'widened' says the staff brought more in than were picked.
  */
 export function openingForce(g: Game, picked: Corps[], target: Region): { corps: Corps[]; widened: boolean } {
-  const all = candidates(g, target);
+  // (Release 2) ...but never, by itself, the army that holds his capital where its going would leave the city open.
+  const back = seatHeldBack(g, picked, target);
+  const all = back ? candidates(g, target).filter((c) => !back.corps.includes(c)) : candidates(g, target);
   if (all.length <= picked.length) return { corps: picked, widened: false };
   const mine = previewAttack(g, picked, target), full = previewAttack(g, all, target);
   if (full && (!mine || full.odds > mine.odds * 1.02)) return { corps: all, widened: true };
@@ -599,10 +643,20 @@ function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[]
   // part of the defence as he believes it: the odds and the bill are reckoned against it, and a line on the ticket
   // says so. The battle itself meets only what is there. Nothing with the switch off.
   const ghost = ghostShare(g, target.id, believed.defenders, g.human);
-  const a: Assessment = ghost ? { ...believed, odds: believed.odds * ghost.share, lines: [...believed.lines, ghostTicket(g, ghost)] } : believed;
   // The run of the day's luck comes with the assessment: wider in the streets of a town, and on a line that is dug in and fed.
-  const dice = a.dice;
+  const dice = believed.dice;
   const chanceAt = (odds: number): number => chanceOn(odds, dice);
+  // Both figures stand on the ticket: the chance with the reported corps there, and without them.
+  const chances = (odds: number): { odds: number; chance: number; chanceLo: number; chanceHi: number; hi: number } => {
+    const b = oddsBand(g, believed.defenders, odds, target.id, g.human);
+    return b.exact ? { odds, chance: chanceAt(odds), chanceLo: chanceAt(odds), chanceHi: chanceAt(odds), hi: odds } : { odds: b.mid, chance: chanceAt(b.mid), chanceLo: chanceAt(b.lo), chanceHi: chanceAt(b.hi), hi: b.hi };
+  };
+  const there = ghost ? chances(believed.odds * ghost.share) : null, gone = ghost ? chances(believed.odds) : null;
+  const unreported = gone ? { unreported: { odds: gone.odds, chance: gone.chance, chanceLo: gone.chanceLo, chanceHi: gone.chanceHi } } : {};
+  const a: Assessment = ghost && there && gone ? {
+    ...believed, odds: believed.odds * ghost.share,
+    lines: [...believed.lines, ghostTicket(g, ghost, { there: { lo: there.chanceLo, hi: there.chanceHi }, gone: { lo: gone.chanceLo, hi: gone.chanceHi } })],
+  } : believed;
   const even = evenOdds(dice);
   const band = oddsBand(g, a.defenders, a.odds, target.id, g.human);
   const k = sortKnown(g, a.defenders, g.human);
@@ -612,10 +666,12 @@ function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[]
   const bill = billAt(band.exact ? a.odds : band.mid);
   if (!band.exact && !bill.won) bill.won = billAt(band.hi).won;
   if (!band.exact && !bill.lost) bill.lost = billAt(band.lo).lost;
+  // (A win that only the reported corps rule out is billed as it would be without them.)
+  if (gone && !bill.won) bill.won = billAt(gone.odds).won ?? billAt(gone.hi).won;
   const seen = (c: CostOf | null): CostSeen | null => (c ? { ours: c.ours, theirs: band.exact ? c.theirs : null, share: c.share } : null);
   const cost = { won: seen(bill.won), lost: seen(bill.lost) };
   const face = whatYouFace(g, a, target, g.human);
-  if (band.exact) return { exact: true, odds: a.odds, lo: a.odds, hi: a.odds, chance: chanceAt(a.odds), chanceLo: chanceAt(a.odds), chanceHi: chanceAt(a.odds), even, unidentified: 0, stale: 0, note: '', wide: false, guess: chanceAt(a.odds), narrow: '', cost, lines: a.lines, face };
+  if (band.exact) return { exact: true, odds: a.odds, lo: a.odds, hi: a.odds, chance: chanceAt(a.odds), chanceLo: chanceAt(a.odds), chanceHi: chanceAt(a.odds), even, unidentified: 0, stale: 0, note: '', wide: false, guess: chanceAt(a.odds), narrow: '', cost, lines: a.lines, face, ...unreported };
   const n = a.defenders.length;
   const corpsWord = (x: number): string => `${x} corps`;
   // What the ticket says of the defenders' numbers, spirit and armour is left out where it is not known.
@@ -635,8 +691,9 @@ function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[]
     if (isFlakLine(l) && k.none.length) return flakFog();
     return l;
   // (Guns alone, ruling 211(a): before the battle the row is left out while any defender is not identified, and the
-  // odds speak alone; the fog wins, the design director's log b357. After it they have been seen.)
-  }).filter((l) => !k.none.length || !(l.label === 'Machine guns' || l.label === 'Tanks alone' || l.label === 'Guns alone' || l.label === 'Who pays' || (l.label === 'Minefields' && !minesKnown(g, target, g.human))));
+  // odds speak alone; the fog wins, the design director's log b357. After it they have been seen. The same for the
+  // defenders' tanks and what they are, tankcard.ts.)
+  }).filter((l) => !k.none.length || !(l.label === 'Machine guns' || l.label === 'Tanks alone' || l.label === 'Guns alone' || l.label === 'Who pays' || l.label === TANKS_LINE || l.label === STAND_LINE || (l.label === 'Minefields' && !minesKnown(g, target, g.human))));
   // Tanks with no infantry beside them, against guns that are not known: the most they could take (ruling 164(c)).
   const loneMost = k.none.length && a.faced?.antiTank && a.faced.shock !== null ? SUPPORT.antiTank.alone.cut * (1 - a.faced.antiTank.cover) : 0;
   if (loneMost >= 0.005) {
@@ -666,8 +723,29 @@ function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[]
     unidentified: k.none.length, stale: k.report.length,
     note: `${what}, so the odds are the staff's estimate. ${probeRules(g) ? 'A probe by one corps' : 'A battle'}, an agent on watch or a reconnaissance flight over ${target.name} would show what is there.`,
     wide: chanceAt(band.hi) - chanceAt(band.lo) > 0.4, guess: Array.from({ length: 21 }, (_, i) => chanceAt(band.lo + ((band.hi - band.lo) * i) / 20)).reduce((s, x) => s + x, 0) / 21, narrow, cost,
-    lines, face,
+    lines, face, ...unreported,
   };
+}
+
+/**
+ * Why orderAttack would refuse these corps' attack on a province, in plain words, or null if it would go in (the Japan
+ * playtest of 15 December 2026, finding 9: a refused attack said nothing). The same tests, in the same order. Read-only.
+ */
+export function whyNotAttackWith(g: Game, corps: Corps[], target: Region): string | null {
+  if (onEve(g)) return 'Not on the eve of war: no shot is fired until the war opens.';
+  if (g.human === null || current(g) !== g.human) return 'It is not your month.';
+  if (!corps.length) return 'Pick the corps to attack with first.';
+  const one = corps.length === 1, it = one ? corps[0].name : 'None of these corps';
+  const taking = corps.filter((c) => canOrder(g, c));
+  if (!taking.length) return (one ? whyNotOrder(g, corps[0]) : null) ?? (one ? `${it} takes no orders from you this month.` : `${it} takes orders from you this month.`);
+  const able = taking.filter((c) => c.ap > 0);
+  if (!able.length) return one ? `${it} has used its moves this month, and can attack again next month.` : 'They have used their moves this month, and can attack again next month.';
+  const next = able.filter((c) => g.regions[c.reg].nb.includes(target.id));
+  if (!next.length) return `${target.name} is not next to ${one ? it : 'any of them'}: a corps attacks only a province beside it.`;
+  const ok = jointForce(g, limitAttackers(g, jointForce(g, next, target), target), target);
+  if (!ok.length) return `None of them is at war with whoever holds ${target.name}.`;
+  if (!hostileUnits(g, target, ok[0].nat).length) return `No enemy troops stand at ${target.name}: march in to take it.`;
+  return whyNotAttack(g, target, ok[0].nat) || null;
 }
 
 export function orderAttack(g: Game, corps: Corps[], target: Region, fought?: number, field?: FieldBill): BattleReport | null {
@@ -735,7 +813,9 @@ export function softenOptions(g: Game, corps: Corps[], target: Region): SoftenVi
     ? { corps: who.id, name: who.name, why: whyNoProbe(g, who, target), ap: P.ap, men: probeCost(g, who), wear: Math.round(Math.min(P.wear * probeWeight(who), works) * 10) / 10, fresh, weight: probeWeight(who), full: P.weight ?? 0 }
     : { corps: -1, name: '', why: 'No corps of yours stands beside that line with moves left.', ap: P.ap, men: 0, wear: Math.min(P.wear, works), fresh, weight: 1, full: P.weight ?? 0 };
   let bomb: SoftenView['bomb'] = null;
-  if (raidKinds(g, g.human).some((k) => k.key === 'line')) {
+  // (Only whether the kind is on the menu: raidKinds counts every target every group could fly against, which was
+  // nine tenths of the attack card's time in a large war.)
+  if (airWar(g) && AIRWAR.raids.kinds.some((k) => k.key === 'line')) {
     if (works <= 0) bomb = { why: 'Nobody there is dug in: there are no fieldworks to bomb.', groups: 0, bombers: 0, wear: 0, verdict: '' };
     else {
       const plan = planRaid(g, 'line', target.id, undefined, g.human);
@@ -743,6 +823,16 @@ export function softenOptions(g: Game, corps: Corps[], target: Region): SoftenVi
     }
   }
   return { works, probe, bomb };
+}
+
+/**
+ * (The intelligence report, release 2.) The chance of the same attack once this corps has probed, if the corps only
+ * reported there are not real: a probe wears the fieldworks, and the corps that goes, so it can be a good deal better or
+ * worse than the chance before it. Null where no such report is counted, or the corps cannot probe.
+ */
+export function chanceAfterProbe(g: Game, corps: Corps[], target: Region, who: Corps): ChanceBand | null {
+  const look = asIfProbed(g, who, target, () => attackOutlook(g, corps, target));
+  return look?.unreported ? { lo: look.unreported.chanceLo, hi: look.unreported.chanceHi } : null;
 }
 
 /** Fieldworks standing empty in a province that the player's side could take over by marching in, or null. */
@@ -1234,6 +1324,12 @@ export const FAVOURED = 0.6;
  */
 export interface Verdict { band: 'certain' | 'favoured' | 'even' | 'long' | 'none'; word: string; tone: 'win' | '' | 'loss' }
 export function verdictOf(look: Outlook, of: 'attack' | 'storm' | 'sortie' = 'attack'): Verdict {
+  // (The intelligence report, release 2.) No verdict is passed on a report nobody has checked: "This attack will fail" stood
+  // over corps that were not there. Where it is a long shot even without them, that is what it says.
+  if (turnsOnReport(look)) {
+    return look.unreported!.chance >= 0.3 ? { band: 'even', word: 'It turns on a report not yet checked', tone: '' }
+      : { band: 'long', word: 'A long shot now, even if the report is false', tone: 'loss' };
+  }
   if (look.exact) return verdictAt(look.chance, of);
   const p = look.chance;
   const tone = p >= FAVOURED ? 'win' : p >= 0.3 ? '' : 'loss';
@@ -2468,8 +2564,8 @@ export function setCityDamage(g: Game, on: boolean): boolean {
 export { raidFogShipped, setRaidFog } from './airfog';
 
 /** A town's damage as the player sees it on clicking it: how badly, what it costs him, the price of a repair and why not. Null where it stands whole. */
-export function cityDamage(g: Game, region: number): RepairView | null {
-  return damageRules(g) ? repairView(g, region, g.human) : null;
+export function cityDamage(g: Game, region: number, gain = true): RepairView | null {
+  return damageRules(g) ? repairView(g, region, g.human, undefined, gain) : null;
 }
 
 /** Every damaged town the player holds, the ones whose damage costs him most first. */
@@ -3151,6 +3247,27 @@ export function whyNotLeagueInvite(g: Game, target: string): string | null {
 /** Invites a willing country into the League, for political capital. */
 export function orderLeagueInvite(g: Game, target: string): boolean {
   return whyNotLeagueInvite(g, target) === null && invite(g, g.human!, target);
+}
+
+/**
+ * Why the player cannot declare war on a country now, in plain words, or null if he can (the Japan playtest of 15
+ * December 2026, finding 8: a refused declaration said nothing). Read-only; the same tests as `declarable`.
+ */
+export function whyNotDeclare(g: Game, on: string): string | null {
+  const me = g.human;
+  if (!me || !g.nations[me]) return 'There is no country of yours to declare war.';
+  if (onEve(g)) return 'Not on the eve of war: place your army first. Wars are declared in your month.';
+  if (current(g) !== me) return 'It is not your month.';
+  if (!g.nations[me].alive) return 'Your country has fallen.';
+  const n = g.nations[on];
+  if (!n) return 'There is no such country.';
+  if (on === me) return 'A country cannot declare war on itself.';
+  // (A country not yet standing, such as Vichy France before France falls, has not fallen: it is not there to fight.)
+  if (!n.alive) return n.fellOn || !n.dormant ? `${theName(n, true)} has fallen: there is no government left to declare war on.` : `${theName(n, true)} does not stand as a country now.`;
+  if (atWar(g, me, on)) return `You are already at war with ${theName(n)}.`;
+  if (sameSide(g, me, on)) return `${theName(n, true)} is on your side.`;
+  if (!declarable(g).includes(on)) return `${theName(n, true)} is out of your reach: none of your ground or your allies' borders it, and no troopship of yours can reach its coast.`;
+  return null;
 }
 
 export function orderDeclare(g: Game, on: string): boolean {

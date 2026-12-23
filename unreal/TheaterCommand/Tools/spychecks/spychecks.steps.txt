@@ -1,0 +1,75 @@
+# Three ways to catch a false spy report (release 2, spychecks.ts; Brian, 22 December 2026 02:54Z: "go"). Run with the
+# release 2 ship list (it turns the three on) beside -TheaterShots=<folder> -TheaterSteps=<this file>, both as ABSOLUTE
+# paths, in Brian's window (1441 by 878). Each step's picture is step-NNN.png, NNN the step's number.
+# The two saves beside this file were made by the cloud on Tuesday's joined tree (claude/project-thread-40nawl 59c59c31
+# with these three on top) with the whole ship list on: France (seed 2) at October 1939, France (seed 7) at April
+# 1940 (made again on Tuesday's tree with the luck change in), both wars in which the player had only ended his months. The cloud played each, and the attack of step 018,
+# as these steps do and read the words named below; the pictures themselves are only known from the Mac. Another tree may need them made
+# again; the two checks, from the repository's root (exit code 1: the words no longer come):
+#   npx esbuild tools/general/scenes.ts --bundle --platform=node --format=esm --outfile=dist/general-scenes.mjs
+#   S=unreal/TheaterCommand/Tools/spychecks; node dist/general-scenes.mjs --check=$S/spychecks-fra-oct1939.save.json --press=spyrep:patrol:9 --months=1 --say='patrol back from the Saar'
+#   node dist/general-scenes.mjs --check=$S/spychecks-fra-apr1940.save.json --months=1 --say='Prisoners taken in Alsace'
+
+# ---- Night patrols (and the neutral papers read) ----
+# 001: France, October 1939. A German dummy army stands in the Saar beside the real one, and the player does not know
+load	spychecks-fra-oct1939.save.json
+# 002: the Saar from the middle height: the German army there with its pale REPORTED tag
+look-at	Saar middle
+# 003: a click on the German army: the calm look (corps seen, then ONE card of 3 corps reported by the forward posts),
+# and at the tray's right SEND A PATROL above CLOSE. Look: is the whole button on the tray, its words not cut?
+click-mark	Saar
+# 004: pressed: the button turns to PATROL OUT, a line says "3rd Army sends a patrol into the Saar tonight. It comes
+# back as next month opens."
+press	SEND A PATROL
+# 005: the intelligence report: the Saar's line (LIKELY, Checked: not yet) with PATROL OUT
+open-page	spyreport
+# 006: down to NIGHT PATROLS and WHAT THE NEUTRAL PAPERS SAY: both papers not read, 40 a month
+scroll-to	READ THE LISBON PAPERS
+# 007: Lisbon read: this month's stories come at once, each DOUBTFUL (one pip): a German army in Polish Silesia, one
+# at Warsaw
+press	READ THE LISBON PAPERS
+# 008: back to the map
+close
+# 009: Warsaw from the middle height: a pale army with a question mark and a REPORTED tag, where nothing stood before
+look-at	Warsaw middle
+# 010: November 1939: the patrol is back
+end-month
+# 011: the report: the Saar's line stamped FALSE in red: "The patrol back from the Saar says 3 corps, 6 divisions stand
+# in the Saar and no more: the further 3 corps, about 9 divisions your forward posts reported there were a German dummy
+# army."
+open-page	spyreport
+# 012: down to the papers: new stories, last month's below them
+scroll-to	STOP READING THEM
+# 013: back to the map
+close
+# 014: the Saar again: the pale tag gone, the plate counting only what stands there
+look-at	Saar middle
+
+# ---- Prisoners talk ----
+# 015: Germany, September 1939
+start	GER 1939-09 seed 1
+# 016: XIX Corps picked up
+select-unit	XIX Corps
+# 017: the attack card for Pomorze
+order-province	Pomorze	card
+# 018: SEND THEM IN: the battle won, and in its report the line "Prisoners talk: They name 2 corps at Lodz, 2 corps at
+# Poznan and 1 corps at Mlawa and more beyond", "Those corps are identified this month"
+press	SEND THEM IN	does
+# 019: back to the map
+close
+# 020: France, April 1940: the Germans at Verdun's and Alsace's doors
+load	spychecks-fra-apr1940.save.json
+# 021: May 1940: the French threw attacks on Verdun and Alsace back and took prisoners
+end-month
+# 022: the report: two lines "CONFIRMED: Prisoners taken at Verdun (in Alsace) named the troops there: it is as reported."
+open-page	spyreport
+# 023: back to the map
+close
+
+# ---- The switches ----
+# 024: the game menu
+press	MENU
+# 025: its OPTIONS page
+press	OPTIONS
+# 026: Prisoners talk, Night patrols and Neutral newspapers, all ON, below False reports
+scroll-to	Neutral newspapers

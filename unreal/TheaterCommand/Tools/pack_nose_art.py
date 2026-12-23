@@ -67,10 +67,18 @@ paintings are not read again). Her skin differs from the older file's in three w
 - she has her crew and the rooms they sit in inside her, so a ray from her axis first meets them: her skin is where
   it leaves her for the last time (within 1.8 m of her axis), not where it first meets something.
 
+The new B-17's (release 2, the Battle rules card's row flyB17New; 22 December 2026): Tools/pack_nose_art.py --new makes
+panels-new.json the same way, laid on the skin that is seen, her pack's (Content/Models/Hull/B17New.hull,
+Battle/AirHullPack.h), clear of all three of its levels. She has a clear place the finer one has not: 1.7 m of side below
+her cockpit, aft of her navigator's windows and just ahead of her inner airscrews, where the wartime ones were painted, so
+hers is 0.7 of the older one's size (1.54 m by 0.95 m), from 5.66 m to 4.12 m forward, its middle 13 degrees above her
+widest line.
+
 Needs numpy and Pillow.
 """
 import json
 import os
+import struct
 import sys
 
 import numpy as np
@@ -90,6 +98,18 @@ FINE_MODELS = {"B17Fine": {
     "skin_paints": [0, 42, 44],  # (her coat, its rivet heads and its seam lines)
     "outer": True,               # (her skin the last of her a ray from her axis leaves, within 1.8 m)
     "scale": FINE,
+}}
+NEW = 0.7                        # (the new B-17's: see above)
+NEW_MODELS = {"Hull/B17New": {
+    "fore": 5.66, "aft": round(5.66 - 2.2 * NEW, 4),
+    "middle_deg": 13.0,
+    "cols": 45, "rows": 28,
+    "stand": 0.002,
+    "paint": 0,
+    "skin_paints": [0],
+    "outer": True,
+    "scale": NEW,
+    "hull": True,                # (laid on her pack's skin, and clear of each of its levels)
 }}
 MODELS = {"B17": {
     "fore": 7.2, "aft": 5.0,     # (metres forward of her middle: the panel's ends)
@@ -165,6 +185,52 @@ def unit(v):
     return v / n if n > 0 else v
 
 
+def hull_levels(path):
+    """Her pack's body (Battle/AirHullPack.h says how it is written), each level as three corners a triangle and whether it
+    is glass."""
+    d = open(path, "rb").read()
+    magic, groups, levels, kinds = struct.unpack_from("<8s3I", d, 0)
+    if magic != b"TCHULL02":
+        raise SystemExit("pack_nose_art: %s is not a hull this tool reads" % path)
+    at, counts = 44, []
+    for _ in range(groups):
+        name = d[at:at + 24].rstrip(b"\0").decode()
+        counts.append((name, struct.unpack_from("<%dI" % (levels * kinds * 2), d, at + 60)))
+        at += 60 + levels * kinds * 8
+    out = [[] for _ in range(levels)]
+    for name, count in counts:
+        for k in range(levels * kinds):
+            points, corners = count[2 * k], count[2 * k + 1]
+            if name == "body" and points:
+                place = np.frombuffer(d, "<f4", points * 3, at).reshape(-1, 3).astype(float)
+                corner = np.frombuffer(d, "<u4", corners, at + points * 40).reshape(-1, 3)
+                out[k // kinds].append((place[corner], np.full(len(corner), k % kinds == kinds - 1)))
+            at += points * 40 + corners * 4
+    return [(np.concatenate([t for t, _ in level]), np.concatenate([g for _, g in level])) for level in out]
+
+
+class Slices:
+    """Triangles kept by the centimetres of her length they reach, for rays straight out from her axis: such a ray stays
+    at its own length, so it can meet only the triangles that reach it (tens of thousands of them, some hundreds of
+    thousands of rays)."""
+
+    def __init__(self, a, b, c):
+        self.of = (a, b, c)
+        lengths = np.stack([a[:, 0], b[:, 0], c[:, 0]])
+        # (a hair wider than they are: ray_hits lets a ray by a triangle's very edge in)
+        low, high = np.floor(lengths.min(0) * 100.0 - 0.001).astype(int), np.floor(lengths.max(0) * 100.0 + 0.001).astype(int)
+        self.at = {}
+        for k in range(len(low)):
+            for cut in range(low[k], high[k] + 1):
+                self.at.setdefault(cut, []).append(k)
+        self.at = {cut: tuple(v[np.array(ks)] for v in self.of) for cut, ks in self.at.items()}
+
+    def out(self, o, d, outer):
+        """How far along the ray she is: inf where it meets none of her."""
+        near = self.at.get(int(np.floor(o[0] * 100.0)))
+        return np.inf if near is None else ray_hits(o, d, *near, outer)[0]
+
+
 def lay_panel(model_path, size_m, how, cover):
     """The port panel's grid on the model's near shape, over the part of the picture any painting has paint in (cover:
     u0, v0, u1, v1): rows from the painting's top, each its points from its left (her nose, seen from outside her port
@@ -200,6 +266,23 @@ def lay_panel(model_path, size_m, how, cover):
         paint = paints[corner[[0, 1, 2]][np.argmax([1 - wu - wv, wu, wv])]]
         return at, facing, paint
 
+    skins = []
+    if how.get("hull", False):
+        # (the skin that is seen: each level's triangles about the panel; the first is what it is laid on)
+        for corners, glass in hull_levels(model_path[:-5] + ".hull"):
+            middle = corners.mean(1)
+            about = (corners[:, :, 0].min(1) < how["fore"] + 0.1) & (corners[:, :, 0].max(1) > how["aft"] - 0.1) & (np.hypot(middle[:, 1], middle[:, 2]) < OUTER_M)
+            skins.append(Slices(*(corners[about][:, k] for k in range(3))))
+
+    def skin_at(x, deg, hand):
+        """Where that ray leaves her pack's own skin."""
+        r = np.radians(deg)
+        way = np.array([0.0, hand * np.cos(r), np.sin(r)])
+        t = skins[0].out(np.array([x, 0.0, 0.0]), way, outer)
+        if t == np.inf:
+            raise SystemExit("pack_nose_art: no skin of her pack's at x %.3f, %.1f degrees" % (x, deg))
+        return np.array([x, 0.0, 0.0]) + way * t
+
     cols, rows = how["cols"], how["rows"]
     wide, high = size_m
     grid = np.zeros((rows, cols, 3))
@@ -222,6 +305,8 @@ def lay_panel(model_path, size_m, how, cover):
             share = (want - along[k]) / max(along[k + 1] - along[k], 1e-12)
             deg = steps[k] + share * (steps[k + 1] - steps[k])
             grid[i, j], ways[i, j], under[i, j] = cut(x, deg)
+            if how.get("hull", False):
+                grid[i, j] = skin_at(x, deg, -1.0)
             # (and the paint under the same point of her starboard side, for the mirrored panel)
             under_s[i, j] = cut(x, deg, 1.0)[2]
 
@@ -229,7 +314,7 @@ def lay_panel(model_path, size_m, how, cover):
         """How far a point is outside her (negative: inside), along the ray from her axis through it."""
         o = np.array([p[0], 0.0, 0.0])
         d = unit(p - o)
-        t, i, _, _ = ray_hits(o, d, a, b, c, outer)
+        t = max(skin.out(o, d, outer) for skin in skins) if skins else ray_hits(o, d, a, b, c, outer)[0]
         return np.linalg.norm(p - o) - t
 
     def samples(g):
@@ -297,8 +382,9 @@ def lay_all(root, models, size_m, cover, bad):
         off = sorted(set(int(p) for p in under.ravel()) - allowed)
         if off:
             bad.append("%s's panel lies on paint %s, not only %s" % (kind, off, how["paint"] if allowed == {how["paint"]} else sorted(allowed)))
-        if low < 0.0005 or high > 0.015:
-            bad.append("%s's panel is %.1f to %.1f mm off her skin, not 0.5 to 15" % (kind, low * 1000, high * 1000))
+        most = 0.03 if how.get("hull", False) else 0.015  # (off the proudest of her pack's levels)
+        if low < 0.0005 or high > most:
+            bad.append("%s's panel is %.1f to %.1f mm off her skin, not 0.5 to %.0f" % (kind, low * 1000, high * 1000, most * 1000))
         colour = model["colours"][how["paint"]]
         panels[kind] = {
             "size_m": size, "cover": cover, "cols": how["cols"], "rows": how["rows"], "lift_m": lift, "skin": colour,
@@ -336,15 +422,16 @@ def write_panels(path, panels, models):
         f.write(' }\n}\n')
 
 
-def main_fine():
-    """The finer B-17's panel alone (panels-fine.json), with the cover and size panels.json already has."""
+def main_one(models, name):
+    """One B-17's panel alone (the finer's panels-fine.json, the new one's panels-new.json), with the cover and size
+    panels.json already has."""
     here = os.path.dirname(os.path.abspath(__file__))
     root = os.path.join(here, "..")
     to = os.path.join(root, "Content", "Data", "NoseArt")
     have = json.load(open(os.path.join(to, "panels.json")))["models"]["B17"]
     bad = []
-    panels = lay_all(root, FINE_MODELS, have["size_m"], have["cover"], bad)
-    write_panels(os.path.join(to, "panels-fine.json"), panels, FINE_MODELS)
+    panels = lay_all(root, models, have["size_m"], have["cover"], bad)
+    write_panels(os.path.join(to, name), panels, models)
     for line in bad:
         print("FAIL  " + line)
     return 1 if bad else 0
@@ -419,4 +506,4 @@ def main(art_folder, names_path):
 
 
 if __name__ == "__main__":
-    sys.exit(main_fine() if sys.argv[1:] == ["--fine"] else main(sys.argv[1], sys.argv[2]))
+    sys.exit(main_one(FINE_MODELS, "panels-fine.json") if sys.argv[1:] == ["--fine"] else main_one(NEW_MODELS, "panels-new.json") if sys.argv[1:] == ["--new"] else main(sys.argv[1], sys.argv[2]))

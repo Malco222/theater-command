@@ -24,12 +24,19 @@ import data from '../../data/campaign/weather.json';
 import { Rng, hashString } from '../core/rng';
 import { turnToDate } from '../core/ticket';
 import { stopDef } from './history';
-import { beyondEurope } from './world';
+import { latLonOf } from '../battle/air/sky';
+import { beyondEurope, farOn, shoreOf } from './world';
 import type { AirFleet, Game } from './types';
 
 export type Sky = 'clear' | 'cloud' | 'closed';
-interface Zone { key: string; name: string; the: boolean; plate: [number, number]; snow: number[]; seas: string[]; odds: [number, number, number][] }
-interface Clause { zone: string; world: boolean; nats: string[]; x?: [number | null, number | null]; y?: [number | null, number | null] }
+interface Zone { key: string; name: string; the: boolean; far?: boolean; plate: [number, number]; snow: number[]; seas: string[]; odds: [number, number, number][] }
+type Bound = [number | null, number | null];
+/**
+ * A clause of the zones' map. On Europe's map and the Americas' a province is matched by who held it on the first day
+ * ('nats', 'world', 'x', 'y'). On the far side of the world ('far') it is matched by where the ground lies, its
+ * latitude and longitude ('lat', 'lon'), whoever holds it: Manila's sky is the tropics' whatever flag flies there.
+ */
+interface Clause { zone: string; world?: boolean; nats?: string[]; x?: Bound; y?: Bound; far?: boolean; lat?: Bound; lon?: Bound }
 interface BookSky { turn: number; zone: string; sky: Sky; why: string }
 
 export const WEATHER = data as unknown as {
@@ -72,8 +79,15 @@ function zoneMap(g: Game): ZoneMap {
   const index = new Map(WEATHER.zones.map((z, i) => [z.key, i]));
   const regions = new Int16Array(g.regions.length).fill(-1);
   for (const r of g.regions) {
-    const who = r.first ?? r.owner, world = beyondEurope(r);
-    const c = WEATHER.lands.find((l) => l.world === world && l.nats.includes(who) && within(r.x, l.x) && within(r.y, l.y));
+    let c: Clause | undefined;
+    if (shoreOf(r) === 2) {
+      // The far side: by the ground's latitude and longitude, never by its owner.
+      const [lat, lon] = latLonOf(r.x, r.y);
+      c = WEATHER.lands.find((l) => l.far && within(lat, l.lat) && within(lon, l.lon));
+    } else {
+      const who = r.first ?? r.owner, world = beyondEurope(r);
+      c = WEATHER.lands.find((l) => !l.far && l.world === world && l.nats!.includes(who) && within(r.x, l.x) && within(r.y, l.y));
+    }
     if (c) regions[r.id] = index.get(c.zone) ?? -1;
   }
   const seas = new Int16Array(g.seas.length).fill(-1);
@@ -273,7 +287,9 @@ export function skyView(g: Game, nat: string | null = g.human): SkyView | null {
   lines.push({ sky: 'clear', text: closed.length || cloud.length ? 'Clear sky everywhere else you fly.' : 'Clear sky everywhere you fly.', forecast: [] });
   const told = g.flags['wx:tip'];
   const tip = closed.length && nat === g.human && (!told || told === g.turn) ? WEATHER.words.tip : null;
-  return { lines, rows, open: closed.length > 0, report: groundedReport(g, nat), tip };
+  // The far side's zones are shown only on a map that has the far side (Europe's card is as it was).
+  const far = farOn(g);
+  return { lines, rows: rows.filter((r) => far || !WEATHER.zones[r.zone].far), open: closed.length > 0, report: groundedReport(g, nat), tip };
 }
 
 /** Records, as a new month opens, how many of a nation's air groups the closed sky kept on the ground in the month gone. */

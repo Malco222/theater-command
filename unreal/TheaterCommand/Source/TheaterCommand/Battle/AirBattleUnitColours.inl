@@ -48,7 +48,8 @@ FString AAirBattle::UnitColoursShape(int32 Key, UProceduralMeshComponent* Mesh, 
 	{
 		// (copies first, then kept: adding to the map may move what is in it)
 		auto Near = *Plain;
-		if (!UnitColoursLay(false, Near.Middle, Near.Fit, Near.Points, Near.Triangles, Near.Normals, Near.Colors))
+		// (the row "flyB17New": which points it painted, for the same colours to be laid on her painted skin, HullPaint)
+		if (!UnitColoursLay(false, Near.Middle, Near.Fit, Near.Points, Near.Triangles, Near.Normals, Near.Colors, Near.Kind.StartsWith(TEXT("Hull/")) ? &Near.Earned : nullptr))
 		{
 			return Shape;
 		}

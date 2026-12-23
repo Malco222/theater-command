@@ -5,7 +5,10 @@
 //
 // 1. Only the land battles his own corps fought in that month (not a walk-in, not an ally's fight without him).
 // 2. The biggest win is the one that cost the enemy most (men lost and taken prisoner); the worst loss is the defeat
-//    that cost him most men. A month without either says so; a month without any battle is a quiet one.
+//    that cost him most men. A month without either says so; a month without any battle is a quiet one, unless
+//    ground changed hands in his war all the same (a walk-in, a town guard beaten with no corps of his there): then the
+//    entry says what was lost and what was taken, and never "quiet". (The campaign playtest of 22 December 2026: the
+//    diary said "Quiet on every front" in months when provinces were lost.)
 // 3. Its words are picked from data/campaign/diary.json by a hash of the war's seed and the month: no die of the war's is
 //    thrown, so the war is the one it would have been without it.
 // 4. It is the player's own, and words only: no rule reads it. It is told in the month's news and kept on the diary page,
@@ -16,9 +19,10 @@
 import data from '../../data/campaign/diary.json';
 import { hashString } from '../core/rng';
 import { turnToDate } from '../core/ticket';
-import type { BattleReport, Game } from './types';
+import { placeName } from './game';
+import type { BattleReport, Game, Region } from './types';
 
-export const DIARY = data as { keep: number; shown: number; round: number; win: string[]; loss: string[]; noWin: string[]; noLoss: string[]; quiet: string[] };
+export const DIARY = data as { keep: number; shown: number; round: number; win: string[]; loss: string[]; noWin: string[]; noLoss: string[]; quiet: string[]; lostQuiet: string[]; wonQuiet: string[]; wonAlso: string[] };
 
 /** The switch: a grand campaign's own, off unless the release 2 ship list or the player turns it on. */
 export const diaryOn = (g: Game): boolean => g.flags.diary === 1;
@@ -56,6 +60,39 @@ function fought(g: Game, r: BattleReport, me: string): Fought | null {
   };
 }
 
+/**
+ * "Lille", "Lille and Arras", "Lille, Arras and Amiens", "Lille, Arras and 4 more provinces": the worthiest first, each
+ * as it reads inside a sentence ("the Ruhr").
+ */
+function places(list: Region[]): string {
+  const by = [...list].sort((a, b) => b.fac - a.fac || a.id - b.id).map((r) => placeName(r.name));
+  if (by.length <= 1) return by[0] ?? '';
+  if (by.length === 2) return `${by[0]} and ${by[1]}`;
+  return by.length === 3 ? `${by[0]}, ${by[1]} and ${by[2]}` : `${by[0]}, ${by[1]} and ${by.length - 2} more provinces`;
+}
+
+/**
+ * A month in which his corps fought no battle, and ground changed hands in his war all the same: what the diary says of
+ * it, or null where none did. Lost: a province that was his when the month opened on it and that a country he is at war
+ * with holds now. Taken: one that is his now and was held by a country he is at war with, or by one that has since
+ * fallen. Only the last change of hands is kept on a province (Region.since, Region.prev), so a place lost and retaken
+ * inside the month is neither. Ground handed over in peace, to an ally or by a treaty, is not the diary's.
+ */
+function groundMoved(g: Game, me: string, month: number): string | null {
+  const foe = (nat: string | null): boolean => !!nat && nat !== me && !!g.nations[nat] && (g.nations[me]?.atWar ?? []).includes(nat);
+  const lost = g.regions.filter((r) => r.since === month && r.prev === me && foe(r.ctrl));
+  const gained = g.regions.filter((r) => r.since === month && r.ctrl === me && r.prev !== me && (foe(r.prev) || (!!r.prev && !!g.nations[r.prev] && !g.nations[r.prev].alive)));
+  if (!lost.length && !gained.length) return null;
+  // Whose army holds most of what was lost.
+  const tally = new Map<string, number>();
+  for (const r of lost) tally.set(r.ctrl, (tally.get(r.ctrl) ?? 0) + 1);
+  const taker = [...tally.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? '';
+  const v = { lost: places(lost), gained: places(gained), adj: g.nations[taker]?.adj ?? taker };
+  if (!lost.length) return fill(pick(g, 'wonquiet', DIARY.wonQuiet), v);
+  const first = fill(pick(g, 'lostquiet', DIARY.lostQuiet), v);
+  return gained.length ? `${first} ${fill(pick(g, 'wonalso', DIARY.wonAlso), v)}` : first;
+}
+
 /** The entry for the month before 'g.turn', from his battles in it. Null where nobody plays. */
 export function diaryEntry(g: Game): string | null {
   const me = g.human;
@@ -63,7 +100,7 @@ export function diaryEntry(g: Game): string | null {
   const month = g.turn - 1;
   const all = g.reports.filter((r) => r.turn === month).map((r) => fought(g, r, me)).filter((x): x is Fought => !!x);
   const head = `${turnToDate(month).label}.`;
-  if (!all.length) return `${head} ${pick(g, 'quiet', DIARY.quiet)}`;
+  if (!all.length) return `${head} ${groundMoved(g, me, month) ?? pick(g, 'quiet', DIARY.quiet)}`;
   const win = all.filter((x) => x.won).sort((a, b) => b.theirs - a.theirs || a.r.id - b.r.id)[0];
   const loss = all.filter((x) => !x.won).sort((a, b) => b.ours - a.ours || a.r.id - b.r.id)[0];
   const words = (x: Fought): Record<string, string> => ({ place: x.r.regionName, unit: x.unit, adj: x.foe, theirs: round(x.theirs), ours: round(x.ours), prisoners: round(x.prisoners) });
@@ -87,7 +124,12 @@ export function diaryMonth(g: Game, nat: string, tell: (text: string, region?: n
   if (!text) return;
   book.push({ t: g.turn - 1, text });
   if (book.length > DIARY.keep) book.splice(0, book.length - DIARY.keep);
-  tell(`From the war diary: ${text}`);
+  // (The campaign playtest of 22 December 2026: the month's report gives a line of news by its first sentence, and the
+  // entry's first sentence is its month, so the report's row read "From the war diary: September 1940." and no more.
+  // The month goes in front of the colon, and the row's sentence is the entry's news. The diary's page keeps the entry
+  // as it was written, its month at its head.)
+  const head = `${turnToDate(g.turn - 1).label}.`;
+  tell(text.startsWith(`${head} `) ? `From the war diary, ${head.slice(0, -1)}: ${text.slice(head.length + 1)}` : `From the war diary: ${text}`);
 }
 
 /** The diary page's entries, the latest first. */

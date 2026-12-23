@@ -72,11 +72,70 @@ struct FCampaignLake
 	TArray<FVector2D> Outline;
 };
 
+/**
+ * (The front door, 25 November 2026; Brian: "why can't you play as Japan?") Which map this run of the game lays. The
+ * game has three: Europe alone; Europe with the Americas (run with -TheaterWorld); and the whole world, with Asia, the
+ * Pacific and Japan. The wish is made once, before the table is built and before the rules load. What the table then
+ * laid is written down beside it, because the two can differ: a build without the whole world's chart lays the
+ * Americas' instead. Everyone who needs to know which map is on the table asks for what was LAID (the rules, the
+ * saves, the OPTIONS row), and nobody reads the command line for it again.
+ */
+struct FChartChoice
+{
+	/** -TheaterWorld was given: the smaller map of this run is Europe with the Americas; without it, Europe alone. */
+	bool bWideAsked = false;
+	/** The whole world is wished for this run. It brings the wider chart with it, -TheaterWorld or not. */
+	bool bWholeWished = false;
+	/** (Development builds.) -TheaterFar beside -TheaterWorld wished it, whatever the player has kept under OPTIONS. */
+	bool bForced = false;
+	/**
+	 * data/campaign/stage.json "far" as the game found it: the map the rules' bundle plays where it is told nothing.
+	 * Read beside -TheaterWorld and nowhere else, as it always was, so false on a launch of Europe alone whatever the
+	 * file says.
+	 */
+	bool bStageFar = false;
+	/** What the table laid, once it has (FCampaignMapData::LoadMap): the wider chart at all, and the whole world's. */
+	bool bLaid = false;
+	bool bWideLaid = false;
+	bool bWholeLaid = false;
+	/** The map laid, in the rules' own word for it: what TC.grand's "chart" and TC.peekChart's "now" say when they agree with the table. */
+	const TCHAR* LaidWord() const { return bWholeLaid ? TEXT("whole") : bWideLaid ? TEXT("americas") : TEXT("europe"); }
+};
+
 class FCampaignMapData
 {
 public:
 	/** Reads the map, the nations and the September 1939 armies. Returns false and says why if a file is missing or malformed. */
 	bool Load(FString& OutError);
+
+	/**
+	 * (The front door.) The one answer to "which map is laid", the same for the whole run: see FChartChoice. The wish
+	 * is read in this order. In a development build, -TheaterFar beside -TheaterWorld is the whole world, as it was.
+	 * Then the player's kept choice (OPTIONS, "The map: the whole world"), which a test run (IsTestRun) leaves
+	 * alone so that its pictures and steps come out the same every time. Then, where nothing is kept, the game's own default
+	 * (the release 2 ship list's row "far", off today), with data/campaign/stage.json "far" beside -TheaterWorld
+	 * honoured as it always was.
+	 */
+	static const FChartChoice& ChartChoice();
+	/** What the player has kept under OPTIONS for the next start: true for the whole world. Where he has kept nothing, what a start lays untold. */
+	static bool ChartKept();
+	/**
+	 * Keeps the player's choice in a small file of its own, Saved/Campaign/chart.json. A test run (IsTestRun) keeps
+	 * it for the run alone. False where the file could not be written: the choice is then not taken at all, so that
+	 * the OPTIONS row never says ON for a next start that would lay the other map.
+	 */
+	static bool KeepChart(bool bWhole);
+	/** Whether the last press of that row could not be kept, because the file could not be written: the row then says so, in place of staying silent. */
+	static bool ChartKeepRefused();
+	/** Whether the whole world's chart (world-whole.json) is in this build. Without it the whole world cannot be laid. */
+	static bool HasWholeChart();
+	/**
+	 * A test run, as OPTIONS counts one: a run that takes pictures (-TheaterShots=), plays a step file (-TheaterSteps=),
+	 * keeps the options (-TheaterKeepOptions) or shows the held rows (-TheaterR2Rows). It never reads or writes the
+	 * player's kept choice of map (chart.json), so it lays the map its launch words ask for (and the ship list's
+	 * default), and lays the whole world, and opens campaign-whole.json, only where they ask for it.
+	 */
+	static bool IsTestRun();
 
 	bool IsLoaded() const { return bLoaded; }
 
@@ -101,7 +160,8 @@ public:
 	double Height = 0.0;
 	/**
 	 * The world the map lies in (the whole-world map, step one). For today's map of Europe alone the world is the
-	 * map itself. Run with -TheaterWorld, Europe is set in the frame the rules have fixed for the world map: 9,256.14
+	 * map itself. Run with -TheaterWorld (or with the whole world chosen, which brings the wider chart with it: see
+	 * ChartChoice), Europe is set in the frame the rules have fixed for the world map: 9,256.14
 	 * units round (the seam at 30.45 W) and 5,096 from 71.4 N to 56 S, with Europe where it will be in the world's
 	 * file, 500 units east of the seam. Until that file exists every coordinate stays Europe's own, so the world's
 	 * west edge is at x = -500 here; ShiftX is what to add to one of these x's to have the world file's.
@@ -110,10 +170,11 @@ public:
 	/**
 	 * (Release 2, the whole world) The far side is on: the wider chart is the whole world's, with Asia, the Indies,
 	 * the Pacific and its islands, Africa and the Middle East laid after the Americas, and their countries painted.
-	 * Only on the whole-world map: data/campaign/stage.json "far", or -TheaterFar beside -TheaterWorld.
+	 * Only on the whole-world map: the player's choice under OPTIONS, data/campaign/stage.json "far", or -TheaterFar
+	 * beside -TheaterWorld (see ChartChoice). False where the whole world was wished and its chart is not in this build.
 	 */
 	bool bFar = false;
-	/** Whether the far side is switched on for this run (stage.json "far", or -TheaterFar outside a shipping build). */
+	/** Whether the whole world is wished for this run: ChartChoice's answer, kept under its old name for whoever still asks by it. */
 	static bool FarSwitch();
 	double WorldMinX = 0.0, WorldMinY = 0.0, WorldWidth = 0.0, WorldHeight = 0.0, ShiftX = 0.0;
 	/** The longitude of x = 0 and the latitude of y = 0, in degrees: the map is 25.7115 units to a degree east and 40 to a degree south. */

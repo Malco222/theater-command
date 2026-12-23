@@ -1,9 +1,11 @@
 #include "Campaign/CampaignMiniatures.h"
 #include "Misc/ScopeExit.h"
+#include "Battle/ShipPaintCore.h"
 #include "Campaign/CampaignMiniatureParts.h"
 #include "Campaign/StreetLife.h"
 #include "Campaign/GrandCity.h"
 #include "Campaign/CampaignUnitTable.h"
+#include "Battle/AirHullOwn.h"
 #include "Battle/AirLooks.h"
 #include "Battle/AirGrit.h"
 #include "TheaterCommand.h"
@@ -97,6 +99,7 @@ namespace
 		bool bShip = false;
 		TArray<int32> Salt;
 		TArray<bool> ShipMetal, ShipPainted; // (by the file's paint_names: which paints are steel, and which painted steel that rusts and salts)
+		TArray<bool> ShipPlanks; // (and which is a wooden deck's planks, for Battle/ShipPaintCore's deck under the sea battle's skin)
 		FLinearColor Rust = FLinearColor(FColor::FromHex(TEXT("8A4E28")));
 		// (A piece of the table that is nobody's vehicle and nobody's soldier, such as the agent: the file gives the
 		// colour of each of its paints, and it takes no dust of the road, no markings and no wear.)
@@ -404,6 +407,7 @@ namespace
 						const FString Paint = Value->AsString();
 						Raw->ShipMetal.Add(Metal.Contains(Paint));
 						Raw->ShipPainted.Add(Coat.Contains(Paint));
+						Raw->ShipPlanks.Add(Paint == TEXT("planks"));
 					}
 				}
 			}
@@ -626,6 +630,7 @@ namespace
 		HashList(H, R.PaintColours);
 		for (const bool bMetal : R.ShipMetal) { HashOne(H, bMetal); }
 		for (const bool bCoat : R.ShipPainted) { HashOne(H, bCoat); }
+		for (const bool bPlank : R.ShipPlanks) { HashOne(H, bPlank); }
 		HashOne(H, R.Schemes.Num());
 		for (const FRaw::FScheme& Scheme : R.Schemes)
 		{
@@ -1317,8 +1322,10 @@ bool FMiniatureMesh::bCodeBuilt = false;
 bool FMiniatureMesh::bOldPieces = false;
 bool FMiniatureMesh::bTorpedoLoad = false;
 bool FMiniatureMesh::bMarkFit = false;
+bool FMiniatureMesh::bGroupTriangle = false;
 bool FMiniatureMesh::bPlaneShade = false;
 float FMiniatureMesh::PlaneShadeBy = 1.0f;
+ShipPaintCore::Options FMiniatureMesh::ShipPaint;
 bool FMiniatureMesh::bPlaneGrit = false;
 double FMiniatureMesh::PlaneGritBy[5] = { 1.0, 1.0, 1.0, 1.0, 1.0 };
 
@@ -1448,13 +1455,14 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 	const FString Key = (Era > 0 ? FString::Printf(TEXT("%s|%s|%d"), *Which, *Tag, Era) : Which + TEXT("|") + Tag) + (bWash ? TEXT("|wash") : TEXT(""))
 		+ (UnitTable::CloseMarks() ? TEXT("|close") : TEXT("")) + (Livery > 0 ? FString::Printf(TEXT("|scheme%d"), Livery) : FString())
 		+ (UnitTable::OneLook() ? TEXT("|one") : TEXT(""))
-		+ (bMarkFit && Raw->bAircraft ? TEXT("|fit") : TEXT("")) + (SwedenUnderOnly(Tag, Raw->bAircraft) ? TEXT("|underonly") : TEXT(""))
+		+ (bGroupTriangle && Raw->bAircraft ? TEXT("|triangle") : TEXT("")) + (bMarkFit && Raw->bAircraft ? TEXT("|fit") : TEXT("")) + (SwedenUnderOnly(Tag, Raw->bAircraft) ? TEXT("|underonly") : TEXT(""))
 		// (and by whether it is dirtied as a machine that has flown: an aircraft built for the air battle with the row
 		// flyPlaneGrit on, by the strengths asked; FMiniatureMesh::bPlaneGrit)
 		+ (bGritNow ? FString::Printf(TEXT("|grit%d"), AirGrit::KeyOf(GritLaw)) : FString())
 		// (and by whether it is shaded in its corners: an aircraft whose file carries a shade, built for the air battle
 		// with the row flyPlaneShade on; FMiniatureMesh::bPlaneShade)
-		+ (bPlaneShade && Raw->bAircraft && Raw->Worn.Num() > 0 ? FString::Printf(TEXT("|shade%d"), FMath::RoundToInt(PlaneShadeBy * 100.0f)) : FString());
+		+ (bPlaneShade && Raw->bAircraft && Raw->Worn.Num() > 0 ? FString::Printf(TEXT("|shade%d"), FMath::RoundToInt(PlaneShadeBy * 100.0f)) : FString())
+		+ (Raw->bShip ? FString(UTF8_TO_TCHAR(ShipPaintCore::KeyOf(ShipPaint).c_str())) : FString()); // (nothing for today's paint: Battle/ShipPaintCore)
 	FMiniatureMesh* Model = Painted.Find(Key);
 	if (!Model)
 	{
@@ -1573,6 +1581,45 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 		// and a shade of the paint for what lies in shadow under the hull.)
 		FLinearColor BattleSecond = Paint;
 		UnitTable::Paint2(Tag, BattleSecond);
+		// (a ship file's colours that are not a point's own paint, for Battle/ShipPaintCore: its rust, the reader's dried salt
+		// and, where it has more than eight paints, its black for soot; each as the engine's linear colour, as made here)
+		ShipPaintCore::Palette ShipColours;
+		if (Raw->bShip)
+		{
+			ShipColours.Rust = { Raw->Rust.R, Raw->Rust.G, Raw->Rust.B, Raw->Rust.A };
+			const FLinearColor DriedSalt(FColor(214, 210, 198));
+			ShipColours.Salt = { DriedSalt.R, DriedSalt.G, DriedSalt.B, DriedSalt.A };
+			ShipColours.bSoot = Raw->PaintColours.Num() > 8;
+			if (ShipColours.bSoot)
+			{
+				ShipColours.Soot = { Raw->PaintColours[8].R, Raw->PaintColours[8].G, Raw->PaintColours[8].B, Raw->PaintColours[8].A };
+			}
+		}
+		// (under the sea battle's skin only: which of her stained points lie at the foot of a run with its body above them,
+		// in her own up axis, the file's z; only those take the rust's film, and of them none her salt lies on or beside.
+		// Battle/ShipPaintCore's BodyAbove, from the same wear, salt and paints the ship branch hands the core, the file's own
+		// triangles, and each point's facing, so the underside of a plate never takes the film of its top; and which of her
+		// painted points lie on a foot's salt line, at the foot of a deckhouse or mount, where her salt beats a run's body)
+		std::vector<uint8_t> ShipRuns;
+		if (Raw->bShip && ShipPaint.bRustRamp && Raw->PaintColours.Num() > 0)
+		{
+			std::vector<ShipPaintCore::RunPoint> Runs(static_cast<size_t>(Raw->Points.Num()));
+			for (int32 K = 0; K < Raw->Points.Num(); ++K)
+			{
+				const int32 Kind = FMath::Clamp(Raw->Paints[K], 0, Raw->PaintColours.Num() - 1);
+				ShipPaintCore::RunPoint& Run = Runs[static_cast<size_t>(K)];
+				Run.X = Raw->Points[K].X;
+				Run.Y = Raw->Points[K].Y;
+				Run.Z = Raw->Points[K].Z;
+				Run.FX = Raw->Facings[K].X;
+				Run.FY = Raw->Facings[K].Y;
+				Run.FZ = Raw->Facings[K].Z;
+				Run.Wear = Raw->Wear.IsValidIndex(K) ? FMath::Clamp(Raw->Wear[K], 0, 100) : 0;
+				Run.Salt = Raw->Salt.IsValidIndex(K) ? Raw->Salt[K] : -1;
+				Run.bPainted = Raw->ShipPainted.IsValidIndex(Kind) && Raw->ShipPainted[Kind];
+			}
+			ShipRuns = ShipPaintCore::BodyAbove(Runs, Raw->Triangles.GetData(), static_cast<size_t>(Raw->Triangles.Num()));
+		}
 		// (painted metal chips: upper and under surfaces, nose, spinner, guns, legs, a bomb. Glass, rubber, scribed lines and soot do not.)
 		static const bool bPlaneMetal[18] = { true, true, true, true, true, false, false, true, false, false, false, false, false, true, true, false, false, false };
 		// (The row flyPlaneGrit: the dirt of every point of an aircraft, worked out once from her file's own lists, in the
@@ -1625,26 +1672,32 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 				// (The ship modeller's paints, by the file's own names (hull, upper, deck, planks, steel, black, canvas, glass, ...),
 				// each in the file's own colour. Painted steel is metal and chips where the file says it is worn, in her rust's
 				// own streaks; soot from her funnels and guns darkens what it lies on; dried salt whitens her sides low down.
-				// Wood, canvas, rope, cork, lino, glass, a tarpaulin, a crate: not metal.)
+				// Wood, canvas, rope, cork, lino, glass, a tarpaulin, a crate: not metal. The sum is Battle/ShipPaintCore's, today's
+				// bit for bit unless the sea battle's stage asks otherwise: Tools/ship_detail/ship_paint_test.cpp.)
 				const int32 Kind = FMath::Clamp(Raw->Paints[K], 0, Raw->PaintColours.Num() - 1);
 				const bool bShipSteel = Raw->ShipMetal.IsValidIndex(Kind) && Raw->ShipMetal[Kind];
 				const int32 Worn = Raw->Wear.IsValidIndex(K) ? FMath::Clamp(Raw->Wear[K], 0, 100) : 0;
-				Fresh.Finish = bShipSteel ? static_cast<uint8>(128 - Worn / 2) : 255;
-				FLinearColor Coat = Raw->PaintColours[Kind];
-				const bool bPainted = Raw->ShipPainted.IsValidIndex(Kind) && Raw->ShipPainted[Kind];
-				if (bPainted && Worn > 0)
-				{
-					Coat = FMath::Lerp(Coat, Raw->Rust, 0.55f * Worn / 100.0f);
-				}
-				if (Raw->Salt.IsValidIndex(K) && Raw->Salt[K] > 0 && bPainted)
-				{
-					Coat = FMath::Lerp(Coat, FLinearColor(FColor(214, 210, 198)), 0.45f * FMath::Min(Raw->Salt[K], 100) / 100.0f);
-				}
-				if (Raw->Soot.IsValidIndex(K) && Raw->Soot[K] > 4 && Raw->PaintColours.Num() > 8)
-				{
-					Coat = FMath::Lerp(Coat, Raw->PaintColours[8], 0.6f * FMath::Min(Raw->Soot[K], 100) / 100.0f);
-				}
-				Fresh.Add(Raw->Points[K], Raw->Facings[K], Coat.ToFColor(true));
+				const FLinearColor& Own = Raw->PaintColours[Kind];
+				ShipPaintCore::Point At;
+				At.Paint = { Own.R, Own.G, Own.B, Own.A };
+				At.bPainted = Raw->ShipPainted.IsValidIndex(Kind) && Raw->ShipPainted[Kind];
+				At.Wear = Worn;
+				At.Salt = Raw->Salt.IsValidIndex(K) ? Raw->Salt[K] : -1;
+				At.Soot = Raw->Soot.IsValidIndex(K) ? Raw->Soot[K] : -1;
+				At.Shade = Raw->Worn.IsValidIndex(K) ? Raw->Worn[K] : -1.0f;
+				At.X = Raw->Points[K].X;
+				At.Y = Raw->Points[K].Y;
+				At.Z = Raw->Points[K].Z;
+				At.bDeckWood = Raw->ShipPlanks.IsValidIndex(Kind) && Raw->ShipPlanks[Kind];
+				const uint8_t RunMark = static_cast<size_t>(K) < ShipRuns.size() ? ShipRuns[static_cast<size_t>(K)] : 0;
+				At.bBodyAbove = (RunMark & ShipPaintCore::FootMark) != 0;
+				At.bBesideSalt = (RunMark & ShipPaintCore::SaltMark) != 0;
+				At.bFootLine = (RunMark & ShipPaintCore::FootLineMark) != 0;
+				const ShipPaintCore::Linear Coat = ShipPaintCore::Paint(At, ShipColours, ShipPaint);
+				// (the finish, the material's metal on steel: 128 less half the wear, as ever; under the skin a point it paints as
+				// unworn keeps the unworn 128, so its whole vertex is the unworn point's: Battle/ShipPaintCore's SteelFinish)
+				Fresh.Finish = bShipSteel ? ShipPaintCore::SteelFinish(At, ShipPaint) : 255;
+				Fresh.Add(Raw->Points[K], Raw->Facings[K], FLinearColor(Coat.R, Coat.G, Coat.B, Coat.A).ToFColor(true));
 				continue;
 			}
 			if (Raw->bAircraft && PlanePaints.Num() > 0)
@@ -1915,6 +1968,36 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 					if (Mark.Tag == TEXT("#"))
 					{
 						Fresh.PaintedNumerals(At, Mark.Radius, Number, Facing, SideInk);
+					}
+					else if (Mark.Tag == TEXT("USA-GROUP"))
+					{
+						// (the white square a bomb group's letter stands on, Brian, 23 December 2026: "where is the bomber
+						// group division symbols on the tail"; the letter is each aircraft's own, Battle/AirHullOwn.h. In
+						// four by four, so that it follows the skin under it. Or, for a group of the division that wore
+						// one, a white triangle, its foot where AirHullOwn has it from the square's own place.)
+						const int32 MarkFirst = Fresh.Vertices.Num();
+						const FVector Out = Facing.GetSafeNormal();
+						const FVector Ahead = FMath::Abs(Out.Z) > 0.8 ? FVector(1.0, 0.0, 0.0) : FVector(0.0, 0.0, 1.0);
+						const FVector Up = (Ahead - Out * FVector::DotProduct(Ahead, Out)).GetSafeNormal(), Along = FVector::CrossProduct(Up, Out);
+						const FColor White = FLinearColor(FColor::FromHex(TEXT("CECCC0"))).ToFColor(true);
+						const FVector Foot = At + (FMath::Abs(Out.Z) > 0.8 ? Up * (AirHullOwn::TriWingX - AirHullOwn::WingX)
+							: FVector(AirHullOwn::TriFinX - AirHullOwn::FinX, 0.0, AirHullOwn::TriFinZ - AirHullOwn::FinSquareZ));
+						auto Place = [&](int32 A, int32 B)
+						{
+							const std::array<double, 2> Tri = AirHullOwn::TriAt(A * 0.5 - 1.0, B * 0.25);
+							return (bGroupTriangle ? Foot + Along * Tri[0] + Up * Tri[1] : At + (Along * (A * 0.5 - 1.0) + Up * (B * 0.5 - 1.0)) * Mark.Radius) + Out * 0.006;
+						};
+						for (int32 A = 0; A < 4; ++A)
+						{
+							for (int32 B = 0; B < 4; ++B)
+							{
+								Fresh.Quad(Place(A, B), Place(A + 1, B), Place(A + 1, B + 1), Place(A, B + 1), Out, White);
+							}
+						}
+						if (bMarkFit)
+						{
+							DrapeMark(Fresh, MarkFirst, bGroupTriangle ? Foot + Up * (AirHullOwn::TriTall * 0.4) : At, Facing, bGroupTriangle ? AirHullOwn::TriTall * 0.75 : Mark.Radius * 1.45, *Raw, MarkSkin);
+						}
 					}
 					else
 					{

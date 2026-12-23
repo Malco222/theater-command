@@ -3,6 +3,8 @@
 #include "Battle/AirFeed.h"
 #include "Battle/AirGround.h"
 #include "Battle/SeaFace.h"
+#include "Battle/ShipFineMesh.h"
+#include "Battle/ShipTrueSide.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -375,12 +377,14 @@ namespace StageParts
 	 * where the game has it, else the kit's code-built miniature (near only), fitted to her size where it is to be
 	 * (FitHull, NamedHull), and the stretch that took. False where there is none, or no far one.
 	 */
-	static bool HullModel(const FStageShip& Given, bool bFar, double U, FMiniatureMesh& Model, FString& OutFile, FVector& OutStretch)
+	static bool HullModel(const FStageShip& Given, bool bFar, double U, FMiniatureMesh& Model, FString& OutFile, FVector& OutStretch,
+		const ShipPaintCore::Options& Paint = ShipPaintCore::Options())
 	{
 		OutFile = ShipFileOf(Given);
 		OutStretch = FVector::OneVector;
 		{
 			TGuardValue<uint8> Painted(Model.Finish, 128); // (ships are painted metal: the kit's; the modeller's say so point by point)
+			TGuardValue<ShipPaintCore::Options> Painting(FMiniatureMesh::ShipPaint, Paint); // (today's unless the sea battle asked: SetShipPaint)
 			if (!OutFile.IsEmpty() && !Model.Sculpted(OutFile, Given.Nation, FVector::ZeroVector, U, 0.0, bFar))
 			{
 				OutFile.Empty();
@@ -613,6 +617,7 @@ void AAirStage::EndPlay(const EEndPlayReason::Type Reason)
 		OwnEffects.Reset();
 	}
 	Effects = nullptr;
+	FineShips.Reset(); // (waits for a mesh still being read; what is drawn keeps its own until it goes)
 	Super::EndPlay(Reason);
 }
 
@@ -1744,6 +1749,39 @@ void AAirStage::BuildWorks()
 // ---------------------------------------------------------------------------------------------------------------
 // The ships.
 
+void AAirStage::SetShipPaint(const ShipPaintCore::Options& Given, float FirstLookWear)
+{
+	ShipPaint = Given;
+	if (!SteelInk)
+	{
+		return;
+	}
+	// (Battle/ShipPaintCore's SteelOf, and only what it gives: with every switch off, nothing. The material lifts what faces
+	// the sky only where its Wear is on, so the Wear is set whenever a top light is asked: the skin's first look, whose blot
+	// mottle lies seven metres across on the ship's own metres where the map's pieces take theirs in the table's measure; or,
+	// with the light alone, a Wear too small for its mottle to be seen. The TopLight set is the light asked over that Wear,
+	// so the lift is the same either way (1 + the light x the metal), and with the skin and no light it is none, never the
+	// material's own 0.26, which the sea has never drawn. The chips are held off, since this material's chip is bare metal,
+	// dark and glossy, never the matt dark of rust)
+	const ShipPaintCore::Steel SteelSet = ShipPaintCore::SteelOf(Given, FirstLookWear);
+	if (SteelSet.TopLight >= 0.0f)
+	{
+		SteelInk->SetScalarParameterValue(TEXT("TopLight"), SteelSet.TopLight);
+	}
+	if (SteelSet.Wear > 0.0f)
+	{
+		SteelInk->SetScalarParameterValue(TEXT("Wear"), SteelSet.Wear);
+	}
+	if (SteelSet.bBlots)
+	{
+		SteelInk->SetScalarParameterValue(TEXT("BlotTiling"), 1.0f / (7.0f * static_cast<float>(UnitsPerMetre)));
+	}
+	if (SteelSet.bChipsOff)
+	{
+		SteelInk->SetScalarParameterValue(TEXT("ChipAt"), ShipPaintCore::SeaChipAt);
+	}
+}
+
 void AAirStage::SetShips(const TArray<FStageShip>& Given)
 {
 	for (const FStageShip& Ship : Given)
@@ -1818,11 +1856,15 @@ void AAirStage::LayShip(const FStageShip& Given)
 			}
 		}
 	}
+	if (!Ship.Hull && FineShips.IsValid())
+	{
+		LayFine(Ship); // (none for her: laid below as ever)
+	}
 	if (!Ship.Hull)
 	{
 		FMiniatureMesh Model;
 		const FString Name = FString(StageParts::KindOf(Given.Class)) + TEXT(":") + Given.Nation;
-		if (!StageParts::HullModel(Given, false, UnitsPerMetre, Model, Ship.File, Ship.Stretch))
+		if (!StageParts::HullModel(Given, false, UnitsPerMetre, Model, Ship.File, Ship.Stretch, ShipPaint))
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Stage: no model for %s; ship %d is not drawn."), *Name, Given.Id);
 			Ships.Remove(Given.Id);
@@ -1899,7 +1941,7 @@ void AAirStage::LayShip(const FStageShip& Given)
 			FMiniatureMesh Far;
 			FString FarFile;
 			FVector FarStretch;
-			if (StageParts::HullModel(Given, true, UnitsPerMetre, Far, FarFile, FarStretch) && FarFile == Ship.File)
+			if (StageParts::HullModel(Given, true, UnitsPerMetre, Far, FarFile, FarStretch, ShipPaint) && FarFile == Ship.File)
 			{
 				// (her guns out of the far one too, where it says its points' parts; else it keeps them stowed, and her guns
 				// drawn on their own show only near)
@@ -1978,7 +2020,7 @@ void AAirStage::LayShip(const FStageShip& Given)
 	Ship.Hull->SetRelativeLocationAndRotation(Ship.Base, FRotator(0.0, Ship.Yaw, 0.0));
 }
 
-void AAirStage::Hit(int32 Id, const FString& Strike, double Now)
+void AAirStage::Hit(int32 Id, const FString& Strike, double Now, const FString& ColumnRow, double Side)
 {
 	FShip* Ship = Ships.Find(Id);
 	if (!Ship || Ship->bGone)
@@ -1994,11 +2036,14 @@ void AAirStage::Hit(int32 Id, const FString& Strike, double Now)
 	{
 		return;
 	}
+	// (the column of water beside her: this hit's own row, else the scene's for the strike, SetColumnRows; none, as before)
+	const FString* Named = ColumnRows.Find(Strike);
+	const FString Column = !ColumnRow.IsEmpty() ? ColumnRow : Named ? *Named : FString();
 	if (Looks.IsReady())
 	{
 		// Each hit its own look (Battle/Fates): a fire put out or spreading, a torpedo's flooding and list, steam, a
 		// bomb bursting on armour, a carrier's deck park going up. Hurt: each hit she has taken counts a quarter.
-		Looks.Hit(Id, Ship->Given.Class, Strike, Ship->bHarbour, (Ship->Hits - 1) * 0.25, Now);
+		Looks.Hit(Id, Ship->Given.Class, Strike, Ship->bHarbour, (Ship->Hits - 1) * 0.25, Now, Column, Side);
 		return;
 	}
 	const double U = UnitsPerMetre;
@@ -2009,8 +2054,14 @@ void AAirStage::Hit(int32 Id, const FString& Strike, double Now)
 	{
 		// A torpedo: the column of water at her side, the side the run came from (the effects kit's torpedo, 22:59Z: the
 		// tallest, narrowest column, over her mast, dark for its lower third).
-		Local += Abeam * ((Ship->Beam * 0.5 + 3.0) * U * (Shown.FRand() < 0.5f ? 1.0 : -1.0));
-		Effects->ShellOfSize(GetActorTransform().TransformPosition(Local), TEXT("torpedo"), TEXT("water"));
+		// (the side she was struck on where the scene gives it, Abeam her model's +Y, the side Side's +1 names; the stream's
+		// draw is taken all the same, so every draw after it is as before. Inboard: the way to her from the column, so a row
+		// that leans, the fleet action's sea_torpedo, falls back over her deck)
+		const double Rolled = Shown.FRand() < 0.5f ? 1.0 : -1.0;
+		const double Sign = Side != 0.0 ? (Side < 0.0 ? -1.0 : 1.0) : Rolled;
+		Local += Abeam * ((Ship->Beam * 0.5 + 3.0) * U * Sign);
+		Effects->ShellOfSize(GetActorTransform().TransformPosition(Local), Column.IsEmpty() ? FString(TEXT("torpedo")) : Column, TEXT("water"), false,
+			GetActorTransform().TransformVectorNoScale(-Abeam * Sign));
 		return;
 	}
 	// A bomb on her deck: the dive bombers' 250 kg, the level bombers' heavier armour-piercing bombs.
@@ -2024,6 +2075,42 @@ void AAirStage::Hit(int32 Id, const FString& Strike, double Now)
 		// as a burning tank's however small or low it is: the effects kit's Burn bOnShip, 08a18f21)
 		Effects->Burn(Struck, static_cast<float>(Ship->Beam * 0.5), 240.0f, -1, true);
 	}
+}
+
+void AAirStage::SetColumnRows(const TMap<FString, FString>& Rows)
+{
+	ColumnRows.Reset();
+	for (const TPair<FString, FString>& Row : Rows)
+	{
+		if (!Row.Value.IsEmpty())
+		{
+			ColumnRows.Add(Row.Key, Row.Value);
+		}
+	}
+}
+
+double AAirStage::SideOf(int32 Id, const FVector& WorldWay) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	if (!Ship || Ship->bGone)
+	{
+		return 0.0;
+	}
+	// (the way in the stage's own frame, where her yaw is laid: Steer, and the hull's place under the actor)
+	const FVector Local = GetActorTransform().InverseTransformVectorNoScale(WorldWay);
+	return ShipTrueSide::OfWay(Ship->Yaw, Local.X, Local.Y);
+}
+
+void AAirStage::Out(int32 Id, const FString& Strike, double Now)
+{
+	const FShip* Ship = Ships.Find(Id);
+	if (!Ship || Ship->bGone || !Ship->How.IsEmpty() || !Effects || !Looks.IsReady())
+	{
+		return;
+	}
+	// (toward the side her looks have her on already, under -TheaterSeaTrueSide=1 or not: the out look's picker is its own and
+	// has not her side, which the hits' picker keeps; none yet, the side it draws)
+	Looks.Out(Id, Ship->Given.Class, Strike, Ship->bHarbour, Ship->Hits * 0.25, Now, Looks.SideOf(Id));
 }
 
 void AAirStage::Blast(FShip& Ship, bool bBig)
@@ -2044,8 +2131,10 @@ void AAirStage::Blast(FShip& Ship, bool bBig)
 		const FVector Spot = Forward + FVector(Shown.FRandRange(-1.0f, 1.0f) * Ship.Beam * 0.4 * U, Shown.FRandRange(-1.0f, 1.0f) * Ship.Beam * 0.4 * U, (Ship.High * 0.2 + K * 3.0) * U);
 		Effects->ShellOfSize(GetActorTransform().TransformPosition(Spot), TEXT("bomb500"), TEXT("water"), true);
 	}
-	// (and the sea thrown up beside the magazine: off armour, the effects kit draws a column of white water)
-	Effects->ShellOfSize(GetActorTransform().TransformPosition(Forward + Abeam * ((Ship.Beam * 0.5 + 2.0) * (Shown.FRand() < 0.5f ? 1.0 : -1.0) * U)), TEXT("bomb500"), TEXT("water"), false);
+	// (and the sea thrown up beside the magazine: off armour, the effects kit draws a column of white water; the scene's
+	// row for it where it named one, SetColumnRows: the fleet action's heaviest)
+	const FString* Magazine = ColumnRows.Find(TEXT("magazine"));
+	Effects->ShellOfSize(GetActorTransform().TransformPosition(Forward + Abeam * ((Ship.Beam * 0.5 + 2.0) * (Shown.FRand() < 0.5f ? 1.0 : -1.0) * U)), Magazine ? *Magazine : FString(TEXT("bomb500")), TEXT("water"), false);
 	// (in harbour she settles on the mud and burns on; at sea she is under in about 30 s, and her fire goes with her,
 	// her oil's column on the water burning on where she went down: the ship looks thread, 15:25Z)
 	Effects->Burn(GetActorTransform().TransformPosition(Forward + FVector(0.0, 0.0, Ship.High * 0.2 * U)), static_cast<float>(Ship.Beam * (bBig ? 2.0 : 1.2)), Ship.bHarbour ? 1800.0f : 32.0f, -1, true);
@@ -2109,8 +2198,13 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 		FMiniatureMesh Model;
 		FString File;
 		FVector Stretch;
-		StageParts::HullModel(Ship->Given, false, UnitsPerMetre, Model, File, Stretch);
-		if (File.IsEmpty())
+		// (a finer ship from her middle form, painted as she was, and what drew her whole goes)
+		const bool bFine = Ship->FineHull && FineShips.IsValid() && FineShips->Model(Ship->FineName, ShipFineCore::Form::Mid, Model);
+		if (!bFine)
+		{
+			StageParts::HullModel(Ship->Given, false, UnitsPerMetre, Model, File, Stretch, ShipPaint);
+		}
+		if (!bFine && File.IsEmpty())
 		{
 			StageParts::InStagePaint(Model, Ship->Given.Nation); // (as she was drawn whole: the stage's Measure 1 on the kit's miniature)
 		}
@@ -2137,6 +2231,11 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 				}
 			}
 			Ship->Guns.Reset();
+			if (Ship->FineHull)
+			{
+				Ship->FineHull->SetVisibility(false);
+				Ship->FineHull = nullptr;
+			}
 			if (Ship->bTwoMeshes)
 			{
 				// (her halves are cut from her near model: the far one goes, and the halves are drawn however far off she is)
@@ -2406,6 +2505,10 @@ void AAirStage::Advance(double Now)
 		MoveShip(Pair.Value, Now);
 	}
 	ShowNearOrFar();
+	if (FineShips.IsValid())
+	{
+		ShowFine();
+	}
 }
 
 void AAirStage::ShowNearOrFar()
@@ -2438,9 +2541,9 @@ void AAirStage::ShowNearOrFar()
 			// (her guns drawn on their own likewise; one with no far model of its own is in her far hull's, stowed)
 			for (FShip::FGun& Gun : Ship.Guns)
 			{
-				for (UProceduralMeshComponent* Mesh : { Gun.Mount.Get(), Gun.Barrel.Get() })
+				for (UMeshComponent* Piece : { Gun.Mount.Get(), Gun.Barrel.Get() })
 				{
-					if (Mesh)
+					if (UProceduralMeshComponent* Mesh = Cast<UProceduralMeshComponent>(Piece))
 					{
 						Mesh->SetMeshSectionVisible(0, bNear);
 						if (Gun.bFar)
@@ -2452,6 +2555,260 @@ void AAirStage::ShowNearOrFar()
 			}
 		}
 	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The finer ships (22 December: Battle/ShipFineMesh, Battle/ShipFineCore).
+
+void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce)
+{
+	for (TObjectPtr<UShipFineComponent>& Part : FineParts)
+	{
+		if (Part)
+		{
+			Part->DestroyComponent();
+		}
+	}
+	FineParts.Reset();
+	FineShips.Reset();
+	FineLimits = ShipFineCore::Limits();
+	FineLimits.NearMost = FMath::Clamp(NearMost, 0, 16);
+	bFineAtOnce = bAtOnce;
+	if (bOn)
+	{
+		FineShips = MakeShared<FShipFineStore>(UnitsPerMetre, ShipPaint, Frost);
+	}
+}
+
+bool AAirStage::LayFine(FShip& Ship)
+{
+	// (where the older ships are asked for, "-TheaterOldShips", ShipFileOf names none and nor does this; and a named ship is
+	// fitted to a size of her own, which only the older ones are)
+	const FString Older = StageParts::ShipFileOf(Ship.Given);
+	if (!FineShips.IsValid() || Older.IsEmpty() || StageParts::NamedHull(Ship.Given))
+	{
+		return false;
+	}
+	const std::string Class(TCHAR_TO_UTF8(*Ship.Given.Class)), Nation(TCHAR_TO_UTF8(*Ship.Given.Nation)), OlderName(TCHAR_TO_UTF8(*FPaths::GetCleanFilename(Older)));
+	const std::string Hers = ShipFineCore::NameFor(Class, Nation, Ship.Given.Id, OlderName, [](const std::string& Asked)
+	{
+		return FShipFineStore::Has(FString(UTF8_TO_TCHAR(Asked.c_str())));
+	});
+	const FString Name(UTF8_TO_TCHAR(Hers.c_str()));
+	const FShipFineHead* Head = Name.IsEmpty() ? nullptr : FineShips->Head(Name);
+	const TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> Mid = Head ? FineShips->Shape(Name, ShipFineCore::Form::Mid, true, Ship.Given.Id, Ship.Given.Face, Clock) : nullptr;
+	if (!Mid.IsValid() || !FineShips->Shape(Name, ShipFineCore::Form::Far, true, Ship.Given.Id, Ship.Given.Face, Clock).IsValid())
+	{
+		return false;
+	}
+	const double U = UnitsPerMetre;
+	// Her hull, empty: what is moved, asked where she lies and stood on, as an older ship's is.
+	UProceduralMeshComponent* Hull = NewObject<UProceduralMeshComponent>(this);
+	Hull->SetupAttachment(Root);
+	Hull->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Hull->SetCastShadow(true);
+	Hull->RegisterComponent();
+	Hull->SetMaterial(0, SteelInk); // (for her halves, if she breaks in two: Sink)
+	ShipMeshes.Add(Hull);
+	auto Part = [this, &Mid](USceneComponent* Holder, const FVector& At, int32 First, int32 Last)
+	{
+		UShipFineComponent* Piece = NewObject<UShipFineComponent>(this);
+		Piece->SetupAttachment(Holder);
+		Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Piece->SetCastShadow(true);
+		Piece->SetRelativeLocation(At);
+		Piece->SetMaterial(0, SteelInk);
+		Piece->Draw(Mid, First, Last);
+		Piece->RegisterComponent();
+		FineParts.Add(Piece);
+		return Piece;
+	};
+	Ship.Hull = Hull;
+	Ship.File = TEXT("Ships/Fine/") + Name; // (her sockets, from her own small file)
+	Ship.Stretch = FVector::OneVector;
+	Ship.bTwoMeshes = false;
+	Ship.FineName = Name;
+	Ship.FineForm = ShipFineCore::Form::Mid;
+	Ship.FineHull = Part(Hull, FVector::ZeroVector, 0, 0);
+	const FVector Size = Head->Most - Head->Least;
+	Ship.Long = FMath::Max(Size.X, 10.0);
+	Ship.Beam = FMath::Max(Size.Y, 4.0);
+	Ship.High = FMath::Max(Head->Most.Z, 3.0);
+	// Her turrets: each house on her at its own pivot, its guns on it at theirs.
+	Ship.Guns.Reset();
+	for (int32 K = 0; K < Head->Turrets.Num(); ++K)
+	{
+		const FShipFineTurret& Of = Head->Turrets[K];
+		FShip::FGun& Gun = Ship.Guns.AddDefaulted_GetRef();
+		Gun.Part = Of.Name;
+		Gun.Mount = Part(Hull, Of.Pivot * U, 1 + 2 * K, 1 + 2 * K);
+		Gun.BarrelAt = (Of.GunPivot - Of.Pivot) * U;
+		Gun.Barrel = Part(Gun.Mount.Get(), Gun.BarrelAt, 2 + 2 * K, 2 + 2 * K);
+		Gun.TurnAxis = Of.TurnAxis;
+		Gun.Rest = Of.Rest;
+		Gun.Least = Of.Least;
+		Gun.Most = Of.Most;
+		Gun.LiftAxis = Of.LiftAxis;
+		Gun.LiftLeast = Of.LiftLeast;
+		Gun.LiftMost = Of.LiftMost;
+		Gun.Slide = Of.Slide;
+		Gun.SlideMost = Of.SlideMost;
+		for (const FVector& Muzzle : Of.Muzzles)
+		{
+			Gun.Muzzles.Add((Muzzle - Of.GunPivot) * U);
+		}
+		if (Gun.Muzzles.Num() > 0)
+		{
+			// (they run back along their own length: the way they point is the other way)
+			Gun.Muzzle = Gun.Muzzles[0];
+			Gun.Bore = Gun.Slide.IsNearlyZero() ? Gun.Muzzle.GetSafeNormal() : -Gun.Slide;
+			Gun.bMuzzle = !Gun.Bore.IsNearlyZero();
+		}
+	}
+	StageParts::SocketFunnels(Ship.File, Ship.Given.Class, Ship.Stretch, U, FunnelsOf.FindOrAdd(Ship.Given.Id));
+	UE_LOG(LogTheater, Log, TEXT("Stage: ship %d (%s:%s) drawn as %s, %d funnels, %d turrets."), Ship.Given.Id, *Ship.Given.Class, *Ship.Given.Nation, *Ship.File,
+		FunnelsOf[Ship.Given.Id].Num(), Ship.Guns.Num());
+	return true;
+}
+
+bool AAirStage::DrawFine(FShip& Ship, ShipFineCore::Form Which)
+{
+	const TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> Shape = FineShips->Shape(Ship.FineName, Which, Which != ShipFineCore::Form::Near || bFineAtOnce, Ship.Given.Id, Ship.Given.Face, Clock);
+	if (!Shape.IsValid() || !Ship.FineHull)
+	{
+		return false;
+	}
+	Ship.FineHull->Draw(Shape, 0, 0);
+	for (int32 K = 0; K < Ship.Guns.Num(); ++K)
+	{
+		FShip::FGun& Gun = Ship.Guns[K];
+		// (far off a turret and its guns are one piece, about the turret's own pivot: the guns level, one drawing in place of two)
+		if (UShipFineComponent* Mount = Cast<UShipFineComponent>(Gun.Mount.Get()))
+		{
+			Mount->Draw(Shape, 1 + 2 * K, Which == ShipFineCore::Form::Far ? 2 + 2 * K : 1 + 2 * K);
+		}
+		if (UShipFineComponent* Barrel = Which == ShipFineCore::Form::Far ? nullptr : Cast<UShipFineComponent>(Gun.Barrel.Get()))
+		{
+			Barrel->Draw(Shape, 2 + 2 * K, 2 + 2 * K);
+		}
+	}
+	Ship.FineForm = Which;
+	return true;
+}
+
+void AAirStage::ShowFine()
+{
+	const UWorld* Here = GetWorld();
+	const APlayerController* Player = Here ? Here->GetFirstPlayerController() : nullptr;
+	if (!Player || !Player->PlayerCameraManager)
+	{
+		return;
+	}
+	FineShips->Tidy(FPlatformTime::Seconds());
+	const FVector Eye = Player->PlayerCameraManager->GetCameraLocation(), Ahead = Player->PlayerCameraManager->GetCameraRotation().Vector();
+	const double Lens = Player->PlayerCameraManager->GetFOVAngle();
+	int32 Wide = 0, Tall = 0;
+	Player->GetViewportSize(Wide, Tall);
+	std::vector<ShipFineCore::Seen> Seen;
+	for (const TPair<int32, FShip>& Pair : Ships)
+	{
+		const FShip& Ship = Pair.Value;
+		if (!Ship.FineHull || !Ship.Hull || Ship.bGone || Ship.bHidden)
+		{
+			continue;
+		}
+		const FVector To = Ship.Hull->GetComponentLocation() - Eye;
+		ShipFineCore::Seen& Her = Seen.emplace_back();
+		Her.Key = Pair.Key;
+		Her.Now = Ship.FineForm;
+		Her.Pixels = ShipFineCore::PixelsLong(Ship.Long, To.Size() / UnitsPerMetre, Wide > 0 ? Wide : 1440.0, Lens);
+		if (FVector::DotProduct(To, Ahead) < 0.0 && To.Size() > Ship.Long * UnitsPerMetre)
+		{
+			Her.Pixels *= 0.25; // (behind the eye: she takes no nearest form from one in the picture)
+		}
+		Her.bNearReady = bFineAtOnce || FineShips->InHand(Ship.FineName, ShipFineCore::Form::Near, Pair.Key);
+	}
+	ShipFineCore::Choose(Seen, FineLimits);
+	for (const ShipFineCore::Seen& Her : Seen)
+	{
+		FShip& Ship = Ships[Her.Key];
+		if (Her.bFetch && !bFineAtOnce)
+		{
+			FineShips->Shape(Ship.FineName, ShipFineCore::Form::Near, false, Her.Key, Ship.Given.Face, Clock); // (asked for, or kept in hand)
+		}
+		if (Her.Want != Ship.FineForm)
+		{
+			DrawFine(Ship, Her.Want);
+		}
+	}
+	// What of each is shown: her parts as her hull is, and in the far form no barrels of their own.
+	for (TPair<int32, FShip>& Pair : Ships)
+	{
+		FShip& Ship = Pair.Value;
+		if (!Ship.FineHull)
+		{
+			continue;
+		}
+		const bool bSeen = !Ship.bGone && !Ship.bHidden;
+		if (Ship.FineHull->GetVisibleFlag() != bSeen)
+		{
+			Ship.FineHull->SetVisibility(bSeen);
+		}
+		for (FShip::FGun& Gun : Ship.Guns)
+		{
+			const bool bBarrel = bSeen && Ship.FineForm != ShipFineCore::Form::Far;
+			if (Gun.Mount && Gun.Mount->GetVisibleFlag() != bSeen)
+			{
+				Gun.Mount->SetVisibility(bSeen);
+			}
+			if (Gun.Barrel && Gun.Barrel->GetVisibleFlag() != bBarrel)
+			{
+				Gun.Barrel->SetVisibility(bBarrel);
+			}
+		}
+	}
+}
+
+bool AAirStage::Turrets(int32 Id, TArray<FStageTurret>& Out) const
+{
+	Out.Reset();
+	const FShip* Ship = Ships.Find(Id);
+	if (!Ship || !Ship->FineHull)
+	{
+		return false;
+	}
+	for (const FShip::FGun& Gun : Ship->Guns)
+	{
+		FStageTurret& Each = Out.AddDefaulted_GetRef();
+		Each.Mount = Gun.Part;
+		Each.Rest = Gun.Rest;
+		Each.Least = Gun.Least;
+		Each.Most = Gun.Most;
+	}
+	return Out.Num() > 0;
+}
+
+bool AAirStage::TurretMuzzles(int32 Id, const FString& Mount, TArray<FVector>& OutWorld, FVector& OutBore, bool& bOutNear) const
+{
+	OutWorld.Reset();
+	const FShip* Ship = Ships.Find(Id);
+	if (!Ship || !Ship->FineHull || Ship->bGone || Ship->SunkAt >= 0.0 || Ship->bHidden)
+	{
+		return false;
+	}
+	const FShip::FGun* Gun = Ship->Guns.FindByPredicate([&Mount](const FShip::FGun& Each) { return Each.Part == Mount && Each.bMuzzle && Each.Barrel; });
+	if (!Gun)
+	{
+		return false;
+	}
+	const FTransform Barrel = Gun->Barrel->GetComponentTransform();
+	for (const FVector& Muzzle : Gun->Muzzles)
+	{
+		OutWorld.Add(Barrel.TransformPosition(Muzzle));
+	}
+	OutBore = Barrel.TransformVectorNoScale(Gun->Bore).GetSafeNormal();
+	bOutNear = Ship->FineForm == ShipFineCore::Form::Near;
+	return OutWorld.Num() > 0;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

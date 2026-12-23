@@ -12,7 +12,9 @@ mkdir -p "$OUT"
 CXX="${CXX:-g++}"
 B="$SRC/Battle"
 # (the field's cores, no engine, as Tools/land_play builds them: Normandy's ground laid to read its soil)
-FIELD="$B/LandJson.cpp $B/LandFeed.cpp $B/LandPlay.cpp $B/LandCrater.cpp $B/LandField.cpp $B/LandHouse.cpp $B/LandSteppe.cpp $B/LandScape.cpp $B/LandDesert.cpp $B/LandMed.cpp $B/LandTropic.cpp $B/LandFarm.cpp $B/LandSnow.cpp $B/LandDry.cpp $B/LandAsia.cpp $B/LandAmerica.cpp $B/LandPlain.cpp $B/LandSight.cpp"
+# (the field's own files from the one shared list: Tools/land_field/field_files.sh)
+. "$ROOT/Tools/land_field/field_files.sh"
+FIELD="$B/LandJson.cpp $B/LandFeed.cpp $B/LandPlay.cpp $B/LandCrater.cpp $LAND_FIELD_FILES $B/LandSight.cpp"
 $CXX -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" -I"$HERE" -pthread "$HERE/worn_picture.cpp" "$B/LandMen.cpp" $FIELD -o "$OUT/worn_picture"
 "$OUT/worn_picture" "$ROOT/Content/Models/Soldiers" "$ROOT/Content/Data/LandBattles/armies.json" "$ROOT/Content/Data/LandBattles/normandy-1944.json" "$OUT"
 python3 - "$OUT" <<'PY'

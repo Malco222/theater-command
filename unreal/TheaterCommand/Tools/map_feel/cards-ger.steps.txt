@@ -1,0 +1,30 @@
+# Cards that say why (release 2, tc.UI.CardWhy), Germany: see cards.steps.txt for how to run it, and for before pictures
+# (-TheaterR2Without=cardwhy).
+
+# 001: the table as it opens (Germany, September 1939, seed 1)
+start	GER 1939-09 seed 1
+# 002: the opening flight skipped, as Space does
+key	space
+# 003: Berlin's town clicked: the province panel, and the army in Berlin in hand
+click-mark	Berlin
+# 004: Esc puts the army down: the panel stays
+close
+# 005: TROOPS: Berlin's board. Must show: no head lines (Germany has towns with the factories for tanks and aircraft);
+# x1 x2 x3 under each card it can order, x1 lit; x2 and x3 unlit where the treasury (4,414 in September 1939) does not
+# reach two (infantry 4,800 says so on its face: "Short by ...: about N months of saving at +... a month.")
+press	TROOPS
+# 006: x2 on the first card that has one lit (the engineers, the cheapest, if no other): the price doubled, "They form side
+# by side." Where x2 on the first card is unlit, nothing changes: press the engineers' with "×2#N" by its place on the shelf.
+press	×2
+# 007: the engineers pressed. Where 006's x2 was theirs: two corps join the NOW shelf, open cards with TAKE BACK, and the
+# notice says "2 ordered, to form side by side." (or "Only 1 of 2 could be ordered." and why). Where it was another
+# card's, one is ordered, as today (one card's count at a time: that is right).
+press	Engineer
+# 008: Esc twice
+close
+close
+# 009: the arsenal: corps it can order have x1 x2 x3 under them; locked ones (a technology not yet begun) say so plainly
+# with OPEN RESEARCH under them
+open-page	build
+# 010: Esc
+close
