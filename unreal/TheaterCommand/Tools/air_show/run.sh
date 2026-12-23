@@ -958,5 +958,24 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- What falls off an aircraft that breaks up is cut from the aircraft (AIR-SCENE.md item 128, release 2, 23 December 2026;
+# the Mac's own picture: "a flat grey-green board hangs under one burning wing"; the row flyRealWreck). air_wreck_test, over
+# every aircraft file, near shape and far: her wings, tail, fuselage and every scrap cut as the game cuts them, each where it
+# was on her and no more, nothing of her lost between them, every point finite and every face wound as hers are, no more than
+# 55,000 faces over her own; how a piece turns, from nothing and smoothly; and the scene's side, read from its source.
+# Built and run with clang++ too where it is (the Mac's compiler, -Wshadow -Werror). ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_wreck_test.cpp" "$SRC/Battle/AirWreck.cpp" "$SRC/Battle/LandJson.cpp" \
+    -o "$OUT/air_wreck_test"; then echo "FAIL: air_wreck_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_wreck_test" "$SRC" "$ROOT/Content/Models" > "$OUT/air_wreck_test.txt"; then
+    echo "pass: what falls off an aircraft is cut from the aircraft ($C)"
+  else
+    echo "FAIL: the wreckage ($C; $OUT/air_wreck_test.txt):"
+    grep "FAIL" "$OUT/air_wreck_test.txt" || true
+    STATUS=1
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS

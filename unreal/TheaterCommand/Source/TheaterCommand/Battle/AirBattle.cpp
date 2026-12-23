@@ -5224,6 +5224,7 @@ void AAirBattle::B17FineRead()
 	}
 	B17NewRead(); // (the row "flyB17New", which takes the finer one's place: AirBattleHull.inl)
 	PlaneSkinsRead(); // (and painted sheets for any other aircraft that has them: AirBattleSkins.inl)
+	WreckRead(); // (the row "flyRealWreck": AirBattleWreck.inl)
 }
 
 void AAirBattle::B17SheenRead()
@@ -7741,6 +7742,7 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 
 #include "Battle/AirBattleHull.inl"
 #include "Battle/AirBattleSkins.inl"
+#include "Battle/AirBattleWreck.inl"
 
 UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle)
 {
@@ -8823,6 +8825,7 @@ void AAirBattle::Draw(double Real)
 	FAirBattleState& S = *State;
 	HullTick(); // (the row "flyB17New": paint laid aside made a mesh, one a frame; nothing with it off)
 	SkinTick(); // (and any other painted aircraft's)
+	WreckTick(); // (the row "flyRealWreck": pieces no longer told of taken down; nothing with it off)
 	// Every aircraft where the flight core has it: its nose along its path, banked into its turn. The models are built
 	// nose toward -X with the right hand at -Y, so each is turned half round before its heading, climb and bank.
 	const FQuat HalfRound = FRotator(0.0, 180.0, 0.0).Quaternion();
@@ -8982,7 +8985,9 @@ void AAirBattle::Draw(double Real)
 		// (the row "flyHitSkin": one struck, among the nearest MostMarkHeld within MarkNearM, stays on her own mesh, where her
 		// strikes are laid: DrawMarks, the frame before)
 		const bool bStruckHeld = S.HitSkinOn == 1 && MarkHeld.Contains(P.Key);
-		if (bCopiesOn && Lit && Lit->bTwoShapes && !bNearShape && !bFeatheredFar && !bStruckHeld)
+		// (the row "flyRealWreck": one that has lost a wing or her tail and still falls is drawn as what is left of her)
+		const bool bTornHeld = Lit && WreckHolds(*Lit, P, Away);
+		if (!bTornHeld && bCopiesOn && Lit && Lit->bTwoShapes && !bNearShape && !bFeatheredFar && !bStruckHeld)
 		{
 			const bool bLightWanted = Away * Enlarged > LightFromM * (Lit->bCopy && Lit->bLight ? 0.9 : 1.0);
 			UStaticMesh* Still = bLightWanted ? PlaneStill(Lit->Shape, true) : nullptr;
@@ -9019,6 +9024,14 @@ void AAirBattle::Draw(double Real)
 		// On its own mesh: moved before it is shown, so that one coming back from a copy is not drawn a frame where it
 		// was when it became one.
 		Mesh->SetWorldLocationAndRotation(Where, Attitude);
+		if (bTornHeld && WreckRest(*Lit, Mesh, P, Away))
+		{
+			Lit->bCopy = false;
+			Lit->bLight = false;
+			Lit->Was = Now;
+			Lit->bWas = true;
+			continue;
+		}
 		Mesh->SetVisibility(true);
 		if (Lit)
 		{
@@ -9237,6 +9250,10 @@ void AAirBattle::Draw(double Real)
 			if (HullPiece(T, At))
 			{
 				break; // (the row "flyTornOff": it is the new B-17's own wing, tail or fuselage)
+			}
+			if (WreckPiece(T, At, FVector::Dist(At, EyeAt) / (U * Enlarged)))
+			{
+				break; // (the row "flyRealWreck": any other aircraft's, and every torn scrap)
 			}
 			const double Turn = FMath::RadiansToDegrees(T.Spin * T.Age) + T.Key * 37.0;
 			const double Side = FMath::Max(0.3, T.Size);
