@@ -3348,7 +3348,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    rudder (the first one hung round that edge: Brian, "the D on the tail is wrapping around the tail"). Close to, each of her wears what no other does, made up from her group and her key
    (Battle/AirHullOwn.h, laid as her stars are, one mesh an aircraft of 6,000 to 12,000 triangles): her group's letter on
    the square, her serial number and her letter in yellow, her squadron's two and her own abaft her waist window, a small
-   bomb for each raid by her nose, one to six mended panels in fresh olive, primer or bare metal; and one of a dozen ways
+   bomb for each raid by her nose, one or two mended panels in fresh olive or seldom primer; and one of a dozen ways
    she is worn (below). None of it goes by the year. Past 300 m only the square, her stars and her shape are left.
    Each 24 of a bigger group fly as a group of their own, with its letter and squadrons, so no two of a raid are lettered
    alike (`AirHullOwn::Of`, counted from the group's first key, `AirShow::Show::FirstKey`). One whose name in the battle is a
