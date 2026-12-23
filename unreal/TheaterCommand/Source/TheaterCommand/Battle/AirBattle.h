@@ -289,6 +289,10 @@ private:
 			TWeakObjectPtr<UDecalComponent> Decal;
 			/** (the row "flyHitSkin") her paint where it lies, taken from the skin it was laid on, for its soot */
 			FColor Skin = FColor(80, 82, 60);
+			/** Laid on a pane of hers: a star of cracks, no hole in metal and no soot (AirLooks::LayCrack). */
+			bool bPane = false;
+			/** (the row "flyHitSkin") its mark as laid where it lies, bent along her skin or her pane and ending at its edge. */
+			TSharedPtr<AirLooks::Coloured> Laid;
 		};
 		TArray<FMark> Marks;
 		/** (the row "flyHitSkin", Battle/AirLooks.h) Her strikes laid as a mesh of their own on her own ink, near shape or
@@ -392,6 +396,9 @@ private:
 	TSet<int32> MarkHeld;
 	static constexpr int32 MostMarkHeld = 16;
 	bool bStrikeSkinLogged = false;
+	/** Strikes just laid on her skin (Fresh, their places among her marks; Struck: where each struck, and the way out there):
+	 * those on her glass moved onto it, and with the row "flyHitSkin" each one's mark laid, bent along what it lies on. */
+	void LayFresh(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const TArray<int32>& Fresh, const TArray<TPair<FVector, FVector>>& Struck, bool bSkinMarks);
 	/** An aircraft's decals taken up (it has gone far, out of sight, or is made again). */
 	void LiftMarks(FPlaneMade& Made);
 	/** The aircraft flying that has been struck the most, a cannon shell's tear weighed as three rounds and a heavy
@@ -1354,6 +1361,10 @@ private:
 	void HullSort(FPlaneMade& Made, int32 Order);
 	void HullDrop(FPlaneMade& Made);
 	bool HullStrikes(FPlaneMade& Made, const TArray<int32>& Loose);
+	/** The panes she is drawn with now, clear or painted, three corners a pane in her mesh's own frame (none on a far shape). */
+	TArray<FVector> PanesOf(const FPlaneMade& Made, UProceduralMeshComponent* Mesh) const;
+	/** Her own meshes' skin (Made.bHull) within Reach metres of a place on it, three corners a triangle, in the same frame. */
+	void HullAround(const FPlaneMade& Made, const FVector& At, double Reach, TArray<FVector>& Into) const;
 	bool B17FineNearRoom(const FPlaneMade& Made);
 	/** Whether the log has said the most finer B-17 close-up shapes are made, this battle. */
 	bool bB17FineHeldSaid = false;

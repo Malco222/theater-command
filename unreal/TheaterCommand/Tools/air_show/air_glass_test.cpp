@@ -290,6 +290,12 @@ int main(int Argc, char** Argv)
 		std::string Why;
 		Check(AirGlass::ParseLook("0.3,,0.5,2", T, Why) && T.Veil == 0.3 && T.Face == 0.08 && T.Rim == 0.5 && T.Glint == 2.0, "each one optional");
 		Check(!AirGlass::ParseLook("7,-1,x,9,1", T, Why) && T.Veil == 1.0 && T.Face == 0.0 && T.Rim == 0.5 && T.Glint == 4.0 && !Why.empty(), "clamped, said", Why);
+		// (the types whose glass stays painted: named whole, in the game's list or the run's)
+		Check(std::string(AirGlass::StillPainted).empty(), "no type keeps painted glass as shipped");
+		Check(!AirGlass::StaysPainted("Betty:JAP", "") && AirGlass::StaysPainted("Betty:JAP", "Betty") && AirGlass::StaysPainted("Betty", "Nell, Betty ,SM79") && AirGlass::StaysPainted("SM79:ITA", "Nell,Betty,SM79"),
+			"a type named in -TheaterAirGlassNot keeps hers");
+		Check(!AirGlass::StaysPainted("BomberFine:USA", "Bomber") && !AirGlass::StaysPainted("Bomber:USA", "BomberFine") && !AirGlass::StaysPainted("Betty:JAP", "JAP,Bett, ,,") && !AirGlass::StaysPainted(":JAP", " ,") && !AirGlass::StaysPainted("", ""),
+			"and no other, by a part of a name or an empty one");
 	}
 
 	std::printf("G4 the look\n");
@@ -333,7 +339,7 @@ int main(int Argc, char** Argv)
 		Check(Count(Battle, "GlassInk = nullptr;") == 1 && Count(Battle, "GlassInk = PaneMade;") == 1 && Count(Battle, "if (S.GlassOn == 1)\n\t{\n\t\tUMaterialInterface* PaneBase") == 1
 				&& Count(Battle, "M_AirGlass.M_AirGlass") == 1, "its material asked for with the row on alone");
 		Check(Count(Battle, "GetScalarParameterValue(TEXT(\"GlassEdition\")) - static_cast<float>(AirGlass::Edition)") == 1 && Count(Battle, "S.GlassOn = 0;") == 1, "missing or older: said, and the row off");
-		Check(Count(Battle, "const bool bGlass = State && State->GlassOn == 1 && GlassInk;") == 1 && Count(Battle, "if (bGlass)\n\t{\n\t\tShapeKey += TEXT(\"|glass\");") == 1
+		Check(Count(Battle, "const bool bGlass = State && State->GlassOn == 1 && GlassInk && !AirGlass::StaysPainted(TCHAR_TO_UTF8(*Name), State->GlassNot);") == 1 && Count(Battle, "if (bGlass)\n\t{\n\t\tShapeKey += TEXT(\"|glass\");") == 1
 				&& Count(Battle, "TakePanes(") == 2 && Count(Battle, "if (bGlass && AirParts::TakePanes(") == 1, "off: no shape keyed or opened");
 		Check(Count(Battle, "AirGlass::LiningInsetM * U * Fit") == 1 && Count(Battle, "Shape.Points[Corner] - Shape.Normals[Corner] * Inset") == 1 && Count(Battle, "Into.Triangles.Append({ Three[0], Three[2], Three[1] });") == 1,
 			"the lining turned to face in, a little inside its wall");

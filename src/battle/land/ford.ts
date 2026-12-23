@@ -14,7 +14,7 @@ import { GROUNDS, type Ground, type LandField } from './field';
 /** A bridge's deck as the 3D field laid it: the ends of its middle line, on either bank, and its half width. */
 export interface Deck { ax: number; ay: number; bx: number; by: number; half: number; blown?: boolean }
 /** The numbers (drill.json ways.deck). */
-export interface FordNums { bank: number; lead: number; look: number; pace: number; swing: number; two: number; turn: number; tank: number; aside: number; up: number; files: [number, number, number]; gap: number; go: number }
+export interface FordNums { bank: number; lead: number; look: number; pace: number; swing: number; two: number; turn: number; tank: number; aside: number; up: number; files: [number, number, number]; gap: number; go: number; abreast: number; ahead: number; past: number; round: number }
 /** A point of a vehicle's way: a place to pass, or (k, dir) the far end of deck k's run, gone to along its middle. */
 export interface Leg { x: number; y: number; k?: number; dir?: 1 | -1 }
 

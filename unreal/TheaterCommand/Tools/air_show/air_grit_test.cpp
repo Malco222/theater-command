@@ -531,8 +531,9 @@ namespace
 	constexpr int PCoat = 0, PGlass = 5, PSteel = 7, PLine = 10, PRivet = 18;
 	/** Share 0's marks on every aircraft file, close and far, as one number (OwnShares): what the dirt was on 23 December
 	 * 2026 before there were shares. It moves when the dirt itself or an aircraft's file is changed: then it is set again
-	 * here, with the change that moved it. */
-	constexpr uint64_t Share0Sum = 0x6a3d20807503b9d6ull;
+	 * here, with the change that moved it. (6a3d20807503b9d6 until eleven files' crews were set inside their skin that day,
+	 * Tools/men_inside.py, AIR-SCENE.md item 126: over the files before, the same dirt still gives it.) */
+	constexpr uint64_t Share0Sum = 0x1ba728b8ab53f1b3ull;
 
 	void PaintsPlaced(const std::vector<Loaded>& All)
 	{
@@ -1289,7 +1290,7 @@ namespace
 				&& Count(Colours, "S.UnitColoursLook, GritMarks.empty() ? nullptr : &GritMarks);") == 1,
 			"the battle: earned colours given the same marks, none with the row off, none on the new B-17");
 		// (each aircraft her own share of the dirt: her number gives it wherever her shape is asked for, made ready or coloured)
-		Check(Count(State, "int PlaneGritOwns = AirGrit::OwnMany;") == 1 && Count(State, "int UnitColoursOwn = 0;") == 1
+		Check(Count(State, "int PlaneGritOwns = AirGrit::OwnShipped;") == 1 && Count(State, "int UnitColoursOwn = 0;") == 1
 				&& Count(Battle, "TEXT(\"TheaterAirPlaneGritOwn=\"), GritOwns)") == 1 && Count(Battle, "S.PlaneGritOwns = FMath::Clamp(GritOwns, 1, AirGrit::OwnMany);") == 1
 				&& Count(Battle, "AirGrit::Law GritLaw = bGrit ? State->PlaneGritLaw : AirGrit::Law();") == 1 && Count(Battle, "GritLaw.Own = bGrit ? AirGrit::OwnIn(Own) : 0;") == 1
 				&& Count(Battle, "FMiniatureMesh::PlaneGritOwn = GritLaw.Own;") == 1 && Count(Battle, "FMiniatureMesh::PlaneGritOwn = 0;") == 1
