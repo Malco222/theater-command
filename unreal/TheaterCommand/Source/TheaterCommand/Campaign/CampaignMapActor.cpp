@@ -10,6 +10,7 @@
 #include "Campaign/CampaignClimate.h"
 #include "Campaign/CampaignEnvironment.h"
 #include "Campaign/CampaignFilmLook.h" // (release 2, the film look: tc.Map.Film)
+#include "Campaign/CampaignSoftFog.h" // (release 2, the fog of war as mist: tc.Map.SoftFog)
 
 // (the land's own sun and shade at the evening: kept with the rest of the evening's look, in the room)
 FLinearColor ACampaignEnvironment_DuskSun();
@@ -423,6 +424,7 @@ bool ACampaignMapActor::BuildMap()
 
 	LoadMaterials();
 	Terrain.Build(Data);
+	IslandShore.Reset(); // (tc.Map.SoftFog: reckoned again from this sheet when it is asked for)
 	PaintGround();
 	PrepareLand();
 	BuildSeaMesh();
@@ -2120,6 +2122,60 @@ void ACampaignMapActor::ShowChart(bool bOn, const TArray<int32>& Levels, const T
 	// The grid over the water, laid once: every point knows the sea it lies in (the nearest sea's, as the rules
 	// reckon which sea a coast is on) and the nearest other, so that one sea's veil runs softly into the next.
 	const double Step = 6.0;
+	// (Release 2, tc.Map.SoftFog. Where three seas met, the second of the two a point knew changed all at once, and the
+	// veil with it: a sea well searched between two that were not ended in a sharp point. With the switch a point knows
+	// every sea near enough to matter, each by its share, and how far off each is wanders a little, so that no edge of it
+	// is a ruled line.)
+	const bool bSoftFog = SoftFog::On();
+	const SoftFog::FNumbers& Soft = SoftFog::Numbers();
+	auto ShareSeas = [this, &Soft](FChartPoint& Point, const FVector2D& At, double Nearest)
+	{
+		double Away[FChartPoint::MostSeas];
+		for (double& Each : Away)
+		{
+			Each = TNumericLimits<double>::Max();
+		}
+		for (int32 Sea = 0; Sea < Data.Seas.Num(); ++Sea)
+		{
+			const double Straight = FVector2D::Distance(Data.Seas[Sea].Center, At);
+			if (Straight > Nearest + Soft.SeaReach + 2.0 * Soft.SeaWander)
+			{
+				continue; // (too far off for any share here, however its edge wanders)
+			}
+			const double Far = Straight + Soft.SeaWander * FMath::PerlinNoise2D(FVector2D(At.X / 95.0 + 7.31 * Sea, At.Y / 95.0 + 3.17 * Sea));
+			for (int32 Place = 0; Place < FChartPoint::MostSeas; ++Place)
+			{
+				if (Far < Away[Place])
+				{
+					for (int32 Down = FChartPoint::MostSeas - 1; Down > Place; --Down)
+					{
+						Away[Down] = Away[Down - 1];
+						Point.Seas[Down] = Point.Seas[Down - 1];
+					}
+					Away[Place] = Far;
+					Point.Seas[Place] = Sea;
+					break;
+				}
+			}
+		}
+		double All = 0.0;
+		for (int32 Place = 0; Place < FChartPoint::MostSeas; ++Place)
+		{
+			Point.Shares[Place] = Point.Seas[Place] == INDEX_NONE ? 0.0f : static_cast<float>(1.0 - FMath::SmoothStep(0.0, FMath::Max(static_cast<double>(Soft.SeaReach), 1.0), Away[Place] - Away[0]));
+			All += Point.Shares[Place];
+		}
+		// (the veil is mist and not a sheet: a little thicker here, a little thinner there. And where the world's sea
+		// goes on past this sheet's edge, which has no veil, it thins out toward that edge.)
+		double Mist = 1.0 + 0.35 * FMath::PerlinNoise2D(FVector2D(At.X / 60.0 + 9.3, At.Y / 42.0 + 4.7));
+		if (Data.bWorld)
+		{
+			Mist *= FMath::SmoothStep(0.0, 60.0, FMath::Min(FMath::Min(At.X, At.Y), FMath::Min(Data.Width - At.X, Data.Height - At.Y)));
+		}
+		for (float& Share : Point.Shares)
+		{
+			Share = static_cast<float>(All > 0.0 ? Share / All * Mist : 0.0);
+		}
+	};
 	if (ChartPoints.Num() == 0)
 	{
 		ChartAcross = FMath::CeilToInt32(Terrain.NX * Terrain.Cell / Step) + 1;
@@ -2151,22 +2207,38 @@ void ACampaignMapActor::ShowChart(bool bOn, const TArray<int32>& Levels, const T
 					}
 				}
 				Point.Own = Point.Next == INDEX_NONE ? 1.0f : static_cast<float>(0.5 + 0.5 * FMath::SmoothStep(0.0, 26.0, Second - Best));
+				if (bSoftFog && Point.bWater)
+				{
+					ShareSeas(Point, FVector2D(X, Y), Best);
+				}
 			}
 		}
 	}
 	// The veil: none over a sea well searched or in full view, a light one over a sea thinly searched, a deeper
 	// one over a sea not searched at all. It is the fog of war as the land wears it: a wash the grey of blank chart
 	// paper, and over a sea not searched at all the same slanting hatch.
-	auto VeilOf = [this](int32 Sea) -> float
+	const float NotSearched = bSoftFog ? Soft.SeaVeil : 0.5f, ThinlySearched = bSoftFog ? Soft.SeaThin : 0.24f;
+	auto VeilOf = [this, NotSearched, ThinlySearched](int32 Sea) -> float
 	{
 		const int32 Level = ChartLevels.IsValidIndex(Sea) ? ChartLevels[Sea] : 3;
-		return Level <= 0 ? 0.5f : Level == 1 ? 0.24f : 0.0f;
+		return Level <= 0 ? NotSearched : Level == 1 ? ThinlySearched : 0.0f;
 	};
+	// (with the soft fog the veil is mist, and over the film look's dark sea a darker one: white there was a hole in the picture)
+	const FLinearColor VeilInk = !bSoftFog ? FLinearColor(0.56f, 0.55f, 0.5f) : FilmLook::On() ? FLinearColor(0.45f, 0.47f, 0.47f) : FLinearColor(0.56f, 0.58f, 0.57f);
 	FCampaignMeshBuffers Buffers;
 	TArray<int32> Index;
 	Index.Init(INDEX_NONE, ChartPoints.Num());
 	auto VeilAt = [&](const FChartPoint& Point) -> float
 	{
+		if (bSoftFog)
+		{
+			float Veil = 0.0f;
+			for (int32 Place = 0; Place < FChartPoint::MostSeas; ++Place)
+			{
+				Veil += Point.Shares[Place] > 0.0f ? Point.Shares[Place] * VeilOf(Point.Seas[Place]) : 0.0f;
+			}
+			return FMath::Min(Veil, 0.85f);
+		}
 		return !Point.bWater ? 0.0f : FMath::Lerp(VeilOf(Point.Next == INDEX_NONE ? Point.Sea : Point.Next), VeilOf(Point.Sea), Point.Own);
 	};
 	auto VertexOf = [&](int32 I, int32 J) -> int32
@@ -2175,7 +2247,7 @@ void ACampaignMapActor::ShowChart(bool bOn, const TArray<int32>& Levels, const T
 		if (Index[K] == INDEX_NONE)
 		{
 			const FChartPoint& Point = ChartPoints[K];
-			Index[K] = Buffers.AddVertex(Point.At, FVector::UpVector, FLinearColor(0.56f, 0.55f, 0.5f, VeilAt(Point)).ToFColor(false));
+			Index[K] = Buffers.AddVertex(Point.At, FVector::UpVector, FLinearColor(VeilInk.R, VeilInk.G, VeilInk.B, VeilAt(Point)).ToFColor(false));
 		}
 		return Index[K];
 	};
@@ -2204,7 +2276,8 @@ void ACampaignMapActor::ShowChart(bool bOn, const TArray<int32>& Levels, const T
 			// The hatch: one slanting stroke across every other square, so that the strokes join into lines from
 			// corner to corner of the sea; inked only as far as the sea is not searched at all.
 			// (they slant the way the land's hatch does, down to the east)
-			if (((I - J) % 2 + 2) % 2 == 0 && A.bWater && D.bWater)
+			// (and none with the soft fog: Brian had the same lines taken off unseen land, 16 November, for a haze)
+			if (!bSoftFog && ((I - J) % 2 + 2) % 2 == 0 && A.bWater && D.bWater)
 			{
 				const float InkB = FMath::Clamp((VeilAt(A) - 0.3f) * 2.2f, 0.0f, 0.42f), InkC = FMath::Clamp((VeilAt(D) - 0.3f) * 2.2f, 0.0f, 0.42f);
 				if (InkB + InkC > 0.0f)
@@ -2482,7 +2555,7 @@ void ACampaignMapActor::UpdateSeaMotion(float CameraDistance, const FVector& Cam
 	static float HazeDark = 0.33f, HazeDrain = 0.5f, HazeWisps = 0.34f, HazeFloor = 0.55f, HazeDrainNight = 0.75f;
 	static FLinearColor HazeDay(0.13f, 0.165f, 0.21f), HazeNight(0.24f, 0.22f, 0.17f);
 	static FLinearColor HazeCastDay(0.79f, 1.0f, 1.22f), HazeCastNight(0.68f, 0.95f, 0.80f); // (ruling 205(a): the moon's light is less blue now, so the haze's own cast by night gives up its red to keep the fog the colour it was built)
-	static bool bHazeRead = false;
+	static bool bHazeRead = false, bHazeTried = false;
 	if (!bHazeRead)
 	{
 		bHazeRead = true;
@@ -2492,6 +2565,7 @@ void ACampaignMapActor::UpdateSeaMotion(float CameraDistance, const FVector& Cam
 		{
 			HazeCastDay = FLinearColor(FCString::Atof(*Bits[0]), FCString::Atof(*Bits[1]), FCString::Atof(*Bits[2]));
 			HazeCastNight = FLinearColor(FCString::Atof(*Bits[3]), FCString::Atof(*Bits[4]), FCString::Atof(*Bits[5]));
+			bHazeTried = true;
 		}
 		if (FParse::Value(FCommandLine::Get(), TEXT("TheaterHazeFloor="), Asked, false) && Asked.ParseIntoArray(Bits, TEXT(",")) == 2)
 		{
@@ -2503,6 +2577,7 @@ void ACampaignMapActor::UpdateSeaMotion(float CameraDistance, const FVector& Cam
 			HazeDark = FCString::Atof(*Bits[0]);
 			HazeDrain = FCString::Atof(*Bits[1]);
 			HazeWisps = FCString::Atof(*Bits[2]);
+			bHazeTried = true;
 		}
 		if (FParse::Value(FCommandLine::Get(), TEXT("TheaterHazeInk="), Asked, false) && Asked.ParseIntoArray(Bits, TEXT(",")) == 6)
 		{
@@ -2511,9 +2586,13 @@ void ACampaignMapActor::UpdateSeaMotion(float CameraDistance, const FVector& Cam
 		}
 	}
 	// (by night the same paint came out at 57% of ground in view, where two thirds is asked: it is lifted a little there)
-	const float HazeByDay = FilmLook::On() && HazeDark == 0.33f ? FilmLook::Numbers().Unseen : HazeDark; // (the film look's ground is darker to begin with; a trial's number stands)
+	// (tc.Map.SoftFog: by day the haze leaves unseen ground its holder's colour. The night's is as it was built.)
+	const bool bSoftFog = SoftFog::On() && !bHazeTried;
+	const SoftFog::FNumbers& Soft = SoftFog::Numbers();
+	const float HazeByDay = bSoftFog ? (FilmLook::On() ? Soft.DarkFilm : Soft.Dark)
+		: FilmLook::On() && HazeDark == 0.33f ? FilmLook::Numbers().Unseen : HazeDark; // (the film look's ground is darker to begin with; a trial's number stands)
 	LandScalar(TEXT("HazeDark"), FMath::Lerp(HazeByDay, HazeDark * ACampaignEnvironment::MoonLook().Haze, Moon)); // (ruling 205(a): the fog by night stays as built while the ground in view is lifted)
-	LandScalar(TEXT("HazeDrain"), FMath::Lerp(HazeDrain, HazeDrainNight, Moon));
+	LandScalar(TEXT("HazeDrain"), FMath::Lerp(bSoftFog ? Soft.Drain : HazeDrain, HazeDrainNight, Moon));
 	LandScalar(TEXT("HazeFloor"), HazeFloor * FMath::Lerp(1.0f, ACampaignEnvironment::MoonLook().HazeFloor, Moon)); // (ruling 205(a): by night the floor comes down with the share, so the fog stays as dark as it was built)
 	{
 		// How far the haze has travelled, in the table's units: the game's clock times its pace, 7.3 units a second,
@@ -2533,8 +2612,8 @@ void ACampaignMapActor::UpdateSeaMotion(float CameraDistance, const FVector& Cam
 		const double Gone = HazeHeld >= 0.0f ? HazeHeld : Clock * HazeDrift;
 		LandVector(TEXT("HazeGone"), FLinearColor(static_cast<float>(FMath::Fmod(Gone * 0.9397, 2920.0)), static_cast<float>(FMath::Fmod(Gone * 0.342, 2920.0)), 0.0f, 0.0f));
 	}
-	LandVector(TEXT("HazeCast"), FMath::Lerp(HazeCastDay, HazeCastNight, Moon));
-	LandScalar(TEXT("HazeWisps"), HazeWisps);
+	LandVector(TEXT("HazeCast"), FMath::Lerp(bSoftFog ? FLinearColor(Soft.CastRed, 1.0f, Soft.CastBlue) : HazeCastDay, HazeCastNight, Moon));
+	LandScalar(TEXT("HazeWisps"), bSoftFog ? FMath::Lerp(Soft.Wisps, HazeWisps, Moon) : HazeWisps);
 	LandVector(TEXT("HazeColour"), FMath::Lerp(HazeDay, HazeNight, Moon));
 	LandScalar(TEXT("HazeWispy"), 1.0f - FMath::SmoothStep(7000.0f, 13000.0f, CameraDistance));
 }
@@ -2831,9 +2910,9 @@ void ACampaignMapActor::LoadMaterials()
 		UE_LOG(LogTheater, Warning, TEXT("The flag material is missing, so standards are plain. Run Tools/build_content.sh to create it."));
 	}
 
-	auto MakeSurface = [this](float Roughness, float Specular, float Grain, float Tooth)
+	auto MakeSurface = [this](float Roughness, float Specular, float Grain, float Tooth, UMaterialInterface* Parent = nullptr)
 	{
-		UMaterialInstanceDynamic* Instance = UMaterialInstanceDynamic::Create(SurfaceMaterial, this);
+		UMaterialInstanceDynamic* Instance = UMaterialInstanceDynamic::Create(Parent ? Parent : ToRawPtr(SurfaceMaterial), this);
 		Instance->SetScalarParameterValue(TEXT("Roughness"), Roughness);
 		Instance->SetScalarParameterValue(TEXT("Specular"), Specular);
 		Instance->SetScalarParameterValue(TEXT("Grain"), Grain);
@@ -2902,8 +2981,16 @@ void ACampaignMapActor::LoadMaterials()
 		PieceMaterial = MakeSurface(0.5f, 0.38f, 0.0f, 0.0f); // as it was: smooth and a little shiny, like moulded plastic
 	}
 	LightFigures(PieceMaterial, 0.0f);
-	SceneryMaterial = MakeSurface(0.85f, 0.2f, 0.0f, 0.0f);
-	WoodsMaterial = MakeSurface(0.85f, 0.2f, 0.0f, 0.0f);
+	// (Release 2, tc.Map.SoftFog: the towns and the trees take the same surface with the haze's slate laid over it on ground
+	// out of sight, M_MapShroud. Without that asset they are lit a little better there, and the log says so.)
+	UMaterialInterface* Shroud = SoftFog::On() ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_MapShroud.M_MapShroud")) : nullptr;
+	bStandsInMist = Shroud != nullptr;
+	if (SoftFog::On() && !Shroud)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Soft fog: M_MapShroud is missing (run Tools/build_content.sh to make it). Towns and woods out of sight are drawn lighter, but no mist lies over them."));
+	}
+	SceneryMaterial = MakeSurface(0.85f, 0.2f, 0.0f, 0.0f, Shroud);
+	WoodsMaterial = MakeSurface(0.85f, 0.2f, 0.0f, 0.0f, Shroud);
 
 	// The land and the sea take their colour from pictures painted in PaintGround.
 	LandMaterial = UMaterialInstanceDynamic::Create(Load(TEXT("/Game/Campaign/Materials/M_Land.M_Land")), this);
@@ -3165,7 +3252,9 @@ void ACampaignMapActor::PaintGround()
 			Stands->SetTextureParameterValue(TEXT("Fog"), FogPicture);
 			Stands->SetVectorParameterValue(TEXT("FogFrame"), FLinearColor(1.0f / (UnitScale * Data.Width), 0.5f, -1.0f / (UnitScale * Data.Height), 0.5f));
 			Stands->SetScalarParameterValue(TEXT("Drawn"), 1.0f);
-			Stands->SetScalarParameterValue(TEXT("DrawnDark"), 0.45f); // (a town or a wood under the haze: as dark as the ground it stands on)
+			// (a town or a wood under the haze: as dark as the ground it stands on; with tc.Map.SoftFog lighter, and in the haze: SetNight)
+			Stands->SetScalarParameterValue(TEXT("DrawnDark"), !SoftFog::On() ? 0.45f : bStandsInMist ? SoftFog::Numbers().Stands : SoftFog::Numbers().StandsAlone);
+			Stands->SetScalarParameterValue(TEXT("DrawnMist"), !bStandsInMist ? 0.0f : Stands == WoodsMaterial.Get() ? SoftFog::Numbers().MistTrees : SoftFog::Numbers().Mist);
 		}
 	}
 	// (the nation's stain lies over the canopy at a little under half its strength: a wood is green first, and its owner's second)
@@ -10252,6 +10341,20 @@ void ACampaignMapActor::SetNight(float Night, bool bLamplight)
 			const float Trees = FilmLook::On() ? FilmLook::Numbers().Trees : 1.0f;
 			WoodsMaterial->SetVectorParameterValue(TEXT("Tint"), FMath::Lerp(FLinearColor(Trees, 0.97f * Trees, 0.92f * Trees), ACampaignEnvironment::MoonLook().Trees, Moon));
 		}
+		if (SoftFog::On())
+		{
+			// (and out of sight, by day, a town and a wood stand in the haze; by moonlight they are in shadow with their ground, as before)
+			const SoftFog::FNumbers& Soft = SoftFog::Numbers();
+			const float ByDay = bStandsInMist ? Soft.Stands : Soft.StandsAlone;
+			for (UMaterialInstanceDynamic* Stands : { SceneryMaterial.Get(), WoodsMaterial.Get() })
+			{
+				if (Stands)
+				{
+					Stands->SetScalarParameterValue(TEXT("DrawnDark"), FMath::Lerp(ByDay, 0.45f, Moon));
+					Stands->SetScalarParameterValue(TEXT("DrawnMist"), (Stands == WoodsMaterial.Get() ? Soft.MistTrees : Soft.Mist) * (1.0f - Moon));
+				}
+			}
+		}
 		// (the grey floor a wood keeps under the snow: the art director's ruling of round 19)
 		LandVector(TEXT("SnowWoodFloor"), SnowWoodFloor);
 		// (by moonlight the nations' colours sink into the dark, as colours do: the land is mostly the land)
@@ -13246,6 +13349,123 @@ void ACampaignMapActor::SoftenFog(TArray<FColor>& Pixels, int32 NX, int32 NY, do
 	}
 }
 
+const TArray<int16>& ACampaignMapActor::IslandsShores()
+{
+	const int32 NX = Terrain.NX, NY = Terrain.NY, Count = NX * NY;
+	if (IslandShore.Num() == Count || Terrain.Region.Num() != Count)
+	{
+		return IslandShore;
+	}
+	IslandShore.Init(static_cast<int16>(INDEX_NONE), Count);
+	// The nearest province to every point, by two sweeps across the sheet (a step along a side is 1, a corner 1.41).
+	TArray<int16> Near;
+	TArray<float> Far;
+	Near.Init(static_cast<int16>(INDEX_NONE), Count);
+	Far.Init(TNumericLimits<float>::Max(), Count);
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		if (Terrain.Region[Index] >= 0)
+		{
+			Near[Index] = Terrain.Region[Index];
+			Far[Index] = 0.0f;
+		}
+	}
+	auto Take = [&](int32 Index, int32 I, int32 J, float Step)
+	{
+		if (I >= 0 && I < NX && J >= 0 && J < NY && Near[J * NX + I] != INDEX_NONE && Far[J * NX + I] + Step < Far[Index])
+		{
+			Far[Index] = Far[J * NX + I] + Step;
+			Near[Index] = Near[J * NX + I];
+		}
+	};
+	for (int32 J = 0; J < NY; ++J)
+	{
+		for (int32 I = 0; I < NX; ++I)
+		{
+			const int32 Index = J * NX + I;
+			Take(Index, I - 1, J, 1.0f);
+			Take(Index, I, J - 1, 1.0f);
+			Take(Index, I - 1, J - 1, 1.4142f);
+			Take(Index, I + 1, J - 1, 1.4142f);
+		}
+	}
+	for (int32 J = NY - 1; J >= 0; --J)
+	{
+		for (int32 I = NX - 1; I >= 0; --I)
+		{
+			const int32 Index = J * NX + I;
+			Take(Index, I + 1, J, 1.0f);
+			Take(Index, I, J + 1, 1.0f);
+			Take(Index, I + 1, J + 1, 1.4142f);
+			Take(Index, I - 1, J + 1, 1.4142f);
+		}
+	}
+	// An island is one thing, seen or not seen: all of it goes with the province nearest to any point of it.
+	TArray<bool> Done;
+	Done.Init(false, Count);
+	TArray<int32> Island, Edge, Next;
+	int32 Islands = 0;
+	for (int32 Start = 0; Start < Count; ++Start)
+	{
+		if (Terrain.Region[Start] != FCampaignTerrain::UnclaimedLand || Done[Start])
+		{
+			continue;
+		}
+		Island.Reset();
+		Island.Add(Start);
+		Done[Start] = true;
+		int32 Closest = Start;
+		for (int32 K = 0; K < Island.Num(); ++K)
+		{
+			const int32 Index = Island[K], I = Index % NX, J = Index / NX;
+			if (Far[Index] < Far[Closest])
+			{
+				Closest = Index;
+			}
+			for (int32 Dj = -1; Dj <= 1; ++Dj)
+			{
+				for (int32 Di = -1; Di <= 1; ++Di)
+				{
+					const int32 To = (J + Dj) * NX + I + Di;
+					if (I + Di >= 0 && I + Di < NX && J + Dj >= 0 && J + Dj < NY && !Done[To] && Terrain.Region[To] == FCampaignTerrain::UnclaimedLand)
+					{
+						Done[To] = true;
+						Island.Add(To);
+					}
+				}
+			}
+		}
+		for (const int32 Index : Island)
+		{
+			IslandShore[Index] = Near[Closest];
+		}
+		Edge.Append(Island);
+		++Islands;
+	}
+	// And the water close round it, five map units out: the haze is whole only that far inside its own edge (SoftenFog),
+	// and most of these islands are narrower than that.
+	for (int32 Ring = FMath::CeilToInt32(5.0 / FMath::Max(Terrain.Cell, 0.1)); Ring > 0; --Ring)
+	{
+		Next.Reset();
+		for (const int32 Index : Edge)
+		{
+			const int32 I = Index % NX, J = Index / NX;
+			for (const FIntPoint& By : { FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1) })
+			{
+				const int32 To = (J + By.Y) * NX + I + By.X;
+				if (I + By.X >= 0 && I + By.X < NX && J + By.Y >= 0 && J + By.Y < NY && Terrain.Region[To] == FCampaignTerrain::Sea && IslandShore[To] == INDEX_NONE)
+				{
+					IslandShore[To] = IslandShore[Index];
+					Next.Add(To);
+				}
+			}
+		}
+		Swap(Edge, Next);
+	}
+	UE_LOG(LogTheater, Log, TEXT("Soft fog: %d islands of no province go with their nearest shore"), Islands);
+	return IslandShore;
+}
+
 void ACampaignMapActor::HiddenBeyond(TArray<bool>& OutHidden, bool& bOutAny) const
 {
 	OutHidden.Init(false, Data.Regions.Num());
@@ -14893,10 +15113,16 @@ void ACampaignMapActor::ShowShroud(const TArray<int32>& Unseen, const TArray<int
 				Hidden[RegionId] = true;
 			}
 		}
+		// (tc.Map.SoftFog: an island that is no province's goes with the shore it lies nearest to)
+		const TArray<int16>* Islands = SoftFog::On() ? &IslandsShores() : nullptr;
 		for (int32 Index = 0; Index < Pixels.Num(); ++Index)
 		{
 			// (a point on the shore belongs to the province it is the shore of, as it does for the nations' paint)
-			const int32 Id = Paint.PaintedRegion(Index, Terrain);
+			int32 Id = Paint.PaintedRegion(Index, Terrain);
+			if (Id < 0 && Islands && Islands->IsValidIndex(Index))
+			{
+				Id = (*Islands)[Index];
+			}
 			if (Id >= 0 && Hidden[Id])
 			{
 				Pixels[Index].R = 255;

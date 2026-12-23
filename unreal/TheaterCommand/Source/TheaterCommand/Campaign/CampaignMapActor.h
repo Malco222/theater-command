@@ -786,6 +786,9 @@ private:
 	int32 FogLaying = INDEX_NONE; // (the next of its pictures to put on the table: 0 the world's, then its sheets; none while it is being laid)
 	void LaunchFogAside();
 	void UpdateFogAside();
+	/** (tc.Map.SoftFog) Europe's islands that are no province's, and the water close round them: the province whose shore is nearest, by point of the terrain; none everywhere else. Made once. */
+	const TArray<int16>& IslandsShores();
+	TArray<int16> IslandShore;
 	/** Which provinces beyond the map are under the haze, as HazeSet stands now. */
 	void HiddenBeyond(TArray<bool>& OutHidden, bool& bOutAny) const;
 	/** One picture of the staff's paper beyond the map (on any thread). */
@@ -1467,6 +1470,10 @@ private:
 		int32 Sea = INDEX_NONE, Next = INDEX_NONE; // the sea it lies in, and the nearest other
 		float Own = 1.0f; // how wholly it is the first sea's: 1 well inside, a half on the line between the two
 		bool bWater = false;
+		// (tc.Map.SoftFog: every sea near enough to matter, the nearest first, and each one's share of the veil here)
+		static constexpr int32 MostSeas = 4;
+		int32 Seas[MostSeas] = { INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE };
+		float Shares[MostSeas] = { 0.0f, 0.0f, 0.0f, 0.0f };
 	};
 	TArray<FChartPoint> ChartPoints; // a grid over the water, laid once
 	int32 ChartAcross = 0, ChartDown = 0;
@@ -1860,6 +1867,7 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> SceneryMaterial;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> WoodsMaterial; // the trees' own, so that they can be cooled by moonlight
+	bool bStandsInMist = false; // (tc.Map.SoftFog: the two of them are made from M_MapShroud, which lays the haze over them)
 
 	/** The towns, all in one mesh. */
 	UPROPERTY(Transient)
