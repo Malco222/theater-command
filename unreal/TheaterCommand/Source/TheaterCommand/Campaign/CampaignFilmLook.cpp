@@ -45,7 +45,7 @@ const FilmLook::FNumbers& FilmLook::Numbers()
 		};
 		const FNamed Named[] = {
 			{ TEXT("Dark"), &N.Dark }, { TEXT("Drain"), &N.Drain }, { TEXT("Earth"), &N.Earth }, { TEXT("Loam"), &N.Loam }, { TEXT("Damp"), &N.Damp }, { TEXT("Carve"), &N.Carve }, { TEXT("Glaze"), &N.Glaze },
-			{ TEXT("GlazeNear"), &N.GlazeNear }, { TEXT("Edge"), &N.Edge }, { TEXT("Stain"), &N.Stain }, { TEXT("Deepen"), &N.Deepen }, { TEXT("Through"), &N.Through }, { TEXT("Cool"), &N.Cool }, { TEXT("Woods"), &N.Woods },
+			{ TEXT("GlazeNear"), &N.GlazeNear }, { TEXT("GlazeFar"), &N.GlazeFar }, { TEXT("Edge"), &N.Edge }, { TEXT("Stain"), &N.Stain }, { TEXT("Deepen"), &N.Deepen }, { TEXT("Through"), &N.Through }, { TEXT("Cool"), &N.Cool }, { TEXT("Blue"), &N.Blue }, { TEXT("Unseen"), &N.Unseen }, { TEXT("Woods"), &N.Woods },
 			{ TEXT("WoodsLight"), &N.WoodsLight }, { TEXT("WoodsSharp"), &N.WoodsSharp }, { TEXT("WoodsRag"), &N.WoodsRag }, { TEXT("WoodsRagBroad"), &N.WoodsRagBroad }, { TEXT("Trees"), &N.Trees }, { TEXT("Fields"), &N.Fields }, { TEXT("FieldsNear"), &N.FieldsNear },
 			{ TEXT("Snow"), &N.Snow }, { TEXT("Town"), &N.Town }, { TEXT("TownGrey"), &N.TownGrey }, { TEXT("SeaGrey"), &N.SeaGrey }, { TEXT("SeaRed"), &N.SeaRed }, { TEXT("SeaGreen"), &N.SeaGreen }, { TEXT("SeaBlue"), &N.SeaBlue },
 			{ TEXT("River"), &N.River }, { TEXT("LampPitch"), &N.LampPitch }, { TEXT("LampKelvin"), &N.LampKelvin }, { TEXT("Lamp"), &N.Lamp }, { TEXT("Fill"), &N.Fill }, { TEXT("Sky"), &N.Sky }, { TEXT("Air"), &N.Air }, { TEXT("Colour"), &N.Colour },

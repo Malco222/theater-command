@@ -23,19 +23,21 @@ namespace FilmLook
 	struct FNumbers
 	{
 		// The ground's paint
-		float Dark = 0.95f;     // how light the ground is against the old paint
-		float Drain = 0.3f;     // how much of its colour goes to grey
-		float Earth = 0.85f;    // how far worn ground goes to bare brown earth
-		float Loam = 0.36f;     // how dark the burnt and boggy patches are
+		float Dark = 0.88f;     // how light the ground is against the old paint
+		float Drain = 0.38f;     // how much of its colour goes to grey
+		float Earth = 1.0f;    // how far worn ground goes to bare brown earth
+		float Loam = 0.42f;     // how dark the burnt and boggy patches are
 		float Damp = 0.25f;     // how dark a valley's floor is against the hills round it
-		float Carve = 1.15f;    // the hills' light and shade against the old
+		float Carve = 1.22f;    // the hills' light and shade against the old
 		// A country's colour
-		float Glaze = 0.72f, GlazeNear = 0.6f; // its strength over the ground against the old wash, from working height and close to
+		float Glaze = 0.72f, GlazeNear = 0.6f, GlazeFar = 0.62f; // its strength over the ground against the old wash: from working height, close to, and from high up
 		float Edge = 0.62f;     // the band along a frontier (0.4 before)
-		float Stain = 0.8f;     // how much of the country's colour is left in the paint
-		float Deepen = 1.0f;    // how light that paint is
+		float Stain = 0.7f;     // how much of the country's colour is left in the paint
+		float Deepen = 0.95f;    // how light that paint is
 		float Through = 0.5f;   // how much of the earth's own light and dark it carries
-		float Cool = 0.4f;      // how much thicker a blue or a violet is laid (under 0.5)
+		float Cool = 0.4f;      // how much thicker a blue or a violet is laid
+		float Blue = 1.12f;     // how much of its colour a blue or a violet keeps
+		float Unseen = 0.4f;    // how light the ground is that the player cannot see, against what he can (0.33 before, on brighter ground)
 		// The woods, the fields, the snow
 		float Woods = 0.94f, WoodsLight = 1.0f, WoodsSharp = 3.0f, WoodsRag = 1.1f, WoodsRagBroad = 1.4f;
 		float Trees = 0.8f;     // the single trees that stand on the cloth
@@ -50,7 +52,7 @@ namespace FilmLook
 		float LampPitch = -34.0f, LampKelvin = -550.0f, Lamp = 1.2f, Fill = 0.8f, Sky = 0.85f; // (its height; how much warmer; and against the old strengths)
 		float Air = 0.72f;      // the far haze: smoke, not white mist
 		// The lens
-		float Colour = 0.84f, Contrast = 1.1f, Vignette = 0.85f, Grain = 0.28f;
+		float Colour = 0.84f, Contrast = 1.13f, Vignette = 0.7f, Grain = 0.28f;
 	};
 
 	/** Whether the map wears it. Asked for the first time when a war's map is made, and the same from then on. */
