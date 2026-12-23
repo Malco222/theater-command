@@ -101,6 +101,33 @@ describe('big trees: the vehicles go round what they cannot push over', () => {
     }, 240_000);
   }
 
+  // Tanks whose block falls back, 30 m from their own edge: past trees that stand on it, and through a row of them with no gap.
+  for (const [what, row] of [['trees on the edge', (x: number) => [[x - 1, 1.5], [x + 4, 2]]], ['a row with no gap', (x: number) => [-7, -4.6, -2.2, 0.2, 2.6, 5, 7.4].map((d) => [x + d, 14])]] as const) {
+    it(`lets no tank that leaves the field be held up (${what})`, () => {
+      const L = livePiece('normandy-1944', 11, ROWS as never), D = L.drill as unknown as { squads: Map<number, { u: { kind: string; side: string; state: string }; esc?: unknown; men: (InMan & { spot: [number, number]; lv?: number; lvOut?: true; lvDir?: number })[] }> }, f = L.sim.field;
+      for (let i = 0; i < 10; i++) L.tick(0.1, 1);
+      const list: number[] = [], blocks = [...D.squads.values()].filter((sq) => sq.u.kind === 'arm' && !sq.esc), tanks: { m: (typeof blocks)[0]['men'][0]; top: number; back: number }[] = [];
+      // (two by two, near enough to touch on the way)
+      let k = 0;
+      for (const sq of blocks) for (const m of sq.men) if (m.role === 'tank' && m.fell === undefined) {
+        const att = sq.u.side === 'att', at = 100 + Math.floor(k / 2) * 90 + (k % 2) * 5;
+        k++;
+        m.x = at; m.y = att ? 30 : f.h - 30; m.spot = [m.x, m.y]; m.face = att ? Math.PI : 0; m.v = 0; m.pose = 'halt';
+        for (const [x, y] of row(at)) list.push(x, att ? y : f.h - y, 0.45, 0.36);
+        tanks.push({ m, top: -Infinity, back: 0 });
+      }
+      expect(tanks.length).toBeGreaterThan(8);
+      L.trunks(list);
+      for (let i = 0; i < 300; i++) {
+        for (const sq of blocks) sq.u.state = 'withdrawn';
+        L.tick(0.1, 1);
+        for (const q of tanks) if (q.m.lv !== undefined && !q.m.lvOut) { const on = q.m.y * q.m.lvDir!; q.top = Math.max(q.top, on); q.back = Math.max(q.back, q.top - on); }
+      }
+      expect(tanks.filter((q) => !q.m.lvOut).map((q) => [q.m.x, q.m.y]), 'still there after 30 s').toEqual([]);
+      expect(Math.max(...tanks.map((q) => q.back)), 'turned back').toBeLessThan(3);
+    }, 120_000);
+  }
+
   it('draws everyone as ever where no trunks are told', () => {
     const [a, b] = [livePiece('normandy-1944', 5, ROWS as never), livePiece('normandy-1944', 5, ROWS as never)];
     expect(b.trunks([])).toBe(0);

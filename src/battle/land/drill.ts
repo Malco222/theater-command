@@ -505,7 +505,7 @@ const DR = data as unknown as {
   };
   ways: { ringRiver: number; lead: number; reach: [number, number]; leash: number };
   hulls: { pad: number; look: number; clear: number; steer: number; most: number; men: { ahead: number; half: number; short: number }; tank: [number, number]; lorry: [number, number]; gun: [number, number]; models: Record<string, [number, number]> };
-  trunks: { tracks: number; size: number; least: number; most: number; wheels: number; soft: string[]; look: number; side: number; slow: number; again: number; off: number; stand: number; jam: number; going: Going & { lane: number } };
+  trunks: { tracks: number; size: number; least: number; most: number; wheels: number; soft: string[]; look: number; side: number; slow: number; again: number; off: number; stand: number; jam: number; ease: number; nose: number; going: Going & { lane: number } };
   life: {
     rush: { spread: number; wave: number; len: [number, number]; roll: number; knee: number; sprint: number; upright: number };
     drift: { across: number; along: number; every: [number, number] };
@@ -2486,7 +2486,8 @@ export class Drill {
       const dx = dx0 * k, dy = dy0 * k;
       pushed.set(m, was + d0 * k);
       m.x = clamp(m.x + dx, 1, f.w - 1);
-      m.y = m.y < 0 || m.y > f.h ? m.y + dy : clamp(m.y + dy, 1, f.h - 1);
+      // (one leaving the field goes on over its edge: put back on it, two touching there held each other till the cap)
+      m.y = m.lv !== undefined || m.y < 0 || m.y > f.h ? m.y + dy : clamp(m.y + dy, 1, f.h - 1);
       const ddx = m.x - x0, ddy = m.y - y0;
       if (m.v === 0 || !MOVING.has(m.pose)) m.spot = [m.x, m.y];
       if (m.role === 'lorry' && h.sq.veh.includes(m)) for (const x of h.sq.men) if (x.pose === 'mounted' && x.fell === undefined && this.lorryOf(h.sq, x) === m) { x.x += ddx; x.y += ddy; x.spot = [x.x, x.y]; }
@@ -6395,7 +6396,8 @@ export class Drill {
           // A tank whose next place is behind her backs into it, her front to the enemy (never her thin rear).
           if (m.role === 'tank' && m.pose === 'drive' && (bend ? Math.hypot(m.spot[0] - m.x, m.spot[1] - m.y) : d) < 30 && Math.abs(wrap(way - m.face)) > 1.9) { m.pose = 'reverse'; m.v = Math.min(m.v, 4); s = Math.min(d, m.v * DT); }
           const want = way + (m.pose === 'reverse' ? Math.PI : 0), f0 = m.face;
-          m.face = turnTo(m.face, want, rate);
+          // (among big trees she eases onto her way: turned at her full rate she swung over it and back with every new point)
+          m.face = turnTo(m.face, want, veh && this.trunks ? Math.min(rate, DR.trunks.ease * Math.abs(wrap(want - m.face)) + 0.002) : rate);
           // He turns before he goes: a man about-turns on the spot, a tank, a lorry or a gun slows while her nose is off
           // her way and pivots where it is far off: no one walks backward or crabs.
           const c = Math.cos(wrap(want - m.face));
@@ -6414,6 +6416,11 @@ export class Drill {
         else { s = Math.min(s, cap); if (sw !== undefined && s >= d - 1e-9) s = Math.max(0, d - 0.06); }
         if (d > 0 && !stop) {
           let ux = sw !== undefined ? Math.sin(sw) : dx / d, uy = sw !== undefined ? Math.cos(sw) : dy / d;
+          // (round a big tree she goes where her nose points, not sideways toward her next point: never into the river)
+          if (bend) {
+            const way = Math.atan2(ux, uy), nose = way + clamp(wrap((m.pose === 'reverse' ? m.face + Math.PI : m.face) - way), -DR.trunks.nose, DR.trunks.nose);
+            if (!this.wet || !riverAt(groundOf(f, m.x + Math.sin(nose) * s, m.y + Math.cos(nose) * s))) { ux = Math.sin(nose); uy = Math.cos(nose); }
+          }
           // On foot and short of his place, he steps round a mate closer than SPACE.men ahead of him or beside his way: his
           // way bends (at most a third of a right angle; the room pass keeps their places apart). Only the push across his
           // way bends it; a mate dead ahead (two men running in file for far places) sends him out by a side of his own.
@@ -6676,10 +6683,10 @@ export class Drill {
     if (d < 0.5) { m.wind = undefined; return null; }
     const W = this.hullOf(sq, m)[1], half = W / 2 + K.side, lim = this.pushes(sq, m), look = Math.min(d, K.look);
     let w = m.wind;
-    // (the end of what she looks at, off any trunk)
+    // (the end of what she looks at, off any trunk; past the field's edge where she is leaving it, or it would lie behind her)
     const end = (): [number, number] => {
       const [x, y] = T.clear(m.x + (dx / d) * look, m.y + (dy / d) * look, half + 0.1, lim);
-      return [clamp(x, 1, f.w - 1), clamp(y, 1, f.h - 1)];
+      return [clamp(x, 1, f.w - 1), m.lv !== undefined ? y : clamp(y, 1, f.h - 1)];
     };
     const open = (x0: number, y0: number, p: readonly [number, number]): boolean =>
       T.leg(x0, y0, p[0], p[1], half, lim, w?.thru) && (!this.wet || this.clearLeg(x0, y0, p[0], p[1], half)) && (!this.b.hedges.length || !this.b.hedgeMeet(x0, y0, p[0], p[1]));
@@ -6726,8 +6733,9 @@ export class Drill {
 
   /**
    * After each step: a vehicle touching a big tree is put off it, by the least way and no further than DR.trunks.off a
-   * step. One she has driven well into all the same (no way round it) goes over, as the 3D game fells it; and one that has
-   * held her DR.trunks.jam seconds she then drives through.
+   * step. One she has driven well into all the same (no way round it) goes over, as the 3D game fells it; and those that
+   * have held her DR.trunks.jam seconds are in her way no longer: she drives through them, and the 3D game fells them as
+   * she does.
    */
   private offTrunks(sq: Squad, m: Man, x0: number, y0: number): void {
     const T = this.trunks!, K = DR.trunks;
@@ -6740,16 +6748,18 @@ export class Drill {
     m.jam = (m.jam ?? 0) + DT;
     if (m.jam < K.jam) return;
     m.jam = undefined;
-    m.wind = { pts: [[m.spot[0], m.spot[1]]], to: [m.spot[0], m.spot[1]], thru: T.about(m.x, m.y, Math.hypot(L, W) / 2 + 1.5, lim) };
+    T.give(m.x, m.y, this.hullFace(m), L / 2 + 0.6, W / 2 + 0.3, lim);
   }
 
   /** Puts a vehicle off the big trees she touches, 'most' metres at the most (the men seated in a lorry with her). Whether she touched any. */
   private putOff(sq: Squad, m: Man, most: number, thru?: ReadonlySet<number>): boolean {
     const f = this.b.field, [L, W] = this.hullOf(sq, m), o = this.trunks!.off(m.x, m.y, this.hullFace(m), L / 2, W / 2, this.pushes(sq, m), most, thru);
     if (!o) return false;
-    const x = clamp(m.x + o[0], 1, f.w - 1), y = m.y < 0 || m.y > f.h ? m.y : clamp(m.y + o[1], 1, f.h - 1), dx = x - m.x, dy = y - m.y;
+    const x = clamp(m.x + o[0], 1, f.w - 1), y = m.lv !== undefined ? m.y + o[1] : m.y < 0 || m.y > f.h ? m.y : clamp(m.y + o[1], 1, f.h - 1), dx = x - m.x, dy = y - m.y;
     if ((!dx && !dy) || (this.wet && riverAt(groundOf(f, x, y)))) return true;
     m.x = x; m.y = y;
+    // (a lorry is drawn facing her way over her last metre of road: being eased off a tree is no part of it)
+    if (m.road) m.road = [m.road[0] + dx, m.road[1] + dy];
     if (m.v === 0 || !MOVING.has(m.pose)) m.spot = [x, y];
     if (m.role === 'lorry' && sq.veh.includes(m)) for (const q of sq.men) if (q.pose === 'mounted' && q.fell === undefined && this.lorryOf(sq, q) === m) { q.x += dx; q.y += dy; q.spot = [q.x, q.y]; }
     return true;

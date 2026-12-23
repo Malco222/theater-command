@@ -148,6 +148,15 @@ export class Trunks {
     });
   }
 
+  /** Every trunk thicker than lim that touches a hull is in nobody's way from now on (one held by them drives through). */
+  give(x: number, y: number, face: number, hl: number, hw: number, lim: number): void {
+    const fx = Math.sin(face), fy = Math.cos(face), R = Math.hypot(hl, hw) + this.most;
+    this.within(x - R, y - R, x + R, y + R, lim, (i) => {
+      const dx = this.x[i] - x, dy = this.y[i] - y;
+      if (Math.abs(dx * fx + dy * fy) < hl + this.r[i] && Math.abs(dx * fy - dy * fx) < hw + this.r[i]) this.down[i] = 1;
+    });
+  }
+
   /** Every standing trunk thicker than lim within R metres of a point. */
   about(x: number, y: number, R: number, lim: number): Set<number> {
     const out = new Set<number>();
