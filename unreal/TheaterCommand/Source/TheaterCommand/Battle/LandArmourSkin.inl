@@ -13,6 +13,7 @@
 //   two pictures that repeat over every vehicle. "Steel": x and y the slope of the plate's tooth, z where paint gives way
 //   first (Scrape: the same drawn out along her side), w a broad unevenness. "Mud": x and y the slope of caked mud, z where it lands first, w streaks down a plate.
 //   (z and w are ranked: a tenth of the picture lies under 0.1, and so on, so a share asked for is the share covered.)
+//   how far off the eye is (Away, by AwayOf: 0 close to her, 1 from the general's height), and
 //   who she is: her own mud, dust, chips, rust, streaks, bleaching and tone, no two alike (LandArmourSkin.cpp).
 
 struct FLandArmourSpot
@@ -110,10 +111,16 @@ struct FLandArmour
 		return Out / sqrt(max(dot(Out, Out), 1e-30f));
 	}
 
+	// How far off an eye is that sees her from so many metres: 0 to 30 m she is as she is, from 90 m she is to be found.
+	float AwayOf(float Metres)
+	{
+		return Soft(30.0f, 90.0f, Metres);
+	}
+
 	// Mine: x how high the mud reaches (metres), y how much of it, z dust, w chips.
 	// Also: x rust, y streaks, z bleaching, w tone (1 as painted).
 	FLandArmourSpot Skin(float3 Painted, float Kind, float Height, float Up, float4 Sheet, float4 Steel, float3 SteelSlope,
-		float4 Mud, float3 MudSlope, float Streak, float Scrape, float Broad, float4 Mine, float4 Also, float3 Soil, float Soot, float Rain, float Snow, float Burnt)
+		float4 Mud, float3 MudSlope, float Streak, float Scrape, float Broad, float4 Mine, float4 Also, float3 Soil, float Soot, float Rain, float Snow, float Burnt, float Away)
 	{
 		FLandArmourSpot Out;
 		float Worn = Sheet.x;
@@ -230,7 +237,10 @@ struct FLandArmour
 		Slope = Slope * (1.0f - 0.8f * Caked) + MudSlope * (0.42f * Caked);
 
 		// The dark of her own corners (the sheet's; the engine adds none of it).
-		C = C * Mix1(0.40f, 1.0f, sqrt(Clamp01(Open * 1.25f)));
+		// (and her roofs and decks lifted for an eye high over the field, in her own colours: worn dark on worn dark ground,
+		// she was lost from the general's height. Not on sand or snow, where the dark is what she is found by.)
+		float Found = Clamp01(Away) * Top * (1.0f - Glass) * (1.0f - Clamp01(Snow)) * (1.0f - Soft(0.12f, 0.24f, Soil.x * 0.3f + Soil.y * 0.55f + Soil.z * 0.15f));
+		C = C * Mix1(0.40f + 0.25f * Found, 1.0f, sqrt(Clamp01(Open * 1.25f))) * (1.0f + 0.80f * Found);
 
 		// The weather.
 		float Wet = Clamp01(Rain) * (0.45f + 0.55f * Clamp01(Open));

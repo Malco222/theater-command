@@ -8,7 +8,7 @@
 //   size <wide> <high> <rays a spot>
 //   eye <x> <y> <z>  look <x> <y> <z>  lens <degrees across>
 //   sun <bearing it comes from> <height> <strength>
-//   exposure <times>  show <0 her skin, 1 to 4 her sheet's edges, light, runs, corners>
+//   exposure <times>  show <0 her skin, 1 to 4 her sheet's edges, light, runs, corners, 5 which spots are hers>
 //   ground <r> <g> <b>  (0 to 255)     soil <r> <g> <b>   wet <0-1>   snow <0-1>   desert <0|1>
 //   car <Model> <nation> <year> <month> <x> <y> <heading> <turret> <old|new|far> <seed> [hatches]
 
@@ -150,7 +150,7 @@ namespace
 		float SunFrom = 140.0f, SunUp = 38.0f, Sun = 3.2f;
 		V Ground = V(98, 90, 66), Soil = V(92, 78, 58);
 		float Exposure = 1.0f;
-		int Show = 0; // 1 to 4: her sheet's own numbers in place of her skin
+		int Show = 0; // 1 to 4: her sheet's own numbers in place of her skin; 5: she is white, all else black
 		LandArmour::Field Field;
 	};
 
@@ -229,8 +229,8 @@ namespace
 			return O;
 		}
 
-		/** Pixel: how wide a step to the next pixel is on her, metres. */
-		Spot SkinAt(const Hit& H, float Pixel) const
+		/** Pixel: how wide a step to the next pixel is on her, metres. Metres: how far off the eye is. */
+		Spot SkinAt(const Hit& H, float Pixel, float Metres) const
 		{
 			const Face& F = Faces[H.Tri];
 			const float A = 1.0f - H.U - H.W;
@@ -288,7 +288,7 @@ namespace
 			const FLandArmourSpot Out = Skin.Skin(F3(Lin), Kind, Lay([](const Corner& C) { return C.High; }), N.Z, Sheet, St, Slope(Steel, Ts, Sx, Sy), Mu, Slope(Mud, Tm, Sy, Sz), Streak, Scrape, Broad,
 				float4(Mine.Mine[0], Mine.Mine[1], Mine.Mine[2], Mine.Mine[3]), float4(Mine.Also[0], Mine.Also[1], Mine.Also[2], Mine.Also[3]),
 				float3(static_cast<float>(S.Field.Soil[0]), static_cast<float>(S.Field.Soil[1]), static_cast<float>(S.Field.Soil[2])),
-				Lay([](const Corner& C) { return C.Soot; }), static_cast<float>(S.Field.Wet) * 0.8f, static_cast<float>(S.Field.Snow), 0.0f);
+				Lay([](const Corner& C) { return C.Soot; }), static_cast<float>(S.Field.Wet) * 0.8f, static_cast<float>(S.Field.Snow), 0.0f, Skin.AwayOf(Metres));
 			O.Colour = Of(Out.Colour);
 			if (S.Show > 0)
 			{
@@ -318,9 +318,13 @@ namespace
 			{
 				return Sky(D);
 			}
+			if (S.Show == 5)
+			{
+				return bGround ? V(0, 0, 0) : V(4, 4, 4); // (which pixels are hers)
+			}
 			const float T = bGround ? Tg : H.T;
 			const V P = O + D * T;
-			Spot Sp = bGround ? GroundAt(P) : SkinAt(H, T * Cone / std::max(0.25f, std::fabs(Dot(D, Unit(Cross(Faces[H.Tri].E1, Faces[H.Tri].E2))))));
+			Spot Sp = bGround ? GroundAt(P) : SkinAt(H, T * Cone / std::max(0.25f, std::fabs(Dot(D, Unit(Cross(Faces[H.Tri].E1, Faces[H.Tri].E2))))), Length(P - S.Eye));
 			V Face = bGround ? V(0, 0, 1) : Unit(Cross(Faces[H.Tri].E1, Faces[H.Tri].E2));
 			if (Dot(Face, D) > 0.0f)
 			{
