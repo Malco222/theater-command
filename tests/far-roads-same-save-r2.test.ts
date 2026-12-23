@@ -1,0 +1,134 @@
+// Japan's war plans (release 2, src/campaign/roads.ts), switched off, is the war it was: byte for byte.
+//
+// A whole-world war is started as the 3D game starts one (the bridge's own TC.start with the front door's level and
+// depth for a seat, then the ship list through TC.r2Ship: the steps of /mnt/project-files/gates/gamestart.ts
+// `bridgeStart`, which a test here cannot import), and played twelve months, seated Japan passing every month and with
+// nobody seated. The whole save is read at the start and after every month and its fingerprint (sha256 of the save's
+// text) is held against the one the same steps gave on fdfde960, the head this rule was built on, before a line of it
+// was written (tests/roads-base-fdfde960.json). Twelve months end long before Japan's staff has a force to strike
+// with, so the war nobody plays is also played on to its thirty-fourth month, through the strike south (month 30 on
+// this seed) and four months of its landings and fronts, and its save held against the same head's.
+//
+// With the switch ON the rule writes nothing in those first twelve months but its own flag: this seed's staff has no
+// cause to prepare in them (the muster, 22 December 2026: its press stays under its favoured road's bar, and no
+// force of the plan stands before it prepares): with that flag struck the save is the same. (A seed whose staff
+// prepares in 1940 differs from the month it begins: tests/far-muster-r2.test.ts.)
+//
+// The fixture was written by this file itself on the untouched tree (ROADS_BASE=write); it is never written in an
+// ordinary run, and a run that finds none fails.
+//
+// The reference was retaken on 654b5391 (22 December 2026). The rule for the depots of a cut-off army (cutoff.ts,
+// 88a6e39f and 4eb88cf8) has no switch and changes every whole-world war, so the old one no longer held; on 3ed28dcc,
+// the last head before that rule, this test passed whole against it. The label in the fixture keeps the first head's name.
+// Retaken again on 17c71d29 the same day: how far an army is fed inside China (cutoff.json `inland` and `rivers`,
+// 36c28665) has no switch either. With those two at nothing (0 and an empty list) this test passed whole on that head
+// against the reference before.
+// And its last fingerprint, month thirty-four, on b51fad45 the same day: a landing on a far-side island leaves two marks
+// (navy.ts landCorps, for staff.ts againGuard), with no switch either. With the marks struck out this test passed
+// whole on that head against the reference before.
+import { vi } from 'vitest';
+vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { createHash } from 'node:crypto';
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+import { loadGame, saveGame } from '../src/campaign/save';
+import { passMonth, runTurnAI } from '../src/campaign/turn';
+import type { Game } from '../src/campaign/types';
+
+type Call = (...a: unknown[]) => unknown;
+const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
+const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
+const FIXTURE = new URL('./roads-base-fdfde960.json', import.meta.url);
+const WRITE = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.ROADS_BASE === 'write';
+const SEED = 17, MONTHS = 12, LONG = 34;
+/** The rules that ship ON in Release2Ship.cpp on fdfde960 (its CampaignRule rows with bShips true, in the file's order), copied. */
+const SHIP = ['spydroprule', 'spycoverrule', 'spyradiorule', 'dummyrule', 'armsrule', 'swaprule', 'liesrule', 'nicknames', 'marked', 'taskforcerule',
+  'rearguardrule', 'rearbridgesrule', 'shadowrule', 'voyagelogrule', 'seaminesrule', 'heavyseasrule', 'shadowrelayrule', 'fleetwhyrule', 'settledtownsrule',
+  'secondyardrule', 'towntitlesrule', 'bombedbuildingsrule', 'townsgrowrule', 'governorsrule', 'sheltersrule', 'railtownsrule', 'evacworksrule',
+  'builderssoldiersrule', 'crewrollrule', 'diaryrule', 'interceptsrule', 'bargainsrule', 'splitsalerule', 'borderwatchrule', 'surplusrule', 'vetcadresrule',
+  'rushrule', 'refillrule', 'retrainrule', 'owncorpsrule', 'traitsrule', 'habitsrule', 'handdownrule', 'groupsrule', 'columns', 'logistics:lorryShift',
+  'logistics:wagons', 'logistics:dumps', 'seekoncerule', 'rousedrule'];
+
+/** The war the bridge starts, as gamestart.ts `bridgeStart` asks for it: the whole world, the door's level and depth for a seat, the ship list twice. */
+function bridgeStart(human: string | null, on = false): Game {
+  const o: Record<string, unknown> = { view: 'grand', human, seed: SEED, world: true, ship: SHIP.slice() };
+  if (human) {
+    const door = TC().starts() as { level?: string; depth?: string };
+    if (door.level) o.level = door.level;
+    if (door.depth) o.depth = door.depth;
+  }
+  TC().start(o);
+  TC().r2Ship(SHIP);
+  if (on) expect((TC().act('roadsrule:on') as { ok: boolean }).ok).toBe(true);
+  return loadGame((TC().save() as { text: string }).text)!;
+}
+
+/** The war's fingerprints, at the start and after each month: of the save as it is, and of the save read back in and written again. */
+function play(human: string | null, on = false, months = MONTHS): { raw: string[]; back: string[]; flag: boolean; g: Game } {
+  const g = bridgeStart(human, on);
+  const raw: string[] = [], back: string[] = [];
+  let flag = true;
+  const note = (): void => {
+    const text = saveGame(g);
+    raw.push(sha(text));
+    const copy = loadGame(text)!;
+    if (on) { flag = flag && copy.flags.roads === 1; delete copy.flags.roads; }
+    back.push(sha(saveGame(copy)));
+  };
+  note();
+  for (let m = 0; m < months; m++) {
+    if (human) passMonth(g); else runTurnAI(g);
+    note();
+  }
+  expect(g.turn).toBe(1 + months);
+  return { raw, back, flag, g };
+}
+
+interface Base { head: string; seed: number; months: number; long: number; ship: string[]; JAP: string[]; none: string[]; noneBack: string[]; noneLong: string; struck: number }
+const base = (): Base => JSON.parse(readFileSync(FIXTURE, 'utf8') as string) as Base;
+
+// (Not a test of an ordinary run, and not listed in one: laid only when the fixture is asked for.)
+if (WRITE) describe('the fixture, written on the untouched tree', () => {
+  it('writes the fingerprints of the wars', () => {
+    const jap = play('JAP'), none = play(null), long = play(null, false, LONG);
+    expect(long.raw.slice(0, MONTHS + 1)).toEqual(none.raw);
+    writeFileSync(FIXTURE, `${JSON.stringify({ head: 'fdfde960', seed: SEED, months: MONTHS, long: LONG, ship: SHIP, JAP: jap.raw, none: none.raw, noneBack: none.back, noneLong: long.raw[LONG], struck: long.g.flags['st:done:JAP:south'] ?? 0 } satisfies Base, null, 1)}\n`);
+  }, 1800000);
+});
+
+if (!WRITE) describe('Japan\'s war plans, switched off, is the same save every month', () => {
+  it('the fixture is there, and is of this war', () => {
+    expect(existsSync(FIXTURE)).toBe(true);
+    const b = base();
+    expect([b.head, b.seed, b.months, b.long, b.ship]).toEqual(['fdfde960', SEED, MONTHS, LONG, SHIP]);
+    expect([b.JAP.length, b.none.length, b.noneBack.length]).toEqual([MONTHS + 1, MONTHS + 1, MONTHS + 1]);
+    // (Twelve months of war: no two months' saves are one save.)
+    expect(new Set(b.JAP).size).toBe(MONTHS + 1);
+    expect(new Set(b.none).size).toBe(MONTHS + 1);
+    // (And the longer war's last save is of a war in which the strike south has fallen.)
+    expect(b.struck).toBeGreaterThan(MONTHS);
+    expect(b.struck).toBeLessThan(LONG);
+  });
+
+  it('seated Japan, the switch off: the same save as on fdfde960, at the start and after each of twelve months', () => {
+    expect(play('JAP').raw).toEqual(base().JAP);
+  }, 600000);
+
+  it('nobody seated, the switch off: the same save as on fdfde960 after each of twelve months, and after thirty-four, the strike south fallen', () => {
+    const b = base(), war = play(null, false, LONG);
+    expect(war.raw.slice(0, MONTHS + 1)).toEqual(b.none);
+    expect(war.g.flags['st:done:JAP:south']).toBe(b.struck);
+    expect(war.raw[LONG]).toBe(b.noneLong);
+  }, 900000);
+
+  it('nobody seated, the switch ON: for twelve months the same save but for the switch\'s own flag (no road has its force yet)', () => {
+    const b = base(), war = play(null, true);
+    expect(war.flag).toBe(true);
+    expect(war.back).toEqual(b.noneBack);
+    // (And the flag is all that keeps the save itself from being the same: with it in, no month's fingerprint is the base's.)
+    expect(war.raw.filter((h, i) => h === b.none[i])).toEqual([]);
+  }, 600000);
+});

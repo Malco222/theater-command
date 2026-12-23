@@ -10,6 +10,7 @@ import data from '../../data/campaign/guarantees.json';
 import type { Game } from './types';
 import { allied, atWar, bloc, newsName, setWar, theName, type Bloc } from './game';
 import { beyondEurope } from './world';
+import { truceBars } from './parley';
 
 interface Row { by: string; for: string; against: string[] | 'any' | 'europe'; from: number; to?: number; consult?: boolean; tie: string; keeps: string; yours: string }
 type Stand = 'comes' | 'war' | 'consult' | 'free';
@@ -86,6 +87,8 @@ export function honour(g: Game, a: string, b: string, was: Bloc | null): string[
         text: fill(GUARANTEES.lines.asks, { Foe: theName(A, true), foe: theName(A), name: theName(B), yours: row.yours }) });
       continue;
     }
+    // (Peace by asking, parley.ts: a guarantor that stands in a truce with the attacker keeps it.)
+    if (truceBars(g, row.by, a)) continue;
     setWar(g, row.by, a);
     g.flags[`war:${row.by}:${a}`] = g.turn;
     came.push(row.by);

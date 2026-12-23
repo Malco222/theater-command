@@ -4,6 +4,7 @@
 // When a stock runs dry the forces get only what came in that month, and fight, fly, sail and recover worse.
 // Every number lives in data/campaign/resources.json. The historical scenarios do not use any of this.
 
+import { inExile } from './exile';
 import './far-rows'; // the far side's rows are laid over the data before anything reads it (off unless stage.json says so)
 import data from '../../data/campaign/resources.json';
 import { civicSum } from './buildings';
@@ -701,7 +702,7 @@ function incomeLines(g: Game, nat: string, good: Good, lanes: Lane[]): ResLine[]
       if (r.ctrl !== nat) continue;
       // (Ruling 195, point 1: colonies and occupied ground on the far side of the world give nothing at home with no
       // ship, to anybody. Lanes stand for them, as ruling 194 has it for oil.)
-      if (overTheWater(r, nat)) continue;
+      if (overTheWater(r, nat) && !(r.owner === nat && inExile(g, nat))) continue;
       const works = workingFactories(g, r);
       if (r.owner !== nat) { occ += landYield(g, r) * (g.occ ? goodsShare(g, r, RES.sup.occupied, 'sup') : RES.sup.occupied); nOcc++; }
       else if (r.overseas) { sea += landYield(g, r) * RES.sup.overseas; nSea++; }

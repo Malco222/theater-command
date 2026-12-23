@@ -21,6 +21,7 @@ FLinearColor ACampaignEnvironment_DuskShade();
 #include "Campaign/CampaignTextures.h"
 #include "Campaign/FrontLine.h" // (release 2, the front you can read)
 #include "Campaign/EnemyMoves.h" // (release 2, the enemy's month near you)
+#include "Campaign/FleetBerths.h" // (release 2, fleets that lie apart)
 #include "Campaign/FleetHeading.h" // (release 2, fleets that keep their heading)
 #include "Campaign/ShipWay.h" // (release 2, a fleet under way)
 #include "Campaign/ShipSmoke.h" // (release 2, funnel smoke)
@@ -162,6 +163,18 @@ namespace
 	TAutoConsoleVariable<int32> CVarFleetHeading(
 		TEXT("tc.Map.FleetHeading"), 0,
 		TEXT("1: a fleet at sea keeps the heading she arrived on, her wake trailing back the way she came, and only her flag turns to face the eye; 0: every fleet is turned to face the eye, as before. Release 2; off as it comes."));
+
+	// (Release 2, the campaign map: the art director's finds on the Mac's pictures of 26 November 2026, the Home Fleet
+	// and the Dover Fleet in the Channel.) The first fleet in a sea lay on the sea's middle and every other one 16 units
+	// from it, on a ring: two fleets in one sea stood on each other, ships through ships, and where a sea's middle lies
+	// close under a coast (the Channel's, 13 units off Cotentin's tip) a ship lay over the land. With this each sea has
+	// berths, found once (Campaign/FleetBerths.h): places on its own open water, each well clear of the last, and the
+	// sea's fleets take them in the order they are told of. Fleets in harbour lie as before. Off as it comes, until the
+	// Mac has shown the one beside the other; "-TheaterFleetBerths" turns it on, switch or no switch. It is read when
+	// the fleets are next laid.
+	TAutoConsoleVariable<int32> CVarFleetBerths(
+		TEXT("tc.Map.FleetBerths"), 0,
+		TEXT("1: the fleets of a sea lie apart, each on open water of its own (the sea's berths); 0: the first on the sea's middle and the rest on a ring round it, as before. Release 2; off as it comes."));
 
 	// (Release 2, a fleet under way: the art director's campaign map upgrade 1, 25 November 2026, on Brian's "I want to
 	// keep upleveling the graphics and smoothness of how they move and act to make it feel as real as possible" and
@@ -2567,6 +2580,61 @@ const ACampaignMapActor::FFineSheet* ACampaignMapActor::FineSheetAt(double InX, 
 	return nullptr;
 }
 
+FString ACampaignMapActor::SayGround(const FVector& World) const
+{
+	const FVector2D Place = WorldToMap(World);
+	const double X = WrapX(Place.X), Y = Place.Y;
+	const bool bBeyond = Data.bWorld && (X < 0.0 || Y < 0.0 || X > Data.Width || Y > Data.Height);
+	const FFineSheet* Fine = bBeyond ? FineSheetAt(X, Y) : nullptr;
+	const FCampaignTerrain& Shape = !bBeyond ? Terrain : Fine ? Fine->Shape : WorldTerrain;
+	const FCampaignGround& Painted = !bBeyond ? Paint : Fine ? Fine->Paint : WorldPaint;
+	const int32 Count = Shape.NX * Shape.NY;
+	if (Shape.NX < 2 || Shape.NY < 2 || Shape.Coverage.Num() != Count || Painted.Ground.Num() != Count || Painted.Tint.Num() != Count || Painted.Relief.Num() != Count)
+	{
+		return TEXT("no ground is painted there");
+	}
+	const double Reach = 60.0;
+	const int32 I0 = FMath::Clamp(FMath::FloorToInt32((X - Reach - Shape.OriginX) / Shape.Cell), 0, Shape.NX - 1), I1 = FMath::Clamp(FMath::CeilToInt32((X + Reach - Shape.OriginX) / Shape.Cell), 0, Shape.NX - 1);
+	const int32 J0 = FMath::Clamp(FMath::FloorToInt32((Y - Reach - Shape.OriginY) / Shape.Cell), 0, Shape.NY - 1), J1 = FMath::Clamp(FMath::CeilToInt32((Y + Reach - Shape.OriginY) / Shape.Cell), 0, Shape.NY - 1);
+	double LandShare = 0.0, GroundR = 0.0, GroundG = 0.0, GroundB = 0.0, TintR = 0.0, TintG = 0.0, TintB = 0.0, Shade = 0.0, ShadeSquared = 0.0, Snow = 0.0;
+	for (int32 J = J0; J <= J1; ++J)
+	{
+		for (int32 I = I0; I <= I1; ++I)
+		{
+			const int32 Idx = Shape.Index(I, J);
+			if (Shape.Coverage[Idx] < 0.5f)
+			{
+				continue;
+			}
+			const FColor& Bare = Painted.Ground[Idx];
+			const FColor& Stain = Painted.Tint[Idx];
+			const double Shaded = Painted.Relief[Idx].B;
+			LandShare += 1.0;
+			GroundR += Bare.R;
+			GroundG += Bare.G;
+			GroundB += Bare.B;
+			TintR += Stain.R;
+			TintG += Stain.G;
+			TintB += Stain.B;
+			Shade += Shaded;
+			ShadeSquared += Shaded * Shaded;
+			Snow += SnowLying(Shape.PointAt(I, J), WinterHard, SouthWinterHard);
+		}
+	}
+	if (LandShare <= 0.0)
+	{
+		return TEXT("open sea");
+	}
+	const double Mean = Shade / LandShare;
+	const int32 Region = RegionAtWorld(World);
+	const bool bNamed = Data.Regions.IsValidIndex(Region);
+	const TCHAR* Seen = !bNamed ? TEXT("no province") : UnseenSet.Contains(Region) ? TEXT("UNSEEN, under the haze") : GlimpsedSet.Contains(Region) ? TEXT("glimpsed, under the haze") : TEXT("seen, no haze");
+	const TCHAR* Sheet = !bBeyond ? TEXT("Europe's own sheet") : Fine ? TEXT("a fine sheet beyond Europe") : TEXT("the world's coarse sheet");
+	return FString::Printf(TEXT("%s, %s, on %s; ground %.0f,%.0f,%.0f, stain %.0f,%.0f,%.0f, shading %.0f give or take %.1f, snow lying %.2f (over %.0f points of land)"),
+		bNamed ? *Data.Regions[Region].Name : TEXT("-"), Seen, Sheet, GroundR / LandShare, GroundG / LandShare, GroundB / LandShare, TintR / LandShare, TintG / LandShare, TintB / LandShare,
+		Mean, FMath::Sqrt(FMath::Max(ShadeSquared / LandShare - Mean * Mean, 0.0)), Snow / LandShare, LandShare);
+}
+
 FVector ACampaignMapActor::SurfacePoint(double X, double Y, double Lift) const
 {
 	const double Ground = FMath::Max(static_cast<double>(GroundAt(X, Y)), 0.0);
@@ -3721,7 +3789,9 @@ void ACampaignMapActor::BuildWorld()
 	WorldOccupiedPicture = WorldPaint.Occupied.Num() == WorldPaint.NX * WorldPaint.NY ? Picture(WorldPaint.Occupied, WorldPaint.NX, WorldPaint.NY, true, TEXT("WorldOccupied")) : nullptr;
 	WorldLandMaterial->SetTextureParameterValue(TEXT("Tint"), WorldTintPicture);
 	WorldLandMaterial->SetTextureParameterValue(TEXT("Relief"), WorldReliefPicture);
-	WorldLandMaterial->SetTextureParameterValue(TEXT("Masks"), Picture(WorldPaint.Masks, WorldPaint.NX, WorldPaint.NY, false, TEXT("WorldMasks")));
+	WorldSnowPicture = Picture(WorldPaint.Masks, WorldPaint.NX, WorldPaint.NY, false, TEXT("WorldMasks"));
+	WorldSnowFor = WorldSouthSnowFor = 0.0f; // (made without the month's snow: LaySnowBeyond lays it)
+	WorldLandMaterial->SetTextureParameterValue(TEXT("Masks"), WorldSnowPicture);
 	WorldLandMaterial->SetTextureParameterValue(TEXT("Cover"), Picture(WorldPaint.Cover, WorldPaint.NX, WorldPaint.NY, false, TEXT("WorldCover")));
 	WorldLandMaterial->SetTextureParameterValue(TEXT("Lie"), Lie);
 	WorldLandMaterial->SetTextureParameterValue(TEXT("Fog"), Picture(Clear, 4, 4, false, TEXT("WorldFog"))); // (nothing beyond the map is hidden: nobody is there yet)
@@ -3828,6 +3898,99 @@ void ACampaignMapActor::BuildWorld()
 		Data.WorldWidth, Data.WorldHeight, WorldTerrain.NX, WorldTerrain.NY, WorldTerrain.Cell, WorldLand.TopLevel + 1, FPlatformTime::Seconds() - StartTime);
 }
 
+int32 ACampaignMapActor::MakeSnowMasksBeyond(const FCampaignTerrain& Shape, const FCampaignGround& Painted, float Hard, float SouthHard, TArray<FColor>& Pixels)
+{
+	Pixels = Painted.Masks;
+	const int32 NX = Shape.NX, NY = Shape.NY;
+	if ((Hard <= 0.0f && SouthHard <= 0.0f) || NX <= 0 || Pixels.Num() != NX * NY || Shape.Height.Num() != NX * NY || Shape.Coverage.Num() != NX * NY)
+	{
+		return 0;
+	}
+	std::atomic<int32> Snowed { 0 };
+	ParallelFor(NY, [&](int32 J)
+	{
+		int32 InRow = 0;
+		for (int32 I = 0; I < NX; ++I)
+		{
+			const int32 Idx = Shape.Index(I, J);
+			if (Shape.Coverage[Idx] < 0.4f)
+			{
+				continue; // the sea does not lie under snow
+			}
+			// (the rule is Campaign/SnowLine.h's, which the cloud checks: Tools/snow_line/run.sh)
+			const FVector2D P = Shape.PointAt(I, J);
+			const double Lying = SnowLying(P, Hard, SouthHard);
+			FColor& Mask = Pixels[Idx];
+			const double Snow = TheaterSnowLine::MaskSnow(Mask.G / 255.0, Mask.R / 255.0, Shape.Height[Idx], P.X, P.Y, Lying, Hard, SouthHard);
+			const uint8 Green = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(Snow * 255.0), 0, 255));
+			InRow += Green > Mask.G ? 1 : 0;
+			Mask.G = Green;
+		}
+		Snowed += InRow;
+	});
+	return Snowed.load();
+}
+
+void ACampaignMapActor::WintersBeyond(float& Hard, float& SouthHard) const
+{
+	// (Only on the whole world's map. Europe's own sheet has its snow from SetSeason, and the map of Europe and the
+	// Americas stays as it was.)
+	Hard = Data.bFar ? WinterHard : 0.0f;
+	SouthHard = Data.bFar ? SouthWinterHard : 0.0f;
+}
+
+bool ACampaignMapActor::IsSnowOld(const FFineSheet& Sheet) const
+{
+	// (one with no masks picture yet has its snow laid as it is dressed)
+	float Hard = 0.0f, SouthHard = 0.0f;
+	WintersBeyond(Hard, SouthHard);
+	return Sheet.SnowPicture && (Sheet.SnowFor != Hard || Sheet.SouthSnowFor != SouthHard);
+}
+
+bool ACampaignMapActor::LaySnowBeyond()
+{
+	// (The looks' mend, 22 December 2026. The season laid its snow on Europe's own masks picture and nowhere else: the
+	// coarse sheet of the world and the fine sheets beyond Europe kept the masks they were first painted with, so
+	// Hokkaido and Manchuria lay bare in January though the snow line said that snow lay there.)
+	float Hard = 0.0f, SouthHard = 0.0f;
+	WintersBeyond(Hard, SouthHard);
+	bool bLaid = false, bOwed = false;
+	if (WorldSnowPicture && (WorldSnowFor != Hard || WorldSouthSnowFor != SouthHard))
+	{
+		THEATER_SPEED_SCOPE(SeasonMasksBeyond);
+		TArray<FColor> Pixels;
+		const int32 Snowed = MakeSnowMasksBeyond(WorldTerrain, WorldPaint, Hard, SouthHard, Pixels);
+		MeetAtSeam(Pixels, WorldPaint.NX, WorldPaint.NY, 16, true);
+		CampaignTextures::Update(WorldSnowPicture, Pixels);
+		WorldSnowFor = Hard;
+		WorldSouthSnowFor = SouthHard;
+		bLaid = true;
+		UE_LOG(LogTheater, Display, TEXT("Snow beyond Europe: month %d, winter %.2f in the north and %.2f in the south, laid on %d points of the world's coarse sheet"), ShownMonth + 1, Hard, SouthHard, Snowed);
+	}
+	for (const auto& Pair : FineSheets)
+	{
+		FFineSheet& Sheet = *Pair.Value;
+		if (!Sheet.bBuilt || Sheet.bShelved || !IsSnowOld(Sheet))
+		{
+			continue; // (one on the shelf has its snow laid when it comes off it, before any of it is seen)
+		}
+		if (bLaid)
+		{
+			bOwed = true; // (one picture a frame)
+			break;
+		}
+		THEATER_SPEED_SCOPE(SeasonMasksBeyond);
+		TArray<FColor> Pixels;
+		const int32 Snowed = MakeSnowMasksBeyond(Sheet.Shape, Sheet.Paint, Hard, SouthHard, Pixels);
+		CampaignTextures::Update(Sheet.SnowPicture, Pixels);
+		Sheet.SnowFor = Hard;
+		Sheet.SouthSnowFor = SouthHard;
+		bLaid = true;
+		UE_LOG(LogTheater, Log, TEXT("Snow beyond Europe: fine sheet %d,%d: laid on %d points"), Sheet.Key.X, Sheet.Key.Y, Snowed);
+	}
+	return bOwed;
+}
+
 void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& CameraFocus)
 {
 	THEATER_SPEED_SCOPE(UpdateFineSheets);
@@ -3835,6 +3998,7 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 	{
 		return;
 	}
+	const bool bSnowOwed = LaySnowBeyond(); // (the month's snow on the ground beyond Europe, a picture a frame)
 	const double Now = FPlatformTime::Seconds();
 	// Which sheets the view wants: those within reach of what the eye looks at, while it is low enough for the
 	// coarse sheet's cells to show. (The map's own box needs none: it is fine already.)
@@ -3933,11 +4097,13 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 			// lies now; the frame that dresses it takes them where they are still what it would make itself.
 			const bool bAside = TheaterSpeed::FineAside();
 			TSet<int32> Haze = bAside ? HazeSet : TSet<int32>();
+			float Hard = 0.0f, SouthHard = 0.0f; // (and with the snow that lies this month)
+			WintersBeyond(Hard, SouthHard);
 			// (Speed: tc.Speed.QuietModel, for measuring. How its loops run: spread over the cores as before, on this one
 			// thread alone, or spread at the background's priority. And where it runs: on the engine's pool as before, or
 			// on a thread of its own at the lowest priority. See TheaterSpeed::ModelAside.)
 			const int32 Quiet = TheaterSpeed::QuietModel();
-			Sheet->Building = TheaterSpeed::ModelAside(Quiet, [Sheet, Map, Box, Scale, bAside, Quiet, HazeThen = MoveTemp(Haze)]()
+			Sheet->Building = TheaterSpeed::ModelAside(Quiet, [Sheet, Map, Box, Scale, bAside, Quiet, Hard, SouthHard, HazeThen = MoveTemp(Haze)]()
 			{
 				const double Began = FPlatformTime::Seconds();
 				const TheaterSpeed::FQuietModelling QuietHere(Quiet);
@@ -3946,7 +4112,7 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 				Sheet->Paint.Build(*Map, Sheet->Shape, Scale);
 				if (bAside)
 				{
-					PrepareFineSheet(*Sheet, HazeThen);
+					PrepareFineSheet(*Sheet, HazeThen, Hard, SouthHard);
 				}
 				Sheet->ModelSeconds = FPlatformTime::Seconds() - Began; // (for the speed log: read only once bBuilt is seen)
 				Sheet->bBuilt = true;
@@ -3954,7 +4120,7 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 		}
 	}
 
-	bFineSheetsComing = bStillComing;
+	bFineSheetsComing = bStillComing || bSnowOwed;
 
 	// Bring on the ones that are built, and take down the ones the eye left a while ago.
 	TArray<FIntPoint> Gone;
@@ -4015,6 +4181,11 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 		}
 		else if (!Sheet.bStanding)
 		{
+			if (IsSnowOld(Sheet))
+			{
+				bFineSheetsComing = true;
+				continue; // (the month turned while it lay on the shelf: LaySnowBeyond lays its snow before any of it is seen)
+			}
 			if (Sheet.HoldersChanged.bIsValid)
 			{
 				// (Speed: tc.Speed.SheetShelf. Ground changed hands while it lay on the shelf, which did not paint it
@@ -4092,7 +4263,7 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 	}
 }
 
-void ACampaignMapActor::PrepareFineSheet(FFineSheet& Sheet, const TSet<int32>& Haze)
+void ACampaignMapActor::PrepareFineSheet(FFineSheet& Sheet, const TSet<int32>& Haze, float Hard, float SouthHard)
 {
 	// (On the thread that modelled the sheet.) Every picture DressFineSheet makes, from the same pixels, in the same
 	// size and kind: keep the two lists the same. One that does not match is made in the frame, as before.
@@ -4105,7 +4276,14 @@ void ACampaignMapActor::PrepareFineSheet(FFineSheet& Sheet, const TSet<int32>& H
 	Ahead(TEXT("Ground"), Painted.Ground, Painted.NX, Painted.NY, true);
 	Ahead(TEXT("Tint"), Painted.Tint, Painted.NX, Painted.NY, true);
 	Ahead(TEXT("Relief"), Painted.Relief, Painted.NX, Painted.NY, false);
-	Ahead(TEXT("Masks"), Painted.Masks, Painted.NX, Painted.NY, false);
+	{
+		// (with the snow that lay when it was asked for)
+		TArray<FColor> Snowed;
+		MakeSnowMasksBeyond(Sheet.Shape, Painted, Hard, SouthHard, Snowed);
+		Ahead(TEXT("Masks"), Snowed, Painted.NX, Painted.NY, false);
+		Sheet.SnowFor = Hard;
+		Sheet.SouthSnowFor = SouthHard;
+	}
 	Ahead(TEXT("Cover"), Painted.Cover, Painted.NX, Painted.NY, false);
 	{
 		// (the staff's paper over what nobody of the player's can see there: as DressFineSheet lays it, for this haze)
@@ -4221,7 +4399,25 @@ void ACampaignMapActor::DressFineSheet(FFineSheet& Sheet)
 	if (Sheet.DressStage == 3)
 	{
 		THEATER_SPEED_SCOPE(DressPictures);
-		Sheet.LandPaint->SetTextureParameterValue(TEXT("Masks"), Picture(Painted.Masks, Painted.NX, Painted.NY, false, TEXT("Masks")));
+		{
+			// (the ground's masks with the snow that lies this month: made with the sheet, where the month has not turned since)
+			float Hard = 0.0f, SouthHard = 0.0f;
+			WintersBeyond(Hard, SouthHard);
+			const CampaignTextures::FLevels* SnowAhead = Sheet.Ahead.Find(FName(TEXT("Masks")));
+			if (SnowAhead && SnowAhead->Each.Num() > 0 && Sheet.SnowFor == Hard && Sheet.SouthSnowFor == SouthHard)
+			{
+				Sheet.SnowPicture = Picture(SnowAhead->Each[0], Painted.NX, Painted.NY, false, TEXT("Masks"));
+			}
+			else
+			{
+				TArray<FColor> Snowed;
+				MakeSnowMasksBeyond(Sheet.Shape, Painted, Hard, SouthHard, Snowed);
+				Sheet.SnowPicture = Picture(Snowed, Painted.NX, Painted.NY, false, TEXT("Masks"));
+				Sheet.SnowFor = Hard;
+				Sheet.SouthSnowFor = SouthHard;
+			}
+			Sheet.LandPaint->SetTextureParameterValue(TEXT("Masks"), Sheet.SnowPicture);
+		}
 		Sheet.LandPaint->SetTextureParameterValue(TEXT("Cover"), Picture(Painted.Cover, Painted.NX, Painted.NY, false, TEXT("Cover")));
 		++Sheet.DressStage;
 		if (Enough())
@@ -12294,6 +12490,119 @@ void ACampaignMapActor::ShowFleets(const FCampaignView& View)
 		return Piece->IsSailing();
 	};
 
+	// (Release 2, fleets that lie apart: see CVarFleetBerths.) A sea's berths are found when a fleet first lies in it,
+	// and kept while the chart and its ground are the same. A sea with none to give (its ground not yet laid, or no
+	// open water in reach of its middle) keeps an empty list, and its fleets lie as before. With the switch off nothing
+	// here is found or kept, and every fleet lies as before.
+	static const bool bFleetBerthsAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterFleetBerths"));
+	const bool bFleetBerths = bFleetBerthsAsked || CVarFleetBerths.GetValueOnGameThread() != 0;
+	static TMap<int32, TArray<FVector2D>> BerthsKept;
+	static TArray<FVector> BerthsIslets; // (the chart's islets, each as a round: its middle, and in Z its radius)
+	static FIntVector4 BerthsChart(-1, -1, -1, -1);
+	const FIntVector4 ChartNow(Data.Seas.Num(), Terrain.NX, WorldTerrain.NX, Data.bFar ? 2 : Data.bWorld ? 1 : 0);
+	if (bFleetBerths && BerthsChart != ChartNow)
+	{
+		// (The joiner's ask, 28 November 2026: what the find costs is timed under one name, the islets here and a
+		// sea's berths below, so that the Mac's pair of pictures can read it against the month end's bar.)
+		THEATER_SPEED_SCOPE(FleetBerths);
+		BerthsChart = ChartNow;
+		BerthsKept.Reset();
+		// (A land under a dozen units across may be lost to the ground's grid, whose smoothed shore puts a rock of
+		// three or four units under the sea: the ground then says open water where the chart has an islet. Each such
+		// land is kept as a round of its own size, for the berths to stand clear of whatever the ground says.)
+		BerthsIslets.Reset();
+		for (const TArray<FVector2D>& EachCoast : Data.Land)
+		{
+			if (EachCoast.Num() < 3)
+			{
+				continue;
+			}
+			FVector2D CoastLow = EachCoast[0], CoastHigh = EachCoast[0];
+			for (const FVector2D& CoastCorner : EachCoast)
+			{
+				CoastLow = FVector2D(FMath::Min(CoastLow.X, CoastCorner.X), FMath::Min(CoastLow.Y, CoastCorner.Y));
+				CoastHigh = FVector2D(FMath::Max(CoastHigh.X, CoastCorner.X), FMath::Max(CoastHigh.Y, CoastCorner.Y));
+			}
+			if (FMath::Max(CoastHigh.X - CoastLow.X, CoastHigh.Y - CoastLow.Y) < 12.0)
+			{
+				BerthsIslets.Add(FVector(0.5 * (CoastLow.X + CoastHigh.X), 0.5 * (CoastLow.Y + CoastHigh.Y), 0.5 * FVector2D::Distance(CoastLow, CoastHigh)));
+			}
+		}
+	}
+	auto SeaBerths = [this](int32 SeaNumber) -> const TArray<FVector2D>*
+	{
+		if (const TArray<FVector2D>* KeptBerths = BerthsKept.Find(SeaNumber))
+		{
+			return KeptBerths;
+		}
+		THEATER_SPEED_SCOPE(FleetBerths);
+		const FVector2D OwnMiddle = Data.Seas[SeaNumber].Center;
+		// (the islets within reach of this sea's berths, in the turn of the world its middle is counted in)
+		TArray<FVector> NearIslets;
+		for (const FVector& Islet : BerthsIslets)
+		{
+			const FVector IsletNear(NearX(Islet.X, OwnMiddle.X), Islet.Y, Islet.Z);
+			if (FMath::Abs(IsletNear.X - OwnMiddle.X) < TheaterFleetBerths::Reach + 48.0 && FMath::Abs(IsletNear.Y - OwnMiddle.Y) < TheaterFleetBerths::Reach + 48.0)
+			{
+				NearIslets.Add(IsletNear);
+			}
+		}
+		// How far the nearest shore is from a place at sea, in map units: nought or less on land and off the table.
+		auto ShoreOff = [this, &NearIslets](double AskedX, double AskedY) -> double
+		{
+			double IsletOff = TNumericLimits<double>::Max();
+			for (const FVector& IsletNear : NearIslets)
+			{
+				IsletOff = FMath::Min(IsletOff, FMath::Sqrt(FMath::Square(IsletNear.X - AskedX) + FMath::Square(IsletNear.Y - AskedY)) - IsletNear.Z);
+			}
+			const double ShoreX = WrapX(AskedX);
+			const bool bOnChart = ShoreX >= 0.0 && AskedY >= 0.0 && ShoreX <= Data.Width && AskedY <= Data.Height;
+			const double ChartEdge = FMath::Min(FMath::Min(ShoreX, Data.Width - ShoreX), FMath::Min(AskedY, Data.Height - AskedY));
+			if (!Data.bWorld)
+			{
+				// (Europe's own table: its edge is a shore, for a fleet must not lie half off it.)
+				return bOnChart ? FMath::Min3(-static_cast<double>(Terrain.ShoreAt(ShoreX, AskedY)), ChartEdge, IsletOff) : 0.0;
+			}
+			// (The whole world.) Beyond Europe's own sheet the shore is the world's coarse sheet's, which may lie half
+			// one of its cells from the coast the eye sees: that much is taken off. On Europe's sheet the coarse one
+			// is asked only about a shore beyond the sheet's edge, which the sheet itself cannot know of (and which is
+			// no nearer than the edge). The world has no sides; its top and its foot are shores.
+			const double CoarseShore = WorldTerrain.NX > 0 ? -static_cast<double>(WorldTerrain.ShoreAt(ShoreX, AskedY)) - 0.5 * WorldTerrain.Cell : 0.0;
+			const double ShoreHere = bOnChart
+				? FMath::Min(-static_cast<double>(Terrain.ShoreAt(ShoreX, AskedY)), FMath::Max(CoarseShore, ChartEdge))
+				: CoarseShore;
+			return FMath::Min3(ShoreHere, IsletOff, FMath::Min(AskedY - Data.WorldMinY, Data.WorldMinY + Data.WorldHeight - AskedY));
+		};
+		// Is a place in this sea, and not in a neighbour's? (A sea is known by its middle alone: its water is the
+		// water nearer its middle than any other sea's, the short way round where the far side is on.)
+		auto InOwnSea = [this, SeaNumber, OwnMiddle](double AskedX, double AskedY) -> bool
+		{
+			const double OwnFar = FMath::Square(AskedX - OwnMiddle.X) + FMath::Square(AskedY - OwnMiddle.Y);
+			for (int32 OtherSea = 0; OtherSea < Data.Seas.Num(); ++OtherSea)
+			{
+				const FVector2D& OtherMiddle = Data.Seas[OtherSea].Center;
+				if (OtherSea != SeaNumber && FMath::Square(NearX(OtherMiddle.X, AskedX) - AskedX) + FMath::Square(OtherMiddle.Y - AskedY) < OwnFar)
+				{
+					return false;
+				}
+			}
+			return true;
+		};
+		// (Six berths a sea: a seventh fleet and those after her lie on the old ring. The turn the search starts from
+		// is the sea's number, so that two seas do not lay their second fleets the same way.)
+		const std::vector<TheaterFleetBerths::FBerth> FoundBerths = TheaterFleetBerths::Berths(
+			TheaterFleetBerths::FSpot{ OwnMiddle.X, OwnMiddle.Y }, 6, static_cast<double>(SeaNumber) * 2.4, ShoreOff, InOwnSea);
+		TArray<FVector2D>& LaidBerths = BerthsKept.Add(SeaNumber);
+		if (!FoundBerths.empty() && FoundBerths[0].bFound)
+		{
+			for (const TheaterFleetBerths::FBerth& EachBerth : FoundBerths)
+			{
+				LaidBerths.Add(FVector2D(EachBerth.At.X, EachBerth.At.Y));
+			}
+		}
+		return &LaidBerths;
+	};
+
 	// ---- Fleets. One at sea lies in the middle of its sea; one in harbour lies off the coast of its base.
 	TSet<int32> Afloat;
 	TMap<FIntPoint, int32> Crowd; // how many pieces are already at a place: (1, sea) or (2, base)
@@ -12325,9 +12634,18 @@ void ACampaignMapActor::ShowFleets(const FCampaignView& View)
 		}
 		else
 		{
-			// Several fleets in one sea lie in a ring round its middle.
-			const double Angle = Others * 2.1 + Fleet.Zone;
-			At += FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * (Others > 0 ? 16.0 : 0.0);
+			// (Release 2, fleets that lie apart.) Each fleet of a sea takes the next of the sea's berths, while it has one.
+			const TArray<FVector2D>* HadBerths = bFleetBerths ? SeaBerths(Fleet.Zone) : nullptr;
+			if (HadBerths && HadBerths->IsValidIndex(Others))
+			{
+				At = (*HadBerths)[Others];
+			}
+			else
+			{
+				// Several fleets in one sea lie in a ring round its middle.
+				const double Angle = Others * 2.1 + Fleet.Zone;
+				At += FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * (Others > 0 ? 16.0 : 0.0);
+			}
 		}
 		At.X = LaidX(At.X); // (the far side: laid in the chart's own turn of the world, wherever the steps out ended)
 		++Others;
@@ -13835,6 +14153,39 @@ bool ACampaignMapActor::IsSeasonDue(int32 Turn) const
 	return ((Turn + 7) % 12 + 12) % 12 != ShownMonth;
 }
 
+void ACampaignMapActor::MakeSnowMasks(float Hard, TArray<FColor>& Pixels) const
+{
+	// (Release 2, the season turns: SetSeason's own paint of the snow, unchanged, made a function of its own so that
+	// the turn can paint the month before's snow too, for a turn played again for a picture.)
+	Pixels = Paint.Masks;
+	if (Hard > 0.0f)
+	{
+		const int32 NX = Terrain.NX, NY = Terrain.NY;
+		ParallelFor(NY, [&](int32 J)
+		{
+			for (int32 I = 0; I < NX; ++I)
+			{
+				const int32 Idx = Terrain.Index(I, J);
+				if (Terrain.Coverage[Idx] < 0.4f)
+				{
+					continue; // the sea does not lie under snow
+				}
+				const FVector2D P(I * Terrain.Cell, J * Terrain.Cell);
+				const float Lying = SnowLying(P, Hard);
+				// It lies thinner than on the crests, so that each country's colour still shows through it: under
+				// the stained paint a dusting is enough to turn the country white, so it is a thin one.
+				const float Plain = 0.15f * FMath::Sqrt(Hard) * Lying;
+				// And the snow line on the mountains comes down.
+				const float H = Terrain.Height[Idx];
+				const float High = 0.9f * FMath::SmoothStep(5.0f - 1.5f * Hard, 6.6f - 1.7f * Hard, H);
+				const float Rock = Pixels[Idx].R / 255.0f;
+				const float Snow = FMath::Max3(Pixels[Idx].G / 255.0f, Plain * (1.0f - 0.35f * Rock), High);
+				Pixels[Idx].G = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(Snow * 255.0f), 0, 255));
+			}
+		});
+	}
+}
+
 void ACampaignMapActor::SetSeason(int32 Turn)
 {
 	THEATER_SPEED_SCOPE(SetSeason);
@@ -13850,9 +14201,11 @@ void ACampaignMapActor::SetSeason(int32 Turn)
 	{
 		return;
 	}
+	const bool bStepped = ShownMonth >= 0 && Month == (ShownMonth + 1) % 12; // (release 2, the season turns: the month has turned on by one in play)
 	ShownMonth = Month;
 	// How hard the winter lies in each month of the year.
 	const float Hard = WinterHardInMonth(Month);
+	NoteSeason(Month, Hard, WinterHardInMonth(Month + 11), bStepped);
 	{
 		// (The stripes of occupied ground are laid stronger where snow lies, so that they show as well in January as
 		// in July: the painter is told how far the snow takes each province toward white, and occupied ground is
@@ -13924,34 +14277,14 @@ void ACampaignMapActor::SetSeason(int32 Turn)
 	{
 		THEATER_SPEED_SCOPE(SeasonMasks);
 		MasksSentFor = Hard;
-		TArray<FColor> Pixels = Paint.Masks;
-		if (Hard > 0.0f)
+		TArray<FColor> Pixels;
+		MakeSnowMasks(Hard, Pixels);
+		// (Release 2, the season turns: with tc.Map.SeasonTurn the month's new snow is handed to the turn, which spreads
+		// it over the land in the frames after this one, in place of sending it now.)
+		if (!TakeSeasonSnow(Pixels))
 		{
-			const int32 NX = Terrain.NX, NY = Terrain.NY;
-			ParallelFor(NY, [&](int32 J)
-			{
-				for (int32 I = 0; I < NX; ++I)
-				{
-					const int32 Idx = Terrain.Index(I, J);
-					if (Terrain.Coverage[Idx] < 0.4f)
-					{
-						continue; // the sea does not lie under snow
-					}
-					const FVector2D P(I * Terrain.Cell, J * Terrain.Cell);
-					const float Lying = SnowLying(P, Hard);
-					// It lies thinner than on the crests, so that each country's colour still shows through it: under
-					// the stained paint a dusting is enough to turn the country white, so it is a thin one.
-					const float Plain = 0.15f * FMath::Sqrt(Hard) * Lying;
-					// And the snow line on the mountains comes down.
-					const float H = Terrain.Height[Idx];
-					const float High = 0.9f * FMath::SmoothStep(5.0f - 1.5f * Hard, 6.6f - 1.7f * Hard, H);
-					const float Rock = Pixels[Idx].R / 255.0f;
-					const float Snow = FMath::Max3(Pixels[Idx].G / 255.0f, Plain * (1.0f - 0.35f * Rock), High);
-					Pixels[Idx].G = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(Snow * 255.0f), 0, 255));
-				}
-			});
+			CampaignTextures::Update(MasksPicture, Pixels);
 		}
-		CampaignTextures::Update(MasksPicture, Pixels);
 	}
 	// The year turns on the table. The woods: fresh green in spring, gold and russet through the autumn, bare in
 	// winter where they are not fir. The cloth of the woods seen from far off takes the same turn.
@@ -13967,6 +14300,7 @@ void ACampaignMapActor::SetSeason(int32 Turn)
 		const bool bTrees = Looks[Month] != TreeLook || FMath::Abs(Hard - WinterHard) > 0.3f;
 		TreeLook = Looks[Month];
 		WinterHard = Hard;
+		SouthWinterHard = WinterHardInMonth(Month + 6); // (and with it the snow beyond Europe, which UpdateFineSheets lays: LaySnowBeyond)
 		if (LandMaterial)
 		{
 			LandVector(TEXT("WoodsColour"), Cloth[TreeLook]);
@@ -14356,6 +14690,12 @@ void ACampaignMapActor::ShowMud(const TArray<int32>& Regions)
 	}
 	ShownMud = Regions;
 	OrdersMesh->ClearMeshSection(7);
+	// (Release 2, the season turns, tc.Map.SeasonTurn: the mud painted into the ground itself, soaking out from the
+	// rivers and the low ground and stopping inside the rules' ground; Campaign/CampaignSeasonTurn.cpp.)
+	if (AskSeasonMud(Regions))
+	{
+		return;
+	}
 	if (Regions.Num() == 0)
 	{
 		return;
@@ -18474,6 +18814,7 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	UpdateSidesFade(GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f); // (release 2: the Y key's sides view fades, tc.Speed.SidesFade)
 	PlantTreesDue(CameraFocus); // (release 2, map run 8: the woods' month turn, a few squares a frame, tc.Speed.TreesSpread)
 	UpdateOwnershipPaint();
+	UpdateSeasonTurn(); // (release 2: the season turns, CampaignSeasonTurn.cpp; tc.Map.SeasonTurn, nothing while it is off)
 	UpdateBattlePortraits(); // (release 2, tc.UI.BattlePortraits: the battle's men made aside come in; pictures taken again, CampaignBattlePortraits.cpp)
 	// The showpiece turns slowly on its stand.
 	if (ShowMesh && !ShowModel.IsEmpty() && GetWorld())
