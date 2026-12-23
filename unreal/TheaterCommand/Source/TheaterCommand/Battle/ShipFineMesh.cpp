@@ -146,6 +146,23 @@ namespace ShipFineParts
 		const float* P = &Of.At[static_cast<size_t>(K) * 3];
 		return FVector(P[0], P[1], P[2]);
 	}
+
+	/**
+	 * Her triangles' corners as the engine wants them, three a triangle. The files' run the other way round (their cross
+	 * points out along the facing; FMiniatureMesh::Face turns the older models' for the same reason): drawn as they lie, each
+	 * plate shows from inside alone, and what is seen of a ship is the far side's lining, black, and the bulkheads of the
+	 * place she breaks at, a box through her middle (the MacBook Air, off Samar, 23 December).
+	 */
+	template <typename TCorner>
+	static void Turned(const ShipFineCore::Mesh& Of, TCorner* Into)
+	{
+		for (size_t K = 0; K + 2 < Of.Index.size(); K += 3)
+		{
+			Into[K] = static_cast<TCorner>(Of.Index[K]);
+			Into[K + 1] = static_cast<TCorner>(Of.Index[K + 2]);
+			Into[K + 2] = static_cast<TCorner>(Of.Index[K + 1]);
+		}
+	}
 }
 
 struct FShipFineStore::FJob
@@ -248,7 +265,7 @@ private:
 			Into.ColorVertexBuffer.VertexColor(Slot) = Colours[K];
 		}
 		Shape->IndexBuffer.Indices.SetNumUninitialized(static_cast<int32>(Mesh.Index.size()));
-		FMemory::Memcpy(Shape->IndexBuffer.Indices.GetData(), Mesh.Index.data(), Mesh.Index.size() * sizeof(uint32));
+		ShipFineParts::Turned(Mesh, Shape->IndexBuffer.Indices.GetData());
 		Shape->Ranges = ShipFineCore::Mesh();
 		Shape->Ranges.Points = Mesh.Points;
 		Shape->Ranges.Triangles = Mesh.Triangles;
@@ -507,10 +524,7 @@ bool FShipFineStore::Model(const FString& Name, ShipFineCore::Form Which, FMinia
 		Out.Colors[K] = ShipFineParts::Stored(Coats[static_cast<size_t>(K)]);
 	}
 	Out.Triangles.SetNumUninitialized(static_cast<int32>(Mesh.Index.size()));
-	for (int32 K = 0; K < Out.Triangles.Num(); ++K)
-	{
-		Out.Triangles[K] = static_cast<int32>(Mesh.Index[static_cast<size_t>(K)]);
-	}
+	ShipFineParts::Turned(Mesh, Out.Triangles.GetData());
 	return true;
 }
 
