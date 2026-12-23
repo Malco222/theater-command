@@ -2062,6 +2062,10 @@ private:
 	/** Puts away the step's arrows. */
 	void ClearStepArrows();
 	// ---- (end release 2)
+	// ---- (release 2, captured orders; Rules captured.ts) The stamp of the plans' arrows now on the table (0: none):
+	// they lie there through his own month and give way to the watch of the others' month.
+	uint32 OrdersDrawn = 0;
+	// ---- (end release 2, captured orders)
 	bool bMonthCardDue = false; // the month's card is to open once the replay, the newsreel and the great moments are over
 	// (Release 2, news at the map's edge; ruling 131: merge by hand) Where bMonthCardDue is for a month just resolved, its
 	// rows are laid as seals on the map's edge instead of the card opening by itself, unless the option "Month report:

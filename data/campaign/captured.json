@@ -1,0 +1,6 @@
+{
+  "_note": "Captured orders (release 2, src/campaign/captured.ts, behind g.flags.captured; Brian, 23 December 2026, 'keep going' on the idea as pitched: overrun an enemy headquarters and for one month see his real plan as arrows on the map; he can capture yours the same way). A general who is taken prisoner or killed as his corps is destroyed (commanders.json hazard.lost: no new roll is made for this) loses his orders to the country that beat him. 'months': how many months after the month they were taken the orders still tell their captor anything. 'reach': how many provinces from the place they were taken, over ground the loser's side holds, the orders name the armies of: their captor sees those provinces as if a man of his stood in each (intel.json sight: whole within 'full' steps of them), and a dummy army in one of them is seen through. 'arrows': the most arrows the player's map draws for one set of orders. The loser's plan is copied that day only where the captor is the player and the loser a computer staff: a computer captor gets the sight and the dummy armies, which is all a player's orders hold.",
+  "months": 1,
+  "reach": 2,
+  "arrows": 6
+}
