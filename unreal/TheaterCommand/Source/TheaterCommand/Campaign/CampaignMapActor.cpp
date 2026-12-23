@@ -2498,7 +2498,8 @@ void ACampaignMapActor::UpdateSeaMotion(float CameraDistance, const FVector& Cam
 		}
 	}
 	// (by night the same paint came out at 57% of ground in view, where two thirds is asked: it is lifted a little there)
-	LandScalar(TEXT("HazeDark"), FMath::Lerp(HazeDark, HazeDark * ACampaignEnvironment::MoonLook().Haze, Moon)); // (ruling 205(a): the fog by night stays as built while the ground in view is lifted)
+	const float HazeByDay = FilmLook::On() && HazeDark == 0.33f ? FilmLook::Numbers().Unseen : HazeDark; // (the film look's ground is darker to begin with; a trial's number stands)
+	LandScalar(TEXT("HazeDark"), FMath::Lerp(HazeByDay, HazeDark * ACampaignEnvironment::MoonLook().Haze, Moon)); // (ruling 205(a): the fog by night stays as built while the ground in view is lifted)
 	LandScalar(TEXT("HazeDrain"), FMath::Lerp(HazeDrain, HazeDrainNight, Moon));
 	LandScalar(TEXT("HazeFloor"), HazeFloor * FMath::Lerp(1.0f, ACampaignEnvironment::MoonLook().HazeFloor, Moon)); // (ruling 205(a): by night the floor comes down with the share, so the fog stays as dark as it was built)
 	{
@@ -18984,7 +18985,9 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 		}
 		// (The film look: the stain is a glaze, thinner close to, where the ground is what is looked at. Its frontier band
 		// is the stronger for it, so whose ground it is still reads at a glance.)
-		const float Glaze = FilmLook::On() ? FMath::GetMappedRangeValueClamped(FVector2f(1500.0f, 6500.0f), FVector2f(FilmLook::Numbers().GlazeNear, FilmLook::Numbers().Glaze), CameraDistance) : 1.0f;
+		const float Glaze = !FilmLook::On() ? 1.0f
+			: CameraDistance > 9000.0f ? FMath::GetMappedRangeValueClamped(FVector2f(9000.0f, 13000.0f), FVector2f(FilmLook::Numbers().Glaze, FilmLook::Numbers().GlazeFar), CameraDistance)
+			: FMath::GetMappedRangeValueClamped(FVector2f(1500.0f, 6500.0f), FVector2f(FilmLook::Numbers().GlazeNear, FilmLook::Numbers().Glaze), CameraDistance);
 		const float Wash = (CameraDistance > 9000.0f ? Far : Near) * Strengths[FMath::Clamp(ColourStrength, 0, 2)] * Tried * Glaze;
 		if (LandMaterial && FMath::Abs(Wash - WashShown) > 0.004f)
 		{

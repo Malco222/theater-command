@@ -367,7 +367,7 @@ namespace
 		const float Wide = Cloudy(0.021, 13.0, 47.0), Near = Cloudy(0.085, 3.0, 29.0), Small = Cloudy(0.31, 61.0, 11.0);
 		const float High = FMath::SmoothStep(900.0f, 2000.0f, Metres);
 		const float Worn = Film.Earth * FMath::SmoothStep(0.36f, 0.68f, 0.45f * Wide + 0.33f * Near + 0.22f * Small) * (1.0f - 0.7f * High);
-		const float Burnt = Film.Loam * FMath::SmoothStep(0.52f, 0.68f, 0.34f * Cloudy(0.052, 71.0, 5.0) + 0.66f * Cloudy(0.16, 17.0, 83.0));
+		const float Burnt = Film.Loam * FMath::SmoothStep(0.5f, 0.68f, 0.5f * Cloudy(0.045, 71.0, 5.0) + 0.3f * Cloudy(0.12, 17.0, 83.0) + 0.2f * Small);
 		const float Grey = Clean.Light();
 		FSeen C = Mix(Clean, FSeen(Grey, Grey, Grey), Film.Drain);
 		C = FSeen(C.R * FMath::Lerp(0.95f, 1.04f, Worn), C.G * FMath::Lerp(0.98f, 0.83f, Worn), C.B * FMath::Lerp(0.88f, 0.62f, Worn));
@@ -383,7 +383,10 @@ namespace
 		}
 		const FilmLook::FNumbers& Film = FilmLook::Numbers();
 		const float Grey = Colour.Light();
-		return Mix(FSeen(Grey, Grey, Grey), Colour, Film.Stain) * Film.Deepen;
+		// (Brown earth under a thin blue comes out as nobody's grey: a blue or a violet is laid with more colour than its
+		// own, not less, and the earth takes the rest out again.)
+		const float Kept = FMath::Lerp(Film.Stain, Film.Blue, FMath::SmoothStep(0.0f, 0.12f, Colour.B - FMath::Max(Colour.R, Colour.G)));
+		return FSeen(FMath::Max(Grey + (Colour.R - Grey) * Kept, 0.0f), FMath::Max(Grey + (Colour.G - Grey) * Kept, 0.0f), FMath::Min(Grey + (Colour.B - Grey) * Kept, 1.0f)) * Film.Deepen;
 	}
 
 	FVector3f Tone()
@@ -2322,8 +2325,8 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 		else if (FilmLook::On() && IsCoolPaint(Colour))
 		{
 			// (The film look's glaze is thin and its earth brown, which greys a blue: France and Greece take more of it.
-			// Under a half, which is the mark above.)
-			RegionBoost[Region.Id] = FMath::Max(RegionBoost[Region.Id], 1.0f + FilmLook::Numbers().Cool);
+			// Never as much as 0.45: from there up the material takes it for the mark above, and lays the New World's wheat.)
+			RegionBoost[Region.Id] = FMath::Max(RegionBoost[Region.Id], 1.0f + FMath::Min(FilmLook::Numbers().Cool, 0.42f));
 		}
 	}
 	// (The ownership paint.) Occupied ground: the stripe's colour, for each province whose holder is not its lawful
