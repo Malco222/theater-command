@@ -5184,7 +5184,7 @@ void AAirBattle::B17SheenRead()
 	if (!bSheenKeptRead)
 	{
 		// (her file's points: the sheen file is one a point of them, and so is her baked shade)
-		constexpr size_t NearPoints = 147166, FarPoints = 15534;
+		constexpr size_t NearPoints = 148192, FarPoints = 15534;
 		TArray<uint8> Bytes;
 		if (!FFileHelper::LoadFileToArray(Bytes, *(FPaths::ProjectContentDir() / TEXT("Data/AirSkin/B17Fine-sheen.json"))))
 		{
