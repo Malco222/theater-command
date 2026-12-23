@@ -42,6 +42,7 @@
     "_about": "Support teams (release 2; Brian, 21 November 2026, 03:49Z: 'units you can place at the begining of a battle on your side and they can then attack from the back'): a machine-gun team's three guns on their tripods (role hmg) or a mortar team's three tubes (role mortar), each with its crew, carried by hand. hmg.burst: seconds between a tripod gun's bursts [least, most] (longer and closer than a section's light gun). mortar.every: a tube's shots as a share of the style's gunEvery (a mortar fires faster than a field gun). file: metres between the crews carrying their weapons in file on the march; pace: metres a battle second a crew runs its weapon to a new place in the line; sep: metres kept between two weapons set up.",
     "hmg": {"burst": [0.8, 1.6]},
     "mortar": {"every": 0.5},
+    "atg": {"every": 0.6, "back": 80, "wreck": 0.4},
     "file": 7, "pace": 3.5, "sep": 8
   },
   "teamwork": {

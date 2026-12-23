@@ -9,14 +9,14 @@ import { ONE_SHOTS } from '../core/cues';
 import { ahead, aspectOf, bearing, clamp, dist, turn } from '../core/geometry';
 import { clampToDice, diceNow, fieldRatio, handedR, levelOf, RATIO } from '../core/result';
 import { lineUp } from '../core/select';
-import { DT, type AirFlown, type AirOnCall, type BattleSim, type BattleView, type BreakCause, type Command, type FieldEvent, type FieldResult, type FieldTicket, type Flight, type ForceTicket, type NervePart, type Side, type Zone } from '../core/types';
+import { DT, type AirFlown, type AirOnCall, type BattleSim, type BattleView, type BreakCause, type Calibre, type Command, type FieldEvent, type FieldResult, type FieldTicket, type Flight, type ForceTicket, type NervePart, type Side, type Zone } from '../core/types';
 import { thinkFor, type AttackPlan } from './ai';
 import { STYLE, styleFor, type Style } from './styles';
 import { BEND, buildField, coverAt, diggable, FIELD, groundAt, GROUNDS, heightAt, slopeAt, streetsOf, builtShare, zonesOf, type Ground, type LandField, type LandPlace } from './field';
 import { crewFor } from './crews';
-import { calFor, CRATER, REACH, SHELLS_FROM } from './shells';
+import { calFor, CRATER, MODEL_CAL, REACH, SHELLS_FROM } from './shells';
 import { LAND, MOTION, bearerShare, gunsOf, killedShare, rangedAt, reachOf, smokeMeans, type Kind, type Motion, type SmokeMeans } from './rules';
-import { ARMOUR, armourWeight, faceOfAspect, kitVehicleOf, vehicleOf, type ArmourFace } from './armour';
+import { atGunOf, ARMOUR, armourWeight, faceOfAspect, kitVehicleOf, vehicleOf, type ArmourFace } from './armour';
 import { turnToDate } from '../../core/ticket';
 import { patrolSize } from './rules';
 import { armyNames, bendAt, deploy, joinBlocks, makeBlocks, wetUnder, type LandOrder, type LandUnit } from './units';
@@ -769,11 +769,11 @@ export class LandBattle implements BattleSim<LandUnit> {
     // What each block's guns throw, from the model the 3D game draws it with (shells.ts): data only, as the crews'
     // marks are.
     // A mortar team throws mortar bombs; a machine-gun team throws none (release 2).
-    for (const u of this.units) { const c = u.team ? (u.team === 'mor' ? 'mortar' : undefined) : calFor(u.kind, u.nat, ticket.turn); if (c) u.cal = c; }
+    for (const u of this.units) { const c = u.team ? this.teamCal(u) : calFor(u.kind, u.nat, ticket.turn); if (c) u.cal = c; }
     for (const u of joining) {
       const c = crewFor(u, ticket[u.side].joiners?.find((f) => f.corps === u.corps)?.battles ?? 0);
       if (c) u.crew = c;
-      const k = u.team ? (u.team === 'mor' ? 'mortar' : undefined) : calFor(u.kind, u.nat, ticket.turn);
+      const k = u.team ? this.teamCal(u) : calFor(u.kind, u.nat, ticket.turn);
       if (k) u.cal = k;
     }
     // Where some of the attack's corps cross the river and some come on over dry ground, the river lies only before
@@ -1441,7 +1441,7 @@ export class LandBattle implements BattleSim<LandUnit> {
   // same places (its LandTopple). Geometry only: nothing here draws on the dice.
 
   /** Goes on foot: its kind, a support team's men, and lorried men once they have been in contact (they are down by then). */
-  private afoot(u: LandUnit): boolean { return !!u.team || motionOf(u) === 'foot' || (u.kind === 'mot' && !!u.met); }
+  private afoot(u: LandUnit): boolean { return (!!u.team && u.team !== 'atg') || motionOf(u) === 'foot' || (u.kind === 'mot' && !!u.met); }
 
   /** Drives, and flattens what it drives through: tanks, and lorried men till they get down. */
   private drives(u: LandUnit): boolean { return !u.team && (u.kind === 'arm' || (u.kind === 'mot' && !u.met)); }
@@ -2569,9 +2569,14 @@ export class LandBattle implements BattleSim<LandUnit> {
 
   // ---- Measured armour (release 2; armour.ts) ----------------------------------------------------------------------
 
+  /** What a support team throws: a mortar team its bombs, an anti-tank battery its gun's shell; the rest bullets alone. */
+  private teamCal(u: LandUnit): Calibre | undefined {
+    return u.team === 'mor' ? 'mortar' : u.team === 'atg' ? MODEL_CAL[atGunOf(u.nat, turnToDate(this.ticket.turn).year)] : undefined;
+  }
+
   /** The tank or gun model a block fights with in this battle's month, where the sheet knows it: null for the rest. */
   vehicle(u: LandUnit): string | null {
-    if (!this.models.has(u.id)) this.models.set(u.id, u.team ? null : this.ownkit ? kitVehicleOf(u.kind, u.nat, this.kitYear(u)) : vehicleOf(u.kind, u.nat, this.ticket.turn));
+    if (!this.models.has(u.id)) this.models.set(u.id, u.team === 'atg' ? atGunOf(u.nat, this.ownkit ? this.kitYear(u) : turnToDate(this.ticket.turn).year) : u.team ? null : this.ownkit ? kitVehicleOf(u.kind, u.nat, this.kitYear(u)) : vehicleOf(u.kind, u.nat, this.ticket.turn));
     return this.models.get(u.id)!;
   }
 
@@ -2618,6 +2623,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     // Sniper teams (release 2, Q6(2)): the player's start where his staff would put them, and he may move them before
     // the clock starts; the computer's take their cover as the clock starts (hideStart).
     for (const s of ['att', 'def'] as Side[]) if (this.ticket[s].human && this.units.some((u) => u.team === 'snp' && u.side === s)) this.laySnipers(s);
+    // Anti-tank guns (release 2, LAND.atguns): the same; his start where his staff would put them, his to move.
+    for (const s of ['att', 'def'] as Side[]) if (this.ticket[s].human && this.units.some((u) => u.team === 'atg' && u.side === s)) this.layAtGuns(s);
     for (const u of this.units) this.markHid(u);
     return true;
   }
@@ -2751,7 +2758,7 @@ export class LandBattle implements BattleSim<LandUnit> {
   private inWoods(u: LandUnit): boolean { return coverAt(this.field, u.x, u.y) === 'woods'; }
 
   /** Cover a block can hide in: woods, or a hedge line; a sniper team also buildings, rubble and rough (LAND.snipers.cover). */
-  private inCover(u: LandUnit): boolean { return this.inWoods(u) || this.onHedge(u.x, u.y) || (u.team === 'snp' && this.sniperCover(u.x, u.y)); }
+  private inCover(u: LandUnit): boolean { return this.inWoods(u) || this.onHedge(u.x, u.y) || (u.team === 'snp' && this.sniperCover(u.x, u.y)) || (u.team === 'atg' && LAND.atguns.cover.includes(coverAt(this.field, u.x, u.y))); }
 
   // ---- Sniper teams (release 2; Brian, 25 November 16:07Z; LAND.snipers, withSnipers; the design director's ruling of
   // 16:30Z, sniper teams Q1 to Q8) --------------------------------------------------------------------------------------
@@ -2950,7 +2957,70 @@ export class LandBattle implements BattleSim<LandUnit> {
     });
   }
 
-  /** Where a sniper team hides, in words: the hedges, the houses, the ruins, the rocks. */
+  /**
+   * How far an anti-tank battery fires on that block now (LAND.atguns.hold): hidden, it lets them come on, tanks and
+   * lorries nearer than men on foot; found, sent in, in the open, or helping its own foot in an attack, its whole reach.
+   */
+  private atgReach(u: LandUnit, e: LandUnit): number {
+    const full = reachOf(u), H = LAND.atguns.hold;
+    if (!u.hid || u.order?.kind === 'attack') return full;
+    if (u.side === 'att' && this.units.some((f) => f.side === 'att' && !f.team && f.engaged !== undefined && f.kind !== 'art' && fighting(f))) return full;
+    return Math.min(full, e.kind === 'arm' || e.kind === 'mot' ? H.wheels : H.foot);
+  }
+
+  /**
+   * A staff puts its anti-tank batteries where tanks will come (LAND.atguns.lay): one to each stretch of its front, on
+   * the edge of cover with the most open ground before it, near its foremost foot, inside its own ground and clear of
+   * every other block. It reads the map alone, never where the enemy stands. In the open where a stretch has no cover.
+   */
+  private layAtGuns(side: Side): void {
+    const S = LAND.atguns, dir = side === 'att' ? 1 : -1, z = this.field.zones[side];
+    const own = this.units.filter((u) => u.side === side && live(u));
+    const guns = own.filter((u) => u.team === 'atg' && !u.taken), foot = own.filter((u) => !u.team && u.kind !== 'art' && u.kind !== 'fort');
+    if (!guns.length || !foot.length) return;
+    const room: [number, number, number, number] = [
+      Math.min(z[0], ...own.map((u) => u.x - u.w / 2)), Math.min(z[1], ...own.map((u) => u.y - u.d / 2)),
+      Math.max(z[2], ...own.map((u) => u.x + u.w / 2)), Math.max(z[3], ...own.map((u) => u.y + u.d / 2)),
+    ];
+    const front = dir > 0 ? Math.max(...foot.map((u) => u.y + u.d / 2)) : Math.min(...foot.map((u) => u.y - u.d / 2));
+    // (the stretch its foot holds, not the whole width of the field)
+    const x0 = Math.min(...foot.map((u) => u.x - u.w / 2)) - 100, span = Math.max(...foot.map((u) => u.x + u.w / 2)) + 100 - x0;
+    const [lo, hi] = S.lay[side], step = this.hedgeMap ? Math.min(this.field.cell, HEDGE_CELL) : this.field.cell;
+    guns.sort((a, b) => a.x - b.x || a.id - b.id);
+    guns.forEach((u, i) => {
+      const cx = x0 + (span * (i + 0.5)) / guns.length, half = span / guns.length / 2;
+      let best: { x: number; y: number; score: number } | null = null;
+      for (let dy = lo; dy <= hi; dy += step) for (let dx = -half; dx <= half; dx += step) {
+        const x = Math.round(cx + dx), y = Math.round(front + dir * dy), c = coverAt(this.field, clamp(x, 0, this.field.w - 1), clamp(y, 0, this.field.h - 1));
+        const hides = c === 'woods' || S.cover.includes(c) || this.onHedge(x, y);
+        // Open ground before it, straight ahead and a little to either side; then cover; then near the middle of its stretch.
+        const view = this.viewAhead(x, y, dir);
+        const score = (hides ? 1 : 0) + 1.5 * view - Math.abs(dx) * 0.0005;
+        if (best && score <= best.score) continue;
+        if (this.standWhy(u, x, y, room) !== null) continue;
+        best = { x, y, score };
+      }
+      if (best) this.place(u, best.x, best.y);
+    });
+  }
+
+  /** The share of open ground in the LAND.atguns.lay.view metres before a place, 0 to 1: along three lines, each as far as the first woods, houses or hedge past its own cover. */
+  private viewAhead(x: number, y: number, dir: 1 | -1): number {
+    const V = LAND.atguns.lay.view, cell = 25;
+    let sum = 0;
+    for (const side of [-0.35, 0, 0.35]) {
+      for (let s = 40; s <= V; s += cell) {
+        const px = x + side * s, py = y + dir * s;
+        if (px < 0 || py < 0 || px >= this.field.w || py >= this.field.h) break;
+        const c = coverAt(this.field, px, py);
+        if (c === 'woods' || LAND.atguns.cover.includes(c) || this.onHedge(px, py)) break;
+        sum += cell;
+      }
+    }
+    return Math.min(1, sum / (3 * (V - 40)));
+  }
+
+  /** Where a sniper team or an anti-tank battery hides, in words: the hedges, the houses, the ruins, the rocks. */
   private sniperWhere(u: LandUnit): string {
     if (this.onHedge(u.x, u.y)) return 'the hedges';
     const c = coverAt(this.field, u.x, u.y);
@@ -2996,6 +3066,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (this.ai.def && !this.ticket.def.human) this.layAmbush('def');
     // Sniper teams (release 2): the computer's take their cover first, then they hide with the rest.
     for (const s of ['att', 'def'] as Side[]) if (this.ai[s] && !this.ticket[s].human && this.units.some((u) => u.team === 'snp' && u.side === s)) this.laySnipers(s);
+    for (const s of ['att', 'def'] as Side[]) if (this.ai[s] && !this.ticket[s].human && this.units.some((u) => u.team === 'atg' && u.side === s)) this.layAtGuns(s);
     // Sound ranging (release 2): the computer's batteries take cover near where they stand, his own go where he puts them.
     if (this.ranging) for (const s of ['att', 'def'] as Side[]) if (this.ai[s] && !this.ticket[s].human) this.coverGuns(s);
     for (const u of this.units) this.markHid(u);
@@ -3088,7 +3159,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (how === 'fired' && this.ranging && this.farBack(u, by)) u.ranged = true;
     const mineFound = this.ticket[u.side].human, theirs = this.ticket[other(u.side)].human;
     if (theirs) u.found = true;
-    const where = this.inWoods(u) ? 'the woods' : u.team === 'snp' ? this.sniperWhere(u) : 'the hedges';
+    const where = this.inWoods(u) ? 'the woods' : u.team === 'snp' || u.team === 'atg' ? this.sniperWhere(u) : 'the hedges', who = u.team === 'atg' ? 'anti-tank guns' : 'troops';
     // A sniper team found by its fire (release 2): its flash or its crack gave it away; it springs no ambush.
     // (sound ranging: nor does a battery firing from far back, which is told what its fire costs it)
     const text = u.ranged
@@ -3098,7 +3169,7 @@ export class LandBattle implements BattleSim<LandUnit> {
       : mineFound
       ? how === 'fired' ? `${this.named(u)} springs its ambush from ${where}.` : how === 'seen' ? `${this.named(u)} has been seen in ${where}.` : how === 'heard' ? `${this.named(u)} has been heard moving in ${where}.` : how === 'out' ? `${this.named(u)} has left cover and can be seen.` : how === 'searched' ? `${this.named(u)} is flushed out of ${where} by fire.` : how === 'patrol' ? `An enemy patrol found ${this.named(u)} in ${where} in the night.` : `${this.named(u)} is struck in ${where}: the enemy knows it is there.`
       : theirs
-        ? how === 'fired' && by ? `Enemy troops hidden in ${where} open fire on your ${by.name}.` : (how === 'seen' || how === 'heard') && by ? `Your ${by.name} has found enemy troops in ${where}.` : how === 'searched' && by ? `Your ${by.name} has flushed enemy troops out of ${where}.` : how === 'patrol' ? 'Our night patrol found a hidden post.' : how === 'out' ? 'Enemy troops come out of cover.' : `Enemy troops found in ${where}.`
+        ? how === 'fired' && by ? `Enemy ${who} hidden in ${where} open fire on your ${by.name}.` : (how === 'seen' || how === 'heard') && by ? `Your ${by.name} has found enemy ${who} in ${where}.` : how === 'searched' && by ? `Your ${by.name} has flushed enemy troops out of ${where}.` : how === 'patrol' ? 'Our night patrol found a hidden post.' : how === 'out' ? 'Enemy troops come out of cover.' : `Enemy troops found in ${where}.`
         : '';
     // (sound ranging: the news stands at the circle's middle, never at the battery's own place)
     const at = this.ring(u) ?? u;
@@ -3538,7 +3609,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (u.order?.kind === 'withdraw') return null;
     let reach = reachOf(u);
     // A sniper team under fire, or slipping away, holds its fire (LAND.snipers.quiet, slip).
-    const snp = u.team === 'snp';
+    const snp = u.team === 'snp', atg = u.team === 'atg';
     if (snp && ((u.quietTo !== undefined && this.t < u.quietTo) || u.slipTo !== undefined)) return null;
     // Guns told to fire on one block strike it whenever it is in their reach (ai.ts; ruling 239(6)).
     if (u.aim !== undefined) { const a = this.unit(u.aim); if (a && live(a) && a.side !== u.side && !a.hid && this.gap(u, a) <= reach) return a; }
@@ -3556,10 +3627,10 @@ export class LandBattle implements BattleSim<LandUnit> {
       // A block hidden from its side is never struck: nobody there knows it is there.
       if (e.side === u.side || !live(e) || e.hid) continue;
       const d = this.gap(u, e);
-      if (d > reach || (snp && !this.sniperSees(u, e, d))) continue;
+      if (d > (atg ? this.atgReach(u, e) : reach) || (snp && !this.sniperSees(u, e, d))) continue;
       if (u.order?.kind === 'attack' && u.order.target === e.id) return e;
       const off = Math.abs(turn(u.face, bearing(u.x, u.y, e.x, e.y)));
-      const s = d * (1 + off) * (snp ? this.sniperPick(e) : e.state === 'routing' ? 2 : 1);
+      const s = d * (1 + off) * (snp ? this.sniperPick(e) : e.state === 'routing' ? 2 : 1) * (atg && e.kind === 'arm' ? LAND.atguns.first : 1);
       if (T) {
         const h = (e.kind === 'arm' ? T.armour : 1) * (d < T.closeAt ? T.close : 1);
         if (h < harm - 1e-9 || (h <= harm + 1e-9 && s >= score)) continue;
@@ -3594,7 +3665,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (u.kind === 'art' && marching) return null;
     if (u.order?.kind === 'withdraw') return null;
     let reach = reachOf(u);
-    const snp = u.team === 'snp';
+    const snp = u.team === 'snp', atg = u.team === 'atg';
     if (snp && ((u.quietTo !== undefined && this.t < u.quietTo) || u.slipTo !== undefined)) return null;
     if (u.aim !== undefined) { const a = this.unit(u.aim); if (a && live(a) && a.side !== u.side && !a.hid && this.gap(u, a) <= reach && this.mayStrike(u, a)) return a; }
     if (u.hid && u.order?.kind !== 'attack' && !snp) reach = Math.min(reach, this.ambushAt(u));
@@ -3605,11 +3676,11 @@ export class LandBattle implements BattleSim<LandUnit> {
       if (e.side === u.side || !live(e) || e.hid) continue;
       const d = this.gap(u, e);
       // (long shots: a tank's at a tank, never from hiding)
-      if (d > (this.long && !u.hid ? Math.max(reach, this.reachAt(u, e)) : reach) || (snp && !this.sniperSees(u, e, d))) continue;
+      if (d > (atg ? this.atgReach(u, e) : this.long && !u.hid ? Math.max(reach, this.reachAt(u, e)) : reach) || (snp && !this.sniperSees(u, e, d))) continue;
       if (!this.mayStrike(u, e)) continue;
       if (u.order?.kind === 'attack' && u.order.target === e.id) return e;
       const off = Math.abs(turn(u.face, bearing(u.x, u.y, e.x, e.y)));
-      const s = d * (1 + off) * (snp ? this.sniperPick(e) : e.state === 'routing' ? 2 : 1);
+      const s = d * (1 + off) * (snp ? this.sniperPick(e) : e.state === 'routing' ? 2 : 1) * (atg && e.kind === 'arm' ? LAND.atguns.first : 1);
       if (T) {
         const h = (e.kind === 'arm' ? T.armour : 1) * (d < T.closeAt ? T.close : 1);
         if (h < harm - 1e-9 || (h <= harm + 1e-9 && s >= score)) continue;
@@ -3841,7 +3912,7 @@ export class LandBattle implements BattleSim<LandUnit> {
    * gun's over open sights, a fort's, foot with its own anti-tank weapon its reach. Support teams' bullets and bombs: none.
    */
   private tankReach(e: LandUnit): number | null {
-    if (e.team) return null;
+    if (e.team) return e.team === 'atg' ? reachOf(e) : null;
     if (e.kind === 'arm' || e.kind === 'fort') return reachOf(e);
     if (e.kind === 'art') return gunsOf(e).closeAt;
     // Only anti-tank weapons take a tank (LAND.pierce, the ruling's P5): with it on, foot threatens a hull by its kit alone.
@@ -4133,7 +4204,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     const [am, nm] = LAND.aspect[aspect];
     // Measured armour (release 2): a tank's blow on a tank, or a gun's over open sights, by the face and the range.
     let amx = 1;
-    const plate = this.measured && t.kind === 'arm' && (u.kind === 'arm' || (u.kind === 'art' && !u.team && this.gap(u, t) < gunsOf(u).closeAt));
+    const plate = this.measured && t.kind === 'arm' && (u.kind === 'arm' || u.team === 'atg' || (u.kind === 'art' && !u.team && this.gap(u, t) < gunsOf(u).closeAt));
     if (plate) amx = this.armourAt(u, t, faceOfAspect(aspect), this.gap(u, t)) ?? 1;
     // (line of sight on, GROUND-2: a man lining a hedge bank, struck straight across it, takes the bank's cover where it is
     // the better; in 'ground', so the air's share held back is weighed without it, as on open ground)
@@ -4149,6 +4220,8 @@ export class LandBattle implements BattleSim<LandUnit> {
       take *= LAND.snipers.take.fragile;
       if (u.team === 'mor' || (u.kind === 'art' && !u.team) || u.kind === 'arm') take *= LAND.snipers.take.blast;
     }
+    // An anti-tank battery under shells and mortar bombs: its crews in the open behind their shields (LAND.atguns).
+    if (t.team === 'atg' && (u.team === 'mor' || (u.kind === 'art' && !u.team))) take *= LAND.atguns.blast;
     // (one draw of the dice per blow, whatever its share; the rest of a split blow is weighed at the same draw: 'spill')
     const roll = spill ? spill.roll : u.team === 'snp' ? this.snpRoll(u, 342) : this.rng.next();
     const luck = 1 + LAND.jitter * (roll * 2 - 1);

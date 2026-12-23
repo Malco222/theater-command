@@ -96,6 +96,18 @@ export function kitTankOf(nat: string, year: number): string {
   return own.nth === 0 && peer.from > own.from ? peer.model : own.model;
 }
 
+/**
+ * An army's anti-tank gun by the year of its kit (release 2, LAND.atguns): the model the 3D game draws and the armour sheet
+ * weighs. Germany's 7.5 cm and the Soviet Union's 76 mm from 1942; before then, and for every other army, the plain gun
+ * (57 mm).
+ */
+const AT_GUNS: Record<string, [string, number][]> = { GER: [['Pak40', 1942]], SOV: [['ZiS3', 1942]] };
+export function atGunOf(nat: string, year: number): string {
+  let m = 'AntiTankGun';
+  for (const [name, from] of AT_GUNS[nat] ?? []) if (year >= from) m = name;
+  return m;
+}
+
 /** The model a block fights with by its own side's kit year (ownkit), where it is a tank or gun block the sheet knows. */
 export function kitVehicleOf(kind: Kind, nat: string, year: number): string | null {
   const m = kind === 'arm' ? kitTankOf(nat, year) : modelOf(kind, nat, year);

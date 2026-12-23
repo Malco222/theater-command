@@ -18,8 +18,8 @@ export type Motion = 'foot' | 'wheels' | 'tracks' | 'guns' | 'fixed';
  * A support team's arm (release 2): a machine-gun team, a mortar team, or a sniper team ('snp': sniper teams, release 2,
  * LAND.snipers; only on the field where its switch put one there, withSnipers). A ticket force of this kind makes one.
  */
-export type Team = 'mg' | 'mor' | 'snp';
-export const TEAMS: readonly Team[] = ['mg', 'mor', 'snp'];
+export type Team = 'mg' | 'mor' | 'snp' | 'atg';
+export const TEAMS: readonly Team[] = ['mg', 'mor', 'snp', 'atg'];
 
 export const MOTION: Record<Kind, Motion> = { inf: 'foot', mtn: 'foot', cav: 'foot', eng: 'foot', mot: 'wheels', arm: 'tracks', art: 'guns', fort: 'fixed' };
 
@@ -279,7 +279,35 @@ export const LAND = {
     mor: { reach: 1200, punch: 0.4, nerve: 1.8, close: 0.3, closeAt: 100, armour: 0.5, speed: 4.5, size: [80, 40], figures: 3 },
     // Sniper teams (release 2, LAND.snipers): a few aimed rounds a minute, each at a man who matters; no harm to armour.
     snp: { reach: 600, punch: 0.12, nerve: 4, close: 0.25, closeAt: 80, armour: 0, speed: 5, size: [40, 20], figures: 2 },
+    // Anti-tank batteries (release 2, LAND.atguns): guns laid straight at what they see, tanks first.
+    atg: { reach: 700, punch: 0.55, nerve: 1.2, close: 1, closeAt: 0, armour: 2.2, speed: 5, size: [70, 30], figures: 3 },
   } as Record<Team, { reach: number; punch: number; nerve: number; close: number; closeAt: number; armour: number; speed: number; size: [number, number]; figures: number }>,
+  /**
+   * Anti-tank guns of their own (release 2; Brian, 23 December 2026: "generals can place them in the starting deployment
+   * phase if they have them", "if their crews get killed then the anti tank gun is out of action"; at-guns.ts,
+   * withAtGuns). Only where the switch put them on the field: a support team block ('atg', LAND.teams.atg) of a corps
+   * that has the guns, carved from that corps' own power, so the card's odds stand (b418). A battery's weight is its
+   * crews': as they fall its guns fall silent, and it strikes with what is left.
+   *   share: the share of such a corps' power in its anti-tank guns; men: of its men who serve them (few men, much metal).
+   *   kinds: the arms that bring them.
+   *   per: one battery for every 'per' of those corps' blocks, at least one, at most 'most' a side.
+   *   first: how much nearer a tank block counts than any other when it picks what to fire at (its score's multiplier).
+   *   hold: hidden, it lets the enemy come on and opens fire only within these metres: tanks and lorried men ('wheels'),
+   *     men on foot ('foot'). Every shot after gives it away, as any hidden block's does (LAND.hide). Not in an attack
+   *     once the army's own foot are in the fight: there it is up to help them forward, and fires its whole reach.
+   *   cover: the ground it can hide on, beside woods and a hedge line: the edge of a town.
+   *   lay: where a staff puts them before the clock starts, metres from its foremost foot ('def', 'att': how far behind
+   *     and ahead of it), looking for cover with open ground before it, where tanks will come: 'view' metres of it count.
+   *   blast: the harm it takes from shells and mortar bombs, times this: a crew in the open behind a shield.
+   */
+  atguns: {
+    share: 0.06, men: 0.015, kinds: ['inf', 'mot', 'mtn'], per: 4, most: 4,
+    first: 0.25,
+    hold: { wheels: 450, foot: 150 },
+    cover: ['buildings', 'suburb', 'industry'] as Ground[],
+    lay: { def: [-150, 40] as [number, number], att: [-200, -30] as [number, number], view: 500 },
+    blast: 1.25,
+  },
   /**
    * Sniper teams (release 2; Brian, 25 November 16:07Z: "should we add snipers? how would that impact the battle?", then
    * "yes" to a small specialist team, not a common unit, small in kills and large in nerve and tempo; the design form at
@@ -539,7 +567,7 @@ export const LAND = {
     close: { open: 0.15, close: 0.25, at: 30 },
     eng: { open: 0.3, close: 0.5 },
     most: 1,
-    teams: { mg: 0, mor: 0.05, snp: 0 } as Record<Team, number>,
+    teams: { mg: 0, mor: 0.05, snp: 0, atg: 2.2 } as Record<Team, number>,
     fort: 0.6,
     shy: 0.9,
     foot: ['inf', 'mtn', 'cav', 'eng', 'mot'] as Kind[],

@@ -338,7 +338,9 @@ describe('the pierce share (P1, P2)', () => {
   it("every support team has its own share: the rule's table lists the teams LAND.teams lists, and a team it does not know takes nothing off a tank, never a blow that is not a number", () => {
     // (another branch adds a third support team: this fails until that team is given its share here, by a ruling)
     expect(Object.keys(P.teams).sort()).toEqual(Object.keys(LAND.teams).sort());
-    for (const k of Object.keys(P.teams) as (keyof typeof P.teams)[]) { expect(P.teams[k], k).toBeGreaterThanOrEqual(0); expect(P.teams[k], k).toBeLessThanOrEqual(1); }
+    // (an anti-tank gun alone strikes a tank harder than it does men: its own figure on armour, the rule on or off)
+    for (const k of Object.keys(P.teams) as (keyof typeof P.teams)[]) { expect(P.teams[k], k).toBeGreaterThanOrEqual(0); if (k !== 'atg') expect(P.teams[k], k).toBeLessThanOrEqual(1); }
+    expect(P.teams.atg).toBe(LAND.teams.atg.armour);
     const teams = LAND.teams as Record<string, unknown>, listed = Object.keys(LAND.teams).sort();
     // A team the rules give a row and this table does not, yet.
     teams.newteam = { ...LAND.teams.mg };

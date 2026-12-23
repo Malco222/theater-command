@@ -44,7 +44,7 @@ const ownArm = (u: LandUnit): boolean => u.team === 'mg' || u.team === 'mor';
  */
 // (b: the battle whose rows say which kinds count: a sniper pair by its being there, the machine-gun and mortar teams by
 // b.teamsRule. Joined at release 2's assembly as the sniper thread and the design director asked, 26 November 2026.)
-const firesFromBack = (b: LandBattle, m: LandUnit): boolean => m.team === 'snp' || (b.teamsRule && ownArm(m));
+const firesFromBack = (b: LandBattle, m: LandUnit): boolean => m.team === 'snp' || m.team === 'atg' || (b.teamsRule && ownArm(m));
 /** Close ground where tanks see little: they keep with their foot there and never hook (item 7). */
 const CLOSE: Ground[] = ['woods', 'buildings', 'industry', 'suburb'];
 
@@ -300,7 +300,7 @@ const underTanks = (b: LandBattle, u: LandUnit, t: LandUnit, foes: LandUnit[]): 
  * hedges and houses before it, it fired on no one all day.)
  */
 function teamUp(b: LandBattle, side: Side, u: LandUnit, foes: LandUnit[]): void {
-  if (!b.sight || u.team !== 'mg' || u.order || u.hid || (u.waits && !u.waits.free)) return;
+  if (!b.sight || (u.team !== 'mg' && u.team !== 'atg') || u.order || u.hid || (u.waits && !u.waits.free)) return;
   if (foes.some((f) => !f.hid && b.gap(u, f) <= reachOf(u) && b.canSee(u, f))) return;
   const up = b.units.filter((f) => f.side === side && ok(f) && isFoot(f) && !f.team && f.engaged !== undefined)
     .reduce<LandUnit | null>((m, f) => (!m || dist(f.x, f.y, u.x, u.y) < dist(m.x, m.y, u.x, u.y) ? f : m), null);
@@ -591,7 +591,7 @@ function planned(b: LandBattle, side: Side, s: Style, mine: LandUnit[], foes: La
   for (const g of guns) {
     // (Support teams in battle, sim.teamsRule: a team is never laid on the main effort's target. It fires on what its own
     // weapon harms most, the sim's targetOf: the design director, 25 November 20:03Z, mend 2.)
-    if (b.teamsRule && ownArm(g)) delete g.aim;
+    if (g.team === 'atg' || (b.teamsRule && ownArm(g))) delete g.aim;
     else if (s.plan) { const t = mainNow(b, P); if (t) g.aim = t.id; else delete g.aim; }
     if (g.order?.kind !== 'withdraw') gunsUp(b, side, g, foes);
   }
