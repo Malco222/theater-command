@@ -3,6 +3,7 @@ stays of today's file (face, hands, eyes, helmet and chin strap). fit.py, levels
 all start here, so none of them knows one army from another.
 """
 
+import json
 import pickle
 
 import numpy as np
@@ -95,6 +96,13 @@ BUDGET = {
     'chin': (None, 60, 0, 0),
     'helmet': (None, 280, 90, 54),
     'neckflap': (300, 70, 20, 8),
+    'fur_crown': (420, 130, 44, 16),
+    'fur_front': (560, 150, 44, 16),
+    'fur_sides': (900, 260, 60, 24),
+    'fur_down': (900, 260, 64, 26),
+    'fur_cloth': (420, 120, 30, 0),
+    'fur_ties': (170, 40, 0, 0),
+    'fur_cords': (96, 30, 0, 0),
 }
 SMALL = {'strap': (300, 80, 0, 0), 'ties': (300, 70, 0, 0), 'band': (72, 24, 0, 0), 'flap': (82, 26, 0, 0), 'cap': (96, 16, 0, 0)}
 # At the third size only these keep a picture of their own; the rest is one even patch of its mean tone.
@@ -112,6 +120,10 @@ ROUND = (
     'ricebag',
     'cap',
     'cap_turnup',
+    'fur_crown',
+    'fur_front',
+    'fur_sides',
+    'fur_down',
     'helmet',
     'face',
     'hands',
@@ -128,6 +140,11 @@ def budget(name):
             return b
     k = max((k for k in BUDGET if name.startswith(k)), key=len, default=None)
     return BUDGET[k] if k else (None, 24, 0, 0)
+
+
+def gaits(army):
+    """his own ways of walking and running (run_styles' work); in another dress he moves as he did"""
+    return json.load(open(f"gaits/soldier_{spec(army).get('gaits', army)}.gaits.json"))
 
 
 def round_piece(name):
@@ -186,6 +203,8 @@ class Outfit:
             for d in s.pieces:
                 d['paint'] = 'cotton' if d['kind'] == 'cloth' and d['paint'] in (0, 1) else d['paint']
         s.keep = s.kept(L)
+        if s.spec.get('gloves'):
+            s.put_on_gloves(s.spec['gloves'])
         if s.spec.get('helmet_from'):
             s.borrow_helmet(s.spec['helmet_from'])
         s.kits = s.kit_names()
@@ -213,6 +232,14 @@ class Outfit:
             o['chin'] = (head & (paint == STRAPS), 'leather', 'helmet')
             o['helmet'] = (head & (paint == HELMET), 'helmet', 'helmet')
         return {k: (np.nonzero(m)[0], kind, kit) for k, (m, kind, kit) in o.items() if m.any()}
+
+    def put_on_gloves(s, paint, thick=0.0018):
+        """knitted gloves: his own hands a little stouter, in the wool's colour"""
+        tr, _, kit = s.keep['hands']
+        i = np.unique(s.L['triangles'][tr])
+        s.L['points'][i] += s.L['facings'][i] * thick
+        s.L['paints'][i] = paint
+        s.keep['hands'] = (tr, 'wool', kit)
 
     def borrow_helmet(s, army):
         """an ally's or a bought helmet, set on this head"""

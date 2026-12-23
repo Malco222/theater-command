@@ -24,6 +24,10 @@ def cut(**k):
         cuff=0.056,
         patches=False,
         yoke=False,
+        quilt=0,  # metres from one row of stitches to the next, where he is padded
+        ease=1.0,  # how much of the cloth's own fullness is left to fall in folds
+        stiff=2e-6,  # how easily it bends: ten times less for padding
+        felt=False,  # boots pressed whole from felt
     )
     d.update(k)
     return d
@@ -51,6 +55,35 @@ ARMIES = {
             each=dict(spade=0.62, bottle=0.72, bag=0.8, bayonet=0.3),
             load=['roll', 'sack'],
             own_finishes={'plain': 0, 'summer dust': 0.12, 'mud': 0.25},
+        ),
+    ),
+    'SOV_winter': dict(
+        name='The Soviet rifleman in his padded winter suit (our own design)',
+        cut=cut(
+            hem=0.800,
+            leg='boots',
+            collar='stand',
+            straps=None,
+            front=(1.440, 1.366, 1.292, 1.218, 1.144, 0.965),
+            quilt=0.044,
+            ease=0.45,
+            stiff=2e-7,
+            felt=True,
+        ),
+        gun='mosin',
+        gaits='SOV',
+        own_hats=True,
+        gloves=13,
+        hats=[dict(kind='fur', badge='star')],
+        belt=dict(kind='leather', paint='straps', hw=0.0225, buckle='frame'),
+        gear=['pouches2', 'duffel', 'bag', 'bottle', 'spade', 'roll'],
+        paints={},
+        issue=dict(
+            cap=0.34,  # (here: his ear flaps let down)
+            one_of=[dict(share=0.55, kits=['duffel']), dict(share=0.13, kits=['roll']), dict(share=0.32, kits=[])],
+            each=dict(spade=0.6, bottle=0.6, bag=0.75, bayonet=0.35, star=0.85),
+            load=['duffel', 'roll'],
+            own_finishes={'red star': 0, 'red star, snow on top': 0, 'plain': 0},
         ),
     ),
     'GER': dict(

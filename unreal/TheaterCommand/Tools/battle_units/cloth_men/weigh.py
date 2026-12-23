@@ -1,12 +1,11 @@
 """Every size of an army's man bound to his bones, two a point: python3 weigh.py ARMY writes <army>_levels.pkl"""
 
-import json
 import pickle
 import sys
 
 from armies import ARMIES
 from faces import face
-from outfit import SKIN, Outfit
+from outfit import SKIN, Outfit, gaits
 from ride import ride
 from settle import DROP, bury, hang, over, sew_down, snug, tuck
 
@@ -14,7 +13,7 @@ from settle import DROP, bury, hang, over, sew_down, snug, tuck
 def main(army):
     low = army.lower()
     o = Outfit(army)
-    o.man.d['clips'].update(json.load(open(f'gaits/soldier_{army}.gaits.json'))['clips'])
+    o.man.d['clips'].update(gaits(army)['clips'])
     levels = {'A': pickle.load(open(low + '_fit.pkl', 'rb'))}
     for made in pickle.load(open(low + '_low.pkl', 'rb')).values():
         for e in made:

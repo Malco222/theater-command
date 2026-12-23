@@ -145,6 +145,118 @@ def tunic(p, man, cut=None):
     return h, c, np.full(len(p), 0.93), np.ones(len(p))
 
 
+def quilted(p, u, v, w, seed):
+    """padding stitched through in rows `w` metres apart: u across the rows, v along them. Between two rows the cotton
+    wadding stands up; at a row the cloth is drawn in, and small creases run off it to each side"""
+    k = u / w
+    d = (k - np.round(k)) * w
+    row = np.round(k)
+    a = np.abs(d) / (w / 2)
+    fat = 0.75 + 0.25 * noise(np.stack([row * 0.31, v, 0 * v], 1), 0.09, seed)  # (wadding lies in lumps)
+    puff = np.sqrt(np.clip(1 - (1 - a) ** 2.6, 0, 1))
+    h = 0.0075 * fat * puff
+    q = np.stack([row * 0.7 + np.sign(d) * 0.21, v + 0.25 * np.abs(d) * np.sign(noise(p, 0.05, seed + 1)), 0 * v], 1)
+    pull = np.abs(noise(q, 0.0105, seed + 2)) + 0.5 * np.abs(noise(q, 0.0055, seed + 3))
+    h -= 0.0017 * pull * np.exp(-(((np.abs(d) - 0.004) / 0.0105) ** 2))
+    h += stitch(d, v, w=0.0013, pitch=0.0085)
+    c = (0.86 + 0.16 * puff) * (1 - 0.26 * np.exp(-((d / 0.0030) ** 2))) + 0.05 * noise(q, 0.02, seed + 4)
+    return h, c
+
+
+def girth(x, y, cx, rx, ry):
+    """metres round an oval, from straight behind"""
+    t = np.linspace(-np.pi, np.pi, 721)
+    far = np.r_[0, np.cumsum(np.hypot(np.diff(rx * np.cos(t)), np.diff(ry * np.sin(t))))]
+    return np.interp(np.arctan2(y / ry, (x - cx) / rx), t, far)
+
+
+def padded_jacket(p, man, cut):
+    """a quilted jacket: rows of stitches down his body and along each sleeve, its front edge and buttons, hem and cuffs"""
+    H, w = man.head, cut['quilt']
+    x, y, z = p.T
+    ay = np.abs(y)
+    sh, el, wr = (H[man.names.index(k + '_l')] for k in ('upperarm', 'lowerarm', 'hand'))
+    m = np.stack([x, np.where(y * sh[1] > 0, y, -y), z], 1)
+    a = (wr - sh) / np.linalg.norm(wr - sh)
+    s = (m - sh) @ a
+    # each sleeve
+    th = np.arctan2(m[:, 0] - sh[0] - s * a[0], m[:, 2] - sh[2] - s * a[2])
+    h1, c1 = quilted(p, th * 8 * w / (2 * np.pi), s, w, 301)
+    # his body: a whole number of rows, one of them down the middle of his back
+    u = girth(x, y, 0.012, 0.118, 0.172)
+    all_round = girth(np.array([-1.0]), np.array([1e-9]), 0.012, 0.118, 0.172)[0]
+    h0, c0 = quilted(p, u, z, all_round / np.round(all_round / w), 311)
+    r = np.linalg.norm(m - sh - s[:, None] * a, axis=1)
+    edge = np.stack([s - 0.012, ay - 0.140, 0.108 - r])  # (over his shoulder, down before his arm, and round under it)
+    seam = -0.013 * np.log(np.exp(np.clip(-edge / 0.013, -40, 40)).sum(0))
+    on = z > 1.15
+    k = np.where(on, st(-0.0015, 0.0015, seam), ay > 0.28)
+    h, c = h0 * (1 - k) + h1 * k, c0 * (1 - k) + c1 * k
+    g = np.where(on, np.exp(-((seam / 0.0024) ** 2)), 0)
+    h, c = h - 0.0035 * g, c * (1 - 0.30 * g)
+    # the front: his left side laid over the right, stitched flat along its edge, buttons through it
+    f = (x > 0.02) & (z < cut['neck'] - 0.01) & (ay < 0.10)
+    d = y - 0.020
+    flat = np.where(f, st(0.030, 0.022, np.abs(y - 0.001)), 0)
+    h = h * (1 - 0.72 * flat)
+    h += np.where(f, 0.0034 * st(0.0010, -0.0010, d) * st(-0.075, -0.045, y) + stitch(d + 0.0065, z), 0)
+    c *= 1 - 0.34 * np.where(f, np.exp(-(((d - 0.0012) / 0.0018) ** 2)), 0)
+    # its hem and the ends of its sleeves are bound
+    e = z - cut['hem'] - 0.024
+    hem = st(0.0010, -0.0010, e)
+    h = h * (1 - 0.8 * hem) + 0.0022 * hem
+    c *= 1 - 0.25 * np.exp(-((e / 0.0020) ** 2))
+    cr = crumple(p, 0.045, 1)
+    h += 0.0010 * cr * (0.55 + 0.45 * noise(p, 0.13, 9))
+    c *= 1 + 0.08 * noise(p, 0.10, 11) + 0.05 * noise(p, 0.02, 12) + 0.04 * (cr - 0.3)
+    return h, c, np.full(len(p), 0.95), np.ones(len(p))
+
+
+def padded_trousers(p, man, cut):
+    """quilted down the leg, a plain patch sewn over each knee"""
+    H, w = man.head, cut['quilt']
+    x, y, z = p.T
+    hip, kn = H[man.names.index('thigh_r')], H[man.names.index('calf_r')]
+    f = np.clip((z - kn[2]) / (hip[2] - kn[2]), 0, 1)
+    v = x - (kn[0] * (1 - f) + hip[0] * f)
+    th = np.arctan2(np.abs(y) - (np.abs(kn[1]) * (1 - f) + np.abs(hip[1]) * f), v)
+    h, c = quilted(p, th * 11 * w / (2 * np.pi), z, w, 321 + (y > 0).mean())
+    d = th * 0.078
+    q = np.minimum(np.minimum(0.070 - np.abs(d), kn[2] + 0.120 - z), z - kn[2] + 0.125)
+    on = v > -0.01
+    k = np.where(on, st(-0.0010, 0.0014, q), 0)
+    h = h * (1 - 0.75 * k) + 0.0040 * k + np.where(on, stitch(q - 0.005, z + d), 0)
+    c = (c * (1 - k) + k) * (1 - 0.28 * np.where(on, np.exp(-(((q + 0.0008) / 0.0018) ** 2)), 0)) * (1 - 0.06 * k)
+    cr = crumple(p, 0.045, 31)
+    h += 0.0011 * cr * (0.55 + 0.45 * noise(p, 0.14, 39))
+    c *= 1 + 0.08 * noise(p, 0.1, 41) + 0.05 * noise(p, 0.02, 42) + 0.04 * (cr - 0.3)
+    return h, c, np.full(len(p), 0.95), np.ones(len(p))
+
+
+def felt_boots(p, man):
+    """pressed whole from felt: no seam, a few soft folds where the shaft meets the foot, wet and dark at the bottom"""
+    z = p[:, 2]
+    x = p[:, 0] - man.head[man.names.index('foot_r')][0]
+    fluff = fbm(p, 0.0045, 3, 331)
+    bend = st(0.06, 0.12, z) * st(0.26, 0.16, z)
+    fold = np.clip(1 - np.abs(noise(p * [0.5, 0.5, 1.6], 0.045, 333)) * 2.4, 0, 1) ** 2
+    h = 0.0004 * fluff + 0.0030 * noise(p, 0.045, 334) - 0.0045 * fold * bend + 0.0008 * crumple(p, 0.05, 335)
+    c = 1 + 0.10 * fbm(p, 0.03, 3, 336) + 0.09 * fluff - 0.22 * fold * bend
+    wet = st(0.115, 0.045, z + 0.025 * noise(p, 0.04, 337) - 0.02 * st(0.05, 0.12, x))
+    top = st(0.004, 0.0, np.abs(z - 0.437) - 0.004)
+    return h - 0.0012 * top, c * (1 - 0.38 * wet), 0.97 - 0.25 * wet, np.full(len(p), 0.10)
+
+
+def fur(p, man, n):
+    """short matted pile: strands lying down and a little across, clumped by wet"""
+    q = p + 0.010 * np.stack([noise(p, 0.022, 341), noise(p, 0.022, 342), 0 * p[:, 2]], 1)
+    a = noise(q * [1, 1, 0.20], 0.0017, 343) + 0.7 * noise(q * [1, 1, 0.24], 0.0032, 344)
+    b = fbm(q * [1, 1, 0.55], 0.013, 3, 345)
+    h = 0.0011 * a + 0.0030 * b
+    c = 1 + 0.20 * a + 0.26 * b
+    return h, np.clip(c, 0.35, 1.7), np.full(len(p), 0.97), np.zeros(len(p))
+
+
 def jacket(p, z, y, x, ay, h, c, cut):
     """the rest of a tunic, jacket or blouse as its army cuts it: front edge, hem, back"""
     f = (x > 0.02) & (z < cut['neck'] - 0.02)
@@ -471,6 +583,14 @@ def face(p, man, n):
 
 
 def detail(kind, name, p, n, man, cut=None):
+    if cut is not None and cut['quilt']:
+        if name in ('tunic', 'trousers'):
+            return (padded_jacket if name == 'tunic' else padded_trousers)(p, man, cut)
+        if name == 'collar':  # rows of stitches round it
+            h, c = quilted(p, p[:, 2] + 0.17 * p[:, 0], np.arctan2(p[:, 1], p[:, 0]) * 0.07, 0.020, 351)
+            return h * 0.5, c, np.full(len(p), 0.95), np.ones(len(p))
+    if name == 'boots' and cut is not None and cut['felt']:
+        return felt_boots(p, man)
     if name in ('tunic', 'trousers', 'boots'):
         return globals()[name](p, man, cut)
     if name == 'gaiters':
@@ -489,6 +609,7 @@ def detail(kind, name, p, n, man, cut=None):
         canvas=canvas,
         wool=wool,
         felt=wool,
+        fur=fur,
         wood=wood,
         steel=steel,
         leather=leather,
@@ -513,7 +634,7 @@ def wear(kind, name, p, n, ao, cav):
     b = b * (0.55 if kind == 'kirza' else 1.0)
     f = np.zeros(len(p))
     mu = np.zeros(len(p))
-    if kind in ('cloth', 'board', 'canvas', 'felt', 'wool'):
+    if kind in ('cloth', 'board', 'canvas', 'felt', 'wool', 'fur'):
         f = np.clip(0.40 + 0.55 * up * st(1.15, 1.45, z) + 0.22 * a + 0.9 * (cav - 0.82), 0, 1)
     if kind in ('kirza', 'leather'):
         f = np.clip(0.10 + 0.5 * st(0.80, 0.97, cav) * (0.6 + b), 0, 1) * 0.6

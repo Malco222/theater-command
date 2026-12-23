@@ -12,7 +12,7 @@ from PIL import Image
 from export_paints import NEW, new_paints
 from faces import face
 from man import NAMES, PROJECT, paints
-from outfit import EYES, SKIN, Outfit
+from outfit import EYES, SKIN, Outfit, gaits
 
 ABOUT = (
     "Made by Tools/battle_units/cloth_men (22 December 2026) from soldier_{a}.json: cloth dropped on his body, sewn boots, belt and kit, "
@@ -21,7 +21,7 @@ ABOUT = (
     "always worn); kind: 1 cloth and canvas (his own shade), 2 skin (his face's tone). Pictures beside it: T_Cloth_{a}_<level>_N (relief x, y; "
     "weave; open sky) and _M (tone; bleach; dirt; roughness). clips: more gaits, laid on his file's own."
 )
-KINDS = dict(cloth=1, board=1, wool=1, canvas=1, skin=2, face=2)
+KINDS = dict(cloth=1, board=1, wool=1, fur=1, canvas=1, skin=2, face=2)
 PLACES = dict(at=4, facing=3, uv=5, part=0, part2=0, w2=3, paint=0, kit=0, kind=0, triangles=0, tint=3, mul=3)
 BASE = ['at', 'facing', 'uv', 'part', 'part2', 'w2', 'paint', 'kit', 'kind', 'triangles']
 ALWAYS = 255
@@ -123,7 +123,7 @@ class Export:
     def write(s, folder):
         a, low = s.army, s.army.lower()
         made = pickle.load(open(low + '_levels.pkl', 'rb'))
-        gaits = json.load(open(f'gaits/soldier_{a}.gaits.json'))
+        moves = gaits(a)
         barrel = next(e for e in made['A'] if e['name'] == 'barrel')['p2']
         k = s.o.spec
         d = dict(
@@ -136,9 +136,9 @@ class Export:
             issue=dict(own_helmet='helmet', bare='cap', **k['issue']),
             new_paints={str(i): dict(name=n, rgb=c) for i, (n, c) in new_paints(a).items()},
             levels={lv: s.level(lv, made[lv]) for lv in 'ABCD'},
-            clips=gaits['clips'],
-            pace=gaits['pace_add'],
-            about_gaits=gaits['about_gaits'],
+            clips=moves['clips'],
+            pace=moves['pace_add'],
+            about_gaits=moves['about_gaits'],
         )
         os.makedirs(folder, exist_ok=True)
         with open(f'{folder}/soldier_{a}.json', 'w') as f:

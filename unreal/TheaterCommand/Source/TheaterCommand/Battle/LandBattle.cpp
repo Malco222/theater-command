@@ -3789,6 +3789,9 @@ void ALandBattle::MakeMen()
 		}
 	}
 	const bool bClothMen = ClothNear && ClothFar;
+	// (his winter dress in cloth, soldier_SOV_winter: a switch of its own, -TheaterLandWinterCloth, the row "wintercloth";
+	// without it he fights from November to March as his usual winter file draws him, and every other man stays dressed)
+	const bool bWinterCloth = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandWinterCloth"));
 	LandMen::Crowd::WearMix FieldMix;
 	if (bWornMen || bClothMen)
 	{
@@ -3926,7 +3929,7 @@ void ALandBattle::MakeMen()
 		const FString Name = TEXT("soldier_") + Army + TEXT(".json");
 		FString Text;
 		// (an army dressed in cloth is dressed on its usual file's body, so its detailed one is left alone)
-		const bool bDress = bClothMen && FPaths::FileExists(ClothFolder / Name);
+		const bool bDress = bClothMen && (bWinterCloth || !Army.EndsWith(TEXT("_winter"))) && FPaths::FileExists(ClothFolder / Name);
 		if (bDetailMen && !bDress && FFileHelper::LoadFileToString(Text, *(Folder / TEXT("Detail") / Name)))
 		{
 			auto Detail = std::make_shared<LandMen::Soldier>();

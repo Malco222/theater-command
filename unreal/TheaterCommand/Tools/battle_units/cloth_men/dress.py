@@ -6,7 +6,7 @@ import sys
 import numpy as np
 import trimesh
 from armies import BELT, spec
-from extras import sidecap, star
+from extras import duffel, sidecap, star
 from garment import Tailor, loops, smooth_on, st
 from parts import On, dome, grid_tris, slab, tube
 from sim import shell_of
@@ -18,9 +18,14 @@ LR = ((-1, 'l'), (1, 'r'))
 
 
 # ---------------------------------------------------------------- the uniform itself
-def garments(b, o):
+def garments(b, o, felt=False):
     """each garment with its open edges turned in"""
-    kinds = dict(tunic=(0, 'cloth'), trousers=(1, 'cloth'), boots=(2, 'kirza'), gaiters=(3, 'canvas'))
+    kinds = dict(
+        tunic=(0, 'cloth'),
+        trousers=(1, 'cloth'),
+        boots=('felt', 'wool') if felt else (2, 'kirza'),
+        gaiters=(3, 'canvas'),
+    )
     for k, (paint, kind) in kinds.items():
         if k not in o:
             continue
@@ -105,6 +110,23 @@ def collar(b, cut):
             b.put('tab_' + nm, q, 'tabs', collar_weights(b, q[0], 0.40), 'board')
 
 
+def collar_stand(b, cut):
+    """a padded collar that stands up round his neck, hooked in front"""
+    n, tall, thick = 64, 0.040, 0.0042
+    ang, base = neck_base(cut, np.arange(n) / n * 2 * np.pi)
+    top = base + ang * -0.004 + UP * tall
+    # up its outside and down its inside: (how high, how far out)
+    P = [base - UP * 0.012 + ang * 0.001]
+    for f, off in ((0.02, 0.7), (0.25, 1.0), (0.5, 1.05), (0.75, 1.0), (0.94, 0.6), (1, 0), (0.94, -0.6), (0.6, -0.9), (0.1, -0.9)):
+        P.append(base + (top - base) * f + ang * thick * off)
+    m = len(P)
+    p, t = np.stack(P, 1).reshape(-1, 3), grid_tris(n, m, close_u=True)
+    outer = t[np.isin(t[:, 0] % m, (2, 3))]
+    if (tri_n(p, outer) * np.repeat(ang, m, 0)[outer[:, 0]]).sum() < 0:
+        t = t[:, ::-1]
+    b.put('collar', (p, t), 0, collar_weights(b, p), 'cloth')
+
+
 def shoulder_straps(b, cut):
     """a strap of his own cloth on each shoulder (or a stiff board with piping), buttoned at the collar"""
     board = cut['straps'] == 'board'
@@ -150,7 +172,7 @@ def buttons(b, cut):
     for i, z in enumerate(cut['front']):
         q, n = b.on.hit([[0.4, 0.0, z]], [-1, 0, 0])
         if np.isfinite(q[0, 0]):
-            c = dome(q[0] + n[0] * 0.0005, n[0], 0.0085, 0.004)
+            c = dome(q[0] + n[0] * (0.0040 if cut['quilt'] else 0.0005), n[0], 0.0085, 0.004)
             b.put(f'btn{i}', c, 9, b.near(c[0]), 'steel', rides=True)
 
 
@@ -218,8 +240,9 @@ def pockets(b, cut):
         b.put('map_flap', pt, 1, np.tile(W, (len(pt[0]), 1)), 'cloth', c0=own)
 
 
-def soles(b, boots):
-    """a sole and heel under each boot, cut round its own foot"""
+def soles(b, boots, felt=False):
+    """a sole and heel under each boot, cut round its own foot; a thin flat one under felt"""
+    heel, wide, top = (0.003, 0.0015, 0.021) if felt else (0.012, 0.004, 0.032)
     for sg, nm in LR:
         foot, ball = b.H['foot_' + nm], b.H['ball_' + nm]
         f = boots[(boots[:, 1] * sg > 0) & (boots[:, 2] < 0.055)][:, :2]
@@ -231,16 +254,16 @@ def soles(b, boots):
         hi, lo = (smoothed(np.array([g(v[np.abs(u - x) < 0.012]) for x in us])[:, None], 3)[:, 0] for g in (np.max, np.min))
         mid = (hi + lo) / 2
         hi[[0, -1]], lo[[0, -1]] = mid[[0, -1]] + 0.012, mid[[0, -1]] - 0.012
-        ring = np.vstack([np.stack([us, hi + 0.004], 1), np.stack([us, lo - 0.004], 1)[::-1]])
-        ring[[0, -1], 0] -= 0.004
-        ring[[19, 20], 0] += 0.004
+        ring = np.vstack([np.stack([us, hi + wide], 1), np.stack([us, lo - wide], 1)[::-1]])
+        ring[[0, -1], 0] -= wide
+        ring[[19, 20], 0] += wide
         R = c + ring[:, :1] * ax + ring[:, 1:] * sd
         n = len(R)
         p = np.vstack(
             [
-                np.c_[R, np.full(n, 0.032)],
-                np.c_[R + (c - R) * 0.02, np.full(n, 0.024)],
-                np.c_[R, np.where(ring[:, 0] < -0.045, 0.0, 0.012)],
+                np.c_[R, np.full(n, top)],
+                np.c_[R + (c - R) * 0.02, np.full(n, top * 0.75)],
+                np.c_[R, np.where(ring[:, 0] < -0.045, 0.0, heel)],
             ]
         )
         i = np.arange(n)
@@ -262,8 +285,8 @@ def soles(b, boots):
         )
 
 
-def cuffs(b, o):
-    """a band sewn round each sleeve's end"""
+def cuffs(b, o, wrist=0.58):
+    """a band sewn round each sleeve's end; wrist: how far in its lining goes, a share of the cuff"""
     p, t, r, _, W = o['tunic']
     for sg, nm in LR:
         a, c = b.H['lowerarm_' + nm], b.H['hand_' + nm]
@@ -288,7 +311,7 @@ def cuffs(b, o):
             rows.append(o0 + x * at + ((R + extra) * np.cos(an))[:, None] * e1 + ((R + extra) * np.sin(an))[:, None] * e2)
         first, last = rows[0], rows[-1]
         mid = lambda z, k: o0 + x * (np.mean((z - o0) @ x)) + (z - o0 - x * ((z - o0) @ x)[:, None]) * k
-        P = np.stack([mid(first, 0.58) - x * 0.004, mid(first, 0.93) - x * 0.001] + rows + [mid(last, 0.93) - x * 0.001], 1)
+        P = np.stack([mid(first, wrist) - x * 0.004, mid(first, 0.93) - x * 0.001] + rows + [mid(last, 0.93) - x * 0.001], 1)
         m = P.shape[1]
         P = P.reshape(-1, 3)
         F = grid_tris(n, m, close_u=True)
@@ -820,6 +843,13 @@ def gear_ricebag(b, k):
     soft_roll(b, 'ricebag', 'ricebag', 'rice', 'canvas', 0.034, seed=21, ties=4)
 
 
+def gear_duffel(b, k):
+    """the soldier's sack drawn together at the neck, on his back"""
+    out = duffel(b.T, b.on, b.near, noise3)
+    for name, d in out.items():
+        b.put(name, (d['p'], d['t']), d['paint'], d['W'], d['kind'], 'duffel', rides=name.startswith('duffel_strap'))
+
+
 def gear_bandolier(b, k):
     """cartridges in a cloth bandolier across his chest"""
     q, m = b.sash(1, top=(0.100, 1.475), hip=(0.160, 1.06))
@@ -1096,10 +1126,112 @@ def hat_dome(b, h):
     head(b, 'tapes', joined(*S), 4, 'canvas', 'helmet')
 
 
+# ---- the fur cap: a round cloth crown, a turned-up flap of pile over his brow, and one round his ears and neck that he
+# wears tied up on top or let down
+BROW = 62  # degrees each side of straight ahead that the front flap goes round
+
+
+def cap_edge(c, a):
+    """(a cap's edge at angles from straight ahead: over his brow, his ears and low on his nape; which way is out there)"""
+    ca, sa = np.cos(a), np.sin(a)
+    rx = np.where(ca > 0, c['front'] - c['cx'], c['cx'] - c['back']) + 0.004
+    z = np.interp(np.abs(np.degrees(a)), [0, 45, 75, 100, 140, 180], [1.690, 1.686, 1.670, 1.660, 1.640, 1.634])
+    d = unit(np.stack([ca / rx, sa / (c['side'] + 0.004), 0 * a], 1))
+    return np.stack([c['cx'] + rx * ca, (c['side'] + 0.004) * sa, z], 1), d
+
+
+def pile(c, a, lift, drop, thick, seed, lean=0.0, flare=0.0):
+    """a thick strip of pile round his head at angles a: from `lift` over the cap's edge up by `drop` (down, if less than
+    nothing), its edges and ends round; lean, flare: how far its far edge comes out"""
+    e, d = cap_edge(c, a)
+    # once round its section: (along the strip, off the cap), both 0 to 1
+    ring = [(0.05, 0.02), (0.0, 0.45), (0.05, 0.85), (0.25, 1.0), (0.5, 1.04), (0.75, 1.0), (0.93, 0.85), (1.0, 0.5), (0.94, 0.08), (0.5, 0.0)]
+    n, m = len(a), len(ring)
+    end = np.clip(np.minimum(np.arange(n), np.arange(n)[::-1]) / 2.0, 0, 1)
+    end = 0.25 + 0.75 * np.sqrt(1 - (1 - end) ** 2)
+    P = []
+    for v, u in ring:
+        off = 0.002 + thick * (0.5 + (u - 0.5) * end) + lean * v + flare * v**2
+        P.append(e + d * off[:, None] + UP * (lift + drop * (0.5 + (v - 0.5) * (0.55 + 0.45 * end)))[:, None])
+    p = np.stack(P, 1).reshape(-1, 3)
+    t = grid_tris(n, m, close_v=True)
+    t = np.vstack([t] + [[(k, k + j, k + j + 1) if k == 0 else (k, k + j + 1, k + j) for j in range(1, m - 1)] for k in (0, (n - 1) * m)])
+    f = t[np.isin(t[:, 0] % m, (3, 4)) & (t[:, 0] < (n - 1) * m)]
+    out = np.repeat(d, m, 0)
+    side = (tri_n(p, f) * out[f[:, 0]]).sum() > 0
+    q = unit(p - np.repeat(p.reshape(n, m, 3).mean(1), m, 0))
+    p = p + q * (noise3(p, 0.011, seed) * 0.0022 + noise3(p, 0.030, seed + 1) * 0.0025)[:, None]
+    tm = trimesh.Trimesh(p, t if side else t[:, ::-1], process=False)
+    trimesh.repair.fix_winding(tm)
+    t = np.asarray(tm.faces)
+    return p, t if (tri_n(p, t) * q[t].mean(1)).sum() > 0 else t[:, ::-1]
+
+
+def cord(path, r=0.0022):
+    path = np.asarray(path, float)
+    return tube(path, np.full(len(path), r), 6, [0.3, 0.2, 1.0])
+
+
+def hat_fur(b, h):
+    """a round cloth cap faced with pile: ear flaps tied up over its crown (kit helmet) or let down (kit cap)"""
+    c, n = b.crown, 44
+    a = np.arange(n) / n * 2 * np.pi
+    e, d = cap_edge(c, np.angle(np.exp(1j * a)))
+    mid = np.array([c['cx'], 0, 0])
+    r = (e - mid) * [1, 1, 0]
+    rings = [e - UP * 0.004 - d * 0.004, e]
+    rings += [mid + r * k + UP * z for k, z in ((1.01, 1.715), (1.0, 1.742), (0.955, 1.766), (0.84, 1.785), (0.62, 1.797), (0.32, 1.803))]
+    P, m = np.vstack(rings + [[mid + UP * 1.804]]), len(rings)
+    t = np.vstack([grid_tris(m, n, close_v=True), [((m - 1) * n + j, (m - 1) * n + (j + 1) % n, m * n) for j in range(n)]])
+    P[2 * n :] += (unit(P[2 * n :] - [c['cx'], 0, 1.70]) * noise3(P[2 * n :], 0.034, 8)[:, None]) * 0.0035
+    tm = trimesh.Trimesh(P, t, process=False)
+    trimesh.repair.fix_winding(tm)
+    head(b, 'fur_crown', (P, facing_out(P, np.asarray(tm.faces))), 0, 'cloth', None)
+    w = np.radians(BROW)
+    front = pile(c, np.linspace(-w, w, 34), 0.0, 0.074, 0.017, 31, lean=0.002)
+    head(b, 'fur_front', front, 'fur', 'fur', None)
+    q, f = b.out['fur_front']['p'], np.array([1, 0, 0.08])
+    at = q[(np.abs(q[:, 1]) < 0.012) & (np.abs(q[:, 2] - 1.728) < 0.012)][:, 0].max()
+    if h.get('badge'):
+        head(b, 'cap_star', star(np.array([at - 0.001, 0, 1.728]), 0.0165, 0.0035), 'star', 'steel', 'star')
+    # tied up: higher over his ears, where the two flaps meet on the crown
+    g = np.linspace(w + 0.02, 2 * np.pi - w - 0.02, 62)
+    deg = np.abs(np.degrees(np.angle(np.exp(1j * g))))
+    high = np.interp(deg, [60, 72, 90, 112, 135, 180], [0.074, 0.098, 0.112, 0.108, 0.088, 0.080])
+    head(b, 'fur_sides', pile(c, g, 0.0, high, 0.018, 41, lean=-0.004), 'fur', 'fur', 'helmet')
+    y = np.linspace(-0.066, 0.066, 11)
+    bow = [cord(np.stack([0 * y + c['cx'] + 0.004, y, 1.778 + 0.031 * np.cos(y / 0.066 * 1.35)], 1))]
+    for sg in (-1, 1):
+        s = np.linspace(0, 1, 7)
+        bow.append(cord(np.stack([c['cx'] + 0.004 + 0.020 * s, sg * 0.030 * np.sin(s * 2.2), 1.812 - 0.010 * s], 1)))
+    head(b, 'fur_ties', joined(*bow), 0, 'cloth', 'helmet')
+    # let down: over his ears to the jaw, shorter on his neck
+    low = np.interp(deg, [60, 70, 82, 100, 125, 180], [0.052, 0.112, 0.140, 0.140, 0.098, 0.092])
+    out = np.interp(deg, [60, 90, 130, 180], [-0.004, -0.006, 0.004, 0.022])
+    P, t = pile(c, g, 0.008, -low, 0.013, 51, flare=out)
+    head(b, 'fur_down', (P, t), 'fur', 'fur', 'cap')
+    # its cloth outside, sewn on along the crown, the pile showing round the edge
+    e, d = cap_edge(c, np.angle(np.exp(1j * g)))
+    v = np.array([-0.26, -0.18, -0.08, 0.05, 0.25, 0.45, 0.68, 0.90])
+    off = np.interp(v, [-0.26, -0.18, -0.08, 0.05, 0.25], [0.0005, 0.0030, 0.0105, 0.0155, 0.0165])
+    k = slice(1, -1)
+    near = np.interp(np.minimum(np.arange(len(g)), np.arange(len(g))[::-1]), [1, 5], [0.62, 1])  # (closer at its two ends)
+    at = np.stack([e + d * (o * near + out * max(x, 0) ** 2)[:, None] + UP * (0.008 - low * x)[:, None] for x, o in zip(v, off)], 1)[k]
+    head(b, 'fur_cloth', lid(at, np.repeat(d[k][:, None], len(v), 1), 0.0015), 0, 'cloth', 'cap')
+    S = []
+    for sg in (-1, 1):
+        q = b.out['fur_down']['p']
+        q = q[(q[:, 1] * sg > 0.05) & (q[:, 0] > c['cx'] - 0.02)]
+        q = q[q[:, 2].argmin()]
+        s = np.linspace(0, 1, 7)
+        S.append(cord(q + np.stack([0.006 * np.sin(s * 3), sg * 0.004 * s, 0.004 - 0.075 * s], 1)))
+    head(b, 'fur_cords', joined(*S), 0, 'cloth', 'cap')
+
+
 def hats(b, k):
     b.crown = head_size(b)
     for h in k['hats']:
-        dict(sidecap=hat_sidecap, cap=hat_cap, dome=hat_dome)[h['kind']](b, h)
+        dict(sidecap=hat_sidecap, cap=hat_cap, dome=hat_dome, fur=hat_fur)[h['kind']](b, h)
 
 
 def dress(army, T, o):
@@ -1107,15 +1239,15 @@ def dress(army, T, o):
     cut = k['cut']
     cuffs_calm(None, o, T)
     b = Bench(T, o['tunic'], o['trousers'])
-    garments(b, o)
-    collar(b, cut)
-    cuffs(b, o)
+    garments(b, o, cut['felt'])
+    collar_stand(b, cut) if cut['collar'] == 'stand' else collar(b, cut)
+    cuffs(b, o, 0.25 if cut['quilt'] else 0.58)
     if cut['straps']:
         shoulder_straps(b, cut)
     buttons(b, cut)
     pockets(b, cut)
     b.wear([k for k in b.out if k.startswith(('pocket', 'flap'))])
-    soles(b, o['boots'][2])
+    soles(b, o['boots'][2], cut['felt'])
     belt(b, k['belt'])
     for g in k['gear']:
         GEAR[g](b, {**k['belt'], **k.get('gear_of', {})})

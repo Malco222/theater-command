@@ -25,6 +25,10 @@ A man's hair is made in two halves that the game multiplies: the picture (`cloth
 half of his skin's brightness, and his face's tint (`faces.py`) turns it into his own colour. Judge it from behind and in
 the shade with the battle camera's contrast on: without that, hair that will come out black looks right.
 
+The Soviet winter dress is a man of its own, `SOV_winter`: the quilted jacket and trousers (`quilt` in `armies.py` is how far
+apart its seams run), felt boots, wool gloves and the fur cap with its ear flaps tied up or, for a third of the men, let
+down. He has his own row, `wintercloth` (`-TheaterLandWinterCloth`), and moves as the summer man does.
+
 The Soviet man was made first and has his own first two steps, `sov.py` and `dress_sov.py`. `weave.py` makes the threads
 that all of them share (`T_Cloth_Weave.png`), once. `man.py` reads a soldier file, `scene.py`, `look2.py`, `squad.py`,
 `draw.py`, `filed.py` and `render.cjs` draw one.
