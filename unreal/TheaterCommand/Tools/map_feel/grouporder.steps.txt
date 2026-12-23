@@ -46,9 +46,14 @@ also-select-unit	XXV Corps
 # standing where their month's march ended, the hand put down, Stettin's card open, and the notice "2 armies are on
 # the march to Stettin: about a month more, going on as each month opens. Any other order ends the march."
 order-province	Stettin
-# 014: the month ended. Must show October 1939 with both corps at Stettin (or one march nearer), and nothing asked
+# 014-015: the month ended. A run of steps is asked as he is (only a run that takes
+# its pictures by itself is not): with armies still waiting, the first press ends nothing and says so on END THE MONTH,
+# which 014 must show, still in September 1939: "9 ARMIES WAIT" and under it "without orders. ENTER again ends the
+# month, TAB shows them." The second press ends the month: 015 must show October 1939 with both corps at Stettin (or one
+# march nearer), and nothing asked of the two on the march
 end-month
-# 015: the Guide's typed page. Must show, at the end of MOVING AND ATTACKING: "To send several armies with one order,
+end-month
+# 016: the Guide's typed page. Must show, at the end of MOVING AND ATTACKING: "To send several armies with one order,
 # pick one up, hold Shift and click the others: each wears the ring. A right-click on ground of yours or a friend's
 # then marches them all there, this month or over the months. An attack is still ordered army by army, with its odds
 # in front of you."
