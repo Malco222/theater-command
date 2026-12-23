@@ -847,6 +847,8 @@ export class LiveBattle {
     if (opts.runs === true) sim.runs = true;
     if (opts.longshot === true) sim.long = true;
     if (opts.sight === true) sim.sight = true;
+    // (machine-gun teams go into the line where they see, before the field is told: LAND.teamLine)
+    sim.siteTeams();
     if (opts.soundranging === true && opts.hide !== false) sim.ranging = true;
     if (opts.trucks === true) sim.trucks = true;
     if (opts.patrol !== false && opts.hide !== false) sim.patrol = true;

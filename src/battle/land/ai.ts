@@ -302,10 +302,23 @@ const underTanks = (b: LandBattle, u: LandUnit, t: LandUnit, foes: LandUnit[]): 
 function teamUp(b: LandBattle, side: Side, u: LandUnit, foes: LandUnit[]): void {
   if (!b.sight || (u.team !== 'mg' && u.team !== 'atg') || u.order || u.hid || (u.waits && !u.waits.free)) return;
   if (foes.some((f) => !f.hid && b.gap(u, f) <= reachOf(u) && b.canSee(u, f))) return;
-  const up = b.units.filter((f) => f.side === side && ok(f) && isFoot(f) && !f.team && f.engaged !== undefined)
+  // (Support teams in battle, sim.teamsRule: only behind foot of its own part of the front, and one team to a block.
+  // Without it every team on the field went to the one block first in a fight.)
+  const free = (f: LandUnit): boolean => !(b.teamsRule && ownArm(u)) || (Math.abs(f.x - u.x) <= LAND.teamLine.across
+    && !b.units.some((o) => o !== u && o.side === side && o.team === 'mg' && ok(o) && Math.abs((o.order?.x ?? o.x) - f.x) < f.w / 2 && Math.abs((o.order?.y ?? o.y) - f.y) < f.d + 100));
+  const up = b.units.filter((f) => f.side === side && ok(f) && isFoot(f) && !f.team && f.engaged !== undefined && free(f))
     .reduce<LandUnit | null>((m, f) => (!m || dist(f.x, f.y, u.x, u.y) < dist(m.x, m.y, u.x, u.y) ? f : m), null);
   if (!up) return;
   const dir = side === 'att' ? 1 : -1, y = up.y - dir * ((up.d + u.d) / 2 + 30);
+  // (Among houses and trees it sees nobody past its own foot: then beside them, on the flank it sees the enemy from.)
+  if (b.teamsRule && ownArm(u)) {
+    const near = foes.filter((f) => !f.hid && b.gap(up, f) <= reachOf(u)), sees = (x: number, to: number): boolean => near.some((f) => b.wouldSee(u, x, to, f));
+    if (near.length && !sees(up.x, y)) {
+      const off = (up.w + u.w) / 2 + LAND.placeClear, side1 = u.x < up.x ? -1 : 1;
+      const x = [up.x + side1 * off, up.x - side1 * off].find((q) => b.roomAt(u, q, up.y) && sees(q, up.y));
+      if (x !== undefined) { b.command({ do: 'move', units: [u.id], x, y: up.y, face: dir > 0 ? 0 : Math.PI }, side); return; }
+    }
+  }
   if (dir * (y - u.y) > 40) b.command({ do: 'move', units: [u.id], x: up.x, y, face: dir > 0 ? 0 : Math.PI }, side);
 }
 

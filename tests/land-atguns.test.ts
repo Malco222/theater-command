@@ -7,7 +7,8 @@
 import { describe, expect, it } from 'vitest';
 import { LAND, LandBattle, PRACTICE_GROUNDS, practiceTicket, reachOf, withAtGuns } from '../src/battle/land';
 import { ARMOUR, atGunOf } from '../src/battle/land/armour';
-import { LiveBattle } from '../src/battle/land/live';
+import { LiveBattle, liveTicket } from '../src/battle/land/live';
+import { ownTeams } from '../src/battle/land/own-teams';
 import type { FieldTicket, ForceTicket, Side } from '../src/battle/core/types';
 import type { LandPlace } from '../src/battle/land';
 
@@ -166,4 +167,28 @@ describe('anti-tank guns: in the fight', () => {
     expect(last).toBeGreaterThanOrEqual(2);
     expect(silent).toBeGreaterThanOrEqual(1);
   }, 240_000);
+});
+
+describe('anti-tank guns beside the machine gun and mortar teams', () => {
+  it('stand on one field with them, each carved from the same corps, and a side still counts what it counted', () => {
+    const t0 = ticket(), t1 = ownTeams(t0).ticket, t2 = withAtGuns(t1);
+    for (const s of SIDES) {
+      expect(sum(t2, s, 'share')).toBeCloseTo(sum(t0, s, 'share'), 9);
+      expect(Math.abs(sum(t2, s, 'men') - sum(t0, s, 'men'))).toBeLessThanOrEqual(t2[s].forces.length);
+      for (const kind of ['mg', 'mor', 'atg']) expect(t2[s].forces.some((f) => f.kind === kind), `${s} ${kind}`).toBe(true);
+    }
+    // (the switches as the 3D game sets them: the teams work only with the two rules before them)
+    const live = liveTicket(t1, { me: null, ...OPTS, stand: true, facing: true, teams: true, teamwork: true });
+    const arms = (s: Side): string[] => [...new Set(live.sim.units.filter((u) => u.side === s && u.team).map((u) => u.team as string))].sort();
+    expect(arms('att')).toEqual(['atg', 'mg', 'mor']);
+    expect(arms('def')).toEqual(['atg', 'mg', 'mor']);
+    const fired = new Set<string>();
+    while (!live.sim.over && live.sim.t < 900) {
+      live.sim.step();
+      for (const u of live.sim.units) if (u.team) for (const m of live.drill!.squad(u.id)?.men ?? []) if (m.pose === 'fire') fired.add(`${u.side} ${u.team}`);
+    }
+    expect(live.sim.over).toBeTruthy();
+    // Every kind is seen at work before the day is out, on the side the attack comes to at least.
+    for (const k of ['def mg', 'def mor', 'def atg']) expect(fired, k).toContain(k);
+  });
 });

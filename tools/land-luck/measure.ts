@@ -17,13 +17,15 @@
 // An arm is comma-separated words: luck | noluck (the switch), sight | nosight (line of sight), pierce | nopierce (only
 // anti-tank weapons take a tank), bearers | nobearers (the stretcher bearers), runs | noruns (planes hit what they fly
 // over), long | nolong (tanks duel at long range), staff | nostaff (with pierce, the staffs know what stops a tank),
-// atguns | noatguns (anti-tank batteries of their own); all
+// atguns | noatguns (anti-tank batteries of their own), stand, facing, teams (a stand is kept, units face the fire that
+// hurts most, every infantry force with its own machine guns and mortars: each with the ones before it); all
 // but the first two are as ROWS below has them where not said. Every run is resumable.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { latLonOf } from '../../src/battle/air/sky';
 import { liveTicket, ticketSky } from '../../src/battle/land/live';
 import { staffOnly } from '../../src/battle/land/offered';
+import { ownTeams } from '../../src/battle/land/own-teams';
 import { landTicket } from '../../src/battle/land/ticket';
 import { createGame, ensureSupply, hostileUnits, limitAttackers, atWar } from '../../src/campaign/game';
 import { loadGame } from '../../src/campaign/save';
@@ -177,7 +179,7 @@ export const BANDS: [number, number][] = [[0.44, 0.8], [0.8, 1.2], [1.2, 1.7], [
 const bandOf = (o: number): number => BANDS.findIndex(([a, b]) => o >= a && o < b);
 
 interface Fighter { kind: string }
-interface Arm { luck: boolean; sight: boolean; pierce?: boolean; bearers?: boolean; runs?: boolean; long?: boolean; staff?: boolean; atguns?: boolean }
+interface Arm { luck: boolean; sight: boolean; pierce?: boolean; bearers?: boolean; runs?: boolean; long?: boolean; staff?: boolean; atguns?: boolean; stand?: boolean; facing?: boolean; teams?: boolean }
 function armOf(words: string): Arm {
   const a: Arm = { luck: false, sight: false };
   for (const w of words.split(',')) {
@@ -189,6 +191,10 @@ function armOf(words: string): Arm {
     else if (w === 'long' || w === 'nolong') a.long = w === 'long';
     else if (w === 'staff' || w === 'nostaff') a.staff = w === 'staff';
     else if (w === 'atguns' || w === 'noatguns') a.atguns = w === 'atguns';
+    // (each works only with the ones before it, as in his game: land-bridge.ts landStartTicket)
+    else if (w === 'stand') a.stand = true;
+    else if (w === 'facing') a.stand = a.facing = true;
+    else if (w === 'teams') a.stand = a.facing = a.teams = true;
     else throw new Error(`no such word: ${w}`);
   }
   return a;
@@ -216,8 +222,16 @@ function hedgesFor(live: { header(): Record<string, unknown> }, key: string): { 
 let earth: Map<string, [number, number]> | null = null;
 const latLonFor = (name: string): [number, number] | undefined => (earth ??= new Map(createGame(1, null).regions.map((r) => [r.name, latLonOf(r.x, r.y)]))).get(name);
 
+/** SET="teams.mg.nerve=1.6,teams.mor.punch=0.3": numbers of LAND tried out in this run only. */
+for (const w of (process.env.SET ?? '').split(',').filter(Boolean)) {
+  const [path, v] = w.split('='), keys = path.split('.'), last = keys.pop()!;
+  const o = keys.reduce((a, k) => a[k] as Record<string, unknown>, LAND as unknown as Record<string, unknown>);
+  if (typeof o?.[last] !== 'number') throw new Error(`no such number: ${path}`);
+  o[last] = Number(v);
+}
+
 function open(x: Item, s: number, arm: Arm) {
-  const t = structuredClone(x.ticket);
+  const t = arm.teams ? ownTeams(structuredClone(x.ticket)).ticket : structuredClone(x.ticket);
   t.seed = (t.seed + s * 7919) >>> 0;
   t.att.human = false; t.def.human = false;
   const card = cardChance(t.reckoning.odds, t.reckoning.dice);
@@ -225,7 +239,7 @@ function open(x: Item, s: number, arm: Arm) {
   if (arm.luck) t.reckoning.spread = realLuckFor(t);
   else { delete t.reckoning.spread; t.reckoning.dice = t.reckoning.luck!; delete t.reckoning.luck; }
   const at = latLonFor(t.place.name);
-  const live = liveTicket(t, { ...ROWS, ...x.live, sight: arm.sight, ...(arm.pierce === undefined ? {} : { pierce: arm.pierce }), ...(arm.bearers === undefined ? {} : { bearers: arm.bearers }), ...(arm.atguns === undefined ? {} : { atguns: arm.atguns }), ...(arm.runs === undefined ? {} : { runs: arm.runs }), ...(arm.long === undefined ? {} : { longshot: arm.long }), me: null, ...(at ? { sky: { ...ticketSky(t), latLon: at } } : {}) } as Parameters<typeof liveTicket>[1]);
+  const live = liveTicket(t, { ...ROWS, ...x.live, sight: arm.sight, ...(arm.pierce === undefined ? {} : { pierce: arm.pierce }), ...(arm.bearers === undefined ? {} : { bearers: arm.bearers }), ...(arm.atguns === undefined ? {} : { atguns: arm.atguns }), ...(arm.stand ? { stand: true } : {}), ...(arm.facing ? { facing: true } : {}), ...(arm.teams ? { teams: true } : {}), ...(arm.runs === undefined ? {} : { runs: arm.runs }), ...(arm.long === undefined ? {} : { longshot: arm.long }), me: null, ...(at ? { sky: { ...ticketSky(t), latLon: at } } : {}) } as Parameters<typeof liveTicket>[1]);
   const sim = live.sim;
   if (arm.staff !== undefined) sim.pierceStaff = arm.staff;
   let h = 0;
