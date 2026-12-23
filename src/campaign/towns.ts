@@ -34,6 +34,8 @@ export const TOWNS = data as unknown as {
   ranks: number[];
   words: Record<string, string>;
   names: Record<string, string>;
+  /** The chief harbour of a port province named for a stretch of country (towns.json 'harbours'). */
+  harbours?: Record<string, string>;
 };
 
 export type TownSize = 'capital' | 'city' | 'town' | 'village';
@@ -46,6 +48,13 @@ export const townName = (r: Region): string => TOWNS.names[r.name] ?? r.name;
  * named for its town (the UI director, 22 November). */
 const IN_PLACES = new Set((placesData as { in?: string[] }).in ?? []);
 export const inOrAt = (r: Region): string => (TOWNS.names[r.name] !== undefined || IN_PLACES.has(r.name) || placeName(r.name) !== r.name ? `in ${placeName(r.name)}` : `at ${r.name}`);
+
+/**
+ * The harbour of a port province, for a sentence that names where ships gather or sail from (the Japan playtest of 15
+ * December 2026, finding 6: "American shipping gathering at Oregon"): its chief harbour where the province is named
+ * for a stretch of country ("Portland" for Oregon), else its own name ("Kure", "Guam").
+ */
+export const harbourName = (r: Region): string => TOWNS.harbours?.[r.name] ?? r.name;
 
 /** How big the chief place of a province is. A capital is the seat of a government that still stands. */
 export function townSize(g: Game, r: Region): TownSize {

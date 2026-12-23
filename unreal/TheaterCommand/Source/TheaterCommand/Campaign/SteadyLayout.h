@@ -6,6 +6,7 @@
 #include "Layout/ArrangedWidget.h"
 #include "Templates/Function.h"
 #include "Widgets/DeclarativeSyntaxSupport.h"
+#include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/SOverlay.h"
 
@@ -92,4 +93,40 @@ private:
 	mutable bool bStarted = false;
 	mutable uint64 LastDrawn = 0;
 	mutable uint64 Until = 0;
+};
+
+/**
+ * (Release 2, 22 December 2026, tc.Speed.CalmMenus: the start screen cost the game 17 to 28 ms of its own thread every
+ * frame, in every sitting of Brian's logs since 20 November, where the whole map's screen costs under one, and held the
+ * Mac at heavy heat before a war was begun.) A scale box that only ever draws its content smaller, to fit, as
+ * SScaleBox's ScaleToFit with DownOnly: the same scale, the same place, the same letters.
+ *
+ * Unreal's own finds its scale afresh every frame: it measures everything in it at full size, works the scale out, and
+ * measures everything again at that scale. A line of text keeps its shaping only for the scale it was last measured at.
+ * So wherever the content is drawn even a hair smaller (the start card stands at 0.98 in Brian's window, ONE BATTLE at
+ * 0.95) every line in it was shaped and folded twice a frame, for a picture that had not changed. This one keeps the
+ * scale it found while the room it is given, the scale it stands in and its content's size stay as they were, and
+ * measures its content once, at that scale; anything that changes one of them has the scale found afresh in that same
+ * frame, as Unreal's box finds it.
+ */
+class SFitBox : public SScaleBox
+{
+public:
+	SLATE_BEGIN_ARGS(SFitBox) : _HAlign(HAlign_Center), _VAlign(VAlign_Center) {}
+		SLATE_DEFAULT_SLOT(FArguments, Content)
+		SLATE_ARGUMENT(EHorizontalAlignment, HAlign)
+		SLATE_ARGUMENT(EVerticalAlignment, VAlign)
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& InArgs);
+
+protected:
+	virtual bool CustomPrepass(float LayoutScaleMultiplier) override;
+	virtual FVector2D ComputeDesiredSize(float LayoutScaleMultiplier) const override;
+
+private:
+	bool bFound = false; // (its scale has been found, for the three below)
+	float FoundScale = 0.0f; // (the scale it stood in)
+	FVector2D FoundRoom = FVector2D::ZeroVector; // (the room it was given when last drawn)
+	mutable FVector2D FoundSize = FVector2D::ZeroVector; // (its content's size, measured at the scale found)
 };

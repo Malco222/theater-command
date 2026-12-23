@@ -128,6 +128,24 @@ namespace LandHulk
 			OutY = H.Y + Fy * A + Ry * B;
 		}
 
+		/** The mesh it is drawn as (Patch; read whole by PatchClear): that outline, PatchSub spokes to each of its and
+		 * PatchMeshRings rings, fine enough to carry a ragged edge and the fuel's crisp one (round 2's four and 20 made
+		 * 4,400 triangles a patch). */
+		constexpr int PatchSub = 3, PatchMeshRings = 16;
+		/** The field's lightness (0 to 255) from which her patch darkens with it, and where it is as dark as it goes (Patch). */
+		constexpr double DarkFieldFrom = 102.0, DarkFieldFull = 86.0;
+		/** A point of the mesh, metres along her and to her right: ring Ri, spoke S, Reach the outline's spokes' reaches. */
+		void PatchMeshAt(const Hulk& H, int Ri, int S, const double (&Reach)[PatchSpokes], double& OutAlong, double& OutAcross)
+		{
+			const double Ring = static_cast<double>(Ri) / (PatchMeshRings - 1);
+			const int J = S / PatchSub;
+			const double T = static_cast<double>(S % PatchSub) / PatchSub;
+			const double Rch = Reach[J] * (1.0 - T) + Reach[(J + 1) % PatchSpokes] * T;
+			const double Ang = 2.0 * Pi * S / (PatchSpokes * PatchSub);
+			OutAlong = std::cos(Ang) * Ring * Rch * H.PatchLong;
+			OutAcross = std::sin(Ang) * Ring * Rch * H.PatchWide;
+		}
+
 		/** The grass kept this far off her hull's footprint (Covers: a blade standing against her side, not through it). */
 		constexpr double FootMargin = 0.15;
 
@@ -1128,7 +1146,7 @@ namespace LandHulk
 		 * half a year her old rust read as one even brown; a little of her own paint wanted low and on her sheltered faces):
 		 * turned down, wholly; a side open to the weather, a little (0.25: a patch here and there; the fix round's first try
 		 * gave every side 0.45, paint on a fifth of each open plate, high on her as much as low); more low on her (wholly
-		 * under 0.5 m over her tracks, none from 1.4 m) or under something of her that stands out over it (her track guards
+		 * under 0.75 m over her tracks, none from 1.6 m) or under something of her that stands out over it (her track guards
 		 * over her hull's sides: what lies a hand or so out from the face reaches over it). N its way out at rest, UpZ its
 		 * way up as she lies, High its height over her tracks at rest.
 		 */
@@ -1136,7 +1154,7 @@ namespace LandHulk
 		{
 			const double Side = Smooth(0.5, 0.15, UpZ);
 			if (!(Side > 0.0)) return 0.0;
-			double Under = Smooth(1.4, 0.5, High);
+			double Under = Smooth(1.6, 0.75, High);
 			const double Nh = std::hypot(N.X, N.Y);
 			if (Under < 1.0 && Nh > 0.3 && W.Over && W.Over->Nx > 0 && W.Over->Ny > 0)
 			{
@@ -1378,17 +1396,22 @@ namespace LandHulk
 				// carry of 24 November 21:01Z: her old rust read as one even brown). It is her paint as the fire left it, her own
 				// or scorched, kept from flaking to the rust there; none where the fire burnt her bare (the fix round's first
 				// try laid her own paint back over the burnt steel, and on a fifth of every open side)...
+				// (how much of her paint stays: some 86 in 100 of what lies wholly sheltered, 9 of an open side. The carry's
+				// first, 0.85 and 0.12, kept 73 of what lay sheltered, that wholly under 0.5 m and none from 1.4: over twelve
+				// fields' wrecks a year and a half on had 75 to 87 in 100 of the paint low on her that a month on had, and the
+				// four fifths asked for was missed on four of them)
+				constexpr double LeftBy = 1.03, LeftLess = 0.165;
 				// (read only where something lies over her paint and the fire left it, and where her shelter could leave a
-				// patch: its patches' noise none under 0, over 0.02 / 0.85)
+				// patch: its patches' noise is none under 0)
 				double Left = 0.0;
 				const double Old = OldBy(M);
 				if (Old > 0.0 && UpZ < 0.5 && F.Heat < W.Bare + BareBand && (F.Steel > 0.0 || F.Scorch > 0.0 || F.Tint > 0.0 || F.Stain > 0.0 || Flecks > 0.0))
 				{
 					const double Shelter = ShelterOf(W, At, N, UpZ, High);
-					if (Shelter > 0.02 / 0.85)
+					if (Shelter > (LeftLess - 0.1) / LeftBy)
 					{
 						const double Patches = Even(Noise3(At.X * 1.9, At.Y * 1.9, At.Z * 1.9, S ^ 0x5Eull));
-						Left = Old * Smooth(W.Bare + BareBand, W.Bare - BareBand, F.Heat) * Smooth(-0.1, 0.1, 0.85 * Shelter - 0.12 - Patches);
+						Left = Old * Smooth(W.Bare + BareBand, W.Bare - BareBand, F.Heat) * Smooth(-0.1, 0.1, LeftBy * Shelter - LeftLess - Patches);
 						if (Left > 0.0)
 						{
 							Tone Painted = Kept;
@@ -1467,10 +1490,12 @@ namespace LandHulk
 						if (From > 0.0)
 						{
 							// (the streak's noise turned off her axes, so its peaks do not stand at its lattice's even spacing along her
-							// plates; its edge rising as the run fades, so each run ends where its own streak falls short)
+							// plates; its edge rising as the run fades, so each run ends where its own streak falls short. From 0.65 and
+							// a paler brown, the carry's first, the wrecks of twelve fields showed 1.2 to 4.3 in 100 of their lit sides
+							// darker so: hardly a run on some, a lorry's least of all, her old rust as dark)
 							const double U = 0.8 * At.X + 0.6 * At.Y, V = 0.6 * At.X - 0.8 * At.Y;
 							const double Streak = Noise3(U * 5.7, V * 7.3, At.Z * 0.35, S ^ 0x9Aull);
-							const double Lo = 0.65 + 0.1 * (1.0 - std::min(1.0, From));
+							const double Lo = 0.62 + 0.1 * (1.0 - std::min(1.0, From));
 							if (Streak > Lo)
 							{
 								// (a few: in some stretches of her and none in others, read only where a streak stands)
@@ -1478,7 +1503,7 @@ namespace LandHulk
 								const double Weep = 0.9 * Old * Smooth(Lo, Lo + 0.07, Streak) * Smooth(0.3, 0.45, Gate) * (1.0 - F.Soot) * (1.0 - Left);
 								if (Weep > 0.0)
 								{
-									Out = Mixed(Out, Toned(Mixed(Rust(), Tone(44, 29, 23), 0.75)), Weep);
+									Out = Mixed(Out, Toned(Mixed(Rust(), Tone(40, 27, 21), 0.85)), Weep);
 									if (Weep > 0.45) Is = Coat::Run;
 								}
 							}
@@ -2689,7 +2714,8 @@ namespace LandHulk
 
 		// Whether her scorched patch lies on open ground, every point of it as Patch lays it (its ragged edge reaches some
 		// 2.4 m past her outline, which Clear reads: on the steppe's first lay three patches crossed a trench's works and
-		// one a garden), the outer rings first.
+		// one a garden), the outer rings first: a few points of it, which turn most places down, then every one of its mesh
+		// (the few alone let a patch's edge between two of its spokes lie on a corner of standing corn).
 		const auto PatchClear = [&](const Hulk& H) -> bool
 		{
 			double Fx, Fy, Rx, Ry;
@@ -2705,7 +2731,16 @@ namespace LandHulk
 					if (!F.Open(X, Y)) return false;
 				}
 			}
-			return F.Open(H.X, H.Y);
+			for (int Ri = PatchMeshRings - 1; Ri >= 0; --Ri)
+			{
+				for (int S = 0; S < PatchSpokes * PatchSub; ++S)
+				{
+					double Along = 0.0, Across = 0.0;
+					PatchMeshAt(H, Ri, S, Reach, Along, Across);
+					if (!F.Open(H.X + Fx * Along + Rx * Across, H.Y + Fy * Along + Ry * Across)) return false;
+				}
+			}
+			return true;
 		};
 
 		// A wreck's shape on the field at a place: how she rests (her foot's corners on the ground, sunk where her
@@ -3873,14 +3908,34 @@ namespace LandHulk
 		const double FuelTurn = Fd.U(-0.7, 0.7);
 		const double FuelA = MidX + EngineEnd * FuelAlong * HalfLong, FuelB = MidY + FuelSide * (HalfWide + FuelOut);
 		const double Ct = std::cos(FuelTurn), St = std::sin(FuelTurn);
-		// The mesh: round 1's outline (the spokes' reach PatchClear read), three spokes to each of its and 15 rings, fine
-		// enough to carry a ragged edge and the fuel's crisp one (round 2's four and 20 made 4,400 triangles a patch).
-		constexpr int Sub = 3, Spokes = PatchSpokes * Sub, RingCount = 16;
+		// The mesh (PatchMeshAt: its points as PatchClear read them).
+		constexpr int Spokes = PatchSpokes * PatchSub, RingCount = PatchMeshRings;
 		double Reach[PatchSpokes];
 		for (int S = 0; S < PatchSpokes; ++S)
 		{
 			Reach[S] = SpokeReach(H, S);
 		}
+		// How dark the field lies round her (1: dark earth or trodden ground, 0: grass as light as the patch's tones were
+		// made on; from eight points of the patch's own edge). What burnt there is darker too: on dark ground the same ash
+		// stood out pale and the rim ran round her like a glowing line.
+		double DarkField = 0.0;
+		if (Colour)
+		{
+			double Light = 0.0;
+			for (int I = 0; I < 8; ++I)
+			{
+				double A = 0.0, B = 0.0;
+				PatchMeshAt(H, RingCount - 1, I * Spokes / 8, Reach, A, B);
+				const Rgb8 C = Colour(H.X + Fx * A + Rx * B, H.Y + Fy * A + Ry * B);
+				Light += (0.2126 * C.R + 0.7152 * C.G + 0.0722 * C.B) / 8.0;
+			}
+			DarkField = Smooth(DarkFieldFrom, DarkFieldFull, Light);
+		}
+		const auto OnDark = [DarkField](const Tone& T, double Least)
+		{
+			const double By = 1.0 + (Least - 1.0) * DarkField;
+			return Tone(T.R * By, T.G * By, T.B * By);
+		};
 		const uint64_t Seed = H.Seed;
 		std::vector<uint32_t> Index(static_cast<size_t>(Spokes * RingCount));
 		for (int Ri = 0; Ri < RingCount; ++Ri)
@@ -3888,11 +3943,8 @@ namespace LandHulk
 			const double Ring = static_cast<double>(Ri) / (RingCount - 1);
 			for (int S = 0; S < Spokes; ++S)
 			{
-				const int J = S / Sub;
-				const double T = static_cast<double>(S % Sub) / Sub;
-				const double Rch = Reach[J] * (1.0 - T) + Reach[(J + 1) % PatchSpokes] * T;
-				const double Ang = 2.0 * Pi * S / Spokes;
-				const double A = std::cos(Ang) * Ring * Rch * H.PatchLong, B = std::sin(Ang) * Ring * Rch * H.PatchWide;
+				double A = 0.0, B = 0.0;
+				PatchMeshAt(H, Ri, S, Reach, A, B);
 				const double X = H.X + Fx * A + Rx * B, Y = H.Y + Fy * A + Ry * B;
 				double Nx = 0.0, Ny = 0.0, Nz = 1.0;
 				if (DrawnUp) DrawnUp(X, Y, Nx, Ny, Nz);
@@ -3920,7 +3972,7 @@ namespace LandHulk
 				// puffs of smoke); the burnt grass inside the rim a dark brown (some 65,53,36), not black; her fuel's stain a
 				// cool near-black, oily, a little green-blue (some 22,23,23).
 				const double Ash = Core * Smooth(-0.3, 0.4, Along + 0.7 * (Noise3(X * 0.9, Y * 0.9, 1.3, Seed ^ 0x5A4ull) - 0.5));
-				const Tone AshTone = Mixed(Tone(58, 58, 56), Tone(102, 100, 96), 0.65 * Smooth(0.45, 0.8, Noise3(X * 1.5, Y * 1.5, 2.1, Seed ^ 0x5A5ull)));
+				const Tone AshTone = OnDark(Mixed(Tone(58, 58, 56), Tone(102, 100, 96), 0.65 * Smooth(0.45, 0.8, Noise3(X * 1.5, Y * 1.5, 2.1, Seed ^ 0x5A5ull))), 0.74);
 				// (her fuel's stain: soaked in beside her, a pool with a crisp lobed edge, not a soft blot: a soft dark blot
 				// beside her reads as her shadow)
 				const double Fa = (A - FuelA) * Ct + (B - FuelB) * St, Fb = -(A - FuelA) * St + (B - FuelB) * Ct;
@@ -3931,7 +3983,7 @@ namespace LandHulk
 				Tone C = Own;
 				const double RimBy = 0.9 * Rim * Fresh, CoreBy = (Core - Ash) * Fresh, AshBy = Ash * Fresh, FuelBy = 0.96 * Fuel * FuelLeft;
 				// (the rim's grass browned and yellowed outward, burnt darker inward)
-				C = Mixed(C, Mixed(Tone(112, 92, 56), Tone(88, 68, 44), Smooth(-0.04, -RimW, U)), RimBy);
+				C = Mixed(C, OnDark(Mixed(Tone(112, 92, 56), Tone(88, 68, 44), Smooth(-0.04, -RimW, U)), 0.8), RimBy);
 				C = Mixed(C, Tone(74, 60, 40), CoreBy);
 				C = Mixed(C, AshTone, AshBy);
 				C = Mixed(C, FuelTone, FuelBy);
@@ -3939,7 +3991,7 @@ namespace LandHulk
 				const double N = Noise3(X * 0.6, Y * 0.6, 1.5, H.Seed ^ 0xF6ull);
 				const double In = 1.0 - Smooth(0.5, 1.0, Ring + 0.16 * (N - 0.5));
 				const double BrownBy = 0.55 * Brown * std::max(In, Core + Rim);
-				C = Mixed(C, Tone(84, 66, 46), BrownBy);
+				C = Mixed(C, OnDark(Tone(84, 66, 46), 0.88), BrownBy);
 				const double Halo = Smooth(0.25, 0.6, Ring) * (1.0 - Smooth(0.85, 1.0, Ring));
 				const double LushBy = Lush * (0.35 + 0.4 * Halo) * In;
 				C = Mixed(C, Tone(Own.R * 0.72, Own.G * 0.86, Own.B * 0.6), LushBy);

@@ -7,7 +7,7 @@
 // One price and one list for both interfaces: what can be repaired, what it costs, what it brings back each month.
 
 import { DAMAGE, battlePoints, damageCity, damageKey, damageOf, damageRules, damageWords, lastHit, raidPoints, setDamage, shellCityPoints, shellPoints, siegeGunPoints, townRaidPoints, type FightKind } from './citydamage';
-import { income, provinceYield } from './economy';
+import { income, incomeBook, provinceYield, type IncomeBook } from './economy';
 import { bombBuildings, townMoney } from './buildings';
 import { besieged } from './siege';
 import { byHand } from './depth';
@@ -113,15 +113,17 @@ export function repairCost(g: Game, r: Region, nat: string = r.ctrl): number {
 /**
  * What repairing these towns would add to the nation's income each month, after every nation-wide gain and loss
  * (footing, sinkings, bombing, methods, the level, its abilities, supplies, the cabinet): its income as it would be,
- * less its income now. (The towns' damage is set aside for the reckoning and put back, in place.)
+ * less its income now. (The towns' damage is set aside for the reckoning and put back, in place.) 'book' is its income
+ * with the provinces' pay kept apart (economy.ts), where the caller has it: a list of towns opens it once, and then no
+ * town asks for the whole income again.
  */
-export function repairGain(g: Game, nat: string, regions: number[]): number {
+export function repairGain(g: Game, nat: string, regions: number[], book?: IncomeBook): number {
   const ids = regions.filter((id) => g.flags[damageKey(id)] !== undefined);
   if (!ids.length) return 0;
-  const now = income(g, nat);
+  const now = book ? book.now : income(g, nat);
   const kept = ids.map((id) => g.flags[damageKey(id)]);
   for (const id of ids) g.flags[damageKey(id)] = 0;
-  try { return Math.max(0, income(g, nat) - now); } finally { ids.forEach((id, i) => { g.flags[damageKey(id)] = kept[i]; }); }
+  try { return Math.max(0, (book ? book.again(ids.map((id) => g.regions[id])) : income(g, nat)) - now); } finally { ids.forEach((id, i) => { g.flags[damageKey(id)] = kept[i]; }); }
 }
 
 /** Why this nation cannot repair this town now, apart from the money; null when it can. */
@@ -172,8 +174,8 @@ export interface RepairView {
   undo: boolean;
 }
 
-/** One damaged town as the viewer sees it, or null where the town stands whole. */
-export function repairView(g: Game, region: number, viewer: string | null = g.human): RepairView | null {
+/** One damaged town as the viewer sees it, or null where the town stands whole. ('book': the viewer's income, where the caller has it. 'gain' false: what it costs him is not reckoned.) */
+export function repairView(g: Game, region: number, viewer: string | null = g.human, book?: IncomeBook, gain = true): RepairView | null {
   const r = g.regions[region];
   if (!r) return null;
   const d = damageOf(g, r);
@@ -182,7 +184,7 @@ export function repairView(g: Game, region: number, viewer: string | null = g.hu
   const nat = viewer ?? r.ctrl;
   const mine = r.ctrl === nat;
   const cost = d > 0 ? repairCost(g, r, r.ctrl) : 0;
-  const lost = mine && d > 0 ? repairGain(g, nat, [r.id]) : 0;
+  const lost = gain && mine && d > 0 ? repairGain(g, nat, [r.id], book) : 0;
   const why = viewer === null ? 'Only the country that holds a town repairs it.' : d > 0 ? whyNotRepair(g, viewer, region) : `${townName(r)} was repaired this month.`;
   return {
     region, town: townName(r), province: r.name, size: townSize(g, r), damage: d, pct: Math.round(d * 100), holder: r.ctrl,
@@ -195,7 +197,8 @@ export function repairView(g: Game, region: number, viewer: string | null = g.hu
 export function damagedTowns(g: Game, nat: string): RepairView[] {
   if (!damageRules(g) || !g.flags['dmg:any']) return [];
   const out: RepairView[] = [];
-  for (const r of g.regions) if (r.ctrl === nat && damageOf(g, r) > 0) out.push(repairView(g, r.id, nat)!);
+  let book: IncomeBook | undefined; // (the income is the same for every town but for its own pay: opened once)
+  for (const r of g.regions) if (r.ctrl === nat && damageOf(g, r) > 0) out.push(repairView(g, r.id, nat, (book ??= incomeBook(g, nat)))!);
   // (A repair is priced by what the damage costs, so every one pays back in about the same months: the dearest first.)
   return out.sort((a, b) => b.lost - a.lost || b.pct - a.pct || a.region - b.region);
 }

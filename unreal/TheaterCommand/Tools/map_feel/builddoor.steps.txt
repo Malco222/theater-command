@@ -1,0 +1,59 @@
+# One BUILD door (release 2, tc.UI.BuildDoor; Brian, 16 December 2026: "i still dont find an easy place to build units?
+# also how do you build tanks and planes?"): the top bar's one BUILD door, in place of TROOPS and BUILD, opens THE HOME
+# FRONT: buildings in every town on the left, every corps, wing and ship on the right (each saying where it forms), what is
+# on order under them. With tc.UI.CardWhy a locked RAISE card says why with a GO button, and a corps it can order has x1 x2
+# x3. The arsenal is the board's ALL FORCES link, and the arsenal has BACK TO BUILD.
+# Run with the release 2 ship list (which turns tc.UI.BuildDoor and tc.UI.CardWhy on), or with -TheaterBuildDoor
+# -TheaterCardWhy, beside -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by 878), at MEDIUM (as
+# it comes) and once more with -TheaterScreenSize=large and =small. Each step's picture is step-NNN.png.
+# The door's round button carries no words, so the steps open it by its key ("key 1") or by "open-page builddoor".
+# For before pictures, the same file with -TheaterR2Without=builddoor: key 1 then opens the arsenal, as it always did, and
+# the presses of ALL FORCES and BACK TO BUILD find nothing and say so in their step's note.
+# builddoor-ger.steps.txt takes Germany's (a great power: tanks open, a card at x2 it can pay for).
+
+# 001: the table as it opens (Sweden, September 1939, seed 1)
+start	SWE 1939-09 seed 1
+# 002: the opening flight skipped. Must show, top right: ONE door named BUILD first in the row (the BUILD sign), then
+# MONEY, GENERALS, RESEARCH, DIPLOMACY, HONOURS (and SPIES where the rules open it); no TROOPS, no second BUILD, no HOME
+# FRONT door; the strip's spacing even, as the other doors
+key	space
+# 003: the key 1: THE HOME FRONT board, 1380 by 888, whole on the window. Must show: the head "THE HOME FRONT · SWEDEN ·
+# SEPTEMBER 1939", its headline, and at its head TRADE AGREEMENTS (where offered), ALL FORCES and CLOSE; the four tiles;
+# the staff strip; "Build in your towns, richest first" on the left with each town's BUILD; "Raise corps, wings and ships"
+# on the right: no ORDER AGAIN box while nothing has been raised (it stands there, lit, once there is something to repeat),
+# then (in cream, over THE ARMY) "Tanks need the technology Tank arm and a town with 2 factories. ..." (both hold for Sweden) and the aircraft
+# line in the rules' own words where both wings are locked; a card that can be ordered with "Forms in Stockholm." (or the
+# town the rules pick) under its name and price and x1 x2 x3 under that, x1 lit; a card that cannot be ordered slim, two
+# lines: its name and price greyed with the quiet RAISE or a short GO button (OPEN RESEARCH) beside them, and under them
+# over the card's whole width what is missing (the infantry corps: "Short by 2,647: about 3 months of saving.", on one line). For Sweden in
+# September 1939 the four army cards and THE ARMY's head stand whole in the list without scrolling (the Mac's pictures
+# of 22 December showed two and the head of a third); "On order" at the foot
+key	1
+# 004: the locked armoured card brought into view. Must show: its name and price greyed with the quiet RAISE beside them,
+# then over the card's whole width the plain line "Needs a town with 2 factories. Your best, <town>, has 1." and under it
+# the GO button "BUILD A FACTORY WORKS IN <TOWN> · 8 MONTHS" (none where no town takes a works; where the card is held by
+# its technology the line says so and OPEN RESEARCH stands beside the name, and "scroll-to" finds nothing and says so).
+# Where it would form is in the card's tip, not on its face
+scroll-to	FACTORY WORKS IN
+# 005: GO pressed: the board put away, <town>'s BUILD board open beside its panel (or low along the foot, one panel at a
+# time), the factory works card in a brass frame
+press	FACTORY WORKS IN
+# 006-007: Esc twice: the board put away, then the town let go
+close
+close
+# 008: the door again (open-page builddoor, as a press on the door gives it): the board, each list from its head
+open-page	builddoor
+# 009: x2 on the first corps card that has one: x2 lit, the card's price doubled (about 2 x its own), "They form side by
+# side." under it, and the amber "2 or more at one town this month delay its buildings a month." where that rule is on.
+# Where the treasury does not reach two, x2 stays unlit and the picture is the same as 008: that is right.
+press	×2
+# 010: RAISE on that card: the notice "2 ordered, to form side by side. ..." (or "Only 1 of 2 could be ordered. ..." and
+# why); the board laid out once, the two under "On order", x1 lit again
+press	RAISE
+# 011: ALL FORCES at the board's head: the arsenal (army, air force, navy, works columns), its head with BACK TO BUILD
+# beside CLOSE
+press	ALL FORCES
+# 012: BACK TO BUILD: the board again
+press	BACK TO BUILD
+# 013: the key 1 again: the board put away, the map clear
+key	1

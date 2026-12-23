@@ -10,6 +10,7 @@
 //  - a delta that names a track out of turn is refused.
 // Usage: land_live_test <folder with header.json, deltas.jsonl, whole.json>
 
+#include "Battle/LandDesk.h"
 #include "Battle/LandFeed.h"
 #include "Battle/LandJson.h"
 #include "Battle/LandPlay.h"
@@ -146,7 +147,7 @@ int main(int Argc, char** Argv)
 
 	// Once over: the battle grown is the battle read whole.
 	Check(Live.Tracks.size() == Whole.Tracks.size(), "tracks " + std::to_string(Live.Tracks.size()) + " v " + std::to_string(Whole.Tracks.size()));
-	int TailsLeft = 0;
+	int TailsLeft = 0, Up = 0, UpAndDown = 0;
 	for (size_t I = 0; I < Live.Tracks.size() && I < Whole.Tracks.size(); ++I)
 	{
 		const LandFeed::Track& T = Live.Tracks[I];
@@ -171,10 +172,17 @@ int main(int Argc, char** Argv)
 		}
 		Check(T.Shots == W.Shots, Who + ": shots");
 		Check(Near(T.Fell, W.Fell), Who + ": fell");
+		// (the bearers' light cases: every fall he got up from, and when)
+		Check(T.Rises.size() == W.Rises.size(), Who + ": got up " + std::to_string(T.Rises.size()) + " v " + std::to_string(W.Rises.size()));
+		for (size_t R = 0; R < T.Rises.size() && R < W.Rises.size(); ++R)
+			Check(Near(T.Rises[R].Fell, W.Rises[R].Fell) && Near(T.Rises[R].Rose, W.Rises[R].Rose) && T.Rises[R].Rose > T.Rises[R].Fell, Who + ": got up " + std::to_string(R));
+		Up += T.Rises.empty() ? 0 : 1;
+		UpAndDown += T.FallCount() > 1 ? 1 : 0;
 		Check(Near(T.Out, W.Out), Who + ": out");
 		Check(T.Marks.size() == W.Marks.size(), Who + ": scars");
 		Check(T.bTwin == W.bTwin, Who + ": twin");
 	}
+	std::printf("  %d men got up from a wound, %d of them fell again\n", Up, UpAndDown);
 	Check(TailsLeft == 0, std::to_string(TailsLeft) + " provisional points left at the end");
 	Check(Live.Rounds.size() == Whole.Rounds.size(), "rounds " + std::to_string(Live.Rounds.size()) + " v " + std::to_string(Whole.Rounds.size()));
 	for (size_t I = 0; I < Live.Rounds.size() && I < Whole.Rounds.size(); ++I)
@@ -214,6 +222,20 @@ int main(int Argc, char** Argv)
 	Check(Near(Live.Contact, Whole.Contact), "contact");
 	Check(Near(Live.End, Whole.End), "end " + std::to_string(Live.End) + " v " + std::to_string(Whole.End));
 	Check(Live.Result.Winner == Whole.Result.Winner && Live.Result.How == Whole.Result.How, "result");
+	// The after card's level from the side he plays (SCREEN-1): the desk is begun as the scene begins it, with the
+	// header's me; a defender is told his own result, never the attacker's level, and a victory only where his side won.
+	{
+		LandDesk::Desk Desk;
+		Desk.Begin(Live, Live.Me == 1 ? 1 : 0);
+		const LandDesk::Words& W = Desk.Update(Live.End + 1.0, 0.0);
+		Check(W.bOver, "the desk reads the battle over");
+		Check(W.Own == (Live.Me == 1 ? 1 : 0), "the desk reads the side he plays");
+		Check(W.Level == LandDesk::LevelFor(Live.Result.Level, W.Own), "the after card's level is his side's");
+		const bool bHisWon = Live.Result.Winner == (W.Own == 1 ? "def" : "att");
+		if (!W.Level.empty()) Check((W.Level.find("victory") != std::string::npos) == bHisWon, "the after card names the side that won as his victory");
+		std::printf("after card: \"%s\" for the %s (the rules' level \"%s\", %s won)\n", W.Level.c_str(), W.Own == 1 ? "defence" : "attack",
+			Live.Result.Level.c_str(), Live.Result.Winner.c_str());
+	}
 	// The views carry the general's marks where he gave orders (deltas.ts gives a few when asked).
 	int Taken = 0, OnAir = 0;
 	for (const LandFeed::View& V : Live.Views)

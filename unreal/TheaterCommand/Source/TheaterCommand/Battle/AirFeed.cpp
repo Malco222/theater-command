@@ -428,6 +428,15 @@ namespace AirFeed
 		{
 			Out.Latitude = Lat.Num(0.0);
 		}
+		const Json& Lon = Place["lon"];
+		if (Lon.IsNumber() && std::fabs(Lon.Num(0.0)) <= 360.0)
+		{
+			Out.Longitude = Lon.Num(0.0);
+		}
+		if (Place["target"].IsNumber() && Place["target"].Num(-1.0) >= 0.0)
+		{
+			Out.TargetProvince = Place["target"].Int(-1);
+		}
 
 		// The raid's bombers one by one (place.bombers, keyed by corps), for their nose art: each seat's painting and name.
 		const Json& Seated = Place["bombers"];

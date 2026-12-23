@@ -427,7 +427,14 @@ void AAirBattle::MakeTally(int32 Key, FPlaneMade& Made, UProceduralMeshComponent
 		}
 		// (an ink of its own, so that its strength can follow its own size on the screen; his name and the bars from
 		// the letters' sheet, in their own colour)
-		UMaterialInstanceDynamic* Own = UMaterialInstanceDynamic::Create(TallyInk, this);
+		// (made from the shared ink's own material, with its settings copied, and never as its child: Unreal takes no
+		// dynamic material for another's parent, so on the MacBook Air of 23 December 2026 every name, mark and bar stood
+		// as a grey, striped square, the engine's own chequer; the nose art's inks were mended the same way before)
+		UMaterialInstanceDynamic* Own = UMaterialInstanceDynamic::Create(TallyInk->Parent.Get(), this);
+		if (Own)
+		{
+			Own->CopyParameterOverrides(TallyInk);
+		}
 		if (Section > 0)
 		{
 			if (!Own)

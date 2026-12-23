@@ -8,6 +8,7 @@
 #include "Battle/LandCommand.h"
 
 #include <algorithm>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -100,6 +101,30 @@ struct FLandGeneralShown
 	std::vector<std::pair<double, double>> WoodsField, WoodsEdge;
 	/** The block carried would stand in woods: it would start hidden. */
 	bool bCarryWoods = false;
+	/** An anti-tank block carried would stand among houses, where its guns start hidden too (the rules' atguns); and where
+	 * on the field the block carried is held, metres. */
+	bool bCarryHouses = false;
+	double CarryX = 0.0, CarryY = 0.0;
+
+	/**
+	 * Anti-tank guns while he sets his army out (release 2, the rules' atguns; Brian, 23 December 2026: "generals can place
+	 * them in the starting deployment phase if they have them"): how near a tank must come before each of his batteries
+	 * opens fire, a ring on the ground round it, the half before the guns bright. The ring of one held in the hand goes
+	 * with it. In runs on the screen, those behind the eye left out.
+	 */
+	struct GunRing
+	{
+		int Block = -1;
+		bool bChosen = false;
+		/** It starts hidden (woods, houses), and holds its fire till tanks are near; else it fires at its whole reach. */
+		bool bHidden = false;
+		double Metres = 0.0;
+		std::vector<std::vector<std::pair<double, double>>> Front, Rear;
+		/** Where its word hangs on the screen, at the middle of the bright half. */
+		bool bWord = false;
+		double WordX = 0.0, WordY = 0.0;
+	};
+	std::vector<GunRing> GunRings;
 	/** The enemy's blocks hidden from him this frame (in woods, not yet found), sorted: their men, vehicles and tags are
 	 * not drawn, the film never frames them, and he cannot point at them. */
 	std::vector<int> FoeHidden;
@@ -130,6 +155,23 @@ struct FLandGeneralShown
 	bool bSights = false;
 	std::vector<SightStroke> Sights;
 	std::vector<SightWord> SightWords;
+
+	/**
+	 * Sound ranging (release 2, the rules' soundranging; Brian, 28 November 2026): the circle on the ground a battery is
+	 * known to stand in while its own fire is still locating it: each enemy battery's he is ranging, and one of his own in
+	 * hand's, as the enemy has it. Runs of the circle on the screen; and at each shot its beat, a ring going out from the
+	 * middle to the circle, 1 as the shot is fired to 0 as it is gone.
+	 */
+	struct RangeRing
+	{
+		int Block = -1;
+		bool bMine = false;
+		double Beat = 0.0;
+		std::vector<std::vector<std::pair<double, double>>> Circle, Ripple;
+	};
+	std::vector<RangeRing> Ranges;
+	/** When each battery he is ranging was last heard to fire (real seconds), by block. */
+	std::map<int, double> RangeHeard;
 
 	/** The pointer, the tag or block under it (-1 none) and what a click would do there ("GO HERE", "ATTACK", ...). */
 	double PointerX = -1.0, PointerY = -1.0;

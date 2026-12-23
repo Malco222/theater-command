@@ -24,12 +24,16 @@ import { DROPS, LOOPS, TOWN } from '../core/cues';
 import { GROUNDS, groundAt, type LandPlace } from './field';
 import { LandBattle, type Gate, type Hedge } from './sim';
 import { LAND, MOTION, type Kind } from './rules';
-import { calFor } from './shells';
+import { calFor, MODEL_CAL } from './shells';
+import { farther } from './nearer';
 import type { LandUnit } from './units';
-import type { Drill, MenBlock, MenOut, Round } from './drill';
+import type { Drill, Mark, MenBlock, MenOut, Round, Solid } from './drill';
+import type { Deck } from './ford';
 import { PIECES, openSteppe, ticketOf, type SetPiece, type Steppe } from './pieces';
+import { withAtGuns } from './at-guns';
 import { withSnipers } from './snipers';
 import { AFV_PER_DIV } from './wrecks';
+import { snowLying, type SnowField } from './snow';
 
 /** A kept point may be left out where the straight line from the last kept one misses the man by less than this (the recorder's). */
 export const KEEP_M = 0.10;
@@ -55,6 +59,13 @@ export interface TrackOut {
   sw?: Record<string, string>;
   /** A sniper team's man (release 2, looks only; MenOut.sn): 1 the sniper with his scoped rifle, 2 his spotter with his glasses. */
   sn?: 1 | 2;
+  /**
+   * Stretcher bearers (release 2; LiveOpts.bearers), absent with them off. rose: each time he fell lightly hurt and got up
+   * again, [fell, rose] in battle time, in order; d then is the fall he has not got up from, if any. cy: his carry to the
+   * aid post, [from, to, front bearer, rear bearer], the bearers by their tracks' places in men[].
+   */
+  rose?: [number, number][];
+  cy?: [number, number, number, number][];
 }
 
 /** What a delta says of one track: n its number in the order tracks were first seen; who it is only the first time. */
@@ -64,6 +75,12 @@ export interface TrackDelta {
   at?: Pt[]; ch?: Ch[]; s?: number[]; d?: number; mk?: unknown[];
   /** Battle time he left the list; -1: he is back on it. */
   out?: number;
+  /**
+   * Stretcher bearers (release 2; TrackOut.rose, cy), since the last delta: the falls taken back, [fell, rose], whether
+   * or not a delta had told the fall; a d beside it is a later fall, told as any. And the carries begun.
+   */
+  rose?: [number, number][];
+  cy?: [number, number, number, number][];
 }
 
 /** What the battle did since the last delta. */
@@ -96,6 +113,7 @@ export interface LiveDelta {
 
 /** Two points at one spot, facing one way. */
 const same = (a: Pt, b: Pt): boolean => a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
+const stood = (a: Pt, x: number, y: number, f: number): boolean => a[1] === x && a[2] === y && a[3] === f;
 
 const keyOf = (b: number, m: MenOut, fo: boolean): string => `${b}:${fo ? 'fo' : ''}${m.k}${m.j !== undefined ? `.${m.j}` : ''}`;
 
@@ -111,8 +129,48 @@ interface Kept {
   d?: number; mk?: unknown[]; mkKey?: string; out?: number;
   /** Not yet sent. */
   newAt: Pt[]; newCh: Ch[]; newS: number[];
+  /** The bearers' (TrackDelta.rose, cy), not yet sent; made only for a man who has any. The carries told so far. */
+  newRose?: [number, number][]; newCy?: [number, number, number, number][]; carries?: number;
   sentWho: boolean; sentD: boolean; sentMk: boolean; sentOut: number | undefined; sentTail: Pt | null;
+  /** The look he was last seen in (LiveKeeper.begin), and his marks as they last came, to tell a change with no text made. */
+  seen: number; mkSeen?: Mark[];
 }
+
+/** A man's change line: [t, pose, cover, aim x, aim y, hidden, buttoned], and aboard a lorry, with Men in lorries on, [..., her k, his seat, 1 while he gets down] (MenOut.sv), which older readers never read. */
+const chOf = (at: number, m: MenOut): Ch => {
+  const ch: Ch = [at, m.p, m.c, m.a ? r1(m.a[0]) : null, m.a ? r1(m.a[1]) : null, m.h ? 1 : 0, m.b ? 1 : 0];
+  if (m.sv) ch.push(...m.sv);
+  return ch;
+};
+/** Whether his change line would read as his last one but for its time (chOf's, term by term). */
+const sameCh = (ch: Ch, m: MenOut): boolean => {
+  if (ch[1] !== m.p || ch[2] !== m.c || ch[5] !== (m.h ? 1 : 0) || ch[6] !== (m.b ? 1 : 0)) return false;
+  if (m.a ? ch[3] !== r1(m.a[0]) || ch[4] !== r1(m.a[1]) : ch[3] !== null || ch[4] !== null) return false;
+  const sv = m.sv, n = sv ? sv.length : 0;
+  if (ch.length !== 7 + n) return false;
+  for (let i = 0; i < n; i++) if (ch[7 + i] !== sv![i]) return false;
+  return true;
+};
+/** Marks the same, term by term (never true where their text would differ). */
+const sameMarks = (a: Mark[], b: Mark[]): boolean => {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const p = a[i] as unknown[], q = b[i] as unknown[];
+    if (p.length !== q.length) return false;
+    for (let j = 0; j < p.length; j++) if (p[j] !== q[j]) return false;
+  }
+  return true;
+};
+/** Whether the line from a to p misses any of the points between by more than KEEP_M or KEEP_F. */
+const misses = (a: Pt, p: Pt, between: Pt[]): boolean => {
+  const a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3], span = p[0] - a0, dx = p[1] - a1, dy = p[2] - a2, df = turn(a3, p[3]);
+  for (let i = 0; i < between.length; i++) {
+    const q = between[i], u = span > 0 ? (q[0] - a0) / span : 0;
+    if (farther(q[1] - (a1 + dx * u), q[2] - (a2 + dy * u), KEEP_M)) return true;
+    if (Math.abs(turn(a3 + df * u, q[3])) > KEEP_F) return true;
+  }
+  return false;
+};
 
 /**
  * The recorder's track keeper, keeping what it has not yet sent. Its kept points are the recorder's own (the same line
@@ -122,59 +180,90 @@ export class LiveKeeper {
   private men = new Map<string, Kept>();
   private order: Kept[] = [];
 
-  see(t: number, b: number, m: MenOut, fo: boolean): void {
-    const key = keyOf(b, m, fo);
-    const p = [r2(t), r1(m.x), r1(m.y), r3(m.f)];
-    const ch: Ch = [r2(t), m.p, m.c, m.a ? r1(m.a[0]) : null, m.a ? r1(m.a[1]) : null, m.h ? 1 : 0, m.b ? 1 : 0];
-    // (aboard a lorry, with Men in lorries on: [..., her k, his seat, 1 while he gets down] (MenOut.sv), which older
-    // readers never read)
-    if (m.sv) ch.push(...m.sv);
-    let k = this.men.get(key);
+  /** Each block's tracks in the order its men were last listed (its spotters' apart): a man is nearly always where he stood in it the step before. */
+  private lists = new Map<number, Kept[]>();
+  /** The step being looked at (begin), as every man seen in it is stamped. */
+  private look = 0;
+  /** The track of the man last seen (block files it by his place in the list). */
+  private now?: Kept;
+
+  /** Opens one step's look: whoever is not seen before gone() has left. */
+  begin(): void { this.look++; }
+
+  /** One block's men as the drill lists them this step (fo: its spotters). */
+  block(t: number, b: number, men: MenOut[], fo: boolean): void {
+    const key = b * 2 + (fo ? 1 : 0);
+    let l = this.lists.get(key);
+    if (!l) this.lists.set(key, (l = []));
+    for (let i = 0; i < men.length; i++) {
+      const m = men[i], was = l[i];
+      this.see(t, b, m, fo, was !== undefined && was.who.k === m.k && was.who.j === m.j ? was : undefined);
+      l[i] = this.now!;
+    }
+    l.length = men.length;
+  }
+
+  /** One man, on his track where the caller has it at hand. Every man is looked at ten times a battle second, so nothing is made here for one who has not changed. */
+  see(t: number, b: number, m: MenOut, fo: boolean, k = this.men.get(keyOf(b, m, fo))): void {
+    const at = r2(t);
+    const x = r1(m.x), y = r1(m.y), f = r3(m.f);
     if (!k) {
+      const p = [at, x, y, f], ch = chOf(at, m);
       k = {
         n: this.order.length, who: { b, k: m.k, ...(m.j !== undefined ? { j: m.j } : {}), r: m.r, ...(fo ? { fo: 1 as const } : {}), ...(m.ml ? { ml: m.ml } : {}), ...(m.sw ? { sw: m.sw } : {}), ...(m.sn ? { sn: m.sn } : {}) },
-        last: p, pend: [], ch, shot: undefined, newAt: [p], newCh: [ch], newS: [], sentWho: false, sentD: false, sentMk: false, sentOut: undefined, sentTail: null,
+        last: p, pend: [], ch, shot: undefined, newAt: [p], newCh: [ch], newS: [], sentWho: false, sentD: false, sentMk: false, sentOut: undefined, sentTail: null, seen: this.look,
       };
-      this.men.set(key, k);
+      this.men.set(keyOf(b, m, fo), k);
       this.order.push(k);
     } else {
-      if (k.ch.length !== ch.length || k.ch.slice(1).some((v, i) => v !== ch[i + 1])) { k.ch = ch; k.newCh.push(ch); }
-      this.keep(k, p);
+      if (!sameCh(k.ch, m)) { k.ch = chOf(at, m); k.newCh.push(k.ch); }
+      // One who has stood still since his last kept point: only the time of his run's last point moves on (what keep
+      // comes to for him, with no point made).
+      const q = k.pend;
+      if (q.length === 2 && stood(q[1], x, y, f) && stood(q[0], x, y, f) && stood(k.last, x, y, f)) q[1][0] = at;
+      else this.keep(k, [at, x, y, f]);
     }
     if (m.s !== undefined && k.shot !== m.s) { k.shot = m.s; k.newS.push(m.s); }
-    if (m.d !== undefined && k.d !== m.d) { k.d = m.d; k.sentD = false; }
-    if (m.mk) {
+    if (k.d !== m.d) {
+      // (a light case dressed and up again: his fall is taken back, else the scene keeps him down for good: TESTS-5)
+      if (k.d !== undefined && (m.d === undefined || (m.back !== undefined && m.back >= k.d))) (k.newRose ??= []).push([k.d, m.back ?? at]);
+      k.d = m.d;
+      k.sentD = m.d === undefined;
+    }
+    if (m.cy !== undefined && m.cy.length > (k.carries ?? 0)) {
+      const by = (id: number): number => { const j = id % 1000; return this.men.get(`${b}:${(id - j) / 1000}${j ? `.${j}` : ''}`)?.n ?? -1; };
+      for (const c of m.cy.slice(k.carries ?? 0)) (k.newCy ??= []).push([c[0], c[1], by(c[2]), by(c[3])]);
+      k.carries = m.cy.length;
+    }
+    if (m.mk && !(k.mkSeen && sameMarks(k.mkSeen, m.mk))) {
+      k.mkSeen = m.mk;
       const mk = JSON.stringify(m.mk);
       if (mk !== k.mkKey) { k.mk = m.mk; k.mkKey = mk; k.sentMk = false; }
     }
     k.out = undefined;
+    k.seen = this.look;
+    this.now = k;
   }
 
   /** The recorder's line test: keep the previous point if the line from the last kept point to this one misses any point between. */
   private keep(k: Kept, p: Pt): void {
-    const a = k.last;
-    const off = (q: Pt): boolean => {
-      const span = p[0] - a[0];
-      const u = span > 0 ? (q[0] - a[0]) / span : 0;
-      const x = a[1] + (p[1] - a[1]) * u, y = a[2] + (p[2] - a[2]) * u, f = a[3] + turn(a[3], p[3]) * u;
-      return Math.hypot(q[1] - x, q[2] - y) > KEEP_M || Math.abs(turn(f, q[3])) > KEEP_F;
-    };
-    if (k.pend.some(off)) {
-      const q = k.pend[k.pend.length - 1];
+    const pend = k.pend;
+    if (pend.length && misses(k.last, p, pend)) {
+      const q = pend[pend.length - 1];
       k.last = q; k.newAt.push(q);
-      k.pend.length = 0;
+      pend.length = 0;
     }
     // A man standing still: of a run of points at one spot, only the run's first and last can miss a straight line by
     // the most (the miss grows evenly along the line, so it is largest at a run's ends), so the points between are let
     // go. The kept points are the recorder's still; the test no longer grows with the time he has stood there.
-    const n = k.pend.length;
-    if (n >= 2 && same(k.pend[n - 1], p) && same(k.pend[n - 2], p)) k.pend[n - 1] = p;
-    else k.pend.push(p);
+    const n = pend.length;
+    if (n >= 2 && same(pend[n - 1], p) && same(pend[n - 2], p)) pend[n - 1] = p;
+    else pend.push(p);
   }
 
   /** Men not seen this step: they left with their block (their last point kept, as the recorder does). */
-  gone(t: number, seen: Set<string>): void {
-    for (const [key, k] of this.men) if (!seen.has(key) && k.out === undefined) {
+  gone(t: number): void {
+    for (const k of this.order) if (k.seen !== this.look && k.out === undefined) {
       if (k.pend.length) { const q = k.pend[k.pend.length - 1]; k.last = q; k.newAt.push(q); k.pend.length = 0; }
       k.out = r2(t);
     }
@@ -192,8 +281,8 @@ export class LiveKeeper {
       // Where the scene has him last once this drain's kept points are in: its tail if that is later, else his last kept point.
       const shown = k.sentTail && k.sentTail[0] > k.last[0] ? k.sentTail : k.last;
       const tail = k.pend.length ? k.pend[k.pend.length - 1] : null;
-      if (tail && tail[0] > k.last[0] && !same(tail, shown)) { tails.push(k.n, tail[1], tail[2], tail[3]); k.sentTail = tail; }
-      const changed = !k.sentWho || k.newAt.length || k.newCh.length || k.newS.length || !k.sentD || !k.sentMk || k.out !== k.sentOut;
+      if (tail && tail[0] > k.last[0] && !same(tail, shown)) { tails.push(k.n, tail[1], tail[2], tail[3]); k.sentTail = [...tail]; }
+      const changed = !k.sentWho || k.newAt.length || k.newCh.length || k.newS.length || !k.sentD || !k.sentMk || k.out !== k.sentOut || k.newRose !== undefined || k.newCy !== undefined;
       if (!changed) continue;
       const d: TrackDelta = { n: k.n };
       if (!k.sentWho) { Object.assign(d, k.who); k.sentWho = true; }
@@ -206,6 +295,8 @@ export class LiveKeeper {
       k.sentMk = true;
       // out -1: he is back on the list (the recorder deletes his out).
       if (k.out !== k.sentOut) { d.out = k.out ?? -1; k.sentOut = k.out; }
+      if (k.newRose) { d.rose = k.newRose; k.newRose = undefined; }
+      if (k.newCy) { d.cy = k.newCy; k.newCy = undefined; }
       out.push(d);
     }
     return { men: out, tails };
@@ -222,9 +313,12 @@ export class LiveKeeper {
         if (d.at) tr.at.push(...d.at);
         if (d.ch) tr.ch.push(...d.ch);
         if (d.s) tr.s.push(...d.s);
+        // (up again: the fall told is taken back; one told with it is a later one)
+        if (d.rose) { (tr.rose ??= []).push(...d.rose); delete tr.d; }
         if (d.d !== undefined) tr.d = d.d;
         if (d.mk) tr.mk = d.mk;
         if (d.out === -1) delete tr.out; else if (d.out !== undefined) tr.out = d.out;
+        if (d.cy) (tr.cy ??= []).push(...d.cy);
       }
     }
     return tracks;
@@ -262,6 +356,14 @@ export function landUnitOut(u: LandUnit, t: number, known = true, mine = false, 
     ...(u.taken ? { taken: true } : {}),
     // Hidden in the woods from the other side (release 2, LAND.hide): his own show the forest mark, the enemy's are not drawn.
     ...(u.hid ? { hid: 1 } : {}),
+    // Sound ranging (release 2, sim.ranging): the circle a battery firing from far back is known to stand in, till it is
+    // located: [middle x, middle y, radius], metres. An enemy's is drawn in place of the battery itself.
+    ...ringOut(u, sim),
+    // Found by its fire but not yet located, as the bridge writes it: the fire back at it is half aimed (LAND.hide.locate).
+    // Not where its own fire has drawn it a circle (above), which says it already.
+    ...(u.unloc !== undefined && t < u.unloc && !(sim && u.ranged && sim.ring(u)) ? { vague: 1 } : {}),
+    // And his own firing on cover to flush out what may hide there: its label says so (LAND.hide.search).
+    ...(mine && u.search ? { search: [r1(u.search[0]), r1(u.search[1])] } : {}),
     ...(u.orderAt !== undefined ? { orderIn: Math.max(0, r1(u.orderAt - t)) } : {}),
     // Hold until relieved (release 2, sim.relief), his own blocks only: waiting for a corps coming up from next door, dug in
     // where it stands while not free; late, help never came and its men break sooner.
@@ -273,6 +375,12 @@ export function landUnitOut(u: LandUnit, t: number, known = true, mine = false, 
     ...(mine && sim?.smoke ? smokeOut(sim, u) : {}),
     order: u.order ? { kind: u.order.kind, x: r1(u.order.x), y: r1(u.order.y), target: u.order.target ?? -1, path: u.path.map(([x, y]) => [r1(x), r1(y)]) } : null,
   };
+}
+
+/** A ranged battery's circle for the 3D game (sound ranging): nothing where it is not ranged, or already located. */
+function ringOut(u: LandUnit, sim?: LandBattle): Record<string, unknown> {
+  const c = u.ranged && sim ? sim.ring(u) : null;
+  return c ? { ring: [r1(c.x), r1(c.y), r1(c.r)] } : {};
 }
 
 /** A block's smoke for the 3D game (smoke on call): the screens it has left, where its army has the means. */
@@ -315,6 +423,12 @@ export interface LiveOpts {
    */
   seasoned?: boolean;
   /**
+   * Veterans hear it coming (release 2, looks only; Brian, 28 November 2026: "approve all of these"; Drill.shellwise):
+   * under a far gun's shell trained men are down before it lands, new men stay on their feet a beat too long, by the
+   * block's experience alone. Off unless true.
+   */
+  shellwise?: boolean;
+  /**
    * When the leader falls (release 2, looks only; Brian, 25 November 15:11Z: "do those 3 ideas"; Drill.leaders): a
    * squad whose leader is hit goes to ground and hesitates a few seconds, then the next man takes charge (marked in the
    * drill only; no man's model is swapped). Works only with life on. Off unless true.
@@ -341,11 +455,55 @@ export interface LiveOpts {
    */
   pierce?: boolean;
   /**
+   * Long shots (release 2, a real rule; the land playtest's AI-10; the rules' sim.long, LAND.long): tanks fight tanks
+   * they can see from about 600 metres and close to about 330. Works only with line of sight on. Off unless true.
+   */
+  longshot?: boolean;
+  /**
+   * The staff's strafing runs fly over what they hit (release 2; the land playtest's HITS-7; the rules' sim.runs): a real
+   * rule, it moves when and where the fighters' harm lands, never how much. Off unless true.
+   */
+  runs?: boolean;
+  /**
+   * Line of sight (release 2, a real rule; the land playtest's AI-5, AI-6, GROUND-1, GROUND-2 and GROUND-14; the rules'
+   * sim.sight, LAND.los): a block strikes straight only at what it can see past hedges, woods, houses and rises, fire
+   * from far back only at what its side's observers see; a man lining a hedge bank is covered from fire across it; and
+   * with hiding on a block quiet in cover hides again. Off unless true.
+   */
+  sight?: boolean;
+  /**
+   * Sound ranging (release 2, a real rule; Brian, 28 November 2026; the rules' sim.ranging, rangedAt): a hidden battery
+   * firing from far back is located by its own fire, a circle closing on it round by round, and one that falls silent
+   * keeps what is left of it. Works only with hiding on. Off unless true.
+   */
+  soundranging?: boolean;
+  /**
+   * Snow deadens the field (release 2, a real rule; Brian, 28 November 2026; the rules' sim.hush, LAND.hide.snow): where
+   * snow lies deep on this field a tank moving in cover is heard half as far. The snow is reckoned here once (snow.ts) and
+   * sent in the header (field.snow), so the field drawn and the field fought on are one. Off unless true.
+   */
+  snowquiet?: boolean;
+  /** The looks the 3D game has on ("climate,rice,...", or "all"), which its winters are reckoned by: for snowquiet alone. */
+  looksOn?: string;
+  /**
    * Men who leave the field are seen leaving (release 2, looks only; Brian, 25 November 17:11Z: "some soldiers freeze
    * and then disapear"; Drill.exits): routing men run on past the field's edge, and the men of a block that has left
    * the fight stay in the feed, marked `lv`, until each is past his own edge. Off unless true.
    */
   exits?: boolean;
+  /**
+   * Wounded you can see (release 2, looks only; ODDS-11's drawn half; Drill.fallen): with the stretcher bearers off, about
+   * three in four of the men on foot who fall lie wounded where they fell, alive and moving, at one rate for every army
+   * (the mean of the rules' LAND.bearers.killed). Off unless true: every man who falls is drawn dead.
+   */
+  fallen?: boolean;
+  /**
+   * Each man his own spacing and pace (release 2, looks only; Brian, 22 December 2026: "i want each person to feel like
+   * their own person and not unified group running with the same look and feel"; Drill.ownpace): uneven gaps along a
+   * squad's line, no file ruled straight, and each man on the move at a pace of his own, falling back and closing up in
+   * his own time. Off unless true.
+   */
+  ownpace?: boolean;
   /**
    * Support teams at work (release 2, looks only; Brian, 25 November 14:15Z: "There should be a machine gun teens that lay
    * down suppressing fire, such as the German MG 42 and the US machine gun", 15:36Z "yes to all"; Drill.teamwork): each
@@ -361,6 +519,13 @@ export interface LiveOpts {
    * and spotter pairs. Changes the fight. Off unless true, and only with hiding on (hide).
    */
   snipers?: boolean;
+  /**
+   * Anti-tank guns of their own (release 2; Brian, 23 December 2026; the rules' LAND.atguns, withAtGuns): foot whose
+   * country has researched anti-tank guns brings batteries of them, each side's to place before the clock starts, hidden in
+   * cover and holding their fire till the tanks are near; a gun whose crew is dead is out of action. Changes the fight.
+   * Off unless true, and only with hiding on (hide).
+   */
+  atguns?: boolean;
   /**
    * Direct command (Brian, 03:09Z "do 1 2 and 3"; the rules' switches, sim.ts perUnit and radio). staff: a block he
    * orders is his, and his staff fights the rest of his side. radio: his orders land a few seconds later, longer where
@@ -401,6 +566,12 @@ export interface LiveOpts {
    */
   cutters?: boolean;
   smoke?: boolean;
+  /**
+   * Hedges slow men on foot, and vehicles clear the way (release 2, a real rule; Brian, 22 December 2026: "have it that the
+   * soldiers can run through hedge rows faster when they are knocked down vs not"; the rules' sim.crossing, LAND.crossing).
+   * On a field with hedges alone. Off unless true.
+   */
+  crossing?: boolean;
   /**
    * The bocage (ruling 242 C1-B, as amended 17:45Z; the rules' sim.bocage): on a field with hedges, a tank block without
    * cutters crosses a hedge line only at a gap. Off unless turned on (the tactics thread is still finishing it).
@@ -500,6 +671,15 @@ export interface LiveOpts {
   seen?: number[];
   designYears?: Record<string, number>;
   /**
+   * Each army fights with its own kit (release 2, the Battle rules card's "ownkit"; ODDS-1, ODDS-2, GROUND-16): the
+   * field's reads that went by the battle's month or the army's flag go by each side's own kit year (sim.ownkit). Off
+   * unless true. 'kitYears': each nation's kit year by its own research, never the calendar (the campaign's
+   * tech.ts kitYear; a battle of your own's kit), else its designYears; a nation in neither, as in a set piece, fights
+   * by the battle's own year.
+   */
+  ownkit?: boolean;
+  kitYears?: Record<string, number>;
+  /**
    * A campaign battle's sky over the field (looks only), where the 3D game or the campaign knows the place on the earth:
    * the cloud, the sun's latitude and longitude and the hour. Left out, ticketSky draws one from the ticket's weather and
    * seed; a set piece keeps its own.
@@ -513,6 +693,11 @@ export function yearOf(t: FieldTicket<LandPlace>): number {
   return m ? Number(m[1]) : 1942;
 }
 
+/** The nations whose tank blocks are drawn as light tanks in every year (CODE-3D-PACIFIC 2-4). */
+const LIGHT_ONLY = ['CHN', 'THA', 'MAN', 'MGL', 'NED', 'HOL'];
+/** The Commonwealth armies drawn with Britain's models. */
+const AS_BRITAIN = ['AUS', 'NZL', 'IND'];
+
 /**
  * A campaign battle's stand-in model for a tank or gun block (release 2, looks only): the 3D game has a Sherman, a Panzer
  * IV, a Tiger, a StuG, a T-34, a light tank and three guns so far, so each nation is drawn with the nearest it has, in
@@ -525,6 +710,10 @@ export function yearOf(t: FieldTicket<LandPlace>): number {
  * already names for her.
  */
 export function standInModel(kind: string, nat: string, year: number, n: number, own = false): string {
+  // (The far side, CODE-3D-PACIFIC 2-4: China, Siam, Manchukuo, Mongolia and the Netherlands fielded light tanks at
+  // most, never Shermans; Australia, New Zealand and India are drawn as Britain is.)
+  if (LIGHT_ONLY.includes(nat)) return kind === 'art' ? 'Howitzer105' : 'LightTank';
+  if (AS_BRITAIN.includes(nat)) nat = 'UK';
   const axis = ['GER', 'ITA', 'JAP', 'HUN', 'ROM', 'BUL', 'FIN'].includes(nat);
   if (own && nat === 'JAP') {
     if (kind === 'art') return 'Gun75';
@@ -562,6 +751,17 @@ export function ticketSky(t: FieldTicket<LandPlace>): LiveSky {
   return { cover: c(0.45), base: 1000, kind: 'cumulus', hour: 10 };
 }
 
+/**
+ * Every nation on the field by its adjective ({ USA: 'American', UK: 'British', GER: 'German' }), where some corps is
+ * not its side's lead nation's (ForceTicket.adj): the 3D game's replay map names them in its key. Null where each side
+ * is one nation, whose adjective the header's sides carry already. Words only.
+ */
+export function nationsOn(t: FieldTicket<LandPlace>): Record<string, string> | null {
+  const more = [...t.att.forces, ...(t.att.joiners ?? []), ...t.def.forces, ...(t.def.joiners ?? [])].filter((f) => !!f.adj);
+  if (!more.length) return null;
+  return { ...Object.fromEntries(more.map((f) => [f.nat, f.adj!])), [t.att.nat]: t.att.adj, [t.def.nat]: t.def.adj };
+}
+
 /** The live battle: a set piece (or any land ticket) fought step by step, written as the recording's pieces. */
 export class LiveBattle {
   readonly sim: LandBattle;
@@ -577,6 +777,8 @@ export class LiveBattle {
    * least 1, to a tenth), so the 3D game lays the old wrecks at the battle's own scale; null where no armour is drawn.
    */
   private wreckPer: number | null = null;
+  /** Snow deadens the field (LiveOpts.snowquiet): the snow lying on this field, 0 to 1, reckoned once; null with it off. */
+  private snow: number | null = null;
   /** The player's looks switches the header reads (worn uniforms, mud remembered, scarred ground, old wrecks). */
   private looks: { worn: boolean; mud: boolean; scars: boolean; wrecks: boolean; wet: boolean } = { worn: true, mud: true, scars: true, wrecks: true, wet: true };
   /** The place's own dress passed on to the 3D game (release 2, LiveOpts.island): a campaign battle's only. */
@@ -597,11 +799,15 @@ export class LiveBattle {
     this.me = opts.me ?? null;
     this.skyOf = opts.sky ?? ticketSky(opts.wet === false ? { ...ticket, weather: undefined } : ticket);
     // (sniper teams need hiding on, as the night patrol does: with it off no team is made and the field is as it was)
-    const sim = (this.sim = new LandBattle(opts.snipers === true && opts.hide !== false ? withSnipers(ticket) : ticket));
+    // (the anti-tank batteries first: the snipers' share is then of what is left, as each switch alone gives it)
+    const guns = opts.atguns === true && opts.hide !== false ? withAtGuns(ticket) : ticket;
+    const sim = (this.sim = new LandBattle(opts.snipers === true && opts.hide !== false ? withSnipers(guns) : guns));
+    // (each army its own kit: before any block's model is read)
+    if (opts.ownkit === true) { sim.ownkit = true; sim.ownYears = { ...(opts.kitYears ?? opts.designYears ?? {}) }; }
     this.steppe = piece?.open === 'steppe' ? openSteppe(sim.field, ticket.seed) : null;
     if (this.steppe) for (const u of sim.units) u.cover = groundAt(sim.field, u.x, u.y);
     // (every block, those of corps still coming up from next door too: neighbours join the fight, release 2)
-    for (const u of sim.allBlocks()) if (u.kind === 'arm') { const c = calFor('arm', u.nat, ticket.turn, opts.designYears?.[u.nat]); if (c) u.cal = c; }
+    for (const u of sim.allBlocks()) if (u.kind === 'arm') { const c = calFor('arm', u.nat, ticket.turn, opts.designYears?.[u.nat]); if (c) u.cal = c; } else if (u.team === 'atg') u.cal = MODEL_CAL[sim.vehicle(u)!];
     if (opts.fog) { sim.fog = true; sim.seen = new Set(opts.seen ?? []); }
     // The player's side is still thought for by its staff (the rules thread keeps the blocks he takes his own); the other
     // side's general fights as ever.
@@ -616,7 +822,7 @@ export class LiveBattle {
     if (opts.cars === true && !piece) sim.cars = true;
     if (opts.aa === true && !piece) sim.aa = true;
     if (opts.light === true && !piece) sim.light = true;
-    this.drill = sim.drillOn({ sections: true, ...(opts.platoons === false ? {} : { platoons: true }), ...(opts.book !== undefined ? { book: opts.book } : {}), ...(opts.life === true ? { life: true } : {}), ...(opts.hatches === true ? { hatches: true } : {}), ...(opts.seasoned === true ? { seasoned: true } : {}), ...(opts.leaders === true ? { leaders: true } : {}), ...(opts.tankmind === true ? { tankmind: true } : {}), ...(opts.tankmg === true ? { tankmg: true } : {}), ...(opts.exits === true ? { exits: true } : {}), ...(opts.teamwork === true ? { teamwork: true } : {}) });
+    this.drill = sim.drillOn({ sections: true, ...(opts.platoons === false ? {} : { platoons: true }), ...(opts.book !== undefined ? { book: opts.book } : {}), ...(opts.life === true ? { life: true } : {}), ...(opts.hatches === true ? { hatches: true } : {}), ...(opts.seasoned === true ? { seasoned: true } : {}), ...(opts.shellwise === true ? { shellwise: true } : {}), ...(opts.leaders === true ? { leaders: true } : {}), ...(opts.tankmind === true ? { tankmind: true } : {}), ...(opts.tankmg === true ? { tankmg: true } : {}), ...(opts.exits === true ? { exits: true } : {}), ...(opts.teamwork === true ? { teamwork: true } : {}), ...(opts.fallen === true ? { fallen: true } : {}), ...(opts.ownpace === true ? { ownpace: true } : {}) });
     // Every block of his side placeable (the rules' setupOn all), not only his guns and teams.
     if (opts.setup && this.me) sim.setupOn(this.me, true);
     if (opts.hide !== false) sim.hideOn();
@@ -627,6 +833,7 @@ export class LiveBattle {
     if (opts.cutters !== false) sim.cutters = true;
     if (opts.smoke !== false) sim.smoke = true;
     if (opts.bocage) sim.bocage = true;
+    if (opts.crossing === true) sim.crossing = true;
     if (opts.phones !== false) sim.phones = true;
     if (opts.bearers !== false) sim.bearers = true;
     if (opts.stand === true) sim.standRule = true;
@@ -637,6 +844,12 @@ export class LiveBattle {
     if (opts.blast === true) sim.blast = true;
     if (opts.escort === true) sim.escort = true;
     if (opts.pierce === true) sim.pierce = true;
+    if (opts.runs === true) sim.runs = true;
+    if (opts.longshot === true) sim.long = true;
+    if (opts.sight === true) sim.sight = true;
+    // (machine-gun teams go into the line where they see, before the field is told: LAND.teamLine)
+    sim.siteTeams();
+    if (opts.soundranging === true && opts.hide !== false) sim.ranging = true;
     if (opts.trucks === true) sim.trucks = true;
     if (opts.patrol !== false && opts.hide !== false) sim.patrol = true;
     const tanksSeen: Record<string, number> = { att: 0, def: 0 };
@@ -659,11 +872,13 @@ export class LiveBattle {
       let model: string | null = null;
       if (a && u.kind === 'arm') model = a.tanks[Math.min(a.tanks.length - 1, tanksSeen[u.side]++)];
       else if (a && u.kind === 'art' && !u.team) model = a.gun;
+      // (an anti-tank battery: the gun its army's kit has come to, which the rules weigh it as)
+      else if (u.team === 'atg') model = sim.vehicle(u);
       // (the rules weigh a block as the model the set piece draws it with, so a Tiger on the screen fights as a Tiger)
-      if (model) sim.vehicleIs(u.id, model);
+      if (model && !u.team) sim.vehicleIs(u.id, model);
       // A campaign battle (no piece): the nearest model the 3D game has for the nation and year, looks only, so the
       // battle stays the one the campaign priced (the fight never reads it).
-      else if (!piece && (u.kind === 'arm' || (u.kind === 'art' && !u.team))) model = standInModel(u.kind, u.nat, opts.designYears?.[u.nat] ?? yearOf(ticket), tanksSeen[u.side]++, opts.japan === true);
+      else if (!piece && !u.team && (u.kind === 'arm' || u.kind === 'art')) model = standInModel(u.kind, u.nat, opts.designYears?.[u.nat] ?? yearOf(ticket), tanksSeen[u.side]++, opts.japan === true);
       const took = caught && u.kind === 'arm' && caughtLeft[u.side] > 0 ? caught[u.side as 'att' | 'def'] : undefined;
       if (took) {
         caughtLeft[u.side]--;
@@ -672,6 +887,10 @@ export class LiveBattle {
       return {
         id: u.id, side: u.side, nat: u.nat, kind: u.kind, name: u.name, short: u.short, parent: u.parent, corps: u.corps,
         figures0: u.figures0, men0: u.men0, tray: u.tray, w: u.w, d: u.d, ...(u.cal ? { cal: u.cal } : {}), ...(u.team ? { team: u.team } : {}),
+        // (SCREEN-3, Brian's rule 4: the tanks a tank block stands for, as the game counts them, its divisions by their
+        // strength at an armoured division's own count (wrecks.ts AFV_PER_DIV), for the 3D plate's "about 50 tanks, shown
+        // as 5"; words only, the fight never reads it)
+        ...(u.kind === 'arm' && !u.team ? { afv: Math.max(1, Math.round((AFV_PER_DIV.arm ?? 0) * (u.worth ?? u.figures0 / Math.max(1, u.tray)))) } : {}),
         ...(u.crew ? { crew: u.crew } : {}), model, ...(a ? { army: a.army, ...(a.standIn ? { standIn: a.standIn } : {}) } : {}),
         ...(u.joined !== undefined ? { joins: true } : {}), ...(took ? { captured: took.from } : {}),
         // (release 2, the "japan" row: a Japanese block's vehicles in her own coat where the model is one she shares with
@@ -683,6 +902,8 @@ export class LiveBattle {
         ...((mls) => (mls.length ? { mls } : {}))(this.drill.modelsFor(u)),
       };
     });
+    // (snow deadens the field: the snow is reckoned off the header the 3D game is about to read, and told to both)
+    if (opts.snowquiet === true) sim.snowOn((this.snow = snowLying(this.header() as unknown as SnowField, opts.looksOn)));
     this.look();
   }
 
@@ -690,6 +911,7 @@ export class LiveBattle {
   header(): Record<string, unknown> {
     const p = this.piece, f = this.sim.field, t = this.ticket;
     const room = this.sim.setupRoom();
+    const nations = nationsOn(t);
     return {
       what: 'LIVE: a land battle fought as the 3D game shows it (src/battle/land/live.ts). The recording\'s shapes; the men, rounds, events, views and phases come in the deltas.',
       recording: true, live: true, key: p?.key ?? 'field', seed: t.seed, dt: DT, title: t.title, date: t.date, turn: t.turn,
@@ -707,6 +929,8 @@ export class LiveBattle {
         att: { nat: t.att.nat, adj: t.att.adj, color: t.att.color, ...(p ? { army: p.att.army, ...(p.att.standIn ? { standIn: p.att.standIn } : {}) } : {}), ...(t.att.worn !== undefined && this.looks.worn ? { worn: t.att.worn } : {}) },
         def: { nat: t.def.nat, adj: t.def.adj, color: t.def.color, ...(p ? { army: p.def.army, ...(p.def.standIn ? { standIn: p.def.standIn } : {}) } : {}), ...(t.def.worn !== undefined && this.looks.worn ? { worn: t.def.worn } : {}) },
       },
+      // (each nation's adjective, only where a side has more than one: the replay map's key names them all)
+      ...(nations ? { nations } : {}),
       field: {
         w: f.w, h: f.h, cell: f.cell, cols: f.cols, rows: f.rows, grounds: GROUNDS, ground: f.ground, height: f.height.map((x: number) => r1(x)),
         zones: f.zones, town: f.town, place: t.place,
@@ -714,8 +938,13 @@ export class LiveBattle {
         ...(this.steppe ? { steppe: this.steppe } : {}),
         // (the 3D look the campaign names for this ground, release 2 on its "island" option: LandScape reads it first)
         ...(this.island && t.look ? { look: t.look } : {}),
+        // (snow deadens the field, release 2: the snow lying here, which the 3D game lays as it is sent; and, where the
+        // rules hear a tank in cover less far for it, the share, for the 3D game's own engine sounds)
+        ...(this.snow !== null ? { snow: this.snow } : {}), ...(this.sim.hush < 1 ? { quiet: this.sim.hush } : {}),
       },
-      limit: LAND.limit, contact: null, end: 0,
+      // (SCREEN-7: the rules' own day, which a city's or a capital's built ground lengthens, sim.ts: the 3D tug of war's
+      // end-of-day pull runs on it)
+      limit: this.sim.dayEnds, contact: null, end: 0,
       blocks: this.blocks,
       phases: [], views: [], events: [], rounds: [], men: [], over: null,
       me: this.me, ...(room ? { setup: { side: this.me, room } } : {}),
@@ -726,10 +955,10 @@ export class LiveBattle {
   private look(): void {
     const t = this.sim.t;
     const men = this.drill.view() as MenBlock[];
-    const seen = new Set<string>();
+    this.keeper.begin();
     for (const b of men) {
-      for (const m of b.men) { this.keeper.see(t, b.id, m, false); seen.add(keyOf(b.id, m, false)); }
-      for (const m of b.fo ?? []) { this.keeper.see(t, b.id, m, true); seen.add(keyOf(b.id, m, true)); }
+      this.keeper.block(t, b.id, b.men, false);
+      if (b.fo) this.keeper.block(t, b.id, b.fo, true);
       const last = this.phases.get(b.id);
       const now: [number, string, number | null, number | null] = [r2(t), b.ph, b.foWith ?? null, b.foOn ?? null];
       if (!last || last[1] !== now[1] || last[2] !== now[2] || last[3] !== now[3]) {
@@ -739,7 +968,7 @@ export class LiveBattle {
         this.phaseNew.set(b.id, ph);
       }
     }
-    this.keeper.gone(t, seen);
+    this.keeper.gone(t);
     // The drill keeps its rounds a short while only (data/battle/drill.json rounds.keep): taken every step, as the recorder does.
     for (const r of this.drill.rounds() as (Round & { n: number })[]) if (!this.seen.has(r.n)) { this.seen.add(r.n); this.roundsNew.push(r); }
     const v = this.sim.view();
@@ -815,6 +1044,29 @@ export class LiveBattle {
     return this.sim.command(c, this.me);
   }
 
+  /** Why an order of his naming blocks was refused, in plain words (AI-13), or null where the rules say nothing more. */
+  orderWhy(c: Command): string | null {
+    if (!this.me) return 'Only your own troops take your orders.';
+    return this.sim.orderWhy(c, this.me);
+  }
+
+  /**
+   * A word on a move order he gave that was taken (AI-8): where a block of it is held by an enemy on top of it, that it
+   * pulls out only slowly and Fall back breaks off; null where there is nothing to say.
+   */
+  orderNote(c: Command): string | null {
+    const o = c as { do?: string; units?: unknown; x?: unknown; y?: unknown; x1?: unknown; y1?: unknown };
+    if (!this.me || (o.do !== 'move' && o.do !== 'line') || !Array.isArray(o.units)) return null;
+    // (where it is sent: the move's point, or the line's far end)
+    const x = Number(o.do === 'move' ? o.x : o.x1), y = Number(o.do === 'move' ? o.y : o.y1);
+    for (const id of o.units) {
+      const u = this.sim.unit(Number(id));
+      const why = u && u.side === this.me ? this.sim.heldWhy(u, Number.isFinite(x) ? x : undefined, Number.isFinite(y) ? y : undefined) : null;
+      if (why) return why;
+    }
+    return null;
+  }
+
   /**
    * Hold until relieved: why one of his blocks may not wait for help (null where it may), and the battle second help
    * could reach it there (null where it may not wait).
@@ -881,6 +1133,32 @@ export class LiveBattle {
     const ok = this.sim.command({ do: 'land:place', units: [id], x, y, ...(face !== undefined ? { face } : {}) }, this.me);
     if (ok) this.replace();
     return ok;
+  }
+
+  /**
+   * The 3D field's houses and stone walls as laid (land fix 15 Dec, GROUND-5 and GROUND-13), for the drawn men only: the
+   * drill keeps its men, lorries and guns' crews clear of them. The fight never reads them. How many boxes it took.
+   */
+  solids(list: Solid[]): number {
+    return this.drill.solidsOn(list);
+  }
+
+  /**
+   * The 3D field's tree trunks as laid (release 2, the switch "bigtrees"), for the drawn vehicles only: they go round those
+   * too thick to push over. The fight never reads them. x, y, radius at the foot and at chest height of
+   * each, one after another; how many it took.
+   */
+  trunks(list: ArrayLike<number>): number {
+    return this.drill.trunksOn(list);
+  }
+
+  /**
+   * The 3D field's bridges as it drew them over its river (Brian, 23 December 2026: "they should only go over bridges"),
+   * for the drawn vehicles only: the drill takes them over their decks and keeps them off the water. The fight never reads
+   * them. How many can be crossed.
+   */
+  decks(list: Deck[]): number {
+    return this.drill.decksOn(list);
   }
 
   /**

@@ -653,13 +653,15 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 {
 	FCampaignSession* Session = Player.GetSession();
 	const ACampaignMapActor* Map = Player.GetMap();
-	bMissing = bMute = bError = bSaidWhy = bMonth = bPan = bLook = false;
+	bMissing = bMute = bError = bSaidWhy = bMonth = bPan = bLook = bFilm = false;
 	bAir = bAirDid = bAirHandBack = false;
 	AirWait.Reset();
 	bLand = bLandDid = bLandHandBack = false;
 	LandWait.Reset();
 	LandPass.Reset();
 	LandHeld = NAME_None;
+	bFingers = bFingersDid = bFingersStayed = false; // (release 2, tc.Map.Trackpad)
+	FingersRegion = INDEX_NONE;
 	OnScreen = -1;
 	Note.Reset();
 	TargetRegion = INDEX_NONE;
@@ -851,6 +853,25 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 			Player.OpenPage(FString::Printf(TEXT("group:%d"), Group));
 		}
 	}
+	else if (Verb == TEXT("also-select-unit"))
+	{
+		// (Release 2, tc.UI.GroupOrder) Shift and a click on another of his armies, with one in hand: it is in hand as
+		// well, or let go again. MISSING with the switch off, with no army in hand, or where none of his stands there.
+		if (!Find(Step.Target) || Corps == INDEX_NONE)
+		{
+			bMissing = true;
+			Note = TEXT("no corps of that name");
+		}
+		else
+		{
+			TargetRegion = CorpsRegion;
+			if (!ACampaignPlayerController::IsGroupOrderStyle() || !Player.JoinHand(CorpsRegion))
+			{
+				bMissing = true;
+				Note = TEXT("no army is in hand to join, none of the player's stands in the field there, or tc.UI.GroupOrder is off");
+			}
+		}
+	}
 	else if (Verb == TEXT("order-province"))
 	{
 		if (!Find(Step.Target) || Region == INDEX_NONE)
@@ -992,6 +1013,14 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 			{
 				Player.StageHover(Region, Kind == TEXT("airfield"));
 				bStaged = true;
+				// (release 2, tc.Map.Trackpad: the pointer of the wheel and the fingers rests where the place stands now)
+				FVector2D Spot;
+				if (SpotOf(Player, Region, Spot))
+				{
+					PointerSpot = Spot;
+					bPointerSpot = true;
+					PointerRegion = Region;
+				}
 			}
 			else if (Player.IsTableBusy())
 			{
@@ -1055,6 +1084,11 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		else if (Page == TEXT("staff")) { Player.OpenStaff(); }
 		else if (Page == TEXT("ledger")) { Player.OpenLedger(); }
 		else if (Page == TEXT("buildboard")) { Player.OpenBuildBoard(INDEX_NONE); } // (release 2, tc.UI.Boards: the top bar's BUILD, the capital's board)
+		else if (Page == TEXT("builddoor")) { Player.OpenBuildDoor(); } // (release 2, tc.UI.BuildDoor: the top bar's one BUILD door, whose button carries no words)
+		else if (Page == TEXT("guide")) { Player.OpenHowToPlay(); } // (release 2: the Guide's typed page, "How to play")
+		else if (Page == TEXT("lessons")) { Player.OpenGuide(); } // (the guided start: the Guide's own list of lessons and staff notes, which draws its rows itself, so that no button of it can be pressed by its words: see "guide" below)
+		else if (Page == TEXT("dispatches")) { Player.OpenDispatches(); } // (release 2, tc.UI.DispatchLog: what the notice line has said lately)
+		else if (Page == TEXT("arms")) { if (!Player.ShowArmsLesson()) { bMissing = true; Note = TEXT("nothing to say on tanks and planes: the BUILD door is off, or the scenario buys neither"); } } // (release 2, tc.UI.BuildDoor)
 		else if (Page.StartsWith(TEXT("buildboard ")))
 		{
 			// "buildboard Nancy": that town's BUILD board, for a town past the strip's first nine chips (release 2, 10
@@ -1078,6 +1112,16 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 			bMissing = true;
 			Note = TEXT("no agent in hand, or no chip with those words on the card that can be pressed");
 		}
+	}
+	else if (Verb == TEXT("guide"))
+	{
+		// (the guided start) A press on the Guide's list, by what it does: on, off, back:<id> (a row that waits), again:<id> (SHOW ME AGAIN).
+		Player.PressGuide(Step.Target);
+	}
+	else if (Verb == TEXT("note"))
+	{
+		// (the guided start) A press on the staff note on the desk, by what it does: later, close, off.
+		Player.PressLesson(Step.Target);
 	}
 	else if (Verb == TEXT("press"))
 	{
@@ -1114,12 +1158,31 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		// A key of the keyboard, by the hand that key is bound to.
 		const FString Key = Step.Target.ToLower();
 		if (Key == TEXT("tab")) { Player.PressTab(); }
-		else if (Key == TEXT("enter") || Key == TEXT("return")) { bMonth = !Player.IsTableBusy() && !Player.GetEndAsk().bVisible; Player.PressEnter(); }
+		else if (Key == TEXT("enter") || Key == TEXT("return")) { bMonth = !Player.IsTableBusy() && !Player.GetEndAsk().bVisible && !Player.IsResultUp(); Player.PressEnter(); } // (release 2, tc.UI.ResultRibbon: with a battle's result on the ribbon, Enter puts it away and ends no month)
 		else if (Key == TEXT("esc") || Key == TEXT("escape")) { Player.PressEscape(); }
 		else if (Key == TEXT("space")) { Player.PressSpace(); }
 		else if (Key == TEXT("t")) { Player.ToggleDayNight(); }
 		else if (Key == TEXT("r")) { Player.OpenReports(); }
+		else if (Key == TEXT("k")) { Player.KeyMoment(); bFilm = Player.GetNewsreel().bOn; } // (release 2, tc.UI.MomentBanner: the banner's film or card; the picture is taken while the film runs)
+		else if (Key == TEXT("g")) { Player.PressGo(); } // (release 2: SHOW ME, TAKE ME THERE, or the banner's place)
+		else if (Key == TEXT("j")) { Player.OpenDispatches(); } // (release 2, tc.UI.DispatchLog: the page of what the notice line has said lately; nothing with the switch off)
+		else if (Key == TEXT("1"))
+		{
+			// (release 2, tc.UI.BuildDoor: the key 1 as its binding gives it, OpenScreen1: the BUILD door with the switch on, else the arsenal)
+			if (ACampaignPlayerController::IsBuildDoorStyle()) { Player.ToggleBuildDoor(); }
+			else if (Player.IsArsenalOpen()) { Player.CloseArsenal(); }
+			else { Player.OpenArsenal(); }
+		}
 		else if (Key == TEXT("y")) { Player.ToggleWealth(); } // (release 2: the map views on the Y key, timed for the secret map's budget)
+		else if (Key == TEXT("e") || Key == TEXT("q"))
+		{
+			// (release 2, screen pieces: turns the view an eighth of the way round, E to the right and Q to the left,
+			// so a picture can show the compass; the hand on the keys is not pressed, the eye is turned as a held key would)
+			if (ACampaignCameraPawn* Turned = Cast<ACampaignCameraPawn>(Player.GetPawn()))
+			{
+				Turned->RotateBy(Key == TEXT("e") ? 45.0f : -45.0f);
+			}
+		}
 		else
 		{
 			bMissing = true;
@@ -1139,6 +1202,23 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 	else if (Verb == TEXT("land-key") || Verb == TEXT("land-click") || Verb == TEXT("land-wait"))
 	{
 		ActLand(Player, Step);
+	}
+	else if (Verb == TEXT("wheel") || Verb == TEXT("gesture"))
+	{
+		ActFingers(Player, Step, INDEX_NONE); // (release 2, tc.Map.Trackpad)
+	}
+	else if (Verb == TEXT("double-click"))
+	{
+		if (!Find(Step.Target) || Region == INDEX_NONE)
+		{
+			bMissing = true;
+			Note = TEXT("no such place");
+		}
+		else
+		{
+			TargetRegion = Region;
+			ActFingers(Player, Step, Region);
+		}
 	}
 	else
 	{
@@ -1659,11 +1739,175 @@ FString FStepPlayer::LandNow(const FLandSeen& Now) const
 	return FString::Join(Bits, TEXT("; "));
 }
 
+bool FStepPlayer::SpotOf(ACampaignPlayerController& Player, int32 Region, FVector2D& OutSpot) const
+{
+	const ACampaignMapActor* Map = Player.GetMap();
+	if (!Map || !Map->GetData().Regions.IsValidIndex(Region))
+	{
+		return false;
+	}
+	// (the province's middle, where point-at's slip stands)
+	const FVector2D Middle = Map->GetData().Regions[Region].Centroid;
+	return Player.ProjectWorldLocationToScreen(Map->MapToWorld(Middle.X, Middle.Y), OutSpot);
+}
+
+void FStepPlayer::ActFingers(ACampaignPlayerController& Player, const FStep& Step, int32 Region)
+{
+	// (Release 2, tc.Map.Trackpad.) The hand on the map, through the controller's own doors: the wheel's WheelAt, the
+	// trackpad's TakeTrackpad (which Slate's input pre-processor calls with each gesture of the real fingers), the left
+	// button's double click. (Slate's own pre-processor and its look at what lies under the real pointer are not played
+	// here: the step's pointer is not the real one.)
+	bFingers = true;
+	ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(Player.GetPawn());
+	if (!Eye || !Player.GetMap())
+	{
+		bMissing = true;
+		Note = TEXT("no table to move");
+		return;
+	}
+	bLook = true; // (the picture waits, as look-at's does, for the eye to settle and the fine ground it comes down to)
+	EyeFocusBefore = Eye->GetFocus();
+	EyeZoomBefore = Eye->GetZoom();
+	EyeYawBefore = Eye->GetYaw();
+	EyeTiltBefore = Eye->GetTilt();
+	FingersOffBefore = -1.0;
+	int32 Wide = 0, High = 0;
+	Player.GetViewportSize(Wide, High);
+	const FVector2D Middle(Wide * 0.5, High * 0.5);
+	const FVector2D Spot = bPointerSpot ? PointerSpot : Middle;
+	TArray<FString> Words;
+	Step.Target.ToLower().ParseIntoArray(Words, TEXT(" "), true);
+	if (Step.Verb == TEXT("wheel"))
+	{
+		// "in 3" (toward the table), "out 2"
+		const bool bOut = Words.Num() > 0 && Words[0] == TEXT("out");
+		const bool bWord = Words.Num() > 0 && (bOut || Words[0] == TEXT("in"));
+		const int32 Notches = Words.IsValidIndex(bWord ? 1 : 0) ? FMath::Abs(FCString::Atoi(*Words[bWord ? 1 : 0])) : 0;
+		if (Notches <= 0)
+		{
+			bMissing = true;
+			Note = TEXT("no notches: \"in 3\" or \"out 2\"");
+			return;
+		}
+		// (the place pointed at should stand under the pointer still, once the eye has settled; its slip shows where)
+		FingersRegion = bPointerSpot ? PointerRegion : INDEX_NONE;
+		FingersSpot = Spot;
+		FVector2D Was;
+		if (FingersRegion != INDEX_NONE && SpotOf(Player, FingersRegion, Was))
+		{
+			FingersOffBefore = FVector2D::Distance(Was, Spot);
+			Player.StageHover(FingersRegion);
+			bStaged = true;
+		}
+		for (int32 Each = 0; Each < Notches; ++Each)
+		{
+			Player.WheelAt(bOut ? 1.0f : -1.0f, &Spot);
+		}
+		Note = FString::Printf(TEXT("%d notches %s at %.0f, %.0f"), Notches, bOut ? TEXT("out") : TEXT("in"), Spot.X, Spot.Y);
+	}
+	else if (Step.Verb == TEXT("gesture"))
+	{
+		// "slide DX DY", "alt-slide DX DY" (points, the way the fingers go), "pinch AMOUNT" (+ apart), "twist DEGREES"
+		const FString What = Words.Num() > 0 ? Words[0] : FString();
+		auto Number = [&Words](int32 Index) { return Words.IsValidIndex(Index) ? FCString::Atod(*Words[Index]) : 0.0; };
+		ETableFingers Kind = ETableFingers::Slide;
+		FVector2D Delta = FVector2D::ZeroVector;
+		const bool bAlt = What == TEXT("alt-slide");
+		if (What == TEXT("slide") || bAlt)
+		{
+			Delta = FVector2D(Number(1), Number(2));
+		}
+		else if (What == TEXT("pinch") || What == TEXT("twist"))
+		{
+			Kind = What == TEXT("pinch") ? ETableFingers::Pinch : ETableFingers::Twist;
+			Delta = FVector2D(Number(1), Number(1)); // (as the Mac gives them: the amount in both)
+		}
+		else
+		{
+			bMissing = true;
+			Note = TEXT("no such gesture: slide DX DY, alt-slide DX DY, pinch AMOUNT or twist DEGREES");
+			return;
+		}
+		if (Delta.IsZero())
+		{
+			bMissing = true;
+			Note = TEXT("the gesture moves nothing: give its amount");
+			return;
+		}
+		// (in twelve small events, as the Mac sends a gesture, each with its share)
+		const int32 Parts = 12;
+		int32 Taken = 0;
+		for (int32 Each = 0; Each < Parts; ++Each)
+		{
+			Taken += Player.TakeTrackpad(Kind, Delta / static_cast<double>(Parts), bAlt, &Spot) ? 1 : 0;
+		}
+		Note = Taken == Parts ? FString::Printf(TEXT("%s taken by the table at %.0f, %.0f"), *What, Spot.X, Spot.Y)
+			: Taken == 0 ? FString(TEXT("not taken by the table (tc.Map.Trackpad off, OPTIONS' slide set to ZOOMS, or the eye held by a card or a screen): on the Mac the wheel made of it would go on"))
+			: FString::Printf(TEXT("%d of its %d events taken"), Taken, Parts);
+	}
+	else
+	{
+		// "double-click PLACE": both clicks on the place's middle as it stands on the screen now
+		FVector2D Clicked; // (not "At": the step's number is At)
+		if (!SpotOf(Player, Region, Clicked) || Clicked.X < 0.0 || Clicked.Y < 0.0 || Clicked.X >= Wide || Clicked.Y >= High)
+		{
+			bMissing = true;
+			Note = TEXT("the place lies off the screen: nothing to double-click");
+			return;
+		}
+		FingersRegion = Region;
+		FingersSpot = Middle; // (glided to, the place comes to the middle of the screen)
+		FingersOffBefore = FVector2D::Distance(Clicked, Middle);
+		FString Why;
+		Note = Player.DoubleClickAt(Clicked, Why) ? FString::Printf(TEXT("double-clicked at %.0f, %.0f"), Clicked.X, Clicked.Y) : TEXT("no glide: ") + Why;
+	}
+}
+
+FString FStepPlayer::FingersNow(ACampaignPlayerController& Player, const FStep& Step)
+{
+	const ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(Player.GetPawn());
+	if (!Eye)
+	{
+		bFingersDid = bFingersStayed = false;
+		return TEXT("no eye");
+	}
+	const FVector Focus = Eye->GetFocus();
+	const double Moved = FVector2D(Focus.X - EyeFocusBefore.X, Focus.Y - EyeFocusBefore.Y).Size();
+	bFingersDid = Moved > 1.0 || FMath::Abs(Eye->GetZoom() - EyeZoomBefore) > 0.001f || FMath::Abs(Eye->GetYaw() - EyeYawBefore) > 0.05f
+		|| FMath::Abs(Eye->GetTilt() - EyeTiltBefore) > 0.05f;
+	FString Says = FString::Printf(TEXT("the eye moved %.0f on the table, zoom %.3f to %.3f, heading %.1f to %.1f, tilt %.1f to %.1f"),
+		Moved, EyeZoomBefore, Eye->GetZoom(), EyeYawBefore, Eye->GetYaw(), EyeTiltBefore, Eye->GetTilt());
+	bFingersStayed = false;
+	const ACampaignMapActor* Map = Player.GetMap();
+	FVector2D Now;
+	if (FingersRegion != INDEX_NONE && Map && Map->GetData().Regions.IsValidIndex(FingersRegion) && SpotOf(Player, FingersRegion, Now))
+	{
+		// (within 6 points: 12 of the viewport's pixels on Brian's Mac)
+		float Fine = 1.0f;
+		const TSharedPtr<SWindow> Window = GEngine && GEngine->GameViewport ? GEngine->GameViewport->GetWindow() : nullptr;
+		if (Window.IsValid())
+		{
+			Fine = FMath::Max(Window->GetDPIScaleFactor(), 1.0f);
+		}
+		const double Off = FVector2D::Distance(Now, FingersSpot);
+		bFingersStayed = Off <= 6.0 * Fine;
+		Says += FString::Printf(TEXT("; %s lies %.0f px from %s (%.0f before)"), *Map->GetData().Regions[FingersRegion].Name, Off,
+			Step.Verb == TEXT("double-click") ? TEXT("the screen's middle") : TEXT("the pointer"), FingersOffBefore);
+	}
+	return Says;
+}
+
 void FStepPlayer::Log(ACampaignPlayerController& Player, const FStep& Step)
 {
 	const FSeen After = Look(Player, TargetRegion);
+	if (bFingers)
+	{
+		// (release 2, tc.Map.Trackpad: a step of the hand's moves the eye, which the table's reading does not see)
+		const FString Eye = FingersNow(Player, Step);
+		Note = Note.IsEmpty() ? Eye : Note + TEXT("; ") + Eye;
+	}
 	// (an air step is judged on the battle it was given to, which the table's reading does not see)
-	const bool bChanged = bAirDid || bLandDid || After.Bare != Before.Bare || After.Open != Before.Open || After.Hand != Before.Hand;
+	const bool bChanged = bAirDid || bLandDid || bFingersDid || After.Bare != Before.Bare || After.Open != Before.Open || After.Hand != Before.Hand;
 	// (the pointer's slip counts as an answer only for a step that points: for a click it only names what is under the pointer)
 	const bool bPointing = Step.Verb == TEXT("point-at");
 	FString Words = After.Words;
@@ -1720,6 +1964,11 @@ void FStepPlayer::Log(ACampaignPlayerController& Player, const FStep& Step)
 	if (bLand && !LandPass.IsEmpty())
 	{
 		Pass = LandPass;
+	}
+	// (release 2, tc.Map.Trackpad: "view", the eye moved; "stays", and the place pointed at is still under the pointer)
+	if (bFingers && (Expect == TEXT("view") || Expect == TEXT("stays")))
+	{
+		Pass = bFingersDid && (Expect == TEXT("view") || bFingersStayed) ? TEXT("true") : TEXT("false");
 	}
 	++Logged;
 	const FString Picture = FString::Printf(TEXT("step-%03d.png"), Logged);
@@ -1798,9 +2047,10 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 				if (Name.EndsWith(Tail)) { Name = Name.LeftChop(FCString::Strlen(Tail)); }
 			}
 			int32 Region = INDEX_NONE, Sea = INDEX_NONE, Corps = INDEX_NONE, CorpsRegion = INDEX_NONE, Fleet = INDEX_NONE, Group = INDEX_NONE;
-			const bool bOfUnit = Step.Verb == TEXT("select-unit") || Step.Verb == TEXT("order-unit");
+			const bool bOfUnit = Step.Verb == TEXT("select-unit") || Step.Verb == TEXT("order-unit") || Step.Verb == TEXT("also-select-unit"); // (release 2, tc.UI.GroupOrder)
 			bFound = false;
 			if (!Name.IsEmpty() && !Step.bReplay && !bAirStep && Step.Verb != TEXT("press") && Step.Verb != TEXT("key") && Step.Verb != TEXT("load") && Step.Verb != TEXT("start") && Step.Verb != TEXT("ask-war")
+				&& Step.Verb != TEXT("wheel") && Step.Verb != TEXT("gesture") // (release 2, tc.Map.Trackpad: notches and fingers, no place)
 				&& Session->StepFind(Name, Region, Sea, Corps, CorpsRegion, Fleet, Group))
 			{
 				Named = bOfUnit ? CorpsRegion : Region;
@@ -1916,7 +2166,10 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 		// battle's own clock is waited on, and the table only once the battle is handed back.)
 		const float Settle = bMonth ? 2.5f : bAir ? AirSettle : bLand ? LandSettle : 1.1f;
 		const bool bBusy = Player.IsBusyForSteps() && (!bAir || bAirHandBack) && (!bLand || bLandHandBack);
-		if (Clock < Settle || (bBusy && Clock < (bMonth ? 120.0f : 20.0f)) || (!AirWait.IsEmpty() && Clock < AirWaitMost() && AirWaiting())
+		// (release 2, tc.UI.BattlePortraits: a foot soldier's card waits for the battle's man, read aside, to stand in it)
+		const bool bMenComing = !bAir && !bLand && Player.GetMap() && Player.GetMap()->AreBattlePortraitsComing();
+		if (Clock < Settle || (bBusy && Clock < (bMonth ? 120.0f : bFilm ? 5.5f : 20.0f)) || (bMenComing && Clock < 20.0f)
+			|| (!AirWait.IsEmpty() && Clock < AirWaitMost() && AirWaiting())
 			|| (!LandWait.IsEmpty() && Clock < 900.0f && LandWaiting()))
 		{
 			if (bMonth && Clock > 1.0f)

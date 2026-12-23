@@ -89,7 +89,7 @@ export const TECH = data as unknown as {
   techs: Tech[];
   start: Record<string, string[]>;
   units: { para: TechUnit };
-  ai: { tier: number; branch: number; early: number; teams: number; later: number; fuel?: number; winter?: number; guns?: number; skip: Record<string, string[]>; order: Record<string, Branch[]> };
+  ai: { tier: number; branch: number; early: number; teams: number; later: number; fuel?: number; winter?: number; guns?: number; own?: number; arms?: Record<string, string[]>; skip: Record<string, string[]>; order: Record<string, Branch[]> };
 };
 
 const BY_ID: Record<string, Tech> = {};
@@ -115,6 +115,25 @@ export function armourYear(g: Game, nat: string): number | null {
   }
   if (!n.lab) return null;
   return 1939 + Math.floor((Math.max(1, g.turn + Math.round(n.lab.clock.armour - n.lab.months)) + 7) / 12);
+}
+
+/**
+ * The year of a nation's kit by its own research alone, never the calendar (the land field's "Each army fights with its
+ * own kit", the Battle rules card's ownkit; the land playtest's ODDS-1 and ODDS-2). Under the grand campaign's technology,
+ * from the tank rows it has done: none 1939, Medium tanks 1942, Heavy tanks 1943, Late-war armour 1944 (armourYear's
+ * steps, with the Late-war armour row standing where armourYear reads the calendar once Heavy tanks are done). In a
+ * history campaign, from its armour branch's own clock (the designs it has reached, as armourYear reckons them with one
+ * team, without the month). Null where it keeps none.
+ */
+export function kitYear(g: Game, nat: string): number | null {
+  const n = g.nations[nat];
+  if (!n?.alive) return null;
+  if (techRules(g)) {
+    const done = n.tech?.done ?? TECH.start[nat] ?? [];
+    return done.includes('latetanks') ? 1944 : done.includes('heavies') ? 1943 : done.includes('mediums') ? 1942 : 1939;
+  }
+  if (!n.lab) return null;
+  return 1939 + Math.floor((Math.max(1, Math.round(n.lab.clock.armour) + 1) + 7) / 12);
 }
 
 export const techById = (id: string): Tech | undefined => BY_ID[id];
@@ -419,7 +438,14 @@ export function staffPick(g: Game, nat: string, turn = g.turn, spy = false): str
     const cold = t.winterKit && winterAhead(g, nat) ? A.winter ?? 0 : 0;
     // A staff at war with an army that has tanks wants the guns that stop them (ruling 152(g)).
     const guns = t.id === SUPPORT_TECH.antiTank && facesTanks(g, nat) ? A.guns ?? 0 : 0;
-    const score = t.tier * A.tier + (place < 0 ? order.length : place) * A.branch + Math.max(0, t.year - year) * A.early - (t.slots ? A.teams : 0) + (skip(t.id) ? A.later : 0) - fuel + idle - cold - guns - atom;
+    // A great power's staff takes up the next machines of its own air force as soon as their year has come, the first
+    // in its list first (22 December 2026, from the air battles: a staff that took every cheaper row first reached
+    // Four-engined bombers in spring 1944 and Long-range fighters later still, so a British raid flew Wellingtons for
+    // nearly the whole war and nobody's fighters moved past their 1941 marks). Never ahead of its year: the staff
+    // keeps to its own time as it does everywhere else, and what the row gives is still research, not a date.
+    const mine = A.arms?.[nat]?.indexOf(t.id) ?? -1;
+    const own = mine >= 0 && t.year <= year ? Math.max(0, (A.own ?? 0) - mine) : 0;
+    const score = t.tier * A.tier + (place < 0 ? order.length : place) * A.branch + Math.max(0, t.year - year) * A.early - (t.slots ? A.teams : 0) + (skip(t.id) ? A.later : 0) - fuel + idle - cold - guns - atom - own;
     if (score < low) { low = score; best = t; }
   }
   return best ? best.id : null;

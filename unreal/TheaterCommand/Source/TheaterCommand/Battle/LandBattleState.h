@@ -11,6 +11,8 @@
 #include "Battle/LandEye.h"
 #include "Battle/LandFeed.h"
 #include "Battle/LandField.h"
+#include "Battle/FieldNotes.h"
+#include "Battle/StaffWhisper.h"
 #include "Battle/LandGeneral.h"
 #include "Battle/LandGeneralEye.h"
 #include "Battle/LandHulk.h"
@@ -18,9 +20,11 @@
 #include "Battle/LandMen.h"
 #include "Battle/LandNight.h"
 #include "Battle/LandPlay.h"
+#include "Battle/LandReplay.h"
 #include "Battle/LandSight.h"
 #include "Battle/LandSound.h"
 #include "Battle/LandTeamGun.h"
+#include "Battle/LandTopple.h"
 #include "Battle/LandWalkPan.h"
 #include "Battle/LandWeather.h"
 #include "Battle/Fates.h"
@@ -67,6 +71,11 @@ struct FLandBattleState
 	LandHulk::Yard OldWrecks;
 	/** A live battle's guard over them (ALandBattle::GuardOldWrecks): how far each track has been read (Yard::Reached). */
 	std::vector<size_t> OldWreckSeen;
+	/** What the vehicles have knocked down (release 2, LandTopple; ALandBattle::KnockDown): not begun where it is off; and
+	 * this frame's hulls and thuds, kept so they are not made again each frame. */
+	LandTopple::Field Topple;
+	std::vector<LandTopple::Hull> ToppleHulls;
+	std::vector<LandTopple::Thud> ToppleThuds;
 	/** The ground drawn, cut over the dug holes' bowls (a tile's near ground split into parts once dug in). */
 	LandCrater::Dug Dug;
 	std::unique_ptr<LandMen::Crowd> Men;
@@ -160,6 +169,8 @@ struct FLandBattleState
 		bool bMountShown = false, bTurnedShown = false, bSwungShown = false;
 		/** Her gunner has been told he serves her (LandMen::Crowd::Serve). */
 		bool bServed = false;
+		/** How many of her crew (followers 1, 2 ...) have been told that she stands drawn. */
+		int Mates = 0;
 	};
 	bool bTeamGuns = false;
 	std::vector<LandTeamGun::Kind> TeamKinds;
@@ -241,6 +252,24 @@ struct FLandBattleState
 
 	/** A live battle's general: his clipboard and what his screen draws this frame (LandBattleCommand.cpp). */
 	FLandGeneralShown General;
+	/**
+	 * Field notes (release 2, -TheaterFieldNotes; FieldNotes.h): a new general's first battle taught on his screen, one
+	 * note at a time (LandBattleNotes.cpp fills the desk's facts, SLandBattleScreen draws the note). Begun once his
+	 * screen first comes up; the units he has set down and the orders he has given so far, counted where they go to the
+	 * rules (PlaceLive, OrderLive); the unit under his pointer, a tag or a card (the screen's, -1 none).
+	 */
+	FieldNotes::Desk FieldDesk;
+	bool bFieldBegun = false;
+	int FieldPlaced = 0, FieldOrders = 0, FieldHover = -1;
+	/** The chief of staff's whisper (release 2, -TheaterStaffWhisper; StaffWhisper.h): one line about the unit in his
+	 * hand, begun with his screen as the notes are (LandBattleNotes.cpp), drawn by SLandBattleScreen. */
+	StaffWhisper::Desk WhisperDesk;
+	bool bWhisperBegun = false;
+	/** The replay map (release 2, -TheaterReplayMap; LandReplay.h): laid from the recording once the after card is up
+	 * (LandBattleReplay.cpp; 1 laid, -1 it could not be, 0 not yet), and its 20 seconds, drawn by SLandBattleScreen. */
+	LandReplay::Map ReplayMap;
+	LandReplay::Player Replay;
+	int ReplayLaid = 0;
 	/** The camera's world as the film has it (Open), kept for the general's view. */
 	LandEye::World EyeWorld;
 	/** The general's view (LandGeneralEye, the camera thread's): his own camera over the field while the film is not
@@ -299,6 +328,12 @@ struct FLandBattleState
 	/** A short note in the middle of the screen (the camera held, a cut asked for), and how long it has shown. */
 	std::string Note;
 	double NoteAge = -1.0;
+	/** (SCREEN-4) A live battle that has stopped coming through, and what the screen asks him: 0 it has not; 1 stopped
+	 * (ENTER his staff finish it, ESC he leaves it, nothing booked); 2 the rules ended it but its end did not come through
+	 * (ENTER or ESC back with its result); 3 stopped in a film he only watches (ESC back to the map). */
+	int Stalled = 0;
+	/** The middle note that stays 5 s, not a command's 2.5 (field notes' NOTES OFF line): only while that one is up. */
+	std::string NoteLong;
 
 	// What each frame hands on, kept to save the allocations.
 	std::vector<LandPlay::Effect> Fx;

@@ -3,6 +3,7 @@
 #include "Battle/LandHouse.h"
 
 #include "Battle/LandScape.h"
+#include "Battle/LandTree.h"
 #include "Battle/LandSteppe.h"
 
 #include <algorithm>
@@ -351,6 +352,7 @@ namespace LandField
 		Col Scaled(const Col& A, double K) { return { A.R * K, A.G * K, A.B * K }; }
 		/** Lighter or darker by L, warmer (+) or cooler by W: patches and grain. */
 		Col Varied(const Col& A, double L, double W) { return { A.R * L * (1.0 + W), A.G * L, A.B * L * (1.0 - W) }; }
+		double LumaOf(const Col& C) { return 0.2126 * C.R + 0.7152 * C.G + 0.0722 * C.B; }
 		Rgb8 Byte(const Col& C)
 		{
 			Rgb8 Out;
@@ -358,6 +360,17 @@ namespace LandField
 			Out.G = static_cast<uint8_t>(std::clamp(std::lround(C.G), 0L, 255L));
 			Out.B = static_cast<uint8_t>(std::clamp(std::lround(C.B), 0L, 255L));
 			return Out;
+		}
+
+		/** A thing's paint dirtied ("gritty"): every colour drained by Drain towards dust of its own value, then Dark. */
+		void GritPaint(std::vector<Rgb8>& Paint, double Dark, double Drain)
+		{
+			const Col Dust = Rgb(124, 110, 78);
+			for (Rgb8& P : Paint)
+			{
+				const Col C{ static_cast<double>(P.R), static_cast<double>(P.G), static_cast<double>(P.B) };
+				P = Byte(Scaled(Mixed(C, Scaled(Dust, LumaOf(C) / LumaOf(Dust)), Drain), Dark));
+			}
 		}
 
 		// ------------------------------------------------------------------ the ground's kinds
@@ -619,6 +632,54 @@ namespace LandField
 		double RainWet = 0.0;
 		/** Each field's own tone and state over its crop's paint (on trial, "fieldtone"): Toned. */
 		bool bTone = false;
+		/** The land worn and dirty, as weeks of war leave it (on trial, "gritty"): Gritted and GritPaint. */
+		bool bGritty = false;
+		/** On trial "builtcells" (the land playtest's GROUND-7): a village's or a town's houses stand on the rules' built
+		 * cells (buildings, suburb, industry), where the fight gives its men a house's cover, and not on its roads, open
+		 * ground and fields in a circle round the town's middle. A house of the village (within VillageReach of the town's
+		 * middle) is laid only within BuiltSlack of a built cell (OffBuilt), and each built cell left without a house is
+		 * given one or two of the village's own kinds (FillBuilt). The village's ground, gardens and walls keep their
+		 * circle; farmsteads out in the fields, the steppe farm's sheds and the church are as before. Not in a city
+		 * (LandCity lays its blocks on its cells). Off: as before. */
+		bool bOnBuilt = false;
+		std::vector<uint8_t> BuiltCell;   // each rules cell: 1 where it is built
+		std::vector<struct House> BuiltKinds; // the village's own houses as it tried them (FillBuilt's kinds)
+		static constexpr double VillageReach = 1.2, BuiltSlack = 6.0;
+		/** Whether a built cell lies within Slack metres of C. */
+		bool NearBuilt(V2 C, double Slack) const;
+		/** Whether a house of the village at C stands off the built cells (on trial "builtcells"; always false off). */
+		bool OffBuiltAt(V2 C) const;
+		/** OffBuiltAt for a house the village tries (and kept as one of its kinds). */
+		bool OffBuilt(const struct House& H);
+		/** Each built cell with no house on it given one or two of the village's kinds (Margin: their room, as the
+		 * village's own); a region's counted here (Count), the frame's and the steppe's where they count their houses. */
+		void FillBuilt(double Margin, bool bRegion);
+		/** On trial "rivers" (the land playtest's GROUND-11 and the water half of GROUND-6): the rules' bridge drawn as a
+		 * bridge, its deck at the banks' height over the river, and the river under it (its cells drawn as water, not as a
+		 * strip of field and a lane down in the bed); a blown bridge as its broken spans; and a man in the water stands in it
+		 * to his waist (WadeAt). Off: as before. */
+		bool bRivers = false;
+		struct Bridge
+		{
+			V2 A, B;              // its deck's ends, on the lanes' ends at either bank
+			V2 U, N;              // along it and across it
+			double L = 0.0;       // its length
+			double Half = 3.5;    // its deck's half width between its parapets
+			double ZA = 0.0, ZB = 0.0, Hump = 0.25; // its deck's height at each end, and its rise in the middle
+			double S0 = 0.0, S1 = 0.0, Bed = 0.0;    // the water along it (from A), and the river bed's height under it
+			double G0 = 0.0, G1 = 0.0;               // a blown bridge's gap (from A)
+			bool bBlown = false, bTimber = false;
+			uint64_t Key = 0;
+			double Z(double S) const { return ZA + (ZB - ZA) * std::clamp(S / std::max(L, 1e-6), 0.0, 1.0) + Hump * std::sin(Pi * std::clamp(S / std::max(L, 1e-6), 0.0, 1.0)); }
+		};
+		std::vector<Bridge> Bridges;
+		std::vector<float> WaterIn; // (on trial "rivers") each pixel's metres in from the water's edge, 0 on dry ground
+		/** Whether a place is on a bridge's deck (and its height there). */
+		bool DeckAt(double X, double Y, double& OutZ) const;
+		/** How deep a man standing here stands in the water: 0 out of it or on a deck, to 0.95 m 5 m in from its edge. */
+		double WadeAt(double X, double Y) const;
+		void MakeBridges();
+		void BuildBridge(Mesh& M, const Bridge& Br) const;
 		struct RegionHost;
 		/** A place as a region sees it (the parcel, its edges, the lanes and ways; with LandField's noises if bNoise). */
 		LandScape::Spot SpotAt(double X, double Y, bool bNoise) const;
@@ -750,6 +811,7 @@ namespace LandField
 		/** Metres from a place to the nearest cow path's edge (less than nothing on it; a lot where none is near). */
 		double CowPath(double X, double Y) const;
 		void MakePlants();
+		void MakeYoung();
 		void Plant(Base B, double X, double Y, double Yaw, double Scale, double ScaleZ, Rgb8 Tint, bool bThrough = false);
 
 		// meshes
@@ -841,12 +903,16 @@ namespace LandField
 		Col GroundBare(double X, double Y, const LandScape::Spot* Pre = nullptr) const;
 		/** A parcel's own tone and state over its plants' paint where bTone (C as it is everywhere else). */
 		Col Toned(Col C, double X, double Y) const;
+		/** The ground worn and dirty where bGritty (C as it is everywhere else), and snow trodden on it. */
+		Col Gritted(Col C, double X, double Y) const;
+		Col GrittySnow(Col C, double X, double Y) const;
 		Col SteppeColour(double X, double Y, const LandScape::Spot* Pre = nullptr) const;
 		Col FarColour(double X, double Y) const;
 		Col FarBare(double X, double Y) const;
 		void MakeTiles();
 		void MakeRing();
 		void MakeBases();
+		void GritBase(Base B, BaseMesh& M) const;
 	};
 
 	/** What a region may ask of the ground being laid, and lay on it (LandScape::Host). While the sites are laid
@@ -898,6 +964,14 @@ namespace LandField
 		}
 		void Plant(Base B, double X, double Y, double Yaw, double Scale, double ScaleZ, Rgb8 Tint) override
 		{
+			// (on trial "builtcells": a region's kit it builds as a house, the east's burnt-out cottage, kept to the
+			// built cells as its houses are)
+			if (G.bOnBuilt && G.Rg)
+			{
+				const int K = static_cast<int>(B) - static_cast<int>(Base::Kit0);
+				LandHouse::Spec S;
+				if (K >= 0 && K < KitSlots && G.Rg->KitHouse(K, S) && G.OffBuiltAt({ X, Y })) return;
+			}
 			if (bDefer)
 			{
 				KitSpot K;
@@ -922,7 +996,7 @@ namespace LandField
 			H.C = { X, Y };
 			H.Yaw = Yaw;
 			H.Key = Hash(G.Seed ^ 0x40B5E, static_cast<uint64_t>(std::llround(X * 8.0)), static_cast<uint64_t>(std::llround(Y * 8.0)));
-			if (!G.Fits(H, 1.2)) return false;
+			if (G.OffBuilt(H) || !G.Fits(H, 1.2)) return false;
 			G.FloorOf(H);
 			G.Stamp(H, 1.0);
 			G.Houses.push_back(H);
@@ -939,7 +1013,7 @@ namespace LandField
 			H.C = { X, Y };
 			H.Yaw = Yaw;
 			H.Key = Hash(G.Seed ^ 0x40B5E, static_cast<uint64_t>(std::llround(X * 8.0)), static_cast<uint64_t>(std::llround(Y * 8.0)));
-			if (!G.FitsRow(H)) return false;
+			if (G.OffBuilt(H) || !G.FitsRow(H)) return false;
 			G.FloorOf(H);
 			G.Stamp(H, 0.3);
 			G.Houses.push_back(H);
@@ -958,7 +1032,7 @@ namespace LandField
 			H.C = { X, Y };
 			H.Yaw = Yaw;
 			H.Key = Hash(G.Seed ^ 0xB01D5ull, static_cast<uint64_t>(std::llround(X * 8.0)), static_cast<uint64_t>(std::llround(Y * 8.0)));
-			if (!G.Fits(H, 1.2)) return false;
+			if (G.OffBuilt(H) || !G.Fits(H, 1.2)) return false;
 			G.FloorOf(H);
 			G.Stamp(H, 1.0);
 			G.Houses.push_back(H);
@@ -1342,6 +1416,20 @@ namespace LandField
 		bWet = PlainFx == 4 && Fd.Weather == "mud" && !Fd.Trial.empty() && Fd.Tried("wet"); // (its look, on trial)
 		if (RainWet > 0.0) bWet = true; // (rain's wet ground, wherever it falls: Wetted)
 		bTone = !Fd.Trial.empty() && Fd.Tried("fieldtone"); // (each field its own tone: on trial)
+		bGritty = !Fd.Trial.empty() && Fd.Tried("gritty"); // (the land worn and dirty: on trial)
+		bRivers = !Fd.Trial.empty() && Fd.Tried("rivers");
+		bOnBuilt = !Fd.Trial.empty() && Fd.Tried("builtcells") && Fd.bTown && LookIs != LandScape::Look::City && !LandScape::IsCityField(Fd);
+		if (bOnBuilt)
+		{
+			std::vector<uint8_t> Of(Fd.Grounds.size(), 0);
+			for (size_t K = 0; K < Fd.Grounds.size(); ++K) Of[K] = Fd.Grounds[K] == "buildings" || Fd.Grounds[K] == "suburb" || Fd.Grounds[K] == "industry" ? 1 : 0;
+			BuiltCell.assign(N, 0);
+			for (size_t K = 0; K < N; ++K)
+			{
+				const int G = Fd.Ground[K];
+				BuiltCell[K] = G >= 0 && static_cast<size_t>(G) < Of.size() ? Of[static_cast<size_t>(G)] : 0;
+			}
+		}
 		std::vector<uint8_t> RgOf(Fd.Grounds.size(), RgOpen), RoadOf(Fd.Grounds.size(), 0);
 		FxOfCell.assign(Fd.Grounds.size(), 0);
 		for (size_t K = 0; K < Fd.Grounds.size(); ++K)
@@ -1370,6 +1458,7 @@ namespace LandField
 			{
 				RoadOf[K] = 1;
 				Fx = 1;
+				if (bRivers) R = RgWater; // (on trial "rivers": the river runs on under the bridge, MakeBridges' deck over it)
 			}
 			else if (G == "buildings" || G == "suburb" || G == "industry" || G == "park")
 			{
@@ -1473,6 +1562,7 @@ namespace LandField
 			{
 				const size_t K = static_cast<size_t>(J) * Fd.Cols + I;
 				if (!CellRoad[K]) continue;
+				if (bRivers && CellRg[K] == RgWater) continue; // (on trial "rivers": a bridge's cell the river's)
 				int Votes[RgCount] = {};
 				for (int DJ = -1; DJ <= 1; ++DJ)
 					for (int DI = -1; DI <= 1; ++DI)
@@ -1646,6 +1736,128 @@ namespace LandField
 			Lanes.push_back(std::move(Ln));
 			++Index;
 		}
+		// On trial "rivers": a lane over a river by the rules' bridge stops on each bank, 10 m short of the water, and the
+		// bridge's deck (MakeBridges) carries it over; a lane that ends at a blown bridge's broken spans is met by the lane
+		// over the water from it, and the two ends are its deck's.
+		if (bRivers)
+		{
+			auto NameAt = [this](V2 P) -> const std::string& {
+				static const std::string None;
+				if (P.X < 0.0 || P.Y < 0.0 || P.X >= FW || P.Y >= FH) return None;
+				const int G = Fd.Ground[static_cast<size_t>(CellAt(P.X, P.Y))];
+				return G >= 0 && static_cast<size_t>(G) < Fd.Grounds.size() ? Fd.Grounds[static_cast<size_t>(G)] : None;
+			};
+			auto WetAt = [&NameAt](V2 P) {
+				const std::string& G = NameAt(P);
+				return G == "water" || G == "bridge" || G == "blown";
+			};
+			constexpr double Back = 10.0;
+			std::vector<Lane> Kept;
+			for (const Lane& Ln : Lanes)
+			{
+				const Line& P = Ln.P;
+				std::vector<uint8_t> Drop(P.size(), 0);
+				for (size_t K = 1; K < P.size();)
+				{
+					if (!WetAt(P[K]))
+					{
+						++K;
+						continue;
+					}
+					size_t E = K;
+					bool bSpan = false;
+					while (E < P.size() && WetAt(P[E]))
+					{
+						if (NameAt(P[E]) == "bridge") bSpan = true;
+						++E;
+					}
+					if (bSpan && E < P.size())
+					{
+						size_t KA = K - 1, KB = E;
+						for (double Run = 0.0; KA > 0 && Run < Back; --KA) Run += Len(P[KA] - P[KA - 1]);
+						for (double Run = 0.0; KB + 1 < P.size() && Run < Back; ++KB) Run += Len(P[KB + 1] - P[KB]);
+						for (size_t Q = KA + 1; Q < KB; ++Q) Drop[Q] = 1;
+						Bridge Br;
+						Br.A = P[KA];
+						Br.B = P[KB];
+						Br.Half = std::max(3.0, Ln.Half + 1.0);
+						Br.Key = Hash(Seed ^ 0xB81D6Eull, Bridges.size());
+						Bridges.push_back(Br);
+					}
+					K = E;
+				}
+				Lane Piece;
+				Piece.Half = Ln.Half;
+				for (size_t K = 0; K <= P.size(); ++K)
+				{
+					if (K < P.size() && !Drop[K])
+					{
+						Piece.P.push_back(P[K]);
+						continue;
+					}
+					if (Piece.P.size() >= 2) Kept.push_back(Piece);
+					Piece.P.clear();
+				}
+			}
+			Lanes = std::move(Kept);
+			// (a blown bridge: the two lanes' ends nearest its cells, one each side of them, its deck's ends)
+			std::vector<uint8_t> Seen(Fd.Ground.size(), 0);
+			for (int J = 0; J < R; ++J)
+				for (int I = 0; I < C; ++I)
+				{
+					const size_t K0 = static_cast<size_t>(J) * C + I;
+					const int G0 = Fd.Ground[K0];
+					if (Seen[K0] || G0 < 0 || static_cast<size_t>(G0) >= Fd.Grounds.size() || Fd.Grounds[static_cast<size_t>(G0)] != "blown") continue;
+					std::vector<size_t> Body, Todo{ K0 };
+					Seen[K0] = 1;
+					while (!Todo.empty())
+					{
+						const size_t K = Todo.back();
+						Todo.pop_back();
+						Body.push_back(K);
+						const int CI = static_cast<int>(K % static_cast<size_t>(C)), CJ = static_cast<int>(K / static_cast<size_t>(C));
+						for (int DJ = -1; DJ <= 1; ++DJ)
+							for (int DI = -1; DI <= 1; ++DI)
+							{
+								if (CI + DI < 0 || CJ + DJ < 0 || CI + DI >= C || CJ + DJ >= R) continue;
+								const size_t Q = static_cast<size_t>(CJ + DJ) * C + CI + DI;
+								const int Gq = Fd.Ground[Q];
+								if (Seen[Q] || Gq < 0 || static_cast<size_t>(Gq) >= Fd.Grounds.size() || Fd.Grounds[static_cast<size_t>(Gq)] != "blown") continue;
+								Seen[Q] = 1;
+								Todo.push_back(Q);
+							}
+					}
+					V2 Mid{ 0.0, 0.0 };
+					for (const size_t K : Body) Mid = Mid + V2{ (static_cast<double>(K % static_cast<size_t>(C)) + 0.5) * Fd.Cell, (static_cast<double>(K / static_cast<size_t>(C)) + 0.5) * Fd.Cell };
+					Mid = Mid * (1.0 / static_cast<double>(Body.size()));
+					auto Near = [&](V2 Q) {
+						double D = 1e18;
+						for (const size_t K : Body) D = std::min(D, Len(Q - V2{ (static_cast<double>(K % static_cast<size_t>(C)) + 0.5) * Fd.Cell, (static_cast<double>(K / static_cast<size_t>(C)) + 0.5) * Fd.Cell }));
+						return D;
+					};
+					std::vector<V2> Ends;
+					for (const Lane& Ln : Lanes)
+						for (const V2& Q : { Ln.P.front(), Ln.P.back() })
+							if (Near(Q) < 2.6 * Fd.Cell) Ends.push_back(Q);
+					double Best = 1e18;
+					Bridge Br;
+					for (size_t A = 0; A < Ends.size(); ++A)
+						for (size_t B = A + 1; B < Ends.size(); ++B)
+						{
+							const double D = Len(Ends[B] - Ends[A]);
+							double T;
+							if (D < 12.0 || D >= Best || Dot(Ends[A] - Mid, Ends[B] - Mid) >= 0.0 || SegDist(Mid, Ends[A], Ends[B], T) > Fd.Cell) continue;
+							Best = D;
+							Br.A = Ends[A];
+							Br.B = Ends[B];
+						}
+					if (Best > 1e17) continue;
+					Br.bBlown = true;
+					Br.Half = 3.6;
+					Br.Key = Hash(Seed ^ 0xB81D6Eull, Bridges.size());
+					Bridges.push_back(Br);
+				}
+		}
 		LGrid.Init(-Band - 60.0, -Band - 60.0, FW + Band + 60.0, FH + Band + 60.0, 10.0);
 		for (size_t L = 0; L < Lanes.size(); ++L)
 		{
@@ -1766,6 +1978,109 @@ namespace LandField
 		}
 		for (size_t K = 0; K < N; ++K)
 			if (LaneD[K] < LaneWall + 0.3 && Rgn[K] != RgWater) Rgn[K] = RgLane;
+	}
+
+	/**
+	 * On trial "rivers": each bridge's deck laid over its river (MakeLanes found its ends): its height at each end the
+	 * lane's floor there, rising in the middle to stand 2.4 m clear of the water at least (an old stone bridge's hump,
+	 * a plank bridge's lift); where the water lies along it and the bed's height under it; a blown bridge's gap, a span's
+	 * length about the river's middle; stone, or timber where the country built in wood (the steppe's, the jungle's and the
+	 * islands', the paddies'). Its deck kept clear of houses, walls and trees. And how far each pixel of the water lies in
+	 * from its edge (WadeAt).
+	 */
+	void Ground::Impl::MakeBridges()
+	{
+		if (!bRivers) return;
+		std::vector<Bridge> Laid;
+		for (Bridge Br : Bridges)
+		{
+			Br.L = Len(Br.B - Br.A);
+			if (Br.L < 8.0) continue;
+			Br.U = Unit2(Br.B - Br.A);
+			Br.N = Perp(Br.U);
+			Br.ZA = Carve(Br.A.X, Br.A.Y, Terrain(Br.A.X, Br.A.Y), nullptr);
+			Br.ZB = Carve(Br.B.X, Br.B.Y, Terrain(Br.B.X, Br.B.Y), nullptr);
+			Br.S0 = 1e9;
+			Br.S1 = -1e9;
+			Br.Bed = 1e9;
+			for (double S = 0.0; S <= Br.L; S += 0.5)
+			{
+				const V2 P = Br.A + Br.U * S;
+				if (!InRaster(P.X, P.Y) || Rgn[Pix(P.X, P.Y)] != RgWater) continue;
+				Br.S0 = std::min(Br.S0, S);
+				Br.S1 = std::max(Br.S1, S);
+				Br.Bed = std::min(Br.Bed, Terrain(P.X, P.Y));
+			}
+			if (Br.S1 <= Br.S0) continue;
+			Br.bTimber = LookIs == LandScape::Look::Steppe || LookIs == LandScape::Look::Jungle || LookIs == LandScape::Look::Island || LookIs == LandScape::Look::Rice;
+			// (its rise: the straight line's height over the water's middle, lifted to 2.4 m over the bed at least)
+			const double Mid = 0.5 * (Br.S0 + Br.S1), Straight = Br.ZA + (Br.ZB - Br.ZA) * Mid / Br.L;
+			const double Arc = std::sin(Pi * Mid / Br.L);
+			Br.Hump = std::clamp((Br.Bed + 2.4 - Straight) / std::max(Arc, 0.3), Br.bTimber ? 0.1 : 0.25, 3.0);
+			if (Br.bBlown)
+			{
+				const double Gap = std::min(0.6 * (Br.S1 - Br.S0), Br.bTimber ? 8.0 : 14.0);
+				Br.G0 = Mid - 0.5 * Gap;
+				Br.G1 = Mid + 0.5 * Gap;
+			}
+			// (its deck's ground kept clear: nothing built or grown on it)
+			const double Reach = Br.Half + 1.5;
+			const double X0 = std::min(Br.A.X, Br.B.X) - Reach, X1 = std::max(Br.A.X, Br.B.X) + Reach;
+			const double Y0 = std::min(Br.A.Y, Br.B.Y) - Reach, Y1 = std::max(Br.A.Y, Br.B.Y) + Reach;
+			for (int J = std::max(0, static_cast<int>((Y0 - RY0) / Res)); J <= std::min(NY - 1, static_cast<int>((Y1 - RY0) / Res)); ++J)
+				for (int I = std::max(0, static_cast<int>((X0 - RX0) / Res)); I <= std::min(NX - 1, static_cast<int>((X1 - RX0) / Res)); ++I)
+				{
+					double T;
+					if (SegDist({ RX0 + (I + 0.5) * Res, RY0 + (J + 0.5) * Res }, Br.A, Br.B, T) < Reach) OccR[static_cast<size_t>(J) * NX + I] |= OcNear;
+				}
+			Laid.push_back(Br);
+		}
+		Bridges = std::move(Laid);
+		Count.Bridges = static_cast<int>(Bridges.size());
+		// How far in from the water's edge (a chamfer distance over the raster, in metres, to 12 m).
+		const size_t N = static_cast<size_t>(NX) * NY;
+		WaterIn.assign(N, 0.0f);
+		for (size_t K = 0; K < N; ++K) WaterIn[K] = Rgn[K] == RgWater ? 12.0f : 0.0f;
+		const float D1 = static_cast<float>(Res), D2 = static_cast<float>(Res * 1.4142);
+		for (int J = 1; J < NY; ++J)
+			for (int I = 1; I + 1 < NX; ++I)
+			{
+				float& W = WaterIn[static_cast<size_t>(J) * NX + I];
+				if (W <= 0.0f) continue;
+				W = std::min({ W, WaterIn[static_cast<size_t>(J) * NX + I - 1] + D1, WaterIn[static_cast<size_t>(J - 1) * NX + I] + D1, WaterIn[static_cast<size_t>(J - 1) * NX + I - 1] + D2, WaterIn[static_cast<size_t>(J - 1) * NX + I + 1] + D2 });
+			}
+		for (int J = NY - 2; J >= 0; --J)
+			for (int I = NX - 2; I >= 1; --I)
+			{
+				float& W = WaterIn[static_cast<size_t>(J) * NX + I];
+				if (W <= 0.0f) continue;
+				W = std::min({ W, WaterIn[static_cast<size_t>(J) * NX + I + 1] + D1, WaterIn[static_cast<size_t>(J + 1) * NX + I] + D1, WaterIn[static_cast<size_t>(J + 1) * NX + I + 1] + D2, WaterIn[static_cast<size_t>(J + 1) * NX + I - 1] + D2 });
+			}
+	}
+
+	bool Ground::Impl::DeckAt(double X, double Y, double& OutZ) const
+	{
+		for (const Bridge& Br : Bridges)
+		{
+			const V2 D{ X - Br.A.X, Y - Br.A.Y };
+			const double S = Dot(D, Br.U), V = Dot(D, Br.N);
+			if (S < 0.0 || S > Br.L || std::fabs(V) > Br.Half) continue;
+			if (Br.bBlown && S > Br.G0 && S < Br.G1) continue;
+			OutZ = Br.Z(S);
+			return true;
+		}
+		return false;
+	}
+
+	double Ground::Impl::WadeAt(double X, double Y) const
+	{
+		if (!bRivers || WaterIn.empty() || !InRaster(X, Y)) return 0.0;
+		const size_t P = Pix(X, Y);
+		if (WaterIn[P] <= 0.0f || LaneD[P] < LaneWall || (OccR[P] & OcHouse)) return 0.0;
+		double Z;
+		if (DeckAt(X, Y, Z)) return 0.0;
+		// (in from the edge, the bilinear distance, so a man wading out sinks smoothly)
+		return 0.95 * Smooth(0.0, 5.0, Bilinear(WaterIn, X, Y));
 	}
 
 	/** The recording's men and vehicles: their ways filed, and the ground they cover marked (nothing is built on them). */
@@ -2308,6 +2623,140 @@ namespace LandField
 		H.Foot = Lo - 0.6;
 	}
 
+	bool Ground::Impl::NearBuilt(V2 C, double Slack) const
+	{
+		const double Ce = Fd.Cell;
+		const int I0 = std::max(0, static_cast<int>(std::floor((C.X - Slack) / Ce))), I1 = std::min(Fd.Cols - 1, static_cast<int>(std::floor((C.X + Slack) / Ce)));
+		const int J0 = std::max(0, static_cast<int>(std::floor((C.Y - Slack) / Ce))), J1 = std::min(Fd.Rows - 1, static_cast<int>(std::floor((C.Y + Slack) / Ce)));
+		for (int J = J0; J <= J1; ++J)
+			for (int I = I0; I <= I1; ++I)
+			{
+				if (!BuiltCell[static_cast<size_t>(J) * Fd.Cols + I]) continue;
+				const double DX = std::max({ 0.0, I * Ce - C.X, C.X - (I + 1) * Ce }), DY = std::max({ 0.0, J * Ce - C.Y, C.Y - (J + 1) * Ce });
+				if (DX * DX + DY * DY <= Slack * Slack) return true;
+			}
+		return false;
+	}
+
+	bool Ground::Impl::OffBuiltAt(V2 C) const
+	{
+		if (!bOnBuilt || std::hypot(C.X - Fd.TownX, C.Y - Fd.TownY) > Fd.TownR * VillageReach) return false;
+		return !NearBuilt(C, BuiltSlack);
+	}
+
+	bool Ground::Impl::OffBuilt(const House& H)
+	{
+		if (!bOnBuilt || std::hypot(H.C.X - Fd.TownX, H.C.Y - Fd.TownY) > Fd.TownR * VillageReach) return false;
+		if (BuiltKinds.size() < 96 && H.Type != HtChurch) BuiltKinds.push_back(H);
+		return !NearBuilt(H.C, BuiltSlack);
+	}
+
+	/**
+	 * The trial "builtcells" (GROUND-7): each of the rules' built cells that the village's own laying left without a house
+	 * (less than 32 square metres of house floor in its 25 m square) is given one, and a second where the first leaves
+	 * it bare still: one of the kinds the village tried (its size, storeys, roof, kit and damage; the cell's own storeys
+	 * where the rules give them), somewhere in the cell, its long side to the nearest lane (or its gable, one in three),
+	 * where it fits as the village's own houses do and clear of what the village set down there (its fences, stacks and
+	 * sweeps, a region's things).
+	 */
+	void Ground::Impl::FillBuilt(double Margin, bool bRegion)
+	{
+		if (!bOnBuilt || BuiltCell.empty()) return;
+		const double Ce = Fd.Cell;
+		int Added = 0, Hurt = 0;
+		// the things set down so far, for a house to keep clear of: the steppe's and a region's
+		std::vector<V2> Things;
+		for (const KitSpot& K : Kits) Things.push_back(K.P);
+		for (const RegionKit& K : RegionKits) Things.push_back(K.K.P);
+		auto HouseFloor = [this, Ce](int I, int J) {
+			int N = 0;
+			const int I0 = std::max(0, static_cast<int>((I * Ce - RX0) / Res)), I1 = std::min(NX - 1, static_cast<int>(((I + 1) * Ce - RX0) / Res));
+			const int J0 = std::max(0, static_cast<int>((J * Ce - RY0) / Res)), J1 = std::min(NY - 1, static_cast<int>(((J + 1) * Ce - RY0) / Res));
+			for (int B = J0; B <= J1; ++B)
+				for (int A = I0; A <= I1; ++A)
+				{
+					const double X = RX0 + (A + 0.5) * Res, Y = RY0 + (B + 0.5) * Res;
+					if (X < I * Ce || X >= (I + 1) * Ce || Y < J * Ce || Y >= (J + 1) * Ce) continue;
+					if (OccR[static_cast<size_t>(B) * NX + A] & OcHouse) ++N;
+				}
+			return N * Res * Res;
+		};
+		auto LaneYaw = [this](V2 C) {
+			double Best = 1e18, Yaw = 0.0;
+			for (const Lane& L : Lanes)
+				for (size_t K = 0; K + 1 < L.P.size(); ++K)
+				{
+					const V2 D = L.P[K] - C;
+					const double Q = D.X * D.X + D.Y * D.Y;
+					if (Q >= Best) continue;
+					Best = Q;
+					const V2 T = L.P[K + 1] - L.P[K];
+					Yaw = std::atan2(T.Y, T.X);
+				}
+			return Yaw;
+		};
+		for (int J = 0; J < Fd.Rows; ++J)
+			for (int I = 0; I < Fd.Cols; ++I)
+			{
+				const size_t Cell = static_cast<size_t>(J) * Fd.Cols + I;
+				if (!BuiltCell[Cell]) continue;
+				const V2 Mid{ (I + 0.5) * Ce, (J + 0.5) * Ce };
+				if (!InRaster(Mid.X, Mid.Y)) continue;
+				std::vector<V2> Near;
+				for (const V2& P : Things)
+					if (std::fabs(P.X - Mid.X) < Ce && std::fabs(P.Y - Mid.Y) < Ce) Near.push_back(P);
+				const double Yaw0 = LaneYaw(Mid);
+				for (int Two = 0; Two < 2; ++Two)
+				{
+					if (HouseFloor(I, J) >= 32.0) break;
+					bool bDone = false;
+					for (int Try = 0; Try < 14 && !bDone; ++Try)
+					{
+						const uint64_t Key = Hash(Seed ^ 0xB117Cull, Cell * 4 + static_cast<uint64_t>(Two), static_cast<uint64_t>(Try));
+						House H;
+						if (!BuiltKinds.empty()) H = BuiltKinds[static_cast<size_t>(Key % BuiltKinds.size())];
+						else
+						{
+							H.Type = HtHouse;
+							H.Long = 8.5 + 4.0 * Unit(Hash(Key, 1));
+							H.Deep = 6.2 + 1.0 * Unit(Hash(Key, 2));
+							H.Storeys = Unit(Hash(Key, 3)) < 0.55 ? 2 : 1;
+							H.Roof = Unit(Hash(Key, 4)) < 0.62 ? 0 : 1;
+						}
+						const int St = Fd.Storeys.empty() ? 0 : Fd.Storeys[Cell];
+						if (!H.bKit && St > 0) H.Storeys = std::clamp(St, 1, bRegion ? 2 : 3);
+						const double Room = std::max(0.0, 0.5 * Ce - 0.5 * std::max(H.Long, H.Deep) - 0.5);
+						H.C = Mid + V2{ Room * (2.0 * Unit(Hash(Key, 5)) - 1.0), Room * (2.0 * Unit(Hash(Key, 6)) - 1.0) };
+						H.Yaw = Yaw0 + (Unit(Hash(Key, 7)) < 1.0 / 3.0 ? 0.5 * Pi : 0.0) + (Unit(Hash(Key, 8)) < 0.5 ? Pi : 0.0) + 0.06 * (Unit(Hash(Key, 9)) - 0.5);
+						H.Front = Unit(Hash(Key, 10)) < 0.5 ? 1 : -1;
+						H.Key = Hash(Key, 11);
+						H.Model = -1;
+						if (!Fits(H, Margin)) continue;
+						bool bClear = true;
+						const double Cy = std::cos(H.Yaw), Sy = std::sin(H.Yaw);
+						for (const V2& P : Near)
+						{
+							const V2 D = P - H.C;
+							if (std::fabs(D.X * Cy + D.Y * Sy) < 0.5 * H.Long + 1.0 && std::fabs(-D.X * Sy + D.Y * Cy) < 0.5 * H.Deep + 1.0) bClear = false;
+						}
+						if (!bClear) continue;
+						FloorOf(H);
+						Stamp(H, Margin);
+						Houses.push_back(H);
+						++Added;
+						if (H.Hurt != DmNone) ++Hurt;
+						bDone = true;
+					}
+					if (!bDone) break;
+				}
+			}
+		if (bRegion)
+		{
+			Count.Houses += Added;
+			Count.Damaged += Hurt;
+		}
+	}
+
 	/**
 	 * The region's kit houses on their plots, once their models are read: each model's footprint (its points within 0.3 m
 	 * of its foot) centred on the plot the field kept for it, where the model's middle is off its origin (the Med and
@@ -2444,6 +2893,7 @@ namespace LandField
 		{
 			RegionHost H(*this, true);
 			Rg->Sites(H);
+			FillBuilt(1.2, true); // (on trial "builtcells": the built cells the region's village left bare)
 			return;
 		}
 		Rng R(Seed ^ 0x5173);
@@ -2498,7 +2948,7 @@ namespace LandField
 						H.Roof = R.Next() < 0.62 ? 0 : 1;
 						H.Key = Mix(R.State);
 						Hurt(H, 1.0);
-						if (Fits(H, 1.0))
+						if (!OffBuilt(H) && Fits(H, 1.0))
 						{
 							FloorOf(H);
 							Stamp(H, 1.2);
@@ -2510,6 +2960,7 @@ namespace LandField
 					}
 				}
 			}
+			FillBuilt(1.0, false); // (on trial "builtcells": the built cells the lanes' houses left bare)
 		}
 		// Farmsteads, on the lanes: two at the village's edge, then out in the bocage, each well apart.
 		struct Try
@@ -2768,7 +3219,7 @@ namespace LandField
 					H.Yaw = std::atan2(T.Y, T.X) + (bGable ? 0.5 * Pi : 0.0) + Tilt + Flip;
 					H.Key = Mix(R.State);
 					const bool bRuin = R.Next() < 0.4;
-					if (!Fits(H, 1.5))
+					if (OffBuilt(H) || !Fits(H, 1.5))
 					{
 						K += 2;
 						continue;
@@ -2814,6 +3265,7 @@ namespace LandField
 				}
 			}
 		}
+		FillBuilt(1.5, false); // (on trial "builtcells": the built cells the lanes' cottages left bare)
 		// The farm's long sheds (cattle, the tractors) and its granary at the village's edge, set to the fields' grain.
 		int Sheds = 0;
 		const double Grain = Sp ? Sp->Lay.Turn : 0.0;
@@ -3896,6 +4348,45 @@ namespace LandField
 	}
 
 	/**
+	 * Young trees in the woods (release 2, the look "bigtrees": vehicles go round the big trees, so a wood needs some thin
+	 * enough for them to push over; Brian, 22 December: "can tansk really navigate through trees"). One in five of a wood's
+	 * bushes grows into an ash, a beech or a birch of 5 to 9 m, its trunk 13 to 27 cm thick at a man's chest: the bushes
+	 * stand mostly in the outer 7 m, where a wood is young, and every grown tree stays, so its edge keeps its bulk (the
+	 * trees thread's trial, 22 December: half the edge's trees made young let the sky through it). Where each stands and
+	 * how many things there are stay as they were.
+	 */
+	void Ground::Impl::MakeYoung()
+	{
+		const auto Grows = [this](Base B) { return !Inst[static_cast<size_t>(B)].empty(); };
+		if (!Grows(Base::Ash)) return; // (a country without our own woods)
+		const bool bBirch = Grows(Base::Birch), bBeech = !bBirch && Grows(Base::Beech);
+		for (const Base From : { Base::ShrubA, Base::ShrubB, Base::ShrubC })
+		{
+			std::vector<Placed>& Them = Inst[static_cast<size_t>(From)];
+			size_t Kept = 0;
+			for (size_t K = 0; K < Them.size(); ++K)
+			{
+				Placed P = Them[K];
+				const uint64_t H = Hash(Seed ^ 0x5A911, static_cast<uint64_t>(std::llround(P.X * 100.0)), static_cast<uint64_t>(std::llround(P.Y * 100.0)));
+				if (Unit(H) >= 0.2 || !InRaster(P.X, P.Y) || Rgn[Pix(P.X, P.Y)] != RgWoods || WayRoom({ P.X, P.Y }) < 0.4)
+				{
+					Them[Kept++] = P;
+					continue;
+				}
+				const double High = 5.0 + 4.0 * Unit(Hash(H, 1)), Thick = 0.1 + 0.022 * High + 0.05 * Unit(Hash(H, 2));
+				P.Kind = bBirch && Unit(Hash(H, 3)) < 0.6 ? Base::Birch : bBeech && Unit(Hash(H, 3)) < 0.25 ? Base::Beech : Base::Ash;
+				// (Thick: its trunk's width near the foot, the bases' own some 0.8 m and a birch's 0.5; never narrower than six
+				// tenths of its height's scale, or it reads as a clipped cypress, nor wider than a grown one)
+				const double Tall = High / TreeHigh(P.Kind), Foot = P.Kind == Base::Birch ? 0.5 : P.Kind == Base::Beech ? 0.93 : 0.8;
+				P.ScaleZ = static_cast<float>(Tall);
+				P.Scale = static_cast<float>(std::clamp(Thick / Foot, 0.6 * Tall, Tall));
+				Inst[static_cast<size_t>(P.Kind)].push_back(P);
+			}
+			Them.resize(Kept);
+		}
+	}
+
+	/**
 	 * The cattle's paths (the art director's review of 22 November, item 3: bare lines 30 to 60 cm wide along the hedges
 	 * and into each gateway). In a pasture with beasts in it they keep to its hedges, 3 to 4 m off the bank and out of
 	 * the brambles, wandering a little, on some three in five metres of its hedges; and from each gateway two or three
@@ -4904,14 +5395,68 @@ namespace LandField
 	 */
 	Col Ground::Impl::GroundColour(double X, double Y) const
 	{
-		if (!SnowLay) return Wetted(bTone ? Toned(GroundBare(X, Y), X, Y) : GroundBare(X, Y), X, Y);
-		if (!InRaster(X, Y)) return Snowed(Wetted(bTone ? Toned(GroundBare(X, Y), X, Y) : GroundBare(X, Y), X, Y), X, Y, false);
+		if (!SnowLay) return Wetted(Gritted(bTone ? Toned(GroundBare(X, Y), X, Y) : GroundBare(X, Y), X, Y), X, Y);
+		if (!InRaster(X, Y)) return GrittySnow(Snowed(Wetted(Gritted(bTone ? Toned(GroundBare(X, Y), X, Y) : GroundBare(X, Y), X, Y), X, Y), X, Y, false), X, Y);
 		// (under snow the place read once, for the ground's colour and the snow's both: read twice, the snow cost as much
 		// as the ground under it, and the track marks ask this colour at every step of every tank)
 		const LandScape::Spot S = SpotAt(X, Y, true);
-		const Col C = Wetted(bTone ? Toned(GroundBare(X, Y, &S), X, Y) : GroundBare(X, Y, &S), X, Y);
+		const Col C = Wetted(Gritted(bTone ? Toned(GroundBare(X, Y, &S), X, Y) : GroundBare(X, Y, &S), X, Y), X, Y);
 		const LandScape::Tone T = SnowLay->Over(LandScape::Tone{ C.R, C.G, C.B }, S);
-		return Col{ T.R, T.G, T.B };
+		return GrittySnow(Col{ T.R, T.G, T.B }, X, Y);
+	}
+
+	/**
+	 * The land as weeks of war leave it (release 2, on trial: "gritty"; Brian, 23 December: "i want it to be gritty and
+	 * dark not pristine"): the grass's fresh green drained to a dead olive, more in some patches than in others; trodden
+	 * to bare mud in ragged blots, by the lanes and in the gateways most; the whole darker. Wear only, no craters, no
+	 * burns and no wrecks: those the battle makes, where something hits. The mud is each land's own soil (the bocage's
+	 * brown, the steppe's black earth, a region's own ground sodden). Its blots are 9 m and wider, or the tiles' points,
+	 * 4 m apart, can't carry them; the finer grit is the ground material's (LandBattle's LoadInks).
+	 */
+	Col Ground::Impl::Gritted(Col C, double X, double Y) const
+	{
+		if (!bGritty) return C;
+		const double Value = LumaOf(C);
+		if (Value < 1.0) return C;
+		if (C.B > 1.02 * C.R && C.B > 0.94 * C.G) return Scaled(C, 0.85); // (water: only darker)
+		const double Fine = Noise(X / 9.0, Y / 9.0, Seed ^ 0x6A18);
+		const double Blot = 0.62 * Noise(X / 26.0, Y / 26.0, Seed ^ 0x6A17) + 0.38 * Fine;
+		// (the green drained at its own value; what is no plant's keeps its hue)
+		const Col Dead = Rgb(124, 110, 78);
+		const double Green = Smooth(0.0, 0.14, (C.G - C.R) / std::max(1.0, C.G));
+		C = Mixed(C, Scaled(Dead, Value / LumaOf(Dead)), (0.14 + 0.2 * Green) * (1.0 + 0.8 * Smooth(-0.1, 0.45, Blot)));
+		double Tread = 0.5 * Smooth(0.12, 0.42, Blot);
+		// (the ways feet and wheels took across it: winding strips some 5 m wide, broken here and there)
+		const double Way = std::fabs(Noise(X / 85.0, Y / 85.0, Seed ^ 0x6A19) + 0.1 * Fine);
+		Tread = std::max(Tread, 0.6 * Smooth(0.075, 0.02, Way) * Smooth(-0.55, 0.1, Blot));
+		if (InRaster(X, Y))
+		{
+			const double Out = Bilinear(LaneD, X, Y);
+			Tread = std::max(Tread, 0.7 * Smooth(9.0, 1.0, Out + 3.5 * Fine));
+			if (OccR[Pix(X, Y)] & OcGate) Tread = std::max(Tread, 0.75);
+		}
+		const Col Mud = Rg ? Varied(C, 0.68, 0.05) : Sp ? Rgb(78, 69, 50) : Rgb(88, 77, 51);
+		C = Mixed(C, Mud, Tread);
+		// (pale fields darkened most and dark earth hardly, so the men and the tanks still stand out against it)
+		return Scaled(C, Lerp(0.91, 0.69, Smooth(75.0, 135.0, LumaOf(C))) + 0.05 * Fine);
+	}
+
+	/** Snow men and carts have been over ("gritty"): greyer all over, and trodden to dirty slush in the same blots. */
+	Col Ground::Impl::GrittySnow(Col C, double X, double Y) const
+	{
+		if (!bGritty) return C;
+		const double White = Smooth(130.0, 190.0, LumaOf(C));
+		if (White <= 0.0) return C;
+		const double Blot = 0.62 * Noise(X / 26.0, Y / 26.0, Seed ^ 0x6A17) + 0.38 * Noise(X / 9.0, Y / 9.0, Seed ^ 0x6A18);
+		double Tread = 0.4 * Smooth(0.05, 0.4, Blot);
+		if (InRaster(X, Y))
+		{
+			Tread = std::max(Tread, 0.6 * Smooth(9.0, 1.0, Bilinear(LaneD, X, Y)));
+			// (between the houses, where everyone walks: mostly slush, clean snow left in patches)
+			const uint8_t Kind = Rgn[Pix(X, Y)];
+			if (Kind == RgVillage || Kind == RgYard) Tread = std::max(Tread, 0.6 * Smooth(-0.35, 0.15, Blot));
+		}
+		return Mixed(C, Mixed(Scaled(C, 0.88), Rgb(138, 124, 102), Tread), White);
 	}
 
 	/**
@@ -5132,8 +5677,8 @@ namespace LandField
 	/** Beyond the band: the same parcels by their seeds, their crops, woods; hedges as a darkening along the parcels' edges. */
 	Col Ground::Impl::FarColour(double X, double Y) const
 	{
-		const Col C = FarBare(X, Y);
-		return SnowLay ? Snowed(C, X, Y, true) : Soaked(C); // (rain's soak as near, without its pools: Soaked)
+		const Col C = Gritted(FarBare(X, Y), X, Y);
+		return SnowLay ? GrittySnow(Snowed(C, X, Y, true), X, Y) : Soaked(C); // (rain's soak as near, without its pools: Soaked)
 	}
 
 	Col Ground::Impl::FarBare(double X, double Y) const
@@ -6531,6 +7076,117 @@ namespace LandField
 	}
 
 	/**
+	 * A bridge (on trial "rivers"), built along its deck in slices some 0.8 m long. Stone: its faces from the arches'
+	 * soffits (or the ground, on its abutments and piers) up to its parapets' coping, the parapets 0.95 m over the paved
+	 * deck and 0.45 m thick; over the water arches of some 14 m between piers 2.2 m thick, springing 0.6 m over the
+	 * water. Timber: a plank deck on beams 0.45 m deep, a trestle of three posts some 6 m apart standing in the river, a
+	 * rail each side on posts. A blown bridge: its spans gone over its gap, the broken ends sheer, and the fallen span of
+	 * each side lying tilted down into the water.
+	 */
+	void Ground::Impl::BuildBridge(Mesh& M, const Bridge& Br) const
+	{
+		Builder B(M);
+		const bool bT = Br.bTimber;
+		const LandScape::Tone Own = Rg ? Rg->WallStone() : LandScape::Rgb(168, 160, 142);
+		const Col Stone = bT ? Varied(Rgb(98, 80, 60), 0.92 + 0.12 * Unit(Br.Key), 0.0) : Varied(Rgb(Own.R, Own.G, Own.B), 0.9 + 0.1 * Unit(Br.Key), 0.0);
+		const Col Dark = Varied(Stone, 0.7, 0.0), Cope = Varied(Stone, 1.1, 0.0);
+		const Col Road = bT ? Rgb(116, 98, 76) : Rgb(116, 110, 100);
+		const double W = Br.Half, Pt = bT ? 0.12 : 0.45, Ph = bT ? 1.0 : 0.95, Dk = bT ? 0.45 : 0.9, Out = W + Pt;
+		const double W0 = std::max(0.0, Br.S0 - 1.0), W1 = std::min(Br.L, Br.S1 + 1.0);
+		const int Spans = std::max(1, static_cast<int>(std::lround((W1 - W0) / (bT ? 6.0 : 14.0))));
+		const double PierW = bT ? 0.0 : 2.2, SpanL = (W1 - W0 - (Spans - 1) * PierW) / Spans, Spring = Br.Bed + 0.6;
+		const V3 Up{ 0.0, 0.0, 1.0 }, Down{ 0.0, 0.0, -1.0 }, Across{ Br.N.X, Br.N.Y, 0.0 }, Along{ Br.U.X, Br.U.Y, 0.0 };
+		auto At3 = [&Br](double S, double V, double Z) {
+			const V2 P = Br.A + Br.U * S + Br.N * V;
+			return V3{ P.X, P.Y, Z };
+		};
+		// (the underside at S: an arch's soffit over the water, the beams' foot on timber; solid to the ground beyond)
+		auto Under = [&](double S) {
+			const V2 P = Br.A + Br.U * S;
+			const double G = Terrain(P.X, P.Y) - 0.5, Deck = Br.Z(S) - Dk;
+			if (S <= W0 || S >= W1) return std::min(G, Deck);
+			if (bT) return std::max(G, Deck);
+			const double T = S - W0;
+			const int K = std::min(Spans - 1, static_cast<int>(T / (SpanL + PierW)));
+			const double Into = T - K * (SpanL + PierW);
+			if (Into > SpanL) return std::min(G, Deck);
+			const double Crown = Br.Z(W0 + K * (SpanL + PierW) + 0.5 * SpanL) - Dk;
+			const double Z = Spring + (Crown - Spring) * std::sqrt(std::max(0.0, std::sin(Pi * Into / SpanL)));
+			return std::max(G, std::min(Z, Deck));
+		};
+		auto Gone = [&Br](double S) { return Br.bBlown && S > Br.G0 && S < Br.G1; };
+		const int NS = std::max(2, static_cast<int>(std::ceil(Br.L / 0.8)));
+		for (int I = 0; I < NS; ++I)
+		{
+			const double S0 = Br.L * I / NS, S1 = Br.L * (I + 1) / NS;
+			if (Gone(0.5 * (S0 + S1))) continue;
+			const double T0 = Br.Z(S0), T1 = Br.Z(S1), U0 = Under(S0), U1 = Under(S1);
+			for (int Side = -1; Side <= 1; Side += 2)
+			{
+				const double Vo = Side * Out, Vi = Side * W;
+				const V3 Face = Across * static_cast<double>(Side);
+				if (!bT)
+				{
+					B.Quad(At3(S0, Vo, U0), At3(S1, Vo, U1), At3(S1, Vo, T1 + Ph), At3(S0, Vo, T0 + Ph), Dark, Dark, Stone, Stone, Face);
+					B.Quad1(At3(S0, Vi, T0), At3(S1, Vi, T1), At3(S1, Vi, T1 + Ph), At3(S0, Vi, T0 + Ph), Stone, Face * -1.0);
+					B.Quad1(At3(S0, Vi, T0 + Ph), At3(S1, Vi, T1 + Ph), At3(S1, Vo, T1 + Ph), At3(S0, Vo, T0 + Ph), Cope, Up);
+				}
+				else
+				{
+					// (the beams' face, the top rail and a middle rail on their posts)
+					B.Quad(At3(S0, Vo, U0), At3(S1, Vo, U1), At3(S1, Vo, T1), At3(S0, Vo, T0), Dark, Dark, Stone, Stone, Face);
+					B.Quad1(At3(S0, Vi, T0), At3(S1, Vi, T1), At3(S1, Vo, T1), At3(S0, Vo, T0), Stone, Up);
+					for (const double R : { Ph, 0.5 * Ph })
+					{
+						B.Quad1(At3(S0, Vo, T0 + R - 0.12), At3(S1, Vo, T1 + R - 0.12), At3(S1, Vo, T1 + R), At3(S0, Vo, T0 + R), Stone, Face);
+						B.Quad1(At3(S0, Vi, T0 + R - 0.12), At3(S1, Vi, T1 + R - 0.12), At3(S1, Vi, T1 + R), At3(S0, Vi, T0 + R), Stone, Face * -1.0);
+						B.Quad1(At3(S0, Vi, T0 + R), At3(S1, Vi, T1 + R), At3(S1, Vo, T1 + R), At3(S0, Vo, T0 + R), Cope, Up);
+					}
+					if (I % 3 == 0)
+						B.Box(At3(S0, Side * (W + 0.5 * Pt), T0 + 0.5 * Ph), Along * 0.07, Across * (0.5 * Pt), Up * (0.5 * Ph), Stone);
+				}
+			}
+			B.Quad1(At3(S0, -W, T0), At3(S1, -W, T1), At3(S1, W, T1), At3(S0, W, T0), Road, Up);
+			B.Quad1(At3(S0, -Out, U0), At3(S1, -Out, U1), At3(S1, Out, U1), At3(S0, Out, U0), Dark, Down);
+			// (its ends, and a broken end at the gap: sheer, the whole section)
+			for (int E = 0; E < 2; ++E)
+			{
+				const double S = E == 0 ? S0 : S1, T = E == 0 ? T0 : T1, Uz = E == 0 ? U0 : U1;
+				const bool bBreak = Gone(E == 0 ? S - 0.4 : S + 0.4) && S > 0.5 && S < Br.L - 0.5;
+				const bool bEnd = E == 0 ? I == 0 : I + 1 == NS;
+				const V3 Way = Along * (E == 0 ? -1.0 : 1.0);
+				if (bBreak) B.Quad1(At3(S, -Out, Uz), At3(S, Out, Uz), At3(S, Out, bT ? T : T + Ph), At3(S, -Out, bT ? T : T + Ph), Dark, Way);
+				else if (bEnd && !bT)
+					for (int Side = -1; Side <= 1; Side += 2)
+						B.Quad1(At3(S, Side * W, T), At3(S, Side * Out, T), At3(S, Side * Out, T + Ph), At3(S, Side * W, T + Ph), Stone, Way);
+			}
+		}
+		// (timber: the trestles, three posts and a cap beam, at each span's ends in the water)
+		if (bT)
+			for (int K = 0; K <= Spans; ++K)
+			{
+				const double S = W0 + K * SpanL;
+				if (Gone(S)) continue;
+				const double Cap = Br.Z(S) - Dk, Foot = Br.Bed - 0.6;
+				if (Cap - Foot < 0.4) continue;
+				for (const double V : { -0.8 * W, 0.0, 0.8 * W })
+					B.Box(At3(S, V, 0.5 * (Cap + Foot)), Along * 0.14, Across * 0.14, Up * (0.5 * (Cap - Foot)), Dark);
+				B.Box(At3(S, 0.0, Cap - 0.1), Along * 0.16, Across * Out, Up * 0.1, Stone, true);
+			}
+		// (blown: each side's fallen span, from its broken end down into the water, tilted)
+		if (Br.bBlown)
+			for (int E = 0; E < 2; ++E)
+			{
+				const double S = E == 0 ? Br.G0 : Br.G1, Gap = Br.G1 - Br.G0;
+				const double Dx = (E == 0 ? 1.0 : -1.0) * 0.45 * Gap, Dz = Br.Bed + 0.25 - (Br.Z(S) - 0.5 * Dk);
+				const V3 Mid = At3(S + 0.5 * Dx, 0.0, Br.Z(S) - 0.5 * Dk + 0.5 * Dz);
+				const V3 AX{ Br.U.X * 0.5 * Dx, Br.U.Y * 0.5 * Dx, 0.5 * Dz };
+				const V3 AZ = Unit3(V3{ -Br.U.X * Dz, -Br.U.Y * Dz, Dx }) * (0.5 * Dk * (Dx > 0.0 ? 1.0 : -1.0));
+				B.Box(Mid, AX, Across * (0.92 * Out), AZ, Stone, true, &Road);
+			}
+	}
+
+	/**
 	 * The field's tiles (and the band's): the ground at two levels; the lanes' floors, walls and ruts and the banks swept
 	 * in the near level, the banks as ridges in the far; the walls, houses, barns and the church in Built.
 	 */
@@ -6653,6 +7309,7 @@ namespace LandField
 						C = Varied(C, 0.92 + 0.08 * N2, 0.0);
 					}
 					else C = GroundColour(Q.X, Q.Y);
+					if (A < Half + LaneWall + 0.01) C = Gritted(C, Q.X, Q.Y);
 					if (SnowLay && !Rg && A < Half + LaneWall + 0.01) C = bSnowLane ? LaneSnowed(C, Mid, Q.X, Q.Y, A, Half) : Snowed(C, Q.X, Q.Y, false);
 					// (rain: the lane's floor and walls soaked and pooled as the ground is, and water lying along its ruts)
 					if (RainWet > 0.0 && A < Half + LaneWall + 0.01)
@@ -6698,6 +7355,7 @@ namespace LandField
 						// (a hedge bank mostly grass and weeds over its earth: the second cut's read as bare clay)
 						C = Mixed(C, Earth, Clamp01(0.25 * Steep - 0.15 + 0.3 * N1) * (Rn.Kind == HkLaneBank ? 1.0 : 0.35));
 					}
+					if (A <= 1.0) C = Gritted(C, Q.X, Q.Y);
 					// (under snow the bank holds it on its top and gentle sides; thinner at the hedge's foot, where the hedge
 					// took the fall, and on a lane bank's steep face, the earth showing through in streaks)
 					if (SnowLay && A <= 1.0)
@@ -6727,7 +7385,7 @@ namespace LandField
 					SinceFar = 0.0;
 					Section F;
 					F.P = { S.P[0] + V3{ 0, 0, 0.15 }, (S.P[2] + S.P[3]) * 0.5 - V3{ 0, 0, 0.1 * High }, S.P[5] + V3{ 0, 0, 0.15 } };
-					F.C = { S.C[0], SnowLay ? Mixed(S.C[2], S.C[3], 0.5) : Mixed(HedgeFoot, BankGrass, 0.4), S.C[5] };
+					F.C = { S.C[0], SnowLay || bGritty ? Mixed(S.C[2], S.C[3], 0.5) : Mixed(HedgeFoot, BankGrass, 0.4), S.C[5] };
 					FarSecs.push_back(F);
 				}
 			}
@@ -6828,6 +7486,13 @@ namespace LandField
 			Builder Bd(T->Built);
 			const V3 U{ std::cos(Fo.Yaw), std::sin(Fo.Yaw), 0.0 }, V{ -std::sin(Fo.Yaw), std::cos(Fo.Yaw), 0.0 };
 			Bd.Box(V3{ Fo.X, Fo.Y, 0.5 * (Fo.Foot + Fo.Top) }, U * Fo.HalfL, V * Fo.HalfD, V3{ 0.0, 0.0, 0.5 * (Fo.Top - Fo.Foot) }, FootingPaints[K]);
+		}
+		// (on trial "rivers": the bridges, each in the tile of its middle)
+		for (const Bridge& Br : Bridges)
+		{
+			const V2 Mid = (Br.A + Br.B) * 0.5;
+			Tile* T = TileOf(Mid.X, Mid.Y);
+			if (T) BuildBridge(T->Built, Br);
 		}
 		// The steppe's railway on its bank: ballast, sleepers and rails near, the bank and its ballast far.
 		if (Sp && Sp->HasRail())
@@ -7228,6 +7893,7 @@ namespace LandField
 
 		void Measure(BaseMesh& B)
 		{
+			if (B.bBoughs) return; // (LandTree has measured its own, to where its leaves end and not its cards' corners)
 			float R = 0.0f, H = 0.0f;
 			for (const Mesh* M : { &B.Near, &B.Cards, &B.Sprigs })
 				for (size_t K = 0; K + 2 < M->Positions.size(); K += 3)
@@ -7716,6 +8382,21 @@ namespace LandField
 		}
 	}
 
+	/**
+	 * A plant's or a thing's paint as grimy as the ground under it ("gritty"): grass and crops as much darker as the ground
+	 * (the sward but for its tint, which is the ground's own colour); leaves dustier but hardly darker, for the grade
+	 * already takes them close to black; houses, walls and carts weathered and stained.
+	 */
+	void Ground::Impl::GritBase(Base B, BaseMesh& M) const
+	{
+		if (B == Base::Sward) return;
+		const bool bGrass = B == Base::Haystack || (B >= Base::Haycock && B <= Base::Clut5);
+		const bool bLeaves = B <= Base::Apple || B == Base::Birch || M.bTree || M.bBoughs || M.Paint == 1;
+		const double Dark = bGrass ? 0.75 : bLeaves ? 0.95 : 0.84;
+		const double Drain = bGrass ? 0.26 : bLeaves ? 0.3 : 0.16;
+		for (Mesh* Part : { &M.Near, &M.Mid, &M.Far, &M.Cards, &M.Sprigs, &M.FarCards, &M.Crown, &M.CrownCards }) GritPaint(Part->Colours, Dark, Drain);
+	}
+
 	void Ground::Impl::MakeBases()
 	{
 		Bases.assign(static_cast<size_t>(Base::Count), BaseMesh());
@@ -7724,6 +8405,11 @@ namespace LandField
 		for (size_t K = 0; K < Bases.size(); ++K) Bases[K].Name = Names[K];
 		auto At = [this](Base B) -> BaseMesh& { return Bases[static_cast<size_t>(B)]; };
 		const uint64_t S = 0xBA5E;
+
+		// (the trees' leaves, for those grown leaf by leaf: down in the winter's months, and snow on the twigs where it lies)
+		const LandTree::Season LeavesNow = SnowLay ? (SnowIs > 0.22 ? LandTree::Season::Snow : LandTree::Season::Bare)
+										: LandScape::LeaflessOf(Fd, LookIs) ? LandTree::Season::Bare
+																			: LandTree::Season::Leaf;
 
 		// The hedge shrubs, built ShrubHigh (2.8 m) tall: hawthorn and blackthorn dark, dense and upright-sided; hazel and
 		// field maple lighter and rounder; holly and elder (dark and light clusters mixed) tall and loose, their sprigs above
@@ -7748,6 +8434,35 @@ namespace LandField
 		BuildTree(At(Base::Pollard), { 8.0, 2.8, 0.5, 0.0, 0.6, 5.5, 3.0, 2.3, 0.0, 0, 14, 2, 16, 1.25, 0.4, 0.7, 0.8, 0.4, 0.35, 0.18, Rgb(68, 90, 40), Rgb(86, 80, 68), false, true, LeafOval }, S + 14);
 		BuildTree(At(Base::Apple), { 5.5, 1.2, 0.17, 0.8, 1.0, 3.6, 3.2, 1.45, 0.0, 4, 12, 3, 18, 1.3, 0.4, 0.68, 0.72, 0.38, 0.3, 0.22, Rgb(72, 96, 44), Rgb(92, 82, 70), false, false, LeafOval }, S + 15);
 		for (const Base B : { Base::Oak, Base::Elm, Base::Ash, Base::Beech, Base::Pollard, Base::Apple }) At(B).FarFrom = 140.0f;
+
+		// The same grown leaf by leaf (release 2, on trial: "leaftrees"; Brian, 22 December: "the trees look blocky"):
+		// real wood under real leaves at every distance, no solid standing in for them (LandTree). Each as high, as wide
+		// and as coloured as the one it takes the place of, so what is planted, and where, does not change.
+		if (Fd.LeafTrees())
+		{
+			namespace LT = LandTree;
+			const LT::Season When = LeavesNow;
+			auto Fresh = [&At](Base B) -> BaseMesh& {
+				BaseMesh& Bm = At(B);
+				Bm.Near = Bm.Far = Bm.Cards = Bm.Sprigs = Mesh();
+				return Bm;
+			};
+			LT::Hedge(Fresh(Base::ShrubA), { 2.8, 0.5, 1.3, 2.5, 135, 0.78, 0.35, { 50, 68, 34 }, { 58, 74, 36 }, 0.25, LT::Thorn, LT::Thorn, LT::Bough }, S + 1, When);
+			LT::Hedge(Fresh(Base::ShrubB), { 2.8, 0.5, 1.4, 2.2, 115, 0.85, 0.25, { 72, 94, 42 }, { 84, 100, 46 }, 0.3, LT::Round, LT::Oak, LT::BoughTwo }, S + 2, When);
+			LT::Hedge(Fresh(Base::ShrubC), { 2.8, 0.5, 1.15, 2.4, 120, 0.8, 0.6, { 42, 60, 34 }, { 70, 90, 44 }, 0.4, LT::Oval, LT::Ash, LT::BoughTwo, 0.6, 0.35 }, S + 3, When);
+			LT::Hedge(Fresh(Base::Bramble), { 1.0, 0.3, 0.95, 2.0, 70, 0.55, 0.15, { 58, 72, 38 }, { 66, 76, 40 }, 0.2, LT::Thorn, LT::Oval, LT::Bough }, S + 4, When);
+			At(Base::Bramble).Far = At(Base::Bramble).FarCards = Mesh();
+			//                               High  Bole Trunk Lean Gnarl  CZ    CR   CV  Waist Lumps LumpR Apart Rise Sprays SprayM Boughs Light Leaf             Bark              leader pollard near        two        far              two
+			LT::Grow(Fresh(Base::Oak), { 15.0, 3.0, 0.45, 0.15, 0.6, 8.8, 6.6, 5.6, 0.0, 20, 2.35, 0.7, 0.15, 17, 1.6, 1, 0.2, { 62, 84, 38 }, { 88, 82, 70 }, true, false, LT::Oak, LT::Oak, LT::Bough, LT::Bough }, S + 10, When, 0.12);
+			LT::Grow(Fresh(Base::Elm), { 18.0, 4.2, 0.42, 0.1, 0.35, 11.2, 5.0, 6.8, 0.28, 21, 2.0, 0.7, 0.6, 17, 1.5, 1, 0.16, { 56, 78, 36 }, { 78, 70, 60 }, true, false, LT::Oval, LT::Oval, LT::BoughTwo, LT::Bough }, S + 11, When);
+			LT::Grow(Fresh(Base::Ash), { 15.0, 3.8, 0.36, 0.1, 0.3, 9.6, 5.4, 5.3, 0.0, 19, 1.9, 1.0, 0.7, 17, 1.55, 1, 0.26, { 80, 100, 46 }, { 118, 114, 102 }, true, false, LT::Ash, LT::Ash, LT::AiryBough, LT::AiryBough }, S + 12, When);
+			LT::Grow(Fresh(Base::Beech), { 18.0, 3.2, 0.42, 0.05, 0.15, 10.6, 7.0, 7.2, 0.0, 22, 2.6, 0.35, 0.45, 16, 1.7, 2, 0.18, { 66, 92, 38 }, { 128, 126, 116 }, true, false, LT::Oval, LT::Round, LT::BoughTwo, LT::Bough }, S + 13, When, 0.12);
+			LT::Grow(Fresh(Base::Pollard), { 8.0, 2.8, 0.42, 0.1, 0.8, 5.4, 3.1, 2.5, 0.0, 15, 1.35, 0.4, 0.8, 16, 1.15, 2, 0.18, { 68, 90, 40 }, { 86, 80, 68 }, false, true, LT::Oval, LT::Oak, LT::Bough, LT::BoughTwo }, S + 14, When);
+			LT::Grow(Fresh(Base::Apple), { 5.5, 1.2, 0.17, 0.5, 1.0, 3.5, 3.2, 1.9, 0.0, 15, 1.2, 0.5, 0.1, 15, 1.0, 1, 0.22, { 72, 96, 44 }, { 92, 82, 70 }, false, false, LT::Oval, LT::Oval, LT::BoughTwo, LT::Bough }, S + 15, When);
+			// (their plain levels wear leaves too, and are taken nearer)
+			for (const Base B : { Base::Oak, Base::Elm, Base::Ash, Base::Beech }) At(B).FarFrom = 100.0f;
+			for (const Base B : { Base::Pollard, Base::Apple }) At(B).FarFrom = 70.0f;
+		}
 
 		// A five-bar field gate on its hinge post, weathered silver-grey: the hinge at the origin, the gate along +x 3.6 m.
 		{
@@ -8389,6 +9104,7 @@ namespace LandField
 			LandSteppe::BirchBark(M.Mid, false);
 			LandSteppe::BirchBark(M.Far, false);
 		}
+		if (Fd.LeafTrees()) LandTree::Regrow(At(Base::Birch), "Birch", S + 16, LeavesNow);
 		// A haycock of the bocage's mown meadows (July 1944: the hay cut in June, forked into cocks to make before it is
 		// carted): a beehive of hay 1.4 m high and 1.7 m across, settled a little wider at its foot, rounded to its top.
 		// Built up in layers of forkfuls, each layer's foot hanging over the one below like thatch (a ragged lip and a
@@ -8581,6 +9297,8 @@ namespace LandField
 				}
 				M.Name = Name;
 				Rg->KitLook(K, M);
+				// (its trees grown leaf by leaf, on trial: LandTree)
+				if (Fd.LeafTrees()) LandTree::Regrow(M, Name, S + 100 + static_cast<uint64_t>(K), LeavesNow);
 			}
 			for (int K = 0; K < 6; ++K) Rg->ClutterMesh(K, At(static_cast<Base>(static_cast<int>(Base::Clut0) + K)));
 			for (int K = static_cast<int>(Base::Tuft); K < static_cast<int>(Base::Clut0); ++K) Rg->OwnClutter(static_cast<Base>(K), At(static_cast<Base>(K)));
@@ -8607,6 +9325,9 @@ namespace LandField
 			const char* const Roofs = Kd == 10 ? (HouseModels[K].Roof == 1 ? "Mud" : HouseModels[K].Roof == 2 ? "Two" : "Lime") : Kd == 9 ? (HouseModels[K].Roof == 1 ? "Clay" : "Logs") : Kd >= 7 ? (HouseModels[K].Roof == 1 ? "Thatch" : "Plank") : (HouseModels[K].Roof == 1 ? "Tile" : "Slate");
 			M.Name = std::string(Kinds[Kd]) + Roofs + Hurts[std::clamp(HouseModels[K].Hurt, 0, 3)] + std::to_string(K);
 		}
+		// (the land worn and dirty, on trial: every plant and thing on it as grimy as the ground under it)
+		if (bGritty)
+			for (size_t K = 0; K < Bases.size(); ++K) GritBase(static_cast<Base>(K), Bases[K]);
 		// Snow over it all: the broadleaf trees bare, snow on what faces up (a kit's middle level, which the snow does not
 		// reach, dropped: its near level is drawn to its far one).
 		if (SnowLay)
@@ -8618,6 +9339,7 @@ namespace LandField
 				const bool bBuilt = Slot >= 0 && Slot < static_cast<int>(HouseModels.size());
 				// (a burnt-out house's snow is its own: laid as it is built, scoured off its ashes in patches)
 				if (bBuilt && HouseModels[static_cast<size_t>(Slot)].Kind == 9) continue;
+				if (Bases[K].bBoughs) continue; // (grown for the winter: LandTree)
 				Mesh Kept = bBuilt ? std::move(Bases[K].Mid) : Mesh();
 				Bases[K].Mid = Mesh();
 				SnowLay->Base(static_cast<Base>(K), Bases[K]);
@@ -8634,7 +9356,8 @@ namespace LandField
 		else if (LandScape::LeaflessOf(Fd, LookIs))
 		{
 			const std::unique_ptr<LandScape::Snow> Bare = LandScape::MakeSnowCover(0.0, LookIs, Seed ^ 0x5D0Bull);
-			for (size_t K = 0; K < Bases.size(); ++K) Bare->Leafless(static_cast<Base>(K), Bases[K]);
+			for (size_t K = 0; K < Bases.size(); ++K)
+				if (!Bases[K].bBoughs) Bare->Leafless(static_cast<Base>(K), Bases[K]);
 		}
 		for (BaseMesh& B : Bases) Measure(B);
 		// (a burnt-out house in sight as the kit's thing it stands for was: the same shape, its stove and chimney, not its
@@ -8692,6 +9415,7 @@ namespace LandField
 		ReadCells();
 		MakeLanes();
 		MakeRaster();
+		MakeBridges();
 		MakeWays();
 		MakePlots();
 		MakeSites();
@@ -8701,6 +9425,7 @@ namespace LandField
 		MakeHedges();
 		MakeCowPaths();
 		MakePlants();
+		if (Fd.Tried("bigtrees") && Fd.Tried("knockdown")) MakeYoung();
 		// (rain: the hay in its cocks and stacks soaked darker, Soaked; the corn and the stubble as they are laid, Clutter)
 		if (RainWet > 0.0)
 			for (const Base B : { Base::Haycock, Base::Haystack })
@@ -8713,6 +9438,9 @@ namespace LandField
 		MakeFeet();
 		MakeTiles();
 		MakeRing();
+		// (the field walls and a city's blocks sooty and stained: "gritty")
+		if (bGritty)
+			for (Tile& T : TileList) GritPaint(T.Built.Colours, 0.84, 0.16);
 		// (snow on the roofs and the walls' tops)
 		if (SnowLay)
 			for (Tile& T : TileList) SnowLay->Built(T.Built);
@@ -8727,13 +9455,21 @@ namespace LandField
 	double Ground::HeightAt(double X, double Y, Drawn* OutWhat) const
 	{
 		Drawn What = Drawn::Pasture;
-		const double Z = In->Top(X, Y, &What);
+		double Z = In->Top(X, Y, &What);
+		double Deck = 0.0;
+		if (In->bRivers && In->DeckAt(X, Y, Deck))
+		{
+			Z = Deck;
+			What = Drawn::Lane;
+		}
 		if (OutWhat)
 		{
 			*OutWhat = What;
 		}
 		return Z;
 	}
+
+	double Ground::WadeDepth(double X, double Y) const { return In->WadeAt(X, Y); }
 
 	void Ground::DrawnUp(double X, double Y, double& OutX, double& OutY, double& OutZ) const
 	{
@@ -8828,9 +9564,17 @@ namespace LandField
 		Surface S;
 		Drawn What = Drawn::Pasture;
 		S.Z = G.Top(X, Y, &What);
-		S.What = What;
 		constexpr double E = 0.2;
-		const double DX = G.Top(X + E, Y, nullptr) - G.Top(X - E, Y, nullptr), DY = G.Top(X, Y + E, nullptr) - G.Top(X, Y - E, nullptr);
+		double DX = G.Top(X + E, Y, nullptr) - G.Top(X - E, Y, nullptr), DY = G.Top(X, Y + E, nullptr) - G.Top(X, Y - E, nullptr);
+		// (on trial "rivers": on a bridge, its deck)
+		double Deck = 0.0;
+		if (G.bRivers && G.DeckAt(X, Y, Deck))
+		{
+			S.Z = Deck;
+			What = Drawn::Lane;
+			DX = DY = 0.0;
+		}
+		S.What = What;
 		const V3 N = Unit3({ -DX / (2.0 * E), -DY / (2.0 * E), 1.0 });
 		S.NX = N.X;
 		S.NY = N.Y;
@@ -8865,7 +9609,47 @@ namespace LandField
 	const std::vector<Placed>& Ground::Instances(Base B) const { return In->Inst[static_cast<size_t>(B)]; }
 	const std::vector<Footing>& Ground::Footings() const { return In->Footings; }
 	const std::vector<HedgeLine>& Ground::Hedges() const { return In->HedgeOut; }
+	std::vector<HouseFoot> Ground::HouseFeet() const
+	{
+		std::vector<HouseFoot> Out;
+		Out.reserve(In->Houses.size());
+		for (const House& H : In->Houses)
+		{
+			Out.push_back({ H.C.X, H.C.Y, H.Yaw, H.Long, H.Deep });
+		}
+		return Out;
+	}
 	const std::vector<HedgeOpening>& Ground::Openings() const { return In->OpeningOut; }
+	std::vector<Deck> Ground::Decks() const
+	{
+		std::vector<Deck> Out;
+		for (const Impl::Bridge& Br : In->Bridges) Out.push_back({ Br.A.X, Br.A.Y, Br.B.X, Br.B.Y, Br.Half, Br.bBlown });
+		return Out;
+	}
+
+	std::vector<SolidBox> Ground::Solids() const
+	{
+		std::vector<SolidBox> Out;
+		Out.reserve(In->Houses.size() + 8 * In->Walls.size());
+		for (const House& H : In->Houses)
+		{
+			SolidBox B;
+			B.X = H.C.X; B.Y = H.C.Y; B.Yaw = H.Yaw; B.Long = H.Long; B.Deep = H.Deep;
+			Out.push_back(B);
+		}
+		for (const WallRun& W : In->Walls)
+			for (size_t K = 0; K + 1 < W.P.size(); ++K)
+			{
+				const V2 A = W.P[K], C = W.P[K + 1], D = C - A;
+				const double L = Len(D);
+				if (L < 0.05) continue;
+				SolidBox B;
+				B.X = 0.5 * (A.X + C.X); B.Y = 0.5 * (A.Y + C.Y); B.Yaw = std::atan2(D.Y, D.X); B.Long = L; B.Deep = W.Thick;
+				B.bWall = true;
+				Out.push_back(B);
+			}
+		return Out;
+	}
 	const std::vector<HedgeCrossing>& Ground::Crossings() const { return In->CrossOut; }
 	double Ground::BankRise(double X, double Y) const { return In->BankAt(X, Y); }
 

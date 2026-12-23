@@ -7,6 +7,7 @@
 //   Tools/air_show/air_land_picture <recording.json> <towns.json> <out folder> [north x] [north y] [latitude] [hour]
 //   AIR_LAND_PICTURES=1 Tools/air_show/run.sh <recording.json>
 //
+// AIR_LAND_AT="<lat>,<lon>" paints the ground in the climate of that place (Battle/AirLandClimate).
 // With a latitude and an hour (local sun time) the sun is the place's at the recording's month (AirLand::SunAt), else
 // the scene's fixed one. AIR_LAND_HAZE=<k> thickens the haze k times and AIR_LAND_HAZE_START=<m> starts it m metres
 // out (to try the far ground's lift before the scene takes it). AIR_LAND_FULL=1 also writes the whole near picture. AIR_LAND_DECK=<cover> also draws shot 1 under a mock deck of cloud at 1,800 m with that share of the sky
@@ -27,6 +28,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -286,6 +288,16 @@ int main(int Argc, char** Argv)
 	if (Argc >= 8)
 	{
 		AirLand::SunAt(std::atof(Argv[6]), P.Month, std::atof(Argv[7]), P.NorthX, P.NorthY, P.SunX, P.SunY, P.SunZ);
+	}
+	if (const char* K = std::getenv("AIR_LAND_AT"))
+	{
+		// (the ground's climate at that place, Battle/AirLandClimate; the sun stays the one asked for)
+		const char* Comma = std::strchr(K, ',');
+		if (Comma)
+		{
+			P.Latitude = std::atof(K);
+			P.Longitude = std::atof(Comma + 1);
+		}
 	}
 	if (const char* K = std::getenv("AIR_LAND_HAZE"))
 	{

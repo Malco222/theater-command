@@ -25,6 +25,7 @@ class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class UStaticMesh;
 class AArmyPiece;
+struct FSeasonTurnTable; // (release 2, the season turns: Campaign/CampaignSeasonTurn.cpp)
 class UTexture2D;
 struct FCampaignMeshBuffers;
 
@@ -103,6 +104,14 @@ public:
 
 	int32 RegionAtWorld(const FVector& World) const;
 
+	/**
+	 * (The looks' mend, 22 December 2026.) What the ground round a place is painted with, in words for the log: whether
+	 * the haze lies on it, which sheet it is on, and the mean of its paint, its shading and the month's snow within 60 map
+	 * units. The photographer says it of every picture, so that ground that looks flat and grey can be told apart: under
+	 * the haze, on the coarse sheet, or painted so.
+	 */
+	FString SayGround(const FVector& World) const;
+
 	void SetSelectedRegion(int32 RegionId);
 	int32 GetSelectedRegion() const { return SelectedRegion; }
 	void SetHoveredRegion(int32 RegionId);
@@ -152,6 +161,10 @@ public:
 	 * old stay as they were.
 	 */
 	void ShowSky(const TArray<FSkyZone>& Zones);
+	/** (tc.Map.SoftFog) How thickly the sky of one kind (1 cloud, 2 closed) that lies over land goes on over the water off it: whole near the shore, thinner and then none farther out, over an edge that wanders. */
+	static void SkyOverSea(const TArray<uint8>& Kind, uint8 Of, int32 NX, int32 NY, double Texel, bool bRound, TFunctionRef<bool(int32)> OnWater, TArray<float>& OutShare);
+	/** (Release 2, weather.ts) The same from the rules' own picture of the month: laid only when a sky has changed, and nothing at all while the weather is off. */
+	void ShowSkies(const TArray<FViewSky>& Skies);
 	/** The sky view: on with an air group in hand, the planner open or a raid card up, and off with them. It comes and goes over a third of a second. */
 	void SetSkyView(bool bOn) { bSkyViewWanted = bOn; }
 	const TArray<FSkyZone>& GetSkyZones() const { return SkyZones; }
@@ -191,6 +204,8 @@ public:
 	bool GetAgentSpot(int32 Index, FVector2D& OutSpot) const;
 	/** The agent in hand: where the foot of his base is just now, and how tall he stands. False with none in hand, or from so high that he is a sign. */
 	bool GetAgentInHandStand(FVector& OutFoot, double& OutHigh) const;
+	/** (Release 2, the guided start: the staff note on agents) The same of any agent of his, in hand or not. */
+	bool GetAgentStandOf(int32 AgentId, FVector& OutFoot, double& OutHigh) const;
 	/**
 	 * (Release 2; Brian, 8 December 2026: "i want a country icon over a spy so you can see them better and know which
 	 * country they are from".) Where each agent's flag hangs over the table: over the crown of his hat from where he plays,
@@ -238,6 +253,7 @@ public:
 	void FindSharedEdges();
 	/** The time of year, from the month of the war (1 is September 1939): snow lies over the north and the high ground in winter. */
 	void SetSeason(int32 Turn);
+	bool IsSeasonDue(int32 Turn) const; // whether SetSeason has another month of the year to lay than the one that lies
 	/** The chief town of each province with what it pays, from the rules: the labels are written again to say so. */
 	void SetTowns(const TArray<FTownInfo>& InTowns);
 	bool HasTowns() const { return Towns.Num() > 0; }
@@ -472,6 +488,20 @@ public:
 
 	/** The model that stands for a kind of corps of a nation, as it is this year: its tank, its gun, its soldier. */
 	static FString ModelFor(const FString& Nation, const FString& Kind);
+	/**
+	 * (Release 2; Brian, 16 December 2026, of the army tray: "make the units look more like how they do in the game
+	 * during a battle".) The studio's pictures of foot soldiers ("Soldier:", "Rider:", "Pioneer:") as the land battle
+	 * draws its men, under tc.UI.BattlePortraits (-TheaterBattlePortraits for a run; the release 2 ship list's row
+	 * "battleportraits" sets it): his army's own soldier file posed by the battle's own crowd (Battle/LandMen: the body,
+	 * the uniform, the helmet and the rifle a battle draws), standing on a patch of meadow before a pale sky. Off: the
+	 * painted figure on black, as before. A switch on OPTIONS takes the pictures already made again, one a frame.
+	 * (Campaign/CampaignBattlePortraits.cpp)
+	 */
+	static bool IsBattlePortraitStyle();
+	/** (tc.UI.BattlePortraits) Whether a foot soldier's battle figure is still being made aside, or a picture of one is still
+	 * to be taken again with him in it: a step run's step waits for him before its picture (FStepPlayer), as for the fine
+	 * sheets. Always false with the switch off. */
+	bool AreBattlePortraitsComing() const;
 
 	/** The model shown large and slowly turning beside the cards; empty for none. */
 	void SetShowpiece(const FString& Model);
@@ -596,8 +626,8 @@ public:
 	void ShowWrecked(const TArray<int32>& FromRules);
 	/** Provinces with factories and nothing on order: their chimneys stand cold, the town's own and those of works built since. */
 	void ShowIdle(const TArray<int32>& FromRules);
-	/** Works going up from the arsenal: pairs, the region and what. A builder's yard in scaffolding stands there meanwhile. Call it before ShowBuildings. */
-	void ShowWorksGoing(const TArray<int32>& FromRules);
+	/** Works going up from the arsenal: pairs, the region and what. A builder's yard in scaffolding stands there meanwhile. Call it before ShowBuildings. With bStandAgain false the works are not stood again here: ShowBuildings, called next, does it. */
+	void ShowWorksGoing(const TArray<int32>& FromRules, bool bStandAgain = true);
 	/**
 	 * The drawn front line (release 1): the wars as pairs of tags, and whom the player leads. A crayon line is laid
 	 * along every frontier between the holdings of two countries at war: bold, with barbs toward the enemy, where
@@ -614,6 +644,8 @@ public:
 	 * its nation's colours. The groups themselves are seen by clicking the airfield.
 	 */
 	void ShowAirfieldSigns(const TArray<FViewAirfield>& Fields);
+	/** Which airfields are in use, for how they are built: ShowAirfieldSigns asks it, and called before ShowBuildings with bStandAgain false it saves building them twice. */
+	void UseAirfields(const TArray<FViewAirfield>& Fields, bool bStandAgain = true);
 	/** Where an airfield stands in the world, for its badge on the screen; false if the province has none on the table. */
 	bool GetAirfieldWorld(int32 RegionId, FVector& OutWorld) const;
 	/**
@@ -714,6 +746,8 @@ private:
 		UTexture2D* ReliefPicture = nullptr;
 		UTexture2D* FogPicture = nullptr;
 		UTexture2D* OccupiedPicture = nullptr;
+		UTexture2D* SnowPicture = nullptr; // (the looks' mend, 22 December 2026) its masks picture, whose green is the snow that lies this month
+		float SnowFor = 0.0f, SouthSnowFor = 0.0f; // ...and how hard the two winters were when its snow was last laid (0: none laid)
 		std::atomic<bool> bBuilt { false };
 		bool bDressed = false, bStanding = false;
 		double LastWanted = 0.0;
@@ -754,6 +788,9 @@ private:
 	int32 FogLaying = INDEX_NONE; // (the next of its pictures to put on the table: 0 the world's, then its sheets; none while it is being laid)
 	void LaunchFogAside();
 	void UpdateFogAside();
+	/** (tc.Map.SoftFog) Europe's islands that are no province's, and the water close round them: the province whose shore is nearest, by point of the terrain; none everywhere else. Made once. */
+	const TArray<int16>& IslandsShores();
+	TArray<int16> IslandShore;
 	/** Which provinces beyond the map are under the haze, as HazeSet stands now. */
 	void HiddenBeyond(TArray<bool>& OutHidden, bool& bOutAny) const;
 	/** One picture of the staff's paper beyond the map (on any thread). */
@@ -769,7 +806,21 @@ private:
 	bool bInkAllowed = false;
 	void DressFineSheet(FFineSheet& Sheet);
 	/** (Speed: tc.Speed.FineAside.) The pictures DressFineSheet makes, with their smaller copies, made ahead on the thread that models the sheet. */
-	static void PrepareFineSheet(FFineSheet& Sheet, const TSet<int32>& Haze);
+	static void PrepareFineSheet(FFineSheet& Sheet, const TSet<int32>& Haze, float Hard, float SouthHard);
+	// ---- (the looks' mend, 22 December 2026: the month's snow on the ground beyond Europe, on the whole world only) ----
+	/** The masks picture of a sheet beyond Europe with the snow that lies on it (its green) for winters this hard; how many of its points took snow. (On any thread.) */
+	static int32 MakeSnowMasksBeyond(const FCampaignTerrain& Shape, const FCampaignGround& Painted, float Hard, float SouthHard, TArray<FColor>& Pixels);
+	/** How hard the winter lies this month for the ground beyond Europe, north and south of the equator: none but on the whole world's map. */
+	void WintersBeyond(float& Hard, float& SouthHard) const;
+	/** Whether a fine sheet's snow is an older month's. */
+	bool IsSnowOld(const FFineSheet& Sheet) const;
+	/** Lays the month's snow on one picture beyond Europe whose snow is an older month's: the coarse sheet's first, then a fine sheet's each frame. True while any is left. */
+	bool LaySnowBeyond();
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> WorldSnowPicture; // the coarse sheet's masks picture
+	float WorldSnowFor = 0.0f, WorldSouthSnowFor = 0.0f; // how hard the two winters were when the coarse sheet's snow was last laid (0: none laid)
+	float SouthWinterHard = 0.0f; // how hard the winter lies south of the equator this month: the north's of six months on
+	// ---- (end the month's snow beyond Europe) ----
 	void StandFineSheet(FFineSheet& Sheet);
 	void DropFineSheet(FFineSheet& Sheet);
 	/** (Speed: tc.Speed.SheetShelf.) Stands a sheet down onto the shelf: off the table as DropFineSheet takes it, with what was modelled for it kept. */
@@ -908,6 +959,30 @@ private:
 	/** Sets a model alone on a mesh, its middle at the mesh's own middle; says how big it is. False if there is none of that name. */
 	bool StageModel(const FString& Model, UProceduralMeshComponent* Stage, double& OutRadius);
 	void AimStudioCamera(USceneCaptureComponent2D* Camera, const FVector& Middle, double Radius);
+	/** The model just staged on PortraitMesh photographed into Picture, small or large, framed as its kind is. */
+	void ShootPortrait(const FString& Model, bool bLarge, double Radius, UTextureRenderTarget2D* Picture);
+	// (Release 2, tc.UI.BattlePortraits: Campaign/CampaignBattlePortraits.cpp.) The sky and the far ground behind a
+	// battle figure, one for each stage: made the first time a figure stands there, seen by that stage's camera only,
+	// still while the showpiece turns.
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> PortraitBackdrop;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> ShowBackdrop;
+	/** The battle's own man for a foot soldier's model, into Built with his patch of ground, and the points the picture
+	 * is framed on into OutFraming (his own; a standing man's box while his file is still being read). False where no
+	 * battle figure can be had (no soldier file): the painted figure then stands as before. */
+	bool StageBattleFigure(const FString& Model, const FString& Kind, const FString& Tag, FMiniatureMesh& Built, TArray<FVector>& OutFraming);
+	/** The backdrop of that stage shown (his feet FeetZ under the stage's middle) or put away. */
+	void SetStudioBackdrop(UProceduralMeshComponent* Stage, bool bOn, double FeetZ);
+	/** The colour a battle figure's picture is cleared to before it is first taken: the backdrop's horizon. */
+	static FLinearColor BattleBackdropColour();
+	/** Each frame (UpdateForCamera): the figures made aside brought in, and one model's pictures taken again where its
+	 * figure came or the switch was turned. */
+	void UpdateBattlePortraits();
+	/** Every kept picture of the model (small, large, the showpiece) taken again as the studio now stages it. */
+	void RetakePortrait(const FString& Model);
+	int32 BattlePortraitsWere = -1; // (the switch at the last frame: -1 before the first)
+	TArray<FString> PortraitsToRetake;
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> SortieMesh;
 	struct FFlight
@@ -989,6 +1064,7 @@ private:
 
 	// (Ruling 127.) The weather's sky.
 	TArray<FSkyZone> SkyZones;
+	FString SkiesLaid; // (ShowSkies: the skies last laid from the rules, a figure a zone; empty for none)
 	bool bSkyKnown = false, bSkyEverKnown = false, bSkyViewWanted = false, bSkyViewHeld = false, bSkySnowHeld = false, bSkySnowShown = false;
 	float SkyViewNow = 0.0f;
 	int32 SkyNX = 0, SkyNY = 0;
@@ -1358,6 +1434,8 @@ private:
 	TArray<FVector> StagedPoints; // the points of that model, from its middle: an aircraft's picture is fitted to them
 	/** Stands the studio's camera where the model last staged fills this share of the picture, its middle in the middle. */
 	void FitStudioCamera(USceneCaptureComponent2D* Camera, const FVector& Middle, double HighOverWide, double Fill, const FVector& From);
+	/** Stands the studio's camera for a man's small picture: his helmet's top just under the picture's top, and down from there (FeetZ: the ground under him, from the stage's middle). */
+	void FrameStudioFigure(USceneCaptureComponent2D* Camera, const FVector& Middle, double HighOverWide, const FVector& From, double FeetZ);
 	bool bShowAircraft = false; // the model turning in the tray is an aircraft
 	double RaidHeldAt = -1.0;
 	FLinearColor WashNight = FLinearColor(0.36f, 0.38f, 0.44f); // what the washes are multiplied by under the moon
@@ -1394,6 +1472,10 @@ private:
 		int32 Sea = INDEX_NONE, Next = INDEX_NONE; // the sea it lies in, and the nearest other
 		float Own = 1.0f; // how wholly it is the first sea's: 1 well inside, a half on the line between the two
 		bool bWater = false;
+		// (tc.Map.SoftFog: every sea near enough to matter, the nearest first, and each one's share of the veil here)
+		static constexpr int32 MostSeas = 4;
+		int32 Seas[MostSeas] = { INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE };
+		float Shares[MostSeas] = { 0.0f, 0.0f, 0.0f, 0.0f };
 	};
 	TArray<FChartPoint> ChartPoints; // a grid over the water, laid once
 	int32 ChartAcross = 0, ChartDown = 0;
@@ -1637,6 +1719,20 @@ private:
 	float WinterHard = 0.0f;
 	float RiversDrawnFor = -1.0f;
 	float MasksSentFor = -1.0f; // (tc.Speed.MonthSpread) the winter's hardness the masks picture was last sent with
+	// ---- (release 2, the season turns: Campaign/SeasonTurn.h has the reckoning, Campaign/CampaignSeasonTurn.cpp the
+	// rest; tc.Map.SeasonTurn, off as it comes) ----
+	/** The snow the month lays on the masks picture (its green), for the winter's hardness Hard: the season's own paint, as SetSeason sends it. */
+	void MakeSnowMasks(float Hard, TArray<FColor>& Pixels) const;
+	/** SetSeason tells the turn the month it shows, how hard the winter lies now and the month before, and whether the month has just stepped on by one in play. */
+	void NoteSeason(int32 Month, float Hard, float HardBefore, bool bStepped);
+	/** With tc.Map.SeasonTurn: the month's new masks are taken by the turn (true), which spreads their snow over the coming frames; otherwise (false) they are to be sent now, as before. */
+	bool TakeSeasonSnow(TArray<FColor>& Pixels);
+	/** With tc.Map.SeasonTurn: the mud of the rules' ground is painted into the ground picture (true); otherwise (false) it is the flat wash, as before. */
+	bool AskSeasonMud(const TArray<int32>& Regions);
+	/** A frame of the turn: the mud's field is worked out on another thread, and a spreading turn paints its next step. Nothing at all while no turn is in hand. */
+	void UpdateSeasonTurn();
+	TSharedPtr<FSeasonTurnTable, ESPMode::ThreadSafe> SeasonTurn;
+	// ---- (end release 2, the season turns) ----
 	TSet<int32> RiversHazedFor; // the provinces under the haze when the rivers were last drawn: a river under it is darker
 	bool bRiversNightFor = false; // and whether it was night then: by night it is darker still
 	/**
@@ -1649,8 +1745,31 @@ private:
 	bool bRiverInksKept[2] = { false, false };
 	bool bRiverInksFor = false;
 	bool RecolourRivers();
-	/** How deep the snow lies at a place on the map (0 to 1) when the winter is this hard. */
-	static float SnowLying(const FVector2D& Place, float Hard);
+	/**
+	 * (Speed: tc.Speed.MonthQuick.) Every cross-section of the rivers' ribbons as it was laid: where it is, its paints
+	 * before any ice, how wholly it is frozen, and where its five points are in its section. With these TurnRivers lays a
+	 * new month's ice on the ribbons as they lie, the same paints as if they were laid again. False if it cannot.
+	 */
+	struct FRiverCut
+	{
+		FVector2D At = FVector2D::ZeroVector;
+		FLinearColor Midstream = FLinearColor::Black, Bank = FLinearColor::Black, EdgeLeft = FLinearColor::Black, EdgeRight = FLinearColor::Black;
+		float Brown = 0.0f; // how wholly it is a brown river of the jungle
+		float Frozen = 0.0f;
+		int32 Section = 0, First = 0;
+	};
+	TArray<FRiverCut> RiverCuts;
+	/** How wholly a river is frozen at a place, the winter being so hard: it freezes in the depth of winter, where the snow lies. */
+	static float RiverFrozen(const FVector2D& At, float Hard);
+	/** The paints of a cross-section's five points before the haze: the margin on the left, the bank, the midstream, the bank, the margin on the right. */
+	static void RiverCutInks(const FRiverCut& Cut, FColor (&Inks)[5]);
+	bool TurnRivers();
+	/**
+	 * How deep the snow lies at a place on the map (0 to 1) when the winter is this hard. (The front door's mends: on
+	 * the whole world east of the Urals, SouthHard is how hard the winter is south of the equator, which lays the
+	 * southern winter's snow; everywhere else it lays none, and the snow is as it always was.)
+	 */
+	static float SnowLying(const FVector2D& Place, float Hard, float SouthHard = 0.0f);
 	TMap<int32, FVector2D> AirfieldSpots; // by province: where its airfield stands
 	TMap<int32, FVector2D> AirfieldLie; // and how it lies: X the way it is turned (degrees), Y its size (1 to 4)
 	FString ShownAirSigns; // what the aircraft parked on the airfields were last built from
@@ -1750,6 +1869,7 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> SceneryMaterial;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> WoodsMaterial; // the trees' own, so that they can be cooled by moonlight
+	bool bStandsInMist = false; // (tc.Map.SoftFog: the two of them are made from M_MapShroud, which lays the haze over them)
 
 	/** The towns, all in one mesh. */
 	UPROPERTY(Transient)

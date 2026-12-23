@@ -41,7 +41,7 @@ describe('drawn as sections, it is still looks only (ruling 217)', () => {
       const a = fight(off), c = fight(on);
       expect(sig(on, c), g).toBe(sig(off, a));
     }
-  });
+  }, 120_000); // (Its own line: a heavy test, 21.6 s alone, that ran past vitest's 30 s default under load; the design director's leave, 26 Nov 2026 12:05Z.)
   it('replays man for man', () => {
     const one = battle('plains', 11, 'bold', 'methodical'), two = battle('plains', 11, 'bold', 'methodical');
     one.drillOn({ sections: true }); two.drillOn({ sections: true });
@@ -115,8 +115,10 @@ describe('the men of a section', () => {
       for (const u of b.units) {
         const sq = d.squad(u.id)!;
         // The men on their feet are the block's strength (its men in all times the share of strength left), to a man.
+        // (land fix 15 December, HITS-5: a man whose killing round is in flight, a mortar bomb's seconds, stays on his
+        // feet till it lands; he is already the rules' loss, so he is not counted up)
         if (u.state !== 'withdrawn' && u.state !== 'gone') {
-          const up = sq.men.filter((m) => m.fell === undefined).length, want = Math.ceil((sq.men.length * u.str) / u.str0 - 1e-9);
+          const up = sq.men.filter((m) => m.fell === undefined && m.doom === undefined).length, want = Math.ceil((sq.men.length * u.str) / u.str0 - 1e-9);
           t.gap = Math.max(t.gap, Math.abs(up - want));
         }
         for (const m of sq.men) {

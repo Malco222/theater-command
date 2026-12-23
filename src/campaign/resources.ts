@@ -4,6 +4,7 @@
 // When a stock runs dry the forces get only what came in that month, and fight, fly, sail and recover worse.
 // Every number lives in data/campaign/resources.json. The historical scenarios do not use any of this.
 
+import { inExile } from './exile';
 import './far-rows'; // the far side's rows are laid over the data before anything reads it (off unless stage.json says so)
 import data from '../../data/campaign/resources.json';
 import { civicSum } from './buildings';
@@ -20,6 +21,7 @@ import { FAR_FIRST, farOn, oilAtHome } from './world';
 import { footWorn } from './footing';
 import { bombWorn, oilHeld } from './aircampaigns';
 import { atomWorn } from './atom';
+import { goodsShare } from './squeeze';
 
 export type Good = 'oil' | 'sup';
 
@@ -142,7 +144,8 @@ export interface ResLine {
 /** What an oilfield yields a month to whoever holds it: less to a conqueror than to its owner. */
 export function fieldYield(g: Game, r: Region, nat: string = r.ctrl): number {
   if (!r.oil) return 0;
-  const y = (RES.oil.fields[r.name] ?? RES.oil.fields._default) * (r.owner === nat ? 1 : RES.oil.occupied) * (1 - fieldOut(g, r));
+  // (Release 2, squeeze.ts, behind its switch: more from a field its occupier squeezes, less where the people are angry.)
+  const y = (RES.oil.fields[r.name] ?? RES.oil.fields._default) * (r.owner === nat ? 1 : g.occ && nat === r.ctrl ? goodsShare(g, r, RES.oil.occupied, 'oil') : RES.oil.occupied) * (1 - fieldOut(g, r));
   // Air campaigns (ruling 236.2): a refinery the bombers keep coming back to gives that much less.
   const bombed = oilHeld(g, r);
   return bombed > 0 ? y * (1 - bombed) : y;
@@ -283,6 +286,9 @@ function oilUse(g: Game, nat: string, books = false): { fast: number; fastDivs: 
 function landYield(g: Game, r: Region, built = false): number {
   return RES.sup.land[r.terrain] + (built ? r.fac : workingFactories(g, r)) * RES.sup.factory;
 }
+
+/** (Release 2, squeeze.ts) The supplies an occupied province sends its occupier a month, as the month's books count them. */
+export const suppliesTaken = (g: Game, r: Region): number => (overTheWater(r, r.ctrl) ? 0 : landYield(g, r) * goodsShare(g, r, RES.sup.occupied, 'sup'));
 
 /**
  * True for ground that gives its holder no supplies at home with no ship (ruling 195, point 1): a colony or occupied
@@ -524,7 +530,9 @@ export function fieldCard(g: Game, r: Region, me: string | null): { wells: strin
   if (!resRules(g) || !fieldOverseas(r)) return null;
   const holder = prizeTaker(g, r, 'oil') ?? r.ctrl;
   const y = fieldYield(g, r, holder);
-  const wells = `${fmt(y)} oil a month at the wells${holder !== r.owner ? `, ${TENTHS[Math.round(RES.oil.occupied * 10)] ?? `${Math.round(RES.oil.occupied * 100)}%`} of what its owner drew` : ''}.`;
+  const part = g.occ && holder === r.ctrl ? goodsShare(g, r, RES.oil.occupied, 'oil') : RES.oil.occupied;
+  const tenth = Math.round(part * 10);
+  const wells = `${fmt(y)} oil a month at the wells${holder !== r.owner ? `, ${(Math.abs(part * 10 - tenth) < 1e-9 && TENTHS[tenth]) || `${Math.round(part * 100)}%`} of what its owner drew` : ''}.`;
   const went = (nat: string, home: string): string => {
     const row = keepsStores(g, nat) ? fieldLane(r, nat) : undefined;
     if (!row) return '';
@@ -694,9 +702,9 @@ function incomeLines(g: Game, nat: string, good: Good, lanes: Lane[]): ResLine[]
       if (r.ctrl !== nat) continue;
       // (Ruling 195, point 1: colonies and occupied ground on the far side of the world give nothing at home with no
       // ship, to anybody. Lanes stand for them, as ruling 194 has it for oil.)
-      if (overTheWater(r, nat)) continue;
+      if (overTheWater(r, nat) && !(r.owner === nat && inExile(g, nat))) continue;
       const works = workingFactories(g, r);
-      if (r.owner !== nat) { occ += landYield(g, r) * RES.sup.occupied; nOcc++; }
+      if (r.owner !== nat) { occ += landYield(g, r) * (g.occ ? goodsShare(g, r, RES.sup.occupied, 'sup') : RES.sup.occupied); nOcc++; }
       else if (r.overseas) { sea += landYield(g, r) * RES.sup.overseas; nSea++; }
       else { land += RES.sup.land[r.terrain]; held++; fac += works * RES.sup.factory; nFac += works; }
     }

@@ -190,13 +190,22 @@ export function tradeRoute(g: Game, a: string, b: string, ctx: TradeCtx = new Ma
 }
 
 function seaRoute(g: Game, a: string, b: string, ctx: TradeCtx): TradeRoute {
+  return seaRouteFrom(g, seaView(g, a, ctx).from, a, b, ctx);
+}
+
+/**
+ * The safest sea way for goods of country a, loaded at these seas (its own harbours, or another country's port it
+ * reaches by rail: Swedish ore at Narvik), to country b's harbours. The seas either country cannot sail are shut, and
+ * each sea's risk is the greater of the two. NONE where no way is open.
+ */
+export function seaRouteFrom(g: Game, from: number[], a: string, b: string, ctx: TradeCtx = new Map()): TradeRoute {
   const A = seaView(g, a, ctx), B = seaView(g, b, ctx);
-  if (!A.from.length || !B.from.length) return NONE;
+  if (!from.length || !B.from.length) return NONE;
   const N = g.seas.length;
   const shut = (z: number): boolean => A.shut[z] || B.shut[z];
   const risk = (z: number): number => Math.max(A.risk[z], B.risk[z]);
   const cost = new Array<number>(N).fill(Infinity), prev = new Array<number>(N).fill(-1), done = new Array<boolean>(N).fill(false);
-  for (const z of A.from) if (!shut(z)) cost[z] = 1 + 20 * risk(z);
+  for (const z of from) if (!shut(z)) cost[z] = 1 + 20 * risk(z);
   for (;;) {
     let at = -1;
     for (let i = 0; i < N; i++) if (!done[i] && cost[i] < Infinity && (at < 0 || cost[i] < cost[at])) at = i;

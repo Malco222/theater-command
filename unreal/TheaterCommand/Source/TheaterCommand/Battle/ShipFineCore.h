@@ -1,0 +1,132 @@
+#pragma once
+
+#include "Battle/ShipPaintCore.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+/**
+ * The finer ships (22 December 2026): what a ship of the sea battle is drawn with under -TheaterSeaFineShips=1, in plain
+ * C++ with no engine, so that the cloud test (Tools/ship_fine/fine_core_test.cpp) holds every file of them.
+ *
+ * Tools/ship_fine_in.py packs the battle modeller's models into Content/Models/Ships/Fine: <Name>.json (her paints, her
+ * sockets, her turrets) and a mesh a form, <Name>.near.shp (a battleship's 200,000 to 260,000 triangles: her rails,
+ * ladders, boats and light guns), <Name>.mid.shp (some 34,000, what the older models have at their nearest) and
+ * <Name>.far.shp (some 8,000). Read unpacks one; Choose says which form each ship is shown in, by how long she stands in
+ * the picture; NameOf says which file a ship is drawn with; PaintAll paints a mesh's points as the older models' reader
+ * paints them (Battle/ShipPaintCore), so a fine ship and an older one carry the same paint, rust, salt and soot.
+ */
+namespace ShipFineCore
+{
+	enum class Form : uint8_t { Near = 0, Mid = 1, Far = 2 };
+	inline constexpr int Forms = 3;
+	/** "near", "mid", "far": in the file's name. */
+	const char* NameOf(Form Which);
+
+	/** A run of a mesh's triangles that is drawn on its own: her hull (group 0), a turret's house (1 + 2K) or its guns (2 + 2K). */
+	struct Range
+	{
+		uint32_t FirstIndex = 0, Indices = 0;
+		uint32_t LeastPoint = 0, MostPoint = 0; // the points its triangles use, first and last (both in)
+	};
+
+	/** One form of a ship, unpacked: the game's own frame (her bow toward -X, her right hand at -Y, up +Z), metres. */
+	struct Mesh
+	{
+		uint32_t Points = 0, Triangles = 0;
+		std::vector<float> At;       // three a point
+		std::vector<int8_t> Facing;  // three a point, 127ths
+		std::vector<uint8_t> Paint, Wear, Soot, Salt, Shade; // one a point; Shade in 255ths
+		std::vector<uint32_t> Index; // three a triangle
+		std::vector<Range> Groups;   // her hull first, then each turret's house and its guns
+		float Least[3] = { 0.0f, 0.0f, 0.0f }, Most[3] = { 0.0f, 0.0f, 0.0f }; // her box
+
+		/** The triangles of groups First to Last (both in), which lie one after another. An empty range where there are none. */
+		Range Between(int First, int Last) const;
+	};
+
+	/** The bytes of a packed file: its four letters, how long it is unpacked, and where its zlib stream begins (0: not one). */
+	size_t PackedHead(const uint8_t* File, size_t Bytes, uint32_t& OutUnpacked);
+	/** Unpacks what zlib gave. False, and Out left empty, for anything that does not add up (a length, a corner past the
+	 * points, a group out of its order): never a read past the end. */
+	bool Read(const uint8_t* Raw, size_t Bytes, Mesh& Out);
+
+	/**
+	 * Her triangles' corners as the engine wants them, three a triangle, into Into (as many as Index has). The files' run the
+	 * other way round (their cross points out along the facing; FMiniatureMesh::Face turns the older models' for the same
+	 * reason): drawn as they lie, each plate shows from inside alone, and what is seen of a ship is the far side's lining,
+	 * black, and the bulkheads of the place she breaks at, a box through her middle (the MacBook Air, off Samar, 23 December
+	 * 2026). Whatever hands her triangles to the engine takes them from here, never from Index: the test looks for that.
+	 */
+	template <typename TCorner>
+	void Turned(const Mesh& Of, TCorner* Into)
+	{
+		for (size_t K = 0; K + 2 < Of.Index.size(); K += 3)
+		{
+			Into[K] = static_cast<TCorner>(Of.Index[K]);
+			Into[K + 1] = static_cast<TCorner>(Of.Index[K + 2]);
+			Into[K + 2] = static_cast<TCorner>(Of.Index[K + 1]);
+		}
+	}
+
+	/** Her paints as her .json gives them, by its own paint numbers. */
+	struct Paints
+	{
+		std::vector<ShipPaintCore::Linear> Colours; // linear, as the engine reads the file's hex colours
+		std::vector<bool> Metal, Coat, Planks;
+		ShipPaintCore::Palette Palette;
+		/** Which paints are steel, which painted steel that rusts and salts, and which a wooden deck's planks, by their names
+		 * (the same lists as Campaign/CampaignMiniatures.cpp's ReadModelFile: the test holds the two together). */
+		void Names(const std::vector<std::string>& PaintNames);
+	};
+
+	/** One point's coat: its colour (linear) and its finish (the material's metal, 128 less half its wear on steel; 255 not metal). */
+	struct Coat
+	{
+		ShipPaintCore::Linear Colour;
+		uint8_t Finish = 255;
+	};
+	/** Every point of a mesh painted, as the older models' reader paints them (FMiniatureMesh::Sculpted's ship branch). */
+	void PaintAll(const Mesh& Of, const Paints& With, const ShipPaintCore::Options& Options, std::vector<Coat>& Out);
+
+	// ---- Which file a ship is drawn with.
+
+	/**
+	 * The finer model for a ship of Class ("bb", "ca", "dd", "cv", "ss", "mv", and their kin) and Nation ("USA", "GER",
+	 * "JPN" or "JAP", "GBR" or "UK", "FRA", "ITA"), by the ship's own number: a named class of ship where the navy has one
+	 * (an American battleship an Iowa, a Japanese one a Yamato), else her navy's, else the class's. Ships of one piece (Id
+	 * / 64) are of one class, as a division steams; a Japanese carrier division is told apart ship by ship. Has says
+	 * whether the game has a file. Empty: none, and she is drawn with the older model. OldName is the older model's
+	 * file for her ("Submarine_GER", "Freighter"), which a boat and a merchant keep, since the convoy looks and the
+	 * gun crews' places are measured off it.
+	 */
+	std::string NameFor(const std::string& Class, const std::string& Nation, int Id, const std::string& OldName, const std::function<bool(const std::string&)>& Has);
+
+	// ---- Which form she is shown in.
+
+	struct Limits
+	{
+		/** How long she stands in the picture (pixels, stem to stern) to be shown near, and to stay so; mid, and to stay so. */
+		double NearFrom = 600.0, NearKeep = 480.0;
+		double MidFrom = 170.0, MidKeep = 135.0;
+		/** Her near mesh is fetched (on a thread of its own) from this length on, before it is wanted. */
+		double NearFetch = 380.0;
+		/** The most ships shown near at once: the longest in the picture, one already near kept ahead of another as long. */
+		int NearMost = 2;
+	};
+	struct Seen
+	{
+		int Key = 0;
+		double Pixels = 0.0;
+		Form Now = Form::Far;
+		bool bNearReady = false; // her near mesh is in hand
+		Form Want = Form::Far;   // Choose's answer
+		bool bFetch = false;     // her near mesh should be fetched
+	};
+	void Choose(std::vector<Seen>& Ships, const Limits& By);
+	/** How long a ship of Long metres stands in a picture Wide pixels across whose lens takes in Lens degrees, Away metres off. */
+	double PixelsLong(double Long, double Away, double Wide, double Lens);
+}

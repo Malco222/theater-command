@@ -31,12 +31,16 @@ import { DOUBLES, NETWORK, SECRET_PARTS, SMALLER, WATCHERS, doublesOn, everyoneO
 import { fieldOrder } from './air';
 import { armsOn, armsRisk, holdAgent, holdFoe, opsMonth, swapOn } from './spyops';
 import { checkLies, liesMonth, noteFought } from './spyreport';
+import { checkPress, checksMonth } from './spychecks';
+import { silenceMonth } from './radiosilence';
+import { escapeOn, lineBroken, lineRisk, linesMonth } from './escapelines';
 import { staffAgent, staffArmsCan, staffArmsDrop, staffHelp, staffRepost, staffSent, staffSpiesMonth, staffSpiesOn, staffWeighs } from './spystaff';
 import { enemyDummyMonth } from './staffdummy';
 import { staffEyes, staffIdentified, staffKnows, underFog } from './staffknows';
 import { skiesReckoned } from './airfog';
 import { checksRepost, checksWeigh, staffFought } from './staffchecks';
 import { COVERS, COVER_WORDS, RADIOS, RADIO_WORDS, VANS_TEXT, businessBooks, computerVans, coverBar, coverOf, craftRisk, dropRisk, expelled, hasVans, huntBoost, lateNews, pressPass, radioOf, radioOn, coverOn, dropOn, vansCost, whyNotCover, whyNotRadio, whyNotVans, type Cover, type Radio } from './spycraft';
+import { truceBars } from './parley';
 
 interface MissionRow { caught: number; success?: number; gain?: number; months?: number; cut?: number }
 
@@ -255,8 +259,11 @@ export function cutSays(g: Game, region: number, viewer: string | null = g.human
 /** How well a corps is known: everything, a dated report gone stale, or nothing but that it is there. */
 export type Known = 'exact' | 'report' | 'none';
 
-/** How a corps came to be identified: fought in battle, watched by an agent, or photographed from the air. */
-export type Source = 'battle' | 'agent' | 'air';
+/**
+ * How a corps came to be identified: fought in battle, watched by an agent, photographed from the air; or, release 2
+ * (spychecks.ts), named by prisoners or by a night patrol.
+ */
+export type Source = 'battle' | 'agent' | 'air' | 'prisoners' | 'patrol';
 
 /** Marks corps as identified this month by a nation: nothing happens unless that nation is the player or the player's ally. */
 export function identify(g: Game, corps: Corps[], by: string | null, how: Source = 'battle'): void {
@@ -330,10 +337,14 @@ export function reconnoitre(g: Game): void {
   for (const id of shot) identify(g, g.regions[id].units, me, 'air');
   // (The intelligence report, release 2: the photographs find out any plant reported there. Nothing with its switch off.)
   checkLies(g, shot);
+  // (Neutral newspapers, release 2, spychecks.ts: the photographs and his agents' eyes stamp the papers' stories. Nothing with its switch off.)
+  checkPress(g, shot, 'air');
   // (Spycraft, release 2: an agent abroad who reports rarely sends last month's news: the corps in view are known as a
   // month-old report, unless something fresher names them.)
   const late = radioOn(g) ? agentsOf(g, me).filter((a) => atWork(g, a) && lateNews(g, a)) : [];
-  for (const id of cover(g, agentsOf(g, me).filter((a) => atWork(g, a) && !late.includes(a)).map((a) => a.reg))) identify(g, g.regions[id].units, me, 'agent');
+  const watched = cover(g, agentsOf(g, me).filter((a) => atWork(g, a) && !late.includes(a)).map((a) => a.reg));
+  for (const id of watched) identify(g, g.regions[id].units, me, 'agent');
+  checkPress(g, watched, 'agent');
   if (late.length) {
     const K = (g.intel.known ??= {}), H = (g.intel.how ??= {});
     for (const id of cover(g, late.map((a) => a.reg))) {
@@ -751,6 +762,8 @@ export function caughtChance(g: Game, a: Agent, m: Mission = a.mission): number 
   if (dropOn(g)) p += dropRisk(g, a);
   // (Secret operations, release 2: a drop of rifles to the partisans brings the agent into the open, this month and next.)
   if (armsOn(g)) p += armsRisk(g, a);
+  // (Escape lines, release 2, escapelines.ts: safe houses are looked for, the more the more men are in them.)
+  if (escapeOn(g)) p += lineRisk(g, a);
   return clamp(p, 0, 0.95);
 }
 
@@ -1079,6 +1092,8 @@ function attempt(g: Game, a: Agent): void {
 function theftWar(g: Game, a: Agent, host: string): boolean {
   const H = g.nations[host];
   if (!H?.alive || host === a.nat || atWar(g, host, a.nat) || allied(g, host, a.nat)) return false;
+  // (Peace by asking, parley.ts: a country that stands in a truce with the thief's keeps it, and the news promises no war.)
+  if (truceBars(g, host, a.nat)) return false;
   return draw(g, g.turn, a.id, 'war') < (INTEL.caught.war ?? 0);
 }
 
@@ -1714,7 +1729,9 @@ export function intelTick(g: Game, nat: string): void {
       const changed = was === 'orders' ? cancelOrders(g, a) : '';
       // (Brian, 18 November: a great power that catches a spy at its plans may declare war on the country that sent it.)
       const war = isTheft(was) && theftWar(g, a, r.ctrl);
-      const after = `${changed}${war ? ` ${host.name} declares war on ${g.nations[nat].name} over the attempt on its plans.` : resent(g, a, r.ctrl)}`;
+      // (Escape lines, release 2: whoever the agent's line still hides is taken too.)
+      const hid = lineBroken(g, a);
+      const after = `${hid}${changed}${war ? ` ${host.name} declares war on ${g.nations[nat].name} over the attempt on its plans.` : resent(g, a, r.ctrl)}`;
       // (Secret operations, release 2: prisoner swaps. The agent is held by the country that caught it, to be traded home.)
       if (swapOn(g)) holdAgent(g, a, r.ctrl, `Agent ${a.name} is caught at ${r.name} by ${host.adj} counter-intelligence and held prisoner.${after}`);
       else lose(g, a, `Agent ${a.name} is caught at ${r.name} by ${host.adj} counter-intelligence. Nothing more is heard.${after}`, 'caught');
@@ -1740,6 +1757,12 @@ export function intelTick(g: Game, nat: string): void {
   liesMonth(g, nat);
   // (The enemy's dummy armies, release 2: each that has stood a month may be seen through. Nothing with its switch off.)
   enemyDummyMonth(g, nat);
+  // (Three ways to check a report, release 2, spychecks.ts: the patrols come back, the neutral papers print. Nothing with their switches off.)
+  checksMonth(g, nat);
+  // (Radio silence, release 2, radiosilence.ts: a quiet army's time runs out, or the enemy finds it. Nothing with its switch off.)
+  silenceMonth(g, nat);
+  // (Escape lines, release 2, escapelines.ts: the lines are paid, and the men hidden two months ago are home. Nothing with its switch off and nobody hidden.)
+  linesMonth(g, nat);
   for (const k of Object.keys(g.intel.heat)) if (g.intel.heat[+k] <= g.turn) delete g.intel.heat[+k];
   // (A field wrecked in an earlier month is mended: its mark goes.)
   if (airPiece(g, 'field')) for (const k of Object.keys(g.flags)) if (k.startsWith('wreck:') && (g.flags[k] ?? 0) < g.turn) delete g.flags[k];

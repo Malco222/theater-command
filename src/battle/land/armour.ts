@@ -12,7 +12,7 @@
 
 import { turnToDate } from '../../core/ticket';
 import data from '../../../data/battle/armour.json';
-import { modelOf } from './shells';
+import { DRAWN, GENERIC, modelOf } from './shells';
 import type { Kind } from './rules';
 
 type Faces = { front: number[]; side: number[]; rear: number[] };
@@ -56,13 +56,75 @@ export function vehicleOf(kind: Kind, nat: string, turn: number): string | null 
   return m && ARMOUR.models[m] && (kind !== 'arm' || ARMOUR.duels[m]) ? m : null;
 }
 
-/** The chance a hit from 'shooter' on that face of 'target' comes through at that range (metres), in the battle's month. */
-export function through(shooter: string, target: string, face: ArmourFace, range: number, turn: number): number | null {
+// ---- Each army fights with its own kit (release 2, the Battle rules card's "ownkit"; ODDS-1, ODDS-2) ----------------
+//
+// Brian's standing rule: outcomes come from what is on the field, never the calendar or the flag. With the row on, a
+// block's model is picked by its own side's kit year (its nation's research, or the kit of a battle of your own),
+// never the battle's month. Each nation keeps its own real tank line (a Panther is better than an M13); where its own
+// line has not stepped by that year (France's Char B1 and Italy's M13 are their only models), it fields the drawn
+// table's generic model of that year (shells.ts GENERIC: the plain light tank, the plain medium from 1942), so its
+// research is not lost for want of a model of its own.
+
+/** The line an army falls back on where its own has nothing for its kit's year: the drawn table's generic line. */
+export const PEER_LINE: readonly [string, number][] = GENERIC.tank;
+
+/** A nation's own tank line as the sheet tells its models apart: the Panzer IV's long 75 and the Type 97's 47 mm turret from 1942. */
+function ownLine(nat: string): [string, number][] {
+  const out: [string, number][] = [];
+  for (const [m, from] of (DRAWN[nat] ?? GENERIC).tank) {
+    if (m === 'PanzerIV') out.push(['PanzerIV:short', from], ['PanzerIV', Math.max(from, 1942)]);
+    else if (m === 'Type97' && ARMOUR.models['Type97:47']) out.push(['Type97', from], ['Type97:47', Math.max(from, 1942)]);
+    else out.push([m, from]);
+  }
+  return out;
+}
+
+/** The model of a line in that year, and its place in the line (0: the line's first). */
+function lineAt(line: readonly [string, number][], year: number): { model: string; from: number; nth: number } {
+  let nth = 0;
+  for (let i = 0; i < line.length; i++) if (year >= line[i][1]) nth = i;
+  return { model: line[nth][0], from: line[nth][1], nth };
+}
+
+/**
+ * The tank an army's tank block fights as with kit of that year (ownkit): its own line's model of that year; or, where
+ * its line has not stepped by then (still its first model) and the generic line has a newer one, the generic. The one
+ * place this is chosen: every flag the same tank at the same kit would be lineAt(PEER_LINE, year).model alone.
+ */
+export function kitTankOf(nat: string, year: number): string {
+  const own = lineAt(ownLine(nat), year), peer = lineAt(PEER_LINE, year);
+  return own.nth === 0 && peer.from > own.from ? peer.model : own.model;
+}
+
+/**
+ * An army's anti-tank gun by the year of its kit (release 2, LAND.atguns): the model the 3D game draws and the armour sheet
+ * weighs. Germany's 7.5 cm and the Soviet Union's 76 mm from 1942; before then, and for every other army, the plain gun
+ * (57 mm).
+ */
+const AT_GUNS: Record<string, [string, number][]> = { GER: [['Pak40', 1942]], SOV: [['ZiS3', 1942]] };
+export function atGunOf(nat: string, year: number): string {
+  let m = 'AntiTankGun';
+  for (const [name, from] of AT_GUNS[nat] ?? []) if (year >= from) m = name;
+  return m;
+}
+
+/** The model a block fights with by its own side's kit year (ownkit), where it is a tank or gun block the sheet knows. */
+export function kitVehicleOf(kind: Kind, nat: string, year: number): string | null {
+  const m = kind === 'arm' ? kitTankOf(nat, year) : modelOf(kind, nat, year);
+  return m && ARMOUR.models[m] && (kind !== 'arm' || ARMOUR.duels[m]) ? m : null;
+}
+
+/**
+ * The chance a hit from 'shooter' on that face of 'target' comes through at that range (metres), in the battle's month;
+ * with 'own', the shooter's own kit year instead (ownkit): its gun has the hollow-charge round from the year its sheet
+ * gives it on.
+ */
+export function through(shooter: string, target: string, face: ArmourFace, range: number, turn: number, own?: number): number | null {
   const row = ARMOUR.duels[shooter]?.[target];
   if (!row) return null;
   const heat = ARMOUR.models[shooter]?.heat;
   const d = turnToDate(turn);
-  const before = heat && row.before && d.year * 100 + d.month + 1 < Number(heat.slice(0, 4)) * 100 + Number(heat.slice(5, 7));
+  const before = heat && row.before && (own !== undefined ? own < Number(heat.slice(0, 4)) : d.year * 100 + d.month + 1 < Number(heat.slice(0, 4)) * 100 + Number(heat.slice(5, 7)));
   const c = (before ? row.before! : row)[face], R = ARMOUR.ranges;
   if (range <= R[0]) return c[0];
   for (let i = 1; i < R.length; i++) if (range <= R[i]) return c[i - 1] + ((c[i] - c[i - 1]) * (range - R[i - 1])) / (R[i] - R[i - 1]);
@@ -74,8 +136,8 @@ export function through(shooter: string, target: string, face: ArmourFace, range
  * face at that range and puts her out, over the field's par for the face, held within [lo, hi]. Null where either model
  * is unknown: the field's own weight stands.
  */
-export function armourWeight(shooter: string, target: string, face: ArmourFace, range: number, turn: number, lo: number, hi: number): number | null {
-  const c = through(shooter, target, face, range, turn);
+export function armourWeight(shooter: string, target: string, face: ArmourFace, range: number, turn: number, lo: number, hi: number, own?: number): number | null {
+  const c = through(shooter, target, face, range, turn, own);
   if (c === null) return null;
   return Math.min(hi, Math.max(lo, (c * ARMOUR.models[shooter].kills) / PAR[face]));
 }

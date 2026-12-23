@@ -1,0 +1,1189 @@
+{
+ "what": "The sea's dramatic splashes (release 2, behind the sea battle's -TheaterSeaSplashes, off as made). Laid over battle-fx.json for that battle alone (FBattleEffects::LayOver): naval rows of their own names, passed only when the switch is on; no row of the recipe itself is changed.",
+ "sizes": {
+  "_sea_rows": "The sea scene's naval rows (the dramatic splashes). The fleet action passes these on water by the shell's calibre (Battle/SeaSplashRows.h): a submarine's or a merchant's deck gun (the show's \"small\", whatever its bore) sea_small; a warship's 60 to 114 mm sea_small, 115 to 169 mm (the 4.7 to 6 inch) sea_light, 170 to 249 mm (the 8 inch) sea_medium, 250 to 329 mm (the 11 and 12 inch) sea_heavy11, 330 to 419 mm (the 14 to 16 inch) sea_heavy, 420 mm and up (the 18 inch) sea_heavy18; a light anti-aircraft round under 60 mm keeps the kit's light. A hit's own column beside her the same row by its calibre, a bomb's sea_bomb250 (dive) or sea_heavy (level), a torpedo's sea_torpedo thrown over her deck (inboard), an exploding magazine's sea_heavy (AAirStage::SetColumnRows); a bomb's near miss sea_bomb250 (a small bomb's sea_light). The air scene names sea_torpedo for a torpedo too, so Pearl Harbor and Midway show it. Each own spout row has hang_s, so its column stands (Battle::StandOf): up in rise_s (a 50 m column's, a smaller one sooner by the root of its height), near its height for hang_s, then down as a heavy curtain over curtain_s, its top the last down and holding its thickness curtain_hold of that; a ring of ragged spray streaks at its foot (surge, surge_streak, foam_reach), a foam patch (foam_s, far off many small pieces: foam_keep), and a few soft pieces of mist (mist, mist_r, mist_up; none on sea_light and sea_small) left hanging in the air (mist_sink, mist_rest, mist_lumps) that thin (mist_hold, mist_s) as they drift down the wind. spray_keep and mist_keep: a column far off keeps its streamers and its mist as the far share to that power. far_px, far_over, far_foot as sea_splash's. halve_past: a busy screen thins the small columns first; quarter_past and busy_quarter: a busier one keeps busy_quarter of a column; busy_coarse_max: a busy screen makes a column's pieces at most that much coarser than a lone one's. splash-r3: hang_spray, hang_droop_deg and hang_rise keep the crown alive while it stands (spray shed from the finger tips, the fingers bending over, the crown still climbing its last twentieth); side_shade and shadow give the shade half its contrast with the sky once the scene grades it; base_colour and foot_keep a dark green-blue foot that breaks white as it stands (the torpedo's a near black, oily). Heights from the historic table (captions of splash-r3). No other size has hang_s: every other row draws as it did. splash-r4: every key below is read only where a standing row writes it, and none costs a draw of the dice an old row would feel. The fall: curtain_true lets the low water land first and the head last, each piece leaning down the wind the more the higher it hung; curtain_streak [longer, narrower] draws the falling pieces out into streaks; curtain_spread sweeps them out as they come down, so the foot widens; finger_fade [from, to] is the share of the fall in which the crown's fingers go; crown_rain is that many heavy drops out of the crown; ghost [pieces, alpha] the fine spray left standing where the column stood. The foot: hang_skirt is that many heaps of broken white water round it while it stands (hang_skirt_from: from that share of the hang), fall_surge the ragged surge the curtain throws out as it lands, dark_soft a soft edge in pixels for its dark water. The head: crown_haze [pieces, alpha, radius] is the spray it stands in, body_low and crown_mid where the body's water is thickest. The mist as a long torn bank down the wind: mist_lead and mist_trail lay its pieces one behind the other (shares of the height), mist_shade a grey belly, mist_rough its torn outline, mist_crest small puffs along its top. Near and far: a piece over near_piece_px of radius is laid as two or three smaller ones (near_busy_pieces at most on a busy screen, one on a busier); inside curtain_near's metres that share of the body falls whole and the rest thins away over the next share of the fall; mist_near_alpha is the thickest its mist may be there; far_shade [px, share] eases the shade side of a column shorter than that on the screen; busy_full_past keeps the least share of a column once that many pieces are asked for.",
+  "sea_heavy11": {
+   "_what": "an 11 or 12 inch shell (the scene passes 250 to 329 mm) falling in the sea: a column 40 to 55 m, nine tenths up in about a second, its crown still climbing, leaning out and shedding spray for the two to three seconds it stands, then falling in long streaks, its foot first and its head last, back on the sea by eight or nine; a ring of ragged spray at its dark foot, which breaks white as it stands, a foam patch for about twenty seconds, and a long torn bank of mist low on the sea down the wind for fifteen.",
+   "scale": 4.2,
+   "crown_m": [
+    40.0,
+    55.0
+   ],
+   "spout_m": [
+    40.0,
+    55.0
+   ],
+   "crater_m": 0.0,
+   "linger_s": [
+    60,
+    120
+   ],
+   "shake_within_m": 180,
+   "calibres": [
+    "11 in",
+    "12 in"
+   ],
+   "cue_size": "bomb",
+   "lens_near_m": 26.0,
+   "spout": {
+    "rise_s": 1.0,
+    "hang_s": [
+     2.2,
+     3.0
+    ],
+    "curtain_s": [
+     4.0,
+     5.2
+    ],
+    "wide": 0.12,
+    "crown_wide": 0.18,
+    "piece_max_m": 2.6,
+    "body": 45,
+    "fingers": [
+     12,
+     15
+    ],
+    "finger_lean_deg": [
+     2,
+     15
+    ],
+    "finger_reach": [
+     0.55,
+     0.95
+    ],
+    "streamers": [
+     0,
+     1
+    ],
+    "streamer_pieces": 3,
+    "streamer_out": [
+     0.16,
+     0.3
+    ],
+    "streamer_thick": 2.0,
+    "side_spray": 4,
+    "foot": 20,
+    "surge": 20,
+    "foam": 16,
+    "foam_reach": 0.45,
+    "foam_alpha": 0.6,
+    "foam_s": [
+     12,
+     18
+    ],
+    "mist": 3,
+    "mist_alpha": [
+     0.18,
+     0.26
+    ],
+    "mist_s": [
+     12,
+     18
+    ],
+    "mist_r": [
+     0.075,
+     0.095
+    ],
+    "mist_up": [
+     0.05,
+     0.16
+    ],
+    "mist_stretch": [
+     4.0,
+     5.5
+    ],
+    "base_to": 0.38,
+    "foot_white": 0.0,
+    "halve_past": 1200,
+    "quarter_past": 1700,
+    "far_px": 60,
+    "far_foot": 0.6,
+    "hang_spray": 0.14,
+    "hang_droop_deg": [
+     8.0,
+     15.0
+    ],
+    "hang_rise": 0.05,
+    "spray_keep": 0.6,
+    "mist_keep": 0.5,
+    "mist_hold": 0.4,
+    "mist_sink": 0.3,
+    "mist_rest": 1.0,
+    "mist_lumps": 5,
+    "mist_lumps_px": 30,
+    "surge_streak": 1.0,
+    "foam_keep": 0.5,
+    "curtain_hold": 0.5,
+    "base_colour": [
+     26,
+     42,
+     56
+    ],
+    "foot_keep": 0.7,
+    "foot_break_s": [
+     1.2,
+     2.6
+    ],
+    "full_px": 300,
+    "far_least": 0.2,
+    "far_over": 1.15,
+    "side_shade": 1.0,
+    "side_shade_steep": 3.0,
+    "shadow": [
+     86,
+     94,
+     104
+    ],
+    "busy_coarse_max": 1.3,
+    "busy_quarter": 0.3,
+    "curtain_true": 1,
+    "curtain_streak": [
+     2.2,
+     0.55
+    ],
+    "curtain_spread": 1.2,
+    "finger_fade": [
+     0.12,
+     0.3
+    ],
+    "body_low": 1.45,
+    "dark_soft": 14,
+    "near_piece_px": 36,
+    "near_busy_pieces": 2,
+    "curtain_near": [
+     0.0,
+     0.8,
+     100
+    ],
+    "crown_haze": [
+     5,
+     0.32,
+     0.085
+    ],
+    "crown_rain": 22,
+    "hang_skirt": 26,
+    "fall_surge": 9,
+    "ghost": [
+     6,
+     0.3
+    ],
+    "mist_lead": -0.05,
+    "mist_trail": 0.7,
+    "mist_shade": 0.5,
+    "mist_rough": 0.9,
+    "mist_crest": 4,
+    "mist_near_alpha": 0.05,
+    "far_shade": [
+     200,
+     0.75
+    ],
+    "busy_full_past": 1900
+   }
+  },
+  "sea_heavy": {
+   "_what": "a 14 to 16 inch shell (330 to 419 mm) falling in the sea: a column 55 to 75 m, nine tenths up in about a second, its crown still climbing, leaning out and shedding spray for the three seconds it stands, then falling in long streaks, its foot first and its head last, back on the sea by ten or eleven; a ring of ragged spray at its dark foot, which breaks white as it stands, a foam patch for about twenty seconds, a long torn bank of mist low on the sea down the wind for fifteen to twenty. Also a level bomber's heavy bomb's column and an exploding magazine's.",
+   "scale": 4.6,
+   "crown_m": [
+    55.0,
+    75.0
+   ],
+   "spout_m": [
+    55.0,
+    75.0
+   ],
+   "crater_m": 0.0,
+   "linger_s": [
+    60,
+    120
+   ],
+   "shake_within_m": 180,
+   "calibres": [
+    "14 in",
+    "15 in",
+    "16 in"
+   ],
+   "cue_size": "bomb",
+   "lens_near_m": 30.0,
+   "spout": {
+    "rise_s": 1.0,
+    "hang_s": [
+     2.5,
+     3.5
+    ],
+    "curtain_s": [
+     4.5,
+     6.0
+    ],
+    "wide": 0.12,
+    "crown_wide": 0.18,
+    "piece_max_m": 2.6,
+    "body": 50,
+    "fingers": [
+     12,
+     15
+    ],
+    "finger_lean_deg": [
+     2,
+     15
+    ],
+    "finger_reach": [
+     0.55,
+     0.95
+    ],
+    "streamers": [
+     0,
+     1
+    ],
+    "streamer_pieces": 3,
+    "streamer_out": [
+     0.16,
+     0.3
+    ],
+    "streamer_thick": 2.0,
+    "side_spray": 4,
+    "foot": 20,
+    "surge": 22,
+    "foam": 16,
+    "foam_reach": 0.45,
+    "foam_alpha": 0.6,
+    "foam_s": [
+     12,
+     18
+    ],
+    "mist": 3,
+    "mist_alpha": [
+     0.18,
+     0.26
+    ],
+    "mist_s": [
+     12,
+     18
+    ],
+    "mist_r": [
+     0.075,
+     0.095
+    ],
+    "mist_up": [
+     0.05,
+     0.16
+    ],
+    "mist_stretch": [
+     4.0,
+     5.5
+    ],
+    "base_to": 0.38,
+    "foot_white": 0.0,
+    "halve_past": 1200,
+    "quarter_past": 1700,
+    "far_px": 70,
+    "far_foot": 0.6,
+    "hang_spray": 0.14,
+    "hang_droop_deg": [
+     8.0,
+     15.0
+    ],
+    "hang_rise": 0.05,
+    "spray_keep": 0.6,
+    "mist_keep": 0.5,
+    "mist_hold": 0.4,
+    "mist_sink": 0.3,
+    "mist_rest": 1.0,
+    "mist_lumps": 5,
+    "mist_lumps_px": 30,
+    "surge_streak": 1.0,
+    "foam_keep": 0.5,
+    "curtain_hold": 0.5,
+    "base_colour": [
+     26,
+     42,
+     56
+    ],
+    "foot_keep": 0.7,
+    "foot_break_s": [
+     1.2,
+     2.6
+    ],
+    "full_px": 300,
+    "far_least": 0.2,
+    "far_over": 1.15,
+    "side_shade": 1.0,
+    "side_shade_steep": 3.0,
+    "shadow": [
+     86,
+     94,
+     104
+    ],
+    "busy_coarse_max": 1.3,
+    "busy_quarter": 0.3,
+    "curtain_true": 1,
+    "curtain_streak": [
+     2.2,
+     0.55
+    ],
+    "curtain_spread": 1.2,
+    "finger_fade": [
+     0.12,
+     0.3
+    ],
+    "body_low": 1.45,
+    "dark_soft": 14,
+    "near_piece_px": 36,
+    "near_busy_pieces": 2,
+    "curtain_near": [
+     0.0,
+     0.8,
+     100
+    ],
+    "crown_haze": [
+     5,
+     0.32,
+     0.085
+    ],
+    "crown_rain": 22,
+    "hang_skirt": 26,
+    "fall_surge": 9,
+    "ghost": [
+     6,
+     0.3
+    ],
+    "mist_lead": -0.05,
+    "mist_trail": 0.7,
+    "mist_shade": 0.5,
+    "mist_rough": 0.9,
+    "mist_crest": 4,
+    "mist_near_alpha": 0.05,
+    "far_shade": [
+     200,
+     0.75
+    ],
+    "busy_full_past": 1900
+   }
+  },
+  "sea_heavy18": {
+   "_what": "an 18 inch shell (420 mm and up, Yamato's) falling in the sea: a column 65 to 85 m, its crown still climbing, leaning out and shedding spray for the three to four seconds it stands, then falling in long streaks, its foot first and its head last, back on the sea by eleven or twelve; a ring of ragged spray at its dark foot, which breaks white as it stands, a foam patch for about twenty-five seconds, a few soft pieces of mist lying low on the sea for twenty.",
+   "scale": 5.0,
+   "crown_m": [
+    65.0,
+    85.0
+   ],
+   "spout_m": [
+    65.0,
+    85.0
+   ],
+   "crater_m": 0.0,
+   "linger_s": [
+    60,
+    120
+   ],
+   "shake_within_m": 180,
+   "calibres": [
+    "18 in",
+    "18.1 in"
+   ],
+   "cue_size": "bomb",
+   "lens_near_m": 34.0,
+   "spout": {
+    "rise_s": 1.0,
+    "hang_s": [
+     2.8,
+     3.8
+    ],
+    "curtain_s": [
+     5.0,
+     6.5
+    ],
+    "wide": 0.12,
+    "crown_wide": 0.17,
+    "piece_max_m": 2.6,
+    "body": 50,
+    "fingers": [
+     12,
+     15
+    ],
+    "finger_lean_deg": [
+     2,
+     15
+    ],
+    "finger_reach": [
+     0.55,
+     0.95
+    ],
+    "streamers": [
+     0,
+     1
+    ],
+    "streamer_pieces": 3,
+    "streamer_out": [
+     0.16,
+     0.3
+    ],
+    "streamer_thick": 2.0,
+    "side_spray": 4,
+    "foot": 20,
+    "surge": 22,
+    "foam": 16,
+    "foam_reach": 0.45,
+    "foam_alpha": 0.6,
+    "foam_s": [
+     12,
+     18
+    ],
+    "mist": 3,
+    "mist_alpha": [
+     0.18,
+     0.26
+    ],
+    "mist_s": [
+     12,
+     18
+    ],
+    "mist_r": [
+     0.075,
+     0.095
+    ],
+    "mist_up": [
+     0.05,
+     0.16
+    ],
+    "mist_stretch": [
+     4.0,
+     5.5
+    ],
+    "base_to": 0.38,
+    "foot_white": 0.0,
+    "halve_past": 1200,
+    "quarter_past": 1700,
+    "far_px": 70,
+    "far_foot": 0.6,
+    "hang_spray": 0.14,
+    "hang_droop_deg": [
+     8.0,
+     15.0
+    ],
+    "hang_rise": 0.05,
+    "spray_keep": 0.6,
+    "mist_keep": 0.5,
+    "mist_hold": 0.4,
+    "mist_sink": 0.3,
+    "mist_rest": 1.0,
+    "mist_lumps": 5,
+    "mist_lumps_px": 30,
+    "surge_streak": 1.0,
+    "foam_keep": 0.5,
+    "curtain_hold": 0.5,
+    "base_colour": [
+     26,
+     42,
+     56
+    ],
+    "foot_keep": 0.7,
+    "foot_break_s": [
+     1.2,
+     2.6
+    ],
+    "full_px": 300,
+    "far_least": 0.2,
+    "far_over": 1.15,
+    "side_shade": 1.0,
+    "side_shade_steep": 3.0,
+    "shadow": [
+     86,
+     94,
+     104
+    ],
+    "busy_coarse_max": 1.3,
+    "busy_quarter": 0.3,
+    "curtain_true": 1,
+    "curtain_streak": [
+     2.2,
+     0.55
+    ],
+    "curtain_spread": 1.2,
+    "finger_fade": [
+     0.12,
+     0.3
+    ],
+    "body_low": 1.45,
+    "dark_soft": 14,
+    "near_piece_px": 36,
+    "near_busy_pieces": 2,
+    "curtain_near": [
+     0.0,
+     0.8,
+     100
+    ],
+    "crown_haze": [
+     5,
+     0.32,
+     0.085
+    ],
+    "crown_rain": 22,
+    "hang_skirt": 26,
+    "fall_surge": 9,
+    "ghost": [
+     6,
+     0.3
+    ],
+    "mist_lead": -0.05,
+    "mist_trail": 0.7,
+    "mist_shade": 0.5,
+    "mist_rough": 0.9,
+    "mist_crest": 4,
+    "mist_near_alpha": 0.05,
+    "far_shade": [
+     200,
+     0.75
+    ],
+    "busy_full_past": 1900
+   }
+  },
+  "sea_medium": {
+   "_what": "an 8 inch shell (170 to 249 mm) falling in the sea: a column 30 to 42 m, its crown climbing, leaning out and shedding spray for the two seconds it stands, then falling in long streaks, its foot first and its head last, back on the sea by six or seven; its dark foot breaks white as it stands; foam for about fifteen seconds, a few pieces of mist lying low on the sea for twelve to sixteen.",
+   "scale": 3.4,
+   "crown_m": [
+    30.0,
+    42.0
+   ],
+   "spout_m": [
+    30.0,
+    42.0
+   ],
+   "crater_m": 0.0,
+   "linger_s": [
+    45,
+    90
+   ],
+   "shake_within_m": 120,
+   "calibres": [
+    "7.1 in",
+    "7.5 in",
+    "8 in"
+   ],
+   "cue_size": "bomb",
+   "lens_near_m": 23.0,
+   "spout": {
+    "rise_s": 1.0,
+    "hang_s": [
+     1.6,
+     2.4
+    ],
+    "curtain_s": [
+     3.0,
+     4.0
+    ],
+    "wide": 0.12,
+    "crown_wide": 0.2,
+    "piece_max_m": 2.2,
+    "body": 70,
+    "fingers": [
+     11,
+     14
+    ],
+    "finger_lean_deg": [
+     3,
+     16
+    ],
+    "finger_reach": [
+     0.6,
+     0.97
+    ],
+    "streamers": [
+     0,
+     1
+    ],
+    "streamer_pieces": 3,
+    "streamer_out": [
+     0.16,
+     0.3
+    ],
+    "streamer_thick": 1.8,
+    "side_spray": 5,
+    "foot": 20,
+    "surge": 18,
+    "foam": 14,
+    "foam_reach": 0.45,
+    "foam_alpha": 0.5,
+    "foam_s": [
+     14,
+     18
+    ],
+    "mist": 3,
+    "mist_alpha": [
+     0.17,
+     0.24
+    ],
+    "mist_s": [
+     18,
+     22
+    ],
+    "mist_r": [
+     0.075,
+     0.095
+    ],
+    "mist_up": [
+     0.05,
+     0.16
+    ],
+    "mist_stretch": [
+     4.0,
+     5.5
+    ],
+    "base_to": 0.4,
+    "foot_white": 0.0,
+    "halve_past": 1400,
+    "quarter_past": 1900,
+    "busy_quarter": 0.35,
+    "far_px": 60,
+    "far_foot": 0.6,
+    "hang_spray": 0.14,
+    "hang_droop_deg": [
+     8.0,
+     15.0
+    ],
+    "hang_rise": 0.05,
+    "spray_keep": 0.6,
+    "mist_keep": 0.5,
+    "mist_hold": 0.4,
+    "mist_sink": 0.3,
+    "mist_rest": 1.0,
+    "mist_lumps": 5,
+    "mist_lumps_px": 30,
+    "surge_streak": 1.0,
+    "foam_keep": 0.5,
+    "curtain_hold": 0.5,
+    "base_colour": [
+     26,
+     42,
+     56
+    ],
+    "foot_keep": 0.7,
+    "foot_break_s": [
+     1.2,
+     2.6
+    ],
+    "full_px": 300,
+    "far_least": 0.2,
+    "far_over": 1.15,
+    "side_shade": 1.0,
+    "side_shade_steep": 3.0,
+    "shadow": [
+     86,
+     94,
+     104
+    ],
+    "busy_coarse_max": 1.3,
+    "curtain_true": 1,
+    "curtain_streak": [
+     2.2,
+     0.55
+    ],
+    "curtain_spread": 1.2,
+    "finger_fade": [
+     0.12,
+     0.3
+    ],
+    "body_low": 1.45,
+    "dark_soft": 14,
+    "near_piece_px": 36,
+    "near_busy_pieces": 2,
+    "curtain_near": [
+     0.0,
+     0.8,
+     100
+    ],
+    "crown_haze": [
+     5,
+     0.32,
+     0.085
+    ],
+    "crown_rain": 22,
+    "hang_skirt": 26,
+    "fall_surge": 9,
+    "ghost": [
+     6,
+     0.3
+    ],
+    "mist_lead": -0.05,
+    "mist_trail": 0.7,
+    "mist_shade": 0.5,
+    "mist_rough": 0.9,
+    "mist_crest": 4,
+    "mist_near_alpha": 0.05,
+    "far_shade": [
+     200,
+     0.75
+    ],
+    "busy_full_past": 2000
+   }
+  },
+  "sea_light": {
+   "_what": "a 4.7 to 6 inch shell (115 to 169 mm), a destroyer's or a light cruiser's, falling in the sea: a column 16 to 24 m, standing near its height about a second, back on the sea by four or five; its dark foot breaks white as it stands; foam for about eight seconds; no mist (review of 25 November: a small column's mist is three low flat pieces or none, and one wisp reads as steam; none also keeps a destroyer's fire light on the room).",
+   "scale": 1.6,
+   "crown_m": [
+    16.0,
+    24.0
+   ],
+   "spout_m": [
+    16.0,
+    24.0
+   ],
+   "crater_m": 0.0,
+   "linger_s": [
+    25,
+    40
+   ],
+   "shake_within_m": 60,
+   "calibres": [
+    "4.7 in",
+    "5 in",
+    "5.5 in",
+    "6 in"
+   ],
+   "cue_size": "heavy",
+   "lens_near_m": 17.0,
+   "spout": {
+    "rise_s": 0.9,
+    "hang_s": [
+     0.9,
+     1.4
+    ],
+    "curtain_s": [
+     2.0,
+     2.8
+    ],
+    "wide": 0.13,
+    "crown_wide": 0.24,
+    "piece_max_m": 1.6,
+    "body": 70,
+    "fingers": [
+     11,
+     14
+    ],
+    "finger_lean_deg": [
+     3,
+     18
+    ],
+    "finger_reach": [
+     0.6,
+     0.97
+    ],
+    "streamers": [
+     0,
+     1
+    ],
+    "streamer_pieces": 3,
+    "streamer_out": [
+     0.16,
+     0.3
+    ],
+    "streamer_thick": 1.6,
+    "side_spray": 5,
+    "foot": 18,
+    "surge": 14,
+    "foam": 10,
+    "foam_reach": 0.45,
+    "foam_alpha": 0.5,
+    "foam_s": [
+     10,
+     14
+    ],
+    "mist": 0,
+    "base_to": 0.4,
+    "foot_white": 0.0,
+    "halve_past": 1800,
+    "quarter_past": 2300,
+    "busy_quarter": 0.45,
+    "far_px": 50,
+    "far_foot": 0.6,
+    "side_shade_steep": 2.5,
+    "spray_keep": 0.6,
+    "mist_keep": 0.5,
+    "mist_hold": 0.6,
+    "mist_sink": 0.3,
+    "mist_rest": 1.0,
+    "mist_lumps": 3,
+    "mist_lumps_px": 60,
+    "surge_streak": 1.0,
+    "foam_keep": 0.5,
+    "curtain_hold": 0.2,
+    "base_colour": [
+     26,
+     42,
+     56
+    ],
+    "foot_keep": 0.7,
+    "foot_break_s": [
+     1.2,
+     2.6
+    ],
+    "full_px": 300,
+    "far_least": 0.2,
+    "far_over": 1.15,
+    "side_shade": 1.0,
+    "shadow": [
+     86,
+     94,
+     104
+    ],
+    "busy_coarse_max": 1.3,
+    "curtain_true": 1,
+    "curtain_streak": [
+     1.4,
+     0.5
+    ],
+    "curtain_spread": 1.2,
+    "finger_fade": [
+     0.0,
+     0.1
+    ],
+    "body_low": 1.45,
+    "dark_soft": 14,
+    "near_piece_px": 36,
+    "near_busy_pieces": 2,
+    "curtain_near": [
+     0.0,
+     0.8,
+     100
+    ],
+    "crown_haze": [
+     3,
+     0.3,
+     0.1
+    ],
+    "crown_rain": 10,
+    "hang_skirt": 5,
+    "hang_spray": 0.14,
+    "fall_surge": 6,
+    "far_shade": [
+     200,
+     0.75
+    ],
+    "busy_full_past": 2000
+   }
+  },
+  "sea_small": {
+   "_what": "a 3 to 4.5 inch shell, a submarine's or a merchant's deck gun's (the show's small, whatever its bore; a warship's 60 to 114 mm), falling in the sea: a column 10 to 15 m, standing near its height under a second, back on the sea by three or four; its dark foot breaks white; foam for about six seconds; no mist, as sea_light.",
+   "scale": 1.0,
+   "crown_m": [
+    10.0,
+    15.0
+   ],
+   "spout_m": [
+    10.0,
+    15.0
+   ],
+   "crater_m": 0.0,
+   "linger_s": [
+    15,
+    25
+   ],
+   "shake_within_m": 40,
+   "calibres": [
+    "76 mm",
+    "88 mm",
+    "100 mm",
+    "102 mm",
+    "105 mm"
+   ],
+   "cue_size": "howitzer",
+   "lens_near_m": 12.0,
+   "spout": {
+    "rise_s": 0.9,
+    "hang_s": [
+     0.6,
+     1.0
+    ],
+    "curtain_s": [
+     1.6,
+     2.2
+    ],
+    "wide": 0.14,
+    "crown_wide": 0.26,
+    "piece_max_m": 1.2,
+    "body": 90,
+    "fingers": [
+     11,
+     14
+    ],
+    "finger_lean_deg": [
+     3,
+     18
+    ],
+    "finger_reach": [
+     0.6,
+     0.97
+    ],
+    "streamers": [
+     0,
+     1
+    ],
+    "streamer_pieces": 3,
+    "streamer_out": [
+     0.16,
+     0.3
+    ],
+    "streamer_thick": 1.5,
+    "side_spray": 6,
+    "foot": 16,
+    "surge": 14,
+    "foam": 8,
+    "foam_reach": 0.45,
+    "foam_alpha": 0.5,
+    "foam_s": [
+     8,
+     12
+    ],
+    "mist": 0,
+    "base_to": 0.4,
+    "foot_white": 0.0,
+    "halve_past": 1800,
+    "quarter_past": 2300,
+    "busy_quarter": 0.45,
+    "far_px": 40,
+    "far_foot": 0.6,
+    "far_over": 1.0,
+    "spray_keep": 0.6,
+    "mist_keep": 0.5,
+    "mist_hold": 0.6,
+    "mist_sink": 0.3,
+    "mist_rest": 1.0,
+    "mist_lumps": 3,
+    "mist_lumps_px": 60,
+    "surge_streak": 1.0,
+    "foam_keep": 0.5,
+    "curtain_hold": 0.2,
+    "base_colour": [
+     26,
+     42,
+     56
+    ],
+    "foot_keep": 0.7,
+    "foot_break_s": [
+     1.2,
+     2.6
+    ],
+    "full_px": 300,
+    "far_least": 0.2,
+    "side_shade": 1.0,
+    "side_shade_steep": 3.0,
+    "shadow": [
+     86,
+     94,
+     104
+    ],
+    "busy_coarse_max": 1.3,
+    "curtain_true": 1,
+    "curtain_streak": [
+     1.4,
+     0.5
+    ],
+    "curtain_spread": 1.2,
+    "finger_fade": [
+     0.0,
+     0.1
+    ],
+    "body_low": 1.45,
+    "dark_soft": 14,
+    "near_piece_px": 36,
+    "near_busy_pieces": 2,
+    "curtain_near": [
+     0.0,
+     0.8,
+     100
+    ],
+    "crown_haze": [
+     3,
+     0.3,
+     0.1
+    ],
+    "crown_rain": 10,
+    "hang_skirt": 5,
+    "hang_spray": 0.14,
+    "fall_surge": 6,
+    "far_shade": [
+     200,
+     0.75
+    ],
+    "busy_full_past": 2000
+   }
+  },
+  "sea_bomb250": {
+   "_what": "a 250 kg bomb's near miss in the sea (the fleet action's dive bombers): a broad, dirty column 32 to 46 m from a burst under the water, dark low, its crown climbing, leaning out and shedding spray for the two seconds it stands, then falling in long streaks, its foot first and its head last, back on the sea by six or seven; its dark foot breaks white as it stands; a ring of ragged spray, foam for about twenty seconds and a little mist lying low on the sea as long.",
+   "scale": 3.4,
+   "crown_m": [
+    32.0,
+    46.0
+   ],
+   "spout_m": [
+    32.0,
+    46.0
+   ],
+   "crater_m": 0.0,
+   "linger_s": [
+    45,
+    90
+   ],
+   "shake_within_m": 120,
+   "calibres": [
+    "250 kg",
+    "500 lb"
+   ],
+   "cue_size": "bomb",
+   "lens_near_m": 23.0,
+   "spout": {
+    "rise_s": 0.9,
+    "hang_s": [
+     1.5,
+     2.2
+    ],
+    "curtain_s": [
+     3.0,
+     4.2
+    ],
+    "wide": 0.15,
+    "crown_wide": 0.24,
+    "piece_max_m": 2.4,
+    "body": 80,
+    "fingers": [
+     12,
+     15
+    ],
+    "finger_lean_deg": [
+     5,
+     22
+    ],
+    "finger_reach": [
+     0.6,
+     0.97
+    ],
+    "streamers": [
+     1,
+     2
+    ],
+    "streamer_pieces": 3,
+    "streamer_out": [
+     0.18,
+     0.34
+    ],
+    "streamer_thick": 2.2,
+    "side_spray": 6,
+    "foot": 30,
+    "surge": 24,
+    "foam": 14,
+    "foam_reach": 0.5,
+    "foam_alpha": 0.5,
+    "foam_s": [
+     16,
+     22
+    ],
+    "mist": 3,
+    "mist_alpha": [
+     0.18,
+     0.26
+    ],
+    "mist_s": [
+     16,
+     22
+    ],
+    "mist_keep": 0.25,
+    "mist_r": [
+     0.075,
+     0.095
+    ],
+    "mist_up": [
+     0.05,
+     0.16
+    ],
+    "mist_stretch": [
+     4.0,
+     5.5
+    ],
+    "base_to": 0.5,
+    "foot_white": 0.0,
+    "halve_past": 1400,
+    "quarter_past": 1900,
+    "busy_quarter": 0.35,
+    "far_px": 60,
+    "far_foot": 0.5,
+    "hang_spray": 0.14,
+    "hang_droop_deg": [
+     8.0,
+     15.0
+    ],
+    "hang_rise": 0.05,
+    "spray_keep": 0.6,
+    "mist_hold": 0.4,
+    "mist_sink": 0.3,
+    "mist_rest": 1.0,
+    "mist_lumps": 5,
+    "mist_lumps_px": 30,
+    "surge_streak": 1.0,
+    "foam_keep": 0.5,
+    "curtain_hold": 0.5,
+    "base_colour": [
+     26,
+     42,
+     56
+    ],
+    "foot_keep": 0.7,
+    "foot_break_s": [
+     1.2,
+     2.6
+    ],
+    "full_px": 300,
+    "far_least": 0.2,
+    "far_over": 1.15,
+    "side_shade": 1.0,
+    "side_shade_steep": 3.0,
+    "shadow": [
+     86,
+     94,
+     104
+    ],
+    "busy_coarse_max": 1.3,
+    "curtain_true": 1,
+    "curtain_streak": [
+     2.2,
+     0.55
+    ],
+    "curtain_spread": 1.2,
+    "finger_fade": [
+     0.12,
+     0.3
+    ],
+    "body_low": 1.45,
+    "dark_soft": 14,
+    "near_piece_px": 36,
+    "near_busy_pieces": 2,
+    "curtain_near": [
+     0.0,
+     0.8,
+     100
+    ],
+    "crown_haze": [
+     5,
+     0.32,
+     0.085
+    ],
+    "crown_rain": 22,
+    "hang_skirt": 26,
+    "fall_surge": 9,
+    "ghost": [
+     6,
+     0.3
+    ],
+    "mist_lead": -0.05,
+    "mist_trail": 0.7,
+    "mist_shade": 0.5,
+    "mist_rough": 0.9,
+    "mist_crest": 4,
+    "mist_near_alpha": 0.05,
+    "far_shade": [
+     200,
+     0.75
+    ],
+    "busy_full_past": 2000
+   }
+  }
+ }
+}

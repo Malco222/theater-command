@@ -95,6 +95,8 @@ int main(int Argc, char** Argv)
 	int Tags = 0, Eased = 0, Chips[6] = { 0, 0, 0, 0, 0, 0 };
 	double WorstOff = 0.0;
 	int RatioSeen[2] = { 0, 0 }, MenSeen = -1;
+	// (SCREEN-3: a tank block's real tanks and the tanks drawn for it, for its plate)
+	int TankPlates = 0, TankAfv = 0, TankDrawn = 0;
 	int WalkAt = 0, WalkForward = 0, WalkFoe = 0, WalkCover = 0, WalkFoesSeen = 0;
 	for (const std::string& Text : Deltas)
 	{
@@ -132,6 +134,13 @@ int main(int Argc, char** Argv)
 				Check(T.bKnown ? T.Men >= 0 && T.Men <= T.Men0 : T.Men < 0, "real men said for a block met, and only for one met");
 				if (T.Ratio > 0 && T.Side >= 0 && T.Side <= 1) RatioSeen[T.Side] = T.Ratio;
 				MenSeen = std::max(MenSeen, T.Men);
+				Check(T.Kind == "arm" || T.Afv == 0, "only a tank block says how many tanks it stands for");
+				if (T.Kind == "arm" && T.Afv > 0 && T.Tanks > 0)
+				{
+					++TankPlates;
+					TankAfv = T.Afv;
+					TankDrawn = T.Tanks;
+				}
 			}
 		}
 
@@ -302,6 +311,8 @@ int main(int Argc, char** Argv)
 	Check(Chips[2] > 0 && Chips[1] > 0, "some of his blocks were seen taken and with an order on the air");
 	std::printf("plates: one figure for %d men on the attack, %d on the defence; the biggest block %d men\n", RatioSeen[0], RatioSeen[1], MenSeen);
 	Check(RatioSeen[0] > 1 && RatioSeen[1] > 1 && MenSeen > 0, "each side's drawing ratio and its blocks' real men are known");
+	std::printf("plates: tank blocks say their real tanks on %d tags (one: %d tanks, %d drawn)\n", TankPlates, TankAfv, TankDrawn);
+	Check(TankPlates > 0 && TankAfv > TankDrawn && TankDrawn > 0, "a tank block's plate says the real tanks it stands for and how many are drawn");
 	std::printf("the walk: at %d moments, forward %d, an enemy seen %d and attacked %d, woods to fire into %d\n", WalkAt, WalkForward, WalkFoesSeen, WalkFoe, WalkCover);
 	Check(WalkAt > 0 && WalkForward == WalkAt && WalkFoe > 0, "the walk finds a unit to send forward each time, and an enemy to attack once one is seen");
 	std::printf("orders made:");

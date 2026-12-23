@@ -8,11 +8,11 @@
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import { addCorps, assess, capitulate, createGame, declareWar, removeCorps, startPhase } from '../src/campaign/game';
 import { setStop } from '../src/campaign/history';
 import { startOpen } from '../src/campaign/staff';
-import { bookAttacks, bookFleets, bookStations, bookWatch, ceilinged, stations, type Attack } from '../src/campaign/stations';
+import { bookAttacks, bookFleets, bookReckoning, bookStations, bookWatch, ceilinged, stations, type Attack } from '../src/campaign/stations';
 import { MEN_PER_DIV, type BattleReport, type Corps, type Game } from '../src/campaign/types';
 
 const war = (stop: number, human: string | null = null): Game => {
@@ -85,6 +85,11 @@ describe("the book's dated attacks (ruling 234, riders b573 to b583)", () => {
   it("a fight at the record's figures that is lost stays owed and is asked once a month by the book alone (the staff's own odds on later tries are in far-book-owed.test.ts); one the record called off is over after its last month (rider b580)", () => {
     const { g } = jitra({ japan: 0.1, tank: 0.05 });
     const i = index('Jitra');
+    // The book alone: the staff's reckoning of a later try (ai.ts hooks it as it loads) is set aside here. Whether
+    // ai.ts happened to be loaded used to decide this test; since 9 December spyops.ts brings it in with stations.ts.
+    const staffs = bookReckoning.why;
+    bookReckoning.why = null;
+    onTestFinished(() => { bookReckoning.why = staffs; });
     listen();
     bookAttacks(g, 'JAP');
     expect(made('Jitra').map((t) => t.taken)).toEqual([false]);

@@ -37,7 +37,8 @@ public:
 		/** "order", "place" or "begin", and what was asked (the order's JSON, or the block's id). */
 		FString Kind, Asked;
 		bool bOk = false;
-		/** Why not, in the rules' plain words, where they said (a placing refused). */
+		/** Why not, in the rules' plain words, where they said (a placing refused); for an order taken, the rules' word
+		 * on it where they gave one (a block held in close combat, AI-8). */
 		FString Why;
 	};
 
@@ -110,8 +111,12 @@ public:
 	void Begin();
 	/** The 3D field is laid: its hedge lines and gateways (TC.landHedges' JSON arrays; "[]" where none), handed to the
 	 * rules before the clock runs (the historian's check, 22 November: a block on a hedge line hides as in woods). The
-	 * clock waits for it, or 20 s after the header. */
-	void Field(const FString& HedgesJson, const FString& GatesJson);
+	 * clock waits for it, or 20 s after the header. With them the houses' and stone walls' boxes (LandField::SolidBox,
+	 * as JSON: [{ x, y, yaw, long, deep, wall? }]), for the drawn men only: they stand and walk clear of them; and the
+	 * bridges' decks (LandField::Deck, as JSON: [{ ax, ay, bx, by, half, blown? }]), for the drawn vehicles only: they
+	 * cross the river on them and nowhere else. And its trees' trunks (four numbers each: x, y, the radius at the foot and at
+	 * chest height; empty: none), for the drawn vehicles only: they go round those too thick to push over (the look "bigtrees"). */
+	void Field(const FString& HedgesJson, const FString& GatesJson, const FString& SolidsJson = TEXT("[]"), const FString& DecksJson = TEXT("[]"), const FString& TrunksJson = FString());
 	/** The rules' answers since the last call, in the order asked. */
 	void Answers(TArray<FAnswer>& Out);
 
@@ -127,6 +132,9 @@ public:
 
 	/** Stops the thread (after the call under way) and lets the battle and its engine go. */
 	void Close();
+	/** (SCREEN-4) True where the rules' thread has been inside one call to the rules longer than Secs real seconds: a
+	 * step that does not come back. Close() would wait on it for good; the scene lets such a thread go instead. */
+	bool Stuck(double Secs) const;
 
 	// FRunnable
 	virtual uint32 Run() override;
@@ -163,6 +171,8 @@ private:
 	std::atomic<double> WantT { 0.0 }, AheadT { 2.5 }, FoughtT { 0.0 };
 	std::atomic<double> LastStepMs { 0.0 }, MostStepMs { 0.0 };
 	std::atomic<bool> bStopping { false }, bOver { false };
+	/** (SCREEN-4) FPlatformTime::Seconds() when the call to the rules under way began, 0 while none is. */
+	std::atomic<double> CallFrom { 0.0 };
 	/** The field's hedges are in the rules (or there were none to give): the clock may run. */
 	std::atomic<bool> bFieldIn { false };
 

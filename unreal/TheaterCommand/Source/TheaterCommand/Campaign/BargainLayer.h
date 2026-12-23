@@ -49,6 +49,16 @@ namespace BargainLayer
 	void ShowOnMap(ACampaignPlayerController* Player);
 
 	/**
+	 * A war read in from a save or begun (ACampaignPlayerController::EnterCampaign, its table just laid out): the layer
+	 * forgets the war before (its marks, its open card and the month that card last opened itself in) and reads this one's
+	 * book, as ShowOnMap does for each picture after it.
+	 */
+	void EnterWar(ACampaignPlayerController* Player);
+
+	/** Esc's turn at the bid card (ACampaignPlayerController::Escape): true where a card was shown and is put away. */
+	bool CloseCard();
+
+	/**
 	 * The layer over the map: under the edge seals (the HUD's slot after SSkyPlates, before the edge news layer), never
 	 * hit itself but for its marks. KeepOffOf fills an array with what the seals and the card keep off (the frame's
 	 * pieces and the panels over the map, absolute, as EdgeNewsKeepOff gives them); PlatesOf with the town plates drawn
@@ -68,6 +78,14 @@ namespace BargainLayer
 	 * capital's and not seen from far off).
 	 */
 	FVector2D PlateLineSize(int32 Region, bool bClose);
+
+	/**
+	 * STownPlates: how far sideways the plate of the capital the open bid card hangs at is to move to stand clear of the
+	 * card (to the right of a card left of the capital, to the left of one right of it), so that the town keeps its name
+	 * while its card is open. Room is the plate's whole room, in the layer's own units. Zero for any other town, where the
+	 * two do not meet, and while no card is shown.
+	 */
+	double PlateAside(int32 Region, const FBox2D& Room);
 
 	/** STownPlates: draws that line with its top left at TopLeft, and notes the capital's plate as drawn this frame. */
 	void DrawPlateLine(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geometry, int32 Region, const FVector2D& TopLeft);

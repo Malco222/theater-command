@@ -16,12 +16,12 @@
 // rushPaid; Corps cadreAt, refill) are never set then.
 
 import data from '../../data/campaign/unitcards.json';
-import { EASTERN, headline, onPortStores, weather } from './game';
+import { EASTERN, headline, onPortStores, onStores, weather } from './game';
 import { BUDGET, budgeted, canRaiseKind, corpsCost, corpsList, needsOf, orderCorps, raiseSite, specOf } from './economy';
 import { byHand } from './depth';
 import { drawMen, menLeft, returnMen } from './manpower';
 import { RETRAINED, atHome, drafted, grade, inLine, noteCorps, raisedXp } from './stories';
-import { inPocket, shutIn } from './siege';
+import { shutIn } from './siege';
 import { ownShare } from './drawn';
 import { isTeam } from './teams';
 import { campXp } from './buildings';
@@ -108,7 +108,7 @@ export function asStaffUnder<T>(g: Game, nat: string, on: boolean, run: () => T)
 const mayOrder = (g: Game, nat: string): boolean => mine(g, nat) || (staffHand === nat && nat !== g.human && budgeted(g) && !!g.nations[nat]?.alive);
 
 /** True where its own supply line reaches a corps: what the drafts need (game.ts, the month's drafts). */
-export const draftsReach = (g: Game, c: Corps): boolean => c.supplied && !onPortStores(g, c) && !shutIn(g, c) && !inPocket(g, c);
+export const draftsReach = (g: Game, c: Corps): boolean => c.supplied && !onPortStores(g, c) && !shutIn(g, c) && !onStores(g, c);
 
 // ---- Veteran cadres ---------------------------------------------------------------------------------------------
 
@@ -510,7 +510,7 @@ export function whyNoSize(g: Game, nat: string, kind: Kind, divs: number, region
   const t = sizeTerms(g, nat, kind, divs)!;
   const cost = handDownPrice(g, nat, kind, region, t.cost);
   if (g.nations[nat].pp < cost) return `A corps of ${divs} division${divs === 1 ? '' : 's'} costs ${money(cost)}; the treasury has ${money(g.nations[nat].pp)}.`;
-  if (menLeft(g, nat) < divs - 1e-9) return `The reserve of men cannot fill ${divs} divisions.`;
+  if (menLeft(g, nat) < divs - 1e-9) return `The reserve of men cannot fill ${divs} division${divs === 1 ? '' : 's'}.`;
   return null;
 }
 

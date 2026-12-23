@@ -146,6 +146,12 @@ namespace LandField
 			return false;
 		}
 
+		/** The game has no material for the boughs' picture (M_LandBoughs not built): the trees and hedges as they were before
+		 * the trial "leaftrees", also where it is asked for. */
+		bool bNoBoughs = false;
+		/** Whether the trees and hedges are the ones grown leaf by leaf (LandTree; the trial "leaftrees"). */
+		bool LeafTrees() const { return !Trial.empty() && Tried("leaftrees") && !bNoBoughs; }
+
 		/**
 		 * Where men and vehicles go, if known (a recording's men tracks, each man's kept points): a hedge they cross is
 		 * opened there, as wide as HalfWidth either side plus half a metre, and nothing is built or planted on them. Leave
@@ -387,6 +393,14 @@ namespace LandField
 		 * material, Sprigs, small solid clusters of leaves in their places. Empty for every other base.
 		 */
 		Mesh Cards, Sprigs;
+		/**
+		 * A tree or a shrub grown by LandTree (release 2, the trial "leaftrees"): its leaves on cards at every level.
+		 * FarCards lie over Far; Crown and CrownCards are its furthest level, in place of CrownOf's ball. bBoughs: all its
+		 * cards carry the boughs' picture (T_LandBoughs, M_LandBoughs), not the leaves' (T_LandLeaves). Empty, and
+		 * false, for every other base.
+		 */
+		Mesh FarCards, Crown, CrownCards;
+		bool bBoughs = false;
 		float FarFrom = 100.0f;
 		/** The base's size as built (before an instance's scale): radius round its origin and height. */
 		float Radius = 1.0f, Height = 1.0f;
@@ -458,6 +472,13 @@ namespace LandField
 		int Kind = 0;
 	};
 
+	/** A building's footing as laid (for maps): its middle in metres from the field's south-west corner, the heading of its
+	 * long side (Yaw, radians from east) and its length along it and depth across it, metres. */
+	struct HouseFoot
+	{
+		double X = 0.0, Y = 0.0, Yaw = 0.0, Long = 0.0, Deep = 0.0;
+	};
+
 	/** A way through a hedgerow or a lane's bank: a field's gateway (its gate open or shut) or a breach blown through it
 	 * where the recording's men went over in numbers, bank and all. Metres from the field's south-west corner; Yaw the
 	 * hedge's own heading there (radians from east); Width the gap's, from bank end to bank end. */
@@ -466,6 +487,28 @@ namespace LandField
 		double X = 0.0, Y = 0.0, Yaw = 0.0, Width = 0.0;
 		int Kind = 0;   // 0 a gateway, 1 a breach
 		int Men = 0;    // a breach: the recording's men's crossings it gathers (those within 12.5 m of it)
+	};
+
+	/** Something solid a man cannot stand in, as laid: a house's, a barn's, a church's box (its middle, its turn as its
+	 * model's, radians from east, its length along that and its depth across it), or a stone wall's, a box a run of its
+	 * line (bWall: Long the run's, Deep the wall's thickness). Metres from the field's south-west corner. Handed to the
+	 * rules with the hedges, so the drawn men (the drill) stand and walk clear of them (land fix 15 Dec, GROUND-5 and
+	 * GROUND-13: men and gun crews were drawn inside houses and walls). */
+	struct SolidBox
+	{
+		double X = 0.0, Y = 0.0, Yaw = 0.0, Long = 0.0, Deep = 0.0;
+		bool bWall = false;
+	};
+
+	/** A bridge's deck as laid over the river (on trial "rivers"): its middle line from bank to bank, on dry ground 10 m
+	 * back from the water at either end, and its half width between its parapets; bBlown where its middle span is gone.
+	 * Metres from the field's south-west corner. Handed to the rules with the hedges, so the drawn vehicles (the drill)
+	 * cross the river on it and nowhere else (Brian, 23 December 2026: "the tanks are driving in the water", "they
+	 * should only go over bridges"): the rules know a bridge only as squares 25 m wide, three or four times the deck. */
+	struct Deck
+	{
+		double AX = 0.0, AY = 0.0, BX = 0.0, BY = 0.0, Half = 0.0;
+		bool bBlown = false;
 	};
 
 	/** A recorded vehicle's way through a hedge's bank, opened where the field was laid: the crossing's place, the
@@ -509,6 +552,7 @@ namespace LandField
 		int Damaged = 0;
 		bool bChurch = false;
 		int Farmsteads = 0;
+		int Bridges = 0;          // the rules' bridges drawn as bridges (on trial "rivers")
 		int Poles = 0;            // the steppe's telegraph poles
 		double RailKm = 0.0;      // and its railway, laid
 		size_t NearTris = 0, FarTris = 0, BuiltTris = 0, RingTris = 0;
@@ -530,6 +574,10 @@ namespace LandField
 		/** The drawn surface's height alone (At's Z), and what is drawn there when asked (At's What), without At's
 		 * normal and effects word: a fifth of its cost, for the camera's many questions a frame. Any thread. */
 		double HeightAt(double X, double Y, Drawn* OutWhat = nullptr) const;
+		/** How deep a man standing at a place stands in the river (on trial "rivers": 0 out of the water and on a bridge's
+		 * deck, to 0.95 m from 5 m in from its edge, smoothly; always 0 off), metres: the men's ground is this much under
+		 * At's, so a man wading is drawn to his waist in the water. Any thread. */
+		double WadeDepth(double X, double Y) const;
 		/** The near ground's normal at a place as its mesh is lit there (its points' normals mixed across the triangle
 		 * the place is in): for what is laid flat on it, a shell hole's thrown soil, a track's strip, to be lit alike.
 		 * Under a bank or a house the ground's own, not theirs. Any thread. */
@@ -586,6 +634,10 @@ namespace LandField
 		const std::vector<HedgeLine>& Hedges() const;
 		/** The gateways and breaches through them. */
 		const std::vector<HedgeOpening>& Openings() const;
+		/** Every house, barn, byre and church part, then every stone wall's runs, as laid (SolidBox). */
+		std::vector<SolidBox> Solids() const;
+		/** The bridges' decks as laid (Deck); none off "rivers", where a bridge is a strip of the ground itself. */
+		std::vector<Deck> Decks() const;
 		/** The recorded vehicles' ways through the hedges, as opened (none where a cut stands: Field::Cuts). */
 		const std::vector<HedgeCrossing>& Crossings() const;
 		/** The nearest bank's middle line within Reach metres of a place (a hedgerow's, a lane's, a wood's edge or a
@@ -595,6 +647,9 @@ namespace LandField
 		double BankRise(double X, double Y) const;
 		/** The lanes' middle lines. */
 		const std::vector<std::vector<std::pair<double, double>>>& Lanes() const;
+		/** Every building the field laid a floor for (the village's houses, the church, the farmsteads' houses, barns and
+		 * byres, the steppe's cottages and sheds): its footing, for maps (the replay map's small blocks). */
+		std::vector<HouseFoot> HouseFeet() const;
 		/** The parcel at a place (-1 where none: lanes, woods, beyond), for maps and tests. */
 		int ParcelAt(double X, double Y) const;
 		/** What a parcel grows, in a word ("wheat", "barley", "oats", "green wheat", "stubble", "roots", "grazed",

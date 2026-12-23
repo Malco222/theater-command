@@ -118,7 +118,9 @@ void AMonthSeaScene::Tick(float DeltaSeconds)
 
 	// The scene, once the table has stood free a second. (Release 2, tc.UI.SeaWaits; Brian's card, 25 November 2026:
 	// "waits behind a button".) In a month that opened with the enemy's moves near him, it does not follow them by
-	// itself: it waits behind THE MONTH AT SEA until he presses it, or the month ends.
+	// itself: it waits behind THE MONTH AT SEA until he presses it, or the month ends. (Release 2, tc.UI.SmoothMonth; Brian,
+	// 16 December 2026: "right now its very choppy, clunky": with it on, every month's scene waits so, tour or no tour:
+	// HoldsMonthSea. A month with no scene has nothing Waiting, and offers no chip.)
 	const bool bHeldBack = !Waiting.IsEmpty() && Player->HoldsMonthSea();
 	if (bHeldBack)
 	{

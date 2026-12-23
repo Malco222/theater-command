@@ -14,8 +14,11 @@
 
 #include "Battle/LandBattle.h"
 
+#include "Battle/AirShow.h"
 #include "Battle/LandAir.h"
 #include "Battle/LandBattleState.h"
+#include "Battle/LandCloth.h"
+#include "Battle/LandLive.h"
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/TheaterSpeed.h"
 #include "Components/DirectionalLightComponent.h"
@@ -74,13 +77,17 @@ namespace
 	const FAirShape& AirShapeOf(const std::string& Model, const std::string& Nat, double Span, double U)
 	{
 		static TMap<FString, FAirShape> Shapes;
-		const FString Key = FString::Printf(TEXT("%s:%s@%.1f"), *AirWide(Model), *AirWide(Nat), Span);
+		// (the Battle rules card's "Finer bombers and attack aircraft", row flyPlanesFine, AIR-SCENE.md item 100: the Stuka
+		// and the Sturmovik, and an He 111 or plain bomber should a strike fly one, from the modeller's newer files, their
+		// far forms; off, the name and the shape are today's)
+		const std::string Drawn = AirShow::FinePlaneFileOf(Model, FLandLive::RuleNow(TEXT("flyPlanesFine")));
+		const FString Key = FString::Printf(TEXT("%s:%s@%.1f"), *AirWide(Drawn), *AirWide(Nat), Span);
 		if (const FAirShape* Have = Shapes.Find(Key))
 		{
 			return *Have;
 		}
 		FMiniatureMesh Near;
-		FString Name = AirWide(Model) + TEXT(":") + AirWide(Nat);
+		FString Name = AirWide(Drawn) + TEXT(":") + AirWide(Nat);
 		bool bStandIn = false;
 		if (Model.empty() || !Near.Vehicle(Name, FVector::ZeroVector, U, 0.0, true) || Near.Vertices.Num() == 0)
 		{
@@ -510,7 +517,7 @@ void ALandBattle::FlyOver(const FVector& EyeWorld)
 			// frame at the swap, and could again in a frame whose rebuilds were spent. One frame shows him twice, in place)
 			if (!Him.Clip.empty() && !Him.bRiderSeen)
 			{
-				const bool bDrawn = Him.Man >= 0 && Him.Man < MenDrawn.Num() && MenDrawn[Him.Man].Mesh.IsValid() && MenDrawn[Him.Man].Lod >= 0;
+				const bool bDrawn = Him.Man >= 0 && Him.Man < MenDrawn.Num() && ((MenDrawn[Him.Man].Mesh.IsValid() && MenDrawn[Him.Man].Lod >= 0) || (Cloth && Cloth->LevelNow(Him.Man) >= 0));
 				Him.bRiderSeen = bDrawn || ++Him.HeldFrames > LandAir::RiderHoldFrames;
 			}
 			const double Lying = C.bDown && (C.bInMesh || Him.Clip.empty() || !Him.bRiderSeen) ? (C.bInMesh ? C.Fallen : 1.0) : -1.0;

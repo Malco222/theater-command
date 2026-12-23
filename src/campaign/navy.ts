@@ -24,6 +24,7 @@ import { turnToDate, type TicketLine, type VictoryLevel } from '../core/ticket';
 import { AIR, CARRIERS, airPool, airRange, assessAir, carrierRules, fieldNear, groupOverSea, groupsOver, hasAirfield, km, nearRow, seaKm, skyDenies, skyOver, skyReach } from './air';
 import { dayShare, oddsOf, skyAtSea, skySupport, weatherOn, zoneOfSea } from './weather';
 import { galeConvoyLoss, galeLaneLoss, galeSeas } from './heavyseas';
+import { timesGale } from './wxstations';
 import { SIZE_FEW, SIZE_SMALL, capOver, deckWorth, fleetFound, fleetKnown, syncWings, wingShare, wingStep } from './carriers';
 import { COMMAND } from './commanders';
 import { nameLosses, nameSide } from './hulls';
@@ -31,6 +32,7 @@ import { storyConvoy, storyEdge, storySea } from './stories';
 import { bookSeaAction, loseStars, mendStars } from './stars';
 import { seaHead, seaIs, seaPlural, seaWhat, seaWhere } from './sea-words';
 import { fleetWhyOn } from './fleetwhy';
+import { berthCruise, berthsTold } from './berthsea';
 import { SHADOW, allShadows } from './shadow';
 import { noteFight } from './voyage';
 import { techMul, techNotes } from './research';
@@ -44,12 +46,13 @@ import { whyBarred } from './ground';
 import { lineShut } from './line';
 import { alongside, riding } from './stations';
 import { stationBars, whyStationBars } from './far';
-import { FAR_SEAS_FIRST, WORLD, farOn } from './world';
-import { PACIFIC, coversBeaches, hopAims, keepersOf, pacificGround, ringDrawn, shoreLift, skiesOver, useShoreLift, type ShoreLift } from './pacific';
+import { FAR_SEAS_FIRST, WORLD, beyondEurope, farOn } from './world';
+import { PACIFIC, coversBeaches, hopAims, keepersOf, pacificGround, ringDrawn, shoreFreeOn, shoreLift, shoreLiftOpen, skiesOver, useShoreLift, type ShoreLift } from './pacific';
 import { lostOverSea } from './staff';
+import { harbourName } from './towns';
 import { HISTORY, bookDate, dialDraw, onBook, stopDef, stopOf, theatreOf, unitsFree } from './history';
-import { aloneLine, allied, thornGround, assess, atWar, capture, fights, friendlyUnits, gunsMayFollow, gunsRule, hasRoom, headline, hostileUnits, men, monthsUnfed, placeName, relocate, resolveBattle, roomForAll, routineNews, warning, placed, type Assessment } from './game';
-import { islandOf, roomAt, roomRefusal, roomSays } from './islands';
+import { aloneLine, allied, thornGround, assess, atWar, capture, fights, friendlyUnits, gunsMayFollow, gunsRule, headline, hostileUnits, men, monthsUnfed, placeName, relocate, resolveBattle, roomForAll, routineNews, warning, placed, type Assessment } from './game';
+import { fits, islandOf, roomRefusal, roomSays } from './islands';
 import { traitFleet, traitSeaLoss } from './traits';
 import { SIEGE, apOutOfTown, arrive, besieged, besiegerOf, feeders, fieldCtrl, garrisonOf, roomIn, siegeRules, housed, whyNotTakeField } from './siege';
 import { harbourOpen, prizeOut } from './prizes';
@@ -194,6 +197,12 @@ export interface FleetMove {
   turn: number; nat: string; fleet: string; words: string; stops?: number[];
   /** A move of base: the province, what the harbour is called, and the sea it opens on. 'ally': the harbour may be an ally's. 'eve': read before the blow it is named with. */
   base?: string; port?: string; home?: string; ally?: boolean; eve?: boolean;
+  /**
+   * A move by cause (release 2, America's patience: roused.ts): the row waits on this flag of the campaign's, in place
+   * of its date, and is read once, from the month the flag is raised. A navy its admirals run: a player who runs his navy
+   * himself bases his own fleets. Nothing raises the flag where that rule does not read, so such a row is then no row at all.
+   */
+  mark?: string;
   /**
    * The far side (ruling 234(d)) in place of a base: the fleet spends that month at sea in this sea, though its
    * country is at peace, and is back at its base the month after (the Pacific Fleet's carriers in December 1941).
@@ -1471,11 +1480,11 @@ function whyNotQuay(g: Game, c: Corps, to: Region, rides = false): string | null
   }
   const steep = whyBarred(g, c, to);
   if (steep) return steep;
-  // (A harbour holds five corps of a side, and an island of the Pacific its own room, said in its own words: islands.ts.
-  // On an island the quay counts as a march and a landing count, engineers apart (`hasRoom`, islands.ts engRoom): at a room of
-  // one corps the count decides what the island holds, and a ship must not be refused where a march or a landing
-  // would be let in. Every other harbour counts all the corps of a side on its quay, as it always did.)
-  if (islandOf(g, to) ? !hasRoom(g, to, c) : placed(g, to, c.nat).length >= roomAt(g, to, c.nat)) return roomRefusal(g, to, [c]) ?? roomSays(g, to) ?? `${to.name} has no room for another corps.`;
+  // (A harbour holds five corps of a side, and an island of the Pacific its own room in men, said in its own words:
+  // islands.ts `fits`. On an island the quay counts as a march and a landing count, engineers apart: a ship must not be
+  // refused where a march or a landing would be let in. Every other harbour counts all the corps of a side on its quay,
+  // as it always did.)
+  if (!fits(g, to, c.nat, [c], { rows: placed(g, to, c.nat).length })) return roomRefusal(g, to, [c]) ?? roomSays(g, to) ?? `${to.name} has no room for another corps.`;
   // (A row that goes with a corps already shipped there this month sails in that corps' lift: `rides`, rider b604 to ruling 234.)
   if (!rides && ownShips !== c.nat && liftLeft(g, c.nat) < 1) return 'All the shipping is in use this month.';
   return null;
@@ -1604,8 +1613,9 @@ export function whyNotLand(g: Game, cs: Corps[], to: Region): string | null {
  * An island of the Pacific takes no more corps ashore than it has room for, those of the force's side already on it
  * counted and engineers apart, as a march counts them (rulings 173(b) and 179(s): "the limit of an open beach is the
  * island's room of one corps and what the corps carries"). The island's own sentence where the force is too many
- * ("Wake has room for one corps."), or null: always null for ground that is no island of the table, and with the far
- * side off.
+ * ("Wake is full: it has room for about 15,000 men and 15,000 of yours are there.", in men by the UI director's marks
+ * of 15:02Z 25 November 2026), or null: always null for ground that is no island of the table, and with the far side
+ * off.
  */
 const islandFull = (g: Game, cs: Corps[], to: Region): string | null => (islandOf(g, to) && !roomForAll(g, to, cs) ? roomRefusal(g, to, cs) ?? roomSays(g, to) : null);
 
@@ -1646,9 +1656,14 @@ const dropKey = (g: Game, nat: string): string => `drop:${nat}:${g.turn}`;
  * The share of its strength a nation's troops keep when they fight their way off a beach: more for one that has
  * landing ships built for the work and the naval gunfire to cover them, from the month it has them.
  */
-export function assaultStrength(g: Game, nat: string): number {
+export function assaultStrength(g: Game, nat: string, to?: Region): number {
   let s = NAVY.landing.assault;
-  for (const [from, nats, to] of NAVY.landing.craft ?? []) if (g.turn >= from && nats.includes(nat)) s = Math.max(s, to);
+  // (On a shore `to` of the Pacific's ground where a country's own ships decide, pacific.ts shoreFreeOn, no month is
+  // read: a country has such craft from the first day, as Japan had, or once it has studied them, whoever it is. By the
+  // date Britain and America came off a beach stronger from June 1943 and never before, and nobody else ever did,
+  // whatever they had built. Every other shore, Europe's among them, goes by the record's month as before.)
+  const own = !!to && shoreFreeOn(g) && pacificGround(g, to);
+  for (const [from, nats, to] of NAVY.landing.craft ?? []) if (own ? (from <= 1 && nats.includes(nat)) || hasTech(g, nat, 'landingcraft') : g.turn >= from && nats.includes(nat)) s = Math.max(s, to);
   return s;
 }
 
@@ -1656,7 +1671,7 @@ export function assaultStrength(g: Game, nat: string): number {
 export function landingOpts(g: Game, cs: Corps[], to: Region): { sea: number; surprise: boolean; air?: boolean } {
   if (airborne(cs)) return { sea: NAVY.landing.airborne, surprise: false, air: true };
   const surprise = surpriseOn(g, cs[0].nat, to);
-  return { sea: surprise ? NAVY.landing.surprise : assaultStrength(g, cs[0].nat), surprise };
+  return { sea: surprise ? NAVY.landing.surprise : assaultStrength(g, cs[0].nat, to), surprise };
 }
 
 export interface LandingPlan {
@@ -1788,8 +1803,10 @@ export interface SeaHold {
   contested: boolean;
   /** True for a landing that takes a whole island (a province with no land frontier): cut off there, a force lives on what it carries (ruling 36). */
   island: boolean;
-  /** How many months a fresh force cut off from its supplies holds out (game.ts, `monthsUnfed`). */
+  /** How many months the force cut off from its supplies holds out (game.ts, `monthsUnfed`): a fresh one, or on a landing's own card the corps that would sail (`planLanding`). */
   months: number;
+  /** The months the same force would hold out had it rested before it sailed, where that is longer. */
+  rested?: number;
   /** False where the beach has no harbour: a force is fed only through a port. */
   port: boolean;
   lines: TicketLine[];
@@ -1850,6 +1867,31 @@ export function fleetsAnswer(g: Game, nat: string, path: number[], to?: Region):
 /** The enemy's surface fleets that would come into the last sea of a crossing within the month of a landing at `to`, and are not in it now. */
 export const fleetsInReach = (g: Game, nat: string, path: number[], to?: Region): Fleet[] => fleetsAnswer(g, nat, path, to).come;
 
+/** The line on how long a force cut off on an island lasts. */
+const holdsOut = (months: number): string => `cut off, the force can hold out for about ${monthsLong(months)} on what it carries`;
+
+/**
+ * How many months these corps would hold out once ashore and cut off. A corps lays down its arms when its order is
+ * spent (game.ts UNFED), so it is reckoned from the order they would step ashore with: what they have today, less what
+ * the crossing takes (`crossing`) and, where an army meets them, what a fight at these odds takes (resolveBattle).
+ * `rested` asks it of the same corps in full order.
+ */
+function forceMonths(cs: Corps[], risk: number, odds: number | null, rested = false): number {
+  const wear = 0.3 * risk + (odds === null ? 0 : 0.1 + 0.08 / Math.max(odds, 0.25));
+  const divs = cs.reduce((s, c) => s + c.divs, 0);
+  const org = rested || divs <= 0 ? 1 : cs.reduce((s, c) => s + c.divs * c.org, 0) / divs;
+  return monthsUnfed(clamp(org - wear, 0, 1));
+}
+
+/** The sea behind a beach as these corps would find it: how long they themselves would last cut off on an island, where a fresh force's three months would promise too much. */
+function holdFor(h: SeaHold, cs: Corps[], risk: number, odds: number | null): SeaHold {
+  if (!h.island) return h;
+  const months = forceMonths(cs, risk, odds), rested = forceMonths(cs, risk, odds, true);
+  if (months === h.months) return h;
+  const was = holdsOut(h.months);
+  return { ...h, months, ...(rested > months ? { rested } : {}), lines: h.lines.map((l) => (l.effect === was ? { ...l, effect: holdsOut(months) } : l)) };
+}
+
 /** Whether the sea behind a beach could be kept open, as things stand. Nothing is changed. */
 export function seaHold(g: Game, nat: string, path: number[], to: Region): SeaHold {
   const sea = path[path.length - 1];
@@ -1873,7 +1915,7 @@ export function seaHold(g: Game, nat: string, path: number[], to: Region): SeaHo
   lines.push({ label: `Your ships and aircraft ${seaWhere(name)}`, value: `${round(own.ships)} and ${round(own.air)}`, effect: need <= 0 ? 'the enemy has too little in reach to close it' : contested ? `more than the ${round(need)} that keep it open today, and fewer than the ${round(foe)} he can bring` : open ? `more than the ${round(need)} that keep it open` : `${round(need)} would keep it open: one for every ${NAVY.closed.ratio} of his` });
   lines.push({
     label: 'The sea behind the beach', value: contested ? 'contested' : open ? 'stays open' : 'can be closed',
-    effect: contested ? 'yours today, but he can bring enough to fight you for it' : open ? 'the supply ships reach the force' : island ? `cut off, the force can hold out for about ${numberWord(months)} months on what it carries` : 'the force ashore would be cut off from its supplies',
+    effect: contested ? 'yours today, but he can bring enough to fight you for it' : open ? 'the supply ships reach the force' : island ? holdsOut(months) : 'the force ashore would be cut off from its supplies',
   });
   if (!to.port) lines.push({ label: 'A harbour', value: `none at ${to.name}`, effect: 'the force is fed only once it holds a port on an open sea' });
   return { sea, there: e.ships, come, air: e.air, kept, shy, foe, own, need, open, contested, island, months, port: !!to.port, lines };
@@ -1881,6 +1923,8 @@ export function seaHold(g: Game, nat: string, path: number[], to: Region): SeaHo
 
 const round = (x: number): string => Math.round(x).toLocaleString('en-US');
 /** A small number in words, as the cards say it. */
+/** A count of months as a card says it: "a month", "three months". */
+export const monthsLong = (n: number): string => (n === 1 ? 'a month' : `${numberWord(n)} months`);
 export const numberWord = (n: number): string => ['no', 'one', 'two', 'three', 'four', 'five', 'six'][n] ?? String(n);
 
 /**
@@ -1948,12 +1992,14 @@ export function planLanding(g: Game, cs: Corps[], to: Region): LandingPlan {
   const surprise = surpriseOn(g, nat, to);
   const way = landingWay(g, nat, g.regions[cs[0].reg], to, surprise)!;
   const path = way.path;
+  const risk = surprise ? 0 : landingRisk(g, nat, path, to);
+  const fight = defended ? assess(g, cs, to, { sea: surprise ? NAVY.landing.surprise : assaultStrength(g, nat, to), surprise }) : null;
   return {
-    why: null, surprise, path, risk: surprise ? 0 : landingRisk(g, nat, path, to), defended,
+    why: null, surprise, path, risk, defended,
     ...(surprise ? {} : { account: crossingAccount(g, nat, path, to) }),
-    hold: way.hold ?? seaHold(g, nat, path, to),
+    hold: holdFor(way.hold ?? seaHold(g, nat, path, to), cs, risk, fight ? fight.odds : null),
     sky: sky !== null && allied(g, sky, nat), sortie: surprise ? 0 : sortieAgainst(g, nat, path),
-    assess: defended ? assess(g, cs, to, { sea: surprise ? NAVY.landing.surprise : assaultStrength(g, nat), surprise }) : null,
+    assess: fight,
   };
 }
 
@@ -1999,6 +2045,9 @@ export function landCorps(g: Game, cs: Corps[], to: Region, fight?: (cs: Corps[]
     g.flags[`landedAt:${to.id}:${nat}`] = g.turn;
     landWatch.tell?.({ nat, from, to, path, surprise, force: cs, lostAtSea });
   }
+  // (An island of the far side, one of the table's or a province no road leads to, keeps the size of the largest force that has come ashore on it, and how often
+  // it has been taken from the sea: its next guard is measured by them. staff.ts `againGuard`.)
+  const isle = farOn(g) && (!!islandOf(g, to) || (!to.nb.length && beyondEurope(to))), ashore = isle ? worthOf(cs) : 0;
   let taken = true;
   let report: BattleReport | null = null;
   if (hostileUnits(g, to, nat).length) {
@@ -2028,6 +2077,10 @@ export function landCorps(g: Game, cs: Corps[], to: Region, fight?: (cs: Corps[]
   // beach reads as a landing (b641) and a drop as one, never as an entry by land". Nothing is marked with the far
   // side off and Units decide off, nor at the book's stops with the far side off.)
   if (field !== null && taken && (to.ctrl !== held || fieldCtrl(g, to) !== field)) g.flags[`shoreWon:${to.id}`] = g.turn;
+  if (isle) {
+    g.flags[`isleForce:${to.id}`] = Math.max(g.flags[`isleForce:${to.id}`] ?? 0, Math.round(ashore * 100) / 100);
+    if (taken && to.ctrl !== held) g.flags[`isleTook:${to.id}`] = (g.flags[`isleTook:${to.id}`] ?? 0) + 1;
+  }
   const adj = g.nations[nat].adj;
   if (air) headline(g, 'battle', taken ? `${adj} airborne troops take ${to.name} from the air.` : `A ${adj} airborne assault on ${to.name} is beaten off with heavy loss.`, nat, to.id, { arm: 'land', won: taken ? nat : held, lost: taken ? held : nat });
   else headline(g, 'battle', taken ? `${adj} troops land at ${to.name} from the sea.` : `A ${adj} landing at ${to.name} is thrown back into the sea.`, nat, to.id, { arm: 'land', won: taken ? nat : held, lost: taken ? held : nat });
@@ -2254,8 +2307,10 @@ export function coastReport(g: Game, att: string): void {
   for (const d of [...n.atWar].sort()) {
     const x = g.nations[d];
     if (!x?.alive || x.capital < 0) continue;
+    // (The Japan playtest of 15 December 2026, finding 6: only a coast the landing rules' own count of the Pacific's
+    // landing ships would carry these troops to, so the watch never warns of a landing that cannot come.)
     const ours = lost.filter((r) => r.ctrl === d);
-    const coasts = ours.length ? ours : g.regions.filter((r) => r.owner === d && r.ctrl === d && !r.overseas && r.seas.length > 0 && !byLand[r.id]);
+    const coasts = ours.length ? ours : g.regions.filter((r) => r.owner === d && r.ctrl === d && !r.overseas && r.seas.length > 0 && !byLand[r.id] && shoreLiftOpen(g, att, r));
     if (!coasts.length) continue;
     let seen: { quay: Region; coast: Region; corps: number } | null = null;
     for (const q of ours.length ? lone : quays) {
@@ -2281,8 +2336,8 @@ export function coastReport(g: Game, att: string): void {
     // enemy's homeland in this war and stands on it still, the landing is not news to come, and nobody is told.
     if (landedOn(g, att, d)) continue;
     const force = seen.corps === 1 ? 'one corps' : `${seen.corps} corps`;
-    if (d === g.human) warning(g, 'Coast watch', `The coast watch reports ${n.adj} shipping gathering at ${seen.quay.name}, with troops on the quays: enough to carry ${force}. ${seen.coast.name} is within their reach, and a landing could come as soon as next month.`, d, seen.coast.id, att);
-    else if (att === g.human) headline(g, 'info', `${x.adj} coast watchers have seen your shipping and troops gather at ${seen.quay.name}: ${x.name} expects a landing and is manning its harbours.`, att, seen.quay.id);
+    if (d === g.human) warning(g, 'Coast watch', `The coast watch reports ${n.adj} shipping gathering at ${harbourName(seen.quay)}, with troops on the quays: enough to carry ${force}. ${seen.coast.name} is within their reach, and a landing could come as soon as next month.`, d, seen.coast.id, att);
+    else if (att === g.human) headline(g, 'info', `${x.adj} coast watchers have seen your shipping and troops gather at ${harbourName(seen.quay)}: ${x.name} expects a landing and is manning its harbours.`, att, seen.quay.id);
   }
 }
 
@@ -2320,7 +2375,8 @@ export function fleetReach(g: Game, f: Sailing, calm = false, raid = false): num
   // (1.5.2, the playtest's #28: a harbour on both sides of a strait shut to it is no way round it: baseSeas.)
   for (const z of baseSeas(g, f)) if (d[z] < 0) { d[z] = 1; q.push(z); }
   for (let i = 0; i < q.length; i++) {
-    if (d[q[i]] >= range || gales?.has(q[i])) continue;
+    // (wxstations.ts: a good forecast lets a fleet time its passage between the storms.)
+    if (d[q[i]] >= range || (gales?.has(q[i]) && !timesGale(g, f.nat, q[i]))) continue;
     for (const j of g.seas[q[i]].adj) if (d[j] < 0 && canPass(g, q[i], j, f.nat)) { d[j] = d[q[i]] + 1; q.push(j); }
   }
   return q;
@@ -3521,6 +3577,8 @@ const offChartFor = (g: Game, nat: string, fleet: string, ships: Partial<Ships>,
 
 export function navalUpkeep(g: Game, nat: string): void {
   const n = g.nations[nat];
+  // (Release 2, ships in harbour, berthsea.ts: a raid that missed a fleet on its month at sea is told. Nothing with that switch off.)
+  berthsTold(g);
   // (Release 2, carrier wings by date: the month a navy's room a deck changes, its player is told. The wings follow in syncWings.)
   wingStep(g, nat);
   // (Release 2, the far chart: its fleets in passage steam on, and those due come in, as the month opens; and a fleet
@@ -3605,9 +3663,12 @@ export function navalUpkeep(g: Game, nat: string): void {
     // (And a phrase that opens with a count of two or more: "Two new fleet carriers join", the playtest's #50.)
     const many = / and /.test(what) || /s$/.test(what.split(' ')[0]) || (/\bof\b/.test(what) && /s$/.test(what))
       || /^(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty)\b/i.test(what);
+    // (A phrase that ends on where the ships come from closes its comma before the verb: "The carrier Yorktown, back
+    // from the Atlantic, joins the Pacific Carrier Fleet." The Japan playtest of 15 December 2026, finding 12.)
+    const said = /, (?:back )?from [^,]+$/.test(what) ? `${what},` : what;
     const words = leaving ? `${cap(what)}.`
-      : src ? `${cap(what)} ${many ? 'leave' : 'leaves'} ${fleetName(src)} for ${fleetName(f)}.`
-      : `${cap(what)} ${many ? 'join' : 'joins'} ${fleetName(f)}.`;
+      : src ? `${cap(said)} ${many ? 'leave' : 'leaves'} ${fleetName(src)} for ${fleetName(f)}.`
+      : `${cap(said)} ${many ? 'join' : 'joins'} ${fleetName(f)}.`;
     headline(g, 'info', words, nat);
   }
   // The far side (ruling 234(d)): the fleets that spend this month of peace at sea, and where.
@@ -3628,6 +3689,20 @@ export function navalUpkeep(g: Game, nat: string): void {
   const out = new Map<number, number>();
   for (const m of NAVY.moves ?? []) {
     if (m.nat !== nat || (m.stops && !m.stops.includes(stopOf(g)))) continue;
+    if (m.mark !== undefined) {
+      // (A move by cause: the fleet is ordered to its new base the month the flag is up, and sails there as any fleet
+      // changes base: at once within a month's steaming, else on a voyage. Kept in the flags, so it is ordered once.)
+      const done = `moved:${m.mark}:${m.fleet}`;
+      if (g.flags[m.mark] === undefined || g.flags[done] !== undefined || byHand(g, nat, 'navy')) continue;
+      const f = named(m.fleet), r = m.base === undefined ? undefined : g.byName[m.base];
+      if (!f || !r || m.base === undefined || m.port === undefined || m.home === undefined) continue;
+      if (r.id === f.base) { g.flags[done] = g.turn; continue; }
+      if (!orderedTo(g, f, { base: m.base, port: m.port, home: m.home, words: m.words }, undefined, true)) continue;
+      g.flags[done] = g.turn;
+      // (A voyage's sailing is not told by the order itself: the news of it is the row's.)
+      if (inPassage(f)) headline(g, 'info', `${m.words}.`, nat);
+      continue;
+    }
     if (m.sea !== undefined) {
       // (The record's month at sea keeps the month of the choice it is named with, where that month is drawn.)
       const z = m.turn + moveSlide(g, m) === g.turn && peace(m.with?.split(':')[0]) ? zoneOf(g, m.sea) : -1;
@@ -3651,6 +3726,10 @@ export function navalUpkeep(g: Game, nat: string): void {
   }
   if (!stopDef(g).book) {
     for (const f of fleetsOf(g, nat)) {
+      // (Release 2, ships in harbour, berthsea.ts: a computer's fleet waiting at a forward base in a tense peace has its
+      // own chance of the month at sea, from what is on the map, in the place of its row's. Null with that switch off.)
+      const b = berthCruise(g, f);
+      if (b) { if (b.z >= 0) out.set(f.id, b.z); continue; }
       const z = f.cruise && peace(f.cruise[2]) ? zoneOf(g, f.cruise[0]) : -1;
       if (z >= 0 && dialDraw(g, 'cruise', nat, f.name, g.turn) < f.cruise![1]) out.set(f.id, z);
     }
@@ -5559,14 +5638,31 @@ function routeWatched(g: Game, nat: string, zones: number[]): number | undefined
 }
 const r2 = (x: number): number => Math.round(x * 100) / 100;
 
-/** A night the player fought, as the rules take it: the swing, and boats and destroyers lost by fleet id. A fleet left out rolls its dice. */
-export interface ConvoyFought { swing: number; ss: Record<number, number>; dd: Record<number, number> }
+/** A night the player fought, as the rules take it: the swing, and boats and destroyers lost by fleet id. A fleet left out rolls its dice. 'mv', the convoy's ships the night sank as fought (a whole count): booked on the route's month as a fact the month's headline reads (W5b; the design director, 26 November 12:04Z, Q1), and read by no rule. */
+export interface ConvoyFought { swing: number; ss: Record<number, number>; dd: Record<number, number>; mv?: number }
 
 /**
  * The seam: set by the screen around the month's close (convoyhand.ts), unset otherwise. Asked once a route-month,
  * while the convoy battle is on; undefined leaves the month to the staff's dice.
  */
 export const convoyField: { fought?: (m: ConvoyMeeting) => ConvoyFought | undefined } = {};
+
+const NUMBER_SAID = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+/** A count in words to ten, figures from 11 (the UI director, W5b): 'one ship', 'three ships', '12 ships'. */
+const countSaid = (k: number, one: string, many: string): string => `${k <= 10 ? NUMBER_SAID[k] : k} ${k === 1 ? one : many}`;
+/**
+ * The month headline's second sentence where the player fought a night on the route (W5b; the design director, 26
+ * November 12:04Z, Q2 and Q3): the night's own ships sunk, as booked (nightShips), and nothing of where they fall in the
+ * month's tons, which no rule holds (13:16Z: what the player reads is true by rule, so the bare count). Where the night
+ * lost none, all of the month's tons went down elsewhere on the route, true by fact; 'elsewhere', for the tons include
+ * raiders that are not boats. Empty in a month with no night fought, so the headline is release 1's. The UI director's
+ * final lines (W5c (a), (f), 26 November 12:34Z), the some-lost one bare by the design director's 13:16Z ruling.
+ */
+function nightSaid(ships: number | undefined): string {
+  if (ships === undefined) return '';
+  if (ships === 0) return ' On the night you fought, the convoy lost no ships; all of that tonnage went down elsewhere on the route.';
+  return ` On the night you fought, the convoy lost ${countSaid(ships, 'ship', 'ships')}.`;
+}
 
 /** The nights booked into one nation's month, by route: what the field gave, which fleets it covers, and whether any of it had to be held into the dice's run. */
 export type ConvoyNights = Map<string, { fought: ConvoyFought; ss: Set<number>; dd: Set<number>; clamped: boolean; expect?: Map<number, number> }>;
@@ -5925,6 +6021,10 @@ export function convoyWar(g: Game, nat: string, sunkAt?: Record<number, number>,
     // (Record only, and only with the convoy battle on: the month's swing, and whether a fought night set it.)
     if (swing !== undefined) g.convoys[route.id].swing = swing;
     if (night) g.convoys[route.id].fought = night.clamped ? 'clamped' : 'field';
+    // (Record only, with a night fought: its own ships sunk, as fought, a whole count; the month's headline tells it
+    // apart (W5b, Q1). A seam that hands back anything else books nothing of it.)
+    const mv = night?.fought.mv;
+    if (mv !== undefined && Number.isInteger(mv) && mv >= 0) g.convoys[route.id].nightShips = mv;
     // (Record only, and only with Units decide: the boats the convoy's escorts sank, of subsLost.)
     if (cover) g.convoys[route.id].byEscorts = Object.values(byEscorts ?? {}).reduce((a, b) => a + b, 0);
     // (Record only, with Units decide and the route's count laid: the convoys' side of the month, as the boats stood after the hunt.)
@@ -5933,9 +6033,14 @@ export function convoyWar(g: Game, nat: string, sunkAt?: Record<number, number>,
     if (cover && patrolOn(g)) { const ps = g.patrolSunk?.[nat]; g.convoys[route.id].byAircraft = ps?.turn === g.turn ? zones.reduce((a, z) => a + (ps.seas[z] ?? 0), 0) : 0; }
     if (at) lookConvoy(g, nat, route.id, zones, raiders, escorts, at, tons, cover && { cover, lost: byEscorts ?? {} });
     storyConvoy(g, raiders, escorts, tons, raid > 0);
-    // The monthly figures are news only to the nations fighting over the route.
-    if (tons > 0 && g.human && (g.human === nat || atWar(g, g.human, nat))) {
-      headline(g, 'info', `${cap(route.name)}: ${tons.toLocaleString('en-US')} tons of shipping sunk this month${subsLost ? `, ${subsLost} ${subsLost === 1 ? 'submarine' : 'submarines'} destroyed` : ''}.`, nat, undefined, { arm: 'sea', lost: nat });
+    // The monthly figures are news only to the nations fighting over the route, and to a player who fought a night on it
+    // (an ally's escorts in its guard: W5b, Q3, the review of 26 November). A month that books no tons has no headline,
+    // a night fought or not.
+    // (The first sentence is release 1's in every month, a night fought or not, figures and all: the UI director's W5d 2,
+    // withdrawing W5c (b), for the design director's Q3 and the saves.)
+    const nightShips = g.convoys[route.id].nightShips;
+    if (tons > 0 && g.human && (g.human === nat || atWar(g, g.human, nat) || nightShips !== undefined)) {
+      headline(g, 'info', `${cap(route.name)}: ${tons.toLocaleString('en-US')} tons of shipping sunk this month${subsLost ? `, ${subsLost} ${subsLost === 1 ? 'submarine' : 'submarines'} destroyed` : ''}.${nightSaid(nightShips)}`, nat, undefined, { arm: 'sea', lost: nat });
     }
   }
 }

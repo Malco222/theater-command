@@ -52,9 +52,11 @@ void ACampaignPhotographer::Begin(const FString& InFolder)
 		Shot.OpeningNation = TEXT("GER");
 	}
 	{
+		// (The front door, 25 November 2026.) The year by what it is, not by its place in the list: it was "the third",
+		// and on the whole world the list is September 1939 alone. There the picture is taken on that one day.
 		FShot& Shot = Add(TEXT("00b-opening-1941"), TEXT("Frankfurt"), 0.56f);
 		Shot.bOpening = true;
-		Shot.OpeningYear = 2;
+		Shot.OpeningYearWord = TEXT("1941");
 		Shot.OpeningNation = TEXT("SOV");
 	}
 	{
@@ -1196,7 +1198,22 @@ void ACampaignPhotographer::Arrange(const FShot& Given)
 		{
 			Controller->ShowOpeningTab(Shot.OpeningTab);
 		}
-		if (Shot.OpeningYear >= 0)
+		if (!Shot.OpeningYearWord.IsEmpty())
+		{
+			// (The front door.) The day asked for by its year; the last day on the list where no day has that year.
+			const TArray<FOpeningYear>& Days = Controller->GetOpening().Years;
+			int32 DayAt = Days.Num() - 1;
+			for (int32 Nth = 0; Nth < Days.Num(); ++Nth)
+			{
+				if (Days[Nth].Year.ToString() == Shot.OpeningYearWord)
+				{
+					DayAt = Nth;
+					break;
+				}
+			}
+			Controller->PickGrandYear(DayAt, true);
+		}
+		else if (Shot.OpeningYear >= 0)
 		{
 			Controller->PickGrandYear(Shot.OpeningYear, true);
 		}
@@ -2284,6 +2301,16 @@ void ACampaignPhotographer::Tick(float DeltaSeconds)
 		UE_LOG(LogTheater, Display, TEXT("Photographer: %s at %.1f frames a second (%dx%d; game %.1f ms, draw %.1f ms, graphics chip %.1f ms)"),
 			*Shot.Name, Frames / Clock, View.X, View.Y,
 			FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+		// (The looks' mend, 22 December 2026: what the ground in the middle of the picture is painted with, and whether
+		// the haze lies on it, for the pictures of the far side that came out flat and grey.)
+		{
+			const ACampaignPlayerController* Looker = Cast<ACampaignPlayerController>(GetWorld()->GetFirstPlayerController());
+			const ACampaignCameraPawn* LookerEye = Looker ? Cast<ACampaignCameraPawn>(Looker->GetPawn()) : nullptr;
+			if (LookerEye && Looker->GetMap())
+			{
+				UE_LOG(LogTheater, Display, TEXT("Photographer: %s: the ground: %s"), *Shot.Name, *Looker->GetMap()->SayGround(LookerEye->GetFocus()));
+			}
+		}
 		bTaken = true;
 		// ("-TheaterClip=24,0.25": the first picture is followed by so many more of the same view, so many seconds
 		// apart, named after it, to be put together as a short clip by Tools/clip.swift.)

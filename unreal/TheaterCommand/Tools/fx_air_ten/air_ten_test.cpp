@@ -21,7 +21,21 @@
 //      over a ship at anchor's deck, out past her bow toward the aircraft): a gun past guns_from_m on a ship at anchor
 //      lays no piece that stays with her, and flies its tracers; an aircraft's far gun, and every near gun, as before to
 //      the byte; with the key at 0, the bars as before.
+//   E. ships throw up a wall of anti-aircraft fire (flyShipFlak, battle-fx-air-shipflak.json; Brian, 15 December): the
+//      row's wiring read as text; a far ship's .50 and 1.1-inch dots under half as wide and red, no longer burning past
+//      white; a Japanese ship's keep their colour; a near ship gun's and an aircraft's far gun's frames as before; the
+//      wall's heavy flak as it is laid since 22 December (Brian's Mac of 16 December showed 8 to 15 bursts in a view:
+//      the air battle draws nothing past 4 km, and the barrage over a fleet is past that on the run in): a ship's burst
+//      by how far it is from the eye (ship_heavy, heavy_far past 2.5 km, ship_speck past 5 km), each seen out to its
+//      own beyond_m 14 km where a burst of any other kind stops at the draw range, the far forms a few pieces each, and
+//      the wall's sustained fire hanging 50 s held under two thirds of the room.
 //
+//   F. the ships' light fire seen from far, as burning sparks (the same row and overlay: air_guns.tracers.ship_spark,
+//      ship_flash, ship_haze; Brian's Mac of 16 December showed part E's far dashes as red scratches on the water): a far
+//      ship's tracer a point and no dash, near four times past white, at least a drawn point of his Mac's picture wide,
+//      its nation's colour in its fringe; gone where its round falls into the sea; a flash at the muzzle for each round, no
+//      more than ship_flash.most alight, and ship_haze.most puffs of haze; the harbour's pieces against part E's dashes;
+//      with ship_spark.on 0, or no such keys, part E's dashes to the byte (part E's own dot checks are held so).
 //
 //   AIR_TEN_BENCH=1: what one vapour piece costs to lay, with each of its looks taken off (no checks).
 //
@@ -1169,6 +1183,392 @@ namespace
 		Check(NearNowLit * 10 >= NearOpenLit * 9 && FarNowLit < FarOpenLit, "the nearest ship keeps her fire; the farthest go without first", Fmt("nearest %.0f of %.0f, farthest %.0f of %.0f", static_cast<double>(NearNowLit), static_cast<double>(NearOpenLit), static_cast<double>(FarNowLit), static_cast<double>(FarOpenLit)));
 	}
 
+	// -----------------------------------------------------------------------------------------------------------------
+	// E. Ships throw up a wall of anti-aircraft fire (flyShipFlak, battle-fx-air-shipflak.json)
+
+	/** One gun as ShipGunPlay fires it, for 6 s: its far one-piece tracers' widest cap (MostPx) and narrowest floor
+	 * (LeastPx), the reddest and the least red of their colours (red over green), and the frames' hashes folded. */
+	struct DotRun
+	{
+		size_t Dots = 0;
+		double WidestPx = 0.0, LeastPx = 1e9, MostRedOverGreen = 0.0, LeastRedOverGreen = 1e9, MostOver = 0.0;
+		uint64_t All = 0;
+	};
+	DotRun DotPlay(const JsonRecipe& R, const Vec& Muzzle, const Vec& Aim, const Vec& Carry, const Vec& EyeAt, const char* Kind, double Rate, double Mv, const char* Nation)
+	{
+		Battle Fx;
+		Begin(Fx, R);
+		DotRun Out;
+		Out.All = 1469598103934665603ull;
+		Fx.Draw(0.0, Eye(EyeAt, Muzzle));
+		for (int F = 0; F <= 180; ++F)
+		{
+			const double T = F / 30.0;
+			const Vec At = Muzzle + Carry * T;
+			const size_t From = Fx.Bits.size();
+			Fx.AirGun(T, 5, At, Aim + Carry * T, Carry, Kind, Rate, Mv, Nation);
+			for (size_t I = From; I < Fx.Bits.size(); ++I)
+			{
+				const Bit& B = Fx.Bits[I];
+				if (B.Form != Bit::Shape::Streak || !B.bFired)
+				{
+					continue;
+				}
+				++Out.Dots;
+				Out.WidestPx = std::max(Out.WidestPx, B.MostPx);
+				Out.LeastPx = std::min(Out.LeastPx, B.LeastPx);
+				const double Rg = B.Col.R / std::max(1e-6, static_cast<double>(B.Col.G));
+				Out.MostRedOverGreen = std::max(Out.MostRedOverGreen, Rg);
+				Out.LeastRedOverGreen = std::min(Out.LeastRedOverGreen, Rg);
+				Out.MostOver = std::max(Out.MostOver, B.Over);
+			}
+			const int N = Fx.Draw(T, Eye(EyeAt + Carry * T, At));
+			Out.All = (Out.All ^ Hash(Fx, N)) * 1099511628211ull;
+		}
+		return Out;
+	}
+
+	/** A wall of heavy flak as the flight core lays it: Rate bursts a second for Secs seconds, along an attack's path 1 to
+	 * 6 km from the eye at 300 to 2,000 m, each laid as NearKind, past FarM from the eye as FarKind and past SpeckM as
+	 * SpeckKind; drawn as the air battle draws (air.draw_beyond_m) at 30 frames a second, to Secs and 10 s on: the most
+	 * pieces held, the most puffs a frame, and the ms a frame. */
+	struct WallRun
+	{
+		size_t MostBits = 0;
+		int MostLaid = 0, Bursts = 0;
+		double Ms = 0.0;
+	};
+	WallRun WallPlay(const JsonRecipe& R, double Rate, double Secs, const char* NearKind, double FarM, const char* FarKind, double SpeckM, const char* SpeckKind)
+	{
+		Battle Fx;
+		BeginAir(Fx, R);
+		WallRun Out;
+		const Vec EyeAt(0.0, -1000.0, 300.0), Look(0.0, 2500.0, 600.0);
+		Fx.Draw(0.0, Eye(EyeAt, Look));
+		double Owed = 0.0;
+		uint64_t Seed = 88172645463325252ull;
+		auto Next = [&Seed]() { Seed ^= Seed << 13; Seed ^= Seed >> 7; Seed ^= Seed << 17; return static_cast<double>(Seed % 1000003ull) / 1000003.0; };
+		double Spent = 0.0;
+		int Frames = 0;
+		for (int F = 0; F <= static_cast<int>(Secs * 30.0) + 300; ++F)
+		{
+			const double T = F / 30.0;
+			if (T <= Secs)
+			{
+				Owed += Rate / 30.0;
+				for (; Owed >= 1.0; Owed -= 1.0)
+				{
+					// (one roll at a time: the order a call's arguments are worked out in is the compiler's own)
+					const double BurstX = -2500.0 + 5000.0 * Next();
+					const double BurstY = 5000.0 * Next();
+					const double BurstZ = 300.0 + 1700.0 * Next();
+					const Vec At(BurstX, BurstY, BurstZ);
+					const double Away = (At - EyeAt).Length();
+					Fx.AirFlak(T, At, Away > SpeckM ? SpeckKind : Away > FarM ? FarKind : NearKind);
+					++Out.Bursts;
+				}
+			}
+			const auto Was = std::chrono::steady_clock::now();
+			const int N = Fx.Draw(T, Eye(EyeAt, Look));
+			Spent += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Was).count();
+			++Frames;
+			Out.MostLaid = std::max(Out.MostLaid, N);
+			Out.MostBits = std::max(Out.MostBits, Fx.Bits.size());
+		}
+		Out.Ms = Spent / std::max(1, Frames);
+		return Out;
+	}
+
+	void PartE(const char* Base)
+	{
+		std::printf("E. Ships throw up a wall of anti-aircraft fire (flyShipFlak, battle-fx-air-shipflak.json)\n");
+		// (the overlays as the air battle lays them as shipped: flak by its size and thin tracers, then this row's)
+		const JsonRecipe Before = With(Base, { "battle-fx-air-flak.json", "battle-fx-air-tracers.json" });
+		const JsonRecipe After = With(Base, { "battle-fx-air-flak.json", "battle-fx-air-tracers.json", "battle-fx-air-shipflak.json" });
+		Check(Before.Get("air_guns.tracers.ship_far_px", 0.0) == 0.0 && After.Get("air_guns.tracers.ship_far_px", 0.0) > 0.0 && After.Get("air_flak.heavy_far.long_m", 0.0) == Before.Get("air_flak.heavy.long_m", -1.0),
+			"the overlay: far ship dots and a far burst as wide as heavy's; without it neither", Fmt("ship_far_px %.1f, heavy_far %.0f m", After.Get("air_guns.tracers.ship_far_px", 0.0), After.Get("air_flak.heavy_far.long_m", 0.0)));
+		// (the row's wiring in the Unreal-only files, which cannot be built here: read as text)
+		{
+			const std::string Src = Overlays + "/../../Source/TheaterCommand";
+			std::string Live, Ship, Air, State;
+			const bool bRead = ReadAll(Src + "/Battle/LandLive.cpp", Live) && ReadAll(Src + "/Release2Ship.cpp", Ship) && ReadAll(Src + "/Battle/AirBattle.cpp", Air) && ReadAll(Src + "/Battle/AirBattleState.h", State);
+			Check(bRead && Times(Live, "{ TEXT(\"flyShipFlak\"), TEXT(\"Ships throw up a wall of anti-aircraft fire\"), TEXT(\"") == 1 && Times(Live, "TEXT(\"TheaterAirNoShipFlak\"), false, TEXT(\"TheaterAirShipFlak\") }") == 1,
+				"the row flyShipFlak on the Battle rules card, its words (LandLive.cpp)", bRead ? "read" : "a file not read");
+			Check(bRead && Times(Ship, "{ TEXT(\"flyShipFlak\"), EKind::LandRule, TEXT(\"\"), TEXT(\"\"), TEXT(\"flyShipFlak\"), true, ") == 1, "it ships ON (Release2Ship.cpp)", "");
+			Check(bRead && Times(Air, "FLandLive::RuleNow(TEXT(\"flyShipFlak\"))") == 1 && Times(Air, "S.bShipFlak = ShipFlakOn();") == 1 && Times(Air, "Kit.LayOver(TEXT(\"battle-fx-air-shipflak.json\"))") == 1 && Times(State, "bool bShipFlak = false;") == 1,
+				"read once as a battle opens, laid over both kits (AirBattle.cpp)", "");
+		}
+		// (Brian's 5-pearl-gun-dots-too-big: a battleship at anchor 1.7 km from the eye, her guns on a torpedo plane)
+		const Vec Ship(0.0, 0.0, 12.0), Plane(1285.0, 0.0, 47.0), Still(0.0, 0.0, 0.0), Far(-400.0, -1650.0, 136.0), Near(-200.0, -700.0, 60.0);
+		// (the dashes of 15 December: the sparks of part F laid aside, ship_spark.on 0)
+		JsonRecipe Dashes = After;
+		Dashes.Numbers["air_guns.tracers.ship_spark.on"] = 0.0;
+		const DotRun Was40 = DotPlay(Before, Ship, Plane, Still, Far, "aa40", 140.0, 823.0, "us");
+		const DotRun Now40 = DotPlay(Dashes, Ship, Plane, Still, Far, "aa40", 140.0, 823.0, "us");
+		const DotRun Was50 = DotPlay(Before, Ship, Plane, Still, Far, "hmg", 550.0, 887.0, "us");
+		const DotRun Now50 = DotPlay(Dashes, Ship, Plane, Still, Far, "hmg", 550.0, 887.0, "us");
+		const double Px = After.Get("air_guns.tracers.ship_far_px", 0.0);
+		Check(Now40.Dots > 0 && Now40.WidestPx <= Px * After.Get("air_guns.aa40.tracer_wide", 1.0) + 1e-6 && Was40.WidestPx > 2.0 * Now40.WidestPx,
+			"her 1.1-inch's far dots under half as wide as before", Fmt("%.2f px (least %.2f), before %.2f px", Now40.WidestPx, Now40.LeastPx, Was40.WidestPx));
+		Check(Now50.Dots > 0 && Now50.WidestPx <= Px + 1e-6 && Was50.WidestPx > 2.0 * Now50.WidestPx, "her .50s' far dots under half as wide as before",
+			Fmt("%.2f px (least %.2f), before %.2f px", Now50.WidestPx, Now50.LeastPx, Was50.WidestPx));
+		Check(Now40.LeastRedOverGreen > 6.0 && Now50.LeastRedOverGreen > 6.0 && Now40.LeastRedOverGreen > 3.0 * Was40.LeastRedOverGreen && Now50.LeastRedOverGreen > 3.0 * Was50.LeastRedOverGreen,
+			"redder: red over green past 6, and three times what it was (peach)", Fmt("1.1-inch %.2f (was %.2f), .50 %.2f (was %.2f)", Now40.LeastRedOverGreen, Was40.LeastRedOverGreen, Now50.LeastRedOverGreen, Was50.LeastRedOverGreen));
+		Check(Now40.MostOver <= 1.2 && Now50.MostOver <= 1.2, "and no longer burning far past white (the cream)", Fmt("over %.2f and %.2f (were %.2f and %.2f)", Now40.MostOver, Now50.MostOver, Was40.MostOver, Was50.MostOver));
+		const DotRun WasJp = DotPlay(Before, Ship, Plane, Still, Far, "aa25", 220.0, 900.0, "jp");
+		const DotRun NowJp = DotPlay(Dashes, Ship, Plane, Still, Far, "aa25", 220.0, 900.0, "jp");
+		Check(NowJp.Dots > 0 && NowJp.LeastRedOverGreen == WasJp.LeastRedOverGreen && NowJp.MostRedOverGreen == WasJp.MostRedOverGreen && NowJp.WidestPx < WasJp.WidestPx,
+			"a Japanese ship's far 25 mm: her pale yellow kept, smaller", Fmt("red over green %.2f, %.2f px (was %.2f px)", NowJp.LeastRedOverGreen, NowJp.WidestPx, WasJp.WidestPx));
+		const DotRun NearWas = DotPlay(Before, Ship, Plane, Still, Near, "aa40", 140.0, 823.0, "us");
+		const DotRun NearNow = DotPlay(After, Ship, Plane, Still, Near, "aa40", 140.0, 823.0, "us");
+		Check(NearWas.All == NearNow.All, "her gun 730 m off (near): frames as before", Hex(NearNow.All));
+		const Vec Fighter(0.0, 0.0, 1000.0), Ahead(600.0, 0.0, 1000.0), Flying(120.0, 0.0, 0.0), Abeam(0.0, -2000.0, 1000.0);
+		const DotRun AirWas = DotPlay(Before, Fighter, Ahead, Flying, Abeam, "hmg", 800.0, 887.0, "us");
+		const DotRun AirNow = DotPlay(After, Fighter, Ahead, Flying, Abeam, "hmg", 800.0, 887.0, "us");
+		Check(AirWas.All == AirNow.All, "an aircraft's far gun 2 km off: frames as before", Hex(AirNow.All));
+		// (the three forms of a ship's burst, and how far each is seen)
+		const double Reach = After.Get("air_flak.ship_speck.beyond_m", 0.0);
+		Check(Reach >= 10000.0 && After.Get("air_flak.ship_heavy.beyond_m", 0.0) == Reach && After.Get("air_flak.heavy_far.beyond_m", 0.0) == Reach && Before.Get("air_flak.heavy.beyond_m", 0.0) == 0.0 && After.Get("air_flak.heavy.beyond_m", 0.0) == 0.0,
+			"the overlay: a ship's burst near, far and a speck, each with a reach of its own; heavy with none", Fmt("beyond_m %.0f m", Reach));
+		// (one burst Off metres from the eye, a little above it, looked at for 3 s: the most puffs laid for the eye in a
+		// frame, and the pieces the burst made)
+		auto OneBurst = [](const JsonRecipe& R, const char* Kind, double Off, size_t& Pieces)
+		{
+			Battle Fx;
+			BeginAir(Fx, R);
+			const Vec EyeAt(0.0, 0.0, 300.0), At(0.0, Off, 900.0);
+			Fx.Draw(0.0, Eye(EyeAt, At));
+			const size_t From = Fx.Bits.size();
+			Fx.AirFlak(0.0, At, Kind);
+			Pieces = Fx.Bits.size() - From;
+			int Most = 0;
+			for (int F = 1; F <= 90; ++F)
+			{
+				Most = std::max(Most, Fx.Draw(F / 30.0, Eye(EyeAt, At)));
+			}
+			return Most;
+		};
+		size_t HeavyPieces = 0, NearPieces = 0, FarPieces = 0, SpeckPieces = 0, Unused = 0;
+		const int HeavyNear = OneBurst(Before, "heavy", 2000.0, HeavyPieces);
+		const int HeavyPast = OneBurst(Before, "heavy", 6000.0, Unused);
+		const int ShipNear = OneBurst(After, "ship_heavy", 2000.0, NearPieces);
+		const int ShipFar = OneBurst(After, "heavy_far", 4500.0, FarPieces);
+		const int SpeckSeen = OneBurst(After, "ship_speck", 9000.0, SpeckPieces);
+		const int SpeckPast = OneBurst(After, "ship_speck", Reach + 1500.0, Unused);
+		Check(HeavyNear > 0 && HeavyPast == 0 && ShipNear > 0 && ShipFar > 0 && SpeckSeen > 0 && SpeckPast == 0,
+			"a ship's burst is seen from the run in: 9 km off laid for the eye, where a heavy burst 6 km off is not; none past its reach",
+			Fmt("puffs laid: heavy 2 km %.0f and 6 km %.0f; a ship's 2 km %.0f, 4.5 km %.0f, ", HeavyNear, HeavyPast, ShipNear, ShipFar) + Fmt("9 km %.0f, past its reach %.0f", SpeckSeen, SpeckPast));
+		// (a speck: one puff and its flash's three pieces, which are gone in a tenth of a second)
+		Check(SpeckPieces >= 1 && SpeckPieces < FarPieces && FarPieces < NearPieces && NearPieces <= HeavyPieces && SpeckPieces <= 4,
+			"the farther the burst the fewer its pieces: a speck four at most, the near one no more than heavy's",
+			Fmt("heavy %.0f, a ship's near %.0f, far %.0f, a speck %.0f", static_cast<double>(HeavyPieces), static_cast<double>(NearPieces), static_cast<double>(FarPieces), static_cast<double>(SpeckPieces)));
+		// (the wall's room. Before the row: four heavy bursts a second for 25 s (RoundsMost). The row on, as the flight
+		// core lays it since 22 December: the wall's sustained fire, 0.9 of WallBurstsMost 650 over WallHangS 50 s, 11.7
+		// a second, for those 50 s, each burst by how far it is from the eye, ship_heavy to 2.5 km, heavy_far to 5 km and
+		// ship_speck past that; and the same all as heavy, to show what the three forms save. The room: game.max_puffs)
+		const WallRun Today = WallPlay(Before, 4.0, 25.0, "heavy", 1e9, "heavy", 1e9, "heavy");
+		const WallRun Wall = WallPlay(After, 11.7, 50.0, "ship_heavy", 2500.0, "heavy_far", 5000.0, "ship_speck");
+		const WallRun AllHeavy = WallPlay(After, 11.7, 50.0, "heavy", 1e9, "heavy", 1e9, "heavy");
+		const double Room = After.Get("game.max_puffs", 0.0);
+		std::printf("  info %-66s %s\n", "the wall's room: pieces held, puffs a frame, ms a frame",
+			(std::string(Fmt("before (4 a second, 25 s) %.0f, %.0f, %.3f ms; ", static_cast<double>(Today.MostBits), Today.MostLaid, Today.Ms)) + Fmt("on (11.7 a second, 50 s, by distance) %.0f, %.0f, %.3f ms; ", static_cast<double>(Wall.MostBits), Wall.MostLaid, Wall.Ms) + Fmt("all heavy %.0f, %.0f, %.3f ms", static_cast<double>(AllHeavy.MostBits), AllHeavy.MostLaid, AllHeavy.Ms)).c_str());
+		// (the puffs a frame, and the wall's pieces to the one, are in the info line only: the two compilers lay one puff
+		// more or less at a frame's edge, and a burst of 3 or 4 lobes one lobe more or less; the checks say them to the
+		// nearest hundred)
+		auto Hundreds = [](size_t N) { return std::round(static_cast<double>(N) / 100.0) * 100.0; };
+		Check(Wall.MostBits * 2 < AllHeavy.MostBits, "a ship's three forms hold under half the pieces the same fire would as heavy",
+			Fmt("about %.0f against about %.0f pieces held at most", Hundreds(Wall.MostBits), Hundreds(AllHeavy.MostBits)));
+		Check(Room > 0.0 && static_cast<double>(Wall.MostBits) * 3.0 <= Room * 2.0 && Wall.Bursts > 5 * Today.Bursts,
+			"the wall, six times today's bursts in the sky: under two thirds of the room",
+			Fmt("about %.0f pieces held at most of %.0f (today's about %.0f); ", Hundreds(Wall.MostBits), Room, Hundreds(Today.MostBits)) + Fmt("%.0f bursts against %.0f", Wall.Bursts, Today.Bursts));
+	}
+
+	// -----------------------------------------------------------------------------------------------------------------
+	// F. The ships' light fire seen from far, as burning sparks (air_guns.tracers.ship_spark, ship_flash, ship_haze)
+
+	/** One gun fired for Secs, as DotPlay fires it: its sparks (Glow 2 streaks) and their looks as they are drawn, its
+	 * flashes and haze, the rounds it fired, and how many tracers shone from under the sea. */
+	struct SparkRun
+	{
+		size_t Sparks = 0, Fringes = 0, Flashes = 0, Hazes = 0, UnderSea = 0, OffMuzzle = 0;
+		int Rounds = 0;
+		double LongestRatio = 0.0, NarrowestPx = 1e9, WidestPx = 0.0, LeastOver = 1e9, FringeRedOverGreen = 1e9, CoreGreenOverBlue = 0.0;
+		uint64_t All = 1469598103934665603ull;
+	};
+	SparkRun SparkPlay(const JsonRecipe& R, const Vec& Muzzle, const Vec& Aim, const Vec& EyeAt, const char* Kind, double Rate, double Mv, const char* Nation, double Secs)
+	{
+		Battle Fx;
+		BeginAir(Fx, R);
+		SparkRun Out;
+		const Battle::View V = Eye(EyeAt, Muzzle);
+		Fx.Draw(0.0, V);
+		int Was = -1;
+		for (int F = 0; F <= static_cast<int>(Secs * 30.0); ++F)
+		{
+			const double T = F / 30.0;
+			const size_t From = Fx.Bits.size();
+			Fx.AirGun(T, 5, Muzzle, Aim, Vec(), Kind, Rate, Mv, Nation);
+			for (const Battle::Firing& G : Fx.Firings)
+			{
+				Out.Rounds += Was < 0 ? 0 : G.Count - Was;
+				Was = G.Count;
+			}
+			for (size_t I = From; I < Fx.Bits.size(); ++I)
+			{
+				const Bit& B = Fx.Bits[I];
+				if (B.Form == Bit::Shape::Streak)
+				{
+					const bool bCore = B.Glow == 2;
+					++(bCore ? Out.Sparks : Out.Fringes);
+					if (bCore)
+					{
+						Out.LeastOver = std::min(Out.LeastOver, B.Over);
+						Out.CoreGreenOverBlue = std::max(Out.CoreGreenOverBlue, static_cast<double>(B.Col.G) / std::max(1e-6, static_cast<double>(B.Col.B)));
+					}
+					else
+					{
+						Out.FringeRedOverGreen = std::min(Out.FringeRedOverGreen, static_cast<double>(B.Col.R) / std::max(1e-6, static_cast<double>(B.Col.G)));
+					}
+					continue;
+				}
+				++(B.bLight ? Out.Flashes : Out.Hazes);
+				Out.OffMuzzle += (B.From - Muzzle).Length() > 3.0 ? 1u : 0u;
+			}
+			const int N = Fx.Draw(T, V);
+			Out.All = (Out.All ^ Hash(Fx, N)) * 1099511628211ull;
+			// (each spark as it stands on the screen: how long and how wide its fan is, in the pixels the kit is told)
+			for (const Bit& B : Fx.Bits)
+			{
+				const double Age = T - B.Born;
+				if (B.Form == Bit::Shape::Streak && B.bFired && Age >= 0.0 && Age <= B.Life && Fx.Where(B, Age).Z < -5.0)
+				{
+					++Out.UnderSea;
+				}
+			}
+			for (int Slot = 0; Slot < N; ++Slot)
+			{
+				const size_t First = static_cast<size_t>(Slot) * static_cast<size_t>(Fx.PerPuff());
+				// (a fan burning past half the gain in red is a spark's core or a flash: a flash is as long as it is wide)
+				if (Fx.Colours()[First * 4] < 140 || Fx.Colours()[First * 4 + 3] < 40)
+				{
+					continue;
+				}
+				const Vec Mid = Fx.Points()[First];
+				const double Deep = (Mid - V.Eye).Dot(V.Forward);
+				double Far = 0.0, NearIn = 1e9;
+				for (size_t K = 1 + static_cast<size_t>(Fx.Ring()); K < static_cast<size_t>(Fx.PerPuff()); ++K)
+				{
+					const Vec Off = Fx.Points()[First + K] - Mid;
+					const double Px = std::hypot(Off.Dot(V.Right), Off.Dot(V.Up)) * V.PixelsPerRadian / std::max(Deep, 1.0);
+					Far = std::max(Far, Px);
+					NearIn = std::min(NearIn, Px);
+				}
+				Out.LongestRatio = std::max(Out.LongestRatio, Far / std::max(NearIn, 1e-6));
+				Out.NarrowestPx = std::min(Out.NarrowestPx, 2.0 * NearIn);
+				Out.WidestPx = std::max(Out.WidestPx, 2.0 * NearIn);
+			}
+		}
+		return Out;
+	}
+
+	/** Part D's harbour (64 far 40 mm streams, 10 s) with each stream at PerMin rounds a minute: the most pieces, tracers'
+	 * cores, flashes and haze puffs alight at once, the most puffs laid a frame, and the ms a frame. */
+	struct SparkHarbour
+	{
+		size_t Pieces = 0, Cores = 0, Flashes = 0, Hazes = 0;
+		int Laid = 0;
+		double Ms = 0.0;
+	};
+	SparkHarbour SparkHarbourPlay(const JsonRecipe& R, double PerMin)
+	{
+		Battle Fx;
+		BeginAir(Fx, R);
+		SparkHarbour Out;
+		const Vec EyeAt(-400.0, -1650.0, 136.0), Plane(1285.0, 0.0, 347.0);
+		const Battle::View V = Eye(EyeAt, Vec(0.0, 0.0, 12.0));
+		Fx.Draw(0.0, V);
+		const auto Was = std::chrono::steady_clock::now();
+		for (int F = 0; F <= 300; ++F)
+		{
+			const double T = F / 30.0;
+			for (int G = 0; G < 64; ++G)
+			{
+				Fx.AirGun(T, 100 + G, Vec(-120.0 * (G / 8) + 20.0 * (G % 8), 260.0 * (G / 8), 12.0), Plane, Vec(), "aa40", PerMin, 823.0, "us");
+			}
+			Out.Laid = std::max(Out.Laid, Fx.Draw(T, V));
+			size_t Cores = 0, Flashes = 0, Hazes = 0;
+			for (const Bit& B : Fx.Bits)
+			{
+				if (T > B.Born + B.Life)
+				{
+					continue;
+				}
+				Cores += B.Form == Bit::Shape::Streak && B.Glow == 2 ? 1u : 0u;
+				Flashes += B.Form != Bit::Shape::Streak && B.bLight ? 1u : 0u;
+				Hazes += B.Form != Bit::Shape::Streak && !B.bLight ? 1u : 0u;
+			}
+			Out.Pieces = std::max(Out.Pieces, Fx.Bits.size());
+			Out.Cores = std::max(Out.Cores, Cores);
+			Out.Flashes = std::max(Out.Flashes, Flashes);
+			Out.Hazes = std::max(Out.Hazes, Hazes);
+		}
+		Out.Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Was).count() / 301.0;
+		return Out;
+	}
+
+	void PartF(const char* Base)
+	{
+		std::printf("F. The ships' light fire seen from far, as burning sparks (ship_spark, ship_flash, ship_haze)\n");
+		const std::vector<std::string> Row = { "battle-fx-air-flak.json", "battle-fx-air-tracers.json", "battle-fx-air-shipflak.json" };
+		const JsonRecipe Without = With(Base, { Row[0], Row[1] });
+		const JsonRecipe On = With(Base, Row);
+		JsonRecipe Dashes = On, Bare = On;
+		Dashes.Numbers["air_guns.tracers.ship_spark.on"] = 0.0;
+		for (auto It = Bare.Numbers.begin(); It != Bare.Numbers.end();)
+		{
+			const std::string& Path = It->first;
+			const bool bOurs = Path.rfind("air_guns.tracers.", 0) == 0 && (Path.find("ship_spark.") != std::string::npos || Path.find(".ship_flash.") != std::string::npos || Path.find(".ship_haze.") != std::string::npos);
+			It = bOurs ? Bare.Numbers.erase(It) : std::next(It);
+		}
+		Check(Without.Get("air_guns.tracers.ship_spark.on", 0.0) == 0.0 && On.Get("air_guns.tracers.ship_spark.on", 0.0) == 1.0 && Bare.Get("air_guns.tracers.ship_spark.on", -1.0) == -1.0,
+			"the overlay lays the sparks; without the row there are none", Fmt("%.0f keys of theirs", static_cast<double>(On.Numbers.size() - Bare.Numbers.size())));
+		// (a cruiser 2.4 km from the eye, her 1.1-inch on an aircraft high to one side; then on a torpedo plane)
+		const Vec Ship(0.0, 0.0, 12.0), High(1200.0, 0.0, 900.0), Low(1285.0, 0.0, 47.0), Far(0.0, -2400.0, 330.0);
+		const SparkRun Dash = SparkPlay(Dashes, Ship, High, Far, "aa40", 280.0, 823.0, "us", 6.0);
+		const SparkRun DashBare = SparkPlay(Bare, Ship, High, Far, "aa40", 280.0, 823.0, "us", 6.0);
+		const SparkRun Spark = SparkPlay(On, Ship, High, Far, "aa40", 280.0, 823.0, "us", 6.0);
+		Check(Dash.All == DashBare.All && Dash.Flashes == 0 && Dash.Hazes == 0 && Dash.Sparks > 0, "ship_spark.on 0, or no such keys: the dashes, frames the same", Hex(Dash.All));
+		Check(Spark.Sparks == Dash.Sparks && Spark.Sparks > 20, "as many sparks as the gun fired tracers, no more", Fmt("%.0f sparks, %.0f dashes", static_cast<double>(Spark.Sparks), static_cast<double>(Dash.Sparks)));
+		Check(Spark.LeastOver >= 3.0 && Dash.LeastOver < 1.2, "burning far past white, where the dash was hardly brighter than paper", Fmt("over %.2f (the dash %.2f)", Spark.LeastOver, Dash.LeastOver));
+		const double DrawnPoint = 2881.0 / 1077.0;
+		Check(Spark.WidestPx > 0.0 && Spark.NarrowestPx >= DrawnPoint && Spark.WidestPx <= 12.0, "never under one drawn point of his Mac's picture (2.7 px), never a blob", Fmt("%.1f to %.1f px wide", Spark.NarrowestPx, Spark.WidestPx));
+		Check(Spark.LongestRatio > 1.0 && Spark.LongestRatio < 3.2, "a point, never a dash: under 3.2 times as long as wide", Fmt("%.1f", Spark.LongestRatio));
+		Check(Spark.Fringes == Spark.Sparks && Spark.FringeRedOverGreen > 6.0, "an American ship's fringe red: red over green past 6", Fmt("%.1f, %.0f fringes", Spark.FringeRedOverGreen, static_cast<double>(Spark.Fringes)));
+		const SparkRun Jp = SparkPlay(On, Ship, High, Far, "aa25", 440.0, 900.0, "jp", 6.0);
+		const SparkRun JpDash = SparkPlay(Dashes, Ship, High, Far, "aa25", 440.0, 900.0, "jp", 6.0);
+		Check(Jp.Sparks > 0 && Jp.CoreGreenOverBlue == JpDash.CoreGreenOverBlue && Jp.FringeRedOverGreen < 2.0, "a Japanese ship's keep their pale yellow", Fmt("green over blue %.2f, fringe red over green %.2f", Jp.CoreGreenOverBlue, Jp.FringeRedOverGreen));
+		const SparkRun Past = SparkPlay(On, Ship, High, Vec(0.0, -3200.0, 330.0), "aa40", 280.0, 823.0, "us", 6.0);
+		Check(Past.Sparks > 0 && Past.Fringes == 0, "past fringe_within_m a spark is its core alone, one piece", Fmt("%.0f sparks, %.0f fringes", static_cast<double>(Past.Sparks), static_cast<double>(Past.Fringes)));
+		// (each round flashes at the muzzle; the gun's first frame is not counted in Rounds)
+		Check(Spark.Flashes >= static_cast<size_t>(Spark.Rounds) && Spark.Flashes <= static_cast<size_t>(Spark.Rounds) + 1 && Spark.OffMuzzle == 0, "a flash at the muzzle for each round fired, no more",
+			Fmt("%.0f flashes, %.0f rounds", static_cast<double>(Spark.Flashes), static_cast<double>(Spark.Rounds)));
+		Check(Spark.Hazes >= 3 && Spark.Hazes <= 5, "a puff of thin haze every ship_haze.every_s she fires", Fmt("%.0f in 6 s", static_cast<double>(Spark.Hazes)));
+		const SparkRun LowDash = SparkPlay(Dashes, Ship, Low, Far, "aa40", 280.0, 823.0, "us", 8.0);
+		const SparkRun LowSpark = SparkPlay(On, Ship, Low, Far, "aa40", 280.0, 823.0, "us", 8.0);
+		Check(LowDash.UnderSea > 0 && LowSpark.UnderSea == 0 && LowSpark.Sparks >= LowDash.Sparks, "at a torpedo plane: a spark goes out where its round falls into the sea", Fmt("under the sea %.0f (the dashes %.0f, a frame each)", static_cast<double>(LowSpark.UnderSea), static_cast<double>(LowDash.UnderSea)));
+		// (the harbour: 64 far streams at a quad 1.1-inch's 280 rounds a minute each, twice part D's fire)
+		const SparkHarbour Was = SparkHarbourPlay(Dashes, 280.0);
+		const SparkHarbour Now = SparkHarbourPlay(On, 280.0);
+		std::printf("  info %-66s %s\n", "a harbour of 64 far streams: pieces held, puffs a frame, ms a frame",
+			(Fmt("dashes %.0f, %.0f, %.3f ms; ", static_cast<double>(Was.Pieces), Was.Laid, Was.Ms) + Fmt("sparks %.0f, %.0f, %.3f ms", static_cast<double>(Now.Pieces), Now.Laid, Now.Ms)).c_str());
+		auto Hundreds = [](size_t N) { return std::round(static_cast<double>(N) / 100.0) * 100.0; };
+		Check(static_cast<double>(Now.Cores) <= On.Get("game.air_far.guns_spark_most", 0.0) && Now.Cores > 200, "a harbour's sparks within today's room, guns_spark_most", Fmt("about %.0f", Hundreds(Now.Cores)));
+		Check(static_cast<double>(Now.Flashes) <= On.Get("air_guns.tracers.ship_flash.most", 0.0) && Now.Flashes > 5 && static_cast<double>(Now.Hazes) <= On.Get("air_guns.tracers.ship_haze.most", 0.0) && Now.Hazes > 5,
+			"its flashes and haze within ship_flash.most and ship_haze.most", Fmt("of %.0f and %.0f", On.Get("air_guns.tracers.ship_flash.most", 0.0), On.Get("air_guns.tracers.ship_haze.most", 0.0)));
+		Check(static_cast<double>(Now.Pieces) <= 2.0 * On.Get("game.air_far.guns_spark_most", 0.0) + On.Get("air_guns.tracers.ship_flash.most", 0.0) + On.Get("air_guns.tracers.ship_haze.most", 0.0) + 20.0,
+			"and all its pieces bounded: two a spark, the flashes and the haze", Fmt("about %.0f of the room's %.0f (the dashes about %.0f)", Hundreds(Now.Pieces), On.Get("game.max_puffs", 0.0), Hundreds(Was.Pieces)));
+	}
+
 }
 
 int main(int Argc, char** Argv)
@@ -1179,7 +1579,7 @@ int main(int Argc, char** Argv)
 		return 2;
 	}
 	Overlays = Argv[2];
-	std::printf("The air's dramatic moments: the effects kit's parts A to E, with the game's recipe\n");
+	std::printf("The air's dramatic moments: the effects kit's parts A to F, with the game's recipe\n");
 	if (std::getenv("AIR_TEN_BENCH"))
 	{
 		Bench(Argv[1]);
@@ -1189,6 +1589,8 @@ int main(int Argc, char** Argv)
 	PartB(Argv[1]);
 	PartC(Argv[1]);
 	PartD(Argv[1]);
+	PartE(Argv[1]);
+	PartF(Argv[1]);
 	std::printf("%d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;
 }

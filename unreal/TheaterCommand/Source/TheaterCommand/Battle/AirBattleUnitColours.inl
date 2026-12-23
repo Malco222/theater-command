@@ -48,9 +48,16 @@ FString AAirBattle::UnitColoursShape(int32 Key, UProceduralMeshComponent* Mesh, 
 	{
 		// (copies first, then kept: adding to the map may move what is in it)
 		auto Near = *Plain;
-		if (!UnitColoursLay(false, Near.Middle, Near.Fit, Near.Points, Near.Triangles, Near.Normals, Near.Colors))
+		// (the row "flyB17New": which points it painted, for the same colours to be laid on her painted skin, HullPaint; and any
+		// other painted aircraft's, SkinPaint)
+		if (!UnitColoursLay(false, Near.Middle, Near.Fit, Near.Points, Near.Triangles, Near.Normals, Near.Colors, Near.Kind.StartsWith(TEXT("Hull/")) || !Near.Skin.IsEmpty() ? &Near.Earned : nullptr))
 		{
 			return Shape;
+		}
+		// (her own finish, the rows flyB17Sheen and flyMustangMetal: the look's new points carry none, the ink's own)
+		if (Near.Sheen.Num() > 0)
+		{
+			Near.Sheen.SetNumZeroed(Near.Points.Num());
 		}
 		const auto* PlainFar = Shapes.Find(Shape + TEXT("|far"));
 		if (PlainFar)
@@ -63,6 +70,10 @@ FString AAirBattle::UnitColoursShape(int32 Key, UProceduralMeshComponent* Mesh, 
 			{
 				return Shape;
 			}
+			if (Far.Sheen.Num() > 0)
+			{
+				Far.Sheen.SetNumZeroed(Far.Points.Num());
+			}
 			Shapes.Add(Coated + TEXT("|far"), MoveTemp(Far));
 		}
 		Shapes.Add(Coated, MoveTemp(Near));
@@ -72,7 +83,7 @@ FString AAirBattle::UnitColoursShape(int32 Key, UProceduralMeshComponent* Mesh, 
 	const auto* First = Far ? Far : Shapes.Find(Coated);
 	if (Mesh && First && First->Points.Num() > 0)
 	{
-		Mesh->CreateMeshSection(0, First->Points, First->Triangles, First->Normals, TArray<FVector2D>(), First->Colors, TArray<FProcMeshTangent>(), false);
+		Mesh->CreateMeshSection(0, First->Points, First->Triangles, First->Normals, First->Sheen.Num() == First->Points.Num() ? First->Sheen : TArray<FVector2D>(), First->Colors, TArray<FProcMeshTangent>(), false);
 	}
 	return Coated;
 }

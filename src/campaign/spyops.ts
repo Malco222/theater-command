@@ -308,7 +308,7 @@ function homeAgain(g: Game, h: HeldAgent): Agent {
   a.reg = home >= 0 ? home : a.reg;
   a.ready = g.turn + INTEL.agents.travel;
   a.mission = 'guard';
-  delete a.drop; delete a.came; delete a.recover; delete a.armed; delete a.rest;
+  delete a.drop; delete a.came; delete a.recover; delete a.armed; delete a.line; delete a.rest;
   g.intel.agents.push(a);
   return a;
 }
@@ -350,7 +350,7 @@ function prisonMonth(g: Game, nat: string): void {
       }
       if (draw(g, g.turn, 'shot', h.agent.id) < S.shot) {
         list.splice(list.indexOf(h), 1);
-        const text = `Agent ${h.agent.name}, caught ${inOrAt(r)}, has been shot by the ${by.adj}.`;
+        const text = `Agent ${h.agent.name}, caught ${inOrAt(r)}, has been shot by the ${by.adj} authorities.`;
         note(g, h.agent, h.at, 'shot', text, false);
         headline(g, 'event', text, nat, h.at);
       }

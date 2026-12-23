@@ -123,6 +123,38 @@ class APlayerController;
  *                         Slate.MaxFontAtlasPagesBeforeFlush), where it had one and threw every letter away each time a
  *                         second was wanted: a 25 to 45 ms frame about ten times in a two-minute journey (the same
  *                         capture). Read once, as the table is laid. 0: one page, as before. The same letters either way.
+ *   tc.Speed.SkyTrim      1 (default, 23 December 2026): a land battle's clouds are drawn only as far as their one mesh
+ *                         holds puffs (it has room for the fullest sky, 576,000 triangles; over a field some six places
+ *                         in ten stand empty), and not at all in a frame whose picture no puff can stand in, as when the
+ *                         eye looks down on the field (AirSky::Chip::AnySeen; the battle's log says how many frames had
+ *                         none). 0: the whole mesh every frame, as before. The same picture either way.
+ *   tc.Speed.SpareLight   1 (default, 23 December 2026): the light Unreal works out every frame for lit see-through things
+ *                         in the air round the eye is left out (r.TranslucencyLightingVolume 0): every see-through
+ *                         material of the game's is unlit, so nothing reads it. Read once, as the table is laid. 0: it is
+ *                         worked out, as before. The same picture either way.
+ *   tc.Speed.KeepShade    1 (default, 23 December 2026): when a vehicle knocks a tree or a hedge shrub down, only the
+ *                         shadow it cast where it stood is drawn again. A kind's thousands of standing copies are one
+ *                         part to Unreal, and to move one of them made the shadows of them all be drawn every frame for
+ *                         the next hundred frames: with some six down a second (Vinnitsa on the Mac, 23 December) the
+ *                         woods' shadows were never kept through a fight. LandBattleTopple.cpp, WipeShade. Read as a
+ *                         land battle opens. 0: as before. The same picture either way.
+ *   tc.Speed.BareParts    1 (default, 23 December 2026): a far vehicle is drawn by her kind's instanced pieces (LandCrowd)
+ *                         and her own 28 to 62 parts have nothing to draw, but Unreal still went through each of them every
+ *                         frame, for the picture and again for the shadows: some 1,700 on screen at Vinnitsa for 260 with
+ *                         something in them, and 1,000 more in the shadows alone (the census of 23 December). Such a part
+ *                         is given a drawing distance of nothing, and is passed over by its bounds; its whole distance
+ *                         again the frame she comes near. LandBattle.cpp, DrawArmour. 0: as before. The same picture
+ *                         either way.
+ *   tc.Speed.TornShade    1 (default, 23 December 2026): the marks of tracks and wheels lie 2 to 4 cm over the ground
+ *                         (LandCrater::Ruts) and cast no shadow. Each new piece, up to four times a second a patch, made
+ *                         its patch's mesh afresh, and Unreal lets go of the shadows kept under a mesh that is made or
+ *                         thrown away: at Vinnitsa with the vehicles on the move, over some 50,000 m2 of the field a
+ *                         second (counted in the cloud on the game's own code), and again under each piece as it
+ *                         settled. What shadow a mark had beside it is left to the picture's contact shadows. In snow
+ *                         the marks keep theirs: their rims are heaped 5 cm. And a settled piece of the shell holes'
+ *                         ground says from the first that it stands still, so its shadow is kept at once and not drawn
+ *                         with the moving things' for a hundred frames. LandBattle.cpp, MakeRuts and SettleTorn. Read as
+ *                         a land battle opens. 0: as before.
  *   tc.Speed.StandOne     1 (default): one ready fine sheet is stood a frame, and the next the frame after. Standing a
  *                         sheet stands the coarse sheet's tiles round it afresh and hands them and its own to the draw
  *                         thread: 25 to 30 ms, and two stood in one frame made a 45 ms one (the same capture). 0: every
@@ -153,6 +185,14 @@ class APlayerController;
  *                         world; and the rest of the table (works, scars, the front line, the haze and so on) and the
  *                         campaign's monthly save come a frame and two frames after the new holders and the armies.
  *                         0: all of it in the month's frame, as before. The same picture either way.
+ *   tc.Speed.MonthQuick   1 (default, 22 December 2026, from Brian's own sittings of 8, 10 and 15 December, where a month's
+ *                         end held the map still for 370 to 580 ms): the month is laid the short way. The rivers are not
+ *                         laid again for the winter: only the ice moves, and only the paints of the ribbons with it
+ *                         (SeasonRivers, 160 to 350 ms). A bridge's river is looked for only along the stretches of river
+ *                         within its reach (ShowWorks, 54 to 250 ms). The provinces' works and airfields are built once
+ *                         and not two or three times (ShowBuildings). The mud's wash is made over the cores (ShowMud, 42
+ *                         to 110 ms). And the season has a frame of its own after the armies'. 0: as before. The same
+ *                         picture either way, but for a river near a shore beyond Europe (see SetSeason).
  *   tc.Speed.SidesKept    1 (default): the sides view (the Y key's third view) is laid once on a mesh of its own and
  *                         kept while it is put away; shown again it is only recoloured, province by province, where the
  *                         sides have changed. It was laid afresh over the whole world on every press (ShowSides 211 ms
@@ -202,7 +242,29 @@ class APlayerController;
  *                         the pictures are taken one a frame after it (PortraitOwed in the log), each appearing in its
  *                         place. A run that takes pictures takes them at once. 0: all in the press's frame, as before.
  *                         The same pictures either way, a few frames later.
- * And one that is off until a run on the Mac says otherwise:
+ * (Release 2, 22 December 2026, from the logs of Brian's own sittings: a start screen that cost 17 to 28 ms of the game's
+ * thread a frame, an older copy left drawing behind his game for six hours, and an evening on the battery's Low Power
+ * Mode. Each 0 here and set to 1 by release 2's ship list.)
+ *   tc.Speed.CalmMenus    1: a card that is drawn smaller to fit (the start screen, the month's card, the research
+ *                         chart) keeps the scale it found while nothing it rests on has changed, so that its text is
+ *                         measured once a frame at the one scale it is drawn at and keeps its shaping (SFitBox,
+ *                         SteadyLayout.h). 0: Unreal's own box, which measures all of it twice a frame, at full size and
+ *                         at its scale, every line shaped afresh each time. The same picture either way.
+ *   tc.Speed.Waste        1: no pictures drawn that nobody sees (WastedPictures.h): 62 a second at most, 30 where nobody
+ *                         has touched anything for a while and nothing is under way, 10 where the window stands behind
+ *                         another (30 with a battle or the month on it). Put in force as tc.Speed.FrameCap is; a lower
+ *                         cap stands. 1 only in a game played from the Play icon (IsPlayersRun): a test's run keeps the
+ *                         frames it always had. 2: in any run. 0: as before.
+ *   tc.Speed.Tell         1: says once, quietly, that Low Power Mode is on or another copy of the game is open
+ *                         (SlowedMac.h). 0: nothing said.
+ * And those that are off until a run on the Mac says otherwise:
+ *   tc.Speed.Size         0 (default): the picture drawn at the size the window gives it. 1: that size follows the
+ *                         graphics chip (PictureSize.h): two seconds that fall short of tc.Speed.SizeAim (50), or of a
+ *                         lower cap, with the chip the reason, take it down by at most a tenth, never under
+ *                         tc.Speed.SizeLeast (0.85) of its own, and it comes back a small step at a time, each on
+ *                         trial for twelve seconds. The lettering keeps every pixel. As Waste, 1 is the Play icon's
+ *                         game alone and 2 any run. It changes the picture a little in the heaviest minutes: off until
+ *                         the hot Mac's times and the art director's pairs.
  *   tc.Speed.FrameCap     0 (default): the frames are free, as before. A cool Mac draws 80 to 97 pictures a second
  *                         for a screen that shows 60 (capture 4, runs K to N), and the chip's work for the rest is only
  *                         heat, on a Mac with no fan. 20 to 240: the game holds itself to that many frames a second
@@ -212,11 +274,59 @@ class APlayerController;
  *                         macOS stretches those sleeps when the screen is dark or the window hidden (capture 4's void
  *                         run Q, 21 to 26 frames a second): so a timing with a cap wants a lit screen and the window in
  *                         front, and the log's line on held frames (below) says whether it had them.
+ *   tc.Speed.Pace         0 (default): nothing, as before. 1: a steady pace by the Mac's own word on its heat (the
+ *                         speed hunter's finding 1, 27 November: in all eleven fair legs of the Mac's P56 the chip's
+ *                         time for a frame stepped up by a quarter to nearly a half 25 to 35 s after the Mac first said
+ *                         heavy heat, whatever the battle was doing; the same battle second read 60 frames a second in
+ *                         the leg whose heat came nine seconds later and 48 in the other two). While the Mac is cool
+ *                         nothing is touched. When it says moderate the game holds itself to tc.Speed.PaceWarm frames
+ *                         a second (50), and when it says heavy or worse, to tc.Speed.PaceHot (45): the cap is put in
+ *                         force as tc.Speed.FrameCap's is, and a lower tc.Speed.FrameCap stands. A step is lifted once
+ *                         the Mac has said the lower level for tc.Speed.PaceRest seconds together (60), twice as long
+ *                         for each time it warmed again soon after a lift. The Mac's word is coarse (the speed
+ *                         guardian's audit, 28 November: moderate while the chip was still slowed, and the chip
+ *                         answers more work in 25 to 110 s), so a lifted step is on trial for tc.Speed.PaceTrial
+ *                         seconds (150; 0 none), judged in stretches of five seconds: the first stretch under 95 in
+ *                         100 of the frames the lifted step asks takes the step back (a relapse if it had held a
+ *                         stretch first; no relapse if it fell at once, but such falls one after another are tried
+ *                         again after the plain rest, twice it, then four times it), and no further step is lifted
+ *                         while one is on trial. Only a lift that leaves the pace's own cap is tried. Frames the
+ *                         system held (the window not in front, the cap's wait overrun) and hitches (three frames'
+ *                         time or more) are left out; a stretch or a trial with over a tenth of its seconds left
+ *                         out is not judged, and the lift stands. Once the Mac has said nominal heat for a plain rest together
+ *                         the longer rests learnt of a warm Mac are let go: that is its real word for cool (the
+ *                         relapses of steps lifted on nominal itself are kept). The pace
+ *                         only ever asks for fewer frames: it does not take the place of the screen's refresh unless
+ *                         its cap is under 60, and a t.MaxFPS already at or under its cap is left. tc.Speed.PaceTry
+ *                         (0, 1, 2; -1 the Mac's own) tells the pace a heat for a test, for tc.Speed.PaceTryFor seconds
+ *                         (0: for good) and nominal after, so that one run walks a lift. The same picture either way;
+ *                         nothing is done where the machine does not tell its heat. With the switch off the log is as
+ *                         it was, letter for letter. It is ticked from the player's tick, which stands still while the
+ *                         engine is paused (the whole-look timing's held views): so does the pace.
+ *   tc.Speed.LeanLand     0 (default): nothing, as before. 1: a land battle lays the settings in
+ *                         tc.Speed.LeanLandSet (name:value;name:value) once everything of its own is set and lifts
+ *                         them as it ends: a lighter frame for the battle alone. As it stands the set is the sun's shadow detail
+ *                         half way from the battle's to the map's, the soft shadow's rays halved and the upscaler's
+ *                         lighter history, the set the Mac's S1b prices and pictures as "lean". Each setting is laid
+ *                         at the rank it already has, so nothing is held against a later change of its quality group;
+ *                         one set by hand or by -TheaterSet is left alone. The lift puts back only a setting that
+ *                         still reads as it was laid and whose quality group has not been laid again since: one
+ *                         changed since is left and named, and the line counts what was read back. Not laid where the battle keeps the map's light (-TheaterLandMapLight). It
+ *                         changes the picture a little: off until the art director has passed the pairs.
+ *   tc.Speed.HighMap      0 (default): nothing, as before. 1 (or more): from high up, over 16,000 the lamp throws no
+ *                         shadows (r.ShadowQuality 0): from there only the pieces' poles and plates still throw one, a
+ *                         pixel or two long; the railways, whose ink has faded to nothing over 12,500, are not drawn at
+ *                         all; and over 14,000 the graphics chip is not asked of every model whether another hides it
+ *                         (r.AllowOcclusionQueries 0, as a land battle has it). Each is laid at the rank it has and put
+ *                         back 1,500 lower, or as a sea or air battle takes the view. The hot MacBook Air, 22 December
+ *                         2026: 52.1 frames a second without, 59.7 with; the shadows are the whole gain (until then 1
+ *                         was the other two, which gave none, and 2 all three).
  * And the log's line on held frames, each five seconds: the cap in force, how long the engine waited each frame to
  * keep to it and by how much its waits overran what it asked, and in how many frames the game's window was in front.
  * And the log's line on the machine itself, each five seconds, on a Mac: the system's own word on its heat (nominal,
  * moderate, heavy, trapping, sleeping: a Mac with no fan slows its own chip when it is hot) and how many of the chip's
- * cores the game and the other programs kept busy. Capture 3's four runs were on a Mac that slowed part way through
+ * cores the game and the other programs kept busy; and, where the rules run in their helper, the helper's own share
+ * after them (it is a process of its own, and was counted among the other programs until 28 November). Capture 3's four runs were on a Mac that slowed part way through
  * the first, and nothing in the log said so but the chip's time for the same view.
  * And two for measuring only, which change the picture and are not to be left off without the art director:
  *   tc.Speed.TownShadows  1 (default): the near towns throw shadows. 0: they do not.
@@ -232,8 +342,32 @@ namespace TheaterSpeed
 	/** ("-TheaterSet=name=value,...") Sets the console variables the command line names, once: as the table begins to be laid. */
 	void ApplyCommandLineSets();
 
+	/** Whether this is a game somebody plays: started with the Play icon's own words and no others of the game's (a
+	 * test, a film or a timing has more, or -unattended). Game thread first, the same answer all run. */
+	bool IsPlayersRun();
+
+	/** tc.Speed.Waste: what the table is doing, told by the player's tick just before NoteFrame: whether the start screen
+	 * is up, and whether something is under way that is watched with no hand on it (a battle, the month, a film). */
+	void NoteTable(bool bStartScreen, bool bUnderWay);
+
+	/** tc.Speed.HighMap: whether it is on; and its settings laid or lifted for the eye's height over the table, told once a
+	 * frame by the player's tick with whether a battle's or a raid's camera has the view, and whether it is a land battle's. */
+	bool HighMap();
+	void TrimHighMap(double Height, bool bScene, bool bLandBattle);
+
 	/** Once a frame, from the player's controller: keeps the frame count, and writes the summary when it is due. */
 	void NoteFrame(float DeltaSeconds, UWorld* World);
+
+	/** The rules' helper (the JavaScript shell FRulesHost starts, a process of its own): begun (true), or about to be
+	 * ended (false, told while it still runs). The log's line on the machine then gives its work as a figure of its
+	 * own, "; the game's rules helper 0.007, counted with neither", and no longer among "other programs". Any thread. */
+	void NoteRulesHelper(int32 ProcessId, bool bBegun);
+
+	/** tc.Speed.LeanLand: a land battle's lighter frame, laid once the battle has set everything of its own (its light,
+	 * its picture's size) and lifted as it ends, before the battle's own trims are put back. Nothing with the switch
+	 * at 0, and nothing where the battle keeps the map's light (bBattleLight false: -TheaterLandMapLight). */
+	void LayLeanLand(bool bBattleLight);
+	void LiftLeanLand();
 	/** The last five seconds the log closed (its line "Speed: N s, F frames a second (worst frame W ms ..."): false before
 	 * the first. For a reader that prints them beside its own counts, so that there is one meter (the air battle's
 	 * timing eye, -TheaterAirTimeEye, which turns the log on). Game thread. */
@@ -266,8 +400,13 @@ namespace TheaterSpeed
 	double TileTime(); // the ms of tiles stood up in a frame: 0 for no limit, as before
 	int32 QuietModel(); // 0 as before, 1 one thread a sheet, 2 the background's priority, 3 its own lowest thread, 4 and background work on a Mac
 	bool StandOne();
+	bool SkyTrim(); // (tc.Speed.SkyTrim) a land battle's clouds drawn only where they could be seen: false the whole mesh, as before
+	bool BareParts(); // (tc.Speed.BareParts) a far vehicle's own empty parts passed over: false as before
+	bool TornShade(); // (tc.Speed.TornShade) the tracks' marks cast no shadow, and settled torn ground stands still: false as before
+	bool KeepShade(); // (tc.Speed.KeepShade) a felled tree's shadow alone drawn again, not its whole kind's: false as before
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before
 	bool MonthSpread();
+	bool MonthQuick(); // (tc.Speed.MonthQuick) a new month laid the short way: false as before
 	bool SidesKept();
 	float SidesFade(); // (tc.Speed.SidesFade) the seconds the sides view fades in and out over: 0 at once, as before
 	double TreesSpread(); // (tc.Speed.TreesSpread) the ms a frame the woods' month turn may take: 0 all in the month's frame, as before

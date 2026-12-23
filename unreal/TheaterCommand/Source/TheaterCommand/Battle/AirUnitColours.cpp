@@ -544,6 +544,23 @@ namespace AirUnitColours
 			if (Soot <= 0.0 || M.Colours.size() <= 11) return C;
 			return Mixed(C, M.Colours[11], 0.72 * std::min(Soot, 100.0) / 100.0);
 		}
+		/** A parted triangle's new corner's mark: its corners' marks mixed by weight. */
+		AirGrit::Mark MarkMixed(const std::vector<AirGrit::Mark>& Grit, const int C[3], const double W[3])
+		{
+			AirGrit::Mark Out;
+			double Soot = 0.0, Dirt = 0.0, Kept = 0.0;
+			for (int I = 0; I < 3; ++I)
+			{
+				const AirGrit::Mark One = C[I] >= 0 && static_cast<size_t>(C[I]) < Grit.size() ? Grit[static_cast<size_t>(C[I])] : AirGrit::Mark();
+				Soot += W[I] * One.Soot;
+				Dirt += W[I] * One.Dirt;
+				Kept += W[I] * One.Kept;
+			}
+			Out.Soot = static_cast<float>(Soot);
+			Out.Dirt = static_cast<float>(Dirt);
+			Out.Kept = static_cast<float>(Kept);
+			return Out;
+		}
 
 		// ---- A triangle parted along lines: each piece a list of places among its corners (weights).
 		struct Bary
@@ -806,7 +823,10 @@ namespace AirUnitColours
 			M.Triangles = IntsOf(Part->Get("triangles"));
 			M.Parts = IntsOf(Part->Get("part"));
 			M.Soot = IntsOf(Part->Get("soot"));
+			M.Wear = IntsOf(Part->Get("wear"));
 			M.Blend = IntsOf(Part->Get("blend"));
+			M.Shade = NumbersOf(Part->Get("shade"));
+			if (M.Shade.size() != M.Paints.size()) M.Shade.clear();
 			if (M.Points.size() != M.Paints.size() * 3 || M.Facings.size() != M.Points.size() || M.Triangles.size() % 3 != 0)
 			{
 				Why = std::string(bFar ? "far" : "near") + " mesh not whole";
@@ -814,6 +834,7 @@ namespace AirUnitColours
 			}
 			if (M.Parts.size() != M.Paints.size()) M.Parts.clear();
 			if (M.Soot.size() != M.Paints.size()) M.Soot.clear();
+			if (M.Wear.size() != M.Paints.size()) M.Wear.clear();
 			if (M.Blend.size() != M.Paints.size()) M.Blend.clear();
 			for (const int T : M.Triangles)
 			{
@@ -836,7 +857,10 @@ namespace AirUnitColours
 
 	bool LinesTakeCoat(const std::string& Kind)
 	{
-		return Kind == "B17Fine";
+		// (and the finer bombers and attack aircraft, row flyPlanesFine: the modeller's files of the same make, their lines a
+		// shade of the coat beside them as the finer B-17's are)
+		return Kind == "B17Fine" || Kind == "He111Fine" || Kind == "StukaFine" || Kind == "SturmovikFine" || Kind == "BomberFine"
+			|| Kind == "LancasterFine" || Kind == "DauntlessFine" || Kind == "KateFine" || Kind == "ValFine";
 	}
 
 	TailPart PartFor(const std::string& Nation)
@@ -1411,7 +1435,7 @@ namespace AirUnitColours
 		return N;
 	}
 
-	Coat Paint(const Model& M, const Found& Regions, bool bFar, const Palette& P, const Look& L)
+	Coat Paint(const Model& M, const Found& Regions, bool bFar, const Palette& P, const Look& L, const std::vector<AirGrit::Mark>* Grit)
 	{
 		const Found F = OnShape(Regions, bFar); // (a far shape made without spinners laid by its own stand-ins: Find)
 		Coat Out;
@@ -1645,7 +1669,8 @@ namespace AirUnitColours
 			const Takes T = Pa.At(Me.X(K), Me.Y(K), Me.Z(K), AsCoat(IsOf(F, Me.Paints[K])), PartOf(Me, K), FacingY(Me, K), &Under);
 			Out.Took[K] = T;
 			if (T == Takes::Keep) continue;
-			Out.Points.emplace_back(static_cast<int>(K), Sooted(M, Shaded(Pa.ColourOf(T), ShadeOf(F, Me.Paints[K])), Soot(static_cast<int>(K))));
+			const Rgb Earned = Sooted(M, Shaded(Pa.ColourOf(T), ShadeOf(F, Me.Paints[K])), Soot(static_cast<int>(K)));
+			Out.Points.emplace_back(static_cast<int>(K), Grit && K < Grit->size() ? Gritted(M, Earned, (*Grit)[K]) : Earned);
 			if (Under >= 0)
 			{
 				const Patch& Pt = Pa.Patches[static_cast<size_t>(Under)];
@@ -1755,6 +1780,7 @@ namespace AirUnitColours
 									 S2 = ShadeOf(F, Me.Paints[static_cast<size_t>(C[2])]);
 						const double Shading = S0 == 1.0 && S1 == 1.0 && S2 == 1.0 ? 1.0 : B.W[0] * S0 + B.W[1] * S1 + B.W[2] * S2;
 						Co.Colour = Sooted(M, Shaded(Pa.ColourOf(What), Shading), Sooting);
+						if (Grit) Co.Colour = Gritted(M, Co.Colour, MarkMixed(*Grit, C, B.W));
 					}
 					Index.push_back(static_cast<int>(Ct.Corners.size()));
 					Ct.Corners.push_back(Co);
@@ -1834,5 +1860,59 @@ namespace AirUnitColours
 			Out[K] = Sooted(M, C, K < Me.Soot.size() ? static_cast<double>(Me.Soot[K]) : 0.0);
 		}
 		return Out;
+	}
+
+	namespace
+	{
+		std::vector<AirGrit::Role> GritRoles(const Model& M)
+		{
+			std::vector<AirGrit::Role> Roles;
+			Roles.reserve(M.PaintNames.size());
+			for (const std::string& Name : M.PaintNames) Roles.push_back(AirGrit::RoleOf(Name.c_str()));
+			return Roles;
+		}
+
+		/** A mesh as AirGrit reads it; Shade is the mesh's baked shade as floats, kept by the caller while the shape is used. */
+		AirGrit::Shape GritShape(const Mesh& Me, const std::vector<float>& Shade)
+		{
+			AirGrit::Shape S;
+			S.Points = Me.Points.data();
+			S.Facings = Me.Facings.data();
+			S.Paints = Me.Paints.data();
+			S.Soot = Me.Soot.size() == Me.Count() ? Me.Soot.data() : nullptr;
+			S.Wear = Me.Wear.size() == Me.Count() ? Me.Wear.data() : nullptr;
+			S.Shade = Shade.size() == Me.Count() ? Shade.data() : nullptr;
+			S.Count = Me.Count();
+			return S;
+		}
+	}
+
+	std::vector<AirGrit::Mark> GritOf(const Model& M, bool bFar, const AirGrit::Law& L)
+	{
+		const Mesh& Me = bFar ? M.Far : M.Near;
+		const std::vector<float> Shade(Me.Shade.begin(), Me.Shade.end());
+		return AirGrit::Lay(GritShape(Me, Shade), GritRoles(M), L);
+	}
+
+	AirGrit::Under UnderOf(const Model& M, bool bFar, const std::vector<AirGrit::Mark>& Marks, const AirGrit::Law& L)
+	{
+		const Mesh& Me = bFar ? M.Far : M.Near;
+		const std::vector<float> NoShade;
+		return AirGrit::Under(GritShape(Me, NoShade), GritRoles(M), Marks, L);
+	}
+
+	Rgb Gritted(const Model& M, Rgb C, const AirGrit::Mark& G)
+	{
+		if (G.Clean()) return C;
+		float Ink[3] = { static_cast<float>(Linear(C.R)), static_cast<float>(Linear(C.G)), static_cast<float>(Linear(C.B)) };
+		float Sooty[3] = { AirGrit::SootRgb[0], AirGrit::SootRgb[1], AirGrit::SootRgb[2] };
+		if (M.Colours.size() > 11)
+		{
+			Sooty[0] = static_cast<float>(Linear(M.Colours[11].R));
+			Sooty[1] = static_cast<float>(Linear(M.Colours[11].G));
+			Sooty[2] = static_cast<float>(Linear(M.Colours[11].B));
+		}
+		AirGrit::Paint(G, Sooty, Ink);
+		return { Encoded(Ink[0]), Encoded(Ink[1]), Encoded(Ink[2]) };
 	}
 }

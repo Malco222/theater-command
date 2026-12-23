@@ -60,7 +60,7 @@ export const TEAM_FIRE = {
 };
 
 // (A force's own teams are machine guns and mortars only: a sniper team, LAND.teams' snp, is no own team.)
-type OwnArm = Exclude<Team, 'snp'>;
+type OwnArm = Exclude<Team, 'snp' | 'atg'>;
 const TEAMS: readonly OwnArm[] = ['mg', 'mor'];
 const hold = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
 

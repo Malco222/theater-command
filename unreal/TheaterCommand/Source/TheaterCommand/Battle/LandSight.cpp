@@ -585,6 +585,24 @@ namespace LandSight
 		}
 	}
 
+	void Room::Fell(double X, double Y)
+	{
+		const int C = static_cast<int>(std::floor((X - X0) / Cell)), R = static_cast<int>(std::floor((Y - Y0) / Cell));
+		if (Cols <= 0 || C < 0 || C >= Cols || R < 0 || R >= Rows)
+		{
+			return;
+		}
+		const size_t Ix = static_cast<size_t>(R) * static_cast<size_t>(Cols) + static_cast<size_t>(C);
+		for (uint32_t K = First[Ix]; K < First[Ix + 1]; ++K)
+		{
+			Thing& T = Kept[Order[K]];
+			if (std::fabs(T.X - X) < 1e-3 && std::fabs(T.Y - Y) < 1e-3)
+			{
+				T.Across = T.Half = T.Trunk = 0.0f;
+			}
+		}
+	}
+
 	size_t Room::Bucket(int64_t I, int64_t J, size_t Count)
 	{
 		const uint64_t H = static_cast<uint64_t>(I) * 0x9E3779B97F4A7C15ull ^ static_cast<uint64_t>(J) * 0xC2B2AE3D27D4EB4Full;
