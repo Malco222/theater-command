@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { assess, atWar, createGame, resolveBattle } from '../src/campaign/game';
 import { blocked } from '../src/campaign/rivers';
-import { inOrAt } from '../src/campaign/towns';
+import { inOrAt, townName } from '../src/campaign/towns';
 import { SIGHT, corpsKnown, sightOf } from '../src/campaign/intel';
 import { ghostsOf, reportView, setLiesRule } from '../src/campaign/spyreport';
 import {
@@ -156,6 +156,29 @@ describe('night patrols', () => {
     expect((was - c.str) * c.divs * 15000).toBeCloseTo(CHECKS.patrol.home, -1);
     for (const d of field(g, 'GER', to)) expect(corpsKnown(g, d).level).toBe('exact');
     expect(g.headlines.some((h) => /The patrol .* is back: the false report is struck off, and your map shows what really stands there\./.test(h.text))).toBe(true);
+  });
+  it('says it counted outside the town where his map shows troops inside, and tells of none his map does not show', () => {
+    const run = (known: boolean, gone = false) => {
+      const g = free(); setLiesRule(g, true); setPatrolsRule(g, true);
+      CHECKS.patrol.caught = { _default: 0 };
+      const { to } = front(g), r = g.regions[to], x = ghost(g, to), far = g.corps.find((c) => !c.dead && c.nat === 'GER' && c.kind === 'inf' && c.reg !== to)!;
+      // A German corps goes into the town, seen on the way in or not.
+      const from = g.regions[far.reg]; from.units = from.units.filter((c) => c !== far); from.garr = from.garr?.filter((c) => c !== far);
+      far.reg = to; (r.garr ??= []).push(far);
+      if (known) (g.intel.known ??= {})[far.id] = g.turn; else for (const c of r.garr) delete g.intel.known?.[c.id];
+      expect(sightOf(g)[to]).toBe(SIGHT.full);
+      expect(sendPatrol(g, to)).not.toBeNull();
+      if (gone) { r.units = r.units.filter((c) => c.nat !== 'GER'); g.intel.ghosts = []; }
+      g.turn++;
+      checksMonth(g, 'FRA');
+      return { said: x.out?.text ?? '', news: g.headlines.map((h) => h.text).filter((t) => /^The patrol .* is back/.test(t)).join(), town: townName(r) === r.name ? 'the town' : townName(r) };
+    };
+    const a = run(true), b = run(false), c = run(true, true), d = run(false, true);
+    expect(a.said).toContain(` outside ${a.town} and no more: `);
+    expect(b.said).toContain(' and no more: ');
+    expect(b.said).not.toContain('outside');
+    expect(c.news).toMatch(new RegExp(` is back: no army stands there outside ${c.town}\\.$`));
+    expect(d.news).toMatch(/ is back: the army there has gone\.$/);
   });
   it('one that is caught brings no report and costs more men', () => {
     const g = free(); setLiesRule(g, true); setPatrolsRule(g, true);
