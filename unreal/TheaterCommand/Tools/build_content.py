@@ -3179,7 +3179,11 @@ def build_air_glass():
     aircraft near the eye are a mesh section of their own (Battle/AirGlass.h) in this: see-through, light that is not
     shaded (the cheapest kind there is), one face only. Three things in it: its own faint tint, the file's glass paint lit
     by the half of the world it faces; the sky above and the cloud, sea or ground below mirrored in it, a little looked at
-    squarely and nearly all along its face; and the sun's glint. The sums are AirGlass::Look's, node for node
+    squarely and nearly all along its face; and the sun's glint. Its tint grows with its distance from the eye, from
+    "GlassVeil" within "GlassVeilFromM" metres to "GlassVeilFar" 1 / "GlassVeilPerM" metres further out (Brian's Mac,
+    23 December 2026: a Lancaster's greenhouse and turret from 45 m against a bright sky, cages of bare wire with nothing
+    of the glass to be seen; an asset built before it has no "GlassVeilFar", which the game reads and says). The sums are
+    AirGlass::Look's, node for node
     (Tools/air_show/air_glass_material.py runs these nodes on plain numbers against it). "GlassEdition" is the game's
     stale-asset sentinel, never set by it: change it here and in AirGlass.h with any change to these nodes."""
     m = new_material("M_AirGlass")
@@ -3210,7 +3214,13 @@ def build_air_glass():
     connect(node(m, unreal.MaterialExpressionVertexColor, -2000, 1000), "", paint, "Base")
     face_up = node_from(m, unreal.MaterialExpressionComponentMask, facing, -1650, 900, r=False, g=False, b=True, a=False)
     face_half = plus(m, times(m, face_up, 0.5, -1500, 900), 0.5, -1350, 900)
-    tint = times(m, one_in(m, unreal.MaterialExpressionOneMinus, mirrors, -900, 700), scalar(m, "GlassVeil", 0.16, -900, 800), -750, 750)
+    # (from afar: the pixel's depth from the lens in metres, less "GlassVeilFromM", by "GlassVeilPerM", between 0 and 1)
+    away = times(m, node(m, unreal.MaterialExpressionPixelDepth, -1650, 1150), 0.01, -1500, 1150)
+    past = times(m, plus(m, away, times(m, scalar(m, "GlassVeilFromM", 12.0, -1500, 1230), -1.0, -1350, 1230), -1200, 1150),
+                 scalar(m, "GlassVeilPerM", 1.0 / 48.0, -1200, 1250), -1050, 1150)
+    veil = lerp(m, scalar(m, "GlassVeil", 0.16, -1050, 800), scalar(m, "GlassVeilFar", 0.80, -1050, 880),
+                one_in(m, unreal.MaterialExpressionSaturate, past, -900, 1150), -900, 850)
+    tint = times(m, one_in(m, unreal.MaterialExpressionOneMinus, mirrors, -900, 700), veil, -750, 750)
     own = times(m, times(m, paint, lerp(m, below, sky, face_half, -1200, 900), -1050, 950), tint, -600, 850)
     # The sun in it, a spot some eight degrees across (the 256th power, by eight squarings); "GlassSun" the way to the sun,
     # its alpha the glint's strength, both set by C++.

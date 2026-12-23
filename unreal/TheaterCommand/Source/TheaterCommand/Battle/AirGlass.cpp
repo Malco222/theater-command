@@ -473,9 +473,9 @@ namespace AirGlass
 
 	bool ParseLook(const std::string& Words, Tune& T, std::string& Why)
 	{
-		const char* Names[4] = { "veil", "face", "rim", "glint" };
-		const double Most[4] = { 1.0, 1.0, 1.0, 4.0 };
-		double* Into[4] = { &T.Veil, &T.Face, &T.Rim, &T.Glint };
+		const char* Names[5] = { "veil", "face", "rim", "glint", "far" };
+		const double Most[5] = { 1.0, 1.0, 1.0, 4.0, 1.0 };
+		double* Into[5] = { &T.Veil, &T.Face, &T.Rim, &T.Glint, &T.Far };
 		Why.clear();
 		auto Say = [&Why](const std::string& What) { Why += (Why.empty() ? "" : "; ") + What; };
 		size_t Start = 0;
@@ -484,9 +484,9 @@ namespace AirGlass
 			const size_t Comma = std::min(Words.find(',', Start), Words.size());
 			const std::string Word = Words.substr(Start, Comma - Start);
 			Start = Comma + 1;
-			if (Index >= 4)
+			if (Index >= 5)
 			{
-				Say("more than four numbers: the rest ignored");
+				Say("more than five numbers: the rest ignored");
 				break;
 			}
 			if (Word.find_first_not_of(' ') == std::string::npos)
@@ -509,7 +509,7 @@ namespace AirGlass
 		return Why.empty();
 	}
 
-	Seen Look(const AirSheen::Rgb& Albedo, const AirSheen::Vec3& N, const AirSheen::Vec3& E, const AirSheen::Vec3& S, double Sun, const AirSheen::Rgb& Sky, const AirSheen::Rgb& Below, const Tune& T)
+	Seen Look(const AirSheen::Rgb& Albedo, const AirSheen::Vec3& N, const AirSheen::Vec3& E, const AirSheen::Vec3& S, double Sun, const AirSheen::Rgb& Sky, const AirSheen::Rgb& Below, const Tune& T, double AwayM)
 	{
 		// (how much it mirrors: little looked at squarely, nearly all along its face, as the fifth power of the slant)
 		const double Toward = GlassDot(N, E);
@@ -528,7 +528,9 @@ namespace AirGlass
 			Spot *= Spot;
 		}
 		const double Lit = Spot * Sun;
-		const double Tint = (1.0 - Mirrors) * T.Veil;
+		// (its tint from afar: the veil it has close up within VeilFromM, evenly more to Far)
+		const double Veil = GlassMix(T.Veil, T.Far, GlassSat((AwayM + VeilFromM * -1.0) * VeilPerM));
+		const double Tint = (1.0 - Mirrors) * Veil;
 		Seen Out;
 		Out.Share = GlassSat(Mirrors + Tint + Spot * GlassSat(Sun));
 		const double Over = std::max(Out.Share, 0.01);

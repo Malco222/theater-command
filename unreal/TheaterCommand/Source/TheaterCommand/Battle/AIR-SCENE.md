@@ -3034,8 +3034,25 @@ with what they send (nothing of it is in any recording today, so every golden st
    washer bolted on, and the disc as a sticker over a star. Now the bared metal is a flake, wide to one side, dark where
    it is bent in; the soot dark, ragged and close about it; the hole ragged; no two alike (`LayStrike`; 192 triangles a
    round as before, a shell's 452 now 668).
-   `-TheaterAirGlassLook=veil,face,rim,glint` (0.16,0.08,0.85,1) for stills. Material: TC_REBUILD=M_AirGlass
-   Tools/build_content.sh; missing or older, said once, painted glass kept.
+   Glass from afar (23 December 2026, for the update of that night; Brian's Mac the same day, a burning Lancaster
+   from 45 m against a bright sky: her greenhouse and her mid-upper turret cages of bare wire). Close up a pane is seen
+   by what is behind it, her men and her walls. From 45 m those are a few dots, a dome standing clear of her back has
+   only sky behind it, four fifths of that came through, and nothing of the glass was left but its frames, the far
+   side's lined ones with them. Now a pane's tint grows with its distance from the eye, by the pixel's depth in the
+   material: `Tune::Veil` (0.16) within 12 m, evenly more to `Tune::Far` (0.80) at 60 m and beyond
+   (`AirGlass::VeilFromM`, `VeilPerM`; M_AirGlass's "GlassVeilFar", "GlassVeilFromM", "GlassVeilPerM"). Looked at
+   squarely it takes 0.23 of what is behind it at 8 m and at 12 as before, 0.37 at 24 m, 0.63 at 45 m, 0.82 from 60 m:
+   dark smoked glass in its frames, near the painted glass her far shape takes over with at 300 m, so that change is
+   smaller too. Tried on her by the same sums from the Mac picture's place (a test drawing, not the game): 0.70 from
+   90 m still a cage, 0.85 from 45 m as good as painted. The new B-17's panes and the painted aircraft's are on the same
+   material and take it with their defaults. The material's edition stays 1: one built before this has no
+   "GlassVeilFar", is the same glass at any distance as it was, and the log says so once ("was built before its tint
+   from afar"); so the Mac build needs TC_REBUILD=M_AirGlass for it, and loses nothing without. Far set to the veil
+   (`-TheaterAirGlassLook=,,,,0.16`): as before. Unreal-only: four lines of AirBattle.cpp, the nodes in
+   build_content.py. Look for: a Lancaster or a B-17 from 40 to 60 m against the sky, her canopy and turrets dark glass
+   in frames, no sky between the bars; from 8 m her crew as clear as on 23 December. air_glass_test G3, G4, G5.
+   `-TheaterAirGlassLook=veil,face,rim,glint,far` (0.16,0.08,0.85,1,0.80) for stills. Material: TC_REBUILD=M_AirGlass
+   Tools/build_content.sh; missing or of another edition, said once, painted glass kept.
    Tests: air_glass_test (every aircraft file, the look, the source), air_glass_material.py (the material's nodes against
    AirGlass::Look). Unreal-only: AirBattle.cpp and .h, AirBattleState.h, LandLive.cpp, Release2Ship.cpp, build_content.py.
    Look for: the bombardier in a clear nose, two pilots behind their windows, no sky through a hull, the glass still there.
