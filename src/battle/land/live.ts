@@ -472,6 +472,13 @@ export interface LiveOpts {
    */
   sight?: boolean;
   /**
+   * The general uses his guns well (release 2; Brian, 23 December 2026; the rules' sim.gunwise, staffguns.ts): a staff
+   * brings its machine-gun teams and anti-tank batteries on with their own foot, lays its mortars on the guns that hold
+   * its attack up, keeps its tanks out of a found battery's fire until it is silenced, and sites its own batteries for
+   * the tank's side. Both staffs alike: the player's own with the blocks he leaves to it (one he placed or ordered is his, LandUnit.taken). Off unless turned on.
+   */
+  gunwise?: boolean;
+  /**
    * Sound ranging (release 2, a real rule; Brian, 28 November 2026; the rules' sim.ranging, rangedAt): a hidden battery
    * firing from far back is located by its own fire, a circle closing on it round by round, and one that falls silent
    * keeps what is left of it. Works only with hiding on. Off unless true.
@@ -847,6 +854,8 @@ export class LiveBattle {
     if (opts.runs === true) sim.runs = true;
     if (opts.longshot === true) sim.long = true;
     if (opts.sight === true) sim.sight = true;
+    // (the general uses his guns well: staff orders only, read each time a staff thinks)
+    if (opts.gunwise === true) sim.gunwise = true;
     // (machine-gun teams go into the line where they see, before the field is told: LAND.teamLine)
     sim.siteTeams();
     if (opts.soundranging === true && opts.hide !== false) sim.ranging = true;
