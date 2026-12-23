@@ -14,7 +14,7 @@ vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 
 import { describe, expect, it } from 'vitest';
 import { corpsInContact } from '../src/campaign/drawn';
-import { createGame, declareWar, relocate, startPhase } from '../src/campaign/game';
+import { atWar, createGame, declareWar, relocate, startPhase } from '../src/campaign/game';
 import { setStop } from '../src/campaign/history';
 import { startOpen } from '../src/campaign/staff';
 import type { Game, Region } from '../src/campaign/types';
@@ -37,6 +37,10 @@ const war = (on: boolean, stop = 3): Game => {
   if (stop !== 3) setStop(g, stop, true);
   if (on) g.flags.fromWait = 1;
   lose(g, 'Cam Ranh', 'JAP', 'Saigon');
+  // (R4-1: the garrisons of Hong Kong and Waichow beside Tungkun stand under their orders to hold where they are, and an
+  // enemy so bound is not the enemy beside for the alone half: the 21st Army is held in the line as the months below
+  // hold it, by the battle last resolved where it stands, `fought`.)
+  fought(g);
   g.turn = 27; startPhase(g, 'JAP');
   g.turn = 28; g.flags['st:done:JAP:south'] = 28;
   for (const e of ['USA', 'UK', 'NED']) declareWar(g, 'JAP', e);
@@ -44,7 +48,14 @@ const war = (on: boolean, stop = 3): Game => {
   return g;
 };
 /** Month by month, Japan's alone; Singapore falls to her in month 35, so the Malaya front lets its corps go. */
-const months = (g: Game, from: number, to: number): void => { for (let t = from; t <= to; t++) { if (t === 35) lose(g, 'Singapore', 'JAP', 'Calcutta'); g.turn = t; startPhase(g, 'JAP'); } };
+/**
+ * (The contact rule's second form, the design director's ruling of 06:10Z, 26 November 2026: a corps beside the enemy
+ * is held while it took part in the battle last resolved on its ground, or where nobody of its side keeps its province.
+ * This board's corps at the front stand with others of their side, so each is set, by hand, as having fought the battle
+ * last resolved where it stands, and is held as the board means. The relieved case: tests/contact-fact.test.ts.)
+ */
+const fought = (g: Game): void => { if (g.flags.fromWait !== 1) return; g.lastBattle = {}; for (const c of g.corps) if (!c.dead) (g.lastBattle[c.reg] ??= []).push(c.id); };
+const months = (g: Game, from: number, to: number): void => { for (let t = from; t <= to; t++) { if (t === 35) lose(g, 'Singapore', 'JAP', 'Calcutta'); fought(g); g.turn = t; startPhase(g, 'JAP'); } };
 
 describe('the data: the two rows', () => {
   it("the Hainan row takes the 21st Army's 18th Division, the Rangoon row takes the 25th Army's, with no body of its own", () => {
@@ -74,6 +85,11 @@ describe("switch on: the Rangoon row waits with the row that makes its corps", (
     // The 21st Army's 18th Division stands clear: the Hainan row comes. Its corps stands in contact at Hainan, so the
     // Rangoon row waits on it as on any corps in contact; one 18th Division stands.
     relocate(g, c, g.byName['Hiroshima']);
+    // (It forms there alone, nobody of its side to keep Hainan: the contact rule's second form holds it where it forms.)
+    for (const u of [...g.byName['Hainan'].units]) relocate(g, u, g.byName['Hiroshima']);
+    // (R4-1: an enemy its own orders bind to its place is not the enemy beside for the alone half; those beside Hainan
+    // are set free to come on here, as this board means.)
+    for (const j of g.byName['Hainan'].nb) for (const u of g.regions[j].units) if (atWar(g, 'JAP', u.nat)) u.hold = false;
     months(g, 42, 44);
     expect(g.flags[`sent:${index(ARMY25)}`]).toBe(1);
     const a = g.corps.find((x) => x.nat === 'JAP' && !x.dead && x.name === ARMY25)!;
@@ -108,5 +124,29 @@ describe("switch on at the book's stops, 1 and 2: the book's rows keep their boo
     expect(eighteenth(g)).toEqual([`${ARMY25}@Hainan`]);
     months(g, 30, 41);
     expect(eighteenth(g).length).toBe(1);
+  });
+});
+
+describe("switch on at the book's stops with the Pacific's book closed: a closed book brings the contact rule in (the design director's 22:05Z)", () => {
+  it.each([1, 2])("at stop %i both rows wait together: the Hainan row on its corps in the line, the Rangoon row on the Hainan row", (stop) => {
+    // (The war of `war`, with the Pacific's book closed before its first month.)
+    const g = startOpen(createGame(3, null));
+    setStop(g, stop, true);
+    g.flags['hist:off:pacific'] = 26;
+    g.flags.fromWait = 1;
+    lose(g, 'Cam Ranh', 'JAP', 'Saigon');
+    // (R4-1: held in the line by the battle last resolved where it stands, as in `war`.)
+    fought(g);
+    g.turn = 27; startPhase(g, 'JAP');
+    g.turn = 28; g.flags['st:done:JAP:south'] = 28;
+    for (const e of ['USA', 'UK', 'NED']) declareWar(g, 'JAP', e);
+    lose(g, 'Rangoon', 'JAP', 'Calcutta');
+    months(g, 29, 34);
+    expect(corpsInContact(g, 'JAP', g.corps.find((x) => x.nat === 'JAP' && !x.dead && x.name === ARMY21)!)).toBe(true);
+    expect(g.flags[`sent:${index(ARMY25)}`]).toBeUndefined();
+    expect(g.flags[`wait:${index(ARMY25)}`]).toBe(34);
+    expect(g.flags[`sent:${index(D18)}`]).toBeUndefined();
+    expect(g.flags[`wait:${index(D18)}`]).toBe(34);
+    expect(eighteenth(g)).toEqual([`${ARMY21}@Tungkun`]);
   });
 });

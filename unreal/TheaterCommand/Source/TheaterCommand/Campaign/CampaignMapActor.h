@@ -25,6 +25,7 @@ class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class UStaticMesh;
 class AArmyPiece;
+struct FSeasonTurnTable; // (release 2, the season turns: Campaign/CampaignSeasonTurn.cpp)
 class UTexture2D;
 struct FCampaignMeshBuffers;
 
@@ -102,6 +103,14 @@ public:
 	FVector SurfacePointKept(double X, double Y, double Lift) const;
 
 	int32 RegionAtWorld(const FVector& World) const;
+
+	/**
+	 * (The looks' mend, 22 December 2026.) What the ground round a place is painted with, in words for the log: whether
+	 * the haze lies on it, which sheet it is on, and the mean of its paint, its shading and the month's snow within 60 map
+	 * units. The photographer says it of every picture, so that ground that looks flat and grey can be told apart: under
+	 * the haze, on the coarse sheet, or painted so.
+	 */
+	FString SayGround(const FVector& World) const;
 
 	void SetSelectedRegion(int32 RegionId);
 	int32 GetSelectedRegion() const { return SelectedRegion; }
@@ -730,6 +739,8 @@ private:
 		UTexture2D* ReliefPicture = nullptr;
 		UTexture2D* FogPicture = nullptr;
 		UTexture2D* OccupiedPicture = nullptr;
+		UTexture2D* SnowPicture = nullptr; // (the looks' mend, 22 December 2026) its masks picture, whose green is the snow that lies this month
+		float SnowFor = 0.0f, SouthSnowFor = 0.0f; // ...and how hard the two winters were when its snow was last laid (0: none laid)
 		std::atomic<bool> bBuilt { false };
 		bool bDressed = false, bStanding = false;
 		double LastWanted = 0.0;
@@ -785,7 +796,21 @@ private:
 	bool bInkAllowed = false;
 	void DressFineSheet(FFineSheet& Sheet);
 	/** (Speed: tc.Speed.FineAside.) The pictures DressFineSheet makes, with their smaller copies, made ahead on the thread that models the sheet. */
-	static void PrepareFineSheet(FFineSheet& Sheet, const TSet<int32>& Haze);
+	static void PrepareFineSheet(FFineSheet& Sheet, const TSet<int32>& Haze, float Hard, float SouthHard);
+	// ---- (the looks' mend, 22 December 2026: the month's snow on the ground beyond Europe, on the whole world only) ----
+	/** The masks picture of a sheet beyond Europe with the snow that lies on it (its green) for winters this hard; how many of its points took snow. (On any thread.) */
+	static int32 MakeSnowMasksBeyond(const FCampaignTerrain& Shape, const FCampaignGround& Painted, float Hard, float SouthHard, TArray<FColor>& Pixels);
+	/** How hard the winter lies this month for the ground beyond Europe, north and south of the equator: none but on the whole world's map. */
+	void WintersBeyond(float& Hard, float& SouthHard) const;
+	/** Whether a fine sheet's snow is an older month's. */
+	bool IsSnowOld(const FFineSheet& Sheet) const;
+	/** Lays the month's snow on one picture beyond Europe whose snow is an older month's: the coarse sheet's first, then a fine sheet's each frame. True while any is left. */
+	bool LaySnowBeyond();
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> WorldSnowPicture; // the coarse sheet's masks picture
+	float WorldSnowFor = 0.0f, WorldSouthSnowFor = 0.0f; // how hard the two winters were when the coarse sheet's snow was last laid (0: none laid)
+	float SouthWinterHard = 0.0f; // how hard the winter lies south of the equator this month: the north's of six months on
+	// ---- (end the month's snow beyond Europe) ----
 	void StandFineSheet(FFineSheet& Sheet);
 	void DropFineSheet(FFineSheet& Sheet);
 	/** (Speed: tc.Speed.SheetShelf.) Stands a sheet down onto the shelf: off the table as DropFineSheet takes it, with what was modelled for it kept. */
@@ -1680,6 +1705,20 @@ private:
 	float WinterHard = 0.0f;
 	float RiversDrawnFor = -1.0f;
 	float MasksSentFor = -1.0f; // (tc.Speed.MonthSpread) the winter's hardness the masks picture was last sent with
+	// ---- (release 2, the season turns: Campaign/SeasonTurn.h has the reckoning, Campaign/CampaignSeasonTurn.cpp the
+	// rest; tc.Map.SeasonTurn, off as it comes) ----
+	/** The snow the month lays on the masks picture (its green), for the winter's hardness Hard: the season's own paint, as SetSeason sends it. */
+	void MakeSnowMasks(float Hard, TArray<FColor>& Pixels) const;
+	/** SetSeason tells the turn the month it shows, how hard the winter lies now and the month before, and whether the month has just stepped on by one in play. */
+	void NoteSeason(int32 Month, float Hard, float HardBefore, bool bStepped);
+	/** With tc.Map.SeasonTurn: the month's new masks are taken by the turn (true), which spreads their snow over the coming frames; otherwise (false) they are to be sent now, as before. */
+	bool TakeSeasonSnow(TArray<FColor>& Pixels);
+	/** With tc.Map.SeasonTurn: the mud of the rules' ground is painted into the ground picture (true); otherwise (false) it is the flat wash, as before. */
+	bool AskSeasonMud(const TArray<int32>& Regions);
+	/** A frame of the turn: the mud's field is worked out on another thread, and a spreading turn paints its next step. Nothing at all while no turn is in hand. */
+	void UpdateSeasonTurn();
+	TSharedPtr<FSeasonTurnTable, ESPMode::ThreadSafe> SeasonTurn;
+	// ---- (end release 2, the season turns) ----
 	TSet<int32> RiversHazedFor; // the provinces under the haze when the rivers were last drawn: a river under it is darker
 	bool bRiversNightFor = false; // and whether it was night then: by night it is darker still
 	/**

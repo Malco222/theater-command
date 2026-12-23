@@ -1,0 +1,23 @@
+{
+  "_about": "Taken ground must be held (src/campaign/takenheld.ts, the switch 'takenheld'; release 2, 22 December 2026): the whole-world map beyond Europe only.",
+  "_months": "Months running that a taken province must have stood with none of the holder's troops, or his friends', in it or in any province beside it before its people take it back. The third month's opening is the day: he sees it on his list in the first and the second. An estimate of ours. The record behind the rule, as remembered and not looked up: Japan's army in China held the towns and the railways and a day's march round them, and what lay further off went back to Chinese guerrillas and county governments within months of a column's passing.",
+  "months": 3,
+  "stops": [3, 4, 5],
+  "_bare": "Ground too empty for anybody to take back.",
+  "bare": ["desert"],
+  "says": {
+    "on": "Taken ground must be held is on. Beyond Europe on the whole-world map, a province you have taken inside another people's country goes back to them once no troops of yours or your friends' have stood in it, or in a province beside it, for {months} months. One corps holds its own province and every one next door. It binds the computer's armies too.",
+    "off": "Taken ground must be held is off. A province once taken stays taken, with or without troops near it.",
+    "one": "{PLACE} HAS NO TROOPS NEAR",
+    "oneLong": "A PLACE HAS NO TROOPS NEAR",
+    "many": "{n} PLACES HAVE NO TROOPS NEAR",
+    "now": "None of your troops stands in {places}, or next door. The people there take {them} back when this month ends.",
+    "later": "None of your troops stands in {places}, or next door. The people there take {them} back when next month ends.",
+    "rest": " {n} more {go} a month later.",
+    "best": " One corps holds its own province and every one beside it: at {place} it would hold {n} of them.",
+    "bestOne": " One corps in it or next door is enough.",
+    "card": "None of your troops stands here or next door: its people take it back when {when} month ends.",
+    "back": "{Adj} guerrillas take back {places}: none of your troops had stood there or next door for {months} months. {rail}",
+    "yours": "Your guerrillas take back {places}: no {adj} troops had stood there or next door for {months} months. {rail}"
+  }
+}

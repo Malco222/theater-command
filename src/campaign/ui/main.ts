@@ -5,6 +5,7 @@
 import { flagDefs, flagIcon, flagUse } from './flags';
 import { ORDER_SIGN, ORDER_STAR } from './ordersigns';
 import { cardSeen, markFor, monthCard, monthOrders, opensCampaign, type MonthCard, type MonthMark } from '../monthcard';
+import { arrivalWaitOf } from '../arrivalwaits';
 import { gunsAlone, homeAlarms, termsCard, warHome } from '../danger';
 import { monthCardHtml } from './monthview';
 import { footingCard, footingStrip } from './footingui';
@@ -28,7 +29,7 @@ import {
   orderCash, orderDrafts, orderSchool, orderSeen, arsenalOffers, orderArsenal, engineerJobs, orderBlowBridges, orderEngineers, orderStopWork, whyNotBlowBridges, orderCutRailway, whyNotCutRailway, orderCrews, orderHero,
   invasions, previewDeclare, crossingStaffWord, announcement, fallenCapitalAt, nationsFallen, playerFell, playerLost,
   armyAt, corpsDetail, moodOf, prize, prizesNear, townIn, towns, attackOutlook, openingForce, corpsKnownAs, knowledgeOf,
-  fieldworksLeft, foldChoicesAt, orderFold, orderProbe, orderSwap, softenOptions, swapChoices,
+  fieldworksLeft, foldChoicesAt, orderFold, orderProbe, orderSwap, softenOptions, swapChoices, swapWhy,
   joinOffers, jointForce, lending, orderJoin, orderJoinAll, orderSendBack,
   fleetOptions, fleetView, lanesToGuard, orderBombard, orderEscort, orderMerge, orderScuttle, orderSplit, previewBombard, whyNotSplit,
   footingOf, orderFootingTo, cabinetBillOf, cabinetIsOff, callUpOf, governmentOf, headWantedOf, manpowerOf, officeIsSecure, orderAppoint, orderCabinet, orderCallUp, orderDecree, orderEarlyClass, orderOffice, orderPromise, orderSetAside, orderStandBy, orderTakeBack, promiseTargetsOf, promiseTermsOf, whyNotOrderPromise, buildingTips, orderBuilding, orderEndTrade, orderTrade, townBuildings, tradeLedger, type BuildingTip, type TownBuildings,
@@ -60,7 +61,7 @@ import { deskRuns, setDepth, type CommandView } from '../desks';
 import { SIEGE, besiegers, driveOut, garrisonOf, guardMen, guardWorth, salliers, siegeRules, stormForce, townHitText } from '../siege';
 import { PRIZES, type PrizeKind, type ScorchPolicy } from '../prizes';
 import { GOV, type GovView, type PromiseTarget, type PromiseTerms } from '../government';
-import { MANPOWER, menWords } from '../manpower';
+import { MANPOWER, corpsMenWords, menWords } from '../manpower';
 import { CIVIC, civicSum, settleLeft, settledFor, settledTownsOn, type CivicOffer, type PlotView } from '../buildings';
 import { LIGHTS_TOP, cityDefences, lightsAt } from '../citydefences';
 import { damageOf } from '../citydamage';
@@ -70,6 +71,8 @@ import { TECH, idleTeams, techView, type TechNode } from '../tech';
 import { GOOD_NAME, RES, fieldCard, fieldOverseas, fieldYield, keepsStores, laneKey, laneNotCounted, resRules, seaLanes, standing as depotState, stores, type Book, type Lane, type ResLine } from '../resources';
 import { LEAGUE, leagueFounded, leagueMembers, ownPath, small as isSmall, type PathId, type PathOption } from '../league';
 import { ARSENAL, canLay, canStation, factoriesBuilt, aircraftTag, factoryTag, workLevel, worksOpening, yardLevel, type Hull, type Offer } from '../arsenal';
+import { arsenalTop, riflesWait } from '../rifles';
+import { foldCardLines, foldCardWords } from '../fold';
 import { PLANS, buildsOwn, planRules } from '../plans';
 import { GUARD_TOP, guardSays, guardTabs, type GuardTab } from '../guard';
 import { TRAITS, eliteCount, eliteIn, eliteOf, eliteRule, traitRule, traitsOf, type Trait } from '../traits';
@@ -87,13 +90,13 @@ import { RAILWAYS, railCut, railLinks, railNote, railsAt } from '../rails';
 import { nearX, ringStretch, wrapSpan } from '../wrap';
 import { WORLD, beyondEurope, closedGround, lakesOf, motherLine, patronOf, peaceFooting, warFooting, warWorkLeft, wouldStandWithAllies } from '../world';
 import { groupRow, gunsTo, shippingWords, type AirfieldRow, type GroupRow, type RaidKind, type RaidPlan, type RaidWay } from '../airwar';
-import { strafedLine, type StrafeSection } from '../strafers';
+import { strafedThenResult, type StrafeSection } from '../strafers';
 import { whyNotAboard, whyNotAshore, type FleetSeen, type WingCard } from '../carriers';
 import { DIFFICULTY, FAIR, levelIndex, levelOf, setLevel, type Level } from '../difficulty';
 import { ON_CAMPAIGN, landTicket, staffOnly } from '../../battle/land';
 import { fieldOpen, fightOnField } from '../../battle/ui/page';
 import {
-  AIR, CARRIERS, MISSION, carrierRules, groupAt, moveTargets, airDeliveries, airFleetsOf, airIncomeLoss, airPlanFor, airPool, airRange, airTargets, airWar, cover, crowdedFields, crowdedRow, crowding, forecastAir, isOffensive,
+  AIR, CARRIERS, MISSION, carrierRules, groupAt, harbourOf, moveTargets, airDeliveries, airFleetsOf, airIncomeLoss, airPlanFor, airPool, airRange, airTargets, airWar, cover, crowdedFields, crowdedRow, crowding, forecastAir, isOffensive,
   brokeOff, skyWords, km as airKm, overOcean, seaKm, seenAgo, skyOver, standingGuns, smallOn, whyNotMoveAir, whyNotMission, type AirOrder,
 } from '../air';
 import { FIGHTERS, raidCardLines, setFighterTypes } from '../fighters';
@@ -120,9 +123,9 @@ import type { Mood } from '../morale';
 import { STORIES, awardOf, drillTo, whyNoSchool, awardTitle, cashWorth, citation, designation, diaryText, fallenOf, fameOf, grade, honourDef, honoursOf, isGuards, raisedXp, revivable, rivalryOf, stat, takeOver, training, unitOf, unseen, whyNotCash } from '../stories';
 import { DIPLOMACY, RELATIONS, TRACK, TRACK_LABEL, TRACK_PHRASE, canCourt, courtable, envoysWord, freeCourt, friendsOf, momentum, pcIncome, receptive, standing, step, tradePartners, type Standing } from '../diplomacy';
 import { bloc, corpsNamed, forceWords, hasRoom, moveCost, newsName, placeName, placeOwns, litTracks, railReachFor, railSays, rideLines, roomForAll, setWar, trainReachFor, whyNoRoom, whyNoTrainFor, worksOf, worksShare, type NoTrain } from '../game';
-import { roomSays } from '../islands';
+import { refusedWhole, roomSays, stayBehind, swapHead } from '../islands';
 import { setTeams, TEAMS_RELEASE } from '../teams';
-import { KIND, MEN_PER_DIV, type AirFleet, type AirMission, type AirReport, type AirSide, type Award, type BattleReport, type Cash, type Corps, type DiaryLine, type Fallen, type Storied, type UnitKind, type Field, type Fleet, type ShipClass, type Ships, type ShoreReport, type Game, type General, type Kind, type Mission, type Nation, type Posture, type Region, type SeaReport, type SeaSide, type Skill, type Stance, type CrewOrder, type Hero } from '../types';
+import { KIND, type AirFleet, type AirMission, type AirReport, type AirSide, type Award, type BattleReport, type Cash, type Corps, type DiaryLine, type Fallen, type Storied, type UnitKind, type Field, type Fleet, type ShipClass, type Ships, type ShoreReport, type Game, type General, type Kind, type Mission, type Nation, type Posture, type Region, type SeaReport, type SeaSide, type Skill, type Stance, type CrewOrder, type Hero } from '../types';
 import { tenthPct } from '../../core/math';
 import { BOMBERS, bomberCard, bomberMark, carriesNames, countWord, flownWord, headStart, tourOf } from '../bombers';
 import { VALOUR, awardTitleOf, heroesOf, heroesWaiting, sendWorth, whyNotSend } from '../valour';
@@ -2516,10 +2519,12 @@ function unitCard(c: Corps, mine: boolean): string {
   const special = eliteIn(c);
   const card = corpsDetail(g, c);
   const resting = card.mood.resting && c.nat === g.human && (c.str < 0.97 || c.org < 0.9 || (card.mood.morale ?? 1) < 0.7) ? `<span class="tag good" title="${esc(REST_RULE)}">Resting</span>` : '';
+  // (The telling: a corps of his at the front that a waiting arrival is to be formed from, arrivalwaits.ts.)
+  const waits = mine ? arrivalWaitOf(g, c) : null;
   const flags = `${mine ? marchTag(c) : ''}${c.school && mine ? '<span class="tag good" title="At the battle schools this month: it takes no orders, and comes back a grade better if it is left in peace.">At battle school</span>' : resting}${special ? `<span class="tag good" title="${esc(special.label)}: ${esc(eliteRule(special))}">★ ${esc(special.word)}</span>` : ''}${c.supplied ? '' : '<span class="tag bad">Cut off</span>'}${c.fought ? '<span class="tag">Fought</span>' : ''}${c.yields && c.nat === g.human ? '<span class="tag" title="Under orders to give ground when the enemy attacks in strength">Falls back</span>' : ''}${c.dug ? '<span class="tag good" title="In fieldworks: defends 25% stronger while it stands on this ground">Dug in</span>' : c.digging ? '<span class="tag" title="Digging in. There is rock under the sand here: in the open desert fieldworks come a month late. After another whole month where it stands its works are half finished.">Digging</span>' : c.digs && c.nat === g.human ? '<span class="tag" title="Under orders to dig in: the fieldworks are ready next month if it stays put">Digging</span>' : ''}`;
   return `<${el} class="ucard corpsbox${ui.picked.has(c.id) ? ' pick' : ''}${can && c.ap <= 0 ? ' spent' : ''}" style="--n:${c.divs}" ${can && !onlyCorps(c) ? `data-act="pick" data-id="${c.id}"` : can ? 'aria-current="true"' : ''} title="${esc(c.name)}${c.nick ? `, ${esc(c.nick)}` : ''}${gen ? ` · ${esc(gen.name)}` : ''} · ${c.divs} ${esc(DIVISIONS.kinds[c.kind].word)} division${c.divs > 1 ? 's' : ''}, ${num(men(c))} men">
     <span class="utop"><b>${esc(c.name)}</b>${pips}</span>${idle ? `<span class="noorders">${esc(idle)}</span>` : ''}
-    <span class="um vet">${c.joint ? `${chip(c.nat)} ${esc(g.nations[c.nat].adj)} · ` : ''}${esc(card.service)}${gen ? ` · ${esc(surname(gen.name))}` : ''}${c.leave !== undefined ? ' · at home' : ''} ${ribbons(c, 3)}</span>
+    <span class="um vet">${c.joint ? `${chip(c.nat)} ${esc(g.nations[c.nat].adj)} · ` : ''}${esc(card.service)}${gen ? ` · ${esc(surname(gen.name))}` : ''}${c.leave !== undefined ? ' · at home' : ''} ${ribbons(c, 3)}</span>${waits ? `<span class="um" style="color:var(--ink-3)" title="${esc(waits.whole)}">${esc(waits.short)}</span>` : ''}
     <span class="chits">${card.divisions.map((d) => chit(d)).join('')}</span>${carryRow(c)}
     ${moodMeters(c, card.mood)}${flags ? `<span class="tags">${flags}</span>` : ''}</${el}>`;
 }
@@ -2912,11 +2917,19 @@ function marchTo(id: number, picked: Corps[], look = false): boolean {
     if (one && g.regions[one.reg].nb.includes(id) && !hasRoom(g, r, one) && swapChoices(g, one, id).length) { openModal({ kind: 'swap', corps: one.id, target: id }); return true; }
     // (Release 2, the Pacific's islands.) An island that has no room for one more corps says so in its own words to
     // the corps next door that was refused, where nobody there can change places with it: "Singapore has room for
-    // 2 corps." (rulings 173(b) and 179(s); the 3D game's march says the same, campaign-bridge.ts).
-    const full = picked.filter((c) => g.regions[c.reg].nb.includes(id)).map((c) => whyNoRoom(g, c, r)).find(Boolean);
+    // 5 divisions, about 75,000 men: you are sending 90,000." (rulings 173(b) and 179(s), counted in men by the UI
+    // director's marks of 15:02Z 25 November 2026; the 3D game's march says the same, campaign-bridge.ts).
+    // (Refused whole on an island: the line once for all the corps refused, as the 3D game says it, islands.ts
+    // refusedWhole: the UI director, 00:19Z, 27 November 2026, U3. Other ground: the first corps' line, as it was.)
+    const full = refusedWhole(g, r, picked.filter((c) => g.regions[c.reg].nb.includes(id) && whyNoRoom(g, c, r) !== null))
+      ?? picked.filter((c) => g.regions[c.reg].nb.includes(id)).map((c) => whyNoRoom(g, c, r)).find(Boolean);
     if (full) { ui.msg = full; refresh(); return true; }
     return false;
   }
+  // (A group march onto an island that let some of its corps in: those that stayed behind for its room are named, and
+  // the island's line follows, the UI director, 00:19Z, 27 November 2026, U6: islands.ts stayBehind, the 3D game's too.)
+  const behind = stayBehind(g, r, picked.filter((c) => c.reg !== id && g.regions[c.reg].nb.includes(id) && whyNoRoom(g, c, r) !== null));
+  if (behind) ui.msg = behind;
   if (gateGone(leftGate)) ui.msg = gateGone(leftGate);
   // (His own order has left only guns round a town he was besieging: said as the infantry leave, ruling 211(a).)
   for (const from of new Set(left)) { const alone = from !== id ? gunsLeftAlone(g, from) : null; if (alone) ui.msg = alone; }
@@ -3369,7 +3382,7 @@ function offerCard(o: Offer, r: Region): string {
   // Money the only thing in the way: the card says how much is wanting.
   const short = shortBy(o);
   const why = o.tech ? 'Needs research' : works ?? (!here ? need : o.why && !o.poor ? o.why : short);
-  return `<button class="rcard${o.tech ? ' held' : ''}" ${o.tech ? `data-act="tech" data-id="${o.tech}"` : `data-act="arsenal" data-key="${o.key}" ${ok ? '' : 'disabled'}`} title="${esc(offerLabel(o))}, ${esc(o.size)}: ${esc(o.blurb)}${o.men ? ` Takes ${menWords(o.men)} men from the reserve.` : ''}${keep > 0 ? ` Upkeep ${cash(keep)} a month.` : ''}${why ? ` ${esc(why)}.` : ''}">${offerIcon(o)}<b>${esc(name)}</b><small>${why ? esc(why) : [size, months(o.months)].filter(Boolean).join(' · ')}</small><span class="cost${here && !o.poor && o.why === null ? '' : ' short'}">${money(o.cost)}</span></button>`;
+  return `<button class="rcard${o.tech ? ' held' : ''}" ${o.tech ? `data-act="tech" data-id="${o.tech}"` : `data-act="arsenal" data-key="${o.key}" ${ok ? '' : 'disabled'}`} title="${esc(offerLabel(o))}, ${esc(o.size)}: ${esc(o.blurb)}${o.takes ? ` ${esc(o.takes)}` : o.men ? ` Takes ${menWords(o.men)} men from the reserve.` : ''}${keep > 0 ? ` Upkeep ${cash(keep)} a month.` : ''}${why ? ` ${esc(why)}.` : ''}">${offerIcon(o)}<b>${esc(name)}</b><small>${why ? esc(why) : [size, months(o.months)].filter(Boolean).join(' · ')}</small><span class="cost${here && !o.poor && o.why === null ? '' : ' short'}">${money(o.cost)}</span></button>`;
 }
 
 /** A region's holdings as slots: industry, works, harbour, airfields and air defence. In the grand campaign each slot the player can build on is a button. */
@@ -3751,13 +3764,18 @@ function foldCard(reg: number): string {
   const r = g.regions[reg];
   const vs = foldChoicesAt(g, reg);
   const pct = (x: number): string => `${Math.round(x * 100)}%`;
+  // (Each corps' men and the cadre's price at the nation's own scale, from fold.ts as the 3D card says them: the UI director's second read of 26 November 2026, 03:16Z, point 1.)
+  const fw = foldCardWords(g.human!);
   const row = (v: (typeof vs)[number]): string => {
+    // (The men, the kept unit's noun and the men sent back from fold.ts foldCardLines, as the 3D card says them: the UI director's seventh read of 26 November 2026, point 1.)
+    const w = foldCardLines(g, g.human!, v);
     const bits = [
-      `<b>${num(v.men)} men</b> in one corps at ${pct(v.str)} of its strength, ${esc(grade(v.xp).toLowerCase())}.`,
+      `<b>${esc(upFirst(w.men))}</b> ${esc(w.one)} at ${pct(fw.share(v.str, g.corps.find((c) => c.id === v.keep)))} of its strength, ${esc(grade(v.xp).toLowerCase())}.`,
       v.general ? `${esc(v.general)} commands${v.stepsDown ? `; ${esc(v.stepsDown)} goes to the list of generals waiting for a corps` : ''}.` : 'No general commands it.',
-      v.back > 0 ? `${num(v.back)} men over go back to the reserve.` : '',
+      // (The men in words from fold.ts foldWords, as the news and the 3D card say them: the UI director's point 4 of 26 November 2026.)
+      w.over ? esc(w.over) : '',
       v.works !== undefined ? `It takes over the fieldworks ${esc(v.goneName)} stands in.` : '',
-      `${esc(v.goneName)} goes home as a cadre: it can be raised again from the arsenal for ${money(v.cadreCost)} from the treasury and ${num(v.cadreMen)} men from the reserve, in ${monthsWord(v.cadreMonths)}.`,
+      `${esc(v.goneName)} goes home as a cadre: it can be raised again from the arsenal for ${esc(fw.cadre(v, money(v.cadreCost)))}, in ${fw.months(v.cadreMonths, monthsWord(v.cadreMonths))}.`,
     ].filter(Boolean).join(' ');
     return `<div class="foldopt"><span class="grow"><b class="foldkeep">Keep ${esc(v.keepName)}</b><small>${bits}</small></span><button class="btn small go" data-act="fold" data-keep="${v.keep}" data-gone="${v.gone}" title="${esc(v.keepName)} takes in the men of ${esc(v.goneName)}. It cannot be undone.">Fold into ${esc(v.keepName)}</button></div>`;
   };
@@ -3766,7 +3784,7 @@ function foldCard(reg: number): string {
   for (const v of vs) { const k = [v.keep, v.gone].sort((a, b) => a - b).join(':'); (pairs.get(k) ?? pairs.set(k, []).get(k)!).push(v); }
   const body = [...pairs.values()].map((p) => {
     const a = corps(p[0].keep), b = corps(p[0].gone);
-    const head = a && b ? `${esc(a.name)} (${num(men(a))} men, ${pct(a.str)}) and ${esc(b.name)} (${num(men(b))} men, ${pct(b.str)})` : '';
+    const head = a && b ? `${esc(a.name)} (${esc(fw.men(a))}, ${pct(fw.share(a.str, a))}) and ${esc(b.name)} (${esc(fw.men(b))}, ${pct(fw.share(b.str, b))})` : '';
     return `<div class="foldpair"><h3>${head}</h3>${p.map(row).join('')}</div>`;
   }).join('');
   return `<header><button class="x" data-act="close" aria-label="Close">×</button><div class="kick">The army at ${esc(r.name)} · ${date(g.turn)}</div><h2>Fold two worn corps into one</h2></header>
@@ -3779,13 +3797,16 @@ function swapCard(corpsId: number, target: number): string {
   const c = g.corps.find((x) => x.id === corpsId);
   const r = g.regions[target];
   const vs = c ? swapChoices(g, c, target) : [];
-  // (An island of the Pacific is full at its own room, and the card says that: "Singapore has room for 2 corps.")
+  // (With nobody there to change places with on an island for its room, the line for the corps whose swap leaves the
+  // most room: turn.ts swapWhy, the UI director, 00:19Z, 27 November 2026, U4.)
+  // (An island of the Pacific is full at its own room, and the card says that: "Singapore has room for 5 divisions,
+  // about 75,000 men.")
   const full = roomSays(g, r);
   const pct = (x: number): string => `${Math.round(x * 100)}%`;
   const state = (x: Corps): string => `${num(men(x))} men at ${pct(x.str)} of its strength, ${x.dug ? `dug in, ${worksTag(x)}` : 'not dug in'}`;
   const rows = c ? vs.map((b) => `<div class="foldopt"><span class="grow"><b class="foldkeep">${esc(b.name)}</b><small>${esc(state(b))}. It marches to ${esc(g.regions[c.reg].name)}${c.dug ? ` and takes over the fieldworks ${esc(c.name)} stands in` : ''}${b.dug ? `; ${esc(c.name)} takes over its fieldworks` : ''}.</small></span><button class="btn small go" data-act="swap" data-a="${c.id}" data-b="${b.id}" title="${esc(c.name)} and ${esc(b.name)} change places.">Change places</button></div>`).join('') : '';
   return `<header><button class="x" data-act="close" aria-label="Close">×</button><div class="kick">${c ? `${esc(g.regions[c.reg].name)} and ${esc(r.name)}` : esc(r.name)} · ${date(g.turn)}</div><h2>Change places</h2></header>
-    <div class="body"><p class="sub" style="margin:0 0 10px">${full ? `${esc(full)} ${c ? esc(c.name) : 'The corps'} cannot march in beside them.` : `${esc(r.name)} holds every corps its roads will carry, so ${c ? esc(c.name) : 'the corps'} cannot march in beside them.`} It can change places with one of them in a single order${c ? ` (${esc(state(c))})` : ''}. Both march at the same moment, each spends the moves of its march, and each takes over the fieldworks the other leaves, so a worn corps comes out of the line and a fresh one goes in with nothing lost.</p>${rows || '<div class="empty">No corps there has the moves left to change places this month.</div>'}</div>
+    <div class="body"><p class="sub" style="margin:0 0 10px">${full ? esc(swapHead(g, r, c ?? null) ?? full) : `${esc(r.name)} holds every corps its roads will carry, so ${c ? esc(c.name) : 'the corps'} cannot march in beside them.`} It can change places with one of them in a single order${c ? ` (${esc(state(c))})` : ''}. Both march at the same moment, each spends the moves of its march, and each takes over the fieldworks the other leaves, so a worn corps comes out of the line and a fresh one goes in with nothing lost.</p>${rows || `<div class="empty">${esc((c ? swapWhy(g, c, target) : null) ?? 'No corps there has the moves left to change places this month.')}</div>`}</div>
     <footer><button class="btn" data-act="close">Leave them where they are</button></footer>`;
 }
 
@@ -4177,6 +4198,12 @@ function buildPane(): string {
     : `Your factories pay into the treasury every month. Losses in the field are made good first, at ${perDiv} a division, as fast as the depots can train men: about ${depots}% of the army a month. What is left is yours to spend.`}</p>
     <div class="facts"><div class="fact"><span>In the treasury</span><b${L.treasury < 0 ? ' style="color:var(--red)"' : ''}>${inHand(L.treasury)}</b></div><div class="fact"><span>${L.budget ? 'After upkeep, a month' : 'Each month'}</span><b${L.net < 0 ? ' style="color:var(--red)"' : ''}>${cash(L.net, true)}</b></div><div class="fact"><span>On order</span><b>${n.queue.length}</b></div></div>
     <div class="acts"><button class="btn small" data-act="ledger">Open the ledger</button>${L.budget && hasTraits(me) ? '<button class="btn small" data-act="traits">National abilities</button>' : ''}</div>`;
+  // (A nation whose store binds: lines 1 and 2 at the top of the arsenal, and line 12 under them while it is true,
+  // rifles.ts arsenalTop, the UI director's point 7 of 26 November 2026. Any other nation: as before, where riflesWait
+  // says nothing.)
+  const top = arsenalTop(g, me);
+  if (top) out += `<div class="note">${esc(top[0])}<br>${esc(top[1])}</div>${top.slice(2).map((t) => `<div class="note">${esc(t)}</div>`).join('')}`;
+  else { const wait = riflesWait(g, me); if (wait) out += `<div class="note">${esc(wait)}</div>`; }
   if (L.treasury < 0) out += `<div class="note"><b>The treasury is in debt.</b> Nothing new can be ordered and no replacements go out until the books balance. Unpaid troops rest badly and men drift away.</div>`;
   const footing = n.atWar.length ? null : peaceFooting(g, me), fv = footingOf(g, me);
   // (With the nation's footing switched on, its strip stands here in every month: ruling 172. A tip shows in its first month.)
@@ -4994,6 +5021,7 @@ function unitRecordCard(kind: UnitKind, u: AnyUnit): string {
     badge = `<div class="lvbig"><b>${Math.round(c.xp * 100)}</b><span>${esc(grade(c.xp).toUpperCase())}</span></div>`;
     who = `<b>${n.adj} ${KIND[c.kind].label.toLowerCase()}${guards ? ` · ${esc(designation(c.nat))}` : ''} · ${c.divs} division${c.divs > 1 ? 's' : ''}</b>
       <small>${c.leave !== undefined ? `At home in ${esc(g.regions[c.reg].name)} until ${date(c.leave)}` : `At ${esc(g.regions[c.reg].name)}`}${gen ? ` · ${esc(rankOf(gen))} ${esc(gen.name)}` : ''}</small>
+      ${mine ? (() => { const w = arrivalWaitOf(g, c); return w ? `<small>${esc(w.whole)}</small>` : ''; })() : ''}
       <small>Raised ${c.heir !== undefined ? 'again ' : ''}${date(c.born ?? 1)}${c.home !== undefined ? ` at ${esc(g.regions[c.home].name)}` : ''} · ${stat(g, c, 'service')} months in service</small>`;
     // Home ground.
     if (c.home !== undefined && mine && c.kind !== 'fort') {
@@ -5248,6 +5276,10 @@ function airVerdict(r: AirReport): { text: string; cls: string } {
 
 function airTitle(r: AirReport): string {
   if (r.mission === 'fleet') return `Air strike on the ${r.ships?.[0]?.fleet ?? 'fleet'}`;
+  // (City defences, the switch on: the harbour by the news's name, "Raid on the harbour of the Cotentin", keeping
+  // harbourOf's "Pearl Harbor"; off, as the Play line's 1.5.2 shipped it, the place with its article. The UI director,
+  // 26 Nov 2026 05:44Z, 3.)
+  if (r.mission === 'harbour' && cityDefences(g)) return `Raid on ${harbourOf(placeName(r.place))}`;
   if (r.mission === 'harbour') return `Raid on the harbour of ${placeName(r.place)}`;
   if (r.mission === 'town') return `Bombing of the defences of ${placeName(r.region >= 0 ? townName(g.regions[r.region]) : r.place)}`;
   return r.mission === 'superiority' ? `The sky over ${placeName(r.place)}` : r.mission === 'bomb' ? `Bombing of ${placeName(r.place)}` : r.mission === 'night' ? `Night raids on ${placeName(r.place)}` : r.mission === 'ground' ? `Raid on the troops at ${placeName(r.place)}` : r.mission === 'line' ? `Bombing of the line at ${placeName(r.place)}` : `Air strikes, ${g.seas[r.zone]?.name ?? r.place.replace(/^the /, '')}`;
@@ -6297,6 +6329,9 @@ function myAir(): AirFleet | null {
 
 function missionText(f: AirFleet): string {
   const where = f.mission === 'strike' ? (g.seas[f.target] ? seaWhat(g.seas[f.target].name) : 'the sea') : f.mission === 'fleet' ? `the ${g.fleets.find((x) => x.id === f.target)?.name ?? 'fleet'}` : g.regions[f.target]?.name ?? '';
+  // (City defences, the switch on: "raiding the harbour of the Cotentin", as the report's title, keeping harbourOf's
+  // "Pearl Harbor"; off, the switch below, as the Play line's 1.5.2 shipped it.)
+  if (f.mission === 'harbour' && cityDefences(g)) return `raiding ${harbourOf(placeName(where))}`;
   switch (f.mission) {
     case 'support': return 'supporting the armies and defending its sky';
     case 'rest': return 'resting and refitting';
@@ -6760,6 +6795,9 @@ function airPlanCard(): string {
   const mission = m.mission as AirMission;
   const sea = mission === 'strike';
   const place = sea ? seaWhat(g.seas[m.target].name) : g.regions[m.target].name;
+  // (City defences, the switch on: the output and railway lines below name the place as the raid card's do, "the
+  // Rhineland's output", "through the Rhineland" (airwar.ts effectsOf); off, as the Play line's 1.5.2 shipped them
+  // (placeOwns, placeName). The UI director, 26 Nov 2026 05:44Z, 3.)
   const title = mission === 'superiority' ? `The sky over ${placeName(place)}` : mission === 'bomb' ? `Bombing ${placeName(place)}` : mission === 'night' ? `Night raids on ${placeName(place)}` : `Strikes on shipping ${seaWhere(g.seas[m.target].name)}`;
   const a = previewAirOrder(g, f.id, mission, m.target);
   const why = whyNotMission(g, f, mission, m.target) ?? a?.why ?? (a ? null : 'Nothing can reach the target.');
@@ -6793,7 +6831,7 @@ function airPlanCard(): string {
         <div class="sub">About ${lossPct}% of the bombers are likely to be lost. ${shippingWords(g, fc.cut, 'these')}</div>`;
     } else {
       head = `<div class="verdict ${lossPct <= 10 ? 'win' : lossPct <= 25 ? '' : 'loss'}" style="font-size:24px">${lossPct <= 10 ? 'Light losses expected' : lossPct <= 25 ? 'The fighters will take a toll' : 'Heavy losses are likely'}</div>
-        <div class="sub">About ${lossPct}% of the bombers are likely to be lost. ${g.regions[m.target].fac > 0 ? `The raids should stop about ${Math.round(fc.cut * 100)}% of ${esc(placeOwns(place))} output for a month: ${tenthPct(fc.nation)} of ${g.nations[g.regions[m.target].ctrl].adj} production.` : `There is no industry at ${esc(placeName(place))}: the bombers go for its rail yards and junctions.`}${fc.rail ? ` There is about a ${Math.round(fc.rail * 100)}% chance of cutting the railway through ${esc(placeName(place))}, which stays cut until engineers relay it.` : ''}${fc.ruin ? ` There is about a ${Math.round(fc.ruin * 100)}% chance of wrecking a factory outright.` : ''}</div>`;
+        <div class="sub">About ${lossPct}% of the bombers are likely to be lost. ${g.regions[m.target].fac > 0 ? `The raids should stop about ${Math.round(fc.cut * 100)}% of ${esc(cityDefences(g) ? theWords(`${place}'s`, 'of ') : placeOwns(place))} output for a month: ${tenthPct(fc.nation)} of ${g.nations[g.regions[m.target].ctrl].adj} production.` : `There is no industry at ${esc(placeName(place))}: the bombers go for its rail yards and junctions.`}${fc.rail ? ` There is about a ${Math.round(fc.rail * 100)}% chance of cutting the railway through ${esc(cityDefences(g) ? theWords(place, 'through ') : placeName(place))}, which stays cut until engineers relay it.` : ''}${fc.ruin ? ` There is about a ${Math.round(fc.ruin * 100)}% chance of wrecking a factory outright.` : ''}</div>`;
     }
     const flying = a.att.map((x) => `<div class="pickrow pick">${planeIcon(x.f)}<span class="grow"><b>${esc(x.f.name)}</b><br><span style="font-size:11.5px;color:var(--ink-2)">from ${esc(g.regions[x.f.base].name)}, ${num(x.d)} km · ${esc(craft(mission === 'night' ? 0 : x.f.ftr, x.bmr > 0 ? x.f.bmr : 0))}${x.crowd < 1 ? ` · crowded airfields, ${Math.round(x.crowd * 100)}% can fly` : ''}</span></span></div>`).join('');
     const meeting = a.def.length ? a.def.map((x) => `<div class="pickrow">${planeIcon(x.f)}<span class="grow"><b>${esc(x.f.name)}</b><br><span style="font-size:11.5px;color:var(--ink-2)">${g.nations[x.f.nat].adj}, from ${esc(g.regions[x.f.base].name)} · ${num(x.f.ftr)} fighters, about ${num(x.f.ftr * x.w)} able to meet the raids</span></span></div>`).join('') : '<div class="empty">No enemy fighters are in reach.</div>';
@@ -6821,7 +6859,7 @@ function airReportCard(r: AirReport): string {
   return `<header><button class="x" data-act="close" aria-label="Close">×</button><div class="kick">Battle Ticket · ${aw ? 'air raid' : 'air campaign'}, ${what} · ${date(r.turn)}</div><h2>${esc(airTitle(r))}</h2></header>
     <div class="body">
       <div class="verdict ${v.cls}">${v.text}</div>
-      <div class="sub">${esc(r.result)}${sky}${strafedLine(r, g.human) ? ` ${esc(strafedLine(r, g.human))}` : ''}</div>
+      <div class="sub">${esc(strafedThenResult(r, g.human))}${sky}</div>
       <div class="vs"><div><h4>${chip(r.attNat)} ${natName(r.attNat)} attacking</h4>${side(r.att)}</div><div class="mid">vs</div><div class="r"><h4>${r.defNat ? natName(r.defNat) : 'No defenders'} ${r.defNat ? chip(r.defNat) : ''}</h4>${side(r.def)}</div></div>
       <h3>What the campaign map fed into the battle</h3>
       ${ticketTable(r.lines)}
@@ -8207,7 +8245,7 @@ function menGauge(me: string): string {
   const v = manpowerOf(g, me);
   if (!v) return '';
   const spent = v.word === 'Spent', short = v.word === 'Short';
-  const tip = `${v.line} ${menWords(v.classMen)} men come of age each month${v.home < 0.995 ? `, from the ${Math.round(v.home * 100)}% of the homeland you still hold` : ''}. Replacements and every new corps are drawn from the reserve. Click to see the count.`;
+  const tip = `${v.line} ${v.comes ?? `${menWords(v.classMen)} men come of age each month${v.home < 0.995 ? `, from the ${Math.round(v.home * 100)}% of the homeland you still hold` : ''}.`} Replacements and every new corps are drawn from the reserve. Click to see the count.`;
   return `<button class="purse store men${spent ? ' debt' : short ? ' low' : ''}" data-act="ledger" data-part="men" title="${esc(tip)}"><span class="pl">Men</span><b>${menShort(v.men)}</b><i class="${spent || short ? 'down' : 'up'}">${spent ? 'reserve spent' : `+${menShort(v.classMen)} a month`}</i></button>`;
 }
 
@@ -8230,13 +8268,12 @@ function menBlock(nat: string): string {
   if (!v) return '';
   const fill = Math.max(0, Math.min(100, v.share * 100));
   const inf = specOf(g, 'inf')?.divs ?? 3;
-  const months = v.classMen > 0 ? Math.ceil((inf * MEN_PER_DIV) / v.classMen) : 0;
   const home = v.home < 0.995 ? ` You hold ${Math.round(v.home * 100)}% of the homeland, counted by the worth of its provinces, so the class is that much smaller.` : '';
   return `<h3 id="lmen">Men fit to bear arms <span class="inhand">${esc(v.word.toLowerCase())}</span></h3>
       <div class="menbar ${v.word.toLowerCase()}" role="img" aria-label="${Math.round(v.share * 100)}% of the reserve this campaign opened with is still in hand."><i style="width:${fill.toFixed(1)}%"></i><u style="left:${MANPOWER.warn[0] * 100}%"></u><u style="left:${MANPOWER.warn[1] * 100}%"></u></div>
-      <div class="lfacts men sum"><div class="lfact"><span>At the start</span><b>${menShort(v.start * MEN_PER_DIV)}</b></div><div class="lfact"><span>Come of age since</span><b class="pos">+${menShort(v.came)}</b></div><div class="lfact"><span>Called up so far</span><b class="neg">−${menShort(v.drawn)}</b></div><div class="lfact eq"><span>In reserve today</span><b>${menShort(v.men)}</b></div></div>
-      <p class="sub mennow">${v.gap > 0 ? `No class comes of age for ${v.gap === 1 ? 'another month' : `another ${v.gap} months`}: it was called up early.` : `${upFirst(menWords(v.classMen))} men come of age each month.`}</p>${menOrders(nat)}
-      <p class="sub">${esc(v.line)} Think of it as a reservoir behind a dam. Replacements for worn corps and every new corps are drawn off it, and each month's class of young men is the river that refills it.${home} A new infantry corps takes ${menWords(inf * MEN_PER_DIV)} men${months > 1 ? `, about ${months} months of the class` : ''}. With the reserve spent, only the month's class reaches the armies and no new corps can be raised.</p>`;
+      <div class="lfacts men sum"><div class="lfact"><span>At the start</span><b>${menShort(v.start * v.per)}</b></div><div class="lfact"><span>Come of age since</span><b class="pos">+${menShort(v.came)}</b></div><div class="lfact"><span>Called up so far</span><b class="neg">−${menShort(v.drawn)}</b></div><div class="lfact eq"><span>In reserve today</span><b>${menShort(v.men)}</b></div></div>
+      <p class="sub mennow">${v.gap > 0 ? `No class comes of age for ${v.gap === 1 ? 'another month' : `another ${v.gap} months`}: it was called up early.` : v.comes ?? `${upFirst(menWords(v.classMen))} men come of age each month.`}</p>${menOrders(nat)}
+      <p class="sub">${esc(v.line)} Think of it as a reservoir behind a dam. Replacements for worn corps and every new corps are drawn off it, and each month's class of young men is the river that refills it.${home} ${corpsMenWords(v, inf)} With the reserve spent, only the month's class reaches the armies and no new corps can be raised.</p>`;
 }
 
 /** The gauges for a power that keeps stocks; nothing for a small country, which buys what it needs abroad. */

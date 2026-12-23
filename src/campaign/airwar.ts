@@ -25,11 +25,11 @@ import { turnToDate, type TicketLine } from '../core/ticket';
 import type { AirFleet, AirMission, AirReport, Game } from './types';
 import type { FoughtAir } from './airfought';
 import {
-  AIR, AIRWAR, CLOSE, afloat, pilotWords, schoolWords, airFleetsOf, airPool, airRange, airWar, airfieldsHold, assessAir, carrierOf, carrierRules, closeRules, cover, crowding, fightersOver, fly, forecastAir, groupAt, guardsLand, gunsAt, gunsStop, homeOf, isOffensive, kmTo, kmToSea, overOcean, setMission, shipsInPort, skyZone, smallOn, whyNotBase, whyNotMission, whyNotShipAir, flakGuns, noneSeen, seenAgo, squadronsOf, standingGuns, type AirForecast,
+  AIR, AIRWAR, CLOSE, afloat, pilotWords, schoolWords, airFleetsOf, airPool, airRange, airWar, airfieldsHold, assessAir, carrierOf, carrierRules, closeRules, cover, crowding, farthest, fightersOver, fly, forecastAir, groupAt, guardsLand, gunsAt, gunsStop, homeOf, isOffensive, kmTo, kmToSea, overOcean, setMission, shipsInPort, skyZone, smallOn, whyNotBase, whyNotMission, whyNotShipAir, flakGuns, noneSeen, seenAgo, squadronsOf, standingGuns, strafeNone, type AirForecast,
 } from './air';
 import { damageRules } from './citydamage';
 import { PRICE_ASHORE, decksFor, fleetKnown, shoresOf, whyNoDeck, whyNoShore, whyNotAshore, type DeckOption } from './carriers';
-import { DEFENCE, allied, atWar, headline, placeName, placeOwns, worksOf } from './game';
+import { DEFENCE, allied, atWar, headline, placeName, placeOwns, theWords, worksOf } from './game';
 import { raidCardLines } from './fighters';
 import { SIGHT, corpsKnown, sightOf } from './intel';
 import { CLASSES, NAVY, aswKit, atSea, shipList, surfaceShips } from './navy';
@@ -39,14 +39,14 @@ import { airfieldOpenTo } from './prizes';
 import { seaWhat, seaWhere } from './sea-words';
 import { onNet, railCut, railsAt } from './rails';
 import { besiegerOf, siegeRules, siegeView, townHeld, townHitText, townWorksPhrase, type TownHit } from './siege';
-import { townName } from './towns';
+import { inOrAt, townName } from './towns';
 import { shipRule } from './tech';
 import { forecastLine, grounded, skyOf, skyRaidLine, weatherOn, whyNotSky, zoneName, zoneOfGroup, zoneOfRegion } from './weather';
 import { pickedLine } from './wxstations';
 import { whyNotField, wrecked } from './airversion';
 import { wayWords } from './ferry';
 import { strafeSection, type StrafeSection } from './strafers';
-import { lightsAt } from './citydefences';
+import { cityDefences, lightsAt } from './citydefences';
 import { fieldKnown, fieldRules, fieldView } from './fieldstate';
 import { band, bandNote, fogBits, fogged, knownDefence, knownLines, raidFogOn, rememberSkies, skyKnown } from './airfog';
 import { staffPhotographed } from './staffchecks';
@@ -76,8 +76,13 @@ export function shipsLose(g: Game, cut: number): string {
   const n = Math.round(cut * 100);
   return shipRule(g, 'dc') ? `should lose ${n > 0 ? `about ${n}%` : 'almost none'}` : `could lose up to ${n}%`;
 }
-/** What a raid goes for, in words. A fleet is named only to someone who has it identified. */
-function placeOf(g: Game, kind: RaidKind, target: number, viewer: string | null = null): string {
+/**
+ * What a raid goes for, in words. A fleet is named only to someone who has it identified.
+ * (`bare`: the phrase before the place's article, "the harbour of Cotentin", for the sky line's room alone with the
+ * city defences switch on: the UI director's rule of 26 Nov 2026 05:01Z, "judge the room on the phrase as shipped,
+ * before the article". Every other reader takes the place with its article, release 1.5.2.)
+ */
+function placeOf(g: Game, kind: RaidKind, target: number, viewer: string | null = null, bare = false): string {
   if (kind === 'strike') return g.seas[target] ? seaWhat(g.seas[target].name) : 'the sea';
   if (kind === 'fleet') {
     const t = g.fleets.find((x) => x.id === target);
@@ -85,11 +90,11 @@ function placeOf(g: Game, kind: RaidKind, target: number, viewer: string | null 
     return fleetKnown(g, t, viewer) === 'exact' ? `the ${t.name}` : `${g.nations[t.nat].adj} ships ${seaWhere(g.seas[t.zone].name)}`;
   }
   // (The place with its article: "the harbour of the Highlands", the UI director, 25 November 2026, 15:04Z.)
-  if (kind === 'harbour') { const p = g.regions[target]?.name ?? ''; return /\bHarbou?r$/.test(p) ? p : `the harbour of ${placeName(p)}`; }
+  if (kind === 'harbour') { const p = g.regions[target]?.name ?? ''; return /\bHarbou?r$/.test(p) ? p : `the harbour of ${bare ? p : placeName(p)}`; }
   // (The town with its article where the map's list gives it one: "the defences of the Ohio Valley", 15:42Z.)
-  if (kind === 'town') return g.regions[target] ? `the defences of ${placeName(townName(g.regions[target]))}` : '';
+  if (kind === 'town') return g.regions[target] ? `the defences of ${bare ? townName(g.regions[target]) : placeName(townName(g.regions[target]))}` : '';
   // (Release 2's airfield as a target, with the place's article as every air sentence takes it: the UI director's mark (g).)
-  if (kind === 'airfield') return g.regions[target] ? `the airfield at ${placeName(g.regions[target].name)}` : '';
+  if (kind === 'airfield') return g.regions[target] ? `the airfield at ${bare ? g.regions[target].name : placeName(g.regions[target].name)}` : '';
   return g.regions[target]?.name ?? '';
 }
 /** The kind of raid a group's orders are, for naming what it flew against. */
@@ -256,7 +261,10 @@ export function groupRow(g: Game, f: AirFleet, viewer: string | null = g.human):
   const kind = kindOf(f);
   const away = f.flew === g.turn && isOffensive(f.mission);
   const with_ = escorted(g, f);
-  const place = placeOf(g, kindFlown(f.mission), f.target, viewer);
+  // (City defences, the switch on: a harbour raid's order names the harbour as the news does, "Ordered against the
+  // harbour of the Cotentin", as the browser's order line does; off, as shipped. The UI director, 26 Nov 2026 05:44Z, 3.)
+  const bare = placeOf(g, kindFlown(f.mission), f.target, viewer);
+  const place = f.mission === 'harbour' && cityDefences(g) ? theWords(bare, 'against ') : bare;
   const deck = afloat(f), at = groupAt(g, f);
   const fleet = deck ? carrierOf(g, f) : f.ashore !== undefined ? g.fleets.find((c) => c.id === f.ashore) ?? null : null;
   const own = f.nat === viewer;
@@ -554,18 +562,30 @@ function townWanted(g: Game, nat: string, region: number): boolean {
   return r.nb.some((j) => g.regions[j].units.some((u) => !u.dead && allied(g, u.nat, nat)));
 }
 
+/** The kinds aimed at ground the enemy holds, which whyNotSeat refuses everywhere else. (Raids on troops go by the troops there.) */
+const ON_ENEMY_GROUND: ReadonlySet<RaidKind> = new Set<RaidKind>(['bomb', 'night', 'superiority', 'town', 'airfield', 'recon']);
+
 function reachable(g: Game, nat: string, kind: RaidKind): Map<number, AirFleet[]> {
   const out = new Map<number, AirFleet[]>();
-  const fleets = able(g, nat);
+  // (What whyNotSeat refuses a group for wherever it is sent, and whose ground a target is, are asked once here and not
+  // for every pair of a group and a province: the whole-world map has some 2,000 provinces, and a great power dozens of groups.)
+  const fleets = able(g, nat).filter((f) => (kind === 'recon' ? f.scouted !== g.turn : f.flew !== g.turn && f.mission !== 'rest' && f.mission !== 'seapatrol' && !isOffensive(f.mission)));
+  if (!fleets.length) return out;
+  // (And how far each could fly at the most: past that whyNotSeat refuses it a province whatever is there.)
+  const most = new Map(fleets.map((f) => [f, kind === 'recon' ? Math.max(airRange(f, g).ftr, airRange(f, g).bmr) : farthest(g, f, kind)]));
+  const land = kind !== 'strike' && kind !== 'fleet';
+  const foe = new Map<string, boolean>();
+  const foes = (n: string): boolean => { let v = foe.get(n); if (v === undefined) foe.set(n, (v = atWar(g, nat, n))); return v; };
   const needs = kindRow(kind).needs;
   const sight = kind === 'ground' || kind === 'line' || kind === 'recon' ? sightOf(g, nat) : null;
   for (const t of targetIds(g, kind, nat)) {
+    if (ON_ENEMY_GROUND.has(kind) && !foes(g.regions[t].ctrl)) continue;
     if ((kind === 'ground' || kind === 'line') && !troopsSeen(g, nat, t, sight!)) continue;
     if (kind === 'town' && !townWanted(g, nat, t)) continue;
-    if (kind === 'airfield' && (!atWar(g, nat, g.regions[t].ctrl) || airfieldsHold(g, t) <= 0)) continue;
+    if (kind === 'airfield' && airfieldsHold(g, t) <= 0) continue;
     // Ground in full view has something to show a camera only where an army there is not identified, or known from an old report.
     if (kind === 'recon' && sight![t] === SIGHT.full && !unidentified(g, nat, t)) continue;
-    const can = fleets.filter((f) => whyNotSeat(g, f, kind, t) === null);
+    const can = fleets.filter((f) => !(land && kmTo(g, f, t) > most.get(f)!) && whyNotSeat(g, f, kind, t) === null);
     // A raid that needs bombers is not offered where only fighters reach.
     if (!can.length || (needs === 'bmr' && !can.some((f) => f.bmr > 0))) continue;
     out.set(t, can);
@@ -582,12 +602,17 @@ function allGrounded(g: Game, nat: string): string | null {
   return zs.length === 1 ? `Grounded this month: the sky is closed over ${zoneName(zs[0])}.` : 'Grounded this month: the sky is closed over every airfield you fly from.';
 }
 
+/**
+ * The kinds of raid on the planner's menu, without counting the targets of each: for a caller that wants a kind's name,
+ * or to know that it is there. (Airfields as targets: the airfield raid is on the menu only with its switch on.)
+ */
+export const raidKindRows = (g: Game, nat: string | null = g.human) => (!airWar(g) || nat === null ? [] : AIRWAR.raids.kinds.filter((k) => k.key !== 'airfield' || fieldRules(g)));
+
 /** The planner's menu: every kind of raid, with the number of targets a group could still fly against this month. */
 export function raidKinds(g: Game, nat: string | null = g.human): RaidKindView[] {
   if (!airWar(g) || nat === null) return [];
   const peace = !g.nations[nat].atWar.length;
-  // (Airfields as targets: the airfield raid is on the menu only with its switch on.)
-  return AIRWAR.raids.kinds.filter((k) => k.key !== 'airfield' || fieldRules(g)).map((k) => {
+  return raidKindRows(g, nat).map((k) => {
     const n = peace ? 0 : reachable(g, nat, k.key as RaidKind).size;
     return { key: k.key as RaidKind, label: k.label, short: k.short, blurb: k.blurb, targets: n, why: peace ? 'The nation is at peace.' : n ? null : allGrounded(g, nat) ?? 'No group that can still fly this month has a target in reach.' };
   });
@@ -946,15 +971,22 @@ function effectsOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeo
     out.push(strikeWords(g, nat, target));
     return out;
   }
+  // (City defences, the switch on: the place takes the news's article (theWords), "the Rhineland's output", "through the
+  // Rhineland", "the Midlands' output"; and on the lines of troops, works, air groups and reconnaissance a province is an
+  // area, so it is "in" (inOrAt): "The troops in the Rhineland", "in Kent", but "at Bremen" where it is named for its
+  // town. With the switch off every line prints as the Play line's 1.5.2 shipped it, the place with its article after
+  // "at" (placeName, placeOwns). The UI director, 26 Nov 2026 05:44Z, 3, and 06:13Z, B.)
+  const named = cityDefences(g);
+  const where = (): string => (named ? inOrAt(g.regions[target]) : `at ${placeName(place)}`);
   if (kind === 'bomb' || kind === 'night') {
     const r = g.regions[target];
-    out.push(r.fac > 0 ? `Should stop about ${pct(fc.cut)} of ${placeOwns(place)} output for a month: ${tenthPct(fc.nation)} of ${g.nations[r.ctrl].adj} production.` : `There is no industry at ${placeName(place)}: the bombers go for its rail yards.`);
-    if (fc.rail) out.push(`About a ${pct(fc.rail)} chance of cutting the railway through ${placeName(place)}, which stays cut until engineers relay it.`);
+    out.push(r.fac > 0 ? `Should stop about ${pct(fc.cut)} of ${named ? theWords(`${place}'s`, 'of ') : placeOwns(place)} output for a month: ${tenthPct(fc.nation)} of ${g.nations[r.ctrl].adj} production.` : `There is no industry at ${placeName(place)}: the bombers go for its rail yards.`);
+    if (fc.rail) out.push(`About a ${pct(fc.rail)} chance of cutting the railway through ${named ? theWords(place, 'through ') : placeName(place)}, which stays cut until engineers relay it.`);
     if (fc.ruin) out.push(`About a ${pct(fc.ruin)} chance of wrecking a factory outright.`);
     if (fc.city) out.push(cityLine(g, target, fc.city));
   } else if (kind === 'superiority') {
     out.push(`Fighter odds ${fc.odds >= 9 ? 'overwhelming' : `${fc.odds.toFixed(1)} to 1`} going in. The sky is won when your fighters end the month with ${AIR.sky.win} times what the defender can still put up.`);
-    if (fc.cut > 0) out.push(`The air groups based at ${placeName(place)} should lose about ${pct(fc.cut)} of their readiness, and aircraft on the ground.`);
+    if (fc.cut > 0) out.push(`The air groups based ${where()} should lose about ${pct(fc.cut)} of their readiness, and aircraft on the ground.`);
     if (fc.field) out.push(...fieldLines(fc.field));
   } else if (kind === 'airfield') {
     if (fc.field) out.push(...fieldLines(fc.field));
@@ -976,12 +1008,12 @@ function effectsOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeo
     const most = Math.max(0, ...g.regions[target].units.filter((u) => !u.dead && atWar(g, nat, u.nat)).map(worksOf));
     const took = Math.min(fc.cut, most), left = Math.max(0, most - fc.cut);
     out.push(took >= 0.05
-      ? `Should take about ${monthsOf(took)} off the fieldworks at ${placeName(place)}, which would leave ${left < 0.05 ? 'nothing of them' : `${monthsOf(left)} of work in them`}. An army attacking this month meets that much less of a prepared line.`
-      : `Too few bombers would get through to break up the works at ${placeName(place)}.`);
+      ? `Should take about ${monthsOf(took)} off the fieldworks ${where()}, which would leave ${left < 0.05 ? 'nothing of them' : `${monthsOf(left)} of work in them`}. An army attacking this month meets that much less of a prepared line.`
+      : `Too few bombers would get through to break up the works ${where()}.`);
     out.push('The men in the works are not hurt, and they dig the works back a month at a time: bomb in the month you attack.');
   } else if (kind === 'ground') {
     const dug = g.regions[target].units.some((u) => !u.dead && u.dug && atWar(g, nat, u.nat));
-    out.push(`The troops at ${placeName(place)} should lose about ${pct(fc.cut)} of their organisation${dug ? ' (less where they are dug in)' : ''}, and some of their men and guns. They fight the weaker for it until they have rested, so an attack this month meets them at their weakest.`);
+    out.push(`The troops ${where()} should lose about ${pct(fc.cut)} of their organisation${dug ? ' (less where they are dug in)' : ''}, and some of their men and guns. They fight the weaker for it until they have rested, so an attack this month meets them at their weakest.`);
   }
   return out;
 }
@@ -1037,8 +1069,12 @@ export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[]
   const row = kindRow(kind);
   const place = placeOf(g, kind, target, nat);
   const quarry = kind === 'fleet' ? g.fleets.find((x) => x.id === target) ?? null : null;
+  // (City defences, the switch on: the title names the place as the news does, "Night bombing: the Ruhr", "Harbour raid:
+  // the harbour of the Cotentin", by the news's own rule (theWords), as the card's sky line does; off, as shipped. A sea
+  // or a fleet is named as before. The UI director, 26 Nov 2026 06:14Z.)
+  const titled = cityDefences(g) && kind !== 'strike' && kind !== 'fleet' ? theWords(place, `${row.short}: `) : place;
   const plan: RaidPlan = {
-    kind, target, place, title: `${row.short}: ${place}`, why: null, seats: [], picked: [], bombers: 0, fighters: 0, meets: [], lines: [],
+    kind, target, place, title: `${row.short}: ${titled}`, why: null, seats: [], picked: [], bombers: 0, fighters: 0, meets: [], lines: [],
     success: 0, verdict: '', bomberLoss: 0, bomberLossN: 0, fighterLossN: 0, foeLossN: 0, effects: [], figures: {}, guns: { level: 0, loss: 0, lossN: 0, stop: 0 }, massed: '', offPatrol: '',
   };
   if (!airWar(g) || nat === null) { plan.why = 'Raids are planned only in the grand campaign.'; return plan; }
@@ -1047,7 +1083,20 @@ export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[]
   // Weather (ruling 127): the sky over the target, known before the order; under a closed sky the card cannot open.
   if (weatherOn(g)) {
     const z = skyZone(g, kind as AirMission, target);
-    const line = skyRaidLine(g, z, place);
+    // (City defences, the switch on: the place takes its article as the news gives it, "Cloud over the Ruhr", as the
+    // card's Searchlights line names it; with the switch off the line prints as shipped. The UI director, 26 Nov 2026
+    // 04:10Z. The line is made on the shipped place, so its room is judged as shipped and the switch never turns a
+    // named place into "the target"; then the place inside it is read by the news's own rule (theWords), which
+    // reaches a name inside a phrase, "Clear sky over the harbour of the Cotentin.", "Cloud over the airfield at
+    // the Ruhr", where a bare name's article could not: the independent read of 26 Nov 2026.)
+    // (At the join of 15 December 2026: release 1.5.2 gives the raid's place its article always, "the harbour of the
+    // Cotentin", so with the switch off the line is made on that place and reads as the game ships today. With the
+    // switch on the room is judged on the phrase before the article, as the rule above has it, and the article is
+    // then read in: the same place, never cut to "the target" by its article.)
+    const on = cityDefences(g);
+    const phrase = on ? placeOf(g, kind, target, nat, true) : place;
+    const shipped = skyRaidLine(g, z, phrase);
+    const line = shipped && on ? shipped.replace(`over ${phrase}`, () => `over ${theWords(phrase, 'over ')}`) : shipped;
     // (Release 2, wxstations.ts: under cloud, what the planner's own forecast saves of the bombs it would waste.)
     const picked = pickedLine(g, nat, z, 'raid');
     if (line) plan.sky = picked ? `${line} ${picked}` : line;
@@ -1105,7 +1154,8 @@ export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[]
     if (f.ftr > 0) plan.fighterLossN = Math.round(lost); else plan.bomberLossN = Math.round(lost);
     plan.bomberLoss = f.ftr > 0 ? 0 : risk;
     // (Fog on raids: the photographs show the ground, and its fighters, guns and damage, this month and the next.)
-    plan.effects = [raidFogOn(g) ? `Every army at ${placeName(place)} and in the provinces beside it is identified, corps by corps, and the fighters, guns and damage there are seen. The sight lasts this month and next month, and is remembered after.` : `Every army at ${placeName(place)} and in the provinces beside it is identified, corps by corps. The report is exact this month and goes stale after.`, `The ${f.name} still flies its raid and keeps its patrol: this takes only ${n} aircraft.`];
+    const army = cityDefences(g) ? `Every army ${inOrAt(g.regions[target])}` : `Every army at ${placeName(place)}`;
+    plan.effects = [raidFogOn(g) ? `${army} and in the provinces beside it is identified, corps by corps, and the fighters, guns and damage there are seen. The sight lasts this month and next month, and is remembered after.` : `${army} and in the provinces beside it is identified, corps by corps. The report is exact this month and goes stale after.`, `The ${f.name} still flies its raid and keeps its patrol: this takes only ${n} aircraft.`];
     return plan;
   }
 
@@ -1163,7 +1213,8 @@ export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[]
   // player's own card; a staff's plan, and so any raid on the player, carries none.)
   if (kind === 'ground' && fc.strafers && nat === g.human) {
     const ids = fc.strafers;
-    plan.strafe = strafeSection(a.att.filter((x) => ids.includes(x.f.id)).map((x) => x.f.name));
+    // (Naming none, its line says why: the first cause that is true, strafeNone.)
+    plan.strafe = strafeSection(a.att.filter((x) => ids.includes(x.f.id)).map((x) => x.f.name), ids.length ? 'fought' : strafeNone(g, a));
   }
   // (The guns stop part of the bombing of industry and of a town; over a harbour they only bring bombers down.)
   plan.guns = { level: a.aa, loss: a.gunLoss, lossN: Math.min(plan.bomberLossN, Math.round(a.B * a.gunLoss)), stop: a.aa && kind !== 'harbour' ? gunsStop(a.aa) : 0 };
@@ -1447,6 +1498,8 @@ export function raidReplays(g: Game, turn = g.turn, viewer: string | null = g.hu
     return { id: s.id ?? f?.id ?? -1, name: s.fleet, nat: s.nat, base, baseName: r?.name ?? '', x: r?.x ?? 0, y: r?.y ?? 0, ftr: s.ftr, bmr: s.bmr, lostFtr: s.lostFtr, lostBmr: s.lostBmr };
   });
   const mineToo = (nat: string): boolean => viewer === null || (!!nat && allied(g, nat, viewer));
+  // (The report's own result sentence, to both sides: the UI director, 21:22Z, h, "Only the raider's report card prints
+  // the A5 line by itself. Every other reader of the raid's result keeps i's line ... and the 3D raid list".)
   return g.airReports.filter((r) => r.turn === turn && (mineToo(r.attNat) || mineToo(r.defNat))).map((r) => {
     const p = r.zone >= 0 ? g.seas[r.zone] : g.regions[r.region];
     return { id: r.id, turn: r.turn, kind: r.mission, region: r.region, zone: r.zone, place: r.place, x: p?.x ?? 0, y: p?.y ?? 0, attNat: r.attNat, defNat: r.defNat, attackers: side(r.att), defenders: side(r.def), won: r.won, level: r.level, result: r.result, ...(r.lights ? { lights: { ...r.lights } } : {}) };

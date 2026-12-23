@@ -1,0 +1,283 @@
+// Fight on from the colonies (release 2, src/campaign/exile.ts; found by playing the Netherlands, 22 December 2026: the
+// campaign ended in May 1940 with the whole East Indies untouched). With the switch on, a player whose home country
+// falls plays on from his colonies; with it off his campaign ends as it always has.
+import { vi } from 'vitest';
+vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
+import { beforeAll, describe, expect, it } from 'vitest';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+import { canRaise, income, provinceYield } from '../src/campaign/economy';
+import { fallWarning } from '../src/campaign/danger';
+import { EXILE, abroad, colonyLarder, exileMonth, homeComing, inExile, seatFor, setExile } from '../src/campaign/exile';
+import { addCorps, allied, armySize, atWar, capitulate, capture, checkCollapse, computeSupply, createGame, declareWar, homeLost, homeOf, homeTaken, removeCorps, victorOf } from '../src/campaign/game';
+import { classNow, homeShare } from '../src/campaign/manpower';
+import { loadGame, saveGame } from '../src/campaign/save';
+import { startOpen } from '../src/campaign/staff';
+import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
+import type { Game, Region } from '../src/campaign/types';
+
+interface Bridge { load(text: string): unknown; save(): { text: string }; view(): Record<string, any>; act(a: string): { ok: boolean; note?: string }; endMonth(): Record<string, any> }
+const TC = (globalThis as unknown as { TC: Bridge }).TC;
+
+/** A war on the whole-world map with `nat` in the player's hands, at war with Germany. */
+function seated(nat: string, on = true): Game {
+  const g = startOpen(createGame(17, nat));
+  for (let k = 0; !humanUp(g) && k < 400; k++) stepAI(g);
+  beginHuman(g);
+  if (!atWar(g, 'GER', nat)) declareWar(g, 'GER', nat);
+  setExile(g, on);
+  computeSupply(g);
+  return g;
+}
+const text: Record<string, string> = {};
+/** A fresh copy of that war for each test. */
+const war = (nat: string, on = true): Game => { const g = loadGame(text[nat])!; setExile(g, on); computeSupply(g); return g; };
+beforeAll(() => { for (const nat of ['NED', 'DEN', 'FRA', 'UK', 'BEL', 'POR']) text[nat] = saveGame(seated(nat)); }, 300_000);
+
+const home = (g: Game, nat: string): Region[] => g.regions.filter((r) => r.owner === nat && !r.overseas);
+const isles = (g: Game, nat: string): Region[] => g.regions.filter((r) => r.owner === nat && r.overseas);
+const men = (g: Game, nat: string): number => g.corps.filter((c) => c.nat === nat).length;
+
+describe('the home country falls', () => {
+  it('with the switch off the campaign ends, colonies or no colonies', () => {
+    const g = war('NED', false);
+    capitulate(g, 'NED', 'GER');
+    expect(g.nations.NED.alive).toBe(false);
+    expect(inExile(g, 'NED')).toBe(false);
+  });
+
+  it('with it on the government sails for Batavia, and what is overseas is still his', () => {
+    const g = war('NED');
+    const n = g.nations.NED, old = n.capital, pp = (n.pp = 20);
+    const there = g.corps.filter((c) => c.nat === 'NED' && g.regions[c.reg].overseas).map((c) => c.id);
+    expect(there.length).toBeGreaterThan(5);
+    expect(men(g, 'NED')).toBeGreaterThan(there.length);
+    capitulate(g, 'NED', 'GER');
+    expect(n.alive).toBe(true);
+    expect(inExile(g, 'NED')).toBe(true);
+    expect(g.regions[n.capital].name).toBe('Batavia');
+    expect(g.regions.filter((r) => r.owner === 'NED' && r.cap).map((r) => r.name)).toEqual(['Batavia']);
+    expect(home(g, 'NED').every((r) => r.ctrl === 'GER')).toBe(true);
+    expect(isles(g, 'NED').every((r) => r.ctrl === 'NED')).toBe(true);
+    // The army at home is lost, the army of the Indies is not.
+    expect(g.corps.filter((c) => c.nat === 'NED').map((c) => c.id)).toEqual(there);
+    expect(g.airFleets.every((f) => f.nat !== 'NED' || g.regions[f.base].overseas)).toBe(true);
+    expect(n.pp).toBeCloseTo(pp * EXILE.gold, 5);
+    expect(n.queue).toEqual([]);
+    expect(g.flags['exhome:NED']).toBe(old);
+    expect(g.headlines.at(-1)!.text).toBe('The Netherlands is lost, but the war is not. The Dutch government sails for Batavia and fights on from there. The army at home has laid down its arms.');
+    // Still at war with whom he was, and not beaten again as the next month opens.
+    expect(atWar(g, 'NED', 'GER')).toBe(true);
+    checkCollapse(g, 'NED', 'GER');
+    expect(n.alive).toBe(true);
+  });
+
+  it('ground at home where an ally still stands is the ally’s to hold', () => {
+    const g = war('FRA');
+    const r = home(g, 'FRA').find((x) => !x.cap && !x.units.some((u) => u.nat !== 'FRA'))!;
+    for (const u of [...r.units]) removeCorps(g, u);
+    addCorps(g, 'UK', 'Test Expedition', 'inf', 2, r.name, {});
+    capitulate(g, 'FRA', 'GER');
+    expect(r.ctrl).toBe('UK');
+    expect(g.regions[g.nations.FRA.capital].overseas).toBe(true);
+    // No armistice, and no government at Vichy: this France fights on from Africa.
+    expect(g.regions.some((x) => x.ctrl === 'VIC')).toBe(false);
+  });
+
+  it('only for a country with something to sail to, and only for the player’s own', () => {
+    // (Denmark has Iceland and Greenland: too little to lead a war from.)
+    const den = war('DEN');
+    expect(seatFor(den, 'DEN')).toBeNull();
+    capitulate(den, 'DEN', 'GER');
+    expect(den.nations.DEN.alive).toBe(false);
+    const g = war('DEN');
+    declareWar(g, 'GER', 'NED');
+    capitulate(g, 'NED', 'GER');
+    expect(g.nations.NED.alive).toBe(false);
+  });
+
+  it('a country with no army overseas finds the colony’s own troops at its new seat, and only such a country', () => {
+    const g = war('BEL');
+    expect(g.corps.some((c) => c.nat === 'BEL' && g.regions[c.reg].overseas)).toBe(false);
+    capitulate(g, 'BEL', 'GER');
+    const own = g.corps.filter((c) => c.nat === 'BEL');
+    expect(own.map((c) => [c.name, c.kind, c.divs, c.str, c.reg])).toEqual([['Force Publique (the Belgian Congo)', 'inf', 1, 1, g.nations.BEL.capital]]);
+    expect(own[0].xp).toBeLessThan(0.1);
+    expect(g.headlines.at(-1)!.text).toMatch(/The army at home has laid down its arms\. The Force Publique is all the army it has left\.$/);
+    computeSupply(g);
+    expect(own[0].supplied).toBe(true);
+    // Fewer provinces, fewer men.
+    const p = war('POR');
+    for (const r of isles(p, 'POR').slice(0, 15)) r.ctrl = 'UK';
+    const held = isles(p, 'POR').filter((r) => r.ctrl === 'POR').length;
+    capitulate(p, 'POR', 'GER');
+    const few = p.corps.filter((c) => c.nat === 'POR');
+    expect(few).toHaveLength(1);
+    expect(few[0].name).toBe('Portuguese colonial troops');
+    expect(few[0].str).toBeCloseTo(Math.max(EXILE.muster.least, EXILE.muster.each * held), 5);
+    expect(p.headlines.at(-1)!.text).toContain('The Portuguese colonial troops are all the army it has left.');
+    // The government moves on: nobody new reports to it.
+    const n = own.length;
+    declareWar(g, 'JAP', 'BEL');
+    capture(g, g.regions[g.nations.BEL.capital], 'JAP');
+    expect(inExile(g, 'BEL')).toBe(true);
+    expect(g.corps.filter((c) => c.nat === 'BEL').length).toBeLessThanOrEqual(n);
+  });
+
+  it('never for a port with an enemy at its gates', () => {
+    const g = war('NED');
+    declareWar(g, 'JAP', 'NED');
+    const bat = g.byName.Batavia, next = g.regions[bat.nb.find((j) => g.regions[j].overseas)!];
+    for (const u of [...next.units]) removeCorps(g, u);
+    addCorps(g, 'JAP', 'Test Landing Force', 'inf', 2, next.name, {});
+    const seat = seatFor(g, 'NED')!;
+    expect(seat.port).toBe(true);
+    expect(seat.name).not.toBe('Batavia');
+  });
+});
+
+describe('a country that does not give in', () => {
+  it('Britain, its islands lost and its army whole, is led from the Empire from the next month', () => {
+    const go = (on: boolean): Game => {
+      const g = war('UK', on);
+      const cap = g.regions[g.nations.UK.capital];
+      for (const r of home(g, 'UK')) if (r !== cap) r.ctrl = 'GER';
+      exileMonth(g, 'UK');
+      expect(inExile(g, 'UK'), 'not while London stands').toBe(false);
+      cap.ctrl = 'GER';
+      exileMonth(g, 'UK');
+      expect(g.nations.UK.alive).toBe(true);
+      return g;
+    };
+    expect(inExile(go(false), 'UK')).toBe(false);
+    const g = go(true);
+    expect(inExile(g, 'UK')).toBe(true);
+    const seat = g.regions[g.nations.UK.capital];
+    expect(seat.overseas && seat.port && seat.ctrl === 'UK').toBe(true);
+    // And on from there, should that port fall too.
+    seat.ctrl = 'GER';
+    exileMonth(g, 'UK');
+    expect(g.regions[g.nations.UK.capital].ctrl).toBe('UK');
+    expect(g.nations.UK.capital).not.toBe(seat.id);
+  });
+});
+
+describe('the colonies are the country', () => {
+  it('they pay him, less than the country he lost did, and raise him corps in their ports', () => {
+    const g = war('NED');
+    const before = income(g, 'NED'), java = g.byName.Soerabaja;
+    const far = provinceYield(g, java).total;
+    expect(canRaise(g, 'NED', java)).toBe(false);
+    capitulate(g, 'NED', 'GER');
+    expect(provinceYield(g, java).total).toBeGreaterThan(2 * far);
+    expect(income(g, 'NED')).toBeGreaterThan(0.3 * before);
+    expect(income(g, 'NED')).toBeLessThan(before);
+    expect(canRaise(g, 'NED', java)).toBe(true);
+    const inland = isles(g, 'NED').find((r) => !r.port && !r.cap)!;
+    expect(canRaise(g, 'NED', inland)).toBe(false);
+    expect(homeShare(g, 'NED')).toBeCloseTo(EXILE.men, 5);
+    expect(classNow(g, 'NED')).toBeGreaterThan(0);
+    expect(armySize(g, 'NED')).toBeGreaterThan(0);
+    expect(abroad(g, 'NED', java)).toBe(false);
+  });
+
+  it('they feed their own garrisons, on their own ground only, and hunger does not take them', () => {
+    const hungry = (g: Game): string[] => { computeSupply(g); return g.corps.filter((c) => c.nat === 'NED' && g.regions[c.reg].overseas && !c.supplied).map((c) => g.regions[c.reg].name); };
+    const off = war('NED', false);
+    expect(hungry(off).length, 'the fault: an army that lives there starves there').toBeGreaterThan(5);
+    const on = war('NED');
+    expect(hungry(on)).toEqual([]);
+    capitulate(on, 'NED', 'GER');
+    expect(hungry(on)).toEqual([]);
+    // Over the border there is no larder.
+    const own = new Set(colonyLarder(on, 'NED'));
+    expect([...own].every((id) => on.regions[id].owner === 'NED')).toBe(true);
+    // A country whose armies go overseas in its own ships is fed by them.
+    expect(colonyLarder(on, 'UK')).toEqual([]);
+    expect(colonyLarder(on, 'ITA')).toEqual([]);
+    expect(colonyLarder(off, 'NED')).toEqual([]);
+  });
+
+  it('he falls for good when the new capital and enough of them are taken, and not before', () => {
+    const g = war('NED');
+    capitulate(g, 'NED', 'GER');
+    declareWar(g, 'JAP', 'NED');
+    expect(homeLost(g, 'NED')).toBe(0);
+    expect(homeTaken(g, 'NED')).toBe(0);
+    expect(homeOf(g, g.byName.Batavia)).toBe('NED');
+    const take = (r: Region): void => { for (const u of [...r.units, ...(r.garr ?? [])]) if (u.nat === 'NED') removeCorps(g, u); capture(g, r, 'JAP'); };
+    // The outer islands alone do not end it, nor does Batavia while most of the rest is his: the seat moves on.
+    const outer = isles(g, 'NED').filter((r) => !r.vp).slice(0, 6);
+    for (const r of outer) take(r);
+    expect(g.regions[g.nations.NED.capital].name).toBe('Batavia');
+    g.nations.NED.pp = 10;
+    take(g.byName.Batavia);
+    expect(g.nations.NED.alive).toBe(true);
+    const second = g.regions[g.nations.NED.capital];
+    expect(second.port && second.overseas && second.ctrl === 'NED').toBe(true);
+    expect(g.headlines.some((h) => h.text === `Batavia is lost. The Dutch government moves to ${second.name} and fights on from there.`)).toBe(true);
+    expect(g.nations.NED.pp).toBeCloseTo(10 * EXILE.gold, 5);
+    expect(victorOf(g, 'NED')).toBe('JAP');
+    // Past half of them the next loss of the seat is the end.
+    for (const r of isles(g, 'NED')) { if (homeLost(g, 'NED') > 0.55) break; if (r.ctrl === 'NED' && !r.cap) take(r); }
+    expect(g.nations.NED.alive).toBe(true);
+    expect(seatFor(g, 'NED')).toBeNull();
+    take(g.regions[g.nations.NED.capital]);
+    expect(g.nations.NED.alive).toBe(false);
+  });
+});
+
+describe('the way home', () => {
+  it('his side frees the old capital, and the government goes home', () => {
+    const g = war('FRA');
+    const old = g.nations.FRA.capital;
+    capitulate(g, 'FRA', 'GER');
+    expect(homeComing(g, 'FRA')).toBe(false);
+    const paris = g.regions[old], next = g.regions[paris.nb.find((j) => g.regions[j].owner === 'FRA' && !g.regions[j].overseas)!];
+    for (const r of [paris, next]) { for (const u of [...r.units, ...(r.garr ?? [])]) removeCorps(g, u); r.ctrl = 'UK'; }
+    expect(allied(g, 'FRA', 'UK')).toBe(true);
+    expect(homeComing(g, 'FRA')).toBe(true);
+    expect(g.nations.FRA.capital).toBe(old);
+    expect([paris.ctrl, next.ctrl]).toEqual(['FRA', 'FRA']);
+    expect(inExile(g, 'FRA')).toBe(false);
+    expect(Object.keys(g.flags).some((k) => /^ex(ile|home):/.test(k))).toBe(false);
+    expect(g.regions.filter((r) => r.owner === 'FRA' && r.cap).map((r) => r.id)).toEqual([old]);
+    expect(g.headlines.at(-1)!.text).toMatch(/^France is free again\. The French government comes home from /);
+  });
+});
+
+describe('what the player reads', () => {
+  it('the warning says he plays on, not that his campaign ends', () => {
+    const near = (on: boolean) => {
+      const g = war('NED', on);
+      for (const r of home(g, 'NED')) if (!r.cap && r.nb.length) { for (const u of [...r.units, ...(r.garr ?? [])]) removeCorps(g, u); r.ctrl = 'GER'; }
+      const w = fallWarning(g)!;
+      expect(w).not.toBeNull();
+      return `${w.text} ${w.sub} ${w.frame?.sentence ?? ''}`;
+    };
+    expect(near(false)).toContain('our campaign ends');
+    const told = near(true);
+    expect(told).not.toContain('our campaign ends');
+    expect(told).not.toContain('gives in');
+    expect(told).toMatch(/is lost/);
+    expect(told).toMatch(/our government sails for Batavia to fight on from there/);
+  });
+
+  it('the switch, the saved war and a month played on from Batavia', () => {
+    TC.load(text.NED);
+    expect(TC.act('exilerule:off')).toMatchObject({ ok: true, note: EXILE.says.off });
+    expect(TC.view().exile).toBe(false);
+    expect(TC.act('exilerule:on')).toMatchObject({ ok: true, note: EXILE.says.on });
+    const g = loadGame(TC.save().text)!;
+    capitulate(g, 'NED', 'GER');
+    const kept = saveGame(g);
+    expect(saveGame(loadGame(kept)!)).toBe(kept);
+    TC.load(kept);
+    const v = TC.view();
+    expect(v.exile).toBe(true);
+    TC.endMonth();
+    const h = loadGame(TC.save().text)!;
+    expect(h.nations.NED.alive).toBe(true);
+    expect(h.regions[h.nations.NED.capital].name).toBe('Batavia');
+    expect(h.corps.filter((c) => c.nat === 'NED' && !c.supplied)).toEqual([]);
+  });
+});

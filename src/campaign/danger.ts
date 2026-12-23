@@ -24,6 +24,7 @@ import { specOf } from './economy';
 import { COLLAPSE, allied, armySize, atWar, capitalLost, exhausted, fights, gunsRule, homeLost, homeTaken, railReachFor, termsOf, theName, victorOf } from './game';
 import { armyOf } from './joint';
 import { sightOf } from './intel';
+import { abroad, endWords, inExile, newHomeWorth } from './exile';
 import { standsFreed } from './liberation';
 import { farGround, planMarch, type GroundOf } from './marches';
 import { RES, willLost } from './resources';
@@ -80,7 +81,7 @@ export function armyWords(share: number): string {
 function atTheGates(g: Game, nat: string, seat: number, invaded = false): { by: string; from: number } | null {
   let best: { by: string; from: number; w: number } | null = null;
   for (const id of [seat, ...g.regions[seat].nb]) {
-    if (invaded && id !== seat && (g.regions[id].owner !== nat || g.regions[id].overseas)) continue;
+    if (invaded && id !== seat && (g.regions[id].owner !== nat || abroad(g, nat, g.regions[id]))) continue;
     const w: Record<string, number> = {};
     for (const u of g.regions[id].units) if (!u.dead && u.kind !== 'fort' && atWar(g, u.nat, nat)) w[u.nat] = (w[u.nat] ?? 0) + u.divs * u.str;
     for (const by of Object.keys(w).sort()) {
@@ -154,23 +155,26 @@ export function reading(g: Game, viewer: string | null = g.human): Reading | nul
   const state: Reading['seat'] = !held ? 'lost' : sieged ? 'besieged' : gates ? 'reach' : 'free';
 
   // The home country: by province for the words, by worth for the reckoning (as the rule weighs it).
+  // (Or the colonies, for a country led from them: exile.ts.)
   let of = 0, lost = 0, vp = 0, vpLost = 0, vpSieged = 0, vpFront = 0;
+  const away = inExile(g, viewer), worth = (r: Region): number => (away ? newHomeWorth(r) : r.vp);
   const foeIn = (id: number): boolean => g.regions[id].units.some((u) => !u.dead && u.kind !== 'fort' && atWar(g, u.nat, viewer));
   for (const r of g.regions) {
-    if (r.owner !== viewer || r.overseas) continue;
-    of++; vp += r.vp;
-    if (!allied(g, viewer, r.ctrl)) { lost++; vpLost += r.vp; }
+    if (r.owner !== viewer || (away ? !r.overseas : r.overseas)) continue;
+    const w = worth(r);
+    of++; vp += w;
+    if (!allied(g, viewer, r.ctrl)) { lost++; vpLost += w; }
     else if (r.id !== seat.id) {
       // (Under siege today; and in the front line: an enemy army in the province or in one beside it.)
-      if (besieged(g, r)) vpSieged += r.vp;
-      if (besieged(g, r) || r.nb.some(foeIn)) vpFront += r.vp;
+      if (besieged(g, r)) vpSieged += w;
+      if (besieged(g, r) || r.nb.some(foeIn)) vpFront += w;
     }
   }
   const share = (x: number): number => (vp ? x / vp : 0);
   const city = seat.name;
   const byAdj = gates && g.nations[gates.by] ? g.nations[gates.by].adj : 'Enemy';
   const capital = state === 'lost' ? `${city} is lost` : state === 'besieged' ? `${city} is besieged` : state === 'reach' ? `${byAdj} troops are a march from ${city}` : `${city} is free`;
-  const home = lost === 0 ? 'no home province is lost' : `${lost} of ${of} home provinces ${lost === 1 ? 'is' : 'are'} lost`;
+  const home = lost === 0 ? `no ${away ? 'other' : 'home'} province is lost` : `${lost} of ${of} ${away ? '' : 'home '}provinces ${lost === 1 ? 'is' : 'are'} lost`;
 
   // What the month to come can do. With the capital go its province and the troops inside it; the home ground under
   // siege today may go too, and a little besides (NEAR). A country that fights on without its capital, or with most
@@ -181,7 +185,7 @@ export function reading(g: Game, viewer: string | null = g.human): Reading | nul
   if (!how && gates) {
     const inside = g.corps.reduce((s, c) => (c.nat === viewer && !c.dead && c.reg === seat.id ? s + c.divs * c.str : s), 0);
     const army = n.armyPeak > 0 ? clamp((armySize(g, viewer) - inside) / n.armyPeak, 0, 1) : 1;
-    const own = seat.owner === viewer && !seat.overseas ? seat.vp : 0;
+    const own = seat.owner === viewer && (away || !seat.overseas) ? worth(seat) : 0;
     const alone = weigh(1, share(vpLost + own), army, now.more);
     const withMore = weigh(1, share(vpLost + own + vpSieged), army, now.more) + NEAR;
     if (alone >= limit) { how = 'taken'; sure = true; }
@@ -254,10 +258,15 @@ export function fallWarning(g: Game, viewer: string | null = g.human, told = fal
   const alarm = homeAlarms(g, r.nat).find((a) => a.case !== 'empty');
   const help = alarm ? alarm.lines[2] : '';
   // (`sub` is the band's second line; `tail` closes the whole text with what would stop it, and the help comes last.)
-  const make = (level: FallWarning['level'], head: string, sub: string, tail: string, note: string, more: Partial<FallWarning> = {}): FallWarning =>
+  const made = (level: FallWarning['level'], head: string, sub: string, tail: string, note: string, more: Partial<FallWarning> = {}): FallWarning =>
     level !== 'last' && help
       ? { title: IN_DANGER, level, head, text: `${head}. ${sub} ${tail} ${help}`, sub: `${sub} ${help}`, note, nat: r.nat, region: r.region, reading: r, alarm, ...more }
       : { title: IN_DANGER, level, head, text: `${head}. ${sub} ${tail}`, sub, note, nat: r.nat, region: r.region, reading: r, ...more };
+  // (Where his government would sail to his colonies and fight on, the warning says so in place of the campaign's end: exile.ts.)
+  const make: typeof made = (level, head, sub, tail, note, more = {}) => {
+    const w = made(level, head, sub, tail, note, more), say = (t: string): string => endWords(g, r.nat, t);
+    return { ...w, text: say(w.text), sub: say(w.sub), ...(w.frame ? { frame: { ...w.frame, sentence: say(w.frame.sentence) } } : {}) };
+  };
   const stop = r.seat === 'besieged' ? `Break the siege of ${city}, or win back home ground.` : r.seat === 'reach' ? `Hold ${city}, or win back home ground.`
     : r.seat === 'lost' ? `Take back ${city} or other home ground.` : 'Win back home ground, and keep the army in being.';
 

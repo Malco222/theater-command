@@ -9,8 +9,9 @@ import { AIR, AIRWAR, UD_ROLES, airWar, udRole, assessAir, bombLaw, carrierOf, f
 import { unitsDecide } from '../../campaign/units';
 import { planRaid, type RaidKind } from '../../campaign/airwar';
 import { armedAt } from '../../campaign/atom';
-import { seatsOf } from '../../campaign/bombers';
+import { cityDefences } from '../../campaign/citydefences';
 import { placeName } from '../../campaign/game';
+import { seatsOf } from '../../campaign/bombers';
 import { orderRaid } from '../../campaign/turn';
 import { weatherOn } from '../../campaign/weather';
 import type { FoughtAir } from '../../campaign/airfought';
@@ -274,11 +275,15 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
     ...(Object.keys(aces).length ? { aces } : {}),
   };
   const date = turnToDate(g.turn).label;
+  // (City defences, the switch on: a harbour raid's title names the harbour as the news does, "The raid on the harbour of
+  // the Cotentin", so the 3D game prints the title it is sent and its C++ does not change; off, as shipped. The UI
+  // director, 26 Nov 2026 05:44Z, 3.)
+  const harbour = harbourOf(m === 'harbour' && cityDefences(g) ? placeName(a.place) : a.place);
   const ticket: FieldTicket<AirPlace> = {
     domain: 'air', kind: 'field',
     seed,
     turn: g.turn, date,
-    title: m === 'superiority' ? `The fight for the sky over ${placeName(a.place)}` : m === 'ground' ? `The raid on the troops at ${placeName(a.place)}` : m === 'harbour' ? `The raid on ${harbourOf(a.place)}` : quarry ? `The strike on the ${quarry.name}` : `The air battle over ${placeName(a.place)}`,
+    title: m === 'superiority' ? `The fight for the sky over ${placeName(a.place)}` : m === 'ground' ? `The raid on the troops at ${placeName(a.place)}` : m === 'harbour' ? `The raid on ${harbour}` : quarry ? `The strike on the ${quarry.name}` : `The air battle over ${placeName(a.place)}`,
     place,
     att: side(nat, att, g.human === nat),
     def: side(defNat, def, g.human === defNat),
@@ -396,7 +401,7 @@ export function foughtAir(o: AirOutcome): FoughtAir {
   return {
     lost, dropped: o.dropped, jettisoned: o.jettisoned, lostBefore: o.lostBefore, lostAfter: o.lostAfter, flew, chance: o.chance,
     ...(o.strafed !== undefined ? { strafed: o.strafed } : {}),
-    ...(o.strafers ? { strafers: [...o.strafers], strafeFire: o.strafeFire ?? 0 } : {}),
+    ...(o.strafers ? { strafers: [...o.strafers], strafeFire: o.strafeFire ?? 0, ...(o.strafedBy ? { strafedBy: { ...o.strafedBy } } : {}), ...(o.strafeEnd ? { strafeEnd: { ...o.strafeEnd } } : {}) } : {}),
     ...(o.gaveUp ? { gaveUp: o.gaveUp } : {}), ...(o.sunk ? { sunk: o.sunk } : {}), ...(o.kept ? { kept: o.kept } : {}), ...(o.staff ? { staff: o.staff } : {}), ...(o.rolls ? { rolls: o.rolls } : {}),
     ...(Object.keys(fell).length ? { fell, shot } : {}), ...(Object.keys(guns).length ? { guns } : {}),
     ...(o.day ? { day: { aim: o.day.aim, told: [...o.day.told] } } : {}),

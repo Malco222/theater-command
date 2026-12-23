@@ -4,7 +4,7 @@
 import type { FoughtAir } from './airfought';
 import { KIND, MEN_PER_DIV, STACK, type Agent, type AirFleet, type AirMission, type AirReport, type BattleReport, type Build, type Cash, type Corps, type CrewOrder, type Field, type Fleet, type Game, type General, type Headline, type Ships, type ShoreReport, type Kind, type Mission, type Posture, type Region, type Skill, type Stance } from './types';
 import { plansView, type PlanItem } from './plans';
-import { airBattles, airBases, airTargets, crowdedNews, moveTargets, overOcean, previewAir, rebaseAir, setMission, shipAir, spreadAir, type AirAssess } from './air';
+import { AIRWAR, airBattles, airBases, airTargets, airWar, crowdedNews, moveTargets, overOcean, previewAir, rebaseAir, setMission, shipAir, spreadAir, type AirAssess } from './air';
 import { raidFogOn, rememberSkies } from './airfog';
 import { fleetKnown, fleetsSeen, flyAboard, flyAshore, plannedStrike, searchOptions, searchSea, seaPicture, syncWings, wingCards, type DeckOption, type FleetSeen, type SeaPicture, type SearchOption, type WingCard } from './carriers';
 import { planSeaBattle, type SeaPlan } from './seaplan';
@@ -23,6 +23,8 @@ import {
   worksMonth,
   declineOffer, rowOffers, takeOffer, type RowOffer,
 } from './game';
+import { men } from './game';
+import { islandOf, swapRefusal } from './islands';
 import { foldChoices, foldCorps, type FoldView } from './fold';
 import { atItsPost } from './pacific';
 import { stationBars, whyStationBars } from './far';
@@ -732,6 +734,26 @@ export function swapChoices(g: Game, c: Corps, to: number): Corps[] {
   return g.regions[to].units.filter((b) => canOrder(g, b) && whyNoSwap(g, c, b) === null);
 }
 
+/**
+ * Why corps c cannot change places onto island `to` for its room, said for one corps there: the corps he picked, where
+ * he picked one; where the game picks, the one whose swap leaves the most room (the most men coming out, then the
+ * first in the list), so that the refusal holds for every choice. Null where a swap is open (with the corps picked, or
+ * with any corps there), where nobody there is refused only for the island's room, and on ground that is no island of
+ * the table (and so with the far side off). The UI director, 00:19Z, 27 November 2026, U4: "where the player picked
+ * the corps to change places with, the line names that corps; where the game picks, the one whose swap leaves the
+ * most room, so the refusal holds for every choice." (The swap card's empty list reads it: ui/main.ts swapCard.)
+ */
+export function swapWhy(g: Game, c: Corps, to: number, picked: Corps | null = null): string | null {
+  const r = g.regions[to];
+  if (!r || !islandOf(g, r)) return null;
+  if (picked) return whyNoSwap(g, c, picked);
+  const there = r.units.filter((b) => canOrder(g, b));
+  if (there.some((b) => whyNoSwap(g, c, b) === null)) return null;
+  const forRoom = there.filter((b) => { const why = whyNoSwap(g, c, b); return why !== null && why === swapRefusal(g, r, c, b); });
+  const best = [...forRoom].sort((a, b) => men(b) - men(a))[0];
+  return best ? whyNoSwap(g, c, best) : null;
+}
+
 /** The player has two corps in neighbouring provinces change places. False if they cannot. */
 export function orderSwap(g: Game, a: Corps, b: Corps): boolean {
   if (onEve(g) || !canOrder(g, a) || !canOrder(g, b)) return false;
@@ -769,7 +791,9 @@ export function softenOptions(g: Game, corps: Corps[], target: Region): SoftenVi
     ? { corps: who.id, name: who.name, why: whyNoProbe(g, who, target), ap: P.ap, men: probeCost(g, who), wear: Math.round(Math.min(P.wear * probeWeight(who), works) * 10) / 10, fresh, weight: probeWeight(who), full: P.weight ?? 0 }
     : { corps: -1, name: '', why: 'No corps of yours stands beside that line with moves left.', ap: P.ap, men: 0, wear: Math.min(P.wear, works), fresh, weight: 1, full: P.weight ?? 0 };
   let bomb: SoftenView['bomb'] = null;
-  if (raidKinds(g, g.human).some((k) => k.key === 'line')) {
+  // (Only whether the kind is on the menu: raidKinds counts every target every group could fly against, which was
+  // nine tenths of the attack card's time in a large war.)
+  if (airWar(g) && AIRWAR.raids.kinds.some((k) => k.key === 'line')) {
     if (works <= 0) bomb = { why: 'Nobody there is dug in: there are no fieldworks to bomb.', groups: 0, bombers: 0, wear: 0, verdict: '' };
     else {
       const plan = planRaid(g, 'line', target.id, undefined, g.human);
@@ -2502,8 +2526,8 @@ export function setCityDamage(g: Game, on: boolean): boolean {
 export { raidFogShipped, setRaidFog } from './airfog';
 
 /** A town's damage as the player sees it on clicking it: how badly, what it costs him, the price of a repair and why not. Null where it stands whole. */
-export function cityDamage(g: Game, region: number): RepairView | null {
-  return damageRules(g) ? repairView(g, region, g.human) : null;
+export function cityDamage(g: Game, region: number, gain = true): RepairView | null {
+  return damageRules(g) ? repairView(g, region, g.human, undefined, gain) : null;
 }
 
 /** Every damaged town the player holds, the ones whose damage costs him most first. */

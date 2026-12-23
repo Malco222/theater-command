@@ -22,7 +22,7 @@ import { orderDoor } from './doorwords';
 import { turnToDate } from '../core/ticket';
 import { fieldCanBeLaid, isEngineer } from './engineers';
 import { atWar, placeName, theName } from './game';
-import { campaignWhy, type GroupRow, type RaidKind, type RaidPlan, type RaidTarget } from './airwar';
+import { campaignWhy, raidKindRows, type GroupRow, type RaidKind, type RaidPlan, type RaidTarget } from './airwar';
 import {
   airFerryRoutes, airGroupBases, airGroupDecks, airGroupJobs, airfieldAt, fleetView, humanUp, myAirGroups, orderAboard, orderAirBase, orderFerryOff, orderFerryTo, orderGroupJob, orderRaid,
   orderCrews, orderScout, orderSearch, previewRaid, raidMenu, raidTargetsFor, searchOptionsFor, wingsOfFleet,
@@ -98,13 +98,16 @@ function groupPage(g: Game, id: number): Page | null {
     // (A dim button says why: the order it has now, a reason from the rules, or that it is not the player's month.)
     buttons: [{ label: j.on ? 'ITS ORDERS NOW' : 'GIVE THIS ORDER', act: `job:${id}:${j.key}`, ok: up && !j.on && !j.why, tip: j.on ? 'This is its standing order now. Give it one of the others to change it.' : j.why ?? (up ? '' : 'It is not your month.') }],
   }));
-  const menu = raidMenu(g);
+  // (The menu's own reason, only for a kind with nothing in this group's reach: where there is something it has none to give.)
+  let menu: ReturnType<typeof raidMenu> | null = null;
+  const why = (kind: RaidKind): string | null => (menu ??= raidMenu(g)).find((k) => k.key === kind)?.why ?? null;
   // (A group on a standing campaign by night or by day has no raid of its own: its rows say so, and how to free it,
   // where freeing it would give that kind a target. Finding 4 of 1.5.1.)
   const held = campaignWhy(g, id);
-  const raids: PageRow[] = menu.filter((k) => k.key !== 'recon').map((k) => {
+  const raids: PageRow[] = raidKindRows(g).filter((k) => k.key !== 'recon').map((row) => {
+    const k = { ...row, key: row.key as RaidKind };
     const n = raidTargetsFor(g, k.key, id).length;
-    const cannot = x.flew ? 'It has flown its raid this month.' : k.why ?? (n ? null : x.kind === 'ftr' && (k.key === 'night') ? 'Fighters do not fly with the night bombers.' : (held && heldWhy(g, k.key, id)) ?? 'Nothing in its reach.');
+    const cannot = x.flew ? 'It has flown its raid this month.' : n ? null : why(k.key) ?? (x.kind === 'ftr' && (k.key === 'night') ? 'Fighters do not fly with the night bombers.' : (held && heldWhy(g, k.key, id)) ?? 'Nothing in its reach.');
     return { nat: x.nat, title: k.label, lines: [k.blurb, cannot ?? `${n} target${n === 1 ? '' : 's'} in its reach.`], buttons: [{ label: 'PICK A TARGET', act: `open:raid:${k.key}:${id}`, ok: up && !cannot, tip: cannot ?? '' }] };
   });
   const deck = x.ship >= 0;
@@ -238,7 +241,7 @@ function layBy(g: Game): string {
 }
 
 /** True when no kind of raid has a target in reach of any of the player's groups. */
-const reachNothing = (g: Game): boolean => raidMenu(g).every((k) => raidTargetsFor(g, k.key, -1).length === 0);
+const reachNothing = (g: Game): boolean => raidKindRows(g).every((k) => raidTargetsFor(g, k.key as RaidKind, -1).length === 0);
 
 /**
  * The targets of a kind a group would have, were it taken out of its standing campaign ('Support the armies'). A
@@ -267,7 +270,7 @@ const heldWhy = (g: Game, kind: RaidKind, id: number): string | null => {
 };
 
 function targetsPage(g: Game, kind: RaidKind, group: number): Page | null {
-  const k = raidMenu(g).find((x) => x.key === kind);
+  const k = raidKindRows(g).find((x) => x.key === kind);
   if (!k) return null;
   const up = humanUp(g);
   const lead = group >= 0 ? [group] : undefined;
