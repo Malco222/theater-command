@@ -3003,6 +3003,18 @@ with what they send (nothing of it is in any recording today, so every golden st
    A type whose cockpit is not fit to be looked into can keep her painted glass while the row stays on for the rest:
    `AirGlass::StillPainted`, by the name of the file she flies from (none today), or for one run
    `-TheaterAirGlassNot=Betty,Nell`. The new B-17's glass is her own (item 120) and is not asked.
+   Strikes on it (23 December 2026, the Mac's first still, the silver Mustang from 8 m: two rounds' black holes, rings of
+   bare metal and soot hung in the air beside her pilot's face; and at Midway the same before the Devastator's gunner):
+   a strike nearer one of her panes than her skin, or whose soot would lie over one, is a star of pale cracks round a small
+   hole on the pane itself, bent with it and ending at its edge, no soot and no metal (`AirLooks::PaneStruck`,
+   `LayCrack`; `FMark::bPane`), with the row "flyGlass" on or off (`AAirBattle::PanesOf`: section 7, the new B-17's own
+   panes, or on painted glass the panes of her file's paints); a far shape has none. With "flyHitSkin" off, no decal there.
+   Why they hung: section 1 keeps the points of what is lifted out of it (panes, doors, guns, airscrews) and the search
+   for the nearest skin took them; now only corners its triangles still use.
+   Every other mark of "flyHitSkin" is bent along the skin about it and ends at its edge, where a flat one stood off a
+   round fuselage and past a wing's trailing edge or a canopy's rear (`LayStrike`'s Skin, `AAirBattle::LayFresh`,
+   `HullAround` for the new B-17); laid once a strike (0.1 to 2 ms in the cloud) and kept (`FMark::Laid`).
+   air_looks_test L3b, L3c.
    `-TheaterAirGlassLook=veil,face,rim,glint` (0.16,0.08,0.85,1) for stills. Material: TC_REBUILD=M_AirGlass
    Tools/build_content.sh; missing or older, said once, painted glass kept.
    Tests: air_glass_test (every aircraft file, the look, the source), air_glass_material.py (the material's nodes against

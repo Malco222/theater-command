@@ -750,6 +750,94 @@ bool AAirBattle::HullStrikes(FPlaneMade& Made, const TArray<int32>& Loose)
 	return true;
 }
 
+TArray<FVector> AAirBattle::PanesOf(const FPlaneMade& Made, UProceduralMeshComponent* Mesh) const
+{
+	TArray<FVector> Panes;
+	if (Made.bTwoShapes && !Made.bNear)
+	{
+		return Panes; // (a far shape's glass is a few pixels of paint)
+	}
+	if (Made.bHull)
+	{
+		// (her pack's own, the new B-17's or a painted type's, with the row "flyGlass" off too)
+		const AirParts::FShape* Near = Made.Skin.IsValid() ? AirParts::SkinShapeOf(Made.Shape) : AirParts::HullShapeOf(Made.Shape);
+		const AirHull::FPackRef Pack = HullPackOf(Made);
+		if (!Near || !Pack.IsValid())
+		{
+			return Panes;
+		}
+		const AirHull::FFrame Frame{ Near->Middle, UnitsPerMetre };
+		for (const AirHullPack::Group& Group : Pack->Hull.Groups)
+		{
+			const AirHullPack::Piece& Glass = Group.Of[0][AirHullPack::Glass];
+			for (size_t K = 0; K < Glass.Corners.size(); ++K)
+			{
+				const float* From = &Glass.At[static_cast<size_t>(Glass.Corners[K]) * 3];
+				Panes.Add(Frame.Place({ From[0], From[1], From[2] }));
+			}
+		}
+		return Panes;
+	}
+	// (the row "flyGlass": section 7 of her mesh, her panes turned with their guns)
+	if (const FProcMeshSection* Glass = Made.bGlass && Mesh ? Mesh->GetProcMeshSection(7) : nullptr)
+	{
+		for (const uint32 Corner : Glass->ProcIndexBuffer)
+		{
+			Panes.Add(Glass->ProcVertexBuffer[static_cast<int32>(Corner)].Position);
+		}
+		return Panes;
+	}
+	// (painted glass: which of her file's points are panes', read once a type when the first of them is struck)
+	const AirParts::FShape* Near = AirParts::Shapes().Find(Made.Shape);
+	if (!Near || Near->Kind.IsEmpty())
+	{
+		return Panes;
+	}
+	static TMap<FString, TArray<bool>> Painted;
+	const TArray<bool>* Of = Painted.Find(Near->Kind);
+	if (!Of)
+	{
+		TArray<bool> Fresh;
+		FString Text;
+		if (FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Models") / (Near->Kind + TEXT(".json")))))
+		{
+			const std::string FileText(TCHAR_TO_UTF8(*Text));
+			const AirGlass::Paints Are = AirGlass::PaintsOf(FileText);
+			for (const int Paint : AirScrew::NearPaints(FileText))
+			{
+				Fresh.Add(Are.At(Paint) == AirGlass::Sort::Pane);
+			}
+		}
+		Of = &Painted.Add(Near->Kind, MoveTemp(Fresh));
+	}
+	for (int32 T = 0; T + 2 < Near->Triangles.Num(); T += 3)
+	{
+		const int32 A = Near->Triangles[T], B = Near->Triangles[T + 1], C = Near->Triangles[T + 2];
+		if (A < Of->Num() && B < Of->Num() && C < Of->Num() && (*Of)[A] && (*Of)[B] && (*Of)[C])
+		{
+			Panes.Append({ Near->Points[A], Near->Points[B], Near->Points[C] });
+		}
+	}
+	return Panes;
+}
+
+void AAirBattle::HullAround(const FPlaneMade& Made, const FVector& At, double Reach, TArray<FVector>& Into) const
+{
+	const AirParts::FShape* Near = !Made.bHull ? nullptr : Made.Skin.IsValid() ? AirParts::SkinShapeOf(Made.Shape) : AirParts::HullShapeOf(Made.Shape);
+	const AirHull::FPackRef Pack = HullPackOf(Made);
+	if (!Near || !Pack.IsValid())
+	{
+		return;
+	}
+	const AirHull::FFrame Frame{ Near->Middle, UnitsPerMetre };
+	std::vector<AirHullPack::V3> Corners;
+	Pack->Skin.Around(Frame.PlaceBack(At), Reach, Corners);
+	for (const AirHullPack::V3& Corner : Corners)
+	{
+		Into.Add(Frame.Place(Corner));
+	}
+}
+
 void AAirBattle::HullLightSet(double UnderScale)
 {
 	// What her glass mirrors and the sun's glint in it, GlassLightSet's sums on her own ink: her panes are see-through with
