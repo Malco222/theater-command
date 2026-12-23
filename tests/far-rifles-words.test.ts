@@ -280,8 +280,12 @@ describe('the second read: the reserve of men at a nation\'s own scale', () => {
     const j = grand('JAP', 17);
     j.flags['mp:JAP'] = 0;
     const jv = manpower(j, 'JAP')!;
-    const cls = classNow(j, 'JAP'), months = Math.ceil(3 / cls);
-    expect(jv.line).toBe(`The reserve is spent. Only the ${menWords(cls * MEN_PER_DIV)} men who come of age each month reach the armies, and no new corps can be raised${months ? `: a new infantry corps is about ${months === 1 ? 'a month' : `${months} months`} of them` : ''}.`);
+    // (Since the update of 26 December a country whose class is under a division a month is told how far off its next
+    // division is, not its next corps.)
+    const cls = classNow(j, 'JAP'), months = Math.ceil(1 / cls);
+    expect(cls).toBeLessThan(1);
+    expect(months).toBeGreaterThan(1);
+    expect(jv.line).toBe(`The reserve is spent. Only the ${menWords(cls * MEN_PER_DIV)} men who come of age each month reach the armies: the men for one new division are about ${months} months away.`);
   });
 
   it("6. the refusal for lack of men: divisions' worth, about one from half up, less than half, never the need", () => {
