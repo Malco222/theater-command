@@ -1401,7 +1401,7 @@ private:
 	bool bTimeEyeQuit = false;
 	/** The key of an aircraft's shape in AirParts::Shapes (its near shape, and its far one under "|far"), the shapes
 	 * made the first time they are asked for (once a run: they are kept from raid to raid). */
-	FString ShapeFor(const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle);
+	FString ShapeFor(const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle, int32 Own = 0);
 	/** Aircraft Key's mesh, made the first time; bTorpedo for one of a torpedo group (a model with both loads carries its torpedo). */
 	UProceduralMeshComponent* PlaneMesh(int32 Key, const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle);
 	/** Shows aircraft Key's near shape (made the first time) or its far one. */

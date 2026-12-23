@@ -1328,6 +1328,7 @@ float FMiniatureMesh::PlaneShadeBy = 1.0f;
 ShipPaintCore::Options FMiniatureMesh::ShipPaint;
 bool FMiniatureMesh::bPlaneGrit = false;
 double FMiniatureMesh::PlaneGritBy[5] = { 1.0, 1.0, 1.0, 1.0, 1.0 };
+int32 FMiniatureMesh::PlaneGritOwn = 0;
 
 int32 FMiniatureMesh::SchemeOf(const FString& Name)
 {
@@ -1451,6 +1452,7 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 	GritLaw.Lines = PlaneGritBy[2];
 	GritLaw.Tone = PlaneGritBy[3];
 	GritLaw.Marks = PlaneGritBy[4];
+	GritLaw.Own = PlaneGritOwn; // (her own share of it: the key below is the law's, so each share is kept apart)
 	// (and by whether it is painted with one look for the whole war: see UnitTable::OneLook)
 	const FString Key = (Era > 0 ? FString::Printf(TEXT("%s|%s|%d"), *Which, *Tag, Era) : Which + TEXT("|") + Tag) + (bWash ? TEXT("|wash") : TEXT(""))
 		+ (UnitTable::CloseMarks() ? TEXT("|close") : TEXT("")) + (Livery > 0 ? FString::Printf(TEXT("|scheme%d"), Livery) : FString())

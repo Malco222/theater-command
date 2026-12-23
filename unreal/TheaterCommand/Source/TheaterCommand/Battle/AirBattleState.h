@@ -273,6 +273,13 @@ struct FAirBattleState
 	int PlaneGritOn = -1;
 	/** How strongly each part of the dirt is laid: as built, or the development word -TheaterAirPlaneGritLook=. */
 	AirGrit::Law PlaneGritLaw;
+	/** How many shares of that dirt the battle's aircraft fly with, each by her number (AirGrit::OwnOf; Brian, 23 December
+	 * 2026: "dont have all the planes the same levels of dirty. i dont want them all to look exactly the same"):
+	 * AirGrit::OwnMany, or the development word -TheaterAirPlaneGritOwn= (1: every aircraft of a type the same dirt, as
+	 * before there were shares). */
+	int PlaneGritOwns = AirGrit::OwnMany;
+	/** The share of the aircraft whose earned colours are being laid (UnitColoursFor sets it, UnitColoursLay reads it). */
+	int UnitColoursOwn = 0;
 	// ---- The aircraft's own finish and the sky's light on them (15 December 2026, Brian's pass 3; AIR-SCENE.md items 101
 	// and 102, Battle/AirSheen.h). The rows "flyB17Sheen" and "flyMustangMetal" read once as the battle begins
 	// (AAirBattle::B17SheenRead, MustangMetalRead), "flySkyFill" as it opens (AirRowsRead): -1 not yet read, 0 off (as

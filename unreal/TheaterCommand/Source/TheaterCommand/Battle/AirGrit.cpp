@@ -50,12 +50,18 @@ namespace AirGrit
 
 		/** A panel's number from 0 to 1: the same all over a panel, each row of panels set half a panel along from the
 		 * next, as sheets are laid. */
-		double Panel(double X, double Y, double Z)
+		double Panel(double X, double Y, double Z, uint32_t Seed)
 		{
 			const int Row = static_cast<int>(std::floor(Y / PanelWide)), Tier = static_cast<int>(std::floor(Z / PanelWide));
 			const double Along = X / PanelLong + ((Row + Tier) & 1 ? 0.5 : 0.0);
-			return Unit(Hash(static_cast<int>(std::floor(Along)), Row, Tier, 0x50414E4Cu));
+			return Unit(Hash(static_cast<int>(std::floor(Along)), Row, Tier, Seed));
 		}
+
+		/** What a share's streaks, patches, blots and panels are laid by, mixed into each pattern's own number: 0 for share
+		 * 0, whose patterns are the type's as built. (Which numbers: of sixteen tried for each share on all 41 aircraft,
+		 * one that leaves no aircraft with a side much cleaner than her other and her far shape as dark as her near one;
+		 * the test holds both.) */
+		constexpr uint32_t OwnSeeds[OwnMany] = { 0u, 0xA66C39FDu, 0xEFDDF12Du, 0xB8D06B03u, 0xBF9964DBu };
 
 		/** A streak's strength from 0 to 1: long fore and aft, narrow across, clean between one streak and the next. */
 		double Streaks(double X, double Y, double Z, double Long, double Wide, double FineLong, uint32_t Seed)
@@ -207,8 +213,8 @@ namespace AirGrit
 
 	int KeyOf(const Law& L)
 	{
-		// (each to a twentieth, 0 to 40: five two-digit places in base 41)
-		int Key = 0;
+		// (each to a twentieth, 0 to 40: five two-digit places in base 41, and the share a sixth above them: under 6e8)
+		int Key = OwnIn(L.Own);
 		for (const double V : { L.Soot, L.Film, L.Lines, L.Tone, L.Marks })
 		{
 			Key = Key * 41 + static_cast<int>(std::lround(Clamp(V, 0.0, LawMost) * 20.0));
@@ -216,10 +222,35 @@ namespace AirGrit
 		return Key;
 	}
 
-	std::vector<Mark> Lay(const Shape& S, const std::vector<Role>& Roles, const Law& L)
+	int OwnOf(int PlaneKey, int Many)
+	{
+		// (a step that shares no factor with Many walks every share before it comes round: 0 2 4 1 3 of five)
+		static constexpr int Steps[OwnMany + 1] = { 0, 0, 1, 2, 3, 2 };
+		const int Of = Many > OwnMany ? OwnMany : Many;
+		if (Of <= 1) return 0;
+		const int Place = ((PlaneKey % Of) + Of) % Of;
+		return (Place * Steps[Of]) % Of;
+	}
+
+	Law Shared(const Law& L)
+	{
+		Law Out = L;
+		Out.Own = OwnIn(L.Own);
+		const Share& By = Shares[Out.Own];
+		Out.Soot *= By.Soot;
+		Out.Film *= By.Film;
+		Out.Lines *= By.Lines;
+		Out.Tone *= By.Tone;
+		return Out;
+	}
+
+	std::vector<Mark> Lay(const Shape& S, const std::vector<Role>& Roles, const Law& Asked)
 	{
 		std::vector<Mark> Out(S.Count);
 		if (S.Count == 0 || !S.Points || !S.Paints) return Out;
+		// (her own share of it: the strengths asked by her share's, and patterns of her own; share 0 changes neither)
+		const Law L = Shared(Asked);
+		const uint32_t Hers = OwnSeeds[L.Own];
 		if (L.Soot <= 0.0 && L.Film <= 0.0 && L.Lines <= 0.0 && L.Tone <= 0.0) return Out;
 		auto RoleAt = [&S, &Roles](size_t K) {
 			const int P = S.Paints[K];
@@ -237,7 +268,7 @@ namespace AirGrit
 			if (RoleAt(K) != Role::Coat) continue;
 			const double Soot = FileSoot(K);
 			if (Soot <= 0.0) continue;
-			const double Uneven = StainLow + (1.0 - StainLow) * Streaks(X(K), Y(K), Z(K), StainLong, StainWide, StainFine, 0x5354414Eu);
+			const double Uneven = StainLow + (1.0 - StainLow) * Streaks(X(K), Y(K), Z(K), StainLong, StainWide, StainFine, 0x5354414Eu ^ Hers);
 			Stain[K] = static_cast<float>(Clamp(StainMost * (1.0 - std::exp(-Soot / StainKnee)) * Uneven, 0.0, 0.92));
 		}
 		// Seams, rivets and fittings take the stain of the skin they lie on: the nearest point of the coat within reach.
@@ -271,18 +302,18 @@ namespace AirGrit
 			const double Worn = S.Wear ? Clamp(static_cast<double>(S.Wear[K]), 0.0, 100.0) / 100.0 : 0.0;
 			// (which streaks: of nine patterns tried, the one that leaves no side of the silver Mustang, the Zero, the Fw 190
 			// or the Spitfire cleaner than the rest of her)
-			const double Streak = Streaks(X(K), Y(K), Z(K), StreakLong, StreakWide, StreakFine, 0x46494C52u);
-			const double Patch = Noise(X(K) / (PatchWide * PatchLong), Y(K) / PatchWide, Z(K) / PatchWide, 0x50415443u);
+			const double Streak = Streaks(X(K), Y(K), Z(K), StreakLong, StreakWide, StreakFine, 0x46494C52u ^ Hers);
+			const double Patch = Noise(X(K) / (PatchWide * PatchLong), Y(K) / PatchWide, Z(K) / PatchWide, 0x50415443u ^ Hers);
 			double Film = (FilmBase + FilmUnder * Smooth(Down) + FilmCorner * Corner + FilmWalk * Worn * Up) * (FilmLow + FilmSpan * Streak) * (PatchLow + PatchSpan * Patch);
 			if (Is == Role::Bit) Film *= BitFilm;
 			double Dirt = L.Film * Film;
 			if (Is == Role::Seam || Is == Role::Rivet)
 			{
-				const double Blot = Noise(X(K) / BlotWide, Y(K) / BlotWide, Z(K) / BlotWide, 0x424C4F54u);
+				const double Blot = Noise(X(K) / BlotWide, Y(K) / BlotWide, Z(K) / BlotWide, 0x424C4F54u ^ Hers);
 				Dirt += L.Lines * (Is == Role::Seam ? SeamDirt : RivetDirt) * BlotMost * Smooth(Clamp((Blot - BlotFrom) / (BlotTo - BlotFrom), 0.0, 1.0));
 			}
 			M.Dirt = static_cast<float>(Clamp(Dirt, 0.0, DirtMost));
-			if (Is != Role::Bit) M.Kept = static_cast<float>(Clamp(1.0 - L.Tone * (ToneDull + TonePanel * Panel(X(K), Y(K), Z(K))), KeptLeast, 1.0));
+			if (Is != Role::Bit) M.Kept = static_cast<float>(Clamp(1.0 - L.Tone * (ToneDull + TonePanel * Panel(X(K), Y(K), Z(K), 0x50414E4Cu ^ Hers)), KeptLeast, 1.0));
 			else M.Kept = static_cast<float>(Clamp(1.0 - L.Tone * ToneDull, KeptLeast, 1.0));
 		}
 		return Out;
