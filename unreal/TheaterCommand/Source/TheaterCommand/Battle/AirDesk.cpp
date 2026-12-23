@@ -2180,7 +2180,7 @@ namespace AirDesk
 				return bClimb;
 			}
 		}
-		// The defence still on its fields (23 December 2026, "why does the scramble fighters clip never show the
+		// The defence still on its fields (23 December 2026, "why does the scramble fighters clip new show the
 		// fighters"): the first squadron off the grass. From the field of the biggest of its fighter groups the view holds
 		// standing there (the set pieces, and a defender's own view), the way the flight core will take it off (its
 		// facing: toward the target), no more aircraft than they are; or, the view holding none of the defence (the

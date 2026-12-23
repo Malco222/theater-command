@@ -599,7 +599,7 @@ namespace AirDesk
 		std::vector<AirShow::PlaneOut> Climbers(double T) const;
 		static constexpr int ClimbKey = 900000;
 		/**
-		 * (23 December 2026, Brian: "why does the scramble fighters clip never show the fighters"; the same row.) The
+		 * (23 December 2026, Brian: "why does the scramble fighters clip new show the fighters"; the same row.) The
 		 * same shot where the defence is still on its fields as the battle opens. A defender with no radar warning waits
 		 * on the ground until the raid is within 50 km of its target (sim.ts scramble; place.starts with wait): most
 		 * raids, and the set pieces of Bremen and Pearl Harbor, 18 of the 23 recordings. BeginClimb found nobody in the

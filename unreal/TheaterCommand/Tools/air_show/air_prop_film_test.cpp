@@ -641,7 +641,13 @@ int main(int Argc, char** Argv)
 		Check(bTip && bBody, "the tips in their paint from FeatherTipFrom out (the finer B-17's yellow, 0.934 to 1.0 of the radius), the blade in its grey; unpainted tips grey");
 		std::string Battle;
 		ReadText(Source + "/Battle/AirBattle.cpp", Battle);
-		Check(Count(Battle, "const double Own = bStill ? Turning->Phase : bDead ? FMath::Fmod(RealT * Turns * 0.45 * 360.0 + Turning->Phase, 360.0) : Angle;") == 1,
+		// (item 122, flyEngineOut: the same line with the run down before the stop. With nothing told of a run down, the
+		// row off, RunDown is 0: still at once at its own angle, as the line of before had it; a dead engine not
+		// feathered windmills, as before.)
+		Check(Count(Battle, "const double RunDown = bDead && DeadNth < P.DeadTurned.size() ? P.DeadTurned[DeadNth] : 0.0;") == 1
+			&& Count(Battle, "const bool bStill = bDead && P.bFeathered && RunDown >= 0.0;") == 1
+			&& Count(Battle, "const double Own = bStill ? (RunDown > 0.0 ? FMath::Fmod(Turning->Phase + RunDown, 360.0) : Turning->Phase)") == 1
+			&& Count(Battle, ": bDead && !P.bFeathered ? FMath::Fmod(RealT * Turns * 0.45 * 360.0 + Turning->Phase, 360.0) : Angle;") == 1,
 			"a feathered engine's blades stand still at its own angle every frame, its turning disc hidden (the scene's own line)");
 	}
 
