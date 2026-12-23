@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 5446b4206 2026-12-23. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 75668a573 2026-12-23. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -3637,7 +3637,7 @@
       wheels: 0.05,
       _soft: "The models on wheels.",
       soft: ["Truck", "FlakTruck", "ArmouredCar", "SdKfz222", "M8", "Jeep", "Kubelwagen", "GAZ67", "Kurogane", "Fiat508", "FieldCar", "Motorcycle", "R75", "M72", "WLA", "M20", "Alce", "Rikuo"],
-      _way: "She looks 'look' metres ahead along her way and keeps 'side' metres past her side clear; her way is found again when her place has moved 'again' metres. 'off': the most she is put off a trunk in a step, metres. 'stand': the room round her place. 'jam': one that holds her so many seconds she goes through. 'slow': the more she slows while her nose is off such a way (a power of the turn's cosine).",
+      _way: "She looks 'look' metres ahead along her way and keeps 'side' metres past her side clear; her way is found again when her place has moved 'again' metres. 'off': the most she is put off a trunk in a step, metres. 'stand': the room round her place. 'jam': one that holds her so many seconds she goes through. 'slow': the more she slows while her nose is off such a way (a power of the turn's cosine). 'ease': the share of the turn still to make she makes in a step, at the most (gentle, or she swings over her way and back). 'nose': she goes where her nose points up to so many radians off her way.",
       look: 34,
       side: 0.05,
       slow: 6,
@@ -3645,6 +3645,8 @@
       off: 0.25,
       stand: 0.3,
       jam: 2.5,
+      ease: 0.25,
+      nose: 0.5,
       _going: "What a way costs besides its length, each metre of it: over a bank no gate or lane opens, through a house, through a trunk, close by one (none 'room' metres off it).",
       _lane: "'lane': a tree in a lane or a gate, which goes over with the bank as she comes through.",
       going: { bank: 3, house: 20, trunk: 12, lane: 3, near: 1.2, room: 0.9 }
@@ -4154,6 +4156,14 @@
         const dx = this.x[i] - x, dy = this.y[i] - y, ex = Math.abs(dx * fx + dy * fy) - hl, ey = Math.abs(dx * fy - dy * fx) - hw;
         const into = this.r[i] - (ex > 0 || ey > 0 ? Math.hypot(Math.max(0, ex), Math.max(0, ey)) : Math.max(ex, ey));
         if (into >= (this.chest[i] <= lim ? 0 : Math.max(FELLS.least, FELLS.share * this.r[i]))) this.down[i] = 1;
+      });
+    }
+    /** Every trunk thicker than lim that touches a hull is in nobody's way from now on (one held by them drives through). */
+    give(x, y, face, hl, hw, lim) {
+      const fx = Math.sin(face), fy = Math.cos(face), R = Math.hypot(hl, hw) + this.most;
+      this.within(x - R, y - R, x + R, y + R, lim, (i) => {
+        const dx = this.x[i] - x, dy = this.y[i] - y;
+        if (Math.abs(dx * fx + dy * fy) < hl + this.r[i] && Math.abs(dx * fy - dy * fx) < hw + this.r[i]) this.down[i] = 1;
       });
     }
     /** Every standing trunk thicker than lim within R metres of a point. */
@@ -6321,7 +6331,7 @@
         const dx = dx0 * k, dy = dy0 * k;
         pushed.set(m, was + d0 * k);
         m.x = clamp2(m.x + dx, 1, f.w - 1);
-        m.y = m.y < 0 || m.y > f.h ? m.y + dy : clamp2(m.y + dy, 1, f.h - 1);
+        m.y = this.trunks && m.lv !== void 0 || m.y < 0 || m.y > f.h ? m.y + dy : clamp2(m.y + dy, 1, f.h - 1);
         const ddx = m.x - x0, ddy = m.y - y0;
         if (m.v === 0 || !MOVING.has(m.pose)) m.spot = [m.x, m.y];
         if (m.role === "lorry" && h.sq.veh.includes(m)) {
@@ -11102,7 +11112,7 @@
               s = Math.min(d, m.v * DT);
             }
             const want = way + (m.pose === "reverse" ? Math.PI : 0), f0 = m.face;
-            m.face = turnTo(m.face, want, rate);
+            m.face = turnTo(m.face, want, veh && this.trunks ? Math.min(rate, DR.trunks.ease * Math.abs(wrap(want - m.face)) + 2e-3) : rate);
             const c = Math.cos(wrap(want - m.face));
             s = Math.min(d, m.v * DT * (c <= 0 ? 0 : veh ? Math.max(bend ? c ** DR.trunks.slow : c, 0.15) : c));
             if (m.role === "lorry") s = Math.min(s, Math.max(0, 16 * DT - 0.85 * Math.abs(wrap(m.face - f0))));
@@ -11121,6 +11131,13 @@
           }
           if (d > 0 && !stop) {
             let ux = sw !== void 0 ? Math.sin(sw) : dx / d, uy = sw !== void 0 ? Math.cos(sw) : dy / d;
+            if (bend) {
+              const way = Math.atan2(ux, uy), nose = way + clamp2(wrap((m.pose === "reverse" ? m.face + Math.PI : m.face) - way), -DR.trunks.nose, DR.trunks.nose);
+              if (!this.wet || !riverAt(groundOf(f, m.x + Math.sin(nose) * s, m.y + Math.cos(nose) * s))) {
+                ux = Math.sin(nose);
+                uy = Math.cos(nose);
+              }
+            }
             if (crowd && !veh && s > 0.02 && s < d - 1e-9 && MOVING.has(m.pose)) {
               let rx = 0, ry = 0, slow = 1;
               const cx = Math.floor(m.x / SPACE.cell), cy = Math.floor(m.y / SPACE.cell);
@@ -11403,7 +11420,7 @@
       let w = m.wind;
       const end = () => {
         const [x, y] = T.clear(m.x + dx / d * look, m.y + dy / d * look, half + 0.1, lim);
-        return [clamp2(x, 1, f.w - 1), clamp2(y, 1, f.h - 1)];
+        return [clamp2(x, 1, f.w - 1), m.lv !== void 0 ? y : clamp2(y, 1, f.h - 1)];
       };
       const open = (x0, y0, p) => T.leg(x0, y0, p[0], p[1], half, lim, w?.thru) && (!this.wet || this.clearLeg(x0, y0, p[0], p[1], half)) && (!this.b.hedges.length || !this.b.hedgeMeet(x0, y0, p[0], p[1]));
       if (w) {
@@ -11450,8 +11467,9 @@
     }
     /**
      * After each step: a vehicle touching a big tree is put off it, by the least way and no further than DR.trunks.off a
-     * step. One she has driven well into all the same (no way round it) goes over, as the 3D game fells it; and one that has
-     * held her DR.trunks.jam seconds she then drives through.
+     * step. One she has driven well into all the same (no way round it) goes over, as the 3D game fells it; and those that
+     * have held her DR.trunks.jam seconds are in her way no longer: she drives through them, and the 3D game fells them as
+     * she does.
      */
     offTrunks(sq, m, x0, y0) {
       const T = this.trunks, K = DR.trunks;
@@ -11471,16 +11489,17 @@
       m.jam = (m.jam ?? 0) + DT;
       if (m.jam < K.jam) return;
       m.jam = void 0;
-      m.wind = { pts: [[m.spot[0], m.spot[1]]], to: [m.spot[0], m.spot[1]], thru: T.about(m.x, m.y, Math.hypot(L2, W) / 2 + 1.5, lim) };
+      T.give(m.x, m.y, this.hullFace(m), L2 / 2 + 0.6, W / 2 + 0.3, lim);
     }
     /** Puts a vehicle off the big trees she touches, 'most' metres at the most (the men seated in a lorry with her). Whether she touched any. */
     putOff(sq, m, most, thru) {
       const f = this.b.field, [L2, W] = this.hullOf(sq, m), o = this.trunks.off(m.x, m.y, this.hullFace(m), L2 / 2, W / 2, this.pushes(sq, m), most, thru);
       if (!o) return false;
-      const x = clamp2(m.x + o[0], 1, f.w - 1), y = m.y < 0 || m.y > f.h ? m.y : clamp2(m.y + o[1], 1, f.h - 1), dx = x - m.x, dy = y - m.y;
+      const x = clamp2(m.x + o[0], 1, f.w - 1), y = m.lv !== void 0 ? m.y + o[1] : m.y < 0 || m.y > f.h ? m.y : clamp2(m.y + o[1], 1, f.h - 1), dx = x - m.x, dy = y - m.y;
       if (!dx && !dy || this.wet && riverAt(groundOf(f, x, y))) return true;
       m.x = x;
       m.y = y;
+      if (m.road) m.road = [m.road[0] + dx, m.road[1] + dy];
       if (m.v === 0 || !MOVING.has(m.pose)) m.spot = [x, y];
       if (m.role === "lorry" && sq.veh.includes(m)) {
         for (const q of sq.men) if (q.pose === "mounted" && q.fell === void 0 && this.lorryOf(sq, q) === m) {
