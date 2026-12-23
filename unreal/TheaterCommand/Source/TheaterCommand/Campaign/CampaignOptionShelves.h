@@ -1,0 +1,185 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+/**
+ * (Release 2, tc.UI.OptionShelves; Brian, 16 December 2026, of the campaign: "its still very big and cluttered", "easy,
+ * intuitive, and fun"; the Mac's pictures of 22 December 2026: OPTIONS inside a war showed 8 rows and a plate that read
+ * "158 MORE", one list with no headings, so a switch his cards promise "you can turn it off in Options" stood
+ * dozens of presses down.) The OPTIONS page's rows, sorted onto shelves by subject. The page shows the shelves as
+ * low bars under its opening line, five to a line, one of them open, and under them that shelf's rows alone. A bar's
+ * words are kept to eighteen letters, which is what a fifth of the page's width holds.
+ *
+ * Which shelf a row stands on is decided here and nowhere else, by the row's id, so that the list of rows itself
+ * (ACampaignPlayerController::GetOptions and the release 2 ship list) is not touched by it:
+ *   1. a row named in Places stands where that says;
+ *   2. a row of the ship list says its subject before the colon of its name ("Map: ...", "Battle looks: ...");
+ *   3. a row neither knows is guessed from a word in its id;
+ *   4. and what is left stands on the last shelf, OTHER RULES. No row is ever left off the page.
+ * A new row therefore needs no line here to be shown; a line in Places puts it where it belongs.
+ */
+namespace OptionShelves
+{
+	struct FShelf
+	{
+		const TCHAR* Key;  // what the page remembers as the open shelf
+		const TCHAR* Name; // the bar's words (each unlike any other button's, so that a picture step can press it)
+		const TCHAR* Tip;
+	};
+
+	struct FPlace
+	{
+		const TCHAR* Id;
+		const TCHAR* Shelf;
+	};
+
+	inline const FShelf* Shelves(int32& OutCount)
+	{
+		static const FShelf List[] = {
+			{ TEXT("war"), TEXT("THIS WAR"), TEXT("Choices that belong to the war you are playing and are saved with it: the cabinet, your office, how much of the war is on your own desk.") },
+			{ TEXT("screen"), TEXT("THE SCREEN"), TEXT("How big the screen's parts stand, the small map and the compass, how the map slides, and the adviser.") },
+			{ TEXT("map"), TEXT("THE CAMPAIGN MAP"), TEXT("How the map of the war looks and what stands on it: its light and colours, ships under way, and the map's own pieces of release 2.") },
+			{ TEXT("month"), TEXT("THE MONTH'S END"), TEXT("What you are shown and asked as a month ends: the other nations' moves, the month's report, the stops near you.") },
+			{ TEXT("sound"), TEXT("SOUND AND FILM"), TEXT("Music, sounds, the narrator, the newsreels and the short flights over the map.") },
+			{ TEXT("armies"), TEXT("ARMIES"), TEXT("The rules of the armies in a grand war: corps and their names, ribbons and traits, tanks and guns, the line and its rearguards.") },
+			{ TEXT("supply"), TEXT("SUPPLY"), TEXT("How armies are fed: supply columns, lorries and wagons, dumps, and the ships that must get through.") },
+			{ TEXT("towns"), TEXT("TOWNS AND TRADE"), TEXT("Towns and what they build, occupied land, and trade between countries at war and at peace.") },
+			{ TEXT("sea"), TEXT("THE SEA"), TEXT("The rules of fleets in a grand war, and how a battle at sea looks.") },
+			{ TEXT("air"), TEXT("THE AIR"), TEXT("Air units and their crews, raids and what meets them over a town, and the weather they fly in.") },
+			{ TEXT("spies"), TEXT("THE SECRET WAR"), TEXT("Your secret service and what it can do: agents, dummy armies, prisoners, patrols and intercepts.") },
+			{ TEXT("rivals"), TEXT("COMPUTER COUNTRIES"), TEXT("How the countries the computer plays think and what they may know: their preparations, their spies, their fog, their chances taken.") },
+			{ TEXT("battle"), TEXT("BATTLE LOOKS"), TEXT("How a battle you watch or fight looks: the ground, the soldiers and tanks, the camera and the names on the field.") },
+			{ TEXT("effects"), TEXT("BATTLE EFFECTS"), TEXT("Smoke, fire and wreckage in a battle, and the sound of it.") },
+			{ TEXT("speed"), TEXT("SPEED"), TEXT("Choices that trade a little of the picture for a smoother game.") },
+			{ TEXT("other"), TEXT("OTHER RULES"), TEXT("Rows that stand on no other shelf yet.") },
+		};
+		OutCount = UE_ARRAY_COUNT(List);
+		return List;
+	}
+
+	inline const FPlace* Places(int32& OutCount)
+	{
+		static const FPlace List[] = {
+			// ---- THIS WAR
+			{ TEXT("cabinet"), TEXT("war") }, { TEXT("office"), TEXT("war") }, { TEXT("depth"), TEXT("war") }, { TEXT("wholeworld"), TEXT("war") },
+			// ---- THE SCREEN
+			{ TEXT("screensize"), TEXT("screen") }, { TEXT("smallmap"), TEXT("screen") }, { TEXT("compass"), TEXT("screen") }, { TEXT("edge"), TEXT("screen") },
+			{ TEXT("trackpadslide"), TEXT("screen") }, { TEXT("adviser"), TEXT("screen") },
+			// ---- THE CAMPAIGN MAP
+			{ TEXT("colour"), TEXT("map") }, { TEXT("day"), TEXT("map") }, { TEXT("lamp"), TEXT("map") }, { TEXT("sail"), TEXT("map") }, { TEXT("wakes"), TEXT("map") },
+			{ TEXT("marked"), TEXT("map") },
+			// ---- THE MONTH'S END
+			{ TEXT("watch"), TEXT("month") }, { TEXT("enemymoves"), TEXT("month") }, { TEXT("alliesnear"), TEXT("month") }, { TEXT("takeme"), TEXT("month") },
+			{ TEXT("cornerpings"), TEXT("month") }, { TEXT("showsfirst"), TEXT("month") }, { TEXT("cardself"), TEXT("month") }, { TEXT("askend"), TEXT("month") },
+			{ TEXT("readynotice"), TEXT("month") }, { TEXT("scramble"), TEXT("month") }, { TEXT("subscene"), TEXT("month") }, { TEXT("diaryrule"), TEXT("month") },
+			// ---- SOUND AND FILM
+			{ TEXT("music"), TEXT("sound") }, { TEXT("loud"), TEXT("sound") }, { TEXT("sounds"), TEXT("sound") }, { TEXT("newsreels"), TEXT("sound") },
+			{ TEXT("narrator"), TEXT("sound") }, { TEXT("briefing"), TEXT("sound") }, { TEXT("moments"), TEXT("sound") },
+			// ---- ARMIES
+			{ TEXT("nicknames"), TEXT("armies") }, { TEXT("breakuprule"), TEXT("armies") }, { TEXT("teamsrule"), TEXT("armies") }, { TEXT("rearguardrule"), TEXT("armies") },
+			{ TEXT("rearbridgesrule"), TEXT("armies") }, { TEXT("heldlinerule"), TEXT("armies") }, { TEXT("armisticearmyrule"), TEXT("armies") }, { TEXT("wornoutrule"), TEXT("armies") },
+			{ TEXT("hospitalsrule"), TEXT("armies") }, { TEXT("vetcadresrule"), TEXT("armies") }, { TEXT("rushrule"), TEXT("armies") }, { TEXT("refillrule"), TEXT("armies") },
+			{ TEXT("retrainrule"), TEXT("armies") }, { TEXT("owncorpsrule"), TEXT("armies") }, { TEXT("traitsrule"), TEXT("armies") }, { TEXT("habitsrule"), TEXT("armies") },
+			{ TEXT("handdownrule"), TEXT("armies") }, { TEXT("groupsrule"), TEXT("armies") }, { TEXT("gunsbyresearchrule"), TEXT("armies") }, { TEXT("realluckrule"), TEXT("armies") },
+			{ TEXT("tankstandrule"), TEXT("armies") }, { TEXT("tankworthrule"), TEXT("armies") }, { TEXT("pressedtanksrule"), TEXT("armies") },
+			// ---- SUPPLY
+			{ TEXT("columns"), TEXT("supply") }, { TEXT("logistics:lorryShift"), TEXT("supply") }, { TEXT("logistics:wagons"), TEXT("supply") }, { TEXT("logistics:dumps"), TEXT("supply") },
+			{ TEXT("dumpfiresrule"), TEXT("supply") }, { TEXT("truereachrule"), TEXT("supply") },
+			// ---- TOWNS AND TRADE
+			{ TEXT("settledtownsrule"), TEXT("towns") }, { TEXT("secondyardrule"), TEXT("towns") }, { TEXT("towntitlesrule"), TEXT("towns") }, { TEXT("townsgrowrule"), TEXT("towns") },
+			{ TEXT("governorsrule"), TEXT("towns") }, { TEXT("railtownsrule"), TEXT("towns") }, { TEXT("evacworksrule"), TEXT("towns") }, { TEXT("builderssoldiersrule"), TEXT("towns") },
+			{ TEXT("townqueuerule"), TEXT("towns") }, { TEXT("squeezerule"), TEXT("towns") }, { TEXT("atomrule"), TEXT("towns") }, { TEXT("bargainsrule"), TEXT("towns") },
+			{ TEXT("splitsalerule"), TEXT("towns") }, { TEXT("borderwatchrule"), TEXT("towns") }, { TEXT("surplusrule"), TEXT("towns") },
+			// ---- THE SEA
+			{ TEXT("fleetattackrule"), TEXT("sea") }, { TEXT("taskforcerule"), TEXT("sea") }, { TEXT("shadowrule"), TEXT("sea") }, { TEXT("voyagelogrule"), TEXT("sea") },
+			{ TEXT("sailorsrule"), TEXT("sea") }, { TEXT("ownwaterrule"), TEXT("sea") }, { TEXT("seaminesrule"), TEXT("sea") }, { TEXT("heavyseasrule"), TEXT("sea") },
+			{ TEXT("shadowrelayrule"), TEXT("sea") }, { TEXT("seekoncerule"), TEXT("sea") }, { TEXT("beatreachrule"), TEXT("sea") }, { TEXT("carrierstrikerule"), TEXT("sea") },
+			{ TEXT("wingbydaterule"), TEXT("sea") }, { TEXT("fleetwhyrule"), TEXT("sea") },
+			// ---- THE AIR
+			{ TEXT("airnames"), TEXT("air") }, { TEXT("crewrollrule"), TEXT("air") }, { TEXT("raidfogrule"), TEXT("air") }, { TEXT("citydefencesrule"), TEXT("air") },
+			{ TEXT("sheltersrule"), TEXT("air") }, { TEXT("bombedbuildingsrule"), TEXT("air") }, { TEXT("weatherrule"), TEXT("air") }, { TEXT("wxstationsrule"), TEXT("air") },
+			// ---- THE SECRET WAR
+			{ TEXT("secretwar"), TEXT("spies") }, { TEXT("spydroprule"), TEXT("spies") }, { TEXT("spycoverrule"), TEXT("spies") }, { TEXT("spyradiorule"), TEXT("spies") },
+			{ TEXT("dummyrule"), TEXT("spies") }, { TEXT("armsrule"), TEXT("spies") }, { TEXT("swaprule"), TEXT("spies") }, { TEXT("liesrule"), TEXT("spies") },
+			{ TEXT("prisonersrule"), TEXT("spies") }, { TEXT("patrolsrule"), TEXT("spies") }, { TEXT("papersrule"), TEXT("spies") }, { TEXT("interceptsrule"), TEXT("spies") },
+			// ---- COMPUTER COUNTRIES
+			{ TEXT("preparesrule"), TEXT("rivals") }, { TEXT("spystaffrule"), TEXT("rivals") }, { TEXT("enemydummyrule"), TEXT("rivals") }, { TEXT("dummycheckrule"), TEXT("rivals") },
+			{ TEXT("retoolsrule"), TEXT("rivals") }, { TEXT("stafffogrule"), TEXT("rivals") }, { TEXT("openingsrule"), TEXT("rivals") }, { TEXT("rousedrule"), TEXT("rivals") },
+		};
+		OutCount = UE_ARRAY_COUNT(List);
+		return List;
+	}
+
+	inline int32 Count()
+	{
+		int32 Num = 0;
+		Shelves(Num);
+		return Num;
+	}
+
+	inline const FShelf& At(int32 Index)
+	{
+		int32 Num = 0;
+		const FShelf* List = Shelves(Num);
+		return List[FMath::Clamp(Index, 0, Num - 1)];
+	}
+
+	/** The shelf of that key, or INDEX_NONE. */
+	inline int32 Find(const FString& Key)
+	{
+		int32 Num = 0;
+		const FShelf* List = Shelves(Num);
+		for (int32 Index = 0; Index < Num; ++Index)
+		{
+			if (FCString::Strcmp(*Key, List[Index].Key) == 0)
+			{
+				return Index;
+			}
+		}
+		return INDEX_NONE;
+	}
+
+	/** The shelf a row stands on, by its id and its name as the page shows it. Always a shelf: see the four steps above. */
+	inline int32 Of(const FString& Id, const FString& Name)
+	{
+		int32 PlaceNum = 0;
+		const FPlace* Placed = Places(PlaceNum);
+		for (int32 Index = 0; Index < PlaceNum; ++Index)
+		{
+			if (FCString::Strcmp(*Id, Placed[Index].Id) == 0)
+			{
+				const int32 Named = Find(Placed[Index].Shelf);
+				if (Named != INDEX_NONE)
+				{
+					return Named;
+				}
+			}
+		}
+		// (The longer beginnings first: "Battle sound:" before "Battle".)
+		static const TCHAR* const Subjects[][2] = {
+			{ TEXT("Map:"), TEXT("map") }, { TEXT("Front door:"), TEXT("screen") }, { TEXT("Speed:"), TEXT("speed") },
+			{ TEXT("Sea looks:"), TEXT("sea") }, { TEXT("Sea battle"), TEXT("sea") }, { TEXT("Air looks:"), TEXT("air") }, { TEXT("Air battle"), TEXT("air") },
+			{ TEXT("Battle sound:"), TEXT("effects") }, { TEXT("Battle effects:"), TEXT("effects") }, { TEXT("Battle"), TEXT("battle") },
+		};
+		for (const auto& Subject : Subjects)
+		{
+			if (Name.StartsWith(Subject[0], ESearchCase::CaseSensitive))
+			{
+				return Find(Subject[1]);
+			}
+		}
+		static const TCHAR* const Hints[][2] = {
+			{ TEXT("spy"), TEXT("spies") }, { TEXT("fleet"), TEXT("sea") }, { TEXT("sea"), TEXT("sea") }, { TEXT("ship"), TEXT("sea") },
+			{ TEXT("air"), TEXT("air") }, { TEXT("raid"), TEXT("air") }, { TEXT("town"), TEXT("towns") }, { TEXT("supply"), TEXT("supply") },
+			{ TEXT("staff"), TEXT("rivals") }, { TEXT("enemy"), TEXT("rivals") }, { TEXT("corps"), TEXT("armies") }, { TEXT("tank"), TEXT("armies") },
+		};
+		for (const auto& Hint : Hints)
+		{
+			if (Id.Contains(Hint[0], ESearchCase::IgnoreCase))
+			{
+				return Find(Hint[1]);
+			}
+		}
+		return Find(TEXT("other"));
+	}
+}

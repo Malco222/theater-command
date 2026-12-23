@@ -3314,6 +3314,24 @@ bool ACampaignPlayerController::IsResultRibbonStyle()
 	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterResultRibbon"));
 	return bAsked || CVarResultRibbon.GetValueOnGameThread() != 0;
 }
+
+// ---- (release 2, tc.UI.OptionShelves)
+namespace
+{
+	// (Release 2; Brian, 16 December 2026, of the campaign's screens: "its still very big and cluttered"; the Mac's pictures
+	// of 22 December 2026: OPTIONS inside a war showed 8 rows and a plate reading "158 MORE", one list with no
+	// headings.) The OPTIONS page's rows on shelves by subject, one shelf open at a time (CampaignOptionShelves.h).
+	// -TheaterOptionShelves for a run; the ship list's row "optionshelves" sets it.
+	TAutoConsoleVariable<int32> CVarOptionShelves(
+		TEXT("tc.UI.OptionShelves"), 0,
+		TEXT("1 sorts the OPTIONS page's rows onto shelves by subject (THIS WAR, THE SCREEN, ARMIES, THE SEA, THE SECRET WAR and the rest): the shelves stand as bars under the page's opening line, one of them open, and only its rows are listed; 0 every row in one long list, as before (as -TheaterOptionShelves)."));
+}
+
+bool ACampaignPlayerController::IsOptionShelvesStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterOptionShelves"));
+	return bAsked || CVarOptionShelves.GetValueOnGameThread() != 0;
+}
 // ---- (end release 2)
 
 void ACampaignPlayerController::OpenBuildDoor()

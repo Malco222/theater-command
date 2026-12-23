@@ -1726,6 +1726,13 @@ public:
 	 * keeps its card. -TheaterResultRibbon for a run, and a run that takes pictures has the ribbon only with it.
 	 */
 	static bool IsResultRibbonStyle();
+	/**
+	 * (Release 2, tc.UI.OptionShelves; Brian, 16 December 2026: "its still very big and cluttered"; the Mac's pictures of
+	 * 22 December 2026: OPTIONS inside a war was one list of some 150 rows with no headings.) The OPTIONS page sorts its
+	 * rows onto shelves by subject and lists the open shelf's rows alone (CampaignOptionShelves.h says which row stands
+	 * where). The rows themselves, what each does and what is remembered are as before. -TheaterOptionShelves for a run.
+	 */
+	static bool IsOptionShelvesStyle();
 	/** (Release 2, tc.UI.ResultRibbon) A battle's result stands on the ribbon at this moment. */
 	bool IsResultUp() const;
 	/** The question at the month's end, put once a month when armies at the front have had no orders. */
