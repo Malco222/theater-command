@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 204ed7c53 2026-12-23. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of e448f62db 2026-12-23. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -38814,6 +38814,2238 @@
     _swell: "The most a computer staff's own odds against a province are raised by the quiet corps it has lost track of there: it takes the outposts for all there is, but no staff believes in a front with nobody behind it."
   };
 
+  // ../../data/campaign/stormwait.json
+  var stormwait_default = {
+    _about: "Under the storm (release 2; Brian, 23 December 2026 03:45Z, 'keep going' to five ideas, this one: 'an army waits to attack until a storm grounds the enemy's planes'). The grand campaign only, with the weather on (weather.json), behind its own switch (the flag 'stormwait'). The same for every country. The rules are in src/campaign/stormwait.ts. Off, nothing here is read.",
+    _most: "The most armies one country can have waiting at a time: hiding an army takes staff officers, nets and radio silence.",
+    most: 3,
+    _ready: "How ready a hidden army is after so many months of waiting, 0 to 1: nothing in the month of the order, all of it after three. 'surprise' is the part of a prepared line's worth it then takes away on the day (as a new offensive of an army trained to it does, defence.json 'prepared.surprise' 0.85: a storm hides the guns moving up, but does not train the army), and 'attack' what it adds to the blow, both in proportion to how ready it is and to the share of the attack that waited.",
+    ready: [0, 0.45, 0.8, 1],
+    surprise: 0.7,
+    attack: 0.1,
+    _seen: "The chance each month that the enemy next door notices the army making ready, by the sky over it that month, with 'agent' more where the enemy has an agent in the province. Seen, the surprise is gone and the hiding starts again from nothing.",
+    seen: { clear: 0.12, cloud: 0.07, closed: 0.02, agent: 0.2 },
+    _hold: "Left to itself the army goes in as the player ends the month of the storm. It is held back where the staff gives the attack fewer than 'hold' chances in one.",
+    hold: 0.35,
+    _ahead: "How many months ahead a staff looks when it says how likely a storm is.",
+    ahead: 3,
+    _ai: "The computer's staffs, by the same rules, on what they know (their own reports of the defence, their own forecast, the season's odds). A staff prepares one such blow at a time. Where its weather stations tell it of a storm next month it looks for a use of it every time; without them it gambles on the season a share of its months, drawn for each country and war between 'least' and 'most'. It picks a place where everything it has next door gives it fewer than 'plain' chances in one today (a staff asks about that much of an ordinary attack), and at least 'go', and 'gain' times today's, under a storm after two months of hiding (one, where the storm is told); and only where a closed sky is at least 'storm' likely in the coming months. The largest armies there hide, 'at' at most and never the one in its capital, for at most 'months' months, and go in under the storm when it gives them 'strike' chances in one. They are let go at once when the enemy comes next to the capital, or when the ordinary attack has 'sure' chances in one and no longer needs a storm.",
+    ai: { at: 2, least: 0.3, most: 0.9, plain: 0.75, sure: 0.9, go: 0.5, strike: 0.45, gain: 1.15, storm: 0.3, months: 6 }
+  };
+
+  // ../../data/campaign/weather.json
+  var weather_default = {
+    _about: "Weather (ruling 127, the sky's words ruling 143; the grand campaign only). Each month each weather zone is under a clear sky, cloud, or a closed sky, dealt by the campaign's seed from the zone's odds for that month ('odds': twelve rows, January first, of [clear, cloud, closed] in tenths). Under cloud everything flies and only the odds change ('cloud'); under a closed sky nothing flies in the zone for either side: no raid, no group based there, no air support, no sea cover or strike, no air scouting. A mission needs an open sky at its base and at its target. This month's sky is known before any order; next month's is a forecast with the true odds. At stops 1 and 2 of the history dial the months in 'book' are as history had them. 'zones' are a theatre's worth of land, or a sea: 'lands' match a province by who held it on the first day ('nats'), on which map ('world': the Americas and the Atlantic beyond Europe's map), and where it lies ('x' and 'y', [least, most], null for no bound); on the far side of the world ('far') by where the ground lies alone, its latitude and longitude ('lat', 'lon', degrees north and east), whoever holds it, so a tropical island never reads a northern winter; the first clause that matches wins, and a province no clause matches has no weather. 'seas' are the sea zones under the zone's sky. 'plate' is the point where the zone's plate is drawn, 'snow' the months a closed sky snows instead of rains (a look, no rule). 'on' switches weather on for new grand campaigns (a campaign keeps the setting it began with, in g.flags.weather).",
+    on: false,
+    cloud: {
+      bombsDay: 0.6,
+      bombsNight: 0.8,
+      met: 0.7,
+      gunsDay: 0.7,
+      gunsNight: 0.5,
+      support: 0.5
+    },
+    zones: [
+      {
+        key: "nwe",
+        name: "North-west Europe",
+        the: false,
+        plate: [300, 860],
+        snow: [12, 1, 2],
+        seas: ["North Sea", "English Channel", "Irish Sea", "Skagerrak"],
+        odds: [[2, 5, 3], [2, 5, 3], [3, 5, 2], [4, 5, 1], [5, 5, 0], [6, 4, 0], [6, 4, 0], [6, 4, 0], [5, 4, 1], [3, 5, 2], [2, 5, 3], [2, 5, 3]]
+      },
+      {
+        key: "central",
+        name: "Central Europe",
+        the: false,
+        plate: [640, 790],
+        snow: [12, 1, 2],
+        seas: ["Baltic Sea"],
+        odds: [[3, 4, 3], [3, 4, 3], [4, 4, 2], [5, 4, 1], [6, 4, 0], [6, 4, 0], [7, 3, 0], [7, 3, 0], [6, 3, 1], [4, 4, 2], [2, 5, 3], [3, 4, 3]]
+      },
+      {
+        key: "scand",
+        name: "Scandinavia",
+        the: false,
+        plate: [700, 300],
+        snow: [11, 12, 1, 2, 3],
+        seas: ["Gulf of Bothnia"],
+        odds: [[3, 3, 4], [3, 4, 3], [4, 4, 2], [4, 4, 2], [5, 4, 1], [6, 4, 0], [6, 4, 0], [5, 4, 1], [4, 4, 2], [3, 4, 3], [2, 4, 4], [2, 4, 4]]
+      },
+      {
+        key: "nrus",
+        name: "Northern Russia",
+        the: false,
+        plate: [1230, 520],
+        snow: [11, 12, 1, 2, 3],
+        seas: ["Gulf of Finland"],
+        odds: [[4, 3, 3], [4, 3, 3], [4, 4, 2], [3, 5, 2], [6, 4, 0], [7, 3, 0], [7, 3, 0], [7, 3, 0], [5, 4, 1], [3, 5, 2], [2, 5, 3], [3, 4, 3]]
+      },
+      {
+        key: "srus",
+        name: "Southern Russia",
+        the: false,
+        plate: [1250, 860],
+        snow: [12, 1, 2],
+        seas: ["Black Sea"],
+        odds: [[4, 3, 3], [4, 4, 2], [4, 4, 2], [5, 4, 1], [7, 3, 0], [8, 2, 0], [8, 2, 0], [8, 2, 0], [7, 3, 0], [5, 4, 1], [3, 4, 3], [3, 4, 3]]
+      },
+      {
+        key: "balkans",
+        name: "Danube and Balkans",
+        the: true,
+        plate: [840, 1060],
+        snow: [12, 1, 2],
+        seas: [],
+        odds: [[3, 5, 2], [3, 5, 2], [4, 5, 1], [5, 4, 1], [6, 4, 0], [7, 3, 0], [8, 2, 0], [8, 2, 0], [7, 3, 0], [5, 4, 1], [3, 5, 2], [3, 5, 2]]
+      },
+      {
+        key: "italy",
+        name: "Italy",
+        the: false,
+        plate: [600, 1110],
+        snow: [1, 2],
+        seas: [],
+        odds: [[3, 5, 2], [3, 5, 2], [4, 5, 1], [5, 4, 1], [7, 3, 0], [8, 2, 0], [9, 1, 0], [9, 1, 0], [7, 3, 0], [5, 4, 1], [3, 5, 2], [3, 5, 2]]
+      },
+      {
+        key: "iberia",
+        name: "Iberia",
+        the: false,
+        plate: [200, 1240],
+        snow: [],
+        seas: ["Iberian Coast"],
+        odds: [[4, 5, 1], [4, 5, 1], [5, 4, 1], [6, 4, 0], [7, 3, 0], [8, 2, 0], [9, 1, 0], [9, 1, 0], [8, 2, 0], [6, 4, 0], [4, 5, 1], [4, 5, 1]]
+      },
+      {
+        key: "nafrica",
+        name: "North Africa",
+        the: false,
+        plate: [600, 1630],
+        snow: [],
+        seas: [],
+        odds: [[6, 3, 1], [6, 3, 1], [6, 3, 1], [6, 3, 1], [7, 2, 1], [9, 1, 0], [9, 1, 0], [9, 1, 0], [9, 1, 0], [8, 2, 0], [7, 3, 0], [6, 3, 1]]
+      },
+      {
+        key: "mideast",
+        name: "Middle East",
+        the: true,
+        plate: [1250, 1420],
+        snow: [12, 1, 2],
+        seas: [],
+        odds: [[5, 4, 1], [5, 4, 1], [6, 3, 1], [7, 3, 0], [8, 2, 0], [9, 1, 0], [9, 1, 0], [9, 1, 0], [9, 1, 0], [8, 2, 0], [6, 3, 1], [5, 4, 1]]
+      },
+      {
+        key: "atlantic",
+        name: "North Atlantic",
+        the: true,
+        plate: [-300, 700],
+        snow: [],
+        seas: ["North Atlantic", "Western Approaches", "Bay of Biscay", "Iceland Gap", "Denmark Strait", "Mid-Atlantic Gap", "Labrador Sea", "Grand Banks", "Azores Waters", "Canary Basin"],
+        odds: [[1, 5, 4], [1, 5, 4], [2, 5, 3], [3, 5, 2], [4, 5, 1], [4, 5, 1], [5, 4, 1], [5, 4, 1], [4, 5, 1], [2, 5, 3], [1, 5, 4], [1, 5, 4]]
+      },
+      {
+        key: "arctic",
+        name: "Arctic",
+        the: true,
+        plate: [800, 40],
+        snow: [10, 11, 12, 1, 2, 3, 4],
+        seas: ["Norwegian Sea", "Barents Sea"],
+        odds: [[1, 4, 5], [1, 5, 4], [2, 5, 3], [3, 5, 2], [4, 5, 1], [4, 5, 1], [4, 5, 1], [3, 5, 2], [2, 5, 3], [1, 5, 4], [1, 4, 5], [1, 4, 5]]
+      },
+      {
+        key: "med",
+        name: "Mediterranean",
+        the: true,
+        plate: [700, 1440],
+        snow: [],
+        seas: ["Western Mediterranean", "Tyrrhenian Sea", "Adriatic Sea", "Ionian Sea", "Aegean Sea", "Eastern Mediterranean", "Central Mediterranean", "Libyan Sea"],
+        odds: [[4, 4, 2], [4, 4, 2], [5, 4, 1], [6, 4, 0], [7, 3, 0], [8, 2, 0], [9, 1, 0], [9, 1, 0], [8, 2, 0], [6, 3, 1], [4, 4, 2], [4, 4, 2]]
+      },
+      {
+        key: "namerica",
+        name: "North America",
+        the: false,
+        plate: [-2200, 1500],
+        snow: [12, 1, 2, 3],
+        seas: ["Hudson Bay", "Gulf of St Lawrence", "Gulf of Maine", "Eastern Seaboard", "Carolina Coast", "Scotian Shelf", "California Coast", "North-East Pacific"],
+        odds: [[3, 5, 2], [3, 5, 2], [4, 5, 1], [5, 4, 1], [6, 4, 0], [7, 3, 0], [7, 3, 0], [7, 3, 0], [7, 3, 0], [6, 4, 0], [4, 5, 1], [3, 5, 2]]
+      },
+      {
+        key: "caribbean",
+        name: "Caribbean",
+        the: true,
+        plate: [-1700, 2200],
+        snow: [],
+        seas: ["Sargasso Sea", "Straits of Florida", "Gulf of Mexico", "Caribbean Sea", "Leeward Passage", "Gulf of Tehuantepec", "Gulf of Panama", "Guiana Coast"],
+        odds: [[7, 3, 0], [7, 3, 0], [8, 2, 0], [8, 2, 0], [7, 3, 0], [6, 4, 0], [6, 3, 1], [5, 4, 1], [5, 4, 1], [6, 3, 1], [7, 3, 0], [7, 3, 0]]
+      },
+      {
+        key: "samerica",
+        name: "South America",
+        the: false,
+        plate: [-1300, 3700],
+        snow: [],
+        seas: ["Gulf of Guayaquil", "Peruvian Coast", "Atacama Coast", "Chilean Sea", "Patagonian Channels", "Eastern Pacific", "South-East Pacific", "Amazon Mouth", "Bahia Coast", "Santos Bight", "River Plate", "Argentine Sea", "Falkland Waters"],
+        odds: [[6, 4, 0], [6, 4, 0], [6, 4, 0], [6, 4, 0], [6, 4, 0], [5, 4, 1], [5, 4, 1], [5, 4, 1], [6, 4, 0], [6, 4, 0], [6, 4, 0], [6, 4, 0]]
+      },
+      {
+        key: "satlantic",
+        name: "South Atlantic",
+        the: true,
+        plate: [-300, 3200],
+        snow: [],
+        seas: ["Tropical Atlantic", "Atlantic Narrows", "South Atlantic", "Sierra Leone Basin", "Gulf of Guinea", "Angola Basin", "Cape Basin"],
+        odds: [[5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1]]
+      },
+      {
+        key: "npacific",
+        name: "North Pacific",
+        the: true,
+        far: true,
+        plate: [4649, 436],
+        snow: [10, 11, 12, 1, 2, 3, 4],
+        seas: [],
+        odds: [[2, 4, 4], [2, 4, 4], [3, 4, 3], [3, 4, 3], [3, 4, 3], [2, 4, 4], [2, 4, 4], [2, 4, 4], [3, 4, 3], [3, 4, 3], [2, 4, 4], [2, 4, 4]]
+      },
+      {
+        key: "siberia",
+        name: "Siberia",
+        the: false,
+        far: true,
+        plate: [2810, 606],
+        snow: [10, 11, 12, 1, 2, 3, 4],
+        seas: [],
+        odds: [[5, 3, 2], [5, 3, 2], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [4, 5, 1], [4, 5, 1], [5, 4, 1], [4, 4, 2], [4, 3, 3], [5, 3, 2]]
+      },
+      {
+        key: "manchuria",
+        name: "Manchuria and Mongolia",
+        the: false,
+        far: true,
+        plate: [3353, 1071],
+        snow: [11, 12, 1, 2, 3],
+        seas: [],
+        odds: [[6, 3, 1], [6, 3, 1], [6, 3, 1], [6, 3, 1], [6, 3, 1], [5, 4, 1], [3, 5, 2], [3, 5, 2], [6, 3, 1], [7, 3, 0], [6, 3, 1], [6, 3, 1]]
+      },
+      {
+        key: "njapan",
+        name: "Northern Japan",
+        the: false,
+        far: true,
+        plate: [3948, 1160],
+        snow: [12, 1, 2, 3],
+        seas: [],
+        odds: [[2, 5, 3], [2, 5, 3], [3, 5, 2], [4, 5, 1], [5, 4, 1], [3, 5, 2], [3, 5, 2], [4, 4, 2], [4, 4, 2], [5, 4, 1], [3, 5, 2], [2, 5, 3]]
+      },
+      {
+        key: "sjapan",
+        name: "Southern Japan",
+        the: false,
+        far: true,
+        plate: [3759, 1519],
+        snow: [],
+        seas: [],
+        odds: [[6, 3, 1], [5, 4, 1], [4, 5, 1], [4, 5, 1], [4, 5, 1], [2, 5, 3], [3, 5, 2], [4, 4, 2], [3, 4, 3], [5, 4, 1], [6, 3, 1], [6, 3, 1]]
+      },
+      {
+        key: "nchina",
+        name: "North China and Korea",
+        the: false,
+        far: true,
+        plate: [3220, 1394],
+        snow: [12, 1, 2],
+        seas: [],
+        odds: [[7, 3, 0], [6, 3, 1], [6, 3, 1], [6, 3, 1], [6, 3, 1], [5, 4, 1], [3, 5, 2], [3, 5, 2], [6, 3, 1], [7, 3, 0], [6, 3, 1], [7, 3, 0]]
+      },
+      {
+        key: "schina",
+        name: "South China",
+        the: false,
+        far: true,
+        plate: [3139, 1757],
+        snow: [],
+        seas: [],
+        odds: [[3, 4, 3], [3, 4, 3], [3, 5, 2], [3, 5, 2], [3, 5, 2], [2, 5, 3], [3, 4, 3], [4, 4, 2], [5, 4, 1], [6, 3, 1], [5, 4, 1], [3, 4, 3]]
+      },
+      {
+        key: "tibet",
+        name: "Tibet and the Himalaya",
+        the: false,
+        far: true,
+        plate: [2506, 1556],
+        snow: [11, 12, 1, 2, 3],
+        seas: [],
+        odds: [[7, 2, 1], [6, 3, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [4, 4, 2], [3, 5, 2], [3, 5, 2], [4, 5, 1], [7, 3, 0], [7, 3, 0], [7, 2, 1]]
+      },
+      {
+        key: "casia",
+        name: "Central Asia",
+        the: false,
+        far: true,
+        plate: [2012, 1261],
+        snow: [12, 1, 2],
+        seas: [],
+        odds: [[5, 4, 1], [5, 4, 1], [5, 4, 1], [6, 3, 1], [7, 3, 0], [8, 2, 0], [9, 1, 0], [9, 1, 0], [8, 2, 0], [7, 3, 0], [5, 4, 1], [5, 4, 1]]
+      },
+      {
+        key: "india",
+        name: "India and Burma",
+        the: false,
+        far: true,
+        plate: [2372, 1934],
+        snow: [],
+        seas: [],
+        odds: [[8, 2, 0], [8, 2, 0], [8, 2, 0], [7, 3, 0], [5, 4, 1], [3, 4, 3], [2, 4, 4], [2, 4, 4], [3, 4, 3], [6, 3, 1], [8, 2, 0], [8, 2, 0]]
+      },
+      {
+        key: "seasia",
+        name: "South-east Asia",
+        the: false,
+        far: true,
+        plate: [3117, 2609],
+        snow: [],
+        seas: [],
+        odds: [[5, 4, 1], [6, 3, 1], [6, 3, 1], [5, 4, 1], [4, 4, 2], [3, 4, 3], [3, 4, 3], [3, 4, 3], [3, 4, 3], [4, 4, 2], [4, 4, 2], [4, 4, 2]]
+      },
+      {
+        key: "pacific",
+        name: "Pacific islands",
+        the: true,
+        far: true,
+        plate: [4357, 2792],
+        snow: [],
+        seas: [],
+        odds: [[4, 5, 1], [4, 5, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [4, 5, 1], [4, 4, 2], [4, 4, 2], [4, 4, 2], [5, 4, 1], [4, 5, 1]]
+      },
+      {
+        key: "australasia",
+        name: "Australasia",
+        the: false,
+        far: true,
+        plate: [3929, 4024],
+        snow: [],
+        seas: [],
+        odds: [[5, 4, 1], [5, 4, 1], [5, 4, 1], [6, 3, 1], [6, 3, 1], [5, 4, 1], [5, 4, 1], [6, 3, 1], [6, 3, 1], [6, 3, 1], [6, 3, 1], [5, 4, 1]]
+      },
+      {
+        key: "arabia",
+        name: "Arabia and the Gulf",
+        the: false,
+        far: true,
+        plate: [1537, 1817],
+        snow: [],
+        seas: [],
+        odds: [[8, 2, 0], [8, 2, 0], [9, 1, 0], [9, 1, 0], [9, 1, 0], [8, 2, 0], [8, 2, 0], [8, 2, 0], [9, 1, 0], [9, 1, 0], [9, 1, 0], [8, 2, 0]]
+      },
+      {
+        key: "wafrica",
+        name: "West Africa",
+        the: false,
+        far: true,
+        plate: [279, 2433],
+        snow: [],
+        seas: [],
+        odds: [[7, 3, 0], [7, 3, 0], [7, 3, 0], [6, 3, 1], [5, 4, 1], [4, 4, 2], [3, 4, 3], [3, 4, 3], [4, 4, 2], [5, 4, 1], [7, 3, 0], [7, 3, 0]]
+      },
+      {
+        key: "cafrica",
+        name: "Central Africa",
+        the: false,
+        far: true,
+        plate: [795, 2891],
+        snow: [],
+        seas: [],
+        odds: [[5, 4, 1], [5, 4, 1], [4, 4, 2], [4, 4, 2], [4, 4, 2], [5, 4, 1], [5, 4, 1], [5, 4, 1], [4, 4, 2], [4, 4, 2], [4, 4, 2], [5, 4, 1]]
+      },
+      {
+        key: "eafrica",
+        name: "East Africa",
+        the: false,
+        far: true,
+        plate: [1244, 2658],
+        snow: [],
+        seas: [],
+        odds: [[7, 3, 0], [7, 3, 0], [6, 3, 1], [4, 4, 2], [4, 4, 2], [5, 4, 1], [5, 4, 1], [5, 4, 1], [6, 3, 1], [6, 3, 1], [5, 4, 1], [6, 3, 1]]
+      },
+      {
+        key: "safrica",
+        name: "Southern Africa",
+        the: false,
+        far: true,
+        plate: [1071, 3739],
+        snow: [],
+        seas: [],
+        odds: [[6, 3, 1], [6, 3, 1], [6, 3, 1], [7, 3, 0], [7, 3, 0], [6, 3, 1], [6, 3, 1], [7, 3, 0], [7, 3, 0], [6, 3, 1], [6, 3, 1], [6, 3, 1]]
+      }
+    ],
+    lands: [
+      { zone: "mideast", world: false, nats: ["TUR", "IRQ", "IRN"] },
+      { zone: "mideast", world: false, nats: ["FRA"], x: [1150, null] },
+      { zone: "mideast", world: false, nats: ["UK"], x: [1130, null], y: [null, 1620] },
+      { zone: "nafrica", world: false, nats: ["FRA"], y: [1380, null] },
+      { zone: "nafrica", world: false, nats: ["ITA"], y: [1540, null] },
+      { zone: "nafrica", world: false, nats: ["UK"], y: [1580, null] },
+      { zone: "nafrica", world: false, nats: ["ESP"], y: [1440, null] },
+      { zone: "balkans", world: false, nats: ["HUN", "SVK", "ROM", "YUG", "BUL", "GRE"] },
+      { zone: "balkans", world: false, nats: ["ITA"], x: [780, null] },
+      { zone: "italy", world: false, nats: ["ITA"] },
+      { zone: "italy", world: false, nats: ["FRA"], y: [1150, null] },
+      { zone: "italy", world: false, nats: ["UK"], x: [600, null] },
+      { zone: "iberia", world: false, nats: ["ESP", "POR"] },
+      { zone: "iberia", world: false, nats: ["UK"], y: [1300, null] },
+      { zone: "nwe", world: false, nats: ["UK", "IRL", "NED", "BEL", "LUX", "DEN", "FRA"] },
+      { zone: "central", world: false, nats: ["GER", "POL", "SUI", "LIT", "LAT", "EST"] },
+      { zone: "scand", world: false, nats: ["NOR", "SWE", "FIN"] },
+      { zone: "nrus", world: false, nats: ["SOV"], y: [null, 759] },
+      { zone: "srus", world: false, nats: ["SOV"] },
+      { zone: "atlantic", world: true, nats: ["DEN", "POR", "ESP"] },
+      { zone: "namerica", world: true, nats: ["USA", "CAN"] },
+      { zone: "namerica", world: true, nats: ["UK"], y: [null, 1100] },
+      { zone: "samerica", world: true, nats: ["UK"], y: [4e3, null] },
+      { zone: "samerica", world: true, nats: ["BRA", "ARG", "PER", "CHL", "BOL", "ECU", "URU", "PAR"] },
+      { zone: "caribbean", world: true, nats: ["MEX", "CUB", "GUA", "NIC", "HON", "COS", "PAN", "HAI", "DOM", "ELS", "VEN", "COL", "UK", "NED", "FRA"] },
+      { zone: "npacific", far: true, lat: [50, null], lon: [150, null] },
+      { zone: "npacific", far: true, lat: [50, null], lon: [null, -100] },
+      { zone: "nrus", far: true, lat: [50, null], lon: [null, 65] },
+      { zone: "srus", far: true, lat: [45, null], lon: [null, 65] },
+      { zone: "siberia", far: true, lat: [50, null], lon: [65, 150] },
+      { zone: "njapan", far: true, lat: [41, 50], lon: [141, 160] },
+      { zone: "njapan", far: true, lat: [38, 41], lon: [138, 146] },
+      { zone: "manchuria", far: true, lat: [40, 50], lon: [87, 141] },
+      { zone: "casia", far: true, lat: [35, 50], lon: [45, 87] },
+      { zone: "casia", far: true, lat: [33.5, 45], lon: [60, 71.5] },
+      { zone: "tibet", far: true, lat: [29, 37], lon: [78.5, 100] },
+      { zone: "tibet", far: true, lat: [33, 37], lon: [74, 78.5] },
+      { zone: "casia", far: true, lat: [35, 45], lon: [87, 100] },
+      { zone: "sjapan", far: true, lat: [24, 38], lon: [129.5, 150] },
+      { zone: "sjapan", far: true, lat: [24, 30], lon: [122.5, 150] },
+      { zone: "nchina", far: true, lat: [33, 40], lon: [100, 131] },
+      { zone: "seasia", far: true, lat: [-11, 6], lon: [94, 128] },
+      { zone: "india", far: true, lat: [16, 34.5], lon: [60, 100] },
+      { zone: "india", far: true, lat: [-5, 16], lon: [60, 98] },
+      { zone: "seasia", far: true, lat: [-11, 21.5], lon: [98, 128] },
+      { zone: "schina", far: true, lat: [18, 33], lon: [97, 123] },
+      { zone: "pacific", far: true, lat: [-12, 30], lon: [128, null] },
+      { zone: "pacific", far: true, lat: [-12, 30], lon: [null, -100] },
+      { zone: "pacific", far: true, lat: [-30, -12], lon: [160, null] },
+      { zone: "pacific", far: true, lat: [-30, -12], lon: [null, -100] },
+      { zone: "australasia", far: true, lat: [null, -11.5], lon: [110, null] },
+      { zone: "arabia", far: true, lat: [24, 35], lon: [36, 63] },
+      { zone: "arabia", far: true, lat: [19, 24], lon: [38.5, 63] },
+      { zone: "arabia", far: true, lat: [16, 19], lon: [40, 63] },
+      { zone: "arabia", far: true, lat: [12, 16], lon: [42.8, 63] },
+      { zone: "nafrica", far: true, lat: [19, 40], lon: [-25, 40] },
+      { zone: "safrica", far: true, lat: [null, -12], lon: [5, 62] },
+      { zone: "wafrica", far: true, lat: [4, 19], lon: [-30, 16] },
+      { zone: "cafrica", far: true, lat: [-12, 4], lon: [5, 30] },
+      { zone: "cafrica", far: true, lat: [4, 19], lon: [16, 24] },
+      { zone: "eafrica", far: true, lat: [-12, 19], lon: [24, 62] }
+    ],
+    book: [
+      { turn: 64, zone: "nwe", sky: "closed", why: "December 1944: fog and low cloud over the Ardennes" },
+      { turn: 39, zone: "srus", sky: "closed", why: "November 1942: freezing fog as the Soviet pincers close at Stalingrad" },
+      { turn: 28, zone: "nrus", sky: "closed", why: "December 1941: the deep cold before Moscow" },
+      { turn: 1, zone: "central", sky: "clear", why: "September 1939: a dry, fine month over Poland" },
+      { turn: 12, zone: "nwe", sky: "clear", why: "August 1940: the long fine summer over southern England" },
+      { turn: 54, zone: "central", sky: "clear", why: "February 1944: the break in the weather for the great raids on the aircraft works" },
+      { turn: 58, zone: "nwe", sky: "cloud", why: "June 1944: the storms over the Channel" },
+      { turn: 61, zone: "nwe", sky: "cloud", why: "September 1944: low cloud over the bridges in Holland" }
+    ],
+    words: {
+      clear: "clear sky",
+      cloud: "cloud",
+      closed: "closed sky",
+      means: { clear: "everything flies", cloud: "flying is harder", closed: "nothing flies" },
+      tip: "A closed sky grounds every aircraft there, the enemy's too. THE SKY on the month card shows this month's sky and next month's chances."
+    }
+  };
+
+  // ../../data/battle/air-cloud.json
+  var air_cloud_default = {
+    _about: "The chance that a raid day had a cloud deck (5/8 or more, broken to overcast, hiding most of the ground) under the bombers, by place and month (January first), with the deck's base and tops in metres above the sea (by place; three zones change them by season under `seasons`, months counted from 0 = January). Raid days were chosen days, so the numbers sit below plain climatology where commanders could wait for weather. Take the first box that holds the target; no boxes overlap. Anywhere else uses the fallback. Read by src/battle/air/sky.ts; shown, never counted.",
+    _review: "Researched 19 Nov 2026 (wartime operational records first, climatology where none exist; values rounded to 0.05). Reviewed by the historian 19 Nov 08:08Z (/mnt/project-files/historian/air-cloud-review.md): Eastern Front and Volga-Urals rows raised, Greece's winter raised, the year rule moved to October 1943, Oslo to Fennoscandia, seasonal heights for three zones. Sources and pinned raid days: /mnt/project-files/air-battles/cloud/air-cloud-table.md.",
+    fallback: {
+      months: [0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35],
+      base_m: [400, 1500],
+      tops_m: [1500, 3500]
+    },
+    adjust: [
+      {
+        zone: "Northwest and central Europe",
+        before: 1943.75,
+        add: -0.1,
+        _why: "Before routine radar bombing day raids over north-west Europe waited for clear weather more often than the late-war figures the table rests on. The change came in autumn 1943: Emden, 27 Sep 1943, the first H2S pathfinder-led mission; Wilhelmshaven, 3 Nov 1943, the first H2X mission; most Eighth Air Force missions bombed blind that winter (the historian, 19 Nov 08:08Z). `before` is a date as the year plus the month over 12 (1943.75 = 1 October 1943, turn 50)."
+      }
+    ],
+    zones: [
+      {
+        zone: "Arctic coast, North Cape, Kola, Barents and Norwegian Seas, Svalbard, Jan Mayen, north Iceland coast",
+        box: { latS: 66, latN: 81, lonW: -25, lonE: 45 },
+        months: [0.6, 0.55, 0.5, 0.55, 0.6, 0.55, 0.55, 0.6, 0.65, 0.65, 0.65, 0.6],
+        base_m: [150, 800],
+        tops_m: [600, 2e3],
+        confidence: "low"
+      },
+      {
+        zone: "Norwegian Atlantic coast, northern British isles (Orkney, Shetland, Caithness), Faroes and Iceland (box 1 of 2: south of 61N, west of 9E)",
+        box: { latS: 58, latN: 61, lonW: -25, lonE: 9 },
+        months: [0.7, 0.7, 0.65, 0.6, 0.55, 0.5, 0.5, 0.55, 0.6, 0.65, 0.7, 0.7],
+        base_m: [300, 1e3],
+        tops_m: [1500, 3e3],
+        confidence: "low"
+      },
+      {
+        zone: "Norwegian Atlantic coast (box 2 of 2: 61-66N)",
+        box: { latS: 61, latN: 66, lonW: -25, lonE: 14 },
+        months: [0.7, 0.7, 0.65, 0.6, 0.55, 0.5, 0.5, 0.55, 0.6, 0.65, 0.7, 0.7],
+        base_m: [300, 1e3],
+        tops_m: [1500, 3e3],
+        confidence: "low"
+      },
+      {
+        zone: "Fennoscandian interior (box 2 of 2: Oslo, the Oslofjord and Varmland, east of the mountains)",
+        box: { latS: 58, latN: 61, lonW: 9, lonE: 14 },
+        months: [0.7, 0.6, 0.45, 0.45, 0.35, 0.3, 0.3, 0.3, 0.4, 0.55, 0.7, 0.75],
+        base_m: [300, 1200],
+        tops_m: [800, 2500],
+        confidence: "low"
+      },
+      {
+        zone: "Fennoscandian interior, Baltic, Gulf of Finland, Leningrad, Karelia, White Sea (Sweden, Finland, Estonia, Arkhangelsk)",
+        box: { latS: 58, latN: 66, lonW: 14, lonE: 45 },
+        months: [0.7, 0.6, 0.45, 0.45, 0.35, 0.3, 0.3, 0.3, 0.4, 0.55, 0.7, 0.75],
+        base_m: [300, 1200],
+        tops_m: [800, 2500],
+        confidence: "low"
+      },
+      {
+        zone: "Northwest and central Europe (Britain, Ireland, France north of 44N, Low Countries, Germany, Denmark, Poland west of 19E, Czech lands, Austria north of 48N) (box 1 of 2: north of 48N)",
+        box: { latS: 48, latN: 58, lonW: -11, lonE: 19 },
+        months: [0.7, 0.65, 0.6, 0.55, 0.5, 0.45, 0.4, 0.45, 0.5, 0.6, 0.7, 0.75],
+        base_m: [300, 1500],
+        tops_m: [1e3, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Northwest and central Europe (box 2 of 2: France 44-48N)",
+        box: { latS: 44, latN: 48, lonW: -11, lonE: 7 },
+        months: [0.7, 0.65, 0.6, 0.55, 0.5, 0.45, 0.4, 0.45, 0.5, 0.6, 0.7, 0.75],
+        base_m: [300, 1500],
+        tops_m: [1e3, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Northern Alps and Alpine foreland (Swiss plateau, Lake Constance, Tyrol, Salzburg, Carinthia, Upper Styria)",
+        box: { latS: 46.5, latN: 48, lonW: 7, lonE: 15 },
+        months: [0.75, 0.7, 0.65, 0.55, 0.5, 0.45, 0.4, 0.45, 0.5, 0.6, 0.75, 0.8],
+        base_m: [500, 1500],
+        tops_m: [1500, 3500],
+        confidence: "low"
+      },
+      {
+        zone: "Po valley, Danube basin and northern Balkans (Turin, Milan, Venice, Trieste, Graz, Wiener Neustadt, Budapest, Zagreb, Belgrade, Sarajevo, Bucharest, Ploesti, Sofia) (box 1 of 3: Po valley)",
+        box: { latS: 44, latN: 46.5, lonW: 7, lonE: 15 },
+        months: [0.5, 0.45, 0.45, 0.25, 0.2, 0.15, 0.1, 0.1, 0.15, 0.4, 0.55, 0.55],
+        base_m: [200, 1200],
+        tops_m: [1e3, 3700],
+        confidence: "medium"
+      },
+      {
+        zone: "Po valley, Danube basin and northern Balkans (box 2 of 3: Danube basin)",
+        box: { latS: 43.7, latN: 48, lonW: 15, lonE: 29.5 },
+        months: [0.5, 0.45, 0.45, 0.25, 0.2, 0.15, 0.1, 0.1, 0.15, 0.4, 0.55, 0.55],
+        base_m: [200, 1200],
+        tops_m: [1e3, 3700],
+        confidence: "medium"
+      },
+      {
+        zone: "Po valley, Danube basin and northern Balkans (box 3 of 3: Serbia, Bulgaria)",
+        box: { latS: 42, latN: 43.7, lonW: 19, lonE: 29.5 },
+        months: [0.5, 0.45, 0.45, 0.25, 0.2, 0.15, 0.1, 0.1, 0.15, 0.4, 0.55, 0.55],
+        base_m: [200, 1200],
+        tops_m: [1e3, 3700],
+        confidence: "medium"
+      },
+      {
+        zone: "Italy south of 44N, Sicily, Sardinia, Corsica, Malta and the Dalmatian coast south of 43.7N (box 1 of 3: central and north)",
+        box: { latS: 37.5, latN: 44, lonW: 7.5, lonE: 15 },
+        months: [0.35, 0.3, 0.25, 0.2, 0.15, 0.05, 0.05, 0.05, 0.1, 0.15, 0.3, 0.35],
+        base_m: [500, 1500],
+        tops_m: [2e3, 4500],
+        confidence: "medium"
+      },
+      {
+        zone: "Italy south of 44N, Sicily, Sardinia, Corsica, Malta and the Dalmatian coast south of 43.7N (box 2 of 3: south and Dalmatia)",
+        box: { latS: 35.5, latN: 43.7, lonW: 15, lonE: 19 },
+        months: [0.35, 0.3, 0.25, 0.2, 0.15, 0.05, 0.05, 0.05, 0.1, 0.15, 0.3, 0.35],
+        base_m: [500, 1500],
+        tops_m: [2e3, 4500],
+        confidence: "medium"
+      },
+      {
+        zone: "Italy south of 44N, Sicily, Sardinia, Corsica, Malta and the Dalmatian coast south of 43.7N (box 3 of 3: Sicily south, Malta)",
+        box: { latS: 35.5, latN: 37.5, lonW: 11.5, lonE: 15 },
+        months: [0.35, 0.3, 0.25, 0.2, 0.15, 0.05, 0.05, 0.05, 0.1, 0.15, 0.3, 0.35],
+        base_m: [500, 1500],
+        tops_m: [2e3, 4500],
+        confidence: "medium"
+      },
+      {
+        zone: "Atlantic Iberia and the Basque coast (Galicia, Asturias, Cantabria, Leon, Burgos, Navarre, Bayonne)",
+        box: { latS: 42, latN: 44, lonW: -10, lonE: -1 },
+        months: [0.4, 0.35, 0.3, 0.3, 0.25, 0.2, 0.2, 0.2, 0.2, 0.3, 0.35, 0.4],
+        base_m: [200, 600],
+        tops_m: [1e3, 2500],
+        confidence: "low"
+      },
+      {
+        zone: "Iberia (Meseta, Mediterranean coast, Andalusia, Portugal, Gibraltar, Balearics) and southern France south of 44N (Toulouse, Marseille, Toulon, Nice) (box 1 of 2: west)",
+        box: { latS: 36, latN: 42, lonW: -10, lonE: -1 },
+        months: [0.25, 0.25, 0.2, 0.15, 0.1, 0.05, 0.05, 0.05, 0.05, 0.15, 0.25, 0.3],
+        base_m: [600, 1500],
+        tops_m: [2e3, 4500],
+        confidence: "low"
+      },
+      {
+        zone: "Iberia (box 2 of 2: east and south France)",
+        box: { latS: 37.5, latN: 44, lonW: -1, lonE: 7.5 },
+        months: [0.25, 0.25, 0.2, 0.15, 0.1, 0.05, 0.05, 0.05, 0.05, 0.15, 0.25, 0.3],
+        base_m: [600, 1500],
+        tops_m: [2e3, 4500],
+        confidence: "low"
+      },
+      {
+        zone: "Atlantic Morocco and far-western Algeria (Tangier, Rabat, Casablanca, Fez, Oujda, Tlemcen)",
+        box: { latS: 33, latN: 36, lonW: -9.5, lonE: -1 },
+        months: [0.35, 0.3, 0.25, 0.2, 0.1, 0.05, 0.05, 0.05, 0.05, 0.15, 0.25, 0.35],
+        base_m: [500, 1500],
+        tops_m: [2500, 6e3],
+        confidence: "low"
+      },
+      {
+        zone: "Maghreb Tell coast and Tunisia (Oran, Algiers, Bone, Bizerte, Tunis, Cape Bon, Sfax, Gabes)",
+        box: { latS: 33, latN: 37.5, lonW: -1, lonE: 11.5 },
+        months: [0.35, 0.3, 0.25, 0.2, 0.1, 0.05, 0.05, 0.05, 0.05, 0.15, 0.25, 0.35],
+        base_m: [500, 1500],
+        tops_m: [2500, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Libya-Egypt littoral (Tripolitania, Cyrenaica, Western Desert, Nile Delta, Cairo)",
+        box: { latS: 29, latN: 33.5, lonW: 11.5, lonE: 32 },
+        months: [0.15, 0.15, 0.1, 0.1, 0.05, 0.05, 0, 0, 0.05, 0.05, 0.1, 0.15],
+        base_m: [600, 2e3],
+        tops_m: [2e3, 4500],
+        confidence: "medium"
+      },
+      {
+        zone: "Levant, Suez Canal, Sinai, Mesopotamia, Cyprus and the Iranian plateau south of 36N (winter-rain belt)",
+        box: { latS: 29, latN: 36, lonW: 32, lonE: 63 },
+        months: [0.2, 0.2, 0.2, 0.15, 0.05, 0, 0, 0, 0, 0.05, 0.1, 0.2],
+        base_m: [1e3, 3e3],
+        tops_m: [3e3, 6e3],
+        confidence: "low"
+      },
+      {
+        zone: "Caucasus and Transcaucasia (Grozny, Mozdok, Sochi, Batumi, Tbilisi, Yerevan, Baku, Trabzon, Kars)",
+        box: { latS: 40, latN: 44, lonW: 37, lonE: 50 },
+        months: [0.4, 0.4, 0.35, 0.25, 0.2, 0.15, 0.1, 0.1, 0.15, 0.2, 0.35, 0.4],
+        base_m: [400, 1500],
+        tops_m: [2e3, 4500],
+        confidence: "low"
+      },
+      {
+        zone: "Anatolian plateau, Turkish Black Sea coast west of 37E, upper Mesopotamia (Aleppo, Mosul), and by estimate north-west Iran and the Caspian south shore (Tabriz, Gilan, Mazandaran, Ashgabat) (box 1 of 2: plateau, upper Mesopotamia, north Iran)",
+        box: { latS: 36, latN: 40, lonW: 30, lonE: 60 },
+        months: [0.3, 0.25, 0.2, 0.15, 0.1, 0.05, 0.05, 0.05, 0.05, 0.1, 0.15, 0.25],
+        base_m: [800, 2e3],
+        tops_m: [2e3, 4500],
+        confidence: "low"
+      },
+      {
+        zone: "Anatolian plateau, Turkish Black Sea coast west of 37E, upper Mesopotamia (box 2 of 2: Black Sea coast west of 37E)",
+        box: { latS: 40, latN: 42, lonW: 30, lonE: 37 },
+        months: [0.3, 0.25, 0.2, 0.15, 0.1, 0.05, 0.05, 0.05, 0.05, 0.1, 0.15, 0.25],
+        base_m: [800, 2e3],
+        tops_m: [2e3, 4500],
+        confidence: "low"
+      },
+      {
+        zone: "Greece, Albania, the Aegean, Crete, the Dodecanese, Istanbul and western Anatolia",
+        box: { latS: 34.5, latN: 42, lonW: 19, lonE: 30 },
+        months: [0.35, 0.35, 0.2, 0.1, 0.05, 0.05, 0.05, 0.05, 0.05, 0.1, 0.2, 0.35],
+        base_m: [600, 1500],
+        tops_m: [2500, 5e3],
+        confidence: "low"
+      },
+      {
+        zone: "Eastern Front South (Galicia, southern Poland, Ukraine, Crimea, Kuban, Don and lower Volga steppe, Saratov, Orenburg, north Caspian) (box 1 of 2: north of 48N)",
+        box: { latS: 48, latN: 52, lonW: 19, lonE: 60 },
+        months: [0.55, 0.5, 0.35, 0.2, 0.15, 0.1, 0.1, 0.1, 0.15, 0.3, 0.55, 0.6],
+        base_m: [200, 1e3],
+        tops_m: [1e3, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Eastern Front South (box 2 of 2: Black Sea and Caspian steppe)",
+        box: { latS: 44, latN: 48, lonW: 29.5, lonE: 60 },
+        months: [0.55, 0.5, 0.35, 0.2, 0.15, 0.1, 0.1, 0.1, 0.15, 0.3, 0.55, 0.6],
+        base_m: [200, 1e3],
+        tops_m: [1e3, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Volga-Urals (Kazan, Kuibyshev, Syzran, Ulyanovsk, Ufa, Perm)",
+        box: { latS: 52, latN: 60, lonW: 45, lonE: 60 },
+        months: [0.5, 0.4, 0.3, 0.25, 0.2, 0.2, 0.2, 0.2, 0.25, 0.45, 0.6, 0.6],
+        base_m: [200, 1e3],
+        tops_m: [1e3, 2500],
+        confidence: "low"
+      },
+      {
+        zone: "Eastern Front North (Baltic states, Belarus, Poland north of 52N east of 19E, East Prussia, Smolensk, Moscow, Gorky)",
+        box: { latS: 52, latN: 58, lonW: 19, lonE: 45 },
+        months: [0.65, 0.55, 0.45, 0.3, 0.25, 0.25, 0.25, 0.25, 0.3, 0.5, 0.7, 0.75],
+        base_m: [200, 1e3],
+        tops_m: [1200, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Arabian Sea monsoon coast (Dhofar-Mahra khareef) and Socotra",
+        box: { latS: 12, latN: 18.5, lonW: 51.5, lonE: 57 },
+        months: [0.05, 0.05, 0.05, 0.05, 0.05, 0.2, 0.5, 0.5, 0.2, 0.05, 0.05, 0.05],
+        base_m: [100, 500],
+        tops_m: [600, 1200],
+        confidence: "low"
+      },
+      {
+        zone: "Sahel, Sudan belt, Eritrean and Yemeni highlands (Dakar, Khartoum, Asmara, Keren, Gondar, Sana'a)",
+        box: { latS: 12, latN: 18.5, lonW: -17.6, lonE: 45 },
+        months: [0.05, 0.05, 0.05, 0.05, 0.1, 0.1, 0.25, 0.3, 0.2, 0.05, 0.05, 0.05],
+        base_m: [1e3, 3500],
+        tops_m: [3e3, 6500],
+        confidence: "low"
+      },
+      {
+        zone: "Ethiopian highlands (Addis Ababa, Dessie, Dire Dawa, Harar, Jimma) - added by the integrator",
+        box: { latS: 5, latN: 12, lonW: 34, lonE: 43 },
+        months: [0.15, 0.2, 0.15, 0.2, 0.2, 0.35, 0.5, 0.45, 0.4, 0.15, 0.1, 0.1],
+        base_m: [2600, 3500],
+        tops_m: [4e3, 6500],
+        confidence: "low"
+      },
+      {
+        zone: "Sahara and Arabian interior (true desert; Persian Gulf, Aden) (box 1 of 3: western Sahara)",
+        box: { latS: 18.5, latN: 33, lonW: -17, lonE: 11.5 },
+        months: [0.05, 0.05, 0.05, 0.05, 0.05, 0, 0, 0, 0, 0, 0.05, 0.05],
+        base_m: [2500, 4500],
+        tops_m: [4e3, 6500],
+        confidence: "medium"
+      },
+      {
+        zone: "Sahara and Arabian interior (box 2 of 3: eastern Sahara and Arabia)",
+        box: { latS: 18.5, latN: 29, lonW: 11.5, lonE: 63 },
+        months: [0.05, 0.05, 0.05, 0.05, 0.05, 0, 0, 0, 0, 0, 0.05, 0.05],
+        base_m: [2500, 4500],
+        tops_m: [4e3, 6500],
+        confidence: "medium"
+      },
+      {
+        zone: "Sahara and Arabian interior (box 3 of 3: south Arabia, Aden)",
+        box: { latS: 12, latN: 18.5, lonW: 45, lonE: 51.5 },
+        months: [0.05, 0.05, 0.05, 0.05, 0.05, 0, 0, 0, 0, 0, 0.05, 0.05],
+        base_m: [2500, 4500],
+        tops_m: [4e3, 6500],
+        confidence: "medium"
+      },
+      {
+        zone: "Northern Kyushu and Shimonoseki strait (Yawata, Kokura, Fukuoka, Omura, Sasebo, Nagasaki, Omuta, Kumamoto)",
+        box: { latS: 32.6, latN: 37, lonW: 129.5, lonE: 131.2 },
+        months: [0.65, 0.65, 0.55, 0.45, 0.5, 0.65, 0.6, 0.6, 0.55, 0.45, 0.65, 0.65],
+        base_m: [500, 1500],
+        tops_m: [2500, 5e3],
+        confidence: "low"
+      },
+      {
+        zone: "Japan Pacific side and inner Japan (Kanto, Tokai, Kansai, Inland Sea, Shikoku, southern Kyushu) (box 1 of 4: southern Kyushu)",
+        box: { latS: 30, latN: 32.6, lonW: 129.5, lonE: 142.5 },
+        months: [0.5, 0.65, 0.5, 0.4, 0.4, 0.6, 0.65, 0.6, 0.6, 0.5, 0.5, 0.45],
+        base_m: [600, 1500],
+        tops_m: [3e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Japan Pacific side and inner Japan (box 2 of 4: Inland Sea, Kansai, Nagoya)",
+        box: { latS: 32.6, latN: 35.2, lonW: 131.2, lonE: 142.5 },
+        months: [0.5, 0.65, 0.5, 0.4, 0.4, 0.6, 0.65, 0.6, 0.6, 0.5, 0.5, 0.45],
+        base_m: [600, 1500],
+        tops_m: [3e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Japan Sea side of Japan and South Sakhalin (Hokuriku, San'in, Niigata, Akita, Aomori, Hakodate, Sapporo, Karafuto) (box 1 of 5: San'in and Wakasa)",
+        box: { latS: 35.2, latN: 37, lonW: 131.2, lonE: 136.4 },
+        months: [0.75, 0.7, 0.55, 0.45, 0.45, 0.55, 0.55, 0.45, 0.5, 0.5, 0.6, 0.75],
+        base_m: [300, 1e3],
+        tops_m: [1500, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Japan Sea side of Japan and South Sakhalin (box 2 of 5: Hokuriku)",
+        box: { latS: 36, latN: 37, lonW: 136.4, lonE: 137.7 },
+        months: [0.75, 0.7, 0.55, 0.45, 0.45, 0.55, 0.55, 0.45, 0.5, 0.5, 0.6, 0.75],
+        base_m: [300, 1e3],
+        tops_m: [1500, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Japan Pacific side and inner Japan (box 3 of 4: Kanto, Gifu)",
+        box: { latS: 35.2, latN: 36, lonW: 136.4, lonE: 142.5 },
+        months: [0.5, 0.65, 0.5, 0.4, 0.4, 0.6, 0.65, 0.6, 0.6, 0.5, 0.5, 0.45],
+        base_m: [600, 1500],
+        tops_m: [3e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Japan Pacific side and inner Japan (box 4 of 4: north Kanto, Nagano)",
+        box: { latS: 36, latN: 37, lonW: 137.7, lonE: 142.5 },
+        months: [0.5, 0.65, 0.5, 0.4, 0.4, 0.6, 0.65, 0.6, 0.6, 0.5, 0.5, 0.45],
+        base_m: [600, 1500],
+        tops_m: [3e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Pacific Tohoku (Sendai, Fukushima, Morioka, Kamaishi, Hachinohe, Misawa)",
+        box: { latS: 37, latN: 40.7, lonW: 140.4, lonE: 142.5 },
+        months: [0.55, 0.55, 0.5, 0.45, 0.5, 0.65, 0.7, 0.6, 0.55, 0.45, 0.45, 0.5],
+        base_m: [300, 1500],
+        tops_m: [1e3, 5e3],
+        confidence: "low"
+      },
+      {
+        zone: "Eastern Hokkaido and Kunashiri (Obihiro, Kushiro, Nemuro, Abashiri)",
+        box: { latS: 41.5, latN: 44.6, lonW: 142.5, lonE: 146 },
+        months: [0.45, 0.45, 0.45, 0.45, 0.55, 0.7, 0.7, 0.65, 0.5, 0.4, 0.4, 0.45],
+        base_m: [150, 1e3],
+        tops_m: [600, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Japan Sea side of Japan and South Sakhalin (box 3 of 5: Niigata to Akita)",
+        box: { latS: 37, latN: 40.7, lonW: 136.7, lonE: 140.4 },
+        months: [0.75, 0.7, 0.55, 0.45, 0.45, 0.55, 0.55, 0.45, 0.5, 0.5, 0.6, 0.75],
+        base_m: [300, 1e3],
+        tops_m: [1500, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Japan Sea side of Japan and South Sakhalin (box 4 of 5: Aomori, Hokkaido west, Sakhalin west)",
+        box: { latS: 40.7, latN: 50, lonW: 136.7, lonE: 142.5 },
+        months: [0.75, 0.7, 0.55, 0.45, 0.45, 0.55, 0.55, 0.45, 0.5, 0.5, 0.6, 0.75],
+        base_m: [300, 1e3],
+        tops_m: [1500, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Japan Sea side of Japan and South Sakhalin (box 5 of 5: Sakhalin east)",
+        box: { latS: 44.6, latN: 50, lonW: 142.5, lonE: 145 },
+        months: [0.75, 0.7, 0.55, 0.45, 0.45, 0.55, 0.55, 0.45, 0.5, 0.5, 0.6, 0.75],
+        base_m: [300, 1e3],
+        tops_m: [1500, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Kurils, Kamchatka and Sea of Okhotsk (Paramushiro, Shimushu, Matsuwa, Etorofu, Petropavlovsk)",
+        box: { latS: 44.6, latN: 60, lonW: 145, lonE: 165 },
+        months: [0.7, 0.7, 0.65, 0.7, 0.75, 0.8, 0.8, 0.7, 0.6, 0.65, 0.7, 0.7],
+        base_m: [150, 600],
+        tops_m: [700, 3700],
+        confidence: "low"
+      },
+      {
+        zone: "Aleutians, Bering Sea and Alaska Peninsula (Attu, Kiska, Amchitka, Adak, Dutch Harbor, Cold Bay, Kodiak) (box 1 of 2: west of 180)",
+        box: { latS: 50, latN: 62, lonW: 165, lonE: 180 },
+        months: [0.75, 0.75, 0.75, 0.7, 0.8, 0.85, 0.8, 0.85, 0.8, 0.75, 0.75, 0.75],
+        base_m: [150, 600],
+        tops_m: [600, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Aleutians, Bering Sea and Alaska Peninsula (box 2 of 2: east of 180)",
+        box: { latS: 50, latN: 62, lonW: -180, lonE: -150 },
+        months: [0.75, 0.75, 0.75, 0.7, 0.8, 0.85, 0.8, 0.85, 0.8, 0.75, 0.75, 0.75],
+        base_m: [150, 600],
+        tops_m: [600, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Korea, Manchuria, North China, Mongolia and the Amur (dry continental winter) (box 1 of 2: north of 37N)",
+        box: { latS: 37, latN: 53.6, lonW: 100, lonE: 136.7 },
+        months: [0.25, 0.25, 0.3, 0.3, 0.35, 0.4, 0.55, 0.45, 0.3, 0.25, 0.3, 0.25],
+        base_m: [800, 2e3],
+        tops_m: [2500, 5e3],
+        confidence: "low"
+      },
+      {
+        zone: "Korea, Manchuria, North China, Mongolia and the Amur (box 2 of 2: Korea south, North China)",
+        box: { latS: 34, latN: 37, lonW: 100, lonE: 129.5 },
+        months: [0.25, 0.25, 0.3, 0.3, 0.35, 0.4, 0.55, 0.45, 0.3, 0.25, 0.3, 0.25],
+        base_m: [800, 2e3],
+        tops_m: [2500, 5e3],
+        confidence: "low"
+      },
+      {
+        zone: "Lower Yangtze, east-central China, Jeju and the East China Sea (Shanghai, Nanking, Hankow, Changsha, Hangchow, Foochow)",
+        box: { latS: 26, latN: 34, lonW: 110, lonE: 127 },
+        months: [0.55, 0.55, 0.55, 0.5, 0.5, 0.55, 0.4, 0.3, 0.4, 0.4, 0.45, 0.45],
+        base_m: [500, 1500],
+        tops_m: [2500, 5e3],
+        confidence: "low"
+      },
+      {
+        zone: "Sichuan Basin and Guizhou (Chongqing, Chengdu B-29 bases, Guiyang, Zhaotong)",
+        box: { latS: 26, latN: 34, lonW: 102, lonE: 110 },
+        months: [0.85, 0.8, 0.7, 0.6, 0.55, 0.6, 0.45, 0.4, 0.55, 0.75, 0.8, 0.85],
+        base_m: [400, 1500],
+        tops_m: [1500, 3500],
+        confidence: "medium",
+        seasons: [
+          {
+            months: [4, 5, 6, 7, 8],
+            base_m: [600, 1500],
+            tops_m: [3e3, 6e3],
+            _why: "summer convective cloud; the winter fog and stratus hid Chungking (the historian, M)"
+          }
+        ]
+      },
+      {
+        zone: "North Formosa and the Pescadores north of 24N (Kiirun, Taihoku, Shinchiku)",
+        box: { latS: 24, latN: 26, lonW: 119.5, lonE: 122.5 },
+        months: [0.7, 0.75, 0.75, 0.5, 0.5, 0.45, 0.3, 0.35, 0.4, 0.65, 0.7, 0.7],
+        base_m: [400, 1200],
+        tops_m: [1500, 3e3],
+        confidence: "low"
+      },
+      {
+        zone: "South and central Formosa south of 24N (Kagi, Tainan, Takao, Okayama, Heito)",
+        box: { latS: 21.5, latN: 24, lonW: 119.5, lonE: 122.5 },
+        months: [0.3, 0.35, 0.35, 0.5, 0.5, 0.45, 0.3, 0.35, 0.4, 0.25, 0.3, 0.3],
+        base_m: [400, 1200],
+        tops_m: [1500, 3e3],
+        confidence: "low"
+      },
+      {
+        zone: "Ryukyus and Sakishima (Okinawa, Ie Shima, Kerama, Amami, Miyako, Ishigaki, Daito) - added by the integrator (box 1 of 2: Okinawa, Amami, Daito)",
+        box: { latS: 22, latN: 30, lonW: 127, lonE: 134 },
+        months: [0.6, 0.6, 0.6, 0.55, 0.55, 0.5, 0.35, 0.35, 0.4, 0.4, 0.5, 0.55],
+        base_m: [500, 1200],
+        tops_m: [1500, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Ryukyus and Sakishima (box 2 of 2: Sakishima)",
+        box: { latS: 22, latN: 26, lonW: 122.5, lonE: 127 },
+        months: [0.6, 0.6, 0.6, 0.55, 0.55, 0.5, 0.35, 0.35, 0.4, 0.4, 0.5, 0.55],
+        base_m: [500, 1200],
+        tops_m: [1500, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Bonin and Volcano Islands (Chichi Jima, Haha Jima, Iwo Jima) - added by the integrator",
+        box: { latS: 22, latN: 30, lonW: 134, lonE: 145 },
+        months: [0.5, 0.45, 0.45, 0.5, 0.55, 0.4, 0.3, 0.35, 0.35, 0.4, 0.45, 0.5],
+        base_m: [500, 1200],
+        tops_m: [1500, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Central Burma Dry Zone and upper Chindwin (Mandalay, Meiktila, Magwe, Shwebo, Kalewa)",
+        box: { latS: 19.5, latN: 24, lonW: 94, lonE: 96.5 },
+        months: [0.05, 0.05, 0.05, 0.1, 0.2, 0.35, 0.4, 0.4, 0.35, 0.25, 0.1, 0.05],
+        base_m: [900, 1500],
+        tops_m: [3e3, 5e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Assam valley, North Burma hills and the Hump (Chabua, Dinjan, Imphal, Kohima, Myitkyina, Bhamo, Tengchong)",
+        box: { latS: 24, latN: 28.5, lonW: 89.5, lonE: 99 },
+        months: [0.15, 0.2, 0.3, 0.4, 0.6, 0.8, 0.85, 0.85, 0.75, 0.45, 0.2, 0.15],
+        base_m: [300, 1200],
+        tops_m: [4e3, 9e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Yunnan plateau and the eastern Hump (Kunming, Yunnanyi, Paoshan, Mengtze, Lijiang, Simao) (box 1 of 2: west and north)",
+        box: { latS: 22, latN: 28.5, lonW: 99, lonE: 102 },
+        months: [0.15, 0.15, 0.15, 0.2, 0.35, 0.55, 0.6, 0.55, 0.55, 0.45, 0.25, 0.2],
+        base_m: [2300, 3e3],
+        tops_m: [4e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Yunnan plateau and the eastern Hump (box 2 of 2: Kunming, Mengtze)",
+        box: { latS: 23, latN: 26, lonW: 102, lonE: 104.5 },
+        months: [0.15, 0.15, 0.15, 0.2, 0.35, 0.55, 0.6, 0.55, 0.55, 0.45, 0.25, 0.2],
+        base_m: [2300, 3e3],
+        tops_m: [4e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Bay of Bengal monsoon coasts (Calcutta, Kharagpur B-29 bases, Dacca, Chittagong, Arakan, Rangoon, Tenasserim, Shan west, Andamans, Nicobars) (box 1 of 3: Bengal, Arakan, Andamans)",
+        box: { latS: 6.5, latN: 24, lonW: 86, lonE: 94 },
+        months: [0.1, 0.05, 0.1, 0.15, 0.35, 0.65, 0.7, 0.7, 0.6, 0.4, 0.15, 0.1],
+        base_m: [300, 900],
+        tops_m: [2500, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Bay of Bengal monsoon coasts (box 2 of 3: Lower Burma, Tenasserim)",
+        box: { latS: 6.5, latN: 19.5, lonW: 94, lonE: 98.8 },
+        months: [0.1, 0.05, 0.1, 0.15, 0.35, 0.65, 0.7, 0.7, 0.6, 0.4, 0.15, 0.1],
+        base_m: [300, 900],
+        tops_m: [2500, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Bay of Bengal monsoon coasts (box 3 of 3: Shan west, Lashio)",
+        box: { latS: 19.5, latN: 24, lonW: 96.5, lonE: 99 },
+        months: [0.1, 0.05, 0.1, 0.15, 0.35, 0.65, 0.7, 0.7, 0.6, 0.4, 0.15, 0.1],
+        base_m: [300, 900],
+        tops_m: [2500, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Tonkin and northern Indochina (crachin): Hanoi, Haiphong, Lang Son, Nanning, Luang Prabang",
+        box: { latS: 19.5, latN: 23, lonW: 102, lonE: 108.5 },
+        months: [0.65, 0.75, 0.75, 0.6, 0.35, 0.45, 0.4, 0.45, 0.4, 0.35, 0.35, 0.4],
+        base_m: [150, 800],
+        tops_m: [1500, 3e3],
+        confidence: "medium",
+        seasons: [
+          {
+            months: [4, 5, 6, 7, 8, 9],
+            base_m: [400, 1e3],
+            tops_m: [4e3, 8e3],
+            _why: "summer monsoon cloud is towering, not crachin (the historian, M)"
+          }
+        ]
+      },
+      {
+        zone: "South China coast, Guangxi and Hainan (Hong Kong, Canton, Swatow, Amoy, Kweilin, Liuchow) (box 1 of 2: north of 23N)",
+        box: { latS: 23, latN: 26, lonW: 104.5, lonE: 119.5 },
+        months: [0.4, 0.55, 0.6, 0.55, 0.5, 0.5, 0.35, 0.35, 0.35, 0.3, 0.3, 0.35],
+        base_m: [400, 1e3],
+        tops_m: [1500, 3e3],
+        confidence: "low"
+      },
+      {
+        zone: "South China coast, Guangxi and Hainan (box 2 of 2: coast and Hainan)",
+        box: { latS: 18, latN: 23, lonW: 108.5, lonE: 117 },
+        months: [0.4, 0.55, 0.6, 0.55, 0.5, 0.5, 0.35, 0.35, 0.35, 0.3, 0.3, 0.35],
+        base_m: [400, 1e3],
+        tops_m: [1500, 3e3],
+        confidence: "low"
+      },
+      {
+        zone: "Annam coast of central Vietnam (Hue, Tourane, Qui Nhon, Nha Trang, Cam Ranh Bay)",
+        box: { latS: 10.5, latN: 17.5, lonW: 107.5, lonE: 110 },
+        months: [0.45, 0.4, 0.35, 0.25, 0.2, 0.2, 0.2, 0.25, 0.35, 0.5, 0.55, 0.55],
+        base_m: [300, 900],
+        tops_m: [1500, 3500],
+        confidence: "low"
+      },
+      {
+        zone: "Thailand, Cambodia, Laos, the Shan States east of 99E and Cochinchina (Bangkok, Chiang Mai, Phnom Penh, Vientiane, Saigon) (box 1 of 2: south of 19.5N)",
+        box: { latS: 7.5, latN: 19.5, lonW: 98.8, lonE: 107.5 },
+        months: [0.2, 0.15, 0.1, 0.15, 0.3, 0.45, 0.45, 0.55, 0.55, 0.45, 0.2, 0.15],
+        base_m: [400, 900],
+        tops_m: [2500, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Thailand, Cambodia, Laos, the Shan States east of 99E and Cochinchina (box 2 of 2: north Thailand, Kengtung)",
+        box: { latS: 19.5, latN: 22, lonW: 99, lonE: 102 },
+        months: [0.2, 0.15, 0.1, 0.15, 0.3, 0.45, 0.45, 0.55, 0.55, 0.45, 0.2, 0.15],
+        base_m: [400, 900],
+        tops_m: [2500, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "India west coast (Konkan, Goa, Malabar: Bombay, Goa, Mangalore, Cochin)",
+        box: { latS: 8, latN: 21, lonW: 66, lonE: 77.2 },
+        months: [0.05, 0.05, 0.05, 0.05, 0.15, 0.65, 0.8, 0.75, 0.55, 0.25, 0.1, 0.05],
+        base_m: [300, 900],
+        tops_m: [3e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Ceylon and south-east India (Colombo, Trincomalee, Madras, Bangalore, Madurai)",
+        box: { latS: 5.5, latN: 14, lonW: 77.2, lonE: 86 },
+        months: [0.15, 0.1, 0.1, 0.2, 0.4, 0.4, 0.35, 0.35, 0.35, 0.45, 0.45, 0.3],
+        base_m: [500, 900],
+        tops_m: [2500, 6e3],
+        confidence: "low"
+      },
+      {
+        zone: "Indian interior and northwest (Deccan, central India, Ganges plain, Sind: Delhi, Nagpur, Hyderabad, Karachi, Patna, Vizagapatam) (box 1 of 3: north and west)",
+        box: { latS: 21, latN: 30, lonW: 66, lonE: 86 },
+        months: [0.05, 0.05, 0.05, 0.05, 0.1, 0.35, 0.55, 0.55, 0.4, 0.15, 0.05, 0.05],
+        base_m: [600, 1200],
+        tops_m: [3e3, 6e3],
+        confidence: "low"
+      },
+      {
+        zone: "Indian interior and northwest (box 2 of 3: north Bengal, Bihar north)",
+        box: { latS: 24, latN: 30, lonW: 86, lonE: 89.5 },
+        months: [0.05, 0.05, 0.05, 0.05, 0.1, 0.35, 0.55, 0.55, 0.4, 0.15, 0.05, 0.05],
+        base_m: [600, 1200],
+        tops_m: [3e3, 6e3],
+        confidence: "low"
+      },
+      {
+        zone: "Indian interior and northwest (box 3 of 3: Deccan east)",
+        box: { latS: 14, latN: 21, lonW: 77.2, lonE: 86 },
+        months: [0.05, 0.05, 0.05, 0.05, 0.1, 0.35, 0.55, 0.55, 0.4, 0.15, 0.05, 0.05],
+        base_m: [600, 1200],
+        tops_m: [3e3, 6e3],
+        confidence: "low"
+      },
+      {
+        zone: "Philippines north of 6.5N (Luzon, Clark Field, Manila, Visayas, Leyte, northern Mindanao)",
+        box: { latS: 6.5, latN: 21, lonW: 117, lonE: 127 },
+        months: [0.25, 0.2, 0.15, 0.1, 0.25, 0.4, 0.45, 0.55, 0.5, 0.45, 0.35, 0.3],
+        base_m: [450, 900],
+        tops_m: [3e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Equatorial Indies (Malaya, Singapore, Sumatra, Borneo, Celebes, Moluccas, southern Mindanao and Sulu) (box 1 of 2: equatorial belt)",
+        box: { latS: -6, latN: 6.5, lonW: 95, lonE: 130 },
+        months: [0.35, 0.3, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.4, 0.45, 0.5, 0.55],
+        base_m: [300, 900],
+        tops_m: [2500, 5e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Equatorial Indies (box 2 of 2: Kelantan, Songkhla, north Borneo)",
+        box: { latS: 6.5, latN: 7.5, lonW: 98.8, lonE: 117 },
+        months: [0.35, 0.3, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.4, 0.45, 0.5, 0.55],
+        base_m: [300, 900],
+        tops_m: [2500, 5e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Java, the Lesser Sundas and Timor (Batavia, Surabaya, Bali, Koepang, Dili)",
+        box: { latS: -11, latN: -6, lonW: 105, lonE: 130 },
+        months: [0.4, 0.4, 0.35, 0.25, 0.2, 0.2, 0.15, 0.1, 0.1, 0.15, 0.25, 0.35],
+        base_m: [450, 900],
+        tops_m: [3e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Northern Australia (Darwin, Arnhem Land, Kimberley, Cape York, Cairns, Townsville)",
+        box: { latS: -20, latN: -11, lonW: 120, lonE: 154 },
+        months: [0.55, 0.55, 0.45, 0.25, 0.15, 0.1, 0.05, 0.05, 0.05, 0.1, 0.25, 0.45],
+        base_m: [450, 900],
+        tops_m: [3e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "New Guinea, the Bismarcks and the Solomons (Port Moresby, Lae, Wewak, Hollandia, Biak, Rabaul, Guadalcanal, Bougainville)",
+        box: { latS: -11, latN: 0, lonW: 130, lonE: 163 },
+        months: [0.5, 0.5, 0.5, 0.45, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.45, 0.5],
+        base_m: [600, 900],
+        tops_m: [3e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Micronesia trade-wind belt (Marianas, Carolines, Palau, Marshalls, Gilberts, Wake, Nauru) (box 1 of 2: north of the equator)",
+        box: { latS: 0, latN: 22, lonW: 130, lonE: 180 },
+        months: [0.25, 0.25, 0.2, 0.15, 0.15, 0.2, 0.35, 0.45, 0.45, 0.35, 0.25, 0.25],
+        base_m: [500, 700],
+        tops_m: [1800, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Micronesia trade-wind belt (box 2 of 2: Nauru, Ocean Island)",
+        box: { latS: -2, latN: 0, lonW: 163, lonE: 180 },
+        months: [0.25, 0.25, 0.2, 0.15, 0.15, 0.2, 0.35, 0.45, 0.45, 0.35, 0.25, 0.25],
+        base_m: [500, 700],
+        tops_m: [1800, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "South-west Pacific islands and eastern Coral Sea (New Hebrides, New Caledonia, Santa Cruz, Fiji, Ellice) (box 1 of 2: south of 11S)",
+        box: { latS: -23, latN: -11, lonW: 154, lonE: 180 },
+        months: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.25, 0.25, 0.25, 0.25, 0.25],
+        base_m: [500, 900],
+        tops_m: [2e3, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "South-west Pacific islands and eastern Coral Sea (box 2 of 2: Santa Cruz, Ellice)",
+        box: { latS: -11, latN: -2, lonW: 163, lonE: 180 },
+        months: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.25, 0.25, 0.25, 0.25, 0.25],
+        base_m: [500, 900],
+        tops_m: [2e3, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Hawaii, Midway and Johnston (subtropical North Pacific)",
+        box: { latS: 16, latN: 30, lonW: -180, lonE: -154 },
+        months: [0.3, 0.3, 0.3, 0.25, 0.2, 0.2, 0.2, 0.2, 0.2, 0.25, 0.3, 0.3],
+        base_m: [450, 1100],
+        tops_m: [1500, 2500],
+        confidence: "medium"
+      },
+      {
+        zone: "Pacific islands east of the dateline (Samoa, Tonga, eastern Fiji, Canton, Palmyra, Christmas Island)",
+        box: { latS: -23, latN: 16, lonW: -180, lonE: -155 },
+        months: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.25, 0.25, 0.25, 0.25, 0.25],
+        base_m: [500, 900],
+        tops_m: [2e3, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Temperate and arid southern Australia (Perth, Adelaide, Melbourne, Sydney, Brisbane, Tasmania)",
+        box: { latS: -44, latN: -20, lonW: 112, lonE: 154 },
+        months: [0.2, 0.2, 0.25, 0.3, 0.4, 0.4, 0.4, 0.4, 0.35, 0.35, 0.3, 0.25],
+        base_m: [600, 1200],
+        tops_m: [1800, 3e3],
+        confidence: "low"
+      },
+      {
+        zone: "Northeastern United States, Great Lakes and eastern Canada (New York, Washington, Chicago, Montreal, Halifax, Gander)",
+        box: { latS: 38, latN: 52, lonW: -95, lonE: -52 },
+        months: [0.5, 0.5, 0.45, 0.4, 0.35, 0.3, 0.25, 0.25, 0.25, 0.3, 0.45, 0.5],
+        base_m: [400, 1200],
+        tops_m: [1500, 3500],
+        confidence: "medium"
+      },
+      {
+        zone: "Southeastern United States and Gulf coast north of 27N (Norfolk, Atlanta, Jacksonville, New Orleans, Houston)",
+        box: { latS: 27, latN: 38, lonW: -100, lonE: -75 },
+        months: [0.4, 0.4, 0.35, 0.25, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.3, 0.35],
+        base_m: [400, 1200],
+        tops_m: [1500, 3500],
+        confidence: "medium"
+      },
+      {
+        zone: "Central America and the Panama Canal",
+        box: { latS: 7, latN: 17, lonW: -92, lonE: -77 },
+        months: [0.15, 0.1, 0.1, 0.15, 0.3, 0.4, 0.4, 0.4, 0.45, 0.5, 0.45, 0.3],
+        base_m: [450, 900],
+        tops_m: [3e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Caribbean (Antilles, Bahamas, south Florida, Venezuelan and Colombian coast, Trinidad) (box 1 of 2: north of 17N)",
+        box: { latS: 17, latN: 27, lonW: -85, lonE: -59 },
+        months: [0.15, 0.15, 0.15, 0.2, 0.35, 0.3, 0.25, 0.25, 0.3, 0.3, 0.25, 0.15],
+        base_m: [500, 900],
+        tops_m: [1800, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Caribbean (box 2 of 2: south of 17N)",
+        box: { latS: 10, latN: 17, lonW: -77, lonE: -59 },
+        months: [0.15, 0.15, 0.15, 0.2, 0.35, 0.3, 0.25, 0.25, 0.3, 0.3, 0.25, 0.15],
+        base_m: [500, 900],
+        tops_m: [1800, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Pacific coast of North America (San Diego, Los Angeles, San Francisco, Oregon, Seattle, Vancouver)",
+        box: { latS: 32, latN: 42, lonW: -126, lonE: -117.05 },
+        months: [0.5, 0.45, 0.4, 0.3, 0.3, 0.3, 0.25, 0.25, 0.2, 0.3, 0.45, 0.5],
+        base_m: [400, 1200],
+        tops_m: [2e3, 4500],
+        confidence: "medium",
+        seasons: [
+          {
+            months: [4, 5, 6, 7, 8],
+            base_m: [150, 500],
+            tops_m: [400, 1200],
+            _why: "the summer marine layer (the historian, M)"
+          }
+        ]
+      },
+      {
+        zone: "Pacific coast of North America (box 3 of 3: Oregon, Puget Sound and Vancouver, west of the Cascades)",
+        box: { latS: 42, latN: 50, lonW: -126, lonE: -121 },
+        months: [0.5, 0.45, 0.4, 0.3, 0.3, 0.3, 0.25, 0.25, 0.2, 0.3, 0.45, 0.5],
+        base_m: [400, 1200],
+        tops_m: [2e3, 4500],
+        confidence: "medium",
+        seasons: [
+          {
+            months: [4, 5, 6, 7, 8],
+            base_m: [150, 500],
+            tops_m: [400, 1200],
+            _why: "the summer marine layer (the historian, M)"
+          }
+        ]
+      },
+      {
+        zone: "Pacific coast of North America (box 2 of 3: San Diego and its back country)",
+        box: { latS: 32, latN: 34.5, lonW: -117.05, lonE: -116.4 },
+        months: [0.5, 0.45, 0.4, 0.3, 0.3, 0.3, 0.25, 0.25, 0.2, 0.3, 0.45, 0.5],
+        base_m: [400, 1200],
+        tops_m: [2e3, 4500],
+        confidence: "medium",
+        seasons: [
+          {
+            months: [4, 5, 6, 7, 8],
+            base_m: [150, 500],
+            tops_m: [400, 1200],
+            _why: "the summer marine layer (the historian, M)"
+          }
+        ]
+      },
+      {
+        zone: "Pacific coast of Peru and northern Chile (stratocumulus deck) (box 1 of 4: north coast, Trujillo, Chiclayo)",
+        box: { latS: -10, latN: -4, lonW: -82, lonE: -78.3 },
+        months: [0.4, 0.35, 0.3, 0.35, 0.55, 0.8, 0.85, 0.85, 0.8, 0.7, 0.6, 0.5],
+        base_m: [300, 700],
+        tops_m: [800, 1300],
+        confidence: "medium"
+      },
+      {
+        zone: "Pacific coast of Peru and northern Chile (box 2 of 4: Lima, Callao, Pisco)",
+        box: { latS: -15, latN: -10, lonW: -82, lonE: -76 },
+        months: [0.4, 0.35, 0.3, 0.35, 0.55, 0.8, 0.85, 0.85, 0.8, 0.7, 0.6, 0.5],
+        base_m: [300, 700],
+        tops_m: [800, 1300],
+        confidence: "medium"
+      },
+      {
+        zone: "Pacific coast of Peru and northern Chile (box 3 of 4: south coast below Arequipa)",
+        box: { latS: -18, latN: -15, lonW: -82, lonE: -72.5 },
+        months: [0.4, 0.35, 0.3, 0.35, 0.55, 0.8, 0.85, 0.85, 0.8, 0.7, 0.6, 0.5],
+        base_m: [300, 700],
+        tops_m: [800, 1300],
+        confidence: "medium"
+      },
+      {
+        zone: "Pacific coast of Peru and northern Chile (box 4 of 4: Arica to Coquimbo)",
+        box: { latS: -30, latN: -18, lonW: -82, lonE: -69 },
+        months: [0.4, 0.35, 0.3, 0.35, 0.55, 0.8, 0.85, 0.85, 0.8, 0.7, 0.6, 0.5],
+        base_m: [300, 700],
+        tops_m: [800, 1300],
+        confidence: "medium"
+      },
+      {
+        zone: "Amazon basin and tropical interior of South America (box 1 of 4: north of 4S)",
+        box: { latS: -4, latN: 7, lonW: -80, lonE: -45 },
+        months: [0.5, 0.55, 0.55, 0.5, 0.4, 0.3, 0.25, 0.25, 0.35, 0.35, 0.4, 0.5],
+        base_m: [600, 1e3],
+        tops_m: [3e3, 6e3],
+        confidence: "low"
+      },
+      {
+        zone: "Amazon basin and tropical interior of South America (box 2 of 4: Brazil and Bolivia south of 4S)",
+        box: { latS: -15, latN: -4, lonW: -70, lonE: -45 },
+        months: [0.5, 0.55, 0.55, 0.5, 0.4, 0.3, 0.25, 0.25, 0.35, 0.35, 0.4, 0.5],
+        base_m: [600, 1e3],
+        tops_m: [3e3, 6e3],
+        confidence: "low"
+      },
+      {
+        zone: "Amazon basin and tropical interior of South America (box 3 of 4: Peruvian Amazon, Loreto, Ucayali)",
+        box: { latS: -10, latN: -4, lonW: -78.3, lonE: -70 },
+        months: [0.5, 0.55, 0.55, 0.5, 0.4, 0.3, 0.25, 0.25, 0.35, 0.35, 0.4, 0.5],
+        base_m: [600, 1e3],
+        tops_m: [3e3, 6e3],
+        confidence: "low"
+      },
+      {
+        zone: "Amazon basin and tropical interior of South America (box 4 of 4: south-east Peru, Cuzco, Madre de Dios)",
+        box: { latS: -15, latN: -10, lonW: -76, lonE: -70 },
+        months: [0.5, 0.55, 0.55, 0.5, 0.4, 0.3, 0.25, 0.25, 0.35, 0.35, 0.4, 0.5],
+        base_m: [600, 1e3],
+        tops_m: [3e3, 6e3],
+        confidence: "low"
+      },
+      {
+        zone: "Brazil's northeast coast (Natal, Recife, Fortaleza, Salvador)",
+        box: { latS: -15, latN: 0, lonW: -45, lonE: -34 },
+        months: [0.15, 0.15, 0.25, 0.3, 0.4, 0.4, 0.4, 0.4, 0.2, 0.15, 0.1, 0.1],
+        base_m: [500, 900],
+        tops_m: [2e3, 3e3],
+        confidence: "low"
+      },
+      {
+        zone: "Temperate south-east South America (Buenos Aires, Montevideo, Rio de Janeiro, Sao Paulo, Porto Alegre)",
+        box: { latS: -42, latN: -15, lonW: -66, lonE: -38 },
+        months: [0.2, 0.2, 0.25, 0.25, 0.35, 0.45, 0.4, 0.35, 0.35, 0.3, 0.25, 0.25],
+        base_m: [400, 1e3],
+        tops_m: [1500, 3e3],
+        confidence: "low"
+      }
+    ]
+  };
+
+  // ../../src/battle/air/sky.ts
+  function skyWord(cover4) {
+    const eighths = Math.round(Math.max(0, Math.min(1, cover4)) * 8);
+    return eighths === 0 ? "clear" : eighths <= 2 ? "fair" : eighths <= 4 ? "scattered" : eighths <= 7 ? "broken" : "overcast";
+  }
+  var CUMULUS_MOST = 0.55;
+  var DECK_LEAST = 0.6;
+  function coverOf(kind, chance, u) {
+    const v = Math.max(0, Math.min(1, u));
+    const r24 = (x) => Math.round(x * 100) / 100;
+    if (kind === "deck") return r24(DECK_LEAST + (1 - DECK_LEAST) * Math.pow(v, 0.7));
+    const lean = Math.max(0.8, Math.min(2, 2 - 1.8 * chance));
+    return r24(CUMULUS_MOST * Math.pow(v, lean));
+  }
+  var ZONES = air_cloud_default.zones;
+  var FALLBACK = air_cloud_default.fallback;
+  var ADJUST = air_cloud_default.adjust;
+  var CLOUD_THICK = 300;
+  var KX3 = Math.cos(50 * Math.PI / 180);
+  function latLonOf(x, y) {
+    const lat = 71.4 - y / 40;
+    const lon = -11 + x / (KX3 * 40);
+    return [lat, ((lon + 180) % 360 + 360) % 360 - 180];
+  }
+  var inBox = (lat, lon, b) => lat >= b.latS && lat <= b.latN && (b.lonW <= b.lonE ? lon >= b.lonW && lon <= b.lonE : lon >= b.lonW || lon <= b.lonE);
+  function cloudZone(lat, lon) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    return ZONES.find((z) => inBox(lat, lon, z.box)) ?? null;
+  }
+  function fraction(s) {
+    let h = hashString(s);
+    h ^= h >>> 16;
+    h = Math.imul(h, 2246822507);
+    h ^= h >>> 13;
+    h = Math.imul(h, 3266489909);
+    h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  }
+  function deckChance(z, when) {
+    const row2 = z ?? FALLBACK;
+    let p = row2.months[(when.month % 12 + 12) % 12];
+    if (z) {
+      for (const a of ADJUST) if (z.zone.startsWith(a.zone) && (a.before === void 0 || when.year + (when.month % 12 + 12) % 12 / 12 < a.before - 1e-9)) p += a.add;
+    }
+    return Math.max(0, Math.min(1, Math.round(p * 100) / 100));
+  }
+  function cloudOf(x, y, when, seed, weather2) {
+    const q = (v) => Math.round(v * 100) / 100;
+    const [lat, lon] = latLonOf(x, y).map(q);
+    const z = cloudZone(lat, lon);
+    const row2 = z ?? FALLBACK;
+    const chance = deckChance(z, when);
+    const month3 = (when.month % 12 + 12) % 12;
+    const h = (z?.seasons ?? []).find((s) => s.months.includes(month3)) ?? row2;
+    const baseRange = [h.base_m[0], h.base_m[1]];
+    const topsRange = [h.tops_m[0], h.tops_m[1]];
+    const at4 = (r, u) => Math.round((r[0] + u * (r[1] - r[0])) / 10) * 10;
+    const base = at4(baseRange, fraction(`airsky:base:${seed}`));
+    const top = Math.max(at4(topsRange, fraction(`airsky:top:${seed}`)), base + CLOUD_THICK);
+    const kind = weather2 ? weather2 === "clear" ? "cumulus" : "deck" : fraction(`airsky:${seed}`) < chance ? "deck" : "cumulus";
+    const cover4 = coverOf(kind, chance, fraction(`airsky:cover:${seed}`));
+    return {
+      kind,
+      base,
+      top,
+      baseRange,
+      topsRange,
+      chance,
+      zone: z ? z.zone : "elsewhere",
+      cover: cover4,
+      sky: skyWord(cover4),
+      ...weather2 ? { weather: weather2 } : {}
+    };
+  }
+
+  // ../../src/campaign/weather.ts
+  var WEATHER = weather_default;
+  var SKIES = ["clear", "cloud", "closed"];
+  var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  var weatherOn = (g2) => g2.flags.open === 1 && g2.flags.weather === 1;
+  function openWeather(g2) {
+    if (WEATHER.on) g2.flags.weather = 1;
+  }
+  function setWeather(g2, on2) {
+    if (on2) g2.flags.weather = 1;
+    else delete g2.flags.weather;
+  }
+  var maps = /* @__PURE__ */ new WeakMap();
+  var within = (v, b) => !b || (b[0] === null || v >= b[0]) && (b[1] === null || v <= b[1]);
+  function zoneMap(g2) {
+    let m = maps.get(g2.regions);
+    if (m && m.regions.length === g2.regions.length && m.seas.length === g2.seas.length) return m;
+    const index = new Map(WEATHER.zones.map((z, i) => [z.key, i]));
+    const regions = new Int16Array(g2.regions.length).fill(-1);
+    for (const r of g2.regions) {
+      let c;
+      if (shoreOf(r) === 2) {
+        const [lat, lon] = latLonOf(r.x, r.y);
+        c = WEATHER.lands.find((l) => l.far && within(lat, l.lat) && within(lon, l.lon));
+      } else {
+        const who = r.first ?? r.owner, world = beyondEurope(r);
+        c = WEATHER.lands.find((l) => !l.far && l.world === world && l.nats.includes(who) && within(r.x, l.x) && within(r.y, l.y));
+      }
+      if (c) regions[r.id] = index.get(c.zone) ?? -1;
+    }
+    const seas = new Int16Array(g2.seas.length).fill(-1);
+    for (const z of g2.seas) seas[z.id] = WEATHER.zones.findIndex((w) => w.seas.includes(z.name));
+    m = { regions, seas };
+    maps.set(g2.regions, m);
+    return m;
+  }
+  var zoneOfRegion = (g2, region) => region >= 0 && region < g2.regions.length ? zoneMap(g2).regions[region] : -1;
+  var zoneOfSea = (g2, sea) => sea >= 0 && sea < g2.seas.length ? zoneMap(g2).seas[sea] : -1;
+  var zoneName = (zone) => {
+    const z = WEATHER.zones[zone];
+    return z ? `${z.the ? "the " : ""}${z.name}` : "";
+  };
+  var zoneHead = (zone) => {
+    const s = zoneName(zone);
+    return s[0].toUpperCase() + s.slice(1);
+  };
+  var monthOf = (turn2) => turnToDate(turn2).month;
+  function bookSky(g2, zone, turn2) {
+    if (!stopDef(g2).book) return null;
+    const key8 = WEATHER.zones[zone].key;
+    return WEATHER.book.find((b) => b.turn === turn2 && b.zone === key8) ?? null;
+  }
+  var oddsOf = (zone, turn2) => WEATHER.zones[zone].odds[monthOf(turn2)];
+  var dealt = /* @__PURE__ */ new WeakMap();
+  function skiesOf(g2, turn2) {
+    const key8 = `${g2.seed}:${turn2}:${stopDef(g2).book ? 1 : 0}`;
+    const hold4 = turn2 === g2.turn ? dealt.get(g2) : void 0;
+    if (hold4 && hold4.key === key8) return hold4.skies;
+    const skies = WEATHER.zones.map((z, i) => {
+      const b = bookSky(g2, i, turn2);
+      if (b) return b.sky;
+      const roll4 = new Rng(hashString(`sky:${g2.seed}:${turn2}:${z.key}`)).next() * 10;
+      const [clear, cloud] = oddsOf(i, turn2);
+      return roll4 < clear ? "clear" : roll4 < clear + cloud ? "cloud" : "closed";
+    });
+    if (turn2 === g2.turn) dealt.set(g2, { key: key8, skies });
+    return skies;
+  }
+  var dealtSky = (g2, zone, turn2 = g2.turn) => zone < 0 ? "clear" : skiesOf(g2, turn2)[zone];
+  function skyOf(g2, zone, turn2 = g2.turn) {
+    if (!weatherOn(g2) || zone < 0) return "clear";
+    return skiesOf(g2, turn2)[zone];
+  }
+  var skyAt = (g2, region) => weatherOn(g2) ? skyOf(g2, zoneOfRegion(g2, region)) : "clear";
+  var skyAtSea = (g2, sea) => weatherOn(g2) ? skyOf(g2, zoneOfSea(g2, sea)) : "clear";
+  function zoneOfGroup(g2, f) {
+    if (f.ship === void 0) return zoneOfRegion(g2, f.base);
+    const c = g2.fleets.find((x) => x.id === f.ship);
+    if (!c) return -1;
+    return c.stance !== "port" ? zoneOfSea(g2, c.zone) : zoneOfRegion(g2, c.base);
+  }
+  var grounded = (g2, f) => weatherOn(g2) && skyOf(g2, zoneOfGroup(g2, f)) === "closed";
+  var cloudAim = (sky, night) => sky === "cloud" ? night ? WEATHER.cloud.bombsNight : WEATHER.cloud.bombsDay : 1;
+  var cloudMet = (sky) => sky === "cloud" ? WEATHER.cloud.met : 1;
+  var cloudGuns = (sky, night) => sky === "cloud" ? night ? WEATHER.cloud.gunsNight : WEATHER.cloud.gunsDay : 1;
+  function dayShare(lat, month3) {
+    const rad = Math.PI / 180;
+    const day = Math.round(15.5 + month3 * (365 / 12));
+    const decl = 23.44 * rad * Math.sin(2 * Math.PI * (284 + day) / 365);
+    const phi = Math.max(-89.9, Math.min(89.9, lat)) * rad;
+    const c = (Math.sin(-0.833 * rad) - Math.sin(phi) * Math.sin(decl)) / (Math.cos(phi) * Math.cos(decl));
+    return c <= -1 ? 1 : c >= 1 ? 0 : Math.acos(c) / Math.PI;
+  }
+  var skySupport = (sky) => sky === "closed" ? 0 : sky === "cloud" ? WEATHER.cloud.support : 1;
+  function whyNotSky(g2, f, targetZone) {
+    if (!weatherOn(g2)) return null;
+    const home = zoneOfGroup(g2, f);
+    if (skyOf(g2, home) === "closed") return `Grounded this month: the sky is closed over ${zoneName(home)}.`;
+    if (skyOf(g2, targetZone) === "closed") return `Closed sky this month: nothing flies over ${zoneName(targetZone)}.`;
+    return null;
+  }
+  function skyBattleLine(g2, zone, place3) {
+    const s = skyOf(g2, zone);
+    if (s === "closed") return `The sky is closed over ${place3} this month: no aircraft will fly for either side.`;
+    if (s === "cloud") return `Cloud over ${place3} this month: air support is worth half for both sides.`;
+    return null;
+  }
+  function skyRaidLine(g2, zone, place3) {
+    if (!weatherOn(g2) || zone < 0) return null;
+    const where = place3.length > 24 ? "the target" : place3;
+    const s = skyOf(g2, zone);
+    return s === "closed" ? `Closed sky over ${where}: nothing flies there this month.` : s === "cloud" ? `Cloud over ${where}: fewer bombs hit, and fewer bombers are found.` : `Clear sky over ${where}.`;
+  }
+  var TENTHS = { 1: [1, 10], 2: [1, 5], 3: [3, 10], 4: [2, 5], 5: [1, 2], 6: [3, 5], 7: [7, 10], 8: [4, 5], 9: [9, 10] };
+  var chances = (t, first2) => {
+    const [a, b] = TENTHS[t];
+    return first2 ? `${a} ${a === 1 ? "chance" : "chances"} in ${b}` : `${a} in ${b}`;
+  };
+  var word = (s) => s === "closed" ? "closed" : s;
+  function forecastLine(g2, zone, turn2 = g2.turn + 1, lead2) {
+    const month3 = lead2 ?? MONTHS[monthOf(turn2)];
+    const b = bookSky(g2, zone, turn2);
+    if (b) return `${month3}: ${b.sky === "clear" ? "a clear sky" : b.sky === "cloud" ? "cloud" : "a closed sky"}, as history had it.`;
+    const odds2 = oddsOf(zone, turn2);
+    const top = Math.max(...odds2);
+    if (top >= 10) return `${month3}: ${SKIES[odds2.indexOf(10)] === "clear" ? "a clear sky" : SKIES[odds2.indexOf(10)]}, for certain.`;
+    const best = SKIES.filter((_, i) => odds2[i] === top).reverse();
+    let line = best.length > 1 ? `${month3}: ${best.map(word).join(" or ")}, ${chances(top, true)} each` : `${month3}: likely ${word(best[0])}, ${chances(top, true)}`;
+    if (!best.includes("closed") && odds2[2] >= 1) line += `; closed, ${chances(odds2[2], false)}`;
+    return `${line}.`;
+  }
+  function zonesOf(g2, nat) {
+    const out = /* @__PURE__ */ new Set();
+    for (const f of g2.airFleets) if (f.nat === nat && f.ftr + f.bmr > 0) {
+      const z = zoneOfGroup(g2, f);
+      if (z >= 0) out.add(z);
+    }
+    const n = g2.nations[nat];
+    if (n?.atWar.length) {
+      for (const r of g2.regions) {
+        if (r.ctrl !== nat) continue;
+        if (r.nb.some((id) => n.atWar.includes(g2.regions[id].ctrl))) {
+          const z = zoneOfRegion(g2, r.id);
+          if (z >= 0) out.add(z);
+        }
+      }
+    }
+    return out;
+  }
+  function skyView(g2, nat = g2.human) {
+    if (!weatherOn(g2) || !nat || !g2.nations[nat]) return null;
+    const mine6 = [...zonesOf(g2, nat)].sort((a, b) => a - b);
+    const rows = WEATHER.zones.map((z, i) => ({ zone: i, name: zoneName(i), sky: skyOf(g2, i), text: "", forecast: forecastLine(g2, i), snow: z.snow.includes(monthOf(g2.turn) + 1) }));
+    for (const r of rows) r.text = r.sky === "closed" ? `${zoneHead(r.zone)}: closed sky. Nothing flies there this month.` : r.sky === "cloud" ? `${zoneHead(r.zone)}: cloud. Raids and air support count for less.` : `${zoneHead(r.zone)}: clear sky.`;
+    const lines2 = [];
+    const closed = mine6.filter((z) => rows[z].sky === "closed"), cloud = mine6.filter((z) => rows[z].sky === "cloud");
+    for (const z of closed) lines2.push({ sky: "closed", text: rows[z].text, forecast: [rows[z].forecast] });
+    if (cloud.length) {
+      const names = cloud.map((z, i) => i === 0 ? zoneHead(z) : zoneName(z));
+      lines2.push({ sky: "cloud", text: `${names.join(" and ")}: cloud. Raids and air support count for less.`, forecast: cloud.map((z) => cloud.length > 1 ? `${zoneHead(z)}. ${rows[z].forecast}` : rows[z].forecast) });
+    }
+    lines2.push({ sky: "clear", text: closed.length || cloud.length ? "Clear sky everywhere else you fly." : "Clear sky everywhere you fly.", forecast: [] });
+    const told2 = g2.flags["wx:tip"];
+    const tip = closed.length && nat === g2.human && (!told2 || told2 === g2.turn) ? WEATHER.words.tip : null;
+    const far = farOn(g2);
+    return { lines: lines2, rows: rows.filter((r) => far || !WEATHER.zones[r.zone].far), open: closed.length > 0, report: groundedReport(g2, nat), tip };
+  }
+  function weatherMonth(g2) {
+    if (!weatherOn(g2)) return;
+    const was = g2.turn - 1;
+    for (const nat of Object.keys(g2.nations)) {
+      const n = g2.nations[nat];
+      const kept6 = n.alive && n.atWar.length ? g2.airFleets.filter((f) => f.nat === nat && f.ftr + f.bmr > 0 && skyOf(g2, zoneOfGroup(g2, f), was) === "closed").length : 0;
+      if (kept6) g2.flags[`wx:kept:${nat}`] = was * 1e3 + kept6;
+      else delete g2.flags[`wx:kept:${nat}`];
+    }
+  }
+  function groundedReport(g2, nat) {
+    const v = g2.flags[`wx:kept:${nat}`];
+    if (!v) return null;
+    const turn2 = Math.floor(v / 1e3), k = v % 1e3;
+    if (turn2 !== g2.turn - 1) return null;
+    const zones = [...new Set(g2.airFleets.filter((f) => f.nat === nat).map((f) => zoneOfGroup(g2, f)).filter((z) => z >= 0 && skyOf(g2, z, turn2) === "closed"))];
+    const where = zones.length === 1 ? ` over ${zoneName(zones[0])}` : "";
+    return `In ${MONTHS[monthOf(turn2)]} the closed sky${where} kept ${k} of your air groups on the ground.`;
+  }
+
+  // ../../data/campaign/wxstations.json
+  var wxstations_default = {
+    _about: "Weather stations (release 2; Brian, 22 December 2026 02:54Z, 'go' to the idea 'You build weather posts in the far north or put a weather ship at sea. A good forecast lets your raids and landings pick a clear day, so fewer raids turn back and landings get calmer seas. The enemy can attack your stations, and if they fall you're back to guessing.'). The grand campaign only, behind its own switch (the flag 'wxStations'), and only while the monthly weather (weather.json, the flag 'weather') is on. The same for every country. The rules are in src/campaign/wxstations.ts. Off, nothing here is read.",
+    _from: "Weather travels, mostly from west to east, so the sky over a zone is read from the zones it comes from. 'from' names them for each weather zone (weather.json 'zones'). A country's forecast for a zone counts the stations reporting from those zones, its own and its allies': none, and it guesses from the usual odds of the month; 'fair' with one; 'good' with two or more. A far-off sea is read from ships in it as well.",
+    from: {
+      nwe: ["atlantic", "arctic"],
+      central: ["nwe", "atlantic", "arctic"],
+      scand: ["arctic", "atlantic"],
+      nrus: ["arctic", "scand"],
+      srus: ["central", "balkans"],
+      balkans: ["italy", "central", "med"],
+      italy: ["med", "iberia", "atlantic"],
+      iberia: ["atlantic"],
+      nafrica: ["med", "iberia"],
+      mideast: ["med", "balkans"],
+      atlantic: ["atlantic", "arctic"],
+      arctic: ["arctic", "atlantic"],
+      med: ["med", "iberia", "atlantic"],
+      namerica: ["npacific", "arctic"],
+      caribbean: ["satlantic", "caribbean"],
+      samerica: ["satlantic"],
+      satlantic: ["satlantic"],
+      npacific: ["npacific", "siberia"],
+      siberia: ["nrus", "siberia"],
+      manchuria: ["siberia"],
+      njapan: ["manchuria", "siberia", "npacific"],
+      sjapan: ["nchina", "schina"],
+      nchina: ["manchuria", "casia"],
+      schina: ["seasia", "nchina"],
+      tibet: ["india", "casia"],
+      casia: ["srus", "siberia"],
+      india: ["arabia", "india"],
+      seasia: ["india", "seasia"],
+      pacific: ["pacific"],
+      australasia: ["australasia"],
+      arabia: ["mideast", "eafrica"],
+      wafrica: ["satlantic"],
+      cafrica: ["wafrica"],
+      eafrica: ["cafrica", "arabia"],
+      safrica: ["satlantic"]
+    },
+    good: 2,
+    _what: "What a forecast is worth, at a good one; a fair one is worth half. 'raids': the share of what cloud takes from a raid's bombs that is won back by flying on the clearest days. 'battle': in a land battle under cloud the attacker picks the day, so the side of him that is stronger in the air loses that share less of it, and where he is the weaker the defender's aircraft lose that share more. 'landing': added to a landing's strength ashore, on the calmest days of the month. A good forecast also tells next month's sky outright, and lets a fleet time its passage through a gale (heavyseas.json). A closed sky stays closed: nobody flies.",
+    raids: 0.6,
+    battle: 0.5,
+    landing: 0.1,
+    _cost: "'cost' in production points (shown times the budget's scale), paid once; 'keep' a month; 'months' until it reports. 'most' for one country at a time. A post stands on a coast its country or an ally holds. A weather ship keeps its station within 'reach' seas of a harbour of its side.",
+    post: { cost: 5, keep: 0.1, months: 2 },
+    ship: { cost: 7, keep: 0.2, months: 1, reach: 3 },
+    most: 6,
+    _lost: "A post falls with its province. A weather ship is hunted: each enemy fleet at sea in its sea finds and sinks it 'fleet' of the time a month (at most 'mostFleet'), and a gale 'gale' of the time. A station reports by radio, so an enemy with its own listeners fixes where it is: 'heard' months after it first reports every country at war with its owner knows of it, and can send a raiding party by sea, one a month, for 'raid.cost', from a harbour of its side within 'raid.reach' seas. It succeeds 'raid.base' of the time, 'raid.fleet' more with a fleet of its own at sea in those waters, 'raid.guard' less for each corps guarding a post, never under 'raid.least' or over 'raid.top'.",
+    fleet: 0.2,
+    mostFleet: 0.5,
+    gale: 0.05,
+    heard: 2,
+    raid: { cost: 3, reach: 4, base: 0.45, fleet: 0.2, guard: 0.2, least: 0.1, top: 0.8 },
+    _ai: "The computer's staffs, by the same rules and on what they know: a country at war with aircraft sets up at most one station a month where it would better the forecast for most of the skies it flies or fights under, when its treasury holds 'times' its price, 'chance' of the time a month (its own draw, so no two wars run alike), and at most 'most' at once; a ship only off its side's own coasts, or where its side has a fleet at sea. It raids a station it has heard of the same way, 'raids' of the time, where the odds are 'odds' or better.",
+    ai: { times: 4, chance: 0.35, most: 4, raids: 0.3, odds: 0.4 }
+  };
+
+  // ../../data/campaign/heavyseas.json
+  var heavyseas_default = {
+    _about: "Heavy seas (release 2; Brian, 24 November 2026 20:38Z, 'yes to all'; src/campaign/heavyseas.ts). A gale blows over a sea in a month when the sky dealt over its weather zone is closed (weather.ts, the same deal the weather reads, so that with weather on nothing flies there either) and the sea's own draw falls under 'share': about half the seas of a stormy zone, mostly in winter, as the closed sky's odds run. A fleet can sail into a sea in a gale but not on through it that month. Each convoy route to a nation through a sea in a gale costs that nation 'convoy' of its production for the month, at most 'convoyMost' in all; a shipping lane through one loses 'lane' more of its cargoes. A shadow whose quarry is in a gale loses it 'contact' of the time.",
+    share: 0.5,
+    convoy: 0.03,
+    convoyMost: 0.06,
+    lane: 0.1,
+    contact: 0.5
+  };
+
+  // ../../data/campaign/sea-words.json
+  var sea_words_default = {
+    _about: `How each sea is said in running text (the UI director, 18 November 2026: ui-director/words-sea-names.md). 'where' is the words after "The action" or a verb of place. A sea not listed here is "in the" and its map name. The 'what' form, for a sea that is a sentence's object, comes from the where form: drop "in ", or put "the waters " before an "off" form. Map labels keep the map names. Keyed by the map name; src/campaign/sea-words.ts reads it, and tests/sea-words.test.ts checks every key is a sea on the map.`,
+    where: {
+      "Aleutian Waters": "off the Aleutians",
+      "Amazon Mouth": "off the mouth of the Amazon",
+      "Angola Basin": "off Angola",
+      "Atacama Coast": "off the Atacama coast",
+      "Azores Waters": "off the Azores",
+      "Bahia Coast": "off Bahia",
+      "Bonin Waters": "off the Bonins",
+      "California Coast": "off California",
+      "Canary Basin": "off the Canaries",
+      "Cape Basin": "off the Cape",
+      "Carolina Coast": "off the Carolinas",
+      "Caroline Waters": "off the Carolines",
+      "Ceylon Waters": "off Ceylon",
+      "Eastern Seaboard": "off the Eastern Seaboard",
+      "Eastern Solomons": "off the Eastern Solomons",
+      "Ellice Waters": "off the Ellice Islands",
+      "Eniwetok Waters": "off Eniwetok",
+      "Falkland Waters": "off the Falklands",
+      "Fiji Waters": "off Fiji",
+      "Gilbert Waters": "off the Gilberts",
+      "Grand Banks": "off the Grand Banks",
+      "Guiana Coast": "off the Guianas",
+      "Hawaiian Approaches": "in the approaches to Hawaii",
+      "Hawaiian Waters": "off Hawaii",
+      "Honshu Coast": "off Honshu",
+      "Hudson Bay": "in Hudson Bay",
+      "Iberian Coast": "off the Iberian coast",
+      "Indochina Coast": "off Indochina",
+      "Kurile Waters": "off the Kuriles",
+      "Kyushu Coast": "off Kyushu",
+      "Leyte Gulf": "in Leyte Gulf",
+      "Line Islands": "off the Line Islands",
+      "Mariana Waters": "off the Marianas",
+      "Marshall Waters": "off the Marshalls",
+      "Mascarene Waters": "off the Mascarenes",
+      "Mentawai Waters": "off the Mentawai Islands",
+      "Midway Waters": "off Midway",
+      "New Hebrides Waters": "off the New Hebrides",
+      "New Zealand Waters": "off New Zealand",
+      "North New Guinea Waters": "off northern New Guinea",
+      "Peruvian Coast": "off Peru",
+      "River Plate": "off the River Plate",
+      "Ryukyu Waters": "off the Ryukyus",
+      "Samoa Waters": "off Samoa",
+      "Santos Bight": "off Santos",
+      "Scotian Shelf": "off Nova Scotia",
+      "Sierra Leone Basin": "off Sierra Leone",
+      "Somali Coast": "off the Somali coast",
+      "Wake Waters": "off Wake Island",
+      "West Australian Waters": "off Western Australia",
+      "Western Carolines": "off the Western Carolines",
+      "Zanzibar Coast": "off Zanzibar"
+    }
+  };
+
+  // ../../src/campaign/sea-words.ts
+  var WHERE = sea_words_default.where;
+  function seaWhere(name) {
+    return WHERE[name] ?? `in the ${name}`;
+  }
+  function seaWhat(name) {
+    const w = seaWhere(name);
+    return w.startsWith("off ") ? `the waters ${w}` : w.replace(/^in /, "");
+  }
+  function seaHead(name) {
+    const w = seaWhat(name);
+    return w.charAt(0).toUpperCase() + w.slice(1);
+  }
+  function seaPlural(name) {
+    const head = seaWhat(name).replace(/^the /, "").split(/ (?:of|to|off) /)[0].split(" ").pop() ?? "";
+    return /[^s]s$/.test(head);
+  }
+  var seaIs = (name) => seaPlural(name) ? "are" : "is";
+  var joined = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+  var seaWhatList = (names) => joined(names.map(seaWhat));
+  var ORDINAL2 = ["", "", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
+  function seaAction(name, nth2 = 1) {
+    return `${nth2 <= 1 ? "The action" : `The ${ORDINAL2[nth2] ?? `${nth2}th`} action`} ${name ? seaWhere(name) : "at sea"}`;
+  }
+  var reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  function seaSaid(text, names) {
+    let i = -1, said = "", at4 = Infinity;
+    for (let k = 0; k < names.length; k++) {
+      const w = ` ${seaWhere(names[k])}`;
+      const m = new RegExp(`${reEsc(w)}(?= and |[.,:]|$)`).exec(text);
+      if (m && (m.index < at4 || m.index === at4 && w.length > said.length)) {
+        i = k;
+        said = w;
+        at4 = m.index;
+      }
+    }
+    return i >= 0 ? { i, said } : null;
+  }
+
+  // ../../src/campaign/heavyseas.ts
+  var HEAVY = heavyseas_default;
+  var CONVOYS = navy_default.convoys;
+  var heavySeasOn = (g2) => g2.flags.open === 1 && g2.flags.heavySeas === 1;
+  function setHeavySeas(g2, on2) {
+    if (on2) g2.flags.heavySeas = 1;
+    else delete g2.flags.heavySeas;
+  }
+  var NONE = /* @__PURE__ */ new Set();
+  var dealt2 = /* @__PURE__ */ new WeakMap();
+  function galeSeas(g2, turn2 = g2.turn) {
+    if (!heavySeasOn(g2)) return NONE;
+    const key8 = `${g2.seed}:${turn2}:${g2.seas.length}`;
+    const hold4 = dealt2.get(g2.seas);
+    if (hold4 && hold4.key === key8) return hold4.seas;
+    const seas = /* @__PURE__ */ new Set();
+    for (const z of g2.seas) {
+      if (dealtSky(g2, zoneOfSea(g2, z.id), turn2) !== "closed") continue;
+      if (new Rng(hashString(`gale:${g2.seed}:${turn2}:${z.key}`)).next() < HEAVY.share) seas.add(z.id);
+    }
+    dealt2.set(g2.seas, { key: key8, seas });
+    return seas;
+  }
+  var inGale = (g2, z) => z >= 0 && galeSeas(g2).has(z);
+  function galeConvoyLoss(g2, nat) {
+    const gales = galeSeas(g2);
+    if (!gales.size) return 0;
+    let s = 0;
+    for (const r of CONVOYS) {
+      if (r.to !== nat) continue;
+      if (r.zones.some((k) => gales.has(g2.seas.findIndex((z) => z.key === k)))) s += HEAVY.convoy;
+    }
+    return Math.min(HEAVY.convoyMost, s);
+  }
+  var galeLaneLoss = (g2, zones) => zones.some((z) => inGale(g2, z)) ? HEAVY.lane : 0;
+  function galeLine(g2, f) {
+    const z = f.stance === "port" ? f.home : f.zone;
+    if (!inGale(g2, z)) return "";
+    if (timesGale(g2, f.nat, z)) return `A gale blows over ${seaWhat(g2.seas[z].name)} this month. Your weather stations saw it coming: ships can time their passage and sail on through it.`;
+    return `A gale blows over ${seaWhat(g2.seas[z].name)} this month: ships can sail into it, but not on through it.`;
+  }
+  function galeNews(g2, nat) {
+    const gales = galeSeas(g2);
+    if (!gales.size || nat !== g2.human) return;
+    const his = /* @__PURE__ */ new Set();
+    for (const f of g2.fleets) {
+      if (f.nat !== nat || !Object.values(f.ships).some((n) => n > 0)) continue;
+      for (const z of [f.zone, f.home]) if (gales.has(z)) his.add(z);
+    }
+    for (const r of CONVOYS) if (r.to === nat) for (const k of r.zones) {
+      const z = g2.seas.findIndex((x) => x.key === k);
+      if (gales.has(z)) his.add(z);
+    }
+    if (!his.size) return;
+    const names = [...his].sort((a, b) => a - b).map((z) => g2.seas[z].name);
+    const late = galeConvoyLoss(g2, nat) > 0 ? " Convoys through them are late, and some of the month's cargoes with them." : "";
+    headline(g2, "info", `Gales this month over ${seaWhatList(names)}: ships can sail into ${names.length > 1 ? "them" : "it"} but not on through ${names.length > 1 ? "them" : "it"}.${late}`, nat);
+  }
+
+  // ../../src/campaign/wxstations.ts
+  var WXS = wxstations_default;
+  var stationsSet = (g2) => g2.flags.open === 1 && g2.flags.wxStations === 1;
+  var stationsOn = (g2) => stationsSet(g2) && weatherOn(g2);
+  function setStations(g2, on2) {
+    if (g2.flags.open !== 1) return false;
+    if (on2) g2.flags.wxStations = 1;
+    else {
+      delete g2.flags.wxStations;
+      delete g2.wx;
+      for (const k of Object.keys(g2.flags)) if (k.startsWith("wxraid:")) delete g2.flags[k];
+    }
+    return stationsSet(g2) === on2;
+  }
+  var draw2 = (g2, ...key8) => new Rng(hashString(`wxstations:${g2.seed}:${key8.join(":")}`)).next();
+  var listOf2 = (g2) => stationsOn(g2) ? g2.wx ?? [] : [];
+  var same3 = (g2, a, b) => a === b || allied(g2, a, b);
+  var KEYS2 = weather_default.zones.map((z) => z.key);
+  var FROM = KEYS2.map((key8) => (WXS.from[key8] ?? []).map((k) => KEYS2.indexOf(k)).filter((i) => i >= 0));
+  var comesFrom = (zone) => FROM[zone] ?? [];
+  var zoneOfStation = (g2, s) => s.kind === "ship" ? zoneOfSea(g2, s.at) : zoneOfRegion(g2, s.at);
+  var reports = (g2, s) => s.since <= g2.turn;
+  var stationsFor = (g2, nat, zone) => zone < 0 ? [] : listOf2(g2).filter((s) => reports(g2, s) && FROM[zone].includes(zoneOfStation(g2, s)) && same3(g2, s.nat, nat));
+  function forecastOf(g2, nat, zone) {
+    if (!g2.wx?.length || !nat || zone < 0 || !stationsOn(g2)) return 0;
+    return Math.min(1, stationsFor(g2, nat, zone).length / WXS.good);
+  }
+  function pickedAim(g2, nat, zone, aim) {
+    if (aim >= 1) return aim;
+    const q = forecastOf(g2, nat, zone);
+    return q > 0 ? 1 - (1 - aim) * (1 - WXS.raids * q) : aim;
+  }
+  function pickedDay(g2, nat, zone, left, edge5) {
+    if (left <= 0 || left >= 1 || edge5 === 0) return left;
+    const q = forecastOf(g2, nat, zone);
+    if (q <= 0) return left;
+    return edge5 > 0 ? left + (1 - left) * WXS.battle * q : left * (1 - WXS.battle * q);
+  }
+  var calmLanding = (g2, nat, region) => 1 + WXS.landing * forecastOf(g2, nat, zoneOfRegion(g2, region));
+  var timesGale = (g2, nat, sea) => !!g2.wx?.length && forecastOf(g2, nat, zoneOfSea(g2, sea)) >= 1;
+  var MONTH_AHEAD = { clear: "a clear sky", cloud: "cloud", closed: "a closed sky" };
+  var skyTold = (g2, nat, zone) => forecastOf(g2, nat, zone) >= 1 ? skyOf(g2, zone, g2.turn + 1) : null;
+  function forecastTold(g2, nat, zone) {
+    const q = forecastOf(g2, nat, zone);
+    const odds2 = forecastLine(g2, zone);
+    if (q <= 0) return odds2;
+    const month3 = odds2.slice(0, odds2.indexOf(":"));
+    const sky = skyOf(g2, zone, g2.turn + 1);
+    if (q >= 1) return `${month3}: ${MONTH_AHEAD[sky]}, by your stations' reports.`;
+    if (sky === "closed") return `${month3}: a closed sky, by your station's reports.`;
+    return oddsOf(zone, g2.turn + 1)[2] > 0 ? `${month3}: the sky will not close, by your station's reports. Clear or cloud.` : odds2;
+  }
+  function pickedLine(g2, nat, zone, kind) {
+    const q = forecastOf(g2, nat, zone);
+    if (q <= 0) return null;
+    if (kind === "landing") return `Your ${q >= 1 ? "good" : "fair"} forecast picks the calmest days: the landing fights ${Math.round(WXS.landing * q * 100)}% stronger ashore.`;
+    if (skyOf(g2, zone) !== "cloud") return null;
+    return `Your ${q >= 1 ? "good" : "fair"} forecast picks the clearest days: ${Math.round(WXS.raids * q * 100)}% of the bombs cloud would waste find the target.`;
+  }
+  var stationWhere = (g2, s) => s.kind === "ship" ? seaWhere(g2.seas[s.at].name) : `at ${placeName(g2.regions[s.at].name)}`;
+  var stationsOf = (g2, nat) => listOf2(g2).filter((s) => s.nat === nat);
+  var wxBill = (g2, nat) => g2.wx?.length ? stationsOf(g2, nat).reduce((t, s) => t + WXS[s.kind].keep, 0) : 0;
+  function seasNear(g2, nat, reach3) {
+    const d = new Int16Array(g2.seas.length).fill(-1);
+    const q = [];
+    for (const r of g2.regions) if (r.port && same3(g2, r.ctrl, nat)) {
+      for (const z of r.seas) if (d[z] < 0) {
+        d[z] = 1;
+        q.push(z);
+      }
+    }
+    for (let i = 0; i < q.length; i++) {
+      if (d[q[i]] >= reach3) continue;
+      for (const j of g2.seas[q[i]].adj) if (d[j] < 0) {
+        d[j] = d[q[i]] + 1;
+        q.push(j);
+      }
+    }
+    return d;
+  }
+  var USEFUL = new Set(FROM.flat());
+  function whyNoStation(g2, nat, kind, at4, near2) {
+    if (!stationsSet(g2)) return "Weather stations are switched off in Options.";
+    if (!weatherOn(g2)) return "The weather is switched off in Options: there is nothing to forecast.";
+    const n = g2.nations[nat];
+    if (!n?.alive) return "There is no country to set it up.";
+    if (kind === "ship") {
+      if (!g2.seas[at4] || !USEFUL.has(zoneOfSea(g2, at4))) return "No weather that matters to anyone comes from that sea.";
+      if ((near2 ?? seasNear(g2, nat, WXS.ship.reach))[at4] < 0) return `${seaWhat(g2.seas[at4].name)} is too far from any harbour of your side for a weather ship to keep its station.`.replace(/^./, (c) => c.toUpperCase());
+    } else {
+      const r = g2.regions[at4];
+      if (!r || !USEFUL.has(zoneOfRegion(g2, at4))) return "No weather that matters to anyone comes from there.";
+      if (!r.seas.length) return `${placeName(r.name, true)} has no coast: a weather post stands on one, where the weather comes in.`;
+      if (!same3(g2, r.ctrl, nat)) return `${placeName(r.name, true)} is not held by your side.`;
+    }
+    const mine6 = stationsOf(g2, nat);
+    if (listOf2(g2).some((s) => s.kind === kind && s.at === at4 && same3(g2, s.nat, nat))) return kind === "ship" ? "A weather ship of your side is there already." : "A weather post of your side is there already.";
+    if (mine6.length >= WXS.most) return `You keep ${WXS.most} stations already: there are no more trained observers.`;
+    if (n.pp < WXS[kind].cost) return "The treasury does not have the money for it.";
+    return null;
+  }
+  function orderStation(g2, nat, kind, at4) {
+    const why = whyNoStation(g2, nat, kind, at4);
+    if (why) return why;
+    g2.nations[nat].pp -= WXS[kind].cost;
+    (g2.wx ?? (g2.wx = [])).push({ nat, kind, at: at4, since: g2.turn + WXS[kind].months });
+    return null;
+  }
+  function closeStation(g2, nat, kind, at4) {
+    const i = (g2.wx ?? []).findIndex((s) => s.nat === nat && s.kind === kind && s.at === at4);
+    if (i < 0) return "You have no station there.";
+    drop(g2, g2.wx[i]);
+    return null;
+  }
+  function drop(g2, s) {
+    g2.wx.splice(g2.wx.indexOf(s), 1);
+    if (!g2.wx.length) delete g2.wx;
+  }
+  var wanting = (g2, nat) => [...zonesOf(g2, nat)].filter((z) => FROM[z].length && forecastOf(g2, nat, z) < 1).sort((a, b) => a - b);
+  var fleetsAt = (g2, sea, test2) => g2.fleets.filter((f) => f.stance !== "port" && f.zone === sea && test2(f.nat) && Object.values(f.ships).some((n) => n > 0)).length;
+  function stationSites(g2, nat, perZone = 2) {
+    if (!stationsOn(g2)) return [];
+    const want = wanting(g2, nat);
+    if (!want.length) return [];
+    const helps = /* @__PURE__ */ new Map();
+    for (const z of want) for (const u of FROM[z]) helps.set(u, [...helps.get(u) ?? [], z]);
+    const taken2 = new Set(listOf2(g2).filter((s) => same3(g2, s.nat, nat)).map((s) => `${s.kind}:${s.at}`));
+    const near2 = seasNear(g2, nat, WXS.ship.reach);
+    const out = [];
+    for (const r of g2.regions) {
+      const h = r.seas.length && same3(g2, r.ctrl, nat) ? helps.get(zoneOfRegion(g2, r.id)) : void 0;
+      if (!h || taken2.has(`post:${r.id}`)) continue;
+      out.push({ kind: "post", at: r.id, zone: zoneOfRegion(g2, r.id), helps: h, risk: r.nb.filter((j) => atWar(g2, nat, g2.regions[j].ctrl)).length, out: 0, far: r.x + r.y });
+    }
+    for (const s of g2.seas) {
+      const h = near2[s.id] > 0 ? helps.get(zoneOfSea(g2, s.id)) : void 0;
+      if (!h || taken2.has(`ship:${s.id}`)) continue;
+      const seen2 = fleetsAt(g2, s.id, (x) => same3(g2, x, nat)) > 0;
+      out.push({ kind: "ship", at: s.id, zone: zoneOfSea(g2, s.id), helps: h, risk: seen2 ? fleetsAt(g2, s.id, (x) => atWar(g2, x, nat)) : 0, out: near2[s.id], far: s.x + s.y });
+    }
+    out.sort((a, b) => b.helps.length - a.helps.length || Math.min(1, a.risk) - Math.min(1, b.risk) || (a.kind === b.kind ? 0 : a.kind === "post" ? -1 : 1) || a.risk - b.risk || a.far - b.far || a.at - b.at);
+    const count4 = /* @__PURE__ */ new Map();
+    return out.filter((s) => {
+      const k = `${s.kind}:${s.zone}`, n = count4.get(k) ?? 0;
+      count4.set(k, n + 1);
+      return n < perZone;
+    }).map(({ far: _far, ...s }) => s);
+  }
+  var heardStations = (g2, nat) => listOf2(g2).filter((s) => atWar(g2, nat, s.nat) && s.since + WXS.heard <= g2.turn);
+  var seasOfStation = (g2, s) => s.kind === "ship" ? [s.at] : g2.regions[s.at].seas;
+  var stationRaidOdds = (g2, nat, s) => WXS.raid.base + (seasOfStation(g2, s).some((z) => fleetsAt(g2, z, (x) => x === nat) > 0) ? WXS.raid.fleet : 0);
+  function stationRaidChance(g2, nat, s) {
+    const R3 = WXS.raid;
+    const guard = s.kind === "post" ? g2.regions[s.at].units.filter((c) => !c.dead && same3(g2, c.nat, s.nat)).length * R3.guard : 0;
+    return Math.max(R3.least, Math.min(R3.top, stationRaidOdds(g2, nat, s) - guard));
+  }
+  function whyNoStationRaid(g2, nat, s, near2) {
+    if (!stationsOn(g2)) return "Weather stations are switched off in Options.";
+    if (!s || !heardStations(g2, nat).includes(s)) return "You know of no enemy station there.";
+    if (g2.flags[`wxraid:${nat}`] === g2.turn) return "Your raiding party is out already this month.";
+    const d = near2 ?? seasNear(g2, nat, WXS.raid.reach);
+    if (!seasOfStation(g2, s).some((z) => d[z] > 0)) return "It is too far from any harbour of your side for a raiding party.";
+    if (g2.nations[nat].pp < WXS.raid.cost) return "The treasury does not have the money for it.";
+    return null;
+  }
+  function raidStation(g2, nat, s) {
+    if (whyNoStationRaid(g2, nat, s)) return false;
+    const chance = stationRaidChance(g2, nat, s);
+    g2.nations[nat].pp -= WXS.raid.cost;
+    g2.flags[`wxraid:${nat}`] = g2.turn;
+    const won = draw2(g2, g2.turn, "raid", nat, s.kind, s.at) < chance;
+    const where = stationWhere(g2, s), what = s.kind === "ship" ? "weather ship" : "weather post";
+    const foe = g2.nations[s.nat], me = g2.nations[nat];
+    const at4 = s.kind === "post" ? s.at : void 0;
+    if (won) drop(g2, s);
+    if (g2.human === nat) headline(g2, won ? "event" : "info", won ? `Your raiding party destroys the ${foe.adj} ${what} ${where}. Its reports have stopped.` : `Your raiding party does not get through to the ${foe.adj} ${what} ${where}. It still reports.`, nat, at4);
+    else if (g2.human && same3(g2, g2.human, s.nat)) headline(g2, won ? "event" : "info", won ? `${me.adj} raiders destroy ${s.nat === g2.human ? "your" : `the ${foe.adj}`} ${what} ${where}. Its reports have stopped.` : `${me.adj} raiders are driven off from ${s.nat === g2.human ? "your" : `the ${foe.adj}`} ${what} ${where}.`, s.nat, at4);
+    return won;
+  }
+  function stationsMonth(g2) {
+    if (!g2.wx?.length || !stationsOn(g2)) return;
+    for (const s of [...g2.wx]) {
+      const n = g2.nations[s.nat];
+      const tell3 = (text) => {
+        if (s.nat === g2.human) headline(g2, "event", text, s.nat, s.kind === "post" ? s.at : void 0);
+      };
+      if (!n?.alive) {
+        drop(g2, s);
+        continue;
+      }
+      if (s.kind === "post") {
+        if (!same3(g2, g2.regions[s.at].ctrl, s.nat)) {
+          drop(g2, s);
+          tell3(`Your weather post ${stationWhere(g2, s)} is lost with the province.`);
+        }
+        continue;
+      }
+      const hunters = fleetsAt(g2, s.at, (x) => atWar(g2, x, s.nat));
+      const roll4 = draw2(g2, g2.turn, "ship", s.nat, s.at);
+      const sunk = Math.min(WXS.mostFleet, hunters * WXS.fleet);
+      if (roll4 < sunk) {
+        drop(g2, s);
+        tell3(`Your weather ship ${stationWhere(g2, s)} is caught and sunk by the enemy.`);
+      } else if (inGale(g2, s.at) && roll4 < sunk + WXS.gale) {
+        drop(g2, s);
+        tell3(`Your weather ship ${stationWhere(g2, s)} is lost in a gale.`);
+      }
+    }
+  }
+  function aiStations(g2, nat) {
+    if (nat === g2.human || !stationsOn(g2)) return;
+    const n = g2.nations[nat];
+    if (!n?.alive || !n.atWar.length || !g2.airFleets.some((f) => f.nat === nat && f.ftr + f.bmr > 0)) return;
+    const A2 = WXS.ai;
+    if (n.pp >= A2.times * WXS.post.cost && stationsOf(g2, nat).length < A2.most && draw2(g2, g2.turn, "build", nat) < A2.chance) {
+      const safe = (s) => s.risk === 0 && (s.out <= 1 || fleetsAt(g2, s.at, (x) => same3(g2, x, nat)) > 0);
+      const site = stationSites(g2, nat, Infinity).find((s) => safe(s) && n.pp >= A2.times * WXS[s.kind].cost);
+      if (site) orderStation(g2, nat, site.kind, site.at);
+    }
+    if (n.pp >= A2.times * WXS.raid.cost && draw2(g2, g2.turn, "hunt", nat) < A2.raids) {
+      const heard = heardStations(g2, nat);
+      if (!heard.length) return;
+      const near2 = seasNear(g2, nat, WXS.raid.reach);
+      const best = heard.filter((s) => whyNoStationRaid(g2, nat, s, near2) === null).map((s) => ({ s, w: stationRaidOdds(g2, nat, s) })).filter((x) => x.w >= A2.odds).sort((a, b) => b.w - a.w || a.s.at - b.s.at)[0];
+      if (best) raidStation(g2, nat, best.s);
+    }
+  }
+
+  // ../../src/campaign/stormwait.ts
+  var STORM = stormwait_default;
+  var stormWaitSet = (g2) => g2.flags.open === 1 && g2.flags.stormwait === 1;
+  var stormWaitOn = (g2) => stormWaitSet(g2) && weatherOn(g2);
+  function setStormWait(g2, on2) {
+    if (g2.flags.open !== 1) return false;
+    if (on2) g2.flags.stormwait = 1;
+    else {
+      delete g2.flags.stormwait;
+      delete g2.waits;
+    }
+    return stormWaitSet(g2) === on2;
+  }
+  var waitDraw = (g2, ...key8) => new Rng(hashString(`stormwait:${g2.seed}:${key8.join(":")}`)).next();
+  var listOf3 = (g2) => g2.waits && stormWaitOn(g2) ? g2.waits : [];
+  var corpsOf = (g2, id) => g2.corps.find((c) => c.id === id);
+  var waitsOf = (g2, nat) => listOf3(g2).filter((w) => w.nat === nat);
+  var waitingCorps = (g2, w) => w.corps.map((id) => corpsOf(g2, id)).filter((c) => !!c && !c.dead && c.reg === w.from && c.town === void 0);
+  function waitOf(g2, c) {
+    if (!g2.waits) return void 0;
+    return listOf3(g2).find((w) => w.from === c.reg && w.corps.includes(c.id));
+  }
+  var waitsForStorm = (g2, c) => waitOf(g2, c) !== void 0;
+  var monthsHid = (g2, w) => Math.max(0, g2.turn - w.since);
+  var readyAfter = (months6) => months6 <= 0 ? STORM.ready[0] : STORM.ready[Math.min(months6, STORM.ready.length - 1)];
+  function outOfTheStorm(g2, attackers2, target) {
+    if (!g2.waits?.length || !stormWaitOn(g2) || skyAt(g2, target.id) !== "closed") return 0;
+    let all = 0, hid = 0;
+    for (const c of attackers2) {
+      const weight7 = corpsBase(g2, c), w = waitOf(g2, c);
+      all += weight7;
+      if (w && w.to === target.id && !c.fought) hid += weight7 * readyAfter(monthsHid(g2, w));
+    }
+    return all > 0 ? hid / all : 0;
+  }
+  function stormChance(g2, nat, reg, ahead2) {
+    const zone = zoneOfRegion(g2, reg);
+    if (zone < 0) return 0;
+    const told2 = ahead2 === 1 ? skyTold(g2, nat, zone) : null;
+    return told2 ? told2 === "closed" ? 1 : 0 : oddsOf(zone, g2.turn + ahead2)[2] / 10;
+  }
+  function stormWithin(g2, nat, reg, months6 = STORM.ahead) {
+    let none4 = 1;
+    for (let k = 1; k <= months6; k++) none4 *= 1 - stormChance(g2, nat, reg, k);
+    return 1 - none4;
+  }
+  function seenChance(g2, w) {
+    const own2 = Math.min(1, STORM.seen[skyAt(g2, w.from)] + (agentThere(g2, w) ? STORM.seen.agent : 0));
+    return w.nat === g2.human ? Math.max(own2, silenceSought(g2, w.from)) : own2;
+  }
+  var agentThere = (g2, w) => !!g2.human && atWar(g2, g2.human, w.nat) && g2.intel.agents.some((a) => a.reg === w.from && a.ready <= g2.turn) || !!g2.intel.foes?.some((f) => f.reg === w.from && f.found === void 0 && atWar(g2, f.nat, w.nat));
+  var inHand = (c, nat) => !c.dead && (c.nat === nat || c.joint === nat) && c.kind !== "fort" && c.town === void 0 && c.leave === void 0;
+  function whyNotWait(g2, nat, corps, to) {
+    if (!stormWaitSet(g2)) return "Attacking under a storm is switched off in Options.";
+    if (!weatherOn(g2)) return "Armies wait for a storm only with the weather on.";
+    const target = g2.regions[to], able2 = corps.filter((c) => inHand(c, nat));
+    if (!target || !able2.length) return "Pick the army that is to wait first.";
+    const from2 = able2[0].reg, name = placeName(target.name);
+    if (able2.some((c) => c.reg !== from2)) return "One army waits at a time: pick corps that stand together.";
+    if (!g2.regions[from2].nb.includes(to)) return `${name} is not next to your army.`;
+    if (!able2.some(fights)) return "Guns and engineers do not attack alone: a fighting corps has to wait with them.";
+    if (!atWar(g2, nat, target.ctrl)) return `You are not at war with whoever holds ${name}.`;
+    if (!hostileUnits(g2, target, nat).length) return `No enemy troops stand at ${name}: march in to take it.`;
+    const mine6 = waitsOf(g2, nat), here = mine6.find((w) => w.from === from2 && w.to === to);
+    if (here && able2.every((c) => here.corps.includes(c.id))) return `This army already waits for a storm over ${name}.`;
+    if (skyAt(g2, to) === "closed") return `The storm is over ${name} now: attack this month.`;
+    if (stormWithin(g2, nat, to, 6) <= 0) return `No storm closes the sky over ${name} in the next six months.`;
+    if (!here && mine6.filter((w) => w.from !== from2).length >= STORM.most) return `${STORM.most} of your armies wait for a storm already, and your staff can hide no more.`;
+    return null;
+  }
+  function waitForStorm(g2, nat, corps, to) {
+    const why = whyNotWait(g2, nat, corps, to);
+    if (why) return why;
+    const able2 = corps.filter((c) => inHand(c, nat)), from2 = able2[0].reg;
+    const here = waitsOf(g2, nat).find((w2) => w2.from === from2 && w2.to === to);
+    for (const c of able2) leave(g2, c);
+    const ids2 = [.../* @__PURE__ */ new Set([...here?.corps ?? [], ...able2.map((c) => c.id)])].sort((a, b) => a - b);
+    const w = { nat, from: from2, to, since: g2.turn, told: g2.turn, corps: ids2 };
+    (g2.waits ?? (g2.waits = [])).push(w);
+    g2.waits = g2.waits.filter((x) => x === w || !(x.nat === nat && x.from === from2 && x.to === to));
+    return null;
+  }
+  function endWait(g2, nat, from2) {
+    const had = waitsOf(g2, nat).filter((w) => w.from === from2);
+    if (!had.length) return "No army of yours waits for a storm there.";
+    dropWaits(g2, had);
+    return null;
+  }
+  function dropWaits(g2, gone) {
+    g2.waits = (g2.waits ?? []).filter((w) => !gone.includes(w));
+    if (!g2.waits.length) delete g2.waits;
+  }
+  function leave(g2, c) {
+    for (const w of g2.waits ?? []) if (w.corps.includes(c.id)) w.corps = w.corps.filter((id) => id !== c.id);
+    dropWaits(g2, (g2.waits ?? []).filter((w) => !w.corps.length));
+  }
+  function settleWaits(g2, nat) {
+    if (!g2.waits) return;
+    if (!stormWaitOn(g2)) {
+      if (!stormWaitSet(g2)) delete g2.waits;
+      return;
+    }
+    for (const w of g2.waits) if (nat === void 0 || w.nat === nat) w.corps = waitingCorps(g2, w).map((c) => c.id);
+    dropWaits(g2, g2.waits.filter((w) => !w.corps.length || !g2.nations[w.nat]?.alive || !atWar(g2, w.nat, g2.regions[w.to].ctrl) || !waitingCorps(g2, w).some(fights)));
+  }
+  function waitFought(g2, attackers2, defenders) {
+    if (!g2.waits) return;
+    for (const c of attackers2) leave(g2, c);
+    for (const w of g2.waits ?? []) if (defenders.some((c) => w.corps.includes(c.id))) w.since = g2.turn + 1;
+  }
+  var stormsHere = (g2, nat) => waitsOf(g2, nat).filter((w) => skyAt(g2, w.to) === "closed" && waitingCorps(g2, w).length > 0);
+  function waitsMonth(g2) {
+    if (!g2.waits || !stormWaitOn(g2)) return;
+    settleWaits(g2);
+    for (const w of g2.waits ?? []) {
+      if (waitDraw(g2, g2.turn, "seen", w.nat, w.from) >= seenChance(g2, w)) continue;
+      const hid = readyAfter(g2.turn + 1 - w.since);
+      w.since = g2.turn + 1;
+      if (!g2.human || hid <= 0) continue;
+      const place3 = placeName(g2.regions[w.from].name), target = placeName(g2.regions[w.to].name);
+      if (w.nat === g2.human) headline(g2, "event", `The enemy has noticed your army hiding at ${place3}. The surprise is gone, ${silenceFound(g2, w.from) ? "its radios are back on the air, " : ""}and it starts to hide again. It still waits for a storm over ${target}.`, g2.human, w.from);
+      else if (allied(g2, g2.human, g2.regions[w.to].ctrl) && atWar(g2, g2.human, w.nat)) headline(g2, "event", `Patrols at ${target} have found ${theName(g2.nations[w.nat])}'s army at ${place3} hiding its guns under nets and branches. It is waiting for a storm to attack under.`, g2.human, w.to);
+    }
+  }
+  function stormNews(g2) {
+    if (!g2.human || !g2.waits) return;
+    for (const w of stormsHere(g2, g2.human)) {
+      headline(g2, "event", `The storm is over ${placeName(g2.regions[w.to].name)}: the enemy's aircraft are grounded. Your army at ${placeName(g2.regions[w.from].name)} attacks this month. Lead it yourself, or it goes in as you end the month.`, g2.human, w.to);
+    }
+  }
+  function waitWords(g2, w) {
+    const m = monthsHid(g2, w), over = placeName(g2.regions[w.to].name);
+    if (skyAt(g2, w.to) === "closed") return `The storm is over ${over}: this army attacks this month.`;
+    return `Waits for a storm over ${over}${m > 0 ? `, hidden for ${m === 1 ? "a month" : `${m} months`}` : ""}.`;
+  }
+  function stormWords(g2, nat, reg) {
+    const zone = zoneOfRegion(g2, reg), told2 = zone >= 0 ? skyTold(g2, nat, zone) : null;
+    if (told2 === "closed") return `Your weather stations tell of a storm over ${zoneName(zone)} next month.`;
+    const p = Math.round(stormWithin(g2, nat, reg) * 10);
+    return `${p >= 10 ? "A storm is all but certain" : p <= 0 ? "Hardly any chance of a storm" : `About ${p} ${p === 1 ? "chance" : "chances"} in 10 of a storm`} over ${zoneName(zone)} within ${STORM.ahead} months.${told2 ? " None next month, your weather stations say." : ""}`;
+  }
+
   // ../../src/campaign/radiosilence.ts
   var SILENCE = radiosilence_default;
   var silenceOn = (g2) => g2.flags.quiet === 1 && intelRules(g2);
@@ -38826,7 +41058,7 @@
     }
     return silenceOn(g2) === on2;
   }
-  var draw2 = (g2, ...key8) => new Rng(hashString(`radiosilence:${g2.seed}:${key8.join(":")}`)).next();
+  var draw3 = (g2, ...key8) => new Rng(hashString(`radiosilence:${g2.seed}:${key8.join(":")}`)).next();
   var upFirst2 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   var COUNT = ["no", "one", "two", "three", "four", "five", "six"];
   var inWords = (n) => COUNT[n] ?? String(n);
@@ -38838,7 +41070,7 @@
     for (const q of quietArmies(g2)) if (q.corps.includes(c.id)) return q;
     return null;
   }
-  var inOrders = (g2, c, viewer) => g2.intel.taken?.[viewer] !== void 0 && ordersSeen(g2, viewer).includes(c.reg);
+  var inOrders = (g2, c, viewer, ahead2 = 0) => g2.intel.taken?.[viewer] !== void 0 && ordersHeld(g2, viewer).some((o) => o.until >= g2.turn + ahead2 && o.seen.includes(c.reg));
   var hushed = (g2, c, viewer) => quietArmyOf(g2, c) !== null && viewer !== c.nat && !allied(g2, c.nat, viewer) && !inOrders(g2, c, viewer);
   function ordersNameIt(g2, corps) {
     const me = g2.human;
@@ -38874,32 +41106,37 @@
     }
     return all > gone ? Math.min(SILENCE.swell, all / (all - gone)) : SILENCE.swell;
   }
-  function silenceMul(g2, c) {
+  function silenceMul(g2, c, ahead2 = 0) {
     const Q = g2.intel?.quiet;
     if (!Q || c.nat !== g2.human || !silenceOn(g2)) return 1;
-    return Q.late?.[c.id] === g2.turn || quietArmyOf(g2, c) ? SILENCE.mul : 1;
+    const q = quietArmyOf(g2, c);
+    return Q.late?.[c.id] === g2.turn + ahead2 || q && (!ahead2 || g2.turn + ahead2 <= q.until + 1) ? SILENCE.mul : 1;
   }
-  function surpriseOf(g2, attackers2, defenders) {
+  function surpriseOf(g2, attackers2, defenders, ahead2 = 0) {
     if (!g2.intel?.quiet || !silenceOn(g2) || !defenders.length) return null;
     const nats = [...new Set(defenders.map((d) => d.nat))];
     let all = 0, quiet2 = 0, ripe = 0, unseen = 0, named6 = 0;
     for (const c of attackers2) {
       const w = c.divs * c.str, q = quietArmyOf(g2, c);
       all += w;
-      if (!q) continue;
+      if (!q || ahead2 && g2.turn + ahead2 > q.until) continue;
       quiet2 += w;
-      if (q.from >= g2.turn) continue;
+      if (q.from >= g2.turn + ahead2) continue;
       ripe += w;
-      if (nats.some((n) => inOrders(g2, c, n))) named6 += w;
-      else if (nats.every((n) => underFog(g2, n) && staffKnows(g2, n, c).level !== "exact")) unseen += w;
+      if (nats.some((n) => inOrders(g2, c, n, ahead2))) named6 += w;
+      else if (nats.every((n) => underFog(g2, n) && (ahead2 > 0 || staffKnows(g2, n, c).level !== "exact"))) unseen += w;
     }
     const least = all * SILENCE.share;
     if (!quiet2) return null;
     if (quiet2 < least) return "few";
     return unseen >= least ? "yes" : ripe < least ? "fresh" : unseen + named6 >= least ? "orders" : "known";
   }
-  function silenceLines(g2, attackers2, surprise) {
-    const out = attackers2.filter((c) => silenceMul(g2, c) < 1);
+  var silenceEnds = (g2, corps, ahead2) => corps.some((c) => {
+    const q = quietArmyOf(g2, c);
+    return q !== null && g2.turn + ahead2 > q.until;
+  });
+  function silenceLines(g2, attackers2, surprise, ahead2 = 0) {
+    const out = attackers2.filter((c) => silenceMul(g2, c, ahead2) < 1);
     const lines2 = [{
       label: "Radio silence",
       value: `Orders come by dispatch rider: ${listAnd(out.map((c) => c.name))}`,
@@ -38912,11 +41149,11 @@
     if (surprise === "few") lines2.push({ label: "No surprise", value: "Most of this attack is on the air, and the enemy hears it coming", effect: `With at least ${Math.round(SILENCE.share * 100) === 50 ? "half" : `${Math.round(SILENCE.share * 100)}%`} of it quiet: attack up ${Math.round((SILENCE.surprise - 1) * 100)}%` });
     return lines2;
   }
-  function speak(g2, ids2, late) {
+  function speak(g2, ids2, late, from2 = g2.turn) {
     const Q = g2.intel.quiet;
     if (!Q) return;
     for (const id of ids2) {
-      (Q.rest ?? (Q.rest = {}))[id] = g2.turn + SILENCE.rest;
+      (Q.rest ?? (Q.rest = {}))[id] = from2 + SILENCE.rest;
       if (late) (Q.late ?? (Q.late = {}))[id] = g2.turn;
     }
     for (const q of Q.armies) q.corps = q.corps.filter((id) => !ids2.includes(id));
@@ -38933,6 +41170,12 @@
   }
   function silenceProbed(g2, met2) {
     if (g2.intel?.quiet && silenceOn(g2)) speak(g2, met2.filter((c) => quietArmyOf(g2, c)).map((c) => c.id), true);
+  }
+  function silenceFound(g2, reg) {
+    if (!g2.intel?.quiet || !silenceOn(g2)) return false;
+    const found2 = new Set(g2.regions[reg].units.filter((c) => !c.dead).map((c) => quietArmyOf(g2, c)).filter((q) => q !== null));
+    speak(g2, [...found2].flatMap((q) => q.corps), false, g2.turn + 1);
+    return found2.size > 0;
   }
   function silenceSplit(g2, from2, part) {
     const Q = g2.intel?.quiet;
@@ -38988,6 +41231,15 @@
     for (const c of g2.corps) if (!c.dead && q.corps.includes(c.id)) by2.set(c.reg, [...by2.get(c.reg) ?? [], c]);
     return [...by2].map(([reg, corps]) => ({ reg, corps })).sort((a, b) => b.corps.length - a.corps.length || a.reg - b.reg);
   }
+  function watchedAt(g2, regs) {
+    const foes = (g2.intel.foes ?? []).filter((f) => !allied(g2, f.nat, g2.human)).map((f) => f.reg);
+    return regs.some((reg) => foes.includes(reg) || g2.regions[reg].nb.some((j) => foes.includes(j)));
+  }
+  function silenceSought(g2, reg) {
+    if (!g2.intel?.quiet || !silenceOn(g2)) return 0;
+    const here = quietArmies(g2).filter((q) => q.until > g2.turn && g2.regions[reg].units.some((c) => !c.dead && q.corps.includes(c.id)));
+    return Math.max(0, ...here.map((q) => watchedAt(g2, quietPlaces(g2, q).map((p) => p.reg)) ? SILENCE.watched : SILENCE.found));
+  }
   function silenceMonth(g2, nat) {
     const Q = g2.intel.quiet;
     if (!Q || !silenceOn(g2)) return;
@@ -38997,7 +41249,6 @@
     const alive = new Set(g2.corps.filter((c) => !c.dead && c.nat === nat).map((c) => c.id));
     for (const q of Q.armies) q.corps = q.corps.filter((id) => alive.has(id));
     Q.armies = Q.armies.filter((q) => q.corps.length);
-    const foes = (g2.intel.foes ?? []).filter((f) => !allied(g2, f.nat, nat)).map((f) => f.reg);
     for (const q of [...Q.armies].sort((a, b) => a.id - b.id)) {
       if (q.from >= g2.turn) continue;
       const at4 = quietPlaces(g2, q), r = g2.regions[at4[0]?.reg ?? q.reg];
@@ -39010,8 +41261,9 @@
         speak(g2, [...q.corps], true);
         continue;
       }
-      const eyes = at4.some((p) => foes.includes(p.reg) || g2.regions[p.reg].nb.some((j) => foes.includes(j)));
-      if (draw2(g2, g2.turn, "found", q.id) < (eyes ? SILENCE.watched : SILENCE.found)) {
+      if (at4.some((p) => p.corps.some((c) => waitsForStorm(g2, c)))) continue;
+      const eyes = watchedAt(g2, at4.map((p) => p.reg));
+      if (draw3(g2, g2.turn, "found", q.id) < (eyes ? SILENCE.watched : SILENCE.found)) {
         say(`${g2.nations[nat].atWar.length ? "The enemy has" : "Foreign listeners have"} found your quiet army ${inOrAt(r)}${eyes ? ": an agent is watching that ground" : ", by the silence where its radios used to be"}. It is back on the air.`, false);
         speak(g2, [...q.corps], false);
       }
@@ -39727,7 +41979,7 @@
     }
     return best;
   }
-  function draw3(g2, nat, st) {
+  function draw4(g2, nat, st) {
     const D4 = GOV.directives, n = g2.nations[nat];
     const rng = new Rng(hashString(`gov:${g2.seed}:${g2.turn}:${nat}`));
     const base = { id: g2.turn, nat, issued: g2.turn };
@@ -40386,7 +42638,7 @@
     headMonth(g2, n, st);
     noteReach(g2, nat, st);
     if (!st.dir && g2.turn >= st.next) {
-      const d = draw3(g2, nat, st);
+      const d = draw4(g2, nat, st);
       if (d) {
         st.dir = d;
         note2(g2, st, `Directive: ${d.title}.`);
@@ -40519,7 +42771,7 @@
     const d = st.dir;
     const C5 = GOV.capital, doubts = doubted(st);
     const v = st.vow, vr = v ? g2.regions[v.region] : void 0;
-    const asked4 = st.head ? generalBy(g2, st.head.general) : void 0, askedCorps = asked4 ? corpsOf(g2, asked4) : null;
+    const asked4 = st.head ? generalBy(g2, st.head.general) : void 0, askedCorps = asked4 ? corpsOf2(g2, asked4) : null;
     const stood = st.stood ? generalBy(g2, st.stood.general) : void 0;
     const H = GOV.head, P2 = GOV.promise;
     return {
@@ -40577,7 +42829,7 @@
   }
 
   // ../../src/campaign/claims.ts
-  var listOf2 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+  var listOf4 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
   var cap = (s) => s ? s[0].toUpperCase() + s.slice(1) : s;
   var markHolds = (g2, c) => c.split("|").some((x) => holds2(g2, x));
   var mayStay = (g2, id) => {
@@ -40614,7 +42866,7 @@
       const closed = closeBook(g2, id);
       if (!closed.length) continue;
       const [first2, ...rest] = closed;
-      const told2 = `History's book is closed in ${first2}: ${t.stays.why}.${rest.length ? ` With it the book is closed in ${listOf2(rest)}.` : ""} From here on the staffs there decide for themselves.`;
+      const told2 = `History's book is closed in ${first2}: ${t.stays.why}.${rest.length ? ` With it the book is closed in ${listOf4(rest)}.` : ""} From here on the staffs there decide for themselves.`;
       if (g2.human) warning(g2, "History's book", told2, g2.human);
       else headline(g2, "event", told2);
       out.push(...closed);
@@ -40638,7 +42890,7 @@
       const closed = closeBook(g2, m.theatre);
       failed.push(m);
       const [first2, ...rest] = closed;
-      const told2 = `History's book is closed in ${first2}: ${m.why}.${rest.length ? ` With it the book is closed in ${listOf2(rest)}.` : ""} From here on the staffs there decide for themselves.`;
+      const told2 = `History's book is closed in ${first2}: ${m.why}.${rest.length ? ` With it the book is closed in ${listOf4(rest)}.` : ""} From here on the staffs there decide for themselves.`;
       if (g2.human) warning(g2, "History's book", told2, g2.human);
       else headline(g2, "event", told2);
     });
@@ -40659,7 +42911,7 @@
       n.home = home;
       if (Math.abs(home) >= 15 && Math.sign(home) !== Math.sign(was)) turned.push(`${n.name} toward ${blocWord(home)}`);
     }
-    headline(g2, "event", turned.length ? `Nobody has read the history books this time. The chancelleries report new leanings: ${listOf2(turned.slice(0, 6))}${turned.length > 6 ? ", and others besides" : ""}.` : "Nobody has read the history books this time: any country may yet pick either side.");
+    headline(g2, "event", turned.length ? `Nobody has read the history books this time. The chancelleries report new leanings: ${listOf4(turned.slice(0, 6))}${turned.length > 6 ? ", and others besides" : ""}.` : "Nobody has read the history books this time: any country may yet pick either side.");
     return turned;
   }
   var C2 = HISTORY.claims;
@@ -40705,8 +42957,8 @@
     const waited = g2.turn >= 3 + Math.floor(dialDraw(g2, "wait", a.id) * (S4.wait ?? 0));
     if (busy.length) {
       if (!S4.bold && guarded(g2, a)) return null;
-      if (lost >= C2.weak) return `${H.name} is hard pressed by ${listOf2(busy.slice(0, 2).map((e) => g2.nations[e].name))}`;
-      if (good && (f || S4.bold && waited)) return f ? `${theName(H, true)}'s armies are away fighting ${listOf2(busy.slice(0, 2).map((e) => g2.nations[e].name))}` : `${theName(H, true)} holds it with a handful of troops while it fights ${listOf2(busy.slice(0, 2).map((e) => g2.nations[e].name))}`;
+      if (lost >= C2.weak) return `${H.name} is hard pressed by ${listOf4(busy.slice(0, 2).map((e) => g2.nations[e].name))}`;
+      if (good && (f || S4.bold && waited)) return f ? `${theName(H, true)}'s armies are away fighting ${listOf4(busy.slice(0, 2).map((e) => g2.nations[e].name))}` : `${theName(H, true)} holds it with a handful of troops while it fights ${listOf4(busy.slice(0, 2).map((e) => g2.nations[e].name))}`;
       return null;
     }
     if (!S4.bold || !good || !waited) return null;
@@ -43598,1622 +45850,6 @@
     ]
   };
 
-  // ../../data/campaign/weather.json
-  var weather_default = {
-    _about: "Weather (ruling 127, the sky's words ruling 143; the grand campaign only). Each month each weather zone is under a clear sky, cloud, or a closed sky, dealt by the campaign's seed from the zone's odds for that month ('odds': twelve rows, January first, of [clear, cloud, closed] in tenths). Under cloud everything flies and only the odds change ('cloud'); under a closed sky nothing flies in the zone for either side: no raid, no group based there, no air support, no sea cover or strike, no air scouting. A mission needs an open sky at its base and at its target. This month's sky is known before any order; next month's is a forecast with the true odds. At stops 1 and 2 of the history dial the months in 'book' are as history had them. 'zones' are a theatre's worth of land, or a sea: 'lands' match a province by who held it on the first day ('nats'), on which map ('world': the Americas and the Atlantic beyond Europe's map), and where it lies ('x' and 'y', [least, most], null for no bound); on the far side of the world ('far') by where the ground lies alone, its latitude and longitude ('lat', 'lon', degrees north and east), whoever holds it, so a tropical island never reads a northern winter; the first clause that matches wins, and a province no clause matches has no weather. 'seas' are the sea zones under the zone's sky. 'plate' is the point where the zone's plate is drawn, 'snow' the months a closed sky snows instead of rains (a look, no rule). 'on' switches weather on for new grand campaigns (a campaign keeps the setting it began with, in g.flags.weather).",
-    on: false,
-    cloud: {
-      bombsDay: 0.6,
-      bombsNight: 0.8,
-      met: 0.7,
-      gunsDay: 0.7,
-      gunsNight: 0.5,
-      support: 0.5
-    },
-    zones: [
-      {
-        key: "nwe",
-        name: "North-west Europe",
-        the: false,
-        plate: [300, 860],
-        snow: [12, 1, 2],
-        seas: ["North Sea", "English Channel", "Irish Sea", "Skagerrak"],
-        odds: [[2, 5, 3], [2, 5, 3], [3, 5, 2], [4, 5, 1], [5, 5, 0], [6, 4, 0], [6, 4, 0], [6, 4, 0], [5, 4, 1], [3, 5, 2], [2, 5, 3], [2, 5, 3]]
-      },
-      {
-        key: "central",
-        name: "Central Europe",
-        the: false,
-        plate: [640, 790],
-        snow: [12, 1, 2],
-        seas: ["Baltic Sea"],
-        odds: [[3, 4, 3], [3, 4, 3], [4, 4, 2], [5, 4, 1], [6, 4, 0], [6, 4, 0], [7, 3, 0], [7, 3, 0], [6, 3, 1], [4, 4, 2], [2, 5, 3], [3, 4, 3]]
-      },
-      {
-        key: "scand",
-        name: "Scandinavia",
-        the: false,
-        plate: [700, 300],
-        snow: [11, 12, 1, 2, 3],
-        seas: ["Gulf of Bothnia"],
-        odds: [[3, 3, 4], [3, 4, 3], [4, 4, 2], [4, 4, 2], [5, 4, 1], [6, 4, 0], [6, 4, 0], [5, 4, 1], [4, 4, 2], [3, 4, 3], [2, 4, 4], [2, 4, 4]]
-      },
-      {
-        key: "nrus",
-        name: "Northern Russia",
-        the: false,
-        plate: [1230, 520],
-        snow: [11, 12, 1, 2, 3],
-        seas: ["Gulf of Finland"],
-        odds: [[4, 3, 3], [4, 3, 3], [4, 4, 2], [3, 5, 2], [6, 4, 0], [7, 3, 0], [7, 3, 0], [7, 3, 0], [5, 4, 1], [3, 5, 2], [2, 5, 3], [3, 4, 3]]
-      },
-      {
-        key: "srus",
-        name: "Southern Russia",
-        the: false,
-        plate: [1250, 860],
-        snow: [12, 1, 2],
-        seas: ["Black Sea"],
-        odds: [[4, 3, 3], [4, 4, 2], [4, 4, 2], [5, 4, 1], [7, 3, 0], [8, 2, 0], [8, 2, 0], [8, 2, 0], [7, 3, 0], [5, 4, 1], [3, 4, 3], [3, 4, 3]]
-      },
-      {
-        key: "balkans",
-        name: "Danube and Balkans",
-        the: true,
-        plate: [840, 1060],
-        snow: [12, 1, 2],
-        seas: [],
-        odds: [[3, 5, 2], [3, 5, 2], [4, 5, 1], [5, 4, 1], [6, 4, 0], [7, 3, 0], [8, 2, 0], [8, 2, 0], [7, 3, 0], [5, 4, 1], [3, 5, 2], [3, 5, 2]]
-      },
-      {
-        key: "italy",
-        name: "Italy",
-        the: false,
-        plate: [600, 1110],
-        snow: [1, 2],
-        seas: [],
-        odds: [[3, 5, 2], [3, 5, 2], [4, 5, 1], [5, 4, 1], [7, 3, 0], [8, 2, 0], [9, 1, 0], [9, 1, 0], [7, 3, 0], [5, 4, 1], [3, 5, 2], [3, 5, 2]]
-      },
-      {
-        key: "iberia",
-        name: "Iberia",
-        the: false,
-        plate: [200, 1240],
-        snow: [],
-        seas: ["Iberian Coast"],
-        odds: [[4, 5, 1], [4, 5, 1], [5, 4, 1], [6, 4, 0], [7, 3, 0], [8, 2, 0], [9, 1, 0], [9, 1, 0], [8, 2, 0], [6, 4, 0], [4, 5, 1], [4, 5, 1]]
-      },
-      {
-        key: "nafrica",
-        name: "North Africa",
-        the: false,
-        plate: [600, 1630],
-        snow: [],
-        seas: [],
-        odds: [[6, 3, 1], [6, 3, 1], [6, 3, 1], [6, 3, 1], [7, 2, 1], [9, 1, 0], [9, 1, 0], [9, 1, 0], [9, 1, 0], [8, 2, 0], [7, 3, 0], [6, 3, 1]]
-      },
-      {
-        key: "mideast",
-        name: "Middle East",
-        the: true,
-        plate: [1250, 1420],
-        snow: [12, 1, 2],
-        seas: [],
-        odds: [[5, 4, 1], [5, 4, 1], [6, 3, 1], [7, 3, 0], [8, 2, 0], [9, 1, 0], [9, 1, 0], [9, 1, 0], [9, 1, 0], [8, 2, 0], [6, 3, 1], [5, 4, 1]]
-      },
-      {
-        key: "atlantic",
-        name: "North Atlantic",
-        the: true,
-        plate: [-300, 700],
-        snow: [],
-        seas: ["North Atlantic", "Western Approaches", "Bay of Biscay", "Iceland Gap", "Denmark Strait", "Mid-Atlantic Gap", "Labrador Sea", "Grand Banks", "Azores Waters", "Canary Basin"],
-        odds: [[1, 5, 4], [1, 5, 4], [2, 5, 3], [3, 5, 2], [4, 5, 1], [4, 5, 1], [5, 4, 1], [5, 4, 1], [4, 5, 1], [2, 5, 3], [1, 5, 4], [1, 5, 4]]
-      },
-      {
-        key: "arctic",
-        name: "Arctic",
-        the: true,
-        plate: [800, 40],
-        snow: [10, 11, 12, 1, 2, 3, 4],
-        seas: ["Norwegian Sea", "Barents Sea"],
-        odds: [[1, 4, 5], [1, 5, 4], [2, 5, 3], [3, 5, 2], [4, 5, 1], [4, 5, 1], [4, 5, 1], [3, 5, 2], [2, 5, 3], [1, 5, 4], [1, 4, 5], [1, 4, 5]]
-      },
-      {
-        key: "med",
-        name: "Mediterranean",
-        the: true,
-        plate: [700, 1440],
-        snow: [],
-        seas: ["Western Mediterranean", "Tyrrhenian Sea", "Adriatic Sea", "Ionian Sea", "Aegean Sea", "Eastern Mediterranean", "Central Mediterranean", "Libyan Sea"],
-        odds: [[4, 4, 2], [4, 4, 2], [5, 4, 1], [6, 4, 0], [7, 3, 0], [8, 2, 0], [9, 1, 0], [9, 1, 0], [8, 2, 0], [6, 3, 1], [4, 4, 2], [4, 4, 2]]
-      },
-      {
-        key: "namerica",
-        name: "North America",
-        the: false,
-        plate: [-2200, 1500],
-        snow: [12, 1, 2, 3],
-        seas: ["Hudson Bay", "Gulf of St Lawrence", "Gulf of Maine", "Eastern Seaboard", "Carolina Coast", "Scotian Shelf", "California Coast", "North-East Pacific"],
-        odds: [[3, 5, 2], [3, 5, 2], [4, 5, 1], [5, 4, 1], [6, 4, 0], [7, 3, 0], [7, 3, 0], [7, 3, 0], [7, 3, 0], [6, 4, 0], [4, 5, 1], [3, 5, 2]]
-      },
-      {
-        key: "caribbean",
-        name: "Caribbean",
-        the: true,
-        plate: [-1700, 2200],
-        snow: [],
-        seas: ["Sargasso Sea", "Straits of Florida", "Gulf of Mexico", "Caribbean Sea", "Leeward Passage", "Gulf of Tehuantepec", "Gulf of Panama", "Guiana Coast"],
-        odds: [[7, 3, 0], [7, 3, 0], [8, 2, 0], [8, 2, 0], [7, 3, 0], [6, 4, 0], [6, 3, 1], [5, 4, 1], [5, 4, 1], [6, 3, 1], [7, 3, 0], [7, 3, 0]]
-      },
-      {
-        key: "samerica",
-        name: "South America",
-        the: false,
-        plate: [-1300, 3700],
-        snow: [],
-        seas: ["Gulf of Guayaquil", "Peruvian Coast", "Atacama Coast", "Chilean Sea", "Patagonian Channels", "Eastern Pacific", "South-East Pacific", "Amazon Mouth", "Bahia Coast", "Santos Bight", "River Plate", "Argentine Sea", "Falkland Waters"],
-        odds: [[6, 4, 0], [6, 4, 0], [6, 4, 0], [6, 4, 0], [6, 4, 0], [5, 4, 1], [5, 4, 1], [5, 4, 1], [6, 4, 0], [6, 4, 0], [6, 4, 0], [6, 4, 0]]
-      },
-      {
-        key: "satlantic",
-        name: "South Atlantic",
-        the: true,
-        plate: [-300, 3200],
-        snow: [],
-        seas: ["Tropical Atlantic", "Atlantic Narrows", "South Atlantic", "Sierra Leone Basin", "Gulf of Guinea", "Angola Basin", "Cape Basin"],
-        odds: [[5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1]]
-      },
-      {
-        key: "npacific",
-        name: "North Pacific",
-        the: true,
-        far: true,
-        plate: [4649, 436],
-        snow: [10, 11, 12, 1, 2, 3, 4],
-        seas: [],
-        odds: [[2, 4, 4], [2, 4, 4], [3, 4, 3], [3, 4, 3], [3, 4, 3], [2, 4, 4], [2, 4, 4], [2, 4, 4], [3, 4, 3], [3, 4, 3], [2, 4, 4], [2, 4, 4]]
-      },
-      {
-        key: "siberia",
-        name: "Siberia",
-        the: false,
-        far: true,
-        plate: [2810, 606],
-        snow: [10, 11, 12, 1, 2, 3, 4],
-        seas: [],
-        odds: [[5, 3, 2], [5, 3, 2], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [4, 5, 1], [4, 5, 1], [5, 4, 1], [4, 4, 2], [4, 3, 3], [5, 3, 2]]
-      },
-      {
-        key: "manchuria",
-        name: "Manchuria and Mongolia",
-        the: false,
-        far: true,
-        plate: [3353, 1071],
-        snow: [11, 12, 1, 2, 3],
-        seas: [],
-        odds: [[6, 3, 1], [6, 3, 1], [6, 3, 1], [6, 3, 1], [6, 3, 1], [5, 4, 1], [3, 5, 2], [3, 5, 2], [6, 3, 1], [7, 3, 0], [6, 3, 1], [6, 3, 1]]
-      },
-      {
-        key: "njapan",
-        name: "Northern Japan",
-        the: false,
-        far: true,
-        plate: [3948, 1160],
-        snow: [12, 1, 2, 3],
-        seas: [],
-        odds: [[2, 5, 3], [2, 5, 3], [3, 5, 2], [4, 5, 1], [5, 4, 1], [3, 5, 2], [3, 5, 2], [4, 4, 2], [4, 4, 2], [5, 4, 1], [3, 5, 2], [2, 5, 3]]
-      },
-      {
-        key: "sjapan",
-        name: "Southern Japan",
-        the: false,
-        far: true,
-        plate: [3759, 1519],
-        snow: [],
-        seas: [],
-        odds: [[6, 3, 1], [5, 4, 1], [4, 5, 1], [4, 5, 1], [4, 5, 1], [2, 5, 3], [3, 5, 2], [4, 4, 2], [3, 4, 3], [5, 4, 1], [6, 3, 1], [6, 3, 1]]
-      },
-      {
-        key: "nchina",
-        name: "North China and Korea",
-        the: false,
-        far: true,
-        plate: [3220, 1394],
-        snow: [12, 1, 2],
-        seas: [],
-        odds: [[7, 3, 0], [6, 3, 1], [6, 3, 1], [6, 3, 1], [6, 3, 1], [5, 4, 1], [3, 5, 2], [3, 5, 2], [6, 3, 1], [7, 3, 0], [6, 3, 1], [7, 3, 0]]
-      },
-      {
-        key: "schina",
-        name: "South China",
-        the: false,
-        far: true,
-        plate: [3139, 1757],
-        snow: [],
-        seas: [],
-        odds: [[3, 4, 3], [3, 4, 3], [3, 5, 2], [3, 5, 2], [3, 5, 2], [2, 5, 3], [3, 4, 3], [4, 4, 2], [5, 4, 1], [6, 3, 1], [5, 4, 1], [3, 4, 3]]
-      },
-      {
-        key: "tibet",
-        name: "Tibet and the Himalaya",
-        the: false,
-        far: true,
-        plate: [2506, 1556],
-        snow: [11, 12, 1, 2, 3],
-        seas: [],
-        odds: [[7, 2, 1], [6, 3, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [4, 4, 2], [3, 5, 2], [3, 5, 2], [4, 5, 1], [7, 3, 0], [7, 3, 0], [7, 2, 1]]
-      },
-      {
-        key: "casia",
-        name: "Central Asia",
-        the: false,
-        far: true,
-        plate: [2012, 1261],
-        snow: [12, 1, 2],
-        seas: [],
-        odds: [[5, 4, 1], [5, 4, 1], [5, 4, 1], [6, 3, 1], [7, 3, 0], [8, 2, 0], [9, 1, 0], [9, 1, 0], [8, 2, 0], [7, 3, 0], [5, 4, 1], [5, 4, 1]]
-      },
-      {
-        key: "india",
-        name: "India and Burma",
-        the: false,
-        far: true,
-        plate: [2372, 1934],
-        snow: [],
-        seas: [],
-        odds: [[8, 2, 0], [8, 2, 0], [8, 2, 0], [7, 3, 0], [5, 4, 1], [3, 4, 3], [2, 4, 4], [2, 4, 4], [3, 4, 3], [6, 3, 1], [8, 2, 0], [8, 2, 0]]
-      },
-      {
-        key: "seasia",
-        name: "South-east Asia",
-        the: false,
-        far: true,
-        plate: [3117, 2609],
-        snow: [],
-        seas: [],
-        odds: [[5, 4, 1], [6, 3, 1], [6, 3, 1], [5, 4, 1], [4, 4, 2], [3, 4, 3], [3, 4, 3], [3, 4, 3], [3, 4, 3], [4, 4, 2], [4, 4, 2], [4, 4, 2]]
-      },
-      {
-        key: "pacific",
-        name: "Pacific islands",
-        the: true,
-        far: true,
-        plate: [4357, 2792],
-        snow: [],
-        seas: [],
-        odds: [[4, 5, 1], [4, 5, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [4, 5, 1], [4, 4, 2], [4, 4, 2], [4, 4, 2], [5, 4, 1], [4, 5, 1]]
-      },
-      {
-        key: "australasia",
-        name: "Australasia",
-        the: false,
-        far: true,
-        plate: [3929, 4024],
-        snow: [],
-        seas: [],
-        odds: [[5, 4, 1], [5, 4, 1], [5, 4, 1], [6, 3, 1], [6, 3, 1], [5, 4, 1], [5, 4, 1], [6, 3, 1], [6, 3, 1], [6, 3, 1], [6, 3, 1], [5, 4, 1]]
-      },
-      {
-        key: "arabia",
-        name: "Arabia and the Gulf",
-        the: false,
-        far: true,
-        plate: [1537, 1817],
-        snow: [],
-        seas: [],
-        odds: [[8, 2, 0], [8, 2, 0], [9, 1, 0], [9, 1, 0], [9, 1, 0], [8, 2, 0], [8, 2, 0], [8, 2, 0], [9, 1, 0], [9, 1, 0], [9, 1, 0], [8, 2, 0]]
-      },
-      {
-        key: "wafrica",
-        name: "West Africa",
-        the: false,
-        far: true,
-        plate: [279, 2433],
-        snow: [],
-        seas: [],
-        odds: [[7, 3, 0], [7, 3, 0], [7, 3, 0], [6, 3, 1], [5, 4, 1], [4, 4, 2], [3, 4, 3], [3, 4, 3], [4, 4, 2], [5, 4, 1], [7, 3, 0], [7, 3, 0]]
-      },
-      {
-        key: "cafrica",
-        name: "Central Africa",
-        the: false,
-        far: true,
-        plate: [795, 2891],
-        snow: [],
-        seas: [],
-        odds: [[5, 4, 1], [5, 4, 1], [4, 4, 2], [4, 4, 2], [4, 4, 2], [5, 4, 1], [5, 4, 1], [5, 4, 1], [4, 4, 2], [4, 4, 2], [4, 4, 2], [5, 4, 1]]
-      },
-      {
-        key: "eafrica",
-        name: "East Africa",
-        the: false,
-        far: true,
-        plate: [1244, 2658],
-        snow: [],
-        seas: [],
-        odds: [[7, 3, 0], [7, 3, 0], [6, 3, 1], [4, 4, 2], [4, 4, 2], [5, 4, 1], [5, 4, 1], [5, 4, 1], [6, 3, 1], [6, 3, 1], [5, 4, 1], [6, 3, 1]]
-      },
-      {
-        key: "safrica",
-        name: "Southern Africa",
-        the: false,
-        far: true,
-        plate: [1071, 3739],
-        snow: [],
-        seas: [],
-        odds: [[6, 3, 1], [6, 3, 1], [6, 3, 1], [7, 3, 0], [7, 3, 0], [6, 3, 1], [6, 3, 1], [7, 3, 0], [7, 3, 0], [6, 3, 1], [6, 3, 1], [6, 3, 1]]
-      }
-    ],
-    lands: [
-      { zone: "mideast", world: false, nats: ["TUR", "IRQ", "IRN"] },
-      { zone: "mideast", world: false, nats: ["FRA"], x: [1150, null] },
-      { zone: "mideast", world: false, nats: ["UK"], x: [1130, null], y: [null, 1620] },
-      { zone: "nafrica", world: false, nats: ["FRA"], y: [1380, null] },
-      { zone: "nafrica", world: false, nats: ["ITA"], y: [1540, null] },
-      { zone: "nafrica", world: false, nats: ["UK"], y: [1580, null] },
-      { zone: "nafrica", world: false, nats: ["ESP"], y: [1440, null] },
-      { zone: "balkans", world: false, nats: ["HUN", "SVK", "ROM", "YUG", "BUL", "GRE"] },
-      { zone: "balkans", world: false, nats: ["ITA"], x: [780, null] },
-      { zone: "italy", world: false, nats: ["ITA"] },
-      { zone: "italy", world: false, nats: ["FRA"], y: [1150, null] },
-      { zone: "italy", world: false, nats: ["UK"], x: [600, null] },
-      { zone: "iberia", world: false, nats: ["ESP", "POR"] },
-      { zone: "iberia", world: false, nats: ["UK"], y: [1300, null] },
-      { zone: "nwe", world: false, nats: ["UK", "IRL", "NED", "BEL", "LUX", "DEN", "FRA"] },
-      { zone: "central", world: false, nats: ["GER", "POL", "SUI", "LIT", "LAT", "EST"] },
-      { zone: "scand", world: false, nats: ["NOR", "SWE", "FIN"] },
-      { zone: "nrus", world: false, nats: ["SOV"], y: [null, 759] },
-      { zone: "srus", world: false, nats: ["SOV"] },
-      { zone: "atlantic", world: true, nats: ["DEN", "POR", "ESP"] },
-      { zone: "namerica", world: true, nats: ["USA", "CAN"] },
-      { zone: "namerica", world: true, nats: ["UK"], y: [null, 1100] },
-      { zone: "samerica", world: true, nats: ["UK"], y: [4e3, null] },
-      { zone: "samerica", world: true, nats: ["BRA", "ARG", "PER", "CHL", "BOL", "ECU", "URU", "PAR"] },
-      { zone: "caribbean", world: true, nats: ["MEX", "CUB", "GUA", "NIC", "HON", "COS", "PAN", "HAI", "DOM", "ELS", "VEN", "COL", "UK", "NED", "FRA"] },
-      { zone: "npacific", far: true, lat: [50, null], lon: [150, null] },
-      { zone: "npacific", far: true, lat: [50, null], lon: [null, -100] },
-      { zone: "nrus", far: true, lat: [50, null], lon: [null, 65] },
-      { zone: "srus", far: true, lat: [45, null], lon: [null, 65] },
-      { zone: "siberia", far: true, lat: [50, null], lon: [65, 150] },
-      { zone: "njapan", far: true, lat: [41, 50], lon: [141, 160] },
-      { zone: "njapan", far: true, lat: [38, 41], lon: [138, 146] },
-      { zone: "manchuria", far: true, lat: [40, 50], lon: [87, 141] },
-      { zone: "casia", far: true, lat: [35, 50], lon: [45, 87] },
-      { zone: "casia", far: true, lat: [33.5, 45], lon: [60, 71.5] },
-      { zone: "tibet", far: true, lat: [29, 37], lon: [78.5, 100] },
-      { zone: "tibet", far: true, lat: [33, 37], lon: [74, 78.5] },
-      { zone: "casia", far: true, lat: [35, 45], lon: [87, 100] },
-      { zone: "sjapan", far: true, lat: [24, 38], lon: [129.5, 150] },
-      { zone: "sjapan", far: true, lat: [24, 30], lon: [122.5, 150] },
-      { zone: "nchina", far: true, lat: [33, 40], lon: [100, 131] },
-      { zone: "seasia", far: true, lat: [-11, 6], lon: [94, 128] },
-      { zone: "india", far: true, lat: [16, 34.5], lon: [60, 100] },
-      { zone: "india", far: true, lat: [-5, 16], lon: [60, 98] },
-      { zone: "seasia", far: true, lat: [-11, 21.5], lon: [98, 128] },
-      { zone: "schina", far: true, lat: [18, 33], lon: [97, 123] },
-      { zone: "pacific", far: true, lat: [-12, 30], lon: [128, null] },
-      { zone: "pacific", far: true, lat: [-12, 30], lon: [null, -100] },
-      { zone: "pacific", far: true, lat: [-30, -12], lon: [160, null] },
-      { zone: "pacific", far: true, lat: [-30, -12], lon: [null, -100] },
-      { zone: "australasia", far: true, lat: [null, -11.5], lon: [110, null] },
-      { zone: "arabia", far: true, lat: [24, 35], lon: [36, 63] },
-      { zone: "arabia", far: true, lat: [19, 24], lon: [38.5, 63] },
-      { zone: "arabia", far: true, lat: [16, 19], lon: [40, 63] },
-      { zone: "arabia", far: true, lat: [12, 16], lon: [42.8, 63] },
-      { zone: "nafrica", far: true, lat: [19, 40], lon: [-25, 40] },
-      { zone: "safrica", far: true, lat: [null, -12], lon: [5, 62] },
-      { zone: "wafrica", far: true, lat: [4, 19], lon: [-30, 16] },
-      { zone: "cafrica", far: true, lat: [-12, 4], lon: [5, 30] },
-      { zone: "cafrica", far: true, lat: [4, 19], lon: [16, 24] },
-      { zone: "eafrica", far: true, lat: [-12, 19], lon: [24, 62] }
-    ],
-    book: [
-      { turn: 64, zone: "nwe", sky: "closed", why: "December 1944: fog and low cloud over the Ardennes" },
-      { turn: 39, zone: "srus", sky: "closed", why: "November 1942: freezing fog as the Soviet pincers close at Stalingrad" },
-      { turn: 28, zone: "nrus", sky: "closed", why: "December 1941: the deep cold before Moscow" },
-      { turn: 1, zone: "central", sky: "clear", why: "September 1939: a dry, fine month over Poland" },
-      { turn: 12, zone: "nwe", sky: "clear", why: "August 1940: the long fine summer over southern England" },
-      { turn: 54, zone: "central", sky: "clear", why: "February 1944: the break in the weather for the great raids on the aircraft works" },
-      { turn: 58, zone: "nwe", sky: "cloud", why: "June 1944: the storms over the Channel" },
-      { turn: 61, zone: "nwe", sky: "cloud", why: "September 1944: low cloud over the bridges in Holland" }
-    ],
-    words: {
-      clear: "clear sky",
-      cloud: "cloud",
-      closed: "closed sky",
-      means: { clear: "everything flies", cloud: "flying is harder", closed: "nothing flies" },
-      tip: "A closed sky grounds every aircraft there, the enemy's too. THE SKY on the month card shows this month's sky and next month's chances."
-    }
-  };
-
-  // ../../data/battle/air-cloud.json
-  var air_cloud_default = {
-    _about: "The chance that a raid day had a cloud deck (5/8 or more, broken to overcast, hiding most of the ground) under the bombers, by place and month (January first), with the deck's base and tops in metres above the sea (by place; three zones change them by season under `seasons`, months counted from 0 = January). Raid days were chosen days, so the numbers sit below plain climatology where commanders could wait for weather. Take the first box that holds the target; no boxes overlap. Anywhere else uses the fallback. Read by src/battle/air/sky.ts; shown, never counted.",
-    _review: "Researched 19 Nov 2026 (wartime operational records first, climatology where none exist; values rounded to 0.05). Reviewed by the historian 19 Nov 08:08Z (/mnt/project-files/historian/air-cloud-review.md): Eastern Front and Volga-Urals rows raised, Greece's winter raised, the year rule moved to October 1943, Oslo to Fennoscandia, seasonal heights for three zones. Sources and pinned raid days: /mnt/project-files/air-battles/cloud/air-cloud-table.md.",
-    fallback: {
-      months: [0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35],
-      base_m: [400, 1500],
-      tops_m: [1500, 3500]
-    },
-    adjust: [
-      {
-        zone: "Northwest and central Europe",
-        before: 1943.75,
-        add: -0.1,
-        _why: "Before routine radar bombing day raids over north-west Europe waited for clear weather more often than the late-war figures the table rests on. The change came in autumn 1943: Emden, 27 Sep 1943, the first H2S pathfinder-led mission; Wilhelmshaven, 3 Nov 1943, the first H2X mission; most Eighth Air Force missions bombed blind that winter (the historian, 19 Nov 08:08Z). `before` is a date as the year plus the month over 12 (1943.75 = 1 October 1943, turn 50)."
-      }
-    ],
-    zones: [
-      {
-        zone: "Arctic coast, North Cape, Kola, Barents and Norwegian Seas, Svalbard, Jan Mayen, north Iceland coast",
-        box: { latS: 66, latN: 81, lonW: -25, lonE: 45 },
-        months: [0.6, 0.55, 0.5, 0.55, 0.6, 0.55, 0.55, 0.6, 0.65, 0.65, 0.65, 0.6],
-        base_m: [150, 800],
-        tops_m: [600, 2e3],
-        confidence: "low"
-      },
-      {
-        zone: "Norwegian Atlantic coast, northern British isles (Orkney, Shetland, Caithness), Faroes and Iceland (box 1 of 2: south of 61N, west of 9E)",
-        box: { latS: 58, latN: 61, lonW: -25, lonE: 9 },
-        months: [0.7, 0.7, 0.65, 0.6, 0.55, 0.5, 0.5, 0.55, 0.6, 0.65, 0.7, 0.7],
-        base_m: [300, 1e3],
-        tops_m: [1500, 3e3],
-        confidence: "low"
-      },
-      {
-        zone: "Norwegian Atlantic coast (box 2 of 2: 61-66N)",
-        box: { latS: 61, latN: 66, lonW: -25, lonE: 14 },
-        months: [0.7, 0.7, 0.65, 0.6, 0.55, 0.5, 0.5, 0.55, 0.6, 0.65, 0.7, 0.7],
-        base_m: [300, 1e3],
-        tops_m: [1500, 3e3],
-        confidence: "low"
-      },
-      {
-        zone: "Fennoscandian interior (box 2 of 2: Oslo, the Oslofjord and Varmland, east of the mountains)",
-        box: { latS: 58, latN: 61, lonW: 9, lonE: 14 },
-        months: [0.7, 0.6, 0.45, 0.45, 0.35, 0.3, 0.3, 0.3, 0.4, 0.55, 0.7, 0.75],
-        base_m: [300, 1200],
-        tops_m: [800, 2500],
-        confidence: "low"
-      },
-      {
-        zone: "Fennoscandian interior, Baltic, Gulf of Finland, Leningrad, Karelia, White Sea (Sweden, Finland, Estonia, Arkhangelsk)",
-        box: { latS: 58, latN: 66, lonW: 14, lonE: 45 },
-        months: [0.7, 0.6, 0.45, 0.45, 0.35, 0.3, 0.3, 0.3, 0.4, 0.55, 0.7, 0.75],
-        base_m: [300, 1200],
-        tops_m: [800, 2500],
-        confidence: "low"
-      },
-      {
-        zone: "Northwest and central Europe (Britain, Ireland, France north of 44N, Low Countries, Germany, Denmark, Poland west of 19E, Czech lands, Austria north of 48N) (box 1 of 2: north of 48N)",
-        box: { latS: 48, latN: 58, lonW: -11, lonE: 19 },
-        months: [0.7, 0.65, 0.6, 0.55, 0.5, 0.45, 0.4, 0.45, 0.5, 0.6, 0.7, 0.75],
-        base_m: [300, 1500],
-        tops_m: [1e3, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Northwest and central Europe (box 2 of 2: France 44-48N)",
-        box: { latS: 44, latN: 48, lonW: -11, lonE: 7 },
-        months: [0.7, 0.65, 0.6, 0.55, 0.5, 0.45, 0.4, 0.45, 0.5, 0.6, 0.7, 0.75],
-        base_m: [300, 1500],
-        tops_m: [1e3, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Northern Alps and Alpine foreland (Swiss plateau, Lake Constance, Tyrol, Salzburg, Carinthia, Upper Styria)",
-        box: { latS: 46.5, latN: 48, lonW: 7, lonE: 15 },
-        months: [0.75, 0.7, 0.65, 0.55, 0.5, 0.45, 0.4, 0.45, 0.5, 0.6, 0.75, 0.8],
-        base_m: [500, 1500],
-        tops_m: [1500, 3500],
-        confidence: "low"
-      },
-      {
-        zone: "Po valley, Danube basin and northern Balkans (Turin, Milan, Venice, Trieste, Graz, Wiener Neustadt, Budapest, Zagreb, Belgrade, Sarajevo, Bucharest, Ploesti, Sofia) (box 1 of 3: Po valley)",
-        box: { latS: 44, latN: 46.5, lonW: 7, lonE: 15 },
-        months: [0.5, 0.45, 0.45, 0.25, 0.2, 0.15, 0.1, 0.1, 0.15, 0.4, 0.55, 0.55],
-        base_m: [200, 1200],
-        tops_m: [1e3, 3700],
-        confidence: "medium"
-      },
-      {
-        zone: "Po valley, Danube basin and northern Balkans (box 2 of 3: Danube basin)",
-        box: { latS: 43.7, latN: 48, lonW: 15, lonE: 29.5 },
-        months: [0.5, 0.45, 0.45, 0.25, 0.2, 0.15, 0.1, 0.1, 0.15, 0.4, 0.55, 0.55],
-        base_m: [200, 1200],
-        tops_m: [1e3, 3700],
-        confidence: "medium"
-      },
-      {
-        zone: "Po valley, Danube basin and northern Balkans (box 3 of 3: Serbia, Bulgaria)",
-        box: { latS: 42, latN: 43.7, lonW: 19, lonE: 29.5 },
-        months: [0.5, 0.45, 0.45, 0.25, 0.2, 0.15, 0.1, 0.1, 0.15, 0.4, 0.55, 0.55],
-        base_m: [200, 1200],
-        tops_m: [1e3, 3700],
-        confidence: "medium"
-      },
-      {
-        zone: "Italy south of 44N, Sicily, Sardinia, Corsica, Malta and the Dalmatian coast south of 43.7N (box 1 of 3: central and north)",
-        box: { latS: 37.5, latN: 44, lonW: 7.5, lonE: 15 },
-        months: [0.35, 0.3, 0.25, 0.2, 0.15, 0.05, 0.05, 0.05, 0.1, 0.15, 0.3, 0.35],
-        base_m: [500, 1500],
-        tops_m: [2e3, 4500],
-        confidence: "medium"
-      },
-      {
-        zone: "Italy south of 44N, Sicily, Sardinia, Corsica, Malta and the Dalmatian coast south of 43.7N (box 2 of 3: south and Dalmatia)",
-        box: { latS: 35.5, latN: 43.7, lonW: 15, lonE: 19 },
-        months: [0.35, 0.3, 0.25, 0.2, 0.15, 0.05, 0.05, 0.05, 0.1, 0.15, 0.3, 0.35],
-        base_m: [500, 1500],
-        tops_m: [2e3, 4500],
-        confidence: "medium"
-      },
-      {
-        zone: "Italy south of 44N, Sicily, Sardinia, Corsica, Malta and the Dalmatian coast south of 43.7N (box 3 of 3: Sicily south, Malta)",
-        box: { latS: 35.5, latN: 37.5, lonW: 11.5, lonE: 15 },
-        months: [0.35, 0.3, 0.25, 0.2, 0.15, 0.05, 0.05, 0.05, 0.1, 0.15, 0.3, 0.35],
-        base_m: [500, 1500],
-        tops_m: [2e3, 4500],
-        confidence: "medium"
-      },
-      {
-        zone: "Atlantic Iberia and the Basque coast (Galicia, Asturias, Cantabria, Leon, Burgos, Navarre, Bayonne)",
-        box: { latS: 42, latN: 44, lonW: -10, lonE: -1 },
-        months: [0.4, 0.35, 0.3, 0.3, 0.25, 0.2, 0.2, 0.2, 0.2, 0.3, 0.35, 0.4],
-        base_m: [200, 600],
-        tops_m: [1e3, 2500],
-        confidence: "low"
-      },
-      {
-        zone: "Iberia (Meseta, Mediterranean coast, Andalusia, Portugal, Gibraltar, Balearics) and southern France south of 44N (Toulouse, Marseille, Toulon, Nice) (box 1 of 2: west)",
-        box: { latS: 36, latN: 42, lonW: -10, lonE: -1 },
-        months: [0.25, 0.25, 0.2, 0.15, 0.1, 0.05, 0.05, 0.05, 0.05, 0.15, 0.25, 0.3],
-        base_m: [600, 1500],
-        tops_m: [2e3, 4500],
-        confidence: "low"
-      },
-      {
-        zone: "Iberia (box 2 of 2: east and south France)",
-        box: { latS: 37.5, latN: 44, lonW: -1, lonE: 7.5 },
-        months: [0.25, 0.25, 0.2, 0.15, 0.1, 0.05, 0.05, 0.05, 0.05, 0.15, 0.25, 0.3],
-        base_m: [600, 1500],
-        tops_m: [2e3, 4500],
-        confidence: "low"
-      },
-      {
-        zone: "Atlantic Morocco and far-western Algeria (Tangier, Rabat, Casablanca, Fez, Oujda, Tlemcen)",
-        box: { latS: 33, latN: 36, lonW: -9.5, lonE: -1 },
-        months: [0.35, 0.3, 0.25, 0.2, 0.1, 0.05, 0.05, 0.05, 0.05, 0.15, 0.25, 0.35],
-        base_m: [500, 1500],
-        tops_m: [2500, 6e3],
-        confidence: "low"
-      },
-      {
-        zone: "Maghreb Tell coast and Tunisia (Oran, Algiers, Bone, Bizerte, Tunis, Cape Bon, Sfax, Gabes)",
-        box: { latS: 33, latN: 37.5, lonW: -1, lonE: 11.5 },
-        months: [0.35, 0.3, 0.25, 0.2, 0.1, 0.05, 0.05, 0.05, 0.05, 0.15, 0.25, 0.35],
-        base_m: [500, 1500],
-        tops_m: [2500, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Libya-Egypt littoral (Tripolitania, Cyrenaica, Western Desert, Nile Delta, Cairo)",
-        box: { latS: 29, latN: 33.5, lonW: 11.5, lonE: 32 },
-        months: [0.15, 0.15, 0.1, 0.1, 0.05, 0.05, 0, 0, 0.05, 0.05, 0.1, 0.15],
-        base_m: [600, 2e3],
-        tops_m: [2e3, 4500],
-        confidence: "medium"
-      },
-      {
-        zone: "Levant, Suez Canal, Sinai, Mesopotamia, Cyprus and the Iranian plateau south of 36N (winter-rain belt)",
-        box: { latS: 29, latN: 36, lonW: 32, lonE: 63 },
-        months: [0.2, 0.2, 0.2, 0.15, 0.05, 0, 0, 0, 0, 0.05, 0.1, 0.2],
-        base_m: [1e3, 3e3],
-        tops_m: [3e3, 6e3],
-        confidence: "low"
-      },
-      {
-        zone: "Caucasus and Transcaucasia (Grozny, Mozdok, Sochi, Batumi, Tbilisi, Yerevan, Baku, Trabzon, Kars)",
-        box: { latS: 40, latN: 44, lonW: 37, lonE: 50 },
-        months: [0.4, 0.4, 0.35, 0.25, 0.2, 0.15, 0.1, 0.1, 0.15, 0.2, 0.35, 0.4],
-        base_m: [400, 1500],
-        tops_m: [2e3, 4500],
-        confidence: "low"
-      },
-      {
-        zone: "Anatolian plateau, Turkish Black Sea coast west of 37E, upper Mesopotamia (Aleppo, Mosul), and by estimate north-west Iran and the Caspian south shore (Tabriz, Gilan, Mazandaran, Ashgabat) (box 1 of 2: plateau, upper Mesopotamia, north Iran)",
-        box: { latS: 36, latN: 40, lonW: 30, lonE: 60 },
-        months: [0.3, 0.25, 0.2, 0.15, 0.1, 0.05, 0.05, 0.05, 0.05, 0.1, 0.15, 0.25],
-        base_m: [800, 2e3],
-        tops_m: [2e3, 4500],
-        confidence: "low"
-      },
-      {
-        zone: "Anatolian plateau, Turkish Black Sea coast west of 37E, upper Mesopotamia (box 2 of 2: Black Sea coast west of 37E)",
-        box: { latS: 40, latN: 42, lonW: 30, lonE: 37 },
-        months: [0.3, 0.25, 0.2, 0.15, 0.1, 0.05, 0.05, 0.05, 0.05, 0.1, 0.15, 0.25],
-        base_m: [800, 2e3],
-        tops_m: [2e3, 4500],
-        confidence: "low"
-      },
-      {
-        zone: "Greece, Albania, the Aegean, Crete, the Dodecanese, Istanbul and western Anatolia",
-        box: { latS: 34.5, latN: 42, lonW: 19, lonE: 30 },
-        months: [0.35, 0.35, 0.2, 0.1, 0.05, 0.05, 0.05, 0.05, 0.05, 0.1, 0.2, 0.35],
-        base_m: [600, 1500],
-        tops_m: [2500, 5e3],
-        confidence: "low"
-      },
-      {
-        zone: "Eastern Front South (Galicia, southern Poland, Ukraine, Crimea, Kuban, Don and lower Volga steppe, Saratov, Orenburg, north Caspian) (box 1 of 2: north of 48N)",
-        box: { latS: 48, latN: 52, lonW: 19, lonE: 60 },
-        months: [0.55, 0.5, 0.35, 0.2, 0.15, 0.1, 0.1, 0.1, 0.15, 0.3, 0.55, 0.6],
-        base_m: [200, 1e3],
-        tops_m: [1e3, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Eastern Front South (box 2 of 2: Black Sea and Caspian steppe)",
-        box: { latS: 44, latN: 48, lonW: 29.5, lonE: 60 },
-        months: [0.55, 0.5, 0.35, 0.2, 0.15, 0.1, 0.1, 0.1, 0.15, 0.3, 0.55, 0.6],
-        base_m: [200, 1e3],
-        tops_m: [1e3, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Volga-Urals (Kazan, Kuibyshev, Syzran, Ulyanovsk, Ufa, Perm)",
-        box: { latS: 52, latN: 60, lonW: 45, lonE: 60 },
-        months: [0.5, 0.4, 0.3, 0.25, 0.2, 0.2, 0.2, 0.2, 0.25, 0.45, 0.6, 0.6],
-        base_m: [200, 1e3],
-        tops_m: [1e3, 2500],
-        confidence: "low"
-      },
-      {
-        zone: "Eastern Front North (Baltic states, Belarus, Poland north of 52N east of 19E, East Prussia, Smolensk, Moscow, Gorky)",
-        box: { latS: 52, latN: 58, lonW: 19, lonE: 45 },
-        months: [0.65, 0.55, 0.45, 0.3, 0.25, 0.25, 0.25, 0.25, 0.3, 0.5, 0.7, 0.75],
-        base_m: [200, 1e3],
-        tops_m: [1200, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Arabian Sea monsoon coast (Dhofar-Mahra khareef) and Socotra",
-        box: { latS: 12, latN: 18.5, lonW: 51.5, lonE: 57 },
-        months: [0.05, 0.05, 0.05, 0.05, 0.05, 0.2, 0.5, 0.5, 0.2, 0.05, 0.05, 0.05],
-        base_m: [100, 500],
-        tops_m: [600, 1200],
-        confidence: "low"
-      },
-      {
-        zone: "Sahel, Sudan belt, Eritrean and Yemeni highlands (Dakar, Khartoum, Asmara, Keren, Gondar, Sana'a)",
-        box: { latS: 12, latN: 18.5, lonW: -17.6, lonE: 45 },
-        months: [0.05, 0.05, 0.05, 0.05, 0.1, 0.1, 0.25, 0.3, 0.2, 0.05, 0.05, 0.05],
-        base_m: [1e3, 3500],
-        tops_m: [3e3, 6500],
-        confidence: "low"
-      },
-      {
-        zone: "Ethiopian highlands (Addis Ababa, Dessie, Dire Dawa, Harar, Jimma) - added by the integrator",
-        box: { latS: 5, latN: 12, lonW: 34, lonE: 43 },
-        months: [0.15, 0.2, 0.15, 0.2, 0.2, 0.35, 0.5, 0.45, 0.4, 0.15, 0.1, 0.1],
-        base_m: [2600, 3500],
-        tops_m: [4e3, 6500],
-        confidence: "low"
-      },
-      {
-        zone: "Sahara and Arabian interior (true desert; Persian Gulf, Aden) (box 1 of 3: western Sahara)",
-        box: { latS: 18.5, latN: 33, lonW: -17, lonE: 11.5 },
-        months: [0.05, 0.05, 0.05, 0.05, 0.05, 0, 0, 0, 0, 0, 0.05, 0.05],
-        base_m: [2500, 4500],
-        tops_m: [4e3, 6500],
-        confidence: "medium"
-      },
-      {
-        zone: "Sahara and Arabian interior (box 2 of 3: eastern Sahara and Arabia)",
-        box: { latS: 18.5, latN: 29, lonW: 11.5, lonE: 63 },
-        months: [0.05, 0.05, 0.05, 0.05, 0.05, 0, 0, 0, 0, 0, 0.05, 0.05],
-        base_m: [2500, 4500],
-        tops_m: [4e3, 6500],
-        confidence: "medium"
-      },
-      {
-        zone: "Sahara and Arabian interior (box 3 of 3: south Arabia, Aden)",
-        box: { latS: 12, latN: 18.5, lonW: 45, lonE: 51.5 },
-        months: [0.05, 0.05, 0.05, 0.05, 0.05, 0, 0, 0, 0, 0, 0.05, 0.05],
-        base_m: [2500, 4500],
-        tops_m: [4e3, 6500],
-        confidence: "medium"
-      },
-      {
-        zone: "Northern Kyushu and Shimonoseki strait (Yawata, Kokura, Fukuoka, Omura, Sasebo, Nagasaki, Omuta, Kumamoto)",
-        box: { latS: 32.6, latN: 37, lonW: 129.5, lonE: 131.2 },
-        months: [0.65, 0.65, 0.55, 0.45, 0.5, 0.65, 0.6, 0.6, 0.55, 0.45, 0.65, 0.65],
-        base_m: [500, 1500],
-        tops_m: [2500, 5e3],
-        confidence: "low"
-      },
-      {
-        zone: "Japan Pacific side and inner Japan (Kanto, Tokai, Kansai, Inland Sea, Shikoku, southern Kyushu) (box 1 of 4: southern Kyushu)",
-        box: { latS: 30, latN: 32.6, lonW: 129.5, lonE: 142.5 },
-        months: [0.5, 0.65, 0.5, 0.4, 0.4, 0.6, 0.65, 0.6, 0.6, 0.5, 0.5, 0.45],
-        base_m: [600, 1500],
-        tops_m: [3e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Japan Pacific side and inner Japan (box 2 of 4: Inland Sea, Kansai, Nagoya)",
-        box: { latS: 32.6, latN: 35.2, lonW: 131.2, lonE: 142.5 },
-        months: [0.5, 0.65, 0.5, 0.4, 0.4, 0.6, 0.65, 0.6, 0.6, 0.5, 0.5, 0.45],
-        base_m: [600, 1500],
-        tops_m: [3e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Japan Sea side of Japan and South Sakhalin (Hokuriku, San'in, Niigata, Akita, Aomori, Hakodate, Sapporo, Karafuto) (box 1 of 5: San'in and Wakasa)",
-        box: { latS: 35.2, latN: 37, lonW: 131.2, lonE: 136.4 },
-        months: [0.75, 0.7, 0.55, 0.45, 0.45, 0.55, 0.55, 0.45, 0.5, 0.5, 0.6, 0.75],
-        base_m: [300, 1e3],
-        tops_m: [1500, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Japan Sea side of Japan and South Sakhalin (box 2 of 5: Hokuriku)",
-        box: { latS: 36, latN: 37, lonW: 136.4, lonE: 137.7 },
-        months: [0.75, 0.7, 0.55, 0.45, 0.45, 0.55, 0.55, 0.45, 0.5, 0.5, 0.6, 0.75],
-        base_m: [300, 1e3],
-        tops_m: [1500, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Japan Pacific side and inner Japan (box 3 of 4: Kanto, Gifu)",
-        box: { latS: 35.2, latN: 36, lonW: 136.4, lonE: 142.5 },
-        months: [0.5, 0.65, 0.5, 0.4, 0.4, 0.6, 0.65, 0.6, 0.6, 0.5, 0.5, 0.45],
-        base_m: [600, 1500],
-        tops_m: [3e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Japan Pacific side and inner Japan (box 4 of 4: north Kanto, Nagano)",
-        box: { latS: 36, latN: 37, lonW: 137.7, lonE: 142.5 },
-        months: [0.5, 0.65, 0.5, 0.4, 0.4, 0.6, 0.65, 0.6, 0.6, 0.5, 0.5, 0.45],
-        base_m: [600, 1500],
-        tops_m: [3e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Pacific Tohoku (Sendai, Fukushima, Morioka, Kamaishi, Hachinohe, Misawa)",
-        box: { latS: 37, latN: 40.7, lonW: 140.4, lonE: 142.5 },
-        months: [0.55, 0.55, 0.5, 0.45, 0.5, 0.65, 0.7, 0.6, 0.55, 0.45, 0.45, 0.5],
-        base_m: [300, 1500],
-        tops_m: [1e3, 5e3],
-        confidence: "low"
-      },
-      {
-        zone: "Eastern Hokkaido and Kunashiri (Obihiro, Kushiro, Nemuro, Abashiri)",
-        box: { latS: 41.5, latN: 44.6, lonW: 142.5, lonE: 146 },
-        months: [0.45, 0.45, 0.45, 0.45, 0.55, 0.7, 0.7, 0.65, 0.5, 0.4, 0.4, 0.45],
-        base_m: [150, 1e3],
-        tops_m: [600, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Japan Sea side of Japan and South Sakhalin (box 3 of 5: Niigata to Akita)",
-        box: { latS: 37, latN: 40.7, lonW: 136.7, lonE: 140.4 },
-        months: [0.75, 0.7, 0.55, 0.45, 0.45, 0.55, 0.55, 0.45, 0.5, 0.5, 0.6, 0.75],
-        base_m: [300, 1e3],
-        tops_m: [1500, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Japan Sea side of Japan and South Sakhalin (box 4 of 5: Aomori, Hokkaido west, Sakhalin west)",
-        box: { latS: 40.7, latN: 50, lonW: 136.7, lonE: 142.5 },
-        months: [0.75, 0.7, 0.55, 0.45, 0.45, 0.55, 0.55, 0.45, 0.5, 0.5, 0.6, 0.75],
-        base_m: [300, 1e3],
-        tops_m: [1500, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Japan Sea side of Japan and South Sakhalin (box 5 of 5: Sakhalin east)",
-        box: { latS: 44.6, latN: 50, lonW: 142.5, lonE: 145 },
-        months: [0.75, 0.7, 0.55, 0.45, 0.45, 0.55, 0.55, 0.45, 0.5, 0.5, 0.6, 0.75],
-        base_m: [300, 1e3],
-        tops_m: [1500, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Kurils, Kamchatka and Sea of Okhotsk (Paramushiro, Shimushu, Matsuwa, Etorofu, Petropavlovsk)",
-        box: { latS: 44.6, latN: 60, lonW: 145, lonE: 165 },
-        months: [0.7, 0.7, 0.65, 0.7, 0.75, 0.8, 0.8, 0.7, 0.6, 0.65, 0.7, 0.7],
-        base_m: [150, 600],
-        tops_m: [700, 3700],
-        confidence: "low"
-      },
-      {
-        zone: "Aleutians, Bering Sea and Alaska Peninsula (Attu, Kiska, Amchitka, Adak, Dutch Harbor, Cold Bay, Kodiak) (box 1 of 2: west of 180)",
-        box: { latS: 50, latN: 62, lonW: 165, lonE: 180 },
-        months: [0.75, 0.75, 0.75, 0.7, 0.8, 0.85, 0.8, 0.85, 0.8, 0.75, 0.75, 0.75],
-        base_m: [150, 600],
-        tops_m: [600, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Aleutians, Bering Sea and Alaska Peninsula (box 2 of 2: east of 180)",
-        box: { latS: 50, latN: 62, lonW: -180, lonE: -150 },
-        months: [0.75, 0.75, 0.75, 0.7, 0.8, 0.85, 0.8, 0.85, 0.8, 0.75, 0.75, 0.75],
-        base_m: [150, 600],
-        tops_m: [600, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Korea, Manchuria, North China, Mongolia and the Amur (dry continental winter) (box 1 of 2: north of 37N)",
-        box: { latS: 37, latN: 53.6, lonW: 100, lonE: 136.7 },
-        months: [0.25, 0.25, 0.3, 0.3, 0.35, 0.4, 0.55, 0.45, 0.3, 0.25, 0.3, 0.25],
-        base_m: [800, 2e3],
-        tops_m: [2500, 5e3],
-        confidence: "low"
-      },
-      {
-        zone: "Korea, Manchuria, North China, Mongolia and the Amur (box 2 of 2: Korea south, North China)",
-        box: { latS: 34, latN: 37, lonW: 100, lonE: 129.5 },
-        months: [0.25, 0.25, 0.3, 0.3, 0.35, 0.4, 0.55, 0.45, 0.3, 0.25, 0.3, 0.25],
-        base_m: [800, 2e3],
-        tops_m: [2500, 5e3],
-        confidence: "low"
-      },
-      {
-        zone: "Lower Yangtze, east-central China, Jeju and the East China Sea (Shanghai, Nanking, Hankow, Changsha, Hangchow, Foochow)",
-        box: { latS: 26, latN: 34, lonW: 110, lonE: 127 },
-        months: [0.55, 0.55, 0.55, 0.5, 0.5, 0.55, 0.4, 0.3, 0.4, 0.4, 0.45, 0.45],
-        base_m: [500, 1500],
-        tops_m: [2500, 5e3],
-        confidence: "low"
-      },
-      {
-        zone: "Sichuan Basin and Guizhou (Chongqing, Chengdu B-29 bases, Guiyang, Zhaotong)",
-        box: { latS: 26, latN: 34, lonW: 102, lonE: 110 },
-        months: [0.85, 0.8, 0.7, 0.6, 0.55, 0.6, 0.45, 0.4, 0.55, 0.75, 0.8, 0.85],
-        base_m: [400, 1500],
-        tops_m: [1500, 3500],
-        confidence: "medium",
-        seasons: [
-          {
-            months: [4, 5, 6, 7, 8],
-            base_m: [600, 1500],
-            tops_m: [3e3, 6e3],
-            _why: "summer convective cloud; the winter fog and stratus hid Chungking (the historian, M)"
-          }
-        ]
-      },
-      {
-        zone: "North Formosa and the Pescadores north of 24N (Kiirun, Taihoku, Shinchiku)",
-        box: { latS: 24, latN: 26, lonW: 119.5, lonE: 122.5 },
-        months: [0.7, 0.75, 0.75, 0.5, 0.5, 0.45, 0.3, 0.35, 0.4, 0.65, 0.7, 0.7],
-        base_m: [400, 1200],
-        tops_m: [1500, 3e3],
-        confidence: "low"
-      },
-      {
-        zone: "South and central Formosa south of 24N (Kagi, Tainan, Takao, Okayama, Heito)",
-        box: { latS: 21.5, latN: 24, lonW: 119.5, lonE: 122.5 },
-        months: [0.3, 0.35, 0.35, 0.5, 0.5, 0.45, 0.3, 0.35, 0.4, 0.25, 0.3, 0.3],
-        base_m: [400, 1200],
-        tops_m: [1500, 3e3],
-        confidence: "low"
-      },
-      {
-        zone: "Ryukyus and Sakishima (Okinawa, Ie Shima, Kerama, Amami, Miyako, Ishigaki, Daito) - added by the integrator (box 1 of 2: Okinawa, Amami, Daito)",
-        box: { latS: 22, latN: 30, lonW: 127, lonE: 134 },
-        months: [0.6, 0.6, 0.6, 0.55, 0.55, 0.5, 0.35, 0.35, 0.4, 0.4, 0.5, 0.55],
-        base_m: [500, 1200],
-        tops_m: [1500, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Ryukyus and Sakishima (box 2 of 2: Sakishima)",
-        box: { latS: 22, latN: 26, lonW: 122.5, lonE: 127 },
-        months: [0.6, 0.6, 0.6, 0.55, 0.55, 0.5, 0.35, 0.35, 0.4, 0.4, 0.5, 0.55],
-        base_m: [500, 1200],
-        tops_m: [1500, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Bonin and Volcano Islands (Chichi Jima, Haha Jima, Iwo Jima) - added by the integrator",
-        box: { latS: 22, latN: 30, lonW: 134, lonE: 145 },
-        months: [0.5, 0.45, 0.45, 0.5, 0.55, 0.4, 0.3, 0.35, 0.35, 0.4, 0.45, 0.5],
-        base_m: [500, 1200],
-        tops_m: [1500, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Central Burma Dry Zone and upper Chindwin (Mandalay, Meiktila, Magwe, Shwebo, Kalewa)",
-        box: { latS: 19.5, latN: 24, lonW: 94, lonE: 96.5 },
-        months: [0.05, 0.05, 0.05, 0.1, 0.2, 0.35, 0.4, 0.4, 0.35, 0.25, 0.1, 0.05],
-        base_m: [900, 1500],
-        tops_m: [3e3, 5e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Assam valley, North Burma hills and the Hump (Chabua, Dinjan, Imphal, Kohima, Myitkyina, Bhamo, Tengchong)",
-        box: { latS: 24, latN: 28.5, lonW: 89.5, lonE: 99 },
-        months: [0.15, 0.2, 0.3, 0.4, 0.6, 0.8, 0.85, 0.85, 0.75, 0.45, 0.2, 0.15],
-        base_m: [300, 1200],
-        tops_m: [4e3, 9e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Yunnan plateau and the eastern Hump (Kunming, Yunnanyi, Paoshan, Mengtze, Lijiang, Simao) (box 1 of 2: west and north)",
-        box: { latS: 22, latN: 28.5, lonW: 99, lonE: 102 },
-        months: [0.15, 0.15, 0.15, 0.2, 0.35, 0.55, 0.6, 0.55, 0.55, 0.45, 0.25, 0.2],
-        base_m: [2300, 3e3],
-        tops_m: [4e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Yunnan plateau and the eastern Hump (box 2 of 2: Kunming, Mengtze)",
-        box: { latS: 23, latN: 26, lonW: 102, lonE: 104.5 },
-        months: [0.15, 0.15, 0.15, 0.2, 0.35, 0.55, 0.6, 0.55, 0.55, 0.45, 0.25, 0.2],
-        base_m: [2300, 3e3],
-        tops_m: [4e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Bay of Bengal monsoon coasts (Calcutta, Kharagpur B-29 bases, Dacca, Chittagong, Arakan, Rangoon, Tenasserim, Shan west, Andamans, Nicobars) (box 1 of 3: Bengal, Arakan, Andamans)",
-        box: { latS: 6.5, latN: 24, lonW: 86, lonE: 94 },
-        months: [0.1, 0.05, 0.1, 0.15, 0.35, 0.65, 0.7, 0.7, 0.6, 0.4, 0.15, 0.1],
-        base_m: [300, 900],
-        tops_m: [2500, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Bay of Bengal monsoon coasts (box 2 of 3: Lower Burma, Tenasserim)",
-        box: { latS: 6.5, latN: 19.5, lonW: 94, lonE: 98.8 },
-        months: [0.1, 0.05, 0.1, 0.15, 0.35, 0.65, 0.7, 0.7, 0.6, 0.4, 0.15, 0.1],
-        base_m: [300, 900],
-        tops_m: [2500, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Bay of Bengal monsoon coasts (box 3 of 3: Shan west, Lashio)",
-        box: { latS: 19.5, latN: 24, lonW: 96.5, lonE: 99 },
-        months: [0.1, 0.05, 0.1, 0.15, 0.35, 0.65, 0.7, 0.7, 0.6, 0.4, 0.15, 0.1],
-        base_m: [300, 900],
-        tops_m: [2500, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Tonkin and northern Indochina (crachin): Hanoi, Haiphong, Lang Son, Nanning, Luang Prabang",
-        box: { latS: 19.5, latN: 23, lonW: 102, lonE: 108.5 },
-        months: [0.65, 0.75, 0.75, 0.6, 0.35, 0.45, 0.4, 0.45, 0.4, 0.35, 0.35, 0.4],
-        base_m: [150, 800],
-        tops_m: [1500, 3e3],
-        confidence: "medium",
-        seasons: [
-          {
-            months: [4, 5, 6, 7, 8, 9],
-            base_m: [400, 1e3],
-            tops_m: [4e3, 8e3],
-            _why: "summer monsoon cloud is towering, not crachin (the historian, M)"
-          }
-        ]
-      },
-      {
-        zone: "South China coast, Guangxi and Hainan (Hong Kong, Canton, Swatow, Amoy, Kweilin, Liuchow) (box 1 of 2: north of 23N)",
-        box: { latS: 23, latN: 26, lonW: 104.5, lonE: 119.5 },
-        months: [0.4, 0.55, 0.6, 0.55, 0.5, 0.5, 0.35, 0.35, 0.35, 0.3, 0.3, 0.35],
-        base_m: [400, 1e3],
-        tops_m: [1500, 3e3],
-        confidence: "low"
-      },
-      {
-        zone: "South China coast, Guangxi and Hainan (box 2 of 2: coast and Hainan)",
-        box: { latS: 18, latN: 23, lonW: 108.5, lonE: 117 },
-        months: [0.4, 0.55, 0.6, 0.55, 0.5, 0.5, 0.35, 0.35, 0.35, 0.3, 0.3, 0.35],
-        base_m: [400, 1e3],
-        tops_m: [1500, 3e3],
-        confidence: "low"
-      },
-      {
-        zone: "Annam coast of central Vietnam (Hue, Tourane, Qui Nhon, Nha Trang, Cam Ranh Bay)",
-        box: { latS: 10.5, latN: 17.5, lonW: 107.5, lonE: 110 },
-        months: [0.45, 0.4, 0.35, 0.25, 0.2, 0.2, 0.2, 0.25, 0.35, 0.5, 0.55, 0.55],
-        base_m: [300, 900],
-        tops_m: [1500, 3500],
-        confidence: "low"
-      },
-      {
-        zone: "Thailand, Cambodia, Laos, the Shan States east of 99E and Cochinchina (Bangkok, Chiang Mai, Phnom Penh, Vientiane, Saigon) (box 1 of 2: south of 19.5N)",
-        box: { latS: 7.5, latN: 19.5, lonW: 98.8, lonE: 107.5 },
-        months: [0.2, 0.15, 0.1, 0.15, 0.3, 0.45, 0.45, 0.55, 0.55, 0.45, 0.2, 0.15],
-        base_m: [400, 900],
-        tops_m: [2500, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Thailand, Cambodia, Laos, the Shan States east of 99E and Cochinchina (box 2 of 2: north Thailand, Kengtung)",
-        box: { latS: 19.5, latN: 22, lonW: 99, lonE: 102 },
-        months: [0.2, 0.15, 0.1, 0.15, 0.3, 0.45, 0.45, 0.55, 0.55, 0.45, 0.2, 0.15],
-        base_m: [400, 900],
-        tops_m: [2500, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "India west coast (Konkan, Goa, Malabar: Bombay, Goa, Mangalore, Cochin)",
-        box: { latS: 8, latN: 21, lonW: 66, lonE: 77.2 },
-        months: [0.05, 0.05, 0.05, 0.05, 0.15, 0.65, 0.8, 0.75, 0.55, 0.25, 0.1, 0.05],
-        base_m: [300, 900],
-        tops_m: [3e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Ceylon and south-east India (Colombo, Trincomalee, Madras, Bangalore, Madurai)",
-        box: { latS: 5.5, latN: 14, lonW: 77.2, lonE: 86 },
-        months: [0.15, 0.1, 0.1, 0.2, 0.4, 0.4, 0.35, 0.35, 0.35, 0.45, 0.45, 0.3],
-        base_m: [500, 900],
-        tops_m: [2500, 6e3],
-        confidence: "low"
-      },
-      {
-        zone: "Indian interior and northwest (Deccan, central India, Ganges plain, Sind: Delhi, Nagpur, Hyderabad, Karachi, Patna, Vizagapatam) (box 1 of 3: north and west)",
-        box: { latS: 21, latN: 30, lonW: 66, lonE: 86 },
-        months: [0.05, 0.05, 0.05, 0.05, 0.1, 0.35, 0.55, 0.55, 0.4, 0.15, 0.05, 0.05],
-        base_m: [600, 1200],
-        tops_m: [3e3, 6e3],
-        confidence: "low"
-      },
-      {
-        zone: "Indian interior and northwest (box 2 of 3: north Bengal, Bihar north)",
-        box: { latS: 24, latN: 30, lonW: 86, lonE: 89.5 },
-        months: [0.05, 0.05, 0.05, 0.05, 0.1, 0.35, 0.55, 0.55, 0.4, 0.15, 0.05, 0.05],
-        base_m: [600, 1200],
-        tops_m: [3e3, 6e3],
-        confidence: "low"
-      },
-      {
-        zone: "Indian interior and northwest (box 3 of 3: Deccan east)",
-        box: { latS: 14, latN: 21, lonW: 77.2, lonE: 86 },
-        months: [0.05, 0.05, 0.05, 0.05, 0.1, 0.35, 0.55, 0.55, 0.4, 0.15, 0.05, 0.05],
-        base_m: [600, 1200],
-        tops_m: [3e3, 6e3],
-        confidence: "low"
-      },
-      {
-        zone: "Philippines north of 6.5N (Luzon, Clark Field, Manila, Visayas, Leyte, northern Mindanao)",
-        box: { latS: 6.5, latN: 21, lonW: 117, lonE: 127 },
-        months: [0.25, 0.2, 0.15, 0.1, 0.25, 0.4, 0.45, 0.55, 0.5, 0.45, 0.35, 0.3],
-        base_m: [450, 900],
-        tops_m: [3e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Equatorial Indies (Malaya, Singapore, Sumatra, Borneo, Celebes, Moluccas, southern Mindanao and Sulu) (box 1 of 2: equatorial belt)",
-        box: { latS: -6, latN: 6.5, lonW: 95, lonE: 130 },
-        months: [0.35, 0.3, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.4, 0.45, 0.5, 0.55],
-        base_m: [300, 900],
-        tops_m: [2500, 5e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Equatorial Indies (box 2 of 2: Kelantan, Songkhla, north Borneo)",
-        box: { latS: 6.5, latN: 7.5, lonW: 98.8, lonE: 117 },
-        months: [0.35, 0.3, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.4, 0.45, 0.5, 0.55],
-        base_m: [300, 900],
-        tops_m: [2500, 5e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Java, the Lesser Sundas and Timor (Batavia, Surabaya, Bali, Koepang, Dili)",
-        box: { latS: -11, latN: -6, lonW: 105, lonE: 130 },
-        months: [0.4, 0.4, 0.35, 0.25, 0.2, 0.2, 0.15, 0.1, 0.1, 0.15, 0.25, 0.35],
-        base_m: [450, 900],
-        tops_m: [3e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Northern Australia (Darwin, Arnhem Land, Kimberley, Cape York, Cairns, Townsville)",
-        box: { latS: -20, latN: -11, lonW: 120, lonE: 154 },
-        months: [0.55, 0.55, 0.45, 0.25, 0.15, 0.1, 0.05, 0.05, 0.05, 0.1, 0.25, 0.45],
-        base_m: [450, 900],
-        tops_m: [3e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "New Guinea, the Bismarcks and the Solomons (Port Moresby, Lae, Wewak, Hollandia, Biak, Rabaul, Guadalcanal, Bougainville)",
-        box: { latS: -11, latN: 0, lonW: 130, lonE: 163 },
-        months: [0.5, 0.5, 0.5, 0.45, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.45, 0.5],
-        base_m: [600, 900],
-        tops_m: [3e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Micronesia trade-wind belt (Marianas, Carolines, Palau, Marshalls, Gilberts, Wake, Nauru) (box 1 of 2: north of the equator)",
-        box: { latS: 0, latN: 22, lonW: 130, lonE: 180 },
-        months: [0.25, 0.25, 0.2, 0.15, 0.15, 0.2, 0.35, 0.45, 0.45, 0.35, 0.25, 0.25],
-        base_m: [500, 700],
-        tops_m: [1800, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Micronesia trade-wind belt (box 2 of 2: Nauru, Ocean Island)",
-        box: { latS: -2, latN: 0, lonW: 163, lonE: 180 },
-        months: [0.25, 0.25, 0.2, 0.15, 0.15, 0.2, 0.35, 0.45, 0.45, 0.35, 0.25, 0.25],
-        base_m: [500, 700],
-        tops_m: [1800, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "South-west Pacific islands and eastern Coral Sea (New Hebrides, New Caledonia, Santa Cruz, Fiji, Ellice) (box 1 of 2: south of 11S)",
-        box: { latS: -23, latN: -11, lonW: 154, lonE: 180 },
-        months: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.25, 0.25, 0.25, 0.25, 0.25],
-        base_m: [500, 900],
-        tops_m: [2e3, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "South-west Pacific islands and eastern Coral Sea (box 2 of 2: Santa Cruz, Ellice)",
-        box: { latS: -11, latN: -2, lonW: 163, lonE: 180 },
-        months: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.25, 0.25, 0.25, 0.25, 0.25],
-        base_m: [500, 900],
-        tops_m: [2e3, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Hawaii, Midway and Johnston (subtropical North Pacific)",
-        box: { latS: 16, latN: 30, lonW: -180, lonE: -154 },
-        months: [0.3, 0.3, 0.3, 0.25, 0.2, 0.2, 0.2, 0.2, 0.2, 0.25, 0.3, 0.3],
-        base_m: [450, 1100],
-        tops_m: [1500, 2500],
-        confidence: "medium"
-      },
-      {
-        zone: "Pacific islands east of the dateline (Samoa, Tonga, eastern Fiji, Canton, Palmyra, Christmas Island)",
-        box: { latS: -23, latN: 16, lonW: -180, lonE: -155 },
-        months: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.25, 0.25, 0.25, 0.25, 0.25],
-        base_m: [500, 900],
-        tops_m: [2e3, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Temperate and arid southern Australia (Perth, Adelaide, Melbourne, Sydney, Brisbane, Tasmania)",
-        box: { latS: -44, latN: -20, lonW: 112, lonE: 154 },
-        months: [0.2, 0.2, 0.25, 0.3, 0.4, 0.4, 0.4, 0.4, 0.35, 0.35, 0.3, 0.25],
-        base_m: [600, 1200],
-        tops_m: [1800, 3e3],
-        confidence: "low"
-      },
-      {
-        zone: "Northeastern United States, Great Lakes and eastern Canada (New York, Washington, Chicago, Montreal, Halifax, Gander)",
-        box: { latS: 38, latN: 52, lonW: -95, lonE: -52 },
-        months: [0.5, 0.5, 0.45, 0.4, 0.35, 0.3, 0.25, 0.25, 0.25, 0.3, 0.45, 0.5],
-        base_m: [400, 1200],
-        tops_m: [1500, 3500],
-        confidence: "medium"
-      },
-      {
-        zone: "Southeastern United States and Gulf coast north of 27N (Norfolk, Atlanta, Jacksonville, New Orleans, Houston)",
-        box: { latS: 27, latN: 38, lonW: -100, lonE: -75 },
-        months: [0.4, 0.4, 0.35, 0.25, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.3, 0.35],
-        base_m: [400, 1200],
-        tops_m: [1500, 3500],
-        confidence: "medium"
-      },
-      {
-        zone: "Central America and the Panama Canal",
-        box: { latS: 7, latN: 17, lonW: -92, lonE: -77 },
-        months: [0.15, 0.1, 0.1, 0.15, 0.3, 0.4, 0.4, 0.4, 0.45, 0.5, 0.45, 0.3],
-        base_m: [450, 900],
-        tops_m: [3e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Caribbean (Antilles, Bahamas, south Florida, Venezuelan and Colombian coast, Trinidad) (box 1 of 2: north of 17N)",
-        box: { latS: 17, latN: 27, lonW: -85, lonE: -59 },
-        months: [0.15, 0.15, 0.15, 0.2, 0.35, 0.3, 0.25, 0.25, 0.3, 0.3, 0.25, 0.15],
-        base_m: [500, 900],
-        tops_m: [1800, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Caribbean (box 2 of 2: south of 17N)",
-        box: { latS: 10, latN: 17, lonW: -77, lonE: -59 },
-        months: [0.15, 0.15, 0.15, 0.2, 0.35, 0.3, 0.25, 0.25, 0.3, 0.3, 0.25, 0.15],
-        base_m: [500, 900],
-        tops_m: [1800, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Pacific coast of North America (San Diego, Los Angeles, San Francisco, Oregon, Seattle, Vancouver)",
-        box: { latS: 32, latN: 42, lonW: -126, lonE: -117.05 },
-        months: [0.5, 0.45, 0.4, 0.3, 0.3, 0.3, 0.25, 0.25, 0.2, 0.3, 0.45, 0.5],
-        base_m: [400, 1200],
-        tops_m: [2e3, 4500],
-        confidence: "medium",
-        seasons: [
-          {
-            months: [4, 5, 6, 7, 8],
-            base_m: [150, 500],
-            tops_m: [400, 1200],
-            _why: "the summer marine layer (the historian, M)"
-          }
-        ]
-      },
-      {
-        zone: "Pacific coast of North America (box 3 of 3: Oregon, Puget Sound and Vancouver, west of the Cascades)",
-        box: { latS: 42, latN: 50, lonW: -126, lonE: -121 },
-        months: [0.5, 0.45, 0.4, 0.3, 0.3, 0.3, 0.25, 0.25, 0.2, 0.3, 0.45, 0.5],
-        base_m: [400, 1200],
-        tops_m: [2e3, 4500],
-        confidence: "medium",
-        seasons: [
-          {
-            months: [4, 5, 6, 7, 8],
-            base_m: [150, 500],
-            tops_m: [400, 1200],
-            _why: "the summer marine layer (the historian, M)"
-          }
-        ]
-      },
-      {
-        zone: "Pacific coast of North America (box 2 of 3: San Diego and its back country)",
-        box: { latS: 32, latN: 34.5, lonW: -117.05, lonE: -116.4 },
-        months: [0.5, 0.45, 0.4, 0.3, 0.3, 0.3, 0.25, 0.25, 0.2, 0.3, 0.45, 0.5],
-        base_m: [400, 1200],
-        tops_m: [2e3, 4500],
-        confidence: "medium",
-        seasons: [
-          {
-            months: [4, 5, 6, 7, 8],
-            base_m: [150, 500],
-            tops_m: [400, 1200],
-            _why: "the summer marine layer (the historian, M)"
-          }
-        ]
-      },
-      {
-        zone: "Pacific coast of Peru and northern Chile (stratocumulus deck) (box 1 of 4: north coast, Trujillo, Chiclayo)",
-        box: { latS: -10, latN: -4, lonW: -82, lonE: -78.3 },
-        months: [0.4, 0.35, 0.3, 0.35, 0.55, 0.8, 0.85, 0.85, 0.8, 0.7, 0.6, 0.5],
-        base_m: [300, 700],
-        tops_m: [800, 1300],
-        confidence: "medium"
-      },
-      {
-        zone: "Pacific coast of Peru and northern Chile (box 2 of 4: Lima, Callao, Pisco)",
-        box: { latS: -15, latN: -10, lonW: -82, lonE: -76 },
-        months: [0.4, 0.35, 0.3, 0.35, 0.55, 0.8, 0.85, 0.85, 0.8, 0.7, 0.6, 0.5],
-        base_m: [300, 700],
-        tops_m: [800, 1300],
-        confidence: "medium"
-      },
-      {
-        zone: "Pacific coast of Peru and northern Chile (box 3 of 4: south coast below Arequipa)",
-        box: { latS: -18, latN: -15, lonW: -82, lonE: -72.5 },
-        months: [0.4, 0.35, 0.3, 0.35, 0.55, 0.8, 0.85, 0.85, 0.8, 0.7, 0.6, 0.5],
-        base_m: [300, 700],
-        tops_m: [800, 1300],
-        confidence: "medium"
-      },
-      {
-        zone: "Pacific coast of Peru and northern Chile (box 4 of 4: Arica to Coquimbo)",
-        box: { latS: -30, latN: -18, lonW: -82, lonE: -69 },
-        months: [0.4, 0.35, 0.3, 0.35, 0.55, 0.8, 0.85, 0.85, 0.8, 0.7, 0.6, 0.5],
-        base_m: [300, 700],
-        tops_m: [800, 1300],
-        confidence: "medium"
-      },
-      {
-        zone: "Amazon basin and tropical interior of South America (box 1 of 4: north of 4S)",
-        box: { latS: -4, latN: 7, lonW: -80, lonE: -45 },
-        months: [0.5, 0.55, 0.55, 0.5, 0.4, 0.3, 0.25, 0.25, 0.35, 0.35, 0.4, 0.5],
-        base_m: [600, 1e3],
-        tops_m: [3e3, 6e3],
-        confidence: "low"
-      },
-      {
-        zone: "Amazon basin and tropical interior of South America (box 2 of 4: Brazil and Bolivia south of 4S)",
-        box: { latS: -15, latN: -4, lonW: -70, lonE: -45 },
-        months: [0.5, 0.55, 0.55, 0.5, 0.4, 0.3, 0.25, 0.25, 0.35, 0.35, 0.4, 0.5],
-        base_m: [600, 1e3],
-        tops_m: [3e3, 6e3],
-        confidence: "low"
-      },
-      {
-        zone: "Amazon basin and tropical interior of South America (box 3 of 4: Peruvian Amazon, Loreto, Ucayali)",
-        box: { latS: -10, latN: -4, lonW: -78.3, lonE: -70 },
-        months: [0.5, 0.55, 0.55, 0.5, 0.4, 0.3, 0.25, 0.25, 0.35, 0.35, 0.4, 0.5],
-        base_m: [600, 1e3],
-        tops_m: [3e3, 6e3],
-        confidence: "low"
-      },
-      {
-        zone: "Amazon basin and tropical interior of South America (box 4 of 4: south-east Peru, Cuzco, Madre de Dios)",
-        box: { latS: -15, latN: -10, lonW: -76, lonE: -70 },
-        months: [0.5, 0.55, 0.55, 0.5, 0.4, 0.3, 0.25, 0.25, 0.35, 0.35, 0.4, 0.5],
-        base_m: [600, 1e3],
-        tops_m: [3e3, 6e3],
-        confidence: "low"
-      },
-      {
-        zone: "Brazil's northeast coast (Natal, Recife, Fortaleza, Salvador)",
-        box: { latS: -15, latN: 0, lonW: -45, lonE: -34 },
-        months: [0.15, 0.15, 0.25, 0.3, 0.4, 0.4, 0.4, 0.4, 0.2, 0.15, 0.1, 0.1],
-        base_m: [500, 900],
-        tops_m: [2e3, 3e3],
-        confidence: "low"
-      },
-      {
-        zone: "Temperate south-east South America (Buenos Aires, Montevideo, Rio de Janeiro, Sao Paulo, Porto Alegre)",
-        box: { latS: -42, latN: -15, lonW: -66, lonE: -38 },
-        months: [0.2, 0.2, 0.25, 0.25, 0.35, 0.45, 0.4, 0.35, 0.35, 0.3, 0.25, 0.25],
-        base_m: [400, 1e3],
-        tops_m: [1500, 3e3],
-        confidence: "low"
-      }
-    ]
-  };
-
-  // ../../src/battle/air/sky.ts
-  function skyWord(cover4) {
-    const eighths = Math.round(Math.max(0, Math.min(1, cover4)) * 8);
-    return eighths === 0 ? "clear" : eighths <= 2 ? "fair" : eighths <= 4 ? "scattered" : eighths <= 7 ? "broken" : "overcast";
-  }
-  var CUMULUS_MOST = 0.55;
-  var DECK_LEAST = 0.6;
-  function coverOf(kind, chance, u) {
-    const v = Math.max(0, Math.min(1, u));
-    const r24 = (x) => Math.round(x * 100) / 100;
-    if (kind === "deck") return r24(DECK_LEAST + (1 - DECK_LEAST) * Math.pow(v, 0.7));
-    const lean = Math.max(0.8, Math.min(2, 2 - 1.8 * chance));
-    return r24(CUMULUS_MOST * Math.pow(v, lean));
-  }
-  var ZONES = air_cloud_default.zones;
-  var FALLBACK = air_cloud_default.fallback;
-  var ADJUST = air_cloud_default.adjust;
-  var CLOUD_THICK = 300;
-  var KX3 = Math.cos(50 * Math.PI / 180);
-  function latLonOf(x, y) {
-    const lat = 71.4 - y / 40;
-    const lon = -11 + x / (KX3 * 40);
-    return [lat, ((lon + 180) % 360 + 360) % 360 - 180];
-  }
-  var inBox = (lat, lon, b) => lat >= b.latS && lat <= b.latN && (b.lonW <= b.lonE ? lon >= b.lonW && lon <= b.lonE : lon >= b.lonW || lon <= b.lonE);
-  function cloudZone(lat, lon) {
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-    return ZONES.find((z) => inBox(lat, lon, z.box)) ?? null;
-  }
-  function fraction(s) {
-    let h = hashString(s);
-    h ^= h >>> 16;
-    h = Math.imul(h, 2246822507);
-    h ^= h >>> 13;
-    h = Math.imul(h, 3266489909);
-    h ^= h >>> 16;
-    return (h >>> 0) / 4294967296;
-  }
-  function deckChance(z, when) {
-    const row2 = z ?? FALLBACK;
-    let p = row2.months[(when.month % 12 + 12) % 12];
-    if (z) {
-      for (const a of ADJUST) if (z.zone.startsWith(a.zone) && (a.before === void 0 || when.year + (when.month % 12 + 12) % 12 / 12 < a.before - 1e-9)) p += a.add;
-    }
-    return Math.max(0, Math.min(1, Math.round(p * 100) / 100));
-  }
-  function cloudOf(x, y, when, seed, weather2) {
-    const q = (v) => Math.round(v * 100) / 100;
-    const [lat, lon] = latLonOf(x, y).map(q);
-    const z = cloudZone(lat, lon);
-    const row2 = z ?? FALLBACK;
-    const chance = deckChance(z, when);
-    const month3 = (when.month % 12 + 12) % 12;
-    const h = (z?.seasons ?? []).find((s) => s.months.includes(month3)) ?? row2;
-    const baseRange = [h.base_m[0], h.base_m[1]];
-    const topsRange = [h.tops_m[0], h.tops_m[1]];
-    const at4 = (r, u) => Math.round((r[0] + u * (r[1] - r[0])) / 10) * 10;
-    const base = at4(baseRange, fraction(`airsky:base:${seed}`));
-    const top = Math.max(at4(topsRange, fraction(`airsky:top:${seed}`)), base + CLOUD_THICK);
-    const kind = weather2 ? weather2 === "clear" ? "cumulus" : "deck" : fraction(`airsky:${seed}`) < chance ? "deck" : "cumulus";
-    const cover4 = coverOf(kind, chance, fraction(`airsky:cover:${seed}`));
-    return {
-      kind,
-      base,
-      top,
-      baseRange,
-      topsRange,
-      chance,
-      zone: z ? z.zone : "elsewhere",
-      cover: cover4,
-      sky: skyWord(cover4),
-      ...weather2 ? { weather: weather2 } : {}
-    };
-  }
-
-  // ../../src/campaign/weather.ts
-  var WEATHER = weather_default;
-  var SKIES = ["clear", "cloud", "closed"];
-  var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  var weatherOn = (g2) => g2.flags.open === 1 && g2.flags.weather === 1;
-  function openWeather(g2) {
-    if (WEATHER.on) g2.flags.weather = 1;
-  }
-  function setWeather(g2, on2) {
-    if (on2) g2.flags.weather = 1;
-    else delete g2.flags.weather;
-  }
-  var maps = /* @__PURE__ */ new WeakMap();
-  var within = (v, b) => !b || (b[0] === null || v >= b[0]) && (b[1] === null || v <= b[1]);
-  function zoneMap(g2) {
-    let m = maps.get(g2.regions);
-    if (m && m.regions.length === g2.regions.length && m.seas.length === g2.seas.length) return m;
-    const index = new Map(WEATHER.zones.map((z, i) => [z.key, i]));
-    const regions = new Int16Array(g2.regions.length).fill(-1);
-    for (const r of g2.regions) {
-      let c;
-      if (shoreOf(r) === 2) {
-        const [lat, lon] = latLonOf(r.x, r.y);
-        c = WEATHER.lands.find((l) => l.far && within(lat, l.lat) && within(lon, l.lon));
-      } else {
-        const who = r.first ?? r.owner, world = beyondEurope(r);
-        c = WEATHER.lands.find((l) => !l.far && l.world === world && l.nats.includes(who) && within(r.x, l.x) && within(r.y, l.y));
-      }
-      if (c) regions[r.id] = index.get(c.zone) ?? -1;
-    }
-    const seas = new Int16Array(g2.seas.length).fill(-1);
-    for (const z of g2.seas) seas[z.id] = WEATHER.zones.findIndex((w) => w.seas.includes(z.name));
-    m = { regions, seas };
-    maps.set(g2.regions, m);
-    return m;
-  }
-  var zoneOfRegion = (g2, region) => region >= 0 && region < g2.regions.length ? zoneMap(g2).regions[region] : -1;
-  var zoneOfSea = (g2, sea) => sea >= 0 && sea < g2.seas.length ? zoneMap(g2).seas[sea] : -1;
-  var zoneName = (zone) => {
-    const z = WEATHER.zones[zone];
-    return z ? `${z.the ? "the " : ""}${z.name}` : "";
-  };
-  var zoneHead = (zone) => {
-    const s = zoneName(zone);
-    return s[0].toUpperCase() + s.slice(1);
-  };
-  var monthOf = (turn2) => turnToDate(turn2).month;
-  function bookSky(g2, zone, turn2) {
-    if (!stopDef(g2).book) return null;
-    const key8 = WEATHER.zones[zone].key;
-    return WEATHER.book.find((b) => b.turn === turn2 && b.zone === key8) ?? null;
-  }
-  var oddsOf = (zone, turn2) => WEATHER.zones[zone].odds[monthOf(turn2)];
-  var dealt = /* @__PURE__ */ new WeakMap();
-  function skiesOf(g2, turn2) {
-    const key8 = `${g2.seed}:${turn2}:${stopDef(g2).book ? 1 : 0}`;
-    const hold4 = turn2 === g2.turn ? dealt.get(g2) : void 0;
-    if (hold4 && hold4.key === key8) return hold4.skies;
-    const skies = WEATHER.zones.map((z, i) => {
-      const b = bookSky(g2, i, turn2);
-      if (b) return b.sky;
-      const roll4 = new Rng(hashString(`sky:${g2.seed}:${turn2}:${z.key}`)).next() * 10;
-      const [clear, cloud] = oddsOf(i, turn2);
-      return roll4 < clear ? "clear" : roll4 < clear + cloud ? "cloud" : "closed";
-    });
-    if (turn2 === g2.turn) dealt.set(g2, { key: key8, skies });
-    return skies;
-  }
-  var dealtSky = (g2, zone, turn2 = g2.turn) => zone < 0 ? "clear" : skiesOf(g2, turn2)[zone];
-  function skyOf(g2, zone, turn2 = g2.turn) {
-    if (!weatherOn(g2) || zone < 0) return "clear";
-    return skiesOf(g2, turn2)[zone];
-  }
-  var skyAt = (g2, region) => weatherOn(g2) ? skyOf(g2, zoneOfRegion(g2, region)) : "clear";
-  var skyAtSea = (g2, sea) => weatherOn(g2) ? skyOf(g2, zoneOfSea(g2, sea)) : "clear";
-  function zoneOfGroup(g2, f) {
-    if (f.ship === void 0) return zoneOfRegion(g2, f.base);
-    const c = g2.fleets.find((x) => x.id === f.ship);
-    if (!c) return -1;
-    return c.stance !== "port" ? zoneOfSea(g2, c.zone) : zoneOfRegion(g2, c.base);
-  }
-  var grounded = (g2, f) => weatherOn(g2) && skyOf(g2, zoneOfGroup(g2, f)) === "closed";
-  var cloudAim = (sky, night) => sky === "cloud" ? night ? WEATHER.cloud.bombsNight : WEATHER.cloud.bombsDay : 1;
-  var cloudMet = (sky) => sky === "cloud" ? WEATHER.cloud.met : 1;
-  var cloudGuns = (sky, night) => sky === "cloud" ? night ? WEATHER.cloud.gunsNight : WEATHER.cloud.gunsDay : 1;
-  function dayShare(lat, month3) {
-    const rad = Math.PI / 180;
-    const day = Math.round(15.5 + month3 * (365 / 12));
-    const decl = 23.44 * rad * Math.sin(2 * Math.PI * (284 + day) / 365);
-    const phi = Math.max(-89.9, Math.min(89.9, lat)) * rad;
-    const c = (Math.sin(-0.833 * rad) - Math.sin(phi) * Math.sin(decl)) / (Math.cos(phi) * Math.cos(decl));
-    return c <= -1 ? 1 : c >= 1 ? 0 : Math.acos(c) / Math.PI;
-  }
-  var skySupport = (sky) => sky === "closed" ? 0 : sky === "cloud" ? WEATHER.cloud.support : 1;
-  function whyNotSky(g2, f, targetZone) {
-    if (!weatherOn(g2)) return null;
-    const home = zoneOfGroup(g2, f);
-    if (skyOf(g2, home) === "closed") return `Grounded this month: the sky is closed over ${zoneName(home)}.`;
-    if (skyOf(g2, targetZone) === "closed") return `Closed sky this month: nothing flies over ${zoneName(targetZone)}.`;
-    return null;
-  }
-  function skyBattleLine(g2, zone, place3) {
-    const s = skyOf(g2, zone);
-    if (s === "closed") return `The sky is closed over ${place3} this month: no aircraft will fly for either side.`;
-    if (s === "cloud") return `Cloud over ${place3} this month: air support is worth half for both sides.`;
-    return null;
-  }
-  function skyRaidLine(g2, zone, place3) {
-    if (!weatherOn(g2) || zone < 0) return null;
-    const where = place3.length > 24 ? "the target" : place3;
-    const s = skyOf(g2, zone);
-    return s === "closed" ? `Closed sky over ${where}: nothing flies there this month.` : s === "cloud" ? `Cloud over ${where}: fewer bombs hit, and fewer bombers are found.` : `Clear sky over ${where}.`;
-  }
-  var TENTHS = { 1: [1, 10], 2: [1, 5], 3: [3, 10], 4: [2, 5], 5: [1, 2], 6: [3, 5], 7: [7, 10], 8: [4, 5], 9: [9, 10] };
-  var chances = (t, first2) => {
-    const [a, b] = TENTHS[t];
-    return first2 ? `${a} ${a === 1 ? "chance" : "chances"} in ${b}` : `${a} in ${b}`;
-  };
-  var word = (s) => s === "closed" ? "closed" : s;
-  function forecastLine(g2, zone, turn2 = g2.turn + 1, lead2) {
-    const month3 = lead2 ?? MONTHS[monthOf(turn2)];
-    const b = bookSky(g2, zone, turn2);
-    if (b) return `${month3}: ${b.sky === "clear" ? "a clear sky" : b.sky === "cloud" ? "cloud" : "a closed sky"}, as history had it.`;
-    const odds2 = oddsOf(zone, turn2);
-    const top = Math.max(...odds2);
-    if (top >= 10) return `${month3}: ${SKIES[odds2.indexOf(10)] === "clear" ? "a clear sky" : SKIES[odds2.indexOf(10)]}, for certain.`;
-    const best = SKIES.filter((_, i) => odds2[i] === top).reverse();
-    let line = best.length > 1 ? `${month3}: ${best.map(word).join(" or ")}, ${chances(top, true)} each` : `${month3}: likely ${word(best[0])}, ${chances(top, true)}`;
-    if (!best.includes("closed") && odds2[2] >= 1) line += `; closed, ${chances(odds2[2], false)}`;
-    return `${line}.`;
-  }
-  function zonesOf(g2, nat) {
-    const out = /* @__PURE__ */ new Set();
-    for (const f of g2.airFleets) if (f.nat === nat && f.ftr + f.bmr > 0) {
-      const z = zoneOfGroup(g2, f);
-      if (z >= 0) out.add(z);
-    }
-    const n = g2.nations[nat];
-    if (n?.atWar.length) {
-      for (const r of g2.regions) {
-        if (r.ctrl !== nat) continue;
-        if (r.nb.some((id) => n.atWar.includes(g2.regions[id].ctrl))) {
-          const z = zoneOfRegion(g2, r.id);
-          if (z >= 0) out.add(z);
-        }
-      }
-    }
-    return out;
-  }
-  function skyView(g2, nat = g2.human) {
-    if (!weatherOn(g2) || !nat || !g2.nations[nat]) return null;
-    const mine6 = [...zonesOf(g2, nat)].sort((a, b) => a - b);
-    const rows = WEATHER.zones.map((z, i) => ({ zone: i, name: zoneName(i), sky: skyOf(g2, i), text: "", forecast: forecastLine(g2, i), snow: z.snow.includes(monthOf(g2.turn) + 1) }));
-    for (const r of rows) r.text = r.sky === "closed" ? `${zoneHead(r.zone)}: closed sky. Nothing flies there this month.` : r.sky === "cloud" ? `${zoneHead(r.zone)}: cloud. Raids and air support count for less.` : `${zoneHead(r.zone)}: clear sky.`;
-    const lines2 = [];
-    const closed = mine6.filter((z) => rows[z].sky === "closed"), cloud = mine6.filter((z) => rows[z].sky === "cloud");
-    for (const z of closed) lines2.push({ sky: "closed", text: rows[z].text, forecast: [rows[z].forecast] });
-    if (cloud.length) {
-      const names = cloud.map((z, i) => i === 0 ? zoneHead(z) : zoneName(z));
-      lines2.push({ sky: "cloud", text: `${names.join(" and ")}: cloud. Raids and air support count for less.`, forecast: cloud.map((z) => cloud.length > 1 ? `${zoneHead(z)}. ${rows[z].forecast}` : rows[z].forecast) });
-    }
-    lines2.push({ sky: "clear", text: closed.length || cloud.length ? "Clear sky everywhere else you fly." : "Clear sky everywhere you fly.", forecast: [] });
-    const told2 = g2.flags["wx:tip"];
-    const tip = closed.length && nat === g2.human && (!told2 || told2 === g2.turn) ? WEATHER.words.tip : null;
-    const far = farOn(g2);
-    return { lines: lines2, rows: rows.filter((r) => far || !WEATHER.zones[r.zone].far), open: closed.length > 0, report: groundedReport(g2, nat), tip };
-  }
-  function weatherMonth(g2) {
-    if (!weatherOn(g2)) return;
-    const was = g2.turn - 1;
-    for (const nat of Object.keys(g2.nations)) {
-      const n = g2.nations[nat];
-      const kept6 = n.alive && n.atWar.length ? g2.airFleets.filter((f) => f.nat === nat && f.ftr + f.bmr > 0 && skyOf(g2, zoneOfGroup(g2, f), was) === "closed").length : 0;
-      if (kept6) g2.flags[`wx:kept:${nat}`] = was * 1e3 + kept6;
-      else delete g2.flags[`wx:kept:${nat}`];
-    }
-  }
-  function groundedReport(g2, nat) {
-    const v = g2.flags[`wx:kept:${nat}`];
-    if (!v) return null;
-    const turn2 = Math.floor(v / 1e3), k = v % 1e3;
-    if (turn2 !== g2.turn - 1) return null;
-    const zones = [...new Set(g2.airFleets.filter((f) => f.nat === nat).map((f) => zoneOfGroup(g2, f)).filter((z) => z >= 0 && skyOf(g2, z, turn2) === "closed"))];
-    const where = zones.length === 1 ? ` over ${zoneName(zones[0])}` : "";
-    return `In ${MONTHS[monthOf(turn2)]} the closed sky${where} kept ${k} of your air groups on the ground.`;
-  }
-
   // ../../data/campaign/airversion.json
   var airversion_default = {
     _about: "The air version's open pieces (the design director's b482, item 3; the grand campaign only). Each has its own switch: 'on' sets it for new grand campaigns, and a campaign keeps the setting it began with (g.flags 'av:night', 'av:start', 'av:field'). Untouched means unchanged: with every switch off nothing here runs. 'nightGuns' (ruling 107(b)): by night the guns round a target bring down 'share' as many bombers as by day; the bombing they stop is the same. 'startGuns' (ruling 124): every great power opens a grand campaign with anti-aircraft guns round its capital and round the 'provinces' home provinces with the most factories (its own ground, held), player and computer alike: level 'early' in a campaign begun in 'earlyTo' or before, level 'late' in a later one. A province that has guns keeps the higher level. 'field' (ruling 151(b), WRECK THE AIRFIELD): an agent abroad, at war with the host, can wreck the field of a province where an air group of the host's side is based; the numbers are the factory's (intel.json missions.airfield). Every air group based there is grounded for the month the attempt comes off. The other side's services strike at the player's fields too: a plot is aimed at a field with chance 'enemyShare', where the player has an air group based on home ground; otherwise it divides as it always did. Brian switched 'field' on for new grand campaigns in release 2 (22 November) and the start guns on (24 November, 1.5.1 and release 2; a grand campaign saved before that gets them once as it loads, startGunsOnLoad); the night guns stay off.",
@@ -46139,7 +46775,7 @@
   // ../../src/campaign/plans.ts
   var PLANS = arsenal_default.plans;
   var PLAN_ITEMS = [...PLANS.hulls, ...PLANS.techs];
-  var listOf3 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+  var listOf5 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
   var planRules = (g2) => PLANS.on === true && g2.flags.open === 1;
   var isCapitalHull = (x) => PLANS.hulls.includes(x);
   var isPlanTech = (x) => PLANS.techs.includes(x);
@@ -46166,7 +46802,7 @@
     for (const [who, xs] of by2) {
       const verbs = /* @__PURE__ */ new Map();
       for (const x of xs) verbs.set(PLAN_WORDS[x].verb, [...verbs.get(PLAN_WORDS[x].verb) ?? [], PLAN_WORDS[x].many]);
-      out.push(`${cap2(who)} can now ${listOf3([...verbs].map(([v, ms]) => `${v} ${listOf3(ms)}`))} on ${adj} designs.`);
+      out.push(`${cap2(who)} can now ${listOf5([...verbs].map(([v, ms]) => `${v} ${listOf5(ms)}`))} on ${adj} designs.`);
     }
     return out.join(" ");
   }
@@ -46210,7 +46846,7 @@
     const got = PLAN_ITEMS.filter((x) => grantPlans(g2, nat, x, old, "taken"));
     if (!got.length || nat !== g2.human) return;
     const O = g2.nations[old];
-    headline(g2, "event", `${O.adj} ${listOf3(got.map((x) => PLAN_WORDS[x].one))} plans are found at ${r.name}. ${canNowWords(got, O.adj)}`, nat, r.id);
+    headline(g2, "event", `${O.adj} ${listOf5(got.map((x) => PLAN_WORDS[x].one))} plans are found at ${r.name}. ${canNowWords(got, O.adj)}`, nat, r.id);
   }
   function plansView(g2) {
     const out = {};
@@ -46749,9 +47385,9 @@
     }
     return squeezeOn(g2) === on2;
   }
-  var draw4 = (g2, ...key8) => new Rng(hashString(`squeeze:${g2.seed}:${key8.join(":")}`)).next();
-  var same3 = (g2, a, b) => a === b || allied(g2, a, b);
-  var occupies = (g2, nat, r) => r.ctrl === nat && !!r.owner && !same3(g2, r.owner, nat) && !(r.vichy && nat === "FRA");
+  var draw5 = (g2, ...key8) => new Rng(hashString(`squeeze:${g2.seed}:${key8.join(":")}`)).next();
+  var same4 = (g2, a, b) => a === b || allied(g2, a, b);
+  var occupies = (g2, nat, r) => r.ctrl === nat && !!r.owner && !same4(g2, r.owner, nat) && !(r.vichy && nat === "FRA");
   function kept(g2, r) {
     const o = g2.occ?.[r.id];
     return o && o.by === r.ctrl && squeezeOn(g2) && occupies(g2, o.by, r) ? o : void 0;
@@ -46772,17 +47408,17 @@
   }
   function offTheLand(g2, c, share) {
     const o = g2.occ && kept(g2, g2.regions[c.reg]);
-    return o && o.since !== void 0 && same3(g2, c.nat, o.by) ? 1 - (1 - share) * (1 - SQUEEZE.column) : share;
+    return o && o.since !== void 0 && same4(g2, c.nat, o.by) ? 1 - (1 - share) * (1 - SQUEEZE.column) : share;
   }
   function betterFed(g2, c) {
     const o = g2.occ && kept(g2, g2.regions[c.reg]);
-    return o && o.since !== void 0 && same3(g2, c.nat, o.by) ? 1 + SQUEEZE.rest : 1;
+    return o && o.since !== void 0 && same4(g2, c.nat, o.by) ? 1 + SQUEEZE.rest : 1;
   }
   var angryBands = (g2, r) => g2.occ ? SQUEEZE.partisans * angerOf(g2, r) / 100 : 0;
   function peopleHelp(g2, nat, r) {
     const o = g2.occ && kept(g2, r);
-    if (!o || o.anger <= 0 || same3(g2, nat, o.by)) return 1;
-    return same3(g2, nat, r.owner) || !g2.nations[r.owner]?.alive ? 1 + SQUEEZE.help * o.anger / 100 : 1;
+    if (!o || o.anger <= 0 || same4(g2, nat, o.by)) return 1;
+    return same4(g2, nat, r.owner) || !g2.nations[r.owner]?.alive ? 1 + SQUEEZE.help * o.anger / 100 : 1;
   }
   function whyNotSqueeze(g2, nat, reg) {
     if (!squeezeOn(g2)) return "Squeezing the occupied land is switched off in Options.";
@@ -46806,15 +47442,15 @@
     if (!r || r.ctrl !== nat || !squeezed(g2, r)) return "No more than usual is being taken from this province.";
     const o = g2.occ[reg];
     if (o.anger > 0) delete o.since;
-    else drop(g2, reg);
+    else drop2(g2, reg);
     return null;
   }
-  function drop(g2, reg) {
+  function drop2(g2, reg) {
     delete g2.occ[reg];
     if (!Object.keys(g2.occ).length) delete g2.occ;
   }
   var occupiedLand = (g2, nat) => g2.regions.filter((r) => occupies(g2, nat, r)).map((r) => ({ r, w: provinceYield(g2, r, nat).total })).sort((a, b) => b.w - a.w || a.r.id - b.r.id).map((x) => x.r);
-  var garrison = (g2, r) => r.units.reduce((t, c) => t + (!c.dead && same3(g2, c.nat, r.ctrl) ? c.divs : 0), 0);
+  var garrison = (g2, r) => r.units.reduce((t, c) => t + (!c.dead && same4(g2, c.nat, r.ctrl) ? c.divs : 0), 0);
   function angerStep(g2, r) {
     const step2 = g2.nations[r.owner]?.alive ? SQUEEZE.month : SQUEEZE.fallen;
     return Math.max(1, step2 - (governorOf(g2, r) === "hard" ? SQUEEZE.hard : 0));
@@ -46860,7 +47496,7 @@
     for (const id of ids2) {
       const r = g2.regions[id], o = kept(g2, r);
       if (!o || !g2.nations[o.by]?.alive) {
-        drop(g2, id);
+        drop2(g2, id);
         continue;
       }
       const before = o.anger;
@@ -46868,16 +47504,16 @@
       else {
         o.anger = Math.max(0, o.anger - SQUEEZE.ease);
         if (o.anger <= 0) {
-          drop(g2, id);
+          drop2(g2, id);
           continue;
         }
       }
       if (o.by === g2.human && before < SQUEEZE.from && o.anger >= SQUEEZE.from) roused.push(r);
-      if (draw4(g2, g2.turn, "strike", id) >= strikeChance(g2, r)) continue;
+      if (draw5(g2, g2.turn, "strike", id) >= strikeChance(g2, r)) continue;
       const people = g2.nations[r.owner], by2 = people?.alive ? r.owner : void 0;
-      const factory = draw4(g2, g2.turn, "what", id) < SQUEEZE.factory || !onNet(id) || railCut(g2, id);
+      const factory = draw5(g2, g2.turn, "what", id) < SQUEEZE.factory || !onNet(id) || railCut(g2, id);
       const hit = factory ? wreckFactory(g2, r) : cutRail(g2, id, "saboteurs", by2);
-      if (hit && g2.human && (o.by === g2.human || same3(g2, g2.human, r.owner))) (factory ? works2 : rails).push(r);
+      if (hit && g2.human && (o.by === g2.human || same4(g2, g2.human, r.owner))) (factory ? works2 : rails).push(r);
     }
     if (!g2.human) return;
     if (roused.length) headline(g2, "event", `The people of ${listed2(roused)} are angry at what you take from them. Expect partisans on the roads, and at the railways and factories.`, g2.human, roused[0].id);
@@ -46888,7 +47524,7 @@
       if (hit.length) headline(g2, kind, `Partisans wreck a factory in ${listed2(hit)}${mine6 ? ". It stands idle until it is rebuilt" : ", behind the occupier's lines"}.`, hit[0].ctrl, hit[0].id);
     }
   }
-  var hardness = (g2, nat) => SQUEEZE.ai.least + (SQUEEZE.ai.most - SQUEEZE.ai.least) * draw4(g2, "hard", nat);
+  var hardness = (g2, nat) => SQUEEZE.ai.least + (SQUEEZE.ai.most - SQUEEZE.ai.least) * draw5(g2, "hard", nat);
   function aiSqueeze(g2, nat) {
     if (nat === g2.human || !squeezeOn(g2) || !budgeted(g2)) return;
     const n = g2.nations[nat], A2 = SQUEEZE.ai;
@@ -46905,7 +47541,7 @@
     }
     if (!n.atWar.length) return;
     const short = (n.res?.oilMet ?? 1) < 1 || (n.res?.supMet ?? 1) < 1 || n.pp < A2.poor * upkeep(g2, nat).reduce((t, l) => t + l.amount, 0);
-    if (draw4(g2, g2.turn, "think", nat) >= (short ? h : h * A2.calm)) return;
+    if (draw5(g2, g2.turn, "think", nat) >= (short ? h : h * A2.calm)) return;
     const room2 = Math.ceil(land2.length * h) - on2;
     const fresh6 = [];
     for (const r of land2) {
@@ -46913,7 +47549,7 @@
       if (squeezed(g2, r) || angerOf(g2, r) > A2.again || r.since >= g2.turn || roads.has(r.id)) continue;
       if (squeezeLand(g2, nat, r.id) === null) fresh6.push(r);
     }
-    const heard = g2.human ? fresh6.filter((r) => same3(g2, g2.human, r.owner)) : [];
+    const heard = g2.human ? fresh6.filter((r) => same4(g2, g2.human, r.owner)) : [];
     if (heard.length) headline(g2, "info", `Word comes out of ${listed2(heard)}: ${theName(n)} is taking the people's food, fuel and labour. Their anger will feed the partisans.`, nat, heard[0].id);
   }
 
@@ -47630,7 +48266,7 @@
     }
     return Object.keys(count4).sort((a, b) => count4[b] - count4[a] || (a < b ? -1 : 1))[0] ?? null;
   }
-  function leave(g2, n) {
+  function leave2(g2, n) {
     for (const c of g2.corps.filter((c2) => c2.nat === n.id)) removeCorps(g2, c);
     endVoyages(g2, n.id);
     fleetsOnFall(g2, n.id);
@@ -47656,7 +48292,7 @@
   function startDomination(g2, by2 = g2.human) {
     if (whyNotDomination(g2, by2)) return false;
     const guests = g2.corps.filter((c) => !c.dead && g2.regions[c.reg].ctrl !== c.nat && allied(g2, c.nat, g2.regions[c.reg].ctrl));
-    for (const n of Object.values(g2.nations)) if (n.alive && !n.dormant && n.capital < 0) leave(g2, n);
+    for (const n of Object.values(g2.nations)) if (n.alive && !n.dormant && n.capital < 0) leave2(g2, n);
     const live6 = contenders(g2);
     for (const n of live6) {
       n.align = "independent";
@@ -47782,8 +48418,8 @@
   }
 
   // ../../src/campaign/line.ts
-  var NONE = [];
-  var lines = () => HISTORY.lines ?? NONE;
+  var NONE2 = [];
+  var lines = () => HISTORY.lines ?? NONE2;
   var landsOf = (L3) => L3.lands ?? [L3.land];
   var shutSets = /* @__PURE__ */ new WeakMap();
   var shutOf = (L3) => {
@@ -48190,104 +48826,6 @@
     else delete g2.flags[key8];
     g2.flags[`aal:${r.id}`] = g2.turn;
     return { label: "Anti-aircraft guns", value: `The anti-aircraft guns of ${town} fought the tanks over open sights, and one level of them was lost with the town.` };
-  }
-
-  // ../../data/campaign/sea-words.json
-  var sea_words_default = {
-    _about: `How each sea is said in running text (the UI director, 18 November 2026: ui-director/words-sea-names.md). 'where' is the words after "The action" or a verb of place. A sea not listed here is "in the" and its map name. The 'what' form, for a sea that is a sentence's object, comes from the where form: drop "in ", or put "the waters " before an "off" form. Map labels keep the map names. Keyed by the map name; src/campaign/sea-words.ts reads it, and tests/sea-words.test.ts checks every key is a sea on the map.`,
-    where: {
-      "Aleutian Waters": "off the Aleutians",
-      "Amazon Mouth": "off the mouth of the Amazon",
-      "Angola Basin": "off Angola",
-      "Atacama Coast": "off the Atacama coast",
-      "Azores Waters": "off the Azores",
-      "Bahia Coast": "off Bahia",
-      "Bonin Waters": "off the Bonins",
-      "California Coast": "off California",
-      "Canary Basin": "off the Canaries",
-      "Cape Basin": "off the Cape",
-      "Carolina Coast": "off the Carolinas",
-      "Caroline Waters": "off the Carolines",
-      "Ceylon Waters": "off Ceylon",
-      "Eastern Seaboard": "off the Eastern Seaboard",
-      "Eastern Solomons": "off the Eastern Solomons",
-      "Ellice Waters": "off the Ellice Islands",
-      "Eniwetok Waters": "off Eniwetok",
-      "Falkland Waters": "off the Falklands",
-      "Fiji Waters": "off Fiji",
-      "Gilbert Waters": "off the Gilberts",
-      "Grand Banks": "off the Grand Banks",
-      "Guiana Coast": "off the Guianas",
-      "Hawaiian Approaches": "in the approaches to Hawaii",
-      "Hawaiian Waters": "off Hawaii",
-      "Honshu Coast": "off Honshu",
-      "Hudson Bay": "in Hudson Bay",
-      "Iberian Coast": "off the Iberian coast",
-      "Indochina Coast": "off Indochina",
-      "Kurile Waters": "off the Kuriles",
-      "Kyushu Coast": "off Kyushu",
-      "Leyte Gulf": "in Leyte Gulf",
-      "Line Islands": "off the Line Islands",
-      "Mariana Waters": "off the Marianas",
-      "Marshall Waters": "off the Marshalls",
-      "Mascarene Waters": "off the Mascarenes",
-      "Mentawai Waters": "off the Mentawai Islands",
-      "Midway Waters": "off Midway",
-      "New Hebrides Waters": "off the New Hebrides",
-      "New Zealand Waters": "off New Zealand",
-      "North New Guinea Waters": "off northern New Guinea",
-      "Peruvian Coast": "off Peru",
-      "River Plate": "off the River Plate",
-      "Ryukyu Waters": "off the Ryukyus",
-      "Samoa Waters": "off Samoa",
-      "Santos Bight": "off Santos",
-      "Scotian Shelf": "off Nova Scotia",
-      "Sierra Leone Basin": "off Sierra Leone",
-      "Somali Coast": "off the Somali coast",
-      "Wake Waters": "off Wake Island",
-      "West Australian Waters": "off Western Australia",
-      "Western Carolines": "off the Western Carolines",
-      "Zanzibar Coast": "off Zanzibar"
-    }
-  };
-
-  // ../../src/campaign/sea-words.ts
-  var WHERE = sea_words_default.where;
-  function seaWhere(name) {
-    return WHERE[name] ?? `in the ${name}`;
-  }
-  function seaWhat(name) {
-    const w = seaWhere(name);
-    return w.startsWith("off ") ? `the waters ${w}` : w.replace(/^in /, "");
-  }
-  function seaHead(name) {
-    const w = seaWhat(name);
-    return w.charAt(0).toUpperCase() + w.slice(1);
-  }
-  function seaPlural(name) {
-    const head = seaWhat(name).replace(/^the /, "").split(/ (?:of|to|off) /)[0].split(" ").pop() ?? "";
-    return /[^s]s$/.test(head);
-  }
-  var seaIs = (name) => seaPlural(name) ? "are" : "is";
-  var joined = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
-  var seaWhatList = (names) => joined(names.map(seaWhat));
-  var ORDINAL2 = ["", "", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
-  function seaAction(name, nth2 = 1) {
-    return `${nth2 <= 1 ? "The action" : `The ${ORDINAL2[nth2] ?? `${nth2}th`} action`} ${name ? seaWhere(name) : "at sea"}`;
-  }
-  var reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  function seaSaid(text, names) {
-    let i = -1, said = "", at4 = Infinity;
-    for (let k = 0; k < names.length; k++) {
-      const w = ` ${seaWhere(names[k])}`;
-      const m = new RegExp(`${reEsc(w)}(?= and |[.,:]|$)`).exec(text);
-      if (m && (m.index < at4 || m.index === at4 && w.length > said.length)) {
-        i = k;
-        said = w;
-        at4 = m.index;
-      }
-    }
-    return i >= 0 ? { i, said } : null;
   }
 
   // ../../src/campaign/stars.ts
@@ -51586,7 +52124,7 @@
     none: "Finland and the Soviet Union have made peace in Moscow. The frontier stays where it was.",
     back: "The Red Army hands back {list}."
   };
-  var listOf4 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+  var listOf6 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
   var cap5 = (s) => s ? s[0].toUpperCase() + s.slice(1) : s;
   function layWinterWorks(g2) {
     for (const [name, [lv, ...vs]] of Object.entries(OP?.works ?? {})) {
@@ -51640,7 +52178,7 @@
     g2.supplyDirty = true;
     const handed2 = back.map((r) => r.name);
     const text = book3 ? cap5(W.book.replace("{after}", at4 === 3 && g2.turn === 7 ? W.long : "").replace("Moscow. it", "Moscow. It")) : given3.length ? W.held : W.none;
-    headline(g2, "event", handed2.length ? `${text} ${W.back.replace("{list}", listOf4(handed2))}` : text, FIN);
+    headline(g2, "event", handed2.length ? `${text} ${W.back.replace("{list}", listOf6(handed2))}` : text, FIN);
     close2(g2);
     return true;
   }
@@ -51854,7 +52392,7 @@
     const line = `The ${L3.name}, ${H.adj} volunteers, comes into ${the2(L3.patron, g2)}'s line at ${at4.name}, against ${the2(L3.against, g2)}.`;
     headline(g2, home === g2.human || L3.patron === g2.human ? "info" : "event", line, home === g2.human ? home : L3.patron === g2.human ? L3.patron : home, at4.id);
   }
-  function corpsOf2(g2, L3) {
+  function corpsOf3(g2, L3) {
     const c = g2.corps.find((k) => k.id === L3.corps && !k.dead);
     if (c) return { c, atSea: false };
     const v = (g2.atSea ?? []).find((x) => x.corps.id === L3.corps);
@@ -51912,7 +52450,7 @@
         if (g2.turn >= L3.since) arrive(g2, home, L3);
         continue;
       }
-      const at5 = corpsOf2(g2, L3);
+      const at5 = corpsOf3(g2, L3);
       if (!at5) {
         const P2 = g2.nations[L3.patron];
         if (L3.row) bk.done[L3.row] = g2.turn;
@@ -52025,7 +52563,7 @@
     const out = [];
     for (const home of Object.keys(book(g2).abroad).sort()) {
       const L3 = book(g2).abroad[home];
-      const at4 = L3.corps >= 0 ? corpsOf2(g2, L3) : null;
+      const at4 = L3.corps >= 0 ? corpsOf3(g2, L3) : null;
       out.push({
         home,
         homeName: g2.nations[home]?.name ?? home,
@@ -52132,7 +52670,7 @@
     g2.supplyDirty = true;
     return g2;
   }
-  var draw5 = (g2, ...key8) => hashString(`${g2.seed}:${key8.join(":")}`) / 4294967296;
+  var draw6 = (g2, ...key8) => hashString(`${g2.seed}:${key8.join(":")}`) / 4294967296;
   var monthly = (g2, ...key8) => new Rng(hashString(`${g2.seed}:${key8.join(":")}`)).next();
   var RIVALS = rivals_default;
   var rivalRules = (g2) => isOpen(g2) && !!RIVALS.characters;
@@ -52148,7 +52686,7 @@
       t.attackAt *= C5.attackAt;
       t.minOdds += C5.minOdds;
     }
-    const mood = 1 + OPEN.mood * moodMul(g2) * (2 * draw5(g2, nat, "mood") - 1);
+    const mood = 1 + OPEN.mood * moodMul(g2) * (2 * draw6(g2, nat, "mood") - 1);
     const lv = nerveOf(g2, nat);
     const last = dominating(g2) ? DOMINATION.nerve : { attackAt: 1, persist: 1 };
     return { attackAt: t.attackAt * mood * lv.nerve * last.attackAt, persist: t.persist * mood * lv.nerve * last.persist, minOdds: t.minOdds * lv.odds };
@@ -55681,363 +56219,6 @@
       if (worn[i] < worn[best]) best = i;
     }
     f.colours = { scheme: best, tier, since: g2.turn };
-  }
-
-  // ../../data/campaign/wxstations.json
-  var wxstations_default = {
-    _about: "Weather stations (release 2; Brian, 22 December 2026 02:54Z, 'go' to the idea 'You build weather posts in the far north or put a weather ship at sea. A good forecast lets your raids and landings pick a clear day, so fewer raids turn back and landings get calmer seas. The enemy can attack your stations, and if they fall you're back to guessing.'). The grand campaign only, behind its own switch (the flag 'wxStations'), and only while the monthly weather (weather.json, the flag 'weather') is on. The same for every country. The rules are in src/campaign/wxstations.ts. Off, nothing here is read.",
-    _from: "Weather travels, mostly from west to east, so the sky over a zone is read from the zones it comes from. 'from' names them for each weather zone (weather.json 'zones'). A country's forecast for a zone counts the stations reporting from those zones, its own and its allies': none, and it guesses from the usual odds of the month; 'fair' with one; 'good' with two or more. A far-off sea is read from ships in it as well.",
-    from: {
-      nwe: ["atlantic", "arctic"],
-      central: ["nwe", "atlantic", "arctic"],
-      scand: ["arctic", "atlantic"],
-      nrus: ["arctic", "scand"],
-      srus: ["central", "balkans"],
-      balkans: ["italy", "central", "med"],
-      italy: ["med", "iberia", "atlantic"],
-      iberia: ["atlantic"],
-      nafrica: ["med", "iberia"],
-      mideast: ["med", "balkans"],
-      atlantic: ["atlantic", "arctic"],
-      arctic: ["arctic", "atlantic"],
-      med: ["med", "iberia", "atlantic"],
-      namerica: ["npacific", "arctic"],
-      caribbean: ["satlantic", "caribbean"],
-      samerica: ["satlantic"],
-      satlantic: ["satlantic"],
-      npacific: ["npacific", "siberia"],
-      siberia: ["nrus", "siberia"],
-      manchuria: ["siberia"],
-      njapan: ["manchuria", "siberia", "npacific"],
-      sjapan: ["nchina", "schina"],
-      nchina: ["manchuria", "casia"],
-      schina: ["seasia", "nchina"],
-      tibet: ["india", "casia"],
-      casia: ["srus", "siberia"],
-      india: ["arabia", "india"],
-      seasia: ["india", "seasia"],
-      pacific: ["pacific"],
-      australasia: ["australasia"],
-      arabia: ["mideast", "eafrica"],
-      wafrica: ["satlantic"],
-      cafrica: ["wafrica"],
-      eafrica: ["cafrica", "arabia"],
-      safrica: ["satlantic"]
-    },
-    good: 2,
-    _what: "What a forecast is worth, at a good one; a fair one is worth half. 'raids': the share of what cloud takes from a raid's bombs that is won back by flying on the clearest days. 'battle': in a land battle under cloud the attacker picks the day, so the side of him that is stronger in the air loses that share less of it, and where he is the weaker the defender's aircraft lose that share more. 'landing': added to a landing's strength ashore, on the calmest days of the month. A good forecast also tells next month's sky outright, and lets a fleet time its passage through a gale (heavyseas.json). A closed sky stays closed: nobody flies.",
-    raids: 0.6,
-    battle: 0.5,
-    landing: 0.1,
-    _cost: "'cost' in production points (shown times the budget's scale), paid once; 'keep' a month; 'months' until it reports. 'most' for one country at a time. A post stands on a coast its country or an ally holds. A weather ship keeps its station within 'reach' seas of a harbour of its side.",
-    post: { cost: 5, keep: 0.1, months: 2 },
-    ship: { cost: 7, keep: 0.2, months: 1, reach: 3 },
-    most: 6,
-    _lost: "A post falls with its province. A weather ship is hunted: each enemy fleet at sea in its sea finds and sinks it 'fleet' of the time a month (at most 'mostFleet'), and a gale 'gale' of the time. A station reports by radio, so an enemy with its own listeners fixes where it is: 'heard' months after it first reports every country at war with its owner knows of it, and can send a raiding party by sea, one a month, for 'raid.cost', from a harbour of its side within 'raid.reach' seas. It succeeds 'raid.base' of the time, 'raid.fleet' more with a fleet of its own at sea in those waters, 'raid.guard' less for each corps guarding a post, never under 'raid.least' or over 'raid.top'.",
-    fleet: 0.2,
-    mostFleet: 0.5,
-    gale: 0.05,
-    heard: 2,
-    raid: { cost: 3, reach: 4, base: 0.45, fleet: 0.2, guard: 0.2, least: 0.1, top: 0.8 },
-    _ai: "The computer's staffs, by the same rules and on what they know: a country at war with aircraft sets up at most one station a month where it would better the forecast for most of the skies it flies or fights under, when its treasury holds 'times' its price, 'chance' of the time a month (its own draw, so no two wars run alike), and at most 'most' at once; a ship only off its side's own coasts, or where its side has a fleet at sea. It raids a station it has heard of the same way, 'raids' of the time, where the odds are 'odds' or better.",
-    ai: { times: 4, chance: 0.35, most: 4, raids: 0.3, odds: 0.4 }
-  };
-
-  // ../../data/campaign/heavyseas.json
-  var heavyseas_default = {
-    _about: "Heavy seas (release 2; Brian, 24 November 2026 20:38Z, 'yes to all'; src/campaign/heavyseas.ts). A gale blows over a sea in a month when the sky dealt over its weather zone is closed (weather.ts, the same deal the weather reads, so that with weather on nothing flies there either) and the sea's own draw falls under 'share': about half the seas of a stormy zone, mostly in winter, as the closed sky's odds run. A fleet can sail into a sea in a gale but not on through it that month. Each convoy route to a nation through a sea in a gale costs that nation 'convoy' of its production for the month, at most 'convoyMost' in all; a shipping lane through one loses 'lane' more of its cargoes. A shadow whose quarry is in a gale loses it 'contact' of the time.",
-    share: 0.5,
-    convoy: 0.03,
-    convoyMost: 0.06,
-    lane: 0.1,
-    contact: 0.5
-  };
-
-  // ../../src/campaign/heavyseas.ts
-  var HEAVY = heavyseas_default;
-  var CONVOYS = navy_default.convoys;
-  var heavySeasOn = (g2) => g2.flags.open === 1 && g2.flags.heavySeas === 1;
-  function setHeavySeas(g2, on2) {
-    if (on2) g2.flags.heavySeas = 1;
-    else delete g2.flags.heavySeas;
-  }
-  var NONE2 = /* @__PURE__ */ new Set();
-  var dealt2 = /* @__PURE__ */ new WeakMap();
-  function galeSeas(g2, turn2 = g2.turn) {
-    if (!heavySeasOn(g2)) return NONE2;
-    const key8 = `${g2.seed}:${turn2}:${g2.seas.length}`;
-    const hold4 = dealt2.get(g2.seas);
-    if (hold4 && hold4.key === key8) return hold4.seas;
-    const seas = /* @__PURE__ */ new Set();
-    for (const z of g2.seas) {
-      if (dealtSky(g2, zoneOfSea(g2, z.id), turn2) !== "closed") continue;
-      if (new Rng(hashString(`gale:${g2.seed}:${turn2}:${z.key}`)).next() < HEAVY.share) seas.add(z.id);
-    }
-    dealt2.set(g2.seas, { key: key8, seas });
-    return seas;
-  }
-  var inGale = (g2, z) => z >= 0 && galeSeas(g2).has(z);
-  function galeConvoyLoss(g2, nat) {
-    const gales = galeSeas(g2);
-    if (!gales.size) return 0;
-    let s = 0;
-    for (const r of CONVOYS) {
-      if (r.to !== nat) continue;
-      if (r.zones.some((k) => gales.has(g2.seas.findIndex((z) => z.key === k)))) s += HEAVY.convoy;
-    }
-    return Math.min(HEAVY.convoyMost, s);
-  }
-  var galeLaneLoss = (g2, zones) => zones.some((z) => inGale(g2, z)) ? HEAVY.lane : 0;
-  function galeLine(g2, f) {
-    const z = f.stance === "port" ? f.home : f.zone;
-    if (!inGale(g2, z)) return "";
-    if (timesGale(g2, f.nat, z)) return `A gale blows over ${seaWhat(g2.seas[z].name)} this month. Your weather stations saw it coming: ships can time their passage and sail on through it.`;
-    return `A gale blows over ${seaWhat(g2.seas[z].name)} this month: ships can sail into it, but not on through it.`;
-  }
-  function galeNews(g2, nat) {
-    const gales = galeSeas(g2);
-    if (!gales.size || nat !== g2.human) return;
-    const his = /* @__PURE__ */ new Set();
-    for (const f of g2.fleets) {
-      if (f.nat !== nat || !Object.values(f.ships).some((n) => n > 0)) continue;
-      for (const z of [f.zone, f.home]) if (gales.has(z)) his.add(z);
-    }
-    for (const r of CONVOYS) if (r.to === nat) for (const k of r.zones) {
-      const z = g2.seas.findIndex((x) => x.key === k);
-      if (gales.has(z)) his.add(z);
-    }
-    if (!his.size) return;
-    const names = [...his].sort((a, b) => a - b).map((z) => g2.seas[z].name);
-    const late = galeConvoyLoss(g2, nat) > 0 ? " Convoys through them are late, and some of the month's cargoes with them." : "";
-    headline(g2, "info", `Gales this month over ${seaWhatList(names)}: ships can sail into ${names.length > 1 ? "them" : "it"} but not on through ${names.length > 1 ? "them" : "it"}.${late}`, nat);
-  }
-
-  // ../../src/campaign/wxstations.ts
-  var WXS = wxstations_default;
-  var stationsSet = (g2) => g2.flags.open === 1 && g2.flags.wxStations === 1;
-  var stationsOn = (g2) => stationsSet(g2) && weatherOn(g2);
-  function setStations(g2, on2) {
-    if (g2.flags.open !== 1) return false;
-    if (on2) g2.flags.wxStations = 1;
-    else {
-      delete g2.flags.wxStations;
-      delete g2.wx;
-      for (const k of Object.keys(g2.flags)) if (k.startsWith("wxraid:")) delete g2.flags[k];
-    }
-    return stationsSet(g2) === on2;
-  }
-  var draw6 = (g2, ...key8) => new Rng(hashString(`wxstations:${g2.seed}:${key8.join(":")}`)).next();
-  var listOf5 = (g2) => stationsOn(g2) ? g2.wx ?? [] : [];
-  var same4 = (g2, a, b) => a === b || allied(g2, a, b);
-  var KEYS2 = weather_default.zones.map((z) => z.key);
-  var FROM = KEYS2.map((key8) => (WXS.from[key8] ?? []).map((k) => KEYS2.indexOf(k)).filter((i) => i >= 0));
-  var comesFrom = (zone) => FROM[zone] ?? [];
-  var zoneOfStation = (g2, s) => s.kind === "ship" ? zoneOfSea(g2, s.at) : zoneOfRegion(g2, s.at);
-  var reports = (g2, s) => s.since <= g2.turn;
-  var stationsFor = (g2, nat, zone) => zone < 0 ? [] : listOf5(g2).filter((s) => reports(g2, s) && FROM[zone].includes(zoneOfStation(g2, s)) && same4(g2, s.nat, nat));
-  function forecastOf(g2, nat, zone) {
-    if (!g2.wx?.length || !nat || zone < 0 || !stationsOn(g2)) return 0;
-    return Math.min(1, stationsFor(g2, nat, zone).length / WXS.good);
-  }
-  function pickedAim(g2, nat, zone, aim) {
-    if (aim >= 1) return aim;
-    const q = forecastOf(g2, nat, zone);
-    return q > 0 ? 1 - (1 - aim) * (1 - WXS.raids * q) : aim;
-  }
-  function pickedDay(g2, nat, zone, left, edge5) {
-    if (left <= 0 || left >= 1 || edge5 === 0) return left;
-    const q = forecastOf(g2, nat, zone);
-    if (q <= 0) return left;
-    return edge5 > 0 ? left + (1 - left) * WXS.battle * q : left * (1 - WXS.battle * q);
-  }
-  var calmLanding = (g2, nat, region) => 1 + WXS.landing * forecastOf(g2, nat, zoneOfRegion(g2, region));
-  var timesGale = (g2, nat, sea) => !!g2.wx?.length && forecastOf(g2, nat, zoneOfSea(g2, sea)) >= 1;
-  var MONTH_AHEAD = { clear: "a clear sky", cloud: "cloud", closed: "a closed sky" };
-  var skyTold = (g2, nat, zone) => forecastOf(g2, nat, zone) >= 1 ? skyOf(g2, zone, g2.turn + 1) : null;
-  function forecastTold(g2, nat, zone) {
-    const q = forecastOf(g2, nat, zone);
-    const odds2 = forecastLine(g2, zone);
-    if (q <= 0) return odds2;
-    const month3 = odds2.slice(0, odds2.indexOf(":"));
-    const sky = skyOf(g2, zone, g2.turn + 1);
-    if (q >= 1) return `${month3}: ${MONTH_AHEAD[sky]}, by your stations' reports.`;
-    if (sky === "closed") return `${month3}: a closed sky, by your station's reports.`;
-    return oddsOf(zone, g2.turn + 1)[2] > 0 ? `${month3}: the sky will not close, by your station's reports. Clear or cloud.` : odds2;
-  }
-  function pickedLine(g2, nat, zone, kind) {
-    const q = forecastOf(g2, nat, zone);
-    if (q <= 0) return null;
-    if (kind === "landing") return `Your ${q >= 1 ? "good" : "fair"} forecast picks the calmest days: the landing fights ${Math.round(WXS.landing * q * 100)}% stronger ashore.`;
-    if (skyOf(g2, zone) !== "cloud") return null;
-    return `Your ${q >= 1 ? "good" : "fair"} forecast picks the clearest days: ${Math.round(WXS.raids * q * 100)}% of the bombs cloud would waste find the target.`;
-  }
-  var stationWhere = (g2, s) => s.kind === "ship" ? seaWhere(g2.seas[s.at].name) : `at ${placeName(g2.regions[s.at].name)}`;
-  var stationsOf = (g2, nat) => listOf5(g2).filter((s) => s.nat === nat);
-  var wxBill = (g2, nat) => g2.wx?.length ? stationsOf(g2, nat).reduce((t, s) => t + WXS[s.kind].keep, 0) : 0;
-  function seasNear(g2, nat, reach3) {
-    const d = new Int16Array(g2.seas.length).fill(-1);
-    const q = [];
-    for (const r of g2.regions) if (r.port && same4(g2, r.ctrl, nat)) {
-      for (const z of r.seas) if (d[z] < 0) {
-        d[z] = 1;
-        q.push(z);
-      }
-    }
-    for (let i = 0; i < q.length; i++) {
-      if (d[q[i]] >= reach3) continue;
-      for (const j of g2.seas[q[i]].adj) if (d[j] < 0) {
-        d[j] = d[q[i]] + 1;
-        q.push(j);
-      }
-    }
-    return d;
-  }
-  var USEFUL = new Set(FROM.flat());
-  function whyNoStation(g2, nat, kind, at4, near2) {
-    if (!stationsSet(g2)) return "Weather stations are switched off in Options.";
-    if (!weatherOn(g2)) return "The weather is switched off in Options: there is nothing to forecast.";
-    const n = g2.nations[nat];
-    if (!n?.alive) return "There is no country to set it up.";
-    if (kind === "ship") {
-      if (!g2.seas[at4] || !USEFUL.has(zoneOfSea(g2, at4))) return "No weather that matters to anyone comes from that sea.";
-      if ((near2 ?? seasNear(g2, nat, WXS.ship.reach))[at4] < 0) return `${seaWhat(g2.seas[at4].name)} is too far from any harbour of your side for a weather ship to keep its station.`.replace(/^./, (c) => c.toUpperCase());
-    } else {
-      const r = g2.regions[at4];
-      if (!r || !USEFUL.has(zoneOfRegion(g2, at4))) return "No weather that matters to anyone comes from there.";
-      if (!r.seas.length) return `${placeName(r.name, true)} has no coast: a weather post stands on one, where the weather comes in.`;
-      if (!same4(g2, r.ctrl, nat)) return `${placeName(r.name, true)} is not held by your side.`;
-    }
-    const mine6 = stationsOf(g2, nat);
-    if (listOf5(g2).some((s) => s.kind === kind && s.at === at4 && same4(g2, s.nat, nat))) return kind === "ship" ? "A weather ship of your side is there already." : "A weather post of your side is there already.";
-    if (mine6.length >= WXS.most) return `You keep ${WXS.most} stations already: there are no more trained observers.`;
-    if (n.pp < WXS[kind].cost) return "The treasury does not have the money for it.";
-    return null;
-  }
-  function orderStation(g2, nat, kind, at4) {
-    const why = whyNoStation(g2, nat, kind, at4);
-    if (why) return why;
-    g2.nations[nat].pp -= WXS[kind].cost;
-    (g2.wx ?? (g2.wx = [])).push({ nat, kind, at: at4, since: g2.turn + WXS[kind].months });
-    return null;
-  }
-  function closeStation(g2, nat, kind, at4) {
-    const i = (g2.wx ?? []).findIndex((s) => s.nat === nat && s.kind === kind && s.at === at4);
-    if (i < 0) return "You have no station there.";
-    drop2(g2, g2.wx[i]);
-    return null;
-  }
-  function drop2(g2, s) {
-    g2.wx.splice(g2.wx.indexOf(s), 1);
-    if (!g2.wx.length) delete g2.wx;
-  }
-  var wanting = (g2, nat) => [...zonesOf(g2, nat)].filter((z) => FROM[z].length && forecastOf(g2, nat, z) < 1).sort((a, b) => a - b);
-  var fleetsAt = (g2, sea, test2) => g2.fleets.filter((f) => f.stance !== "port" && f.zone === sea && test2(f.nat) && Object.values(f.ships).some((n) => n > 0)).length;
-  function stationSites(g2, nat, perZone = 2) {
-    if (!stationsOn(g2)) return [];
-    const want = wanting(g2, nat);
-    if (!want.length) return [];
-    const helps = /* @__PURE__ */ new Map();
-    for (const z of want) for (const u of FROM[z]) helps.set(u, [...helps.get(u) ?? [], z]);
-    const taken2 = new Set(listOf5(g2).filter((s) => same4(g2, s.nat, nat)).map((s) => `${s.kind}:${s.at}`));
-    const near2 = seasNear(g2, nat, WXS.ship.reach);
-    const out = [];
-    for (const r of g2.regions) {
-      const h = r.seas.length && same4(g2, r.ctrl, nat) ? helps.get(zoneOfRegion(g2, r.id)) : void 0;
-      if (!h || taken2.has(`post:${r.id}`)) continue;
-      out.push({ kind: "post", at: r.id, zone: zoneOfRegion(g2, r.id), helps: h, risk: r.nb.filter((j) => atWar(g2, nat, g2.regions[j].ctrl)).length, out: 0, far: r.x + r.y });
-    }
-    for (const s of g2.seas) {
-      const h = near2[s.id] > 0 ? helps.get(zoneOfSea(g2, s.id)) : void 0;
-      if (!h || taken2.has(`ship:${s.id}`)) continue;
-      const seen2 = fleetsAt(g2, s.id, (x) => same4(g2, x, nat)) > 0;
-      out.push({ kind: "ship", at: s.id, zone: zoneOfSea(g2, s.id), helps: h, risk: seen2 ? fleetsAt(g2, s.id, (x) => atWar(g2, x, nat)) : 0, out: near2[s.id], far: s.x + s.y });
-    }
-    out.sort((a, b) => b.helps.length - a.helps.length || Math.min(1, a.risk) - Math.min(1, b.risk) || (a.kind === b.kind ? 0 : a.kind === "post" ? -1 : 1) || a.risk - b.risk || a.far - b.far || a.at - b.at);
-    const count4 = /* @__PURE__ */ new Map();
-    return out.filter((s) => {
-      const k = `${s.kind}:${s.zone}`, n = count4.get(k) ?? 0;
-      count4.set(k, n + 1);
-      return n < perZone;
-    }).map(({ far: _far, ...s }) => s);
-  }
-  var heardStations = (g2, nat) => listOf5(g2).filter((s) => atWar(g2, nat, s.nat) && s.since + WXS.heard <= g2.turn);
-  var seasOfStation = (g2, s) => s.kind === "ship" ? [s.at] : g2.regions[s.at].seas;
-  var stationRaidOdds = (g2, nat, s) => WXS.raid.base + (seasOfStation(g2, s).some((z) => fleetsAt(g2, z, (x) => x === nat) > 0) ? WXS.raid.fleet : 0);
-  function stationRaidChance(g2, nat, s) {
-    const R3 = WXS.raid;
-    const guard = s.kind === "post" ? g2.regions[s.at].units.filter((c) => !c.dead && same4(g2, c.nat, s.nat)).length * R3.guard : 0;
-    return Math.max(R3.least, Math.min(R3.top, stationRaidOdds(g2, nat, s) - guard));
-  }
-  function whyNoStationRaid(g2, nat, s, near2) {
-    if (!stationsOn(g2)) return "Weather stations are switched off in Options.";
-    if (!s || !heardStations(g2, nat).includes(s)) return "You know of no enemy station there.";
-    if (g2.flags[`wxraid:${nat}`] === g2.turn) return "Your raiding party is out already this month.";
-    const d = near2 ?? seasNear(g2, nat, WXS.raid.reach);
-    if (!seasOfStation(g2, s).some((z) => d[z] > 0)) return "It is too far from any harbour of your side for a raiding party.";
-    if (g2.nations[nat].pp < WXS.raid.cost) return "The treasury does not have the money for it.";
-    return null;
-  }
-  function raidStation(g2, nat, s) {
-    if (whyNoStationRaid(g2, nat, s)) return false;
-    const chance = stationRaidChance(g2, nat, s);
-    g2.nations[nat].pp -= WXS.raid.cost;
-    g2.flags[`wxraid:${nat}`] = g2.turn;
-    const won = draw6(g2, g2.turn, "raid", nat, s.kind, s.at) < chance;
-    const where = stationWhere(g2, s), what = s.kind === "ship" ? "weather ship" : "weather post";
-    const foe = g2.nations[s.nat], me = g2.nations[nat];
-    const at4 = s.kind === "post" ? s.at : void 0;
-    if (won) drop2(g2, s);
-    if (g2.human === nat) headline(g2, won ? "event" : "info", won ? `Your raiding party destroys the ${foe.adj} ${what} ${where}. Its reports have stopped.` : `Your raiding party does not get through to the ${foe.adj} ${what} ${where}. It still reports.`, nat, at4);
-    else if (g2.human && same4(g2, g2.human, s.nat)) headline(g2, won ? "event" : "info", won ? `${me.adj} raiders destroy ${s.nat === g2.human ? "your" : `the ${foe.adj}`} ${what} ${where}. Its reports have stopped.` : `${me.adj} raiders are driven off from ${s.nat === g2.human ? "your" : `the ${foe.adj}`} ${what} ${where}.`, s.nat, at4);
-    return won;
-  }
-  function stationsMonth(g2) {
-    if (!g2.wx?.length || !stationsOn(g2)) return;
-    for (const s of [...g2.wx]) {
-      const n = g2.nations[s.nat];
-      const tell3 = (text) => {
-        if (s.nat === g2.human) headline(g2, "event", text, s.nat, s.kind === "post" ? s.at : void 0);
-      };
-      if (!n?.alive) {
-        drop2(g2, s);
-        continue;
-      }
-      if (s.kind === "post") {
-        if (!same4(g2, g2.regions[s.at].ctrl, s.nat)) {
-          drop2(g2, s);
-          tell3(`Your weather post ${stationWhere(g2, s)} is lost with the province.`);
-        }
-        continue;
-      }
-      const hunters = fleetsAt(g2, s.at, (x) => atWar(g2, x, s.nat));
-      const roll4 = draw6(g2, g2.turn, "ship", s.nat, s.at);
-      const sunk = Math.min(WXS.mostFleet, hunters * WXS.fleet);
-      if (roll4 < sunk) {
-        drop2(g2, s);
-        tell3(`Your weather ship ${stationWhere(g2, s)} is caught and sunk by the enemy.`);
-      } else if (inGale(g2, s.at) && roll4 < sunk + WXS.gale) {
-        drop2(g2, s);
-        tell3(`Your weather ship ${stationWhere(g2, s)} is lost in a gale.`);
-      }
-    }
-  }
-  function aiStations(g2, nat) {
-    if (nat === g2.human || !stationsOn(g2)) return;
-    const n = g2.nations[nat];
-    if (!n?.alive || !n.atWar.length || !g2.airFleets.some((f) => f.nat === nat && f.ftr + f.bmr > 0)) return;
-    const A2 = WXS.ai;
-    if (n.pp >= A2.times * WXS.post.cost && stationsOf(g2, nat).length < A2.most && draw6(g2, g2.turn, "build", nat) < A2.chance) {
-      const safe = (s) => s.risk === 0 && (s.out <= 1 || fleetsAt(g2, s.at, (x) => same4(g2, x, nat)) > 0);
-      const site = stationSites(g2, nat, Infinity).find((s) => safe(s) && n.pp >= A2.times * WXS[s.kind].cost);
-      if (site) orderStation(g2, nat, site.kind, site.at);
-    }
-    if (n.pp >= A2.times * WXS.raid.cost && draw6(g2, g2.turn, "hunt", nat) < A2.raids) {
-      const heard = heardStations(g2, nat);
-      if (!heard.length) return;
-      const near2 = seasNear(g2, nat, WXS.raid.reach);
-      const best = heard.filter((s) => whyNoStationRaid(g2, nat, s, near2) === null).map((s) => ({ s, w: stationRaidOdds(g2, nat, s) })).filter((x) => x.w >= A2.odds).sort((a, b) => b.w - a.w || a.s.at - b.s.at)[0];
-      if (best) raidStation(g2, nat, best.s);
-    }
   }
 
   // ../../data/campaign/ferry.json
@@ -60826,166 +61007,6 @@
     if (!c.spent) return "";
     const pct15 = Math.round(c.spent * 100), months6 = c.runIn ?? 0;
     return `Worn out: ${pct15}% weaker${months6 ? ` after ${months6} ${months6 === 1 ? "month" : "months"} in the line` : ""}. A month at rest brings it back.`;
-  }
-
-  // ../../data/campaign/stormwait.json
-  var stormwait_default = {
-    _about: "Under the storm (release 2; Brian, 23 December 2026 03:45Z, 'keep going' to five ideas, this one: 'an army waits to attack until a storm grounds the enemy's planes'). The grand campaign only, with the weather on (weather.json), behind its own switch (the flag 'stormwait'). The same for every country. The rules are in src/campaign/stormwait.ts. Off, nothing here is read.",
-    _most: "The most armies one country can have waiting at a time: hiding an army takes staff officers, nets and radio silence.",
-    most: 3,
-    _ready: "How ready a hidden army is after so many months of waiting, 0 to 1: nothing in the month of the order, all of it after three. 'surprise' is the part of a prepared line's worth it then takes away on the day (as a new offensive of an army trained to it does, defence.json 'prepared.surprise' 0.85: a storm hides the guns moving up, but does not train the army), and 'attack' what it adds to the blow, both in proportion to how ready it is and to the share of the attack that waited.",
-    ready: [0, 0.45, 0.8, 1],
-    surprise: 0.7,
-    attack: 0.1,
-    _seen: "The chance each month that the enemy next door notices the army making ready, by the sky over it that month, with 'agent' more where the enemy has an agent in the province. Seen, the surprise is gone and the hiding starts again from nothing.",
-    seen: { clear: 0.12, cloud: 0.07, closed: 0.02, agent: 0.2 },
-    _hold: "Left to itself the army goes in as the player ends the month of the storm. It is held back where the staff gives the attack fewer than 'hold' chances in one.",
-    hold: 0.35,
-    _ahead: "How many months ahead a staff looks when it says how likely a storm is.",
-    ahead: 3,
-    _ai: "The computer's staffs, by the same rules, on what they know (their own reports of the defence, their own forecast, the season's odds). A staff prepares one such blow at a time. Where its weather stations tell it of a storm next month it looks for a use of it every time; without them it gambles on the season a share of its months, drawn for each country and war between 'least' and 'most'. It picks a place where everything it has next door gives it fewer than 'plain' chances in one today (a staff asks about that much of an ordinary attack), and at least 'go', and 'gain' times today's, under a storm after two months of hiding (one, where the storm is told); and only where a closed sky is at least 'storm' likely in the coming months. The largest armies there hide, 'at' at most and never the one in its capital, for at most 'months' months, and go in under the storm when it gives them 'strike' chances in one. They are let go at once when the enemy comes next to the capital, or when the ordinary attack has 'sure' chances in one and no longer needs a storm.",
-    ai: { at: 2, least: 0.3, most: 0.9, plain: 0.75, sure: 0.9, go: 0.5, strike: 0.45, gain: 1.15, storm: 0.3, months: 6 }
-  };
-
-  // ../../src/campaign/stormwait.ts
-  var STORM = stormwait_default;
-  var stormWaitSet = (g2) => g2.flags.open === 1 && g2.flags.stormwait === 1;
-  var stormWaitOn = (g2) => stormWaitSet(g2) && weatherOn(g2);
-  function setStormWait(g2, on2) {
-    if (g2.flags.open !== 1) return false;
-    if (on2) g2.flags.stormwait = 1;
-    else {
-      delete g2.flags.stormwait;
-      delete g2.waits;
-    }
-    return stormWaitSet(g2) === on2;
-  }
-  var waitDraw = (g2, ...key8) => new Rng(hashString(`stormwait:${g2.seed}:${key8.join(":")}`)).next();
-  var listOf6 = (g2) => g2.waits && stormWaitOn(g2) ? g2.waits : [];
-  var corpsOf3 = (g2, id) => g2.corps.find((c) => c.id === id);
-  var waitsOf = (g2, nat) => listOf6(g2).filter((w) => w.nat === nat);
-  var waitingCorps = (g2, w) => w.corps.map((id) => corpsOf3(g2, id)).filter((c) => !!c && !c.dead && c.reg === w.from && c.town === void 0);
-  function waitOf(g2, c) {
-    if (!g2.waits) return void 0;
-    return listOf6(g2).find((w) => w.from === c.reg && w.corps.includes(c.id));
-  }
-  var waitsForStorm = (g2, c) => waitOf(g2, c) !== void 0;
-  var monthsHid = (g2, w) => Math.max(0, g2.turn - w.since);
-  var readyAfter = (months6) => months6 <= 0 ? STORM.ready[0] : STORM.ready[Math.min(months6, STORM.ready.length - 1)];
-  function outOfTheStorm(g2, attackers2, target) {
-    if (!g2.waits?.length || !stormWaitOn(g2) || skyAt(g2, target.id) !== "closed") return 0;
-    let all = 0, hid = 0;
-    for (const c of attackers2) {
-      const weight7 = corpsBase(g2, c), w = waitOf(g2, c);
-      all += weight7;
-      if (w && w.to === target.id && !c.fought) hid += weight7 * readyAfter(monthsHid(g2, w));
-    }
-    return all > 0 ? hid / all : 0;
-  }
-  function stormChance(g2, nat, reg, ahead2) {
-    const zone = zoneOfRegion(g2, reg);
-    if (zone < 0) return 0;
-    const told2 = ahead2 === 1 ? skyTold(g2, nat, zone) : null;
-    return told2 ? told2 === "closed" ? 1 : 0 : oddsOf(zone, g2.turn + ahead2)[2] / 10;
-  }
-  function stormWithin(g2, nat, reg, months6 = STORM.ahead) {
-    let none4 = 1;
-    for (let k = 1; k <= months6; k++) none4 *= 1 - stormChance(g2, nat, reg, k);
-    return 1 - none4;
-  }
-  function seenChance(g2, w) {
-    return Math.min(1, STORM.seen[skyAt(g2, w.from)] + (agentThere(g2, w) ? STORM.seen.agent : 0));
-  }
-  var agentThere = (g2, w) => !!g2.human && atWar(g2, g2.human, w.nat) && g2.intel.agents.some((a) => a.reg === w.from && a.ready <= g2.turn) || !!g2.intel.foes?.some((f) => f.reg === w.from && f.found === void 0 && atWar(g2, f.nat, w.nat));
-  var inHand = (c, nat) => !c.dead && (c.nat === nat || c.joint === nat) && c.kind !== "fort" && c.town === void 0 && c.leave === void 0;
-  function whyNotWait(g2, nat, corps, to) {
-    if (!stormWaitSet(g2)) return "Attacking under a storm is switched off in Options.";
-    if (!weatherOn(g2)) return "Armies wait for a storm only with the weather on.";
-    const target = g2.regions[to], able2 = corps.filter((c) => inHand(c, nat));
-    if (!target || !able2.length) return "Pick the army that is to wait first.";
-    const from2 = able2[0].reg, name = placeName(target.name);
-    if (able2.some((c) => c.reg !== from2)) return "One army waits at a time: pick corps that stand together.";
-    if (!g2.regions[from2].nb.includes(to)) return `${name} is not next to your army.`;
-    if (!able2.some(fights)) return "Guns and engineers do not attack alone: a fighting corps has to wait with them.";
-    if (!atWar(g2, nat, target.ctrl)) return `You are not at war with whoever holds ${name}.`;
-    if (!hostileUnits(g2, target, nat).length) return `No enemy troops stand at ${name}: march in to take it.`;
-    const mine6 = waitsOf(g2, nat), here = mine6.find((w) => w.from === from2 && w.to === to);
-    if (here && able2.every((c) => here.corps.includes(c.id))) return `This army already waits for a storm over ${name}.`;
-    if (skyAt(g2, to) === "closed") return `The storm is over ${name} now: attack this month.`;
-    if (stormWithin(g2, nat, to, 6) <= 0) return `No storm closes the sky over ${name} in the next six months.`;
-    if (!here && mine6.filter((w) => w.from !== from2).length >= STORM.most) return `${STORM.most} of your armies wait for a storm already, and your staff can hide no more.`;
-    return null;
-  }
-  function waitForStorm(g2, nat, corps, to) {
-    const why = whyNotWait(g2, nat, corps, to);
-    if (why) return why;
-    const able2 = corps.filter((c) => inHand(c, nat)), from2 = able2[0].reg;
-    const here = waitsOf(g2, nat).find((w2) => w2.from === from2 && w2.to === to);
-    for (const c of able2) leave2(g2, c);
-    const ids2 = [.../* @__PURE__ */ new Set([...here?.corps ?? [], ...able2.map((c) => c.id)])].sort((a, b) => a - b);
-    const w = { nat, from: from2, to, since: g2.turn, told: g2.turn, corps: ids2 };
-    (g2.waits ?? (g2.waits = [])).push(w);
-    g2.waits = g2.waits.filter((x) => x === w || !(x.nat === nat && x.from === from2 && x.to === to));
-    return null;
-  }
-  function endWait(g2, nat, from2) {
-    const had = waitsOf(g2, nat).filter((w) => w.from === from2);
-    if (!had.length) return "No army of yours waits for a storm there.";
-    dropWaits(g2, had);
-    return null;
-  }
-  function dropWaits(g2, gone) {
-    g2.waits = (g2.waits ?? []).filter((w) => !gone.includes(w));
-    if (!g2.waits.length) delete g2.waits;
-  }
-  function leave2(g2, c) {
-    for (const w of g2.waits ?? []) if (w.corps.includes(c.id)) w.corps = w.corps.filter((id) => id !== c.id);
-    dropWaits(g2, (g2.waits ?? []).filter((w) => !w.corps.length));
-  }
-  function settleWaits(g2, nat) {
-    if (!g2.waits) return;
-    if (!stormWaitOn(g2)) {
-      if (!stormWaitSet(g2)) delete g2.waits;
-      return;
-    }
-    for (const w of g2.waits) if (nat === void 0 || w.nat === nat) w.corps = waitingCorps(g2, w).map((c) => c.id);
-    dropWaits(g2, g2.waits.filter((w) => !w.corps.length || !g2.nations[w.nat]?.alive || !atWar(g2, w.nat, g2.regions[w.to].ctrl) || !waitingCorps(g2, w).some(fights)));
-  }
-  function waitFought(g2, attackers2, defenders) {
-    if (!g2.waits) return;
-    for (const c of attackers2) leave2(g2, c);
-    for (const w of g2.waits ?? []) if (defenders.some((c) => w.corps.includes(c.id))) w.since = g2.turn + 1;
-  }
-  var stormsHere = (g2, nat) => waitsOf(g2, nat).filter((w) => skyAt(g2, w.to) === "closed" && waitingCorps(g2, w).length > 0);
-  function waitsMonth(g2) {
-    if (!g2.waits || !stormWaitOn(g2)) return;
-    settleWaits(g2);
-    for (const w of g2.waits ?? []) {
-      if (waitDraw(g2, g2.turn, "seen", w.nat, w.from) >= seenChance(g2, w)) continue;
-      const hid = readyAfter(g2.turn + 1 - w.since);
-      w.since = g2.turn + 1;
-      if (!g2.human || hid <= 0) continue;
-      const place3 = placeName(g2.regions[w.from].name), target = placeName(g2.regions[w.to].name);
-      if (w.nat === g2.human) headline(g2, "event", `The enemy has noticed your army hiding at ${place3}. The surprise is gone, and it starts to hide again. It still waits for a storm over ${target}.`, g2.human, w.from);
-      else if (allied(g2, g2.human, g2.regions[w.to].ctrl) && atWar(g2, g2.human, w.nat)) headline(g2, "event", `Patrols at ${target} have found ${theName(g2.nations[w.nat])}'s army at ${place3} hiding its guns under nets and branches. It is waiting for a storm to attack under.`, g2.human, w.to);
-    }
-  }
-  function stormNews(g2) {
-    if (!g2.human || !g2.waits) return;
-    for (const w of stormsHere(g2, g2.human)) {
-      headline(g2, "event", `The storm is over ${placeName(g2.regions[w.to].name)}: the enemy's aircraft are grounded. Your army at ${placeName(g2.regions[w.from].name)} attacks this month. Lead it yourself, or it goes in as you end the month.`, g2.human, w.to);
-    }
-  }
-  function waitWords(g2, w) {
-    const m = monthsHid(g2, w), over = placeName(g2.regions[w.to].name);
-    if (skyAt(g2, w.to) === "closed") return `The storm is over ${over}: this army attacks this month.`;
-    return `Waits for a storm over ${over}${m > 0 ? `, hidden for ${m === 1 ? "a month" : `${m} months`}` : ""}.`;
-  }
-  function stormWords(g2, nat, reg) {
-    const zone = zoneOfRegion(g2, reg), told2 = zone >= 0 ? skyTold(g2, nat, zone) : null;
-    if (told2 === "closed") return `Your weather stations tell of a storm over ${zoneName(zone)} next month.`;
-    const p = Math.round(stormWithin(g2, nat, reg) * 10);
-    return `${p >= 10 ? "A storm is all but certain" : p <= 0 ? "Hardly any chance of a storm" : `About ${p} ${p === 1 ? "chance" : "chances"} in 10 of a storm`} over ${zoneName(zone)} within ${STORM.ahead} months.${told2 ? " None next month, your weather stations say." : ""}`;
   }
 
   // ../../src/campaign/ai.ts
@@ -77443,6 +77464,7 @@
       ...effort2 ? { strike: ph.massing ? g2.turn + 1 : g2.turn, last: ph.to } : {}
     };
   }
+  var copied = (p) => JSON.parse(JSON.stringify(p));
   function ordersTaken(g2, gen, c, rep, by2) {
     var _a;
     if (!capturedOn(g2) || !g2.nations[by2]?.alive || !g2.nations[c.nat]?.alive || by2 === c.nat || !atWar(g2, by2, c.nat)) return;
@@ -77459,7 +77481,7 @@
       general: gen.name,
       corps: c.name,
       seen: named5(g2, c.nat, at4),
-      plan: mine6 && !his ? structuredClone(planOf(g2, c.nat)) : null
+      plan: mine6 && !his ? copied(planOf(g2, c.nat)) : null
     };
     const book3 = (_a = g2.intel).taken ?? (_a.taken = {});
     book3[by2] = [...(book3[by2] ?? []).filter((x) => g2.turn <= x.until), o];
@@ -77587,9 +77609,6 @@
       arrows: o.plan && once(o) ? planArrows(g2, o.from, o.plan) : []
     }));
   }
-  function ordersSeen(g2, nat) {
-    return [...new Set(ordersHeld(g2, nat).flatMap((o) => o.seen))];
-  }
   function capturedHelp(g2) {
     return capturedOn(g2) ? `Captured orders are on: a general taken or killed as his corps is destroyed loses his orders to the country that beat him. For ${CAPTURED.months === 1 ? "a month" : `${CAPTURED.months} months`} its map shows the loser's armies round the place as they stand, his dummy armies there are seen through, and where they were a computer staff's you read its plan. He can take yours the same way.` : "Captured orders are off: a general lost with his corps takes his orders with him.";
   }
@@ -77601,7 +77620,7 @@
   function generalOf(g2, c) {
     return c.general === null ? null : g2.generals[c.general] ?? null;
   }
-  function corpsOf(g2, gen) {
+  function corpsOf2(g2, gen) {
     return gen.corps < 0 ? null : g2.corps.find((c) => c.id === gen.corps) ?? null;
   }
   var serving = (gen) => gen.status === "active" || gen.status === "wounded";
@@ -77628,7 +77647,7 @@
     return gen;
   }
   function appoint2(g2, gen, c) {
-    const old = corpsOf(g2, gen);
+    const old = corpsOf2(g2, gen);
     if (old && old.general === gen.id) old.general = null;
     gen.corps = -1;
     if (!c) return;
@@ -77951,7 +77970,7 @@
   function sack(g2, gen) {
     if (!serving(gen)) return false;
     const loved = popular(gen);
-    const c = corpsOf(g2, gen);
+    const c = corpsOf2(g2, gen);
     if (loved) {
       if (c) c.org = Math.max(0, c.org - COMMAND2.sack.org);
       const n = g2.nations[gen.nat];
@@ -91337,7 +91356,7 @@
       if (rep) headline(g2, "event", `Under the storm, your army at ${from2} attacks ${name}: ${rep.siege ? "the country is won, but the town holds out" : rep.taken ? "the ground is taken" : "it is thrown back"}.`, g2.human, w.to);
     }
   }
-  var outlookUnderStorm = (g2, corps, target, months6) => attackOutlook(g2, corps, target, { storm: readyAfter(months6) });
+  var outlookUnderStorm = (g2, corps, target, months6) => attackOutlook(g2, corps, target, { storm: readyAfter(months6), ahead: months6 });
   function entrench(g2, nat) {
     if (g2.flags.open === 1 && DEFENCE.entrench.auto) return;
     for (const c of g2.corps) {
@@ -97518,8 +97537,8 @@
     const flak = town ? townFlakCut(g2, target) : 0;
     let habA = 1, habD = 1;
     let wary = 1;
-    let hushA = false;
-    const unseen = wide3 && g2.intel?.quiet && !town ? surpriseOf(g2, attackers2, defenders) : null;
+    let hushA = false, caughtOut = false;
+    const unseen = wide3 && g2.intel?.quiet && !town ? surpriseOf(g2, attackers2, defenders, opts.ahead) : null;
     const grpA = [], grpD = [];
     const armAt = (k) => {
       let m = KIND[k].atk * groundAttack(g2, k, target) * (armsA ? k === "arm" ? armsA.armour : isFoot({ kind: k }) ? armsA.infantry : 1 : 1) * (tempo && KIND[k].mobile ? 1.2 : 1);
@@ -97626,13 +97645,16 @@
         }
       }
       if (g2.intel?.quiet) {
-        const still = silenceMul(g2, c);
+        const still = silenceMul(g2, c, opts.ahead);
         if (still !== 1) {
           p *= still;
           hushA = true;
         }
       }
-      if (unseen === "yes" && !sneakOn(g2, c.nat, target.ctrl)) p *= SILENCE.surprise;
+      if (unseen === "yes" && !sneakOn(g2, c.nat, target.ctrl)) {
+        p *= SILENCE.surprise;
+        caughtOut = true;
+      }
       if (wide3) {
         const short = shortAttack(g2, c);
         if (short !== 1) {
@@ -97889,7 +97911,8 @@
       }
     }
     A2 *= 1 + S4.attack * airEdge;
-    if (underStorm > 0) A2 *= 1 + STORM.attack * underStorm;
+    const stormA = Math.max(1, (1 + STORM.attack * underStorm) / (caughtOut ? SILENCE.surprise : 1));
+    if (underStorm > 0) A2 *= stormA;
     D4 *= 1 - S4.defence * airEdge;
     D4 = Math.max(D4, 0.01);
     const teamFx = teamFireOn(g2) && land2 && !town && !opts.sally && defenders.length > 0 ? teamFire({
@@ -98100,7 +98123,7 @@
     if (calm > 1) lines2.push({ label: "The forecast", value: "The landing waits for the calmest days of the month", effect: `Attack up ${Math.round((calm - 1) * 100)}%` });
     if (underStorm > 0) {
       const off2 = Math.round(STORM.surprise * underStorm * 100);
-      lines2.push({ label: "Under the storm", value: "The army has hidden and waited for this storm", effect: `Attack up ${Math.max(1, Math.round(STORM.attack * underStorm * 100))}%${readyD > 0 && caught > offBalance ? `, and the prepared line is worth ${off2}% less on the day` : ""}` });
+      lines2.push({ label: "Under the storm", value: "The army has hidden and waited for this storm", effect: stormA > 1 ? `Attack up ${Math.max(1, Math.round((stormA - 1) * 100))}%${readyD > 0 && caught > offBalance ? `, and the prepared line is worth ${off2}% less on the day` : ""}` : `${readyD > 0 && caught > offBalance ? `The prepared line is worth ${off2}% less on the day. The` : "The"} army is off the air as well, and surprise counts once` });
     }
     if (helpA > 1) lines2.push({ label: "The people", value: `Angry at what ${theName(g2.nations[target.ctrl])} has taken, they guide the attackers and hinder the defence`, effect: `Attack up ${Math.round((helpA - 1) * 100)}%` });
     if (trap) lines2.push({ label: "Encirclement", value: "The defenders have no line of retreat", effect: "A general who knows how to close a pocket hits 15% harder" });
@@ -98172,7 +98195,7 @@
       });
     }
     if (wary < 1) lines2.push(WARY_LINE());
-    if (hushA) lines2.push(...silenceLines(g2, attackers2, sneaked && unseen === "yes" ? null : unseen));
+    if (hushA) lines2.push(...silenceLines(g2, attackers2, sneaked && unseen === "yes" ? null : unseen, opts.ahead));
     if (grpA.length || grpD.length) {
       const a = groupNamesOf(g2, grpA), d = groupNamesOf(g2, grpD);
       lines2.push({
@@ -135786,8 +135809,9 @@
     const one2 = outlookUnderStorm(s, army2, target, 1), full2 = outlookUnderStorm(s, army2, target, STORM.ready.length - 1);
     const alone = army2.length < corps.length;
     const today = full2 && attackOutlook(s, army2, target);
-    const advice = !full2 || !today ? "" : today.guess >= SURE ? " This attack needs no storm." : full2.guess <= today.guess ? " Here the storm costs you more than it gives: it grounds your own planes too." : "";
-    const odds2 = !one2 || !full2 ? "" : full2.guess < STORM.hold ? ` But${alone ? " alone" : ""} this army would most likely fail even under it (${says(full2)}), and your staff would hold it back. Bring more troops up beside it first.` : ` Under it nothing flies, for either side. Hidden for a month${alone ? ", and alone," : ""} this army would have ${says(one2)} to win; hidden for ${STORM.ready.length - 1} months, ${says(full2)}.${now2 ? ` Today's attack has ${now2}.` : ""}${advice}`;
+    const best = Math.max(one2?.guess ?? 0, full2?.guess ?? 0), ends = silenceEnds(s, army2, STORM.ready.length - 1);
+    const advice = !full2 || !today ? "" : today.guess >= SURE ? " This attack needs no storm." : best <= today.guess ? " Here the storm costs you more than it gives: it grounds your own planes too." : "";
+    const odds2 = !one2 || !full2 ? "" : best < STORM.hold ? ` But${alone ? " alone" : ""} this army would most likely fail even under it (${says(one2.guess > full2.guess ? one2 : full2)}), and your staff would hold it back. Bring more troops up beside it first.` : ` Under it nothing flies, for either side. Hidden for a month${alone ? ", and alone," : ""} this army would have ${says(one2)} to win; hidden for ${STORM.ready.length - 1} months, ${says(full2)}${ends && full2.guess < one2.guess ? ", because its radio silence is over by then" : ""}.${now2 ? ` Today's attack has ${now2}.` : ""}${advice}`;
     return { label: "WAIT FOR A STORM", ok: true, act: act2, text: `Your army at ${where} hides and waits. ${stormWords(s, nat, to)}${odds2}` };
   }
   function stormSection(s, up) {
@@ -146691,7 +146715,7 @@ ${standing7}`,
     const corpsLine = (c) => `${c.name} (${KIND[c.kind].label.toLowerCase()}, ${c.divs} division${c.divs === 1 ? "" : "s"}) at ${s.regions[c.reg].name}`;
     const mine6 = s.generals.filter((x) => x.nat === me.id && (x.status === "active" || x.status === "wounded"));
     const list7 = mine6.sort((a, b) => (a.corps >= 0 ? 0 : 1) - (b.corps >= 0 ? 0 : 1) || b.level - a.level || a.id - b.id).map((x) => {
-      const c = corpsOf(s, x);
+      const c = corpsOf2(s, x);
       const next = xpToNext(x);
       return {
         id: x.id,
