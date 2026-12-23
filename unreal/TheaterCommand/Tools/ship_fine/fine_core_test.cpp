@@ -389,7 +389,7 @@ namespace
 			++Kin;
 		}
 		Check(Kin == 7 && ShipFineCore::NameFor("dd", "CAN", 64, "", Has) == "Destroyer_UK" && ShipFineCore::NameFor("bb", "FFR", 64, "", Has) == "Battleship_FRA", "all seven of them");
-		Check(ShipFineCore::NameFor("dd", "SWE", 64, "", Has) == "Destroyer" && ShipFineCore::NameFor("ca", "SOV", 64, "", Has) == "Cruiser", "a navy with no ships of its own gets the plain ones");
+		Check(ShipFineCore::NameFor("dd", "SWE", 64, "", Has) == "Destroyer" && ShipFineCore::NameFor("ca", "POL", 64, "", Has) == "Cruiser", "a navy with no ships of its own gets the plain ones");
 		// a division is of one class, and both classes are met; Japan's carriers are told apart within one
 		std::map<std::string, int> Met, Decks;
 		for (int Piece = 1; Piece < 60; ++Piece)
