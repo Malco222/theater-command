@@ -3428,12 +3428,18 @@ with what they send (nothing of it is in any recording today, so every golden st
    - the stains: the file's own soot brought up (2 of 100 becomes 0.07 to 0.23 of the way to soot; 0.16 to 0.26 on
      the average over a file's sooted points, the old plain files' 0.22 to 0.42), in streaks 1.4 m by 0.16 m fore
      and aft; a rivet or a seam takes the stain of the skin it lies on, a fitting most of it;
-   - the film: grime (sRGB 62, 54, 44) in streaks 1.8 m by 0.24 m fore and aft, 0.12 to 0.63 of the way to it and
+   - the film: grime (sRGB 62, 54, 44) in streaks 3.0 m by 0.24 m fore and aft, 0.12 to 0.63 of the way to it and
      0.35 on the average; a third more on what faces the ground, more in corners by the file's baked shade and where
-     the file says crews have worn the paint; dirt in the seams (0.30) and round the rivets (0.12);
+     the file says crews have worn the paint; dirt in the seams (0.13 on the average: none in places, up to
+     0.29 in others) and round the rivets (0.05, up to 0.11). Both are the B-17 thread's eye on the first pictures, 23 December: the streaks
+     were 1.8 m long and sat on a fin, a metre and a bit from front to back, as soft patches up and down it (cloud
+     shadow, not stains: dirt runs back with the air), and seams dirtied evenly at 0.30 stood out more on a pale or a
+     bare metal skin than they do today, as a grid drawn on her (on dark paint a seam is near the grime's colour
+     already and the dirt in it hardly shows). Of nine streak patterns the one was kept that leaves no side of the
+     silver Mustang, the Zero, the Fw 190 or the Spitfire cleaner than the rest of her;
    - the tone: 6% of her light lost everywhere and up to 22% more panel by panel (bricks 0.75 m by 0.60 m).
-   A day finish keeps 0.42 to 0.56 of her coat's light on the average (a night bomber's black, darker than the
-   grime, 0.74 to 0.90), no point under a twelfth, her far shape within 0.08 of her near one. Never touched: glass,
+   A day finish keeps 0.45 to 0.57 of her coat's light on the average (a night bomber's black, darker than the
+   grime, 0.74 to 0.86), no point under a twelfth, her far shape within 0.07 of her near one. Never touched: glass,
    the men, lamps, tyres, blades and blur, engines seen through the cowling, torn metal, the cockpit's inside.
    Her markings (every point laid past the file's own) take the dirt of the coat's nearest point under them, the
    file's own soot with it (`AirGrit::Under`, within 0.3 m, on a far shape's sparse wing within 0.9 m), and are
@@ -3463,10 +3469,10 @@ with what they send (nothing of it is in any recording today, so every golden st
    own points (a wing's lie about 13 cm apart); a black earned colour comes out a little lighter under grime, as
    dust on black does; only the air battle sets the flag, so aircraft on the campaign map, in the parade and on the
    sea battle's decks are painted clean as before.
-   Tests: air_grit_test, 53 checks over all 41 aircraft files, near and far, built with clang++ too (every paint
+   Tests: air_grit_test, 54 checks over all 41 aircraft files, near and far, built with clang++ too (every paint
    name placed; strengths of nought paint every point as today to the byte; marks the same run to run, in bounds,
    never on glass, men or blades; a faint stain brought up in streaks, a rivet in a streak stained with its skin; the
-   film thicker underneath, in corners and seams, 6.7 times as uneven across as along; panels of one tone, up to a
+   film thicker underneath, in corners and seams, 14.7 times as uneven across as along; panels of one tone, up to a
    fifth apart; every coat darker, none black, far as near; markings with the skin's dirt; earned colours dirtied
    point for point; the Unreal side's lines from their source; `--table` prints each file's figures, `--dump` and
    `--under` feed the test pictures). Pictures of all 41 clean and dirtied, markings painted:

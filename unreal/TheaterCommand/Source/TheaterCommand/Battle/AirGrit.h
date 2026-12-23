@@ -156,14 +156,20 @@ namespace AirGrit
 	/** The film: on any skin, more on what faces the ground, in a corner by the depth of its shade (to CornerDeep of
 	 * it), where it is worn and faces the sky; a fitting takes BitFilm of it. Uneven from FilmLow to FilmLow + FilmSpan
 	 * of that in streaks StreakLong by StreakWide metres, and from PatchLow to PatchLow + PatchSpan in patches PatchWide
-	 * metres across. */
+	 * metres across and PatchLong times that fore and aft. Dirt runs back with the air: the streaks are long enough
+	 * (their finer part StreakFine of their length, where a stain's is StainFine) that a fin or a tailplane, a metre and
+	 * a bit from front to back, is streaked along its chord and not blotched across it (the B-17 thread's eye, 23
+	 * December 2026: soft patches up and down a fin read as cloud shadow, not as stains). */
 	constexpr double FilmBase = 0.34, FilmUnder = 0.12, FilmCorner = 0.55, CornerDeep = 0.30, FilmWalk = 0.12, BitFilm = 0.6;
-	constexpr double FilmLow = 0.40, FilmSpan = 1.20, StreakLong = 1.8, StreakWide = 0.24;
-	constexpr double PatchLow = 0.82, PatchSpan = 0.36, PatchWide = 1.3;
+	constexpr double FilmLow = 0.40, FilmSpan = 1.20, StreakLong = 3.0, StreakWide = 0.24, StreakFine = 0.75, StainFine = 0.45;
+	constexpr double PatchLow = 0.82, PatchSpan = 0.36, PatchWide = 1.3, PatchLong = 2.5;
 	/** A streak's edge: the smooth noise is stretched so that under StreakFrom of it is clean and over StreakTo is whole. */
 	constexpr double StreakFrom = 0.32, StreakTo = 0.68;
-	/** The dirt in a seam or a panel line and round a rivet, uneven in blots BlotWide metres across. */
-	constexpr double SeamDirt = 0.30, RivetDirt = 0.12, BlotWide = 0.8;
+	/** The dirt in a seam or a panel line and round a rivet, in blots BlotWide metres across: none where the smooth
+	 * noise is under BlotFrom, BlotMost times it where over BlotTo. A line dirtied evenly from end to end reads as a
+	 * grid drawn on a pale or a bare metal skin (the B-17 thread's find on the Mac, and its eye on these, 23 December
+	 * 2026), so it is laid lightly and fades out in places; on dark paint a seam is near the grime's colour already. */
+	constexpr double SeamDirt = 0.18, RivetDirt = 0.07, BlotWide = 0.8, BlotFrom = 0.25, BlotTo = 0.75, BlotMost = 1.6;
 	/** The share of her shine a point keeps under its dirt (1: none lost). Soot and grime are matt: a stained or filmed
 	 * point of a glossy or a bare metal skin is that much rougher (the air battle's SheenOnto takes it with the light
 	 * her corner keeps). FileSoot is the file's own soot at the point, 0 to 100; 0 for a marking, whose mark from Under
