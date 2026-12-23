@@ -187,8 +187,11 @@ namespace Rays
 				int RN = 0;
 				for (int B = Bins - 1; B > 0; --B)
 				{
-					Grow(RLo, RHi, BLo[B]);
-					Grow(RLo, RHi, BHi[B]);
+					if (BN[B] > 0) // (an empty one has no box)
+					{
+						Grow(RLo, RHi, BLo[B]);
+						Grow(RLo, RHi, BHi[B]);
+					}
 					RN += BN[B];
 					Right[B] = RN > 0 ? static_cast<float>(RN) * Skin(RLo, RHi) : 0.0f;
 				}
@@ -196,8 +199,11 @@ namespace Rays
 				int LN = 0;
 				for (int B = 0; B < Bins - 1; ++B)
 				{
-					Grow(LLo, LHi, BLo[B]);
-					Grow(LLo, LHi, BHi[B]);
+					if (BN[B] > 0)
+					{
+						Grow(LLo, LHi, BLo[B]);
+						Grow(LLo, LHi, BHi[B]);
+					}
 					LN += BN[B];
 					const float Cost = (LN > 0 ? static_cast<float>(LN) * Skin(LLo, LHi) : 0.0f) + Right[B + 1] + Skin(Lo, Hi);
 					if (LN > 0 && LN < static_cast<int>(To - From) && Cost < Best)

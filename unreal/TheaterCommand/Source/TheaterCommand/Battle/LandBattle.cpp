@@ -6172,6 +6172,10 @@ void ALandBattle::MakeBodies(int32 FromVehicle)
 		// (release 2, "armourskin": her own ink, and what is strapped on her, by her number in the battle)
 		const uint32 Own = HashCombine(GetTypeHash(static_cast<int32>(V)), GetTypeHash(static_cast<uint64>(S.Rec.Seed)));
 		UMaterialInterface* WornInk = Model.bSkin && ArmourInk.IsValid() ? ArmourInk->InkFor(static_cast<int32>(V), Model, Own, SteelInk.Get()) : nullptr;
+		if (ArmourInk.IsValid() && !Model.bSkin)
+		{
+			ArmourInk->SayUnfit(Model);
+		}
 		for (size_t B = 0; B < Model.Bodies.size(); ++B)
 		{
 			const LandKit::Body& Body = Model.Bodies[B];

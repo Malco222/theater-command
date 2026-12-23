@@ -45,6 +45,7 @@ bool FLandArmourInk::SkinOf(const std::string& ModelFile, std::string& OutBytes)
 		return false;
 	}
 	Keep->AddUnique(Sheet);
+	Given.Add(UTF8_TO_TCHAR(ModelFile.c_str()));
 	OutBytes.assign(reinterpret_cast<const char*>(Bytes.GetData()), static_cast<size_t>(Bytes.Num()));
 	return true;
 }
@@ -106,6 +107,15 @@ const std::vector<LandGear::Load>& FLandArmourInk::LoadOf(int32 Vehicle, const L
 	}
 	GearMs += (FPlatformTime::Seconds() - Began) * 1000.0;
 	return Mine;
+}
+
+void FLandArmourInk::SayUnfit(const LandKit::Model& Model)
+{
+	const FString File = UTF8_TO_TCHAR(Model.File.c_str());
+	if (!Model.bSkin && Given.Remove(File) > 0)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Land battle: %s's worn skin does not fit her model (run Tools/land_armour/unwrap.py %s): drawn as before"), *File, *File);
+	}
 }
 
 void FLandArmourInk::Afresh()

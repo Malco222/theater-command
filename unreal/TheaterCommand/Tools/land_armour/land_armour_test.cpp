@@ -264,7 +264,8 @@ namespace
 			}
 			return Hi - Lo;
 		};
-		Check(Spread([](const LandArmour::Own& O) { return O.Mine[1]; }) > 0.35f, "the mud goes from little to much over forty tanks");
+		Check(Spread([](const LandArmour::Own& O) { return O.Mine[1]; }) > 0.20f, "the mud goes from less to more over forty tanks");
+		Check(Spread([](const LandArmour::Own& O) { return O.Also[3]; }) < 0.14f, "and one army's paint stays one paint");
 		Check(Spread([](const LandArmour::Own& O) { return O.Mine[2]; }) > 0.35f, "and the dust");
 		Check(Spread([](const LandArmour::Own& O) { return O.Also[0]; }) > 0.35f, "and the rust");
 	}

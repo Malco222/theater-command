@@ -133,14 +133,14 @@ def one(name):
         pack.create_image = False
         # (the most spots a metre that still go on one sheet: found by halving, for the packer spills onto a second)
         fill = 0.72
-        for _ in range(9):
+        for _ in range(24):
             pack.texels_per_unit = float(np.sqrt(size * size * fill / area))
             atlas.generate(chart, pack)
             if atlas.atlas_count == 1 and atlas.width <= size and atlas.height <= size:
                 break
             fill *= 0.88
         else:
-            raise SystemExit(f"{name}: her skin did not go on one sheet")
+            raise RuntimeError(f"{name}: her skin did not go on one sheet")
 
         uv = np.full((len(P), 2), np.nan, dtype=np.float32)
         laid = np.zeros(len(T), dtype=bool)
@@ -177,6 +177,8 @@ def one(name):
     # (the last bits of each are grain: without them the file is a third the size and BC7 keeps little more anyway)
     sheet[:5, :5] = (0, 255, 0, 0)
     sheet = np.minimum(255, (sheet.astype(np.int32) + 4) // 8 * 8).astype(np.uint8)
+    # (never quite nothing in the alpha: a picture's importer may fill in the colours it finds under a clear spot)
+    sheet[..., 3] = np.maximum(sheet[..., 3], 8)
     Image.fromarray(sheet, "RGBA").save(os.path.join(OUT, f"T_Armour_{name}.png"))
     place = np.where(np.isnan(uv), 65535, np.clip(np.rint(np.nan_to_num(uv) * 65534.0), 0, 65534)).astype(np.uint16)
     changed = np.nonzero(corners.reshape(-1) != T.reshape(-1))[0].astype(np.uint32)

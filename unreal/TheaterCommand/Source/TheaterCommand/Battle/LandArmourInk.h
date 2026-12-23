@@ -48,6 +48,9 @@ public:
 	/** What she has strapped on, one entry a body that has something. bOn false: nothing ("-TheaterLandNoGear"). */
 	const std::vector<LandGear::Load>& LoadOf(int32 Vehicle, const LandKit::Model& Model, uint32 Seed);
 
+	/** A model her skin was given to and did not take (her file changed since it was made): said once, by her file's name. */
+	void SayUnfit(const LandKit::Model& Model);
+
 	/** The battle's vehicles are numbered afresh: every ink and load is forgotten (the inks stay held till the scene goes). */
 	void Afresh();
 
@@ -65,6 +68,7 @@ private:
 	TMap<int32, TWeakObjectPtr<UMaterialInstanceDynamic>> Inks;
 	std::map<const LandKit::Model*, std::unique_ptr<LandGear::Rack>> Racks;
 	std::map<int32, std::vector<LandGear::Load>> Loads;
+	mutable TSet<FString> Given; // the models whose .skin was handed over
 	bool bGear = true;
 	int32 Things = 0, Points = 0;
 	double GearMs = 0.0;

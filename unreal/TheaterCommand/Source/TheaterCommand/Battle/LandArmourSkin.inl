@@ -135,6 +135,8 @@ struct FLandArmour
 		float3 C = Painted * Also.w;
 		float Grey = C.x * 0.3f + C.y * 0.55f + C.z * 0.15f;
 		C = Mix3(C, float3(Grey, Grey, Grey), 0.05f);
+		// (canvas and webbing long past clean: oil, smoke and rain have browned them)
+		C = Mix3(C, float3(C.x * 0.52f, C.y * 0.45f, C.z * 0.35f), 0.85f * Cloth);
 		C = C * (0.56f + 0.68f * Uneven);
 		float Bleach = Also.z * (0.25f + 0.75f * Top) * Soft(0.35f, 0.9f, Uneven) * (1.0f - Glass);
 		C = Mix3(C, float3(Grey, Grey, Grey) * 1.25f + float3(0.010f, 0.010f, 0.008f), 0.34f * Bleach);

@@ -214,21 +214,21 @@ namespace LandGear
 		{
 			if (Nation == "USA" || Nation == "FRA")
 			{
-				return { { { 88, 84, 60 }, { 101, 95, 70 }, { 76, 74, 54 }, { 84, 74, 56 } }, { 98, 90, 64 }, { 72, 74, 52 }, 2, 7, 0.30, 0.45 };
+				return { { { 82, 72, 48 }, { 94, 82, 56 }, { 71, 64, 43 }, { 78, 64, 45 } }, { 98, 90, 64 }, { 72, 74, 52 }, 2, 7, 0.30, 0.45 };
 			}
 			if (Nation == "GER")
 			{
-				return { { { 84, 85, 72 }, { 96, 88, 62 }, { 72, 75, 57 }, { 112, 98, 70 } }, { 58, 44, 32 }, { 96, 88, 62 }, 1, 5, 0.22, 0.75 };
+				return { { { 78, 73, 58 }, { 89, 76, 50 }, { 67, 64, 46 }, { 104, 84, 56 } }, { 58, 44, 32 }, { 96, 88, 62 }, 1, 5, 0.22, 0.75 };
 			}
 			if (Nation == "SOV")
 			{
-				return { { { 98, 91, 66 }, { 84, 80, 58 }, { 74, 70, 54 } }, { 72, 60, 42 }, { 62, 74, 50 }, 0, 4, 0.20, 0.45 };
+				return { { { 91, 78, 53 }, { 78, 69, 46 }, { 69, 60, 43 } }, { 72, 60, 42 }, { 62, 74, 50 }, 0, 4, 0.20, 0.45 };
 			}
 			if (Nation == "UK" || Nation == "CAN" || Nation == "AUS" || Nation == "IND" || Nation == "POL")
 			{
-				return { { { 98, 90, 64 }, { 88, 84, 60 }, { 108, 98, 74 }, { 80, 72, 56 } }, { 110, 101, 74 }, { 78, 78, 54 }, 2, 6, 0.32, 0.40 };
+				return { { { 91, 77, 51 }, { 82, 72, 48 }, { 100, 84, 59 }, { 74, 62, 45 } }, { 110, 101, 74 }, { 78, 78, 54 }, 2, 6, 0.32, 0.40 };
 			}
-			return { { { 106, 96, 68 }, { 92, 85, 62 }, { 82, 78, 58 } }, { 70, 56, 40 }, { 84, 80, 56 }, 0, 4, 0.25, 0.40 };
+			return { { { 99, 83, 54 }, { 86, 73, 50 }, { 76, 67, 46 } }, { 70, 56, 40 }, { 84, 80, 56 }, 0, 4, 0.25, 0.40 };
 		}
 
 		Rgb Near(const Rgb& C, Dice& D, double By)
@@ -594,13 +594,15 @@ namespace LandGear
 					Swing = std::max(Swing, std::sqrt(Px * Px + Py * Py));
 				}
 			}
+			// (only the part of her barrel that comes over her own deck when she lays it over her tail)
+			const double Reach = Pivot.X - Deck.Lo[0] + 0.25;
 			for (const int B : Guns)
 			{
 				const LandKit::Body& Bo = M.Bodies[static_cast<size_t>(B)];
 				for (size_t K = 0; K < Bo.Near.Count(); ++K)
 				{
 					const double Px = Bo.Near.Points[K * 3] + Bo.Pivot.X - Pivot.X;
-					if (Px > Swing)
+					if (Px > Swing && Px < Reach)
 					{
 						GunLow = std::min(GunLow, static_cast<double>(Bo.Near.Points[K * 3 + 2]) + Bo.Pivot.Z);
 					}
@@ -940,7 +942,8 @@ namespace LandGear
 			}
 		}
 		// The big tarpaulin: across the back of the turret, or over the engine.
-		const double Clear = std::min(GunLow - 0.12, 1e6);
+		// (under her gun, should she lay it over her tail; a gun in a casemate never comes round, so nothing there is in its way)
+		const double Clear = Swing < 0.8 ? 1e6 : std::min(GunLow - 0.05, 1e6);
 		if (Left > 0 && D.One() < 0.8)
 		{
 			bool bLaid = false;

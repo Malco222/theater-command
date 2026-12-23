@@ -47,23 +47,25 @@ namespace LandArmour
 		const double Age = std::pow(Chance(Seed, 1), 0.85);
 		const double Wet = std::clamp(On.Wet, 0.0, 1.0), Snow = std::clamp(On.Snow, 0.0, 1.0);
 		const bool bLow = Kind == "car" || Kind == "bike" || Kind == "gun";
+		// One army's vehicles share a coat and a road, so all of them are worn and none is a wreck beside a new one: the spread
+		// between two of a kind lies in where the dirt sits (Shift) and in her gear more than in how much of it there is.
 		// Mud: by the ground she last crossed, not by her age.
 		const double Crossed = Chance(Seed, 2);
-		double High = Between(0.35, 1.90, Crossed) * (bLow ? 0.62 : 1.0) + 0.35 * Wet;
-		double Mud = Between(0.30, 1.00, 0.65 * Crossed + 0.35 * Chance(Seed, 3)) + 0.25 * Wet;
-		double Dust = Between(0.05, 1.00, Chance(Seed, 4) * Chance(Seed, 11)) * (1.0 - 0.7 * Wet) * (1.0 - 0.75 * Snow);
+		double High = Between(0.70, 1.60, Crossed) * (bLow ? 0.62 : 1.0) + 0.35 * Wet;
+		double Mud = Between(0.50, 0.90, 0.65 * Crossed + 0.35 * Chance(Seed, 3)) + 0.25 * Wet;
+		double Dust = Between(0.10, 0.80, Chance(Seed, 4) * Chance(Seed, 11)) * (1.0 - 0.7 * Wet) * (1.0 - 0.75 * Snow);
 		if (On.bDesert)
 		{
 			High *= 0.6;
 			Mud *= 0.45;
 			Dust = std::min(1.0, Dust * 1.35 + 0.15);
 		}
-		const double Chips = Between(0.35, 1.0, 0.7 * Age + 0.3 * Chance(Seed, 5)) * (On.bDesert ? 1.15 : 1.0);
-		const double Rust = Between(0.10, 0.95, 0.75 * Age + 0.25 * Chance(Seed, 6)) * (On.bDesert ? 0.45 : 1.0);
-		const double Streaks = Between(0.50, 1.0, 0.5 * Age + 0.5 * Chance(Seed, 7)) * (On.bDesert ? 0.55 : 1.0);
-		const double Bleach = Between(0.10, 0.90, 0.6 * Age + 0.4 * Chance(Seed, 8));
-		// (each batch of paint its own: a tenth darker or paler)
-		const double Tone = Between(0.70, 1.02, Chance(Seed, 9));
+		const double Chips = Between(0.40, 0.90, 0.7 * Age + 0.3 * Chance(Seed, 5)) * (On.bDesert ? 1.15 : 1.0);
+		const double Rust = Between(0.15, 0.75, 0.75 * Age + 0.25 * Chance(Seed, 6)) * (On.bDesert ? 0.45 : 1.0);
+		const double Streaks = Between(0.55, 0.95, 0.5 * Age + 0.5 * Chance(Seed, 7)) * (On.bDesert ? 0.55 : 1.0);
+		const double Bleach = Between(0.25, 0.65, 0.6 * Age + 0.4 * Chance(Seed, 8));
+		// (each batch of paint its own: a few in a hundred darker or paler)
+		const double Tone = Between(0.80, 0.92, Chance(Seed, 9));
 		O.Mine[0] = static_cast<float>(High);
 		O.Mine[1] = static_cast<float>(std::min(Mud, 1.0));
 		O.Mine[2] = static_cast<float>(Dust);

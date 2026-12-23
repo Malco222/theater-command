@@ -78,7 +78,7 @@ namespace LandGear
 		const LandKit::Model* Model = nullptr;
 		View Deck, Nose, Tail, Back, SideL, SideR; // the hull's top, front and rear; the turret's rear and sides
 		double Swing = 0.0;     // how far out her turret (not her gun) reaches from its pivot
-		double GunLow = 1e9;    // the lowest her barrel hangs, metres up
+		double GunLow = 1e9;    // the lowest her barrel hangs over her own deck, metres up
 		double DeckUnder = 0.0; // the highest the hull stands just outside the turret
 		double LinkWide = 0.4;
 		LandKit::V3 Pivot;

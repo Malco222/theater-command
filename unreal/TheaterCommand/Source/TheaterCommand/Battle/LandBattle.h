@@ -48,6 +48,7 @@ namespace LandFeed
 namespace LandKit
 {
 	class Model;
+	struct Mesh;
 }
 struct FLandSky;
 
