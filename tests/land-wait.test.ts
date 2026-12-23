@@ -2,7 +2,9 @@
 // in eight battles 956 vehicle seconds of standing over 5 s with the engine in gear, one tank 159 s in the middle of a
 // firefight. Three causes, each mended: two vehicles whose places lay behind each other each waited for the other (steer);
 // a machine gunner at work in a tank's way stepped aside and went straight back to his gun, over and over (clearOfVehicles,
-// steer); a lorry that drove on to the last of her men stood against the first, who were climbing in (board).
+// steer); a lorry that drove on to the last of her men stood against the first, who were climbing in (board). And two more
+// the same evening: a wreck that lay on a corner of her way counted as one standing on her place (a lorry past the bridge
+// at Vinnitsa, 21 s), and a way round a house that took no notice of the next house behind it, or of a wreck beside it.
 import { describe, expect, it } from 'vitest';
 import { livePiece, type LiveBattle } from '../src/battle/land/live';
 
@@ -39,5 +41,29 @@ describe('nobody at the wheel waits for nothing', () => {
     expect(s.steps).toBeGreaterThan(5000);
     expect(s.most, `the longest: ${s.who}`).toBeLessThan(8);
     expect(s.sum).toBeLessThan(10);
+  });
+
+  it('a wreck by the corner of a house: she goes round both, and wedges herself in between neither', () => {
+    for (const [blk, off] of [[1, 0], [3, 1.5], [5, 2.5], [1, 3.5], [3, 3.5]]) {
+      const L = livePiece('prokhorovka-1943', 14, ROWS), D = L.drill as unknown as { squads: Map<number, { men: (M & { spot: [number, number] })[] }> };
+      while (L.sim.t < 2) L.tick(0.1, 1);
+      // (a house 14 by 9 m square across a tank's way 25 m on, a burnt-out tank by each of its corners, 'off' metres further out than she would turn it)
+      const tanks = (id: number) => D.squads.get(id)!.men.filter((m) => m.role === 'tank'), m = tanks(blk)[0], wrecks = tanks(17), way = Math.atan2(m.spot[0] - m.x, m.spot[1] - m.y);
+      const h = { x: m.x + Math.sin(way) * 25, y: m.y + Math.cos(way) * 25, yaw: Math.atan2(-Math.sin(way), Math.cos(way)), long: 14, deep: 9 }, c = Math.cos(h.yaw), s = Math.sin(h.yaw);
+      expect(L.solids([h])).toBe(1);
+      [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([a, b], i) => {
+        const w = wrecks[i], u = a * (9.7 + off), v = b * 7.2;
+        w.x = h.x + u * c - v * s; w.y = h.y + u * s + v * c; w.spot = [w.x, w.y]; w.fell = 0; w.pose = 'down'; w.v = 0;
+      });
+      let at = [m.x, m.y, L.sim.t], most = 0;
+      while (L.sim.t < 20) {
+        L.tick(0.1, 1);
+        if (Math.hypot(m.x - at[0], m.y - at[1]) > 0.6) at = [m.x, m.y, L.sim.t];
+        most = Math.max(most, L.sim.t - at[2]);
+      }
+      // (before: 5 to 9 s)
+      expect(most, `block ${blk}, ${off} m`).toBeLessThan(2.5);
+      expect(Math.hypot(m.x - h.x, m.y - h.y), `block ${blk}, ${off} m`).toBeGreaterThan(60);
+    }
   });
 });

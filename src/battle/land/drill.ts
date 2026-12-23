@@ -716,9 +716,9 @@ const DOOM_SNAP = 3;
 /** How far a man, a lorry, a gun, a tank keeps off a house's or a wall's face (about half his breadth: Drill.clearOf), and how he goes round it (Houses.next). */
 const CLEAR: Record<'man' | 'lorry' | 'gun' | 'tank' | 'gone', Girth> = {
   man: { r: 0.45, gap: 0.25, look: 6, reach: 0.5, far: 40 },
-  lorry: { r: 1.6, gap: 0.8, look: 16, reach: 2.5, far: Infinity },
-  gun: { r: 1.3, gap: 0.8, look: 12, reach: 2.5, far: Infinity },
-  tank: { r: 1.9, gap: 0.8, look: 16, reach: 2.5, far: Infinity },
+  lorry: { r: 1.6, gap: 0.8, look: 16, reach: 2.5, far: Infinity, hulks: true },
+  gun: { r: 1.3, gap: 0.8, look: 12, reach: 2.5, far: Infinity, hulks: true },
+  tank: { r: 1.9, gap: 0.8, look: 16, reach: 2.5, far: Infinity, hulks: true },
   // (one who runs for his life or leaves the field: whatever the way round)
   gone: { r: 0.45, gap: 0.25, look: 6, reach: 0.5, far: Infinity },
 };
@@ -1675,6 +1675,7 @@ export class Drill {
     while (old < this.shots.length && this.shots[old].t < t - DR.rounds.keep) old++;
     if (old) this.shots.splice(0, old);
     this.hullGrid = this.hullsNow();
+    if (this.houses && this.hullGrid) this.houses.hulks(this.hulksNow(this.hullGrid));
     if (this.ford) this.deckBook();
     this.footGrid = b.escort && this.hullGrid ? this.footNow() : null;
     // (shells in flight: the men near one duck as it bursts, not as it is fired; HITS-5)
@@ -2479,6 +2480,13 @@ export class Drill {
     return i > 1 ? g : null;
   }
 
+  /** The wrecks as boxes, for the way round a house (Houses.hulks). */
+  private hulksNow(g: Map<number, Hull[]>): Box[] {
+    const out: Box[] = [];
+    for (const l of g.values()) for (const h of l) if (h.fixed) { const f = this.hullFace(h.m); out.push({ x: h.m.x, y: h.m.y, c: Math.sin(f), s: Math.cos(f), hl: h.l, hd: h.w, wall: false }); }
+    return out;
+  }
+
   /** The men on their feet (footGrid), as clearOfVehicles moves them out of a vehicle's way. */
   private footNow(): Map<number, [Man, Side][]> {
     const g = new Map<number, [Man, Side][]>();
@@ -2534,7 +2542,8 @@ export class Drill {
       const f = this.hullFace(om), fs = Math.sin(f), fc = Math.cos(f);
       const ra = Math.abs(fs * ux + fc * uy) * o.l + Math.abs(fc * ux - fs * uy) * o.w, rc = Math.abs(fs * px + fc * py) * o.l + Math.abs(fc * px - fs * py) * o.w;
       if (along - ra > look) continue;
-      const room = hw + rc + H.clear;
+      // (on her way round a house, which knows the wrecks: past one as close as that way lies)
+      const room = hw + rc + (o.fixed && m.turn?.pts.length ? -0.1 : H.clear);
       if (Math.abs(across) >= room) continue;
       // (going her way ahead of her, near as fast as she would: she keeps behind; a slower one she goes round)
       const goes = !o.fixed && (om.went ?? 0) > Math.max(0.5, 0.8 * m.v) && Math.cos(wrap((om.pose === 'reverse' ? om.face + Math.PI : om.face) - way)) > 0.7;
@@ -2637,9 +2646,8 @@ export class Drill {
       }
       pushed.set(m, was + d0 * k);
       m.x = clamp(m.x + dx, 1, f.w - 1);
-      // (one leaving the field goes on over its edge: put back on it, two touching there held each other till the cap. With no
-      // big trees told they still do, so that such a battle is drawn as ever)
-      m.y = (this.trunks && m.lv !== undefined) || m.y < 0 || m.y > f.h ? m.y + dy : clamp(m.y + dy, 1, f.h - 1);
+      // (one leaving the field goes on over its edge: put back on it, two touching there held each other till the cap)
+      m.y = m.lv !== undefined || m.y < 0 || m.y > f.h ? m.y + dy : clamp(m.y + dy, 1, f.h - 1);
       const ddx = m.x - x0, ddy = m.y - y0;
       if (m.v === 0 || !MOVING.has(m.pose)) m.spot = [m.x, m.y];
       if (m.role === 'lorry' && h.sq.veh.includes(m)) for (const x of h.sq.men) if (x.pose === 'mounted' && x.fell === undefined && this.lorryOf(h.sq, x) === m) { x.x += ddx; x.y += ddy; x.spot = [x.x, x.y]; }
@@ -6911,11 +6919,13 @@ export class Drill {
       if (veh && (this.b.hedges.length || this.wet) && !(m.role === 'lorry' && sq.hop !== undefined)) { if (!m.deck) this.offBank(sq, m); if (this.ford) this.offFord(m); else if (this.wet) this.offWater(m); }
       const gaps = this.b.gates.length > 0 || this.b.lanes.length > 0;
       let gap = MOVING.has(m.pose) && (veh ? (gaps || this.wet) : gaps) ? this.via(sq, m) : null;
+      // (a corner of her way, not her place: what stands there she goes round, and doesn't halt short of)
+      let corner = !!gap && !m.deck && !m.lined && !!m.legs?.length && m.legs[0].k === undefined && gap[0] === m.legs[0].x && gap[1] === m.legs[0].y;
       // (and round the 3D field's houses on the way there, by their corners)
       if (this.houses && m.v > 0 && MOVING.has(m.pose) && !m.deck && m.pose !== 'mounted') {
         const p = this.roundTo(m, (gap ?? m.spot)[0], (gap ?? m.spot)[1], sq.phase === 'flee');
         // (on foot, and his place behind a long row of houses: he takes his place on this side of it)
-        if (p && p[0] === m.x && p[1] === m.y) { m.spot = p; gap = null; } else gap = p ?? gap;
+        if (p && p[0] === m.x && p[1] === m.y) { m.spot = p; gap = null; } else if (p) { gap = p; corner = true; }
       }
       // (and round the big trees on the way there, but on a bridge: wind)
       const bend = veh && this.trunks && !m.deck && m.v > 0 && MOVING.has(m.pose) && !(m.role === 'lorry' && sq.hop !== undefined) ? this.wind(sq, m, gap ?? m.spot) : null, via = bend ?? gap;
@@ -6928,7 +6938,7 @@ export class Drill {
         let sw: number | undefined, cap = Infinity, stop = false;
         if (d > 0.3) {
           let way = Math.atan2(dx, dy);
-          if (veh && this.hullGrid) { const st = this.steer(sq, m, way, d, !bend); if (st.way !== way) sw = way = st.way; cap = st.cap; stop = st.stop; }
+          if (veh && this.hullGrid) { const st = this.steer(sq, m, way, d, !bend && !corner); if (st.way !== way) sw = way = st.way; cap = st.cap; stop = st.stop; }
           // A tank whose next place is behind her backs into it, her front to the enemy (never her thin rear).
           if (m.role === 'tank' && m.pose === 'drive' && (bend ? Math.hypot(m.spot[0] - m.x, m.spot[1] - m.y) : d) < 30 && !m.deck && !m.lined && Math.abs(wrap(way - m.face)) > 1.9) { m.pose = 'reverse'; m.v = Math.min(m.v, 4); s = Math.min(d, m.v * DT); }
           const want = way + (m.pose === 'reverse' ? Math.PI : 0), f0 = m.face;
