@@ -2,6 +2,7 @@
 
 #include "Battle/LandField.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -21,6 +22,12 @@
  * brush are left leaning out of the gap; a gate, a fence and a pole go flat; and the hedgerow's bank is torn through as
  * a hedge cutter tears it (LandCrater's breach), her own width, so the next one drives through a gap.
  *
+ * The big trees (release 2, the look "bigtrees"; Brian, 22 December: "can tansk really navigate through trees"): a real
+ * tank pushed over single trees up to some 30 cm thick and went round the rest. With a limit on her (Hull::Push) a
+ * thicker one stands as she comes by it, and in a battle fought live the drill steers her round it (src/battle/land/
+ * trunks.ts, handed the trunks by TrunksOf). One she is well into all the same, or whose earth she tore away, goes over as
+ * ever, so none is ever driven through like fog.
+ *
  * Looks only: nothing in any fight reads it. The field's own frame throughout: metres, x east, y north, z up.
  */
 namespace LandTopple
@@ -34,6 +41,10 @@ namespace LandTopple
 		How Goes = How::Stays;
 		/** A tree's or a pole's trunk (its radius at the foot), its height, how far its leaves reach round it. */
 		double Trunk = 0.0, High = 1.0, Round = 1.0;
+		/** A tree's trunk on its way up: its radius at every half metre from the first. */
+		std::array<float, 10> Up{};
+		/** Its radius at a man's chest, 1.3 m over the ground, for a copy of these sizes. */
+		double ChestOf(double Scale, double ScaleZ) const;
 		/** A tree's crown: its middle's height and its radius (what it comes to rest on). */
 		double CrownAt = 0.0, CrownRound = 0.0;
 		/** A fence's or a gate's length along its own x, from its origin. */
@@ -56,7 +67,24 @@ namespace LandTopple
 		/** Moved by hand or by horses (a gun its crew runs forward): what she meets of bushes and fences goes down, trees,
 		 * poles and banks stand. */
 		bool bLight = false;
+		/** The thickest tree she pushes over, its radius at chest height, metres (PushesOver); none: every one. */
+		double Push = 1e9;
 	};
+
+	/** The radius at chest height of the thickest tree a vehicle pushes over, by her hull's length and width, metres: on
+	 * tracks 0.15 m (a tree 30 cm thick) for a Sherman, by the square root of her size against a Sherman's; on wheels 0.05.
+	 * US Army FM 5-102, chapter 2: a medium tank has pushed over single trees up to 12 inches thick. The drill's own
+	 * numbers (data/battle/drill.json "trunks"; tests/land-big-trees.test.ts holds the two together). */
+	double PushesOver(bool bTracks, double Long, double Wide);
+
+	/** A tree of the field's: its foot, and its trunk's radius there and at chest height, metres. */
+	struct Trunk
+	{
+		double X = 0.0, Y = 0.0, Foot = 0.0, Chest = 0.0;
+	};
+	/** Every tree of the field's that stands within Beyond metres of it, for the drill to steer by (no poles: they go over
+	 * before any of them). */
+	void TrunksOf(const LandField::Ground& G, double Width, double Depth, double Beyond, std::vector<Trunk>& Out);
 
 	/** A gap a vehicle opens in a bank: LandCrater::Breach's own terms. */
 	struct Gap
@@ -198,6 +226,7 @@ namespace LandTopple
 			double X = 0.0, Y = 0.0, AlongX = 0.0, AlongY = 1.0, Fore = 3.0, Aft = 3.0, Half = 1.4, Pace = 2.0;
 			int Id = 0;
 			bool bLight = false;
+			double Push = 1e9;
 		};
 		const LandField::Ground* Laid = nullptr;
 		double LifeRate = 2.0;
@@ -215,6 +244,8 @@ namespace LandTopple
 
 		const Make& MadeOf(LandField::Base B) const { return Makes[static_cast<size_t>(B)]; }
 		template <typename FnT> void Near(double X, double Y, double R, FnT&& Each);
+		/** Whether a tree is too thick for her to push over. */
+		bool Holds(const Thing& W, const Sweep& H) const;
 		void Bank(double T, const Sweep& H, const Scene& S);
 		void Meet(double T, const Sweep& H, const Scene& S);
 		/** Knocks one down (bLeans: her side only brushed it). */

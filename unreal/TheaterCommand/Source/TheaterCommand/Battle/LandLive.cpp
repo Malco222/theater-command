@@ -948,9 +948,10 @@ void FLandLive::Begin()
 	if (Wake) Wake->Trigger();
 }
 
-void FLandLive::Field(const FString& HedgesJson, const FString& GatesJson, const FString& SolidsJson, const FString& DecksJson)
+void FLandLive::Field(const FString& HedgesJson, const FString& GatesJson, const FString& SolidsJson, const FString& DecksJson, const FString& TrunksJson)
 {
-	Requests.Enqueue({ TEXT("hedges"), TEXT("landHedges"), TEXT("[") + HedgesJson + TEXT(",") + GatesJson + TEXT(",") + SolidsJson + TEXT(",") + DecksJson + TEXT("]"), FString() });
+	Requests.Enqueue({ TEXT("hedges"), TEXT("landHedges"), TEXT("[") + HedgesJson + TEXT(",") + GatesJson + TEXT(",") + SolidsJson + TEXT(",") + DecksJson
+		+ (TrunksJson.IsEmpty() ? FString() : TEXT(",") + TrunksJson) + TEXT("]"), FString() });
 	if (Wake) Wake->Trigger();
 }
 

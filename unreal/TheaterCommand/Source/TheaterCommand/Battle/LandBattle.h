@@ -334,6 +334,13 @@ private:
 	 * hedge row or tree knock it down"; LandBattleTopple.cpp, the core LandTopple; "-TheaterLandTrial=knockdown"): read
 	 * once in Open. Off: none of what follows is filled or asked. */
 	bool bKnockDown = false;
+	/** The big trees stay up (release 2; Brian, 22 December: "can tansk really navigate through trees";
+	 * "-TheaterLandTrial=bigtrees", with "knockdown" on only): in a battle fought live the drill is handed the field's
+	 * trunks and steers the vehicles round those they could not push over, and none of those falls to a vehicle that only
+	 * comes by it. A recorded battle's vehicles know no trees, so there they all go over as before (bTrunksKnown). */
+	bool bBigTrees = false, bTrunksKnown = false;
+	/** The field's trunks as the rules take them (FLandLive::Field), empty where the look is off; notes that they went. */
+	FString TrunksForTheRules();
 	/** Where each of the field's things stands drawn, by its kind and its place in Ground::Instances: the copies it is in
 	 * (an index into ToppleStanding, -1: none) and its place there. Filled by LayThings. */
 	struct FToppleSlot
