@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 735a7295e5 2026-12-23. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a7ebdb59af 2026-12-23. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -76835,6 +76835,7 @@
       ...effort2 ? { strike: ph.massing ? g2.turn + 1 : g2.turn, last: ph.to } : {}
     };
   }
+  var copied = (p) => JSON.parse(JSON.stringify(p));
   function ordersTaken(g2, gen, c, rep, by2) {
     var _a;
     if (!capturedOn(g2) || !g2.nations[by2]?.alive || !g2.nations[c.nat]?.alive || by2 === c.nat || !atWar(g2, by2, c.nat)) return;
@@ -76851,7 +76852,7 @@
       general: gen.name,
       corps: c.name,
       seen: named7(g2, c.nat, at4),
-      plan: mine5 && !his ? structuredClone(planOf(g2, c.nat)) : null
+      plan: mine5 && !his ? copied(planOf(g2, c.nat)) : null
     };
     const book3 = (_a = g2.intel).taken ?? (_a.taken = {});
     book3[by2] = [...(book3[by2] ?? []).filter((x) => g2.turn <= x.until), o];
