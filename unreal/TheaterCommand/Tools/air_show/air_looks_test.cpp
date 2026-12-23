@@ -554,6 +554,28 @@ int main(int Argc, char** Argv)
 			}
 		}
 		if (!Shots.empty()) Sheet.Save(Shots + "/strikes.ppm");
+		// (no even ring of metal, no two alike: how the metal's rim varies round one round's hole, over forty of them)
+		double LeastVaried = 1e9;
+		std::vector<double> Last;
+		bool bAlike = false;
+		for (int Shot = 0; Shot < 40; ++Shot)
+		{
+			AirLooks::Strike S;
+			S.Out[2] = 1.0; S.Soot = Looks[0][0]; S.Hole = Looks[0][1]; S.Dark = Looks[0][2]; S.Ragged = Looks[0][3]; S.Turn = 9 * Shot;
+			AirLooks::Coloured Out;
+			AirLooks::LayStrike(S, U, Out);
+			std::vector<double> Rim;
+			for (int K = 0; K < Out.Count(); ++K)
+			{
+				const size_t I = static_cast<size_t>(K) * 3;
+				if (Out.Rgb[I] == AirLooks::MetalRgb[0]) Rim.push_back(std::hypot(Out.Points[I], Out.Points[I + 1]));
+			}
+			const auto Ends = std::minmax_element(Rim.begin(), Rim.end());
+			LeastVaried = std::min(LeastVaried, Rim.empty() ? 0.0 : *Ends.second / *Ends.first);
+			bAlike = bAlike || Rim == Last;
+			Last = Rim;
+		}
+		Check(LeastVaried > 1.4 && !bAlike, "a round's bared metal: never an even ring, and no two running alike", Fmt("its widest at least %.2f times its narrowest", LeastVaried));
 	}
 
 	// ---- L3b ----
