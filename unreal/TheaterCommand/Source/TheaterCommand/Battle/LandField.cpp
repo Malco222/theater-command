@@ -5398,7 +5398,7 @@ namespace LandField
 		const Col Mud = Rg ? Varied(C, 0.68, 0.05) : Sp ? Rgb(78, 69, 50) : Rgb(88, 77, 51);
 		C = Mixed(C, Mud, Tread);
 		// (pale fields darkened most and dark earth hardly, so the men and the tanks still stand out against it)
-		return Scaled(C, Lerp(0.92, 0.74, Smooth(75.0, 135.0, LumaOf(C))) + 0.05 * Fine);
+		return Scaled(C, Lerp(0.91, 0.69, Smooth(75.0, 135.0, LumaOf(C))) + 0.05 * Fine);
 	}
 
 	/** Snow men and carts have been over ("gritty"): greyer all over, and trodden to dirty slush in the same blots. */
@@ -5407,9 +5407,16 @@ namespace LandField
 		if (!bGritty) return C;
 		const double White = Smooth(130.0, 190.0, LumaOf(C));
 		if (White <= 0.0) return C;
-		double Tread = 0.32 * Smooth(0.08, 0.45, 0.62 * Noise(X / 26.0, Y / 26.0, Seed ^ 0x6A17) + 0.38 * Noise(X / 9.0, Y / 9.0, Seed ^ 0x6A18));
-		if (InRaster(X, Y)) Tread = std::max(Tread, 0.45 * Smooth(9.0, 1.0, Bilinear(LaneD, X, Y)));
-		return Mixed(C, Mixed(Scaled(C, 0.9), Rgb(142, 130, 110), Tread), White);
+		const double Blot = 0.62 * Noise(X / 26.0, Y / 26.0, Seed ^ 0x6A17) + 0.38 * Noise(X / 9.0, Y / 9.0, Seed ^ 0x6A18);
+		double Tread = 0.4 * Smooth(0.05, 0.4, Blot);
+		if (InRaster(X, Y))
+		{
+			Tread = std::max(Tread, 0.6 * Smooth(9.0, 1.0, Bilinear(LaneD, X, Y)));
+			// (between the houses, where everyone walks: mostly slush, clean snow left in patches)
+			const uint8_t Kind = Rgn[Pix(X, Y)];
+			if (Kind == RgVillage || Kind == RgYard) Tread = std::max(Tread, 0.6 * Smooth(-0.35, 0.15, Blot));
+		}
+		return Mixed(C, Mixed(Scaled(C, 0.88), Rgb(138, 124, 102), Tread), White);
 	}
 
 	/**
@@ -8345,7 +8352,7 @@ namespace LandField
 		if (B == Base::Sward) return;
 		const bool bGrass = B == Base::Haystack || (B >= Base::Haycock && B <= Base::Clut5);
 		const bool bLeaves = B <= Base::Apple || B == Base::Birch || M.bTree || M.bBoughs || M.Paint == 1;
-		const double Dark = bGrass ? 0.78 : bLeaves ? 0.95 : 0.84;
+		const double Dark = bGrass ? 0.75 : bLeaves ? 0.95 : 0.84;
 		const double Drain = bGrass ? 0.26 : bLeaves ? 0.3 : 0.16;
 		for (Mesh* Part : { &M.Near, &M.Mid, &M.Far, &M.Cards, &M.Sprigs, &M.FarCards, &M.Crown, &M.CrownCards }) GritPaint(Part->Colours, Dark, Drain);
 	}
