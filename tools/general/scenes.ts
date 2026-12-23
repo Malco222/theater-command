@@ -15,9 +15,13 @@
 //   node dist/general-scenes.mjs --check=unreal/TheaterCommand/Tools/general/x.save.json --months=2 --say='frontier|declares war'
 //       (loads it with the ship list on, ends the months, prints what matched; exit code 1 if nothing did)
 //   --acts=a:on,b:on adds acts after the ship list; --drop=a,b leaves ship acts out; --press='spy:dummy@Alsace' gives an
-//   act at a province before the months end.
+//   act at a province before the months end. Each month's line says whether the step file needs `end-month` once or
+//   twice there (the 3D game asks once while armies at the front wait without orders).
+//   --from=<save> (with --find or --make) carries a saved war on instead of beginning one, its seat only ending its
+//   months: for a scene that needs a war somebody played (a .gz of the save's text is read too).
 
 import { readFileSync, writeFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import '../../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Call = (...a: unknown[]) => any;
@@ -44,8 +48,13 @@ const texts = (o: unknown): string[] => {
   walk(o);
   return [...new Set(out)];
 };
+const read = (p: string): string => (p.endsWith('.gz') ? gunzipSync(readFileSync(p)).toString('utf8') : readFileSync(p, 'utf8'));
+const from = arg('from', '');
 const begin = (human: string, seed: number): void => {
-  TC.start({ human, view: 'grand', seed, level: 'colonel', world: true });
+  if (from) {
+    const r = TC.load(read(from));
+    if (r && r.ok === false) throw new Error(`${from}: the game refused the save`);
+  } else TC.start({ human, view: 'grand', seed, level: 'colonel', world: true });
   TC.r2Ship(acts);
 };
 const seeds = (s: string): number[] => {
@@ -58,13 +67,16 @@ const find = arg('find', ''), make = arg('make', ''), check = arg('check', '');
 
 if (find) {
   const re = new RegExp(find, 'i');
-  for (const human of list(arg('human', 'UK'))) for (const seed of seeds(arg('seeds', '1-4'))) {
-    begin(human, seed);
+  for (const asked of from ? [''] : list(arg('human', 'UK'))) for (const seed of from ? [0] : seeds(arg('seeds', '1-4'))) {
+    begin(asked, seed);
+    const human = from ? `${from}: ${TC.view().human ?? '?'}` : asked;
     let hits = 0;
     for (let k = 0; k < months; k++) {
       const ending = String(TC.view().date);
-      const said = texts(TC.endMonth()).filter((t) => re.test(t));
+      const end = TC.endMonth();
+      const said = texts(end).filter((t) => re.test(t));
       if (said.length) { hits++; console.log(`${human} seed ${seed}: ending ${ending} (into ${TC.view().date})`); for (const t of said) console.log(`    ${t.slice(0, 520)}`); }
+      if (TC.view().over || end?.over) { console.log(`${human} seed ${seed}: the war is over for this seat in ${TC.view().date}`); break; }
     }
     if (!hits) console.log(`${human} seed ${seed}: nothing in ${months} months`);
   }
@@ -72,13 +84,13 @@ if (find) {
   const human = arg('human', 'UK'), seed = Number(arg('seed', '1')), until = arg('until', '');
   begin(human, seed);
   for (let k = 0; k < 80 && TC.view().date !== until; k++) TC.endMonth();
-  if (TC.view().date !== until) throw new Error(`${human} seed ${seed}: never reached '${until}' (the game writes a month as 'February 1940')`);
+  if (TC.view().date !== until) throw new Error(`${from || `${human} seed ${seed}`}: never reached '${until}' (the game writes a month as 'February 1940')`);
   const text = String(TC.save().text);
   writeFileSync(make, text);
-  console.log(`${make}: ${human} seed ${seed} as ${until} opens, ${text.length} bytes`);
+  console.log(`${make}: ${from ? `${TC.view().human ?? '?'}, carried on from ${from},` : `${human} seed ${seed}`} as ${until} opens, ${text.length} bytes`);
 } else if (check) {
   const re = new RegExp(arg('say', '.'), 'i');
-  const r = TC.load(readFileSync(check, 'utf8'));
+  const r = TC.load(read(check));
   if (r && r.ok === false) throw new Error(`${check}: the game refused the save`);
   TC.r2Ship(acts);
   console.log(`${check}: ${TC.view().human ?? '?'} in ${TC.view().date}`);
@@ -90,9 +102,12 @@ if (find) {
   let hits = 0;
   for (let k = 0; k < months; k++) {
     const ending = String(TC.view().date);
+    // (The 3D game asks once before a month ends while armies at the front wait without orders: with any waiting, a
+    // step file needs `end-month` twice for that month, and with none a second one would end the month after it too.)
+    const wait = Number(TC.view().round?.bright ?? 0);
     const said = texts(TC.endMonth()).filter((t) => re.test(t));
     hits += said.length;
-    console.log(`  ${ending} ended${said.length ? ':' : ': nothing matching'}`);
+    console.log(`  ${ending} ended (${wait ? `${wait} armies wait without orders: end-month TWICE` : 'no army waits: end-month once'})${said.length ? ':' : ': nothing matching'}`);
     for (const t of said) console.log(`    ${t.slice(0, 520)}`);
   }
   if (!hits) process.exitCode = 1;
