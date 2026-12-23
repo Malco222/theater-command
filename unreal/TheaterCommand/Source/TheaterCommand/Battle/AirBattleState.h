@@ -271,8 +271,9 @@ struct FAirBattleState
 	// they are hit"; Battle/AirGrit.h, the row flyPlaneGrit, AIR-SCENE.md item 124). Read once as the battle opens
 	// (AirRowsRead): -1 not yet read, 0 off (as before, to the byte), 1 on. Looks only: nothing the rules count reads it. ----
 	int PlaneGritOn = -1;
-	/** How strongly each part of the dirt is laid: as built, or the development word -TheaterAirPlaneGritLook=. */
-	AirGrit::Law PlaneGritLaw;
+	/** How strongly each part of the dirt is laid: as the row ships it (AirGrit::Shipped, a step under the dirt as built),
+	 * or the development word -TheaterAirPlaneGritLook=. */
+	AirGrit::Law PlaneGritLaw = AirGrit::Shipped();
 	/** How many shares of that dirt the battle's aircraft fly with, each by her number (AirGrit::OwnOf; Brian, 23 December
 	 * 2026: "dont have all the planes the same levels of dirty. i dont want them all to look exactly the same"):
 	 * AirGrit::OwnMany, or the development word -TheaterAirPlaneGritOwn= (1: every aircraft of a type the same dirt, as

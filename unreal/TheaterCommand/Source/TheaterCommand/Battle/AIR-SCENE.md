@@ -3587,8 +3587,19 @@ with what they send (nothing of it is in any recording today, so every golden st
    marks and earned colours take from her near one), so the battle never sets the flag for her and gives her earned
    colours no marks (`AirGrit::OwnPaint`: anything in Content/Models/Hull/, and B17New by name; the Mac update
    manager's find on the joined tree, 23 December). With flyB17New off the finer B-17 takes the dirt like the rest.
+   Shipped a step lighter (`AirGrit::Shipped`, 14:40Z that day). The calmer new B-17s, each keeping 22 to 70 in
+   100 of her sheets' dirt and every one cleaner than her paint of that morning, Brian called "much better"
+   (14:28Z). Beside them an escort as dirty as built would be the dirtiest thing in the sky, and on bare metal
+   the stains at full strength read as smudges. So the row flies at 0.70 of the stains and the film and 0.80 of
+   the seams and the panels' tone (`FAirBattleState::PlaneGritLaw = AirGrit::Shipped()`); her markings are dulled
+   as built. A `Law()` is still the dirt as built, which every measure above is of and which
+   `-TheaterAirPlaneGritLook=1,1,1,1` flies again. Measured on the 41 files: every share of every aircraft keeps
+   more of her coat's light than the same share as built, by 0.10 to 0.12 by day and 0.02 to 0.06 on a night
+   bomber; a day finish's most worn keeps 0.57 to 0.67 where 0.45 to 0.57; a type's shares stay within a tenth
+   of one another with share 0 the most worn; the darkest point keeps 0.17; near and far within 0.05. Whether
+   that is the right weight beside the new B-17 is the Mac's to say (one still of her beside a Mustang).
    For the Mac's eye, development only: `-TheaterAirPlaneGritLook=soot,film,lines,tone,marks`, each 0 to 2 and
-   optional ("1,0.6" lays the film at six tenths), a shape key for each (`|grit<n>`).
+   optional ("1,0.6" lays the film at six tenths; what is left out stays as shipped), a shape key for each (`|grit<n>`).
    Unreal-only edits, not built in the cloud: `Campaign/CampaignMiniatures.h/.cpp` (`bPlaneGrit`, `PlaneGritBy`,
    `GritShine`; `FRaw::GritRoles` read from the file's `paint_names`; the key's `|grit` term; the marks laid in
    `Sculpted`'s aircraft branch, the markings after them; `Stamp` carries the shine), `AirBattleState.h`

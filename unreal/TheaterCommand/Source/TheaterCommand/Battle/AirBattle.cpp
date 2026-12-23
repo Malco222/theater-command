@@ -1534,12 +1534,12 @@ static void AirRowsRead(FAirBattleState& S)
 		if (S.PlaneGritOn == 1)
 		{
 			// (development only: -TheaterAirPlaneGritLook=soot,film,lines,tone,marks lays each part of the dirt that many
-			// times as strong, 0 to 2, for the Mac's eye; "1.4,,0.5" leaves the film as built)
+			// times as strong, 0 to 2, for the Mac's eye; "1.4,,0.5" leaves the film as shipped, "1,1,1,1" is the dirt as built)
 			FString GritAsked;
 			std::string GritWhy;
 			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirPlaneGritLook="), GritAsked, false) && !AirGrit::ParseLaw(TCHAR_TO_UTF8(*GritAsked), S.PlaneGritLaw, GritWhy))
 			{
-				UE_LOG(LogTheater, Warning, TEXT("Air battle: -TheaterAirPlaneGritLook=%s is not read (%s): the dirt is laid as built."), *GritAsked, UTF8_TO_TCHAR(GritWhy.c_str()));
+				UE_LOG(LogTheater, Warning, TEXT("Air battle: -TheaterAirPlaneGritLook=%s is not read (%s): the dirt is laid as shipped."), *GritAsked, UTF8_TO_TCHAR(GritWhy.c_str()));
 			}
 			// (each aircraft her own share of the dirt, by her number: AirGrit::OwnOf. Development only:
 			// -TheaterAirPlaneGritOwn=1 gives every aircraft of a type the same dirt, as before there were shares; 2 to 5 that
