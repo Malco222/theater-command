@@ -1322,12 +1322,13 @@ def cruiser_ita():
     return capital("cruiser", "ITA", L)
 
 
-def stripes(S):
+def stripes(S, start=None, wide=4.2, n=8):
     """The red and white stripes Italy's navy painted over its forecastles, for its own airmen's eyes."""
     h, m = S.h, S.m
+    start = h.L * .33 if start is None else start
     m.use("fore")
-    for i in range(8):
-        x0, x1 = h.L * .33 + i * 4.2, h.L * .33 + (i + 1) * 4.2
+    for i in range(n):
+        x0, x1 = start + i * wide, start + (i + 1) * wide
         rows = [[Vector((x, t * (h.half_at(x) - .42), S.D(x, t * (h.half_at(x) - .42)) + .022)) for t in (-1, -.85, -.6, -.3, 0, .3, .6, .85, 1)] for x in (x0, (x0 + x1) / 2, x1)]
         m.sheet(rows, "red" if i % 2 == 0 else "white", Z, smooth=False)
 

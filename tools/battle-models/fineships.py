@@ -1150,16 +1150,18 @@ MUST = ("break", "wake.", "muzzle.", "funnel.", "torpedo.", "depth.", "ensign", 
 
 
 def fine():
-    """Every ship's builder by her name (the big ones are in finebig.py, the merchantmen in finemerch.py, the carrier in finecarrier.py)."""
+    """Every ship's builder by her name (the big ones are in finebig.py, the Soviet navy's in finesov.py, France's and Italy's
+    later ones in finemed.py, the merchantmen in finemerch.py, the carrier in finecarrier.py)."""
     import finebig
     import finecarrier
+    import finemed
     import finemerch
     import finesov
     import finesubs
     import ships
     from types import SimpleNamespace
     boats = {n: (lambda n=n: SimpleNamespace(m=ships.BUILDERS[n](True)[0])) for n in ships.BUILDERS if n.startswith("Submarine")}    # (the submarines of ships.py, made fine there)
-    return {**boats, **finesubs.SUBS, **FINE, **finebig.BIG, **finesov.SOVIET, **finemerch.MERCHANTS, **finecarrier.CARRIERS}
+    return {**boats, **finesubs.SUBS, **FINE, **finebig.BIG, **finesov.SOVIET, **finemed.MED, **finemerch.MERCHANTS, **finecarrier.CARRIERS}
 
 
 def compare(new, was):
