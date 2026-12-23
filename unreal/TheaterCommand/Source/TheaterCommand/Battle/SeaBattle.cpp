@@ -4669,7 +4669,7 @@ void ASeaBattle::TickRealSea()
 		{
 			const double Lift = 0.35 * FMath::Loge(1.0 + FMath::Exp(FMath::Min(Short / 0.35, 60.0))) * U;
 			Look.At.Z += Lift;
-			Eye->SetActorLocation(Eye->GetActorLocation() + FVector(0.0, 0.0, Lift));
+			Eye->SetActorLocation(EyeAt + (Under ? Under->ShakeAt(S.BattleT) : FVector::ZeroVector) + FVector(0.0, 0.0, Lift)); // (from EyeAt, as AimEye sets it: never on top of the last)
 		}
 	}
 	RealSea->Tick(S.BattleT, RealT, Look, bBelow);
