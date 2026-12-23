@@ -13,7 +13,7 @@
 //   K7 the Unreal side read from its source: the row shipped OFF, and nothing drawn or read with it off.
 //   K8 what each bomber of a raid wears of her own (Battle/AirHullOwn.h): her group's letter on its square, her letters, her
 //      number, her tally and her mended panels: on her skin, over no glass, none of them alike, and clear of one another.
-//   air_hull_test --lay <Content> <level> <scheme> <out> [<group> <nth>]   her stars and a group's colours (scheme, -1 none)
+//   air_hull_test --lay <Content> <level> <scheme> <out> [<group> <nth> [<name>]]   her stars and a group's colours (scheme, -1 none)
 //      as they are laid on her at that level, and what the nth bomber of a group wears, for a picture (tools/b17-next/look.py)
 #include "Battle/AirHullPack.h"
 #include "Battle/AirHullOwn.h"
@@ -426,9 +426,9 @@ namespace
 		}
 	}
 
-	/** Her group's white squares, as the game hands them over (Campaign/CampaignMiniatures.cpp, the mark USA-GROUP): each in
-	 * four by four, draped on the battle's shape of her. */
-	size_t Squares(const AirUnitColours::Model& M, Layer& On)
+	/** Her group's white squares, or the triangles in their place, as the game hands them over
+	 * (Campaign/CampaignMiniatures.cpp, the mark USA-GROUP): each in four by four, draped on the battle's shape of her. */
+	size_t Squares(const AirUnitColours::Model& M, Layer& On, bool bTriangle = false)
 	{
 		size_t Many = 0;
 		for (const AirUnitColours::MarkPlace& K : M.Marks)
@@ -439,7 +439,12 @@ namespace
 				const double Hand = Way == 0 ? 1.0 : -1.0;
 				const V3 At{ K.At[0], K.At[1] * Hand, K.At[2] }, Out = V3{ K.Facing[0], K.Facing[1] * Hand, K.Facing[2] }.Unit({ 0.0, 1.0, 0.0 });
 				const V3 Top = std::fabs(Out.Z) > 0.8 ? V3{ 1.0, 0.0, 0.0 } : V3{ 0.0, 0.0, 1.0 }, Up = (Top - Out * Top.Dot(Out)).Unit({ 1.0, 0.0, 0.0 }), Along = Up.Cross(Out);
-				const auto Put = [&](int A, int B) { return Painted{ At + Along * (K.Radius * (A * 0.5 - 1.0)) + Up * (K.Radius * (B * 0.5 - 1.0)), Out, { 206, 204, 192 } }; };
+				const V3 Foot = At + (std::fabs(Out.Z) > 0.8 ? Up * (AirHullOwn::TriWingX - AirHullOwn::WingX) : V3{ AirHullOwn::TriFinX - AirHullOwn::FinX, 0.0, AirHullOwn::TriFinZ - AirHullOwn::FinSquareZ });
+				const auto Put = [&](int A, int B)
+				{
+					const std::array<double, 2> Tri = AirHullOwn::TriAt(A * 0.5 - 1.0, B * 0.25);
+					return Painted{ bTriangle ? Foot + Along * Tri[0] + Up * Tri[1] : At + Along * (K.Radius * (A * 0.5 - 1.0)) + Up * (K.Radius * (B * 0.5 - 1.0)), Out, { 206, 204, 192 } };
+				};
 				for (int A = 0; A < 4; ++A)
 				{
 					for (int B = 0; B < 4; ++B)
@@ -573,7 +578,7 @@ namespace
 
 int main(int Argc, char** Argv)
 {
-	const bool bInk = (Argc == 6 || Argc == 8) && std::string(Argv[1]) == "--lay";
+	const bool bInk = (Argc == 6 || Argc == 8 || Argc == 9) && std::string(Argv[1]) == "--lay";
 	if (Argc != 3 && !bInk)
 	{
 		std::printf("usage: air_hull_test <Content> <Source/TheaterCommand>\n");
@@ -633,9 +638,9 @@ int main(int Argc, char** Argv)
 			const std::vector<Painted> Stars = StarsGiven(M, Sets);
 			const std::vector<uint8_t> Under = CoatsUnder(Stars);
 			for (size_t K = 0; K < Under.size(); ++K) On.LayMark(Stars[K * 3], Stars[K * 3 + 1], Stars[K * 3 + 2], Under[K]);
-			Squares(M, On);
+			Squares(M, On, Argc == 9 && AirHullOwn::OnTriangle(Argv[8]));
 		}
-		if (Argc == 8) AirHullOwn::Lay(H, S, AirHullOwn::Of(std::atoi(Argv[6]), std::atoi(Argv[7])), 0, I, Level == 0 ? 0.0017 : FarInkBend, Level == 0 ? InkEdge : FarInkEdge);
+		if (Argc >= 8) AirHullOwn::Lay(H, S, AirHullOwn::Of(std::atoi(Argv[6]), std::atoi(Argv[7]), Argc == 9 ? Argv[8] : ""), 0, I, Level == 0 ? 0.0017 : FarInkBend, Level == 0 ? InkEdge : FarInkEdge);
 		std::ofstream Out(Argv[5], std::ios::binary);
 		for (int Kind = 0; Kind < 2; ++Kind)
 		{
@@ -898,6 +903,20 @@ int main(int Argc, char** Argv)
 		}
 		Check(Worn.size() == 432, "no two of 432 alike in their letters", Said("%.0f, and %.0f numbers", static_cast<double>(Worn.size()), static_cast<double>(Numbers.size())));
 		Check(Mixed.empty(), "each 24 under one group's letter, the next 24 under another's", Mixed);
+		// (a group of the war: its own letter and its squadrons' codes on every one of 96, none alike, on its division's shape)
+		std::map<std::string, int> Real, Codes;
+		std::string Wrong;
+		for (int N = 0; N < 96; ++N)
+		{
+			const AirHullOwn::Wear W = AirHullOwn::Of(1, N, "303rd Bomb Group");
+			Real[W.Squadron + W.Letter] += 1;
+			Codes[W.Squadron] += 1;
+			if (W.Group != 'C' || !W.bTriangle || W.Serial != AirHullOwn::Of(1, N).Serial) Wrong += " " + std::to_string(N);
+		}
+		Check(Real.size() == 96 && Codes.size() == 4 && Codes["VK"] == 24 && Codes["BN"] == 24 && Codes["PU"] == 24 && Codes["GN"] == 24 && Wrong.empty(), "the 303rd's triangle C and its four squadrons, no two of 96 alike", Wrong);
+		Check(AirHullOwn::OnTriangle("American 91st Bomb Group") && AirHullOwn::Of(0, 0, "100th Bombardment Group").Group == 'D' && !AirHullOwn::OnTriangle("390th Bomb Group") && !AirHullOwn::Named("1st Bombardment Group")
+				&& !AirHullOwn::Named("VIII Bomber Command") && !AirHullOwn::Named("303rd Fighter Group") && !AirHullOwn::Named("") && !AirHullOwn::Named("Eighth Air Force"),
+			"known by the number in its name; any other under a square of its own");
 		// (a raid of three groups of eighteen)
 		size_t Coarse = 0;
 		size_t Least = SIZE_MAX, Most = 0, OffSkin = 0;
@@ -949,6 +968,21 @@ int main(int Argc, char** Argv)
 			Given = Squares(M, On);
 		}
 		Check(Given == 96 && Under.Off == 0 && Under.OnSkin >= Given, "her group's squares on both sides of her fin and on her starboard wing", Said("%.0f triangles laid", static_cast<double>(Under.OnSkin)));
+		for (const char* Named : { "303rd Bomb Group", "91st Bomb Group", "384th Bomb Group" })
+		{
+			Ink Shape, Letter;
+			double Covered = 0.0;
+			{
+				Layer On(H, S, Shape);
+				Squares(M, On, true);
+			}
+			Covered = Look(Shape, S).Area;
+			AirHullOwn::Lay(H, S, AirHullOwn::Of(0, 1, Named), 0, Letter);
+			const Laid Over = Look(Letter, S);
+			const double Whole = 3.0 * AirHullOwn::TriHalf * AirHullOwn::TriTall;
+			Check(Shape.Off == 0 && Letter.Off == 0 && Covered > Whole * 0.97 && Covered < Whole * 1.06 && Over.Farthest < 0.0035, std::string(Named) + ": its triangles whole on her fin, her rudder and her wing, its letters on them",
+				Said("%.2f of %.2f square metres, %.0f and %.0f triangles off her", Covered, Whole, static_cast<double>(Shape.Off), static_cast<double>(Letter.Off)));
+		}
 	}
 
 	std::printf("K7 the Unreal side\n");

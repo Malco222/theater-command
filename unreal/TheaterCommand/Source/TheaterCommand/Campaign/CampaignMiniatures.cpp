@@ -4,6 +4,7 @@
 #include "Campaign/StreetLife.h"
 #include "Campaign/GrandCity.h"
 #include "Campaign/CampaignUnitTable.h"
+#include "Battle/AirHullOwn.h"
 #include "Battle/AirLooks.h"
 #include "TheaterCommand.h"
 #include "Dom/JsonObject.h"
@@ -1293,6 +1294,7 @@ bool FMiniatureMesh::bCodeBuilt = false;
 bool FMiniatureMesh::bOldPieces = false;
 bool FMiniatureMesh::bTorpedoLoad = false;
 bool FMiniatureMesh::bMarkFit = false;
+bool FMiniatureMesh::bGroupTriangle = false;
 bool FMiniatureMesh::bPlaneShade = false;
 float FMiniatureMesh::PlaneShadeBy = 1.0f;
 
@@ -1414,7 +1416,7 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 	const FString Key = (Era > 0 ? FString::Printf(TEXT("%s|%s|%d"), *Which, *Tag, Era) : Which + TEXT("|") + Tag) + (bWash ? TEXT("|wash") : TEXT(""))
 		+ (UnitTable::CloseMarks() ? TEXT("|close") : TEXT("")) + (Livery > 0 ? FString::Printf(TEXT("|scheme%d"), Livery) : FString())
 		+ (UnitTable::OneLook() ? TEXT("|one") : TEXT(""))
-		+ (bMarkFit && Raw->bAircraft ? TEXT("|fit") : TEXT("")) + (SwedenUnderOnly(Tag, Raw->bAircraft) ? TEXT("|underonly") : TEXT(""))
+		+ (bGroupTriangle && Raw->bAircraft ? TEXT("|triangle") : TEXT("")) + (bMarkFit && Raw->bAircraft ? TEXT("|fit") : TEXT("")) + (SwedenUnderOnly(Tag, Raw->bAircraft) ? TEXT("|underonly") : TEXT(""))
 		// (and by whether it is shaded in its corners: an aircraft whose file carries a shade, built for the air battle
 		// with the row flyPlaneShade on; FMiniatureMesh::bPlaneShade)
 		+ (bPlaneShade && Raw->bAircraft && Raw->Worn.Num() > 0 ? FString::Printf(TEXT("|shade%d"), FMath::RoundToInt(PlaneShadeBy * 100.0f)) : FString());
@@ -1831,13 +1833,20 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 					{
 						// (the white square a bomb group's letter stands on, Brian, 23 December 2026: "where is the bomber
 						// group division symbols on the tail"; the letter is each aircraft's own, Battle/AirHullOwn.h. In
-						// four by four, so that it follows the skin under it.)
+						// four by four, so that it follows the skin under it. Or, for a group of the division that wore
+						// one, a white triangle, its foot where AirHullOwn has it from the square's own place.)
 						const int32 MarkFirst = Fresh.Vertices.Num();
 						const FVector Out = Facing.GetSafeNormal();
 						const FVector Ahead = FMath::Abs(Out.Z) > 0.8 ? FVector(1.0, 0.0, 0.0) : FVector(0.0, 0.0, 1.0);
 						const FVector Up = (Ahead - Out * FVector::DotProduct(Ahead, Out)).GetSafeNormal(), Along = FVector::CrossProduct(Up, Out);
 						const FColor White = FLinearColor(FColor::FromHex(TEXT("CECCC0"))).ToFColor(true);
-						auto Place = [&](int32 A, int32 B) { return At + (Along * (A * 0.5 - 1.0) + Up * (B * 0.5 - 1.0)) * Mark.Radius + Out * 0.006; };
+						const FVector Foot = At + (FMath::Abs(Out.Z) > 0.8 ? Up * (AirHullOwn::TriWingX - AirHullOwn::WingX)
+							: FVector(AirHullOwn::TriFinX - AirHullOwn::FinX, 0.0, AirHullOwn::TriFinZ - AirHullOwn::FinSquareZ));
+						auto Place = [&](int32 A, int32 B)
+						{
+							const std::array<double, 2> Tri = AirHullOwn::TriAt(A * 0.5 - 1.0, B * 0.25);
+							return (bGroupTriangle ? Foot + Along * Tri[0] + Up * Tri[1] : At + (Along * (A * 0.5 - 1.0) + Up * (B * 0.5 - 1.0)) * Mark.Radius) + Out * 0.006;
+						};
 						for (int32 A = 0; A < 4; ++A)
 						{
 							for (int32 B = 0; B < 4; ++B)
@@ -1847,7 +1856,7 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 						}
 						if (bMarkFit)
 						{
-							DrapeMark(Fresh, MarkFirst, At, Facing, Mark.Radius * 1.45, *Raw, MarkSkin);
+							DrapeMark(Fresh, MarkFirst, bGroupTriangle ? Foot + Up * (AirHullOwn::TriTall * 0.4) : At, Facing, bGroupTriangle ? AirHullOwn::TriTall * 0.75 : Mark.Radius * 1.45, *Raw, MarkSkin);
 						}
 					}
 					else

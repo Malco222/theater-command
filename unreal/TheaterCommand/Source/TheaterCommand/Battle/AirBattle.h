@@ -1289,6 +1289,8 @@ private:
 	static int32 HullNearMost();
 	bool HullReady();
 	void HullPaint(const FString& Shape);
+	/** Whether her group's letter stands on a triangle, by the group's name (AirHullOwn::OnTriangle). */
+	bool HullTriangle(const AirShow::PlaneOut& P) const;
 	void HullTick();
 	bool HullHang(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade& Made);
 	void HullTurn(FPlaneMade& Made, const FString& Part, const FVector& Middle, const FVector& Pivot, const FQuat& Turn);
@@ -1348,9 +1350,9 @@ private:
 	bool bTimeEyeQuit = false;
 	/** The key of an aircraft's shape in AirParts::Shapes (its near shape, and its far one under "|far"), the shapes
 	 * made the first time they are asked for (once a run: they are kept from raid to raid). */
-	FString ShapeFor(const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo);
+	FString ShapeFor(const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle);
 	/** Aircraft Key's mesh, made the first time; bTorpedo for one of a torpedo group (a model with both loads carries its torpedo). */
-	UProceduralMeshComponent* PlaneMesh(int32 Key, const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo);
+	UProceduralMeshComponent* PlaneMesh(int32 Key, const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle);
 	/** Shows aircraft Key's near shape (made the first time) or its far one. */
 	void PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear);
 	void ShowScreen();

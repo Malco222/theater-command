@@ -7314,7 +7314,7 @@ static bool BombLookNow(const FAirBattleState& Held)
 	return Held.BombLookOn == 1 || (Held.BombLookOn < 0 && FLandLive::RuleNow(TEXT("flyBombLook")));
 }
 
-FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo)
+FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle)
 {
 	// A sculpted model has two shapes: its far one (a few thousand points) for every aircraft, and its near one (tens
 	// of thousands) made only for those that come near the eye (PlaneNear): two hundred aircraft at the near shape were
@@ -7376,6 +7376,12 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 	{
 		ShapeKey += TEXT("|guns");
 	}
+	// (and with the new B-17 on, one of a group that wore its letter on a triangle a shape of her own: AirHullOwn::OnTriangle)
+	const bool bOnTriangle = bTriangle && State && State->B17NewOn == 1 && Name.StartsWith(AirParts::Wide(AirShow::FileOf("B17", true)) + TEXT(":"));
+	if (bOnTriangle)
+	{
+		ShapeKey += TEXT("|triangle");
+	}
 	// (her corners' light for her sheen: the same baked shade the miniatures lay on her colour, at the same strength)
 	const double SheenShadeBy = bShade ? State->PlaneShadeStrength : 0.0;
 	TMap<FString, AirParts::FShape>& Shapes = AirParts::Shapes();
@@ -7383,6 +7389,7 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 	{
 		FMiniatureMesh::bTorpedoLoad = bTorpedo;
 		FMiniatureMesh::bMarkFit = bFit;
+		FMiniatureMesh::bGroupTriangle = bOnTriangle;
 		FMiniatureMesh::bPlaneShade = bShade;
 		FMiniatureMesh::PlaneShadeBy = bShade ? static_cast<float>(State->PlaneShadeStrength) : 1.0f;
 		// (an aircraft in the battle is seen close: it wears its country's own layered mark where the map keeps the simpler
@@ -7393,6 +7400,7 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 		{
 			::UnitTable::SetCloseMarks(bCloseBefore);
 			FMiniatureMesh::bMarkFit = false;
+			FMiniatureMesh::bGroupTriangle = false;
 			FMiniatureMesh::bPlaneShade = false;
 			FMiniatureMesh::PlaneShadeBy = 1.0f;
 		};
@@ -7527,7 +7535,7 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 
 #include "Battle/AirBattleHull.inl"
 
-UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo)
+UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle)
 {
 	TArray<FPlaneMade::FMark> Struck; // (an aircraft made again keeps the strikes it took, laid again on its new skin)
 	if (TObjectPtr<UProceduralMeshComponent>* Found = Planes.Find(Key))
@@ -7574,7 +7582,7 @@ UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model,
 		Planes.Remove(Key);
 		PlaneMade.Remove(Key);
 	}
-	const FString ShapeKey = ShapeFor(Model, Nation, bFighter, Span, bTorpedo);
+	const FString ShapeKey = ShapeFor(Model, Nation, bFighter, Span, bTorpedo, bTriangle);
 	TMap<FString, AirParts::FShape>& Shapes = AirParts::Shapes();
 	// (her bay's racked load, for where her stick's bombs leave her: the flight core's BaysOf, in metres forward, to the
 	// right and up from the point she is drawn about; the shape has her nose toward -X and her right hand at -Y)
@@ -8445,9 +8453,9 @@ void AAirBattle::WarmShapes()
 	const double Began = FPlatformTime::Seconds();
 	TSet<FString> Done;
 	const int32 Before = AirParts::Shapes().Num();
-	auto Ready = [&](const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo)
+	auto Ready = [&](const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle)
 	{
-		const FString ShapeKey = ShapeFor(Model, Nation, bFighter, Span, bTorpedo);
+		const FString ShapeKey = ShapeFor(Model, Nation, bFighter, Span, bTorpedo, bTriangle);
 		if (Done.Contains(ShapeKey))
 		{
 			return;
@@ -8465,7 +8473,7 @@ void AAirBattle::WarmShapes()
 	{
 		const auto Flown = S.Show.Groups().find(P.Group);
 		const bool bTorpedo = !P.bFighter && Flown != S.Show.Groups().end() && Flown->second.Strike == "torpedo";
-		Ready(AirParts::Wide(P.Model), AirParts::Wide(P.Nation), P.bFighter, P.Span, bTorpedo);
+		Ready(AirParts::Wide(P.Model), AirParts::Wide(P.Nation), P.bFighter, P.Span, bTorpedo, HullTriangle(P));
 	}
 	// (the row "flyBombLook": the meshes of the bombs and torpedoes this raid's bombers carry, fine and lighter, so the
 	// first stick to leave makes none in flight)
@@ -8506,7 +8514,7 @@ void AAirBattle::WarmShapes()
 		{
 			continue;
 		}
-		Ready(Model, Nat, bFighter, 12.0, false);
+		Ready(Model, Nat, bFighter, 12.0, false, false);
 	}
 	UE_LOG(LogTheater, Display, TEXT("Air battle: the raid's %d aircraft shapes made ready under the opening's black (%d near and far shapes new this run), with their copies' meshes, in %.0f ms."),
 		Done.Num(), AirParts::Shapes().Num() - Before, 1000.0 * (FPlatformTime::Seconds() - Began));
@@ -8699,7 +8707,7 @@ void AAirBattle::Draw(double Real)
 		}
 		const auto Flown = S.Show.Groups().find(P.Group);
 		const bool bTorpedo = !P.bFighter && Flown != S.Show.Groups().end() && Flown->second.Strike == "torpedo";
-		UProceduralMeshComponent* Mesh = PlaneMesh(P.Key, AirParts::Wide(P.Model), AirParts::Wide(P.Nation), P.bFighter, P.Span, bTorpedo);
+		UProceduralMeshComponent* Mesh = PlaneMesh(P.Key, AirParts::Wide(P.Model), AirParts::Wide(P.Nation), P.bFighter, P.Span, bTorpedo, HullTriangle(P));
 		if (!Mesh)
 		{
 			continue;

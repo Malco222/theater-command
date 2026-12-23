@@ -9,14 +9,16 @@
  * What each new B-17 wears that no other of the raid does (Brian, 23 December 2026, of a picture of nine of her: "i want
  * the individuality of each bomber to be shown", and "where is the bomber group division symbols on the tail"), in plain
  * C++ so the cloud test (Tools/air_show/air_hull_test.cpp) reads what the game reads: her group's letter on the white
- * square of its division (the square itself is in her file's marks, so that it is there far off too), on both sides of her
- * fin and on her starboard wing; under it her serial number and her own letter in yellow; her squadron's two letters and
+ * square or triangle of its division (the shape itself is laid with her file's marks, so that it is there far off too), on
+ * both sides of her fin and on her starboard wing; under it her serial number and her own letter in yellow; her squadron's two letters and
  * her own on her sides; the tally of her raids by her nose; and the panels her ground crew has mended. All of it is laid on
  * the skin that is seen (AirHullPack::Layer) and shares its dirt and its seams. Her nose art and her name are
  * Battle/AirNoseArt's. Shown, never counted: nothing in the battle reads it back, and none of it goes by the year.
  *
- * The square and the letters are the US 3rd Air Division's way of marking its groups; which aircraft wears which letter,
- * number, tally and patch is made up here.
+ * The US 3rd Air Division marked its groups with a white square, the 1st with a white triangle, 80 inches wide, the group's
+ * letter on it; a group the battle names by its number, "303rd Bomb Group", wears its own letter and its own squadrons' (the
+ * lists of the 303rd's association, 303rdbg.com, and of USAAF squadron codes, read 23 December 2026). Any other flies under
+ * one of the squares. Which aircraft wears which letter, number, tally and patch is made up here.
  */
 namespace AirHullOwn
 {
@@ -37,6 +39,8 @@ namespace AirHullOwn
 	{
 		/** Her group's letter, her squadron's two, her own. */
 		char Group = 'D';
+		/** On a triangle, not a square. */
+		bool bTriangle = false;
 		std::string Squadron = "LD";
 		char Letter = 'A';
 		std::string Serial;
@@ -56,10 +60,44 @@ namespace AirHullOwn
 		return static_cast<double>(H) / 4294967296.0;
 	}
 
+	/** A group of the war that flew her: its number, whether on a triangle, its letter and its squadrons' codes, in order. */
+	struct Real
+	{
+		int Number;
+		bool bTriangle;
+		char Letter;
+		const char* Squadrons[4];
+	};
+	/** The one a battle's group is by its name, "303rd Bomb Group" or "303rd Bombardment Group"; null for any other. */
+	inline const Real* Named(const std::string& Name)
+	{
+		static const Real All[] = {
+			{ 91, true, 'A', { "LG", "OR", "DF", "LL" } }, { 92, true, 'B', { "NV", "JW", "UX", "PY" } }, { 303, true, 'C', { "VK", "BN", "PU", "GN" } }, { 305, true, 'G', { "WF", "XK", "KY", "JJ" } },
+			{ 306, true, 'H', { "GY", "BO", "WW", "RD" } }, { 351, true, 'J', { "YB", "RQ", "TU", "DS" } }, { 379, true, 'K', { "WA", "FR", "LF", "FO" } }, { 381, true, 'L', { "VE", "VP", "GD", "MS" } },
+			{ 384, true, 'P', { "SU", "JD", "BK", "SO" } }, { 401, true, 'S', { "SC", "IN", "IW", "IY" } }, { 94, false, 'A', { "QE", "XM", "TS", "GL" } }, { 95, false, 'B', { "BG", "OE", "ET", "QW" } },
+			{ 96, false, 'C', { "AW", "BX", "QJ", "MZ" } }, { 100, false, 'D', { "LN", "EP", "LD", "XR" } }, { 390, false, 'J', { "BI", "CC", "DI", "FC" } }, { 447, false, 'K', { "CQ", "IE", "IF", "IP" } } };
+		size_t At = Name.find_first_of("0123456789");
+		// (its nation's word may stand before the number, "American 303rd Bomb Group"; nothing with "Fighter" in it is hers)
+		if (At == std::string::npos || Name.find("Bomb", At) == std::string::npos || Name.find("Group", At) == std::string::npos) return nullptr;
+		int Number = 0;
+		for (; At < Name.size() && Name[At] >= '0' && Name[At] <= '9' && Number < 10000; ++At) Number = Number * 10 + (Name[At] - '0');
+		for (const Real& Each : All)
+		{
+			if (Each.Number == Number) return &Each;
+		}
+		return nullptr;
+	}
+	inline bool OnTriangle(const std::string& Name)
+	{
+		const Real* Each = Named(Name);
+		return Each && Each->bTriangle;
+	}
+
 	/** What the Nth bomber of a group wears, counted from its first: the same for the same two. Four squadrons of six make a
 	 * group as it flew, so each 24 of a bigger one are a group of their own, with its letter on their squares; in a raid of
-	 * six groups of 72 no two are alike in their letters. */
-	inline Wear Of(int Group, int Nth)
+	 * six groups of 72 no two are alike in their letters. One the battle names as a group of the war (Named) keeps its own
+	 * letter and squadrons however many it sends: up to 96, and no two alike. */
+	inline Wear Of(int Group, int Nth, const std::string& Name = std::string())
 	{
 		struct Of3
 		{
@@ -78,6 +116,14 @@ namespace AirHullOwn
 		// (a squadron flies together: six of a box, then the next)
 		W.Squadron = Each.Squadrons[(N % Many / 6 + Wing / Kinds) % 4];
 		W.Letter = Letters[(N * 5 + Wing % Kinds * 7) % Many];
+		if (const Real* Flown = Named(Name))
+		{
+			const int Squadron = N % Many / 6;
+			W.Group = Flown->Letter;
+			W.bTriangle = Flown->bTriangle;
+			W.Squadron = Flown->Squadrons[Squadron];
+			W.Letter = Letters[((N / Many * 6 + N % 6) * 5 + Squadron * 7) % Many];
+		}
 		char Text[16];
 		// (the last figure of the year she was ordered, and her number: a run of blocks, never two alike in a group)
 		std::snprintf(Text, sizeof(Text), "2%05d", 29000 + (G * 131 + N * 37) % 3000 + static_cast<int>(Share(W.Seed, 1) * 3.0) * 3000);
@@ -213,6 +259,13 @@ namespace AirHullOwn
 
 	/** Where her marks are, metres in her file's frame: the squares' middles are her file's own marks (tools/b17-next/game.py). */
 	constexpr double FinX = -10.40, FinSquareZ = 3.70, WingX = 0.74, WingY = 11.60;
+	/** A triangle is as wide as it was painted, 80 inches, which on her fin runs onto the rudder: half its foot and its height;
+	 * the middle of its foot on her fin and on her wing (whose apex points ahead); its letter's height and stroke, and how far
+	 * the letter's middle stands over the foot. */
+	constexpr double TriHalf = 1.0, TriTall = 1.73, TriFinX = -10.75, TriFinZ = 3.16, TriWingX = -0.25;
+	constexpr double TriLetter = 0.82, TriThick = 0.165, TriRise = 0.62;
+	/** One of the triangle's corners between its foot and its apex: U from -1 to 1 along it, V from 0 at the foot to 1. */
+	inline std::array<double, 2> TriAt(double U, double V) { return { U * TriHalf * (1.0 - V), V * TriTall }; }
 
 	/** All she wears of her own, laid on her: Under is how many coats lie over her skin already (a group's colours: 1); Bend
 	 * and Edge as Layer has them. */
@@ -248,13 +301,16 @@ namespace AirHullOwn
 		}
 		for (const double Hand : { 1.0, -1.0 })
 		{
-			Write(Brush, Side(FinX, FinSquareZ, Hand, 0.08), Group, 0.78, 0.155, Dark, Under + 1, 0.72);
-			Write(Brush, Side(FinX, 2.93, Hand, 0.10), W.Serial, 0.27, 0.047, Yellow, Under);
-			Write(Brush, Side(FinX, 2.40, Hand, 0.12), Own, 0.58, 0.10, Yellow, Under);
+			const double X = W.bTriangle ? TriFinX : FinX;
+			if (W.bTriangle) Write(Brush, Side(X, TriFinZ + TriRise, Hand, 0.08), Group, TriLetter, TriThick, Dark, Under + 1, 0.72);
+			else Write(Brush, Side(X, FinSquareZ, Hand, 0.08), Group, 0.78, 0.155, Dark, Under + 1, 0.72);
+			Write(Brush, Side(X, 2.93, Hand, 0.10), W.Serial, 0.27, 0.047, Yellow, Under);
+			Write(Brush, Side(X, 2.40, Hand, 0.12), Own, 0.58, 0.10, Yellow, Under);
 			// (abaft her waist window: her squadron's two, a space, her own)
 			Write(Brush, Side(-7.24, 0.06, Hand, 0.82), W.Squadron + " " + Own, 0.68, 0.108, Grey, Under);
 		}
-		Write(Brush, Top(WingX, WingY, 0.60), Group, 1.20, 0.24, Dark, Under + 1, 0.72);
+		if (W.bTriangle) Write(Brush, Top(TriWingX + TriRise, WingY, 0.60), Group, TriLetter, TriThick, Dark, Under + 1, 0.72);
+		else Write(Brush, Top(WingX, WingY, 0.60), Group, 1.20, 0.24, Dark, Under + 1, 0.72);
 		// (her raids, a small bomb each by her nose, ten a row, the first row at the top)
 		for (int K = 0; K < W.Raids; ++K)
 		{
