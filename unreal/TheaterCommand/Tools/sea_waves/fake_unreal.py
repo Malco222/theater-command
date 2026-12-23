@@ -302,12 +302,16 @@ class _AssetTools:
 
 
 class Paths(Thing):
-    """The engine's FPaths, as far as the script asks: the project's own folder (TheaterCommand), with a slash at its end
-    as the engine gives it."""
+    """The engine's FPaths, as far as the script asks: the project's own folder (TheaterCommand) and its Content, with a
+    slash at its end as the engine gives it."""
 
     @staticmethod
     def project_dir():
         return PROJECT + "/"
+
+    @staticmethod
+    def project_content_dir():
+        return PROJECT + "/Content/"
 
     @staticmethod
     def convert_relative_path_to_full(path):

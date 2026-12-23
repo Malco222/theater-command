@@ -49,7 +49,7 @@ void AAirBattle::B17NewRead()
 	HullLayings.Reset();
 	HullOwns.Reset();
 	HullOwnFrom = 0;
-	HullTones.Reset();
+	HullDirts.Reset();
 	HullTornMeshes.Reset();
 	HullSootMeshes.Reset();
 	HullSoots.Reset();
@@ -203,14 +203,30 @@ bool AAirBattle::HullReady()
 		HullInks[K]->SetScalarParameterValue(TEXT("Specular"), PaintSpecular);
 		HullInks[K]->SetScalarParameterValue(TEXT("FillMirror"), State->SkyFillOn == 1 && bPlaneInksAir ? static_cast<float>(FillMirror) : 0.0f);
 	}
-	for (int32 T = 1; T < AirHullOwn::Tones; ++T)
+	// (each of the dozen ways she is worn, AirHullOwn::DirtOf: her two sheets and the two under laid paint; -TheaterAirHullLook's
+	// tone and marks are told of the first of them, the others keep their share)
+	for (const AirHullOwn::Dirt& Each : AirHullOwn::DirtOf)
 	{
-		for (int32 K = 0; K < AirParts::HullPainted; ++K)
+		for (int32 K = 0; K < AirParts::HullGlass; ++K)
 		{
 			UMaterialInstanceDynamic* Shade = UMaterialInstanceDynamic::Create(HullInks[K]->Parent.Get(), this);
 			Shade->CopyParameterOverrides(HullInks[K].Get());
-			Shade->SetScalarParameterValue(TEXT("HullTone"), Look.Tone * AirHullOwn::ToneOf[T]);
-			HullTones.Add(Shade);
+			if (K < AirParts::HullPainted)
+			{
+				Shade->SetScalarParameterValue(TEXT("HullWorn"), Each.Worn);
+				Shade->SetScalarParameterValue(TEXT("HullLean"), Each.Lean);
+				Shade->SetScalarParameterValue(TEXT("HullPhase"), Each.Phase);
+				// (one worn further has more soot and grime, not brighter chips)
+				Shade->SetScalarParameterValue(TEXT("HullMost"), Each.Worn > 0.0f ? 0.35f : 4.0f);
+				Shade->SetScalarParameterValue(TEXT("HullTone"), Look.Tone * Each.Tone);
+				Shade->SetVectorParameterValue(TEXT("HullTint"), FLinearColor(Each.Tint[0], Each.Tint[1], Each.Tint[2], 1.0f));
+			}
+			else
+			{
+				Shade->SetScalarParameterValue(TEXT("HullTone"), Look.Marks * Each.Marks / AirHullOwn::DirtOf[0].Marks);
+				Shade->SetScalarParameterValue(TEXT("InkThrough"), Look.Through * Each.Through);
+			}
+			HullDirts.Add(Shade);
 		}
 	}
 	FString Why;
@@ -404,9 +420,24 @@ bool AAirBattle::HullHang(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade&
 	return true;
 }
 
+void AAirBattle::HullDirty(UStaticMeshComponent* Part, int32 Key) const
+{
+	const int32 From = AirHullOwn::DirtFor(Key) * AirParts::HullGlass;
+	for (int32 Slot = 0; HullDirts.IsValidIndex(From + AirParts::HullGlass - 1) && Slot < Part->GetNumMaterials(); ++Slot)
+	{
+		for (int32 K = 0; K < AirParts::HullGlass; ++K)
+		{
+			if (Part->GetMaterial(Slot) == HullInks[K])
+			{
+				Part->SetMaterial(Slot, HullDirts[From + K].Get());
+				break;
+			}
+		}
+	}
+}
+
 UStaticMeshComponent* AAirBattle::HullHung(USceneComponent* To, UStaticMesh* Each, int32 Key, const FVector& Middle, bool bShadow)
 {
-	const int32 Tone = AirHullOwn::ToneFor(Key); // (0: her sheets as they are painted)
 	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this, MakeUniqueObjectName(this, UStaticMeshComponent::StaticClass(), *FString::Printf(TEXT("AirHull_%d"), Key)));
 	Part->SetupAttachment(To);
 	Part->SetMobility(EComponentMobility::Movable);
@@ -415,20 +446,7 @@ UStaticMeshComponent* AAirBattle::HullHung(USceneComponent* To, UStaticMesh* Eac
 	Part->LightingChannels.bChannel1 = true;
 	Part->SetTranslucentSortPriority(ScrewSort()); // (her glass, among the see-through things as her airscrews are)
 	Part->SetStaticMesh(Each);
-	if (HullTones.IsValidIndex(Tone * AirParts::HullPainted - 1))
-	{
-		for (int32 Slot = 0; Slot < Part->GetNumMaterials(); ++Slot)
-		{
-			for (int32 K = 0; K < AirParts::HullPainted; ++K)
-			{
-				if (Part->GetMaterial(Slot) == HullInks[K])
-				{
-					Part->SetMaterial(Slot, HullTones[(Tone - 1) * AirParts::HullPainted + K].Get());
-					break;
-				}
-			}
-		}
-	}
+	HullDirty(Part, Key);
 	// (her meshes about her file's own origin, her shape about its middle)
 	Part->SetRelativeLocation(-Middle);
 	Part->RegisterComponent();
@@ -444,7 +462,7 @@ void AAirBattle::HullTurn(FPlaneMade& Made, const FString& Part, const FVector& 
 	}
 }
 
-UStaticMeshComponent* AAirBattle::HullOver(UStaticMesh* Laid, USceneComponent* To, const FVector& Middle)
+UStaticMeshComponent* AAirBattle::HullOver(UStaticMesh* Laid, USceneComponent* To, int32 Key, const FVector& Middle)
 {
 	if (!Laid)
 	{
@@ -457,6 +475,7 @@ UStaticMeshComponent* AAirBattle::HullOver(UStaticMesh* Laid, USceneComponent* T
 	Ink->SetCastShadow(false);
 	Ink->LightingChannels.bChannel1 = true;
 	Ink->SetStaticMesh(Laid);
+	HullDirty(Ink, Key);
 	Ink->SetRelativeLocation(-Middle);
 	Ink->RegisterComponent();
 	return Ink;
@@ -491,7 +510,7 @@ void AAirBattle::HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const
 	if (!Made.HullInk.IsValid())
 	{
 		const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>* Laying = HullLayings.Find(Made.Shape);
-		Made.HullInk = Laying ? HullOver(LaidOf(*Laying), Mesh, Near->Middle) : nullptr;
+		Made.HullInk = Laying ? HullOver(LaidOf(*Laying), Mesh, P.Key, Near->Middle) : nullptr;
 	}
 	// (and what no other of the raid wears: her group's keys run on from its first, so its squadrons and its letters do too)
 	if (!Made.HullOwnInk.IsValid())
@@ -504,10 +523,10 @@ void AAirBattle::HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const
 			if (Pack.IsValid())
 			{
 				const auto Flown = State->Show.Groups().find(P.Group); // (one named for a group of the war wears its marks)
-				Own = AirHull::LayOwn(Pack, AirHullOwn::Of(P.Group, P.Key - FMath::Max(0, State->Show.FirstKey(P.Group)), Flown != State->Show.Groups().end() ? Flown->second.Name : std::string()), Near->Earned.Num() == Near->Points.Num() ? 1 : 0, UnitsPerMetre, State->TornOffOn == 1);
+				Own = AirHull::LayOwn(Pack, AirHullOwn::Of(P.Group, P.Key - FMath::Max(0, State->Show.FirstKey(P.Group)), Flown != State->Show.Groups().end() ? Flown->second.Name : std::string(), P.Key), Near->Earned.Num() == Near->Points.Num() ? 1 : 0, UnitsPerMetre, State->TornOffOn == 1);
 			}
 		}
-		Made.HullOwnInk = HullOver(LaidOf(Own), Mesh, Near->Middle);
+		Made.HullOwnInk = HullOver(LaidOf(Own), Mesh, P.Key, Near->Middle);
 	}
 	// (the soot behind each engine that is dead: AirShow's own count of how far it has come)
 	for (int32 Engine = 1; State->TornOffOn == 1 && Engine <= 4; ++Engine)
@@ -1032,12 +1051,12 @@ bool AAirBattle::HullPiece(const AirShow::Thing& T, const FVector& At)
 	if (!Piece->Ink.IsValid())
 	{
 		const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>* Laying = HullLayings.Find(Piece->Shape);
-		Piece->Ink = Laying ? HullOver(HullCut(*Laying, Piece->Mask), Carrier, Near->Middle) : nullptr;
+		Piece->Ink = Laying ? HullOver(HullCut(*Laying, Piece->Mask), Carrier, Piece->Of, Near->Middle) : nullptr;
 	}
 	if (!Piece->OwnInk.IsValid())
 	{
 		const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>* Own = HullOwns.Find(Piece->Of);
-		Piece->OwnInk = Own ? HullOver(HullCut(*Own, Piece->Mask), Carrier, Near->Middle) : nullptr;
+		Piece->OwnInk = Own ? HullOver(HullCut(*Own, Piece->Mask), Carrier, Piece->Of, Near->Middle) : nullptr;
 	}
 	// How it has turned since it parted, about the way she stood, and its weight on the piece's path.
 	const AirHullTear::Swing Turned = AirHullTear::SwingOf(Piece->Mask, T.Flutter > 0.0, T.Spin, T.Age);
