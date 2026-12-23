@@ -3017,7 +3017,13 @@ with what they send (nothing of it is in any recording today, so every golden st
    Every other mark of "flyHitSkin" is bent along the skin about it and ends at its edge, where a flat one stood off a
    round fuselage and past a wing's trailing edge or a canopy's rear (`LayStrike`'s Skin, `AAirBattle::LayFresh`,
    `HullAround` for the new B-17); laid once a strike (0.1 to 2 ms in the cloud) and kept (`FMark::Laid`).
-   air_looks_test L3b, L3c.
+   The day's last build still showed one black hole before the Mustang's pilot's face and a small ring by her wing's
+   trailing edge. The first lay on what is inside her cockpit (of 500 strikes thrown about her canopy, 110 lay on her
+   pilot, his sight or the lining): a place shut in on nearly every side with a pane among them is brought out along the
+   way the round came, to the pane, or to the skin where that way leaves by it (`AirLooks::BringOut`; two of 500 now). The
+   second lay on the edge's own thin face: a mark that does not lie whole where it was laid is moved in, a ring's width or
+   two, to where it does, on the side of the wing it was struck from (`AirLooks::SeatOn`). Left: a man in an open cockpit
+   can still wear a hole. air_looks_test L3b, L3c, L3d.
    `-TheaterAirGlassLook=veil,face,rim,glint` (0.16,0.08,0.85,1) for stills. Material: TC_REBUILD=M_AirGlass
    Tools/build_content.sh; missing or older, said once, painted glass kept.
    Tests: air_glass_test (every aircraft file, the look, the source), air_glass_material.py (the material's nodes against

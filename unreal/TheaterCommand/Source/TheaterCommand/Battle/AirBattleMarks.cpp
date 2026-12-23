@@ -607,12 +607,62 @@ void AAirBattle::LayFresh(FPlaneMade& Made, UProceduralMeshComponent* Mesh, cons
 			Mark.bPane = true;
 		}
 	}
+	// Those on what is inside her cockpit or a turret (her pilot, his sight, the far wall): brought out to the pane or the skin
+	// the round came in by. Few are near a pane and not on it, and fewer of those inside.
+	TSet<int32> FromInside;
+	const FProcMeshSection* Section = Made.bHull ? nullptr : Mesh->GetProcMeshSection(Made.bTwoShapes && Made.bNear ? 1 : 0);
+	for (const int32 L : Laid)
+	{
+		FMark& Mark = Made.Marks[Fresh[L]];
+		const double Far = AirLooks::InsideFar * U;
+		if (Mark.bPane || Panes.empty() || AirLooks::NearestPane(Plain(Mark.At), Plain(Mark.Out), Panes).Away > Far)
+		{
+			continue;
+		}
+		TArray<FVector> Walls;
+		TArray<FColor> Paint;
+		if (Made.bHull)
+		{
+			HullAround(Made, Mark.At, AirLooks::InsideFar, Walls);
+		}
+		else if (Section)
+		{
+			const TArray<FProcMeshVertex>& Points = Section->ProcVertexBuffer;
+			const TArray<uint32>& Corners = Section->ProcIndexBuffer;
+			for (int32 T = 0; T + 2 < Corners.Num(); T += 3)
+			{
+				const FProcMeshVertex& A = Points[static_cast<int32>(Corners[T])];
+				const FVector& B = Points[static_cast<int32>(Corners[T + 1])].Position;
+				const FVector& C = Points[static_cast<int32>(Corners[T + 2])].Position;
+				const double Across = FMath::Sqrt(FMath::Max(FVector::DistSquared(A.Position, B), FVector::DistSquared(A.Position, C)));
+				if (FVector::DistSquared(Mark.At, A.Position) < FMath::Square(Across + Far))
+				{
+					Walls.Append({ A.Position, B, C });
+					Paint.Add(A.Color);
+				}
+			}
+		}
+		const AirLooks::Brought Out = AirLooks::BringOut(Plain(Mark.At), Plain(Mark.Out), Plain(Struck[L].Value), Mark.Soot * AirLooks::StrikeReach * U, U, Panes, PlainAll(Walls));
+		if (!Out.bInside)
+		{
+			continue;
+		}
+		FromInside.Add(L);
+		const AirLooks::Pane& To = Out.On.bOn ? Out.On : Out.Outside;
+		Mark.At = FVector(To.At.X, To.At.Y, To.At.Z);
+		Mark.Out = FVector(To.Out.X, To.Out.Y, To.Out.Z);
+		Mark.bPane = Out.On.bOn;
+		if (const int32 Which = static_cast<int32>(Out.Which / 3); !Mark.bPane && Paint.IsValidIndex(Which))
+		{
+			Mark.Skin = Paint[Which];
+		}
+	}
 	if (!bSkinMarks)
 	{
 		return; // (decals: none on a pane, the rest thrown into her skin by themselves)
 	}
 	// The skin about each of the rest, her triangles walked once for all of them: its marks are bent along it, and end at its edge.
-	constexpr double SootReach = 2.4; // (its soot at its farthest, half widths: LayStrike's, behind the hole)
+	constexpr double SootReach = 3.6; // (its soot at its farthest, half widths: LayStrike's, behind the hole; and as far as SeatOn moves it)
 	TArray<TArray<FVector>> Around;
 	Around.SetNum(Fresh.Num());
 	if (Made.bHull)
@@ -626,13 +676,14 @@ void AAirBattle::LayFresh(FPlaneMade& Made, UProceduralMeshComponent* Mesh, cons
 			}
 		}
 	}
-	else if (const FProcMeshSection* Skin = Mesh->GetProcMeshSection(Made.bTwoShapes && Made.bNear ? 1 : 0))
+	else if (Section)
 	{
-		const TArray<FProcMeshVertex>& Points = Skin->ProcVertexBuffer;
-		const TArray<uint32>& Corners = Skin->ProcIndexBuffer;
+		const TArray<FProcMeshVertex>& Points = Section->ProcVertexBuffer;
+		const TArray<uint32>& Corners = Section->ProcIndexBuffer;
 		for (int32 T = 0; T + 2 < Corners.Num(); T += 3)
 		{
-			const FVector& A = Points[static_cast<int32>(Corners[T])].Position;
+			const FProcMeshVertex& First = Points[static_cast<int32>(Corners[T])];
+			const FVector& A = First.Position;
 			const FVector& B = Points[static_cast<int32>(Corners[T + 1])].Position;
 			const FVector& C = Points[static_cast<int32>(Corners[T + 2])].Position;
 			const double Across = FMath::Sqrt(FMath::Max(FVector::DistSquared(A, B), FVector::DistSquared(A, C)));
@@ -641,7 +692,9 @@ void AAirBattle::LayFresh(FPlaneMade& Made, UProceduralMeshComponent* Mesh, cons
 				const FMark& Mark = Made.Marks[Fresh[L]];
 				if (!Mark.bPane && FVector::DistSquared(Mark.At, A) < FMath::Square(Across + Mark.Soot * SootReach * U))
 				{
-					Around[L].Append({ A, B, C });
+					// (its corners in the order that its cross looks out of her, as her points do)
+					const bool bTurned = FVector::DotProduct(FVector::CrossProduct(B - A, C - A), First.Normal) < 0.0;
+					Around[L].Append({ A, bTurned ? C : B, bTurned ? B : C });
 				}
 			}
 		}
@@ -678,6 +731,18 @@ void AAirBattle::LayFresh(FPlaneMade& Made, UProceduralMeshComponent* Mesh, cons
 			continue;
 		}
 		const std::vector<Vec3> Skin = PlainAll(Around[L]);
+		// (one on an edge of hers, a wing's trailing edge or a frame's: moved in beside it, so that its ring lies on her)
+		if (const AirLooks::Pane Seat = AirLooks::SeatOn(Plain(Mark.At), Plain(Mark.Out), Plain(FromInside.Contains(L) ? Mark.At : Struck[L].Key), Mark.Soot * Mark.Hole * 1.7 * U, U, Skin); Seat.bOn)
+		{
+			Mark.At = FVector(Seat.At.X, Seat.At.Y, Seat.At.Z);
+			Mark.Out = FVector(Seat.Out.X, Seat.Out.Y, Seat.Out.Z);
+			One.At[0] = Seat.At.X;
+			One.At[1] = Seat.At.Y;
+			One.At[2] = Seat.At.Z;
+			One.Out[0] = Seat.Out.X;
+			One.Out[1] = Seat.Out.Y;
+			One.Out[2] = Seat.Out.Z;
+		}
 		AirLooks::LayStrike(One, U, *Mark.Laid, &Skin);
 	}
 }
