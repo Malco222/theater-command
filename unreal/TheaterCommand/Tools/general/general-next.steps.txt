@@ -26,8 +26,8 @@ load	general-raidfog-uk-oct1939.save.json
 look-at	Hanover middle
 # 003: the raid card DAY BOMBING: HANOVER with No. 1 and No. 2 Group picked. The target's line: "1 factory, a railway
 # junction, built guns not known and 60 light, fighters not known". THE FORECAST: "Unknown" over "fighters in reach: not
-# scouted" and "Unknown" over the AA guns, "not scouted"; BY DAY "1 to 32%" of the bombers lost, and at its foot "Losses
-# forecast: 1 to 32% (not scouted)"
+# scouted" and "Unknown" over the AA guns, "not scouted"; BY DAY "1 to 38%" of the bombers lost, and at its foot "Losses
+# forecast: 1 to 38% (not scouted)" (it read "1 to 32%" before the mend of 23 December: a place never seen)
 open-page	plan:bomb:4:8.35	card DAY BOMBING: HANOVER
 # 004: back to the map
 close
