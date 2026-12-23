@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b8b9adbb1 2026-12-23. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of f94128c14 2026-12-23. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -89278,7 +89278,9 @@
       }
       const T2 = g2.nations[run.nat], b = sideOf6(g2, run.by);
       if (!T2 || !b || !courtable(T2) || ownPath(g2, T2.id)) {
-        if (T2?.alive && allied(g2, T2.id, run.by)) tell3(run.by, `${T2.name} stands on your side now, and your bread helped. The trains there stop.`, T2.capital);
+        if (T2) {
+          tell3(run.by, T2.alive && allied(g2, T2.id, run.by) ? `${T2.name} stands on your side now, and your bread helped. The trains there stop.` : `${!T2.alive ? `${T2.name} has fallen.` : T2.atWar.length ? `${T2.name} is at war now.` : `${T2.name} is no longer open to being won over.`} Your bread trains there stop.`, T2.capital);
+        }
         end(g2, run);
         continue;
       }
@@ -134779,6 +134781,7 @@
   var see = (reg) => ({ label: "SHOW ON THE MAP", act: `goto:region:${reg}`, ok: true, tip: "Looks at the place on the map." });
 
   // Rules/storm-bread-pages.ts
+  var SURE = 0.95;
   function together(s, corps, picked) {
     const mine6 = corps.filter((c) => (c.nat === s.human || c.joint === s.human) && c.kind !== "fort");
     const by2 = /* @__PURE__ */ new Map();
@@ -134799,7 +134802,9 @@
     if (why) return { label: "WAIT FOR A STORM", ok: false, act: act2, text: why };
     const one2 = outlookUnderStorm(s, army2, target, 1), full2 = outlookUnderStorm(s, army2, target, STORM.ready.length - 1);
     const alone = army2.length < corps.length;
-    const odds2 = !one2 || !full2 ? "" : full2.guess < STORM.hold ? ` But${alone ? " alone" : ""} this army would most likely fail even under it (${says(full2)}), and your staff would hold it back. Bring more troops up beside it first.` : ` Under it nothing flies, for either side. Hidden for a month${alone ? ", and alone," : ""} this army would have ${says(one2)} to win; hidden for ${STORM.ready.length - 1} months, ${says(full2)}.${now2 ? ` Today's attack has ${now2}.` : ""}`;
+    const today = full2 && attackOutlook(s, army2, target);
+    const advice = !full2 || !today ? "" : today.guess >= SURE ? " This attack needs no storm." : full2.guess <= today.guess ? " Here the storm costs you more than it gives: it grounds your own planes too." : "";
+    const odds2 = !one2 || !full2 ? "" : full2.guess < STORM.hold ? ` But${alone ? " alone" : ""} this army would most likely fail even under it (${says(full2)}), and your staff would hold it back. Bring more troops up beside it first.` : ` Under it nothing flies, for either side. Hidden for a month${alone ? ", and alone," : ""} this army would have ${says(one2)} to win; hidden for ${STORM.ready.length - 1} months, ${says(full2)}.${now2 ? ` Today's attack has ${now2}.` : ""}${advice}`;
     return { label: "WAIT FOR A STORM", ok: true, act: act2, text: `Your army at ${where} hides and waits. ${stormWords(s, nat, to)}${odds2}` };
   }
   function stormSection(s, up) {
@@ -134869,7 +134874,7 @@
     const lines2 = [
       `Without the food it buys abroad it goes ${Math.round(x.hunger * 100)}% short. ${feeling(s, x.nat)}`,
       x.run ? x.run.why === "short" ? "Your trains stood still last month: your own armies needed the supplies." : x.run.why === "way" ? "Your trains stood still last month: no way was open." : `You feed it for ${bill(s, x.cost)} a month${runs > 0 ? `, ${runs === 1 ? "since last month" : `for ${runs} months now`}` : ""}.${sunk}` : x.why && x.way === "none" ? "" : `Bread costs ${bill(s, x.cost)} a month, by ${x.way === "sea" ? "sea" : "rail"}, and wins its people over by about ${tenth4(x.pull)} points a month.${sunk}`,
-      others.length ? `${listed11(others)} ${others.length > 1 ? "feed" : "feeds"} it too.` : ""
+      others.length ? `${cap17(listed11(others))} ${others.length > 1 ? "feed" : "feeds"} it too.` : ""
     ];
     return {
       nat: x.nat,
@@ -134889,7 +134894,7 @@
       nat: r.owner,
       title: `${placeName(r.name).toUpperCase()}  ·  ${x.word}`,
       meter: x.anger / 100,
-      lines: [run ? run.why === "short" ? "Your trains stood still last month: your own armies needed the supplies." : run.why === "way" ? "Your trains stood still last month: no way was open." : `You feed it for ${bill(s, landCost(s, r))} a month. The anger dies down faster, and fewer join the partisans.` : `Bread costs ${bill(s, landCost(s, r))} a month.${squeezed(s, r) ? " You are taking more from it now: bread ends that." : ""}`],
+      lines: [run ? run.why === "short" ? "Your trains stood still last month: your own armies needed the supplies." : run.why === "way" ? "Your trains stood still last month: no way was open." : `You feed it for ${bill(s, landCost(s, r))} a month. ${x.anger > 0 ? "The anger dies down faster, and fewer" : "Fewer of its people"} join the partisans.` : `Bread costs ${bill(s, landCost(s, r))} a month.${squeezed(s, r) ? " You are taking more from it now: bread ends that." : x.anger <= 0 ? " Its people are quiet: it would only thin out the partisans on its roads." : ""}`],
       tones: [run?.why ? "amber" : run ? "green" : ""],
       buttons: [run ? { label: "STOP THE TRAINS", act: `bread:stop:land:${r.id}`, ok: up, tip: up ? "The anger dies down slowly by itself, as it did." : NOT_UP } : { label: "SEND BREAD", act: `bread:land:${r.id}`, ok: up && !why, tip: !up ? NOT_UP : why ?? "Every month until its people are quiet, or until you stop it." }, see(r.id)]
     };
@@ -134898,7 +134903,8 @@
   function breadPage(s, up) {
     const nat = s.human;
     if (!nat || !breadRoom(s)) return null;
-    const side5 = mine5(s), folk = side5 ? hungryNeutrals(s, nat) : [], runs = runsOf2(s, nat);
+    const side5 = mine5(s), runs = runsOf2(s, nat);
+    const folk = (side5 ? hungryNeutrals(s, nat) : []).sort((a, b) => (a.run ? 0 : a.why ? 2 : 1) - (b.run ? 0 : b.why ? 2 : 1));
     const land2 = occupiedLand(s, nat).filter((r) => landRun(s, r) || whyNotFeedLand(s, nat, r.id) === null).sort((a, b) => (landRun(s, b) ? 1 : 0) - (landRun(s, a) ? 1 : 0) || angerOf(s, b) - angerOf(s, a) || a.id - b.id);
     const sections = [];
     if (side5) {
