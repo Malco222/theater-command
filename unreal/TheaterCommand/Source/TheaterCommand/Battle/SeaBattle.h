@@ -425,6 +425,9 @@ private:
 	 * recipe), and each ship her nation's flag, moving in the wind (-TheaterSeaFlags=1: Battle/SeaFlags.h, drawn by the
 	 * stage); both off by default, as the scene took them at its opening. */
 	bool bThinTracers = false, bShipFlags = false;
+	/** The burning oil and the burning ships as moving pictures of a simulated oil fire (-TheaterSeaFire=1: the effects kit's
+	 * SetFilm). Off: the orange cones and the soft smoke, as before. */
+	bool bFilmedFires = false;
 	SeaMarksPool::Shape FoamShape, MarksShape;
 	/** (the ship detail plan, round 1) -TheaterSeaShipShade=1: occlusion, contact shadows and shadow quality 3 at sea, the
 	 * console's own values kept (KeptShipShade) and given back however the scene ends (EndPlay), and the sun's own contact

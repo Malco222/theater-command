@@ -1825,6 +1825,9 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	// before a ship is laid; each its own and both off by default)
 	bThinTracers = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaTracers=");
 	bShipFlags = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaFlags=");
+	// (and the fire: burning oil was a row of orange cones under a soft smooth smoke. -TheaterSeaFire=1: moving pictures of a
+	// simulated oil fire and its rolling smoke, which the effects kit shows where it has their sheet, M_SeaFire, below)
+	bFilmedFires = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaFire=");
 	// (the ship detail plan, round 1: the ships at sea, each off by default and each for review pictures until the art
 	// director's Mac check, so, as the reel's two, never taken in the month's scene inside a campaign.
 	// -TheaterSeaShipLight=: the file's shade on each point and the ships' top light, the art director's 0.10 asked as 1 or
@@ -1985,6 +1988,10 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		UseSeaDistance(Effects.Get());
 		const SeaShow::Vec Blow = S.Show.Wind();
 		Effects->SetWind(FVector(Blow.Y, Blow.X, 0.0));
+		if (bFilmedFires)
+		{
+			bFilmedFires = Effects->SetFilm(true); // (without its sheet: a line in the log, and the fires as before)
+		}
 	}
 
 	// The sun of the battle's day: its latitude and month, at an hour of the day from its seed (8 in the morning to 3 in
