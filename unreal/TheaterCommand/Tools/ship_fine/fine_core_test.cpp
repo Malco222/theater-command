@@ -129,6 +129,32 @@ namespace
 				Check(bUnit, Told + ": every facing is one long");
 				const double Long = Said["length"].Num();
 				Check(Long <= 0.0 || (Most[0] - Least[0] > Long * 0.95 && Most[0] - Least[0] < Long * 1.08), Told + ": as long as she is said to be");
+				// every triangle shows the engine its outer side: the rule is FMiniatureMesh::Face's, (B - C) x (A - C) along
+				// the facing (a handful of the modeller's own slivers, under 0.01 percent of her plating, lie against theirs)
+				std::vector<uint32_t> Drawn(Mesh.Index.size());
+				ShipFineCore::Turned(Mesh, Drawn.data());
+				double Plating = 0.0, Inside = 0.0;
+				for (size_t K = 0; K + 2 < Drawn.size(); K += 3)
+				{
+					const float* P[3];
+					double Out[3] = { 0.0, 0.0, 0.0 };
+					for (size_t Corner = 0; Corner < 3; ++Corner)
+					{
+						P[Corner] = &Mesh.At[static_cast<size_t>(Drawn[K + Corner]) * 3];
+						for (size_t Axis = 0; Axis < 3; ++Axis) Out[Axis] += Mesh.Facing[static_cast<size_t>(Drawn[K + Corner]) * 3 + Axis];
+					}
+					double U[3], V[3];
+					for (size_t Axis = 0; Axis < 3; ++Axis)
+					{
+						U[Axis] = static_cast<double>(P[1][Axis]) - P[2][Axis];
+						V[Axis] = static_cast<double>(P[0][Axis]) - P[2][Axis];
+					}
+					const double Way[3] = { U[1] * V[2] - U[2] * V[1], U[2] * V[0] - U[0] * V[2], U[0] * V[1] - U[1] * V[0] };
+					const double Area = std::sqrt(Way[0] * Way[0] + Way[1] * Way[1] + Way[2] * Way[2]) / 2.0;
+					Plating += Area;
+					if (Way[0] * Out[0] + Way[1] * Out[1] + Way[2] * Out[2] < 0.0) Inside += Area;
+				}
+				Check(Plating > 100.0 && Inside < Plating * 1e-4, Told + ": her plates drawn from outside (" + std::to_string(Inside) + " of " + std::to_string(Plating) + " square metres are not)");
 				// each turret's guns lie ahead of her house, where the game's own frame has it (her bow at -X)
 				for (size_t K = 0; K < Turrets.Count(); ++K)
 				{
@@ -242,6 +268,22 @@ namespace
 			Check(Paints.Metal[K] == (Metal.count(Names[K]) > 0) && Paints.Coat[K] == (Coat.count(Names[K]) > 0) && Paints.Planks[K] == (Names[K] == "planks"),
 				"paint " + Names[K] + ": steel, coat or planks as the older reader has it");
 		}
+	}
+
+	/** What draws her takes her corners from Turned alone: Index itself is only read to find each point's group. */
+	void Corners(const std::filesystem::path& Source)
+	{
+		std::string Text, Face;
+		Check(LandJson::ReadFile((Source / "Battle/ShipFineMesh.cpp").string(), Text) && LandJson::ReadFile((Source / "Campaign/CampaignMiniatures.cpp").string(), Face), "the drawing's text");
+		const auto Times = [&Text](const std::string& What)
+		{
+			int Met = 0;
+			for (size_t At = Text.find(What); At != std::string::npos; At = Text.find(What, At + What.size())) ++Met;
+			return Met;
+		};
+		Check(Times("ShipFineCore::Turned(Mesh, ") == 2, "her buffers and her halves both take their corners turned");
+		Check(Times("Mesh.Index[") == 1 && Times("GroupOf[static_cast<int32>(Mesh.Index[I])]") == 1 && Times("Mesh.Index.data()") == 0, "and nothing else hands them on as the file has them");
+		Check(Face.find("(Vertices[B] - Vertices[C]) ^ (Vertices[A] - Vertices[C])") != std::string::npos, "the older models' rule is the one this test holds her to");
 	}
 
 	void Names(const std::filesystem::path& Folder)
@@ -467,6 +509,7 @@ int main(int Many, char** Given)
 	}
 	Files(Given[2]);
 	PaintLists(Given[1]);
+	Corners(Given[1]);
 	Names(Given[2]);
 	Forms();
 	Turrets();
