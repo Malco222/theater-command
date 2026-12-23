@@ -4,6 +4,7 @@
 // out as before.
 import { afterEach, describe, expect, it } from 'vitest';
 import { allied, assess, atWar, createGame, declareWar, hostileUnits, probeLine, resolveBattle, whyNoProbe } from '../src/campaign/game';
+import { capturedOn, ordersSeen, ordersTaken, setCaptured } from '../src/campaign/captured';
 import { identify } from '../src/campaign/intel';
 import { blocked } from '../src/campaign/rivers';
 import {
@@ -14,7 +15,7 @@ import { locatedBy, reckonSeen, setStaffFog, staffEye, staffIdentified, staffKno
 import { characterOf, oddsAs, startOpen } from '../src/campaign/staff';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
-import type { Corps, FoeAgent, Game } from '../src/campaign/types';
+import type { BattleReport, Corps, FoeAgent, Game } from '../src/campaign/types';
 
 const keep = structuredClone(SILENCE);
 afterEach(() => { Object.assign(SILENCE, structuredClone(keep)); });
@@ -267,6 +268,75 @@ describe('the price', () => {
     expect(p).not.toBeNull();
     expect(hushed(g, p!, 'GER')).toBe(true);
     expect(silenceMul(g, p!)).toBe(SILENCE.mul);
+  });
+});
+
+describe('captured orders (captured.ts): paper gives a silent army away', () => {
+  /** A French general's orders fall into German hands at a place, this month. */
+  function lose(g: Game, at: number): void {
+    const gen = g.generals.find((x) => x.nat === 'FRA' && x.status === 'active')!;
+    ordersTaken(g, gen, army(g, at)[0], { region: at, turn: g.turn } as unknown as BattleReport, 'GER');
+  }
+  it('a staff that holds the orders knows the army where they name it, the month after too, and no longer', () => {
+    const g = opened(), at = front(g), n = army(g, at).length;
+    setCaptured(g, true);
+    delete g.intel.taken;
+    hush(g, at);
+    expect(seenAt(g, at)).toBe(1);
+    expect(quietList(g)[0].text).not.toMatch(/orders/);
+    lose(g, at);
+    expect(ordersSeen(g, 'GER')).toContain(at);
+    expect(army(g, at).every((c) => staffKnows(g, 'GER', c).level === 'exact')).toBe(true);
+    expect(seenAt(g, at)).toBe(n);
+    const until = g.intel.taken!.GER[0].until;
+    expect(until).toBe(g.turn + 1);
+    g.turn++;
+    expect(army(g, at).every((c) => staffKnows(g, 'GER', c).level === 'report')).toBe(true);
+    expect(seenAt(g, at)).toBe(n);
+    expect(quietList(g)[0].text).toMatch(/ Germany holds captured orders that name this army\. Until the end of \w+ \d+ silence hides it only if it marches well away from here\.$/);
+    expect(quietView(g, at)!.tip).toMatch(/Germany holds captured orders/);
+    // Their friends hold no copy of them.
+    const c = army(g, at)[0], other = Object.keys(g.nations).find((x) => x !== 'GER' && g.nations[x].alive && !allied(g, x, 'FRA'))!;
+    expect(hushed(g, c, 'GER')).toBe(false);
+    expect(hushed(g, c, other)).toBe(true);
+    g.turn = until + 1;
+    expect(army(g, at).every((x) => hushed(g, x, 'GER'))).toBe(true);
+    expect(seenAt(g, at)).toBe(1);
+    expect(quietList(g)[0].text).not.toMatch(/orders/);
+  });
+  it('a corps that marches out of the provinces they name is lost from sight again', () => {
+    const g = opened(), at = front(g), c = army(g, at)[0];
+    setCaptured(g, true);
+    delete g.intel.taken;
+    hush(g, at);
+    lose(g, at);
+    g.turn++;
+    const named = ordersSeen(g, 'GER'), to = g.regions.find((r) => r.ctrl === 'FRA' && !named.includes(r.id))!.id;
+    g.regions[at].units.splice(g.regions[at].units.indexOf(c), 1); c.reg = to; g.regions[to].units.push(c);
+    expect(hushed(g, c, 'GER')).toBe(true);
+    expect(hushed(g, army(g, at)[0], 'GER')).toBe(false);
+  });
+  it('its attack surprises nobody, and the card says why; the button warns before the order', () => {
+    const g = opened(), at = front(g), cs = army(g, at), to = target(g, at, cs), force = cs.filter((x) => !blocked(g, x, g.regions[to]));
+    setCaptured(g, true);
+    delete g.intel.taken;
+    const h = structuredClone(g);
+    lose(h, at);
+    expect(whyNotHush(h, at)).toBeNull();
+    expect(quietView(h, at)!.tip).toMatch(/captured orders or a battle still gives it away\. Germany holds captured orders that name this army/);
+    hush(g, at);
+    lose(g, at);
+    g.turn++;
+    const loud = structuredClone(g); setSilenceRule(loud, false);
+    const plain = assess(loud, force.map((c) => loud.corps.find((x) => x.id === c.id)!), loud.regions[to]).odds;
+    const a = assess(g, force, g.regions[to]);
+    expect(a.odds / plain).toBeCloseTo(SILENCE.mul, 6);
+    expect(a.lines.find((l) => l.label === 'No surprise')?.value).toBe('The enemy holds captured orders of yours that name this army');
+    // With the rule off the orders are nobody's, and the surprise is whole.
+    setCaptured(g, false);
+    expect(capturedOn(g)).toBe(false);
+    expect(assess(g, force, g.regions[to]).lines.some((l) => l.label === 'Surprise')).toBe(true);
+    expect(quietView(g, at)!.tip).not.toMatch(/captured orders/);
   });
 });
 
