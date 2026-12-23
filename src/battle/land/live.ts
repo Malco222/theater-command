@@ -28,6 +28,7 @@ import { calFor } from './shells';
 import { farther } from './nearer';
 import type { LandUnit } from './units';
 import type { Drill, Mark, MenBlock, MenOut, Round, Solid } from './drill';
+import type { Deck } from './ford';
 import { PIECES, openSteppe, ticketOf, type SetPiece, type Steppe } from './pieces';
 import { withSnipers } from './snipers';
 import { AFV_PER_DIV } from './wrecks';
@@ -1126,6 +1127,15 @@ export class LiveBattle {
    */
   solids(list: Solid[]): number {
     return this.drill.solidsOn(list);
+  }
+
+  /**
+   * The 3D field's bridges as it drew them over its river (Brian, 23 December 2026: "they should only go over bridges"),
+   * for the drawn vehicles only: the drill takes them over their decks and keeps them off the water. The fight never reads
+   * them. How many can be crossed.
+   */
+  decks(list: Deck[]): number {
+    return this.drill.decksOn(list);
   }
 
   /**
