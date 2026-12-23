@@ -5681,14 +5681,18 @@ function warPlan(on: string, target = -1) {
   // Friends that share a tie are named together, with the tie said once.
   // (Rules 84.2.6.) A dominion's mother country stands first, by name, with the year of the tie: "Britain (the mother
   // country: Canada has been a dominion since 1867)". Display only: the tie moves no opinion.
+  // (23 December 2026, from a war as Japan that turned on Manchukuo: his own country is no name in a list of the friends
+  // that may be angry with him. The tie is told to him as his.)
   const mother = motherOf(s, on);
+  const his = f.friends.find((x) => x.nat === s.human)?.why;
   const ties = new Map<string, string[]>();
-  for (const x of f.friends) if (x.nat !== mother) ties.set(x.why, [...(ties.get(x.why) ?? []), theName(s, x.nat)]);
+  for (const x of f.friends) if (x.nat !== mother && x.nat !== s.human) ties.set(x.why, [...(ties.get(x.why) ?? []), theName(s, x.nat)]);
   const said = [
-    ...(mother ? [`${newsName(s.nations[mother])} (${motherLine(mother, on, n.name).replace(/^The /, 'the ').replace(/\.$/, '')})`] : []),
+    ...(mother && mother !== s.human ? [`${newsName(s.nations[mother])} (${motherLine(mother, on, n.name).replace(/^The /, 'the ').replace(/\.$/, '')})`] : []),
     ...[...ties].map(([why, who]) => `${listOf(who)} (${why})`),
   ];
-  const friendsLine = said.length ? `Its friends: ${said.join('; ')}.` : `${The} has no close friends among the nations.`;
+  const hisLine = his ? `You count among its friends yourself (${his}).` : '';
+  const friendsLine = [said.length ? `${hisLine ? 'Its other friends' : 'Its friends'}: ${said.join('; ')}.` : hisLine ? '' : `${The} has no close friends among the nations.`, hisLine].filter(Boolean).reverse().join(' ');
   return { ok: true, name: theName(s, on), lead, friends: friendsLine, lines };
 }
 
