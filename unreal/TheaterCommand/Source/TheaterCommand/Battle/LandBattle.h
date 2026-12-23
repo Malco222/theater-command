@@ -1160,6 +1160,9 @@ private:
 	/** The day's cumulus or deck, the air battle's own (AirSky), laid once over the field; DrawSky turns them to the eye. */
 	void LaySky();
 	void DrawSky();
+	/** (tc.Speed.SkyTrim) The clouds' mesh drawn only as far as it holds puffs, and not at all while none can be in the
+	 * picture; once a frame, when the eye stands as the picture will be taken. */
+	void TrimSky();
 	/** The battle's eye kept as the camera the picture is drawn through, and its grade said in the log once. */
 	void KeepTheLook();
 	void ShowTheTable();

@@ -254,6 +254,78 @@ namespace
 		return Out;
 	}
 
+	/** The lens asked whether any cloud could stand in its picture (Chip::AnySeen, by which the ground battle leaves its
+	 * clouds' mesh out of a frame), against the chip's own points: a view it says no to must have every puff drawn wholly
+	 * past one side of the picture, or behind the lens. */
+	struct Lens
+	{
+		int Views = 0, No = 0, Wrong = 0, None = 0;
+		void Add(const Lens& O)
+		{
+			Views += O.Views;
+			No += O.No;
+			Wrong += O.Wrong;
+			None += O.None;
+		}
+	};
+
+	Lens LookRound(const AirSky::Field& F, const Vec& Eye, const Vec& Laid, const Vec& Drift, const Vec& Sun, const AirSky::Rgb& Light)
+	{
+		// (laid at one eye, looked from another, as between two lays; three lenses: the general's wide view, a man's eye and
+		// a long lens; from nearly straight down to well up, twelve ways round)
+		Lens Out;
+		AirSky::Chip Ch;
+		Ch.Lay(F, Laid, Drift, Sun, Light);
+		const ChipReader Read(Ch);
+		const Vec Seen = Eye - Drift;
+		std::vector<std::vector<Vec>> Puffs;
+		for (int S = 0; S < Ch.Laid(); ++S)
+		{
+			if (!Read.Drawn(S, Seen)) continue;
+			std::vector<Vec> Points;
+			for (int P = 0; P < Ch.PerPuff(); ++P)
+			{
+				const AirSkyChipCpp::FSkyChipOut O = Read.At(S, P, Seen);
+				Points.push_back(Vec(O.At.x, O.At.y, O.At.z) - Seen);
+			}
+			Puffs.push_back(Points);
+		}
+		const double Lenses[3][2] = { { 0.461, 0.757 }, { 0.268, 0.44 }, { 0.07, 0.115 } };
+		for (const auto& One : Lenses)
+		{
+			for (int Tilt = -75; Tilt <= 45; Tilt += 5)
+			{
+				for (int Way = 0; Way < 12; ++Way)
+				{
+					const double T = Tilt * 0.0174532925, A = Way * 0.523598776 + 0.1;
+					const Vec Ahead(std::cos(T) * std::cos(A), std::cos(T) * std::sin(A), std::sin(T)), Across(-std::sin(A), std::cos(A), 0.0);
+					const Vec Up(-std::sin(T) * std::cos(A), -std::sin(T) * std::sin(A), std::cos(T));
+					++Out.Views;
+					const bool bSaid = Ch.AnySeen(Eye, Drift, Ahead, Across, Up, One[1], One[0]);
+					bool bAny = false;
+					for (size_t I = 0; I < Puffs.size() && !bAny; ++I)
+					{
+						bool bBehind = true, bLeft = true, bRight = true, bOver = true, bUnder = true;
+						for (const Vec& P : Puffs[I])
+						{
+							const double X = P.Dot(Ahead), Y = P.Dot(Across), Z = P.Dot(Up);
+							bBehind = bBehind && X <= 0.0;
+							bRight = bRight && Y > One[1] * X;
+							bLeft = bLeft && -Y > One[1] * X;
+							bOver = bOver && Z > One[0] * X;
+							bUnder = bUnder && -Z > One[0] * X;
+						}
+						bAny = !(bBehind || bLeft || bRight || bOver || bUnder);
+					}
+					Out.No += bSaid ? 0 : 1;
+					Out.Wrong += !bSaid && bAny ? 1 : 0;
+					Out.None += bAny ? 0 : 1;
+				}
+			}
+		}
+		return Out;
+	}
+
 	/** A painter of the shadows alone: it owns none of the clouds (its part takes none), so it lays only their shadows
 	 * on the sea and the land, every one the far room lays, as loose as the far room (its turn by AirSky::Rooms's
 	 * own measure). A puff's room of one, never used. */
@@ -372,6 +444,8 @@ int main(int Argc, char** Argv)
 	std::vector<Limit> Limits;
 	Match Whole;
 	Stale Within, Margin;
+	Lens Looks;
+	double WorstLensUs = 0.0;
 	double WorstLayMs = 0.0, WorstAskUs = 0.0, WorstShadeMs = 0.0, ShadowMost = 0.0;
 	int ShadowEyes = 0, ShadowDiffer = 0;
 	long ShadowsLaid = 0;
@@ -412,6 +486,14 @@ int main(int Argc, char** Argv)
 			const auto T0 = Clock::now();
 			for (int Rep = 0; Rep < 100000; ++Rep) bSink = bSink ^ Timed.Wants(E + Vec(0.0, 0.0, Rep * 1e-6), C.Drift);
 			WorstAskUs = std::max(WorstAskUs, Ms(T0) * 1000.0 / 100000.0);
+			// (the lens asked if any cloud could be in its picture, from where the table was laid and from the slack's edge; the
+			// ask at its dearest, a lens that looks down on the field and so goes through every puff)
+			Looks.Add(LookRound(C.F, E, E, C.Drift, C.Sun, C.Light));
+			Looks.Add(LookRound(C.F, E + Vec(0.6, -0.7, 0.2).Unit() * (0.95 * Ch.Slack()), E, C.Drift, C.Sun, C.Light));
+			const auto T1 = Clock::now();
+			for (int Rep = 0; Rep < 2000; ++Rep)
+				bSink = bSink ^ Timed.AnySeen(E + Vec(0.0, 0.0, Rep * 1e-6), C.Drift, Vec(0.6428, 0.0, -0.766), Vec(0.0, 1.0, 0.0), Vec(0.766, 0.0, 0.6428), 0.757, 0.461);
+			WorstLensUs = std::max(WorstLensUs, Ms(T1) * 1000.0 / 2000.0);
 			// (the shadows on the sea, painted alone by a painter that owns none of the clouds, as a scene does whose
 			// clouds the chip draws: the far room's own shadows, point for point, and what that costs)
 			AirSky::Rooms Today;
@@ -530,6 +612,30 @@ int main(int Argc, char** Argv)
 	                   "none (the chip's frames between two lays draw what a lay there would)" });
 	Limits.push_back({ "a table read at its margin holds every puff drawn there", Margin.Missing == 0,
 	                   std::to_string(Margin.Eyes) + " eyes " + Num(0.95 * AirSky::Chip::Margin, 0) + " m off: " + std::to_string(Margin.Missing) + " puffs missing", "none" });
+	Limits.push_back({ "a lens told no cloud is in its picture has none", Looks.No > 0 && Looks.Wrong == 0,
+	                   std::to_string(Looks.Views) + " views, " + std::to_string(Looks.None) + " with no cloud in them, " + std::to_string(Looks.No) + " told so, " + std::to_string(Looks.Wrong) + " wrongly",
+	                   "none wrongly" });
+	Limits.push_back({ "the lens's ask within budget", WorstLensUs < 60.0, Num(WorstLensUs, 1) + " us", "under 60 microseconds (every puff gone through)" });
+	{
+		// (the mesh in pieces: the same triangles in the same order, and every puff laid in a piece that is drawn)
+		AirSky::Chip Ch;
+		const std::vector<int> All = Ch.Triangles();
+		std::vector<int> Joined;
+		int Slots = 0;
+		for (int Piece = 0; Piece < Ch.Pieces(); ++Piece)
+		{
+			for (const int Index : Ch.PieceTriangles(Piece)) Joined.push_back(Index + Slots * Ch.PerPuff());
+			Slots += Ch.SlotsIn(Piece);
+		}
+		bool bHeld = Slots == Ch.Room() && Ch.PiecesLaid() == 0;
+		for (const Case& C : Cases)
+		{
+			Ch.Lay(C.F, C.Eyes.front(), C.Drift, C.Sun, C.Light);
+			bHeld = bHeld && Ch.PiecesLaid() <= Ch.Pieces() && Ch.PiecesLaid() * AirSky::Chip::PieceSlots >= Ch.Laid() && (Ch.PiecesLaid() - 1) * AirSky::Chip::PieceSlots < Ch.Laid();
+		}
+		Limits.push_back({ "the mesh in pieces is the mesh whole", bHeld && Joined == All, std::to_string(Ch.Pieces()) + " pieces, " + std::to_string(Joined.size() / 3) + " triangles of " + std::to_string(All.size() / 3),
+		                   "the same triangles in the same order, every puff laid in a piece drawn" });
+	}
 	Limits.push_back({ "the chip's table has room", MostDropped == 0, std::to_string(MostLaid) + " puffs at most of " + std::to_string(AirSky::Chip().Room()) + ", " + std::to_string(MostDropped) + " left out",
 	                   "none left out" });
 	Limits.push_back({ "the chip's table laid within budget", WorstLayMs < 2.5, Num(WorstLayMs, 2) + " ms", "under 2.5 ms (the least of three middles of 15; the painter's turn is under 5)" });
