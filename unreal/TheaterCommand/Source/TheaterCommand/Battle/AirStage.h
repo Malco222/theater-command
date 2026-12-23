@@ -20,6 +20,7 @@ class FShipFineStore;
 class UMeshComponent;
 class UShipFineComponent;
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class UTexture2D;
 class UProceduralMeshComponent;
 class UTheaterStillMesh;
@@ -120,9 +121,13 @@ public:
 	 * the battle modeller's finished model in three forms, by how long she stands in the picture, her turrets each on its own
 	 * so that they train (TrainGun). NearMost: how many at once in the nearest form (a battleship's 250,000 triangles). bAtOnce:
 	 * the nearest form read in the frame that wants it, not on a thread beside it (a picture run, whose stills must not catch
-	 * her before it is in hand). Off, or never called, as by the air scene, Pearl Harbor and Midway: the ships as ever.
+	 * her before it is in hand). bWorn: their steel worn by the sea (under -TheaterSeaShipGrit=1; Battle/ShipGritInk.inl in
+	 * M_ShipSteel: plates, rust, grime, salt, planks), each ship in her own way; without that material, as ever. Off, or never
+	 * called, as by the air scene, Pearl Harbor and Midway: the ships as ever.
 	 */
-	void SetFineShips(bool bOn, int32 NearMost = 2, bool bAtOnce = false);
+	void SetFineShips(bool bOn, int32 NearMost = 2, bool bAtOnce = false, bool bWorn = false);
+	/** Whether the finer ships laid now are drawn in the worn steel (asked for, and its material there). */
+	bool WornSteel() const { return WornInk != nullptr; }
 	/**
 	 * A flag on every ship (the sea battle's, after RaiseSea and SetSeaWind, under -TheaterSeaFlags=1; Battle/SeaFlags): each
 	 * surface ship flies her nation's, moving in the wind over her as Advance goes. Off, or never called, as by the air
@@ -424,6 +429,11 @@ private:
 	TArray<TObjectPtr<UShipFineComponent>> FineParts;
 	ShipFineCore::Limits FineLimits;
 	bool bFineAtOnce = false;
+	/** M_ShipSteel, where the finer ships' steel is worn (SetFineShips); none by default. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> WornInk = nullptr;
+	/** (SetFineShips.) The ink a finer ship is drawn with: her own of the worn steel, or the stage's one steel. */
+	UMaterialInterface* FineInk(int32 Id);
 	/** The flags (SetFlags): one mesh for all the ships that fly the same one, its cloth's points laid afresh each frame. */
 	UPROPERTY()
 	TMap<FString, TObjectPtr<UProceduralMeshComponent>> FlagMeshes;

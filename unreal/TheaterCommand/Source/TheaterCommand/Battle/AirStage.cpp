@@ -2332,7 +2332,8 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 		FString File;
 		FVector Stretch;
 		// (a finer ship from her middle form, painted as she was, and what drew her whole goes)
-		const bool bFine = Ship->FineHull && FineShips.IsValid() && FineShips->Model(Ship->FineName, ShipFineCore::Form::Mid, Model);
+		TArray<FVector2D> Marks; // (what her worn steel asks of each point: none unless it is on)
+		const bool bFine = Ship->FineHull && FineShips.IsValid() && FineShips->Model(Ship->FineName, ShipFineCore::Form::Mid, Model, Marks);
 		if (!bFine)
 		{
 			StageParts::HullModel(Ship->Given, false, UnitsPerMetre, Model, File, Stretch, ShipPaint);
@@ -2350,7 +2351,7 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 		}
 		if (Bow.Num() > 0 && Stern.Num() > 0 && Ship->Hull)
 		{
-			Ship->Hull->CreateMeshSection(0, Model.Vertices, Stern, Model.Normals, TArray<FVector2D>(), Model.Colors, TArray<FProcMeshTangent>(), false);
+			Ship->Hull->CreateMeshSection(0, Model.Vertices, Stern, Model.Normals, Marks, Model.Colors, TArray<FProcMeshTangent>(), false);
 			// (her halves are cut from her whole model, her guns in it as they lie stowed: those drawn on their own go)
 			for (FShip::FGun& Gun : Ship->Guns)
 			{
@@ -2381,8 +2382,8 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 			Fore->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Fore->SetCastShadow(true);
 			Fore->RegisterComponent();
-			Fore->CreateMeshSection(0, Model.Vertices, Bow, Model.Normals, TArray<FVector2D>(), Model.Colors, TArray<FProcMeshTangent>(), false);
-			Fore->SetMaterial(0, SteelInk);
+			Fore->CreateMeshSection(0, Model.Vertices, Bow, Model.Normals, Marks, Model.Colors, TArray<FProcMeshTangent>(), false);
+			Fore->SetMaterial(0, Ship->Hull->GetMaterial(0)); // (the ink she was drawn whole with)
 			Fore->SetVisibility(!Ship->bHidden);
 			Fore->SetRelativeLocationAndRotation(Ship->Base, FRotator(0.0, Ship->Yaw, 0.0));
 			Ship->Fore = Fore;
@@ -2689,7 +2690,7 @@ void AAirStage::ShowNearOrFar()
 // ---------------------------------------------------------------------------------------------------------------
 // The finer ships (22 December: Battle/ShipFineMesh, Battle/ShipFineCore).
 
-void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce)
+void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn)
 {
 	for (TObjectPtr<UShipFineComponent>& Part : FineParts)
 	{
@@ -2703,10 +2704,33 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce)
 	FineLimits = ShipFineCore::Limits();
 	FineLimits.NearMost = FMath::Clamp(NearMost, 0, 16);
 	bFineAtOnce = bAtOnce;
+	WornInk = nullptr;
+	if (bOn && bWorn)
+	{
+		WornInk = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_ShipSteel.M_ShipSteel"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!WornInk)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Stage: M_ShipSteel is missing (Tools/build_content.py makes it, TC_REBUILD=M_ShipSteel): the ships keep their plain steel."));
+		}
+	}
 	if (bOn)
 	{
-		FineShips = MakeShared<FShipFineStore>(UnitsPerMetre, ShipPaint, Frost);
+		FineShips = MakeShared<FShipFineStore>(UnitsPerMetre, ShipPaint, Frost, WornInk != nullptr);
 	}
+}
+
+UMaterialInterface* AAirStage::FineInk(int32 Id)
+{
+	if (!WornInk)
+	{
+		return SteelInk;
+	}
+	const ShipGritCore::Worn Worn = ShipGritCore::WornOf(Id);
+	UMaterialInstanceDynamic* Hers = UMaterialInstanceDynamic::Create(WornInk, this);
+	Hers->SetScalarParameterValue(TEXT("Her"), Worn.Her);
+	Hers->SetScalarParameterValue(TEXT("Strong"), Frost.On() ? 0.35f * Worn.Strong : Worn.Strong); // (ice lies over most of it)
+	Hers->SetScalarParameterValue(TEXT("UnitsPerMetre"), static_cast<float>(UnitsPerMetre));
+	return Hers;
 }
 
 bool AAirStage::LayFine(FShip& Ship)
@@ -2737,16 +2761,17 @@ bool AAirStage::LayFine(FShip& Ship)
 	Hull->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Hull->SetCastShadow(true);
 	Hull->RegisterComponent();
-	Hull->SetMaterial(0, SteelInk); // (for her halves, if she breaks in two: Sink)
+	UMaterialInterface* HerInk = FineInk(Ship.Given.Id);
+	Hull->SetMaterial(0, HerInk); // (for her halves, if she breaks in two: Sink)
 	ShipMeshes.Add(Hull);
-	auto Part = [this, &Mid](USceneComponent* Holder, const FVector& At, int32 First, int32 Last)
+	auto Part = [this, &Mid, HerInk](USceneComponent* Holder, const FVector& At, int32 First, int32 Last)
 	{
 		UShipFineComponent* Piece = NewObject<UShipFineComponent>(this);
 		Piece->SetupAttachment(Holder);
 		Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Piece->SetCastShadow(true);
 		Piece->SetRelativeLocation(At);
-		Piece->SetMaterial(0, SteelInk);
+		Piece->SetMaterial(0, HerInk);
 		Piece->Draw(Mid, First, Last);
 		Piece->RegisterComponent();
 		FineParts.Add(Piece);

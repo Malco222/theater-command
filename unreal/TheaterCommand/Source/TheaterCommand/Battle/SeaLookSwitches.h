@@ -106,6 +106,8 @@ namespace SeaLookSwitches
 		// for the Mac's frame check; and, above, the turrets of those ships trained on what they fire at, step 16)
 		{ "TheaterSeaFineShips=", "0", "own", "fine ships", true },
 		{ "TheaterSeaFineNear=", "2", "with FineShips", "fine ships", true },
+		// (and their steel worn by the sea, Battle/ShipGritInk.inl: plates, rust, grime, salt, a deck's planks)
+		{ "TheaterSeaShipGrit=", "0", "with FineShips", "ship grit", true },
 		// (what the owner saw in his sea battles on 23 December: the anti-aircraft tracers fat yellow blocks from a way off, now the
 		// thin red streaks of the air battles, battle-fx-sea-tracers.json; and no flag on any ship, Battle/SeaFlags.h)
 		{ "TheaterSeaTracers=", "0", "own", "tracers", true },
