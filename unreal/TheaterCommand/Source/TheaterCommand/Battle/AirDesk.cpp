@@ -165,6 +165,8 @@ namespace AirDesk
 	{
 		Tag.clear();
 		bFast = false;
+		FastNow = RunNow = 0.0;
+		bHomeNow = false;
 		SinceStrike = bStrike ? 0.0 : SinceStrike + std::max(0.0, Real);
 		if (Head.bOver) return 0.0;
 		if (bQuestion)
@@ -192,13 +194,20 @@ namespace AirDesk
 		const auto RunFast = [&](const char* Words) {
 			const double Share = std::min(1.0, std::max(0.0, (SinceStrike - StrikeHoldS) / std::max(StrikeEaseS, 0.01)));
 			bFast = Share > 0.5;
+			FastNow = Share; // (for the row "flyTimeCut", TimeCut: read only)
+			RunNow = Run;
 			Tag = Share <= 0.0 ? std::string("THE STRIKE \xC2\xB7 RUNNING \xC3\x97") + (Speed == 0.5 ? "\xC2\xBD" : std::to_string(static_cast<int>(Speed))) : std::string(Words);
 			return Run + (Real * 10.0 - Run) * Share;
 		};
 		if (Head.Contact < 0.0) return RunFast("\xC3\x97" "10 UNTIL THE FORMATIONS MEET");
 		if (SinceMet < 0.0) SinceMet = 0.0;
 		SinceMet += Real;
-		if (Head.bWinding) return RunFast("\xC3\x97" "10 UNTIL THE LAST ARE HOME");
+		if (Head.bWinding)
+		{
+			const double Fast = RunFast("\xC3\x97" "10 UNTIL THE LAST ARE HOME");
+			bHomeNow = true;
+			return Fast;
+		}
 		if (SinceMet < 3.0) Tag = "THE FORMATIONS MEET \xC2\xB7 RUNNING \xC3\x97" "1";
 		else if (Speed == 0.5) Tag = "RUNNING \xC3\x97\xC2\xBD";
 		else if (Speed != 1.0) Tag = "RUNNING \xC3\x97" + std::to_string(static_cast<int>(Speed));
@@ -1157,6 +1166,7 @@ namespace AirDesk
 		Shifts.clear();
 		Middles.clear();
 		Trios.clear();
+		Stands.clear();
 		RaidSide = 0.0;
 		// (the raid: the raider's biggest bomber formation in the air; its biggest of any kind if it has no bombers up)
 		int MostRaid = -1, MostAny = -1, Any = -1;
@@ -1374,7 +1384,8 @@ namespace AirDesk
 				Lead = (AirShow::SlotOf(G, 0) + AirShow::SlotOf(G, 1) + AirShow::SlotOf(G, 2)) * (1.0 / 3.0);
 				Span = AirShow::ShapeOf(G.Model, G.bFighter).Span;
 			}
-			double Near = Span / (2.0 * std::tan(Lens * 0.5 * Pi / 180.0) * Share);
+			const double Close = Span / (2.0 * std::tan(Lens * 0.5 * Pi / 180.0) * Share);
+			double Near = Close;
 			// (the raid's three wider than the picture holds at that size, a fighter sweep's loose flights some 400 m
 			// across against a bomber vic's 100: the eye stands back until each is within RaidAside of the look, so the
 			// raid is framed smaller rather than lost; the shakeout of the campaign's fight for the sky, 23 November.
@@ -1393,54 +1404,118 @@ namespace AirDesk
 					Near = std::max(Near, Aside * 1.15 / std::tan(RaidAside * Pi / 180.0) + Deep);
 				}
 			}
-			const double Pull = Near * (1.2 - 0.3 * S), Down = DownDegrees * Pi / 180.0;
-			Out.Eye = Lead - Ahead * (Pull * std::cos(Down)) + Up * (Pull * std::sin(Down)) + Right * (Side * Near * 0.3 * (1.0 - S));
-			Out.Look = Lead;
-			// (the raid's shot looks on along the raid, square across at its middle and RaidLookOn of the way ahead to it,
-			// the eye still Down degrees over its trailing three: they stand low in the picture and the rest recede ahead
-			// of them toward the horizon)
-			const auto Middle = Middles.find(G.Id);
-			if (bTrail && Middle != Middles.end())
+			const double Down = DownDegrees * Pi / 180.0;
+			// (the eye and the look with the push-in S of the way run: Back, how many times Near the eye stands off, the
+			// push-in itself no longer for it; On, how far the raid's look goes on toward the raid's middle)
+			auto Pose = [&](double Into, double Back, double On, AirShow::Vec& Eye, AirShow::Vec& Look)
 			{
-				const AirShow::Vec& M = Middle->second;
-				const AirShow::Vec OnTo = AirShow::Vec(G.X, G.Y, G.Alt) + Ahead * M.X + Right * M.Y + Up * M.Z - Lead;
-				const AirShow::Vec Across = Right * Right.Dot(OnTo);
-				Out.Look = Lead + Across + (OnTo - Across) * RaidLookOn;
-				// (but never so far on that one of the three leaves the picture: the look is drawn back toward them
-				// until each stands no more than RaidLow degrees under the picture's middle and RaidAside to its side)
-				const auto Trio = Trios.find(G.Id);
-				if (Trio != Trios.end() && !Trio->second.empty())
+				const double Pull = Near * (1.2 - 0.3 * Into) + (Back > 1.0 ? Near * 0.9 * (Back - 1.0) : 0.0);
+				Eye = Lead - Ahead * (Pull * std::cos(Down)) + Up * (Pull * std::sin(Down)) + Right * (Side * Near * 0.3 * (1.0 - Into));
+				Look = Lead;
+				// (the raid's shot looks on along the raid, square across at its middle and RaidLookOn of the way ahead to it,
+				// the eye still Down degrees over its trailing three: they stand low in the picture and the rest recede ahead
+				// of them toward the horizon)
+				const auto Middle = Middles.find(G.Id);
+				if (bTrail && Middle != Middles.end())
 				{
-					const AirShow::Vec Full = Out.Look - Lead;
-					const double TanLow = std::tan(RaidLow * Pi / 180.0), TanAside = std::tan(RaidAside * Pi / 180.0);
-					auto Holds = [&](double K)
+					const AirShow::Vec& M = Middle->second;
+					const AirShow::Vec OnTo = AirShow::Vec(G.X, G.Y, G.Alt) + Ahead * M.X + Right * M.Y + Up * M.Z - Lead;
+					const AirShow::Vec Across = Right * Right.Dot(OnTo);
+					Look = Lead + Across + (OnTo - Across) * On;
+					// (but never so far on that one of the three leaves the picture: the look is drawn back toward them
+					// until each stands no more than RaidLow degrees under the picture's middle and RaidAside to its side)
+					const auto Trio = Trios.find(G.Id);
+					if (Trio != Trios.end() && !Trio->second.empty())
 					{
-						const AirShow::Vec Fw = (Lead + Full * K - Out.Eye).Unit(Ahead);
-						const AirShow::Vec Rt = AirShow::Vec(Fw.Y, -Fw.X, 0.0).Unit(Right);
-						const AirShow::Vec Hi = Rt.Cross(Fw);
-						for (const AirShow::Vec& Each : Trio->second)
+						const AirShow::Vec Full = Look - Lead;
+						const double TanLow = std::tan(RaidLow * Pi / 180.0), TanAside = std::tan(RaidAside * Pi / 180.0);
+						auto Holds = [&](double K)
 						{
-							const AirShow::Vec To = Lead + Ahead * Each.X + Right * Each.Y + Up * Each.Z - Out.Eye;
-							const double Deep = To.Dot(Fw);
-							if (Deep <= 1.0 || -To.Dot(Hi) > Deep * TanLow || std::fabs(To.Dot(Rt)) > Deep * TanAside)
+							const AirShow::Vec Fw = (Lead + Full * K - Eye).Unit(Ahead);
+							const AirShow::Vec Rt = AirShow::Vec(Fw.Y, -Fw.X, 0.0).Unit(Right);
+							const AirShow::Vec Hi = Rt.Cross(Fw);
+							for (const AirShow::Vec& Each : Trio->second)
 							{
-								return false;
+								const AirShow::Vec To = Lead + Ahead * Each.X + Right * Each.Y + Up * Each.Z - Eye;
+								const double Deep = To.Dot(Fw);
+								if (Deep <= 1.0 || -To.Dot(Hi) > Deep * TanLow || std::fabs(To.Dot(Rt)) > Deep * TanAside)
+								{
+									return false;
+								}
 							}
-						}
-						return true;
-					};
-					if (!Holds(1.0))
-					{
-						double Kept = 0.0, Lost = 1.0;
-						for (int Halving = 0; Halving < 16; ++Halving)
+							return true;
+						};
+						if (!Holds(1.0))
 						{
-							const double Half = 0.5 * (Kept + Lost);
-							(Holds(Half) ? Kept : Lost) = Half;
+							double Kept = 0.0, Lost = 1.0;
+							for (int Halving = 0; Halving < 16; ++Halving)
+							{
+								const double Half = 0.5 * (Kept + Lost);
+								(Holds(Half) ? Kept : Lost) = Half;
+							}
+							Look = Lead + Full * Kept;
 						}
-						Out.Look = Lead + Full * Kept;
 					}
 				}
+			};
+			double Back = 1.0, On = RaidLookOn;
+			if (bTrail)
+			{
+				// (a big raid ran out of the picture: framed by the size of its trailing three alone, 24 of a box of 60
+				// stood in it. As the shot begins the eye takes its stand, once: where it would stand as before if
+				// RaidKept of the raid is in the picture from there, a second in and as the push-in ends, and else no
+				// farther back than holds RaidHolds of it, the look going on up to the raid's middle where that takes less)
+				const auto Had = Stands.find(G.Id);
+				if (Had != Stands.end())
+				{
+					Back = Had->second.first;
+					On = Had->second.second;
+				}
+				else
+				{
+					auto HeldOf = [&](double ABack, double AnOn)
+					{
+						double Least = 1.0;
+						for (const double Into : { Ease(1.0 / RaidLong), 1.0 })
+						{
+							AirShow::Vec Eye, Look;
+							Pose(Into, ABack, AnOn, Eye, Look);
+							const AirShow::Vec Fw = (Look - Eye).Unit(Ahead);
+							const AirShow::Vec Rt = AirShow::Vec(Fw.Y, -Fw.X, 0.0).Unit(Right);
+							const AirShow::Vec Hi = Rt.Cross(Fw);
+							const double Aside = std::tan(Lens * 0.5 * Pi / 180.0), High = std::tan(RaidHigh * Pi / 180.0);
+							int Mine = 0, Held = 0;
+							for (const AirShow::PlaneOut& P : Planes)
+							{
+								if (P.Group != G.Id || !P.bShown || P.bFalling) continue;
+								const AirShow::Vec To = P.At - Eye;
+								const double Deep = To.Dot(Fw);
+								++Mine;
+								Held += Deep > 1.0 && std::fabs(To.Dot(Rt)) < Deep * Aside && std::fabs(To.Dot(Hi)) < Deep * High ? 1 : 0;
+							}
+							if (Mine > 0) Least = std::min(Least, static_cast<double>(Held) / Mine);
+						}
+						return Least;
+					};
+					double Best = HeldOf(1.0, RaidLookOn);
+					const bool bLost = Best < RaidKept;
+					const double Most = RaidBack * Close / Near;
+					for (double ABack = 1.0; bLost && Best < RaidHolds && ABack < Most + 1e-6; ABack += 0.05)
+					{
+						for (const double AnOn : { RaidLookOn, 0.75, 1.0 })
+						{
+							const double Now = HeldOf(ABack, AnOn);
+							if (Now <= Best) continue;
+							Best = Now;
+							Back = ABack;
+							On = AnOn;
+							if (Best >= RaidHolds) break;
+						}
+					}
+					Stands[G.Id] = { Back, On };
+				}
 			}
+			Pose(S, Back, On, Out.Eye, Out.Look);
 			Out.Index = Index;
 		};
 		if (T < RaidLong)
@@ -2102,6 +2177,32 @@ namespace AirDesk
 		const double Most = std::exp(std::log(20.0) * Real / TwentyfoldS);
 		Now = std::clamp(Want, Now / Most, Now * Most);
 		return Now * Real;
+	}
+
+	double TimeCut::Step(double Asked, double Player, double Share, bool bHome, double Real, double Scale)
+	{
+		if (!(Real > 0.0) || !std::isfinite(Asked)) return Asked;
+		// (the clock is in its fast run, or easing into it after a strike: a clock held, in the flyover or over asks none)
+		if (Share > 0.0 && Asked > 0.0)
+		{
+			if (!bRunning && Black <= 0.0) AirS = RealS = 0.0; // (a new cut)
+			bRunning = true;
+			RealS += Real;
+			double Run = Player; // (the picture goes dark at the player's own pace: nothing races while it can be seen)
+			if (Black < 1.0) Black = std::min(1.0, Black + Real / std::max(OutS, 0.01));
+			else
+			{
+				Run = Real * 10.0 * std::max(1.0, Under);
+				AirS += Run * std::max(Scale, 0.1);
+			}
+			const long Minutes = static_cast<long>(AirS / 60.0);
+			Words = bHome ? "THE FLIGHT HOME" : "THE FORMATIONS CLOSE";
+			if (Minutes >= 1) Words += " \xC2\xB7 " + std::to_string(Minutes) + (Minutes == 1 ? " MINUTE LATER" : " MINUTES LATER");
+			return Run;
+		}
+		bRunning = false;
+		if (Black > 0.0) Black = std::max(0.0, Black - Real / std::max(InS, 0.01));
+		return Asked;
 	}
 
 	RideKept KeepRide(const std::vector<AirShow::PlaneOut>& Planes, int Squadron, int Current, bool bLost, const std::vector<int>& Unclear)

@@ -183,7 +183,7 @@ int main(int Argc, char** Argv)
 	const size_t NearN = Base.Near.Count(), FarN = Base.Far.Count();
 
 	std::printf("M1 the B-17's sheen file reads, and is her file's\n");
-	Check(NearN == 143899 && FarN == 15534, "her counts (the game's B17SheenRead asks these)", std::to_string(NearN) + " / " + std::to_string(FarN));
+	Check(NearN == 148192 && FarN == 15534, "her counts (the game's B17SheenRead asks these: M9 holds its source to them)", std::to_string(NearN) + " / " + std::to_string(FarN));
 	AirSheen::Sheen Sh;
 	const bool bRead = AirSheen::Read(SheenText, NearN, FarN, Sh, Why);
 	Check(bRead, "the sheen file reads", Why);
@@ -413,8 +413,8 @@ int main(int Argc, char** Argv)
 		AirUnitColours::Model Bare;
 		std::string BareWhy;
 		const bool bModel = AirUnitColours::ReadModel(BareText, "MustangBare", Bare, BareWhy);
-		Check(bOwn && bModel && F.Near.Count() == 40535 && F.Far.Count() == 4756 && F.NearShade.size() == 40535 && F.FarShade.size() == 4756 && Bare.Near.Count() == 40535,
-			"read: near 40,535 and far 4,756 points, gloss, metal and shade each one a point", Why + BareWhy);
+		Check(bOwn && bModel && F.Near.Count() == 40649 && F.Far.Count() == 4756 && F.NearShade.size() == 40649 && F.FarShade.size() == 4756 && Bare.Near.Count() == 40649,
+			"read: near 40,649 and far 4,756 points, gloss, metal and shade each one a point", Why + BareWhy);
 		if (bOwn && bModel)
 		{
 			double ShadeSum = 0.0, Least = 1.0;
@@ -629,6 +629,10 @@ int main(int Argc, char** Argv)
 				std::string(Sig + 17) + ": unset first, then its row asked before any file is read or any line said");
 		}
 		Check(Body(Battle, "void AAirBattle::B17SheenRead()").find("if (State->B17FineOn != 1)") != std::string::npos, "the sheen only on the Finer B-17 (her file's finish)");
+		// (the sheen file is read against her file's own point counts, written out in the source: a file with a point more
+		// and the source left behind would leave her matt in the game with every check here passing)
+		Check(Body(Battle, "void AAirBattle::B17SheenRead()").find("constexpr size_t NearPoints = " + std::to_string(NearN) + ", FarPoints = " + std::to_string(FarN) + ";") != std::string::npos,
+			"B17SheenRead asks her file's own counts", std::to_string(NearN) + " / " + std::to_string(FarN));
 		Check(Count(Battle, "FLandLive::RuleNow(TEXT(\"flySkyFill\"))") == 1 && Count(Battle, "S.SkyFillOn = FLandLive::RuleNow(TEXT(\"flySkyFill\")) ? 1 : 0;") == 1, "the fill's row read once, in AirRowsRead");
 		// (the material: loaded only with a row on, its sentinels read before anything is set, never set)
 		const size_t Gate = Battle.find("if (PlaneInk && ((S.B17SheenOn == 1 && SheenNow) || (S.MustangMetalOn == 1 && BareNow) || S.SkyFillOn == 1))");
@@ -677,7 +681,7 @@ int main(int Argc, char** Argv)
 		Check(Count(Battle, "\tHideTheTable();\n\tLayDeckShade();\n") == 1 && Battle.find("\tSheenSunSet();", Battle.find("\tHideTheTable();\n\tLayDeckShade();\n")) - Battle.find("\tHideTheTable();\n\tLayDeckShade();\n") < 400,
 			"the glare guard's and the fill's sun set after HideTheTable, where the key light is aimed");
 		Check(Count(Battle, "CopiesFor(CopiesKey, Lit->bShadow, Still, bLight ? PlaneInk.Get() : InkFor(Lit->Shape, true))") == 1
-				&& Count(Battle, "StillOf(this, *From, bLight ? PlaneInk.Get() : InkFor(Shape, true),") == 1 && Count(Battle, "InkFor(Made->Shape, false)") == 3
+				&& Count(Battle, "StillOf(this, *From, bLight ? PlaneInk.Get() : InkFor(Shape, true),") == 1 && Count(Battle, "InkFor(Made->Shape, false)") == 5 // (the fourth the row flyGlass's lining, the fifth flyGunsTurn's guns)
 				&& Count(Battle, "InkFor(ShapeKey, false)") == 1 && Count(Battle, "if (SheenInk)\n\t{\n\t\tQuad(TEXT(\"AirWarmSheen\")") == 1,
 			"every section and copy of her shapes on InkFor; her inks warmed under the black");
 	}

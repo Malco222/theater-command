@@ -274,12 +274,13 @@ namespace
 		// (The finer bombers and attack aircraft, 15 December 2026, release 2, AIR-SCENE.md item 100: Brian, "use blender of
 		// whatever you need to help improving the graphics to make it look even more realistic". The modeller's newer
 		// He 111, Ju 87 Stuka, Il-2 Sturmovik and plain twin-engined bomber (Content/Models/He111Fine.json, StukaFine.json,
-		// SturmovikFine.json, BomberFine.json, brought in and mended by Tools/planes_fine.py) drawn in place of today's four,
+		// SturmovikFine.json, BomberFine.json; and since 22 December the Lancaster, LancasterFine.json, item 107, and the Dauntless, the Kate and the Val,
+		// DauntlessFine.json, KateFine.json, ValFine.json, item 117; brought in and mended by Tools/planes_fine.py) drawn in place of today's eight,
 		// as the finer B-17 is (row b17Fine): in the air battles, every nation's stand-in bomber among them, and in the land
 		// battle's air strikes (their far forms). Looks only: nothing the rules count reads it. Its key begins "fly" so that
 		// FLandLive::Start passes it over; the air battle reads it once as it starts (AAirBattle::PlanesFineRead), at most
 		// -TheaterAirPlanesFineNear=N (8) of their close-up shapes made a battle; never sent to the land rules.)
-		{ TEXT("flyPlanesFine"), TEXT("Finer bombers and attack aircraft"), TEXT("The He 111, the Stuka, the Sturmovik and the plain twin-engined bomber that stands in for a country's own are drawn from the modeller's newer, finer models: their panel lines, rivets, cockpits and engines close to, in their own paint, in the air battles and in the land battle's air strikes. Off: today's simpler four."), TEXT("TheaterAirNoPlanesFine"), false, TEXT("TheaterAirPlanesFine") },
+		{ TEXT("flyPlanesFine"), TEXT("Finer bombers and attack aircraft"), TEXT("The He 111, the Stuka, the Sturmovik, the Lancaster, the Dauntless, the Kate, the Val and the plain twin-engined bomber that stands in for a country's own are drawn from the modeller's newer, finer models: their panel lines, rivets, cockpits and engines close to, in their own paint, in the air battles and in the land battle's air strikes. Off: today's simpler eight."), TEXT("TheaterAirNoPlanesFine"), false, TEXT("TheaterAirPlanesFine") },
 		// (The aircraft's own finish and the sky's light on them, 15 December 2026, release 2 pass 3: AIR-SCENE.md items 101
 		// and 102, Battle/AirSheen.h. Looks only: nothing the rules count reads them. Their keys begin "fly" only so that
 		// FLandLive::Start passes them over; the air battle reads each once a battle; none is ever sent to the land rules.)
@@ -297,7 +298,7 @@ namespace
 		// own dice and never decides a loss. Read once as a battle opens (AAirBattle's ShipFlakRead) into
 		// AirShow::Show::SetShipFlak and the kits' battle-fx-air-shipflak.json; its key begins "fly" so it is never sent to the
 		// land rules. Off here; Release2Ship.cpp ships it on; -TheaterAirShipFlak on for a run, -TheaterAirNoShipFlak off.)
-		{ TEXT("flyShipFlak"), TEXT("Ships throw up a wall of anti-aircraft fire"), TEXT("In the battle in the air, while dive bombers and torpedo planes are on their runs at the ships, every ship's guns fire as her guns really could: black bursts fill the sky along the attackers' path and hang there, streams of tracer from several ships meet on each attacker, shells throw up a wall of water ahead of the low torpedo planes, and spent rounds pock the sea about the ships. The ships with the most attackers on them and the nearest show the most. Far ships' gun tracers are small red sparks. Most rounds miss; who falls is still the battle's. Off: a few bursts a second, and big pale far tracers."), TEXT("TheaterAirNoShipFlak"), false, TEXT("TheaterAirShipFlak") },
+		{ TEXT("flyShipFlak"), TEXT("Ships throw up a wall of anti-aircraft fire"), TEXT("In the battle in the air, while dive bombers and torpedo planes are on their runs at the ships, every ship's guns fire as her guns really could: black bursts fill the sky along the attackers' path and hang there, streams of tracer from several ships meet on each attacker, shells throw up a wall of water ahead of the low torpedo planes, and spent rounds pock the sea about the ships. The ships with the most attackers on them and the nearest show the most. Far ships' gun tracers are small burning sparks, and their guns flash as they fire. Most rounds miss; who falls is still the battle's. Off: a few bursts a second, and big pale far tracers."), TEXT("TheaterAirNoShipFlak"), false, TEXT("TheaterAirShipFlak") },
 		// (Crew radio chatter, 15 December 2026, release 2, branch radio/director: the crews' intercom and radio, recorded
 		// by Tools/crew_radio for eight nations' crews (Content/Data/Radio/crew-radio.json, Sounds/Radio). Sound only: nothing
 		// the rules count, nor anything drawn, reads it. Its key begins "fly" only so that FLandLive::Start passes it over;
@@ -313,6 +314,29 @@ namespace
 		// (AAirBattle's AirRowsRead); its key begins "fly" so it is never sent to the land rules. Off here; Release2Ship.cpp
 		// ships it on; -TheaterAirBombLook on for a run, -TheaterAirNoBombLook off.)
 		{ TEXT("flyBombLook"), TEXT("Bombs as the real ones were"), TEXT("In the battle in the air, every bomb and torpedo is the real one its aircraft carried, to its true size and in its own paint: the American olive drab bomb with its box fins and yellow bands, the British dark green one with its drum tail, the German, Japanese, Soviet and Italian ones, and each navy's torpedo. Each leaves level as the aircraft flies, rocks a little as the air takes its fins, steadies, and noses over as it falls. Off: every bomb a plain grey bar."), TEXT("TheaterAirNoBombLook"), false, TEXT("TheaterAirBombLook") },
+		// (Release 2 pass 4, 22 December 2026, AIR-SCENE.md item 112: Brian's Mac of 16 December, the finer B-17's nose a solid
+		// blue cone with her whole crew modelled behind it. Looks only: Battle/AirGlass.h, read once as a battle opens
+		// (AAirBattle's AirRowsRead); its key begins "fly" so it is never sent to the land rules. Off here and in
+		// Release2Ship.cpp until its Mac pictures are seen; -TheaterAirGlass on for a run, -TheaterAirNoGlass off.)
+		{ TEXT("flyGlass"), TEXT("See-through glass: the crews in their aircraft"), TEXT("In the battle in the air, the glass of an aircraft near you is clear: you see the bombardier in the nose, the pilots at their windows, the gunners in their turrets and a fighter pilot's head in his canopy, with the sky and the sun caught in the panes. Off: glass painted solid blue."), TEXT("TheaterAirNoGlass"), false, TEXT("TheaterAirGlass") },
+		// (Fighters press their attacks, release 2, pass 4 of 22 December 2026: Brian, 11 December, "the fighters fly around
+		// aimlessly". The battle turns a raid for home on the spot as it bombs, and the fighters in a fight flew about its
+		// empty place, up to 13 km from the bombers drawn (AirShow::Show::SetPressOn). Looks only: who is lost and when stay
+		// the battle's. Off here; Release2Ship.cpp ships it on; -TheaterAirPressOn turns it on for a run, -TheaterAirNoPressOn
+		// off. The air battle reads it once as a battle opens; its key begins "fly" so it is never sent to the land rules.)
+		{ TEXT("flyPressOn"), TEXT("Fighters press their attacks"), TEXT("In the battle in the air, fighters stay in their fight. As the bombers turn for home after their bombs, the fighters attacking them and those guarding them turn with them: pass, break, back to a perch and in again. Who is lost is still the battle's. Off: many fly about a place kilometres from the bombers until the fight is over."), TEXT("TheaterAirNoPressOn"), false, TEXT("TheaterAirPressOn") },
+		// (Guns and turrets follow their fire, release 2, pass 4 of 22 December 2026, AIR-SCENE.md item 115: the turrets and hand
+		// guns drawn never moved, so a top turret fired aft with its barrels ahead. Looks only. Off here and in Release2Ship.cpp
+		// until its Mac pictures; -TheaterAirGunsTurn turns it on for a run, -TheaterAirNoGunsTurn off; it needs flyGunTrue. The
+		// air battle reads it once as a battle opens; its key begins "fly" so it is never sent to the land rules.)
+		{ TEXT("flyGunsTurn"), TEXT("Guns and turrets follow their fire"), TEXT("In the battle in the air, a bomber's turrets and hand guns near you turn to the fighter each gunner is firing at, no faster than a man or a turret can, and go back to rest after. Needs \"Gunners' fire true to their guns\". Off: they stay as modelled, whichever way their fire goes."), TEXT("TheaterAirNoGunsTurn"), false, TEXT("TheaterAirGunsTurn") },
+		// (The new B-17, release 2, 22 December 2026, AIR-SCENE.md item 120: Brian, "can you redo the b-17 bombers to see what it
+		// would look like in opus 5.6 now? the graphics look a lot better", and "keep going". Looks only: the B-17 built and painted
+		// anew (tools/b17-next, Content/Models/Hull), close to on meshes of her own that wear painted sheets (Battle/AirHull,
+		// M_AirHull). Off here and in Release2Ship.cpp until Brian's Mac has timed it and he has seen it there;
+		// -TheaterAirB17New turns it on for a run, -TheaterAirNoB17New off; it needs b17Fine, whose place she takes. The air
+		// battle reads it once as a battle opens (AAirBattle::B17NewRead); its key begins "fly" so it is never sent to the land rules.)
+		{ TEXT("flyB17New"), TEXT("New B-17: painted skin and clear glass"), TEXT("In the battle in the air, the B-17s are the ones built anew in December: every panel, rivet, stain and chip painted on her olive drab skin, clear glass, and her crew at their guns behind it. Needs \"Finer B-17\". Off: the finer B-17 of November."), TEXT("TheaterAirNoB17New"), false, TEXT("TheaterAirB17New") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the
@@ -495,6 +519,12 @@ namespace
 		// the player's pace in one frame, a twentyfold step, and jumped back the same way as the fight wound down; on, its
 		// pace eases between its speeds over about a second, AirDesk::PaceEase.)
 		{ TEXT("flyPaceEase"), TEXT("The clock eases between its speeds"), TEXT("In the battle in the air, when the clock slows from its fast run as the formations meet, or speeds up again as the fight winds down, it changes over about a second instead of at once, so the aircraft never leap or stall across the picture. Off: the clock steps between its speeds."), TEXT("TheaterAirNoPaceEase"), false, TEXT("TheaterAirPaceEase") },
+		// (Brian, 22 December 2026 17:08Z, watching a raid on his Mac: "the bombers are still flying to fast past the clouds.
+		// i thought we fixed this". The slower pace, airRealPace, halved his x1 and left the clock's own x10 in view: forty
+		// times his pace until the formations meet and on the way home. AirDesk::TimeCut, AIR-SCENE.md item 116; read with
+		// the pace in AAirBattle::RealPaceRead; -TheaterAirTimeCut turns it on for a run, a run nobody watches too,
+		// -TheaterAirNoTimeCut off.)
+		{ TEXT("flyTimeCut"), TEXT("Long flights are cut, not fast-forwarded"), TEXT("In the battle in the air, the minutes before the formations meet and the flight home are no longer shown racing by at ten times speed. The picture goes to black with the raid's name and the minutes that pass, as a film cuts, and comes back as the formations meet. Off: the clock runs x10 in full view."), TEXT("TheaterAirNoTimeCut"), false, TEXT("TheaterAirTimeCut") },
 		// (Item 14: a fighter whose target went down in the middle of its firing pass stood still in the air for one frame
 		// before breaking away, the jump Brian saw; on, it flies that frame on as it was flying, AirShow::Show::SetNoStall.)
 		{ TEXT("flyNoStall"), TEXT("No fighter stops in the air"), TEXT("In the battle in the air, a fighter whose target goes down in the middle of its firing pass flies straight on into its break instead of standing still for a moment. Off: it pauses for one frame before it breaks."), TEXT("TheaterAirNoStallMend"), false, TEXT("TheaterAirStallMend") },
@@ -524,6 +554,13 @@ namespace
 		// Item 22, aces and veteran crews: a group's best pilots from its record, named, painted on its lead aircraft and
 		// told when they score or fall; veteran bomber crews shoot better and hold their box. Each side's whole is the card's.
 		{ TEXT("flyAces"), TEXT("Aces and veteran crews"), TEXT("In the battle in the air, a fighter group with a record has its aces: named on its tag and its lead aircraft, scoring at many times a common pilot's rate, and named in the dispatches when they score or fall. A bomber box's veteran crews shoot better and hold a tighter box. Off: every pilot and crew alike."), TEXT("TheaterAirNoAces"), false, TEXT("TheaterAirAces") },
+		// (Gunners' fire true to their guns, release 2, pass 4 of 22 December 2026: Brian, 11 December, "the fire from the
+		// machine guns didn't look that real". Every bomber's gun windows were laid by one rule, metres from the guns on most
+		// (the B-17's ball turret 4 m), and a burst meant to miss could swing a gun ten times as fast as a man lays it. Looks
+		// only: who is lost, when and where stay the battle's (AirShow::Show::SetGunTrue). Off here; Release2Ship.cpp ships it
+		// on; -TheaterAirGunTrue turns it on for a run, -TheaterAirNoGunTrue off. The air battle reads it once as a battle
+		// opens; its key begins "fly" so it is never sent to the land rules.)
+		{ TEXT("flyGunTrue"), TEXT("Gunners' fire true to their guns"), TEXT("In the battle in the air, every bomber's tracers leave the very guns you see on her: the ball turret under a B-17, the turret on a Lancaster's back, the rear gun of a dive bomber. No gunner swings his gun faster than a man or a turret can. Who is hit is still the battle's. Off: the fire leaves places laid by one rule for every bomber, some of them metres from the gun."), TEXT("TheaterAirNoGunTrue"), false, TEXT("TheaterAirGunTrue") },
 		// (Japan's own tank and gun, release 2: the Japan and Pacific thread's finding of 25 November, that Japan fought
 		// in a borrowed light tank and a German howitzer. Looks only, a campaign battle's only, off until the art
 		// director and a Mac reading pass them; -TheaterLandRuleJapan turns it on for a run.)

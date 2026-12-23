@@ -393,6 +393,35 @@ namespace TheaterFx
 		ShipFarBelowMps = SafeNum(Num("air_guns.tracers.ship_far_below_mps", 30.0), 0.0, 1000.0, 30.0);
 		ShipFarPxNow = 0.0;
 		ShipFarHueNow = nullptr;
+		{
+			// (the far ship tracer as a burning spark, her mounts' flashes and gun smoke: see ShipSparkLook)
+			ShipSparkLook L;
+			const std::string P = "air_guns.tracers.ship_spark.", Q = "air_guns.tracers.ship_flash.", H = "air_guns.tracers.ship_haze.";
+			L.bOn = SafeNum(Num(P + "on", 0.0), 0.0, 1.0, 0.0) >= 0.5;
+			L.CorePx = SafeNum(Num(P + "core_px", 3.0), 0.5, 32.0, 3.0);
+			L.CoreOver = SafeNum(Num(P + "core_over", 4.0), 1.0, 4.0, 4.0);
+			L.Long = SafeNum(Num(P + "long", 2.0), 1.0, 50.0, 2.0);
+			L.FringePx = SafeNum(Num(P + "fringe_px", 0.0), 0.0, 64.0, 0.0);
+			L.FringeOver = SafeNum(Num(P + "fringe_over", 1.0), 1.0, 4.0, 1.0);
+			L.FringeAlpha = SafeNum(Num(P + "fringe_alpha", 0.5), 0.0, 1.0, 0.5);
+			L.FringeWithinM = SafeNum(Num(P + "fringe_within_m", 0.0), 0.0, 1.0e6, 0.0);
+			L.bSeaEnds = SafeNum(Num(P + "sea_ends", 0.0), 0.0, 1.0, 0.0) >= 0.5;
+			L.FlashMost = static_cast<int>(SafeNum(Num(Q + "most", 0.0), 0.0, 1000.0, 0.0));
+			L.FlashPx = SafeNum(Num(Q + "px", 4.0), 0.0, 64.0, 4.0);
+			L.FlashOver = SafeNum(Num(Q + "over", 1.0), 1.0, 4.0, 1.0);
+			L.FlashS = SafeNum(Num(Q + "life_s", 0.05), 0.01, 1.0, 0.05);
+			L.FlashCol = Picture(Q + "colour", Rgb::FromPicture(255, 214, 120));
+			L.HazeMost = static_cast<int>(SafeNum(Num(H + "most", 0.0), 0.0, 1000.0, 0.0));
+			L.HazeEveryS = SafeNum(Num(H + "every_s", 1.5), 0.05, 60.0, 1.5);
+			L.HazeApartM = SafeNum(Num(H + "apart_m", 25.0), 0.0, 1000.0, 25.0);
+			L.HazeS = SafeNum(Num(H + "life_s", 6.0), 0.1, 60.0, 6.0);
+			L.HazeR0 = SafeNum(Num(H + "r0_m", 3.0), 0.1, 100.0, 3.0);
+			L.HazeR1 = SafeNum(Num(H + "r1_m", 12.0), 0.1, 200.0, 12.0);
+			L.HazeAlpha = SafeNum(Num(H + "alpha", 0.12), 0.0, 1.0, 0.12);
+			ShipSpark = L;
+			ShipFlashEnds.clear();
+			ShipHazes.clear();
+		}
 		TracerHues.clear();
 		AirTracerEnds.clear();
 		HoseMost = static_cast<int>(SafeNum(Num("air_guns.tracers.hose_most", 600.0), 0.0, 6000.0, 600.0)); // (fx-air r2: a ship gun's hose lines at once)
@@ -603,6 +632,8 @@ namespace TheaterFx
 		FarStillEnds.clear();
 		HoseEnds.clear();
 		FarSparkEnds.clear();
+		ShipFlashEnds.clear();
+		ShipHazes.clear();
 		GunRounds.clear();
 		Firings.clear();
 		Trails.clear();
@@ -5932,6 +5963,11 @@ namespace TheaterFx
 		// round slows, dimming over its last third and out in two or three frames; a cannon's half as wide again. It
 		// flies in the world, at the gun's speed and the aircraft's own, slowing and falling, so a moving bomber's
 		// streams bend back like water from a hose. 15:38Z (G2): each nation's own colours; the yellow retires.
+		if (bOneFan && ShipSparksNow())
+		{
+			ShipSparkTracer(Born, Start, Way, Vel, Row, TracerLifeNow(Row, Start, Vel)); // (a far ship's: a burning point, no dash)
+			return;
+		}
 		const double StreakS = Row.StreakS > 0.0 ? Row.StreakS : AirStreakS;
 		const double Half = SafeNum(0.5 * StreakS * Vel.Length(), 0.5, 60.0, TracerHalf);
 		const double Life = BurnLife(Row, Vel.Length()); // (fx-air r2: to its row's burn_out_m where it has one; else as before)
@@ -6017,6 +6053,163 @@ namespace TheaterFx
 		}
 	}
 
+	double Battle::TracerLifeNow(const AirRow& Row, const Vec& Start, const Vec& Vel) const
+	{
+		const double Burns = BurnLife(Row, Vel.Length());
+		if (!ShipSparksNow() || !ShipSpark.bSeaEnds)
+		{
+			return Burns;
+		}
+		// (a ship's round laid on a torpedo plane falls into the sea seconds before its tracer has burnt out, and its spark
+		// held a place and shone up through the water until then. Its flight, as Draw flies it, a tenth of a second at a time)
+		const double Sea = Height(Start.X, Start.Y);
+		if (!(Start.Z > Sea))
+		{
+			return Burns;
+		}
+		for (double Age = 0.1; Age < Burns; Age += 0.1)
+		{
+			const double Go = Row.Drag > 1e-6 ? (1.0 - std::exp(-Row.Drag * Age)) / Row.Drag : Age;
+			if (Start.Z + Vel.Z * Go - 0.5 * Row.Drop * Age * Age <= Sea)
+			{
+				return std::max(Age, 0.05);
+			}
+		}
+		return Burns;
+	}
+
+	void Battle::ShipSparkTracer(double Born, const Vec& Start, const Vec& Way, const Vec& Vel, const AirRow& Row, double Life)
+	{
+		// (ShipSparkLook, 22 December 2026: a tracer is a burning pellet and gives its own light. From 2 km it is a point,
+		// white-hot in its middle, its colour in the fringe. The air scene is drawn at some 1077 points across his window's
+		// 2881 and filled out, so a mark under 2.7 of the pixels the kit is told is less than one drawn point: the 1.8 px
+		// dash of 15 December was two thirds of a point of a red hardly brighter than paper, mixed with the sea it lay on)
+		const TracerHue& Its = *ShipFarHueNow;
+		const double StreakS = Row.StreakS > 0.0 ? Row.StreakS : AirStreakS;
+		const double Half = SafeNum(0.5 * StreakS * Vel.Length(), 0.5, 60.0, TracerHalf);
+		const bool bFringe = ShipSpark.FringePx > 0.0 && ShipSpark.FringeAlpha > 0.0 && bEyeKnown && (LastEye - Start).Length() <= ShipSpark.FringeWithinM
+			&& RoomGate() < static_cast<size_t>(MaxPuffs) * 4 / 5; // (among the first things shed as the room fills)
+		for (int Layer = bFringe ? 0 : 1; Layer < 2; ++Layer)
+		{
+			const bool bCore = Layer == 1;
+			const double Px = (bCore ? ShipSpark.CorePx : ShipSpark.FringePx) * Row.TracerWide;
+			Bit B;
+			B.Form = Bit::Shape::Streak;
+			B.Born = Born;
+			B.From = Start + Way * Half;
+			B.Vel = Vel;
+			B.Drag = Row.Drag;
+			B.Gravity = Row.Drop;
+			B.Life = Life;
+			B.HalfLength = Half;
+			B.BySpeed = StreakS;
+			B.LongOfWide = bCore ? ShipSpark.Long : std::max(1.0, 1.0 + (ShipSpark.Long - 1.0) * ShipSpark.CorePx / std::max(ShipSpark.FringePx, 0.1));
+			B.Origin = Start;
+			B.bFired = true;
+			B.Along = Way;
+			B.R0 = B.R1 = 0.045 * Row.TracerWide;
+			B.LeastPx = bCore ? 0.75 * Px : Px;
+			B.MostPx = Px;
+			B.DayPx = bCore ? Px : 0.0;
+			B.Col = B.Col2 = bCore ? Its.Core : Its.Body;
+			B.Over = bCore ? ShipSpark.CoreOver : ShipSpark.FringeOver;
+			B.bOwnDay = true;
+			B.Alpha = bCore ? 1.0 : ShipSpark.FringeAlpha;
+			B.FadeIn = 0.001;
+			B.Hold = Life > AirOutS ? 1.0 - AirOutS / Life : 0.9;
+			B.DimFrom = std::min(AirDimFrom, B.Hold);
+			B.DimTo = Row.BurnOut > 0.0 ? 1.0 : AirDimTo;
+			B.Heart = bCore ? 0.9 : 0.6;
+			B.Rim = bCore ? 0.5 : 0.0;
+			B.Point = 0.3;
+			B.Tail = 0.3;
+			B.bLight = true;
+			B.Glow = bCore ? 2 : 0; // (its fringe a plain soft light, by day too: a glow's day width is a solid bar)
+			B.Nearer = bCore ? 0.01 : 0.0;
+			// (burning out by how far it has flown: Bit::BurnOut. It narrows no more: it is a point already)
+			B.BurnOut = Row.BurnOut;
+			B.DwindleFrom = Row.DwindleFrom;
+			B.DwindleTo = Row.DwindleTo;
+			Bits.push_back(B);
+		}
+	}
+
+	void Battle::ShipFarMuzzle(double T, const Vec& At, const Vec& Dir, const Vec& Carry, const AirRow& Row)
+	{
+		// (ShipSparkLook: each round a far ship's mount fires flashes at its muzzle, one small piece where a near gun's
+		// flash is up to seven with its smoke; and where one goes on firing a thin haze of gun smoke gathers and drifts.
+		// Its dice are its own, from the shot itself, so the tracers' are thrown as they were)
+		if (!ShipSparksNow() || !RealPlace(At) || RoomGate() >= static_cast<size_t>(MaxPuffs) * 4 / 5)
+		{
+			return;
+		}
+		Dice D(PlaceKey(At) ^ static_cast<uint64_t>(std::llround(std::clamp(T, 0.0, 1.0e9) * 1000.0)) * 0x9E3779B97F4A7C15ull);
+		if (ShipSpark.FlashMost > 0)
+		{
+			ShipFlashEnds.erase(std::remove_if(ShipFlashEnds.begin(), ShipFlashEnds.end(), [T](double End) { return !(End > T) || End > T + 40.0; }), ShipFlashEnds.end());
+			if (ShipFlashEnds.size() < static_cast<size_t>(ShipSpark.FlashMost))
+			{
+				const double Len = Row.Flash * D.U(0.7, 1.2);
+				Bit B;
+				B.Born = T;
+				B.From = At + Dir * (Len * 0.5);
+				B.Vel = Carry;
+				B.Life = ShipSpark.FlashS * D.U(0.7, 1.3);
+				B.R0 = Len * 0.35;
+				B.R1 = Len * 0.45;
+				B.Col = B.Col2 = ShipSpark.FlashCol;
+				B.Over = ShipSpark.FlashOver;
+				B.Alpha = 1.0;
+				B.FadeIn = 0.002;
+				B.Hold = 0.5;
+				B.Heart = 0.8;
+				B.Rim = 0.0;
+				B.LeastPx = ShipSpark.FlashPx * D.U(0.7, 1.2) * std::sqrt(Row.TracerWide);
+				B.LeastKeep = 1.0;
+				B.bLight = true;
+				ShipFlashEnds.push_back(T + B.Life);
+				Bits.push_back(B);
+			}
+		}
+		if (ShipSpark.HazeMost > 0 && ShipSpark.HazeAlpha > 0.0)
+		{
+			ShipHazes.erase(std::remove_if(ShipHazes.begin(), ShipHazes.end(), [T](const ShipHazeAt& H) { return !(H.End > T) || H.End > T + 70.0; }), ShipHazes.end());
+			bool bRoom = ShipHazes.size() < static_cast<size_t>(ShipSpark.HazeMost);
+			for (const ShipHazeAt& H : ShipHazes)
+			{
+				bRoom = bRoom && !(T - H.Born < ShipSpark.HazeEveryS && (H.At - At).Length() < ShipSpark.HazeApartM);
+			}
+			if (bRoom)
+			{
+				Bit B;
+				B.Born = T;
+				B.From = At + Dir * 2.0;
+				B.Vel = Dir * 4.0 + Carry;
+				B.Drag = 1.5;
+				B.Windage = 0.9;
+				B.Rise = 0.4;
+				B.Life = ShipSpark.HazeS * D.U(0.8, 1.2);
+				B.R0 = ShipSpark.HazeR0 * D.U(0.8, 1.2);
+				B.R1 = std::max(B.R0, ShipSpark.HazeR1 * D.U(0.8, 1.2));
+				B.Grow = 0.6;
+				B.Col = B.Col2 = GunSmokeCol;
+				B.Alpha = ShipSpark.HazeAlpha;
+				B.FadeIn = 0.5;
+				B.Hold = 0.3;
+				B.Heart = 0.7;
+				B.Rim = 0.0;
+				B.LumpSeed = static_cast<uint32_t>(D.U() * 1073741823.0);
+				B.Rough = 0.25;
+				ShipHazeAt H;
+				H.At = At;
+				H.Born = T;
+				H.End = T + B.Life;
+				ShipHazes.push_back(H);
+				Bits.push_back(B);
+			}
+		}
+	}
+
 	const Battle::TracerHue* Battle::HueOf(const char* Nation, bool bCannon, bool bShip)
 	{
 		if (!bAirTracers)
@@ -6061,7 +6254,7 @@ namespace TheaterFx
 		return &TracerHues.back();
 	}
 
-	const Battle::TracerHue* Battle::ShipFarHueOf(const char* Nation, const TracerHue* Otherwise)
+	const Battle::TracerHue* Battle::ShipFarHueOf(const char* Nation, const TracerHue* Otherwise, const char* Look)
 	{
 		// (a nation's ship_far colours where the recipe has them, by the name HueOf would take; else the colours it had)
 		const std::string N = "air_guns.tracers.nations.";
@@ -6070,11 +6263,11 @@ namespace TheaterFx
 		{
 			Name += *C;
 		}
-		if (Name.empty() || !Has(N + Name + ".ship_far.core.0"))
+		if (Name.empty() || !Has(N + Name + "." + Look + ".core.0"))
 		{
 			return Otherwise;
 		}
-		Name += ".ship_far";
+		Name += std::string(".") + Look;
 		for (const TracerHue& H : TracerHues)
 		{
 			if (H.Name == Name)
@@ -6207,7 +6400,7 @@ namespace TheaterFx
 		} ClearShipFar{ *this };
 		if (ShipFarPx > 0.0 && Hue && Carry.Length() < ShipFarBelowMps)
 		{
-			ShipFarHueNow = ShipFarHueOf(Nation, Hue);
+			ShipFarHueNow = ShipSpark.bOn ? ShipFarHueOf(Nation, Hue, "ship_spark") : ShipFarHueOf(Nation, Hue);
 			ShipFarPxNow = ShipFarPx;
 		}
 		Firing* F = nullptr;
@@ -6255,6 +6448,10 @@ namespace TheaterFx
 				{
 					const double K = Since > 1e-9 ? Clamp01((F->Next - F->Last) / Since) : 1.0;
 					const int Which = F->Count++;
+					if (ShipSparksNow())
+					{
+						ShipFarMuzzle(F->Next, F->Muzzle + (Muzzle - F->Muzzle) * K, (F->Dir + (Dir - F->Dir) * K).Unit(Dir), F->Carry + (Carry - F->Carry) * K, Row);
+					}
 					if (Which % Row.OneIn == 0)
 					{
 						FarGunSpark(F->Next, F->Muzzle + (Muzzle - F->Muzzle) * K, (F->Dir + (Dir - F->Dir) * K).Unit(Dir), F->Carry + (Carry - F->Carry) * K, Row, Mps, D, *Hue);
@@ -6279,6 +6476,10 @@ namespace TheaterFx
 				for (int Fired = 0; F->Next <= Now && Fired < 64; ++Fired)
 				{
 					const double K = Lapse > 1e-9 ? Clamp01((F->Next - F->Last) / Lapse) : 1.0;
+					if (ShipSparksNow())
+					{
+						ShipFarMuzzle(F->Next, F->Muzzle + (Muzzle - F->Muzzle) * K, (F->Dir + (Dir - F->Dir) * K).Unit(Dir), F->Carry + (Carry - F->Carry) * K, Row);
+					}
 					if (F->Count++ % Row.OneIn == 0)
 					{
 						FarGunTracer(F->Next, F->Muzzle + (Muzzle - F->Muzzle) * K, (F->Dir + (Dir - F->Dir) * K).Unit(Dir), F->Carry + (Carry - F->Carry) * K, Row, Mps, D, *Hue);
@@ -6390,7 +6591,7 @@ namespace TheaterFx
 				return;
 			}
 		}
-		const double Life = BurnLife(Row, Vel.Length());
+		const double Life = TracerLifeNow(Row, At, Vel);
 		AirTracerEnds.push_back(T + Life);
 		FarSparkEnds.push_back(T + Life);
 		AirTracer(T, At, Vel.Unit(Aim), Vel, Row, Hue, true);
@@ -6434,7 +6635,7 @@ namespace TheaterFx
 				}
 			}
 		}
-		const double GoesOut = T + BurnLife(Row, Vel.Length());
+		const double GoesOut = T + TracerLifeNow(Row, At, Vel);
 		AirTracerEnds.push_back(GoesOut);
 		if (FarGunStillMost > 0)
 		{
@@ -16470,7 +16671,7 @@ namespace TheaterFx
 			// The pre-check, 02:15Z)
 			const double Share = Speed > 1e-9 ? std::min(L / Speed, 1.0) : 0.0;
 			// (an air tracer's streak is so many seconds of its flight long, so it shortens as the round slows)
-			const double HalfOwn = B.BySpeed > 0.0 ? std::min(B.HalfLength, std::max(0.25, 0.5 * B.BySpeed * Going(B, Age).Length())) : B.HalfLength;
+			double HalfOwn = B.BySpeed > 0.0 ? std::min(B.HalfLength, std::max(0.25, 0.5 * B.BySpeed * Going(B, Age).Length())) : B.HalfLength;
 			double Half = B.HalfLength > 0.0 ? HalfOwn * Share : Rad + L / 60.0; // (a clod is seen as a streak along its flight)
 			double Width = Rad;
 			const double Least = B.LeastPx * MetresAPixel * 0.5;
@@ -16554,6 +16755,11 @@ namespace TheaterFx
 				{
 					Col = Col.Mix(TracerDayCore, Day);
 				}
+			}
+			if (B.LongOfWide > 0.0)
+			{
+				HalfOwn = std::min(HalfOwn, std::max(B.LongOfWide, 1.0) * Width); // (a far ship's spark: a point, never a dash)
+				Half = std::min(Half, HalfOwn);
 			}
 			Half = std::max(Half, Width);
 			const double LongCap = B.MostLong > 0.0 ? B.MostLong : ThrownLong; // (a wet clod's own, Bit::MostLong)

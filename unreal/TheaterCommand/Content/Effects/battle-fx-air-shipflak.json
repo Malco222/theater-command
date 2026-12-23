@@ -1,6 +1,6 @@
 {
- "what": "Ships throw up a wall of anti-aircraft fire (the Battle rules card's \"Ships throw up a wall of anti-aircraft fire\", row flyShipFlak, release 2 ON; Brian, 15 December 2026: 'when the torpedo or dive bombers are going after a ship have tons of anti aircraft gun flak like real like'). Laid over battle-fx.json (and the other air overlays) for an air battle by AAirBattle::Open when the row is on, over both its kits. Two things: (1) air_flak.heavy_far, the cheaper far form of a ship's heavy burst, which the flight core asks for past 2.5 km from the eye, so the many more bursts the wall lays cost about what today's few did (without this overlay the kit bursts it as heavy, the way it bursts any kind it does not know); (2) the ships' far tracers smaller and redder (Brian's Pearl Harbor of 15 December, 5-pearl-gun-dots-too-big: from far and low the ships' guns read as a band of big soft peach dots): a standing gun's far one-piece tracer (past game.air_far.guns_from_m, or past one_fan_beyond_m) was one_fan_px 4 px times its row's tracer_wide (aa40 1.35, 5.4 px) in its core's colour burning far past white (the American .50's core 255,174,127 at 3.2 times, the ships' 1.1-inch 255,150,80 at 1.35 times: peach and cream after the picture's curve and the Mac's bloom); now ship_far_px 1.8 px times tracer_wide (aa40 2.4, the .50 1.8, never under three quarters of that), and for American and British ships in ship_far colours, a deep red core 232,52,28 only 1.15 times past white, so it stands off the sky as a small red spark. Japanese, German and Italian ships keep their pale yellow, smaller. Aircraft's tracers and every near tracer are untouched. 22 December 2026 (Brian's Mac of 16 December: 8 to 15 black bursts in a view, and raising the wall's bounds changed nothing): the air battle draws nothing past air.draw_beyond_m, 4 km, so the barrage over a fleet was not drawn at all on the run in, and a burst was dark for 9 s and gone by 25. Now (3) a ship's burst has three forms by how far it is from the eye, which the flight core asks for (AirShow.cpp): ship_heavy to 2.5 km, heavy_far to 5 km, ship_speck past that; each has a reach of its own, beyond_m 14 km, past the draw range (TheaterFxCore: Bit::OwnBeyond); each is blacker, stretches less in the wind (2.2 m/s where heavy's 6 pulled a puff into a streak) and is dark for 12 to 17 s; and (4) its smoke hangs to 50 s (linger.flak.by), paling to the sky, a few pieces of each burst kept. The pieces: heavy 17 a burst, ship_heavy 11, heavy_far 8, ship_speck 4 (its flash's three gone in a tenth of a second), so the wall's sustained fire, 11.7 a second hanging 50 s (585 bursts), holds fewer pieces than the four a second of before the row did (Tools/fx_air_ten part E: 976 against 1,072).",
- "sources": "Tracer colour: a tracer's burning composition, strontium salts with magnesium, gives a red flame (Wikipedia, Tracer ammunition, read 15 December 2026); the American .50 calibre M1 tracer, red tipped, traces to 1,800 m (inetres.com, .50 calibre ammunition, read 15 December 2026); that the American and British ships' light guns' tracers read red at range is from wartime colour film and photographs, from memory, not a page read here. Burst size: a 5-inch/38 AA common shell's burst cloud about 10 to 15 m across (the historian's B2: dark burst puffs about 10 to 15 m across); kept at heavy's 22 by 16 m so near and far match. The far lobes: the art director's hanging-smoke brief kept (smoke, never a body), fewer of it where it cannot be seen.",
+ "what": "Ships throw up a wall of anti-aircraft fire (the Battle rules card's \"Ships throw up a wall of anti-aircraft fire\", row flyShipFlak, release 2 ON; Brian, 15 December 2026: 'when the torpedo or dive bombers are going after a ship have tons of anti aircraft gun flak like real like'). Laid over battle-fx.json (and the other air overlays) for an air battle by AAirBattle::Open when the row is on, over both its kits. Two things: (1) air_flak.heavy_far, the cheaper far form of a ship's heavy burst, which the flight core asks for past 2.5 km from the eye, so the many more bursts the wall lays cost about what today's few did (without this overlay the kit bursts it as heavy, the way it bursts any kind it does not know); (2) the ships' far tracers smaller and redder (Brian's Pearl Harbor of 15 December, 5-pearl-gun-dots-too-big: from far and low the ships' guns read as a band of big soft peach dots): a standing gun's far one-piece tracer (past game.air_far.guns_from_m, or past one_fan_beyond_m) was one_fan_px 4 px times its row's tracer_wide (aa40 1.35, 5.4 px) in its core's colour burning far past white (the American .50's core 255,174,127 at 3.2 times, the ships' 1.1-inch 255,150,80 at 1.35 times: peach and cream after the picture's curve and the Mac's bloom); now ship_far_px 1.8 px times tracer_wide (aa40 2.4, the .50 1.8, never under three quarters of that), and for American and British ships in ship_far colours, a deep red core 232,52,28 only 1.15 times past white, so it stands off the sky as a small red spark. Japanese, German and Italian ships keep their pale yellow, smaller. Aircraft's tracers and every near tracer are untouched. 22 December 2026 (Brian's Mac of 16 December: 8 to 15 black bursts in a view, and raising the wall's bounds changed nothing): the air battle draws nothing past air.draw_beyond_m, 4 km, so the barrage over a fleet was not drawn at all on the run in, and a burst was dark for 9 s and gone by 25. Now (3) a ship's burst has three forms by how far it is from the eye, which the flight core asks for (AirShow.cpp): ship_heavy to 2.5 km, heavy_far to 5 km, ship_speck past that; each has a reach of its own, beyond_m 14 km, past the draw range (TheaterFxCore: Bit::OwnBeyond); each is blacker, stretches less in the wind (2.2 m/s where heavy's 6 pulled a puff into a streak) and is dark for 12 to 17 s; and (4) its smoke hangs to 50 s (linger.flak.by), paling to the sky, a few pieces of each burst kept. The pieces: heavy 17 a burst, ship_heavy 11, heavy_far 8, ship_speck 4 (its flash's three gone in a tenth of a second), so the wall's sustained fire, 11.7 a second hanging 50 s (585 bursts), holds fewer pieces than the four a second of before the row did (Tools/fx_air_ten part E: 976 against 1,072). 22 December 2026 again (Brian's Mac of 16 December: the red dashes of (2) read as red scratches on the water, a flat mark 1.8 of the kit's pixels wide, two thirds of a point as his Mac draws the scene, hardly brighter than paper and thinned into the sea): (5) with air_guns.tracers.ship_spark.on 1 a far ship's tracer is a burning spark: a hot point core_px wide (times the row's tracer_wide), never longer than long times that, core_over past white (4 is the most), in nations.<n>.ship_spark.core (a nation without one keeps its ship colours), and within fringe_within_m of the eye a softer fan fringe_px wide round it in .body; it burns out as its round does, and goes out where the round falls into the sea (sea_ends); (6) ship_flash: each round a far mount fires flashes at the muzzle, px across, no more than most alight; (7) ship_haze: a thin puff of gun smoke every every_s where a mount keeps firing, none within apart_m of another so young, no more than most hanging. ship_spark.on 0: the dashes of (2), no flash and no haze. AIR-SCENE.md item 105.",
+ "sources": "Tracer colour: a tracer's burning composition, strontium salts with magnesium, gives a red flame (Wikipedia, Tracer ammunition, read 15 December 2026); the American .50 calibre M1 tracer, red tipped, traces to 1,800 m (inetres.com, .50 calibre ammunition, read 15 December 2026); flashes: 'lemon-yellow gun flashes' over Pearl Harbor in the morning, and in broad daylight at Kwajalein a warship firing 'an angry mass of living flame' (Lt C. Dickinson, dive bomber pilot, I Fly for Vengeance, Saturday Evening Post, read 22 December 2026); a tracer is visible to the naked eye in daylight (Wikipedia, Tracer ammunition, read 22 December 2026); the white-hot middle with its colour in the fringe is from memory of colour film, not a page read here; that the American and British ships' light guns' tracers read red at range is from wartime colour film and photographs, from memory, not a page read here. Burst size: a 5-inch/38 AA common shell's burst cloud about 10 to 15 m across (the historian's B2: dark burst puffs about 10 to 15 m across); kept at heavy's 22 by 16 m so near and far match. The far lobes: the art director's hanging-smoke brief kept (smoke, never a body), fewer of it where it cannot be seen.",
  "air_flak": {
   "heavy_far": {
    "long_m": 22,
@@ -229,8 +229,51 @@
   "tracers": {
    "ship_far_px": 1.8,
    "ship_far_below_mps": 30,
+   "ship_spark": {
+    "on": 1,
+    "core_px": 3.0,
+    "core_over": 4.0,
+    "long": 2.2,
+    "fringe_px": 8.0,
+    "fringe_over": 2.2,
+    "fringe_alpha": 0.5,
+    "fringe_within_m": 2500,
+    "sea_ends": 1
+   },
+   "ship_flash": {
+    "most": 40,
+    "px": 6.0,
+    "over": 4.0,
+    "life_s": 0.06,
+    "colour": [
+     255,
+     200,
+     96
+    ]
+   },
+   "ship_haze": {
+    "most": 24,
+    "every_s": 1.5,
+    "apart_m": 25,
+    "life_s": 6,
+    "r0_m": 3,
+    "r1_m": 12,
+    "alpha": 0.12
+   },
    "nations": {
     "us": {
+     "ship_spark": {
+      "body": [
+       255,
+       60,
+       20
+      ],
+      "core": [
+       255,
+       130,
+       50
+      ]
+     },
      "ship_far": {
       "body": [
        196,
@@ -247,6 +290,18 @@
      }
     },
     "gb": {
+     "ship_spark": {
+      "body": [
+       255,
+       60,
+       20
+      ],
+      "core": [
+       255,
+       130,
+       50
+      ]
+     },
      "ship_far": {
       "body": [
        196,

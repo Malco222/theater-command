@@ -339,6 +339,13 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -DAIR_LIGHT_SCREWS -I"$SRC" \
   "$HERE/air_light_test.cpp" "$SRC/Battle/AirLight.cpp" "$SRC/Battle/AirScrew.cpp" -o "$OUT/air_light_screws_test"
 "$OUT/air_light_screws_test" "$ROOT"/Content/Models/*.json "$ROOT"/Content/Models/Old/*.json || STATUS=1
+# The light shapes of aircraft that carry their marks (AIR-SCENE.md item 108): the Fw 190 with her crosses and her
+# number laid as the miniatures lay them is the far shape Brian's Mac logged (3,392 triangles, 848 asked) and will not
+# come down whole; without her pieces under a pixel (AirLight::SpeckM) she does, within half a pixel of her far shape;
+# a shape that came down whole before is what it was, to the bit.
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_light_marks_test.cpp" "$SRC/Battle/AirLight.cpp" "$SRC/Battle/AirScrew.cpp" -o "$OUT/air_light_marks_test"
+"$OUT/air_light_marks_test" "$ROOT/Content/Models/Fw190.json" || STATUS=1
 # Gunners hold fire with a friend in the line (AirShow::Show::SetGunLine, AIR-SCENE.md item 82; Brian, 27 November 2026
 # 01:17:18Z: "make sure the bomber gunners dont shoot at the other bombers when trying to hit a fighter"; a fault mended,
 # on for everyone with no row, the design director 28 November 02:14Z): each recording given flown with the hold off (a
@@ -380,6 +387,15 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
   "$HERE/air_real_pace_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_real_pace_test"
 "$OUT/air_real_pace_test" "$SRC" "$@" "$HERE/data/raid-steps.json" || STATUS=1
+# Long flights cut, not fast-forwarded (the Battle rules card's "Long flights are cut, not fast-forwarded", row flyTimeCut,
+# AIR-SCENE.md item 116; Brian, 22 December 2026 17:08Z: "the bombers are still flying to fast past the clouds. i thought
+# we fixed this"): the slower pace above left the clock's own x10 in view. The cut's law on a made clock, each recording
+# given flown through the game's clock at x1 with the cut off and on (nothing in view past the player's pace, the same
+# battle flown, how long each black stands), and the Unreal side's lines.
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_time_cut_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_time_cut_test"
+"$OUT/air_time_cut_test" "$SRC" "$@" || STATUS=1
 # The bomb run watched, a break in the clouds over the target and the countdown to the target (the Battle rules card's
 # "The camera watches the bomb run", "A break in the clouds over the target" and "Countdown to the target", rows
 # flyBombEye, flyBombBreak and flyRaidClock, AIR-SCENE.md item 88; Brian, 11 December 2026: "When the bombers were over
@@ -568,9 +584,10 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
   -o "$OUT/air_plane_shade_test"
 "$OUT/air_plane_shade_test" "$SRC" "$ROOT/Content" || STATUS=1
 # ---- The finer bombers and attack aircraft (release 2 pass 3, 15 December 2026, AIR-SCENE.md item 100; the Battle rules
-# card's flyPlanesFine). air_planes_fine_test: today's He 111, Stuka, Sturmovik and plain bomber files and the modeller's
-# finer four (Tools/planes_fine.py) pinned, which file each model is read from with the row off and on, the flight core's
-# engines on the finer files' sockets, their airscrews, lines and triangles, and the game's side from its source. ----
+# card's flyPlanesFine; the Lancaster item 107, the Dauntless, Kate and Val item 117). air_planes_fine_test: today's
+# eight files and the modeller's finer eight (Tools/planes_fine.py) pinned, which file each model is read from with the row off and on, the flight core's
+# engines on the finer files' sockets, their airscrews, lines and triangles, and the game's side from its source. Since
+# 22 December the Lancaster is the fifth, and the three carrier aircraft the sixth to the eighth. ----
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
   "$HERE/air_planes_fine_test.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_planes_fine_test"
@@ -655,10 +672,10 @@ fi
 # go naming its own aircraft's kind, and its size (which decides its blast) as before. Built with clang++ too where it
 # is (the Mac's compiler, -Wshadow -Werror). ----
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" "$HERE/air_bombs_test.cpp" -o "$OUT/air_bombs_test"
-"$OUT/air_bombs_test" --source "$SRC" > "$OUT/air_bombs_test.txt" && tail -1 "$OUT/air_bombs_test.txt" || { grep "FAIL" "$OUT/air_bombs_test.txt" || true; STATUS=1; }
+"$OUT/air_bombs_test" --source "$SRC" --models "$ROOT/Content/Models" > "$OUT/air_bombs_test.txt" && tail -1 "$OUT/air_bombs_test.txt" || { grep "FAIL" "$OUT/air_bombs_test.txt" || true; STATUS=1; }
 if command -v clang++ > /dev/null 2>&1; then
   clang++ ${AIR_SHOW_FLAGS:-} -std=c++20 -O1 -Wall -Wextra -Wshadow -Werror -I"$SRC" "$HERE/air_bombs_test.cpp" -o "$OUT/air_bombs_test_clang" \
-    && "$OUT/air_bombs_test_clang" > /dev/null && echo "pass: air_bombs_test and Battle/AirBombs.h build and pass with clang++ -Wshadow -Werror" || { echo "FAIL: air_bombs_test with clang++"; STATUS=1; }
+    && "$OUT/air_bombs_test_clang" --models "$ROOT/Content/Models" > /dev/null && echo "pass: air_bombs_test and Battle/AirBombs.h build and pass with clang++ -Wshadow -Werror" || { echo "FAIL: air_bombs_test with clang++"; STATUS=1; }
 fi
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
   "$HERE/air_bombs_fly_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
@@ -666,5 +683,184 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
 "$OUT/air_bombs_fly_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 20 us-500 | tail -1 || STATUS=1
 "$OUT/air_bombs_fly_test" "$ROOT/Content/Data/AirBattles/oahu.json" 20 jp-800 jp-250 jp-91 | tail -1 || STATUS=1
 "$OUT/air_bombs_fly_test" "$ROOT/Content/Data/AirBattles/midway-fleet.json" 20 us-1000 us-mk13 | tail -1 || STATUS=1
+# ---- A man at every gun (release 2 pass 4, 22 December 2026; Brian: every gun position manned; AIR-SCENE.md item 109).
+# Tools/plane_crew.py --check: the finer B-17 is the file she was (sha256 pinned there) with that tool's navigator
+# after her near shape's last point and triangle and nothing else changed, and her finish file is hers with him. His
+# shade is worked out again only where this python3 has Blender's bpy module. ----
+if python3 -c "import numpy" > /dev/null 2>&1; then
+  python3 "$ROOT/Tools/plane_crew.py" --check "$ROOT/Content/Models" || { echo "FAIL: plane_crew.py --check"; STATUS=1; }
+else
+  echo "note: plane_crew.py --check not run (this python3 has no numpy)"
+fi
+
+# ---- The gunners of the aircraft the three recordings do not fly (release 2 pass 4, 22 December 2026; AIR-SCENE.md item
+# 110). air_gunners_test: each gunner's window at his own gun in the aircraft's file (the Lancaster, the plain bomber, the
+# Nell, the Betty, the Wellington, the Stuka), and a turret that turns all the way round bearing and firing, over a made-up
+# day raid by Lancasters (data/lancaster-day.json) and the same raid by Nells; and a long line of dive bombers each taking
+# her dive to its end (data/fleet-us-1944.json). About fifteen seconds to fly, and two builds.
+# Built and run with clang++ too where it is (the Mac's compiler, -Wshadow -Werror). ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_gunners_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_gunners_test"; then echo "FAIL: air_gunners_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_gunners_test" "$ROOT/Content/Models" "$HERE/data/lancaster-day.json" "$HERE/data/fleet-us-1944.json" > "$OUT/air_gunners_test.txt"; then
+    echo "pass: every gunner's window at his own gun, and turrets that turn all the way round fire ($C)"
+  else
+    echo "FAIL: the gunners of the other bombers ($C; $OUT/air_gunners_test.txt):"
+    grep "FAIL" "$OUT/air_gunners_test.txt" || true
+    STATUS=1
+  fi
+done
+
+# ---- "Gunners' fire true to their guns" (the Battle rules card's flyGunTrue, AirShow::Show::SetGunTrue, release 2 pass 4,
+# 22 December 2026; AIR-SCENE.md item 111; Brian: "the fire from the machine guns didn't look that real"). air_gunners_test,
+# just built and run, holds every window to its aircraft's file with the row on; here its tracers and its gunners' lines
+# over the recordings given, and every check of the show over each with the row on beside every row as shipped. Off, the
+# show is as it was: the runs above. ----
+if "$OUT/air_gunners_test" "$ROOT/Content/Models" "$HERE/data/lancaster-day.json" "$HERE/data/fleet-us-1944.json" "$@" > "$OUT/air_gunners_true.txt"; then
+  echo "pass: with flyGunTrue on, every tracer leaves its own gun and no gunner swings his faster than he lays it, over every recording"
+else
+  echo "FAIL: with flyGunTrue on, the gunners' fire ($OUT/air_gunners_true.txt):"
+  grep "FAIL" "$OUT/air_gunners_true.txt" || true
+  STATUS=1
+fi
+mkdir -p "$OUT/gun-true"
+for F in "$@"; do
+  if AIR_SHOW_GUN_TRUE=1 AIR_SHOW_SHIP_FLAK=1 AIR_SHOW_BOX_APART=1 AIR_SHOW_TIGHT_BOX=1 AIR_SHOW_BOX_CLOSE=1 AIR_SHOW_STRAG_FALL=1 AIR_SHOW_ESCORT_OVER=1 AIR_SHOW_BOMB_RUN=1 AIR_SHOW_FLAK_HITS=1 AIR_SHOW_FALL_LOOKS=1 AIR_SHOW_PILOTS=1 AIR_SHOW_B17_FINE=1 \
+       "$OUT/air_show_test" "$F" "$OUT/gun-true" > "$OUT/gun-true/$(basename "$F" .json).txt"; then
+    echo "pass: with flyGunTrue and every row as shipped on, every check of the show over $(basename "$F")"
+  else
+    echo "FAIL: with flyGunTrue and every row as shipped on, the show over $(basename "$F") ($OUT/gun-true/$(basename "$F" .json).txt):"
+    grep "FAIL" "$OUT/gun-true/$(basename "$F" .json).txt" || true
+    STATUS=1
+  fi
+done
+
+# ---- Aircraft glass seen through (release 2 pass 4, 22 December 2026; Brian's Mac of 16 December: the finer B-17's nose a
+# solid blue cone with her crew modelled behind it; the Battle rules card's flyGlass, shipped off; Battle/AirGlass,
+# AIR-SCENE.md item 112). air_glass_test: which triangles of every aircraft file are panes and which walls are lined, the
+# files left painted, the look's law and the game's side from its source; air_glass_material.py: M_AirGlass's own nodes
+# run on plain numbers against that law. Built and run with clang++ too where it is (the Mac's compiler, -Wshadow
+# -Werror). ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_glass_test.cpp" "$SRC/Battle/AirGlass.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirSheen.cpp" "$SRC/Battle/LandJson.cpp" \
+    -o "$OUT/air_glass_test"; then echo "FAIL: air_glass_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_glass_test" "$ROOT/Content/Models" "$SRC" > "$OUT/air_glass_test.txt"; then
+    echo "pass: aircraft glass: the panes, their lining and the look ($C)"
+  else
+    echo "FAIL: aircraft glass ($C; $OUT/air_glass_test.txt):"
+    grep "FAIL" "$OUT/air_glass_test.txt" || true
+    STATUS=1
+  fi
+  "$OUT/air_glass_test" --grid > "$OUT/air_glass_grid.txt" || STATUS=1
+  python3 -I -B "$HERE/air_glass_material.py" "$ROOT/Tools/build_content.py" "$OUT/air_glass_grid.txt" | grep -v "  ok" || STATUS=1
+done
+
+# ---- The new B-17 (release 2, 22 December 2026; Brian: "can you redo the b-17 bombers to see what it would look like in opus
+# 5.6 now?"; the Battle rules card's flyB17New, shipped off; Battle/AirHullPack.h, AirHull, AirBattleHull.inl, AIR-SCENE.md
+# item 120). air_hull_test: her file, her three levels, her stars, number, group's colours and nose art on her own skin, her
+# guns, and the game's side from its source; air_hull_material.py: M_AirHull's and M_AirHullInk's own nodes run on plain
+# numbers against M_AirMetal's light. Built and run with clang++ too where it is (the Mac's compiler, -Wshadow -Werror). ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_hull_test.cpp" "$SRC/Battle/AirLooks.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirNoseArt.cpp" "$SRC/Battle/AirTurret.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_hull_test"; then echo "FAIL: air_hull_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_hull_test" "$ROOT/Content" "$SRC" > "$OUT/air_hull_test.txt"; then
+    echo "pass: the new B-17: her skin, levels, paint, nose art and guns ($C)"
+  else
+    echo "FAIL: the new B-17 ($C; $OUT/air_hull_test.txt):"
+    grep "FAIL" "$OUT/air_hull_test.txt" || true
+    STATUS=1
+  fi
+done
+python3 -I -B "$HERE/air_hull_material.py" "$ROOT/Tools/build_content.py" "$OUT/air_metal_grid.txt" | grep -v "  ok" || STATUS=1
+
+# ---- Opening shots that hold the raid, falls that meet their time, and every hit shown (release 2 pass 4, 22 December
+# 2026; AIR-SCENE.md item 114; mended for everyone, no row). Raids the shipped recordings do not fly, with the rows as they
+# ship: Lancasters, a US carrier strike of 1944, He 111s of 1940, each formation laid as 12 to 60 aircraft too; and LeO
+# 451s against cannon-armed Bf 109s on the dice that left ten rounds with no strike. On d5a316aeb each of the three
+# faults fails here. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_shots_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_shots_test"; then echo "FAIL: air_shots_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_shots_test" "$HERE/data/lancaster-day.json" "$HERE/data/fleet-us-1944.json" "$HERE/data/he111-1940.json" "$HERE/data/leo-1940.json@2" > "$OUT/air_shots_test.txt"; then
+    echo "pass: the opening's shot holds three quarters of the raid, burning bombers fall in the battle's time, every round that hits shows ($C)"
+  else
+    echo "FAIL: the opening's shot, the falls or the strikes ($C; $OUT/air_shots_test.txt):"
+    grep "FAIL" "$OUT/air_shots_test.txt" || true
+    STATUS=1
+  fi
+done
+
+# ---- "Fighters press their attacks" (the Battle rules card's flyPressOn, AirShow::Show::SetPressOn, release 2 pass 4, 22
+# December 2026; AIR-SCENE.md item 113; Brian: "the fighters fly around aimlessly"). air_press_test, on made-up raids whose
+# fights go on as the bombers turn for home: with the row on a fighter of each group stays by the box it is fighting, its
+# passes come on, its losses are seen struck and a sweep's first guns come soon; off, the show is as it was.
+# A made-up strike on ships and Midway's: a group on dive bombers and torpedo planes at once parts between them. Built and run
+# with clang++ too where it is. Then the pass probe's gate on Bremen with it on, and every check of the show over the
+# recordings given with it on beside every row as shipped. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_press_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_press_test"; then echo "FAIL: air_press_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_press_test" "$HERE/data/lancaster-day.json" "$HERE/data/fleet-us-1944.json" "$HERE/data/lancaster-1944.json" "$HERE/data/fleet-ita-1941.json" "$ROOT/Content/Data/AirBattles/midway-fleet.json" > "$OUT/air_press_test.txt"; then
+    echo "pass: with flyPressOn on, the fighters stay in their fight ($C)"
+  else
+    echo "FAIL: the fighters pressing their attacks ($C; $OUT/air_press_test.txt):"
+    grep "FAIL" "$OUT/air_press_test.txt" || true
+    STATUS=1
+  fi
+done
+AIR_PASS_PRESS=1 AIR_PASS_ROW=1 AIR_PASS_HOME=1 AIR_PASS_GATE=1 AIR_PASS_SHARE=0.08 AIR_PASS_CIRCLES=0.10 AIR_PASS_SILENT=1 \
+  "$OUT/air_pass_probe" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 30 "$OUT/press-pass-bremen.csv" || STATUS=1
+mkdir -p "$OUT/press-on"
+for F in "$@"; do
+  if AIR_SHOW_PRESS_ON=1 AIR_SHOW_GUN_TRUE=1 AIR_SHOW_SHIP_FLAK=1 AIR_SHOW_BOX_APART=1 AIR_SHOW_TIGHT_BOX=1 AIR_SHOW_BOX_CLOSE=1 AIR_SHOW_STRAG_FALL=1 AIR_SHOW_ESCORT_OVER=1 AIR_SHOW_BOMB_RUN=1 AIR_SHOW_FLAK_HITS=1 AIR_SHOW_FALL_LOOKS=1 AIR_SHOW_PILOTS=1 AIR_SHOW_B17_FINE=1 \
+       "$OUT/air_show_test" "$F" "$OUT/press-on" > "$OUT/press-on/$(basename "$F" .json).txt"; then
+    echo "pass: with flyPressOn and every row as shipped on, every check of the show over $(basename "$F")"
+  else
+    echo "FAIL: with flyPressOn and every row as shipped on, the show over $(basename "$F") ($OUT/press-on/$(basename "$F" .json).txt):"
+    grep "FAIL" "$OUT/press-on/$(basename "$F" .json).txt" || true
+    STATUS=1
+  fi
+done
+
+# ---- Guns and turrets follow their fire (release 2 pass 4, 22 December 2026; the Battle rules card's flyGunsTurn, shipped
+# off; Battle/AirTurret, AIR-SCENE.md item 115). air_turret_test: every turret and hand gun of every aircraft file, turned
+# over its travel (no muzzle in her own hull, on the line it is given, never past its limits), the laying, the show's own table
+# of their travels against the files, and five raids flown with the row off and on: no stream leaves a gun not laid on it, the
+# sky no quieter, the same aircraft lost, every aircraft where it was until a gunner's fire first moves one; the scene's
+# side from its source. Then every check of the show over the recordings with the row on beside every row as shipped. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_turret_test.cpp" "$SRC/Battle/AirTurret.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_turret_test"; then echo "FAIL: air_turret_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_turret_test" "$ROOT/Content/Models" "$SRC" "$HERE/data/lancaster-day.json" "$HERE/data/fleet-us-1944.json" "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu,midway-fleet}.json > "$OUT/air_turret_test.txt"; then
+    echo "pass: every turret and hand gun turns to its fire, clear of her own hull, and no gunner fires until his bears ($C)"
+  else
+    echo "FAIL: guns and turrets that follow their fire ($C; $OUT/air_turret_test.txt):"
+    grep "FAIL" "$OUT/air_turret_test.txt" || true
+    STATUS=1
+  fi
+done
+mkdir -p "$OUT/guns-turn"
+for F in "$@"; do
+  if AIR_SHOW_GUNS_TURN=1 AIR_SHOW_PRESS_ON=1 AIR_SHOW_GUN_TRUE=1 AIR_SHOW_SHIP_FLAK=1 AIR_SHOW_BOX_APART=1 AIR_SHOW_TIGHT_BOX=1 AIR_SHOW_BOX_CLOSE=1 AIR_SHOW_STRAG_FALL=1 AIR_SHOW_ESCORT_OVER=1 AIR_SHOW_BOMB_RUN=1 AIR_SHOW_FLAK_HITS=1 AIR_SHOW_FALL_LOOKS=1 AIR_SHOW_PILOTS=1 AIR_SHOW_B17_FINE=1 \
+       "$OUT/air_show_test" "$F" "$OUT/guns-turn" > "$OUT/guns-turn/$(basename "$F" .json).txt"; then
+    echo "pass: with flyGunsTurn and every row as shipped on, every check of the show over $(basename "$F")"
+  else
+    echo "FAIL: with flyGunsTurn and every row as shipped on, the show over $(basename "$F") ($OUT/guns-turn/$(basename "$F" .json).txt):"
+    grep "FAIL" "$OUT/guns-turn/$(basename "$F" .json).txt" || true
+    STATUS=1
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS

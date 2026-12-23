@@ -270,6 +270,7 @@ namespace TheaterFx
 		bool bLight = false; // flame, flash, sparks, tracer: keeps its own colour by night and takes no shading
 		mutable bool bShown = false; // (laid at least once: a light shorter than a frame is kept until it has been)
 		bool bWhole = false; // (a light: however late its first frame comes, that frame shows it whole, as one shorter than a frame is)
+		double LongOfWide = 0.0; // (a far ship's tracer as a spark, ShipSparkLook::Long: its streak never longer than this times its width as drawn, a point and never a dash; 0: its own length)
 		uint8_t Glow = 0; // (a tracer's streak: 1 its body, 2 its pale core; by day both widen and the core whitens, to hold on a pale sky)
 		bool bHug = false; // rides the ground as it moves (skirts)
 		bool bKeep = false; // (an oil fire's column: never left out when the screen is full, the near ones going first)
@@ -1559,7 +1560,38 @@ namespace TheaterFx
 		double ShipFarPx = 0.0, ShipFarBelowMps = 30.0;
 		double ShipFarPxNow = 0.0;
 		const TracerHue* ShipFarHueNow = nullptr;
-		const TracerHue* ShipFarHueOf(const char* Nation, const TracerHue* Otherwise);
+		const TracerHue* ShipFarHueOf(const char* Nation, const TracerHue* Otherwise, const char* Look = "ship_far");
+		// (the far ship tracer as a burning spark, 22 December 2026, AIR-SCENE.md item 105; Brian's Mac of 16 December: the
+		// far dashes above "read as red scratches on the water". air_guns.tracers.ship_spark.on over 0, with ship_far_px: a far
+		// standing gun's tracer is a white-hot point CorePx wide (times its row's tracer_wide) and never longer than Long times
+		// that, burning CoreOver past white, in its nation's ship_spark colours (else the colours it had); within FringeWithinM
+		// of the eye a second, softer fan FringePx wide in its body's colour round it. bSeaEnds: it goes out where its round
+		// falls into the sea it was fired from. ship_flash.most over 0: every round a far standing gun fires flashes at its
+		// muzzle, never under FlashPx, no more than FlashMost alight. ship_haze.most over 0: a thin puff of gun smoke where one
+		// has fired for a while, no more than HazeMost hanging, none within HazeApartM of another laid in the last HazeEveryS.
+		// No key: the dash, and no flash or haze, as before)
+		struct ShipSparkLook
+		{
+			bool bOn = false, bSeaEnds = false;
+			double CorePx = 0.0, CoreOver = 1.0, Long = 0.0, FringePx = 0.0, FringeOver = 1.0, FringeAlpha = 0.0, FringeWithinM = 0.0;
+			int FlashMost = 0, HazeMost = 0;
+			double FlashPx = 0.0, FlashOver = 1.0, FlashS = 0.05;
+			Rgb FlashCol;
+			double HazeEveryS = 1.0, HazeApartM = 0.0, HazeS = 0.0, HazeR0 = 0.0, HazeR1 = 0.0, HazeAlpha = 0.0;
+		};
+		ShipSparkLook ShipSpark;
+		std::vector<double> ShipFlashEnds; // (when each far muzzle flash now alight goes out)
+		struct ShipHazeAt
+		{
+			Vec At;
+			double Born = 0.0, End = 0.0;
+		};
+		std::vector<ShipHazeAt> ShipHazes; // (the haze puffs now hanging)
+		bool ShipSparksNow() const { return ShipSpark.bOn && ShipFarPxNow > 0.0 && ShipFarHueNow != nullptr; }
+		void ShipSparkTracer(double Born, const Vec& Start, const Vec& Way, const Vec& Vel, const AirRow& Row, double Life);
+		void ShipFarMuzzle(double T, const Vec& At, const Vec& Dir, const Vec& Carry, const AirRow& Row);
+		/** How long a tracer fired from Start at Vel burns: its row's burn, or, for a ship's spark, until it is in the sea. */
+		double TracerLifeNow(const AirRow& Row, const Vec& Start, const Vec& Vel) const;
 		// (the air look: AirTracerLife seconds alight, a streak AirStreakS seconds of flight long, dimming from
 		// AirDimFrom of its life to AirDimTo and out over AirOutS; no more than AirTracerMost alight at once, the
 		// guns farthest from the eye going without first)

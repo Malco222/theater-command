@@ -169,8 +169,12 @@ struct FAirBattleState
 	 * -1 not yet read, 0 off (the older B-17, Content/Models/B17.json), 1 on (B17Fine.json). */
 	int B17FineOn = -1;
 
+	/** The Battle rules card's "New B-17" (rule "flyB17New"), read with it (AAirBattle::B17NewRead): -1 not yet read, 0 off
+	 * (B17FineOn's B-17), 1 on (Content/Models/Hull/B17New: her own meshes and painted sheets close to). */
+	int B17NewOn = -1;
+
 	/** The Battle rules card's "Finer bombers and attack aircraft" (rule "flyPlanesFine"), read as the battle began
-	 * (AAirBattle::PlanesFineRead): -1 not yet read, 0 off (today's He111, Stuka, Sturmovik and Bomber files), 1 on. */
+	 * (AAirBattle::PlanesFineRead): -1 not yet read, 0 off (today's He111, Stuka, Sturmovik, Bomber, Lancaster, Dauntless, Kate and Val files), 1 on. */
 	int PlanesFineOn = -1;
 
 	/** The Battle rules card's "Turning airscrews" (rule "flyPropSpin", release 2), read when the battle's first shape is
@@ -188,7 +192,8 @@ struct FAirBattleState
 	bool bNoseArtRead = false;
 	AirNoseArt::Index NoseArtList;
 	std::string NoseArtPanelsText;
-	/** (the finer B-17's own panel, Content/Data/NoseArt/panels-fine.json, read with the rest only while B17FineOn) */
+	/** (the finer B-17's own panel, Content/Data/NoseArt/panels-fine.json, read with the rest only while B17FineOn; with
+	 * B17NewOn the new one's, panels-new.json, in its place) */
 	std::string NoseArtFinePanelsText;
 	std::map<std::string, AirNoseArt::Panel> NoseArtPanels;
 	std::map<std::string, bool> NoseArtModels;
@@ -271,12 +276,26 @@ struct FAirBattleState
 	// "flyBombLook" read once as the battle opens (AirRowsRead): -1 not yet read, 0 off (every bomb the plain grey rod,
 	// to the byte), 1 on. Looks only: nothing the rules count reads it. ----
 	int BombLookOn = -1;
+	// ---- Aircraft glass seen through (22 December 2026; Brian's Mac of 16 December shows the B-17's nose a solid blue cone
+	// with her crew modelled behind it; AIR-SCENE.md item 112, Battle/AirGlass.h). The row "flyGlass" read once as the
+	// battle opens (AirRowsRead): -1 not yet read, 0 off (glass painted solid, as before) or its material not in the
+	// build, 1 on. Looks only: nothing the rules count reads it. ----
+	int GlassOn = -1;
+	// ---- Guns and turrets follow their fire (22 December 2026; the B-17's top turret fired aft with its barrels drawn ahead;
+	// AIR-SCENE.md item 115, Battle/AirTurret.h). The row "flyGunsTurn" read once as the battle opens (GunsTurnRead): 0 off
+	// (every gun as modelled, as before), 1 on. Looks only: nothing the rules count reads it. ----
+	int GunsTurnOn = 0;
 	// ---- The camera (11 December 2026, Brian's items 13, 14, 15 and 25 after his play of a 3D air battle; the camera
 	// helper, AirBattleCamera.cpp). Each row of the Battle rules card read once as the battle opens
 	// (AAirBattle::CameraRowsRead); off, nothing here is set and the scene is as it was. ----
 	/** "The clock eases between its speeds" (flyPaceEase, item 14): the clock's pace eased (AirDesk::PaceEase, Tick). */
 	bool bPaceEase = false;
 	AirDesk::PaceEase Pace;
+	/** "Long flights are cut, not fast-forwarded" (flyTimeCut, AIR-SCENE.md item 116; Brian, 22 December 2026: "the bombers
+	 * are still flying to fast past the clouds"): the clock's own fast run flown behind a black (AirDesk::TimeCut, Tick;
+	 * drawn by SAirBattleScreen). Read once as a battle begins (AAirBattle::RealPaceRead). */
+	bool bTimeCut = false;
+	AirDesk::TimeCut Cut;
 	/** "A squadron you follow stays followed" (flyFollowKeep, item 13): the chase view keeps to the squadron chosen
 	 * (AirDesk::KeepRide, AimEye), a click takes a squadron only on its tag, and the strategy camera keeps to the
 	 * squadron last clicked, his or the enemy's (Watch: -1 none, the fight), until he clicks another or presses Esc,

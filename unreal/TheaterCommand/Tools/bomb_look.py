@@ -5,6 +5,11 @@ triangles, and this reads them.
     python bomb_look.py DUMP_FOLDER OUT_FOLDER stick   [--model Content/Models/B17Fine.json] [--size 1600x1200]
     python bomb_look.py DUMP_FOLDER OUT_FOLDER close   (the old grey rod beside the American 500 lb, close to)
     python bomb_look.py DUMP_FOLDER OUT_FOLDER lineup  (every kind side by side, to one scale)
+    python bomb_look.py HANG_FOLDER OUT_FOLDER hang --model FILE [--torpedo] [--side]   (her load before it falls, item 106)
+
+hang: an aircraft from below, her doors open (none where she carries it outside), the load still in her: the file's own
+plain shapes (<model>-before.png), and the real ones as the game hangs them (<model>-after.png): air_bombs_test
+--models Content/Models --hang HANG_FOLDER writes them (Battle/AirBombRacks.h).
 
 stick: a B-17 with her doors open and her stick of twelve a moment after the last has left, each bomb where the flight
 core puts it (AirShow's Bays: 0.15 s apart, two rows, from the racked load's place; falling as SmallThings moves them)
@@ -189,6 +194,58 @@ def sway(age, seed, tail_first=False, torpedo=False):
     return max(-math.pi / 2, min(math.pi / 2, up)), side
 
 
+def loaded(path, load, torpedo=False, hung=None):
+    """The aircraft with her load aboard: the file's own part `load`, or, with hung (the game's shape of it), that in its
+    place. Returns her and the middle of her load."""
+    D = json.load(open(path))
+    M = D["near"]
+    P = np.array(M["points"], float).reshape(-1, 3)
+    part = np.array(M["part"], int)
+    names = [p["name"] for p in D["parts"]]
+    own = P[part == names.index(load)]
+    for door in ("bay.port", "bay.starboard"):
+        if door in names and not torpedo:
+            k = names.index(door)
+            piv, axis = Vector(D["parts"][k]["pivot"]), Vector(D["parts"][k]["axis"]).normalized()
+            R = np.array(Matrix.Rotation(math.radians(min(80.0, D["parts"][k]["limits"][1])), 3, axis))
+            sel = part == k
+            P[sel] = (P[sel] - np.array(piv)) @ R.T + np.array(piv)
+    M["points"] = P.ravel().tolist()
+    out = [names.index(n) for n in ("bombs", "torpedo") if n in names and (n != load or hung)]
+    if torpedo:
+        out += [names.index(n) for n in ("bay.port", "bay.starboard") if n in names]
+    keep = np.array(M["triangles"], np.int64).reshape(-1, 3)
+    M["triangles"] = keep[~np.isin(part[keep[:, 0]], out)].ravel().tolist()
+    ob, _ = plane.build(D, True)
+    ob.visible_shadow = True
+    if hung:
+        # (her right hand is -Y once drawn, as plane_shade_look mirrors the file: the load the same, its corners turned)
+        L = json.load(open(hung))
+        flip = np.array([1.0, -1.0, 1.0])
+        place(mesh_of("hung", np.array(L["points"], float).reshape(-1, 3) * flip, np.array(L["facings"], float).reshape(-1, 3) * flip,
+                      srgb_to_lin(np.array(L["paints"], float).reshape(-1, 3) / 255.0), np.array(L["triangles"], np.int64).reshape(-1, 3)[:, [0, 2, 1]]),
+              (0.0, 0.0, 0.0), None, "hung")
+    return 0.5 * (own.min(0) + own.max(0))
+
+
+def hang(folder, out, model, size, torpedo):
+    name = os.path.splitext(os.path.basename(model))[0] + ("-torpedo" if torpedo else "")
+    load = "torpedo" if torpedo else "bombs"
+    real = os.path.join(folder, os.path.splitext(os.path.basename(model))[0] + "-" + load + ".json")
+    for when, hung in (("before", None), ("after", real)):
+        sc, so = scene(size, samples=64)
+        mid = loaded(model, load, torpedo, hung)
+        sun_from(so, (0.35, -0.75, 0.56))
+        # (from under her, a little ahead and to her left; the sky's light a stop up, both pictures alike, to see into
+        # the shade of the bay)
+        sc.world.node_tree.nodes["Background"].inputs["Strength"].default_value = 2.0
+        look = Vector((mid[0], 0.0, mid[2] - 0.15))
+        camera(sc, look + (Vector((2.6, -4.8, -2.6)) if "--side" in sys.argv else Vector((2.4, -1.7, -6.4))), look, lens=50.0)
+        sc.render.filepath = os.path.join(os.path.abspath(out), f"{name}-{when}.png")
+        bpy.ops.render.render(write_still=True)
+        print("wrote", sc.render.filepath, flush=True)
+
+
 def aircraft(path):
     """The aircraft as the battle draws her on her bomb run: her shade on, her bay's doors open, her racked load gone
     (it is hidden as her stick begins). Returns the racked load's box, for where her bombs leave her."""
@@ -349,6 +406,8 @@ def main(argv):
         stick(folder, out, model, size, kind=kind, count=count, name=name)
     elif what == "close":
         close(folder, out, size)
+    elif what == "hang":
+        hang(folder, out, model, size, "--torpedo" in argv)
     elif what == "lineup":
         lineup(folder, out, size)
 

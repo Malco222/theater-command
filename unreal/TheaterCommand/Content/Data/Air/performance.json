@@ -1088,7 +1088,8 @@
     "Lancaster",
     "Lancaster I",
     "Lancaster B.I",
-    "Lancaster III"
+    "Lancaster III",
+    "LancasterFine"
    ],
    "nation": "UK",
    "role": "heavy bomber",
@@ -4315,7 +4316,8 @@
     "SBD",
     "SBD-3",
     "SBD-5",
-    "Dauntless"
+    "Dauntless",
+    "DauntlessFine"
    ],
    "nation": "USA",
    "role": "dive bomber",
@@ -5793,7 +5795,8 @@
    "names": [
     "B5N",
     "B5N2",
-    "Kate"
+    "Kate",
+    "KateFine"
    ],
    "nation": "JAP",
    "role": "torpedo bomber",
@@ -6026,7 +6029,8 @@
     "D3A",
     "D3A1",
     "D3A2",
-    "Val"
+    "Val",
+    "ValFine"
    ],
    "nation": "JAP",
    "role": "dive bomber",

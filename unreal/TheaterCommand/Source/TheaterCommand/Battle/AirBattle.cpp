@@ -7,7 +7,9 @@
 #include "Battle/AirBattleScreen.h"
 #include "Battle/AirBattleState.h"
 #include "Battle/AirBattleUnitColours.inl"
+#include "Battle/AirBombRacks.h"
 #include "Battle/AirBombs.h"
+#include "Battle/AirGlass.h"
 #include "Battle/AirGround.h"
 #include "Battle/AirLight.h"
 #include "Battle/AirLand.h"
@@ -17,6 +19,7 @@
 #include "Battle/AirLooks.h"
 #include "Misc/ScopeExit.h"
 #include "Battle/AirStage.h"
+#include "Battle/AirTurret.h"
 #include "Battle/LandLive.h"
 #include "Battle/ShipGuns.h"
 #include "Camera/CameraActor.h"
@@ -825,6 +828,62 @@ static void BoxApartRead(AirShow::Show& Show)
 	}
 }
 
+// (release 2, pass 4 of 22 December 2026: Brian, 11 December, "the fire from the machine guns didn't look that real") The
+// Battle rules card's "Gunners' fire true to their guns" (FLandLive's rule "flyGunTrue"; -TheaterAirGunTrue on,
+// -TheaterAirNoGunTrue off), read once as a battle opens into AirShow::Show::SetGunTrue: on, every bomber's tracers leave
+// the gun her file has, and no gunner swings his gun faster than he can lay it. Looks only: who is lost, when and where stay
+// the battle's. Said in the log only when on: off, the log is as it was, line for line.
+static bool GunTrueOn()
+{
+	return FLandLive::RuleNow(TEXT("flyGunTrue"));
+}
+
+static void GunTrueRead(AirShow::Show& Show)
+{
+	Show.SetGunTrue(GunTrueOn());
+	if (Show.GunTrue())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Gunners' fire true to their guns\" (flyGunTrue) on: each gunner's tracers leave his own gun in his aircraft's file, and a burst that would swing his gun faster than he lays it is held a quarter of a second."));
+	}
+}
+
+// (release 2, pass 4 of 22 December 2026: Brian, 11 December, "the fighters fly around aimlessly") The Battle rules card's
+// "Fighters press their attacks" (FLandLive's rule "flyPressOn"; -TheaterAirPressOn on, -TheaterAirNoPressOn off), read once
+// as a battle opens into AirShow::Show::SetPressOn: on, the fighters in a fight fly about the bombers as they are drawn,
+// not about the battle's own place for them, kilometres off once a raid has bombed. Looks only: who is lost and when stay
+// the battle's. Said in the log only when on: off, the log is as it was, line for line.
+static bool PressOnOn()
+{
+	return FLandLive::RuleNow(TEXT("flyPressOn"));
+}
+
+static void PressOnRead(AirShow::Show& Show)
+{
+	Show.SetPressOn(PressOnOn());
+	if (Show.PressesOn())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Fighters press their attacks\" (flyPressOn) on: the fighters in a fight fly about the bombers as they are drawn, through their turn for home."));
+	}
+}
+
+// (release 2, pass 4 of 22 December 2026, AIR-SCENE.md item 115) The Battle rules card's "Guns and turrets follow their fire"
+// (FLandLive's rule "flyGunsTurn"; -TheaterAirGunsTurn on, -TheaterAirNoGunsTurn off), read once as a battle opens: on, the
+// show tells which way each gunner has his gun (AirShow::Show::SetGunsTurn), and a near aircraft's turrets and guns are
+// drawn turned that way (TurnGuns, Battle/AirTurret). It needs flyGunTrue, whose guns stand where the files have them. Said
+// in the log only when on: off, the log is as it was, line for line.
+static void GunsTurnRead(FAirBattleState& S)
+{
+	const bool bAsked = FLandLive::RuleNow(TEXT("flyGunsTurn"));
+	S.GunsTurnOn = bAsked && S.Show.GunTrue() ? 1 : 0;
+	S.Show.SetGunsTurn(S.GunsTurnOn == 1);
+	if (bAsked)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Guns and turrets follow their fire\" (flyGunsTurn) %s"),
+			S.GunsTurnOn == 1 ? TEXT("on: a near aircraft's turrets and hand guns turn to the line each gunner has laid, no faster than he lays it, and go back to rest after.")
+				: TEXT("asked for, but \"Gunners' fire true to their guns\" (flyGunTrue) is off: every gun stays as modelled."));
+	}
+}
+
 // (release 2, pass 3 of 15 December 2026: Brian, "when the torpedo or dive bombers are going after a ship have tons of
 // anti aircraft gun flak like real like") The Battle rules card's "Ships throw up a wall of anti-aircraft fire" (FLandLive's
 // rule "flyShipFlak"; -TheaterAirShipFlak on, -TheaterAirNoShipFlak off), read once as a battle opens into
@@ -1223,6 +1282,9 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	GunLineSay(S.Show);
 	FormationSay(S.Show);
 	BoxApartRead(S.Show); // (the bombers kept apart, read once as the battle opens; off, nothing changes)
+	GunTrueRead(S.Show); // (the gunners' fire from their own guns, read once as the battle opens; off, nothing changes)
+	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
+	GunsTurnRead(S); // (the guns drawn turned to their fire, read once as the battle opens; off, nothing changes)
 	ShipFlakRead(S); // (the ships' wall of fire, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
 	LogBombRun(S.Show);
@@ -1319,6 +1381,9 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	GunLineSay(S.Show);
 	FormationSay(S.Show);
 	BoxApartRead(S.Show); // (the bombers kept apart, read once as the battle opens; off, nothing changes)
+	GunTrueRead(S.Show); // (the gunners' fire from their own guns, read once as the battle opens; off, nothing changes)
+	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
+	GunsTurnRead(S); // (the guns drawn turned to their fire, read once as the battle opens; off, nothing changes)
 	ShipFlakRead(S); // (the ships' wall of fire, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
 	LogBombRun(S.Show);
@@ -1459,6 +1524,12 @@ static void AirRowsRead(FAirBattleState& S)
 			UE_LOG(LogTheater, Display, TEXT("Air battle: bombs as the real ones were: on (the Battle rules card's row flyBombLook, or -TheaterAirBombLook): %d real bombs and torpedoes to their own sizes and paint (Battle/AirBombs.h), each aircraft letting go her own country's, the fine shape near the eye and a lighter one past it; each rocks as the air takes its fins and steadies. Off: every one a plain grey rod."),
 				static_cast<int32>(AirBombs::Kinds().size()));
 		}
+	}
+	// (aircraft glass seen through, 22 December 2026: Battle/AirGlass.h's flyGlass, AIR-SCENE.md item 112; said as its
+	// material is found, in Open)
+	if (S.GlassOn < 0)
+	{
+		S.GlassOn = FLandLive::RuleNow(TEXT("flyGlass")) ? 1 : 0;
 	}
 }
 
@@ -1759,6 +1830,45 @@ bool AAirBattle::Open(const FString& Why)
 				UE_LOG(LogTheater, Display, TEXT("Air battle: light from the sky and the cloud below on aircraft: on (the Battle rules card's row flySkyFill, or -TheaterAirSkyFill): every aircraft ink on M_AirPaint, strength %.2f, sky %.2f of the sun's, below %.2f of the light from below (its lamp dark, its light in the fill), sunlit side holds %.2f back, bare metal mirrors %.2f (-TheaterAirSkyFill=strength,sky,below,sunhold,mirror)."),
 					FillStrength, FillSkyShare, FillBelowShare, FillSunHold, FillMirror);
 			}
+		}
+	}
+	// (the row flyGlass, Battle/AirGlass.h, AIR-SCENE.md item 112: the panes' own see-through material, M_AirGlass. Off,
+	// nothing here runs and nothing is said. One missing or older than this build turns the row off, said once: every
+	// aircraft keeps her painted glass.)
+	GlassInk = nullptr;
+	GlassSkyWas = FLinearColor(-1.0f, -1.0f, -1.0f);
+	GlassBelowWas = FLinearColor(-1.0f, -1.0f, -1.0f);
+	if (S.GlassOn == 1)
+	{
+		UMaterialInterface* PaneBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_AirGlass.M_AirGlass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		UMaterialInstanceDynamic* PaneMade = PaneBase ? UMaterialInstanceDynamic::Create(PaneBase, this) : nullptr;
+		// (the stale-asset sentinel, never set by the game: an M_AirGlass built before this build's nodes holds another)
+		if (!PaneMade || FMath::Abs(PaneMade->K2_GetScalarParameterValue(TEXT("GlassEdition")) - static_cast<float>(AirGlass::Edition)) > 0.001f)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Air battle: see-through glass: on, but /Game/Campaign/Materials/M_AirGlass is %s (run TC_REBUILD=M_AirGlass Tools/build_content.sh with the editor closed): every aircraft keeps her painted glass."),
+				PaneMade ? TEXT("older than this build") : TEXT("missing"));
+			S.GlassOn = 0;
+		}
+		else
+		{
+			// (its numbers, for stills without a rebuild: -TheaterAirGlassLook=veil,face,rim,glint, each optional)
+			AirGlass::Tune PaneLook;
+			FString PaneAsked;
+			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirGlassLook="), PaneAsked, false))
+			{
+				std::string PaneWhy;
+				if (!AirGlass::ParseLook(std::string(TCHAR_TO_UTF8(*PaneAsked)), PaneLook, PaneWhy))
+				{
+					UE_LOG(LogTheater, Warning, TEXT("Air battle: see-through glass: -TheaterAirGlassLook=%s: %s."), *PaneAsked, UTF8_TO_TCHAR(PaneWhy.c_str()));
+				}
+			}
+			PaneMade->SetScalarParameterValue(TEXT("GlassVeil"), static_cast<float>(PaneLook.Veil));
+			PaneMade->SetScalarParameterValue(TEXT("GlassFace"), static_cast<float>(PaneLook.Face));
+			PaneMade->SetScalarParameterValue(TEXT("GlassRim"), static_cast<float>(PaneLook.Rim));
+			GlassGlint = PaneLook.Glint * AirGlass::GlintLight;
+			GlassInk = PaneMade;
+			UE_LOG(LogTheater, Display, TEXT("Air battle: see-through glass: on (the Battle rules card's row flyGlass, or -TheaterAirGlass): the panes of an aircraft near the eye on M_AirGlass, tint %.2f, mirroring %.2f looked at squarely and %.2f at the rim, sun's glint %.2f (-TheaterAirGlassLook=veil,face,rim,glint); far shapes keep painted glass."),
+				PaneLook.Veil, PaneLook.Face, PaneLook.Rim, PaneLook.Glint);
 		}
 	}
 	Effects = MakeUnique<FBattleEffects>();
@@ -2982,6 +3092,8 @@ void AAirBattle::LightTheBattle()
 		}
 	}
 	SkyFillSet(UnderScale); // (the row flySkyFill: nothing with it off)
+	GlassLightSet(UnderScale); // (the row flyGlass: nothing with it off)
+	HullLightSet(UnderScale); // (the row flyB17New, her own glass: nothing with it off)
 }
 
 void AAirBattle::KeepTheTableHidden()
@@ -4641,7 +4753,25 @@ void AAirBattle::Tick(float DeltaSeconds)
 	// (and at the player's pace while the strike is on and 5 s after, so the bombs and the dives are seen at the
 	// battle's own pace: the flight core's Show::StrikeOn, the realism audit's 4.2)
 	S.Clock.bStrike = S.Show.StrikeOn();
-	const double Asked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
+	const double Clocked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
+	// (the row "flyTimeCut", Brian, 22 December 2026: "the bombers are still flying to fast past the clouds": the clock's
+	// own fast run, until the formations meet and on the way home, is flown behind a black and never seen: AirDesk::TimeCut.
+	// While the black stands or moves nothing is eased, the pace taken at once as off a hold; off, as it was)
+	const bool bCutWas = S.bTimeCut && S.Cut.Running();
+	const double Asked = S.bTimeCut ? S.Cut.Step(Clocked, S.Clock.PlayerRun(), S.Clock.FastShare(), S.Clock.Home(), Real, S.Board.Scale) : Clocked;
+	if (bCutWas && !S.Cut.Running())
+	{
+		// (for the Mac: in a live battle the hidden run asks four times the rules' work a frame; how long the black stood)
+		UE_LOG(LogTheater, Display, TEXT("Air battle: a cut ends: %.1f air minutes flown behind the black in %.1f real seconds"), S.Cut.AirPassed() / 60.0, S.Cut.Took());
+	}
+	if (S.bTimeCut && S.Cut.Cover() > 0.0)
+	{
+		S.Pace.Step(0.0, Real);
+		if (S.Cut.Running())
+		{
+			S.ClockTag = S.Cut.Says();
+		}
+	}
 	// (the row "flyPaceEase", Brian's item 14: the pace eased between the clock's speeds, never a twentyfold step between two
 	// frames as the formations meet or the fight winds down: AirDesk::PaceEase; off, as it was)
 	const double Run = S.bPaceEase ? S.Pace.Step(Asked, Real) : Asked;
@@ -4987,6 +5117,7 @@ void AAirBattle::B17FineRead()
 	{
 		return;
 	}
+	AirShow::SetNewB17(false); // (the row "flyB17New": read at the end, B17NewRead; until then her file is the finer one's)
 	State->B17FineOn = FLandLive::RuleNow(TEXT("b17Fine")) ? 1 : 0;
 	if (State->B17FineOn == 1 && !FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("Models") / (AirParts::Wide(AirShow::FileOf("B17", true)) + TEXT(".json"))))
 	{
@@ -5000,6 +5131,7 @@ void AAirBattle::B17FineRead()
 		UE_LOG(LogTheater, Display, TEXT("Air battle: finer B-17: on (the Battle rules card's Finer B-17, or -TheaterAirB17Fine); at most %d of her close-up shapes made in a battle (-TheaterAirB17FineNear=N)."),
 			B17FineNearMost());
 	}
+	B17NewRead(); // (the row "flyB17New", which takes the finer one's place: AirBattleHull.inl)
 }
 
 void AAirBattle::B17SheenRead()
@@ -5029,10 +5161,14 @@ void AAirBattle::B17SheenRead()
 		UE_LOG(LogTheater, Display, TEXT("Air battle: B-17 paint sheen: on, but the Finer B-17 is off, so no B-17 wears it (it is her file's finish)."));
 		return;
 	}
+	if (State->B17NewOn == 1)
+	{
+		return; // (the row "flyB17New": her finish is on her painted sheets)
+	}
 	if (!bSheenKeptRead)
 	{
 		// (her file's points: the sheen file is one a point of them, and so is her baked shade)
-		constexpr size_t NearPoints = 143899, FarPoints = 15534;
+		constexpr size_t NearPoints = 148192, FarPoints = 15534;
 		TArray<uint8> Bytes;
 		if (!FFileHelper::LoadFileToArray(Bytes, *(FPaths::ProjectContentDir() / TEXT("Data/AirSkin/B17Fine-sheen.json"))))
 		{
@@ -5173,10 +5309,28 @@ void AAirBattle::RealPaceRead()
 			? TEXT("on, but this is a picture run, the timing eye or a run of fixed steps: x1 stays real time")
 			: TEXT("on (the Battle rules card's Raids fly at the slower, real pace, or -TheaterAirRealPace): x1 runs at half of real time, as x1/2 ran"));
 	}
+	// The Battle rules card's "Long flights are cut, not fast-forwarded" (rule "flyTimeCut", AIR-SCENE.md item 116; Brian,
+	// 22 December 2026 17:08Z: "the bombers are still flying to fast past the clouds. i thought we fixed this"): the
+	// clock's own x10, until the formations meet and on the way home, flown behind a black (AirDesk::TimeCut, Tick). Read
+	// here, once, with the pace. Not for a run that is timed (as above) or that nobody watches (-unattended: the Mac's
+	// jobs take their pictures and marks by the clock's own run), unless -TheaterAirTimeCut asks for it by name.
+	const bool bCutRow = FLandLive::RuleNow(TEXT("flyTimeCut"));
+	const bool bCutAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterAirTimeCut"));
+	State->bTimeCut = bCutRow && (bCutAsked || !(bTimed || FApp::IsUnattended()));
+	if (bCutRow)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: long flights cut: %s"), State->bTimeCut
+			? TEXT("on (the Battle rules card's Long flights are cut, not fast-forwarded, or -TheaterAirTimeCut): the clock's x10 is flown behind a black")
+			: TEXT("on, but this run is timed or unattended: the clock's x10 runs in view (-TheaterAirTimeCut for the cut)"));
+	}
 }
 
 int32 AAirBattle::B17FineNearMost()
 {
+	if (AirShow::NewB17())
+	{
+		return HullNearMost(); // (the row "flyB17New": they share her meshes)
+	}
 	// (each finer B-17 that once comes near keeps her close-up shape for the battle, some 31 to 37 MB a copy by arithmetic:
 	// no more than this many are made for bombers not ridden; each bomber ridden (the close view's, the timing eye's) gets
 	// hers as well and keeps it, so a battle holds at most this many plus the bombers ridden in it; the rest stay on her
@@ -5236,9 +5390,11 @@ void AAirBattle::PlanesFineRead()
 {
 	// The Battle rules card's "Finer bombers and attack aircraft" (FLandLive's rule "flyPlanesFine", AIR-SCENE.md item 100):
 	// the He 111, the Stuka, the Sturmovik and the plain twin-engined bomber drawn from the modeller's newer files
-	// (He111Fine.json, StukaFine.json, SturmovikFine.json, BomberFine.json), read once as the battle begins, as the finer
+	// (He111Fine.json, StukaFine.json, SturmovikFine.json, BomberFine.json; and the Lancaster, item 107, from
+	// LancasterFine.json; and the Dauntless, the Kate and the Val, item 117, from DauntlessFine.json, KateFine.json and
+	// ValFine.json), read once as the battle begins, as the finer
 	// B-17 is (B17FineRead): every reader of their files, every shape kept for the run and the flight core's engines
-	// (AirShow::SetFinePlanes) agree for the whole battle. Off when any of the four is not in the build. Said only when on.
+	// (AirShow::SetFinePlanes) agree for the whole battle. Off when any of the eight is not in the build. Said only when on.
 	if (!State)
 	{
 		return;
@@ -5246,12 +5402,13 @@ void AAirBattle::PlanesFineRead()
 	State->PlanesFineOn = FLandLive::RuleNow(TEXT("flyPlanesFine")) ? 1 : 0;
 	if (State->PlanesFineOn == 1)
 	{
-		static const TCHAR* const FineFiles[] = { TEXT("He111Fine"), TEXT("StukaFine"), TEXT("SturmovikFine"), TEXT("BomberFine") };
+		static const TCHAR* const FineFiles[] = { TEXT("He111Fine"), TEXT("StukaFine"), TEXT("SturmovikFine"), TEXT("BomberFine"), TEXT("LancasterFine"),
+			TEXT("DauntlessFine"), TEXT("KateFine"), TEXT("ValFine") };
 		for (const TCHAR* FineFile : FineFiles)
 		{
 			if (!FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("Models") / (FString(FineFile) + TEXT(".json"))))
 			{
-				UE_LOG(LogTheater, Warning, TEXT("Air battle: finer bombers and attack aircraft: Content/Models/%s.json is not in the build, so the older four fly."), FineFile);
+				UE_LOG(LogTheater, Warning, TEXT("Air battle: finer bombers and attack aircraft: Content/Models/%s.json is not in the build, so the older eight fly."), FineFile);
 				State->PlanesFineOn = 0;
 				break;
 			}
@@ -5268,8 +5425,8 @@ void AAirBattle::PlanesFineRead()
 
 int32 AAirBattle::PlanesFineNearMost()
 {
-	// (as B17FineNearMost: each finer He 111, Stuka, Sturmovik or plain bomber that once comes near keeps her close-up
-	// shape for the battle, 50,000 to 76,000 triangles, about half a finer B-17's; no more than this many, the four
+	// (as B17FineNearMost: each finer He 111, Stuka, Sturmovik, plain bomber, Lancaster, Dauntless, Kate or Val that once comes near keeps her
+	// close-up shape for the battle, 44,000 to 79,000 triangles, about half a finer B-17's; no more than this many, the eight
 	// together, for aircraft not ridden; the rest stay on their far shapes however near they come)
 	static const int32 Most = []()
 	{
@@ -5502,6 +5659,11 @@ TArray<UMaterialInstanceDynamic*> AAirBattle::AirInks() const
 			}
 		}
 	}
+	// (the row "flyB17New": her two painted sheets, and the paint laid over them; none with it off)
+	for (int32 K = 0; K + 1 < HullInks.Num(); ++K)
+	{
+		Out.Add(HullInks[K].Get());
+	}
 	return Out;
 }
 
@@ -5563,6 +5725,36 @@ void AAirBattle::SkyFillSet(double UnderScale)
 	}
 }
 
+void AAirBattle::GlassLightSet(double UnderScale)
+{
+	// The row "flyGlass" (AIR-SCENE.md item 112): what the panes mirror, the sky above and the deck, sea or ground below as
+	// the day's light where the eye is has them (AirSheen::FillOf at its own numbers, whether the row flySkyFill is on or
+	// not), and the sun's glint; set only when it has moved enough to see.
+	if (!State.IsValid() || State->GlassOn != 1 || !GlassInk)
+	{
+		return;
+	}
+	const bool bNight = State->Board.bNight;
+	const bool bOverLand = State->Board.StageKey.empty() && !State->Board.Land.empty();
+	AirSheen::Rgb Above, Under;
+	AirSheen::FillOf(7.0, WeatherSky, UnderScale * AirSheen::UnderOf(WeatherBounce, bNight), WeatherBounce, bNight, bOverLand, AirSheen::FillTune(), Above, Under);
+	const FLinearColor SkyNow(static_cast<float>(Above.R), static_cast<float>(Above.G), static_cast<float>(Above.B), 0.0f);
+	const FLinearColor BelowNow(static_cast<float>(Under.R), static_cast<float>(Under.G), static_cast<float>(Under.B), 0.0f);
+	// (the glint as strong as the sun is where the eye is: none under a whole deck, none by night)
+	const FVector Sun = TowardSun().GetSafeNormal();
+	const FLinearColor SunNow(static_cast<float>(Sun.X), static_cast<float>(Sun.Y), static_cast<float>(Sun.Z), bNight ? 0.0f : static_cast<float>(GlassGlint * FMath::Clamp(static_cast<double>(WeatherSun), 0.0, 1.0)));
+	if (SkyNow.Equals(GlassSkyWas, 0.002f) && BelowNow.Equals(GlassBelowWas, 0.002f) && SunNow.Equals(GlassSunWas, 0.002f))
+	{
+		return;
+	}
+	GlassSkyWas = SkyNow;
+	GlassBelowWas = BelowNow;
+	GlassSunWas = SunNow;
+	GlassInk->SetVectorParameterValue(TEXT("GlassSky"), SkyNow);
+	GlassInk->SetVectorParameterValue(TEXT("GlassBelow"), BelowNow);
+	GlassInk->SetVectorParameterValue(TEXT("GlassSun"), SunNow);
+}
+
 FString AAirBattle::ModelFor(const FString& Model, const FString& Nation, bool bFighter) const
 {
 	// The battle's model names (the unit table's, and the carrier aircraft's), as the miniature kit knows them: a
@@ -5585,13 +5777,14 @@ FString AAirBattle::ModelFor(const FString& Model, const FString& Nation, bool b
 	// with the row off, the name and every one of them is what it always was)
 	const bool bFine = State && State->B17FineOn == 1;
 	// (and its "Finer bombers and attack aircraft", row flyPlanesFine: the He 111, the Stuka, the Sturmovik and the plain
-	// bomber, a nation's stand-in among them, drawn from their newer files the same way: AirShow::FinePlaneFileOf)
+	// bomber, a nation's stand-in among them, the Lancaster, the Dauntless, the Kate and the Val, drawn from their newer files the same way: AirShow::FinePlaneFileOf)
 	const bool bPlanesFine = State && State->PlanesFineOn == 1;
 	// (and its "Silver Mustang": every Mustang drawn from MustangBare.json, her bare metal file, the same way, from the
 	// month her file's natural metal scheme stands (with the campaign's one look, every month); with the row off, her
 	// file not read, or before that month, the name is what it always was)
 	const bool bBare = State && State->MustangMetalOn == 1 && BareNow && (::UnitTable::OneLook() || (BareFromMonth >= 0 && ::UnitTable::Month() >= BareFromMonth));
-	const FString Asked = Model + TEXT("|") + Nation + (bFighter ? TEXT("|f") : TEXT("|b")) + (bFine ? TEXT("|fine") : TEXT("")) + (bPlanesFine ? TEXT("|planes") : TEXT("")) + (bBare ? TEXT("|bare") : TEXT(""));
+	// (and its "New B-17", row flyB17New: the B-17 of 22 December in the finer one's place, by the same call, FileOf)
+	const FString Asked = Model + TEXT("|") + Nation + (bFighter ? TEXT("|f") : TEXT("|b")) + (!bFine ? TEXT("") : AirShow::NewB17() ? TEXT("|new") : TEXT("|fine")) + (bPlanesFine ? TEXT("|planes") : TEXT("")) + (bBare ? TEXT("|bare") : TEXT(""));
 	if (const FString* Answered = Found.Find(Asked))
 	{
 		return *Answered;
@@ -5617,6 +5810,9 @@ namespace AirParts
 		TArray<int32> Triangles;
 		TArray<FVector> Normals;
 		TArray<FColor> Colors;
+		/** Which points a group's earned colours painted (1; 2 a new corner in her own paint), one a point: only on a near
+		 * shape of the row "flyB17New" that wears them (UnitColoursLay), else empty. */
+		TArray<uint8> Earned;
 		/** Her own finish a point, carried in the mesh's first texture coordinate (the rows "flyB17Sheen" and
 		 * "flyMustangMetal": Battle/AirSheen's Carry, U her roughness below 0.9, V her metal); empty for every other shape
 		 * and with the rows off. Drawn only where it is one a point (UvOf). */
@@ -5647,6 +5843,8 @@ namespace AirParts
 			TArray<int32> Triangles;
 			TArray<FColor> Colors;
 			TArray<FVector2D> Sheen;
+			/** (the panes and their lining) which of the shape's points each was. */
+			TArray<int32> From;
 			FVector Pivot = FVector::ZeroVector, Axis = FVector::ForwardVector;
 			double Most = 85.0;
 		};
@@ -5655,6 +5853,23 @@ namespace AirParts
 		/** A far shape's airscrews' blades, one piece a screw as Screws (the row "flyPropSpin": taken out of the far shape
 		 * with its blur disc, TakeFarScrews), drawn standing still for an engine stopped and feathered. */
 		TArray<FPiece> StillBlades;
+		/** The row "flyGlass" (Battle/AirGlass.h): the near shape's panes, taken out of it to be drawn see-through, and the
+		 * walls about them drawn a second time facing in. Empty with the row off, and for a file with nobody behind its
+		 * glass. */
+		FPiece Panes, Lining;
+		/** The row "flyGunsTurn" (Battle/AirTurret.h): her gun positions by the file's own law, and each one's triangles,
+		 * taken out of the near shape to turn: a turret's own points first, its guns' from GunsFrom on; and which of the
+		 * panes above turn with one (their place among the panes' points, the mount, and whether they lift with its guns).
+		 * Empty with the row off. */
+		struct FGunPane
+		{
+			int32 Point = 0, Mount = 0;
+			bool bLifts = false;
+		};
+		AirTurret::File GunLaw;
+		TArray<FPiece> Guns;
+		TArray<int32> GunsFrom;
+		TArray<FGunPane> GunPanes;
 		/** Its kill slots, for an ace's victories (the file's tally.kills; AirBattleTally.cpp): read when an ace first
 		 * needs them, from its file (Kind) as its points were brought in (Middle, Fit). */
 		FAirTallySide Kills;
@@ -6289,7 +6504,108 @@ namespace AirParts
 		}
 	}
 
-	static void TakeBay(FShape& Shape, const FMiniatureMesh& Made, const FString& Kind, const FVector& Middle, double Fit, double U)
+	/**
+	 * (the row "flyGlass", Battle/AirGlass.h) A near shape's panes lifted out of it into a piece of their own, and the walls
+	 * about them laid again facing in, in the file's cockpit paint, and her men put right side out: last of all, once its airscrews and its bay are out. A
+	 * file whose glass has nobody behind it, or whose points are not the shape's, is left as it was. True when opened.
+	 */
+	static bool TakePanes(FShape& Shape, const FMiniatureMesh& Made, const FString& Kind, const FVector& Middle, double Fit, double U)
+	{
+		if (Kind.StartsWith(TEXT("Hull/")))
+		{
+			return false; // (the row "flyB17New": her glass is in meshes of her own, AirBattleHull.inl)
+		}
+		FString Text;
+		if (!(Fit > 0.0) || Shape.Points.Num() != Made.Vertices.Num() || Shape.Normals.Num() != Shape.Points.Num() || Shape.Colors.Num() != Shape.Points.Num()
+			|| !FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Models") / (Kind + TEXT(".json")))))
+		{
+			return false;
+		}
+		const std::string FileText(TCHAR_TO_UTF8(*Text));
+		const std::vector<int> FilePaints = AirScrew::NearPaints(FileText);
+		if (FilePaints.empty() || static_cast<int32>(FilePaints.size()) > Shape.Points.Num())
+		{
+			return false;
+		}
+		const AirGlass::Paints Are = AirGlass::PaintsOf(FileText);
+		std::vector<double> At, Out;
+		At.reserve(static_cast<size_t>(Shape.Points.Num()) * 3);
+		Out.reserve(static_cast<size_t>(Shape.Points.Num()) * 3);
+		for (int32 K = 0; K < Shape.Points.Num(); ++K)
+		{
+			const FVector Place = Shape.Points[K] / (U * Fit) + Middle / U; // (in the file's own metres, as ShapeOf took them)
+			At.insert(At.end(), { Place.X, Place.Y, Place.Z });
+			Out.insert(Out.end(), { Shape.Normals[K].X, Shape.Normals[K].Y, Shape.Normals[K].Z });
+		}
+		const std::vector<int> Corners(Shape.Triangles.GetData(), Shape.Triangles.GetData() + Shape.Triangles.Num());
+		const AirGlass::Opened Found = AirGlass::Open(Are, FilePaints, At, Out, Corners);
+		if (!Found.bOpen)
+		{
+			return false;
+		}
+		// (her men's heads, helmets and boots right side out, before anybody sees them: AirGlass::Opened::Turned)
+		for (const int Triangle : Found.Turned)
+		{
+			const int32 Second = Shape.Triangles[Triangle * 3 + 1];
+			Shape.Triangles[Triangle * 3 + 1] = Shape.Triangles[Triangle * 3 + 2];
+			Shape.Triangles[Triangle * 3 + 2] = Second;
+		}
+		for (const int Point : Found.TurnedPoints)
+		{
+			Shape.Normals[Point] = -Shape.Normals[Point];
+		}
+		const double Inset = AirGlass::LiningInsetM * U * Fit;
+		auto Lift = [&Shape, Inset](const std::vector<int>& Which, FShape::FPiece& Into, bool bInward, const FColor& Within)
+		{
+			TMap<int32, int32> Remap;
+			for (const int Triangle : Which)
+			{
+				int32 Three[3] = { 0, 0, 0 };
+				for (int32 C = 0; C < 3; ++C)
+				{
+					const int32 Corner = Shape.Triangles[Triangle * 3 + C];
+					const int32* Was = Remap.Find(Corner);
+					if (!Was)
+					{
+						Was = &Remap.Add(Corner, Into.Points.Num());
+						Into.Points.Add(bInward ? Shape.Points[Corner] - Shape.Normals[Corner] * Inset : Shape.Points[Corner]);
+						Into.Normals.Add(bInward ? -Shape.Normals[Corner] : Shape.Normals[Corner]);
+						Into.Colors.Add(bInward ? Within : Shape.Colors[Corner]);
+						Into.From.Add(Corner);
+					}
+					Three[C] = *Was;
+				}
+				if (bInward)
+				{
+					Into.Triangles.Append({ Three[0], Three[2], Three[1] });
+				}
+				else
+				{
+					Into.Triangles.Append({ Three[0], Three[1], Three[2] });
+				}
+			}
+		};
+		Lift(Found.Panes, Shape.Panes, false, FColor::White);
+		Lift(Found.Lining, Shape.Lining, true, FColor(Are.Lining[0], Are.Lining[1], Are.Lining[2], 255));
+		TArray<int32> Kept;
+		Kept.Reserve(Shape.Triangles.Num());
+		size_t Next = 0;
+		for (int32 T = 0; T + 2 < Shape.Triangles.Num(); T += 3)
+		{
+			if (Next < Found.Panes.size() && Found.Panes[Next] == T / 3)
+			{
+				++Next;
+				continue;
+			}
+			Kept.Append({ Shape.Triangles[T], Shape.Triangles[T + 1], Shape.Triangles[T + 2] });
+		}
+		Shape.Triangles = MoveTemp(Kept);
+		return true;
+	}
+
+	/** (Store, the row "flyBombLook": with no doors to open, the part of this name, slung under her, is lifted out as the
+	 * racked load is, to be hung as the real one and to go when it falls; null, as before, only a bay is) */
+	static void TakeBay(FShape& Shape, const FMiniatureMesh& Made, const FString& Kind, const FVector& Middle, double Fit, double U, const TCHAR* Store = nullptr)
 	{
 		FString Text;
 		TSharedPtr<FJsonObject> File;
@@ -6331,12 +6647,12 @@ namespace AirParts
 				}
 				PieceOfPart.Add(K, DoorsFound++);
 			}
-			else if (Name == TEXT("bombs"))
+			else if (Name == TEXT("bombs") || (Store && Name == Store))
 			{
 				PieceOfPart.Add(K, 2);
 			}
 		}
-		if (DoorsFound != 2)
+		if (DoorsFound != 2 && !(Store && DoorsFound == 0))
 		{
 			return;
 		}
@@ -6388,11 +6704,252 @@ namespace AirParts
 		}
 		if (Pieces[0].Triangles.Num() == 0 || Pieces[1].Triangles.Num() == 0)
 		{
+			// (the row "flyBombLook": no doors, or a torpedo's, whose doors her file leaves out: the store under her, where
+			// it is one store and not a row of rockets along her wings)
+			if (Store && Pieces[0].Triangles.Num() == 0 && Pieces[1].Triangles.Num() == 0 && Pieces[2].Triangles.Num() > 0)
+			{
+				const FVector Slung = FBox(Pieces[2].Points).GetSize() / U;
+				if (AirBombs::OneStore(Slung.X, Slung.Y))
+				{
+					Shape.Triangles = MoveTemp(Kept);
+					Shape.Racked = MoveTemp(Pieces[2]);
+				}
+			}
 			return;
 		}
 		Shape.Triangles = MoveTemp(Kept);
 		Shape.Doors = { MoveTemp(Pieces[0]), MoveTemp(Pieces[1]) };
 		Shape.Racked = MoveTemp(Pieces[2]);
+	}
+
+	/**
+	 * (the row "flyGunsTurn", Battle/AirTurret.h) A near shape's turrets and hand guns lifted out of it, a piece a mount, to
+	 * turn: last of all, once its airscrews, its bay and its panes are out. The lining of a turret's own walls goes into its
+	 * piece (the same ink); its panes stay with the panes, and which they are is kept, to turn with it.
+	 */
+	static void TakeGuns(FShape& Shape, const FMiniatureMesh& Made, const FString& Kind, const FVector& Middle, double Fit, double U)
+	{
+		FString Text;
+		if (!(Fit > 0.0) || Shape.Points.Num() != Made.Vertices.Num() || Shape.Normals.Num() != Shape.Points.Num() || Shape.Colors.Num() != Shape.Points.Num()
+			|| !FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Models") / (Kind + TEXT(".json")))))
+		{
+			return;
+		}
+		AirTurret::File Law = AirTurret::Read(std::string(TCHAR_TO_UTF8(*Text)));
+		if (Law.Mounts.empty() || static_cast<int32>(Law.Part.size()) > Shape.Points.Num())
+		{
+			return;
+		}
+		std::vector<AirTurret::Vec> At;
+		At.reserve(static_cast<size_t>(Shape.Points.Num()));
+		for (int32 K = 0; K < Shape.Points.Num(); ++K)
+		{
+			const FVector Place = Middle / U + Shape.Points[K] / (U * Fit); // (in metres, the nose toward -X, the right hand at -Y)
+			At.push_back(AirTurret::Vec(-Place.X, -Place.Y, Place.Z));
+		}
+		// (her travel by her whole skin, whatever has been lifted out of it: the same with every other row on or off)
+		AirTurret::Clear(Law, At, std::vector<int>(Made.Triangles.GetData(), Made.Triangles.GetData() + Made.Triangles.Num()));
+		const int32 Many = static_cast<int32>(Law.Mounts.size());
+		const std::vector<int> Whose = AirTurret::Whose(Law, std::vector<int>(Shape.Triangles.GetData(), Shape.Triangles.GetData() + Shape.Triangles.Num()));
+		std::vector<int> LiningWas;
+		for (const int32 Corner : Shape.Lining.Triangles)
+		{
+			LiningWas.push_back(Shape.Lining.From[Corner]);
+		}
+		const std::vector<int> LiningOf = AirTurret::Whose(Law, LiningWas);
+		Shape.Guns.SetNum(Many);
+		Shape.GunsFrom.Init(0, Many);
+		// (into its piece from From, a triangle at a time, each of its points once: Remap by the point it was)
+		auto Lift = [](const TArray<int32>& Corners, int32 T, const TArray<FVector>& Points, const TArray<FVector>& Normals, const TArray<FColor>& Colors, const TArray<FVector2D>& Sheen,
+			FShape::FPiece& Into, TMap<int32, int32>& Remap, bool bSheen)
+		{
+			for (int32 C = 0; C < 3; ++C)
+			{
+				const int32 Corner = Corners[T * 3 + C];
+				const int32* Was = Remap.Find(Corner);
+				if (!Was)
+				{
+					Was = &Remap.Add(Corner, Into.Points.Num());
+					Into.Points.Add(Points[Corner]);
+					Into.Normals.Add(Normals[Corner]);
+					Into.Colors.Add(Colors[Corner]);
+					if (bSheen)
+					{
+						Into.Sheen.Add(Sheen.Num() == Points.Num() ? Sheen[Corner] : FVector2D(0.0, 0.0));
+					}
+				}
+				Into.Triangles.Add(*Was);
+			}
+		};
+		const bool bSheen = Shape.Sheen.Num() == Shape.Points.Num();
+		for (int32 M = 0; M < Many; ++M)
+		{
+			FShape::FPiece& Into = Shape.Guns[M];
+			// (what only trains first, then what lifts too)
+			for (int32 Half = 0; Half < 2; ++Half)
+			{
+				if (Half == 1)
+				{
+					Shape.GunsFrom[M] = Into.Points.Num();
+				}
+				TMap<int32, int32> Remap, LiningRemap;
+				for (int32 T = 0; T < static_cast<int32>(Whose.size()); ++T)
+				{
+					if (Whose[T] == M * 2 + Half)
+					{
+						Lift(Shape.Triangles, T, Shape.Points, Shape.Normals, Shape.Colors, Shape.Sheen, Into, Remap, bSheen);
+					}
+				}
+				for (int32 T = 0; T < static_cast<int32>(LiningOf.size()); ++T)
+				{
+					if (LiningOf[T] == M * 2 + Half)
+					{
+						Lift(Shape.Lining.Triangles, T, Shape.Lining.Points, Shape.Lining.Normals, Shape.Lining.Colors, Shape.Lining.Sheen, Into, LiningRemap, bSheen);
+					}
+				}
+			}
+			const AirTurret::Vec& Pivot = Law.Mounts[M].Pivot;
+			Into.Pivot = (FVector(-Pivot.X, -Pivot.Y, Pivot.Z) * U - Middle) * Fit;
+		}
+		auto Leave = [](TArray<int32>& Corners, const std::vector<int>& Taken)
+		{
+			TArray<int32> Kept;
+			Kept.Reserve(Corners.Num());
+			for (int32 T = 0; T + 2 < Corners.Num(); T += 3)
+			{
+				if (Taken[T / 3] < 0)
+				{
+					Kept.Append({ Corners[T], Corners[T + 1], Corners[T + 2] });
+				}
+			}
+			Corners = MoveTemp(Kept);
+		};
+		Leave(Shape.Triangles, Whose);
+		Leave(Shape.Lining.Triangles, LiningOf);
+		for (int32 Point = 0; Point < Shape.Panes.From.Num(); ++Point)
+		{
+			const int32 Corner = Shape.Panes.From[Point];
+			const int32 Part = Corner < static_cast<int32>(Law.Part.size()) ? Law.Part[Corner] : -1;
+			for (int32 M = 0; M < Many && Part >= 0; ++M)
+			{
+				if (Part == Law.Mounts[M].Base || Part == Law.Mounts[M].Guns)
+				{
+					FShape::FGunPane Pane;
+					Pane.Point = Point;
+					Pane.Mount = M;
+					Pane.bLifts = Part == Law.Mounts[M].Guns;
+					Shape.GunPanes.Add(Pane);
+				}
+			}
+		}
+		Law.Part.clear(); // (done with: each piece knows its own points)
+		Shape.GunLaw = MoveTemp(Law);
+	}
+
+	/** A mount's turning in the shape's frame (its nose toward -X, its right hand at -Y: the file's, half round about the
+	 * upright, so each angle keeps its sense): what only trains, and what lifts and trains. */
+	static void GunTurns(const AirTurret::Mount& Mount, const AirTurret::Angles& Stand, FQuat& Train, FQuat& Whole)
+	{
+		const FVector About(-Mount.TrainAxis.X, -Mount.TrainAxis.Y, Mount.TrainAxis.Z), Across(-Mount.LiftAxis.X, -Mount.LiftAxis.Y, Mount.LiftAxis.Z);
+		Train = FQuat(About, FMath::DegreesToRadians(Stand.Train));
+		Whole = Train * FQuat(Across, FMath::DegreesToRadians(Stand.Lift));
+	}
+
+	/** The row "flyBombLook": a load as the real bombs hang in or under an aircraft (Battle/AirBombRacks.h), in her shape's
+	 * frame and units, for her mesh's section 4; kept by her shape, the bomb's kind and how many. */
+	struct FHung
+	{
+		AirBombs::HungLoad Load;
+		TArray<FVector> Points, Normals;
+		TArray<int32> Triangles;
+		TArray<FColor> Colors;
+	};
+
+	static TMap<FString, FHung>& Hungs()
+	{
+		static TMap<FString, FHung> Kept;
+		return Kept;
+	}
+
+	/** Count bombs of the kind Sort hung as she carried them: in her bay, by its doors and her file's own load, or slung
+	 * where her file's own store is. Without a point where they cannot be (her file's own is drawn then). */
+	static FHung HangLoad(const FShape& Shape, int32 Sort, int32 Count, bool bNoseUp, double U)
+	{
+		FHung Out;
+		const std::vector<AirBombs::Kind>& Every = AirBombs::Kinds();
+		if (Sort < 0 || Sort >= static_cast<int32>(Every.size()) || Count < 1 || Shape.Racked.Points.Num() == 0)
+		{
+			return Out;
+		}
+		const AirBombs::Kind& Real = Every[Sort];
+		// (the shape has her nose toward -X and her right hand at -Y; the racks' law X forward, Y to the right, metres)
+		AirBombs::Skin Hull;
+		Hull.Points.reserve(static_cast<size_t>(Shape.Points.Num()) * 3);
+		for (const FVector& Each : Shape.Points)
+		{
+			Hull.Points.push_back(-Each.X / U);
+			Hull.Points.push_back(-Each.Y / U);
+			Hull.Points.push_back(Each.Z / U);
+		}
+		Hull.Triangles.assign(Shape.Triangles.GetData(), Shape.Triangles.GetData() + Shape.Triangles.Num());
+		std::vector<AirBombs::Station> Stations;
+		if (Shape.Doors.Num() == 2)
+		{
+			const FBox Own(Shape.Racked.Points);
+			FBox Shut(Shape.Doors[0].Points);
+			Shut += FBox(Shape.Doors[1].Points);
+			AirBombs::Room Bay;
+			Bay.LoadLo = { -Own.Max.X / U, -Own.Max.Y / U, Own.Min.Z / U };
+			Bay.LoadHi = { -Own.Min.X / U, -Own.Min.Y / U, Own.Max.Z / U };
+			Bay.DoorLo = { -Shut.Max.X / U, -Shut.Max.Y / U, Shut.Min.Z / U };
+			Bay.DoorHi = { -Shut.Min.X / U, -Shut.Min.Y / U, Shut.Max.Z / U };
+			Stations = AirBombs::HangInBay(Real.Is, Count, bNoseUp, Bay, Hull);
+		}
+		else
+		{
+			std::vector<double> Own;
+			Own.reserve(static_cast<size_t>(Shape.Racked.Points.Num()) * 3);
+			for (const FVector& Each : Shape.Racked.Points)
+			{
+				Own.push_back(-Each.X / U);
+				Own.push_back(-Each.Y / U);
+				Own.push_back(Each.Z / U);
+			}
+			Stations = AirBombs::HangOutside(Real, Count, Own, Hull);
+		}
+		Out.Load = AirBombs::HangUp(Real, Stations);
+		const AirBombs::Shape& From = Out.Load.Is;
+		FMiniatureMesh Laid;
+		const int32 Many = From.Count();
+		for (int32 Point = 0; Point < Many; ++Point)
+		{
+			Laid.Add(FVector(-From.Points[3 * Point], -From.Points[3 * Point + 1], From.Points[3 * Point + 2]) * U,
+				FVector(-From.Facings[3 * Point], -From.Facings[3 * Point + 1], From.Facings[3 * Point + 2]),
+				FColor(From.Paints[Point].R, From.Paints[Point].G, From.Paints[Point].B, 255));
+		}
+		const int32 Corners = static_cast<int32>(From.Triangles.size());
+		for (int32 Corner = 0; Corner + 2 < Corners; Corner += 3)
+		{
+			const int32 A = From.Triangles[Corner], B = From.Triangles[Corner + 1], C = From.Triangles[Corner + 2];
+			Laid.Face(A, B, C, Laid.Normals[A] + Laid.Normals[B] + Laid.Normals[C]);
+		}
+		Out.Points = Laid.Vertices;
+		Out.Normals = Laid.Normals;
+		Out.Triangles = Laid.Triangles;
+		Out.Colors = Laid.Colors;
+		return Out;
+	}
+
+	/** The load's points with Away of its bombs let go: theirs drawn in to one point, so that nothing of them is drawn. */
+	static TArray<FVector> HungLeft(const FHung& Hung, int32 Away)
+	{
+		TArray<FVector> Points = Hung.Points;
+		const int32 Gone = FMath::Min(static_cast<int32>(AirBombs::PointsGone(Hung.Load, Away)), Points.Num());
+		for (int32 K = 1; K < Gone; ++K)
+		{
+			Points[K] = Points[0];
+		}
+		return Points;
 	}
 
 	/** A bay door turned Degrees about its hinge (plus opens): its points and facings, for the mesh's section. */
@@ -6586,7 +7143,10 @@ namespace AirParts
 					In.Tones.push_back(ToneOf(Colour));
 				}
 				const double Began = FPlatformTime::Seconds();
-				const AirLight::Made Made = AirLight::Lighten(In, Most);
+				// (AirLight::SpeckM: a far shape that will not come down with its marks on it is taken down again without
+				// its pieces under a pixel there. The Fw 190's on Brian's Mac, 16 December 2026: her crosses' slabs and her
+				// number's ribbons give up no triangle, 908 kept of 848 asked, so none was made. AIR-SCENE.md item 108.)
+				const AirLight::Made Made = AirLight::Lighten(In, Most, 50.0, AirLight::SpeckM);
 				// (one it could not take down to what was asked is one whose far shape it cannot read, and it comes out
 				// torn (the rebuilt SM.79's of 23 November, 1,524 of 1,500, her fuselage gone to spikes): none is made,
 				// and her copies past LightFromM keep her far shape)
@@ -6611,6 +7171,11 @@ namespace AirParts
 					Light.Triangles.Append(Made.Triangles.data(), static_cast<int32>(Made.Triangles.size()));
 					UE_LOG(LogTheater, Display, TEXT("Air battle: %s's light shape for its copies past %.0f m, %d triangles from its far shape's %d (%d asked), in %.1f ms."),
 						*ShapeKey, AirLight::LightFromM, Made.Kept, Far->Triangles.Num() / 3, Most, (FPlatformTime::Seconds() - Began) * 1000.0);
+					if (Made.Specks > 0)
+					{
+						UE_LOG(LogTheater, Display, TEXT("Air battle: %s's far shape would not come down whole, so its light shape is made without its %d pieces under %.2f m (%d triangles: its marks and its smallest fittings, each under a pixel from there)."),
+							*ShapeKey, Made.Specks, AirLight::SpeckM, Made.SpeckTriangles);
+					}
 				}
 			}
 		}
@@ -6739,6 +7304,12 @@ namespace AirParts
 	}
 }
 
+/** The row "flyBombLook" as the battle has it, or as it will be read (the shapes are made ready before it opens). */
+static bool BombLookNow(const FAirBattleState& Held)
+{
+	return Held.BombLookOn == 1 || (Held.BombLookOn < 0 && FLandLive::RuleNow(TEXT("flyBombLook")));
+}
+
 FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo)
 {
 	// A sculpted model has two shapes: its far one (a few thousand points) for every aircraft, and its near one (tens
@@ -6781,6 +7352,25 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 	if (bSheen)
 	{
 		ShapeKey += TEXT("|sheen");
+	}
+	// (and with "Bombs as the real ones were" on, a bomber a shape of its own, the store slung under her lifted out of her
+	// near shape to be hung as the real one and to go as it falls: with the row off she is drawn as she was before)
+	const bool bHang = State && !bFighter && BombLookNow(*State);
+	if (bHang)
+	{
+		ShapeKey += TEXT("|hang");
+	}
+	// (and with "See-through glass" on, its material found, a shape of its own, its panes and its lining apart from it)
+	const bool bGlass = State && State->GlassOn == 1 && GlassInk;
+	if (bGlass)
+	{
+		ShapeKey += TEXT("|glass");
+	}
+	// (and with "Guns and turrets follow their fire" on, a bomber a shape of its own, her gun positions apart from it)
+	const bool bGuns = State && !bFighter && State->GunsTurnOn == 1;
+	if (bGuns)
+	{
+		ShapeKey += TEXT("|guns");
 	}
 	// (her corners' light for her sheen: the same baked shade the miniatures lay on her colour, at the same strength)
 	const double SheenShadeBy = bShade ? State->PlaneShadeStrength : 0.0;
@@ -6844,7 +7434,7 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 				AirParts::Recoat(Near.Colors, FMiniatureMesh::VehicleColour(Nation).ToFColor(true), Navy);
 			}
 			// (its bay's doors and racked load, lifted out to turn and to go: after its coat, so that they wear it)
-			AirParts::TakeBay(Near, Made, Kind, Middle, Fit, UnitsPerMetre);
+			AirParts::TakeBay(Near, Made, Kind, Middle, Fit, UnitsPerMetre, !bHang ? nullptr : bTorpedo ? TEXT("torpedo") : TEXT("bombs"));
 			// (its kill slots are read from its file when an ace first needs them, as its points were brought in)
 			Near.Kind = Kind;
 			Near.Middle = Middle;
@@ -6903,6 +7493,26 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 					UE_LOG(LogTheater, Display, TEXT("Air battle: airscrews a soft blur: %s's far shape keeps its blades but not its blur disc (no haze to draw in its place)."), *ShapeKey);
 				}
 				Shapes.Add(ShapeKey + TEXT("|far"), MoveTemp(Away));
+				// (the row "flyGlass": her panes out of her near shape, and the walls about them lined; after all else is out, and
+				// only for one with a far shape too: PlaneNear draws the panes, and one shape alone is never handed to it)
+				if (bGlass && AirParts::TakePanes(Near, Made, Kind, Middle, Fit, UnitsPerMetre))
+				{
+					UE_LOG(LogTheater, Display, TEXT("Air battle: see-through glass: %s: %d triangles of glass see-through, %d of wall about them drawn facing in as well."),
+						*ShapeKey, Near.Panes.Triangles.Num() / 3, Near.Lining.Triangles.Num() / 3);
+				}
+				// (the row "flyGunsTurn": her turrets and hand guns out of what is left of it, each to turn; as the panes, only for
+				// one with a far shape)
+				if (bGuns)
+				{
+					AirParts::TakeGuns(Near, Made, Kind, Middle, Fit, UnitsPerMetre);
+					int32 GunTriangles = 0;
+					for (const AirParts::FShape::FPiece& Gun : Near.Guns)
+					{
+						GunTriangles += Gun.Triangles.Num() / 3;
+					}
+					UE_LOG(LogTheater, Display, TEXT("Air battle: guns follow their fire: %s: %d gun positions that turn, %d triangles, %d points of their glass."),
+						*ShapeKey, Near.Guns.Num(), GunTriangles, Near.GunPanes.Num());
+				}
 			}
 		}
 		FMiniatureMesh::bTorpedoLoad = false;
@@ -6910,6 +7520,8 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 	}
 	return ShapeKey;
 }
+
+#include "Battle/AirBattleHull.inl"
 
 UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo)
 {
@@ -6935,6 +7547,7 @@ UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model,
 					Disc->DestroyComponent();
 				}
 			}
+			HullDrop(*Old); // (the row "flyB17New": her parts' meshes)
 			LiftMarks(*Old);
 			if (Old->Tally.IsValid())
 			{
@@ -6972,6 +7585,37 @@ UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model,
 		Bay.Half = FMath::Clamp(Load.GetExtent().Y / UnitsPerMetre * 0.5, 0.1, 0.4);
 		State->Show.BaysOf[AirParts::Narrow(Model)] = Bay;
 	}
+	// (the row "flyBombLook": her load hung as the real bombs she lets go, as many as she lets go, each leaving her from
+	// its own place: the flight core's HungOf. A load that cannot be hung so stays her file's own.)
+	FString HungKey;
+	if (State && !bFighter && Bayed && Bayed->Racked.Points.Num() > 0 && BombLookNow(*State))
+	{
+		const std::string Flown = AirParts::Narrow(Model);
+		const AirBombs::Load Carried = AirBombs::LoadFor(Flown, AirParts::Narrow(Nation), bTorpedo);
+		const int32 Many = bTorpedo ? 1 : AirShow::Show::BombsOf(Flown, Span, false);
+		HungKey = ShapeKey + FString::Printf(TEXT("|hung%d x%d"), Carried.Sort, Many);
+		if (!AirParts::Hungs().Contains(HungKey))
+		{
+			AirParts::Hungs().Add(HungKey, AirParts::HangLoad(*Bayed, Carried.Sort, Many, Carried.bTailFirst, UnitsPerMetre));
+			const AirParts::FHung& Fresh = AirParts::Hungs()[HungKey];
+			UE_LOG(LogTheater, Display, TEXT("Air battle: bombs as the real ones were: %s's load hung: %d of them, %d to be seen from under her, %d triangles (her file's own %d)."),
+				*ShapeKey, static_cast<int32>(Fresh.Load.At.size()), static_cast<int32>(Fresh.Load.Seen), Fresh.Triangles.Num() / 3, Bayed->Racked.Triangles.Num() / 3);
+		}
+		const AirParts::FHung& Racked = AirParts::Hungs()[HungKey];
+		if (Racked.Triangles.Num() == 0)
+		{
+			HungKey.Reset();
+		}
+		else
+		{
+			std::vector<AirShow::Vec> Places;
+			for (const AirBombs::Station& Each : Racked.Load.At)
+			{
+				Places.push_back(AirShow::Vec(Each.At.X, Each.At.Y, Each.At.Z));
+			}
+			State->Show.HungOf[AirShow::Show::HungKey(Flown, bTorpedo)] = Places;
+		}
+	}
 	const AirParts::FShape* Far = Shapes.Find(ShapeKey + TEXT("|far"));
 	const AirParts::FShape* First = Far ? Far : Shapes.Find(ShapeKey);
 	// (a name of its own: one made again for its own model must not take the name of the one just taken down)
@@ -6994,12 +7638,14 @@ UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model,
 	Made.Model = Model;
 	Made.Span = Span;
 	Made.Shape = ShapeKey;
+	Made.Hung = HungKey;
 	Made.bTwoShapes = Far != nullptr;
 	Made.bFine = ShapeKey.StartsWith(AirParts::Wide(AirShow::FileOf("B17", true)) + TEXT(":")); // (the finer B-17: her close-up copies counted, B17FineNearRoom)
-	Made.bPlanesFine = AirShow::IsFinePlaneShape(AirParts::Narrow(ShapeKey)); // (the finer four, row flyPlanesFine: theirs counted, PlanesFineNearRoom)
+	Made.bPlanesFine = AirShow::IsFinePlaneShape(AirParts::Narrow(ShapeKey)); // (the finer eight, row flyPlanesFine: theirs counted, PlanesFineNearRoom)
 	Made.Phase = static_cast<double>(GetTypeHash(Key) % 360u);
 	Made.Marks = MoveTemp(Struck);
 	Made.Shape = UnitColoursShape(Key, Mesh, Made.Shape, Shapes); // (a group's earned colours: AirBattleUnitColours.inl)
+	HullPaint(Made.Shape); // (the row "flyB17New": her stars, number and colours laid on her painted skin, aside)
 	PlaneMade.Add(Key, Made);
 	return Mesh;
 }
@@ -7018,21 +7664,57 @@ void AAirBattle::PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear
 		{
 			return;
 		}
-		Mesh->CreateMeshSection(1, Near->Points, Near->Triangles, Near->Normals, AirParts::UvOf(Near->Sheen, Near->Points.Num()), Near->Colors, TArray<FProcMeshTangent>(), false);
-		Mesh->SetMaterial(1, InkFor(Made->Shape, false));
+		// (the row "flyB17New": her own meshes hung in place of this section, her doors' and her guns')
+		Made->bHull = HullHang(Key, Mesh, *Made);
+		if (!Made->bHull)
+		{
+			Mesh->CreateMeshSection(1, Near->Points, Near->Triangles, Near->Normals, AirParts::UvOf(Near->Sheen, Near->Points.Num()), Near->Colors, TArray<FProcMeshTangent>(), false);
+			Mesh->SetMaterial(1, InkFor(Made->Shape, false));
+		}
 		Made->bNearMade = true;
 		// (its bay: the two doors, sections 2 and 3, turned by Draw as the flight core opens them; the racked load, 4)
-		for (int32 K = 0; K < Near->Doors.Num(); ++K)
+		for (int32 K = 0; K < Near->Doors.Num() && !Made->bHull; ++K)
 		{
 			const AirParts::FShape::FPiece& Door = Near->Doors[K];
 			Mesh->CreateMeshSection(2 + K, Door.Points, Door.Triangles, Door.Normals, AirParts::UvOf(Door.Sheen, Door.Points.Num()), Door.Colors, TArray<FProcMeshTangent>(), false);
 			Mesh->SetMaterial(2 + K, InkFor(Made->Shape, false));
 		}
-		if (Near->Doors.Num() == 2 && Near->Racked.Triangles.Num() > 0)
+		// (the row "flyBombLook": the real bombs in the racked load's place, on the falling ones' own ink; one slung outside
+		// too, section 4 with no doors before it)
+		const AirParts::FHung* HungHere = Made->Hung.IsEmpty() ? nullptr : AirParts::Hungs().Find(Made->Hung);
+		if (HungHere)
+		{
+			Mesh->CreateMeshSection(4, AirParts::HungLeft(*HungHere, Made->HungAway), HungHere->Triangles, HungHere->Normals, TArray<FVector2D>(), HungHere->Colors, TArray<FProcMeshTangent>(), false);
+			Mesh->SetMaterial(4, PlainInk);
+		}
+		else if (Near->Doors.Num() == 2 && Near->Racked.Triangles.Num() > 0)
 		{
 			Mesh->CreateMeshSection(4, Near->Racked.Points, Near->Racked.Triangles, Near->Racked.Normals, AirParts::UvOf(Near->Racked.Sheen, Near->Racked.Points.Num()), Near->Racked.Colors, TArray<FProcMeshTangent>(), false);
 			Mesh->SetMaterial(4, InkFor(Made->Shape, false));
 		}
+		// (the row "flyGlass": her panes see-through, section 7, sorted among the see-through things as her airscrews' discs
+		// are; and the walls about them facing in, section 8, on her own ink)
+		if (GlassInk && Near->Panes.Triangles.Num() > 0)
+		{
+			Mesh->CreateMeshSection(7, Near->Panes.Points, Near->Panes.Triangles, Near->Panes.Normals, TArray<FVector2D>(), Near->Panes.Colors, TArray<FProcMeshTangent>(), false);
+			Mesh->SetMaterial(7, GlassInk);
+			Mesh->SetTranslucentSortPriority(ScrewSort());
+			if (Near->Lining.Triangles.Num() > 0)
+			{
+				Mesh->CreateMeshSection(8, Near->Lining.Points, Near->Lining.Triangles, Near->Lining.Normals, TArray<FVector2D>(), Near->Lining.Colors, TArray<FProcMeshTangent>(), false);
+				Mesh->SetMaterial(8, InkFor(Made->Shape, false));
+			}
+			Made->bGlass = true;
+		}
+		// (the row "flyGunsTurn": her gun positions, section 9 on, as modelled; TurnGuns turns them, this same frame)
+		for (int32 K = 0; K < Near->Guns.Num() && !Made->bHull; ++K)
+		{
+			const AirParts::FShape::FPiece& Gun = Near->Guns[K];
+			Mesh->CreateMeshSection(9 + K, Gun.Points, Gun.Triangles, Gun.Normals, AirParts::UvOf(Gun.Sheen, Gun.Points.Num()), Gun.Colors, TArray<FProcMeshTangent>(), false);
+			Mesh->SetMaterial(9 + K, InkFor(Made->Shape, false));
+		}
+		Made->bGuns = Near->Guns.Num() > 0;
+		Made->GunsLaid.assign(static_cast<size_t>(Near->Guns.Num()), AirTurret::Laid());
 		Made->bBay = Near->Doors.Num() == 2;
 		Made->BayShown = 0.0;
 		// (its airscrews, each a disc of its own on the aircraft at its hub, turned about its shaft as it flies)
@@ -7130,8 +7812,127 @@ void AAirBattle::PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear
 			Mesh->SetMeshSectionVisible(4, bNear && !Made->bBombsGone);
 		}
 	}
+	// (the row "flyGlass": her panes and their lining with her near shape; her far one's glass is painted)
+	if (Made->bGlass)
+	{
+		Mesh->SetMeshSectionVisible(7, bNear);
+		if (Mesh->GetNumSections() > 8)
+		{
+			Mesh->SetMeshSectionVisible(8, bNear);
+		}
+	}
+	// (the row "flyGunsTurn": her guns with her near shape; coming near, they are where their gunners have them at once)
+	if (Made->bGuns)
+	{
+		for (int32 K = 9; K < Mesh->GetNumSections(); ++K)
+		{
+			Mesh->SetMeshSectionVisible(K, bNear);
+		}
+		Made->GunsAt = -1.0;
+	}
+	// (the row "flyBombLook": her hanging load hidden as she changes shape; Draw shows it, that same frame, when it is to
+	// be seen)
+	if (!Made->Hung.IsEmpty() && Mesh->GetNumSections() > 4)
+	{
+		Mesh->SetMeshSectionVisible(4, false);
+		Made->bHungShown = false;
+	}
 	Made->bNear = bNear;
 	ShowDiscs(*Made, bNear);
+}
+
+void AAirBattle::TurnGuns(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P, const FQuat& Attitude)
+{
+	const AirParts::FShape* Near = AirParts::Shapes().Find(Made.Shape);
+	if (!Near || !State.IsValid() || Near->Guns.Num() == 0 || static_cast<int32>(Made.GunsLaid.size()) != Near->Guns.Num())
+	{
+		return;
+	}
+	const double Air = State->Show.AirNow();
+	const double Step = Made.GunsAt < 0.0 ? 1.0 : Air - Made.GunsAt; // (over half a second: they stand there at once)
+	Made.GunsAt = Air;
+	if (P.bFalling)
+	{
+		return; // (nobody lays them: they stay as they were)
+	}
+	const size_t Many = Made.GunsLaid.size();
+	const AirTurret::Vec Middle(-Near->Middle.X / UnitsPerMetre, -Near->Middle.Y / UnitsPerMetre, Near->Middle.Z / UnitsPerMetre);
+	std::vector<const AirShow::PlaneOut::GunLine*> On(Many, nullptr);
+	for (const AirShow::PlaneOut::GunLine& Line : P.GunLines)
+	{
+		// (two of the rules' guns on one the file has: the one that fires)
+		const int Mount = AirTurret::MountAt(Near->GunLaw, Line.At, Middle, Near->Fit);
+		if (Mount >= 0 && (!On[Mount] || (Line.bFiring && !On[Mount]->bFiring)))
+		{
+			On[Mount] = &Line;
+		}
+	}
+	bool bPanes = false;
+	for (size_t M = 0; M < Many; ++M)
+	{
+		const AirTurret::Mount& Mount = Near->GunLaw.Mounts[M];
+		AirTurret::Laid& Laid = Made.GunsLaid[M];
+		AirTurret::Step(Laid, Mount, On[M] ? &On[M]->Way : nullptr, Step);
+		if (Laid.Due())
+		{
+			Laid.Drawn = Laid.Is;
+			bPanes = true;
+			const AirParts::FShape::FPiece& Gun = Near->Guns[static_cast<int32>(M)];
+			const int32 LiftsFrom = Near->GunsFrom[static_cast<int32>(M)];
+			FQuat Train, Whole;
+			AirParts::GunTurns(Mount, Laid.Drawn, Train, Whole);
+			if (Made.bHull)
+			{
+				// (the row "flyB17New": her own parts turned: the turret, and what lifts with its guns; a hand gun, all of it)
+				const FString Part = AirParts::Wide(Mount.Name);
+				HullTurn(Made, Part, Near->Middle, Gun.Pivot, LiftsFrom > 0 ? Train : Whole);
+				HullTurn(Made, Part + TEXT(".guns"), Near->Middle, Gun.Pivot, Whole);
+			}
+			else
+			{
+				TArray<FVector> Points, Normals;
+				Points.SetNum(Gun.Points.Num());
+				Normals.SetNum(Gun.Normals.Num());
+				for (int32 K = 0; K < Gun.Points.Num(); ++K)
+				{
+					const FQuat& Turn = K < LiftsFrom ? Train : Whole;
+					Points[K] = Gun.Pivot + Turn.RotateVector(Gun.Points[K] - Gun.Pivot);
+					Normals[K] = Turn.RotateVector(Gun.Normals[K]);
+				}
+				Mesh->UpdateMeshSection(9 + static_cast<int32>(M), Points, Normals, TArray<FVector2D>(), Gun.Colors, TArray<FProcMeshTangent>());
+			}
+		}
+		// (where its muzzles are now, for its tracers: PlayEffects)
+		if (On[M] && !Mount.Muzzles.empty())
+		{
+			for (int32 K = 0; K < On[M]->Of; ++K)
+			{
+				const AirTurret::Vec& Muzzle = Mount.Muzzles[FMath::Min(static_cast<size_t>(K), Mount.Muzzles.size() - 1)];
+				const AirTurret::Vec Off = AirTurret::Turned(Mount, Laid.Drawn, Muzzle, true) - Muzzle;
+				GunSwung.Add(On[M]->Key + K, Attitude.RotateVector(FVector(-Off.X, -Off.Y, Off.Z) * UnitsPerMetre * Near->Fit));
+			}
+		}
+	}
+	// (the row "flyGlass" as well: a turret's own panes, among the others in section 7)
+	if (bPanes && Made.bGlass && Near->GunPanes.Num() > 0)
+	{
+		TArray<FVector> Points = Near->Panes.Points, Normals = Near->Panes.Normals;
+		int32 Now = INDEX_NONE;
+		FQuat Train, Whole;
+		for (const AirParts::FShape::FGunPane& Pane : Near->GunPanes)
+		{
+			if (Pane.Mount != Now)
+			{
+				Now = Pane.Mount;
+				AirParts::GunTurns(Near->GunLaw.Mounts[Now], Made.GunsLaid[Now].Drawn, Train, Whole);
+			}
+			const FQuat& Turn = Pane.bLifts ? Whole : Train;
+			const FVector& Pivot = Near->Guns[Now].Pivot;
+			Points[Pane.Point] = Pivot + Turn.RotateVector(Near->Panes.Points[Pane.Point] - Pivot);
+			Normals[Pane.Point] = Turn.RotateVector(Near->Panes.Normals[Pane.Point]);
+		}
+		Mesh->UpdateMeshSection(7, Points, Normals, TArray<FVector2D>(), Near->Panes.Colors, TArray<FProcMeshTangent>());
+	}
 }
 
 void AAirBattle::TakeDiscEngines(FPlaneMade& Made, const AirShow::Shape& Shape)
@@ -7182,7 +7983,8 @@ void AAirBattle::ResortScrews()
 				Disc->SetTranslucentSortPriority(Order);
 			}
 		}
-		if (Pair.Value.bFarScrews)
+		HullSort(Pair.Value, Order); // (the row "flyB17New": her own glass the same)
+		if (Pair.Value.bFarScrews || Pair.Value.bGlass) // (the row "flyGlass": her panes sorted the same)
 		{
 			if (TObjectPtr<UProceduralMeshComponent>* Mesh = Planes.Find(Pair.Key); Mesh && *Mesh)
 			{
@@ -7315,6 +8117,7 @@ void AAirBattle::ShowDiscs(FPlaneMade& Made, bool bShow)
 			Disc->SetVisibility(bShow);
 		}
 	}
+	HullShow(Made, bShow); // (the row "flyB17New": her own meshes come and go with them)
 }
 
 const FAirTallySide* AAirBattle::TallyOfShape(const FString& Shape)
@@ -7618,11 +8421,22 @@ void AAirBattle::WarmUp()
 	{
 		Quad(TEXT("AirWarmBare"), BareInk.Get(), true, true);
 	}
+	// (the row flyGlass: the panes' shader the same; null with it off)
+	if (GlassInk)
+	{
+		Quad(TEXT("AirWarmGlass"), GlassInk.Get(), false, true);
+	}
+	// (the row flyB17New: her painted skin's, her laid paint's and her glass's the same; none with it off)
+	for (int32 K = 0; K < HullInks.Num(); K += 2)
+	{
+		Quad(TEXT("AirWarmHull"), HullInks[K].Get(), K + 1 < HullInks.Num(), true);
+	}
 }
 
 void AAirBattle::WarmShapes()
 {
 	bWarmShapes = true;
+	HullReady(); // (the row "flyB17New": her meshes, under the black; nothing with it off)
 	const FAirBattleState& S = *State;
 	const double Began = FPlatformTime::Seconds();
 	TSet<FString> Done;
@@ -7641,6 +8455,7 @@ void AAirBattle::WarmShapes()
 			PlaneStill(ShapeKey, false);
 			PlaneStill(ShapeKey, true);
 		}
+		HullPaint(ShapeKey); // (the row "flyB17New": her marks laid on her skin, aside; nothing for any other shape)
 	};
 	for (const AirShow::PlaneOut& P : S.Show.Planes())
 	{
@@ -7759,6 +8574,7 @@ void AAirBattle::Draw(double Real)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_Draw);
 	FAirBattleState& S = *State;
+	HullTick(); // (the row "flyB17New": paint laid aside made a mesh, one a frame; nothing with it off)
 	// Every aircraft where the flight core has it: its nose along its path, banked into its turn. The models are built
 	// nose toward -X with the right hand at -Y, so each is turned half round before its heading, climb and bank.
 	const FQuat HalfRound = FRotator(0.0, 180.0, 0.0).Quaternion();
@@ -7793,6 +8609,7 @@ void AAirBattle::Draw(double Real)
 		return FMath::Clamp(Metres, 0.0, 1.0e5);
 	}();
 	CopiesDrawn = 0;
+	GunSwung.Reset(); // (the row "flyGunsTurn": this frame's, TurnGuns; empty with it off)
 	TSet<int32> Seen;
 	// Contrails (the row flyVapour; the effects kit's VapourMove): this frame's trailing aircraft, from this frame alone.
 	const bool bVapourDraw = S.VapourOn == 1 && Effects;
@@ -7967,6 +8784,11 @@ void AAirBattle::Draw(double Real)
 				}
 			}
 		}
+		// (the row "flyB17New": her own meshes, her doors among them, and the paint over her once it is laid)
+		if (Lit && Lit->bHull && Lit->bNear)
+		{
+			HullFly(*Lit, Mesh, P);
+		}
 		// Its bay doors as the flight core has them, while it is near (turned only when they have moved), and its racked
 		// load gone once its stick begins to fall.
 		if (FPlaneMade* Bay = PlaneMade.Find(P.Key); Bay && Bay->bBay)
@@ -7987,9 +8809,33 @@ void AAirBattle::Draw(double Real)
 			if (P.bBombsGone != Bay->bBombsGone)
 			{
 				Bay->bBombsGone = P.bBombsGone;
-				if (Mesh->GetNumSections() > 4)
+				if (Mesh->GetNumSections() > 4 && Bay->Hung.IsEmpty())
 				{
 					Mesh->SetMeshSectionVisible(4, Bay->bNear && !Bay->bBombsGone);
+				}
+			}
+		}
+		// (the row "flyGunsTurn": her turrets and hand guns turned to their fire while she is near)
+		if (FPlaneMade* Gunned = PlaneMade.Find(P.Key); Gunned && Gunned->bGuns && Gunned->bNear)
+		{
+			TurnGuns(*Gunned, Mesh, P, Attitude);
+		}
+		// (the row "flyBombLook": the real bombs still hanging in her, seen while her doors are open, or always where she
+		// carries them outside: each gone from its place as it falls, all of them with her last)
+		if (FPlaneMade* Loaded = PlaneMade.Find(P.Key); Loaded && Loaded->bNear && !Loaded->Hung.IsEmpty() && Mesh->GetNumSections() > 4)
+		{
+			if (const AirParts::FHung* HungNow = AirParts::Hungs().Find(Loaded->Hung))
+			{
+				const bool bHangs = P.StickAway < static_cast<int32>(HungNow->Load.At.size()) && (!Loaded->bBay || P.Bay > 0.0);
+				if (bHangs && P.StickAway != Loaded->HungAway)
+				{
+					Loaded->HungAway = P.StickAway;
+					Mesh->UpdateMeshSection(4, AirParts::HungLeft(*HungNow, P.StickAway), HungNow->Normals, TArray<FVector2D>(), HungNow->Colors, TArray<FProcMeshTangent>());
+				}
+				if (bHangs != Loaded->bHungShown)
+				{
+					Loaded->bHungShown = bHangs;
+					Mesh->SetMeshSectionVisible(4, bHangs);
 				}
 			}
 		}
@@ -8349,7 +9195,9 @@ void AAirBattle::PlayEffects()
 				// ("Falling cases", flyGunCases: a bomber's hand-held gun, at a waist window, kept its spent cases inside;
 				// the kit throws none for "<kind>/kept", battle-fx-air-cases.json)
 				const FString GunKind = S.bGunCases && E.Text == "hand" ? AirParts::Wide(E.What) + TEXT("/kept") : AirParts::Wide(E.What);
-				AirParts::AirGun(Kit, Now, E.Key, At, World(E.Aim.X, E.Aim.Y, E.Aim.Z), WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), GunKind, static_cast<float>(E.Rate),
+				// (the row "flyGunsTurn": from the muzzle as it is drawn turned, to the same place; none kept with it off)
+				const FVector* const Swung = GunSwung.Find(E.Key);
+				AirParts::AirGun(Kit, Now, E.Key, Swung ? At + *Swung : At, World(E.Aim.X, E.Aim.Y, E.Aim.Z), WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), GunKind, static_cast<float>(E.Rate),
 				                 static_cast<float>(E.Mv * U), Nation ? *Nation : FString());
 			}
 			// The burst heard (mix.json air.gunsByCalibre): takes laid end to end while the trigger is down, each the

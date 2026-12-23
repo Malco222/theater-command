@@ -2763,8 +2763,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    and Midway through the flight core: B17 the us-500, B5N the jp-800 and jp-91, D3A the jp-250, SBD the us-1000, TBD
    the us-mk13). Pictures: Tools/bomb_look.py (Blender; a B-17 with her stick of twelve as the core lays it, the old
    rod beside the new bomb, every kind in a row). Unreal-only: AirBattle.cpp (AirRowsRead, BombCopiesOf, WarmShapes,
-   Draw's bomb case), AirBattle.h, AirBattleState.h, LandLive.cpp, Release2Ship.cpp. Not yet: the bombs racked inside
-   the finer B-17's open bay are still her file's own plain ones. Look for: beside and under a B-17 on her run, olive
+   Draw's bomb case), AirBattle.h, AirBattleState.h, LandLive.cpp, Release2Ship.cpp. The load still hanging in
+   her before it falls: item 106. Look for: beside and under a B-17 on her run, olive
    bombs with box fins and yellow bands leaving level one after another, rocking and steadying; a Stuka's single bomb;
    a Kate's torpedo with its wooden tail; far sticks as dark specks as before; frame times against the off run.
 
@@ -2802,3 +2802,530 @@ with what they send (nothing of it is in any recording today, so every golden st
    squadron in): from 8 to 10 km out a field of black specks over the fleet that thickens as she closes; bursts
    opening ahead of the squadron and passed through, old ones paling behind; frame times against
    `-TheaterAirNoShipFlak`. To judge more or less fire: `-TheaterAirShipFlakMost=20,1000,160,80`.
+105. **The ships' light fire seen from far, as burning sparks** (release 2, 22 December 2026, branch air4/farguns;
+   Brian's Mac of 16 December, Pearl Harbor from a dive bomber 2 to 3 km out: item 98's far dashes read as red scratches
+   on the water). Inside the row `flyShipFlak`: no new row; the overlay battle-fx-air-shipflak.json and the kit. What
+   was wrong: a far ship's tracer was one flat dash 1.8 of the kit's pixels wide, two thirds of a point as his Mac
+   draws the scene (1077 of the window's 2881, build 1734's note in AirBattle.cpp), several times as long as wide, in
+   a red only 1.15 times past white, so it thinned into the sea behind it; and nothing was laid at the guns. Now
+   (TheaterFxCore `ShipSparkLook`, `air_guns.tracers.ship_spark`): a far ship's tracer is a point `core_px` 3 wide
+   (times the row's `tracer_wide`) and at most `long` 2.2 times that long (`Bit::LongOfWide`), `core_over` 4 times past
+   white, in `nations.<n>.ship_spark.core` (a nation without one keeps its ship colours: Japanese, German and Italian
+   pale yellow), and within `fringe_within_m` 2,500 m a softer fan `fringe_px` 8 wide round it in `.body`, the red. It
+   slows, drops and burns out as before, and goes out where its round falls into the sea (`sea_ends`). `ship_flash`:
+   each round a far mount fires flashes at the muzzle, one piece `px` 6, at most `most` 40 alight. `ship_haze`: a thin
+   puff of gun smoke every `every_s` 1.5 s a mount keeps firing, none within `apart_m` 25 of one so young, at most 24.
+   Only what is fired: as many sparks as tracers, a flash for a round; the looks' own dice; who is hit is the battle's.
+   Heavy bursts, near guns and aircraft's guns untouched. `ship_spark.on` 0, or no such keys, or the row off: as
+   before, to the byte. The pieces: Oahu from 2.4 km 196 held on average while the ships fire against 154, 371 at most
+   against 300; 64 streams at once about 500 against 300, of the kit's 3,000; fringes, flashes and haze stop when the
+   kit is four fifths full. Tests: Tools/fx_air_ten part F. Sketches: Tools/air_show/air_tracer_picture.cpp with
+   tracer_picture.py, which puts the kit's pieces through the game's road roughly (drawn size, bloom, upscale, film
+   curve); it draws the peach blobs of 15 December and the red dashes of 16 December much as the Mac did. Not seen on
+   the Mac yet. Look for (`-TheaterAirBattle=oahu`, the picture oahu-06b-guns-fire-back; then `midway-fleet`): glowing
+   orange points climbing from the ships and burning out, small yellow flickers along their decks, none on the water.
+
+106. **Real bombs hanging in the open bay and under her** (release 2, 22 December 2026; Brian's "make the bombs look
+   realistic" again). Inside the row `flyBombLook` (item 103): no new row; off, every aircraft is drawn as before, her
+   shapes, their keys and the sections of her mesh. What was wrong: the doors opened on the modeller's plain shapes (the
+   finer B-17: two dark bars), and twelve real bombs then fell out; the whole load hung unchanged until the last bomb had
+   left, then vanished at once; and a store slung outside (Dauntless, Val, Kate, Stuka, Devastator, Nell, the Betty's
+   torpedo) was part of her skin, so she flew home with it still under her. Now one law (Battle/AirBombRacks.h, plain
+   C++, no list of aircraft) hangs the very bombs she lets go, from what her file says: its part `bombs` or `torpedo`,
+   its `bay.port` and `bay.starboard`, and its skin.
+   (a) In a bay, `HangInBay`: as many as the flight core lets go (`BombsOf`), two racks either side of the middle line
+   (one, where the file's own load is a single file of bombs), nose forward, one above another, as many rows as her
+   doors are long; a tail wider than its body (the American box) set a tail's length fore or aft of its neighbour's so
+   that they hang closer; nose up in cells where they leave tail first (He 111, SM.79). The lowest leave first. The
+   racks go on up inside her as the real ones did: a modelled bay is often lower than the real one (the finer B-17's is
+   closed by the wing's skin some 0.7 m above her doors), and a bomb wholly above its roof is not drawn until it falls
+   past it: of the B-17's twelve four are seen, and the other eight come down out of the dark after them.
+   (b) Outside, `HangOutside`: at the file's own store, tilted as it is, the real one's back where its back was, let
+   down up to 12 cm if its fins would stand in her belly; two side by side (Nell). A part that is no single store (the
+   finer Sturmovik's `bombs` are eight rockets on her wings) is left as the file has it.
+   (c) Each bomb leaves from its own place (`Show::HungOf`, used by `BombStation`; empty with the row off, and then
+   `BaysOf`'s two rows as before) and is gone from the racks as it goes (`PlaneOut::StickAway`), so the count left always
+   agrees with the count fallen. A bomber's load is drawn only while her doors are open. No aircraft flies otherwise:
+   Bremen, Oahu and Midway flown side by side with and without are the same to the bit.
+   Cost: section 4 of a near mesh, as the racked load was, on the falling bombs' ink. A finer B-17's open bay is 2,048
+   triangles where it was 320, none with the doors shut; the eight near ones a battle makes, all open at once, 16,384
+   where they were 2,560, beside the 1,143,168 of the eight aircraft. The most of any file is the Lancaster's 6,076;
+   `HungMostTriangles` 6,200 bounds it (past it, the lighter shapes). Slung outside it is cheaper: 296 to 796 where the
+   files' own are 996 to 4,480. Tests: air_bombs_test `--models` (every file: as many as she lets go, none in another,
+   over her doors, inside her back, the lowest first; every country's bombs in the plain bomber), air_bombs_fly_test (the
+   raids flown twice). Pictures: Tools/bomb_look.py `hang`. Unreal-only: AirBattle.cpp (TakeBay, FHung, Hungs, HangLoad,
+   HungLeft, BombLookNow, ShapeFor's key `|hang`, PlaneMesh, PlaneNear, Draw), AirBattle.h (FPlaneMade).
+   Not done: a far shape (past 300 to 450 m) with a store outside keeps its file's own plain one, before the drop and
+   after, as before; the finer B-17's bay has no catwalk or racks modelled; the real B-17 hung twelve 500 lb on four
+   racks (four a side inboard, two outboard), here on two. Look for: close under a B-17 as her doors open, olive bombs with
+   yellow bands and box tails in the bay, the lowest going first and the bay empty when the last has gone; a Dauntless, a
+   Val or a Kate close to, her real bomb or torpedo under her, and nothing there after she drops. The log says for each
+   shape "load hung: N of them, M to be seen".
+
+107. **The Lancaster from the modeller's finer file** (release 2 pass 4, 22 December 2026, branch air4/lanc). The
+   fifth aircraft of item 100, inside its row `flyPlanesFine`: no new row, no new switch, no new engine call. With the
+   row on she is drawn from Content/Models/LancasterFine.json; off, from Lancaster.json, untouched, with the numbers she
+   had. `Tools/planes_fine.py` brings the modeller's file in (pinned by its sha256) and mends two things: her far shape,
+   14,116 triangles, brought to 11,988 (the mid-upper turret's fairing, the exhaust stubs and the cabin windows drawn
+   simpler far off; the near shape as made), and her instrument panel, whose top corners stood out through the
+   windscreen, 0.22 m aft with its dials. `Tools/plane_shade.py` lays her corner shade (item 96). Near shape 78,912
+   triangles. Her four engines in `ShapeOf` stand at her file's sockets less her near box's middle, so airscrews, fire
+   and smoke sit on them. Black underside and sides kept: she is a night bomber. Her seam and rivet lines take the
+   coat's colour (AirUnitColours), and she lets go the same gb-1000 as before (AirBombs).
+   Cost: 120 of her, the most seen in a battle worked out here, 8 near and the rest far, are 1,973,952 triangles;
+   today's file with the same 8 near 950,720, and with all 120 near 2,809,920. So she shares the row's bound of 8
+   close-up shapes (`-TheaterAirPlanesFineNear=N`) and has none of her own. Frame time is for the Mac.
+   Who flies her: none of the three recordings. In a campaign Britain and the Commonwealth's day bombing raids, from
+   1942, once they have researched four-engined bombers; until then they fly the Wellington. Night raids are not fought
+   in 3D, so no night stream is drawn. Tests: air_planes_fine_test, air_b17_fine_test, air_unit_colours_test.
+   Unreal-only: AirBattle.cpp (the list of files that must be in the build, now five), LandLive.cpp and
+   Release2Ship.cpp (the row's words). Not seen on the Mac yet. Look for: a deep-chested Lancaster with a tall framed
+   canopy, round glazed turrets and fine panel lines; airscrews on their spinners; nothing popping at 300 to 450 m.
+
+108. **A far shape that will not come down with its marks** (release 2 pass 4, 22 December 2026, branch air4/own; a
+   fault mended, no row and no switch). Brian's Mac, 16 December, with the rows of pass 3 on and with them off:
+   "Fw190:GER's light shape left unmade (908 triangles kept of 848 asked)". So every Fw 190 past LightFromM kept her far
+   shape, 3,392 triangles where 848 were meant: in a raid met by 160 of them, some 400,000 triangles a frame for
+   aircraft a few pixels across. The cause is not her file (its far part alone comes down, 746 of 747): it is her
+   marks. The miniatures lay them on the far shape after the model's own points: a cross is three pairs of thin slabs
+   one on another (FMiniatureMesh::Slab: a top, an underside and walls 6 mm high), a painted number is ribbons drawn
+   both ways round (PaintedNumerals). A join in either would tear it or turn a triangle over, so neither gives up a
+   triangle, and with some 700 of them the rest cannot reach what was asked. Rebuilt in the cloud from the miniatures'
+   own sums (Tools/air_show/air_light_marks_test.cpp): numbered 5 she is 3,392 triangles and 848 are asked, as the Mac
+   logged; this copy keeps 935 where the Mac kept 908 (the game also lays a flat mark onto the curve of the skin).
+   The mend: `AirLight::Lighten` takes a speck size, and the game gives `AirLight::SpeckM`, 1.45 m, a pixel at
+   LightFromM. A shape that will not come down whole is taken down again without its pieces under that size on every
+   side: her six crosses and two numbers, and her own smallest fittings. She then comes down (847 of 848) and lies
+   within 0.42 m, 0.29 of a pixel, of her far shape, marks and all; so for every number from 1 to 30. A shape that
+   comes down whole is not touched, to the bit: every model file's light shape is what it was (air_light_test, all
+   files, both compilers, the same numbers). The log says so once a shape: "... would not come down whole, so its light
+   shape is made without its N pieces under 1.45 m". A far shape the taking down cannot read at all (the SM.79's of
+   23 November) is still left unmade, with the old warning.
+   Known and left: a marked shape that does come down whole spends part of what was asked on its marks (the Fw 190
+   numbered 7: 0.77 m from her far shape, a hair over half a pixel); that is today's look for every aircraft with a
+   light shape and is not changed here. "Speed: model MustangBare was read late, in the frame that asked" (the speed
+   thread's line, Display): the silver Mustang's file is not on the list read ahead of a battle, so it is read once,
+   120 ms, as the raid's shapes are made ready under the opening's black; nothing is seen of it, and it is left.
+   Unreal-only: AirBattle.cpp's `LightOf` (the call's two more arguments and one log line). Tests:
+   air_light_marks_test (9 checks), air_light_test and air_light_screws_test as before.
+
+109. **A man at every gun** (release 2 pass 4, 22 December 2026, branch air4/crew; Brian, 26 November: every gun position
+   on an aircraft manned). Counted, the finer B-17 drew nobody at her two cheek guns or her radio room gun, and the
+   finer He 111 nobody at her belly gondola's guns. `Tools/plane_crew.py` adds, at the end of a near shape's lists, a
+   copy of a man already in the file, his arms and legs bent at the joints to the new place. Laid: the B-17's navigator,
+   seated behind the bombardier at the starboard cheek gun (one man serves both cheek guns, one at a time). He belongs
+   to the body, his forearms, gloves and grips to his gun's part, as the waist gunners'. No row, no switch: he is in the
+   file the row `b17Fine` reads, and nothing that was in that file moved. Her far shape is as it was (it draws no waist
+   gunner either). His shade is plane_shade.py's own law for his points alone; the B-17's finish file (item 101) has his
+   points too. Do not run plane_shade.py over her file again (see plane_crew.py).
+   Cost: 3,566 triangles a close-up B-17 (142,896 to 146,462), 28,528 for eight.
+   Made, fitted and shelved (plane_crew.py's SHELVED), because neither can be shown as a man until the modeller opens the
+   skin behind the glass: the B-17's radio operator (under the radio hatch's glass her skin is whole, 0.25 m down, and
+   he shows as a head and two gloves lying on it) and the He 111's belly gunner (her gondola's windows are glass laid
+   on whole skin: no point of him shows from anywhere). So those two guns still fire with nobody seen at them. Also
+   counted and not mended: the Pe-2's and LeO 451's belly guns, and four of the SM.79's.
+   Tests: plane_crew.py --check, and every test that reads her file. Unreal-only: AirBattle.cpp, B17SheenRead's count of
+   her near points (147166). Look for: a second man behind the bombardier through the nose glass and the starboard cheek
+   window.
+
+110. **Gunners of the bombers the recordings do not fly** (release 2 pass 4, 22 December 2026, branch air4/types). Faults
+   mended for everyone, no row, all in AirShow.cpp; nothing Unreal-only. The three recordings fly B-17s and carrier
+   aircraft, and none of what follows touches those.
+   A turret that turns all the way round never fired: its arc, 0 to 360 degrees in guns.ts, was read as the remainder of
+   360, nothing (`Show::Bears`, `Show::MountsOf`; now `YawSpan`). So the Lancaster's mid-upper turret and the Nell's
+   dorsal turret were silent in every battle. Such an arc now has a power turret's window, on her back.
+   Guns fired from the wrong place: `ShapeOf` lays every bomber's windows by one rule, and the plain bomber's dorsal
+   turret was 5.7 m from its gun, the Stuka's rear gun 3.5 m, the Wellington's beam guns 2.5 m, the Nell's two dorsal
+   guns 2.3 m, the Betty's dorsal 1.6 m (the Lancaster's mid-upper would have been 8.6 m). Each now stands at its
+   file's sockets less the near box's middle. Not moved, for a decision, because recordings or pinned reports fly them:
+   the He 111's forward belly gun (4.7 m), the B-17's ball turret (4.1 m) and the rear gunners of the carrier
+   aircraft (2.6 to 4.1 m).
+   Dive bombers let go too high: a dive ended at 600 m or after 60 seconds, and the last of a long line (one model to an
+   aircraft, from 7 km) ran out of time: 6 of 19 Helldivers dropped at up to 940 m. The clock is now 90 s; the longest
+   such dive takes 63.
+   Test: air_gunners_test, with data/lancaster-day.json and data/fleet-us-1944.json. Look for: a Lancaster under attack firing from the turret aft of
+   her wing, her tracers leaving the turret.
+
+111. **Gunners' fire true to their guns** (release 2 pass 4, 22 December 2026, branch air5/guns; Brian, 11 December: "the
+   fire from the machine guns didn't look that real"). Row `flyGunTrue`, shipped ON, `-TheaterAirGunTrue` /
+   `-TheaterAirNoGunTrue`; read once as a battle opens (GunTrueRead, AirBattle.cpp) into `AirShow::Show::SetGunTrue`. Off:
+   as before, to the byte. Looks only: who is lost and when stay the battle's.
+   **Every tracer from its own gun.** `ShapeOf` lays every bomber's gun windows by one rule, so the B-17's ball turret
+   fired from 4.1 m off its gun (and one in five of the ways it could fire went through her own belly), the He 111's
+   forward belly gun 4.7 m, the carrier aircraft's rear guns 2.6 to 4.2 m. On, `LayTrueGuns` puts each window at its
+   file's sockets (`turret.N` less the middle of the near shape's box; an aircraft drawn from the plain bomber's file, that
+   file's to her own span), and `MountsOf` takes each mount's own sockets by the names the rules' row gives (`Gun::At`), so
+   a mount's guns each fire from their own muzzle, all four in a Lancaster's tail. A power turret takes the window its sockets are
+   nearest, so its arc is its own: before, a B-17G's chin turret, first in her rows, had the top turret's window, her top
+   turret the ball's and her ball the chin's. The scene draws a stream from the
+   show's `Fx::At` (AirBattle.cpp, `case AirShow::FxKind::Gun`), so nothing there changes. The files have no gun for the
+   He 111's beam guns: they fire from the glass in her sides. `Shape::HullZ`: her fuselage lies lower than the middle of
+   her box, which her fin takes up; a gunner's own line is held clear of her where her file has her (`OwnClear`).
+   **One rear gunner.** The rules arm a carrier aircraft as her country's land bomber (guns.ts has none of her own), and she
+   fired from a nose, a belly and waists she has not. On, she has the one gun at her back seat, and it fires aft of her
+   beam (`RearGunOnly`: the carrier aircraft, the Stuka, the Sturmovik). His gun is still the land bomber's: a Dauntless's
+   twin .30 is shown as a pair of .50s. That is the rules', left.
+   **No faster than a man.** A gunner lays his gun at 40 degrees a second in a turret, 50 by hand; but a burst meant to miss
+   is then stepped sideways past the fighter's edge, and as the fighter rolls or crosses his sights close in that step
+   jumps. On, a line more than a tenth faster than he lays is not fired and his finger is off for 0.25 s (FireGuns; Lay's
+   Shown; `Checks::SwingHolds`). Never a burst the battle counted: its hit is owed, so about one line in a thousand still jumps.
+   Test: air_gunners_test (`--table` the windows, `--swing` the gunners' lines) and run.sh's last block. Look for: a B-17
+   under attack from below, her tracers leaving the ball turret itself; a Dauntless or a Kate firing only from the back
+   seat, only aft.
+
+112. **See-through glass: the crews in their aircraft** (release 2 pass 4, 22 December 2026, branch air5/glass; the row
+   `flyGlass`, shipped OFF until its Mac pictures are seen; `-TheaterAirGlass` on, `-TheaterAirNoGlass` off). Brian's Mac,
+   16 December: the finer B-17's nose is a solid blue cone, with her whole crew modelled behind it. The game painted
+   glass as one more opaque paint. Counted by rays through every pane from 24 bearings: behind a B-17's glass the eye
+   meets a man 14 parts in 100, the cockpit's walls 29, skin 22, fittings 6, nothing (clear through her) 15, and the
+   back of a wall 14. The back of a wall is not drawn (one-sided inks), and for 8 of those 14 there is nothing beyond
+   it but sky: opened alone, she would have shown holes.
+   With the row on, a NEAR shape (within 300 m, kept to 450 m; ridden always) is drawn in three (Battle/AirGlass, plain
+   C++): all of her but her glass as before; her panes, section 7, on a new see-through material, `M_AirGlass`
+   (build_air_glass: unlit, one face, its tint, the sky and the cloud mirrored in it more toward its rim, the sun's
+   glint); and her lining, section 8, the walls within 1.2 m of a pane that turn their backs to it, drawn a second time
+   facing in, 5 mm inside the wall, in the file's own cockpit paint. Holes left: under 0.6 part in 100 for eleven
+   aircraft measured of twelve (B-17 0.3 of 6.9); 7.7 of 58 through the SM.79's small cabin windows.
+   Found on the way: in all the files but the Dauntless', Kate's and Val's, the men's heads, flying helmets and most boots are
+   laid inside out (every facing pointing in), so the engine would draw the hollow far side of his head. The row turns
+   them right side out as it opens the glass. The files are the modeller's and are not changed; mended there, nothing
+   here would turn them again. His face may be a little dark: his
+   baked shade was made with him inside out (0.53 of its light kept on the Mustang's pilot, 0.58 to 0.63 on those three).
+   Not chosen: a dither or mask in the solid paint. It would have changed the two inks every aircraft shares, shimmered
+   under the Mac's temporal smoothing, and still shaded the crew.
+   Unchanged by it: every far shape and copy (painted glass, so the glass changes at 300 m); the older files with nobody
+   in them (B17, Bomber, He111, Lancaster, Stuka, Sturmovik). Off, no shape is keyed, no section made, no material
+   loaded, no light set. No model file, no flight core, no count, no date is touched.
+   Cost, on: up to two more pieces drawn for each near aircraft, and 17,567 more triangles for a finer B-17 (12 parts in
+   100), 2,378 for a Mustang. The frame time is for the Mac to say.
+   Known: a bullet strike near a window may lie on the plane of the glass; a pane sorts as a whole with her airscrews'
+   discs, so from some angles one may be drawn over the other in the wrong order.
+   `-TheaterAirGlassLook=veil,face,rim,glint` (0.16,0.08,0.85,1) for stills. Material: TC_REBUILD=M_AirGlass
+   Tools/build_content.sh; missing or older, said once, painted glass kept.
+   Tests: air_glass_test (every aircraft file, the look, the source), air_glass_material.py (the material's nodes against
+   AirGlass::Look). Unreal-only: AirBattle.cpp and .h, AirBattleState.h, LandLive.cpp, Release2Ship.cpp, build_content.py.
+   Look for: the bombardier in a clear nose, two pilots behind their windows, no sky through a hull, the glass still there.
+113. **Fighters press their attacks** (`flyPressOn`, "Fighters press their attacks", ships on; release 2 pass 4, 22
+   December 2026; `Show::SetPressOn`; Brian, 11 December: "the fighters fly around aimlessly").
+   Cause: the battle turns a raid for home on the spot as it bombs. The bombers drawn cannot; they fly on and rally on
+   their lead (`BoxFrame`, `RallyFrame`), 2.5 km from the battle's place for them at once and 13 to 14 km some minutes
+   later on the made-up raid lancaster-1944. Escorts out of a fight already followed the bombers as flown; every fighter
+   in a fight took its perch, pass, guard, duel and place to join from the battle's place, an empty piece of sky.
+   On: `LayFlown` lays each bomber box as it is flown once a frame (where, which way, how fast, how far from the
+   battle's place), and everything a fighter in a fight measures from its bombers is measured from that: `ShareOut`,
+   `PilotFight`, `Pressing`, `ComeIn`, `FlyPass`, `FlyGuard`, `FlyDuel`, `FlyAway`, the hit-and-run of item 16's
+   `AirShowHitRun.inl`, and the place a new fighter comes in at (3,200 m behind the box, 900 beside, 600 over). The
+   passes themselves are as they were: in, break, out, climb to the perch, in again, each fighter at his own time.
+   A second fault, on strikes at sea: a sweep's duel was flown about its bombers' middle, on fleet-us-1944 7.6 km behind
+   and 4 km below, so the Hellcats turned away and dived as the fight opened and first fired at 46.8 air s. On, an escort
+   duels about its bombers only while they are within 3 km (`EscortFightM`) of the fight, else about the fight: 24.9 s.
+   Measured, one play each at 60 frames a second, share of a group's firing time with a fighter within 1.5 km of its
+   box: lancaster-1944 20 to 84 in 100, wellington 35 to 98, bremen-b17 51 to 79; longest with none within 2.5 km:
+   169 to 4 s, 180 to 2, 80 to 11. Losses to guns seen struck on lancaster-1944: 18 of 38 to 32 of 38.
+   No better for it: over six plays each, the share within 1.5 km is 83 and 81 in 100 on stuka-1940, 41 and 41 on
+   Oahu, 34 and 33 on Midway (off and on); on stuka-1940 gunners' kills seen struck fell from 10 of 12 to 5 of 12.
+   Not mended then (see the last paragraph): strikes at sea still have gaps of one to two minutes. The battle has one group fire on two boxes 7 km
+   apart in height (torpedo planes on the water, dive bombers at 7,200 m), and few fighters can be by only one. Dive and
+   torpedo bombers fly no rally, so after the turn they too are drawn 2 to 5 km from the battle's place.
+   A fighter flown close through a bomber on lancaster-day (about 8 passes in 100, by air_press_test's measure) is as
+   common with the row off. Off, every aircraft and effect is as it was, to the bit, on Bremen, Oahu and Midway.
+   Tests: air_press_test (data/lancaster-day, fleet-us-1944 and lancaster-1944), the pass probe's gate with
+   AIR_PASS_PRESS=1, air_show_test with AIR_SHOW_PRESS_ON=1. Unreal-only: AirBattle.cpp, LandLive.cpp, Release2Ship.cpp.
+   Switches: `-TheaterAirPressOn`, `-TheaterAirNoPressOn`. Look for: after the bombs, the fighters still in among the
+   bombers as they turn, not a crowd wheeling kilometres off.
+   Strikes at sea, the same day. Causes, measured: a patrol met the raid at 7 km, the torpedo planes 6.7 km below it,
+   and took 50 to 70 s to dive to them; leaders on their way home with empty guns still held a box's place, so nobody
+   went there; after the drop the battle has the bombers low and turned for home while those drawn are up to 7 km off,
+   some still at 7 km queuing to dive; and a fighter came round after a pass at 45 degrees of bank, a turn 5 km wide.
+   On: bombers more than 2.5 km apart in height (`PartM`) are two fights and the group's leaders part between them, some
+   down, the rest up, for good (`ShareOut`, `PartLevels`); a patrol closing on such a raid sends half down before they
+   meet, at 80 m/s of sink at most (`PartEarly`); the last pair of either part is not the next sent home (`SetSpent`);
+   dive and torpedo bombers after their attack are laid where the most of them are together (`StrewnFrame`); back from a
+   pass at them a fighter comes hard round, 71 degrees of bank (`HardRoundBank`, about three g), before he climbs; and
+   every dive bomber without a height of its own comes in at 5,600 m and dives from 4,500, not at the battle's 7,200.
+   Raids with no dive or torpedo bombers fly to the bit as before it (seven recordings). Figures: air_press_test
+   --plays. Not mended: gaps of about a minute remain where a group is down to three or four aircraft or its guns
+   are nearly dry, and over Oahu, where two to four Warhawks have three boxes and an escort to fight.
+   Tests: air_press_test's data/fleet-ita-1941 and midway-fleet, which fail on the show before this. Look for: over a
+   fleet, some fighters going down to the torpedo planes as the raid is met, and others staying with the dive bombers.
+
+
+114. **The opening shot that holds the raid, the fall that meets its time, the hit that shows** (release 2 pass 4, 22
+   December 2026, branch air6/shots). Three faults mended for everyone: no row, and the three set pieces (Bremen, Oahu,
+   Midway) are flown and framed as before, to the byte. None of the three shows in them; a campaign's raids are bigger and of other kinds.
+   **The opening's shot of the raid** (`AirDesk::Flyover`, `Behind`) stood off by the size of its trailing three, so a
+   box of 60 drawn one to one, its boxes stacked, ran out over the top: 24 of 60 He 111s in the picture, 36 of 60
+   Lancasters, 30 of 54 Bettys. As the shot begins the eye now takes its stand once: as before where `RaidKept` (0.72) of
+   the raid is in the picture from there all the shot, else back until `RaidHolds` (0.8) is, looking on up to the
+   raid's middle where that is nearer, never past `RaidBack` (2.4) times. The push-in keeps its length in metres, so
+   the eye is no faster. The nearest three are then 56 to 120 pixels wide of 2881, not 125. Level boxes laid as 100 in one
+   formation still run out of the top (34 to 73 of 100; B-17s and Lancasters 85 and 88): their boxes stack 700 m high and more, and
+   the farther stand would make the nearest smaller than half. The biggest recorded is 60.
+   **The burning bomber** (`PilotFall`): one at the shallowest look held 30 degrees nose down, and with "Bombers never
+   drawn through one another" on she gathers only the speed her height gives her, so she came down up to 22 s after the battle's 45. The
+   least time down at a nose held so steep is known (her speed grows by g times its sine): where even that is later than
+   the quarter of her time allowed, she steepens as far as the time left asks, 41 to 44 degrees in the raids flown, `FallSteepest` (80)
+   at the most. One who can meet her time flies as she did (`Checks::FallsSteepened`), and so does
+   one whose fall began over a cloud deck (`bFallOpen`): she is mostly lost to sight in it, and one that comes down a hole may still
+   strike late (Bremen's one such fall is why the set pieces stay as they were). Left: a bomber whose
+   pilots are hit rears up first, and from 4,500 m cannot be down in 30 s at any nose: 9 s late, one He 111 of 24.
+   **The hit with no strike** (`LandOthers`): a frame's rounds on an aircraft sent one strike, from one gun. A Bf 109's wing cannon fire
+   slower rounds than his machine guns; where he had her true for a frame or two at 400 m the cannon's ended on her 0.22 s
+   after the only strike. Now a gun's rounds that land with no strike near them in time have their own
+   (`Checks::StrikesOthers`).
+   Such a strike is drawn and no more (`Landing::bOther`): it takes no turn of the burst's own strikes, is not the "struck a
+   moment ago" by which a pilot holds his sight on her or a loss finds its aircraft, and begins no damage. As first joined it
+   did all three, and the Spitfires of `data/raid-steps.json` flew a hair differently with every row off (the four pinned
+   `shake-*` reports of run.sh, 22 December): mended the same day, the pins untouched.
+   Tests: air_shots_test (`--table`, `--falls`, `--rounds` for the measures) and run.sh's last block; air_show_test's opening
+   now flies the formation rows the play does (it showed every raid's boxes loose). Look for: a big level raid's opening, the whole
+   box in the picture, its top squadrons under the upper bar.
+
+115. **Guns and turrets follow their fire** (release 2 pass 4, 22 December 2026, branch air6/turrets; the row `flyGunsTurn`, shipped OFF until
+   its Mac pictures; `-TheaterAirGunsTurn` / `-TheaterAirNoGunsTurn`; it needs item 111's `flyGunTrue`, and says so in the
+   log where that is off). Fault: item 111 fires each gunner's burst from his own gun, but the gun drawn never moved: a
+   B-17's top turret fired aft with its barrels ahead.
+   With the row on, each turret and hand gun of a NEAR bomber (sixteen aircraft files, 46 mounts: 14 turrets, 32 hand
+   guns) is a piece of its own, section 9 on, turned about the file's own pivot to the line its gunner has laid. The law
+   is Battle/AirTurret, plain C++: the line swings no faster than he lays it (40 degrees a second a turret, 50 a hand
+   gun), stays 1.5 s after his last burst, and goes back to rest. A shape coming near has its guns where they should be at once.
+   Limits: a turret's lift limits in the files are read as heights over level (they are the arcs of the rules' guns.ts;
+   the guns are modelled a little up or down). Hand guns are free parts with no limits in the files: 75 degrees to each
+   side, 45 down, 60 up, judged, not sourced. `Clear` then holds each mount's muzzles out of her own hull, as a real
+   turret's cams did: the files' limits alone let a B-17's chin turret, a Lancaster's nose and tail and both of a
+   LeO 451's turrets put their muzzles inside her. It also keeps a hand gun's breech and its gunner's forearms, which are
+   part of the gun, from coming out through her side: a B-17's waist guns so get 65 degrees one way and 35 the other. Her
+   tail guns could then hardly move, so they turn at their mount alone, 30 degrees each way, and what is behind it, shut in
+   and out of sight, stays as modelled (`bShut`). It does not look at the barrel between mount and muzzle.
+   How the line gets there: `AirShow::PlaneOut::GunLines`, filled only with the row on (`TellGunLines`): the line fired
+   this frame, else the line laid, else, for a bomber within 600 m of the eye, the line to the fighter within 2,000 m
+   coming at his box and in his arc, so that his gun is on it when he opens fire. (Since the last paragraph below: the way the gun stands.)
+   His tracers are drawn from the turned muzzle, moved in the scene (`GunSwung`; the frame before's, as effects play first).
+   With `flyGlass` on as well, a turret's own panes turn with it inside section 7 and stay see-through, and the lining
+   of its walls goes into its piece.
+   Known: a hand
+   gunner's forearms are part of his gun's piece and swing with it, his body is not: at wide angles they part from him
+   (plain in a sketch of a B-17's waist at 50 degrees). Far shapes keep their guns at rest. The He 111's beam guns are
+   not in her file. Fighters are never touched.
+   Cost, on: one more piece drawn for each gun position of each near bomber (nine for a B-17), and 12,131 points
+   worked again in a frame in which all nine move (14,460, and the panes' 2,158, with `flyGlass`); none at rest. The frame time is for the Mac to say.
+   Tests: air_turret_test (every aircraft file swept over its travel, the laying, five raids flown with the row off and
+   on, the scene's side from its source). Unreal-only: AirBattle.cpp and .h, AirBattleState.h,
+   LandLive.cpp, Release2Ship.cpp.
+   Look for: the B-17's top and ball turrets on their own tracers, no gap where a turret stands, none turning the wrong
+   way, no gun through her fuselage.
+   **A gunner fires when his gun bears** (branch air8/bears, the same day; on only with the row). As first built the show gave
+   a gunner a fighter and he fired that frame, his gun drawn still at rest or on another: over 10 degrees off its own tracers in 11
+   to 67 of 100 firing frames, and in a Kate or a Stuka half the time along a line her one gun cannot be laid on. Now the show keeps
+   how every gun stands (`Show::Stands`, `SwingGun`), by the very step the scene draws it by (`AirTurret::Step`, now in
+   AirTurret.h) over the same travels: `AirTurretLaws.h`, a table made from the aircraft files by `air_turret_test --laws` and held
+   to them by that test. MAKE IT AGAIN when a file's guns, or her hull about them, change. A table and not the files read as they are
+   drawn, so that what is flown does not ask which shapes have loaded.
+   A gunner follows the nearest fighter coming at his box from 2,000 m, waiting at his gun's stop for one not yet in reach
+   (`WatchFor`), wherever the eye is; of those within 700 m he takes the one he can soonest be on; he opens with his sight within
+   10 degrees of his aim (`GunOpensDeg`) and his gun within 3 of the line his rounds leave by (`GunBearsDeg`), and never else.
+   A fighter up to 7 degrees past his gun's travel (`GunStopsDeg`) he fires on as near as the gun goes, along the gun. A burst the
+   battle counted goes to a gun that can be on it within two seconds. He holds his first burst 2.4 to 3.2 s, then fires bursts of 1 to
+   1.6 with longer rests (`BurstOn`; a lone rear gunner longer), counted from when he has the fighter, not from a clock. Two of the
+   rules' guns on the one gun a file has (a Betty's back) are one gunner. The step itself no longer hurries a gun over a sill:
+   its guns rise first, then train. `GunLines` tells how the gun stands, so the scene (`TurnGuns`) needed no change.
+   What is flown differs on from off only by what follows from the gunners' fire; the battle's losses are the same. The He 111's
+   beam guns, not in her file, fire as before.
+   **Guns shut in by a canopy modelled closed are left as they are** (22 December 2026, the joined batch; on only with the
+   row). A Kate's, a Val's, a Stuka's and a Pe-2's rear gun cannot be laid lower than 10 degrees over level across more than
+   half of their train (`AirTurret::HeldIn`: 84, 77, 58 and 74 of 100 of it; the next, an SM.79's and an He 111's, 35 at
+   most): their files have the canopy closed over a gunner who flew with it slid open. Laid by that travel he sat silent
+   through most passes: over Oahu, once the fighters part between the dive bombers and the torpedo planes (item 113), the
+   gunners' streams fell to 76 of 100 of the row off's, under this item's own bar of four fifths. The show gives such a gun
+   no law and tells no line for it (`MountAt::bHeld`): its gunner fires as he does with the row off and it is drawn as
+   modelled, as today. KNOWN AND LEFT OUT: those four guns do not follow their fire until their files open the canopy
+   (model work; then `air_turret_test --laws` again, and the test's line that names the four changes).
+   And the test now knows the flight core's old rule for a fall (`Show::Release`): an aircraft lost with no burst to
+   bring it down goes a frame later where a gun of her own fired in the frame just drawn. Since the gunners' fire is not the
+   same on as off, that alone can be the first thing to part two flights (fleet-us-1944: an SB2C, frame 17,928); the
+   test takes it only where those falling differ by just such aircraft (`LateFall`).
+   One throw's gunfire is chance, and the bar of four fifths is no longer judged on one throw alone (found 22 December,
+   after item 117: with the row flyPlanesFine on, the made-up Lancaster day gave 31,454 gun-frames of gunners' streams
+   against 46,252 with this row off, and it looked like a fault of her finer file). Flown six times each way with other
+   dice for the show, that raid gave 46,000 to 88,000 gun-frames with this row off and 31,000 to 88,000 with it on, 94 in
+   100 on the average; with today's Lancaster file 26,000 to 79,000 and 39,000 to 72,000, and one throw in six under
+   the bar there as well. Putting her engines' boxes or the fighters' marks back where today's file has them moved one
+   throw's count as much as the row did (24,000 to 64,000). A fighter brought down a second sooner, and those behind him
+   fly other passes. So a recording under the bar in its own throw is flown four times more each way (`Fly`'s `Throw`, the
+   show's seed plus a thousand each) and the five are judged together; the Lancaster day with her finer file: 278,612
+   against 338,088, 82 in 100. The test still flies that raid with the row flyPlanesFine off, as it always did, where its
+   own throw is over the bar. KNOWN AND LEFT OUT: nothing here says the sky is as loud on the average to nearer than
+   about one part in six; whoever turns this row on should look at the gunners' fire on the Mac, not at this number.
+116. **Long flights are cut, not fast-forwarded** (release 2 pass 4, 22 December 2026; the row `flyTimeCut`, shipped ON;
+   `-TheaterAirTimeCut` / `-TheaterAirNoTimeCut`). Brian, 22 December 2026 17:08Z, with a raid on his Mac's screen: "the
+   bombers are still flying to fast past the clouds. i thought we fixed this". Fault: item 84 (`airRealPace`) halved the
+   player's x1 and left alone the clock's own fast run, "x10 UNTIL THE FORMATIONS MEET" and "x10 UNTIL THE LAST ARE HOME"
+   (`AirDesk::Clock::Step`): 10 battle seconds, 20 air seconds, a real second, forty times his x1, for 23 to 38 real
+   seconds of every raid. The box's bombers then cross 2,000 to 2,300 m of sky a real second, in full view.
+   With the row on the fast run is never seen. As the clock begins it the picture goes to black over 0.6 s at the
+   player's own pace; under the whole black the battle is flown at the clock's x10 times 4 (`AirDesk::TimeCut::Under`:
+   nobody is looking, and `Show::Advance` flies any step in pilot steps of 0.05 air s); as the formations meet, or the
+   battle ends, the pace is the player's at once and the black lifts over 0.9 s. The black carries the raid's title, as
+   the opening curtain does, and the cut's words: "THE FORMATIONS CLOSE · 9 MINUTES LATER", "THE FLIGHT HOME · 1 MINUTE
+   LATER", the air minutes counted as they pass. A clock he holds and a question that stands lift it; the flyover and
+   the strike (the clock's own hold, `StrikeHoldS`) are never cut. The clock's step is untouched: it only tells the cut
+   where it stands (`FastShare`, `PlayerRun`, `Home`). The pace ease (item 14's `flyPaceEase`) is taken at once while
+   the black stands or moves, as off a hold. The battle flown is the same: the same battle seconds, the same aircraft
+   fallen from the same groups; only the real seconds differ (a raid 7 to 20 s shorter to watch).
+   NOT for a run that is timed (`-TheaterAirBattleShots`, the timing eye, `-benchmark`, fixed steps) or that nobody
+   watches (`-unattended`: the Mac's picture jobs and the film critic keep the clock's run in view, their pictures taken
+   by it), unless `-TheaterAirTimeCut` asks by name; the log says which ("Air battle: long flights cut: ...").
+   Measured over 23 recordings at x1 with the slower pace on, 60 frames a second: off, 20 air seconds a real second in
+   view; on, never over 0.5 (the box's bombers 46 to 61 m a real second); the black stands 4.9 to 8.1 s before the
+   meeting and 0.8 to 1.5 s for the flight home.
+   Tests: air_time_cut_test (the law on a made clock; the three recordings given off and on; the Unreal side from its
+   source). Unreal-only, never compiled in the cloud: AirBattle.cpp (Tick, RealPaceRead), AirBattleScreen.cpp (OnPaint),
+   AirBattleState.h, LandLive.cpp, Release2Ship.cpp.
+   Look for, in a battle he starts himself: the black within a second of taking command, the title and the minutes
+   counting, the picture back as the fighters arrive, and no moment in which the clouds race. In a LIVE battle (the
+   rules fed each frame, `Feed`) the hidden run asks four times the rules' work a frame: if the feed cannot keep up the
+   black only stands longer (the battle time is held to what is fed); the log tells each cut as it ends ("Air battle: a
+   cut ends: N air minutes flown behind the black in S real seconds"). What it does NOT change: how fast the
+   clouds pass at the player's own pace. The decks' tops stand some 2.5 km under a box in the rules' MED band (4,500 m);
+   a real B-17 box had 5.6 km of air under it. Drawing heavy day bombers higher is not built.
+
+117. **The Dauntless, the Kate and the Val from the modeller's finer files** (release 2 pass 4, 22 December 2026, branch
+   air10/carrier). The sixth, seventh and eighth aircraft of item 100, inside its row `flyPlanesFine`: no new row, no
+   new switch, no new engine call. With the row on they are drawn from Content/Models/DauntlessFine.json, KateFine.json
+   and ValFine.json; off, from today's three, untouched. Why: the Pearl Harbor and Midway strikes are flown by them, and
+   the modeller's files have better made men and cockpits and, on the Dauntless, a flat-paned
+   framed canopy, open over her gunner, where today's hood floats clear of the fuselage. The finer Kate and Val are
+   nearly today's from outside: what is new is the men and cockpits, to be seen with item 112's glass on.
+   `Tools/planes_fine.py` brings the files in (each pinned by its sha256) and mends two things: the Dauntless's stars
+   (0.25 m) and the Kate's wing discs, above and below (0.30 m), moved forward, whose after edges lay on the ailerons, so that every
+   wing marking is wholly on the main wing; and the Dauntless's two men turned right side out (3,080 triangles faced
+   into them), because her gunner sits in the open and is seen with item 112 off. The Kate's and the Val's men are left
+   as handed over and turned as the glass is opened (AirGlass, Turned). `Tools/plane_shade.py` lays the corner shade.
+   Discs are plain red, nothing depends on a date. Triangles, near and far: Dauntless 44,779 and 5,092 (today 28,240
+   and 4,740), Kate 56,594 and 11,146 (50,438 and 11,002), Val 52,578 and 10,942 (48,440 and 10,846).
+   Guns: the Dauntless's twin guns stand elsewhere in her finer file, so `LayTrueGuns` (item 111) and AirTurretLaws.h
+   (item 115) have a row for each of her files, and the show takes the finer one with the row on. The Kate's and the
+   Val's guns did not move. Their canopies are still modelled closed: laid level or below, the Kate's gun is shut out
+   over 90 parts in 100 of its train (84 today), the Val's 84 (77), so both stay among item 115's guns shut in; the
+   Dauntless's is free. Engines: unlike the Lancaster's these three keep the numbers they had. Moving the
+   Dauntless's 0.35 m to her file's socket changed which Zeros fell over Midway, a fighter's aim being taken at it; her
+   fire and smoke start inside her cowling as it is.
+   What it does NOT change: every aircraft of the Bremen, Oahu and Midway recordings flies and falls the same to the
+   last bit with the row on as off. Oahu's tracers are the same too; over Midway the Dauntless gunners' differ, fired
+   from where her guns now are. With the row off all of it is as before. The bombs let go are the same.
+   Cost, 8 near and the rest far: Oahu, 24 Kates and 14 Vals at once, 784,276 triangles (today's files the same way
+   731,380, with all near 1,888,672); Midway, 20 Dauntlesses, 419,336 (282,800; 564,800). They share the row's bound of
+   8 close-up shapes a battle (`-TheaterAirPlanesFineNear=N`): the ninth to come near stays on her far shape however
+   close, 11,146 triangles for a Kate, where today's Kate would go to her near one. Over Oahu a Kate has more than 8 of
+   these within 450 m, herself among them, three quarters of the time: judge on the Mac whether 12 is better there.
+   Tests: air_planes_fine_test, air_turret_test, air_gunners_test, air_glass_test, air_bombs_test, air_b17_fine_test,
+   air_unit_colours_test. Unreal-only: AirBattle.cpp (the list of files that must be in the build, now eight),
+   LandLive.cpp and Release2Ship.cpp (the row's words). Not seen on the Mac yet. Look for: over Midway, a Dauntless's
+   flat framed panes sitting on her fuselage and her gunner in the open behind twin guns, his face and helmet solid,
+   his tracers leaving those guns; from behind, the hood's far inner side, which is single-skinned and may show
+   as a gap; over Oahu, red discs clear of the ailerons, and any Kate close by that looks plainer than her neighbours
+   (the ninth). With `-TheaterAirGlass`, men in all three cockpits. The log must not say a file "is not in the build".
+118. **The backs of the men's heads** (release 2 pass 4, 22 December 2026, evening; no row, no switch, no engine call:
+   four files and the tool that makes them). Brian, of the test picture of the finer Dauntless: "the gunners helmet
+   isnt attached to this head". He was right. The modeller's man, in every file with such men, is a face, a neck and a
+   helmet that is a shell: open below and cut away behind from the ears down, with nothing in it. From behind and
+   above, where a camera riding with a dive bomber looks from, a hollow helmet stood over a thin neck with the sky
+   between them. `Tools/planes_fine.py` (backs_of_heads) lays the back of the head into each helmet, in the helmet's
+   leather: the part of a ball about the helmet's middle that lies behind the face, 3 mm inside the least reach of the
+   shell there, so it is under the shell wherever there is shell and is seen only below its edge, down to where the
+   neck goes into it, with a flat wall across its front behind the face. 192 triangles a man, added after the
+   modeller's points and triangles, none of his changed; then `Tools/plane_shade.py` again. Done in the finer
+   Dauntless, Kate and Val of item 117 (7 men) and in the finer Sturmovik (2). Triangles, near: Dauntless 45,163, Kate
+   57,170, Val 52,962, Sturmovik 50,430.
+   The Sturmovik had a second fault, in the game since 16 December: her rear gunner sits in an open cockpit and her
+   men were inside out in her file, as the Dauntless's were (item 117), so he was the far inside of a hollow head with
+   his face seen through it. Both her men are turned right side out in her file (3,040 triangles), by item 112's own
+   law. (No recording the 3D battle shows flies a Sturmovik, so it is unlikely anyone saw him.)
+   Who can be seen (rays from where the back of each head is, out past the whole aircraft; 41 files, 32 with such men):
+   with the glass painted, as shipped, only these two gunners (9 and 20 parts in 100 of the rays leave the aircraft),
+   and a Devastator's and two of a Wellington's men at 1 or 2. With item 112's glass on (shipped OFF) nearly every man:
+   up to 23 in 100. KNOWN AND LEFT OUT: the other 28 files' men have the same hollow helmets, and their heads are
+   still inside out in the files; both want mending before item 112's row is turned on. The mend here is the tool's
+   for any of them (helmets_of, backs_of_heads, men_right_side_out), but each file so mended is a new file to pin.
+   The country markings were never missing: the test pictures did not draw them. The game lays them from each
+   file's `marks` (CampaignMiniatures.cpp, PlaneMarks), and the finer Dauntless's file names the star on both sides of
+   her fuselage, above her port wing and below her starboard one.
+   Tests: air_planes_fine_test (the four files' new sizes and prints), air_glass_test (the finer Sturmovik's men now
+   need no turning; the Kate's and the Val's are turned as before, 3,874 and 2,703 triangles, the backs of their heads
+   not among them), `planes_fine.py --check` (the back of a head in each of these four files' helmets). Look for on the
+   Mac: over Midway, from ahead of and above a Dauntless, her gunner's helmet whole down to his collar.
+119. **Every crew's men whole and right side out in their own files** (release 2 pass 4, 22 December 2026, late evening;
+   no row, no switch; closes item 118's "known and left out"). Item 118 gave four files' men the backs of their heads and
+   left 28 files with hollow helmets, and 30 with men still inside out in the file, turned only as they were read with
+   item 112's glass on. Before that glass is judged on the Mac every man it shows should be whole, so all of them are
+   mended now: 74 men turned in their files (97,873 triangles, by item 112's own law, which now finds nobody to turn in
+   any file), and the back of a head laid into the 69 helmets that had none (192 triangles a man, 13,248), so that all
+   78 of the modeller's men in the 32 files that carry them are whole. `Tools/planes_fine.py` does it: for the eight
+   finer files as it brings them in (every one now, where item 118 named four), and for the 23 others where they lie
+   (`--men`: every fighter, and the Betty, Devastator, LeO 451, Nell, Pe-2, SM.79 and Wellington), saying so at the end
+   of each one's "about". `Tools/plane_crew.py` does it for the finer B-17 (her base turned and baked anew, her navigator
+   laid, then her nine head backs; her near shape goes from 147,166 points to 148,192 and from 146,462 triangles to
+   148,190, and her sheen file is made again with her). Nothing of the modeller's but his men's facings and the order of
+   their triangles' corners is changed; the new points come after his.
+   Turning them in the file found a second fault. `Tools/plane_shade.py` (item 96's corner shade) had been baked over
+   men whose facings looked into their own heads, so the rays that ask how shut in a point is left through the inside of
+   the head and found it shut in on every side: every helmet stood near the darkest the bake goes (0.40) and every face
+   at 0.50, in an open cockpit as in a closed one, and stayed so whoever turned the men later. Baked again right side
+   out the helmets' leather stands at 0.53 on the mean of the files (from 0.45) and the faces at 0.56 (from 0.52): a
+   little lighter, most where the hood is open to the sky (a Yak's or a Mustang's pilot 0.60), least deep in a hull (the
+   B-17's, 0.43). And the bake's far rule is mended: a far point took its shade from the nearest near points whatever
+   they were, so the hood's frame and the sill beside a man took his (the far Zero's skin by the hood stood 0.85 for 1);
+   now a far point takes it from near points of its own kind, a man's from the men, the rest from the rest. Files with
+   nobody in them bake to the same number as before.
+   Not touched: the plain Dauntless, Kate and Val (19 November's men are another make, whole and right side out, and
+   those files are what item 117's row is pinned to when off), which therefore keep the far shade of the rule before;
+   the six files with nobody in them. The bombers' men the modeller never made are still not there (a Lancaster's
+   seventh, the He 111's two, the B-17's ball gunner in his shut ball).
+   One source change the engine reads: `AirBattle.cpp`'s B17SheenRead names her point counts, and her near count is
+   now 148,192 (air_metal_test reads the number out of the source and holds it to her file, so the two cannot part
+   again). `AirGlass.h`: its words only.
+   Tests: air_planes_fine_test (the eight files' new sizes and prints; its bound on a near shape goes from 80,000
+   triangles to 81,000, because the Lancaster's six head backs took her from 78,912 to 80,064: said there), air_glass_test
+   (no file has a man to turn; what the law does with one is its own made man's), air_b17_fine_test and air_metal_test
+   (her new size, print and counts; the bare Mustang's), `planes_fine.py --check` (31 files: a helmet for each man made,
+   the back of a head in each, nobody inside out, the lists one a point), `plane_crew.py --check`. Pictures, cloud
+   renders with the glass see-through, before and after (the top turret of the B-17, a Spitfire's and a Zero's pilot,
+   the Wellington's, the Betty's top gunner): the strip of bare neck under each helmet is gone. Look for on the Mac,
+   with `-TheaterAirGlass`: from behind and above any cockpit or turret, a whole leather head down to the collar, and
+   faces that are not black against a lit cockpit.
+120. **The new B-17** (row `flyB17New`, "New B-17: painted skin and clear glass", shipped OFF; release 2, 22 December
+   2026). Brian: "can you redo the b-17 bombers to see what it would look like in opus 5.6 now?", then, of getting her
+   ready, "keep going". Nothing of this has run in Unreal yet, and it does not go on the Mac before he says so.
+   What she is: the aircraft of `tools/b17-next`, modelled anew (every panel, rivet, pane and man by script, none of it
+   from another's file) and brought down to what the game can carry by `tools/b17-next/game.py`, which writes all of
+   `Content/Models/Hull/`: B17New.json, a model file as any other (near and far shape, parts, marks, sockets: every
+   name, pivot, gun, engine and place in it is the finer B-17's, so every rule reads her as it read the finer one);
+   B17New.hull, the skin that is seen close to, as the graphics card takes it: her body, two bay doors, three turrets,
+   their guns and six hand guns, each at three levels (263,000 triangles, 62,000 from 24 m, 22,000 from 75 m); and six
+   painted sheets of 4,096 by 4,096 (colour, relief and finish for each half of her), about 100 MB on the card.
+   How she is drawn: she takes the finer B-17's place (`AirShow::FileOf`, with "Finer B-17" on; with that off the older
+   one flies and the log says so). Far away she is her own far shape, painted by the corner as every aircraft is. Close
+   to, in place of the near shape's sections, she hangs meshes that are made once and shared by every one of her
+   (Battle/AirHull.h, AirBattleHull.inl), so a second bomber costs her triangles and no more; at most 24 are drawn close
+   to at once (`-TheaterAirB17FineNear=N`). Two new materials, `M_AirHull` and `M_AirHullInk` (`Tools/build_content.py`,
+   as is the bringing in of the sheets): her finish, her light and the low sun's guard are M_AirMetal's own laws, read
+   from a sheet instead of from her points. Glass is item 112's M_AirGlass, whether that row is on or off.
+   What the game lays on her, her country's star and bar, her group's number, a group's earned colours (item 95), is
+   laid on the skin that is seen, not on the plainer shape under it: each triangle of paint is cut fine, set down on her
+   curve and given the sheet's own place there, so rivets and seams show through the star, and each coat of a star
+   stands clear of the one under it at all three levels (Battle/AirHullPack.h, Skin and Layer). It is worked out on the
+   pool's threads as she is made and turned into a mesh over her body, one a frame. Bullet strikes find that skin too.
+   Her nose art lies on her side below her cockpit, 1.54 m wide where the finer one has 1 m, clear of every window
+   (`Tools/pack_nose_art.py --new`, Content/Data/NoseArt/panels-new.json). Her turrets, hand guns and bay doors are
+   parts of their own and turn as items 106 and 115 turn the finer one's.
+   KNOWN: (1) with `flyGunsTurn` on too, the show still fires by the finer one's travel (AirTurretLaws.h): her tail guns
+   stop 15 degrees short of it, a cheek gun 40, her turrets up to 8 over her own back, so there a tracer can leave the
+   line of a barrel. `air_turret_test --laws` with a row for her file cures it, once both rows are to ship together.
+   (2) Her sheets are held whole, never streamed. (3) What she costs on a Mac is not known: judge the Bremen box and a
+   ridden B-17 with the row on and off before anything else. (4) Her crew does not move.
+   Off: her files are not opened, no ink is made, and every aircraft is made, drawn and flown as before.
+   Tests: air_hull_test (her file, levels, stars, colours, nose art, guns, and the row from its source), air_hull_material
+   (her two materials' nodes run against M_AirMetal's law), and the whole of run.sh. To build on a Mac:
+   `TC_REBUILD=M_AirHull,M_AirHullInk Tools/build_content.sh`. Look for: panel lines, rivets and worn edges that stay
+   still as she passes; her stars whole at 25, 100 and 300 m; no seam where her far shape gives way at 300 m; her bay
+   doors opening on the run in; the log line "new B-17: on" with no warning after it.

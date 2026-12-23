@@ -120,6 +120,7 @@ int main(int Argc, char** Argv)
 #ifdef AIR_PASS_ROWS
 	Show.SetHitRun(EnvOn("AIR_PASS_ROW"));
 	Show.SetGoHome(EnvOn("AIR_PASS_HOME"));
+	Show.SetPressOn(EnvOn("AIR_PASS_PRESS"));
 #endif
 	const std::shared_ptr<const AirGround::BoardLand> BoardGround =
 		Rec.Board.StageKey.empty() ? std::make_shared<const AirGround::BoardLand>(Rec.Board.Land) : std::shared_ptr<const AirGround::BoardLand>();
