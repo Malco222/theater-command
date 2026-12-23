@@ -1,0 +1,25 @@
+# The campaign map's softer fog of war (release 2, row "softfog", tc.Map.SoftFog; the dark film look's second round, after
+# the Mac's pictures of 23 December 2026). How to run it, what to time and what makes it stay off: NOTES-softfog.md beside this.
+# Taken once a run, so the file is played with the row on (-TheaterSoftFog) and with it off (-TheaterSoftFog=0).
+# Each step's picture is step-NNN.png.
+
+# 001-003: Germany, September 1939: every other country's land lies under the fog
+start	GER 1939-09 seed 1
+key	space
+close
+# 004: the Channel at the height he plays at. Must show: Britain red-brown, France blue, Belgium ochre and Holland orange-brown,
+# each told from its neighbour at a glance and all of it plainly darker than ground in view; London, Birmingham and Lille read
+# as towns in mist, their roofs told apart, none a near-black block
+look-at	Kent middle
+# 005: Antwerp closer: the town and the trees round it stand in the haze with their ground, not on top of it as pale stickers
+look-at	Antwerp middle
+# 006: Paris near: the same close to
+look-at	Paris near
+# 007: Europe from high up: Germany in view stays the lightest land; the fog still reads as fog
+look-at	Bavaria far
+# 008: the Baltic: Gotland, Saaremaa and the small islands are as dark as the shore beside them, none bright green
+look-at	Stockholm middle
+# 009-011: ten seconds each of moving and zooming, for the frame rate: high up, working height, close to
+pan-zoom	Bavaria far
+pan-zoom	Paris middle
+pan-zoom	Paris near

@@ -2,6 +2,7 @@
 // what is left buys new formations and fortifications that take months to arrive.
 // The numbers live in data/campaign/production.json so they can be changed without code.
 
+import { EXILE, inExile } from './exile';
 import { byHand } from './depth';
 import data from '../../data/campaign/production.json';
 import budgetData from '../../data/campaign/budget.json';
@@ -9,12 +10,12 @@ import arsenalData from '../../data/campaign/arsenal.json';
 import './far-rows'; // the far side's rows are laid over the data before anything reads it (off unless stage.json says so)
 import setup from '../../data/campaign/setup-1939.json';
 import rivalsData from '../../data/campaign/rivals.json';
-import { roomAt } from './islands';
+import { fits, islandOf, roomLeft, roomForDivision } from './islands';
 import type { Build, Corps, Game, Kind, Region, ShipClass, Terrain } from './types';
 import { addCorps, allied, armySize, fights, headline, roomless, theName } from './game';
-import { reformNames } from './drawn';
+import { dropBattle, reformNames } from './drawn';
 import { DIPLOMACY, tradePartners } from './diplomacy';
-import { campXp, civicSum, deliverCivic, hallShare, settledFor, settledTownsOn } from './buildings';
+import { campXp, civicKeep, civicSum, deliverCivic, hallShare, settledFor, settledTownsOn } from './buildings';
 import { dealsOf, tradeIncome } from './trade';
 import { airIncomeLoss } from './air';
 import { seaIncomeLoss } from './navy';
@@ -33,15 +34,21 @@ import { fieldOut, keepsStores, shortOfOil, supIncome } from './resources';
 import { SIEGE, besieged } from './siege';
 import { atomBill } from './atom';
 import { watchBill } from './watch';
+import { wxBill } from './wxstations';
+import { moneyShare } from './squeeze';
 import { SURPLUS, surplusDue } from './surplus';
 import { formedWith, handDownCancelled, handDownPrice, handDownTaken, vetCancelled } from './unitcards';
+import { staffRaises } from './staffcards';
 import { prizeIncome, prizeOut, prizeRules } from './prizes';
 import { govMul } from './government';
-import { MANPOWER, drawMen, menSpare, ownMen, raisable, returnMen } from './manpower';
+import { MANPOWER, drawMen, menSpare, raisable, returnMen } from './manpower';
+import { armOrder, binds, canArm, carved, riflesRaised, unarmOrder } from './rifles';
 import { raiseMorale } from './morale';
 import { WORLD_MAP, armyIdle, peaceFooting, shoreOf, warFooting, warWorkLeft } from './world';
 import { footLabel, footLineStays, footShare } from './footing';
+import { widerMul } from './wider';
 import { bargainCost, bargainGoodsMoney, bargainMoney, bargainRules, bargainSales } from './bargains';
+import { staffKnows } from './staffknows';
 
 export interface BuildSpec { label: string; divs: number; cost: number; months: number; blurb: string }
 
@@ -83,14 +90,10 @@ export function corpsList(g: Game, nat: string, kind: string): number {
 }
 
 /**
- * True where this nation forms a corps of this kind from its own men (rider B of 20:45Z to ruling 234; manpower.ts,
- * ownMen): the fighting arms that need no industry. It is paid for in men from the reserve, as every corps is, and
- * in no points. Nobody with the far side off.
+ * What a corps of this kind costs this nation in points: its price. Where the nation's store of rifles binds, the
+ * price no longer charges for the rifles the store charges (rifles.ts carve).
  */
-export const paidInMen = (g: Game, nat: string, kind: string): boolean => ownMen(g, nat) && kind !== 'eng' && needsOf(g, kind) === 0;
-
-/** What a corps of this kind costs this nation in points: its price, or nothing where it is paid for in men. */
-export const corpsCost = (g: Game, nat: string, kind: string): number => (paidInMen(g, nat, kind) ? 0 : corpsList(g, nat, kind));
+export const corpsCost = (g: Game, nat: string, kind: string): number => carved(g, nat, corpsList(g, nat, kind), specOf(g, kind)?.divs ?? 0);
 
 /** How many factories a province must have for a corps of this kind to be raised there. None in a historical scenario. */
 export const needsOf = (g: Game, kind: string): number => (budgeted(g) ? (arsenalData.needs as Record<string, number>)[kind] ?? 0 : 0);
@@ -258,9 +261,14 @@ export function provinceYield(g: Game, r: Region, nat: string = r.ctrl, whole = 
   // and of the Americas pay as they always have, and so does ground a conqueror has taken.
   // (An ally that keeps such a colony for its fallen country is no conqueror: the Indies in Britain's keeping after
   // May 1940 are no more a purse of London's than India is, and pay her a tenth of a keeper's share.)
-  const far = farColony(r) && (own || allied(g, nat, r.owner)) ? BUDGET.farColony : null;
-  const fac = (own ? works : works * (PRODUCTION.occupiedIncome + lift)) * (far?.fac ?? 1);
-  const k = !own ? BUDGET.occupied + lift : colonyPurse(r) ? BUDGET.overseas : 1;
+  // (A country led from its colonies, exile.ts: their treasury is its own, and pays it more than the tenth.)
+  const seat = own && !!r.overseas && inExile(g, nat);
+  const far = !seat && farColony(r) && (own || allied(g, nat, r.owner)) ? BUDGET.farColony : null;
+  // (Release 2, squeeze.ts, behind its switch: an occupier that takes more gets more, and less where the people are angry.)
+  const taken = !own && g.occ && nat === r.ctrl;
+  const facShare = own ? 1 : taken ? moneyShare(g, r, PRODUCTION.occupiedIncome + lift) : PRODUCTION.occupiedIncome + lift;
+  const fac = (own ? works : works * facShare) * (seat ? EXILE.works : far?.fac ?? 1);
+  const k = !own ? (taken ? moneyShare(g, r, BUDGET.occupied + lift) : BUDGET.occupied + lift) : seat ? EXILE.purse : colonyPurse(r) ? BUDGET.overseas : 1;
   // (One cut, not two: ruling 234(e)3. Where the far colony's tenth is taken, ruling 214's factor is not, and the
   // ground pays as any country's far colony does; the factor falls on the rest of that country's ground.)
   const worth = bare || !budgeted(g) || far ? 1 : landFactor(r);
@@ -268,7 +276,7 @@ export function provinceYield(g: Game, r: Region, nat: string = r.ctrl, whole = 
   // A harbour blocked pays nothing until it is mended (prizes.ts), and an oilfield alight pays only for the wells still at work.
   const port = r.port && (whole || prizeOut(g, r, 'harbour') <= 0) ? BUDGET.port * k * worth * (far?.port ?? 1) * share : 0;
   const oil = r.oil ? BUDGET.oil * k * (whole ? 1 : 1 - fieldOut(g, r)) * (far?.oil ?? 1) * share : 0;
-  const capital = own && g.nations[nat]?.capital === r.id ? BUDGET.capital : 0;
+  const capital = own && g.nations[nat]?.capital === r.id ? BUDGET.capital * (seat ? EXILE.court : 1) : 0;
   // A town damaged by bombs, shells or the fighting pays that much less from all that stands in it, until it is
   // repaired (citydamage.ts). Its oilfields lie outside it. (Trade's reading, `bare`, sees the town as it was built.)
   const dmg = bare ? 0 : damageOf(g, r);
@@ -365,6 +373,9 @@ export function upkeep(g: Game, nat: string): LedgerLine[] {
   // The border watch on its frontier, for a country at peace that keeps one (release 2, watch.ts).
   const watch = watchBill(g, nat);
   if (watch > 0) out.push({ key: 'watch', label: 'The border watch', amount: watch });
+  // Its weather posts and weather ships (release 2, wxstations.ts).
+  const wx = wxBill(g, nat);
+  if (wx > 0) out.push({ key: 'wx', label: 'Weather stations', amount: wx });
   return out;
 }
 
@@ -408,7 +419,9 @@ export function ledger(g: Game, nat: string): Ledger {
   const fed = budget ? supIncome(g, nat) : 1;
   // The player's ministers and decrees (the grand campaign).
   const cabinet = budget ? govMul(g, nat, 'income') : 1;
-  const gross = budget ? afterAir * tech * hard * gift.mul * fed * cabinet : income(g, nat);
+  // (Release 2, wider.ts: the work of the men a wider call-up took. 1 where nobody was called.)
+  const called = budget ? widerMul(g, nat) : 1;
+  const gross = budget ? afterAir * tech * hard * gift.mul * fed * cabinet * called : income(g, nat);
   const lines: LedgerLine[] = [
     { key: 'capital', label: budget ? 'The capital and the state' : 'The state', amount: seat },
     { key: 'factories', label: 'Factories at home', amount: facHome, count: nHome },
@@ -436,6 +449,7 @@ export function ledger(g: Game, nat: string): Ledger {
     { key: 'trait', label: gift.mulBy, amount: afterAir * tech * hard * (gift.mul - 1) },
     { key: 'supplies', label: 'Factories idle for want of supplies', amount: afterAir * tech * hard * gift.mul * (fed - 1) },
     { key: 'cabinet', label: 'The war cabinet and its decrees', amount: afterAir * tech * hard * gift.mul * fed * (cabinet - 1) },
+    { key: 'wider', label: 'Men called up from their work', amount: afterAir * tech * hard * gift.mul * fed * cabinet * (called - 1) },
   ];
   const costs = upkeep(g, nat);
   const upkeepTotal = costs.reduce((s, l) => s + l.amount, 0);
@@ -449,26 +463,42 @@ export function ledger(g: Game, nat: string): Ledger {
   };
 }
 
+/** What falls on a nation's month as a whole, whatever each of its provinces and towns pays: income's own terms, in its order. */
+interface Nationwide { works: number; prizes: number; footing: number; trade: number; bargains: number; flat: number; by: number[] }
+
+function nationwide(g: Game, nat: string): Nationwide {
+  const n = g.nations[nat];
+  // The level of the campaign adds to the player's earnings, or to his rivals': at the fair level, nothing.
+  const gift = traitMoney(g, nat);
+  return {
+    works: n.offmap?.industry ?? 0, prizes: prizeIncome(g, nat).total,
+    footing: footShare(g, nat, n.atWar.length ? warFooting(g, nat) ?? 1 : peaceFooting(g, nat) ?? PRODUCTION.peaceIncome),
+    // Trade is by agreement. (And a neutral's bargains, release 2: what it sells, and the goods a country that keeps no stocks buys.)
+    trade: tradeIncome(g, nat), bargains: bargainMoney(g, nat), flat: gift.flat,
+    // Factories short of steel, coal and rubber stand idle part of the month (supIncome). (A wider call-up's men are missed at their work: widerMul.)
+    by: [1 - seaIncomeLoss(g, nat), 1 - airIncomeLoss(g, nat), techMul(g, nat, 'industry'), incomeMul(g, nat), gift.mul, supIncome(g, nat), govMul(g, nat, 'income'), widerMul(g, nat)],
+  };
+}
+
+/** The month's income from its parts: what the provinces pay, the seats of government, and the towns' buildings, which pay their own way. */
+function monthOf(w: Nationwide, lands: number, seat: number, towns: { commerce: number; farms: number; tax: number }): number {
+  let m = (lands + (seat + w.works + w.prizes)) * w.footing + (w.trade + towns.commerce + towns.farms + towns.tax + w.bargains) + w.flat;
+  for (const x of w.by) m *= x;
+  return m;
+}
+
 /** Production points a nation earns this month, before its forces are paid for. */
 export function income(g: Game, nat: string): number {
   const n = g.nations[nat];
   if (budgeted(g)) {
-    let sum = 0, seat = n.offmap ? BUDGET.capital : 0;
+    let lands = 0, seat = n.offmap ? BUDGET.capital : 0;
     for (const r of g.regions) {
       if (r.ctrl !== nat) continue;
       const y = provinceYield(g, r, nat);
-      sum += y.land + y.port + y.oil + y.fac;
+      lands += y.land + y.port + y.oil + y.fac;
       seat += y.capital;
     }
-    sum += seat + (n.offmap?.industry ?? 0) + prizeIncome(g, nat).total;
-    // Trade is by agreement, and the towns' buildings pay their own way.
-    const towns = civicSum(g, nat, keepsStores(g, nat));
-    // (And a neutral's bargains, release 2: what it sells, and the goods a country that keeps no stocks buys.)
-    const trade = tradeIncome(g, nat) + towns.commerce + towns.farms + towns.tax + bargainMoney(g, nat);
-    // The level of the campaign adds to the player's earnings, or to his rivals': at the fair level, nothing.
-    const gift = traitMoney(g, nat);
-    // Factories short of steel, coal and rubber stand idle part of the month.
-    return (sum * footShare(g, nat, n.atWar.length ? warFooting(g, nat) ?? 1 : peaceFooting(g, nat) ?? PRODUCTION.peaceIncome) + trade + gift.flat) * (1 - seaIncomeLoss(g, nat)) * (1 - airIncomeLoss(g, nat)) * techMul(g, nat, 'industry') * incomeMul(g, nat) * gift.mul * supIncome(g, nat) * govMul(g, nat, 'income');
+    return monthOf(nationwide(g, nat), lands, seat, civicSum(g, nat, keepsStores(g, nat)));
   }
   let fac = 0;
   for (const r of g.regions) if (r.ctrl === nat) fac += r.owner === nat ? r.fac : r.fac * PRODUCTION.occupiedIncome;
@@ -479,6 +509,35 @@ export function income(g: Game, nat: string): number {
   // What comes by sea can be sunk on the way: cargoes on the convoy routes, ore from the north.
   // And the factories turn out more, or less, as the nation's production methods run ahead of or behind their time.
   return ((PRODUCTION.baseIncome + fac) * (n.atWar.length ? 1 : PRODUCTION.peaceIncome) + trade) * (1 - seaIncomeLoss(g, nat)) * (1 - airIncomeLoss(g, nat)) * techMul(g, nat, 'industry');
+}
+
+/**
+ * A nation's income with its provinces' pay kept apart, for a question asked of many towns in turn. `now` is its income
+ * as it stands. `again` is what income() would answer if it were asked now, provided nothing but the damage of these
+ * towns has changed since the book was opened: it reads those towns again and adds the rest up as income does, term by
+ * term in the same order, so the answer is income's own to the last digit (tests/income-book.test.ts).
+ */
+export interface IncomeBook { now: number; again: (changed: Region[]) => number }
+
+export function incomeBook(g: Game, nat: string): IncomeBook {
+  if (!budgeted(g)) return { now: income(g, nat), again: () => income(g, nat) };
+  const whole = nationwide(g, nat), offmap = g.nations[nat].offmap ? BUDGET.capital : 0;
+  const own = g.regions.filter((r) => r.ctrl === nat).map((r) => { const y = provinceYield(g, r, nat); return { r, lands: y.land + y.port + y.oil + y.fac, seat: y.capital }; });
+  const paid: { r: Region; kind: 'commerce' | 'tax'; pays: number; got: number }[] = [];
+  const { farms } = civicSum(g, nat, keepsStores(g, nat), (r, kind, pays) => paid.push({ r, kind, pays, got: pays * civicKeep(g, r) }));
+  const again = (changed: Region[]): number => {
+    let lands = 0, seat = offmap;
+    for (const o of own) {
+      if (!changed.includes(o.r)) { lands += o.lands; seat += o.seat; continue; }
+      const y = provinceYield(g, o.r, nat);
+      lands += y.land + y.port + y.oil + y.fac;
+      seat += y.capital;
+    }
+    const towns = { commerce: 0, farms, tax: 0 };
+    for (const p of paid) towns[p.kind] += changed.includes(p.r) ? p.pays * civicKeep(g, p.r) : p.got;
+    return monthOf(whole, lands, seat, towns);
+  };
+  return { now: again([]), again };
 }
 
 /** What the forces cost this month, in all. */
@@ -513,7 +572,8 @@ export function corpsName(nat: string, kind: Kind, no: number): string {
 export const isHome = (g: Game, nat: string, r: Region): boolean => r.owner === nat && r.ctrl === nat;
 
 /** Where new formations can be raised: at home, not in the colonies. Troops for overseas are raised at home and shipped. */
-export const canRaise = (g: Game, nat: string, r: Region): boolean => isHome(g, nat, r) && !r.overseas && !besieged(g, r);
+// (A country led from its colonies raises them in the colonies' ports: exile.ts.)
+export const canRaise = (g: Game, nat: string, r: Region): boolean => isHome(g, nat, r) && (!r.overseas || (inExile(g, nat) && (r.port || r.cap))) && !besieged(g, r);
 
 /**
  * Orders a new corps. The points are paid now; the corps arrives in a few months. 'revive' names a destroyed
@@ -535,15 +595,18 @@ export function orderCorps(g: Game, nat: string, kind: Kind, region: number, rev
   if (locked(g, nat, `corps:${kind}`)) return null;
   // And every new corps is filled from the reserve of men: with none left, none is raised.
   if (raisable(g, nat, divs) < 1) return null;
+  if (!canArm(g, nat, divs)) return null;
   const old = revive !== undefined ? revivable(g, nat, kind).find((f) => f.id === revive) : undefined;
   if (revive !== undefined && !old) return null;
   n.pp -= cost;
   drawMen(g, nat, divs);
+  const rifles = armOrder(g, nat, divs);
   // A support team is numbered apart from the corps (release 2), so no corps' number, nor the computer's tank cadence, moves.
   const name = old ? old.name : isTeam({ kind }) ? teamName(g, nat, kind as TeamKind) : corpsName(nat, kind, n.corpsNo++);
   const b: Build = { id: g.nextBuild++, what: 'corps', kind, divs, name, region, ordered: g.turn, eta: g.turn + (sized ? sized.months : spec.months), cost };
   if (old) b.revive = old.id;
   if (cost < listed) handDownTaken(g, nat, b);
+  if (rifles > 0) b.rifles = rifles;
   n.queue.push(b);
   return b;
 }
@@ -556,12 +619,16 @@ export function orderElite(g: Game, nat: string, region: number): Build | null {
   const n = g.nations[nat];
   const u = eliteOf(nat);
   const r = g.regions[region];
-  if (!n.alive || !u || whyNoElite(g, nat) !== null || locked(g, nat, `corps:${u.kind}`) || !r || !canRaiseKind(g, nat, r, u.kind) || n.pp < u.cost || raisable(g, nat, u.divs) < 1) return null;
-  n.pp -= u.cost;
+  const cost = u ? carved(g, nat, u.cost, u.divs) : 0;
+  if (!n.alive || !u || whyNoElite(g, nat) !== null || locked(g, nat, `corps:${u.kind}`) || !r || !canRaiseKind(g, nat, r, u.kind) || n.pp < cost || raisable(g, nat, u.divs) < 1) return null;
+  if (!canArm(g, nat, u.divs)) return null;
+  n.pp -= cost;
   drawMen(g, nat, u.divs);
+  const rifles = armOrder(g, nat, u.divs);
   const no = (g.flags[`elite:${nat}`] ?? 0) + 1;
   g.flags[`elite:${nat}`] = no;
-  const b: Build = { id: g.nextBuild++, what: 'corps', kind: u.kind, divs: u.divs, name: `${roman(no)} ${u.word} Corps`, region, ordered: g.turn, eta: g.turn + u.months, cost: u.cost, elite: u.id };
+  const b: Build = { id: g.nextBuild++, what: 'corps', kind: u.kind, divs: u.divs, name: `${roman(no)} ${u.word} Corps`, region, ordered: g.turn, eta: g.turn + u.months, cost, elite: u.id };
+  if (rifles > 0) b.rifles = rifles;
   n.queue.push(b);
   return b;
 }
@@ -574,13 +641,16 @@ export function orderPara(g: Game, nat: string, region: number): Build | null {
   const n = g.nations[nat];
   const u = TECH.units.para;
   const r = g.regions[region];
-  const cost = priceOf(g, nat, 'para', u.cost);
+  const cost = carved(g, nat, priceOf(g, nat, 'para', u.cost), u.divs);
   if (!n.alive || whyNoPara(g, nat) !== null || !r || !canRaiseKind(g, nat, r, 'inf') || n.pp < cost || raisable(g, nat, u.divs) < 1) return null;
+  if (!canArm(g, nat, u.divs)) return null;
   n.pp -= cost;
   drawMen(g, nat, u.divs);
+  const rifles = armOrder(g, nat, u.divs);
   const no = (g.flags[`para:${nat}`] ?? 0) + 1;
   g.flags[`para:${nat}`] = no;
   const b: Build = { id: g.nextBuild++, what: 'corps', kind: 'inf', divs: u.divs, name: `${roman(no)} ${u.word} Corps`, region, ordered: g.turn, eta: g.turn + u.months, cost, airborne: true };
+  if (rifles > 0) b.rifles = rifles;
   n.queue.push(b);
   return b;
 }
@@ -596,7 +666,8 @@ export const cadresOf = (g: Game, nat: string): Corps[] => [...(g.nations[nat]?.
 export function cadreTerms(g: Game, nat: string, c: Corps): { cost: number; months: number; divs: number } {
   const u = c.elite ? eliteOf(nat) : null, p = TECH.units.para;
   const kind = specOf(g, c.kind) ? c.kind : 'inf';
-  const list = u ? u.cost : c.airborne ? priceOf(g, nat, 'para', p.cost) : corpsCost(g, nat, kind);
+  // (The elite's and the airborne's list prices are carved as their orders are; every other kind's through corpsCost.)
+  const list = u ? carved(g, nat, u.cost, u.divs) : c.airborne ? carved(g, nat, priceOf(g, nat, 'para', p.cost), p.divs) : corpsCost(g, nat, kind);
   // (A corps its row keeps small comes back at its own establishment, for that share of the price and of the men:
   // rider b594 to ruling 234. No corps has one with the far side off.)
   const size = c.full ?? 1;
@@ -619,11 +690,16 @@ export function orderCadre(g: Game, nat: string, id: number, region: number): Bu
   if (!n.alive || !c || !r || !canRaiseKind(g, nat, r, c.kind) || whyNoCadre(g, nat, c) !== null) return null;
   const t = cadreTerms(g, nat, c);
   if (n.pp < t.cost || raisable(g, nat, t.divs) < 1) return null;
+  // (A cadre comes back with new men, so it draws a new corps' rifles whole, and its old armed level is struck.)
+  if (!canArm(g, nat, t.divs)) return null;
   n.pp -= t.cost;
   drawMen(g, nat, t.divs);
+  const rifles = armOrder(g, nat, t.divs);
+  riflesRaised(g, c.id);
   const b: Build = { id: g.nextBuild++, what: 'corps', kind: c.kind, divs: c.divs, name: c.name, region, ordered: g.turn, eta: g.turn + t.months, cost: t.cost, cadre: c.id };
   if (c.elite) b.elite = c.elite;
   if (c.airborne) b.airborne = true;
+  if (rifles > 0) b.rifles = rifles;
   n.queue.push(b);
   return b;
 }
@@ -633,6 +709,8 @@ function reform(g: Game, c: Corps, at: Region): void {
   c.dead = false; c.str = c.full ?? 1; c.org = 0.7; c.ap = c.apMax; c.fought = false; c.supplied = true; c.general = null; c.reg = at.id; c.hold = false; c.dyle = null;
   c.xp = Math.max((c.nat === g.human ? raisedXp(g, c.nat) : 0.05) + campXp(g, at.id), c.xp * MANPOWER.fold.xp);
   for (const k of ['dug', 'dugFor', 'digging', 'pressed', 'blows', 'relief', 'yields', 'gaveWay', 'digs', 'joint', 'leave', 'town', 'job', 'rival'] as const) delete c[k];
+  // (It took part in no battle the record holds: the contact rule's fight half, drawn.ts.)
+  dropBattle(g, c.id);
   raiseMorale(g, c);
   // (A division of its name that a dated row has laid while it was off the map is that row's now: drawn.ts.)
   reformNames(g, c);
@@ -669,8 +747,12 @@ export function cancelBuild(g: Game, nat: string, id: number): boolean {
   const i = n.queue.findIndex((b) => b.id === id);
   if (i < 0 || n.queue[i].ordered !== g.turn) return false;
   n.pp += n.queue[i].cost;
-  // The men called up for a corps that was paid for go back to the reserve.
-  if (n.queue[i].what === 'corps' && n.queue[i].cost > 0) returnMen(g, nat, n.queue[i].divs ?? 0);
+  // The men called up for a corps that was paid for, or that drew its rifles from the store, go back to the reserve,
+  // and so do the rifles. (A cadre kept small drew only its own establishment's share, cadreTerms: that share goes back.
+  // No corps has one with the far side off.)
+  const kept = n.queue[i].cadre !== undefined ? n.cadres?.find((x) => x.id === n.queue[i].cadre)?.full : undefined;
+  if (n.queue[i].what === 'corps' && (n.queue[i].cost > 0 || n.queue[i].rifles)) returnMen(g, nat, (n.queue[i].divs ?? 0) * (kept ?? 1));
+  unarmOrder(g, nat, n.queue[i]);
   // (Release 2, unitcards.ts) The veterans given for its cadre go back to the corps that gave them.
   if (n.queue[i].vet !== undefined) vetCancelled(g, nat, n.queue[i]);
   // (Release 2, unitcards.ts) The old guns it was raised on go back to the depot.
@@ -710,7 +792,11 @@ export function deliver(g: Game, nat: string): void {
       if (nat === g.human) headline(g, 'info', `The new fortifications at ${r.name} are finished.`, nat, r.id);
       continue;
     }
-    const room = (x: Region): boolean => canRaise(g, nat, x) && x.units.filter((u) => allied(g, u.nat, nat) && !roomless(g, u)).length < roomAt(g, x, nat);
+    // (On an island of the Pacific the new corps itself must fit in men, at the full strength it forms at: the island
+    // refuses only new corps, the design director, 21:37Z, 26 November 2026, 4. Other ground: a place among the five.)
+    const room = (x: Region): boolean => canRaise(g, nat, x) && (islandOf(g, x)
+      ? fits(g, x, nat, [{ nat, kind: b.kind!, divs: b.divs!, str: 1 } as Corps])
+      : roomForDivision(g, x, nat, x.units.filter((u) => allied(g, u.nat, nat) && !roomless(g, u)).length));
     let at: Region | null = room(r) ? r : null;
     if (!at && n.capital >= 0 && room(g.regions[n.capital])) at = g.regions[n.capital];
     if (!at) at = g.regions.find((x) => room(x) && x.fac > 0) ?? g.regions.find(room) ?? null;
@@ -771,7 +857,8 @@ export function gunsWanted(g: Game, nat: string): boolean {
   if (guns >= G.most || guns * G.per >= rest) return false;
   let dug = 0;
   for (const c of g.corps) {
-    if (c.dead || !c.dug || !n.atWar.includes(c.nat) || !g.regions[c.reg].nb.some((j) => g.regions[j].ctrl === nat)) continue;
+    // (The enemy under your fog, release 2, staffknows.ts: a line is known to be dug in once its corps are identified.)
+    if (c.dead || !c.dug || !n.atWar.includes(c.nat) || !g.regions[c.reg].nb.some((j) => g.regions[j].ctrl === nat) || staffKnows(g, nat, c).level === 'none') continue;
     if (++dug >= G.facing) return true;
   }
   return false;
@@ -830,14 +917,16 @@ export function aiProduction(g: Game, nat: string): void {
   if (u && slots() < 2 && !n.queue.some((b) => b.elite) && whyNoElite(g, nat) === null && !locked(g, nat, `corps:${u.kind}`) && !(u.kind === 'arm' && shortOfOil(g, nat))) {
     const at = raiseSite(g, nat, u.kind, cap.id), cost = corpsUpkeep(u.kind, u.divs);
     // A staff never holds more than its bank allows, so a costly formation is ordered as soon as the bank is full.
-    const need = Math.min(u.cost + PRODUCTION.aiReserve, PRODUCTION.aiBank[1]);
+    const need = Math.min(carved(g, nat, u.cost, u.divs) + PRODUCTION.aiReserve, PRODUCTION.aiBank[1]);
     if (at >= 0 && n.pp >= need && spare >= cost * BUDGET.debt.aiMargin && menSpare(g, nat) >= u.divs && orderElite(g, nat, at)) spare -= cost;
   }
-  // A corps paid for in men asks nothing of the bank (rider B of 20:45Z to ruling 234; paidInMen, above), and its
-  // men are counted in the reserve itself. Such a nation's thin corps are its standing shape, not a want its
-  // drafts will ever meet, so by the other test it would never have a man to spare. Nobody with the far side off.
-  const bank = (kind: string, price: number): boolean => paidInMen(g, nat, kind) || n.pp >= price + PRODUCTION.aiReserve;
-  const men = (kind: string, divs: number): boolean => (paidInMen(g, nat, kind) ? raisable(g, nat, divs) >= 1 : menSpare(g, nat) >= divs);
+  // The bank: the price and the reserve kept back. Where the nation's store of rifles binds, a kind the carve makes
+  // free passes, read from the price the order pays (corpsCost), so a staff is not held by a bank for a corps that
+  // costs nothing (the design director's answer 6 of 25 November 2026, 19:08Z); any carved price left takes the test.
+  // The men: the reserve beyond what the corps in the field are short of, which for a binding nation counts only up to
+  // each corps' armed level (manpower.ts menSpare). The rifles' own test is the order's (canArm).
+  const bank = (kind: string, price: number): boolean => (binds(g, nat) && corpsCost(g, nat, kind) === 0) || n.pp >= price + PRODUCTION.aiReserve;
+  const men = (_kind: string, divs: number): boolean => menSpare(g, nat) >= divs;
   while (slots() < most) {
     // The wider world: a staff an ocean away from every enemy raises no more corps than it has a use for at home.
     if (armyIdle(g, nat)) break;
@@ -855,7 +944,9 @@ export function aiProduction(g: Game, nat: string): void {
     if (spare < cost * BUDGET.debt.aiMargin) break;
     // Nor does it raise new corps with men its armies in the field are waiting for (the grand campaign).
     if (!men(kind, specOf(g, kind)!.divs)) break;
-    if (!orderCorps(g, nat, kind, at)) break;
+    // (Release 2, staffcards.ts 'The staff prepares') A computer staff raises it round veterans where it has a seasoned
+    // corps standing whole and out of contact: the same corps at the same price. Null with the switch off.
+    if (!(staffRaises(g, nat, kind, at) ?? orderCorps(g, nat, kind, at))) break;
     spare -= cost;
   }
 }

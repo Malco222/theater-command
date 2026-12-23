@@ -11,7 +11,7 @@ import { createGame, declareWar } from '../src/campaign/game';
 import { whyNotMission } from '../src/campaign/air';
 import { fleetCard, whyNotBombard, whyNotDetach, whyNotMerge } from '../src/campaign/fleets';
 import {
-  NAVY, atSea, baseTargets, cameIn, canSailTo, fleetPower, inPassage, laneNear, moveCost, navalAI, navalUpkeep, rebase, sail, seaBattles, seaRoutes, seaSide,
+  NAVY, atSea, baseTargets, cameIn, canSailTo, fleetPower, inPassage, laneNear, lanesLaid, moveCost, navalAI, navalUpkeep, rebase, sail, seaBattles, seaRoutes, seaSide,
   turnBack, voyageMonths, whyNotEscort,
 } from '../src/campaign/navy';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -243,13 +243,25 @@ describe('a fleet in passage', () => {
   });
 });
 
-describe("a fleet's page lists the lanes within two months' steaming of it", () => {
-  it("America's Pacific fleets are offered no Atlantic lane", () => {
+describe("a fleet's page lists the lanes within two months' steaming of it, until the Pacific lanes are laid", () => {
+  it("America's Pacific fleets are offered no Atlantic lane before the Pacific lanes are laid; once they are, every lane (the design director, 15:48Z, 4)", () => {
     const g = loadGame(base)!;
     const pf = fleet(g, 'USA', 'Pacific Fleet');
-    for (const r of seaRoutes(g).filter((x) => /Atlantic|Arctic/.test(x.name))) expect(laneNear(g, pf, r)).toBe(false);
-    const home = g.fleets.find((x) => x.nat === 'UK' && x.name === 'Home Fleet')!;
-    expect(seaRoutes(g).some((r) => laneNear(g, home, r))).toBe(true);
+    const routes = seaRoutes(g);
+    const atlantic = routes.filter((x) => /Atlantic|Arctic/.test(x.name));
+    expect(atlantic.length).toBeGreaterThan(0);
+    // Laid as data since 25 November (far-books.json): every lane is on the page.
+    expect(lanesLaid(g)).toBe(true);
+    for (const r of atlantic) expect(laneNear(g, pf, r)).toBe(true);
+    // Before they were laid (the Hawaii lane's row, which stands for the three, lifted out of this game's list): near lanes only.
+    const at = routes.findIndex((r) => r.id === 'america-hawaii');
+    const [hawaii] = routes.splice(at, 1);
+    try {
+      expect(lanesLaid(g)).toBe(false);
+      for (const r of atlantic) expect(laneNear(g, pf, r)).toBe(false);
+      const home = g.fleets.find((x) => x.nat === 'UK' && x.name === 'Home Fleet')!;
+      expect(seaRoutes(g).some((r) => laneNear(g, home, r))).toBe(true);
+    } finally { routes.splice(at, 0, hawaii); }
   });
 });
 

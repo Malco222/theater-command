@@ -1,0 +1,14 @@
+# The seas' fog on the admiral's chart under the row "softfog": NOTES-softfog.md, launches 5 and 6, both with -TheaterChart
+# (it holds the chart on the table as if a fleet were in hand).
+
+# 001-003: Britain, September 1939: the North Sea and the Channel are searched, the seas round them are not
+start	UK 1939-09 seed 1
+key	space
+close
+# 004: the North Sea from high up. Must show: the searched sea fades into the pale veil over a broad, uneven edge; no point, no
+# corner and no ruled line anywhere in it; it can still be told at a glance which sea has been searched
+look-at	East Anglia far
+# 005: the same at working height
+look-at	East Anglia middle
+# 006: the Mediterranean, where many small seas meet
+look-at	Sicily middle

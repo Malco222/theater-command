@@ -86,28 +86,31 @@ describe('with the switch off, every battle is as before the rule', () => {
   // sample ticket and set piece. A later rule that moves these battles on purpose pins them again, knowingly: the
   // failing line prints the new value.
   const s = (ground: Parameters<typeof sampleTicket>[0], odds: number, n: number, o: SampleOpts = {}): Ticket => sampleTicket(ground, odds, { seed: seedOf(n), ...o });
+  // (Re-pinned for the land playtest of 15 December 2026: every digest for the after card's words, ODDS-9 and ODDS-10,
+  // a break worn out along the line now 'spent'; and the four with stretcher bearers on, every switch and the three set
+  // pieces, for ODDS-11's one bearer rate for every flag. With the bearers off the set pieces' figures are as before.)
   const BEFORE: [string, string, () => Sim][] = [
-    ['bare plains 1.2', '1.1080 254 59c17af6b382d41b', () => fight(s('plains', 1.2, 1))],
-    ['bare forest 1.4', '1.6230 342 ac8dec03dcc2197c', () => fight(s('forest', 1.4, 2))],
-    ['bare hills 1.0', '0.9560 245 52be49736c4b87e6', () => fight(s('hills', 1.0, 1))],
-    ['bare mountain 1.2', '1.4400 333 6df2ae83cf16dff2', () => fight(s('mountain', 1.2, 2))],
-    ['bare marsh 1.4', '1.1540 336 daf7d0449829150b', () => fight(s('marsh', 1.4, 1))],
-    ['bare urban 1.2', '1.1150 332 84d7693e67c97ffb', () => fight(s('urban', 1.2, 1))],
-    ['bare desert 1.0', '1.0660 232 d4fac384c5af95f5', () => fight(s('desert', 1.0, 2))],
-    ['with teams, hills', '1.0810 284 25142adc39999405', () => fight(withTeams(s('hills', 1.2, 1)))],
+    ['bare plains 1.2', '1.1080 254 0739d4a6b6a6992b', () => fight(s('plains', 1.2, 1))],
+    ['bare forest 1.4', '1.6230 342 00a2cd736cf5f7ea', () => fight(s('forest', 1.4, 2))],
+    ['bare hills 1.0', '0.9560 245 1909ef3be5af412a', () => fight(s('hills', 1.0, 1))],
+    ['bare mountain 1.2', '1.4400 333 152e8223e445e9c0', () => fight(s('mountain', 1.2, 2))],
+    ['bare marsh 1.4', '1.1540 336 99ec69c88a64dfab', () => fight(s('marsh', 1.4, 1))],
+    ['bare urban 1.2', '1.1150 332 55c726664bb06ccf', () => fight(s('urban', 1.2, 1))],
+    ['bare desert 1.0', '1.0660 232 c683480a2264d223', () => fight(s('desert', 1.0, 2))],
+    ['with teams, hills', '1.0810 284 5c7bf7a292e1338b', () => fight(withTeams(s('hills', 1.2, 1)))],
     ['the shipping switches, plains', '1.4400 335 b7af5c59ba684f52', () => fight(withTeams(s('plains', 1.2, 1)), ship)],
     ['the shipping switches, forest mirrored', '1.1900 360 b8ef158f0f7a6320', () => fight(withTeams(mirror(s('forest', 1.2, 2))), ship)],
     ['the shipping switches, urban mirrored', '1.1900 376 3816bcdb1e66ec8e', () => fight(withTeams(mirror(s('urban', 1.2, 1))), ship)],
-    ['every switch, plains', '1.4400 359 9ae918b92a6b56ae', () => fight(withTeams(s('plains', 1.2, 3, { nat: { att: 'USA', def: 'GER' } })), every)],
-    ['a river', '1.1750 262 97a868a364a0749e', () => fight(s('plains', 1.3, 5, { river: true }))],
-    ['fortress works', '1.1560 272 3697a252ce00bbdb', () => fight(s('hills', 1.4, 6, { fort: 2 }))],
-    ['dug in', '1.5600 264 281bb60037233ea9', () => fight(s('forest', 1.3, 7, { dug: true }))],
-    ['a capital', '1.5600 317 81bd2cdf73ec040c', () => fight(s('urban', 1.3, 8, { town: 'capital' }))],
-    ['practice ground 0', '1.5520 254 d8a39610e8e280a1', () => fight(practiceTicket(PRACTICE_GROUNDS[0], { seed: seedOf(9) }))],
-    ['practice ground 8', '1.4950 274 38d8f2a9942b08c4', () => fight(practiceTicket(PRACTICE_GROUNDS[8], { seed: seedOf(17) }))],
-    ['normandy-1944 seed 11', '1.4400 285 628806926fd48ac1', () => piece('normandy-1944', 11)],
-    ['prokhorovka-1943 seed 5', '1.0400 218 c16583e39332f76c', () => piece('prokhorovka-1943', 5)],
-    ['normandy-1944 seed 7, infantry with tanks', '0.9850 261 0364036db9f9268e', () => piece('normandy-1944', 7, { escort: true })],
+    ['every switch, plains', '1.4400 357 8b70d2f6faa920df', () => fight(withTeams(s('plains', 1.2, 3, { nat: { att: 'USA', def: 'GER' } })), every)],
+    ['a river', '1.1750 262 10cf3a511094d77c', () => fight(s('plains', 1.3, 5, { river: true }))],
+    ['fortress works', '1.1560 272 acbe6732192d674b', () => fight(s('hills', 1.4, 6, { fort: 2 }))],
+    ['dug in', '1.5600 264 2df7ce8e0bb6bab1', () => fight(s('forest', 1.3, 7, { dug: true }))],
+    ['a capital', '1.5600 317 1c14a401a8887584', () => fight(s('urban', 1.3, 8, { town: 'capital' }))],
+    ['practice ground 0', '1.5520 254 0933b110492c2acf', () => fight(practiceTicket(PRACTICE_GROUNDS[0], { seed: seedOf(9) }))],
+    ['practice ground 8', '1.4950 274 366d33bac8a9d0b9', () => fight(practiceTicket(PRACTICE_GROUNDS[8], { seed: seedOf(17) }))],
+    ['normandy-1944 seed 11', '1.4400 288 6c87b9828c481ceb', () => piece('normandy-1944', 11)],
+    ['prokhorovka-1943 seed 5', '1.0400 217 7239080f8000fb40', () => piece('prokhorovka-1943', 5)],
+    ['normandy-1944 seed 7, infantry with tanks', '0.9780 260 2152b3a0a02164eb', () => piece('normandy-1944', 7, { escort: true })],
   ];
 
   it('to the last figure, on a spread of sample tickets, practice grounds and set pieces, bare and with the other switches on', () => {
@@ -213,13 +216,16 @@ function face(b: Sim, u: LandUnit, t: LandUnit, gap: number, on: { tank?: Ground
 /** Stands a block 'gap' metres south of the striker, edge to edge: on the same bearing as the tank it faces. */
 const south = (u: LandUnit, e: LandUnit, gap: number): void => { e.x = u.x; e.y = u.y - gap - edges(u, e); };
 
+/** A share, never past the whole of a blow. */
+const whole = (v: number): number => Math.min(P.most, v);
+
 describe('the pierce share (P1, P2)', () => {
-  it('the numbers stand inside the ranges the ruling gave, and the fixed ones as fixed', () => {
+  it('the numbers stand inside their ranges (the guns as set again on 22 December, the rest as ruled), and the fixed ones as fixed', () => {
     const inside: [string, number, number, number][] = [
-      ['guns.with', P.guns.with, 0.4, 0.6], ['guns.without', P.guns.without, 0.15, 0.35], ['guns.destroyers', P.guns.destroyers, 0, 0.15], ['guns.most', P.guns.most, 0.55, 0.65],
+      ['guns.with', P.guns.with, 0.9, 1], ['guns.without', P.guns.without, 0.6, 0.8], ['guns.destroyers', P.guns.destroyers, 0, 0.15], ['guns.most', P.guns.most, 0.9, 1],
       ['hand.open', P.hand.open, 0.15, 0.25], ['hand.close', P.hand.close, 0.3, 0.4], ['hand.at', P.hand.at, 80, 120],
       ['close.open', P.close.open, 0.1, 0.2], ['close.close', P.close.close, 0.2, 0.3], ['close.at', P.close.at, 25, 40],
-      ['eng.open', P.eng.open, 0.25, 0.35], ['eng.close', P.eng.close, 0.4, 0.6], ['teams.mor', P.teams.mor, 0, 0.1], ['fort', P.fort, 0.5, 0.8],
+      ['eng.open', P.eng.open, 0.25, 0.35], ['eng.close', P.eng.close, 0.4, 0.6], ['teams.mor', P.teams.mor, 0, 0.1], ['fort', P.fort, 0.5, 0.8], ['shy', P.shy, 0.75, 0.95],
     ];
     for (const [name, v, lo, hi] of inside) { expect(v, name).toBeGreaterThanOrEqual(lo); expect(v, name).toBeLessThanOrEqual(hi); }
     expect(P.most).toBe(1);
@@ -227,7 +233,7 @@ describe('the pierce share (P1, P2)', () => {
     expect([...P.foot].sort()).toEqual(['cav', 'eng', 'inf', 'mot', 'mtn']);
     expect([...P.ground].sort()).toEqual(['buildings', 'industry', 'rough', 'suburb', 'woods']);
     expect([...P.works].sort()).toEqual(['bunker', 'works']);
-    expect(Object.keys(P).sort()).toEqual(['close', 'eng', 'foot', 'fort', 'ground', 'guns', 'hand', 'most', 'teams', 'works']);
+    expect(Object.keys(P).sort()).toEqual(['close', 'eng', 'foot', 'fort', 'ground', 'guns', 'hand', 'most', 'shy', 'teams', 'works']);
     // The numbers the rule must leave alone: off keeps the teams' own figures on armour.
     expect(LAND.teams.mg.armour).toBe(0.15);
     expect(LAND.teams.mor.armour).toBe(0.5);
@@ -246,7 +252,7 @@ describe('the pierce share (P1, P2)', () => {
     expect(at({ atGuns: true }, far)).toBe(P.guns.with);
     expect(at({ atGuns: true }, reach)).toBe(P.guns.with);
     expect(at({ atGuns: true }, reach + 1)).toBe(0);
-    expect(at({ atTd: true }, far)).toBeCloseTo(P.guns.without + P.guns.destroyers, 12);
+    expect(at({ atTd: true }, far)).toBeCloseTo(whole(P.guns.without + P.guns.destroyers), 12);
     expect(at({ atGuns: true, atTd: true }, far)).toBeCloseTo(Math.min(P.guns.most, P.guns.with + P.guns.destroyers), 12);
     expect(at(FULL_KIT, far)).toBeLessThanOrEqual(P.guns.most);
     // (The measure may leave the tank destroyers' number at the bottom of its range, nothing: the field is read all the
@@ -254,7 +260,7 @@ describe('the pierce share (P1, P2)', () => {
     const guns = P.guns as { destroyers: number }, td = guns.destroyers;
     try {
       guns.destroyers = 0.1;
-      expect(at({ atTd: true }, far)).toBeCloseTo(P.guns.without + 0.1, 12);
+      expect(at({ atTd: true }, far)).toBeCloseTo(whole(P.guns.without + 0.1), 12);
       expect(at({ atTd: true }, reach + 1)).toBe(0);
       expect(at({ atGuns: true, atTd: true }, reach)).toBeCloseTo(Math.min(P.guns.most, P.guns.with + 0.1), 12);
       expect(at({ atGuns: true, atTd: true }, reach + 1)).toBe(0);
@@ -266,23 +272,23 @@ describe('the pierce share (P1, P2)', () => {
     // The overrun's own field is not this rule's.
     expect(at({ at: true }, far)).toBe(P.guns.without);
     // Launchers: only where the kit has them, only within hand.at, by the ground.
-    expect(at({ atHand: true }, P.hand.at)).toBeCloseTo(P.guns.without + P.hand.open, 12);
+    expect(at({ atHand: true }, P.hand.at)).toBeCloseTo(whole(P.guns.without + P.hand.open), 12);
     expect(at({ atHand: true }, P.hand.at + 0.5)).toBe(P.guns.without);
-    expect(at({ atHand: true }, P.hand.at, { tank: 'woods' })).toBeCloseTo(P.guns.without + P.hand.close, 12);
+    expect(at({ atHand: true }, P.hand.at, { tank: 'woods' })).toBeCloseTo(whole(P.guns.without + P.hand.close), 12);
     expect(at({ atGuns: true }, P.hand.at)).toBe(P.guns.with);
-    expect(at({ atGuns: true, atHand: true }, P.close.at + 1)).toBeCloseTo(P.guns.with + P.hand.open, 12);
+    expect(at({ atGuns: true, atHand: true }, P.close.at + 1)).toBeCloseTo(whole(P.guns.with + P.hand.open), 12);
     // Close assault: every block on foot, only within close.at, by the ground.
-    expect(at({}, P.close.at)).toBeCloseTo(P.guns.without + P.close.open, 12);
+    expect(at({}, P.close.at)).toBeCloseTo(whole(P.guns.without + P.close.open), 12);
     expect(at({}, P.close.at + 0.5)).toBe(P.guns.without);
-    expect(at({}, 0)).toBeCloseTo(P.guns.without + P.close.open, 12);
-    expect(at({}, P.close.at, { tank: 'buildings' })).toBeCloseTo(P.guns.without + P.close.close, 12);
-    expect(at({ atGuns: true }, P.close.at)).toBeCloseTo(P.guns.with + P.close.open, 12);
+    expect(at({}, 0)).toBeCloseTo(whole(P.guns.without + P.close.open), 12);
+    expect(at({}, P.close.at, { tank: 'buildings' })).toBeCloseTo(whole(P.guns.without + P.close.close), 12);
+    expect(at({ atGuns: true }, P.close.at)).toBeCloseTo(whole(P.guns.with + P.close.open), 12);
     // Close ground: where the tank stands on woods, rough, buildings, industry or suburb, or the striker in its works.
     for (const g of GROUNDS) {
       const close = (P.ground as readonly string[]).includes(g);
-      expect(at({ atHand: true }, 50, { tank: g }), `tank on ${g}`).toBeCloseTo(P.guns.without + (close ? P.hand.close : P.hand.open), 12);
+      expect(at({ atHand: true }, 50, { tank: g }), `tank on ${g}`).toBeCloseTo(whole(P.guns.without + (close ? P.hand.close : P.hand.open)), 12);
       const works = (P.works as readonly string[]).includes(g);
-      expect(at({ atHand: true }, 50, { striker: g }), `striker on ${g}`).toBeCloseTo(P.guns.without + (works ? P.hand.close : P.hand.open), 12);
+      expect(at({ atHand: true }, 50, { striker: g }), `striker on ${g}`).toBeCloseTo(whole(P.guns.without + (works ? P.hand.close : P.hand.open)), 12);
     }
     // Never above today's weight, and never below nothing.
     expect(at(FULL_KIT, 10, { tank: 'woods' })).toBeCloseTo(Math.min(1, Math.min(P.guns.most, P.guns.with + P.guns.destroyers) + P.hand.close + P.close.close), 12);
@@ -298,8 +304,8 @@ describe('the pierce share (P1, P2)', () => {
       expect(at({ atGuns: true }, r), kind).toBe(P.guns.with);
       expect(at({ atGuns: true }, r + 1), kind).toBe(0);
       const near = kind === 'eng' ? P.eng : P.close;
-      expect(at({}, 10), kind).toBeCloseTo(P.guns.without + near.open, 12);
-      expect(at({}, 10, { tank: 'rough' }), kind).toBeCloseTo(P.guns.without + near.close, 12);
+      expect(at({}, 10), kind).toBeCloseTo(whole(P.guns.without + near.open), 12);
+      expect(at({}, 10, { tank: 'rough' }), kind).toBeCloseTo(whole(P.guns.without + near.close), 12);
     }
   }, LONG);
 
@@ -332,7 +338,9 @@ describe('the pierce share (P1, P2)', () => {
   it("every support team has its own share: the rule's table lists the teams LAND.teams lists, and a team it does not know takes nothing off a tank, never a blow that is not a number", () => {
     // (another branch adds a third support team: this fails until that team is given its share here, by a ruling)
     expect(Object.keys(P.teams).sort()).toEqual(Object.keys(LAND.teams).sort());
-    for (const k of Object.keys(P.teams) as (keyof typeof P.teams)[]) { expect(P.teams[k], k).toBeGreaterThanOrEqual(0); expect(P.teams[k], k).toBeLessThanOrEqual(1); }
+    // (an anti-tank gun alone strikes a tank harder than it does men: its own figure on armour, the rule on or off)
+    for (const k of Object.keys(P.teams) as (keyof typeof P.teams)[]) { expect(P.teams[k], k).toBeGreaterThanOrEqual(0); if (k !== 'atg') expect(P.teams[k], k).toBeLessThanOrEqual(1); }
+    expect(P.teams.atg).toBe(LAND.teams.atg.armour);
     const teams = LAND.teams as Record<string, unknown>, listed = Object.keys(LAND.teams).sort();
     // A team the rules give a row and this table does not, yet.
     teams.newteam = { ...LAND.teams.mg };
@@ -362,7 +370,7 @@ describe('the pierce share (P1, P2)', () => {
     foot.kit = { atGuns: true, atHand: true };
     face(b, foot, tank, 60, { tank: 'suburb' });
     const was = b.pierceShare(foot, tank), dice = b.rng.s;
-    expect(was).toBeCloseTo(P.guns.with + P.hand.close, 12);
+    expect(was).toBeCloseTo(whole(P.guns.with + P.hand.close), 12);
     foot.nat = 'GER'; tank.nat = 'SOV'; b.ticket.att.nat = 'SOV'; b.ticket.def.nat = 'GER'; b.ticket.turn = 58; b.ticket.date = 'June 1944';
     foot.str *= 0.3; foot.mor = 0.1; tank.str *= 0.5; foot.xp = 1; foot.state = 'wavering'; b.t = 200;
     expect(b.pierceShare(foot, tank)).toBe(was);
@@ -398,13 +406,13 @@ describe('a blow on a tank block (P1)', () => {
     const cases: [ForceKit, number, { tank?: Ground; striker?: Ground }, number][] = [
       [{}, 150, {}, P.guns.without],
       [{}, P.close.at + 1, {}, P.guns.without],
-      [{}, P.close.at, {}, P.guns.without + P.close.open],
-      [{}, P.close.at, { tank: 'woods' }, P.guns.without + P.close.close],
+      [{}, P.close.at, {}, whole(P.guns.without + P.close.open)],
+      [{}, P.close.at, { tank: 'woods' }, whole(P.guns.without + P.close.close)],
       [{ atGuns: true }, 150, {}, P.guns.with],
-      [{ atGuns: true, atTd: true }, 150, {}, Math.min(P.guns.most, P.guns.with + P.guns.destroyers)],
+      [{ atGuns: true, atTd: true }, 150, {}, Math.min(P.guns.most, whole(P.guns.with + P.guns.destroyers))],
       [{ atHand: true }, P.hand.at + 1, {}, P.guns.without],
-      [{ atHand: true }, P.hand.at, {}, P.guns.without + P.hand.open],
-      [{ atHand: true }, P.hand.at, { striker: 'works' }, P.guns.without + P.hand.close],
+      [{ atHand: true }, P.hand.at, {}, whole(P.guns.without + P.hand.open)],
+      [{ atHand: true }, P.hand.at, { striker: 'works' }, whole(P.guns.without + P.hand.close)],
       [FULL_KIT, 150, { tank: 'buildings' }, Math.min(P.guns.most, P.guns.with + P.guns.destroyers)],
       [FULL_KIT, 20, { tank: 'buildings' }, Math.min(1, Math.min(P.guns.most, P.guns.with + P.guns.destroyers) + P.hand.close + P.close.close)],
     ];
@@ -673,7 +681,8 @@ describe('whole battles with the switch on', () => {
       ['forest', 1, false, { att: FULL_KIT, def: FULL_KIT }, ship],
     ] as [Parameters<typeof sampleTicket>[0], number, boolean, SampleOpts['kit'], (b: Sim) => void][]) {
       const base = sampleTicket(ground, 1.2, { seed: seedOf(n), ...(kit ? { kit } : {}) });
-      const seen = watched(withTeams(mir ? mirror(base) : base), (b) => { set(b); b.pierce = true; });
+      // (the staffs told not to think of it, tests/land-pierce-staff.test.ts: they keep foot off tanks, and it is foot on tanks that is looked at)
+      const seen = watched(withTeams(mir ? mirror(base) : base), (b) => { set(b); b.pierce = true; b.pierceStaff = false; });
       expect(seen.bad, `${ground} ${n}`).toEqual([]);
       expect(seen.footOnTank, `${ground} ${n}`).toBeGreaterThan(100);
       expect(seen.spills).toBeGreaterThan(0);

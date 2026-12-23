@@ -1,5 +1,6 @@
 #include "Campaign/CampaignCameraPawn.h"
 #include "Campaign/CampaignEnvironment.h"
+#include "Campaign/CampaignFilmLook.h"
 
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -73,6 +74,26 @@ ACampaignCameraPawn::ACampaignCameraPawn()
 	Camera->PostProcessBlendWeight = 1.0f;
 
 	AutoPossessPlayer = EAutoReceiveInput::Disabled;
+}
+
+void ACampaignCameraPawn::BeginPlay()
+{
+	Super::BeginPlay();
+	// (The film look, tc.Map.Film: the lens of a war film. Less colour, more bite, the light warm and the dark cold, the
+	// edges of the picture closing in, and a little grain. Asked here and not in the constructor, which runs once before
+	// the release 2 list has set its switches.)
+	if (FilmLook::On() && !FParse::Param(FCommandLine::Get(), TEXT("TheaterOldLook")))
+	{
+		const double Contrast = FilmLook::Numbers().Contrast;
+		FPostProcessSettings& Look = Camera->PostProcessSettings;
+		Look.ColorContrast = FVector4(Contrast, Contrast, Contrast, 1.0);
+		Look.ColorGainHighlights = FVector4(1.05, 1.0, 0.92, 1.0);
+		Look.ColorGainShadows = FVector4(0.93, 0.99, 1.07, 1.0);
+		Look.VignetteIntensity = FilmLook::Numbers().Vignette;
+		Look.bOverride_FilmGrainIntensity = true;
+		Look.FilmGrainIntensity = FilmLook::Numbers().Grain;
+		SetNight(NightKept, bLampKept);
+	}
 }
 
 float ACampaignCameraPawn::GetDistance() const
@@ -248,9 +269,10 @@ void ACampaignCameraPawn::SetNewsreel(bool bOn)
 	Look.bOverride_ColorSaturation = true;
 	Look.ColorSaturation = bOn ? FVector4(0.0, 0.0, 0.0, 1.0) : FVector4(1.07, 1.07, 1.07, 1.0);
 	Look.bOverride_VignetteIntensity = true;
-	Look.VignetteIntensity = bOn ? 1.1f : 0.5f;
+	const bool bFilmLook = FilmLook::On();
+	Look.VignetteIntensity = bOn ? 1.1f : bFilmLook ? FilmLook::Numbers().Vignette : 0.5f;
 	Look.bOverride_FilmGrainIntensity = true;
-	Look.FilmGrainIntensity = bOn ? 0.75f : 0.0f;
+	Look.FilmGrainIntensity = bOn ? 0.75f : bFilmLook ? FilmLook::Numbers().Grain : 0.0f;
 	Look.bOverride_ColorGamma = true;
 	Look.ColorGamma = bOn ? FVector4(0.92, 0.92, 0.92, 1.0) : FVector4(1.0, 1.0, 1.0, 1.0);
 	if (!bOn)
@@ -271,6 +293,7 @@ void ACampaignCameraPawn::SetNight(float Night, bool bLamplight)
 	FPostProcessSettings& Look = Camera->PostProcessSettings;
 	Look.bOverride_ColorSaturation = true;
 	// (only a little: the moon's blue is in the light, so the towns' lamps keep their warmth)
-	const double Colour = FMath::Lerp(1.07, 0.95, Moon);
+	const double Day = FilmLook::On() ? static_cast<double>(FilmLook::Numbers().Colour) : 1.07;
+	const double Colour = FMath::Lerp(Day, FMath::Min(Day, 0.95), Moon);
 	Look.ColorSaturation = FVector4(Colour, Colour, Colour, 1.0);
 }

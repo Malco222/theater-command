@@ -1,0 +1,8 @@
+{
+  "_note": "He has read your book (release 2, src/campaign/foreseen.ts, behind its switch). window: the months the holder of a province looks back over. times: in how many different months of them one side's attacks on the province must have been thrown back before he expects the next one there. defence: how much stronger his troops in the place then defend against that side (0.15 is 15%). corps: how many corps more than stood there a computer staff then keeps in the place, where there is room, while an enemy stands next door. against: 'all' (anybody's attacks are read, the player's and a staff's alike, and the player's own defence gains the same way) or 'player' (only the player's attacks are read).",
+  "window": 6,
+  "times": 3,
+  "defence": 0.15,
+  "corps": 2,
+  "against": "all"
+}

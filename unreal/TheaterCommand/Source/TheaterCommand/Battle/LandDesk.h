@@ -11,8 +11,9 @@
  * form; the look the UI director's ruling of 21 November 14:47Z), how near each army is to breaking, the battle's own
  * dispatches as it speaks them, and the after card.
  *
- * The recording is the computer fighting both sides, so the "player" here is the attack (the Americans): the bar's
- * left flag is his.
+ * The "player" here is the side he plays (Begin's InOwn: 0 the attack, 1 the defence; a film, or the computer fighting
+ * both sides, reads as the attack): the bar's left flag is his, his breaking bar is the left one, and the after card's
+ * level is his side's (LevelFor), never the attacker's read to a defender.
  */
 namespace LandDesk
 {
@@ -37,9 +38,17 @@ namespace LandDesk
 		std::string OwnNat, EnemyNat;
 		std::vector<Line> Lines;
 		bool bOver = false;
+		/** The result's level as his side reads it ("Close victory" for a defender who held, where the rules' own level,
+		 * read as the attacker reads it, is "Close defeat"). */
 		std::string Level;
 		std::vector<std::string> After;
+		/** The side he plays (0 the attack, 1 the defence): the bar's left flag, and the dispatches' own ink. */
+		int Own = 0;
 	};
+
+	/** The rules' level of a ground battle, read as the attacker reads it (src/battle/core/result.ts levelOf), as side
+	 * Side reads it: the attacker's as it is, the defender's mirrored as result.ts levelFor mirrors it. */
+	std::string LevelFor(const std::string& Level, int Side);
 
 	class Desk
 	{

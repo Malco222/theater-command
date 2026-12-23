@@ -31,7 +31,16 @@ import { DOUBLES, NETWORK, SECRET_PARTS, SMALLER, WATCHERS, doublesOn, everyoneO
 import { fieldOrder } from './air';
 import { armsOn, armsRisk, holdAgent, holdFoe, opsMonth, swapOn } from './spyops';
 import { checkLies, liesMonth, noteFought } from './spyreport';
+import { checkPress, checksMonth } from './spychecks';
+import { silenceMonth } from './radiosilence';
+import { escapeOn, lineBroken, lineRisk, linesMonth } from './escapelines';
+import { staffAgent, staffArmsCan, staffArmsDrop, staffHelp, staffRepost, staffSent, staffSpiesMonth, staffSpiesOn, staffWeighs } from './spystaff';
+import { enemyDummyMonth } from './staffdummy';
+import { staffEyes, staffIdentified, staffKnows, underFog } from './staffknows';
+import { skiesReckoned } from './airfog';
+import { checksRepost, checksWeigh, staffFought } from './staffchecks';
 import { COVERS, COVER_WORDS, RADIOS, RADIO_WORDS, VANS_TEXT, businessBooks, computerVans, coverBar, coverOf, craftRisk, dropRisk, expelled, hasVans, huntBoost, lateNews, pressPass, radioOf, radioOn, coverOn, dropOn, vansCost, whyNotCover, whyNotRadio, whyNotVans, type Cover, type Radio } from './spycraft';
+import { truceBars } from './parley';
 
 interface MissionRow { caught: number; success?: number; gain?: number; months?: number; cut?: number }
 
@@ -95,15 +104,24 @@ export function sightOf(g: Game, viewer: string | null = g.human): Uint8Array {
   // Who is on the viewer's side, asked once a nation.
   const side = new Map<string, boolean>();
   const ours = (n: string): boolean => { let v = side.get(n); if (v === undefined) side.set(n, (v = allied(g, n, me))); return v; };
+  // (Asked thousands of times a month by the computer staffs: a plain walk, with no helper made for each province.)
   for (const r of g.regions) {
-    if (ours(r.ctrl) || r.units.some((u) => !u.dead && ours(u.nat))) { dist[r.id] = 0; ring.push(r.id); }
+    let mine = ours(r.ctrl);
+    if (!mine) { const U = r.units; for (let i = 0; i < U.length; i++) if (!U[i].dead && ours(U[i].nat)) { mine = true; break; } }
+    if (mine) { dist[r.id] = 0; ring.push(r.id); }
   }
   for (const a of agentsOf(g, me)) if (atWork(g, a) && dist[a.reg] !== 0) { dist[a.reg] = 0; ring.push(a.reg); }
+  // (The enemy under your fog, release 2, staffknows.ts: a computer country's agents on foreign ground are its eyes
+  // there, as the player's are his. Nothing with its switch off, and never for the player.)
+  if (me !== g.human) for (const id of staffEyes(g, me)) if (dist[id] !== 0) { dist[id] = 0; ring.push(id); }
   // Ground the player's aircraft have photographed this month is seen as an agent on watch would see it.
   if (me === g.human) for (const [id, turn] of Object.entries(g.intel.scout ?? {})) if (turn === g.turn && dist[+id] !== 0) { dist[+id] = 0; ring.push(+id); }
   // Fog on raids (airfog.ts, its switch on): ground a nation's own aircraft photographed, this month or last, is seen
   // the same way, by the player and by every staff alike.
   if (g.flags.rfog === 1) for (const id of photographedBy(g, me)) if (dist[id] !== 0) { dist[id] = 0; ring.push(id); }
+  // Captured orders (captured.ts, its switch on): the provinces whose armies a general's orders name are seen the same
+  // way by the country that took them, the player or a staff, until the end of the month after.
+  if (g.flags.captured === 1) for (const o of g.intel.taken?.[me] ?? []) if (g.turn <= o.until) for (const id of o.seen) if (dist[id] !== 0) { dist[id] = 0; ring.push(id); }
   for (let d = 1; d <= far && ring.length; d++) {
     const next: number[] = [];
     for (const id of ring) for (const j of g.regions[id].nb) if (dist[j] < 0) { dist[j] = d; next.push(j); }
@@ -241,11 +259,20 @@ export function cutSays(g: Game, region: number, viewer: string | null = g.human
 /** How well a corps is known: everything, a dated report gone stale, or nothing but that it is there. */
 export type Known = 'exact' | 'report' | 'none';
 
-/** How a corps came to be identified: fought in battle, watched by an agent, or photographed from the air. */
-export type Source = 'battle' | 'agent' | 'air';
+/**
+ * How a corps came to be identified: fought in battle, watched by an agent, photographed from the air; or, release 2
+ * (spychecks.ts), named by prisoners or by a night patrol.
+ */
+export type Source = 'battle' | 'agent' | 'air' | 'prisoners' | 'patrol';
 
 /** Marks corps as identified this month by a nation: nothing happens unless that nation is the player or the player's ally. */
 export function identify(g: Game, corps: Corps[], by: string | null, how: Source = 'battle'): void {
+  // (The enemy checks your dummy armies, release 2, staffchecks.ts: a battle or a probe shows a staff at war with the
+  // player what really stands where a dummy army of his stands. Nothing with its switch off.)
+  if (how === 'battle') staffFought(g, corps, by);
+  // (The enemy under your fog, release 2, staffknows.ts: a computer country keeps its own reports of what it met.
+  // Nothing with its switch off.)
+  staffIdentified(g, corps, by);
   const me = g.human;
   if (!me || !by || !intelRules(g) || !(by === me || allied(g, by, me))) return;
   for (const c of corps) {
@@ -310,10 +337,14 @@ export function reconnoitre(g: Game): void {
   for (const id of shot) identify(g, g.regions[id].units, me, 'air');
   // (The intelligence report, release 2: the photographs find out any plant reported there. Nothing with its switch off.)
   checkLies(g, shot);
+  // (Neutral newspapers, release 2, spychecks.ts: the photographs and his agents' eyes stamp the papers' stories. Nothing with its switch off.)
+  checkPress(g, shot, 'air');
   // (Spycraft, release 2: an agent abroad who reports rarely sends last month's news: the corps in view are known as a
   // month-old report, unless something fresher names them.)
   const late = radioOn(g) ? agentsOf(g, me).filter((a) => atWork(g, a) && lateNews(g, a)) : [];
-  for (const id of cover(g, agentsOf(g, me).filter((a) => atWork(g, a) && !late.includes(a)).map((a) => a.reg))) identify(g, g.regions[id].units, me, 'agent');
+  const watched = cover(g, agentsOf(g, me).filter((a) => atWork(g, a) && !late.includes(a)).map((a) => a.reg));
+  for (const id of watched) identify(g, g.regions[id].units, me, 'agent');
+  checkPress(g, watched, 'agent');
   if (late.length) {
     const K = (g.intel.known ??= {}), H = (g.intel.how ??= {});
     for (const id of cover(g, late.map((a) => a.reg))) {
@@ -335,7 +366,10 @@ export function reconnoitre(g: Game): void {
  * always known, and so is everything with the fog lifted or outside the grand campaign.
  */
 export function corpsKnown(g: Game, c: Corps, viewer: string | null = g.human): { level: Known; age: number } {
-  if (!fogOn(g, viewer) || allied(g, c.nat, viewer as string) || viewer !== g.human) return { level: 'exact', age: 0 };
+  if (!fogOn(g, viewer) || allied(g, c.nat, viewer as string)) return { level: 'exact', age: 0 };
+  // (The enemy under your fog, release 2, staffknows.ts: a computer staff knows a corps by its own side's reports.
+  // With its switch off it knows everything, as it always did.)
+  if (viewer !== g.human) return staffKnows(g, viewer as string, c);
   const seen = g.intel.known?.[c.id];
   if (seen === undefined) return { level: 'none', age: -1 };
   const age = Math.max(0, g.turn - seen);
@@ -728,6 +762,8 @@ export function caughtChance(g: Game, a: Agent, m: Mission = a.mission): number 
   if (dropOn(g)) p += dropRisk(g, a);
   // (Secret operations, release 2: a drop of rifles to the partisans brings the agent into the open, this month and next.)
   if (armsOn(g)) p += armsRisk(g, a);
+  // (Escape lines, release 2, escapelines.ts: safe houses are looked for, the more the more men are in them.)
+  if (escapeOn(g)) p += lineRisk(g, a);
   return clamp(p, 0, 0.95);
 }
 
@@ -1056,6 +1092,8 @@ function attempt(g: Game, a: Agent): void {
 function theftWar(g: Game, a: Agent, host: string): boolean {
   const H = g.nations[host];
   if (!H?.alive || host === a.nat || atWar(g, host, a.nat) || allied(g, host, a.nat)) return false;
+  // (Peace by asking, parley.ts: a country that stands in a truce with the thief's keeps it, and the news promises no war.)
+  if (truceBars(g, host, a.nat)) return false;
   return draw(g, g.turn, a.id, 'war') < (INTEL.caught.war ?? 0);
 }
 
@@ -1154,6 +1192,7 @@ function foesMonth(g: Game, nat: string): void {
       const F = g.nations[f.nat], at = g.regions[f.reg];
       const text = f.kind === 'watch'
         ? `Agent ${a.name} uncovers ${aAn(F?.adj ?? 'enemy')} ${F?.adj ?? 'enemy'} agent watching your defences at ${at.name}. Arrest the agent: until you do, attacks there by ${F ? theName(F) : 'the enemy'} and its allies go in harder.`
+        : f.kind === 'arms' ? `Agent ${a.name} uncovers ${aAn(F?.adj ?? 'enemy')} ${F?.adj ?? 'enemy'} agent meeting the partisans at ${at.name}. Arrest the agent before the rifles come.`
         : `Agent ${a.name} uncovers ${aAn(F?.adj ?? 'enemy')} ${F?.adj ?? 'enemy'} agent at ${at.name}. Arrest the agent before they strike.`;
       note(g, a, f.reg, 'uncovered', text, true);
       headline(g, 'event', text, nat, f.reg);
@@ -1164,6 +1203,24 @@ function foesMonth(g: Game, nat: string): void {
   for (const f of foes.filter((x) => x.kind !== 'watch' && x.strike <= g.turn).sort((x, y) => x.id - y.id)) {
     foes.splice(foes.indexOf(f), 1);
     const r = g.regions[f.reg], F = g.nations[f.nat];
+    // (The enemy's spies serve his general, release 2, spystaff.ts: an agent in ground he occupies calls for rifles for
+    // the partisans, by his own rule for arming the resistance. A guard can stop it as it stops a saboteur.)
+    if (f.kind === 'arms') {
+      if (!staffArmsCan(g, nat, f)) continue;
+      const G = guardChance(g, nat, r.id);
+      const who = { name: G.by?.name ?? '', nat };
+      if (G.by && draw(g, g.turn, 'fguard', f.id) < G.chance) {
+        const text = `Agent ${G.by.name}'s watchers catch ${aAn(F.adj)} ${F.adj} agent meeting the partisans at ${r.name} before the rifles come.`;
+        note(g, who, r.id, 'foiled', text, true);
+        headline(g, 'info', text, nat, r.id);
+        learn(g, G.by, 1);
+        continue;
+      }
+      const text = staffArmsDrop(g, nat, f);
+      note(g, who, r.id, 'struck', text, false);
+      headline(g, 'event', text, nat, r.id);
+      continue;
+    }
     if (!F?.alive || r.ctrl !== nat || r.owner !== nat || !atWar(g, nat, f.nat)) continue;
     const G = guardChance(g, nat, r.id);
     const who = { name: G.by?.name ?? '', nat };
@@ -1196,6 +1253,21 @@ function foesMonth(g: Game, nat: string): void {
     g.intel.foeNext = id + 1;
     landed(g, nat, { id, nat: foe, reg: aim.reg, kind: aim.kind, strike: g.turn + SECRET.hunters.lead });
   }
+  // (The enemy's spies serve his general, release 2, spystaff.ts.) Beside the plots, a service whose own staff has named
+  // a main effort against his ground sends one agent in behind that sector, once for each effort, where it has room:
+  // a saboteur for the railway on his home ground, or rifles for the partisans in ground he occupies.
+  if (staffSpiesOn(g)) {
+    staffSpiesMonth(g);
+    for (const foe of T.foes) {
+      if (!roomFor(g, foe)) continue;
+      const aim = staffAgent(g, nat, foe, SECRET.hunters.lead);
+      if (!aim) continue;
+      const id = g.intel.foeNext ?? 1;
+      g.intel.foeNext = id + 1;
+      landed(g, nat, { id, nat: foe, reg: aim.reg, kind: aim.kind, strike: g.turn + SECRET.hunters.lead });
+      staffSent(g, aim);
+    }
+  }
   // (Watchers, Brian, 22 November, release 2: 'Busier, mostly watchers'.) Beside the plots, each service may put a
   // watcher on his front, while it keeps places free for its saboteurs, so that the plots come as often as before.
   if (!watchersOn(g)) return;
@@ -1206,7 +1278,7 @@ function foesMonth(g: Game, nat: string): void {
   for (const foe of Object.keys(rate)) {
     if (draw(g, g.turn, 'watch', foe) >= rate[foe]) continue;
     if (foes.filter((x) => x.nat === foe).length >= mostAgents(foe, g) - keep) continue;
-    const reg = pickPlace(g, watchPlaces(g, nat, foe), watched(g), g.turn, 'watchwhere', foe);
+    const reg = pickPlace(g, watchPlaces(g, nat, foe, true), watched(g), g.turn, 'watchwhere', foe);
     if (reg === null) continue;
     const id = g.intel.foeNext ?? 1;
     g.intel.foeNext = id + 1;
@@ -1220,7 +1292,7 @@ function landed(g: Game, nat: string, f: FoeAgent): void {
   const d = doubleIn(g, f.nat, nat);
   if (!d) return;
   f.found = g.turn;
-  const text = `Double agent ${d.name} warns of a new ${g.nations[f.nat].adj} agent ${f.kind === 'watch' ? 'watching your defences ' : ''}at ${g.regions[f.reg].name}.`;
+  const text = `Double agent ${d.name} warns of a new ${g.nations[f.nat].adj} agent ${f.kind === 'watch' ? 'watching your defences ' : f.kind === 'arms' ? 'meeting the partisans ' : ''}at ${g.regions[f.reg].name}.`;
   note(g, { name: d.name, nat }, f.reg, 'warned', text, true);
   headline(g, 'event', text, nat, f.reg);
 }
@@ -1239,7 +1311,7 @@ const watched = (g: Game): Set<number> => new Set((g.intel.foes ?? []).filter((x
  * more of the enemy's divisions stand beside a province of the front, the likelier it is watched: the services
  * watch where the blows are to fall.
  */
-function watchPlaces(g: Game, nat: string, foe: string): { reg: number; w: number }[] {
+function watchPlaces(g: Game, nat: string, foe: string, served = false): { reg: number; w: number }[] {
   const side = (x: string): boolean => !!x && (x === foe || (allied(g, x, foe) && atWar(g, nat, x)));
   const enemy = (x: string): boolean => !!x && atWar(g, nat, x);
   const mine = g.regions.filter((r) => r.ctrl === nat);
@@ -1248,7 +1320,13 @@ function watchPlaces(g: Game, nat: string, foe: string): { reg: number; w: numbe
     if (!front.length) continue;
     const divs = new Map<number, number>();
     for (const c of g.corps) if (!c.dead && c.kind !== 'fort' && c.reg >= 0 && ok(c.nat) && ok(g.regions[c.reg].ctrl)) divs.set(c.reg, (divs.get(c.reg) ?? 0) + c.divs);
-    return front.map((r) => ({ reg: r.id, w: 1 + r.nb.reduce((t, j) => t + (divs.get(j) ?? 0), 0) }));
+    const places = front.map((r) => ({ reg: r.id, w: 1 + r.nb.reduce((t, j) => t + (divs.get(j) ?? 0), 0) }));
+    // (The enemy's spies serve his general, release 2, spystaff.ts: where the service itself places a watcher ('served'),
+    // the sector its side's main effort is aimed at draws it most of the time. The staff's hunter (watchOdds) reads the
+    // list without it: his own side is not told where the blow will fall.)
+    // (The enemy checks your dummy armies, release 2, staffchecks.ts: and a dummy army of his draws the service's own
+    // watcher as the army it is taken for would.)
+    return served ? staffWeighs(g, nat, foe, checksWeigh(g, nat, foe, places), WATCHERS().ready) : places;
   }
   const coast = mine.filter((r) => r.owner === nat && !r.overseas && r.seas.length > 0);
   const seas = new Set<number>();
@@ -1297,13 +1375,18 @@ function watchersMonth(g: Game, nat: string): void {
   for (const f of list) {
     const F = g.nations[f.nat];
     if (!F?.alive || !atWar(g, nat, f.nat)) { foes.splice(foes.indexOf(f), 1); continue; }
-    if (!places.has(f.nat)) places.set(f.nat, watchPlaces(g, nat, f.nat));
+    if (!places.has(f.nat)) places.set(f.nat, watchPlaces(g, nat, f.nat, true));
     const P = places.get(f.nat)!;
-    if (P.some((p) => p.reg === f.reg)) continue;
+    // (The enemy's spies serve his general, release 2, spystaff.ts: one watcher of a service moves to the sector its
+    // side's staff has just named for a main effort, as one whose front has moved goes to a new place.)
+    // (The enemy checks your dummy armies, release 2, staffchecks.ts: or one goes to look at a dummy army of his that
+    // nobody watches yet.)
+    const want = (staffSpiesOn(g) ? staffRepost(g, nat, f, watched(g), WATCHERS().ready) : null) ?? checksRepost(g, nat, f, P, watched(g));
+    if (want === null && P.some((p) => p.reg === f.reg)) continue;
     const was = g.regions[f.reg], seen = f.found !== undefined;
     const taken = watched(g);
     taken.delete(f.reg);
-    const to = pickPlace(g, P, taken, g.turn, 'watchmove', f.id);
+    const to = want ?? pickPlace(g, P, taken, g.turn, 'watchmove', f.id);
     if (to === null) {
       foes.splice(foes.indexOf(f), 1);
       if (seen && was.ctrl === nat) note(g, { name: '', nat }, was.id, 'gone', `The ${F.adj} agent uncovered at ${was.name} has left. Nothing more is seen of the agent.`, false);
@@ -1324,21 +1407,58 @@ function watchersMonth(g: Game, nat: string): void {
   }
 }
 
-/** Where a plot is aimed, as the services pick it: an airfield he flies from (with its switch), a railway or a factory. */
-function plotAim(g: Game, nat: string, foe: string): { reg: number; kind: FoeAgent['kind'] } | null {
-  const K = INTEL.enemy.kinds;
-  if (airPiece(g, 'field') && draw(g, g.turn, 'field', foe) < AIRV.field.enemyShare) {
-    const pool: Region[] = [];
-    for (const r of g.regions) if (r.ctrl === nat && r.owner === nat && !r.overseas) for (const _ of groupsOnField(g, r.id, (n) => n === nat)) pool.push(r);
-    if (pool.length) return { reg: pool[Math.floor(draw(g, g.turn, 'fieldwhere', foe) * pool.length) % pool.length].id, kind: 'airfield' };
+// ---- The enemy under your fog (release 2, staffknows.ts): what a service knows of his ground when it aims a plot ----
+// With that switch on a service aims by the player's own rules. An airfield only where its side knows air groups of
+// his to be: on a field in its full sight, or met in the air these months (airfog.ts skiesReckoned), one for each.
+// A railway is known to be cut where its side sees the place, or where saboteurs or bombers cut it; a town's working
+// factories where its side sees it, and anywhere else the factories the map shows. An agent sent to a field its group
+// has left, a line already cut or works already in ruins finds what it finds: the plot is spent. With the switch off
+// every plot is aimed as it always was.
+
+/** True where this country knows the railway there to be cut: the truth with the fog switch off. */
+export function cutKnownTo(g: Game, nat: string, id: number, sight?: ArrayLike<number>): boolean {
+  if (!railCut(g, id)) return false;
+  if (!underFog(g, nat)) return true;
+  const why = cutCause(g, id);
+  return why === 'saboteurs' || why === 'bombed' || (sight ?? sightOf(g, nat))[id] === SIGHT.full;
+}
+
+/** The fields on the player's home ground where this service knows air groups of his to be, one for each group; null with the fog switch off. */
+function fieldsKnownTo(g: Game, nat: string, foe: string): Region[] | null {
+  const sky = skiesReckoned(g, foe);
+  if (!sky) return null;
+  const pool: Region[] = [];
+  for (const x of sky) {
+    if (x.nat !== nat || x.how === 'field' || x.ship !== undefined || x.base < 0) continue;
+    const r = g.regions[x.base];
+    if (r.ctrl === nat && r.owner === nat && !r.overseas) pool.push(r);
   }
-  const rail = draw(g, g.turn, 'kind', foe) < K.rail / (K.rail + K.factory);
+  return pool;
+}
+
+/** The places a plot against a railway or a factory is drawn from: factories by how many a province has, a railway anywhere on home ground. */
+function plotPool(g: Game, nat: string, foe: string, rail: boolean): Region[] {
+  const sight = underFog(g, foe) ? sightOf(g, foe) : null;
   const pool: Region[] = [];
   for (const r of g.regions) {
     if (r.ctrl !== nat || r.owner !== nat || r.overseas) continue;
-    if (rail) { if (onNet(r.id) && !railCut(g, r.id)) pool.push(r); }
-    else if (workingFactories(g, r) > 0 && ruinedAt(g, r) < ruinMost(r)) for (let k = 0, w = workingFactories(g, r) + sabotageWeight(g, foe, r); k < w; k++) pool.push(r);
+    if (rail) { if (onNet(r.id) && !(sight ? cutKnownTo(g, foe, r.id, sight) : railCut(g, r.id))) pool.push(r); }
+    else if (!sight || sight[r.id] === SIGHT.full) { if (workingFactories(g, r) > 0 && ruinedAt(g, r) < ruinMost(r)) for (let k = 0, w = workingFactories(g, r) + sabotageWeight(g, foe, r); k < w; k++) pool.push(r); }
+    else if (r.fac > 0) for (let k = 0, w = r.fac + sabotageWeight(g, foe, r); k < w; k++) pool.push(r);
   }
+  return pool;
+}
+
+/** Where a plot is aimed, as the services pick it: an airfield he flies from (with its switch), a railway or a factory. */
+export function plotAim(g: Game, nat: string, foe: string): { reg: number; kind: FoeAgent['kind'] } | null {
+  const K = INTEL.enemy.kinds;
+  if (airPiece(g, 'field') && draw(g, g.turn, 'field', foe) < AIRV.field.enemyShare) {
+    let pool = fieldsKnownTo(g, nat, foe);
+    if (!pool) { pool = []; for (const r of g.regions) if (r.ctrl === nat && r.owner === nat && !r.overseas) for (const _ of groupsOnField(g, r.id, (n) => n === nat)) pool.push(r); }
+    if (pool.length) return { reg: pool[Math.floor(draw(g, g.turn, 'fieldwhere', foe) * pool.length) % pool.length].id, kind: 'airfield' };
+  }
+  const rail = draw(g, g.turn, 'kind', foe) < K.rail / (K.rail + K.factory);
+  const pool = plotPool(g, nat, foe, rail);
   if (!pool.length) return null;
   return { reg: pool[Math.floor(draw(g, g.turn, 'where', foe) * pool.length) % pool.length].id, kind: rail ? 'rail' : 'factory' };
 }
@@ -1483,10 +1603,14 @@ export function enemyOrders(g: Game, viewer: string | null = g.human): { text: s
  */
 function plotField(g: Game, nat: string, foe: string): boolean {
   const mine = (n: string): boolean => n === nat;
-  const pool: Region[] = [];
-  for (const r of g.regions) {
-    if (r.ctrl !== nat || r.owner !== nat || r.overseas || fieldWrecked(g, r.id)) continue;
-    for (const _ of groupsOnField(g, r.id, mine)) pool.push(r);
+  // (The enemy under your fog: only a field where its side knows a group of his to be. One that has left since is found gone.)
+  let pool = fieldsKnownTo(g, nat, foe)?.filter((r) => !fieldWrecked(g, r.id)) ?? null;
+  if (!pool) {
+    pool = [];
+    for (const r of g.regions) {
+      if (r.ctrl !== nat || r.owner !== nat || r.overseas || fieldWrecked(g, r.id)) continue;
+      for (const _ of groupsOnField(g, r.id, mine)) pool.push(r);
+    }
   }
   if (!pool.length) return false;
   const F = g.nations[foe];
@@ -1518,12 +1642,7 @@ function plots(g: Game, nat: string): void {
     if (airPiece(g, 'field') && draw(g, g.turn, 'field', foe) < AIRV.field.enemyShare && plotField(g, nat, foe)) continue;
     const rail = draw(g, g.turn, 'kind', foe) < K.rail / (K.rail + K.factory);
     // Factories are picked by how many a province has; a railway anywhere on home ground will do.
-    const pool: Region[] = [];
-    for (const r of g.regions) {
-      if (r.ctrl !== nat || r.owner !== nat || r.overseas) continue;
-      if (rail) { if (onNet(r.id) && !railCut(g, r.id)) pool.push(r); }
-      else if (workingFactories(g, r) > 0 && ruinedAt(g, r) < ruinMost(r)) for (let k = 0, w = workingFactories(g, r) + sabotageWeight(g, foe, r); k < w; k++) pool.push(r);
-    }
+    const pool = plotPool(g, nat, foe, rail);
     if (!pool.length) continue;
     const r = pool[Math.floor(draw(g, g.turn, 'where', foe) * pool.length) % pool.length];
     const G = guardChance(g, nat, r.id);
@@ -1610,7 +1729,9 @@ export function intelTick(g: Game, nat: string): void {
       const changed = was === 'orders' ? cancelOrders(g, a) : '';
       // (Brian, 18 November: a great power that catches a spy at its plans may declare war on the country that sent it.)
       const war = isTheft(was) && theftWar(g, a, r.ctrl);
-      const after = `${changed}${war ? ` ${host.name} declares war on ${g.nations[nat].name} over the attempt on its plans.` : resent(g, a, r.ctrl)}`;
+      // (Escape lines, release 2: whoever the agent's line still hides is taken too.)
+      const hid = lineBroken(g, a);
+      const after = `${hid}${changed}${war ? ` ${host.name} declares war on ${g.nations[nat].name} over the attempt on its plans.` : resent(g, a, r.ctrl)}`;
       // (Secret operations, release 2: prisoner swaps. The agent is held by the country that caught it, to be traded home.)
       if (swapOn(g)) holdAgent(g, a, r.ctrl, `Agent ${a.name} is caught at ${r.name} by ${host.adj} counter-intelligence and held prisoner.${after}`);
       else lose(g, a, `Agent ${a.name} is caught at ${r.name} by ${host.adj} counter-intelligence. Nothing more is heard.${after}`, 'caught');
@@ -1634,6 +1755,14 @@ export function intelTick(g: Game, nat: string): void {
   opsMonth(g, nat);
   // (The intelligence report, release 2: the enemy's plants on his agents, and his second agents' looks. Nothing with its switch off.)
   liesMonth(g, nat);
+  // (The enemy's dummy armies, release 2: each that has stood a month may be seen through. Nothing with its switch off.)
+  enemyDummyMonth(g, nat);
+  // (Three ways to check a report, release 2, spychecks.ts: the patrols come back, the neutral papers print. Nothing with their switches off.)
+  checksMonth(g, nat);
+  // (Radio silence, release 2, radiosilence.ts: a quiet army's time runs out, or the enemy finds it. Nothing with its switch off.)
+  silenceMonth(g, nat);
+  // (Escape lines, release 2, escapelines.ts: the lines are paid, and the men hidden two months ago are home. Nothing with its switch off and nobody hidden.)
+  linesMonth(g, nat);
   for (const k of Object.keys(g.intel.heat)) if (g.intel.heat[+k] <= g.turn) delete g.intel.heat[+k];
   // (A field wrecked in an earlier month is mended: its mark goes.)
   if (airPiece(g, 'field')) for (const k of Object.keys(g.flags)) if (k.startsWith('wreck:') && (g.flags[k] ?? 0) < g.turn) delete g.flags[k];
@@ -1702,6 +1831,8 @@ export interface SpyRoom {
   found?: { id: number; nat: string; reg: number; where: string; text: string; watch: boolean; then: string }[];
   /** With watchers (Brian, 22 November, release 2: 'Busier, mostly watchers'): a plain line for the room's help. */
   watchHelp?: string;
+  /** (The enemy's spies serve his general, release 2, spystaff.ts.) The rule in a few words and any rifles out against him; absent with the switch off. */
+  staffHelp?: string;
   /** With stolen orders (ruling 135): THE ENEMY'S ORDERS. */
   orders?: { text: string; target: number; turn: number; done?: string }[];
   /**
@@ -1803,10 +1934,11 @@ export function spyRoom(g: Game, nat: string | null = g.human): SpyRoom | null {
       found: foesFound(g, nat).map((f) => ({
         id: f.id, nat: f.nat, reg: f.reg, where: g.regions[f.reg].name, watch: f.kind === 'watch',
         text: `${aAn(g.nations[f.nat]?.adj ?? 'enemy', true)} ${g.nations[f.nat]?.adj ?? 'enemy'} agent ${f.kind === 'watch' ? 'watching your defences ' : ''}${inOrAt(g.regions[f.reg])}, uncovered ${f.found === g.turn ? 'this month' : 'earlier'}`,
-        then: f.kind === 'watch' ? `${f.strike > g.turn ? `${f.strike - g.turn === 1 ? 'From next month' : `In ${countWord(f.strike - g.turn)} months`}, until they are arrested, attacks` : 'Until they are arrested, attacks'} there by ${g.nations[f.nat] ? theName(g.nations[f.nat]) : 'the enemy'} and its allies go in ${Math.round(WATCHERS().attack * 100)}% harder.` : 'The agent strikes unless they are arrested.',
+        then: f.kind === 'watch' ? `${f.strike > g.turn ? `${f.strike - g.turn === 1 ? 'From next month' : `In ${countWord(f.strike - g.turn)} months`}, until they are arrested, attacks` : 'Until they are arrested, attacks'} there by ${g.nations[f.nat] ? theName(g.nations[f.nat]) : 'the enemy'} and its allies go in ${Math.round(WATCHERS().attack * 100)}% harder.` : f.kind === 'arms' ? 'Rifles are dropped to the partisans there unless the agent is arrested.' : 'The agent strikes unless they are arrested.',
       })),
     } : {}),
     ...(watchersOn(g) ? { watchHelp: watchHelp(g) } : {}),
+    ...(staffSpiesOn(g) && huntersOn(g) ? { staffHelp: staffHelp(g) } : {}),
     ...(ordersOn(g) ? { orders: enemyOrders(g, nat) } : {}),
     ...(radioOn(g) ? { vans: { have: hasVans(g, nat), why: whyNotVans(g, nat), cost: vansCost(), text: VANS_TEXT } } : {}),
     ...(doublesOn(g) ? {

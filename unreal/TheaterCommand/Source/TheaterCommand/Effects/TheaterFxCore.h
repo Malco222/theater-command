@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <deque>
 #include <limits>
 #include <map>
 #include <string>
@@ -269,9 +270,11 @@ namespace TheaterFx
 		bool bLight = false; // flame, flash, sparks, tracer: keeps its own colour by night and takes no shading
 		mutable bool bShown = false; // (laid at least once: a light shorter than a frame is kept until it has been)
 		bool bWhole = false; // (a light: however late its first frame comes, that frame shows it whole, as one shorter than a frame is)
+		double LongOfWide = 0.0; // (a far ship's tracer as a spark, ShipSparkLook::Long: its streak never longer than this times its width as drawn, a point and never a dash; 0: its own length)
 		uint8_t Glow = 0; // (a tracer's streak: 1 its body, 2 its pale core; by day both widen and the core whitens, to hold on a pale sky)
 		bool bHug = false; // rides the ground as it moves (skirts)
 		bool bKeep = false; // (an oil fire's column: never left out when the screen is full, the near ones going first)
+		double OwnBeyond = 0.0; // (a ship's flak burst, air_flak.<kind>.beyond_m: drawn out to this far from the eye where that is past the draw range, so the barrage over a fleet is seen from the run in; 0: the draw range)
 		double SunSide = 0.0; // (an oil column: its sunward side lifted toward LitCol, its far side kept dark, wherever the eye is)
 		double AxisWindage = 0.0; // (and the column's own axis: from Centre, carried by the wind at this share, so a puff knows which side of it it is)
 		int OilId = -1; // (a puff of an oil fire's column: the fire's id, so the column's width at its height is found each frame)
@@ -296,6 +299,17 @@ namespace TheaterFx
 		double CarryFor = 0.0;
 		bool bCarried = false;
 		uint32_t Ride = 0;
+		// (a standing sea column's water, Spout's hang_rise and hang_droop_deg: DriftFor over 0, from DriftFrom seconds old
+		// it moves Drift metres in all over DriftFor seconds, eased in and out, so its crown climbs and its fingers lean
+		// out and arc down through the column's hang, never a still bouquet. 0: never, as ever)
+		Vec Drift;
+		double DriftFrom = 0.0, DriftFor = 0.0;
+		// (and through its fall, Spout's curtain_spread: SweepFor over 0, from SweepFrom seconds old it goes Sweep metres in all
+		// over SweepFor seconds, slowly at first, so the water spreads out over the sea as it comes down. NarrowTo under 1:
+		// it is drawn that much narrower by the time its stretch is reached (StretchAfter, StretchBy), so a falling piece
+		// draws out into a streak, never a blade as broad as it was. 1: as wide as its radius says, as ever)
+		Vec Sweep;
+		double SweepFrom = 0.0, SweepFor = 0.0, NarrowTo = 1.0;
 		// (a falling aircraft's piece: its other flat way at birth, square to Along; how fast it tumbles about Along,
 		// radians a second; how strongly it catches the sun)
 		Vec Face;
@@ -450,8 +464,11 @@ namespace TheaterFx
 		std::string SizeOfCalibre(const char* Calibre) const;
 
 		/** A shell, mortar bomb, grenade or bomb landing at At at Now. Size is a sizes row ("how105"), Ground a grounds
-		 * row ("earth", "sand", "snow", "mud", "town", "woods", "water"). On armour: sparks and a grey puff, no earth. */
-		void Shell(double Now, const Vec& At, const char* Size, const char* Ground, bool bOnArmour = false);
+		 * row ("earth", "sand", "snow", "mud", "town", "woods", "water"). On armour: sparks and a grey puff, no earth.
+		 * Inboard: on water, for a column against a ship's side, the level way from the column toward her (any length);
+		 * a size whose spout row has inboard throws its crown and spray that way, over her deck. None (zero, the
+		 * default): as ever, the same dice. */
+		void Shell(double Now, const Vec& At, const char* Size, const char* Ground, bool bOnArmour = false, const Vec& Inboard = Vec());
 		/** An armour-piercing round that misses: a low spurt of earth and a skip, no crown and no crater. */
 		void Skip(double Now, const Vec& At, const Vec& Heading, const char* Ground);
 		/** A gun firing, its muzzle at At, pointing along Facing. Gun is a muzzle row ("tank_gun", "mg", "howitzer").
@@ -845,7 +862,9 @@ namespace TheaterFx
 			Span Throw{ 2.0, 4.0 }, Up{ 1.0, 2.5 }, Lie{ 2.0, 4.0 }, Tumble{ 15.0, 30.0 };
 			Rgb Col, Dark;
 		};
-		bool CaseRowOf(const std::string& Gun, const Vec& At, CaseRow& Out_) const; // (false: none for this gun, too far off, or no room)
+		// (false: none for this gun, too far off, or no room. Ground, when given, is what the gun stands on: none on a
+		// ground named in ground_cases.not_on, as the sea scene's turrets on "water" (Effects (R2), -TheaterSeaNoFalseCases))
+		bool CaseRowOf(const std::string& Gun, const Vec& At, CaseRow& Out_, const char* Ground = nullptr) const;
 		void GroundCase(double T, const Vec& Breech, const Vec& Away, const CaseRow& C, Dice& D);
 		int LayCase(int Slot, const Bit& B, double Age, const Vec& P, double A, const View& Eye, int Room); // (a spent case's shadow, tube and mouth: the places it took)
 		/** Effects (R2), -TheaterLandGunFlash (Brian, 23 November: "how does the gun fire look when they shoot? can we make
@@ -1546,8 +1565,49 @@ namespace TheaterFx
 			Rgb Body, Core;
 			double BodyOver = 1.0, CoreOver = 1.0;
 		};
-		std::vector<TracerHue> TracerHues;
+		std::deque<TracerHue> TracerHues; // (a deque: a hue handed out stays where it is as others are added, ShipFarHueOf)
 		const TracerHue* HueOf(const char* Nation, bool bCannon, bool bShip = false); // (null: no air look in the recipe. bShip: a ship gun's, the nation's ship colours where it has them)
+		// ("Ships throw up a wall of anti-aircraft fire", battle-fx-air-shipflak.json; Brian's Pearl Harbor of 15 December, the
+		// ships' guns from far and low a band of big soft peach dots) air_guns.tracers.ship_far_px over 0: a standing gun's (slower
+		// than ship_far_below_mps: a ship's, one on the ground) far one-fan tracer is a dash that many pixels wide (times its
+		// row's tracer_wide) in its nation's ship_far colours (air_guns.tracers.nations.<n>.ship_far, else the colours it had),
+		// where it was one_fan_px wide in its core's colours. 0 or no key: as before. ShipFarPxNow and ShipFarHueNow carry them
+		// from AirGun into the tracers it lays this call (0 and null between calls).
+		double ShipFarPx = 0.0, ShipFarBelowMps = 30.0;
+		double ShipFarPxNow = 0.0;
+		const TracerHue* ShipFarHueNow = nullptr;
+		const TracerHue* ShipFarHueOf(const char* Nation, const TracerHue* Otherwise, const char* Look = "ship_far");
+		// (the far ship tracer as a burning spark, 22 December 2026, AIR-SCENE.md item 105; Brian's Mac of 16 December: the
+		// far dashes above "read as red scratches on the water". air_guns.tracers.ship_spark.on over 0, with ship_far_px: a far
+		// standing gun's tracer is a white-hot point CorePx wide (times its row's tracer_wide) and never longer than Long times
+		// that, burning CoreOver past white, in its nation's ship_spark colours (else the colours it had); within FringeWithinM
+		// of the eye a second, softer fan FringePx wide in its body's colour round it. bSeaEnds: it goes out where its round
+		// falls into the sea it was fired from. ship_flash.most over 0: every round a far standing gun fires flashes at its
+		// muzzle, never under FlashPx, no more than FlashMost alight. ship_haze.most over 0: a thin puff of gun smoke where one
+		// has fired for a while, no more than HazeMost hanging, none within HazeApartM of another laid in the last HazeEveryS.
+		// No key: the dash, and no flash or haze, as before)
+		struct ShipSparkLook
+		{
+			bool bOn = false, bSeaEnds = false;
+			double CorePx = 0.0, CoreOver = 1.0, Long = 0.0, FringePx = 0.0, FringeOver = 1.0, FringeAlpha = 0.0, FringeWithinM = 0.0;
+			int FlashMost = 0, HazeMost = 0;
+			double FlashPx = 0.0, FlashOver = 1.0, FlashS = 0.05;
+			Rgb FlashCol;
+			double HazeEveryS = 1.0, HazeApartM = 0.0, HazeS = 0.0, HazeR0 = 0.0, HazeR1 = 0.0, HazeAlpha = 0.0;
+		};
+		ShipSparkLook ShipSpark;
+		std::vector<double> ShipFlashEnds; // (when each far muzzle flash now alight goes out)
+		struct ShipHazeAt
+		{
+			Vec At;
+			double Born = 0.0, End = 0.0;
+		};
+		std::vector<ShipHazeAt> ShipHazes; // (the haze puffs now hanging)
+		bool ShipSparksNow() const { return ShipSpark.bOn && ShipFarPxNow > 0.0 && ShipFarHueNow != nullptr; }
+		void ShipSparkTracer(double Born, const Vec& Start, const Vec& Way, const Vec& Vel, const AirRow& Row, double Life);
+		void ShipFarMuzzle(double T, const Vec& At, const Vec& Dir, const Vec& Carry, const AirRow& Row);
+		/** How long a tracer fired from Start at Vel burns: its row's burn, or, for a ship's spark, until it is in the sea. */
+		double TracerLifeNow(const AirRow& Row, const Vec& Start, const Vec& Vel) const;
 		// (the air look: AirTracerLife seconds alight, a streak AirStreakS seconds of flight long, dimming from
 		// AirDimFrom of its life to AirDimTo and out over AirOutS; no more than AirTracerMost alight at once, the
 		// guns farthest from the eye going without first)
@@ -1743,7 +1803,10 @@ namespace TheaterFx
 			double DyeK = 0.0, DyeTop = 0.3, DyeFoot = 0.5, DyePale = 0.5, StainK = 0.0, MistDye = 0.4;
 			double FarOver = 1.0, FarFoot = 0.0, MistS = 0.0, FootWhite = 0.0;
 		};
-		void Spout(double T0, const Vec& At, double CrownH, const std::string& Size, Dice& D, const SplashLook* Look = nullptr); // a hit in the sea: white water thrown up and falling back
+		// (a size whose own spout row has hang_s, the sea scene's naval rows: its column stands and falls as SeaSplash's
+		// does, from its own row's numbers. False, and Stands and the dice untouched, for any size without it)
+		bool StandOf(const std::string& Size, double CrownH, const Vec& At, Dice& D, SplashLook& Stands) const;
+		void Spout(double T0, const Vec& At, double CrownH, const std::string& Size, Dice& D, const SplashLook* Look = nullptr, const Vec& Inboard = Vec()); // a hit in the sea: white water thrown up and falling back
 		void Scar(double T0, const Vec& At, double Across, const Paint& P, bool bSnow, Dice& D);
 		void Armour(double T0, const Vec& At, double Scale, Dice& D);
 		/** A tracer's streak (two layers, paler along its middle), its tail at Start when born, flying at Vel along Way;

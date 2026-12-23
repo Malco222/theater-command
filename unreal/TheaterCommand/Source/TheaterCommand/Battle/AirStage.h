@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "Battle/ShipLooks.h"
 #include "Battle/ShipIce.h" // S6 hook (ship ice)
+#include "Battle/ShipFineCore.h" // (the finer ships, 22 December)
+#include "Battle/ShipPaintCore.h" // (the ship detail plan, round 1)
 #include "Effects/BattleEffects.h"
 
 #include <functional>
@@ -11,6 +13,10 @@
 
 class ACameraActor;
 class FJsonObject;
+class FShipFineShape;
+class FShipFineStore;
+class UMeshComponent;
+class UShipFineComponent;
 class UMaterialInstanceDynamic;
 class UTexture2D;
 class UProceduralMeshComponent;
@@ -26,6 +32,14 @@ struct FStageShip
 	FVector2D At = FVector2D::ZeroVector; // on the board, in metres
 	double Face = 0.0; // the bow's heading on the board, radians, 0 up the board and clockwise (the sim's own)
 	bool bDock = false; // in a dry dock, on the stage's land
+};
+
+/** One of a ship's turrets as her finer model has it (AAirStage::SetFineShips): the name TrainGun knows it by, where it lies
+ * stowed (degrees off her bow, clockwise from above) and how far it turns either way from there. */
+struct FStageTurret
+{
+	FString Mount;
+	double Rest = 0.0, Least = -140.0, Most = 140.0;
 };
 
 /**
@@ -86,6 +100,30 @@ public:
 	/** S6 hook (ship ice; the sea battle's, before its ships are laid, under -TheaterSeaIce=1): the frost each hull is glazed by
 	 * as LayShip lays her (Battle/ShipIce). Never set, as in every air battle, Pearl Harbor and Midway: none, the hulls as made. */
 	void SetFrost(const ShipIce::Frost& Given) { Frost = Given; }
+	/** The ship detail plan's round 1 (the sea battle's, after RaiseSea and before its ships are laid, under its own
+	 * switches): how the battle modeller's ships are painted point by point as LayShip lays them, and her halves if she
+	 * breaks (Battle/ShipPaintCore: the files' shade, the rust ramp, the wooden deck held); on this stage's own steel ink,
+	 * as ShipPaintCore::SteelOf gives it and nothing more, the ships' top light (Given.TopLight above 0, with or without the
+	 * first look; none with the first look alone) and M_MapSurface's own Wear (FirstLookWear above 0: its two-size blot
+	 * mottle, laid out in metres, R1.4's first look; with the light alone, a Wear too small to show a mottle, so the top
+	 * light can show), with its chips held off. Never called by the air scene, Pearl Harbor or Midway: their ships are
+	 * painted, and their steel inked, as made. */
+	void SetShipPaint(const ShipPaintCore::Options& Given, float FirstLookWear);
+	/**
+	 * The finer ships (the sea battle's, after RaiseSea, SetFrost and SetShipPaint and before its ships are laid, under
+	 * -TheaterSeaFineShips=1; Battle/ShipFineMesh): each ship laid from here on is drawn, where the game has one for her, with
+	 * the battle modeller's finished model in three forms, by how long she stands in the picture, her turrets each on its own
+	 * so that they train (TrainGun). NearMost: how many at once in the nearest form (a battleship's 250,000 triangles). bAtOnce:
+	 * the nearest form read in the frame that wants it, not on a thread beside it (a picture run, whose stills must not catch
+	 * her before it is in hand). Off, or never called, as by the air scene, Pearl Harbor and Midway: the ships as ever.
+	 */
+	void SetFineShips(bool bOn, int32 NearMost = 2, bool bAtOnce = false);
+	/** Ship Id's turrets, from her bow aft, where she is drawn with a finer model that has them; false (and none) otherwise. */
+	bool Turrets(int32 Id, TArray<FStageTurret>& Out) const;
+	/** The muzzles of ship Id's turret Mount where they lie now (world), as TrainGun has laid it, and the way its bores
+	 * point (world, of length 1); bOutNear: whether she is drawn in her nearest form now. False where she has no such turret,
+	 * or is going down, gone or out of the player's sight. */
+	bool TurretMuzzles(int32 Id, const FString& Mount, TArray<FVector>& OutWorld, FVector& OutBore, bool& bOutNear) const;
 	/**
 	 * A ship under way (the fleet action's, each frame): where she is on the board (metres), her heading (radians
 	 * clockwise from north, the board's), her heel (degrees, plus: her starboard side down) and her pitch on the swell
@@ -106,8 +144,32 @@ public:
 	/** The same from the view's JSON: view.ships = { guns, pieces: [{ id, cls, nat, name, x, y, face, dock }] }. */
 	void SetShipsFromView(const TSharedPtr<FJsonObject>& ShipsView);
 
-	/** air:ship-hit: a bomb or torpedo strikes ship Id. Strike: "torpedo", "dive", "level" or "bomb". */
-	void Hit(int32 Id, const FString& Strike, double Now);
+	/**
+	 * The effects kit's size rows a scene names for the columns of water thrown up beside a ship (the dramatic
+	 * splashes of 25 November), by the strike Hit is given ("torpedo", "dive", "level", "bomb",
+	 * "shell_heavy", "shell_medium", "shell_light"), and "magazine" for the sea thrown up beside an exploding magazine
+	 * (Blast). With the ship looks table a named row is the column a hit's look throws, in place of the table's; without
+	 * it, a torpedo's column. A strike the scene leaves out keeps the table's row (or the kit's "torpedo", or "bomb500"
+	 * beside a magazine), as before. The fleet action names its naval rows once at its start; the air scene names only
+	 * the torpedo's, "sea_torpedo", so Pearl Harbor and Midway show the new torpedo column too.
+	 */
+	void SetColumnRows(const TMap<FString, FString>& Rows);
+	/** air:ship-hit: a bomb or torpedo strikes ship Id. Strike: "torpedo", "dive", "level" or "bomb" (and the fleet
+	 * action's "shell_heavy", "shell_medium", "shell_light"). ColumnRow: this hit's own row for its column of water (a
+	 * shell's by its calibre), over the scene's row for the strike (SetColumnRows); empty, that row. Side, where given
+	 * (the sea scene's -TheaterSeaTrueSide=1, SideOf), the side she was struck on: her look is drawn as before, then
+	 * turned so she lists, and a torpedo's column rises, on that side (Battle/ShipTrueSide). 0, the air scene's: as
+	 * before, the side her look rolled. */
+	void Hit(int32 Id, const FString& Strike, double Now, const FString& ColumnRow = FString(), double Side = 0.0);
+	/** The side of ship Id that a way in the world (WorldWay, a direction; its height not counted) points to, in the
+	 * frame she is drawn in: +1 her model's +Y side, the side a list plus lowers (her port side), -1 her starboard, 0 a
+	 * way along her, or a ship not laid or gone. For Hit's Side (the sea scene's). */
+	double SideOf(int32 Id, const FVector& WorldWay) const;
+	/** A ship leaving the line (the sea scene's -TheaterSeaLimpLooks=1, SeaShow's LeaveLine): her look for a ship out of
+	 * the fight, drawn like a hit's but from its own picker (FShipLooks::Out: limping, burning, down by the bow, losing
+	 * steam), toward the side her looks have her on already (none yet: as it draws). Strike: the last blow she took
+	 * ("torpedo", "shell", ...). Nothing for a ship gone, going down, or without the looks. */
+	void Out(int32 Id, const FString& Strike, double Now);
 	/** air:ship-sunk: ship Id goes down. How: "settle", "sink", "capsize", "explode", "burn" or "break". bBig: the
 	 * first battleship or carrier to blow up (the biggest blast of the battle: 238(5)). End, where given ("bow",
 	 * "stern"), the way she goes over her look's (the sea scene's boat her crew scuttled after she struck: by the stern);
@@ -243,16 +305,23 @@ private:
 		struct FGun
 		{
 			FString Part;
-			TObjectPtr<UProceduralMeshComponent> Mount = nullptr;
-			TObjectPtr<UProceduralMeshComponent> Barrel = nullptr;
+			TObjectPtr<UMeshComponent> Mount = nullptr;  // (a procedural mesh; a finer ship's, a UShipFineComponent)
+			TObjectPtr<UMeshComponent> Barrel = nullptr;
 			FVector BarrelAt = FVector::ZeroVector;                   // the barrel's pivot on the mount (units)
 			FVector TurnAxis = FVector::UpVector, LiftAxis = FVector::RightVector, Slide = FVector::ZeroVector; // the model's
 			double Rest = 0.0, Least = -180.0, Most = 180.0;          // degrees off her bow, and the mount's turn either way
 			double LiftLeast = -5.0, LiftMost = 35.0, SlideMost = 0.0; // degrees; metres
 			FVector Muzzle = FVector::ZeroVector, Bore = FVector::ForwardVector; // on the barrel (units), and the way it points
 			bool bMuzzle = false, bFar = false;
+			TArray<FVector> Muzzles; // a finer ship's: every barrel's (on the barrels, units; Muzzle the first of them)
 		};
 		TArray<FGun> Guns;
+		// The finer model she is drawn with (SetFineShips; empty: none), the form shown, and her hull in it: Hull is then an
+		// empty mesh that is moved as ever and carries it. Her guns are hers in that form (Mount and Barrel), but in the far
+		// form, where a turret and its guns are one piece, the barrels' own are not shown.
+		FString FineName;
+		TObjectPtr<UShipFineComponent> FineHull = nullptr;
+		ShipFineCore::Form FineForm = ShipFineCore::Form::Mid;
 	};
 
 	/** How far from the raid's aim a stage's land may lie and be drawn (metres); past it, land and ground are left out. */
@@ -316,10 +385,20 @@ private:
 	FVector2D SeaGrade = FVector2D(1.08, 0.87);
 	/** S6 hook (ship ice): the frost the sea battle set (SetFrost); none by default. */
 	ShipIce::Frost Frost;
+	/** The ships' paint the sea battle asked for (SetShipPaint); today's by default. */
+	ShipPaintCore::Options ShipPaint;
+	/** The finer ships' meshes and their parts (SetFineShips); none by default. */
+	TSharedPtr<FShipFineStore> FineShips;
+	UPROPERTY()
+	TArray<TObjectPtr<UShipFineComponent>> FineParts;
+	ShipFineCore::Limits FineLimits;
+	bool bFineAtOnce = false;
 
 	TMap<int32, FShip> Ships;
 	/** How each hit on a ship looks, and the details of her end (Battle/Fates). */
 	FShipLooks Looks;
+	/** The columns of water by strike a scene named (SetColumnRows): none, the table's and the kit's own, as ever. */
+	TMap<FString, FString> ColumnRows;
 	/** The oil columns burning, by ship: how much each matters (StageParts::OilRank). */
 	TMap<int32, int32> OilLit;
 	static constexpr int32 MostOilFires = 8;
@@ -348,6 +427,13 @@ private:
 	void MoveShip(FShip& Ship, double Now);
 	/** Each ship's near or far model by how far the camera is from her (Advance). */
 	void ShowNearOrFar();
+	/** (SetFineShips.) Lays a ship with her finer model, her Hull made and her turrets on it; false, with nothing made, where
+	 * the game has none for her, and she is laid as ever. */
+	bool LayFine(FShip& Ship);
+	/** (SetFineShips.) Each finer ship's form by how long she stands in the picture, and what of her is shown (Advance). */
+	void ShowFine();
+	/** (SetFineShips.) A finer ship's parts drawn in a form: false where its mesh is not in hand. */
+	bool DrawFine(FShip& Ship, ShipFineCore::Form Which);
 	void Blast(FShip& Ship, bool bBig);
 
 	FVector2D StageToBoard(const FVector2D& Stage) const;

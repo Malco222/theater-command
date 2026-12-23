@@ -2,12 +2,13 @@
 // your spy's skills as well as the counter spy's putting fake info out there"; 10 December 13:00Z he picked "Ghosts on
 // map and in odds"), behind its own switch in the campaign (spyreport.ts). Off, every war plays out as before.
 import { afterEach, describe, expect, it } from 'vitest';
-import { createGame, atWar } from '../src/campaign/game';
-import { skillOf } from '../src/campaign/intel';
-import { GRADE_PIPS, LIES, checkLies, ciOf, ciWord, ghostShare, ghostTicket, ghostsOf, gradeOf, liesMonth, liesOn, noteFought, reportView, setLiesRule, trustOf } from '../src/campaign/spyreport';
+import { createGame, atWar, probeLine } from '../src/campaign/game';
+import { blocked } from '../src/campaign/rivers';
+import { identify, skillOf } from '../src/campaign/intel';
+import { GRADE_PIPS, LIES, anyonesGuess, bandWords, checkLies, ciOf, ciWord, ghostShare, ghostTicket, ghostsOf, gradeOf, liesMonth, liesOn, noteFought, reportView, setLiesRule, trustOf } from '../src/campaign/spyreport';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
-import { attackOutlook, beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
+import { attackOutlook, beginHuman, chanceAfterProbe, endHuman, humanUp, stepAI, turnsOnReport, verdictOf } from '../src/campaign/turn';
 import type { Agent, Corps, Game, Ghost } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 // @ts-ignore node's own module: the tree's type check loads three's types only
@@ -192,6 +193,127 @@ describe('the odds', () => {
     setLiesRule(g, false);
     expect(attackOutlook(g, [c], g.regions[to])!.odds).toBeCloseTo(before.odds, 9);
   });
+
+  // (The campaign playtest, 22 December 2026: a report nobody had checked read "no chance" at Bern; a probe made it 43%.)
+  describe('a card that turns on a report nobody has checked', () => {
+    /** A French corps before a German army it would beat, with a ghost of `corps` corps beside that army; every German corps there identified. */
+    const scene = (corps: number) => {
+      const g = free(1, 'FRA'); setLiesRule(g, true);
+      const pair = g.corps.flatMap((c) => (c.dead || c.nat !== 'FRA' || c.kind !== 'inf' ? [] : g.regions[c.reg].nb.map((to) => ({ c, to }))))
+        .find(({ c, to }) => g.regions[to].ctrl === 'GER' && field(g, 'GER', to).length && !blocked(g, c, g.regions[to]) && attackOutlook(g, [c], g.regions[to]))!;
+      const { c, to } = pair;
+      g.intel.ghosts = [];
+      const theirs = field(g, 'GER', to);
+      identify(g, theirs, 'FRA');
+      for (const d of theirs) { delete d.dug; delete d.dugFor; }
+      c.str = 1; c.org = 1; c.divs = 3;
+      while (attackOutlook(g, [c], g.regions[to])!.chance < 0.8 && c.divs < 60) c.divs++;
+      const clear = attackOutlook(g, [c], g.regions[to])!;
+      if (corps) g.intel.ghosts.push({ id: 1, nat: 'GER', reg: to, corps, divs: corps * 12, kind: 'inf', by: 0, turn: g.turn, eyes: false });
+      return { g, c, to, clear, look: attackOutlook(g, [c], g.regions[to])! };
+    };
+
+    it('gives the chance with the reported corps and without them, and passes no verdict on them', () => {
+      const { look, clear } = scene(3);
+      expect(look.exact).toBe(true);
+      expect(look.unreported!.chance).toBeCloseTo(clear.chance, 9);
+      expect(look.chance).toBeLessThan(0.3);
+      expect(turnsOnReport(look)).toBe(true);
+      expect(verdictOf(look)).toEqual({ band: 'even', word: 'It turns on a report not yet checked', tone: '' });
+      const pct = (p: number): string => bandWords({ lo: p, hi: p });
+      expect(look.lines.find((l) => l.label === 'Reported')!.effect).toContain(`Counted in these odds: ${pct(look.chance)} with them there, ${pct(clear.chance)} without them.`);
+      // The bill has both ends too: a win the reported corps rule out is billed as it would be without them.
+      expect(look.cost.won).toBeTruthy();
+    });
+
+    it('says nothing of it with no report, and passes its verdict as ever where the odds favour him all the same', () => {
+      const { look } = scene(0);
+      expect(look.unreported).toBeUndefined();
+      expect(turnsOnReport(look)).toBe(false);
+      const base = { ...look, chance: 0.7, unreported: { odds: 3, chance: 0.98, chanceLo: 0.98, chanceHi: 0.98 } };
+      expect(turnsOnReport(base)).toBe(false);
+      expect(verdictOf(base).word).toBe('The odds favour you');
+      expect(verdictOf({ ...base, chance: 0, unreported: { odds: 0.8, chance: 0.18, chanceLo: 0.18, chanceHi: 0.18 } })).toEqual({ band: 'long', word: 'A long shot now, even if the report is false', tone: 'loss' });
+    });
+
+    it('calls a band that says nothing anyone\'s guess, and any other by its figures', () => {
+      expect(bandWords({ lo: 0.08, hi: 0.9 })).toBe("anyone's guess");
+      expect(anyonesGuess({ lo: 0, hi: 0.97 })).toBe(true);
+      expect(bandWords({ lo: 0.2, hi: 0.6 })).toBe('20 to 60%');
+      expect(bandWords({ lo: 0, hi: 0 })).toBe('no chance');
+    });
+
+    it('says what the chance would be after the probe, which wears the works too, and leaves the war as it was', () => {
+      // France against Germany as it stands dug in: the forecast after a probe is the forecast the probe then gives.
+      const { g, c, to } = scene(3);
+      const theirs = field(g, 'GER', to);
+      for (const d of theirs) { d.dug = true; d.dugFor = 1; }
+      const before = saveGame(g);
+      const then = chanceAfterProbe(g, [c], g.regions[to], c)!;
+      expect(saveGame(g)).toBe(before);
+      const now = attackOutlook(g, [c], g.regions[to])!.unreported!;
+      expect(probeLine(g, c, g.regions[to])).toBeTruthy();
+      g.intel.ghosts = [];
+      const after = attackOutlook(g, [c], g.regions[to])!;
+      expect(then.lo).toBeCloseTo(after.chanceLo, 9);
+      expect(then.hi).toBeCloseTo(after.chanceHi, 9);
+      expect(then.lo).not.toBeCloseTo(now.chanceLo, 3);
+      // With no report counted there is nothing to say of it, and a line is probed once a month.
+      expect(chanceAfterProbe(g, [c], g.regions[to], c)).toBeNull();
+    });
+
+    it('the 3D card says both chances, offers the probe for the report alone, and says what the probe did not find', () => {
+      // Germany, September 1939: every Polish corps beside it named, and none of them dug in.
+      const g = free(1, 'GER'); setLiesRule(g, true); g.intel.ghosts = [];
+      const poles = (to: number): Corps[] => g.regions[to].units.filter((x) => !x.dead && x.nat === 'POL' && x.kind !== 'fort');
+      const pairs = g.corps.flatMap((c) => (c.dead || c.nat !== 'GER' || c.kind !== 'inf' ? [] : g.regions[c.reg].nb.map((to) => ({ c, to }))))
+        .filter(({ c, to }) => poles(to).length && !blocked(g, c, g.regions[to]));
+      for (const { to } of pairs) identify(g, poles(to), 'GER');
+      const tc = TC();
+      expect(tc.load(saveGame(g))).toBeTruthy();
+      const { c, to } = pairs.find((x) => { const p = tc.previewAttack([x.c.id], x.to); return p?.exact && p.chance >= 0.5 && !p.soften; })!;
+      const clear = tc.previewAttack([c.id], to);
+      expect(clear.oddsSaid).toBe('');
+      g.intel.ghosts.push({ id: 1, nat: 'POL', reg: to, corps: 3, divs: 9, kind: 'inf', by: 0, turn: g.turn, eyes: false });
+      expect(tc.load(saveGame(g))).toBeTruthy();
+      const card = tc.previewAttack([c.id], to);
+      expect(card.exact).toBe(true);
+      expect(card.oddsSaid).toMatch(/ if the report is true  \u00B7  .* if it is false$/);
+      expect(card.tone).toBe('');
+      // (No fieldworks and every corps named: before this the row was left out, and the card named a probe it did not offer.)
+      expect(card.soften.head).toBe('The defenders are not dug in.');
+      expect(card.soften.probe.ok).toBe(true);
+      expect(card.soften.probe.text).toContain('show whether the 3 corps reported there are real');
+      const r = tc.act(`probe:${card.soften.probe.corps}:${to}:${c.id}`);
+      expect(r.ok).toBe(true);
+      expect(r.note).toContain('and no sign of the 3 corps reported there');
+      const after = tc.previewAttack([c.id], to);
+      expect(after.oddsSaid).toBe('');
+      expect(after.soften.done).toContain('and no sign of the 3 corps reported there');
+      expect(after.soften.done).toMatch(/Before it the staff gave .* to take the place; now /);
+      expect(after.chance).toBeGreaterThan(card.chance);
+      expect(after.lines.some((l: { label: string }) => l.label === 'Reported')).toBe(false);
+    });
+
+    it('the 3D card says what the staff would give after the probe, and the probe bears it out', () => {
+      const g = free(1, 'GER'); setLiesRule(g, true); g.turn = 2;
+      const poles = (to: number): Corps[] => g.regions[to].units.filter((x) => !x.dead && x.nat === 'POL' && x.kind !== 'fort');
+      const pairs = g.corps.flatMap((c) => (c.dead || c.nat !== 'GER' || c.kind !== 'inf' ? [] : g.regions[c.reg].nb.map((to) => ({ c, to }))))
+        .filter(({ c, to }) => poles(to).length && !blocked(g, c, g.regions[to]));
+      for (const { to } of pairs) { identify(g, poles(to), 'GER'); for (const d of poles(to)) { d.dug = true; d.dugFor = 2; } }
+      g.intel.ghosts = [...new Set(pairs.map((p) => p.to))].map((reg, i) => ({ id: i + 1, nat: 'POL', reg, corps: 1, divs: 9, kind: 'inf', by: 0, turn: g.turn, eyes: false }));
+      const tc = TC();
+      expect(tc.load(saveGame(g))).toBeTruthy();
+      const said = (p: any): string => /If the report is false, your staff would then (?:give you (.*)|(be sure of it))\.$/.exec(p?.soften?.probe.text ?? '')?.slice(1).find(Boolean) ?? '';
+      const { c, to } = pairs.find((x) => said(tc.previewAttack([x.c.id], x.to)))!;
+      const card = tc.previewAttack([c.id], to);
+      expect(card.soften.probe.text).toContain('show whether the 1 corps reported there is real');
+      expect(tc.act(`probe:${card.soften.probe.corps}:${to}:${c.id}`).ok).toBe(true);
+      const after = tc.previewAttack([c.id], to);
+      expect(after.lines.some((l: { label: string }) => l.label === 'Reported')).toBe(false);
+      expect(said(card)).toBe(bandWords({ lo: after.chance, hi: after.chance }));
+    });
+  });
 });
 
 describe('the report', () => {
@@ -328,6 +450,10 @@ describe('the 3D game is wired', () => {
     expect(pc).toContain('Tray.Cards.Add(Gathered);');
     expect(pc).toContain('more reported, not checked');
     expect(hud).toContain('return MakeReportedCard(Card);');
+    // The attack card's odds line and the pointer's slip give both chances where they turn on a report.
+    expect(cs).toContain('TryGetStringField(TEXT("oddsSaid"), Out.OddsSaid)');
+    expect(pc).toContain('FaceOff.OddsLine = FText::FromString(CampaignText::Phrases(Preview.OddsSaid));');
+    expect(pc).toContain('Glance.OddsSaid + TEXT(".")');
     expect(hud).toContain('TEXT("REPORTED, NOT CHECKED")');
     expect(hud).toContain('if (ACampaignPlayerController::IsCalmLookStyle() && !Card.Reported.IsEmpty())');
     for (const f of ['reportedFrom', 'reportedHow', 'reportedGrade', 'reportedSure']) expect(cs).toContain(`TEXT("${f}")`);

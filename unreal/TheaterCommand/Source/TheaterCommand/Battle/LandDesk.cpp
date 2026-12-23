@@ -6,11 +6,27 @@
 
 namespace LandDesk
 {
+	std::string LevelFor(const std::string& Level, int Side)
+	{
+		if (Side != 1) return Level;
+		static const char* const Flip[][2] = {
+			{ "Heroic victory", "Crushing defeat" }, { "Decisive victory", "Decisive defeat" }, { "Close victory", "Close defeat" },
+			{ "Pyrrhic victory", "Close defeat" }, { "Close defeat", "Close victory" }, { "Decisive defeat", "Decisive victory" },
+			{ "Crushing defeat", "Heroic victory" },
+		};
+		for (const auto& Pair : Flip)
+		{
+			if (Level == Pair[0]) return Pair[1];
+		}
+		return Level;
+	}
+
 	void Desk::Begin(const LandFeed::Recording& InRecording, int InOwn)
 	{
 		Rec = &InRecording;
-		Own = InOwn;
+		Own = InOwn == 1 ? 1 : 0;
 		Now = Words();
+		Now.Own = Own;
 		bEased = false;
 		Now.Title = Rec->Title;
 		Now.Date = Rec->Date;
@@ -100,7 +116,8 @@ namespace LandDesk
 		Now.bOver = Battle >= Rec->End && (!Rec->bLive || Rec->bOver);
 		if (Now.bOver)
 		{
-			Now.Level = Rec->Result.Level;
+			// (his side's level: a defender who held is told he won, as the door line after tells him; SCREEN-1)
+			Now.Level = LevelFor(Rec->Result.Level, Own);
 			Now.After = Rec->Result.Lines;
 		}
 		return Now;

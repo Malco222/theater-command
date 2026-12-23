@@ -8,6 +8,8 @@
 // Built and run by command.sh:  node land-live-ticket.mjs [key] [seed]
 import { liveTicket, livePiece, type LiveBattle, type LiveOpts } from '../../../../src/battle/land/live';
 import { PIECES, ticketOf } from '../../../../src/battle/land/pieces';
+import { vehicleOf } from '../../../../src/battle/land/armour';
+import type { Kind } from '../../../../src/battle/land/rules';
 import '../../Rules/land-bridge';
 
 const [key = 'normandy-1944', seedArg = '11'] = process.argv.slice(2);
@@ -45,7 +47,13 @@ const drawn = head.blocks.filter((b) => b.kind === 'arm' || (b.kind === 'art' &&
 if (head.key !== 'field') fail('a campaign battle names no set piece');
 if (drawn.some((b) => !b.model || !HAVE.has(b.model))) fail('each of its tank and gun blocks names a model the 3D game has');
 // (stand-ins are looks only: the rules weigh none of them, so the battle is the one the campaign priced)
-if ((camp.sim as unknown as { models: Map<number, string> }).models.size) fail('a stand-in model is looks only, never weighed by the rules');
+// (the rules keep each block's own vehicle in the same list as they reckon it, so the list is not empty: what may not stand
+// in it is a vehicle other than the one its kind, nation and date give, which is what a drawn stand-in would be)
+{
+  const S = camp.sim as unknown as { models: Map<number, string | null>; units: { id: number; kind: Kind; nat: string; team?: unknown }[]; ownkit: boolean };
+  if (S.ownkit) fail('this battle is opened without the armies\' own kit, whose vehicles go by another table');
+  for (const u of S.units) if (S.models.has(u.id) && S.models.get(u.id) !== (u.team ? null : vehicleOf(u.kind, u.nat, t.turn))) fail(`a stand-in model is looks only, never weighed by the rules (${u.nat} ${u.kind}: ${S.models.get(u.id)})`);
+}
 console.log(`a campaign battle's models: ${drawn.map((b) => `${b.side} ${b.model}`).join(', ')}`);
 if (!head.field.place) fail('its header carries the ticket\'s place');
 let unknownSeen = 0, knownFoe = 0, lines = 0;

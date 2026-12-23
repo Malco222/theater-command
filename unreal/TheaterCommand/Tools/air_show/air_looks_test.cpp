@@ -554,6 +554,216 @@ int main(int Argc, char** Argv)
 			}
 		}
 		if (!Shots.empty()) Sheet.Save(Shots + "/strikes.ppm");
+		// (no even ring of metal, no two alike: how the metal's rim varies round one round's hole, over forty of them)
+		double LeastVaried = 1e9;
+		std::vector<double> Last;
+		bool bAlike = false;
+		for (int Shot = 0; Shot < 40; ++Shot)
+		{
+			AirLooks::Strike S;
+			S.Out[2] = 1.0; S.Soot = Looks[0][0]; S.Hole = Looks[0][1]; S.Dark = Looks[0][2]; S.Ragged = Looks[0][3]; S.Turn = 9 * Shot;
+			AirLooks::Coloured Out;
+			AirLooks::LayStrike(S, U, Out);
+			std::vector<double> Rim;
+			for (int K = 0; K < Out.Count(); ++K)
+			{
+				const size_t I = static_cast<size_t>(K) * 3;
+				if (Out.Rgb[I] == AirLooks::MetalRgb[0]) Rim.push_back(std::hypot(Out.Points[I], Out.Points[I + 1]));
+			}
+			const auto Ends = std::minmax_element(Rim.begin(), Rim.end());
+			LeastVaried = std::min(LeastVaried, Rim.empty() ? 0.0 : *Ends.second / *Ends.first);
+			bAlike = bAlike || Rim == Last;
+			Last = Rim;
+		}
+		Check(LeastVaried > 1.4 && !bAlike, "a round's bared metal: never an even ring, and no two running alike", Fmt("its widest at least %.2f times its narrowest", LeastVaried));
+	}
+
+	// ---- L3b ----
+	std::printf("L3b a strike on clear glass stars it: no soot, no bare metal, nothing past the pane (flyGlass, flyB17New)\n");
+	{
+		// (a canopy's side: a pane 0.8 m long bent round a quarter of a barrel of 0.4 m, in 16 strips, her skin below its sill;
+		// the engine's units, a metre 100)
+		const double U = 100.0, R = 0.4 * U, HalfLong = 0.4 * U;
+		std::vector<AirLooks::Vec3> Panes;
+		for (int K = 0; K < 16; ++K)
+		{
+			const double A = 0.5 * 3.14159265358979 * K / 16.0, B = 0.5 * 3.14159265358979 * (K + 1) / 16.0;
+			const AirLooks::Vec3 P[4] = { { -HalfLong, std::cos(A) * R, std::sin(A) * R }, { HalfLong, std::cos(A) * R, std::sin(A) * R },
+				{ HalfLong, std::cos(B) * R, std::sin(B) * R }, { -HalfLong, std::cos(B) * R, std::sin(B) * R } };
+			// (wound either way, as files are)
+			if (K % 2 == 0) Panes.insert(Panes.end(), { P[0], P[1], P[2], P[0], P[2], P[3] });
+			else Panes.insert(Panes.end(), { P[0], P[2], P[1], P[0], P[3], P[2] });
+		}
+		const AirLooks::Vec3 Mid{ 0.0, std::cos(0.7) * R * 1.05, std::sin(0.7) * R * 1.05 }, Up{ 0.0, std::cos(0.7), std::sin(0.7) };
+		const AirLooks::Vec3 Sill{ 0.0, R, -1.0 }, Low{ 0.0, R, -0.5 * U };
+		const AirLooks::Pane On = AirLooks::PaneStruck(Mid, Sill, Up, 0.08 * U, Panes);
+		Check(On.bOn && std::fabs(std::hypot(On.At.Y, On.At.Z) - R) < 0.01 * U && On.Out.Y * Up.Y + On.Out.Z * Up.Z > 0.98,
+			"a strike nearer a pane than the skin it was laid on: on the pane, facing out whichever way its triangles are wound", Fmt("%.1f mm off the barrel", std::fabs(std::hypot(On.At.Y, On.At.Z) - R) * 10.0));
+		const AirLooks::Pane Beside = AirLooks::PaneStruck(Sill, Sill, { 0.0, 1.0, 0.0 }, 0.08 * U, Panes);
+		Check(Beside.bOn && Beside.Away <= 1.0 + 1e-6, "a strike on the sill whose soot would lie over a pane: on the pane", Fmt("%.0f mm from it", Beside.Away * 10.0));
+		Check(!AirLooks::PaneStruck(Low, Low, { 0.0, 1.0, 0.0 }, 0.32 * 1.3 * U, Panes).bOn && !AirLooks::PaneStruck(Mid, Sill, Up, 0.08 * U, {}).bOn,
+			"a strike on her side half a metre below it, and one on an aircraft with no clear pane: on her skin as before", "");
+		for (int Kind = 0; Kind < 3; ++Kind)
+		{
+			const double Wide[3] = { 0.06, 0.20, 0.32 };
+			AirLooks::Strike S;
+			S.At[0] = 0.30 * U; S.At[1] = On.At.Y; S.At[2] = On.At.Z;
+			S.Out[0] = 0.0; S.Out[1] = On.Out.Y; S.Out[2] = On.Out.Z;
+			S.Soot = Wide[Kind]; S.Kind = Kind; S.Turn = 41 * (Kind + 1);
+			AirLooks::Coloured Out, Again;
+			const int Tris = AirLooks::LayCrack(S, U, Panes, Out);
+			AirLooks::LayCrack(S, U, Panes, Again);
+			double Off = 0.0, Past = 0.0, Far = 0.0;
+			int Dark = 0, Pale = 0, Other = 0;
+			for (int K = 0; K < Out.Count(); ++K)
+			{
+				const AirLooks::Vec3 P{ Out.Points[static_cast<size_t>(K) * 3], Out.Points[static_cast<size_t>(K) * 3 + 1], Out.Points[static_cast<size_t>(K) * 3 + 2] };
+				const AirLooks::Pane There = AirLooks::NearestPane(P, Up, Panes);
+				Off = std::max(Off, There.Away);
+				Past = std::max(Past, std::fabs(P.X) - HalfLong);
+				Far = std::max(Far, std::sqrt((P.X - S.At[0]) * (P.X - S.At[0]) + (P.Y - S.At[1]) * (P.Y - S.At[1]) + (P.Z - S.At[2]) * (P.Z - S.At[2])));
+				const unsigned char* C = &Out.Rgb[static_cast<size_t>(K) * 3];
+				if (C[0] == AirLooks::HoleRgb[0]) ++Dark; else if (C[0] == AirLooks::CrazedRgb[0]) ++Pale; else ++Other;
+			}
+			const char* Name = Kind == 0 ? "a machine-gun round's" : Kind == 1 ? "a 20 mm shell's" : "a heavy shell's";
+			Check(Tris > 0 && Tris < 400 && Dark > 0 && Pale > 4 * Dark / 2 && Other == 0, std::string(Name) + " star: a small dark hole and pale cracks, no soot and no bare metal", Fmt("%.0f triangles", Tris));
+			Check(Off < 0.012 * U && Past < 0.005 * U && Far < S.Soot * AirLooks::StrikeReach * 1.1 * U + 0.01 * U,
+				std::string(Name) + " star: along the bent pane, ending at its edge, no wider than its mark on the skin", Fmt("%.1f mm off the pane at most, %.1f mm past its edge, %.0f cm out", Off * 10.0, std::max(0.0, Past) * 10.0, Far));
+			Check(Out.Points == Again.Points && Out.Triangles == Again.Triangles, std::string(Name) + " star: the same strike always the same star", "");
+			if (!Shots.empty())
+			{
+				std::ofstream Obj(Shots + "/crack-" + std::to_string(Kind) + ".obj");
+				for (int K = 0; K < Out.Count(); ++K)
+				{
+					const size_t I = static_cast<size_t>(K) * 3;
+					Obj << "v " << Out.Points[I] / U << ' ' << Out.Points[I + 1] / U << ' ' << Out.Points[I + 2] / U << ' ' << Out.Rgb[I] / 255.0 << ' ' << Out.Rgb[I + 1] / 255.0 << ' ' << Out.Rgb[I + 2] / 255.0 << '\n';
+				}
+				for (size_t K = 0; K + 2 < Out.Triangles.size(); K += 6) Obj << "f " << Out.Triangles[K] + 1 << ' ' << Out.Triangles[K + 1] + 1 << ' ' << Out.Triangles[K + 2] + 1 << '\n';
+			}
+		}
+	}
+
+	// ---- L3c ----
+	std::printf("L3c a mark is bent along her skin and ends at its edge (flyHitSkin)\n");
+	{
+		// (a barrel of a fuselage of 0.5 m, 6 m long, in 24 flats; and a wing's upper side, its trailing edge at X 0 with the
+		// lower side coming up to it; the engine's units)
+		const double U = 100.0, R = 0.5 * U;
+		std::vector<AirLooks::Vec3> Barrel, Wing;
+		for (int K = 0; K < 24; ++K)
+		{
+			const double A = 6.28318530717958647692 * K / 24.0, B = 6.28318530717958647692 * (K + 1) / 24.0;
+			const AirLooks::Vec3 P[4] = { { -3.0 * U, std::cos(A) * R, std::sin(A) * R }, { 3.0 * U, std::cos(A) * R, std::sin(A) * R }, { 3.0 * U, std::cos(B) * R, std::sin(B) * R }, { -3.0 * U, std::cos(B) * R, std::sin(B) * R } };
+			Barrel.insert(Barrel.end(), { P[0], P[1], P[2], P[0], P[2], P[3] });
+		}
+		for (const double Side : { 1.0, -1.0 })
+		{
+			const AirLooks::Vec3 P[4] = { { -1.5 * U, -2.0 * U, Side * 0.12 * U }, { 0.0, -2.0 * U, 0.0 }, { 0.0, 2.0 * U, 0.0 }, { -1.5 * U, 2.0 * U, Side * 0.12 * U } };
+			Wing.insert(Wing.end(), { P[0], P[1], P[2], P[0], P[2], P[3] });
+		}
+		const double Looks[3][5] = { { 0.06, 0.55, 0.35, 0.20, 0.0 }, { 0.20, 0.30, 0.80, 0.35, 0.55 }, { 0.32, 0.35, 0.90, 0.50, 0.35 } };
+		for (int Kind = 0; Kind < 3; ++Kind)
+		{
+			const char* Name = Kind == 0 ? "a machine-gun round's" : Kind == 1 ? "a 20 mm shell's" : "a heavy shell's";
+			AirLooks::Strike S;
+			S.Soot = Looks[Kind][0]; S.Hole = Looks[Kind][1]; S.Dark = Looks[Kind][2]; S.Ragged = Looks[Kind][3]; S.Star = Looks[Kind][4];
+			S.Kind = Kind; S.Turn = 29 * (Kind + 1);
+			auto Most = [&](const std::vector<AirLooks::Vec3>& On, double& Off, double& Aft, double& Wide) {
+				AirLooks::Coloured Out;
+				const int Tris = AirLooks::LayStrike(S, U, Out, &On);
+				Off = 0.0; Aft = -1e9; Wide = 0.0;
+				const AirLooks::Vec3 Up{ S.Out[0], S.Out[1], S.Out[2] };
+				for (int K = 0; K < Out.Count(); ++K)
+				{
+					const AirLooks::Vec3 P{ Out.Points[static_cast<size_t>(K) * 3], Out.Points[static_cast<size_t>(K) * 3 + 1], Out.Points[static_cast<size_t>(K) * 3 + 2] };
+					Off = std::max(Off, AirLooks::NearestPane(P, Up, On).Away);
+					Aft = std::max(Aft, P.X);
+					Wide = std::max(Wide, std::fabs(P.Y - S.At[1]));
+				}
+				return Tris;
+			};
+			double Off = 0.0, Aft = 0.0, Wide = 0.0;
+			// (high on the barrel's side)
+			S.At[0] = 0.0; S.At[1] = std::cos(0.13) * R * 0.9914; S.At[2] = std::sin(0.13) * R * 0.9914; S.Out[0] = 0.0; S.Out[1] = std::cos(0.13); S.Out[2] = std::sin(0.13);
+			int Tris = Most(Barrel, Off, Aft, Wide);
+			Check(Tris > 0 && Off < 0.013 * U && Aft > S.Soot * 1.2 * U, std::string(Name) + " mark on a round fuselage: along it, its soot still blown aft", Fmt("%.1f mm off it at most, %.0f triangles", Off * 10.0, Tris));
+			// (5 cm ahead of the trailing edge: her soot would hang behind it)
+			S.At[0] = -0.05 * U; S.At[1] = 0.0; S.At[2] = 0.004 * U; S.Out[0] = 0.08; S.Out[1] = 0.0; S.Out[2] = 0.9968;
+			Tris = Most(Wing, Off, Aft, Wide);
+			Check(Tris > 0 && Aft < 0.012 * U && Off < 0.013 * U && Wide > S.Soot * 0.6 * U, std::string(Name) + " mark by a trailing edge: ends at the edge", Fmt("%.1f mm past it, %.1f mm off the skin, %.0f cm along it", std::max(0.0, Aft) * 10.0, Off * 10.0, Wide));
+			// (as high over the skin as its place: the new B-17's 24 mm; and with no skin about it, flat as it was)
+			S.At[0] = -0.7 * U; S.At[2] = (0.056 + 0.024) * U;
+			Most(Wing, Off, Aft, Wide);
+			Check(Off > 0.026 * U && Off < 0.038 * U, std::string(Name) + " mark given 24 mm over her skin: that much higher", Fmt("%.1f mm", Off * 10.0));
+			AirLooks::Coloured Flat, None;
+			const std::vector<AirLooks::Vec3> Bare;
+			AirLooks::LayStrike(S, U, Flat);
+			AirLooks::LayStrike(S, U, None, &Bare);
+			Check(Flat.Points == None.Points && Flat.Triangles == None.Triangles, std::string(Name) + " mark with no skin about it: flat, as it was", "");
+		}
+	}
+
+	// ---- L3d ----
+	std::printf("L3d a strike on what is inside her cockpit comes out to the glass, one on an edge in beside it (flyHitSkin)\n");
+	{
+		const double U = 100.0;
+		using AirLooks::Vec3;
+		auto Quad = [](std::vector<Vec3>& Into, const Vec3& A, const Vec3& B, const Vec3& C, const Vec3& D) { Into.insert(Into.end(), { A, B, C, A, C, D }); };
+		// (a cockpit: a box of skin a metre each way and 0.6 m deep, open on top; over it a roof of glass at 0.5 m on four glass
+		// walls, a bar of frame 5 cm wide across the roof; in it a head, a small plate looking ahead at 0.2 m)
+		std::vector<Vec3> Skin, Panes;
+		const double H = 0.5 * U, Low = -0.6 * U, Top = 0.5 * U;
+		const Vec3 Round[4] = { { -H, -H, 0.0 }, { H, -H, 0.0 }, { H, H, 0.0 }, { -H, H, 0.0 } };
+		for (int K = 0; K < 4; ++K)
+		{
+			const Vec3 &A = Round[K], &B = Round[(K + 1) % 4];
+			Quad(Skin, { A.X, A.Y, Low }, { B.X, B.Y, Low }, B, A);
+			Quad(Panes, A, B, { B.X, B.Y, Top }, { A.X, A.Y, Top });
+		}
+		Quad(Skin, { -H, -H, Low }, { -H, H, Low }, { H, H, Low }, { H, -H, Low });
+		Quad(Panes, { -H, -H, Top }, { -0.025 * U, -H, Top }, { -0.025 * U, H, Top }, { -H, H, Top });
+		Quad(Panes, { 0.025 * U, -H, Top }, { H, -H, Top }, { H, H, Top }, { 0.025 * U, H, Top });
+		Quad(Skin, { -0.025 * U, -H, Top }, { 0.025 * U, -H, Top }, { 0.025 * U, H, Top }, { -0.025 * U, H, Top });
+		Quad(Skin, { 0.0, -0.1 * U, 0.1 * U }, { 0.0, 0.1 * U, 0.1 * U }, { 0.0, 0.1 * U, 0.3 * U }, { 0.0, -0.1 * U, 0.3 * U });
+		const double Reach = 0.06 * AirLooks::StrikeReach * U;
+		const Vec3 Face{ 0.0, 0.0, 0.2 * U }, Ahead{ 1.0, 0.0, 0.0 };
+		AirLooks::Brought Out = AirLooks::BringOut(Face, Ahead, { 0.6, 0.0, 0.8 }, Reach, U, Panes, Skin);
+		Check(Out.bInside && Out.On.bOn && std::fabs(Out.On.At.Z - Top) < 1e-6 && Out.On.Out.Z > 0.99, "a strike on the pilot's face: on the glass over it, looking out", Fmt("%.1f cm up", Out.On.At.Z));
+		Out = AirLooks::BringOut(Face, Ahead, { 0.0, 0.0, 1.0 }, Reach, U, Panes, Skin);
+		Check(Out.bInside && Out.On.bOn && std::fabs(Out.On.At.Z - Top) < 1e-6 && std::fabs(Out.On.At.X) > 0.024 * U, "one behind a bar of the frame: on the pane beside the bar", Fmt("%.1f cm aside", std::fabs(Out.On.At.X)));
+		Out = AirLooks::BringOut({ 0.0, 0.0, Low + 0.01 }, { 0.0, 0.0, 1.0 }, { 0.0, 0.9, 0.436 }, Reach, U, Panes, Skin);
+		Check(Out.bInside && !Out.On.bOn && std::fabs(Out.Outside.At.Y - H) < 1e-6 && Out.Outside.Out.Y > 0.99, "one on the floor by the side: on her side's skin, looking out", Fmt("%.1f cm out", Out.Outside.At.Y));
+		Out = AirLooks::BringOut({ H, 0.0, -0.1 * U }, Ahead, Ahead, Reach, U, Panes, Skin);
+		Check(!Out.bInside, "one on her side under the glass: outside, left where it lies", "");
+		Out = AirLooks::BringOut({ 0.0, 0.0, Top }, { 0.0, 0.0, 1.0 }, { 0.0, 0.0, 1.0 }, Reach, U, Panes, Skin);
+		Check(!Out.bInside, "one on the frame's own outer face: outside, left where it lies", "");
+
+		// (a wing 1.5 m deep whose trailing edge at X 0 is a face 8 mm thick, a round come by 10 cm behind it and 3 cm over it)
+		std::vector<Vec3> Wing;
+		const double Y = 2.0 * U, Thin = 0.004 * U, Thick = 0.12 * U;
+		Quad(Wing, { -1.5 * U, -Y, Thick }, { 0.0, -Y, Thin }, { 0.0, Y, Thin }, { -1.5 * U, Y, Thick });
+		Quad(Wing, { -1.5 * U, Y, -Thick }, { 0.0, Y, -Thin }, { 0.0, -Y, -Thin }, { -1.5 * U, -Y, -Thick });
+		Quad(Wing, { 0.0, -Y, -Thin }, { 0.0, Y, -Thin }, { 0.0, Y, Thin }, { 0.0, -Y, Thin });
+		const double Ring = 0.06 * 0.55 * 1.7 * U;
+		for (const double Side : { 1.0, -1.0 })
+		{
+			const Vec3 Struck{ 0.1 * U, 0.0, Side * 0.03 * U };
+			const AirLooks::Pane Edge = AirLooks::NearestPane(Struck, Ahead, Wing);
+			const AirLooks::Pane Seat = AirLooks::SeatOn(Edge.At, Edge.Out, Struck, Ring, U, Wing);
+			Check(Seat.bOn && Seat.At.X < -Ring && Seat.At.X > -2.5 * Ring && Seat.At.Z * Side > 0.0 && Seat.Out.Z * Side > 0.9,
+				std::string("a mark on a thin trailing edge: moved in, whole on the wing's ") + (Side > 0.0 ? "upper" : "lower") + " side, looking out of it", Fmt("%.1f cm in, facing %.2f", -Seat.At.X, Seat.Out.Z));
+			AirLooks::Strike S;
+			S.Soot = 0.06; S.Hole = 0.55; S.Dark = 0.35; S.Ragged = 0.2; S.Turn = 40;
+			S.At[0] = Seat.At.X; S.At[1] = Seat.At.Y; S.At[2] = Seat.At.Z; S.Out[0] = Seat.Out.X; S.Out[1] = Seat.Out.Y; S.Out[2] = Seat.Out.Z;
+			AirLooks::Coloured Laid;
+			AirLooks::LayStrike(S, U, Laid, &Wing);
+			double Past = -1e9;
+			for (size_t K = 0; K < Laid.Points.size(); K += 3) Past = std::max(Past, Laid.Points[K]);
+			Check(Past < 0.012 * U, "and nothing of it hangs behind the wing", Fmt("%.1f mm past the edge", Past * 10.0));
+		}
+		const Vec3 Mid{ -0.7 * U, 0.0, Thin + (Thick - Thin) * 0.7 / 1.5 };
+		const AirLooks::Pane Stay = AirLooks::SeatOn(Mid, { 0.08, 0.0, 0.9968 }, { -0.7 * U, 0.0, 0.3 * U }, Ring, U, Wing);
+		Check(Stay.At.X == Mid.X && Stay.At.Y == Mid.Y && Stay.At.Z == Mid.Z, "a mark in the middle of the wing: left where it lies", "");
 	}
 
 	// ---- L4 ----
@@ -705,11 +915,15 @@ int main(int Argc, char** Argv)
 			"flyPropSoft: the near disc laid soft");
 		Check(Battle.find("const bool bStruckHeld = S.HitSkinOn == 1 && MarkHeld.Contains(P.Key);") != std::string::npos
 			&& Battle.find("!bFeatheredFar && !bStruckHeld)") != std::string::npos, "flyHitSkin: a struck aircraft near the eye kept off the copies");
-		Check(Marks.find("const bool bSkinMarks = S.HitSkinOn == 1 && PlaneInk;") != std::string::npos && Marks.find("AirLooks::LayStrike(One, U, Laid);") != std::string::npos
+		Check(Marks.find("const bool bSkinMarks = S.HitSkinOn == 1 && PlaneInk;") != std::string::npos && Marks.find("AirLooks::LayStrike(One, U, *Mark.Laid, &Skin);") != std::string::npos
 			&& Marks.find("if (!bMarkInksTried && !bSkinMarks)") != std::string::npos, "flyHitSkin: strikes laid on her own ink, M_HitMark not looked for");
+		Check(Marks.find("AirLooks::BringOut(") != std::string::npos && Marks.find("AirLooks::SeatOn(") != std::string::npos, "flyHitSkin: a strike inside her cockpit brought out, one on an edge moved in");
 		Check(Marks.find("if (bSkinMarks && Made.StrikeSkinShape >= 0 && Made.StrikeSkinShape != DrawnShape)") != std::string::npos
 			&& Marks.find("Made.StrikeSkinShape = DrawnShape;") != std::string::npos, "flyHitSkin: her strikes laid again on her near shape's skin when she comes close (and on her far one's going away)");
-		Check(Nose.find("const bool bSkin = S.NoseArtSkinOn == 1 && PlaneInk;") != std::string::npos && Nose.find("Art->SetMaterial(Section, PlaneInk);") != std::string::npos
+		Check(Marks.find("LayFresh(Made, Mesh, Fresh, Struck, bSkinMarks);") != std::string::npos && Marks.find("AirLooks::LayCrack(One, U, Panes, *Mark.Laid);\n\t\t\tcontinue;") != std::string::npos
+			&& Marks.find("if (!Mark.bOnSkin || Mark.bPane || Mark.Decal.IsValid()") != std::string::npos && Marks.find("if (!Kept[K])") != std::string::npos,
+			"a strike on a pane starred, never the skin's mark nor a decal; the rest bent along the skin that is there");
+		Check(Nose.find("const bool bSkin = S.NoseArtSkinOn == 1 && PlaneInk;") != std::string::npos && Nose.find("Art->SetMaterial(Section, SkinInk());") != std::string::npos
 			&& Nose.find("if (S.NoseArtSkinOn != 1 && !NoseArtReady())") != std::string::npos && Nose.find("if (bShow && S.NoseArtSkinOn != 1)") != std::string::npos,
 			"flyNoseArtSkin: painted on her own ink, no M_TallyMark needed, her ink's strength never set");
 		Check(Minis.find("if (bMarkFit && Mark.Curve <= 0.0)") != std::string::npos && Minis.find("+ (bMarkFit && Raw->bAircraft ? TEXT(\"|fit\") : TEXT(\"\"))") != std::string::npos

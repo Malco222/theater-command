@@ -4,7 +4,7 @@
 // same war the unsaved one would have.
 
 import { Rng } from '../core/rng';
-import { atWar, capitalDistances, computeSupply, createGame, openTheatres, wreckBump } from './game';
+import { atWar, capitalDistances, computeSupply, createGame, openTheatres, sameSources, wreckBump } from './game';
 import { seat } from './commanders';
 import { FIELDS } from './research';
 import { newStories } from './stories';
@@ -103,6 +103,14 @@ export function saveGame(g: Game): string {
     // Dumps set burning (release 2, dumpfires.ts): absent while that switch is off or nothing burns.
     dumpFires: g.dumpFires?.length ? g.dumpFires : undefined,
     lorryFirst: g.lorryFirst,
+    // The occupied land more is taken from, and its anger (release 2, squeeze.ts): kept only with that switch on.
+    occ: g.flags.open === 1 && g.flags.squeeze === 1 && g.occ && Object.keys(g.occ).length ? g.occ : undefined,
+    // Weather stations (release 2, wxstations.ts): kept only with that switch on, so a save without it is written as it always was.
+    wx: g.flags.open === 1 && g.flags.wxStations === 1 && g.wx?.length ? g.wx : undefined,
+    // Armies that wait for a storm (release 2, stormwait.ts): kept only with that switch on.
+    waits: g.flags.open === 1 && g.flags.stormwait === 1 && g.waits?.length ? g.waits : undefined,
+    // Bread trains (release 2, bread.ts): kept only with that switch on.
+    bread: g.flags.open === 1 && g.flags.bread === 1 && g.bread?.length ? g.bread : undefined,
     // A neutral's bargains (release 2): absent while the switch is off, so such a save is written as it always was.
     bargains: g.bargains,
     // The volunteer legions (release 2): absent while the switch is off, so such a save is written as it always was.
@@ -113,6 +121,9 @@ export function saveGame(g: Game): string {
     // Scarred ground (release 2): the grand campaign's own; a historical save is written as it always was, and is given
     // its scars back from its reports when loaded.
     scars: g.flags.open === 1 ? g.scars : undefined,
+    // The battle last resolved on each province (the contact rule's fight half): kept whole, only under its switch
+    // 'fromWait', so a save with the switch off is written as it always was.
+    lastBattle: g.flags.fromWait === 1 ? g.lastBattle : undefined,
     captured: g.flags.open === 1 ? g.captured : undefined,
     // Old wrecks (release 2): kept as the scars are, and given back from the reports to a save without them.
     wrecks: g.flags.open === 1 ? g.wrecks : undefined,
@@ -327,6 +338,10 @@ function readSave(text: string, promote: boolean): Game | null {
   if (d.patrolSunk && typeof d.patrolSunk === 'object') g.patrolSunk = d.patrolSunk;
   if (d.columns && typeof d.columns === 'object') g.columns = d.columns;
   if (Array.isArray(d.dumps) && d.dumps.length) g.dumps = d.dumps;
+  if (Array.isArray(d.wx) && d.wx.length) g.wx = d.wx;
+  if (Array.isArray(d.waits) && d.waits.length) g.waits = d.waits;
+  if (Array.isArray(d.bread) && d.bread.length) g.bread = d.bread;
+  if (d.occ && typeof d.occ === 'object' && Object.keys(d.occ).length) g.occ = d.occ;
   if (Array.isArray(d.dumpFires) && d.dumpFires.length) g.dumpFires = d.dumpFires;
   if (d.lorryFirst && typeof d.lorryFirst === 'object') g.lorryFirst = d.lorryFirst;
   if (d.bargains && typeof d.bargains === 'object') g.bargains = { rows: {}, patience: {}, generic: {}, got: {}, ...d.bargains };
@@ -335,6 +350,8 @@ function readSave(text: string, promote: boolean): Game | null {
   if (d.qs && typeof d.qs === 'object') g.qs = d.qs;
   // Scarred ground: as saved, or for a save without it, from the battles its reports still hold.
   if (d.captured && typeof d.captured === 'object') g.captured = d.captured;
+  // The battle last resolved on each province: as saved, never rebuilt from the reports nor seeded from `fought`.
+  if (d.lastBattle && typeof d.lastBattle === 'object') g.lastBattle = d.lastBattle;
   if (d.scars && typeof d.scars === 'object') g.scars = d.scars;
   else
     for (const r of g.reports ?? []) {
@@ -376,7 +393,11 @@ function readSave(text: string, promote: boolean): Game | null {
   for (const k of Object.keys(g.flags)) if (k.startsWith('stores:')) { if (stores.has(k)) g.flags[k] = stores.get(k)!; else delete g.flags[k]; }
   g.corps.forEach((c, i) => { c.supplied = fed[i]; });
   // On a map that has grown since, the saved picture is a region short: it is drawn afresh the first time it is asked for.
-  if (!grown) for (const [k, v] of Object.entries((d.supply ?? {}) as Record<string, string>)) g.supply[k] = Uint8Array.from(v, (ch) => (ch === '2' ? 2 : ch === '1' ? 1 : 0));
+  if (!grown) for (const [k, v] of Object.entries((d.supply ?? {}) as Record<string, string>)) {
+    const pic = Uint8Array.from(v, (ch) => (ch === '2' ? 2 : ch === '1' ? 1 : 0));
+    sameSources(g.supply[k], pic);
+    g.supply[k] = pic;
+  }
   // The railheads are counted from the picture as it stood.
   resetRailheads(g);
   g.supplyDirty = grown || !!d.dirty;

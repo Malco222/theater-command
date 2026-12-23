@@ -18,8 +18,8 @@ export type Motion = 'foot' | 'wheels' | 'tracks' | 'guns' | 'fixed';
  * A support team's arm (release 2): a machine-gun team, a mortar team, or a sniper team ('snp': sniper teams, release 2,
  * LAND.snipers; only on the field where its switch put one there, withSnipers). A ticket force of this kind makes one.
  */
-export type Team = 'mg' | 'mor' | 'snp';
-export const TEAMS: readonly Team[] = ['mg', 'mor', 'snp'];
+export type Team = 'mg' | 'mor' | 'snp' | 'atg';
+export const TEAMS: readonly Team[] = ['mg', 'mor', 'snp', 'atg'];
 
 export const MOTION: Record<Kind, Motion> = { inf: 'foot', mtn: 'foot', cav: 'foot', eng: 'foot', mot: 'wheels', arm: 'tracks', art: 'guns', fort: 'fixed' };
 
@@ -41,6 +41,26 @@ export const LAND = {
    * again on top of the card, which counts it already (b418, b420: the desert villages ran 38 points over their card).
    */
   reach: { inf: 200, mtn: 200, cav: 140, eng: 140, mot: 220, arm: 220, art: 1500, fort: 300 } as Record<Kind, number>,
+  /**
+   * Long shots (release 2; the land playtest's AI-10, 15 December 2026: tanks duelled at about 190 metres, muzzle to
+   * muzzle on open steppe; LandBattle.long): a tank block fires on an enemy tank block it can see out to 'reach' metres,
+   * and one sent at a tank block stands and fights it from 'stand' of that, not from its reach against foot. Against
+   * everything else its reach is as ever (b418: at 380 metres tanks struck foot that could not answer), and the nearest
+   * enemy is still its first. Past its old reach a blow weighs less the further it goes, evenly down to 'far' of itself
+   * at 'reach'. Needs line of sight (LAND.los): with it off no block knows what hides a tank, so nothing changes.
+   *   reach: tank actions in North-West Europe in 1944 and 1945 were fought at 701 yards (640 metres) on average, 556
+   *     casualties of the US First and Third Armies and the British Second Army, and most often near 330 yards (300
+   *     metres): the Ballistic Research Laboratories' 1951 paper, as Nicholas Moran quotes it ("The Chieftain's Hatch:
+   *     Range Maths"). So they open at about the average and close to about the commonest.
+   *   far: this game's judgment, set with 'bounds' so that who wins stays as it was: a blow at 600 metres does a quarter
+   *     of one at 200.
+   *   bounds: what a tank block's fire at tanks keeps while it is on the move ('moving' for everything else): tanks come on
+   *     at tanks in turns, some halted and firing while the others drive ("The platoon advances by fire and maneuver, one
+   *     section always covering the advance of the infantry and the other section", the US Army's FM 17-30, Tank Platoon,
+   *     1942, paragraph 40). Without it the side that must cross those last hundreds of metres paid for the whole way:
+   *     attackers fell from 58.6 to 54.6 wins in 100 (348 battles with tanks on both sides, the same seeds).
+   */
+  long: { reach: 600, stand: 0.55, far: 0.25, bounds: 0.7 },
   /** Frontage and depth in metres. */
   size: { inf: [150, 40], mtn: [140, 40], cav: [150, 50], eng: [120, 40], mot: [140, 60], arm: [130, 60], art: [110, 50], fort: [140, 50] } as Record<Kind, [number, number]>,
   /** Models on a full-strength tray (the art director, 17 November): one fades off for each share lost. */
@@ -87,11 +107,17 @@ export const LAND = {
    * wireless); 1943 on, the Soviet a quarter more as the German (ours). A tank block waits as its model's share with a
    * set talks (data/battle/armour.json radio, the modeller's sheet: a radio in every German, American and British
    * tank; two T-34s in five to 1943) and the rest as its army's foot.
+   * 'own': with each army its own kit (LandBattle.ownkit), one wait for every army by its kit's year in place of
+   * 'nations': a quarter more through the 1942 kit (sets few below battalion, telephone and runners first: the German
+   * figure above, the middle of the table), the plain wait from the 1943 kit, when the pack sets came in quantity (the
+   * American SCR-536 and SCR-300 "well into 1943", the German Feldfu in the forward echelon: LAND.phones.fallback's own
+   * sources). A tank block still waits as its model's share with a set.
    */
   double: { pace: { foot: 1.5, wheels: 1.2, tracks: 1.15, guns: 1, fixed: 0 } as Record<Motion, number>, exposed: 1.25, blows: 0.75, winded: 20 },
   radio: {
     delay: 5, cut: 3.5, hqAt: 0.5,
     nations: { SOV: [[1942, 2], [9999, 1.25]], JAP: [[9999, 2]], ITA: [[9999, 1.5]], GER: [[9999, 1.25]] } as Record<string, [number, number][]>,
+    own: [[1942, 1.25], [9999, 1]] as [number, number][],
   },
   /**
    * Measured armour (release 2; Brian, 22 November 04:03Z to 04:16Z; armour.ts): off unless the battle is opened with it
@@ -135,6 +161,14 @@ export const LAND = {
    * - Reconnaissance by fire: a block told to fire on a stretch of cover (the player's land:fire at a point; the
    *   computer's attack once it has been ambushed, at the cover ahead in its lane) strikes a block hidden within
    *   'search.reach' metres of it at 'search.blow', and finds it about 'search.odds' times in 'search.every' seconds.
+   * - Snow deadens the field (release 2, off unless the battle is opened with it, LandBattle.hush; Brian, 28 November 2026:
+   *   "in winter, gunfire and engines carry half as far, so ambushes get closer before they're heard"; the design
+   *   director's ruling DD-0236, form 2): where snow lies on the field at 'snow.from' or more (the depth at which the 3D
+   *   game's ground answers shells and tracks as snow), a tank moving in cover is heard only 'snow.heard' as far. His
+   *   half, and a cautious one: over 5 to 35 cm of fresh soft snow a sharp sound near the ground was 10 to 19 dB weaker
+   *   at 60 m and about 20 at 100 (6 dB is half the distance). It is fresh snow's figure for all snow, the row's one
+   *   simplification: over old crusted snow, and on still nights of hard frost, sound carries farther, and the game has no
+   *   fact for either. The 3D game's sound takes its half from here (tests/land-snowquiet.test.ts).
    */
   hide: {
     sight: { foot: 60, wheels: 150, tracks: 150, guns: 100, fixed: 0 } as Record<Motion, number>,
@@ -146,6 +180,66 @@ export const LAND = {
     search: { reach: 60, every: 10, odds: 1 / 3, blow: 0.5, ahead: 300, lane: 150 },
     hedge: { near: HEDGE_NEAR, gap: 3 },
     staff: { blocks: 2, ahead: 400, back: 100, across: 200 },
+    guns: { ahead: 100, back: 250, across: 300 },
+    snow: { from: 0.5, heard: 0.5 },
+  },
+  /**
+   * Line of sight (release 2; the land playtest's AI-6 and GROUND-1, 15 December 2026: "the rules have no line of
+   * sight"; LandBattle.sight, sight.ts). Off unless the battle is opened with it. A block strikes straight only at an
+   * enemy block it can see, front to front, along any of three lines (the middles', and either flank's, each end 'flank'
+   * of its half width out), asked once every 'every' seconds for each pair. A line is shut by:
+   * - a hedge line the 3D game handed over (hedgerow, lane bank, garden hedge, wall; whether or not the bocage row is
+   *   on) more than LAND.hide.hedge.near metres beyond either block's own ground, standing higher than the line there
+   *   ('hedge', metres over the ground: a Norman bank and hedge 3 to 4 m, LandField.cpp's own; a garden hedge a man's
+   *   height, a knob; a wall 1.3 to 1.9 m, LandField.cpp's AddWall, so a tank sees over a wall a man lies behind);
+   * - more than LAND.hide.forest metres of woods (in forest a man sees no further: the hidden block's hold, and a sniper
+   *   team's edge, LAND.snipers.edge);
+   * - more than 'built' metres of houses (buildings and industry; suburb's half, its houses standing apart; a knob: two
+   *   cells, a street's houses either side);
+   * - the ground above the line anywhere between, each end's eye 'eye' metres over its own ground (by how it moves:
+   *   a man kneeling to fire, a tank's sights, a gun's layer; knobs), on the heights as the 3D game draws them (a
+   *   river's bed 2 m under its lowest bank: LandField.cpp's mend; the rules' own heights lay it at sea level less 2 m).
+   * Fire from far back (not direct: guns beyond their close range, mortar teams) falls on what a block of its side
+   * within 'far' metres sees (its observers; the guns' own reach, LAND.reach.art), or, while its side's aircraft are
+   * over the field, on a block not in woods or houses. A block on an attack order that cannot see its target walks on
+   * at it until it can. A blow struck straight across a hedge the target lines (within its own ground and
+   * LAND.hide.hedge.near of its middle) takes the better of its ground's cover and the hedge's: 'bank', the ground in
+   * LAND.cover whose figure it gives (an earth bank and hedge, or a lane's bank, as woods; a wall as rock; a garden
+   * hedge as rough); men and guns only, never from the air. With hiding on, a block in cover that has gone 'calm'
+   * seconds unstruck and not firing, with no enemy within 'clear' metres, hides again (AI-5; a sniper team's slip,
+   * LAND.snipers.slip's secs and clear). The card prices none of it (b418): it is the field's own.
+   * Ending battles in daylight (22 December 2026: with sight on, the main effort stood on its start line all day when
+   * the block it was sent at had gone to ground, and attacks in streets and woods met too late for the clock):
+   * - An attack knows where a block that went to ground was last seen, and goes on at that place till it finds it, or
+   *   gets there and nobody is there ('press': 1 on, 0 off).
+   * - A block that cannot see the one it is sent at, and is in a fight with another within 'stand' of the reach it
+   *   closes to, stands and fights that one, never walks past it under its fire (0: walks on); and among trees, houses
+   *   and hedges it never walks past one within 'pass' metres (a grenade's throw), whoever it was sent at.
+   * - While an attack has found less than half of their line, a block sent at one more than 'front' metres to one side
+   *   goes forward in its own lane till it finds one there or is level with him, then turns in on his flank (ai.ts goIn;
+   *   0: straight at him, the whole army at the one enemy in sight).
+   * - Guns and mortar teams with nobody seen to fire on fire by the map, where an enemy is known to stand or was last
+   *   seen, at 'area' of their blow (a place, not a seen target: the rules' own figure, LAND.smoke.share and
+   *   LAND.hide.locate.fire; 0: they wait). Straight fire never passes a shut line.
+   * - Close fighting: foot and lorried infantry within 'close.within' metres (the hidden man's sight, LAND.hide.sight)
+   *   strike men and guns 'close.punch' as hard where either stands on 'close.ground' or lines a hedge: grenades and
+   *   submachine guns, either side alike. A knob.
+   * - The day runs 'day' times as long: an army that has to find its enemy first meets him later (in a city's streets
+   *   by about a minute). In the open the battle is over before it.
+   * - At nightfall a defence at 'night.bar' of its breaking point or more, 'night.over' nearer to it than the attack to
+   *   its own, with the attack's line still within 'night.near' metres of it, gives up its ground in the dark; else it
+   *   holds, as ever (knobs).
+   */
+  los: {
+    every: 1, step: 12.5, flank: 0.6, far: 1500, built: 50,
+    eye: { foot: 1.5, wheels: 2.0, tracks: 2.3, guns: 1.2, fixed: 1.0 } as Record<Motion, number>,
+    hedge: { hedgerow: 3.5, bank: 3.5, garden: 1.8, wall: 1.6 } as Record<string, number>,
+    bank: { hedgerow: 'woods', bank: 'woods', garden: 'rough', wall: 'rock' } as Record<string, Ground>,
+    calm: 30, clear: 150,
+    press: 1, stand: 1, pass: 30, area: 0.5, front: 250,
+    close: { within: 60, punch: 1.5, ground: ['woods', 'buildings', 'industry', 'suburb', 'blown'] as Ground[] },
+    day: 1.25,
+    night: { bar: 0.6, over: 0.15, near: 200 },
   },
   /**
    * Night patrol (release 2; Brian, 22 November 17:33Z: "lets do all three but make it where we can toggle it off if
@@ -170,7 +264,8 @@ export const LAND = {
    *     squad (10 men)": Intelligence Bulletin, July 1944); GER 10 (patrols "not less strong than a squad": German
    *     Motorized Infantry Regiment, MIS 1942, ¶40); FRA and VIC 2 (night patrols "by riflemen alone": Passmore 2025;
    *     the count a knob); ITA 4 (unsourced: knob); every other army '_' 4 (knob). Kin follow Britain, Vichy France.
-   *     Its pictures, and the men its block loses when it is caught.
+   *     Its pictures, and the men its block loses when it is caught. With each army its own kit (LandBattle.ownkit),
+   *     every army's patrol is '_'.
    *   night: battle seconds the patrol is out, before the clock starts (negative: the night before). Looks only, a knob.
    */
   patrol: {
@@ -184,7 +279,54 @@ export const LAND = {
     mor: { reach: 1200, punch: 0.4, nerve: 1.8, close: 0.3, closeAt: 100, armour: 0.5, speed: 4.5, size: [80, 40], figures: 3 },
     // Sniper teams (release 2, LAND.snipers): a few aimed rounds a minute, each at a man who matters; no harm to armour.
     snp: { reach: 600, punch: 0.12, nerve: 4, close: 0.25, closeAt: 80, armour: 0, speed: 5, size: [40, 20], figures: 2 },
+    // Anti-tank batteries (release 2, LAND.atguns): guns laid straight at what they see, tanks first.
+    atg: { reach: 700, punch: 0.55, nerve: 1.2, close: 1, closeAt: 0, armour: 2.2, speed: 5, size: [70, 30], figures: 3 },
   } as Record<Team, { reach: number; punch: number; nerve: number; close: number; closeAt: number; armour: number; speed: number; size: [number, number]; figures: number }>,
+  /**
+   * Anti-tank guns of their own (release 2; Brian, 23 December 2026: "generals can place them in the starting deployment
+   * phase if they have them", "if their crews get killed then the anti tank gun is out of action"; at-guns.ts,
+   * withAtGuns). Only where the switch put them on the field: a support team block ('atg', LAND.teams.atg) of a corps
+   * that has the guns, carved from that corps' own power, so the card's odds stand (b418). A battery's weight is its
+   * crews': as they fall its guns fall silent, and it strikes with what is left.
+   *   share: the share of such a corps' power in its anti-tank guns; men: of its men who serve them (few men, much metal).
+   *   kinds: the arms that bring them.
+   *   per: one battery for every 'per' of those corps' blocks, at least one, at most 'most' a side.
+   *   first: how much nearer a tank block counts than any other when it picks what to fire at (its score's multiplier).
+   *   hold: hidden, it lets the enemy come on and opens fire only within these metres: tanks and lorried men ('wheels'),
+   *     men on foot ('foot'). Every shot after gives it away, as any hidden block's does (LAND.hide). Not in an attack
+   *     once the army's own foot are in the fight: there it is up to help them forward, and fires its whole reach.
+   *   cover: the ground it can hide on, beside woods and a hedge line: the edge of a town.
+   *   lay: where a staff puts them before the clock starts, metres from its foremost foot ('def', 'att': how far behind
+   *     and ahead of it), looking for cover with open ground before it, where tanks will come: 'view' metres of it count.
+   *   blast: the harm it takes from shells and mortar bombs, times this: a crew in the open behind a shield.
+   */
+  atguns: {
+    share: 0.06, men: 0.015, kinds: ['inf', 'mot', 'mtn'], per: 4, most: 4,
+    first: 0.25,
+    hold: { wheels: 450, foot: 150 },
+    cover: ['buildings', 'suburb', 'industry'] as Ground[],
+    lay: { def: [-150, 40] as [number, number], att: [-200, -30] as [number, number], view: 500 },
+    blast: 1.25,
+  },
+  /**
+   * Machine-gun teams in the line (release 2, with the `teams` rule and line of sight both on; Brian, 23 December 2026:
+   * "are their mortar and machine gun teams?", "i havent seen them yet"). They fire straight, so they stand where they
+   * see: before the clock starts each is sited beside its own division's foot, where the ground lies most open before it
+   * (siteTeams), and later comes up only behind foot of its own part of the front, or beside it where houses and trees hide the enemy
+   * from behind it, one team to a block (ai.ts teamUp).
+   * Drawn up 250 m back with the guns, houses and woods before them, most of them saw nobody all day, and then all went
+   * to the one block first in a fight.
+   *   lay: how far behind and ahead of the front edge of that foot, metres ('def', 'att'); view: the metres of ground
+   *     before it that count; shelter: what cover is worth beside a whole open view (1.5).
+   *   across: how far along the front it goes to stand behind a block in a fight, metres.
+   *   nest: a defender's line that runs through a town sees nothing past the next houses. Where no place beside that foot
+   *     has more than 'under' of an open view, its team takes a nest in the houses up to 'ahead' metres before them.
+   */
+  teamLine: {
+    lay: { def: [-160, 0] as [number, number], att: [-160, -30] as [number, number] }, view: 600, shelter: 0.2,
+    across: 300,
+    nest: { under: 0.2, ahead: 40 },
+  },
   /**
    * Sniper teams (release 2; Brian, 25 November 16:07Z: "should we add snipers? how would that impact the battle?", then
    * "yes" to a small specialist team, not a common unit, small in kills and large in nerve and tempo; the design form at
@@ -336,6 +478,10 @@ export const LAND = {
    * Commonwealth's foot carries Britain's): the US bazooka from November 1942; Britain's Boys rifle 1939-42, then the
    * PIAT; Germany's anti-tank rifles 1939-42, the Panzerschreck and Panzerfaust from late 1943; the Soviet anti-tank
    * rifles from 1941. Japan, Italy and the rest none until the historian names one.
+   * 'own': with each army its own kit (LandBattle.ownkit), one year for every army in place of 'at': its foot carries
+   * its own anti-tank weapon from its 1943 kit on, the launchers' years (the bazooka from November 1942, the PIAT 1943,
+   * the Panzerschreck and Panzerfaust from late 1943), as the pierce ruling's P5 has it that the early anti-tank rifles
+   * do not stop a tank driving through (kitReach).
    */
   overrun: {
     reverse: 0.5,
@@ -346,6 +492,7 @@ export const LAND = {
       SOV: [[1941, 9999]],
     } as Record<string, [number, number][]>,
     commonwealth: ['CAN', 'AUS', 'NZL', 'NZ', 'SAF', 'IND'],
+    own: 1943,
   },
   /**
    * Only anti-tank weapons take a tank (release 2; Brian, 25 November 2026, 15:58Z: "are bullets taking out german
@@ -393,7 +540,7 @@ export const LAND = {
    * (tools/land-gate/paired.ts: off, on and a dice placebo on the same battles, both mirrors, the marks M1 to M6 of
    * P7); 'most', teams.mg, the close ground, split fire and the threat rule are fixed.
    *   guns.with 0.5 [0.4 to 0.6]; guns.without 0.35 [0.15 to 0.35; the ruling's first value 0.25]; guns.destroyers 0
-   *   [0 to 0.15; first 0.1]; guns.most 0.65 [0.55 to 0.65]; hand.open 0.2 [0.15 to 0.25]; hand.close 0.35
+   *   [0 to 0.15; first 0.1]; guns.most 0.65 [0.55 to 0.65] (the three set again on 22 December, below); hand.open 0.2 [0.15 to 0.25]; hand.close 0.35
    *   [0.3 to 0.4]; hand.at 100 [80 to 120]; close.open 0.15 [0.1 to 0.2]; close.close 0.25 [0.2 to 0.3]; close.at 30
    *   [25 to 40]; eng.open 0.3 [0.25 to 0.35]; eng.close 0.5 [0.4 to 0.6]; teams.mor 0.05 [0 to 0.1]; fort 0.6
    *   [0.5 to 0.8].
@@ -423,15 +570,25 @@ export const LAND = {
    *     defence with tanks at odds 1.2 it won 69 of 210 off and 42 on with the plain kit (12.9 points; plains 23.3),
    *     49 with the sample kit (9.5); defending against tanks, the attack won 74 off and 83 on (plain), 79 (sample).
    *     tools/land-gate/paired.ts --set SF, a reading with no bar.
+   * Set again 22 December 2026 (Brian, 26 November: keep it off until it plays fair). What was unfair was the guns'
+   * share, never the rule: a corps' own anti-tank guns are the weapon it stops tanks with, and at 0.5 half its fire on
+   * a tank was thrown away, though the card counts all of it. So now guns.with is 0.95 and guns.without 0.7 (the early
+   * small guns and the anti-tank rifles, which did stop the tanks of their day), guns.most 1. Rifles and machine guns
+   * still take nothing off her; a block's fire on a tank is its anti-tank guns' fire, and past their reach there is
+   * none. On 596 battles with tanks, the rules as shipped (tools/land-luck, the same battles off and on): the attack
+   * wins 62.3 in 100 off and 62.1 on; with the attack's tanks +0.7, tanks on both sides -0.7, the defence's -1.2.
+   *   shy: a staff that knows what its blocks carry (ai.ts, laneFor) sends one whose fire on a tank is worth less than
+   *       this at whatever in its lane is not a tank: foot without armour piercing shot. A corps with it stands to tanks.
    */
   pierce: {
-    guns: { with: 0.5, without: 0.35, destroyers: 0, most: 0.65 },
+    guns: { with: 0.95, without: 0.7, destroyers: 0, most: 1 },
     hand: { open: 0.2, close: 0.35, at: 100 },
     close: { open: 0.15, close: 0.25, at: 30 },
     eng: { open: 0.3, close: 0.5 },
     most: 1,
-    teams: { mg: 0, mor: 0.05, snp: 0 } as Record<Team, number>,
+    teams: { mg: 0, mor: 0.05, snp: 0, atg: 2.2 } as Record<Team, number>,
     fort: 0.6,
+    shy: 0.9,
     foot: ['inf', 'mtn', 'cav', 'eng', 'mot'] as Kind[],
     ground: ['woods', 'rough', 'buildings', 'industry', 'suburb'] as Ground[],
     works: ['works', 'bunker'] as Ground[],
@@ -667,6 +824,41 @@ export const LAND = {
    */
   cutters: { from: 59, share: 0.6, secs: 6, width: 3.2, near: HEDGE_NEAR },
   /**
+   * Hedges slow men on foot, and vehicles clear the way (release 2; Brian, 22 December 2026 21:01Z: "have it that the
+   * soldiers can run through hedge rows faster when they are knocked down vs not", "so there is an advantage of having
+   * vechicles clear a pay" (a path); LandBattle.crossing): off unless the battle is opened with it. Before, a block on
+   * foot walked through a hedge as if none were there. With it, on a field with hedges:
+   * - While its middle lies within 'band' metres of a standing hedge across its way, a block on foot goes at 'pace' of its
+   *   pace, by the hedge's kind: men climb the bank and push through the bushes a few at a time. A stone wall slows no
+   *   one, as before: nothing here knocks one down, and the walled fields of the south have no gates (the land battle
+   *   thread's check, 22 December: they would slow every attack there and give nobody's tanks a use).
+   * - A block of tanks, or of lorried men not yet in contact, that drives through a hedge flattens a lane for each of its
+   *   vehicles, 'width' metres wide, which stays for the battle and serves both sides.
+   * - Each gap within the block's front lets the men within 'serves' metres of it either side go through at their own
+   *   pace: a block with half its front served loses half as much, and one with its whole front served loses nothing. A
+   *   gateway or a cut is one narrow way (45 in 100 crossings have one within half the block's width: were it enough for
+   *   the whole block, nobody would need a tank); a lane comes with its neighbours', trodden flat. So the gain is for men
+   *   who follow their tanks.
+   * - The day is longer by 'day' where there are such hedges, as a city's is for its streets (LAND.city.clock): the attack
+   *   has the same ground to win and goes over it more slowly. Without it 14 in 100 ran out of day in place of 9;
+   *   with it as many as before.
+   * The figures are this game's judgment, measured on and off (tools/crossing-gate.ts, 336 battles in hedged country): the
+   * attack won 59.5 in 100 with it and 61.9 without (2.4 fewer, give or take 2.5), where the odds card gives it 56.8;
+   * an attack that had tanks 65.2 for 66.7, one without 44.0 for 47.6. A block of a few hundred men loses about 5 seconds of battle time at a
+   * Norman bank with no gap, and 1 or 2 behind its tanks (21 marches of 500 m).
+   *   lane: looked for every so many ticks; how far ahead of a vehicle block's front its lanes are laid out for the drawn
+   *     vehicles to steer by; how far apart two gaps are kept; how far to one side its vehicle must have been eased for
+   *     its lane to be laid afresh; and how far ahead of its middle, of its own depth, the hedge may still lie as its
+   *     lanes open to men on foot (its first vehicles are through by then).
+   *   climb: looks only, the drawn man's own pace within 'reach' metres of the bank, by kind as 'pace' is.
+   */
+  crossing: {
+    band: HEDGE_NEAR, serves: { gate: 15, lane: 35 }, width: 4, day: 1.06,
+    pace: { hedgerow: 0.4, bank: 0.4, garden: 0.65 } as Record<string, number>,
+    lane: { every: 5, ahead: 30, apart: 6, stray: 15, open: 0.15 },
+    climb: { reach: 1.8, pace: { hedgerow: 0.3, bank: 0.3, garden: 0.5 } as Record<string, number> },
+  },
+  /**
    * Smoke on call (release 2; Brian, 22 November 14:19Z: "a section lays a smoke line to cover a crossing, when and where
    * the player orders it"; the design director's ruling 242, S1-A to S6, amended 17:45Z from the historian's answers;
    * LandBattle.smoke): off unless the battle is opened with it. A block on foot, or lorried infantry, whose army has the
@@ -765,6 +957,9 @@ export const LAND = {
    *       (3DNews). JAP runners: 0 to 4 sets a battalion (TTT 46), "a pool of runners" at company (MIS Bulletin 16).
    *     ITA runners (nothing sourced but the telephone). FRA and VIC runners: "only French heavy tanks had radios" in 1940
    *       (GlobalSecurity). Every other army runners ('_'): knob (DD 18:36Z).
+   *   own: with each army its own kit (LandBattle.ownkit), one fallback for every army by its kit's year in place of
+   *     'fallback': runners through the 1942 kit, the wireless from the 1943 kit (the American and German rows above,
+   *     the two that are dated by a source); and every army's wire one line ('lines' '_').
    */
   phones: {
     cut: 0.12,
@@ -775,6 +970,7 @@ export const LAND = {
       USA: [[1942, 'runner'], [9999, 'radio']], UK: [[9999, 'radio']], CAN: [[9999, 'radio']], AUS: [[9999, 'radio']], NZL: [[9999, 'radio']], SAF: [[9999, 'radio']], IND: [[9999, 'radio']],
       GER: [[1942, 'runner'], [9999, 'radio']], SOV: [[9999, 'runner']], JAP: [[9999, 'runner']], ITA: [[9999, 'runner']], FRA: [[9999, 'runner']], VIC: [[9999, 'runner']], _: [[9999, 'runner']],
     } as Record<string, [number, PhoneFallback][]>,
+    own: [[1942, 'runner'], [9999, 'radio']] as [number, PhoneFallback][],
   },
   /**
    * Stretcher bearers (release 2; Brian, 22 November 17:33Z: "lets do all three but make it where we can toggle it off";
@@ -851,7 +1047,27 @@ export const smokeMeans = (nat: string): SmokeMeans | null => LAND.smoke.means[L
  * read, so the share can move into the land quality store as a starting level by changing this line.
  */
 export const sniperShare = (nat: string): number => { const S = LAND.snipers; return S.share[S.kin[nat] ?? nat] ?? S.share._; };
-/** An army's stretcher bearers, as a share of a block's men (LAND.bearers.share): its own, or every other army's. */
-export const bearerShare = (nat: string): number => LAND.bearers.share[nat] ?? LAND.bearers.share._;
-/** An army's share of each loss killed, the rest wounded (LAND.bearers.killed): its own, or every other army's. */
-export const killedShare = (nat: string): number => LAND.bearers.killed[nat] ?? LAND.bearers.killed._;
+/**
+ * An army's stretcher bearers, as a share of a block's men (LAND.bearers.share), read only with the bearers on: one share
+ * for every army, the '_' row, whatever its flag (the land playtest of 15 December 2026, ODDS-11; Brian's rule 8: the
+ * flag never changes the fight, and the men out carrying the wounded strike nothing). The sourced rows by nation stay
+ * in the table as the historian's record; 'nat' is kept for the callers.
+ */
+export const bearerShare = (nat: string): number => { void nat; return LAND.bearers.share._; };
+/** An army's share of each loss killed, the rest wounded (LAND.bearers.killed), with the bearers on: one share for every army, the '_' row (ODDS-11). */
+export const killedShare = (nat: string): number => { void nat; return LAND.bearers.killed._; };
+/**
+ * Sound ranging (release 2, a real rule, LandBattle.ranging, off; Brian, 28 November 2026: "every shot from a hidden enemy
+ * gun tightens ... [the] circle around it on the map"; the design director's ruling of 02:36Z that day). A gun or mortar
+ * battery found by its own fire from far back is located by that fire: the seconds of LAND.hide.locate run only while it
+ * fires (or once it stands out of cover), so one that falls silent under cover keeps what is left of its circle, and an
+ * enemy within its LAND.hide.sight still locates it at once. From the seconds of fire it still has to give away ('left'):
+ *   share: what a blow back at it strikes, from LAND.hide.locate.fire up evenly to the whole;
+ *   r: the circle it is known to stand in, metres, from LAND.hide.search.ahead down to LAND.hide.search.reach.
+ * The blow and the picture both read this one function, so what the player sees is what his fire is worth. Nobody is
+ * needed to range, snow does not touch it, and it has no figure of its own.
+ */
+export const rangedAt = (left: number): { share: number; r: number } => {
+  const { locate: L, search: S } = LAND.hide, k = Math.max(0, Math.min(1, left / L.secs));
+  return { share: 1 - (1 - L.fire) * k, r: S.reach + (S.ahead - S.reach) * k };
+};

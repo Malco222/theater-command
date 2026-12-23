@@ -35,8 +35,13 @@
 // FX_DIST m (5000) abeam, FX_EYE_H m (24) up, looking at the middle of what is laid by then; FX_FUNNEL=funnel: their
 // funnels smoke too. "splash": FX_SPLASHES shells (1) of FX_CAL mm (406) dyed FX_DYE (none) fall FX_SHORT m (120)
 // short of a ship FX_DIST m (1000) off, FX_SPREAD m (90) apart, from FX_FALL_AT s (1) and FX_EVERY s (0.3) apart
-// (SeaSplash); FX_OLD=bomb500 (or another size): the call the scene made before, Shell on water. FX_SUN, FX_DUSK, FX_BG,
-// FX_NO_SHIPS as in the sea shot; FX_STEP=n draws the frames between n at a time.
+// (SeaSplash); FX_OLD=bomb500 (or another size): the call the scene made before, Shell on water (FX_INBOARD=x,y: with the
+// level way to the ship it stands against, as the sea scene passes a torpedo's). FX_SPLASH_AT=x,y;x,y;...: the shells land
+// at those level places instead, one each (the ship lies along +X with her middle at 0,FX_DIST). FX_EYE_X, FX_EYE_Y: the
+// eye's level place (0,0), FX_LOOK_Y the place looked at's (FX_DIST): from her bow quarter, or 14 m off her side. FX_SUN,
+// FX_DUSK, FX_BG, FX_NO_SHIPS as in the sea shot; FX_STEP=n draws the frames between n at a time. FX_SHIP_LOOK=battleship:
+// the target ship in a big-gun ship's plain shapes instead of two boxes. FX_PAINT_SEA=r,g,b, FX_PAINT_SKY=r,g,b: the sea
+// and the sky each one flat linear light (the scene's own, for a frame that goes through the scene's grade).
 //
 // The raid shot (bomb carpets from the air scene's wide view, BombStick): FX_STICKS bombers (22) in boxes of six,
 // FX_BOX_GAP s (12) apart, each dropping a stick of FX_BOMBS (11) FX_SIZE (bomb500) FX_STICK_M m (300) long along +X,
@@ -276,6 +281,13 @@ namespace
 		double FlatBack[3];
 		const char* BackIs = std::getenv("FX_BACK");
 		const bool bFlatBack = BackIs && std::sscanf(BackIs, "%lf,%lf,%lf", &FlatBack[0], &FlatBack[1], &FlatBack[2]) == 3;
+		// (FX_PAINT_SEA=r,g,b and FX_PAINT_SKY=r,g,b: the open sea and the sky each one flat linear light, the scene's own,
+		// for a frame to be put through the scene's grade; unset, as before)
+		double FlatSea[3], FlatSky[3];
+		const char* SeaIs = bSea ? std::getenv("FX_PAINT_SEA") : nullptr;
+		const char* SkyIs = bSea ? std::getenv("FX_PAINT_SKY") : nullptr;
+		const bool bFlatSea = SeaIs && std::sscanf(SeaIs, "%lf,%lf,%lf", &FlatSea[0], &FlatSea[1], &FlatSea[2]) == 3;
+		const bool bFlatSky = SkyIs && std::sscanf(SkyIs, "%lf,%lf,%lf", &FlatSky[0], &FlatSky[1], &FlatSky[2]) == 3;
 		for (int Y = 0; Y < C.H; ++Y)
 		{
 			for (int X = 0; X < C.W; ++X)
@@ -328,6 +340,10 @@ namespace
 					{
 						Col[K] = (Haze[K] + (Top[K] - Haze[K]) * Up) * DimK;
 					}
+				}
+				if (D.Z < -1e-4 ? bFlatSea : bFlatSky)
+				{
+					std::copy_n(D.Z < -1e-4 ? FlatSea : FlatSky, 3, Col);
 				}
 				C.R[I] = bFlatBack ? ToLinear(FlatBack[0]) : Col[0];
 				C.G[I] = bFlatBack ? ToLinear(FlatBack[1]) : Col[1];
@@ -1492,6 +1508,69 @@ namespace
 		}
 	}
 
+	/** A big-gun ship in plain grey shapes (FX_SHIP_LOOK=battleship): a hull drawn in to a raked bow that rises, two gun
+	 * houses forward and one aft with their barrels, bridge, tower, funnel and masts. Mid: her waterline amidships, her bow
+	 * along +X. Only for the pictures: a scale and a thing to hit, no real ship. */
+	void Warship(Canvas& C, const Camera& Cam, const Vec& Mid, double Long, const double Col[3])
+	{
+		auto Quad = [&](const Vec& A, const Vec& B, const Vec& D, const Vec& E, double Shade)
+		{
+			const double Shaded[3] = { Col[0] * Shade, Col[1] * Shade, Col[2] * Shade };
+			const Vec T1[3] = { A, B, D }, T2[3] = { A, D, E };
+			Solid(C, Cam, T1, Shaded, 0);
+			Solid(C, Cam, T2, Shaded, 0);
+		};
+		const int Parts = 24;
+		auto Half = [&](double S) { return 0.068 * Long * (S < 0.0 ? 1.0 - 0.45 * std::pow(-S, 3.0) : 1.0 - std::pow(S, 2.6)); };
+		auto Deck = [&](double S) { return 0.032 * Long * (1.0 + (S > 0.0 ? 0.5 * S * S : 0.0)); };
+		for (int K = 0; K < Parts; ++K)
+		{
+			const double S0 = -1.0 + 2.0 * K / Parts, S1 = -1.0 + 2.0 * (K + 1) / Parts;
+			auto At = [&](double S, double Side, bool bTop) { return Mid + Vec(0.5 * Long * S * (bTop && S > 0.9 ? 1.015 : 1.0), Side * Half(S) * (bTop ? 1.0 : 0.88), bTop ? Deck(S) : 0.0); };
+			Quad(At(S0, -1.0, false), At(S1, -1.0, false), At(S1, -1.0, true), At(S0, -1.0, true), 0.86);
+			Quad(At(S0, 1.0, false), At(S1, 1.0, false), At(S1, 1.0, true), At(S0, 1.0, true), 0.7);
+			Quad(At(S0, -1.0, true), At(S1, -1.0, true), At(S1, 1.0, true), At(S0, 1.0, true), 1.3);
+		}
+		Quad(Mid + Vec(-0.5 * Long, -Half(-1.0), 0.0), Mid + Vec(-0.5 * Long, Half(-1.0), 0.0), Mid + Vec(-0.5 * Long, Half(-1.0), Deck(-1.0)), Mid + Vec(-0.5 * Long, -Half(-1.0), Deck(-1.0)), 0.75);
+		const Vec Ahead(1.0, 0.0, 0.0);
+		auto Block = [&](double X, double Up, double L, double B, double H, double Shade)
+		{
+			const double Shaded[3] = { Col[0] * Shade, Col[1] * Shade, Col[2] * Shade };
+			Box(C, Cam, Mid + Vec(X * Long, 0.0, Up * Long), Ahead, L * Long, B * Long, H * Long, Shaded, 0);
+		};
+		struct Mount { double X, Up, Way; };
+		for (const Mount& G : { Mount{ 0.265, 0.032, 1.0 }, Mount{ 0.195, 0.045, 1.0 }, Mount{ -0.27, 0.032, -1.0 } })
+		{
+			Block(G.X, 0.03, 0.045, 0.045, G.Up - 0.026, 0.95);
+			Block(G.X, G.Up, 0.058, 0.055, 0.016, 1.05);
+			for (int Barrel = -1; Barrel <= 1; ++Barrel)
+			{
+				const Vec Root = Mid + Vec((G.X + G.Way * 0.028) * Long, Barrel * 0.012 * Long, (G.Up + 0.009) * Long);
+				const Vec Tip = Root + Vec(G.Way * 0.07 * Long, 0.0, 0.017 * Long), Thick(0.0, 0.0, 0.0034 * Long), Wide(0.0, 0.0034 * Long, 0.0);
+				Quad(Root - Thick, Tip - Thick, Tip + Thick, Root + Thick, 0.8);
+				Quad(Root - Wide, Tip - Wide, Tip + Wide, Root + Wide, 1.0);
+			}
+		}
+		Block(-0.005, 0.03, 0.27, 0.085, 0.02, 1.0); // the deck house
+		Block(0.105, 0.05, 0.05, 0.05, 0.034, 0.95); // the bridge
+		Block(0.095, 0.084, 0.028, 0.03, 0.03, 1.0); // the tower
+		Block(0.095, 0.112, 0.014, 0.05, 0.008, 0.85); // its range-finder
+		Block(-0.005, 0.05, 0.05, 0.036, 0.046, 0.9); // the funnel
+		Block(-0.005, 0.096, 0.052, 0.038, 0.006, 0.45); // its cap
+		Block(-0.105, 0.05, 0.05, 0.04, 0.026, 0.95); // the after control
+		Block(-0.1, 0.076, 0.016, 0.022, 0.018, 1.0);
+		Block(0.075, 0.1, 0.004, 0.004, 0.075, 0.7); // the masts
+		Block(-0.075, 0.07, 0.004, 0.004, 0.085, 0.7);
+		for (int K = 0; K < 5; ++K)
+		{
+			for (int Side = -1; Side <= 1; Side += 2)
+			{
+				const double Shaded[3] = { Col[0] * 1.05, Col[1] * 1.05, Col[2] * 1.05 };
+				Box(C, Cam, Mid + Vec((-0.1 + 0.045 * K) * Long, Side * 0.047 * Long, 0.034 * Long), Ahead, 0.02 * Long, 0.018 * Long, 0.012 * Long, Shaded, 0);
+			}
+		}
+	}
+
 	/** A box lit by the sun and by the kit's lamps, patch by patch (Patch m a side), so that a fire's glow shows on the
 	 * plates nearest it: Lo and Hi are two opposite corners, the box square to the world. Its floor is not drawn. */
 	void LitBox(Canvas& C, const Camera& Cam, const Vec& Lo, const Vec& Hi, const double Base[3], const Battle::Lamp* Lamps, int NLamps, const Vec& Sun, double SunShare, double Patch = 0.2)
@@ -2097,6 +2176,24 @@ namespace
 		const double Spread = EnvNum("FX_SPREAD", 90.0), Short = EnvNum("FX_SHORT", 120.0);
 		const char* DyeIs = std::getenv("FX_DYE");
 		const char* OldIs = std::getenv("FX_OLD");
+		// (FX_SPLASH_AT=x,y;x,y;...: each shell lands at that level place instead, in turn, as many shells as places (a
+		// straddle laid out by hand round the ship, at the scene's own close eye). Unset: the row above, as before)
+		std::vector<Vec> Places;
+		if (const char* PlacesIs = std::getenv("FX_SPLASH_AT"))
+		{
+			std::string Rest = PlacesIs;
+			while (!Rest.empty())
+			{
+				const size_t Cut = Rest.find(';');
+				double X = 0.0, Y = 0.0;
+				if (std::sscanf(Rest.substr(0, Cut).c_str(), "%lf,%lf", &X, &Y) == 2 && Places.size() < 64)
+				{
+					Places.push_back(Vec(X, Y, 0.0));
+				}
+				Rest = Cut == std::string::npos ? std::string() : Rest.substr(Cut + 1);
+			}
+		}
+		const int Falls = Places.empty() ? Splashes : static_cast<int>(Places.size());
 		int Fallen = 0;
 		bool bStopped = false;
 		auto Play = [&](double Now)
@@ -2130,13 +2227,24 @@ namespace
 				}
 				return;
 			}
-			while (Fallen < Splashes && Now >= FallAt + Fallen * FallEvery)
+			while (Fallen < Falls && Now >= FallAt + Fallen * FallEvery)
 			{
 				const double T = FallAt + Fallen * FallEvery;
-				const Vec At(-0.5 * Spread * (Splashes - 1) + Spread * Fallen, Dist - Short * (Fallen % 2 == 0 ? 1.0 : -0.6), 0.0);
+				const Vec At = Places.empty() ? Vec(-0.5 * Spread * (Splashes - 1) + Spread * Fallen, Dist - Short * (Fallen % 2 == 0 ? 1.0 : -0.6), 0.0) : Places[static_cast<size_t>(Fallen)];
 				if (OldIs)
 				{
-					Fx.Shell(T, At, OldIs, "water", false);
+					// (FX_INBOARD=x,y: the level way from the column to the ship it stands against, as the sea scene passes a
+					// torpedo's; a row with spout.inboard throws its crown that way. Unset: the call as before)
+					double InX = 0.0, InY = 0.0;
+					const char* InIs = std::getenv("FX_INBOARD");
+					if (InIs && std::sscanf(InIs, "%lf,%lf", &InX, &InY) == 2)
+					{
+						Fx.Shell(T, At, OldIs, "water", false, Vec(InX, InY, 0.0));
+					}
+					else
+					{
+						Fx.Shell(T, At, OldIs, "water", false);
+					}
 				}
 				else
 				{
@@ -2146,12 +2254,13 @@ namespace
 			}
 		};
 		// (the eye: FX_DIST m off, abeam, FX_EYE_H m (24) up, looking FX_LOOK_H m (screens 20, splash 25) up at the
-		// middle of what the screens have laid by then, or at the target ship; FX_LOOK_X overrides)
+		// middle of what the screens have laid by then, or at the target ship; FX_LOOK_X overrides. FX_EYE_X, FX_EYE_Y:
+		// the eye's own level place instead (from her bow quarter, say), and FX_LOOK_Y the place looked at's; unset, as before)
 		auto Aim = [&](double Now)
 		{
 			const double LookX = std::getenv("FX_LOOK_X") ? EnvNum("FX_LOOK_X", 0.0) : (bScreen ? 0.5 * Speed * std::min(Now, StopAt) - 0.5 * Long : 0.0);
-			Cam.Eye = Vec(LookX, 0.0, EnvNum("FX_EYE_H", 24.0));
-			Cam.Forward = (Vec(LookX, Dist, EnvNum("FX_LOOK_H", bScreen ? 20.0 : 25.0)) - Cam.Eye).Unit();
+			Cam.Eye = Vec(EnvNum("FX_EYE_X", LookX), EnvNum("FX_EYE_Y", 0.0), EnvNum("FX_EYE_H", 24.0));
+			Cam.Forward = (Vec(LookX, EnvNum("FX_LOOK_Y", Dist), EnvNum("FX_LOOK_H", bScreen ? 20.0 : 25.0)) - Cam.Eye).Unit();
 			Cam.Right = Cam.Forward.Cross(Vec(0, 0, 1)).Unit();
 			Cam.Up = Cam.Right.Cross(Cam.Forward).Unit();
 			View.Eye = Cam.Eye;
@@ -2199,6 +2308,10 @@ namespace
 						Box(C, Cam, EscortAt(I, Now), Vec(1.0, 0.0, 0.0), Long, 0.1 * Long, 6.0, Grey, I);
 						Box(C, Cam, EscortAt(I, Now) + Vec(0.1 * Long, 0.0, 6.0), Vec(1.0, 0.0, 0.0), 0.3 * Long, 0.07 * Long, 7.0, Grey, I);
 					}
+				}
+				else if (const char* LookIs = std::getenv("FX_SHIP_LOOK"); LookIs && std::string(LookIs) == "battleship")
+				{
+					Warship(C, Cam, Vec(0.0, Dist, 0.0), Long, Grey);
 				}
 				else
 				{

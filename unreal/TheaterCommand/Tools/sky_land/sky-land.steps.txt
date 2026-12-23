@@ -1,0 +1,70 @@
+# Weather stations and the occupied land (release 2; Brian, 22 December 2026 02:54Z: "go"). Run with the release 2 ship
+# list (it turns the three switches on) beside -TheaterShots=<folder> -TheaterSteps=<this file>, both as ABSOLUTE paths,
+# in Brian's window (1441 by 878). Each step's picture is step-NNN.png, NNN the step's number.
+# The save beside this file was made by the cloud (tools/general/scenes.ts --make) on Tuesday's joined tree with these
+# three on top: the Soviet Union (seed 1) as December 1939 opens, a war in which the player had only ended his months,
+# with eastern Poland in his hands. The cloud pressed the same buttons and read the words named below; the pictures
+# themselves are only known from the Mac. What the save holds (six Polish provinces, that month's skies) is in the save;
+# the months after it may turn out otherwise on another tree.
+# Most useful first, if the evening is short: 002, 004, 010, 008, 013, 017, 023, 024.
+
+# ---- The sky on the map ----
+# 001: the Soviet Union, December 1939. The date plate at the top names any zone whose sky is closed
+load	sky-land-sov-dec1939.save.json
+# 002: Moscow from high up: drifting cloud shadows over Russia (cloud), and to the south-west an even dim lid over the
+# Balkans (closed). Look: can he still read every flag, border and army under it? Is the lid's edge soft?
+look-at	Moscow far
+# 003: Bucharest from the middle height: the one closed sky near him this month (the Danube and the Balkans)
+look-at	Bucharest middle
+
+# ---- THE WEATHER ----
+# 004: the room: THE SKY THIS MONTH (Northern Russia and Southern Russia, both CLOUD, "Forecast: A GUESS"), YOUR WEATHER
+# STATIONS (none), WHERE ONE WOULD HELP YOU MOST (three places for a ship). Look: nothing cut off, the map's zone plates up
+open-page	weather
+# 005: pressed (the first in the list): "A weather ship sails for the Norwegian Sea. It reports from next month."
+press	SEND A WEATHER SHIP
+# 006: back to the map
+close
+
+# ---- THE OCCUPIED LAND ----
+# 007: Wilno from the middle height
+look-at	Wilno middle
+# 008: a click on Wilno's ground: its card, with "Take more from this province" among its jobs
+click-mark	Wilno
+# 009: the room: "6 occupied provinces give you 35 a month", POLAND, all of it and then each province, QUIET
+open-page	occupied
+# 010: pressed: "More is taken from 6 provinces of Poland. The anger there will grow." The rows turn to EASE OFF
+press	TAKE MORE FROM ALL
+# 011: back to the map
+close
+# 012: January 1940. The ship reports, and the date plate names the closed sky over Southern Russia
+end-month
+# 013: the room again: Southern Russia a CLOSED SKY; Northern Russia "Forecast: FAIR, from one station. One more makes it
+# good.", and what the ship tells him: "February: a closed sky, by your station's reports." The ship has PACK IT UP
+open-page	weather
+# 014: back to the map
+close
+# 015-016: March 1940
+end-month
+end-month
+# 017: the occupied land: the bars of anger a fifth full, each province SULLEN, "Squeezed for 4 months: gives 9 money ...
+# Eased: 6 money ..."
+open-page	occupied
+# 018: back to the map
+close
+
+# ---- A raid under this sky ----
+# 019: PLAN A RAID, with the zones' plates over the map
+open-page	raids
+# 020: back to the map
+close
+
+# ---- The three switches ----
+# 021: the menu
+press	MENU
+# 022: its OPTIONS page
+press	OPTIONS
+# 023: the row ON, and under it Weather stations, ON
+scroll-to	Weather over the war
+# 024: the row ON
+scroll-to	Squeeze the occupied land

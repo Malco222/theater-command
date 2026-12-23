@@ -358,6 +358,20 @@ void AAirBattle::DrawMarks(const FVector& EyeAt)
 				Loose.Add(K);
 			}
 		}
+		// (where each struck, before it is laid: one on a pane she is seen through is laid on that after)
+		TArray<TPair<FVector, FVector>> Struck;
+		for (const int32 K : Loose)
+		{
+			Struck.Emplace(Made.Marks[K].At, Made.Marks[K].Out);
+		}
+		const TArray<int32> Fresh = Loose;
+		// (the row "flyB17New": her strikes on the skin that is seen, her own meshes', not her file's plainer shape)
+		if (Loose.Num() > 0 && !bWalked && Made.bHull && (Made.bNear || !bSkinMarks) && HullStrikes(Made, Loose))
+		{
+			bWalked = true;
+			Made.StrikeSkinShape = DrawnShape;
+			Loose.Reset();
+		}
 		if (Loose.Num() > 0 && !bWalked)
 		{
 			bWalked = true;
@@ -374,11 +388,23 @@ void AAirBattle::DrawMarks(const FVector& EyeAt)
 				BestOut.Init(FVector::UpVector, Loose.Num());
 				BestSkin.Init(FColor(80, 82, 60), Loose.Num());
 				// (the nearest corner first, which bounds the nearest point; then only the triangles that may hold a nearer)
+				// (of the corners this skin still has: her panes', doors', guns' and airscrews' are drawn by themselves)
+				TArray<bool> Kept;
+				Kept.Init(false, Points.Num());
+				for (const uint32 Corner : Corners)
+				{
+					Kept[static_cast<int32>(Corner)] = true;
+				}
 				for (int32 L = 0; L < Loose.Num(); ++L)
 				{
 					const FVector& From = Made.Marks[Loose[L]].At;
-					for (const FProcMeshVertex& Point : Points)
+					for (int32 K = 0; K < Points.Num(); ++K)
 					{
+						const FProcMeshVertex& Point = Points[K];
+						if (!Kept[K])
+						{
+							continue;
+						}
 						const double D = FVector::DistSquared(From, Point.Position);
 						if (D < Best[L])
 						{
@@ -430,6 +456,7 @@ void AAirBattle::DrawMarks(const FVector& EyeAt)
 				Made.StrikeSkinShape = DrawnShape;
 			}
 		}
+		LayFresh(Made, Mesh, Fresh, Struck, bSkinMarks);
 		if (bSkinMarks)
 		{
 			// Her strikes as a mesh of their own on her own ink: made again when more lie on her skin (at most a few
@@ -445,33 +472,20 @@ void AAirBattle::DrawMarks(const FVector& EyeAt)
 				AirLooks::Coloured Laid;
 				for (const FMark& Mark : Made.Marks)
 				{
-					if (!Mark.bOnSkin)
+					if (!Mark.bOnSkin || !Mark.Laid.IsValid())
 					{
 						continue;
 					}
-					const FMarkLook& Look = MarkLooks[FMath::Clamp(Mark.Kind, 0, 2)];
-					AirLooks::Strike One;
-					One.At[0] = Mark.At.X;
-					One.At[1] = Mark.At.Y;
-					One.At[2] = Mark.At.Z;
-					One.Out[0] = Mark.Out.X;
-					One.Out[1] = Mark.Out.Y;
-					One.Out[2] = Mark.Out.Z;
-					// (the air runs past her toward her tail: her mesh's nose is toward -X)
-					One.Aft[0] = 1.0;
-					One.Aft[1] = 0.0;
-					One.Aft[2] = 0.0;
-					One.Soot = Mark.Soot;
-					One.Hole = Mark.Hole;
-					One.Dark = Look.Dark;
-					One.Ragged = Look.Ragged;
-					One.Star = Look.Star;
-					One.Kind = Mark.Kind;
-					One.Turn = Mark.Turn;
-					One.Skin[0] = Mark.Skin.R;
-					One.Skin[1] = Mark.Skin.G;
-					One.Skin[2] = Mark.Skin.B;
-					AirLooks::LayStrike(One, U, Laid);
+					// (each as LayFresh laid it, one after another)
+					const int Before = Laid.Count();
+					const AirLooks::Coloured& One = *Mark.Laid;
+					Laid.Points.insert(Laid.Points.end(), One.Points.begin(), One.Points.end());
+					Laid.Normals.insert(Laid.Normals.end(), One.Normals.begin(), One.Normals.end());
+					Laid.Rgb.insert(Laid.Rgb.end(), One.Rgb.begin(), One.Rgb.end());
+					for (const int Corner : One.Triangles)
+					{
+						Laid.Triangles.push_back(Before + Corner);
+					}
 				}
 				TArray<FVector> Points, Normals;
 				TArray<FColor> Colours;
@@ -520,7 +534,7 @@ void AAirBattle::DrawMarks(const FVector& EyeAt)
 		}
 		for (FMark& Mark : Made.Marks)
 		{
-			if (!Mark.bOnSkin || Mark.Decal.IsValid() || LaysLeft <= 0 || MarkDecals >= MostMarkDecals)
+			if (!Mark.bOnSkin || Mark.bPane || Mark.Decal.IsValid() || LaysLeft <= 0 || MarkDecals >= MostMarkDecals)
 			{
 				continue;
 			}
@@ -547,6 +561,189 @@ void AAirBattle::DrawMarks(const FVector& EyeAt)
 					*Made.Model, It.Key, It.Away, MarkStrikes);
 			}
 		}
+	}
+}
+
+void AAirBattle::LayFresh(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const TArray<int32>& Fresh, const TArray<TPair<FVector, FVector>>& Struck, bool bSkinMarks)
+{
+	using FMark = FPlaneMade::FMark;
+	using AirLooks::Vec3;
+	const double U = UnitsPerMetre;
+	TArray<int32> Laid;
+	for (int32 L = 0; L < Fresh.Num(); ++L)
+	{
+		Made.Marks[Fresh[L]].bPane = false;
+		Made.Marks[Fresh[L]].Laid.Reset();
+		if (Made.Marks[Fresh[L]].bOnSkin)
+		{
+			Laid.Add(L);
+		}
+	}
+	if (Laid.Num() == 0)
+	{
+		return;
+	}
+	auto Plain = [](const FVector& V) { return Vec3{ V.X, V.Y, V.Z }; };
+	auto PlainAll = [&Plain](const TArray<FVector>& From)
+	{
+		std::vector<Vec3> Into;
+		Into.reserve(static_cast<size_t>(From.Num()));
+		for (const FVector& V : From)
+		{
+			Into.push_back(Plain(V));
+		}
+		return Into;
+	};
+	// Those on her glass: nearer a pane than her skin, or with their soot over one.
+	const std::vector<Vec3> Panes = PlainAll(PanesOf(Made, Mesh));
+	for (const int32 L : Laid)
+	{
+		FMark& Mark = Made.Marks[Fresh[L]];
+		const AirLooks::Pane On = AirLooks::PaneStruck(Plain(Struck[L].Key), Plain(Mark.At), Plain(Struck[L].Value), Mark.Soot * AirLooks::StrikeReach * U, Panes);
+		if (On.bOn)
+		{
+			Mark.At = FVector(On.At.X, On.At.Y, On.At.Z);
+			Mark.Out = FVector(On.Out.X, On.Out.Y, On.Out.Z);
+			Mark.bPane = true;
+		}
+	}
+	// Those on what is inside her cockpit or a turret (her pilot, his sight, the far wall): brought out to the pane or the skin
+	// the round came in by. Few are near a pane and not on it, and fewer of those inside.
+	TSet<int32> FromInside;
+	const FProcMeshSection* Section = Made.bHull ? nullptr : Mesh->GetProcMeshSection(Made.bTwoShapes && Made.bNear ? 1 : 0);
+	for (const int32 L : Laid)
+	{
+		FMark& Mark = Made.Marks[Fresh[L]];
+		const double Far = AirLooks::InsideFar * U;
+		if (Mark.bPane || Panes.empty() || AirLooks::NearestPane(Plain(Mark.At), Plain(Mark.Out), Panes).Away > Far)
+		{
+			continue;
+		}
+		TArray<FVector> Walls;
+		TArray<FColor> Paint;
+		if (Made.bHull)
+		{
+			HullAround(Made, Mark.At, AirLooks::InsideFar, Walls);
+		}
+		else if (Section)
+		{
+			const TArray<FProcMeshVertex>& Points = Section->ProcVertexBuffer;
+			const TArray<uint32>& Corners = Section->ProcIndexBuffer;
+			for (int32 T = 0; T + 2 < Corners.Num(); T += 3)
+			{
+				const FProcMeshVertex& A = Points[static_cast<int32>(Corners[T])];
+				const FVector& B = Points[static_cast<int32>(Corners[T + 1])].Position;
+				const FVector& C = Points[static_cast<int32>(Corners[T + 2])].Position;
+				const double Across = FMath::Sqrt(FMath::Max(FVector::DistSquared(A.Position, B), FVector::DistSquared(A.Position, C)));
+				if (FVector::DistSquared(Mark.At, A.Position) < FMath::Square(Across + Far))
+				{
+					Walls.Append({ A.Position, B, C });
+					Paint.Add(A.Color);
+				}
+			}
+		}
+		const AirLooks::Brought Out = AirLooks::BringOut(Plain(Mark.At), Plain(Mark.Out), Plain(Struck[L].Value), Mark.Soot * AirLooks::StrikeReach * U, U, Panes, PlainAll(Walls));
+		if (!Out.bInside)
+		{
+			continue;
+		}
+		FromInside.Add(L);
+		const AirLooks::Pane& To = Out.On.bOn ? Out.On : Out.Outside;
+		Mark.At = FVector(To.At.X, To.At.Y, To.At.Z);
+		Mark.Out = FVector(To.Out.X, To.Out.Y, To.Out.Z);
+		Mark.bPane = Out.On.bOn;
+		if (const int32 Which = static_cast<int32>(Out.Which / 3); !Mark.bPane && Paint.IsValidIndex(Which))
+		{
+			Mark.Skin = Paint[Which];
+		}
+	}
+	if (!bSkinMarks)
+	{
+		return; // (decals: none on a pane, the rest thrown into her skin by themselves)
+	}
+	// The skin about each of the rest, her triangles walked once for all of them: its marks are bent along it, and end at its edge.
+	constexpr double SootReach = 3.6; // (its soot at its farthest, half widths: LayStrike's, behind the hole; and as far as SeatOn moves it)
+	TArray<TArray<FVector>> Around;
+	Around.SetNum(Fresh.Num());
+	if (Made.bHull)
+	{
+		for (const int32 L : Laid)
+		{
+			const FMark& Mark = Made.Marks[Fresh[L]];
+			if (!Mark.bPane)
+			{
+				HullAround(Made, Mark.At, Mark.Soot * SootReach, Around[L]);
+			}
+		}
+	}
+	else if (Section)
+	{
+		const TArray<FProcMeshVertex>& Points = Section->ProcVertexBuffer;
+		const TArray<uint32>& Corners = Section->ProcIndexBuffer;
+		for (int32 T = 0; T + 2 < Corners.Num(); T += 3)
+		{
+			const FProcMeshVertex& First = Points[static_cast<int32>(Corners[T])];
+			const FVector& A = First.Position;
+			const FVector& B = Points[static_cast<int32>(Corners[T + 1])].Position;
+			const FVector& C = Points[static_cast<int32>(Corners[T + 2])].Position;
+			const double Across = FMath::Sqrt(FMath::Max(FVector::DistSquared(A, B), FVector::DistSquared(A, C)));
+			for (const int32 L : Laid)
+			{
+				const FMark& Mark = Made.Marks[Fresh[L]];
+				if (!Mark.bPane && FVector::DistSquared(Mark.At, A) < FMath::Square(Across + Mark.Soot * SootReach * U))
+				{
+					// (its corners in the order that its cross looks out of her, as her points do)
+					const bool bTurned = FVector::DotProduct(FVector::CrossProduct(B - A, C - A), First.Normal) < 0.0;
+					Around[L].Append({ A, bTurned ? C : B, bTurned ? B : C });
+				}
+			}
+		}
+	}
+	for (const int32 L : Laid)
+	{
+		FMark& Mark = Made.Marks[Fresh[L]];
+		const FMarkLook& Look = MarkLooks[FMath::Clamp(Mark.Kind, 0, 2)];
+		AirLooks::Strike One;
+		One.At[0] = Mark.At.X;
+		One.At[1] = Mark.At.Y;
+		One.At[2] = Mark.At.Z;
+		One.Out[0] = Mark.Out.X;
+		One.Out[1] = Mark.Out.Y;
+		One.Out[2] = Mark.Out.Z;
+		// (the air runs past her toward her tail: her mesh's nose is toward -X)
+		One.Aft[0] = 1.0;
+		One.Aft[1] = 0.0;
+		One.Aft[2] = 0.0;
+		One.Soot = Mark.Soot;
+		One.Hole = Mark.Hole;
+		One.Dark = Look.Dark;
+		One.Ragged = Look.Ragged;
+		One.Star = Look.Star;
+		One.Kind = Mark.Kind;
+		One.Turn = Mark.Turn;
+		One.Skin[0] = Mark.Skin.R;
+		One.Skin[1] = Mark.Skin.G;
+		One.Skin[2] = Mark.Skin.B;
+		Mark.Laid = MakeShared<AirLooks::Coloured>();
+		if (Mark.bPane)
+		{
+			AirLooks::LayCrack(One, U, Panes, *Mark.Laid);
+			continue;
+		}
+		const std::vector<Vec3> Skin = PlainAll(Around[L]);
+		// (one on an edge of hers, a wing's trailing edge or a frame's: moved in beside it, so that its ring lies on her)
+		if (const AirLooks::Pane Seat = AirLooks::SeatOn(Plain(Mark.At), Plain(Mark.Out), Plain(FromInside.Contains(L) ? Mark.At : Struck[L].Key), Mark.Soot * Mark.Hole * 1.7 * U, U, Skin); Seat.bOn)
+		{
+			Mark.At = FVector(Seat.At.X, Seat.At.Y, Seat.At.Z);
+			Mark.Out = FVector(Seat.Out.X, Seat.Out.Y, Seat.Out.Z);
+			One.At[0] = Seat.At.X;
+			One.At[1] = Seat.At.Y;
+			One.At[2] = Seat.At.Z;
+			One.Out[0] = Seat.Out.X;
+			One.Out[1] = Seat.Out.Y;
+			One.Out[2] = Seat.Out.Z;
+		}
+		AirLooks::LayStrike(One, U, *Mark.Laid, &Skin);
 	}
 }
 

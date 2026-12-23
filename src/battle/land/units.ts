@@ -62,9 +62,14 @@ export interface LandUnit extends UnitBase {
   fresh?: number;
   /**
    * Hidden in the woods from the other side (release 2, LAND.hide): stood in woods when the clock started and not yet
-   * found. Its enemies never strike it nor are sent at it; it holds its fire till they are close. Once found, never again.
+   * found. Its enemies never strike it nor are sent at it; it holds its fire till they are close. Once found, never again,
+   * but with line of sight on (LandBattle.sight) a block that goes to ground in cover hides again (calm).
    */
   hid?: boolean;
+  /** (line of sight on, with hiding) Seconds it has lain quiet in cover, unstruck and not firing, no enemy near (LAND.los.calm). */
+  calm?: number;
+  /** (line of sight on, with hiding) Gone to ground again: where the other side last saw it, until it is found or not there (LAND.los.press). */
+  lostAt?: [number, number];
   /** When it sprang its ambush (opened fire while hidden): its first fire strikes harder (LAND.hide.surprise). */
   sprung?: number;
   /**
@@ -74,6 +79,8 @@ export interface LandUnit extends UnitBase {
   ovr?: { on: number; to: [number, number]; back: [number, number]; leg: 'in' | 'back' };
   /** Found by its fire but not yet located, till this battle time: fire back at it strikes softer (LAND.hide.locate). */
   unloc?: number;
+  /** Found so while firing from far back, with sound ranging on (release 2, rangedAt): 'unloc' moves on while it is silent under cover. */
+  ranged?: boolean;
   /** Closed up till this battle time (release 2, LAND.closed): a tank block whose commanders are down inside. */
   closedTo?: number;
   /**
@@ -241,7 +248,7 @@ export interface LandUnit extends UnitBase {
 
 const ORD =(n: number): string => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
 const KIND_WORD: Record<Kind, string> = { inf: 'Infantry', mtn: 'Mountain', cav: 'Cavalry', eng: 'Engineers', mot: 'Motorized', arm: 'Armoured', art: 'Artillery', fort: 'Fortress' };
-const TEAM_WORD: Record<Team, string> = { mg: 'Machine-Gun Battalion', mor: 'Mortar Battalion', snp: 'Sniper Detachment' };
+const TEAM_WORD: Record<Team, string> = { mg: 'Machine-Gun Battalion', mor: 'Mortar Battalion', snp: 'Sniper Detachment', atg: 'Anti-Tank Battalion' };
 /** The team a ticket force makes, where its kind is one (release 2). */
 export const teamOf = (f: { kind: string }): Team | undefined => (TEAMS as readonly string[]).includes(f.kind) ? (f.kind as Team) : undefined;
 

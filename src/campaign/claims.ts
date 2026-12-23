@@ -14,10 +14,13 @@ import { DIPLOMACY, holds, majorsOf, signPeace } from './diplomacy';
 import { allied, atWar, bloc, collapseScore, declareWar, headline, joinedSide, keptStoresHolder, theName, warning } from './game';
 import { HISTORY, dialDraw, dialRules, stopDef, stopOf, FREE, type Ambition, type Mark } from './history';
 import { deterred } from './league';
-import { fronts, launch, ops } from './staff';
+import { characterOf, fronts, launch, ops } from './staff';
+import { SIGHT } from './intel';
+import { reckonSeen, staffEye, unseenAt } from './staffknows';
 import type { Game, Region } from './types';
 import { feedClaims, lapseFeedClaims } from './bargains';
 import { keepsWatch, watchOdds } from './watch';
+import { truceBars } from './parley';
 
 const listOf = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const cap = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -177,7 +180,13 @@ export function moment(g: Game, a: Ambition): string | null {
   // (The front the claimed ground lies on, weighed against what stands on the line and a province behind it.)
   const f = fronts(g, a.nat, { extra: new Set([a.on]) }).find((x) => x.enemies.includes(a.on) && held.some((r) => x.depth[r.id] > 0));
   // (Release 2, the border watch: a manned frontier is never held by a handful of troops, and a claim on it needs more odds. watch.ts.)
-  const thin = !keepsWatch(g, a.on) && held.every((r) => r.units.reduce((s, u) => s + (u.nat === a.on && !u.dead ? u.divs : 0), 0) <= C.thin);
+  // (The enemy under your fog, release 2, staffknows.ts: with its switch on the claimant counts what its side can see
+  // on that ground and what it reckons to stand there unseen, as the player would. The true count with it off.)
+  const eye = staffEye(g, a.nat, characterOf(g, a.nat));
+  const standing = (r: Region): number => (eye
+    ? reckonSeen(g, eye, r, (u) => u.nat === a.on).reduce((s, x) => s + x.divs, 0) + (eye.sight[r.id] === SIGHT.none ? unseenAt(g, eye, a.on, r.id) : 0)
+    : r.units.reduce((s, u) => s + (u.nat === a.on && !u.dead ? u.divs : 0), 0));
+  const thin = !keepsWatch(g, a.on) && held.every((r) => standing(r) <= C.thin);
   const good = f ? f.near >= C.odds * watchOdds(g, a.on) : thin;
   // Where anything goes each claimant bides its own time, some for years: the month is dealt from the war's seed.
   const waited = g.turn >= 3 + Math.floor(dialDraw(g, 'wait', a.id) * (S.wait ?? 0));
@@ -220,6 +229,8 @@ export function claimedNow(g: Game): Set<string> {
 /** The claimant takes the field: war on the holder, a side if the holder has enemies, and an offensive pressed for a season. */
 function march(g: Game, a: Ambition, why: string): void {
   const n = g.nations[a.nat], H = g.nations[a.on];
+  // (Peace by asking, parley.ts: no staff marches for a claim on a country it stands in a truce with.)
+  if (a.nat !== g.human && truceBars(g, a.nat, a.on)) return;
   if (a.lift) { n.sealift = Math.max(n.sealift ?? 0, a.lift); g.flags[`st:claim:${a.nat}`] = Object.keys(g.nations).indexOf(a.on) + 1; }
   const hb = bloc(H);
   declareWar(g, a.nat, a.on);

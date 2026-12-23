@@ -310,6 +310,16 @@ struct FArmyTray
 	FString RailStrong, RailLine;
 	bool bLean = false; // the picked corps take no drafts
 	FText JoinButton; // "ASK 1 SLOVAK CORPS TO JOIN": allied corps beside the army that could march with it. Empty when there are none
+	// (Release 2, spychecks.ts 'Night patrols') On an enemy army looked at beside his front: SEND A PATROL, or PATROL OUT, dimmed with
+	// the reason as its tip where none can go. Empty elsewhere and with the switch off. PatrolRegion: the province it would go to.
+	FText PatrolButton, PatrolTip;
+	bool bPatrolCan = false;
+	int32 PatrolRegion = INDEX_NONE;
+	// (Release 2, radiosilence.ts 'Radio silence') On an army of his own near the enemy's ground: RADIO SILENCE, or BACK ON THE AIR for
+	// one that is quiet, dimmed with the reason as its tip where it cannot. Empty elsewhere and with the switch off.
+	FText QuietButton, QuietTip;
+	bool bQuietCan = false;
+	FString QuietAction;
 	FText FoldButton, FoldTip; // (Version 64) two corps of the army are worn thin and could be folded into one. Empty when there are none
 	// (Brian, 18 November 2026: "troops should be able to garrison a city", and of an army beaten into its town, "im not
 	// able to attack them again".) The town's orders for the army in hand, as plain buttons on its own tray: until
@@ -356,6 +366,7 @@ struct FOpeningNation
 	FString Tag;
 	FText Name;
 	FText Blurb;
+	FText DoorLine; // (the front door) a far seat's own line, as the rules tell it: shown after its blurb once it is picked; empty for most
 	FText Standing; // "At peace", or who it is at war with
 	FText Strength; // "30 corps, 36 provinces"
 	bool bMajor = false;
@@ -460,9 +471,26 @@ struct FOpening
 	int32 Tab = 0; // 0: the grand campaign, 1: the historical scenarios, 2: the options, 3: the saved wars (release 1.5.1), 4: a battle of your own (release 2)
 	TArray<FOpeningYear> Years;
 	int32 YearIndex = 0;
+	// (The front door, 25 November 2026.) With the whole world on the years are September 1939 alone: the rules' own
+	// sentence that says so, shown under the row of years. Empty where every year is offered.
+	FText YearsOnly;
 	TArray<FOpeningNation> Nations;
 	int32 NationIndex = INDEX_NONE; // the country chosen, if one is
-	FText GrandNote; // a word about who is missing from the list, if anyone is
+	// A word about who is missing from the list, if anyone is. (The front door: after the game's own note, what the
+	// rules say of it, a line each: where Japan and the Pacific are, on the map of Europe and the Americas; and the
+	// great powers that can be led, but not from the year picked.)
+	FText GrandNote;
+	// (The front door.) The rules play one map and the table has laid another: the sentence that says so, shown under
+	// the pages' row. While it stands no grand campaign is begun (a start-up fault: empty in a game whose files agree).
+	FText ChartFault;
+	// (The front door.) One line beside CONTINUE, on the screen a game opens with: that the OTHER map has a war kept,
+	// and how to go on with it (each map keeps its own wars); or, after CONTINUE was pressed and could not continue,
+	// why. Empty where there is nothing to say.
+	FText ContinueNote;
+	// (The front door's mends, 15 December 2026.) ContinueNote is why CONTINUE could not continue: it stays on the
+	// screen, whatever refreshes it, until CONTINUE is pressed again, a war is begun, or the map row under OPTIONS says
+	// what to do next instead.
+	bool bContinueRefused = false;
 	// How hard the war is to be: the levels, easiest first, and the one chosen.
 	TArray<FGrandLevel> Levels;
 	int32 LevelIndex = INDEX_NONE;
@@ -759,6 +787,10 @@ struct FFaceOff
 	bool bProbeOk = false, bBomb = false, bBombOk = false;
 	int32 ProbeCorps = INDEX_NONE;
 	FString BombOpen;
+	// (Release 2, stormwait.ts) Or wait for the month a storm grounds the enemy's aircraft.
+	bool bWaitStorm = false, bWaitStormOk = false;
+	FText WaitStormLabel, WaitStormText;
+	FString WaitStormAct;
 	TArray<FFaceLine> Face; // (Version 84) WHAT YOU FACE, before the order
 	FString Paid, PaidSign; // (Version 84) who paid and to what, on the result
 	FText Ticket;
@@ -2014,6 +2046,8 @@ public:
 	void ProbeLine();
 	/** (Version 64) The raid planner, on this line: the attack is ordered again when the bombers are back. */
 	void BombLine();
+	/** (Release 2, stormwait.ts) WAIT FOR A STORM on the attack card: the army hides and attacks in the month the sky closes, and the card is put by. STOP WAITING takes that back, and the card is read again. */
+	void WaitForStorm();
 	/** (Version 64) The card that folds two worn corps of the army in hand into one. */
 	void OpenFold();
 	/** A long Battle Ticket opens folded to the lines that matter most: this unfolds it, or folds it again. */
@@ -2050,6 +2084,12 @@ public:
 private:
 	// (Release 1.5.1) The saved wars read afresh for the menu; and one laid on the table.
 	void ReadSavedWars();
+	/**
+	 * (The front door.) Marks, in the list of saved wars, the ones saved on another map than the one on the table
+	 * (ACampaignGameMode::FitSavedWars), while their page is the one shown: a war that does not say its map has to be
+	 * read to learn it, once a run, and that is not done for a page nobody is looking at.
+	 */
+	void MapSavedWars();
 	void LoadWar(const FString& Id);
 	void WheelUp();
 	void WheelDown();
@@ -2175,6 +2215,13 @@ private:
 
 	void RefreshOpening(bool bShow);
 	void EnterCampaign();
+	/**
+	 * (The front door's mends, one season for the whole world.) Each frame on the whole-world map: how much of the
+	 * southern season the table's one light takes, by how far south of the equator the camera looks (none north of
+	 * it, all from 20 S), told to the room (ACampaignEnvironment::SetSouthShare). Nothing on any other map.
+	 */
+	void LookSouthLight();
+	float SouthLightShare = 0.0f; // (what the room was last told)
 	class ACampaignGameMode* GetMode() const;
 	const FReachRegion* FindReach(int32 RegionId) const;
 
@@ -2359,6 +2406,17 @@ private:
 	void AskGrandNations();
 	/** The list of countries laid on the opening screen; the country chosen stays chosen where it is still there. */
 	void TakeGrandNations(TArray<FGrandNation>&& Listed);
+	/**
+	 * (The front door.) Sets the map the rules have just said they play (TC.grand's "chart") against the map the table
+	 * laid, and writes Opening.ChartFault where they differ: no war is begun on the wrong ground.
+	 */
+	void CheckChart();
+	/**
+	 * (The front door; the UI director's mark of 25 November 2026.) The line under the countries about the whole-world
+	 * map as it should read now: the rules' own sentence, or, where the player has switched the whole world ON under
+	 * OPTIONS and not yet started the game again, that a new start is all it wants. Empty where there is no such line.
+	 */
+	FString BeyondLine() const;
 	bool bNationsAsked = false; // (tc.Speed.NationsAside) a list of countries is being worked out on the rules' thread
 	/**
 	 * (Release 2, tc.Speed.WarSpread; the UI director's bar: every press answers within a tenth of a second.) A war
@@ -2457,6 +2515,10 @@ private:
 	bool bSmoothGlide = false; // the calm tour's travel is on the eye
 	double SmoothGlideUntil = 0.0; // and stays until then, the eye on its way home
 	// ---- (end release 2)
+	// ---- (release 2, captured orders; Rules captured.ts) The stamp of the plans' arrows now on the table (0: none):
+	// they lie there through his own month and give way to the watch of the others' month.
+	uint32 OrdersDrawn = 0;
+	// ---- (end release 2, captured orders)
 	bool bMonthCardDue = false; // the month's card is to open once the replay, the newsreel and the great moments are over
 	// (Release 2, news at the map's edge; ruling 131: merge by hand) Where bMonthCardDue is for a month just resolved, its
 	// rows are laid as seals on the map's edge instead of the card opening by itself, unless the option "Month report:

@@ -8,6 +8,9 @@
 #include "Battle/SeaFrames.h" // (the release 2 ocean, step 0: the frames by thread)
 #include "Battle/SeaLookSwitches.h" // (the release 2 ocean, step 0: the sea's look in force)
 #include "Battle/SeaMarksPool.h" // (the release 2 ocean, step 1(a): DrawMarks' meshes kept)
+#include "Battle/SeaReel.h" // (the ship detail plan, R1.1: the BEFORE reel's measured shots)
+#include "Battle/FreeEye.h" // (the sea free eye: the camera thread's free camera core)
+#include "Battle/SeaFreeEyeGlue.h" // (the sea free eye: the sea's side of it, -TheaterSeaFreeEye=)
 #include "Battle/HeavyWeather.h" // S6 hook (heavy weather: bow spray and ship ice)
 #include "Battle/SeaNight.h" // (the release 2 ocean, step 11: night fighting's looks, -TheaterSeaNightFight=)
 #include "Battle/SeaDayCore.h" // (the release 2 ocean, step 11: the battle's light from its field, -TheaterSeaDay=field)
@@ -56,7 +59,8 @@ enum class ESeaShot : uint8 { Fleets, Line, Broadside, Rangefinder, Hit, Tracks,
  * quiet stretches between them, and quits. The live battle (TC.seaStart and battleCalls) comes with the shared wiring.
  *
  * Over it the screen (SSeaBattleScreen): for now the tug-of-war bar alone at the top, each side's flag at its end and
- * the knot sliding toward the side that is losing (SeaFeed::KnotOf on the view the picture has reached, eased here).
+ * the knot sliding toward the side that is losing (SeaFeed::KnotOf on the view the picture has reached, eased here);
+ * and, behind the naval rules' "Friendly torpedoes" switch, the torpedo words (Battle/SeaWordsCore: GetTorpedoWords).
  *
  * The world: X up the board (the board's north), Y across it (the board's east), Z up from the sea, 100 units a metre;
  * the actor stands at the origin, unturned, as the stage does. A heading clockwise from north is Unreal's yaw.
@@ -98,6 +102,19 @@ public:
 	void SkipMonthScene() { bMonthEnding = bMonthScene; }
 	/** U1 hook (under water): the month scene's U and Shift+U, handed over by its screen (which takes every key there). */
 	void UnderKey(bool bShift);
+	/** The sea free eye (Battle/SEA-FREE-EYE.md): on in this battle (-TheaterSeaFreeEye=1 in a full battle watched live),
+	 * and the screen's hands handed over: a key by its plain name, the screen's FKey turned, with Control, Command or
+	 * Option held (bChord) (true: Handled, by the glue's SeaFreeEye::ScreenKey: a release only for a key whose press the
+	 * screen took; U gives the free camera back first, then goes to UnderKey as today), the wheel's notches, a trackpad's
+	 * slide (picture widths and heights), pinch and twist (degrees), a click or a double click at a point of the picture
+	 * (its share of the width and the height, 0..1 from the top left), and every held key let go (the screen lost the
+	 * keys). */
+	bool HasFreeEye() const { return bFreeEye; }
+	bool FreeKey(SeaFreeEye::KeyName Key, bool bDown, bool bShift, bool bRepeat, bool bChord);
+	void FreeWheel(float Notches);
+	void FreeGesture(double SlideRight, double SlideAhead, double Pinch, double Twist);
+	void FreeClick(const FVector2D& Share, bool bDouble);
+	void FreeLetGoKeys();
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -105,6 +122,23 @@ public:
 	/** The tug-of-war bar for the screen (SSeaBattleScreen): the knot from the player's flag, 0 to 1, eased (0.5 level,
 	 * past the middle he is winning), and each side's flag; false while the recording gives no lost shares for it. */
 	bool GetBar(double& OutKnot, UTexture2D*& OutMine, UTexture2D*& OutTheirs) const;
+
+	/** One tag of the torpedo words (Battle/SeaWordsCore): where its foot stands, over the top of its piece's leading ship (a
+	 * share of the screen across and down, 0 to 1), and its words; how far in front of the eye that ship lies (world
+	 * units along the eye's look), its piece, and whether that piece is the camera's subject (the screen stands the
+	 * subject's tag first, then the nearest: SeaWords::Lay). */
+	struct FTorpedoTag
+	{
+		FVector2D At = FVector2D::ZeroVector;
+		FString Text;
+		double Deep = 0.0;
+		int32 Piece = INDEX_NONE;
+		bool bSubject = false;
+	};
+	/** The torpedo words for the screen (the naval rules behind their "Friendly torpedoes" switch): a tag over each of the
+	 * player's own pieces holding its salvo or turning clear of one, where it is on the screen in front of the eye, and the
+	 * line of the camera's subject piece (empty while that piece has none); false while there are neither. */
+	bool GetTorpedoWords(TArray<FTorpedoTag>& OutTags, FString& OutLine) const;
 
 private:
 	/** One of the camera's moments (the picture run's pictures; the shots it cuts between when watched). */
@@ -232,6 +266,11 @@ private:
 	/** The bar's knot as drawn (eased toward the view's: MoveKnot), and whether the recording gives one at all. */
 	double BarKnot = 0.5;
 	bool bBarGiven = false;
+	/** The torpedo words as placed this frame (PlaceTorpedoWords, once the eye is aimed), and the ship the eye is on (its
+	 * shot's subject while that shot's own eye is used, AimEye; -1 none). */
+	TArray<FTorpedoTag> TorpedoTags;
+	FString TorpedoLine;
+	int32 EyeSubject = -1;
 
 	FString PendingReplay;
 	FString RecordKey;
@@ -325,6 +364,24 @@ private:
 	 * shot to settle. */
 	bool bEyeCut = true;
 	int32 TicksSinceCut = 0;
+	/** The sea free eye (Battle/SEA-FREE-EYE.md), off unless -TheaterSeaFreeEye=1 in a full battle watched live: the core
+	 * (its Set the sea's, SeaFreeEye::SeaSettings), the glue's state (his hands, the pick, the lock, the division ids, the
+	 * drive, the lens's ease), the floor (the drawn sea, never under its still face), the frame's real seconds unclamped,
+	 * the real clock, the ceiling under this battle's sky, the player's side, whether it owns the camera this frame (set in
+	 * AimEye), the ship it follows, and the refreshes it drives while it owns the camera (the funnels and the far wrecks). */
+	FreeEye::Eye Free;
+	SeaFreeEye::State FreeState;
+	SeaFreeEye::SeaFloor FreeFloor;
+	bool bFreeEye = false, bFreeRide = false, bFreeNow = false;
+	double FreeDt = 0.0, FreeRealNow = 0.0, FreeCeiling = SeaFreeEye::EyeMost;
+	int32 FreeSide = 0, FreeHero = -1;
+	SeaFreeEye::Refresh FunnelsFree, WrecksFree;
+	/** The director's eye of the last frame (centimetres, the world's axes), whoever had the camera: a U that gives the free
+	 * camera back dives from it (UnderKey), never from where the free eye was flown (Q9). */
+	FVector FreeDirAt = FVector::ZeroVector;
+	/** The free eye's frame, from AimEye: the director's From, To and Lens in (centimetres, the world's axes, horizontal
+	 * degrees); the free eye's out when it owns the camera (bOutFree), with its own cut (bOutCut). */
+	void FreeAim(bool bHandDive, FVector& From, FVector& To, double& Lens, bool& bOutFree, bool& bOutCut);
 	/** Where each ship last stood (board metres) and her heading, for a shot on a ship the show no longer draws. */
 	TMap<int32, FVector4> LastSeen;
 
@@ -361,7 +418,57 @@ private:
 	 * it has nothing (Battle/SeaMarksPool.h: each one's shape as last made); by default, until the Mac's A/B, today's: both
 	 * meshes made afresh every frame. */
 	bool bMarksPool = false;
+	/** The sea's dramatic splashes (Battle/SeaSplashRows.h), as the scene took them at its opening, both off by default: the
+	 * naval columns by calibre (-TheaterSeaSplashes=1) and a torpedo's own column (-TheaterSeaTorpedoColumn=1). */
+	bool bSplashRows = false, bTorpedoColumn = false;
 	SeaMarksPool::Shape FoamShape, MarksShape;
+	/** (the ship detail plan, round 1) -TheaterSeaShipShade=1: occlusion, contact shadows and shadow quality 3 at sea, the
+	 * console's own values kept (KeptShipShade) and given back however the scene ends (EndPlay), and the sun's own contact
+	 * shadow (KeptShipContact, below 0 when none is kept) given back with the room. */
+	bool bShipShade = false;
+	/** (the dramatic moments, item 10) -TheaterSeaTrueSide=1: a torpedo's or shell's hit lists her toward the side it struck
+	 * (the show's Fx Normal, StruckSide: worked out in the frame the stage draws her in, Battle/ShipTrueSide.h); by default,
+	 * the side her look rolled, as today. */
+	bool bTrueSide = false;
+	/** (the dramatic moments, item 11) -TheaterSeaGunSmoke=1: a salvo's muzzle smoke the kit's naval rows in seed mode
+	 * (SeaParts::NavalRow), only where the kit has its sea lamps (SeaParts::HasSeaLamps; without them the switch is refused
+	 * and read as off); by default, the land rows, as today. */
+	bool bGunSmoke = false;
+	/** (the dramatic moments, item 10) -TheaterSeaLimpLooks=1: a ship leaving the line (the show's LeaveLine) plays one of
+	 * the looks for a ship out of the fight (AAirStage::Out: limping, burning, down by the bow, losing steam), her last
+	 * blow's (LastStrike); by default none, as today. */
+	bool bLimpLooks = false;
+	TMap<int32, FString> LastStrike;
+	/** (the ocean plan's step 16, 22 December) -TheaterSeaTurrets=1, only with the finer ships (-TheaterSeaFineShips=1), whose
+	 * models have turrets of their own: each warship's turrets trained on the ship she fires at, at their own pace and no
+	 * further round than they go (TrainTurrets, Battle/ShipTurrets), run back as they fire, and a salvo's flashes at their
+	 * muzzles, one turret after another (FlashTurrets), in place of the fixed places along her deck; by default, as today. */
+	bool bTurrets = false;
+	void TrainTurrets(const SeaShow::ShipOut& Ship);
+	void FlashTurrets();
+	/** The side of her that a hit's Fx (its Normal) names, as the stage draws her (AAirStage::SideOf): 0 where none. */
+	double StruckSide(const SeaShow::Fx& E) const;
+	TArray<TPair<FString, FString>> KeptShipShade;
+	float KeptShipContact = -1.0f;
+	bool bKeptShipContactInWorld = false;
+	/** (the ship detail plan, R1.1: the BEFORE reel, Battle/SeaReel.h; review pictures only, with -TheaterSeaBattleShots=,
+	 * never in the month's scene) -TheaterSeaReel=: only the shots named (ReelShots) taken, each held after its picture until
+	 * ReelHoldUntil (battle seconds) and measured over its frames (ReelHeld, said as the reel moves on), each ship's laying
+	 * timed (ReelLaidMs, summed at the end). -TheaterSeaRideStrip=: one shot following ReelRide's ship, a picture and a line
+	 * every frame (RideFrame, the next one's number). Both off: none of this is touched. */
+	bool bReel = false;
+	bool bRideStrip = false;
+	std::vector<std::string> ReelShots;
+	SeaReel::Ride ReelRide;
+	SeaReel::Held ReelHeld;
+	std::vector<float> ReelLaidMs;
+	double ReelHoldUntil = -1.0;
+	int32 RideFrame = 0;
+	void ReelPlan();
+	void ReelCount(double Took);
+	void ReelLaid(int32 Key, const FString& Class, const FString& Nation, double Ms);
+	void ReelSayShot(const FShot& Shot);
+	void RideStripFrame();
 	TArray<FOilLater> OilLater;
 	TArray<FFlakLater> FlakLater;
 	TArray<FLater> Later;
@@ -503,6 +610,8 @@ private:
 	/** The bar's knot toward the view's at the moment shown (SeaFeed::KnotOf), on the screen's clock: about a second and
 	 * a half to arrive, every move alike, the break's too (the UI director); at once across a picture run's skip. */
 	void MoveKnot(double RealDt, bool bAtOnce);
+	/** The torpedo words (Battle/SeaWordsCore) for the moment shown, each tag put on the screen through the eye just aimed. */
+	void PlaceTorpedoWords();
 
 	UAudioComponent* Sound(const FName& Name, const FVector& Where, const FName& Family, float Volume = 1.0f, bool bFlashFirst = true);
 	/** A ship's light gun firing this step (its stream's key, ShipGuns::KindSlot of its kind, its slot: 0 hmg, 1 aa25, 2 aa40), heard

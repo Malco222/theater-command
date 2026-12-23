@@ -189,6 +189,7 @@ namespace LandSound
 			Row.FarFrom = F["farTakesFrom"].Num(1e9);
 			Families[D.Keys[K]] = Row;
 		}
+		FamiliesDry = Families;
 		const Json& Ftb = M["flashToBang"];
 		FtbFrom = Ftb["from"].Num(FtbFrom);
 		FtbSpeed = Ftb["metresPerSecond"].Num(FtbSpeed);
@@ -444,6 +445,56 @@ namespace LandSound
 				if (Ld.Values[K][Band].IsArray()) Lists["landing." + Ld.Keys[K] + "." + Band] = Takes(Ld.Values[K][Band]);
 			}
 		}
+		// Release 2's battle acoustics (land.acoustics): read whatever the switches say, used only where one is on.
+		const Json& Ac = Land["acoustics"];
+		const Json& Tr = Ac["travel"];
+		if (Tr["families"].IsArray()) TravelFamilies = Takes(Tr["families"]);
+		TravelFrom = Tr["from"].Num(TravelFrom);
+		TravelMost = Tr["maxSeconds"].Num(TravelMost);
+		BulletSpeed = std::max(100.0, Tr["bulletMetresPerSecond"].Num(BulletSpeed));
+		const Json& Tl = Ac["tails"];
+		TailFadeIn = Tl["fadeIn"].Num(TailFadeIn);
+		TailFloorDb = Tl["floorDb"].Num(TailFloorDb);
+		TailMost = std::max(0, static_cast<int>(Tl["most"].Num(TailMost)));
+		TailFloorBusyDb = std::max(TailFloorDb, Tl["floorDbBusy"].Num(TailFloorBusyDb));
+		for (size_t K = 0; K < Tl["takes"].Keys.size(); ++K)
+		{
+			const Json& Row = Tl["takes"].Values[K];
+			if (!Row.IsArray() || !Row.At(0).IsNumber()) continue;
+			TailOf[Tl["takes"].Keys[K]] = TailPart{ Row.At(0).Num(0.0), Row.At(1).Num(0.0), Row.At(2).Num(0.0) };
+		}
+		const Json& Sn = Ac["snow"];
+		if (Sn["families"].IsArray()) SnowFamilies = Takes(Sn["families"]);
+		if (Sn["withTheRule"].IsArray()) SnowEngines = Takes(Sn["withTheRule"]);
+		SnowFrom = Sn["lyingFrom"].Num(SnowFrom);
+		SnowCarryBy = std::clamp(Sn["carry"].Num(SnowCarryBy), 0.1, 1.0);
+		const Json& Ec = Ac["echo"];
+		EchoReach = Ec["reach"].Num(EchoReach);
+		EchoStep = std::max(1.0, Ec["step"].Num(EchoStep));
+		EchoRays = std::clamp(static_cast<int>(Ec["rays"].Num(EchoRays)), 4, 72);
+		EchoBelow = Ec["cameraBelow"].Num(EchoBelow);
+		EchoLagLeast = Ec["lagLeast"].Num(EchoLagLeast);
+		EchoUnder = std::max(0.0, Ec["leastUnderDb"].Num(EchoUnder));
+		EchoLagMost = Ec["lagMost"].Num(EchoLagMost);
+		EchoFloorDb = Ec["floorDb"].Num(EchoFloorDb);
+		EchoFloorBusyDb = std::max(EchoFloorDb, Ec["floorDbBusy"].Num(EchoFloorBusyDb));
+		EchoGap = Ec["smallArmsGap"].Num(EchoGap);
+		EchoMost = std::max(0, static_cast<int>(Ec["most"].Num(EchoMost)));
+		EchoOfBig = std::max(0, static_cast<int>(Ec["ofBigGuns"].Num(EchoOfBig)));
+		EchoApart = Ec["apartDegrees"].Num(EchoApart);
+		EchoLookMoved = Ec["lookAgainMoved"].Num(EchoLookMoved);
+		EchoLookEvery = Ec["lookAgainEvery"].Num(EchoLookEvery);
+		auto ReadFace = [](const Json& J, Face& F)
+		{
+			F.Db = J["db"].Num(F.Db);
+			F.LpfHz = J["lpfHz"].Num(F.LpfHz);
+			F.HpfHz = J["hpfHz"].Num(F.HpfHz);
+		};
+		ReadFace(Ec["woods"], EchoWoods);
+		ReadFace(Ec["buildings"], EchoWalls);
+		ReadFace(Ec["hedges"], EchoHedges);
+		EchoMostSmall = std::clamp(static_cast<int>(Ec["mostSmallArms"].Num(EchoMostSmall)), 0, EchoMost);
+		EchoDice ^= Seed * 0x9FB21C651E98DF25ull;
 		if (Lists["byNation.rifle.*"].empty())
 		{
 			OutError = "the mix has no rifle takes (byNation.rifle)";
@@ -457,6 +508,343 @@ namespace LandSound
 		// (Far / 343 is life's seconds: a real second holds Speed x Life of them)
 		if (Far <= FtbFrom) return 0.0;
 		return std::min(FtbMost, Far / std::max(1.0, FtbSpeed)) / std::max(0.05, Speed * std::max(0.01, Life));
+	}
+
+	double Mixer::Travel(const std::string& FamilyName, double Far, double Speed) const
+	{
+		// Release 2 (bTravel): a rifle's or a machine gun's report crosses the ground as a big gun's does, Far / 343 life
+		// seconds (never more than the travel's most), a real second holding Speed x Life of them. From the first metre:
+		// 20 m is six hundredths of a second, which no eye catches, and a line of rifles is heard as it stands, the near
+		// men first.
+		if (!bTravel || Far <= TravelFrom) return 0.0;
+		if (std::find(TravelFamilies.begin(), TravelFamilies.end(), FamilyName) == TravelFamilies.end()) return 0.0;
+		return std::min(TravelMost, Far / std::max(1.0, FtbSpeed)) / std::max(0.05, Speed * std::max(0.01, Life));
+	}
+
+	void Mixer::LieUnderSnow(double Lying, double RulesQuiet)
+	{
+		// Release 2 (bSnow, land.acoustics.snow): fresh snow soaks up the sharp near sounds, so on a field lying under
+		// it the families the mix names (rifles and machine guns) are heard half as far; a heavy gun's thump and a
+		// shell's burst pass over it. The engines' families only where the rules hear a tank less far too (snowquiet), by
+		// the rules' own share: what he hears and what the rules hear are one fact. Off, and never deadened before,
+		// nothing is touched: the distances are the mix's own.
+		if (!bSnow && !bSnowNow) return;
+		Families = FamiliesDry;
+		bSnowNow = bSnow && Lying >= SnowFrom && SnowCarryBy < 1.0 && !SnowFamilies.empty();
+		SnowEnginesBy = bSnowNow ? std::clamp(RulesQuiet, 0.1, 1.0) : 1.0;
+		if (!bSnowNow) return;
+		for (const std::vector<std::string>* Names : { &SnowFamilies, &SnowEngines })
+		{
+			for (const std::string& Name : *Names)
+			{
+				auto It = Families.find(Name);
+				if (It == Families.end()) continue;
+				const double By = SnowCarry(Name);
+				It->second.Full *= By;
+				It->second.Silent *= By;
+				// (a family with far takes: the far recording from half as far, as the sound is as weak there)
+				if (It->second.FarFrom < 1e8) It->second.FarFrom *= By;
+			}
+		}
+	}
+
+	double Mixer::SnowCarry(const std::string& FamilyName) const
+	{
+		if (!bSnowNow || !FamiliesDry.count(FamilyName)) return 1.0;
+		if (std::find(SnowFamilies.begin(), SnowFamilies.end(), FamilyName) != SnowFamilies.end()) return SnowCarryBy;
+		return std::find(SnowEngines.begin(), SnowEngines.end(), FamilyName) != SnowEngines.end() ? SnowEnginesBy : 1.0;
+	}
+
+	double Mixer::LossDb(const std::string& FamilyName, double Far) const
+	{
+		// (as the scene's players lose it, ALandBattle::FamilyOf: Unreal's "natural sound" law, 60 dB down at `silent`)
+		const Family& F = FamilyOf(FamilyName);
+		if (Far <= F.Full) return 0.0;
+		if (Far >= F.Silent) return -120.0;
+		return -60.0 * (Far - F.Full) / std::max(1.0, F.Silent - F.Full);
+	}
+
+	int Mixer::MostWithin(const std::vector<Span>& Spans, double From, double To)
+	{
+		// The most of the spans sounding at any one moment of [From, To): the count rises only where a span begins, so it
+		// is read at From and at each beginning inside the stretch.
+		auto At = [&Spans](double Moment)
+		{
+			int Sounding = 0;
+			for (const Span& One : Spans) if (One.first <= Moment && One.second > Moment) ++Sounding;
+			return Sounding;
+		};
+		int Most = At(From);
+		for (const Span& One : Spans) if (One.first > From && One.first < To) Most = std::max(Most, At(One.first));
+		return Most;
+	}
+
+	double Mixer::FloorAt(double Free, double BusyDb, int Busy, int Places)
+	{
+		// How loud a sound must be at the ear to take the next place of a share: Free with every place open, rising
+		// evenly to BusyDb for the last one.
+		return Places > 1 ? Free + (BusyDb - Free) * Busy / (Places - 1) : Free;
+	}
+
+	double Mixer::EchoRoll()
+	{
+		EchoDice += 0x9E3779B97F4A7C15ull;
+		uint64_t Z = EchoDice;
+		Z = (Z ^ (Z >> 30)) * 0xBF58476D1CE4E5B9ull;
+		Z = (Z ^ (Z >> 27)) * 0x94D049BB133111EBull;
+		Z ^= Z >> 31;
+		return static_cast<double>(Z >> 11) / 9007199254740992.0;
+	}
+
+	void Mixer::TailAfter(const Take& Cut, double Far, double Now, std::vector<Take>& Out)
+	{
+		// Release 2 (bTails): a burst cut to its rounds ended in a fade of four hundredths of a second, the gun shut off
+		// like a tap, because the recording fires on past the burst's last round. Its dying echo is in the recording all
+		// the same, after the firing's end (land.acoustics.tails: where each take's lies, measured): that stretch is laid
+		// on as the cut fades, at the burst's own place, pitch and level, so the burst rings out as the gun's own
+		// recording does. A take with no echo recorded after its firing (the town's MG 42s) ends as before.
+		if (!bTails || Cut.Cut <= 0.0) return;
+		auto Found = TailOf.find(Cut.Name);
+		if (Found == TailOf.end()) return;
+		const TailPart& Part = Found->second;
+		// (only where it would be heard: the stretch lies some 15 to 25 dB under its burst's rounds by the take, so under a burst that
+		// reaches the ear fainter than tails.floorDb it is a player spent on nothing)
+		const double AtEar = Cut.bSpatial ? Cut.Db + LossDb(Cut.Family, Far) : Cut.Db;
+		if (Cut.bSpatial && AtEar < TailFloorDb) { ++TailsFaint; return; }
+		const double Whole = Length ? Length(Cut.Name) : 0.0;
+		const double Long = Part.Long > 0.0 ? Part.Long : Whole - Part.From;
+		if (Long < 0.1) return;
+		Take T = Cut;
+		T.bCrossed = false; // (the mark is the report's alone)
+		T.From = Part.From;
+		T.Cut = Part.Long > 0.0 && Whole > Part.From + Part.Long + 0.02 ? Part.Long : 0.0;
+		T.CutFade = T.Cut > 0.0 ? std::min(0.15, Part.Long * 0.3) : 0.0;
+		T.FadeIn = std::max(0.005, std::min(TailFadeIn, Cut.CutFade > 0.0 ? Cut.CutFade : TailFadeIn));
+		T.Delay = Cut.Delay + Cut.Cut;
+		T.Db = Cut.Db + Part.Db;
+		T.bBig = false;
+		// (the same-take rule, for the tails among themselves: two guns on one recording whose bursts end together
+		// would ring out as two copies of the one stretch; within the rule's 0.15 s of a tail already laid at a pitch
+		// under its repitch apart, that tail is this burst's too)
+		std::vector<std::pair<double, double>>& Laid = TailsLaid[T.Name];
+		const double Starts = Now + T.Delay;
+		Laid.erase(std::remove_if(Laid.begin(), Laid.end(), [Now](const std::pair<double, double>& One) { return One.first < Now - 0.15; }), Laid.end());
+		for (const std::pair<double, double>& One : Laid)
+		{
+			if (std::abs(Starts - One.first) < 0.15 && std::abs(T.Pitch / One.second - 1.0) < Repitch)
+			{
+				++TailsShared;
+				return;
+			}
+		}
+		// (at most tails.most sounding at once, and the fuller that share the louder the burst must reach the ear, so the
+		// last places go to guns at the ear: with no bound a big fight rang out 44 at once, 23 of them one recording's.
+		// A place is held only while its tail sounds, as long as the scene's player plays it: a tail is laid on when its
+		// burst starts and sounds as the burst ends, up to 2.5 s later, and a place held from the burst's start left a
+		// near gun's burst cut off short while no tail was sounding at all)
+		const double Ends = Starts + (T.Cut > 0.0 ? T.Cut + T.CutFade : std::max(0.05, (Whole - T.From) / std::max(0.01, T.Pitch)));
+		TailSpans.erase(std::remove_if(TailSpans.begin(), TailSpans.end(), [Now](const Span& One) { return One.second <= Now; }), TailSpans.end());
+		const int Busy = MostWithin(TailSpans, Starts, Ends);
+		if (Busy >= TailMost) { ++TailsFull; return; }
+		if (Cut.bSpatial && AtEar < FloorAt(TailFloorDb, TailFloorBusyDb, Busy, TailMost)) { ++TailsUnder; return; }
+		TailSpans.push_back({ Starts, Ends });
+		T.bTail = true;
+		Laid.push_back({ Starts, T.Pitch });
+		++Tails;
+		Out.push_back(std::move(T));
+	}
+
+	int Mixer::CoverAt(double X, double Y, double& OutGroundZ)
+	{
+		// (each cell of the look's own step asked of the field once: a wood does not move)
+		OutGroundZ = 0.0;
+		if (!CoverOf) return 0;
+		const std::pair<int, int> Cell(static_cast<int>(std::floor(X / EchoStep)), static_cast<int>(std::floor(Y / EchoStep)));
+		auto Seen = CoverSeen.find(Cell);
+		if (Seen == CoverSeen.end())
+		{
+			CoverCell Asked;
+			Asked.What = CoverOf((Cell.first + 0.5) * EchoStep, (Cell.second + 0.5) * EchoStep, Asked.Z);
+			Seen = CoverSeen.emplace(Cell, Asked).first;
+			++EchoCellsAsked;
+		}
+		OutGroundZ = Seen->second.Z;
+		return Seen->second.What;
+	}
+
+	void Mixer::LookForWalls(const Listener& Ear, double Now)
+	{
+		// The faces that throw a sound back to the ear: along each bearing round it, the first place where open ground
+		// gives way to a wood's edge or to a house. Looked for again when the ear has moved or the look is old; the
+		// field's cover is asked once a cell, so a look costs a few hundred small steps.
+		const double Moved = std::hypot(Ear.At.X - WallsFrom.X, Ear.At.Y - WallsFrom.Y);
+		if (bWallsLooked && Moved < EchoLookMoved && Now - WallsAt < EchoLookEvery) return;
+		bWallsLooked = true;
+		WallsFrom = Ear.At;
+		WallsAt = Now;
+		Walls.clear();
+		if (!CoverOf) return;
+		++EchoLooks;
+		double GroundZ = 0.0;
+		const int Here = CoverAt(Ear.At.X, Ear.At.Y, GroundZ);
+		for (int R = 0; R < EchoRays; ++R)
+		{
+			const double Bearing = 6.283185307179586 * R / EchoRays;
+			const double WX = std::cos(Bearing), WY = std::sin(Bearing);
+			int Before = Here;
+			for (double Out = EchoStep; Out <= EchoReach; Out += EchoStep)
+			{
+				const double X = Ear.At.X + WX * Out, Y = Ear.At.Y + WY * Out;
+				const int What = CoverAt(X, Y, GroundZ);
+				// (a face is where the way out over open ground, a garden or water runs into trees, a house or a hedgerow;
+				// standing in the wood itself, the trees all round are no one face: the first is past the wood's far edge.
+				// A hedgerow is the least of them: the way runs on past it to a wood or a house within three steps more)
+				if (FaceOf(What) && What != Before)
+				{
+					int Kind = What;
+					double FaceOut = Out, FaceZ = GroundZ;
+					for (int More = 1; Kind == 4 && More <= 3 && Out + More * EchoStep <= EchoReach; ++More)
+					{
+						double Z2 = 0.0;
+						const int Next = CoverAt(Ear.At.X + WX * (Out + More * EchoStep), Ear.At.Y + WY * (Out + More * EchoStep), Z2);
+						if (Next == 1 || Next == 2) { Kind = Next; FaceOut = Out + More * EchoStep; FaceZ = Z2; }
+					}
+					// (half a step back from the trees or the wall and a little up it: where its sound comes from)
+					Walls.push_back({ Vec(Ear.At.X + WX * (FaceOut - EchoStep * 0.5), Ear.At.Y + WY * (FaceOut - EchoStep * 0.5), FaceZ + (Kind == 1 ? 5.0 : 3.0)), Kind, Bearing });
+					break;
+				}
+				Before = What;
+			}
+		}
+		EchoFaces = static_cast<int>(Walls.size());
+	}
+
+	void Mixer::EchoOf(const Take& Sounded, double Far, double Now, double Speed, const Listener& Ear, int Most, bool bSmall, std::vector<Take>& Out)
+	{
+		// Release 2 (bEcho): open country is not a padded room. A shot goes out all round, and what stands round the ear,
+		// a wood's edge, a farm, a street's houses, throws a part of it back: the same sound again, later by the longer
+		// way round (the gun to the face to the ear, at 343 m/s), softer by that longer way and by what the face keeps
+		// (trees scatter most of it and send back a thin, dull clatter; a wall sends back more, and harder), from where
+		// the face stands. It is the recording itself played again, never a made sound. Only for an ear near the ground,
+		// only faces that give an echo clear of its own sound (lagLeast) and loud enough to hear, a few at once.
+		if (!bEcho || !CoverOf || Most <= 0 || !Sounded.bSpatial || Ear.CameraHeight > EchoBelow) return;
+		LookForWalls(Ear, Now);
+		if (Walls.empty()) return;
+		if (bSmall && Now - EchoLast < EchoGap) return;
+		// (the share this sound's echoes take their places in: the small arms' own, or the guns' and blasts')
+		std::vector<Span>& Share = bSmall ? EchoSpansSmall : EchoSpans;
+		const int Places = bSmall ? EchoMostSmall : EchoMost - EchoMostSmall;
+		if (Places <= 0) return;
+		Share.erase(std::remove_if(Share.begin(), Share.end(), [Now](const Span& One) { return One.second <= Now; }), Share.end());
+		const double PerLife = std::max(0.05, Speed * std::max(0.01, Life));
+		const double Direct = std::max(1.0, Far);
+		const double DirectDb = LossDb(Sounded.Family, Direct);
+		struct Found { double Db; double Lag; const Wall* From; double FromEar; };
+		std::vector<Found> Good;
+		bool bFaint = false;
+		for (const Wall& W : Walls)
+		{
+			const double FromGun = (W.At - Sounded.At).Length();
+			const double FromEar = (W.At - Ear.At).Length();
+			const double Way = FromGun + FromEar;
+			const double Lag = (Way - Direct) / std::max(1.0, FtbSpeed);
+			// (on the real clock no sooner after its own sound than the same-take rule lets a recording follow itself,
+			// whatever the battle's pace; on life's clock no later than an echo is still heard as that sound's)
+			if (Lag / PerLife < EchoLagLeast || Lag > EchoLagMost) continue;
+			const Face& F = *FaceOf(W.Kind);
+			// (what reaches the ear: the family's loss over the whole way round, and the face's own)
+			const double AtEar = LossDb(Sounded.Family, Way) + F.Db;
+			if (AtEar < EchoFloorDb || AtEar - DirectDb > -EchoUnder) { bFaint = bFaint || AtEar < EchoFloorDb; continue; }
+			Good.push_back({ AtEar, Lag, &W, FromEar });
+		}
+		if (Good.empty())
+		{
+			if (bFaint) ++EchoesFaint;
+			return;
+		}
+		std::stable_sort(Good.begin(), Good.end(), [](const Found& A, const Found& B) { return A.Db > B.Db; });
+		std::vector<double> Taken;
+		int Started = 0;
+		// (once in a while forget pieces long quiet, as the same-take rule's own map is swept)
+		if (Now - EchoCopiesSweptAt > 10.0)
+		{
+			EchoCopiesSweptAt = Now;
+			for (auto It = EchoCopies.begin(); It != EchoCopies.end();)
+			{
+				bool bRecent = false;
+				for (const auto& Copy : It->second) bRecent = bRecent || Copy.first > Now - 1.0;
+				It = bRecent ? std::next(It) : EchoCopies.erase(It);
+			}
+		}
+		char EchoKey[32];
+		std::snprintf(EchoKey, sizeof(EchoKey), "@%.3f", Sounded.From);
+		std::vector<std::pair<double, double>>& Others = EchoCopies[Sounded.Name + EchoKey];
+		Others.erase(std::remove_if(Others.begin(), Others.end(), [Now](const std::pair<double, double>& Copy) { return Copy.first < Now - 1.0; }), Others.end());
+		for (const Found& G : Good)
+		{
+			if (Started >= Most) break;
+			// (a second echo of a gun comes from another quarter, not the next tree along)
+			bool bApart = true;
+			for (const double Bearing : Taken)
+			{
+				double Turn = std::abs(G.From->Bearing - Bearing);
+				if (Turn > 3.141592653589793) Turn = 6.283185307179586 - Turn;
+				bApart = bApart && Turn * 57.29577951308232 >= EchoApart;
+			}
+			if (!bApart) continue;
+			// (an echo is the same piece at its sound's pitch: never within lagLeast of another echo of that piece at that
+			// pitch, this sound's other face or another gun's, as the same-take rule keeps a recording off itself)
+			const double EchoStarts_ = Now + Sounded.Delay + G.Lag / PerLife;
+			bool bOnAnother = false;
+			for (const auto& Copy : Others) bOnAnother = bOnAnother || (std::abs(EchoStarts_ - Copy.first) < EchoLagLeast && Copy.second > 0.0 && std::abs(Sounded.Pitch / Copy.second - 1.0) < Repitch);
+			if (bOnAnother) { ++EchoesOnAnother; continue; }
+			// (at most so many sounding at once in its share, over the stretch this one would sound, as long as the scene's
+			// player sounds it: a take run slower plays longer. And the fuller the share the louder it must be at the ear. The
+			// loudest was tried first: where it finds no place, no softer one is tried)
+			const double Long = Length ? Length(Sounded.Name) : 1.5;
+			const double Plays = Sounded.Cut > 0.0 ? Sounded.Cut + Sounded.CutFade : std::max(0.05, (Long - Sounded.From) / std::max(0.01, Sounded.Pitch));
+			const int Busy = MostWithin(Share, EchoStarts_, EchoStarts_ + Plays);
+			if (Busy >= Places)
+			{
+				++EchoesFull;
+				break;
+			}
+			if (G.Db < FloorAt(EchoFloorDb, EchoFloorBusyDb, Busy, Places))
+			{
+				++EchoesUnder;
+				break;
+			}
+			const Face& F = *FaceOf(G.From->Kind);
+			Take E = Sounded;
+			E.bCrossed = false;
+			E.bTail = false;
+			E.At = G.From->At;
+			E.Track = -1;
+			E.bBig = false;
+			E.bEcho = true;
+			E.Bus = "close";
+			E.Delay = Sounded.Delay + G.Lag / PerLife;
+			// (the player at the face loses only the face's own distance to the ear: the rest of the way round, and what
+			// the face keeps, are taken off here; a little of the dice's level so a volley's echoes are no one copy)
+			E.Db = Sounded.Db + G.Db - LossDb(Sounded.Family, G.FromEar) + (EchoRoll() * 2.0 - 1.0) * 1.0;
+			E.LpfHz = F.LpfHz;
+			E.HpfHz = F.HpfHz;
+			E.FadeIn = std::max(E.FadeIn, 0.004);
+			Share.push_back({ EchoStarts_, EchoStarts_ + Plays });
+			Others.push_back({ Now + E.Delay, E.Pitch });
+			Taken.push_back(G.From->Bearing);
+			++Echoes;
+			++(G.From->Kind == 1 ? EchoesWoods : G.From->Kind == 2 ? EchoesWalls : EchoesHedges);
+			++Started;
+			Out.push_back(std::move(E));
+		}
+		if (Started > 0)
+		{
+			if (bSmall) EchoLast = Now;
+			EchoStarts.erase(std::remove_if(EchoStarts.begin(), EchoStarts.end(), [Now](double At) { return At <= Now - 1.0; }), EchoStarts.end());
+			for (int K = 0; K < Started; ++K) EchoStarts.push_back(Now);
+			EchoesMostASecond = std::max(EchoesMostASecond, static_cast<int>(EchoStarts.size()));
+		}
 	}
 
 	void Mixer::Count(double Now, const std::string& WeightKey, double Far)
@@ -672,7 +1060,9 @@ namespace LandSound
 							if (OtherGap < Repitch)
 							{
 								++SameMerged;
-								if (Far <= F.FarFrom && F.FarFrom < 1e8) { ++SameMergedNear; ++MergedNearBy[T.Name]; }  // (a family with far takes, nearer than them)
+								bLastMergedNear = Far <= F.FarFrom && F.FarFrom < 1e8;
+								LastMergedName = T.Name;
+								if (bLastMergedNear) { ++SameMergedNear; ++MergedNearBy[T.Name]; }  // (a family with far takes, nearer than them)
 								bLastMerged = true;
 								return false;
 							}
@@ -717,7 +1107,9 @@ namespace LandSound
 								// that copy, as a crowd's rifles are: one more copy would only flange it, the 0.15 s rule's
 								// fault. Found by the camera's new path through Prokhorovka, 22 November)
 								++SameMerged;
-								if (Far <= F.FarFrom && F.FarFrom < 1e8) { ++SameMergedNear; ++MergedNearBy[T.Name]; }  // (a family with far takes, nearer than them)
+								bLastMergedNear = Far <= F.FarFrom && F.FarFrom < 1e8;
+								LastMergedName = T.Name;
+								if (bLastMergedNear) { ++SameMergedNear; ++MergedNearBy[T.Name]; }  // (a family with far takes, nearer than them)
 								bLastMerged = true;
 								return false;
 							}
@@ -742,7 +1134,7 @@ namespace LandSound
 		return true;
 	}
 
-	void Mixer::Crack(const Noise& N, double Now, const Listener& Ear, std::vector<Take>& Out)
+	void Mixer::Crack(const Noise& N, double Now, const Listener& Ear, std::vector<Take>& Out, double Speed, double ReportDelay)
 	{
 		// The crack of rounds passing near the ear: a rifle or machine-gun bullet is faster than sound, and its shock
 		// wave cracks where it passes, before the shot itself is heard from the muzzle. Rounds whose line comes within
@@ -764,6 +1156,18 @@ namespace LandSound
 		T.At = Nearest;
 		T.Family = "small_arms";
 		T.Delay = Along / 760.0;
+		// (release 2, bTravel: the round's flight at the battle clock's speed, as its gun's report is held, so the crack
+		// keeps its place ahead of the thump whatever the clock; and the two counted, on or off, for the log)
+		if (bTravel) T.Delay = Along / BulletSpeed / std::max(0.05, Speed * std::max(0.01, Life));
+		// (ahead of its own gun's report or behind it, by the crack as it was STARTED: the same-take rule may hold it a
+		// moment, and with the travel on that hold is all that can put a crack behind its report)
+		auto Counted = [this, ReportDelay, &Out]()
+		{
+			if (ReportDelay < 0.0 || Out.empty()) return;
+			const double Late = Out.back().Delay - ReportDelay;
+			if (Late < 0.0) ++CracksBeforeThump;
+			else { ++CracksAfterThump; CrackMostBehind = std::max(CrackMostBehind, Late); }
+		};
 		T.Db = CrackDb0 + CrackDbPerMetre * Miss;
 		const bool bRun = N.Weapon == "mg" && N.Rounds > 1 && N.PerSecond > 0.0 && !CrackRunParts.empty() && Now - RunAt >= RunGap;
 		if (bRun)
@@ -778,14 +1182,14 @@ namespace LandSound
 			T.Cut = std::max(0.02, std::min(Burst, Part) - T.CutFade);
 			T.FadeIn = 0.01;
 			RunAt = Now;
-			if (Start(T, Now, Miss, true, Out)) { ++Cracks; ++CrackRuns; }
+			if (Start(T, Now, Miss, true, Out)) { ++Cracks; ++CrackRuns; Counted(); }
 			return;
 		}
 		T.Name = Pick("crack.single");
-		if (Start(T, Now, Miss, true, Out)) ++Cracks;
+		if (Start(T, Now, Miss, true, Out)) { ++Cracks; Counted(); }
 	}
 
-	void Mixer::Strike(const Noise& N, double Now, const Listener& Ear, std::vector<Take>& Out)
+	void Mixer::Strike(const Noise& N, double Now, const Listener& Ear, std::vector<Take>& Out, double Speed)
 	{
 		// A round that missed and struck the ground near the ear (down among the men): the strike in the earth, where a
 		// real recording of one is listed, and now and then a ricochet whining off. One a burst: the rest are drawn.
@@ -793,8 +1197,10 @@ namespace LandSound
 		const double Far = Distance(N.To, Ear.At);
 		if (Far > StrikeWithin) return;
 		++GroundStrikes;
-		// (heard as it lands: the round's flight in real seconds)
-		const double Flight = std::clamp(Distance(N.From, N.To) / 760.0, 0.0, 2.0);
+		// (heard as it lands: the round's flight in real seconds; release 2, bTravel: at the battle clock's pace and the
+		// mix's bullet speed, as the round's crack is, so the two keep step whatever the clock)
+		const double Flight = bTravel ? std::clamp(Distance(N.From, N.To) / BulletSpeed, 0.0, 2.0) / std::max(0.05, Speed * std::max(0.01, Life))
+			: std::clamp(Distance(N.From, N.To) / 760.0, 0.0, 2.0);
 		const std::vector<std::string> Dirt = ListOf("strike.dirt");
 		if (!Dirt.empty())
 		{
@@ -907,8 +1313,55 @@ namespace LandSound
 		if (Start(T, Now, Far, true, Out)) ++Incoming;
 	}
 
+	double Mixer::NextArrival() const
+	{
+		return Crossing.empty() ? -1.0 : Crossing.front().Due;
+	}
+
+	void Mixer::Arrive(double Now, double Speed, const Listener& Ear, std::vector<Take>& Out)
+	{
+		// Release 2 (bTravel): a rifle's or a machine gun's report is not given its voice at its flash, to start after
+		// its crossing, but when it reaches the ear. Booked at the flash, the near guns' reports came last into moments
+		// the far guns' reports, fired before them and arriving then, had already filled from both sides: the same-take
+		// rule ran out of pitches for the near shots in the picture (in the 2,000-man Normandy, 41 heard only in a copy
+		// already sounding, none with the travel off). Given its voice as it arrives, each report meets the limits and
+		// the same-take rule among the sounds of its own moment, as every shot does with the travel off. The shots
+		// arrived by now, in the order they arrive (as fired, where two arrive together).
+		if (bArrived) return;
+		while (!Crossing.empty() && Crossing.front().Due <= Now)
+		{
+			std::pop_heap(Crossing.begin(), Crossing.end(), &Mixer::Later);
+			const Waiting W = std::move(Crossing.back());
+			Crossing.pop_back();
+			bArrived = true;
+			ArrivedOrder = W.Order;
+			ArrivedAgain = W.Again;
+			Hear(W.Shot, Now, W.Battle, Speed, Ear, Out);
+			bArrived = false;
+		}
+	}
+
+	void Mixer::ShoutsOver(const Noise& N, const std::string& Army, double Far, double Now, const Listener& Ear, std::vector<Take>& Out)
+	{
+		// Shouts in the thick of it: a man of the shooter's side near the ear calls out now and then, more often
+		// as the fight thickens (land.shouts).
+		if (N.Side < 0 || Far >= ShoutWithin) return;
+		LastShooter[N.Side] = { Now, N.At, Army };
+		if (MeterNow >= ShoutMeterFrom && Now >= ShoutNext[N.Side] && Shout(N.Side, Army, N.At, Now, 0.0, Ear, Out))
+		{
+			const double Hot = std::clamp((MeterNow - ShoutMeterFrom) / std::max(0.05, 1.0 - ShoutMeterFrom), 0.0, 1.0);
+			const double Lo = ShoutGapLow0 + (ShoutGapFull0 - ShoutGapLow0) * Hot;
+			const double Hi = ShoutGapLow1 + (ShoutGapFull1 - ShoutGapLow1) * Hot;
+			double Gap = Lo + Roll() * std::max(0.0, Hi - Lo);
+			if (static_cast<int>(ListOf("shout." + Army).size()) < ShoutFewLines) Gap = std::max(Gap, ShoutFewGap);
+			ShoutNext[N.Side] = Now + Gap;
+		}
+	}
+
 	void Mixer::Hear(const Noise& N, double Now, double Battle, double Speed, const Listener& Ear, std::vector<Take>& Out)
 	{
+		// (release 2, bTravel: the reports that have reached the ear by now come first; none waits with the travel off)
+		if (!bArrived && !Crossing.empty() && Crossing.front().Due <= Now) Arrive(Now, Speed, Ear, Out);
 		EarHeight = Ear.CameraHeight;
 		const double Far = Distance(N.At, Ear.At);
 		const bool bOnScreen = OnScreen ? OnScreen(N.At) : true;
@@ -922,11 +1375,18 @@ namespace LandSound
 		Take T;
 		T.At = N.At;
 		T.Track = N.Track;
+		// (release 2, bEcho: the gun or the blast just started, thrown back by the faces round the ear)
+		auto Thrown = [&](double From, int Most)
+		{
+			if (!bEcho || Out.empty()) return;
+			const Take Was = Out.back();
+			EchoOf(Was, From, Now, Speed, Ear, Most, false, Out);
+		};
 		switch (N.Kind)
 		{
 		case NoiseKind::Shot:
 		{
-			++ShotsHeard;
+			if (!bArrived) ++ShotsHeard;
 			// (whether the shot itself was past hearing, taken as its own take is started: the crack, the strike, a bolt
 			// or a case started after it set bLastTooFar again, and a far rifle under a near round's crack was counted
 			// as a shot on the screen dropped)
@@ -944,7 +1404,7 @@ namespace LandSound
 				if (bUnseen) T.At = N.To + Vec(0.0, 0.0, 1.5);
 				const double ShotFar = bUnseen ? Distance(T.At, Ear.At) : Far;
 				const bool bShotOnScreen = bUnseen ? (OnScreen ? OnScreen(T.At) : true) : bOnScreen;
-				if (!bMg && N.bSniper) ++(bUnseen ? SniperUnseen : SniperSeen);
+				if (!bMg && N.bSniper && !bArrived) ++(bUnseen ? SniperUnseen : SniperSeen);
 				const Family& F = FamilyOf(T.Family);
 				// (a tank's machine guns are her own row, by army: a German tank's MG 34 is not her infantry's MG 42, the
 				// Sherman's roof .50 not her coaxial .30; an army with no row of its own takes the infantry's)
@@ -958,6 +1418,34 @@ namespace LandSound
 				const bool bTeamMg = bMg && N.Role == "hmg" && !N.Mount.empty() && Lists.count("teamMg." + N.Mount) > 0;
 				if (bTeamMg) MgList = "teamMg." + N.Mount;
 				const bool bFarMg = bMg && Far > F.FarFrom;
+				// (release 2, bTravel: the report crosses the ground to the ear; 0 with it off, as before. A hidden sniper is
+				// heard where his round arrives: his report waits for the round's flight there and its crossing from
+				// there, so the round's crack still comes first and the wait between them tells nothing of how far off
+				// he lies)
+				T.Delay = Travel(T.Family, ShotFar, Speed);
+				if (bTravel && bUnseen && std::find(TravelFamilies.begin(), TravelFamilies.end(), T.Family) != TravelFamilies.end())
+					T.Delay += Distance(N.From, N.To) / BulletSpeed / std::max(0.05, Speed * std::max(0.01, Life));
+				if (bArrived)
+				{
+					// (arrived: its voice now, among the sounds of this moment)
+					T.Delay = 0.0;
+					T.bCrossed = true;
+				}
+				else if (T.Delay > 0.0)
+				{
+					// (the flash: the shot waits for its report's crossing (Mixer::Arrive). What does not wait is heard
+					// now: its round's crack and strike on the round's own flight, the fight's heat, a shout near the ear)
+					Crossing.push_back({ Now + T.Delay, CrossingOrder++, N, Battle, 0 });
+					std::push_heap(Crossing.begin(), Crossing.end(), &Mixer::Later);
+					++Travelled;
+					MostTravel = std::max(MostTravel, T.Delay);
+					Count(Now, bMg ? "mg" : "small_arms", ShotFar);
+					Crack(N, Now, Ear, Out, Speed, T.Delay);
+					Strike(N, Now, Ear, Out, Speed);
+					if (!bUnseen) ShoutsOver(N, Army, Far, Now, Ear, Out);
+					break;
+				}
+				// (its recording is chosen as it is given its voice: a report still crossing draws nothing from the lists)
 				T.Name = Pick(ShotFar > F.FarFrom ? (bMg ? "mg.far" : "rifle.far") : bMg ? MgList : Nation("rifle"));
 				const double Want = bMg && N.PerSecond > 0.0 ? N.Rounds / N.PerSecond : 0.0;
 				Take Uncut;
@@ -1072,7 +1560,34 @@ namespace LandSound
 						}
 					}
 				}
-				Count(Now, bMg ? "mg" : "small_arms", ShotFar);
+				// (release 2, bTravel: a rifle's report that reached the ear with every pitch of its moment taken is not
+				// heard in a copy at once. It waits a step of the same-take rule's hold and is tried again among the
+				// sounds of that moment, ahead of the reports first due then; as far as the rule's own window (0.15 s),
+				// by when every copy that crowded it out is past. Reports bunch at the ear as flashes do not, a far
+				// section's and a near one's landing together: without this the 2,000-man Normandy heard 14 near shots
+				// of 34,326 only in a copy, and none with the travel off. A machine gun's burst has its own ways out
+				// above)
+				if (bArrived && !bMg && bMerged && !bStarted && ArrivedAgain < static_cast<int>(0.15 / std::max(0.01, MostHold) + 0.999))
+				{
+					--SameMerged;
+					if (bLastMergedNear) { --SameMergedNear; --MergedNearBy[LastMergedName]; }
+					Crossing.push_back({ Now + MostHold, ArrivedOrder, N, Battle, ArrivedAgain + 1 });
+					std::push_heap(Crossing.begin(), Crossing.end(), &Mixer::Later);
+					++CrossedAgain;
+					CrossedAgainMost = std::max(CrossedAgainMost, ArrivedAgain + 1);
+					break;
+				}
+				// (release 2's acoustics: the report as it was started, held for its crossing; a cut burst's own tail; the
+				// faces round the ear throwing it back. Each only with its switch: off, nothing here starts a take)
+				double ReportDelay = -1.0;
+				if (bStarted && !Out.empty())
+				{
+					const Take Was = Out.back();
+					ReportDelay = Was.Delay;
+					TailAfter(Was, ShotFar, Now, Out);
+					EchoOf(Was, ShotFar, Now, Speed, Ear, 1, true, Out);
+				}
+				if (!bArrived) Count(Now, bMg ? "mg" : "small_arms", ShotFar);
 				if (!bMg && !bUnseen && N.Track >= 0)
 				{
 					// The Garand's clip pings out after its eighth round and a new one is pressed in, the bolt slamming
@@ -1081,9 +1596,10 @@ namespace LandSound
 					if (!bSniper && Army == "USA" && ClipEvery > 0 && Shots % ClipEvery == 0 && Far < GarandWithin)
 					{
 						Take Ping = T;
+						Ping.bCrossed = false;
 						Ping.Name = PingTake;
 						Ping.Family = "body";
-						Ping.Delay = PingAfter;
+						Ping.Delay = T.Delay + PingAfter;
 						Ping.From = Ping.Cut = Ping.CutFade = 0.0;
 						if (Start(Ping, Now, Far, bOnScreen, Out)) ++Clips;
 						// (the reload itself comes from the GI's reload clip, in step with his hands, unless the mix says
@@ -1092,7 +1608,7 @@ namespace LandSound
 						{
 							Take Reload = Ping;
 							Reload.Name = ReloadTake;
-							Reload.Delay = PingAfter + ReloadAfterPing;
+							Reload.Delay = T.Delay + PingAfter + ReloadAfterPing;
 							if (Start(Reload, Now, Far, bOnScreen, Out)) ++Reloads;
 						}
 					}
@@ -1100,28 +1616,19 @@ namespace LandSound
 					else if ((bSniper || Army != "USA") && Far < BoltWithin && (bSniper || Roll() < BoltChance))
 					{
 						Take Bolt = T;
+						Bolt.bCrossed = false;
 						Bolt.Name = Pick(Nation("bolt"));
 						Bolt.Family = "body";
-						Bolt.Delay = 0.55 + Roll() * 0.3;
+						Bolt.Delay = T.Delay + (0.55 + Roll() * 0.3);
 						Start(Bolt, Now, Far, bOnScreen, Out);
 					}
 				}
-				Crack(N, Now, Ear, Out);
-				Strike(N, Now, Ear, Out);
-				// Shouts in the thick of it: a man of the shooter's side near the ear calls out now and then, more often
-				// as the fight thickens (land.shouts).
-				if (!bUnseen && N.Side >= 0 && Far < ShoutWithin)
+				// (an arrived report's round was heard at its flash: its crack and strike, and the shout near the ear)
+				if (!bArrived)
 				{
-					LastShooter[N.Side] = { Now, N.At, Army };
-					if (MeterNow >= ShoutMeterFrom && Now >= ShoutNext[N.Side] && Shout(N.Side, Army, N.At, Now, 0.0, Ear, Out))
-					{
-						const double Hot = std::clamp((MeterNow - ShoutMeterFrom) / std::max(0.05, 1.0 - ShoutMeterFrom), 0.0, 1.0);
-						const double Lo = ShoutGapLow0 + (ShoutGapFull0 - ShoutGapLow0) * Hot;
-						const double Hi = ShoutGapLow1 + (ShoutGapFull1 - ShoutGapLow1) * Hot;
-						double Gap = Lo + Roll() * std::max(0.0, Hi - Lo);
-						if (static_cast<int>(ListOf("shout." + Army).size()) < ShoutFewLines) Gap = std::max(Gap, ShoutFewGap);
-						ShoutNext[N.Side] = Now + Gap;
-					}
+					Crack(N, Now, Ear, Out, Speed, ReportDelay);
+					Strike(N, Now, Ear, Out, Speed);
+					if (!bUnseen) ShoutsOver(N, Army, Far, Now, Ear, Out);
 				}
 			}
 			else if (N.Weapon == "tank" || N.Weapon == "at")
@@ -1132,6 +1639,7 @@ namespace LandSound
 				T.Delay = FlashToBang(Far, Speed);
 				bStarted = Start(T, Now, Far, bOnScreen, Out);
 				bTooFar = bLastTooFar;
+				if (bStarted) Thrown(Far, EchoOfBig);
 				Count(Now, "big_guns", Far);
 				if (N.Weapon == "tank" && Far < CaseWithin)
 				{
@@ -1150,6 +1658,7 @@ namespace LandSound
 				T.Delay = FlashToBang(Far, Speed);
 				bStarted = Start(T, Now, Far, bOnScreen, Out);
 				bTooFar = bLastTooFar;
+				if (bStarted) Thrown(Far, EchoOfBig);
 				Count(Now, "big_guns", Far);
 				HearIncoming(N, Now, Battle, Speed, Ear, Out);
 			}
@@ -1161,6 +1670,7 @@ namespace LandSound
 				T.Delay = FlashToBang(Far, Speed);
 				bStarted = Start(T, Now, Far, bOnScreen, Out);
 				bTooFar = bLastTooFar;
+				if (bStarted) Thrown(Far, 1);
 				Count(Now, "big_guns", Far);
 				HearIncoming(N, Now, Battle, Speed, Ear, Out);
 			}
@@ -1208,7 +1718,7 @@ namespace LandSound
 				T.Name = Pick("size." + Size);
 				T.bBig = Far < BigWithin;
 				T.Bus = T.bBig ? "big" : "close";
-				Start(T, Now, Far, bOnScreen, Out);
+				if (Start(T, Now, Far, bOnScreen, Out)) Thrown(Far, EchoOfBig);
 			}
 			else if (Far < NearWithin)
 			{
@@ -1216,7 +1726,7 @@ namespace LandSound
 				T.bBig = Far < BigWithin;
 				T.Bus = T.bBig ? "big" : "close";
 				if (T.Name == "shell_impact_near_02") { T.Cut = NearTwoCut; T.CutFade = NearTwoCutFade; }
-				Start(T, Now, Far, bOnScreen, Out);
+				if (Start(T, Now, Far, bOnScreen, Out)) Thrown(Far, EchoOfBig);
 				// Earth coming down, as the picture's clods land.
 				if (T.Name != "explosion_debris")
 				{
@@ -1240,7 +1750,7 @@ namespace LandSound
 				const std::string Band = Far < MiddleWithin ? "middle" : "far";
 				const std::string Own = "landing." + Size + "." + Band;
 				T.Name = Pick(ListOf(Own).empty() ? "impact." + Band : Own);
-				Start(T, Now, Far, bOnScreen, Out);
+				if (Start(T, Now, Far, bOnScreen, Out)) Thrown(Far, EchoOfBig);
 			}
 			Count(Now, T.bBig ? "big" : "explosions", Far);
 			if (Far < ShockWithin && Ear.CameraHeight < ShockBelow && Now - ShockAt > ShockEvery)
@@ -1318,7 +1828,7 @@ namespace LandSound
 			T.Bus = "big";
 			T.bBig = true;
 			T.Delay = FlashToBang(Far, Speed);
-			Start(T, Now, Far, true, Out);
+			if (Start(T, Now, Far, true, Out)) Thrown(Far, EchoOfBig);
 			Count(Now, "big", Far);
 			break;
 		}

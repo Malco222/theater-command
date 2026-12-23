@@ -45,14 +45,19 @@ import { beyondEurope, farOn } from './world';
 import { hopAims, hopsBind, skiesOn } from './pacific';
 import { stopDef } from './history';
 import { settleFought, type BombLaw, type FoughtAir, type TroopLaw } from './airfought';
-import { strafeOn, strafeWatch } from './strafers';
+import { strafeOn, strafeWatch, type WhyNone } from './strafers';
 import { cityForecast, cityHit, cityWorthOf, type CityHit } from './repairs';
 import { cloudAim, cloudGuns, cloudMet, grounded, skyAt, skyAtSea, weatherOn, whyNotSky, zoneOfRegion, zoneOfSea, type Sky } from './weather';
+import { pickedAim } from './wxstations';
 import { airPiece, nightGunShare, whyNotField, wrecked } from './airversion';
+import { berthsLaw, evenBerths, type BerthsLaw } from './berths';
 import { cityDefences, cityNight, lightsAt, lightsFloor, markNightRaid } from './citydefences';
 import { FIELD, burnedRoom, damageField, fieldKnown, fieldRules, fieldShut, fieldTier, planFieldHit, type FieldBlow, type FieldHit } from './fieldstate';
 import { sightOf } from './intel';
-import { raidFogOn, rememberSkies, staffScouts, staffWeigh } from './airfog';
+import { linesReady, pilotsDown } from './escapelines';
+import { raidFogOn, rememberSkies, skiesReckoned, staffLook, staffScouts, staffWeigh, type StaffLook } from './airfog';
+import { reckonSeen, staffEye, underFog } from './staffknows';
+import { characterOf } from './staff';
 import { RESEARCH } from './research';
 import { AMBUSH, ambushAt, flyingOrder, orderLapsed, ordersDue } from './secretwar';
 import { armedAt, atomRaidWorth, strikeFlown } from './atom';
@@ -174,7 +179,7 @@ export const AIRWAR = warData as unknown as {
   /** Ruling 227 (b433): what a won sky lends the land battle in the air war; see the note in the data. */
   sky: { land: number; attack: number; defence: number; own: number; radar: string };
   /** Fog and reconnaissance on air raids (airfog.ts; off as shipped): see the note in the data. */
-  fog: { on: boolean; months: number; forget: number; stale: number; scouts: number; round: number; reads: Record<string, number>; gunsUnknown: number; words: string[] };
+  fog: { on: boolean; months: number; forget: number; stale: number; scouts: number; round: number; reads: Record<string, number>; gunsUnknown: number; fightersUnknown?: { industry: number; small: number }; words: string[] };
   success: { k: number; factory: number };
   ai: { escortReady: number; basing: { better: number; least: number; presence?: number; fields?: number; idle?: boolean }; raids: { share: number; least: number; loss: number; rail: number; ready: number; success: number; look: number; worth: number; sweeps: number; sky: number; skyWorth: number; sour?: { trade: number; dear: number; times: number; rest: number }; beach?: { groups: number; home: number; monthly: number; sky: number } }; back?: FightBack };
 };
@@ -387,6 +392,8 @@ const reach = (f: { nat: string; name: string; parent?: string; ship?: number; a
 };
 /** True for a raid the escorts fly their longest for (ruling 187(a)): by day against industry and railways, or a town. */
 const raidJob = (m: string): 'raid' | undefined => (m === 'bomb' || m === 'town' ? 'raid' : undefined);
+/** The farthest any of a group's aircraft go on this mission (km): whyNotMission refuses it every province beyond, whatever is there. */
+export const farthest = (g: Game, f: AirFleet, m: AirMission): number => { const R = reach(f, g, raidJob(m)); return Math.max(R.ftrRange, R.bmrRange); };
 /**
  * A command's own quality, where its row has one and still stands by it. A nation with a 'rise' row (the far side:
  * America's Pacific commands start below the nation's figure) reads the nation's once its air force has come of age:
@@ -2539,6 +2546,11 @@ export interface KnownDefence {
   /** Fighters besides those, last seen in reach of the target and counted as all rising, and whose they were. */
   extra: number;
   extraNat: string;
+  /**
+   * For the card's words only: the extra fighters are no sighting near the place. It was never seen, and they are
+   * what the side has seen of its holder elsewhere (airfog.ts SkyKnown.guess). Nothing in the rules reads it.
+   */
+  blind?: boolean;
   /** The level of the guns round the target as this side counts them. */
   aa: number;
   /**
@@ -2626,6 +2638,8 @@ export interface AirAssess {
   again: number;
   /** A harbour caught unready in the month war was declared. */
   surprise: boolean;
+  /** Ships in harbour (release 2, berths.ts), a raid on a harbour only and only with the switch on: the harbour's own law of hits and this raid's luck. Absent otherwise. */
+  berths?: BerthsLaw;
   /** The sky over the target (weather, ruling 127): clear with no weather. */
   sky: Sky;
   /** What cloud leaves of the bombs that find the target: 1 under a clear sky. */
@@ -2684,6 +2698,8 @@ export interface ShipLaw {
   fleets: { id: number; nat: string; name: string; ships: Ships }[];
   /** Ruling 240 (C3): each fleet's damage control, in step with `fleets`; only where some fleet's is not 1 (AirAssess.tough). */
   tough?: number[];
+  /** Ships in harbour (release 2, berths.ts): the harbour's own law and the raid's luck; only a raid on a harbour with that switch on (AirAssess.berths). */
+  berths?: BerthsLaw;
 }
 
 export function shipLaw(a: AirAssess, m: AirMission, found = 1): ShipLaw {
@@ -2693,6 +2709,7 @@ export function shipLaw(a: AirAssess, m: AirMission, found = 1): ShipLaw {
     harbour: m === 'harbour', naval: a.naval, spoil: a.spoil, again: a.again, found, surprise: a.surprise, have,
     fleets: a.ships.map((x) => ({ id: x.id, nat: x.nat, name: x.name, ships: { ...x.ships } })),
     ...(a.tough ? { tough: [...a.tough] } : {}),
+    ...(a.berths && m === 'harbour' ? { berths: a.berths } : {}),
   };
 }
 
@@ -2703,13 +2720,24 @@ export function shipHitsBy(L: ShipLaw, through: number): ShipHits {
   let hits = through * L.naval * S.hit * (1 - L.spoil) * L.again * L.found;
   if (L.harbour) hits *= H.hit * (L.surprise ? H.surprise : 1);
   const have = L.have;
-  const weight = SHIPS.reduce((s, c) => s + have[c] * S.aim[c], 0);
+  // (Ships in harbour, release 2, berths.ts: the harbour's own law where the raid's law carries it, else as ever.)
+  const B = L.harbour ? L.berths : undefined, aim = B ? B.aim : S.aim;
+  const weight = SHIPS.reduce((s, c) => s + have[c] * aim[c], 0);
   if (weight <= 0 || hits <= 0) return { hits: 0, sunk, count: 0, value: 0 };
   let count = 0;
-  for (const c of SHIPS) { sunk[c] = Math.min(have[c], ((hits * have[c] * S.aim[c]) / weight) / S.takes[c]); count += sunk[c]; }
-  // No strike sinks more than so much of what it finds.
-  const most = (L.harbour ? H.most : S.most) * SHIPS.reduce((s, c) => s + (S.aim[c] > 0 ? have[c] : 0), 0);
-  if (count > most) { for (const c of SHIPS) sunk[c] *= most / count; hits *= most / count; count = most; }
+  if (B) {
+    // Crews go for the big ships; each class has its own limit; later hits pile on ships already sinking; the raid's luck.
+    for (const c of SHIPS) {
+      const room = have[c] * B.most[c], h = ((hits * have[c] * aim[c]) / weight) * B.luck[c];
+      sunk[c] = room > 0 && h > 0 ? Math.min(have[c], room * (1 - Math.exp(-Math.pow(h / (B.takes[c] * room), B.pile)))) : 0;
+      count += sunk[c];
+    }
+  } else {
+    for (const c of SHIPS) { sunk[c] = Math.min(have[c], ((hits * have[c] * S.aim[c]) / weight) / S.takes[c]); count += sunk[c]; }
+    // No strike sinks more than so much of what it finds.
+    const most = (L.harbour ? H.most : S.most) * SHIPS.reduce((s, c) => s + (S.aim[c] > 0 ? have[c] : 0), 0);
+    if (count > most) { for (const c of SHIPS) sunk[c] *= most / count; hits *= most / count; count = most; }
+  }
   if (L.tough) {
     const plain = { ...sunk }, tough = L.tough;
     const by = L.fleets.map((x, i) => {
@@ -2795,6 +2823,8 @@ export function assessAir(g: Game, fleets: AirFleet[], m: AirMission, target: nu
   const wx = weatherOn(g);
   const sky: Sky = wx ? (sea ? skyAtSea(g, zone) : skyAt(g, target)) : 'clear';
   const out: AirAssess = { why: null, place, att: [], def: [], E: 0, Epow: 0, B: 0, D: 0, Dpow: 0, radar: null, bomberLoss: 0, defence: 0, drilled: 0, aa: 0, guns: { light: 0, heavy: 0, all: 0 }, standing: 0, squadrons: 0, groups: 0, gunLoss: 0, lines: [], ships: [], flak: 0, spoil: 0, naval: 1, again: 1, surprise: false, sky, aim: cloudAim(sky, night) };
+  // (Release 2, wxstations.ts) A country with a forecast sends its bombers on the clearest days of a cloudy month.
+  if (sky === 'cloud') out.aim = pickedAim(g, nat, sea ? zoneOfSea(g, zone) : zoneOfRegion(g, target), out.aim);
   if (known) out.known = known;
   if (!fleets.length) { out.why = 'No air fleet has these orders.'; return out; }
   if (sky === 'closed') { out.why = `Closed sky this month: nothing flies over ${placeName(place)}.`; return out; }
@@ -2804,6 +2834,8 @@ export function assessAir(g: Game, fleets: AirFleet[], m: AirMission, target: nu
   if (m === 'harbour' && !out.ships.length) { out.why = 'No enemy warships lie in harbour there.'; return out; }
   // A harbour raided in the month war is declared on its fleet is caught unready.
   out.surprise = m === 'harbour' && out.ships.some((x) => g.flags[`war:${nat}:${x.nat}`] === g.turn);
+  // (Ships in harbour, release 2, berths.ts: the harbour's own law of hits and this raid's luck, only with its switch on.)
+  if (m === 'harbour') { const b = berthsLaw(g, nat, target, fleets.map((f) => f.id)); if (b) out.berths = b; }
   // (Airfields as targets: a field raided in the month war opens between the two is caught unready, as a harbour is.)
   if (m === 'airfield' && g.regions[target]) out.surprise = warOpens(g, nat, g.regions[target].ctrl);
   const unready = out.surprise ? CARRIERS.harbour.unready : 1;
@@ -3009,7 +3041,7 @@ export function assessAir(g: Game, fleets: AirFleet[], m: AirMission, target: nu
     label: 'Forces',
     // (Fog on raids: weighed on one side's knowledge, only the groups it knows of for sure are named, and the fighters
     // last seen near the place are said as last seen, not as there.)
-    value: `${[af ? planes(af, 'fighter') : '', ab ? planes(ab, 'bomber') : ''].filter(Boolean).join(' and ')} against ${known ? `${df ? planes(df, 'fighter') : 'no fighters'} known for sure${unseenUp > 0 ? `; about ${Math.round(known.extra).toLocaleString('en-US')} ${df ? 'more ' : ''}were last seen near it` : ''}` : df ? planes(df, 'fighter') : 'no fighters'}`,
+    value: `${[af ? planes(af, 'fighter') : '', ab ? planes(ab, 'bomber') : ''].filter(Boolean).join(' and ')} against ${known ? `${df ? planes(df, 'fighter') : 'no fighters'} known for sure${unseenUp > 0 ? (known.blind ? `; never seen, so reckoned at the worst: about ${Math.round(known.extra).toLocaleString('en-US')}${df ? ' more' : ''}` : `; about ${Math.round(known.extra).toLocaleString('en-US')} ${df ? 'more ' : ''}were last seen near it`) : ''}` : df ? planes(df, 'fighter') : 'no fighters'}`,
     effect: out.D < df ? `About ${Math.round(out.D).toLocaleString('en-US')} of the defending fighters can meet the raids` : undefined,
   });
   // (A raid flown on an order the defender's agent read: the report says so, ruling 135(c).)
@@ -3031,12 +3063,15 @@ export function assessAir(g: Game, fleets: AirFleet[], m: AirMission, target: nu
       label: 'In range to intercept',
       value: `About ${planes(out.squadrons, 'fighter squadron')}`,
       effect: unseenUp > 0
-        ? `From ${list(out.def.map((x) => theUnit(x.f.name)))}, and the others last seen near it: about ${Math.round(out.D).toLocaleString('en-US')} fighters may meet the raid.`
+        ? `From ${list(out.def.map((x) => theUnit(x.f.name)))}, and ${known?.blind ? 'the others reckoned at the worst, the place never having been seen' : 'the others last seen near it'}: about ${Math.round(out.D).toLocaleString('en-US')} fighters may meet the raid.`
         : `From ${list(out.def.map((x) => theUnit(x.f.name)))}: about ${Math.round(out.D).toLocaleString('en-US')} fighters can meet the raid.`,
     });
   } else if (unseenUp > 0) {
     // (Fog on raids: no group known for sure, but the forecast counts the fighters last seen near the place, all rising.)
-    out.lines.push({ label: 'In range to intercept', value: `About ${planes(out.squadrons, 'fighter squadron')}, not seen now`, effect: `Reckoned from the fighters last seen near it, all of them rising: about ${Math.round(out.D).toLocaleString('en-US')} fighters may meet the raid.` });
+    // (Never seen: the most the side has seen of its holder elsewhere, said as the guns' worst is said.)
+    out.lines.push(known?.blind
+      ? { label: 'In range to intercept', value: `Not scouted, so reckoned at the worst: about ${planes(out.squadrons, 'fighter squadron')}`, effect: `It was never seen. About ${Math.round(out.D).toLocaleString('en-US')} fighters may meet the raid, or far fewer: a scouting flight tells.` }
+      : { label: 'In range to intercept', value: `About ${planes(out.squadrons, 'fighter squadron')}, not seen now`, effect: `Reckoned from the fighters last seen near it, all of them rising: about ${Math.round(out.D).toLocaleString('en-US')} fighters may meet the raid.` });
   } else out.lines.push({ label: 'In range to intercept', value: known ? 'No enemy fighters known for sure' : 'No enemy fighters' });
   if (out.height && out.B > 0) {
     // An escorted raid: where the warning puts the defenders against the bombers, and where the escort's roles put it.
@@ -3068,16 +3103,24 @@ export function assessAir(g: Game, fleets: AirFleet[], m: AirMission, target: nu
     const Seen = (ago: number): string => { const w = seenAgo(ago); return `${w.charAt(0).toUpperCase()}${w.slice(1)}`; };
     const seen = known ? known.seen ?? -1 : -1;
     const counts = m === 'bomb' || night || m === 'harbour' || m === 'town';
+    // (The UI director's answer of 26 Nov 2026 02:06Z, 1: under fog the Flak line names the place the guns line beside it
+    // names, so one card never reads as two sets of guns: a town raid round {Leipzig}, a harbour raid round {the harbour
+    // of Bremen}, the factories as today, round {Rhineland}. Her rule of 26 Nov 2026 04:32Z: the place takes the news's
+    // article wherever it prints, and this line is new in release 2, so always, with no guard: round {the Ruhr}, round
+    // {the harbour of the Cotentin}; a place without one is unchanged, round {Kent}. The town's own name is as it is; a
+    // town that has none takes its province's name, and that name its article, always on this line: round {the Valdai}.
+    // The UI director, 26 Nov 2026 06:13Z, A.)
+    const flakAt = m === 'town' ? placeName(townName(g.regions[target])) : m === 'harbour' ? harbourOf(placeName(place)) : placeName(place);
     const flakWords = (): string => {
       // (Her 21:22Z marks, case e: the clause, where it knows of guns built there, on the line, an airfield raid and a
       // fight for the sky flown with bombers (they hit its airfields) as on troops.)
       const not = m === 'ground' ? 'troops in the field' : m === 'line' ? 'the line' : m === 'airfield' ? 'the airfield' : m === 'superiority' ? 'the airfields' : '';
       if (!counts) return not && (known ? seen > 0 : gunsAt(g, target) > 0) ? `Only the ${S} light guns every target has: the guns built here guard the town, not ${not}.` : Only;
       if (!out.guns.all) return !known ? Only : seen === 0 ? noneSeen(known.ago ?? 0) : `None reckoned built: ${only}`;
-      if (known && seen < 0) return `Not scouted, so reckoned at the worst: about ${n(out.guns.all)} guns built round ${placeName(place)}, ${split}`;
+      if (known && seen < 0) return `Not scouted, so reckoned at the worst: about ${n(out.guns.all)} guns built round ${flakAt}, ${split}`;
       // (Her 21:22Z marks, case c: a place seen at a level, the month is the hedge, leading the line: "Seen two months
       // ago: about 720 guns built round Rhineland, ...".)
-      return known ? `${Seen(known.ago ?? 0)}: about ${n(out.guns.all)} guns built round ${placeName(place)}, ${split}` : `About ${n(out.guns.all)} guns built here, ${split}`;
+      return known ? `${Seen(known.ago ?? 0)}: about ${n(out.guns.all)} guns built round ${flakAt}, ${split}` : `About ${n(out.guns.all)} guns built here, ${split}`;
     };
     out.lines.push({
       label: 'Flak',
@@ -3093,7 +3136,9 @@ export function assessAir(g: Game, fleets: AirFleet[], m: AirMission, target: nu
     const least = Math.min(...packed.map((f) => crowding(g, f)));
     out.lines.push({
       label: 'Airfields',
-      value: `The airfields of ${list(bases)} are crowded`,
+      // (City defences, the switch on: each base by the news's name, "The airfields of Kent and the Ruhr are crowded";
+      // off, as shipped. The UI director, 26 Nov 2026 05:44Z, 3.)
+      value: `The airfields of ${list(cityDefences(g) ? bases.map((b) => placeName(b)) : bases)} are crowded`,
       effect: `${list(packed.map((f) => f.name))} can fly only ${Math.round(least * 100)}% of ${packed.length === 1 ? 'its' : 'their'} aircraft from there`,
     });
   }
@@ -3101,19 +3146,36 @@ export function assessAir(g: Game, fleets: AirFleet[], m: AirMission, target: nu
   // on the Flak line. Seen at a level: "Level 2 guns ringed the factories of Rhineland when seen two months ago"; never
   // scouted: "Not scouted, so reckoned at the worst: level 3 guns round the factories of Rhineland". In sight, as before.
   // The searchlights' hedge below reads the same `known`.)
-  const aaLine = (round: string): string => !known ? `Level ${out.aa} guns ring ${round}`
+  // (City defences, the switch on: the factories' place takes its article as the news gives it, "the factories of the
+  // Ruhr", so that the card's lines agree with the Searchlights line below; with the switch off the line prints as
+  // shipped. The UI director, 26 Nov 2026 04:10Z. A town raid's line names its town and is left as it is. The guard
+  // is laid here on the line's maker, not at its two calls below, so that it joins clean beside the air rules' own
+  // change to the town's call.)
+  const works = `the factories of ${place}`, worksNamed = cityDefences(g) ? `the factories of ${placeName(place)}` : works;
+  const aaLine = (at: string, round = at === works ? worksNamed : at): string => !known ? `Level ${out.aa} guns ring ${round}`
     : (known.seen ?? -1) < 0 ? `Not scouted, so reckoned at the worst: level ${out.aa} guns round ${round}`
       : `Level ${out.aa} guns ringed ${round} when ${seenAgo(known.ago ?? 0)}`;
   // City defences, a night raid with the switch on: how the guns fire in the dark, and what they bring down against
   // what they would by day (the UI director's words, section 3). Empty otherwise.
   const dark = cn ? `By night they fire ${!cn.radar ? 'blind' : cn.lit > 0 ? 'by radar and searchlight' : 'by radar'}, and bring down about ${Math.round(cn.share * 100)}% as many bombers as they would by day.` : '';
-  if (out.aa && m === 'harbour') out.lines.push({ label: 'Anti-aircraft guns', value: aaLine(harbourOf(place)), effect: dark || 'They bring down more of the bombers' });
+  // (The harbour's guns line is shipped, so its place takes the news's article only under city defences' switch, off as
+  // shipped: "Level 2 guns ring the harbour of the Cotentin". The UI director, 26 Nov 2026 04:32Z.)
+  if (out.aa && m === 'harbour') out.lines.push({ label: 'Anti-aircraft guns', value: aaLine(harbourOf(cityDefences(g) ? placeName(place) : place)), effect: dark || 'They bring down more of the bombers' });
   if (m === 'town') {
     const r = g.regions[target], gone = breachOf(g, r);
     out.lines.push({ label: 'The town', value: `Troops inside ${placeName(townName(r))} fight ${Math.round((townBonus(g, r) - 1) * 100)}% stronger${townWorksPhrase(g, r)}${gone > 0 ? `, with ${Math.round(gone * 100)}% of its works already broken down` : ''}`, effect: `${SIEGE.bombard.raidFull} bombers getting through break down ${SIEGE.breach.raid}% of its works, fewer their share; bombs never break more than ${breachCeiling('raid')}% in all` });
   }
-  if (out.aa && m === 'town') out.lines.push({ label: 'Anti-aircraft guns', value: aaLine(placeName(place)), effect: dark ? `They stop ${Math.round(out.aa * WORKS.aa.cut * 100)}% of the bombing. ${dark}` : `They stop ${Math.round(out.aa * WORKS.aa.cut * 100)}% of the bombing and bring down more of the bombers` });
-  else if (out.aa) out.lines.push({ label: 'Anti-aircraft guns', value: aaLine(`the factories of ${placeName(place)}`), effect: dark ? `They stop ${Math.round(out.aa * WORKS.aa.cut * 100)}% of the bombing. ${dark}` : `They stop ${Math.round(out.aa * WORKS.aa.cut * 100)}% of the bombing and bring down more of the bombers` });
+  // (The town's guns name the town, as the card's town line does, in all three forms: the UI director's answer of 25 Nov
+  // 2026 22:29Z, question 1, "Level {2} guns ring {Metz}". One card names one place. A town that has no name of its own
+  // takes its province's, and that name its article, "Level 2 guns ring the Valdai". The rules line gave the article
+  // only under city defences' switch; the Play line's 1.5.2 gives a place its article wherever it prints (the UI
+  // director's final read, 25 Nov 2026 15:42Z), so on the join it is always there. The UI director, 26 Nov 2026 06:13Z, A.)
+  if (out.aa && m === 'town') out.lines.push({ label: 'Anti-aircraft guns', value: aaLine(placeName(townName(g.regions[target]))), effect: dark ? `They stop ${Math.round(out.aa * WORKS.aa.cut * 100)}% of the bombing. ${dark}` : `They stop ${Math.round(out.aa * WORKS.aa.cut * 100)}% of the bombing and bring down more of the bombers` });
+  // (Not on a harbour card under city defences' switch, the same switch as the harbour line's article: the harbour's line
+  // above reads out the same guns, out.aa being the province's one works level, and "They stop N% of the bombing" is not
+  // true of the hits on ships. The UI director, 26 Nov 2026 05:17Z, round eight, 6: "The harbour card keeps the
+  // harbour's line alone ... off, as shipped." A line of the card only: no figure reads it.)
+  else if (out.aa && !(m === 'harbour' && cityDefences(g))) out.lines.push({ label: 'Anti-aircraft guns', value: aaLine(`the factories of ${placeName(place)}`), effect: dark ? `They stop ${Math.round(out.aa * WORKS.aa.cut * 100)}% of the bombing. ${dark}` : `They stop ${Math.round(out.aa * WORKS.aa.cut * 100)}% of the bombing and bring down more of the bombers` });
   // City defences: the searchlights' line, a night raid with lights built and the switch on (the UI director's words,
   // section 2). One line, the reading that governs: cloud, then no guns, then no Fighter control, then too many bombers.
   // The clauses that rest on the guns' levels (none, some lit, every level lit) read the side's count under fog on raids,
@@ -3123,17 +3185,20 @@ export function assessAir(g: Game, fleets: AirFleet[], m: AirMission, target: nu
   // ruled one hedge for both lines (25 Nov 2026 22:24Z), and the words are the UI director's (22:27Z and 22:30Z): the
   // guns are "built here", or "can be built here" where never scouted, and counts are in words.
   if (cn && cn.lights > 0) {
-    const over = `Level ${cn.lights} searchlights over ${placeName(place)}`, few = 'they help the night fighters a little.';
+    // (The place takes its article as the news gives it, "over the Ruhr", "over the Saar"; a name without one stays
+    // bare, "over Kent": the UI director, 26 Nov 2026 03:59Z.)
+    const where = placeName(place);
+    const over = `Level ${cn.lights} searchlights over ${where}`, few = 'they help the night fighters a little.';
     const never = !!known && (known.seen ?? -1) < 0;
     const when = known && !never ? ` when ${seenAgo(known.ago ?? 0)}` : '';
     const none = !known ? 'There are no guns built here for them to light.' : never ? 'No guns are reckoned built here for them to light.' : `There were no guns built here for them to light${when}.`;
     const radar = never ? 'Not scouted, so reckoned at the worst: with radar laying the guns' : 'With radar laying the guns';
     const built = never ? 'guns that can be built here' : `guns built here${when}`;
     out.lines.push(cn.cloud
-      ? { label: 'Searchlights', value: `Cloud over ${placeName(place)}`, effect: 'The searchlights cannot see the bombers through it.' }
+      ? { label: 'Searchlights', value: `Cloud over ${where}`, effect: 'The searchlights cannot see the bombers through it.' }
       : !cn.guns ? { label: 'Searchlights', value: over, effect: `${none} They help the night fighters a little.` }
         : !cn.radar ? { label: 'Searchlights', value: over, effect: "Without Fighter control's radar to lay the guns, they help only the night fighters, a little." }
-          : cn.sat < 1 ? { label: 'Searchlights', value: 'More bombers than the lights can hold', effect: `About ${Math.round(out.B).toLocaleString('en-US')} bombers over ${placeName(place)}, and a beam holds one at a time: the lights do about ${Math.round(cn.sat * 100)}% of their work.` }
+          : cn.sat < 1 ? { label: 'Searchlights', value: 'More bombers than the lights can hold', effect: `About ${Math.round(out.B).toLocaleString('en-US')} bombers over ${where}, and a beam holds one at a time: the lights do about ${Math.round(cn.sat * 100)}% of their work.` }
             : { label: 'Searchlights', value: over, effect: cn.lit >= cn.guns ? `${radar}, they light every level of ${never ? '' : 'the '}${built}, and ${few}` : `${radar}, they light ${upToTen(cn.lit)} of the ${upToTen(cn.guns)} levels of ${built}, and ${few}` });
   }
   if (out.ships.length) {
@@ -3288,6 +3353,9 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
   if (battle?.fell) for (const x of a.att) if (battle.fell[x.f.id]) muster(g, x.f);
   const C = AIR.combat, I = intensity(m);
   const sea = m === 'strike' || m === 'fleet', night = m === 'night';
+  // (Release 2, escapelines.ts, behind its switch) The player runs an escape line: his rosters are made up as the raid
+  // sets out, and the pilots he has lost so far are noted, so that those lost on this raid are known. -1 for none.
+  const lostPilots = !sea && !transit && linesReady(g, nat, a.att.map((x) => x.f)) ? airPool(g, nat).lostPilots : -1;
   // The sea fought over: the one struck, or the one the fleet struck is in.
   const zone = m === 'fleet' ? a.ships[0].zone : target;
   // Where at sea, as the UI director's sea words say it: "in the North Sea", "off the Azores".
@@ -3375,6 +3443,12 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
   let fh: FieldHit | null = null;
   // (A raid on troops with the strafers' rule on, strafers.ts: the names of the groups that went down, for the report.)
   let strafed: string[] | undefined;
+  // (And those of them that went down with under one fighter's weight on the troops: the UI director, 19:10Z A5.)
+  let strafeLittle: AirReport['strafeLittle'];
+  // (And, fought out, those whose strafing fuel or a catch ended short, as the battle knows it: 21:22Z j and k, 21:28Z.)
+  let strafeEnd: AirReport['strafeEnd'];
+  // (And, fought out, the fighter groups of the raid that did not go down for no cause of their own: 26 Nov 03:59Z, 2.)
+  let strafeStayed: string[] | undefined;
   const bookGround = (hit: FieldHit): void => {
     for (const x of hit.losses) {
       const f = g.airFleets.find((y) => y.id === x.id);
@@ -3626,6 +3700,46 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
       // the report names its groups and in the raid's order. Nothing is drawn: a record only.)
       const down = route === 'fought' ? battle?.strafers ?? [] : strafers;
       strafed = a.att.flatMap((x, i) => (down.includes(x.f.id) ? [att[i].fleet] : []));
+      // (A5, the UI director 19:10Z and 19:17Z; the design director 19:09Z item 3, "the words never say more than the
+      // weight was, counted in the game's own unit": a group that went down with a weight on the troops under one
+      // fighter's, the weight the raid booked for it (settled, its fighters left x esc x crowd x carry, as `low` weighs it;
+      // fought, what its passes counted), is told as having too little fight left to do any harm. Alone: they were all
+      // that reached the troops, no bomber's weight and no other strafer's.)
+      const booked = (x: AirAssess['att'][number]): number => (route === 'fought' ? battle?.strafedBy?.[x.f.id] ?? 0 : x.f.ftr * x.esc * x.crowd * carry);
+      // (j, k and the new case, the UI director 21:22Z and 21:28Z: "A group that went down takes the line of what ended
+      // its pass, as the battle knows it; the A5 line only where neither fuel nor a jump ended it", a group in one line
+      // only. Fought out only: the battle's strafeEnd, by group, 'short' (bingo before its go-down: it never went down),
+      // 'fuel' (bingo after it) or 'caught'; a group that did a fighter's harm or more strafed, whatever ended it. Settled,
+      // or handed to the staff, no fuel and no catch is known, so none of these lines is made. The fuel and caught lines
+      // are kept for a group ended before it finished any pass (the UI director, 26 November 2026 02:06Z, answer 3). A
+      // group that FINISHED a pass before fuel or a catch ended its strafing is read by the weight of its passes, as A5
+      // reads it (her refinement of answer 4, 26 November 2026 03:59Z: "The test is the weight of its passes, not what
+      // ended them"): under one fighter's weight, the A5 line, whether or not bingo or a catch came after; a fighter's
+      // weight or more, "went down and strafed". The battle books a group in strafedBy only as a pass of its finishes, so
+      // its key there is "finished a pass", and booked() is the weight of its passes. Which sentence only: nothing booked
+      // moves.)
+      const ends = route === 'fought' ? battle?.strafeEnd ?? {} : {};
+      const passed = (x: AirAssess['att'][number]): boolean => route === 'fought' && !!battle?.strafedBy && Object.prototype.hasOwnProperty.call(battle.strafedBy, x.f.id);
+      const end: NonNullable<AirReport['strafeEnd']> = {};
+      const little: string[] = [];
+      // (The UI director, 26 November 2026 03:59Z, 2: "Where a group that did not go down has no cause line of its own, it
+      // takes a plain line after the cause lines": a fighter group of the raid (fighters flying with it) that did not go
+      // down, with no strafeEnd of its own. Fought out, the battle says who went down; settled, or handed to the staff,
+      // the settled reckoning does (`strafers`, the groups its rule sent down), and every group of the raid is in a.att
+      // with the fighters it flew (x.ftr), so the same raid names the same groups either way: her answer of 26 November
+      // 2026 05:17Z, round eight, 2, "A settled raid names the groups that did not go down, as a fought one does". Which
+      // sentence only: nothing booked moves.)
+      const stayed: string[] = [];
+      a.att.forEach((x, i) => {
+        const went = down.includes(x.f.id), why = ends[x.f.id];
+        if (went && booked(x) >= 1) return;
+        if ((why === 'short' && !went) || ((why === 'fuel' || why === 'caught') && !(went && passed(x)))) (end[why] ??= []).push(att[i].fleet);
+        else if (went) little.push(att[i].fleet);
+        else if (!why && x.ftr > 0) stayed.push(att[i].fleet);
+      });
+      if (Object.keys(end).length) strafeEnd = end;
+      if (stayed.length) strafeStayed = stayed;
+      if (little.length) strafeLittle = { names: little, ...(little.length === strafed.length && !end.fuel && !end.caught && !(through > 0) ? { alone: true as const } : {}) };
     }
     let divs = 0;
     for (const c of foes) {
@@ -3635,10 +3749,15 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
       divs += c.divs;
     }
     value += cut * divs * G.value;
+    // (The strafers' rule, the UI director 19:17Z and 21:22Z, i: where the harm rounds to nothing, a line that says the
+    // outcome only, true beside any report and on either side: the cut printing as 0%, "The raids did the troops little
+    // harm."; the cut nothing at all, "The raids did the troops no harm.". Off, the Play line's words of 1.5.2: a cut
+    // that rounds to nothing is "less than 1%", and a raid that reached troops and cut nothing says so.)
     const whom = foes.length === 1 ? foes[0].name : `the ${foes.length} corps`;
-    result = cut > 0
+    result = (rule ? Math.round(cut * 100) > 0 : cut > 0)
       ? `The raids cut the organisation of ${whom} at ${placeName(r.name)} by ${sharePct(cut)}${foes.some((c) => c.dug) ? ', less where they are dug in' : ''}. They fight the weaker for it until they have rested.`
-      : foes.length && through + low > 0 ? `The raids did not cut the organisation of ${whom} at ${placeName(r.name)}.` : 'The aircraft found little to hit.';
+      : rule ? (cut > 0 ? 'The raids did the troops little harm.' : 'The raids did the troops no harm.')
+        : foes.length && through + low > 0 ? `The raids did not cut the organisation of ${whom} at ${placeName(r.name)}.` : 'The aircraft found little to hit.';
   } else {
     const S = AIR.damage.shipping;
     const frac = Math.min(S.maxSink, S.sink * (through / (through + S.scale)));
@@ -3733,8 +3852,13 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
   if (strafed) rep.strafed = strafed;
   // City defences: the searchlights' reading over a night raid, only with the switch on (absent otherwise).
   if (a.lights) rep.lights = { ...a.lights };
+  if (strafeLittle) rep.strafeLittle = strafeLittle;
+  if (strafeEnd) rep.strafeEnd = strafeEnd;
+  if (strafeStayed) rep.strafeStayed = strafeStayed;
   g.airReports.push(rep);
   storyAir(g, m === 'fleet' ? 'strike' : m === 'harbour' || m === 'town' || m === 'airfield' ? 'bomb' : m, sea ? zone : target, a.att.map((x) => x.f), a.def.map((x) => x.f), { sky, sunk: shipsSunk, attLost: aLost, defLost: dLost, guns, ...(battle?.fell ? { fallen: battle.fell, shot: battle.shot } : {}) });
+  // (Release 2, escapelines.ts, behind its switch) The fighter pilots who came down, and the news of those the line hides.
+  if (lostPilots >= 0) pilotsDown(g, a.att.map((x, i) => ({ f: x.f, lost: att[i].lostFtr })), airPool(g, nat).lostPilots - lostPilots, target);
   // (Release 2, earned names for air groups under the switch 'nicknames', airnicks.ts: the missions completed and the
   // hard fights, read from what the raid has just recorded. Off, nothing is counted or written.)
   if (nicknamesOn(g)) airRaidFlown(g, m, { odds: rep.odds, bombers: a.B, bombed, E: a.E, D: a.D, sky: sky || held }, a.att.map((x, i) => ({ f: x.f, side: att[i] })), a.def.map((x, i) => ({ f: x.f, side: def[i] })), sea ? -1 : target);
@@ -3982,7 +4106,8 @@ function baseByThreat(g: Game, nat: string, mine: AirFleet[], beaches: number[],
   if (!places.length) return;
   const at = new Map(places.map((id, i) => [id, i]));
   const ask = new Float64Array(places.length);
-  for (const e of g.airFleets) {
+  // (The enemy under your fog, staffknows.ts: the enemy's groups as this staff knows them, where it does.)
+  for (const e of (skiesReckoned(g, nat) as AirFleet[] | null) ?? g.airFleets) {
     if (!atWar(g, nat, e.nat) || e.ftr + e.bmr <= 0) continue;
     const R = reach(e, g), w = airWeight(g, e.nat) ?? 1;
     // Its fighters and bombers go for troops; only its bombers for cities and works.
@@ -4481,7 +4606,18 @@ function planSky(g: Game, nat: string, mine: AirFleet[], skies: number[]): PlanS
   const reaches = (f: AirFleet, t: number): boolean => whyNotMission(g, f, 'superiority', t) === null;
   const land = (): AirFleet[] => mine.filter((f) => !afloat(f) && !named.has(f.id));
   const from = new Map<number, Map<number, number>>();
-  const over = (t: number): Map<number, number> => { let m = from.get(t); if (!m) { m = fightersOverFrom(g, t, nat); from.set(t, m); } return m; };
+  // (The enemy under your fog, staffknows.ts: which field the fighters come from it knows only of the fields it sees whole,
+  // by the gate that chooses its airfield raids. That the sky over a shore is denied the player's own landing card tells him.)
+  const sees = underFog(g, nat) ? sightOf(g, nat) : null;
+  const over = (t: number): Map<number, number> => {
+    let m = from.get(t);
+    if (!m) {
+      m = fightersOverFrom(g, t, nat);
+      if (sees) for (const b of [...m.keys()]) if (!fieldKnown(g, nat, b, sees)) m.delete(b);
+      from.set(t, m);
+    }
+    return m;
+  };
   const done = new Set<number>();
   let flown = 0;
   for (const s of shores) {
@@ -4572,6 +4708,11 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
   const you = B ? seat(g) : null;
   const rng = airRng(g, `staff:${nat}`);
   const used = new Set<number>();
+  // (One look serves every raid weighed with nothing flown in between: airfog.ts StaffLook. Drawn when first asked
+  // for, and thrown away the moment anything flies. Nothing with the fog on raids off.)
+  const foggy = raidFogOn(g);
+  let look: StaffLook | null = null;
+  const seeing = (): StaffLook | undefined => (foggy ? (look ??= staffLook(g, nat)) : undefined);
   // (A group on ground support flies over the army's battles, not on raids or sweeps. Nor does a group a landing
   // plan has named for its sky fly anything else this month: planSky.)
   const fit = (f: AirFleet): boolean => !used.has(f.id) && f.flew !== g.turn && f.mission === 'support' && !f.close && !plan?.named.has(f.id);
@@ -4586,7 +4727,9 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
       if (atWar(g, nat, r.ctrl) && r.units.some((u) => !u.dead && atWar(g, nat, u.nat))) front.set(j, (front.get(j) ?? 0) + c.divs);
     }
   }
-  const foes = (r: Region): number => r.units.reduce((s, u) => s + (!u.dead && atWar(g, nat, u.nat) ? u.divs : 0), 0);
+  // (The enemy under your fog, staffknows.ts: his divisions there as this staff reckons them.)
+  const eye = staffEye(g, nat, characterOf(g, nat));
+  const foes = (r: Region): number => (eye ? reckonSeen(g, eye, r, (u) => atWar(g, nat, u.nat)).reduce((s, x) => s + x.divs, 0) : r.units.reduce((s, u) => s + (!u.dead && atWar(g, nat, u.nat) ? u.divs : 0), 0));
   // The air force comes to a front only where the armies are fighting: a quiet front stays quiet in the air too.
   // A stretch of front is live where a battle has been fought on it or beside it since last month, or where this
   // nation's staff has an offensive under way against the troops that hold it.
@@ -4613,6 +4756,7 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
   const soured = (m: AirMission, t: number): boolean => !!S && g.turn < (g.flags[`rso:${nat}:${m}:${t}`] ?? 0);
   const send = (m: AirMission, t: number, fleets: AirFleet[], k: number): void => {
     const rep = fly(g, nat, m, t, fleets, `:staff${k}`);
+    look = null;
     hit.add(t);
     for (const f of fleets) { used.add(f.id); if (rep) { f.mission = m; f.target = t; f.flew = g.turn; } }
     if (!rep || !S || (m !== 'bomb' && m !== 'night')) return;
@@ -4660,7 +4804,7 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
       for (const [t, divs] of spots) {
         const fleets = fightersAt(base).filter((f) => f.ready >= R.ready && whyNotMission(g, f, 'superiority', t) === null);
         if (!fleets.length) continue;
-        const { a, fc } = staffWeigh(g, nat, fleets, 'superiority', t);
+        const { a, fc } = staffWeigh(g, nat, fleets, 'superiority', t, seeing());
         if (!fc || a.E < AIR.sky.least) continue;
         if (fc.odds < AIR.sky.win * R.sky) continue;
         const v = R.skyWorth * Math.min(1, divs / 6) + fc.foeLoss - fc.ftrLoss;
@@ -4674,7 +4818,7 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
       if (hit.has(t)) continue;
       const fleets = mine.filter((f) => fit(f) && f.kind === 'ftr' && f.ftr > 0 && f.ready >= R.ready && f.ready >= AIRWAR.ai.escortReady && whyNotMission(g, f, 'superiority', t) === null);
       if (!fleets.length) continue;
-      const { a, fc } = staffWeigh(g, nat, fleets, 'superiority', t);
+      const { a, fc } = staffWeigh(g, nat, fleets, 'superiority', t, seeing());
       if (!fc || a.E < AIR.sky.least) continue;
       if (fc.odds < AIR.sky.win * BP.sky) continue;
       const v = R.skyWorth + fc.foeLoss - fc.ftrLoss;
@@ -4695,7 +4839,7 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
     if (!bombers.length) return;
     const fleets = [...bombers];
     for (const base of new Set(bombers.map(homeOf))) fleets.push(...fightersAt(base).filter((e) => whyNotMission(g, e, 'line', t) === null));
-    const { fc } = staffWeigh(g, nat, fleets, 'line', t);
+    const { fc } = staffWeigh(g, nat, fleets, 'line', t, seeing());
     if (!fc) return;
     if (fc.bomberLoss > rules.loss || fc.success < R.success || fc.cut < rivalsData.soften.raid) return;
     send('line', t, fleets, flown++);
@@ -4718,14 +4862,15 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
   // Fog on raids (airfog.ts, its switch on): before it weighs them, the staff photographs the targets it would weigh
   // that it has never seen, or last saw too long ago, so many a month; then it weighs every target on what it knows.
   if (raidFogOn(g)) {
-    const look: number[] = [];
+    const photos: number[] = [];
     const fields = new Set<number>();
     for (const f of leads().sort((a, b) => b.bmr - a.bmr || a.id - b.id)) {
       if (fields.has(homeOf(f))) continue;
       fields.add(homeOf(f));
-      for (const r of worksFor(f)) if (!look.includes(r.id)) look.push(r.id);
+      for (const r of worksFor(f)) if (!photos.includes(r.id)) photos.push(r.id);
     }
-    staffScouts(g, nat, mine, look);
+    staffScouts(g, nat, mine, photos);
+    look = null;
   }
   // The bombers: so many raids a month as the staff's share of the groups fit to fly, taken to the nearest whole raid by the luck of the month.
   const most = Math.floor(leads().length * rules.share + rng.range(0, 1));
@@ -4742,7 +4887,7 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
         if (soured(m, r.id)) return;
         // (The fight back: a staff never bombs the factories of its own country's ground the enemy has taken.)
         if (FB && (m === 'bomb' || m === 'night') && r.owner === nat) return;
-        const { fc } = staffWeigh(g, nat, fleets, m, r.id);
+        const { fc } = staffWeigh(g, nat, fleets, m, r.id, seeing());
         if (!fc) return;
         if (fc.bomberLoss > rules.loss || fc.success < R.success || (m === 'line' && fc.cut < rivalsData.soften.raid)) return;
         // Factories stopped, a factory wrecked, a junction cut or an army shaken, against the aircraft it should cost.
@@ -4789,7 +4934,7 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
     // (Release 2, the sea patrol, where it is live and laid: before the raid flies the patrol staff weighs its bomber
     // group's patrol against the raid's own score, and a group it takes onto patrol gives up the raid, which is not
     // flown (the design director's ruling of 24 November 2026 17:49Z, 2 (a)). The month's count of raids stands.)
-    if (patrol?.(pick.best.fleets[0], pick.best.v)) continue;
+    if (patrol?.(pick.best.fleets[0], pick.best.v)) { look = null; continue; }
     send(pick.best.m, pick.best.t, pick.best.fleets, flown++);
   }
 }
@@ -4830,9 +4975,11 @@ export function fieldOrder(g: Game, nat: string, field: number): { groups: numbe
   const escorts = g.airFleets.filter((x) => here(x) && x.kind === 'ftr' && x.ftr > 0 && x.ready >= AIRWAR.ai.escortReady);
   const S = R.sour;
   let best: { m: 'bomb' | 'night'; t: number; fleets: AirFleet[]; v: number } | null = null;
+  // (Nothing flies while an order is written: one look serves the whole weighing, airfog.ts StaffLook.)
+  let look: StaffLook | undefined;
   const weigh = (m: 'bomb' | 'night', r: Region, fleets: AirFleet[]): void => {
     if (S && g.turn < (g.flags[`rso:${nat}:${m}:${r.id}`] ?? 0)) return;
-    const { fc } = staffWeigh(g, nat, fleets, m, r.id);
+    const { fc } = staffWeigh(g, nat, fleets, m, r.id, raidFogOn(g) ? (look ??= staffLook(g, nat)) : undefined);
     if (!fc) return;
     if (fc.bomberLoss > rules.loss || fc.success < R.success) return;
     const railWorth = r.fac <= 0 ? rules.rail : 1;
@@ -4964,6 +5111,20 @@ export function strafersExpected(g: Game, a: AirAssess, air: number): { ids: num
     weight += l * keep;
   }
   return { ids, left, fire: left * carry * fire, weight, parts };
+}
+
+/**
+ * Why the card names no likely strafer, the first cause that is true (the UI director, 19:10Z and 19:17Z; strafers.ts
+ * WhyNone): no fighter group with the raid; else none with the reach to strafe (canStrafe); else none carries any of
+ * its fight (strafeCarry 0: the defenders' weight at or above the raid's fighters'); else the air fight the card expects
+ * leaves none of them more likely than not a fighter (strafersExpected).
+ */
+export function strafeNone(g: Game, a: AirAssess): WhyNone {
+  const ftr = a.att.filter((x) => x.ftr > 0);
+  if (!ftr.length) return 'alone';
+  if (!ftr.some((x) => canStrafe(g, x))) return 'reach';
+  if (!(strafeCarry(a) > 0)) return 'odds';
+  return 'fought';
 }
 
 /**
@@ -5224,7 +5385,8 @@ export function forecastAir(g: Game, a: AirAssess, m: AirMission, target: number
     if (fought !== afloat) { value = cut * fought * 30 + worst * 3000; cut *= fought / afloat; }
     else value = cut * afloat * 30 + worst * 3000;
   } else if (m === 'fleet' || m === 'harbour') {
-    const exp = shipHits(a, m, through, foundShare(g, a, nat));
+    // (Ships in harbour, release 2: a forecast is made at even luck; the raid's own luck is not known before it is flown.)
+    const exp = shipHits(a.berths ? { ...a, berths: evenBerths(a.berths) } : a, m, through, foundShare(g, a, nat));
     const there = a.ships.reduce((s, x) => s + surfaceShips(x), 0);
     cut = there > 0 ? exp.count / there : 0;
     ships = exp.sunk;

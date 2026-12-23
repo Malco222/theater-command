@@ -1086,6 +1086,7 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		else if (Page == TEXT("buildboard")) { Player.OpenBuildBoard(INDEX_NONE); } // (release 2, tc.UI.Boards: the top bar's BUILD, the capital's board)
 		else if (Page == TEXT("builddoor")) { Player.OpenBuildDoor(); } // (release 2, tc.UI.BuildDoor: the top bar's one BUILD door, whose button carries no words)
 		else if (Page == TEXT("guide")) { Player.OpenHowToPlay(); } // (release 2: the Guide's typed page, "How to play")
+		else if (Page == TEXT("lessons")) { Player.OpenGuide(); } // (the guided start: the Guide's own list of lessons and staff notes, which draws its rows itself, so that no button of it can be pressed by its words: see "guide" below)
 		else if (Page == TEXT("dispatches")) { Player.OpenDispatches(); } // (release 2, tc.UI.DispatchLog: what the notice line has said lately)
 		else if (Page == TEXT("arms")) { if (!Player.ShowArmsLesson()) { bMissing = true; Note = TEXT("nothing to say on tanks and planes: the BUILD door is off, or the scenario buys neither"); } } // (release 2, tc.UI.BuildDoor)
 		else if (Page.StartsWith(TEXT("buildboard ")))
@@ -1111,6 +1112,16 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 			bMissing = true;
 			Note = TEXT("no agent in hand, or no chip with those words on the card that can be pressed");
 		}
+	}
+	else if (Verb == TEXT("guide"))
+	{
+		// (the guided start) A press on the Guide's list, by what it does: on, off, back:<id> (a row that waits), again:<id> (SHOW ME AGAIN).
+		Player.PressGuide(Step.Target);
+	}
+	else if (Verb == TEXT("note"))
+	{
+		// (the guided start) A press on the staff note on the desk, by what it does: later, close, off.
+		Player.PressLesson(Step.Target);
 	}
 	else if (Verb == TEXT("press"))
 	{

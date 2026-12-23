@@ -14,8 +14,9 @@ import budget from '../../data/campaign/budget.json';
 import { Rng, hashString } from '../core/rng';
 import { turnToDate } from '../core/ticket';
 import { clamp } from '../core/math';
-import { DESERT, EASTERN, allied, atWar, fortRow, headline, relocate, weather, roomless } from './game';
+import { DESERT, EASTERN, allied, atWar, fortRow, headline, pluralName, relocate, weather, roomless } from './game';
 import { BOMBERS, bomberName, bondsMonth, countWord, flownMonth, flownWord, keptByName, muster, thePlace, theUnit, type ToursDone } from './bombers';
+import { crewsDown } from './escapelines';
 import { FORT_XP } from './fortrows';
 import { aceSchool, schoolPilots, unitsDecide } from './units';
 import { gainXp, generalOf } from './commanders';
@@ -25,7 +26,7 @@ import { moraleRules, restedMonth } from './morale';
 import { seaWhat, seaWhere } from './sea-words';
 import { NICKNAMES, earnedName, hardWin, nicknamesOn, roomForName } from './nicknames';
 import { markBattle, markFallen, marksMonth } from './marked';
-import { roomAt } from './islands';
+import { fits } from './islands';
 import {
   type AirFleet, type Award, type BattleReport, type BomberRow, type BomberShot, type Cash, type Corps, type DiaryLine, type Fallen, type Fleet, type Game, type Moment,
   type Kind, type Region, type Rivalry, type Storied, type Stories, type UnitKind,
@@ -139,7 +140,9 @@ export function citation(g: Game, a: Award): string {
   const d = DEF.get(a.hon);
   if (!d) return '';
   const N = g.nations[a.nat];
-  return fill(d.cite, { unit: a.name, place: placeName(g, a.kind, a.at) || 'the front', where: a.kind === 'fleet' && g.seas[a.at] ? seaWhere(g.seas[a.at].name) : `in ${placeName(g, a.kind, a.at) || 'the front'}`, year: turnToDate(a.turn).year, n: a.n, rival: a.rival, designation: designation(a.nat), adj: N?.adj });
+  // (A unit named in the plural takes "have": "Mobile Fleet carrier fighters have driven...", the playtest's finding 12.)
+  const cite = pluralName(a.name) ? d.cite.replace(/\{unit\} has /g, '{unit} have ') : d.cite;
+  return fill(cite, { unit: a.name, place: placeName(g, a.kind, a.at) || 'the front', where: a.kind === 'fleet' && g.seas[a.at] ? seaWhere(g.seas[a.at].name) : `in ${placeName(g, a.kind, a.at) || 'the front'}`, year: turnToDate(a.turn).year, n: a.n, rival: a.rival, designation: designation(a.nat), adj: N?.adj });
 }
 
 /** What an honour is worth when it is cashed in: more for the first of its kind in the nation. */
@@ -847,6 +850,8 @@ export function toursWords(unit: string, t: ToursDone): string {
 function bombersFlew(g: Game, f: AirFleet, bombing: boolean, kills: number, at: number, sea: boolean, fallen?: BomberRow[], foe?: string, seen?: BomberShot[], guns?: number): void {
   if (!keptByName(f)) return;
   const struck = muster(g, f, fallen);
+  // (Release 2, escapelines.ts, behind its switch) Some of the player's crews lost over land are hidden by an agent's escape line.
+  if (!sea && struck.length && f.nat === g.human) crewsDown(g, f, struck, at);
   if (!f.bombers) return;
   const mine = f.nat === g.human;
   // An old hand that did not come back is news: the one with the most missions, if it had enough of them.
@@ -915,7 +920,7 @@ export function storyConvoy(g: Game, raiders: Fleet[], escorts: Fleet[], tons: n
 /** Where a corps sent home goes: the capital if there is room, or else the nearest of its own country's towns with room. */
 function homeFor(g: Game, c: Corps): Region | null {
   const n = g.nations[c.nat];
-  const room = (r: Region): boolean => r.owner === c.nat && r.ctrl === c.nat && !r.overseas && (r.id === c.reg || r.units.filter((u) => allied(g, u.nat, c.nat) && !roomless(g, u)).length < roomAt(g, r, c.nat));
+  const room = (r: Region): boolean => r.owner === c.nat && r.ctrl === c.nat && !r.overseas && (r.id === c.reg || fits(g, r, c.nat, [c], { rows: r.units.filter((u) => allied(g, u.nat, c.nat) && !roomless(g, u)).length }));
   if (n.capital >= 0 && room(g.regions[n.capital])) return g.regions[n.capital];
   const here = g.regions[c.reg];
   let best: Region | null = null, bd = Infinity;

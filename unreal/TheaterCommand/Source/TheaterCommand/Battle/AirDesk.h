@@ -3,6 +3,7 @@
 #include "Battle/AirFeed.h"
 #include "Battle/AirShow.h"
 
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -55,12 +56,59 @@ namespace AirDesk
 		/** The player's pace is real time (an air second a real second): the falling bomb's rush near the eye, timed for
 		 * it, is played only then. Off, at the x1 button; with the slower pace on, at the x2. */
 		bool AtRealTime() const { return Speed * Pace == 1.0; }
+		/** The last Step's fast run, for the row "flyTimeCut" (TimeCut): how far it stood into the clock's own x10 (0 at
+		 * the player's pace, held, in the flyover or in the fight; up to 1 in the run-up or the run home), whether it was
+		 * the run home, and the battle seconds the player's own pace ran in it. Read only: Step runs as it did. */
+		double FastShare() const { return FastNow; }
+		bool Home() const { return bHomeNow; }
+		double PlayerRun() const { return RunNow; }
 
 	private:
 		double Pace = 1.0; // (SetRealPace: the share of each button's pace that is run, 1 off, 0.5 on)
 		double SinceMet = -1.0; // real seconds since the formations met (-1 before)
 		double SinceStrike = 1e9; // real seconds since the strike was last on
 		bool bFast = false;
+		double FastNow = 0.0, RunNow = 0.0;
+		bool bHomeNow = false;
+	};
+
+	/**
+	 * (Brian, 22 December 2026 17:08Z, watching a raid on his Mac: "the bombers are still flying to fast past the clouds.
+	 * i thought we fixed this"; the row "flyTimeCut", "Long flights are cut, not fast-forwarded"; AIR-SCENE.md item 116)
+	 * The clock's own fast run, cut as a film cuts. The slower pace (SetRealPace, item 84) halved the player's x1 and left
+	 * the clock's x10 alone: until the formations meet, and again once the fight has wound down, the battle ran ten
+	 * battle seconds a real second in full view, twenty air seconds at the board's scale 2 and forty times his x1: every
+	 * bomber at 1,700 m a real second over the clouds, 23 to 38 real seconds of every raid. Here those seconds are never
+	 * seen. When the clock would begin its fast run the picture goes to black over OutS real seconds at the player's own
+	 * pace; under the whole black the battle is flown Under times the clock's x10 (the flight core flies any step in
+	 * twentieths of an air second, Show::Advance, so nothing of it is coarser); when the clock is back at the player's
+	 * pace (the formations meet, a strike begins, a question stands, he holds the clock, the battle is over) the black
+	 * lifts over InS. Step takes Clock::Step's battle seconds for the frame, with the clock's FastShare, Home and
+	 * PlayerRun, and gives the battle seconds to run. Cover is the black's strength; Says its words, the air minutes
+	 * the cut has passed over counted as they pass ("THE FORMATIONS CLOSE · 7 MINUTES LATER"). Looks only: the same
+	 * battle seconds are flown and nothing counted reads the clock. Off, or never stepped: nothing of it runs.
+	 */
+	class TimeCut
+	{
+	public:
+		double OutS = 0.6, InS = 0.9;
+		double Under = 4.0;
+		double Step(double Asked, double Player, double Share, bool bHome, double Real, double Scale);
+		double Cover() const { return Black; }
+		const std::string& Says() const { return Words; }
+		/** The fast run is on behind it (the black coming down or whole): the screen's top-left tag is its words then. */
+		bool Running() const { return bRunning; }
+		/** The cut that runs, or the last: the real seconds it took from its first darkening, and the air seconds flown under
+		 * its whole black (for the log: how long a live battle's black stood). */
+		double Took() const { return RealS; }
+		double AirPassed() const { return AirS; }
+
+	private:
+		double Black = 0.0;
+		double AirS = 0.0; // air seconds flown under the black in this cut
+		double RealS = 0.0; // real seconds this cut has run, its darkening too
+		bool bRunning = false;
+		std::string Words;
 	};
 
 	/** One group's tag over its formation. */
@@ -456,7 +504,8 @@ namespace AirDesk
 	 *     sea or the cloud deck is behind them, pushing in as the shot runs;
 	 *  2. what it comes for: from beyond the target, the far side from the raid, pushing in over it while the look lifts
 	 *     from the target toward where the raid comes from (over a harbour the target held in the picture's lower third);
-	 *  3. the guard, when the defender has fighters up: the same as the raid's, on its lead three.
+	 *  3. the guard, when the defender has fighters up: the same as the raid's, on its lead three. (Where none of them
+	 *     is seen: a squadron of them climbing, or the first one off its field: BeginClimb, the row flyClimbShot.)
 	 * Then the scene glides into its strategy view over Glide seconds. A click or a key ends it at once. Eyes and looks
 	 * are in the show's metres (X east, Y north, Z up from the sea); the scene keeps the eye over the ground.
 	 */
@@ -490,6 +539,16 @@ namespace AirDesk
 		 * the three stood outside the picture; over Midway one of them slid under the bar from 3.2 s).
 		 */
 		static constexpr double RaidLow = 11.0, RaidAside = 20.0;
+		/**
+		 * And how much of the raid that shot holds (22 December 2026): of a raid of 48 or 60 drawn one to one, stacked
+		 * squadron over squadron, half stood over the picture's top. Where less than RaidKept of it would be in the
+		 * picture at some moment of the shot after its first second (RaidHigh degrees up and down to the flyover's bars,
+		 * half the lens to each side), the eye stands farther back until RaidHolds of it is: the art director's three
+		 * quarters, and a little for what drifts in the shot. Never farther than RaidBack times where its trailing three
+		 * are TrailShare wide, some 52 pixels of the 2881 then: half of what the set pieces' nearest are in theirs. A raid
+		 * already held is framed as before, the set pieces' among them.
+		 */
+		static constexpr double RaidKept = 0.72, RaidHolds = 0.8, RaidHigh = 12.7, RaidBack = 2.4;
 		/** Over a harbour, how far under the picture's middle the target is held while the look lifts (degrees). */
 		static constexpr double HarbourLow = 9.5;
 		/**
@@ -503,6 +562,8 @@ namespace AirDesk
 		double Length() const { return RaidLong + TargetLong + (Guard >= 0 ? GuardLong : 0.0) + (bClimb ? ClimbLong : 0.0); }
 		int RaidGroup() const { return Raid; }
 		int GuardGroup() const { return Guard; }
+		/** The raid's shot stands farther back than its trailing three ask, to hold a big raid (RaidHolds). */
+		bool StoodBack() const { const auto It = Stands.find(Raid); return It != Stands.end() && It->second.first > 1.0; }
 		/**
 		 * (11 December 2026, Brian's item 15: "it shows a clip of the bombers, and then the ground, which is supposed to
 		 * show the fighters ascending to go intercept the bombers. However, no fighters are ever shown"; the Battle rules
@@ -516,8 +577,9 @@ namespace AirDesk
 		 * at ClimbSpeed, seen from its right rear quarter (ClimbQuarter) and a little above (ClimbLookDown), their wings and backs
 		 * against the cloud or the ground under them; where its band lies just
 		 * under the cloud or in it, from just under the cloud's base, so the lead flies up into it. False (no shot,
-		 * the opening as it was) where the guard is up, the defender has no such fighters (all on the ground, waiting for
-		 * the raid to come near: Bremen's and Pearl Harbor's), or the board does not say. A staging: the aircraft are not
+		 * the opening as it was) where the guard is up, the defender has no fighters, or the board does not say. Where
+		 * they are all on the ground, waiting for the raid to come near (Bremen's and Pearl Harbor's): the scramble,
+		 * below. A staging: the aircraft are not
 		 * the rules' (the raider's view does not hold them), drawn only in this shot (Climbers), never counted.
 		 */
 		static constexpr double ClimbLong = 3.5;
@@ -530,12 +592,50 @@ namespace AirDesk
 		 * squadron instead, steeper than its climb so that the wings still show (their undersides), never within ClimbUnderBase
 		 * metres of the base, and ClimbUnderBack times farther off (seen from under, its fours lie up the picture too). */
 		static constexpr double ClimbLookUnder = 25.0, ClimbUnderBase = 30.0, ClimbUnderBack = 1.3;
-		bool BeginClimb(const AirFeed::Sky& Board, const std::map<int, AirShow::Group>& Groups);
+		bool BeginClimb(const AirFeed::Sky& Board, const std::map<int, AirShow::Group>& Groups, const std::function<double(double, double)>& Ground = {});
 		bool Climbing() const { return bClimb; }
 		/** The climbing squadron T real seconds after Begin (the battle runs at x1 under the shots: the aircraft fly at
 		 * their own speed), keys from ClimbKey; empty outside the climb's shot. */
 		std::vector<AirShow::PlaneOut> Climbers(double T) const;
 		static constexpr int ClimbKey = 900000;
+		/**
+		 * (23 December 2026, Brian: "why does the scramble fighters clip new show the fighters"; the same row.) The
+		 * same shot where the defence is still on its fields as the battle opens. A defender with no radar warning waits
+		 * on the ground until the raid is within 50 km of its target (sim.ts scramble; place.starts with wait): most
+		 * raids, and the set pieces of Bremen and Pearl Harbor, 18 of the 23 recordings. BeginClimb found nobody in the
+		 * air to show, so their opening was still the raid and the target alone. There the shot is the first squadron
+		 * off its field: its sections (FormationOf's vics or fours, as many as the defence's fighters fill where the
+		 * view holds them) in a stream, ScrambleGap seconds apart, the last ScrambleLast seconds off the grass and the
+		 * lead a hundred metres up, each flying the same climb-out (ScramblePath: from ScrambleOff m/s level, gaining
+		 * ScrambleGain a second to the climb's ClimbSpeed, its climb growing from ScrambleRise by ScrambleRiseGain a
+		 * second to ClimbRate), toward the target it defends (the way the flight core takes it off, Show::PilotGround).
+		 * Seen from the right rear quarter of its last section (ScrambleQuarter off its tail, ScrambleLookDown above),
+		 * each of that section ScrambleShare of the picture's width at the push-in's middle and the sections ahead
+		 * rising away across the picture into the sky, the look turned so that the whole squadron lies as far from one
+		 * edge of the picture as from the other and as far from the upper bar as from the lower; the eye rides with the
+		 * last section. Already off the ground as the shot begins, never rolling on it: the fighters' files have no
+		 * undercarriage (a tail wheel alone), and one standing on its field lies on its belly. A staging like the
+		 * climb's: drawn only in its shot (Climbers), never counted; the rules' own aircraft stand on the field behind
+		 * the eye and are scrambled when the raid comes near, as before. Not where the view holds a fighter of the
+		 * defence in the air (the guard's shot, or none), nor where the defence has no fighters.
+		 * Ground: the flight core's ground (Show::Ground; none: the sea), kept for the shot: no aircraft of it within
+		 * ScrambleClear metres of the ground it flies over, and the eye ScrambleEyeClear over its own.
+		 */
+		bool Scrambling() const { return bClimb && bScramble; }
+		static constexpr double ScrambleGapVics = 2.5, ScrambleGapFours = 3.0, ScrambleLast = 3.0, ScrambleRoll = 250.0;
+		static constexpr double ScrambleOff = 50.0, ScrambleGain = 3.0, ScrambleRise = 2.5, ScrambleRiseGain = 1.5;
+		static constexpr double ScrambleQuarter = 35.0, ScrambleLookDown = 10.0, ScrambleShare = 175.0 / 2881.0;
+		static constexpr double ScrambleClear = 8.0, ScrambleEyeClear = 62.0;
+		/** A start of the raid's own (BeginClimb: never taken for the defence's): one no more than OwnStartAhead metres
+		 * ahead of one of the raider's groups on that group's line in to the target, and within OwnStartAside to
+		 * either side of it. The rules start a raid's groups 750 to 1,900 m to the side of their corps' start, level
+		 * with it, 69 km from the target; a defender's field 15 to 40 km from the target (book.ts fields). */
+		static constexpr double OwnStartAhead = 3000.0, OwnStartAside = 6000.0;
+		/** The climb-out Tau seconds after a section left the grass: how far along the ground from where it left it,
+		 * how high over the field, and its speed over the ground and up. */
+		static void ScramblePath(double Tau, double& Along, double& High, double& Over, double& Rise);
+		/** Whether the nation's squadron of that month flies in fours (FormationOf; else in vics of three). */
+		static bool InFours(const std::string& Nation, int Year, int Month);
 		/** The climb's formation by nation and date, for the shot and its test: the aircraft's slots, metres right, ahead
 		 * and up of the leader's, in its sections (vics of three or fours). */
 		static std::vector<AirShow::Vec> FormationOf(const std::string& Nation, int Year, int Month, double Span);
@@ -544,6 +644,17 @@ namespace AirDesk
 		int Raid = -1, Guard = -1;
 		/** The climb (BeginClimb): its squadron's model, nation and span, where its leader starts and the way it climbs. */
 		bool bClimb = false;
+		/** The scramble (BeginClimb where the defence waits on its field): ClimbFrom the field, ClimbHeading the way it
+		 * takes off, ClimbSlots its sections of ScramblePer, and the flight core's ground. */
+		bool bScramble = false;
+		int ScramblePer = 3;
+		std::function<double(double, double)> ClimbGround;
+		/** The leader of a section of the scramble (0 its lead) Into seconds into the shot, and his speed over the
+		 * ground and up. */
+		AirShow::Vec ScrambleLeader(int Section, double Into, double* Over = nullptr, double* Rise = nullptr) const;
+		/** Where each aircraft of the scramble is Into seconds into the shot, by its slot (Climbers draws them there,
+		 * and the shot is aimed by them). */
+		std::vector<AirShow::Vec> ScramblePlaces(double Into) const;
 		std::string ClimbModel, ClimbNation;
 		double ClimbSpan = 11.0, ClimbHeading = 0.0;
 		/** The cloud's base over the squadron as it starts (no cloud over it: far above everything). */
@@ -566,6 +677,8 @@ namespace AirDesk
 		mutable std::map<int, AirShow::Vec> Middles;
 		// (and each of the raid's trailing three as its shot begins, ahead, right and up of their own middle)
 		mutable std::map<int, std::vector<AirShow::Vec>> Trios;
+		// (and how many times farther back than its three alone ask the raid's shot stands, and how far on it looks)
+		mutable std::map<int, std::pair<double, double>> Stands;
 		/** The side the raid's shot is taken from, kept from its first frame (0 until then). */
 		mutable double RaidSide = 0.0;
 		const AirShow::Group* Find(const std::map<int, AirShow::Group>& Groups, int Id) const;

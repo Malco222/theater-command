@@ -28,6 +28,13 @@ namespace LandCommand
 		double FromBlock(const Tag& B, double X, double Y)
 		{
 			const double Dx = X - B.X, Dy = Y - B.Y;
+			// (sound ranging: an enemy battery not yet located is anywhere in its circle, so all of it is the battery; a
+			// block he can see under the pointer still comes first, and where two circles cross, the one whose middle it is nearer)
+			if (B.bRanged)
+			{
+				const double Out = std::sqrt(Dx * Dx + Dy * Dy);
+				return Out < B.RingR ? 0.5 + 0.5 * Out / B.RingR : 1.0 + Out - B.RingR;
+			}
 			// (the facing's own axes: across it to the right, and along it forward; 0 north, clockwise)
 			const double S = std::sin(B.Face), C = std::cos(B.Face);
 			const double Across = Dx * C - Dy * S, Along = Dx * S + Dy * C;
@@ -73,11 +80,13 @@ namespace LandCommand
 			W.D = B.D;
 			W.Figures0 = B.Figures0;
 			W.Men0 = B.Men0;
+			W.Afv = B.Afv;
 			W.bVehicles = !B.Model.empty();
 			Blocks.push_back(W);
 		}
 		std::sort(Blocks.begin(), Blocks.end(), [](const Words& A, const Words& B) { return A.Id < B.Id; });
 		DrawnOf.assign(Blocks.size(), 0);
+		TanksOf.assign(Blocks.size(), 0);
 		Counted = 0;
 		RatioOf[0] = RatioOf[1] = 0;
 	}
@@ -92,19 +101,24 @@ namespace LandCommand
 		if (Rec.Tracks.size() < Counted || DrawnOf.size() != Blocks.size())
 		{
 			DrawnOf.assign(Blocks.size(), 0);
+			TanksOf.assign(Blocks.size(), 0);
 			Counted = 0;
 		}
 		for (size_t I = Counted; I < Rec.Tracks.size(); ++I)
 		{
 			const LandFeed::Track& Tr = Rec.Tracks[I];
-			if (Tr.Role == "tank" || Tr.Role == "gun" || Tr.Role == "lorry")
+			const bool bTank = Tr.Role == "tank";
+			if (!bTank && (Tr.Role == "gun" || Tr.Role == "lorry"))
 			{
 				continue;
 			}
 			auto It = std::lower_bound(Blocks.begin(), Blocks.end(), Tr.Block, [](const Words& W, int Key) { return W.Id < Key; });
 			if (It != Blocks.end() && It->Id == Tr.Block)
 			{
-				++DrawnOf[static_cast<size_t>(It - Blocks.begin())];
+				// (a tank counted as a tank drawn, never as a man: SCREEN-3)
+				const size_t At = static_cast<size_t>(It - Blocks.begin());
+				if (bTank) ++TanksOf[At];
+				else ++DrawnOf[At];
 			}
 		}
 		Counted = Rec.Tracks.size();
@@ -215,6 +229,9 @@ namespace LandCommand
 			G.X = U.X;
 			G.Y = U.Y;
 			G.Face = U.Face;
+			G.RingX = U.RingX;
+			G.RingY = U.RingY;
+			G.RingR = U.RingR;
 			if (B && K > 0.0)
 			{
 				for (const LandFeed::Unit& N : B->Units)
@@ -225,8 +242,38 @@ namespace LandCommand
 						G.X += (N.X - U.X) * K;
 						G.Y += (N.Y - U.Y) * K;
 						G.Face += TurnOf(U.Face, N.Face) * K;
+						if (U.RingR > 0.0 && N.RingR > 0.0)
+						{
+							G.RingX += (N.RingX - U.RingX) * K;
+							G.RingY += (N.RingY - U.RingY) * K;
+							G.RingR += (N.RingR - U.RingR) * K;
+						}
 					}
 					break;
+				}
+			}
+			// (sound ranging: the enemy's battery is where its circle is, for all he sees, clicks and orders by)
+			G.bRanged = Me >= 0 && U.Side != Me && G.RingR > 0.0 && !Off(U.State);
+			if (G.bRanged)
+			{
+				G.VeilX = G.RingX - G.X;
+				G.VeilY = G.RingY - G.Y;
+				G.X = G.RingX;
+				G.Y = G.RingY;
+			}
+			// (and the first round he fires, which the views tell of up to a second later: hidden still, and about to have a
+			// circle, he is veiled already, or that one flash would give his place away)
+			else if (Me >= 0 && U.Side != Me && U.bHidden)
+			{
+				for (size_t Ahead = At + 1; Ahead < Rec.Views.size() && Ahead <= At + 2 && G.VeilX == 0.0 && G.VeilY == 0.0; ++Ahead)
+				{
+					for (const LandFeed::Unit& N : Rec.Views[Ahead].Units)
+					{
+						if (N.Id != U.Id || N.RingR <= 0.0) continue;
+						G.VeilX = N.RingX - N.X;
+						G.VeilY = N.RingY - N.Y;
+						break;
+					}
 				}
 			}
 			if (const Words* W = WordsOf(U.Id))
@@ -243,6 +290,8 @@ namespace LandCommand
 				const size_t Wi = static_cast<size_t>(W - Blocks.data());
 				G.Drawn = Wi < DrawnOf.size() ? DrawnOf[Wi] : 0;
 				G.Ratio = !W->bVehicles && G.Drawn > 0 && U.Side >= 0 && U.Side <= 1 ? RatioOf[U.Side] : 0;
+				G.Afv = W->Afv;
+				G.Tanks = Wi < TanksOf.size() ? TanksOf[Wi] : 0;
 			}
 			G.Men = U.bKnown ? U.Men : -1;
 			G.Str = U.Str;

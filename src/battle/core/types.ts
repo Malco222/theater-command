@@ -57,6 +57,8 @@ export interface SpreadReckoning {
   move?: number;
   /** Step 1b, choice 13: the army nerve ledger. Each side's residual draw, and which parts of m it reads; the parts it does not read stay at the block. */
   ledger?: { draw: Record<Side, number>; m: Record<NervePart, boolean> };
+  /** Luck like real battles (realluck.ts): the middles the two break points were drawn about, for the staff's chance once the fight is on. Absent under the older bench-only spread. */
+  real?: { mid: Record<Side, number> };
 }
 
 /** The campaign's own reckoning of the fight: the field is balanced to it, so that the odds mean the same thing on both. */
@@ -87,6 +89,13 @@ export interface Reckoning {
    * would take it off twice. Absent with the switch off: the field is laid at A and A / odds, as it always was.
    */
   teamFire?: { att: number; def: number };
+  /**
+   * "The odds count how good the tanks are" (release 2, the campaign's switch tankWorth; campaign/tankcard.ts): what the
+   * card multiplied each side's strength by for its tanks against the other's, already in A, D and odds. A field that
+   * weighs the shells itself (LandBattle.measured) is laid at the power before it: the shells are that term. Absent with
+   * the switch off, and where no tanks meet: the field is laid at A and A / odds, as it always was.
+   */
+  tanks?: { att: number; def: number };
   /** The field spread's draw (release 2, stage.json 'spread', bench-only): absent unless the switch is on. */
   spread?: SpreadReckoning;
 }
@@ -149,6 +158,11 @@ export interface ForceTicket {
   first?: number;
   /** Its divisions as the campaign's army tray shows them (land): the name and short name, strength, experience, men. */
   divisions?: { name: string; short: string; str: number; xp: number; men: number }[];
+  /**
+   * Land, words only (release 2's replay map, whose key names every nation with a bar on it): its nation's adjective
+   * ("British"), set only where it is not its side's lead nation, whose adjective the side carries. Nothing in the fight reads it.
+   */
+  adj?: string;
   /** Its share of its side's power in the reckoning, 0..1. The shares of a side, its joiners' too, add up to 1. */
   share: number;
   /** The battles it has come through before this one, staff-settled or fought (its record): from the third, a tank unit's crews name their tanks (b477). */
@@ -520,6 +534,8 @@ export interface BreakCause {
    * reads (the mask).
    */
   spent: number;
+  /** Luck like real battles: 'spent' is this army's own point, drawn for the battle, so the words say so. */
+  drawn?: true;
   /** Under the field spread's army ledger (step 1b): the ledger's share of its mark, which fills the bar in place of worn / spent. */
   ledger?: number;
   /** The share of its power in blocks running or fled from the field, each counted whole as it started. */
@@ -566,8 +582,14 @@ export interface BreakCause {
 /** How a battle ended. */
 export interface FieldResult {
   winner: Side;
-  /** 'rout': the loser's army broke. 'withdrew': the loser left the field. 'time': the clock ran out and the defender held. 'objective': the assault took or failed to take its ground. */
-  how: 'rout' | 'destroyed' | 'withdrew' | 'time' | 'objective';
+  /**
+   * 'rout': the loser's army broke, half of it running or gone. 'spent': it broke worn out along its line, the rest still
+   * standing: an attack called off, a defence giving up the ground (the land playtest's ODDS-10; billed as a break, as
+   * 'rout' is). 'withdrew': the loser left the field. 'time': the clock ran out and the defender held (or, with
+   * line of sight on, a land defence close to breaking gave up its ground in the night). 'objective': the
+   * assault took or failed to take its ground.
+   */
+  how: 'rout' | 'spent' | 'destroyed' | 'withdrew' | 'time' | 'objective';
   seconds: number;
   /** The share of each side's starting power that was lost (strength worn away; routed units count by what they lost). */
   lost: Record<Side, number>;

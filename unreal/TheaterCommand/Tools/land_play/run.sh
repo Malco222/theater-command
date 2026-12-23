@@ -2,13 +2,19 @@
 # The ground battle's cloud test: builds the replay, sound, camera, desk and shell-hole cores (the game's own
 # Battle/LandFeed, LandPlay, LandSound, LandEye, LandDesk, LandCrater, and the field LandField with LandSight, no engine) and plays a recorded ground battle through them at 60 frames a
 # second. Usage: Tools/land_play/run.sh [recording.json ...]  (default: every recording)
+# Release 2's battle acoustics (the game's -TheaterLandSoundTravel, -TheaterLandSoundTails, -TheaterLandSoundEcho; on in
+# the game by Release2Ship.cpp) are off here unless asked for: LAND_PLAY_ACOUSTICS=all (or any of travel,tails,echo) runs the
+# same recordings with those parts on and their checks. LAND_PLAY_TAKES_DUMP=<file> (one recording at a time) writes
+# every frame's ear, take and bed as the sound core asked for them: with the parts off that file must be the same, byte
+# for byte, as the code before a change to them writes, and Tools/land_sound/render_clip.py lays a stretch of it on a
+# track from the recordings for a person's ear.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 SRC="$ROOT/Source/TheaterCommand"
 OUT="${LAND_PLAY_OUT:-${TMPDIR:-/tmp}/land_play}"
 mkdir -p "$OUT"
-CORES="$SRC/Battle/LandJson.cpp $SRC/Battle/LandFeed.cpp $SRC/Battle/LandPlay.cpp $SRC/Battle/LandSound.cpp $SRC/Battle/LandEye.cpp $SRC/Battle/LandGeneralEye.cpp $SRC/Battle/LandDesk.cpp $SRC/Battle/LandCrater.cpp $SRC/Battle/LandField.cpp $SRC/Battle/LandHouse.cpp $SRC/Battle/LandSteppe.cpp $SRC/Battle/LandScape.cpp $SRC/Battle/LandDesert.cpp $SRC/Battle/LandMed.cpp $SRC/Battle/LandTropic.cpp $SRC/Battle/LandFarm.cpp $SRC/Battle/LandSnow.cpp $SRC/Battle/LandDry.cpp $SRC/Battle/LandAsia.cpp $SRC/Battle/LandAmerica.cpp $SRC/Battle/LandPlain.cpp $SRC/Battle/LandCity.cpp $SRC/Battle/LandSight.cpp $SRC/Battle/LandWalkPan.cpp $SRC/Battle/LandNight.cpp"
+CORES="$SRC/Battle/LandJson.cpp $SRC/Battle/LandFeed.cpp $SRC/Battle/LandPlay.cpp $SRC/Battle/LandSound.cpp $SRC/Battle/LandEye.cpp $SRC/Battle/LandGeneralEye.cpp $SRC/Battle/LandDesk.cpp $SRC/Battle/LandCrater.cpp $SRC/Battle/LandField.cpp $SRC/Battle/LandHouse.cpp $SRC/Battle/LandTree.cpp $SRC/Battle/LandSteppe.cpp $SRC/Battle/LandScape.cpp $SRC/Battle/LandDesert.cpp $SRC/Battle/LandMed.cpp $SRC/Battle/LandTropic.cpp $SRC/Battle/LandFarm.cpp $SRC/Battle/LandSnow.cpp $SRC/Battle/LandDry.cpp $SRC/Battle/LandAsia.cpp $SRC/Battle/LandAmerica.cpp $SRC/Battle/LandPlain.cpp $SRC/Battle/LandCity.cpp $SRC/Battle/LandSight.cpp $SRC/Battle/LandWalkPan.cpp $SRC/Battle/LandNight.cpp"
 CXX="${CXX:-g++}"
 $CXX ${LAND_PLAY_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" "$HERE/land_play_test.cpp" $CORES -o "$OUT/land_play_test"
 # The Mac builds with clang and its -Wunreachable-code-aggressive: build with it too where it is here.
@@ -97,9 +103,16 @@ else
   else
     echo "spotter's mark: its distances are the rules' (seen: foot guns wheels tracks $RULE_SIGHT m; a moving tank heard at $RULE_HEARD m; men in hiding hold their fire to foot wheels mg $RULE_AMBUSH m, $RULE_FOREST m in forest)"
   fi
+  # (Anti-tank guns, release 2, behind their own switch: the ring round each of his batteries while he sets his army out.)
+  RULE_GUNS="$(sed -n 's/^ *hold: { wheels: \([0-9]*\), foot: [0-9]* },.*/\1/p' "$RULES" | head -n 1) $(sed -n 's/^ *atg: { reach: \([0-9]*\),.*/\1/p' "$RULES" | head -n 1) $(sed -n 's/^ *hold: { wheels: [0-9]*, foot: \([0-9]*\) },.*/\1/p' "$RULES" | head -n 1)"
+  CORE_GUNS="$(sed -n 's/^.*double GunHold = \([0-9]*\)\.0, GunReach = \([0-9]*\)\.0, GunHoldFoot = \([0-9]*\)\.0;.*/\1 \2 \3/p' "$CODE/LandSight.h" | head -n 1)"
+  if [ "$RULE_GUNS" = "  " ] || [ "$RULE_GUNS" != "$CORE_GUNS" ]; then
+    echo "FAULT: the anti-tank guns' distances (LandSight.h Finds: hold, reach and hold on men on foot '$CORE_GUNS') are not the rules' (rules.ts LAND.atguns.hold.wheels, LAND.teams.atg.reach, LAND.atguns.hold.foot: '$RULE_GUNS')"
+    STATUS=1
+  fi
   grep -qF "inf: 'foot', mtn: 'foot', cav: 'foot', eng: 'foot', mot: 'wheels', arm: 'tracks', art: 'guns'" "$RULES" || { echo "FAULT: rules.ts MOTION no longer sorts the kinds as the spotter's rings name them (on foot; guns and teams; tanks and motorised)"; STATUS=1; }
   grep -qF "this.gap(u, e) <= sight))) delete u.unloc" "$SIM" || { echo "FAULT: sim.ts spotHidden() no longer locates a block found by its fire once an enemy is within its sight (the spotter's mark's line on one that has fired)"; STATUS=1; }
-  grep -qF "if (vague) p *= LAND.hide.locate.fire;" "$SIM" || { echo "FAULT: sim.ts no longer strikes a block found by its fire, not yet located, at the locate share (the spotter's mark's line on one that has fired)"; STATUS=1; }
+  grep -qF "if (vague) p *= t.ranged ? rangedAt(t.unloc! - this.t).share : LAND.hide.locate.fire;" "$SIM" || { echo "FAULT: sim.ts no longer strikes a block found by its fire, not yet located, at the locate share (the spotter's mark's line on one that has fired)"; STATUS=1; }
   # (Sniper teams, release 2, behind their own switch: a sniper team is a gun block, team 'snp', that moves and is seen
   # as men on foot (motionOf), and a tank block a sniper has made close up (closedTo, LAND.closed) sees a hidden block
   # from nearer for a while. Neither touches any other block: motionOf is MOTION by kind for every block but a sniper
@@ -157,7 +170,7 @@ const marching = u.order && u.order.kind !== 'attack' && u.path.length > 0;
 if (u.kind === 'art' && marching) return null;
 if (u.order?.kind === 'withdraw') return null;
 let reach = reachOf(u);
-const snp = u.team === 'snp';
+const snp = u.team === 'snp', atg = u.team === 'atg';
 if (snp && ((u.quietTo !== undefined && this.t < u.quietTo) || u.slipTo !== undefined)) return null;
 if (u.aim !== undefined) { const a = this.unit(u.aim); if (a && live(a) && a.side !== u.side && !a.hid && this.gap(u, a) <= reach) return a; }
 if (u.hid && u.order?.kind !== 'attack' && !snp) reach = Math.min(reach, this.ambushAt(u));
@@ -167,10 +180,10 @@ let harm = 0;
 for (const e of this.units) {
 if (e.side === u.side || !live(e) || e.hid) continue;
 const d = this.gap(u, e);
-if (d > reach || (snp && !this.sniperSees(u, e, d))) continue;
+if (d > (atg ? this.atgReach(u, e) : reach) || (snp && !this.sniperSees(u, e, d))) continue;
 if (u.order?.kind === 'attack' && u.order.target === e.id) return e;
 const off = Math.abs(turn(u.face, bearing(u.x, u.y, e.x, e.y)));
-const s = d * (1 + off) * (snp ? this.sniperPick(e) : e.state === 'routing' ? 2 : 1);
+const s = d * (1 + off) * (snp ? this.sniperPick(e) : e.state === 'routing' ? 2 : 1) * (atg && e.kind === 'arm' ? LAND.atguns.first : 1);
 if (T) {
 const h = (e.kind === 'arm' ? T.armour : 1) * (d < T.closeAt ? T.close : 1);
 if (h < harm - 1e-9 || (h <= harm + 1e-9 && s >= score)) continue;
@@ -189,6 +202,16 @@ if (d <= reach && d < score) { score = d; best = e; }
 }
 return best;
 }"
+  # (And anti-tank guns, team 'atg', behind the rules' atguns: what they reach is atgReach's word, held whole below, and
+  # they take a tank before anything else in it. The mark's own line on them, and the gold rings while he sets them out,
+  # stand on it.)
+  ATG_WANT="private atgReach(u: LandUnit, e: LandUnit): number {
+const full = reachOf(u), H = LAND.atguns.hold;
+if (!u.hid || u.order?.kind === 'attack') return full;
+if (u.side === 'att' && this.units.some((f) => f.side === 'att' && !f.team && f.engaged !== undefined && f.kind !== 'art' && fighting(f))) return full;
+return Math.min(full, e.kind === 'arm' || e.kind === 'mot' ? H.wheels : H.foot);
+}"
+  [ "$(body_of 'private atgReach(u: LandUnit, e: LandUnit): number {')" = "$ATG_WANT" ] || { echo "FAULT: sim.ts atgReach() is no longer, line for line, how near a tank or men on foot come before a hidden anti-tank gun fires (the spotter's mark's line on them, and the gold rings while he sets them out). If the rule itself is unchanged bring this pin up to date; if it has changed, LandBattleScreen.cpp and LandSight.h must change with it"; STATUS=1; }
   # (Two forms of targetOf are held, each whole. The second is the ground thread's since 25 November (support teams
   # in battle, behind `teams`, off): two lines more before the search and six in it, by which a machine gun or
   # mortar team takes, of the enemies ALREADY within its reach, the one its weapon harms most, where every other

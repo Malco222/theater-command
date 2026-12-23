@@ -7,6 +7,7 @@ import './far-rows'; // the far side's rows are laid over the data before anythi
 import data from '../../data/campaign/commanders.json';
 import { Rng, hashString } from '../core/rng';
 import { atWar, frozen, headline } from './game';
+import { ordersTaken } from './captured';
 import { KIND, type BattleReport, type Corps, type Game, type General, type Region, type ReportUnit, type ServiceRecord, type Skill } from './types';
 
 export interface TraitDef {
@@ -301,16 +302,20 @@ function lose(g: Game, gen: General, status: 'captured' | 'dead', text: string, 
 }
 
 /** The risks of the job: a general can be hit in any battle, and goes into the bag with his corps. */
-function hazard(g: Game, gen: General, c: Corps, lossFrac: number, rng: Rng, rep: BattleReport): void {
+function hazard(g: Game, gen: General, c: Corps, lossFrac: number, rng: Rng, rep: BattleReport, attacking: boolean): void {
   const H = COMMAND.hazard;
   const roll = rng.next();
   if (c.dead) {
+    const gone = roll < H.lost.captured + H.lost.killed;
     if (roll < H.lost.captured) lose(g, gen, 'captured', `${gen.name} is taken prisoner with ${c.name} at ${rep.regionName}.`, rep.region);
-    else if (roll < H.lost.captured + H.lost.killed) lose(g, gen, 'dead', `${gen.name} is killed as ${c.name} is destroyed at ${rep.regionName}.`, rep.region);
+    else if (gone) lose(g, gen, 'dead', `${gen.name} is killed as ${c.name} is destroyed at ${rep.regionName}.`, rep.region);
     else {
       gen.corps = -1;
       if (gen.nat === g.human) headline(g, 'info', `${gen.name} gets away from the disaster at ${rep.regionName} and is waiting for a new command.`, gen.nat, rep.region);
     }
+    // (Captured orders, release 2, captured.ts, behind its switch: a general who did not get away loses his orders to
+    // the country that beat him. The same roll: no die is thrown for it.)
+    if (gone) ordersTaken(g, gen, c, rep, attacking ? rep.defNat : rep.attNat);
     return;
   }
   const p = H.base + H.perLoss * lossFrac;
@@ -372,7 +377,7 @@ export function afterBattle(
     }
     gainXp(g, gen, xp);
     earn(g, gen, c);
-    hazard(g, gen, c, lossFrac, rng, rep);
+    hazard(g, gen, c, lossFrac, rng, rep, attacking);
   });
   side(attackers, attGens, rep.attackers, true);
   side(defenders, defGens, rep.defenders, false);

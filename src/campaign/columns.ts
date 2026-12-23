@@ -27,6 +27,8 @@ import { aiDumps, clearDumps, dumpsOn, roadWear, shareOutLorries, tendDumps, wag
 import { noteFed } from './dumpfires';
 import { partisansArmed } from './spyops';
 import type { Corps, Game } from './types';
+import { angryBands, offTheLand } from './squeeze';
+import { breadQuiets } from './breadstate';
 
 export const COLUMNS = data as unknown as {
   lorries: { perDiv: number };
@@ -157,9 +159,11 @@ export function partisansAt(g: Game, nat: string, p: number): number {
   const held = guardsIn(g, nat, p);
   // (Secret operations, release 2: rifles dropped to the partisans by the player, there or beside it, spyops.ts. Nothing
   // with its switch off: the sum is the one it was.)
-  const armed = partisansArmed(g, nat, p);
-  if (armed > 0) return Math.min(1, ((P.terrain[r.terrain] ?? P.terrain.plains) * ramp * fights + armed) * (1 - held / (held + P.garrisonHalf)));
-  return (P.terrain[r.terrain] ?? P.terrain.plains) * ramp * fights * (1 - held / (held + P.garrisonHalf));
+  // (Squeezing the occupied land, release 2, squeeze.ts: the people's anger feeds the bands. Nothing with its switch off.)
+  // (Bread trains, release 2, bread.ts: people who are fed shelter fewer of them. Nothing with its switch off.)
+  const armed = partisansArmed(g, nat, p) + angryBands(g, r), calm = g.bread ? breadQuiets(g, r) : 1;
+  if (armed > 0) return Math.min(1, ((P.terrain[r.terrain] ?? P.terrain.plains) * ramp * fights + armed) * (1 - held / (held + P.garrisonHalf))) * calm;
+  return (P.terrain[r.terrain] ?? P.terrain.plains) * ramp * fights * (1 - held / (held + P.garrisonHalf)) * calm;
 }
 
 /** The road back from a province to the railhead, a province at a time, by the safest of the shortest ways. */
@@ -323,7 +327,9 @@ export function columnsMonth(g: Game, nat: string): void {
 export function columnShare(g: Game, c: Corps): number {
   if (!columnsOn(g)) return 1;
   const run = g.columns?.[c.nat]?.find((r) => !r.fill && r.path[r.path.length - 1] === c.reg);
-  return run ? COLUMNS.floor + (1 - COLUMNS.floor) * run.share : 1;
+  const share = run ? COLUMNS.floor + (1 - COLUMNS.floor) * run.share : 1;
+  // (Troops on squeezed ground live off the country, release 2, squeeze.ts.)
+  return share < 1 && g.occ ? offTheLand(g, c, share) : share;
 }
 
 /** One column as a map draws it. */

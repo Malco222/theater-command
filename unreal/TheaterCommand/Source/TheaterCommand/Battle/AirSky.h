@@ -2,6 +2,7 @@
 
 #include "Effects/TheaterFxCore.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -593,6 +594,15 @@ namespace AirSky
 		int Rows() const { return 1 + (RoomSlots + PuffsPerRow - 1) / PuffsPerRow; }
 		/** The mesh's triangles: the painter's own for each slot (a middle, a heart ring and a rim ring, both faces). */
 		std::vector<int> Triangles() const;
+		/** The mesh may be made in pieces of so many slots, each a section of its own in the slots' order, so that the
+		 * pieces past the puffs laid need not be drawn (some six slots in ten stand empty over a field): how many pieces
+		 * the room makes, a piece's slots (the last may be shorter) and its triangles, counted from its own first point,
+		 * and how many hold the puffs the last lay put in the table. */
+		static constexpr int PieceSlots = 400;
+		int Pieces() const { return (RoomSlots + PieceSlots - 1) / PieceSlots; }
+		int SlotsIn(int Piece) const { return Piece < 0 || Piece >= Pieces() ? 0 : std::min(PieceSlots, RoomSlots - Piece * PieceSlots); }
+		std::vector<int> PieceTriangles(int Piece) const;
+		int PiecesLaid() const { return (LastLaid + PieceSlots - 1) / PieceSlots; }
 		/** Each point's two texture coordinates, two numbers each, a slot's points in a row: its place round its puff
 		 * (OutRing: the point round the ring, 0 to Sides - 1, and which ring, 0 the middle, 1 the heart, 2 the rim) and its
 		 * slot's first texel in the table (OutSlot: column, row). Whole numbers under 2,048, which the engine's half floats
@@ -622,6 +632,11 @@ namespace AirSky
 		/** The nearest drawn puff's distance less its radius when laid, and the eye's slack from there (metres). */
 		double Nearest() const { return LastNear; }
 		double Slack() const { return LastSlack; }
+		/** Whether any puff in the table could stand in a picture taken from Eye (Painter::Paint's terms) by a lens whose way
+		 * ahead, across and up are given (unit lengths, at right angles), the half of its picture across and up as
+		 * tangents. Never no for a puff that shows: each is taken as large as the chip could draw it, faded away or not.
+		 * Yes for a few that do not. */
+		bool AnySeen(const Vec& Eye, const Vec& Drift, const Vec& Ahead, const Vec& Across, const Vec& Up, double TanAcross, double TanUp) const;
 		/** Which of the field's puffs a slot holds (-1 an empty slot), and which cloud. */
 		int SlotPuff(int Slot) const;
 		int SlotCloud(int Slot) const;

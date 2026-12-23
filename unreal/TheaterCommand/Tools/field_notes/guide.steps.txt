@@ -1,0 +1,61 @@
+# The guide after the ten lessons (the guided start; Brian, 22 December 2026: "do all 3", the new-player guide brought up
+# to date with spies, the BUILD board and goals): four more staff notes on the campaign map, the Guide's list with them
+# in it, its switch in any war, and three new sections of "How to play".
+# Run with the release 2 ship list, beside -TheaterShots=<folder> -TheaterSteps=<this file> -TheaterKeepLessons, both as
+# ABSOLUTE paths, in Brian's window (1441 by 878). Each step's picture is step-NNN.png.
+# FIRST: copy guide-notebook.json (beside this file) to Saved/Campaign/lessons-runs.json. It is a run's own notebook,
+# never Brian's (his is lessons.json: leave it alone), with the ten lessons done and the notes on.
+# The save beside this file is FIRST COMMAND's Germany as May 1940 opens; tools/general/guide-scene.ts makes and checks it
+# (its head says how). The Guide's rows and a note's buttons are drawn by their widget and carry no button a step can
+# find by its words, so the steps "guide <what>" and "note <what>" press them by what they do.
+
+# 001: Germany, May 1940. Must show a STAFF NOTE, 1 of 4, "What winning means", the whole of it on the screen and over
+# no other card; and brass corners on GOALS, or on MENU where GOALS stands in it
+load	guide-ger-may1940.save.json
+# 002: the MENU open (slim bar): the corners now on its GOALS row
+press	MENU
+# 003: GOALS: the page with the short and the long campaign
+open-page	goals
+# 004: back on the map: the note stamped DONE, or already gone; no new note (one a month)
+close
+# 005: the Guide. Must show THE GUIDE over "The ten lessons, and four more", "Eleven done.", five groups, the last
+# headed "After the ten · Goals, towns and agents" with four rows, the first ticked and SHOW ME AGAIN at its right; all
+# fourteen rows, STAFF NOTES ON | OFF and "How a month works" inside the panel, the panel inside the screen
+open-page	lessons
+# 006: SHOW ME AGAIN on the town note, asked for by name; the Guide closed: note 2 of 4, "A town's number", corners on
+# the top bar's BUILD
+guide	again:town
+close
+# 008: BUILD: THE HOME FRONT. Must show the corners on the BUILD button of the first town that can take one, the note
+# still whole and not over that button
+open-page	builddoor
+# 009: that town's BUILD pressed (the first BUILD on the screen is the top bar's door; if the step's note says so, it
+# is #1): "... going up" in its row, and the note stamped DONE
+press	BUILD#2
+close
+# 011: the agent's note, by the Guide again: note 3 of 4, "Your agents", corners on one of his agents on the map, the
+# map moved so that the agent is not under the note
+open-page	lessons
+guide	again:agent
+close
+# 014: LATER: the note away; the Guide's button counts one waiting
+note	later
+# 015: the report's note: note 4 of 4, "True or false", corners on SPIES, or on MENU where SPIES stands in it
+open-page	lessons
+guide	again:report
+close
+# 018: SPIES: the corners on the door to the INTELLIGENCE REPORT
+open-page	spies
+# 019: the report: the corners on the first PHOTOGRAPH IT or SEND A PATROL that is lit
+open-page	spyreport
+# 020: SEND A PATROL on Lorraine: PATROL OUT, and the note stamped DONE
+press	SEND A PATROL
+close
+# 022: the Guide: "Thirteen done. One is waiting for you.", the third of the four rows lit as waiting
+open-page	lessons
+# 023: its switch: OFF lit, ON unlit
+guide	off
+close
+# 025: "How to play": Must show WHAT WINNING MEANS near its head, and below, in this order, YOUR SPIES, THE FOG OF WAR
+# AND THE LAST ACT, YOUR TOWNS (the page scrolls: a second picture with the wheel by hand if they are under its foot)
+open-page	guide

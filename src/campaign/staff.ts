@@ -22,15 +22,19 @@ import { turnToDate } from '../core/ticket';
 import { holds, leavings, majorsOf } from './diplomacy';
 import { concertFor, landingsFor, nerveOf, seat, type Landings } from './difficulty';
 import { DOMINATION, dominating } from './domination';
-import { bookIf, leanFor, leash, moodMul, stopDef, stopOf } from './history';
+import { bookIf, leanFor, leash, moodMul, shoreOpen, stopDef, stopOf } from './history';
 import { lineOwes, lineShut } from './line';
 import { blocked } from './rivers';
 import { openAirWar, openPilots, openWorldAir, skyDenies } from './air';
 import { isCity, openSmallAir } from './arsenal';
 import { openCarriers } from './carriers';
 import { fieldCtrl, openSieges, raiseGarrisons, startGarrisons } from './siege';
-import { agentsOf, atWork, knowsBooks } from './intel';
+import { SIGHT, agentsOf, atWork, knowsBooks, oddsBand } from './intel';
+import { STAFF_FOG, genericDiv, reckonSeen, staffEye, staffKnows, underFog, unseenAt } from './staffknows';
+import { quietSwell } from './radiosilence';
+import { OPENINGS, OPENING_OP, atOnce, isOpeningOp, keepReadings, openingBoost, openingEffort, openingFor, openingOps, openingTold, pounceRead, pounceTold, staffsOwn, type Opening } from './opening';
 import { interceptEffort } from './intercepts';
+import { foreseenStaging } from './foreseen';
 import { startEngineers } from './engineers';
 import { openMorale } from './morale';
 import { numberDivisions } from './armies';
@@ -45,18 +49,20 @@ import { openAirVersion } from './airversion';
 import { cityStartLay } from './citydefences';
 import { openSecretWar } from './secretwar';
 import { drawMen, menLeft, menRules, openManpower } from './manpower';
+import { armOrder, canArm, openRifles } from './rifles';
 import { WORLD_FIRST, WORLD_MAP, acrossOcean, attachWorld, beyondEurope, farOn, neighbourByLand, oceanShares, overseasOf, shoreOf } from './world';
 import { patronOfClient, stationed, tieWar } from './far';
 import { inTheWay, pacificGround, runQuays } from './pacific';
-import { roomAt } from './islands';
-import { EASTERN, addCorps, allied, assess, atWar, bloc, carriedRows, collapseScore, computeSupply, corpsBase, friendlyUnits, frozen, headline, hostileUnits, joinedSide, limitAttackers, lineOwners, theName, weather, worksAgainst, worksFor, placed, roomless } from './game';
+import { fits, islandOf, roomLeft, roomForDivision } from './islands';
+import { EASTERN, addCorps, allied, assess, atWar, bloc, carriedRows, collapseScore, computeSupply, corpsBase, friendlyUnits, frozen, headline, hostileUnits, joinedSide, limitAttackers, lineOwners, pastStores, theName, weather, worksAgainst, worksFor, placed, roomless } from './game';
 import { openWinter, winterOver } from './winter';
 import { ATOM_STAGE, BREAKUP_STAGE, CARRIERSTRIKE_STAGE, COLUMNS_STAGE, CONVOY_STAGE, DUMPS_STAGE, FLEETATTACK_STAGE, FLEETWHY_STAGE, HEAVYSEAS_STAGE, LORRYSHIFT_STAGE, MARKED_STAGE, NICKNAMES_STAGE, REARBRIDGES_STAGE, REARGUARD_STAGE, SEAMINES_STAGE, SEEKONCE_STAGE, SETTLEDTOWNS_STAGE, SHADOWRELAY_STAGE, SHADOW_STAGE, TASKFORCE_STAGE, TOWNQUEUE_STAGE, TRUEREACH_STAGE, UNITS_STAGE, VOYAGELOG_STAGE, WAGONS_STAGE, WINCHANCE_STAGE, WINGBYDATE_STAGE, AIRNAMES_STAGE, FERRY_STAGE, CITYDEFENCES_STAGE, FLAKGROUND_STAGE, OFFERS_STAGE } from './stage';
-import { FORT_MUL, KIND, STACK, TERRAIN_DEF, type Corps, type Game, type PlanPhase, type Region } from './types';
+import { FORT_MUL, KIND, MEN_PER_DIV, STACK, TERRAIN_DEF, type Corps, type Game, type PlanPhase, type Region } from './types';
 import { openBargains } from './bargains';
 import { openLegions } from './legions';
 import { openQuality } from './units';
 import type { PlanFront } from './planfronts';
+import { roadHooks } from './musterhooks';
 import { BEATREACH_STAGE } from './stage';
 
 interface Temper { attackAt: number; persist: number; minOdds: number }
@@ -103,6 +109,12 @@ export interface Op {
   aims?: string[];
   /** The news that follows the declaration, in the same line: the month card tells one story. */
   news?: string;
+  /**
+   * A chance a staff made up for itself (opening.ts): the country whose frontier it weighs. Of the fronts the war
+   * would open against that country the best is the prospect, and every other front it would open has to be one the
+   * troops that can reach it could hold.
+   */
+  chief?: string;
   /** The works and the peace of the Winter War (winter.ts). */
   works?: Record<string, [number, ...string[]]>;
   peace?: { cede: string[]; from: number; by: number; after: number; chance: number };
@@ -141,7 +153,7 @@ const OPEN = openData as unknown as {
    * towns, each [divisions' worth, the row's name]. Far-side rows alone give it, and a country with no table of its
    * own gets nothing.
    */
-  rear?: { stops: number[]; xp?: number; says?: [one: string, several: string]; by: Record<string, { each: number; name: string; says?: [one: string, several: string]; of: string[]; towns: Record<string, [worth: number, name?: string]> }> };
+  rear?: { stops: number[]; xp?: number; again?: { share: number; name: string; says?: string }; says?: [one: string, several: string]; by: Record<string, { each: number; name: string; says?: [one: string, several: string]; of: string[]; towns: Record<string, [worth: number, name?: string]> }> };
 };
 
 /** The organisation a corps needs before a staff counts it fit to send into battle (the staffs' own fit line; the yield form reads it too). */
@@ -277,6 +289,8 @@ export function startOpen(g: Game, wide = true): Game {
   // Volunteer legions (release 2): only where stage.json switches them on. (After the reserves of men are opened: the
   // record's legions in the line on the first day are raised from them.)
   openLegions(g);
+  // China's rifles (stage B2): each corps of a nation whose rifles row binds is armed at its strength on the first day.
+  openRifles(g);
   // On the wider map the picture is drawn once here, so that a campaign saved on its first day comes back as it was.
   if (wide) computeSupply(g);
   // The grand campaign counts its railheads with the supply picture: draw it afresh under these rules.
@@ -328,6 +342,9 @@ export function temper(g: Game, nat: string): Temper {
   const t = { attackAt: 99, persist: 0.85, minOdds: 1.4, ...OPEN.temper._default, ...OPEN.temper[nat] } as Temper;
   // The staff's character (the grand campaign): a bold one goes on a smaller advantage, a cautious one waits for more.
   if (rivalRules(g)) { const C = RIVALS.characters[characterOf(g, nat)]; t.attackAt *= C.attackAt; t.minOdds += C.minOdds; }
+  // (Japan's war plans, roads.ts: on the road west its staff presses its fronts on the mainland harder. Null wherever that rule does not read.)
+  const press = roadHooks.press?.(g, nat);
+  if (press) { t.attackAt *= press.attackAt; t.minOdds += press.minOdds; }
   const mood = 1 + OPEN.mood * moodMul(g) * (2 * draw(g, nat, 'mood') - 1);
   // The level of the campaign steadies or stiffens the nerve of the player's rivals: at the fair level, neither.
   const lv = nerveOf(g, nat);
@@ -410,6 +427,9 @@ export function edgeLine(g: Game, nat: string, ours: { has(id: number): boolean 
 /** Every front this nation has, with the balance of strength on each. */
 export function fronts(g: Game, nat: string, o: FrontOpts = {}): Front[] {
   const N = g.regions.length;
+  // (The enemy under your fog, release 2, staffknows.ts: with its switch on a computer staff reads the enemy by what
+  // its side can see and has identified, and reckons the rest. Null, and the true map, with the switch off.)
+  const eye = staffEye(g, nat, characterOf(g, nat));
   const foe = (id: string): boolean => atWar(g, nat, id) || !!o.extra?.has(id);
   const inPlay = (r: Region): boolean => (o.scope ? o.scope.has(r.id) : !o.skip?.(r));
   // 1 friendly ground, 2 enemy ground.
@@ -497,6 +517,34 @@ export function fronts(g: Game, nat: string, o: FrontOpts = {}): Front[] {
       const r = g.regions[id], d = depth[id];
       enemies.add(lord[id]);
       const near = d === 1 ? 1 : d === 2 ? 0.6 : d === 3 ? 0.35 : 0.12;
+      if (eye) {
+        // What it sees there, by the player's rules of sight: a corps it has a report of at its own figures, the rest
+        // of an army in full sight as its estimate, an army two provinces off as a count, each reckoned as infantry.
+        for (const x of reckonSeen(g, eye, r, (u) => foe(u.nat))) {
+          enemies.add(x.nat);
+          const u = x.corps;
+          const still = !!u && (u.kind === 'fort' || (x.how === 'exact' && !!u.hold));
+          const cold = frozen(g, x.nat, r);
+          const one = u ? 0 : x.divs * genericDiv(g, x.nat);
+          const p = (u ? defP(g, u, r) * x.mul : one * KIND.inf.def * TERRAIN_DEF[r.terrain]) * (d === 1 ? works(r) : 1) * near * (still && d > 1 ? 0.3 : 1) * (cold ? EASTERN.winter.defence : 1);
+          def += p;
+          if (d <= 2) defNear += p;
+          share[x.nat] = (share[x.nat] ?? 0) + p;
+          if (!still && d <= 2) threat += (u ? atkP(g, u) * x.mul : one * KIND.inf.atk * (g.nations[x.nat].slowCommand ? 0.85 : 1)) * (d === 1 ? 1 : 0.6) * (cold ? EASTERN.winter.attack : 1);
+        }
+        // What it cannot see it reckons: his army as anyone may know it, less what is in sight, spread over the
+        // ground he holds out of sight and thickest on his other fronts.
+        if (eye.sight[id] === SIGHT.none && foe(r.ctrl)) {
+          const divs = unseenAt(g, eye, r.ctrl, id);
+          if (divs > 0) {
+            const p = divs * genericDiv(g, r.ctrl) * KIND.inf.def * TERRAIN_DEF[r.terrain] * near * (frozen(g, r.ctrl, r) ? EASTERN.winter.defence : 1);
+            def += p;
+            if (d <= 2) defNear += p;
+            share[r.ctrl] = (share[r.ctrl] ?? 0) + p;
+          }
+        }
+        continue;
+      }
       for (const u of r.units) {
         if (!foe(u.nat)) continue;
         enemies.add(u.nat);
@@ -511,7 +559,13 @@ export function fronts(g: Game, nat: string, o: FrontOpts = {}): Front[] {
       }
     }
     // A stretch of the edge behind strong works is still a place the enemy can come out of.
-    for (const id of edge) if (depth[id] > 2) for (const u of g.regions[id].units) if (foe(u.nat) && !u.hold && u.kind !== 'fort') threat += atkP(g, u) * 0.6;
+    if (eye) {
+      for (const id of edge) if (depth[id] > 2) for (const x of reckonSeen(g, eye, g.regions[id], (u) => foe(u.nat))) {
+        const u = x.corps;
+        if (u && (u.kind === 'fort' || (x.how === 'exact' && u.hold))) continue;
+        threat += (u ? atkP(g, u) * x.mul : x.divs * genericDiv(g, x.nat) * KIND.inf.atk * (g.nations[x.nat].slowCommand ? 0.85 : 1)) * 0.6;
+      }
+    } else for (const id of edge) if (depth[id] > 2) for (const u of g.regions[id].units) if (foe(u.nat) && !u.hold && u.kind !== 'fort') threat += atkP(g, u) * 0.6;
 
     // Whoever on this side is at war with someone there, and can get there by land, counts toward the attack.
     const ours = [...f.ours];
@@ -770,7 +824,7 @@ const garrisonWorth = (c: Corps): number => c.divs * c.str;
 /** True while a great choice of this staff's draws on the garrison of ground this country owns: one it is preparing against it, or one it is pressing. */
 function drawsOn(g: Game, nat: string, owner: string): boolean {
   if (g.turn <= flag(g, `st:push:${nat}`) && flag(g, `st:pushed:${nat}:${owner}`)) return true;
-  const op = ops(nat)[flag(g, `st:op:${nat}`) - 1];
+  const op = opsOf(g, nat)[flag(g, `st:op:${nat}`) - 1];
   return !!op && (targets(g, nat, op).includes(owner) || inWar(g, nat, op).includes(owner));
 }
 
@@ -874,6 +928,29 @@ export function garrisonMonth(g: Game, nat: string, plans?: (c: Corps) => boolea
 /** For the measuring harness and the tests: told of each rear garrison as it comes. Nothing in the game listens. */
 export const rearWatch: { tell: ((e: { nat: string; at: Region; corps: Corps; worth: number }) => void) | null } = { tell: null };
 
+/** Men as the guard's line says them: to the nearest hundred, with a comma. */
+const roundMen = (worth: number): string => (Math.round(worth * MEN_PER_DIV / 100) * 100).toLocaleString('en-US');
+
+/**
+ * The guard an island asks for once it has gone back and forth, in divisions; 0 for one that has not.
+ *
+ * As measured on whole-world wars of 60 months (22 December 2026): a division takes Wake, its base command of 1,000
+ * men comes, the division sails for Midway, and the next boatload from the other side takes Wake back. Wake changed
+ * hands ten times in one war and Midway six in another, about every second month, with nobody's fleet the cause: each
+ * side left behind a guard that no landing had to stop for. The record's answer to the same lesson was men. After the
+ * raid on Makin in August 1942, whose guard was under two hundred men, Japan put some 4,800 on Tarawa.
+ *
+ * So by cause, and never by a date or for one country: an island taken from the sea a second time gets a guard of
+ * `share` of the largest force that has yet landed there, whoever landed it (navy.ts landCorps keeps both marks).
+ * The men come out of its owner's reserve like any rear garrison's. The first taking keeps the table's figure. Four
+ * such wars each way: Wake, Midway and Kwajalein changed hands 51 times without it and 24 with it.
+ */
+export function againGuard(g: Game, r: Region): number {
+  const A = OPEN.rear?.again;
+  if (!A || (g.flags[`isleTook:${r.id}`] ?? 0) < 2) return 0;
+  return Math.round(A.share * (g.flags[`isleForce:${r.id}`] ?? 0) * 100) / 100;
+}
+
 /**
  * The rear garrison of a taken port (the design director's ruling of 16:36Z of 21 November 2026, with 16:44Z and
  * 16:46Z, on the trace of "offensives against nothing": pacific-r2/membership/READ-STOOD-12.md).
@@ -910,28 +987,46 @@ export const rearWatch: { tell: ((e: { nat: string; at: Region; corps: Corps; wo
  * fell was not taken.
  */
 export function rearMonth(g: Game, nat: string): void {
-  const C = OPEN.rear, T = C?.by?.[nat], n = g.nations[nat];
+  const C = OPEN.rear, own = C?.by?.[nat], n = g.nations[nat];
+  // (A country with no table leaves no guard behind a first taking; on an island that has gone back and forth it
+  // leaves one like everybody, under the common name: New Zealand's division sailed from Kwajalein and left nobody.)
+  const T = own ?? (C?.again ? { each: 0, name: C.again.name, of: [], towns: {} } as { each: number; name: string; says?: [one: string, several: string]; of: string[]; towns: Record<string, [worth: number, name?: string]> } : undefined);
   if (!C || !T || !isOpen(g) || !farOn(g) || !C.stops.includes(stopOf(g)) || !n?.alive) return;
   const told: Region[] = [];
   for (const r of g.regions) {
     // (A place the last guard could bind, a port or a city (ai.ts `cityBound`), that the country holds on the
     // Pacific's ground: its own, freed, or ground its table covers.)
-    if (!(r.port || r.vp > 0 || isCity(r)) || r.ctrl !== nat || !(r.owner === nat || T.of.includes(r.owner)) || !pacificGround(g, r)) continue;
+    if (!(r.port || r.vp > 0 || isCity(r)) || r.ctrl !== nat || !(own ? r.owner === nat || T.of.includes(r.owner) : againGuard(g, r) > 0) || !pacificGround(g, r)) continue;
     // (A living ally's ground is that ally's to hold. And the port was taken from an enemy still fought: ground that
     // came into a country's keeping as its owner fell, game.ts capitulate, was not taken, and has its kept garrison.)
     if ((r.owner !== nat && allied(g, nat, r.owner) && g.nations[r.owner]?.alive) || !r.prev || !atWar(g, nat, r.prev)) continue;
     const since = r.since ?? 0;
     if (since <= 0 || g.turn <= since || g.flags[`rear:${r.id}`] === since) continue;
-    if (hostileUnits(g, r, nat).length || friendlyUnits(g, r, nat).filter((u) => u.kind !== 'eng').length >= roomAt(g, r, nat)) continue;
-    const row = T.towns[r.name], worth = row?.[0] ?? T.each;
+    const row = T.towns[r.name], usual = row?.[0] ?? T.each;
+    if (hostileUnits(g, r, nat).length) continue;
+    // (On an island of the table the corps to be raised is known, one division at `w`: it asks whether that corps
+    // fits, the island's men and its five, as economy.ts deliver does (the design director, 00:20Z, 27 November 2026,
+    // D5 and D6: "Where a check names its corps, it asks with that corps"). Other ground: room for a division, as built.
+    // The stronger guard comes ashore beside the landing force that is about to sail: it may stand over the room by
+    // its own men, or the island would lie empty the month the force leaves.)
+    const room = (w: number, slack: number): boolean => (islandOf(g, r) && w > 0
+      ? fits(g, r, nat, [{ nat, kind: 'inf', divs: 1, str: w } as Corps], { slack })
+      : roomForDivision(g, r, nat, friendlyUnits(g, r, nat).filter((u) => u.kind !== 'eng').length));
+    const given = (w: number): boolean => !(menRules(g) && menLeft(g, nat) + 1e-9 < w) && canArm(g, nat, w);
+    // (An island that has gone back and forth gets the guard its last fights ask for, `againGuard`; a country whose
+    // reserve cannot give that many sends the usual one.)
+    const again = againGuard(g, r), more = again > usual && room(again, again) && given(again);
+    const worth = more ? again : usual;
+    if (!more && !room(usual, 0)) continue;
     if (!(worth > 0)) { g.flags[`rear:${r.id}`] = since; continue; }
-    if (menRules(g) && menLeft(g, nat) + 1e-9 < worth) continue;
+    if (!more && !given(usual)) continue;
     drawMen(g, nat, worth);
+    armOrder(g, nat, worth);
     const c = addCorps(g, nat, row?.[1] ?? T.name.replace('{place}', r.name), 'inf', 1, r.id, { xp: C.xp ?? 0.1, est: worth, hold: 1, stay: 1 });
     c.str = worth;
     g.flags[`rear:${r.id}`] = since;
     g.supplyDirty = true;
-    if (nat === g.human) told.push(r);
+    if (nat === g.human) { told.push(r); if (more && C.again?.says) headline(g, 'info', C.again.says.replace('{men}', roundMen(worth)).replace('{place}', r.name), nat, r.id); }
     rearWatch.tell?.({ nat, at: r, corps: c, worth });
   }
   // (A player sees them come: one line in his month's report however many ports got their guard, the table's own
@@ -961,7 +1056,11 @@ function axis(g: Game, nat: string, f: Front, placed = false): string[] {
   const N = g.regions.length;
   const cost = new Float32Array(N).fill(1e9);
   const from = new Int16Array(N).fill(-1);
-  const step = (r: Region): number => 1 + (GOING[r.terrain] ?? 0) + (r.fort && r.fort.vs.includes(nat) && worksAgainst(g, r, nat) ? 2.5 * r.fort.lv : 0) + 0.2 * r.units.length;
+  // (The enemy under your fog, release 2, staffknows.ts: how many corps stand on the way is a count where the staff's
+  // side has the ground in sight, and what it reckons to stand there where it has not.)
+  const eye = staffEye(g, nat, characterOf(g, nat));
+  const crowd = (r: Region): number => (eye && eye.sight[r.id] === SIGHT.none ? (r.ctrl ? unseenAt(g, eye, r.ctrl, r.id) / STAFF_FOG.typical : 0) : r.units.length);
+  const step = (r: Region): number => 1 + (GOING[r.terrain] ?? 0) + (r.fort && r.fort.vs.includes(nat) && worksAgainst(g, r, nat) ? 2.5 * r.fort.lv : 0) + 0.2 * crowd(r);
   const open: number[] = [];
   const doors = f.edge.filter((id) => f.depth[id] === 1);
   // With the army in the field, the road starts where the army is: a thrust cannot be launched out of a corner
@@ -1026,9 +1125,13 @@ function bound(g: Game, nat: string, f: Front, way: string[], opening: boolean, 
     if (near[r.id] === 0 || near[r.id] === 1 || (near[r.id] === 2 && f.depth[r.id] === 1)) out.add(r.name);
   }
   // Elsewhere on the front: what is worth a battle, and what will fall to a push.
+  // (The enemy under your fog, release 2, staffknows.ts: a weak place is one that looks weak to this staff.)
+  const eye = staffEye(g, nat, characterOf(g, nat));
   for (const id of f.edge) {
     const r = g.regions[id];
-    const held = r.units.reduce((s, u) => s + (atWar(g, nat, u.nat) ? u.divs * u.str : 0), 0);
+    const held = eye
+      ? reckonSeen(g, eye, r, (u) => atWar(g, nat, u.nat)).reduce((s, x) => s + x.divs, 0) + (eye.sight[id] === SIGHT.none && r.ctrl && atWar(g, nat, r.ctrl) ? unseenAt(g, eye, r.ctrl, id) : 0)
+      : r.units.reduce((s, u) => s + (atWar(g, nat, u.nat) ? u.divs * u.str : 0), 0);
     // A bulge in the line, with more of this army's ground around it than the enemy's, is a base for a stroke into
     // the flank of the advance. It is cleared: nothing is left standing behind the front.
     const round = r.nb.map((j) => g.regions[j]);
@@ -1071,6 +1174,12 @@ const onKey = (nat: string, e: string, where: string): string => `st:on:${nat}:$
 const farWordKey = (nat: string, e: string): string => `st:on:${nat}:${e}:far`;
 /** The word by country as its readers hear it: the old chart's fronts' or a plan's, or else the far-side fronts'. */
 const wordOn = (g: Game, nat: string, e: string): number => flag(g, onKey(nat, e, '')) || flag(g, farWordKey(nat, e));
+
+/**
+ * The month this nation's general offensive against `e` began, by its staff's own word, or 0 with none under way.
+ * (Read by spystaff.ts: its service works behind the sector the offensive presses on.)
+ */
+export const offensiveSince = (g: Game, nat: string, e: string): number => wordOn(g, nat, e);
 
 /** The month this nation's offensive against the enemies on a front began, or 0 if there is none. */
 /**
@@ -1211,7 +1320,7 @@ export function attackMembers(g: Game, nat: string, skip?: FrontOpts['skip']): (
  * keeps nobody, as ruled at 22:12Z of 21 November 2026.
  */
 function waits(g: Game, nat: string, f: Front): boolean {
-  const gone = ops(nat).filter((op) => flag(g, `st:done:${nat}:${op.id}`) > 0).map((op) => op.id);
+  const gone = opsOf(g, nat).filter((op) => flag(g, `st:done:${nat}:${op.id}`) > 0).map((op) => op.id);
   if (!gone.length) return false;
   const u = underOrders(g, nat, f, []);
   return !!u && u.edge.some((id) => lineOwes(g, nat, g.regions[id], gone));
@@ -1238,7 +1347,7 @@ function aimed(g: Game, nat: string, f: Front, M: Membership): boolean {
   let reps: Corps[] | null = null;
   for (const id of u.edge) {
     const t = g.regions[id];
-    if (lineShut(g, nat, t)) continue;
+    if (lineShut(g, nat, t) || pastStores(g, nat, t)) continue;
     if (!reps) {
       const seen = new Set<string>();
       reps = g.corps.filter((c) => !c.dead && M.counts(c, f) && !seen.has(`${c.nat}:${c.kind}`) && !!seen.add(`${c.nat}:${c.kind}`));
@@ -1435,20 +1544,30 @@ export const boldNow = (g: Game, nat: string): number => (g.turn <= flag(g, `st:
  * better, and how many. A quiet front is not a truce. Once the first term of quiet has gone by it takes a weak
  * point where it sees one, and it keeps at it for as long as the last such attack is fresh. Null when it makes none.
  */
-export function probing(g: Game, nat: string): { enemies: Set<string>; odds: number; most: number; step: number } | null {
+export function probing(g: Game, nat: string): { enemies: Set<string>; odds: number; most: number; step: number; seen?: Map<string, Opening> } | null {
   const I = OPEN.impatience;
   const n = g.nations[nat];
   if (!isOpen(g) || !I?.local || !n?.alive || n.dormant || nat === g.human) return null;
   const enemies = new Set<string>();
   let k = 0;
-  for (const e of n.atWar) {
-    if (!g.nations[e]?.alive) continue;
-    const quiet = quietWith(g, nat, e);
-    const at = flag(g, `st:probe:${nat}:${e}`);
-    const step = at && g.turn - at <= I.effort ? flag(g, `st:probeK:${nat}:${e}`) : I.after.filter((m) => quiet >= m).length;
-    if (step) { enemies.add(e); k = Math.max(k, step); }
-  }
-  return k ? { enemies, odds: I.local[Math.min(k, I.local.length) - 1], most: I.locals, step: k } : null;
+  // (Countries take their chance, release 2, opening.ts: a staff that sees an enemy's army taken up elsewhere does
+  // not wait for the front to go quiet before it strikes at his weak points. Never with that switch off.)
+  let seen: Map<string, Opening> | undefined;
+  // (One moment for the whole round of readings: nothing moves while a staff looks at its enemies. opening.ts atOnce.)
+  atOnce(g, () => {
+    for (const e of n.atWar) {
+      if (!g.nations[e]?.alive) continue;
+      const quiet = quietWith(g, nat, e);
+      const at = flag(g, `st:probe:${nat}:${e}`);
+      const step = at && g.turn - at <= I.effort ? flag(g, `st:probeK:${nat}:${e}`) : I.after.filter((m) => quiet >= m).length;
+      if (step) { enemies.add(e); k = Math.max(k, step); }
+      if (g.flags.openings === 1 && OPENINGS.atWar.local) {
+        const O = openingFor(g, nat, { enemies: [e] });
+        if (O) { (seen ??= new Map()).set(e, O); if (!step) { enemies.add(e); k = Math.max(k, 1); } }
+      }
+    }
+  });
+  return k ? { enemies, odds: I.local[Math.min(k, I.local.length) - 1], most: I.locals, step: k, ...(seen ? { seen } : {}) } : null;
 }
 
 /**
@@ -1538,6 +1657,21 @@ const busyElsewhere = (g: Game, e: string, nat: string): boolean => Object.keys(
   x !== nat && x !== e && Math.max(g.nations[e]?.lastFight[x] ?? -99, g.nations[x].lastFight[e] ?? -99) >= g.turn - RIVALS.effort.busy);
 
 /**
+ * The odds of an attack as this staff reads them: the player's own band of odds for that target this month (intel.ts
+ * oddsBand: it holds the truth, and is as wide as the defenders are little known), read at the point where a staff
+ * of its character reads a band. The true odds where every defender is identified, and with the switch off.
+ */
+export function oddsAs(g: Game, nat: string, odds: number, target: Region): number {
+  if (!(odds > 0) || !Number.isFinite(odds) || !underFog(g, nat)) return odds;
+  // (Radio silence, release 2, radiosilence.ts: it takes the outposts of a quiet army for all there is.)
+  if (g.intel.quiet) odds *= quietSwell(g, nat, hostileUnits(g, target, nat), (c) => staffKnows(g, nat, c).level === 'exact');
+  const b = oddsBand(g, hostileUnits(g, target, nat), odds, target.id, nat);
+  if (b.exact) return odds;
+  const strong = odds / b.lo, weak = odds / b.hi;
+  return odds / (weak + (STAFF_FOG.reads[characterOf(g, nat)] ?? 0.5) * (strong - weak));
+}
+
+/**
  * The best place for a main effort on a front: the enemy province where the force that could be massed in a month
  * (the field corps beside it, and those a province further back as far as there is room to bring them up) has the
  * best prospect, worth counted. Only places where that force would go in at 'least' odds or better; 'beside' keeps
@@ -1553,7 +1687,7 @@ function sector(g: Game, nat: string, f: Front, least: number, beside?: Region):
     // Behind strong works there is no way in; a place nobody holds is walked into, not attacked.
     if (f.depth[id] !== 1 || (beside && !beside.nb.includes(id)) || !atWar(g, nat, fieldCtrl(g, t)) || !hostileUnits(g, t, nat).length) continue;
     // (By the book, no main effort goes for ground beyond the record's line: line.ts.)
-    if (lineShut(g, nat, t)) continue;
+    if (lineShut(g, nat, t) || pastStores(g, nat, t)) continue;
     const doors = t.nb.filter((j) => (ours.has(j) || (beside && j === beside.id)) && allied(g, nat, fieldCtrl(g, g.regions[j])));
     if (!doors.length) continue;
     const front: Corps[] = [], back: Corps[] = [];
@@ -1562,7 +1696,7 @@ function sector(g: Game, nat: string, f: Front, least: number, beside?: Region):
     for (const j of doors) {
       const r = g.regions[j];
       for (const c of r.units) if (fit(c)) front.push(c);
-      room += Math.max(0, roomAt(g, r, nat) - r.units.filter((u) => allied(g, nat, u.nat) && !roomless(g, u)).length);
+      room += Math.max(0, roomLeft(g, r, nat, r.units.filter((u) => allied(g, nat, u.nat) && !roomless(g, u)).length));
     }
     for (const j of doors) for (const k of g.regions[j].nb) {
       if (seen.has(k)) continue;
@@ -1573,7 +1707,7 @@ function sector(g: Game, nat: string, f: Front, least: number, beside?: Region):
     back.sort((a, b) => atkP(g, b) - atkP(g, a) || a.id - b.id);
     const force = limitAttackers(g, [...front, ...back.slice(0, room)], t);
     if (!force.length) continue;
-    const odds = assess(g, force, t).odds;
+    const odds = oddsAs(g, nat, assess(g, force, t).odds, t);
     if (odds < least) continue;
     const score = Math.min(odds, 3) + t.vp * 2 + (t.cap ? 8 : 0) + (prize.includes(t.name) ? 2 : 0);
     if (!best || score > best.score || (score === best.score && t.id < best.target.id)) best = { target: t, odds, score };
@@ -1670,14 +1804,19 @@ function mainEffort(g: Game, nat: string, real: Front[], T: Temper, where: strin
     // The strength is weighed against the enemy on the line and close behind it, and the quiet is the quiet of the field.
     const quiet = Math.min(...f.enemies.map((e) => quietInField(g, nat, e)));
     const waited = quiet >= C.quiet;
-    if (!waited && !(who === 'opportunist' && f.enemies.some((e) => busyElsewhere(g, e, nat)))) continue;
+    // (Countries take their chance, release 2, opening.ts: with that switch on a staff of any character that sees its
+    // enemy's army taken up elsewhere does not wait either, and it goes by what it sees.)
+    const seen = !waited && g.flags.openings === 1 && OPENINGS.atWar.effort ? openingFor(g, nat, f) : null;
+    if (!waited && !(who === 'opportunist' && f.enemies.some((e) => busyElsewhere(g, e, nat))) && !seen) continue;
     // Patience runs out: for every month the front has lain quiet beyond the staff's own wait it asks a step less
     // of its strength and of the odds at the place it would strike, down to a floor. No front sleeps for ever.
     const P = E.patience, over = P && waited ? quiet - C.quiet : 0;
     const strength = P ? Math.max(Math.min(P.strength, C.strength), C.strength - P.step * over) : C.strength;
     const local = P ? Math.max(Math.min(P.odds, C.local), C.local - P.step * over) : C.local;
-    if (f.near < strength) continue;
-    const s = sector(g, nat, f, local);
+    // (An opening seen shortens what the staff asks of its strength and of the odds at the place, as its patience does.)
+    const cut = seen?.ask ?? 1;
+    if (f.near < strength * cut) continue;
+    const s = sector(g, nat, f, local * cut);
     if (!s) continue;
     g.flags[key('eff')] = g.flags[key('eff0')] = s.target.id + 1;
     g.flags[key('effAt')] = g.turn;
@@ -1686,9 +1825,10 @@ function mainEffort(g: Game, nat: string, real: Front[], T: Temper, where: strin
     g.flags[key('effE')] = Object.keys(g.nations).indexOf(fieldCtrl(g, s.target)) + 1;
     delete g.flags[key('effWon')];
     // An effort named on shortened odds strikes at them: a staff out of patience does not mass and then sit.
-    if (local < C.local) g.flags[key('effOdds')] = Math.round(local * 100); else delete g.flags[key('effOdds')];
+    if (local * cut < C.local) g.flags[key('effOdds')] = Math.round(local * cut * 100); else delete g.flags[key('effOdds')];
     const named = effortOf(g, nat, where);
     if (named) effortNamed(g, named);
+    if (named && seen) openingEffort(g, nat, seen);
     return;
   }
 }
@@ -1710,7 +1850,7 @@ function effortOrders(g: Game, nat: string, e: Effort, real: Front[], T: Temper)
     .sort((a, b) => f.depth[a] - f.depth[b] || g.regions[b].vp - g.regions[a].vp || a - b)
     .slice(0, Math.max(0, E.sector - 1));
   const staging: Record<string, number> = {};
-  for (const j of doors) if (j !== g.nations[nat].capital) staging[g.regions[j].name] = Math.min(roomAt(g, g.regions[j], nat), E.mass);
+  for (const j of doors) if (j !== g.nations[nat].capital) staging[g.regions[j].name] = Math.min(Math.floor(roomLeft(g, g.regions[j], nat, 0, placed(g, g.regions[j], nat))), E.mass);
   return {
     posture: 'attack', name: e.name.replace(/^t/, 'T'), from: e.from, effort: at.id,
     enemies: f.enemies, objectives: [at.name, ...around.map((j) => g.regions[j].name)],
@@ -1763,20 +1903,28 @@ function cond(g: Game, nat: string, c: string, real: Front[]): boolean {
   }
   if (key === 'collapsing') { const n = g.nations[a[0]]; return !!n && (n.alive ? collapseScore(g, a[0]) >= Number(a[1]) : !!n.fellOn); }
   if (key === 'month') return a.map(Number).includes(turnToDate(g.turn).month + 1);
+  // (Countries take their chance, release 2, opening.ts: the country named looks taken up elsewhere, or is on a friend's
+  // neck, by this staff's own reading; held on a little easier while the army is already coming up for it.)
+  if (key === 'opening') return !!pounceRead(g, nat, a[0], opsOf(g, nat)[flag(g, `st:op:${nat}`) - 1]?.id === `${OPENING_OP}${a[0]}`);
   return holds(g, c);
 }
 
 /**
  * A great choice as it goes in this war. Where its enemies are those that stand in the way rather than history's list
- * (pacific.ts inTheWay: the strike south at stops 3 to 5), it declares on them, and its strikes and landings are cut
+ * (pacific.ts inTheWay: the strike south at stops 3 to 5; or the enemies of the road Japan has taken, roads.ts, where
+ * Japan's war plans are switched on), it declares on them, and its strikes and landings are cut
  * to ground held by countries it is at war with or declares on (`declaring`, this month's declarations; left out, all
  * those in the way). Every other choice, and this one at stops 1 and 2, goes exactly as written.
  */
 export function asGoes(g: Game, nat: string, op: Op, declaring?: string[]): Op {
-  const way = inTheWay(g, nat, op);
+  // (Japan's war plans, roads.ts: in a war whose Japan has taken a road, the road's own enemies. Null wherever that rule does not read.)
+  const road = roadHooks.way?.(g, nat, op) ?? null;
+  const way = road ?? inTheWay(g, nat, op);
   if (!way) return op;
   const now = declaring ?? way;
-  const foe = (nm: string): boolean => { const r = g.byName[nm]; return !!r && (atWar(g, nat, r.ctrl) || now.includes(r.ctrl)); };
+  // (A road may keep the plan's landings off some of its shores, at war with their holder or not: roads.json 'off'.)
+  const off = road ? roadHooks.off?.(g, nat, op) ?? [] : [];
+  const foe = (nm: string): boolean => { const r = g.byName[nm]; return !!r && !off.includes(nm) && (atWar(g, nat, r.ctrl) || now.includes(r.ctrl)); };
   const strikes = op.strikes?.filter((s) => foe(s.harbour)), landings = op.landings?.filter((L) => L.to.some(foe));
   return { ...op, declare: way, strikes: strikes?.length ? strikes : undefined, landings: landings?.length ? landings : undefined };
 }
@@ -1803,7 +1951,15 @@ export function prospect(g: Game, nat: string, op: Op, skip: FrontOpts['skip']):
     const foes = inWar(g, nat, op);
     return foes.length ? fronts(g, nat, { skip, busy: (f) => onSince(g, nat, f) > 0, gather: true }).find((f) => f.enemies.some((e) => foes.includes(e))) ?? null : null;
   }
-  return fronts(g, nat, { extra, skip, busy: (f) => onSince(g, nat, f) > 0, gather: true }).find((f) => f.enemies.some((e) => extra.has(e))) ?? null;
+  const found = fronts(g, nat, { extra, skip, busy: (f) => onSince(g, nat, f) > 0, gather: true });
+  if (op.chief !== undefined) {
+    let best: Front | null = null;
+    for (const f of found) if (f.enemies.includes(op.chief) && (!best || f.ratio > best.ratio)) best = f;
+    // (What a quiet front keeps to be held, as the readings above reckon it: no more than can be brought to it.)
+    if (best) for (const x of found) if (x !== best && x.enemies.some((e) => extra.has(e)) && Math.max(0, 0.55 * x.threat - 0.7 * x.fixed) > x.atk) return null;
+    return best;
+  }
+  return found.find((f) => f.enemies.some((e) => extra.has(e))) ?? null;
 }
 
 const inSeason = (g: Game, op: Op, turn = g.turn): boolean => !op.season || op.season.includes(turnToDate(turn).month + 1);
@@ -1820,6 +1976,22 @@ export interface Decision {
 export const ops = (nat: string): Op[] => OPEN.ops[nat] ?? [];
 
 /**
+ * The great choices open to a nation's staff in this war: history's, and after them, with 'Countries take their
+ * chance' on (release 2, opening.ts), those it makes up for itself from the map. History's alone with it off.
+ * (The list keeps its order from month to month: a choice being prepared is remembered by its place in it.)
+ */
+const madeUp = new WeakMap<Game, Map<string, { sig: string; list: Op[] }>>();
+export function opsOf(g: Game, nat: string): Op[] {
+  if (g.flags.openings !== 1) return ops(nat);
+  let m = madeUp.get(g);
+  if (!m) madeUp.set(g, m = new Map());
+  const sig = `${g.turn}:${Object.keys(g.nations).length}:${stopOf(g)}:${g.human ?? ''}`;
+  let v = m.get(nat);
+  if (!v || v.sig !== sig) { const own = openingOps(g, nat); m.set(nat, v = { sig, list: own.length ? [...ops(nat), ...own] : ops(nat) }); }
+  return v.list;
+}
+
+/**
  * Opens an offensive against the given enemies and presses it for at least `push` months: what a staff does when
  * it marches of its own accord, on no plan of history's (a neutral with an ambition, the history dial).
  */
@@ -1834,6 +2006,14 @@ export function launch(g: Game, nat: string, foes: string[], push: number): void
  * which stop, whether a new one opens, and whether one of history's great choices is taken up or carried out.
  */
 export function decide(g: Game, nat: string, skip?: FrontOpts['skip']): void {
+  // (Countries take their chance, release 2: the readings a staff asks several times in its month are kept while it
+  // decides. Nothing is kept with that switch off.)
+  if (g.flags.openings !== 1) { decideMonth(g, nat, skip); return; }
+  keepReadings(g);
+  try { decideMonth(g, nat, skip); } finally { keepReadings(null); }
+}
+
+function decideMonth(g: Game, nat: string, skip?: FrontOpts['skip']): void {
   const n = g.nations[nat];
   if (!n.alive || n.dormant) return;
   memo.get(g)?.delete(nat);
@@ -1845,7 +2025,7 @@ export function decide(g: Game, nat: string, skip?: FrontOpts['skip']): void {
   g.flags[`st:n:${nat}`] = held;
   const stalled = g.turn - flag(g, `st:gain:${nat}`) >= OPEN.stall;
   const pushed = g.turn <= flag(g, `st:push:${nat}`);
-  const list = ops(nat);
+  const list = opsOf(g, nat);
   // A great choice still open against an enemy this nation is already at war with: the way its staff means to
   // deal with him. While it stands, a quiet front does not tempt the staff into a head-on attack: it hurries the
   // plan along.
@@ -1872,14 +2052,19 @@ export function decide(g: Game, nat: string, skip?: FrontOpts['skip']): void {
       else if (fresh || (f.ratio >= T.persist && (!stalled || f.ratio >= T.attackAt))) { setOn(g, nat, f, since); told(byPlan ? 'pushed' : fresh ? 'fresh' : 'kept'); }
       else { setOn(g, nat, f, 0); for (const e of f.enemies) g.flags[`st:rest:${nat}:${e}`] = g.turn + OPEN.rest; told('off'); }
     } else if (rested(g, nat, f)) {
-      const usual = T.attackAt * inConcert(g, nat, f);
+      // (Countries take their chance, release 2, opening.ts: an enemy whose army looks taken up elsewhere, or who is
+      // on a friend's neck, is attacked on shorter odds. Null, and the usual odds, with that switch off.)
+      const O = openingFor(g, nat, f);
+      const alone = T.attackAt * inConcert(g, nat, f);
+      const usual = alone * (O?.ask ?? 1);
       // The longer the front has been quiet, the smaller the advantage a staff waits for: a nation with no
       // offensive of its own in it finds one at last, and nobody attacks at hopeless odds.
       const I = OPEN.impatience;
       const k0 = boldness(g, nat, f);
       const k = k0 < (I?.after.length ?? 0) && planned(f) ? 0 : k0;
       const none = T.attackAt >= 50;
-      const eager = !k ? usual : none ? (k >= I.after.length ? I.any : usual) : Math.max(I.floor, usual * I.ratio[k - 1]);
+      const asked = (u: number): number => (!k ? u : none ? (k >= I.after.length ? I.any : u) : Math.max(I.floor, u * I.ratio[k - 1]));
+      const eager = asked(usual);
       // (A front where the last offensive was one in name only waits for more strength, or for patience to run out.)
       if (f.ratio >= eager && !(!k && shy(g, nat, f)) && !waits(f)) {
         setOn(g, nat, f, g.turn);
@@ -1888,6 +2073,8 @@ export function decide(g: Game, nat: string, skip?: FrontOpts['skip']): void {
           g.flags[`st:bold:${nat}`] = g.turn + I.effort - 1;
           g.flags[`st:boldK:${nat}`] = k;
         }
+        // (It opened because of the opening: on the odds it asks alone it would have waited. The player is told why.)
+        if (O && f.ratio < asked(alone)) openingTold(g, nat, O);
         told(f.ratio < usual ? 'eager' : 'opened');
       } else told('quiet');
     } else told('quiet');
@@ -1932,6 +2119,8 @@ export function decide(g: Game, nat: string, skip?: FrontOpts['skip']): void {
       // The moment has passed: stand the army down and think again in half a year.
       delete g.flags[`st:op:${nat}`];
       if (op) g.flags[`st:cool:${nat}:${op.id}`] = g.turn + 6;
+      // (A chance the staff made up for itself: whoever was warned of the army on his frontier is told it has gone.)
+      if (op && isOpeningOp(op)) pounceTold(g, nat, op.declare![0], 'off');
       cur = 0;
     } else if (g.turn - flag(g, `st:opAt:${nat}`) >= (op.prep ?? 0) && inSeason(g, op) && (op.ratio === undefined || p.ratio >= need)
       && !(op.hold && !dated && !hurried(op) && inSeason(g, op, g.turn + 1) && monthly(g, nat, op.id, 'hold', g.turn) < op.hold)) {
@@ -1970,13 +2159,18 @@ export function decide(g: Game, nat: string, skip?: FrontOpts['skip']): void {
       // A staff thinks twice before a blow that would bring the whole League down on it.
       // (A front that has been quiet too long settles it: the plan is taken up without more waiting.)
       // (Not one whose month another test has already drawn: 'sure'.)
-      if (L.kind === 'free' && !op.sure && !hurried(op) && monthly(g, nat, op.id, g.turn) >= op.chance * L.chance * deterred(g, nat, who)) continue;
+      // (Countries take their chance, release 2: a choice of history's is taken up likelier while the country it
+      // would declare on looks taken up elsewhere. 1 with that switch off, and for a chance the staff made up itself.)
+      const likelier = g.flags.openings === 1 && !isOpeningOp(op) ? openingBoost(g, nat, who) : 1;
+      if (L.kind === 'free' && !op.sure && !hurried(op) && monthly(g, nat, op.id, g.turn) >= op.chance * L.chance * deterred(g, nat, who) * likelier) continue;
       if (op.side || !(op.prep ?? 0) || first) {
         if (inSeason(g, op)) go(k, !!cur);
       } else {
         g.flags[`st:op:${nat}`] = k + 1;
         // (By the book the army has been coming up since the month history began to move it.)
         g.flags[`st:opAt:${nat}`] = L.kind === 'dated' ? Math.min(g.turn, L.date! - (op.prep ?? 0)) : g.turn;
+        // (A chance the staff made up for itself: the country it threatens is warned of the army on its frontier.)
+        if (isOpeningOp(op)) pounceTold(g, nat, op.declare![0], 'up', op.prep ?? 1, who);
       }
       break;
     }
@@ -2003,7 +2197,7 @@ function build(g: Game, nat: string, skip?: FrontOpts['skip']): PlanPhase | null
   const n = g.nations[nat];
   if (!n.alive || n.dormant) return null;
   const T = temper(g, nat);
-  const list = ops(nat);
+  const list = opsOf(g, nat);
   const prep = list[flag(g, `st:op:${nat}`) - 1] ?? null;
   // The operation launched this month or last: its landings may take two months to get ashore.
   const wentAs = g.turn - flag(g, `st:go:${nat}`) <= 1 && flag(g, `st:go:${nat}`) ? list[flag(g, `st:goOp:${nat}`) - 1] ?? null : null;
@@ -2041,14 +2235,20 @@ function build(g: Game, nat: string, skip?: FrontOpts['skip']): PlanPhase | null
     phase.name = `Building up: ${prep.name}`;
     phase.from = flag(g, `st:opAt:${nat}`);
     if (p) {
-      const first = p.ours.filter((id) => allied(g, nat, g.regions[id].ctrl));
+      // (A chance the staff made up for itself, 'Countries take their chance': until war is declared its army comes up
+      // on its own side of the frontier, and never on ground a friend is already fighting that war from. As first built
+      // Italy, at peace, railed its motorised army into German-held Liege the month before it declared on France.)
+      const foes = isOpeningOp(prep) ? targets(g, nat, prep) : [];
+      const first = p.ours.filter((id) => allied(g, nat, g.regions[id].ctrl) && (g.regions[id].ctrl === nat || !foes.some((e) => atWar(g, g.regions[id].ctrl, e))));
       const way = axis(g, nat, p);
       const door = way.length ? g.byName[way[0]] : null;
       const second = new Set<number>();
       for (const id of first) for (const j of g.regions[id].nb) if (g.regions[j].ctrl === nat && !first.includes(j) && j !== n.capital) second.add(j);
       phase.assembly = [...first, ...second].map((id) => g.regions[id].name);
       // The fast troops gather opposite the way in.
-      const at = door ? first.filter((id) => door.nb.includes(id)) : [];
+      let at = door ? first.filter((id) => door.nb.includes(id)) : [];
+      // (Where that way in lies off a friend's ground, they come up to the staff's own frontier with him.)
+      if (foes.length && !at.length) at = first.filter((id) => g.regions[id].nb.some((j) => foes.includes(g.regions[j].ctrl)));
       const beside = first.filter((id) => !at.includes(id) && at.some((a) => g.regions[a].nb.includes(id)));
       phase.armour = [...at, ...beside].slice(0, 3).map((id) => g.regions[id].name);
       // Occupation troops stay in the great cities of beaten countries, away from where the army is gathering.
@@ -2103,7 +2303,8 @@ function build(g: Game, nat: string, skip?: FrontOpts['skip']): PlanPhase | null
     // (And where only its strength kept its force from every beach last month, it builds up: the quay is filled,
     // and the shipping desk builds the ships to lift what stands there. Version 83, the test of strength.)
     const more = !!STRENGTH && flag(g, `st:more:${nat}${SLOT[slot]}`) > 0 && g.turn - flag(g, `st:more:${nat}${SLOT[slot]}`) <= 2;
-    const want = lod?.short ? Math.max(sea.L.force, Math.min(n.sealift, roomAt(g, quay, nat))) : more ? Math.max(sea.L.force, Math.min(STRENGTH!.wave, roomAt(g, quay, nat))) : sea.L.force;
+    const most = Math.floor(roomLeft(g, quay, nat, 0, placed(g, quay, nat)));
+    const want = lod?.short ? Math.max(sea.L.force, Math.min(n.sealift, most)) : more ? Math.max(sea.L.force, Math.min(STRENGTH!.wave, most)) : sea.L.force;
     phase.staging = { ...(phase.staging ?? {}), [quay.name]: Math.max(phase.staging?.[quay.name] ?? 0, want) };
   }
   // A war for a strip of frontier (an op with 'near', the Winter War): while it is the staff's only war, only the troops
@@ -2123,6 +2324,9 @@ function build(g: Game, nat: string, skip?: FrontOpts['skip']): PlanPhase | null
     if (!op.staging || flag(g, `st:done:${nat}:${op.id}`) || g.turn > (op.to ?? 999)) continue;
     phase.staging = { ...(phase.staging ?? {}), ...op.staging };
   }
+  // (Release 2, foreseen.ts 'He has read your book', behind its switch.) Where the same attack has been thrown back
+  // month after month the staff expects the next one, and keeps a reserve in the place. Nothing with the switch off.
+  for (const [name, count] of Object.entries(foreseenStaging(g, nat, phase))) phase.staging = { ...(phase.staging ?? {}), [name]: Math.max(phase.staging?.[name] ?? 0, count) };
   // By the book, ground beyond the record's line is named in none of the staff's orders (line.ts).
   const open = (nm: string): boolean => !g.byName[nm] || !lineShut(g, nat, g.byName[nm]);
   for (const k of ['targets', 'objectives', 'axis', 'haltOrder'] as const) if (phase[k]?.some((nm) => !open(nm))) phase[k] = phase[k]!.filter(open);
@@ -2248,6 +2452,7 @@ function lanes(g: Game, nat: string, from: Region, shut: boolean[]): Int16Array 
  */
 function quayWorth(g: Game, nat: string, from: Region, shores: Region[], shut: boolean[]): { worth: number; seas: number } {
   const d = lanes(g, nat, from, shut);
+  const eye = staffEye(g, nat, characterOf(g, nat));
   let worth = 0, seas = Infinity;
   for (const s of shores) {
     let k = Infinity;
@@ -2256,7 +2461,13 @@ function quayWorth(g: Game, nat: string, from: Region, shores: Region[], shut: b
     seas = Math.min(seas, k);
     if (!allied(g, nat, s.ctrl) && skyDenies(g, nat, s.id)) { worth += 0.02; continue; }
     let near = 0;
-    for (const j of [s.id, ...s.nb]) for (const u of hostileUnits(g, g.regions[j], nat)) if (u.kind !== 'fort') near += u.divs * u.str;
+    if (!eye) { for (const j of [s.id, ...s.nb]) for (const u of hostileUnits(g, g.regions[j], nat)) if (u.kind !== 'fort') near += u.divs * u.str; }
+    else for (const j of [s.id, ...s.nb]) {
+      // (The enemy under your fog, release 2: the army round a harbour as this staff knows it, and what it reckons where it sees nothing.)
+      const x = g.regions[j];
+      for (const k of reckonSeen(g, eye, x, (u) => atWar(g, u.nat, nat) && u.kind !== 'fort')) near += k.divs;
+      if (eye.sight[j] === SIGHT.none && x.ctrl && atWar(g, x.ctrl, nat)) near += unseenAt(g, eye, x.ctrl, j);
+    }
     worth += 1 / (1 + near / 4);
   }
   return { worth, seas };
@@ -2312,6 +2523,84 @@ const dated = (g: Game): boolean => !stopDef(g).ambitions;
 /** True once an enemy of a country stands on its home ground, or holds any of it. */
 const entered = (g: Game, id: string): boolean => g.regions.some((r) => r.owner === id && !r.overseas && (atWar(g, id, r.ctrl) || r.units.some((u) => !u.dead && atWar(g, id, u.nat))));
 /**
+ * Its own country across the water (release 2, with 'Countries take their chance' on; the campaign playtest's find
+ * of 22 December 2026: Ireland took Ulster with one division in 1940 and held it to the war's end, with fifteen to
+ * thirty-six British divisions at home and ships for five corps a month, and Britain's staff made no landing
+ * anywhere in those years). Home ground of a staff's own nation that an enemy holds, where the enemy's ground it
+ * lies in (walked from it over land, through ground held by countries the nation is at war with) nowhere touches
+ * ground the nation or a friend of it holds: there is no front an army could march to it from, so the ships must.
+ * Such ground is not "the enemy on its own soil" that keeps a staff's ships at home (`seaFoe`: that was written for
+ * an invaded mainland, where the army is wanted on the front); its holder is the ships' first business, with no
+ * year's wait and no monthly dice (`holdsOurs`, ai.ts crossSea); and it is open to the staff whatever history's list
+ * of shores says (`opensOn`, `builtUp`). The landing itself passes every test a landing passes: the crossing's
+ * risk, the odds on a defended beach, the army within a march of it, the test of strength.
+ *
+ * False with the switch off and where history's book stands (dial stops 1 and 2); for a province behind a front,
+ * however deep (the old rule stands whole there); and for the ground of Asia and the Pacific, which the Pacific's
+ * own landings look after (ai.ts, the hops).
+ */
+export function lostOverSea(g: Game, nat: string, r: Region): boolean {
+  if (r.owner !== nat || r.overseas || !staffsOwn(g) || !atWar(g, nat, r.ctrl) || pacificGround(g, r)) return false;
+  const seen = new Uint8Array(g.regions.length), todo = [r.id];
+  seen[r.id] = 1;
+  for (let i = 0; i < todo.length; i++) {
+    for (const j of g.regions[todo[i]].nb) {
+      if (seen[j]) continue;
+      seen[j] = 1;
+      const z = g.regions[j].ctrl;
+      if (z === nat || allied(g, nat, z)) return false;
+      if (atWar(g, nat, z)) todo.push(j);
+    }
+  }
+  return true;
+}
+/** True for an enemy who holds a harbour on such ground of a staff's own country. */
+export function holdsOurs(g: Game, nat: string, e: string): boolean {
+  return staffsOwn(g) && g.regions.some((r) => r.ctrl === e && r.owner === nat && !!r.port && r.seas.length > 0 && lostOverSea(g, nat, r));
+}
+
+/** The seas within a landing's range of some seas. */
+function seasInReach(g: Game, from: number[]): Uint8Array {
+  const d = new Int16Array(g.seas.length).fill(-1), on = new Uint8Array(g.seas.length), q = [...from];
+  for (const z of from) d[z] = 1;
+  for (let i = 0; i < q.length; i++) {
+    on[q[i]] = 1;
+    if (d[q[i]] >= NAVY.landing.range) continue;
+    for (const j of g.seas[q[i]].adj) if (d[j] < 0) { d[j] = d[q[i]] + 1; q.push(j); }
+  }
+  return on;
+}
+/** The seas a staff's home army sails from: those of its own harbours at home, on the ground in one piece with its capital. */
+const homeSeas = (g: Game, nat: string): number[] => [...new Set(homeGround(g, nat).list.map((id) => g.regions[id]).filter((r) => r.port && r.owner === nat && !r.overseas).flatMap((r) => r.seas))];
+
+/**
+ * A chance at sea (release 2, part of 'Countries take their chance'; Brian, 16 December 2026: "if they see your
+ * bogged down in one thearter they might try and take advantage of it else where"). A staff with ships looks across
+ * the sea only at an enemy it has had no land fighting with for a year, and then throws dice each month for its
+ * landing (open.json, 'descent': 'after', 'chance'). One that sees an opening on him waits for neither. The opening
+ * is the one it would see on a front (opening.ts `openingFor`), read from his shores: the harbours he holds within a
+ * landing of the seas it sails from, that it may open on today. His army, as the staff knows it, is taken up
+ * against his other enemies, or against this staff's own army in another theatre (opening.ts tiedRead, `self`),
+ * and away from those shores, by more than this staff's eye asks; or a landing would take the weight off a friend
+ * he is pressing. The staff then keeps its force at a quay and names its beach a month
+ * ahead, as for any landing (so his coast watch reports the shipping), and lands the month every test of a landing
+ * passes. Nothing asked of a landing is made easier: the crossing's risk, the forecast of the sea behind the beach,
+ * the odds on it, the army within a march of it and the test of strength stand whole, and so do history's list of
+ * shores and its dates at the stops that keep them (`opensOn`, history.ts `shoreOpen`): a shore shut to the staff
+ * today is no shore to read an opening from.
+ *
+ * Null with the switch off, where history's book stands (dial stops 1 and 2), for the player's own country, for the
+ * staffs whose wars are the Pacific's to decide (openings.json 'leave') and on the Pacific's ground (its landings
+ * are the hops', pacific.ts), and where the staff sees no opening.
+ */
+export function seaChance(g: Game, nat: string, e: string, from: number[] = homeSeas(g, nat)): Opening | null {
+  if (!staffsOwn(g) || nat === g.human || !OPENINGS.atSea || OPENINGS.leave.includes(nat) || !from.length) return null;
+  const reach = seasInReach(g, from);
+  const shores = harbours(g, e).filter((r) => r.seas.some((z) => reach[z]) && !pacificGround(g, r) && opensOn(g, nat, r) && shoreOpen(g, r.owner, !!r.overseas, r.name)).map((r) => r.id);
+  return shores.length ? openingFor(g, nat, { enemies: [e], ours: [], edge: shores, self: true }) : null;
+}
+
+/**
  * True where a staff may open a second front by a landing of its own (see `planned`). History's dates (Version 79,
  * the design director's ruling 60): at the stops where they hold, a mainland shore with a date under 'from' is not
  * opened before that month. An island is open always, and a date lapses for as long as an enemy of the country
@@ -2319,6 +2608,8 @@ const entered = (g: Game, id: string): boolean => g.regions.some((r) => r.owner 
  * province named under 'not' is no part of the list, whoever owns it (Albania is not the Italian mainland).
  */
 export function opensOn(g: Game, nat: string, r: Region): boolean {
+  // (Its own country across the water is open to it always: `lostOverSea`.)
+  if (lostOverSea(g, nat, r)) return true;
   const P = planned(g, nat);
   // (A staff that waits behind its allies opens no front of its own on a mainland at any stop: Version 83, ruling 89(e).)
   if (!P && waitsUndated(g, nat) && !r.overseas && r.nb.length > 0 && !ownShore(g, nat, r)) return false;
@@ -2375,7 +2666,7 @@ export function onTheDay(g: Game, nat: string, you: string, sfx: string): boolea
  */
 export function builtUp(g: Game, nat: string, r: Region): boolean {
   const need = planned(g, nat)?.with;
-  return !need || !!r.overseas || !r.nb.length || ownShore(g, nat, r) || armyAcross(g, nat) >= need;
+  return !need || !!r.overseas || !r.nb.length || ownShore(g, nat, r) || lostOverSea(g, nat, r) || armyAcross(g, nat) >= need;
 }
 /** The field corps a nation has across its ocean. */
 function armyAcross(g: Game, nat: string): number {
@@ -2502,7 +2793,7 @@ export function strengthAsked(g: Game, nat: string): number | null {
 export function holdsAshore(g: Game, nat: string, at: Region, force: Corps[], follow = 0): boolean {
   const ask = strengthAsked(g, nat);
   if (ask === null) return true;
-  const R = reckon(g, nat, at, force, follow);
+  const R = reckon(g, nat, at, force, follow, undefined, undefined, undefined, staffEye(g, nat, characterOf(g, nat)));
   if (R) strengthWatch.tell?.({ nat, at, force, ask, R });
   return !R || R.chance >= ask;
 }
@@ -2525,7 +2816,7 @@ export const strengthWatch: { tell: ((e: { nat: string; at: Region; force: Corps
 function staysAshore(g: Game, nat: string, ally: string, at: Region): boolean {
   const S = STRENGTH;
   if (!S) return true;
-  const R = reckon(g, ally, at, []);
+  const R = reckon(g, ally, at, [], 0, undefined, undefined, undefined, staffEye(g, nat, characterOf(g, nat)));
   return !R || R.chance >= (strengthAsked(g, nat) ?? S.sure);
 }
 
@@ -2550,7 +2841,8 @@ export function seaFoe(g: Game, nat: string, slot = 0): { foe: string; L: Landin
   const L = landingsFor(g, nat), you = seat(g);
   if (L && you !== null && atWar(g, nat, you)) return { foe: you, L };
   if (!D || !isOpen(g)) return null;
-  if (g.regions.some((r) => r.owner === nat && !r.overseas && atWar(g, nat, r.ctrl))) return null;
+  // (Ground of its own that only ships can reach is no invaded mainland: `lostOverSea`. Nothing passes it with that rule off.)
+  if (g.regions.some((r) => r.owner === nat && !r.overseas && atWar(g, nat, r.ctrl) && !lostOverSea(g, nat, r))) return null;
   const ids = Object.keys(g.nations);
   const key = `st:foe:${nat}`, at = `st:foeAt:${nat}`;
   const home = homeGround(g, nat);
@@ -2583,22 +2875,35 @@ export function seaFoe(g: Game, nat: string, slot = 0): { foe: string; L: Landin
   };
   const turnsTo = (e: string): boolean => { const x = g.nations[e]; return e !== kept && !!x?.alive && x.capital >= 0 && due(e) > (kept ? due(kept) : 0) && !inTouch(g, nat, e, home.on); };
   const later = !!kept && !!P?.from && !lodgment(g, nat) && n.atWar.some(turnsTo);
-  if (kept && g.nations[kept].alive && atWar(g, nat, kept) && !later) {
-    if (g.turn - flag(g, at) < 12 || lodgment(g, nat)) return { foe: kept, L: D, second: true };
-    if (inReach(kept) && !inTouch(g, nat, kept, home.on)) { g.flags[at] = g.turn; return { foe: kept, L: D, second: true }; }
+  // (An enemy who holds ground of its own country across the water is the ships' first business: the staff turns to
+  // him from whomever it had chosen, unless it has men ashore with a front to hold.)
+  const ours = staffsOwn(g) ? [...n.atWar].sort().find((e) => g.nations[e]?.alive && g.nations[e].capital >= 0 && holdsOurs(g, nat, e) && !inTouch(g, nat, e, home.on) && inReach(e)) : undefined;
+  const first = ours !== undefined && kept !== ours && !lodgment(g, nat);
+  // (A chance at sea, `seaChance`: an enemy chosen for an opening is kept for a season, not a year, and after it
+  // only while the opening still reads or the quiet year has come. Nothing with that rule off: no choice is so marked.)
+  const by = `st:foeCh:${nat}`, chosen = flag(g, by) === 1;
+  if (kept && g.nations[kept].alive && atWar(g, nat, kept) && !later && !first) {
+    if (g.turn - flag(g, at) < (chosen ? D.every : 12) || lodgment(g, nat)) return { foe: kept, L: D, second: true };
+    if (inReach(kept) && !inTouch(g, nat, kept, home.on) && (!chosen || quietWith(g, nat, kept) >= D.after || seaChance(g, nat, kept, from))) { g.flags[at] = g.turn; return { foe: kept, L: D, second: true }; }
   }
-  let best: string | null = null, bq = D.after - 1;
+  let best: string | null = null, bq = D.after - 1, chance = false;
   // (A country that went to war for ground across the sea does not wait a year to cross it: the history dial's ambitions.)
   const claim = ids[flag(g, `st:claim:${nat}`) - 1];
   for (const e of [...n.atWar].sort()) {
     const x = g.nations[e];
     if (!x?.alive || x.capital < 0) continue;
     // (Nor does a staff beyond the old chart wait a year for an enemy on its own side of the ocean: he is its first business. Version 81.)
-    const q = e === claim ? 999 : later && turnsTo(e) ? 900 + due(e) : neighbourAcrossTheWater(g, nat, e) ? 500 + quietWith(g, nat, e) : quietWith(g, nat, e);
-    if (q > bq && !inTouch(g, nat, e, home.on) && inReach(e)) { bq = q; best = e; }
+    const q = e === claim ? 999 : e === ours ? 950 : later && turnsTo(e) ? 900 + due(e) : neighbourAcrossTheWater(g, nat, e) ? 500 + quietWith(g, nat, e) : quietWith(g, nat, e);
+    if (q > bq) { if (!inTouch(g, nat, e, home.on) && inReach(e)) { bq = q; best = e; chance = false; } continue; }
+    // (A chance at sea: the enemy the staff sees an opening on comes before one it has merely not fought for a year,
+    // the widest opening first, and after every enemy the older rules put first.)
+    if (bq >= 500 || !staffsOwn(g) || inTouch(g, nat, e, home.on) || !inReach(e)) continue;
+    const O = seaChance(g, nat, e, from);
+    if (O && 400 + 100 * (1 - O.ask) > bq) { bq = 400 + 100 * (1 - O.ask); best = e; chance = true; }
   }
-  if (!best) { delete g.flags[key]; return null; }
+  if (!best) { delete g.flags[key]; delete g.flags[by]; return null; }
   g.flags[key] = ids.indexOf(best) + 1;
+  if (chance) g.flags[by] = 1; else delete g.flags[by];
   g.flags[at] = g.turn;
   return { foe: best, L: D, second: true };
 }
@@ -2618,7 +2923,7 @@ function abroad(g: Game, nat: string): { foe: string; quay: Region } | null {
   const kf = `st:foe:${nat}:o`, kq = `st:quay:${nat}:o`, at = `st:quayAt:${nat}:o`, none = `st:far:${nat}`;
   const foe = ids[flag(g, kf) - 1], quay = g.regions[flag(g, kq) - 1];
   // A quay must have room for the force among whatever corps of its allies stand there: three Americans can never stand in a harbour five British corps fill.
-  const room = (p: Region): boolean => roomAt(g, p, nat) - placed(g, p, nat).filter((u) => u.nat !== nat).length >= D.force;
+  const room = (p: Region): boolean => roomLeft(g, p, nat, placed(g, p, nat).filter((u) => u.nat !== nat).length, placed(g, p, nat).filter((u) => u.nat === nat)) >= D.force;
   if (foe && quay && g.nations[foe].alive && atWar(g, nat, foe) && allied(g, nat, quay.ctrl) && room(quay) && (g.turn - flag(g, at) < 3 || lodgment(g, nat, 1)?.short)) return { foe, quay };
   if (flag(g, none) === g.turn) return null;
   const drop = (): null => { delete g.flags[kf]; delete g.flags[kq]; g.flags[none] = g.turn; return null; };
@@ -2727,7 +3032,7 @@ export function seaBase(g: Game, nat: string, slot = 0): Region | null {
   const D = OPEN.descent;
   // (The target the quay was chosen for: the enemy, and the countries of the list's shores it may land on or plan for.)
   const target = D.afresh ? 1 + (hashString(`${you}:${[...new Set(listed.map((r) => r.owner))].sort().join(',')}`) % 1000000) : 0;
-  const room = (p: Region): boolean => !D.room || roomAt(g, p, nat) - placed(g, p, nat).filter((u) => u.nat !== nat).length >= sea.L.force;
+  const room = (p: Region): boolean => !D.room || roomLeft(g, p, nat, placed(g, p, nat).filter((u) => u.nat !== nat).length, placed(g, p, nat).filter((u) => u.nat === nat)) >= sea.L.force;
   const kept = g.regions[flag(g, key) - 1];
   const fresh = !!kept && kept.ctrl === nat && g.turn - flag(g, at) < 6 && (!target || flag(g, tk) === target);
   if (fresh && room(kept) && quayWorth(g, nat, kept, shores, shut).worth > 0) return kept;
@@ -2819,6 +3124,7 @@ export function coastWatch(g: Game, nat: string): Record<string, number> {
   // not through a strait that is shut to them.
   const ids = Object.keys(g.nations);
   const want = new Uint8Array(g.seas.length);
+  const eye = staffEye(g, nat, characterOf(g, nat));
   let fresh = false, any = false;
   for (const e of [...n.atWar].sort()) {
     const x = g.nations[e];
@@ -2831,12 +3137,16 @@ export function coastWatch(g: Game, nat: string): Record<string, number> {
     // Kept to a watcher whose seat stands beyond the old chart, on the far side: Europe's watches stay as they were,
     // and the general form waits for after the release. The design director's 06:05Z of the same day.)
     if (farOn(g) && shoreOf(n.capital) === 2 && atGrips(g, e, nat)) { gripsWatch.tell?.({ turn: g.turn, nat, foe: e }); continue; }
-    if (quietWith(g, e, nat) >= (D.abroad ?? 3) || SLOT.some((s) => ids[flag(g, `st:foe:${e}${s}`) - 1] === nat)) fresh = true;
+    // (The enemy under your fog, release 2, staffknows.ts: his staff's plan for a descent is his secret. A staff under the
+    // fog acts on it only where it knows his plans, as the player would; and it counts his troops in an ally's port
+    // only where it can see them.)
+    const told = !eye || plansKnown(g, e, nat) !== null;
+    if (quietWith(g, e, nat) >= (D.abroad ?? 3) || (told && SLOT.some((s) => ids[flag(g, `st:foe:${e}${s}`) - 1] === nat))) fresh = true;
     const d = new Int16Array(g.seas.length).fill(-1);
     const q: number[] = [];
     for (const r of g.regions) {
       if (!r.port || !r.seas.length) continue;
-      if (r.ctrl !== e && !(allied(g, e, r.ctrl) && r.units.some((u) => u.nat === e && !u.dead && u.kind !== 'fort'))) continue;
+      if (r.ctrl !== e && !(allied(g, e, r.ctrl) && (!eye || eye.sight[r.id] !== SIGHT.none) && r.units.some((u) => u.nat === e && !u.dead && u.kind !== 'fort'))) continue;
       for (const z of r.seas) if (d[z] < 0) { d[z] = 1; q.push(z); }
     }
     for (let i = 0; i < q.length; i++) {
@@ -3113,15 +3423,19 @@ export function oceanRuns(g: Game, nat: string): OceanRun[] {
 
 /** What follows a declaration the staff has just made: a neutral that marches of its own accord takes its side. */
 export function afterDeclaring(g: Game, nat: string): void {
-  const list = ops(nat);
+  const list = opsOf(g, nat);
   const op = flag(g, `st:go:${nat}`) === g.turn ? list[flag(g, `st:goOp:${nat}`) - 1] : null;
   const n = g.nations[nat];
   // The op's own news follows its declaration in the same line, so that the month card tells one story (ruling 228, the UI director's words).
-  if (op?.news) for (const e of op.declare ?? []) {
+  // (A chance the staff made up for itself says why it went: opening.ts.)
+  const own = isOpeningOp(op);
+  if (op?.news || own) for (const e of op!.declare ?? []) {
     if (g.flags[`war:${nat}:${e}`] !== g.turn || !g.nations[e]) continue;
     const said = `${theName(n, true)} declares war on ${theName(g.nations[e])}.`;
     const h = [...g.headlines].reverse().find((x) => x.turn === g.turn && x.kind === 'war' && x.nat === nat && x.text === said);
-    if (h) h.text = `${h.text} ${op.news}`;
+    // (Its reason is told once, with the declaration on the country whose frontier it weighed.)
+    const news = own ? (e === op!.chief ? pounceTold(g, nat, e, 'go') : '') : op!.news;
+    if (h && news) h.text = `${h.text} ${news}`;
   }
   // In the last act there are no sides left to take.
   if (dominating(g)) return;

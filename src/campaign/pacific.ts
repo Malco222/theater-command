@@ -72,9 +72,10 @@
 
 import data from '../../data/campaign/pacific.json';
 import { FAR_STAGE } from './stage';
-import type { Game, Nation, Region } from './types';
+import { MEN_PER_DIV, type Game, type Nation, type Region } from './types';
 import { addCorps, allied, atWar, bloc, declareWar, headline, joinedSide, newsName, removeCorps, sameSide, setWar, theName } from './game';
 import { drawMen } from './manpower';
+import { liftHook } from './musterhooks';
 import { numbersUnderFlag } from './armies';
 import { FAR_FIRST, WORLD, WORLD_FIRST, WORLD_MAP, farOn, shoreOf, standWithAllies } from './world';
 import { station, stationBars, stationed, stationShut, unstation, whyStationBars } from './far';
@@ -83,6 +84,7 @@ import { characterOf, monthly } from './staff';
 import { neverHis } from './line';
 import { ownPath } from './league';
 import openData from '../../data/campaign/open.json';
+import { truceBars } from './parley';
 
 /** A country's shipping in the Pacific (ruling 190; the Pacific planner's paper 05; pacific.json, 'runs'). */
 export interface RunRules {
@@ -238,6 +240,8 @@ function followers(g: Game, lead: string): void {
     const n = live(g, id);
     // (One in the player's hands goes to war only when its player says so, as with every war of its mother country's.)
     if (!n || id === g.human || n.atWar.includes(J.id) || !sameSide(g, id, lead) || sameSide(g, id, J.id)) continue;
+    // (Peace by asking, parley.ts: one that stands in a truce with Japan keeps it.)
+    if (truceBars(g, id, J.id)) continue;
     setWar(g, id, J.id);
     g.flags[`war:${id}:${J.id}`] = g.turn;
     came.push(n);
@@ -360,17 +364,24 @@ function westMonth(g: Game): void {
  */
 export function liftMonth(g: Game): void {
   if (!PACIFIC || !farOn(g)) return;
+  liftHook.month?.(g);
   for (const [nat, rows] of Object.entries(PACIFIC.lift?.own ?? {})) {
     const n = g.nations[nat];
     if (!n) continue;
     for (let i = 1; i < rows.length; i++) {
       const key = `lift:own:${nat}:${i}`;
       if (g.turn < rows[i][0] || g.flags[key] !== undefined) continue;
-      n.sealift = Math.max(0, n.sealift + rows[i][1] - rows[i - 1][1]);
+      // (Japan's war plans, the muster, roads.ts: where that rule reads, the shipping is gathered by the staff as it
+      // prepares, not on the date: `liftHook` answers false and the date adds nothing; a number where part was
+      // gathered before the rule stopped reading, the rest then comes by the date. Undefined everywhere else.)
+      const add = rows[i][1] - rows[i - 1][1], hooked = liftHook.own?.(g, nat, i, add);
+      if (hooked === false) continue;
+      n.sealift = Math.max(0, n.sealift + (hooked ?? add));
       g.flags[key] = g.turn;
     }
   }
 }
+
 /**
  * True for a country whose sea lift is the record's own count (`liftMonth`): its landing craft are in that count
  * already, so a technology adds no shipping to it (rider b630: Japan's Daihatsu craft and the Shinshu Maru were in
@@ -412,7 +423,8 @@ export function pacificOpening(g: Game): void {
   const N = P.north, S = live(g, N.nat), G = g.nations[N.fallen];
   if (S && N.nat !== g.human && !atWar(g, N.nat, J.id) && !sameSide(g, N.nat, J.id) && G && !G.alive && G.fellOn
     && g.turn >= G.fellOn.turn + N.months && (!stopDef(g).book || g.turn >= N.book)
-    && N.while.some((e) => live(g, e) && atWar(g, J.id, e)) && !N.while.some((e) => atWar(g, N.nat, e))) {
+    && N.while.some((e) => live(g, e) && atWar(g, J.id, e)) && !N.while.some((e) => atWar(g, N.nat, e))
+    && !truceBars(g, N.nat, J.id)) { // (Peace by asking, parley.ts: not while a truce stands between the two)
     headline(g, 'event', fill(P.says.north, { fallen: theName(G), nat: theName(S), power: theName(J) }), N.nat);
     declareWar(g, N.nat, J.id);
   }
@@ -802,6 +814,29 @@ export function pacificGround(g: Game, r: Region): boolean {
   return (id >= FAR_FIRST && id < FAR_FIRST + S.slice) || r.seas.some((z) => S.seas.includes(g.seas[z].key));
 }
 
+/**
+ * Pacific landings by a country's own ships (release 2, 16 December 2026; on since Brian chose it on 22 December).
+ * His rule for the whole game: battles are decided by what is on the field, "never by the calendar or by what really
+ * happened"; real records only tune how much each thing matters. The Allies' landing ships by the record (`shoreLift`
+ * below) are a count by the date: seated as America in March 1942, with Japan at war with him, a player is told
+ * "There are no landing ships in these waters for American troops yet. The first are due in June 1942", whatever he
+ * has built (the play of America, 16 December 2026). With this switch on, at a stop of the dial that keeps no book,
+ * that count is not read, for player and computer alike: a landing on the Pacific's ground is then bound as a landing
+ * anywhere else in the world is, by the country's monthly sea lift (its shipping, its landing craft and the troopships
+ * it has bought), by the sea and the sky on the way, and by the island's room. At the stops that keep the book the
+ * record's count binds as before, and with the switch off nothing here is read. It keeps nothing in the campaign but
+ * its own flag. The switch as set (the options row):
+ */
+export const shoreFreeSet = (g: Game): boolean => g.flags.shorefree === 1;
+/** Switches it on or off in a campaign under way. What the record's count has already carried stays counted. */
+export function setShoreFree(g: Game, on: boolean): boolean {
+  if (on) g.flags.shorefree = 1;
+  else delete g.flags.shorefree;
+  return shoreFreeSet(g);
+}
+/** True where it reads: the switch on, the Pacific's rules read (the grand campaign, the far side on the chart), at a stop that keeps no book. */
+export const shoreFreeOn = (g: Game): boolean => g.flags.shorefree === 1 && reads(g) && !stopDef(g).book;
+
 const liftFlag = (nat: string, from: number): string => `shorelift:${nat}:${from}`;
 /** What `shoreLift` reads: what is `left` of the stretch's worth `of`, the stretch's first month `from` and the month
  * after its last (`next`), the month more comes or the count ends (`due`), and whether the country has had none yet. */
@@ -818,7 +853,7 @@ export interface ShoreLift { left: number; of: number; from: number; next: numbe
  * binds alone. Null where the count is not read.
  */
 export function shoreLift(g: Game, nat: string, to: Region): ShoreLift | null {
-  const L = reads(g) ? PACIFIC!.lift : undefined;
+  const L = reads(g) && !shoreFreeOn(g) ? PACIFIC!.lift : undefined;
   if (!L || g.turn > L.until || nat === PACIFIC!.power || allied(g, nat, PACIFIC!.power)) return null;
   if (!atWar(g, nat, to.ctrl) || !pacificGround(g, to)) return null;
   let from = 0, of = 0, next = 0, due = 0, first = true;
@@ -828,6 +863,17 @@ export function shoreLift(g: Game, nat: string, to: Region): ShoreLift | null {
     if (w > 0) { due = m; break; }
   }
   return { left: Math.max(0, of - (g.flags[liftFlag(nat, from)] ?? 0) / 1000), of, from, next: next || L.until + 1, due: due || L.until + 1, first };
+}
+
+/**
+ * True when the Pacific's landing ships could carry some of a country's troops to that shore this month, or are not
+ * asked (shoreLift null): the landing rules' own count (navy.ts whyNotLand, shipsFor), with the same floor below which
+ * its refusal says they have carried all they can. For a warning of a landing (the coast watch) to warn only of one
+ * that can truly come (the Japan playtest of 15 December 2026, finding 6). Read-only.
+ */
+export function shoreLiftOpen(g: Game, nat: string, to: Region): boolean {
+  const S = shoreLift(g, nat, to);
+  return !S || (S.of > 0 && S.left * MEN_PER_DIV >= 50);
 }
 
 /** A landing on such a shore has sailed: what it loaded is taken off the stretch's count, thrown back or not. */

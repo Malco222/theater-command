@@ -63,8 +63,9 @@
 		// sky, not into the bombers beyond her (the gunnery holds a stream that would); a hit owed is laid true
 		// (Squeeze), whatever his aim.
 		const auto EIt = Now.find(T.Group);
-		const Vec Middle = EIt != Now.end() ? Vec(EIt->second.X, EIt->second.Y, EIt->second.Alt) : T.P;
-		const double Face = EIt != Now.end() ? EIt->second.Face : T.Hdg;
+		const Group* As = EIt != Now.end() ? &AsFlown(EIt->second) : nullptr; // (SetPressOn)
+		const Vec Middle = As ? Vec(As->X, As->Y, As->Alt) : T.P;
+		const double Face = As ? As->Face : T.Hdg;
 		const double Ramp = Clamp((850.0 - Dist) / 400.0, 0.0, 1.0);
 		if (Ramp <= 0.0) return Vec();
 		const double Wide = 0.5 * T.Form.Span + 18.0 + 0.01 * Dist;
@@ -87,7 +88,8 @@
 		// upright to pull up). Far from the box there is nobody to miss.
 		const auto BIt = Now.find(BoxId);
 		if (BIt == Now.end()) return false;
-		const Vec Box(BIt->second.X, BIt->second.Y, BIt->second.Alt);
+		const Group& As = AsFlown(BIt->second); // (SetPressOn)
+		const Vec Box(As.X, As.Y, As.Alt);
 		if (Len(Box - C.P) > 2500.0) return false;
 		const Vec Cv = Velocity(C);
 		double Worst = 0.0;
@@ -124,7 +126,7 @@
 	{
 		Band& B = Bands[G.Id];
 		Wave& W = B.Waves[E.Id];
-		const Vec Box(E.X, E.Y, E.Alt), Fb = Ahead(E.Face), Rb = RightOf(E.Face), Bv = GroupVelocity(E.Id);
+		const Vec Box(E.X, E.Y, E.Alt), Fb = Ahead(E.Face), Rb = RightOf(E.Face), Bv = FlownVelocity(E.Id);
 		const double Fast = C.VMax;
 		const std::string Named = PassOn(G, E.Id);
 		const bool bSternKind = Named == "astern" || Named == "close" || Named == "below";
@@ -475,7 +477,7 @@
 		}
 		// (out of the fight: gone from it for good, flown on out of sight as one going home, Pilot's FlyHome, this step
 		// and on; never while a burst the battle counted is on him, Leave)
-		if (Flat(C.P - Vec(G.X, G.Y, 0.0)) > 7000.0 || AirT - C.HomeAt > 70.0)
+		if (Flat(C.P - Vec(G.X, G.Y, 0.0) - FlownOff(G)) > 7000.0 || AirT - C.HomeAt > 70.0)
 		{
 			Gone(C);
 			if (C.Doing == Role::Home) return;

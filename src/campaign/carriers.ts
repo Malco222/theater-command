@@ -18,11 +18,12 @@ import { byHand } from './depth';
 import { Rng, hashString } from '../core/rng';
 import {
   AIR, AIRWAR, CARRIERS, afloat, airFleetsOf, airPool, airRange, airWar, assessAir, carrierOf, carrierRules, fieldRoom, fly, forecastAir, homeOf, isOffensive, joinPilots, poolIn,
-  kmToSea, shipsInPort, whyNotBase, whyNotMission,
+  kmToSea, shipsInPort, whyNotBase, whyNotMission, type AirAssess,
 } from './air';
+import { raidFogOn, staffLook, staffWeigh, type StaffLook } from './airfog';
 import { allied, atWar, headline } from './game';
 import { INTEL, agentsOf, atWork, fogOn } from './intel';
-import { CLASSES, FLEETS, NAVY, airOver, atSea, fleetName, fleetPower, fleetReach, fleetsOf, inPassage, keptByHand, orderedTo, passageWhy, sail, seaSide, shipCount, shipList, surfaceShips, zoneOf } from './navy';
+import { CLASSES, FLEETS, NAVY, airOver, atSea, fleetName, fleetPower, fleetReach, fleetsOf, inPassage, keptByHand, orderedTo, passageWhy, sail, seaReckoned, seaSide, shipCount, shipList, surfaceShips, zoneOf } from './navy';
 import { seaWhat, seaWhere } from './sea-words';
 import { RES, needOf } from './resources';
 import type { AirFleet, AirMission, Fleet, Game, Region, Ships } from './types';
@@ -580,8 +581,10 @@ export function fleetKnown(g: Game, f: Fleet, viewer: string | null = g.human): 
   return fleetFound(g, f, viewer);
 }
 
+/** The most surface ships behind 'a few ships' and behind 'a small fleet' (staffs under the fog reckon by the same words: navy.ts fleetReckoned). */
+export const SIZE_FEW = 6, SIZE_SMALL = 20;
 /** The word for a force of this many surface ships, for a report that cannot say more. */
-const sizeWord = (n: number, subs: boolean): string => (subs ? 'Submarines' : n <= 6 ? 'A few ships' : n <= 20 ? 'A small fleet' : 'A fleet');
+const sizeWord = (n: number, subs: boolean): string => (subs ? 'Submarines' : n <= SIZE_FEW ? 'A few ships' : n <= SIZE_SMALL ? 'A small fleet' : 'A fleet');
 
 /** A fleet as a viewer may draw it. Where it is only reported there is a flag and a rough size, and no more. */
 export interface FleetSeen {
@@ -790,16 +793,29 @@ interface Blow { m: AirMission; t: number; fleets: AirFleet[]; v: number }
 function bestBlow(g: Game, nat: string, lead: AirFleet, escorts: AirFleet[], hit: Set<string>, sure = false, trade = false): Blow | null {
   const A = CARRIERS.ai;
   let best: Blow | null = null;
+  let seen: StaffLook | null = null;
   const weigh = (m: AirMission, t: number): void => {
     if (hit.has(`${m}:${t}`) || whyNotMission(g, lead, m, t)) return;
     let fleets = [lead];
-    let a = assessAir(g, fleets, m, t);
+    // (Fog on raids, airfog.ts, its switch on: a harbour out of its sight is weighed on what the staff knows of the
+    // fighters and guns there, as the player's raid card is. A strike at sea has its own search, and reads as before.)
+    // (One weighing gives both the assessment and the forecast, and one look serves every target this group weighs:
+    // nothing flies while it chooses. airfog.ts StaffLook.)
+    const foggy = raidFogOn(g);
+    const by = foggy && m === 'harbour' ? (seen ??= staffLook(g, nat)) : undefined;
+    let w = foggy ? staffWeigh(g, nat, fleets, m, t, by) : null;
+    let a = w ? w.a : assessAir(g, fleets, m, t);
     if (a.why) return;
     // The fighters go only where fighters will meet the bombers: otherwise they stay over their own ships and airfields.
     const with_ = escorts.filter((e) => whyNotMission(g, e, m, t) === null);
-    if (a.D >= 1 && with_.length) { fleets = [lead, ...with_]; a = assessAir(g, fleets, m, t); if (a.why) return; }
-    const fc = forecastAir(g, a, m, t);
-    if (fc.success < A.success || fc.bomberLoss > A.loss) return;
+    if (a.D >= 1 && with_.length) {
+      fleets = [lead, ...with_];
+      w = foggy ? staffWeigh(g, nat, fleets, m, t, by) : null;
+      a = w ? w.a : assessAir(g, fleets, m, t);
+      if (a.why) return;
+    }
+    const fc = w ? w.fc : forecastAir(g, a, m, t);
+    if (!fc || fc.success < A.success || fc.bomberLoss > A.loss) return;
     const v = fc.worth + fc.foeLoss - fc.ftrLoss - fc.bmrLoss;
     if (v > A.worth && (!best || v > best.v)) best = { m, t, fleets, v };
   };
@@ -903,7 +919,7 @@ export function seaStaff(g: Game, nat: string, what: 'all' | 'decks' | 'land' = 
     const keep = { zone: c.zone, stance: c.stance };
     let at = -1, plan: Blow | null = null;
     for (const z of fleetReach(g, c)) {
-      if (seaSide(g, z, nat, false).total + power < A.sortie * seaSide(g, z, nat, true).total) continue;
+      if (seaSide(g, z, nat, false).total + power < A.sortie * seaReckoned(g, z, nat).total) continue;
       // Weighed as it would be with the fleet there, and then everything is put back.
       c.zone = z; c.stance = 'patrol';
       const b = bestBlow(g, nat, lead, escorts, hit);
