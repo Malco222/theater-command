@@ -108,7 +108,7 @@ namespace FleetSeaParts
 	static FLinearColor Colour(const float* V) { return FLinearColor(V[0], V[1], V[2], V[3]); }
 }
 
-FFleetSea::FLevels::FLevels(int32 Side)
+FFleetSeaSheet::FLevels::FLevels(int32 Side)
 {
 	for (int32 Level = 0; Level < 12; ++Level)
 	{
@@ -117,12 +117,12 @@ FFleetSea::FLevels::FLevels(int32 Side)
 	}
 }
 
-FFleetSea::~FFleetSea()
+FFleetSeaSheet::~FFleetSeaSheet()
 {
 	End();
 }
 
-bool FFleetSea::Begin(const FRoom& In)
+bool FFleetSeaSheet::Begin(const FRoom& In)
 {
 	using namespace FleetSeaParts;
 	const double Began = FPlatformTime::Seconds();
@@ -301,19 +301,19 @@ bool FFleetSea::Begin(const FRoom& In)
 	return true;
 }
 
-double FFleetSea::FineEvery() const
+double FFleetSeaSheet::FineEvery() const
 {
 	using namespace FleetSeaParts;
 	return Fine.Shown.Size < 700.0 ? FineNear : Fine.Shown.Size < 2200.0 ? FineMid : FineFar;
 }
 
-bool FFleetSea::WantsScene(double RealNow, bool bCut) const
+bool FFleetSeaSheet::WantsScene(double RealNow, bool bCut) const
 {
 	return bOn && (bCut || !Fine.bEver || !Broad.bEver || (!Fine.bDrawing && RealNow - Fine.BegunAt >= FineEvery()) ||
 		(!Broad.bDrawing && RealNow - Broad.BegunAt >= FleetSeaParts::BroadEvery));
 }
 
-void FFleetSea::BeginBands(double T)
+void FFleetSeaSheet::BeginBands(double T)
 {
 	// (a moment neither shown nor still being read by the renderer; none free is a renderer two frames behind: the sea
 	// holds still for one)
@@ -342,7 +342,7 @@ void FFleetSea::BeginBands(double T)
 	}
 }
 
-void FFleetSea::EndBands()
+void FFleetSeaSheet::EndBands()
 {
 	if (Making == INDEX_NONE)
 	{
@@ -367,7 +367,7 @@ void FFleetSea::EndBands()
 	}
 }
 
-void FFleetSea::BeginPane(FPane& Pane, const FleetSea::Window& Where, double Lead)
+void FFleetSeaSheet::BeginPane(FPane& Pane, const FleetSea::Window& Where, double Lead)
 {
 	const std::shared_ptr<FHand>& Hand = Pane.Hands[1 - Pane.Showing];
 	if (Hand->Reading.load() != 0)
@@ -410,7 +410,7 @@ void FFleetSea::BeginPane(FPane& Pane, const FleetSea::Window& Where, double Lea
 	});
 }
 
-void FFleetSea::EndPane(FPane& Pane)
+void FFleetSeaSheet::EndPane(FPane& Pane)
 {
 	if (!Pane.bDrawing)
 	{
@@ -437,7 +437,7 @@ void FFleetSea::EndPane(FPane& Pane)
 	}
 }
 
-void FFleetSea::LayFires(double EyeX, double EyeY)
+void FFleetSeaSheet::LayFires(double EyeX, double EyeY)
 {
 	// The four that show most from here: the bright, the broad and the near.
 	TArray<TPair<double, int32>, TInlineAllocator<32>> Order;
@@ -462,7 +462,7 @@ void FFleetSea::LayFires(double EyeX, double EyeY)
 	}
 }
 
-void FFleetSea::Tick(double BattleT, double RealNow, const FEye& Eye, bool bHide)
+void FFleetSeaSheet::Tick(double BattleT, double RealNow, const FEye& Eye, bool bHide)
 {
 	if (!bOn || !Ink.IsValid() || !Sheet.IsValid())
 	{
@@ -559,7 +559,7 @@ void FFleetSea::Tick(double BattleT, double RealNow, const FEye& Eye, bool bHide
 	++TickCount;
 }
 
-double FFleetSea::HeightAt(double X, double Y, double Least) const
+double FFleetSeaSheet::HeightAt(double X, double Y, double Least) const
 {
 	if (!bOn || Now == INDEX_NONE)
 	{
@@ -578,7 +578,7 @@ double FFleetSea::HeightAt(double X, double Y, double Least) const
 	return Up;
 }
 
-void FFleetSea::SayTimes()
+void FFleetSeaSheet::SayTimes()
 {
 	if (!bOn || TickCount == 0)
 	{
@@ -590,7 +590,7 @@ void FFleetSea::SayTimes()
 		Broad.Count, Mean(Broad.Total, Broad.Count), Broad.Longest);
 }
 
-void FFleetSea::End()
+void FFleetSeaSheet::End()
 {
 	// (whatever is still being worked out is waited for: it writes into this)
 	for (UE::Tasks::TTask<double>& Band : Bands)
