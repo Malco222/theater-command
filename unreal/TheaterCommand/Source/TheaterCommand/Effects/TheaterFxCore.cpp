@@ -14364,7 +14364,7 @@ namespace TheaterFx
 		B.Lumps = 0;
 		B.FilmSeat = S.At;
 		B.FilmReach = std::max(2.0, 0.16 * S.Across);
-		B.FilmGlow = B.Born < S.Flames && S.OutAt < 0.0 ? D.U(0.15, 0.6) : 0.0;
+		B.FilmGlow = B.Born < S.Flames && S.OutAt < 0.0 ? D.U(0.12, 0.42) : 0.0;
 	}
 
 	int Battle::LaySmokeFilm(int Slot, const Bit& B, double Age, const Vec& At, double Rad, const Rgb& Dark, const Rgb& Lit, double Alpha, const View& Eye)
