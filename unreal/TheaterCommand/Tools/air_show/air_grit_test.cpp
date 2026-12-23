@@ -1290,7 +1290,7 @@ namespace
 				&& Count(Colours, "S.UnitColoursLook, GritMarks.empty() ? nullptr : &GritMarks);") == 1,
 			"the battle: earned colours given the same marks, none with the row off, none on the new B-17");
 		// (each aircraft her own share of the dirt: her number gives it wherever her shape is asked for, made ready or coloured)
-		Check(Count(State, "int PlaneGritOwns = AirGrit::OwnMany;") == 1 && Count(State, "int UnitColoursOwn = 0;") == 1
+		Check(Count(State, "int PlaneGritOwns = AirGrit::OwnShipped;") == 1 && Count(State, "int UnitColoursOwn = 0;") == 1
 				&& Count(Battle, "TEXT(\"TheaterAirPlaneGritOwn=\"), GritOwns)") == 1 && Count(Battle, "S.PlaneGritOwns = FMath::Clamp(GritOwns, 1, AirGrit::OwnMany);") == 1
 				&& Count(Battle, "AirGrit::Law GritLaw = bGrit ? State->PlaneGritLaw : AirGrit::Law();") == 1 && Count(Battle, "GritLaw.Own = bGrit ? AirGrit::OwnIn(Own) : 0;") == 1
 				&& Count(Battle, "FMiniatureMesh::PlaneGritOwn = GritLaw.Own;") == 1 && Count(Battle, "FMiniatureMesh::PlaneGritOwn = 0;") == 1

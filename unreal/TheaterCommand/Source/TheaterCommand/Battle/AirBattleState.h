@@ -276,9 +276,9 @@ struct FAirBattleState
 	AirGrit::Law PlaneGritLaw = AirGrit::Shipped();
 	/** How many shares of that dirt the battle's aircraft fly with, each by her number (AirGrit::OwnOf; Brian, 23 December
 	 * 2026: "dont have all the planes the same levels of dirty. i dont want them all to look exactly the same"):
-	 * AirGrit::OwnMany, or the development word -TheaterAirPlaneGritOwn= (1: every aircraft of a type the same dirt, as
+	 * AirGrit::OwnShipped, or the development word -TheaterAirPlaneGritOwn= (1: every aircraft of a type the same dirt, as
 	 * before there were shares). */
-	int PlaneGritOwns = AirGrit::OwnMany;
+	int PlaneGritOwns = AirGrit::OwnShipped;
 	/** The share of the aircraft whose earned colours are being laid (UnitColoursFor sets it, UnitColoursLay reads it). */
 	int UnitColoursOwn = 0;
 	// ---- The aircraft's own finish and the sky's light on them (15 December 2026, Brian's pass 3; AIR-SCENE.md items 101

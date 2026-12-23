@@ -3612,6 +3612,9 @@ with what they send (nothing of it is in any recording today, so every golden st
    (`PlaneGritOn`, `PlaneGritLaw`), `AirBattle.cpp` (`AirRowsRead` reads the row and the word; `ShapeFor`'s key and
    the miniatures' statics set and put back; `SheenOnto`'s last argument and its four calls),
    `AirBattleUnitColours.cpp` (the marks given to `Paint`), `LandLive.cpp` (the row), `Release2Ship.cpp` (its line).
+   On the MacBook Air (23 December 2026) all five shares held 60 frames a second in a raid of 48, but the opening's
+   black grew from 4.2 to 4.6 s to 8.2 to 9.0, all of it in the shapes made ready, so two are shipped
+   (`AirGrit::OwnShipped`, 5.7 to 6.2 s): the most worn and the freshest. More wait for a cheaper way to make a share.
    For the shares, the same day and not built in the cloud either: `CampaignMiniatures.h/.cpp` (`PlaneGritOwn`, read
    into the law before its key), `AirBattleState.h` (`PlaneGritOwns`, `UnitColoursOwn`), `AirBattle.h/.cpp`
    (`ShapeFor`'s last argument `Own` and the law it keys and tells the miniatures by; `PlaneMesh`'s and
