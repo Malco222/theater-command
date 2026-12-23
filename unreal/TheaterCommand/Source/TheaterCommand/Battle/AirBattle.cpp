@@ -1541,6 +1541,15 @@ static void AirRowsRead(FAirBattleState& S)
 			{
 				UE_LOG(LogTheater, Warning, TEXT("Air battle: -TheaterAirPlaneGritLook=%s is not read (%s): the dirt is laid as built."), *GritAsked, UTF8_TO_TCHAR(GritWhy.c_str()));
 			}
+			// (each aircraft her own share of the dirt, by her number: AirGrit::OwnOf. Development only:
+			// -TheaterAirPlaneGritOwn=1 gives every aircraft of a type the same dirt, as before there were shares; 2 to 5 that
+			// many shares, for the Mac's eye and its clock)
+			int32 GritOwns = AirGrit::OwnMany;
+			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirPlaneGritOwn="), GritOwns))
+			{
+				S.PlaneGritOwns = FMath::Clamp(GritOwns, 1, AirGrit::OwnMany);
+			}
+			UE_LOG(LogTheater, Display, TEXT("Air battle: aircraft that look flown: each aircraft flies one of %d shares of that dirt, by her number (-TheaterAirPlaneGritOwn=1: every aircraft of a type the same)."), S.PlaneGritOwns);
 			UE_LOG(LogTheater, Display, TEXT("Air battle: aircraft that look flown: on (the Battle rules card's row flyPlaneGrit, or -TheaterAirPlaneGrit): each aircraft's own stains brought up, a streaked film of grime, dirt in her seams, her panels apart in tone, her markings dirtied with her; strengths %.2f, %.2f, %.2f, %.2f, %.2f."),
 				S.PlaneGritLaw.Soot, S.PlaneGritLaw.Film, S.PlaneGritLaw.Lines, S.PlaneGritLaw.Tone, S.PlaneGritLaw.Marks);
 		}
@@ -7418,7 +7427,7 @@ static bool BombLookNow(const FAirBattleState& Held)
 	return Held.BombLookOn == 1 || (Held.BombLookOn < 0 && FLandLive::RuleNow(TEXT("flyBombLook")));
 }
 
-FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle)
+FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle, int32 Own)
 {
 	// A sculpted model has two shapes: its far one (a few thousand points) for every aircraft, and its near one (tens
 	// of thousands) made only for those that come near the eye (PlaneNear): two hundred aircraft at the near shape were
@@ -7465,9 +7474,13 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 	// FMiniatureMesh::bPlaneGrit. Never the new B-17 of the row flyB17New, who carries her dirt on her own painted
 	// sheets: her far shape and her marks take their colours from this build of her, and would be dirtied twice)
 	const bool bGrit = State && State->PlaneGritOn == 1 && !AirGrit::OwnPaint(TCHAR_TO_UTF8(*Name));
+	// (and each aircraft her own share of it, Own (AirGrit::OwnOf of her number): a shape of its own a share, share 0's
+	// key the one the type's had before there were shares)
+	AirGrit::Law GritLaw = bGrit ? State->PlaneGritLaw : AirGrit::Law();
+	GritLaw.Own = bGrit ? AirGrit::OwnIn(Own) : 0;
 	if (bGrit)
 	{
-		ShapeKey += FString::Printf(TEXT("|grit%d"), AirGrit::KeyOf(State->PlaneGritLaw));
+		ShapeKey += FString::Printf(TEXT("|grit%d"), AirGrit::KeyOf(GritLaw));
 	}
 	// (and with "Bombs as the real ones were" on, a bomber a shape of its own, the store slung under her lifted out of her
 	// near shape to be hung as the real one and to go as it falls: with the row off she is drawn as she was before)
@@ -7512,6 +7525,7 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 			FMiniatureMesh::PlaneGritBy[2] = State->PlaneGritLaw.Lines;
 			FMiniatureMesh::PlaneGritBy[3] = State->PlaneGritLaw.Tone;
 			FMiniatureMesh::PlaneGritBy[4] = State->PlaneGritLaw.Marks;
+			FMiniatureMesh::PlaneGritOwn = GritLaw.Own;
 		}
 		// (an aircraft in the battle is seen close: it wears its country's own layered mark where the map keeps the simpler
 		// one drawn by hand, Sweden's three crowns (UnitTable::SetCloseMarks, as the parade does); put back after)
@@ -7529,6 +7543,7 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 			{
 				GritBy = 1.0;
 			}
+			FMiniatureMesh::PlaneGritOwn = 0;
 		};
 		FMiniatureMesh Made;
 		Made.Vehicle(Name, FVector::ZeroVector, UnitsPerMetre, 0.0, true);
@@ -7708,7 +7723,8 @@ UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model,
 		Planes.Remove(Key);
 		PlaneMade.Remove(Key);
 	}
-	const FString ShapeKey = ShapeFor(Model, Nation, bFighter, Span, bTorpedo, bTriangle);
+	// (her own share of the dirt of the row flyPlaneGrit, by her number: no two numbered one after the other the same)
+	const FString ShapeKey = ShapeFor(Model, Nation, bFighter, Span, bTorpedo, bTriangle, State ? AirGrit::OwnOf(Key, State->PlaneGritOwns) : 0);
 	TMap<FString, AirParts::FShape>& Shapes = AirParts::Shapes();
 	// (her bay's racked load, for where her stick's bombs leave her: the flight core's BaysOf, in metres forward, to the
 	// right and up from the point she is drawn about; the shape has her nose toward -X and her right hand at -Y)
@@ -8579,9 +8595,9 @@ void AAirBattle::WarmShapes()
 	const double Began = FPlatformTime::Seconds();
 	TSet<FString> Done;
 	const int32 Before = AirParts::Shapes().Num();
-	auto Ready = [&](const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle)
+	auto Ready = [&](const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle, int32 Own)
 	{
-		const FString ShapeKey = ShapeFor(Model, Nation, bFighter, Span, bTorpedo, bTriangle);
+		const FString ShapeKey = ShapeFor(Model, Nation, bFighter, Span, bTorpedo, bTriangle, Own);
 		if (Done.Contains(ShapeKey))
 		{
 			return;
@@ -8599,7 +8615,7 @@ void AAirBattle::WarmShapes()
 	{
 		const auto Flown = S.Show.Groups().find(P.Group);
 		const bool bTorpedo = !P.bFighter && Flown != S.Show.Groups().end() && Flown->second.Strike == "torpedo";
-		Ready(AirParts::Wide(P.Model), AirParts::Wide(P.Nation), P.bFighter, P.Span, bTorpedo, HullTriangle(P));
+		Ready(AirParts::Wide(P.Model), AirParts::Wide(P.Nation), P.bFighter, P.Span, bTorpedo, HullTriangle(P), AirGrit::OwnOf(P.Key, S.PlaneGritOwns));
 	}
 	// (the row "flyBombLook": the meshes of the bombs and torpedoes this raid's bombers carry, fine and lighter, so the
 	// first stick to leave makes none in flight)
@@ -8640,7 +8656,12 @@ void AAirBattle::WarmShapes()
 		{
 			continue;
 		}
-		Ready(Model, Nat, bFighter, 12.0, false, false);
+		// (in every share of the dirt its aircraft may fly with, the row flyPlaneGrit: which of them come up is not known
+		// yet. Off, or an aircraft the row leaves alone, every share is the one shape and it is made once)
+		for (int32 Own = 0; Own < S.PlaneGritOwns; ++Own)
+		{
+			Ready(Model, Nat, bFighter, 12.0, false, false, Own);
+		}
 	}
 	UE_LOG(LogTheater, Display, TEXT("Air battle: the raid's %d aircraft shapes made ready under the opening's black (%d near and far shapes new this run), with their copies' meshes, in %.0f ms."),
 		Done.Num(), AirParts::Shapes().Num() - Before, 1000.0 * (FPlatformTime::Seconds() - Began));

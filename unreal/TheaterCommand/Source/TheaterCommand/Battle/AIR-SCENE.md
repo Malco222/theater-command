@@ -3546,7 +3546,30 @@ with what they send (nothing of it is in any recording today, so every golden st
    (`ShineKept`; about half on the average) goes with the model (`FMiniatureMesh::GritShine`) and `SheenOnto` makes
    the finer B-17's and the silver Mustang's sheen that much shallower, so the Mustang comes out dull, streaked
    metal, not flat grey. Earned colours are dirtied as the paint they cover (`AirUnitColours::Paint`'s `Grit`).
-   Nothing is random from run to run and nothing depends on who flies her: two of a type carry the same dirt. No
+   Each aircraft her own share of it (Brian, 23 December 12:44Z, the hour the row went into his game: "dont have
+   all the planes the same levels of dirty. i dont want them all to look exactly the same"). One painted shape a
+   type had given every Mustang of a squadron the same streaks at the same strength, to the point. Now a law
+   carries which of five shares an aircraft flies with (`AirGrit::Law::Own`, `OwnMany`, `Shares`): each lays the
+   stains, the film, the seams' dirt and the tone by its own numbers and with streaks, patches, blots and panels
+   in places of its own (of sixteen patterns tried for each share on all 41 files, one that leaves no side much
+   cleaner than the other, 0.84 at the least, and the far shape within 0.08 of the near one). A day finish keeps,
+   of her coat's light: share 1, not long from the depot, 0.66 to 0.73; share 4, smoking engines over a cleaner
+   skin, 0.53 to 0.68; share 0, the dirt as built, 0.45 to 0.57; share 3, a grimy skin behind clean engines, 0.37
+   to 0.48; share 2, worn all over, 0.32 to 0.44; the same aircraft 0.28 and more from the first to the last.
+   None is clean: no share lays under half of anything. A smoking engine's stain is near black at its heart (a
+   point may keep 0.04 of its light; under half a hundredth of a coat's points fall under a twentieth). Share 0
+   is the dirt every aircraft carried before, to the byte (the test pins it), with the key it had. An aircraft's
+   share is her number in the battle's (`AirGrit::OwnOf(PlaneOut::Key)`: 0 2 4 1 3 and round again, so two
+   numbered one after the other never match and any five in a row are all five), the same wherever her shape is
+   asked for: `PlaneMesh`, the opening's `WarmShapes` (a side not yet in the air is made ready in every share),
+   her earned colours. Each share is a shape of its own a type, near and far (`ShapeFor`'s new last argument; the
+   key's `|grit<n>` takes the share above its five strengths), so the far copies of a type are drawn in up to five
+   groups where they were one, and the opening waits once a run for up to four more painted shapes a type: by the
+   Mac's log of 22 December about 0.12 s each for a fighter and 0.2 s for a Kate or a Val, some 1.5 s more for
+   Bremen's three fighter types and some 4 s for Oahu's six (the raw files are read once, as before). Development
+   only: `-TheaterAirPlaneGritOwn=1` gives every aircraft of a type the same dirt as before, 2 to 5 that many
+   shares, for the Mac's eye and its clock. The new B-17 is left alone as before; the B-17 thread gives her her own.
+   Nothing is random from run to run and nothing depends on who flies her: an aircraft's number gives her share. No
    model file is changed; colours only, worked out once a shape, nothing each frame. Off: nothing of it runs and
    every point, key and shape is as before, to the byte. The new B-17 (item 120) carries her dirt on her own
    painted sheets and is left alone: she does go through the miniatures' build (her far shape, and the colours her
@@ -3561,6 +3584,11 @@ with what they send (nothing of it is in any recording today, so every golden st
    (`PlaneGritOn`, `PlaneGritLaw`), `AirBattle.cpp` (`AirRowsRead` reads the row and the word; `ShapeFor`'s key and
    the miniatures' statics set and put back; `SheenOnto`'s last argument and its four calls),
    `AirBattleUnitColours.cpp` (the marks given to `Paint`), `LandLive.cpp` (the row), `Release2Ship.cpp` (its line).
+   For the shares, the same day and not built in the cloud either: `CampaignMiniatures.h/.cpp` (`PlaneGritOwn`, read
+   into the law before its key), `AirBattleState.h` (`PlaneGritOwns`, `UnitColoursOwn`), `AirBattle.h/.cpp`
+   (`ShapeFor`'s last argument `Own` and the law it keys and tells the miniatures by; `PlaneMesh`'s and
+   `WarmShapes`' calls; `AirRowsRead` reads `-TheaterAirPlaneGritOwn=` and logs the count),
+   `AirBattleUnitColours.cpp` (`UnitColoursFor` notes the aircraft's share, `UnitColoursLay` lays by it).
    Any cloud build line that names `AirUnitColours.cpp` now needs `AirGrit.cpp` beside it (run.sh's seven have it).
    Known and left: the nose art and the tally are meshes of their own and stay clean; the panels of tone are the
    dirt's own bricks, not the model's panel lines; the six old plain files (B17, Bomber, He111, Lancaster, Stuka,

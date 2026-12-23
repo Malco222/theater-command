@@ -32,11 +32,19 @@
  * that none reads as a sticker; and dirt is matt, so a dirtied point of a glossy or bare metal skin loses that much of
  * its shine (ShineKept): a silver fighter comes out dull, streaked metal, not flat grey.
  *
- * Nothing is random from one run to the next and nothing depends on who flies her: two aircraft of a type carry the
- * same dirt, as two carry the same shape. With the row off nothing here runs and every point is today's to the byte;
- * a law of noughts gives marks that change nothing. No model file is changed. Known and left: the nose art and the
- * tally are meshes of their own and stay clean; the panels are the dirt's own (bricks PanelLong by PanelWide), not
- * the model's panel lines.
+ * Each aircraft her own share of it (Brian, 23 December 2026, the day the row went into his game: "dont have all the
+ * planes the same levels of dirty. i dont want them all to look exactly the same"). One painted shape a type gave every
+ * Mustang of a squadron the same streaks at the same strength, to the point. A law now carries which share an aircraft
+ * flies with, Own (OwnOf of her number in the battle): OwnMany of them, from a machine not long from the depot to one
+ * a season overdue for a wash, each with how strongly the stains, the film, the seams' dirt and the tone are laid on
+ * her (Shares) and each with streaks, patches, blots and panels that lie in places of their own. Share 0 is the type's
+ * dirt exactly as it was built before, to the byte. None is clean: he asked for gritty and dark, never pristine.
+ *
+ * Nothing is random from one run to the next and nothing depends on who flies her: an aircraft's number gives her
+ * share, and two with the same share carry the same dirt, as two carry the same shape. With the row off nothing here
+ * runs and every point is today's to the byte; a law of noughts gives marks that change nothing. No model file is
+ * changed. Known and left: the nose art and the tally are meshes of their own and stay clean; the panels are the
+ * dirt's own (bricks PanelLong by PanelWide), not the model's panel lines.
  *
  * Plain C++, so that the cloud test (Tools/air_show/air_grit_test.cpp) and the pictures read exactly what the game
  * lays. Metres in the files' own axes: x forward, y to the right, z up.
@@ -69,15 +77,46 @@ namespace AirGrit
 		double Lines = 1.0; // the dirt in the seams and round the rivets
 		double Tone = 1.0;  // the light lost, and how far the panels stand apart
 		double Marks = 1.0; // how far her markings are dulled
-		bool operator==(const Law& O) const { return Soot == O.Soot && Film == O.Film && Lines == O.Lines && Tone == O.Tone && Marks == O.Marks; }
+		int Own = 0;        // which share of it this aircraft flies with (OwnOf): 0 the type's as built, to OwnMany - 1
+		bool operator==(const Law& O) const { return Soot == O.Soot && Film == O.Film && Lines == O.Lines && Tone == O.Tone && Marks == O.Marks && Own == O.Own; }
 	};
 	/** The most any of a law's numbers may be. */
 	constexpr double LawMost = 2.0;
 	/** "soot,film,lines,tone,marks", each optional ("1.3,,0.5" leaves the film as it is); false and why for one that is
 	 * not a number from 0 to LawMost. Out is changed only where the text gives a number. */
 	bool ParseLaw(const std::string& Text, Law& Out, std::string& Why);
-	/** A law as one whole number, for a shape's key: laws that differ give keys that differ. */
+	/** A law as one whole number, for a shape's key: laws that differ give keys that differ (a share of 0 gives the key
+	 * the law had before there were shares). */
 	int KeyOf(const Law& L);
+
+	/** How many shares of the dirt there are (Law::Own from 0 to one under this). Each is a painted shape of its own a
+	 * type, near and far, made once a run: on the Mac of 22 December a fighter's took 0.12 s and a finer bomber's 0.2
+	 * to 0.5 s, so this is the most a battle's opening is asked to wait for. */
+	constexpr int OwnMany = 5;
+	/** How a share is laid, by the type's dirt as built: the stains, the film, the dirt in the seams and round the
+	 * rivets, the tone. */
+	struct Share
+	{
+		double Soot, Film, Lines, Tone;
+	};
+	/** The shares: 0 as built; 1 not long from the depot (still flown: nothing here is clean); 2 worn all over; 3 a grimy
+	 * skin behind engines that run clean; 4 engines that smoke and throw oil over a skin kept cleaner. */
+	constexpr Share Shares[OwnMany] = {
+		{ 1.00, 1.00, 1.00, 1.00 },
+		{ 0.55, 0.50, 0.70, 0.70 },
+		{ 1.35, 1.60, 1.20, 1.40 },
+		{ 0.60, 1.40, 1.30, 1.20 },
+		{ 1.70, 0.60, 0.90, 0.90 },
+	};
+	/** A share as a law's Own takes it: one out of range is 0. */
+	constexpr int OwnIn(int Own) { return Own >= 0 && Own < OwnMany ? Own : 0; }
+	/** The share an aircraft flies with, from her number in the battle (AirShow's PlaneOut::Key), among the first Many
+	 * shares (1 to OwnMany; 1, or less: every aircraft share 0, as before there were shares). Aircraft numbered one after
+	 * the other never fly the same share, and any Many of them in a row fly all Many: a flight of four is four machines. */
+	int OwnOf(int PlaneKey, int Many = OwnMany);
+	/** The law a share is laid by: L's strengths by its share's (Shares), its Own kept. Lay does this itself; it is here
+	 * for the test and the pictures. */
+	Law Shared(const Law& L);
 
 	/** What is laid on one point's finished paint (Paint): how far it goes toward the soot's colour over and above the
 	 * file's own soot the game has already laid, then how far toward the grime's, then the share of its light it keeps. */

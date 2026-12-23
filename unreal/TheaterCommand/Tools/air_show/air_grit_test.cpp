@@ -9,15 +9,21 @@
 // - a stain is no fainter where the file's own soot is stronger, and a rivet or a seam in a streak is stained with it;
 // - undersides, corners and seams are dirtier than open upper skin, and panels stand a little apart in tone;
 // - every aircraft comes out darker, none black, and its far shape as dark as its near one (nothing steps at 300 m);
+// - each aircraft her own share of it (Brian, the same day: "dont have all the planes the same levels of dirty. i dont
+//   want them all to look exactly the same"): her number gives one of five, the same aircraft keeps from two thirds of
+//   her coat's light down to a third from the freshest to the most worn, no two shares' streaks lie in the same places,
+//   and share 0 is the dirt every aircraft carried before there were shares, to the byte;
 // - an earned colour is dirtied as the paint it covers;
 // - the game's side (Campaign/CampaignMiniatures.cpp, Battle/AirBattle.cpp, the row and its ship line) from its source.
 //
 //   air_grit_test <Source/TheaterCommand> <Content>
 //   air_grit_test --table <Content/Models>                     each file's figures
-//   air_grit_test --dump <Content/Models> <Kind> near|far <out> [soot,film,lines,tone,marks] [shade strength]
+//   air_grit_test --shares <Content/Models> [Kind ...]         each file's figures under each share of the dirt
+//   air_grit_test --dump <Content/Models> <Kind> near|far <out> [soot,film,lines,tone,marks[@share]] [shade strength]
 //     writes the mesh's colours as the game paints them (three floats a point, linear light), for the pictures
-//   air_grit_test --under <Content/Models> <Kind> near|far <places> <out> <law>
+//   air_grit_test --under <Content/Models> <Kind> near|far <places> <out> <law[@share]>
 //     the dirt a marking takes at each place (three doubles in, three floats out), for the pictures' markings
+//   (a law's share, after "@": 0 to 4, "1,1,1,1,1@3" or "@3"; none: share 0)
 
 #include "Battle/AirGrit.h"
 #include "Battle/AirLooks.h"
@@ -82,11 +88,28 @@ namespace
 		return Out;
 	}
 
+	/** A law as the pictures ask for one: the game's own word (ParseLaw), and after an "@" the share an aircraft flies
+	 * with ("1,1,1,1,1@3", "@2": Law::Own, 0 to AirGrit::OwnMany - 1). */
+	bool LawAsked(const std::string& Text, AirGrit::Law& L, std::string& Why)
+	{
+		const size_t At = Text.find('@');
+		if (!AirGrit::ParseLaw(Text.substr(0, At), L, Why)) return false;
+		if (At == std::string::npos) return true;
+		const std::string Own = Text.substr(At + 1);
+		if (Own.size() != 1 || Own[0] < '0' || Own[0] >= '0' + AirGrit::OwnMany)
+		{
+			Why = "the share after @ is not a number from 0 to " + std::to_string(AirGrit::OwnMany - 1) + ": \"" + Own + "\"";
+			return false;
+		}
+		L.Own = Own[0] - '0';
+		return true;
+	}
+
 	int Dump(int Argc, char** Argv)
 	{
 		if (Argc < 6)
 		{
-			std::fprintf(stderr, "air_grit_test --dump <Content/Models> <Kind> near|far <out> [law] [shade strength]\n");
+			std::fprintf(stderr, "air_grit_test --dump <Content/Models> <Kind> near|far <out> [law[@share]] [shade strength]\n");
 			return 2;
 		}
 		const std::string Models = Argv[2], Kind = Argv[3];
@@ -103,7 +126,7 @@ namespace
 		if (Argc > 6 && std::string(Argv[6]) != "off")
 		{
 			bGrit = true;
-			if (!AirGrit::ParseLaw(Argv[6], L, Why))
+			if (!LawAsked(Argv[6], L, Why))
 			{
 				std::fprintf(stderr, "%s\n", Why.c_str());
 				return 2;
@@ -133,7 +156,7 @@ namespace
 	{
 		if (Argc < 8)
 		{
-			std::fprintf(stderr, "air_grit_test --under <Content/Models> <Kind> near|far <places> <out> <law>\n");
+			std::fprintf(stderr, "air_grit_test --under <Content/Models> <Kind> near|far <places> <out> <law[@share]>\n");
 			return 2;
 		}
 		const std::string Models = Argv[2], Kind = Argv[3];
@@ -141,7 +164,7 @@ namespace
 		std::string Text, Why;
 		AirUnitColours::Model M;
 		AirGrit::Law L;
-		if (!ReadText(Models + "/" + Kind + ".json", Text) || !AirUnitColours::ReadModel(Text, Kind, M, Why) || !AirGrit::ParseLaw(Argv[7], L, Why))
+		if (!ReadText(Models + "/" + Kind + ".json", Text) || !AirUnitColours::ReadModel(Text, Kind, M, Why) || !LawAsked(Argv[7], L, Why))
 		{
 			std::fprintf(stderr, "%s: %s\n", Kind.c_str(), Why.c_str());
 			return 2;
@@ -238,7 +261,10 @@ namespace
 		double Darkest = 1.0;                      // the least share of its light a coat point keeps
 		double Black = 0.0;                        // the share of the coat's points under a twentieth of their light
 		double Shine = 0.0;                        // the coat's mean share of shine kept
+		double SideLeft = 0.0, SideRight = 0.0;    // the light lost by the coat's skin that faces sideways, each side of her
 		bool bNeverTouched = true, bInBounds = true;
+		/** The cleaner side's loss over the dirtier's: 1 when both sides are as dirty, 0 when one is clean. */
+		double SidesEven() const { return std::max(SideLeft, SideRight) > 0.0 ? std::min(SideLeft, SideRight) / std::max(SideLeft, SideRight) : 1.0; }
 		double Ratio() const { return CleanLight > 0.0 ? DirtyLight / CleanLight : 1.0; }
 	};
 	Figures FiguresOf(const AirUnitColours::Model& M, bool bFar, const Law& L)
@@ -250,7 +276,7 @@ namespace
 		const std::vector<AirUnitColours::Rgb> Clean = AirUnitColours::BaseColours(M, bFar);
 		const std::vector<AirUnitColours::Rgb> Dirty = Painted(M, bFar, &Grit);
 		F.Points = Me.Count();
-		size_t Up = 0, Down = 0;
+		size_t Up = 0, Down = 0, Left = 0, Right = 0;
 		for (size_t K = 0; K < Me.Count() && K < Grit.size(); ++K)
 		{
 			const Role Is = RoleAt(Roles, Me.Paints[K]);
@@ -284,6 +310,12 @@ namespace
 			const double FacingZ = Me.Facings.size() == Me.Points.size() ? Me.Facings[K * 3 + 2] : 0.0;
 			if (FacingZ > 0.6) { F.DirtUp += G.Dirt; ++Up; }
 			if (FacingZ < -0.6) { F.DirtDown += G.Dirt; ++Down; }
+			const double FacingY = Me.Facings.size() == Me.Points.size() ? Me.Facings[K * 3 + 1] : 0.0;
+			if (Was > 0.0 && std::fabs(FacingY) > 0.6)
+			{
+				if (Me.Points[K * 3 + 1] < 0.0) { F.SideLeft += 1.0 - Now / Was; ++Left; }
+				else { F.SideRight += 1.0 - Now / Was; ++Right; }
+			}
 			F.KeptLow = std::min(F.KeptLow, static_cast<double>(G.Kept));
 			F.KeptHigh = std::max(F.KeptHigh, static_cast<double>(G.Kept));
 			F.Shine += AirGrit::ShineKept(G, Soot);
@@ -302,6 +334,8 @@ namespace
 		}
 		if (Up > 0) F.DirtUp /= static_cast<double>(Up);
 		if (Down > 0) F.DirtDown /= static_cast<double>(Down);
+		if (Left > 0) F.SideLeft /= static_cast<double>(Left);
+		if (Right > 0) F.SideRight /= static_cast<double>(Right);
 		return F;
 	}
 
@@ -347,6 +381,63 @@ namespace
 		for (size_t At = Text.find(What); At != std::string::npos; At = Text.find(What, At + 1)) ++N;
 		return N;
 	}
+	/** How far two shares' films go together over a mesh's coat, -1 to 1: 1 the same streaks at another strength, about
+	 * 0 streaks that lie in places of their own (what the two have in common, a dirtier belly and corners, is left). */
+	double FilmTogether(const AirUnitColours::Model& M, bool bFar, const std::vector<Mark>& A, const std::vector<Mark>& B)
+	{
+		const AirUnitColours::Mesh& Me = bFar ? M.Far : M.Near;
+		const std::vector<Role> Roles = RolesOf(M);
+		double N = 0.0, SA = 0.0, SB = 0.0, SAA = 0.0, SBB = 0.0, SAB = 0.0;
+		for (size_t K = 0; K < Me.Count() && K < A.size() && K < B.size(); ++K)
+		{
+			if (RoleAt(Roles, Me.Paints[K]) != Role::Coat) continue;
+			const double VA = A[K].Dirt, VB = B[K].Dirt;
+			N += 1.0;
+			SA += VA;
+			SB += VB;
+			SAA += VA * VA;
+			SBB += VB * VB;
+			SAB += VA * VB;
+		}
+		const double Var = (SAA - SA * SA / std::max(N, 1.0)) * (SBB - SB * SB / std::max(N, 1.0));
+		return N > 1.0 && Var > 0.0 ? (SAB - SA * SB / N) / std::sqrt(Var) : 1.0;
+	}
+
+	/** --shares: each aircraft's coat under each share of the dirt (AirGrit::Shares): the light it keeps close and far,
+	 * its darkest point, its shine, how even its two sides are and how far its film goes with share 0's. */
+	int SharesTable(int Argc, char** Argv)
+	{
+		if (Argc < 3)
+		{
+			std::fprintf(stderr, "air_grit_test --shares <Content/Models> [Kind ...]\n");
+			return 2;
+		}
+		std::vector<Loaded> All;
+		std::string Why;
+		if (!LoadAll(Argv[2], All, Why))
+		{
+			std::fprintf(stderr, "%s\n", Why.c_str());
+			return 2;
+		}
+		std::printf("%-15s %5s  %5s %5s  %5s %6s %5s  %5s %5s\n", "file", "share", "kept", "far", "least", "black", "shine", "sides", "with0");
+		for (const Loaded& One : All)
+		{
+			bool bAsked = Argc == 3;
+			for (int K = 3; K < Argc; ++K) bAsked = bAsked || One.Kind == Argv[K];
+			if (!bAsked) continue;
+			const std::vector<Mark> First = AirUnitColours::GritOf(One.M, false, Law());
+			for (int Own = 0; Own < AirGrit::OwnMany; ++Own)
+			{
+				Law L;
+				L.Own = Own;
+				const Figures Near = FiguresOf(One.M, false, L), Far = FiguresOf(One.M, true, L);
+				std::printf("%-15s %5d  %5.2f %5.2f  %5.2f %6.4f %5.2f  %5.2f %5.2f\n", One.Kind.c_str(), Own, Near.Ratio(), Far.Ratio(), std::min(Near.Darkest, Far.Darkest), std::max(Near.Black, Far.Black), Near.Shine,
+					std::min(Near.SidesEven(), Far.SidesEven()), FilmTogether(One.M, false, First, AirUnitColours::GritOf(One.M, false, L)));
+			}
+		}
+		return 0;
+	}
+
 	std::string Listed(const std::vector<std::string>& Names)
 	{
 		std::string Out;
@@ -396,6 +487,10 @@ namespace
 		std::vector<Mark> Lay(const Law& L = Law()) const { return AirGrit::Lay(Shape(), Roles, L); }
 	};
 	constexpr int PCoat = 0, PGlass = 5, PSteel = 7, PLine = 10, PRivet = 18;
+	/** Share 0's marks on every aircraft file, close and far, as one number (OwnShares): what the dirt was on 23 December
+	 * 2026 before there were shares. It moves when the dirt itself or an aircraft's file is changed: then it is set again
+	 * here, with the change that moved it. */
+	constexpr uint64_t Share0Sum = 0x6a3d20807503b9d6ull;
 
 	void PaintsPlaced(const std::vector<Loaded>& All)
 	{
@@ -741,6 +836,168 @@ namespace
 		Check(bShine, "the more soot and grime on a point the less of its shine it keeps, never under a twelfth");
 	}
 
+	/** Each aircraft her own share of the dirt (Brian, 23 December 2026: "dont have all the planes the same levels of
+	 * dirty. i dont want them all to look exactly the same"). */
+	void OwnShares(const std::vector<Loaded>& All)
+	{
+		std::printf("Each aircraft her own share of it\n");
+		// Which share an aircraft flies with.
+		{
+			bool bOk = true;
+			for (int Many = -1; Many <= AirGrit::OwnMany + 2; ++Many)
+			{
+				const int Of = std::clamp(Many, 1, AirGrit::OwnMany);
+				for (int Key = -40; Key < 400; ++Key)
+				{
+					const int Own = AirGrit::OwnOf(Key, Many);
+					bOk = bOk && Own >= 0 && Own < Of && (Of == 1 || Own != AirGrit::OwnOf(Key + 1, Many));
+					std::set<int> Row;
+					for (int K = 0; K < Of; ++K) Row.insert(AirGrit::OwnOf(Key + K, Many));
+					bOk = bOk && static_cast<int>(Row.size()) == Of;
+				}
+			}
+			Check(bOk && AirGrit::OwnOf(7) == AirGrit::OwnOf(7, AirGrit::OwnMany) && AirGrit::OwnOf(0) == 0,
+				"an aircraft's number gives her share: two numbered one after the other never the same, any five in a row all five; asked for one share, every aircraft flies share 0");
+		}
+		// A share is a shape of its own, and share 0 the shape the type had before there were shares.
+		{
+			std::set<int> Keys;
+			for (int Own = 0; Own < AirGrit::OwnMany; ++Own)
+			{
+				for (int A = 0; A < 3; ++A) for (int B = 0; B < 3; ++B) for (int C = 0; C < 3; ++C) for (int D = 0; D < 3; ++D) for (int E = 0; E < 3; ++E)
+				{
+					Law One;
+					One.Soot = A;
+					One.Film = B;
+					One.Lines = C;
+					One.Tone = D;
+					One.Marks = E;
+					One.Own = Own;
+					Keys.insert(AirGrit::KeyOf(One));
+				}
+			}
+			Law Most, Past, Under0, Third;
+			Most.Soot = Most.Film = Most.Lines = Most.Tone = Most.Marks = AirGrit::LawMost;
+			Most.Own = AirGrit::OwnMany - 1;
+			Past.Own = AirGrit::OwnMany;
+			Under0.Own = -1;
+			Third.Own = 3;
+			Check(Keys.size() == 243u * AirGrit::OwnMany && AirGrit::KeyOf(Most) > 0 && AirGrit::KeyOf(Law()) == 57928100 && AirGrit::KeyOf(Third) == 57928100 + 3 * 115856201
+					&& AirGrit::KeyOf(Past) == AirGrit::KeyOf(Law()) && AirGrit::KeyOf(Under0) == AirGrit::KeyOf(Law()) && !(Third == Law()),
+				"each share gives a shape a key of its own, share 0 the key it had before (|grit57928100); a share out of range is share 0", std::to_string(AirGrit::KeyOf(Third)));
+		}
+		// The shares as they are laid, and share 0 as built.
+		{
+			Law Asked;
+			Asked.Soot = 0.5;
+			Asked.Film = 1.5;
+			Asked.Marks = 0.25;
+			bool bOk = AirGrit::Shared(Asked) == Asked;
+			for (int Own = 0; Own < AirGrit::OwnMany; ++Own)
+			{
+				Asked.Own = Own;
+				const Law Is = AirGrit::Shared(Asked);
+				const AirGrit::Share& By = AirGrit::Shares[Own];
+				bOk = bOk && Is.Soot == 0.5 * By.Soot && Is.Film == 1.5 * By.Film && Is.Lines == By.Lines && Is.Tone == By.Tone && Is.Marks == 0.25 && Is.Own == Own;
+				bOk = bOk && By.Soot >= 0.5 && By.Film >= 0.5 && By.Lines >= 0.5 && By.Tone >= 0.5 && By.Soot <= AirGrit::LawMost && By.Film <= AirGrit::LawMost && By.Lines <= AirGrit::LawMost && By.Tone <= AirGrit::LawMost;
+			}
+			const AirGrit::Share& First = AirGrit::Shares[0];
+			Check(bOk && First.Soot == 1.0 && First.Film == 1.0 && First.Lines == 1.0 && First.Tone == 1.0,
+				"a share lays the strengths asked by its own, none under half (no aircraft is clean) and none over twice; share 0 by 1: as built");
+		}
+		// Every aircraft under every share.
+		std::vector<std::string> Changed, Unsound, Black, Apart, Lopsided, Alike, Level;
+		uint64_t Sum0 = 1469598103934665603ull; // (FNV-1a over share 0's marks, every aircraft close and far, in the files' order)
+		double KeptLow[AirGrit::OwnMany], KeptHigh[AirGrit::OwnMany], Together = 0.0, Sides = 1.0, Step = 0.0, Darkest = 1.0, BlackMost = 0.0, Span = 1.0;
+		for (int Own = 0; Own < AirGrit::OwnMany; ++Own)
+		{
+			KeptLow[Own] = 1.0;
+			KeptHigh[Own] = 0.0;
+		}
+		for (const Loaded& One : All)
+		{
+			std::vector<std::vector<Mark>> NearMarks;
+			double Kept[AirGrit::OwnMany] = {};
+			bool bNight = false;
+			for (int Own = 0; Own < AirGrit::OwnMany; ++Own)
+			{
+				Law L;
+				L.Own = Own;
+				const std::vector<Mark> NearGrit = AirUnitColours::GritOf(One.M, false, L), FarGrit = AirUnitColours::GritOf(One.M, true, L);
+				if (!Same(NearGrit, AirUnitColours::GritOf(One.M, false, L))) Changed.push_back(One.Kind);
+				if (Own == 0)
+				{
+					for (const std::vector<Mark>* Marks : { &NearGrit, &FarGrit })
+					{
+						const unsigned char* Bytes = reinterpret_cast<const unsigned char*>(Marks->data());
+						for (size_t K = 0; K < Marks->size() * sizeof(Mark); ++K) Sum0 = (Sum0 ^ Bytes[K]) * 1099511628211ull;
+					}
+				}
+				const Figures Near = FiguresOf(One.M, false, L), Far = FiguresOf(One.M, true, L);
+				bNight = bNight || (Own == 0 && Near.CleanLight < 0.08);
+				for (const Figures* F : { &Near, &Far })
+				{
+					if (!F->bInBounds || !F->bNeverTouched) Unsound.push_back(One.Kind);
+					// (a smoking engine's stain is black at its heart: a few points of it may be, never a skin)
+					if (F->Black > 0.01 || F->Darkest < 0.03) Black.push_back(One.Kind + " " + std::to_string(Own));
+					Darkest = std::min(Darkest, F->Darkest);
+					BlackMost = std::max(BlackMost, F->Black);
+					if (F->SidesEven() < 0.75) Lopsided.push_back(One.Kind + " " + std::to_string(Own));
+					Sides = std::min(Sides, F->SidesEven());
+				}
+				if (std::fabs(Near.Ratio() - Far.Ratio()) > 0.09) Apart.push_back(One.Kind + " " + std::to_string(Own));
+				Step = std::max(Step, std::fabs(Near.Ratio() - Far.Ratio()));
+				Kept[Own] = Near.Ratio();
+				if (Own > 0)
+				{
+					// (her streaks lie in places of their own: against every share before hers)
+					for (const std::vector<Mark>& Before : NearMarks)
+					{
+						const double With = FilmTogether(One.M, false, Before, NearGrit);
+						Together = std::max(Together, With);
+						if (With > 0.5) Alike.push_back(One.Kind + " " + std::to_string(Own));
+					}
+				}
+				NearMarks.push_back(NearGrit);
+			}
+			// (from the freshest to the most worn: share 1 the lightest, share 2 the darkest, the others between and apart; a
+			// night bomber's black has little light to lose, and heavy soot shows on it as much as grime: share 1 the lightest
+			// and share 2 the darkest of her, the others between as they fall)
+			const bool bEnds = Kept[1] > Kept[4] && Kept[1] > Kept[0] && Kept[1] > Kept[3] && Kept[2] < Kept[4] && Kept[2] < Kept[0] && Kept[2] < Kept[3];
+			const bool bOrder = bEnds && (bNight || (Kept[4] > Kept[0] && Kept[0] > Kept[3]));
+			if (!bOrder || (!bNight && Kept[1] - Kept[2] < 0.22)) Level.push_back(One.Kind);
+			if (!bNight)
+			{
+				Span = std::min(Span, Kept[1] - Kept[2]);
+				for (int Own = 0; Own < AirGrit::OwnMany; ++Own)
+				{
+					KeptLow[Own] = std::min(KeptLow[Own], Kept[Own]);
+					KeptHigh[Own] = std::max(KeptHigh[Own], Kept[Own]);
+				}
+			}
+		}
+		char Text[240];
+		std::snprintf(Text, sizeof(Text), "%016llx", static_cast<unsigned long long>(Sum0));
+		Check(Changed.empty() && Sum0 == Share0Sum, "a share laid twice is the same to the byte, and share 0 is the dirt every aircraft carried before there were shares, to the byte", Changed.empty() ? Text : Listed(Changed));
+		std::snprintf(Text, sizeof(Text), "day finishes keep, of their coat's light: share 1 %.2f to %.2f, share 4 %.2f to %.2f, share 0 %.2f to %.2f, share 3 %.2f to %.2f, share 2 %.2f to %.2f; the least from freshest to most worn %.2f",
+			KeptLow[1], KeptHigh[1], KeptLow[4], KeptHigh[4], KeptLow[0], KeptHigh[0], KeptLow[3], KeptHigh[3], KeptLow[2], KeptHigh[2], Span);
+		Check(Level.empty(), "the same aircraft from fresh to worn: share 1 keeps most of her coat's light, then 4, 0, 3 and 2, and from the first to the last is over a fifth of it (a night bomber: share 1 the most, share 2 the least)", Level.empty() ? Text : Listed(Level));
+		std::snprintf(Text, sizeof(Text), "the darkest point keeps %.2f; at most %.4f of a coat's points under a twentieth", Darkest, BlackMost);
+		Check(Unsound.empty() && Black.empty(), "under every share her marks are sound, what is never touched is not, and no skin goes black (a few points at a smoking engine's stain may)", Unsound.empty() && Black.empty() ? Text : Listed(Unsound) + Listed(Black));
+		std::snprintf(Text, sizeof(Text), "the most two shares' films go together %.2f of 1; the least even sides %.2f; the most near and far are apart %.2f", Together, Sides, Step);
+		Check(Alike.empty(), "no two shares' streaks lie in the same places on any aircraft", Alike.empty() ? Text : Listed(Alike));
+		Check(Lopsided.empty() && Apart.empty(), "under every share no side of her is much cleaner than her other, and her far shape is as dark as her near one", Lopsided.empty() && Apart.empty() ? Text : Listed(Lopsided) + Listed(Apart));
+		// A share out of range is laid as share 0.
+		{
+			const Loaded& One = All.front();
+			Law Past, Under0;
+			Past.Own = AirGrit::OwnMany;
+			Under0.Own = -3;
+			Check(Same(AirUnitColours::GritOf(One.M, false, Past), AirUnitColours::GritOf(One.M, false, Law())) && Same(AirUnitColours::GritOf(One.M, true, Under0), AirUnitColours::GritOf(One.M, true, Law())),
+				"a share out of range is laid as share 0");
+		}
+	}
+
 	void Markings(const std::vector<Loaded>& All)
 	{
 		std::printf("Her markings\n");
@@ -859,6 +1116,9 @@ namespace
 		Check(Count(MinisH, "static bool bPlaneGrit;") == 1 && Count(MinisH, "static double PlaneGritBy[5];") == 1 && Count(MinisH, "TArray<float> GritShine;") == 1
 				&& Count(Minis, "bool FMiniatureMesh::bPlaneGrit = false;") == 1 && Count(Minis, "double FMiniatureMesh::PlaneGritBy[5] = { 1.0, 1.0, 1.0, 1.0, 1.0 };") == 1,
 			"the miniatures: off unless the air battle says so while it builds its aircraft");
+		Check(Count(MinisH, "static int32 PlaneGritOwn;") == 1 && Count(Minis, "int32 FMiniatureMesh::PlaneGritOwn = 0;") == 1 && Count(Minis, "GritLaw.Own = PlaneGritOwn;") == 1
+				&& Minis.find("GritLaw.Own = PlaneGritOwn;") < Minis.find("+ (bGritNow ? FString::Printf(TEXT(\"|grit%d\"), AirGrit::KeyOf(GritLaw)) : FString())"),
+			"the miniatures: share 0 unless the air battle names another, and a share's painted model kept apart by the same key as its strengths");
 		Check(Count(Minis, "Raw->GritRoles.Add(static_cast<uint8>(AirGrit::RoleOf(TCHAR_TO_UTF8(*GritName))));") == 1 && Count(Minis, "for (const std::string& GritName : AirGrit::PlainNames())") == 1
 				&& Count(Minis, "R.GritRoles") == 0,
 			"the miniatures: each paint's place read from the file's own names, the plain build's where it names none; the log's hash of a read model as it was");
@@ -886,7 +1146,7 @@ namespace
 		Check(Count(State, "int PlaneGritOn = -1;") == 1 && Count(State, "AirGrit::Law PlaneGritLaw;") == 1 && Count(Battle, "S.PlaneGritOn = FLandLive::RuleNow(TEXT(\"flyPlaneGrit\")) ? 1 : 0;") == 1
 				&& Count(Battle, "FParse::Value(FCommandLine::Get(), TEXT(\"TheaterAirPlaneGritLook=\"), GritAsked, false) && !AirGrit::ParseLaw(TCHAR_TO_UTF8(*GritAsked), S.PlaneGritLaw, GritWhy)") == 1,
 			"the battle: the row read once as it opens, the development word's strengths with it");
-		Check(Count(Battle, "const bool bGrit = State && State->PlaneGritOn == 1 && !AirGrit::OwnPaint(TCHAR_TO_UTF8(*Name));") == 1 && Count(Battle, "ShapeKey += FString::Printf(TEXT(\"|grit%d\"), AirGrit::KeyOf(State->PlaneGritLaw));") == 1
+		Check(Count(Battle, "const bool bGrit = State && State->PlaneGritOn == 1 && !AirGrit::OwnPaint(TCHAR_TO_UTF8(*Name));") == 1 && Count(Battle, "ShapeKey += FString::Printf(TEXT(\"|grit%d\"), AirGrit::KeyOf(GritLaw));") == 1
 				&& Count(Battle, "FMiniatureMesh::bPlaneGrit = bGrit;") == 1 && Count(Battle, "FMiniatureMesh::bPlaneGrit = false;") == 1
 				&& Count(Battle, "FMiniatureMesh::PlaneGritBy[4] = State->PlaneGritLaw.Marks;") == 1 && Count(Battle, "for (double& GritBy : FMiniatureMesh::PlaneGritBy)") == 1,
 			"the battle: a dirtied shape a key of its own, the miniatures told while it is made and put back after; never the new B-17");
@@ -894,9 +1154,18 @@ namespace
 				&& Count(Battle, "const double Dirty = GritShine.IsValidIndex(K) ? static_cast<double>(GritShine[K]) : 1.0;") == 1
 				&& Count(Battle, "(bShaded ? AirLooks::ShadeKept(Shade[At], ShadeStrength) : 1.0) * Dirty) : Marks;") == 1 && Count(Battle, "C.U *= static_cast<float>(FMath::Sqrt(Dirty));") == 1,
 			"the battle: a glossy or bare metal skin's sheen shallower by her dirt, near and far, her markings' with the skin under them");
-		Check(Count(Colours, "S.PlaneGritOn == 1 && !AirGrit::OwnPaint(S.UnitColoursKind) ? AirUnitColours::GritOf(M, bFar, S.PlaneGritLaw) : std::vector<AirGrit::Mark>();") == 1
+		Check(Count(Colours, "S.PlaneGritOn == 1 && !AirGrit::OwnPaint(S.UnitColoursKind) ? AirUnitColours::GritOf(M, bFar, GritLaw) : std::vector<AirGrit::Mark>();") == 1
 				&& Count(Colours, "S.UnitColoursLook, GritMarks.empty() ? nullptr : &GritMarks);") == 1,
 			"the battle: earned colours given the same marks, none with the row off, none on the new B-17");
+		// (each aircraft her own share of the dirt: her number gives it wherever her shape is asked for, made ready or coloured)
+		Check(Count(State, "int PlaneGritOwns = AirGrit::OwnMany;") == 1 && Count(State, "int UnitColoursOwn = 0;") == 1
+				&& Count(Battle, "TEXT(\"TheaterAirPlaneGritOwn=\"), GritOwns)") == 1 && Count(Battle, "S.PlaneGritOwns = FMath::Clamp(GritOwns, 1, AirGrit::OwnMany);") == 1
+				&& Count(Battle, "AirGrit::Law GritLaw = bGrit ? State->PlaneGritLaw : AirGrit::Law();") == 1 && Count(Battle, "GritLaw.Own = bGrit ? AirGrit::OwnIn(Own) : 0;") == 1
+				&& Count(Battle, "FMiniatureMesh::PlaneGritOwn = GritLaw.Own;") == 1 && Count(Battle, "FMiniatureMesh::PlaneGritOwn = 0;") == 1
+				&& Count(Battle, "State ? AirGrit::OwnOf(Key, State->PlaneGritOwns) : 0);") == 1 && Count(Battle, "AirGrit::OwnOf(P.Key, S.PlaneGritOwns));") == 1
+				&& Count(Battle, "for (int32 Own = 0; Own < S.PlaneGritOwns; ++Own)") == 1
+				&& Count(Colours, "S.UnitColoursOwn = AirGrit::OwnOf(Key, S.PlaneGritOwns);") == 1 && Count(Colours, "GritLaw.Own = S.UnitColoursOwn;") == 1,
+			"the battle: each aircraft's share from her number: in her shape's key, told to the miniatures and put back, made ready under the black (every share of a side not yet up), and in her earned colours");
 		Check(Count(Live, "{ TEXT(\"flyPlaneGrit\"), TEXT(\"Aircraft that look flown\"), TEXT(\"In the battle in the air, every aircraft carries the dirt of a season's flying:") == 1
 				&& Count(Live, "TEXT(\"TheaterAirNoPlaneGrit\"), false, TEXT(\"TheaterAirPlaneGrit\") },") == 1 && Count(Live, "\"flyPlaneGrit\"") == 1,
 			"the Battle rules card's row: Aircraft that look flown, off in the card, its words for a run");
@@ -910,6 +1179,7 @@ int main(int Argc, char** Argv)
 	if (Argc > 1 && std::string(Argv[1]) == "--dump") return Dump(Argc, Argv);
 	if (Argc > 1 && std::string(Argv[1]) == "--under") return UnderAt(Argc, Argv);
 	if (Argc > 1 && std::string(Argv[1]) == "--table") return Table(Argc, Argv);
+	if (Argc > 1 && std::string(Argv[1]) == "--shares") return SharesTable(Argc, Argv);
 	if (Argc < 3)
 	{
 		std::fprintf(stderr, "air_grit_test <Source/TheaterCommand> <Content>\n");
@@ -930,6 +1200,7 @@ int main(int Argc, char** Argv)
 	Stains(All);
 	Film();
 	EveryAircraft(All);
+	OwnShares(All);
 	Markings(All);
 	EarnedColours(All, Content);
 	GameSide(Src);
