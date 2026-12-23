@@ -509,10 +509,10 @@ describe('the bridge', () => {
 });
 
 describe('the C++ rows', () => {
-  it('the Options row, the picture\'s field and the ship list name the same switch, and it ships OFF', () => {
+  it('the Options row, the picture\'s field and the ship list name the same switch, and it ships ON', () => {
     const src = (p: string): string => (readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/${p}`, import.meta.url), 'utf8') as string);
     const ship = src('Release2Ship.cpp'), pc = src('Campaign/CampaignPlayerController.cpp'), cs = src('Campaign/CampaignSession.cpp'), cv = src('Campaign/CampaignView.h');
-    expect(ship).toMatch(/\{ TEXT\("roads"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("roadsrule"\), false, TEXT\("Japan's war plans differ from war to war [^"]*off until Brian has chosen[^"]*NOT COMPILED[^"]*"\), false \},/);
+    expect(ship).toMatch(/\{ TEXT\("roads"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("roadsrule"\), true, TEXT\("Japan's war plans differ from war to war [^"]*ON since 23 Dec 2026, Brian's ask of 16 Dec 2026[^)]*\)[^"]*NOT COMPILED[^"]*"\), false \},/);
     expect(pc).toContain('Add(TEXT("roadsrule"), TEXT("Japan\'s war plans differ from war to war")');
     expect(pc).toContain('Now.bRoads ? TEXT("ON") : TEXT("OFF"), Now.bRoads);');
     expect(pc).toContain('Id == TEXT("roadsrule") ? Now.bRoads');
