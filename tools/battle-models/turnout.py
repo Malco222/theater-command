@@ -10,6 +10,9 @@ the next over the edges they share: neighbours must go round a shared edge in op
 one way, and most of it, never wrong amidships, says which. The turned plates' points take new facings, and so do those
 beside them, whose smooth shading had leaned on a wrong neighbour.
 
+The American ships wear two paints, and the bow's plates above the line are in the upper one: left inward they were a hole
+from the anchors to the stem, for the game does not draw them and shipfine.py had cleared some away as buried in her.
+
     python3 turnout.py <model.json> [more models]      mends finished files where they lie, every form in them
     python3 turnout.py --look <model.json> [more]      only says what is wrong
 
@@ -22,6 +25,7 @@ import sys
 import numpy as np
 
 SHELL = ("hull", "hull.side", "boot", "antifoul")
+BAND = ("upper",)                               # the pale band along the top of a hull in two paints; much else wears it too
 CREASE = 38.0                                   # degrees: plates that meet more sharply keep an edge between them
 
 
@@ -29,8 +33,9 @@ def _unit(v):
     return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)
 
 
-def wrong_plates(P, T, shell, long):
-    """Which of the faces T look inward: a bool for each. `shell`: which are of her shell; `long`: her length."""
+def wrong_plates(P, T, shell, long, band=None):
+    """Which of the faces T look inward: a bool for each. `shell`: which are of her shell; `long`: her length; `band`: which
+    of the shell's plates belong to it only where they join the rest of it (a gun platform's edge in the same paint does not)."""
     turn = np.zeros(len(T), bool)
     at = np.flatnonzero(shell)
     if not len(at):
@@ -71,7 +76,7 @@ def wrong_plates(P, T, shell, long):
                     flip[g] = flip[f] != same
                     piece.append(g)
         q = np.array(piece)
-        if np.ptp(mid[q, 0]) < 0.2 * long:      # (a pipe, a rail or a patch painted as her hull: as it was)
+        if np.ptp(mid[q, 0]) < 0.2 * long or (band is not None and band[at[q]].all()):   # (a pipe, a rail or a patch painted as her hull: as it was)
             flip[q] = False
             continue
         # which of the two ways is out: the way most of her plating already looks
@@ -128,8 +133,10 @@ def mend(z, paint_names, long, look=False):
     N = np.array(z["facings"], float).reshape(-1, 3)
     T = np.array(z["triangles"], np.int64).reshape(-1, 3)
     names = np.array(paint_names)
-    shell = np.isin(names[np.array(z["paints"])[T[:, 0]]], SHELL)
-    turn = wrong_plates(P, T, shell, long)
+    paint = names[np.array(z["paints"])[T[:, 0]]]
+    band = np.isin(paint, BAND)
+    shell = np.isin(paint, SHELL) | band
+    turn = wrong_plates(P, T, shell, long, band)
     e = P[T[turn]]
     area = float(np.linalg.norm(np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0]), axis=1).sum() / 2.0) if turn.any() else 0.0
     if turn.any() and not look:

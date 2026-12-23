@@ -108,6 +108,15 @@ namespace AirGlass
 	 * Why, for anything not read whole. */
 	bool ParseLook(const std::string& Words, Tune& T, std::string& Why);
 
+	/** The types whose glass stays painted with the row on, a comma between two: for one whose cockpit is not fit to be looked
+	 * into, so that a fault in one file costs that type alone and not the row. Each by the name of the file she flies from
+	 * ("Betty", "BomberFine"). None today. */
+	constexpr const char* StillPainted = "";
+
+	/** Whether an aircraft drawn as Shape ("Betty:JAP", or "Betty" alone) keeps her painted glass: named, whole, in
+	 * StillPainted or in Asked (a run's own, -TheaterAirGlassNot=Betty,Nell). Spaces about a name do not count. */
+	bool StaysPainted(const std::string& Shape, const std::string& Asked);
+
 	/** The sun's glint at Glint 1, in the scene's units (a white wall square to the key's 7 gives back 2.2). */
 	constexpr double GlintLight = 4.0;
 

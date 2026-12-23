@@ -3003,6 +3003,27 @@ with what they send (nothing of it is in any recording today, so every golden st
    100), 2,378 for a Mustang. The frame time is for the Mac to say.
    Known: a bullet strike near a window may lie on the plane of the glass; a pane sorts as a whole with her airscrews'
    discs, so from some angles one may be drawn over the other in the wrong order.
+   A type whose cockpit is not fit to be looked into can keep her painted glass while the row stays on for the rest:
+   `AirGlass::StillPainted`, by the name of the file she flies from (none today), or for one run
+   `-TheaterAirGlassNot=Betty,Nell`. The new B-17's glass is her own (item 120) and is not asked.
+   Strikes on it (23 December 2026, the Mac's first still, the silver Mustang from 8 m: two rounds' black holes, rings of
+   bare metal and soot hung in the air beside her pilot's face; and at Midway the same before the Devastator's gunner):
+   a strike nearer one of her panes than her skin, or whose soot would lie over one, is a star of pale cracks round a small
+   hole on the pane itself, bent with it and ending at its edge, no soot and no metal (`AirLooks::PaneStruck`,
+   `LayCrack`; `FMark::bPane`), with the row "flyGlass" on or off (`AAirBattle::PanesOf`: section 7, the new B-17's own
+   panes, or on painted glass the panes of her file's paints); a far shape has none. With "flyHitSkin" off, no decal there.
+   Why they hung: section 1 keeps the points of what is lifted out of it (panes, doors, guns, airscrews) and the search
+   for the nearest skin took them; now only corners its triangles still use.
+   Every other mark of "flyHitSkin" is bent along the skin about it and ends at its edge, where a flat one stood off a
+   round fuselage and past a wing's trailing edge or a canopy's rear (`LayStrike`'s Skin, `AAirBattle::LayFresh`,
+   `HullAround` for the new B-17); laid once a strike (0.1 to 2 ms in the cloud) and kept (`FMark::Laid`).
+   The day's last build still showed one black hole before the Mustang's pilot's face and a small ring by her wing's
+   trailing edge. The first lay on what is inside her cockpit (of 500 strikes thrown about her canopy, 110 lay on her
+   pilot, his sight or the lining): a place shut in on nearly every side with a pane among them is brought out along the
+   way the round came, to the pane, or to the skin where that way leaves by it (`AirLooks::BringOut`; two of 500 now). The
+   second lay on the edge's own thin face: a mark that does not lie whole where it was laid is moved in, a ring's width or
+   two, to where it does, on the side of the wing it was struck from (`AirLooks::SeatOn`). Left: a man in an open cockpit
+   can still wear a hole. air_looks_test L3b, L3c, L3d.
    `-TheaterAirGlassLook=veil,face,rim,glint` (0.16,0.08,0.85,1) for stills. Material: TC_REBUILD=M_AirGlass
    Tools/build_content.sh; missing or older, said once, painted glass kept.
    Tests: air_glass_test (every aircraft file, the look, the source), air_glass_material.py (the material's nodes against
@@ -3609,6 +3630,9 @@ with what they send (nothing of it is in any recording today, so every golden st
    (`PlaneGritOn`, `PlaneGritLaw`), `AirBattle.cpp` (`AirRowsRead` reads the row and the word; `ShapeFor`'s key and
    the miniatures' statics set and put back; `SheenOnto`'s last argument and its four calls),
    `AirBattleUnitColours.cpp` (the marks given to `Paint`), `LandLive.cpp` (the row), `Release2Ship.cpp` (its line).
+   On the MacBook Air (23 December 2026) all five shares held 60 frames a second in a raid of 48, but the opening's
+   black grew from 4.2 to 4.6 s to 8.2 to 9.0, all of it in the shapes made ready, so two are shipped
+   (`AirGrit::OwnShipped`, 5.7 to 6.2 s): the most worn and the freshest. More wait for a cheaper way to make a share.
    For the shares, the same day and not built in the cloud either: `CampaignMiniatures.h/.cpp` (`PlaneGritOwn`, read
    into the law before its key), `AirBattleState.h` (`PlaneGritOwns`, `UnitColoursOwn`), `AirBattle.h/.cpp`
    (`ShapeFor`'s last argument `Own` and the law it keys and tells the miniatures by; `PlaneMesh`'s and
@@ -3632,3 +3656,24 @@ with what they send (nothing of it is in any recording today, so every golden st
    the silver Mustang and a Fw 190 beside the new B-17 (do they belong to the same war), the stains running back
    from the exhausts, the star no cleaner than the skin round it, no glint off a stained panel; then the same at
    `-TheaterAirPlaneGritLook=1,0.6` and `1,1.4` to choose the film's weight; frame times as before.
+126. **Every man inside his aircraft** (release 2, 23 December 2026; no row, no switch, no engine call: `Tools/men_inside.py`
+   and eleven model files). Brian, of the silver Mustang: "the plilots arm is coming through the plane". The modeller sat
+   one man of one size in every cockpit. Rays cast off every triangle of every man in the 35 files with a crew, near and far,
+   stopped by all of her but the men and with her glass counted as a wall, found eleven cockpits narrower or lower than he is:
+   the silver Mustang's and the finer Sturmovik's pilots' left elbows; both pilots' elbows and their seats' corners on the
+   Betty, the Nell and the twin-engined bomber; the top gunners' helmets of the last two; the tops of both SM.79 pilots'
+   helmets, through the roof; and a sliver of shoulder and a corner of the seat on the Hurricane, the Fw 190, the carrier
+   fighter, the plain fighter and the Warhawk. It stands so with painted glass and with clear glass alike.
+   The mend is in the files, near shape and far: a man whose helmet stood through goes down whole, by 4 to 8 cm (a gunner's
+   hands stay on his grips and his arms reach); two pilots side by side go 2 to 5 cm toward each other; and what is still
+   too wide is pressed in against the side, never nearer than 18 mm, the more the further out it lay, the inner half of
+   him as it was. Only points and facings change, and the corner shade baked again after (Tools/plane_shade.py). No
+   point, triangle, part, gun, socket or count is added, dropped or moved. The gun on the SM.79's hump, which rides over
+   those two helmets, may now point 2.5 to 5 degrees lower ahead and to either side (`AirTurretLaws.h`, made again by its test;
+   seen with `flyGunsTurn` on alone).
+   Left as they are, seen by rights: the gunners in the open (Dauntless, Devastator, Sturmovik), the open waist and beam
+   windows (B-17, Wellington), the He 111's upper hood open behind, the padding of a cockpit's rim. The slit under the hood's
+   foot on the Betty, the Nell and the twin-engined bomber shows a finger of a pilot's waist inside it.
+   Known, not of this: the SM.79's windscreen is badly closed in the modeller's file (a hole over each pilot).
+   Tests: `python Tools/men_inside.py --check Content/Models` (any Python with bpy, 2 minutes); air_planes_fine_test pins the
+   eleven files. Look for: a clean side below the Mustang's canopy, whole roofs, elbows behind the glass.

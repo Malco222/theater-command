@@ -290,6 +290,25 @@ namespace AirHullPack
 		bool Has() const { return !Faces.empty(); }
 		size_t Count() const { return Faces.size(); }
 
+		/** Her skin's triangles that come within Reach metres of P on each axis or a little more, three corners each. */
+		void Around(const V3& P, double Reach, std::vector<V3>& Into) const
+		{
+			if (Faces.empty()) return;
+			int From3[3], To3[3];
+			BoxOf(P - V3{ Reach, Reach, Reach }, From3);
+			BoxOf(P + V3{ Reach, Reach, Reach }, To3);
+			std::vector<uint32_t> Which;
+			Each(From3, To3, [&, this](size_t Box) { Which.insert(Which.end(), List.begin() + Start[Box], List.begin() + Start[Box + 1]); });
+			std::sort(Which.begin(), Which.end());
+			Which.erase(std::unique(Which.begin(), Which.end()), Which.end());
+			for (const uint32_t F : Which)
+			{
+				V3 C[3];
+				Three(Faces[F], C);
+				Into.insert(Into.end(), { C[0], C[1], C[2] });
+			}
+		}
+
 		/** The nearest place on her within Reach metres whose skin faces the way Facing does (any, where Facing is nothing). */
 		bool On(const V3& P, const V3& Facing, double Reach, Place& Found) const
 		{

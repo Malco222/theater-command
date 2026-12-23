@@ -135,9 +135,15 @@ describe("vehicles' ways: through the gaps in the hedges and over the bridges (G
       // (how far along a deck a place is, 0 to 1, and how far off its middle)
       const on = (d: TestDeck, x: number, y: number): [number, number] => { const dx = d.bx - d.ax, dy = d.by - d.ay, l2 = dx * dx + dy * dy; return [((x - d.ax) * dx + (y - d.ay) * dy) / l2, Math.abs((x - d.ax) * dy - (y - d.ay) * dx) / Math.sqrt(l2)]; };
       let samples = 0, wet = 0, over = 0, thrown = 0;
-      const was = new Map<InMan, [number, number]>();
+      const was = new Map<InMan, [number, number]>(), last = new Map<InMan, [number, number, number, number]>(), shook = new Map<InMan, number>();
       for (let i = 0; !L.sim.over && L.sim.t < UPTO - 1e-6; i++) {
         L.tick(0.1, 1);
+        // (a step back over the last one, each 10 cm and more: on the bank of a river no bridge led over they shook to and fro)
+        for (const [m] of vehicles(L)) {
+          const p = last.get(m), dx = p ? m.x - p[0] : 0, dy = p ? m.y - p[1] : 0;
+          if (p && Math.hypot(dx, dy) > 0.1 && Math.hypot(p[2], p[3]) > 0.1 && dx * p[2] + dy * p[3] < -0.7 * Math.hypot(dx, dy) * Math.hypot(p[2], p[3])) shook.set(m, (shook.get(m) ?? 0) + 1);
+          last.set(m, [m.x, m.y, dx, dy]);
+        }
         if (i % 2) continue;
         for (const [m] of vehicles(L)) {
           samples++;
@@ -153,6 +159,37 @@ describe("vehicles' ways: through the gaps in the hedges and over the bridges (G
       if (!blown) expect(over).toBeGreaterThan(0);
       expect(wet / samples, `seed ${seed}, half ${half}: ${wet} of ${samples}`).toBeLessThan(0.0005);
       expect(thrown).toBe(0);
+      expect(Math.max(0, ...shook.values()), `seed ${seed}, ${blown ? 'blown' : 'standing'}: steps back and forth`).toBeLessThan(60);
+    }
+  });
+
+  it('takes them round a wreck at the end of a bridge, and past one on it, never through it', () => {
+    // (the first to come that far along the way onto the bridge, or along the bridge, burns out there: at Vinnitsa those behind it
+    // drove straight through a burning tank for 40 vehicle-seconds)
+    for (const [seed, at] of [[12, 1], [13, 45]] as [number, number][]) {
+      const L = river(seed), D = L.drill as unknown as { ford: { along(k: number, dir: 1 | -1, x: number, y: number): [number, number] } };
+      expect(L.decks(decksOf(L, 4.8))).toBeGreaterThan(0);
+      let hulk: (InMan & { deck?: [number, 1 | -1, number] }) | undefined, past = 0, through = 0, samples = 0;
+      const short = new Set<InMan>();
+      while (!L.sim.over && L.sim.t < 260 - 1e-6) {
+        L.tick(0.1, 1);
+        const all = vehicles(L).map(([m]) => m) as (InMan & { deck?: [number, 1 | -1, number] })[];
+        if (!hulk) {
+          hulk = all.find((m) => m.role === 'tank' && m.deck && D.ford.along(m.deck[0], m.deck[1], m.x, m.y)[0] >= at && D.ford.along(m.deck[0], m.deck[1], m.x, m.y)[0] < at + 3);
+          if (hulk) { hulk.fell = L.sim.t; hulk.pose = 'wreck'; }
+          continue;
+        }
+        for (const m of all) {
+          if (!m.deck) continue;
+          const [k, dir] = m.deck, s = D.ford.along(k, dir, m.x, m.y)[0], w = D.ford.along(k, dir, hulk.x, hulk.y)[0];
+          samples++;
+          if (Math.hypot(m.x - hulk.x, m.y - hulk.y) < 2) through++;
+          if (s < w - 4) short.add(m);
+          else if (s > w + 4 && short.delete(m)) past++;
+        }
+      }
+      expect(past, `seed ${seed}: past the wreck`).toBeGreaterThan(4);
+      expect(through, `seed ${seed}: through the wreck, of ${samples}`).toBe(0);
     }
   });
 
