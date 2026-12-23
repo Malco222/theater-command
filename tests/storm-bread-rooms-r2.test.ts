@@ -6,7 +6,8 @@ import { whyNotFeedLand } from '../src/campaign/bread';
 import { hostileUnits } from '../src/campaign/game';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { stores, storesOf } from '../src/campaign/resources';
-import { monthsHid, waitsOf } from '../src/campaign/stormwait';
+import { STORM as STORM_RULE, monthsHid, waitsOf } from '../src/campaign/stormwait';
+import { attackOutlook, outlookUnderStorm } from '../src/campaign/turn';
 import type { Game } from '../src/campaign/types';
 import { skyAt } from '../src/campaign/weather';
 // @ts-ignore node's own module: the tree's type check loads three's types only
@@ -98,6 +99,26 @@ describe('UNDER THE STORM', () => {
     expect(waitsOf(now(), 'FRA')).toHaveLength(0);
     expect(section(TC.page('weather'), STORM)).toBeUndefined();
   });
+  it('says so where the storm would cost him more than it gives, and where the attack needs none', () => {
+    TC.start({ human: 'GER', view: 'grand', world: true, from: 1 });
+    TC.r2Ship(RULES);
+    sky(now().regions.find((r) => r.name === 'Warsaw')!.id, 'clear');
+    const g = now(), said = { sure: 0, worse: 0 };
+    for (const r of g.regions) for (const j of r.nb) {
+      const t = g.regions[j], army = r.units.filter((c) => c.nat === 'GER' && c.kind !== 'fort' && !c.town);
+      if (r.ctrl !== 'GER' || t.ctrl !== 'POL' || !army.length || !hostileUnits(g, t, 'GER').length) continue;
+      const wait = TC.previewAttack(army.map((c) => c.id), j, true)?.wait;
+      if (!wait?.ok || !/Under it nothing flies/.test(wait.text)) continue;
+      const today = attackOutlook(g, army, t)!.guess, best = outlookUnderStorm(g, army, t, STORM_RULE.ready.length - 1)!.guess;
+      const want = today >= 0.95 ? 'sure' : best <= today ? 'worse' : 'better';
+      const got = / This attack needs no storm\.$/.test(wait.text) ? 'sure' : / Here the storm costs you more than it gives: it grounds your own planes too\.$/.test(wait.text) ? 'worse' : 'better';
+      expect([r.name, t.name, got]).toEqual([r.name, t.name, want]);
+      if (got !== 'better') said[got]++;
+    }
+    // (Germany rules the sky over Poland in the autumn of 1939.)
+    expect(said.sure).toBeGreaterThan(0);
+    expect(said.worse).toBeGreaterThan(0);
+  });
   it('says so where even the storm would not carry the attack, or where it is there already', () => {
     const { to, ids } = front(1);
     sky(to, 'clear');
@@ -143,6 +164,9 @@ describe('BREAD TRAINS', () => {
     const page = TC.page('bread'), hungry = section(page, /HUNGRY NEUTRALS/), row = hungry.rows.find((r: any) => r.buttons[0].label === 'SEND BREAD' && r.buttons[0].ok);
     expect(row.lines[0]).toMatch(/^Without the food it buys abroad it goes \d+% short\. Its people lean to /);
     expect(row.lines[1]).toMatch(/^Bread costs [\d.]+ suppl(y|ies) a month, by (sea|rail), and wins its people over by about [\d.]+ points a month\./);
+    // (Those that can be fed stand before those that can't.)
+    const can = hungry.rows.map((x: any) => x.buttons[0].ok);
+    expect(can).toEqual([...can].sort((a, b) => Number(b) - Number(a)));
     const r = TC.act(row.buttons[0].act);
     expect(r).toMatchObject({ ok: true, note: expect.stringMatching(/^Bread trains go to .* every month, for .*\. The first arrives as this month ends\.$/) });
     const fed = section(TC.page('bread'), /HUNGRY NEUTRALS/).rows.find((x: any) => x.title === row.title);

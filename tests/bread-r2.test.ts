@@ -170,6 +170,17 @@ describe('a hungry neutral', () => {
     breadMonth(g);
     expect(g.bread).toBeUndefined();
   });
+  it('is never dropped without a word to a player who feeds it', () => {
+    const said = (change: (g: Game) => void): string => {
+      const g = alps(); g.human = 'GER';
+      feedFolk(g, 'GER', 'SUI'); change(g); breadMonth(g);
+      expect(folkRun(g, 'GER', 'SUI')).toBeUndefined();
+      return g.headlines.map((h) => h.text).join(' ');
+    };
+    expect(said((g) => { g.nations.SUI.align = 'axis'; })).toMatch(/Switzerland stands on your side now, and your bread helped\. The trains there stop\./);
+    expect(said((g) => { g.nations.SUI.alive = false; })).toMatch(/Switzerland has fallen\. Your bread trains there stop\./);
+    expect(said((g) => { g.nations.SUI.atWar = ['SOV']; g.nations.SOV.atWar.push('SUI'); })).toMatch(/Switzerland is at war now\. Your bread trains there stop\./);
+  });
 });
 
 describe('the giver', () => {

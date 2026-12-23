@@ -312,7 +312,10 @@ export function breadMonth(g: Game): void {
     }
     const T = g.nations[run.nat!], b = sideOf(g, run.by);
     if (!T || !b || !courtable(T) || ownPath(g, T.id)) {
-      if (T?.alive && allied(g, T.id, run.by)) tell(run.by, `${T.name} stands on your side now, and your bread helped. The trains there stop.`, T.capital);
+      if (T) {
+        tell(run.by, T.alive && allied(g, T.id, run.by) ? `${T.name} stands on your side now, and your bread helped. The trains there stop.`
+          : `${!T.alive ? `${T.name} has fallen.` : T.atWar.length ? `${T.name} is at war now.` : `${T.name} is no longer open to being won over.`} Your bread trains there stop.`, T.capital);
+      }
       end(g, run);
       continue;
     }
