@@ -1180,7 +1180,7 @@ describe('the moments that concern the player, on the month\'s card', () => {
     expect(fra.headlines.length).toBe(n + 1);
     expect(last(fra).head).toBeUndefined();
     // The title is display only: it is saved with the line and changes nothing else of the war.
-    const back = loadGame(saveGame(fra));
+    const back = loadGame(saveGame(fra))!;
     expect(back.headlines.filter((h) => h.head).map((h) => h.head)).toEqual(fra.headlines.filter((h) => h.head).map((h) => h.head));
   });
 });
