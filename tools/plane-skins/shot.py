@@ -1,13 +1,13 @@
 """Test pictures of any aircraft: as she flies today, and painted (skin.py's pack), from the same place in the same light.
 
-    python shot.py KIND today|0|1|2 VIEW OUT.png [--game unreal/TheaterCommand] [--hull FOLDER] [--dirt N] [--w 1600] [--h 900] [--spp 48] [--no-marks] [--quick]
+    python shot.py KIND today|0|1|2 VIEW OUT.png [--game unreal/TheaterCommand] [--hull FOLDER] [--dirt N] [--w 1600] [--h 900] [--spp 48] [--no-marks] [--quick] [--open]
 
 `today` is the near shape of Content/Models/<Kind>.json with painted glass, in its paints; a number is that level of
 <hull>/<Kind>.hull with its sheets. VIEW is one of V below. --dirt N wears her as the Nth of a squadron's dozen
 (Battle/AirHullOwn.h, DirtOf), as the game does; the middle one unless told. Her country's marks are laid from the file's own `marks`, and
 her airscrew's disc from its near shape: in the game both come from the game's code, not from the pack.
 Needs the bpy module (Blender) beside what tools/b17-next/flight.py needs. --quick leaves
-the sky behind her plain grey. A test picture: never the game's own.
+the sky behind her plain grey; --open leaves today's painted glass out, to see her men. A test picture: never the game's own.
 """
 import sys, os, json, math
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -25,6 +25,8 @@ V = {"hero": ((0.95, -1.05, 0.38), (0.02, -0.05, 0.02), 50, -30.0),
 # the cockpit's own views, from her first man's head, in metres
 CLOSE = {"cockpit": ((2.2, -3.6, 0.9), (-0.1, -0.1, -0.25), 50, -30.0),
      "flank": ((0.1, -4.7, 0.75), (-1.05, 0.0, -0.38), 50, -30.0),
+     "face": ((0.75, -1.25, 0.12), (0.03, 0.0, -0.04), 70, -30.0),
+     "goggles": ((0.42, -0.60, 0.10), (0.06, 0.0, 0.0), 85, -30.0),
      "elbow": ((1.0, -2.6, 0.30), (0.05, 0.0, -0.32), 50, -30.0),
      "elbow-low": ((0.4, -2.6, -0.35), (0.05, 0.0, -0.30), 50, 0.0)}
 SQUADRON = 11                                          # (the middle one of AirHullOwn::DirtOf's dozen)
@@ -118,7 +120,8 @@ def main():
         C = np.where((pa == names.index("upper"))[:, None], c[pa] * (1 - b) + c2 * b, c[pa]); C = (C * (1 - s) + soot * s) * np.array(M["shade"])[:, None]
         m = G.pbr("paint", (1, 1, 1), max(floor, .45)); nt = m.node_tree; pb = nt.nodes["Principled BSDF"]; pb.inputs["Specular IOR Level"].default_value = spec
         a = nt.nodes.new("ShaderNodeVertexColor"); a.layer_name = "Col"; nt.links.new(decals(nt, a.outputs[0]), pb.inputs["Base Color"])
-        obj("today", P, N, T[~blur & ~blade], srgb(C), m); n = int((~blur).sum())
+        gone = blur | blade | (np.isin(named, ("glass", "glint")) if "--open" in A else False)
+        obj("today", P, N, T[~gone], srgb(C), m); n = int((~blur).sum())
     else:
         m = G.pbr("skin", (1, 1, 1), .5); nt = m.node_tree; b = nt.nodes["Principled BSDF"]; nn, L = nt.nodes.new, nt.links.new
         def im(k, data):
