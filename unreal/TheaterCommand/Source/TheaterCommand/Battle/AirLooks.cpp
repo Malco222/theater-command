@@ -241,13 +241,128 @@ namespace AirLooks
 	}
 
 	/** Whether P stands over the surface (There its nearest place on it), not out past its edge: past an edge the way to it
-	 * runs along the surface, over it the way runs out of it. */
-	static bool Stands(const Vec3& P, const Pane& There, double Units)
+	 * runs along the surface, over it the way runs out of it. Way: the way the mark faces; an edge's own thin face, looking
+	 * along it, is not the surface. */
+	static bool Stands(const Vec3& P, const Pane& There, const Vec3& Way, double Units)
 	{
-		if (!There.bOn) return false;
+		if (!There.bOn || Dot(There.Out, Way) < 0.3) return false;
 		const Vec3 Off = Sub(P, There.At);
 		const double Aside = Len(Sub(Off, Mul(There.Out, Dot(Off, There.Out))));
 		return Aside <= 0.004 * Units || Aside <= 0.5 * There.Away;
+	}
+
+	namespace
+	{
+		/** How far along the way To (a unit vector) from From the triangle A B C is crossed, or a negative number. */
+		double CrossedAt(const Vec3& From, const Vec3& To, const Vec3& A, const Vec3& B, const Vec3& C)
+		{
+			const Vec3 Ab = Sub(B, A), Ac = Sub(C, A), H = Cross(To, Ac);
+			const double Det = Dot(Ab, H);
+			if (std::fabs(Det) < 1e-12) return -1.0;
+			const Vec3 S = Sub(From, A);
+			const double U = Dot(S, H) / Det;
+			if (U < -1e-6 || U > 1.0 + 1e-6) return -1.0;
+			const Vec3 Q = Cross(S, Ab);
+			const double V = Dot(To, Q) / Det;
+			if (V < -1e-6 || U + V > 1.0 + 1e-6) return -1.0;
+			return Dot(Ac, Q) / Det;
+		}
+
+		/** The first of the faces crossed on the way To from From, between Least and Far, or (bLast) the last; -1: none. */
+		double Crossed(const Vec3& From, const Vec3& To, double Least, double Far, bool bLast, const std::vector<Vec3>& Faces, size_t* Which = nullptr)
+		{
+			double Found = -1.0;
+			for (size_t T = 0; T + 2 < Faces.size(); T += 3)
+			{
+				const double At = CrossedAt(From, To, Faces[T], Faces[T + 1], Faces[T + 2]);
+				if (At < Least || At > Far || (Found >= 0.0 && (bLast ? At <= Found : At >= Found))) continue;
+				Found = At;
+				if (Which) *Which = T;
+			}
+			return Found;
+		}
+	}
+
+	Brought BringOut(const Vec3& Laid, const Vec3& Out, const Vec3& Toward, double Reach, double Units, const std::vector<Vec3>& Panes, const std::vector<Vec3>& Skin)
+	{
+		Brought Found;
+		const Vec3 Up = Unit(Out, Vec3{ 0.0, 0.0, 1.0 }), Way = Unit(Toward, Up);
+		const double Far = InsideFar * Units, Least = 0.002 * Units;
+		if (Panes.size() < 3) return Found;
+		// (nothing in the way of its own face: outside, as nearly every strike is; else eight ways more about it, two of which
+		// may find a gap in the file between a pane and its frame)
+		const Vec3 From = Add(Laid, Mul(Up, 0.01 * Units));
+		const Vec3 Side = Unit(Cross(Up, std::fabs(Up.Z) < 0.9 ? Vec3{ 0.0, 0.0, 1.0 } : Vec3{ 1.0, 0.0, 0.0 }), Vec3{ 1.0, 0.0, 0.0 }), Ahead = Cross(Up, Side);
+		bool bPane = false;
+		int Open = 0;
+		for (int K = -1; K < 8; ++K)
+		{
+			const double A = TwoPi * K / 8.0;
+			const Vec3 To = K < 0 ? Up : Unit(Add(Up, Add(Mul(Side, std::cos(A)), Mul(Ahead, std::sin(A)))), Up);
+			const double Glass = Crossed(From, To, Least, Far, false, Panes);
+			const double Wall = Crossed(From, To, Least, Far, false, Skin);
+			if (Glass < 0.0 && Wall < 0.0 && (K < 0 || ++Open > 2)) return Found;
+			bPane = bPane || Glass >= 0.0;
+		}
+		if (!bPane) return Found;
+		size_t Face = 0;
+		const double Glass = Crossed(Laid, Way, Least, Far, true, Panes);
+		const double Wall = Crossed(Laid, Way, Least, Far, true, Skin, &Face);
+		if (Glass < 0.0 && Wall < 0.0) return Found;
+		Found.bInside = true;
+		const Pane On = NearestPane(Add(Laid, Mul(Way, std::max(Glass, Wall))), Way, Panes);
+		if (Glass >= Wall || On.Away < Reach)
+		{
+			Found.On = On;
+			return Found;
+		}
+		Found.Which = Face;
+		Found.Outside = NearestPane(Add(Laid, Mul(Way, Wall)), Way, { Skin[Face], Skin[Face + 1], Skin[Face + 2] });
+		return Found;
+	}
+
+	Pane SeatOn(const Vec3& At, const Vec3& Out, const Vec3& Struck, double Ring, double Units, const std::vector<Vec3>& Skin)
+	{
+		const Vec3 Way = Unit(Out, Vec3{ 0.0, 0.0, 1.0 });
+		const Pane Here = NearestPane(At, Way, Skin);
+		if (!Here.bOn) return Here;
+		// (how many of twelve places round the ring stand over her skin)
+		auto Whole = [&](const Pane& On) {
+			const Vec3 Side = Unit(Cross(On.Out, std::fabs(On.Out.Z) < 0.9 ? Vec3{ 0.0, 0.0, 1.0 } : Vec3{ 1.0, 0.0, 0.0 }), Vec3{ 1.0, 0.0, 0.0 }), Ahead = Cross(On.Out, Side);
+			int Count = 0;
+			for (int K = 0; K < 12; ++K)
+			{
+				const double A = TwoPi * K / 12.0;
+				const Vec3 P = Add(On.At, Mul(Add(Mul(Side, std::cos(A)), Mul(Ahead, std::sin(A))), Ring));
+				Count += Stands(P, NearestPane(P, On.Out, Skin), On.Out, Units) ? 1 : 0;
+			}
+			return Count;
+		};
+		Pane Best = Here;
+		int Most = Whole(Here);
+		double Off = 0.0;
+		for (int K = 0; K < 12 && Most < 12; ++K)
+		{
+			// (a ring's width off, then two: ahead and behind, to either side, above and below)
+			const double Step = (K < 6 ? 1.1 : 2.2) * Ring * (K % 2 == 0 ? 1.0 : -1.0);
+			const int Axis = K % 6 / 2;
+			// (from the side it was struck on: of a wing's two skins by its edge, the one the round came at)
+			Vec3 From = Sub(Struck, Here.At);
+			From = Mul(From, std::min(1.0, Ring / std::max(1e-9, Len(From))));
+			(Axis == 0 ? From.X : Axis == 1 ? From.Y : From.Z) = Step;
+			const Pane There = NearestPane(Add(Here.At, From), Vec3(), Skin); // (its face's own way out)
+			const int Count = Whole(There);
+			const double Away = Len(Sub(There.At, Here.At));
+			if (Count > Most || (Count == Most && Off > 0.0 && Away < Off))
+			{
+				Best = There;
+				Most = Count;
+				Off = Away;
+			}
+		}
+		if (Off <= 0.0) return Pane{ true, 0.0, At, Way };
+		Best.At = Add(Best.At, Mul(Best.Out, Here.Away));
+		return Best;
 	}
 
 	int LayStrike(const Strike& S, double Units, Coloured& Out, const std::vector<Vec3>* Skin)
@@ -267,7 +382,7 @@ namespace AirLooks
 			const unsigned H = static_cast<unsigned>(S.Turn * 7919 + K * 104729 + S.Kind * 1299709);
 			return static_cast<double>((H ^ (H >> 7) ^ (H >> 13)) % 1000u) / 1000.0;
 		};
-		const bool bBent = Skin && Skin->size() >= 3 && Stands(At, NearestPane(At, Way, *Skin), Units);
+		const bool bBent = Skin && Skin->size() >= 3;
 		// (bent along her skin: Rings rings of points, each brought down onto it, and none past its edge)
 		auto Bent = [&](int Sides, int Rings, double Lift, const unsigned char Rgb[3], auto&& Reach) {
 			// (as high over her skin as its place was given: the new B-17's stand clear of the markings laid on hers)
@@ -285,14 +400,14 @@ namespace AirLooks
 				const double A = TwoPi * K / Sides;
 				const Vec3 To = Add(Mul(Aft, std::cos(A + Turn)), Mul(Across, std::sin(A + Turn)));
 				double Far = Reach(K, A);
-				if (const Vec3 P = Add(At, Mul(To, Far)); !Stands(P, NearestPane(P, Way, *Skin), Units))
+				if (const Vec3 P = Add(At, Mul(To, Far)); !Stands(P, NearestPane(P, Way, *Skin), Way, Units))
 				{
 					double Low = 0.0, High = Far;
 					for (int Step = 0; Step < 6; ++Step)
 					{
 						const double Half2 = 0.5 * (Low + High);
 						const Vec3 Q = Add(At, Mul(To, Half2));
-						(Stands(Q, NearestPane(Q, Way, *Skin), Units) ? Low : High) = Half2;
+						(Stands(Q, NearestPane(Q, Way, *Skin), Way, Units) ? Low : High) = Half2;
 					}
 					Far = Low;
 				}
@@ -443,7 +558,7 @@ namespace AirLooks
 				// (down onto the pane there; past its edge the crack ends at the edge)
 				const Pane On = NearestPane(To, Way, Near);
 				if (!On.bOn) break;
-				const bool bEdge = !Stands(To, On, Units);
+				const bool bEdge = !Stands(To, On, Way, Units);
 				const Step Now{ On.At, On.Out, J == Steps || bEdge ? 0.0 : Was.Half * 0.62 };
 				Ribbon(Was, Now);
 				if (J == 1) Firsts.push_back(bEdge ? Step() : Now);

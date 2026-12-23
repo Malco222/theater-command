@@ -116,6 +116,31 @@ namespace AirLooks
 	/** How far a strike's soot, ring and hole reach round it, as a share of its half width (behind it farther, by the air). */
 	constexpr double StrikeReach = 1.3;
 	/**
+	 * A strike laid on what is inside her cockpit or a turret (her pilot, his sight, the far wall's lining), brought out to
+	 * where the round came in. The same Mustang on the day's last build: one black hole in its ring still hung before her
+	 * pilot's face, behind the windscreen's frame, for the place it struck was nearer to what is in there than to the glass.
+	 * Inside is a place whose own face has a wall or a pane before it nearly whichever way it looks (InsideFar, metres), a
+	 * pane somewhere among them; from there the way out (Toward) is followed to the last pane or wall on it. Returns the pane there, or one the
+	 * mark would lie over (Reach); or, bOn false, the skin there in Outside, and in Which its triangle. bInside false: it
+	 * lay on the outside, and nothing is changed. Skin: every triangle of hers within InsideFar of the place.
+	 */
+	struct Brought
+	{
+		bool bInside = false;
+		Pane On, Outside;
+		size_t Which = 0;
+	};
+	Brought BringOut(const Vec3& Laid, const Vec3& Out, const Vec3& Toward, double Reach, double Units, const std::vector<Vec3>& Panes, const std::vector<Vec3>& Skin);
+	constexpr double InsideFar = 2.0;
+	/**
+	 * Where a strike's hole and ring (Ring across from their middle) lie whole on her skin, at or beside the place it was laid
+	 * on: as it was where they do; else, of twelve places a ring's width or two off, the nearest on which the most of them
+	 * does. The same Mustang: a small ring just off her wing's trailing edge, laid on the edge itself, a finger thick, facing aft.
+	 * Struck: where the round struck, for the side of a wing it came at. As high over the skin as the place given.
+	 * Skin: each triangle's corners in the order that its cross looks out of her.
+	 */
+	Pane SeatOn(const Vec3& At, const Vec3& Out, const Vec3& Struck, double Ring, double Units, const std::vector<Vec3>& Skin);
+	/**
 	 * Lays one strike on a pane: a small hole, the crazed white round it, and cracks out from it (seven for a round, ten and
 	 * twelve for shells) as long as its marks on the skin are wide, bent along the pane and ending at its edge. No soot, no
 	 * metal. Both faces, so it is seen from inside too. Returns the triangles laid.
