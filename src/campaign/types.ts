@@ -2209,6 +2209,15 @@ export interface PressStory {
   out?: { turn: number; so: boolean; text: string };
 }
 
+/** (Radio silence, release 2: radiosilence.ts.) An army of the player's off the air: its corps, where it stood at the order, its first month and its last. */
+export interface QuietArmy {
+  id: number;
+  reg: number;
+  corps: number[];
+  from: number;
+  until: number;
+}
+
 /** (Secret operations, release 2: dummy armies, spyops.ts.) Rubber tanks and a radio unit playing an army, on one province. */
 /**
  * (Captured orders, release 2, captured.ts.) One general's orders in an enemy's hands: whose they were, where and when
@@ -2458,6 +2467,12 @@ export interface Intel {
   wary?: Record<number, number>;
   press?: PressStory[];
   pressNext?: number;
+  /**
+   * (Radio silence, release 2; only while its switch is on; radiosilence.ts.) The player's quiet armies; rest: the month
+   * from which a corps that was quiet can go quiet again; late: the corps whose silence ended without a battle, and the
+   * month it did, in which its attack still pays for it.
+   */
+  quiet?: { armies: QuietArmy[]; next: number; rest?: Record<number, number>; late?: Record<number, number> };
 }
 
 export const MEN_PER_DIV = 15000;

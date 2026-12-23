@@ -30,6 +30,7 @@ import type { Corps, Game, Region } from './types';
 import { allied, atWar } from './game';
 import { INTEL, SIGHT, armyKnown, divisionsBand, fogOn, photographedBy, sightOf, strengthBand } from './intel';
 import { techMul } from './research';
+import { hushed, lostTrack } from './radiosilence';
 
 export type StaffCharacter = 'bold' | 'cautious' | 'opportunist';
 
@@ -110,7 +111,9 @@ const levelOf = (g: Game, seen: number | undefined): { level: 'exact' | 'report'
  */
 export function staffKnows(g: Game, nat: string, c: Corps): { level: 'exact' | 'report' | 'none'; age: number } {
   if (!underFog(g, nat) || allied(g, c.nat, nat)) return { level: 'exact', age: 0 };
-  return levelOf(g, lastKnown(booksOf(g, nat), c));
+  const k = levelOf(g, lastKnown(booksOf(g, nat), c));
+  // (Radio silence, release 2, radiosilence.ts: a report of a quiet corps is worth nothing once it has gone off the air.)
+  return k.level !== 'exact' && hushed(g, c, nat) ? { level: 'none', age: -1 } : k;
 }
 
 /** The provinces round a set of provinces that an agent's eyes or a camera cover: each one's own and those around it. */
@@ -214,8 +217,10 @@ export function reckonSeen(g: Game, eye: StaffEye, r: Region, want: (u: Corps) =
   const out: Reckoned[] = [];
   if (s === SIGHT.none) return out;
   const rest = new Map<string, Corps[]>();
+  // (Radio silence, release 2, radiosilence.ts: the quiet corps of the player's this staff has lost track of here.)
+  const lost = g.intel.quiet ? lostTrack(g, eye.nat, r.units.filter(want), (c) => levelOf(g, lastKnown(eye.books, c)).level === 'exact') : null;
   for (const u of r.units) {
-    if (u.dead || !want(u)) continue;
+    if (u.dead || !want(u) || lost?.has(u)) continue;
     if (u.kind === 'fort') { out.push({ nat: u.nat, corps: u, mul: 1, divs: u.divs * u.str, how: 'exact', n: 1 }); continue; }
     const k = levelOf(g, lastKnown(eye.books, u));
     if (k.level === 'exact') { out.push({ nat: u.nat, corps: u, mul: 1, divs: u.divs * u.str, how: 'exact', n: 1 }); continue; }

@@ -30,7 +30,8 @@ import { isCity, openSmallAir } from './arsenal';
 import { openCarriers } from './carriers';
 import { fieldCtrl, openSieges, raiseGarrisons, startGarrisons } from './siege';
 import { SIGHT, agentsOf, atWork, knowsBooks, oddsBand } from './intel';
-import { STAFF_FOG, genericDiv, reckonSeen, staffEye, underFog, unseenAt } from './staffknows';
+import { STAFF_FOG, genericDiv, reckonSeen, staffEye, staffKnows, underFog, unseenAt } from './staffknows';
+import { quietSwell } from './radiosilence';
 import { OPENINGS, OPENING_OP, atOnce, isOpeningOp, keepReadings, openingBoost, openingEffort, openingFor, openingOps, openingTold, pounceRead, pounceTold, staffsOwn, type Opening } from './opening';
 import { interceptEffort } from './intercepts';
 import { foreseenStaging } from './foreseen';
@@ -1614,6 +1615,8 @@ const busyElsewhere = (g: Game, e: string, nat: string): boolean => Object.keys(
  */
 export function oddsAs(g: Game, nat: string, odds: number, target: Region): number {
   if (!(odds > 0) || !Number.isFinite(odds) || !underFog(g, nat)) return odds;
+  // (Radio silence, release 2, radiosilence.ts: it takes the outposts of a quiet army for all there is.)
+  if (g.intel.quiet) odds *= quietSwell(g, nat, hostileUnits(g, target, nat), (c) => staffKnows(g, nat, c).level === 'exact');
   const b = oddsBand(g, hostileUnits(g, target, nat), odds, target.id, nat);
   if (b.exact) return odds;
   const strong = odds / b.lo, weak = odds / b.hi;
