@@ -55,15 +55,18 @@ import {
 } from './game';
 import { roomAt } from './islands';
 import { blunted } from './wornout';
+import { waitsForStorm } from './stormwait';
 
 const PLAN = plan as unknown as Record<string, PlanPhase[] | string>;
 
 /** A computer staff's march: by the book none goes into ground the record's line shuts to it this month (line.ts). */
-const moveCorps = (g: Game, c: Corps, to: Region): boolean => !lineShut(g, c.nat, to) && !offFront(g, c, to) && !offHome(c, to) && !lastGuard(g, c) && moveTo(g, c, to);
+// (Release 2, stormwait.ts) A corps that hides and waits for a storm stays where it is, and joins no other attack: false for all with the switch off.
+const waits = (g: Game, c: Corps): boolean => g.waits !== undefined && waitsForStorm(g, c);
+const moveCorps = (g: Game, c: Corps, to: Region): boolean => !lineShut(g, c.nat, to) && !offFront(g, c, to) && !offHome(c, to) && !lastGuard(g, c) && !waits(g, c) && moveTo(g, c, to);
 // (A row on a live front of its plan goes nowhere that takes it off that front, by road or by rail: planfronts.ts,
 // rider b633 to ruling 234. No plan names fronts with the far side off.)
-const blocked = (g: Game, c: Corps, to: Region, from = c.reg): boolean => groundBars(g, c, to, from) || offFront(g, c, to) || offHome(c, to) || lastGuard(g, c);
-const railCorps = (g: Game, c: Corps, to: Region): boolean => !offFront(g, c, to) && !offHome(c, to) && !lastGuard(g, c) && railMove(g, c, to);
+const blocked = (g: Game, c: Corps, to: Region, from = c.reg): boolean => groundBars(g, c, to, from) || offFront(g, c, to) || offHome(c, to) || lastGuard(g, c) || waits(g, c);
+const railCorps = (g: Game, c: Corps, to: Region): boolean => !offFront(g, c, to) && !offHome(c, to) && !lastGuard(g, c) && !waits(g, c) && railMove(g, c, to);
 // (A held home row that answers a landing from the sea marches, rides and fights only on its own piece of home
 // ground for the month, and never sails: rider b641 (f) to ruling 234, `answering`. A held row that answers an attack
 // by land is tied the same way to its front's ground: the design director's B11 of 25 November 2026, `frontAnswering`.

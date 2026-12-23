@@ -107,6 +107,8 @@ export function saveGame(g: Game): string {
     occ: g.flags.open === 1 && g.flags.squeeze === 1 && g.occ && Object.keys(g.occ).length ? g.occ : undefined,
     // Weather stations (release 2, wxstations.ts): kept only with that switch on, so a save without it is written as it always was.
     wx: g.flags.open === 1 && g.flags.wxStations === 1 && g.wx?.length ? g.wx : undefined,
+    // Armies that wait for a storm (release 2, stormwait.ts): kept only with that switch on.
+    waits: g.flags.open === 1 && g.flags.stormwait === 1 && g.waits?.length ? g.waits : undefined,
     // A neutral's bargains (release 2): absent while the switch is off, so such a save is written as it always was.
     bargains: g.bargains,
     // The volunteer legions (release 2): absent while the switch is off, so such a save is written as it always was.
@@ -332,6 +334,7 @@ function readSave(text: string, promote: boolean): Game | null {
   if (d.columns && typeof d.columns === 'object') g.columns = d.columns;
   if (Array.isArray(d.dumps) && d.dumps.length) g.dumps = d.dumps;
   if (Array.isArray(d.wx) && d.wx.length) g.wx = d.wx;
+  if (Array.isArray(d.waits) && d.waits.length) g.waits = d.waits;
   if (d.occ && typeof d.occ === 'object' && Object.keys(d.occ).length) g.occ = d.occ;
   if (Array.isArray(d.dumpFires) && d.dumpFires.length) g.dumpFires = d.dumpFires;
   if (d.lorryFirst && typeof d.lorryFirst === 'object') g.lorryFirst = d.lorryFirst;

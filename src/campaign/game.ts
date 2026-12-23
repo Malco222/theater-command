@@ -76,6 +76,7 @@ import { TOWNS, townName, townSize, worthOf } from './towns';
 import { WEATHER, skyAt, skyBattleLine, skySupport, weatherOn, zoneOfRegion } from './weather';
 import { calmLanding, forecastOf, pickedDay } from './wxstations';
 import { betterFed, peopleHelp } from './squeeze';
+import { STORM, outOfTheStorm, waitFought } from './stormwait';
 import desertData from '../../data/campaign/desert.json';
 import farSandData from '../../data/campaign/far-sand.json';
 import theatreData from '../../data/campaign/theatres.json';
@@ -1853,6 +1854,11 @@ export interface AttackOpts {
   occupy?: number;
   /** The fight is for the town itself (the grand campaign): the defenders are its garrison and its guard, behind its walls. */
   town?: boolean;
+  /**
+   * (Release 2, stormwait.ts) A what-if for the attack card and the staffs: the attack as it would stand under a storm
+   * over this place, with nobody's aircraft up and an army this ready (0 to 1) coming out of it unseen.
+   */
+  storm?: number;
   /** The garrison of a besieged town comes out against the army round it (the grand campaign): the attackers are the corps inside. */
   sally?: boolean;
   /**
@@ -2269,7 +2275,10 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   }
   // A line that is dug in and fed (the grand campaign): the attacker's luck runs worse against it, by the share of the defence that is ready.
   // Massed guns break it up, and the first blows of a new offensive by an army trained to it catch it off balance.
-  const caught = wide && !town && surprised(g, attNat, new Set([...dN, target.ctrl])) ? DEFENCE.prepared.surprise : 0;
+  const offBalance = wide && !town && surprised(g, attNat, new Set([...dN, target.ctrl])) ? DEFENCE.prepared.surprise : 0;
+  // (Release 2, stormwait.ts) An army that hid and waited comes at it out of the storm: 0 for every other attack.
+  const unseen = wide && !town && land && !opts.sally ? opts.storm ?? outOfTheStorm(g, attackers, target) : 0;
+  const caught = Math.max(offBalance, unseen * STORM.surprise);
   // And tanks break into a line that has no armour of its own to meet them.
   const pierced = armorShock ? DEFENCE.prepared.armour * (at ? 1 - at.strength : 1) : 0;
   const prepared = wide && !town && D > 0 ? Math.min(1, readyD / D) * (1 - soften) * (1 - mortar) * (1 - caught) * (1 - pierced) : 0;
@@ -2300,7 +2309,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   if (skyWon) airEdge = Math.min(1, airEdge + S.land);
   if (skyLost) airEdge = Math.max(-1, airEdge - S.land);
   // Weather (ruling 127): a closed sky over the battle grounds both air forces, and cloud halves what they lend.
-  const wxSky = weatherOn(g) ? skyAt(g, target.id) : 'clear';
+  const wxSky = !weatherOn(g) ? 'clear' : opts.storm !== undefined ? 'closed' : skyAt(g, target.id);
   // (Release 2, wxstations.ts: under cloud an attacker with a forecast picks the day that suits his air force.)
   if (wxSky !== 'clear') airEdge *= pickedDay(g, attNat, zoneOfRegion(g, target.id), skySupport(wxSky), airEdge);
   // Close air support (Brian's ask of 2026-11-18): each side's fighter groups on ground support within reach of the
@@ -2309,7 +2318,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   let close: CloseAir | undefined;
   // (Who holds the sky is said from the air war alone: the groups on call over the battle do not change it.)
   const skyEdge = airEdge;
-  if (closeRules(g)) {
+  if (closeRules(g) && opts.storm === undefined) {
     const att = closeOf(g, aN, dN, target.id, skyLost), def = closeOf(g, dN, aN, target.id, skyWon);
     if (att.groups.length || def.groups.length) {
       const cA = closeEdge(att.W), cD = closeEdge(def.W);
@@ -2324,6 +2333,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     }
   }
   A *= 1 + S.attack * airEdge;
+  if (unseen > 0) A *= 1 + STORM.attack * unseen;
   D *= 1 - S.defence * airEdge;
   D = Math.max(D, 0.01);
   // Support teams (release 2, behind `teams`, off: teamfire.ts; the design director, 25 November 21:40Z and 21:47Z). A
@@ -2490,7 +2500,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     // (In the grand campaign the tanks break in only as far as the line's anti-tank strength lets them, and mortars work the trenches over with the guns.)
     const worked = soften && mortar ? 'the guns and mortars have' : mortar ? 'the mortars have' : 'the guns have';
     const broke = !at ? 'LINE has no armour to meet the tanks' : at.strength < 0.1 ? 'LINE has little to stop the tanks' : 'the tanks break part of the way into LINE';
-    const lost = [(soften || mortar) && prepared < 1 ? `${worked} worked LINE over` : '', caught ? 'the new offensive has caught LINE off balance' : '', pierced ? broke : ''].filter(Boolean).map((t, i) => t.replace('LINE', i ? 'it' : 'the line'));
+    const lost = [(soften || mortar) && prepared < 1 ? `${worked} worked LINE over` : '', offBalance && caught === offBalance ? 'the new offensive has caught LINE off balance' : caught ? 'the attack comes at LINE out of the storm' : '', pierced ? broke : ''].filter(Boolean).map((t, i) => t.replace('LINE', i ? 'it' : 'the line'));
     const cover = dugD > 0 ? Math.round((DUG_IN - 1) * Math.min(1, works) * 100) : 0;
     const luck = prepared > 0.005
       ? `The day runs against the attack: an even chance takes about ${evenOdds(dice).toFixed(1)} to 1, and ${sureWords(dice)}. The attackers lose ${Math.round((DEFENCE.prepared.losses.attacker - 1) * prepared * 100)}% more men and the defenders ${Math.round((1 - DEFENCE.prepared.losses.defender) * prepared * 100)}% fewer`
@@ -2538,6 +2548,10 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
       ? { label: 'Landing', value: 'From the sea, on the day war is declared', effect: 'The defenders are caught unready: the landing fights at full strength' }
       : { label: 'Landing', value: 'From the sea, against a defended shore', effect: `Attack cut to ${Math.round(opts.sea * 100)}%` });
   if (calm > 1) lines.push({ label: 'The forecast', value: 'The landing waits for the calmest days of the month', effect: `Attack up ${Math.round((calm - 1) * 100)}%` });
+  if (unseen > 0) {
+    const off = Math.round(STORM.surprise * unseen * 100);
+    lines.push({ label: 'Under the storm', value: 'The army has hidden and waited for this storm', effect: `Attack up ${Math.max(1, Math.round(STORM.attack * unseen * 100))}%${readyD > 0 && caught > offBalance ? `, and the prepared line is worth ${off}% less on the day` : ''}` });
+  }
   if (helpA > 1) lines.push({ label: 'The people', value: `Angry at what ${theName(g.nations[target.ctrl])} has taken, they guide the attackers and hinder the defence`, effect: `Attack up ${Math.round((helpA - 1) * 100)}%` });
   if (trap) lines.push({ label: 'Encirclement', value: 'The defenders have no line of retreat', effect: 'A general who knows how to close a pocket hits 15% harder' });
   // Units decide (#7 4(b)): what a beaten defence would lose to the chase, read by both sides before the battle (129(d)).
@@ -3239,6 +3253,8 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
   // (The fortress rows, 07:03Z: each fortress crew's organisation as the battle begins, which it takes back into its works.)
   const orgAt = new Map<number, number>();
   if (!town && fortRows(g)) for (const c of defenders) if (fortRow(g, c)) orgAt.set(c.id, c.org);
+  // (Release 2, stormwait.ts) Whoever waited for a storm and attacks now is done waiting, and an army attacked in hiding is found.
+  if (g.waits) waitFought(g, attackers, defenders);
   const attNat = armyOf(attackers[0]);
   const defNat = defenders[0]?.nat ?? target.ctrl;
   const AN = g.nations[attNat];
