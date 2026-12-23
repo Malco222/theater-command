@@ -298,6 +298,8 @@ struct FAirBattleState
 	// battle opens (AirRowsRead): -1 not yet read, 0 off (glass painted solid, as before) or its material not in the
 	// build, 1 on. Looks only: nothing the rules count reads it. ----
 	int GlassOn = -1;
+	// (the types whose glass stays painted for this run, beside AirGlass::StillPainted: -TheaterAirGlassNot=Betty,Nell)
+	std::string GlassNot;
 	// ---- Guns and turrets follow their fire (22 December 2026; the B-17's top turret fired aft with its barrels drawn ahead;
 	// AIR-SCENE.md item 115, Battle/AirTurret.h). The row "flyGunsTurn" read once as the battle opens (GunsTurnRead): 0 off
 	// (every gun as modelled, as before), 1 on. Looks only: nothing the rules count reads it. ----

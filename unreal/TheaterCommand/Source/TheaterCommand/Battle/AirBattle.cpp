@@ -1912,6 +1912,13 @@ bool AAirBattle::Open(const FString& Why)
 					UE_LOG(LogTheater, Warning, TEXT("Air battle: see-through glass: -TheaterAirGlassLook=%s: %s."), *PaneAsked, UTF8_TO_TCHAR(PaneWhy.c_str()));
 				}
 			}
+			// (and the types that keep their painted glass, AirGlass::StaysPainted: -TheaterAirGlassNot=Betty,Nell)
+			FString PaintedAsked;
+			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirGlassNot="), PaintedAsked, false))
+			{
+				S.GlassNot = TCHAR_TO_UTF8(*PaintedAsked);
+				UE_LOG(LogTheater, Display, TEXT("Air battle: see-through glass: painted still, for this run, on %s (-TheaterAirGlassNot)."), *PaintedAsked);
+			}
 			PaneMade->SetScalarParameterValue(TEXT("GlassVeil"), static_cast<float>(PaneLook.Veil));
 			PaneMade->SetScalarParameterValue(TEXT("GlassFace"), static_cast<float>(PaneLook.Face));
 			PaneMade->SetScalarParameterValue(TEXT("GlassRim"), static_cast<float>(PaneLook.Rim));
@@ -7489,8 +7496,9 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 	{
 		ShapeKey += TEXT("|hang");
 	}
-	// (and with "See-through glass" on, its material found, a shape of its own, its panes and its lining apart from it)
-	const bool bGlass = State && State->GlassOn == 1 && GlassInk;
+	// (and with "See-through glass" on, its material found, a shape of its own, its panes and its lining apart from it; but
+	// for a type named among those whose glass stays painted, AirGlass::StillPainted)
+	const bool bGlass = State && State->GlassOn == 1 && GlassInk && !AirGlass::StaysPainted(TCHAR_TO_UTF8(*Name), State->GlassNot);
 	if (bGlass)
 	{
 		ShapeKey += TEXT("|glass");

@@ -378,6 +378,29 @@ namespace AirGlass
 		return Found;
 	}
 
+	bool StaysPainted(const std::string& Shape, const std::string& Asked)
+	{
+		const std::string File = Shape.substr(0, Shape.find(':'));
+		if (File.empty())
+		{
+			return false;
+		}
+		for (const std::string& Names : { std::string(StillPainted), Asked })
+		{
+			for (size_t Start = 0; Start <= Names.size();)
+			{
+				const size_t Comma = std::min(Names.find(',', Start), Names.size());
+				const size_t First = Names.find_first_not_of(' ', Start);
+				if (First < Comma && Names.substr(First, Names.find_last_not_of(' ', Comma - 1) + 1 - First) == File)
+				{
+					return true;
+				}
+				Start = Comma + 1;
+			}
+		}
+		return false;
+	}
+
 	bool ParseLook(const std::string& Words, Tune& T, std::string& Why)
 	{
 		const char* Names[4] = { "veil", "face", "rim", "glint" };
