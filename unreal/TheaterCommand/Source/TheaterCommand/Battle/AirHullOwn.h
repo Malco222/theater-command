@@ -32,8 +32,8 @@ namespace AirHullOwn
 		uint8_t R = 0, G = 0, B = 0;
 	};
 	/** Paint as it is after a winter outdoors, never clean: the blue-black of a group's letter, the yellow of the numbers,
-	 * the grey of the codes; a panel in fresh olive, in primer and in bare metal gone dull. */
-	constexpr Rgb Dark{ 28, 31, 40 }, Yellow{ 158, 117, 34 }, Grey{ 142, 143, 134 }, Olive{ 42, 45, 29 }, Primer{ 80, 84, 47 }, Metal{ 78, 81, 77 };
+	 * the grey of the codes; a panel in fresh olive and in primer. */
+	constexpr Rgb Dark{ 28, 31, 40 }, Yellow{ 158, 117, 34 }, Grey{ 142, 143, 134 }, Olive{ 42, 45, 29 }, Primer{ 80, 84, 47 };
 
 	struct Wear
 	{
@@ -44,7 +44,8 @@ namespace AirHullOwn
 		std::string Squadron = "LD";
 		char Letter = 'A';
 		std::string Serial;
-		int Raids = 0;
+		/** How worn she is (DirtOf), and the raids on her tally. */
+		int Look = 0, Raids = 0;
 		uint32_t Seed = 0;
 	};
 
@@ -93,11 +94,56 @@ namespace AirHullOwn
 		return Each && Each->bTriangle;
 	}
 
+	/**
+	 * How dirty each is. Brian, 23 December 2026: "dont have all the planes the same levels of dirty. i dont want them all to
+	 * look exactly the same"; and of the first dozen, which ran from nearly new to filthy, each in a paint of its own: "the
+	 * bombers look to dirty and mismatched now". So they are one squadron: the same paint, as light as one another within a
+	 * twentieth, all of them cleaner than the sheets are painted (none spotless: "gritty and dark not pristine"), and what
+	 * differs is small and close up: a little more soot on this one's engine, a few more chips on that one's wing.
+	 * Worn is how much of the sheets' dirt, soot, chips and fading she has (M_AirHull's "HullWorn": -1 nearly none, 0 as they
+	 * are painted, over 0 more), Lean how far that sways across her, Phase where, so that no two have the same engine
+	 * sootiest; Tone keeps them as light as one another (less dirt leaves more light); Marks and Through her stars and
+	 * letters, how white they still are and how much of the dirt shows on them; Raids the fewest and the most on the tally by
+	 * her nose. In the order a group flies them: each a little cleaner or dirtier than the one before.
+	 */
+	struct Dirt
+	{
+		float Worn, Lean, Phase, Tone, Marks, Through;
+		int Raids[2];
+	};
+	/** How white her stars and letters are on one as worn as the sheets are painted (AirHull::FLook's own). */
+	inline constexpr float MarksPainted = 0.68f;
+	inline constexpr int Dirts = 12;
+	inline constexpr Dirt DirtOf[Dirts] = {
+		{ -0.56f, 0.14f, 0.10f, 0.90f, 0.76f, 0.72f, { 20, 29 } },
+		{ -0.78f, 0.10f, 0.35f, 0.85f, 0.81f, 0.62f, { 5, 14 } },
+		{ -0.34f, 0.18f, 0.60f, 0.95f, 0.71f, 0.82f, { 35, 44 } },
+		{ -0.66f, 0.16f, 0.85f, 0.90f, 0.78f, 0.68f, { 14, 23 } },
+		{ -0.52f, 0.20f, 0.25f, 0.89f, 0.75f, 0.74f, { 23, 32 } },
+		{ -0.74f, 0.10f, 0.05f, 0.88f, 0.80f, 0.64f, { 8, 17 } },
+		{ -0.44f, 0.18f, 0.50f, 0.93f, 0.73f, 0.78f, { 29, 38 } },
+		{ -0.30f, 0.16f, 0.90f, 0.93f, 0.70f, 0.84f, { 38, 47 } },
+		{ -0.70f, 0.12f, 0.70f, 0.89f, 0.79f, 0.66f, { 11, 20 } },
+		{ -0.40f, 0.20f, 0.15f, 0.94f, 0.72f, 0.80f, { 32, 41 } },
+		{ -0.62f, 0.14f, 0.40f, 0.87f, 0.77f, 0.70f, { 17, 26 } },
+		{ -0.48f, 0.18f, 0.80f, 0.90f, 0.74f, 0.76f, { 26, 35 } } };
+	/** Which of them the bomber of that key is: neighbours in a box have keys that follow one another, and never the same. */
+	inline int DirtFor(int Key)
+	{
+		const int K = std::max(0, Key);
+		return (K + K / Dirts * 5) % Dirts;
+	}
+	/** How far across her a place is, 0 her port wing's tip to 255 her starboard's, on the slant, so that her nose and her tail
+	 * are two places too (her file's metres, X ahead and Y to starboard): each point's alpha, which M_AirHull's sway reads. Half
+	 * is how far that reaches to one side: hers, or another aircraft's (AirHullKinds::HalfOf). */
+	inline uint8_t Across(double X, double Y, double Half = 24.0) { return static_cast<uint8_t>(std::lround(std::clamp((Y + 0.55 * X + Half) / (2.0 * Half), 0.0, 1.0) * 255.0)); }
+
 	/** What the Nth bomber of a group wears, counted from its first: the same for the same two. Four squadrons of six make a
 	 * group as it flew, so each 24 of a bigger one are a group of their own, with its letter on their squares; in a raid of
 	 * six groups of 72 no two are alike in their letters. One the battle names as a group of the war (Named) keeps its own
-	 * letter and squadrons however many it sends: up to 96, and no two alike. */
-	inline Wear Of(int Group, int Nth, const std::string& Name = std::string())
+	 * letter and squadrons however many it sends: up to 96, and no two alike. Key is her own in the battle, which says how
+	 * worn she is (without one, her place in the group). */
+	inline Wear Of(int Group, int Nth, const std::string& Name = std::string(), int Key = -1)
 	{
 		struct Of3
 		{
@@ -128,16 +174,12 @@ namespace AirHullOwn
 		// (the last figure of the year she was ordered, and her number: a run of blocks, never two alike in a group)
 		std::snprintf(Text, sizeof(Text), "2%05d", 29000 + (G * 131 + N * 37) % 3000 + static_cast<int>(Share(W.Seed, 1) * 3.0) * 3000);
 		W.Serial = Text;
-		// (some fresh from the depot, most a few weeks in, a few old hands)
-		const double Old = Share(W.Seed, 2);
-		W.Raids = 2 + static_cast<int>(Old * Old * 68.0);
+		// (as many raids as her paint has seen)
+		W.Look = DirtFor(Key < 0 ? N : Key);
+		const int(&Seen)[2] = DirtOf[W.Look].Raids;
+		W.Raids = Seen[0] + static_cast<int>(Share(W.Seed, 2) * (Seen[1] - Seen[0] + 1));
 		return W;
 	}
-
-	/** Her tone: how light her paint has gone, 1 as her sheets are painted: some newly painted and dark, some bleached. */
-	constexpr int Tones = 5;
-	constexpr float ToneOf[Tones] = { 1.0f, 0.80f, 1.17f, 0.90f, 1.30f };
-	inline int ToneFor(int Key) { return std::clamp(static_cast<int>(Share(static_cast<uint32_t>(Key), 5) * Tones), 0, Tones - 1); }
 
 	using Line = std::vector<std::array<double, 2>>;
 
@@ -257,8 +299,10 @@ namespace AirHullOwn
 		}
 	}
 
-	/** Where her marks are, metres in her file's frame: the squares' middles are her file's own marks (tools/b17-next/game.py). */
-	constexpr double FinX = -10.40, FinSquareZ = 3.70, WingX = 0.74, WingY = 11.60;
+	/** Where her marks are, metres in her file's frame: the squares' middles are her file's own marks (tools/b17-next/game.py).
+	 * On her fin all of a square stands on the flat between the round of its front edge and the rudder, which leaves it no
+	 * more than a hand's breadth ahead and abaft (Brian, 23 December 2026: "the D on the tail is wrapping around the tail"). */
+	constexpr double FinX = -10.63, FinSquareZ = 3.64, WingX = 0.74, WingY = 11.60;
 	/** A triangle is as wide as it was painted, 80 inches, which on her fin runs onto the rudder: half its foot and its height;
 	 * the middle of its foot on her fin and on her wing (whose apex points ahead); its letter's height and stroke, and how far
 	 * the letter's middle stands over the foot. */
@@ -283,7 +327,8 @@ namespace AirHullOwn
 			{ 0.55, 6.9, 0.4, 0, 1, 0.70, 0.62 }, { -0.55, 8.6, 0.4, 0, 1, 0.48, 0.80 }, { 0.75, -7.3, 0.4, 0, 1, 0.55, 0.90 }, { -0.35, -8.9, 0.4, 0, 1, 0.62, 0.50 }, { 0.25, 3.9, 0.3, 0, 1, 0.52, 0.66 }, { 0.30, -3.8, 0.3, 0, 1, 0.75, 0.48 },
 			{ -9.7, 3.1, 0.9, 0, 1, 0.42, 0.62 }, { -9.6, -2.6, 0.9, 0, 1, 0.50, 0.50 }, { -9.95, 0.1, 2.05, 1, 0, 0.46, 0.34 }, { -9.75, -0.1, 2.15, -1, 0, 0.38, 0.44 } };
 		constexpr uint32_t ManySpots = sizeof(Spots) / sizeof(Spots[0]);
-		const uint32_t Panels = 3 + static_cast<uint32_t>(Share(W.Seed, 3) * 4.0), First = static_cast<uint32_t>(Share(W.Seed, 4) * ManySpots);
+		// (one or two, in her own olive, seldom in primer: more of them, or bare metal, and she looks put together from others)
+		const uint32_t Panels = 1 + static_cast<uint32_t>(Share(W.Seed, 3) * 2.0), First = static_cast<uint32_t>(Share(W.Seed, 4) * ManySpots);
 		for (uint32_t K = 0; K < Panels; ++K)
 		{
 			const Spot3& Q = Spots[(First + K * 5) % ManySpots]; // (five and fourteen share no factor: no place twice)
@@ -297,13 +342,13 @@ namespace AirHullOwn
 			B.Up = Here.Out.Cross(B.Right);
 			const double Size = 0.75 + 0.5 * Share(W.Seed, 10 + K), Kind = Share(W.Seed, 30 + K);
 			const double A = 0.5 * Q.Wide * Size, H = 0.5 * Q.High * Size;
-			Fill(Brush, B, { { -A, -H }, { A, -H }, { A, H }, { -A, H } }, Kind < 0.5 ? Olive : Kind < 0.72 ? Primer : Metal, Under);
+			Fill(Brush, B, { { -A, -H }, { A, -H }, { A, H }, { -A, H } }, Kind < 0.85 ? Olive : Primer, Under);
 		}
 		for (const double Hand : { 1.0, -1.0 })
 		{
 			const double X = W.bTriangle ? TriFinX : FinX;
 			if (W.bTriangle) Write(Brush, Side(X, TriFinZ + TriRise, Hand, 0.08), Group, TriLetter, TriThick, Dark, Under + 1, 0.72);
-			else Write(Brush, Side(X, FinSquareZ, Hand, 0.08), Group, 0.78, 0.155, Dark, Under + 1, 0.72);
+			else Write(Brush, Side(X, FinSquareZ, Hand, 0.08), Group, 0.74, 0.147, Dark, Under + 1, 0.72);
 			Write(Brush, Side(X, 2.93, Hand, 0.10), W.Serial, 0.27, 0.047, Yellow, Under);
 			Write(Brush, Side(X, 2.40, Hand, 0.12), Own, 0.58, 0.10, Yellow, Under);
 			// (abaft her waist window: her squadron's two, a space, her own)

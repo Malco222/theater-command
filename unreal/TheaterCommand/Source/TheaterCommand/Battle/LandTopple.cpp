@@ -24,6 +24,11 @@ namespace LandTopple
 		constexpr double CrossLeast = 0.3;
 		/** The least rise that is torn: a tank rolls over less. */
 		constexpr double RiseLeast = 0.3;
+		/** The big trees: a man's chest, where a trunk is measured; what a vehicle pushes over (PushesOver); and how far into
+		 * a trunk too thick for her a hull has come, of its radius and at least, before it goes over all the same (the
+		 * drill's FELLS: she is let through one only where there is no way round). */
+		constexpr double Chest = 1.3, PushTracks = 0.15, PushSize = 17.0, PushLeast = 0.6, PushMost = 1.15, PushWheels = 0.05;
+		constexpr double FellsShare = 0.6, FellsLeast = 0.25;
 		/** A tree is pushed this far over by her bow before its own weight takes it (radians), and how fast its fall is
 		 * against a bare falling rod's: its leaves hold it back in the air. */
 		constexpr double Pushed = 0.27, FallShare = 0.65;
@@ -71,6 +76,36 @@ namespace LandTopple
 			const size_t At = (Out.size() - 1) * 9 / 10;
 			std::nth_element(Out.begin(), Out.begin() + static_cast<std::ptrdiff_t>(At), Out.end());
 			return std::clamp(Out[At], 0.6 * Else, 1.6 * Else);
+		}
+
+		/** A trunk's radius at a height of its mesh: half the middle of its two widths where the level cuts its solid near
+		 * mesh, boughs further out than a trunk is thick left out; 0 where nothing is cut. */
+		double WideAt(const LandField::Mesh& M, double Z, double Out)
+		{
+			double Lx = 1e9, Hx = -1e9, Ly = 1e9, Hy = -1e9;
+			for (size_t T = 0; T + 2 < M.Triangles.size(); T += 3)
+			{
+				for (size_t E = 0; E < 3; ++E)
+				{
+					const float* A = &M.Positions[3 * static_cast<size_t>(M.Triangles[T + E])];
+					const float* B = &M.Positions[3 * static_cast<size_t>(M.Triangles[T + (E + 1) % 3])];
+					const double Az = A[2], Bz = B[2];
+					if ((Az - Z) * (Bz - Z) >= 0.0)
+					{
+						continue;
+					}
+					const double F = (Z - Az) / (Bz - Az), X = A[0] + F * (B[0] - A[0]), Y = A[1] + F * (B[1] - A[1]);
+					if (X * X + Y * Y > Out * Out)
+					{
+						continue;
+					}
+					Lx = std::min(Lx, X);
+					Hx = std::max(Hx, X);
+					Ly = std::min(Ly, Y);
+					Hy = std::max(Hy, Y);
+				}
+			}
+			return Hx > Lx ? 0.25 * (Hx - Lx + Hy - Ly) : 0.0;
 		}
 
 		void Ways(const BaseMesh& M, double& Out0, double& Out1)
@@ -268,6 +303,19 @@ namespace LandTopple
 			Out.Trunk = std::clamp(TrunkOf(M.Near, Out.High, std::clamp(Trunk, 0.12, 1.3)), 0.08, 1.6);
 			Out.CrownAt = Mid * Out.High;
 			Out.CrownRound = Across * Out.Round;
+			// (never thicker than below: where the first boughs leave it a cut takes them in)
+			double Below = Out.Trunk;
+			for (size_t K = 0; K < Out.Up.size(); ++K)
+			{
+				const double Wide = WideAt(M.Near, 0.5 * static_cast<double>(K + 1), std::max(0.5, 2.0 * Out.Trunk));
+				Below = Wide > 0.0 ? std::min(Below, Wide) : Below;
+				Out.Up[K] = static_cast<float>(Below);
+			}
+			// (a clump of bamboo is many thin canes: any vehicle goes through it)
+			if (Has(M.Name, "Bamboo"))
+			{
+				Out.Up.fill(0.04f);
+			}
 		}
 		else if (Out.Goes == How::Pole)
 		{
@@ -288,6 +336,49 @@ namespace LandTopple
 			Ways(M, Out.Along0, Out.Along1);
 		}
 		return Out;
+	}
+
+	double Make::ChestOf(double Scale, double ScaleZ) const
+	{
+		if (Goes != How::Tree)
+		{
+			return Trunk * Scale;
+		}
+		const double At = std::clamp(Chest / std::max(0.05, ScaleZ) / 0.5 - 1.0, 0.0, static_cast<double>(Up.size() - 1));
+		const size_t K = std::min(static_cast<size_t>(At), Up.size() - 2);
+		const double U = At - static_cast<double>(K);
+		return Scale * (Up[K] + U * (Up[K + 1] - Up[K]));
+	}
+
+	double PushesOver(bool bTracks, double Long, double Wide)
+	{
+		return bTracks ? PushTracks * std::clamp(std::sqrt(std::max(0.0, Long * Wide) / PushSize), PushLeast, PushMost) : PushWheels;
+	}
+
+	void TrunksOf(const LandField::Ground& G, double Width, double Depth, double Beyond, std::vector<Trunk>& Out)
+	{
+		Out.clear();
+		for (int B = 0; B <= static_cast<int>(Base::Haycock); ++B)
+		{
+			const Base Kind = static_cast<Base>(B);
+			const std::vector<LandField::Placed>& Them = G.Instances(Kind);
+			if (Them.empty())
+			{
+				continue;
+			}
+			const Make M = MakeOf(Kind, G.BaseOf(Kind));
+			if (M.Goes != How::Tree)
+			{
+				continue;
+			}
+			for (const LandField::Placed& P : Them)
+			{
+				if (P.X >= -Beyond && P.Y >= -Beyond && P.X <= Width + Beyond && P.Y <= Depth + Beyond)
+				{
+					Out.push_back({ P.X, P.Y, M.Trunk * P.Scale, M.ChestOf(P.Scale, P.ScaleZ) });
+				}
+			}
+		}
 	}
 
 	Pose PoseAt(const Fall& F, double T, double Life)
@@ -626,6 +717,7 @@ namespace LandTopple
 			W.Id = H.Id;
 			W.Half = std::clamp(H.Half, 0.4, 3.0);
 			W.bLight = H.bLight;
+			W.Push = H.Push;
 			const double Took = std::max(1e-3, (T - Was.T) * LifeRate);
 			W.Pace = std::clamp(H.Speed > 0.0 ? H.Speed / LifeRate : Moved / Took, 0.7, 15.0);
 			double Turned = std::fmod(H.Heading - Was.Heading, 2.0 * Pi);
@@ -650,6 +742,16 @@ namespace LandTopple
 			}
 			Was = Now;
 		}
+	}
+
+	bool Field::Holds(const Thing& W, const Sweep& H) const
+	{
+		if (H.Push > 100.0 || MadeOf(W.Kind).Goes != How::Tree)
+		{
+			return false;
+		}
+		const LandField::Placed& P = Laid->Instances(W.Kind)[W.Index];
+		return MadeOf(W.Kind).ChestOf(P.Scale, P.ScaleZ) > H.Push;
 	}
 
 	void Field::Bank(double T, const Sweep& H, const Scene& S)
@@ -732,8 +834,9 @@ namespace LandTopple
 			{
 				return;
 			}
-			// (a tree at the gap's end keeps its footing unless the earth fell away from under it)
-			if (MadeOf(W.Kind).Goes == How::Bush || std::fabs(U) <= G.Half + W.Reach + 0.2
+			// (a tree at the gap's end keeps its footing unless the earth fell away from under it; one too thick for her stands
+			// but where its own middle is in the gap)
+			if (MadeOf(W.Kind).Goes == How::Bush || std::fabs(U) <= G.Half + (Holds(W, H) ? 0.0 : W.Reach + 0.2)
 				|| Laid->Instances(W.Kind)[W.Index].Z - S.Under(W.X, W.Y) > 0.3)
 			{
 				In.push_back(&W);
@@ -779,6 +882,13 @@ namespace LandTopple
 				const bool bInside = Ahead > -0.7 * H.Aft && Off < H.Half - 0.1;
 				if (!H.bLight && (Ahead >= 0.0 || bInside) && Off <= H.Half + W.Reach && Ahead <= H.Fore + LeadTrunk + W.Reach)
 				{
+					// (one too thick for her: only where she is well into it, bow, tail or side)
+					const double Past = std::max(Ahead - H.Fore, -Ahead - H.Aft), Beside = Off - H.Half;
+					const double In = W.Reach - (Past > 0.0 || Beside > 0.0 ? std::hypot(std::max(0.0, Past), std::max(0.0, Beside)) : std::max(Past, Beside));
+					if (In < std::max(FellsLeast, FellsShare * W.Reach) && Holds(W, H))
+					{
+						return;
+					}
 					Met.emplace_back(&W, false);
 				}
 				return;

@@ -260,6 +260,10 @@ namespace LandKit
 		 * the model's one BurntColour, as before. BurntOf reads either. */
 		std::vector<uint8_t> Burnt;
 		std::vector<uint32_t> Triangles;// three point numbers a triangle
+		/** Where each point lies on the model's own sheet (release 2, the row "armourskin"; Model::bSkin): across and down,
+		 * 0 to 1, two a point, and how sooty her exhaust has left it, 0 to 255. Empty without a sheet, and on the far mesh. */
+		std::vector<float> Spots;
+		std::vector<uint8_t> Smoke;
 		/** A track body's links (Near): the run of points of each, in the order of Model::Links(Side). */
 		std::vector<uint32_t> LinkFirst, LinkCount;
 		size_t Count() const { return Soot.size(); }
@@ -337,8 +341,12 @@ namespace LandKit
 	class Model
 	{
 	public:
-		/** Reads a battle model's text and cuts it into bodies painted for D. False (and why) on a fault. */
-		bool Load(const std::string& Text, const Dress& D, std::string& OutError);
+		/** Reads a battle model's text and cuts it into bodies painted for D. False (and why) on a fault. SkinBytes: the
+		 * bytes of her .skin file (release 2, the row "armourskin"; Tools/land_armour/unwrap.py), or none: with it her near points
+		 * know their places on her sheet (Mesh::Spots) and wear their paint clean, for the chip to dirty
+		 * (LandArmourSkin.inl), far and near: the far mesh is dirtied by whoever loads her (LandArmour::DirtFar). A file that
+		 * is not for this mesh is passed by (bSkin). */
+		bool Load(const std::string& Text, const Dress& D, std::string& OutError, const std::string* SkinBytes = nullptr);
 
 		std::string Name, Title, Kind, Nation, Coat; // Kind: tank, gun, carrier; Coat: the coat chosen ("yellow" ...)
 		double Long = 0.0, Wide = 0.0, High = 0.0;
@@ -360,6 +368,11 @@ namespace LandKit
 		/** The burnt coat (release 2, Dress::bBurntCoat) was on when she was loaded: every point of every mesh of hers
 		 * has a burnt colour of its own (Mesh::Burnt: soot, rust or ash), and BurntColour is her soot alone. */
 		bool bBurntCoat = false;
+		/** Her sheet's places were read and fit her mesh: draw her near bodies with the skin (Load's SkinBytes). */
+		bool bSkin = false;
+		/** The model file she was read from (a stand-in's own, where she is drawn by one): her sheet goes by it. Set by a
+		 * Battle; empty for a model loaded by itself. */
+		std::string File;
 
 		// The controls (controls, running): parts by number, -1 where the model has none.
 		int Turret = -1, Gun = -1, Barrel = -1, Traverse = -1, Hull = -1, Breech = -1;
@@ -856,6 +869,11 @@ namespace LandKit
 		/** The burnt coat (release 2, the trial word "burntcoat"; Dress::bBurntCoat): on, every vehicle's wreck burns to
 		 * soot, rust and ash, each point to its own. Off unless set; set before Load. */
 		bool bBurntCoat = false;
+		/** The vehicles' worn skin (release 2, the row "armourskin"): gives the bytes of a model file's .skin by its name,
+		 * and false for one drawn as before; and Skinned is called with each model that took hers, to dirty her far mesh
+		 * (LandArmour::DirtFar). Unset: every vehicle as before. Set before Load. */
+		std::function<bool(const std::string& ModelFile, std::string& OutBytes)> Skins;
+		std::function<void(Model& Look)> Skinned;
 
 	private:
 		std::vector<Vehicle> All;

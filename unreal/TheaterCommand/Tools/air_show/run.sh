@@ -738,7 +738,7 @@ for F in "$@"; do
 done
 
 # ---- Aircraft glass seen through (release 2 pass 4, 22 December 2026; Brian's Mac of 16 December: the finer B-17's nose a
-# solid blue cone with her crew modelled behind it; the Battle rules card's flyGlass, shipped off; Battle/AirGlass,
+# solid blue cone with her crew modelled behind it; the Battle rules card's flyGlass, shipped on 23 Dec; Battle/AirGlass,
 # AIR-SCENE.md item 112). air_glass_test: which triangles of every aircraft file are panes and which walls are lined, the
 # files left painted, the look's law and the game's side from its source; air_glass_material.py: M_AirGlass's own nodes
 # run on plain numbers against that law. Built and run with clang++ too where it is (the Mac's compiler, -Wshadow
@@ -767,7 +767,7 @@ done
 for C in "$CXX" clang++; do
   command -v "$C" > /dev/null 2>&1 || continue
   if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
-    "$HERE/air_hull_test.cpp" "$SRC/Battle/AirLooks.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirNoseArt.cpp" "$SRC/Battle/AirTurret.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    "$HERE/air_hull_test.cpp" "$SRC/Battle/AirLooks.cpp" "$SRC/Battle/AirGrit.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirNoseArt.cpp" "$SRC/Battle/AirTurret.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
     -o "$OUT/air_hull_test"; then echo "FAIL: air_hull_test does not build with $C"; STATUS=1; continue; fi
   if "$OUT/air_hull_test" "$ROOT/Content" "$SRC" > "$OUT/air_hull_test.txt"; then
     echo "pass: the new B-17: her skin, levels, paint, nose art and guns ($C)"
@@ -914,6 +914,25 @@ for C in "$CXX" clang++; do
   else
     echo "FAIL: aircraft that look flown ($C; $OUT/air_grit_test.txt):"
     grep "FAIL" "$OUT/air_grit_test.txt" || true
+    STATUS=1
+  fi
+done
+# ---- Painted sheets for the aircraft other than the new B-17 (AIR-SCENE.md item 125, release 2, 23 December 2026;
+# Brian: "make sure all the planes have the same level of detail and glass cockpits"). air_skins_test, over every pack
+# tools/plane-skins/skin.py has written into Content/Models/Hull (the new B-17's own is air_hull_test's): it reads whole
+# with the game's reader and was written from the aircraft file beside it; one group, "body"; three levels, each coarser,
+# each with skin and fittings; skin on the sheet and never in the corner of squares; corners wound to face out; her box
+# inside her file's and as wide; glass at every level where the file has panes and a cockpit; three sheets, square and
+# alike. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_skins_test.cpp" -o "$OUT/air_skins_test"; then echo "FAIL: air_skins_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_skins_test" "$ROOT/Content" > "$OUT/air_skins_test.txt"; then
+    echo "pass: every painted aircraft's pack reads whole and is laid as the game draws it ($C)"
+  else
+    echo "FAIL: painted aircraft packs ($C; $OUT/air_skins_test.txt):"
+    grep "FAIL" "$OUT/air_skins_test.txt" || true
     STATUS=1
   fi
 done

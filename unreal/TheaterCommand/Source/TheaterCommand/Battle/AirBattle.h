@@ -29,7 +29,8 @@ class UStaticMesh;
 class UStaticMeshComponent;
 namespace AirShow { struct Fx; struct Shape; struct Group; struct PlaneOut; struct Thing; }
 namespace AirSheen { struct Sheen; struct OwnFinish; struct FillTune; } // (Battle/AirSheen.h: the rows flyB17Sheen, flyMustangMetal, flySkyFill)
-namespace AirHull { struct FLaying; struct FSooting; } // (Battle/AirHull.h: the rows flyB17New and flyTornOff)
+namespace AirHull { struct FLaying; struct FSooting; struct FLook; struct FPack; } // (Battle/AirHull.h: the rows flyB17New and flyTornOff)
+namespace AirHullOwn { struct Dirt; } // (Battle/AirHullOwn.h: how worn one of her raid is)
 class USceneComponent;
 class USkyLightComponent;
 class USoundAttenuation;
@@ -205,6 +206,15 @@ private:
 	/** One mesh an aircraft, by the flight core's key, and the model and span it was made as. */
 	UPROPERTY()
 	TMap<int32, TObjectPtr<UProceduralMeshComponent>> Planes;
+	/** Painted sheets for any other aircraft (AirBattleSkins.inl, Battle/AirHullKinds.h; AIR-SCENE.md item 120, "Any other
+	 * aircraft"): a type of them, and one nation's aircraft of it, its four inks (HullInks' places) in its colours and the four
+	 * again for each of AirGrit's shares of the dirt. What they point to is kept by SkinKept. */
+	struct FSkinKind;
+	struct FSkinSet
+	{
+		TSharedPtr<FSkinKind> Of;
+		TArray<UMaterialInstanceDynamic*> Inks, Worn;
+	};
 	/** What each aircraft's mesh was made as; whether it has a far shape (section 0) and its near one made (section 1),
 	 * and which is shown. */
 	struct FPlaneMade
@@ -253,6 +263,9 @@ private:
 		 * sections 1 to 3 and 9 on are not made. */
 		bool bHull = false;
 		TArray<TWeakObjectPtr<UStaticMeshComponent>> HullParts;
+		/** (any other painted aircraft, AirBattleSkins.inl: HullParts and HullInk are hers too) Her type's sheets and meshes;
+		 * null for the new B-17. */
+		TSharedPtr<FSkinSet> Skin;
 		TWeakObjectPtr<UStaticMeshComponent> HullInk;
 		/** What she alone wears (Battle/AirHullOwn.h): her group's letter, her own, her number, her raids, her mended panels. */
 		TWeakObjectPtr<UStaticMeshComponent> HullOwnInk;
@@ -289,6 +302,10 @@ private:
 			TWeakObjectPtr<UDecalComponent> Decal;
 			/** (the row "flyHitSkin") her paint where it lies, taken from the skin it was laid on, for its soot */
 			FColor Skin = FColor(80, 82, 60);
+			/** Laid on a pane of hers: a star of cracks, no hole in metal and no soot (AirLooks::LayCrack). */
+			bool bPane = false;
+			/** (the row "flyHitSkin") its mark as laid where it lies, bent along her skin or her pane and ending at its edge. */
+			TSharedPtr<AirLooks::Coloured> Laid;
 		};
 		TArray<FMark> Marks;
 		/** (the row "flyHitSkin", Battle/AirLooks.h) Her strikes laid as a mesh of their own on her own ink, near shape or
@@ -392,6 +409,9 @@ private:
 	TSet<int32> MarkHeld;
 	static constexpr int32 MostMarkHeld = 16;
 	bool bStrikeSkinLogged = false;
+	/** Strikes just laid on her skin (Fresh, their places among her marks; Struck: where each struck, and the way out there):
+	 * those on her glass moved onto it, and with the row "flyHitSkin" each one's mark laid, bent along what it lies on. */
+	void LayFresh(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const TArray<int32>& Fresh, const TArray<TPair<FVector, FVector>>& Struck, bool bSkinMarks);
 	/** An aircraft's decals taken up (it has gone far, out of sight, or is made again). */
 	void LiftMarks(FPlaneMade& Made);
 	/** The aircraft flying that has been struck the most, a cannon shell's tear weighed as three rounds and a heavy
@@ -677,6 +697,8 @@ private:
 	/** The B-17's glare guard's sun, and the fill's sun (FillSun), on every M_AirPaint ink: the way to the sun as the key
 	 * light was just aimed (after HideTheTable and LayDeckShade). Nothing with all three rows off. */
 	void SheenSunSet();
+	/** The same on these inks alone. */
+	void SheenSunOn(const TArray<UMaterialInstanceDynamic*>& Inks);
 	/** The row "flySkyFill" (AIR-SCENE.md item 102): every aircraft ink on M_AirPaint with the light of the sky above and
 	 * the cloud, sea or ground below on her (AirSheen::FillOf), set by LightTheBattle as the day's light where the eye is
 	 * changes; the UnderLight is then dark (its light is in the fill). AirInks lists every M_AirPaint ink made. */
@@ -715,10 +737,10 @@ private:
 	TMap<int32, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>> HullOwns;
 	/** The frame from which the next of them may be made a mesh (0: none has been). */
 	uint64 HullOwnFrom = 0;
-	/** Her two painted sheets again, lighter and darker (AirHullOwn::ToneOf from 1 on, two a tone): each bomber's paint has
-	 * gone its own way. */
+	/** Her two painted sheets and the two under laid paint again for each of AirHullOwn::DirtOf, four a look, as HullInks has
+	 * them: no two bombers side by side are as dirty as each other. */
 	UPROPERTY()
-	TArray<TObjectPtr<UMaterialInstanceDynamic>> HullTones;
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> HullDirts;
 	/** The row "flyTornOff" (AIR-SCENE.md item 123): her body's parts as meshes of their own, and after them what each break
 	 * shows on what stays and on what goes; where the weight of any of them together is, about her file's origin; and each engine's
 	 * soot, by engine and stage, as they are asked for. Empty with the row off. */
@@ -749,6 +771,18 @@ private:
 	/** What her glass mirrors and the sun's glint in it, as last set (GlassLightSet's, on her own ink). */
 	FLinearColor HullSkyWas = FLinearColor(-1.0f, -1.0f, -1.0f), HullBelowWas = FLinearColor(-1.0f, -1.0f, -1.0f), HullSunWas = FLinearColor(0.0f, 0.0f, 0.0f, -1.0f);
 	void HullLightSet(double UnderScale);
+	/** Painted sheets for any other aircraft (FSkinKind): the battle's types by their names, and their nations' by "Kind:NATION"
+	 * as ModelFor names them (null: asked for, and not painted); the paint of each of their shapes laid on them
+	 * (AirHullKinds::LaidKey), and whose; what all of that holds; and their glass's one ink. All empty with
+	 * State->PlaneSkinsOn off. */
+	TMap<FString, TSharedPtr<FSkinKind>> SkinKinds;
+	TMap<FString, TSharedPtr<FSkinSet>> SkinSets;
+	TMap<FString, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>> SkinLayings;
+	TMap<FString, TSharedPtr<FSkinSet>> SkinLaidOn;
+	UPROPERTY()
+	TArray<TObjectPtr<UObject>> SkinKept;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SkinPane;
 	/** Whether PlaneInk and PlaneWornInk are themselves M_AirPaint's (the row flySkyFill on: every aircraft is lit
 	 * alike), not M_MapSurface's. */
 	bool bPlaneInksAir = false;
@@ -1321,6 +1355,12 @@ private:
 	 * and the strikes in Loose laid on the skin that is seen. */
 	void B17NewRead();
 	static int32 HullNearMost();
+	/** An ink on one of her materials, null where it is missing or older than this build; her glass's; an ink's finish by a look,
+	 * her skin's or what is laid over it; and that ink again as one of AirHullOwn::DirtOf wears it. */
+	UMaterialInstanceDynamic* HullInkOf(const TCHAR* Name, const TCHAR* Sentinel, float Edition);
+	UMaterialInstanceDynamic* HullPaneOf();
+	void HullFinish(UMaterialInstanceDynamic& Ink, bool bSkin, const AirHull::FLook& Look) const;
+	UMaterialInstanceDynamic* HullShade(UMaterialInstanceDynamic& Ink, bool bSkin, const AirHull::FLook& Look, const AirHullOwn::Dirt& Each);
 	bool HullReady();
 	void HullPaint(const FString& Shape);
 	/** Whether her group's letter stands on a triangle, by the group's name (AirHullOwn::OnTriangle). */
@@ -1332,7 +1372,9 @@ private:
 	void HullTurn(FPlaneMade& Made, const FString& Part, const FVector& Middle, const FVector& Pivot, const FQuat& Turn);
 	void HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P);
 	/** Paint laid and made a mesh, hung over her (null while it is not made). */
-	UStaticMeshComponent* HullOver(UStaticMesh* Laid, USceneComponent* To, const FVector& Middle);
+	UStaticMeshComponent* HullOver(UStaticMesh* Laid, USceneComponent* To, int32 Key, const FVector& Middle);
+	/** A mesh of hers in the inks of the bomber of that key: as dirty as she is. */
+	void HullDirty(UStaticMeshComponent* Part, int32 Key) const;
 	/** (the row "flyTornOff") The same paint on these of her parts alone: made the first time it is asked for, null while it
 	 * is not laid or where they wear none. */
 	UStaticMesh* HullCut(const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>& Laying, int32 Mask);
@@ -1352,6 +1394,30 @@ private:
 	void HullSort(FPlaneMade& Made, int32 Order);
 	void HullDrop(FPlaneMade& Made);
 	bool HullStrikes(FPlaneMade& Made, const TArray<int32>& Loose);
+	/** Her bay doors turned to stand as open as Bay (0 shut, 1 open); and whose pack and parts an aircraft drawn by meshes of
+	 * her own wears, the new B-17's or her type's. */
+	void HullBay(FPlaneMade& Made, double Bay);
+	TSharedPtr<const AirHull::FPack, ESPMode::ThreadSafe> HullPackOf(const FPlaneMade& Made) const;
+	const TArray<FString>& HullNamesOf(const FPlaneMade& Made) const;
+	/** Any other painted aircraft (AirBattleSkins.inl), each as the new B-17's of the same name: whether the battle has them on;
+	 * a type, and a nation's sheets of it, asked for the first time a shape of it is made (null: not painted); its meshes made,
+	 * one type's or every type's; whether a shape is a painted one's; its marks laid on its skin; those made a mesh, one a
+	 * frame; one hung on her mesh; what Draw does with her each frame she is near; and a mesh of hers as dirty as she is. */
+	void PlaneSkinsRead();
+	TSharedPtr<FSkinKind> SkinKindFor(const FString& Kind);
+	TSharedPtr<FSkinSet> SkinFor(const FString& Name);
+	bool SkinReady(FSkinKind& Of);
+	void SkinsReady();
+	bool SkinWorn(const FString& Shape) const;
+	void SkinPaint(const FString& Shape);
+	void SkinTick();
+	bool SkinHang(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade& Made);
+	void SkinFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P);
+	void SkinDirty(UStaticMeshComponent* Part, const FSkinSet& Set, int32 Key) const;
+	/** The panes she is drawn with now, clear or painted, three corners a pane in her mesh's own frame (none on a far shape). */
+	TArray<FVector> PanesOf(const FPlaneMade& Made, UProceduralMeshComponent* Mesh) const;
+	/** Her own meshes' skin (Made.bHull) within Reach metres of a place on it, three corners a triangle, in the same frame. */
+	void HullAround(const FPlaneMade& Made, const FVector& At, double Reach, TArray<FVector>& Into) const;
 	bool B17FineNearRoom(const FPlaneMade& Made);
 	/** Whether the log has said the most finer B-17 close-up shapes are made, this battle. */
 	bool bB17FineHeldSaid = false;
@@ -1401,7 +1467,7 @@ private:
 	bool bTimeEyeQuit = false;
 	/** The key of an aircraft's shape in AirParts::Shapes (its near shape, and its far one under "|far"), the shapes
 	 * made the first time they are asked for (once a run: they are kept from raid to raid). */
-	FString ShapeFor(const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle);
+	FString ShapeFor(const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle, int32 Own = 0);
 	/** Aircraft Key's mesh, made the first time; bTorpedo for one of a torpedo group (a model with both loads carries its torpedo). */
 	UProceduralMeshComponent* PlaneMesh(int32 Key, const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle);
 	/** Shows aircraft Key's near shape (made the first time) or its far one. */

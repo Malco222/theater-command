@@ -6,14 +6,18 @@
 //
 // "-TheaterLandTrial=knockdown" turns it on (the ship list's "knockdown" row); without it nothing here is filled, asked or
 // drawn. "-TheaterLandKnockDownCopies=N": how many of the field's great copies are touched in one frame (3).
+// With "bigtrees" besides (its own row), the trees too thick for a vehicle stay up, and the rules' drill is told where they
+// stand, so that it drives her round them (TrunksForTheRules).
 
 #include "Battle/LandBattle.h"
 
 #include "Battle/LandBattleState.h"
 #include "Battle/LandCarpet.h"
 #include "Campaign/TheaterSpeed.h"
+#include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Effects/BattleEffects.h"
+#include "Engine/StaticMesh.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -113,6 +117,16 @@ void ALandBattle::BeginKnockDown()
 	}
 	FelledCopies.Reset();
 	FelledBySquare.Reset();
+	for (const FShadeWiper& Old : ShadeWipers)
+	{
+		if (UBoxComponent* Box = Old.Box.Get())
+		{
+			Box->DestroyComponent();
+		}
+	}
+	ShadeWipers.Reset();
+	ShadesWiped = 0;
+	bKeepShade = TheaterSpeed::KeepShade();
 	if (RootPlates)
 	{
 		RootPlates->DestroyComponent();
@@ -147,6 +161,37 @@ void ALandBattle::BeginKnockDown()
 		static_cast<int32>(State->Topple.Things()), (FPlatformTime::Seconds() - Began) * 1000.0);
 }
 
+FString ALandBattle::TrunksForTheRules()
+{
+	if (!bBigTrees || !State.IsValid() || !State->Field)
+	{
+		return FString();
+	}
+	const double Began = FPlatformTime::Seconds();
+	std::vector<LandTopple::Trunk> All;
+	LandTopple::TrunksOf(*State->Field, State->Rec.Ground.W, State->Rec.Ground.H, 20.0, All);
+	if (All.empty())
+	{
+		return FString();
+	}
+	// (a hedged country has some forty thousand: four plain numbers each, metres from the field's corner, to the centimetre)
+	FString Out;
+	Out.Reserve(static_cast<int32>(All.size()) * 24 + 2);
+	Out.AppendChar(TEXT('['));
+	int32 Big = 0;
+	for (size_t K = 0; K < All.size(); ++K)
+	{
+		const LandTopple::Trunk& T = All[K];
+		Out += FString::Printf(TEXT("%s%.2f,%.2f,%.2f,%.3f"), K ? TEXT(",") : TEXT(""), T.X, T.Y, T.Foot, T.Chest);
+		Big += T.Chest > 0.15 ? 1 : 0;
+	}
+	Out.AppendChar(TEXT(']'));
+	bTrunksKnown = true;
+	UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d trees' trunks handed to the rules, %d of them thicker than 30 cm (%d KB, %.0f ms)"),
+		static_cast<int32>(All.size()), Big, Out.Len() / 1024, (FPlatformTime::Seconds() - Began) * 1000.0);
+	return Out;
+}
+
 void ALandBattle::NoteStanding(int32 Kind, int32 Index, UInstancedStaticMeshComponent* Copies, int32 Slot)
 {
 	if (!ToppleSlots.IsValidIndex(Kind) || !ToppleSlots[Kind].IsValidIndex(Index))
@@ -165,6 +210,64 @@ void ALandBattle::NoteStanding(int32 Kind, int32 Index, UInstancedStaticMeshComp
 	ToppleSlots[Kind][Index] = { ToppleStanding.Num() - 1, Slot };
 }
 
+// The virtual shadow map keeps the shadows of what stands still and draws again only the pages something changed in. To
+// Unreal the thousands of standing copies of a kind are one part, though: one of them changed, and the pages under every
+// one of them are drawn again, and all of them every frame until the part has been left alone for a hundred frames
+// (UpdateCachePrimitiveAsDynamic, r.Shadow.Virtual.Cache.FramesStaticThreshold), which in a fight is never. So the
+// standing copies are told to say nothing of their changes (EShadowCacheInvalidationBehavior::Static, LayThings), and the
+// one page or two under the felled one are wiped by hand: a part that comes into the field has the pages under its bounds
+// drawn again, so a box that throws a shadow and has nothing to draw is set round the place where it stood. Used again
+// elsewhere, the box leaves the field there and comes in here, and the place it left is drawn once more, which is
+// harmless. Its bounds are the thing's as it stood, and the wind's bend beside them.
+void ALandBattle::WipeShade(const UStaticMesh* Mesh, const FTransform& Stood)
+{
+	if (!Mesh)
+	{
+		return;
+	}
+	// (one left alone for some frames, so that the renderer has taken up its last coming in; else one more)
+	constexpr uint64 RestFrames = 4;
+	FShadeWiper* Free = nullptr;
+	for (FShadeWiper& W : ShadeWipers)
+	{
+		if (W.Box.IsValid() && GFrameCounter - W.Frame >= RestFrames && (!Free || W.Frame < Free->Frame))
+		{
+			Free = &W;
+		}
+	}
+	const FBox Of = Mesh->GetBoundingBox();
+	FVector Half = Of.GetExtent() * Stood.GetScale3D().GetAbs();
+	Half += FVector(0.5 * UnitsPerMetre + 0.05 * Half.Z);
+	const FTransform At(Stood.GetRotation(), Stood.TransformPosition(Of.GetCenter()), Half);
+	if (!Free)
+	{
+		UBoxComponent* Box = NewObject<UBoxComponent>(this, MakeUniqueObjectName(this, UBoxComponent::StaticClass(), TEXT("LandShadeWiper")));
+		Box->SetupAttachment(Root);
+		Box->InitBoxExtent(FVector::OneVector);
+		Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Box->SetGenerateOverlapEvents(false);
+		Box->SetCanEverAffectNavigation(false);
+		// (in the scene, with a shadow to throw, and never drawn: its lines only for one selected in the editor)
+		Box->SetHiddenInGame(false);
+		Box->bDrawOnlyIfSelected = true;
+		Box->SetCastShadow(true);
+		Box->bCastDynamicShadow = true;
+		Box->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;
+		Box->SetCullDistance(1.0f);
+		Box->SetWorldTransform(At);
+		Box->RegisterComponent();
+		Free = &ShadeWipers.AddDefaulted_GetRef();
+		Free->Box = Box;
+	}
+	else
+	{
+		Free->Box->SetWorldTransform(At);
+		Free->Box->MarkRenderStateDirty();
+	}
+	Free->Frame = GFrameCounter;
+	++ShadesWiped;
+}
+
 void ALandBattle::RaiseFelled(int32 Which)
 {
 	FLandBattleState& S = *State;
@@ -176,6 +279,10 @@ void ALandBattle::RaiseFelled(int32 Which)
 	FTransform Where;
 	if (Standing->GetInstanceTransform(Stood.Slot, Where, true))
 	{
+		if (bKeepShade && Standing->CastShadow)
+		{
+			WipeShade(Standing->GetStaticMesh(), Where);
+		}
 		Where.SetScale3D(FVector(1e-3));
 		Standing->UpdateInstanceTransform(Stood.Slot, Where, true, false, true);
 	}
@@ -280,6 +387,15 @@ void ALandBattle::KnockDown()
 		H.Aft = -Look.HullLo.X;
 		H.Half = 0.5 * (Look.HullHi.Y - Look.HullLo.Y);
 		H.bLight = Look.Kind == "gun";
+		if (bTrunksKnown)
+		{
+			bool bTracks = false;
+			for (const auto& B : Look.Bodies)
+			{
+				bTracks = bTracks || B.bTrack;
+			}
+			H.Push = LandTopple::PushesOver(bTracks, H.Fore + H.Aft, 2.0 * H.Half);
+		}
 		S.ToppleHulls.push_back(H);
 	}
 	LandTopple::Scene Scene;
@@ -404,8 +520,8 @@ void ALandBattle::KnockDown()
 		{
 			Largest = FMath::Max(Largest, Standing.IsValid() ? Standing->GetInstanceCount() : 0);
 		}
-		UE_LOG(LogTheater, Display, TEXT("Land battle: driven through so far, battle %.0f s: %d trees and poles, %d hedge shrubs and bushes, %d fences and gates down, %d banks torn; drawn by %d copies of their own (%d waiting, %d falling), the field's largest copies %d; the longest frame of it %.2f ms"),
-			S.Battle, FelledTrees, FelledBushes, FelledFences, BanksKnocked, FelledCopies.Num(), FelledWaiting.Num(), FelledMoving.Num(), Largest, FelledMsMost);
+		UE_LOG(LogTheater, Display, TEXT("Land battle: driven through so far, battle %.0f s: %d trees and poles, %d hedge shrubs and bushes, %d fences and gates down, %d banks torn; drawn by %d copies of their own (%d waiting, %d falling), the field's largest copies %d; the longest frame of it %.2f ms; %d shadows wiped by %d boxes (tc.Speed.KeepShade %d)"),
+			S.Battle, FelledTrees, FelledBushes, FelledFences, BanksKnocked, FelledCopies.Num(), FelledWaiting.Num(), FelledMoving.Num(), Largest, FelledMsMost, ShadesWiped, ShadeWipers.Num(), bKeepShade ? 1 : 0);
 		FelledTold = DownNow + BanksKnocked;
 		FelledToldAt = RealT;
 		FelledMsMost = 0.0;

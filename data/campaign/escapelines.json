@@ -1,0 +1,21 @@
+{
+  "_about": "Escape lines (release 2; pitched to Brian on 23 December 2026, his 'keep going' of 03:45Z the same day). An agent of the player's at work in occupied ground (held by a country at war with his, its people another country's: spyops.ts 'occupied') can open an escape line: people of the place hide his airmen shot down near the raid's way out and home, and pass them from house to house until they are over a border. The grand campaign only, and only ever the player's. The switch is g.flags['escape'], set by the release 2 ship list and turned off or on in Options in any month. Off, no figure here is read, no die is thrown and every war plays out as before. The rules are in src/campaign/escapelines.ts.",
+  "cost": 0.6,
+  "_cost": "Production points a month for one line (shown times the budget scale): food, false papers, guides, train tickets. A line the treasury cannot pay for closes.",
+  "take": 0.15,
+  "rank": 0.05,
+  "_take": "The chance that one bomber crew or one fighter pilot lost on a raid the line lies near is found by its people before the enemy finds them, and what each rank of the agent above the first adds. The best line counts, not all of them together. Beside real life it is generous for a whole crew and fair for the war as a whole: some thousands of Allied airmen came home from occupied western Europe by such lines.",
+  "near": 120,
+  "_near": "How many kilometres longer than the straight way from the airfield to the target the way by the line's province may be, for the raid to count as passing near it.",
+  "most": 10,
+  "_most": "The most crews and pilots one line can hide at the same time.",
+  "months": 2,
+  "_months": "Months from the raid until they are home.",
+  "risk": 0.04,
+  "each": 0.01,
+  "crowd": 6,
+  "_risk": "Added to the agent's chance of being caught each month while the line is open, and for each crew or pilot hidden, up to 'crowd' of them. A better agent takes off it what the rank takes off any risk (intel.json skill.caught). When the agent is caught, everyone the line still hides is taken prisoner.",
+  "lift": 0.02,
+  "liftMost": 0.06,
+  "_lift": "What each crew home lifts its group's readiness, and the most in a month: as a finished tour does (stories.json bombers.lift). Men who know there is a way home fly better."
+}

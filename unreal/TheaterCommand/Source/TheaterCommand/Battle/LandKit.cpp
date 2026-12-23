@@ -1097,6 +1097,8 @@ namespace LandKit
 			// (the burnt coat, release 2, Dress::bBurntCoat: what a point's bare steel is left as once she has burnt out:
 			// over 0 the pale ash of her paint lying on it, else rust. Empty with the coat off. CutAlong ends each at a line.)
 			std::vector<float> Ash;
+			// (release 2, the row "armourskin": each point's place on the model's sheet, two a point; empty without one)
+			std::vector<float> Spots;
 			std::vector<uint32_t> Triangles;
 			size_t Count() const { return Paints.size(); }
 		};
@@ -1149,6 +1151,101 @@ namespace LandKit
 					return false;
 				}
 				P = PartNumbers[static_cast<size_t>(P)];
+			}
+			return true;
+		}
+
+		/** Lays a model's near mesh on its sheet (release 2, the row "armourskin"; the file is Tools/land_armour/unwrap.py's):
+		 * every point given its place, the few points the sheet's cuts need added (each a copy of one of hers, in her own
+		 * order, so a link's points still run in the file's), and those triangles' corners moved onto them. False, and
+		 * nothing changed, where the bytes are not for this mesh. */
+		bool LaySkin(RawMesh& R, const std::string& Bytes)
+		{
+			constexpr size_t Head = 8 + 6 * 4;
+			uint32_t H[6] = {};
+			if (Bytes.size() < Head || Bytes.compare(0, 8, std::string("TCSKIN1\0", 8)) != 0)
+			{
+				return false;
+			}
+			std::memcpy(H, Bytes.data() + 8, sizeof(H));
+			const size_t N = R.Count(), Extra = H[2], Moved = H[3];
+			if (H[0] != N || H[1] * static_cast<size_t>(3) != R.Triangles.size() || Extra > N * 4 || Moved > R.Triangles.size()
+				|| Bytes.size() != Head + Extra * 4 + (N + Extra) * 4 + Moved * 8)
+			{
+				return false;
+			}
+			// (the triangles' own short check: 64 lanes side by side, folded into one)
+			constexpr uint32_t Prime = 16777619u;
+			std::array<uint32_t, 64> Lane;
+			Lane.fill(2166136261u);
+			const size_t Padded = (R.Triangles.size() + 63) / 64 * 64;
+			for (size_t I = 0; I < Padded; ++I)
+			{
+				Lane[I % 64] = (Lane[I % 64] ^ (I < R.Triangles.size() ? R.Triangles[I] : 0u)) * Prime;
+			}
+			uint32_t Check = 2166136261u;
+			for (const uint32_t L : Lane)
+			{
+				Check = (Check ^ L) * Prime;
+			}
+			if (Check != H[4])
+			{
+				return false;
+			}
+			std::vector<uint32_t> From(Extra), Corner(Moved), To(Moved);
+			std::vector<uint16_t> Spot((N + Extra) * 2);
+			const char* At = Bytes.data() + Head;
+			auto Take = [&At](void* Into, size_t Size)
+			{
+				if (Size > 0)
+				{
+					std::memcpy(Into, At, Size);
+				}
+				At += Size;
+			};
+			Take(From.data(), Extra * 4);
+			Take(Spot.data(), (N + Extra) * 4);
+			Take(Corner.data(), Moved * 4);
+			Take(To.data(), Moved * 4);
+			for (size_t I = 0; I < Extra; ++I)
+			{
+				if (From[I] >= N)
+				{
+					return false;
+				}
+			}
+			for (size_t I = 0; I < Moved; ++I)
+			{
+				if (Corner[I] >= R.Triangles.size() || To[I] >= N + Extra)
+				{
+					return false;
+				}
+			}
+			for (const uint32_t F : From)
+			{
+				for (size_t K = 0; K < 3; ++K)
+				{
+					const float P = R.Points[F * 3 + K], Way = R.Facings[F * 3 + K];
+					R.Points.push_back(P);
+					R.Facings.push_back(Way);
+				}
+				for (std::vector<int>* List : { &R.Paints, &R.Parts, &R.Blend, &R.SootIn, &R.Wear, &R.Blend2, &R.DustIn, &R.Haze })
+				{
+					const int Own = (*List)[F];
+					List->push_back(Own);
+				}
+				const float Open = R.ShadeIn[F];
+				R.ShadeIn.push_back(Open);
+			}
+			R.Spots.resize((N + Extra) * 2);
+			for (size_t I = 0; I < Spot.size(); ++I)
+			{
+				// (a point never seen has no place: the sheet's first corner, which is left plain)
+				R.Spots[I] = Spot[I] == 65535 ? 0.0f : static_cast<float>(Spot[I]) / 65534.0f;
+			}
+			for (size_t I = 0; I < Moved; ++I)
+			{
+				R.Triangles[Corner[I]] = To[I];
 			}
 			return true;
 		}
@@ -1262,6 +1359,12 @@ namespace LandKit
 						R.DustIn.push_back((R.DustIn[A] + R.DustIn[B]) / 2);
 						R.Haze.push_back((R.Haze[A] + R.Haze[B]) / 2);
 						R.ShadeIn.push_back(0.5f * (R.ShadeIn[A] + R.ShadeIn[B]));
+						if (!R.Spots.empty())
+						{
+							const float Across = 0.5f * (R.Spots[A * 2] + R.Spots[B * 2]), Down = 0.5f * (R.Spots[A * 2 + 1] + R.Spots[B * 2 + 1]);
+							R.Spots.push_back(Across);
+							R.Spots.push_back(Down);
+						}
 					}
 				}
 				if (Halves.empty())
@@ -1396,6 +1499,12 @@ namespace LandKit
 				R.DustIn.push_back(Between(R.DustIn[From], R.DustIn[To]));
 				R.Haze.push_back(Between(R.Haze[From], R.Haze[To]));
 				R.ShadeIn.push_back(static_cast<float>(Lerp(R.ShadeIn[From], R.ShadeIn[To], T)));
+				if (!R.Spots.empty())
+				{
+					const double Across = Lerp(R.Spots[From * 2], R.Spots[To * 2], T), Down = Lerp(R.Spots[From * 2 + 1], R.Spots[To * 2 + 1], T);
+					R.Spots.push_back(static_cast<float>(Across));
+					R.Spots.push_back(static_cast<float>(Down));
+				}
 				Field.push_back(Value);
 				return static_cast<uint32_t>(R.Count() - 1);
 			};
@@ -2036,6 +2145,25 @@ namespace LandKit
 					Soot = static_cast<float>(Burnt);
 				}
 				Missed.push_back(H.T ? 0 : 1);
+				if (!Out.Spots.empty())
+				{
+					// (her sheet: the mark lies where the skin under it does, so the same wear and dirt run over both)
+					double On[2] = { 0.0, 0.0 }, Smoked = 0.0;
+					if (H.T)
+					{
+						const uint32_t Ix[3] = { H.T->I0, H.T->I1, H.T->I2 };
+						const double Wt[3] = { 1.0 - H.U - H.V, H.U, H.V };
+						for (int K = 0; K < 3; ++K)
+						{
+							On[0] += Out.Spots[Ix[K] * 2] * Wt[K];
+							On[1] += Out.Spots[Ix[K] * 2 + 1] * Wt[K];
+							Smoked += Out.Smoke[Ix[K]] * Wt[K];
+						}
+					}
+					Out.Spots.push_back(static_cast<float>(On[0]));
+					Out.Spots.push_back(static_cast<float>(On[1]));
+					Out.Smoke.push_back(static_cast<uint8_t>(Clamp(Smoked, 0.0, 255.0)));
+				}
 				Out.Points.insert(Out.Points.end(), { static_cast<float>(Where.X), static_cast<float>(Where.Y), static_cast<float>(Where.Z) });
 				Out.Normals.insert(Out.Normals.end(), { static_cast<float>(Normal.X), static_cast<float>(Normal.Y), static_cast<float>(Normal.Z) });
 				Out.Colours.insert(Out.Colours.end(), { static_cast<uint8_t>(Clamp(R, 0.0, 255.0) + 0.5), static_cast<uint8_t>(Clamp(G, 0.0, 255.0) + 0.5),
@@ -2321,6 +2449,11 @@ namespace LandKit
 					std::copy_n(&Out.Normals[From * 3], 3, &Out.Normals[Next * 3]);
 					std::copy_n(&Out.Colours[From * 4], 4, &Out.Colours[Next * 4]);
 					Out.Soot[Next] = Out.Soot[From];
+					if (!Out.Spots.empty())
+					{
+						std::copy_n(&Out.Spots[From * 2], 2, &Out.Spots[static_cast<size_t>(Next) * 2]);
+						Out.Smoke[Next] = Out.Smoke[From];
+					}
 					if (!Out.Burnt.empty())
 					{
 						std::copy_n(&Out.Burnt[From * 3], 3, &Out.Burnt[static_cast<size_t>(Next) * 3]);
@@ -2332,6 +2465,11 @@ namespace LandKit
 			Out.Normals.resize(static_cast<size_t>(Next) * 3);
 			Out.Colours.resize(static_cast<size_t>(Next) * 4);
 			Out.Soot.resize(Next);
+			if (!Out.Spots.empty())
+			{
+				Out.Spots.resize(static_cast<size_t>(Next) * 2);
+				Out.Smoke.resize(Next);
+			}
 			if (!Out.Burnt.empty())
 			{
 				Out.Burnt.resize(static_cast<size_t>(Next) * 3);
@@ -2425,7 +2563,7 @@ namespace LandKit
 		}
 	}
 
-	bool Model::Load(const std::string& Text, const Dress& D, std::string& OutError)
+	bool Model::Load(const std::string& Text, const Dress& D, std::string& OutError, const std::string* SkinBytes)
 	{
 		Json Doc;
 		if (!Doc.Parse(Text, OutError))
@@ -2879,6 +3017,8 @@ namespace LandKit
 		{
 			return false;
 		}
+		// (release 2, the row "armourskin": her places on her sheet, before any cut below, which carries them on)
+		bSkin = SkinBytes && LaySkin(Near, *SkinBytes);
 		if (bCamouflage)
 		{
 			// (near only: from far off a blotch is smaller than a pixel, and the far mesh's plates blend it well enough)
@@ -3179,6 +3319,9 @@ namespace LandKit
 				};
 				// (everything done to her paint from here: worn edges, dust, soot, her creases' shade; a scale and an addition
 				// to the paint, which the national marks read to take on her own dirt, Dress::bMarks)
+				// (release 2, the row "armourskin": her wear and dirt are the chip's, laid by her sheet, so her paint is kept
+				// clean but for a captor's brush; her far mesh wears their mean, LandArmour::DirtFar)
+				const bool bClean = bSkin;
 				auto Finish = [&](Lin Cv)
 				{
 					if (bCaptured && bCoat)
@@ -3193,6 +3336,16 @@ namespace LandKit
 						const double At0 = 0.71 - 0.17 * Reach;
 						const double Streak = Noise(V3(Here.X * 0.8, Here.Y * 0.8, Here.Z * 9.0), Seed + 77);
 						Cv = Mix(Cv, Old, 0.9 * Smooth(At0, At0 + 0.025, Streak));
+					}
+					if (bClean)
+					{
+						// (far, where no sheet is read: her exhaust's soot and the shade of her creases stay in the points)
+						if (Level == 1)
+						{
+							Cv = Raw.SootIn[K] > 4 ? Mix(Cv, Paint[static_cast<size_t>(Black)], 0.72 * std::min(Raw.SootIn[K], 100) / 100.0) : Cv;
+							Cv = Cv * Clamp(static_cast<double>(Raw.ShadeIn[K]), 0.0, 1.0);
+						}
+						return Cv;
 					}
 					if (bFileDust)
 					{
@@ -3392,9 +3545,18 @@ namespace LandKit
 				Out.Soot.resize(List.size());
 				Out.Paints.resize(List.size());
 				Out.Burnt.resize(D.bBurntCoat ? List.size() * 3 : 0);
+				const bool bPlaces = bSkin && Level == 0;
+				Out.Spots.resize(bPlaces ? List.size() * 2 : 0);
+				Out.Smoke.resize(bPlaces ? List.size() : 0);
 				for (size_t J = 0; J < List.size(); ++J)
 				{
 					const size_t K = List[J];
+					if (bPlaces)
+					{
+						Out.Spots[J * 2] = Raw.Spots[K * 2];
+						Out.Spots[J * 2 + 1] = Raw.Spots[K * 2 + 1];
+						Out.Smoke[J] = static_cast<uint8_t>(std::clamp(Raw.SootIn[K], 0, 100) * 255 / 100);
+					}
 					Out.Points[J * 3] = static_cast<float>(Raw.Points[K * 3] - Bo.Pivot.X);
 					Out.Points[J * 3 + 1] = static_cast<float>(Raw.Points[K * 3 + 1] - Bo.Pivot.Y);
 					Out.Points[J * 3 + 2] = static_cast<float>(Raw.Points[K * 3 + 2] - Bo.Pivot.Z);
@@ -3464,6 +3626,12 @@ namespace LandKit
 							Out.Burnt.insert(Out.Burnt.end(), { BurntColour[0], BurntColour[1], BurntColour[2] });
 						}
 						Out.Soot.push_back(0.6f);
+						if (!Out.Spots.empty())
+						{
+							// (a captor's big mark lies over whatever is under it: the sheet's plain corner)
+							Out.Spots.insert(Out.Spots.end(), { 0.0f, 0.0f });
+							Out.Smoke.push_back(0);
+						}
 						return static_cast<uint32_t>(Out.Soot.size() - 1);
 					};
 					auto Quad = [&](double A0, double U0, double A1, double U1, double Lift, uint8_t Cr, uint8_t Cg, uint8_t Cb) {
@@ -6815,7 +6983,7 @@ namespace LandKit
 		{
 			return true;
 		}
-		std::string Text;
+		std::string Text, File = ModelName;
 		if (!Reader || !Reader(ModelName + ".json", Text))
 		{
 			// (a model not in the game yet: the nearest generic already here, by kind and nation, in her own nation's coat,
@@ -6852,6 +7020,7 @@ namespace LandKit
 				OutError = "cannot read the model " + ModelName + ".json";
 				return false;
 			}
+			File = Drawn;
 			StandInLines.push_back("the " + N + " " + ModelName + " drawn as the " + Drawn + " in her own coat (no " + ModelName + ".json in Content/Models/Battle)");
 		}
 		Dress D;
@@ -6872,12 +7041,19 @@ namespace LandKit
 			D.FieldDust[I] = FieldDust[I];
 		}
 		D.bBurntCoat = bBurntCoat;
-		std::string Why;
-		if (!Looks[OutKey].Load(Text, D, Why))
+		std::string Why, SkinBytes;
+		const bool bHasSkin = Skins && Skins(File, SkinBytes);
+		Model& Look = Looks[OutKey];
+		if (!Look.Load(Text, D, Why, bHasSkin ? &SkinBytes : nullptr))
 		{
 			Looks.erase(OutKey);
 			OutError = ModelName + ".json: " + Why;
 			return false;
+		}
+		Look.File = File;
+		if (Look.bSkin && Skinned)
+		{
+			Skinned(Look);
 		}
 		return true;
 	}

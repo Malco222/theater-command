@@ -21,6 +21,7 @@ import { governorOf, hallShare } from './buildings';
 import { BUDGET, budgeted, provinceYield, upkeep } from './economy';
 import { allied, headline, placeName, theName } from './game';
 import { RES, fieldYield, resRules, suppliesTaken } from './resources';
+import { endLandRun } from './breadstate';
 import { cutRail, onNet, railCut, wreckFactory } from './rails';
 import type { Corps, Game, OccupiedGround, Region } from './types';
 
@@ -119,6 +120,8 @@ export function squeezeLand(g: Game, nat: string, reg: number): string | null {
   const why = whyNotSqueeze(g, nat, reg);
   if (why) return why;
   const r = g.regions[reg];
+  // (Nobody squeezes and feeds the same people: its bread trains stop, bread.ts.)
+  endLandRun(g, reg);
   (g.occ ??= {})[reg] = { by: nat, since: g.turn, anger: kept(g, r)?.anger ?? 0 };
   return null;
 }

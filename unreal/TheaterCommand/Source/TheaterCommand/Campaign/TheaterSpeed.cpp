@@ -121,6 +121,21 @@ namespace
 	TAutoConsoleVariable<int32> CVarFontRoom(
 		TEXT("tc.Speed.FontRoom"), 1,
 		TEXT("1 gives Unreal eight pages for the letters it has cut, where it had one and threw every letter away when a second was wanted; 0 leaves it at one, as before. Read as the table is laid. The same letters either way."));
+	TAutoConsoleVariable<int32> CVarSkyTrim(
+		TEXT("tc.Speed.SkyTrim"), 1,
+		TEXT("1 draws a land battle's clouds only as far as their mesh holds puffs, and not at all while none can stand in the picture; 0 has the graphics chip work through the whole mesh every frame, empty places and all, as before. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarSpareLight(
+		TEXT("tc.Speed.SpareLight"), 1,
+		TEXT("1 leaves out a piece of lighting Unreal works out every frame for lit smoke and lit glass, which nothing in this game reads (r.TranslucencyLightingVolume 0); 0 has it worked out, as before. Read as the table is laid. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarKeepShade(
+		TEXT("tc.Speed.KeepShade"), 1,
+		TEXT("1 draws again only the shadow of the tree or hedge a vehicle knocked down; 0 the shadow of every tree of its kind on the field, for a hundred frames, as before. Read as a land battle opens. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarBareParts(
+		TEXT("tc.Speed.BareParts"), 1,
+		TEXT("1 has Unreal pass over the many own parts of a tank or lorry that is far off and drawn by her light copies, for they have nothing to draw; 0 has each of them looked at every frame, once for the picture and once for the shadows, as before. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarTornShade(
+		TEXT("tc.Speed.TornShade"), 1,
+		TEXT("1 has the tracks a tank presses into bare ground, two centimetres high, cast no shadow of their own (in snow, where their rims are heaped, they do), so that a new piece of track no longer has the shadows round it drawn again; 0 as before. Read as a land battle opens."));
 	TAutoConsoleVariable<int32> CVarStandOne(
 		TEXT("tc.Speed.StandOne"), 1,
 		TEXT("1 stands one ready fine sheet a frame, the next the frame after; 0 stands every ready one in the same frame, as before. The same picture either way."));
@@ -697,6 +712,26 @@ namespace TheaterSpeed
 		return FMath::Clamp(CVarShowSpread.GetValueOnGameThread(), 0, 100000000);
 	}
 
+	bool SkyTrim()
+	{
+		return CVarSkyTrim.GetValueOnGameThread() != 0;
+	}
+
+	bool BareParts()
+	{
+		return CVarBareParts.GetValueOnGameThread() != 0;
+	}
+
+	bool TornShade()
+	{
+		return CVarTornShade.GetValueOnGameThread() != 0;
+	}
+
+	bool KeepShade()
+	{
+		return CVarKeepShade.GetValueOnGameThread() != 0;
+	}
+
 	bool MonthQuick()
 	{
 		return CVarMonthQuick.GetValueOnGameThread() != 0;
@@ -1179,6 +1214,29 @@ namespace TheaterSpeed
 				else
 				{
 					UE_LOG(LogTheater, Warning, TEXT("Speed: tc.Speed.FontRoom found no console variable called %s"), PagesName);
+				}
+			}
+			// (Speed, 23 December 2026: tc.Speed.SpareLight.) Every frame Unreal lights two boxes of air round the eye, by
+			// every lamp and the sky, for whatever see-through thing in them asks how it is lit. Nothing here asks: the
+			// smoke, the clouds, the glass, the water's foam and the lines on the map are all drawn in the light painted
+			// into them (Tools/build_content.py makes every see-through material unlit). So the chip's time for it was
+			// spent for nothing, on the map and in the battles alike. A see-through material that is ever made LIT needs
+			// this put back, or it is drawn black. (Set by code, so a quality group or a launch's own word still rules
+			// where it is stronger.)
+			if (CVarSpareLight.GetValueOnGameThread() != 0)
+			{
+				static const TCHAR* const VolumeName = TEXT("r.TranslucencyLightingVolume");
+				if (IConsoleVariable* Volume = IConsoleManager::Get().FindConsoleVariable(VolumeName))
+				{
+					if (Volume->GetInt() != 0)
+					{
+						Volume->Set(0, ECVF_SetByCode);
+						UE_LOG(LogTheater, Display, TEXT("Speed: %s set to %d (tc.Speed.SpareLight)"), VolumeName, Volume->GetInt());
+					}
+				}
+				else
+				{
+					UE_LOG(LogTheater, Warning, TEXT("Speed: tc.Speed.SpareLight found no console variable called %s"), VolumeName);
 				}
 			}
 			// (Speed: tc.Speed.TidyAside, the first half.) Every 61.1 s exactly Unreal clears out what is no longer used,

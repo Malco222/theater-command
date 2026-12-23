@@ -105,6 +105,14 @@ struct FPatrolPlace
 	FString Tip;
 };
 
+/** (Release 2, radiosilence.ts 'Radio silence') An army of the player's own near the enemy's ground: the order to go off the air, or back on, in the rules' words. */
+struct FQuietPlace
+{
+	bool bCan = false;
+	bool bQuiet = false; // it, or part of it, is off the air
+	FString Label, Action, Tip;
+};
+
 struct FViewCorps
 {
 	int32 Id = INDEX_NONE;
@@ -342,6 +350,11 @@ struct FGlanceAir
 	bool bCanAdd = false; // the next level of guns is offered here
 	FString AddKey, AddSize, AddWhy; // the arsenal's key ("work:aa"), "level 2", and why it cannot be ordered now (empty when it can)
 	int32 AddCost = 0, AddMonths = 0;
+	// (City defences, the switch on) The searchlights built here: their level, and the shelf's row as the rules word
+	// it ("Searchlights level 2: every level of guns is lit by night, under a clear sky."). Level 0 and an empty
+	// line with none built, and with the switch off, when the rules send no lights at all.
+	int32 Lights = 0;
+	FString LightsLine;
 };
 
 /** (Release 2; Brian, 23 November: "what units that city can build".) One order the arsenal would raise, base, lay down or build in this very town. */
@@ -1564,6 +1577,7 @@ struct FCampaignView
 	bool bFleetWhy = false; // (release 2, fleetwhy.ts) the admirals give a reason for each fleet they order
 	bool bRearguard = false; // (release 2, rearguard.ts) a small corps can be ordered to hold as a rearguard
 	bool bSupportTeams = false; // (release 2, teams.ts) machine-gun and mortar brigades can be raised, by every power
+	bool bFromWait = false; // (release 2, arrivalwaits.ts) a dated arrival formed from corps in the field waits while they are at the front
 	bool bRearBridges = false; // (release 2, rearguard.ts) a rearguard lays charges on the bridges behind it (the switch as set)
 	bool bShadowRule = false; // (release 2, shadow.ts) a fleet of cruisers can shadow an enemy fleet and report where it goes
 	bool bVoyageLog = false; // (release 2, voyage.ts) each fleet keeps a voyage log on its page
@@ -1577,6 +1591,13 @@ struct FCampaignView
 	bool bAtomBomb = false; // (release 2, atom.ts) the atomic project: research rows, plants, a bomb carried by a raid
 	bool bCarrierStrike = false; // (release 2, harbourstrike.ts) a carrier fleet's page offers a strike on an enemy harbour (the switch as set)
 	bool bRoused = false; // (release 2, roused.ts) America's entry waits on its patience, not on a date (the switch as set)
+	bool bParley = false; // (release 2, parley.ts) a beaten enemy signs a peace for the asking (the switch as set)
+	bool bTakenHeld = false; // (release 2, takenheld.ts) taken ground nobody holds goes back to its people (the switch as set)
+	bool bShoreFree = false; // (release 2, pacific.ts) a landing in the Pacific is bound by the country's own shipping, not history's dated landing ships (the switch as set)
+	bool bBerths = false; // (release 2, berths.ts) a raid on a harbour goes for the big ships, and a computer's fleet in a tense peace spends some months at sea (the switch as set)
+	bool bWiderCall = false; // (release 2, wider.ts) the player of a smaller country may call up more of its people, at a price in income and political capital (the switch as set)
+	bool bExile = false; // (release 2, exile.ts) the player's government sails to his colonies and fights on when his home country falls (the switch as set)
+	bool bRoads = false; // (release 2, roads.ts) the computer's Japan chooses among several plans of war, the choice differing from war to war (the switch as set)
 	bool bWingByDate = false; // (release 2, carriers.ts) a navy's carrier wing changes by date (the switch as set)
 	bool bSettledTowns = false; // (release 2, buildings.ts) a conquered town held three months can put up every building
 	bool bSecondYard = false, bTownTitles = false, bBombedBuildings = false; // (release 2, buildings.ts; Brian 9 December 2026) a second builders' yard, town titles, bombed buildings
@@ -1602,6 +1623,8 @@ struct FCampaignView
 	bool bWeatherOver = false; // (release 2, weather.ts; Brian 16 November and 22 December 2026) the weather over the war
 	bool bWxStations = false; // (release 2, wxstations.ts; Brian 22 December 2026 02:54Z) weather stations
 	bool bSqueezeLand = false; // (release 2, squeeze.ts; Brian 22 December 2026 02:54Z) squeezing the occupied land
+	bool bStormWait = false; // (release 2, stormwait.ts; Brian 23 December 2026 03:45Z) an army told to wait and attack under a storm
+	bool bBreadTrains = false; // (release 2, bread.ts; Brian 23 December 2026 03:45Z) bread for an angry province or a hungry neutral
 	bool bSurplusArms = false; // (release 2, surplus.ts; Brian 8 December 2026 23:03Z) a small country can buy a great power's older fighters or tanks
 	// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z, yes to all three) Veteran cadres, rush orders, refill from the card.
 	bool bVetCadres = false;
@@ -1642,6 +1665,11 @@ struct FCampaignView
 	// neutral newspapers. Each its own switch on the options page, any month; and the enemy armies a patrol could go to.
 	bool bSpyPrisoners = false, bSpyPatrols = false, bSpyPapers = false;
 	TMap<int32, FPatrolPlace> PatrolAt;
+	// (Release 2, radiosilence.ts and escapelines.ts; Brian 23 December 2026 "keep going") An army off the air that the enemy
+	// loses track of, and airmen shot down hidden by an agent's escape line. Each its own switch on the options page, any
+	// month; and the armies of his own that could go quiet, or are.
+	bool bRadioSilence = false, bEscapeLines = false;
+	TMap<int32, FQuietPlace> QuietAt;
 	/** (Release 2, staffcards.ts) 'The enemy prepares': computer staffs use the unit cards' orders for their own countries. */
 	bool bStaffPrepares = false;
 	/** (Release 2, spystaff.ts) 'The enemy's spies serve his general': a staff's main effort gets an agent behind its sector and the watchers on it. */
@@ -1792,6 +1820,9 @@ struct FAttackPreview
 	int32 ProbeCorps = INDEX_NONE;
 	bool bBomb = false, bBombOk = false;
 	FString BombText, BombOpen;
+	// (Release 2, stormwait.ts) Wait for the month a storm grounds the enemy's aircraft: its button, what it would do, and the order it gives.
+	bool bWaitStorm = false, bWaitStormOk = false;
+	FString WaitStormLabel, WaitStormText, WaitStormAct;
 	TArray<FTicketLine> Lines;
 	TArray<FBattleUnit> Attackers;
 	TArray<FBattleUnit> Defenders;
@@ -2097,6 +2128,7 @@ struct FArsenal
 	FString Region; // the province in mind; empty for none
 	TArray<FArsenalOffer> Offers;
 	TArray<FLedgerLine> Orders; // what is already on order
+	TArray<FString> Notes; // (Release 2, China's rifles) the store's notes for the top of the card, one to a line; empty unless the nation's store binds
 	int32 Revision = 0;
 };
 

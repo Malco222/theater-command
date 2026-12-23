@@ -54,6 +54,24 @@ namespace ShipFineCore
 	 * points, a group out of its order): never a read past the end. */
 	bool Read(const uint8_t* Raw, size_t Bytes, Mesh& Out);
 
+	/**
+	 * Her triangles' corners as the engine wants them, three a triangle, into Into (as many as Index has). The files' run the
+	 * other way round (their cross points out along the facing; FMiniatureMesh::Face turns the older models' for the same
+	 * reason): drawn as they lie, each plate shows from inside alone, and what is seen of a ship is the far side's lining,
+	 * black, and the bulkheads of the place she breaks at, a box through her middle (the MacBook Air, off Samar, 23 December
+	 * 2026). Whatever hands her triangles to the engine takes them from here, never from Index: the test looks for that.
+	 */
+	template <typename TCorner>
+	void Turned(const Mesh& Of, TCorner* Into)
+	{
+		for (size_t K = 0; K + 2 < Of.Index.size(); K += 3)
+		{
+			Into[K] = static_cast<TCorner>(Of.Index[K]);
+			Into[K + 1] = static_cast<TCorner>(Of.Index[K + 2]);
+			Into[K + 2] = static_cast<TCorner>(Of.Index[K + 1]);
+		}
+	}
+
 	/** Her paints as her .json gives them, by its own paint numbers. */
 	struct Paints
 	{

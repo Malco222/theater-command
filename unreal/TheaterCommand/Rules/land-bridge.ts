@@ -43,14 +43,16 @@
 //   TC.landCanPlace(id, x, y)              -> { ok, why }: whether a block may stand there in the setup step
 //   TC.landPlace(id, x, y, face)           -> { ok, why }: places it; the next delta starts the men again (reset)
 //   TC.landBegin()                         -> { ok }: ends the setup step; the clock runs
-//   TC.landHedges(hedges, gates, solids, decks) -> { ok, hedges, gates, solids, decks }: the 3D field's hedge lines [{ kind, points: [[x, y], ...] }]
+//   TC.landHedges(hedges, gates, solids, decks, trunks?) -> { ok, hedges, gates, solids, decks, trunks? }: the 3D field's hedge lines [{ kind, points: [[x, y], ...] }]
 //                                             and gateways [{ x, y, yaw, width, kind: 'gate' }], metres from the field's
 //                                             south-west corner, before the clock runs (false after): a block on a hedge
 //                                             line hides as in woods, and the men on foot go through the gates; and its
 //                                             houses' and stone walls' boxes [{ x, y, yaw, long, deep, wall? }], for the
 //                                             drawn men only (they stand and walk clear of them; the fight never reads them);
 //                                             and its bridges' decks [{ ax, ay, bx, by, half, blown? }], for the drawn
-//                                             vehicles only (they cross the river on them and nowhere else)
+//                                             vehicles only (they cross the river on them and nowhere else);
+//                                             and its trees' trunks [x, y, foot radius, chest radius, ...], for the drawn
+//                                             vehicles only (they go round those too thick to push over)
 //   TC.landEnd()                           -> { over }: lets the battle go
 //
 // Nothing here decides anything about the fight.
@@ -192,14 +194,15 @@ function need(): LiveBattle {
     return { ok: need().begin() };
   },
 
-  landHedges(hedges: Hedge[], gates?: Gate[] | null, solids?: Solid[] | null, decks?: Deck[] | null) {
+  landHedges(hedges: Hedge[], gates?: Gate[] | null, solids?: Solid[] | null, decks?: Deck[] | null, trunks?: number[] | null) {
     const l = need();
     // (the houses and walls first: for the drawn men only, so they go in whether or not the hedges are taken)
     const boxes = Array.isArray(solids) ? l.solids(solids) : 0;
     // (and the bridges' decks, for the drawn vehicles only, before the men are looked at again)
     const over = Array.isArray(decks) ? l.decks(decks) : 0;
     const ok = Array.isArray(hedges) && l.hedges(hedges, Array.isArray(gates) ? gates : []);
-    return { ok, hedges: l.sim.hedges.length, gates: l.sim.gates.length, solids: boxes, decks: over };
+    const stems = Array.isArray(trunks) ? { trunks: l.trunks(trunks) } : null;
+    return { ok, hedges: l.sim.hedges.length, gates: l.sim.gates.length, solids: boxes, decks: over, ...stems };
   },
 
   landResult() {

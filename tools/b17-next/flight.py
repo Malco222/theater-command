@@ -18,6 +18,8 @@ V = {"hero": dict(at=(27.0, -23.0, 6.2), to=(-0.6, -3.0, 0.6), lens=43, turn=-30
      "low": dict(at=(24.0, -19.0, -2.6), to=(0.4, -3.1, 0.95), lens=39, turn=-35.0, ev=-0.15),
      "nose": dict(at=(13.4, -5.2, 1.3), to=(5.6, -0.4, .45), lens=48, turn=20.0),
      "tail": dict(at=(-22.5, -11.5, 5.4), to=(-5.0, 0.6, 1.0), lens=46, turn=62),
+     # her fin alone, to see where its marks end
+     "fin": dict(at=(-15.2, -10.4, 5.0), to=(-10.55, 0.1, 3.05), lens=70, turn=62),
      "waist": dict(at=(-3.0, -9.0, 1.7), to=(-4.6, 0, 0.25), lens=50, turn=0),
      "engine": dict(at=(10.4, -8.2, 1.7), to=(3.9, -4.3, -0.1), lens=50, turn=0),
      # five of them in a loose box, the nearest one filling the left of the picture

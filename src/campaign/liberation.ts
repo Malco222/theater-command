@@ -15,13 +15,15 @@
 import data from '../../data/campaign/liberation.json';
 import { clamp } from '../core/math';
 import { turnToDate } from '../core/ticket';
-import { roomAt } from './islands';
+import { roomLeft, roomForDivision } from './islands';
 import type { Game, Nation, Passing, Region } from './types';
 import { addCorps, allied, armySize, atWar, bloc, goHome, headline, newsWeek, setWar, theName, roomless, type Bloc } from './game';
 import { farOn } from './world';
 import { corpsName } from './economy';
 import { DIPLOMACY, homeOpinion } from './diplomacy';
 import { enrol, small } from './league';
+import { riflesFormed } from './rifles';
+import { truceBars } from './parley';
 
 export const LIB = data as unknown as {
   gap: number;
@@ -96,6 +98,8 @@ export function rejoinWars(g: Game, nat: string, by: string): string[] {
   for (const e of warsAtFall(g, nat)) {
     if (e === nat || !g.nations[e]?.alive || allied(g, nat, e) || atWar(g, nat, e)) continue;
     if (!Object.values(g.nations).some((A) => A.alive && A.id !== nat && allied(g, A.id, by) && A.atWar.includes(e))) continue;
+    // (Peace by asking, parley.ts: an old war a truce has since closed is not taken up while it lasts.)
+    if (truceBars(g, nat, e)) continue;
     setWar(g, nat, e);
     g.flags[`war:${nat}:${e}`] = g.turn;
     out.push(e);
@@ -193,7 +197,7 @@ export function handBack(g: Game, X: Nation): number {
 
 /** Where a new corps of a freed country forms up: its capital if there is room, or the nearest ground of its own. */
 function musterAt(g: Game, X: Nation): Region | null {
-  const room = (r: Region): boolean => r.units.filter((u) => u.kind !== 'eng' && allied(g, u.nat, X.id) && !roomless(g, u)).length < roomAt(g, r, X.id);
+  const room = (r: Region): boolean => roomForDivision(g, r, X.id, r.units.filter((u) => u.kind !== 'eng' && allied(g, u.nat, X.id) && !roomless(g, u)).length);
   const seen = new Uint8Array(g.regions.length);
   const q = [X.capital];
   seen[X.capital] = 1;
@@ -223,7 +227,7 @@ export function liberate(g: Game, nat: string, by: string, after?: string): bool
     X.opinion = X.home = homeOpinion(nat, X.align);
   }
   X.atWar = [];
-  for (const e of [...H.atWar]) if (e !== nat && g.nations[e]?.alive && !allied(g, nat, e)) setWar(g, nat, e);
+  for (const e of [...H.atWar]) if (e !== nat && g.nations[e]?.alive && !allied(g, nat, e) && !truceBars(g, nat, e)) setWar(g, nat, e); // (and none a truce bars: parley.ts)
   // It rejoins the war of those who freed it (ruling 115(c)). (Where the data makes that wait for their chief enemy's
   // fall, it fights its liberator's wars and no others until then, as it always did.)
   if (LIB.finish?.before || chiefFallen(g, by)) rejoinWars(g, nat, by);
@@ -240,6 +244,7 @@ export function liberate(g: Game, nat: string, by: string, after?: string): bool
     if (!at) break;
     const c = addCorps(g, nat, corpsName(nat, 'inf', X.corpsNo++), 'inf', LIB.army.divs, at.id, { xp: LIB.army.xp });
     c.str = LIB.army.str; c.org = LIB.army.org; c.ap = 0;
+    riflesFormed(g, c);
     corps++;
   }
   X.armyPeak = armySize(g, nat);

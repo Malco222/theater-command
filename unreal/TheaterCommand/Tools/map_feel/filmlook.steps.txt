@@ -1,0 +1,37 @@
+# The campaign map's dark film look (release 2, row "filmmap", tc.Map.Film; Brian, 23 December 2026: "gritty and dark",
+# "like a 3d movie production"). How to run it, what to time and what makes it stay off: NOTES-filmlook.md beside this.
+# The look is taken once a run, so the file is played twice: with the row on, and with -TheaterR2Without=filmmap (the map
+# as it was). Each step's picture is step-NNN.png. The saved war (France, June 1940) lies beside this file; it is only read.
+
+# 001: France, June 1940, as the saved war opens
+load	capitalcard-fra-jun1940.save.json
+# 002: Europe from high up: brown worn land, a cold steel sea, dark corners. Must show: France's blue, Britain's red-brown,
+# Germany and what it holds as steel grey, each told from its neighbour at a glance; the army pieces and names plain
+look-at	Bavaria far
+# 003: the Channel at the height he plays at: armies, town names, tags and badges as easy to read as in the bright run
+look-at	Kent middle
+# 004: Belgium: occupied ground is Germany's steel with thin stripes of Belgium's yellow
+look-at	Antwerp middle
+# 005: Paris close to: town, trees and army pieces dirty but not black; no piece lost in the ground
+look-at	Paris near
+# 006: the Alps close to: the snow a dirty white, dark rock, no burnt-out white
+look-at	Piedmont near
+# 007: an army in hand: its ring, and the ground it can reach, plain on the dark ground
+select-unit	9th Army
+# 008: a right-click on Aube: the arrow and the attack card
+order-province	Aube
+# 009: Esc
+close
+# 010-012: ten seconds each of moving and zooming, for the frame rate: high up, working height, close to
+pan-zoom	Bavaria far
+pan-zoom	Paris middle
+pan-zoom	Paris near
+# 013-014: Stockholm, forest under the fog of war (France cannot see Sweden), from working height and from high up. The first
+# build of 23 December was all but black here. Must show: grey forest with its trees and its hills told apart, no black sheet
+look-at	Stockholm middle
+look-at	Stockholm far
+# 015-018 (018 is the picture): the same ground seen, as Sweden itself: a dark, dead green forest, the trees told from the ground under them
+start	SWE 1939-09 seed 1
+key	space
+close
+look-at	Stockholm middle

@@ -18,11 +18,14 @@ import { DIFFICULTY, levelOf, setLevel, whyNotLevel, type Level } from './diffic
 import { assignGeneral, promote, relieve, sack, spendPoint } from './commanders';
 import {
   DEFENCE, aloneLine, allied, assess, atWar, battleCost, bloc, chanceOn, corpsBase, declareWar, ensureSupply, evacuate, evenOdds, fights, friendlyUnits, groundWorks, gunsMayFollow, gunsRule, hasRoom, headline, holdCallUp, hostileUnits, limitAttackers,
+  placeName,
   endPhase, foldNews, sidesAtPeace, standingCallUp, moveCorps, moveCost, openTheatres, probeCost, probeLine, probeRules, probeWeight, railMove, sameSide, swapCorps, whyNoSwap, resolveBattle, shipMove, sovietEvent, startPhase, theName, whyNoProbe, worksOf,
-  type Assessment, type CostOf, type FieldBill, type GroundWorks, type ProbeReport,
+  type Assessment, type AttackOpts, type CostOf, type FieldBill, type GroundWorks, type ProbeReport,
   worksMonth, asIfProbed,
   declineOffer, rowOffers, takeOffer, type RowOffer,
 } from './game';
+import { men } from './game';
+import { islandOf, swapRefusal } from './islands';
 import { foldChoices, foldCorps, type FoldView } from './fold';
 import { atItsPost } from './pacific';
 import { stationBars, whyStationBars } from './far';
@@ -90,6 +93,9 @@ import { claimedNow, claimsView, historyMonth, type ClaimView } from './claims';
 import { watchMonth, watchOn } from './watch';
 import { aiStations, stationsMonth } from './wxstations';
 import { aiSqueeze, squeezeMonth } from './squeeze';
+import { aiBread, breadMonth } from './bread';
+import { STORM, dropWaits, readyAfter, settleWaits, stormNews, stormsHere, waitingCorps, waitsMonth } from './stormwait';
+import { aiWaits } from './stormstaff';
 import { finishMonthEnd, finishMonthOpen } from './finish';
 import { staffRuns, type DeskId } from './depth';
 import { makeTask, releaseTask, retask, taskForcesMonth, whyNotTask } from './taskforce';
@@ -148,6 +154,10 @@ function closePhase(g: Game, nat: string): void {
     stationsMonth(g);
     // The people of squeezed land grow angrier, and the angry strike (release 2, squeeze.ts).
     squeezeMonth(g);
+    // Bread goes to occupied provinces and hungry neutrals (release 2, bread.ts).
+    breadMonth(g);
+    // Armies that hide and wait for a storm may be noticed by the enemy (release 2, stormwait.ts).
+    waitsMonth(g);
     g.phase = 0; g.turn++; g.week = 1;
     // Airfields as targets: the repairs in hand do the month's work (fieldstate.ts; nothing with the switch off).
     fieldsMonth(g);
@@ -192,6 +202,9 @@ export function stepAI(g: Game): string {
   if (g.nations[nat].alive) {
     // Its atomic project, before its other orders, so that a bomb in hand gets the bomber group it needs (release 2, atom.ts).
     aiAtom(g, nat);
+    // An army of its that hid and waited for this month's storm goes in first, and another may be told to hide (release 2, stormstaff.ts).
+    aiWaits(g, nat);
+    if (!g.nations[nat].alive) { closePhase(g, nat); ensureSupply(g); return nat; }
     runAI(g, nat);
     // The computer's admirals set their shadows, after their other orders (release 2, shadow.ts).
     aiShadows(g, nat);
@@ -201,6 +214,8 @@ export function stepAI(g: Game): string {
     aiStations(g, nat);
     // And its administrators take more from the land it occupies, or ease off (release 2, squeeze.ts).
     aiSqueeze(g, nat);
+    // Or feeds it, and a hungry neutral (release 2, bread.ts).
+    aiBread(g, nat);
   }
   closePhase(g, nat);
   // Supply is clean whenever the rules hand the month on (release 2, the supply window): a step that ends with a
@@ -243,16 +258,44 @@ export function beginHuman(g: Game): void {
   staffMonth(g);
   // And then, as his own presses would, the buildings he queued for his towns (release 2, townqueue.ts; nothing with that switch off).
   pressQueue(g);
+  // His armies that wait for a storm: orders that no longer hold are forgotten, and he is told where it has come (release 2, stormwait.ts).
+  settleWaits(g, current(g));
+  stormNews(g);
   // (The supply window: his month opens on a fresh supply picture, whatever his desks and his queue did.)
   ensureSupply(g);
 }
 
 export function endHuman(g: Game): void {
+  // His armies that hid and waited for this month's storm go in, where he has not led them himself (release 2, stormwait.ts).
+  stormGoesIn(g);
   entrench(g, current(g));
   closePhase(g, current(g));
   // (The supply window, as stepAI: the player's month hands on a fresh supply picture.)
   ensureSupply(g);
 }
+
+/**
+ * (Release 2, stormwait.ts.) The player ends the month of a storm: each of his armies that waited for it goes in by
+ * itself, by the same order he would give, unless he has sent it in already. His staff holds it back where it gives
+ * the attack fewer than STORM.hold chances in one: it waits on for the next storm. Nothing with the switch off.
+ */
+export function stormGoesIn(g: Game): void {
+  if (!g.waits || !g.human || onEve(g) || !humanUp(g)) return;
+  settleWaits(g, g.human);
+  for (const w of stormsHere(g, g.human)) {
+    const target = g.regions[w.to], name = placeName(target.name), from = placeName(g.regions[w.from].name);
+    const corps = waitingCorps(g, w).filter((c) => canOrder(g, c) && c.ap > 0);
+    if (!corps.length) continue;
+    const look = attackOutlook(g, corps, target);
+    if (!look) { dropWaits(g, [w]); headline(g, 'event', `The enemy has gone from ${name}. Your army at ${from} waits for a storm no longer.`, g.human, w.to); continue; }
+    if (look.guess < STORM.hold) { headline(g, 'event', `Your staff holds the army at ${from} back: even under the storm the attack on ${name} would most likely fail. It waits for the next one.`, g.human, w.to); continue; }
+    const rep = orderAttack(g, corps, target);
+    if (rep) headline(g, 'event', `Under the storm, your army at ${from} attacks ${name}: ${rep.siege ? 'the country is won, but the town holds out' : rep.taken ? 'the ground is taken' : 'it is thrown back'}.`, g.human, w.to);
+  }
+}
+
+/** (Release 2, stormwait.ts.) The same attack under a storm after so many months of hiding: what the player's card holds against today's. Null where there is none. */
+export const outlookUnderStorm = (g: Game, corps: Corps[], target: Region, months: number): Outlook | null => attackOutlook(g, corps, target, { storm: readyAfter(months), ahead: months });
 
 /**
  * Troops under orders to dig in who spent the whole month where they stood are entrenched from now on. Anyone
@@ -518,11 +561,11 @@ export function candidates(g: Game, target: Region): Corps[] {
   return g.corps.filter((c) => canOrder(g, c) && c.ap > 0 && g.regions[c.reg].nb.includes(target.id));
 }
 
-export function previewAttack(g: Game, corps: Corps[], target: Region): Assessment | null {
+export function previewAttack(g: Game, corps: Corps[], target: Region, opts: Pick<AttackOpts, 'storm'> = {}): Assessment | null {
   // Only as many corps as the ground lets in will fight: the forecast counts the same force the battle will.
   const going = jointForce(g, limitAttackers(g, jointForce(g, corps, target), target), target);
   if (!going.length || !hostileUnits(g, target, going[0].nat).length || whyNotAttack(g, target, going[0].nat)) return null;
-  return assess(g, going, target);
+  return assess(g, going, target, opts);
 }
 
 /**
@@ -595,8 +638,8 @@ export const turnsOnReport = (look: Outlook): boolean => !!look.unreported && lo
 /** One result's bill as the player's staff can state it before the fight. */
 export interface CostSeen { ours: number; theirs: number | null; share: number }
 
-export function attackOutlook(g: Game, corps: Corps[], target: Region): Outlook | null {
-  const a = previewAttack(g, corps, target);
+export function attackOutlook(g: Game, corps: Corps[], target: Region, opts: Pick<AttackOpts, 'storm' | 'ahead'> = {}): Outlook | null {
+  const a = previewAttack(g, corps, target, opts);
   if (!a) return null;
   // The same force the battle will count: the bill is reckoned on it.
   const going = jointForce(g, limitAttackers(g, jointForce(g, corps, target), target), target);
@@ -774,6 +817,26 @@ export function orderProbe(g: Game, c: Corps, target: Region): ProbeReport | nul
 export function swapChoices(g: Game, c: Corps, to: number): Corps[] {
   if (g.human === null || !humanUp(g) || onEve(g) || !canOrder(g, c)) return [];
   return g.regions[to].units.filter((b) => canOrder(g, b) && whyNoSwap(g, c, b) === null);
+}
+
+/**
+ * Why corps c cannot change places onto island `to` for its room, said for one corps there: the corps he picked, where
+ * he picked one; where the game picks, the one whose swap leaves the most room (the most men coming out, then the
+ * first in the list), so that the refusal holds for every choice. Null where a swap is open (with the corps picked, or
+ * with any corps there), where nobody there is refused only for the island's room, and on ground that is no island of
+ * the table (and so with the far side off). The UI director, 00:19Z, 27 November 2026, U4: "where the player picked
+ * the corps to change places with, the line names that corps; where the game picks, the one whose swap leaves the
+ * most room, so the refusal holds for every choice." (The swap card's empty list reads it: ui/main.ts swapCard.)
+ */
+export function swapWhy(g: Game, c: Corps, to: number, picked: Corps | null = null): string | null {
+  const r = g.regions[to];
+  if (!r || !islandOf(g, r)) return null;
+  if (picked) return whyNoSwap(g, c, picked);
+  const there = r.units.filter((b) => canOrder(g, b));
+  if (there.some((b) => whyNoSwap(g, c, b) === null)) return null;
+  const forRoom = there.filter((b) => { const why = whyNoSwap(g, c, b); return why !== null && why === swapRefusal(g, r, c, b); });
+  const best = [...forRoom].sort((a, b) => men(b) - men(a))[0];
+  return best ? whyNoSwap(g, c, best) : null;
 }
 
 /** The player has two corps in neighbouring provinces change places. False if they cannot. */

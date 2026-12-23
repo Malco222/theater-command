@@ -416,7 +416,7 @@ int main(int Argc, char** Argv)
 			const bool bHud = LandJson::ReadFile(Argc > 4 ? Argv[4] : "Source/TheaterCommand/Campaign/CampaignHUD.cpp", Hud);
 			const bool bShip = LandJson::ReadFile(Argc > 5 ? Argv[5] : "Source/TheaterCommand/Release2Ship.cpp", Ship);
 			Check(bHud && bShip, "the front door's code and the ship list read");
-			const size_t Card = Hud.find("TSharedRef<SWidget> MakePractice()"), End = Hud.find("TSharedRef<SWidget> MakeBattleRules()");
+			const size_t Card = Hud.find("TSharedRef<SWidget> MakePractice()"), End = Hud.find("BattleRuleParts()", Card);
 			const std::string Practice = Card != std::string::npos && End != std::string::npos && End > Card ? Hud.substr(Card, End - Card) : std::string();
 			Check(!Practice.empty(), "the practice card read");
 			const size_t Made = Practice.find("const TSharedRef<SWidget> Card = SNew(SButton)"), Guard = Practice.find("if (!FieldNotesStore::PracticeOn())\n\t\t\t{\n\t\t\t\treturn Card;"),

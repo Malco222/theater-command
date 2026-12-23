@@ -176,6 +176,13 @@ struct FAirBattleState
 	/** The Battle rules card's "Wings and tails that tear off" (rule "flyTornOff"), read with it: 1 only with the new B-17 on. */
 	int TornOffOn = -1;
 
+	/** The Battle rules card's "Painted aircraft" (rule "flyPlaneSkins"): painted sheets and clear glass for any other aircraft
+	 * that has them (AirBattleSkins.inl, Battle/AirHullKinds.h; read with it, AAirBattle::PlaneSkinsRead): 0 off (every one of them in its file's own paint, as before), 1 on. */
+	int PlaneSkinsOn = 0;
+	/** (the types drawn so this battle: a group's colours on their near shapes, which are laid on the painted skin, take none
+	 * of the row flyPlaneGrit's dirt, for the sheets carry it: UnitColoursLay) */
+	std::set<std::string> PlaneSkinned;
+
 	/** The Battle rules card's "Finer bombers and attack aircraft" (rule "flyPlanesFine"), read as the battle began
 	 * (AAirBattle::PlanesFineRead): -1 not yet read, 0 off (today's He111, Stuka, Sturmovik, Bomber, Lancaster, Dauntless, Kate and Val files), 1 on. */
 	int PlanesFineOn = -1;
@@ -271,8 +278,16 @@ struct FAirBattleState
 	// they are hit"; Battle/AirGrit.h, the row flyPlaneGrit, AIR-SCENE.md item 124). Read once as the battle opens
 	// (AirRowsRead): -1 not yet read, 0 off (as before, to the byte), 1 on. Looks only: nothing the rules count reads it. ----
 	int PlaneGritOn = -1;
-	/** How strongly each part of the dirt is laid: as built, or the development word -TheaterAirPlaneGritLook=. */
-	AirGrit::Law PlaneGritLaw;
+	/** How strongly each part of the dirt is laid: as the row ships it (AirGrit::Shipped, a step under the dirt as built),
+	 * or the development word -TheaterAirPlaneGritLook=. */
+	AirGrit::Law PlaneGritLaw = AirGrit::Shipped();
+	/** How many shares of that dirt the battle's aircraft fly with, each by her number (AirGrit::OwnOf; Brian, 23 December
+	 * 2026: "dont have all the planes the same levels of dirty. i dont want them all to look exactly the same"):
+	 * AirGrit::OwnShipped, or the development word -TheaterAirPlaneGritOwn= (1: every aircraft of a type the same dirt, as
+	 * before there were shares). */
+	int PlaneGritOwns = AirGrit::OwnShipped;
+	/** The share of the aircraft whose earned colours are being laid (UnitColoursFor sets it, UnitColoursLay reads it). */
+	int UnitColoursOwn = 0;
 	// ---- The aircraft's own finish and the sky's light on them (15 December 2026, Brian's pass 3; AIR-SCENE.md items 101
 	// and 102, Battle/AirSheen.h). The rows "flyB17Sheen" and "flyMustangMetal" read once as the battle begins
 	// (AAirBattle::B17SheenRead, MustangMetalRead), "flySkyFill" as it opens (AirRowsRead): -1 not yet read, 0 off (as
@@ -290,6 +305,8 @@ struct FAirBattleState
 	// battle opens (AirRowsRead): -1 not yet read, 0 off (glass painted solid, as before) or its material not in the
 	// build, 1 on. Looks only: nothing the rules count reads it. ----
 	int GlassOn = -1;
+	// (the types whose glass stays painted for this run, beside AirGlass::StillPainted: -TheaterAirGlassNot=Betty,Nell)
+	std::string GlassNot;
 	// ---- Guns and turrets follow their fire (22 December 2026; the B-17's top turret fired aft with its barrels drawn ahead;
 	// AIR-SCENE.md item 115, Battle/AirTurret.h). The row "flyGunsTurn" read once as the battle opens (GunsTurnRead): 0 off
 	// (every gun as modelled, as before), 1 on. Looks only: nothing the rules count reads it. ----

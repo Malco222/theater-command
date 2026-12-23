@@ -1,0 +1,32 @@
+{
+  "_about": {
+    "what": "A wider call-up (release 2, src/campaign/wider.ts; built switched off on 22 December 2026). One order behind one switch (the flag 'wider', act 'widerrule:on'), the grand campaign only, for the player's own country where it has a row in 'people'. With the switch off nothing here is read or written, but for the price of men already called.",
+    "why": "A small country's reserve was sized to the army history gave it, and the reserve never refills past what it opened with. So a player's Manchukuo (four divisions, 14,000 men in reserve, 300 more a month) or Mongolia could not raise one new division in a whole war, whatever it earned. Brian's rule for the game: you build and attack with no historical handcuffs. The people were there; what it costs to take them from their work is what ought to decide.",
+    "share": "One call brings this share of the people, by the share of the homeland still held, but never more than 'most' divisions' worth of men at once: what a small staff can take in, clothe and train in a season.",
+    "gap": "Months from one call to the next.",
+    "all": "The share of the people that such calls can bring in all. New Zealand, about the fullest call-up of any small country in the war, had some 157,000 of its 1.6 million in uniform at its peak in 1942, near one in ten; its opening reserve and first division here are about 40,000 of them, and this brings the rest.",
+    "capital": "The political capital a call takes: at war, and at peace, where it is harder to ask.",
+    "work": "What is lost of the month's income for each share of the people called: at 3, one in a hundred called costs three in a hundred of the income. A soldier is a grown man at work, and those are about a third of any people.",
+    "back": "The share of that loss that remains from one month to the next: women, older men and the young take the jobs over bit by bit, half of them in about a year and a half.",
+    "people": "The people of each country in 1939, in millions, the home country alone. One list, so that they compare: Wikipedia, 'List of countries by population in 1939', read on 22 December 2026. Two are open to doubt: China's is of the country less what Japan held, and Manchukuo's 50.0 is above the 43 million or so of its census of 1940. Neither moves anything, since 'most' decides for both. No great power has a row: their reserves are their own (manpower.json)."
+  },
+  "share": 0.01,
+  "most": 2,
+  "gap": 3,
+  "all": 0.08,
+  "capital": { "war": 3, "peace": 6 },
+  "work": 3,
+  "back": 0.96,
+  "people": {
+    "SVK": 2.66, "POL": 34.85, "BEL": 8.39, "NED": 8.73, "LUX": 0.30, "DEN": 3.80, "NOR": 2.95, "SWE": 6.34, "FIN": 3.70,
+    "EST": 1.13, "LAT": 1.99, "LIT": 2.58, "IRL": 2.96, "SUI": 4.21, "ESP": 25.64, "POR": 7.63, "HUN": 9.13, "ROM": 19.93,
+    "YUG": 15.49, "BUL": 6.46, "GRE": 7.22, "TUR": 17.37, "IRQ": 3.70, "IRN": 14.34,
+    "CAN": 11.27, "MEX": 19.32, "CUB": 4.24, "BRA": 40.29, "ARG": 13.95, "CHL": 4.91, "PER": 6.57, "COL": 8.90, "VEN": 3.63,
+    "GUA": 2.15, "ELS": 1.46, "HON": 1.10, "NIC": 0.81, "COS": 0.62, "PAN": 0.61, "HAI": 2.71, "DOM": 1.63, "ECU": 2.41, "BOL": 2.66, "PAR": 0.93, "URU": 1.95,
+    "SAF": 10.16, "SAU": 2.67, "AFG": 6.97, "YEM": 2.78, "NEP": 6.09, "LBR": 0.78, "CHN": 267.57, "AUS": 6.97, "NZL": 1.63, "THA": 15.02, "MAN": 50.00, "MGL": 0.82
+  },
+  "says": {
+    "on": "A wider call-up is on. Open the reserve of men to call up more of your people than the old classes bring, at a price in income and political capital.",
+    "off": "A wider call-up is off. Men already called stay with the colours, and the jobs they left are filled bit by bit."
+  }
+}

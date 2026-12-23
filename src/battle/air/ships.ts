@@ -332,7 +332,8 @@ export class ShipBook {
 
   /** How much a box of this kind goes for a ship: the law's aim by how open it lies (pickHit's own weight). */
   private weigh(p: ShipShown, strike: Strike | 'bomb'): number {
-    return p.sunk || (strike === 'torpedo' && p.dock) ? 0 : CARRIERS.strike.aim[p.cls] * (0.25 + (strike === 'torpedo' ? p.open : 0.5));
+    // (Ships in harbour, release 2, berths.ts: where the raid's law carries the harbour's own aim, the hits shown follow it.)
+    return p.sunk || (strike === 'torpedo' && p.dock) ? 0 : (this.P.law.berths?.aim ?? CARRIERS.strike.aim)[p.cls] * (0.25 + (strike === 'torpedo' ? p.open : 0.5));
   }
 
   /**

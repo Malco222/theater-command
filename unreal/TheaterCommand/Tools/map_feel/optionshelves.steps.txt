@@ -2,7 +2,8 @@
 # "its still very big and cluttered", "easy, intuitive, and fun"). The Mac's pictures of 22 December 2026 showed
 # OPTIONS inside a war as 8 rows and a plate reading "158 MORE": one list with no headings, so a switch that a
 # card promises "you can turn it off in Options" stood dozens of presses down. Now the rows stand on shelves by
-# subject. Under the page's opening line the shelves are low bars, five to a line, each with the count of its rows; one
+# subject. At the top of the page, and still while the list scrolls (since 23 December), the shelves are low bars, five
+# to a line, each with the count of its rows, and the page's opening line stands under them; one
 # is open and lit; under the bars stand its heading and its rows alone, two to a line as rows always were. A bar's tip
 # says what its shelf holds. A press on a bar opens that shelf at its top. No row is added, changed or taken away.
 # Run with the release 2 ship list, whose row "optionshelves" must be on, beside -TheaterShots=<folder>
@@ -24,7 +25,7 @@ key	space
 close
 # 004: MENU on the slim top bar: its doors, OPTIONS among them
 press	MENU
-# 005: OPTIONS. Must show, under the opening line, three lines of low bars, five to a line, each with a small count at
+# 005: OPTIONS. Must show, over the opening line, three lines of low bars, five to a line, each with a small count at
 # its right end and none cut short: THIS WAR, THE SCREEN, THE CAMPAIGN MAP, THE MONTH'S END, SOUND AND FILM; ARMIES,
 # SUPPLY, TOWNS AND TRADE, THE SEA, THE AIR; THE SECRET WAR, COMPUTER COUNTRIES, BATTLE LOOKS, BATTLE EFFECTS, SPEED. The
 # first is lit as a chosen card is, and under the bars stand its heading in brass and its few rows. NO plate that counts
@@ -44,11 +45,11 @@ press	THE SCREEN
 # 009: ARMIES. Must show the bar lit, the heading, and the first rows of some twenty: more than the page holds, so the
 # plate under them counts the rest ("... MORE")
 press	ARMIES
-# 010: the plate: the list moves down by one row of cards, as it always did; the bars slide up with it
+# 010 and 011: the plate, twice: the list moves down by one row of cards at a time, as it always did, and the three lines
+# of bars stay where they are above it, none covered and no row drawn over them
 press	MORE
-# 011: the bars brought back into sight, as the wheel would
-scroll-to	BATTLE LOOKS
-# 012: BATTLE LOOKS. Must show the page at its TOP: the bars, BATTLE LOOKS lit, its heading and its first rows (a shelf
+press	MORE
+# 012: BATTLE LOOKS, pressed from down the list. Must show the page at its TOP: the bars, BATTLE LOOKS lit, its heading and its first rows (a shelf
 # opens at its top, as another tab does)
 press	BATTLE LOOKS
 # 013: BACK TO THE WAR: the table again, nothing changed
