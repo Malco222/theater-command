@@ -12,6 +12,8 @@
 // 2. Germany's September 1939 has armies that wait, so those four files press twice, one step after the other. The
 //    close looks at Vienna and Northumbria, which no Mac picture has shown yet, come before that month end, so that
 //    nothing of the new month can lie over them.
+//    (The same file no longer presses the Screen size row on OPTIONS: no step can reach that row, so the other two
+//    sizes are asked for by the launch word, and a picture run starts at the size its own options file last kept.)
 // 3. Sweden at peace has none in its first four months, so the files that play Sweden's months press once a month.
 import { describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
@@ -87,12 +89,16 @@ describe('the two towns whose tags met an airfield\'s badge are looked at before
     expect(list.slice(-3)).toEqual(['end-month', 'end-month', 'look-at\tBerlin far']);
   });
 
-  it('standing: the screen is back at MEDIUM before them (three presses go round: MEDIUM, SMALL, LARGE)', () => {
+  it('standing: no step tries the Screen size row, which no step can reach; the sizes are asked by the launch word', () => {
     const list = steps('standing');
-    const presses = list.filter((l) => /^press\t(MEDIUM|SMALL|LARGE)$/.test(l));
-    expect(presses).toEqual(['press\tMEDIUM', 'press\tSMALL', 'press\tLARGE']);
-    expect(list.indexOf('press\tLARGE')).toBeLessThan(list.indexOf('look-at\tVienna near'));
-    expect(src('Source/TheaterCommand/Campaign/CampaignPlayerController.cpp')).toContain('SetScreenSize((GetScreenSize() + 1) % 3);');
+    expect(list.filter((l) => /^(press|scroll-to)\t/.test(l))).toEqual([]);
+    const file = src('Tools/map_feel/standing.steps.txt');
+    expect(file).toContain('Start it with -TheaterScreenSize=medium');
+    expect(file).toContain('the same file once more with -TheaterScreenSize=small, and with =large');
+    // why: a run that takes pictures keeps its own options, and reads the size kept there unless the launch word names one
+    const pc = src('Source/TheaterCommand/Campaign/CampaignPlayerController.cpp');
+    expect(pc).toContain('bPictures ? TEXT("options-pictures.json") : TEXT("options.json")');
+    expect(pc).toContain('if (Kept->TryGetNumberField(TEXT("screenSize"), Number) && !FCString::Strifind(FCommandLine::Get(), TEXT("TheaterScreenSize=")))');
   });
 });
 
