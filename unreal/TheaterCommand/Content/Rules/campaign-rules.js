@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 3782280bc 2026-12-23. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 28c155399c 2026-12-23. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -57235,8 +57235,8 @@
     least: 0.3,
     calm: 10,
     quiet: 0.5,
-    _folk: "Bread for a neutral that goes hungry. A country that buys part of its food abroad goes short when the war shuts the ways it comes in by: 'needs' is the share of its food it bought abroad in peace, a rough reckoning for each country from the trade of the 1930s ('_default' for those not named), and 'ruined' what its own fields fall short of besides, whatever comes in: Spain's, after three years of civil war. The ways in are its harbours ('sea' parts of the whole) and its land neighbours ('land' parts). A sea way is as open as the best road from the open ocean to one of its harbours: every sea on it that one side's fleets and aircraft shut to the other stops, searches and sinks 'search' of what passes, less where it is only raided. A neighbour at war, or held by a country at war, lets 'through' of the usual goods pass. So hunger comes from the map as it stands, never from the calendar. A country is hungry from 'hungry' up.",
-    needs: { _default: 0.1, NOR: 0.55, SUI: 0.5, BEL: 0.5, NED: 0.35, LUX: 0.4, GRE: 0.4, FIN: 0.2, SWE: 0.12, DEN: 0.1, ESP: 0.12, POR: 0.2, IRL: 0.2, VIC: 0.25, TUR: 0.03, YUG: 0.03, HUN: 0, ROM: 0, BUL: 0, EST: 0.05, LAT: 0.05, LIT: 0.02, SOV: 0, IRQ: 0.02, IRN: 0.1, USA: 0.02, MEX: 0.05, CUB: 0.35, BRA: 0.12, ARG: 0, CHL: 0.1, PER: 0.15, VEN: 0.25, PAN: 0.3, BOL: 0.35 },
+    _folk: "Bread for a neutral that goes hungry. A country that buys part of its food abroad goes short when the war shuts the ways it comes in by: 'needs' is the share of its food it bought abroad in peace, a rough reckoning for each country from the trade of the 1930s ('_default' for those not named), and 'ruined' what its own fields fall short of besides, whatever comes in: Spain's, after three years of civil war. The ways in are its harbours ('sea' parts of the whole; any coast where the map gives it no harbour, as in trade.ts) and its land neighbours ('land' parts). A sea way is as open as the best road from the open ocean to one of its harbours: every sea on it that one side's fleets and aircraft shut to the other stops, searches and sinks 'search' of what passes, less where it is only raided. A neighbour at war, or held by a country at war, lets 'through' of the usual goods pass. So hunger comes from the map as it stands, never from the calendar. A country is hungry from 'hungry' up.",
+    needs: { _default: 0.1, NOR: 0.55, SUI: 0.5, BEL: 0.5, NED: 0.35, LUX: 0.4, GRE: 0.4, FIN: 0.2, SWE: 0.12, DEN: 0.1, ESP: 0.12, POR: 0.2, IRL: 0.2, VIC: 0.25, TUR: 0.03, YUG: 0.03, HUN: 0, ROM: 0, BUL: 0, EST: 0.05, LAT: 0.05, LIT: 0.02, SOV: 0, IRQ: 0.02, IRN: 0.1, USA: 0.02, MEX: 0.05, CUB: 0.35, BRA: 0.12, ARG: 0, CHL: 0.1, PER: 0.15, VEN: 0.25, PAN: 0.3, BOL: 0.35, COL: 0.05, URU: 0, PAR: 0, LBR: 0.25, THA: 0, MGL: 0.05, TIB: 0.02, AFG: 0.03, SAU: 0.3, YEM: 0.1 },
     ruined: { ESP: 0.15 },
     sea: 2,
     land: 1,
@@ -61018,10 +61018,9 @@
     const A2 = SPYOPS.arms, F2 = g2.nations[f.nat], r = g2.regions[f.reg];
     F2.pp -= A2.cost;
     g2.flags[armedKey(r.id)] = g2.turn + A2.months - 1;
-    const people = g2.nations[r.owner];
     void nat;
     spyWatch.tell?.({ what: "drop", nat: f.nat, reg: r.id });
-    return `Rifles are dropped by night to the ${people?.adj ?? "local"} partisans ${inOrAt(r)}. Your police blame ${F2.adj} agents. For ${A2.months} months the partisans ambush more of your supply columns there and beside it; troops holding the ground down blunt them.`;
+    return `Rifles are dropped by night to the ${peopleOf2(g2, r)} partisans ${inOrAt(r)}. Your police blame ${F2.adj} agents. For ${A2.months} months the partisans ambush more of your supply columns there and beside it; troops holding the ground down blunt them.`;
   }
   function armedAgainst(g2, p) {
     if (!staffSpiesOn(g2)) return 0;
@@ -61231,8 +61230,7 @@
     g2.nations[nat].pp -= A.cost;
     g2.flags[`arms:${r.id}`] = g2.turn + A.months - 1;
     a.armed = g2.turn;
-    const people = g2.nations[r.owner];
-    note(g2, a, r.id, "arms", `Rifles are dropped by night to the ${people?.adj ?? "local"} partisans ${inOrAt(r)}, as Agent ${a.name} asked. For ${A.months} months they ambush more of ${theName(g2.nations[r.ctrl])}'s supply columns there and beside it. Meeting them brings the agent into the open: ${Math.round(A.risk * 100)}% more chance of being caught this month and next.`, true);
+    note(g2, a, r.id, "arms", `Rifles are dropped by night to the ${peopleOf2(g2, r)} partisans ${inOrAt(r)}, as Agent ${a.name} asked. For ${A.months} months they ambush more of ${theName(g2.nations[r.ctrl])}'s supply columns there and beside it. Meeting them brings the agent into the open: ${Math.round(A.risk * 100)}% more chance of being caught this month and next.`, true);
     return true;
   }
   var armsRisk = (g2, a) => armsOn(g2) && a.armed !== void 0 && g2.turn <= a.armed + 1 ? A.risk : 0;
@@ -71434,7 +71432,7 @@
       strafed: () => fought2.strafed === void 0 ? null : Math.max(0, fought2.strafed)
     };
   }
-  function peopleOf2(adj) {
+  function peopleOf3(adj) {
     const odd = { Luxembourg: "Luxembourgers", Northern: "Northern side", Southern: "Southern side" };
     if (odd[adj]) return odd[adj];
     return /(ish|ch|ese|ss)$/.test(adj) ? adj : `${adj}s`;
@@ -71452,7 +71450,7 @@
     return mine6(staff.chance) - mine6(card) >= WON_BY - 1e-9 ? "won" : "rest";
   }
   function afterWords(w) {
-    const foe = w.me === "att" ? "def" : "att", them = peopleOf2(w.adj[foe]);
+    const foe = w.me === "att" ? "def" : "att", them = peopleOf3(w.adj[foe]);
     const what = (b, s) => {
       const f = b[s].ftr, k = b[s].bmr;
       return [f ? `${f} ${f === 1 ? "fighter" : "fighters"}` : "", k ? `${k} ${k === 1 ? "bomber" : "bombers"}` : ""].filter(Boolean).join(" and ");
@@ -75542,7 +75540,7 @@
     const a = agentsOf(g2, nat).find((x) => x.id === id), r = g2.regions[a.reg];
     g2.nations[nat].pp -= ESCAPE.cost;
     a.line = a.reg;
-    note(g2, a, r.id, "line", `Agent ${a.name} has opened an escape line ${inOrAt(r)}: ${g2.nations[r.owner]?.adj ?? "local"} families hide your airmen shot down near there and pass them on toward home.`, true);
+    note(g2, a, r.id, "line", `Agent ${a.name} has opened an escape line ${inOrAt(r)}: ${peopleOf2(g2, r)} families hide your airmen shot down near there and pass them on toward home.`, true);
     return true;
   }
   function closeLine(g2, nat, id) {
@@ -93934,16 +93932,20 @@
   }
   var hungerCtx = () => ({ trade: /* @__PURE__ */ new Map() });
   function waysOpen(g2, nat, ctx = hungerCtx()) {
-    const seas = /* @__PURE__ */ new Set(), beside = /* @__PURE__ */ new Set();
+    const ports = /* @__PURE__ */ new Set(), coasts = /* @__PURE__ */ new Set(), beside = /* @__PURE__ */ new Set();
     for (const r of g2.regions) {
       if (r.owner !== nat || r.ctrl !== nat || r.overseas) continue;
-      if (r.port) for (const z of r.seas) seas.add(z);
+      for (const z of r.seas) {
+        coasts.add(z);
+        if (r.port) ports.add(z);
+      }
       for (const j of r.nb) {
         const o = g2.regions[j];
         if (!o.overseas && o.owner !== nat) beside.add(o.ctrl);
       }
     }
     beside.delete(nat);
+    const seas = ports.size ? ports : coasts;
     const roads = seas.size ? ctx.roads ?? (ctx.roads = roadsIn(g2)) : null;
     const sea = roads ? Math.max(...[...seas].map((z) => roads[z])) : null;
     const land2 = beside.size ? [...beside].reduce((s, id) => s + (g2.nations[id]?.atWar.length ? BREAD.through : 1), 0) / beside.size : null;
@@ -93978,7 +93980,9 @@
     return Math.min(BREAD.top, BREAD.pull * hungerOf(g2, to, ctx)) * receptive(T2, b) / givers(g2, nat, to);
   }
   function roadToLand(g2, nat, r) {
-    if (r.port && r.seas.some((z) => !seaOdds(g2, z, nat).shut)) return true;
+    return r.port && r.seas.some((z) => !seaOdds(g2, z, nat).shut) || groundTo(g2, nat, r);
+  }
+  function groundTo(g2, nat, r) {
     const seen2 = /* @__PURE__ */ new Set([r.id]), next = [r.id];
     while (next.length) {
       const at4 = g2.regions[next.pop()];
@@ -93993,6 +93997,7 @@
     }
     return false;
   }
+  var byShip = (g2, nat, to) => typeof to === "number" ? !groundTo(g2, nat, g2.regions[to]) : wayTo3(g2, nat, to).way === "sea";
   function spare(g2, nat) {
     if (!keepsStores(g2, nat)) return Math.max(0, g2.nations[nat]?.pp ?? 0) / BREAD.price;
     const b = stores(g2, nat).sup;
@@ -94007,7 +94012,7 @@
     const name = placeName(r.name);
     if (r.ctrl !== nat) return `You do not hold ${name}.`;
     if (!occupies(g2, nat, r)) return r.owner === nat ? `The people of ${name} are your own.` : `The people of ${name} are an ally's.`;
-    if (landRun(g2, r)) return `Your bread trains go to ${name} already.`;
+    if (landRun(g2, r)) return `Your bread goes to ${name} already.`;
     if (angerOf(g2, r) <= 0 && !squeezed(g2, r) && partisansAt(g2, nat, r.id) <= 0) return `The people of ${name} are quiet. They need no bread from you.`;
     if (!roadToLand(g2, nat, r)) return `${name} is cut off: no train and no ship of yours can reach it.`;
     return null;
@@ -94125,7 +94130,7 @@
             delete g2.occ[r.id];
             if (!Object.keys(g2.occ).length) delete g2.occ;
           }
-          tell5(run.by, `The people of ${placeName(r.name)} are quiet again. Your bread trains there have done their work and stop.`, r.id);
+          tell5(run.by, `The people of ${placeName(r.name)} are quiet again. Your bread has done its work there and stops.`, r.id);
           end(g2, run);
         }
         continue;
@@ -94133,7 +94138,7 @@
       const T2 = g2.nations[run.nat], b = sideOf6(g2, run.by);
       if (!T2 || !b || !courtable(T2) || ownPath(g2, T2.id)) {
         if (T2) {
-          tell5(run.by, T2.alive && allied(g2, T2.id, run.by) ? `${T2.name} stands on your side now, and your bread helped. The trains there stop.` : `${!T2.alive ? `${T2.name} has fallen.` : T2.atWar.length ? `${T2.name} is at war now.` : `${T2.name} is no longer open to being won over.`} Your bread trains there stop.`, T2.capital);
+          tell5(run.by, T2.alive && allied(g2, T2.id, run.by) ? `${T2.name} stands on your side now, and your bread helped. No more is sent.` : `${!T2.alive ? `${T2.name} has fallen.` : T2.atWar.length ? `${T2.name} is at war now.` : `${T2.name} is no longer open to being won over.`} No more of your bread goes there.`, T2.capital);
         }
         end(g2, run);
         continue;
@@ -100129,6 +100134,7 @@
   function placeName(name, start2 = false) {
     return PLACES.the.includes(name) ? `${start2 ? "The" : "the"} ${name}` : name;
   }
+  var peopleOf2 = (g2, r) => r.overseas ? "local" : g2.nations[r.owner]?.adj ?? "local";
   function placeOwns(name, start2 = false) {
     return PLACES.the.includes(name) ? `${placeName(name, start2)}${/s$/.test(name) ? "'" : "'s"}` : `${name}'s`;
   }
@@ -141443,7 +141449,7 @@
     const runs = x.run ? s.turn - x.run.since : 0;
     const lines2 = [
       `Without the food it buys abroad it goes ${Math.round(x.hunger * 100)}% short. ${feeling(s, x.nat)}`,
-      x.run ? x.run.why === "short" ? "Your trains stood still last month: your own armies needed the supplies." : x.run.why === "way" ? "Your trains stood still last month: no way was open." : `You feed it for ${bill(s, x.cost)} a month${runs > 0 ? `, ${runs === 1 ? "since last month" : `for ${runs} months now`}` : ""}.${sunk}` : x.why && x.way === "none" ? "" : `Bread costs ${bill(s, x.cost)} a month, by ${x.way === "sea" ? "sea" : "rail"}, and wins its people over by about ${tenth4(x.pull)} points a month.${sunk}`,
+      x.run ? x.run.why === "short" ? "None of your bread left last month: your own armies needed the supplies." : x.run.why === "way" ? "None of your bread arrived last month: no way was open." : `You feed it for ${bill(s, x.cost)} a month${runs > 0 ? `, ${runs === 1 ? "since last month" : `for ${runs} months now`}` : ""}.${sunk}` : x.why && x.way === "none" ? "" : `Bread costs ${bill(s, x.cost)} a month, by ${x.way === "sea" ? "sea" : "land"}, and wins its people over by about ${tenth4(x.pull)} points a month.${sunk}`,
       others.length ? `${cap23(listed11(others))} ${others.length > 1 ? "feed" : "feeds"} it too.` : ""
     ];
     return {
@@ -141453,7 +141459,7 @@
       meter: Math.min(1, x.hunger),
       tones: [x.hunger >= 0.4 ? "red" : x.hunger >= 0.2 ? "amber" : "", x.run?.why ? "amber" : x.run ? "green" : ""],
       buttons: [
-        x.run ? { label: "STOP THE TRAINS", act: `bread:stop:folk:${x.nat}`, ok: up, tip: up ? "What the bread won fades slowly by itself." : NOT_UP } : { label: "SEND BREAD", act: `bread:folk:${x.nat}`, ok: up && !x.why, tip: !up ? NOT_UP : x.why ?? `${bill(s, x.cost)} a month until you stop it. Your own armies come first.` },
+        x.run ? { label: "STOP THE BREAD", act: `bread:stop:folk:${x.nat}`, ok: up, tip: up ? "What the bread won fades slowly by itself." : NOT_UP } : { label: "SEND BREAD", act: `bread:folk:${x.nat}`, ok: up && !x.why, tip: !up ? NOT_UP : x.why ?? `${bill(s, x.cost)} a month until you stop it. Your own armies come first.` },
         ...T2.capital >= 0 ? [see(T2.capital)] : []
       ]
     };
@@ -141464,9 +141470,9 @@
       nat: r.owner,
       title: `${placeName(r.name).toUpperCase()}  ·  ${x.word}`,
       meter: x.anger / 100,
-      lines: [run ? run.why === "short" ? "Your trains stood still last month: your own armies needed the supplies." : run.why === "way" ? "Your trains stood still last month: no way was open." : `You feed it for ${bill(s, landCost(s, r))} a month. ${x.anger > 0 ? "The anger dies down faster, and fewer" : "Fewer of its people"} join the partisans.` : `Bread costs ${bill(s, landCost(s, r))} a month.${squeezed(s, r) ? " You are taking more from it now: bread ends that." : x.anger <= 0 ? " Its people are quiet: it would only thin out the partisans on its roads." : ""}`],
+      lines: [run ? run.why === "short" ? "None of your bread left last month: your own armies needed the supplies." : run.why === "way" ? "None of your bread arrived last month: no way was open." : `You feed it for ${bill(s, landCost(s, r))} a month. ${x.anger > 0 ? "The anger dies down faster, and fewer" : "Fewer of its people"} join the partisans.` : `Bread costs ${bill(s, landCost(s, r))} a month.${squeezed(s, r) ? " You are taking more from it now: bread ends that." : x.anger <= 0 ? " Its people are quiet: it would only thin out the partisans on its roads." : ""}`],
       tones: [run?.why ? "amber" : run ? "green" : ""],
-      buttons: [run ? { label: "STOP THE TRAINS", act: `bread:stop:land:${r.id}`, ok: up, tip: up ? "The anger dies down slowly by itself, as it did." : NOT_UP } : { label: "SEND BREAD", act: `bread:land:${r.id}`, ok: up && !why, tip: !up ? NOT_UP : why ?? "Every month until its people are quiet, or until you stop it." }, see(r.id)]
+      buttons: [run ? { label: "STOP THE BREAD", act: `bread:stop:land:${r.id}`, ok: up, tip: up ? "The anger dies down slowly by itself, as it did." : NOT_UP } : { label: "SEND BREAD", act: `bread:land:${r.id}`, ok: up && !why, tip: !up ? NOT_UP : why ?? "Every month until its people are quiet, or until you stop it." }, see(r.id)]
     };
   }
   var LISTED = 6;
@@ -141493,7 +141499,7 @@
       id: "bread",
       title: "BREAD TRAINS",
       headline: runs.length ? `You send bread to ${listed11(runs.map((b) => b.nat ? theName(s.nations[b.nat]) : placeName(s.regions[b.reg].name)))}` : folk.length ? `${folk.length === 1 ? "One neutral country goes" : `${folk.length} neutral countries go`} hungry` : "No bread trains of yours run",
-      note: `${runs.length ? `The trains cost ${bill(s, cost)} a month. ` : ""}${sup ? `Your depots hold ${bill(s, sup.stock)} and ${gain >= 0 ? "gain" : "lose"} ${tenth4(Math.abs(gain))} a month${runs.length ? ", bread counted" : ""}. ` : ""}Your own armies always eat first.`,
+      note: `${runs.length ? `The bread costs ${bill(s, cost)} a month. ` : ""}${sup ? `Your depots hold ${bill(s, sup.stock)} and ${gain >= 0 ? "gain" : "lose"} ${tenth4(Math.abs(gain))} a month${runs.length ? ", bread counted" : ""}. ` : ""}Your own armies always eat first.`,
       top: [],
       sections
     };
@@ -141501,19 +141507,19 @@
   function breadButton(s, reg, up) {
     if (!s.human || !breadOn(s)) return [];
     const r = s.regions[reg];
-    if (landRun(s, r)) return [{ label: "STOP THE TRAINS", act: `bread:stop:land:${reg}`, ok: up, tip: up ? "The anger dies down slowly by itself, as it did." : NOT_UP }];
+    if (landRun(s, r)) return [{ label: "STOP THE BREAD", act: `bread:stop:land:${reg}`, ok: up, tip: up ? "The anger dies down slowly by itself, as it did." : NOT_UP }];
     const why = whyNotFeedLand(s, s.human, reg);
     return why ? [] : [{ label: "SEND BREAD", act: `bread:land:${reg}`, ok: up, tip: up ? `${bill(s, landCost(s, r))} a month from your own depots. The anger dies down faster.${squeezed(s, r) ? " It ends the taking." : ""}` : NOT_UP }];
   }
   var breadSaid = (s, reg) => {
     const run = breadOn(s) ? landRun(s, s.regions[reg]) : void 0;
-    return !run ? "" : run.why ? "Your bread trains stood still last month." : `Your bread trains feed it, for ${bill(s, landCost(s, s.regions[reg]))} a month.`;
+    return !run ? "" : run.why ? "None of your bread got there last month." : `Your bread feeds it, for ${bill(s, landCost(s, s.regions[reg]))} a month.`;
   };
   function stormBreadJobs(s, r, up) {
     const out = [], nat = s.human;
     if (!nat) return out;
     if (breadOn(s) && r.ctrl === nat) {
-      if (landRun(s, r)) out.push({ key: "nobread", label: "Stop the bread trains", detail: `They cost ${bill(s, landCost(s, r))} a month.`, ok: up, why: up ? "" : NOT_UP });
+      if (landRun(s, r)) out.push({ key: "nobread", label: "Stop the bread", detail: `It costs ${bill(s, landCost(s, r))} a month.`, ok: up, why: up ? "" : NOT_UP });
       else if (whyNotFeedLand(s, nat, r.id) === null) out.push({ key: "bread", label: `Send bread · ${bill(s, landCost(s, r))} a month`, detail: `From your own depots, after your armies have eaten. The anger here dies down faster, and fewer join the partisans.${squeezed(s, r) ? " You stop taking more from it." : ""}`, ok: up, why: up ? "" : NOT_UP });
     }
     if (stormWaitOn(s) && waitsOf(s, nat).some((w) => w.from === r.id && waitingCorps(s, w).length)) out.push({ key: "nowait", label: "Stop waiting for a storm", detail: "The army comes out of hiding and waits for your orders again.", ok: up, why: up ? "" : NOT_UP });
@@ -141546,13 +141552,13 @@
       const place3 = land2 ? placeName(s.regions[reg].name) : theName(s.nations[which]);
       if (part2[1] === "stop") {
         const why2 = stopBread(s, nat, land2 ? reg : which);
-        return { ok: why2 === null, note: why2 ?? `Your bread trains to ${place3} stop.` };
+        return { ok: why2 === null, note: why2 ?? `Your bread for ${place3} stops.` };
       }
       if (part2[1] !== "land" && part2[1] !== "folk") return null;
       const why = land2 ? feedLand(s, nat, reg) : feedFolk(s, nat, which);
       if (why) return { ok: false, note: why };
       const cost = land2 ? landCost(s, s.regions[reg]) : hungryNeutrals(s, nat).find((x) => x.nat === which)?.cost ?? 0;
-      return { ok: true, note: `Bread trains go to ${place3} every month, for ${bill(s, cost)}. The first arrives as this month ends.${cost > spare(s, nat) ? " You cannot spare that much now: they stand still until you can." : ""}` };
+      return { ok: true, note: `Bread ${byShip(s, nat, land2 ? reg : which) ? "ships" : "trains"} go to ${place3} every month, for ${bill(s, cost)}. The first arrives as this month ends.${cost > spare(s, nat) ? " You cannot spare that much now: none leaves until you can." : ""}` };
     }
     return null;
   }
@@ -144007,7 +144013,10 @@
         else if (to.length || close3.near || close3.nearAllies) steps.push({ nat, note: `${s.nations[nat].adj} forces are on the move.`, taken: [], battles: [], focus: to.length ? to.slice(0, 6) : close3.arrows.map((a) => a.to).slice(0, 6), mine: false, moved: true, ...nearOf(false), view: view2(true) });
         return;
       }
-      const some3 = (names) => names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
+      const some3 = (all) => {
+        const names = [...new Set(all)];
+        return names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
+      };
       const won = reps.filter((r) => r.taken).map((r) => r.regionName);
       const held4 = reps.filter((r) => !r.taken).map((r) => r.regionName);
       const walked = taken2.filter((id) => !reps.some((r) => r.taken && r.region === id)).map((id) => s.regions[id].name);
