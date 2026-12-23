@@ -37,8 +37,9 @@ press	THE SECRET WAR
 # 007: COMPUTER COUNTRIES. Must show its rows: The enemy prepares, The enemy under your fog, Countries take their
 # chance, America's patience and the rest
 press	COMPUTER COUNTRIES
-# 008: THE SCREEN. Must show Screen size, The small map in the corner, The compass, Sliding the map at the window's
-# edge, Two-finger slide on a trackpad, The adviser, and "Front door: OPTIONS sorted under headings" reading ON
+# 008: THE SCREEN. Must show its first rows: The adviser, Sliding the map at the window's edge, Two-finger slide on a
+# trackpad, Screen size, The small map in the corner, The compass. Its last two (the practice battle's staff notes, and
+# "Front door: OPTIONS sorted under headings" reading ON) stand in sight or under the plate, one press away
 press	THE SCREEN
 # 009: ARMIES. Must show the bar lit, the heading, and the first rows of some twenty: more than the page holds, so the
 # plate under them counts the rest ("... MORE")

@@ -187,6 +187,23 @@ describe('the picture steps', () => {
     expect(steps.some((s) => s.startsWith('end-month'))).toBe(false);
   });
 
+  it('the screen-size steps reach their row through its heading: THE SCREEN, then the size', () => {
+    // (Tuesday's Mac run, 22 December 2026: scroll-to never reached the Screen size row, some fifty rows down the list.)
+    const screen = src('Tools/map_feel/screen.steps.txt').split('\n').filter((l) => l.trim() && !l.startsWith('#'));
+    for (const size of ['MEDIUM', 'SMALL', 'LARGE']) {
+      const at = screen.indexOf(`press\t${size}`);
+      expect(at, size).toBeGreaterThan(2);
+      expect(screen.slice(at - 3, at)).toEqual(['press\tMENU', 'press\tOPTIONS', 'press\tTHE SCREEN']);
+    }
+    expect(screen.some((l) => l.startsWith('scroll-to'))).toBe(false);
+    // ...and the row is among the first six of its shelf, the three lines a page shows under the bars.
+    const onScreen = [...ownRows, ...shipRows].filter((r) => shelfOf(r.id, r.name) === 'screen').map((r) => r.id);
+    for (const id of ['screensize', 'smallmap', 'compass']) {
+      expect(onScreen.indexOf(id), id).toBeGreaterThan(-1);
+      expect(onScreen.indexOf(id), id).toBeLessThan(6);
+    }
+  });
+
   it('name the launch words a run needs, and every bar of the page in the order the shelves stand', () => {
     const flat = file.replace(/\n# ?/g, ' ').replace(/\s+/g, ' ');
     for (const word of ['-TheaterScreenSize=medium', '-TheaterR2RowsAsShipped', '-TheaterR2Without=optionshelves']) expect(flat).toContain(word);
