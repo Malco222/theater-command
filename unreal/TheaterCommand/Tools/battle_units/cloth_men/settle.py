@@ -2,6 +2,7 @@
 through its skirt; what hangs from his belt laid close; his chin strap laid against his jaw"""
 
 import numpy as np
+import trimesh
 from scipy.sparse import coo_matrix, diags
 from scipy.spatial import cKDTree
 
@@ -37,6 +38,7 @@ HANG = 0.006  # what hangs from the belt lies this far off him
 SEAM = 0.022  # the length of a shoulder strap that goes down into the seam
 BURIED = 0.007  # the sleeve is this deep under its cuff
 SNUG = 0.002  # a chin strap's inside from the fullest of the faces
+CROWN = {'B': 0.004, 'C': 0.007, 'D': 0.007}  # his skull this far under his hat, size by size
 
 
 def neighbours(n, t):
@@ -214,3 +216,39 @@ def snug(levels, faces):
     gap = np.clip(gap[by].mean(1), -0.006, 0.016)
     ease = np.clip((np.quantile(p[:, 2], 0.97) - p[:, 2]) / 0.03, 0, 1)
     carry(levels, 'chin', -way * (gap * ease)[:, None])
+
+
+def through(mid, way, e):
+    """how far from the middle of his head a hat's outside lies, each way; nothing where the hat isn't"""
+    hat = trimesh.Trimesh(e['p2'], e['t2'], process=False)
+    hit, ray, _ = hat.ray.intersects_location(np.tile(mid, (len(way), 1)), way)
+    far = np.zeros(len(way))
+    np.maximum.at(far, ray, np.linalg.norm(hit - mid, axis=1))
+    return far
+
+
+def under_hats(levels, hats=('helmet', 'cap', 'cap_turnup', 'fur_crown', 'fur_front', 'fur_sides', 'fur_down')):
+    """a hat in few triangles cuts its corners, and his crown would come through: at the smaller sizes the skull is drawn
+    in towards its middle until it lies CROWN under every hat he may wear, wherever the fine hat covers him"""
+    for level, clear in CROWN.items():
+        head = first(levels.get(level, []), 'face')
+        if head is None:
+            continue
+        p, t = head['p2'], head['t2']
+        mid = np.array([np.median(p[p[:, 2] > 1.6][:, 0]), 0, 1.655])
+        places, at = np.unique(p.round(5), axis=0, return_inverse=True)
+        k = at.ravel()[t]
+        w = np.array([(i, j, 6 - i - j) for i in range(7) for j in range(7 - i)]) / 6
+        q = np.einsum('kj,njd->nkd', w, places[k]).reshape(-1, 3) - mid
+        far = np.linalg.norm(q, axis=1)
+        way = q / far[:, None]
+        room = np.full(len(q), np.inf)
+        for name in hats:
+            fine, few = first(levels['A'], name), first(levels[level], name)
+            if few is not None:
+                off, whole = through(mid, way, few), through(mid, way, fine)
+                steel = (whole > 0) & (off > 0.8 * whole)  # (and not the lid under it: fewer.py's helmet)
+                room = np.where(steel, np.minimum(room, off), room)
+        keep = np.ones(len(places))
+        np.minimum.at(keep, k.ravel(), np.repeat(np.clip((room - clear) / far, 0.5, 1).reshape(len(k), -1).min(1), 3))
+        head['p2'] = mid + (p - mid) * keep[at.ravel()][:, None]
