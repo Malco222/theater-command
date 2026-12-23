@@ -517,14 +517,14 @@ void AAirBattle::HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const
 			continue; // (gone with its wing: HullPiece hangs it there)
 		}
 		const bool bDead = std::find(P.DeadEngines.begin(), P.DeadEngines.end(), Engine) != P.DeadEngines.end();
-		const int32 Stage = !bDead || P.Soot < 0.02 ? 0 : P.Soot < 0.3 ? 1 : P.Soot < 0.75 ? 2 : AirHull::SootStages;
+		const int32 Sooted = !bDead || P.Soot < 0.02 ? 0 : P.Soot < 0.3 ? 1 : P.Soot < 0.75 ? 2 : AirHull::SootStages;
 		TWeakObjectPtr<UStaticMeshComponent>& Hung = Made.HullSoot[Engine - 1];
-		if (Stage == Made.HullSootAt[Engine - 1] && (Stage == 0) == !Hung.IsValid())
+		if (Sooted == Made.HullSootAt[Engine - 1] && (Sooted == 0) == !Hung.IsValid())
 		{
 			continue;
 		}
-		UStaticMesh* Black = Stage > 0 ? HullSootOf(Engine, Stage) : nullptr;
-		if (Stage > 0 && !Black)
+		UStaticMesh* Black = Sooted > 0 ? HullSootOf(Engine, Sooted) : nullptr;
+		if (Sooted > 0 && !Black)
 		{
 			continue; // (being made: as it was till then)
 		}
@@ -533,7 +533,7 @@ void AAirBattle::HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const
 			Hung->DestroyComponent();
 		}
 		Hung = Black ? HullHung(Mesh, Black, P.Key, Near->Middle, false) : nullptr;
-		Made.HullSootAt[Engine - 1] = Stage;
+		Made.HullSootAt[Engine - 1] = Sooted;
 	}
 	HullShow(Made, true);
 	if (Made.HullGone != 0)
@@ -626,9 +626,9 @@ void AAirBattle::HullDrop(FPlaneMade& Made)
 		}
 		Ink->Reset();
 	}
-	for (int32& Stage : Made.HullSootAt)
+	for (int32& Sooted : Made.HullSootAt)
 	{
-		Stage = 0;
+		Sooted = 0;
 	}
 	for (const TWeakObjectPtr<UProceduralMeshComponent>& Screw : Made.HullLoose)
 	{
@@ -733,8 +733,8 @@ void AAirBattle::HullTearReady()
 	const double Began = FPlatformTime::Seconds();
 	FString Why;
 	const AirHull::FPackRef Pack = AirHull::Read(Why);
-	const TUniquePtr<AirHullTear::Torn> Torn = AirHull::TearApart(Pack);
-	if (!Torn.IsValid())
+	const TUniquePtr<AirHullTear::Torn> Apart = AirHull::TearApart(Pack);
+	if (!Apart.IsValid())
 	{
 		State->TornOffOn = 0;
 		return;
@@ -747,11 +747,11 @@ void AAirBattle::HullTearReady()
 		TArray<const AirHullPack::Group*> Groups;
 		if (K >= AirHullTear::Parts)
 		{
-			Groups.Add(&Torn->Shows[(K - AirHullTear::Parts) / 2][(K - AirHullTear::Parts) % 2]);
+			Groups.Add(&Apart->Shows[(K - AirHullTear::Parts) / 2][(K - AirHullTear::Parts) % 2]);
 		}
 		else
 		{
-			Groups.Add(&Torn->Of[K]);
+			Groups.Add(&Apart->Of[K]);
 			// (her doors, turrets and hand guns, at rest, on the part each of them is on)
 			for (const AirHullPack::Group& Each : Pack->Hull.Groups)
 			{
@@ -774,7 +774,7 @@ void AAirBattle::HullTearReady()
 	HullHearts.Reset();
 	for (int32 Mask = 0; Mask <= AirHullTear::AllParts; ++Mask)
 	{
-		HullHearts.Add(Frame.Place(AirHullTear::Heart(*Torn, Mask)));
+		HullHearts.Add(Frame.Place(AirHullTear::Heart(*Apart, Mask)));
 	}
 	UE_LOG(LogTheater, Display, TEXT("Air battle: wings and tails that tear off: on (the Battle rules card, or -TheaterAirTornOff): the new B-17 in %d parts and %d torn ends, cut in %.0f ms, their meshes made in %.0f ms."),
 		static_cast<int32>(AirHullTear::Parts), static_cast<int32>(AirHullTear::Breaks) * 2, 1000.0 * (Cut - Began), 1000.0 * (FPlatformTime::Seconds() - Cut));
@@ -900,13 +900,13 @@ UStaticMesh* AAirBattle::HullCut(const TSharedPtr<AirHull::FLaying, ESPMode::Thr
 	return Made;
 }
 
-UStaticMesh* AAirBattle::HullSootOf(int32 Engine, int32 Stage)
+UStaticMesh* AAirBattle::HullSootOf(int32 Engine, int32 Sooted)
 {
-	TSharedPtr<AirHull::FSooting, ESPMode::ThreadSafe>& Sooting = HullSoots.FindOrAdd(Engine * 8 + Stage);
+	TSharedPtr<AirHull::FSooting, ESPMode::ThreadSafe>& Sooting = HullSoots.FindOrAdd(Engine * 8 + Sooted);
 	if (!Sooting.IsValid())
 	{
 		FString Why;
-		Sooting = AirHull::LaySoot(AirHull::Read(Why), Engine, Stage);
+		Sooting = AirHull::LaySoot(AirHull::Read(Why), Engine, Sooted);
 	}
 	if (!Sooting->bMade && Sooting->Done.IsReady() && HullSootFrame != HullFrame)
 	{
@@ -920,7 +920,7 @@ UStaticMesh* AAirBattle::HullSootOf(int32 Engine, int32 Stage)
 			HullSootMeshes.Add(Made);
 			Sooting->Mesh = Made;
 		}
-		UE_LOG(LogTheater, Display, TEXT("Air battle: the soot behind the new B-17's engine %d, stage %d: %.0f ms on a thread, its mesh %.1f ms."), Engine, Stage, Sooting->Ms, 1000.0 * (FPlatformTime::Seconds() - Began));
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the soot behind the new B-17's engine %d, stage %d: %.0f ms on a thread, its mesh %.1f ms."), Engine, Sooted, Sooting->Ms, 1000.0 * (FPlatformTime::Seconds() - Began));
 		Sooting->Soot = AirHullPack::Group();
 	}
 	return Sooting->Mesh.Get();
@@ -972,22 +972,22 @@ bool AAirBattle::HullPiece(const AirShow::Thing& T, const FVector& At)
 		{
 			Piece->Off = FVector::ZeroVector;
 		}
-		USceneComponent* Root = NewObject<USceneComponent>(this, MakeUniqueObjectName(this, USceneComponent::StaticClass(), TEXT("AirHullPiece")));
-		Root->SetupAttachment(GetRootComponent());
-		Root->SetMobility(EComponentMobility::Movable);
-		Root->SetUsingAbsoluteLocation(true);
-		Root->SetUsingAbsoluteRotation(true);
-		Root->SetUsingAbsoluteScale(true);
-		Root->SetWorldLocationAndRotation(Made->Was.GetLocation(), Piece->Stood);
-		Root->RegisterComponent();
-		Piece->Root = Root;
-		HullHangTorn(Root, Of, Near->Middle, Made->bShadow, Mask, Piece->Hung);
+		USceneComponent* Carrier = NewObject<USceneComponent>(this, MakeUniqueObjectName(this, USceneComponent::StaticClass(), TEXT("AirHullPiece")));
+		Carrier->SetupAttachment(GetRootComponent());
+		Carrier->SetMobility(EComponentMobility::Movable);
+		Carrier->SetUsingAbsoluteLocation(true);
+		Carrier->SetUsingAbsoluteRotation(true);
+		Carrier->SetUsingAbsoluteScale(true);
+		Carrier->SetWorldLocationAndRotation(Made->Was.GetLocation(), Piece->Stood);
+		Carrier->RegisterComponent();
+		Piece->Root = Carrier;
+		HullHangTorn(Carrier, Of, Near->Middle, Made->bShadow, Mask, Piece->Hung);
 		for (int32 Engine = 1; Engine <= 4; ++Engine)
 		{
 			UStaticMesh* Black = (Mask >> AirHullTear::PartOfEngine(Engine) & 1) != 0 && Made->HullSootAt[Engine - 1] > 0 ? HullSootOf(Engine, Made->HullSootAt[Engine - 1]) : nullptr;
 			if (Black)
 			{
-				Piece->Hung.Add(HullHung(Root, Black, Of, Near->Middle, false));
+				Piece->Hung.Add(HullHung(Carrier, Black, Of, Near->Middle, false));
 			}
 		}
 		// Its airscrews with it, standing still: those that went with a wing (HullTear), or that were still turning on one
@@ -1002,7 +1002,7 @@ bool AAirBattle::HullPiece(const AirShow::Thing& T, const FVector& At)
 				{
 					continue;
 				}
-				Screw->AttachToComponent(Root, FAttachmentTransformRules::KeepRelativeTransform);
+				Screw->AttachToComponent(Carrier, FAttachmentTransformRules::KeepRelativeTransform);
 				if (Screw->GetNumSections() > 1)
 				{
 					Screw->SetMeshSectionVisible(0, false);
@@ -1021,9 +1021,9 @@ bool AAirBattle::HullPiece(const AirShow::Thing& T, const FVector& At)
 		// (hers no more: shown again after this, a battle sought back, she is made again whole)
 		Made->HullGone |= Mask;
 	}
-	USceneComponent* Root = Piece->Root.Get();
+	USceneComponent* Carrier = Piece->Root.Get();
 	const AirParts::FShape* Near = AirParts::HullShapeOf(Piece->Shape);
-	if (!Root || !Near)
+	if (!Carrier || !Near)
 	{
 		return false;
 	}
@@ -1032,19 +1032,19 @@ bool AAirBattle::HullPiece(const AirShow::Thing& T, const FVector& At)
 	if (!Piece->Ink.IsValid())
 	{
 		const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>* Laying = HullLayings.Find(Piece->Shape);
-		Piece->Ink = Laying ? HullOver(HullCut(*Laying, Piece->Mask), Root, Near->Middle) : nullptr;
+		Piece->Ink = Laying ? HullOver(HullCut(*Laying, Piece->Mask), Carrier, Near->Middle) : nullptr;
 	}
 	if (!Piece->OwnInk.IsValid())
 	{
 		const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>* Own = HullOwns.Find(Piece->Of);
-		Piece->OwnInk = Own ? HullOver(HullCut(*Own, Piece->Mask), Root, Near->Middle) : nullptr;
+		Piece->OwnInk = Own ? HullOver(HullCut(*Own, Piece->Mask), Carrier, Near->Middle) : nullptr;
 	}
 	// How it has turned since it parted, about the way she stood, and its weight on the piece's path.
 	const AirHullTear::Swing Turned = AirHullTear::SwingOf(Piece->Mask, T.Flutter > 0.0, T.Spin, T.Age);
 	const FQuat HalfRound = FRotator(0.0, 180.0, 0.0).Quaternion();
 	const FQuat Now = FQuat(FVector::UpVector, Turned.Round) * Piece->Stood * HalfRound.Inverse()
 		* FRotator(FMath::RadiansToDegrees(Turned.Over), 0.0, FMath::RadiansToDegrees(Turned.Roll)).Quaternion() * HalfRound;
-	Root->SetWorldLocationAndRotation(At + Piece->Off - Now.RotateVector(Piece->Heart), Now);
+	Carrier->SetWorldLocationAndRotation(At + Piece->Off - Now.RotateVector(Piece->Heart), Now);
 	return true;
 }
 

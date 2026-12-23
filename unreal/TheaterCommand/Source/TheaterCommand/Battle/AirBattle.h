@@ -1344,7 +1344,7 @@ private:
 	bool HullTorn(const FPlaneMade& Made, const AirShow::PlaneOut& P) const;
 	void HullTear(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const FVector& Middle, int32 Key, int32 Gone);
 	void HullHangTorn(USceneComponent* To, int32 Key, const FVector& Middle, bool bShadow, int32 Mask, TArray<TWeakObjectPtr<UStaticMeshComponent>>& Into);
-	UStaticMesh* HullSootOf(int32 Engine, int32 Stage);
+	UStaticMesh* HullSootOf(int32 Engine, int32 Sooted);
 	bool HullPiece(const AirShow::Thing& T, const FVector& At);
 	void HullPieceDrop(FHullPiece& Piece);
 	void HullPiecesTick();
