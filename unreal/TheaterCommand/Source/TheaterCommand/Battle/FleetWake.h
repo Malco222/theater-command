@@ -74,7 +74,7 @@ namespace FleetWake
 		double Along = 0.0; // the place's own point of her path (metres), so that its pattern stays with the water
 		int Seed = 0;
 	};
-	/** All that holds across her path there, worked out once for a stretch of it. */
+	/** All that holds across her path there, worked out once for the end of each stretch of it. */
 	struct Lane
 	{
 		float X = 0, Hull = 0, Crest = 0, Reach = 0;                             // where her side and her bow wave's crest lie; past Reach only her wave's arms
@@ -85,12 +85,12 @@ namespace FleetWake
 		float Boil = 0, Net = 0, Rim = 0, Glass = 0, Half = 1, Soft = 1, Heap = 0, HeapOut = 1; // her screws' water
 		float Ragged[2] = { 0.5f, 0.5f }, Longer[2] = { 0.5f, 0.5f }, Broader[2] = { 0.5f, 0.5f }; // 0 to 1 along her path, to port and to starboard
 		float Clear3 = 1;                                                        // whether the picture is fine enough for a pattern of three metres
-		float Roll = 0, Unit = 0, Fade = 0, Sternward = -1, Breaks = 0, Clear = 0; // her arms and rollers
+		float Roll = 0, Unit = 0, Fade = 0, Sternward = 0, Breaks = 0, Clear = 0, Widest = 1; // her arms and rollers
 	};
 	Lane LaneBy(const By& Her);
-	/** Off: metres from her path (starboard positive). Along: the place's own point of her path (metres), so that its
+	/** The water between two such, Share of the way (0 to 1) from First to Second. Off: metres from her path (starboard positive). Along: the place's own point of her path (metres), so that its
 	 * pattern stays with the water. */
-	Water WaterIn(const Lane& In, float Off, float Along, int Seed);
+	Water WaterIn(const Lane& First, const Lane& Second, float Share, float Off, float Along, int Seed);
 	/** Her half breadth at the water X metres aft of her stem. */
 	double HullHalf(double Long, double Beam, double X);
 	/** How high her bow wave stands (metres), and where its crest runs, out from her middle line X metres aft of her stem. */

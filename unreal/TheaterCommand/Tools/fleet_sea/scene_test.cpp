@@ -188,7 +188,10 @@ int main(int Argc, char** Argv)
 	const int Frames = static_cast<int>(std::floor((EndT - BeginT) * 30.0)) + 1;
 
 	Rule Numbers{ "every number handed to the water is one" }, OnBoard{ "nothing lies further off than the sea is broad" }, Unit{ "every way is of length 1" }, Order{ "a wake's points run on in time, and on along her path" },
-		Joined{ "a ship making way has her wake up to her stern" }, WayMade{ "every ship shown making way is there, once" }, Oiled{ "each slick of the battle is in the water, as large as the battle has it" }, Shares{ "every share lies from 0 to 1" };
+		Joined{ "a ship making way has her wake up to her stern" }, WayMade{ "every ship shown making way is there, once" }, Oiled{ "each slick of the battle is in the water, as large as the battle has it" }, Shares{ "every share lies from 0 to 1" }, Drawn{ "drawn, the water stands nowhere higher or deeper than eight metres, and is a number everywhere" };
+	FleetWake::Window NearPane(512), BroadPane(512);
+	double DrawAt = -1.0e9;
+	size_t Drew = 0;
 	size_t MostShips = 0, MostTracks = 0, MostPatches = 0, MostSteps = 0;
 	int32 MostFires = 0;
 	double Took = 0.0, Longest = 0.0;
@@ -285,6 +288,22 @@ int main(int Argc, char** Argv)
 				Joined.Ask(bHas && std::hypot(Ship.Path.back().X - Sx, Ship.Path.back().Y - Sy) < 1.0 && std::fabs(Ship.Path.back().T - T) < 1e-6, T, Ship.Key);
 			}
 		}
+		// (now and then the scene is drawn as the game draws it, near one of the ships and over the whole action)
+		if (T >= DrawAt && !S.Ships.empty())
+		{
+			DrawAt = T + 11.0;
+			const FleetWake::Ship& About = S.Ships[Drew++ % S.Ships.size()];
+			for (FleetWake::Window* Pane : { &NearPane, &BroadPane })
+			{
+				const double Size = Pane == &NearPane ? 340.0 : 4000.0;
+				Pane->Draw(S, About.X, About.Y, Size);
+				for (int K = 0; K < 128 * 128; ++K)
+				{
+					const double Up = Pane->UpAt(About.X + ((K % 128) / 128.0 - 0.5) * Size * 0.96, About.Y + ((K / 128) / 128.0 - 0.5) * Size * 0.96);
+					Drawn.Ask(std::fabs(Up) < 8.0, T, About.Key); // (not a number is not under eight either)
+				}
+			}
+		}
 		for (const SeaShow::ShipOut& Ship : Show.Ships())
 		{
 			const bool bWay = Ship.bShown && Ship.Wake > 0.2 && Ship.Dived < 1.5 && (Ship.Doing != SeaShow::Fate::Sinking || Ship.Down < 0.35);
@@ -321,7 +340,7 @@ int main(int Argc, char** Argv)
 		MostSteps = std::max(MostSteps, Steps);
 		MostFires = std::max(MostFires, G.RealSea->Fires.Num());
 	}
-	for (const Rule* R : { &Numbers, &OnBoard, &Unit, &Order, &Joined, &WayMade, &Oiled, &Shares })
+	for (const Rule* R : { &Numbers, &OnBoard, &Unit, &Order, &Joined, &WayMade, &Oiled, &Shares, &Drawn })
 	{
 		Check(R->What, R->Broke == 0, std::to_string(R->Held) + " asked, " + std::to_string(R->Broke) + " broke it" + (R->First.empty() ? "" : ", first " + R->First));
 	}

@@ -1,7 +1,8 @@
 #!/bin/bash
 # The real water's cloud test (row "realsea"; Battle/FleetSea and its parts). No Unreal and no graphics chip:
 #   - scene_test: the sea battle's own LayRealSea and LightRealSea, cut out of Battle/SeaBattle.cpp as they stand
-#     (scene_cut.py), played over each recorded battle and held to their rules;
+#     (scene_cut.py), played over each recorded battle and held to their rules, and what they lay drawn every 11 seconds;
+#   - wake_test: a ship's own waves have no steps in them;
 #   - look: the picture maker built (the waves, the wakes and the shader's own text, compiled as C++), and one moment of
 #     Samar drawn with it into OUT/samar.ppm, to be looked at;
 #   - chip_check: the shader's text as the material gets it, through Microsoft's compiler, where DXC names it (a release of
@@ -25,14 +26,16 @@ PARTS=("$SRC/Battle/SeaShow.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/SeaFeed
 for AIR_PART in AirShowTroops.cpp AirMarks.cpp; do
   if [ -f "$SRC/Battle/$AIR_PART" ]; then PARTS+=("$SRC/Battle/$AIR_PART"); fi
 done
-rm -f "$OUT/scene_test" "$OUT/look"
+rm -f "$OUT/scene_test" "$OUT/look" "$OUT/wake_test"
 step "scene_cut" python3 -I -B "$HERE/scene_cut.py" "$SRC" "$OUT/cut"
-step "scene_test (build)" "$CXX" -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" -I"$OUT/cut" -I"$ROOT/Tools/sea_waves" "$HERE/scene_test.cpp" "${PARTS[@]}" -o "$OUT/scene_test"
+step "scene_test (build)" "$CXX" -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" -I"$OUT/cut" -I"$ROOT/Tools/sea_waves" "$HERE/scene_test.cpp" "${PARTS[@]}" "$SRC/Battle/FleetWake.cpp" "$SRC/Battle/FleetSwell.cpp" -lpthread -o "$OUT/scene_test"
 if [ -x "$OUT/scene_test" ]; then
   for F in "$ROOT"/Content/Data/SeaBattles/*.json "$ROOT"/Tools/sea_show/stand-ins/*.json; do
     step "scene_test $(basename "$F" .json)" "$OUT/scene_test" "$F"
   done
 fi
+step "wake_test (build)" "$CXX" -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" "$HERE/wake_test.cpp" "$SRC/Battle/FleetWake.cpp" "$SRC/Battle/FleetSwell.cpp" -lpthread -o "$OUT/wake_test"
+if [ -x "$OUT/wake_test" ]; then step "wake_test" "$OUT/wake_test"; fi
 step "look (build)" "$CXX" -std=c++20 -O3 -march=native -Wall -Wextra -I"$SRC" -I"$HERE" "$HERE/look.cpp" "$SRC/Battle/FleetSwell.cpp" "$SRC/Battle/FleetSeaCore.cpp" "$SRC/Battle/FleetWake.cpp" \
   "$SRC/Battle/ShipFineCore.cpp" "$SRC/Battle/ShipPaintCore.cpp" -lz -lpthread -o "$OUT/look"
 if [ -x "$OUT/look" ] && [ -x "$OUT/scene_test" ]; then
