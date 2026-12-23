@@ -123,6 +123,15 @@ class APlayerController;
  *                         Slate.MaxFontAtlasPagesBeforeFlush), where it had one and threw every letter away each time a
  *                         second was wanted: a 25 to 45 ms frame about ten times in a two-minute journey (the same
  *                         capture). Read once, as the table is laid. 0: one page, as before. The same letters either way.
+ *   tc.Speed.SkyTrim      1 (default, 23 December 2026): a land battle's clouds are drawn only as far as their one mesh
+ *                         holds puffs (it has room for the fullest sky, 576,000 triangles; over a field some six places
+ *                         in ten stand empty), and not at all in a frame whose picture no puff can stand in, as when the
+ *                         eye looks down on the field (AirSky::Chip::AnySeen; the battle's log says how many frames had
+ *                         none). 0: the whole mesh every frame, as before. The same picture either way.
+ *   tc.Speed.SpareLight   1 (default, 23 December 2026): the light Unreal works out every frame for lit see-through things
+ *                         in the air round the eye is left out (r.TranslucencyLightingVolume 0): every see-through
+ *                         material of the game's is unlit, so nothing reads it. Read once, as the table is laid. 0: it is
+ *                         worked out, as before. The same picture either way.
  *   tc.Speed.StandOne     1 (default): one ready fine sheet is stood a frame, and the next the frame after. Standing a
  *                         sheet stands the coarse sheet's tiles round it afresh and hands them and its own to the draw
  *                         thread: 25 to 30 ms, and two stood in one frame made a 45 ms one (the same capture). 0: every
@@ -368,6 +377,7 @@ namespace TheaterSpeed
 	double TileTime(); // the ms of tiles stood up in a frame: 0 for no limit, as before
 	int32 QuietModel(); // 0 as before, 1 one thread a sheet, 2 the background's priority, 3 its own lowest thread, 4 and background work on a Mac
 	bool StandOne();
+	bool SkyTrim(); // (tc.Speed.SkyTrim) a land battle's clouds drawn only where they could be seen: false the whole mesh, as before
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before
 	bool MonthSpread();
 	bool MonthQuick(); // (tc.Speed.MonthQuick) a new month laid the short way: false as before

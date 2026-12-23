@@ -6332,6 +6332,10 @@ struct FLandSky
 	int32 Lays = 0;
 	double LaySeconds = 0.0, LayBytes = 0.0;
 	bool bDroppedSaid = false;
+	// (tc.Speed.SkyTrim: how many of that mesh's pieces are drawn, and of the frames since the sky's last line in the log
+	// how many had no cloud in the picture and so drew none: TrimSky)
+	int32 PiecesShown = 0;
+	int32 Frames = 0, FramesBare = 0;
 	// The grade laid over the whole world while the battle stands, under the eye's own (KeepTheLook), and its check.
 	TWeakObjectPtr<APostProcessVolume> Grade;
 	bool bLookSaid = false, bTargetSaid = false;
@@ -7070,34 +7074,11 @@ void ALandBattle::LaySky()
 			// off, to give it a size), and its bounds are stretched over every cloud it can draw (200 km round, a little
 			// past the drawn 20 km and the wind's carry over a long battle): it is never left out of the picture, and if
 			// the material ever fails the points stay where they are made, where nothing is seen.
+			// It is made in pieces (sections) of a few hundred slots, in the slots' order, so that those past the puffs laid
+			// are not drawn (TrimSky): one mesh has one distance, so its sections are drawn in the order they are made, and
+			// the puffs still lie far to near.
 			std::vector<float> RingPlaces, SlotPlaces;
 			Chip->PointPlaces(RingPlaces, SlotPlaces);
-			const int32 Count = static_cast<int32>(RingPlaces.size() / 2);
-			TArray<FVector> Points;
-			Points.Init(FVector::ZeroVector, Count);
-			TArray<FVector2D> Rings, Slots;
-			Rings.SetNum(Count);
-			Slots.SetNum(Count);
-			for (int32 Index = 0; Index < Count; ++Index)
-			{
-				const size_t P = static_cast<size_t>(Index) * 2;
-				Rings[Index] = FVector2D(RingPlaces[P], RingPlaces[P + 1]);
-				Slots[Index] = FVector2D(SlotPlaces[P], SlotPlaces[P + 1]);
-			}
-			if (Count > 1)
-			{
-				Points[0] = FVector(-1.0, -1.0, -1.0);
-				Points[Count - 1] = FVector(1.0, 1.0, 1.0);
-			}
-			const std::vector<int> Made = Chip->Triangles();
-			TArray<int32> Triangles;
-			Triangles.Reserve(static_cast<int32>(Made.size()));
-			for (const int Index : Made)
-			{
-				Triangles.Add(Index);
-			}
-			TArray<FVector> Normals;
-			Normals.Init(FVector::UpVector, Count);
 			UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this, TEXT("LandCloudsTurned"));
 			Mesh->bUseAsyncCooking = false;
 			Mesh->SetupAttachment(Root);
@@ -7108,16 +7089,49 @@ void ALandBattle::LaySky()
 			Mesh->RegisterComponent();
 			const FVector Carried = WorldWay(Drift.X, Drift.Y, 0.0) * UnitsPerMetre;
 			Mesh->SetRelativeLocation(Carried);
-			Mesh->CreateMeshSection(0, Points, Triangles, Normals, Rings, Slots, TArray<FVector2D>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), false);
-			Mesh->SetMaterial(0, TurnedInk);
+			const int32 Pieces = Chip->Pieces();
+			size_t From = 0;
+			for (int32 Piece = 0; Piece < Pieces; ++Piece)
+			{
+				const int32 Count = Chip->SlotsIn(Piece) * Chip->PerPuff();
+				TArray<FVector> Points;
+				Points.Init(FVector::ZeroVector, Count);
+				TArray<FVector2D> Rings, Slots;
+				Rings.SetNum(Count);
+				Slots.SetNum(Count);
+				for (int32 Index = 0; Index < Count; ++Index)
+				{
+					const size_t P = (From + static_cast<size_t>(Index)) * 2;
+					Rings[Index] = FVector2D(RingPlaces[P], RingPlaces[P + 1]);
+					Slots[Index] = FVector2D(SlotPlaces[P], SlotPlaces[P + 1]);
+				}
+				From += static_cast<size_t>(Count);
+				if (Count > 1)
+				{
+					Points[0] = FVector(-1.0, -1.0, -1.0);
+					Points[Count - 1] = FVector(1.0, 1.0, 1.0);
+				}
+				const std::vector<int> Made = Chip->PieceTriangles(Piece);
+				TArray<int32> Triangles;
+				Triangles.Reserve(static_cast<int32>(Made.size()));
+				for (const int Index : Made)
+				{
+					Triangles.Add(Index);
+				}
+				TArray<FVector> Normals;
+				Normals.Init(FVector::UpVector, Count);
+				Mesh->CreateMeshSection(Piece, Points, Triangles, Normals, Rings, Slots, TArray<FVector2D>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+				Mesh->SetMaterial(Piece, TurnedInk);
+			}
+			Day.PiecesShown = Pieces;
 			Day.Turned = Mesh;
 			Day.Table = ChipTable;
 			Day.DriftShown = Carried;
 			Day.Lays = 1;
 			Day.LayBytes = static_cast<double>(Chip->RowsUsed()) * Wide * 16.0;
-			UE_LOG(LogTheater, Display, TEXT("Land battle look: the sky, %s from %.0f to %.0f m, %d clouds of %d puffs, %.0f%% of the sky, drawn as the sheet's shapes, turned to the eye on the graphics chip (M_CloudTurned: %d puffs' room in one mesh made once, %d laid, %d left out; -TheaterSkyChip=0 turns them on the game's thread)."),
+			UE_LOG(LogTheater, Display, TEXT("Land battle look: the sky, %s from %.0f to %.0f m, %d clouds of %d puffs, %.0f%% of the sky, drawn as the sheet's shapes, turned to the eye on the graphics chip (M_CloudTurned: %d puffs' room in one mesh made once in %d pieces, %d laid, %d left out; -TheaterSkyChip=0 turns them on the game's thread)."),
 				Day.bDeck ? TEXT("a deck") : TEXT("scattered cumulus"), Day.Clouds.Base, Day.Clouds.Top, static_cast<int32>(Day.Clouds.Clouds.size()),
-				static_cast<int32>(Day.Clouds.Puffs.size()), Day.Clouds.Cover * 100.0, Chip->Room(), Chip->Laid(), Chip->Dropped());
+				static_cast<int32>(Day.Clouds.Puffs.size()), Day.Clouds.Cover * 100.0, Chip->Room(), Pieces, Chip->Laid(), Chip->Dropped());
 			Day.Chip = MoveTemp(Chip);
 			return;
 		}
@@ -7230,9 +7244,12 @@ void ALandBattle::DrawSky()
 		// (the sky's clock in the log every 30 s: how often the table was laid, what a lay cost this thread, what it sent)
 		if (RealT - Day.TurnsSaidAt >= 30.0)
 		{
-			UE_LOG(LogTheater, Log, TEXT("Land battle sky, %.0f s, on the graphics chip: %d table lays, %.2f ms a lay, %.2f MB sent; %d puffs laid, the nearest %.0f m off, laid again past %.1f m"),
-				RealT - Day.TurnsSaidAt, Day.Lays, Day.Lays > 0 ? Day.LaySeconds * 1000.0 / Day.Lays : 0.0, Day.LayBytes / 1.0e6, Chip.Laid(), Chip.Nearest(), Chip.Slack());
+			UE_LOG(LogTheater, Log, TEXT("Land battle sky, %.0f s, on the graphics chip: %d table lays, %.2f ms a lay, %.2f MB sent; %d puffs laid, the nearest %.0f m off, laid again past %.1f m; %d of the mesh's %d pieces drawn, none in %d frames of %d (no cloud in the picture)"),
+				RealT - Day.TurnsSaidAt, Day.Lays, Day.Lays > 0 ? Day.LaySeconds * 1000.0 / Day.Lays : 0.0, Day.LayBytes / 1.0e6, Chip.Laid(), Chip.Nearest(), Chip.Slack(),
+				Day.PiecesShown, Chip.Pieces(), Day.FramesBare, Day.Frames);
 			Day.TurnsSaidAt = RealT;
+			Day.Frames = 0;
+			Day.FramesBare = 0;
 			Day.Lays = 0;
 			Day.LaySeconds = 0.0;
 			Day.LayBytes = 0.0;
@@ -7298,6 +7315,63 @@ void ALandBattle::DrawSky()
 		Day.BothTurns = 0;
 		Day.TurnSeconds = 0.0;
 	}
+}
+
+void ALandBattle::TrimSky()
+{
+	// (tc.Speed.SkyTrim) The clouds' one mesh has room for every puff of the fullest sky, over half a million triangles,
+	// and the graphics chip worked through all of them every frame: the places no puff stands in, some six in ten, and the
+	// whole of it while the picture held nothing but the field. Now only the pieces with puffs in them are drawn, and none
+	// at all while no puff can stand in the picture (Chip::AnySeen: never no for one that shows). The same picture.
+	if (!SkyDay.IsValid() || !SkyDay->Chip.IsValid() || !State.IsValid() || !Eye)
+	{
+		return;
+	}
+	FLandSky& Day = *SkyDay;
+	UProceduralMeshComponent* Mesh = Day.Turned.Get();
+	if (!Mesh)
+	{
+		return;
+	}
+	LAND_SCOPE(Sky);
+	const AirSky::Chip& Chip = *Day.Chip;
+	int32 Want = Chip.Pieces();
+	if (TheaterSpeed::SkyTrim())
+	{
+		Want = FMath::Min(Want, Chip.PiecesLaid());
+		// Asked of the eye as this frame's picture will be taken: aimed and jolted. Not in the first seconds, while the
+		// sky's own light is still being caught from the scene, nor while another lens looks on (the film's, in a corner)
+		// or something under the battle has the view (KeepTheLook).
+		const APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+		if (RealT > 3.0 && !bCornerLens && Controller && Controller->GetViewTarget() == Eye.Get())
+		{
+			double Aspect = 16.0 / 9.0;
+			if (GEngine && GEngine->GameViewport)
+			{
+				FVector2D Size;
+				GEngine->GameViewport->GetViewportSize(Size);
+				Aspect = Size.X > 0.0 && Size.Y > 0.0 ? Size.X / Size.Y : Aspect;
+			}
+			// (the lens a twentieth wider than it is and a little more each way: the picture is shifted by parts of a dot
+			// from frame to frame to smooth its edges, and its sides are rounded to whole dots)
+			const double TanAcross = FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(static_cast<double>(Eye->GetCameraComponent()->FieldOfView), 1.0, 170.0) * 0.5));
+			const FVector At = Eye->GetActorLocation() / UnitsPerMetre;
+			const FRotationMatrix Way(Eye->GetActorRotation());
+			auto Field = [](const FVector& V) { return AirSky::Vec(V.Y, V.X, V.Z); };
+			if (!Chip.AnySeen(Field(At), Day.Clouds.DriftAt(State->Battle), Field(Way.GetScaledAxis(EAxis::X)), Field(Way.GetScaledAxis(EAxis::Y)), Field(Way.GetScaledAxis(EAxis::Z)),
+				TanAcross * 1.05 + 0.01, TanAcross / Aspect * 1.05 + 0.01))
+			{
+				Want = 0;
+			}
+		}
+	}
+	++Day.Frames;
+	Day.FramesBare += Want == 0 ? 1 : 0;
+	for (int32 Piece = FMath::Min(Want, Day.PiecesShown); Piece < FMath::Max(Want, Day.PiecesShown); ++Piece)
+	{
+		Mesh->SetMeshSectionVisible(Piece, Piece < Want);
+	}
+	Day.PiecesShown = Want;
 }
 
 void ALandBattle::KeepTheLook()
@@ -7814,6 +7888,7 @@ void ALandBattle::Tick(float DeltaSeconds)
 		Eye->SetActorLocationAndRotation(Eye->GetActorLocation() + Jolt.Offset, Eye->GetActorRotation() + FRotator(0.0, 0.0, Jolt.RollDegrees));
 		bEffectsBegun = true;
 	}
+	TrimSky(); // (once the eye is aimed and jolted: nothing moves it after this)
 	Mark = LandParts::Seconds();
 	const int32 InPictureWas = MenInPicture;
 	LandFell::Phase("tick: the men drawn");
