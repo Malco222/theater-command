@@ -228,7 +228,11 @@ describe('the price', () => {
     // A few quiet corps in a great loud attack surprise nobody.
     const few = structuredClone(g), all = force.map((c) => few.corps.find((x) => x.id === c.id)!);
     few.intel.quiet!.armies[0].corps = [all[0].id];
-    if (all.length > 2) expect(assess(few, all, few.regions[to]).lines.some((l) => /urprise/.test(l.label))).toBe(false);
+    if (all.length > 2) {
+      const lines = assess(few, all, few.regions[to]).lines;
+      expect(lines.some((l) => l.label === 'Surprise')).toBe(false);
+      expect(lines.find((l) => l.label === 'No surprise')).toMatchObject({ value: 'Most of this attack is on the air, and the enemy hears it coming', effect: 'With at least half of it quiet: attack up 20%' });
+    }
     resolveBattle(g, force, g.regions[to]);
     expect(silenceMul(g, force[0])).toBe(1);
     expect(quietArmies(g)).toHaveLength(0);
