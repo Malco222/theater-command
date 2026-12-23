@@ -3532,12 +3532,23 @@ with what they send (nothing of it is in any recording today, so every golden st
    carries which of five shares an aircraft flies with (`AirGrit::Law::Own`, `OwnMany`, `Shares`): each lays the
    stains, the film, the seams' dirt and the tone by its own numbers and with streaks, patches, blots and panels
    in places of its own (of sixteen patterns tried for each share on all 41 files, one that leaves no side much
-   cleaner than the other, 0.84 at the least, and the far shape within 0.08 of the near one). A day finish keeps,
-   of her coat's light: share 1, not long from the depot, 0.66 to 0.73; share 4, smoking engines over a cleaner
-   skin, 0.53 to 0.68; share 0, the dirt as built, 0.45 to 0.57; share 3, a grimy skin behind clean engines, 0.37
-   to 0.48; share 2, worn all over, 0.32 to 0.44; the same aircraft 0.28 and more from the first to the last.
-   None is clean: no share lays under half of anything. A smoking engine's stain is near black at its heart (a
-   point may keep 0.04 of its light; under half a hundredth of a coat's points fall under a twentieth). Share 0
+   cleaner than the other, 0.80 at the least, and the far shape within 0.07 of the near one).
+   One squadron, one paint (Brian, 13:58Z, of the first set of shares, which went from a machine not long from
+   the depot to one overdue for a wash, 0.67 down to 0.33 of her coat's light, and of the new B-17s' own dozen
+   kinds of wear beside them: "the bombers look to dirty and mismatched now"; the measure was agreed with the
+   B-17 thread that hour). Share 0, the dirt as built, is now the most worn of a type and no share lays anything
+   more strongly: share 1 is the freshest (soot 0.60, film 0.93, seams 0.90, tone 0.96 of as built), share 2
+   smoking engines on a skin a little cleaner (1.00, 0.93, 0.95, 0.99), share 3 a skin as worn behind cleaner
+   engines (0.65, 0.98, 1.00, 0.99), share 4 between (0.80, 0.95, 0.92, 0.97). So that such small steps are the
+   shares' and not chance's, a share is evened in `AirGrit::Lay`: where its streaks, patches and panels happen to
+   lie had moved a coat's light by a twentieth and more either way, as much as the shares are meant to differ by,
+   so what her stains, her film and her panels' tone come to over her coat is brought to share 0's (within a
+   fiftieth; point for point, not by her paint's colours) and then laid by her share's strengths. A day finish
+   keeps, of her coat's light: share 0 0.45 to 0.57, share 3 0.46 to 0.57, shares 2 and 4 0.47 to 0.58, share 1
+   0.49 to 0.58; the freshest of a type is lighter than her most worn by a sixteenth of her light on the middle
+   aircraft of the 41 (0.02 on the old plain B-17 and He 111, 0.13 on the camouflaged plain fighter, Hurricane,
+   Yak and finer Sturmovik, whose pale undersides count for more), a night bomber's by 0.03 at most, and no share
+   is darker than share 0 by a hundredth. None is clean: no share lays under half of anything. Share 0
    is the dirt every aircraft carried before, to the byte (the test pins it), with the key it had. An aircraft's
    share is her number in the battle's (`AirGrit::OwnOf(PlaneOut::Key)`: 0 2 4 1 3 and round again, so two
    numbered one after the other never match and any five in a row are all five), the same wherever her shape is

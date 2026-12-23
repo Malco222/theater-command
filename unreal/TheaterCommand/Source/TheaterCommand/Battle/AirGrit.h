@@ -35,10 +35,18 @@
  * Each aircraft her own share of it (Brian, 23 December 2026, the day the row went into his game: "dont have all the
  * planes the same levels of dirty. i dont want them all to look exactly the same"). One painted shape a type gave every
  * Mustang of a squadron the same streaks at the same strength, to the point. A law now carries which share an aircraft
- * flies with, Own (OwnOf of her number in the battle): OwnMany of them, from a machine not long from the depot to one
- * a season overdue for a wash, each with how strongly the stains, the film, the seams' dirt and the tone are laid on
- * her (Shares) and each with streaks, patches, blots and panels that lie in places of their own. Share 0 is the type's
- * dirt exactly as it was built before, to the byte. None is clean: he asked for gritty and dark, never pristine.
+ * flies with, Own (OwnOf of her number in the battle): OwnMany of them, each with how strongly the stains, the film,
+ * the seams' dirt and the tone are laid on her (Shares) and each with streaks, patches, blots and panels that lie in
+ * places of their own. Share 0 is the type's dirt exactly as it was built before, to the byte.
+ *
+ * The first shares went from a machine not long from the depot to one a season overdue for a wash, and beside the new
+ * B-17s' own dozen kinds of wear that was too much (Brian, the same day: "the bombers look to dirty and mismatched
+ * now"). So a squadron is one paint. Share 0, the type as it was built, is its most worn and none is dirtier; the
+ * others carry a little less exhaust soot, a slightly thinner film, and their dirt in other places, and the freshest
+ * keeps about a fifteenth more of her coat's light than the most worn where the first set gave her twice as much. So
+ * that the small steps are the shares' and not chance's, a share is evened (Lay): what her stains, her film and her
+ * panels' tone come to over her coat is brought to share 0's, then laid by her share's strengths. None is clean: he
+ * asked for gritty and dark, never pristine.
  *
  * Nothing is random from one run to the next and nothing depends on who flies her: an aircraft's number gives her
  * share, and two with the same share carry the same dirt, as two carry the same shape. With the row off nothing here
@@ -99,14 +107,16 @@ namespace AirGrit
 	{
 		double Soot, Film, Lines, Tone;
 	};
-	/** The shares: 0 as built; 1 not long from the depot (still flown: nothing here is clean); 2 worn all over; 3 a grimy
-	 * skin behind engines that run clean; 4 engines that smoke and throw oil over a skin kept cleaner. */
+	/** The shares, none laid more strongly than the type's dirt as built ("the bombers look to dirty and mismatched
+	 * now"): 0 as built, the most worn of a squadron; 1 its freshest (still flown: nothing here is clean); 2 engines that
+	 * smoke as hers do, on a skin wiped down a little more often; 3 a skin as worn as any behind engines that run
+	 * cleaner; 4 between. What the numbers do to the light a coat keeps is held by the test (OwnShares). */
 	constexpr Share Shares[OwnMany] = {
 		{ 1.00, 1.00, 1.00, 1.00 },
-		{ 0.55, 0.50, 0.70, 0.70 },
-		{ 1.35, 1.60, 1.20, 1.40 },
-		{ 0.60, 1.40, 1.30, 1.20 },
-		{ 1.70, 0.60, 0.90, 0.90 },
+		{ 0.60, 0.93, 0.90, 0.96 },
+		{ 1.00, 0.93, 0.95, 0.99 },
+		{ 0.65, 0.98, 1.00, 0.99 },
+		{ 0.80, 0.95, 0.92, 0.97 },
 	};
 	/** A share as a law's Own takes it: one out of range is 0. */
 	constexpr int OwnIn(int Own) { return Own >= 0 && Own < OwnMany ? Own : 0; }

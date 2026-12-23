@@ -10,9 +10,11 @@
 // - undersides, corners and seams are dirtier than open upper skin, and panels stand a little apart in tone;
 // - every aircraft comes out darker, none black, and its far shape as dark as its near one (nothing steps at 300 m);
 // - each aircraft her own share of it (Brian, the same day: "dont have all the planes the same levels of dirty. i dont
-//   want them all to look exactly the same"): her number gives one of five, the same aircraft keeps from two thirds of
-//   her coat's light down to a third from the freshest to the most worn, no two shares' streaks lie in the same places,
-//   and share 0 is the dirt every aircraft carried before there were shares, to the byte;
+//   want them all to look exactly the same"; and, of shares that went from fresh to very worn, "the bombers look to
+//   dirty and mismatched now"): her number gives one of five; a squadron is one paint, share 0 (the dirt every aircraft
+//   carried before there were shares, to the byte) its most worn and none dirtier, the freshest lighter by a
+//   sixtieth to a seventh of her light; laid at the same strengths a share's dirt comes to share 0's over her coat,
+//   and no two shares' streaks lie in the same places;
 // - an earned colour is dirtied as the paint it covers;
 // - the game's side (Campaign/CampaignMiniatures.cpp, Battle/AirBattle.cpp, the row and its ship line) from its source.
 //
@@ -401,6 +403,33 @@ namespace
 		}
 		const double Var = (SAA - SA * SA / std::max(N, 1.0)) * (SBB - SB * SB / std::max(N, 1.0));
 		return N > 1.0 && Var > 0.0 ? (SAB - SA * SB / N) / std::sqrt(Var) : 1.0;
+	}
+
+	/** What a shape's marks come to over her coat: the film a point carries and the light a point loses, each as the
+	 * mean of her coat's points (what Lay evens a share by; OwnShares). */
+	struct Came
+	{
+		double Dirt = 0.0, Lost = 0.0;
+	};
+	Came CameTo(const AirUnitColours::Model& M, bool bFar, const std::vector<Mark>& Marks)
+	{
+		Came Out;
+		const AirUnitColours::Mesh& Me = bFar ? M.Far : M.Near;
+		const std::vector<Role> Roles = RolesOf(M);
+		size_t Coat = 0;
+		for (size_t K = 0; K < Me.Count() && K < Marks.size(); ++K)
+		{
+			if (RoleAt(Roles, Me.Paints[K]) != Role::Coat) continue;
+			Out.Dirt += Marks[K].Dirt;
+			Out.Lost += 1.0 - Marks[K].Kept;
+			++Coat;
+		}
+		if (Coat > 0)
+		{
+			Out.Dirt /= static_cast<double>(Coat);
+			Out.Lost /= static_cast<double>(Coat);
+		}
+		return Out;
 	}
 
 	/** --shares: each aircraft's coat under each share of the dirt (AirGrit::Shares): the light it keeps close and far,
@@ -899,16 +928,17 @@ namespace
 				const Law Is = AirGrit::Shared(Asked);
 				const AirGrit::Share& By = AirGrit::Shares[Own];
 				bOk = bOk && Is.Soot == 0.5 * By.Soot && Is.Film == 1.5 * By.Film && Is.Lines == By.Lines && Is.Tone == By.Tone && Is.Marks == 0.25 && Is.Own == Own;
-				bOk = bOk && By.Soot >= 0.5 && By.Film >= 0.5 && By.Lines >= 0.5 && By.Tone >= 0.5 && By.Soot <= AirGrit::LawMost && By.Film <= AirGrit::LawMost && By.Lines <= AirGrit::LawMost && By.Tone <= AirGrit::LawMost;
+				bOk = bOk && By.Soot >= 0.5 && By.Film >= 0.5 && By.Lines >= 0.5 && By.Tone >= 0.5 && By.Soot <= 1.0 && By.Film <= 1.0 && By.Lines <= 1.0 && By.Tone <= 1.0;
 			}
 			const AirGrit::Share& First = AirGrit::Shares[0];
 			Check(bOk && First.Soot == 1.0 && First.Film == 1.0 && First.Lines == 1.0 && First.Tone == 1.0,
-				"a share lays the strengths asked by its own, none under half (no aircraft is clean) and none over twice; share 0 by 1: as built");
+				"a share lays the strengths asked by its own, none under half (no aircraft is clean) and none over 1 (none is dirtier than the type as built); share 0 by 1: as built");
 		}
 		// Every aircraft under every share.
-		std::vector<std::string> Changed, Unsound, Black, Apart, Lopsided, Alike, Level;
+		std::vector<std::string> Changed, Unsound, Black, Apart, Lopsided, Alike, Level, Uneven;
 		uint64_t Sum0 = 1469598103934665603ull; // (FNV-1a over share 0's marks, every aircraft close and far, in the files' order)
-		double KeptLow[AirGrit::OwnMany], KeptHigh[AirGrit::OwnMany], Together = 0.0, Sides = 1.0, Step = 0.0, Darkest = 1.0, BlackMost = 0.0, Span = 1.0;
+		double KeptLow[AirGrit::OwnMany], KeptHigh[AirGrit::OwnMany], Together = 0.0, Sides = 1.0, Step = 0.0, Darkest = 1.0, BlackMost = 0.0;
+		double MoveLeast = 1.0, MoveMost = 0.0, NightMost = 0.0, DarkerMost = 0.0, EvenMost = 0.0;
 		for (int Own = 0; Own < AirGrit::OwnMany; ++Own)
 		{
 			KeptLow[Own] = 1.0;
@@ -918,6 +948,7 @@ namespace
 		{
 			std::vector<std::vector<Mark>> NearMarks;
 			double Kept[AirGrit::OwnMany] = {};
+			Came First; // (what share 0's marks come to, for the shares laid at its strengths)
 			bool bNight = false;
 			for (int Own = 0; Own < AirGrit::OwnMany; ++Own)
 			{
@@ -938,8 +969,8 @@ namespace
 				for (const Figures* F : { &Near, &Far })
 				{
 					if (!F->bInBounds || !F->bNeverTouched) Unsound.push_back(One.Kind);
-					// (a smoking engine's stain is black at its heart: a few points of it may be, never a skin)
-					if (F->Black > 0.01 || F->Darkest < 0.03) Black.push_back(One.Kind + " " + std::to_string(Own));
+					// (no share is laid more strongly than share 0: none has a point much darker than the type's as built)
+					if (F->Black > 0.001 || F->Darkest < 0.06) Black.push_back(One.Kind + " " + std::to_string(Own));
 					Darkest = std::min(Darkest, F->Darkest);
 					BlackMost = std::max(BlackMost, F->Black);
 					if (F->SidesEven() < 0.75) Lopsided.push_back(One.Kind + " " + std::to_string(Own));
@@ -948,8 +979,25 @@ namespace
 				if (std::fabs(Near.Ratio() - Far.Ratio()) > 0.09) Apart.push_back(One.Kind + " " + std::to_string(Own));
 				Step = std::max(Step, std::fabs(Near.Ratio() - Far.Ratio()));
 				Kept[Own] = Near.Ratio();
+				if (Own == 0) First = CameTo(One.M, false, NearGrit);
 				if (Own > 0)
 				{
+					// (evened: laid at share 0's strengths, by one over her own, the film and the light lost come over her
+					// coat to share 0's, whose streaks, patches and panels lie elsewhere. Point for point, not by her paint's
+					// colours: on a camouflaged aircraft a dark panel on her pale underside still costs her more light than
+					// one on her dark back, which is the few hundredths left between two shares' levels)
+					const AirGrit::Share& By = AirGrit::Shares[Own];
+					Law Level1;
+					Level1.Own = Own;
+					Level1.Soot = 1.0 / By.Soot;
+					Level1.Film = 1.0 / By.Film;
+					Level1.Lines = 1.0 / By.Lines;
+					Level1.Tone = 1.0 / By.Tone;
+					const Came Hers = CameTo(One.M, false, AirUnitColours::GritOf(One.M, false, Level1));
+					const double Off = std::max(First.Dirt > 0.0 ? std::fabs(Hers.Dirt / First.Dirt - 1.0) : 0.0, First.Lost > 0.0 ? std::fabs(Hers.Lost / First.Lost - 1.0) : 0.0);
+					EvenMost = std::max(EvenMost, Off);
+					// (not to the last hundredth: where a film is thickest it is cut off at DirtMost, more of one share's than another's)
+					if (Off > 0.03) Uneven.push_back(One.Kind + " " + std::to_string(Own) + " (film " + std::to_string(First.Dirt > 0.0 ? Hers.Dirt / First.Dirt : 1.0) + ", light lost " + std::to_string(First.Lost > 0.0 ? Hers.Lost / First.Lost : 1.0) + ")");
 					// (her streaks lie in places of their own: against every share before hers)
 					for (const std::vector<Mark>& Before : NearMarks)
 					{
@@ -960,15 +1008,24 @@ namespace
 				}
 				NearMarks.push_back(NearGrit);
 			}
-			// (from the freshest to the most worn: share 1 the lightest, share 2 the darkest, the others between and apart; a
-			// night bomber's black has little light to lose, and heavy soot shows on it as much as grime: share 1 the lightest
-			// and share 2 the darkest of her, the others between as they fall)
-			const bool bEnds = Kept[1] > Kept[4] && Kept[1] > Kept[0] && Kept[1] > Kept[3] && Kept[2] < Kept[4] && Kept[2] < Kept[0] && Kept[2] < Kept[3];
-			const bool bOrder = bEnds && (bNight || (Kept[4] > Kept[0] && Kept[0] > Kept[3]));
-			if (!bOrder || (!bNight && Kept[1] - Kept[2] < 0.22)) Level.push_back(One.Kind);
+			// (one squadron, one paint: share 0, the type as built, is the most worn of her shares and share 1 the freshest,
+			// and from the one to the other her light moves a little and no more; a night bomber's black has little light
+			// to lose and hers hardly moves)
+			double Low = Kept[0], High = Kept[0];
+			for (int Own = 1; Own < AirGrit::OwnMany; ++Own)
+			{
+				Low = std::min(Low, Kept[Own]);
+				High = std::max(High, Kept[Own]);
+			}
+			const double Move = High / Low - 1.0;
+			DarkerMost = std::max(DarkerMost, Kept[0] - Low);
+			const bool bEnds = Kept[0] - Low <= 0.015 && (bNight || High - Kept[1] <= 0.005);
+			if (!bEnds || (bNight ? Move > 0.06 : (Move < 0.015 || Move > 0.15))) Level.push_back(One.Kind);
+			if (bNight) NightMost = std::max(NightMost, Move);
 			if (!bNight)
 			{
-				Span = std::min(Span, Kept[1] - Kept[2]);
+				MoveLeast = std::min(MoveLeast, Move);
+				MoveMost = std::max(MoveMost, Move);
 				for (int Own = 0; Own < AirGrit::OwnMany; ++Own)
 				{
 					KeptLow[Own] = std::min(KeptLow[Own], Kept[Own]);
@@ -976,14 +1033,16 @@ namespace
 				}
 			}
 		}
-		char Text[240];
+		char Text[480];
 		std::snprintf(Text, sizeof(Text), "%016llx", static_cast<unsigned long long>(Sum0));
 		Check(Changed.empty() && Sum0 == Share0Sum, "a share laid twice is the same to the byte, and share 0 is the dirt every aircraft carried before there were shares, to the byte", Changed.empty() ? Text : Listed(Changed));
-		std::snprintf(Text, sizeof(Text), "day finishes keep, of their coat's light: share 1 %.2f to %.2f, share 4 %.2f to %.2f, share 0 %.2f to %.2f, share 3 %.2f to %.2f, share 2 %.2f to %.2f; the least from freshest to most worn %.2f",
-			KeptLow[1], KeptHigh[1], KeptLow[4], KeptHigh[4], KeptLow[0], KeptHigh[0], KeptLow[3], KeptHigh[3], KeptLow[2], KeptHigh[2], Span);
-		Check(Level.empty(), "the same aircraft from fresh to worn: share 1 keeps most of her coat's light, then 4, 0, 3 and 2, and from the first to the last is over a fifth of it (a night bomber: share 1 the most, share 2 the least)", Level.empty() ? Text : Listed(Level));
+		std::snprintf(Text, sizeof(Text), "day finishes keep, of their coat's light: share 0 %.2f to %.2f, share 3 %.2f to %.2f, share 2 %.2f to %.2f, share 4 %.2f to %.2f, share 1 %.2f to %.2f; the freshest of a type is lighter than her most worn by %.3f to %.3f of her light (a night bomber's by %.3f at most); no share darker than share 0 by more than %.3f",
+			KeptLow[0], KeptHigh[0], KeptLow[3], KeptHigh[3], KeptLow[2], KeptHigh[2], KeptLow[4], KeptHigh[4], KeptLow[1], KeptHigh[1], MoveLeast, MoveMost, NightMost, DarkerMost);
+		Check(Level.empty(), "one squadron, one paint: share 0 (the type as built) is the most worn of a type's shares and share 1 the freshest, lighter by a sixtieth to a seventh of her light (a night bomber's shares within a sixteenth)", Level.empty() ? Text : Listed(Level));
+		std::snprintf(Text, sizeof(Text), "laid at share 0's strengths a share's film and the light she loses come to share 0's within %.3f of them", EvenMost);
+		Check(Uneven.empty(), "a share is evened: at the same strengths her film and the light she loses come to share 0's over her coat, and only where they lie is her own", Uneven.empty() ? Text : Listed(Uneven));
 		std::snprintf(Text, sizeof(Text), "the darkest point keeps %.2f; at most %.4f of a coat's points under a twentieth", Darkest, BlackMost);
-		Check(Unsound.empty() && Black.empty(), "under every share her marks are sound, what is never touched is not, and no skin goes black (a few points at a smoking engine's stain may)", Unsound.empty() && Black.empty() ? Text : Listed(Unsound) + Listed(Black));
+		Check(Unsound.empty() && Black.empty(), "under every share her marks are sound, what is never touched is not, and no skin goes black", Unsound.empty() && Black.empty() ? Text : Listed(Unsound) + Listed(Black));
 		std::snprintf(Text, sizeof(Text), "the most two shares' films go together %.2f of 1; the least even sides %.2f; the most near and far are apart %.2f", Together, Sides, Step);
 		Check(Alike.empty(), "no two shares' streaks lie in the same places on any aircraft", Alike.empty() ? Text : Listed(Alike));
 		Check(Lopsided.empty() && Apart.empty(), "under every share no side of her is much cleaner than her other, and her far shape is as dark as her near one", Lopsided.empty() && Apart.empty() ? Text : Listed(Lopsided) + Listed(Apart));
