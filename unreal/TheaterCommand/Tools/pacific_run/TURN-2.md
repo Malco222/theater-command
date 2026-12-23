@@ -1,4 +1,4 @@
-# The Pacific Mac run, second turn (written 16 December 2026, brought up to date 22 December)
+# The Pacific Mac run, second turn (written 16 December 2026, brought up to date 23 December)
 
 For a Mac turn **after** the first run of 15 December has sent its closing report and released the lock. The names
 and commands are the sheet's (`MAC-RUN-PACIFIC.md` section 0); the mend limits and what becomes of Play are
@@ -16,6 +16,12 @@ in `$OUT`, which the thread reads from the approved folder. Compile mends come b
 
 This page waits for two things: the owner's own yes for the Pacific's rebuild, on a day he picks, and the head to
 build, which the Pacific thread sends after it has joined Play (as the 22 December update leaves it) in the cloud.
+
+**Two things about the step files.** Where armies stand without orders the map first says "ARMIES WAIT, without
+orders. ENTER again ends the month": write the `end-month` line twice in a row there, and read in the log that one month
+passed and not two. And a saved war stops showing its scene when a rule far from the scene changes: every save below
+was opened in the cloud on the tree of 23 December 2026 (Play of 22 December and this branch); opened on any later
+tree, they are read again in the cloud first and the words below brought up to date.
 
 ## What the branch gained since the first run was built
 
@@ -163,7 +169,7 @@ there or next door for three months." and both are in China's colour on the map.
 
 ## T5. A landing with the landings switch on, seated as America
 
-`saves/usa-1942-03-landings-on.json.gz` is America in March 1942 (whole world, stop 3, seed 17), at war with Japan
+`saves/usa-1942-03-landings-on.json.gz` is America in March 1942 (whole world, stop 3, seed 48), at war with Japan
 after the raid on Pearl Harbor, with Pacific landings by your own ships already on. The 24th Infantry Division
 stands at Pearl Harbor.
 
@@ -177,7 +183,10 @@ cp "$LOG" "$W/logs/T5.log"
 Pass: step 3 opens the landing's card for Wake (the crossing, what is known of the defenders, the odds) and does
 **not** say "There are no landing ships in these waters for American troops yet." Read the card's buttons from the
 step's `words`, add a fourth step that presses the one that orders the landing, add one `end-month`, and keep the
-stills of the battle's report. In the cloud this landing took Wake. Report the month end's time and the heat word.
+stills of the battle's report. In the cloud this landing took Wake (23 December 2026, on the game of 22 December and
+on Saturday's rehearsal). Luck decides land battles as often as it did in reality since 22 December, so the same landing
+on another war's dice is thrown back about 5 times in 16: a defeat here is a picture to keep, not a fault. Report the
+month end's time and the heat word.
 
 Then the same three steps on the same save with the row `shorefreerule` pressed OFF first (or on
 `usa-landings.json` with the text `"shorefree":1,` taken out of a copy): the card must refuse with the June 1942
@@ -185,14 +194,13 @@ sentence. That is the before picture.
 
 ## T5b. Japan's blow in the news, seated as America
 
-`saves/usa-1941-11-before-japans-blow.json.gz` is America in November 1941 (whole world, stop 3, seed 29), at
+`saves/usa-1942-02-before-japans-blow.json.gz` is America in February 1942 (whole world, stop 3, seed 29), at
 peace, with Japan's war plans already on. In the cloud the next month's news read: "Japan declares war on the
-United Kingdom. Japan has chosen to turn west: its blow falls on Britain, and the army it would have sent to the
-Philippines goes to the mainland of Asia instead, to Burma and on toward India. The United States is still at peace
-with Japan. ..."
+United States. Japan has chosen to strike America first: its blow falls on the American fleet and the American islands
+of the Pacific ..."
 
 ```bash
-gunzip -kc "$P/Tools/pacific_run/saves/usa-1941-11-before-japans-blow.json.gz" > "$W/steps/usa-before-blow.json"
+gunzip -kc "$P/Tools/pacific_run/saves/usa-1942-02-before-japans-blow.json.gz" > "$W/steps/usa-before-blow.json"
 printf 'load\tusa-before-blow.json\tdoes\nend-month\t\tdoes\nopen-page\tnews\tdoes\n' > "$W/steps/t5b-blow.steps.txt"
 cd "$P" && caffeinate -dimsu Tools/take_pictures.sh "$W/shots/T5b-blow/" -TheaterWorld -TheaterFar -TheaterSpeedLog -TheaterSteps="$W/steps/t5b-blow.steps.txt"
 cp "$LOG" "$W/logs/T5b.log"
@@ -281,7 +289,7 @@ out in December 1939."
 ## T5c5. The government sails for Batavia, seated as the Netherlands (short, three pictures)
 
 `saves/ned-1940-05-exile-on.json.gz` is the Netherlands in May 1940 (whole world, stop 3, seed 23) with the switch
-already on and German troops a march from Amsterdam. In the cloud the month's end took it, and the month card's band read
+already on and German troops a march from Amsterdam. In the cloud the month's end took it, and the month card's first red band read
 "The Netherlands is lost, but the war is not", with the government at Batavia and twelve corps still in the Indies.
 
 ```bash
