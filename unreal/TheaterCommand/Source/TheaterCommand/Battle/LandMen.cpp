@@ -1404,6 +1404,175 @@ namespace LandMen
 		return true;
 	}
 
+	namespace
+	{
+		/** One of a level's points again, of piece Kit: its number. */
+		uint32_t AgainPoint(ClothLevel& Lv, size_t P, uint8_t Kit)
+		{
+			const auto Copy = [P](auto& List, size_t Each)
+			{
+				if (List.empty()) return;
+				for (size_t K = 0; K < Each; ++K) List.push_back(List[P * Each + K]);
+			};
+			Copy(Lv.At, 3);
+			Copy(Lv.Facing, 3);
+			Copy(Lv.Uv, 2);
+			Copy(Lv.Part, 1);
+			Copy(Lv.Part2, 1);
+			Copy(Lv.W2, 1);
+			Copy(Lv.Paint, 1);
+			Copy(Lv.Kind, 1);
+			Copy(Lv.Tint, 3);
+			Copy(Lv.Mul, 4);
+			Lv.Kit.push_back(Kit);
+			return static_cast<uint32_t>(Lv.Points++);
+		}
+
+		/** A dressed level with its torn limbs on it (limbs.py's level Src; First: its first piece's number). False: they
+		 * are not this level's. */
+		bool TearLevel(const J& Src, size_t NB, bool bPicture, size_t First, size_t Pieces, ClothLevel& Lv)
+		{
+			const size_t N = static_cast<size_t>(Lv.Points), Nt = Lv.Triangles.size() / 3;
+			ClothLevel More;
+			if (Src["points"].Num0(-1.0) != static_cast<double>(N) || Src["triangles_own"].Num0(-1.0) != static_cast<double>(Nt) || Src["again"].Size() != Pieces
+				|| !ReadClothLevel(Src, Src, NB, bPicture, More) || More.Tint.empty())
+			{
+				return false;
+			}
+			if (Lv.Tint.empty()) Lv.Tint.assign(N * 3, 1.f);
+			// What goes with other bones than in his own file.
+			const J& Ride = Src["ride"];
+			for (size_t K = 0; K < Ride["at"].Size(); ++K)
+			{
+				const double P = Ride["at"].Number(K, -1.0), A = Ride["part"].Number(K, -1.0), B = Ride["part2"].Number(K, -1.0);
+				if (!(P >= 0.0 && P < static_cast<double>(N) && A >= 0.0 && A < static_cast<double>(NB) && B >= 0.0 && B < static_cast<double>(NB))) return false;
+				Lv.Part[static_cast<size_t>(P)] = static_cast<uint8_t>(A);
+				Lv.Part2[static_cast<size_t>(P)] = static_cast<uint8_t>(B);
+				Lv.W2[static_cast<size_t>(P)] = static_cast<float>(Ride["w2"].Number(K));
+			}
+			// His own triangles at each limb, once for each state they are drawn in, on points of that piece.
+			std::vector<uint8_t> Taken(Nt, 0);
+			std::vector<uint32_t> Again, Now(N);
+			for (size_t K = 0; K < Pieces; ++K)
+			{
+				const J& Ts = Src["again"].At(K);
+				std::fill(Now.begin(), Now.end(), UINT32_MAX);
+				for (size_t I = 0; I < Ts.Size(); ++I)
+				{
+					const double T = Ts.Number(I, -1.0);
+					if (!(T >= 0.0 && T < static_cast<double>(Nt))) return false;
+					Taken[static_cast<size_t>(T)] = 1;
+					for (size_t C = 0; C < 3; ++C)
+					{
+						const size_t P = Lv.Triangles[static_cast<size_t>(T) * 3 + C];
+						if (Now[P] == UINT32_MAX) Now[P] = AgainPoint(Lv, P, static_cast<uint8_t>(First + K));
+						Again.push_back(Now[P]);
+					}
+				}
+			}
+			std::vector<uint32_t> All;
+			All.reserve(Lv.Triangles.size() + Again.size() + More.Triangles.size());
+			for (size_t T = 0; T < Nt; ++T)
+			{
+				if (!Taken[T]) All.insert(All.end(), Lv.Triangles.begin() + static_cast<std::ptrdiff_t>(T * 3), Lv.Triangles.begin() + static_cast<std::ptrdiff_t>(T * 3 + 3));
+			}
+			All.insert(All.end(), Again.begin(), Again.end());
+			// The torn cloth and the wounds.
+			for (uint8_t& K : More.Kit)
+			{
+				if (K >= Pieces) return false;
+				K = static_cast<uint8_t>(First + K);
+			}
+			for (const uint32_t T : More.Triangles) All.push_back(T + static_cast<uint32_t>(Lv.Points));
+			const auto Join = [](auto& To, const auto& From) { To.insert(To.end(), From.begin(), From.end()); };
+			Join(Lv.At, More.At);
+			Join(Lv.Facing, More.Facing);
+			Join(Lv.Uv, More.Uv);
+			Join(Lv.Part, More.Part);
+			Join(Lv.Part2, More.Part2);
+			Join(Lv.W2, More.W2);
+			Join(Lv.Paint, More.Paint);
+			Join(Lv.Kit, More.Kit);
+			Join(Lv.Kind, More.Kind);
+			Join(Lv.Tint, More.Tint);
+			Join(Lv.Mul, More.Mul);
+			Lv.Points += More.Points;
+			Lv.Triangles = std::move(All);
+			return true;
+		}
+	}
+
+	bool Soldier::DressTorn(const Soldier& File, const std::string& Text, std::string& OutError)
+	{
+		J Root;
+		if (!ReadJson(Text, Root, OutError)) return false;
+		if (!File.Dressed || File.Bones.size() != Bones.size())
+		{
+			OutError = "his file is not dressed, or has other bones";
+			return false;
+		}
+		const auto D = std::make_shared<Cloth>(*File.Dressed);
+		for (std::vector<ClothLevel>& Heads : D->Heads) Heads.clear();
+		const J& Ks = Root["kits"];
+		const size_t First = D->Kits.size(), Pieces = Ks.Size();
+		// (a man's pieces go to the chip as one number that a float holds whole: LandClothChip's Worn)
+		if (Pieces == 0 || First + Pieces > 24)
+		{
+			OutError = "it has no pieces, or more than a man's number holds";
+			return false;
+		}
+		for (size_t K = 0; K < Pieces; ++K) D->Kits.push_back(Ks.At(K).Text());
+		const auto BitOf = [&D, First](const std::string& Piece) -> uint32_t
+		{
+			for (size_t K = First; K < D->Kits.size(); ++K)
+			{
+				if (D->Kits[K] == Piece) return 1u << K;
+			}
+			return 0u;
+		};
+		bool bOk = Root["limbs"].Size() > 0;
+		for (size_t K = 0; K < Root["limbs"].Size(); ++K)
+		{
+			const J& Lb = Root["limbs"].At(K);
+			const J& Of = Lb["off"];
+			Cloth::Limb Limb;
+			Limb.Whole = BitOf(Lb["whole"].Text());
+			bOk = bOk && Limb.Whole != 0 && Of.K == J::Obj && !Of.Vals.empty();
+			for (size_t Q = 0; bOk && Q < Of.Vals.size(); ++Q)
+			{
+				const int Bone = BoneIndex(Of.Keys[Q]);
+				const uint32_t Bit = BitOf(Of.Vals[Q].Text());
+				bOk = Bone >= 0 && Bones[static_cast<size_t>(Bone)].Parent >= 0 && Bit != 0;
+				Limb.Off.push_back({ Bone, Bit });
+			}
+			D->Limbs.push_back(std::move(Limb));
+		}
+		if (!bOk)
+		{
+			OutError = "its limbs are not his";
+			return false;
+		}
+		const J& Np = Root["new_paints"];
+		for (size_t K = 0; Np.K == J::Obj && K < Np.Vals.size(); ++K)
+		{
+			const int Ix = std::atoi(Np.Keys[K].c_str());
+			if (Ix > 0 && Ix < 256) D->Paints[Ix] = Hex(Np.Vals[K]["rgb"].Text(), 0x808080);
+		}
+		static const char* LevelNames[Cloth::Levels] = { "A", "B", "C", "D" };
+		for (int L = 0; L < Cloth::Levels; ++L)
+		{
+			if (!TearLevel(Root["levels"][LevelNames[L]], Bones.size(), L + 1 < Cloth::Levels, First, Pieces, D->Body[L]))
+			{
+				OutError = std::string("its level ") + LevelNames[L] + " does not fit his dressed file's (both are made together: Tools/battle_units/cloth_men)";
+				return false;
+			}
+		}
+		// (his gaits by his file's clips, which stay first in the twin's: AddGore)
+		D->Gaits.resize(File.Clips.size() + Clips.size());
+		Dressed = D;
+		return true;
+	}
+
 	int Soldier::ClipIndex(const std::string& N) const
 	{
 		for (size_t I = 0; I < Clips.size(); ++I)
@@ -2474,6 +2643,7 @@ namespace LandMen
 		/** Men dressed in real cloth (release 2, SetCloth), and their sets: a dressed file and an army's colours. */
 		bool bCloth = false;
 		std::vector<std::pair<const Soldier*, const ArmyColours*>> ClothSets;
+		std::vector<int> ClothHeads;                // the set whose heads a set's men wear (Crowd::ClothHeadSet)
 		double WornForced = -1.0;
 		/** The men's worn look (release 2, tc.Look.Worn; SetWearMix): the field's soil, the rain, the snow, and whether each
 		 * point's roughness is written. Off unless set: every look as before. */
@@ -2932,7 +3102,7 @@ namespace LandMen
 		 */
 		void Attire(Man& M)
 		{
-			const Cloth* C = bCloth && !M.bGore && M.S ? M.S->Dressed.get() : nullptr;
+			const Cloth* C = bCloth && M.S ? M.S->Dressed.get() : nullptr; // (a gore twin has one only where it was torn for him: DressTorn)
 			M.bDressed = C != nullptr;
 			M.ClothKey = -1;
 			if (!M.bGore || !bCloth) M.bShaped = M.bDressed;
@@ -2951,10 +3121,11 @@ namespace LandMen
 				O.Size[1] = Tall * Broad;
 				O.Size[2] = Tall;
 			}
-			// His kit.
+			// His kit. (His helmets and faces are his own file's, also once he is drawn with its gore twin.)
+			const Soldier& Self = M.bGore && M.OwnS ? *M.OwnS : *M.S;
 			float FinishDirt = 0.f;
-			const bool bFinish = !M.bBareHead && M.Info.Finish >= 0 && static_cast<size_t>(M.Info.Finish) < M.S->Finishes.size();
-			const auto Mine = bFinish ? C->OwnFinishes.find(M.S->Finishes[static_cast<size_t>(M.Info.Finish)].Name) : C->OwnFinishes.end();
+			const bool bFinish = !M.bBareHead && M.Info.Finish >= 0 && static_cast<size_t>(M.Info.Finish) < Self.Finishes.size();
+			const auto Mine = bFinish ? C->OwnFinishes.find(Self.Finishes[static_cast<size_t>(M.Info.Finish)].Name) : C->OwnFinishes.end();
 			if (M.bBareHead) O.Kit |= C->Bare;
 			else if (bFinish && Mine == C->OwnFinishes.end()) O.Finish = M.Info.Finish;
 			else if (C->Bare && U(121) < static_cast<float>(C->CapShare)) O.Kit |= C->Bare;
@@ -2981,7 +3152,7 @@ namespace LandMen
 			O.Tone[0] = Light * (1.f + Warm);
 			O.Tone[1] = Light;
 			O.Tone[2] = Light * (1.f - Warm);
-			const Vec3 Tn = O.Face >= 0 && static_cast<size_t>(O.Face) < M.S->Faces.size() ? M.S->Faces[static_cast<size_t>(O.Face)].Tone : Vec3 { 1.f, 1.f, 1.f };
+			const Vec3 Tn = O.Face >= 0 && static_cast<size_t>(O.Face) < Self.Faces.size() ? Self.Faces[static_cast<size_t>(O.Face)].Tone : Vec3 { 1.f, 1.f, 1.f };
 			const float Tan = 1.f + 0.03f * G(191);
 			O.Skin[0] = Tn.X * Tan;
 			O.Skin[1] = Tn.Y * Tan;
@@ -2991,12 +3162,48 @@ namespace LandMen
 			M.Lean = (0.6f + 2.6f * G(201) + 2.2f * Pack) * 0.01745f;
 			M.Tilt = 1.3f * G(211) * 0.01745f;
 			M.HeadHang = (2.5f * G(221) - 1.5f) * 0.01745f;
-			// His set.
+			// His set; and his gore twin's beside it from the start, so nothing has to be made when a shell hits him.
 			const ArmyColours* Row = M.Fresh ? M.Fresh : M.Colours;
-			const auto Key = std::make_pair(M.S, Row);
+			const int Own = ClothSetOf(&Self, Row, -1);
+			M.ClothKey = Own;
+			if (M.bGore) M.ClothKey = ClothSetOf(M.S, Row, Own);
+			else if (const auto Twin = Gores.find(M.Info.FileArmy); bGore && Twin != Gores.end() && Twin->second && Twin->second->Dressed) ClothSetOf(Twin->second.get(), Row, Own);
+			for (const Cloth::Limb& Limb : C->Limbs) O.Kit |= Limb.Whole;
+		}
+
+		/** The number of the set of a dressed file and an army's colours, made where there is none; Heads: whose heads it
+		 * wears, -1 its own. */
+		int ClothSetOf(const Soldier* S, const ArmyColours* Row, int Heads)
+		{
+			const auto Key = std::make_pair(S, Row);
 			const auto Found = std::find(ClothSets.begin(), ClothSets.end(), Key);
-			M.ClothKey = static_cast<int>(Found - ClothSets.begin());
-			if (Found == ClothSets.end()) ClothSets.push_back(Key);
+			const int Set = static_cast<int>(Found - ClothSets.begin());
+			if (Found == ClothSets.end())
+			{
+				ClothSets.push_back(Key);
+				ClothHeads.push_back(Heads < 0 ? Set : Heads);
+			}
+			return Set;
+		}
+
+		/** A dressed man whose arm or leg a shell takes (his gore twin's fall): the sleeve or trouser leg torn from the
+		 * moment its bone has left the joint its parent holds (more than a centimetre: Soldier::Cut), whole till then. */
+		static void Tear(Man& M)
+		{
+			for (const Cloth::Limb& Limb : M.S->Dressed->Limbs)
+			{
+				uint32_t All = Limb.Whole, Now = Limb.Whole;
+				for (const auto& [Bone, Bit] : Limb.Off)
+				{
+					All |= Bit;
+					if (Now != Limb.Whole) continue;
+					const struct Bone& B = M.S->Bones[static_cast<size_t>(Bone)];
+					const Vec3 A = M.Model[Bone].Point(B.Head), Q = M.Model[B.Parent].Point(B.Head);
+					const float Dx = A.X - Q.X, Dy = A.Y - Q.Y, Dz = A.Z - Q.Z;
+					if (Dx * Dx + Dy * Dy + Dz * Dz > 1e-4f) Now = Bit;
+				}
+				M.Own.Kit = (M.Own.Kit & ~All) | Now;
+			}
 		}
 
 		void AttachBank(Man& M)
@@ -4761,6 +4968,7 @@ namespace LandMen
 			}
 			BoneFrames(S, M.Now, M.Model);
 			if (M.bDressed || M.bShaped) Bear(M, Now);
+			if (M.bDressed && M.bGore) Tear(M);
 			++M.PoseNo;
 			M.Held = 1;
 			M.World = R.Seat;
@@ -5258,6 +5466,7 @@ namespace LandMen
 				if (RifleDown > 0.f) LowerRifle(M, M.Model, std::min(1.f, RifleDown), M.State == Man::Alive ? 0.035f : 0.02f);
 				if (HeadDrop > 0.f) DropHead(M, M.Model, HeadDrop);
 				if (M.bDressed || M.bShaped) Bear(M, Now);
+				if (M.bDressed && M.bGore) Tear(M);
 				++M.PoseNo;
 				M.Held = bThrift ? EveryOf(M) : 1;
 			}
@@ -6527,6 +6736,7 @@ namespace LandMen
 		if (I.bCloth == bOn) return;
 		I.bCloth = bOn;
 		I.ClothSets.clear();
+		I.ClothHeads.clear();
 		for (Impl::Man& Mn : I.Men)
 		{
 			if (!Mn.S) continue;
@@ -6544,6 +6754,10 @@ namespace LandMen
 	const Soldier* Crowd::ClothSetFile(int Set) const
 	{
 		return Set >= 0 && Set < ClothSets() ? Inner->ClothSets[static_cast<size_t>(Set)].first : nullptr;
+	}
+	int Crowd::ClothHeadSet(int Set) const
+	{
+		return Set >= 0 && Set < ClothSets() ? Inner->ClothHeads[static_cast<size_t>(Set)] : Set;
 	}
 	uint32_t Crowd::ClothPaint(int Set, int Paint) const
 	{
