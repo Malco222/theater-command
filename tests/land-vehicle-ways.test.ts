@@ -163,6 +163,36 @@ describe("vehicles' ways: through the gaps in the hedges and over the bridges (G
     }
   });
 
+  it('takes them round a wreck at the end of a bridge, and past one on it, never through it', () => {
+    // (the first to come that far along the way onto the bridge, or along the bridge, burns out there: at Vinnitsa those behind it
+    // drove straight through a burning tank for 40 vehicle-seconds)
+    for (const [seed, at] of [[12, 1], [13, 45]] as [number, number][]) {
+      const L = river(seed), D = L.drill as unknown as { ford: { along(k: number, dir: 1 | -1, x: number, y: number): [number, number] } };
+      expect(L.decks(decksOf(L, 4.8))).toBeGreaterThan(0);
+      let hulk: (InMan & { deck?: [number, 1 | -1, number] }) | undefined, past = 0, through = 0, samples = 0;
+      const short = new Set<InMan>();
+      while (!L.sim.over && L.sim.t < 260 - 1e-6) {
+        L.tick(0.1, 1);
+        const all = vehicles(L).map(([m]) => m) as (InMan & { deck?: [number, 1 | -1, number] })[];
+        if (!hulk) {
+          hulk = all.find((m) => m.role === 'tank' && m.deck && D.ford.along(m.deck[0], m.deck[1], m.x, m.y)[0] >= at && D.ford.along(m.deck[0], m.deck[1], m.x, m.y)[0] < at + 3);
+          if (hulk) { hulk.fell = L.sim.t; hulk.pose = 'wreck'; }
+          continue;
+        }
+        for (const m of all) {
+          if (!m.deck) continue;
+          const [k, dir] = m.deck, s = D.ford.along(k, dir, m.x, m.y)[0], w = D.ford.along(k, dir, hulk.x, hulk.y)[0];
+          samples++;
+          if (Math.hypot(m.x - hulk.x, m.y - hulk.y) < 2) through++;
+          if (s < w - 4) short.add(m);
+          else if (s > w + 4 && short.delete(m)) past++;
+        }
+      }
+      expect(past, `seed ${seed}: past the wreck`).toBeGreaterThan(4);
+      expect(through, `seed ${seed}: through the wreck, of ${samples}`).toBe(0);
+    }
+  });
+
   it('takes every vehicle through a hedge by a gap in it, and stands none on a bank (GROUND-4)', () => {
     const { L, hedges, gates } = hedged(11);
     let samples = 0, onBank = 0, crossings = 0, atGap = 0;

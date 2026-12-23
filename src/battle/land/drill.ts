@@ -312,7 +312,9 @@ export interface Man {
 /** Every field of T that may be left out, there and undefined. A field missing from such a list doesn't compile. */
 type Blank<T> = Record<{ [K in keyof T]-?: object extends Pick<T, K> ? K : never }[keyof T], undefined>;
 /** A vehicle in line for a bridge: her file, whether she is a tank, since when and when last she waited, and her length in it. */
-interface Waiting { m: Man; file: number; tank: boolean; since: number; seen: number; long: number }
+interface Waiting { m: Man; file: number; tank: boolean; since: number; seen: number; long: number; back: number }
+/** A wreck by a deck's run: how far along it (going its own way), how far to the right of its middle, and its half reach each way. */
+interface Block { s: number; v: number; rs: number; rv: number }
 /**
  * What a man has none of as he is made. Every man is made with all his fields, in one order: the script engine then
  * keeps one layout for them all, where men given their fields one by one as things befall them each end up with a layout
@@ -1019,6 +1021,9 @@ export class Drill {
   private crossings: Waiting[][] = [];
   private lanes: { off: number; on: [number, number]; last: [number, number] }[][] = [];
   private turnsAt: ([1 | -1, number] | undefined)[] = [];
+  /** The wrecks on each deck's run and beside the way onto it, and whether one on the deck leaves room for one lane only. */
+  private blocks: Block[][] = [];
+  private narrow: boolean[] = [];
   private get wet(): boolean { return (this.wetField ??= this.b.field.ground.some((g) => riverAt(GROUNDS[g]))); }
   private readonly seed: number;
   private settled = false;
@@ -2435,13 +2440,16 @@ export class Drill {
     const [L, W] = this.hullOf(sq, m), hl = L / 2 + H.pad, hw = W / 2 + H.pad;
     const [ux, uy] = fwd(way), [px, py] = right(way), look = Math.min(d + hl, hl + H.look + 2 * Math.max(m.went ?? 0, Math.min(m.v, 8)));
     const cx = Math.floor(m.x / 10), cy = Math.floor(m.y / 10), r = Math.ceil((look + 8) / 10);
-    let near = Infinity, turn = 0, wide = 0;
+    let near = Infinity, turn = 0, wide = 0, hulk = false;
+    const D = this.ford ? m.deck : undefined, far = (q: Man): number => this.ford!.along(D![0], D![1], q.x, q.y)[0], at = D ? far(m) : 0;
     for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) for (const o of g.get((cx + i) * 65536 + cy + j) ?? []) {
       const om = o.m;
       if (om === m || (o.sq === sq && (om.role === 'gun') !== (m.role === 'gun') && (om.role === 'lorry' || m.role === 'lorry'))) continue;
-      // (on a bridge she keeps her distance from those before her in her lane, and shoves past a wreck or whoever stands at its
-      // end: there is no way round them, and those behind her would wait on the bridge)
-      if (m.deck && (o.fixed || !om.deck || om.deck[2] !== m.deck[2])) continue;
+      // (on a bridge she keeps her distance from those further on over it in her lane, and shoves past whoever stands at its
+      // end: there is no way round them, and those behind her would wait on the bridge. One behind her there never holds
+      // her up, though she swings across his bows, or the two would wait for each other. Past a wreck there her lane bends,
+      // keeps; one on the ground before it she goes round as ever)
+      if (D && (o.fixed ? at >= 0 || this.ford!.onRun(om.x, om.y, 5) : !om.deck || (om.deck[2] !== D[2] && !(this.narrow[D[0]] && om.deck[1] === D[1])) || far(om) <= at)) continue;
       const ox = om.x - m.x, oy = om.y - m.y, along = ox * ux + oy * uy, across = ox * px + oy * py;
       if (along <= 0) continue;
       const f = this.hullFace(om), fs = Math.sin(f), fc = Math.cos(f);
@@ -2452,14 +2460,14 @@ export class Drill {
       // (going her way ahead of her, near as fast as she would: she keeps behind; a slower one she goes round)
       const goes = !o.fixed && (om.went ?? 0) > Math.max(0.5, 0.8 * m.v) && Math.cos(wrap((om.pose === 'reverse' ? om.face + Math.PI : om.face) - way)) > 0.7;
       // (standing on her place, or going her way: she keeps short of it)
-      if (goes || (Math.abs(d - along) < ra + hl && Math.abs(across) < rc + hw)) {
+      if (goes || (!(D && o.fixed) && Math.abs(d - along) < ra + hl && Math.abs(across) < rc + hw)) {
         const gap = along - ra - hl - (goes ? 1.5 : 0.5);
         out.cap = Math.min(out.cap, Math.max(0, gap));
         if (!goes && gap < 0.05) out.stop = true;
         continue;
       }
       if (along - ra < near) {
-        near = along - ra;
+        near = along - ra; hulk = o.fixed;
         const side = across > 0.3 ? -1 : across < -0.3 ? 1 : roll(this.seed, sq.u.id, m.n, 61) < 0.5 ? 1 : -1;
         turn = side * Math.min(H.steer, Math.atan2(room - Math.abs(across), Math.max(1, along - ra)));
         wide = -side * Math.min(H.steer, Math.atan2(room + Math.abs(across), Math.max(1, along - ra)));
@@ -2467,9 +2475,10 @@ export class Drill {
     }
     // (round it only where that keeps her out of the river, GROUND-6: by its other side where that is dry, else, on a
     // bridge or beside the water, she waits behind it)
-    const dry = (a: number): boolean => this.ford ? !m.deck && this.ford.clear(m.x, m.y, m.x + Math.sin(way + a) * (near + hl + 2), m.y + Math.cos(way + a) * (near + hl + 2)) : this.clearLeg(m.x, m.y, m.x + Math.sin(way + a) * (near + hl + 2), m.y + Math.cos(way + a) * (near + hl + 2), hw);
+    const dry = (a: number): boolean => this.ford ? (!D || hulk) && this.ford.clear(m.x, m.y, m.x + Math.sin(way + a) * (near + hl + 2), m.y + Math.cos(way + a) * (near + hl + 2)) : this.clearLeg(m.x, m.y, m.x + Math.sin(way + a) * (near + hl + 2), m.y + Math.cos(way + a) * (near + hl + 2), hw);
     if (turn && this.wet && !dry(turn)) {
       if (dry(wide)) turn = wide;
+      else if (D && hulk) turn = 0;
       else {
         const gap = near - hl - 0.5;
         out.cap = Math.min(out.cap, Math.max(0, gap));
@@ -4113,9 +4122,18 @@ export class Drill {
 
   /** Who is in each lane of each deck and how far the last of them has got, and who still waits for it (each step, before anyone moves). */
   private deckBook(): void {
-    const F = this.ford!, t = this.b.t;
+    const F = this.ford!, t = this.b.t, N = DR.ways.deck;
+    const wrecks: Hull[] = [];
+    if (this.hullGrid) for (const cell of this.hullGrid.values()) for (const h of cell) if (h.fixed) wrecks.push(h);
     F.runs.forEach((R, k) => {
-      const w = R.half / 2;
+      const w = R.half / 2, B: Block[] = (this.blocks[k] = []);
+      for (const h of wrecks) {
+        const [s, v] = F.along(k, 1, h.m.x, h.m.y);
+        if (s < -60 || s > R.len + 60 || Math.abs(v) > 30) continue;
+        const f = this.hullFace(h.m), c = Math.abs(Math.sin(f) * R.ux + Math.cos(f) * R.uy), q = Math.abs(Math.cos(f) * R.ux - Math.sin(f) * R.uy);
+        B.push({ s, v, rs: c * h.l + q * h.w, rv: q * h.l + c * h.w });
+      }
+      this.narrow[k] = B.some((b) => Math.abs(b.v) < R.half + b.rv && b.s > N.lead - b.rs && b.s < R.len - N.lead + b.rs);
       this.lanes[k] ??= (R.half >= DR.ways.deck.two ? [w, -w] : [0]).map((off) => ({ off, on: [0, 0], last: [Infinity, Infinity] }));
       for (const L of this.lanes[k]) { L.on = [0, 0]; L.last = [Infinity, Infinity]; }
       for (const e of [2 * k, 2 * k + 1]) this.crossings[e] = (this.crossings[e] ?? []).filter((q) => q.m.fell === undefined && !q.m.deck && t - q.seen < 1);
@@ -4129,18 +4147,51 @@ export class Drill {
   }
 
   /**
+   * How far to the right of a deck's middle a vehicle on her way over it keeps, and how far along the run she has to be
+   * there (Infinity: no matter where). Her lane's own line; or by a wreck in her way, the least way aside that takes her
+   * past it: on the dry ground before and behind the river as wide as it needs, on the deck itself no further than its
+   * side. Where a wreck leaves no such room she shoves by where it is in her way the least, for there is no other way
+   * over, and those behind her would wait on the bridge.
+   */
+  private keeps(sq: Squad, m: Man): [number, number] {
+    const [k, dir, l] = m.deck!, F = this.ford!, N = DR.ways.deck, R = F.runs[k], off = this.lanes[k][l].off * dir;
+    if (!this.blocks[k].length) return [off, Infinity];
+    const [L, W] = this.hullOf(sq, m), hl = L / 2, hw = W / 2, [s, v] = F.along(k, dir, m.x, m.y), by: [number, number, number][] = [];
+    let most = R.half + N.round, by1 = Infinity;
+    for (const b of this.blocks[k]) {
+      const bs = dir > 0 ? b.s : R.len - b.s, r = b.rs + hl;
+      if (Math.abs(b.v) > R.half + b.rv + hw || bs + r < s || bs - r > s + N.ahead) continue;
+      by.push([bs, b.v * dir, b.rv + hw + N.past]);
+      if (bs + r > N.lead && bs - r < R.len - N.lead) most = Math.max(0, R.half - hw);
+      if (bs - r > s) by1 = Math.min(by1, bs - r);
+    }
+    if (!by.length) return [off, Infinity];
+    let best = off, least = Infinity;
+    const weigh = (c: number, at: number): void => {
+      const a = clamp(c, -most, most), over = by.reduce((x, [, w, r]) => Math.max(x, r - Math.abs(a - w)), 0);
+      if (Math.abs(a) > R.half && F.wet(...F.at(k, dir, at, a))) return;
+      const cost = 10 * over + Math.abs(a - off) + 0.5 * Math.abs(a - v);
+      if (cost < least - 1e-6) { least = cost; best = a; }
+    };
+    weigh(off, 0);
+    for (const [bs, w, r] of by) { weigh(w + r, bs); weigh(w - r, bs); }
+    return [best, by1];
+  }
+
+  /**
    * Whether a vehicle on her way over a deck (m.deck) has still to swing onto her lane from the line, the water ahead of
    * her: she goes slowly and makes for its near end till she is square to the bridge.
    */
-  private swinging(m: Man): boolean {
-    const [k, dir, l] = m.deck!, [s, v] = this.ford!.along(k, dir, m.x, m.y);
-    return s < DR.ways.deck.lead + DR.ways.deck.bank && Math.abs(v - this.lanes[k][l].off * dir) > 1;
+  private swinging(sq: Squad, m: Man): boolean {
+    const [k, dir] = m.deck!, [s, v] = this.ford!.along(k, dir, m.x, m.y);
+    return s < DR.ways.deck.lead + DR.ways.deck.bank && Math.abs(v - this.keeps(sq, m)[0]) > 1;
   }
 
-  /** The point she makes for on her way over a deck: a little ahead of her in her lane. */
-  private inLane(m: Man): [number, number] {
-    const [k, dir, l] = m.deck!, F = this.ford!, N = DR.ways.deck, [s] = F.along(k, dir, m.x, m.y);
-    return F.at(k, dir, this.swinging(m) ? Math.min(s + N.look, Math.max(s, 0) + 2) : s + N.look, this.lanes[k][l].off * dir);
+  /** The point she makes for on her way over a deck: a little ahead of her in her lane, and short of a wreck she has still to swing out round. */
+  private inLane(sq: Squad, m: Man): [number, number] {
+    const [k, dir] = m.deck!, F = this.ford!, N = DR.ways.deck, [s, v] = F.along(k, dir, m.x, m.y), [off, by] = this.keeps(sq, m);
+    const to = this.swinging(sq, m) ? Math.min(s + N.look, Math.max(s, 0) + 2) : s + N.look;
+    return F.at(k, dir, Math.abs(v - off) > 1 ? Math.min(to, by) : to, off);
   }
 
   /**
@@ -4162,13 +4213,25 @@ export class Drill {
       if (Math.hypot(x - m.x, y - m.y) > 60 + 3.5 * line.length) return F.at(k, dir, -N.up - 4 * line.length, files[tank ? 0 : 2]);
       const n = (f: number): number => line.reduce((a, q) => a + (q.file === f ? 1 : 0), 0), file = tank ? (n(1) < n(0) ? 1 : 0) : 2;
       const tows = m.role === 'lorry' && sq.men.some((g) => g.role === 'gun' && !g.ml && g.pose === 'towed' && g.fell === undefined && this.tractorOf(sq, g) === m);
-      line.push((me = { m, file, tank, since: t, seen: t, long: this.hullOf(sq, m)[0] + N.gap + (tows ? 6 : 0) }));
+      line.push((me = { m, file, tank, since: t, seen: t, long: this.hullOf(sq, m)[0] + N.gap + (tows ? 6 : 0), back: N.up }));
     }
     me.seen = t; m.lined = m.late = true;
+    const [s, v] = F.along(k, dir, m.x, m.y), off = files[me.file], [L, W] = this.hullOf(sq, m), R = F.runs[k];
     let back = N.up, head = true;
-    for (const q of line) { if (q === me) break; if (q.file === me.file) { back += q.long; head = false; } }
-    const [s, v] = F.along(k, dir, m.x, m.y), off = files[me.file];
-    const up = (q: Waiting, way = dir): boolean => { const [a, w] = F.along(k, way, q.m.x, q.m.y); return a > -N.up - 8 && a < 6 && Math.abs(w - files[q.file]) < 12; };
+    // (nobody's place in it is on a wreck: hers is behind it)
+    const clear = (): void => {
+      for (let any = true, n = 0; any && n < 9; n++) {
+        any = false;
+        for (const b of this.blocks[k]) {
+          const bs = dir > 0 ? b.s : R.len - b.s, r = b.rs + L / 2 + N.past;
+          if (Math.abs(b.v * dir - off) < b.rv + W / 2 + N.past && Math.abs(bs + back) < r - 1e-6) { back = r - bs; any = true; }
+        }
+      }
+    };
+    clear();
+    for (const q of line) { if (q === me) break; if (q.file === me.file) { back += q.long; head = false; clear(); } }
+    me.back = back;
+    const up = (q: Waiting, way = dir): boolean => { const [a, w] = F.along(k, way, q.m.x, q.m.y); return a > -q.back - 8 && a < 6 && Math.abs(w - files[q.file]) < 12; };
     if (head && up(me)) {
       const due = (q: Waiting): number => q.since - (q.tank ? N.tank : 0), seen = new Set<number>([me.file]);
       let first = true;
@@ -4177,12 +4240,14 @@ export class Drill {
         seen.add(q.file);
         if (up(q) && due(q) < due(me)) { first = false; break; }
       }
-      const room = (l: number): boolean => lanes[l].on[1 - e] === 0 && lanes[l].last[e] > N.go, theirs = far.some((q) => up(q, -dir as 1 | -1));
+      // (the one before her in her lane well on, and the one in the other on her way, or the two swing onto the bridge through
+      // each other)
+      const room = (l: number): boolean => lanes[l].on[1 - e] === 0 && lanes.every((q, i) => q.last[e] > (i === l ? N.go : N.abreast)), theirs = far.some((q) => up(q, -dir as 1 | -1));
       let l = -1;
-      if (lanes.length > 1) l = room(e) ? e : !theirs && room(1 - e) ? 1 - e : -1;
+      if (lanes.length > 1 && !this.narrow[k]) l = room(e) ? e : !theirs && room(1 - e) ? 1 - e : -1;
       else {
         const own = this.turnsAt[k] ?? (this.turnsAt[k] = [dir, t]), ours = own[0] === dir;
-        if (room(0) && !(theirs && (t - own[1] > N.turn) === ours)) { l = 0; if (first && !ours) this.turnsAt[k] = [dir, t]; }
+        if (lanes.every((_, i) => room(i)) && !(theirs && (t - own[1] > N.turn) === ours)) { l = lanes.length > 1 ? e : 0; if (first && !ours) this.turnsAt[k] = [dir, t]; }
       }
       if (first && l >= 0) {
         line.splice(line.indexOf(me), 1);
@@ -4204,7 +4269,7 @@ export class Drill {
     m.lined = undefined;
     if (m.deck) {
       const [k, dir] = m.deck;
-      if (F.along(k, dir, m.x, m.y)[0] < F.runs[k].len - 1) return this.inLane(m);
+      if (F.along(k, dir, m.x, m.y)[0] < F.runs[k].len - 1) return this.inLane(sq, m);
       m.deck = undefined; m.legs = undefined; m.viaFor = undefined;
     }
     // (in the river's margin and on no deck: out of it first)
@@ -4216,7 +4281,7 @@ export class Drill {
     }
     while (m.legs?.length) {
       const L = m.legs[0], D = L.k !== undefined ? L : m.legs[1]?.k !== undefined ? m.legs[1] : undefined;
-      if (D) return this.inLine(sq, m, D.k!, D.dir!) ?? this.inLane(m);
+      if (D) return this.inLine(sq, m, D.k!, D.dir!) ?? this.inLane(sq, m);
       if (Math.hypot(L.x - m.x, L.y - m.y) >= DR.ways.reach[0]) return [L.x, L.y];
       m.legs.shift();
     }
@@ -4253,7 +4318,7 @@ export class Drill {
     if (m.role === 'lorry' && sq.hop !== undefined) return;
     if (!MOVING.has(m.pose) || m.pose === 'reverse') m.pose = m.role === 'gun' ? 'towed' : 'drive';
     m.v = Math.max(m.v, DR.ways.deck.pace);
-    if (this.swinging(m)) m.v = Math.min(m.v, DR.ways.deck.swing);
+    if (this.swinging(sq, m)) m.v = Math.min(m.v, DR.ways.deck.swing);
   }
 
   /** A vehicle's place kept where she may stand (Ford.bars): out of the river, and off the bridges and the ways onto them. */
@@ -4292,7 +4357,7 @@ export class Drill {
    * reads them. How many decks can be crossed.
    */
   decksOn(list: readonly Deck[]): number {
-    this.ford = Ford.of(this.b.field, list, DR.ways.deck); this.crossings = []; this.lanes = []; this.turnsAt = [];
+    this.ford = Ford.of(this.b.field, list, DR.ways.deck); this.crossings = []; this.lanes = []; this.turnsAt = []; this.blocks = []; this.narrow = [];
     for (const sq of this.squads.values()) this.dryAll(sq);
     return this.ford?.runs.length ?? 0;
   }
