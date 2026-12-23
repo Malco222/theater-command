@@ -324,13 +324,20 @@ void ACampaignGameMode::LayOutWar()
 		const FCampaignView& Now = Session->GetView();
 		Table->ShowWorks(Now.BridgesDown, Now.RailsCut);
 		Table->ShowCuts(Now.Cuts);
-		Table->ShowWorksGoing(Now.Going);
+		const bool bStandOnce = TheaterSpeed::MonthQuick() && Now.RegionWorks.Num() > 0; // (as ACampaignPlayerController::ShowWarRest has it)
+		Table->ShowWorksGoing(Now.Going, !bStandOnce);
+		if (bStandOnce)
+		{
+			Table->UseAirfields(Now.Airfields, false);
+		}
 		Table->ShowBuildings(Now.RegionWorks);
 		Table->ShowAirfieldSigns(Now.Airfields);
 		Table->ShowLanes(Now.Lanes);
+		Table->ShowColumns(Now.Columns, Now.Dumps); // (release 2, columns.ts and logistics.ts: a war read in showed no supply columns until its next picture, and kept those of the war before)
 		Table->ShowFreeCapitals(Now.FreeCapitals);
 		Table->ShowShroud(Now.Unseen, Now.Glimpsed);
 		Table->ShowMud(Now.bMud ? Now.WeatherGround : TArray<int32>());
+		Table->ShowSkies(Now.Skies); // (release 2, weather.ts: none with the weather off)
 	});
 	LaySteps.Emplace([this]()
 	{

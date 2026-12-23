@@ -80,7 +80,8 @@ describe('fog on raids: the switch on', () => {
     expect(hi.aa).toBe(F.gunsUnknown);
     expect(k.near).toBeGreaterThan(0);
     const sure = fightersInReach(g, t, 'UK').filter(hi.sure).reduce((s, f) => s + f.ftr, 0);
-    expect(hi.extra + sure).toBe(Math.max(k.near, sure));
+    // (Or what the side has seen of Germany anywhere, where that is more: a place never seen, 23 Dec 2026.)
+    expect(hi.extra + sure).toBe(Math.max(k.near, k.guess, sure));
     expect(p.fog!.loss[1]).toBe(forecastAir(g, assessAir(g, going(g, p.picked), 'bomb', t, hi), 'bomb', t).bomberLoss);
     expect(p.fog!.loss[1]).toBeGreaterThan(p.fog!.loss[0]);
     // The card's figures are the high end's: the defence the side must allow for.
@@ -186,9 +187,20 @@ describe('fog on raids: the switch on', () => {
     // The staff's own test of a raid (air.ts raidStaff): the bombers' losses within what it bears, and a fair chance.
     const flies = (fc: ReturnType<typeof forecastAir>): boolean => fc.bomberLoss <= R.loss && fc.success >= R.success;
     let found = 0;
+    const book = ((g.intel as unknown as { airSeen: Record<string, Record<number, number[]>> }).airSeen ??= {}).UK ??= {};
     for (const x of raidTargetsFor(g, 'bomb')) {
       const p = previewRaid(g, 'bomb', x.id);
       if (p.why || !p.fog || p.fog.live) continue;
+      // (A place never seen is weighed at its holder's best-known strength since 23 Dec 2026, a band too wide for
+      // either staff. The band two staffs read differently is that of a place seen a month ago with a few fighters:
+      // unescorted by day in 1939, forty of them already cost the raid nearly half its bombers.)
+      const was = book[x.id];
+      for (const seen of [2, 4, 6, 8, 10, 12, 16, 20, 30]) {
+        book[x.id] = [g.turn - 1, seen, 1, 0, 0];
+        const w = weighKnown(g, 'UK', going(g, p.picked), 'bomb', x.id);
+        if (w.lo.fc && w.hi.fc && flies(bandAt(w.lo.fc, w.hi.fc, F.reads.bold)) && !flies(bandAt(w.lo.fc, w.hi.fc, F.reads.cautious))) break;
+        if (was) book[x.id] = was; else delete book[x.id];
+      }
       const w = weighKnown(g, 'UK', going(g, p.picked), 'bomb', x.id);
       if (!w.lo.fc || !w.hi.fc) continue;
       const careful = bandAt(w.lo.fc, w.hi.fc, F.reads.cautious), bold = bandAt(w.lo.fc, w.hi.fc, F.reads.bold);

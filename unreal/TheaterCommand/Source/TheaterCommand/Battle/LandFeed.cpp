@@ -101,6 +101,7 @@ namespace LandFeed
 			F.TownSize = Place["townSize"].Str("");
 			F.Look = J["look"].Str("");
 			F.Snow = J["snow"].Num(-1.0);
+			F.Quiet = J["quiet"].Num(1.0);
 			ReadBox(J["zones"]["att"], F.ZoneAtt);
 			ReadBox(J["zones"]["def"], F.ZoneDef);
 			const Json& S = J["steppe"];
@@ -139,6 +140,7 @@ namespace LandFeed
 			V.BreakingAtt = J["breaking"]["att"].Num(0.0);
 			V.BreakingDef = J["breaking"]["def"].Num(0.0);
 			V.Contact = J["contact"].IsNumber() ? J["contact"].Num() : -1.0;
+			V.bOver = J["over"].IsObject();
 			for (const Json& U : J["units"].Items)
 			{
 				Unit Row;
@@ -161,6 +163,13 @@ namespace LandFeed
 				Row.OrderIn = U["orderIn"].IsNumber() ? U["orderIn"].Num() : -1.0;
 				Row.Men = U["men"].Int(-1);
 				Row.bVague = U["vague"].Truth(false);
+				const Json& Ring = U["ring"];
+				if (Ring.IsArray() && Ring.Count() >= 3)
+				{
+					Row.RingX = Ring.Items[0].Num(0.0);
+					Row.RingY = Ring.Items[1].Num(0.0);
+					Row.RingR = std::max(0.0, Ring.Items[2].Num(0.0));
+				}
 				Row.bCutter = U["cutter"].Truth(false);
 				Row.Smoke = U["smoke"].Int(-1);
 				const Json& Waits = U["waits"];
@@ -790,6 +799,11 @@ namespace LandFeed
 			Out.Sides[S].Colour = J["color"].Str("");
 			Out.Sides[S].Army = J["army"].Str("");
 			Out.Sides[S].StandIn = J["standIn"].Str("");
+		}
+		const Json& Named = Root["nations"];
+		for (size_t K = 0; K < Named.Keys.size() && K < Named.Values.size(); ++K)
+		{
+			if (!Named.Keys[K].empty() && !Named.Values[K].Str().empty()) Out.Nations.emplace_back(Named.Keys[K], Named.Values[K].Str());
 		}
 		ReadField(Root["field"], Out.Ground);
 		Out.Limit = Root["limit"].Num(0.0);

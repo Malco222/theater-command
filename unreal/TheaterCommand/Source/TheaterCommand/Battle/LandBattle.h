@@ -12,6 +12,7 @@ class ACampaignEnvironment;
 class ACampaignMapActor;
 class FJsonObject;
 class FLandCrowd; // TK1
+class FLandCloth; // (release 2: the men dressed in cloth)
 class FLandVat; // SO1
 class FLandLive;
 class FFrameGrabber;
@@ -153,6 +154,14 @@ public:
 	/** His word from a button or a key: double (the next order at the double), fire (fire on), hold, fallback, staff,
 	 * next, back (Tab, Shift-Tab), clear (Esc), film (C), map (Esc from the film), begin. */
 	void GeneralDo(const FString& Word);
+	/** Field notes (release 2): a word from the note's buttons: later (this note away for this battle), off (no more
+	 * notes), close (a stamped note or the closing note sent at once). LandBattleNotes.cpp. */
+	void FieldNotesDo(const FString& Word);
+	/** The replay map (release 2): open (from the after card), again (its 20 seconds from the start), close (back to the
+	 * after card). LandBattleReplay.cpp. */
+	void ReplayDo(const FString& Word);
+	/** The after card offers REPLAY MAP: its row on and the map laid. */
+	bool ReplayShown() const;
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -208,6 +217,15 @@ private:
 	 * without it, and then the shrubs and trees carry their solid sprigs instead. */
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> LeafInk;
+	/** The same for the trees grown leaf by leaf (release 2's trial "leaftrees", LandTree; M_LandBoughs), and its copies
+	 * that sway with the lively trees' wood and the palms' (as LivelyLeafInk and PalmLeafInk); none without the material
+	 * or the word, and the trees are then the ones before. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> BoughInk;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> LivelyBoughInk;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> PalmBoughInk;
 	/** The corn's stalks near a low lens (M_LandStalks: lit as foliage, faded in past the lens and out where the bundles
 	 * take over; build_content.py); none without it, and then the corn keeps its bundles to the lens. */
 	UPROPERTY()
@@ -310,6 +328,39 @@ private:
 	/** Each cut's stage (the recording's order): 0 the hedge whole, 1 she is pushing into it (from T0), 2 torn (T1). */
 	TArray<uint8> CutStage;
 	int32 CutsTorn = 0;
+	/** What a vehicle drives through knocked down (release 2; Brian, 22 December: "when a tank or vechicle goes through a
+	 * hedge row or tree knock it down"; LandBattleTopple.cpp, the core LandTopple; "-TheaterLandTrial=knockdown"): read
+	 * once in Open. Off: none of what follows is filled or asked. */
+	bool bKnockDown = false;
+	/** Where each of the field's things stands drawn, by its kind and its place in Ground::Instances: the copies it is in
+	 * (an index into ToppleStanding, -1: none) and its place there. Filled by LayThings. */
+	struct FToppleSlot
+	{
+		int32 Look = -1, Slot = -1;
+	};
+	TArray<TArray<FToppleSlot>> ToppleSlots;
+	TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> ToppleStanding;
+	/** The knocked-down ones' own few copies: the same mesh and paint as they stood in, still in the wind, by their look
+	 * and their square of the field (so each is drawn, or left out, at its own distance); and the trees' torn plates of
+	 * roots and earth. */
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> FelledCopies;
+	TMap<uint64, int32> FelledBySquare;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> RootPlates;
+	/** A fall being drawn: which (LandTopple::Field::Falls), its copies and place, its plate's place (-1: none). */
+	struct FFelled
+	{
+		int32 Fall = -1, Copies = -1, Slot = -1, Plate = -1;
+	};
+	TArray<FFelled> FelledMoving;
+	/** The falls whose standing copy is not away yet, in the order struck; how many falls have been taken up. */
+	TArray<int32> FelledWaiting;
+	int32 FelledSeen = 0;
+	/** For the log: banks the vehicles tore (counted in CutsTorn too), things down by how they went, the most copies
+	 * touched and the longest it took in a frame, and when it was last told. */
+	int32 BanksKnocked = 0, FelledTrees = 0, FelledBushes = 0, FelledFences = 0, FelledTold = 0;
+	double FelledMsMost = 0.0, FelledToldAt = 0.0;
 	/** Scorched ground round the burning vehicles (release 2, "-TheaterLandTrial=scorch", off until the art director and
 	 * the Mac pass it): read once in Open, laid in MakeCraters (LandCrater::Field::AddScorch). */
 	bool bScorch = false;
@@ -509,6 +560,16 @@ private:
 	TSharedPtr<FLandVat> Vat;
 	UPROPERTY()
 	TArray<TObjectPtr<UObject>> VatKept;
+
+	// ---- The men dressed in real cloth, each his own person (release 2, the row "clothmen": Battle/LandCloth) ----
+	/** None unless -TheaterLandClothMen, an army's dressed file and its ink are there; then his army's men are drawn by it
+	 * near and far, in place of the skinned, the banked and the Vat's. What it makes is held in ClothKept. ClothPx: how
+	 * many of the picture's lines a man counts for against his own ("-TheaterLandClothPx=": under 1 the finer sizes come
+	 * nearer the eye, for the Mac's reading). */
+	TSharedPtr<FLandCloth> Cloth;
+	UPROPERTY()
+	TArray<TObjectPtr<UObject>> ClothKept;
+	double ClothPx = 1.0;
 	/** In the wide mass shot a far man is drawn no smaller than MassMinPx of the picture's lines (GS3's measure): grown
 	 * about his feet ("-TheaterLandMassMinPx=", 2; 0 none). For the 10 s log: men placed as instances (mid, far), men
 	 * grown and the most grown, and the card's own frame time (ms, summed). */
@@ -629,6 +690,8 @@ private:
 		double Started = 0.0;
 		int32 Voice = -1;
 		int32 Use = 0;
+		/** Sound (R2), battle acoustics: the take's own low-pass (an echo's, off its face), 0 none: a blast's dulling goes under it and leaves it on. */
+		float Lpf = 0.0f;
 	};
 	TArray<FRecent> Recent;
 	/** The ears dulled by a blast close by: when it began, its low-pass, and how long down, held and back. */
@@ -890,6 +953,11 @@ private:
 	FVector2D GeneralClickWhere = FVector2D::ZeroVector;
 	/** Each frame, after the clock: the clipboard brought to the time shown, its tags and routes put on the screen. */
 	void ShowGeneral();
+	/** Field notes: the desk begun when his screen first comes up, its facts read this frame, the notebook written when
+	 * it changed (LandBattleNotes.cpp). */
+	void TickFieldNotes();
+	/** The replay map: laid once the after card is up (its row on), its 20 seconds played (LandBattleReplay.cpp). */
+	void TickReplay(double Real);
 	/** Each frame, after the film's pose: the general's own view takes the picture while his map is up (the film's
 	 * again on C), cutting where the two switch. */
 	void GeneralView(double Real);
@@ -1084,6 +1152,20 @@ private:
 	 * bank, at T1 the bank torn through (LandCrater's breach, sent by MakeCraters with the holes) and its shrubs thrown
 	 * down the way she drove. */
 	void MakeBreaches();
+	/** A bank torn through at (X, Y), its line along Yaw, the gap Half either way and Foot to the bank's edge, driven
+	 * through to its left (Through 1) or right (-1): the breach laid (bOver: over an older one too), the bodies on it
+	 * laid again, the grass cleared, the earth thrown out ahead. False: nothing torn. MakeBreaches's and KnockDown's. */
+	bool TearBank(double X, double Y, double Yaw, double Half, double Foot, int32 Through, bool bOver);
+	/** The ground as it is now: the field's, a hole's rim or a gap's floor where one is torn. */
+	double TornGroundZ(double X, double Y) const;
+	/** Before the field's things are laid (LayThings): what stood of the battle before this cleared away; and one thing's
+	 * place in the copies it is drawn in. */
+	void BeginKnockDown();
+	void NoteStanding(int32 Kind, int32 Index, UInstancedStaticMeshComponent* Copies, int32 Slot);
+	/** This frame's vehicles through the hedges, the trees and the banks: what they meet knocked down (LandTopple). */
+	void KnockDown();
+	/** A fall's standing copy put away and its own copy set up, falling from now. */
+	void RaiseFelled(int32 Which);
 	/** This frame's shells, bombs and grenades into the ground: their holes, kept the whole battle. */
 	void MakeCraters();
 	/** The field telephones' wires laid on the ground and their telephones (none where the recording has no wires). */

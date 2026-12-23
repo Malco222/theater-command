@@ -152,6 +152,8 @@ public:
 	 * old stay as they were.
 	 */
 	void ShowSky(const TArray<FSkyZone>& Zones);
+	/** (Release 2, weather.ts) The same from the rules' own picture of the month: laid only when a sky has changed, and nothing at all while the weather is off. */
+	void ShowSkies(const TArray<FViewSky>& Skies);
 	/** The sky view: on with an air group in hand, the planner open or a raid card up, and off with them. It comes and goes over a third of a second. */
 	void SetSkyView(bool bOn) { bSkyViewWanted = bOn; }
 	const TArray<FSkyZone>& GetSkyZones() const { return SkyZones; }
@@ -191,6 +193,8 @@ public:
 	bool GetAgentSpot(int32 Index, FVector2D& OutSpot) const;
 	/** The agent in hand: where the foot of his base is just now, and how tall he stands. False with none in hand, or from so high that he is a sign. */
 	bool GetAgentInHandStand(FVector& OutFoot, double& OutHigh) const;
+	/** (Release 2, the guided start: the staff note on agents) The same of any agent of his, in hand or not. */
+	bool GetAgentStandOf(int32 AgentId, FVector& OutFoot, double& OutHigh) const;
 	/**
 	 * (Release 2; Brian, 8 December 2026: "i want a country icon over a spy so you can see them better and know which
 	 * country they are from".) Where each agent's flag hangs over the table: over the crown of his hat from where he plays,
@@ -238,6 +242,7 @@ public:
 	void FindSharedEdges();
 	/** The time of year, from the month of the war (1 is September 1939): snow lies over the north and the high ground in winter. */
 	void SetSeason(int32 Turn);
+	bool IsSeasonDue(int32 Turn) const; // whether SetSeason has another month of the year to lay than the one that lies
 	/** The chief town of each province with what it pays, from the rules: the labels are written again to say so. */
 	void SetTowns(const TArray<FTownInfo>& InTowns);
 	bool HasTowns() const { return Towns.Num() > 0; }
@@ -472,6 +477,20 @@ public:
 
 	/** The model that stands for a kind of corps of a nation, as it is this year: its tank, its gun, its soldier. */
 	static FString ModelFor(const FString& Nation, const FString& Kind);
+	/**
+	 * (Release 2; Brian, 16 December 2026, of the army tray: "make the units look more like how they do in the game
+	 * during a battle".) The studio's pictures of foot soldiers ("Soldier:", "Rider:", "Pioneer:") as the land battle
+	 * draws its men, under tc.UI.BattlePortraits (-TheaterBattlePortraits for a run; the release 2 ship list's row
+	 * "battleportraits" sets it): his army's own soldier file posed by the battle's own crowd (Battle/LandMen: the body,
+	 * the uniform, the helmet and the rifle a battle draws), standing on a patch of meadow before a pale sky. Off: the
+	 * painted figure on black, as before. A switch on OPTIONS takes the pictures already made again, one a frame.
+	 * (Campaign/CampaignBattlePortraits.cpp)
+	 */
+	static bool IsBattlePortraitStyle();
+	/** (tc.UI.BattlePortraits) Whether a foot soldier's battle figure is still being made aside, or a picture of one is still
+	 * to be taken again with him in it: a step run's step waits for him before its picture (FStepPlayer), as for the fine
+	 * sheets. Always false with the switch off. */
+	bool AreBattlePortraitsComing() const;
 
 	/** The model shown large and slowly turning beside the cards; empty for none. */
 	void SetShowpiece(const FString& Model);
@@ -596,8 +615,8 @@ public:
 	void ShowWrecked(const TArray<int32>& FromRules);
 	/** Provinces with factories and nothing on order: their chimneys stand cold, the town's own and those of works built since. */
 	void ShowIdle(const TArray<int32>& FromRules);
-	/** Works going up from the arsenal: pairs, the region and what. A builder's yard in scaffolding stands there meanwhile. Call it before ShowBuildings. */
-	void ShowWorksGoing(const TArray<int32>& FromRules);
+	/** Works going up from the arsenal: pairs, the region and what. A builder's yard in scaffolding stands there meanwhile. Call it before ShowBuildings. With bStandAgain false the works are not stood again here: ShowBuildings, called next, does it. */
+	void ShowWorksGoing(const TArray<int32>& FromRules, bool bStandAgain = true);
 	/**
 	 * The drawn front line (release 1): the wars as pairs of tags, and whom the player leads. A crayon line is laid
 	 * along every frontier between the holdings of two countries at war: bold, with barbs toward the enemy, where
@@ -614,6 +633,8 @@ public:
 	 * its nation's colours. The groups themselves are seen by clicking the airfield.
 	 */
 	void ShowAirfieldSigns(const TArray<FViewAirfield>& Fields);
+	/** Which airfields are in use, for how they are built: ShowAirfieldSigns asks it, and called before ShowBuildings with bStandAgain false it saves building them twice. */
+	void UseAirfields(const TArray<FViewAirfield>& Fields, bool bStandAgain = true);
 	/** Where an airfield stands in the world, for its badge on the screen; false if the province has none on the table. */
 	bool GetAirfieldWorld(int32 RegionId, FVector& OutWorld) const;
 	/**
@@ -908,6 +929,30 @@ private:
 	/** Sets a model alone on a mesh, its middle at the mesh's own middle; says how big it is. False if there is none of that name. */
 	bool StageModel(const FString& Model, UProceduralMeshComponent* Stage, double& OutRadius);
 	void AimStudioCamera(USceneCaptureComponent2D* Camera, const FVector& Middle, double Radius);
+	/** The model just staged on PortraitMesh photographed into Picture, small or large, framed as its kind is. */
+	void ShootPortrait(const FString& Model, bool bLarge, double Radius, UTextureRenderTarget2D* Picture);
+	// (Release 2, tc.UI.BattlePortraits: Campaign/CampaignBattlePortraits.cpp.) The sky and the far ground behind a
+	// battle figure, one for each stage: made the first time a figure stands there, seen by that stage's camera only,
+	// still while the showpiece turns.
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> PortraitBackdrop;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> ShowBackdrop;
+	/** The battle's own man for a foot soldier's model, into Built with his patch of ground, and the points the picture
+	 * is framed on into OutFraming (his own; a standing man's box while his file is still being read). False where no
+	 * battle figure can be had (no soldier file): the painted figure then stands as before. */
+	bool StageBattleFigure(const FString& Model, const FString& Kind, const FString& Tag, FMiniatureMesh& Built, TArray<FVector>& OutFraming);
+	/** The backdrop of that stage shown (his feet FeetZ under the stage's middle) or put away. */
+	void SetStudioBackdrop(UProceduralMeshComponent* Stage, bool bOn, double FeetZ);
+	/** The colour a battle figure's picture is cleared to before it is first taken: the backdrop's horizon. */
+	static FLinearColor BattleBackdropColour();
+	/** Each frame (UpdateForCamera): the figures made aside brought in, and one model's pictures taken again where its
+	 * figure came or the switch was turned. */
+	void UpdateBattlePortraits();
+	/** Every kept picture of the model (small, large, the showpiece) taken again as the studio now stages it. */
+	void RetakePortrait(const FString& Model);
+	int32 BattlePortraitsWere = -1; // (the switch at the last frame: -1 before the first)
+	TArray<FString> PortraitsToRetake;
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> SortieMesh;
 	struct FFlight
@@ -989,6 +1034,7 @@ private:
 
 	// (Ruling 127.) The weather's sky.
 	TArray<FSkyZone> SkyZones;
+	FString SkiesLaid; // (ShowSkies: the skies last laid from the rules, a figure a zone; empty for none)
 	bool bSkyKnown = false, bSkyEverKnown = false, bSkyViewWanted = false, bSkyViewHeld = false, bSkySnowHeld = false, bSkySnowShown = false;
 	float SkyViewNow = 0.0f;
 	int32 SkyNX = 0, SkyNY = 0;
@@ -1358,6 +1404,8 @@ private:
 	TArray<FVector> StagedPoints; // the points of that model, from its middle: an aircraft's picture is fitted to them
 	/** Stands the studio's camera where the model last staged fills this share of the picture, its middle in the middle. */
 	void FitStudioCamera(USceneCaptureComponent2D* Camera, const FVector& Middle, double HighOverWide, double Fill, const FVector& From);
+	/** Stands the studio's camera for a man's small picture: his helmet's top just under the picture's top, and down from there (FeetZ: the ground under him, from the stage's middle). */
+	void FrameStudioFigure(USceneCaptureComponent2D* Camera, const FVector& Middle, double HighOverWide, const FVector& From, double FeetZ);
 	bool bShowAircraft = false; // the model turning in the tray is an aircraft
 	double RaidHeldAt = -1.0;
 	FLinearColor WashNight = FLinearColor(0.36f, 0.38f, 0.44f); // what the washes are multiplied by under the moon
@@ -1649,6 +1697,25 @@ private:
 	bool bRiverInksKept[2] = { false, false };
 	bool bRiverInksFor = false;
 	bool RecolourRivers();
+	/**
+	 * (Speed: tc.Speed.MonthQuick.) Every cross-section of the rivers' ribbons as it was laid: where it is, its paints
+	 * before any ice, how wholly it is frozen, and where its five points are in its section. With these TurnRivers lays a
+	 * new month's ice on the ribbons as they lie, the same paints as if they were laid again. False if it cannot.
+	 */
+	struct FRiverCut
+	{
+		FVector2D At = FVector2D::ZeroVector;
+		FLinearColor Midstream = FLinearColor::Black, Bank = FLinearColor::Black, EdgeLeft = FLinearColor::Black, EdgeRight = FLinearColor::Black;
+		float Brown = 0.0f; // how wholly it is a brown river of the jungle
+		float Frozen = 0.0f;
+		int32 Section = 0, First = 0;
+	};
+	TArray<FRiverCut> RiverCuts;
+	/** How wholly a river is frozen at a place, the winter being so hard: it freezes in the depth of winter, where the snow lies. */
+	static float RiverFrozen(const FVector2D& At, float Hard);
+	/** The paints of a cross-section's five points before the haze: the margin on the left, the bank, the midstream, the bank, the margin on the right. */
+	static void RiverCutInks(const FRiverCut& Cut, FColor (&Inks)[5]);
+	bool TurnRivers();
 	/**
 	 * How deep the snow lies at a place on the map (0 to 1) when the winter is this hard. (The front door's mends: on
 	 * the whole world east of the Urals, SouthHard is how hard the winter is south of the equator, which lays the

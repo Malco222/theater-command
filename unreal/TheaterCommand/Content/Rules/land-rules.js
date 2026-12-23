@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of eeaf308ee 2026-12-22. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of bc4bde746 2026-12-22. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -322,6 +322,14 @@
      * - Reconnaissance by fire: a block told to fire on a stretch of cover (the player's land:fire at a point; the
      *   computer's attack once it has been ambushed, at the cover ahead in its lane) strikes a block hidden within
      *   'search.reach' metres of it at 'search.blow', and finds it about 'search.odds' times in 'search.every' seconds.
+     * - Snow deadens the field (release 2, off unless the battle is opened with it, LandBattle.hush; Brian, 28 November 2026:
+     *   "in winter, gunfire and engines carry half as far, so ambushes get closer before they're heard"; the design
+     *   director's ruling DD-0236, form 2): where snow lies on the field at 'snow.from' or more (the depth at which the 3D
+     *   game's ground answers shells and tracks as snow), a tank moving in cover is heard only 'snow.heard' as far. His
+     *   half, and a cautious one: over 5 to 35 cm of fresh soft snow a sharp sound near the ground was 10 to 19 dB weaker
+     *   at 60 m and about 20 at 100 (6 dB is half the distance). It is fresh snow's figure for all snow, the row's one
+     *   simplification: over old crusted snow, and on still nights of hard frost, sound carries farther, and the game has no
+     *   fact for either. The 3D game's sound takes its half from here (tests/land-snowquiet.test.ts).
      */
     hide: {
       sight: { foot: 60, wheels: 150, tracks: 150, guns: 100, fixed: 0 },
@@ -332,7 +340,9 @@
       locate: LOCATE,
       search: { reach: 60, every: 10, odds: 1 / 3, blow: 0.5, ahead: 300, lane: 150 },
       hedge: { near: HEDGE_NEAR, gap: 3 },
-      staff: { blocks: 2, ahead: 400, back: 100, across: 200 }
+      staff: { blocks: 2, ahead: 400, back: 100, across: 200 },
+      guns: { ahead: 100, back: 250, across: 300 },
+      snow: { from: 0.5, heard: 0.5 }
     },
     /**
      * Line of sight (release 2; the land playtest's AI-6 and GROUND-1, 15 December 2026: "the rules have no line of
@@ -968,6 +978,44 @@
      */
     cutters: { from: 59, share: 0.6, secs: 6, width: 3.2, near: HEDGE_NEAR },
     /**
+     * Hedges slow men on foot, and vehicles clear the way (release 2; Brian, 22 December 2026 21:01Z: "have it that the
+     * soldiers can run through hedge rows faster when they are knocked down vs not", "so there is an advantage of having
+     * vechicles clear a pay" (a path); LandBattle.crossing): off unless the battle is opened with it. Before, a block on
+     * foot walked through a hedge as if none were there. With it, on a field with hedges:
+     * - While its middle lies within 'band' metres of a standing hedge across its way, a block on foot goes at 'pace' of its
+     *   pace, by the hedge's kind: men climb the bank and push through the bushes a few at a time. A stone wall slows no
+     *   one, as before: nothing here knocks one down, and the walled fields of the south have no gates (the land battle
+     *   thread's check, 22 December: they would slow every attack there and give nobody's tanks a use).
+     * - A block of tanks, or of lorried men not yet in contact, that drives through a hedge flattens a lane for each of its
+     *   vehicles, 'width' metres wide, which stays for the battle and serves both sides.
+     * - Each gap within the block's front lets the men within 'serves' metres of it either side go through at their own
+     *   pace: a block with half its front served loses half as much, and one with its whole front served loses nothing. A
+     *   gateway or a cut is one narrow way (45 in 100 crossings have one within half the block's width: were it enough for
+     *   the whole block, nobody would need a tank); a lane comes with its neighbours', trodden flat. So the gain is for men
+     *   who follow their tanks.
+     * - The day is longer by 'day' where there are such hedges, as a city's is for its streets (LAND.city.clock): the attack
+     *   has the same ground to win and goes over it more slowly. Without it 14 in 100 ran out of day in place of 9;
+     *   with it as many as before.
+     * The figures are this game's judgment, measured on and off (tools/crossing-gate.ts, 336 battles in hedged country): the
+     * attack won 59.5 in 100 with it and 61.9 without (2.4 fewer, give or take 2.5), where the odds card gives it 56.8;
+     * an attack that had tanks 65.2 for 66.7, one without 44.0 for 47.6. A block of a few hundred men loses about 5 seconds of battle time at a
+     * Norman bank with no gap, and 1 or 2 behind its tanks (21 marches of 500 m).
+     *   lane: looked for every so many ticks; how far ahead of a vehicle block's front its lanes are laid out for the drawn
+     *     vehicles to steer by; how far apart two gaps are kept; how far to one side its vehicle must have been eased for
+     *     its lane to be laid afresh; and how far ahead of its middle, of its own depth, the hedge may still lie as its
+     *     lanes open to men on foot (its first vehicles are through by then).
+     *   climb: looks only, the drawn man's own pace within 'reach' metres of the bank, by kind as 'pace' is.
+     */
+    crossing: {
+      band: HEDGE_NEAR,
+      serves: { gate: 15, lane: 35 },
+      width: 4,
+      day: 1.06,
+      pace: { hedgerow: 0.4, bank: 0.4, garden: 0.65 },
+      lane: { every: 5, ahead: 30, apart: 6, stray: 15, open: 0.15 },
+      climb: { reach: 1.8, pace: { hedgerow: 0.3, bank: 0.3, garden: 0.5 } }
+    },
+    /**
      * Smoke on call (release 2; Brian, 22 November 14:19Z: "a section lays a smoke line to cover a crossing, when and where
      * the player orders it"; the design director's ruling 242, S1-A to S6, amended 17:45Z from the historian's answers;
      * LandBattle.smoke): off unless the battle is opened with it. A block on foot, or lorried infantry, whose army has the
@@ -1163,6 +1211,10 @@
   var killedShare = (nat) => {
     void nat;
     return LAND.bearers.killed._;
+  };
+  var rangedAt = (left) => {
+    const { locate: L2, search: S } = LAND.hide, k = Math.max(0, Math.min(1, left / L2.secs));
+    return { share: 1 - (1 - L2.fire) * k, r: S.reach + (S.ahead - S.reach) * k };
   };
 
   // ../../data/battle/city-plans.json
@@ -3735,6 +3787,19 @@
     tankmg: {
       _about: "A tank's machine guns, seen firing (release 2; Brian, 25 November 2026, 15:55Z: 'i never see the machine guns on the tanks firing'; 15:56Z: 'i dont want it to be all the time as thats unrealistic with ammo'). Looks only (ruling 217), the drill's own dice; on only where asked (Drill tankmg: the 3D game's switch)."
     },
+    ownpace: {
+      _about: "Each man his own spacing and pace (release 2; Brian, 22 December 2026: 'i want each person to feel like their own person and not unified group running with the same look and feel'). Looks only (ruling 217), the drill's own dice; on only where asked (Drill ownpace: the 3D game's switch). gap: the gaps along a squad's line, as shares [least, most] of sections.space, each its own (their middle is 1, so the line is as long as before); back: metres a man may stand ahead of or behind the line; file: on the march in files, metres he may be off his file and off his rank; key: metres a whole squad may stand off its even place across and along. pace: a man's own pace on the move as a share of his block's; spell: that pace again, changed every 'every' [least, most] seconds of his own; lag: the metres he lets himself fall behind his place before he closes up; close: how fast he then closes up, as a share of the block's pace; ahead: the metres he may get ahead of his place before he eases off.",
+      gap: [0.7, 1.3],
+      back: 2.2,
+      file: [0.45, 0.8],
+      key: [5, 7],
+      pace: [0.82, 1.18],
+      spell: [0.88, 1.12],
+      every: [3, 7],
+      lag: [3, 8],
+      close: [1.15, 1.4],
+      ahead: [3, 6]
+    },
     exits: {
       _about: "Men who leave the field are seen leaving (release 2; Brian, 25 November 2026, 17:11Z: 'some soldiers freeze and then disapear'). Looks only (ruling 217), the drill's own dice; on only where asked (Drill exits: the 3D game's switch). The men of a routing block run on past the field's edge. The men of a block that has left the fight (fled off the field, or withdrawn at its out line) stay drawn, each going for his own edge: a withdrawn block's man gets up and turns in his own moment, 0 to 'rise' battle seconds after it left, and runs at his own 'pace' [least, most] metres a battle second; vehicles drive at their block's pace. Each is dropped from the list once 'past' metres beyond his edge, or 'cap' battle seconds after his block left. The men who serve one weapon (a machine gun's or a launcher's number two and bearers, a support team's crew, a towed gun's crew) leave with it: its moment, its drift and its pace, each up to 'lag' battle seconds of his own behind it. A support team's weapon that stood set up is first taken down, kneeling at it, over 'down' [least, most] battle seconds (in a rout it is snatched up within 'rise'); every support team's weapon is carried off at a run (fleeing, in a rout) at its own pace within 'carry' [least, most] metres a battle second, its crew with it, the team's weapons spread over that span so no two of its crews go at one pace (a towed gun's crews likewise over 'pace').",
       past: 8,
@@ -3757,6 +3822,19 @@
     },
     seasoned: {
       _about: "Experience you can see (release 2; Brian, 25 November 2026, 15:11Z: 'do those 3 ideas'). Looks only (ruling 217), the drill's own dice; on only where asked and only with squad life (Drill seasoned: the 3D game's switch)."
+    },
+    shellwise: {
+      _about: "Veterans hear it coming (release 2; Brian, 28 November 2026, 'approve all of these'; the design director's ruling DD-0236 form 3: looks only, his men lost are the rules' and already read their experience). On only where asked (Drill shellwise). A shell from a gun block firing over the crest from beyond LAND.guns.closeAt is heard as it comes down (a mortar bomb gives no notice, and a fast gun's shell outruns its own sound: neither is in it). Men on foot within near metres of where it lands go flat, each at his own moment: moment, seconds before (-) or after (+) it lands, for a man with no experience and for one whose block has 'full' of it or more, evenly between; own, his own share either way of that. At the reference army's 0.3 that has about half of them down as it lands and nearly all two seconds after (a US Army trial counted 42 in 100 down at impact and 71 two seconds later: Field Artillery, October 1990). warn: the shell's rush is heard no sooner than this (the brief: one to three seconds). From the burst to his moment a man still up stands rooted. for: seconds he stays down after it bursts; raw, vet: times that for the two ends; most: with more shells coming, no longer than this in all. again: seconds on his feet before he goes down for another.",
+      near: 45,
+      full: 0.6,
+      moment: [1.4, -1.2],
+      own: 1.2,
+      warn: 3,
+      for: [2, 4.5],
+      raw: 1.4,
+      vet: 0.7,
+      most: 9,
+      again: 5
     },
     leaders: {
       _about: "When the leader falls (release 2; Brian, 25 November 2026, 15:11Z: 'do those 3 ideas'). Looks only (ruling 217), the drill's own dice; on only where asked and only with squad life (Drill leaders: the 3D game's switch)."
@@ -4089,8 +4167,11 @@
     dk: void 0,
     doom: void 0,
     doomAt: void 0,
+    hug: void 0,
+    hp: void 0,
     low: void 0,
-    lowAt: void 0
+    lowAt: void 0,
+    closing: void 0
   };
   var DR = drill_default;
   var mix = (n) => {
@@ -4122,6 +4203,7 @@
   var WATCHING = /* @__PURE__ */ new Set(["wait", "hide", "idle", "observe"]);
   var SMALL_ARMS = /* @__PURE__ */ new Set(["fire_stand", "fire_kneel", "fire_prone", "lmg_burst"]);
   var VEHICLE = /* @__PURE__ */ new Set(["tank", "gun", "lorry"]);
+  var AFOOT = /* @__PURE__ */ new Set(["inf", "mtn", "eng", "cav", "mot"]);
   var CREWED = /* @__PURE__ */ new Set(["hmg", "mortar"]);
   var SNIPER_DRILL = { first: 15, every: [20, 45], hold: 1.5, range: 800 };
   var gauss = (a, b) => Math.sqrt(-2 * Math.log(Math.max(1e-9, a))) * Math.cos(2 * Math.PI * b);
@@ -4241,6 +4323,8 @@
        * bigger ones, a sniper team beside a company's rifles, gets the men its own fire earned in time, not never.
        */
       __publicField(this, "owing", /* @__PURE__ */ new Map());
+      /** Where the drawn vehicles went over a bank (tread). Empty while the switch is off. */
+      __publicField(this, "trodden", []);
       __publicField(this, "hitLate", /* @__PURE__ */ new Map());
       /** Model kills whose round is already booked this step (a shell's, Drill.shelled): when it lands, by 'block:model'. */
       __publicField(this, "landAt", /* @__PURE__ */ new Map());
@@ -4319,6 +4403,14 @@
        */
       __publicField(this, "seasoned");
       /**
+       * Veterans hear it coming (release 2; Brian, 28 November 2026: "approve all of these"; the design director's ruling
+       * DD-0236 form 3): a far gun's shell is heard as it comes down, and men on foot near where it lands go flat, trained
+       * men before it bursts, new men a beat too late (hears, heeds). Looks only: the men lost are the rules', who already
+       * read experience, and lying flat here earns nobody cover. The drill's own dice (salts 511 to 513). Off unless asked
+       * (DR.shellwise).
+       */
+      __publicField(this, "shellwise");
+      /**
        * When the leader falls (release 2; Brian, 25 November 2026, 15:11Z: "do those 3 ideas"): a squad whose leader is
        * hit goes to ground and hesitates a few seconds, then the next man takes charge. He is marked as acting leader in
        * the drill only: the man the 3D game draws is never swapped. Looks only (the drill's own dice), and only with squad
@@ -4368,6 +4460,15 @@
        * the rest dead. Never carried (no bearers), never up again. Looks only. Off unless asked: every man falls dead.
        */
       __publicField(this, "fallen");
+      /**
+       * Each man his own spacing and pace (release 2; Brian, 22 December 2026: "i want each person to feel like their own
+       * person and not unified group running with the same look and feel"): the gaps along a squad's line are uneven, each
+       * man stands his own bit ahead of or behind it, no file on the march is ruled straight, and on the move each goes at a
+       * pace of his own, slackening and picking up, falls back his own few metres before he makes them up, and makes them up
+       * his own way. Looks only (DR.ownpace): the rules never read it, and a battle ends the same with it on or off. Off
+       * unless asked.
+       */
+      __publicField(this, "ownpace");
       /** Squad life: the men taking up their block's phase this think (their lag just over), as on a fresh phase. */
       __publicField(this, "freshNow", /* @__PURE__ */ new Set());
       __publicField(this, "sup", new Suppression());
@@ -4394,12 +4495,14 @@
       this.life = !!opts.life;
       this.hatches = !!opts.hatches;
       this.seasoned = this.life && !!opts.seasoned;
+      this.shellwise = !!opts.shellwise;
       this.leaders = this.life && !!opts.leaders;
       this.tankmind = !!opts.tankmind;
       this.tankmg = !!opts.tankmg;
       this.exits = !!opts.exits;
       this.teamwork = !!opts.teamwork;
       this.fallen = !!opts.fallen;
+      this.ownpace = !!opts.ownpace;
       this.byBook = opts.book ?? (this.platoons || this.life);
       this.scale = opts.scale !== void 0 && Number.isFinite(opts.scale) && opts.scale > 0 ? opts.scale : null;
       for (const u of b.units) {
@@ -5017,6 +5120,7 @@
         }
         if (this.tankmind && u.kind === "arm" && !sq.esc && sq.phase !== "gone") this.minds(sq);
         if (this.hatches && u.kind === "arm" && !sq.esc) this.hatchNow(sq);
+        if (this.shellwise) this.heeds(sq);
         this.walk(sq);
         if (this.life) this.lowNow(sq);
         this.fire(sq);
@@ -5366,8 +5470,10 @@
       let lands;
       if (vq && v && !(this.exits && v.lv !== void 0)) lands = this.killRound(by2 !== void 0 ? this.b.unit(by2) : void 0, vq, v, [x, y]);
       if (lands !== void 0) this.landAt.set(on + ":" + k, lands);
-      if (lands !== void 0 && lands > this.b.t + 1e-6) this.bursts.push([x, y, lands]);
-      else this.duck(x, y);
+      if (lands !== void 0 && lands > this.b.t + 1e-6) {
+        this.bursts.push([x, y, lands]);
+        if (this.shellwise && by2 !== void 0) this.hears(this.b.unit(by2), x, y, lands);
+      } else this.duck(x, y);
       if (vq && this.b.blast) vq.anchor = { x, y, t: this.b.t, l: lands };
       return lands;
     }
@@ -5456,6 +5562,62 @@
           for (const m of sq.men) if (m.role === "tank" && m.fell === void 0 && Math.hypot(m.x - x, m.y - y) < DR.hatch.burst) this.alarm(sq, m, this.b.t);
         }
       }
+    }
+    // ---- Veterans hear it coming (Drill.shellwise) ----
+    /**
+     * A shell of block `by` on its way, to land at (x, y) at battle time l. False where nobody would hear it come: not a gun
+     * block's, or one firing from close (DR.shellwise, as ruled). Else each man on foot near that place, up and in the
+     * open, is given his own moment to go flat by his block's experience now (LandBattle.xpNow), before it lands or after.
+     */
+    hears(by2, x, y, l) {
+      const W = DR.shellwise, t = this.b.t;
+      if (!by2 || by2.kind !== "art" || by2.team || Math.hypot(by2.x - x, by2.y - y) <= LAND.guns.closeAt) return false;
+      for (const sq of this.squads.values()) {
+        const u = sq.u;
+        if (!AFOOT.has(u.kind) || u.team || sq.esc || !live(u) || sq.phase === "flee" || Math.hypot(u.x - x, u.y - y) >= Math.max(u.w, u.d) / 2 + W.near) continue;
+        const g = clamp2(this.b.xpNow(u) / W.full, 0, 1), z = Math.round(l * 10);
+        for (const m of sq.men) {
+          if (m.fell !== void 0 || m.doom !== void 0 || m.job || m.role === "holder" || VEHICLE.has(m.role)) continue;
+          const [mx, my] = this.ahead(m, l - t);
+          if (Math.hypot(mx - x, my - y) > W.near) continue;
+          const stay = (W.for[0] + (W.for[1] - W.for[0]) * roll(this.seed, u.id, m.n, z, 512)) * (W.raw + (W.vet - W.raw) * g), h = m.hug;
+          if (h && t < h[2]) {
+            if (l > h[1]) h[2] = Math.max(h[2], Math.min(l + stay, h[1] + W.most));
+            continue;
+          }
+          if (h && t < h[2] + W.again) continue;
+          const own = l + W.moment[0] + (W.moment[1] - W.moment[0]) * g + W.own * (2 * roll(this.seed, u.id, m.n, z, 511) - 1);
+          const down = Math.max(own, l - W.warn, t);
+          m.hug = [Math.min(down, l), down, Math.max(down, l) + stay];
+        }
+      }
+      return true;
+    }
+    /**
+     * Each step, before a block's men walk: what each man given his moment does with his body now (Man.hp). One already
+     * lying, seated or in fieldworks or a house as it takes hold of him, or whose block has gone on past him, stays as he is.
+     */
+    heeds(sq) {
+      const t = this.b.t;
+      for (const m of sq.men) {
+        const h = m.hug;
+        if (!h) continue;
+        if (t >= h[2] || m.fell !== void 0 || m.job || sq.phase === "flee") {
+          m.hp = void 0;
+          continue;
+        }
+        if (t < h[0]) continue;
+        if (!m.hp && (LYING.has(m.pose) || CARRIED.has(m.pose) || m.cover === "works" || m.cover === "building" || this.behind(sq, m))) {
+          h[2] = t;
+          continue;
+        }
+        m.hp = t < h[1] ? "rooted" : "flat";
+      }
+    }
+    /** Whether his block has gone on without him (outside the ring round it: leash). */
+    behind(sq, m) {
+      const p = [m.x, m.y];
+      return this.leash(sq, p, 0) !== p;
     }
     /**
      * Hatches: something sends this tank's commander down at battle time `at` (a round at her landing then, a burst by
@@ -5887,7 +6049,7 @@
     }
     /** How much of him a burst finds (shell blasts): a man lying down DR.blast.lying, kneeling DR.blast.kneeling, else 1. */
     exposed(m) {
-      if (LYING.has(m.pose)) return DR.blast.lying;
+      if (LYING.has(m.pose) || m.hp === "flat") return DR.blast.lying;
       if (m.pose === "fire_kneel" || m.pose === "wait" || m.pose === "creep") return DR.blast.kneeling;
       return 1;
     }
@@ -6079,8 +6241,10 @@
         const lands = by2 ? this.killRound(by2, sq, m, shell ? burst : void 0, mate, void 0, burstL) : void 0;
         if (fresh && burst) {
           burstL = lands;
-          if (lands !== void 0 && lands > b.t + 1e-6) this.bursts.push([burst[0], burst[1], lands]);
-          else this.duck(burst[0], burst[1]);
+          if (lands !== void 0 && lands > b.t + 1e-6) {
+            this.bursts.push([burst[0], burst[1], lands]);
+            if (this.shellwise) this.hears(by2, burst[0], burst[1], lands);
+          } else this.duck(burst[0], burst[1]);
         }
         if (m.doom !== void 0) continue;
         this.fallNow(sq, m);
@@ -7018,7 +7182,22 @@
         side = r % 2 ? outer : -outer;
         rank = Math.floor(r / 2) + 1;
       }
+      if (this.ownpace) return [ka + side * this.along(sq, m, side, rank) * S.space, kl - rank * S.space * 0.35 + this.offLine(sq, m, DR.ownpace.back)];
       return [ka + side * rank * S.space + m.jx * 0.25, kl - rank * S.space * 0.35 + m.jy * 0.3];
+    }
+    /**
+     * Each man his own spacing: how far out along his squad's arm the man of this rank stands, in even places: the gaps
+     * inside him added up, each its own (DR.ownpace.gap), the same for every man of the arm, so none changes places.
+     */
+    along(sq, m, side, rank) {
+      const [lo, hi] = DR.ownpace.gap;
+      let out = 0;
+      for (let r = 1; r <= rank; r++) out += lo + (hi - lo) * roll(this.seed, sq.u.id, grp(m), r * 2 + (side > 0 ? 1 : 0), 521);
+      return out;
+    }
+    /** Each man his own spacing: his own bit ahead of the line (more than 0) or behind it, up to so many metres. */
+    offLine(sq, m, most) {
+      return (roll(this.seed, sq.u.id, m.n, 522) * 2 - 1) * most;
     }
     /**
      * The men who keep by a weapon or an officer (Man.pr), each step: an automatic weapon's or a launcher's number two
@@ -7212,7 +7391,12 @@
       }
       if (sec && tpl === "column" && u.kind !== "arm" && u.kind !== "art") {
         const i2 = Math.max(0, M.all.indexOf(m)), nf = Math.max(2, Math.ceil(M.all.length / S.files));
-        return [(i2 % nf - (nf - 1) / 2) * 2.5 + m.jx * 0.15, u.d / 2 - 4 - Math.floor(i2 / nf) * 3];
+        const at = [(i2 % nf - (nf - 1) / 2) * 2.5, u.d / 2 - 4 - Math.floor(i2 / nf) * 3];
+        if (this.ownpace) {
+          const [fa, fl] = DR.ownpace.file;
+          return [at[0] + this.offLine(sq, m, fa), at[1] + (roll(this.seed, u.id, m.n, 523) * 2 - 1) * fl];
+        }
+        return [at[0] + m.jx * 0.15, at[1]];
       }
       if (sec && m.j !== void 0) return this.inSection(sq, m, tpl === "rest" ? "rest" : "line");
       const sp = N.spacing * (band === 0 ? DR.xp.bunch : band === 2 ? DR.xp.spread : 1) * (sec ? 2 : 1);
@@ -7242,6 +7426,10 @@
       const outer = side * Math.min(half, u.w / 4 + span2 / 2);
       const a = outer - side * (n > 1 ? span2 * i / (n - 1) : 0);
       const l = u.d / 2 - 4 + (i % 2 ? sec ? -(sq.tier === 2 ? S.platoon.rows : S.rows) : -3 : 0) + m.jy * 0.5;
+      if (this.ownpace && sec) {
+        const [ga, gl] = DR.ownpace.key;
+        return [a + this.offLine(sq, m, ga), l + (roll(this.seed, u.id, m.n, 523) * 2 - 1) * gl];
+      }
       return [a + m.jx * 0.4, l];
     }
     /**
@@ -7378,6 +7566,7 @@
       }
       if (best >= r) return;
       for (const gt of this.b.gates) if (Math.abs(gt.x - px) < 8 && Math.abs(gt.y - py) < 8 && Math.hypot(gt.x - px, gt.y - py) < (gt.width ?? 3) / 2 + 1) return;
+      for (const gt of this.b.lanes) if (Math.abs(gt.x - px) < 8 && Math.abs(gt.y - py) < 8 && Math.hypot(gt.x - px, gt.y - py) < gt.width / 2 + 1) return;
       let nx = px - bx, ny = py - by2;
       const side = (m.x - bx) * nx + (m.y - by2) * ny;
       if (Math.hypot(nx, ny) < 1e-6 || side < 0) {
@@ -7624,7 +7813,7 @@
         m.viaAt = [m.x, m.y];
         m.via = veh ? this.wayFor(sq, m) : this.gateFor(sq, m);
       }
-      while (m.via?.length && Math.hypot(m.via[0][0] - m.x, m.via[0][1] - m.y) < (veh ? this.b.gates.length ? DR.ways.reach[0] : DR.ways.reach[1] : 0.4)) {
+      while (m.via?.length && Math.hypot(m.via[0][0] - m.x, m.via[0][1] - m.y) < (veh ? this.b.gates.length || this.b.lanes.length ? DR.ways.reach[0] : DR.ways.reach[1] : 0.4)) {
         m.via.shift();
         if (!m.via.length) {
           m.viaAt = [m.x, m.y];
@@ -7634,8 +7823,19 @@
       }
       return m.via?.[0] ?? null;
     }
+    /**
+     * Through the hedges (LAND.crossing): where a drawn vehicle goes over a bank the 3D game flattens it, in one of the
+     * rules' lanes or not (a towed gun, a jeep, a tank eased out of her way), so the drawn men run through there, and make
+     * for the lanes one went through. Looks only: the fight never reads it.
+     */
+    tread(x0, y0, x1, y1) {
+      const k = this.b.hedgeMeet(x0, y0, x1, y1);
+      if (!k || k.kind === "wall") return;
+      for (const g of this.b.lanes) if (Math.abs(g.x - k.x) < 3 && Math.abs(g.y - k.y) < 3) g.flat = true;
+      if (!this.trodden.some((g) => Math.abs(g.x - k.x) < 2 && Math.abs(g.y - k.y) < 2)) this.trodden.push({ x: k.x, y: k.y, width: LAND.crossing.width });
+    }
     gateFor(sq, m, veh = false) {
-      const g = this.b.gateOn(m.x, m.y, m.spot[0], m.spot[1]);
+      const g = this.b.gateOn(m.x, m.y, m.spot[0], m.spot[1], 0, veh);
       if (!g) return void 0;
       const [lx, ly] = this.leash(sq, [g.x, g.y], veh ? DR.ways.leash : 0);
       if (Math.hypot(lx - g.x, ly - g.y) > 0.5) return void 0;
@@ -7684,13 +7884,34 @@
       const jog = this.exits && sq.phase === "flee" && !VEHICLE.has(m.role) && !CARRIED.has(pose) ? v * (0.5 + 0.2 * roll(this.seed, sq.u.id, m.n, 501)) : 0;
       const ahead2 = on && behind < -8 - v * 1.5 - slack;
       if (ahead2 && jog > 0) m.spot = [m.x + hx * (jog * 1.5 + 3), m.y + hy * (jog * 1.5 + 3)];
-      m.v = on ? ahead2 ? jog : v * (behind > 6 ? 1.4 * mul : behind > 2 ? 1.1 : behind < -2 ? 0.85 : 1) : off > 1 ? 2.5 : 0;
+      const own = this.ownpace && on && !ahead2 && !VEHICLE.has(m.role) && !CREWED.has(m.role) && !CARRIED.has(pose) && !m.pr;
+      m.v = own ? v * this.paceOf(sq, m, behind, mul) : on ? ahead2 ? jog : v * (behind > 6 ? 1.4 * mul : behind > 2 ? 1.1 : behind < -2 ? 0.85 : 1) : off > 1 ? 2.5 : 0;
       m.pose = pose === "walk" && m.v > 2.5 ? "run" : pose === "creep" && m.v > 2.8 ? "advance" : pose === "crawl" && m.v > 1.6 ? "creep" : pose;
       m.v = Math.min(m.v, m.role === "tank" ? tankTop(sq) : m.role === "lorry" || m.role === "gun" ? 16 : pose === "ride" ? 14 : CATCH_UP);
       if (m.v === 0) {
         m.spot = [m.x, m.y];
         this.arrive(sq, m);
       }
+    }
+    /**
+     * Each man his own pace (DR.ownpace): his pace on the move as a share of his block's, from how far behind his place he
+     * is. In step with it he goes a little faster or slower than it, his own way for a spell of his own; he lets himself
+     * fall back his own few metres (lag) before he closes up, at his own rate, till he is level; and he eases off once his
+     * own few metres ahead. Far behind, he runs as any man does.
+     */
+    paceOf(sq, m, behind, mul) {
+      const O = DR.ownpace, id = sq.u.id, of = ([lo, hi], salt) => lo + (hi - lo) * roll(this.seed, id, m.n, salt);
+      const lag = of(O.lag, 524), ahead2 = of(O.ahead, 525);
+      if (behind > lag + 4) {
+        m.closing = true;
+        return 1.4 * mul;
+      }
+      if (behind > lag) m.closing = true;
+      else if (behind < 0.5) m.closing = false;
+      if (m.closing) return of(O.close, 526);
+      if (behind < -ahead2) return 0.85;
+      const every = of(O.every, 527), win = Math.floor(this.b.t / every + roll(this.seed, id, m.n, 528));
+      return of(O.pace, 529) * (O.spell[0] + (O.spell[1] - O.spell[0]) * roll(this.seed, id, m.n, win, 530));
     }
     /** Sends a man to a place near p (the best shelter there unless 'open'), at a pace, in a pose. */
     go(sq, m, p, pose, pace, until, dir, reach) {
@@ -10459,6 +10680,10 @@
           m.went = 0;
           return;
         }
+        if (m.hp) {
+          m.went = 0;
+          return;
+        }
         const x0 = m.x, y0 = m.y;
         walkOne(m);
         if (this.boxes.length) this.clearOf(m);
@@ -10496,7 +10721,8 @@
           this.offBank(sq, m);
           if (this.wet) this.offWater(m);
         }
-        const via = MOVING.has(m.pose) && (veh ? this.b.gates.length > 0 || this.wet : this.b.gates.length > 0) ? this.via(sq, m) : null;
+        const gaps = this.b.gates.length > 0 || this.b.lanes.length > 0;
+        const via = MOVING.has(m.pose) && (veh ? gaps || this.wet : gaps) ? this.via(sq, m) : null;
         const dx = (via ? via[0] : m.spot[0]) - m.x, dy = (via ? via[1] : m.spot[1]) - m.y, d = Math.hypot(dx, dy);
         if (m.v > 0 && (d > 0.05 || MOVING.has(m.pose))) {
           let s = Math.min(d, m.v * DT);
@@ -10521,6 +10747,10 @@
             if (m.role === "lorry") s = Math.min(s, Math.max(0, 16 * DT - 0.85 * Math.abs(wrap(m.face - f0))));
           }
           if (m.role === "tank") s = Math.min(s, ((m.way ?? 0) + TANK_GAIN * DT) * DT);
+          if (this.b.crossing && !veh && s > 0) {
+            const c = this.b.climbAt(m.x, m.y, this.trodden);
+            if (c < 1) s *= Math.min(1, c * (0.75 + 0.5 * roll(this.seed, u.id, m.n, 601)));
+          }
           if (stop) {
             s = 0;
             m.spot = [m.x, m.y];
@@ -10567,6 +10797,7 @@
               }
             }
             const nx = m.x + ux * s, ny = m.y + uy * s;
+            if (veh && this.b.crossing && this.b.hedges.length) this.tread(m.x, m.y, nx, ny);
             const on = this.exits && sq.phase === "flee";
             const [ylo, yhi] = this.exits ? this.leftEdge(m) : [1, f.h - 1];
             m.x = clamp2(nx, 1, f.w - 1);
@@ -10806,6 +11037,10 @@
       if (!live(u)) return;
       for (const m of sq.veh.length ? [...sq.men, ...sq.veh] : sq.men) {
         if (m.k < 100 ? !this.stands(sq, m) : m.fell !== void 0) continue;
+        if (m.hp) {
+          m.burst = void 0;
+          continue;
+        }
         if (m.shot !== void 0 && m.shot !== m.fired) {
           m.fired = m.shot;
           const w = m.role === "tank" ? "tank" : m.role === "gun" ? "gun" : m.role === "mortar" ? "mortar" : m.pose === "throw_grenade" ? "grenade" : m.role === "at" ? "at" : void 0;
@@ -10961,7 +11196,8 @@
           x2 = clamp2(x2 + lx * 3, 1, this.b.field.w - 1);
           y2 = clamp2(y2 + ly * 3, 1, this.b.field.h - 1);
         }
-        this.duck(x2, y2);
+        if (this.shellwise && this.hears(u, x2, y2, l)) this.bursts.push([x2, y2, l]);
+        else this.duck(x2, y2);
         this.book({ ...base, x: Math.round(x2 * 10) / 10, y: Math.round(y2 * 10) / 10 });
         return;
       }
@@ -11247,6 +11483,11 @@
           if (!(m.fell !== void 0 || m.job !== void 0 || this.stands(sq, m) && (on || m.doom !== void 0) || this.leavingNow(m))) continue;
           const o = one(m);
           if (m.low && m.fell === void 0) o.p = this.bentLow(sq, m);
+          if (m.hp && m.fell === void 0) {
+            o.p = m.hp === "flat" ? "hide" : MOVING.has(m.pose) ? "idle" : m.pose;
+            o.v = 0;
+            delete o.a;
+          }
           if (b.trucks && m.pose === "mounted" && m.fell === void 0 && sq.veh.length) o.sv = m.out !== void 0 ? [this.lorryOf(sq, m).k, this.seatNo(sq, m), Math.round(m.out * 100) / 100] : [this.lorryOf(sq, m).k, this.seatNo(sq, m)];
           if (mark !== void 0 && m.fell === void 0 && grp(m) === mark && m.role !== "lorry" && m.role !== "holder") o.ld = 1;
           men.push(o);
@@ -11894,7 +12135,10 @@
   var OPEN_GROUND2 = ["open", "field", "road", "bridge", "marsh"];
   var GATE_CELL = 25;
   var GATE_REACH = 120;
+  var HEDGE_KINDS = ["hedgerow", "bank", "garden", "wall"];
+  var kindOf = (k) => Math.max(0, HEDGE_KINDS.indexOf(k));
   var NO_SEGS = [];
+  var NO_LANES = [];
   var HEDGE_BAR = 0.75;
   var HEDGE_GAP = 1.25;
   function segHit(ax, ay, bx, by2, cx, cy, dx, dy) {
@@ -11955,6 +12199,7 @@
     for (const n of ns) h = Math.imul(h ^ Math.floor(n) >>> 0, 16777619) + 2135587861;
     return mix2(h);
   };
+  var RING_OFF = 0.8;
   var motionOf = (u) => u.team === "snp" ? "foot" : MOTION[u.kind];
   function breakLine(why, who, past = false) {
     if (why.by === "running") return past ? `${who} broke: half of it was running or gone, and the rest would not stand alone.` : `${who} breaks: half of it is running or gone, and the rest will not stand alone.`;
@@ -12228,6 +12473,19 @@
       __publicField(this, "bars", null);
       /** How many times the barred cells have been laid afresh (a gap opened): a way found before is looked for again. */
       __publicField(this, "barsLaid", 0);
+      /**
+       * Hedges slow men on foot, and vehicles clear the way (release 2, a real rule; Brian, 22 December 2026; LAND.crossing;
+       * "Through the hedges" below). Off unless whoever opens the field turns it on; off, nothing below is read.
+       */
+      __publicField(this, "crossing", false);
+      /** The field has a hedge that slows men on foot: a field of stone walls alone has none. */
+      __publicField(this, "hedged", false);
+      /** Every lane the vehicles have flattened, or are about to (Lane.open). Empty while the switch is off. */
+      __publicField(this, "lanes", []);
+      /** The lanes by GATE_REACH square (lanesIn). */
+      __publicField(this, "laneCells", null);
+      /** The player has been told once what a flattened hedge does for his men. */
+      __publicField(this, "laneTold", false);
       /** Every screen laid this battle (smoke on call), in the order laid: standing while t < until. Empty while the switch is off. */
       __publicField(this, "screens", []);
       /**
@@ -12327,6 +12585,19 @@
       __publicField(this, "seenBy", /* @__PURE__ */ new Map());
       /** (sight) What each side's observers see, by enemy block, likewise. */
       __publicField(this, "watchedBy", /* @__PURE__ */ new Map());
+      /**
+       * Sound ranging (release 2, a real rule; rangedAt in rules.ts): a hidden gun or mortar battery that fires from far back
+       * is located by its own fire, each round tightening the circle it is known to stand in, and one that falls silent keeps
+       * what is left of it. Works only with hiding on. Off unless turned on (the bridge's { soundranging: true }): with it off
+       * every battle is as before to the last figure.
+       */
+      __publicField(this, "ranging", false);
+      /**
+       * Snow deadens the field (release 2, a real rule; LAND.hide.snow): the share of its distance a tank moving in cover is
+       * heard at here, a half where snow lies deep on this field and the battle was opened with the rule on (snowOn), else 1.
+       * Works only with hiding on, as hearing does.
+       */
+      __publicField(this, "hush", 1);
       /**
        * Men in lorries (release 1.5, looks only; Brian, 23 November 14:10Z and 15:50Z, "soldiers in the back of a truck and
        * they then hop out"): each man aboard says his lorry and seat (MenOut.sv), and lorried men get down over the tailboard
@@ -13148,6 +13419,132 @@
       if (!this.cutters || !this.cuts.length) return {};
       const l = this.cuts.filter((c) => as === void 0 || c.side === as || c.known);
       return l.length ? { cuts: l.map((c) => ({ t0: c.t0, t1: c.t1, unit: c.unit, x: c.x, y: c.y, yaw: c.yaw, width: c.width })) } : {};
+    }
+    // ---- Through the hedges (release 2) -------------------------------------------------------------------------------
+    //
+    // Brian, 22 December 2026 21:01Z: "have it that the soldiers can run through hedge rows faster when they are knocked
+    // down vs not", "so there is an advantage of having vechicles clear a pay" (LAND.crossing). A standing hedge slows a
+    // block on foot; one its side's or the enemy's vehicles have driven through does not, over as much of its front as the
+    // lanes serve. The lanes are laid out where the block's vehicles are drawn (the drill's own places for a tank platoon),
+    // a little ahead of it, so the drawn vehicles drive through there (gateOn) and the 3D game knocks the hedge down in the
+    // same places (its LandTopple). Geometry only: nothing here draws on the dice.
+    /** Goes on foot: its kind, a support team's men, and lorried men once they have been in contact (they are down by then). */
+    afoot(u) {
+      return !!u.team || motionOf(u) === "foot" || u.kind === "mot" && !!u.met;
+    }
+    /** Drives, and flattens what it drives through: tanks, and lorried men till they get down. */
+    drives(u) {
+      return !u.team && (u.kind === "arm" || u.kind === "mot" && !u.met);
+    }
+    /** The hedge a straight way from (x0, y0) to (x1, y1) meets first, with its kind and the way it runs: null where none. */
+    hedgeMeet(x0, y0, x1, y1) {
+      let bk = Infinity, bs = null;
+      for (let c = Math.floor(Math.min(x0, x1) / GATE_CELL); c <= Math.floor(Math.max(x0, x1) / GATE_CELL); c++)
+        for (let r = Math.floor(Math.min(y0, y1) / GATE_CELL); r <= Math.floor(Math.max(y0, y1) / GATE_CELL); r++)
+          for (const s of this.hedgeSegs.get(c * 4096 + r) ?? NO_SEGS) {
+            const k = segHit(x0, y0, x1, y1, s[0], s[1], s[2], s[3]);
+            if (k !== null && k < bk) {
+              bk = k;
+              bs = s;
+            }
+          }
+      if (!bs) return null;
+      const l = Math.hypot(bs[2] - bs[0], bs[3] - bs[1]);
+      return l > 0 ? { x: x0 + (x1 - x0) * bk, y: y0 + (y1 - y0) * bk, hx: (bs[2] - bs[0]) / l, hy: (bs[3] - bs[1]) / l, kind: HEDGE_KINDS[bs[4]] } : null;
+    }
+    /** The share of its own pace a block on foot keeps at the hedge across its way (heading 'head'), 1 where there is none. */
+    hedgePace(u, head) {
+      if (!this.onHedge(u.x, u.y)) return 1;
+      const C = LAND.crossing, [ax, ay] = ahead(head);
+      const m = this.hedgeMeet(u.x - ax * C.band, u.y - ay * C.band, u.x + ax * C.band, u.y + ay * C.band);
+      if (!m) return 1;
+      const low = C.pace[m.kind] ?? 1;
+      return low + (1 - low) * this.servedAt(u, m, head);
+    }
+    /** How much of a block's front the gaps in the hedge before it serve, 0 to 1 (LAND.crossing.serves either side of each). */
+    servedAt(u, m, head) {
+      const { gate, lane } = LAND.crossing.serves, half = Math.max(1, u.w / 2), ax = Math.cos(head), ay = -Math.sin(head), spans = [];
+      const add = (g, S) => {
+        if (Math.abs(g.x - m.x) > half + S || Math.abs(g.y - m.y) > half + S) return;
+        const dx = g.x - m.x, dy = g.y - m.y, on = dx * m.hx + dy * m.hy;
+        if (Math.abs(dx * m.hy - dy * m.hx) > 6 + 0.25 * Math.abs(on)) return;
+        const a = dx * ax + dy * ay, lo = Math.max(-half, a - S), hi = Math.min(half, a + S);
+        if (hi > lo) spans.push([lo, hi]);
+      };
+      for (const g of this.gates) add(g, gate);
+      for (const l of this.lanes) if (l.open) add(l, lane);
+      spans.sort((p, q) => p[0] - q[0]);
+      let sum = 0, to = -half;
+      for (const [lo, hi] of spans) if (hi > to) {
+        sum += hi - Math.max(lo, to);
+        to = hi;
+      }
+      return Math.min(1, sum / (2 * half));
+    }
+    /**
+     * Once the blocks have moved, twice a second: a vehicle block on its way has its lanes laid through the hedge ahead of
+     * it, one before each of its vehicles, but where a gap stands already; as it drives through they open to men on foot,
+     * and the ones it turned away from are dropped.
+     */
+    laneOn(before, moved) {
+      if (Math.round(this.t / DT) % LAND.crossing.lane.every) return;
+      const C = LAND.crossing;
+      for (const u of this.units) {
+        if (!live2(u) || !this.drives(u)) continue;
+        const b0 = before.get(u.id), b1 = moved.get(u.id);
+        if (!b0 || !b1 || b0[0] === b1[0] && b0[1] === b1[1]) continue;
+        const l = Math.hypot(b1[0] - b0[0], b1[1] - b0[1]), dx = (b1[0] - b0[0]) / l, dy = (b1[1] - b0[1]) / l, on = u.d / 2 + C.lane.ahead;
+        let opened;
+        const n = Math.max(1, u.figures0), gap = n > 1 ? clamp((u.w - 20) / (n - 1), 30, 50) : 0;
+        const place = (i) => clamp((i % 2 ? -1 : 1) * Math.ceil(i / 2) * gap * 0.75, -u.w * 0.45, u.w * 0.45);
+        for (const g of this.lanes) if (!g.open && g.unit === u.id) {
+          const gx = g.x - b1[0], gy = g.y - b1[1], on1 = gx * dx + gy * dy;
+          if (on1 <= u.d * C.lane.open && on1 >= -u.d && Math.abs(gx * dy - gy * dx - place(g.seat)) < C.lane.stray) {
+            g.open = true;
+            opened ?? (opened = g);
+          }
+        }
+        if (opened) this.laneWord(u, opened);
+        if (!this.hedgeMeet(b1[0], b1[1], b1[0] + dx * on, b1[1] + dy * on) && !this.lanes.some((g) => !g.open && g.unit === u.id)) continue;
+        for (let i = 0; i < Math.max(1, u.figures); i++) {
+          const a = place(i), x = b1[0] + dy * a, y = b1[1] - dx * a;
+          const m = this.hedgeMeet(x, y, x + dx * on, y + dy * on);
+          if (!m || m.kind === "wall") continue;
+          const by2 = (g) => Math.abs(g.x - m.x) < C.lane.apart && Math.abs(g.y - m.y) < C.lane.apart;
+          if (this.gates.some(by2) || this.lanes.some(by2)) continue;
+          const had = this.lanes.findIndex((g) => !g.open && g.unit === u.id && g.seat === i);
+          if (had >= 0 && Math.hypot(this.lanes[had].x - m.x, this.lanes[had].y - m.y) < C.lane.stray) continue;
+          if (had >= 0) this.lanes.splice(had, 1);
+          const side = -m.hy * dx + m.hx * dy < 0 ? -1 : 1;
+          this.lanes.push({ x: m.x, y: m.y, yaw: Math.atan2(m.hy, m.hx), width: C.width, kind: "lane", unit: u.id, seat: i, over: [-m.hy * side, m.hx * side], open: false });
+          this.laneCells = null;
+        }
+      }
+      for (let i = this.lanes.length - 1; i >= 0; i--) {
+        const g = this.lanes[i], u = g.open ? void 0 : this.unit(g.unit);
+        if (!g.open && (!u || !live2(u) || !this.drives(u) || dist(u.x, u.y, g.x, g.y) > u.w / 2 + u.d / 2 + 2 * C.lane.ahead)) {
+          this.lanes.splice(i, 1);
+          this.laneCells = null;
+        }
+      }
+    }
+    /** The lanes in one GATE_REACH square of the field, filed afresh when one is laid or dropped: there may be hundreds, and every man asks. */
+    lanesIn(c, r) {
+      if (!this.laneCells) {
+        this.laneCells = /* @__PURE__ */ new Map();
+        for (const g of this.lanes) {
+          const k = Math.floor(g.x / GATE_REACH) * 4096 + Math.floor(g.y / GATE_REACH), l = this.laneCells.get(k);
+          if (l) l.push(g);
+          else this.laneCells.set(k, [g]);
+        }
+      }
+      return this.laneCells.get(c * 4096 + r) ?? NO_LANES;
+    }
+    /** Told once a battle, for the player's own vehicles: what the hedge they have just flattened does for his men. */
+    laneWord(u, g) {
+      if (this.laneTold || !this.ticket[u.side].human) return;
+      this.laneTold = true;
+      this.say({ what: "land:lane", unit: u.id, side: u.side, text: `${this.named(u)} has flattened a way through the hedge. Men on foot get through there much faster.`, x: g.x, y: g.y });
     }
     // ---- The bocage (release 2) ---------------------------------------------------------------------------------------
     //
@@ -14261,8 +14658,9 @@
       this.hedgeMap = keep.length ? map : null;
       this.bars = null;
       this.hedgeSegs.clear();
+      this.hedged = keep.some((h) => (LAND.crossing.pace[HEDGE_KINDS[kindOf(h.kind)]] ?? 1) < 1);
       for (const h of keep) for (let i = 1; i < h.points.length; i++) {
-        const [ax, ay] = h.points[i - 1], [bx, by2] = h.points[i], seg = [ax, ay, bx, by2];
+        const [ax, ay] = h.points[i - 1], [bx, by2] = h.points[i], seg = [ax, ay, bx, by2, kindOf(h.kind)];
         for (let c = Math.floor(Math.min(ax, bx) / GATE_CELL); c <= Math.floor(Math.max(ax, bx) / GATE_CELL); c++)
           for (let r = Math.floor(Math.min(ay, by2) / GATE_CELL); r <= Math.floor(Math.max(ay, by2) / GATE_CELL); r++) {
             const k = c * 4096 + r, l = this.hedgeSegs.get(k);
@@ -14299,13 +14697,17 @@
      * metres out): the gate nearest where it meets it, within GATE_REACH, that he can walk to straight. Null where his way
      * meets no hedge, or no gate serves: he climbs the bank there.
      */
-    gateOn(x0, y0, x1, y1, skip = 0) {
+    gateOn(x0, y0, x1, y1, skip = 0, drives = false) {
       const at = this.hedgeCross(x0, y0, x1, y1, skip);
       if (!at || Math.hypot(at[0] - x1, at[1] - y1) < 0.75) return null;
       const near = [];
       for (const g of this.gates) {
         const dx = g.x - at[0], dy = g.y - at[1];
         if (!farther(dx, dy, GATE_REACH)) near.push({ g, d: Math.hypot(dx, dy) });
+      }
+      if (this.lanes.length) for (let c = Math.floor(at[0] / GATE_REACH) - 1, c1 = c + 2; c <= c1; c++) for (let r = Math.floor(at[1] / GATE_REACH) - 1, r13 = r + 2; r <= r13; r++) for (const g of this.lanesIn(c, r)) {
+        const dx = g.x - at[0], dy = g.y - at[1];
+        if ((drives || g.flat) && !farther(dx, dy, GATE_REACH)) near.push({ g, d: Math.hypot(dx, dy) });
       }
       near.sort((a, b) => a.d - b.d);
       for (const { g } of near) {
@@ -14326,6 +14728,28 @@
         }
       }
       return best <= LAND.hide.hedge.near ? dir : null;
+    }
+    /**
+     * The share of his own pace a man on foot at (x, y) keeps, climbing the hedge there (LAND.crossing.climb; looks only,
+     * the drill's): 1 clear of every hedge, in a gate or a cut, and where a drawn vehicle went over it ('trodden').
+     */
+    climbAt(x, y, trodden) {
+      if (!this.crossing || !this.onHedge(x, y)) return 1;
+      const C = LAND.crossing.climb, c = Math.floor(x / GATE_CELL), r = Math.floor(y / GATE_CELL);
+      let best = C.reach, kind = -1;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of this.hedgeSegs.get((c + i) * 4096 + r + j) ?? NO_SEGS) {
+        const d = segGap(x, y, s[0], s[1], s[2], s[3]);
+        if (d < best) {
+          best = d;
+          kind = s[4];
+        }
+      }
+      if (kind < 0) return 1;
+      const through2 = (g) => {
+        const w = (g.width ?? 3) / 2 + 0.6;
+        return Math.abs(g.x - x) < w + C.reach && Math.abs(g.y - y) < w + C.reach && Math.hypot(g.x - x, g.y - y) < w + 1;
+      };
+      return this.gates.some(through2) || trodden.some(through2) ? 1 : C.pace[HEDGE_KINDS[kind]] ?? 1;
     }
     /** On a hedge line (within LAND.hide.hedge.near of one), where the field has hedges. */
     onHedge(x, y) {
@@ -14573,6 +14997,9 @@
       this.hidStarted = true;
       if (this.ai.def && !this.ticket.def.human) this.layAmbush("def");
       for (const s of ["att", "def"]) if (this.ai[s] && !this.ticket[s].human && this.units.some((u) => u.team === "snp" && u.side === s)) this.laySnipers(s);
+      if (this.ranging) {
+        for (const s of ["att", "def"]) if (this.ai[s] && !this.ticket[s].human) this.coverGuns(s);
+      }
       for (const u of this.units) this.markHid(u);
       if (this.patrol) this.patrolOut();
     }
@@ -14618,6 +15045,34 @@
       return laid;
     }
     /**
+     * Sound ranging (release 2; LandBattle.ranging): a computer army's batteries (its guns and mortar teams) go into the
+     * nearest woods or hedge within LAND.hide.guns of where they were drawn up, before the clock starts, inside their own
+     * ground and clear of every other block. Where none lies near, or dug in already, a battery stays where it is.
+     */
+    coverGuns(side) {
+      const H = LAND.hide.guns, dir = side === "att" ? 1 : -1, z = this.field.zones[side];
+      const own = this.units.filter((u) => u.side === side && live2(u));
+      const room = [
+        Math.min(z[0], ...own.map((u) => u.x - u.w / 2)),
+        Math.min(z[1], ...own.map((u) => u.y - u.d / 2)),
+        Math.max(z[2], ...own.map((u) => u.x + u.w / 2)),
+        Math.max(z[3], ...own.map((u) => u.y + u.d / 2))
+      ];
+      const cell = this.hedgeMap ? Math.min(this.field.cell, HEDGE_CELL) : this.field.cell;
+      for (const u of own) {
+        if (u.kind !== "art" || u.team && u.team !== "mor" || u.dug || this.inCover(u)) continue;
+        let best = null;
+        for (let dy = -H.back; dy <= H.ahead; dy += cell) for (let dx = -H.across; dx <= H.across; dx += cell) {
+          const x = u.x + dx, y = u.y + dir * dy, far = Math.hypot(dx, dy);
+          if (best && far >= best.far) continue;
+          if (coverAt(this.field, x, y) !== "woods" && !this.onHedge(x, y)) continue;
+          if (this.standWhy(u, x, y, room) !== null) continue;
+          best = { x, y, far };
+        }
+        if (best) this.place(u, best.x, best.y);
+      }
+    }
+    /**
      * Found (release 2): no longer hidden from the other side, and known to the player if it is the enemy's (b464(2)).
      * 'fired': it opened fire on 'by'; 'seen': 'by' came close enough to see it; 'out': it left the woods; 'struck': hit
      * from the air; 'patrol': the night before, by the patrol 'by' sent out (night patrol, release 2), before any shot.
@@ -14628,11 +15083,13 @@
       delete u.hid;
       delete u.lostAt;
       if (how === "fired") u.unloc = Math.round((this.t + LAND.hide.locate.secs) * 1e3) / 1e3;
+      if (how === "fired" && this.ranging && this.farBack(u, by2)) u.ranged = true;
       const mineFound = this.ticket[u.side].human, theirs = this.ticket[other(u.side)].human;
       if (theirs) u.found = true;
       const where = this.inWoods(u) ? "the woods" : u.team === "snp" ? this.sniperWhere(u) : "the hedges";
-      const text = u.team === "snp" && how === "fired" ? mineFound ? `${this.named(u)} has been spotted by its fire in ${where}.` : theirs ? `${by2 ? `Your ${by2.name} has` : "We have"} spotted an enemy sniper in ${where}.` : "" : mineFound ? how === "fired" ? `${this.named(u)} springs its ambush from ${where}.` : how === "seen" ? `${this.named(u)} has been seen in ${where}.` : how === "heard" ? `${this.named(u)} has been heard moving in ${where}.` : how === "out" ? `${this.named(u)} has left cover and can be seen.` : how === "searched" ? `${this.named(u)} is flushed out of ${where} by fire.` : how === "patrol" ? `An enemy patrol found ${this.named(u)} in ${where} in the night.` : `${this.named(u)} is struck in ${where}: the enemy knows it is there.` : theirs ? how === "fired" && by2 ? `Enemy troops hidden in ${where} open fire on your ${by2.name}.` : (how === "seen" || how === "heard") && by2 ? `Your ${by2.name} has found enemy troops in ${where}.` : how === "searched" && by2 ? `Your ${by2.name} has flushed enemy troops out of ${where}.` : how === "patrol" ? "Our night patrol found a hidden post." : how === "out" ? "Enemy troops come out of cover." : `Enemy troops found in ${where}.` : "";
-      this.say({ what: "land:found", unit: u.id, side: u.side, text, x: u.x, y: u.y, extra: { how, ...by2 ? { by: by2.id } : {} } });
+      const text = u.ranged ? mineFound ? `${this.named(u)} opens fire from ${where}. Each round it fires helps the enemy find it.` : theirs ? `Enemy ${u.team === "mor" ? "mortars" : "guns"} hidden in ${where} open fire${by2 ? ` on your ${by2.name}` : ""}. Each round they fire tightens the circle round them.` : "" : u.team === "snp" && how === "fired" ? mineFound ? `${this.named(u)} has been spotted by its fire in ${where}.` : theirs ? `${by2 ? `Your ${by2.name} has` : "We have"} spotted an enemy sniper in ${where}.` : "" : mineFound ? how === "fired" ? `${this.named(u)} springs its ambush from ${where}.` : how === "seen" ? `${this.named(u)} has been seen in ${where}.` : how === "heard" ? `${this.named(u)} has been heard moving in ${where}.` : how === "out" ? `${this.named(u)} has left cover and can be seen.` : how === "searched" ? `${this.named(u)} is flushed out of ${where} by fire.` : how === "patrol" ? `An enemy patrol found ${this.named(u)} in ${where} in the night.` : `${this.named(u)} is struck in ${where}: the enemy knows it is there.` : theirs ? how === "fired" && by2 ? `Enemy troops hidden in ${where} open fire on your ${by2.name}.` : (how === "seen" || how === "heard") && by2 ? `Your ${by2.name} has found enemy troops in ${where}.` : how === "searched" && by2 ? `Your ${by2.name} has flushed enemy troops out of ${where}.` : how === "patrol" ? "Our night patrol found a hidden post." : how === "out" ? "Enemy troops come out of cover." : `Enemy troops found in ${where}.` : "";
+      const at = this.ring(u) ?? u;
+      this.say({ what: "land:found", unit: u.id, side: u.side, text, x: at.x, y: at.y, extra: { how, ...by2 ? { by: by2.id } : {} } });
     }
     /**
      * Each tick: a hidden block that has left cover, or that an enemy has come close enough to see (or to hear: a tank or
@@ -14643,6 +15100,7 @@
       for (const u of this.units) {
         const sight = H.sight[motionOf(u)];
         if (u.unloc !== void 0 && (this.t >= u.unloc || !live2(u) || this.units.some((e) => e.side !== u.side && fighting2(e) && this.gap(u, e) <= sight))) delete u.unloc;
+        if (u.ranged && u.unloc === void 0) this.located(u);
         if (!u.hid) continue;
         if (!live2(u)) {
           delete u.hid;
@@ -14652,12 +15110,50 @@
           this.reveal(u, "out");
           continue;
         }
-        const heard = u.speed > 0.5 ? H.heard[motionOf(u)] : 0;
+        const heard = u.speed > 0.5 ? H.heard[motionOf(u)] * this.hush : 0;
         const veiled = (e) => this.smoke && this.screens.length > 0 && this.screened(e.x, e.y, u.x, u.y);
         const sees = (e) => e.closedTo !== void 0 && this.closed(e) ? sight * LAND.closed.sight : sight;
         const by2 = this.units.find((e) => e.side !== u.side && fighting2(e) && this.gap(u, e) <= Math.max(sees(e), heard) && (this.gap(u, e) <= heard || !veiled(e)));
         if (by2) this.reveal(u, this.gap(u, by2) <= sees(by2) && !veiled(by2) ? "seen" : "heard", by2);
       }
+    }
+    /** Tells the battle how deep the snow lies on its field, 0 to 1 (snow.ts snowLying), before the clock runs (hush). */
+    snowOn(lying) {
+      this.hush = this.hide && lying >= LAND.hide.snow.from ? LAND.hide.snow.heard : 1;
+    }
+    // ---- Sound ranging (release 2; Brian, 28 November 2026; LandBattle.ranging, rangedAt) ------------------------------
+    /** Whether a block that has just given itself away fires from far back: at 'by', or at the cover it was told to fire on. */
+    farBack(u, by2) {
+      if (u.kind !== "art" || u.team && u.team !== "mor") return false;
+      if (by2) return !this.direct(u, by2);
+      return u.team === "mor" || !!u.search && dist(u.x, u.y, u.search[0], u.search[1]) >= gunsOf(u).closeAt;
+    }
+    /** Each tick: a battery being ranged that lies silent under cover gives nothing away, so its time to be located waits with it. */
+    soundRange() {
+      for (const u of this.units) {
+        if (!u.ranged || u.unloc === void 0 || !live2(u) || !this.inCover(u)) continue;
+        if (!fighting2(u) || u.engaged === void 0 && !u.search) u.unloc = Math.round((u.unloc + DT) * 1e3) / 1e3;
+      }
+    }
+    /** A ranged battery is located: by its own fire, or by an enemy come close enough to see it. The player is told either way. */
+    located(u) {
+      delete u.ranged;
+      if (!live2(u)) return;
+      const where = this.inWoods(u) ? " in the woods" : this.onHedge(u.x, u.y) ? " in the hedges" : "";
+      const text = this.ticket[u.side].human ? `The enemy has located your ${u.name}${where}.` : this.ticket[other(u.side)].human ? `The enemy ${u.team === "mor" ? "mortars" : "guns"}${where} have been located.` : "";
+      this.say({ what: "land:located", unit: u.id, side: u.side, text, x: u.x, y: u.y });
+    }
+    /**
+     * The circle a ranged battery is known to stand in, metres; null once it is located, or where it is not ranged. Its
+     * middle is set off from the battery by a number fixed by the battle's seed and the block (never the battle's dice), so
+     * the middle never gives the place away; the battery is always inside, and the offset shrinks with the circle. A look:
+     * no rule reads the middle, and an order at the circle is an order at the block.
+     */
+    ring(u) {
+      if (!u.ranged || u.unloc === void 0 || this.t >= u.unloc) return null;
+      const { r } = rangedAt(u.unloc - this.t), n = (salt) => roll2(this.ticket.seed, this.ticket.attempt ?? 0, u.id, salt);
+      const a = 2 * Math.PI * n(361), off = RING_OFF * r * Math.sqrt(n(362));
+      return { x: u.x + off * Math.cos(a), y: u.y + off * Math.sin(a), r };
     }
     // ---- Night patrol (release 2) -----------------------------------------------------------------------------------
     //
@@ -14879,14 +15375,16 @@
       if (this.bearers) this.carry();
       for (const u of this.units) if (live2(u)) this.nerve(u);
       const at = () => new Map(this.units.map((u) => [u.id, [u.x, u.y]]));
-      const before = this.cutters && this.hedges.length ? at() : null;
+      const before = (this.cutters || this.crossing) && this.hedges.length ? at() : null;
       const tanks = this.phones && this.wires.length ? this.units.filter((u) => u.side === "att" && u.kind === "arm" && live2(u)).map((u) => [u, u.x, u.y]) : null;
       if (this.escort) this.overruns();
       for (const u of this.units) if (live2(u)) this.move(u);
       const moved = before ? at() : null;
       this.spread();
-      if (before) this.cutOn(before, moved);
+      if (before && this.cutters) this.cutOn(before, moved);
+      if (before && this.crossing) this.laneOn(before, moved);
       if (tanks) this.wireTanks(tanks);
+      if (this.hide && this.ranging) this.soundRange();
       if (this.hide) this.spotHidden();
       if (this.hide && this.sight) this.goToGround();
       if (this.hide && (this.snpOn ?? (this.snpOn = this.allBlocks().some((u) => u.team === "snp")))) this.snipersSlip();
@@ -15527,7 +16025,7 @@
       }
       if (u.team === "mor" && this.hide && this.units.some((f2) => f2.side === u.side && f2.sprung !== void 0 && this.t - f2.sprung < SP.secs && f2.engaged === t.id)) p *= SP.mortar;
       const vague = t.unloc !== void 0 && this.t < t.unloc;
-      if (vague) p *= LAND.hide.locate.fire;
+      if (vague) p *= t.ranged ? rangedAt(t.unloc - this.t).share : LAND.hide.locate.fire;
       const screen = this.smoke && !vague && !t.hid && this.screens.length && this.direct(u, t) && this.screened(u.x, u.y, t.x, t.y) ? LAND.smoke.share : 1;
       p *= screen;
       if (u.kind === "art") {
@@ -15575,6 +16073,13 @@
       return { dmg, nerve: nm * nerveMul, front: aspect === "front", aspect, ground, screen, faceOn, ...parts };
     }
     /**
+     * A block's experience as it stands now: less while the loss of its leaders to a sniper team is felt (sniper teams,
+     * release 2: LAND.snipers.lead). Its nerve reads it, and so do its men under a far gun's shells (Drill.shellwise).
+     */
+    xpNow(u) {
+      return u.leadTo !== void 0 && this.t < u.leadTo ? u.xp * (u.leadK ?? 1) : u.xp;
+    }
+    /**
      * 'from' is who struck it this tick and how hard. Each model it loses goes to the one of them owed most (LandUnit.owed:
      * the harm each striker has done it, less a model's worth for each model given), the first of equals; a gun or a tank
      * given a model lands a shell there. So guns are seen firing in their share of the harm, not only where they did the
@@ -15595,8 +16100,7 @@
       const before = t.str, had = t.figures;
       t.str = Math.max(0, t.str - share * t.str0);
       const lost = (before - t.str) / t.str0;
-      const xpNow = t.leadTo !== void 0 && this.t < t.leadTo ? t.xp * (t.leadK ?? 1) : t.xp;
-      const steady2 = this.refNerve ? REF_NERVE.steady : 1 - LAND.nerve.xp * xpNow - LAND.nerve.general * this.generalOf(t.side);
+      const steady2 = this.refNerve ? REF_NERVE.steady : 1 - LAND.nerve.xp * this.xpNow(t) - LAND.nerve.general * this.generalOf(t.side);
       t.mor = Math.max(0, t.mor - lost * LAND.nerve.perLoss[t.side] * nerveMul * Math.max(0.3, steady2));
       if (this.led && lost > 0) {
         const s = t.side, st = Math.max(0.3, 1 - LAND.nerve.xp * t.xp - LAND.nerve.general * this.generalOf(s));
@@ -15867,6 +16371,7 @@
         v *= u.pinK ?? 1;
         u.pinSpent = Math.round(((u.pinSpent ?? 0) + DT) * 1e3) / 1e3;
       }
+      if (this.crossing && !run && this.hedges.length && this.afoot(u)) v *= this.hedgePace(u, head);
       const d = dist(u.x, u.y, to[0], to[1]);
       const stepLen = Math.min(d, v * DT);
       const [ax, ay] = ahead(head);
@@ -15916,7 +16421,7 @@
       } else if (u.order?.kind === "withdraw" && (u.side === "att" ? u.y <= this.outLine("att") : u.y >= this.outLine("def"))) {
         u.state = "withdrawn";
         u.act = "down";
-        this.say({ what: "withdrawn", unit: u.id, side: u.side, text: `${this.named(u)} has fallen back off the field.` });
+        this.say({ what: "withdrawn", unit: u.id, side: u.side, text: `${this.named(u)} has fallen back out of the battle.` });
       }
     }
     /** Within LAND.queue.near metres of ground this block can hardly cross or not at all: at a bridge, a pass, a gap. */
@@ -16422,9 +16927,10 @@
     givingGround(u) {
       return !!u.gives && (u.order?.kind === "withdraw" || u.state === "routing");
     }
-    /** When the day is done: the ticket's limit, longer with line of sight on (LAND.los.day). What is timed by the day's share (joiners, an attack's latest start) keeps to the ticket's. */
+    /** When the day is done: the ticket's limit, longer with line of sight on (LAND.los.day), and where hedges slow men on foot (LAND.crossing.day). What is timed by the day's share (joiners, an attack's latest start) keeps to the ticket's. */
     get dayEnds() {
-      return this.sight ? Math.round(this.ticket.limit * LAND.los.day) : this.ticket.limit;
+      const day = this.sight ? Math.round(this.ticket.limit * LAND.los.day) : this.ticket.limit;
+      return this.crossing && this.hedged ? Math.round(day * LAND.crossing.day) : day;
     }
     /**
      * Who has the ground when night falls with neither army broken: the defence, as ever; with line of sight on, the
@@ -17529,6 +18035,389 @@
   // ../../src/battle/land/wrecks.ts
   var AFV_PER_DIV = { arm: 150, mot: 40 };
 
+  // ../../src/battle/land/snow.ts
+  var LOOKS = ["bocage", "steppe", "desert", "med", "jungle", "island", "farmland", "drysteppe", "rice", "america", "plain", "city"];
+  var LOOK_WORDS = {
+    mediterranean: "med",
+    drysouth: "med",
+    italy: "med",
+    pacific: "island",
+    beach: "island",
+    atoll: "island",
+    dry: "drysteppe",
+    mongolia: "drysteppe",
+    khalkhin: "drysteppe",
+    paddy: "rice",
+    paddies: "rice",
+    china: "rice",
+    monsoon: "rice",
+    usa: "america",
+    midwest: "america",
+    cornbelt: "america",
+    northamerica: "america",
+    dryplain: "plain",
+    manchuria: "plain",
+    northchina: "plain",
+    india: "plain",
+    ruins: "city",
+    urban: "city",
+    town: "city"
+  };
+  var CLIMATES = [
+    ["tundra", -180, 180, 66, 90],
+    // the far north
+    ["taiga", -180, 180, 50, 66],
+    // the northern forest belt
+    ["temperate", -180, 180, 30, 50],
+    // the middle latitudes
+    ["savanna", -180, 180, 8, 30],
+    // the northern tropics, where no other box says otherwise
+    ["jungle", -180, 180, -8, 8],
+    // the equator
+    ["savanna", -180, 180, -25, -8],
+    // the southern tropics
+    ["drysouth", -180, 180, -35, -25],
+    // the southern dry belt
+    ["temperate", -180, 180, -47, -35],
+    // the southern middle latitudes
+    ["steppe", -180, 180, -60, -47],
+    // the far south
+    ["temperate", -11, 60, 50, 57.5],
+    // Britain to central Russia
+    ["temperate", 4, 20, 55, 60],
+    // southern Scandinavia
+    ["tundra", 14, 42, 67.5, 72],
+    // Lapland and Kola
+    ["drysouth", -10, 45, 34, 44],
+    // the Mediterranean
+    ["prairie", 28, 42, 45, 51],
+    // the Ukraine
+    ["steppe", 42, 60, 44, 51],
+    // the lower Volga
+    ["desert", -18, 40, 16, 33],
+    // the Sahara
+    ["drysouth", -10, 12, 33.5, 37.5],
+    // the Maghreb coast
+    ["desert", 34, 60, 12, 33],
+    // Arabia and the Syrian desert
+    ["steppe", 44, 62, 26, 38],
+    // the Iranian plateau
+    ["desert", 52, 61, 28, 35],
+    // the Iranian salt deserts
+    ["jungle", -14, 10, 4, 8.5],
+    // the Guinea coast
+    ["jungle", 8, 30, -6, 5.5],
+    // the Congo basin
+    ["savanna", 30, 42, -12, 6],
+    // East Africa
+    ["steppe", 40, 52, -1, 12],
+    // the Horn of Africa
+    ["desert", 11, 20, -30, -16],
+    // the Namib
+    ["steppe", 19, 27, -28, -19],
+    // the Kalahari
+    ["prairie", 24, 31, -31, -25],
+    // the veld
+    ["drysouth", 17, 26, -35, -31],
+    // the Cape
+    ["monsoon", 29, 33, -31, -26],
+    // the Natal coast
+    ["jungle", 47.5, 51, -25, -12],
+    // eastern Madagascar
+    ["steppe", 47, 85, 46, 53],
+    // the Kazakh steppe
+    ["desert", 52, 68, 37, 45],
+    // the Turan deserts
+    ["steppe", 60, 70, 29, 37],
+    // Afghanistan
+    ["desert", 58, 67, 24, 30],
+    // Baluchistan
+    ["dryplain", 72, 88, 8, 30],
+    // the plains of India
+    ["dryplain", 67, 76, 24, 33],
+    // the Indus
+    ["desert", 68, 74, 24, 29.5],
+    // the Thar
+    ["jungle", 73, 77.5, 8, 20],
+    // the Malabar coast
+    ["jungle", 79, 82, 5.5, 10],
+    // Ceylon
+    ["monsoon", 85, 95, 20, 28],
+    // Bengal and Assam
+    ["alpine", 76, 102, 28.5, 37],
+    // Tibet
+    ["desert", 76, 92, 36.5, 42],
+    // the Taklamakan
+    ["steppe", 80, 92, 43, 48],
+    // Dzungaria
+    ["steppe", 88, 120, 44, 50.5],
+    // Mongolia
+    ["desert", 92, 112, 39, 45],
+    // the Gobi
+    ["dryplain", 108, 122, 32, 41],
+    // the North China plain
+    ["prairie", 120, 131, 41, 49],
+    // Manchuria
+    ["temperate", 124.5, 131, 38, 42],
+    // northern Korea and the hills east of Mukden (added 14 Nov...
+    ["temperate", 126.5, 131, 42, 44.5],
+    // the Changbai hills (added 14 November; after Manchuria an...
+    ["taiga", 128, 142, 44, 56],
+    // the Amur and the coast range
+    ["monsoon", 100, 123, 21, 32],
+    // central and southern China
+    ["jungle", 92, 110, 8, 24],
+    // Burma, Siam and Indochina
+    ["monsoon", 98, 106, 12, 18],
+    // the plain of Siam
+    ["monsoon", 94.5, 97, 16, 23],
+    // the Irrawaddy
+    ["monsoon", 104.5, 108, 19.5, 22],
+    // Tonkin
+    ["monsoon", 104, 107, 9, 12],
+    // the Mekong delta
+    ["jungle", 95, 160, -11, 20],
+    // Malaya, the Indies, the Philippines and New Guinea
+    ["monsoon", 105, 115, -9, -6],
+    // Java
+    ["taiga", 140, 146, 42, 46],
+    // Hokkaido
+    ["monsoon", 129.5, 142.5, 30.5, 41.5],
+    // Japan south of Hokkaido (added 14 November; keep the wood...
+    ["monsoon", 123, 131.5, 24, 30.5],
+    // the Ryukyu islands
+    ["monsoon", 124.5, 129.5, 34, 39],
+    // southern Korea
+    ["tundra", 158, 192, 58, 72],
+    // Chukotka and northern Kamchatka
+    ["steppe", 114, 150, -36, -17],
+    // the dry margin of Australia
+    ["desert", 117, 141, -31, -19.5],
+    // the Australian desert
+    ["savanna", 120, 146, -18.5, -11],
+    // the tropical north of Australia
+    ["jungle", 144.5, 147, -19, -10.5],
+    // the Queensland coast
+    ["temperate", 148.5, 154, -38, -24],
+    // the east coast of Australia
+    ["prairie", 140, 148.5, -37, -32],
+    // the Murray
+    ["temperate", 143, 149, -44, -37],
+    // Victoria and Tasmania
+    ["drysouth", 114.5, 119, -35.5, -30.5],
+    // the south-west corner
+    ["temperate", 166, 179, -47.5, -34],
+    // New Zealand
+    ["jungle", 150, 230, -25, 25],
+    // the islands of the Pacific
+    ["tundra", -168, -141, 67.5, 72],
+    // the north slope of Alaska
+    ["tundra", -168, -158, 58, 67],
+    // the Bering coast
+    ["tundra", -112, -60, 62, 72],
+    // the barren grounds
+    ["tundra", -96, -60, 57, 62],
+    // Hudson Bay and Ungava
+    ["ice", -56, -18, 60, 72],
+    // the Greenland ice cap
+    ["tundra", -25, -13, 63, 67],
+    // Iceland
+    ["taiga", -136, -122, 48, 60],
+    // the rain coast
+    ["prairie", -114, -96, 49, 54],
+    // the prairie provinces
+    ["prairie", -104, -95, 30, 49],
+    // the Great Plains
+    ["steppe", -120, -104, 38, 49],
+    // the sagebrush country
+    ["desert", -118, -106, 28, 38],
+    // the south-western deserts
+    ["desert", -116, -108, 23, 32],
+    // Sonora and Lower California
+    ["steppe", -106, -99, 20, 29],
+    // the Mexican plateau
+    ["drysouth", -124, -118, 32, 40],
+    // California
+    ["temperate", -97, -75, 25, 31],
+    // the Gulf coast and Florida
+    ["drysouth", -106, -97, 16, 22],
+    // the Pacific slope of Mexico
+    ["jungle", -98, -77, 7, 19],
+    // Yucatan and Central America
+    ["monsoon", -85, -59, 10, 24],
+    // the Caribbean islands
+    ["jungle", -79, -47, -13, 7],
+    // the Amazon
+    ["jungle", -62, -50, 2, 9],
+    // the Guianas
+    ["savanna", -73, -61, 4, 10],
+    // the Llanos
+    ["savanna", -45, -35, -16, -3],
+    // the dry north-east of Brazil
+    ["monsoon", -48, -39, -26, -14],
+    // the Atlantic coast of Brazil
+    ["alpine", -72, -65, -24, -14],
+    // the Altiplano
+    ["desert", -81.5, -79.5, -7, -4],
+    // the Sechura coast of Peru
+    ["desert", -80.5, -78, -10, -7],
+    // the coast of Peru at Trujillo
+    ["desert", -79, -76.3, -13, -10],
+    // the coast of Peru at Lima
+    ["desert", -77, -74.5, -15.5, -13],
+    // the coast of Peru at Ica
+    ["desert", -75.5, -71.5, -17, -15.5],
+    // the coast of Peru at Arequipa
+    ["desert", -72.5, -69.9, -18.5, -17],
+    // the coast at Tacna and Arica
+    ["desert", -71, -68, -27, -18.5],
+    // the Atacama
+    ["prairie", -66, -56, -40, -29],
+    // the Pampas
+    ["prairie", -58, -49, -35, -27],
+    // Uruguay and the far south of Brazil
+    ["steppe", -73, -62, -53, -39],
+    // Patagonia
+    ["taiga", -76, -71.5, -55, -37],
+    // the wet coast of southern Chile
+    ["drysouth", -73, -70, -37, -30]
+    // central Chile
+  ];
+  function climateAt(lat, lon) {
+    while (lon > 180) lon -= 360;
+    while (lon < -180) lon += 360;
+    let out = "temperate";
+    for (const [look, west, east, south, north] of CLIMATES) {
+      const within = lon >= west && lon <= east || east > 180 && lon + 360 >= west && lon + 360 <= east;
+      if (within && lat >= south && lat <= north) out = look;
+    }
+    return out;
+  }
+  var clamp01 = (x) => x < 0 ? 0 : x > 1 ? 1 : x;
+  var smooth = (e0, e1, x) => {
+    const t = clamp01((x - e0) / (e1 - e0));
+    return t * t * (3 - 2 * t);
+  };
+  var U64 = (x) => BigInt.asUintN(64, x);
+  var mix3 = (h) => {
+    h ^= h >> 33n;
+    h = U64(h * 0xff51afd7ed558ccdn);
+    h ^= h >> 33n;
+    h = U64(h * 0xc4ceb9fe1a85ec53n);
+    return h ^ h >> 33n;
+  };
+  var hash = (a, b) => mix3(U64(a * 0x9e3779b97f4a7c15n) ^ mix3(U64(b + 0x632be59bd9b4e019n)));
+  var unit = (h) => Number(h >> 11n) / 9007199254740992;
+  function monthNamed(date) {
+    const low = date.toLowerCase();
+    const k = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].findIndex((m) => low.includes(m));
+    return k < 0 ? 7 : k + 1;
+  }
+  function climateOf(f) {
+    const c = climateAt(f.lat, f.lon);
+    if (f.tried("climate") && c === "alpine" && f.lat < 30.2 && f.lon >= 72 && f.lon < 81) return "dryplain";
+    return c;
+  }
+  function countryOf(f) {
+    const c = climateOf(f), { lat, lon, terrain } = f;
+    if (terrain === "desert" || c === "desert") return "desert";
+    if (f.tried("climate") && lat > 0 && lon >= 25 && lon <= 50) {
+      if (c === "temperate" && lat < 41.5) return "med";
+      if (c === "steppe" && lat < 34.5 && lon < 48.5 && terrain !== "mountain" && terrain !== "hills") return "desert";
+    }
+    const shore = terrain === "island" || terrain === "beach";
+    if (f.tried("rice") && !shore && (c === "monsoon" && lat >= 22 && lon >= 98 || c === "temperate" && lon > 124 && lon < 131.5 && lat > 33 && lat < 42)) return "rice";
+    if (f.tried("plain") && !shore && (c === "dryplain" || c === "prairie" && lon > 118 && lon < 132 && lat > 40 && lat < 50)) return "plain";
+    if (f.tried("america") && lon > -125 && lon < -52 && lat > 28 && lat < 56 && (c === "temperate" || c === "prairie") && !shore) return "america";
+    if (c === "drysouth") return "med";
+    if (c === "jungle" || c === "monsoon" || c === "savanna") {
+      if (terrain === "coast" || shore) return "island";
+      let water = 0;
+      for (let k = 0; k < f.ground.length; k++) if (f.grounds[f.ground[k]] === "water") water++;
+      return f.ground.length > 0 && water * 12 > f.ground.length ? "island" : "jungle";
+    }
+    if (c === "steppe" && !(lon > 38 && lon < 47 && lat > 43)) return "drysteppe";
+    if (c === "temperate" && lon < 0.6 && lon > -5.5 && lat > 46.5 && lat < 49.9) return "bocage";
+    if (c === "temperate" && lon < 1.8 && lon > -6 && lat >= 49.9 && lat < 55.5) return "bocage";
+    return "farmland";
+  }
+  function lookOf2(f) {
+    if (f.look) {
+      const l = LOOKS.includes(f.look) ? f.look : LOOK_WORDS[f.look];
+      if (l && l !== "city") return l;
+      if (l === "city" && f.tried("city")) return countryOf(f);
+    }
+    return f.steppe ? "steppe" : countryOf(f);
+  }
+  var heightOf2 = (terrain) => terrain === "mountain" ? 0.3 : terrain === "hills" ? 0.1 : 0;
+  function winterOf(f, l) {
+    const lat = Math.abs(f.lat), lon = f.lon, north = f.lat > 0, up = heightOf2(f.terrain);
+    const plateau = north && (lat >= 37.3 && lat <= 40.5 && lon >= 30.5 && lon <= 45 || lat >= 30 && lat <= 39 && lon >= 45.5 && lon <= 61);
+    let w;
+    if (lat >= 58) w = 1;
+    else if (north && lon >= 22 && lon < 60) w = (0.55 + 0.45 * smooth(44, 55, lat)) * smooth(38, 45, lat);
+    else if (north && lon >= 6 && lon < 22) w = (0.3 + 0.4 * smooth(45, 54, lat)) * smooth(36, 44, lat);
+    else if (north && lon >= 60 && lon < 140) w = smooth(38, 52, lat);
+    else w = 0.12 * smooth(48, 53, lat);
+    if (north && lat >= 49.4 && lat <= 51 && lon >= 4.6 && lon <= 7.6) w = Math.max(w, 0.78);
+    if (plateau) w = Math.max(w, 0.45);
+    w += up * smooth(30, 40, lat);
+    if (l === "med") w = 2 * up * smooth(30, 42, lat) + (plateau ? 0.45 : 0);
+    if (l === "drysteppe") w *= 0.75;
+    return w;
+  }
+  function snowOf(f, l) {
+    if (f.snow >= 0) return clamp01(f.snow);
+    if (l === "desert" || l === "jungle" || l === "island") return 0;
+    const { lat, lon, terrain, weather } = f, up = heightOf2(terrain), climate = f.tried("climate");
+    let w;
+    if (lat >= 58) w = 1;
+    else if (lon >= 22) w = 0.55 + 0.45 * smooth(44, 55, lat);
+    else if (lon >= 6) w = 0.3 + 0.4 * smooth(45, 54, lat);
+    else w = 0.12 * smooth(48, 53, lat);
+    if (lat >= 49.4 && lat <= 51 && lon >= 4.6 && lon <= 7.6) w = Math.max(w, 0.78);
+    w += up;
+    if (l === "med") w = terrain === "mountain" ? 0.6 : terrain === "hills" ? 0.3 : 0;
+    if (l === "drysteppe") w *= 0.75;
+    if (l === "rice") w = smooth(30, 44, lat) + up;
+    if (l === "america") w = smooth(35, 45, lat) * (lon < -96.5 ? 0.85 : 1) + up;
+    if (l === "plain") w = (lon < 95 ? 0 : smooth(37, 47, lat)) + up;
+    if (lat < 0) w = smooth(42, 54, -lat) + up;
+    else if (climate && l !== "rice" && l !== "america" && l !== "plain") w = winterOf(f, l);
+    const m = lat < 0 ? (f.month + 5) % 12 + 1 : f.month;
+    const byMonth = m === 12 || m === 1 || m === 2 ? 1 : m === 11 || m === 3 ? w > 0.85 ? 0.9 : 0.5 : m === 10 || m === 4 ? w > 0.95 ? 0.4 : 0 : 0;
+    let cold = w * byMonth;
+    if (climate) {
+      if (weather === "mud") return 0;
+      if (weather === "snow" && (l !== "med" || w >= 0.12)) cold = Math.max(cold, 0.4);
+      if (weather === "rain" && cold >= 0.35 && w <= 0.85) return 0;
+    }
+    if (cold < 0.35) return 0;
+    const vary = 0.85 + 0.3 * unit(hash(BigInt(f.seed) ^ 0x5a0fn, BigInt(m)));
+    const lying = clamp01((0.3 + 0.7 * smooth(0.35, 0.9, cold)) * vary);
+    return climate && weather === "rain" ? Math.min(lying, 0.3) : lying;
+  }
+  function snowLying(h, looks = "") {
+    const on = new Set(looks.toLowerCase().replace(/\s/g, "").split(","));
+    const at = h.sky?.latLon, g = h.field;
+    const f = {
+      // (where a recording names no place: LandFeed's own, 49 N on the meridian)
+      lat: at?.[0] ?? 49,
+      lon: at?.[1] ?? 0,
+      month: monthNamed(h.date),
+      seed: Math.max(0, h.seed) || 1,
+      terrain: g.place.terrain || "plains",
+      weather: h.weather ?? "",
+      look: g.look ?? "",
+      snow: g.snow ?? -1,
+      steppe: (g.steppe?.fields?.xs?.length ?? 0) > 1 && (g.steppe?.fields?.ys?.length ?? 0) > 1,
+      ground: g.ground,
+      grounds: g.grounds,
+      tried: (word) => on.has("all") || on.has(word)
+    };
+    return snowOf(f, lookOf2(f));
+  }
+
   // ../../src/battle/land/live.ts
   var KEEP_M = 0.1;
   var KEEP_F = 0.05;
@@ -17824,8 +18713,12 @@
       ...u.taken ? { taken: true } : {},
       // Hidden in the woods from the other side (release 2, LAND.hide): his own show the forest mark, the enemy's are not drawn.
       ...u.hid ? { hid: 1 } : {},
+      // Sound ranging (release 2, sim.ranging): the circle a battery firing from far back is known to stand in, till it is
+      // located: [middle x, middle y, radius], metres. An enemy's is drawn in place of the battery itself.
+      ...ringOut(u, sim),
       // Found by its fire but not yet located, as the bridge writes it: the fire back at it is half aimed (LAND.hide.locate).
-      ...u.unloc !== void 0 && t < u.unloc ? { vague: 1 } : {},
+      // Not where its own fire has drawn it a circle (above), which says it already.
+      ...u.unloc !== void 0 && t < u.unloc && !(sim && u.ranged && sim.ring(u)) ? { vague: 1 } : {},
       // And his own firing on cover to flush out what may hide there: its label says so (LAND.hide.search).
       ...mine && u.search ? { search: [r12(u.search[0]), r12(u.search[1])] } : {},
       ...u.orderAt !== void 0 ? { orderIn: Math.max(0, r12(u.orderAt - t)) } : {},
@@ -17839,6 +18732,10 @@
       ...mine && sim?.smoke ? smokeOut(sim, u) : {},
       order: u.order ? { kind: u.order.kind, x: r12(u.order.x), y: r12(u.order.y), target: u.order.target ?? -1, path: u.path.map(([x, y]) => [r12(x), r12(y)]) } : null
     };
+  }
+  function ringOut(u, sim) {
+    const c = u.ranged && sim ? sim.ring(u) : null;
+    return c ? { ring: [r12(c.x), r12(c.y), r12(c.r)] } : {};
   }
   function smokeOut(sim, u) {
     const m = sim.smokeOf(u);
@@ -17874,6 +18771,11 @@
     if (w === "clear") return { cover: c(0.2), base: 1400, kind: "cumulus", hour: 10 };
     return { cover: c(0.45), base: 1e3, kind: "cumulus", hour: 10 };
   }
+  function nationsOn(t) {
+    const more = [...t.att.forces, ...t.att.joiners ?? [], ...t.def.forces, ...t.def.joiners ?? []].filter((f) => !!f.adj);
+    if (!more.length) return null;
+    return { ...Object.fromEntries(more.map((f) => [f.nat, f.adj])), [t.att.nat]: t.att.adj, [t.def.nat]: t.def.adj };
+  }
   var LiveBattle = class {
     constructor(ticket, piece, opts = {}) {
       __publicField(this, "ticket", ticket);
@@ -17891,6 +18793,8 @@
        * least 1, to a tenth), so the 3D game lays the old wrecks at the battle's own scale; null where no armour is drawn.
        */
       __publicField(this, "wreckPer", null);
+      /** Snow deadens the field (LiveOpts.snowquiet): the snow lying on this field, 0 to 1, reckoned once; null with it off. */
+      __publicField(this, "snow", null);
       /** The player's looks switches the header reads (worn uniforms, mud remembered, scarred ground, old wrecks). */
       __publicField(this, "looks", { worn: true, mud: true, scars: true, wrecks: true, wet: true });
       /** The place's own dress passed on to the 3D game (release 2, LiveOpts.island): a campaign battle's only. */
@@ -17932,7 +18836,7 @@
       if (opts.cars === true && !piece) sim.cars = true;
       if (opts.aa === true && !piece) sim.aa = true;
       if (opts.light === true && !piece) sim.light = true;
-      this.drill = sim.drillOn({ sections: true, ...opts.platoons === false ? {} : { platoons: true }, ...opts.book !== void 0 ? { book: opts.book } : {}, ...opts.life === true ? { life: true } : {}, ...opts.hatches === true ? { hatches: true } : {}, ...opts.seasoned === true ? { seasoned: true } : {}, ...opts.leaders === true ? { leaders: true } : {}, ...opts.tankmind === true ? { tankmind: true } : {}, ...opts.tankmg === true ? { tankmg: true } : {}, ...opts.exits === true ? { exits: true } : {}, ...opts.teamwork === true ? { teamwork: true } : {}, ...opts.fallen === true ? { fallen: true } : {} });
+      this.drill = sim.drillOn({ sections: true, ...opts.platoons === false ? {} : { platoons: true }, ...opts.book !== void 0 ? { book: opts.book } : {}, ...opts.life === true ? { life: true } : {}, ...opts.hatches === true ? { hatches: true } : {}, ...opts.seasoned === true ? { seasoned: true } : {}, ...opts.shellwise === true ? { shellwise: true } : {}, ...opts.leaders === true ? { leaders: true } : {}, ...opts.tankmind === true ? { tankmind: true } : {}, ...opts.tankmg === true ? { tankmg: true } : {}, ...opts.exits === true ? { exits: true } : {}, ...opts.teamwork === true ? { teamwork: true } : {}, ...opts.fallen === true ? { fallen: true } : {}, ...opts.ownpace === true ? { ownpace: true } : {} });
       if (opts.setup && this.me) sim.setupOn(this.me, true);
       if (opts.hide !== false) sim.hideOn();
       if (opts.armour !== false) sim.measured = true;
@@ -17942,6 +18846,7 @@
       if (opts.cutters !== false) sim.cutters = true;
       if (opts.smoke !== false) sim.smoke = true;
       if (opts.bocage) sim.bocage = true;
+      if (opts.crossing === true) sim.crossing = true;
       if (opts.phones !== false) sim.phones = true;
       if (opts.bearers !== false) sim.bearers = true;
       if (opts.stand === true) sim.standRule = true;
@@ -17953,6 +18858,7 @@
       if (opts.runs === true) sim.runs = true;
       if (opts.longshot === true) sim.long = true;
       if (opts.sight === true) sim.sight = true;
+      if (opts.soundranging === true && opts.hide !== false) sim.ranging = true;
       if (opts.trucks === true) sim.trucks = true;
       if (opts.patrol !== false && opts.hide !== false) sim.patrol = true;
       const tanksSeen = { att: 0, def: 0 };
@@ -18010,12 +18916,14 @@
           ...((mls) => mls.length ? { mls } : {})(this.drill.modelsFor(u))
         };
       });
+      if (opts.snowquiet === true) sim.snowOn(this.snow = snowLying(this.header(), opts.looksOn));
       this.look();
     }
     /** The recording as the scene reads it, with nothing fought yet: what LandFeed reads before the first delta. */
     header() {
       const p = this.piece, f = this.sim.field, t = this.ticket;
       const room = this.sim.setupRoom();
+      const nations = nationsOn(t);
       return {
         what: "LIVE: a land battle fought as the 3D game shows it (src/battle/land/live.ts). The recording's shapes; the men, rounds, events, views and phases come in the deltas.",
         recording: true,
@@ -18039,6 +18947,8 @@
           att: { nat: t.att.nat, adj: t.att.adj, color: t.att.color, ...p ? { army: p.att.army, ...p.att.standIn ? { standIn: p.att.standIn } : {} } : {}, ...t.att.worn !== void 0 && this.looks.worn ? { worn: t.att.worn } : {} },
           def: { nat: t.def.nat, adj: t.def.adj, color: t.def.color, ...p ? { army: p.def.army, ...p.def.standIn ? { standIn: p.def.standIn } : {} } : {}, ...t.def.worn !== void 0 && this.looks.worn ? { worn: t.def.worn } : {} }
         },
+        // (each nation's adjective, only where a side has more than one: the replay map's key names them all)
+        ...nations ? { nations } : {},
         field: {
           w: f.w,
           h: f.h,
@@ -18056,7 +18966,11 @@
           ...f.stream ? { stream: f.stream } : {},
           ...this.steppe ? { steppe: this.steppe } : {},
           // (the 3D look the campaign names for this ground, release 2 on its "island" option: LandScape reads it first)
-          ...this.island && t.look ? { look: t.look } : {}
+          ...this.island && t.look ? { look: t.look } : {},
+          // (snow deadens the field, release 2: the snow lying here, which the 3D game lays as it is sent; and, where the
+          // rules hear a tank in cover less far for it, the share, for the 3D game's own engine sounds)
+          ...this.snow !== null ? { snow: this.snow } : {},
+          ...this.sim.hush < 1 ? { quiet: this.sim.hush } : {}
         },
         // (SCREEN-7: the rules' own day, which a city's or a capital's built ground lengthens, sim.ts: the 3D tug of war's
         // end-of-day pull runs on it)
@@ -18368,9 +19282,15 @@
         exits: opts?.exits === true,
         teamwork: opts?.teamwork === true,
         fallen: opts?.fallen === true,
+        ownpace: opts?.ownpace === true,
         japan: opts?.japan === true,
         snipers: opts?.snipers === true,
-        ownkit: opts?.ownkit === true
+        ownkit: opts?.ownkit === true,
+        soundranging: opts?.soundranging === true,
+        shellwise: opts?.shellwise === true,
+        snowquiet: opts?.snowquiet === true,
+        looksOn: opts?.looksOn,
+        crossing: opts?.crossing === true
       });
       return live3.header();
     },
@@ -18434,6 +19354,7 @@
         exits: o.exits === true,
         teamwork: o.teamwork === true,
         fallen: o.fallen === true,
+        ownpace: o.ownpace === true,
         japan: o.japan === true,
         island: o.island === true,
         snipers: o.snipers === true,
@@ -18443,6 +19364,11 @@
         ...sky ? { sky } : {},
         // (each army its own kit, the card's "ownkit": each nation's kit year by its own research, as the look carries it)
         ownkit: o.ownkit === true,
+        soundranging: o.soundranging === true,
+        shellwise: o.shellwise === true,
+        snowquiet: o.snowquiet === true,
+        looksOn: o.looksOn,
+        crossing: o.crossing === true,
         ...o.kitYears ? { kitYears: o.kitYears } : {}
       });
       return live3.header();

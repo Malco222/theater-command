@@ -330,6 +330,27 @@ export interface BargainBook {
   got: Record<string, number>;
 }
 
+/** An occupied province more is taken from, or that is still angry at it (squeeze.ts; release 2, with its switch on). */
+export interface OccupiedGround {
+  /** The occupier it was ordered by, and whom the anger is meant for. */
+  by: string;
+  /** The month the order was given; absent once it is lifted and only the anger is left. */
+  since?: number;
+  /** 0 to 100. */
+  anger: number;
+}
+
+/** A weather station (wxstations.ts; release 2, with its switch on). */
+export interface WxStation {
+  nat: string;
+  /** A post on a coast, or a weather ship at sea. */
+  kind: 'post' | 'ship';
+  /** The province a post stands in, or the sea a ship keeps. */
+  at: number;
+  /** The first month it reports. */
+  since: number;
+}
+
 /** A volunteer legion abroad (legions.ts; release 2, with its switch on), by its home. */
 export interface LegionAbroad {
   /** Its corps in the patron's army; -1 in the month it is on its way. */
@@ -747,6 +768,8 @@ export interface ReportUnit {
 }
 
 export interface BattleReport {
+  /** (Captured orders, release 2: captured.ts.) The general whose orders the PLAYER took in this battle: what his result card adds. */
+  orders?: string;
   id: number;
   turn: number;
   week: number;
@@ -1950,6 +1973,10 @@ export interface Game {
   columns?: Record<string, ColumnRun[]>;
   /** Release 2 (logistics.ts), forward dumps on: the dumps stocked or being stocked beyond the railheads. Absent otherwise. */
   dumps?: Dump[];
+  /** Release 2 (squeeze.ts), squeezing the occupied land on: the occupied provinces more is taken from, or still angry at it, by their place on the chart. Absent while there are none. */
+  occ?: Record<number, OccupiedGround>;
+  /** Release 2 (wxstations.ts), weather stations on: every country's posts and weather ships, in the order they were set up. Absent while there are none. */
+  wx?: WxStation[];
   /** (Release 2, dumpfires.ts, behind its switch) Forward dumps set burning by enemy aircraft this month or last. Absent otherwise. */
   dumpFires?: DumpFire[];
   /** Release 2 (logistics.ts), moving the lorries on: the front each player nation sends its lorries to first, by nation. Absent otherwise. */
@@ -2148,10 +2175,82 @@ export interface Ghost {
   /** A second agent standing there who did not see through it, and so agrees. */
   agree?: number;
   /** Found out (or seen through as it was fed): the month, how, and the line of news. */
-  out?: { turn: number; how: 'air' | 'agent' | 'battle' | 'seen'; text: string };
+  out?: { turn: number; how: 'air' | 'agent' | 'battle' | 'seen' | 'posts' | 'prisoners' | 'patrol' | 'orders'; text: string };
+  /**
+   * (The enemy's dummy armies, release 2: staffdummy.ts.) Set where the ghost is a dummy army a computer staff set out
+   * for the player's forward posts to see, and not a plant fed to an agent of his (`by` is 0, `turn` the first month
+   * of his it stands on his map): the last month it stands.
+   */
+  dummy?: number;
+}
+
+/** (Night patrols, release 2: spychecks.ts.) A patrol of one of the player's corps in the province beside it, back as next month opens. */
+export interface Patrol {
+  /** The corps that sent it, the province it is in, and the month it went out. */
+  corps: number;
+  reg: number;
+  sent: number;
+}
+
+/**
+ * (Neutral newspapers, release 2: spychecks.ts.) A story in a neutral country's papers: an army of a country at war with
+ * the player on ground out of his sight. Nothing here says whether it is so: only a check does.
+ */
+export interface PressStory {
+  id: number;
+  /** The paper (spychecks.json 'list'), whose army it is, where, how large, and the month it was printed. */
+  paper: string;
+  nat: string;
+  reg: number;
+  corps: number;
+  divs: number;
+  turn: number;
+  /** Checked: the month, whether it was near enough, and the words for the report. */
+  out?: { turn: number; so: boolean; text: string };
 }
 
 /** (Secret operations, release 2: dummy armies, spyops.ts.) Rubber tanks and a radio unit playing an army, on one province. */
+/**
+ * (Captured orders, release 2, captured.ts.) One general's orders in an enemy's hands: whose they were, where and when
+ * they were taken and with whom, the last month they are of any use, the provinces whose armies they name (seen by
+ * their captor as if a man of his stood there), and, where the captor is the player and the loser a computer staff,
+ * what that staff's orders for its army said that day.
+ */
+export interface OrdersTaken { from: string; at: number; turn: number; until: number; general: string; corps: string; seen: number[]; plan: OrdersPlan | null }
+
+/**
+ * (Captured orders.) A computer staff's orders for its army as it last gave them (staff.ts, the month's plan phase,
+ * noted by ai.ts as they go out), with places by id: its posture and the plan's name, whom it is against, the
+ * month's bound and the blow within it, the line of the armoured thrust, where the army gathers for a stroke still
+ * being built up (and where its fast troops do), whom it is about to declare war on, and the months of a main effort.
+ */
+export interface OrdersPlan {
+  /** The month the staff gave these orders: the loser's last month before its general was taken. */
+  issued: number;
+  posture: 'attack' | 'defend' | 'redeploy';
+  name: string;
+  enemies: string[];
+  targets: number[];
+  main: number[];
+  axis: number[];
+  gather: number[];
+  fast: number[];
+  /** Places a force is kept at, and how many corps (the capital's guard while the enemy is near it among them; never the coast watch). */
+  hold: { at: number; corps: number }[];
+  declare: string[];
+  /** Landings ordered from the sea: where each corps named stood as the orders were given, and the shore it is to make for. */
+  landings: { from: number; to: number }[];
+  /** Ground the plan gives up before the road home is cut. */
+  abandon: number[];
+  /** The plan saves the army for a later stroke: no local counter-attacks. */
+  quiet?: boolean;
+  /** The plan is a main effort, and the month the orders were given is the month it was named: the army masses and attacks nowhere. */
+  massing?: boolean;
+  /** A main effort's first month of attacks and its last month. */
+  strike?: number;
+  last?: number;
+}
+
 export interface DummyArmy {
   id: number;
   /** Whose it is, and the province it stands on. */
@@ -2171,6 +2270,8 @@ export interface HeldAgent {
   by: string;
   at: number;
   since: number;
+  /** (The enemy's spies serve his general, release 2, spystaff.ts.) The month its captors let the player know they would trade it. */
+  asked?: number;
 }
 
 /** (Secret operations, release 2: prisoner swaps.) An enemy agent the player's hunters arrested, held for a trade. */
@@ -2210,8 +2311,11 @@ export interface FoeAgent {
    * What it means to strike at; or 'watch' (Brian, 22 November, release 2: 'Busier, mostly watchers'), an agent that
    * never strikes and maps the province's defences for its own side's attacks.
    */
-  kind: 'factory' | 'rail' | 'airfield' | 'watch';
-  /** The month it strikes; for a watcher, the month from which its side's attacks on the province go in harder. */
+  kind: 'factory' | 'rail' | 'airfield' | 'watch' | 'arms';
+  /**
+   * The month it strikes; for a watcher, the month from which its side's attacks on the province go in harder. ('arms',
+   * release 2, spystaff.ts: an agent in ground the player occupies, who calls for rifles for the partisans that month.)
+   */
   strike: number;
   /** The month a hunter of the player's uncovered it, if one has. */
   found?: number;
@@ -2267,7 +2371,13 @@ export interface Intel {
   /** Foreign corps the player's side has identified (in battle, by an agent, from the air), and the month it last did. */
   known?: Record<number, number>;
   /** How each of those corps was last identified. */
-  how?: Record<number, 'battle' | 'agent' | 'air'>;
+  how?: Record<number, 'battle' | 'agent' | 'air' | 'prisoners' | 'patrol'>;
+  /**
+   * The enemy under your fog (release 2, staffknows.ts; only with its switch on): the foreign corps each computer
+   * country has identified (it fought them, its agent had them in view, its aircraft photographed them), and the month
+   * it last did: by nation, then by corps.
+   */
+  staffKnown?: Record<string, Record<number, number>>;
   /** Seas the player's aircraft have searched, and the month they did. */
   sea?: Record<number, number>;
   /** Seas each computer staff's aircraft have searched, and the month they did (ruling 52): by nation, then by sea. */
@@ -2289,6 +2399,23 @@ export interface Intel {
    * the groups they were in, the level of its guns, the percent of the town in ruins].
    */
   airSeen?: Record<string, Record<number, number[]>>;
+  /**
+   * (Captured orders, release 2, captured.ts; only with its switch on.) The orders each nation has taken with an enemy
+   * general, by the nation that took them, while they still tell it anything.
+   */
+  taken?: Record<string, OrdersTaken[]>;
+  /**
+   * (Captured orders; only with its switch on.) The orders each computer staff last gave its army, noted the month it
+   * gave them: what a general of its taken this month or next carries. No rule of the war reads it.
+   */
+  issued?: Record<string, OrdersPlan>;
+  /**
+   * (Release 2, foreseen.ts 'He has read your book', behind its switch.) `hits`: by province, the attacks thrown back
+   * there in the months the rule looks over (the month, the attacker, the ground's holder). `kept`: by "holder:province",
+   * the reserve a staff keeps where it expects the next attack (the corps wanted there, the corps that stood there the
+   * day the lesson was drawn, and that month). `swept`: the month old hits were last dropped.
+   */
+  foreseen?: { hits: Record<number, { t: number; by: string; def: string }[]>; kept?: Record<string, { want: number; had: number; since: number }>; swept?: number };
   /**
    * Cut railways as the player last knew them (rulings 113 and 114): the month, whether he saw the cut or has it by
    * the report of his own raid, agent or troops, and the cause where it was known. One record a province.
@@ -2320,6 +2447,17 @@ export interface Intel {
   fooled?: Record<number, number>;
   held?: HeldAgent[];
   cells?: HeldFoe[];
+  /**
+   * (Three ways to check a spy report, release 2; each only while its switch is on; spychecks.ts.) told: the provinces
+   * prisoners or a patrol named the troops of, the month of his it counts in, which of the two, and where the prisoners
+   * were taken or whose patrol it was. patrols: those out now. wary: the provinces whose garrison a patrol has put on
+   * its guard, and the last month it is. press: the neutral papers' stories, the checked ones for a month more.
+   */
+  told?: Record<number, { turn: number; by: 'prisoners' | 'patrol'; at: string }>;
+  patrols?: Patrol[];
+  wary?: Record<number, number>;
+  press?: PressStory[];
+  pressNext?: number;
 }
 
 export const MEN_PER_DIV = 15000;

@@ -280,6 +280,8 @@ export class SeaSim implements BattleSim<SeaUnit> {
   private readonly clearHeading = new Map<number, number>();
   /** Every piece's ships and way as the tick's steering began, while the pieces steer (clearAim), else null. */
   private poses: Map<number, Pose> | null = null;
+  /** The second the tick's steering began at, as the poses were taken (own water reads the heads then too: seenAt). */
+  private posesAt = 0;
   /** Ships turning back to their helm's course after keeping clear, until they are on it (crossed reads the line's). */
   private readonly clearBack = new Set<number>();
   /** Each piece's wake (own water: hullsOf): the places her leader has passed, newest first, one every length of hers. */
@@ -733,10 +735,12 @@ export class SeaSim implements BattleSim<SeaUnit> {
 
   step(): void {
     if (this.over) return;
+    const began = this.t;
     this.t = Math.round((this.t + DT) * 1000) / 1000;
     const tick = Math.round(this.t / DT);
     this.planLines();
     this.planRings();
+    if (this.ownWater) this.posesAt = began;
     if (this.ownWater) this.poses = new Map(this.units.filter(live).map((u) => [u.id, { hulls: this.hullsOf(u), way: u.extra.way }]));
     for (const u of this.units) if (live(u)) this.steer(u);
     this.poses = null;
@@ -1655,6 +1659,10 @@ export class SeaSim implements BattleSim<SeaUnit> {
     return aimAt(foe.x, foe.y, foe.face, foe.extra.way);
   }
 
+  /** The moment own water reads the ships at, and so the heads too (lag-only tree): while the pieces steer, as the tick
+   *  began (poses); out of the steering, now. */
+  private seenAt(): number { return this.poses ? this.posesAt : this.t; }
+
   /**
    * When the heads of a salvo would pass through a ship on her present course and way: the seconds from now, or null if
    * they never do (release 2's own water). The salvo runs from the tubes (x0, y0) to its aim point (x, y) in torp.travel
@@ -1673,7 +1681,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
     const L = dist(x0, y0, x, y), T = SEA.torp.travel;
     if (L < 1) return null;
     const ux = (x - x0) / L, uy = (y - y0) / L, V = L / T, R = SEA.torp.radius;
-    const h = V * Math.max(0, this.t - t0), left = T - Math.max(0, this.t - t0);
+    const ago = this.seenAt() - t0, h = V * ago, left = T - ago;
     const len = SEA.classes[u.extra.cls as SeaClass].len, beam = tubes + u.w / 2, way = pose ? pose.way : u.extra.way;
     let best: number | null = null;
     for (const [hx, hy, hf] of pose ? pose.hulls : this.hullsOf(u)) {
@@ -1689,7 +1697,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
       // Every bound as f0 + f1 k <= 0: the heads yet to reach her, before the salvo lands, short of the aim point, inside
       // the fan either side.
       let lo = -0.5, hi = 0.5;
-      for (const [f0, f1] of [[-tau[0], -tau[1]], [tau[0] - left, tau[1]], [a[0] - L, a[1]], [b[0] - room[0], b[1] - room[1]], [-b[0] - room[0], -b[1] - room[1]]]) {
+      for (const [f0, f1] of [[-tau[0], -tau[1]], [tau[0] - left, tau[1]], [a[0] - L, a[1]], [b[0] - room[0], b[1] - room[1]], [-b[0] - room[0], -b[1] - room[1]], ...(h < 0 ? [[-a[0], -a[1]]] : [])]) {
         if (Math.abs(f1) < 1e-12) { if (f0 > 0) { lo = 1; break; } continue; }
         if (f1 > 0) hi = Math.min(hi, -f0 / f1); else lo = Math.max(lo, -f0 / f1);
       }
@@ -1817,7 +1825,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
   private notPast(u: SeaUnit, s: Torp): boolean {
     const L = dist(s.x0, s.y0, s.x, s.y);
     if (L < 1) return false;
-    const ux = (s.x - s.x0) / L, uy = (s.y - s.y0) / L, h = (L * Math.max(0, this.t - s.t0)) / SEA.torp.travel;
+    const ux = (s.x - s.x0) / L, uy = (s.y - s.y0) / L, h = (L * Math.max(0, this.seenAt() - s.t0)) / SEA.torp.travel;
     const len = SEA.classes[u.extra.cls as SeaClass].len;
     return this.hullsOf(u).some(([hx, hy, hf]) => HULL.some((k) => {
       const a = (hx + Math.sin(hf) * k * len - s.x0) * ux + (hy + Math.cos(hf) * k * len - s.y0) * uy;

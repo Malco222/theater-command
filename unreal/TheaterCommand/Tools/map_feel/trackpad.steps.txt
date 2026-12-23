@@ -1,0 +1,39 @@
+# The map under the hand (release 2, tc.Map.Trackpad; Brian, 16 December 2026, on his MacBook Air's trackpad: "not easy
+# to move around the map").
+# Run with the release 2 ship list (it turns tc.Map.Trackpad on; -TheaterTrackpad for a run without the list) beside
+# -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by 878). Each step's picture is step-NNN.png,
+# NNN the step's number; each line of steps.jsonl says in its note how the eye moved and how far the place watched lies
+# from where it should ("Stockholm lies 3 px from the pointer (0 before)").
+# The wheel and the fingers play at "the pointer": where the place last named by point-at stood on the screen when it was
+# pointed at. They go through the controller's own doors (TakeTrackpad, WheelAt, the double click's), the same the real
+# trackpad, wheel and button use; Slate's own first look at a real gesture is proved only by a hand on the trackpad.
+# For side by side, -TheaterR2Without=trackpad plays the same lines as they were before: the wheel zooms on the screen's
+# middle (step 005 fails "stays"), the gestures are not taken (on the Mac the wheel made of a slide would zoom a notch at
+# each of its steps), and the double click centres the province, closer.
+
+# 001: the table as it opens (Sweden, September 1939, seed 1)
+start	SWE 1939-09 seed 1
+# 002: the opening flight skipped, as Space does
+key	space
+# 003: the eye high over Oslo, so that Stockholm stands right of the screen's middle: a zoom on the middle would carry it
+# off toward the edge, a zoom at the pointer holds it where it is
+look-at	Oslo far
+# 004: the pointer rests on Stockholm (its slip)
+point-at	Stockholm
+# 005: the wheel three notches in, at the pointer: closer, and Stockholm still under the pointer (within 6 points)
+wheel	in 3	stays
+# 006: two fingers slide right a quarter of the window: the table goes right with them, a quarter of the window
+gesture	slide 360 0	view
+# 007: two fingers spread (a pinch out, 0.3: three notches): closer, held on the ground under the pointer
+gesture	pinch 0.3	view
+# 008: two fingers twist 30 degrees: the view turns 30 degrees about the place looked at
+gesture	twist 30	view
+# 009: Option held, two fingers slide up a sixth of the window: the view tilts to look further down on the table
+gesture	alt-slide 0 -150	view
+# 010: the wheel three notches out, at the pointer, so that Gothenburg is in sight
+wheel	out 3	view
+# 011: a double click on Gothenburg: the first click picks it (its card), the second glides the view there, Gothenburg
+# at the screen's middle, the zoom kept but for a touch closer. (Should a Swedish army stand in Gothenburg, the first
+# click takes it up, as the left button does, and the second is an order: the note says "something is in hand" and the
+# step fails "view". Should Gothenburg lie off the screen, the note says so.)
+double-click	Gothenburg	view

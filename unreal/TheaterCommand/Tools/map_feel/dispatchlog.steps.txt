@@ -1,0 +1,48 @@
+# DISPATCHES, the last notices to read again (release 2, tc.UI.DispatchLog; Brian, 16 December 2026: "i want the
+# overall campaign game play to be world class and easy, intuitive, and fun. right now its very choppy, clunky, and
+# hard to navigate"; the campaign audit's feedback find: a notice stands a few seconds at the top of the map and is
+# gone for good). A page, of the same kind as the Guide's "How to play", with the last thirty notices, newest first
+# under the month each was said in. J opens and closes it; so does DISPATCHES in the slim bar's MENU.
+# Run with the release 2 ship list (its row "dispatchlog" turns it on), or with -TheaterDispatchLog, beside
+# -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by 878). Each step's picture is step-NNN.png.
+# Before pictures: the same file with -TheaterR2Without=dispatchlog: steps 007, 008 and 014 show the map with no page
+# (J does nothing), and 010 is MISSING (no such row in the MENU), which is right.
+
+# 001: the table as it opens (Germany, September 1939, seed 1)
+start	GER 1939-09 seed 1
+# 002: the opening flight skipped, as Space does
+key	space
+# 003: V Corps in hand and told to stand: a notice at the top, "This army stands where it is this month. NEXT ARMY
+# passes it by until the next."
+select-unit	V Corps
+press	STAND THIS MONTH
+# 005: Esc, then T: another notice, "Held at day. Press T again for night."
+close
+key	t
+# 007: J. Must show the page DISPATCHES over the map: the title, under it "What your staff has told you at the top of
+# the map, newest first. The last thirty are kept. Esc, or J again, closes this page.", then the heading SEPTEMBER 1939
+# and under it, newest first, each on a line of its own and none cut off: "Held at day. Press T again for night.",
+# "This army stands where it is this month. NEXT ARMY passes it by until the next.", and last "September 1939. You
+# lead Germany. ..."
+key	j
+# 008: J again puts the page away: the map, nothing over it
+key	j
+# 009-010: the same page by the MENU. Must show the row DISPATCHES with a J at its right, under HONOURS and over
+# GUIDE, in the MENU's own type; then the page as in 007
+press	MENU
+press	DISPATCHES
+# 011: Esc closes it
+close
+# 012-013: the month ended. A run of steps is asked as he is (only a run that takes
+# its pictures by itself is not): with armies still waiting, the first press ends nothing and says so on END THE MONTH,
+# which 012 must show, still in September 1939: "11 ARMIES WAIT" and under it "without orders. ENTER again ends the
+# month, TAB shows them." The second press ends the month: 013 must show October 1939
+end-month
+end-month
+# 014: J in October. Must show the heading OCTOBER 1939 first, with what was said as the month turned, and SEPTEMBER
+# 1939 below it with the three lines of 007
+key	j
+# 015-016: Esc, then the Guide's typed page. Must show, at the end of FINDING YOUR WAY ABOUT: "What your staff tells you at the top
+# of the map stands only a few seconds: DISPATCHES (J, or in the MENU) keeps the last thirty, newest first."
+close
+open-page	guide

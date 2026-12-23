@@ -24,6 +24,7 @@ import { Rng, hashString } from '../core/rng';
 import { headline } from './game';
 import { seaWhat, seaWhatList } from './sea-words';
 import { dealtSky, zoneOfSea } from './weather';
+import { timesGale } from './wxstations';
 import type { Fleet, Game } from './types';
 
 export const HEAVY = data as unknown as { share: number; convoy: number; convoyMost: number; lane: number; contact: number };
@@ -78,6 +79,7 @@ export const galeLaneLoss = (g: Game, zones: number[]): number => (zones.some((z
 export function galeLine(g: Game, f: Fleet): string {
   const z = f.stance === 'port' ? f.home : f.zone;
   if (!inGale(g, z)) return '';
+  if (timesGale(g, f.nat, z)) return `A gale blows over ${seaWhat(g.seas[z].name)} this month. Your weather stations saw it coming: ships can time their passage and sail on through it.`;
   return `A gale blows over ${seaWhat(g.seas[z].name)} this month: ships can sail into it, but not on through it.`;
 }
 

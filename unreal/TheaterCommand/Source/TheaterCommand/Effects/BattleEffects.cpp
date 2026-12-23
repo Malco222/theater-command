@@ -461,11 +461,11 @@ void FBattleEffects::Shell(const FVector& WorldAt, const FString& Calibre, const
 	});
 }
 
-void FBattleEffects::ShellOfSize(const FVector& WorldAt, const FString& Size, const FString& Ground, bool bOnArmour)
+void FBattleEffects::ShellOfSize(const FVector& WorldAt, const FString& Size, const FString& Ground, bool bOnArmour, const FVector& Inboard)
 {
 	Do([=, this]()
 	{
-		Core.Shell(Time(), ToFx(WorldAt), Named(Size).c_str(), Named(Ground).c_str(), bOnArmour);
+		Core.Shell(Time(), ToFx(WorldAt), Named(Size).c_str(), Named(Ground).c_str(), bOnArmour, ToFxWay(Inboard));
 	});
 }
 

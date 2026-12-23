@@ -1,0 +1,60 @@
+# Several armies in hand and one order (release 2, tc.UI.GroupOrder; Brian, 16 December 2026: "i want the overall
+# campaign game play to be world class and easy, intuitive, and fun. right now its very choppy, clunky"; the plan's
+# part 5, which he answered "yes to all": "Send several armies together. Pick a few, give one order, and they all
+# march"). With an army in hand, Shift and a click on another of his armies takes it in hand as well: each wears the
+# ring. One right-click on ground of his or a friend's then marches them all there, this month or as marches that carry
+# on. An attack is still ordered army by army: the rules refuse it to several in one sentence, and nobody moves.
+# Run with the release 2 ship list (its row "grouporder" turns it on), or with -TheaterGroupOrder, beside
+# -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by 878). Each step's picture is step-NNN.png.
+# Before pictures: the same file with -TheaterR2Without=grouporder: steps 004 to 007, 012 and 013 are MISSING (no army
+# joins the hand), and 009 marches V Corps alone to Berlin, which is right.
+
+# 001: the table as it opens (Germany, September 1939, seed 1)
+start	GER 1939-09 seed 1
+# 002: the opening flight skipped, as Space does
+key	space
+# 003: V Corps in hand, in the Rhineland: one flag ringed, and the card's foot as ever ("Right-click where they should
+# go, or drag the flag there. Esc puts them down.")
+select-unit	V Corps
+# 004: Shift and a click on IX Corps, next door in the Eifel. Must show: BOTH flags ringed; V Corps's card still up; at
+# the card's foot in brass "2 armies in hand." and then "Right-click ground of yours or a friend's and they all march
+# there. Shift and a click adds an army or lets it go. Esc puts them all down."; on the notice line "The army at Eifel
+# is in hand as well: 2 armies. Right-click ground of yours or a friend's and they all march there."
+also-select-unit	IX Corps
+# 005: and VI Corps at Frankfurt. Must show three flags ringed, and "3 armies in hand."
+also-select-unit	VI Corps
+# 006: the same click on IX Corps again lets it go. Must show its ring gone, two flags ringed, "2 armies in hand.", and
+# the notice "The army at Eifel is let go. 2 armies are still in hand."
+also-select-unit	IX Corps
+# 007: and taken in hand once more: three ringed
+also-select-unit	IX Corps
+# 008: a right-click on Lorraine, French ground. Must show: NOBODY has moved, the three rings still on, no attack card,
+# and the notice "Several armies in hand march only onto ground that is yours or a friend's. An attack, or a march onto
+# other ground, is ordered army by army, with its odds in front of you: Esc puts the armies down."
+order-province	Lorraine
+# 009: a right-click on Berlin. Must show: all three flags gone from the Rhine and standing at Berlin (their marches
+# drawn across the table on the way); no flag ringed and no army card (the hand is put down); Berlin's card open; the
+# notice "3 armies have marched to Berlin."
+order-province	Berlin
+# 010: the table a moment later, at rest. Must show no ring left behind on any flag
+snapshot
+# 011: XII Corps in hand on the Saar, at the front
+select-unit	XII Corps
+# 012: and XXV Corps in Baden beside it. Must show "2 armies in hand."
+also-select-unit	XXV Corps
+# 013: a right-click on Stettin, on the Baltic, too far for this month. Must show: both flags moved part of the way and
+# standing where their month's march ended, the hand put down, Stettin's card open, and the notice "2 armies are on
+# the march to Stettin: about a month more, going on as each month opens. Any other order ends the march."
+order-province	Stettin
+# 014-015: the month ended. A run of steps is asked as he is (only a run that takes
+# its pictures by itself is not): with armies still waiting, the first press ends nothing and says so on END THE MONTH,
+# which 014 must show, still in September 1939: "9 ARMIES WAIT" and under it "without orders. ENTER again ends the
+# month, TAB shows them." The second press ends the month: 015 must show October 1939 with both corps at Stettin (or one
+# march nearer), and nothing asked of the two on the march
+end-month
+end-month
+# 016: the Guide's typed page. Must show, at the end of MOVING AND ATTACKING: "To send several armies with one order,
+# pick one up, hold Shift and click the others: each wears the ring. A right-click on ground of yours or a friend's
+# then marches them all there, this month or over the months. An attack is still ordered army by army, with its odds
+# in front of you."
+open-page	guide

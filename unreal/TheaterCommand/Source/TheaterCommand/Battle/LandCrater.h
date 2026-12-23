@@ -174,6 +174,10 @@ namespace LandCrater
 	{
 		double X = 0.0, Y = 0.0, Yaw = 0.0, Half = 2.0, Foot = 1.4;
 		int Through = 1;
+		/** Torn where others may be torn already (the knock-down, LandTopple: a column through one hedge, a corner where
+		 * two banks meet): where an older breach has taken the bank away its floor is what this one is laid on, so no
+		 * wall of the bank is laid across the gap again. False: laid on the bank as it stood, as a hedge cutter's. */
+		bool bOver = false;
 	};
 	/** The banks' rise over the land at a place (LandField::Ground::BankRise): what a breach takes away. */
 	using RiseFn = std::function<double(double X, double Y)>;

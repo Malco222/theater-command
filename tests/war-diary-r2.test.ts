@@ -91,8 +91,11 @@ describe('the war diary (release 2)', () => {
     diaryMonth(g, 'GER', (t) => told.push(t));
     diaryMonth(g, 'SOV', (t) => told.push(t));
     expect(told.length).toBe(1);
-    expect(told[0]).toMatch(/^From the war diary: /);
-    expect(g.stories.diary).toEqual([{ t: 5, text: told[0].replace('From the war diary: ', '') }]);
+    // (22 December 2026: the month stands before the colon, so that the month report's row, a line's first sentence,
+    // carries the entry's news and not only its month.)
+    const said = /^From the war diary, ([A-Z][a-z]+ \d{4}): (.+)$/.exec(told[0])!;
+    expect(said).not.toBeNull();
+    expect(g.stories.diary).toEqual([{ t: 5, text: `${said[1]}. ${said[2]}` }]);
     expect(g.rng.state).toEqual(rng);
     setDiary(g, false);
     expect(g.stories.diary).toBeUndefined();
@@ -105,7 +108,7 @@ describe('the war diary (release 2)', () => {
     const book = g.stories.diary!;
     expect(book.length).toBeGreaterThanOrEqual(6);
     expect(new Set(book.map((e) => e.t)).size).toBe(book.length);
-    expect(g.headlines.filter((h) => h.text.startsWith('From the war diary: ')).length).toBe(book.length);
+    expect(g.headlines.filter((h) => h.text.startsWith('From the war diary, ')).length).toBe(book.length);
     const back = loadGame(saveGame(g))!;
     expect(back.stories.diary).toEqual(book);
     TC().load(saveGame(g));

@@ -31,6 +31,7 @@ import type { Drill, Mark, MenBlock, MenOut, Round, Solid } from './drill';
 import { PIECES, openSteppe, ticketOf, type SetPiece, type Steppe } from './pieces';
 import { withSnipers } from './snipers';
 import { AFV_PER_DIV } from './wrecks';
+import { snowLying, type SnowField } from './snow';
 
 /** A kept point may be left out where the straight line from the last kept one misses the man by less than this (the recorder's). */
 export const KEEP_M = 0.10;
@@ -353,8 +354,12 @@ export function landUnitOut(u: LandUnit, t: number, known = true, mine = false, 
     ...(u.taken ? { taken: true } : {}),
     // Hidden in the woods from the other side (release 2, LAND.hide): his own show the forest mark, the enemy's are not drawn.
     ...(u.hid ? { hid: 1 } : {}),
+    // Sound ranging (release 2, sim.ranging): the circle a battery firing from far back is known to stand in, till it is
+    // located: [middle x, middle y, radius], metres. An enemy's is drawn in place of the battery itself.
+    ...ringOut(u, sim),
     // Found by its fire but not yet located, as the bridge writes it: the fire back at it is half aimed (LAND.hide.locate).
-    ...(u.unloc !== undefined && t < u.unloc ? { vague: 1 } : {}),
+    // Not where its own fire has drawn it a circle (above), which says it already.
+    ...(u.unloc !== undefined && t < u.unloc && !(sim && u.ranged && sim.ring(u)) ? { vague: 1 } : {}),
     // And his own firing on cover to flush out what may hide there: its label says so (LAND.hide.search).
     ...(mine && u.search ? { search: [r1(u.search[0]), r1(u.search[1])] } : {}),
     ...(u.orderAt !== undefined ? { orderIn: Math.max(0, r1(u.orderAt - t)) } : {}),
@@ -368,6 +373,12 @@ export function landUnitOut(u: LandUnit, t: number, known = true, mine = false, 
     ...(mine && sim?.smoke ? smokeOut(sim, u) : {}),
     order: u.order ? { kind: u.order.kind, x: r1(u.order.x), y: r1(u.order.y), target: u.order.target ?? -1, path: u.path.map(([x, y]) => [r1(x), r1(y)]) } : null,
   };
+}
+
+/** A ranged battery's circle for the 3D game (sound ranging): nothing where it is not ranged, or already located. */
+function ringOut(u: LandUnit, sim?: LandBattle): Record<string, unknown> {
+  const c = u.ranged && sim ? sim.ring(u) : null;
+  return c ? { ring: [r1(c.x), r1(c.y), r1(c.r)] } : {};
 }
 
 /** A block's smoke for the 3D game (smoke on call): the screens it has left, where its army has the means. */
@@ -409,6 +420,12 @@ export interface LiveOpts {
    * block's training alone. Works only with life on. Off unless true.
    */
   seasoned?: boolean;
+  /**
+   * Veterans hear it coming (release 2, looks only; Brian, 28 November 2026: "approve all of these"; Drill.shellwise):
+   * under a far gun's shell trained men are down before it lands, new men stay on their feet a beat too long, by the
+   * block's experience alone. Off unless true.
+   */
+  shellwise?: boolean;
   /**
    * When the leader falls (release 2, looks only; Brian, 25 November 15:11Z: "do those 3 ideas"; Drill.leaders): a
    * squad whose leader is hit goes to ground and hesitates a few seconds, then the next man takes charge (marked in the
@@ -453,6 +470,20 @@ export interface LiveOpts {
    */
   sight?: boolean;
   /**
+   * Sound ranging (release 2, a real rule; Brian, 28 November 2026; the rules' sim.ranging, rangedAt): a hidden battery
+   * firing from far back is located by its own fire, a circle closing on it round by round, and one that falls silent
+   * keeps what is left of it. Works only with hiding on. Off unless true.
+   */
+  soundranging?: boolean;
+  /**
+   * Snow deadens the field (release 2, a real rule; Brian, 28 November 2026; the rules' sim.hush, LAND.hide.snow): where
+   * snow lies deep on this field a tank moving in cover is heard half as far. The snow is reckoned here once (snow.ts) and
+   * sent in the header (field.snow), so the field drawn and the field fought on are one. Off unless true.
+   */
+  snowquiet?: boolean;
+  /** The looks the 3D game has on ("climate,rice,...", or "all"), which its winters are reckoned by: for snowquiet alone. */
+  looksOn?: string;
+  /**
    * Men who leave the field are seen leaving (release 2, looks only; Brian, 25 November 17:11Z: "some soldiers freeze
    * and then disapear"; Drill.exits): routing men run on past the field's edge, and the men of a block that has left
    * the fight stay in the feed, marked `lv`, until each is past his own edge. Off unless true.
@@ -464,6 +495,13 @@ export interface LiveOpts {
    * (the mean of the rules' LAND.bearers.killed). Off unless true: every man who falls is drawn dead.
    */
   fallen?: boolean;
+  /**
+   * Each man his own spacing and pace (release 2, looks only; Brian, 22 December 2026: "i want each person to feel like
+   * their own person and not unified group running with the same look and feel"; Drill.ownpace): uneven gaps along a
+   * squad's line, no file ruled straight, and each man on the move at a pace of his own, falling back and closing up in
+   * his own time. Off unless true.
+   */
+  ownpace?: boolean;
   /**
    * Support teams at work (release 2, looks only; Brian, 25 November 14:15Z: "There should be a machine gun teens that lay
    * down suppressing fire, such as the German MG 42 and the US machine gun", 15:36Z "yes to all"; Drill.teamwork): each
@@ -519,6 +557,12 @@ export interface LiveOpts {
    */
   cutters?: boolean;
   smoke?: boolean;
+  /**
+   * Hedges slow men on foot, and vehicles clear the way (release 2, a real rule; Brian, 22 December 2026: "have it that the
+   * soldiers can run through hedge rows faster when they are knocked down vs not"; the rules' sim.crossing, LAND.crossing).
+   * On a field with hedges alone. Off unless true.
+   */
+  crossing?: boolean;
   /**
    * The bocage (ruling 242 C1-B, as amended 17:45Z; the rules' sim.bocage): on a field with hedges, a tank block without
    * cutters crosses a hedge line only at a gap. Off unless turned on (the tactics thread is still finishing it).
@@ -698,6 +742,17 @@ export function ticketSky(t: FieldTicket<LandPlace>): LiveSky {
   return { cover: c(0.45), base: 1000, kind: 'cumulus', hour: 10 };
 }
 
+/**
+ * Every nation on the field by its adjective ({ USA: 'American', UK: 'British', GER: 'German' }), where some corps is
+ * not its side's lead nation's (ForceTicket.adj): the 3D game's replay map names them in its key. Null where each side
+ * is one nation, whose adjective the header's sides carry already. Words only.
+ */
+export function nationsOn(t: FieldTicket<LandPlace>): Record<string, string> | null {
+  const more = [...t.att.forces, ...(t.att.joiners ?? []), ...t.def.forces, ...(t.def.joiners ?? [])].filter((f) => !!f.adj);
+  if (!more.length) return null;
+  return { ...Object.fromEntries(more.map((f) => [f.nat, f.adj!])), [t.att.nat]: t.att.adj, [t.def.nat]: t.def.adj };
+}
+
 /** The live battle: a set piece (or any land ticket) fought step by step, written as the recording's pieces. */
 export class LiveBattle {
   readonly sim: LandBattle;
@@ -713,6 +768,8 @@ export class LiveBattle {
    * least 1, to a tenth), so the 3D game lays the old wrecks at the battle's own scale; null where no armour is drawn.
    */
   private wreckPer: number | null = null;
+  /** Snow deadens the field (LiveOpts.snowquiet): the snow lying on this field, 0 to 1, reckoned once; null with it off. */
+  private snow: number | null = null;
   /** The player's looks switches the header reads (worn uniforms, mud remembered, scarred ground, old wrecks). */
   private looks: { worn: boolean; mud: boolean; scars: boolean; wrecks: boolean; wet: boolean } = { worn: true, mud: true, scars: true, wrecks: true, wet: true };
   /** The place's own dress passed on to the 3D game (release 2, LiveOpts.island): a campaign battle's only. */
@@ -754,7 +811,7 @@ export class LiveBattle {
     if (opts.cars === true && !piece) sim.cars = true;
     if (opts.aa === true && !piece) sim.aa = true;
     if (opts.light === true && !piece) sim.light = true;
-    this.drill = sim.drillOn({ sections: true, ...(opts.platoons === false ? {} : { platoons: true }), ...(opts.book !== undefined ? { book: opts.book } : {}), ...(opts.life === true ? { life: true } : {}), ...(opts.hatches === true ? { hatches: true } : {}), ...(opts.seasoned === true ? { seasoned: true } : {}), ...(opts.leaders === true ? { leaders: true } : {}), ...(opts.tankmind === true ? { tankmind: true } : {}), ...(opts.tankmg === true ? { tankmg: true } : {}), ...(opts.exits === true ? { exits: true } : {}), ...(opts.teamwork === true ? { teamwork: true } : {}), ...(opts.fallen === true ? { fallen: true } : {}) });
+    this.drill = sim.drillOn({ sections: true, ...(opts.platoons === false ? {} : { platoons: true }), ...(opts.book !== undefined ? { book: opts.book } : {}), ...(opts.life === true ? { life: true } : {}), ...(opts.hatches === true ? { hatches: true } : {}), ...(opts.seasoned === true ? { seasoned: true } : {}), ...(opts.shellwise === true ? { shellwise: true } : {}), ...(opts.leaders === true ? { leaders: true } : {}), ...(opts.tankmind === true ? { tankmind: true } : {}), ...(opts.tankmg === true ? { tankmg: true } : {}), ...(opts.exits === true ? { exits: true } : {}), ...(opts.teamwork === true ? { teamwork: true } : {}), ...(opts.fallen === true ? { fallen: true } : {}), ...(opts.ownpace === true ? { ownpace: true } : {}) });
     // Every block of his side placeable (the rules' setupOn all), not only his guns and teams.
     if (opts.setup && this.me) sim.setupOn(this.me, true);
     if (opts.hide !== false) sim.hideOn();
@@ -765,6 +822,7 @@ export class LiveBattle {
     if (opts.cutters !== false) sim.cutters = true;
     if (opts.smoke !== false) sim.smoke = true;
     if (opts.bocage) sim.bocage = true;
+    if (opts.crossing === true) sim.crossing = true;
     if (opts.phones !== false) sim.phones = true;
     if (opts.bearers !== false) sim.bearers = true;
     if (opts.stand === true) sim.standRule = true;
@@ -778,6 +836,7 @@ export class LiveBattle {
     if (opts.runs === true) sim.runs = true;
     if (opts.longshot === true) sim.long = true;
     if (opts.sight === true) sim.sight = true;
+    if (opts.soundranging === true && opts.hide !== false) sim.ranging = true;
     if (opts.trucks === true) sim.trucks = true;
     if (opts.patrol !== false && opts.hide !== false) sim.patrol = true;
     const tanksSeen: Record<string, number> = { att: 0, def: 0 };
@@ -828,6 +887,8 @@ export class LiveBattle {
         ...((mls) => (mls.length ? { mls } : {}))(this.drill.modelsFor(u)),
       };
     });
+    // (snow deadens the field: the snow is reckoned off the header the 3D game is about to read, and told to both)
+    if (opts.snowquiet === true) sim.snowOn((this.snow = snowLying(this.header() as unknown as SnowField, opts.looksOn)));
     this.look();
   }
 
@@ -835,6 +896,7 @@ export class LiveBattle {
   header(): Record<string, unknown> {
     const p = this.piece, f = this.sim.field, t = this.ticket;
     const room = this.sim.setupRoom();
+    const nations = nationsOn(t);
     return {
       what: 'LIVE: a land battle fought as the 3D game shows it (src/battle/land/live.ts). The recording\'s shapes; the men, rounds, events, views and phases come in the deltas.',
       recording: true, live: true, key: p?.key ?? 'field', seed: t.seed, dt: DT, title: t.title, date: t.date, turn: t.turn,
@@ -852,6 +914,8 @@ export class LiveBattle {
         att: { nat: t.att.nat, adj: t.att.adj, color: t.att.color, ...(p ? { army: p.att.army, ...(p.att.standIn ? { standIn: p.att.standIn } : {}) } : {}), ...(t.att.worn !== undefined && this.looks.worn ? { worn: t.att.worn } : {}) },
         def: { nat: t.def.nat, adj: t.def.adj, color: t.def.color, ...(p ? { army: p.def.army, ...(p.def.standIn ? { standIn: p.def.standIn } : {}) } : {}), ...(t.def.worn !== undefined && this.looks.worn ? { worn: t.def.worn } : {}) },
       },
+      // (each nation's adjective, only where a side has more than one: the replay map's key names them all)
+      ...(nations ? { nations } : {}),
       field: {
         w: f.w, h: f.h, cell: f.cell, cols: f.cols, rows: f.rows, grounds: GROUNDS, ground: f.ground, height: f.height.map((x: number) => r1(x)),
         zones: f.zones, town: f.town, place: t.place,
@@ -859,6 +923,9 @@ export class LiveBattle {
         ...(this.steppe ? { steppe: this.steppe } : {}),
         // (the 3D look the campaign names for this ground, release 2 on its "island" option: LandScape reads it first)
         ...(this.island && t.look ? { look: t.look } : {}),
+        // (snow deadens the field, release 2: the snow lying here, which the 3D game lays as it is sent; and, where the
+        // rules hear a tank in cover less far for it, the share, for the 3D game's own engine sounds)
+        ...(this.snow !== null ? { snow: this.snow } : {}), ...(this.sim.hush < 1 ? { quiet: this.sim.hush } : {}),
       },
       // (SCREEN-7: the rules' own day, which a city's or a capital's built ground lengthens, sim.ts: the 3D tug of war's
       // end-of-day pull runs on it)

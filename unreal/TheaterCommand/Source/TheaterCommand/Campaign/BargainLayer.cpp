@@ -189,7 +189,15 @@ namespace BargainLayer
 			return SerifFace(Weight, Points, Face.Spacing);
 		}
 
-		/** The look's measure: Slate's own, in layer units (the font measure works at a scale of one). */
+		/**
+		 * The scale Slate draws the layer's words at (its geometry's, the screen's pixels a layer unit), set each tick. The
+		 * measure is taken at the same scale: a face measured at one and drawn at two rounds its letters' advances otherwise,
+		 * and a line of capitals came out some ten pixels longer on the screen than measured (the trade card's foot words
+		 * ran past their underline to the card's edge: Mac pictures, 9 December 2026).
+		 */
+		double MeasureScale = 1.0;
+
+		/** The look's measure: Slate's own, in layer units, taken at the scale the words are drawn at (MeasureScale). */
 		Bargains::FPt MeasureText(std::string_view Text, const Bargains::FFace& Face)
 		{
 			if (Text.empty())
@@ -201,7 +209,8 @@ namespace BargainLayer
 				return Bargains::FPt{ static_cast<double>(Text.size()) * Face.Size * 0.55, Face.Size * 1.25 };
 			}
 			const FString Words = FromUtf8(std::string(Text));
-			const FVector2D Size = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Words, FontOf(Face));
+			const float Scale = static_cast<float>(MeasureScale);
+			const FVector2D Size = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Words, FontOf(Face), Scale) / Scale;
 			return Bargains::FPt{ Size.X, Size.Y };
 		}
 
@@ -1458,6 +1467,7 @@ namespace BargainLayer
 				}
 				const FVector2D PerUnit = View.X > 1.0 && View.Y > 1.0 ? FVector2D(View.X / Local.X, View.Y / Local.Y) : FVector2D(1.0, 1.0);
 				S.PxPerUnit = PerUnit.Y;
+				MeasureScale = FMath::Clamp(static_cast<double>(AllottedGeometry.Scale), 0.25, 8.0);
 				S.Px = Local.Y / 900.0; // (layer units a pixel of the 1440 x 900 picture)
 				const double Px = S.Px;
 				const double Now = FPlatformTime::Seconds();
@@ -1902,6 +1912,38 @@ namespace BargainLayer
 		return Impl::State().Book.bOn;
 	}
 
+	bool CloseCard()
+	{
+		// (release 2: Esc puts the bid card away, as a press on its own seal does; closed by hand, it stays shut for the
+		// month. The step player's "close" never reached it before: Mac pictures, 16 December 2026)
+		if (!Impl::CardShown())
+		{
+			return false;
+		}
+		Impl::FState& S = Impl::State();
+		S.Open.Close();
+		Impl::Relook(S, false); // (the seller's tint and the seal's ring go with the card; the lanes stand as laid)
+		CampaignSounds::Play(S.Player.Get(), TEXT("click"));
+		return true;
+	}
+
+	void EnterWar(ACampaignPlayerController* Player)
+	{
+		// (nothing of the war before is kept, not even the month its card last opened itself in, which a war read in at the
+		// same month number took for its own)
+		Impl::FState& S = Impl::State();
+		Impl::Clear(S);
+		S.Open = Bargains::FOpenCard();
+		S.Json.clear();
+		S.Turn = -1;
+		S.bRunOwed = false;
+		S.RunAt = -1000.0;
+		// (a war is laid out by the game mode's own steps, ACampaignGameMode::LayOutWar, which never come by
+		// ShowWarRest: the book is read here, or it stayed unread until the next order or month. Mac pictures,
+		// 16 December 2026: a Swedish war read in from a save showed no ore card and no lane)
+		ShowOnMap(Player);
+	}
+
 	void ShowOnMap(ACampaignPlayerController* Player)
 	{
 		THEATER_SPEED_SCOPE(BargainShow);
@@ -1953,7 +1995,8 @@ namespace BargainLayer
 			return;
 		}
 		S.Open.Update(S.Book);
-		if (S.Book.Turn != S.Turn)
+		const bool bNewTurn = S.Book.Turn != S.Turn;
+		if (bNewTurn)
 		{
 			// (a new month: its crates run once, the first time the map is seen; a game just loaded shows them standing)
 			S.bRunOwed = S.Turn >= 0;
@@ -1963,6 +2006,12 @@ namespace BargainLayer
 		S.Eye = Impl::EyeOf(Player);
 		S.bFar = S.Eye >= Bargains::EyeMost;
 		Impl::Relook(S);
+		if (bNewTurn)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Bargains: the book for turn %d read: %d rows, %d lanes, %d seals, the card open: %s"), S.Book.Turn,
+				static_cast<int32>(S.Book.Rows.size()), static_cast<int32>(S.Look.Lanes.size()), static_cast<int32>(S.Look.Seals.size()),
+				S.Open.IsOpen() ? *Impl::FromUtf8(S.Open.Row()) : TEXT("none"));
+		}
 	}
 
 	TSharedRef<SWidget> MakeBargainLayer(const TWeakObjectPtr<ACampaignPlayerController>& Player, TFunction<void(TArray<FSlateRect>&)> KeepOffOf, TFunction<void(TArray<FBox2D>&)> PlatesOf)
@@ -1994,6 +2043,23 @@ namespace BargainLayer
 	{
 		const Impl::FPlateLaid* Plate = bClose ? Impl::PlateOf(Region) : nullptr;
 		return Plate && Plate->Line.Num() > 0 ? FVector2D(Plate->Lay.Size.X, Plate->Lay.Size.Y) : FVector2D::ZeroVector;
+	}
+
+	double PlateAside(int32 Region, const FBox2D& Room)
+	{
+		const Impl::FState& S = Impl::State();
+		const Bargains::FRow* Open = Region != INDEX_NONE && Impl::CardShown() ? S.Book.Row(S.Open.Row()) : nullptr;
+		if (!Open || Open->Capital != Region)
+		{
+			return 0.0;
+		}
+		constexpr double Gap = 8.0; // (between the card's edge and the plate's room: past the 4 the HUD grows a frame piece by, or the plate counts as under it)
+		const Bargains::FRect& Card = S.Placed.Card;
+		if (Room.Max.X + Gap <= Card.X || Room.Min.X - Gap >= Card.X + Card.W || Room.Max.Y + Gap <= Card.Y || Room.Min.Y - Gap >= Card.Y + Card.H)
+		{
+			return 0.0;
+		}
+		return S.Placed.Spot == 1 ? Card.X - Gap - Room.Max.X : Card.X + Card.W + Gap - Room.Min.X;
 	}
 
 	void DrawPlateLine(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geometry, int32 Region, const FVector2D& TopLeft)

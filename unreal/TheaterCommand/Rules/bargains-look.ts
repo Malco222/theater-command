@@ -13,7 +13,7 @@
 //
 // campaign-bridge.ts adds these to TC with Object.assign(TC, bargainCalls(game, view)).
 
-import { BARGAINS, bargainRules, bargainsView, bidSteps, rowById, type BargainView } from '../../../src/campaign/bargains';
+import { BARGAINS, bargainRules, bargainsView, bidSteps, rowById, shippedFromNarvik, type BargainView } from '../../../src/campaign/bargains';
 import { legionRules, legionsView, type LegionView } from '../../../src/campaign/legions';
 import { allied, atWar, bloc, newsName, theName } from '../../../src/campaign/game';
 import { tradePath, tradeRoute, type TradeCtx } from '../../../src/campaign/trade';
@@ -137,9 +137,21 @@ function orePath(g: Game, buyer: string): { path: number[]; seas: number[] } | n
 function laneOf(g: Game, v: BargainView, ctx: TradeCtx): { path: number[]; seas: number[] } {
   const none = { path: [], seas: [] };
   if (!v.buyer || v.base >= 0 || v.way === 'none') return none;
-  if (rowById(g, v.id)?.replaces === 'ore' && v.buyer === NAVY.ore.to) {
+  const row = rowById(g, v.id);
+  if (row?.replaces === 'ore' && v.buyer === NAVY.ore.to) {
     const ore = orePath(g, v.buyer);
     if (ore) return ore;
+  }
+  if (row && v.way === 'sea' && shippedFromNarvik(g, row, v.seas)) {
+    // (Ore for any other buyer that goes by rail to Narvik and by sea from there: bargains.ts oreByRail.)
+    const src = g.byName[NAVY.ore.source], port = g.byName[NAVY.ore.winterPort];
+    if (src && port) {
+      const pts: number[] = [src.x, src.y, port.x, port.y];
+      for (const z of v.seas) pts.push(g.seas[z].x, g.seas[z].y);
+      const end = harbour(g, v.buyer, v.seas[v.seas.length - 1]);
+      if (end) pts.push(end.x, end.y);
+      return { path: pts.map(r1), seas: v.seas };
+    }
   }
   const deal: TradeDeal = { a: v.seller, b: v.buyer, since: 0, worth: 0, way: v.way, seas: v.seas, lost: 0, state: 'open' };
   if (v.way === 'land') {

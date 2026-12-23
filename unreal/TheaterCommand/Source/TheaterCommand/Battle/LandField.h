@@ -146,6 +146,12 @@ namespace LandField
 			return false;
 		}
 
+		/** The game has no material for the boughs' picture (M_LandBoughs not built): the trees and hedges as they were before
+		 * the trial "leaftrees", also where it is asked for. */
+		bool bNoBoughs = false;
+		/** Whether the trees and hedges are the ones grown leaf by leaf (LandTree; the trial "leaftrees"). */
+		bool LeafTrees() const { return !Trial.empty() && Tried("leaftrees") && !bNoBoughs; }
+
 		/**
 		 * Where men and vehicles go, if known (a recording's men tracks, each man's kept points): a hedge they cross is
 		 * opened there, as wide as HalfWidth either side plus half a metre, and nothing is built or planted on them. Leave
@@ -387,6 +393,14 @@ namespace LandField
 		 * material, Sprigs, small solid clusters of leaves in their places. Empty for every other base.
 		 */
 		Mesh Cards, Sprigs;
+		/**
+		 * A tree or a shrub grown by LandTree (release 2, the trial "leaftrees"): its leaves on cards at every level.
+		 * FarCards lie over Far; Crown and CrownCards are its furthest level, in place of CrownOf's ball. bBoughs: all its
+		 * cards carry the boughs' picture (T_LandBoughs, M_LandBoughs), not the leaves' (T_LandLeaves). Empty, and
+		 * false, for every other base.
+		 */
+		Mesh FarCards, Crown, CrownCards;
+		bool bBoughs = false;
 		float FarFrom = 100.0f;
 		/** The base's size as built (before an instance's scale): radius round its origin and height. */
 		float Radius = 1.0f, Height = 1.0f;
@@ -456,6 +470,13 @@ namespace LandField
 	{
 		std::vector<std::pair<double, double>> Points;
 		int Kind = 0;
+	};
+
+	/** A building's footing as laid (for maps): its middle in metres from the field's south-west corner, the heading of its
+	 * long side (Yaw, radians from east) and its length along it and depth across it, metres. */
+	struct HouseFoot
+	{
+		double X = 0.0, Y = 0.0, Yaw = 0.0, Long = 0.0, Deep = 0.0;
 	};
 
 	/** A way through a hedgerow or a lane's bank: a field's gateway (its gate open or shut) or a breach blown through it
@@ -613,6 +634,9 @@ namespace LandField
 		double BankRise(double X, double Y) const;
 		/** The lanes' middle lines. */
 		const std::vector<std::vector<std::pair<double, double>>>& Lanes() const;
+		/** Every building the field laid a floor for (the village's houses, the church, the farmsteads' houses, barns and
+		 * byres, the steppe's cottages and sheds): its footing, for maps (the replay map's small blocks). */
+		std::vector<HouseFoot> HouseFeet() const;
 		/** The parcel at a place (-1 where none: lanes, woods, beyond), for maps and tests. */
 		int ParcelAt(double X, double Y) const;
 		/** What a parcel grows, in a word ("wheat", "barley", "oats", "green wheat", "stubble", "roots", "grazed",

@@ -76,7 +76,7 @@ def world_uv(material, tiling_name, tiling_default, x, y):
     return scaled
 
 
-def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, worn=False, alpha_rough=False):
+def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, worn=False, alpha_rough=False, air=False):
     """Land, sea and inked lines: the colour comes from the mesh itself, painted point by point in C++.
     The material adds what paint on a model has and a computer colour does not: a little unevenness and a slight tooth.
     (TK1: with soot, M_LandSteel, the far tanks', guns' and lorries' instanced pieces: the same surface, each point's
@@ -99,7 +99,14 @@ def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, 
     (With alpha_rough, M_LandManWorn and M_LandCrowdWorn, the men's inks under tc.Look.Worn: the mesh's alpha is each
     paint's roughness, which the men's looks write with the switch on (cloth about 0.9, skin 0.55, leather 0.45), so
     neither painted metal nor a wake is read from it; a point left whole, 255, keeps "Roughness". Every other material is
-    built as before.)"""
+    built as before.)
+    (With air, M_AirPaint, the air battle's aircraft ink for the Battle rules card's "B-17 paint sheen" (flyB17Sheen),
+    "Silver Mustang" (flyMustangMetal) and "Light from the sky and the cloud below on aircraft" (flySkyFill): the same
+    surface, worn paint and all, its roughness, specular and metal from each point's own finish carried in the mesh's
+    first texture coordinate by Battle/AirSheen, and the light of the sky above and the cloud or sea below on the side
+    the sun does not reach (its emissive, AirSheen::FillOf). At nothing carried and no fill set it gives M_MapSurface's
+    numbers exactly. Brian, 26 November 2026: "make the new ones work"; 27 November, of the Mustang: "it should be shiny
+    silver"; 15 December: "even more realistic".)"""
     m = new_material(name)
     # (the air battle draws its aircraft past 300 m with this surface by instancing, AS1; the ground battle its hedges,
     # trees and grass)
@@ -255,7 +262,8 @@ def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, 
         tinted = times(m, tinted, wind_sheen(m, -900, 3200), 1000, -950)
         to_property(wind_sway(m, -900, 3600), "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
     to_property(tinted, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    to_property(times(m, chipped, 0.85, 750, -700), "", unreal.MaterialProperty.MP_METALLIC)
+    if not air:
+        to_property(times(m, chipped, 0.85, 750, -700), "", unreal.MaterialProperty.MP_METALLIC)
     # (The art director, 19 November 2026: a rifleman seen with the sun behind him stood darker on his shaded side
     # than the shadow he threw on the ground. What is not painted metal, the cloth and the flesh of a figure, gives
     # back a little of its own colour on the side turned from the sun: "FigureFill". And the edge of it that is
@@ -282,7 +290,9 @@ def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, 
                 times(m, one_in(m, unreal.MaterialExpressionSaturate, plus(m, times(m, sun_behind, -1.0, 1300, -2150), 0.3, 1450, -2150), 1600, -2150), (figure_sun, "A"), 1750, -2150), 2050, -2250)
     cloth = times(m, one_in(m, unreal.MaterialExpressionOneMinus, metal, 1300, -2700), one_in(m, unreal.MaterialExpressionOneMinus, on_water, 1300, -2800), 1450, -2750)
     given = times(m, times(m, tinted, cloth, 2050, -2600), plus(m, times(m, away, scalar(m, "FigureFill", 0.0, 1600, -2650), 1750, -2600), rim, 2200, -2450), 2350, -2500)
-    to_property(given, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    if not air:
+        # (M_AirPaint wires its emissive below: this, and the sky's and the cloud's light on the aircraft)
+        to_property(given, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 
     # Tooth: the engine's paper bump, laid flat and faded in by a strength.
     paper = unreal.load_asset("/Engine/EngineMaterials/PaperNormal")
@@ -307,8 +317,114 @@ def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, 
         # moves with it, so a dark oily patch has a little sheen and a pale dusty one none, and stays within 0 to 1)
         rough = one_in(m, unreal.MaterialExpressionSaturate,
                        plus(m, rough, times(m, plus(m, mottle, -1.0, -250, 320), scalar(m, "WearRough", 1.3, -250, 380), -100, 340), 0, 260), 150, 260)
-    to_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
-    to_property(scalar(m, "Specular", 0.25, -450, 300), "", unreal.MaterialProperty.MP_SPECULAR)
+    if not air:
+        # (M_AirPaint wires its own roughness and specular below; the ground's roughness above is left unwired there)
+        to_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        to_property(scalar(m, "Specular", 0.25, -450, 300), "", unreal.MaterialProperty.MP_SPECULAR)
+    if air:
+        # M_AirPaint (rows flyB17Sheen and flyMustangMetal): an aircraft's own finish a point, carried in the mesh's first
+        # texture coordinate by Battle/AirSheen (U: how far below 0.9 her roughness is; V: her metal). U = V = 0 is the
+        # ink's own Roughness and Specular exactly, as M_MapSurface gives them. The sums are AirSheen::Law's;
+        # air_metal_test reads this block's names and defaults (keep each scalar(...) on one line) and
+        # air_metal_material.py runs it on plain numbers against the law. "SheenEdge" is the game's stale-asset sentinel
+        # for the finish and "FillEdition" for the fill (it reads the asset's defaults against AirSheen's): whoever changes
+        # these nodes changes that default and AirSheen's number with it, or a Mac that keeps an older M_AirPaint is not
+        # told. A material that saves but does not compile is not caught by them: the content build's log says so.
+        rough_ink = scalar(m, "Roughness", 0.9, -450, 200)
+        spec_ink = scalar(m, "Specular", 0.25, -450, 300)
+        carried = node(m, unreal.MaterialExpressionTextureCoordinate, -1500, 1500)
+        depth = node_from(m, unreal.MaterialExpressionComponentMask, carried, -1300, 1450, r=True, g=False, b=False, a=False)
+        bare = node_from(m, unreal.MaterialExpressionComponentMask, carried, -1300, 1600, r=False, g=True, b=False, a=False)
+        on = one_in(m, unreal.MaterialExpressionSaturate, times(m, depth, scalar(m, "SheenEdge", 20.0, -1300, 1700), -1150, 1700), -1000, 1700)
+        own = plus(m, times(m, depth, -1.0, -1150, 1450), 0.9, -1000, 1450)
+        mixed = lerp(m, rough_ink, own, times(m, on, scalar(m, "SheenGain", 1.0, -1000, 1800), -850, 1750), -700, 1500)
+        glass = one_in(m, unreal.MaterialExpressionSaturate,
+                       times(m, plus(m, plus(m, depth, -0.9, -1000, 1950), scalar(m, "SheenGlassBelow", 0.12, -1150, 2000), -850, 1950), 20.0, -700, 1950), -550, 1950)
+        floor = times(m, times(m, scalar(m, "SheenFloor", 0.45, -700, 2100), on, -550, 2100),
+                      one_in(m, unreal.MaterialExpressionOneMinus, glass, -400, 1950), -400, 2100)
+        rough = node(m, unreal.MaterialExpressionMax, -250, 1600)
+        _feed(m, rough, "A", mixed)
+        _feed(m, rough, "B", floor)
+        spec = lerp(m, spec_ink, scalar(m, "SheenSpec", 0.25, -550, 2250), on, -250, 2250)
+        # (metal only from SheenMetalFrom up, 0.5 (the art director, 27 November 00:16Z: metal on true fittings only): a
+        # point at 0.45 carries none, one at 0.55 all of its own; the B-17's sheen file itself holds metal on her fittings
+        # alone, so no rivet, seam or paint point of hers carries any: air_metal_test counts them)
+        fitting = one_in(m, unreal.MaterialExpressionSaturate,
+                         times(m, plus(m, bare, times(m, scalar(m, "SheenMetalFrom", 0.5, -1150, 2550), -1.0, -1000, 2550), -850, 2500), 20.0, -700, 2500), -550, 2500)
+        metal = times(m, times(m, one_in(m, unreal.MaterialExpressionSaturate, times(m, bare, scalar(m, "SheenMetal", 1.0, -1000, 2400), -850, 2400), -700, 2400),
+                               fitting, -550, 2450), on, -400, 2400)
+        # THE GLARE GUARD: where a low sun mirrors in her skin, her finish goes back to the ink's, the one the art director
+        # passed (no sand, 22 November). "SheenSun" is the way to the sun, set by C++ as M_DeckShade's "SunWay" is; its
+        # default (0,0,0) makes the mirror term 0. The grazing term is off unless "SheenGraze" is set.
+        sun = vector(m, "SheenSun", (0.0, 0.0, 0.0, 0.0), -1500, 2600)
+        facing = node(m, unreal.MaterialExpressionVertexNormalWS, -1500, 2750)
+        eye = node(m, unreal.MaterialExpressionCameraVectorWS, -1500, 2900)
+        n_dot_s = node(m, unreal.MaterialExpressionDotProduct, -1300, 2650)
+        connect(facing, "", n_dot_s, "A")
+        connect(sun, "", n_dot_s, "B")
+        mirror_way = plus(m, times(m, facing, times(m, n_dot_s, 2.0, -1150, 2650), -1000, 2700), times(m, sun, -1.0, -1150, 2600), -850, 2650)
+        mirror = node(m, unreal.MaterialExpressionDotProduct, -700, 2700)
+        connect(eye, "", mirror, "A")
+        connect(mirror_way, "", mirror, "B")
+        n_dot_v = node(m, unreal.MaterialExpressionDotProduct, -1300, 2850)
+        connect(facing, "", n_dot_v, "A")
+        connect(eye, "", n_dot_v, "B")
+        sun_up = node_from(m, unreal.MaterialExpressionComponentMask, sun, -1300, 3000, r=False, g=False, b=True, a=False)
+        low = one_in(m, unreal.MaterialExpressionSaturate,
+                     times(m, plus(m, times(m, sun_up, -1.0, -1150, 3000), scalar(m, "SheenLowSun", 0.5, -1150, 3100), -1000, 3000), 4.1667, -850, 3000), -700, 3000)
+        glare = times(m, one_in(m, unreal.MaterialExpressionSaturate, times(m, plus(m, mirror, -0.9, -550, 2700), 10.0, -400, 2700), -250, 2700),
+                      scalar(m, "SheenGlare", 1.0, -400, 2620), -100, 2700)
+        graze = times(m, one_in(m, unreal.MaterialExpressionOneMinus,
+                                one_in(m, unreal.MaterialExpressionSaturate, times(m, plus(m, n_dot_v, -0.15, -1150, 2850), 4.0, -1000, 2850), -850, 2850), -700, 2850),
+                      scalar(m, "SheenGraze", 0.0, -700, 2950), -550, 2850)
+        worst = node(m, unreal.MaterialExpressionMax, -250, 2800)
+        _feed(m, worst, "A", glare)
+        _feed(m, worst, "B", graze)
+        guard = one_in(m, unreal.MaterialExpressionSaturate, times(m, worst, low, -100, 2850), 50, 2900)
+        rough = lerp(m, rough, rough_ink, guard, 350, 1700)
+        spec = lerp(m, spec, spec_ink, guard, 350, 2250)
+        metal = lerp(m, metal, 0.0, guard, 350, 2400)
+        # (the worn paint's chips, with the row flyPlaneWorn's "Wear" set: bare aluminium, smoother, as M_MapSurface's)
+        to_property(lerp(m, rough, 0.34, chipped, 500, 1600), "", unreal.MaterialProperty.MP_ROUGHNESS)
+        to_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+        metal_any = node(m, unreal.MaterialExpressionMax, 500, 2400)
+        _feed(m, metal_any, "A", metal)
+        _feed(m, metal_any, "B", times(m, chipped, 0.85, 350, 2500))
+        to_property(metal_any, "", unreal.MaterialProperty.MP_METALLIC)
+        # THE FILL (row flySkyFill, AIR-SCENE item 102): the light of the sky over her and of the cloud deck, sea or
+        # ground under her, as two even halves of the world split at her horizon: "FillSky" the radiance of the half
+        # above, "FillBelow" of the half below (linear colour, in the scene's own units: C++ sets them from the key's
+        # strength and the day's weather, AirSheen::FillOf). A face of her paint turned up gives back its colour times
+        # FillSky, turned down times FillBelow, a side half of each (the exact light of two even half-worlds on a face,
+        # (1 + up) / 2 of the one above); on the side the sun lights, FillSun's alpha holds a share of it back, so a
+        # sunlit side stays as the art director passed it. Bare metal gives back no colour of its own: it mirrors the same
+        # two halves in its own colour, by the way it reflects the eye (FillMirror). Both nothing by default.
+        # "FillEdition" is the fill's stale-asset sentinel, never set by the game.
+        fill_sky = vector(m, "FillSky", (0.0, 0.0, 0.0, 0.0), 300, 3200)
+        fill_below = vector(m, "FillBelow", (0.0, 0.0, 0.0, 0.0), 300, 3350)
+        fill_sun = vector(m, "FillSun", (0.0, 0.0, 0.0, 0.0), 300, 3500)
+        face_up = node_from(m, unreal.MaterialExpressionComponentMask, facing, 450, 3200, r=False, g=False, b=True, a=False)
+        face_half = plus(m, times(m, face_up, 0.5, 600, 3200), 0.5, 750, 3200)
+        lit_round = lerp(m, fill_below, fill_sky, face_half, 900, 3250)
+        n_dot_fill = node(m, unreal.MaterialExpressionDotProduct, 450, 3500)
+        connect(facing, "", n_dot_fill, "A")
+        connect(fill_sun, "", n_dot_fill, "B")
+        held = one_in(m, unreal.MaterialExpressionOneMinus,
+                      times(m, one_in(m, unreal.MaterialExpressionSaturate, times(m, n_dot_fill, 2.0, 600, 3500), 750, 3500), (fill_sun, "A"), 900, 3500), 1050, 3500)
+        no_metal = one_in(m, unreal.MaterialExpressionOneMinus, metal_any, 650, 2450)
+        diffuse_fill = times(m, times(m, times(m, tinted, lit_round, 1100, 3250), held, 1250, 3300), no_metal, 1400, 3300)
+        # (the mirror: the eye's way reflected about her facing, 2 (N.E) N - E, and which half of the world it meets)
+        e_twice = times(m, facing, times(m, n_dot_v, 2.0, 450, 3800), 600, 3800)
+        mirrored = node(m, unreal.MaterialExpressionSubtract, 750, 3800)
+        connect(e_twice, "", mirrored, "A")
+        connect(eye, "", mirrored, "B")
+        mirror_up = node_from(m, unreal.MaterialExpressionComponentMask, mirrored, 900, 3800, r=False, g=False, b=True, a=False)
+        mirror_half = one_in(m, unreal.MaterialExpressionSaturate, plus(m, times(m, mirror_up, 0.5, 1050, 3800), 0.5, 1200, 3800), 1350, 3800)
+        seen_round = lerp(m, fill_below, fill_sky, mirror_half, 1500, 3700)
+        mirror_fill = times(m, times(m, times(m, tinted, seen_round, 1650, 3700), metal_any, 1800, 3750), scalar(m, "FillMirror", 1.0, 1650, 3850), 1950, 3750)
+        # (the fill times "FillEdition", 1, the sentinel: wired, so that the asset keeps it)
+        sky_fill = times(m, plus(m, diffuse_fill, mirror_fill, 2100, 3300), scalar(m, "FillEdition", 1.0, 2100, 3450), 2250, 3300)
+        to_property(plus(m, given, sky_fill, 2400, 3000), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish(m)
 
 
@@ -2809,7 +2925,29 @@ def build_land_surface():
     finish(m)
 
 
-def build_land_leaves():
+def not_edge_on(m, cut, x, y):
+    """A card's cut-out (cut) let go as the card turns edge on to the eye: times 0 where its face is under 0.14 off the
+    way to the eye (a cosine), whole from 0.39. Its shadow is cast by the cut-out alone. The painter's picture does the
+    same (land_field_picture.cpp, Fill)."""
+    where = node(m, unreal.MaterialExpressionWorldPosition, x, y)
+    where.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
+    face = node(m, unreal.MaterialExpressionCrossProduct, x + 300, y)
+    connect(one_in(m, unreal.MaterialExpressionDDX, where, x + 150, y), "", face, "A")
+    connect(one_in(m, unreal.MaterialExpressionDDY, where, x + 150, y + 100), "", face, "B")
+    # (the cross of two slopes is short, a pixel's ground across: made longer before it is made one, or it is nothing)
+    face = one_in(m, unreal.MaterialExpressionNormalize, times(m, face, 1000.0, x + 400, y), x + 500, y)
+    toward = node(m, unreal.MaterialExpressionDotProduct, x + 650, y)
+    connect(face, "", toward, "A")
+    connect(node(m, unreal.MaterialExpressionCameraVectorWS, x + 500, y + 150), "", toward, "B")
+    seen = times(m, plus(m, one_in(m, unreal.MaterialExpressionAbs, toward, x + 800, y), -0.14, x + 900, y), 4.0, x + 1000, y)
+    kept = times(m, cut, one_in(m, unreal.MaterialExpressionSaturate, seen, x + 1100, y), x + 1200, y)
+    cast = node(m, unreal.MaterialExpressionShadowReplace, x + 1350, y)
+    connect(kept, "", cast, "Default")
+    connect(cut, "", cast, "Shadow")
+    return cast
+
+
+def build_land_leaves(name="M_LandLeaves", picture="T_LandLeaves", edges=False):
     """THE HEDGES' AND THE TREES' LEAVES (release 2; Brian, 22 November: "i want the grass and bushes and plants to
     look more realistic"). The ground battle's shrubs and trees carry their leaves on flat cards (LandField's LeafCard),
     each a spray of the leaves' picture (T_LandLeaves, Tools/land_look/make_leaf_textures.py): its twigs and leaves cut
@@ -2817,14 +2955,19 @@ def build_land_leaves():
     vertex colour is its paint (sRGB, made linear, as M_MapSurface's), the picture's colour a number about it (0.5 as
     painted: each leaf a little lighter or darker, a pale midrib, the twigs dark). Lit as foliage: what the sun shines
     through from behind glows a little, yellow-green ("Through", "ThroughStrength"). Instanced, as the shrubs and trees
-    are. Without it (build_content.py not run since it came) the game draws the old solid sprigs instead, said once."""
-    m = new_material("M_LandLeaves")
+    are. Without it (build_content.py not run since it came) the game draws the old solid sprigs instead, said once.
+    name, picture (M_LandBoughs, T_LandBoughs; Brian, 22 December: "the trees look blocky"): the same for the trees grown
+    leaf by leaf (LandTree, the trial "leaftrees"), whose cards carry whole branch ends and boughs at every distance
+    (Tools/land_look/make_bough_textures.py). edges: such a big card seen nearly edge on is a sliver of smeared leaves,
+    so it is thinned away as it turns: whole from 23 degrees off its edge, gone under 15. By the card's own face, from
+    the slope of the ground it covers in the picture, as its normals are bent round to the crown's. Its shadow keeps it."""
+    m = new_material(name)
     m.set_editor_property("used_with_instanced_static_meshes", True)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
     m.set_editor_property("two_sided", True)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     m.set_editor_property("opacity_mask_clip_value", 0.5)
-    leaves_picture = land_texture("T_LandLeaves", cut_out=True)
+    leaves_picture = land_texture(picture, cut_out=True)
     colour = node(m, unreal.MaterialExpressionVertexColor, -900, 0)
     to_linear = node(m, unreal.MaterialExpressionPower, -700, 0, const_exponent=2.2)
     connect(colour, "", to_linear, "Base")
@@ -2835,13 +2978,15 @@ def build_land_leaves():
     through = times(m, times(m, painted, vector(m, "Through", (0.9, 1.0, 0.45, 1.0), -350, 300), -200, 250),
                     scalar(m, "ThroughStrength", 0.6, -350, 400), -50, 300)
     to_property(through, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
-    to_property((leaves, "A") if False else node_from(m, unreal.MaterialExpressionComponentMask, (leaves, "A"), -500, 500, r=True, g=False, b=False, a=False),
-                "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    cut = node_from(m, unreal.MaterialExpressionComponentMask, (leaves, "A"), -500, 500, r=True, g=False, b=False, a=False)
+    if edges:
+        cut = windy(name + "'s cards seen edge on", lambda: not_edge_on(m, cut, -1500, 700)) or cut
+    to_property(cut, "", unreal.MaterialProperty.MP_OPACITY_MASK)
     to_property(scalar(m, "Roughness", 0.75, -200, 600), "", unreal.MaterialProperty.MP_ROUGHNESS)
     to_property(scalar(m, "Specular", 0.3, -200, 700), "", unreal.MaterialProperty.MP_SPECULAR)
     # (the wind: the tree or the shrub bends as its wood does, M_LandBlades with the same numbers, and each card
     # flutters besides; nothing unless C++ says. Brian, 23 November: grass, trees and sky "more visually realistic")
-    sway = windy("M_LandLeaves", lambda: wind_sway(m, -1800, 1000, leaves=True))
+    sway = windy(name, lambda: wind_sway(m, -1800, 1000, leaves=True))
     if sway is not None:
         to_property(sway, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
     finish(m)
@@ -2986,6 +3131,266 @@ def build_land_steel_or_tell():
             unreal.log_error("Theater Command: and the half-built M_LandSteel could not be removed:\n" + traceback.format_exc())
 
 
+def build_air_paint_or_tell():
+    """M_AirPaint (M_MapSurface with an aircraft's own finish and the sky's light on her: see build_map_surface's air) is
+    the air battle's alone: without it the rows flyB17Sheen, flyMustangMetal and flySkyFill each say so once and every
+    aircraft keeps its flat paint and today's light. Whatever goes wrong in it is told, and the rest of the content is
+    built as before."""
+    import traceback
+    try:
+        build_map_surface("M_AirPaint", air=True)
+    except Exception:
+        unreal.log_error("Theater Command: M_AirPaint was not built (the aircraft keep their flat paint, no sheen, no silver Mustang, no sky's light):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_AirPaint"):
+                eal.delete_asset(f"{MATERIALS}/M_AirPaint")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_AirPaint could not be removed:\n" + traceback.format_exc())
+
+
+def build_air_glass():
+    """AN AIRCRAFT'S GLASS SEEN THROUGH (release 2, the Battle rules card's row flyGlass, AIR-SCENE item 112; Brian's Mac of
+    16 December 2026 shows the B-17's nose a solid blue cone with her whole crew modelled behind it). The panes of an
+    aircraft near the eye are a mesh section of their own (Battle/AirGlass.h) in this: see-through, light that is not
+    shaded (the cheapest kind there is), one face only. Three things in it: its own faint tint, the file's glass paint lit
+    by the half of the world it faces; the sky above and the cloud, sea or ground below mirrored in it, a little looked at
+    squarely and nearly all along its face; and the sun's glint. The sums are AirGlass::Look's, node for node
+    (Tools/air_show/air_glass_material.py runs these nodes on plain numbers against it). "GlassEdition" is the game's
+    stale-asset sentinel, never set by it: change it here and in AirGlass.h with any change to these nodes."""
+    m = new_material("M_AirGlass")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    facing = node(m, unreal.MaterialExpressionVertexNormalWS, -2000, 0)
+    eye = node(m, unreal.MaterialExpressionCameraVectorWS, -2000, 200)
+    sun = vector(m, "GlassSun", (0.0, 0.0, 0.0, 0.0), -2000, 400)
+    sky = vector(m, "GlassSky", (0.15, 0.18, 0.22, 0.0), -2000, 600)
+    below = vector(m, "GlassBelow", (0.10, 0.12, 0.14, 0.0), -2000, 800)
+    # How much it mirrors.
+    toward = node(m, unreal.MaterialExpressionDotProduct, -1800, 0)
+    connect(facing, "", toward, "A")
+    connect(eye, "", toward, "B")
+    slant = one_in(m, unreal.MaterialExpressionOneMinus, one_in(m, unreal.MaterialExpressionSaturate, toward, -1650, 0), -1500, 0)
+    slant2 = times(m, slant, slant, -1350, 0)
+    slant5 = times(m, times(m, slant2, slant2, -1200, 0), slant, -1050, 0)
+    mirrors = lerp(m, scalar(m, "GlassFace", 0.08, -1050, 120), scalar(m, "GlassRim", 0.85, -1050, 220), slant5, -900, 50)
+    # What it mirrors: the eye's way turned about its facing, 2 (N.E) N - E, and which half of the world that meets.
+    turned = node(m, unreal.MaterialExpressionSubtract, -1350, 300)
+    connect(times(m, facing, times(m, toward, 2.0, -1650, 300), -1500, 300), "", turned, "A")
+    connect(eye, "", turned, "B")
+    turned_up = node_from(m, unreal.MaterialExpressionComponentMask, turned, -1200, 300, r=False, g=False, b=True, a=False)
+    half = one_in(m, unreal.MaterialExpressionSaturate, plus(m, times(m, turned_up, 0.5, -1050, 330), 0.5, -900, 330), -750, 330)
+    mirrored = times(m, lerp(m, below, sky, half, -600, 350), mirrors, -450, 350)
+    # Its own tint, the points' paint (kept as a picture file keeps it: Power 2.2, as M_MapSurface).
+    paint = node(m, unreal.MaterialExpressionPower, -1800, 1000, const_exponent=2.2)
+    connect(node(m, unreal.MaterialExpressionVertexColor, -2000, 1000), "", paint, "Base")
+    face_up = node_from(m, unreal.MaterialExpressionComponentMask, facing, -1650, 900, r=False, g=False, b=True, a=False)
+    face_half = plus(m, times(m, face_up, 0.5, -1500, 900), 0.5, -1350, 900)
+    tint = times(m, one_in(m, unreal.MaterialExpressionOneMinus, mirrors, -900, 700), scalar(m, "GlassVeil", 0.16, -900, 800), -750, 750)
+    own = times(m, times(m, paint, lerp(m, below, sky, face_half, -1200, 900), -1050, 950), tint, -600, 850)
+    # The sun in it, a spot some eight degrees across (the 256th power, by eight squarings); "GlassSun" the way to the sun,
+    # its alpha the glint's strength, both set by C++.
+    spot = node(m, unreal.MaterialExpressionDotProduct, -1200, 500)
+    connect(turned, "", spot, "A")
+    connect(sun, "", spot, "B")
+    spot = one_in(m, unreal.MaterialExpressionSaturate, spot, -1050, 500)
+    for step in range(8):
+        spot = times(m, spot, spot, -900 + 100 * step, 500)
+    lit = times(m, spot, (sun, "A"), 0, 500)
+    share = one_in(m, unreal.MaterialExpressionSaturate,
+                   plus(m, plus(m, mirrors, tint, -300, 700), times(m, spot, one_in(m, unreal.MaterialExpressionSaturate, (sun, "A"), 0, 620), 100, 620), 200, 700), 300, 700)
+    # (the engine lays the light times the share over what is behind it: so the light is divided by the share)
+    at_least = node(m, unreal.MaterialExpressionMax, 400, 600)
+    _feed(m, at_least, "A", share)
+    _feed(m, at_least, "B", 0.01)
+    light = node(m, unreal.MaterialExpressionDivide, 550, 400)
+    connect(plus(m, plus(m, own, mirrored, 200, 350), lit, 350, 350), "", light, "A")
+    connect(at_least, "", light, "B")
+    # (times "GlassEdition", 1, the sentinel: wired, so that the asset keeps it)
+    to_property(times(m, light, scalar(m, "GlassEdition", 1.0, 550, 550), 700, 400), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    to_property(share, "", unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+
+
+def build_air_glass_or_tell():
+    """M_AirGlass is the row flyGlass's alone: without it the row says so once and every aircraft keeps its painted glass.
+    Whatever goes wrong in it is told, and the rest of the content is built as before."""
+    import traceback
+    try:
+        build_air_glass()
+    except Exception:
+        unreal.log_error("Theater Command: M_AirGlass was not built (the aircraft keep their painted glass):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_AirGlass"):
+                eal.delete_asset(f"{MATERIALS}/M_AirGlass")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_AirGlass could not be removed:\n" + traceback.format_exc())
+
+
+AIR_TEXTURES = "/Game/Campaign/Textures/Air"
+HULL_SHEETS = [("B17New", sheet, kind) for sheet in "AB" for kind in ("Colour", "Normal", "Finish")]
+
+
+def hull_texture(name, sheet, kind):
+    """One of an aircraft's painted sheets (row flyB17New), written by tools/b17-next/game.py beside her model in
+    Content/Models/Hull and brought in as /Game/Campaign/Textures/Air/T_<name>_<sheet>_<kind>. Colour as a picture file
+    keeps it; the normal map as one (its green runs down the sheet, as the engine counts it); the finish plain numbers
+    (green her roughness, blue her metal). All six kept whole in memory while a battle flies her: a mesh made as the
+    game runs tells the streamer nothing of how close it is seen."""
+    import os
+    source = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "Models", "Hull", f"{name}_{sheet}_{kind}.png")
+    if not os.path.isfile(source):
+        raise RuntimeError(f"{source} is missing")
+    asset = f"T_{name}_{sheet}_{kind}"
+    task = unreal.AssetImportTask()
+    task.set_editor_property("filename", source)
+    task.set_editor_property("destination_path", AIR_TEXTURES)
+    task.set_editor_property("destination_name", asset)
+    task.set_editor_property("automated", True)
+    task.set_editor_property("replace_existing", True)
+    task.set_editor_property("save", False)
+    asset_tools.import_asset_tasks([task])
+    texture = unreal.load_asset(f"{AIR_TEXTURES}/{asset}")
+    if texture is None:
+        raise RuntimeError(f"{AIR_TEXTURES}/{asset} was not imported")
+    settings = unreal.TextureCompressionSettings
+    texture.set_editor_property("srgb", kind == "Colour")
+    texture.set_editor_property("compression_settings", settings.TC_NORMALMAP if kind == "Normal" else settings.TC_BC7)
+    texture.set_editor_property("flip_green_channel", False)
+    texture.set_editor_property("never_stream", True)
+    eal.save_asset(texture.get_path_name(), only_if_is_dirty=False)
+    unreal.log(f"Theater Command: wrote {texture.get_path_name()}")
+    return texture
+
+
+def build_air_hull(name="M_AirHull", ink=False):
+    """AN AIRCRAFT WEARING PAINTED SHEETS (release 2, the Battle rules card's row flyB17New, AIR-SCENE item 120; Brian, 22
+    December 2026: "can you redo the b-17 bombers"). Her skin close to is a mesh of its own (Battle/AirHull) that reads
+    three pictures by its first texture coordinate: her colour, times each point's own (as a picture file keeps it: Power
+    2.2, as M_MapSurface's), her rivets, seams and dents, and her finish (green her roughness, blue her metal). C++ makes
+    one instance a sheet. Over that, M_AirPaint's two laws: the glare guard, where a low sun mirrors in her skin her
+    finish goes back to flat paint's ("SheenSun", set by the game), and the light of the sky above and the cloud, sea or
+    ground below on the side the sun does not reach ("FillSky", "FillBelow", "FillSun"), here by her rivets' own facing.
+    ink (M_AirHullInk): the paint laid over her, a country's star, her number, a group's colours: each point's colour as
+    it is given, darkened and lightened as the sheet under it is about its own middle, so seams, rivets and wear show
+    through it ("InkThrough" how much), with the skin's own bumps and finish.
+    "HullEdition" is the game's stale-asset sentinel, never set by it (Battle/AirHull.h, AirHull::Edition): change both
+    with any change to these nodes. Tools/air_show/air_hull_material.py runs them on plain numbers."""
+    sheets = {kind: unreal.load_asset(f"{AIR_TEXTURES}/T_B17New_A_{kind}") for kind in ("Colour", "Normal", "Finish")}
+    if None in sheets.values():
+        raise RuntimeError(f"{AIR_TEXTURES}'s sheets are not there: TC_REBUILD=M_AirHull brings them in")
+    m = new_material(name)
+
+    def sheet(kind, x, y, **more):
+        return node(m, unreal.MaterialExpressionTextureSampleParameter2D, x, y, parameter_name=kind, texture=sheets[kind],
+                    sampler_type=sampler_for(sheets[kind]), **more)
+    own = sheet("Colour", -2400, 0)
+    finish_of = sheet("Finish", -2400, 700)
+    points = node(m, unreal.MaterialExpressionPower, -2200, -300, const_exponent=2.2)
+    connect(node(m, unreal.MaterialExpressionVertexColor, -2400, -300), "", points, "Base")
+    if ink:
+        # (the sheet's light here over its light about here, from a far smaller picture of it: 1 on plain paint, under 1
+        # in a seam, over 1 on a worn edge)
+        light = node(m, unreal.MaterialExpressionConstant3Vector, -2400, 450, constant=unreal.LinearColor(0.3, 0.59, 0.11, 0.0))
+
+        def lit(of, x, y):
+            n = node(m, unreal.MaterialExpressionDotProduct, x, y)
+            connect(of, "RGB", n, "A")
+            connect(light, "", n, "B")
+            return n
+        round_it = sheet("Colour", -2400, 200, mip_value_mode=unreal.TextureMipValueMode.TMVM_MIP_BIAS, const_mip_value=5.0)
+        least = node(m, unreal.MaterialExpressionMax, -2000, 250)
+        _feed(m, least, "A", lit(round_it, -2200, 250))
+        _feed(m, least, "B", 0.004)
+        share = node(m, unreal.MaterialExpressionDivide, -1850, 100)
+        connect(lit(own, -2200, 50), "", share, "A")
+        connect(least, "", share, "B")
+        kept = node(m, unreal.MaterialExpressionMin, -1550, 100)
+        _feed(m, kept, "A", lerp(m, 1.0, share, scalar(m, "InkThrough", 0.7, -1850, 250), -1700, 100))
+        _feed(m, kept, "B", 1.35)
+        paint = times(m, points, kept, -1400, 0)
+    else:
+        paint = times(m, points, (own, "RGB"), -1400, 0)
+    paint = times(m, paint, scalar(m, "HullTone", 1.0, -1400, 150), -1250, 0)
+    to_property(paint, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    relief = lerp(m, node(m, unreal.MaterialExpressionConstant3Vector, -2400, 1300, constant=unreal.LinearColor(0.0, 0.0, 1.0, 0.0)),
+                  (sheet("Normal", -2400, 1100), "RGB"), scalar(m, "HullRelief", 1.0, -2200, 1300), -2000, 1150)
+    to_property(relief, "", unreal.MaterialProperty.MP_NORMAL)
+
+    # THE GLARE GUARD (M_AirPaint's): how much of a low sun she mirrors to the eye here, 0 to 1.
+    sun = vector(m, "SheenSun", (0.0, 0.0, 0.0, 0.0), -1500, 2600)
+    facing = node(m, unreal.MaterialExpressionVertexNormalWS, -1500, 2750)
+    eye = node(m, unreal.MaterialExpressionCameraVectorWS, -1500, 2900)
+    n_dot_s = node(m, unreal.MaterialExpressionDotProduct, -1300, 2650)
+    connect(facing, "", n_dot_s, "A")
+    connect(sun, "", n_dot_s, "B")
+    mirror_way = plus(m, times(m, facing, times(m, n_dot_s, 2.0, -1150, 2650), -1000, 2700), times(m, sun, -1.0, -1150, 2600), -850, 2650)
+    mirror = node(m, unreal.MaterialExpressionDotProduct, -700, 2700)
+    connect(eye, "", mirror, "A")
+    connect(mirror_way, "", mirror, "B")
+    sun_up = node_from(m, unreal.MaterialExpressionComponentMask, sun, -1300, 3000, r=False, g=False, b=True, a=False)
+    low = one_in(m, unreal.MaterialExpressionSaturate,
+                 times(m, plus(m, times(m, sun_up, -1.0, -1150, 3000), scalar(m, "SheenLowSun", 0.5, -1150, 3100), -1000, 3000), 4.1667, -850, 3000), -700, 3000)
+    glare = times(m, one_in(m, unreal.MaterialExpressionSaturate, times(m, plus(m, mirror, -0.9, -550, 2700), 10.0, -400, 2700), -250, 2700),
+                  scalar(m, "SheenGlare", 1.0, -400, 2620), -100, 2700)
+    guard = one_in(m, unreal.MaterialExpressionSaturate, times(m, glare, low, -100, 2850), 50, 2900)
+
+    # Her finish: the sheet's, no smoother than "SheenFloor", and flat paint's where the guard says.
+    rough = node(m, unreal.MaterialExpressionMax, -1000, 700)
+    _feed(m, rough, "A", (finish_of, "G"))
+    _feed(m, rough, "B", scalar(m, "SheenFloor", 0.45, -1200, 800))
+    to_property(lerp(m, rough, scalar(m, "Roughness", 0.9, -1000, 850), guard, 350, 700), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    to_property(lerp(m, scalar(m, "SheenSpec", 0.25, -1000, 950), scalar(m, "Specular", 0.15, -1000, 1050), guard, 350, 950), "", unreal.MaterialProperty.MP_SPECULAR)
+    metal = lerp(m, (finish_of, "B"), 0.0, guard, 350, 1100)
+    to_property(metal, "", unreal.MaterialProperty.MP_METALLIC)
+
+    # THE FILL (M_AirPaint's, row flySkyFill): nothing until the game sets it.
+    bumped = node(m, unreal.MaterialExpressionPixelNormalWS, 300, 3050)
+    fill_sky = vector(m, "FillSky", (0.0, 0.0, 0.0, 0.0), 300, 3200)
+    fill_below = vector(m, "FillBelow", (0.0, 0.0, 0.0, 0.0), 300, 3350)
+    fill_sun = vector(m, "FillSun", (0.0, 0.0, 0.0, 0.0), 300, 3500)
+    face_up = node_from(m, unreal.MaterialExpressionComponentMask, bumped, 450, 3200, r=False, g=False, b=True, a=False)
+    lit_round = lerp(m, fill_below, fill_sky, plus(m, times(m, face_up, 0.5, 600, 3200), 0.5, 750, 3200), 900, 3250)
+    n_dot_fill = node(m, unreal.MaterialExpressionDotProduct, 450, 3500)
+    connect(bumped, "", n_dot_fill, "A")
+    connect(fill_sun, "", n_dot_fill, "B")
+    held = one_in(m, unreal.MaterialExpressionOneMinus,
+                  times(m, one_in(m, unreal.MaterialExpressionSaturate, times(m, n_dot_fill, 2.0, 600, 3500), 750, 3500), (fill_sun, "A"), 900, 3500), 1050, 3500)
+    diffuse_fill = times(m, times(m, times(m, paint, lit_round, 1100, 3250), held, 1250, 3300),
+                         one_in(m, unreal.MaterialExpressionOneMinus, metal, 650, 2450), 1400, 3300)
+    n_dot_v = node(m, unreal.MaterialExpressionDotProduct, 300, 3800)
+    connect(bumped, "", n_dot_v, "A")
+    connect(eye, "", n_dot_v, "B")
+    mirrored = node(m, unreal.MaterialExpressionSubtract, 750, 3800)
+    connect(times(m, bumped, times(m, n_dot_v, 2.0, 450, 3800), 600, 3800), "", mirrored, "A")
+    connect(eye, "", mirrored, "B")
+    mirror_up = node_from(m, unreal.MaterialExpressionComponentMask, mirrored, 900, 3800, r=False, g=False, b=True, a=False)
+    mirror_half = one_in(m, unreal.MaterialExpressionSaturate, plus(m, times(m, mirror_up, 0.5, 1050, 3800), 0.5, 1200, 3800), 1350, 3800)
+    mirror_fill = times(m, times(m, times(m, paint, lerp(m, fill_below, fill_sky, mirror_half, 1500, 3700), 1650, 3700), metal, 1800, 3750),
+                        scalar(m, "FillMirror", 1.0, 1650, 3850), 1950, 3750)
+    # (times "HullEdition", 1, the sentinel: wired, so that the asset keeps it)
+    to_property(times(m, plus(m, diffuse_fill, mirror_fill, 2100, 3300), scalar(m, "HullEdition", 1.0, 2100, 3450), 2250, 3300), "",
+                unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish(m)
+
+
+def build_air_hull_or_tell(name, ink):
+    """M_AirHull (with her six sheets brought in first) and M_AirHullInk are the row flyB17New's alone: without either the
+    row says so once and today's B-17 flies. Whatever goes wrong is told, and the rest of the content is built as before."""
+    import traceback
+    try:
+        if not ink:
+            for each in HULL_SHEETS:
+                hull_texture(*each)
+        build_air_hull(name, ink)
+    except Exception:
+        unreal.log_error(f"Theater Command: {name} was not built (today's finer B-17 flies in the new one's place):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/{name}"):
+                eal.delete_asset(f"{MATERIALS}/{name}")
+        except Exception:
+            unreal.log_error(f"Theater Command: and the half-built {name} could not be removed:\n" + traceback.format_exc())
+
+
 def build_land_worn_or_tell():
     """M_LandWorn (M_MapSurface with the soot and the worn paint, see build_map_surface) is the ground battle's alone and
     only with tc.Look.Worn on; without it the switch leaves the vehicles their even coat, said once. Whatever goes wrong
@@ -3019,6 +3424,259 @@ def build_land_men_worn_or_tell(name, crowd):
             unreal.log_error(f"Theater Command: and the half-built {name} could not be removed:\n" + traceback.format_exc())
 
 
+def _battle_text(name):
+    """A file of Source/TheaterCommand/Battle as it stands."""
+    import os
+    places = []
+    try:
+        places.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Source", "TheaterCommand", "Battle", name))
+    except NameError:  # (run where the script's own path is not given)
+        pass
+    places.append(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Source", "TheaterCommand", "Battle", name))
+    for path in places:
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                return f.read()
+    raise RuntimeError(f"Battle/{name} was not found at " + " or ".join(places))
+
+
+def _cloth_chip_text():
+    """Battle/LandClothChip.inl as it stands: what bends and colours the men dressed in cloth, which the cloud test also
+    compiles as C++ (Tools/land_show/land_cloth_test.cpp)."""
+    return _battle_text("LandClothChip.inl")
+
+
+def _cloth_bones_wide():
+    """The texels of a dressed man's one pose in his line of bones: three a bone (LandClothPack::BonesWide)."""
+    import re
+    return 3 * int(re.search(r"constexpr int MostBones = (\d+);", _battle_text("LandClothPack.h")).group(1))
+
+
+MEN_TEXTURES = "/Game/Campaign/Textures/Men"
+
+
+def men_textures():
+    """The dressed men's pictures (Content/Models/Soldiers/Cloth/T_Cloth_*.png, made by Tools/battle_units/cloth_men):
+    for each army and size its relief (T_Cloth_<ARMY>_<size>_N: the lean in red and green, how much weave shows in blue,
+    how open the place is in alpha) and its wear (_M: the tone, where the sun fades it, where dirt gathers, how rough it
+    is), and the weave that repeats over them all. Plain numbers, kept as BC7, always whole (never streamed: some 15 MB an
+    army on the field). Returns the weave, one relief and one wear, as stand-ins in the ink."""
+    import glob
+    import os
+    folder = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Content", "Models", "Soldiers", "Cloth")
+    sources = sorted(glob.glob(os.path.join(folder, "T_Cloth_*.png")))
+    tasks = []
+    for source in sources:
+        task = unreal.AssetImportTask()
+        task.set_editor_property("filename", source)
+        task.set_editor_property("destination_path", MEN_TEXTURES)
+        task.set_editor_property("destination_name", os.path.splitext(os.path.basename(source))[0])
+        task.set_editor_property("automated", True)
+        task.set_editor_property("replace_existing", True)
+        task.set_editor_property("save", False)
+        tasks.append(task)
+    asset_tools.import_asset_tasks(tasks)
+    found = {}
+    for source in sources:
+        name = os.path.splitext(os.path.basename(source))[0]
+        texture = unreal.load_asset(f"{MEN_TEXTURES}/{name}")
+        if texture is None:
+            raise RuntimeError(f"{MEN_TEXTURES}/{name} was not imported")
+        texture.set_editor_property("srgb", False)
+        texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+        texture.set_editor_property("never_stream", True)
+        eal.save_asset(texture.get_path_name(), only_if_is_dirty=False)
+        found[name] = texture
+        unreal.log(f"Theater Command: wrote {texture.get_path_name()}")
+    relief = next((t for n, t in found.items() if n.endswith("_N")), None)
+    wear = next((t for n, t in found.items() if n.endswith("_M")), None)
+    if "T_Cloth_Weave" not in found or relief is None or wear is None:
+        raise RuntimeError(f"no dressed men's pictures in {folder}")
+    return found["T_Cloth_Weave"], relief, wear
+
+
+def custom(m, x, y, title, code, inputs, outputs, kind=None):
+    """A Custom node: its text, its inputs by name (each wired from a node or a (node, output) pair), and what it hands
+    back besides its own value, each a (name, type)."""
+    O = unreal.CustomMaterialOutputType
+    n = node(m, unreal.MaterialExpressionCustom, x, y)
+    n.set_editor_property("description", title)
+    n.set_editor_property("output_type", kind or O.CMOT_FLOAT3)
+    n.set_editor_property("code", code)
+    pins = []
+    for name in inputs:
+        each = unreal.CustomInput()
+        each.set_editor_property("input_name", name)
+        pins.append(each)
+    n.set_editor_property("inputs", pins)
+    more = []
+    for name, of in outputs:
+        each = unreal.CustomOutput()
+        each.set_editor_property("output_name", name)
+        each.set_editor_property("output_type", of)
+        more.append(each)
+    n.set_editor_property("additional_outputs", more)
+    for name, source in inputs.items():
+        connect(*(source if isinstance(source, tuple) else (source, "")), n, name)
+    return n
+
+
+def build_land_cloth(name="M_LandCloth", far=False):
+    """THE MEN DRESSED IN REAL CLOTH, EACH HIS OWN PERSON (release 2, the row "clothmen"; Brian, 22 December 2026: "the
+    soldier graphics dont look good", "i want each person to feel like their own person"; Battle/LandCloth.h).
+
+    Every man is an instance of his army's one mesh at rest. The mesh gives each point its two bones (the second texture
+    coordinate), the second's share and its piece of kit (the third), its colour and, in the alpha, whether it is cloth or
+    skin. The instance's eight numbers: 0 his line in "Bones" twice over and which half he goes to, 1 and 2 how far he has
+    gone there, now and a frame before (for the anti-aliasing), 3 the kit he has on, 4 and 5 how faded and how soiled he
+    is, 6 and 7 the tone of his cloth and of his face. The first Custom node runs Battle/LandClothChip.inl where the points
+    are placed: it reads his bones, bends the point, drops the kit he has not got and works out the point's own colour.
+    The second runs it for each pixel: the relief of the cloth and its weave on the facing, the fading, the dirt and the
+    shine from his army's pictures ("ClothRelief", "ClothWear"), the field's "Soil", its "Rain" and "Snow".
+
+    far (M_LandClothFar): no pictures; the wear is the mesh's own, a point at a time (its first and fourth texture
+    coordinates), and one bone a point does."""
+    O = unreal.CustomMaterialOutputType
+    m = new_material(name)
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    m.set_editor_property("tangent_space_normal", False)  # (his facing is given in the world)
+    chip, wide = _cloth_chip_text(), _cloth_bones_wide()
+    colour = node(m, unreal.MaterialExpressionVertexColor, -3400, 0)
+    own = [node(m, unreal.MaterialExpressionPerInstanceCustomData, -3400, 200 + 90 * k, data_index=k) for k in range(8)]
+    bones = node(m, unreal.MaterialExpressionTextureObjectParameter, -3400, 1000, parameter_name="Bones", texture=stand_in(True), sampler_type=sampler_for(stand_in(True)))
+    soil = vector(m, "Soil", (0.165, 0.125, 0.075, 1.0), -3400, 1500)
+    rain, snow = scalar(m, "Rain", 0.0, -3400, 1650), scalar(m, "Snow", 0.0, -3400, 1750)
+    units = scalar(m, "UnitsPerMetre", 100.0, -3400, 1850)
+
+    pins = {"LcAt": node(m, unreal.MaterialExpressionPreSkinnedPosition, -3400, -400), "LcFacing": node(m, unreal.MaterialExpressionPreSkinnedNormal, -3400, -300),
+            "LcMesh": colour, "LcKind": (colour, "A"), "LcRides": node(m, unreal.MaterialExpressionTextureCoordinate, -3400, 1100, coordinate_index=1),
+            "LcShare": node(m, unreal.MaterialExpressionTextureCoordinate, -3400, 1200, coordinate_index=2), "LcBones": bones, "LcUnits": units}
+    for k, pin in enumerate(("LcLine", "LcGone", "LcWas", "LcKit", "LcBleach", "LcDirt", "LcTone", "LcSkin")):
+        pins[pin] = own[k]
+    if far:
+        pins["LcWearA"] = node(m, unreal.MaterialExpressionTextureCoordinate, -3400, 1300, coordinate_index=0)
+        pins["LcWearB"] = node(m, unreal.MaterialExpressionTextureCoordinate, -3400, 1400, coordinate_index=3)
+        pins["LcSoil"], pins["LcRain"], pins["LcSnow"] = soil, rain, snow
+
+    def bone(half, which):
+        return "float4 " + ", ".join(f"Lc{half}{which}{r} = LcBones.Load(int3(Lc{half} + Lc{which} + {r}, LcRow, 0))" for r in range(3)) + ";\n"
+
+    second = "" if far else bone("From", "B") + bone("To", "B")
+    b, share = ("A", "0.0f") if far else ("B", "LcShare.x")
+    frames = lambda gone: ", ".join(f"Cloth.Row(LcFromA{r}, LcFrom{b}{r}, LcToA{r}, LcTo{b}{r}, {share}, {gone})" for r in range(3))
+    text = chip + f"""
+// (the glue: one point of one man)
+FLandCloth Cloth;
+Cloth.Pad = 0.0f;
+int LcWhole = (int)(LcLine + 0.5f);
+int LcRow = LcWhole / 2;
+int LcTo = (LcWhole - LcRow * 2) * {wide};
+int LcFrom = {wide} - LcTo;
+int LcA = (int)(LcRides.x + 0.5f) * 3;
+int LcB = (int)(LcRides.y + 0.5f) * 3;
+float3 LcRest = LcAt / LcUnits;
+{bone("From", "A")}{bone("To", "A")}{second}FLandClothBent LcNow = Cloth.Bend(LcRest, LcFacing, {frames("LcGone")});
+FLandClothBent LcThen = Cloth.Bend(LcRest, LcFacing, {frames("LcWas")});
+if (Cloth.Worn(LcShare.y, LcKit) < 0.5f)
+{{
+	LcNow.At = float3(0.0f, 0.0f, 1.0f);
+	LcThen.At = LcNow.At;
+}}
+ClothThen = LcThen.At * LcUnits - LcAt;
+ClothFacing = LcNow.Facing / max(length(LcNow.Facing), 0.0001f);
+float3 LcPaint = Cloth.Paint(float4(LcMesh.x, LcMesh.y, LcMesh.z, LcKind), LcTone, LcSkin);
+"""
+    if far:
+        text += "ClothColour = Cloth.Worked(LcPaint, float4(LcWearA.x, LcWearA.y, LcWearB.x, LcWearB.y), LcBleach, LcDirt, LcSoil, LcRain, LcSnow, 1.0f, ClothFacing.z);\n"
+    else:
+        text += "ClothColour = float4(LcPaint.x, LcPaint.y, LcPaint.z, LcBleach);\n"
+    text += "return LcNow.At * LcUnits - LcAt;\n"
+    points = custom(m, -2700, 400, "LandClothPoints", text, pins, (("ClothThen", O.CMOT_FLOAT3), ("ClothFacing", O.CMOT_FLOAT3), ("ClothColour", O.CMOT_FLOAT4)))
+
+    def to_world(v, x, y):
+        n = node(m, unreal.MaterialExpressionTransform, x, y,
+                 transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL,
+                 transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+        connect(*(v if isinstance(v, tuple) else (v, "")), n, "")
+        return n
+
+    # (his points where they are, and where they were a frame before for the anti-aliasing: crowd_poses' way)
+    now, before = to_world(points, -2300, 400), to_world((points, "ClothThen"), -2300, 550)
+    offset = now
+    try:
+        switch = node(m, unreal.MaterialExpressionPreviousFrameSwitch, -2050, 470)
+        for current_pin, previous_pin in (("Current Frame", "Previous Frame"), ("CurrentFrame", "PreviousFrame")):
+            if mel.connect_material_expressions(now, "", switch, current_pin) and mel.connect_material_expressions(before, "", switch, previous_pin):
+                offset = switch
+                break
+        if offset is not switch:
+            unreal.log_warning(f"Theater Command: {name}: the frame-before switch's pins were not found; the men's limbs give the anti-aliasing this frame's only")
+    except Exception as e:
+        unreal.log_warning(f"Theater Command: {name}: no frame-before switch ({e}); the men's limbs give the anti-aliasing this frame's only")
+    to_property(offset, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+
+    painted = one_in(m, unreal.MaterialExpressionVertexInterpolator, (points, "ClothColour"), -2050, 900)
+    facing = to_world((points, "ClothFacing"), -2300, 700)
+    top = scalar(m, "TopLight", 0.08, -1700, 1400)
+    if far:
+        facing = one_in(m, unreal.MaterialExpressionNormalize, one_in(m, unreal.MaterialExpressionVertexInterpolator, facing, -2050, 700), -1850, 700)
+        base = node_from(m, unreal.MaterialExpressionComponentMask, painted, -1850, 900, r=True, g=True, b=True, a=False)
+        rough = node_from(m, unreal.MaterialExpressionComponentMask, painted, -1850, 1000, r=False, g=False, b=False, a=True)
+        up = one_in(m, unreal.MaterialExpressionSaturate, node_from(m, unreal.MaterialExpressionComponentMask, facing, -1650, 700, r=False, g=False, b=True, a=False), -1500, 700)
+        to_property(times(m, base, plus(m, 1.0, times(m, up, top, -1350, 750), -1200, 750), -1050, 850), "", unreal.MaterialProperty.MP_BASE_COLOR)
+        to_property(facing, "", unreal.MaterialProperty.MP_NORMAL)
+        to_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    else:
+        weave, relief, wear = men_textures()
+        turned = one_in(m, unreal.MaterialExpressionVertexInterpolator, pair(m, facing, one_in(m, unreal.MaterialExpressionSaturate, own[5], -2300, 800), -2150, 720), -2000, 700)
+        uv = node(m, unreal.MaterialExpressionTextureCoordinate, -2300, 1200, coordinate_index=0)
+        n = node(m, unreal.MaterialExpressionTextureSampleParameter2D, -1900, 1100, parameter_name="ClothRelief", texture=relief, sampler_type=sampler_for(relief))
+        w = node(m, unreal.MaterialExpressionTextureSampleParameter2D, -1900, 1350, parameter_name="ClothWear", texture=wear, sampler_type=sampler_for(wear))
+        t = node(m, unreal.MaterialExpressionTextureSample, -1900, 1600, texture=weave, sampler_type=sampler_for(weave))
+        connect(uv, "", n, "UVs")
+        connect(uv, "", w, "UVs")
+        connect(times(m, uv, scalar(m, "WeaveTiling", 34.0, -2300, 1650), -2100, 1600), "", t, "UVs")
+        where = node(m, unreal.MaterialExpressionWorldPosition, -1900, 1850)
+        where.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
+        text = chip + """
+// (the glue: one pixel of one man)
+FLandCloth Cloth;
+Cloth.Pad = 0.0f;
+float3 LcN = float3(LcTurned.x, LcTurned.y, LcTurned.z) / max(length(float3(LcTurned.x, LcTurned.y, LcTurned.z)), 0.0001f);
+float2 LcLean = float2(LcRelief.x * 2.0f - 1.0f + (LcWeave.x * 2.0f - 1.0f) * LcRelief.z * LcWeaveDeep,
+	LcRelief.y * 2.0f - 1.0f + (LcWeave.y * 2.0f - 1.0f) * LcRelief.z * LcWeaveDeep);
+ClothNormal = Cloth.Relief(LcN, ddx(LcWhere), ddy(LcWhere), ddx(LcUv), ddy(LcUv), LcLean);
+float4 LcOut = Cloth.Worked(float3(LcPainted.x, LcPainted.y, LcPainted.z), float4(LcWear.x, LcWear.y, LcWear.z, LcRough), LcPainted.w, LcTurned.w, LcSoil, LcRain, LcSnow, LcSky, ClothNormal.z);
+ClothRough = LcOut.w;
+return float3(LcOut.x, LcOut.y, LcOut.z) * (1.0f + saturate(ClothNormal.z) * LcTop);
+"""
+        pins = {"LcTurned": turned, "LcPainted": painted, "LcUv": uv, "LcWhere": where, "LcRelief": (n, "RGB"), "LcSky": (n, "A"), "LcWear": (w, "RGB"), "LcRough": (w, "A"),
+                "LcWeave": (t, "RGB"), "LcWeaveDeep": scalar(m, "WeaveDeep", 0.55, -1700, 1700), "LcSoil": soil, "LcRain": rain, "LcSnow": snow, "LcTop": top}
+        pixels = custom(m, -1300, 900, "LandClothPixels", text, pins, (("ClothNormal", O.CMOT_FLOAT3), ("ClothRough", O.CMOT_FLOAT1)))
+        to_property(pixels, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        to_property(pixels, "ClothNormal", unreal.MaterialProperty.MP_NORMAL)
+        to_property(pixels, "ClothRough", unreal.MaterialProperty.MP_ROUGHNESS)
+        to_property(n, "A", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    to_property(scalar(m, "Specular", 0.25, -700, 1200), "", unreal.MaterialProperty.MP_SPECULAR)
+    finish(m)
+
+
+def build_land_cloth_or_tell(name, far):
+    """M_LandCloth and M_LandClothFar are the ground battle's dressed men's alone (the row "clothmen"), and without either
+    the men are drawn as before (Battle/LandBattle.cpp, MakeMen): whatever goes wrong in them is told, and the rest of the
+    content is built as before."""
+    import traceback
+    try:
+        build_land_cloth(name, far)
+    except Exception:
+        unreal.log_error(f"Theater Command: {name} was not built (the men are not dressed in cloth):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/{name}"):
+                eal.delete_asset(f"{MATERIALS}/{name}")
+        except Exception:
+            unreal.log_error(f"Theater Command: and the half-built {name} could not be removed:\n" + traceback.format_exc())
+
+
 def build_land_leaves_or_tell():
     """M_LandLeaves is the ground battle's alone, and the battle falls back to its solid sprigs without it: whatever goes
     wrong in it is told, and the rest of the content is built as before."""
@@ -3032,6 +3690,21 @@ def build_land_leaves_or_tell():
                 eal.delete_asset(f"{MATERIALS}/M_LandLeaves")
         except Exception:
             unreal.log_error("Theater Command: and the half-built M_LandLeaves could not be removed:\n" + traceback.format_exc())
+
+
+def build_land_boughs_or_tell():
+    """M_LandBoughs is the ground battle's alone, and the battle keeps the trees before it without it (LandBattle's
+    LoadInks): whatever goes wrong in it is told, and the rest of the content is built as before."""
+    import traceback
+    try:
+        build_land_leaves("M_LandBoughs", "T_LandBoughs", edges=True)
+    except Exception:
+        unreal.log_error("Theater Command: M_LandBoughs was not built (the ground battle keeps its trees as before):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_LandBoughs"):
+                eal.delete_asset(f"{MATERIALS}/M_LandBoughs")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_LandBoughs could not be removed:\n" + traceback.format_exc())
 
 
 def build_land_cloud_shade():
@@ -3344,22 +4017,33 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # (M_LandSurface, the ground battle's ground, comes after M_MapSurface and can never stop the rest: see
 # build_land_surface_or_tell. After the pictures are painted again, TC_REBUILD=M_LandSurface brings them in again.
 # M_LandLeaves, its hedges' and trees' leaves, the same: TC_REBUILD=M_LandLeaves after make_leaf_textures.py.
+# M_LandBoughs, the boughs of its trees grown leaf by leaf, the same: TC_REBUILD=M_LandBoughs after make_bough_textures.py.
 # M_LandShade, the footprint shade under tanks, guns and men, the same; M_LandStalks, the corn's stalks near the lens,
 # the same. M_LandSteel, the far vehicles' instanced pieces with their soot (TK1), the same: TC_REBUILD=M_LandSteel
 # after a change to M_MapSurface. M_LandCrowd, the mid and far men as posed instances (SO1), the same:
 # TC_REBUILD=M_LandCrowd after a change to M_MapSurface. M_LandWorn, the vehicles' worn paint (release 2, tc.Look.Worn),
 # the same: built when missing, TC_REBUILD=M_LandWorn after a change to M_MapSurface; and the men's, M_LandManWorn and
 # M_LandCrowdWorn, the same: TC_REBUILD=M_LandManWorn,M_LandCrowdWorn after a change to M_MapSurface or crowd_poses.)
+# (Release 2, 22 December: M_LandCloth and M_LandClothFar, the men dressed in cloth, the same; TC_REBUILD=M_LandCloth,
+# M_LandClothFar after a change to Battle/LandClothChip.inl, whose text their Custom nodes hold, and M_LandCloth also
+# after Tools/battle_units/cloth_men has made a new army's pictures, which it brings in.)
 # (GS6: M_CloudTurned, the clouds turned on the graphics chip, the same: TC_REBUILD=M_CloudTurned after a change to
 # Battle/AirSkyChip.inl, whose text its Custom node holds, or to M_Cloud's pixels, which it repeats.)
 # (Release 2, G10: M_LandFall, the rain and snow seen falling, the same: TC_REBUILD=M_LandFall after a change to
 # Effects/WeatherFallChip.inl, whose text its two Custom nodes hold.)
 # (M_ScrewHaze, the air battle's far airscrews' haze on its copies (row flyPropSpin), the same: built once when missing.)
+# (M_AirPaint, the air battle's aircraft ink for the rows flyB17Sheen, flyMustangMetal and flySkyFill, the same: built
+# once when missing; TC_REBUILD=M_AirPaint after a change to M_MapSurface or to its "if air:" block.)
+# (M_AirGlass, an aircraft's panes seen through (row flyGlass), the same: built once when missing; TC_REBUILD=M_AirGlass
+# after a change to build_air_glass.)
+# (M_AirHull and M_AirHullInk, an aircraft's painted skin close to and the paint laid over it (row flyB17New), the same:
+# built once when missing; TC_REBUILD=M_AirHull,M_AirHullInk after a change to build_air_hull or to her sheets in
+# Content/Models/Hull, which M_AirHull's build brings in again.)
 # (The wind and the clouds' shadows, release 2, 23 November: M_LandBlades, the grass, corn and trees the wind bends, and
 # M_LandCloudShade, the clouds' shadows on the field, the same; they and M_LandSurface, M_LandLeaves and M_LandStalks read
 # Tools/land_look/T_LandCloudWind.png: TC_REBUILD=M_LandBlades,M_LandCloudShade,M_LandSurface,M_LandLeaves,M_LandStalks
 # once, and again after make_sky_textures.py.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_LandSteel", build_land_steel_or_tell), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+for name, build in (("M_MapSurface", build_map_surface), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)

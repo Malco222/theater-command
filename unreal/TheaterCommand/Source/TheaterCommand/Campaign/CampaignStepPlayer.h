@@ -54,6 +54,20 @@ struct FKey;
  * view moved, the pace. Expect words for them: does, nothing (no order, hand, question, film or pace changed), asks (the
  * question up), closed (no question and not falling back), falls-back, view, paused, running, order (an order went),
  * card (the after card).
+ *
+ * (Release 2, tc.Map.Trackpad; Brian, 16 December 2026: "not easy to move around the map".) Three verbs play the map
+ * under the hand, each through the controller's own door for it (the trackpad's TakeTrackpad, the wheel's WheelAt, the
+ * left button's double click), at "the pointer": where the place last named by point-at stood on the screen as it was
+ * pointed at (the window's middle before any), so that a zoom held under the pointer keeps that place there.
+ * - "wheel WHAT": notches of a mouse's wheel at the pointer, "in 3" (toward the table) or "out 2".
+ * - "gesture WHAT": a trackpad's two fingers at the pointer, in twelve small events as the Mac sends them: "slide DX DY"
+ *   (points, the way the fingers go: "slide 480 0" is a third of Brian's window to the right), "alt-slide DX DY" (with
+ *   Option held: tilt and turn), "pinch AMOUNT" (the spread's change, + apart: 0.3 is three notches in) or "twist
+ *   DEGREES".
+ * - "double-click PLACE": both clicks of a double click on the place's middle as it stands on the screen.
+ * Each logs the eye before and after (where it looks, its zoom, heading and tilt) and how far the place pointed at
+ * (wheel) or double-clicked (the screen's middle) lies from where it should. Expect words: "view" (the eye moved) and
+ * "stays" (it moved, and the place pointed at is still under the pointer, within 6 points).
  */
 class FStepPlayer
 {
@@ -108,6 +122,12 @@ private:
 	/** One press of a mouse button on the battle screen, from one point to another (the same point for a click). */
 	void LandMouse(SLandBattleScreen& Screen, const FKey& Button, const FVector2D& FromLocal, const FVector2D& ToLocal);
 	FLandSeen LandLook() const;
+	/** (tc.Map.Trackpad) "wheel", "gesture", "double-click" (Region: the place to double-click). */
+	void ActFingers(ACampaignPlayerController& Player, const FStep& Step, int32 Region);
+	/** (the same) The eye and the place watched as the picture is taken, for the log's note; sets bFingersDid and bFingersStayed. */
+	FString FingersNow(ACampaignPlayerController& Player, const FStep& Step);
+	/** (the same) Where a province's middle stands on the screen now, in the viewport's pixels. */
+	bool SpotOf(ACampaignPlayerController& Player, int32 Region, FVector2D& OutSpot) const;
 	/** (land-wait) True while what the step waits for has not come. */
 	bool LandWaiting() const;
 	/** (a land step) The field as the picture is taken, and what the step changed, for the log's note. */
@@ -149,6 +169,7 @@ private:
 	TArray<FString> Screens; // (a month's end) each screen that came up on the way
 	bool bPan = false; // ten seconds of pan and zoom, for the frame rate
 	bool bLook = false; // the eye goes to a place and the picture waits for its fine ground ("look-at")
+	bool bFilm = false; // (release 2, tc.UI.MomentBanner) the key K has started a banner's film: the picture is taken as it runs
 	float LookSettled = 0.0f;
 	int32 OnScreen = -1; // (a press) 1 where the whole button lay inside the window, 0 where part of it lay beyond the edge, -1 for no button
 	// (an air step) the battle it was given to; what it did; what it waits for; the speed a pause held
@@ -165,4 +186,15 @@ private:
 	FString LandWait, LandPass;
 	FName LandHeld;
 	FLandSeen LandBefore;
+	// (tc.Map.Trackpad) the pointer's spot, set by point-at, and the place there; a step of the hand's, what it watches and
+	// what it found
+	FVector2D PointerSpot = FVector2D::ZeroVector;
+	bool bPointerSpot = false;
+	int32 PointerRegion = INDEX_NONE;
+	bool bFingers = false, bFingersDid = false, bFingersStayed = false;
+	FVector EyeFocusBefore = FVector::ZeroVector;
+	float EyeZoomBefore = 0.0f, EyeYawBefore = 0.0f, EyeTiltBefore = 0.0f;
+	int32 FingersRegion = INDEX_NONE; // the place that should stand at FingersSpot once the eye has settled
+	FVector2D FingersSpot = FVector2D::ZeroVector;
+	double FingersOffBefore = -1.0;
 };

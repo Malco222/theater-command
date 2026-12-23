@@ -557,7 +557,10 @@ function rivals(g: Game, mine: Corps[], theirs: Corps[], won: boolean, target: R
     c.rival = r.id;
     note(g, c, 'rival', target.id, r.id);
     moment(g, 5, 'rival', c, target.id, { x: lead.name });
-    headline(g, 'info', `${c.name} and the ${g.nations[lead.nat].adj} ${lead.name} have now met ${m[0]} times. The men on both sides know who is in front of them.`, c.nat, target.id);
+    // (A corps named for its country is not given the country twice: "the British Troops in Egypt". The campaign playtest of 22 December 2026.)
+    const theirAdj = g.nations[lead.nat].adj;
+    const foeName = lead.name.toLowerCase().startsWith(`${theirAdj.toLowerCase()} `) ? lead.name : `${theirAdj} ${lead.name}`;
+    headline(g, 'info', `${c.name} and the ${foeName} have now met ${m[0]} times. The men on both sides know who is in front of them.`, c.nat, target.id);
   }
 }
 

@@ -1,0 +1,30 @@
+# One BUILD door (release 2, tc.UI.BuildDoor), Germany: see builddoor.steps.txt for how to run it, and for before
+# pictures (-TheaterR2Without=builddoor). A great power: 36 provinces, the board's town list long (40 at a time, SHOW MORE
+# under them), tanks and aircraft open, so no head lines over the RAISE list.
+
+# 001: the table as it opens (Germany, September 1939, seed 1)
+start	GER 1939-09 seed 1
+# 002: the opening flight skipped. Must show the one BUILD door first on the top bar, as Sweden's
+key	space
+# 003: the key 1: THE HOME FRONT · GERMANY. Must show: the towns' rows down the left (the richest first, the list scrolling
+# within the board, nothing past its foot); on the right no cream head lines (Germany has towns with the factories for
+# tanks and aircraft); each card with "Forms in ..." (Berlin, or the town the rules pick); a locked card (a technology not
+# yet begun) with its plain line and OPEN RESEARCH under it; x1 x2 x3 under each corps it can order
+key	1
+# 004: x2 on the first corps card that has one lit: the price doubled, "They form side by side." Where the treasury (4,414
+# in September 1939) does not reach two of the first, x2 is unlit and nothing changes: press another's with "×2#N"
+press	×2
+# 005: RAISE on it: "2 ordered, to form side by side." (or "Only 1 of 2 ...", or one as today where x2 was unlit); both
+# under "On order", the board laid out once, x1 lit again
+press	RAISE
+# 006: ALL FORCES: the arsenal, BACK TO BUILD at its head beside CLOSE
+press	ALL FORCES
+# 007: BACK TO BUILD: the board, its lists from their heads
+press	BACK TO BUILD
+# 008: a locked card's OPEN RESEARCH brought into view: its plain line over it (where none, the step's note says so: every
+# card is open)
+scroll-to	OPEN RESEARCH
+# 009: OPEN RESEARCH: the board put away, the design offices open
+press	OPEN RESEARCH
+# 010: Esc
+close

@@ -1,0 +1,30 @@
+{
+  "_about": "Weather stations (release 2; Brian, 22 December 2026 02:54Z, 'go' to the idea 'You build weather posts in the far north or put a weather ship at sea. A good forecast lets your raids and landings pick a clear day, so fewer raids turn back and landings get calmer seas. The enemy can attack your stations, and if they fall you're back to guessing.'). The grand campaign only, behind its own switch (the flag 'wxStations'), and only while the monthly weather (weather.json, the flag 'weather') is on. The same for every country. The rules are in src/campaign/wxstations.ts. Off, nothing here is read.",
+  "_from": "Weather travels, mostly from west to east, so the sky over a zone is read from the zones it comes from. 'from' names them for each weather zone (weather.json 'zones'). A country's forecast for a zone counts the stations reporting from those zones, its own and its allies': none, and it guesses from the usual odds of the month; 'fair' with one; 'good' with two or more. A far-off sea is read from ships in it as well.",
+  "from": {
+    "nwe": ["atlantic", "arctic"], "central": ["nwe", "atlantic", "arctic"], "scand": ["arctic", "atlantic"], "nrus": ["arctic", "scand"], "srus": ["central", "balkans"],
+    "balkans": ["italy", "central", "med"], "italy": ["med", "iberia", "atlantic"], "iberia": ["atlantic"], "nafrica": ["med", "iberia"], "mideast": ["med", "balkans"],
+    "atlantic": ["atlantic", "arctic"], "arctic": ["arctic", "atlantic"], "med": ["med", "iberia", "atlantic"],
+    "namerica": ["npacific", "arctic"], "caribbean": ["satlantic", "caribbean"], "samerica": ["satlantic"], "satlantic": ["satlantic"],
+    "npacific": ["npacific", "siberia"], "siberia": ["nrus", "siberia"], "manchuria": ["siberia"], "njapan": ["manchuria", "siberia", "npacific"], "sjapan": ["nchina", "schina"],
+    "nchina": ["manchuria", "casia"], "schina": ["seasia", "nchina"], "tibet": ["india", "casia"], "casia": ["srus", "siberia"], "india": ["arabia", "india"],
+    "seasia": ["india", "seasia"], "pacific": ["pacific"], "australasia": ["australasia"], "arabia": ["mideast", "eafrica"], "wafrica": ["satlantic"], "cafrica": ["wafrica"], "eafrica": ["cafrica", "arabia"], "safrica": ["satlantic"]
+  },
+  "good": 2,
+  "_what": "What a forecast is worth, at a good one; a fair one is worth half. 'raids': the share of what cloud takes from a raid's bombs that is won back by flying on the clearest days. 'battle': in a land battle under cloud the attacker picks the day, so the side of him that is stronger in the air loses that share less of it, and where he is the weaker the defender's aircraft lose that share more. 'landing': added to a landing's strength ashore, on the calmest days of the month. A good forecast also tells next month's sky outright, and lets a fleet time its passage through a gale (heavyseas.json). A closed sky stays closed: nobody flies.",
+  "raids": 0.6,
+  "battle": 0.5,
+  "landing": 0.1,
+  "_cost": "'cost' in production points (shown times the budget's scale), paid once; 'keep' a month; 'months' until it reports. 'most' for one country at a time. A post stands on a coast its country or an ally holds. A weather ship keeps its station within 'reach' seas of a harbour of its side.",
+  "post": { "cost": 5, "keep": 0.1, "months": 2 },
+  "ship": { "cost": 7, "keep": 0.2, "months": 1, "reach": 3 },
+  "most": 6,
+  "_lost": "A post falls with its province. A weather ship is hunted: each enemy fleet at sea in its sea finds and sinks it 'fleet' of the time a month (at most 'mostFleet'), and a gale 'gale' of the time. A station reports by radio, so an enemy with its own listeners fixes where it is: 'heard' months after it first reports every country at war with its owner knows of it, and can send a raiding party by sea, one a month, for 'raid.cost', from a harbour of its side within 'raid.reach' seas. It succeeds 'raid.base' of the time, 'raid.fleet' more with a fleet of its own at sea in those waters, 'raid.guard' less for each corps guarding a post, never under 'raid.least' or over 'raid.top'.",
+  "fleet": 0.2,
+  "mostFleet": 0.5,
+  "gale": 0.05,
+  "heard": 2,
+  "raid": { "cost": 3, "reach": 4, "base": 0.45, "fleet": 0.2, "guard": 0.2, "least": 0.1, "top": 0.8 },
+  "_ai": "The computer's staffs, by the same rules and on what they know: a country at war with aircraft sets up at most one station a month where it would better the forecast for most of the skies it flies or fights under, when its treasury holds 'times' its price, 'chance' of the time a month (its own draw, so no two wars run alike), and at most 'most' at once; a ship only off its side's own coasts, or where its side has a fleet at sea. It raids a station it has heard of the same way, 'raids' of the time, where the odds are 'odds' or better.",
+  "ai": { "times": 4, "chance": 0.35, "most": 4, "raids": 0.3, "odds": 0.4 }
+}

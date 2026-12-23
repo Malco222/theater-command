@@ -14,7 +14,7 @@
 // 6. Asking is not ordering: the plan and the state read the game and change nothing; what is written down for a
 //    march is gone when the march is.
 import { describe, expect, it } from 'vitest';
-import { createGame } from '../src/campaign/game';
+import { addCorps, createGame, hasRoom } from '../src/campaign/game';
 import { advanceMarches, enemyReach, forgetMarch, marchOf, marchState, NO_MOVES, orderMarch, planMarch, settleMarches, whyNotMarch } from '../src/campaign/marches';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
@@ -161,6 +161,21 @@ describe('from the second leg on it halts only for news, and says which', () => 
     // (Lorraine is lost in the month between.)
     const news = nextMonth(g, () => { g.regions[at(g, 'Lorraine')].ctrl = 'GER'; });
     expect(news.ended.map((e) => [e.why, e.note])).toEqual([['closed', 'General reserve has halted at Verdun on its march to Lorraine: the way is closed. It waits for orders.']]);
+    expect(marchOf(g, c)).toBe(-1);
+  });
+
+  // (The campaign playtest, 22 December 2026: corps halted behind a full province read "the way is closed", the words
+  // of a road the enemy has cut.) A next province that is only full is named, after the one month the march waits.
+  it('the next province on its road is full: the halt names it', () => {
+    const { g, c } = onItsWay();
+    const lorraine = g.regions[at(g, 'Lorraine')];
+    const fill = (): void => { for (let k = 0; hasRoom(g, lorraine, c) && k < 12; k++) addCorps(g, ME, `Filler ${k}`, 'inf', 1, lorraine.id, {}); };
+    const waits = nextMonth(g, fill);
+    expect(hasRoom(g, lorraine, c)).toBe(false);
+    expect(waits.ended).toEqual([]);
+    expect(where(g, c)).toBe('Verdun');
+    const news = nextMonth(g);
+    expect(news.ended.map((e) => [e.why, e.note])).toEqual([['closed', 'General reserve has halted at Verdun on its march to Lorraine: Lorraine, next on its road, is full. It waits for orders.']]);
     expect(marchOf(g, c)).toBe(-1);
   });
 

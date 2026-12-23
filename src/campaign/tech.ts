@@ -24,6 +24,7 @@ import { techLift } from './lift';
 import { UNITS, unitsDecide } from './units';
 import causeData from '../../data/campaign/convoycause.json';
 import { ATOM, atomOn, atomWanted } from './atom';
+import { staffKnows } from './staffknows';
 
 export type Branch = 'land' | 'air' | 'naval' | 'industry' | 'doctrine' | 'intel';
 
@@ -88,7 +89,7 @@ export const TECH = data as unknown as {
   techs: Tech[];
   start: Record<string, string[]>;
   units: { para: TechUnit };
-  ai: { tier: number; branch: number; early: number; teams: number; later: number; fuel?: number; winter?: number; guns?: number; skip: Record<string, string[]>; order: Record<string, Branch[]> };
+  ai: { tier: number; branch: number; early: number; teams: number; later: number; fuel?: number; winter?: number; guns?: number; own?: number; arms?: Record<string, string[]>; skip: Record<string, string[]>; order: Record<string, Branch[]> };
 };
 
 const BY_ID: Record<string, Tech> = {};
@@ -399,10 +400,10 @@ export function winterAhead(g: Game, nat: string): boolean {
 }
 
 const SUPPORT_TECH = (supportData as unknown as { tech: { antiTank: string } }).tech;
-/** True when a country is at war with one that has a tank corps in the field. */
+/** True when a country is at war with one that has a tank corps in the field; under the fog (staffknows.ts), one its side has a report of. */
 export function facesTanks(g: Game, nat: string): boolean {
   const foes = g.nations[nat]?.atWar ?? [];
-  return foes.length > 0 && g.corps.some((c) => !c.dead && c.kind === 'arm' && foes.includes(c.nat));
+  return foes.length > 0 && g.corps.some((c) => !c.dead && c.kind === 'arm' && foes.includes(c.nat) && staffKnows(g, nat, c).level !== 'none');
 }
 
 /** What a computer-run nation's staff would research next, or null when nothing is open to it. */
@@ -437,7 +438,14 @@ export function staffPick(g: Game, nat: string, turn = g.turn, spy = false): str
     const cold = t.winterKit && winterAhead(g, nat) ? A.winter ?? 0 : 0;
     // A staff at war with an army that has tanks wants the guns that stop them (ruling 152(g)).
     const guns = t.id === SUPPORT_TECH.antiTank && facesTanks(g, nat) ? A.guns ?? 0 : 0;
-    const score = t.tier * A.tier + (place < 0 ? order.length : place) * A.branch + Math.max(0, t.year - year) * A.early - (t.slots ? A.teams : 0) + (skip(t.id) ? A.later : 0) - fuel + idle - cold - guns - atom;
+    // A great power's staff takes up the next machines of its own air force as soon as their year has come, the first
+    // in its list first (22 December 2026, from the air battles: a staff that took every cheaper row first reached
+    // Four-engined bombers in spring 1944 and Long-range fighters later still, so a British raid flew Wellingtons for
+    // nearly the whole war and nobody's fighters moved past their 1941 marks). Never ahead of its year: the staff
+    // keeps to its own time as it does everywhere else, and what the row gives is still research, not a date.
+    const mine = A.arms?.[nat]?.indexOf(t.id) ?? -1;
+    const own = mine >= 0 && t.year <= year ? Math.max(0, (A.own ?? 0) - mine) : 0;
+    const score = t.tier * A.tier + (place < 0 ? order.length : place) * A.branch + Math.max(0, t.year - year) * A.early - (t.slots ? A.teams : 0) + (skip(t.id) ? A.later : 0) - fuel + idle - cold - guns - atom - own;
     if (score < low) { low = score; best = t; }
   }
   return best ? best.id : null;

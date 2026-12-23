@@ -1,0 +1,43 @@
+{
+  "_about": "Goals for the twelve eastern and southern seats that had nothing to win (a seats file, laid by src/campaign/far-rows.ts while the far side's switch is on; kept by hand by the Japan and Pacific thread of December 2026). Brian's pick of 22 December 2026 gave every country of his 51-seat map something to play for (goals.json and goals.ts, whose form and kinds of check these rows use); the whole-world map has thirteen seats more, and Japan's goals are in far-japan-seat.json. Seven countries have three goals of their own; the five smallest join the set goals.json shares. The numbers come from wars played in each seat, not from history: what a player who puts everything into his army has under arms by the end of 1941 (Manchukuo 11 divisions, Australia 18, South Africa 8, Thailand 7, New Zealand 4, Mongolia 3), less a margin. Manchukuo's, Mongolia's, New Zealand's and South Africa's lean on the wider call-up (the Pacific thread's rule 'wider'): without it their reserves of men cannot fill them, so the two go into the game together.",
+  "goals": {
+    "nations": {
+      "CHN": {
+        "short": { "title": "The mountains hold", "text": "Chungking, Changsha and Kunming are under your flag when 1942 opens, with 72 divisions under arms.", "own": ["Chungking", "Changsha", "Kunming"], "div": 72, "until": 28 },
+        "long": { "title": "Back to the coast", "text": "Nanking, Shanghai and Canton are under your flag by the end of 1945, with Chungking still yours.", "own": ["Chungking", "Nanking", "Shanghai", "Canton"], "by": 76 },
+        "bold": { "title": "Every lost province", "text": "Peiping, Mukden and Taihoku are under your flag by the end of 1945.", "own": ["Peiping", "Mukden", "Taihoku"], "by": 76 }
+      },
+      "AUS": {
+        "short": { "title": "Volunteers and a home guard", "text": "Darwin, Port Moresby and Rabaul are still yours when 1942 opens, with 14 divisions under arms.", "own": ["Darwin", "Port Moresby", "Rabaul"], "div": 14, "until": 28 },
+        "long": { "title": "The shield in the north", "text": "Every province of Australia is still yours when 1946 opens, with 20 divisions under arms.", "all": true, "div": 20, "until": 76 },
+        "bold": { "title": "Island by island", "text": "Truk and Palau are under your flag by the end of 1945, with Canberra still yours.", "own": ["Canberra", "Truk", "Palau"], "by": 76 }
+      },
+      "NZL": {
+        "short": { "title": "The second division", "text": "Every province of New Zealand is still yours when 1942 opens, with 3 divisions under arms.", "all": true, "div": 3, "until": 28 },
+        "long": { "title": "From the other end of the world", "text": "Germany is beaten by the end of 1945 with a New Zealand army on the continent.", "beaten": ["GER"], "ashore": { "in": ["GER", "FRA", "BEL", "NED", "LUX", "DEN", "NOR", "SWE", "FIN", "EST", "LAT", "LIT", "POL", "SVK", "HUN", "ROM", "YUG", "BUL", "GRE", "ITA", "SUI", "ESP", "POR", "SOV"], "label": "A New Zealand army on the continent" }, "by": 76 },
+        "bold": { "title": "Guardian of the islands", "text": "Truk is under your flag by the end of 1945, with Wellington still yours.", "own": ["Wellington", "Truk"], "by": 76 }
+      },
+      "THA": {
+        "short": { "title": "Rice for whoever pays", "text": "A trade contract is running and 7 divisions are under arms when 1942 opens.", "div": 7, "trade": ["gen-THA"], "until": 28 },
+        "long": { "title": "Bangkok bends to nobody", "text": "Every province of Thailand is still yours when 1946 opens, with 10 divisions to guard it.", "all": true, "div": 10, "until": 76 },
+        "bold": { "title": "The provinces across the river", "text": "Vientiane, Luang Prabang and Battambang are under your flag by the end of 1945, with Bangkok still yours.", "own": ["Bangkok", "Vientiane", "Luang Prabang", "Battambang"], "by": 76 }
+      },
+      "MAN": {
+        "short": { "title": "An army worth the name", "text": "8 divisions are under arms when 1942 opens, with Hsinking, Mukden and Harbin still yours.", "own": ["Hsinking", "Mukden", "Harbin"], "div": 8, "until": 28 },
+        "long": { "title": "The northern wall", "text": "Every province of Manchukuo is still yours when 1946 opens, with 16 divisions to guard it.", "all": true, "div": 16, "until": 76 },
+        "bold": { "title": "Down to the sea", "text": "Vladivostok and Khabarovsk are under your flag by the end of 1945.", "own": ["Vladivostok", "Khabarovsk"], "by": 76 }
+      },
+      "MGL": {
+        "short": { "title": "Riders on the frontier", "text": "Every province of Mongolia is still yours when 1942 opens, with 3 divisions under arms.", "all": true, "div": 3, "until": 28 },
+        "long": { "title": "Between two giants", "text": "Every province of Mongolia is still yours when 1946 opens, with 5 divisions under arms.", "all": true, "div": 5, "until": 76 },
+        "bold": { "title": "Over the Great Wall", "text": "Hailar and Kalgan are under your flag by the end of 1945, with Ulan Bator still yours.", "own": ["Ulan Bator", "Hailar", "Kalgan"], "by": 76 }
+      },
+      "SAF": {
+        "short": { "title": "An army for the desert", "text": "6 divisions are under arms when 1942 opens, with Cape Town and Pretoria still yours.", "own": ["Cape Town", "Pretoria"], "div": 6, "until": 28 },
+        "long": { "title": "From the Cape to Rome", "text": "Italy is beaten by the end of 1945 with a South African army on its soil.", "beaten": ["ITA"], "ashore": { "in": ["ITA"], "label": "A South African army in Italy" }, "by": 76 },
+        "bold": { "title": "A greater union", "text": "Lourenco Marques and Beira are under your flag by the end of 1945, with Pretoria still yours.", "own": ["Pretoria", "Lourenco Marques", "Beira"], "by": 76 }
+      }
+    },
+    "shared": { "nations": ["AFG", "LBR", "NEP", "SAU", "YEM"] }
+  }
+}
