@@ -337,6 +337,15 @@ class APlayerController;
  *                         still reads as it was laid and whose quality group has not been laid again since: one
  *                         changed since is left and named, and the line counts what was read back. Not laid where the battle keeps the map's light (-TheaterLandMapLight). It
  *                         changes the picture a little: off until the art director has passed the pairs.
+ *   tc.Speed.HalfSmoke    0 (default): nothing, as before. 1: a land battle lays tc.Speed.HalfSmokeSet
+ *                         (r.SeparateTranslucencyScreenPercentage:50) by tc.Speed.LeanLand's own lay and lift, with or
+ *                         without that switch, and where the battle keeps the map's light too: everything see-through
+ *                         in the battle (the effects kit's one mesh: smoke, dust, fire, flashes, tracers) is drawn at
+ *                         half the picture's size each way and laid over it, a quarter of the pixels to blend. Why: on
+ *                         the hot Mac of 23 December the chip's time followed the smoke on screen (Normandy 20.5 to
+ *                         25.5 ms a frame as the pieces drawn went from 1,300 to 2,900). The log's lines on the lighter
+ *                         frame name the switches whose settings were laid. It changes the picture a little: off
+ *                         until Brian has seen the pairs from his Mac and said yes.
  *   tc.Speed.HighMap      0 (default): nothing, as before. 1 (or more): from high up, over 16,000 the lamp throws no
  *                         shadows (r.ShadowQuality 0): from there only the pieces' poles and plates still throw one, a
  *                         pixel or two long; the railways, whose ink has faded to nothing over 12,500, are not drawn at
@@ -389,7 +398,8 @@ namespace TheaterSpeed
 
 	/** tc.Speed.LeanLand: a land battle's lighter frame, laid once the battle has set everything of its own (its light,
 	 * its picture's size) and lifted as it ends, before the battle's own trims are put back. Nothing with the switch
-	 * at 0, and nothing where the battle keeps the map's light (bBattleLight false: -TheaterLandMapLight). */
+	 * at 0, and nothing where the battle keeps the map's light (bBattleLight false: -TheaterLandMapLight).
+	 * tc.Speed.HalfSmoke's settings are laid and lifted by the same two calls, whatever the battle's light. */
 	void LayLeanLand(bool bBattleLight);
 	void LiftLeanLand();
 	/** The last five seconds the log closed (its line "Speed: N s, F frames a second (worst frame W ms ..."): false before

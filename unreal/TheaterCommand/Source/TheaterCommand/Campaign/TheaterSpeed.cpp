@@ -236,6 +236,13 @@ namespace
 		TEXT("tc.Speed.LeanLandSet"),
 		TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional:-0.75;r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving:-0.75;r.Shadow.Virtual.SMRT.RayCountDirectional:4;r.Shadow.Virtual.SMRT.SamplesPerRayDirectional:2;r.TSR.History.UpdateQuality:1;r.TSR.RejectionAntiAliasingQuality:1"),
 		TEXT("tc.Speed.LeanLand: the settings laid, as name:value;name:value (so that -TheaterSet, which parts at commas and the first equals sign, can carry it as one word). As it stands: the sun's shadow detail half way from the battle's to the map's, the soft shadow's rays halved, the upscaler's lighter history. The speed hunter's S1b on the Mac prices and pictures this same set as 'lean'."));
+	TAutoConsoleVariable<int32> CVarHalfSmoke(
+		TEXT("tc.Speed.HalfSmoke"), 0,
+		TEXT("0 leaves a land battle's smoke as it was. 1 lays the settings in tc.Speed.HalfSmokeSet by tc.Speed.LeanLand's own lay and lift, with or without that switch and whatever the battle's light: everything see-through in the battle (smoke, dust, fire, flashes and tracers, which are the effects kit's one mesh) is drawn at half the picture's size each way and laid over it, a quarter of the pixels for the graphics chip to blend. Read as the battle begins. It changes the picture a little: not on without the pairs from the Mac and Brian's yes."));
+	TAutoConsoleVariable<FString> CVarHalfSmokeSet(
+		TEXT("tc.Speed.HalfSmokeSet"),
+		TEXT("r.SeparateTranslucencyScreenPercentage:50"),
+		TEXT("tc.Speed.HalfSmoke: the settings laid, as name:value;name:value. As it stands: the engine's buffer for everything see-through at half the picture's size each way. The Mac's night run of 23 December 2026 prices and pictures this same setting as 'halfsmoke'."));
 
 	FRWLock HoldersGuard; // (tc.Speed.HoldersLock: see TheaterSpeed::FHoldersRead)
 
@@ -440,6 +447,7 @@ namespace
 		EConsoleVariableFlags By = ECVF_SetByScalability;
 	};
 	TArray<FLeanKept> LeanKept; // (tc.Speed.LeanLand: each setting laid: as it stood before, as it read once laid, and the rank it was laid at)
+	const TCHAR* LeanOf = TEXT("tc.Speed.LeanLand"); // (the switches whose settings the last lay laid, for the log: tc.Speed.HalfSmoke's are laid with them)
 	TMap<FString, FString> LeanGroups; // (...and each quality group's level, sg.*, as the lay found it)
 	TArray<FString> LeanSayNames; // (...the settings the log is to read back two seconds after a lay or a lift)
 	double LeanSayAt = 0.0; // (...and when; 0: nothing owed)
@@ -1358,17 +1366,36 @@ namespace TheaterSpeed
 	void LayLeanLand(bool bBattleLight)
 	{
 		LiftLeanLand(); // (never two laid: a battle begun before the last one's end was seen)
-		if (CVarLeanLand.GetValueOnGameThread() == 0)
+		const bool bLean = CVarLeanLand.GetValueOnGameThread() != 0;
+		const bool bHalfSmoke = CVarHalfSmoke.GetValueOnGameThread() != 0;
+		if (!bLean && !bHalfSmoke)
 		{
 			return;
 		}
-		if (!bBattleLight)
+		if (bLean && !bBattleLight)
 		{
 			UE_LOG(LogTheater, Display, TEXT("Speed: the land battle's lighter frame not laid: the battle keeps the map's light, -TheaterLandMapLight (tc.Speed.LeanLand)"));
+		}
+		const bool bLeanLaid = bLean && bBattleLight;
+		if (!bLeanLaid && !bHalfSmoke)
+		{
 			return;
 		}
 		TArray<FString> Each;
-		CVarLeanLandSet.GetValueOnGameThread().ParseIntoArray(Each, TEXT(";"), true);
+		if (bLeanLaid)
+		{
+			CVarLeanLandSet.GetValueOnGameThread().ParseIntoArray(Each, TEXT(";"), true);
+		}
+		// (tc.Speed.HalfSmoke: the smoke's own settings after the lean ones, by the same lay and the same lift; they
+		// are not the battle's light, so they are laid where the battle keeps the map's too)
+		const int32 LeanCount = Each.Num();
+		if (bHalfSmoke)
+		{
+			TArray<FString> Smoke;
+			CVarHalfSmokeSet.GetValueOnGameThread().ParseIntoArray(Smoke, TEXT(";"), true);
+			Each.Append(Smoke);
+		}
+		LeanOf = bLeanLaid && bHalfSmoke ? TEXT("tc.Speed.LeanLand, tc.Speed.HalfSmoke") : bHalfSmoke ? TEXT("tc.Speed.HalfSmoke") : TEXT("tc.Speed.LeanLand");
 		// (each quality group's level as it stands now, for the lift: see LeanGroupLaidAgain)
 		LeanGroups.Reset();
 		IConsoleManager::Get().ForEachConsoleObjectThatStartsWith(FConsoleObjectVisitor::CreateLambda(
@@ -1380,8 +1407,10 @@ namespace TheaterSpeed
 				}
 			}), TEXT("sg."));
 		FString Laid;
-		for (const FString& One : Each)
+		for (int32 Index = 0; Index < Each.Num(); ++Index)
 		{
+			const FString& One = Each[Index];
+			const TCHAR* const Of = Index < LeanCount ? TEXT("tc.Speed.LeanLand") : TEXT("tc.Speed.HalfSmoke"); // (whose setting this one is)
 			FString Name, Value;
 			if (!One.Split(TEXT(":"), &Name, &Value))
 			{
@@ -1392,13 +1421,13 @@ namespace TheaterSpeed
 			IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(*Name);
 			if (!Variable)
 			{
-				UE_LOG(LogTheater, Warning, TEXT("Speed: tc.Speed.LeanLandSet names no console variable called %s"), *Name);
+				UE_LOG(LogTheater, Warning, TEXT("Speed: %sSet names no console variable called %s"), Of, *Name);
 				continue;
 			}
 			const uint32 RankNow = static_cast<uint32>(Variable->GetFlags()) & static_cast<uint32>(ECVF_SetByMask);
 			if (RankNow > static_cast<uint32>(ECVF_SetByCode))
 			{
-				UE_LOG(LogTheater, Display, TEXT("Speed: %s left at %s, set by hand or by -TheaterSet (tc.Speed.LeanLand)"), *Name, *Variable->GetString());
+				UE_LOG(LogTheater, Display, TEXT("Speed: %s left at %s, set by hand or by -TheaterSet (%s)"), *Name, *Variable->GetString(), Of);
 				continue;
 			}
 			FLeanKept Kept;
@@ -1413,7 +1442,7 @@ namespace TheaterSpeed
 				LeanKept.Add(MoveTemp(Kept)); // (one that reads as it did is not this file's to put back)
 			}
 		}
-		UE_LOG(LogTheater, Display, TEXT("Speed: the land battle's lighter frame laid: %s (tc.Speed.LeanLand)"), Laid.IsEmpty() ? TEXT("nothing") : *Laid);
+		UE_LOG(LogTheater, Display, TEXT("Speed: the land battle's lighter frame laid: %s (%s)"), Laid.IsEmpty() ? TEXT("nothing") : *Laid, LeanOf);
 		OweLeanSay(true);
 	}
 
@@ -1479,8 +1508,8 @@ namespace TheaterSpeed
 		}
 		if (LeanKept.Num() > 0)
 		{
-			UE_LOG(LogTheater, Display, TEXT("Speed: the land battle's lighter frame lifted, %d of %d settings as they stood%s%s (tc.Speed.LeanLand)"),
-				Back, LeanKept.Num(), Left.IsEmpty() ? TEXT("") : TEXT("; "), *Left);
+			UE_LOG(LogTheater, Display, TEXT("Speed: the land battle's lighter frame lifted, %d of %d settings as they stood%s%s (%s)"),
+				Back, LeanKept.Num(), Left.IsEmpty() ? TEXT("") : TEXT("; "), *Left, LeanOf);
 			OweLeanSay(false);
 		}
 		LeanKept.Reset();
@@ -1506,8 +1535,8 @@ namespace TheaterSpeed
 			const IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(*Name);
 			Stand += FString::Printf(TEXT("%s%s %s"), Stand.IsEmpty() ? TEXT("") : TEXT(", "), *Name, Variable ? *Variable->GetString() : TEXT("gone"));
 		}
-		UE_LOG(LogTheater, Display, TEXT("Speed: the land battle's lighter frame, two seconds after it was %s: %s (tc.Speed.LeanLand)"),
-			bLeanSayLaid ? TEXT("laid") : TEXT("lifted"), *Stand);
+		UE_LOG(LogTheater, Display, TEXT("Speed: the land battle's lighter frame, two seconds after it was %s: %s (%s)"),
+			bLeanSayLaid ? TEXT("laid") : TEXT("lifted"), *Stand, LeanOf);
 		LeanSayNames.Reset();
 	}
 
