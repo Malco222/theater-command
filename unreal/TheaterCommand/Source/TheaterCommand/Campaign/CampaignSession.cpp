@@ -3251,6 +3251,7 @@ namespace
 			Out.Odds = static_cast<float>(Odds);
 		}
 		Object->TryGetStringField(TEXT("price"), Out.Price);
+		Object->TryGetStringField(TEXT("orders"), Out.OrdersWon); // (release 2, the rule "Captured orders")
 		{
 			// (Version 84) who paid, and to what
 			const TSharedPtr<FJsonObject>* Paid = nullptr;

@@ -17382,6 +17382,13 @@ void ACampaignPlayerController::AfterFight(int32 RegionId, bool bMarch, bool bSt
 			Cost += FString::Printf(TEXT(" %s of theirs were taken prisoner."), *Thousands(Result.Prisoners));
 		}
 	}
+	// ---- (release 2, the rule "Captured orders") A general's orders taken in this battle are told with its result, on
+	// the card and on the ribbon that stands for it: the map draws them from this moment, and the news comes a month late.
+	if (!Result.OrdersWon.IsEmpty())
+	{
+		Cost += TEXT("  ") + Result.OrdersWon;
+	}
+	// ---- (end release 2)
 	FaceOff.ResultDetail = FText::FromString(Outcome + TEXT("  ") + Cost);
 	// (Version 84) Who paid, and to what: the rules' sentence, under the price.
 	FaceOff.Paid = Result.bYielded ? FString() : Result.Paid;
