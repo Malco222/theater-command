@@ -71,7 +71,7 @@ class Draw:
         high, wide = m.get('high', 1.0), m.get('wide', 1.0)
         Rz, S = rot('z', m['turn']), np.diag([high * wide, high * wide, high])
         k = m.get('face', 0) % len(s.man.d['faces'])
-        fp, fn, ft = face(s.man, s.L, k)
+        fp, fn, ft = face(s.man, s.L, k, s.colour[SKIN])
         skin = np.array([s.colour.get(int(p), s.colour[0]) for p in s.L['paints']]) * ft
         skin = np.where((s.L['paints'] == SKIN)[:, None], skin * tone(s.man, k), skin)
         o = []

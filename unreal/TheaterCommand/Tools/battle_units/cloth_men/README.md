@@ -21,6 +21,10 @@ Playwright. Each step reads the last one's file in `$CLOTH_WORK` (`/tmp/cloth_me
 | `export.py ARMY` | `Content/Models/Soldiers/Cloth/soldier_<ARMY>.json` and six pictures `T_Cloth_<ARMY>_*` | `export_paints.py` |
 | `kin.py NAME` | a man of that army with another weapon or dress (USA_radio, GER_lmg, ITA_desert), in the army's pictures | `arms.py` |
 
+A man's hair is made in two halves that the game multiplies: the picture (`cloths.py`) lays an army haircut that keeps
+half of his skin's brightness, and his face's tint (`faces.py`) turns it into his own colour. Judge it from behind and in
+the shade with the battle camera's contrast on: without that, hair that will come out black looks right.
+
 The Soviet man was made first and has his own first two steps, `sov.py` and `dress_sov.py`. `weave.py` makes the threads
 that all of them share (`T_Cloth_Weave.png`), once. `man.py` reads a soldier file, `scene.py`, `look2.py`, `squad.py`,
 `draw.py`, `filed.py` and `render.cjs` draw one.

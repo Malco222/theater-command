@@ -425,8 +425,14 @@ def skin(p, man, n):
     return h, c, 0.60 + 0.08 * noise(p, 0.01, 114), np.zeros(len(p))
 
 
+# how much of his skin's brightness his hair keeps in the picture; its own colour, a man at a time, is his face's tint
+# (faces.py). The picture alone once made it a tenth: with the tint on top every man's hair was as black as coal.
+HAIR_KEEPS = 0.5
+
+
 def hair(p, man):
-    """short back and sides, brows and a day's beard: how much hair covers each place of his head"""
+    """short back and sides, brows and a day's beard: how much hair covers each place of his head. An army barber's cut:
+    clipped to the skin at the nape and over the ears, full only where a cap sits"""
     x, y, z = p.T
     o = man.head[man.names.index('head')]
     x = x - (o[0] - 0.047) * 1.0
@@ -436,9 +442,9 @@ def hair(p, man):
         [1.568, 1.574, 1.588, 1.650, 1.650, 1.630, 1.632, 1.690, 1.714],
     )
     q = z - line + 0.0035 * noise(p, 0.008, 131) + 0.0020 * noise(p, 0.003, 132)
-    low = st(0.0, 0.034, z - np.interp(x, [-0.06, -0.02, 0.03, 0.075], [1.566, 1.572, 1.610, 1.632]))
+    low = st(0.0, 0.062, z - np.interp(x, [-0.06, -0.02, 0.03, 0.075], [1.566, 1.572, 1.610, 1.632]))
     ear = (np.abs(y) > 0.0735) & (x > 0.026) & (x < 0.070) & (z < 1.652)
-    k = st(-0.001, 0.005, q) * (0.55 + 0.45 * low) * ~ear
+    k = st(-0.002, 0.010, q) * (0.34 + 0.66 * low) * ~ear
     b = np.abs(y)
     a = (
         st(
@@ -460,7 +466,7 @@ def face(p, man, n):
     k, b, s = hair(p, man)
     st_ = noise(p * [1, 1, 0.22], 0.0016, 135) + 0.6 * noise(p * [1, 1, 0.3], 0.0030, 136)
     h = h + k * (0.0009 + 0.00035 * st_) + b * 0.0004
-    c = c * (1 - k + k * (0.085 + 0.030 * st_)) * (1 - 0.72 * b) * (1 - s)
+    c = c * (1 - k + k * HAIR_KEEPS * (0.76 + 0.30 * st_)) * (1 - 0.72 * b) * (1 - s)
     return h, np.maximum(c, 0.02), r * (1 - k) + 0.78 * k, w
 
 

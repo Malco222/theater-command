@@ -11,7 +11,7 @@ from PIL import Image
 
 from export_paints import NEW, new_paints
 from faces import face
-from man import NAMES, PROJECT
+from man import NAMES, PROJECT, paints
 from outfit import EYES, SKIN, Outfit
 
 ABOUT = (
@@ -40,7 +40,7 @@ class Export:
         s.army, s.o = army, Outfit(army)
         s.L, s.man = s.o.L, s.o.man
         s.gun = [i for i, n in enumerate(s.man.names) if n in ('weapon', 'bolt', 'bipod')]
-        s.faces = [face(s.man, s.L, k) for k in range(len(s.man.d['faces']))]
+        s.faces = [face(s.man, s.L, k, paints(army, s.man)[SKIN]) for k in range(len(s.man.d['faces']))]
 
     def paint_of(s, e):
         if e['d'] is None:
