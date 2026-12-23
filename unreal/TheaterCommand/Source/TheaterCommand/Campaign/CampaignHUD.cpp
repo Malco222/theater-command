@@ -10,6 +10,7 @@
 #include "Campaign/EdgeSeals.h" // (Release 2, the seal signs read as the screen is built: merge by hand)
 #include "Campaign/EnemyMoves.h" // (Release 2, the enemy's month near you: the corner pings)
 #include "Campaign/TownStanding.h" // (release 2, tc.Map.TownStanding: the towns' standing tags)
+#include "Campaign/CampaignOptionShelves.h" // (release 2, tc.UI.OptionShelves: which row of OPTIONS stands on which shelf)
 #include "Battle/LandBattle.h"
 #include "Battle/LandLive.h"
 #include "Battle/FieldNotesStore.h" // (release 2, field notes: the attack card's tip)
@@ -23911,8 +23912,96 @@ namespace
 					}
 					UE_LOG(LogTemp, Log, TEXT("Options page: %d rows: %s"), Options.Num(), *Shown);
 				}
+				// ---- (release 2, tc.UI.OptionShelves; Brian, 16 December 2026: "its still very big and cluttered"; the Mac's
+				// pictures of 22 December 2026: this page inside a war showed 8 rows and a plate reading "158 MORE", one
+				// list with no headings.) The rows stand on shelves by subject (CampaignOptionShelves.h says which row where).
+				// Under the opening line the shelves that hold a row today stand as bars, five to a line (three lines for
+				// the fifteen: low bars, so that two lines of rows still show under them), each with its count; one is open
+				// (the one he last pressed, else the first), lit as a chosen card is; and under its heading that shelf's
+				// rows alone are listed, as rows were before. What a shelf holds is its bar's tip. A press on a bar opens
+				// its shelf. Off, every row is listed, as before.
+				TArray<FGameOption> OnShelf;
+				if (ACampaignPlayerController::IsOptionShelvesStyle())
+				{
+					TArray<int32> ShelfHeld;
+					ShelfHeld.Init(0, OptionShelves::Count());
+					for (const FGameOption& Option : Options)
+					{
+						++ShelfHeld[OptionShelves::Of(Option.Id, Option.Name.ToString())];
+					}
+					int32 ShelfOpen = OptionShelves::Find(OptionShelfKey);
+					if (ShelfOpen == INDEX_NONE || ShelfHeld[ShelfOpen] == 0)
+					{
+						ShelfOpen = ShelfHeld.IndexOfByPredicate([](int32 ShelfRows) { return ShelfRows > 0; });
+					}
+					TArray<TSharedRef<SWidget>> ShelfBars;
+					for (int32 ShelfAt = 0; ShelfAt < ShelfHeld.Num(); ++ShelfAt)
+					{
+						if (ShelfHeld[ShelfAt] == 0)
+						{
+							continue;
+						}
+						const bool bShelfLit = ShelfAt == ShelfOpen;
+						const FString ShelfKey = OptionShelves::At(ShelfAt).Key;
+						ShelfBars.Add(
+							SNew(SButton).ButtonStyle(bShelfLit ? &ChosenCard : &PlainButton).ContentPadding(FMargin(10.0f, 6.0f)).IsFocusable(false).HAlign(HAlign_Fill).VAlign(VAlign_Center)
+							.ToolTipText(FText::FromString(OptionShelves::At(ShelfAt).Tip))
+							.OnClicked_Lambda([this, ShelfKey]()
+							{
+								// (The page is laid out again on the next frame, and as a page opened afresh: another shelf is all
+								// new lines, so it settles out of sight and comes in whole at its top, as another tab does.)
+								OptionShelfKey = ShelfKey;
+								ShownOpening = MIN_int32;
+								ListTab = INDEX_NONE;
+								return FReply::Handled();
+							})
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+								[
+									SNew(STextBlock).Text(FText::FromString(OptionShelves::At(ShelfAt).Name)).Font(Font(TEXT("Bold"), 10, 120)).ColorAndOpacity(bShelfLit ? BrightBrass : Cream)
+								]
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
+								[
+									SNew(STextBlock).Text(FText::AsNumber(ShelfHeld[ShelfAt])).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(Muted)
+								]
+							]);
+					}
+					// (Laid out as AddGrid lays cells out, but not counted among the page's rows of cards: the plate counts
+					// switches, and the card stands tall enough for the first row of them, not for a line of bars.)
+					for (int32 BarFirst = 0; BarFirst < ShelfBars.Num(); BarFirst += 5)
+					{
+						TSharedRef<SHorizontalBox> BarLine = SNew(SHorizontalBox);
+						for (int32 BarColumn = 0; BarColumn < 5; ++BarColumn)
+						{
+							BarLine->AddSlot().FillWidth(1.0f).Padding(0.0f, 0.0f, BarColumn == 4 ? 0.0f : 8.0f, 0.0f)
+							[
+								ShelfBars.IsValidIndex(BarFirst + BarColumn) ? ShelfBars[BarFirst + BarColumn] : StaticCastSharedRef<SWidget>(SNew(SSpacer))
+							];
+						}
+						Starts->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 6.0f)[BarLine];
+					}
+					if (ShelfOpen != INDEX_NONE)
+					{
+						Starts->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 6.0f)
+						[
+							ListHead(OptionShelves::At(ShelfOpen).Name)
+						];
+						for (const FGameOption& Option : Options)
+						{
+							if (OptionShelves::Of(Option.Id, Option.Name.ToString()) == ShelfOpen)
+							{
+								OnShelf.Add(Option);
+							}
+						}
+					}
+				}
+				else
+				{
+					OnShelf = Options;
+				}
 				TArray<TSharedRef<SWidget>> Cells;
-				for (const FGameOption& Option : Options)
+				for (const FGameOption& Option : OnShelf)
 				{
 					const FString Id = Option.Id;
 					Cells.Add(
@@ -26277,6 +26366,7 @@ namespace
 		TSharedPtr<SOverlay> FootSaid; // (item 4: every nation's lines, one over another, the picked one's shown)
 		float FootWide = 0.0f; // (and the width they fold at, as last laid out)
 		TMap<FString, float> OpeningFolds; // (each folding line's width as last drawn, by its place on the card: see Folding)
+		FString OptionShelfKey; // (release 2, tc.UI.OptionShelves: the shelf of the OPTIONS page that stands open; empty for the first that holds a row)
 		FSlateBrush FootBrush;
 		FSlateBrush WatchBrush;
 		FButtonStyle ChosenCard;
