@@ -43,6 +43,8 @@ export const GUNWISE = {
    * side shot wants 60 degrees off her bow: about 350 m aside when she fights a block 200 m before it).
    */
   shift: { far: 500, from: 350, out: 600, step: 50 },
+  /** 'onGuns': the mortar teams a staff lays on one found battery that has its tanks under its guns (0: none). */
+  fire: { onGuns: 1 },
 };
 
 const ok = (u: LandUnit): boolean => u.state !== 'gone' && u.state !== 'withdrawn' && u.state !== 'routing';
@@ -194,7 +196,7 @@ export function fireWhereTheFightIs(b: LandBattle, side: Side, mine: LandUnit[],
   // Mortars onto the batteries that have its tanks under their guns.
   const tanks = b.units.filter((u) => u.side === side && ok(u) && u.kind === 'arm');
   const mortars = mine.filter((g) => g.team === 'mor' && live(g));
-  if (tanks.length) {
+  if (tanks.length && GUNWISE.fire.onGuns > 0) {
     const guns = foes.filter((f) => f.team === 'atg' && !f.hid && tanks.some((t) => b.gap(f, t) <= reachOf(f))).sort((a, c) => a.id - c.id);
     for (const f of guns) {
       const m = mortars.filter((g) => !want.has(g.id) && inReach(g, f)).reduce<LandUnit | null>((x, g) => (!x || b.gap(g, f) < b.gap(x, f) ? g : x), null);
