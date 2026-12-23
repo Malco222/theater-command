@@ -1629,6 +1629,8 @@ struct FCampaignView
 	bool bOpenings = false;
 	/** (Release 2, captured.ts) 'Captured orders': a general lost with his corps loses his orders to the country that beat him, for a month. */
 	bool bCaptured = false;
+	/** (Release 2, foreseen.ts) 'He has read your book': whoever throws the same attack back from one province month after month expects the next one there. */
+	bool bForeseen = false;
 	/** (Captured orders) The arrows of the plans the player holds this month, as the rules give them (view 'orders'), and a stamp that changes when they do (0: none). */
 	TArray<FOrdersArrow> OrdersArrows;
 	uint32 OrdersStamp = 0;

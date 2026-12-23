@@ -18,6 +18,7 @@ import { turnToDate, type TicketLine, type VictoryLevel } from '../core/ticket';
 import { BUDGET, PRODUCTION, budgeted, canBuildYet, corpsName, deliver, farShare, firstCorpsNumber, gunsWanted, income, specOf, upkeepTotal } from './economy';
 import { DIPLOMACY, RELATIONS, alarm, alarmed, homeOpinion, leavingThreat, majorsOf, pcIncome, sneakOn, warDiplomacy, wouldSurprise } from './diplomacy';
 import { ownPath } from './league';
+import { attackNoted, expectedLine, foreseenMul } from './foreseen';
 import { afterBattle, cmdAp, cmdAttack, cmdCutOff, cmdDefence, cmdLine, cmdLoss, cmdRally, cmdSteady, cmdWinter, commandersIn, generalOf, monthlyCommand, seat } from './commanders';
 import { AIR, airOnFall, airUpkeep, bookCloseAir, closeEdge, closeOf, closeRules, closeStrikes, ratedAir, setupAir, skyByNumbers, skyOnLand, skyOver, type CloseAir } from './air';
 import { syncWings } from './carriers';
@@ -2145,6 +2146,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   // (What one division of an arm is worth holding this ground, beside these arms: a battle group's lent division, as above.)
   const armHeld = (k: Kind): number => KIND[k].def * (town ? 1 : groundDefence(g, k, target) * (armsD ? (k === 'arm' ? armsD.armour : isFoot({ kind: k } as Corps, true) ? armsD.infantry : 1) : 1));
   let coastOut = false;
+  const waited = town ? 1 : foreseenMul(g, attNat, target);
   for (const d of defenders) {
     // (By the book the record's figure for a place holds its fortress troops: they man the coast works, and add
     // nothing to a field fight that comes round those works. Rider b579; stations.ts. None with the far side off.)
@@ -2197,6 +2199,9 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     if (d.spent) { p *= edge(d); spentD = Math.max(spentD, d.spent); }
     const proud = storyDefence(g, d, target, attackers);
     if (proud !== 1) { p *= proud; proudD = Math.max(proudD, proud); }
+    // (Release 2, foreseen.ts 'He has read your book', behind its switch: a holder who has thrown this attacker back
+    // from this ground month after month expects him here. Exactly 1 with the switch off.)
+    if (waited !== 1) p *= waited;
     const lead = cmdDefence(g, d);
     rawD += p;
     cmdD += p * lead;
@@ -2222,7 +2227,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   // against every attacker, are not counted for it twice.
   const guarded = !town && !opts.sally && defenders.length > 0 ? guardInField(g, target, attNat, attackers) : 0;
   const guardWalls = guarded > 0 ? fieldWalls(g, target, breach ? 1 - (1 - soften) * (1 - breach) : soften, pAll > 0 ? 1 - pFaced / pAll : 1) : 1;
-  const watch = town ? guardPower(g, target) * walls : guarded > 0 ? guardPower(g, target) * guardWalls : 0;
+  // (foreseen.ts, behind its switch: the guard fighting beside an army that expects the attack expects it too. `waited` is exactly 1 with the switch off.)
+  const watch = town ? guardPower(g, target) * walls : guarded > 0 ? guardPower(g, target) * guardWalls * waited : 0;
   if (watch > 0) { rawD += watch; cmdD += watch; D += watch; }
   const aAir = airOf(g, aN, dN), dAir = airOf(g, dN, aN);
   let airEdge = (aAir - dAir) / (aAir + dAir + 1);
@@ -2453,6 +2459,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
       effect: [...kitA.map((x) => `Attack ${up(x.pct)}`), ...kitD.map((x) => `Defence ${up(x.pct)}`)].join(', '),
     });
   }
+  if (waited !== 1 && defenders.length) lines.push(expectedLine(g, attNat, target));
   if (proudA > 1 || proudD > 1) lines.push({
     label: 'Honours', value: proudA > 1 && proudD > 1 ? 'Honoured corps on both sides of this fight' : `Corps that carry honours, are fighting for their home ground or face an old enemy are ${proudA > 1 ? 'attacking' : 'defending'} here`,
     effect: [proudA > 1 ? `Attack up as much as ${Math.round((proudA - 1) * 100)}% for those corps` : '', proudD > 1 ? `${proudA > 1 ? 'defence' : 'Defence'} up as much as ${Math.round((proudD - 1) * 100)}% for those corps` : ''].filter(Boolean).join(', '),
@@ -3065,6 +3072,8 @@ function walkIn(g: Game, attackers: Corps[], target: Region, opts: AttackOpts, a
   };
   if (!got) rep.siege = true;
   g.reports.push(rep);
+  // (Release 2, foreseen.ts, behind its switch: ground that changed hands forgets what its last holder learned there.)
+  attackNoted(g, rep);
   // Ground walked into in a theatre that opened late is kept out of everyone else's count of battles.
   if (lateTheatre(target)) { g.flags.lateBattles = (g.flags.lateBattles ?? 0) + 1; g.flags.lateWalks = (g.flags.lateWalks ?? 0) + 1; }
   storyWalk(g, attackers, target);
@@ -3480,6 +3489,9 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
     headline(g, 'info', `An enemy rearguard at ${target.name} held our attack up${win ? ' before it broke' : ''}: each corps that attacked there lost ${lost} of its month.`, armyOf(attackers[0]), target.id);
   }
   g.reports.push(rep);
+  // (Release 2, foreseen.ts 'He has read your book', behind its switch: an attack thrown back is noted for the ground's
+  // holder. Nothing with the switch off.)
+  attackNoted(g, rep);
   // (scarred ground: one more battle fought over this region, this month; a walk-in where the defenders gave ground
   // fought none, so it leaves none)
   const scar = (g.scars ??= {})[target.id];
