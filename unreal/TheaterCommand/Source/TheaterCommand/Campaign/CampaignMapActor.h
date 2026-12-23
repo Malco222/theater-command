@@ -161,6 +161,8 @@ public:
 	 * old stay as they were.
 	 */
 	void ShowSky(const TArray<FSkyZone>& Zones);
+	/** (tc.Map.SoftFog) How thickly the sky of one kind (1 cloud, 2 closed) that lies over land goes on over the water off it: whole near the shore, thinner and then none farther out, over an edge that wanders. */
+	static void SkyOverSea(const TArray<uint8>& Kind, uint8 Of, int32 NX, int32 NY, double Texel, bool bRound, TFunctionRef<bool(int32)> OnWater, TArray<float>& OutShare);
 	/** (Release 2, weather.ts) The same from the rules' own picture of the month: laid only when a sky has changed, and nothing at all while the weather is off. */
 	void ShowSkies(const TArray<FViewSky>& Skies);
 	/** The sky view: on with an air group in hand, the planner open or a raid card up, and off with them. It comes and goes over a third of a second. */
