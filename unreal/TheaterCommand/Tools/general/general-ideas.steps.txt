@@ -1,8 +1,10 @@
 # The enemy plans like a general: the two ideas of 23 December 2026, "He has read your book" (foreseen.ts, the Options
 # row foreseenrule, the ship row "foreseen") and "Captured orders" (captured.ts, the Options row capturedrule, the ship
-# row "capturedorders"). Brian's "keep going" of 23 December 02:52Z had them built; BOTH SHIP ROWS ARE OFF, and this
-# file is run for his game only once he has said yes to them on his card. The seven skills of 22 December and the
-# pieces of the Saturday update have their own files beside this one, general-skills.steps.txt and
+# row "capturedorders"). Brian's "keep going" of 23 December 02:52Z had them built, and his pick of 12:42Z that day,
+# "Add both on Saturday", puts them into the update of Saturday 26 December: both ship rows are ON. His card also
+# said: "If either one looks wrong on your Mac that evening, it stays switched off", so a rule whose pictures below
+# are wrong has its ship row set back to false before the game is handed to him. The seven skills of 22 December and
+# the other pieces of the Saturday update have their own files beside this one, general-skills.steps.txt and
 # general-next.steps.txt.
 # Run with the release 2 ship list, -TheaterWorld and -TheaterResultRibbon beside -TheaterShots=<folder>
 # -TheaterSteps=<this file, an ABSOLUTE path>, in Brian's window (1441 by 878). With -TheaterResultRibbon a battle's
