@@ -329,6 +329,20 @@ def drop_buried(D, M, log):
             q = np.einsum("j,ijk->ik", np.array(w, float) / sum(w), e[at])
             occ, sh = tree.occlude(q, n[at], 60.0, 120.0, 0.004, 48)
             shut[at] = (sh > 0.999) & (occ > 0.3)
+        # (and a broad plate every quarter metre: a roof may be hidden by a wall along one edge and a floor over the other,
+        # with a strip between them that is seen)
+        long = np.sqrt(((e - e[:, [1, 2, 0]]) ** 2).sum(2)).max(1)
+        steps = np.minimum(np.ceil(long / 0.25), 60).astype(int)
+        at, w = [], []
+        for k in np.unique(steps[shut & (steps > 3)]):
+            grid = np.array([(a + 1 / 3, b + 1 / 3, k - a - b - 2 / 3) for a in range(k) for b in range(k - a)]) / k
+            who = np.flatnonzero(shut & (steps == k))
+            at.append(np.repeat(who, len(grid)))
+            w.append(np.tile(grid, (len(who), 1)))
+        if at:
+            at, w = np.concatenate(at), np.concatenate(w)
+            occ, sh = tree.occlude(np.einsum("ij,ijk->ik", w, e[at]), n[at], 60.0, 120.0, 0.004, 48)
+            shut[at[~((sh > 0.999) & (occ > 0.3))]] = False
         keep[idx[shut]] = False
     gone = int((~keep).sum())
     M.T = M.T[keep]
