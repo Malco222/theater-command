@@ -11,9 +11,12 @@
 //   K6 her guns: the finer one's to the name and the place, their travel what the show's table (Battle/AirTurretLaws.h,
 //      made from the finer one's file) lets them fire in, within a few degrees, but her tail guns';
 //   K7 the Unreal side read from its source: the row shipped OFF, and nothing drawn or read with it off.
-//   air_hull_test --lay <Content> <level> <scheme> <out>   her stars and a group's colours (scheme, -1 none) as they are
-//      laid on her at that level, for a picture (tools/b17-next/look.py)
+//   K8 what each bomber of a raid wears of her own (Battle/AirHullOwn.h): her group's letter on its square, her letters, her
+//      number, her tally and her mended panels: on her skin, over no glass, none of them alike, and clear of one another.
+//   air_hull_test --lay <Content> <level> <scheme> <out> [<group> <nth>]   her stars and a group's colours (scheme, -1 none)
+//      as they are laid on her at that level, and what the nth bomber of a group wears, for a picture (tools/b17-next/look.py)
 #include "Battle/AirHullPack.h"
+#include "Battle/AirHullOwn.h"
 #include "Battle/AirFeed.h"
 #include "Battle/AirLooks.h"
 #include "Battle/AirNoseArt.h"
@@ -248,7 +251,7 @@ namespace
 		}
 		for (const AirUnitColours::MarkPlace& K : M.Marks)
 		{
-			if (K.Tag == "#") continue;
+			if (K.Tag == "#" || K.Tag == "USA-GROUP") continue;
 			for (int Way = 0; Way < (K.bBoth ? 2 : 1); ++Way)
 			{
 				const double Hand = Way == 0 ? 1.0 : -1.0;
@@ -421,6 +424,34 @@ namespace
 		}
 	}
 
+	/** Her group's white squares, as the game hands them over (Campaign/CampaignMiniatures.cpp, the mark USA-GROUP): each in
+	 * four by four, draped on the battle's shape of her. */
+	size_t Squares(const AirUnitColours::Model& M, Layer& On)
+	{
+		size_t Many = 0;
+		for (const AirUnitColours::MarkPlace& K : M.Marks)
+		{
+			if (K.Tag != "USA-GROUP") continue;
+			for (int Way = 0; Way < (K.bBoth ? 2 : 1); ++Way)
+			{
+				const double Hand = Way == 0 ? 1.0 : -1.0;
+				const V3 At{ K.At[0], K.At[1] * Hand, K.At[2] }, Out = V3{ K.Facing[0], K.Facing[1] * Hand, K.Facing[2] }.Unit({ 0.0, 1.0, 0.0 });
+				const V3 Top = std::fabs(Out.Z) > 0.8 ? V3{ 1.0, 0.0, 0.0 } : V3{ 0.0, 0.0, 1.0 }, Up = (Top - Out * Top.Dot(Out)).Unit({ 1.0, 0.0, 0.0 }), Along = Up.Cross(Out);
+				const auto Put = [&](int A, int B) { return Painted{ At + Along * (K.Radius * (A * 0.5 - 1.0)) + Up * (K.Radius * (B * 0.5 - 1.0)), Out, { 206, 204, 192 } }; };
+				for (int A = 0; A < 4; ++A)
+				{
+					for (int B = 0; B < 4; ++B)
+					{
+						On.LayMark(Put(A, B), Put(A + 1, B), Put(A + 1, B + 1), 0);
+						On.LayMark(Put(A, B), Put(A + 1, B + 1), Put(A, B + 1), 0);
+						Many += 2;
+					}
+				}
+			}
+		}
+		return Many;
+	}
+
 	/** The triangles a look paints, as the game hands them over (Battle/AirBattleHull.inl): all three corners earned. */
 	void Earned(const AirUnitColours::Model& M, const AirUnitColours::Coat& Coat, Layer& On, double& AreaGiven, size_t& Many)
 	{
@@ -540,7 +571,7 @@ namespace
 
 int main(int Argc, char** Argv)
 {
-	const bool bInk = Argc == 6 && std::string(Argv[1]) == "--lay";
+	const bool bInk = (Argc == 6 || Argc == 8) && std::string(Argv[1]) == "--lay";
 	if (Argc != 3 && !bInk)
 	{
 		std::printf("usage: air_hull_test <Content> <Source/TheaterCommand>\n");
@@ -599,7 +630,9 @@ int main(int Argc, char** Argv)
 			const std::vector<Painted> Stars = StarsGiven(M, Sets);
 			const std::vector<uint8_t> Under = CoatsUnder(Stars);
 			for (size_t K = 0; K < Under.size(); ++K) On.LayMark(Stars[K * 3], Stars[K * 3 + 1], Stars[K * 3 + 2], Under[K]);
+			Squares(M, On);
 		}
+		if (Argc == 8) AirHullOwn::Lay(H, S, AirHullOwn::Of(std::atoi(Argv[6]), std::atoi(Argv[7])), 0, I);
 		std::ofstream Out(Argv[5], std::ios::binary);
 		for (int Kind = 0; Kind < 2; ++Kind)
 		{
@@ -842,6 +875,53 @@ int main(int Argc, char** Argv)
 		}
 		Check(Off.empty(), "each there, in her own meshes too, and none shut in", Off);
 		Check(Tight.empty(), "the rest reach wherever the show's may fire, but a few degrees over her own back", Said("%.1f degrees short at most", Worst) + Tight);
+	}
+
+	std::printf("K8 what each bomber wears of her own\n");
+	{
+		// (a raid of three groups of eighteen)
+		size_t Least = SIZE_MAX, Most = 0, OffSkin = 0;
+		double Farthest = 0.0, Torn = 0.0, Backward = 0.0, Area = 0.0, Took = 0.0;
+		std::map<std::string, int> Letters, Serials;
+		for (int G = 0; G < 3; ++G)
+		{
+			for (int N = 0; N < 18; ++N)
+			{
+				const AirHullOwn::Wear W = AirHullOwn::Of(G, N);
+				Letters[std::string(1, W.Group) + W.Squadron + W.Letter] += 1;
+				Serials[W.Serial] += 1;
+				if (N % 3 != 0) continue;
+				Ink I;
+				const auto Start = std::chrono::steady_clock::now();
+				AirHullOwn::Lay(H, S, W, 0, I);
+				Took = std::max(Took, Since(Start));
+				const Laid L = Look(I, S);
+				Least = std::min(Least, I.Triangles());
+				Most = std::max(Most, I.Triangles());
+				OffSkin += I.Off;
+				Farthest = std::max(Farthest, L.Farthest);
+				Torn += L.Torn;
+				Backward += L.Backward;
+				Area += L.Area;
+			}
+		}
+		Check(Letters.size() == 54 && Serials.size() == 54, "no two of a raid of 54 alike in their letters or their numbers", Said("%.0f and %.0f", static_cast<double>(Letters.size()), static_cast<double>(Serials.size())));
+		Check(OffSkin == 0 && Least > 1000 && Most < 20000, "all of it set down on her skin", Said("%.0f to %.0f triangles, %.0f off it, %.0f ms at most here", static_cast<double>(Least), static_cast<double>(Most), static_cast<double>(OffSkin), Took));
+		Check(Farthest < 0.0035, "close on her curve", Said("%.2f mm off it at most", Farthest * 1000.0));
+		Check(Torn < Area * 0.004 && Backward < Area * 0.0005, "her sheet runs through it unbroken", Said("%.3f square metres of %.1f torn, %.3f backward", Torn, Area, Backward));
+		std::string Bare;
+		for (const char* Each = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"; *Each; ++Each)
+		{
+			if (AirHullOwn::StrokesOf(*Each).empty()) Bare += *Each;
+		}
+		Check(Bare.empty(), "every letter and figure has its strokes", Bare);
+		Ink Under;
+		size_t Given = 0;
+		{
+			Layer On(H, S, Under);
+			Given = Squares(M, On);
+		}
+		Check(Given == 96 && Under.Off == 0 && Under.OnSkin >= Given, "her group's squares on both sides of her fin and on her starboard wing", Said("%.0f triangles laid", static_cast<double>(Under.OnSkin)));
 	}
 
 	std::printf("K7 the Unreal side\n");

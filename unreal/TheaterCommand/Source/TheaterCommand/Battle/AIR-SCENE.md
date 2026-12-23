@@ -3318,13 +3318,25 @@ with what they send (nothing of it is in any recording today, so every golden st
    Her nose art lies on her side below her cockpit, 1.54 m wide where the finer one has 1 m, clear of every window
    (`Tools/pack_nose_art.py --new`, Content/Data/NoseArt/panels-new.json). Her turrets, hand guns and bay doors are
    parts of their own and turn as items 106 and 115 turn the finer one's.
+   Gritty, and each her own (23 December 2026; Brian, of her first flight on the Mac: "they look great but to shiny", "i
+   want it to ne gritty and realistic", "where is the bomber group division symbols on the tail", "i want the
+   individuality of each bomber to be shown"). Her sheets are painted again (`tools/b17-next/paint.py`): darker olive in
+   uneven coats, mended panels, soot behind every engine and gun, oil down her nacelles and belly, seams black with
+   grime; no part of her smoother than 0.62 and 0.12 thrown straight back (0.45 and 0.25 before). `AirHull::FLook` holds
+   the finish and `-TheaterAirHullLook=floor,spec,tone,marks,through` tries another for a run (still too shiny: 0.8,0.06).
+   Her file's one number gives way to a white square on both sides of her fin and on her starboard wing (the mark
+   `USA-GROUP`, drawn near and far). Close to, each of her wears what no other does, made up from her group and her key
+   (Battle/AirHullOwn.h, laid as her stars are, one mesh an aircraft of 6,000 to 12,000 triangles): her group's letter on
+   the square, her serial number and her letter in yellow, her squadron's two and her own abaft her waist window, a small
+   bomb for each raid by her nose, three to six mended panels in fresh olive, primer or bare metal; and one of five
+   shades of paint (`HullTones`). None of it goes by the year. Past 300 m only the square, her stars and her shape are left.
    KNOWN: (1) with `flyGunsTurn` on too, the show still fires by the finer one's travel (AirTurretLaws.h): her tail guns
    stop 15 degrees short of it, a cheek gun 40, her turrets up to 8 over her own back, so there a tracer can leave the
    line of a barrel. `air_turret_test --laws` with a row for her file cures it, once both rows are to ship together.
    (2) Her sheets are held whole, never streamed. (3) What she costs on a Mac is not known: judge the Bremen box and a
    ridden B-17 with the row on and off before anything else. (4) Her crew does not move.
    Off: her files are not opened, no ink is made, and every aircraft is made, drawn and flown as before.
-   Tests: air_hull_test (her file, levels, stars, colours, nose art, guns, and the row from its source), air_hull_material
+   Tests: air_hull_test (her file, levels, stars, colours, nose art, guns, what each wears of her own, and the row from its source), air_hull_material
    (her two materials' nodes run against M_AirMetal's law), and the whole of run.sh. To build on a Mac:
    `TC_REBUILD=M_AirHull,M_AirHullInk Tools/build_content.sh`. Look for: panel lines, rivets and worn edges that stay
    still as she passes; her stars whole at 25, 100 and 300 m; no seam where her far shape gives way at 300 m; her bay

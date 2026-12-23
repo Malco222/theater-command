@@ -45,6 +45,8 @@ void AAirBattle::B17NewRead()
 	HullInkMeshes.Reset();
 	HullNames.Reset();
 	HullLayings.Reset();
+	HullOwns.Reset();
+	HullTones.Reset();
 	bHullTried = false;
 	HullSkyWas = FLinearColor(-1.0f, -1.0f, -1.0f);
 	HullBelowWas = FLinearColor(-1.0f, -1.0f, -1.0f);
@@ -162,11 +164,41 @@ bool AAirBattle::HullReady()
 	bHullTried = true;
 	const double Began = FPlatformTime::Seconds();
 	// (flat paint's finish where the glare guard falls back to it, and the fill's mirror: every aircraft ink's)
+	AirHull::FLook Look;
+	FString LookAsked;
+	if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirHullLook="), LookAsked, false))
+	{
+		TArray<FString> Given;
+		LookAsked.ParseIntoArray(Given, TEXT(","), false);
+		float* const Numbers[] = { &Look.Floor, &Look.Spec, &Look.Tone, &Look.Marks, &Look.Through };
+		for (int32 N = 0; N < FMath::Min(Given.Num(), static_cast<int32>(UE_ARRAY_COUNT(Numbers))); ++N)
+		{
+			if (!Given[N].IsEmpty())
+			{
+				*Numbers[N] = FMath::Clamp(FCString::Atof(*Given[N]), 0.0f, N < 2 ? 1.0f : 2.0f);
+			}
+		}
+	}
+	UE_LOG(LogTheater, Display, TEXT("Air battle: new B-17: her finish: no smoother than %.2f, throws back %.2f, tone %.2f, her marks %.2f, %.2f of the dirt through them (-TheaterAirHullLook=floor,spec,tone,marks,through)."), Look.Floor, Look.Spec, Look.Tone, Look.Marks, Look.Through);
 	for (int32 K = 0; K < AirParts::HullGlass; ++K)
 	{
 		HullInks[K]->SetScalarParameterValue(TEXT("Roughness"), PaintRoughness);
+		HullInks[K]->SetScalarParameterValue(TEXT("SheenFloor"), Look.Floor);
+		HullInks[K]->SetScalarParameterValue(TEXT("SheenSpec"), Look.Spec);
+		HullInks[K]->SetScalarParameterValue(TEXT("HullTone"), K < AirParts::HullPainted ? Look.Tone : Look.Marks);
+		HullInks[K]->SetScalarParameterValue(TEXT("InkThrough"), Look.Through); // (M_AirHullInk's: the painted sheets have none)
 		HullInks[K]->SetScalarParameterValue(TEXT("Specular"), PaintSpecular);
 		HullInks[K]->SetScalarParameterValue(TEXT("FillMirror"), State->SkyFillOn == 1 && bPlaneInksAir ? static_cast<float>(FillMirror) : 0.0f);
+	}
+	for (int32 T = 1; T < AirHullOwn::Tones; ++T)
+	{
+		for (int32 K = 0; K < AirParts::HullPainted; ++K)
+		{
+			UMaterialInstanceDynamic* Shade = UMaterialInstanceDynamic::Create(HullInks[K]->Parent.Get(), this);
+			Shade->CopyParameterOverrides(HullInks[K].Get());
+			Shade->SetScalarParameterValue(TEXT("HullTone"), Look.Tone * AirHullOwn::ToneOf[T]);
+			HullTones.Add(Shade);
+		}
 	}
 	FString Why;
 	const AirHull::FPackRef Pack = AirHull::Read(Why);
@@ -290,6 +322,26 @@ void AAirBattle::HullTick()
 		Laying.Ink = AirHullPack::Ink();
 		return;
 	}
+	for (TPair<int32, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>>& Pair : HullOwns)
+	{
+		AirHull::FLaying& Laying = *Pair.Value;
+		if (Laying.bMade || !Laying.Done.IsReady() || !HullReady())
+		{
+			continue;
+		}
+		Laying.bMade = true;
+		const double Began = FPlatformTime::Seconds();
+		const TArray<UMaterialInterface*> Inks = { HullInks[AirParts::HullPainted].Get(), HullInks[AirParts::HullPainted + 1].Get() };
+		if (UStaticMesh* Made = AirHull::InkMeshOf(this, Laying.Ink, AirHull::FFrame{ FVector::ZeroVector, UnitsPerMetre }, Inks, HullMeshes[0].Get()))
+		{
+			HullInkMeshes.Add(Made);
+			Laying.Mesh = Made;
+		}
+		UE_LOG(LogTheater, Verbose, TEXT("Air battle: new B-17: what bomber %d wears of her own: %d triangles, %.0f ms on a thread, its mesh %.1f ms."), Pair.Key,
+			static_cast<int32>(Laying.Ink.Triangles()), Laying.Ms, 1000.0 * (FPlatformTime::Seconds() - Began));
+		Laying.Ink = AirHullPack::Ink();
+		return;
+	}
 }
 
 bool AAirBattle::HullHang(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade& Made)
@@ -299,6 +351,7 @@ bool AAirBattle::HullHang(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade&
 	{
 		return false;
 	}
+	const int32 Tone = AirHullOwn::ToneFor(Key); // (0: her sheets as they are painted)
 	for (UStaticMesh* Each : HullMeshes)
 	{
 		UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this, MakeUniqueObjectName(this, UStaticMeshComponent::StaticClass(), *FString::Printf(TEXT("AirHull_%d"), Key)));
@@ -309,6 +362,20 @@ bool AAirBattle::HullHang(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade&
 		Part->LightingChannels.bChannel1 = true;
 		Part->SetTranslucentSortPriority(ScrewSort()); // (her glass, among the see-through things as her airscrews are)
 		Part->SetStaticMesh(Each);
+		if (HullTones.IsValidIndex(Tone * AirParts::HullPainted - 1))
+		{
+			for (int32 Slot = 0; Slot < Part->GetNumMaterials(); ++Slot)
+			{
+				for (int32 K = 0; K < AirParts::HullPainted; ++K)
+				{
+					if (Part->GetMaterial(Slot) == HullInks[K])
+					{
+						Part->SetMaterial(Slot, HullTones[(Tone - 1) * AirParts::HullPainted + K].Get());
+						break;
+					}
+				}
+			}
+		}
 		// (her meshes about her file's own origin, her shape about its middle)
 		Part->SetRelativeLocation(-Near->Middle);
 		Part->RegisterComponent();
@@ -326,6 +393,25 @@ void AAirBattle::HullTurn(FPlaneMade& Made, const FString& Part, const FVector& 
 	}
 }
 
+UStaticMeshComponent* AAirBattle::HullOver(const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>& Laying, UProceduralMeshComponent* Mesh, const FVector& Middle)
+{
+	UStaticMesh* Laid = Laying.IsValid() && Laying->bMade ? Laying->Mesh.Get() : nullptr;
+	if (!Laid)
+	{
+		return nullptr;
+	}
+	UStaticMeshComponent* Ink = NewObject<UStaticMeshComponent>(this, MakeUniqueObjectName(this, UStaticMeshComponent::StaticClass(), TEXT("AirHullInk")));
+	Ink->SetupAttachment(Mesh);
+	Ink->SetMobility(EComponentMobility::Movable);
+	Ink->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Ink->SetCastShadow(false);
+	Ink->LightingChannels.bChannel1 = true;
+	Ink->SetStaticMesh(Laid);
+	Ink->SetRelativeLocation(-Middle);
+	Ink->RegisterComponent();
+	return Ink;
+}
+
 void AAirBattle::HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P)
 {
 	const AirParts::FShape* Near = Made.bHull ? AirParts::HullShapeOf(Made.Shape) : nullptr;
@@ -337,19 +423,22 @@ void AAirBattle::HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const
 	if (!Made.HullInk.IsValid())
 	{
 		const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>* Laying = HullLayings.Find(Made.Shape);
-		if (UStaticMesh* Laid = Laying && (*Laying)->bMade ? (*Laying)->Mesh.Get() : nullptr)
+		Made.HullInk = Laying ? HullOver(*Laying, Mesh, Near->Middle) : nullptr;
+	}
+	// (and what no other of the raid wears: her keys run on through a group, so its letters and its squadrons do too)
+	if (!Made.HullOwnInk.IsValid())
+	{
+		TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>& Own = HullOwns.FindOrAdd(P.Key);
+		if (!Own.IsValid())
 		{
-			UStaticMeshComponent* Ink = NewObject<UStaticMeshComponent>(this, MakeUniqueObjectName(this, UStaticMeshComponent::StaticClass(), TEXT("AirHullInk")));
-			Ink->SetupAttachment(Mesh);
-			Ink->SetMobility(EComponentMobility::Movable);
-			Ink->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Ink->SetCastShadow(false);
-			Ink->LightingChannels.bChannel1 = true;
-			Ink->SetStaticMesh(Laid);
-			Ink->SetRelativeLocation(-Near->Middle);
-			Ink->RegisterComponent();
-			Made.HullInk = Ink;
+			FString Why;
+			const AirHull::FPackRef Pack = AirHull::Read(Why);
+			if (Pack.IsValid())
+			{
+				Own = AirHull::LayOwn(Pack, AirHullOwn::Of(P.Group, P.Key), Near->Earned.Num() == Near->Points.Num() ? 1 : 0);
+			}
 		}
+		Made.HullOwnInk = HullOver(Own, Mesh, Near->Middle);
 	}
 	HullShow(Made, true);
 	// Her bay doors as the flight core has them, turned only when they have moved: each of her file's doors by the part of
@@ -400,9 +489,12 @@ void AAirBattle::HullShow(FPlaneMade& Made, bool bShow)
 			Part->SetCastShadow(Made.bShadow);
 		}
 	}
-	if (Made.HullInk.IsValid() && Made.HullInk->IsVisible() != bShow)
+	for (const TWeakObjectPtr<UStaticMeshComponent>& Ink : { Made.HullInk, Made.HullOwnInk })
 	{
-		Made.HullInk->SetVisibility(bShow);
+		if (Ink.IsValid() && Ink->IsVisible() != bShow)
+		{
+			Ink->SetVisibility(bShow);
+		}
 	}
 }
 
@@ -427,11 +519,14 @@ void AAirBattle::HullDrop(FPlaneMade& Made)
 		}
 	}
 	Made.HullParts.Reset();
-	if (Made.HullInk.IsValid())
+	for (TWeakObjectPtr<UStaticMeshComponent>* Ink : { &Made.HullInk, &Made.HullOwnInk })
 	{
-		Made.HullInk->DestroyComponent();
+		if (Ink->IsValid())
+		{
+			(*Ink)->DestroyComponent();
+		}
+		Ink->Reset();
 	}
-	Made.HullInk.Reset();
 	Made.bHull = false;
 }
 

@@ -257,6 +257,18 @@ namespace AirHull
 		return Laying;
 	}
 
+	TSharedPtr<FLaying, ESPMode::ThreadSafe> LayOwn(const FPackRef& Pack, const AirHullOwn::Wear& Wear, int32 Under)
+	{
+		TSharedPtr<FLaying, ESPMode::ThreadSafe> Laying = MakeShared<FLaying, ESPMode::ThreadSafe>();
+		Laying->Done = Async(EAsyncExecution::ThreadPool, [Filled = Laying, From = Pack, Worn = Wear, Under]()
+		{
+			const double Began = FPlatformTime::Seconds();
+			AirHullOwn::Lay(From->Hull, From->Skin, Worn, Under, Filled->Ink);
+			Filled->Ms = 1000.0 * (FPlatformTime::Seconds() - Began);
+		});
+		return Laying;
+	}
+
 	UStaticMesh* InkMeshOf(UObject* Owner, const AirHullPack::Ink& Ink, const FFrame& Frame, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body)
 	{
 		if (Ink.Triangles() == 0 || !Body)
