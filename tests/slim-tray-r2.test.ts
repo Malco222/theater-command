@@ -165,10 +165,10 @@ describe('the picture steps', () => {
   const file = src('Tools/map_feel/slimtray.steps.txt');
   const steps = file.split('\n').filter((l) => l.trim() && !l.startsWith('#'));
 
-  it('take an army of three corps in hand, hide and show its cards, and press a plate', () => {
+  it('take an army of four corps in hand, hide and show its cards, and press a plate', () => {
     expect(steps).toEqual([
-      'start\tGER 1939-09 seed 1', 'key\tspace', 'select-unit\tXIX Corps', 'press\tHIDE DIVISIONS', 'press\tXIX CORPS', 'press\tXIX CORPS',
-      'press\tSHOW DIVISIONS', 'press\tHIDE DIVISIONS', 'close', 'select-unit\tV Corps', 'press\tSHOW DIVISIONS', 'close',
+      'start\tGER 1939-09 seed 1', 'key\tspace', 'select-unit\tXVI Corps', 'press\tHIDE DIVISIONS', 'press\tXVI CORPS', 'press\tXVI CORPS',
+      'press\tSHOW DIVISIONS', 'press\tHIDE DIVISIONS', 'close', 'select-unit\tX Corps', 'press\tSHOW DIVISIONS', 'close',
     ]);
     // No month ends in it (Germany in September 1939 would be asked twice: armies wait without orders).
     expect(steps.some((s) => s.startsWith('end-month'))).toBe(false);
