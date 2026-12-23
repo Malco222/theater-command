@@ -382,11 +382,12 @@ namespace TheaterFx
 		// over, metres for each metre of its height; it stands with its foot half its height under From. FilmFlip: seen
 		// in a mirror, so two of them side by side are never the same fire twice. A billow: it lies about the puff's own
 		// middle, turned by Turn, its lumps lit from the sun's own side; FilmGlow is how brightly the fire under it lights
-		// its underside at the height FilmFoot, a third of that FilmReach metres higher)
+		// its underside at the fire's seat FilmSeat, a third of that FilmReach metres higher or that much farther off to the side)
 		uint8_t Film = 0;
 		bool FilmFlip = false;
 		double FilmFrom = 0.0, FilmRate = 24.0, FilmTall = 1.0;
-		double FilmGlow = 0.0, FilmFoot = 0.0, FilmReach = 1.0;
+		double FilmGlow = 0.0, FilmReach = 1.0;
+		Vec FilmSeat;
 		Vec FilmLean;
 	};
 

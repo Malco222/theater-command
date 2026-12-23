@@ -14362,7 +14362,7 @@ namespace TheaterFx
 		B.Turn = D.U(-0.6, 0.6);
 		B.Rough = B.TwinPx = 0.0;
 		B.Lumps = 0;
-		B.FilmFoot = S.At.Z;
+		B.FilmSeat = S.At;
 		B.FilmReach = std::max(2.0, 0.16 * S.Across);
 		B.FilmGlow = B.Born < S.Flames && S.OutAt < 0.0 ? D.U(0.15, 0.6) : 0.0;
 	}
@@ -14387,7 +14387,9 @@ namespace TheaterFx
 		const double Day = Clamp01((Eye.SunLight.R + Eye.SunLight.G + Eye.SunLight.B) / 3.0);
 		const double All = Day * (std::fabs(Side) + Above + Front) + Sky + 0.12;
 		const double Aside = 0.94 * Day * std::fabs(Side) / All, Over = 0.94 * (Day * Above + Sky) / All;
-		const double Glow = B.FilmGlow * std::exp(-std::max(0.0, Mid.Z - 0.5 * Rad - B.FilmFoot) / B.FilmReach);
+		// (the fire's glow: on what hangs over its seat, soon gone higher up and beside it)
+		const double Higher = std::max(0.0, Mid.Z - 0.5 * Rad - B.FilmSeat.Z), Beside = std::max(0.0, std::hypot(Mid.X - B.FilmSeat.X, Mid.Y - B.FilmSeat.Y) - 2.0 * B.FilmReach);
+		const double Glow = B.FilmGlow * std::exp(-(Higher + Beside) / B.FilmReach);
 		const Rgb Col = Dark.Mix(Lit, static_cast<float>(Clamp01(0.07 + 0.36 * Day * (0.4 + 0.6 * Front + 0.3 * std::fabs(Side) + 0.3 * Above))));
 		const size_t First = static_cast<size_t>(Slot) * PointsPerPuff;
 		uint8_t Ink[4] = {0, 0, 0, Byte(A)};
