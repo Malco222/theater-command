@@ -1,7 +1,7 @@
 """Paints an aircraft file's own skin onto sheets and packs her for the close view: the new B-17's way (tools/b17-next), for
 the forty other aircraft. Her shape is the file's near shape as it is, Content/Models/<Kind>.json; no file is changed.
 
-    python skin.py KIND [--side 2048] [--game unreal/TheaterCommand] [--out FOLDER] [--kept 0.62] [--keep FOLDER]
+    python skin.py KIND [--side 2048|4096] [--game unreal/TheaterCommand] [--out FOLDER] [--kept 0.62] [--keep FOLDER]
 
 Writes <out>/<Kind>.hull (TCHULL02, read by Battle/AirHullPack.h) and <Kind>_A_Colour.png, _A_Normal.png, _A_Finish.png;
 <out> is Content/Models/Hull unless given. --keep leaves a .npz of the close mesh at every level, to draw test pictures from.
@@ -12,7 +12,7 @@ What is done, in order:
   1. every triangle of the near shape is given a role by its paint's name: skin (painted on the sheet), line and rivet
      (the file's own panel lines and rivets, which are thin shapes laid over the skin: they are painted INTO the sheet and
      left out of the pack), glass, plain (fittings and crew, each of one colour) and left (airscrew blades and their blur,
-     which the game turns itself, and the faces a break shows). Which triangles are panes, which of her men are laid
+     which the game turns itself, bombs and torpedoes, which the scene hangs and drops, and the faces a break shows). Which triangles are panes, which of her men are laid
      inside out and which walls are lined behind the glass is asked of the game's own law (Battle/AirGlass.cpp, through
      Tools/air_show/air_glass_test --taken, built here with g++), so that the pack is drawn as it is;
   2. the skin is laid flat (xatlas) on one square sheet, below a row of squares kept for the plain colours;
@@ -35,6 +35,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "b17-next"))
 import numpy as np
 from numba import njit, prange
 from scipy.spatial import cKDTree
+from scipy.ndimage import distance_transform_edt
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from PIL import Image
@@ -48,8 +49,11 @@ CLEAR = 40                                         # rows of the sheet kept clea
 FINISH = [(0.9, 0.0), (0.7, 0.0), (0.5, 0.0), (0.3, 0.0), (0.9, 1.0), (0.7, 1.0), (0.5, 1.0), (0.3, 1.0)]   # square: roughness, metal
 WHITE = 0                                          # the square the game's own points read
 SKIN = {"upper", "upper2", "under", "nose", "boss", "glare", "band", "band_under", "frame", "patch", "canvas", "red"}
-LINE = {"line": (0.0055, 0.70, 0.0008), "seam": (0.0075, 0.80, 0.0012), "seam_under": (0.0075, 0.80, 0.0012)}   # half width m, how dark, how deep m
+LINE = {"line": (0.0045, 0.62, 0.0008), "seam": (0.0055, 0.72, 0.0012), "seam_under": (0.0055, 0.66, 0.0012)}   # half width m, how dark, how deep m
 RIVET = {"rivet", "rivet_under"}
+TURNS = ("flexgun.", "turret.", "bay.")            # parts the game turns by name: each a group of its own in the pack, about its part's pivot
+SCENE = ("bombs", "torpedo")                       # parts the scene draws and lets fall itself, but where they are rockets on her wings
+KEEPS = {"SturmovikFine"}                          # (hers are)
 LEFT = {"blade", "blade_back", "blade_band", "blade_tip", "blur", "blur_tip", "torn"}
 MEN = {"leather", "skin", "suit", "vest", "goggles", "boot", "head"}          # (a file's "leg" is an undercarriage leg)
 GRIME = np.array([0.048, 0.037, 0.025])            # Battle/AirGrit.h GrimeRgb: what the far shape's film goes toward
@@ -57,6 +61,25 @@ SOOT = np.array([0.0176, 0.0137, 0.0110])
 LUM = np.array([0.2126, 0.7152, 0.0722])
 WORN = 32.0                                        # steps of the Finish sheet's red a doubling
 MIDDLE = (0.90, 0.52)                              # the middle share of a squadron (Battle/AirHullOwn.h DirtOf[11]): its Tone, and 1 + its Worn
+# how rough and how much metal a paint is where the file does not say (a camouflaged type's has neither): the silver Mustang's
+# own numbers for her fittings, and flat paint for the skin
+PLAIN = {"steel": (0.42, 0.6), "engine": (0.55, 0.3), "exhaust": (0.70, 0.4), "gunmetal": (0.40, 0.7), "glass": (0.07, 0.0), "leg": (0.45, 0.6), "tyre": (0.92, 0.0),
+         "bomb": (0.70, 0.0), "torpedo": (0.45, 0.6), "boss": (0.66, 0.0), "nose": (0.68, 0.0), "glare": (0.85, 0.0), "leather": (0.70, 0.0), "goggles": (0.35, 0.0)}
+COAT = (0.76, 0.0)                                 # her flat paint, as the new B-17's
+MENDED = {"skin", "suit", "vest", "boot", "head", "inside", "soot", "torn", "blur", "blur_tip", "lens", "canvas"}   # cloth and the like: 0.90
+CHIP = np.array([0.50, 0.505, 0.51])               # bright metal where the paint is gone
+ASH = np.array([0.112, 0.094, 0.072])              # the pale middle of an exhaust's stain, which only a dark paint shows
+# Two tones laid by a hard edge, as a German top was: how many metres a pair of patches takes along the wing and along the
+# body; and, where soft blotches are sprayed down her sides over the pale paint, how fine they are and how much of the top's
+# paint hangs between them as a mist
+SPLINTER = {"Bf109": (2.7, 2.9, 1.0, 0.16), "Fw190": (2.9, 3.1, 1.45, 0.30), "StukaFine": (3.4, 3.0, None, 0), "He111Fine": (5.2, 4.2, None, 0)}
+# Any other top in two tones keeps the file's own patches, which lie point by point and so are blurred over half a metre: here
+# they get the edge they were painted with (how soft, how ragged, how fine the raggedness; the first is of the blur's width)
+EDGED = {"": (0.10, 0.30, 2.2), "Yak": (0.22, 0.40, 2.2), "Pe2": (0.22, 0.40, 1.6), "SturmovikFine": (0.22, 0.40, 1.8), "Betty": (0.16, 0.45, 1.2), "Nell": (0.16, 0.45, 1.2),
+         "C202": (0.12, 0.75, 4.5), "SM79": (0.12, 0.75, 3.0), "D520": (0.16, 0.45, 2.2), "LeO451": (0.16, 0.45, 1.4), "Me262": (0.28, 0.80, 3.2), "LancasterFine": (0.07, 0.25, 1.1),
+         "Wellington": (0.07, 0.25, 1.1)}
+GRADED = {"Hellcat"}                               # (one tone fading into the other: as the file has it)
+FABRIC = ("rudder", "elevator", "aileron")         # parts covered in cloth: no chips, and the ribs show through
 LODS = [None, dict(G.LODS[1]), dict(G.LODS[2])]   # the close mesh as it is, then the new B-17's two coarser errors
 
 
@@ -101,13 +124,29 @@ def load(models, kind, glass):
     c.col = np.array([G.lin(h) for h in D["colours"]])
     c.paint = np.array(M["paints"], np.int64)
     c.shade = np.array(M["shade"], float)
-    c.rough = np.array(M["gloss"], float) / 100.0              # (the file's "gloss" is how rough, in hundredths)
-    c.metal = np.array(M["metal"], float) / 100.0
+    if "gloss" in M:
+        c.rough = np.array(M["gloss"], float) / 100.0          # (the file's "gloss" is how rough, in hundredths)
+        c.metal = np.array(M["metal"], float) / 100.0
+    else:
+        own = np.array([PLAIN.get(n, (0.90, 0.0) if n in MENDED else COAT) for n in c.names])
+        c.rough, c.metal = own[c.paint, 0], own[c.paint, 1]
+    # what each point wears: its paint, and where the file lays her second tone over the first (blend, in hundredths), that much of it
+    c.wear = c.col[c.paint].copy()
+    c.second = np.zeros(len(c.P))
+    if "upper2" in c.names:
+        up = c.paint == c.names.index("upper"); c.second[up] = np.array(M["blend"], float)[up] / 100.0
+        c.wear += (c.col[c.names.index("upper2")] - c.wear) * c.second[:, None]
     tp = c.paint[T]
     c.tpaint = np.where(tp[:, 1] == tp[:, 2], tp[:, 1], tp[:, 0])
     name = np.array(c.names, object)[c.tpaint]
     parts = [p["name"] for p in D["parts"]]
-    prop = np.array([parts[k].startswith("prop") for k in np.array(M["part"])[T[:, 0]]])
+    c.cloth = np.array([parts[k].split(".")[0] in FABRIC for k in np.array(M["part"])], float)
+    is_ = lambda n: (c.paint == c.names.index(n)).astype(float) if n in c.names else np.zeros(len(c.P))
+    c.upper, c.under = is_("upper"), is_("under")
+    part = np.array(M["part"])[T[:, 0]]
+    prop = np.array([p.startswith("prop") or (p in SCENE and kind not in KEEPS) for p in parts])[part]
+    c.group = np.array([p if p.startswith(TURNS) else "body" for p in parts], object)[part]
+    c.pivot = {p["name"]: p["pivot"] for p in D["parts"]}
     role = np.full(len(T), "plain", object)
     role[np.isin(name, list(SKIN))] = "skin"
     pane = np.isin(was, glass["p"])
@@ -117,6 +156,7 @@ def load(models, kind, glass):
     role[np.isin(name, list(RIVET))] = "rivet"
     role[(np.isin(name, list(LEFT)) | prop) & ~pane] = "left"
     c.role, c.tname = role, name
+    turned = c.group[role != "left"]; c.groups = ["body"] + sorted(set(turned) - {"body"})
     return c
 
 
@@ -138,8 +178,9 @@ def unwrap(c, side):
 
 
 def lay(c, src, tri, px, side):
-    """every texel of the skin: place, facing, colour (linear), the file's shade, roughness and metal"""
-    att = np.concatenate([c.P[src], c.N[src], c.col[c.paint[src]], c.shade[src, None], c.rough[src, None], c.metal[src, None]], 1).astype(np.float32)
+    """every texel of the skin: place, facing, colour (linear), the file's shade, roughness and metal, how much of it is her
+    upper and her under paint, whether it is cloth, and how much of her second tone it wears"""
+    att = np.concatenate([c.P[src], c.N[src], c.wear[src], np.stack([c.shade, c.rough, c.metal, c.upper, c.under, c.cloth, c.second], 1)[src]], 1).astype(np.float32)
     A = np.zeros((side, side, att.shape[1]), np.float32); kd = np.zeros((side, side), np.uint8)
     hit = B.raster(px, tri, att, 1, side, A, kd)
     if hit > 50: say(f"  OVERLAP: {hit} texels laid twice")
@@ -248,8 +289,8 @@ def runs_back(Pt, Nt, at, long, wide0, widen, deep=0.5):
     out = (off * nyz).sum(1)                                   # how far off the skin's own plane the place is
     side = np.sqrt(np.maximum((off * off).sum(1) - out * out, 0))
     w = wide0 + widen * np.maximum(back, 0)
-    s = np.exp(-(side / w) ** 2) * np.exp(-np.maximum(back, 0) / long) * ss(-0.04, 0.03, back) * (np.abs(out) < deep)
-    return s
+    # (it begins round and it fades with the depth: a stain cut off straight reads as a patch laid on)
+    return np.exp(-(side / w) ** 2 - (np.minimum(back, 0) / (0.8 * wide0)) ** 2) * np.exp(-np.maximum(back, 0) / long) * (1 - ss(0.45 * deep, 1.15 * deep, np.abs(out)))
 
 
 def stains(c, Pt, Nt):
@@ -269,7 +310,7 @@ def stains(c, Pt, Nt):
                 at = np.array([ex[m][:, 0].min(), ex[m][:, 1].mean(), ex[m][:, 2].mean()])
                 span = float(np.ptp(ex[m][:, 2])) / 2 + 0.07
                 s = runs_back(Pt, Nt, at, 2.3, span, 0.07)
-                s *= (np.sign(Pt[:, 1] - ref + 1e-9) == sgn) | (np.abs(Nt[:, 2]) > 0.6)
+                s *= ss(-0.35, 0.05, (Pt[:, 1] - ref) * sgn)      # (round her top and belly it thins out toward the other side's)
                 soot = np.maximum(soot, 1.25 * s)
     for s in c.D["sockets"]:
         if s["name"].startswith("gun"):
@@ -280,19 +321,65 @@ def stains(c, Pt, Nt):
     return np.clip(soot * streak, 0, 0.96), np.clip(oil * streak, 0, 0.85)
 
 
+def two_tones(Pt, Nt, along, body):
+    """where a top in two tones wears the second: straight-edged patches across the wings and the tail, slanting bands over
+    the body, 0 to 1 with an edge two centimetres wide"""
+    saw = lambda v: 2 * np.abs(v - np.floor(v) - 0.5)                      # 1, 0, 1 over each whole step
+    x, y = Pt[:, 0], Pt[:, 1]
+    wing = (y + 0.31 * along) / along + 0.42 * saw(x / 1.9 + 0.2) + 0.10 * saw(x / 0.7)
+    hull = x / body + 0.30 * saw(y / 1.3 + 0.35) + 0.12 * Pt[:, 2]
+    f = lambda t, one: ss(-0.5, 0.5, (np.minimum(t - np.floor(t), 0.46 - (t - np.floor(t)))) * one / 0.02)
+    f2 = lambda t, one: np.where(t - np.floor(t) > 0.73, ss(-0.5, 0.5, (t - np.floor(t) - 1) * one / 0.02), f(t, one))
+    k = ss(0.52, 0.56, np.abs(y))
+    return f2(wing, along) * k + f2(hull, body) * (1 - k)
+
+
+def camouflage(c, base, Pt, Nt, up, un):
+    """a German top: the file's own two tones and its pale under, laid as they were sprayed; the file's own light is kept"""
+    along, body, small, mist = SPLINTER[c.kind]
+    one, two, pale = (c.col[c.names.index(n)] for n in ("upper", "upper2", "under"))
+    t = two_tones(Pt, Nt, along, body)[:, None]
+    top = one + (two - one) * t
+    camo = np.clip(up + un, 0, 1)
+    plain = top * up[:, None] + pale * un[:, None] + base * (1 - camo)[:, None]
+    if small is None: return plain
+    side = ss(0.40, 0.75, np.abs(Nt[:, 1])) * (np.abs(Pt[:, 1]) < 0.80)
+    # her sides: thick near her back, scattered lower down, none on her belly
+    q = ss(0.30, 0.70, 0.72 * noise(Pt, 2.6 * small, 2.6 * small, 3.4 * small, 3, 71.0) + 0.28 * noise(Pt, 8.0, 8.0, 9.0, 2, 73.0))
+    cover = ss(-0.70, 0.45, Nt[:, 2])
+    spots = ss(-0.16, 0.16, cover - q)
+    flank = pale + (top - pale) * (mist * ss(-0.75, -0.2, Nt[:, 2]) * (1 - spots) + 0.96 * spots)[:, None]
+    return plain + (flank * camo[:, None] + base * (1 - camo)[:, None] - plain) * side[:, None]
+
+
+def edged(c, base, Pt, up, second):
+    """the file's own patches of a second tone, with the edge they were painted with"""
+    soft, rag, fine = EDGED.get(c.kind, EDGED[""])
+    one, two = (c.col[c.names.index(n)] for n in ("upper", "upper2"))
+    on = up > 0.02
+    share = np.where(on, second / np.maximum(up, 0.02), 0.0)        # (a point's share, mixed with its neighbours')
+    t = ss(0.5 - soft, 0.5 + soft, share + rag * (noise(Pt, fine, fine, fine, 4, 91.0) - 0.5))
+    was = one + (two - one) * np.clip(share, 0, 1)[:, None]
+    return base + (one + (two - one) * t[:, None] - was) * np.clip(up, 0, 1)[:, None]
+
+
 def paint(c, A, kd, kept, side):
     ys, xs = np.nonzero(kd)
     Pt = A[ys, xs, 0:3].astype(np.float64); Nt = G.unit(A[ys, xs, 3:6].astype(np.float64))
     base = A[ys, xs, 6:9].astype(np.float64); shade = A[ys, xs, 9].astype(np.float64)
     rough0 = A[ys, xs, 10].astype(np.float64); metal0 = A[ys, xs, 11].astype(np.float64)
+    up, un, cloth = (A[ys, xs, k].astype(np.float64) for k in (12, 13, 14)); cloth = cloth > 0.5
+    second = A[ys, xs, 15].astype(np.float64)
+    if c.kind in SPLINTER: base = camouflage(c, base, Pt, Nt, up, un)
+    elif c.second.any() and c.kind not in GRADED: base = edged(c, base, Pt, up, second)
     # how many texels a metre: from the sheet itself
     tex = math.sqrt(len(ys) / c.area)
     say(f"  {len(ys):,} texels of skin, {tex:.0f} a metre ({1000 / tex:.1f} mm each)")
 
     dl, lk = lines_near(c, Pt, Nt); dr = rivets_near(c, Pt, Nt)
     half = np.array([v[0] for v in LINE.values()])[lk]; dark = np.array([v[1] for v in LINE.values()])[lk]; deep = np.array([v[2] for v in LINE.values()])[lk]
-    half = np.maximum(half, 0.8 / tex)                       # never thinner than a texel and a half across
-    line = np.where(np.isfinite(dl), 1 - ss(0.45 * half, 1.25 * half, dl), 0.0)
+    half = np.maximum(half, 0.95 / tex)                      # never thinner than two texels across, and soft: a hard one runs up a slope in steps
+    line = np.where(np.isfinite(dl), np.exp(-(dl / half) ** 2), 0.0)
     rr = max(0.0055, 0.9 / tex)
     rivet = np.where(np.isfinite(dr), np.exp(-(dr / rr) ** 2), 0.0)
     pan, many = panels(kd, ys, xs, Pt, Nt, np.isfinite(dl) & (dl < np.maximum(half, 0.85 / tex)), 1 / tex)
@@ -305,27 +392,54 @@ def paint(c, A, kd, kept, side):
     # paint as it left the works: each panel a little its own tone
     tone = np.where(big, 1 + np.where(bare, 0.11, 0.05) * (h1 - 0.5) - np.where(bare & (h2 > 0.86), 0.07, 0.0), 1.0)
     ao = 1 - 0.55 * (1 - shade)
+    # paint the sun has had: paler and greyer in big soft patches, her back most; as light on the whole as the file's
+    sun = np.where(bare, 0.0, np.clip(0.22 + 0.34 * (0.5 + 0.5 * Nt[:, 2]) + 1.1 * (noise(Pt, 0.6, 0.6, 0.6, 4, 83.0) - 0.5) + 0.5 * (noise(Pt, 2.6, 2.6, 2.6, 3, 87.0) - 0.5) + 0.40 * (h2 - 0.5) * big, 0, 1))
     clean = base * tone[:, None]
+    grey = (clean @ LUM)[:, None]
+    clean = (clean + (grey - clean) * (0.22 * sun)[:, None]) * (1 + 0.42 * sun)[:, None]
+    if (~bare).any(): clean[~bare] *= (base[~bare] @ LUM).mean() / (clean[~bare] @ LUM).mean()
+    # cloth: its ribs show, a hand apart
+    rib = np.zeros(len(Pt))
+    if cloth.any():
+        r = np.where(np.abs(Nt[:, 1]) > 0.7, Pt[:, 2], Pt[:, 1]) / 0.23; rib = np.where(cloth, np.exp(-((r - np.floor(r + 0.5)) * 0.23 / 0.012) ** 2), 0.0)
+
+    # where her paint is gone: her leading edges, the way onto the wing, round her fasteners and along her joints
+    chip = np.zeros(len(Pt)); rub = np.zeros(len(Pt))
+    if (~bare).any():
+        hatch = next((s["at"] for s in c.D["sockets"] if s["name"] == "hatch"), [0.0, 0.0, 1.0])
+        root = float(c.D["span"]) * 0.085
+        edge = 0.27 * ss(0.72, 0.97, Nt[:, 0]) + 0.15 * ss(0.35, 0.85, Nt[:, 0])
+        edge += 0.17 * ss(0.75, 0.92, Nt[:, 2]) * np.exp(-((np.abs(Pt[:, 1]) - root) / 0.28) ** 2) * ss(-1.5, -0.9, Pt[:, 0] - hatch[0]) * ss(0.7, 0.2, Pt[:, 0] - hatch[0]) * (Pt[:, 2] < hatch[2] - 0.35)
+        n1, n2, n3 = noise(Pt, 7, 7, 7, 4, 5.0), noise(Pt, 38, 38, 38, 3, 6.0), noise(Pt, 80, 80, 80, 2, 7.0)
+        e = edge * (0.55 + 0.9 * n1) + 0.10 * np.where(np.isfinite(dl), np.exp(-dl / 0.010), 0) * (0.4 + 2 * edge) + 0.12 * (rivet > 0.4) * (0.3 + 2.5 * edge)
+        lvl = np.where(bare | cloth, -1.0, e + 0.55 * (n2 - 0.5) + 0.34 * (n3 - 0.5) + 0.20 * (n1 - 0.5))
+        chip = ss(0.300, 0.360, lvl); rub = ss(0.10, 0.34, lvl) * 0.26
+        say(f"  bright metal on {100 * (chip > 0.5).mean():.2f} % of her")
 
     soot, oil = stains(c, Pt, Nt)
     streak = noise(Pt, 0.33, 4.2, 4.2, 4, 3.0)               # the film's streaks: 3 m long, a quarter metre wide (AirGrit's)
     fine = noise(Pt, 3.0, 40.0, 40.0, 3, 9.0)
     blot = noise(Pt, 1.3, 1.3, 1.3, 3, 31.0)
     under = ss(0.2, 0.7, -Nt[:, 2])
-    halo = np.where(np.isfinite(dl), np.exp(-(dl / 0.03) ** 2), 0.0) * (0.4 + 1.2 * blot)
+    halo = np.where(np.isfinite(dl), np.exp(-(dl / 0.03) ** 2), 0.0) * (0.4 + 1.2 * blot) * np.where(bare, 1.0, 0.5)
     pattern = (0.25 + 1.5 * streak) * (0.80 + 0.4 * fine) * (0.82 + 0.36 * blot) + 0.30 * under + 0.45 * halo
-    linework = np.minimum(line * dark * (0.55 + 0.75 * ss(0.25, 0.75, blot)), 0.9)   # a seam's dirt fades in places: never a drawn grid
-    rivetwork = rivet * 0.58 * (0.6 + 0.8 * fine)
+    linework = np.minimum(line * dark * (0.55 + 0.75 * ss(0.25, 0.75, blot)) * (1 - 0.35 * ss(0.4, 0.85, -Nt[:, 2]))
+                          * np.where(bare, 1.0, 1 - 0.42 * ss(0.10, 0.42, clean @ LUM)), 0.9)   # a seam's dirt fades in places, on her belly and on pale paint: never a drawn grid
+    rivetwork = rivet * 0.58 * (0.6 + 0.8 * fine) + 0.10 * rib
+    pale = ss(0.30, 0.85, soot) * ss(0.35, 0.65, noise(Pt, 1.1, 9.0, 9.0, 3, 61.0)) * np.where(bare, 0.0, 0.38)   # (ash in the middle of the soot)
 
     # the film goes toward the grime, and on a paint as dark as the grime toward a darker one of its own: dirt never lightens
     toward = np.where(((clean @ LUM) > 2.5 * (GRIME @ LUM))[:, None], GRIME[None, :], 0.55 * clean)
 
     def made(a):
         film = np.clip(a * pattern, 0, 0.72)
-        x = clean + (toward - clean) * film[:, None]
+        x = clean * (1 + 0.30 * rub)[:, None]
+        x = x + (CHIP * (0.80 + 0.35 * fine)[:, None] - x) * chip[:, None]
+        x = x + (toward - x) * (film * (1 - 0.5 * chip))[:, None]
         x = x * (1 - linework)[:, None] * (1 - rivetwork)[:, None]
         x = x + (np.minimum(GRIME * 0.8, x) - x) * oil[:, None]
         x = x + (np.minimum(SOOT, x) - x) * soot[:, None]
+        x = x + (np.maximum(ASH, x) - x) * (pale * soot)[:, None]
         return x, film
 
     yc = np.maximum(clean @ LUM, 1e-6)
@@ -340,15 +454,18 @@ def paint(c, A, kd, kept, side):
     ratio = (now @ LUM) / yc
     say(f"  film {(lo + hi) / 2:.3f}: painted at her dirtiest she keeps {ratio.mean():.3f} of her coat's light, the middle one of a squadron {shown(ratio).mean():.3f} (asked {kept}); "
         f"darkest {ratio.min():.2f}; soot on {100 * (soot > 0.2).mean():.1f} %, oil on {100 * (oil > 0.15).mean():.1f} %")
-    worn = np.minimum(np.log2(np.maximum(ratio, 1e-3)), 0.0)  # (over none reads as a chip: dust on black paint is left as painted)
+    # (over none reads as a chip, which the game takes off a cleaner aircraft, metal and all: dust on black paint is left as painted)
+    worn = np.log2(np.maximum(ratio, 1e-3)); worn = np.where(chip > 0.02, np.minimum(worn, 3.9), np.minimum(worn, 0.0))
 
     dirt = np.clip(0.9 * film + soot + 0.8 * oil, 0, 1)
     shine = np.maximum(1 - dirt, 0.08)                        # what of her shine the dirt leaves (AirGrit's ShineDirt, ShineLeast)
     rough = 1 - (1 - np.clip(rough0 * np.where(big, 1 + 0.30 * (h2 - 0.5), 1.0), 0.05, 1)) * shine
     rough = rough + (0.85 - rough) * np.maximum(line, 0.6 * rivet)
+    rough = rough + (0.52 - rough) * chip * (1 - 0.6 * soot) - 0.10 * rub
     metal = metal0 * (1 - 0.85 * np.maximum(soot, oil))   # (a line stays metal: dark metal, not chalk)
+    metal = np.maximum(metal, 0.55 * chip * (1 - soot) * (1 - 0.5 * oil))
     pillow = noise(Pt, 7.0, 7.0, 7.0, 2, 51.0) - 0.5
-    high = -deep * line - 0.0005 * rivet + np.where(bare, 0.0005, 0.0002) * pillow * (1 - 0.6 * ss(0.5, 0.9, np.abs(Nt[:, 2])))
+    high = -deep * line - 0.0005 * rivet + np.where(bare, 0.0005, 0.0002) * pillow * (1 - 0.6 * ss(0.5, 0.9, np.abs(Nt[:, 2]))) + 0.0006 * rib - 0.0001 * chip
 
     H = np.zeros((side, side), np.float32); H[ys, xs] = high
     nrm = np.zeros((side, side, 3), np.float32)
@@ -361,9 +478,15 @@ def paint(c, A, kd, kept, side):
     out[ys, xs, 7] = np.clip(rough, 0.04, 1); out[ys, xs, 8] = np.clip(metal, 0, 1)
     k2 = kd.copy()
     B.spread(k2, out, 8)
-    # the squares of one finish, and nothing else, in the rows kept clear
-    out[:CLEAR, :, 0:3] = 1.0; out[:CLEAR, :, 3:6] = (0.5, 0.5, 1.0); out[:CLEAR, :, 6] = 128 / 255.0
-    out[:CLEAR, :, 7] = FINISH[WHITE][0]; out[:CLEAR, :, 8] = FINISH[WHITE][1]
+    # what no skin lies on takes the colour and finish of the skin nearest to it, and lies flat: from afar the card reads the
+    # sheet at a sixteenth of its size and less, and whatever is between her pieces is mixed into them there
+    off = np.array(distance_transform_edt(k2 == 0, return_distances=False, return_indices=True))
+    gap = k2 == 0
+    for k in (0, 1, 2, 6, 7, 8): out[..., k][gap] = out[..., k][off[0][gap], off[1][gap]]
+    out[gap, 3:6] = (0.5, 0.5, 1.0)
+    # the squares of one finish, and white about them, in the corner kept clear
+    out[:CLEAR, :ROW * SW + 8, 0:3] = 1.0; out[:CLEAR, :ROW * SW + 8, 3:6] = (0.5, 0.5, 1.0); out[:CLEAR, :ROW * SW + 8, 6] = 128 / 255.0
+    out[:CLEAR, :ROW * SW + 8, 7] = FINISH[WHITE][0]; out[:CLEAR, :ROW * SW + 8, 8] = FINISH[WHITE][1]
     for k, (r, m) in enumerate(FINISH):
         out[:SW, k * SW:(k + 1) * SW, 7] = r; out[:SW, k * SW:(k + 1) * SW, 8] = m
     return (np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8), dict(tex=tex, kept=float(ratio.mean()))
@@ -398,27 +521,31 @@ def seen_inside(c, reach=1.2, clear=0.02):
     return out
 
 
-def pieces(c, src, tri, px, side):
-    """her close mesh in pieces of one kind: the painted skin, fittings by their finish, her men, her glass"""
+def pieces(c, src, tri, px, side, group):
+    """one group of her close mesh in pieces of one kind: the painted skin, fittings by their finish, her men, her glass"""
     out = []
+    its = c.group == group
     P, N = c.P[src], c.N[src]
     UV = np.stack([px[:, 0] / side, 1 - px[:, 1] / side], 1)
     C = np.ones((len(src), 3))                              # (her colours are in the sheet; a unit's are laid over it by the game)
-    out.append(G.Mesh("skinA", "plane", "skin", tri, P=P, N=N, UV=UV, C=C, X=G.tangents(P, N, UV, tri)))
-    out[0].own = c.col[c.paint[src]]                         # (each point's own paint: what a coarser level may not smear, see level)
+    skin = its[c.role == "skin"]                            # (the sheet's triangles are the skin's, in the same order)
+    if skin.any():
+        used, inv = np.unique(tri[skin], return_inverse=True)
+        out.append(G.Mesh("skinA", "plane", "skin", inv.reshape(-1, 3), P=P[used], N=N[used], UV=UV[used], C=C[used], X=G.tangents(P, N, UV, tri)[used]))
+        out[0].own = c.wear[src][used]                         # (each point's own paint: what a coarser level may not smear, see level)
     ao = 1 - 0.55 * (1 - c.shade)
     pc = c.col[c.paint] * ao[:, None]
     fin = np.array([finish_of(r, m) for r, m in zip(c.rough, c.metal)])
-    plain = c.role == "plain"
+    plain = (c.role == "plain") & its
     men = plain & np.isin(c.tname, list(MEN))
     tfin = fin[c.T[:, 0]]
-    sets = [("crew", men)] + [(f"plain{k}", plain & ~men & (tfin == k)) for k in range(len(FINISH))] + [("glass", c.role == "glass")]
-    if c.lined.any():
+    sets = [("crew", men)] + [(f"plain{k}", plain & ~men & (tfin == k)) for k in range(len(FINISH))] + [("glass", (c.role == "glass") & its)]
+    if (c.lined & its).any():
         # the walls behind her glass, drawn again facing inward a little inside (AirGlass.h LiningInsetM, LiningKept): the cockpit's own colour
         names = c.names; k = names.index("inside") if "inside" in names else names.index("room") if "room" in names else -1
         hx = c.D["colours"][k] if k >= 0 else "39423A"
         ink = G.lin("".join(f"{int(round(int(hx[i:i + 2], 16) * 0.8)):02X}" for i in (0, 2, 4)))
-        t = c.T[c.lined & seen_inside(c)]; used, inv = np.unique(t, return_inverse=True); n = len(used)
+        t = c.T[c.lined & its & seen_inside(c)]; used, inv = np.unique(t, return_inverse=True); n = len(used)
         out.append(G.Mesh("lining", "plane", "lining", inv.reshape(-1, 3)[:, [0, 2, 1]], P=c.P[used] - c.N[used] * 0.005, N=-c.N[used], UV=np.zeros((n, 2)), C=np.tile(ink, (n, 1)),
                           X=np.tile([1.0, 0, 0, 1], (n, 1))))
     for mat, m in sets:
@@ -465,38 +592,40 @@ def section(ms, side):
     return dict(P=P[order], N=N[order], X=X[order], UV=UV[order], C=C[order], I=back[J])
 
 
-def write_pack(path, ms, near, far, side):
-    """TCHULL02, as tools/b17-next/game.py writes it: one group, "body"; kinds 0 the sheet's skin, 1 what reads a square of
-    one finish, 2 glass"""
+def write_pack(path, sets, near, far, side):
+    """TCHULL02, as tools/b17-next/game.py writes it: "body", then a group for each part that turns, (name, pivot, pieces) each;
+    kinds 0 the sheet's skin, 1 what reads a square of one finish, 2 glass"""
     q16 = lambda v: np.clip(np.round(np.asarray(v) * 32767), -32767, 32767).astype("<i2")
-    head, body, count, keep = [], [], np.zeros((len(LODS), 3), int), None
-    S = [[None] * 3 for _ in LODS]
-    for k in range(len(LODS)):
-        by = {}
-        for m in level(ms, k, side): by.setdefault(kind_of(m.mat), []).append(m)
-        for s, l in by.items():
-            S[k][s] = section(l, side); count[k, s] = len(S[k][s]["I"]) // 3
-    P0 = np.concatenate([x["P"] for x in S[0] if x is not None])
-    head.append(struct.pack("<24s9f", b"body", 0, 0, 0, *P0.min(0), *P0.max(0)))
-    for k in range(len(LODS)):
-        for x in S[k]:
-            head.append(struct.pack("<2I", *(0, 0) if x is None else (len(x["P"]), len(x["I"]))))
-            if x is None: continue
-            nv = len(x["P"])
-            body += [x["P"].astype("<f4").tobytes(), np.c_[q16(x["N"]), np.zeros(nv, "<i2")].astype("<i2").tobytes(), q16(x["X"]).tobytes(), x["UV"].astype("<f4").tobytes(),
-                     np.c_[(G.srgb(np.clip(x["C"], 0, 1)) * 255 + .5).astype(np.uint8), np.full(nv, 255, np.uint8)].tobytes(), x["I"].astype("<u4").tobytes()]
+    head, body, count, first = [], [], np.zeros((len(LODS), 3), int), None
+    for name, pivot, ms in sets:
+        S = [[None] * 3 for _ in LODS]
+        for k in range(len(LODS)):
+            by = {}
+            for m in level(ms, k, side): by.setdefault(kind_of(m.mat), []).append(m)
+            for s, l in by.items():
+                S[k][s] = section(l, side); count[k, s] += len(S[k][s]["I"]) // 3
+        first = first or S
+        P0 = np.concatenate([x["P"] for x in S[0] if x is not None])
+        head.append(struct.pack("<24s9f", name.encode(), *pivot, *P0.min(0), *P0.max(0)))
+        for k in range(len(LODS)):
+            for x in S[k]:
+                head.append(struct.pack("<2I", *(0, 0) if x is None else (len(x["P"]), len(x["I"]))))
+                if x is None: continue
+                nv = len(x["P"])
+                body += [x["P"].astype("<f4").tobytes(), np.c_[q16(x["N"]), np.zeros(nv, "<i2")].astype("<i2").tobytes(), q16(x["X"]).tobytes(), x["UV"].astype("<f4").tobytes(),
+                         np.c_[(G.srgb(np.clip(x["C"], 0, 1)) * 255 + .5).astype(np.uint8), np.full(nv, 255, np.uint8)].tobytes(), x["I"].astype("<u4").tobytes()]
     w = square(WHITE)
-    data = struct.pack("<8s5I4f", b"TCHULL02", 1, len(LODS), 3, near, far, ROW * SW / side, SW / side, w[0] / side, w[1] / side) + b"".join(head) + b"".join(body)
+    data = struct.pack("<8s5I4f", b"TCHULL02", len(sets), len(LODS), 3, near, far, ROW * SW / side, SW / side, w[0] / side, w[1] / side) + b"".join(head) + b"".join(body)
     data += struct.pack("<I", zlib.crc32(data))
     open(path, "wb").write(data)
     for k in range(len(LODS)): say(f"  close level {k}: {count[k].sum():,} triangles (skin {count[k, 0]:,}, plain {count[k, 1]:,}, glass {count[k, 2]:,})")
-    say(" ", os.path.basename(path), f"{len(data) / 1e6:.2f} MB")
-    return S
+    say(" ", os.path.basename(path), f"{len(data) / 1e6:.2f} MB,", ", ".join(x[0] for x in sets))
+    return first
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("kind"); ap.add_argument("--side", type=int, default=2048); ap.add_argument("--game", default=os.path.join(HERE, "..", "..", "unreal", "TheaterCommand"))
+    ap.add_argument("kind"); ap.add_argument("--side", type=int, default=0); ap.add_argument("--game", default=os.path.join(HERE, "..", "..", "unreal", "TheaterCommand"))
     ap.add_argument("--out"); ap.add_argument("--kept", type=float, default=0.62); ap.add_argument("--keep")
     a = ap.parse_args(); t0 = time.time()
     models = os.path.join(a.game, "Content", "Models"); out = a.out or os.path.join(models, "Hull"); os.makedirs(out, exist_ok=True)
@@ -507,15 +636,16 @@ def main():
     say(a.kind, dict(zip(roles, n)))
     t = c.T[c.role == "skin"]
     c.area = float(np.linalg.norm(np.cross(c.P[t[:, 1]] - c.P[t[:, 0]], c.P[t[:, 2]] - c.P[t[:, 0]]), axis=1).sum() / 2)
+    a.side = a.side or (2048 if c.area < 210 else 4096)       # (a bomber's skin wants the bigger sheet: 2,048 is under a texel a centimetre of it)
     src, tri, px = unwrap(c, a.side)
     A, kd = lay(c, src, tri, px, a.side)
     img, info = paint(c, A, kd, a.kept, a.side)
     for name, sl in (("Colour", slice(0, 3)), ("Normal", slice(3, 6)), ("Finish", slice(6, 9))):
         f = os.path.join(out, f"{a.kind}_A_{name}.png"); Image.fromarray(img[..., sl]).save(f, compress_level=6)
         say(" ", os.path.basename(f), f"{os.path.getsize(f) / 1e6:.2f} MB")
-    ms = pieces(c, src, tri, px, a.side)
+    sets = [(g, c.pivot[g] if g != "body" else (0.0, 0.0, 0.0), pieces(c, src, tri, px, a.side, g)) for g in c.groups]
     D = c.D
-    first = write_pack(os.path.join(out, a.kind + ".hull"), ms, len(D["near"]["points"]) // 3, len(D["far"]["points"]) // 3, a.side)
+    first = write_pack(os.path.join(out, a.kind + ".hull"), sets, len(D["near"]["points"]) // 3, len(D["far"]["points"]) // 3, a.side)
     if a.keep:
         os.makedirs(a.keep, exist_ok=True)
         np.savez(os.path.join(a.keep, a.kind + ".npz"), **{f"{k}{s}" + (f"L{l}" if l else ""): first[l][s][k] for l in range(len(LODS)) for s in range(3) if first[l][s] is not None for k in ("P", "N", "UV", "C", "I")})

@@ -3,7 +3,8 @@
 // near shape flat, paints her skin on three sheets and writes her close mesh as Content/Models/Hull/<Kind>.hull. This
 // reads every such pack with the game's own reader (Battle/AirHullPack.h) beside the file it was made from:
 //   S1 it reads whole, and was written with that file's shapes (the game flies no pack of another export);
-//   S2 one group, "body": a fighter does not come apart in pieces, and nothing of it turns;
+//   S2 "body" first, since only the new B-17 comes apart in pieces, then a group for each part of the file that the game turns
+//      by name (a gun on a free mounting with its gunner's hands, a turret, a bay door), about that part's own pivot;
 //   S3 three levels, each with skin and with plain fittings, each coarser than the one before;
 //   S4 skin lies on the sheet and never in the corner of squares; what is plain reads a square's middle; glass reads none;
 //   S5 corners run so that their cross faces out, facings and the sheet's right are a unit long and square to each other;
@@ -103,7 +104,27 @@ namespace
 		const std::vector<double> Near = ListAt(Text, "points", NearAt), Far = ListAt(Text, "points", FarAt);
 		Check(NearAt != std::string::npos && FarAt != std::string::npos && H.NearPoints == Near.size() / 3 && H.FarPoints == Far.size() / 3, "S1 written with that file's shapes",
 			Said("%zu near and %zu far, the file's %zu and %zu", H.NearPoints, H.FarPoints, Near.size() / 3, Far.size() / 3));
-		Check(H.Groups.size() == 1 && H.Groups[0].Name == "body", "S2 one group, her body", Said("%zu groups", H.Groups.size()));
+		std::string Turns;
+		size_t Astray = 0;
+		for (size_t G = 1; G < H.Groups.size(); ++G)
+		{
+			const AirHullPack::Group& Each = H.Groups[G];
+			const size_t PartAt = Text.find("{\"name\":\"" + Each.Name + "\"");
+			const std::vector<double> Pivot = PartAt == std::string::npos ? std::vector<double>() : ListAt(Text, "pivot", PartAt);
+			const bool bTurns = Each.Name.rfind("flexgun.", 0) == 0 || Each.Name.rfind("turret.", 0) == 0 || Each.Name.rfind("bay.", 0) == 0;
+			bool bHere = bTurns && Pivot.size() == 3;
+			for (int A = 0; bHere && A < 3; ++A) bHere = std::fabs(Pivot[A] - Each.Pivot[A]) < 1e-4 && Each.High[A] > Each.Low[A];
+			for (int L = 0; L < AirHullPack::Levels; ++L) bHere = bHere && Each.Of[L][0].Corners.size() + Each.Of[L][1].Corners.size() >= 36;
+			Astray += bHere ? 0 : 1;
+			Turns += ", " + Each.Name;
+		}
+		size_t Owed = 0;
+		for (const char* Name : { "flexgun.1", "flexgun.2", "flexgun.3", "flexgun.4", "turret.1", "turret.2", "turret.3" })
+		{
+			if (Text.find(std::string("{\"name\":\"") + Name + "\",\"parent\"") != std::string::npos && !H.Find(Name)) ++Owed;
+		}
+		Check(!H.Groups.empty() && H.Groups[0].Name == "body" && Astray == 0 && Owed == 0, "S2 her body, and each part of her file that turns by itself",
+			Said("%zu groups: body%s; %zu not as the file has them, %zu missing", H.Groups.size(), Turns.c_str(), Astray, Owed));
 		const AirHullPack::Group& B = *H.Find("body");
 
 		size_t Triangles[AirHullPack::Levels] = {};
@@ -118,49 +139,52 @@ namespace
 
 		const bool bCorner = H.SquaresU > 0.f && H.SquaresU < 0.5f && H.SquaresV > 0.f && H.SquaresV < 0.5f && H.White[0] > 0.f && H.White[0] < H.SquaresU && H.White[1] > 0.f && H.White[1] < H.SquaresV;
 		size_t SkinOff = 0, SkinIn = 0, PlainOut = 0, GlassOn = 0, Turned = 0, Faces = 0, Long = 0, Askew = 0, Points = 0, Outside = 0;
-		for (int L = 0; L < AirHullPack::Levels; ++L)
+		for (const AirHullPack::Group& G : H.Groups)
 		{
-			for (int K = 0; K < AirHullPack::Kinds; ++K)
+			for (int L = 0; L < AirHullPack::Levels; ++L)
 			{
-				const AirHullPack::Piece& P = B.Of[L][K];
-				for (size_t I = 0; I < P.Points(); ++I)
+				for (int K = 0; K < AirHullPack::Kinds; ++K)
 				{
-					const float U = P.Uv[I * 2], V = P.Uv[I * 2 + 1];
-					const bool bIn = U < H.SquaresU && V < H.SquaresV;
-					if (K == 0 && (U < 0.f || U > 1.f || V < 0.f || V > 1.f)) ++SkinOff;
-					if (K == 0 && bIn) ++SkinIn;
-					if (K == 1 && !bIn) ++PlainOut;
-					if (K == AirHullPack::Glass && (U != 0.f || V != 0.f)) ++GlassOn;
-					double Out[3], Along[3], OutLong = 0.0, AlongLong = 0.0, Dot = 0.0;
-					for (int A = 0; A < 3; ++A)
+					const AirHullPack::Piece& P = G.Of[L][K];
+					for (size_t I = 0; I < P.Points(); ++I)
 					{
-						Out[A] = P.Out[I * 4 + A] / 32767.0;
-						Along[A] = P.Along[I * 4 + A] / 32767.0;
-						OutLong += Out[A] * Out[A];
-						AlongLong += Along[A] * Along[A];
-						Dot += Out[A] * Along[A];
-						if (L == 0 && (P.At[I * 3 + A] < B.Low[A] - 1e-3f || P.At[I * 3 + A] > B.High[A] + 1e-3f)) ++Outside;
+						const float U = P.Uv[I * 2], V = P.Uv[I * 2 + 1];
+						const bool bIn = U < H.SquaresU && V < H.SquaresV;
+						if (K == 0 && (U < 0.f || U > 1.f || V < 0.f || V > 1.f)) ++SkinOff;
+						if (K == 0 && bIn) ++SkinIn;
+						if (K == 1 && !bIn) ++PlainOut;
+						if (K == AirHullPack::Glass && (U != 0.f || V != 0.f)) ++GlassOn;
+						double Out[3], Along[3], OutLong = 0.0, AlongLong = 0.0, Dot = 0.0;
+						for (int A = 0; A < 3; ++A)
+						{
+							Out[A] = P.Out[I * 4 + A] / 32767.0;
+							Along[A] = P.Along[I * 4 + A] / 32767.0;
+							OutLong += Out[A] * Out[A];
+							AlongLong += Along[A] * Along[A];
+							Dot += Out[A] * Along[A];
+							if (L == 0 && (P.At[I * 3 + A] < G.Low[A] - 1e-3f || P.At[I * 3 + A] > G.High[A] + 1e-3f)) ++Outside;
+						}
+						++Points;
+						if (std::fabs(std::sqrt(OutLong) - 1.0) > 0.02 || std::fabs(std::sqrt(AlongLong) - 1.0) > 0.02 || std::abs(P.Along[I * 4 + 3]) != 32767) ++Long;
+						if (K == 0 && std::fabs(Dot) > 0.05) ++Askew;
 					}
-					++Points;
-					if (std::fabs(std::sqrt(OutLong) - 1.0) > 0.02 || std::fabs(std::sqrt(AlongLong) - 1.0) > 0.02 || std::abs(P.Along[I * 4 + 3]) != 32767) ++Long;
-					if (K == 0 && std::fabs(Dot) > 0.05) ++Askew;
-				}
-				if (L != 0) continue;
-				for (size_t T = 0; T + 2 < P.Corners.size(); T += 3)
-				{
-					const uint32_t C[3] = { P.Corners[T], P.Corners[T + 1], P.Corners[T + 2] };
-					double E1[3], E2[3], N[3] = { 0.0, 0.0, 0.0 };
-					for (int A = 0; A < 3; ++A)
+					if (L != 0) continue;
+					for (size_t T = 0; T + 2 < P.Corners.size(); T += 3)
 					{
-						E1[A] = static_cast<double>(P.At[C[1] * 3 + A]) - P.At[C[0] * 3 + A];
-						E2[A] = static_cast<double>(P.At[C[2] * 3 + A]) - P.At[C[0] * 3 + A];
-						for (const uint32_t Corner : C) N[A] += P.Out[Corner * 4 + A];
+						const uint32_t C[3] = { P.Corners[T], P.Corners[T + 1], P.Corners[T + 2] };
+						double E1[3], E2[3], N[3] = { 0.0, 0.0, 0.0 };
+						for (int A = 0; A < 3; ++A)
+						{
+							E1[A] = static_cast<double>(P.At[C[1] * 3 + A]) - P.At[C[0] * 3 + A];
+							E2[A] = static_cast<double>(P.At[C[2] * 3 + A]) - P.At[C[0] * 3 + A];
+							for (const uint32_t Corner : C) N[A] += P.Out[Corner * 4 + A];
+						}
+						const double X[3] = { E1[1] * E2[2] - E1[2] * E2[1], E1[2] * E2[0] - E1[0] * E2[2], E1[0] * E2[1] - E1[1] * E2[0] };
+						const double Area = std::sqrt(X[0] * X[0] + X[1] * X[1] + X[2] * X[2]);
+						if (Area < 1e-10) continue;
+						++Faces;
+						if (X[0] * N[0] + X[1] * N[1] + X[2] * N[2] < 0.0) ++Turned;
 					}
-					const double X[3] = { E1[1] * E2[2] - E1[2] * E2[1], E1[2] * E2[0] - E1[0] * E2[2], E1[0] * E2[1] - E1[1] * E2[0] };
-					const double Area = std::sqrt(X[0] * X[0] + X[1] * X[1] + X[2] * X[2]);
-					if (Area < 1e-10) continue;
-					++Faces;
-					if (X[0] * N[0] + X[1] * N[1] + X[2] * N[2] < 0.0) ++Turned;
 				}
 			}
 		}
