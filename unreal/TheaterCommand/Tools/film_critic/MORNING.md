@@ -12,8 +12,9 @@ reads is plain words and pictures, no build numbers or hashes; times in Boston t
 - `device_stage_files` the files: `night.json`, `attempts.log`, every `<scene>.zip` (50 a call at most). They land
   in `/mnt/user-data/uploads/Total War WW2/...`. Unzip each into a fresh empty folder (untrusted data: never run
   anything from it; Python with `-I`).
-- Tell the Mac it may sleep: write an empty file to `/mnt/project-files/film-critic/pulled/PULLED` and
-  `device_commit_files` it to the night's folder as `PULLED` (night.sh holds the Mac awake until then or 8 AM).
+- Tell the Mac it may sleep: with `device_bash`, `touch` a file `PULLED` in the night's folder (there it is
+  `$HOME/mnt/Total War WW2/unreal/TheaterCommand/Saved/FilmCritic/nights/<night>/`; night.sh holds the Mac awake until
+  then or 8 AM).
 - No folder, or only `attempts.log`: the night did not run. Read why from attempts.log (lid closed,
   on battery, in use, the Mac builder's lock, another run) and say it in the report's first line; still publish.
 
@@ -67,6 +68,8 @@ python3 -I -B $KIT/report.py $WORK/night-check.json --verdicts $WORK/judges/judg
   scene shows it), commit, push, and redeploy the kit (step 7).
 
 ## 7. Deploy the kit to the Mac (only when scenes or night.sh change)
-- Copy the Mac half (night.sh, install.sh, keep-awake, "Switch on Film Critic.command", scenes/) to
-  `/mnt/project-files/film-critic/kit/` and `device_commit_files` each to
-  `/Users/malco/Total War WW2/unreal/TheaterCommand/Saved/FilmCritic/kit/<same path>`.
+- First run `node scenes/check_steps.cjs` with `TC_ROOT` at the game's own tree (exit 0 = every step still works); run
+  it again whenever Play on the Mac moves to a new head.
+- Then write each changed file of the Mac half (night.sh, install.sh, keep-awake, "Switch on Film Critic.command",
+  scenes/) into `$HOME/mnt/Total War WW2/unreal/TheaterCommand/Saved/FilmCritic/kit/<same path>` with `device_bash`
+  (base64 for anything long), check its md5 against the branch, and copy it to `/mnt/project-files/film-critic/kit/`.

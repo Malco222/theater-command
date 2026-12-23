@@ -41,7 +41,7 @@ for (const file of files) {
   const lines = fs.readFileSync(path.join(DIR, file), 'utf8').split('\n');
   // (a scene played on the whole-world map says so in its header: its flags -TheaterWorld -TheaterFar)
   const far = FAR.has(file) || lines.slice(0, 60).some(l => l.startsWith('#') && l.includes('-TheaterWorld -TheaterFar'));
-  let TC = null, human = null, hand = null, ticket = null, card = null, n = 0, from = 0, battle = false;
+  let TC = null, human = null, hand = null, ticket = null, card = null, n = 0, from = 0, battle = false, asked = -1;
   const saves = {};
   const out = [];
   const fail = (msg) => { bad++; out.push(`  FAIL ${String(n).padStart(3, '0')}: ${msg}`); };
@@ -56,6 +56,7 @@ for (const file of files) {
     n++;
     if (parts.length > 3) fail(`more than three TAB-separated parts: ${JSON.stringify(line)}`);
     if (/ {2,}/.test(line) && !line.includes('\t')) fail('spaces but no TAB');
+    if (asked >= 0 && verb !== 'end-month') { fail('the month was only asked about: a second end-month is owed'); asked = -1; }
     try {
       if (verb === 'start') {
         const w = target.split(' ');
@@ -167,7 +168,11 @@ for (const file of files) {
       } else if (verb === 'restore') {
         if (!saves[target]) fail(`nothing kept as ${target}`); else { TC.load(saves[target]); hand = null; battle = false; ok(`restored "${target}"`); }
       } else if (verb === 'end-month') {
-        TC.endMonth(); const v = view(); ok(`month ended: now ${v.date}`); hand = null;
+        // (armies at the front without orders: the first press only asks, the second ends the month: EndMonth in
+        // CampaignPlayerController.cpp; the game's own count is the view's round.bright)
+        const now = view(), waiting = (now.round && now.round.bright) || 0;
+        if (waiting > 0 && asked !== now.turn) { asked = now.turn; ok(`end-month asks: ${waiting} armies without orders`); }
+        else { TC.endMonth(); const v = view(); ok(`month ended: now ${v.date}`); hand = null; asked = -1; }
       } else if (verb === 'close') {
         ok('close');
       } else if (verb === 'key') {
@@ -201,8 +206,10 @@ for (const file of files) {
       fail(`${verb} ${target}: threw ${e.message}`);
     }
   }
+  if (asked >= 0) fail('the month was only asked about: a second end-month is owed');
   console.log(`== ${file}: ${n} steps`);
   console.log(out.join('\n'));
 }
 console.log(`\n${load.SWITCHES.length} war switches on, as the game ships them`);
 console.log(bad ? `\n${bad} FAILURES` : '\nall steps check out');
+process.exitCode = bad ? 1 : 0;

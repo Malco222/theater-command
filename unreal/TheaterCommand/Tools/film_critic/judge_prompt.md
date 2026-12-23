@@ -97,3 +97,10 @@ Rules for the JSON:
 - `verdict` is one of `PASS`, `FAIL`, `CANT_TELL`;
 - `box` is four numbers 0-100 with left < right and top < bottom for a FAIL, else `null`;
 - `words` is one sentence, under 30 words, in plain English.
+
+## New in the game, and not faults (since 22 December 2026)
+- An enemy army card that says "N corps seen, 3 more reported, not checked", with a question-mark card under it: the
+  enemy's dummy army.
+- A red card AN ARMY ON YOUR FRONTIER a month before a country at peace declares war.
+- The DUMMY ARMY button greyed for six months in a province where the enemy saw through one.
+- Groups grounded and cards that speak of a closed sky: bad weather keeps aircraft on the ground.
