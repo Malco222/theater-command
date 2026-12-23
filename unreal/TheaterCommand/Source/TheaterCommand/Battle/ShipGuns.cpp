@@ -1,5 +1,7 @@
 #include "Battle/ShipGuns.h"
 
+#include "Battle/NavyKin.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -116,7 +118,7 @@ namespace ShipGuns
 
 	Battery BatteryOf(const std::string& NationIn, const std::string& ClassIn, int Year, int Month, const std::string& Name)
 	{
-		const std::string Nation = Upper(NationIn);
+		const std::string Nation = NavyKin::ShipsOf(Upper(NationIn));
 		std::string Class = Lower(ClassIn);
 		// (the classes the battle may yet name, as the nearest it has)
 		if (Class == "bc") Class = "bb";
