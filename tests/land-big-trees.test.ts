@@ -144,6 +144,15 @@ describe('big trees: the vehicles go round what they cannot push over', () => {
     expect(T.off(80, 80, 0, 3, 1.4, 0, 5)).not.toBeNull(); // (a gun does not)
   });
 
+  it('sends nobody round a tree that a tank has flattened', () => {
+    const T = new Trunks([50, 50, 0.13, 0.1, 54, 50, 0.4, 0.3], 100, 100); // (a young one in her way, a grown one beside it)
+    expect(T.leg(50, 38, 50, 62, 1.2, 0.05)).toBe(false); // (a lorry goes round it while it stands)
+    for (let y = 40; y <= 60; y += 0.5) T.fell(50, y, 0, 3, 1.4, 0.15);
+    expect([...T.down]).toEqual([1, 0]);
+    expect(T.leg(50, 38, 50, 62, 1.2, 0.05)).toBe(true);
+    expect(T.off(50, 50, 0, 3, 1.2, 0.05, 5)).toBeNull();
+  });
+
   it('has the same limit as the 3D game, by the same kinds of vehicle', () => {
     const cpp = readFileSync('unreal/TheaterCommand/Source/TheaterCommand/Battle/LandTopple.cpp', 'utf8');
     const n = (name: string): number => Number(new RegExp(`\\b${name} = ([0-9.]+)`).exec(cpp)?.[1] ?? NaN);
