@@ -185,8 +185,9 @@ bool AAirBattle::UnitColoursLay(bool bFar, const FVector& Middle, double Fit, TA
 		}
 	}
 	// (the row flyPlaneGrit: an earned colour is dirtied as the paint it covers is, by the marks the miniatures laid on
-	// the same file's points (AirUnitColours::GritOf: the same lists, the same law). Off: none, and laid as before.)
-	const std::vector<AirGrit::Mark> GritMarks = S.PlaneGritOn == 1 ? AirUnitColours::GritOf(M, bFar, S.PlaneGritLaw) : std::vector<AirGrit::Mark>();
+	// the same file's points (AirUnitColours::GritOf: the same lists, the same law). Off, or an aircraft the row leaves
+	// alone (AirGrit::OwnPaint, the new B-17): none, and laid as before.)
+	const std::vector<AirGrit::Mark> GritMarks = S.PlaneGritOn == 1 && !AirGrit::OwnPaint(S.UnitColoursKind) ? AirUnitColours::GritOf(M, bFar, S.PlaneGritLaw) : std::vector<AirGrit::Mark>();
 	const AirUnitColours::Coat Coat = AirUnitColours::Paint(M, Known->second.Found, bFar, S.UnitColoursPalette, S.UnitColoursLook, GritMarks.empty() ? nullptr : &GritMarks);
 	if (Coat.Points.empty() && Coat.Cuts.empty())
 	{

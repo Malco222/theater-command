@@ -53,6 +53,12 @@ namespace AirGrit
 	bool Placed(const char* PaintName);
 	/** The plain build's eighteen paints, in order, for a file that names none. */
 	const std::vector<std::string>& PlainNames();
+	/** True for an aircraft that carries her dirt on painted sheets of her own, so that this row lays none on her: the new
+	 * B-17 of 22 December (the row flyB17New, the B-17 thread's Content/Models/Hull/B17New.json; her far shape, her marks
+	 * and her earned colours take their colours from the miniatures' build of her, and would be dirtied twice). ModelName
+	 * is a model's name as the air battle gives it, a file's name under Content/Models with or without ":" and a nation
+	 * after it ("Hull/B17New:USA", "B17New"): anything in the folder Hull/, and B17New wherever she lies. */
+	bool OwnPaint(const std::string& ModelName);
 
 	/** How strongly each part is laid: 1 as built, 0 none of it. The development word -TheaterAirPlaneGritLook= sets
 	 * them in this order (ParseLaw) for the Mac's eye, without a new build. */

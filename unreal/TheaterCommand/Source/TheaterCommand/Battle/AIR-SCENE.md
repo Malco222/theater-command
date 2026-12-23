@@ -3443,8 +3443,11 @@ with what they send (nothing of it is in any recording today, so every golden st
    metal, not flat grey. Earned colours are dirtied as the paint they cover (`AirUnitColours::Paint`'s `Grit`).
    Nothing is random from run to run and nothing depends on who flies her: two of a type carry the same dirt. No
    model file is changed; colours only, worked out once a shape, nothing each frame. Off: nothing of it runs and
-   every point, key and shape is as before, to the byte. The new B-17 (item 120) is not painted by the miniatures
-   and is not touched.
+   every point, key and shape is as before, to the byte. The new B-17 (item 120) carries her dirt on her own
+   painted sheets and is left alone: she does go through the miniatures' build (her far shape, and the colours her
+   marks and earned colours take from her near one), so the battle never sets the flag for her and gives her earned
+   colours no marks (`AirGrit::OwnPaint`: anything in Content/Models/Hull/, and B17New by name; the Mac update
+   manager's find on the joined tree, 23 December). With flyB17New off the finer B-17 takes the dirt like the rest.
    For the Mac's eye, development only: `-TheaterAirPlaneGritLook=soot,film,lines,tone,marks`, each 0 to 2 and
    optional ("1,0.6" lays the film at six tenths), a shape key for each (`|grit<n>`).
    Unreal-only edits, not built in the cloud: `Campaign/CampaignMiniatures.h/.cpp` (`bPlaneGrit`, `PlaneGritBy`,
@@ -3460,7 +3463,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    own points (a wing's lie about 13 cm apart); a black earned colour comes out a little lighter under grime, as
    dust on black does; only the air battle sets the flag, so aircraft on the campaign map, in the parade and on the
    sea battle's decks are painted clean as before.
-   Tests: air_grit_test, 51 checks over all 41 aircraft files, near and far, built with clang++ too (every paint
+   Tests: air_grit_test, 53 checks over all 41 aircraft files, near and far, built with clang++ too (every paint
    name placed; strengths of nought paint every point as today to the byte; marks the same run to run, in bounds,
    never on glass, men or blades; a faint stain brought up in streaks, a rivet in a streak stained with its skin; the
    film thicker underneath, in corners and seams, 6.7 times as uneven across as along; panels of one tone, up to a

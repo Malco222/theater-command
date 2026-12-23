@@ -159,6 +159,14 @@ namespace AirGrit
 		return false;
 	}
 
+	bool OwnPaint(const std::string& ModelName)
+	{
+		const std::string Kind = ModelName.substr(0, ModelName.find(':'));
+		const size_t Slash = Kind.rfind('/');
+		const std::string File = Slash == std::string::npos ? Kind : Kind.substr(Slash + 1);
+		return Kind.rfind("Hull/", 0) == 0 || File == "B17New";
+	}
+
 	const std::vector<std::string>& PlainNames()
 	{
 		static const std::vector<std::string> Plain = { "upper", "upper2", "under", "nose", "boss", "glass", "frame", "steel", "tyre",
