@@ -102,6 +102,7 @@ namespace OptionShelves
 			{ TEXT("secretwar"), TEXT("spies") }, { TEXT("spydroprule"), TEXT("spies") }, { TEXT("spycoverrule"), TEXT("spies") }, { TEXT("spyradiorule"), TEXT("spies") },
 			{ TEXT("dummyrule"), TEXT("spies") }, { TEXT("armsrule"), TEXT("spies") }, { TEXT("swaprule"), TEXT("spies") }, { TEXT("liesrule"), TEXT("spies") },
 			{ TEXT("prisonersrule"), TEXT("spies") }, { TEXT("patrolsrule"), TEXT("spies") }, { TEXT("papersrule"), TEXT("spies") }, { TEXT("interceptsrule"), TEXT("spies") },
+			{ TEXT("silencerule"), TEXT("spies") }, { TEXT("escaperule"), TEXT("spies") },
 			// ---- COMPUTER COUNTRIES
 			{ TEXT("preparesrule"), TEXT("rivals") }, { TEXT("spystaffrule"), TEXT("rivals") }, { TEXT("enemydummyrule"), TEXT("rivals") }, { TEXT("dummycheckrule"), TEXT("rivals") },
 			{ TEXT("retoolsrule"), TEXT("rivals") }, { TEXT("stafffogrule"), TEXT("rivals") }, { TEXT("openingsrule"), TEXT("rivals") }, { TEXT("rousedrule"), TEXT("rivals") },
