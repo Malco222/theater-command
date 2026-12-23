@@ -136,7 +136,9 @@ class Dresser:
             ax = np.where(a[:, None] > 0.5, ax, np.array([0, 0, 1.0]))
             ax /= np.linalg.norm(ax, axis=1, keepdims=True)
             along = np.where(a > 0.5, 1.10 + 0.10 * st(0.5, 1.1, u), np.where(z > BELT[1], 1.12 if blouse else 1.07, 1.02))
+            along = 1 + (along - 1) * s.cut['ease']
             across = np.where(a > 0.5, 1.03, np.where(z > BELT[1], 1.03, 1.05))
+            across = 1 + (across - 1) * s.cut['ease']
             q = (e * ax).sum(1, keepdims=True) * ax
             return q * along[:, None] + (e - q) * across[:, None]
 
@@ -155,6 +157,7 @@ class Dresser:
             grow,
             gap,
             steps=s.steps,
+            cb=s.cut['stiff'],
             log='jacket',
             body=s.S[s.coat],
             kit=None,
@@ -306,7 +309,7 @@ class Dresser:
 
         def grow(p, A, B):
             z = ((A + B) / 2)[:, 2]
-            along = 1.05 + s.cut.get('bag', 0.17) * st(BT + 0.148, BT + 0.048, z)
+            along = 1 + (0.05 + s.cut.get('bag', 0.17) * st(BT + 0.148, BT + 0.048, z)) * s.cut['ease']
             return (B - A) * np.stack([np.full(len(z), 1.05)] * 2 + [along], 1)
 
         r, x, W, _ = T.sew(
@@ -317,6 +320,7 @@ class Dresser:
             grow,
             lambda p: np.full(len(p), 0.0025),
             steps=s.steps,
+            cb=s.cut['stiff'],
             log='trousers',
             body=s.legs,
             wsmooth=(lambda p: p[:, 2] > 0.70, 40),

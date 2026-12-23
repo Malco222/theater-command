@@ -25,6 +25,7 @@ DENS = dict(
     kirza=0.8,
     sole=0.55,
     wool=0.8,
+    fur=0.95,
     wood=1.05,
     steel=0.9,
     leather=1.0,

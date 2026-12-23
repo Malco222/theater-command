@@ -14,6 +14,8 @@ NEW = {
     'steelhat': 68,
     'cotton': 69,
     'steel blade': 70,
+    'fur': 71,
+    'felt': 72,
 }
 OWN = {
     'GER': dict(piping='D8D6CC', can='454A40', tabs='8E9086', badge='A9A79C', shelter='5E5B40'),
@@ -27,6 +29,7 @@ OWN = {
 }
 
 OWN['SOV'] = dict(piping='6B1A2B', star='9E1412')
+OWN['SOV_winter'] = dict(cotton='6B6549', star='941612', fur='6A6052', felt='6E665A')
 ALL = {'steel blade': '7C8084'}  # (a drawn bayonet: brighter than the blued rifle, or it reads as an aerial)
 
 

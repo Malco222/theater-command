@@ -4,7 +4,6 @@ python3 draw.py ARMY [ratio] draws a section running towards us before and after
 gait are picked here by hand or by lot, much as Battle/LandMen picks them in the game.
 """
 
-import json
 import pickle
 import sys
 
@@ -13,7 +12,7 @@ import numpy as np
 from export_paints import paint_table
 from faces import face, tone
 from look2 import colours, ground, mesh, patch, posed, turned, two, view, weights
-from outfit import SKIN, Outfit
+from outfit import SKIN, Outfit, gaits
 from squad import field
 
 
@@ -32,7 +31,7 @@ class Draw:
         s.army, s.stem, s.o = army, stem or army.lower(), Outfit(army)
         s.man, s.L = s.o.man, s.o.L
         try:
-            s.man.d['clips'].update(json.load(open(f'gaits/soldier_{army}.gaits.json'))['clips'])
+            s.man.d['clips'].update(gaits(army)['clips'])
         except FileNotFoundError:
             print(army, 'has no gaits yet')
         if pieces is None:
@@ -84,7 +83,7 @@ class Draw:
                 p, n, col = e['p2'] + (fp - s.L['points'])[ids], fn[ids], skin[ids]
             else:
                 p, n, col = e['p2'], e['n2'], np.tile(s.colour[e['d']['paint']], (len(e['p2']), 1))
-            if e['kind'] in ('cloth', 'board', 'wool', 'canvas') and not e['name'].startswith('pipe_'):
+            if e['kind'] in ('cloth', 'board', 'wool', 'fur', 'canvas') and not e['name'].startswith('pipe_'):
                 col = col * m.get('tone', 1.0)
             p, n = posed(s.man, p, W, GX), turned(p, n, W, GX)
             p, n = p @ (Rz @ S).T + m['at'], n @ (Rz @ np.linalg.inv(S)).T
