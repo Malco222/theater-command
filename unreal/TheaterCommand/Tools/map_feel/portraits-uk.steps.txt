@@ -1,0 +1,14 @@
+# Soldiers on the cards as in battle: a British army (portraits.steps.txt says what to run it with and what to look for).
+
+# 001: the table as it opens (Britain, September 1939, seed 1)
+start	UK 1939-09 seed 1
+# 002: the opening flight skipped, as Space does
+key	space
+# 003: London's town clicked: London District in hand with its tray. Its two infantry divisions' cards show the battle's
+# own British rifleman (soldier_UK.json, painted by armies.json's UK row: khaki, the British helmet's shallow bowl and
+# wide brim, his rifle), at ease on his patch of meadow before the haze and the sky; the turning picture the same man.
+click-mark	London
+# 004: Esc puts the army down: the panel stays
+close
+# 005: TROOPS: London's board, the infantry corps' card the same British rifleman, the other foot soldiers' in their poses
+press	TROOPS

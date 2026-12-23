@@ -709,7 +709,7 @@ int main(int Argc, char** Argv)
 			&& Marks.find("if (!bMarkInksTried && !bSkinMarks)") != std::string::npos, "flyHitSkin: strikes laid on her own ink, M_HitMark not looked for");
 		Check(Marks.find("if (bSkinMarks && Made.StrikeSkinShape >= 0 && Made.StrikeSkinShape != DrawnShape)") != std::string::npos
 			&& Marks.find("Made.StrikeSkinShape = DrawnShape;") != std::string::npos, "flyHitSkin: her strikes laid again on her near shape's skin when she comes close (and on her far one's going away)");
-		Check(Nose.find("const bool bSkin = S.NoseArtSkinOn == 1 && PlaneInk;") != std::string::npos && Nose.find("Art->SetMaterial(Section, PlaneInk);") != std::string::npos
+		Check(Nose.find("const bool bSkin = S.NoseArtSkinOn == 1 && PlaneInk;") != std::string::npos && Nose.find("Art->SetMaterial(Section, SkinInk());") != std::string::npos
 			&& Nose.find("if (S.NoseArtSkinOn != 1 && !NoseArtReady())") != std::string::npos && Nose.find("if (bShow && S.NoseArtSkinOn != 1)") != std::string::npos,
 			"flyNoseArtSkin: painted on her own ink, no M_TallyMark needed, her ink's strength never set");
 		Check(Minis.find("if (bMarkFit && Mark.Curve <= 0.0)") != std::string::npos && Minis.find("+ (bMarkFit && Raw->bAircraft ? TEXT(\"|fit\") : TEXT(\"\"))") != std::string::npos

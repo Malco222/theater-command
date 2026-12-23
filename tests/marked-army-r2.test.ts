@@ -150,6 +150,8 @@ describe('the marked army in a war played through the 3D bridge', () => {
       for (const c of back.corps) delete c.mark;
       delete back.flags.marked;
       back.headlines = [];
+      // (the month's mark a save now carries counts the news before it, so it goes with the news)
+      delete (back.flags as Record<string, unknown>).monthBook;
       return { save: saveGame(back), marks, seen };
     };
     const off = play(false);

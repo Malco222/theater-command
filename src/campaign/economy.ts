@@ -14,7 +14,7 @@ import type { Build, Corps, Game, Kind, Region, ShipClass, Terrain } from './typ
 import { addCorps, allied, armySize, fights, headline, roomless, theName } from './game';
 import { reformNames } from './drawn';
 import { DIPLOMACY, tradePartners } from './diplomacy';
-import { campXp, civicSum, deliverCivic, hallShare, settledFor, settledTownsOn } from './buildings';
+import { campXp, civicKeep, civicSum, deliverCivic, hallShare, settledFor, settledTownsOn } from './buildings';
 import { dealsOf, tradeIncome } from './trade';
 import { airIncomeLoss } from './air';
 import { seaIncomeLoss } from './navy';
@@ -37,6 +37,7 @@ import { wxBill } from './wxstations';
 import { moneyShare } from './squeeze';
 import { SURPLUS, surplusDue } from './surplus';
 import { formedWith, handDownCancelled, handDownPrice, handDownTaken, vetCancelled } from './unitcards';
+import { staffRaises } from './staffcards';
 import { prizeIncome, prizeOut, prizeRules } from './prizes';
 import { govMul } from './government';
 import { MANPOWER, drawMen, menSpare, ownMen, raisable, returnMen } from './manpower';
@@ -44,6 +45,7 @@ import { raiseMorale } from './morale';
 import { WORLD_MAP, armyIdle, peaceFooting, shoreOf, warFooting, warWorkLeft } from './world';
 import { footLabel, footLineStays, footShare } from './footing';
 import { bargainCost, bargainGoodsMoney, bargainMoney, bargainRules, bargainSales } from './bargains';
+import { staffKnows } from './staffknows';
 
 export interface BuildSpec { label: string; divs: number; cost: number; months: number; blurb: string }
 
@@ -457,26 +459,42 @@ export function ledger(g: Game, nat: string): Ledger {
   };
 }
 
+/** What falls on a nation's month as a whole, whatever each of its provinces and towns pays: income's own terms, in its order. */
+interface Nationwide { works: number; prizes: number; footing: number; trade: number; bargains: number; flat: number; by: number[] }
+
+function nationwide(g: Game, nat: string): Nationwide {
+  const n = g.nations[nat];
+  // The level of the campaign adds to the player's earnings, or to his rivals': at the fair level, nothing.
+  const gift = traitMoney(g, nat);
+  return {
+    works: n.offmap?.industry ?? 0, prizes: prizeIncome(g, nat).total,
+    footing: footShare(g, nat, n.atWar.length ? warFooting(g, nat) ?? 1 : peaceFooting(g, nat) ?? PRODUCTION.peaceIncome),
+    // Trade is by agreement. (And a neutral's bargains, release 2: what it sells, and the goods a country that keeps no stocks buys.)
+    trade: tradeIncome(g, nat), bargains: bargainMoney(g, nat), flat: gift.flat,
+    // Factories short of steel, coal and rubber stand idle part of the month (supIncome).
+    by: [1 - seaIncomeLoss(g, nat), 1 - airIncomeLoss(g, nat), techMul(g, nat, 'industry'), incomeMul(g, nat), gift.mul, supIncome(g, nat), govMul(g, nat, 'income')],
+  };
+}
+
+/** The month's income from its parts: what the provinces pay, the seats of government, and the towns' buildings, which pay their own way. */
+function monthOf(w: Nationwide, lands: number, seat: number, towns: { commerce: number; farms: number; tax: number }): number {
+  let m = (lands + (seat + w.works + w.prizes)) * w.footing + (w.trade + towns.commerce + towns.farms + towns.tax + w.bargains) + w.flat;
+  for (const x of w.by) m *= x;
+  return m;
+}
+
 /** Production points a nation earns this month, before its forces are paid for. */
 export function income(g: Game, nat: string): number {
   const n = g.nations[nat];
   if (budgeted(g)) {
-    let sum = 0, seat = n.offmap ? BUDGET.capital : 0;
+    let lands = 0, seat = n.offmap ? BUDGET.capital : 0;
     for (const r of g.regions) {
       if (r.ctrl !== nat) continue;
       const y = provinceYield(g, r, nat);
-      sum += y.land + y.port + y.oil + y.fac;
+      lands += y.land + y.port + y.oil + y.fac;
       seat += y.capital;
     }
-    sum += seat + (n.offmap?.industry ?? 0) + prizeIncome(g, nat).total;
-    // Trade is by agreement, and the towns' buildings pay their own way.
-    const towns = civicSum(g, nat, keepsStores(g, nat));
-    // (And a neutral's bargains, release 2: what it sells, and the goods a country that keeps no stocks buys.)
-    const trade = tradeIncome(g, nat) + towns.commerce + towns.farms + towns.tax + bargainMoney(g, nat);
-    // The level of the campaign adds to the player's earnings, or to his rivals': at the fair level, nothing.
-    const gift = traitMoney(g, nat);
-    // Factories short of steel, coal and rubber stand idle part of the month.
-    return (sum * footShare(g, nat, n.atWar.length ? warFooting(g, nat) ?? 1 : peaceFooting(g, nat) ?? PRODUCTION.peaceIncome) + trade + gift.flat) * (1 - seaIncomeLoss(g, nat)) * (1 - airIncomeLoss(g, nat)) * techMul(g, nat, 'industry') * incomeMul(g, nat) * gift.mul * supIncome(g, nat) * govMul(g, nat, 'income');
+    return monthOf(nationwide(g, nat), lands, seat, civicSum(g, nat, keepsStores(g, nat)));
   }
   let fac = 0;
   for (const r of g.regions) if (r.ctrl === nat) fac += r.owner === nat ? r.fac : r.fac * PRODUCTION.occupiedIncome;
@@ -487,6 +505,35 @@ export function income(g: Game, nat: string): number {
   // What comes by sea can be sunk on the way: cargoes on the convoy routes, ore from the north.
   // And the factories turn out more, or less, as the nation's production methods run ahead of or behind their time.
   return ((PRODUCTION.baseIncome + fac) * (n.atWar.length ? 1 : PRODUCTION.peaceIncome) + trade) * (1 - seaIncomeLoss(g, nat)) * (1 - airIncomeLoss(g, nat)) * techMul(g, nat, 'industry');
+}
+
+/**
+ * A nation's income with its provinces' pay kept apart, for a question asked of many towns in turn. `now` is its income
+ * as it stands. `again` is what income() would answer if it were asked now, provided nothing but the damage of these
+ * towns has changed since the book was opened: it reads those towns again and adds the rest up as income does, term by
+ * term in the same order, so the answer is income's own to the last digit (tests/income-book.test.ts).
+ */
+export interface IncomeBook { now: number; again: (changed: Region[]) => number }
+
+export function incomeBook(g: Game, nat: string): IncomeBook {
+  if (!budgeted(g)) return { now: income(g, nat), again: () => income(g, nat) };
+  const whole = nationwide(g, nat), offmap = g.nations[nat].offmap ? BUDGET.capital : 0;
+  const own = g.regions.filter((r) => r.ctrl === nat).map((r) => { const y = provinceYield(g, r, nat); return { r, lands: y.land + y.port + y.oil + y.fac, seat: y.capital }; });
+  const paid: { r: Region; kind: 'commerce' | 'tax'; pays: number; got: number }[] = [];
+  const { farms } = civicSum(g, nat, keepsStores(g, nat), (r, kind, pays) => paid.push({ r, kind, pays, got: pays * civicKeep(g, r) }));
+  const again = (changed: Region[]): number => {
+    let lands = 0, seat = offmap;
+    for (const o of own) {
+      if (!changed.includes(o.r)) { lands += o.lands; seat += o.seat; continue; }
+      const y = provinceYield(g, o.r, nat);
+      lands += y.land + y.port + y.oil + y.fac;
+      seat += y.capital;
+    }
+    const towns = { commerce: 0, farms, tax: 0 };
+    for (const p of paid) towns[p.kind] += changed.includes(p.r) ? p.pays * civicKeep(g, p.r) : p.got;
+    return monthOf(whole, lands, seat, towns);
+  };
+  return { now: again([]), again };
 }
 
 /** What the forces cost this month, in all. */
@@ -779,7 +826,8 @@ export function gunsWanted(g: Game, nat: string): boolean {
   if (guns >= G.most || guns * G.per >= rest) return false;
   let dug = 0;
   for (const c of g.corps) {
-    if (c.dead || !c.dug || !n.atWar.includes(c.nat) || !g.regions[c.reg].nb.some((j) => g.regions[j].ctrl === nat)) continue;
+    // (The enemy under your fog, release 2, staffknows.ts: a line is known to be dug in once its corps are identified.)
+    if (c.dead || !c.dug || !n.atWar.includes(c.nat) || !g.regions[c.reg].nb.some((j) => g.regions[j].ctrl === nat) || staffKnows(g, nat, c).level === 'none') continue;
     if (++dug >= G.facing) return true;
   }
   return false;
@@ -863,7 +911,9 @@ export function aiProduction(g: Game, nat: string): void {
     if (spare < cost * BUDGET.debt.aiMargin) break;
     // Nor does it raise new corps with men its armies in the field are waiting for (the grand campaign).
     if (!men(kind, specOf(g, kind)!.divs)) break;
-    if (!orderCorps(g, nat, kind, at)) break;
+    // (Release 2, staffcards.ts 'The staff prepares') A computer staff raises it round veterans where it has a seasoned
+    // corps standing whole and out of contact: the same corps at the same price. Null with the switch off.
+    if (!(staffRaises(g, nat, kind, at) ?? orderCorps(g, nat, kind, at))) break;
     spare -= cost;
   }
 }

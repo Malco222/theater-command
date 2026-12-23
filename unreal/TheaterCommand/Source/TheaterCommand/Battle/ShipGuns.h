@@ -130,6 +130,9 @@ namespace ShipGuns
 		bool bFighting = false; // a fighter on a pass or in a fight (its own side's guns hold on what it is after)
 		bool bFalling = false;  // going down: no gun is laid on it, unless a ship's guns are seen bringing it down (Kill)
 		bool bHold = false;     // the scene holds every ship's fire on it
+		/** ("Ships throw up a wall of anti-aircraft fire", Gunnery::bWall) The ship it is on its dive or torpedo run at,
+		 * by her id; -1 none (and always with the wall off: nothing reads it then). */
+		int RunAt = -1;
 	};
 
 	/** What the guns do, for the scene to play. */
@@ -167,6 +170,16 @@ namespace ShipGuns
 		int OutOfReach = 0;       // a gun laid on a plane past its reach, a friend, or one held (by construction 0)
 		int Held = 0;             // frames a gun held on a plane its own side's fighters were after
 		int MostStreams = 0;
+		// ("Ships throw up a wall of anti-aircraft fire", Gunnery::bWall; all 0 with it off) Heavy rounds the bearing
+		// batteries fired while a dive or torpedo run was on, those shown, those the shown room had no place for; the
+		// most shown in any second of the guns' clock and the most bursts hanging at once; the frames the wall was up;
+		// short rounds and spent rounds shown pocking the sea; splashes of the splash wall shown; the most splashes of it
+		// standing at once.
+		long WallDue = 0, WallShown = 0, WallCut = 0;
+		int WallMostSecond = 0, WallMostAlive = 0;
+		long WallFrames = 0;
+		int Pocks = 0, WallSplashes = 0, WallMostSplashes = 0;
+		std::map<int, long> WallDueBy, WallShownBy; // (by ship id: what each ship's batteries fired, and what of it was shown)
 		std::set<std::string> Fired;              // each gun that fired, by name
 		std::map<std::string, std::string> Kits;  // each ship's guns as drawn (her name or id: Describe)
 	};
@@ -183,6 +196,49 @@ namespace ShipGuns
 		 * ships' first. */
 		int MostStreams = 64;
 		double RoundsMost = 4.0;
+		/**
+		 * "Ships throw up a wall of anti-aircraft fire" (the Battle rules card's flyShipFlak; Brian, 15 December 2026:
+		 * "when the torpedo or dive bombers are going after a ship have tons of anti aircraft gun flak like real like").
+		 * Off (as every scene has it unless it asks): as before, to the byte. On, while any plane is on its dive or torpedo
+		 * run at a ship (Plane::RunAt), the heavy rounds shown are what the bearing batteries fire (their barrels, their
+		 * rate, the half that bear, her crews as manned), no longer RoundsMost a second: at most WallRoundsMost a second
+		 * (banked to WallBankS of it, so never more than WallRoundsMost x (1 + WallBankS) in any second) and WallBurstsMost
+		 * hanging at once (a burst hangs WallHangS: the effects kit's linger.flak.gone_s; the shares are held to nine tenths
+		 * of what that room keeps up), the ships most under attack and nearest the eye first and the rest thinned evenly, every
+		 * ship that fires showing her share. The light guns' streams drawn at once rise to WallStreamsMost, shared out
+		 * between the ships the same way, each ship's nearest the eye first; every crew prefers a plane on its run, so
+		 * the streams of several ships meet on each attacker. Against a torpedo plane low over the sea the splash wall
+		 * (Splash, What "wall") stands at most WallSplashMost at once over WallSplashS. Spent and short rounds fall back
+		 * into the sea about the firing ships (Splash, What "pock"): at most WallPockMost a second (WallPockMost x (1 + WallBankS) in
+		 * any one), none farther than
+		 * WallPockEyeM from the eye. Nothing here touches a plane's fate: kills are still only Kill's.
+		 */
+		bool bWall = false;
+		double WallRoundsMost = 14.0, WallBankS = 0.5;
+		int WallBurstsMost = 650;
+		double WallHangS = 50.0;
+		int WallStreamsMost = 96;
+		int WallSplashMost = 40;
+		/** (bWall, the heavier wall of 22 December 2026: Brian's Mac of 16 December showed some ten bursts in a view while
+		 * three hundred hung over the fleet, nearly all of them behind the planes and so behind the eye that follows
+		 * them.) A director laying the wall takes its lead between these of the true one: barrage fire is laid ahead of
+		 * the attackers, in the sky they must fly through, where before each burst fell 5 to 35 % short of its plane
+		 * (0.65 to 0.95). And a ship's fire is shown by how near the eye her director's plane is as well: within
+		 * WallEyePlaneM whole, up to three times as near, down to half as far. */
+		double WallLeadLo = 0.9, WallLeadHi = 1.35;
+		double WallEyePlaneM = 1200.0;
+		/** (bWall) Barrage fire: this share of the rounds laid on a plane on its run burst farther along its run, in the
+		 * sky between it and its ship that it has yet to fly through, up to WallAheadS of its flight ahead of where it
+		 * will be (never past its ship, never under WallAheadFloorM over the sea), scattered wider the farther ahead. A
+		 * burst hangs, so the attacker flies into a sky already full of them, and the eye that follows it sees them
+		 * ahead of it, where before they burst about and behind it and were left astern in a second or two. */
+		double WallAheadShare = 0.65, WallAheadS = 18.0, WallAheadFloorM = 80.0;
+		/** (bWall) Whom the batteries are laid on: of the planes on their runs, one within WallEyePickM of the eye is
+		 * taken as if it were nearer its ship (WallEyePickLeast of the way at the eye itself), so the ships that bear on
+		 * the planes the eye follows fire on them a little before the others they could have picked. The looks only. */
+		double WallEyePickM = 2500.0, WallEyePickLeast = 0.5;
+		double WallSplashS = 10.0;
+		double WallPockMost = 4.0, WallPockEyeM = 6000.0;
 		/** Where the eye is. */
 		Vec Eye;
 
@@ -197,6 +253,13 @@ namespace ShipGuns
 		 * its own way).
 		 */
 		bool Kill(double Now, const Plane& P, const std::vector<Hull>& Ships, std::vector<Shot>& Out);
+		/**
+		 * (bWall) A plane the battle says the ships' guns hit but did not bring down, as the scene shows that hit: the
+		 * nearest ship's light guns inside their reach are laid on it for a moment, so her streams are seen on it as it is
+		 * struck. No round is shown here (the scene shows the hit itself) and nothing is counted. True if a ship's guns
+		 * were laid on it.
+		 */
+		bool Hurt(double Now, const Plane& P, const std::vector<Hull>& Ships);
 		/** Every stream stopped (a scene paused, or ending). */
 		void StopAll(std::vector<Shot>& Out);
 		const Tally& Tallied() const { return Count; }
@@ -226,6 +289,7 @@ namespace ShipGuns
 		{
 			int Plane = -1;
 			double Until = 0.0;
+			bool bHurt = false; // (Hurt: laid on it, its rounds seen striking no more often than a stream's)
 		};
 		Dice Roll;
 		Tally Count;
@@ -236,5 +300,22 @@ namespace ShipGuns
 		std::vector<Shell> Shells;          // shells, and rounds striking, on their way
 		std::set<int> Firing;
 		double Budget = 0.0;                // heavy rounds that may be shown now (RoundsMost a second, banked up to it)
+		// (bWall: the shown room's bank, the bursts and the splashes shown with the times they stand from and until, each
+		// ship's credit toward her next round shown, the second's count and its start, the pocks' bank)
+		double WallBank = 0.0;
+		std::vector<std::pair<double, double>> WallAlive, WallSplashAlive;
+		std::map<int, double> WallCredit;
+		int WallThisSecond = 0;
+		double WallSecondAt = -1.0;
+		std::vector<double> WallPockSeen; // (bWall: when the spent rounds shown in the last second landed)
+		double WallPockBank = 0.0;
+		/** (bWall) Whether a plane on its run is in the air now, and the weight each ship's fire is shown by: the planes on
+		 * their run at her and near her, and how near the eye she is. */
+		bool WallUp(const std::vector<Plane>& Planes) const;
+		double WallWeight(const Hull& H, const std::vector<Plane>& Planes) const;
+		double WallEyePick(const Plane& P) const; // (bWall: how much before the others a plane on its run near the eye is picked)
+		/** (bWall) The share of each ship's due rounds shown (0 to 1), each by her weight, so that the shares of all of them
+		 * come to WallRoundsMost a second: the heaviest first, the rest thinned evenly. */
+		static std::map<int, double> WallShares(const std::map<int, double>& Rate, const std::map<int, double>& Weight, double Most);
 	};
 }

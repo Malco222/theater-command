@@ -193,10 +193,13 @@ int main(int Argc, char** Argv)
 	// (pins: B17.json and panels.json as they stood at 30899121, when the row was added. A change to either made on purpose
 	// (panels.json baked again, say) fails these two, and is no fault of the row: then set the new size and hash here.)
 	// (15 December 2026: both aircraft files pinned again with Tools/plane_shade.py's "shade" list baked in as the last list
-	// of each shape, and no other byte changed: air_plane_shade_test checks the lists.)
+	// of each shape, and no other byte changed: air_plane_shade_test checks the lists. 22 December: B17Fine.json again with
+	// her navigator, Tools/plane_crew.py, after its near shape's last point and triangle; that tool's
+	// --check holds the rest of the file to the sha256 it had. Late on 22 December: again, her men right side out in her
+	// file and the back of a head in each of her nine helmets (AIR-SCENE.md item 119), by the same tool.)
 	Check(bOld && OldText.size() == 1635687u && Print(OldText) == 0xe1ec44f7681d6dc0ull, "B17.json the base's bytes, as pinned here (the row off reads them; changed on purpose? update the pin)",
 		std::to_string(OldText.size()) + " bytes, " + Hex(Print(OldText)));
-	Check(bFineFile && FineText.size() == 10827755u && Print(FineText) == 0x605ce1a4dd1710fdull, "B17Fine.json the modeller's file as handed over (sha256 5e1f3900...d0d79b) with its shade baked in, as pinned here",
+	Check(bFineFile && FineText.size() == 11151490u && Print(FineText) == 0x77ca63529e11ad68ull, "B17Fine.json the modeller's file as handed over (sha256 5e1f3900...d0d79b) with her men right side out, its shade baked in, her navigator added and the backs of her men's heads, as pinned here",
 		std::to_string(FineText.size()) + " bytes, " + Hex(Print(FineText)));
 	Check(bPanels && Panels.size() == 186570u && Print(Panels) == 0x24d2774256b94f3full, "panels.json the base's bytes, as pinned here (the row off reads it alone; changed on purpose? update the pin)",
 		std::to_string(Panels.size()) + " bytes, " + Hex(Print(Panels)));
@@ -307,7 +310,10 @@ int main(int Argc, char** Argv)
 				++Others;
 			}
 		}
-		Check(Following == 1 && AirUnitColours::LinesTakeCoat("B17Fine") && !AirUnitColours::LinesTakeCoat("B17"), "only the finer B-17's lines take the coat's colour; today's models' never",
+		// (15 December 2026: and the finer files of the row flyPlanesFine, the same modeller's make, eight with the Lancaster and the three carrier aircraft of 22 December; air_planes_fine_test
+		// checks theirs)
+		Check(Following == 9 && AirUnitColours::LinesTakeCoat("B17Fine") && !AirUnitColours::LinesTakeCoat("B17") && !AirUnitColours::LinesTakeCoat("He111") && !AirUnitColours::LinesTakeCoat("Bomber"),
+			"only the finer files' lines take the coat's colour (the finer B-17's and the eight of flyPlanesFine); today's models' never",
 			std::to_string(Others) + " others;" + Which);
 	}
 
@@ -322,7 +328,7 @@ int main(int Argc, char** Argv)
 	if (bSource)
 	{
 		const std::string Reader = "TEXT(\"Models\") / (Kind + TEXT(\".json\"))";
-		Check(Count(Battle, Reader) == 5 && Count(Colours, Reader) == 1, "six readers of a model's file by its shape's name: the airscrews (near, and far with the row flyPropSpin), the tally, the bay, the earned colours, and the soft airscrews' blur disc (flyPropSoft, AirParts::TakeBlurOnly)",
+		Check(Count(Battle, Reader) == 7 && Count(Colours, Reader) == 1, "eight readers of a model's file by its shape's name: the airscrews (near, and far with the row flyPropSpin), the tally, the bay, the earned colours, and the soft airscrews' blur disc (flyPropSoft, AirParts::TakeBlurOnly), and the panes (flyGlass, AirParts::TakePanes), and the guns (flyGunsTurn, AirParts::TakeGuns)",
 			std::to_string(Count(Battle, Reader)) + " in AirBattle.cpp, " + std::to_string(Count(Colours, Reader)) + " in AirBattleUnitColours.cpp");
 		Check(Count(Battle, "AirShow::FileOf(AirParts::Narrow(Named ? *Named : Model), true)") == 1 && Count(Battle, "State->B17FineOn == 1") >= 2,
 			"ModelFor names the finer file while the battle's row is on, and only then");

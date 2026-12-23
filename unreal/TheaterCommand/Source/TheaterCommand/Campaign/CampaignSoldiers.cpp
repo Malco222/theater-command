@@ -576,6 +576,19 @@ namespace SoldierParts
 	}
 }
 
+FString FMiniatureMesh::FigureKit(const FString& Tag, TArray<FLinearColor>* OutPaints)
+{
+	const SoldierParts::FKit K = SoldierParts::KitFor(Tag);
+	if (OutPaints)
+	{
+		// (in the soldier files' paint order, as Figure hands the sculpted figure its kit)
+		*OutPaints = { K.Tunic, K.Trousers, K.Boots, K.bTallBoots ? K.Boots : K.Lower, K.Straps, K.HelmetPaint, K.Pack };
+	}
+	static const TCHAR* const Heads[] = { TEXT("pot"), TEXT("stahl"), TEXT("brodie"), TEXT("soviet"), TEXT("adrian"), TEXT("round"), TEXT("eastern"), TEXT("cap"), TEXT("dome"),
+		TEXT("peaked"), TEXT("sun"), TEXT("fieldcap") };
+	return Heads[FMath::Clamp(static_cast<int32>(K.Helmet), 0, 11)];
+}
+
 void FMiniatureMesh::Soldier(const FString& Tag, const FVector& Where, double Metre, double Turn, bool bFine)
 {
 	Figure(Tag, 0, Where, Metre, Turn, bFine);

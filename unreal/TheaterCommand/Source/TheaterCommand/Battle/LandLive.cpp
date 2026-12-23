@@ -1,4 +1,5 @@
 #include "Battle/LandLive.h"
+#include "Battle/LandLivePace.h"
 
 #include "TheaterCommand.h"
 #include "HAL/Event.h"
@@ -46,6 +47,16 @@ namespace
 		}
 		return Out;
 	}
+
+	/** The vehicles knock down what they drive through on the screen (the look "knockdown", or "all", in
+	 * -TheaterLandTrial=, read as the battle reads it: its LandParts::OnTrial). */
+	bool KnocksDown()
+	{
+		FString Looks;
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterLandTrial="), Looks, false);
+		Looks = FString::Printf(TEXT(",%s,"), *Looks.Replace(TEXT(" "), TEXT("")).ToLower());
+		return Looks.Contains(TEXT(",knockdown,")) || Looks.Equals(TEXT(",all,"));
+	}
 }
 
 FLandLive::FLandLive()
@@ -78,8 +89,8 @@ namespace
 		// (Brian, 22 November 17:33Z, "make it where we can toggle it off", and 21:21Z, each starting on)
 		{ TEXT("phones"), TEXT("Field telephones"), TEXT("The defence's posts are wired to their headquarters, so orders reach them quickly until shellfire cuts a line. Off: no telephone lines."), TEXT("TheaterLandNoPhones"), true, nullptr },
 		// (release 1.5: Stretcher bearers start off, the release 1.5 lead 23 Nov 05:37Z under Brian's rule that a new rule ships on only
-		// if it plays clean. The pre-check's land_live found a light case the rules stand back up still lying on screen: the live
-		// feed never takes his fall back, and the 3D has no man getting up. -TheaterLandRuleBearers turns them on for a run.)
+		// if it plays clean: a light case the rules stood back up still lay on the screen. Mended since (TESTS-5: TrackDelta.rose, and
+		// LandMen's man getting up), so release 2's ship list turns the row on. -TheaterLandRuleBearers turns them on for a run.)
 		{ TEXT("bearers"), TEXT("Stretcher bearers"), TEXT("Bearers carry the wounded back, and the lightly hurt return to the line later in the battle. Off: no one comes back."), TEXT("TheaterLandNoBearers"), false, TEXT("TheaterLandRuleBearers") },
 		{ TEXT("patrol"), TEXT("Night patrol"), TEXT("While you place your army, send a unit on foot out the night before to find hidden posts; it may be caught. Needs Forest ambushes. Off: no patrols."), TEXT("TheaterLandNoPatrol"), true, nullptr },
 		// (looks only, release 2: Brian, 23 November 01:11Z, "Do all of these"; the 3D game draws them once its own trial
@@ -115,6 +126,12 @@ namespace
 		// off (tests/land-seasoned). Off until a Mac off/on line and the art director pass it; -TheaterLandRuleSeasoned
 		// turns it on for a run.)
 		{ TEXT("seasoned"), TEXT("Experience you can see"), TEXT("A squad's training shows in how it moves. Green squads bunch together and freeze for a moment when first fired on; veterans keep wider gaps and get down at once. Needs Squads of individuals on. Off: every squad spaces itself and reacts alike."), TEXT("TheaterLandNoSeasoned"), false, TEXT("TheaterLandRuleSeasoned") },
+		// (Veterans hear it coming, release 2: Brian, 28 November 2026, "approve all of these"; the design director's ruling
+		// DD-0236, form 3: under a far gun's shell trained men are flat before it lands, new men a beat too late. The
+		// drill's, looks only, by the block's experience alone: the men lost already read it, and a battle ends the same
+		// with it on or off (tests/land-shellwise). A mortar bomb gives no notice, so it is not in it. On by the ship
+		// list; Brian's pick, 22 December 2026.)
+		{ TEXT("shellwise"), TEXT("Veterans hear shells coming"), TEXT("Men near where a far gun's shell comes down throw themselves flat. Veterans hear it in time and are down before it lands; new men stay on their feet a moment too long. Looks only: veterans already lose fewer men, and now you can see why. Off: everybody ducks only once the shell has burst."), TEXT("TheaterLandNoShellwise"), false, TEXT("TheaterLandRuleShellwise") },
 		// (When the leader falls, release 2: Brian, 25 November 15:11Z, "do those 3 ideas": the squad hesitates a few
 		// seconds, then the next man takes charge. The drill's, looks only: the acting leader is marked in the drill and
 		// no man's model is swapped; it works only with squad life on, and a battle ends the same with it on or off
@@ -124,9 +141,10 @@ namespace
 		// (Tanks with minds of their own, release 2: Brian, 25 November 15:57Z, "i dont want the tanks and vehicles doing
 		// the exact same thing as each other. i want everything to see like it has its own mind". The drill's, looks only:
 		// the block's place and pace stay the rules', and a battle ends the same with it on or off (tests/land-tank-mind).
-		// It needs neither squad life nor the drill book. Off until a Mac off/on line and the art director pass it;
-		// -TheaterLandRuleTankMind turns it on for a run.)
-		{ TEXT("tankmind"), TEXT("Tanks with minds of their own"), TEXT("Each tank and vehicle acts for itself within its platoon's plan: it takes up an order at its own moment, stops briefly at its own spot to fire and moves on while its partner covers, and keeps its hull to the threat and its turret on its own arc. Off: a platoon's tanks drive, halt and turn as one."), TEXT("TheaterLandNoTankMind"), false, TEXT("TheaterLandRuleTankMind") },
+		// It needs neither squad life nor the drill book. Built by the tanks helper (AI-3, AI-9, AI-10, AI-12, HITS-6:
+		// drill.ts minds, drill.json tankmind). -TheaterLandRuleTankMind turns it on for a run, -TheaterLandNoTankMind
+		// off.)
+		{ TEXT("tankmind"), TEXT("Tanks with minds of their own"), TEXT("Each tank acts for herself within her platoon's plan: she takes up an order at her own moment, keeps her own place in a line or a wedge 30 to 50 m from her mates, halts at her own spot to fire and moves on while her partner covers, fires her main gun from the halt, and keeps her own target, her hull to the threat and her turret on it. Most rounds fired at tanks miss, the more the further. Off: a platoon's tanks drive, halt and fire as one, and most rounds at tanks strike."), TEXT("TheaterLandNoTankMind"), false, TEXT("TheaterLandRuleTankMind") },
 		// (Tank machine guns, release 2: Brian, 25 November 15:55Z, "i never see the machine guns on the tanks firing",
 		// and 15:56Z, "i dont want it to be all the time as thats unrealistic with ammo". The drill's, looks only: a
 		// battle ends the same with it on or off (tests/land-tankmg). It needs neither squad life nor the drill book.
@@ -134,13 +152,34 @@ namespace
 		{ TEXT("tankmg"), TEXT("Tank machine guns"), TEXT("Tanks fire their machine guns at enemy soldiers in short bursts, each tank at her own moment and at targets worth the rounds, with pauses between, and they ease off as their ammunition runs down. Off: tanks' machine guns stay silent."), TEXT("TheaterLandNoTankMg"), false, TEXT("TheaterLandRuleTankMg") },
 		// (Only anti-tank weapons take a tank, release 2: Brian, 25 November 15:58Z, "are bullets taking out german
 		// tanks? cannon fire or bazookas should be the only think taking them out". A REAL rule (the rules' sim.pierce,
-		// LAND.pierce): it changes results, so it stays off until the design director's ruling and the paired measure
-		// pass it, then a Mac off/on line; -TheaterLandRulePierce turns it on for a run.)
+		// LAND.pierce): it changes results. He kept it off until it played fair, and said yes to it on 22 December,
+		// when it did. On from the ship list (Release2Ship.cpp, with the figures); -TheaterLandNoPierce turns it off for a run.)
 		{ TEXT("pierce"), TEXT("Only anti-tank weapons stop tanks"), TEXT("Rifles and machine guns can no longer knock out a tank. A tank falls only to other tanks, to guns, to anti-tank launchers at short range, or to infantry assaulting it up close. Off: infantry fire wears tanks down from as far as it can reach."), TEXT("TheaterLandNoPierce"), false, TEXT("TheaterLandRulePierce") },
+		// (Planes hit what they fly over, release 2: the land playtest's HITS-7, 22 December. A real rule (the rules'
+		// sim.runs): the staff's fighters do the same harm, laid where they fly. On from the ship list (Release2Ship.cpp);
+		// -TheaterLandNoRuns turns it off for a run.)
+		{ TEXT("runs"), TEXT("Planes hit what they fly over"), TEXT("Fighters called in by either staff lay their strafing runs over the units they are after, and a unit they cannot reach in one pass waits for the next. Off: a run goes down the front of one unit, and others far to the side lose men to it as well."), TEXT("TheaterLandNoRuns"), false, TEXT("TheaterLandRuleRuns") },
+		// (Tanks duel at long range, release 2: the land playtest's AI-10, "tanks duelled muzzle to muzzle", 22 December.
+		// A REAL rule (the rules' sim.long, LAND.long), and only with Line of sight on. On or off from the ship list
+		// (Release2Ship.cpp); -TheaterLandNoLongshot turns it off for a run.)
+		{ TEXT("longshot"), TEXT("Tanks duel at long range"), TEXT("Tanks open fire on enemy tanks they can see from about 600 metres, close to about 330 and fight it out there; far shots do less. Against everything else they fight as before. Needs Line of sight. Off: tanks drive to within about 200 metres of each other before they fire."), TEXT("TheaterLandNoLongshot"), false, TEXT("TheaterLandRuleLongshot") },
+		// (Line of sight, release 2: the land playtest's AI-5, AI-6, GROUND-1, GROUND-2 and GROUND-14, 15 December. A REAL
+		// rule (the rules' sim.sight, LAND.los): it changes results. On from the ship list (Release2Ship.cpp);
+		// -TheaterLandNoSight turns it off for a run.)
+		{ TEXT("sight"), TEXT("Line of sight"), TEXT("Units fire only at enemies they can see: hedges, woods, houses and the rise of the ground hide what is behind them, and guns firing from far back hit half as hard where nobody on their side can see the target. Men behind a hedge bank or a wall are harder to hit through it, and a unit that goes quiet in a wood hides again. The battle may run a quarter longer, as an attack must find its enemy first. Off: every unit fires at any enemy in range, through anything, as before."), TEXT("TheaterLandNoSight"), false, TEXT("TheaterLandRuleSight") },
 		// (Men who leave the field are seen leaving, release 2: Brian, 25 November 17:11Z, "some soldiers freeze and
 		// then disapear". The drill's, looks only: a battle ends the same with it on or off (tests/land-exits). Off
 		// until a Mac off/on line and the art director pass it; -TheaterLandRuleExits turns it on for a run.)
 		{ TEXT("exits"), TEXT("Soldiers leave the field on foot"), TEXT("Men who run away keep running past the edge of the field, and the men of a unit that falls back are seen running to the rear until they are gone, instead of stopping where they stand and vanishing. Off: a unit that leaves the battle disappears where it is."), TEXT("TheaterLandNoExits"), false, TEXT("TheaterLandRuleExits") },
+		// (Wounded you can see, release 2: the land fix of 15 December (ODDS-11's drawn half; Brian's rule 1, "every hit
+		// shows on what it struck"). The drill's, looks only: with the stretcher bearers off, about three in four of the
+		// men who fall lie wounded, at one rate for every army (the rules' own killed share, at its mean). Off: every
+		// man who falls lies dead, as before; -TheaterLandNoFallen turns it off for a run.)
+		{ TEXT("fallen"), TEXT("Wounded you can see"), TEXT("Of the soldiers who fall, about three in four lie wounded where they fell, alive, moving and calling for help, as the records have it, the same in every army. Off: every soldier who falls lies dead."), TEXT("TheaterLandNoFallen"), false, TEXT("TheaterLandRuleFallen") },
+		// (Each man his own spacing and pace, release 2: Brian, 22 December 16:49Z, "i want each person to feel like their
+		// own person and not unified group running with the same look and feel". The drill's, looks only: a battle ends the
+		// same with it on or off (tests/land-ownpace). On by the ship list, his card of 22 December; -TheaterLandNoOwnPace turns it off for a run.)
+		{ TEXT("ownpace"), TEXT("Each soldier at his own pace"), TEXT("Soldiers on the move keep uneven gaps, and each goes at a pace of his own, dropping back a few steps and catching up again. Off: a squad keeps even places and one pace."), TEXT("TheaterLandNoOwnPace"), false, TEXT("TheaterLandRuleOwnPace") },
 		// (Machine gun and mortar teams at work, release 2: Brian, 25 November 14:15Z, machine gun and mortar teams "lay down
 		// suppressing fire, such as the German MG 42 and the US machine gun". The drill's, looks only: where a team sets up,
 		// how its crew works the gun (number two at the feed, the NCO with his glasses, bearers running ammunition), bursts
@@ -241,6 +280,15 @@ namespace
 		//   (never over 0.36), three soft sweeps turning in it at the scene's slow turn, its tips' paint a ring, no edge
 		//   anywhere; a stopped, feathered engine's blades still and sharp, their tips in their paint.
 		{ TEXT("flyPropFilm"), TEXT("Close airscrews as film shows them"), TEXT("In the battle in the air, a turning airscrew seen close is a see-through veil with soft sweeps turning in it and a ring where its painted tips run, as wartime film shows them, never dark and never a sharp blade; only a stopped engine's feathered blades stand still, with their painted tips. Off: close to, the airscrews as Airscrews a soft blur close to draws them."), TEXT("TheaterAirNoPropFilm"), false, TEXT("TheaterAirPropFilm") },
+		// (Running airscrews seen over bright cloud, 15 December 2026, pass 3: the Mac's stills of that day, the film veil not
+		// seen at all over a white cloud deck at strength 1.0 or 1.4, so a near B-17 over cloud looked as if her engines
+		// were stopped. Looks only: nothing the rules count reads it. Its key begins "fly" only so that FLandLive::Start
+		// passes it over; the air battle reads it once a battle (AAirBattle::PropCloudOn); it is never sent to the land
+		// rules. Battle/AirLooks.h's flyPropOverCloud.)
+		// - flyPropOverCloud: the near film disc (flyPropFilm) and the far faint disc (flyPropBlur) each take a larger share
+		//   of the light behind them, in the blades' own dark grey, eased so it never passes 0.55: a bright deck sits on the
+		//   tone curve's shoulder, where the film veil's small share moved the screen a level or two.
+		{ TEXT("flyPropOverCloud"), TEXT("Running airscrews seen over bright cloud"), TEXT("In the battle in the air, a turning airscrew takes a share of the light behind it, so that over a bright white cloud deck its disc, its soft sweeps and its tips' ring are seen as on wartime film, and an aircraft whose engines run never looks as if they had stopped; over blue sky it is a grey veil and over the sea as faint as before, never a dark plate. Off: the airscrews as Close airscrews as film shows them and Far airscrews a faint blur draw them."), TEXT("TheaterAirNoPropOverCloud"), false, TEXT("TheaterAirPropOverCloud") },
 		// (The aircraft's paint shaded and worn, 15 December 2026, release 2. Brian: "use blender of whatever you need to
 		// help improving the graphics to make it look even more realistic". Looks only: nothing the rules count reads
 		// them. Their keys begin "fly" only so that FLandLive::Start passes them over; the air battle reads each once a
@@ -252,6 +300,72 @@ namespace
 		//   patches about a tenth darker and paler than the paint, fixed on the aircraft, and bare metal in small specks
 		//   where its file says the paint is worn. The far copies keep the plain ink.
 		{ TEXT("flyPlaneWorn"), TEXT("Worn paint on aircraft"), TEXT("In the battle in the air, the aircraft near you wear paint that has seen service: soft patches a little darker and paler than the paint, and bare metal showing in small specks along leading edges and walkways. Off: every aircraft one even colour a paint."), TEXT("TheaterAirNoPlaneWorn"), false, TEXT("TheaterAirPlaneWorn") },
+		// (The finer bombers and attack aircraft, 15 December 2026, release 2, AIR-SCENE.md item 100: Brian, "use blender of
+		// whatever you need to help improving the graphics to make it look even more realistic". The modeller's newer
+		// He 111, Ju 87 Stuka, Il-2 Sturmovik and plain twin-engined bomber (Content/Models/He111Fine.json, StukaFine.json,
+		// SturmovikFine.json, BomberFine.json; and since 22 December the Lancaster, LancasterFine.json, item 107, and the Dauntless, the Kate and the Val,
+		// DauntlessFine.json, KateFine.json, ValFine.json, item 117; brought in and mended by Tools/planes_fine.py) drawn in place of today's eight,
+		// as the finer B-17 is (row b17Fine): in the air battles, every nation's stand-in bomber among them, and in the land
+		// battle's air strikes (their far forms). Looks only: nothing the rules count reads it. Its key begins "fly" so that
+		// FLandLive::Start passes it over; the air battle reads it once as it starts (AAirBattle::PlanesFineRead), at most
+		// -TheaterAirPlanesFineNear=N (8) of their close-up shapes made a battle; never sent to the land rules.)
+		{ TEXT("flyPlanesFine"), TEXT("Finer bombers and attack aircraft"), TEXT("The He 111, the Stuka, the Sturmovik, the Lancaster, the Dauntless, the Kate, the Val and the plain twin-engined bomber that stands in for a country's own are drawn from the modeller's newer, finer models: their panel lines, rivets, cockpits and engines close to, in their own paint, in the air battles and in the land battle's air strikes. Off: today's simpler eight."), TEXT("TheaterAirNoPlanesFine"), false, TEXT("TheaterAirPlanesFine") },
+		// (The aircraft's own finish and the sky's light on them, 15 December 2026, release 2 pass 3: AIR-SCENE.md items 101
+		// and 102, Battle/AirSheen.h. Looks only: nothing the rules count reads them. Their keys begin "fly" only so that
+		// FLandLive::Start passes them over; the air battle reads each once a battle; none is ever sent to the land rules.)
+		// - flyB17Sheen: the finer B-17's paint its own finish a point on M_AirPaint (pass 2's design, ported): a cool satin
+		//   sheen on her wing tops and back, glinting glass, metal on her true fittings alone; never sand at a low sun.
+		{ TEXT("flyB17Sheen"), TEXT("B-17 paint sheen"), TEXT("In the battle in the air, the finer B-17's paint has the faint satin sheen of real service paint on her wing tops and back, her glass glints and her bare fittings shine like metal; with a low sun ahead she keeps her flat paint. Off: her paint flat all over."), TEXT("TheaterAirNoB17Sheen"), false, TEXT("TheaterAirB17Sheen") },
+		// - flyMustangMetal: the Mustang drawn from her bare metal file (MustangBare.json), polished aluminium that mirrors
+		//   the sky, her black bands and anti-glare paint satin, from the month her natural metal scheme stands.
+		{ TEXT("flyMustangMetal"), TEXT("Silver Mustang"), TEXT("In the battle in the air, the Mustang flies in bare polished aluminium that mirrors the sky and the cloud below, with her black bands and anti-glare panel in paint. Off: every Mustang as before."), TEXT("TheaterAirNoMustangMetal"), false, TEXT("TheaterAirMustangMetal") },
+		// - flySkyFill: every aircraft lit on its shaded side by the sky above and the deck, sea or ground below (the
+		//   light thrown up from below moved into it, so a belly is lit as before and a side now too).
+		{ TEXT("flySkyFill"), TEXT("Light from the sky and the cloud below on aircraft"), TEXT("In the battle in the air, the side of an aircraft turned from the sun is lit by the blue sky above it and the bright cloud, sea or ground below it, as it is in wartime photographs, so its paint still shows. Off: the side turned from the sun nearly black."), TEXT("TheaterAirNoSkyFill"), false, TEXT("TheaterAirSkyFill") },
+		// (Release 2, pass 3 of 15 December 2026, branch air3/shipflak: Brian, "when the torpedo or dive bombers are going after
+		// a ship have tons of anti aircraft gun flak like real like". Looks only: the ships' gunnery (Battle/ShipGuns) has its
+		// own dice and never decides a loss. Read once as a battle opens (AAirBattle's ShipFlakRead) into
+		// AirShow::Show::SetShipFlak and the kits' battle-fx-air-shipflak.json; its key begins "fly" so it is never sent to the
+		// land rules. Off here; Release2Ship.cpp ships it on; -TheaterAirShipFlak on for a run, -TheaterAirNoShipFlak off.)
+		{ TEXT("flyShipFlak"), TEXT("Ships throw up a wall of anti-aircraft fire"), TEXT("In the battle in the air, while dive bombers and torpedo planes are on their runs at the ships, every ship's guns fire as her guns really could: black bursts fill the sky along the attackers' path and hang there, streams of tracer from several ships meet on each attacker, shells throw up a wall of water ahead of the low torpedo planes, and spent rounds pock the sea about the ships. The ships with the most attackers on them and the nearest show the most. Far ships' gun tracers are small burning sparks, and their guns flash as they fire. Most rounds miss; who falls is still the battle's. Off: a few bursts a second, and big pale far tracers."), TEXT("TheaterAirNoShipFlak"), false, TEXT("TheaterAirShipFlak") },
+		// (Crew radio chatter, 15 December 2026, release 2, branch radio/director: the crews' intercom and radio, recorded
+		// by Tools/crew_radio for eight nations' crews (Content/Data/Radio/crew-radio.json, Sounds/Radio). Sound only: nothing
+		// the rules count, nor anything drawn, reads it. Its key begins "fly" only so that FLandLive::Start passes it over;
+		// the air battle reads it once a battle (AAirBattle's RadioRead); it is never sent to the land rules.
+		// Battle/AirRadio.h's director, Tools/air_show/air_radio_test.cpp.)
+		// - flyCrewRadio: the crew of the aircraft the eye is with (the one clicked, else the one the close view rides,
+		//   else the nearest within 150 m) is heard one man at a time: the gunners calling fighters by the clock, the bomb
+		//   run's calls from two minutes out to the rally, hits and dead engines, a friend going down and her chutes
+		//   counted; a fighter flight's calls in the fight. Full within 60 m, nothing past 250 m (mix.json air.radio).
+		{ TEXT("flyCrewRadio"), TEXT("Crew radio chatter"), TEXT("In the battle in the air, the aircraft you are close to, the one you clicked or ride, is heard on its crew's intercom and radio, one man at a time: gunners calling fighters by the clock, the bomb run from two minutes out to bombs away and the turn for home, hits and dead engines, a bomber of the box going down and her chutes counted, and a fighter flight's calls in the fight. Off: no crew is heard, as before."), TEXT("TheaterAirNoCrewRadio"), false, TEXT("TheaterAirCrewRadio") },
+		// (Release 2, 22 December 2026: Brian, with a wartime photograph of a B-17 letting go a stick of ten finned bombs,
+		// "make the bombs look realistic". Looks only: Battle/AirBombs.h's shapes, read once as a battle opens
+		// (AAirBattle's AirRowsRead); its key begins "fly" so it is never sent to the land rules. Off here; Release2Ship.cpp
+		// ships it on; -TheaterAirBombLook on for a run, -TheaterAirNoBombLook off.)
+		{ TEXT("flyBombLook"), TEXT("Bombs as the real ones were"), TEXT("In the battle in the air, every bomb and torpedo is the real one its aircraft carried, to its true size and in its own paint: the American olive drab bomb with its box fins and yellow bands, the British dark green one with its drum tail, the German, Japanese, Soviet and Italian ones, and each navy's torpedo. Each leaves level as the aircraft flies, rocks a little as the air takes its fins, steadies, and noses over as it falls. Off: every bomb a plain grey bar."), TEXT("TheaterAirNoBombLook"), false, TEXT("TheaterAirBombLook") },
+		// (Release 2 pass 4, 22 December 2026, AIR-SCENE.md item 112: Brian's Mac of 16 December, the finer B-17's nose a solid
+		// blue cone with her whole crew modelled behind it. Looks only: Battle/AirGlass.h, read once as a battle opens
+		// (AAirBattle's AirRowsRead); its key begins "fly" so it is never sent to the land rules. Off here and in
+		// Release2Ship.cpp until its Mac pictures are seen; -TheaterAirGlass on for a run, -TheaterAirNoGlass off.)
+		{ TEXT("flyGlass"), TEXT("See-through glass: the crews in their aircraft"), TEXT("In the battle in the air, the glass of an aircraft near you is clear: you see the bombardier in the nose, the pilots at their windows, the gunners in their turrets and a fighter pilot's head in his canopy, with the sky and the sun caught in the panes. Off: glass painted solid blue."), TEXT("TheaterAirNoGlass"), false, TEXT("TheaterAirGlass") },
+		// (Fighters press their attacks, release 2, pass 4 of 22 December 2026: Brian, 11 December, "the fighters fly around
+		// aimlessly". The battle turns a raid for home on the spot as it bombs, and the fighters in a fight flew about its
+		// empty place, up to 13 km from the bombers drawn (AirShow::Show::SetPressOn). Looks only: who is lost and when stay
+		// the battle's. Off here; Release2Ship.cpp ships it on; -TheaterAirPressOn turns it on for a run, -TheaterAirNoPressOn
+		// off. The air battle reads it once as a battle opens; its key begins "fly" so it is never sent to the land rules.)
+		{ TEXT("flyPressOn"), TEXT("Fighters press their attacks"), TEXT("In the battle in the air, fighters stay in their fight. As the bombers turn for home after their bombs, the fighters attacking them and those guarding them turn with them: pass, break, back to a perch and in again. Who is lost is still the battle's. Off: many fly about a place kilometres from the bombers until the fight is over."), TEXT("TheaterAirNoPressOn"), false, TEXT("TheaterAirPressOn") },
+		// (Guns and turrets follow their fire, release 2, pass 4 of 22 December 2026, AIR-SCENE.md item 115: the turrets and hand
+		// guns drawn never moved, so a top turret fired aft with its barrels ahead. Looks only. Off here and in Release2Ship.cpp
+		// until its Mac pictures; -TheaterAirGunsTurn turns it on for a run, -TheaterAirNoGunsTurn off; it needs flyGunTrue. The
+		// air battle reads it once as a battle opens; its key begins "fly" so it is never sent to the land rules.)
+		{ TEXT("flyGunsTurn"), TEXT("Guns and turrets follow their fire"), TEXT("In the battle in the air, a bomber's turrets and hand guns near you turn to the fighter each gunner is firing at, no faster than a man or a turret can, and go back to rest after. Needs \"Gunners' fire true to their guns\". Off: they stay as modelled, whichever way their fire goes."), TEXT("TheaterAirNoGunsTurn"), false, TEXT("TheaterAirGunsTurn") },
+		// (The new B-17, release 2, 22 December 2026, AIR-SCENE.md item 120: Brian, "can you redo the b-17 bombers to see what it
+		// would look like in opus 5.6 now? the graphics look a lot better", and "keep going". Looks only: the B-17 built and painted
+		// anew (tools/b17-next, Content/Models/Hull), close to on meshes of her own that wear painted sheets (Battle/AirHull,
+		// M_AirHull). Off here and in Release2Ship.cpp until Brian's Mac has timed it and he has seen it there;
+		// -TheaterAirB17New turns it on for a run, -TheaterAirNoB17New off; it needs b17Fine, whose place she takes. The air
+		// battle reads it once as a battle opens (AAirBattle::B17NewRead); its key begins "fly" so it is never sent to the land rules.)
+		{ TEXT("flyB17New"), TEXT("New B-17: painted skin and clear glass"), TEXT("In the battle in the air, the B-17s are the ones built anew in December: every panel, rivet, stain and chip painted on her olive drab skin, clear glass, and her crew at their guns behind it. Needs \"Finer B-17\". Off: the finer B-17 of November."), TEXT("TheaterAirNoB17New"), false, TEXT("TheaterAirB17New") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the
@@ -434,6 +548,12 @@ namespace
 		// the player's pace in one frame, a twentyfold step, and jumped back the same way as the fight wound down; on, its
 		// pace eases between its speeds over about a second, AirDesk::PaceEase.)
 		{ TEXT("flyPaceEase"), TEXT("The clock eases between its speeds"), TEXT("In the battle in the air, when the clock slows from its fast run as the formations meet, or speeds up again as the fight winds down, it changes over about a second instead of at once, so the aircraft never leap or stall across the picture. Off: the clock steps between its speeds."), TEXT("TheaterAirNoPaceEase"), false, TEXT("TheaterAirPaceEase") },
+		// (Brian, 22 December 2026 17:08Z, watching a raid on his Mac: "the bombers are still flying to fast past the clouds.
+		// i thought we fixed this". The slower pace, airRealPace, halved his x1 and left the clock's own x10 in view: forty
+		// times his pace until the formations meet and on the way home. AirDesk::TimeCut, AIR-SCENE.md item 116; read with
+		// the pace in AAirBattle::RealPaceRead; -TheaterAirTimeCut turns it on for a run, a run nobody watches too,
+		// -TheaterAirNoTimeCut off.)
+		{ TEXT("flyTimeCut"), TEXT("Long flights are cut, not fast-forwarded"), TEXT("In the battle in the air, the minutes before the formations meet and the flight home are no longer shown racing by at ten times speed. The picture goes to black with the raid's name and the minutes that pass, as a film cuts, and comes back as the formations meet. Off: the clock runs x10 in full view."), TEXT("TheaterAirNoTimeCut"), false, TEXT("TheaterAirTimeCut") },
 		// (Item 14: a fighter whose target went down in the middle of its firing pass stood still in the air for one frame
 		// before breaking away, the jump Brian saw; on, it flies that frame on as it was flying, AirShow::Show::SetNoStall.)
 		{ TEXT("flyNoStall"), TEXT("No fighter stops in the air"), TEXT("In the battle in the air, a fighter whose target goes down in the middle of its firing pass flies straight on into its break instead of standing still for a moment. Off: it pauses for one frame before it breaks."), TEXT("TheaterAirNoStallMend"), false, TEXT("TheaterAirStallMend") },
@@ -463,6 +583,13 @@ namespace
 		// Item 22, aces and veteran crews: a group's best pilots from its record, named, painted on its lead aircraft and
 		// told when they score or fall; veteran bomber crews shoot better and hold their box. Each side's whole is the card's.
 		{ TEXT("flyAces"), TEXT("Aces and veteran crews"), TEXT("In the battle in the air, a fighter group with a record has its aces: named on its tag and its lead aircraft, scoring at many times a common pilot's rate, and named in the dispatches when they score or fall. A bomber box's veteran crews shoot better and hold a tighter box. Off: every pilot and crew alike."), TEXT("TheaterAirNoAces"), false, TEXT("TheaterAirAces") },
+		// (Gunners' fire true to their guns, release 2, pass 4 of 22 December 2026: Brian, 11 December, "the fire from the
+		// machine guns didn't look that real". Every bomber's gun windows were laid by one rule, metres from the guns on most
+		// (the B-17's ball turret 4 m), and a burst meant to miss could swing a gun ten times as fast as a man lays it. Looks
+		// only: who is lost, when and where stay the battle's (AirShow::Show::SetGunTrue). Off here; Release2Ship.cpp ships it
+		// on; -TheaterAirGunTrue turns it on for a run, -TheaterAirNoGunTrue off. The air battle reads it once as a battle
+		// opens; its key begins "fly" so it is never sent to the land rules.)
+		{ TEXT("flyGunTrue"), TEXT("Gunners' fire true to their guns"), TEXT("In the battle in the air, every bomber's tracers leave the very guns you see on her: the ball turret under a B-17, the turret on a Lancaster's back, the rear gun of a dive bomber. No gunner swings his gun faster than a man or a turret can. Who is hit is still the battle's. Off: the fire leaves places laid by one rule for every bomber, some of them metres from the gun."), TEXT("TheaterAirNoGunTrue"), false, TEXT("TheaterAirGunTrue") },
 		// (Japan's own tank and gun, release 2: the Japan and Pacific thread's finding of 25 November, that Japan fought
 		// in a borrowed light tank and a German howitzer. Looks only, a campaign battle's only, off until the art
 		// director and a Mac reading pass them; -TheaterLandRuleJapan turns it on for a run.)
@@ -505,6 +632,38 @@ namespace
 		// -TheaterLandRuleStand turns it on for a run. The two rows above do nothing without it (the same ruling: the
 		// bridge and live.ts read all three). Key, name and line: mine until the UI director names them.)
 		{ TEXT("stand"), TEXT("Units keep their stand"), TEXT("A unit sent to attack closes to good range, stops and fights from there, and moves up again only when its enemy has drawn well back. Off: it asks itself every moment whether it is close enough, so with its enemy right at the edge of range it stops, turns to fight, turns back and steps on, over and over, and rocks on the spot, as before. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoStand"), false, TEXT("TheaterLandRuleStand") },
+		// (Each army fights with its own kit, release 2: the land playtest of 15 December 2026, ODDS-1, ODDS-2 and
+		// GROUND-16. Off, a battle's tanks, radios, telephones, foot anti-tank weapons, patrols and hedge cutters go by the
+		// battle's month and by the flag on the hull, so the same two armies with the same kit win or lose by the calendar
+		// and by their nation. On, each side's kit year comes from its own research (the rules' sim.ownkit, fed the
+		// bridge's kitYears), and every flag reads one table for radios, telephones, patrols and foot anti-tank weapons.
+		// Each nation keeps its own tank line by that year (armour.ts kitTankOf, the one place: one tank table for every
+		// flag is a line there). It is NOT looks only: it changes results. ON in release 2; -TheaterLandNoOwnKit turns it
+		// off for a run.)
+		{ TEXT("ownkit"), TEXT("Each army fights with its own kit"), TEXT("Each side's tanks, radios, field telephones, anti-tank weapons and hedge cutters come from its own research, never the battle's month, and every army waits alike for its orders, its telephone lines and its night patrols. Each nation still fields its own tanks of that year. Off: they go by the battle's month and the army's nation, as before. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoOwnKit"), false, TEXT("TheaterLandRuleOwnKit") },
+		// (Sound ranging, release 2: Brian, 28 November 2026, "approve all of these"; the design director's ruling DD-0236,
+		// form 1. Off, a battery that opens fire from cover is struck at half until the clock has run, whether it fires
+		// on or not. On, the clock runs only on its own fire: each round tightens the circle on his map and is worth more
+		// of the fire sent back, and a battery that falls silent in its cover keeps its secret (the rules' sim.ranging).
+		// One rule for both sides and every army. It is NOT looks only: it changes how long a silent battery is safe, but
+		// not who wins (370 battles, 12 the other way, 5 to 7). On by the ship list; Brian's pick, 22 December 2026.)
+		{ TEXT("soundranging"), TEXT("Sound ranging"), TEXT("A battery that fires from cover gives itself away round by round: a circle on your map shows where it must be, and it closes as the guns go on firing. Fire at the circle counts for little at first and for more as it closes. A battery that falls silent stays hidden. The enemy listens for your guns the same way, and the computer hides its guns in woods and hedges when any are near. Off: a battery is found by the clock, whether it fires on or not. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoSoundRanging"), false, TEXT("TheaterLandRuleSoundRanging") },
+		// (Snow deadens the field, release 2: Brian, 28 November 2026, "in winter, gunfire and engines carry half as far, so
+		// ambushes get closer before they're heard"; the design director's ruling DD-0236, form 2. The rules hear one thing
+		// alone, a tank on the move in cover, at LAND.hide.heard; on, where snow lies deep on this field, at half that. The
+		// snow is reckoned once, on the rules' side (src/battle/land/snow.ts, this game's own LandScape::SnowOf), and sent in
+		// the header, so the field drawn is the field fought on. One rule for both sides. It is NOT looks only, but
+		// not who wins either (188 battles in deep snow, 3 the other way). On by the ship list; Brian's pick, 22 December 2026.)
+		{ TEXT("snowquiet"), TEXT("Snow deadens the field"), TEXT("Where snow lies deep, engines carry only half as far: a tank creeping through woods or hedges is heard at half the distance, so theirs can come closer before you know, and so can yours. The same for both sides. Off: a moving tank is heard as far over snow as over bare ground."), TEXT("TheaterLandNoSnowQuiet"), false, TEXT("TheaterLandRuleSnowQuiet") },
+		// (Hedges slow men on foot, and vehicles clear the way, release 2: Brian, 22 December 2026, "have it that the
+		// soldiers can run through hedge rows faster when they are knocked down vs not", "so there is an advantage of having
+		// vechicles clear a pay". The rules' LAND.crossing: before, a block on foot walked through a hedge as if none were
+		// there. On, a standing one costs it about five seconds, and the lanes its own side's or the enemy's vehicles have
+		// driven through it cost it a second or two. One rule for both sides and every army; the knock-down itself is a look of
+		// its own (the ship list's knockdown). It is NOT looks only: it changes how long an attack over hedged country
+		// takes, and the attack wins 59.5 in 100 battles in hedged country in place of 61.9, where the odds card says 56.8
+		// (336 battles, tools/crossing-gate.ts). On by the ship list; Brian's ask, 22 December 2026.)
+		{ TEXT("crossing"), TEXT("Tanks clear the way through hedges"), TEXT("Soldiers on foot lose time climbing through a standing hedge. Where a tank or a lorry has driven through and flattened it, they run through without slowing down, so send your tanks in front. The gaps stay for the whole battle, and the enemy can use them too. It needs the battle look that has vehicles knock down hedges and trees: with that switched off, this is off too. Off: soldiers walk through every hedge as if it were not there. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoCrossing"), false, TEXT("TheaterLandRuleCrossing") },
 		// (Sniper teams, release 2: Brian, 25 November 16:07Z, "should we add snipers? how would that impact the battle?",
 		// then "yes". The rules' LAND.snipers: each side's foot gives its army's share of its power to a few sniper teams,
 		// so the card's odds stand; they change how a battle goes, so this row waits for the design director's ruling and
@@ -521,10 +680,11 @@ int32 FLandLive::RuleCount()
 
 bool FLandLive::RuleDrawn(int32 Index)
 {
-	// (The Play top-up, 27 November 2026. On this tree these four rows are wired with nothing behind them, or an early
-	// copy: on, the field draws exactly what off draws (the tank and soldier AI thread's read of 04:56Z; tankmg's
-	// drill.json block is a heading only). Their pieces are on the pass-2 line, rows off, and come with their code.)
-	static const TCHAR* const NotDrawn[] = { TEXT("seasoned"), TEXT("leaders"), TEXT("tankmind"), TEXT("tankmg") };
+	// (The Play top-up, 27 November 2026. On this tree these rows are wired with nothing behind them, or an early copy:
+	// on, the field draws exactly what off draws (the tank and soldier AI thread's read of 04:56Z; tankmg's drill.json
+	// block is a heading only). Their pieces are on the pass-2 line, rows off, and come with their code. tankmind came
+	// with its code from the tanks helper, and is drawn.)
+	static const TCHAR* const NotDrawn[] = { TEXT("seasoned"), TEXT("leaders"), TEXT("tankmg") };
 	const TCHAR* const RowKey = RuleAt(Index).Key;
 	for (const TCHAR* const Key : NotDrawn)
 	{
@@ -645,8 +805,28 @@ bool FLandLive::Start(const FString& InKey, int32 InSeed, const FString& InMe, b
 		{
 			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
 		}
-		const bool bOn = RuleDrawn(R) && RuleNow(LandRuleTable[R].Key); // (a row not drawn on the card is off: RuleDrawn)
+		bool bOn = RuleDrawn(R) && RuleNow(LandRuleTable[R].Key); // (a row not drawn on the card is off: RuleDrawn)
+		if (bOn && RuleKey.Equals(TEXT("crossing"), ESearchCase::CaseSensitive) && !KnocksDown())
+		{
+			// (the way through a hedge is a gap he sees: with the knock-down off the hedges all stand on the screen, and men
+			// would run through them there; the land battle thread's review, 22 December 2026)
+			bOn = false;
+			UE_LOG(LogTheater, Display, TEXT("Land battle (live): tanks clear the way through hedges: off, since the look that knocks the hedges down is off"));
+		}
 		Switches += FString::Printf(TEXT(",\"%s\":%s"), LandRuleTable[R].Key, bOn ? TEXT("true") : TEXT("false"));
+	}
+	// (snow deadens the field, the rules' snowquiet: the looks this game has on, "-TheaterLandTrial=climate,rice,...", which
+	// its winters are laid by, LandScape::SnowOf, so the rules reckon the same snow; letters, figures and commas alone)
+	if (RuleNow(TEXT("snowquiet")))
+	{
+		FString Looks;
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterLandTrial="), Looks, false);
+		FString Words;
+		for (const TCHAR Ch : Looks.ToLower())
+		{
+			if (FChar::IsAlnum(Ch) || Ch == TEXT(',')) Words.AppendChar(Ch);
+		}
+		Switches += FString::Printf(TEXT(",\"looksOn\":\"%s\""), *Words);
 	}
 	Thread = FRunnableThread::Create(this, TEXT("TheaterLandRules"), 0, TPri_Normal);
 	return Thread != nullptr;
@@ -734,9 +914,9 @@ void FLandLive::Begin()
 	if (Wake) Wake->Trigger();
 }
 
-void FLandLive::Field(const FString& HedgesJson, const FString& GatesJson)
+void FLandLive::Field(const FString& HedgesJson, const FString& GatesJson, const FString& SolidsJson)
 {
-	Requests.Enqueue({ TEXT("hedges"), TEXT("landHedges"), TEXT("[") + HedgesJson + TEXT(",") + GatesJson + TEXT("]"), FString() });
+	Requests.Enqueue({ TEXT("hedges"), TEXT("landHedges"), TEXT("[") + HedgesJson + TEXT(",") + GatesJson + TEXT(",") + SolidsJson + TEXT("]"), FString() });
 	if (Wake) Wake->Trigger();
 }
 
@@ -766,6 +946,12 @@ double FLandLive::TimeOf(const std::string& Delta, bool& bOutLast)
 	}
 	bOutLast = std::strncmp(Past, ",\"end\":", 7) == 0;
 	return T;
+}
+
+bool FLandLive::Stuck(double Secs) const
+{
+	const double From = CallFrom.load();
+	return From > 0.0 && FPlatformTime::Seconds() - From > Secs;
 }
 
 void FLandLive::Stop()
@@ -835,6 +1021,8 @@ uint32 FLandLive::Run()
 
 	// The first piece is the men as they stand (every track first seen), fought or not; then the rules are kept ahead.
 	// The clock waits for the 3D field's hedges (Field), or 20 s.
+	// (asked only once a step of theirs is due: LandLivePace. "-TheaterLandEmptyPieces": as before, to measure)
+	const bool bEmptyPieces = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandEmptyPieces"));
 	bool bNeedPiece = true;
 	bool bDeploying = bSetup;
 	const double HeaderAt = FPlatformTime::Seconds();
@@ -848,11 +1036,18 @@ uint32 FLandLive::Run()
 			FAnswer A;
 			A.Kind = Asked.Kind;
 			A.Asked = Asked.Asked;
+			CallFrom.store(FPlatformTime::Seconds());
 			A.bOk = Host->Call(Asked.Function, Asked.Arguments, Reply, Error) && Reply.Contains(TEXT("\"ok\":true"));
+			CallFrom.store(0.0);
 			if (!A.bOk)
 			{
 				A.Why = FieldText(Reply, TEXT("why"));
 				if (A.Why.IsEmpty() && !Error.IsEmpty()) A.Why = Error;
+			}
+			// (an order taken may carry a word with it: a block held by an enemy on top of it pulls out only slowly, AI-8)
+			else if (Asked.Kind == TEXT("order"))
+			{
+				A.Why = FieldText(Reply, TEXT("note"));
 			}
 			// (a block placed stands its men again: the next piece starts them afresh; begun, the clock runs)
 			if (A.bOk && Asked.Kind == TEXT("place")) bNeedPiece = true;
@@ -870,14 +1065,17 @@ uint32 FLandLive::Run()
 		const double Target = WantT.load() + AheadT.load();
 		const double Now = FoughtT.load();
 		const bool bFieldWait = !bFieldIn.load() && FPlatformTime::Seconds() - HeaderAt < 20.0;
-		const bool bBehind = !bDeploying && !bFieldWait && !bOver.load() && Now + 1e-6 < Target;
+		const bool bBehind = !bDeploying && !bFieldWait && !bOver.load() && LandLivePace::Due(Now, Target, bEmptyPieces);
 		if (bNeedPiece || bBehind)
 		{
 			// At most half a battle second a call, so orders given meanwhile wait no longer than that.
-			const double To = bBehind ? FMath::Min(Target, Now + 0.5) : Now;
+			const double To = bBehind ? LandLivePace::To(Now, Target) : Now;
 			FString Answer;
 			const double Began = FPlatformTime::Seconds();
-			if (!Host->Call(TEXT("landTo"), FString::Printf(TEXT("[%.3f,50]"), To), Answer, Error))
+			CallFrom.store(Began);
+			const bool bStepped = Host->Call(TEXT("landTo"), FString::Printf(TEXT("[%.3f,50]"), To), Answer, Error);
+			CallFrom.store(0.0);
+			if (!bStepped)
 			{
 				Fail(FString::Printf(TEXT("TC.landTo failed at %.1f s: %s"), Now, *Error));
 				break;
@@ -899,11 +1097,20 @@ uint32 FLandLive::Run()
 				// (the result as the campaign takes it, kept for its hand-back, TC.battleSettleLand: before the last delta
 				// goes, so the game thread that reads the end finds it)
 				FString Over;
-				if (Host->Call(TEXT("landResult"), TEXT("[]"), Over, Error))
+				bool bResult = Host->Call(TEXT("landResult"), TEXT("[]"), Over, Error) && Over.StartsWith(TEXT("{"));
+				if (!bResult)
 				{
-					FScopeLock Hold(&HeaderGate);
-					ResultJson = Over;
+					bResult = Host->Call(TEXT("landResult"), TEXT("[]"), Over, Error) && Over.StartsWith(TEXT("{"));
 				}
+				if (!bResult)
+				{
+					// (SCREEN-9: fought to its end, but its result could not be had: the battle is taken as stopped here, as any
+					// failure of the rules is, never shown as a normal end whose result then books nothing)
+					Fail(FString::Printf(TEXT("TC.landResult failed at the end (%.1f s): %s"), T, *Error));
+					break;
+				}
+				FScopeLock Hold(&HeaderGate);
+				ResultJson = Over;
 			}
 			Deltas.Enqueue(MoveTemp(Delta));
 			FoughtT.store(T);

@@ -2,6 +2,8 @@
 
 #include "CoreMinimal.h"
 
+namespace ShipPaintCore { struct Options; }
+
 /**
  * Small models for the army pieces, made in code: a rifleman, a tank, a field
  * gun, a lorry, a horseman, a mountain soldier by his rock, a bunker.
@@ -157,6 +159,11 @@ struct FMiniatureMesh
 	 * for a file with no shade, every aircraft is painted as before, to the byte, as every aircraft on the map is. */
 	static bool bPlaneShade;
 	static float PlaneShadeBy;
+	/** Set by the sea battle's stage while it lays a ship (AAirStage::LayShip through its HullModel, from the sea battle's own
+	 * switches; the ship detail plan's round 1): how a battle model's ship is painted point by point (Battle/ShipPaintCore:
+	 * the file's shade, the rust ramp). As made, today's paint: the campaign map, Pearl Harbor, Midway and the air battles
+	 * never set it, and a model painted under it is kept apart from today's (its cache key says so). */
+	static ShipPaintCore::Options ShipPaint;
 
 	/**
 	 * A real vehicle, built from its measurements: "PanzerIV", "T34", "Sherman", "Matilda". Metre is the size
@@ -349,6 +356,14 @@ struct FMiniatureMesh
 	 */
 	static FLinearColor UniformColour(const FString& Tag);
 	static FLinearColor VehicleColour(const FString& Tag);
+	/**
+	 * (Release 2, tc.UI.BattlePortraits: Campaign/CampaignBattlePortraits.cpp) A nation's rifleman as the figures dress
+	 * him (CampaignSoldiers.cpp's kit, the art director's table): the head he wears, "pot", "stahl", "brodie", "soviet",
+	 * "adrian", "round", "eastern", "cap", "dome", "peaked", "sun" or "fieldcap"; and, into OutPaints where given, the
+	 * seven colours of his tunic, trousers, boots, lower legs, straps, helmet and pack, in that order (the soldier files'
+	 * first seven paints). Nothing is built.
+	 */
+	static FString FigureKit(const FString& Tag, TArray<FLinearColor>* OutPaints = nullptr);
 
 	// ---- The bare makings, for the files that build models.
 	int32 Add(const FVector& Position, const FVector& Normal, const FColor& Colour);

@@ -55,12 +55,59 @@ namespace AirDesk
 		/** The player's pace is real time (an air second a real second): the falling bomb's rush near the eye, timed for
 		 * it, is played only then. Off, at the x1 button; with the slower pace on, at the x2. */
 		bool AtRealTime() const { return Speed * Pace == 1.0; }
+		/** The last Step's fast run, for the row "flyTimeCut" (TimeCut): how far it stood into the clock's own x10 (0 at
+		 * the player's pace, held, in the flyover or in the fight; up to 1 in the run-up or the run home), whether it was
+		 * the run home, and the battle seconds the player's own pace ran in it. Read only: Step runs as it did. */
+		double FastShare() const { return FastNow; }
+		bool Home() const { return bHomeNow; }
+		double PlayerRun() const { return RunNow; }
 
 	private:
 		double Pace = 1.0; // (SetRealPace: the share of each button's pace that is run, 1 off, 0.5 on)
 		double SinceMet = -1.0; // real seconds since the formations met (-1 before)
 		double SinceStrike = 1e9; // real seconds since the strike was last on
 		bool bFast = false;
+		double FastNow = 0.0, RunNow = 0.0;
+		bool bHomeNow = false;
+	};
+
+	/**
+	 * (Brian, 22 December 2026 17:08Z, watching a raid on his Mac: "the bombers are still flying to fast past the clouds.
+	 * i thought we fixed this"; the row "flyTimeCut", "Long flights are cut, not fast-forwarded"; AIR-SCENE.md item 116)
+	 * The clock's own fast run, cut as a film cuts. The slower pace (SetRealPace, item 84) halved the player's x1 and left
+	 * the clock's x10 alone: until the formations meet, and again once the fight has wound down, the battle ran ten
+	 * battle seconds a real second in full view, twenty air seconds at the board's scale 2 and forty times his x1: every
+	 * bomber at 1,700 m a real second over the clouds, 23 to 38 real seconds of every raid. Here those seconds are never
+	 * seen. When the clock would begin its fast run the picture goes to black over OutS real seconds at the player's own
+	 * pace; under the whole black the battle is flown Under times the clock's x10 (the flight core flies any step in
+	 * twentieths of an air second, Show::Advance, so nothing of it is coarser); when the clock is back at the player's
+	 * pace (the formations meet, a strike begins, a question stands, he holds the clock, the battle is over) the black
+	 * lifts over InS. Step takes Clock::Step's battle seconds for the frame, with the clock's FastShare, Home and
+	 * PlayerRun, and gives the battle seconds to run. Cover is the black's strength; Says its words, the air minutes
+	 * the cut has passed over counted as they pass ("THE FORMATIONS CLOSE · 7 MINUTES LATER"). Looks only: the same
+	 * battle seconds are flown and nothing counted reads the clock. Off, or never stepped: nothing of it runs.
+	 */
+	class TimeCut
+	{
+	public:
+		double OutS = 0.6, InS = 0.9;
+		double Under = 4.0;
+		double Step(double Asked, double Player, double Share, bool bHome, double Real, double Scale);
+		double Cover() const { return Black; }
+		const std::string& Says() const { return Words; }
+		/** The fast run is on behind it (the black coming down or whole): the screen's top-left tag is its words then. */
+		bool Running() const { return bRunning; }
+		/** The cut that runs, or the last: the real seconds it took from its first darkening, and the air seconds flown under
+		 * its whole black (for the log: how long a live battle's black stood). */
+		double Took() const { return RealS; }
+		double AirPassed() const { return AirS; }
+
+	private:
+		double Black = 0.0;
+		double AirS = 0.0; // air seconds flown under the black in this cut
+		double RealS = 0.0; // real seconds this cut has run, its darkening too
+		bool bRunning = false;
+		std::string Words;
 	};
 
 	/** One group's tag over its formation. */
@@ -490,6 +537,16 @@ namespace AirDesk
 		 * the three stood outside the picture; over Midway one of them slid under the bar from 3.2 s).
 		 */
 		static constexpr double RaidLow = 11.0, RaidAside = 20.0;
+		/**
+		 * And how much of the raid that shot holds (22 December 2026): of a raid of 48 or 60 drawn one to one, stacked
+		 * squadron over squadron, half stood over the picture's top. Where less than RaidKept of it would be in the
+		 * picture at some moment of the shot after its first second (RaidHigh degrees up and down to the flyover's bars,
+		 * half the lens to each side), the eye stands farther back until RaidHolds of it is: the art director's three
+		 * quarters, and a little for what drifts in the shot. Never farther than RaidBack times where its trailing three
+		 * are TrailShare wide, some 52 pixels of the 2881 then: half of what the set pieces' nearest are in theirs. A raid
+		 * already held is framed as before, the set pieces' among them.
+		 */
+		static constexpr double RaidKept = 0.72, RaidHolds = 0.8, RaidHigh = 12.7, RaidBack = 2.4;
 		/** Over a harbour, how far under the picture's middle the target is held while the look lifts (degrees). */
 		static constexpr double HarbourLow = 9.5;
 		/**
@@ -503,6 +560,8 @@ namespace AirDesk
 		double Length() const { return RaidLong + TargetLong + (Guard >= 0 ? GuardLong : 0.0) + (bClimb ? ClimbLong : 0.0); }
 		int RaidGroup() const { return Raid; }
 		int GuardGroup() const { return Guard; }
+		/** The raid's shot stands farther back than its trailing three ask, to hold a big raid (RaidHolds). */
+		bool StoodBack() const { const auto It = Stands.find(Raid); return It != Stands.end() && It->second.first > 1.0; }
 		/**
 		 * (11 December 2026, Brian's item 15: "it shows a clip of the bombers, and then the ground, which is supposed to
 		 * show the fighters ascending to go intercept the bombers. However, no fighters are ever shown"; the Battle rules
@@ -566,6 +625,8 @@ namespace AirDesk
 		mutable std::map<int, AirShow::Vec> Middles;
 		// (and each of the raid's trailing three as its shot begins, ahead, right and up of their own middle)
 		mutable std::map<int, std::vector<AirShow::Vec>> Trios;
+		// (and how many times farther back than its three alone ask the raid's shot stands, and how far on it looks)
+		mutable std::map<int, std::pair<double, double>> Stands;
 		/** The side the raid's shot is taken from, kept from its first frame (0 until then). */
 		mutable double RaidSide = 0.0;
 		const AirShow::Group* Find(const std::map<int, AirShow::Group>& Groups, int Id) const;

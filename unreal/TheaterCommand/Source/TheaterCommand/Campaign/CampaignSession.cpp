@@ -215,11 +215,36 @@ bool FCampaignSession::Prepare(FString& OutError)
 	// asked here. In a shipped build too: the ship list turns the board on by its launch word.
 	{
 		const IConsoleVariable* HomeFront = IConsoleManager::Get().FindConsoleVariable(TEXT("tc.UI.HomeFront"));
-		if (bReal && (FParse::Param(FCommandLine::Get(), TEXT("TheaterHomeFront")) || (HomeFront && HomeFront->GetInt() != 0))
+		// ---- (release 2, tc.UI.BuildDoor; Brian, 16 December 2026: "i still dont find an easy place to build units?")
+		// The one BUILD door opens this board: the rules are asked for its room with it (-TheaterBuildDoor, or the ship
+		// list's row "builddoor").
+		const IConsoleVariable* BuildDoor = IConsoleManager::Get().FindConsoleVariable(TEXT("tc.UI.BuildDoor"));
+		const bool bBuildDoor = FParse::Param(FCommandLine::Get(), TEXT("TheaterBuildDoor")) || (BuildDoor && BuildDoor->GetInt() != 0);
+		// ---- (end release 2)
+		if (bReal && (FParse::Param(FCommandLine::Get(), TEXT("TheaterHomeFront")) || (HomeFront && HomeFront->GetInt() != 0) || bBuildDoor)
 			&& !Host->Evaluate(TEXT("globalThis.TC_HOME_FRONT = 1;"), TEXT("release 2 the home front"), OutError))
 		{
 			return false;
 		}
+		// ---- (release 2, tc.UI.BuildDoor; the campaign playtest of 22 December 2026: with the one BUILD door the to-do
+		// tips, the airfield pages and lesson 10 still said "Open the ARSENAL" and "Open THE HOME FRONT", doors it hides.)
+		// The rules name the door in their own sentences (src/campaign/doorwords.ts), so they are told which one shows.
+		if (bReal && bBuildDoor
+			&& !Host->Evaluate(TEXT("globalThis.TC_BUILD_DOOR = 1;"), TEXT("release 2 the one build door"), OutError))
+		{
+			return false;
+		}
+		// ---- (end release 2)
+		// ---- (release 2, tc.UI.HoldOrder) The FORCES page is laid out by the rules: they are told that HOLD THIS LINE is
+		// offered, so that the page offers it only where the army's own card does (-TheaterHoldOrder, or the ship list's
+		// row "holdorder").
+		const IConsoleVariable* HoldLine = IConsoleManager::Get().FindConsoleVariable(TEXT("tc.UI.HoldOrder"));
+		if (bReal && (FParse::Param(FCommandLine::Get(), TEXT("TheaterHoldOrder")) || (HoldLine && HoldLine->GetInt() != 0))
+			&& !Host->Evaluate(TEXT("globalThis.TC_HOLD_ORDER = 1;"), TEXT("release 2 hold this line"), OutError))
+		{
+			return false;
+		}
+		// ---- (end release 2)
 	}
 	if (!Host->LoadScript(bReal ? RealRules : FPaths::Combine(RulesFolder, TEXT("stand-in-rules.js")), OutError))
 	{
@@ -1495,12 +1520,17 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("crewRoll"), Out.bCrewRoll); // (release 2, airpages.ts)
 	Object->TryGetBoolField(TEXT("warDiary"), Out.bWarDiary); // (release 2, diary.ts)
 	Object->TryGetBoolField(TEXT("heldLine"), Out.bHeldLine); // (release 2, heldline.ts)
+	Object->TryGetBoolField(TEXT("armisticeArmy"), Out.bArmisticeArmy); // (release 2, armistice.ts)
 	Object->TryGetBoolField(TEXT("dumpFires"), Out.bDumpFires); // (release 2, dumpfires.ts)
 	Object->TryGetBoolField(TEXT("trueReachOn"), Out.bTrueReachOn); // (release 2, game.ts trueReach)
 	Object->TryGetBoolField(TEXT("trueReachCan"), Out.bTrueReachCan);
 	Object->TryGetBoolField(TEXT("wornOut"), Out.bWornOut); // (release 2, wornout.ts)
 	Object->TryGetBoolField(TEXT("fieldHospitals"), Out.bFieldHospitals); // (release 2, fieldhospitals.ts)
 	Object->TryGetBoolField(TEXT("intercepts"), Out.bIntercepts); // (release 2, intercepts.ts)
+	Object->TryGetBoolField(TEXT("gunsByResearch"), Out.bGunsByResearch); // (release 2, support.ts; ODDS-4)
+	Object->TryGetBoolField(TEXT("realLuck"), Out.bRealLuck); // (release 2, realluck.ts; ODDS-6 to ODDS-8)
+	Object->TryGetBoolField(TEXT("tankStand"), Out.bTankStand); // (release 2, tankcard.ts; ODDS-5)
+	Object->TryGetBoolField(TEXT("tankWorth"), Out.bTankWorth); // (release 2, tankcard.ts; ODDS-2)
 	Object->TryGetBoolField(TEXT("bargains"), Out.bBargains); // (release 2, bargains.ts: the neutrals' war sales)
 	Object->TryGetBoolField(TEXT("splitSale"), Out.bSplitSale); // (release 2, bargains.ts: split the sale)
 	Object->TryGetBoolField(TEXT("borderWatch"), Out.bBorderWatch); // (release 2, watch.ts: the armed watch)
@@ -1538,6 +1568,34 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetNumberField(TEXT("opsDummyCost"), Out.OpsDummyCost);
 	Object->TryGetNumberField(TEXT("opsArmsCost"), Out.OpsArmsCost);
 	Object->TryGetBoolField(TEXT("spyLies"), Out.bSpyLies); // (release 2, spyreport.ts: false reports)
+	Object->TryGetBoolField(TEXT("spyPrisoners"), Out.bSpyPrisoners); // (release 2, spychecks.ts: prisoners talk)
+	Object->TryGetBoolField(TEXT("spyPatrols"), Out.bSpyPatrols); // (release 2, spychecks.ts: night patrols)
+	Object->TryGetBoolField(TEXT("spyPapers"), Out.bSpyPapers); // (release 2, spychecks.ts: neutral newspapers)
+	const TArray<TSharedPtr<FJsonValue>>* PatrolRows = nullptr;
+	if (Object->TryGetArrayField(TEXT("patrolAt"), PatrolRows))
+	{
+		Out.PatrolAt.Reset();
+		for (const TSharedPtr<FJsonValue>& PatrolRow : *PatrolRows)
+		{
+			const TSharedPtr<FJsonObject> PatrolEntry = PatrolRow->AsObject();
+			int32 PatrolRegion = INDEX_NONE;
+			if (PatrolEntry.IsValid() && PatrolEntry->TryGetNumberField(TEXT("region"), PatrolRegion))
+			{
+				FPatrolPlace& PatrolSpot = Out.PatrolAt.Add(PatrolRegion);
+				PatrolEntry->TryGetBoolField(TEXT("ok"), PatrolSpot.bCan);
+				PatrolEntry->TryGetBoolField(TEXT("out"), PatrolSpot.bOut);
+				PatrolEntry->TryGetStringField(TEXT("tip"), PatrolSpot.Tip);
+			}
+		}
+	}
+	Object->TryGetBoolField(TEXT("staffPrepares"), Out.bStaffPrepares); // (release 2, staffcards.ts: the enemy prepares)
+	Object->TryGetBoolField(TEXT("staffSpies"), Out.bStaffSpies); // (release 2, spystaff.ts: the enemy's spies serve his general)
+	Object->TryGetBoolField(TEXT("staffDummies"), Out.bStaffDummies); // (release 2, staffdummy.ts: the enemy's dummy armies)
+	Object->TryGetBoolField(TEXT("staffChecks"), Out.bStaffChecks); // (release 2, staffchecks.ts: the enemy checks your dummy armies)
+	Object->TryGetBoolField(TEXT("staffRetools"), Out.bStaffRetools); // (release 2, staffretools.ts: the enemy retools)
+	Object->TryGetBoolField(TEXT("staffFog"), Out.bStaffFog); // (release 2, staffknows.ts: the enemy under your fog)
+	Object->TryGetBoolField(TEXT("raidFog"), Out.bRaidFog); // (release 2, airfog.ts: scout before you raid)
+	Object->TryGetBoolField(TEXT("openings"), Out.bOpenings); // (release 2, opening.ts: countries take their chance)
 	const TSharedPtr<FJsonObject>* Designs = nullptr;
 	if (Object->TryGetObjectField(TEXT("designs"), Designs))
 	{
@@ -2604,6 +2662,34 @@ FString FCampaignSession::Stands(int32 RegionId)
 	return Now;
 }
 
+// ---- (release 2, tc.UI.HoldOrder) HOLD THIS LINE: the rules keep the order with the saved game, as they keep STAND THIS MONTH.
+FString FCampaignSession::Hold(int32 RegionId, bool bOn, FString& OutNote)
+{
+	FString Now;
+	TSharedPtr<FJsonObject> Object;
+	OutNote.Reset();
+	if (CallRules(TEXT("hold"), FString::Printf(TEXT("[%d,%s]"), RegionId, bOn ? TEXT("true") : TEXT("false")), Object))
+	{
+		Object->TryGetStringField(TEXT("holds"), Now);
+		Object->TryGetStringField(TEXT("note"), OutNote);
+		TakeView(Object);
+	}
+	return Now;
+}
+
+FString FCampaignSession::Holds(int32 RegionId)
+{
+	FString Now;
+	TSharedPtr<FJsonObject> Object;
+	// (Asked with the stand's own question: "stands" is kept while nothing has been ordered, so this is no second asking.)
+	if (CallRules(TEXT("stands"), RegionArgs(RegionId), Object))
+	{
+		Object->TryGetStringField(TEXT("holds"), Now);
+	}
+	return Now;
+}
+// ---- (end release 2)
+
 FMarchPlan FCampaignSession::PlanMarch(const TArray<int32>& CorpsIds, int32 RegionId, const FString& Army, const TArray<int32>& ArmyIds)
 {
 	FMarchPlan Plan;
@@ -2625,6 +2711,23 @@ FMarchPlan FCampaignSession::PlanMarch(const TArray<int32>& CorpsIds, int32 Regi
 			Plan.Road.Add(FMath::RoundToInt32(Value->AsNumber()));
 		}
 	}
+	return Plan;
+}
+
+FMarchPlan FCampaignSession::PlanTogether(const TArray<int32>& CorpsIds, int32 RegionId)
+{
+	FMarchPlan Plan;
+	TSharedPtr<FJsonObject> Object;
+	// (the fifth word asks of them together; the army's name and its corps, the third and fourth, are not used for it)
+	if (CorpsIds.Num() == 0 || !CallRules(TEXT("marchPlan"), FString::Printf(TEXT("[[%s],%d,\"\",[],true]"), *IdList(CorpsIds), RegionId), Object))
+	{
+		return Plan;
+	}
+	Object->TryGetBoolField(TEXT("ok"), Plan.bOk);
+	Object->TryGetBoolField(TEXT("spent"), Plan.bSpent);
+	Object->TryGetBoolField(TEXT("now"), Plan.bNow);
+	Object->TryGetNumberField(TEXT("months"), Plan.Months);
+	Object->TryGetStringField(TEXT("line"), Plan.Line);
 	return Plan;
 }
 
@@ -2848,6 +2951,7 @@ FAttackPreview ReadPreview(const TSharedPtr<FJsonObject>& Object, int32 RegionId
 		ReadIds(Object, TEXT("massIds"), Out.MassIds);
 		// (Version 63) the chance in words, the bill before the order, and how the card opened
 		Object->TryGetStringField(TEXT("chanceWords"), Out.ChanceWords);
+		Object->TryGetStringField(TEXT("oddsSaid"), Out.OddsSaid);
 		Object->TryGetStringField(TEXT("tone"), Out.VerdictTone);
 		Object->TryGetStringField(TEXT("verdict"), Out.VerdictWord);
 		Object->TryGetStringArrayField(TEXT("cost"), Out.Cost);
@@ -3369,6 +3473,26 @@ FMonthResult FCampaignSession::ReadMonth(const TSharedPtr<FJsonObject>& Object, 
 			}
 		}
 	}
+	// ---- (release 2, tc.UI.MomentBanner) The declarations of war and the events, each with whose it is and its own title:
+	// the rules have always sent them ("headlines"), and the big moments' banner is told from them.
+	const TArray<TSharedPtr<FJsonValue>>* Every = nullptr;
+	if (Object->TryGetArrayField(TEXT("headlines"), Every))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Every)
+		{
+			const TSharedPtr<FJsonObject> Entry = Value->AsObject();
+			FString Kind;
+			if (!Entry.IsValid() || !Entry->TryGetStringField(TEXT("kind"), Kind) || (Kind != TEXT("war") && Kind != TEXT("event")))
+			{
+				continue;
+			}
+			FNewsCard& Line = (Kind == TEXT("war") ? Out.Wars : Out.Events).AddDefaulted_GetRef();
+			Entry->TryGetStringField(TEXT("nat"), Line.Tag);
+			Entry->TryGetStringField(TEXT("head"), Line.Title);
+			Entry->TryGetStringField(TEXT("text"), Line.Text);
+		}
+	}
+	// ---- (end release 2)
 	Object->TryGetStringField(TEXT("fallen"), Out.Fallen);
 	// (Release 2; Brian, 24 November 2026 18:30Z) The units handed over to him as his month opened.
 	const TArray<TSharedPtr<FJsonValue>>* ReadyList = nullptr;
@@ -4057,6 +4181,7 @@ FProvinceInfo FCampaignSession::Province(int32 RegionId)
 	int32 Industry = 0, Works = 0;
 	bool bHarbour = false;
 	Object->TryGetNumberField(TEXT("industry"), Industry);
+	Info.Industry = Object->HasField(TEXT("industry")) ? Industry : -1; // (release 2, tc.UI.CardWhy: what a locked card on the TROOPS board measures against)
 	Object->TryGetNumberField(TEXT("works"), Works);
 	Object->TryGetBoolField(TEXT("harbour"), bHarbour);
 	TArray<FString> Holdings;
@@ -4341,6 +4466,11 @@ TArray<FTownInfo> FCampaignSession::Towns()
 		Entry->TryGetStringField(TEXT("size"), Town.Size);
 		Entry->TryGetNumberField(TEXT("worth"), Town.Worth);
 		Entry->TryGetNumberField(TEXT("rank"), Town.Rank);
+		// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+		// (the rules' TownView has them already: towns.ts 'factories' and 'vp'; nothing else reads them)
+		Entry->TryGetNumberField(TEXT("factories"), Town.Factories);
+		Entry->TryGetNumberField(TEXT("vp"), Town.VictoryPoints);
+		// ---- (end release 2)
 	}
 	return Out;
 }
@@ -4455,6 +4585,8 @@ FArsenal FCampaignSession::Arsenal(int32 RegionId)
 			Entry->TryGetNumberField(TEXT("upkeep"), Offer.Upkeep);
 			Entry->TryGetNumberField(TEXT("months"), Offer.Months);
 			Entry->TryGetBoolField(TEXT("poor"), Offer.bPoor);
+			Entry->TryGetNumberField(TEXT("at"), Offer.At); // (release 2, tc.UI.CardWhy: where it would form; -1 nowhere)
+			Entry->TryGetStringField(TEXT("where"), Offer.Where);
 		}
 	}
 	const TArray<TSharedPtr<FJsonValue>>* Orders = nullptr;

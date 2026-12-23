@@ -278,7 +278,7 @@ int main(int Argc, char** Argv)
 				&& Count(Minis, "bPlaneShade") == 4,
 			"the miniatures darken an aircraft's paint by its file's shade only behind their flag (off unless the air battle sets it), as AirLooks::ShadeKept does");
 		Check(AirLooks::ShadeStrengthMost == 1.5 && AirLooks::ShadeLeast == 0.2, "the miniatures' own numbers are ShadeKept's (1.5 and 0.2)");
-		Check(Count(Minis, "+ (bPlaneShade && Raw->bAircraft && Raw->Worn.Num() > 0 ? FString::Printf(TEXT(\"|shade%d\"), FMath::RoundToInt(PlaneShadeBy * 100.0f)) : FString());") == 1
+		Check(Count(Minis, "+ (bPlaneShade && Raw->bAircraft && Raw->Worn.Num() > 0 ? FString::Printf(TEXT(\"|shade%d\"), FMath::RoundToInt(PlaneShadeBy * 100.0f)) : FString())") == 1
 				&& Count(Battle, "const bool bShade = State && State->PlaneShadeOn == 1;") == 1
 				&& Count(Battle, "+ (bShade ? FString::Printf(TEXT(\"|shade%d\"), FMath::RoundToInt(State->PlaneShadeStrength * 100.0)) : FString());") == 1,
 			"a shaded shape is kept under a key of its own, by the miniatures and by the battle: a battle with the row off draws what it drew");
@@ -305,10 +305,14 @@ int main(int Argc, char** Argv)
 		Check(AirLooks::WornWear > 0.0 && AirLooks::WornWear <= 0.7 && AirLooks::WornTopLight == 0.0 && AirLooks::WornChipAt <= -0.78 && AirLooks::WornBlotTiling > 0.0,
 			"the wear moderate (the patches within about a tenth of the paint), no paler top (the patches' mean the paint's own), chips no readier than the pieces'",
 			Fmt("wear %.2f: patches %.2f to %.2f of the paint", AirLooks::WornWear, 1.0 + AirLooks::WornWear * (0.80 - 1.0), 1.0 + AirLooks::WornWear * (1.22 - 1.0)));
-		Check(Count(Battle, "Mesh->SetMaterial(0, SkinInk());") == 1 && Count(Battle, "Mesh->SetMaterial(1, SkinInk());") == 1 && Count(Battle, "Mesh->SetMaterial(2 + K, SkinInk());") == 1
-				&& Count(Battle, "Mesh->SetMaterial(4, SkinInk());") == 1 && Count(Art, "Art->SetMaterial(Section, SkinInk());") == 1,
+		// (pass 3, the rows flyB17Sheen and flyMustangMetal: each mesh's ink through AAirBattle::InkFor, which is SkinInk on
+		// her own mesh and PlaneInk on her copies for every shape not made with her own finish, as before)
+		Check(Count(Battle, "Mesh->SetMaterial(0, InkFor(ShapeKey, false));") == 1 && Count(Battle, "Mesh->SetMaterial(1, InkFor(Made->Shape, false));") == 1
+				&& Count(Battle, "Mesh->SetMaterial(2 + K, InkFor(Made->Shape, false));") == 1 && Count(Battle, "Mesh->SetMaterial(4, InkFor(Made->Shape, false));") == 1
+				&& Count(Battle, "return bCopies ? PlaneInk.Get() : SkinInk();") == 1 && Count(Art, "Art->SetMaterial(Section, SkinInk());") == 1,
 			"on the aircraft's own meshes: its far and near shapes, its bay's doors and racked load, its painted nose art");
-		Check(Count(Battle, "CopiesFor(CopiesKey, Lit->bShadow, Still, PlaneInk)") == 1 && Count(Battle, "AirParts::StillOf(this, *From, PlaneInk,") == 1 && Count(Battle, "Mesh->SetMaterial(6, PlaneInk);") == 1,
+		Check(Count(Battle, "CopiesFor(CopiesKey, Lit->bShadow, Still, bLight ? PlaneInk.Get() : InkFor(Lit->Shape, true))") == 1
+				&& Count(Battle, "AirParts::StillOf(this, *From, bLight ? PlaneInk.Get() : InkFor(Shape, true),") == 1 && Count(Battle, "Mesh->SetMaterial(6, PlaneInk);") == 1,
 			"the far copies and the still blades keep the plain ink (the surface's patches are laid in a mesh's own space, which copies share)");
 	}
 

@@ -9,6 +9,7 @@
 // name collides with another (or with one the game already reads), and that a switch is marked built exactly when the
 // game reads it. Engine-free: Tools/sea_waves/measure_test.cpp builds it in the cloud.
 
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -21,7 +22,8 @@ namespace SeaLookSwitches
 		/** Its value at tier 0 (release 1.5's sea). */
 		const char* Today;
 		/** What turns it on: a tier ("1", "2", "3"), "tier" (it is the tier), "own" (independent of the tier), "with
-		 * Swell" or "with Day" (with that switch), "review" (review pictures only), "extra" (one at a time) or "none". */
+		 * Swell", "with Day", "with Shore", "with FreeEye" or "with FineShips" (only with that switch), "review" (review pictures only),
+		 * "extra" (one at a time) or "none". */
 		const char* OnAt;
 		/** The plan's step that builds it. */
 		const char* Step;
@@ -65,8 +67,52 @@ namespace SeaLookSwitches
 		{ "TheaterSeaEyeRide", "off", "extra", "14", false },
 		{ "TheaterSeaIntoSun", "off", "extra", "14", false },
 		{ "TheaterSeaCoast", "off", "extra", "14", false },
-		{ "TheaterSeaTurrets=", "0", "own", "16", false },
+		{ "TheaterSeaTurrets=", "0", "with FineShips", "16", true },
 		{ "TheaterSeaStepDown=", "0", "1", "15", false },
+		// (the shore guns plan, sea-scene/shore-guns/plan.md: a coast shelled from the sea, its own rounds R1 to R5. The scene's
+		// own switch is read from R1: SeaFeed reads a recording's coast, its shore events and its beats' shots only under it,
+		// and draws nothing yet; the rest are unbuilt until their round)
+		{ "TheaterSeaShore=", "0", "own", "shore R1-R3", true },
+		{ "TheaterSeaOwnGuns=", "0", "own", "shore R3", false },
+		{ "TheaterSeaShoreFort=", "0", "with Shore", "shore R3", false },
+		{ "TheaterSeaShoreTown=", "0", "with Shore", "shore R4", false },
+		{ "TheaterSeaShoreTrees=", "0", "with Shore", "shore R4", false },
+		{ "TheaterSeaShoreMarks=", "0", "with Shore", "shore R4", false },
+		{ "TheaterSeaThunder=", "0", "own", "shore R5", false },
+		{ "TheaterSeaSpotters=", "0", "with Shore", "shore R5", false },
+		{ "TheaterSeaBlastFan=", "0", "own", "shore R5", false },
+		// (the sea free eye, Battle/SEA-FREE-EYE.md: the camera he flies himself, on only in a full battle watched live;
+		// its ride on a locked ship's heading and the Mac's scripted drive count only with -TheaterSeaFreeEye=1, which
+		// SeaFreeEye::Take holds them to; all three read by OpenOn)
+		{ "TheaterSeaFreeEye=", "0", "own", "FE1", true },
+		{ "TheaterSeaFreeEyeRide=", "0", "with FreeEye", "FE1", true },
+		{ "TheaterSeaFreeEyeDrive=", "off", "with FreeEye", "FE1", true },
+		// (the dramatic moments, items 10 and 11, the sea's part: each off until the Mac's frame check and the art director
+		// pass it. The side a hit lists her to, the side it struck (M10.1); a salvo's muzzle smoke the kit's naval rows,
+		// where the kit has its sea lamps (M11.2); a ship leaving the line, the looks for a ship out of the fight (M10.7). The oil
+		// lane's -TheaterSeaOilLane= has no row yet: SeaShow records its leaks (OilLeak), and the row comes with the lane that
+		// lays them, the next round, when the scene first reads it)
+		{ "TheaterSeaTrueSide=", "0", "own", "M10.1", true },
+		{ "TheaterSeaGunSmoke=", "0", "own", "M11.2", true },
+		{ "TheaterSeaLimpLooks=", "0", "own", "M10.7", true },
+		// (the dramatic splashes, Battle/SeaSplashRows.h: a shell's, bomb's, near miss's and hit's naval column; and a
+		// torpedo's, which the air scene reads too, at Pearl Harbor and Midway. Each its own; off, no row and no draw differs)
+		{ "TheaterSeaSplashes=", "0", "own", "splashes", true },
+		{ "TheaterSeaTorpedoColumn=", "0", "own", "splashes", true },
+		// (the finer ships of 22 December, Battle/ShipFineMesh: each ship drawn with the battle modeller's finished model where the
+		// game has one for her, near, middle and far by how long she stands in the picture; how many at once in the nearest form,
+		// for the Mac's frame check; and, above, the turrets of those ships trained on what they fire at, step 16)
+		{ "TheaterSeaFineShips=", "0", "own", "fine ships", true },
+		{ "TheaterSeaFineNear=", "2", "with FineShips", "fine ships", true },
+		// (the ship detail plan, round 1: the ships at sea, each for review pictures until the art director's Mac check; the
+		// light, the file's shade on each point and the top light, which takes a value (off or 0, none; 1 or on, 0.10; or a
+		// top light from 0.0 to 0.30: TakeReviewNumber); the skin, the rust ramp and the material's own wear; the shade,
+		// occlusion, contact shadows and shadow quality; and the reel's two, R1.1's measured shots)
+		{ "TheaterSeaShipLight=", "0", "review", "R1.3", true },
+		{ "TheaterSeaShipSkin=", "0", "review", "R1.4", true },
+		{ "TheaterSeaShipShade=", "0", "review", "R1.3", true },
+		{ "TheaterSeaReel=", "off", "review", "R1.1", true },
+		{ "TheaterSeaRideStrip=", "off", "review", "R1.1", true },
 	};
 	inline constexpr int Count = static_cast<int>(sizeof(All) / sizeof(All[0]));
 
@@ -127,6 +173,175 @@ namespace SeaLookSwitches
 			}
 		}
 		return false;
+	}
+
+	/** A review switch of 0 or 1 (the ship detail plan's ships at sea, "review": review pictures only): taken as TakeOnOff
+	 * takes it where review pictures are made (bReview), and never anywhere else, which is the month's sea scene inside a
+	 * campaign: there it is off and, if it was asked for, said as 0 on the "Sea look:" line. */
+	inline bool TakeReview(Look& InForce, const char* Name, bool bReview)
+	{
+		for (Asked& One : InForce.Given)
+		{
+			if (!bReview && One.Index >= 0 && One.Index < Count && std::string(All[One.Index].Name) == Name)
+			{
+				One.Value = "0";
+			}
+		}
+		return TakeOnOff(InForce, Name);
+	}
+
+	/** A switch of 0 or 1 that only some builds can draw (the dramatic moments' -TheaterSeaGunSmoke=, which needs the kit's
+	 * sea lamps): taken as TakeOnOff takes it where it can be drawn (bCan); where it cannot, off and, if it was asked for as
+	 * 1, refused (OutRefused, for the scene's warning) and said as 0 on the "Sea look:" line. */
+	inline bool TakeOnOffWhere(Look& InForce, const char* Name, bool bCan, bool* OutRefused = nullptr)
+	{
+		bool bRefused = false;
+		for (Asked& One : InForce.Given)
+		{
+			if (!bCan && One.Index >= 0 && One.Index < Count && std::string(All[One.Index].Name) == Name)
+			{
+				bRefused = bRefused || One.Value == "1";
+				One.Value = "0";
+			}
+		}
+		if (OutRefused)
+		{
+			*OutRefused = bRefused;
+		}
+		return TakeOnOff(InForce, Name);
+	}
+
+	/** Plain digits with at most one point, as 0.08, 0.10, .1 or 0 (no sign, no exponent, no space, at most 12 digits), read
+	 * as a float, the same on every machine (no locale); false for anything else. */
+	inline bool PlainNumber(const std::string& Text, float& Out)
+	{
+		double Whole = 0.0, Part = 0.0, Scale = 1.0;
+		int Digits = 0, Points = 0;
+		for (const char C : Text)
+		{
+			if (C == '.')
+			{
+				++Points;
+				continue;
+			}
+			if (C < '0' || C > '9' || Digits >= 12)
+			{
+				return false;
+			}
+			++Digits;
+			if (Points == 0)
+			{
+				Whole = Whole * 10.0 + (C - '0');
+			}
+			else
+			{
+				Part = Part * 10.0 + (C - '0');
+				Scale *= 10.0;
+			}
+		}
+		if (Digits == 0 || Points > 1)
+		{
+			return false;
+		}
+		Out = static_cast<float>(Whole + Part / Scale);
+		return true;
+	}
+
+	/** The finest a review switch's number is taken to: four places after the point (0.0001), not counting zeros at the
+	 * end (0.10000 is 0.1). A number given finer, such as 0.0000000001, is refused and taken as off, so NumberSaid can
+	 * always say the value in force back exactly and never says a light that is on as 0 or as 0.000000000. */
+	inline constexpr int NumberPlaces = 4;
+
+	/** How many places after the point plain digits give, not counting zeros at the end (0.125: 3, 0.10000: 1, 1: 0). */
+	inline int PlacesOf(const std::string& Text)
+	{
+		const size_t Point = Text.find('.');
+		if (Point == std::string::npos)
+		{
+			return 0;
+		}
+		size_t End = Text.size();
+		while (End > Point + 1 && Text[End - 1] == '0')
+		{
+			--End;
+		}
+		return static_cast<int>(End - Point - 1);
+	}
+
+	/** A number as the "Sea look:" line says it: 0 for none, else with two places at least (0.10) and as many more as it
+	 * needs to be read back as the same number (0.125). Every number TakeReviewNumber takes (at most NumberPlaces places)
+	 * is said back exactly within four places. */
+	inline std::string NumberSaid(float Value)
+	{
+		if (Value == 0.0f)
+		{
+			return "0";
+		}
+		char Text[48] = {};
+		for (int Places = 2; Places <= 9; ++Places)
+		{
+			std::snprintf(Text, sizeof(Text), "%.*f", Places, static_cast<double>(Value));
+			float Back = 0.0f;
+			if (PlainNumber(Text, Back) && Back == Value)
+			{
+				break;
+			}
+		}
+		return Text;
+	}
+
+	/** A review switch that takes a number, as TakeReviewNumber took it (the ship detail plan's -TheaterSeaShipLight=, the
+	 * ships' top light): Value, the number in force, 0 for none; bRefused, asked for with a value it does not take (Typed),
+	 * and so taken as off. */
+	struct Number
+	{
+		float Value = 0.0f;
+		bool bRefused = false;
+		std::string Typed;
+	};
+
+	/** A review switch that takes a number: off or 0, none (0); 1 or on, OnValue; a number in plain digits from 0 to Most,
+	 * given to at most NumberPlaces places after the point, that number; anything else refused and taken as off. As
+	 * TakeReview, it is taken only where review pictures are made (bReview): in the month's sea scene inside a campaign it
+	 * is off, whatever was asked. Its value in force is written back into the look (NumberSaid: 0, or the number as 0.10),
+	 * so the "Sea look:" line says what was applied. */
+	inline Number TakeReviewNumber(Look& InForce, const char* Name, bool bReview, float OnValue, float Most)
+	{
+		Number Out;
+		for (Asked& One : InForce.Given)
+		{
+			if (One.Index < 0 || One.Index >= Count || std::string(All[One.Index].Name) != Name)
+			{
+				continue;
+			}
+			Out.Typed = One.Value;
+			std::string Word;
+			for (const char C : One.Value)
+			{
+				Word += (C >= 'A' && C <= 'Z') ? static_cast<char>(C - 'A' + 'a') : C;
+			}
+			float Got = 0.0f;
+			if (Word == "off")
+			{
+				Out.Value = 0.0f;
+			}
+			else if (Word == "1" || Word == "on")
+			{
+				Out.Value = OnValue;
+			}
+			else if (PlainNumber(Word, Got) && Got <= Most && PlacesOf(Word) <= NumberPlaces)
+			{
+				Out.Value = Got;
+			}
+			else
+			{
+				Out.Value = 0.0f;
+				Out.bRefused = bReview;
+			}
+			Out.Value = bReview ? Out.Value : 0.0f;
+			One.Value = NumberSaid(Out.Value);
+		}
+		return Out;
 	}
 
 	/** The release 2 sea's switches asked for (ReadOf of All); the tier 0 until step 15 builds it. */

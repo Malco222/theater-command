@@ -97,6 +97,14 @@ struct FCorpsChoice
 	bool bOn = false;
 };
 
+/** (Release 2, spychecks.ts 'Night patrols') An enemy army beside the player's front: whether a patrol can go there now, or why not, and what it costs. */
+struct FPatrolPlace
+{
+	bool bCan = false;
+	bool bOut = false; // a patrol of his is there now, back as next month opens
+	FString Tip;
+};
+
 struct FViewCorps
 {
 	int32 Id = INDEX_NONE;
@@ -859,7 +867,8 @@ struct FLessonAim
 {
 	enum EKind : uint8 { Nothing, Screen, Ground };
 	EKind Kind = Nothing;
-	/** On the screen: "giveorders", "line", "end", "send", "siege", "depth", "arsenal", "fly", "otherraid", "act:<the act>". */
+	/** On the screen: "giveorders", "line", "end", "send", "siege", "depth", "arsenal", "fly", "otherraid", "act:<the act>";
+	 * and for the four notes after the ten "goals", "spies", "slimmenu", "townbuild". */
 	FName Name;
 	/** On the ground: the frame, already 6 px clear of the thing it frames, in the viewport's pixels; and the ground under
 	 * the thing in the world, whose height the frame is laid at. */
@@ -1564,11 +1573,16 @@ struct FCampaignView
 	bool bCrewRoll = false; // (release 2, airpages.ts; Brian 27 November 2026 05:23Z) a bomber group's crews page
 	bool bWarDiary = false; // (release 2, diary.ts; Brian 27 November 2026 13:40Z) the war diary
 	bool bHeldLine = false; // (release 2, heldline.ts; Brian 27 November 2026 13:40Z) the 'held the line' medal
+	bool bArmisticeArmy = false; // (release 2, armistice.ts; the playtest's find of 22 December 2026) the armistice leaves Vichy France an army at home
 	bool bDumpFires = false; // (release 2, dumpfires.ts; Brian 27 November 2026 13:40Z) supply dumps that burn
 	bool bTrueReachOn = false, bTrueReachCan = false; // (release 2, game.ts trueReach; the design director's gate 27 November 2026 15:53Z) true reach, and whether it can still be switched (a September 1939 war's first month)
 	bool bWornOut = false; // (release 2, wornout.ts; Brian 27 November 2026 17:10Z) worn out in the line
 	bool bFieldHospitals = false; // (release 2, fieldhospitals.ts; Brian 27 November 2026 17:10Z) field hospitals
 	bool bIntercepts = false; // (release 2, intercepts.ts; Brian 27 November 2026 17:10Z) radio intercepts, words only
+	bool bGunsByResearch = false; // (release 2, support.ts; the land playtest's ODDS-4) a line's anti-tank guns by its research, never the year
+	bool bRealLuck = false; // (release 2, realluck.ts; the land playtest's ODDS-6 to ODDS-8) luck like real battles
+	bool bTankStand = false; // (release 2, tankcard.ts; the land playtest's ODDS-5) a defending tank corps holds against tanks
+	bool bTankWorth = false; // (release 2, tankcard.ts; the land playtest's ODDS-2) the odds count how good each side's tanks are
 	bool bBargains = false; // (release 2, bargains.ts; Brian 8 December 2026, as Sweden) the neutrals sell their goods to the countries at war
 	bool bSplitSale = false; // (release 2, bargains.ts; Brian 8 December 2026 23:03Z) a neutral can sell half its goods to each side
 	bool bBorderWatch = false; // (release 2, watch.ts; Brian 8 December 2026 23:03Z) a neutral can pay to keep an armed watch at its border
@@ -1611,6 +1625,26 @@ struct FCampaignView
 	// (Release 2, spyreport.ts; Brian 10 December 2026) False reports: enemy counter-spies feed his agents armies that are
 	// not there; the intelligence report grades each sighting. Its own switch on the options page, any month.
 	bool bSpyLies = false;
+	// (Release 2, spychecks.ts; Brian 22 December 2026 "go") Three ways to check a report: prisoners talk, night patrols,
+	// neutral newspapers. Each its own switch on the options page, any month; and the enemy armies a patrol could go to.
+	bool bSpyPrisoners = false, bSpyPatrols = false, bSpyPapers = false;
+	TMap<int32, FPatrolPlace> PatrolAt;
+	/** (Release 2, staffcards.ts) 'The enemy prepares': computer staffs use the unit cards' orders for their own countries. */
+	bool bStaffPrepares = false;
+	/** (Release 2, spystaff.ts) 'The enemy's spies serve his general': a staff's main effort gets an agent behind its sector and the watchers on it. */
+	bool bStaffSpies = false;
+	/** (Release 2, staffdummy.ts) 'The enemy's dummy armies': a computer staff sets out dummy armies of its own, a feint or a shield. */
+	bool bStaffDummies = false;
+	/** (Release 2, staffchecks.ts) 'The enemy checks your dummy armies': his attacks count a dummy army of the player's, and he probes, watches or photographs it. */
+	bool bStaffChecks = false;
+	/** (Release 2, staffretools.ts) 'The enemy retools': between campaigns a staff retrains infantry as tanks; a threatened smaller country buys surplus arms. */
+	bool bStaffRetools = false;
+	/** (Release 2, staffknows.ts) 'The enemy under your fog': computer staffs read the enemy by what their side sees and has identified, by the player's own rules of sight. */
+	bool bStaffFog = false;
+	/** (Release 2, airfog.ts) 'Scout before you raid': the raid card and every air staff know of a target's fighters and guns only what their side has seen. */
+	bool bRaidFog = false;
+	/** (Release 2, opening.ts) 'Countries take their chance': a staff that sees an army taken up elsewhere strikes it; allies attack to help a hard-pressed friend. */
+	bool bOpenings = false;
 	TMap<FString, FIntVector> DesignYears; // by nation: the year its tank, fighter and bomber designs have reached
 	FString Level; // the difficulty the grand campaign is on ("Colonel"); empty in a scenario
 	// (rules version 66) How deep the player plays: the depth's name ("Theatre command", or "Your own mix"), the plain
@@ -1719,6 +1753,9 @@ struct FAttackPreview
 	// (Version 63) The chance in words (a best guess with its limits where the band is too wide to plan on), what the
 	// fight is likely to cost each side in men either way, and how the card opened: the corps it counts, a sentence
 	// where the staff brought in more than were picked, and the corps that were picked.
+	// (Release 2, the intelligence report) The whole odds line, where it turns on a report nobody has checked: the chance if
+	// the report is true and the chance if it is false. Empty on every other card.
+	FString OddsSaid;
 	FString VerdictTone, VerdictWord; // (rules 84.1) the staff's verdict in the rules' own word, and how it reads: "win", "" or "loss"
 	FString ChanceWords;
 	TArray<FString> Cost;
@@ -1897,6 +1934,8 @@ struct FMonthResult
 	FYearCard Year; // set when the month that opens is a January
 	TArray<FNewsCard> Reel; // the month's stories; empty in a quiet month
 	TArray<FReadyUnit> Ready; // (release 2) the units handed over to him as his month opened
+	TArray<FNewsCard> Wars; // (release 2, tc.UI.MomentBanner) the month's declarations of war: whose, the line's own title where it has one, and its words
+	TArray<FNewsCard> Events; // (release 2, tc.UI.MomentBanner) the month's other events, the same way: a peace made is told among them
 	FScrambleOffer Scramble; // (release 2) set when the month stopped on an enemy raid he can meet: the rest waits on it
 };
 
@@ -2021,6 +2060,11 @@ struct FArsenalOffer
 	int32 Upkeep = 0; // each month once delivered
 	int32 Months = 0;
 	bool bPoor = false; // money is the only thing in the way
+	// (Release 2, tc.UI.CardWhy) Where it would form, be stationed, laid down or built (the rules' 'at', sent all along):
+	// for a corps the province the rules would raise it in, the one in mind where it will do, else the capital, else the
+	// home province with the most industry; INDEX_NONE where there is nowhere. Only the switch's cards use it.
+	int32 At = INDEX_NONE;
+	FString Where; // that province's name
 };
 
 /** Everything the player's nation can order, with one province in mind. */
@@ -2385,6 +2429,12 @@ struct FTownInfo
 	FString Size; // capital, city, town or village
 	int32 Worth = 0; // money a month to its own country
 	int32 Rank = 0; // 0 to 5
+	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+	// What the rules' list says of the province's factories and victory points as they are now (the map's own file has
+	// them as they were in 1939); -1 where the list did not say. Read by the standing tag alone.
+	int32 Factories = -1;
+	int32 VictoryPoints = -1;
+	// ---- (end release 2)
 };
 
 /** One building plot of a town: what stands on it, or nothing. */
@@ -2457,6 +2507,7 @@ struct FProvinceInfo
 	TArray<FString> PlacesLines;
 	FString TownKind; // capital, city, town or village
 	int32 YieldTotal = -1; // (release 2, the town card's tiles) what the province pays a month in all; -1 where the rules give none
+	int32 Industry = -1; // (release 2, tc.UI.CardWhy) its factories now, as the rules count them ('industry'); -1 where none was sent
 };
 
 /**

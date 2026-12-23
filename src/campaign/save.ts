@@ -44,8 +44,8 @@ const fits = (saved: number, world = false): boolean => (world ? saved === MAP_R
 const wide = (d: any): boolean => d?.flags?.world === 1;
 
 export const SAVE_VERSION = 1;
-const KEEP_REPORTS = 200;
-const KEEP_SEA = 80;
+export const KEEP_REPORTS = 200;
+export const KEEP_SEA = 80;
 /**
  * The four American armies of the first day are called by their names alone (the UI director's ruling of 17 November
  * 2026, "one name to a thing": the bracket listed divisions that disagreed with the chips under it). A campaign saved

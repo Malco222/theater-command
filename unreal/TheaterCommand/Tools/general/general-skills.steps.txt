@@ -1,0 +1,127 @@
+# The enemy plans like a general (release 2; Brian, 15 December 2026 13:54Z: "do all 3"; his card picks of 15:14Z and
+# 16:52Z put the five skills into the Play game; those of 16 December 04:57Z and 22 December 02:08Z the two rules after
+# them). Run with the release 2 ship list (it turns the seven on) beside -TheaterShots=<folder> -TheaterSteps=<this
+# file, an ABSOLUTE path>, in Brian's window (1441 by 878). Each step's picture is step-NNN.png, NNN the step's number.
+# The four saves beside this file were made by the cloud (tools/general/scenes.ts, which also checks them on any tree)
+# with the same rules and the whole ship list on, each a war in which the player had only ended his months: France
+# (seed 1) at February 1940, the Soviet Union (seed 3) at October 1941, Germany (seed 1) at December 1939, Britain
+# (seed 1) at February 1940. The cloud played each from its save as these steps do (load, press, end the month) and
+# read the words named below; the pictures themselves are only known from the Mac.
+
+# ---- He checks your dummy armies (staffchecks.ts) ----
+# 001: France, February 1940: one French corps and a fort in Alsace, German corps in Baden and the Saar beside it
+load	general-checks-fra-feb1940.save.json
+# 002: Alsace from the middle height
+look-at	Alsace middle
+# 003: a click on Alsace's ground: the province picked, the French army there taken up
+click-mark	Alsace
+# 004: the secret service: DUMMY ARMY IN ALSACE at the top, with its price
+open-page	spies
+# 005: pressed: "A dummy army stands in Alsace now."
+press	DUMMY ARMY IN ALSACE
+# 006: back to the map
+close
+# 007: March 1940. The German staff reckoned its attack against the army it believed in, held it back, and sent one
+# corps to probe: "The enemy has seen through the dummy army in Alsace: German troops probed your line there in
+# strength and met only your real corps. The rubber tanks are packed away. No staff of his will believe another there
+# for 6 months." Alsace is still French (with the rule off it was attacked in February)
+end-month
+# 008: the month's report, with that line
+open-page	news
+# 009: back to the map
+close
+# 010: Alsace picked again
+click-mark	Alsace
+# 011: the secret service: DUMMY ARMY IN ALSACE can no longer be ordered
+open-page	spies
+# 012: pressed all the same: the game says why not ("The enemy found out a dummy army in Alsace too lately: no staff
+# of his will believe another there for 6 more months.")
+press	DUMMY ARMY IN ALSACE
+# 013: back to the map
+close
+
+# ---- The enemy's dummy armies (staffdummy.ts) and his spies serve his general (spystaff.ts) ----
+# 014: the Soviet Union, October 1941: the Germans stand before Moscow. Their staff has set out a dummy army in
+# Estonia, far from its blow (a feint), and the Finnish staff one in Karelia (a shield)
+load	general-dummy-sov-oct1941.save.json
+# 015: Estonia from the middle height: two real German corps, and three armoured corps REPORTED on the same pole
+look-at	Estonia middle
+# 016: Estonia close up
+look-at	Estonia near
+# 017: a click on Estonia's ground: the German army looked at; one card of everything reported and not checked
+# (3 armoured corps, about 6 divisions), its source "Your forward posts", never an agent
+click-mark	Estonia
+# 018: the intelligence report: Estonia's and Karelia's lines from "Your forward posts · seen across the line, heard
+# on the radio", and the section THE ENEMY'S DUMMY ARMIES at its foot
+open-page	spyreport
+# 019: back to the map
+close
+# 020-021: two months on. As December opens: "Your forward posts have seen through the German dummy army in Estonia:
+# the same radio traffic night after night, and no smoke from a single cookhouse. The 3 armoured corps, about 6
+# divisions they reported were never there." The same month: "Saboteurs blow the railway at Vladimir. Your police
+# blame German agents." That agent was sent in October by the German service for its staff, behind the sector its
+# blow falls on (the cloud's log: GER agent rail at Vladimir, October 1941)
+end-month
+end-month
+# 022: the month's report, with both lines
+open-page	news
+# 023: back to the map
+close
+# 024: Vladimir, behind Moscow: the railway cut
+look-at	Vladimir middle
+# 025: the intelligence report in December: the Estonia line stamped FALSE, with what found it out
+open-page	spyreport
+# 026: back to the map
+close
+
+# ---- The enemy retools (staffretools.ts): smaller countries buy a great power's old arms ----
+# 027: Germany, December 1939: at war with Poland, France, Britain and Canada, her army on the Dutch border
+load	general-arms-ger-dec1939.save.json
+# 028: January 1940: "The Netherlands has bought a wing of older fighters from the old stocks of Italy, to arrive in
+# March 1940. Your army on its border did not go unnoticed." and "Canada has bought a corps' worth of older tanks
+# from the old stocks of the United States, to arrive in April 1940. It is arming against you with what it can get."
+end-month
+# 029: the month's report, with those lines
+open-page	news
+# 030: back to the map
+close
+
+# ---- Countries take their chance (opening.ts), and the enemy under your fog (staffknows.ts) ----
+# 031: Britain, February 1940 (seed 1): France is about to be fought over in Belgium; Italy is at peace with her army
+# at home
+load	general-frontier-uk-feb1940.save.json
+# 032: Piedmont, on the French frontier, from the middle height: Italian corps on their own side of it
+look-at	Piedmont middle
+# 033: March 1940. Germany goes into the Low Countries, and a red card, AN ARMY ON YOUR FRONTIER: "Italy is bringing
+# its army up to the frontiers of France and its allies, yours among them: its staff reckons France's army is taken up
+# against Germany. It may declare war as soon as next month. Man the frontier you share with it, or see that army
+# freed, and it will think again."
+end-month
+# 034: the month's report, with that line
+open-page	news
+# 035: back to the map
+close
+# 036: April 1940, nobody having manned that frontier: "Italy declares war on France. It has watched France's army
+# taken up against Germany, and takes its chance." The same day it is at war with Britain, and in Egypt its corps
+# stand in Sidi Barrani
+end-month
+# 037: the month's report, with that line
+open-page	news
+# 038: back to the map
+close
+# 039: Sidi Barrani: Italian corps over the Egyptian frontier
+look-at	Sidi Barrani middle
+
+# ---- The seven switches ----
+# 040: the menu
+press	MENU
+# 041: its OPTIONS page
+press	OPTIONS
+# 042: the first of the seven rows, ON: The enemy prepares
+scroll-to	The enemy prepares
+# 043: the fifth, ON: The enemy retools (between them: The enemy's spies serve his general, The enemy's dummy armies,
+# The enemy checks your dummy armies)
+scroll-to	The enemy retools
+# 044: the last of them, ON: Countries take their chance (above it: The enemy under your fog and, from the update
+# that carries the sea, air and spies fog, Scout before you raid)
+scroll-to	Countries take their chance

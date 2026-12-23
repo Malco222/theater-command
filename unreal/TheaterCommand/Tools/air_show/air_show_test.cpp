@@ -39,6 +39,14 @@ namespace
 		if (RowEnv("AIR_SHOW_FALL_LOOKS")) S.SetFallLooks(true);
 		// (pass 2 of 11 December 2026: AIR_SHOW_BOX_APART=1 "Bombers never drawn through one another", Show::SetBoxApart)
 		if (RowEnv("AIR_SHOW_BOX_APART")) S.SetBoxApart(true);
+		// (pass 3 of 15 December 2026: AIR_SHOW_SHIP_FLAK=1 "Ships throw up a wall of anti-aircraft fire", Show::SetShipFlak)
+		if (RowEnv("AIR_SHOW_SHIP_FLAK")) S.SetShipFlak(true);
+		// (pass 4 of 22 December 2026: AIR_SHOW_GUN_TRUE=1 "Gunners' fire true to their guns", Show::SetGunTrue)
+		if (RowEnv("AIR_SHOW_GUN_TRUE")) S.SetGunTrue(true);
+		// (and AIR_SHOW_PRESS_ON=1 "Fighters press their attacks", Show::SetPressOn)
+		if (RowEnv("AIR_SHOW_PRESS_ON")) S.SetPressOn(true);
+		// (AIR_SHOW_GUNS_TURN=1 "Guns and turrets follow their fire", Show::SetGunsTurn: a gunner fires when his gun bears)
+		if (RowEnv("AIR_SHOW_GUNS_TURN")) S.SetGunsTurn(true);
 	}
 
 	/**
@@ -367,7 +375,9 @@ namespace
 						const Vec L = Into(Fr, AirShow::RoundAt(R.From, R.Vel, At, R.Drag, R.Drop) - (P.At - PlaneVel * (Air - (R.Born + At))));
 						// (a round that ends: where it ends is its strike, or the mark it stopped short of)
 						const bool bLast = R.bEnds && At >= R.End - 0.0025;
-						if (AirShow::InAirframe(Sh, L, 0.0))
+						// (its own fuselage where her file has it, with "Gunners' fire true to their guns" on, as the show has it
+						// there: Shape::HullZ, 0 with it off)
+						if (bOwn ? AirShow::InOwnAirframe(Sh, L) : AirShow::InAirframe(Sh, L, 0.0))
 						{
 							if (bLast) { EndOn = P.Key; EndLocal = L; }
 							else bIn = true;
@@ -579,7 +589,11 @@ namespace
 		{
 			const std::string Name = P.Model + (P.bFighter ? "/f" : "/b");
 			auto It = Shapes.find(Name);
-			if (It == Shapes.end()) It = Shapes.emplace(Name, AirShow::ShapeOf(P.Model, P.bFighter)).first;
+			if (It == Shapes.end())
+			{
+				It = Shapes.emplace(Name, AirShow::ShapeOf(P.Model, P.bFighter)).first;
+				if (RowEnv("AIR_SHOW_GUN_TRUE") && !P.bFighter) AirShow::LayTrueGuns(It->second, P.Model);
+			}
 			return It->second;
 		}
 		std::vector<Round> Flying;
@@ -1692,6 +1706,12 @@ int main(int Argc, char** Argv)
 	}
 	std::printf("  gunners' lines swing %.1f deg/s (half), %.1f (9 in 10), %.1f (99 in 100); %ld pairs on one fighter, %ld on one spot\n",
 	            SwingMid, Swing90, Swing99, WebPairs, WebOnePoint);
+	if (RowEnv("AIR_SHOW_GUN_TRUE"))
+	{
+		const long Fast = static_cast<long>(Swings.end() - std::upper_bound(Swings.begin(), Swings.end(), 55.0));
+		std::printf("  gunners' fire true to their guns: %ld of %zu lines swung faster than 55 deg/s (%.2f in 100); %ld steps held for it\n",
+		            Fast, Swings.size(), Swings.empty() ? 0.0 : 100.0 * static_cast<double>(Fast) / static_cast<double>(Swings.size()), Show.Checked().SwingHolds);
+	}
 	std::printf("  chase view: %ld squadron lines stepped round (%ld aircraft), %ld falls stepped on from, %ld wrong%s%s\n",
 	            ChaseLines, ChaseAircraft, ChaseFalls, ChaseBad, ChaseBad ? ", first: " : "", ChaseFirstBad.c_str());
 	std::printf("  rides on the fighters at the bombers: %d seconds with one closing, the ride on a bomber in %d, head-on in %d, its quarry %.0f m off on the mean\n",
@@ -1758,6 +1778,11 @@ int main(int Argc, char** Argv)
 		AirShow::Show Fly(Rec.Seed ? Rec.Seed : 238);
 		RowsFromEnv(Fly);
 		AirFeed::Apply(Rec.Board, Fly);
+		// (and the formations' rows as the play above flies them: the opening showed a raid's boxes loose whatever they said)
+		Fly.SetTightBox(Show.TightBox());
+		Fly.SetBoxClose(Show.BoxClose());
+		Fly.SetStragFall(Show.StragFall());
+		Fly.SetEscortOver(Show.EscortOver());
 		size_t FlyTaken = 0;
 		auto FlyTake = [&]()
 		{
@@ -2591,12 +2616,12 @@ int main(int Argc, char** Argv)
 		// (a battle with no guard has no guard picture: its lead figures stand at their starts)
 		const bool bGuardPicture = FlyLeadMost > 0.0;
 		Limits.push_back({ "the flyover's close shots hold their three near",
-		                   FlyLeadPictures >= 1 && FlyTrailLeast >= 100.0 && FlyTrailMost <= 160.0 && (!bGuardPicture || (FlyLeadLeast >= 120.0 && FlyLeadMost <= 180.0)) &&
+		                   FlyLeadPictures >= 1 && FlyTrailLeast >= (Flyover.StoodBack() ? 50.0 : 100.0) && FlyTrailMost <= 160.0 && (!bGuardPicture || (FlyLeadLeast >= 120.0 && FlyLeadMost <= 180.0)) &&
 		                       FlyLeastInFrame >= 3,
 		                   std::to_string(FlyLeadPictures) + " pictures, the raid's nearest three " + Num(FlyTrailLeast, 0) + " to " + Num(FlyTrailMost, 0) + " px wide, the guard's lead " +
 		                       (bGuardPicture ? Num(FlyLeadLeast, 0) + " to " + Num(FlyLeadMost, 0) : std::string("(no guard)")) + ", at least " +
 		                       std::to_string(FlyLeastInFrame) + " of the group in the picture",
-		                   "the raid's 100 to 160 px of 2881, the guard's 120 to 180 (the art director, builds 1750 and 1760), at least 3 in the picture after each shot's first second" });
+		                   "the raid's 100 to 160 px of 2881 (50 or more where the eye stood back to hold a big raid, AirDesk::Flyover::RaidBack), the guard's 120 to 180 (the art director, builds 1750 and 1760), at least 3 in the picture after each shot's first second" });
 		Limits.push_back({ "the flyover's raid shot shows the raid stretching ahead", FlyRaidShown > 0 && FlyRaidInFrame * 4 >= FlyRaidShown * 3,
 		                   std::to_string(FlyRaidInFrame) + " of its " + std::to_string(FlyRaidShown) + " planes in the picture",
 		                   "three quarters of the raid in the picture, seen from behind its trailing element (the art director, build 1760)" });
@@ -3760,6 +3785,14 @@ int main(int Argc, char** Argv)
 		std::string Fired;
 		for (const std::string& G : Show.ShipTally().Fired) Fired += (Fired.empty() ? "" : ", ") + G;
 		std::printf("    fired: %s\n", Fired.c_str());
+		// (only with "Ships throw up a wall of anti-aircraft fire" on, AIR_SHOW_SHIP_FLAK=1: off, the report is as it was)
+		const ShipGuns::Tally& W_ = Show.ShipTally();
+		if (W_.WallFrames > 0)
+		{
+			std::printf("    the wall: up %ld frames; %ld heavy rounds fired, %ld shown, %ld without room; at most %d shown in a second, %d bursts hanging; "
+			            "%d splashes of the splash wall (at most %d standing), %d spent rounds into the sea; %d hits with a ship's streams laid on\n",
+			            W_.WallFrames, W_.WallDue, W_.WallShown, W_.WallCut, W_.WallMostSecond, W_.WallMostAlive, W_.WallSplashes, W_.WallMostSplashes, W_.Pocks, Show.Checked().HitsUnderShips);
+		}
 	}
 
 	// A live battle whose first view names no model (the bridge's opening view before the rules' mend): every group's

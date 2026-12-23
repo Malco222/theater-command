@@ -35,6 +35,7 @@ import { tradeTick } from './trade';
 import { divisionsOf, growCorps, numberCorps, numbersUnderFlag } from './armies';
 import { DRAWN, corpsInContact, countingFor, formsAny, heldAlready, heldLine, joinNames, joinsAlone, keepCounted, layOnce, namesNow, ownShare, rowOver } from './drawn';
 import { INTEL, corpsKnown, identify, intelAttack, intelTick, seeCuts } from './intel';
+import { WARY_LINE, prisonersTalk, waryMul } from './spychecks';
 import { plansOnCapture } from './plans';
 import { armyOf, jointHold, jointMonth } from './joint';
 import { SeaPicture, canPass, closedLine, coastReport, fleetsOnFall, navalUpkeep, openSeas, openingStations, opensAt, roadsHome, sailFirst, sameSeaState, seaOpenAt, seaSide, seaStarts, setupNavy, shipCorps, type SeaState } from './navy';
@@ -45,6 +46,7 @@ import placesData from '../../data/campaign/places.json';
 import defenceData from '../../data/campaign/defence.json';
 import winData from '../../data/campaign/winchance.json';
 import pursuitData from '../../data/campaign/pursuit.json';
+import { billSpread, realLuckOn, townLuck } from './realluck';
 import { unitsDecide } from './units';
 import { columnShare, columnsMonth } from './columns';
 import rivalsData from '../../data/campaign/rivals.json';
@@ -52,6 +54,7 @@ import { barred, barredKind, combinedArms, groundAttack, groundDefence, groundLi
 import { SUPPORT, antiTank, assaultFire, footShare, machineGuns, mortars, snipedIn, tollFor, tollOf, whoPaid, type Faced, type Facing } from './support';
 import { teamFire, teamFireLine, teamFireOn, type TeamFire } from './teamfire';
 import { isTeam, TEAMS, teamsIn } from './teams';
+import { readerOf, standLine, standMul, tankLine, tankStandOn, tankTerm, tankWorthOn, type TankTerm, type Weighed } from './tankcard';
 import { ENGINEERING, blocked, bridgeDown, bridgesOnCapture, downBetween, noCrossing, riverBetween, riverName, worksName } from './rivers';
 import { engineersMonth, liftMines, minesAt, sappers } from './engineers';
 import { CAUSE_WORDS, cutCause, cutOn, hastyLeft, lineSince, onNet, railCut, railOnCapture, railheadOf, railsAt, resetRailheads } from './rails';
@@ -89,6 +92,7 @@ import { heldTheLine, heldWords } from './heldline';
 import { edge, wornMonth } from './wornout';
 import { hospOn, woundedBook, woundedMonth } from './fieldhospitals';
 import { diaryMonth } from './diary';
+import { armisticeArmy, armisticeArmyOn, armyNews, guardSeat } from './armistice';
 
 /** Rules for campaigning deep inside the Soviet Union. See data/campaign/east.json. */
 export const EASTERN = eastData as unknown as {
@@ -1827,6 +1831,10 @@ export interface Assessment {
    * Unset with the switch off, in a fight that is not a field battle, and where neither side brings teams.
    */
   teamFire?: TeamFire;
+  /** With "Tanks can hold against tanks" (tankcard.ts): what the defending armour's worth was multiplied by against this attack's armour, already in D; the ticket shares the defence out by it. Unset where it is 1. */
+  stand?: number;
+  /** With "The odds count how good the tanks are" (tankcard.ts): what each side's strength was multiplied by for its tanks against the other's, already in A, D and odds. The field weighs its own shells and is laid at the power before it (Reckoning.tanks). */
+  tanks?: TankTerm;
 }
 
 /** How an attack arrives: over land, or (sea) from landing craft at that share of its strength. */
@@ -1888,13 +1896,16 @@ export interface FieldBill {
  */
 export const FIELD_HOLD = 1.15;
 
-/** Scales a side's planned loss shares so its whole bill stands within FIELD_HOLD of the field's (1 with no field). */
-function fieldScale(cs: Corps[], planned: number[], share: number | undefined, whole: boolean): number {
+/**
+ * Scales a side's planned loss shares so its whole bill stands within FIELD_HOLD of the field's (1 with no field).
+ * 'own': how far a beaten army's own bill stands from the usual, where the staff settled the rest (realluck.ts; else 1).
+ */
+function fieldScale(cs: Corps[], planned: number[], share: number | undefined, whole: boolean, own = 1): number {
   if (share === undefined) return 1;
   const m = cs.map((c) => men(c)), tot = m.reduce((a, b) => a + b, 0);
   const now = tot > 0 ? cs.reduce((a, _c, i) => a + m[i] * planned[i], 0) / tot : 0;
   if (now <= 1e-9) return 1;
-  const want = Math.max(share / FIELD_HOLD, whole ? Math.min(now, share * FIELD_HOLD) : now);
+  const want = Math.max(share / FIELD_HOLD, whole ? Math.min(now, share * FIELD_HOLD) : now * own);
   return want / now;
 }
 
@@ -2046,6 +2057,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   // (Release 2, unitcards.ts, behind their switches) The most old habits cost on each side (exactly 1 with the switch
   // off), and the battle groups that fought with a lent division of the other arm (none with its switch off).
   let habA = 1, habD = 1;
+  // (Release 2, spychecks.ts, behind its switch) A night patrol of the player's has put the enemy here on his guard.
+  let wary = 1;
   const grpA: Corps[] = [], grpD: Corps[] = [];
   // What one division of an arm is worth in this attack, on this ground, beside these arms, as the loop below reckons
   // it: a battle group's lent division is weighed by it against the corps' own (unitcards.ts lentShare).
@@ -2106,6 +2119,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     if (wide && c.trait) { const spec = traitAttackMul(g, c, target, town, land); if (spec !== 1) { p *= spec; specA = Math.max(specA, spec); } }
     // (Release 2, unitcards.ts 'Old habits', behind its switch) A newly retrained corps fights its first battle the old way.
     if (c.habit) { const old = habitMul(g, c); if (old !== 1) { p *= old; habA = Math.min(habA, old); } }
+    // (Release 2, spychecks.ts 'Night patrols', behind its switch) The enemy is on his guard after the player's patrol.
+    if (wide) { const up = waryMul(g, c.nat, target); if (up !== 1) { p *= up; wary = up; } }
     // Tanks without fuel and troops without shells: a nation whose depots are empty fights weaker (the grand campaign).
     if (wide) { const short = shortAttack(g, c); if (short !== 1) { p *= short; shortA = Math.min(shortA, short); } }
     // An agent at work in the province has mapped its defences for the attackers (the grand campaign).
@@ -2143,6 +2158,18 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     cmdA += p * lead;
     A += p * lead;
   }
+  // Tanks on the card (release 2, tankcard.ts, behind their two switches; both off, nothing here moves): each side as its
+  // corps and lent divisions weigh on the field (ticket.ts sideOf). Not in a town's streets: no tank battle is fought there.
+  const standOn = !town && tankStandOn(g), worthOn = !town && tankWorthOn(g);
+  const tanksA: Weighed[] = [];
+  if (standOn || worthOn) for (const c of attackers) {
+    if (barred(g, c, target) || (land && noCrossing(g, c.kind, c.reg, target.id))) continue;
+    const w = corpsBase(g, c) * KIND[c.kind].atk;
+    tanksA.push({ nat: c.nat, kind: c.kind, w });
+    if (grpA.includes(c)) tanksA.push({ nat: c.nat, kind: lentDiv(g, c)!.kind, w: w * lentShare(g, c, (k) => KIND[k].atk) });
+  }
+  // (a) What a defending armoured corps is worth beside its worth against men on foot, by the share of the attack that is armour.
+  const stand = standOn ? standMul(tanksA) : 1;
   // A relieving army (the grand campaign): the garrison of the town it has come to free sallies out to meet it.
   const sally = town || opts.sally ? { power: 0, corps: 0 } : sortiePower(g, target, attNat);
   if (sally.power > 0) A += sally.power;
@@ -2159,7 +2186,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   let crewP = 0, townP = 0;
   let D = 0, thin = 1, readyD = 0, dugD = 0, worksD = 0, tiredD = 0, tiredMost = 0;
   // (What one division of an arm is worth holding this ground, beside these arms: a battle group's lent division, as above.)
-  const armHeld = (k: Kind): number => KIND[k].def * (town ? 1 : groundDefence(g, k, target) * (armsD ? (k === 'arm' ? armsD.armour : isFoot({ kind: k } as Corps, true) ? armsD.infantry : 1) : 1));
+  const armHeld = (k: Kind): number => KIND[k].def * (k === 'arm' ? stand : 1) * (town ? 1 : groundDefence(g, k, target) * (armsD ? (k === 'arm' ? armsD.armour : isFoot({ kind: k } as Corps, true) ? armsD.infantry : 1) : 1));
   let coastOut = false;
   for (const d of defenders) {
     // (By the book the record's figure for a place holds its fortress troops: they man the coast works, and add
@@ -2170,6 +2197,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     const behind = !town ? TERRAIN_DEF[target.terrain] : crew ? crewWalls : walls;
     if (town) { const b = corpsBase(g, d) * KIND[d.kind].def; townP += b; if (crew) crewP += b; }
     let p = corpsBase(g, d) * KIND[d.kind].def * behind;
+    if (stand !== 1 && d.kind === 'arm') p *= stand;
     if (wide && !town) {
       const suits = groundDefence(g, d.kind, target);
       if (suits !== 1) p *= suits;
@@ -2232,7 +2260,9 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     : prepared > 0 ? [FIELD_DICE[0] + (DEFENCE.prepared.dice[0] - FIELD_DICE[0]) * prepared, FIELD_DICE[1] + (DEFENCE.prepared.dice[1] - FIELD_DICE[1]) * prepared] : FIELD_DICE;
   // With the honest win chance (release 2), an attack in the field is decided by the record's wider luck; today's run
   // still sets what the day costs (resolveBattle). Towns keep today's luck, and so do guns caught alone (below).
-  let dice: [number, number] = winChanceOn(g) && !town ? luckOf(prepared) : today;
+  // (Luck like real battles, realluck.ts: the same in any grand campaign, and a town is stormed on a run between the two.)
+  const real = realLuckOn(g);
+  let dice: [number, number] = (real || winChanceOn(g)) && !town ? luckOf(prepared) : real ? townLuck() : today;
   // The town's own guard stands with whoever is inside. Where nobody is inside, it fights beside the army in the field,
   // behind its walls, and the town falls with the field (ruling 232): the fortress works, where they already stand
   // against every attacker, are not counted for it twice.
@@ -2284,11 +2314,18 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   // their fire before the lines meet wears the line it falls on. Last of all, so the power before it is the field's.
   const teamFx = teamFireOn(g) && land && !town && !opts.sally && defenders.length > 0 ? teamFire({
     att: attackers.filter((c) => !(wide && (barred(g, c, target) || noCrossing(g, c.kind, c.reg, target.id)))).map((c) => [c.kind, corpsBase(g, c) * KIND[c.kind].atk]),
-    def: defenders.map((d) => [d.kind, corpsBase(g, d) * KIND[d.kind].def * (1 + 0.25 * Math.min(1, worksOf(d)))]),
+    def: defenders.map((d) => [d.kind, corpsBase(g, d) * KIND[d.kind].def * (stand !== 1 && d.kind === 'arm' ? stand : 1) * (1 + 0.25 * Math.min(1, worksOf(d)))]),
     guard: guarded > 0 ? guardPower(g, target) * 1.25 : 0,
     odds: A / D, terrain: target.terrain, fort: served && target.fort && fortFaced > 0 ? target.fort.lv : 0,
   }) : null;
   if (teamFx) { A *= teamFx.att; D = Math.max(D * teamFx.def, 0.01); }
+  // (b) How good each side's tanks are against the other's (release 2, tankcard.ts, behind its switch): the last word on
+  // the odds, as the field's shells are the last on its blows. The field takes it back out and fires them (Reckoning.tanks).
+  const tanksFx = worthOn && tanksA.some((x) => x.kind === 'arm') ? tankTerm(g, tanksA, defenders.flatMap((d): Weighed[] => {
+    const held = (k: Kind): number => KIND[k].def * (k === 'arm' ? stand : 1), w = corpsBase(g, d) * held(d.kind) * (1 + 0.25 * Math.min(1, worksOf(d))), ld = lentDiv(g, d);
+    return [{ nat: d.nat, kind: d.kind, w }, ...(ld ? [{ nat: d.nat, kind: ld.kind, w: w * lentShare(g, d, held) }] : [])];
+  }), guarded > 0 ? guardPower(g, target) * 1.25 : 0) : null;
+  if (tanksFx) { A *= tanksFx.att; D = Math.max(D * tanksFx.def, 0.01); }
 
   const sum = (cs: Corps[]) => cs.reduce((s, c) => s + men(c), 0).toLocaleString('en-US');
   if (town) {
@@ -2559,6 +2596,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
       effect: [habA < 1 ? `Attack down ${Math.round((1 - habA) * 100)}% for those corps` : '', habD < 1 ? `${habA < 1 ? 'defence' : 'Defence'} down ${Math.round((1 - habD) * 100)}% for those corps` : ''].filter(Boolean).join(', '),
     });
   }
+  if (wary < 1) lines.push(WARY_LINE());
   if (grpA.length || grpD.length) {
     const a = groupNamesOf(g, grpA), d = groupNamesOf(g, grpD);
     lines.push({
@@ -2612,6 +2650,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   // (In the grand campaign WHAT YOU FACE says why, and the ticket keeps the figure alone: ruling 149(e).)
   if (armorShock) lines.push(at ? { label: 'Armor', value: `Tank attack up ${Math.round(25 * (1 - at.strength))}%` } : { label: 'Armor', value: 'Tanks against a defence without armor', effect: 'Tank attack up 25%' });
   if (armorStuck) lines.push({ label: 'Armor', value: 'Tanks in close country', effect: 'Tank attack cut to 60%' });
+  if (stand !== 1 && defHasArmor) { const l = standLine(stand, readerOf(g, aN, dN)); if (l) lines.push(l); }
+  if (tanksFx) { const l = tankLine(tanksFx, readerOf(g, aN, dN)); if (l) lines.push(l); }
   if (streets) lines.push({ label: 'Armor', value: 'Tanks in the streets of the town', effect: `Tank attack cut to ${Math.round(SIEGE.assault.armour * 100)}%` });
   if (streets && flak > 0) lines.push(flakLine(flak));
   if (hasty) lines.push({ label: 'A hasty assault', value: 'The army has only just come up to the town: it goes in off the march', effect: `Attack cut to ${Math.round(rushed * 100)}%. Next month the assault is made ready and goes in at full weight` });
@@ -2654,7 +2694,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   const overrun = gunsRule(g) && !town && !guarded && defenders.some((c) => c.kind === 'art' || isTeam(c)) && defenders.every((c) => c.kind === 'art' || c.kind === 'eng' || isTeam(c));
   if (overrun) lines.push(GUNS_OVERRUN);
   if (overrun) dice = today;
-  return { A, D, odds: overrun ? Math.max(A / D, OVERRUN_ODDS / dice[0]) : A / D, lines, defenders, dice, ...(dice !== today ? { luck: today } : {}), prepared, works, wear, weight, tired, faced, ...(overrun ? { overrun } : {}), ...(guarded > 0 ? { guard: guarded } : {}), ...(close ? { air: close } : {}), ...(teamFx ? { teamFire: teamFx } : {}) };
+  return { A, D, odds: overrun ? Math.max(A / D, OVERRUN_ODDS / dice[0]) : A / D, lines, defenders, dice, ...(dice !== today ? { luck: today } : {}), prepared, works, wear, weight, tired, faced, ...(overrun ? { overrun } : {}), ...(guarded > 0 ? { guard: guarded } : {}), ...(close ? { air: close } : {}), ...(teamFx ? { teamFire: teamFx } : {}), ...(stand !== 1 ? { stand } : {}), ...(tanksFx ? { tanks: tanksFx } : {}) };
 }
 
 function reportUnit(c: Corps): ReportUnit {
@@ -3153,6 +3193,10 @@ function ticketAfter(lines: TicketLine[]): TicketLine[] {
   } : l));
 }
 
+/** The seed the field ticket of an attack on this place this month carries, and the attacks this side has already made on it (its attempt): landTicket's key, for what reads the same draw. */
+export const fieldSeed = (g: Game, target: Region, attNat: string): number => hashString(`field:${g.seed}:${g.turn}:${target.id}:${attNat}`) >>> 0;
+export const attemptsOn = (g: Game, target: Region, attNat: string): number => g.reports.filter((x) => x.turn === g.turn && x.region === target.id && x.attNat === attNat).length;
+
 export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts: AttackOpts = {}): BattleReport {
   let a = assess(g, attackers, target, opts);
   // The grand campaign: the fight may be for the town itself, or to raise the siege of a town of the attackers' own side.
@@ -3216,7 +3260,10 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
   const billed = a.luck ? a.odds * (a.luck[0] + (a.luck[1] - a.luck[0]) * throwAt) : rolled;
   const R = opts.fought ?? rolled;
   // (A field fought out is billed at its own result's share of the way, read in today's run.)
-  const RL = opts.fought === undefined ? billed
+  // (With luck like real battles the field's own result is what it is billed at: how it stood when he left it is the
+  // level the report gives, and what each side lost is held to the field's figures below.)
+  const real = realLuckOn(g);
+  const RL = opts.fought === undefined ? billed : real ? opts.fought
     : a.luck ? a.odds * (a.luck[0] + (a.luck[1] - a.luck[0]) * clamp((opts.fought / Math.max(1e-6, a.odds) - a.dice[0]) / (a.dice[1] - a.dice[0]), 0, 1)) : opts.fought;
   const attU = attackers.map(reportUnit), defU = defenders.map(reportUnit);
   const attGens = attackers.map((c) => generalOf(g, c)), defGens = defenders.map((c) => generalOf(g, c));
@@ -3226,7 +3273,7 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
   // Men who go at trenches pay for it, and the men in them are harder to hit (the grand campaign).
   const ready = town ? 0 : a.prepared;
   const attFrac = attackLoss(RL) * (town ? SIEGE.assault.loss : 1) * (1 + (DEFENCE.prepared.losses.attacker - 1) * ready);
-  let attLost = 0, defLost = 0, prisoners = 0;
+  let attLost = 0, defLost = 0, prisoners = 0, attHad = 0, defHad = 0;
   // True if the field is won but the town holds out (the grand campaign), and if it gave itself up at the summons.
   let held = false, gates = false;
   let flakOut: { label: string; value: string } | null = null;
@@ -3238,14 +3285,17 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
   const attPart = (c: Corps, i: number, w = attW[i]): number => attFrac * w * tollFor(a.faced?.toll, c) * cmdLoss(g, c);
   // The bill an army beaten on the field pays is the rules' own at the staff's roll, the odds SEND THEM IN uses, never
   // the field's: the dice set the odds and the player's hand the result (the design director, b476(2)).
-  const attPlain = (c: Corps): number => attackLoss(billed) * (town ? SIEGE.assault.loss : 1) * (1 + (DEFENCE.prepared.losses.attacker - 1) * ready) * tollFor(a.faced?.toll, c) * cmdLoss(g, c);
+  const attPlain = (c: Corps): number => attackLoss(billed) * (town ? SIEGE.assault.loss : 1) * (1 + (DEFENCE.prepared.losses.attacker - 1) * ready) * tollFor(a.faced?.toll, c) * cmdLoss(g, c) * own.att;
+  // Luck like real battles: a beaten army's bill by its own breaking point this day, the one the field ticket carries
+  // (its seed and attempt, as landTicket keys them). 1 with the switch off, and for a battle with no luck in it.
+  const own = real && a.luck ? billSpread(fieldSeed(g, target, attNat), attemptsOn(g, target, attNat), !!opts.field?.broke) : { att: 1, def: 1 };
   // An army that pulled out after contact and lost the day pays that bill times its bar squared, or its field loss (b474).
   const pulled = (s: 'att' | 'def'): number | null => (opts.field?.pulled?.side === s ? Math.min(1, Math.max(0, opts.field.pulled.bar)) ** 2 : null);
   const attOut = pulled('att');
-  const attK = !opts.field ? 1
+  const attK = !opts.field ? (R < 1.2 ? own.att : 1)
     : opts.field.broke === 'att' && R < 1.2 ? pursuitScale(attackers, attackers.map((c, i) => attPart(c, i)), attackers.map((c) => attPlain(c)), 0.6, 1, opts.field.att)
       : attOut !== null && R < 1.2 ? pursuitScale(attackers, attackers.map((c, i) => attPart(c, i)), attackers.map((c) => attPlain(c)), 0.6, 1, opts.field.att, attOut)
-      : fieldScale(attackers, attackers.map((c, i) => Math.min(0.6, attFrac * attW[i] * tollFor(a.faced?.toll, c) * cmdLoss(g, c))), opts.field.att, opts.field.whole);
+      : fieldScale(attackers, attackers.map((c, i) => Math.min(0.6, attFrac * attW[i] * tollFor(a.faced?.toll, c) * cmdLoss(g, c))), opts.field.att, opts.field.whole, R < 1.2 ? own.att : 1);
   attackers.forEach((c, i) => {
     const before = men(c), had = c.str;
     c.str *= 1 - Math.min(0.6, attFrac * attW[i] * attK * tollFor(a.faced?.toll, c) * cmdLoss(g, c));
@@ -3256,6 +3306,7 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
     c.fought = true;
     attU[i].lost = before - men(c);
     attLost += attU[i].lost;
+    attHad += before;
     if (before > 0) bled.set(c.id, attU[i].lost / before);
   });
   const win = R >= 1.2;
@@ -3266,12 +3317,12 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
   const defPart = (c: Corps, i: number, w = defW[i]): number => defFrac * w * (win && mobile ? 1.3 : 1) * (KIND[c.kind].mobile ? 1 : caught) * stood * cmdLoss(g, c) * (1 - (1 - DEFENCE.prepared.losses.defender) * ready);
   // The same result at the staff's roll (b476(2)).
   const caughtRolled = win && mobile && target.terrain === DESERT.terrain && !target.fort && !unitsDecide(g) ? DESERT.retreat[billed >= 2 ? 1 : 0] : 1;
-  const defPlain = (c: Corps): number => defenceLoss(billed) * (win && mobile ? 1.3 : 1) * (KIND[c.kind].mobile ? 1 : caughtRolled) * stood * cmdLoss(g, c) * (1 - (1 - DEFENCE.prepared.losses.defender) * ready);
+  const defPlain = (c: Corps): number => defenceLoss(billed) * (win && mobile ? 1.3 : 1) * (KIND[c.kind].mobile ? 1 : caughtRolled) * stood * cmdLoss(g, c) * (1 - (1 - DEFENCE.prepared.losses.defender) * ready) * own.def;
   const defOut = pulled('def');
-  const defK = !opts.field ? 1
+  const defK = !opts.field ? (win ? own.def : 1)
     : opts.field.broke === 'def' && win ? pursuitScale(defenders, defenders.map((c, i) => defPart(c, i)), defenders.map((c) => defPlain(c)), 0.8, a.weight, opts.field.def)
       : defOut !== null && win ? pursuitScale(defenders, defenders.map((c, i) => defPart(c, i)), defenders.map((c) => defPlain(c)), 0.8, a.weight, opts.field.def, defOut)
-      : fieldScale(defenders, defenders.map((c, i) => Math.min(0.8, defPart(c, i)) * a.weight), opts.field.def, opts.field.whole);
+      : fieldScale(defenders, defenders.map((c, i) => Math.min(0.8, defPart(c, i)) * a.weight), opts.field.def, opts.field.whole, win ? own.def : 1);
   defenders.forEach((c, i) => {
     const before = men(c), had = c.str;
     // (The grand campaign: a light blow costs the defence in proportion to its weight. Everywhere else the weight is 1.)
@@ -3282,6 +3333,7 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
     c.fought = true;
     defU[i].lost = before - men(c);
     defLost += defU[i].lost;
+    defHad += before;
     if (before > 0) bled.set(c.id, defU[i].lost / before);
   });
   // Works wear down under attack (the grand campaign): whoever is still in them next month has less to stand behind,
@@ -3300,7 +3352,12 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
   for (const nat of new Set(defenders.map((c) => c.nat))) identify(g, attackers, nat);
 
   // (Who carried the ground is the throw's; how far, today's run's. Off, they are one and the same.)
-  const level: VictoryLevel = win ? (RL >= 3 ? 'Heroic victory' : RL >= 2 ? 'Decisive victory' : attLost > defLost ? 'Pyrrhic victory' : 'Close victory') : RL >= 0.8 ? 'Close defeat' : 'Decisive defeat';
+  // (Pyrrhic: the attackers lost the larger share of the men they brought, never merely more heads; the land playtest's
+  // ODDS-9, as the field's own after card now reckons it.)
+  // (Luck like real battles: an army that quits early leaves the winner the dearer day more often, and the pursuit's bill
+  // comes after it; a day he fought out himself keeps the name his own after card gave it.)
+  const dear = real && opts.field?.whole ? opts.field.att > opts.field.def : attLost * defHad > defLost * attHad;
+  const level: VictoryLevel = win ? (RL >= 3 ? 'Heroic victory' : RL >= 2 ? 'Decisive victory' : dear ? 'Pyrrhic victory' : 'Close victory') : RL >= 0.8 ? 'Close defeat' : 'Decisive defeat';
   const affected = new Set(defenders.map((c) => c.nat));
   // (Release 2, rearguard.ts; the design director's 19:18Z) The attackers fought the rearguards in one fight and share
   // its delay, each losing it once: in full where the rearguards held, half where they were broken. The time is lost
@@ -3529,6 +3586,10 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
     const words = held.length ? heldWords(g, held, target.name) : '';
     if (words) headline(g, 'info', words, g.human!, target.id);
   }
+  // (Release 2, spychecks.ts 'Prisoners talk', behind its switch) After a battle the player's corps won, the prisoners
+  // name the enemy armies beside it: real ones are confirmed, false reports found out.
+  const talk = prisonersTalk(g, rep, target, attackers, defenders);
+  if (talk) rep.lines.push(talk);
   // The generals' luck on the main fronts is counted off the main fronts' own battles, for the same reason.
   if (aside) g.flags.asideBattles = (g.flags.asideBattles ?? 0) + 1;
   if (late) { g.flags.lateBattles = (g.flags.lateBattles ?? 0) + 1; g.flags[`fought:${target.theatre}`] = (g.flags[`fought:${target.theatre}`] ?? 0) + 1; }
@@ -3583,15 +3644,11 @@ export const probeWeight = (c: Corps): number => { const w = DEFENCE.probe?.weig
 /** The men a probe would cost this corps. */
 export const probeCost = (g: Game, c: Corps): number => Math.round(men(c) * Math.min(0.6, (DEFENCE.probe?.loss ?? 0) * cmdLoss(g, c)));
 
-/** One corps probes the enemy line in the province beside it. Null if it cannot. */
-export function probeLine(g: Game, c: Corps, target: Region): ProbeReport | null {
-  if (whyNoProbe(g, c, target) !== null) return null;
-  const P = DEFENCE.probe!, nat = armyOf(c);
-  const defenders = hostileUnits(g, target, nat);
-  const lost = probeCost(g, c);
+/** What a probe takes out of both sides: some of the corps that goes, and a month of the defenders' fieldworks. */
+function probeToll(g: Game, c: Corps, defenders: Corps[]): { reach: number; works: number; left: number } {
+  const P = DEFENCE.probe!;
   // The works are worn by the weight that comes at them: reckoned before the probe's own losses.
   const reach = P.wear * probeWeight(c);
-  const fresh = defenders.filter((d) => corpsKnown(g, d, nat).level !== 'exact').length;
   c.str *= 1 - Math.min(0.6, P.loss * cmdLoss(g, c));
   c.org = clamp(c.org - P.org, 0, 1);
   c.ap = Math.max(0, c.ap - P.ap);
@@ -3601,6 +3658,37 @@ export function probeLine(g: Game, c: Corps, target: Region): ProbeReport | null
     if (d.dug) { const w = worksOf(d); works = Math.max(works, w); d.dugFor = Math.max(0, w - reach); left = Math.max(left, worksOf(d)); }
     d.pressed = true;
   }
+  return { reach, works, left };
+}
+
+/**
+ * A forecast read as it would stand after this corps had probed that line, with the war put back as it was. It finds
+ * nothing out: whoever the staff has not identified stays so. Null if the corps cannot probe there.
+ */
+export function asIfProbed<T>(g: Game, c: Corps, target: Region, read: () => T): T | null {
+  if (whyNoProbe(g, c, target) !== null) return null;
+  const defenders = hostileUnits(g, target, armyOf(c));
+  const keep = [c, ...defenders].map((x) => ({ x, was: { str: x.str, org: x.org, ap: x.ap, fought: x.fought, dugFor: x.dugFor, pressed: x.pressed } }));
+  try {
+    probeToll(g, c, defenders);
+    return read();
+  } finally {
+    for (const { x, was } of keep) {
+      x.str = was.str; x.org = was.org; x.ap = was.ap; x.fought = was.fought;
+      if (was.dugFor === undefined) delete x.dugFor; else x.dugFor = was.dugFor;
+      if (was.pressed === undefined) delete x.pressed; else x.pressed = was.pressed;
+    }
+  }
+}
+
+/** One corps probes the enemy line in the province beside it. Null if it cannot. */
+export function probeLine(g: Game, c: Corps, target: Region): ProbeReport | null {
+  if (whyNoProbe(g, c, target) !== null) return null;
+  const nat = armyOf(c);
+  const defenders = hostileUnits(g, target, nat);
+  const lost = probeCost(g, c);
+  const fresh = defenders.filter((d) => corpsKnown(g, d, nat).level !== 'exact').length;
+  const { reach, works, left } = probeToll(g, c, defenders);
   const wear = Math.round(Math.min(reach, works) * 10) / 10;
   // Whoever is felt out is known, and so is the corps that came to feel.
   identify(g, defenders, nat);
@@ -4453,10 +4541,15 @@ export function capitulate(g: Game, nat: string, by: string, said?: string): voi
   delete X.freedOn;
   // The far side (ruling 199(b)): its forces on far ground that passes into keeping stay at their posts and answer to the keeper.
   const keeping = keptForces(g, nat, by, armistice ? (r) => r.vichy : undefined);
+  // (Release 2, armistice.ts, behind its switch) The Armistice Army: the French corps standing on the ground the new
+  // government keeps at home stay under arms for it too, as far as the terms allow. Without it all of them are struck
+  // off, and Vichy France stands from its first day with no soldier at home.
+  const army = armistice && armisticeArmyOn(g) ? armisticeArmy(g, nat) : null;
   for (const c of g.corps.filter((c) => c.nat === nat)) {
     const at = g.regions[c.reg];
     // The Army of Africa stays at its posts and answers to the new government.
     if (armistice && at.vichy && at.overseas && at.ctrl === 'FRA') { c.nat = 'VIC'; c.hold = true; numbersUnderFlag(g, c); continue; }
+    if (army?.kept.includes(c)) { c.nat = 'VIC'; c.hold = true; numbersUnderFlag(g, c); continue; }
     removeCorps(g, c);
   }
   endVoyages(g, nat);
@@ -4502,7 +4595,9 @@ export function capitulate(g: Game, nat: string, by: string, said?: string): voi
     // (Its distances are counted the month it has a capital, as every other country's are on the day it is drawn:
     // a beaten Vichy corps falls back toward Auvergne whatever year the campaign began in.)
     if (cap) { cap.cap = true; V.capital = cap.id; g.capDist.VIC = capitalDistances(g, cap.id); }
-    headline(g, 'fall', 'France signs an armistice. The north and the Atlantic coast are occupied; a new government at Vichy keeps the south.', 'FRA', undefined, { arm: 'land', won: by, lost: 'FRA' });
+    // (Release 2, armistice.ts) One corps of the army it keeps at home stands at its seat.
+    if (cap && army) guardSeat(g, army, cap, (c, to) => relocate(g, c, to));
+    headline(g, 'fall', `France signs an armistice. The north and the Atlantic coast are occupied; a new government at Vichy keeps the south.${army ? armyNews(army) : ''}`, 'FRA', undefined, { arm: 'land', won: by, lost: 'FRA' });
   } else {
     headline(g, 'fall', said ?? `${theName(X, true)} capitulates to ${theName(g.nations[by])}.`, nat, undefined, { arm: 'land', won: by, lost: nat });
   }

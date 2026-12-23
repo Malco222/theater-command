@@ -49,11 +49,38 @@ namespace LandPlay
 			return "field_gun";
 		}
 
-		/** A gun's calibre in millimetres for a glance's size: by the tank (75 mm Sherman and Panzer IV, 88 mm Tiger),
-		 * the anti-tank launcher (60 mm bazooka, 88 mm Panzerschreck), the howitzer (105 mm). */
+		/** A tank's main gun in millimetres, by the model she is drawn as (the playtest's HITS-9, 15 December: every tank
+		 * was a 75): the light tanks' 37 to 57 mm (the Stuart's and the 7TP's 37, the Matilda's 2-pounder, the M13's 47,
+		 * the Chi-Ha's 57 and her new turret's 47, the Char B1's turret 47), the mediums' 75 and 76 (the T-34's and the KV's
+		 * 76), the T-34-85's and the SU-85's 85, the Tiger's 88, the self-propelled
+		 * howitzers' 105 and 150, the armoured cars' 20 and 37; a model not named here a 75, as before. */
+		double TankGunOf(const std::string& Model)
+		{
+			if (Model == "LightTank" || Model == "7TP" || Model == "M8") return 37.0;
+			if (Model == "Matilda") return 40.0;
+			if (Model == "M13" || Model == "CharB1" || Model == "Type97:47") return 47.0; // (the B1's turret gun, the Chi-Ha's new turret)
+			if (Model == "Type97") return 57.0;
+			if (Model == "SdKfz222" || Model == "ArmouredCar") return 20.0;
+			if (Model == "T34" || Model == "KV1" || Model == "KV1Cast" || Model == "SU76" || Model == "M10") return 76.0;
+			if (Model == "T34-85" || Model == "SU85") return 85.0;
+			if (Model == "Tiger" || Model == "KingTiger" || Model == "Sexton") return 88.0;
+			if (Model == "M7") return 105.0;
+			if (Model == "Hummel") return 150.0;
+			return 75.0;
+		}
+
+		/** The effects kit's size row for a round that goes through a tank's plate, by its gun (HITS-9): a light gun's
+		 * strike "light", a 75 to 76 "gun75", an 85 to 90 "how105", anything heavier "how150". */
+		const char* PlateSizeOf(double CalibreMm)
+		{
+			return CalibreMm < 60.0 ? "light" : CalibreMm < 84.0 ? "gun75" : CalibreMm < 115.0 ? "how105" : "how150";
+		}
+
+		/** A gun's calibre in millimetres for a glance's size: by the tank (TankGunOf), the anti-tank launcher (60 mm
+		 * bazooka, 88 mm Panzerschreck), the howitzer (105 mm). */
 		double CalibreOf(const std::string& Weapon, const std::string& Model, const std::string& Army)
 		{
-			if (Weapon == "tank") return Model == "Tiger" || Model == "KingTiger" ? 88.0 : Model == "Panther" ? 75.0 : 75.0;
+			if (Weapon == "tank") return TankGunOf(Model);
 			if (Weapon == "at") return Army == "GER" ? 88.0 : 60.0;
 			if (Weapon == "gun") return 105.0;
 			if (Weapon == "mortar") return 81.0;
@@ -145,7 +172,9 @@ namespace LandPlay
 		for (size_t I = 0; I < Rec->Tracks.size(); ++I)
 		{
 			const Track& T = Rec->Tracks[I];
-			if (T.Fell >= 0.0 && !T.bTwin) { Falls.push_back({ T.Fell, static_cast<int>(I), T.IsVehicle() }); FallListed[I] = 1; }
+			if (T.bTwin) continue;
+			for (size_t F = 0; F < T.FallCount(); ++F) Falls.push_back({ T.FallAt(F), static_cast<int>(I), T.IsVehicle() });
+			FallListed[I] = static_cast<int>(T.FallCount());
 		}
 		// (men down on one step in the order of their tracks: a live battle's come in that order)
 		std::sort(Falls.begin(), Falls.end(), [](const FallRow& A, const FallRow& B) { return A.T != B.T ? A.T < B.T : A.Track < B.Track; });
@@ -233,12 +262,15 @@ namespace LandPlay
 		for (const int K : G.Fell)
 		{
 			const Track& T = Rec->Tracks[static_cast<size_t>(K)];
-			if (T.Fell < 0.0 || T.bTwin || FallListed[static_cast<size_t>(K)]) continue;
-			FallListed[static_cast<size_t>(K)] = 1;
-			const FallRow Row { T.Fell, K, T.IsVehicle() };
-			const auto At = std::upper_bound(Falls.begin() + static_cast<std::ptrdiff_t>(NextFall), Falls.end(), Row.T,
-				[](double Tm, const FallRow& F) { return Tm < F.T; });
-			Falls.insert(At, Row);
+			// (a man lightly hurt may get up and fall again: each fall once)
+			int& Listed = FallListed[static_cast<size_t>(K)];
+			for (; !T.bTwin && Listed < static_cast<int>(T.FallCount()); ++Listed)
+			{
+				const FallRow Row { T.FallAt(static_cast<size_t>(Listed)), K, T.IsVehicle() };
+				const auto At = std::upper_bound(Falls.begin() + static_cast<std::ptrdiff_t>(NextFall), Falls.end(), Row.T,
+					[](double Tm, const FallRow& F) { return Tm < F.T; });
+				Falls.insert(At, Row);
+			}
 		}
 	}
 
@@ -419,13 +451,17 @@ namespace LandPlay
 			L.Track = F.Track;
 			L.bVehicle = F.bVehicle;
 			L.At = Vec(S.X, S.Y, HeightAt(S.X, S.Y));
+			// (a man who got up from an earlier fall: the round of this one, landed since he rose)
+			double Since = -1e9;
+			for (const LandFeed::Track::Spell& R : Tr.Rises)
+				if (R.Rose <= F.T) Since = R.Rose;
 			for (size_t I = 0; I < Rounds.size(); ++I)
-				if (TargetTrack[I] == F.Track && Rounds[I].R == Result::Kill) { L.By = Rounds[I].W; break; }
+				if (TargetTrack[I] == F.Track && Rounds[I].R == Result::Kill && Rounds[I].L >= Since) { L.By = Rounds[I].W; break; }
 			OutLoss.push_back(L);
 			Noise N;
 			N.T = F.T;
 			N.Kind = F.bVehicle ? NoiseKind::KnockedOut : NoiseKind::Fall;
-			N.At = L.At + Vec(0.0, 0.0, F.bVehicle ? 1.5 : 0.3);
+			N.At = VeilOf(Tr.Block, L.At) + Vec(0.0, 0.0, F.bVehicle ? 1.5 : 0.3);
 			N.Track = F.Track;
 			const LandFeed::Block* B = Rec->BlockOf(Tr.Block);
 			N.Army = B ? B->Army : std::string();
@@ -434,6 +470,15 @@ namespace LandPlay
 			OutNoise.push_back(N);
 			++NextFall;
 		}
+	}
+
+	Vec Replay::VeilOf(int Block, const Vec& At, bool* OutVeiled) const
+	{
+		double Dx = 0.0, Dy = 0.0;
+		if (Block < 0 || !Here.Veiled || !Here.Veiled(Block, Dx, Dy)) return At;
+		if (OutVeiled) *OutVeiled = true;
+		// (as high over the ground there as it was over its own)
+		return Vec(At.X + Dx, At.Y + Dy, At.Z - HeightAt(At.X, At.Y) + HeightAt(At.X + Dx, At.Y + Dy));
 	}
 
 	void Replay::Fire(const Round& R, int Index, std::vector<Effect>& OutFx, std::vector<Noise>& OutNoise)
@@ -467,6 +512,11 @@ namespace LandPlay
 		N.Role = Role;
 		N.bSniper = R.bSn;
 		N.bHidden = R.bSn && R.bHd;
+		// (sound ranging: a battery he knows only by its circle: nothing of the shot is seen, and it is heard from the
+		// circle)
+		bool bVeiled = false;
+		N.At = N.From = VeilOf(R.By, At, &bVeiled);
+		if (bVeiled) N.Veiled = R.By;
 		// (the same gun the muzzle was put on: TankMg rolls the same for the same round)
 		if (R.W == "mg" && Role == "tank") N.Mount = TankMg(S, R.T, R.N, To, R.G);
 		else if (R.W == "mg" && Role == "hmg" && Here.TeamGunFile && S >= 0) N.Mount = Here.TeamGunFile(S);
@@ -509,8 +559,8 @@ namespace LandPlay
 				N.Rounds = Sh.Rounds;
 				N.PerSecond = Sh.PerSecond;
 			}
-			if (S >= 0) OutFx.push_back(M);
-			OutFx.push_back(Sh);
+			if (S >= 0 && !bVeiled) OutFx.push_back(M);
+			if (!bVeiled) OutFx.push_back(Sh);
 		}
 		else if (R.W == "grenade")
 		{
@@ -520,7 +570,7 @@ namespace LandPlay
 		{
 			M.Name = R.W == "tank" ? "tank_gun" : R.W == "at" ? "at_gun" : R.W == "gun" ? "howitzer" : R.W == "mortar" || R.W == "smoke" ? "mortar" : "rifle";
 			if (!Look.empty()) M.Name += ":" + Look; // (Effects (R2): a muzzle brake's side jets, "tank_gun:brake")
-			if (S >= 0) OutFx.push_back(M);
+			if (S >= 0 && !bVeiled) OutFx.push_back(M);
 		}
 		OutNoise.push_back(N);
 	}
@@ -535,7 +585,7 @@ namespace LandPlay
 		const LandFeed::Block* By = R.By >= 0 ? Rec->BlockOf(R.By) : nullptr;
 		const LandFeed::Block* On = R.On >= 0 ? Rec->BlockOf(R.On) : nullptr;
 		Vec Normal;
-		const Vec At = LandingOf(R, Target, Normal);
+		const Vec At = VeilOf(R.On, LandingOf(R, Target, Normal));
 		const std::string Ground = GroundAt(At.X, At.Y);
 		const bool bOnVehicle = Target >= 0 && Rec->Tracks[static_cast<size_t>(Target)].IsVehicle() && R.R != Result::Miss;
 		// Which way it came: from its muzzle (the shooter where he stood when he fired).
@@ -612,7 +662,7 @@ namespace LandPlay
 			else
 			{
 				F.Kind = FxKind::Plate;
-				F.Name = F.CalibreMm >= 85.0 ? "gun75" : "gun75";
+				F.Name = PlateSizeOf(F.CalibreMm);
 				F.bArmour = true;
 				OutFx.push_back(F);
 				N.Kind = NoiseKind::Holed;
@@ -631,7 +681,9 @@ namespace LandPlay
 		else if (R.W == "tank" || R.W == "at")
 		{
 			F.Kind = FxKind::Size;
-			F.Name = R.W == "at" ? "light" : "gun75";
+			// (a light tank's 37 to 57 mm shell bursts as the light guns' do; a 75 and up as a tank gun's, its hole sized by
+			// its calibre in LandCrater)
+			F.Name = R.W == "at" || F.CalibreMm < 60.0 ? "light" : "gun75";
 			F.bArmour = bOnVehicle;
 			N.Size = R.W == "at" ? "field_gun" : "tank_he";
 		}
@@ -658,8 +710,13 @@ namespace LandPlay
 			const Round& R = Rec->Rounds[static_cast<size_t>(RoundIndex)];
 			Target = TargetTrack[static_cast<size_t>(RoundIndex)];
 			if (E.bArmour && Target >= 0) At = LandingOf(R, Target, Normal);
+			At = VeilOf(R.On, At);
 		}
-		else ++Alone;
+		else
+		{
+			++Alone;
+			At = VeilOf(E.On, At);
+		}
 		Effect F;
 		F.T = E.T;
 		F.Kind = FxKind::Shell;

@@ -151,8 +151,12 @@ namespace
 								"\t\tconst TArray<FColor>& C, UMaterialInterface* Ink);" },
 		{ "Battle/SeaBattle.h", "FVector World(double X, double Y, double Z) const;" },
 		{ "Battle/SeaBattle.h", "FVector BoardOf(const FVector& WorldAt) const;" },
-		// (the scene's state: its show and clock)
-		{ "Battle/SeaBattle.cpp", "\tSeaShow::Show Show;\n\tsize_t Taken = 0;       // the recording's views handed to the show so far\n\tdouble BattleT = 0.0;" },
+		// (the scene's state: its show and clock, read word for word with what stands between them today: the views taken,
+		// and the friendly-torpedo words' gate, 11f75827's, which DrawMarks and LayWakes do not read)
+		{ "Battle/SeaBattle.cpp", "\tSeaShow::Show Show;\n\tsize_t Taken = 0;       // the recording's views handed to the show so far\n"
+								"\t/** The naval rules' \"Friendly torpedoes\" switch as the recording says it (SeaFeed::FriendlyTorpedoes): the torpedo\n"
+								"\t * words' gate, read once; off, they show nothing. */\n\tbool bFriendlyTorpedoes = false;\n"
+								"\tdouble BattleT = 0.0;   // the battle's clock now (seconds)" },
 		// (the frame's order: the show stepped, its wakes laid and its effects played, then the breaks, then the marks)
 		{ "Battle/SeaBattle.cpp", "\tS.Show.Eye = SeaShow::Vec(Seen.X, Seen.Y, FMath::Max(Seen.Z, 2.0));\n\tS.Show.Advance(T);\n\tS.BattleT = T;\n\tLayAndSteer();\n\tLayWakes();\n\tPlayEffects(bSkip);" },
 		{ "Battle/SeaBattle.cpp", "\tStage->Advance(S.BattleT);\n\tDrawPlanes();\n\tRunTrails();\n\tDrawMarks();\n\tAimEye();" },

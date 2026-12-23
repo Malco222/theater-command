@@ -173,6 +173,46 @@ namespace AirLooks
 	constexpr double FeatherTipFrom = 0.934; // (the finer B-17's and the Wellington's blade_tip paint, measured: 0.934 to 1.0)
 	constexpr unsigned char FeatherRgb[3] = { 38, 38, 40 };
 
+	// ---- flyPropOverCloud (15 December 2026, pass 3) -----------------------------------------------------------------
+	// The Mac's stills of 15 December: over blue sky and the sea the film disc is faintly there, but over a bright white
+	// cloud deck it is not seen at all, at strength 1.0 or 1.4, so a near B-17 over cloud looks as if her engines were
+	// stopped. The veil is laid in the scene's light, before the battle's grade and the engine's filmic tone curve, and a
+	// bright deck sits on that curve's shoulder: there a share of the light taken away moves the screen a third to a
+	// quarter as far as it would on a print (Tools/air_show/air_prop_cloud_test.cpp proves it from the curve and
+	// measures it in the stills). So with the row on, the veil takes a larger share of the light behind it, in the
+	// blades' own dark grey, the share eased in (CloudShare of the ring's film share, never past CloudMost) and the sweeps
+	// laid on it, never past CloudPeak. Over cloud it
+	// reads by about as much as film shows it; over blue sky it is a grey veil, never a plate; over the sea about as
+	// faint as before. The sweeps, the tips' ring (its share eased up the less, CloudTipGain, so it is not a bright hoop
+	// over dark ground) and the geometry are the film disc's, point for point. The far copies' faint disc of "flyPropBlur"
+	// the same (MakeCloudBlurDisc).
+
+	/** The law the row lays (the development word -TheaterAirPropCloud=gain,most,floor,tipgain tries others): Gain, how
+	 * much more of the light behind a ring takes than the film veil (eased in, never past Most); Floor, the light the
+	 * blades give back (their own dark grey, as the airscrews' ink takes it: unmade bytes); TipGain the tips' ring's. */
+	struct CloudLaw
+	{
+		double Gain = 0.0, Most = 0.0, TipGain = 0.0;
+		unsigned char Floor = 0;
+	};
+	constexpr double CloudGain = 5.5, CloudMost = 0.45, CloudTipGain = 2.0, CloudTipMost = 0.45;
+	constexpr unsigned char CloudFloor = 24;
+	/** The most any point takes, a sweep's middle at the hub included; and how deep the sweeps are laid on the eased
+	 * share, a share of the film disc's (its FilmSweepLow to FilmSweepHigh about their mean of 1). */
+	constexpr double CloudPeak = 0.55, CloudSweepDepth = 0.5;
+	constexpr double CloudGainMost = 8.0, CloudMostMost = 0.8;
+	CloudLaw CloudLawShipped();
+	/** The share of the light behind taken by a ring the film veil would take Share of (0 to 1): Most (1 - exp(-Gain
+	 * Share / Most)), Gain times it while small, never past Most; 0 for Most or Gain at 0 or under. */
+	double CloudShare(double Share, double Gain, double Most);
+	/** MakeFilmDisc's disc, point for point and triangle for triangle (the same rings, sweeps and tips), each veil point
+	 * in Law.Floor's grey taking CloudShare of its ring's film share without the sweeps (Strength times it, as
+	 * MakeFilmDisc's), times the sweeps (FilmSweep, CloudSweepDepth of it), never past CloudPeak; the tips' ring in the tips' paint the same by
+	 * TipGain and CloudTipMost. */
+	AirScrew::DiscMade MakeCloudDisc(double Radius, int Blades, const unsigned char* Tip, double Strength, const CloudLaw& Law);
+	/** AirScrew::MakeBlurDisc's far disc point for point, in Law.Floor's grey, each ring taking CloudShare of its share. */
+	AirScrew::DiscMade MakeCloudBlurDisc(double Radius, int Blades, const CloudLaw& Law);
+
 	// ---- flyPlaneShade and flyPlaneWorn (15 December 2026) ---------------------------------------------------------
 	// Brian, 15 December 2026: "use blender of whatever you need to help improving the graphics to make it look even
 	// more realistic". Every aircraft was one flat colour a paint, lit only by the sun: no shadow where a wing meets the

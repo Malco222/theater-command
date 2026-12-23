@@ -18,6 +18,7 @@
 #include "Battle/LandFell.h"
 #include "Battle/LandLive.h"
 #include "Battle/LandMen.h"
+#include "Battle/LandCloth.h"
 #include "Battle/LandVat.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
@@ -66,6 +67,12 @@ namespace
 	/** Milliseconds of one frame the pieces may take while the screen waits on the rules (PumpLive): past it, the rest wait
 	 * for the next frame, so a backlog of pieces is laid over a few frames and never holds the picture. */
 	constexpr double LivePumpMs = 12.0;
+
+	/** (SCREEN-4) Real seconds the screen may wait on the rules with no piece read before the battle counts as stopped
+	 * coming through (a heavy piece on the Mac is under a second; the rules' opening has its own 90 s); and how long his
+	 * staff are given to finish a stopped battle before the field closes. */
+	constexpr double LiveStallSecs = 30.0;
+	constexpr double LiveStaffSecs = 20.0;
 
 	/** The campaign's own land battles fought live from their tickets (ALandBattle::CampaignLiveOn): on (Brian, 22 November 21:21Z). */
 	TAutoConsoleVariable<int32> CampaignLiveSwitch(TEXT("TheaterLandCampaignLive"), 1,
@@ -216,6 +223,9 @@ bool ALandBattle::BeginLiveFrom(const FString& InKey, int32 Seed, const FString&
 	LiveBrokenAt = -1.0;
 	LiveWaited = 0.0;
 	LiveHeld = 0.0;
+	LiveUnread = 0;
+	LiveStaffAt = -1.0;
+	LiveOverAt = -1.0;
 	SetActorTickEnabled(true);
 	UE_LOG(LogTheater, Display, TEXT("Land battle (live): %s: the rules are opening it, the player %s%s"), *InKey,
 		Me.IsEmpty() ? TEXT("watching") : *Me, bLiveDeploy ? TEXT(", deploying first") : TEXT(""));
@@ -281,6 +291,7 @@ bool ALandBattle::TickLiveOpening(float DeltaSeconds)
 		LiveWayOut(TEXT("its field could not be laid"));
 		return true;
 	}
+	LiveLastPiece = RealT;
 	// (the general sets his own pace, at life's to begin with, the keys 1 to 3 faster; a film keeps the scene's own,
 	// fast until the armies are about to meet)
 	if (S.Rec.Me >= 0)
@@ -320,8 +331,24 @@ bool ALandBattle::TickLiveOpening(float DeltaSeconds)
 		}
 		Hedges += TEXT("]");
 		Gates += TEXT("]");
-		Live->Field(Hedges, Gates);
-		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d hedge lines and %d gateways handed to the rules (%d KB)"), Lines, Ways, (Hedges.Len() + Gates.Len()) / 1024);
+		// (and the houses and stone walls as laid, for the drawn men only: they stand and walk clear of them; the rules'
+		// fight knows nothing of them. Land fix 15 Dec, GROUND-5 and GROUND-13: men, lorries and a gun's crew were drawn
+		// standing inside a house or a wall)
+		FString Solids = TEXT("[");
+		int32 Boxes = 0;
+		if (S.Field)
+		{
+			for (const LandField::SolidBox& B : S.Field->Solids())
+			{
+				if (!(B.Long > 0.0) || !(B.Deep > 0.0)) continue;
+				Solids += FString::Printf(TEXT("%s{\"x\":%.2f,\"y\":%.2f,\"yaw\":%.4f,\"long\":%.2f,\"deep\":%.2f%s}"), Boxes ? TEXT(",") : TEXT(""),
+					B.X, B.Y, B.Yaw, B.Long, B.Deep, B.bWall ? TEXT(",\"wall\":true") : TEXT(""));
+				++Boxes;
+			}
+		}
+		Solids += TEXT("]");
+		Live->Field(Hedges, Gates, Solids);
+		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d hedge lines, %d gateways and %d houses' and walls' boxes handed to the rules (%d KB)"), Lines, Ways, Boxes, (Hedges.Len() + Gates.Len() + Solids.Len()) / 1024);
 	}
 	return true;
 }
@@ -353,6 +380,12 @@ void ALandBattle::PumpLive()
 		if (!A.bOk && A.Kind != TEXT("hedges"))
 		{
 			S.Note = NoteOf(!A.Why.IsEmpty() ? A.Why : A.Kind == TEXT("place") ? FString(TEXT("The block cannot stand there")) : FString(TEXT("The order was not taken")));
+			S.NoteAge = 0.0;
+		}
+		// (an order taken with the rules' word on it: a block held in close combat pulls out only slowly, AI-8)
+		else if (A.bOk && A.Kind == TEXT("order") && !A.Why.IsEmpty() && S.Stalled == 0)
+		{
+			S.Note = NoteOf(A.Why);
 			S.NoteAge = 0.0;
 		}
 	}
@@ -399,9 +432,12 @@ void ALandBattle::PumpLive()
 		LandFell::Phase("live: a piece read", Taken);
 		if (!LandFeed::AppendDelta(Delta, S.Rec, G, Error))
 		{
+			// (SCREEN-4: counted, so a battle whose last piece is not read is offered its way on, WatchLive)
+			++LiveUnread;
 			UE_LOG(LogTheater, Warning, TEXT("Land battle (live): a piece at %.1f s not read: %s"), S.Rec.Fought, *WideOf(Error));
 			continue;
 		}
+		LiveLastPiece = RealT;
 		Lap(MsRead);
 		S.Play.Extend(G);
 		Lap(MsPlay);
@@ -420,6 +456,15 @@ void ALandBattle::PumpLive()
 			if (Vat->MidMissing())
 			{
 				S.Men->SetPoseBankMid(false);
+			}
+		}
+		if (Cloth && S.Men)
+		{
+			LandFell::Phase("live: the dressed men grown");
+			if (!Cloth->Grow(*S.Men, G.bReset))
+			{
+				S.Men->SetCloth(false);
+				Cloth->OutAll();
 			}
 		}
 		Lap(MsCrowd);
@@ -451,6 +496,7 @@ void ALandBattle::PumpLive()
 		Lap(MsTanks);
 		LandFell::Phase("live: mapped to the drawn", bVehiclesKept ? 0 : 1);
 		MapLive(static_cast<int32>(G.NewTracksFrom), VehiclesBefore, G.bReset, bVehiclesKept);
+		GrowStretchers(G);
 		// (the old wrecks, release 2: any one this piece's men or machines are to come near cleared away before they are
 		// drawn there; nothing where none was laid)
 		GuardOldWrecks(G.bReset);
@@ -487,6 +533,116 @@ void ALandBattle::PumpLive()
 		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d pieces in one frame, %.0f ms (the screen waiting on the rules at %.1f s, %.1f s fought)%s"),
 			Taken, FrameMs, S.Battle, S.Rec.Fought, bPumpAll ? TEXT(", every waiting piece taken: -TheaterLandPumpAll") : TEXT(""));
 	}
+}
+
+void ALandBattle::WatchLive()
+{
+	if (!Live.IsValid() || !State.IsValid())
+	{
+		return;
+	}
+	FLandBattleState& S = *State;
+	static const std::string Finishing = "YOUR STAFF ARE FINISHING THE BATTLE";
+	if (S.Rec.bOver)
+	{
+		// (it came through: the after card as ever)
+		if (S.Stalled != 0 || LiveStaffAt >= 0.0)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Land battle (live): its end came through after all"));
+		}
+		S.Stalled = 0;
+		LiveStaffAt = -1.0;
+		if (S.Note == Finishing)
+		{
+			S.Note.clear();
+			S.NoteAge = -1.0;
+		}
+		return;
+	}
+	if (bLiveBroken || S.Rec.bSetup)
+	{
+		return;
+	}
+	FString Result;
+	const bool bResult = LiveResult(Result);
+	// (when the rules were first seen to have ended it: their last piece is in the queue then, and read within a frame or
+	// two; three seconds on, not read)
+	if (LiveOverAt < 0.0 && Live->IsOver())
+	{
+		LiveOverAt = RealT;
+	}
+	const bool bEndLost = LiveOverAt >= 0.0 && RealT - LiveOverAt > 3.0;
+	if (LiveStaffAt >= 0.0)
+	{
+		// (handed to his staff: their end comes as any end does; where it does not come through, back with the rules' own
+		// result, or with nothing where there is none)
+		if (RealT - LiveStaffAt > LiveStaffSecs || bEndLost)
+		{
+			LiveStaffAt = -1.0;
+			if (bResult)
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Land battle (live): %s: his staff finished it, but its end did not come through to the screen; back with the rules' result"), *Key);
+				Finish();
+			}
+			else
+			{
+				LiveWayOut(TEXT("his staff could not finish it either"));
+			}
+		}
+		return;
+	}
+	const bool bQuiet = LiveHeld > LiveStallSecs && RealT - LiveLastPiece > LiveStallSecs;
+	// (his staff may finish it only where the rules can still answer: not over, not stuck inside a call, and his battle)
+	const bool bStaffCan = S.Rec.Me >= 0 && !Live->IsOver() && !Live->Stuck(LiveStallSecs);
+	const int Want = !bEndLost && !bQuiet ? 0 : bResult ? 2 : bStaffCan ? 1 : 3;
+	if (Want == 0 && S.Stalled != 0 && RealT - LiveLastPiece < 1.0)
+	{
+		// (the rules were only slow: on again)
+		UE_LOG(LogTheater, Display, TEXT("Land battle (live): pieces coming through again"));
+		S.Stalled = 0;
+		return;
+	}
+	if (Want != 0 && Want != S.Stalled)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Land battle (live): %s stopped coming through at %.1f s (%s; %d pieces not read, the rules %s): he is asked how to go on"), *Key,
+			S.Rec.Fought, bEndLost ? TEXT("its last piece not read") : *FString::Printf(TEXT("no piece read for %.0f s"), RealT - LiveLastPiece), LiveUnread,
+			Live->IsOver() ? (bResult ? TEXT("over, with a result") : TEXT("over, with no result")) : TEXT("not over"));
+		S.Stalled = Want;
+		if (S.Note == "HOLDING A MOMENT WHILE THE FIGHT IS WORKED OUT")
+		{
+			S.Note.clear();
+			S.NoteAge = -1.0;
+		}
+	}
+}
+
+void ALandBattle::StallDo(const FString& What)
+{
+	if (!State.IsValid() || State->Stalled == 0)
+	{
+		return;
+	}
+	FLandBattleState& S = *State;
+	FString Result;
+	if (LiveResult(Result))
+	{
+		// (the rules ended it: whatever he asked, back with their result)
+		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %s: back with the rules' result, its end not drawn"), *Key);
+		Finish();
+		return;
+	}
+	if (What == TEXT("staff") && S.Stalled == 1 && Live.IsValid() && !Live->IsOver() && !Live->Stuck(LiveStallSecs))
+	{
+		// (the rest rolled on the dice at the ratio then standing, as HAND IT TO THE STAFF does: the rules' 'dice')
+		S.Stalled = 0;
+		LiveStaffAt = RealT;
+		S.Note = "YOUR STAFF ARE FINISHING THE BATTLE";
+		S.NoteAge = -1.0;
+		OrderLive(TEXT("{\"do\":\"dice\"}"));
+		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %s: handed to his staff to finish (dice)"), *Key);
+		return;
+	}
+	LiveWayOut(What == TEXT("leave") ? TEXT("he left it when it stopped coming through") : TEXT("it stopped coming through"));
 }
 
 void ALandBattle::MapLive(int32 TracksFrom, int32 VehiclesFrom, bool bReset, bool bVehiclesKept)
@@ -623,7 +779,7 @@ double ALandBattle::LiveClock(double From, double To, double Real)
 		}
 		// (said only once the wait is felt, and never in the setup step, whose clock stands still by design)
 		static const std::string Waiting = "HOLDING A MOMENT WHILE THE FIGHT IS WORKED OUT";
-		if (LiveHeld > 1.5 && !S.Rec.bSetup && !bLiveBroken && S.Note.empty())
+		if (LiveHeld > 1.5 && !S.Rec.bSetup && !bLiveBroken && S.Stalled == 0 && S.Note.empty())
 		{
 			S.Note = Waiting;
 			S.NoteAge = -1.0;
@@ -655,6 +811,7 @@ void ALandBattle::OrderLive(const FString& CommandJson)
 		Command = Command.LeftChop(1) + FString::Printf(TEXT(",\"at\":%.2f}"), State->Battle);
 	}
 	Live->Order(Command);
+	++State->FieldOrders; // (field notes: an order given)
 }
 
 void ALandBattle::PlaceLive(int32 Block, double X, double Y, double Face)
@@ -662,6 +819,10 @@ void ALandBattle::PlaceLive(int32 Block, double X, double Y, double Face)
 	if (Live.IsValid())
 	{
 		Live->Place(Block, X, Y, Face);
+		if (State.IsValid())
+		{
+			++State->FieldPlaced; // (field notes: a unit set down)
+		}
 	}
 }
 
@@ -686,7 +847,19 @@ void ALandBattle::CloseLive()
 	{
 		UE_LOG(LogTheater, Display, TEXT("Land battle (live): closed at %.1f s fought; the rules' last piece %.0f ms, the slowest %.0f ms"), Live->Fought(), Live->LastMs(), Live->MostMs());
 		LandFell::Disarm();
-		Live->Close();
+		if (Live->Stuck(LiveStallSecs))
+		{
+			// (SCREEN-4: its thread is inside a call that does not come back: waited on, the game would stand still for
+			// good. Told to stop and let go, never freed, so the call coming back late finds it still there)
+			UE_LOG(LogTheater, Warning, TEXT("Land battle (live): the rules' thread is stuck in a call; it is let go, not waited on"));
+			static TArray<TSharedPtr<FLandLive>>* LetGo = new TArray<TSharedPtr<FLandLive>>();
+			LetGo->Add(Live);
+			Live->Stop();
+		}
+		else
+		{
+			Live->Close();
+		}
 		Live.Reset();
 	}
 	bLiveWaiting = false;

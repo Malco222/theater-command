@@ -2173,7 +2173,38 @@ export interface Ghost {
   /** A second agent standing there who did not see through it, and so agrees. */
   agree?: number;
   /** Found out (or seen through as it was fed): the month, how, and the line of news. */
-  out?: { turn: number; how: 'air' | 'agent' | 'battle' | 'seen'; text: string };
+  out?: { turn: number; how: 'air' | 'agent' | 'battle' | 'seen' | 'posts' | 'prisoners' | 'patrol'; text: string };
+  /**
+   * (The enemy's dummy armies, release 2: staffdummy.ts.) Set where the ghost is a dummy army a computer staff set out
+   * for the player's forward posts to see, and not a plant fed to an agent of his (`by` is 0, `turn` the first month
+   * of his it stands on his map): the last month it stands.
+   */
+  dummy?: number;
+}
+
+/** (Night patrols, release 2: spychecks.ts.) A patrol of one of the player's corps in the province beside it, back as next month opens. */
+export interface Patrol {
+  /** The corps that sent it, the province it is in, and the month it went out. */
+  corps: number;
+  reg: number;
+  sent: number;
+}
+
+/**
+ * (Neutral newspapers, release 2: spychecks.ts.) A story in a neutral country's papers: an army of a country at war with
+ * the player on ground out of his sight. Nothing here says whether it is so: only a check does.
+ */
+export interface PressStory {
+  id: number;
+  /** The paper (spychecks.json 'list'), whose army it is, where, how large, and the month it was printed. */
+  paper: string;
+  nat: string;
+  reg: number;
+  corps: number;
+  divs: number;
+  turn: number;
+  /** Checked: the month, whether it was near enough, and the words for the report. */
+  out?: { turn: number; so: boolean; text: string };
 }
 
 /** (Secret operations, release 2: dummy armies, spyops.ts.) Rubber tanks and a radio unit playing an army, on one province. */
@@ -2196,6 +2227,8 @@ export interface HeldAgent {
   by: string;
   at: number;
   since: number;
+  /** (The enemy's spies serve his general, release 2, spystaff.ts.) The month its captors let the player know they would trade it. */
+  asked?: number;
 }
 
 /** (Secret operations, release 2: prisoner swaps.) An enemy agent the player's hunters arrested, held for a trade. */
@@ -2235,8 +2268,11 @@ export interface FoeAgent {
    * What it means to strike at; or 'watch' (Brian, 22 November, release 2: 'Busier, mostly watchers'), an agent that
    * never strikes and maps the province's defences for its own side's attacks.
    */
-  kind: 'factory' | 'rail' | 'airfield' | 'watch';
-  /** The month it strikes; for a watcher, the month from which its side's attacks on the province go in harder. */
+  kind: 'factory' | 'rail' | 'airfield' | 'watch' | 'arms';
+  /**
+   * The month it strikes; for a watcher, the month from which its side's attacks on the province go in harder. ('arms',
+   * release 2, spystaff.ts: an agent in ground the player occupies, who calls for rifles for the partisans that month.)
+   */
   strike: number;
   /** The month a hunter of the player's uncovered it, if one has. */
   found?: number;
@@ -2292,7 +2328,13 @@ export interface Intel {
   /** Foreign corps the player's side has identified (in battle, by an agent, from the air), and the month it last did. */
   known?: Record<number, number>;
   /** How each of those corps was last identified. */
-  how?: Record<number, 'battle' | 'agent' | 'air'>;
+  how?: Record<number, 'battle' | 'agent' | 'air' | 'prisoners' | 'patrol'>;
+  /**
+   * The enemy under your fog (release 2, staffknows.ts; only with its switch on): the foreign corps each computer
+   * country has identified (it fought them, its agent had them in view, its aircraft photographed them), and the month
+   * it last did: by nation, then by corps.
+   */
+  staffKnown?: Record<string, Record<number, number>>;
   /** Seas the player's aircraft have searched, and the month they did. */
   sea?: Record<number, number>;
   /** Seas each computer staff's aircraft have searched, and the month they did (ruling 52): by nation, then by sea. */
@@ -2345,6 +2387,17 @@ export interface Intel {
   fooled?: Record<number, number>;
   held?: HeldAgent[];
   cells?: HeldFoe[];
+  /**
+   * (Three ways to check a spy report, release 2; each only while its switch is on; spychecks.ts.) told: the provinces
+   * prisoners or a patrol named the troops of, the month of his it counts in, which of the two, and where the prisoners
+   * were taken or whose patrol it was. patrols: those out now. wary: the provinces whose garrison a patrol has put on
+   * its guard, and the last month it is. press: the neutral papers' stories, the checked ones for a month more.
+   */
+  told?: Record<number, { turn: number; by: 'prisoners' | 'patrol'; at: string }>;
+  patrols?: Patrol[];
+  wary?: Record<number, number>;
+  press?: PressStory[];
+  pressNext?: number;
 }
 
 export const MEN_PER_DIV = 15000;

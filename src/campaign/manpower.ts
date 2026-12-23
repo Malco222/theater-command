@@ -250,6 +250,12 @@ export interface MenView {
   word: string;
   /** How it stands, in a sentence. */
   line: string;
+  /**
+   * Months until the reserve holds the men for one division at the class that comes now: 0 when it holds them today,
+   * -1 when no class comes at all (the campaign playtest, 22 December 2026: a small country with a spent reserve was
+   * told of "about 30 months" for a corps of three when one division was four months away).
+   */
+  oneIn: number;
 }
 
 // (1.5.2, playtest #48: under a thousand men the figure is given whole, so a small nation's 235 a month never reads as 0.)
@@ -279,11 +285,15 @@ export function manpower(g: Game, nat: string | null = g.human, callUp = 1): Men
   const level = menLevel(g, nat);
   const months = cls > 0 ? Math.ceil(3 / cls) : 0;
   const gap = Math.max(0, classGapUntil(g, nat) - g.turn), drawnDivs = g.flags[kx(nat)] ?? 0;
-  const line = level === 3 ? `The reserve is spent. Only the ${menWords(cls * MEN_PER_DIV)} men who come of age each month reach the armies, and no new corps can be raised${months ? `: a new infantry corps is about ${months === 1 ? 'a month' : `${months} months`} of them` : ''}.`
+  const oneIn = divs >= 1 ? 0 : cls > 0 ? Math.max(1, Math.ceil((1 - divs) / cls)) + gap : -1;
+  // (A country whose monthly class is under a division counts to the next single division, from what it has in hand:
+  // that is what it can raise next, and "a corps of three" is years away for it.)
+  const line = level === 3 && cls > 0 && cls < 1 && oneIn > 0 ? `The reserve is spent. Only the ${menWords(cls * MEN_PER_DIV)} men who come of age each month reach the armies: the men for one new division are about ${oneIn === 1 ? 'a month' : `${oneIn} months`} away.`
+    : level === 3 ? `The reserve is spent. Only the ${menWords(cls * MEN_PER_DIV)} men who come of age each month reach the armies, and no new corps can be raised${months ? `: a new infantry corps is about ${months === 1 ? 'a month' : `${months} months`} of them` : ''}.`
     : level === 2 ? `The reserve is running short: ${menWords(divs * MEN_PER_DIV)} men are left. Every loss made good and every new corps is taken from it.`
     : level === 1 ? `The reserve is thinning: ${menWords(divs * MEN_PER_DIV)} men are left of ${menWords(start * MEN_PER_DIV)}.`
     : `${menWords(divs * MEN_PER_DIV)} men stand in reserve.`;
-  return { nat, divs, men: Math.round(divs * MEN_PER_DIV), start, share: start > 0 ? divs / start : 0, classMen: Math.round(cls * MEN_PER_DIV), home, drawn: Math.round(drawnDivs * MEN_PER_DIV), came: Math.round(Math.max(0, divs - start + drawnDivs) * MEN_PER_DIV), gap, word: WORDS[level], line };
+  return { nat, divs, men: Math.round(divs * MEN_PER_DIV), start, share: start > 0 ? divs / start : 0, classMen: Math.round(cls * MEN_PER_DIV), home, drawn: Math.round(drawnDivs * MEN_PER_DIV), came: Math.round(Math.max(0, divs - start + drawnDivs) * MEN_PER_DIV), gap, word: WORDS[level], line, oneIn };
 }
 
 /**

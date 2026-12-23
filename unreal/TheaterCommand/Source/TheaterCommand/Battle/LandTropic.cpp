@@ -1,4 +1,5 @@
 #include "Battle/LandScape.h"
+#include "Battle/LandTree.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1247,6 +1248,9 @@ namespace LandScape
 				}
 			}
 
+			/** A piece of the forest's edge grown leaf by leaf in place of its lumps, on trial (LandTree). */
+			bool Leafed(LandField::BaseMesh& M, const char* As, uint64_t Key) const { return Fd.LeafTrees() && LandTree::Regrow(M, As, Key, LandTree::Season::Leaf); }
+
 			void KitLook(int K, LandField::BaseMesh& M) const override
 			{
 				auto Sight = [&M](float Mid, float Half, float Across, float Trunk) {
@@ -1300,7 +1304,7 @@ namespace LandScape
 				case KStump:
 				if (!bIsland)
 				{
-					Curtain(M);
+					if (!Leafed(M, "JungleEdge", Seed ^ 0xC17A)) Curtain(M);
 					M.Paint = 1;
 					M.FarFrom = 80.0f;
 					Sight(0.5f, 0.5f, 0.95f, 0.0f);
@@ -1345,7 +1349,7 @@ namespace LandScape
 					Sight(0.75f, 0.25f, 0.6f, 0.15f);
 					break;
 				}
-				Thicket(M);
+				if (!Leafed(M, "Thicket", Seed ^ 0x7C1C)) Thicket(M);
 					M.Paint = 1;
 					M.FarFrom = 70.0f;
 					Sight(0.5f, 0.5f, 0.92f, 0.0f);
@@ -1353,7 +1357,7 @@ namespace LandScape
 				case KGrass:
 				if (bIsland)
 				{
-					Shrub(M);
+					if (!Leafed(M, "ShoreShrub", Seed ^ 0x5B1)) Shrub(M);
 					M.Paint = 1;
 					M.FarFrom = 70.0f;
 					Sight(0.5f, 0.5f, 0.85f, 0.0f);
