@@ -310,7 +310,7 @@ namespace
 		// until its Mac pictures; -TheaterAirGunsTurn turns it on for a run, -TheaterAirNoGunsTurn off; it needs flyGunTrue. The
 		// air battle reads it once as a battle opens; its key begins "fly" so it is never sent to the land rules.)
 		{ TEXT("flyGunsTurn"), TEXT("Guns and turrets follow their fire"), TEXT("In the battle in the air, a bomber's turrets and hand guns near you turn to the fighter each gunner is firing at, no faster than a man or a turret can, and go back to rest after. Needs \"Gunners' fire true to their guns\". Off: they stay as modelled, whichever way their fire goes."), TEXT("TheaterAirNoGunsTurn"), false, TEXT("TheaterAirGunsTurn") },
-		// (The new B-17, release 2, 22 December 2026, AIR-SCENE.md item 119: Brian, "can you redo the b-17 bombers to see what it
+		// (The new B-17, release 2, 22 December 2026, AIR-SCENE.md item 120: Brian, "can you redo the b-17 bombers to see what it
 		// would look like in opus 5.6 now? the graphics look a lot better", and "keep going". Looks only: the B-17 built and painted
 		// anew (tools/b17-next, Content/Models/Hull), close to on meshes of her own that wear painted sheets (Battle/AirHull,
 		// M_AirHull). Off here and in Release2Ship.cpp until Brian's Mac has timed it and he has seen it there;

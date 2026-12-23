@@ -1,5 +1,5 @@
 // An aircraft with painted pictures on her skin, drawn close to (release 2, 22 December 2026; the row flyB17New,
-// Battle/AirHullPack.h, AIR-SCENE.md item 119). Usage:
+// Battle/AirHullPack.h, AIR-SCENE.md item 120). Usage:
 //   air_hull_test <Content> <Source/TheaterCommand>
 //   K1 her file (Content/Models/Hull/B17New.hull): read whole, its parts and pivots her model file's by name, every
 //      triangle and every sheet place facing the right way, and a file cut, changed or of another making refused;
@@ -7,11 +7,18 @@
 //   K3 her country's stars and her number laid on her: on her skin, as big as they were, cut fine, their places on the
 //      sheet running with her own;
 //   K4 a group's earned colours the same, every scheme of hers at its full step;
-//   K5 the Unreal side read from its source: the row shipped OFF, and nothing drawn or read with it off.
+//   K5 her nose art's panel (Content/Data/NoseArt/panels-new.json): clear of her skin at all three levels, and over no glass;
+//   K6 her guns: the finer one's to the name and the place, their travel what the show's table (Battle/AirTurretLaws.h,
+//      made from the finer one's file) lets them fire in, within a few degrees, but her tail guns';
+//   K7 the Unreal side read from its source: the row shipped OFF, and nothing drawn or read with it off.
 //   air_hull_test --lay <Content> <scheme> <in> <out>   triangles of paint (in: nine numbers a corner, its place, its facing
 //      and its colour) and a group's colours (scheme, -1 none) laid on her, for a picture (tools/b17-next/look.py)
 #include "Battle/AirHullPack.h"
+#include "Battle/AirFeed.h"
 #include "Battle/AirLooks.h"
+#include "Battle/AirNoseArt.h"
+#include "Battle/AirTurret.h"
+#include "Battle/AirTurretLaws.h"
 #include "Battle/AirUnitColours.h"
 
 #include <algorithm>
@@ -20,6 +27,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -446,6 +454,72 @@ namespace
 		}
 	}
 
+	/** Her body at one level as a ray straight out from her axis meets it: such a ray stays at its own length, so her
+	 * triangles are kept by the centimetres of her length they reach. */
+	class Around
+	{
+	public:
+		Around(const Group& Body, int Level, double From, double To)
+		{
+			for (int K = 0; K < Kinds; ++K)
+			{
+				const Piece& P = Body.Of[Level][K];
+				for (size_t T = 0; T + 2 < P.Corners.size(); T += 3)
+				{
+					const Three Q{ { At3(P.At, P.Corners[T]), At3(P.At, P.Corners[T + 1]), At3(P.At, P.Corners[T + 2]) }, K == Glass };
+					const double Low = std::min({ Q.P[0].X, Q.P[1].X, Q.P[2].X }), High = std::max({ Q.P[0].X, Q.P[1].X, Q.P[2].X });
+					if (High < From || Low > To) continue;
+					for (int C = Cut(std::max(Low, From) - 1e-5); C <= Cut(std::min(High, To) + 1e-5); ++C) At[C].push_back(Q);
+				}
+			}
+		}
+		/** The farthest out she is along the ray from her axis through P, no farther than her engines; and whether that is glass. */
+		double Out(const V3& P, bool& bGlass) const
+		{
+			const auto Found = At.find(Cut(P.X));
+			const V3 O{ P.X, 0.0, 0.0 }, D = (P - O).Unit({});
+			double Best = -1.0;
+			for (const Three& Q : Found == At.end() ? std::vector<Three>() : Found->second)
+			{
+				const V3 E1 = Q.P[1] - Q.P[0], E2 = Q.P[2] - Q.P[0], H = D.Cross(E2);
+				const double Det = E1.Dot(H);
+				if (std::fabs(Det) < 1e-12) continue;
+				const V3 S = O - Q.P[0], R = S.Cross(E1);
+				const double U = S.Dot(H) / Det, V = D.Dot(R) / Det, T = E2.Dot(R) / Det;
+				if (U < -1e-9 || V < -1e-9 || U + V > 1.0 + 1e-9 || T <= 0.0 || T > 1.8 || T <= Best) continue;
+				Best = T;
+				bGlass = Q.bGlass;
+			}
+			return Best;
+		}
+
+	private:
+		struct Three
+		{
+			V3 P[3];
+			bool bGlass = false;
+		};
+		static int Cut(double X) { return static_cast<int>(std::floor(X * 100.0)); }
+		std::map<int, std::vector<Three>> At;
+	};
+
+	AirTurret::File GunsOf(const std::string& Text)
+	{
+		AirTurret::File F = AirTurret::Read(Text);
+		AirFeed::Json J;
+		std::string Why;
+		std::vector<AirTurret::Vec> Points;
+		std::vector<int> Triangles;
+		if (AirFeed::Parse(Text, J, Why))
+		{
+			const std::vector<AirFeed::Json>& P = J["near"]["points"].Items;
+			for (size_t K = 0; K + 2 < P.size(); K += 3) Points.push_back(AirTurret::Vec(P[K].Num(), P[K + 1].Num(), P[K + 2].Num()));
+			for (const AirFeed::Json& Each : J["near"]["triangles"].Items) Triangles.push_back(Each.Int(0));
+		}
+		AirTurret::Clear(F, Points, Triangles);
+		return F;
+	}
+
 	int Count(const std::string& Text, const std::string& What)
 	{
 		int N = 0;
@@ -698,7 +772,98 @@ int main(int Argc, char** Argv)
 		Check(WorstTorn < 0.002 && Backward < 0.0002, "her sheet runs through them unbroken", Said("%.3f in a hundred torn at most, %.4f backward", WorstTorn * 100.0, Backward * 100.0));
 		Check(Aloof < 0.002 && Farthest < 0.01, "close on her curve", Said("%.3f in a hundred over 2 mm off it, %.2f mm at most; %.0f triangles of her propellers' bosses left where they are; about %.0f ms a scheme here", Aloof * 100.0, Farthest * 1000.0, static_cast<double>(OffSkin), Took));
 	}
-	(void)&Count;
+
+	std::printf("K5 her nose art\n");
+	{
+		std::string Panels;
+		AirNoseArt::Panel Q, Other;
+		const bool bPanel = ReadAll(Content + "/Data/NoseArt/panels-new.json", Panels) && AirNoseArt::ReadPanel(Panels, "Hull/B17New", Q, Why);
+		Check(bPanel && !AirNoseArt::ReadPanel(Panels, "B17Fine", Other, Why), "her panel read, and no other's in her file", Why);
+		if (bPanel)
+		{
+			double From = 1e9, To = -1e9;
+			for (const AirNoseArt::Point& P : Q.Port.Points)
+			{
+				From = std::min(From, P.At[0]);
+				To = std::max(To, P.At[0]);
+			}
+			for (int L = 0; L < Levels; ++L)
+			{
+				const Around Skin3(*H.Find("body"), L, From, To);
+				double Least = 1e9, Most = -1e9;
+				size_t Many = 0, Panes = 0, None = 0;
+				for (const AirNoseArt::Side* Side : { &Q.Port, &Q.Starboard })
+				{
+					for (size_t K = 0; K + 2 < Side->Triangles.size(); K += 3)
+					{
+						V3 P[3];
+						for (size_t C = 0; C < 3; ++C)
+						{
+							const AirNoseArt::Point& Of = Side->Points[static_cast<size_t>(Side->Triangles[K + C])];
+							P[C] = { Of.At[0], Of.At[1], Of.At[2] };
+						}
+						for (const V3& Each : { P[0], (P[0] + P[1]) * 0.5, (P[1] + P[2]) * 0.5, (P[2] + P[0]) * 0.5, (P[0] + P[1] + P[2]) * (1.0 / 3.0) })
+						{
+							bool bGlass = false;
+							const double Skin4 = Skin3.Out(Each, bGlass);
+							++Many;
+							None += Skin4 < 0.0 ? 1 : 0;
+							Panes += bGlass ? 1 : 0;
+							const double Gap = (Each - V3{ Each.X, 0.0, 0.0 }).Size() - Skin4;
+							Least = std::min(Least, Gap);
+							Most = std::max(Most, Gap);
+						}
+					}
+				}
+				// (never in her; and no farther off than is a hair's breadth on the screen where that level is drawn, from 0, 24 and 75 m)
+				constexpr double Loosest[Levels] = { 0.015, 0.025, 0.045 };
+				Check(None == 0 && Panes == 0 && Least >= 0.0005 && Most <= Loosest[L], "level " + std::to_string(L) + ": it lies clear of her skin, over no glass", Said("%.1f to %.1f mm off her at %.0f places, %.0f over glass", Least * 1000.0, Most * 1000.0, static_cast<double>(Many), static_cast<double>(Panes)));
+			}
+		}
+	}
+
+	std::printf("K6 her guns\n");
+	{
+		const AirTurret::File Guns = GunsOf(Text);
+		const std::vector<AirTurret::Placed>* const Show = AirTurret::LawsOf("B17");
+		Check(Show && Show->size() == Guns.Mounts.size() && Guns.Mounts.size() == 9, "nine mounts, as the show's table has", Said("%.0f", static_cast<double>(Guns.Mounts.size())));
+		std::string Off, Tight;
+		double Worst = 0.0;
+		for (size_t K = 0; Show && K < Guns.Mounts.size() && K < Show->size(); ++K)
+		{
+			const AirTurret::Mount &A = Guns.Mounts[K], &B = (*Show)[K].Is;
+			if (A.Name != B.Name || A.Free() != B.Free() || !H.Find(A.Name) || (!A.Free() && !H.Find(A.Name + ".guns")) || AirTurret::HeldIn(A)) Off += " " + A.Name;
+			// (what the show may fire in and the drawn gun does not reach: its barrels stop short, its tracers go on)
+			double Short = 0.0;
+			if (!A.bRound) Short = std::max({ 0.0, A.TrainLo - B.TrainLo, B.TrainHi - A.TrainHi });
+			for (size_t S0 = 0; S0 < A.Low.size() && S0 < B.Low.size() && A.bRound; ++S0) Short = std::max({ Short, A.Low[S0] - B.Low[S0], B.High[S0] - A.High[S0] });
+			if (A.Name == "flexgun.2") continue; // (a cheek gun: hers stops at 35 degrees forward, where the older one's nose let it by)
+			if (A.Name == "flexgun.6") { Check(Short <= 15.0, "her tail guns stop half way to where the show's may fire", Said("%.0f degrees short", Short)); continue; }
+			Worst = std::max(Worst, Short);
+			if (Short > 8.0) Tight += " " + A.Name;
+		}
+		Check(Off.empty(), "each there, in her own meshes too, and none shut in", Off);
+		Check(Tight.empty(), "the rest reach wherever the show's may fire, but a few degrees over her own back", Said("%.1f degrees short at most", Worst) + Tight);
+	}
+
+	std::printf("K7 the Unreal side\n");
+	{
+		const std::string Source = Argv[2];
+		std::string Battle, Own, Rules, Ship, Marks, Art, Head;
+		const bool bSource = ReadAll(Source + "/Battle/AirBattle.cpp", Battle) && ReadAll(Source + "/Battle/AirBattleHull.inl", Own) && ReadAll(Source + "/Battle/LandLive.cpp", Rules)
+			&& ReadAll(Source + "/Release2Ship.cpp", Ship) && ReadAll(Source + "/Battle/AirBattleMarks.cpp", Marks) && ReadAll(Source + "/Battle/AirBattleNoseArt.cpp", Art) && ReadAll(Source + "/Battle/AirBattle.h", Head);
+		Check(bSource, "the source read");
+		const size_t Shipped = Ship.find("{ TEXT(\"flyB17New\"), EKind::LandRule, TEXT(\"\"), TEXT(\"\"), TEXT(\"flyB17New\"), false, TEXT(\"OFF: ");
+		Check(Count(Rules, "TEXT(\"TheaterAirNoB17New\"), false, TEXT(\"TheaterAirB17New\") }") == 1 && Shipped != std::string::npos, "the row shipped OFF, on the card and in the ship list");
+		Check(Count(Own, "if (!FLandLive::RuleNow(TEXT(\"flyB17New\")))") == 1 && Count(Own, "HullInks.Add(") == 2 && Count(Own, "State->B17NewOn = 1;") == 1 && Count(Own, "AirShow::SetNewB17(true);") == 1 && Count(Battle, "SetNewB17(true)") == 0
+				&& Own.find("State->B17NewOn = 1;") > Own.find("HullInks.Add(Pane);") && Own.find("AirHull::Read(") > Own.find("RuleNow(TEXT(\"flyB17New\"))"),
+			"off: her files not opened, no ink made, and the finer one's file the B-17's");
+		Check(Count(Battle, "AirShow::SetNewB17(false);") == 1 && Battle.find("AirShow::SetNewB17(false);") < Battle.find("B17NewRead();"), "an earlier battle's word forgotten before the row is read");
+		Check(Count(Battle, "Made->bHull = HullHang(Key, Mesh, *Made);") == 1 && Count(Battle, "if (!Made->bHull)\n") == 1 && Count(Battle, "&& !Made->bHull; ++K)") == 2 && Count(Head, "bool bHull = false;") == 1,
+			"her near shape's own sections made wherever her meshes are not hung");
+		Check(Count(Marks, "Made.bHull && (Made.bNear || !bSkinMarks) && HullStrikes(Made, Loose)") == 1, "strikes laid on her own skin only where she wears it");
+		Check(Count(Art, "const bool bNew = S.B17NewOn == 1;") == 1 && Count(Art, "panels-new.json") == 2, "her nose art's panel read only while she flies");
+	}
 	std::printf(Bad == 0 ? "air_hull_test: all well\n" : "air_hull_test: %d FAILED\n", Bad);
 	return Bad == 0 ? 0 : 1;
 }

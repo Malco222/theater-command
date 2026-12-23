@@ -9,7 +9,7 @@
 #include <vector>
 
 /**
- * An aircraft drawn close to with painted pictures on her skin (the row "flyB17New", AIR-SCENE.md item 119; Brian, 22
+ * An aircraft drawn close to with painted pictures on her skin (the row "flyB17New", AIR-SCENE.md item 120; Brian, 22
  * December 2026: "can you redo the b-17 bombers"), in plain C++ so the cloud test (Tools/air_show/air_hull_test.cpp)
  * reads what the game reads. Battle/AirHull makes the meshes of it, Battle/AirBattleHull.inl hangs them on her.
  *

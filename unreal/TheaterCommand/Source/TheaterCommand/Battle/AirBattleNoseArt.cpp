@@ -60,8 +60,8 @@ namespace
 			std::string Why;
 			if (!AirNoseArt::ReadPanel(S.NoseArtPanelsText, Kind, Read, Why))
 			{
-				// (the finer B-17's panel is in a file of its own, read only while the Battle rules card's Finer B-17 is
-				// on: off, this text is empty and nothing is read from it)
+				// (the finer B-17's panel is in a file of its own, and the new one's in another, read only while the Battle
+				// rules card's Finer B-17 is on: off, this text is empty and nothing is read from it)
 				if (S.NoseArtFinePanelsText.empty() || !AirNoseArt::ReadPanel(S.NoseArtFinePanelsText, Kind, Read, Why))
 				{
 					Read = AirNoseArt::Panel();
@@ -413,17 +413,18 @@ void AAirBattle::DrawNoseArt(const FVector& EyeAt)
 		}
 		S.NoseArtPanelsText.assign(reinterpret_cast<const char*>(Panels.GetData()), static_cast<size_t>(Panels.Num()));
 		// (the finer B-17's own panel, laid on her newer skin by Tools/pack_nose_art.py --fine: only while she flies; not
-		// read, she flies bare and the rest wear theirs)
+		// read, she flies bare and the rest wear theirs; the new B-17's, by --new, in its place while she flies in hers)
 		if (S.B17FineOn == 1)
 		{
+			const bool bNew = S.B17NewOn == 1;
 			TArray<uint8> FinePanels;
-			if (FFileHelper::LoadFileToArray(FinePanels, *(Folder / TEXT("panels-fine.json"))))
+			if (FFileHelper::LoadFileToArray(FinePanels, *(Folder / (bNew ? TEXT("panels-new.json") : TEXT("panels-fine.json")))))
 			{
 				S.NoseArtFinePanelsText.assign(reinterpret_cast<const char*>(FinePanels.GetData()), static_cast<size_t>(FinePanels.Num()));
 			}
 			else
 			{
-				UE_LOG(LogTheater, Warning, TEXT("Air battle: nose art: Content/Data/NoseArt/panels-fine.json could not be read, so the finer B-17s fly bare."));
+				UE_LOG(LogTheater, Warning, TEXT("Air battle: nose art: Content/Data/NoseArt/%s could not be read, so the finer B-17s fly bare."), bNew ? TEXT("panels-new.json") : TEXT("panels-fine.json"));
 			}
 		}
 		S.NoseArt.Begin(S.NoseArtList, S.SkyPlace.Seed, S.Board.Bombers);

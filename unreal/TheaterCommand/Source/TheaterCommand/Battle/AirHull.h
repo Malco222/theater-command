@@ -8,7 +8,7 @@ class UMaterialInterface;
 class UStaticMesh;
 
 /**
- * The meshes of an aircraft drawn close to with painted pictures on her skin (the row "flyB17New", AIR-SCENE.md item 119):
+ * The meshes of an aircraft drawn close to with painted pictures on her skin (the row "flyB17New", AIR-SCENE.md item 120):
  * Battle/AirHullPack's groups and the paint laid over them, as meshes the engine keeps, each with its three levels, one
  * set a battle for every aircraft that wears them. Battle/AirBattleHull.inl hangs them on her.
  */

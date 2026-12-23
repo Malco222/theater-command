@@ -191,7 +191,8 @@ struct FAirBattleState
 	bool bNoseArtRead = false;
 	AirNoseArt::Index NoseArtList;
 	std::string NoseArtPanelsText;
-	/** (the finer B-17's own panel, Content/Data/NoseArt/panels-fine.json, read with the rest only while B17FineOn) */
+	/** (the finer B-17's own panel, Content/Data/NoseArt/panels-fine.json, read with the rest only while B17FineOn; with
+	 * B17NewOn the new one's, panels-new.json, in its place) */
 	std::string NoseArtFinePanelsText;
 	std::map<std::string, AirNoseArt::Panel> NoseArtPanels;
 	std::map<std::string, bool> NoseArtModels;

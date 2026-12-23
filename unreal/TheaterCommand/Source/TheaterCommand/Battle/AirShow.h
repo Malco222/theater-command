@@ -490,7 +490,7 @@ namespace AirShow
 	void SetFineB17(bool bOn);
 	bool FineB17();
 	/** The new B-17 in the finer one's place (the Battle rules card's row "flyB17New", with the Finer B-17 on; AIR-SCENE.md
-	 * item 119): set once as an air battle begins (AAirBattle::B17NewRead), read by FileOf and ShapeOf. Off unless set. */
+	 * item 120): set once as an air battle begins (AAirBattle::B17NewRead), read by FileOf and ShapeOf. Off unless set. */
 	void SetNewB17(bool bOn);
 	bool NewB17();
 	/** The model file a sculpted model is read from (Content/Models/<it>.json): "B17Fine" for "B17" when bFine ("Hull/B17New"

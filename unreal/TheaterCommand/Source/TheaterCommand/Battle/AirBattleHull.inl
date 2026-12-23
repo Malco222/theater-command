@@ -1,4 +1,4 @@
-// The new B-17 as the scene draws her close to (the row "flyB17New", AIR-SCENE.md item 119; Brian, 22 December 2026: "can
+// The new B-17 as the scene draws her close to (the row "flyB17New", AIR-SCENE.md item 120; Brian, 22 December 2026: "can
 // you redo the b-17 bombers to see what it would look like in opus 5.6 now? the graphics look a lot better"). Included by
 // AirBattle.cpp alone: the shapes (AirParts::FShape and the map that keeps them) are its own.
 //

@@ -687,7 +687,7 @@ private:
 	void GlassLightSet(double UnderScale);
 	FLinearColor GlassSkyWas = FLinearColor(-1.0f, -1.0f, -1.0f), GlassBelowWas = FLinearColor(-1.0f, -1.0f, -1.0f), GlassSunWas = FLinearColor(0.0f, 0.0f, 0.0f, -1.0f);
 	double GlassGlint = 0.0;
-	/** The row "flyB17New" (Battle/AirHull.h, AirBattleHull.inl; AIR-SCENE.md item 119): the new B-17's inks, made as the
+	/** The row "flyB17New" (Battle/AirHull.h, AirBattleHull.inl; AIR-SCENE.md item 120): the new B-17's inks, made as the
 	 * battle begins and empty with the row off: her two painted sheets on M_AirHull, the same two for the paint laid over
 	 * her on M_AirHullInk, and her glass on M_AirGlass. */
 	UPROPERTY()

@@ -3234,7 +3234,7 @@ def hull_texture(name, sheet, kind):
 
 
 def build_air_hull(name="M_AirHull", ink=False):
-    """AN AIRCRAFT WEARING PAINTED SHEETS (release 2, the Battle rules card's row flyB17New, AIR-SCENE item 119; Brian, 22
+    """AN AIRCRAFT WEARING PAINTED SHEETS (release 2, the Battle rules card's row flyB17New, AIR-SCENE item 120; Brian, 22
     December 2026: "can you redo the b-17 bombers"). Her skin close to is a mesh of its own (Battle/AirHull) that reads
     three pictures by its first texture coordinate: her colour, times each point's own (as a picture file keeps it: Power
     2.2, as M_MapSurface's), her rivets, seams and dents, and her finish (green her roughness, blue her metal). C++ makes

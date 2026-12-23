@@ -734,6 +734,26 @@ for C in "$CXX" clang++; do
   python3 -I -B "$HERE/air_glass_material.py" "$ROOT/Tools/build_content.py" "$OUT/air_glass_grid.txt" | grep -v "  ok" || STATUS=1
 done
 
+# ---- The new B-17 (release 2, 22 December 2026; Brian: "can you redo the b-17 bombers to see what it would look like in opus
+# 5.6 now?"; the Battle rules card's flyB17New, shipped off; Battle/AirHullPack.h, AirHull, AirBattleHull.inl, AIR-SCENE.md
+# item 120). air_hull_test: her file, her three levels, her stars, number, group's colours and nose art on her own skin, her
+# guns, and the game's side from its source; air_hull_material.py: M_AirHull's and M_AirHullInk's own nodes run on plain
+# numbers against M_AirMetal's light. Built and run with clang++ too where it is (the Mac's compiler, -Wshadow -Werror). ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_hull_test.cpp" "$SRC/Battle/AirLooks.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirNoseArt.cpp" "$SRC/Battle/AirTurret.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_hull_test"; then echo "FAIL: air_hull_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_hull_test" "$ROOT/Content" "$SRC" > "$OUT/air_hull_test.txt"; then
+    echo "pass: the new B-17: her skin, levels, paint, nose art and guns ($C)"
+  else
+    echo "FAIL: the new B-17 ($C; $OUT/air_hull_test.txt):"
+    grep "FAIL" "$OUT/air_hull_test.txt" || true
+    STATUS=1
+  fi
+done
+python3 -I -B "$HERE/air_hull_material.py" "$ROOT/Tools/build_content.py" "$OUT/air_metal_grid.txt" | grep -v "  ok" || STATUS=1
+
 # ---- Opening shots that hold the raid, falls that meet their time, and every hit shown (release 2 pass 4, 22 December
 # 2026; AIR-SCENE.md item 114; mended for everyone, no row). Raids the shipped recordings do not fly, with the rows as they
 # ship: Lancasters, a US carrier strike of 1944, He 111s of 1940, each formation laid as 12 to 60 aircraft too; and LeO
