@@ -4,9 +4,11 @@
 # file is run for his game only once he has said yes to them on his card. The seven skills of 22 December and the
 # pieces of the Saturday update have their own files beside this one, general-skills.steps.txt and
 # general-next.steps.txt.
-# Run with the release 2 ship list and -TheaterWorld beside -TheaterShots=<folder> -TheaterSteps=<this file, an ABSOLUTE
-# path>, in Brian's window (1441 by 878), WITHOUT -TheaterResultRibbon: a battle's result then stays on its card, which
-# steps 005 and 018 read. Each step's picture is step-NNN.png, NNN the step's number.
+# Run with the release 2 ship list, -TheaterWorld and -TheaterResultRibbon beside -TheaterShots=<folder>
+# -TheaterSteps=<this file, an ABSOLUTE path>, in Brian's window (1441 by 878). With -TheaterResultRibbon a battle's
+# result is told as Brian's own game tells it, on a ribbon at the top of the map (steps 005 and 019), and K opens the
+# battle's card again (006 and 020). Without it the card stays up after SEND THEM IN: 005 and 006 then both show the
+# card, and so do 019 and 020; nothing else differs. Each step's picture is step-NNN.png, NNN the step's number.
 # The two saves carry both rules switched on in the war itself (its flags), so the scenes play the same whether the two
 # ship rows are on or off; only the last picture, the Options page, differs (the two rows read ON in these wars).
 #
@@ -50,73 +52,80 @@ select-unit	3rd Army
 # effect "Thrown back here once more and the enemy will expect you at this place: its defence up 15% while you keep
 # coming"
 order-province	Saar	card The attack on Saar
-# 005: SEND THEM IN all the same. The result on the card: "Decisive defeat", "The attack was held. The ground is still
-# theirs." and the price (about 11,500 men, 10% of those sent in, against about 1,800 of theirs)
+# 005: SEND THEM IN all the same. The ribbon at the top of the map, in the alarm red: "DECISIVE DEFEAT AT SAAR", "The
+# attack was held. The ground is still theirs." and the price (about 11,500 men, 10% of those sent in, against about
+# 1,800 of theirs)
 press	SEND THEM IN	says The attack was held
-# 006: CONTINUE: the table again
+# 006: K: the battle's whole card
+key	k
+# 007: CONTINUE: the table again
 press	CONTINUE
-# 007-008: December 1939 (1 army waits: twice)
+# 008-009: December 1939 (1 army waits: twice)
 end-month
 end-month
-# 009: the month's card, NOVEMBER 1939: a brass band NEWS, "The enemy waits for you in the Saar" (its whole text: "Three
+# 010: the month's card, NOVEMBER 1939: a brass band NEWS, "The enemy waits for you in the Saar" (its whole text: "Three
 # times since September your attacks in the Saar have been thrown back. The German staff has read your book: it expects
 # you there again, and its troops will defend the place 15% stronger for as long as you keep coming. Another road would
 # find it less ready.")
 open-page	news
-# 010: back to the map
+# 011: back to the map
 close
-# 011: the 3rd Army in hand again
+# 012: the 3rd Army in hand again
 select-unit	3rd Army
-# 012: the attack card on the Saar in December. Among its main lines now "Expected: Attacks here were thrown back in 3
+# 013: the attack card on the Saar in December. Among its main lines now "Expected: Attacks here were thrown back in 3
 # of the last 6 months: the defenders expect the next one" with the effect "Defence up 15%" ("Your habit" is gone: the
 # warning has come true). "This attack will fail", about 0.07 to 1
 order-province	Saar	card The attack on Saar
-# 013: the card put down, nothing sent
+# 014: the card put down, nothing sent
 close
 
 # ---- Captured orders: beat a general and read his orders on your map ----
-# 014: France, July 1940 (seed 2; the player had only ended his months). The Germans hold the Somme, Champagne, Orleans
+# 015: France, July 1940 (seed 2; the player had only ended his months). The Germans hold the Somme, Champagne, Orleans
 # and Maine; Paris is still French, with the 2nd Army in it
 load	general-orders-fra-jul1940.save.json
-# 015: Paris from the middle height, BEFORE: no arrows on the map, and of the German armies round it only what
+# 016: Paris from the middle height, BEFORE: no arrows on the map, and of the German armies round it only what
 # France's own posts see
 look-at	Paris middle
-# 016: the 2nd Army in hand, in Paris (the whole field army there, seven corps)
+# 017: the 2nd Army in hand, in Paris (the whole field army there, seven corps)
 select-unit	2nd Army
-# 017: a right-click on Maine: the attack card. "The odds favour you", about 85%; eight corps go in at 3 to 1
+# 018: a right-click on Maine: the attack card. "The odds favour you", about 85%; eight corps go in at 3 to 1
 order-province	Maine	card The attack on Maine
-# 018: SEND THEM IN. The result on the card: "Decisive victory", "The ground is yours.", the price (about 8,800 men, 5%
-# of those sent in, against 22,365, 100%, of theirs), "4,473 of theirs were taken prisoner." and then THE NEW SENTENCE:
-# "Georg-Hans Reinhardt's orders were taken with him: until the end of August 1940 your map shows the German army round
-# Maine as it stands, and the arrows on it are what his staff has ordered."
+# 019: SEND THEM IN. The ribbon at the top of the map, in bright brass: "DECISIVE VICTORY AT MAINE", and under it "The
+# ground is yours.", the price (about 8,800 men, 5% of those sent in, against 22,365, 100%, of theirs), "4,473 of
+# theirs were taken prisoner." and then THE NEW SENTENCE: "Georg-Hans Reinhardt's orders were taken with him: until the
+# end of August 1940 your map shows the German army round Maine as it stands, and the arrows on it are what his staff
+# has ordered." The ribbon runs to about four lines with it: it must stand whole, nothing cut off, and clear of the
+# top bar
 press	SEND THEM IN	says orders were taken with him
-# 019: CONTINUE: the table again
+# 020: K: the battle's whole card, the same sentence after the prisoners
+key	k
+# 021: CONTINUE: the table again
 press	CONTINUE
-# 020: Paris from the middle height, AFTER: the German corps in the Somme, Rouen, Champagne, Aube and Orleans stand on
+# 022: Paris from the middle height, AFTER: the German corps in the Somme, Rouen, Champagne, Aube and Orleans stand on
 # the map as they are, each by its name, and two arrows of the German plan are drawn: Champagne to Paris (four corps)
 # and Orleans to Maine (two corps)
 look-at	Paris middle
-# 021: Maine from the middle height: French again, the 2nd Army in it, the arrow from Orleans coming at it
+# 023: Maine from the middle height: French again, the 2nd Army in it, the arrow from Orleans coming at it
 look-at	Maine middle
-# 022: Norway, Bergen from the middle height: the plan's arrows there, Bergen to Sorlandet and Bergen to Oppland; the
+# 024: Norway, Bergen from the middle height: the plan's arrows there, Bergen to Sorlandet and Bergen to Oppland; the
 # arrows of the landing ordered at Narvik and Trondheim start from Holland and may run off this picture
 look-at	Bergen middle
-# 023: the intelligence report (THE SECRET SERVICE · INTELLIGENCE REPORT): its section CAPTURED ORDERS, second from the
+# 025: the intelligence report (THE SECRET SERVICE · INTELLIGENCE REPORT): its section CAPTURED ORDERS, second from the
 # top: "Maine · German orders, good until the end of August 1940", and under it "Georg-Hans Reinhardt's orders, taken
 # in Maine in July 1940. Dated July 1940, they show Germany on the offensive against France, the United Kingdom, Norway
 # and Denmark: the blow is to fall on Paris, Savoy and Maine. Five corps at Berlin are to be kept back. A landing is
 # ordered from the sea at Narvik, Trondheim and Bergen."
 open-page	spyreport
-# 024: back to the map. (July is NOT ended: France falls that month in this war, and the orders' line of news would
+# 026: back to the map. (July is NOT ended: France falls that month in this war, and the orders' line of news would
 # come on a card nobody is shown)
 close
 
 # ---- The two switches ----
-# 025-026: MENU, then OPTIONS. A row's title is not a button a step can find, so the rows are read from the line the
+# 027-028: MENU, then OPTIONS. A row's title is not a button a step can find, so the rows are read from the line the
 # page writes to the game's log each time it is laid out ("Options page: N rows: ..."): there capturedrule "Captured
 # orders" and foreseenrule "He has read your book", each ON
 press	MENU
 press	OPTIONS
-# 027: COMPUTER COUNTRIES (on a tree with the Options page under headings; a tree without them reads MISSING here and
+# 029: COMPUTER COUNTRIES (on a tree with the Options page under headings; a tree without them reads MISSING here and
 # nothing else changes). Must show both rows among that shelf's: "Captured orders" and "He has read your book"
 press	COMPUTER COUNTRIES
