@@ -330,6 +330,9 @@ struct FAirBattleState
 	int Watch = -1;
 	/** "The defence climbs in the opening" (flyClimbShot, item 15): the flyover's climb (AirDesk::Flyover::BeginClimb). */
 	bool bClimbShot = false;
+	/** "An airfield under the take-off" (flyHomeField, 23 December 2026): the scramble's field built under that shot, with
+	 * the sun let through the deck to it (AirBattleHome.cpp). */
+	bool bHomeField = false;
 	/** "Click an aircraft to fly with it" (flyLockOn, item 25): the aircraft clicked (LockKey, -1 none) and the eye on a
 	 * boom about it (Battle/FreeEye: drag to turn round it, the wheel to zoom); the player's drag and wheel since the
 	 * last frame; the real seconds it has been falling or down (-1 flying: held LockFallS, then let go); its label and

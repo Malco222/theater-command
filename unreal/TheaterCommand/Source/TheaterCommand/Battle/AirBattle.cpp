@@ -4,6 +4,7 @@
 #include "Async/Async.h"
 #include "Async/ParallelFor.h"
 
+#include "Battle/AirBattleLand.h"
 #include "Battle/AirBattleScreen.h"
 #include "Battle/AirBattleState.h"
 #include "Battle/AirBattleUnitColours.inl"
@@ -93,16 +94,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <memory>
-
-/** The ground's pictures as they are painted aside (AAirBattle::PaintLand): the painter, its three pictures and each
- * one's smaller copies, ready for CampaignTextures::CreateFromLevels on the game thread. */
-struct FAirLandMade
-{
-	std::unique_ptr<AirLand::Painter> Painter;
-	std::vector<AirLand::Frame> Frames;
-	TArray<CampaignTextures::FLevels> Levels;
-	double Seconds = 0.0;
-};
 
 /** (1.5.1) The opening held (AAirBattle::WarmUp, WarmTick). */
 namespace AirParts
@@ -3845,20 +3836,7 @@ void AAirBattle::LayDeckShade()
 	{
 		return;
 	}
-	// (the picture laid on the world's own axes: the scene's x is the board's y (World), so each row of the picture
-	// is a column of the shade's)
-	const int32 Side = Shade.Side;
-	TArray<FColor> Pixels;
-	Pixels.SetNumUninitialized(Side * Side);
-	for (int32 Row = 0; Row < Side; ++Row)
-	{
-		for (int32 Col = 0; Col < Side; ++Col)
-		{
-			const uint8 Light = Shade.Light[static_cast<size_t>(Col) * static_cast<size_t>(Side) + static_cast<size_t>(Row)];
-			Pixels[Row * Side + Col] = FColor(Light, Light, Light, 255);
-		}
-	}
-	DeckShadeSheet = CampaignTextures::Create(Side, Side, Pixels, false, true, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("AirDeckShade")));
+	DeckShadeSheet = DeckShadePicture(Shade);
 	if (!DeckShadeSheet)
 	{
 		return;
@@ -3884,7 +3862,29 @@ void AAirBattle::LayDeckShade()
 	Key->SetLightFunctionDisabledBrightness(static_cast<float>(Shade.Mean()));
 	bDeckShade = true;
 	UE_LOG(LogTheater, Display, TEXT("Air battle: the deck's shade on the sun, %d squares a side over %.0f km, %.2f of the sun through a tile, %.2f on the whole; read at %.0f m, none over %.0f m."),
-		Side, Shade.Period / 1000.0, Shade.Through, Shade.Mean(), Shade.Z, Shade.Top);
+		Shade.Side, Shade.Period / 1000.0, Shade.Through, Shade.Mean(), Shade.Z, Shade.Top);
+}
+
+UTexture2D* AAirBattle::DeckShadePicture(const AirSky::DeckShade& Shade)
+{
+	// (the picture laid on the world's own axes: the scene's x is the board's y (World), so each row of the picture
+	// is a column of the shade's)
+	const int32 Side = Shade.Side;
+	if (Side <= 0)
+	{
+		return nullptr;
+	}
+	TArray<FColor> Pixels;
+	Pixels.SetNumUninitialized(Side * Side);
+	for (int32 Row = 0; Row < Side; ++Row)
+	{
+		for (int32 Col = 0; Col < Side; ++Col)
+		{
+			const uint8 Light = Shade.Light[static_cast<size_t>(Col) * static_cast<size_t>(Side) + static_cast<size_t>(Row)];
+			Pixels[Row * Side + Col] = FColor(Light, Light, Light, 255);
+		}
+	}
+	return CampaignTextures::Create(Side, Side, Pixels, false, true, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("AirDeckShade")));
 }
 
 void AAirBattle::LayDeckSheet()
@@ -4917,6 +4917,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 			{
 				UE_LOG(LogTheater, Display, TEXT("Air battle: the flyover's third shot, %s (\"The defence climbs in the opening\", flyClimbShot)."),
 					S.Fly.Scrambling() ? TEXT("the defence's first squadron off its field") : TEXT("the defence climbing toward the raid"));
+				HomeSun(); // (the row "flyHomeField": the sun let through the deck to that field; its ground and works: HomeStep)
 			}
 			S.bFlying = true;
 			S.FlyT = 0.0;
@@ -4962,6 +4963,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	// (the eye first: a cut to a new aircraft must draw it at its near shape on the very frame of the cut)
 	AimEye(Real);
 	TimeEyeAim(Real); // (development only, -TheaterAirTimeEye=box or =far: the Mac's timing run; nothing without the word)
+	HomeStep(); // (the row "flyHomeField": the field under the opening's take-off, AirBattleHome.cpp)
 	Draw(Real);
 	// The effects kits' own frames in two halves (the production lead's FX2, the kit's TickBegin and TickEnd): each
 	// kit's Draw on a worker while the sky is painted, begun once the frame's shells, fires and trails are given and the
@@ -8879,6 +8881,7 @@ void AAirBattle::Draw(double Real)
 			WithClimb.insert(WithClimb.end(), Climbers.begin(), Climbers.end());
 		}
 	}
+	HomeDrawn(WithClimb); // (the row "flyHomeField": the field's other fighters, while it is shown; else nothing)
 	const std::vector<AirShow::PlaneOut>& Drawn = WithClimb.empty() ? S.Show.Planes() : WithClimb;
 	for (const AirShow::PlaneOut& P : Drawn)
 	{
