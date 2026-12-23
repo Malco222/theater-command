@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 423992907 2026-12-23. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 4ad622634 2026-12-23. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -73766,6 +73766,7 @@
           dummies++;
         }
       }
+      rep.orders = gen.name;
       const plan = !o.plan ? "" : had.some((x) => x.plan) ? ` They are the orders taken ${inOrAt(g2.regions[had.find((x) => x.plan).at])}.` : ` ${planWords(g2, o.from, o.plan)}`;
       headline(g2, "event", `${gen.name}'s orders were taken with him ${inOrAt(r)}. Until the end of ${until} your map shows the ${adj} army round ${around} as it stands, three provinces deep.${plan}`, c.nat, at4, { arm: "land", head: `Orders captured ${inOrAt(r)}` });
     } else if (his) {
@@ -73845,6 +73846,13 @@
     }
     for (const l of p.landings) if (foe(l.to)) put2(l.from, l.to, "landing");
     return out.slice(0, CAPTURED.arrows);
+  }
+  function ordersWonLine(g2, rep) {
+    if (!capturedOn(g2) || !rep.orders || !g2.human) return "";
+    const o = ordersHeld(g2, g2.human).find((x) => x.at === rep.region && x.turn === rep.turn && x.general === rep.orders);
+    if (!o) return "";
+    const arrows = o.plan ? planArrows(g2, o.from, o.plan).length : 0;
+    return `${o.general}'s orders were taken with him: until the end of ${turnToDate(o.until).label} your map shows the ${g2.nations[o.from].adj} army round ${g2.regions[o.at].name} as it stands${arrows ? ", and the arrows on it are what his staff has ordered" : ""}.`;
   }
   function ordersView(g2) {
     const me = g2.human;
@@ -132008,6 +132016,10 @@
     return { ...r, attackers: r.attackers.map(named6), defenders: r.defenders.map(named6) };
   }
   function battleNote(s, r) {
+    const said = battleSaid(s, r), won = ordersWonLine(s, r);
+    return won ? `${said} ${won}` : said;
+  }
+  function battleSaid(s, r) {
     if (r.yielded) return `The ${s.nations[r.defNat].adj} troops fell back from ${r.regionName} without a fight.`;
     const prisoners = r.prisoners > 0 ? `, ${r.prisoners.toLocaleString("en")} prisoners` : "";
     const x = r;
