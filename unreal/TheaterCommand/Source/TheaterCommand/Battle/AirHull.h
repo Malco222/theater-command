@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Async/Future.h"
+#include "Battle/AirHullKinds.h"
 #include "Battle/AirHullOwn.h"
 #include "Battle/AirHullPack.h"
 #include "Battle/AirHullTear.h"
@@ -43,6 +44,9 @@ namespace AirHull
 
 	/** Content/Models/Hull/B17New.hull, read the first time it is asked for; null, and why, where it cannot be. */
 	FPackRef Read(FString& Why);
+	/** The same of any other painted aircraft (Battle/AirHullKinds.h), Content/Models/Hull/<Kind>.hull, kept while somebody holds
+	 * it: a battle holds its own, and the next one reads its own again. On the game's thread. */
+	FPackRef ReadKind(const FString& Kind, FString& Why);
 
 	/** The battle's shape of her in the engine's units: a place on it from her file's metres (nose toward -X, her right
 	 * hand at -Y, about Middle), and back. */
@@ -58,8 +62,9 @@ namespace AirHull
 	};
 
 	/** These groups of her as one mesh in Frame, on her inks (sheet A, sheet B, glass). Null where nothing was laid. Measured
-	 * as Body is, where one is given, so that the two change level together. */
-	UStaticMesh* MeshOf(UObject* Owner, const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body = nullptr);
+	 * as Body is, where one is given, so that the two change level together. Half: how far she reaches to one side on the
+	 * slant (AirHullOwn::Across; hers, unless another aircraft's is given). */
+	UStaticMesh* MeshOf(UObject* Owner, const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body = nullptr, double Half = 24.0);
 
 	/** Paint filled into the engine's own points and triangles, a level each (AirHull.cpp's). */
 	struct FInkFilled;

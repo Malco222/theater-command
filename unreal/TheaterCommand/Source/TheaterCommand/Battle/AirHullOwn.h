@@ -134,8 +134,9 @@ namespace AirHullOwn
 		return (K + K / Dirts * 5) % Dirts;
 	}
 	/** How far across her a place is, 0 her port wing's tip to 255 her starboard's, on the slant, so that her nose and her tail
-	 * are two places too (her file's metres, X ahead and Y to starboard): each point's alpha, which M_AirHull's sway reads. */
-	inline uint8_t Across(double X, double Y) { return static_cast<uint8_t>(std::lround(std::clamp((Y + 0.55 * X + 24.0) / 48.0, 0.0, 1.0) * 255.0)); }
+	 * are two places too (her file's metres, X ahead and Y to starboard): each point's alpha, which M_AirHull's sway reads. Half
+	 * is how far that reaches to one side: hers, or another aircraft's (AirHullKinds::HalfOf). */
+	inline uint8_t Across(double X, double Y, double Half = 24.0) { return static_cast<uint8_t>(std::lround(std::clamp((Y + 0.55 * X + Half) / (2.0 * Half), 0.0, 1.0) * 255.0)); }
 
 	/** What the Nth bomber of a group wears, counted from its first: the same for the same two. Four squadrons of six make a
 	 * group as it flew, so each 24 of a bigger one are a group of their own, with its letter on their squares; in a raid of

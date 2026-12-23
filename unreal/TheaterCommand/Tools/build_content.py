@@ -3230,14 +3230,35 @@ AIR_TEXTURES = "/Game/Campaign/Textures/Air"
 HULL_SHEETS = [("B17New", sheet, kind) for sheet in "AB" for kind in ("Colour", "Normal", "Finish")]
 
 
+def hull_folder():
+    """Content/Models/Hull, where every painted aircraft's pack and sheets lie."""
+    import os
+    return os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "Models", "Hull")
+
+
+def painted_sheets(files, but=("B17New",)):
+    """The sheets of every painted aircraft in a list of Content/Models/Hull's files but those named, a list a type (Battle/
+    AirHullKinds.h names them; AIR-SCENE item 120, "Any other aircraft"): <Kind>.hull is its pack, <Kind>_<A or B>_<Colour,
+    Normal or Finish>.png its sheets, <Kind>_<A or B>_Colour_<NATION>.png one nation's own colours. One without its pack
+    is not flown, so not brought in."""
+    import re
+    kinds = {each[:-len(".hull")] for each in files if each.endswith(".hull")} - set(but)
+    found = {}
+    for each in sorted(files):
+        named = re.fullmatch(r"(.+)_([AB])_(Colour_[A-Z]+|Colour|Normal|Finish)\.png", each)
+        if named and named.group(1) in kinds:
+            found.setdefault(named.group(1), []).append(named.groups())
+    return found
+
+
 def hull_texture(name, sheet, kind):
     """One of an aircraft's painted sheets (row flyB17New), written by tools/b17-next/game.py beside her model in
     Content/Models/Hull and brought in as /Game/Campaign/Textures/Air/T_<name>_<sheet>_<kind>. Colour as a picture file
-    keeps it; the normal map as one (its green runs down the sheet, as the engine counts it); the finish plain numbers
-    (green her roughness, blue her metal). All six kept whole in memory while a battle flies her: a mesh made as the
-    game runs tells the streamer nothing of how close it is seen."""
+    keeps it (and one nation's, "Colour_GER"); the normal map as one (its green runs down the sheet, as the engine counts
+    it); the finish plain numbers (green her roughness, blue her metal). Every one kept whole in memory while a battle flies
+    her: a mesh made as the game runs tells the streamer nothing of how close it is seen."""
     import os
-    source = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "Models", "Hull", f"{name}_{sheet}_{kind}.png")
+    source = os.path.join(hull_folder(), f"{name}_{sheet}_{kind}.png")
     if not os.path.isfile(source):
         raise RuntimeError(f"{source} is missing")
     asset = f"T_{name}_{sheet}_{kind}"
@@ -3253,13 +3274,26 @@ def hull_texture(name, sheet, kind):
     if texture is None:
         raise RuntimeError(f"{AIR_TEXTURES}/{asset} was not imported")
     settings = unreal.TextureCompressionSettings
-    texture.set_editor_property("srgb", kind == "Colour")
+    texture.set_editor_property("srgb", kind.startswith("Colour"))
     texture.set_editor_property("compression_settings", settings.TC_NORMALMAP if kind == "Normal" else settings.TC_BC7)
     texture.set_editor_property("flip_green_channel", False)
     texture.set_editor_property("never_stream", True)
     eal.save_asset(texture.get_path_name(), only_if_is_dirty=False)
     unreal.log(f"Theater Command: wrote {texture.get_path_name()}")
     return texture
+
+
+def other_hulls_or_tell():
+    """The sheets of every other painted aircraft, brought in with M_AirHull, which wears them all. One type whose sheets
+    cannot be is told, and flies in its plain paint; the others, and the new B-17, are made as before."""
+    import os
+    import traceback
+    for kind, sheets in sorted(painted_sheets(os.listdir(hull_folder())).items()):
+        try:
+            for each in sheets:
+                hull_texture(*each)
+        except Exception:
+            unreal.log_error(f"Theater Command: the painted sheets of {kind} were not brought in (it flies in its plain paint):\n" + traceback.format_exc())
 
 
 def build_air_hull(name="M_AirHull", ink=False):
@@ -3399,13 +3433,15 @@ def build_air_hull(name="M_AirHull", ink=False):
 
 
 def build_air_hull_or_tell(name, ink):
-    """M_AirHull (with her six sheets brought in first) and M_AirHullInk are the row flyB17New's alone: without either the
-    row says so once and today's B-17 flies. Whatever goes wrong is told, and the rest of the content is built as before."""
+    """M_AirHull (with her six sheets, and every other painted aircraft's, brought in first) and M_AirHullInk: without either
+    the row flyB17New says so once and today's B-17 flies, and every other aircraft in its plain paint. Whatever goes wrong is
+    told, and the rest of the content is built as before."""
     import traceback
     try:
         if not ink:
             for each in HULL_SHEETS:
                 hull_texture(*each)
+            other_hulls_or_tell()
         build_air_hull(name, ink)
     except Exception:
         unreal.log_error(f"Theater Command: {name} was not built (today's finer B-17 flies in the new one's place):\n" + traceback.format_exc())
