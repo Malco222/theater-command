@@ -1589,6 +1589,8 @@ struct FCampaignView
 	bool bWeatherOver = false; // (release 2, weather.ts; Brian 16 November and 22 December 2026) the weather over the war
 	bool bWxStations = false; // (release 2, wxstations.ts; Brian 22 December 2026 02:54Z) weather stations
 	bool bSqueezeLand = false; // (release 2, squeeze.ts; Brian 22 December 2026 02:54Z) squeezing the occupied land
+	bool bStormWait = false; // (release 2, stormwait.ts; Brian 23 December 2026 03:45Z) an army told to wait and attack under a storm
+	bool bBreadTrains = false; // (release 2, bread.ts; Brian 23 December 2026 03:45Z) bread for an angry province or a hungry neutral
 	bool bSurplusArms = false; // (release 2, surplus.ts; Brian 8 December 2026 23:03Z) a small country can buy a great power's older fighters or tanks
 	// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z, yes to all three) Veteran cadres, rush orders, refill from the card.
 	bool bVetCadres = false;
@@ -1772,6 +1774,9 @@ struct FAttackPreview
 	int32 ProbeCorps = INDEX_NONE;
 	bool bBomb = false, bBombOk = false;
 	FString BombText, BombOpen;
+	// (Release 2, stormwait.ts) Wait for the month a storm grounds the enemy's aircraft: its button, what it would do, and the order it gives.
+	bool bWaitStorm = false, bWaitStormOk = false;
+	FString WaitStormLabel, WaitStormText, WaitStormAct;
 	TArray<FTicketLine> Lines;
 	TArray<FBattleUnit> Attackers;
 	TArray<FBattleUnit> Defenders;

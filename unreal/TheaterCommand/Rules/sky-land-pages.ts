@@ -5,7 +5,6 @@
 // campaign-bridge.ts lists the rooms, hands the orders on and names the switches; what they say is all here.
 
 import { placeName } from '../../../src/campaign/game';
-import { BUDGET } from '../../../src/campaign/economy';
 import { seaWhat } from '../../../src/campaign/sea-words';
 import type { Game, Region } from '../../../src/campaign/types';
 import { groundedReport, setWeather, skyOf, weatherOn, zoneName, zoneOfRegion, zonesOf, type Sky } from '../../../src/campaign/weather';
@@ -16,16 +15,10 @@ import {
 import {
   SQUEEZE, angerOf, easeLand, occupiedLand, occupiedRow, occupies, setSqueeze, squeezeAll, squeezeLand, squeezeOn, squeezed, whyNotSqueeze, type OccupiedRow,
 } from '../../../src/campaign/squeeze';
+import { NOT_UP, cap, listed, money, see, tenth, type PageRow, type RoomPage } from './page-words';
+import { breadButton, breadSaid, stormSection } from './storm-bread-pages';
 
-interface PageButton { label: string; act: string; ok: boolean; tip: string }
-interface PageRow { nat: string; title: string; lines: string[]; buttons: PageButton[]; meter?: number; tones?: string[] }
-export interface RoomPage { id: string; title: string; headline: string; note: string; top: PageButton[]; sections: { heading: string; text: string; rows: PageRow[] }[] }
-
-const money = (pp: number): string => Math.round(pp * BUDGET.scale).toLocaleString('en-US');
-const NOT_UP = 'It is not your month.';
-const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
-const listed = (names: string[]): string => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? '');
-const see = (reg: number): PageButton => ({ label: 'SHOW ON THE MAP', act: `goto:region:${reg}`, ok: true, tip: 'Looks at the place on the map.' });
+export type { RoomPage } from './page-words';
 
 // ---- The sky on the map ----------------------------------------------------------------------------------------
 
@@ -77,6 +70,9 @@ export function weatherPage(s: Game, up: boolean): RoomPage | null {
       return { nat: '', title: `${zoneName(z).toUpperCase()}  \u00B7  ${SKY_WORD[sky]}`, lines, tones, buttons: [], ...(on ? { meter: q } : {}) };
     }),
   });
+  // (Release 2, stormwait.ts) His armies that hide and wait for the sky to close.
+  const waiting = stormSection(s, up);
+  if (waiting) sections.push(waiting);
   if (on) {
     const mine = stationsOf(s, nat);
     sections.push({
@@ -146,7 +142,6 @@ const months = (n: number): string => (n === 1 ? 'a month' : `${n} months`);
 const strikes = (p: number): string => (p >= 0.01 ? `Partisans may strike a railway or a factory: about ${Math.round(p * 100)} chances in a hundred this month.` : '');
 
 /** What a province or a country gives, in words: '115 money, 2.1 supplies and 3 oil'. */
-const tenth = (n: number): string => (Math.round(n * 10) / 10).toLocaleString('en-US');
 function gives(pp: number, goods: number, oil: number): string {
   return listed([`${money(pp)} money`, ...(goods >= 0.05 ? [`${tenth(goods)} supplies`] : []), ...(oil >= 0.05 ? [`${tenth(oil)} oil`] : [])]);
 }
@@ -157,12 +152,15 @@ function provinceRow(s: Game, x: OccupiedRow, up: boolean): PageRow {
     x.squeezed ? `Squeezed for ${months(x.months)}: gives ${gives(x.money, x.goods, x.oil)} a month. Eased: ${gives(x.other, x.otherGoods, x.otherOil)}.` : `Gives ${gives(x.money, x.goods, x.oil)} a month. Squeezed: ${gives(x.other, x.otherGoods, x.otherOil)}.`,
     `${x.divisions ? `${x.divisions} ${x.divisions === 1 ? 'division holds' : 'divisions hold'} it down.` : 'No troops hold it down.'}`,
     strikes(x.strike),
+    // (Release 2, bread.ts)
+    breadSaid(s, x.reg),
   ].filter(Boolean);
   return {
-    nat: x.people, title: `${name.toUpperCase()}  \u00B7  ${x.word}`, lines, tones: ['', x.divisions ? 'muted' : '', TONE(x.anger)], meter: x.anger / 100,
+    nat: x.people, title: `${name.toUpperCase()}  \u00B7  ${x.word}`, lines, tones: ['', x.divisions ? 'muted' : '', strikes(x.strike) ? TONE(x.anger) : 'green', 'green'], meter: x.anger / 100,
     buttons: [
       x.squeezed ? { label: 'EASE OFF', act: `land:ease:${x.reg}`, ok: up, tip: up ? 'It gives what it did before, less for the anger. The anger dies down slowly.' : NOT_UP }
         : { label: 'TAKE MORE', act: `land:take:${x.reg}`, ok: up, tip: up ? 'More money, supplies and oil from this month, and the people grow angrier every month.' : NOT_UP },
+      ...breadButton(s, x.reg, up),
       see(x.reg),
     ],
   };

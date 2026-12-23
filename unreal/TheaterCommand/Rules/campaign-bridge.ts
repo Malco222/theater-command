@@ -211,6 +211,7 @@ import { patrolLoss } from '../../../src/campaign/seapatrol';
 import { bargainCalls } from './bargains-look';
 import { bargainRules, heldOf, rowById, setBargains, setSplitSale, splitSaleOn, SPLIT } from '../../../src/campaign/bargains';
 import { angerLine, closedLine, landJobs, occupiedPage, occupiedRoom, skyLandAct, skyLandRule, skyZones, squeezeOn, stationsSet, weatherOn as skyOn, weatherPage, weatherRoom } from './sky-land-pages';
+import { breadOn, breadPage, breadRoom, hungerLine, stormBreadAct, stormBreadJobs, stormBreadRule, stormLine, stormRow, stormStep, stormTodo, stormWaitSet } from './storm-bread-pages';
 import { WATCH, keepsWatch, orderWatch, setWatch, watchCost, watchOn, whyNoWatch } from '../../../src/campaign/watch';
 import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusOffers, surplusOn, surplusOrders, type SurplusKind } from '../../../src/campaign/surplus';
 import {
@@ -1272,6 +1273,8 @@ function drawView(step = false) {
     // (Release 2; Brian 22 December 2026 02:54Z, "go") The weather over the war, weather stations, squeezing the occupied
     // land (sky-land-pages.ts): the switches as set, and this month's sky for the map's own sky layer (none with the weather off).
     weatherOver: skyOn(s), wxStations: stationsSet(s), squeezeLand: squeezeOn(s), skies: panel(() => skyZones(s)),
+    // (Release 2; Brian 23 December 2026, "keep going") Attacking under a storm and bread trains (storm-bread-pages.ts), as set.
+    stormWait: stormWaitSet(s), breadTrains: breadOn(s),
     // (Release 2; Brian 9 December 2026 17:59Z, yes to all three) The unit cards' ideas: veteran cadres, rush orders,
     // refill from the card (unitcards.ts): the switches as set.
     vetCadres: vetCadresOn(s), rushOrders: rushOn(s), refillCards: refillOn(s),
@@ -3787,6 +3790,11 @@ function softenRow(s: Game, corps: Corps[], to: number) {
   };
 }
 
+/** (Release 2, stormwait.ts) The attack card's row WAIT FOR A STORM (storm-bread-pages.ts), or null. */
+function waitRow(s: Game, corps: Corps[], picked: number[], to: number, look: Look | null) {
+  try { return stormRow(s, corps, picked, to, look ? chanceWords(look) : '', chanceWords); } catch { return null; }
+}
+
 /**
  * (The UI director, 17 November, on the 3D replay of v8425 C.) The card always shows exactly what the player picked,
  * never the whole army. Where that pick cannot go (guns or engineers alone, ruling 211(a)), the attacking side shows
@@ -3806,7 +3814,7 @@ function barredCard(s: Game, ids: number[], to: number, alone: string) {
   };
   return {
     region: to, alone, exact: true, attack: 0, defence: 0, odds: 0, lo: 0, hi: 0, even: 1.2, note: '', lines: [], face: [], cost: [], opened: '',
-    hasChance: false, chanceWords: '', tone: '', verdict: '', soften: null, prize: prizeLine(s, to),
+    hasChance: false, chanceWords: '', tone: '', verdict: '', soften: null, wait: null, prize: prizeLine(s, to),
     allies: [...new Set(picked.filter((c) => c.nat !== s.human).map((c) => s.nations[c.nat]?.name ?? c.nat))],
     mass: mass?.note ?? '', massIds: mass?.ids ?? [], ids: picked.map((c) => c.id), pickedIds: [] as number[],
     attackers: picked.map((c) => ({ id: c.id, name: corpsNamed(s, c.nat, c.name), kind: c.kind, divs: c.divs, men: men(c), gen: generalOf(s, c)?.name ?? null })),
@@ -3872,6 +3880,8 @@ function preview(ids: number[], to: number, open = false, glance = false) {
     tone: look ? verdictOf(look).tone : '', verdict: look ? verdictOf(look).word : '',
     // (Version 64) soften the line first: a probe by one corps, or the bombers on its fieldworks
     soften: glance ? null : softenRow(s, corps, to),
+    // (Release 2, stormwait.ts) or wait for the month a storm grounds the enemy's aircraft
+    wait: glance ? null : waitRow(s, corps, pickedIds.length ? pickedIds : ids, to, look),
     // (Version 84; rulings 149(d), 164(f) and 174) WHAT YOU FACE: a sign and a sentence for each thing the defence will
     // do to what he brings, four at most, and one more for what is not scouted. Empty in a history campaign.
     face: (look?.face ?? []).map((l) => ({ sign: l.sign, text: l.text, unknown: !!l.unknown })),
@@ -4549,6 +4559,7 @@ function endMonth() {
     }
   } else {
     const air0 = lastAirReport(s), sea00 = lastSeaReport(s), month = s.turn, me = s.human;
+    const fought0 = s.reports.length, had = s.waits ? s.regions.map((r) => r.ctrl) : null; // (release 2, stormwait.ts)
     if (onEve(s)) endEve(s);
     else {
       judgeGoals(s, s.human);
@@ -4558,6 +4569,12 @@ function endMonth() {
       // month closes, the other nations', and those he orders then.
       s.flags.raidsFrom = air0;
       endHuman(s);
+    }
+    // (Release 2, stormwait.ts) His armies that waited for a storm went in as he ended the month: shown first.
+    const under = had ? stormStep(s, s.reports.slice(fought0), (r) => priceLine(s, r)) : null;
+    if (under && had) {
+      const taken = s.regions.filter((r, i) => r.ctrl !== had[i]).map((r) => r.id);
+      steps.push({ nat: me, note: under.note, taken, battles: under.battles, focus: [...new Set([...taken, ...under.battles])], mine: true, view: view(true) });
     }
     const air = raidsSince(s, air0, [month, s.turn]);
     if (air.flights.length) steps.push({ nat: me, note: air.notes.slice(0, 2).filter(Boolean).join(' '), taken: [], battles: [], focus: air.focus.length ? air.focus : air.flights.map((f) => f.from), mine: true, raids: air.flights, sunk: strikeLossesSince(s, air0), view: view(true) });
@@ -5267,6 +5284,8 @@ function province(id: number) {
       }
       // (Release 2; Brian 22 December 2026, "go") Squeeze an occupied province or ease off it, and a weather post on its coast.
       out.push(...landJobs(s, r, up));
+      // (Release 2; Brian 23 December 2026, "keep going") Bread for its angry people, and an army's order to wait for a storm taken back.
+      out.push(...stormBreadJobs(s, r, up));
       if (!groundRules(s)) return out;
       for (const n of riverNotes(s, r.id)) {
         if (n.down) continue;
@@ -5311,6 +5330,8 @@ function province(id: number) {
       // rules keep it without one, for the browser's heading and the odds table's value)
       if (says) lines.push(/[.!?]$/.test(says) ? says : `${says}.`);
       if (anger) lines.push(anger);
+      // (Release 2, stormwait.ts and bread.ts) An army that hides here or waits to attack here; a neutral that goes hungry.
+      for (const said of [stormLine(s, r), hungerLine(s, r)]) if (said) lines.push(said);
       // (Damaged cities) Only where the player could know it: his own side's town, or one he has eyes on.
       const ruin = repairView(s, r.id);
       if (ruin && ruin.damage > 0 && (!me || allied(s, r.ctrl, me) || sight(s)[r.id] > 0)) lines.push(`${ruin.town} is ${ruin.pct}% in ruins${ruin.hit ? ', hit this month' : ''}: it pays ${r.ctrl === me ? 'you' : 'its holder'} that much less until it is repaired.`);
@@ -5490,6 +5511,11 @@ function work(key: string, region: number) {
   } else if (what === 'squeeze' || what === 'ease' || what === 'wxpost') {
     // (Release 2, sky-land-pages.ts) From the province's own card, as from their rooms.
     const done = skyLandAct(s, what === 'wxpost' ? ['wx', 'build', 'post', String(region)] : ['land', what === 'squeeze' ? 'take' : 'ease', String(region)], humanUp(s) && !onEve(s));
+    ok = !!done?.ok;
+    note = done?.note ?? note;
+  } else if (what === 'bread' || what === 'nobread' || what === 'nowait') {
+    // (Release 2, storm-bread-pages.ts) From the province's own card, as from their rooms.
+    const done = stormBreadAct(s, what === 'nowait' ? ['stormwait', 'stop', String(region)] : what === 'bread' ? ['bread', 'land', String(region)] : ['bread', 'stop', 'land', String(region)], humanUp(s) && !onEve(s));
     ok = !!done?.ok;
     note = done?.note ?? note;
   } else if (what === 'repair' || what === 'unrepair') {
@@ -5903,6 +5929,8 @@ function pagesOf(s: Game): { id: string; label: string }[] {
   if (abroadPage(s)) out.push({ id: 'abroad', label: 'ARMS AND THE BORDER' });
   // (Release 2; Brian 22 December 2026, "go") The land he occupies (squeeze.ts), and the sky with his weather stations (wxstations.ts).
   if (occupiedRoom(s)) out.push({ id: 'occupied', label: 'THE OCCUPIED LAND' });
+  // (Release 2; Brian 23 December 2026, "keep going") His own food for an angry province or a hungry neutral (bread.ts).
+  if (breadRoom(s)) out.push({ id: 'bread', label: 'BREAD TRAINS' });
   if (weatherRoom(s)) out.push({ id: 'weather', label: 'THE WEATHER' });
   if (homeFrontOn() && s.nations[s.human]?.alive && townBuildings(s, s.nations[s.human].capital)) out.push({ id: 'home', label: 'THE HOME FRONT' });
   if (s.nations[s.human] && townBuildings(s, s.nations[s.human].capital)) out.push({ id: 'towns', label: 'TOWNS TO BUILD UP' });
@@ -6053,6 +6081,8 @@ function todoRows(s: Game): TodoRow[] {
   const out: TodoRow[] = [];
   const me = s.human && s.nations[s.human]?.alive ? s.nations[s.human] : null;
   if (!me || !humanUp(s) || onEve(s)) return out;
+  // (Release 2, stormwait.ts) The storm an army of his waited for is there, this month only: before everything else.
+  try { const row = stormTodo(s); if (row) out.push(row); } catch { /* rules without the order */ }
   // (Release 2) The next step toward his nearest open goal, where the map does not already say it: first in the list.
   try { const row = goalRow(s, me); if (row) out.push(row); } catch { /* a campaign without goals */ }
   // (Release 2) Then the best move the map offers and nobody has named: enemy ground that lies open beside an army of his.
@@ -7457,6 +7487,7 @@ function forcesPage(s: Game): Page | null {
     const what = [...kinds.entries()].map(([k, n]) => `${n} ${DIV_WORD[k] ?? k.toLowerCase()} division${n === 1 ? '' : 's'}`).join(', ');
     const held = holds === 'all' ? `It holds this line and asks for no orders until you give it one${front ? '' : ', or an enemy comes next door'}.`
       : holds === 'some' ? 'Part of it holds this line and asks for no orders.' : '';
+    const hides = stormLine(s, s.regions[reg]); // (release 2, stormwait.ts)
     const buttons: PageButton[] = [{ label: 'GO THERE', act: `goto:army:${reg}`, ok: true, tip: 'Looks at the army and picks it up.' }];
     if (offer && (holds === 'none' || holds === 'some')) buttons.push({ label: 'HOLD THIS LINE', act: `posthold:${reg}:1`, ok: true, tip: `This army stays where it is and asks for no more orders, month after month, until you give it one${front ? ' or take this back' : ', or an enemy comes next door'}.` });
     // (An order given can always be taken back here, as on the army's card: also where the game no longer offers it.)
@@ -7466,7 +7497,7 @@ function forcesPage(s: Game): Page | null {
       sort: (moving.length && holds !== 'all' ? 0 : 1) * 1e6 - cs.reduce((n, c) => n + men(c), 0) / 1000,
       row: {
         nat: me, title: `${s.regions[reg].name}${gen ? `  ·  ${gen}` : ''}`,
-        lines: [`${cs.length} corps, ${num(cs.reduce((n, c) => n + men(c), 0))} men${what ? `: ${what}` : ''}.`, held || (moving.length ? `${moving.length} corps can still move this month.` : up ? 'It has used its month, or holds its ground.' : '')].filter(Boolean),
+        lines: [`${cs.length} corps, ${num(cs.reduce((n, c) => n + men(c), 0))} men${what ? `: ${what}` : ''}.`, hides ?? '', held || (moving.length ? `${moving.length} corps can still move this month.` : up ? 'It has used its month, or holds its ground.' : '')].filter(Boolean),
         buttons,
       },
     };
@@ -9092,7 +9123,7 @@ function page(id: string, region = -1) {
     : id === 'airfield' ? airfieldPage(s, region)
     : part[0] === 'raid' ? raidPage(s, part[1] as AirMission, Number(part[2]))
     : part[0] === 'rebase' ? rebasePage(s, Number(part[1])) : part[0] === 'fold' ? foldPage(s, Number(part[1]))
-    : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : null;
+    : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s)) : null;
   // (Release 2, atom.ts) THE ATOMIC PROJECT opened with a bomb in hand: the chip under END THE MONTH has done its work.
   if (p && id === 'atom' && s.human) { const a = s.nations[s.human]?.atom; if (a && (a.bombs ?? 0) > 0) a.seen = s.turn; }
   // An air group's row carries a large picture of its own machine, wherever the row is of an air group by name:
@@ -10032,6 +10063,11 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const set = skyLandRule(s, part[0], part[1] === 'on');
     if (set) return { ok: set.ok, note: set.note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'stormwaitrule' || part[0] === 'breadrule') {
+    // (Release 2; Brian 23 December 2026, "keep going") Attacking under a storm and bread trains, each switched in any month.
+    const set = stormBreadRule(s, part[0], part[1] === 'on');
+    if (set) return { ok: set.ok, note: set.note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'surplusrule') {
     // (Release 2, surplus.ts; Brian 8 December 2026 23:03Z) Surplus arms, switched in any month.
     ok = setSurplus(s, part[1] === 'on') === (part[1] === 'on');
@@ -10179,6 +10215,11 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   if (part[0] === 'wx' || (part[0] === 'land' && (part[1] === 'take' || part[1] === 'ease'))) {
     // (Release 2; Brian 22 December 2026, "go") Weather stations and the occupied land, from their rooms (sky-land-pages.ts).
     const done = skyLandAct(s, part, humanUp(s) && !onEve(s));
+    if (done) return { ok: done.ok, note: done.note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'stormwait' || (part[0] === 'bread' && part.length >= 3)) {
+    // (Release 2; Brian 23 December 2026, "keep going") An army told to wait for a storm, and bread trains (storm-bread-pages.ts).
+    const done = stormBreadAct(s, part, humanUp(s) && !onEve(s));
     if (done) return { ok: done.ok, note: done.note, fly, flies, open, view: view() };
   }
   if (part[0] === 'surplus' && part[1] === 'buy') {
@@ -11964,6 +12005,10 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   weatherrule: (s) => skyLandRule(s, 'weatherrule', true)?.ok ?? false,
   wxstationsrule: (s) => skyLandRule(s, 'wxstationsrule', true)?.ok ?? false,
   squeezerule: (s) => skyLandRule(s, 'squeezerule', true)?.ok ?? false,
+  // (Release 2: Brian's "keep going" of 23 December 2026 03:45Z to these two ideas, each switched in any month: attacking
+  // under a storm, which needs the weather; bread trains.)
+  stormwaitrule: (s) => stormBreadRule(s, 'stormwaitrule', true)?.ok ?? false,
+  breadrule: (s) => stormBreadRule(s, 'breadrule', true)?.ok ?? false,
   // (Release 2: Brian's yes of 9 December 2026 17:59Z to all three unit card ideas, each switched in any month: veteran
   // cadres, rush orders, refill from the card.)
   vetcadresrule: (s) => setVetCadres(s, true),

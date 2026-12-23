@@ -1538,6 +1538,8 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("weatherOver"), Out.bWeatherOver); // (release 2, weather.ts: the weather over the war)
 	Object->TryGetBoolField(TEXT("wxStations"), Out.bWxStations); // (release 2, wxstations.ts: weather stations)
 	Object->TryGetBoolField(TEXT("squeezeLand"), Out.bSqueezeLand); // (release 2, squeeze.ts: squeezing the occupied land)
+	Object->TryGetBoolField(TEXT("stormWait"), Out.bStormWait); // (release 2, stormwait.ts: attacking under a storm)
+	Object->TryGetBoolField(TEXT("breadTrains"), Out.bBreadTrains); // (release 2, bread.ts: bread trains)
 	// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z) The unit cards' three ideas.
 	Object->TryGetBoolField(TEXT("vetCadres"), Out.bVetCadres);
 	Object->TryGetBoolField(TEXT("rushOrders"), Out.bRushOrders);
@@ -2999,6 +3001,16 @@ FAttackPreview ReadPreview(const TSharedPtr<FJsonObject>& Object, int32 RegionId
 				(*Bomb)->TryGetStringField(TEXT("open"), Out.BombOpen);
 				(*Bomb)->TryGetBoolField(TEXT("ok"), Out.bBombOk);
 			}
+		}
+		// (Release 2, stormwait.ts) or wait for the month a storm grounds the enemy's aircraft
+		const TSharedPtr<FJsonObject>* WaitStorm = nullptr;
+		if (Object->TryGetObjectField(TEXT("wait"), WaitStorm))
+		{
+			Out.bWaitStorm = true;
+			(*WaitStorm)->TryGetStringField(TEXT("label"), Out.WaitStormLabel);
+			(*WaitStorm)->TryGetStringField(TEXT("text"), Out.WaitStormText);
+			(*WaitStorm)->TryGetStringField(TEXT("act"), Out.WaitStormAct);
+			(*WaitStorm)->TryGetBoolField(TEXT("ok"), Out.bWaitStormOk);
 		}
 	}
 	Out.Lines = ReadTicket(Object);

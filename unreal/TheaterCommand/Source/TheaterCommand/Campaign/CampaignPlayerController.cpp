@@ -727,6 +727,11 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 				Now.bWxStations ? TEXT("ON") : TEXT("OFF"), Now.bWxStations);
 			Add(TEXT("squeezerule"), TEXT("Squeeze the occupied land"), TEXT("Take more money, food and oil from a province you occupy. Your troops there also eat better when their supply columns are caught. But the people grow angrier every month: they hide more of what they have, they join the partisans on the roads, they blow up railways and factories, and they help the army that comes to free them. The anger lasts long after you ease off, so it is a loan against the future: a few months pay, a year or two cost more than they bring. Order it in the room THE OCCUPIED LAND or on a province's own card. Every country by the same rules. This changes how campaigns turn out. It can be switched in any month."),
 				Now.bSqueezeLand ? TEXT("ON") : TEXT("OFF"), Now.bSqueezeLand);
+			// (Release 2, stormwait.ts, bread.ts; Brian 23 December 2026 03:45Z, "keep going".)
+			Add(TEXT("stormwaitrule"), TEXT("Attack under a storm"), TEXT("Tell an army to hide and wait for a storm: press WAIT FOR A STORM on the attack card. In the month the sky closes over its target no aircraft fly, and the army comes out of the storm at a line that did not see it. The longer it has hidden, the greater the surprise, but the enemy can notice it and then it starts again. It attacks by itself as you end that month, unless you lead it yourself. It needs Weather over the war. Every country by the same rules. This changes how campaigns turn out. It can be switched in any month."),
+				Now.bStormWait ? TEXT("ON") : TEXT("OFF"), Now.bStormWait);
+			Add(TEXT("breadrule"), TEXT("Bread trains"), TEXT("Send your own supplies to people who go hungry. In a province you occupy, bread calms the anger faster than time does and thins out the partisans. A neutral country that bought its food abroad goes hungry when the war shuts its seas and borders, and bread turns its people toward your side. It does not make them join: your envoys do that. The trains run every month until you stop them, and your own armies eat first. Order them in the room BREAD TRAINS, in THE OCCUPIED LAND or on a province's own card. Every country by the same rules. This changes how campaigns turn out. It can be switched in any month."),
+				Now.bBreadTrains ? TEXT("ON") : TEXT("OFF"), Now.bBreadTrains);
 			// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z, yes to all three unit card ideas.)
 			Add(TEXT("vetcadresrule"), TEXT("Veteran cadres"), TEXT("A new corps can be raised round men from one of your seasoned corps. Press VETERANS under a corps' card on a town's TROOPS board: the most experienced corps that can spare them gives a tenth of its men and a little of its edge, and the new corps forms with a good share of their experience. A corps gives once in six months. Only you order it: the computer's armies never do. It can be switched in any month."),
 				Now.bVetCadres ? TEXT("ON") : TEXT("OFF"), Now.bVetCadres);
@@ -1220,7 +1225,7 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		++Opening.Revision;
 		return; // (kept by the campaign, not with the options)
 	}
-	else if (Id == TEXT("nicknames") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("armisticearmyrule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("rousedrule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule") || Id == TEXT("vetcadresrule") || Id == TEXT("rushrule") || Id == TEXT("refillrule") || Id == TEXT("retrainrule") || Id == TEXT("owncorpsrule") || Id == TEXT("traitsrule") || Id == TEXT("habitsrule") || Id == TEXT("handdownrule") || Id == TEXT("groupsrule") || Id == TEXT("gunsbyresearchrule") || Id == TEXT("realluckrule") || Id == TEXT("tankstandrule") || Id == TEXT("tankworthrule") || Id == TEXT("weatherrule") || Id == TEXT("wxstationsrule") || Id == TEXT("squeezerule"))
+	else if (Id == TEXT("nicknames") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("armisticearmyrule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("rousedrule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule") || Id == TEXT("vetcadresrule") || Id == TEXT("rushrule") || Id == TEXT("refillrule") || Id == TEXT("retrainrule") || Id == TEXT("owncorpsrule") || Id == TEXT("traitsrule") || Id == TEXT("habitsrule") || Id == TEXT("handdownrule") || Id == TEXT("groupsrule") || Id == TEXT("gunsbyresearchrule") || Id == TEXT("realluckrule") || Id == TEXT("tankstandrule") || Id == TEXT("tankworthrule") || Id == TEXT("weatherrule") || Id == TEXT("wxstationsrule") || Id == TEXT("squeezerule") || Id == TEXT("stormwaitrule") || Id == TEXT("breadrule"))
 	{
 		// (Release 2) Earned names, fleet attacks and breaking corps up, in any month; supply columns, in the campaign's first month only (the rules say so if not).
 		if (FCampaignSession* Session = GetSession())
@@ -1231,6 +1236,7 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 				: Id == TEXT("rearbridgesrule") ? Now.bRearBridges : Id == TEXT("shadowrule") ? Now.bShadowRule : Id == TEXT("voyagelogrule") ? Now.bVoyageLog : Id == TEXT("sailorsrule") ? Now.bSailors : Id == TEXT("ownwaterrule") ? Now.bOwnWater
 				: Id == TEXT("seaminesrule") ? Now.bSeaMines : Id == TEXT("heavyseasrule") ? Now.bHeavySeas : Id == TEXT("shadowrelayrule") ? Now.bShadowRelay : Id == TEXT("seekoncerule") ? Now.bSeekOnce : Id == TEXT("beatreachrule") ? Now.bBeatReach : Id == TEXT("atomrule") ? Now.bAtomBomb : Id == TEXT("carrierstrikerule") ? Now.bCarrierStrike : Id == TEXT("rousedrule") ? Now.bRoused : Id == TEXT("wingbydaterule") ? Now.bWingByDate : Id == TEXT("citydefencesrule") ? Now.bCityDefences : Id == TEXT("bargainsrule") ? Now.bBargains : Id == TEXT("splitsalerule") ? Now.bSplitSale : Id == TEXT("borderwatchrule") ? Now.bBorderWatch : Id == TEXT("surplusrule") ? Now.bSurplusArms
 				: Id == TEXT("weatherrule") ? Now.bWeatherOver : Id == TEXT("wxstationsrule") ? Now.bWxStations : Id == TEXT("squeezerule") ? Now.bSqueezeLand
+				: Id == TEXT("stormwaitrule") ? Now.bStormWait : Id == TEXT("breadrule") ? Now.bBreadTrains
 				: Id == TEXT("vetcadresrule") ? Now.bVetCadres : Id == TEXT("rushrule") ? Now.bRushOrders : Id == TEXT("refillrule") ? Now.bRefillCards
 				: Id == TEXT("retrainrule") ? Now.bRetrainCorps : Id == TEXT("owncorpsrule") ? Now.bOwnCorps : Id == TEXT("traitsrule") ? Now.bBattleTraits
 				: Id == TEXT("habitsrule") ? Now.bOldHabits : Id == TEXT("handdownrule") ? Now.bHandDownGuns : Id == TEXT("groupsrule") ? Now.bBattleGroups : Id == TEXT("gunsbyresearchrule") ? Now.bGunsByResearch : Id == TEXT("realluckrule") ? Now.bRealLuck
@@ -16140,6 +16146,11 @@ void ACampaignPlayerController::OpenFaceOff(int32 RegionId, bool bOpening, const
 	FaceOff.bBombOk = Preview.bBombOk;
 	FaceOff.BombText = FText::FromString(Preview.BombText);
 	FaceOff.BombOpen = Preview.BombOpen;
+	FaceOff.bWaitStorm = Preview.bWaitStorm;
+	FaceOff.bWaitStormOk = Preview.bWaitStormOk;
+	FaceOff.WaitStormLabel = FText::FromString(Preview.WaitStormLabel);
+	FaceOff.WaitStormText = FText::FromString(Preview.WaitStormText);
+	FaceOff.WaitStormAct = Preview.WaitStormAct;
 	FaceOff.Title = FText::FromString(FString::Printf(TEXT("The attack on %s"), *Place));
 	{
 		// An army with allied corps marching in it is named for all of them: "Germany and Slovakia".
@@ -16425,6 +16436,7 @@ bool ACampaignPlayerController::OpenSortieCard(int32 RegionId)
 	FaceOff.bSally = true;
 	FaceOff.bSoften = false; // (a sortie is not softened first: no probe, no bombers' row)
 	FaceOff.bBomb = false;
+	FaceOff.bWaitStorm = false; // (and it waits for no storm)
 	FaceOff.Title = FText::FromString(FString::Printf(TEXT("The sortie from %s"), *Town));
 	// (the forecast's line speaks of the siege, not of taking the town it already holds)
 	{
@@ -16647,6 +16659,38 @@ void ACampaignPlayerController::BombLine()
 	CloseFaceOff(); // the attack is put by: it is ordered again when the bombers are back
 	SelectRegion(RegionId);
 	OpenPage(Door);
+}
+
+void ACampaignPlayerController::WaitForStorm()
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || !FaceOff.bVisible || FaceOff.bResolved || IsAnswering() || !FaceOff.bWaitStormOk || FaceOff.WaitStormAct.IsEmpty())
+	{
+		return;
+	}
+	const FString Act = FaceOff.WaitStormAct;
+	const int32 RegionId = FaceOff.Region;
+	const bool bStop = Act.StartsWith(TEXT("stormwait:stop:"));
+	FString Note;
+	const bool bDone = Session->Act(Act, RegionId, Note);
+	CampaignSounds::Play(this, TEXT("click"), 0.5f);
+	if (!Note.IsEmpty())
+	{
+		Notify(Note, 9.0);
+	}
+	if (!bDone)
+	{
+		return;
+	}
+	// The army has its order: the card is put by, and the table is read again (NEXT ARMY passes it over now). Where the
+	// order was taken back the army is in hand still, and the card opens again as it reads without it.
+	CloseFaceOff();
+	ShowWar(Session->GetView(), TArray<FCorpsMove>());
+	RefreshOrders();
+	if (bStop && PickedCorps.Num() > 0)
+	{
+		OpenFaceOff(RegionId);
+	}
 }
 
 void ACampaignPlayerController::OpenFold()
