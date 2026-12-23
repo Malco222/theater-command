@@ -135,6 +135,7 @@ namespace
 	{
 		double Fore = 3.0, Aft = 3.0, Half = 1.4;
 		bool bLight = false;
+		double Push = 1e9;
 		std::vector<LandTopple::Hull> At; // (by step)
 		std::vector<uint8_t> On;
 	};
@@ -508,10 +509,34 @@ int main(int Argc, char** Argv)
 			In >> Words.Look >> Words.Lat >> Words.Lon >> Words.Month;
 			Words.Trial = "climate,city,builtcells,rivers,rice,america,plain";
 		}
+		// (LAND_TOPPLE_BIG=1: the look "bigtrees": young trees in the woods, and the trees too thick for a vehicle stand. A
+		// recording's vehicles know no trees and drive at them blind, so this is its hardest case: whatever one is well into
+		// still goes over)
+		const bool bBig = std::getenv("LAND_TOPPLE_BIG") != nullptr;
+		if (bBig)
+		{
+			Words.Trial += std::string(Words.Trial.empty() ? "" : ",") + "knockdown,bigtrees,leaftrees";
+		}
 		ReadKits(Content, Words);
 		const LandField::Ground G(Words);
 		std::printf("\n== %s: %s, %s\n", Name.c_str(), Rec.Title.c_str(), G.LookWord());
 		Tell(G);
+		// (LAND_TOPPLE_TRUNKS=<folder>: the field's trunks as the game hands them to the rules, <recording>.trunks.json there;
+		// Tools/land_record takes them (LAND_RECORD_TRUNKS), so a battle can be recorded with its vehicles going round them)
+		if (const char* Folder = std::getenv("LAND_TOPPLE_TRUNKS"))
+		{
+			std::vector<LandTopple::Trunk> Trunks;
+			LandTopple::TrunksOf(G, Rec.Ground.W, Rec.Ground.H, 20.0, Trunks);
+			std::ofstream To(std::filesystem::path(Folder) / (Name + ".trunks.json"));
+			To << '[';
+			char Line[96];
+			for (size_t K = 0; K < Trunks.size(); ++K)
+			{
+				std::snprintf(Line, sizeof(Line), "%s%.2f,%.2f,%.2f,%.3f", K ? "," : "", Trunks[K].X, Trunks[K].Y, Trunks[K].Foot, Trunks[K].Chest);
+				To << Line;
+			}
+			To << "]\n";
+		}
 
 		const double Life = 2.0, Dt = 1.0 / 60.0; // (a frame of the game at 30 a second)
 		const LandField::Ground* Gp = &G;
@@ -548,6 +573,15 @@ int main(int Argc, char** Argv)
 			T.Aft = -V.Look().HullLo.X;
 			T.Half = 0.5 * (V.Look().HullHi.Y - V.Look().HullLo.Y);
 			T.bLight = V.Look().Kind == "gun";
+			if (bBig)
+			{
+				bool bTracks = false;
+				for (const auto& B : V.Look().Bodies)
+				{
+					bTracks = bTracks || B.bTrack;
+				}
+				T.Push = LandTopple::PushesOver(bTracks, T.Fore + T.Aft, 2.0 * T.Half);
+			}
 			T.At.resize(static_cast<size_t>(Steps) + 1);
 			T.On.resize(static_cast<size_t>(Steps) + 1);
 			++Kinds[V.Words().Role];
@@ -568,6 +602,7 @@ int main(int Argc, char** Argv)
 				H.Aft = All[I].Aft;
 				H.Half = All[I].Half;
 				H.bLight = All[I].bLight;
+				H.Push = All[I].Push;
 				All[I].On[static_cast<size_t>(K)] = V.Fade > 0.0 && !V.bDead ? 1 : 0;
 			}
 		}
@@ -587,6 +622,20 @@ int main(int Argc, char** Argv)
 		}
 		std::printf("  knocked down: %d trees, %d poles, %d bushes (%d of them left leaning), %d fences and gates; %zu banks torn; of %zu things\n", Of[1], Of[2], Of[3], Leaning, Of[4],
 			Main.Down.Gaps().size(), Main.Down.Things());
+		if (bBig)
+		{
+			// (how thick the felled trees were: those a vehicle could push over, and those she was well into or whose earth went)
+			int Thin = 0, Thick = 0;
+			for (const LandTopple::Fall& F : Main.Down.Falls())
+			{
+				if (F.Goes == LandTopple::How::Tree)
+				{
+					const double Chest = LandTopple::MakeOf(F.Kind, G.BaseOf(F.Kind)).ChestOf(F.Scale, F.ScaleZ);
+					++(Chest <= All[static_cast<size_t>(F.By)].Push ? Thin : Thick);
+				}
+			}
+			std::printf("  of the trees: %d thin enough for the vehicle that struck them, %d thicker (driven well into, or their earth torn away)\n", Thin, Thick);
+		}
 		std::printf("  the most in one frame: %d, of %d kinds; the sweep %.4f ms a frame, the worst %.2f ms; %d told down\n", Main.MostAFrame, Main.MostKinds, Main.Spent / Main.Frames, Main.WorstMs, Main.Thuds);
 		// (what the scene draws them with: a mesh of copies for each kind, a third of its shades, in each 160 m square)
 		std::set<std::pair<int, std::pair<int, int>>> Squares;

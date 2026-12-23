@@ -125,6 +125,18 @@
     "_leash": "A vehicle takes a gap up to 'leash' metres further out from her block's box than a man on foot does (as far as the ring round it).",
     "leash": 25
   },
+  "trunks": {
+    "_about": "Big trees (release 2, the switch 'bigtrees'; Brian, 22 December 2026). The 3D field hands its trunks over (LiveBattle.trunks): a drawn vehicle goes round every one thicker than she can push over, stands clear of them, and goes through one only where there is no way round. Looks only.",
+    "_push": "The radius at chest height, metres, of the thickest tree a vehicle pushes over: on tracks 'tracks' (US Army FM 5-102: a medium tank single trees up to 30 cm thick) by the square root of her hull's length by width over 'size' (a Sherman's), from least to most times; on wheels 'wheels'; a gun none. The same numbers as LandTopple::PushesOver in the 3D game (tests/land-big-trees.test.ts holds the two together).",
+    "tracks": 0.15, "size": 17, "least": 0.6, "most": 1.15, "wheels": 0.05,
+    "_soft": "The models on wheels.",
+    "soft": ["Truck", "FlakTruck", "ArmouredCar", "SdKfz222", "M8", "Jeep", "Kubelwagen", "GAZ67", "Kurogane", "Fiat508", "FieldCar", "Motorcycle", "R75", "M72", "WLA", "M20", "Alce", "Rikuo"],
+    "_way": "She looks 'look' metres ahead along her way and keeps 'side' metres past her side clear; her way is found again when her place has moved 'again' metres. 'off': the most she is put off a trunk in a step, metres. 'stand': the room round her place. 'jam': one that holds her so many seconds she goes through. 'slow': the more she slows while her nose is off such a way (a power of the turn's cosine). 'ease': the share of the turn still to make she makes in a step, at the most (gentle, or she swings over her way and back). 'nose': she goes where her nose points up to so many radians off her way.",
+    "look": 34, "side": 0.05, "slow": 6, "again": 4, "off": 0.25, "stand": 0.3, "jam": 2.5, "ease": 0.25, "nose": 0.5,
+    "_going": "What a way costs besides its length, each metre of it: over a bank no gate or lane opens, through a house, through a trunk, close by one (none 'room' metres off it).",
+    "_lane": "'lane': a tree in a lane or a gate, which goes over with the bank as she comes through.",
+    "going": { "bank": 3, "house": 20, "trunk": 12, "lane": 3, "near": 1.2, "room": 0.9 }
+  },
   "hulls": {
     "_about": "Hulls apart (AI-2): no tank, half-track, lorry, car or gun is drawn inside another. Each is a box its model's length by its width, metres (measured from the 3D game's own models; 'tank', 'lorry' and 'gun' where the model is not named), 'pad' more each way. A vehicle on the move steers round one standing in her way (by at most 'steer' radians), slows behind one going her way ahead of her, and halts short of one standing on her place; and after each step any two still touching are pushed apart, no one further than 'most' metres a step (a wreck never moves). Each tank's own place in her block stands at least tanks.apart metres from her mates' (the rules' wreck places, moved apart where two lie closer). Looks only.",
     "pad": 0.3, "look": 3, "clear": 1.2, "steer": 0.9, "most": 0.6,

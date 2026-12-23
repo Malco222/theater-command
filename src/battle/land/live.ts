@@ -1144,6 +1144,15 @@ export class LiveBattle {
   }
 
   /**
+   * The 3D field's tree trunks as laid (release 2, the switch "bigtrees"), for the drawn vehicles only: they go round those
+   * too thick to push over. The fight never reads them. x, y, radius at the foot and at chest height of
+   * each, one after another; how many it took.
+   */
+  trunks(list: ArrayLike<number>): number {
+    return this.drill.trunksOn(list);
+  }
+
+  /**
    * The 3D field's bridges as it drew them over its river (Brian, 23 December 2026: "they should only go over bridges"),
    * for the drawn vehicles only: the drill takes them over their decks and keeps them off the water. The fight never reads
    * them. How many can be crossed.
