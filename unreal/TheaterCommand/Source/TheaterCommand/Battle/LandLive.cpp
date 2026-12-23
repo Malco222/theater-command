@@ -354,6 +354,13 @@ namespace
 		// the battle's. Off here; Release2Ship.cpp ships it on; -TheaterAirPressOn turns it on for a run, -TheaterAirNoPressOn
 		// off. The air battle reads it once as a battle opens; its key begins "fly" so it is never sent to the land rules.)
 		{ TEXT("flyPressOn"), TEXT("Fighters press their attacks"), TEXT("In the battle in the air, fighters stay in their fight. As the bombers turn for home after their bombs, the fighters attacking them and those guarding them turn with them: pass, break, back to a perch and in again. Who is lost is still the battle's. Off: many fly about a place kilometres from the bombers until the fight is over."), TEXT("TheaterAirNoPressOn"), false, TEXT("TheaterAirPressOn") },
+		// (An engine dies where you can see it, release 2, 23 December 2026, AIR-SCENE.md item 122: Brian, "i want it to feel
+		// like a movie and realistic with engines being show out an bombers being slowed". At his pace a bomber was 15 seconds
+		// losing one length on her box and her airscrew stopped between two frames (AirShow::Show::SetEngineOut). Looks only:
+		// who loses an engine and when stay the battle's. Off here; Release2Ship.cpp ships it on; -TheaterAirEngineOut turns
+		// it on for a run, -TheaterAirNoEngineOut off. The air battle reads it once as a battle opens; its key begins "fly"
+		// so it is never sent to the land rules.)
+		{ TEXT("flyEngineOut"), TEXT("An engine dies where you can see it"), TEXT("In the battle in the air, when a bomber loses an engine her wing drops toward it and her pilot fights it level, she loses way at once and slides back a length before she drifts on behind her formation, and the dead engine's propeller winds down to a stop. Who is hit and when is still the battle's. Off: she drifts back slowly and the propeller stops in an instant."), TEXT("TheaterAirNoEngineOut"), false, TEXT("TheaterAirEngineOut") },
 		// (Guns and turrets follow their fire, release 2, pass 4 of 22 December 2026, AIR-SCENE.md item 115: the turrets and hand
 		// guns drawn never moved, so a top turret fired aft with its barrels ahead. Looks only. Off here and in Release2Ship.cpp
 		// until its Mac pictures; -TheaterAirGunsTurn turns it on for a run, -TheaterAirNoGunsTurn off; it needs flyGunTrue. The

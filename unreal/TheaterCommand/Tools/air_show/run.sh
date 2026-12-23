@@ -862,5 +862,39 @@ for F in "$@"; do
     STATUS=1
   fi
 done
+
+# ---- "An engine dies where you can see it" (the Battle rules card's flyEngineOut, AirShow::Show::SetEngineOut, release 2,
+# 23 December 2026; AIR-SCENE.md item 122; Brian: "i want it to feel like a movie and realistic with engines being show out
+# an bombers being slowed"). air_engine_out_test, at the player's pace over Bremen and two made-up raids with the row off
+# and on: a wing down toward the engine that dies and level again for her bombs, a length behind her box in half the time,
+# its airscrew run down to its stop, as many bombers lost; off, nothing told and the show as it was; the scene's side from
+# its source. Built and run with clang++ too where it is. Then Bremen's and Oahu's tight boxes with it on, and every check
+# of the show over the recordings given with it on beside every row as shipped. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_engine_out_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_engine_out_test"; then echo "FAIL: air_engine_out_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_engine_out_test" "$SRC" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$HERE/data/lancaster-day.json" "$HERE/data/he111-1940.json" > "$OUT/air_engine_out_test.txt"; then
+    echo "pass: with flyEngineOut on, an engine's death is seen: the wing, the way lost, the airscrew run down ($C)"
+  else
+    echo "FAIL: an engine dying where it can be seen ($C; $OUT/air_engine_out_test.txt):"
+    grep "FAIL" "$OUT/air_engine_out_test.txt" || true
+    STATUS=1
+  fi
+done
+mkdir -p "$OUT/engine-out"
+AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1 AIR_BOX_APART=1 AIR_ENGINE_OUT=1 "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 1 1 > "$OUT/engine-out/tight-bremen-b17.txt" || { echo "FAIL: with flyEngineOut on, Bremen's tight box ($OUT/engine-out/tight-bremen-b17.txt)"; STATUS=1; }
+AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1 AIR_BOX_APART=1 AIR_ENGINE_OUT=1 "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/oahu.json" 1 1 > "$OUT/engine-out/tight-oahu.txt" || { echo "FAIL: with flyEngineOut on, Oahu's tight box ($OUT/engine-out/tight-oahu.txt)"; STATUS=1; }
+for F in "$@"; do
+  if AIR_SHOW_ENGINE_OUT=1 AIR_SHOW_PRESS_ON=1 AIR_SHOW_GUN_TRUE=1 AIR_SHOW_SHIP_FLAK=1 AIR_SHOW_BOX_APART=1 AIR_SHOW_TIGHT_BOX=1 AIR_SHOW_BOX_CLOSE=1 AIR_SHOW_STRAG_FALL=1 AIR_SHOW_ESCORT_OVER=1 AIR_SHOW_BOMB_RUN=1 AIR_SHOW_FLAK_HITS=1 AIR_SHOW_FALL_LOOKS=1 AIR_SHOW_PILOTS=1 AIR_SHOW_B17_FINE=1 \
+       "$OUT/air_show_test" "$F" "$OUT/engine-out" > "$OUT/engine-out/$(basename "$F" .json).txt"; then
+    echo "pass: with flyEngineOut and every row as shipped on, every check of the show over $(basename "$F")"
+  else
+    echo "FAIL: with flyEngineOut and every row as shipped on, the show over $(basename "$F") ($OUT/engine-out/$(basename "$F" .json).txt):"
+    grep "FAIL" "$OUT/engine-out/$(basename "$F" .json).txt" || true
+    STATUS=1
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS

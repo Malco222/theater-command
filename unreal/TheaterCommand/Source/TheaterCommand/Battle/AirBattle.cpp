@@ -867,6 +867,26 @@ static void PressOnRead(AirShow::Show& Show)
 	}
 }
 
+// (release 2, 23 December 2026, AIR-SCENE.md item 122: Brian, "i want it to feel like a movie and realistic with engines
+// being show out an bombers being slowed") The Battle rules card's "An engine dies where you can see it" (FLandLive's rule
+// "flyEngineOut"; -TheaterAirEngineOut on, -TheaterAirNoEngineOut off), read once as a battle opens into
+// AirShow::Show::SetEngineOut: on, a bomber's wing drops toward the engine she loses, she loses way at once, and its
+// feathered airscrew runs down to its stop (PlaneOut::DeadTurned, read where the airscrews are turned). Looks only: who
+// loses an engine and when stay the battle's. Said in the log only when on: off, the log is as it was, line for line.
+static bool EngineOutOn()
+{
+	return FLandLive::RuleNow(TEXT("flyEngineOut"));
+}
+
+static void EngineOutRead(AirShow::Show& Show)
+{
+	Show.SetEngineOut(EngineOutOn());
+	if (Show.EngineOut())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"An engine dies where you can see it\" (flyEngineOut) on: a bomber's wing drops toward the engine she loses, she loses way at once, and its feathered airscrew runs down to its stop."));
+	}
+}
+
 // (release 2, pass 4 of 22 December 2026, AIR-SCENE.md item 115) The Battle rules card's "Guns and turrets follow their fire"
 // (FLandLive's rule "flyGunsTurn"; -TheaterAirGunsTurn on, -TheaterAirNoGunsTurn off), read once as a battle opens: on, the
 // show tells which way each gunner has his gun (AirShow::Show::SetGunsTurn), and a near aircraft's turrets and guns are
@@ -1285,6 +1305,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	BoxApartRead(S.Show); // (the bombers kept apart, read once as the battle opens; off, nothing changes)
 	GunTrueRead(S.Show); // (the gunners' fire from their own guns, read once as the battle opens; off, nothing changes)
 	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
+	EngineOutRead(S.Show); // (an engine's death marked: the wing drop, the way lost, the airscrew run down; off, nothing changes)
 	GunsTurnRead(S); // (the guns drawn turned to their fire, read once as the battle opens; off, nothing changes)
 	ShipFlakRead(S); // (the ships' wall of fire, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
@@ -1384,6 +1405,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	BoxApartRead(S.Show); // (the bombers kept apart, read once as the battle opens; off, nothing changes)
 	GunTrueRead(S.Show); // (the gunners' fire from their own guns, read once as the battle opens; off, nothing changes)
 	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
+	EngineOutRead(S.Show); // (an engine's death marked: the wing drop, the way lost, the airscrew run down; off, nothing changes)
 	GunsTurnRead(S); // (the guns drawn turned to their fire, read once as the battle opens; off, nothing changes)
 	ShipFlakRead(S); // (the ships' wall of fire, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
@@ -8898,15 +8920,22 @@ void AAirBattle::Draw(double Real)
 				{
 					continue;
 				}
-				const bool bDead = std::find(P.DeadEngines.begin(), P.DeadEngines.end(), Turning->DiscEngine[K]) != P.DeadEngines.end();
-				const bool bStill = bDead && P.bFeathered;
+				const auto DeadIt = std::find(P.DeadEngines.begin(), P.DeadEngines.end(), Turning->DiscEngine[K]);
+				const bool bDead = DeadIt != P.DeadEngines.end();
+				// (flyEngineOut, PlaneOut::DeadTurned: a feathered airscrew running down. Under 0 it still turns too fast for
+				// its blades to be seen: its disc as a live one's. From 0 its blades are shown, turned that many degrees since
+				// they showed and slowing to their stop. None told, the row off: stopped at once where it stands, as before.)
+				const size_t DeadNth = bDead ? static_cast<size_t>(DeadIt - P.DeadEngines.begin()) : 0;
+				const double RunDown = bDead && DeadNth < P.DeadTurned.size() ? P.DeadTurned[DeadNth] : 0.0;
+				const bool bStill = bDead && P.bFeathered && RunDown >= 0.0;
 				if (Turning->DiscStill[K] != bStill && Disc->GetNumSections() > 1)
 				{
 					Turning->DiscStill[K] = bStill;
 					Disc->SetMeshSectionVisible(0, !bStill);
 					Disc->SetMeshSectionVisible(1, bStill);
 				}
-				const double Own = bStill ? Turning->Phase : bDead ? FMath::Fmod(RealT * Turns * 0.45 * 360.0 + Turning->Phase, 360.0) : Angle;
+				const double Own = bStill ? (RunDown > 0.0 ? FMath::Fmod(Turning->Phase + RunDown, 360.0) : Turning->Phase)
+					: bDead && !P.bFeathered ? FMath::Fmod(RealT * Turns * 0.45 * 360.0 + Turning->Phase, 360.0) : Angle;
 				Disc->SetRelativeRotation(FRotator(0.0, 0.0, Own + K * 23.0));
 			}
 		}
