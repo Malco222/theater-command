@@ -400,18 +400,20 @@ namespace ShipDecks
 		}
 		// (six tenths of the way up to her deck there, 1.5 to 10 m over the water: a carrier's hangar openings, any other ship's
 		// plating; lower where she is open at that height, as under a flight deck's ends. A fire's foot is a little inside it, so
-		// that it comes out of her and does not stand off her)
+		// that it comes out of her and does not stand off her: so where she is narrower than that, at her very stem, she has no
+		// side to burn out of)
+		constexpr double FootIn = 0.7;
 		const double X1 = Out.X;
 		bool bFound = false;
 		for (double Z = std::clamp(Out.Z * 0.6, 1.5, 10.0); Z >= 1.0 && !bFound; Z -= 0.5)
 		{
-			bFound = Flank(Of, X1, Z, Hand, Out) && std::abs(Out.Y) > 1.0;
+			bFound = Flank(Of, X1, Z, Hand, Out) && std::abs(Out.Y) > FootIn + 0.05;
 		}
 		if (!bFound)
 		{
 			return false;
 		}
-		Out.Y -= What == Look::SideFire ? 0.7 * (Hand > 0.0 ? 1.0 : -1.0) : 0.0;
+		Out.Y -= What == Look::SideFire ? FootIn * (Hand > 0.0 ? 1.0 : -1.0) : 0.0;
 		return true;
 	}
 
