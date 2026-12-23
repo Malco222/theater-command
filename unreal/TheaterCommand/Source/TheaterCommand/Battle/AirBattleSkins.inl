@@ -179,6 +179,9 @@ TSharedPtr<AAirBattle::FSkinSet> AAirBattle::SkinFor(const FString& Name)
 	}
 	TSharedPtr<FSkinSet> Set = MakeShared<FSkinSet>();
 	Set->Of = Of;
+	AirHull::FLook Laid = Of->Look;
+	Laid.Floor = FMath::Max(Laid.Floor, AirHullKinds::Paint.Floor);
+	Laid.Spec = FMath::Min(Laid.Spec, AirHullKinds::Paint.Spec);
 	for (int32 K = 0; K < AirParts::HullGlass; ++K)
 	{
 		UMaterialInstanceDynamic* Ink = HullInkOf(K < AirParts::HullPainted ? TEXT("M_AirHull") : TEXT("M_AirHullInk"), TEXT("HullEdition"), AirHull::Edition);
@@ -191,7 +194,13 @@ TSharedPtr<AAirBattle::FSkinSet> AAirBattle::SkinFor(const FString& Name)
 		{
 			Ink->SetTextureParameterValue(Whats[What], Sheets[K % 2][What]);
 		}
-		HullFinish(*Ink, K < AirParts::HullPainted, Of->Look);
+		// (what is laid over it is paint, whatever is under it: as flat as paint where the skin is bare metal, and worn by the
+		// sheet's dirt and not by its colours, whose camouflage would show through a star: M_AirHullInk's "InkPlain")
+		HullFinish(*Ink, K < AirParts::HullPainted, K < AirParts::HullPainted ? Of->Look : Laid);
+		if (K >= AirParts::HullPainted)
+		{
+			Ink->SetScalarParameterValue(TEXT("InkPlain"), 1.0f);
+		}
 		SkinKept.Add(Ink);
 		Set->Inks.Add(Ink);
 	}

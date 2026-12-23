@@ -3205,8 +3205,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    set so that all are within a twentieth of one another's light, and one or two repairs each, in olive or seldom primer,
    where there were three to six and some in bare metal. What still tells them apart is her art, letters and tally, and
    close up whose engine is the sootier. The far shape past 300 m is one for all, at most 6% lighter than any of them.
-   `HullEdition` is 2: M_AirHull and M_AirHullInk have to be made again, which brings the sheets in again as well; an older
-   one is refused and the finer B-17 flies. `look.py --dirt N` draws the Nth.
+   `HullEdition` went to 2 with this (it is 3 since "InkPlain", item 120's "Any other aircraft"): M_AirHull and M_AirHullInk
+   have to be made again, which brings the sheets in again as well; an older one is refused and the finer B-17 flies. `look.py --dirt N` draws the Nth.
 
 117. **The Dauntless, the Kate and the Val from the modeller's finer files** (release 2 pass 4, 22 December 2026, branch
    air10/carrier). The sixth, seventh and eighth aircraft of item 100, inside its row `flyPlanesFine`: no new row, no
@@ -3372,7 +3372,10 @@ with what they send (nothing of it is in any recording today, so every golden st
    Its json stays what every rule, mark, gun and strike reads; its far shape and copies are as they were, dirt of the row
    `flyPlaneGrit` and all, and its near shape, never itself drawn, has none of that dirt, for the sheets carry it: each aircraft
    wears the look of her own share (`AirHullKinds::LookOf`), so that near and far are one machine. Stars, numbers and a
-   group's colours are laid on its skin as on hers, once a look for all of a type. A type's sheets and meshes are read when a
+   group's colours are laid on its skin as on hers, once a look for all of a type; but as worn as the sheet's dirt makes them
+   there, whatever colours it has under them, and never metal ("InkPlain"): by the sheet's light, hers, a yellow nose over a black
+   one on bare metal came to less than half of itself, and a cross would wear its camouflage's edges. Bombs or a torpedo slung under it
+   are the scene's, not the pack's; rockets that never leave it are the pack's. A type's sheets and meshes are read when a
    battle first makes one of it, under the opening's black, and let go with the battle. What only she has (letters, raids,
    torn wings, soot meshes) is hers alone; `AirBattleHull.inl` draws her as before, and `air_hull_test` K10 holds it to that.
    Switched by `State->PlaneSkinsOn`, off, with no row yet: `-TheaterAirPlaneSkins` turns it on for a run, and

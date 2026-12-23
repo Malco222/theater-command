@@ -3307,7 +3307,7 @@ def build_air_hull(name="M_AirHull", ink=False):
     ("FillSky", "FillBelow", "FillSun"), here by her rivets' own facing.
     ink (M_AirHullInk): the paint laid over her, a country's star, her number, a group's colours: each point's colour as
     it is given, darkened and lightened as the sheet under it is about its own middle, so seams, rivets and wear show
-    through it ("InkThrough" how much), with the skin's own bumps and finish.
+    through it ("InkThrough" how much), with the skin's own bumps and finish; or by the sheet's dirt alone ("InkPlain").
     "HullEdition" is the game's stale-asset sentinel, never set by it (Battle/AirHull.h, AirHull::Edition): change both
     with any change to these nodes. Tools/air_show/air_hull_material.py runs them on plain numbers."""
     sheets = {kind: unreal.load_asset(f"{AIR_TEXTURES}/T_B17New_A_{kind}") for kind in ("Colour", "Normal", "Finish")}
@@ -3340,6 +3340,14 @@ def build_air_hull(name="M_AirHull", ink=False):
         share = node(m, unreal.MaterialExpressionDivide, -1850, 100)
         connect(lit(own, -2200, 50), "", share, "A")
         connect(least, "", share, "B")
+        # ("InkPlain" 1, any other aircraft's, Battle/AirBattleSkins.inl: by what the finish sheet says dirt did here and not
+        # by the sheet's colours, or a star over the edge of two camouflage colours, or a squadron's yellow over a nose the
+        # sheet has black, would wear that edge as a stain; and paint covers the bare metal under it)
+        plain = scalar(m, "InkPlain", 0.0, -2000, 500)
+        marked = plus(m, times(m, (finish_of, "R"), 255.0 / 32.0, -2200, 600), -128.0 / 32.0, -2050, 600)
+        light_of = node(m, unreal.MaterialExpressionPower, -1850, 600, const_exponent=16.0)
+        connect(plus(m, times(m, marked, 0.6931472 / 16.0, -1950, 650), 1.0, -1900, 650), "", light_of, "Base")
+        share = lerp(m, share, light_of, plain, -1750, 400)
         kept = node(m, unreal.MaterialExpressionMin, -1550, 100)
         _feed(m, kept, "A", lerp(m, 1.0, share, scalar(m, "InkThrough", 0.7, -1850, 250), -1700, 100))
         _feed(m, kept, "B", 1.35)
@@ -3394,7 +3402,9 @@ def build_air_hull(name="M_AirHull", ink=False):
     to_property(lerp(m, rough, scalar(m, "Roughness", 0.9, -1000, 850), guard, 350, 700), "", unreal.MaterialProperty.MP_ROUGHNESS)
     to_property(lerp(m, scalar(m, "SheenSpec", 0.25, -1000, 950), scalar(m, "Specular", 0.15, -1000, 1050), guard, 350, 950), "", unreal.MaterialProperty.MP_SPECULAR)
     bare = (finish_of, "B")
-    if not ink:
+    if ink:
+        bare = times(m, bare, one_in(m, unreal.MaterialExpressionOneMinus, plain, -300, 1250), 0, 1100)
+    else:
         # (fewer chips down to the metal on one less worn: only where wear has lightened her, so that an airscrew's hub or
         # a gun, bare by nature, stays metal)
         chipped = one_in(m, unreal.MaterialExpressionSaturate, marked, -600, 1200)
@@ -3426,8 +3436,8 @@ def build_air_hull(name="M_AirHull", ink=False):
     mirror_half = one_in(m, unreal.MaterialExpressionSaturate, plus(m, times(m, mirror_up, 0.5, 1050, 3800), 0.5, 1200, 3800), 1350, 3800)
     mirror_fill = times(m, times(m, times(m, paint, lerp(m, fill_below, fill_sky, mirror_half, 1500, 3700), 1650, 3700), metal, 1800, 3750),
                         scalar(m, "FillMirror", 1.0, 1650, 3850), 1950, 3750)
-    # (times half of "HullEdition", 2, the sentinel: wired, so that the asset keeps it)
-    to_property(times(m, plus(m, diffuse_fill, mirror_fill, 2100, 3300), times(m, scalar(m, "HullEdition", 2.0, 1950, 3450), 0.5, 2100, 3450), 2250, 3300), "",
+    # (times a third of "HullEdition", 3, the sentinel: wired, so that the asset keeps it)
+    to_property(times(m, plus(m, diffuse_fill, mirror_fill, 2100, 3300), times(m, scalar(m, "HullEdition", 3.0, 1950, 3450), 1.0 / 3.0, 2100, 3450), 2250, 3300), "",
                 unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish(m)
 
