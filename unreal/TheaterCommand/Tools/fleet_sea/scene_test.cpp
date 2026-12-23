@@ -33,7 +33,7 @@ struct FSeaBattleState
 };
 
 /** The engine's side of the water (Battle/FleetSea.h), as much of it as the two functions use. */
-class FFleetSea
+class FFleetSeaSheet
 {
 public:
 	struct FFire
@@ -63,7 +63,7 @@ public:
 #include "marks_structs.inc"
 
 	TSharedPtr<FSeaBattleState> State;
-	std::unique_ptr<FFleetSea> RealSea = std::make_unique<FFleetSea>();
+	std::unique_ptr<FFleetSeaSheet> RealSea = std::make_unique<FFleetSeaSheet>();
 	double UnitsPerMetre = 100.0, WakeStrength = 1.0, RealT = 0.0;
 	TMap<int32, double> DrawnLong;
 	TMap<int32, FBreakUp> Breaks;
@@ -134,7 +134,7 @@ namespace
 		}
 		for (const FleetWake::Track& T : S.Tracks) F << "track " << T.HeadX << ' ' << T.HeadY << ' ' << T.WayX << ' ' << T.WayY << ' ' << T.Run << ' ' << T.Strong << ' ' << T.Along << '\n';
 		for (const FleetWake::Patch& P : S.Patches) F << "patch " << P.X << ' ' << P.Y << ' ' << P.WayX << ' ' << P.WayY << ' ' << P.A << ' ' << P.B << ' ' << P.Fresh << ' ' << P.Old << ' ' << P.Smooth << ' ' << P.Oil << ' ' << P.Up << ' ' << P.Hollow << ' ' << P.Ragged << ' ' << P.Seed << '\n';
-		for (const FFleetSea::FFire& One : G.RealSea->Fires) F << "fire " << One.X << ' ' << One.Y << ' ' << One.High << ' ' << One.Broad << ' ' << One.Bright << '\n';
+		for (const FFleetSeaSheet::FFire& One : G.RealSea->Fires) F << "fire " << One.X << ' ' << One.Y << ' ' << One.High << ' ' << One.Broad << ' ' << One.Bright << '\n';
 		for (const SeaShow::ShipOut& Ship : G.State->Show.Ships())
 		{
 			if (Ship.bShown && Ship.Dived < 3.0) F << "hull " << Ship.At.X << ' ' << Ship.At.Y << ' ' << Ship.At.Z + Ship.Heave << ' ' << Ship.Heading << ' ' << Ship.Heel << ' ' << Ship.Pitch << ' ' << Ship.Long << ' ' << Ship.Class << ' ' << (Ship.Nation.empty() ? "-" : Ship.Nation) << '\n';
@@ -310,7 +310,7 @@ int main(int Argc, char** Argv)
 			for (const FleetWake::Patch& P : S.Patches) bThere = bThere || (P.Oil > 0.0 && std::hypot(P.X - Oil.At.X, P.Y - Oil.At.Y) < 0.01 && std::fabs(2.0 * P.A - Oil.Long) < 0.01);
 			Oiled.Ask(bThere, T, Oil.Key);
 		}
-		for (const FFleetSea::FFire& Fire : G.RealSea->Fires)
+		for (const FFleetSeaSheet::FFire& Fire : G.RealSea->Fires)
 		{
 			Numbers.Ask(Fine({ Fire.X, Fire.Y, Fire.High, Fire.Broad, Fire.Bright }), T, -2);
 			Shares.Ask(Whole(Fire.Bright), T, -2);
@@ -329,14 +329,14 @@ int main(int Argc, char** Argv)
 	if (Ask.count("list"))
 	{
 		for (const SeaShow::ShipOut& Ship : Show.Ships()) std::printf("  ship %d %s %s at %.0f %.0f heading %.0f, %.1f m/s, wake %.2f%s%s\n", Ship.Key, Ship.Class.c_str(), Ship.Nation.c_str(), Ship.At.X, Ship.At.Y, Ship.Heading, Ship.Speed, Ship.Wake, Ship.bBurning ? ", burning" : "", Ship.Doing == SeaShow::Fate::Sinking ? ", sinking" : "");
-		for (const FFleetSea::FFire& Fire : G.RealSea->Fires) std::printf("  fire at %.0f %.0f, %.0f high, %.0f broad, %.2f\n", Fire.X, Fire.Y, Fire.High, Fire.Broad, Fire.Bright);
+		for (const FFleetSeaSheet::FFire& Fire : G.RealSea->Fires) std::printf("  fire at %.0f %.0f, %.0f high, %.0f broad, %.2f\n", Fire.X, Fire.Y, Fire.High, Fire.Broad, Fire.Bright);
 	}
 	if (Ask.count("out"))
 	{
 		SeaShow::Vec At;
 		if (Ask.count("fire") && G.RealSea->Fires.Num() > 0)
 		{
-			const FFleetSea::FFire& Fire = G.RealSea->Fires[std::min(static_cast<int32>(Num("fire", 0.0)), G.RealSea->Fires.Num() - 1)];
+			const FFleetSeaSheet::FFire& Fire = G.RealSea->Fires[std::min(static_cast<int32>(Num("fire", 0.0)), G.RealSea->Fires.Num() - 1)];
 			At = SeaShow::Vec(Fire.X, Fire.Y, 0.0);
 		}
 		else if (const SeaShow::ShipOut* Ship = Show.Ship(static_cast<int>(Num("ship", Show.Ships().empty() ? 0 : Show.Ships().front().Key))))

@@ -31,7 +31,7 @@ class UTheaterStillMesh;
  * Places are the board's: metres, X east, Y north, Z up from the still sea; the world's X is the board's Y and its Y the
  * board's X (ASeaBattle::World).
  */
-class FFleetSea
+class FFleetSeaSheet
 {
 public:
 	/** What the scene lends it. */
@@ -65,10 +65,10 @@ public:
 		double X = 0.0, Y = 0.0, High = 10.0, Broad = 10.0, Bright = 1.0;
 	};
 
-	FFleetSea() = default;
-	~FFleetSea();
-	FFleetSea(const FFleetSea&) = delete;
-	FFleetSea& operator=(const FFleetSea&) = delete;
+	FFleetSeaSheet() = default;
+	~FFleetSeaSheet();
+	FFleetSeaSheet(const FFleetSeaSheet&) = delete;
+	FFleetSeaSheet& operator=(const FFleetSeaSheet&) = delete;
 
 	/** Works the sea out from its wind (some 40 ms, once a battle) and lays the sheet. False, with a line in the log, when it cannot. */
 	bool Begin(const FRoom& In);

@@ -454,7 +454,7 @@ private:
 	 * missing, none: the stage's sea and DrawMarks as before. */
 	bool bRealWater = false;
 	bool bMarksPutAway = false; // (DrawMarks' two meshes emptied once while the real water is shown)
-	TUniquePtr<FFleetSea> RealSea;
+	TUniquePtr<FFleetSeaSheet> RealSea;
 	/** The oil burning round ships that caught fire (the show's OilFire), for its slick and its light on the real water. */
 	struct FSeaFire
 	{

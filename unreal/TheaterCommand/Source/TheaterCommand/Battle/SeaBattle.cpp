@@ -4327,7 +4327,7 @@ void ASeaBattle::OpenRealSea(uint64 Seed, const FVector& SunWay)
 		return;
 	}
 	FSeaBattleState& S = *State;
-	FFleetSea::FRoom Room;
+	FFleetSeaSheet::FRoom Room;
 	Room.Owner = this;
 	Room.Root = Root;
 	Room.UnitsPerMetre = UnitsPerMetre;
@@ -4341,7 +4341,7 @@ void ASeaBattle::OpenRealSea(uint64 Seed, const FVector& SunWay)
 	Room.Sky = SeaSkyNow();
 	Room.Sun = SunWay;
 	Room.SunShare = bFieldDay ? Day.KeyShare : 1.0;
-	RealSea = MakeUnique<FFleetSea>();
+	RealSea = MakeUnique<FFleetSeaSheet>();
 	if (!RealSea->Begin(Room))
 	{
 		RealSea.Reset();
@@ -4604,7 +4604,7 @@ void ASeaBattle::LightRealSea()
 {
 	FSeaBattleState& S = *State;
 	const double Now = S.BattleT;
-	TArray<FFleetSea::FFire> Fires;
+	TArray<FFleetSeaSheet::FFire> Fires;
 	// (flames never stand still: two slow beats of each fire's own)
 	auto Flicker = [this](int32 Key) { return 0.86 + 0.09 * FMath::Sin(RealT * 7.3 + Key * 1.7) + 0.05 * FMath::Sin(RealT * 17.1 + Key * 2.9); };
 	// The ships: their burning oil where the stage lit it as each went down (it stays there when she is gone), and the
@@ -4619,7 +4619,7 @@ void ASeaBattle::LightRealSea()
 		const int32 Alight = FMath::Max(Stage->FiresOn(Ship.Key, Now), Ship.bBurning ? 2 : 0);
 		if (Alight > 0 && Ship.bShown && Ship.Down < 0.6)
 		{
-			Fires.Add(FFleetSea::FFire{ Ship.At.X, Ship.At.Y, 16.0, FMath::Clamp(0.07 * Long * Alight, 6.0, 0.6 * Long), FMath::Min(0.35 + 0.1 * Alight, 0.8) * Flicker(Ship.Key) });
+			Fires.Add(FFleetSeaSheet::FFire{ Ship.At.X, Ship.At.Y, 16.0, FMath::Clamp(0.07 * Long * Alight, 6.0, 0.6 * Long), FMath::Min(0.35 + 0.1 * Alight, 0.8) * Flicker(Ship.Key) });
 		}
 	}
 	// (a burning slick's flames stay where the show lit them, as OilFire, and so does their light)
@@ -4638,7 +4638,7 @@ void ASeaBattle::LightRealSea()
 		const double Burns = FMath::Clamp((Now - Fire.Lit) / 4.0, 0.0, 1.0) * FMath::Clamp((Fire.Until - Now) / 6.0, 0.0, 1.0);
 		if (Burns > 0.02)
 		{
-			Fires.Add(FFleetSea::FFire{ Fire.At.X, Fire.At.Y, FMath::Clamp(0.25 * Fire.Reach, 5.0, 12.0), FMath::Max(0.85 * Fire.Reach, 4.0), Burns * Flicker(It.Key()) });
+			Fires.Add(FFleetSeaSheet::FFire{ Fire.At.X, Fire.At.Y, FMath::Clamp(0.25 * Fire.Reach, 5.0, 12.0), FMath::Max(0.85 * Fire.Reach, 4.0), Burns * Flicker(It.Key()) });
 		}
 	}
 	RealSea->SetFires(Fires);
@@ -4655,7 +4655,7 @@ void ASeaBattle::TickRealSea()
 	const bool bBelow = EyeAt.Z < 0.0 || (Under && Under->IsUnder());
 	const bool bCut = TicksSinceCut == 0 || !RealSea->IsShown();
 	const double U = UnitsPerMetre;
-	FFleetSea::FEye Look;
+	FFleetSeaSheet::FEye Look;
 	Look.At = EyeAt;
 	Look.Facing = EyeFacing;
 	Look.LensDegrees = EyeLens;
