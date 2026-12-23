@@ -283,6 +283,13 @@ export const LAND = {
     atg: { reach: 700, punch: 0.55, nerve: 1.2, close: 1, closeAt: 0, armour: 2.2, speed: 5, size: [70, 30], figures: 3 },
   } as Record<Team, { reach: number; punch: number; nerve: number; close: number; closeAt: number; armour: number; speed: number; size: [number, number]; figures: number }>,
   /**
+   * The crews of support weapons under bombs and shells (release 2, sim.shelled; only blocks the `teams` and `atguns`
+   * switches put on the field): men who serve a gun in the open are neutralised long before they are killed. Struck by a
+   * mortar team or by artillery, their own blows weaken by 'fire' at the most, for 'secs' after each strike: in full where
+   * the striker weighs 'bite' of them or more, less where it is lighter.
+   */
+  crews: { fire: 0.5, secs: 6, bite: 0.6 },
+  /**
    * Anti-tank guns of their own (release 2; Brian, 23 December 2026: "generals can place them in the starting deployment
    * phase if they have them", "if their crews get killed then the anti tank gun is out of action"; at-guns.ts,
    * withAtGuns). Only where the switch put them on the field: a support team block ('atg', LAND.teams.atg) of a corps
