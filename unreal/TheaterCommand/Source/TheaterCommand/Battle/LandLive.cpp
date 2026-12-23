@@ -354,11 +354,41 @@ namespace
 		// the battle's. Off here; Release2Ship.cpp ships it on; -TheaterAirPressOn turns it on for a run, -TheaterAirNoPressOn
 		// off. The air battle reads it once as a battle opens; its key begins "fly" so it is never sent to the land rules.)
 		{ TEXT("flyPressOn"), TEXT("Fighters press their attacks"), TEXT("In the battle in the air, fighters stay in their fight. As the bombers turn for home after their bombs, the fighters attacking them and those guarding them turn with them: pass, break, back to a perch and in again. Who is lost is still the battle's. Off: many fly about a place kilometres from the bombers until the fight is over."), TEXT("TheaterAirNoPressOn"), false, TEXT("TheaterAirPressOn") },
+		// (An engine dies where you can see it, release 2, 23 December 2026, AIR-SCENE.md item 122: Brian, "i want it to feel
+		// like a movie and realistic with engines being show out an bombers being slowed". At his pace a bomber was 15 seconds
+		// losing one length on her box and her airscrew stopped between two frames (AirShow::Show::SetEngineOut). Looks only:
+		// who loses an engine and when stay the battle's. Off here; Release2Ship.cpp ships it on; -TheaterAirEngineOut turns
+		// it on for a run, -TheaterAirNoEngineOut off. The air battle reads it once as a battle opens; its key begins "fly"
+		// so it is never sent to the land rules.)
+		{ TEXT("flyEngineOut"), TEXT("An engine dies where you can see it"), TEXT("In the battle in the air, when a bomber loses an engine her wing drops toward it and her pilot fights it level, she loses way at once and slides back a length before she drifts on behind her formation, and the dead engine's propeller winds down to a stop. Who is hit and when is still the battle's. Off: she drifts back slowly and the propeller stops in an instant."), TEXT("TheaterAirNoEngineOut"), false, TEXT("TheaterAirEngineOut") },
+		// (Aircraft that look flown, release 2, 23 December 2026, AIR-SCENE.md item 124: Brian, "remember i want it to be gritty
+		// and dark not pristine unless they are hit". On his Mac the new B-17 flew dark and streaked and the silver P-51
+		// beside her chalk white: every other aircraft's stains lie in her file at a fiftieth of where they show. Battle/
+		// AirGrit.h works the dirt out from each file's own lists and the miniatures lay it on her paint; no model file is
+		// changed and nothing costs a frame (colours only, worked out once a shape). Looks only. Off here and in
+		// Release2Ship.cpp until Brian's yes and the Mac's eye; -TheaterAirPlaneGrit turns it on for a run, -TheaterAirNoPlaneGrit off; the development word
+		// -TheaterAirPlaneGritLook=soot,film,lines,tone,marks sets how strongly each part is laid. The air battle reads it
+		// once as a battle opens; its key begins "fly" so it is never sent to the land rules.)
+		{ TEXT("flyPlaneGrit"), TEXT("Aircraft that look flown"), TEXT("In the battle in the air, every aircraft carries the dirt of a season's flying: exhaust and gun smoke streaked back along her skin, oil under her belly, grime in her seams, her panels a little apart in tone, and her markings dirtied with her. Off: every aircraft in clean paint, as new from the works."), TEXT("TheaterAirNoPlaneGrit"), false, TEXT("TheaterAirPlaneGrit") },
 		// (Guns and turrets follow their fire, release 2, pass 4 of 22 December 2026, AIR-SCENE.md item 115: the turrets and hand
 		// guns drawn never moved, so a top turret fired aft with its barrels ahead. Looks only. Off here and in Release2Ship.cpp
 		// until its Mac pictures; -TheaterAirGunsTurn turns it on for a run, -TheaterAirNoGunsTurn off; it needs flyGunTrue. The
 		// air battle reads it once as a battle opens; its key begins "fly" so it is never sent to the land rules.)
 		{ TEXT("flyGunsTurn"), TEXT("Guns and turrets follow their fire"), TEXT("In the battle in the air, a bomber's turrets and hand guns near you turn to the fighter each gunner is firing at, no faster than a man or a turret can, and go back to rest after. Needs \"Gunners' fire true to their guns\". Off: they stay as modelled, whichever way their fire goes."), TEXT("TheaterAirNoGunsTurn"), false, TEXT("TheaterAirGunsTurn") },
+		// (The new B-17, release 2, 22 December 2026, AIR-SCENE.md item 120: Brian, "can you redo the b-17 bombers to see what it
+		// would look like in opus 5.6 now? the graphics look a lot better", and "keep going". Looks only: the B-17 built and painted
+		// anew (tools/b17-next, Content/Models/Hull), close to on meshes of her own that wear painted sheets (Battle/AirHull,
+		// M_AirHull). Off here and in Release2Ship.cpp until Brian's Mac has timed it and he has seen it there;
+		// -TheaterAirB17New turns it on for a run, -TheaterAirNoB17New off; it needs b17Fine, whose place she takes. The air
+		// battle reads it once as a battle opens (AAirBattle::B17NewRead); its key begins "fly" so it is never sent to the land rules.)
+		{ TEXT("flyB17New"), TEXT("New B-17: painted skin and clear glass"), TEXT("In the battle in the air, the B-17s are the ones built anew in December: every panel, rivet, stain and chip painted on her olive drab skin, clear glass, and her crew at their guns behind it. Needs \"Finer B-17\". Off: the finer B-17 of November."), TEXT("TheaterAirNoB17New"), false, TEXT("TheaterAirB17New") },
+		// (Wings and tails that tear off, release 2, 23 December 2026, AIR-SCENE.md item 123: Brian, "remember i want it to feel
+		// like a movie and realistic with engines being show out an bombers being slowed". Looks only: a B-17 the flight core takes
+		// a wing or the tail off is drawn without it, and it falls beside her in its own paint; a dead engine is burnt, soot and oil
+		// back over the wing. Off here and in Release2Ship.cpp until its Mac pictures and Brian's own yes; -TheaterAirTornOff turns it
+		// on for a run, -TheaterAirNoTornOff off; it needs flyB17New. The air battle reads it once as a battle opens
+		// (AAirBattle::B17NewRead); its key begins "fly" so it is never sent to the land rules.)
+		{ TEXT("flyTornOff"), TEXT("B-17 wings and tails that tear off"), TEXT("In the battle in the air, a new B-17 that loses a wing or her tail really loses it: ragged metal, broken ribs and hanging cables where it was, and the wing itself tumbling down beside her in its own paint. An engine shot out is scorched, with soot and oil streaked back over the wing. Needs \"New B-17\". Off: she falls whole."), TEXT("TheaterAirNoTornOff"), false, TEXT("TheaterAirTornOff") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the
@@ -557,7 +587,7 @@ namespace
 		// (Item 15, "no fighters are ever shown": where no defending fighters are seen yet, the opening's third shot shows
 		// a squadron of the defence's fighters that the board has up climbing toward the raid, staged, never counted;
 		// with none up, no such shot. AirDesk::Flyover::BeginClimb.)
-		{ TEXT("flyClimbShot"), TEXT("The defence climbs in the opening"), TEXT("In the opening shots of a raid, where the defending fighters are already in the air, a squadron of them is shown climbing in formation toward the bombers. Off: the opening shows the raid and its target only."), TEXT("TheaterAirNoClimbShot"), false, TEXT("TheaterAirClimbShot") },
+		{ TEXT("flyClimbShot"), TEXT("The defence climbs in the opening"), TEXT("In the opening shots of a raid a squadron of the defending fighters is shown: climbing in formation toward the bombers where they are already in the air, or climbing out from its airfield where they are still on the ground. Off: the opening shows the raid and its target only."), TEXT("TheaterAirNoClimbShot"), false, TEXT("TheaterAirClimbShot") },
 		// (Item 25, "if you click on a plane it locks on to it and you can follow around it with a 360 view. if you click off
 		// it then you can move around again": Battle/FreeEye's boom about the aircraft clicked, its label under it.)
 		{ TEXT("flyLockOn"), TEXT("Click an aircraft to fly with it"), TEXT("In the battle in the air, click an aircraft and the camera flies with it: drag to turn all the way round it, scroll to zoom, and a label says its type, squadron and pilot where known. Click the sky or press Esc to let go. Off: a click picks squadrons only."), TEXT("TheaterAirNoLockOn"), false, TEXT("TheaterAirLockOn") },

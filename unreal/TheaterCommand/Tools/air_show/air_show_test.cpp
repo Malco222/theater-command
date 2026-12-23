@@ -47,6 +47,8 @@ namespace
 		if (RowEnv("AIR_SHOW_PRESS_ON")) S.SetPressOn(true);
 		// (AIR_SHOW_GUNS_TURN=1 "Guns and turrets follow their fire", Show::SetGunsTurn: a gunner fires when his gun bears)
 		if (RowEnv("AIR_SHOW_GUNS_TURN")) S.SetGunsTurn(true);
+		// (23 December 2026: AIR_SHOW_ENGINE_OUT=1 "An engine dies where you can see it", Show::SetEngineOut)
+		if (RowEnv("AIR_SHOW_ENGINE_OUT")) S.SetEngineOut(true);
 	}
 
 	/**

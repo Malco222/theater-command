@@ -358,6 +358,13 @@ void AAirBattle::DrawMarks(const FVector& EyeAt)
 				Loose.Add(K);
 			}
 		}
+		// (the row "flyB17New": her strikes on the skin that is seen, her own meshes', not her file's plainer shape)
+		if (Loose.Num() > 0 && !bWalked && Made.bHull && (Made.bNear || !bSkinMarks) && HullStrikes(Made, Loose))
+		{
+			bWalked = true;
+			Made.StrikeSkinShape = DrawnShape;
+			Loose.Reset();
+		}
 		if (Loose.Num() > 0 && !bWalked)
 		{
 			bWalked = true;

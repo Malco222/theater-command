@@ -55,7 +55,7 @@ export const checksLive = (g: Game): boolean => staffChecksOn(g) && dummyOn(g) &
  * For measuring (tools/general, the tests): told of each attack a dummy army stopped ('deterred'), and of each way a
  * staff found one out ('probe', 'patrol', 'battle', 'air'), and of each watcher sent to look ('eyes'). Null in play.
  */
-export const checkWatch: { tell: ((e: { what: 'deterred' | 'probe' | 'patrol' | 'battle' | 'air' | 'eyes'; nat: string; reg: number }) => void) | null } = { tell: null };
+export const checkWatch: { tell: ((e: { what: 'deterred' | 'probe' | 'patrol' | 'battle' | 'air' | 'orders' | 'eyes'; nat: string; reg: number }) => void) | null } = { tell: null };
 
 // ---- He believes it in attack ----------------------------------------------------------------------------
 
@@ -109,7 +109,7 @@ function standingAt(g: Game, nat: string, reg: number): DummyArmy | undefined {
   return dummiesOf(g, me).find((d) => d.reg === reg && atWar(g, nat, d.nat) && (g.regions[reg].ctrl === d.nat || allied(g, g.regions[reg].ctrl, d.nat)));
 }
 
-type How = 'probe' | 'patrol' | 'battle' | 'air';
+type How = 'probe' | 'patrol' | 'battle' | 'air' | 'orders';
 
 const wiseKey = (reg: number): string => `sc:wise:${reg}`;
 
@@ -148,11 +148,24 @@ function foundOut(g: Game, d: DummyArmy, by: string, how: How): void {
   const why = how === 'probe' ? `${adj} troops probed your line there in strength and met only your real corps`
     : how === 'patrol' ? `a ${adj} patrol in strength found nobody behind the rubber tanks`
     : how === 'air' ? `${adj} aircraft photographed it, and tanks that cast no shadow fool no camera`
+    : how === 'orders' ? `the orders the ${adj} staff captured name every corps you have there, and none of these`
     : `the fighting there showed the ${adj} staff what really stands in that province`;
   const text = `The enemy has seen through the dummy army ${inOrAt(r)}: ${why}. The rubber tanks are packed away.${checksBitten(g, d.reg)}`;
   note(g, { name: '', nat: d.nat }, d.reg, 'dummy', text, false);
-  headline(g, 'info', text, d.nat, d.reg);
+  headline(g, 'info', text, d.nat, d.reg, { head: `Your dummy army ${inOrAt(r)} is seen through` });
   checkWatch.tell?.({ what: how, nat: by, reg: d.reg });
+}
+
+/**
+ * (Captured orders, release 2, captured.ts.) A staff has taken the orders of one of the player's generals: they name
+ * the corps that really stand in these provinces, so a dummy army of his in one of them is seen through. Returns how
+ * many were. Nothing unless this rule works.
+ */
+export function staffReadOrders(g: Game, by: string, regs: number[]): number {
+  if (!checksLive(g) || by === g.human) return 0;
+  let n = 0;
+  for (const d of [...(g.intel.dummies ?? [])]) if (regs.includes(d.reg) && atWar(g, by, d.nat)) { foundOut(g, d, by, 'orders'); n++; }
+  return n;
 }
 
 // (Set while a staff's own probe at a dummy army is under way, so that what the probe meets is told as a probe.)

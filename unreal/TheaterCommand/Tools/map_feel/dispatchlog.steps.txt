@@ -5,7 +5,7 @@
 # under the month each was said in. J opens and closes it; so does DISPATCHES in the slim bar's MENU.
 # Run with the release 2 ship list (its row "dispatchlog" turns it on), or with -TheaterDispatchLog, beside
 # -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by 878). Each step's picture is step-NNN.png.
-# Before pictures: the same file with -TheaterR2Without=dispatchlog: steps 006, 008 and 012 show the map with no page
+# Before pictures: the same file with -TheaterR2Without=dispatchlog: steps 007, 008 and 014 show the map with no page
 # (J does nothing), and 010 is MISSING (no such row in the MENU), which is right.
 
 # 001: the table as it opens (Germany, September 1939, seed 1)
@@ -31,13 +31,18 @@ key	j
 # GUIDE, in the MENU's own type; then the page as in 007
 press	MENU
 press	DISPATCHES
-# 011: Esc closes it; the month ended
+# 011: Esc closes it
 close
+# 012-013: the month ended. A run of steps is asked as he is (only a run that takes
+# its pictures by itself is not): with armies still waiting, the first press ends nothing and says so on END THE MONTH,
+# which 012 must show, still in September 1939: "11 ARMIES WAIT" and under it "without orders. ENTER again ends the
+# month, TAB shows them." The second press ends the month: 013 must show October 1939
 end-month
-# 013: J in October. Must show the heading OCTOBER 1939 first, with what was said as the month turned, and SEPTEMBER
+end-month
+# 014: J in October. Must show the heading OCTOBER 1939 first, with what was said as the month turned, and SEPTEMBER
 # 1939 below it with the three lines of 007
 key	j
-# 014: the Guide's typed page. Must show, at the end of FINDING YOUR WAY ABOUT: "What your staff tells you at the top
+# 015-016: Esc, then the Guide's typed page. Must show, at the end of FINDING YOUR WAY ABOUT: "What your staff tells you at the top
 # of the map stands only a few seconds: DISPATCHES (J, or in the MENU) keeps the last thirty, newest first."
 close
 open-page	guide

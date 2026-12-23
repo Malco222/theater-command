@@ -32,10 +32,13 @@ close
 press	HIDE
 # 013: the tab clicked: the small map and its five buttons open again
 press	SMALL MAP
-# 014-016: MENU, OPTIONS, scrolled to the three rows: Screen size MEDIUM, The small map in the corner OPEN, The compass ON
+# 014-016: MENU, OPTIONS, and its heading THE SCREEN (release 2, tc.UI.OptionShelves: the page's rows stand under
+# headings, and a press on a heading's bar lists its rows): Screen size MEDIUM, The small map in the corner OPEN, The
+# compass ON among its first six rows. (Without the headings, 016 reads MISSING and the row stands some fifty rows down
+# the one long list, where a press cannot find it: the sizes are then photographed by launch word, see above.)
 press	MENU
 press	OPTIONS
-scroll-to	MEDIUM
+press	THE SCREEN
 # 017: Screen size pressed: SMALL (the options page itself two thirds of LARGE at once)
 press	MEDIUM
 # 018-020: back to the war, the BUILD board at SMALL, the town slid clear
@@ -45,7 +48,7 @@ check-province	Stockholm
 # 021-024: MENU, OPTIONS, Screen size pressed again: LARGE (today's size)
 press	MENU
 press	OPTIONS
-scroll-to	SMALL
+press	THE SCREEN
 press	SMALL
 # 025-027: back to the war, the BUILD board at LARGE, the town slid clear
 press	BACK TO THE WAR
@@ -54,7 +57,7 @@ check-province	Stockholm
 # 028-031: MENU, OPTIONS, Screen size pressed once more: MEDIUM again
 press	MENU
 press	OPTIONS
-scroll-to	LARGE
+press	THE SCREEN
 press	LARGE
 # 032-034: back to the war, the BUILD board at MEDIUM, the town slid clear
 press	BACK TO THE WAR

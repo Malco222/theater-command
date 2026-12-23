@@ -356,6 +356,9 @@ namespace AirShow
 	};
 
 	/** One aircraft as it is to be drawn. */
+	/** The parts an aircraft comes apart into; a wreck's piece may be several of them still in one. */
+	enum PartOf : int { PartBody = 1, PartStarboard = 2, PartPort = 4, PartTail = 8 };
+
 	struct PlaneOut
 	{
 		int Key = 0;
@@ -391,6 +394,12 @@ namespace AirShow
 		std::vector<int> DeadEngines;
 		bool bFeathered = false;
 		double Soot = 0.0;
+		/** (SetEngineOut) Each dead engine's airscrew as it runs down to its stop, one for each of DeadEngines in its
+		 * order: under 0 while it still turns too fast for its blades to be seen (the scene draws its disc as a live
+		 * one's); from 0 up, the degrees its blades have turned since they first showed, slowing, and the same number
+		 * from then on once they stand. Read only where bFeathered. Empty with the row off, and for an aircraft with
+		 * no dead engine: the scene stops a feathered airscrew at once where it stands, as before. */
+		std::vector<double> DeadTurned;
 		/** A bomber's bay doors, 0 shut to 1 open (the model's bay.port and bay.starboard turned that share of their
 		 * travel): opened on the last seconds of the bomb run, held open while the stick falls away, then shut. */
 		double Bay = 0.0;
@@ -416,6 +425,10 @@ namespace AirShow
 			bool bFiring = false;
 		};
 		std::vector<GunLine> GunLines;
+		/** What of it has torn away on its way down (PartOf; 0 whole), and how far out a wing parted, as a share of the span
+		 * from its middle. The piece that falls says the same of itself (Thing::Part). For the drawing of it only. */
+		int Gone = 0;
+		double GoneAt = 0.0;
 	};
 
 	/** The small things drawn in one mesh: a parachute, a piece of a wreck, a bomb or a torpedo. */
@@ -459,6 +472,10 @@ namespace AirShow
 		int Sort = -1;
 		double Sway = 0.0;
 		bool bTailFirst = false;
+		/** A piece: which of its aircraft's parts it is (PartOf; 0 a panel or a scrap), and where a wing of it parted, as
+		 * PlaneOut::GoneAt. Its aircraft's key is an eighth of its own. For the drawing of it only. */
+		int Part = 0;
+		double PartAt = 0.0;
 	};
 
 	/** An aircraft's size and where its engines and gun stations are, in its own frame (X forward, Y right, Z up). */
@@ -489,8 +506,12 @@ namespace AirShow
 	 */
 	void SetFineB17(bool bOn);
 	bool FineB17();
-	/** The model file a sculpted model is read from (Content/Models/<it>.json): "B17Fine" for "B17" when bFine, else its
-	 * own name. AAirBattle::ModelFor names its shapes by it, so every reader and every kept shape follows. */
+	/** The new B-17 in the finer one's place (the Battle rules card's row "flyB17New", with the Finer B-17 on; AIR-SCENE.md
+	 * item 120): set once as an air battle begins (AAirBattle::B17NewRead), read by FileOf and ShapeOf. Off unless set. */
+	void SetNewB17(bool bOn);
+	bool NewB17();
+	/** The model file a sculpted model is read from (Content/Models/<it>.json): "B17Fine" for "B17" when bFine ("Hull/B17New"
+	 * with NewB17), else its own name. AAirBattle::ModelFor names its shapes by it, so every reader and every kept shape follows. */
 	std::string FileOf(const std::string& Kind, bool bFine);
 	/**
 	 * The finer bombers and attack aircraft (the Battle rules card's "Finer bombers and attack aircraft", row flyPlanesFine):
@@ -697,6 +718,8 @@ namespace AirShow
 		int LeadToJoiner = 0;              // the box's lead's place given to one still joining it while one of it flew her place
 		long CloseHeldSteps = 0;           // Reconcile's steps a gap waited for a straggler near the box, one joining or a run
 		int Sagging = 0;                   // bombers flying their place with an engine out, sagging back in it (SetStragFall)
+		int WingDrops = 0;                 // engines that died with a wing dropped toward them (SetEngineOut)
+		int Staggers = 0;                  // bombers that fell out of a box and lost way at once (SetEngineOut)
 		int StragsOut = 0;                 // stragglers that went out to their dead engine's side behind a tight box before going down
 		long SweepStationSteps = 0;        // a sweeping escort's pilots' steps flown on station over its bombers (SetEscortOver)
 		int EscortsMadeOnStation = 0;      // escorts made at their station over their bombers as the battle opened
@@ -913,6 +936,42 @@ namespace AirShow
 		void SetStragFall(bool bOn) { bStragFall = bOn; }
 		bool StragFall() const { return bStragFall; }
 		double SagBackM = 25.0, SagDownM = 3.0, StragClearM = 60.0, StragOutMost = 8.0, StragOutPull = 0.25, StragApartSpans = 2.5;
+		/**
+		 * An engine dies where it can be seen (Brian, 23 December 2026: "i want it to feel like a movie and realistic
+		 * with engines being show out an bombers being slowed"). Measured at his own pace on 21 recordings before this,
+		 * every bomber type alike: the smoke began at once, but one falling out of her box was 14 to 20 real seconds
+		 * losing a single length on it, one her box kept was 10 seconds sagging three metres, no wing moved, and the
+		 * airscrew stood still from one frame to the next. Who loses an engine, when, and how far behind her box the
+		 * battle has her are the battle's, as before; with this on the scene marks the moment:
+		 * - her wing drops toward the engine that died, EngineDropDeg for the outer engine of four (less for an inner
+		 *   one, more for one of two; none for one on her centre line), over EngineDropIn air seconds, and her pilot
+		 *   brings it back over EngineDropOut and holds the dead side EngineHoldDeg high, as an aircraft is flown on
+		 *   the engines it has left. Drawn, and where her guns, her smoke and the rounds that strike her are laid
+		 *   (BankOf); the way she flies does not turn with it, so no place in a box moves for it. On her bomb run her
+		 *   wings are the bombsight's: brought level from EngineLevelS before her doors open and held so until they
+		 *   shut, whatever engine is dead or dies there, and the bank she may fly brought down to her run's over the
+		 *   same seconds (Fly); with her own bank it is never past HeavyBankMost;
+		 * - one falling out of her box loses way at once: StaggerLongs of her own length back over StaggerIn air
+		 *   seconds, her place going there no harder than StaggerPull, besides what the battle has her behind it,
+		 *   and her heading taken from her box's own way on, not from her place's as it runs back from her;
+		 * - one her box keeps (SetStragFall's sag) comes to her place no harder than SagPull, where SlotAheadPull was
+		 *   18 air seconds over it;
+		 * - and for StaggerFor air seconds from the engine's death her speed comes to what her place asks in StaggerLag
+		 *   (Cmd::Lag), not the four seconds a pilot's hand on four throttles takes: the thrust is gone, not eased off;
+		 * - each dead engine's feathered airscrew runs down to its stop over ScrewRunDown air seconds, its blades seen
+		 *   turning from ScrewSeenUnder of its speed, at ScrewSeenTurns turns an air second and slowing
+		 *   (PlaneOut::DeadTurned, ScrewTurned).
+		 * Off here; the air battle sets it from the card's "An engine dies where you can see it" (FLandLive's rule
+		 * "flyEngineOut"). Off: as before, to the byte.
+		 */
+		void SetEngineOut(bool bOn) { bEngineOut = bOn; }
+		bool EngineOut() const { return bEngineOut; }
+		double EngineDropDeg = 8.0, EngineHoldDeg = 2.0, EngineDropIn = 1.4, EngineDropOut = 3.2, EngineLevelS = 3.0;
+		double StaggerLongs = 1.0, StaggerIn = 3.5, StaggerPull = 10.0, StaggerFor = 8.0, StaggerLag = 0.8, SagPull = 6.0;
+		double ScrewRunDown = 3.0, ScrewSeenTurns = 4.0, ScrewSeenUnder = 0.35;
+		/** (SetEngineOut) A feathered airscrew Since air seconds after it began to stop: under 0 while its blades still
+		 * turn too fast to be seen, then the degrees they have turned since they showed (PlaneOut::DeadTurned). */
+		static double ScrewTurned(double Since, double RunDown, double SeenTurns, double SeenUnder);
 		/**
 		 * Escorts fly over their bombers (Brian, 11 December 2026: "the fighters that were covering the bombers were way
 		 * out ahead, which seems not realistic. The fighters should be flying above the bombers to protect them in a
@@ -1284,6 +1343,13 @@ namespace AirShow
 		std::vector<Fx> Effects;
 		/** A group's middle as shown now, at its height; false where there is no such group. */
 		bool Middle(int GroupId, Vec& OutAt, double& OutFace) const;
+		/** The key of a group's first aircraft, whose others' run on from it (-1: no such group): only read, for what each
+		 * wears of her own (Battle/AirHullOwn.h). */
+		int FirstKey(int GroupId) const
+		{
+			const auto First = FirstOf.find(GroupId);
+			return First == FirstOf.end() ? -1 : First->second;
+		}
 		/** The groups as shown now (interpolated), for labels and the camera. */
 		const std::map<int, Group>& Groups() const { return Now; }
 		const Checks& Checked() const { return Check; }
@@ -1331,6 +1397,7 @@ namespace AirShow
 			double Hdg = 0.0, Gam = 0.0, Spd = 100.0;
 			bool bBank = false;
 			double Bank = 0.0;
+			double Lag = 4.0; // air seconds for her speed to come most of the way to Spd (SetEngineOut: StaggerLag as an engine dies)
 		};
 
 		struct Craft
@@ -1380,10 +1447,18 @@ namespace AirShow
 			std::vector<int> DeadEngines;
 			bool bFeathered = false;
 			double SootAt = -1.0;    // the air time its dead engine's soot began to build
+			// (SetEngineOut; all as made with the row off)
+			std::vector<std::pair<int, double>> DeadAt; // each dead engine and the air time it died (EnginesNow)
+			double FeatherAt = -1.0;  // the air time its dead engines' airscrews were feathered
+			double LurchAt = -1.0;    // the air time the last of them died: her wing drops from then (BankOf)
+			double LurchFrom = 0.0, LurchDrop = 0.0, LurchHold = 0.0; // radians, + starboard wing down: as it was then, the drop, and what her pilot holds after
+			double LurchLevel = 0.0;  // 0 to 1: her wings brought level for her bomb run, whatever engine is dead (Bays)
 			// The way it falls, as the battle named it (AirShow.cpp, StartFall):
 			std::string FallName;    // the event's how (struck and collide play as another way, kept here as named)
 			int Look = 0;
 			double Turn = 1.0;       // +1 or -1: the way it rolls, spins or banks away
+			int Gone = 0;            // what has torn away (PartOf), and how far out: PlaneOut's
+			double GoneAt = 0.0;
 			double FireAt = -1.0, BoomAt = -1.0, Dur = 60.0; // fall seconds: its fire shows, it blows apart, it strikes
 			bool bDitch = false;
 			bool bLit = false;       // its fire showing
@@ -1808,6 +1883,7 @@ namespace AirShow
 		bool bTightBox = false;              // (SetTightBox)
 		bool bBoxClose = false;              // (SetBoxClose)
 		bool bStragFall = false;             // (SetStragFall)
+		bool bEngineOut = false;             // (SetEngineOut)
 		bool bEscortOver = false;            // (SetEscortOver)
 		bool bHitRun = false;                // (SetHitRun)
 		bool bGoHome = false;                // (SetGoHome)
@@ -2227,6 +2303,13 @@ namespace AirShow
 		/** A dead engine's trail as its state has it: burning, put out (the thin dark streak that stays), or out and
 		 * running oil smoke (white glycol first on a liquid-cooled type; a feathered one thinning to the streak). */
 		void DeadEngineTrail(Craft& C, bool bFire);
+		/** (SetEngineOut) Told each time an aircraft's dead engines or their feathering change: when each died, and the
+		 * wing drop the newest gives. Nothing with the row off. */
+		void EnginesNow(Craft& C);
+		/** Her bank as she is drawn, radians: the bank she flies at and, with SetEngineOut, the wing her dead engine
+		 * has dropped or her pilot holds up (never while she falls: StartFall takes it into her bank). */
+		double BankOf(const Craft& C) const { return BankOf(C, AirT); }
+		double BankOf(const Craft& C, double At) const;
 		void StopTrails(Craft& C);
 		/** Engine N's place (from 1, as the model's engine.N) in its own frame. */
 		static Vec EngineOf(const Craft& C, int N);

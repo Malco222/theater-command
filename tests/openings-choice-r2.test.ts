@@ -11,6 +11,7 @@ import { OPENINGS, OPENING_OP, backOf, couldPounce, friendNeed, helpAsks, helpTo
 import { landingWatch, reserveWatch, runAI } from '../src/campaign/ai';
 import { allied, atWar, capitulate, createGame, declareWar, fieldArmy, homeLost, setWar } from '../src/campaign/game';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { monthCard, monthMark } from '../src/campaign/monthcard';
 import { decide, fronts, holdsOurs, lostOverSea, opensOn, ops, opsOf, probing, prospect, quietWith, seaBase, seaChance, seaFoe, staffPhase, startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, runTurnAI, stepAI } from '../src/campaign/turn';
 import type { Corps, Game, Region } from '../src/campaign/types';
@@ -384,6 +385,7 @@ describe('at peace', () => {
       expect(off.flags['st:go:ITA'] ?? 0).not.toBe(off.turn);
       expect(off.flags[`st:cool:ITA:${op.id}`]).toBe(off.turn + 6);
       expect(off.headlines.some((h) => h.turn === off.turn && /Italy has stood its army down from your frontier/.test(h.text))).toBe(true);
+      expect(off.headlines.find((h) => h.turn === off.turn && /Italy has stood its army down/.test(h.text))!.head).toBe('Italy stands its army down from your frontier');
       expect(told).toContain(`off:ITA:${op.chief}`);
       expect(Object.keys(off.flags).filter((k) => k.startsWith('opn:up:') || k.startsWith('opn:me:'))).toEqual([]);
     } finally { openingWatch.tell = null; }
@@ -1145,3 +1147,41 @@ describe('a chance at sea', () => {
   });
 });
 
+
+describe('the moments that concern the player, on the month\'s card', () => {
+  it('have a title of their own, and the card sets them above the battles; other countries\' wars have none', () => {
+    const fra = opened('FRA');
+    const mark = monthMark(fra, 'FRA');
+    const at = fra.regions.find((r) => r.owner === 'FRA' && r.ctrl === 'FRA')!;
+    const last = (g: Game) => g.headlines[g.headlines.length - 1];
+    helpTold(fra, 'UK', 'I Corps', at);
+    expect(last(fra).head).toBe(`The United Kingdom stands by you at ${at.name}`);
+    // The card: a brass NEWS band, or the NEWS item above the first battle row where two bands stand already.
+    const card = monthCard(fra, mark, 'FRA');
+    const face = [...card.bands.map((b) => `${b.word}: ${b.head}`), ...card.rows.slice(0, card.show).map((r) => `${r.tag}: ${r.head}`)];
+    expect(face).toContain(`NEWS: The United Kingdom stands by you at ${at.name}`);
+    // A chance taken against him, on land and by sea; a friend's attack and landing for him.
+    const O: Opening = { ask: 0.8, enemy: 'FRA', why: 'tied', tied: 0.6, with: 'GER', friend: null };
+    openingTold(fra, 'ITA', O);
+    expect(last(fra).head).toBe('Italy takes its chance against you');
+    const corsica = fra.byName.Corsica.id;
+    openingLanded(fra, 'ITA', O, corsica);
+    expect(last(fra).head).toBe('Italy takes its chance by sea at Corsica');
+    const help: Opening = { ask: 0.85, enemy: 'GER', why: 'help', tied: 0.1, with: 'FRA', friend: 'FRA' };
+    openingTold(fra, 'UK', help);
+    expect(last(fra).head).toBe('The United Kingdom attacks to take the weight off you');
+    openingLanded(fra, 'UK', { ...help, enemy: 'ITA' }, fra.byName.Sardinia.id);
+    expect(last(fra).head).toBe('The United Kingdom lands at Sardinia');
+    // An enemy's attack on him to help a friend of its own.
+    openingTold(fra, 'ITA', { ...O, why: 'help', friend: 'GER' });
+    expect(last(fra).head).toBe('Italy attacks you to take the weight off Germany');
+    // An ally's chance against a third country is news as before, with no title: it is not his own war's moment.
+    const n = fra.headlines.length;
+    openingLanded(fra, 'UK', { ...O, enemy: 'ITA', with: 'FRA' }, fra.byName.Sardinia.id);
+    expect(fra.headlines.length).toBe(n + 1);
+    expect(last(fra).head).toBeUndefined();
+    // The title is display only: it is saved with the line and changes nothing else of the war.
+    const back = loadGame(saveGame(fra))!;
+    expect(back.headlines.filter((h) => h.head).map((h) => h.head)).toEqual(fra.headlines.filter((h) => h.head).map((h) => h.head));
+  });
+});

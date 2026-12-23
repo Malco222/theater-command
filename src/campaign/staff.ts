@@ -33,6 +33,7 @@ import { SIGHT, agentsOf, atWork, knowsBooks, oddsBand } from './intel';
 import { STAFF_FOG, genericDiv, reckonSeen, staffEye, underFog, unseenAt } from './staffknows';
 import { OPENINGS, OPENING_OP, atOnce, isOpeningOp, keepReadings, openingBoost, openingEffort, openingFor, openingOps, openingTold, pounceRead, pounceTold, staffsOwn, type Opening } from './opening';
 import { interceptEffort } from './intercepts';
+import { foreseenStaging } from './foreseen';
 import { startEngineers } from './engineers';
 import { openMorale } from './morale';
 import { numberDivisions } from './armies';
@@ -2320,6 +2321,9 @@ function build(g: Game, nat: string, skip?: FrontOpts['skip']): PlanPhase | null
     if (!op.staging || flag(g, `st:done:${nat}:${op.id}`) || g.turn > (op.to ?? 999)) continue;
     phase.staging = { ...(phase.staging ?? {}), ...op.staging };
   }
+  // (Release 2, foreseen.ts 'He has read your book', behind its switch.) Where the same attack has been thrown back
+  // month after month the staff expects the next one, and keeps a reserve in the place. Nothing with the switch off.
+  for (const [name, count] of Object.entries(foreseenStaging(g, nat, phase))) phase.staging = { ...(phase.staging ?? {}), [name]: Math.max(phase.staging?.[name] ?? 0, count) };
   // By the book, ground beyond the record's line is named in none of the staff's orders (line.ts).
   const open = (nm: string): boolean => !g.byName[nm] || !lineShut(g, nat, g.byName[nm]);
   for (const k of ['targets', 'objectives', 'axis', 'haltOrder'] as const) if (phase[k]?.some((nm) => !open(nm))) phase[k] = phase[k]!.filter(open);

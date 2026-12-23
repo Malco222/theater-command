@@ -168,6 +168,9 @@ function provinceRow(s: Game, x: OccupiedRow, up: boolean): PageRow {
   };
 }
 
+/** How many provinces of one country the room lists at most. */
+const LISTED = 6;
+
 /** THE OCCUPIED LAND: what each occupied country gives and how angry its people are, with TAKE MORE and EASE OFF for all of it, a country or a province. */
 export function occupiedPage(s: Game, up: boolean): RoomPage | null {
   const nat = s.human;
@@ -177,11 +180,12 @@ export function occupiedPage(s: Game, up: boolean): RoomPage | null {
   const people = [...new Set(all.map((x) => x.people))];
   const sections = people.map((who) => {
     const rows = all.filter((x) => x.people === who), on = rows.filter((x) => x.squeezed), angry = rows.reduce((t, x) => t + x.anger, 0) / rows.length;
-    // (The country as a whole first, then its most telling provinces: the richest three, and any that is ANGRY or worse.)
-    const shown = rows.filter((x, i) => i < 3 || x.anger >= SQUEEZE.from).slice(0, 6);
+    // (The country as a whole first, then its provinces: up to six in full. Of a larger country the most telling: the
+    // richest three, and any that is ANGRY or worse; the country's own row then says how many are left out.)
+    const shown = rows.length <= LISTED ? rows : rows.filter((x, i) => i < 3 || x.anger >= SQUEEZE.from).slice(0, LISTED), out = rows.length - shown.length;
     const whole: PageRow = {
       nat: who, title: `ALL OF IT  \u00B7  ${rows.length} ${rows.length === 1 ? 'PROVINCE' : 'PROVINCES'}`,
-      lines: [`Gives ${gives(rows.reduce((t, x) => t + x.money, 0), rows.reduce((t, x) => t + x.goods, 0), rows.reduce((t, x) => t + x.oil, 0))} a month in all.${on.length ? ` You are squeezing ${on.length === rows.length ? 'all of it' : `${on.length} of them`}.` : ''}`], meter: angry / 100,
+      lines: [`Gives ${gives(rows.reduce((t, x) => t + x.money, 0), rows.reduce((t, x) => t + x.goods, 0), rows.reduce((t, x) => t + x.oil, 0))} a month in all.${on.length ? ` You are squeezing ${on.length === rows.length ? 'all of it' : `${on.length} of them`}.` : ''}`, ...(out ? [`${out} more ${out === 1 ? 'is' : 'are'} not listed here. A province's own card has the same order.`] : [])], meter: angry / 100,
       buttons: [
         { label: 'TAKE MORE FROM ALL', act: `land:take:all:${who}`, ok: up && on.length < rows.length, tip: !up ? NOT_UP : on.length < rows.length ? 'Every province of theirs you hold.' : 'You are squeezing all of it already.' },
         { label: 'EASE OFF ALL', act: `land:ease:all:${who}`, ok: up && on.length > 0, tip: !up ? NOT_UP : on.length ? 'Every province of theirs you hold.' : 'You are taking no more than usual.' },

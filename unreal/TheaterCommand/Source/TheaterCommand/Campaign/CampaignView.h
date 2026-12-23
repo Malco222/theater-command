@@ -1450,6 +1450,19 @@ struct FGunsAlone
 	int32 From = INDEX_NONE;
 };
 
+/**
+ * (Release 2, captured orders; Rules captured.ts.) One arrow of a plan the player holds: where the blow is to come
+ * from and where it is to fall, whose it is, how many of its corps stand at the foot of it, and what the arrow is.
+ */
+struct FOrdersArrow
+{
+	int32 From = INDEX_NONE;
+	int32 To = INDEX_NONE;
+	FString Nation;
+	int32 Corps = 1;
+	uint8 Plan = 0; // 0 the blow, 1 the armoured thrust, 2 fast troops gathering, 3 a landing from the sea
+};
+
 struct FCampaignView
 {
 	FString Rules; // "stand-in" until the real rules are bundled in
@@ -1658,6 +1671,13 @@ struct FCampaignView
 	bool bRaidFog = false;
 	/** (Release 2, opening.ts) 'Countries take their chance': a staff that sees an army taken up elsewhere strikes it; allies attack to help a hard-pressed friend. */
 	bool bOpenings = false;
+	/** (Release 2, captured.ts) 'Captured orders': a general lost with his corps loses his orders to the country that beat him, for a month. */
+	bool bCaptured = false;
+	/** (Release 2, foreseen.ts) 'He has read your book': whoever throws the same attack back from one province month after month expects the next one there. */
+	bool bForeseen = false;
+	/** (Captured orders) The arrows of the plans the player holds this month, as the rules give them (view 'orders'), and a stamp that changes when they do (0: none). */
+	TArray<FOrdersArrow> OrdersArrows;
+	uint32 OrdersStamp = 0;
 	TMap<FString, FIntVector> DesignYears; // by nation: the year its tank, fighter and bomber designs have reached
 	FString Level; // the difficulty the grand campaign is on ("Colonel"); empty in a scenario
 	// (rules version 66) How deep the player plays: the depth's name ("Theatre command", or "Your own mix"), the plain
@@ -1814,6 +1834,7 @@ struct FAttackResult
 	int32 Prisoners = 0;
 	FString Price; // (Version 63) what it cost each side in men, and the share of those sent in, in a sentence
 	FString Paid, PaidSign; // (Version 84) who paid most of it and to what, in a sentence or two, with its sign (or none)
+	FString OrdersWon; // (release 2, the rule "Captured orders") a general's orders were taken in this battle: the rules' sentence, or none
 	float Odds = 0.0f; // the odds as they stood on the day
 	TArray<FTicketLine> Lines; // the Battle Ticket as it was on the day, read in the past
 	TArray<FBattleUnit> Attackers;

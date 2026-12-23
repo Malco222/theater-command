@@ -220,7 +220,7 @@ export function helpTold(g: Game, nat: string, corps: string, to: { id: number; 
   const key = `hlp:told:${nat}`;
   if (g.flags[key] !== undefined && g.turn - g.flags[key] < H.again) return;
   g.flags[key] = g.turn;
-  headline(g, 'info', `${Name(g, nat)} stands by you: its ${corps} is coming up to help hold ${to.name}. It stays its own to command, and goes home when its own line needs it.`, nat, to.id);
+  headline(g, 'info', `${Name(g, nat)} stands by you: its ${corps} is coming up to help hold ${to.name}. It stays its own to command, and goes home when its own line needs it.`, nat, to.id, { head: `${Name(g, nat)} stands by you at ${to.name}` });
 }
 
 /** A country's reading of whom a blow at a target would help. */
@@ -440,11 +440,13 @@ export function openingTold(g: Game, nat: string, o: Opening, at?: number): void
   const does = local ? `strikes at a weak point of ${whose} line${g.regions[at!] ? `, ${g.regions[at!].name}` : ''}` : `opens an offensive against ${yours ? 'you' : nameOf(g, o.enemy)}`;
   if (o.why === 'help' && o.friend) {
     const him = o.friend === me ? 'you' : nameOf(g, o.friend);
-    headline(g, foe ? 'event' : 'info', `${Name(g, nat)} ${does} to take the weight off ${him}${local ? '.' : `: its staff attacks on shorter odds than it would for itself.`}`, nat, at);
+    headline(g, foe ? 'event' : 'info', `${Name(g, nat)} ${does} to take the weight off ${him}${local ? '.' : `: its staff attacks on shorter odds than it would for itself.`}`, nat, at,
+      o.friend === me ? { head: `${Name(g, nat)} attacks to take the weight off you` } : yours ? { head: `${Name(g, nat)} attacks you to take the weight off ${him}` } : undefined);
     return;
   }
   const busy = o.with === me ? 'you' : nameOf(g, o.with);
-  headline(g, foe ? 'event' : 'info', `${Name(g, nat)} takes its chance: its staff reckons ${whose} army is taken up against ${busy}, and ${does}${local ? '. It will keep at it while the army it watches is away.' : ' on shorter odds than it would otherwise ask.'}`, nat, at);
+  headline(g, foe ? 'event' : 'info', `${Name(g, nat)} takes its chance: its staff reckons ${whose} army is taken up against ${busy}, and ${does}${local ? '. It will keep at it while the army it watches is away.' : ' on shorter odds than it would otherwise ask.'}`, nat, at,
+    yours ? { head: `${Name(g, nat)} takes its chance against you` } : undefined);
 }
 
 /**
@@ -459,13 +461,15 @@ export function openingLanded(g: Game, nat: string, o: Opening, at: number): voi
   if (!foe && !friend) return;
   const where = g.regions[at]?.name ?? 'the coast';
   if (o.why === 'help' && o.friend) {
-    headline(g, foe ? 'event' : 'info', `${Name(g, nat)} lands at ${where} to take the weight off ${o.friend === me ? 'you' : nameOf(g, o.friend)}.`, nat, at);
+    headline(g, foe ? 'event' : 'info', `${Name(g, nat)} lands at ${where} to take the weight off ${o.friend === me ? 'you' : nameOf(g, o.friend)}.`, nat, at,
+      o.friend === me || o.enemy === me ? { head: `${Name(g, nat)} lands at ${where}` } : undefined);
     return;
   }
   const whose = o.enemy === me ? 'your' : `${nameOf(g, o.enemy)}'s`;
   // (Taken up against the lander itself, in another theatre: "elsewhere" says it.)
   const busy = o.with === nat ? 'elsewhere' : `against ${o.with === me ? 'you' : nameOf(g, o.with)}`;
-  headline(g, foe ? 'event' : 'info', `${Name(g, nat)} takes its chance by sea: its staff reckons ${whose} army is taken up ${busy}, and lands at ${where}.`, nat, at);
+  headline(g, foe ? 'event' : 'info', `${Name(g, nat)} takes its chance by sea: its staff reckons ${whose} army is taken up ${busy}, and lands at ${where}.`, nat, at,
+    o.enemy === me ? { head: `${Name(g, nat)} takes its chance by sea at ${where}` } : undefined);
 }
 
 /** The side a country stands on or leans to, for a chance at peace: null outside both. */
@@ -719,7 +723,7 @@ export function pounceTold(g: Game, nat: string, x: string, what: 'up' | 'off' |
         ? `${Name(g, nat)} is bringing its army up to ${where}, to take the weight off ${nameOf(g, r.friend)}. It may declare war as soon as ${span}. Man the frontier you share with it and it will think again.`
         : `${Name(g, nat)} is bringing its army up to ${where}: its staff reckons ${whose} is taken up against ${busy}. It may declare war as soon as ${span}. Man the frontier you share with it, or see that army freed, and it will think again.`,
       me, frontierOf(g, me, nat), nat);
-    } else headline(g, 'event', `${Name(g, nat)} has stood its army down from your frontier: the moment has passed.`, nat);
+    } else headline(g, 'event', `${Name(g, nat)} has stood its army down from your frontier: the moment has passed.`, nat, undefined, { head: `${Name(g, nat)} stands its army down from your frontier` });
   } else if (allied(g, me, x) || allied(g, me, nat)) {
     if (what === 'up') headline(g, 'info', r?.why === 'took' && r.friend
       ? `${Name(g, nat)} is bringing its army up to ${nameOf(g, x)}'s frontier: ${nameOf(g, x)} made war on ${nameOf(g, r.friend)}, which stood on its side, and holds what it took.`

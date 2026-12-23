@@ -141,6 +141,19 @@ describe('THE OCCUPIED LAND', () => {
     expect(TC.act('land:ease:all:POL').note).toMatch(/You ease off \d+ provinces of Poland/);
     expect(TC.page('occupied', -1).headline).toMatch(/occupied provinces give you/);
   });
+  it('lists every province of a small country, and says how many it leaves out of a large one', () => {
+    occupier();
+    const large = TC.page('occupied', -1).sections[0].rows, count = Number(large[0].title.match(/(\d+) PROVINCES/)[1]);
+    expect(count).toBeGreaterThan(6);
+    expect(large[0].lines[1]).toContain(`${count - (large.length - 1)} more are not listed here`);
+    const g = now();
+    g.regions.filter((r) => r.owner === 'POL').slice(6).forEach((r) => { r.ctrl = 'POL'; });
+    TC.load(saveGame(g));
+    const small = TC.page('occupied', -1).sections[0].rows;
+    expect(small[0].title).toContain('6 PROVINCES');
+    expect(small.length).toBe(7); // the country's own row, then all six
+    expect(small[0].lines).toHaveLength(1);
+  });
   it('is on a province\'s own card too', () => {
     occupier();
     const warsaw = now().byName['Warsaw'].id;

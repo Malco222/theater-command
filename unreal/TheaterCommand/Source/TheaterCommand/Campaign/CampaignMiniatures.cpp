@@ -5,7 +5,9 @@
 #include "Campaign/StreetLife.h"
 #include "Campaign/GrandCity.h"
 #include "Campaign/CampaignUnitTable.h"
+#include "Battle/AirHullOwn.h"
 #include "Battle/AirLooks.h"
+#include "Battle/AirGrit.h"
 #include "TheaterCommand.h"
 #include "Dom/JsonObject.h"
 #include "Misc/FileHelper.h"
@@ -19,6 +21,8 @@
 #include "Misc/Crc.h"
 #include "Serialization/JsonSerializer.h"
 #include <atomic>
+#include <string>
+#include <vector>
 
 namespace
 {
@@ -102,6 +106,10 @@ namespace
 		bool bPiece = false;
 		TArray<FLinearColor> PaintColours;
 		TArray<int32> Wear, Blend, Soot; // (each 0 to 100 a point: chipped paint, how far into the second camouflage colour, exhaust soot)
+		// (An aircraft: what each of its paints is to the dirt of the row flyPlaneGrit, an AirGrit::Role a paint, by the name
+		// its file gives the paint, or by the plain build's eighteen where it names none. Read always, used with the row on;
+		// not in RawHash, which the log prints as it always has.)
+		TArray<uint8> GritRoles;
 		// (An aircraft's paint by date, the aircraft modeller's "schemes" (the Mustang's, 22 November 2026): each stands
 		// from its first month until the next begins, laid over the file's own colours paint by paint, and may give the
 		// side number its own ink. Before the first, the file's own colours stand.)
@@ -435,6 +443,23 @@ namespace
 					for (const TSharedPtr<FJsonValue>& Value : *SootList)
 					{
 						Raw->Soot.Add(static_cast<int32>(Value->AsNumber()));
+					}
+				}
+				{
+					TArray<FString> GritNames;
+					if (File->TryGetStringArrayField(TEXT("paint_names"), GritNames))
+					{
+						for (const FString& GritName : GritNames)
+						{
+							Raw->GritRoles.Add(static_cast<uint8>(AirGrit::RoleOf(TCHAR_TO_UTF8(*GritName))));
+						}
+					}
+					else
+					{
+						for (const std::string& GritName : AirGrit::PlainNames())
+						{
+							Raw->GritRoles.Add(static_cast<uint8>(AirGrit::RoleOf(GritName.c_str())));
+						}
 					}
 				}
 				FString Ink;
@@ -1297,9 +1322,12 @@ bool FMiniatureMesh::bCodeBuilt = false;
 bool FMiniatureMesh::bOldPieces = false;
 bool FMiniatureMesh::bTorpedoLoad = false;
 bool FMiniatureMesh::bMarkFit = false;
+bool FMiniatureMesh::bGroupTriangle = false;
 bool FMiniatureMesh::bPlaneShade = false;
 float FMiniatureMesh::PlaneShadeBy = 1.0f;
 ShipPaintCore::Options FMiniatureMesh::ShipPaint;
+bool FMiniatureMesh::bPlaneGrit = false;
+double FMiniatureMesh::PlaneGritBy[5] = { 1.0, 1.0, 1.0, 1.0, 1.0 };
 
 int32 FMiniatureMesh::SchemeOf(const FString& Name)
 {
@@ -1415,11 +1443,22 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 	// (and, an aircraft with paint by date, by which of its schemes stands in the painter's month: 0 its own colours.
 	// With one look for the whole war no scheme stands by the month: Brian, 26 November 2026, paint never by the year)
 	const int32 Livery = Raw->bAircraft && !UnitTable::OneLook() ? SchemeStanding(Raw->SchemeFrom) : 0;
+	// (the row flyPlaneGrit: on for this build, an aircraft, its paints' roles read; and the strengths asked)
+	const bool bGritNow = bPlaneGrit && Raw->bAircraft && Raw->GritRoles.Num() > 0;
+	AirGrit::Law GritLaw;
+	GritLaw.Soot = PlaneGritBy[0];
+	GritLaw.Film = PlaneGritBy[1];
+	GritLaw.Lines = PlaneGritBy[2];
+	GritLaw.Tone = PlaneGritBy[3];
+	GritLaw.Marks = PlaneGritBy[4];
 	// (and by whether it is painted with one look for the whole war: see UnitTable::OneLook)
 	const FString Key = (Era > 0 ? FString::Printf(TEXT("%s|%s|%d"), *Which, *Tag, Era) : Which + TEXT("|") + Tag) + (bWash ? TEXT("|wash") : TEXT(""))
 		+ (UnitTable::CloseMarks() ? TEXT("|close") : TEXT("")) + (Livery > 0 ? FString::Printf(TEXT("|scheme%d"), Livery) : FString())
 		+ (UnitTable::OneLook() ? TEXT("|one") : TEXT(""))
-		+ (bMarkFit && Raw->bAircraft ? TEXT("|fit") : TEXT("")) + (SwedenUnderOnly(Tag, Raw->bAircraft) ? TEXT("|underonly") : TEXT(""))
+		+ (bGroupTriangle && Raw->bAircraft ? TEXT("|triangle") : TEXT("")) + (bMarkFit && Raw->bAircraft ? TEXT("|fit") : TEXT("")) + (SwedenUnderOnly(Tag, Raw->bAircraft) ? TEXT("|underonly") : TEXT(""))
+		// (and by whether it is dirtied as a machine that has flown: an aircraft built for the air battle with the row
+		// flyPlaneGrit on, by the strengths asked; FMiniatureMesh::bPlaneGrit)
+		+ (bGritNow ? FString::Printf(TEXT("|grit%d"), AirGrit::KeyOf(GritLaw)) : FString())
 		// (and by whether it is shaded in its corners: an aircraft whose file carries a shade, built for the air battle
 		// with the row flyPlaneShade on; FMiniatureMesh::bPlaneShade)
 		+ (bPlaneShade && Raw->bAircraft && Raw->Worn.Num() > 0 ? FString::Printf(TEXT("|shade%d"), FMath::RoundToInt(PlaneShadeBy * 100.0f)) : FString())
@@ -1583,6 +1622,49 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 		}
 		// (painted metal chips: upper and under surfaces, nose, spinner, guns, legs, a bomb. Glass, rubber, scribed lines and soot do not.)
 		static const bool bPlaneMetal[18] = { true, true, true, true, true, false, false, true, false, false, false, false, false, true, true, false, false, false };
+		// (The row flyPlaneGrit: the dirt of every point of an aircraft, worked out once from her file's own lists, in the
+		// file's own axes (her nose toward +X there and her right hand at +Y: the model holds both turned about). With
+		// the row off the list is empty and nothing below is changed.)
+		std::vector<AirGrit::Mark> GritMarks;
+		std::vector<double> GritPoints, GritFacings;
+		std::vector<AirGrit::Role> GritRolesNow;
+		AirGrit::Shape GritShape;
+		float GritSooty[3] = { AirGrit::SootRgb[0], AirGrit::SootRgb[1], AirGrit::SootRgb[2] };
+		if (bGritNow && Raw->Paints.Num() == Raw->Points.Num())
+		{
+			const int32 GritCount = Raw->Points.Num();
+			GritPoints.reserve(static_cast<size_t>(GritCount) * 3);
+			GritFacings.reserve(static_cast<size_t>(GritCount) * 3);
+			for (int32 GritK = 0; GritK < GritCount; ++GritK)
+			{
+				const FVector& GritPoint = Raw->Points[GritK];
+				const FVector GritFacing = Raw->Facings.IsValidIndex(GritK) ? Raw->Facings[GritK] : FVector::UpVector;
+				GritPoints.push_back(-GritPoint.X);
+				GritPoints.push_back(-GritPoint.Y);
+				GritPoints.push_back(GritPoint.Z);
+				GritFacings.push_back(-GritFacing.X);
+				GritFacings.push_back(-GritFacing.Y);
+				GritFacings.push_back(GritFacing.Z);
+			}
+			for (const uint8 GritRole : Raw->GritRoles)
+			{
+				GritRolesNow.push_back(static_cast<AirGrit::Role>(GritRole));
+			}
+			GritShape.Points = GritPoints.data();
+			GritShape.Facings = GritFacings.data();
+			GritShape.Paints = Raw->Paints.GetData();
+			GritShape.Soot = Raw->Soot.Num() == GritCount ? Raw->Soot.GetData() : nullptr;
+			GritShape.Wear = Raw->Wear.Num() == GritCount ? Raw->Wear.GetData() : nullptr;
+			GritShape.Shade = Raw->Worn.Num() == GritCount ? Raw->Worn.GetData() : nullptr;
+			GritShape.Count = static_cast<size_t>(GritCount);
+			GritMarks = AirGrit::Lay(GritShape, GritRolesNow, GritLaw);
+			if (PlanePaints.Num() > 11)
+			{
+				GritSooty[0] = PlanePaints[11].R;
+				GritSooty[1] = PlanePaints[11].G;
+				GritSooty[2] = PlanePaints[11].B;
+			}
+		}
 		for (int32 K = 0; K < Raw->Points.Num(); ++K)
 		{
 			if (Raw->bShip && Raw->PaintColours.Num() > 0)
@@ -1634,6 +1716,15 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 				if (PlanePaints.Num() > 11 && Raw->Soot.IsValidIndex(K) && Raw->Soot[K] > 0)
 				{
 					Shade = FMath::Lerp(Shade, PlanePaints[11], 0.72f * FMath::Min(Raw->Soot[K], 100) / 100.0f);
+				}
+				// (The row flyPlaneGrit, 23 December 2026: what a season's flying has left on the point, worked out from the
+				// file's own lists before this loop (Battle/AirGrit.h): toward the soot, toward the grime, then the light
+				// its panel keeps. Off, or a clean mark: nothing is done here.)
+				if (GritMarks.size() > static_cast<size_t>(K) && !GritMarks[static_cast<size_t>(K)].Clean())
+				{
+					float GritInk[3] = { Shade.R, Shade.G, Shade.B };
+					AirGrit::Paint(GritMarks[static_cast<size_t>(K)], GritSooty, GritInk);
+					Shade = FLinearColor(GritInk[0], GritInk[1], GritInk[2], Shade.A);
 				}
 				// (The row flyPlaneShade, 15 December 2026: the file's own shade at the point, the shadow in its corners
 				// and its grime as Blender baked them (Tools/plane_shade.py), darkens its finished colour. Off, or a
@@ -1878,6 +1969,36 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 					{
 						Fresh.PaintedNumerals(At, Mark.Radius, Number, Facing, SideInk);
 					}
+					else if (Mark.Tag == TEXT("USA-GROUP"))
+					{
+						// (the white square a bomb group's letter stands on, Brian, 23 December 2026: "where is the bomber
+						// group division symbols on the tail"; the letter is each aircraft's own, Battle/AirHullOwn.h. In
+						// four by four, so that it follows the skin under it. Or, for a group of the division that wore
+						// one, a white triangle, its foot where AirHullOwn has it from the square's own place.)
+						const int32 MarkFirst = Fresh.Vertices.Num();
+						const FVector Out = Facing.GetSafeNormal();
+						const FVector Ahead = FMath::Abs(Out.Z) > 0.8 ? FVector(1.0, 0.0, 0.0) : FVector(0.0, 0.0, 1.0);
+						const FVector Up = (Ahead - Out * FVector::DotProduct(Ahead, Out)).GetSafeNormal(), Along = FVector::CrossProduct(Up, Out);
+						const FColor White = FLinearColor(FColor::FromHex(TEXT("CECCC0"))).ToFColor(true);
+						const FVector Foot = At + (FMath::Abs(Out.Z) > 0.8 ? Up * (AirHullOwn::TriWingX - AirHullOwn::WingX)
+							: FVector(AirHullOwn::TriFinX - AirHullOwn::FinX, 0.0, AirHullOwn::TriFinZ - AirHullOwn::FinSquareZ));
+						auto Place = [&](int32 A, int32 B)
+						{
+							const std::array<double, 2> Tri = AirHullOwn::TriAt(A * 0.5 - 1.0, B * 0.25);
+							return (bGroupTriangle ? Foot + Along * Tri[0] + Up * Tri[1] : At + (Along * (A * 0.5 - 1.0) + Up * (B * 0.5 - 1.0)) * Mark.Radius) + Out * 0.006;
+						};
+						for (int32 A = 0; A < 4; ++A)
+						{
+							for (int32 B = 0; B < 4; ++B)
+							{
+								Fresh.Quad(Place(A, B), Place(A + 1, B), Place(A + 1, B + 1), Place(A, B + 1), Out, White);
+							}
+						}
+						if (bMarkFit)
+						{
+							DrapeMark(Fresh, MarkFirst, bGroupTriangle ? Foot + Up * (AirHullOwn::TriTall * 0.4) : At, Facing, bGroupTriangle ? AirHullOwn::TriTall * 0.75 : Mark.Radius * 1.45, *Raw, MarkSkin);
+						}
+					}
 					else
 					{
 						const int32 MarkFirst = Fresh.Vertices.Num();
@@ -1888,6 +2009,44 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 							DrapeMark(Fresh, MarkFirst, At, Facing, Mark.Radius, *Raw, MarkSkin);
 						}
 					}
+				}
+			}
+		}
+		// (The row flyPlaneGrit: her markings and her number are painted over her skin, and the same smoke and oil have run
+		// over them. Every point laid past her file's own (they are her marks: Battle/AirBattle.cpp's SheenOnto goes by
+		// the same) takes the dirt of the coat's nearest point under it, the file's own soot with it, and is then dulled
+		// a little more. Its finish, the colour's alpha, is kept.)
+		if (GritMarks.size() > 0 && GritMarks.size() == static_cast<size_t>(Raw->Points.Num()))
+		{
+			const AirGrit::Under GritUnder(GritShape, GritRolesNow, GritMarks, GritLaw);
+			for (int32 GritK = Raw->Points.Num(); GritK < Fresh.Vertices.Num() && GritK < Fresh.Colors.Num(); ++GritK)
+			{
+				const FVector& GritAt = Fresh.Vertices[GritK];
+				const AirGrit::Mark GritHere = GritUnder.At(-GritAt.X, -GritAt.Y, GritAt.Z);
+				if (GritHere.Clean() && GritLaw.Marks <= 0.0)
+				{
+					continue; // (nothing to lay: the colour is left as it is, to the byte)
+				}
+				const FLinearColor GritWas(Fresh.Colors[GritK]);
+				float GritInk[3] = { GritWas.R, GritWas.G, GritWas.B };
+				AirGrit::Paint(GritHere, GritSooty, GritInk);
+				AirGrit::Dull(GritLaw, GritInk);
+				const uint8 GritFinish = Fresh.Colors[GritK].A;
+				Fresh.Colors[GritK] = FLinearColor(GritInk[0], GritInk[1], GritInk[2], 1.0f).ToFColor(true);
+				Fresh.Colors[GritK].A = GritFinish;
+			}
+			// (and the share of her shine each point keeps under its dirt, for the air battle's own finish on her)
+			Fresh.GritShine.Reserve(Fresh.Vertices.Num());
+			for (int32 GritK = 0; GritK < Fresh.Vertices.Num(); ++GritK)
+			{
+				if (GritK < Raw->Points.Num())
+				{
+					Fresh.GritShine.Add(static_cast<float>(AirGrit::ShineKept(GritMarks[static_cast<size_t>(GritK)], Raw->Soot.IsValidIndex(GritK) ? Raw->Soot[GritK] : 0)));
+				}
+				else
+				{
+					const FVector& GritAt = Fresh.Vertices[GritK];
+					Fresh.GritShine.Add(static_cast<float>(AirGrit::ShineKept(GritUnder.At(-GritAt.X, -GritAt.Y, GritAt.Z), 0)));
 				}
 			}
 		}
@@ -2168,6 +2327,11 @@ void FMiniatureMesh::Stamp(const FMiniatureMesh& Model, const FVector& Where, do
 	for (const int32 Index : Model.Triangles)
 	{
 		Triangles.Add(First + Index);
+	}
+	// (the row flyPlaneGrit: a dirtied aircraft's shine comes with her, where this mesh holds her alone)
+	if (Model.GritShine.Num() > 0 && Model.GritShine.Num() == Model.Vertices.Num() && GritShine.Num() == First)
+	{
+		GritShine.Append(Model.GritShine);
 	}
 	// (Release 2, funnel smoke: where the model's funnels end comes with it. Only a ship has any.)
 	for (const FVector& FunnelTop : Model.FunnelTops)
