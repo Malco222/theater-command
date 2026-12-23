@@ -3770,3 +3770,32 @@ with what they send (nothing of it is in any recording today, so every golden st
    twin-engined bomber: eighteen glasses): moved after them the same evening. `air_glass_test` G1 finds a cup under every glass.
    Tests: `python Tools/men_inside.py --check Content/Models` (any Python with bpy, 2 minutes); air_planes_fine_test pins the
    eleven files. Look for: a clean side below the Mustang's canopy, whole roofs, elbows behind the glass.
+127. **An airfield under the take-off, in sunlight; and no hard line across the country** (release 2, 23 December 2026,
+   evening; the Battle rules card's new row `flyHomeField`, "An airfield under the take-off", shipped ON, inside
+   `flyClimbShot`; `-TheaterAirNoHomeField` and `-TheaterAirHomeField` for one run). The Mac's own pictures of item 121's
+   scramble that day: "the take-off scene is nearly black, smeared ground, no airfield". Three causes: the shot lies 15 to
+   40 km from the target, where the country's picture has 24 or 96 m a point; nothing was ever built there; and Bremen's deck
+   is unbroken, so its shade (`AirSky::DeckShade`) left the ground a sixth of the sun.
+   **The field** (`Battle/AirField.h`, `.cpp`: plain C++, no engine): set out in metres from where the squadron stood, along
+   its take-off (`Flyover::Home`). Its ground is three pictures, 0.5 m a point near to and 10 m far off, painted by the
+   country's own painter with the field laid over it: runway, joints, tyre marks, mended craters, taxiing track, hard
+   standings, worn grass. What stands on it is built (`Build`): hangars, one burnt out, a watch office, huts, earth-banked
+   pens, lorries, flak posts, crews; the woods, hedges and houses round it are raised off the picture. Fifteen of the
+   squadron's own fighters stand in the pens, before the hangars and taxiing out, drawn as any aircraft
+   (`HomeFighters`), on wheels the field gives them, for their files have none. Nothing of it is counted.
+   **In the scene** (`Battle/AirBattleHome.cpp`): asked for once the battle's own ground is laid, painted and built on a pool
+   thread at the background's priority (`HomeAsk`), then laid hidden, a piece a frame (`HomeLay`): 11 pieces for Bremen, 328,000
+   faces. It is shown with the third shot and through the glide after it, and all of it, pictures too, is let go
+   when the glide ends (`HomeGone`). If it is not ready when the shot begins it is left out whole and the log says so; a picture
+   run waits for it. A battle whose ground no painter painted (Oahu's own stage) keeps item 121's shot as it was.
+   **The sunlight** (`HomeSun`, `AirSky::OpenOver`): a gap in the deck's shade over the field, whole for 1,300 m and closed 1,500 m
+   on, laid with the battle's shade picture as the flyover begins. It stays for the battle: the field is far behind it.
+   **The hard line.** The live raid at x4 showed a straight seam across the ground, sharp fields one side and smeared the
+   other: the edge of `AirLand`'s 8 m picture against the 24 m one. Each picture's last kilometres are now painted ever
+   coarser, to the next one's step at the edge (`AirLand::Frame::Rim`, `StepAt`: 3 km of the 8 m picture, 9 km of the 24 m
+   one). For everyone, no row.
+   Trap: `FAirLandMade` moved from AirBattle.cpp to `AirBattleLand.h`, for two files need it.
+   Tests: air_field_test (366 checks over the eight recordings with a scramble and seven nations). Look for on the Mac:
+   Bremen's opening from 9.5 s to the glide's end (still "00-flyover-guard"), the lines "the take-off's field, ..." with its
+   seconds and "the take-off's field gets ... of the sun", and no jump in frames as it is laid; and the ground of a live
+   raid at x4.

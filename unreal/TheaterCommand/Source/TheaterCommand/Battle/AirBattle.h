@@ -30,6 +30,7 @@ class UStaticMeshComponent;
 namespace AirShow { struct Fx; struct Shape; struct Group; struct PlaneOut; struct Thing; }
 namespace AirSheen { struct Sheen; struct OwnFinish; struct FillTune; } // (Battle/AirSheen.h: the rows flyB17Sheen, flyMustangMetal, flySkyFill)
 namespace AirHull { struct FLaying; struct FSooting; struct FLook; struct FPack; } // (Battle/AirHull.h: the rows flyB17New and flyTornOff)
+namespace AirSky { struct DeckShade; } // (Battle/AirSky.h)
 namespace AirHullOwn { struct Dirt; } // (Battle/AirHullOwn.h: how worn one of her raid is)
 class USceneComponent;
 class USkyLightComponent;
@@ -37,6 +38,7 @@ class USoundAttenuation;
 class USoundBase;
 struct FAirBattleState;
 struct FAirLandMade;
+struct FAirHomeMade;
 class UTexture2D;
 
 /**
@@ -798,6 +800,21 @@ private:
 	TArray<TObjectPtr<UTexture2D>> LandPictures;
 	UPROPERTY()
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> LandInks;
+	/** The home field under the opening's take-off (AirBattleHome.cpp): painted and built on the pool's threads, laid a
+	 * piece a frame (the next one's number; -1 all laid), shown with its shot, done with for the battle. */
+	TSharedPtr<FAirHomeMade, ESPMode::ThreadSafe> HomeMade;
+	TFuture<void> HomePainting;
+	int32 HomeLaid = 0;
+	bool bHomeShown = false;
+	bool bHomeDone = false;
+	UPROPERTY()
+	TArray<TObjectPtr<UTexture2D>> HomePictures;
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> HomeInks;
+	UPROPERTY()
+	TArray<TObjectPtr<UProceduralMeshComponent>> HomeWorks;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> HomeWheels;
 	/** The near picture's texels as laid, kept for the craters. */
 	TArray<FColor> LandNear;
 	/** A bomb's crater on the near picture where it fell on land (AirLand's Scar), sent with its smaller copies. */
@@ -1167,6 +1184,19 @@ private:
 	/** The deck's shade on all under it (AirSky::ShadeOf), the key light's light function M_DeckShade: under a deck
 	 * the key keeps its whole strength, the shade taking the sun away point by point (the art director, 22:37Z). */
 	void LayDeckShade();
+	/** The picture that light function reads, of a shade. */
+	static UTexture2D* DeckShadePicture(const AirSky::DeckShade& Shade);
+	/** The home field under the opening's take-off (the row "flyHomeField", AirBattleHome.cpp): the sun let through the
+	 * deck to it as the flyover begins; each frame its painting asked for, its pieces laid out of sight, shown with the
+	 * shot and taken away after the glide (HomeStep); its other fighters given to Draw (HomeDrawn). */
+	void HomeSun();
+	void HomeStep();
+	void HomeAsk();
+	bool HomeLay(int32 Piece);
+	void HomeGone();
+	double HomeInto() const;
+	void HomeFighters(double Into, std::vector<AirShow::PlaneOut>& Out) const;
+	void HomeDrawn(std::vector<AirShow::PlaneOut>& Out) const;
 	/** The deck carried on past the drawn tiles to the horizon as one smooth sheet (the art director, 22:37Z: the far
 	 * deck melting into a smooth pale sheet; under an overcast no bright band under its far edge): pale from over it,
 	 * the base's grey from under it. */
