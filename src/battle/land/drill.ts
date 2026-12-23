@@ -2486,8 +2486,9 @@ export class Drill {
       const dx = dx0 * k, dy = dy0 * k;
       pushed.set(m, was + d0 * k);
       m.x = clamp(m.x + dx, 1, f.w - 1);
-      // (one leaving the field goes on over its edge: put back on it, two touching there held each other till the cap)
-      m.y = m.lv !== undefined || m.y < 0 || m.y > f.h ? m.y + dy : clamp(m.y + dy, 1, f.h - 1);
+      // (one leaving the field goes on over its edge: put back on it, two touching there held each other till the cap. With no
+      // big trees told they still do, so that such a battle is drawn as ever)
+      m.y = (this.trunks && m.lv !== undefined) || m.y < 0 || m.y > f.h ? m.y + dy : clamp(m.y + dy, 1, f.h - 1);
       const ddx = m.x - x0, ddy = m.y - y0;
       if (m.v === 0 || !MOVING.has(m.pose)) m.spot = [m.x, m.y];
       if (m.role === 'lorry' && h.sq.veh.includes(m)) for (const x of h.sq.men) if (x.pose === 'mounted' && x.fell === undefined && this.lorryOf(h.sq, x) === m) { x.x += ddx; x.y += ddy; x.spot = [x.x, x.y]; }
