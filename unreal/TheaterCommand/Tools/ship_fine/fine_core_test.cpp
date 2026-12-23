@@ -3,6 +3,7 @@
 // file a ship is drawn with, which form she is shown in, and how her turrets train and fire (Battle/ShipTurrets).
 // Tools/ship_fine/run.sh builds and runs it.  Usage: fine_core_test <Source/TheaterCommand> <Content/Models/Ships/Fine>
 #include "Battle/LandJson.h"
+#include "Battle/NavyKin.h"
 #include "Battle/ShipFineCore.h"
 #include "Battle/ShipTurrets.h"
 
@@ -349,7 +350,9 @@ namespace
 			return Met;
 		};
 		Check(Times("ShipFineCore::Turned(Mesh, ") == 2, "her buffers and her halves both take their corners turned");
-		Check(Times("Mesh.Index[") == 1 && Times("GroupOf[static_cast<int32>(Mesh.Index[I])]") == 1 && Times("Mesh.Index.data()") == 0, "and nothing else hands them on as the file has them");
+		Check(Times("Mesh.Index[") == 1 && Times("GroupOf[static_cast<int32>(Mesh.Index[I])]") == 1 
+			&& Times("Mesh.Index.data()") == 1 && Times("ShipDecks::Of(Mesh.At.data(), Mesh.At.size() / 3, Mesh.Index.data(), Mesh.Index.size())") == 1,
+			"and nothing else hands them on as the file has them (but to the reading of her decks' heights, which has no sides)");
 		Check(Face.find("(Vertices[B] - Vertices[C]) ^ (Vertices[A] - Vertices[C])") != std::string::npos, "the older models' rule is the one this test holds her to");
 	}
 
@@ -369,6 +372,24 @@ namespace
 		Check(ShipFineCore::NameFor("ss", "GER", 5, "Submarine_GER", Has) == "Submarine_GER" && ShipFineCore::NameFor("mv", "UK", 5, "Freighter", Has) == "Freighter", "a boat and a merchant keep their own names");
 		Check(ShipFineCore::NameFor("ss", "GER", 5, "NoSuchBoat", Has).empty(), "and one without a finer file her older model");
 		Check(ShipFineCore::NameFor("bb", "JAP", 9 * 64, "", Has) == "Yamato" && ShipFineCore::NameFor("bb", "JPN", 9 * 64, "", Has) == "Yamato", "both ways of writing Japan's name");
+		// the dominions and India sail Britain's ships and Vichy and Free France France's, as the rules' own list of kin says
+		std::string Data;
+		Check(LandJson::ReadFile((Folder / "../../../../../../data/campaign/arsenal.json").string(), Data), "the rules' list of kin");
+		const size_t From = Data.find("\"kin\":"), Until = Data.find('}', From);
+		int Kin = 0;
+		for (size_t At = Data.find(": \"", From + 6); From != std::string::npos && At < Until; At = Data.find(": \"", At + 3))
+		{
+			const size_t End = Data.find('"', At + 3), Close = At - 1, Open = Data.rfind('"', Close - 1);
+			const std::string Hers = Data.substr(Open + 1, Close - Open - 1), Senior = Data.substr(At + 3, End - At - 3);
+			Check(NavyKin::ShipsOf(Hers) == Senior, Hers + " sails the ships of " + Senior);
+			for (const char* Class : { "bb", "ca", "dd", "cv" })
+			{
+				Check(ShipFineCore::NameFor(Class, Hers, 5 * 64, "", Has) == ShipFineCore::NameFor(Class, Senior, 5 * 64, "", Has), Hers + "'s " + Class + " is one of hers");
+			}
+			++Kin;
+		}
+		Check(Kin == 7 && ShipFineCore::NameFor("dd", "CAN", 64, "", Has) == "Destroyer_UK" && ShipFineCore::NameFor("bb", "FFR", 64, "", Has) == "Battleship_FRA", "all seven of them");
+		Check(ShipFineCore::NameFor("dd", "SWE", 64, "", Has) == "Destroyer" && ShipFineCore::NameFor("ca", "SOV", 64, "", Has) == "Cruiser", "a navy with no ships of its own gets the plain ones");
 		// a division is of one class, and both classes are met; Japan's carriers are told apart within one
 		std::map<std::string, int> Met, Decks;
 		for (int Piece = 1; Piece < 60; ++Piece)

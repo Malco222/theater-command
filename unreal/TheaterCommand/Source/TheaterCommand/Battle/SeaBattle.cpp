@@ -1820,6 +1820,11 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	// always passed and neither recipe file is laid over the kit's, below: Battle/SeaSplashRows.h)
 	bSplashRows = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaSplashes=");
 	bTorpedoColumn = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaTorpedoColumn=");
+	// (the owner's own sight of his sea battles, 23 December: the tracers of the ships' anti-aircraft guns as thin streaks,
+	// -TheaterSeaTracers=1, laid over the recipe below, and a flag on every ship, -TheaterSeaFlags=1, set on the stage
+	// before a ship is laid; each its own and both off by default)
+	bThinTracers = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaTracers=");
+	bShipFlags = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaFlags=");
 	// (the ship detail plan, round 1: the ships at sea, each off by default and each for review pictures until the art
 	// director's Mac check, so, as the reel's two, never taken in the month's scene inside a campaign.
 	// -TheaterSeaShipLight=: the file's shade on each point and the ships' top light, the art director's 0.10 asked as 1 or
@@ -1952,6 +1957,12 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		Effects->LayOver(UTF8_TO_TCHAR(SeaSplashRows::TorpedoFile));
 		UE_LOG(LogTheater, Log, TEXT("Sea battle: a torpedo's own column of water (-TheaterSeaTorpedoColumn=1, release 2)"));
 	}
+	// (the air scene's thin tracers were laid over its own recipe alone, so the fleets fired the land battle's thick ones)
+	if (bThinTracers)
+	{
+		Effects->LayOver(TEXT("battle-fx-sea-tracers.json"));
+		UE_LOG(LogTheater, Log, TEXT("Sea battle: thin tracers from the ships' anti-aircraft guns (-TheaterSeaTracers=1, release 2)"));
+	}
 	// (its ground: a ship's deck where the point lies over one, so a hit that is not on armour bursts on her deck, not at
 	// the sea inside her hull; the sea's face everywhere else)
 	if (!Effects->Begin(Root, UnitsPerMetre, [this](const FVector& Point)
@@ -2054,6 +2065,12 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		const int32 NearMost = FineNear.Typed.empty() || FineNear.bRefused ? 2 : FMath::RoundToInt32(FineNear.Value);
 		Stage->SetFineShips(true, NearMost, !ShotFolder.IsEmpty() && !bMonthScene);
 		UE_LOG(LogTheater, Display, TEXT("Sea battle: the finer ships, at most %d at once in the nearest form; their turrets %s."), NearMost, bTurrets ? TEXT("train on what they fire at") : TEXT("lie stowed"));
+	}
+
+	if (bShipFlags)
+	{
+		Stage->SetFlags(true);
+		UE_LOG(LogTheater, Display, TEXT("Sea battle: a flag on every ship (-TheaterSeaFlags=1, release 2)."));
 	}
 
 	// The paint: the wakes and tracks see-through and unlit (M_Highlight, by each point's alpha), the aircraft as the
@@ -5549,7 +5566,11 @@ void ASeaBattle::RunTrails()
 		{
 			const int32 Id = SeaParts::FireIds + Ship.Key;
 			const FVector2D Seat = At + Bow * (Long * 0.08);
-			const FVector Spot = World(Seat.X, Seat.Y, FMath::Min(Ship.Beam * 0.4, 8.0));
+			FVector Spot;
+			if (!Stage || !Stage->FireSeat(Ship.Key, Ship.Beam * 0.5, Spot)) // (on her real deck, leaning as she leans)
+			{
+				Spot = World(Seat.X, Seat.Y, FMath::Min(Ship.Beam * 0.4, 8.0));
+			}
 			if (FireTrails.Contains(Id))
 			{
 				Kit->TrailMove(Now, Id, Spot, Velocity);

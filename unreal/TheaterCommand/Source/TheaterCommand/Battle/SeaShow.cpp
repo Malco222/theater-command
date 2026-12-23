@@ -1,5 +1,7 @@
 #include "Battle/SeaShow.h"
 
+#include "Battle/NavyKin.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -260,8 +262,9 @@ namespace SeaShow
 		return F.Classes.at("ca");
 	}
 
-	double Show::Calibre(const std::string& Class, const std::string& Nation) const
+	double Show::Calibre(const std::string& Class, const std::string& Hers) const
 	{
+		const std::string Nation = NavyKin::ShipsOf(Hers);
 		// The main guns of each navy's ships of the class in the war's middle years, millimetres.
 		if (Class == "bb") return Nation == "USA" ? 406.0 : Nation == "JAP" ? 410.0 : Nation == "GER" ? 380.0 : Nation == "UK" ? 381.0 : Nation == "ITA" ? 381.0 : Nation == "FRA" ? 380.0 : 356.0;
 		if (Class == "ca") return 203.0;

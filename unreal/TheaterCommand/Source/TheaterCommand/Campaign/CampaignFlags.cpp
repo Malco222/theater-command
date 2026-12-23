@@ -995,23 +995,54 @@ namespace
 	}
 }
 
-bool CampaignFlags::Paint(const FString& Tag, const FLinearColor& NationColour, TArray<FLinearColor>& OutPixels)
+namespace
 {
-	FFlagPainter Painter(SizeX, SizeY);
-	const FDesign* Design = Designs().Find(Canonical(Tag));
-	if (Design)
+	/** Lays the nation's flag on the painter; false where none is known, and it gets a plain one. */
+	bool LayDesign(FFlagPainter& Painter, const FString& Tag, const FLinearColor& NationColour)
 	{
-		(*Design)(Painter);
-	}
-	else
-	{
+		const FDesign* Known = Designs().Find(Canonical(Tag));
+		if (Known)
+		{
+			(*Known)(Painter);
+			return true;
+		}
 		// No flag known: the nation's own colour, with a pale band top and bottom.
 		const FLinearColor Pale = FMath::Lerp(NationColour, FLinearColor::White, 0.5f);
 		Painter.Rows({ Pale, NationColour, Pale }, { 1.0, 4.0, 1.0 });
+		return false;
 	}
+}
+
+bool CampaignFlags::PaintAtSea(const FString& Flag, const FLinearColor& NationColour, TArray<FLinearColor>& OutPixels)
+{
+	FFlagPainter Painter(SizeX, SizeY);
+	bool bKnown = true;
+	if (Flag == TEXT("UK.navy"))
+	{
+		const FLinearColor Red = Hex(TEXT("C8102E"));
+		Painter.Field(White);
+		Painter.LongCross(Red, 0.75, 0.5, 0.06);
+		Painter.UnionFlag(0.0, 0.0, 0.69, 0.44);
+	}
+	else if (Flag == TEXT("UK.trade"))
+	{
+		RedEnsign(Painter, Hex(TEXT("C8102E")));
+	}
+	else
+	{
+		bKnown = LayDesign(Painter, Flag, NationColour);
+	}
+	OutPixels = MoveTemp(Painter.Pixels);
+	return bKnown;
+}
+
+bool CampaignFlags::Paint(const FString& Tag, const FLinearColor& NationColour, TArray<FLinearColor>& OutPixels)
+{
+	FFlagPainter Painter(SizeX, SizeY);
+	const bool bKnown = LayDesign(Painter, Tag, NationColour);
 	Painter.Hem();
 	OutPixels = MoveTemp(Painter.Pixels);
-	return Design != nullptr;
+	return bKnown;
 }
 
 TArray<FString> CampaignFlags::KnownTags()
