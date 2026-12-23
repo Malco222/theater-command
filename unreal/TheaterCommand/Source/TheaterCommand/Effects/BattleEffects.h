@@ -353,6 +353,9 @@ public:
 	 * together with SetSoftContact, which hangs a material of its own on the mesh. "-TheaterFilmGain=" is how brightly the
 	 * flames burn, for review pictures. */
 	bool SetFilm(bool bOn);
+	/** The moving sea under burning oil: how high it stands over the still one at a place of the world, metres (a scene
+	 * whose sea is flat never calls it). The flames SetFilm draws ride it; asked inside Tick, once a flame shown. */
+	void SetSeaUp(TFunction<double(const FVector& World)> MetresUp);
 	/** How the flashes' lamps are handed out, for a scene that wants its own (the sea's night fight, 25 November: look
 	 * bible S7, "gun flashes light the hulls"). Call once at open, before Begin or after it, on this thread. Without it
 	 * (ground, air) nothing changes: game.max_lamps lamps, the strongest flashes first, and no point light more is made.
