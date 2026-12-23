@@ -703,6 +703,13 @@ namespace
 		// has researched anti-tank guns brings batteries carved from its own power, so the card's odds stand. A real rule.
 		// Off until it is measured fair and he has seen it; -TheaterLandRuleAtGuns turns it on for a run.)
 		{ TEXT("atguns"), TEXT("Anti-tank guns"), TEXT("Infantry whose country has researched anti-tank guns brings them to the battle. Before the clock starts you drag them where you want them, and the computer places its own. Hidden in woods, hedges or houses, they wait until the tanks are close. When a gun's crew is dead, that gun is out of action. Needs Forest ambushes. Off: anti-tank guns are counted with the infantry and never seen. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoAtGuns"), false, TEXT("TheaterLandRuleAtGuns") },
+		// (The general uses his guns well, release 2: Brian, 23 December 2026 21:06Z, on "teach the computer to fight well
+		// with the new pieces: anti-tank guns, machine gun and mortar teams, and tanks that rifles can't destroy". The rules'
+		// LandBattle.gunwise, staffguns.ts: staff orders only, both staffs alike, nothing read that a staff's side has not
+		// found. It does something only where the field has machine-gun teams or anti-tank guns (Support teams in battle,
+		// Anti-tank guns) and Line of sight is on. A real rule. Off until he has said yes and seen it;
+		// -TheaterLandRuleGunwise turns it on for a run.)
+		{ TEXT("gunwise"), TEXT("The general uses his guns well"), TEXT("A computer general brings his machine guns and anti-tank guns forward with the infantry they belong to, and has them fire as soon as they see an enemy. His machine guns fire on the enemy his own men are attacking, his mortars shell an anti-tank gun that has his tanks under fire, and an anti-tank gun with no tank coming its way moves to where the tanks are fighting. Your own staff does the same with the units you leave to it; a gun you placed or ordered yourself stays yours. Needs Line of sight, and does something only with Anti-tank guns or Support teams in battle on. Off: he leaves them where they started until his infantry is already fighting. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoGunwise"), false, TEXT("TheaterLandRuleGunwise") },
 	};
 	const TCHAR* const RulesSection = TEXT("TheaterCommand.LandRules");
 }

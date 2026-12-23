@@ -604,6 +604,20 @@ export class LandBattle implements BattleSim<LandUnit> {
   /** (pierce) The guns a staff has laid on a tank block for the foot she is fighting, and which (ai.ts, gunsOnTanks). */
   tankAims = new Map<number, number>();
   /**
+   * The general uses his guns well (release 2; Brian, 23 December 2026: "teach the computer to fight well with the new
+   * pieces: anti-tank guns, machine gun and mortar teams, and tanks that rifles can't destroy"; staffguns.ts): the habits
+   * of a staff with its anti-tank batteries, its machine-gun and mortar teams and, before their guns, its tanks. Staff
+   * orders only: no weapon's figure, no die, and nothing a staff's side has not found. A real rule (it changes who
+   * wins), so off unless turned on, and with it off every staff orders as it did, to the last figure.
+   * gunwiseOnly: a measuring tool's, the one side whose staff has the habits (null: both, as in every played battle).
+   */
+  gunwise = false;
+  gunwiseOnly: Side | null = null;
+  /** (gunwise) What each of a staff's blocks was last told by these habits, and when: so an order is given once, not every second. */
+  gunNotes = new Map<number, { at: number; x: number; y: number; why: string }>();
+  /** (gunwise) The target these habits gave a team or a battery, by its id (staffguns.ts fireWhereTheFightIs): lifted when the habit no longer names one. */
+  gunAims = new Map<number, number>();
+  /**
    * The staff's strafing runs fly over what they hit (release 2; the land playtest's HITS-7: men 200 metres from the
    * strip fell to it). Each run is laid where its guns rake the most of what is owed (runsOver), not always down one
    * block's front, and a block no run can reach waits: its share is kept for the next strike, and only the last strike

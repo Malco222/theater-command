@@ -18,7 +18,8 @@
 // anti-tank weapons take a tank), bearers | nobearers (the stretcher bearers), runs | noruns (planes hit what they fly
 // over), long | nolong (tanks duel at long range), staff | nostaff (with pierce, the staffs know what stops a tank),
 // atguns | noatguns (anti-tank batteries of their own), stand, facing, teams (a stand is kept, units face the fire that
-// hurts most, every infantry force with its own machine guns and mortars: each with the ones before it); all
+// hurts most, every infantry force with its own machine guns and mortars: each with the ones before it), gunwise |
+// nogunwise (the general uses his guns well: the computer opponent thread's staff habits, staffguns.ts); all
 // but the first two are as ROWS below has them where not said. Every run is resumable.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -179,7 +180,7 @@ export const BANDS: [number, number][] = [[0.44, 0.8], [0.8, 1.2], [1.2, 1.7], [
 const bandOf = (o: number): number => BANDS.findIndex(([a, b]) => o >= a && o < b);
 
 interface Fighter { kind: string }
-interface Arm { luck: boolean; sight: boolean; pierce?: boolean; bearers?: boolean; runs?: boolean; long?: boolean; staff?: boolean; atguns?: boolean; stand?: boolean; facing?: boolean; teams?: boolean }
+interface Arm { luck: boolean; sight: boolean; pierce?: boolean; bearers?: boolean; runs?: boolean; long?: boolean; staff?: boolean; atguns?: boolean; stand?: boolean; facing?: boolean; teams?: boolean; gunwise?: boolean }
 function armOf(words: string): Arm {
   const a: Arm = { luck: false, sight: false };
   for (const w of words.split(',')) {
@@ -191,6 +192,7 @@ function armOf(words: string): Arm {
     else if (w === 'long' || w === 'nolong') a.long = w === 'long';
     else if (w === 'staff' || w === 'nostaff') a.staff = w === 'staff';
     else if (w === 'atguns' || w === 'noatguns') a.atguns = w === 'atguns';
+    else if (w === 'gunwise' || w === 'nogunwise') a.gunwise = w === 'gunwise';
     // (each works only with the ones before it, as in his game: land-bridge.ts landStartTicket)
     else if (w === 'stand') a.stand = true;
     else if (w === 'facing') a.stand = a.facing = true;
@@ -239,7 +241,7 @@ function open(x: Item, s: number, arm: Arm) {
   if (arm.luck) t.reckoning.spread = realLuckFor(t);
   else { delete t.reckoning.spread; t.reckoning.dice = t.reckoning.luck!; delete t.reckoning.luck; }
   const at = latLonFor(t.place.name);
-  const live = liveTicket(t, { ...ROWS, ...x.live, sight: arm.sight, ...(arm.pierce === undefined ? {} : { pierce: arm.pierce }), ...(arm.bearers === undefined ? {} : { bearers: arm.bearers }), ...(arm.atguns === undefined ? {} : { atguns: arm.atguns }), ...(arm.stand ? { stand: true } : {}), ...(arm.facing ? { facing: true } : {}), ...(arm.teams ? { teams: true } : {}), ...(arm.runs === undefined ? {} : { runs: arm.runs }), ...(arm.long === undefined ? {} : { longshot: arm.long }), me: null, ...(at ? { sky: { ...ticketSky(t), latLon: at } } : {}) } as Parameters<typeof liveTicket>[1]);
+  const live = liveTicket(t, { ...ROWS, ...x.live, sight: arm.sight, ...(arm.pierce === undefined ? {} : { pierce: arm.pierce }), ...(arm.bearers === undefined ? {} : { bearers: arm.bearers }), ...(arm.atguns === undefined ? {} : { atguns: arm.atguns }), ...(arm.gunwise ? { gunwise: true } : {}), ...(arm.stand ? { stand: true } : {}), ...(arm.facing ? { facing: true } : {}), ...(arm.teams ? { teams: true } : {}), ...(arm.runs === undefined ? {} : { runs: arm.runs }), ...(arm.long === undefined ? {} : { longshot: arm.long }), me: null, ...(at ? { sky: { ...ticketSky(t), latLon: at } } : {}) } as Parameters<typeof liveTicket>[1]);
   const sim = live.sim;
   if (arm.staff !== undefined) sim.pierceStaff = arm.staff;
   let h = 0;
