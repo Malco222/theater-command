@@ -62,6 +62,9 @@ namespace AirGrit
 		 * one that leaves no aircraft with a side much cleaner than her other and her far shape as dark as her near one;
 		 * the test holds both.) */
 		constexpr uint32_t OwnSeeds[OwnMany] = { 0u, 0xA66C39FDu, 0xEFDDF12Du, 0xB8D06B03u, 0xBF9964DBu };
+		/** The least and the most a share's stains, film or panel tone are evened by (Lay); past these a shape has too few
+		 * points of coat to say what her dirt comes to. */
+		constexpr double EvenLeast = 0.6, EvenMost = 1.6;
 
 		/** A streak's strength from 0 to 1: long fore and aft, narrow across, clean between one streak and the next. */
 		double Streaks(double X, double Y, double Z, double Long, double Wide, double FineLong, uint32_t Seed)
@@ -261,6 +264,42 @@ namespace AirGrit
 		auto Z = [&S](size_t K) { return S.Points[K * 3 + 2]; };
 		auto FileSoot = [&S](size_t K) { return S.Soot ? Clamp(static_cast<double>(S.Soot[K]), 0.0, 100.0) : 0.0; };
 
+		// A share other than 0 is evened. Its streaks, patches and panels lie in places of their own, and by chance they
+		// come out thicker or darker over the whole of her than share 0's do, by a twentieth of her coat's light and more:
+		// as much as the shares are meant to differ by (Brian, 23 December 2026: "the bombers look to dirty and mismatched
+		// now"). So her stains, her film and her panels' tone are brought to what share 0's come to over her coat, and
+		// what is left between two aircraft of a squadron is their shares' strengths (Shares) and where each one's dirt lies.
+		double StainEven = 1.0, FilmEven = 1.0, PanelEven = 1.0;
+		if (Hers != 0u)
+		{
+			auto FilmOf = [&](size_t K, uint32_t Seeds) {
+				const double Down = S.Facings ? Clamp((-S.Facings[K * 3 + 2] - 0.15) / 0.45, 0.0, 1.0) : 0.0;
+				const double Up = S.Facings ? (S.Facings[K * 3 + 2] > 0.5 ? 1.0 : 0.0) : 0.0;
+				const double Corner = S.Shade ? Clamp(1.0 - static_cast<double>(S.Shade[K]), 0.0, CornerDeep) : 0.0;
+				const double Worn = S.Wear ? Clamp(static_cast<double>(S.Wear[K]), 0.0, 100.0) / 100.0 : 0.0;
+				const double Streak = Streaks(X(K), Y(K), Z(K), StreakLong, StreakWide, StreakFine, 0x46494C52u ^ Seeds);
+				const double Patch = Noise(X(K) / (PatchWide * PatchLong), Y(K) / PatchWide, Z(K) / PatchWide, 0x50415443u ^ Seeds);
+				return (FilmBase + FilmUnder * Smooth(Down) + FilmCorner * Corner + FilmWalk * Worn * Up) * (FilmLow + FilmSpan * Streak) * (PatchLow + PatchSpan * Patch);
+			};
+			double StainHers = 0.0, StainFirst = 0.0, FilmHers = 0.0, FilmFirst = 0.0, PanelHers = 0.0, PanelFirst = 0.0;
+			for (size_t K = 0; K < S.Count; ++K)
+			{
+				if (RoleAt(K) != Role::Coat) continue;
+				FilmHers += FilmOf(K, Hers);
+				FilmFirst += FilmOf(K, 0u);
+				PanelHers += Panel(X(K), Y(K), Z(K), 0x50414E4Cu ^ Hers);
+				PanelFirst += Panel(X(K), Y(K), Z(K), 0x50414E4Cu);
+				const double Soot = FileSoot(K);
+				if (Soot <= 0.0) continue;
+				const double Most = StainMost * (1.0 - std::exp(-Soot / StainKnee));
+				StainHers += Most * (StainLow + (1.0 - StainLow) * Streaks(X(K), Y(K), Z(K), StainLong, StainWide, StainFine, 0x5354414Eu ^ Hers));
+				StainFirst += Most * (StainLow + (1.0 - StainLow) * Streaks(X(K), Y(K), Z(K), StainLong, StainWide, StainFine, 0x5354414Eu));
+			}
+			if (StainHers > 0.0) StainEven = Clamp(StainFirst / StainHers, EvenLeast, EvenMost);
+			if (FilmHers > 0.0) FilmEven = Clamp(FilmFirst / FilmHers, EvenLeast, EvenMost);
+			if (PanelHers > 0.0) PanelEven = Clamp(PanelFirst / PanelHers, EvenLeast, EvenMost);
+		}
+
 		// The stains: each point of the coat by its file's own soot, a faint one brought up most, in streaks fore and aft.
 		std::vector<float> Stain(S.Count, 0.0f);
 		for (size_t K = 0; K < S.Count; ++K)
@@ -269,7 +308,7 @@ namespace AirGrit
 			const double Soot = FileSoot(K);
 			if (Soot <= 0.0) continue;
 			const double Uneven = StainLow + (1.0 - StainLow) * Streaks(X(K), Y(K), Z(K), StainLong, StainWide, StainFine, 0x5354414Eu ^ Hers);
-			Stain[K] = static_cast<float>(Clamp(StainMost * (1.0 - std::exp(-Soot / StainKnee)) * Uneven, 0.0, 0.92));
+			Stain[K] = static_cast<float>(Clamp(StainMost * (1.0 - std::exp(-Soot / StainKnee)) * Uneven * StainEven, 0.0, 0.92)); // (StainEven, FilmEven and PanelEven are 1 for share 0: nothing of hers changes)
 		}
 		// Seams, rivets and fittings take the stain of the skin they lie on: the nearest point of the coat within reach.
 		{
@@ -306,14 +345,14 @@ namespace AirGrit
 			const double Patch = Noise(X(K) / (PatchWide * PatchLong), Y(K) / PatchWide, Z(K) / PatchWide, 0x50415443u ^ Hers);
 			double Film = (FilmBase + FilmUnder * Smooth(Down) + FilmCorner * Corner + FilmWalk * Worn * Up) * (FilmLow + FilmSpan * Streak) * (PatchLow + PatchSpan * Patch);
 			if (Is == Role::Bit) Film *= BitFilm;
-			double Dirt = L.Film * Film;
+			double Dirt = L.Film * Film * FilmEven;
 			if (Is == Role::Seam || Is == Role::Rivet)
 			{
 				const double Blot = Noise(X(K) / BlotWide, Y(K) / BlotWide, Z(K) / BlotWide, 0x424C4F54u ^ Hers);
 				Dirt += L.Lines * (Is == Role::Seam ? SeamDirt : RivetDirt) * BlotMost * Smooth(Clamp((Blot - BlotFrom) / (BlotTo - BlotFrom), 0.0, 1.0));
 			}
 			M.Dirt = static_cast<float>(Clamp(Dirt, 0.0, DirtMost));
-			if (Is != Role::Bit) M.Kept = static_cast<float>(Clamp(1.0 - L.Tone * (ToneDull + TonePanel * Panel(X(K), Y(K), Z(K), 0x50414E4Cu ^ Hers)), KeptLeast, 1.0));
+			if (Is != Role::Bit) M.Kept = static_cast<float>(Clamp(1.0 - L.Tone * (ToneDull + TonePanel * (Panel(X(K), Y(K), Z(K), 0x50414E4Cu ^ Hers) * PanelEven)), KeptLeast, 1.0));
 			else M.Kept = static_cast<float>(Clamp(1.0 - L.Tone * ToneDull, KeptLeast, 1.0));
 		}
 		return Out;
