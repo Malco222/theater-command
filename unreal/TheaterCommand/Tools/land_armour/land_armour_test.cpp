@@ -279,7 +279,8 @@ namespace
 		FLandArmour Chip;
 		Chip.Pad = 0.0f;
 		bool bRange = true;
-		double Dry = 0.0, Wet = 0.0, Burnt = 0.0, Paint = 0.0;
+		double Dry = 0.0, Wet = 0.0, Burnt = 0.0, Paint = 0.0, Roof = 0.0, RoofFar = 0.0;
+		bool bSame = true;
 		for (int K = 0; K < 200000; ++K)
 		{
 			const float3 Coat(One(Dice) * 0.6f, One(Dice) * 0.6f, One(Dice) * 0.6f);
@@ -287,7 +288,7 @@ namespace
 			const float4 Sheet = Four(), Steel = Four(), Mud = Four(), Mine(One(Dice) * 1.4f, One(Dice), One(Dice), One(Dice)), Also(One(Dice), One(Dice), One(Dice), 0.7f + 0.3f * One(Dice));
 			const float3 Lean(One(Dice) - 0.5f, One(Dice) - 0.5f, One(Dice) - 0.5f), Soil(0.105f, 0.080f, 0.050f);
 			const float Streak = One(Dice), Scrape = One(Dice), Broad = One(Dice), Soot = One(Dice) * One(Dice);
-			const auto Ask = [&](float Rain, float Snow, float Fire) { return Chip.Skin(Coat, Kind, High, Up, Sheet, Steel, Lean, Mud, Lean, Streak, Scrape, Broad, Mine, Also, Soil, Soot, Rain, Snow, Fire); };
+			const auto Ask = [&](float Rain, float Snow, float Fire, float Away = 0.0f) { return Chip.Skin(Coat, Kind, High, Up, Sheet, Steel, Lean, Mud, Lean, Streak, Scrape, Broad, Mine, Also, Soil, Soot, Rain, Snow, Fire, Away); };
 			for (const FLandArmourSpot& S : { Ask(0.0f, 0.0f, 0.0f), Ask(0.8f, 0.0f, 0.0f), Ask(0.1f, 1.0f, 0.0f), Ask(0.0f, 0.0f, 1.0f) })
 			{
 				for (const float V : { S.Colour.x, S.Colour.y, S.Colour.z })
@@ -298,6 +299,16 @@ namespace
 					&& std::isfinite(S.Slope.x) && std::isfinite(S.Slope.y) && std::isfinite(S.Slope.z);
 			}
 			const FLandArmourSpot A = Ask(0.0f, 0.0f, 0.0f), B = Ask(0.8f, 0.0f, 0.0f), C = Ask(0.0f, 0.0f, 1.0f);
+			// From the general's height her roofs are lifted, and nothing else is: not her sides, not on snow, not on sand.
+			const FLandArmourSpot D = Ask(0.0f, 0.0f, 0.0f, 1.0f), E = Ask(0.0f, 1.0f, 0.0f), F = Ask(0.0f, 1.0f, 0.0f, 1.0f);
+			const float3 Sand(0.42f, 0.31f, 0.18f);
+			const auto OnSand = [&](float Away) { return Chip.Skin(Coat, Kind, High, Up, Sheet, Steel, Lean, Mud, Lean, Streak, Scrape, Broad, Mine, Also, Sand, Soot, 0.0f, 0.0f, 0.0f, Away).Colour.y; };
+			bSame = bSame && (Up > 0.35f || D.Colour.y == A.Colour.y) && E.Colour.y == F.Colour.y && OnSand(0.0f) == OnSand(1.0f);
+			if (Up > 0.85f)
+			{
+				Roof += A.Colour.y;
+				RoofFar += D.Colour.y;
+			}
 			Dry += A.Colour.y;
 			Wet += B.Colour.y;
 			Burnt += C.Colour.y;
@@ -305,6 +316,9 @@ namespace
 		}
 		Check(bRange, "the chip stays in its range");
 		Check(Wet < Dry * 0.95, "rain darkens her");
+		Check(RoofFar > Roof * 1.5 && RoofFar < Roof * 2.1, "her roofs are paler for an eye high over the field");
+		Check(bSame, "and only they: not her sides, nothing on snow or sand");
+		Check(Chip.AwayOf(29.0f) == 0.0f && Chip.AwayOf(60.0f) > 0.4f && Chip.AwayOf(60.0f) < 0.6f && Chip.AwayOf(91.0f) == 1.0f, "close to her she is as she is");
 		Check(Burnt < Paint * 1.15, "a burnt one is no paler than her burnt paint");
 		Check(Dry < Paint * 0.85, "a used one is darker than her clean coat");
 		std::printf("the chip over 200000 spots: clean coat %.3f, used %.3f, in rain %.3f, burnt %.3f (linear green)\n", Paint / 2e5, Dry / 2e5, Wet / 2e5, Burnt / 2e5);

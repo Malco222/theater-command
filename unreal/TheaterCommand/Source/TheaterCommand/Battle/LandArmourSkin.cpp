@@ -180,7 +180,7 @@ namespace LandArmour
 					const auto At = [S](int Step, int From) { return (static_cast<float>((S * Step + From) % Spots) + 0.5f) / static_cast<float>(Spots); };
 					const float4 Sheet(0.35f * At(5, 2) * At(5, 2), 0.80f, 0.55f * At(3, 1), 0.35f * At(7, 4));
 					const FLandArmourSpot One = Skin.Skin(Painted, Kind, High, M.Normals[K * 3 + 2], Sheet, float4(0.5f, 0.5f, At(1, 0), At(3, 5)), None,
-						float4(0.5f, 0.5f, At(5, 3), At(7, 1)), None, At(3, 6), At(7, 3), At(5, 6), Mine, Also, Soil, 0.0f, static_cast<float>(On.Wet), static_cast<float>(On.Snow), 0.0f);
+						float4(0.5f, 0.5f, At(5, 3), At(7, 1)), None, At(3, 6), At(7, 3), At(5, 6), Mine, Also, Soil, 0.0f, static_cast<float>(On.Wet), static_cast<float>(On.Snow), 0.0f, 1.0f);
 					Sum = Sum + One.Colour * (1.0f / static_cast<float>(Spots));
 				}
 				M.Colours[K * 4] = ToByte(Sum.x);
