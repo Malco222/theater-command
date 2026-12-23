@@ -39,6 +39,12 @@ $CXX ${LAND_SHOW_FLAGS:-} $STRICT -pthread "$HERE/land_pack_test.cpp" "$SRC/Batt
 if command -v clang++ >/dev/null 2>&1; then
   clang++ ${LAND_SHOW_FLAGS:-} $STRICT -Wunreachable-code-aggressive -pthread "$HERE/land_pack_test.cpp" "$SRC/Battle/LandMen.cpp" -o "$OUT/land_pack_test_clang"
 fi
+# The dressed men (release 2, clothmen: Crowd::SetCloth): the same battle, each his own man, his gaits and feet, the bones
+# for the chip and the chip's own text (Battle/LandClothChip.inl).
+$CXX ${LAND_SHOW_FLAGS:-} $STRICT -pthread "$HERE/land_cloth_test.cpp" "$SRC/Battle/LandMen.cpp" -o "$OUT/land_cloth_test"
+if command -v clang++ >/dev/null 2>&1; then
+  clang++ ${LAND_SHOW_FLAGS:-} $STRICT -Wunreachable-code-aggressive -pthread "$HERE/land_cloth_test.cpp" "$SRC/Battle/LandMen.cpp" -o "$OUT/land_cloth_test_clang"
+fi
 # The men's worn look (release 2, tc.Look.Worn: Crowd::SetWearMix): off every look as before, on the field's soil on boots
 # and knees, rain, snow and each paint's roughness; the Mac's strict warnings. worn.sh also compares the looks with it off
 # against the code before it, to the byte.
@@ -53,8 +59,13 @@ $CXX $FLAGS -pthread "$HERE/land_front_test.cpp" "$SRC/Battle/LandMen.cpp" -o "$
 for F in "$@"; do
   "$OUT/land_show_test" "$F" "$SOLDIERS" "$ROOT/Content/Data/LandBattles/armies.json" || STATUS=1
   "$OUT/land_bank_test" "$F" "$SOLDIERS" "$ROOT/Content/Data/LandBattles/armies.json" "$SOLDIERS/pose_bank.json" || STATUS=1
+  "$OUT/land_cloth_test" "$F" "$SOLDIERS" "$ROOT/Content/Data/LandBattles/armies.json" || STATUS=1
   "$OUT/land_vat_test" "$F" "$SOLDIERS" "$ROOT/Content/Data/LandBattles/armies.json" "$SOLDIERS/pose_bank.json" || STATUS=1
   "$OUT/land_vat_pack_test" "$F" "$SOLDIERS" "$ROOT/Content/Data/LandBattles/armies.json" "$SOLDIERS/pose_bank.json" || STATUS=1
+done
+# (the dressed men of the armies no recording has: 75 seconds of Normandy each, fought by them)
+for SWAP in USA=UK,GER=ITA USA=FRA,GER=JAP USA=POL,GER=CHN; do
+  LAND_CLOTH_SECONDS=75 "$OUT/land_cloth_test" "$ROOT/Content/Data/LandBattles/normandy-1944.json" "$SOLDIERS" "$ROOT/Content/Data/LandBattles/armies.json" "$SWAP" || STATUS=1
 done
 "$OUT/land_pack_test" "$SOLDIERS" "$ROOT/Content/Data/LandBattles/armies.json" "$ROOT/Content/Models/Soldiers" || STATUS=1
 "$OUT/land_worn_men_test" "$SOLDIERS" "$ROOT/Content/Data/LandBattles/armies.json" "$SOLDIERS/pose_bank.json" || STATUS=1

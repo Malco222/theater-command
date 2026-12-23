@@ -79,6 +79,8 @@ export interface LandUnit extends UnitBase {
   ovr?: { on: number; to: [number, number]; back: [number, number]; leg: 'in' | 'back' };
   /** Found by its fire but not yet located, till this battle time: fire back at it strikes softer (LAND.hide.locate). */
   unloc?: number;
+  /** Found so while firing from far back, with sound ranging on (release 2, rangedAt): 'unloc' moves on while it is silent under cover. */
+  ranged?: boolean;
   /** Closed up till this battle time (release 2, LAND.closed): a tank block whose commanders are down inside. */
   closedTo?: number;
   /**

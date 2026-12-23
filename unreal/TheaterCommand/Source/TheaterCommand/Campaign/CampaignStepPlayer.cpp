@@ -653,7 +653,7 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 {
 	FCampaignSession* Session = Player.GetSession();
 	const ACampaignMapActor* Map = Player.GetMap();
-	bMissing = bMute = bError = bSaidWhy = bMonth = bPan = bLook = false;
+	bMissing = bMute = bError = bSaidWhy = bMonth = bPan = bLook = bFilm = false;
 	bAir = bAirDid = bAirHandBack = false;
 	AirWait.Reset();
 	bLand = bLandDid = bLandHandBack = false;
@@ -851,6 +851,25 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		else
 		{
 			Player.OpenPage(FString::Printf(TEXT("group:%d"), Group));
+		}
+	}
+	else if (Verb == TEXT("also-select-unit"))
+	{
+		// (Release 2, tc.UI.GroupOrder) Shift and a click on another of his armies, with one in hand: it is in hand as
+		// well, or let go again. MISSING with the switch off, with no army in hand, or where none of his stands there.
+		if (!Find(Step.Target) || Corps == INDEX_NONE)
+		{
+			bMissing = true;
+			Note = TEXT("no corps of that name");
+		}
+		else
+		{
+			TargetRegion = CorpsRegion;
+			if (!ACampaignPlayerController::IsGroupOrderStyle() || !Player.JoinHand(CorpsRegion))
+			{
+				bMissing = true;
+				Note = TEXT("no army is in hand to join, none of the player's stands in the field there, or tc.UI.GroupOrder is off");
+			}
 		}
 	}
 	else if (Verb == TEXT("order-province"))
@@ -1066,6 +1085,10 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		else if (Page == TEXT("ledger")) { Player.OpenLedger(); }
 		else if (Page == TEXT("buildboard")) { Player.OpenBuildBoard(INDEX_NONE); } // (release 2, tc.UI.Boards: the top bar's BUILD, the capital's board)
 		else if (Page == TEXT("builddoor")) { Player.OpenBuildDoor(); } // (release 2, tc.UI.BuildDoor: the top bar's one BUILD door, whose button carries no words)
+		else if (Page == TEXT("guide")) { Player.OpenHowToPlay(); } // (release 2: the Guide's typed page, "How to play")
+		else if (Page == TEXT("lessons")) { Player.OpenGuide(); } // (the guided start: the Guide's own list of lessons and staff notes, which draws its rows itself, so that no button of it can be pressed by its words: see "guide" below)
+		else if (Page == TEXT("dispatches")) { Player.OpenDispatches(); } // (release 2, tc.UI.DispatchLog: what the notice line has said lately)
+		else if (Page == TEXT("arms")) { if (!Player.ShowArmsLesson()) { bMissing = true; Note = TEXT("nothing to say on tanks and planes: the BUILD door is off, or the scenario buys neither"); } } // (release 2, tc.UI.BuildDoor)
 		else if (Page.StartsWith(TEXT("buildboard ")))
 		{
 			// "buildboard Nancy": that town's BUILD board, for a town past the strip's first nine chips (release 2, 10
@@ -1089,6 +1112,16 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 			bMissing = true;
 			Note = TEXT("no agent in hand, or no chip with those words on the card that can be pressed");
 		}
+	}
+	else if (Verb == TEXT("guide"))
+	{
+		// (the guided start) A press on the Guide's list, by what it does: on, off, back:<id> (a row that waits), again:<id> (SHOW ME AGAIN).
+		Player.PressGuide(Step.Target);
+	}
+	else if (Verb == TEXT("note"))
+	{
+		// (the guided start) A press on the staff note on the desk, by what it does: later, close, off.
+		Player.PressLesson(Step.Target);
 	}
 	else if (Verb == TEXT("press"))
 	{
@@ -1125,11 +1158,14 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		// A key of the keyboard, by the hand that key is bound to.
 		const FString Key = Step.Target.ToLower();
 		if (Key == TEXT("tab")) { Player.PressTab(); }
-		else if (Key == TEXT("enter") || Key == TEXT("return")) { bMonth = !Player.IsTableBusy() && !Player.GetEndAsk().bVisible; Player.PressEnter(); }
+		else if (Key == TEXT("enter") || Key == TEXT("return")) { bMonth = !Player.IsTableBusy() && !Player.GetEndAsk().bVisible && !Player.IsResultUp(); Player.PressEnter(); } // (release 2, tc.UI.ResultRibbon: with a battle's result on the ribbon, Enter puts it away and ends no month)
 		else if (Key == TEXT("esc") || Key == TEXT("escape")) { Player.PressEscape(); }
 		else if (Key == TEXT("space")) { Player.PressSpace(); }
 		else if (Key == TEXT("t")) { Player.ToggleDayNight(); }
 		else if (Key == TEXT("r")) { Player.OpenReports(); }
+		else if (Key == TEXT("k")) { Player.KeyMoment(); bFilm = Player.GetNewsreel().bOn; } // (release 2, tc.UI.MomentBanner: the banner's film or card; the picture is taken while the film runs)
+		else if (Key == TEXT("g")) { Player.PressGo(); } // (release 2: SHOW ME, TAKE ME THERE, or the banner's place)
+		else if (Key == TEXT("j")) { Player.OpenDispatches(); } // (release 2, tc.UI.DispatchLog: the page of what the notice line has said lately; nothing with the switch off)
 		else if (Key == TEXT("1"))
 		{
 			// (release 2, tc.UI.BuildDoor: the key 1 as its binding gives it, OpenScreen1: the BUILD door with the switch on, else the arsenal)
@@ -2011,7 +2047,7 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 				if (Name.EndsWith(Tail)) { Name = Name.LeftChop(FCString::Strlen(Tail)); }
 			}
 			int32 Region = INDEX_NONE, Sea = INDEX_NONE, Corps = INDEX_NONE, CorpsRegion = INDEX_NONE, Fleet = INDEX_NONE, Group = INDEX_NONE;
-			const bool bOfUnit = Step.Verb == TEXT("select-unit") || Step.Verb == TEXT("order-unit");
+			const bool bOfUnit = Step.Verb == TEXT("select-unit") || Step.Verb == TEXT("order-unit") || Step.Verb == TEXT("also-select-unit"); // (release 2, tc.UI.GroupOrder)
 			bFound = false;
 			if (!Name.IsEmpty() && !Step.bReplay && !bAirStep && Step.Verb != TEXT("press") && Step.Verb != TEXT("key") && Step.Verb != TEXT("load") && Step.Verb != TEXT("start") && Step.Verb != TEXT("ask-war")
 				&& Step.Verb != TEXT("wheel") && Step.Verb != TEXT("gesture") // (release 2, tc.Map.Trackpad: notches and fingers, no place)
@@ -2132,7 +2168,7 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 		const bool bBusy = Player.IsBusyForSteps() && (!bAir || bAirHandBack) && (!bLand || bLandHandBack);
 		// (release 2, tc.UI.BattlePortraits: a foot soldier's card waits for the battle's man, read aside, to stand in it)
 		const bool bMenComing = !bAir && !bLand && Player.GetMap() && Player.GetMap()->AreBattlePortraitsComing();
-		if (Clock < Settle || (bBusy && Clock < (bMonth ? 120.0f : 20.0f)) || (bMenComing && Clock < 20.0f)
+		if (Clock < Settle || (bBusy && Clock < (bMonth ? 120.0f : bFilm ? 5.5f : 20.0f)) || (bMenComing && Clock < 20.0f)
 			|| (!AirWait.IsEmpty() && Clock < AirWaitMost() && AirWaiting())
 			|| (!LandWait.IsEmpty() && Clock < 900.0f && LandWaiting()))
 		{

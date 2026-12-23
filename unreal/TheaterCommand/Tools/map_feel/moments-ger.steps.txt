@@ -1,0 +1,18 @@
+# The staff note on tanks and planes for a great power (release 2, tc.UI.BuildDoor): Germany's, beside Sweden's in
+# moments.steps.txt, run the same way. Each step's picture is step-NNN.png.
+
+# 001: the table as it opens (Germany, September 1939, seed 1)
+start	GER 1939-09 seed 1
+# 002: the opening flight skipped
+key	space
+# 003: the note. Must show: TANKS AND PLANES FOR GERMANY; "Tanks: Berlin can build them once you have 6,600, ready in 7
+# months." (or "now", where the treasury holds it); "Fighters: Berlin can build them now, ready in 3 months."; "Bombers:
+# Berlin can build them now, ready in 4 months."; "Order them all under BUILD on the top bar, or press 1."
+open-page	arms
+# 004: the Guide's typed page: the section TANKS AND PLANES FOR GERMANY under MONEY AND BUILDING, with how long the
+# saving takes where money is short
+open-page	guide
+close
+# 006: the board under BUILD: its cards agree with the note, town by town
+key	1
+close

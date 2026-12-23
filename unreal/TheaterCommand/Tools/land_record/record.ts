@@ -242,6 +242,8 @@ interface Track {
   s: number[];
   /** Battle time he fell. */
   d?: number;
+  /** Stretcher bearers: each fall he got up from, [fell, rose] (live.ts TrackOut.rose); d is then the one he did not. */
+  rose?: [number, number][];
   /** Scars, as the last view gave them (each has its own from-time). */
   mk?: unknown[];
   /** Battle time he left the list (his block ran off the field or was withdrawn): fade him out there. */
@@ -288,6 +290,7 @@ class TrackKeeper {
     }
     this.ldOn.set(key, !!m.ld);
     if (m.cl !== undefined) { const c = r2(m.cl); if (!tr.cl || tr.cl[tr.cl.length - 1] !== c) (tr.cl ??= []).push(c); }
+    if (tr.d !== undefined && tr.d !== m.d && (m.d === undefined || (m.back !== undefined && m.back >= tr.d))) { (tr.rose ??= []).push([tr.d, m.back ?? r2(t)]); delete tr.d; }
     if (m.d !== undefined) tr.d = m.d;
     if (m.mk) tr.mk = m.mk;
     delete tr.out;

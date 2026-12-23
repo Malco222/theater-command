@@ -140,5 +140,6 @@ private:
 	bool bLamplight = false;
 	void ApplyLight();
 	void LightRoom();
+	void LowerLamp(float Share); // (the film look: 0, the lamp stands as it always did; 1, as low as the film has it)
 
 };

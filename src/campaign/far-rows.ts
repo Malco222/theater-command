@@ -25,6 +25,7 @@
 //                                          East Africa and the Sahara posts by the record, and the forces facing them
 //   data/campaign/far-books.json           rulings 194 to 196: Japan's stocks of oil and supplies, the lanes that
 //                                          feed them, and America's submarines' worth against them
+//   data/campaign/far-goals.json          release 2: what the whole world's twelve other seats play for (goals.ts)
 //
 // While the far side's switch is off (stage.ts) nothing here happens and the game reads its data files as they are.
 // With it on, each block is laid over the data file it names, in place and once, as this module loads: objects by
@@ -83,6 +84,7 @@ import farGuards from '../../data/campaign/far-guards.json';
 import farAfrica from '../../data/campaign/far-africa.json';
 import farBooks from '../../data/campaign/far-books.json';
 import japanSeat from '../../data/campaign/far-japan-seat.json';
+import farGoals from '../../data/campaign/far-goals.json';
 import goals from '../../data/campaign/goals.json';
 import tech from '../../data/campaign/tech.json';
 
@@ -116,6 +118,8 @@ const FILES: [string, Obj][] = [
   ['far-books', farBooks],
   // (Japan's seat, ruling 196 points 6 and 7: its two goals, and Japan in America's long one.)
   ['far-japan-seat', japanSeat],
+  // (Release 2: goals for the twelve other seats of the whole world, by the rules goals.ts gives the old chart's 51.)
+  ['far-goals', farGoals],
   // (The owed shores, ruling 234's notes of 22:05Z and 22:10Z: last, so its amendments find every row laid.)
   ['far-shores', farShores],
 ];

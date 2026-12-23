@@ -33,8 +33,11 @@ import { fieldOut, keepsStores, shortOfOil, supIncome } from './resources';
 import { SIEGE, besieged } from './siege';
 import { atomBill } from './atom';
 import { watchBill } from './watch';
+import { wxBill } from './wxstations';
+import { moneyShare } from './squeeze';
 import { SURPLUS, surplusDue } from './surplus';
 import { formedWith, handDownCancelled, handDownPrice, handDownTaken, vetCancelled } from './unitcards';
+import { staffRaises } from './staffcards';
 import { prizeIncome, prizeOut, prizeRules } from './prizes';
 import { govMul } from './government';
 import { MANPOWER, drawMen, menSpare, ownMen, raisable, returnMen } from './manpower';
@@ -42,6 +45,7 @@ import { raiseMorale } from './morale';
 import { WORLD_MAP, armyIdle, peaceFooting, shoreOf, warFooting, warWorkLeft } from './world';
 import { footLabel, footLineStays, footShare } from './footing';
 import { bargainCost, bargainGoodsMoney, bargainMoney, bargainRules, bargainSales } from './bargains';
+import { staffKnows } from './staffknows';
 
 export interface BuildSpec { label: string; divs: number; cost: number; months: number; blurb: string }
 
@@ -259,8 +263,11 @@ export function provinceYield(g: Game, r: Region, nat: string = r.ctrl, whole = 
   // (An ally that keeps such a colony for its fallen country is no conqueror: the Indies in Britain's keeping after
   // May 1940 are no more a purse of London's than India is, and pay her a tenth of a keeper's share.)
   const far = farColony(r) && (own || allied(g, nat, r.owner)) ? BUDGET.farColony : null;
-  const fac = (own ? works : works * (PRODUCTION.occupiedIncome + lift)) * (far?.fac ?? 1);
-  const k = !own ? BUDGET.occupied + lift : colonyPurse(r) ? BUDGET.overseas : 1;
+  // (Release 2, squeeze.ts, behind its switch: an occupier that takes more gets more, and less where the people are angry.)
+  const taken = !own && g.occ && nat === r.ctrl;
+  const facShare = own ? 1 : taken ? moneyShare(g, r, PRODUCTION.occupiedIncome + lift) : PRODUCTION.occupiedIncome + lift;
+  const fac = (own ? works : works * facShare) * (far?.fac ?? 1);
+  const k = !own ? (taken ? moneyShare(g, r, BUDGET.occupied + lift) : BUDGET.occupied + lift) : colonyPurse(r) ? BUDGET.overseas : 1;
   // (One cut, not two: ruling 234(e)3. Where the far colony's tenth is taken, ruling 214's factor is not, and the
   // ground pays as any country's far colony does; the factor falls on the rest of that country's ground.)
   const worth = bare || !budgeted(g) || far ? 1 : landFactor(r);
@@ -365,6 +372,9 @@ export function upkeep(g: Game, nat: string): LedgerLine[] {
   // The border watch on its frontier, for a country at peace that keeps one (release 2, watch.ts).
   const watch = watchBill(g, nat);
   if (watch > 0) out.push({ key: 'watch', label: 'The border watch', amount: watch });
+  // Its weather posts and weather ships (release 2, wxstations.ts).
+  const wx = wxBill(g, nat);
+  if (wx > 0) out.push({ key: 'wx', label: 'Weather stations', amount: wx });
   return out;
 }
 
@@ -816,7 +826,8 @@ export function gunsWanted(g: Game, nat: string): boolean {
   if (guns >= G.most || guns * G.per >= rest) return false;
   let dug = 0;
   for (const c of g.corps) {
-    if (c.dead || !c.dug || !n.atWar.includes(c.nat) || !g.regions[c.reg].nb.some((j) => g.regions[j].ctrl === nat)) continue;
+    // (The enemy under your fog, release 2, staffknows.ts: a line is known to be dug in once its corps are identified.)
+    if (c.dead || !c.dug || !n.atWar.includes(c.nat) || !g.regions[c.reg].nb.some((j) => g.regions[j].ctrl === nat) || staffKnows(g, nat, c).level === 'none') continue;
     if (++dug >= G.facing) return true;
   }
   return false;
@@ -900,7 +911,9 @@ export function aiProduction(g: Game, nat: string): void {
     if (spare < cost * BUDGET.debt.aiMargin) break;
     // Nor does it raise new corps with men its armies in the field are waiting for (the grand campaign).
     if (!men(kind, specOf(g, kind)!.divs)) break;
-    if (!orderCorps(g, nat, kind, at)) break;
+    // (Release 2, staffcards.ts 'The staff prepares') A computer staff raises it round veterans where it has a seasoned
+    // corps standing whole and out of contact: the same corps at the same price. Null with the switch off.
+    if (!(staffRaises(g, nat, kind, at) ?? orderCorps(g, nat, kind, at))) break;
     spare -= cost;
   }
 }

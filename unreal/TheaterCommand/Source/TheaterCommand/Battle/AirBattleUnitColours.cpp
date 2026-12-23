@@ -138,6 +138,7 @@ bool AAirBattle::UnitColoursFor(int32 Key, const FString& Kind, FString& Look)
 	}
 	S.UnitColoursLook = Wears;
 	S.UnitColoursKind = Name;
+	S.UnitColoursOwn = AirGrit::OwnOf(Key, S.PlaneGritOwns); // (her share of the dirt of the row flyPlaneGrit, as PlaneMesh gave her shape)
 	const std::string Key8 = AirUnitColours::KeyOf(Known.Model, Wears) + (Wears.bFinStripes ? "" : " plain rudder");
 	Look = UTF8_TO_TCHAR(Key8.c_str());
 	const std::string Logged = Group->second.Name + "|" + Name;
@@ -153,7 +154,7 @@ bool AAirBattle::UnitColoursFor(int32 Key, const FString& Kind, FString& Look)
 	return true;
 }
 
-bool AAirBattle::UnitColoursLay(bool bFar, const FVector& Middle, double Fit, TArray<FVector>& Points, TArray<int32>& Triangles, TArray<FVector>& Normals, TArray<FColor>& Colors)
+bool AAirBattle::UnitColoursLay(bool bFar, const FVector& Middle, double Fit, TArray<FVector>& Points, TArray<int32>& Triangles, TArray<FVector>& Normals, TArray<FColor>& Colors, TArray<uint8>* Earned)
 {
 	if (!State)
 	{
@@ -184,7 +185,13 @@ bool AAirBattle::UnitColoursLay(bool bFar, const FVector& Middle, double Fit, TA
 			return false;
 		}
 	}
-	const AirUnitColours::Coat Coat = AirUnitColours::Paint(M, Known->second.Found, bFar, S.UnitColoursPalette, S.UnitColoursLook);
+	// (the row flyPlaneGrit: an earned colour is dirtied as the paint it covers is, by the marks the miniatures laid on
+	// the same file's points (AirUnitColours::GritOf: the same lists, the same law). Off, or an aircraft the row leaves
+	// alone (AirGrit::OwnPaint, the new B-17): none, and laid as before.)
+	AirGrit::Law GritLaw = S.PlaneGritLaw;
+	GritLaw.Own = S.UnitColoursOwn; // (the aircraft's own share of it: the marks of the shape this look is laid on)
+	const std::vector<AirGrit::Mark> GritMarks = S.PlaneGritOn == 1 && !AirGrit::OwnPaint(S.UnitColoursKind) ? AirUnitColours::GritOf(M, bFar, GritLaw) : std::vector<AirGrit::Mark>();
+	const AirUnitColours::Coat Coat = AirUnitColours::Paint(M, Known->second.Found, bFar, S.UnitColoursPalette, S.UnitColoursLook, GritMarks.empty() ? nullptr : &GritMarks);
 	if (Coat.Points.empty() && Coat.Cuts.empty())
 	{
 		return false;
@@ -218,6 +225,10 @@ bool AAirBattle::UnitColoursLay(bool bFar, const FVector& Middle, double Fit, TA
 		ShadedInk.A = Finish;
 		return ShadedInk;
 	};
+	if (Earned)
+	{
+		Earned->Init(0, Points.Num());
+	}
 	const std::vector<int> Before(Triangles.GetData(), Triangles.GetData() + Triangles.Num());
 	std::vector<int> After;
 	std::vector<std::pair<int, int>> Added;
@@ -244,6 +255,10 @@ bool AAirBattle::UnitColoursLay(bool bFar, const FVector& Middle, double Fit, TA
 		Points.Add(At);
 		Normals.Add(Facing.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector));
 		Colors.Add(Co.bEarned ? Shaded(Co.Colour.R, Co.Colour.G, Co.Colour.B, Byte(Mixed[3]), bShadeKept ? Light : 1.0) : FColor(Byte(Mixed[0]), Byte(Mixed[1]), Byte(Mixed[2]), Byte(Mixed[3])));
+		if (Earned)
+		{
+			Earned->Add(Co.bEarned ? 1 : 2);
+		}
 		if (bShadeKept)
 		{
 			LightOf.Add(Light);
@@ -254,6 +269,10 @@ bool AAirBattle::UnitColoursLay(bool bFar, const FVector& Middle, double Fit, TA
 	{
 		FColor& C = Colors[Each.first];
 		C = Shaded(Each.second.R, Each.second.G, Each.second.B, C.A, LightOf.IsValidIndex(Each.first) ? LightOf[Each.first] : 1.0);
+		if (Earned)
+		{
+			(*Earned)[Each.first] = 1;
+		}
 	}
 	Triangles.Reset(static_cast<int32>(After.size()));
 	for (const int Corner : After)

@@ -24,6 +24,7 @@ public:
 	ACampaignCameraPawn();
 
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void BeginPlay() override; // (the film look puts its lens on here)
 
 	/** The camera's focus stays within this distance of the middle of the table. */
 	void SetBounds(const FVector2D& InHalfExtent) { HalfExtent = InHalfExtent; bBoxed = false; }

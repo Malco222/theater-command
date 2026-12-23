@@ -65,6 +65,9 @@ namespace AirLooks
 
 	// ---- flyHitSkin -----------------------------------------------------------------------------------------------
 
+	/** A point in the model's own frame (AirScrew's Vec3). */
+	using Vec3 = AirScrew::Vec3;
+
 	/** One strike's mark on her skin, in her mesh's own frame and units (Units a metre): where it lies on the skin and the
 	 * way out there; Soot its half width in metres, Hole its hole's share of that, Dark how dark its soot, Ragged and Star
 	 * how torn (AirBattleMarks.cpp's MarkLooks), Kind (0 a round, 1 a cannon shell, 2 a heavy one), Turn in degrees, Aft the
@@ -82,17 +85,70 @@ namespace AirLooks
 	 * Lays one strike onto Out: soot blown back over her paint (her own paint darkened, drawn out toward the tail), a lip
 	 * of torn bare metal (bright aluminium: the paint is gone there), and the hole, near black; a shell's torn into a star.
 	 * Each a fan a few millimetres over the one under it (LiftM each), both faces. Returns the triangles laid.
+	 * Skin: her skin's triangles about it (three corners each, any order round), where given: each fan is bent along that
+	 * skin and ends at its edge, so that nothing of a mark by a wing's trailing edge or a canopy's rear hangs in the air
+	 * (Brian's Mac, 23 December 2026). Without it, or with none near, flat, as it was.
 	 */
-	int LayStrike(const Strike& S, double Units, Coloured& Out);
+	int LayStrike(const Strike& S, double Units, Coloured& Out, const std::vector<Vec3>* Skin = nullptr);
 	constexpr unsigned char MetalRgb[3] = { 196, 198, 201 };
 	constexpr unsigned char HoleRgb[3] = { 14, 13, 12 };
 	constexpr unsigned char SootRgb[3] = { 34, 31, 28 };
 	constexpr double StrikeLiftM = 0.004;
 
-	// ---- flyMarkFit -----------------------------------------------------------------------------------------------
+	/**
+	 * A strike on glass that is seen through (the rows "flyGlass" and "flyB17New"). Brian's Mac, 23 December 2026, the silver
+	 * Mustang from 8 m: the black hole, the ring of bare metal and the disc of soot of two rounds hung in the air beside her
+	 * pilot's face, laid on a clear canopy as on her skin. Perspex has no paint to scorch and no metal to bare: it stars.
+	 * The same on painted glass, which is no metal either. Panes: her panes' corners, three a pane, in the frame and units of
+	 * the strike's place.
+	 */
+	struct Pane
+	{
+		bool bOn = false;
+		double Away = 0.0;
+		Vec3 At, Out;
+	};
+	/** The nearest place on the panes to From, and the way its pane faces, on the side Toward points to. */
+	Pane NearestPane(const Vec3& From, const Vec3& Toward, const std::vector<Vec3>& Panes);
+	/** Where a strike lies on her glass (bOn false: it does not): the glass is as near to where it struck (Struck) as her
+	 * skin is (Laid, where it was laid on that), or its marks, reaching Reach round it there, would lie over a pane. */
+	Pane PaneStruck(const Vec3& Struck, const Vec3& Laid, const Vec3& Toward, double Reach, const std::vector<Vec3>& Panes);
+	/** How far a strike's soot, ring and hole reach round it, as a share of its half width (behind it farther, by the air). */
+	constexpr double StrikeReach = 1.3;
+	/**
+	 * A strike laid on what is inside her cockpit or a turret (her pilot, his sight, the far wall's lining), brought out to
+	 * where the round came in. The same Mustang on the day's last build: one black hole in its ring still hung before her
+	 * pilot's face, behind the windscreen's frame, for the place it struck was nearer to what is in there than to the glass.
+	 * Inside is a place whose own face has a wall or a pane before it nearly whichever way it looks (InsideFar, metres), a
+	 * pane somewhere among them; from there the way out (Toward) is followed to the last pane or wall on it. Returns the pane there, or one the
+	 * mark would lie over (Reach); or, bOn false, the skin there in Outside, and in Which its triangle. bInside false: it
+	 * lay on the outside, and nothing is changed. Skin: every triangle of hers within InsideFar of the place.
+	 */
+	struct Brought
+	{
+		bool bInside = false;
+		Pane On, Outside;
+		size_t Which = 0;
+	};
+	Brought BringOut(const Vec3& Laid, const Vec3& Out, const Vec3& Toward, double Reach, double Units, const std::vector<Vec3>& Panes, const std::vector<Vec3>& Skin);
+	constexpr double InsideFar = 2.0;
+	/**
+	 * Where a strike's hole and ring (Ring across from their middle) lie whole on her skin, at or beside the place it was laid
+	 * on: as it was where they do; else, of twelve places a ring's width or two off, the nearest on which the most of them
+	 * does. The same Mustang: a small ring just off her wing's trailing edge, laid on the edge itself, a finger thick, facing aft.
+	 * Struck: where the round struck, for the side of a wing it came at. As high over the skin as the place given.
+	 * Skin: each triangle's corners in the order that its cross looks out of her.
+	 */
+	Pane SeatOn(const Vec3& At, const Vec3& Out, const Vec3& Struck, double Ring, double Units, const std::vector<Vec3>& Skin);
+	/**
+	 * Lays one strike on a pane: a small hole, the crazed white round it, and cracks out from it (seven for a round, ten and
+	 * twelve for shells) as long as its marks on the skin are wide, bent along the pane and ending at its edge. No soot, no
+	 * metal. Both faces, so it is seen from inside too. Returns the triangles laid.
+	 */
+	int LayCrack(const Strike& S, double Units, const std::vector<Vec3>& Panes, Coloured& Out);
+	constexpr unsigned char CrazedRgb[3] = { 204, 212, 216 };
 
-	/** A point in the model's own frame (AirScrew's Vec3). */
-	using Vec3 = AirScrew::Vec3;
+	// ---- flyMarkFit -----------------------------------------------------------------------------------------------
 
 	/** What Drape did to a mark: its points moved onto the skin, those with no skin under them (the mark overhangs an
 	 * edge there), the most it moved one, and how far its middle stood off the skin before. */
@@ -172,6 +228,46 @@ namespace AirLooks
 	Coloured MakeFeathered(double Radius, int Blades, const unsigned char* Tip);
 	constexpr double FeatherTipFrom = 0.934; // (the finer B-17's and the Wellington's blade_tip paint, measured: 0.934 to 1.0)
 	constexpr unsigned char FeatherRgb[3] = { 38, 38, 40 };
+
+	// ---- flyPropOverCloud (15 December 2026, pass 3) -----------------------------------------------------------------
+	// The Mac's stills of 15 December: over blue sky and the sea the film disc is faintly there, but over a bright white
+	// cloud deck it is not seen at all, at strength 1.0 or 1.4, so a near B-17 over cloud looks as if her engines were
+	// stopped. The veil is laid in the scene's light, before the battle's grade and the engine's filmic tone curve, and a
+	// bright deck sits on that curve's shoulder: there a share of the light taken away moves the screen a third to a
+	// quarter as far as it would on a print (Tools/air_show/air_prop_cloud_test.cpp proves it from the curve and
+	// measures it in the stills). So with the row on, the veil takes a larger share of the light behind it, in the
+	// blades' own dark grey, the share eased in (CloudShare of the ring's film share, never past CloudMost) and the sweeps
+	// laid on it, never past CloudPeak. Over cloud it
+	// reads by about as much as film shows it; over blue sky it is a grey veil, never a plate; over the sea about as
+	// faint as before. The sweeps, the tips' ring (its share eased up the less, CloudTipGain, so it is not a bright hoop
+	// over dark ground) and the geometry are the film disc's, point for point. The far copies' faint disc of "flyPropBlur"
+	// the same (MakeCloudBlurDisc).
+
+	/** The law the row lays (the development word -TheaterAirPropCloud=gain,most,floor,tipgain tries others): Gain, how
+	 * much more of the light behind a ring takes than the film veil (eased in, never past Most); Floor, the light the
+	 * blades give back (their own dark grey, as the airscrews' ink takes it: unmade bytes); TipGain the tips' ring's. */
+	struct CloudLaw
+	{
+		double Gain = 0.0, Most = 0.0, TipGain = 0.0;
+		unsigned char Floor = 0;
+	};
+	constexpr double CloudGain = 5.5, CloudMost = 0.45, CloudTipGain = 2.0, CloudTipMost = 0.45;
+	constexpr unsigned char CloudFloor = 24;
+	/** The most any point takes, a sweep's middle at the hub included; and how deep the sweeps are laid on the eased
+	 * share, a share of the film disc's (its FilmSweepLow to FilmSweepHigh about their mean of 1). */
+	constexpr double CloudPeak = 0.55, CloudSweepDepth = 0.5;
+	constexpr double CloudGainMost = 8.0, CloudMostMost = 0.8;
+	CloudLaw CloudLawShipped();
+	/** The share of the light behind taken by a ring the film veil would take Share of (0 to 1): Most (1 - exp(-Gain
+	 * Share / Most)), Gain times it while small, never past Most; 0 for Most or Gain at 0 or under. */
+	double CloudShare(double Share, double Gain, double Most);
+	/** MakeFilmDisc's disc, point for point and triangle for triangle (the same rings, sweeps and tips), each veil point
+	 * in Law.Floor's grey taking CloudShare of its ring's film share without the sweeps (Strength times it, as
+	 * MakeFilmDisc's), times the sweeps (FilmSweep, CloudSweepDepth of it), never past CloudPeak; the tips' ring in the tips' paint the same by
+	 * TipGain and CloudTipMost. */
+	AirScrew::DiscMade MakeCloudDisc(double Radius, int Blades, const unsigned char* Tip, double Strength, const CloudLaw& Law);
+	/** AirScrew::MakeBlurDisc's far disc point for point, in Law.Floor's grey, each ring taking CloudShare of its share. */
+	AirScrew::DiscMade MakeCloudBlurDisc(double Radius, int Blades, const CloudLaw& Law);
 
 	// ---- flyPlaneShade and flyPlaneWorn (15 December 2026) ---------------------------------------------------------
 	// Brian, 15 December 2026: "use blender of whatever you need to help improving the graphics to make it look even

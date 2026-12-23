@@ -90,6 +90,16 @@ namespace LandFeed
 		std::vector<double> Shots;
 		/** The battle time he fell (or she was knocked out), -1 never. */
 		double Fell = -1.0;
+		/** Release 2's stretcher bearers: the falls he got up from before that one, lightly hurt and dressed ("rose":
+		 * [[fell, rose]]), in order. Empty for everyone else, and always with the bearers off. */
+		struct Spell
+		{
+			double Fell = 0.0, Rose = 0.0;
+		};
+		std::vector<Spell> Rises;
+		/** Every fall of his: those he got up from, then the one he did not. */
+		size_t FallCount() const { return Rises.size() + (Fell >= 0.0 ? 1 : 0); }
+		double FallAt(size_t I) const { return I < Rises.size() ? Rises[I].Fell : Fell; }
 		/** The battle time he left the field with his block, -1 never: carried on at his last speed and facing and
 		 * faded over a second. */
 		double Out = -1.0;
@@ -240,6 +250,10 @@ namespace LandFeed
 		/** Found by its own fire but not yet located (the historian's check, 22 November: its men not yet plain, the fire
 		 * back at it halved for a while). */
 		bool bVague = false;
+		/** Sound ranging (release 2, the rules' soundranging): a battery found by its own fire from far back and still being
+		 * located by it: the circle it is known to stand in, its middle and its radius, metres (the rules' own numbers; the
+		 * middle is set off from the guns, so it never gives them away). Radius 0: none, or already located. */
+		double RingX = 0.0, RingY = 0.0, RingR = 0.0;
 		/** Firing into cover at a point to flush out what hides there (reconnaissance by fire), and the point. */
 		bool bSearch = false;
 		double SearchX = 0.0, SearchY = 0.0;
@@ -379,6 +393,9 @@ namespace LandFeed
 		double BalanceAtt = 0.5, BalanceDef = 0.5;
 		double BreakingAtt = 0.0, BreakingDef = 0.0;
 		double Contact = -1.0;
+		/** The view the rules took as the battle ended (it carries "over"): his side knows every block then, so the
+		 * replay map does not take that as found. */
+		bool bOver = false;
 		std::vector<Unit> Units;
 		/** The blocks of corps still coming up from next door that the player may know of (empty: none). */
 		std::vector<Arrival> Coming;
@@ -402,6 +419,10 @@ namespace LandFeed
 		 * less than 0: by the place and the month). */
 		std::string Look;
 		double Snow = -1.0;
+		/** field.quiet (release 2, the rules' snowquiet; Brian, 28 November 2026): the share of its distance the rules hear a
+		 * moving tank at on this field, a half where snow lies deep on it and the rule is on; else 1. The engines' own sounds
+		 * carry by it, so a tank the rules do not hear is not heard here either. */
+		double Quiet = 1.0;
 		/** The deployment zones [x0, y0, x1, y1] of the attacker and the defender. */
 		double ZoneAtt[4] = { 0, 0, 0, 0 };
 		double ZoneDef[4] = { 0, 0, 0, 0 };
@@ -471,6 +492,10 @@ namespace LandFeed
 		 * "mud"; the root's "weather"), empty where it keeps none: "mud" lays the thaw's mud (LandField::Field::Weather). */
 		std::string WeatherWord;
 		SideInfo Sides[2];
+		/** Each nation's adjective by its code (root "nations": {"USA": "American", "UK": "British", ...}), in the order
+		 * written: only where a side of the battle has more than one nation. Empty otherwise, and in every older recording:
+		 * each side's own adjective (Sides) says it then. The replay map's key names them. */
+		std::vector<std::pair<std::string, std::string>> Nations;
 		Field Ground;
 		double Limit = 0.0, Contact = -1.0, End = 0.0;
 		std::vector<Block> Blocks;
@@ -584,8 +609,8 @@ namespace LandFeed
 		double T = 0.0;
 		/** Tracks [NewTracksFrom, Tracks.size()) are new. */
 		size_t NewTracksFrom = 0;
-		/** Tracks with new kept points or a new provisional last point; with new changes; new shots; a fall; an out
-		 * set or taken back; new scars. Each once, in order. */
+		/** Tracks with new kept points or a new provisional last point; with new changes; new shots; a fall told or
+		 * taken back (Track::Rises); an out set or taken back; new scars. Each once, in order. */
 		std::vector<int> Moved, Changed, Shot, Fell, Left, Marked;
 		/** Tracks a wound, a carry, a going or a coming back was given in this delta (release 2's bearers). */
 		std::vector<int> Hurt;

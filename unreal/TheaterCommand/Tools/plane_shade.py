@@ -5,6 +5,9 @@ December 2026: "use blender or whatever you need to help improving the graphics 
     python plane_shade.py --all Content/Models                               every aircraft file in the folder
     python plane_shade.py --check Content/Models/Fw190.json                  say what a file's shade is, change nothing
 
+A file with men added by Tools/plane_crew.py (B17Fine) is not baked again here: that tool shades its own men and
+keeps the rest; to bake such a file anew, take it without them, bake it, set that tool's BASE, and run it.
+
 Run by Blender's own Python (Blender --background --python plane_shade.py -- ARGS) or by any Python with the bpy module
 (pip install bpy). Only Blender's ray caster (mathutils.bvhtree) and point finder (mathutils.kdtree) are used.
 
@@ -22,7 +25,12 @@ for the near shape and the far one, so a machine stops looking like a kit straig
 - What takes no shadow: the airscrews, the glass and its glints, the lamps and the lenses, and the nose art's panel
   (its own picture, its own light).
 - The far shape takes the near one's (the nearest near points that face the same way), a little less of it, so the two
-  match as one gives way to the other.
+  match as one gives way to the other. Each far point takes it from near points of its own kind: a man's from the men,
+  the rest from the rest (22 December 2026). A man sits a hand's breadth under the hood's frame and the cockpit's sill,
+  shut in on every side, and their far points took his shade for their own: the far Zero's skin beside the hood stood
+  0.85 for 1. A file with nobody in it is baked as before, to the number. The plain Dauntless, Kate and Val (the files of 19
+  November, which the finer row's "off" is pinned to byte for byte) have not been baked since and keep the far shade of
+  the rule before; bake them again only with those pins.
 
 Each file keeps every other number as it was: the arrays are added (or replaced) as the last key of `near` and `far`.
 """
@@ -59,6 +67,7 @@ K_OF = {"default": 0.62, "inside": 0.66, "room": 0.66, "leather": 0.62, "skin": 
         "goggles": 0.5, "boot": 0.62, "head": 0.5, "tyre": 0.45, "engine": 0.45, "exhaust": 0.5, "soot": 0.45}
 CLEAR = {"glass", "glint", "lens", "blur", "blur_tip"}
 NO_SHADE = CLEAR | {"blade", "blade_tip", "hub", "lamp_red", "lamp_green", "lamp_white", "decal", "decal_rim"}
+MEN = {"skin", "suit", "vest", "leather", "goggles", "boot", "head"}     # (a man's paints, as Tools/planes_fine.py's MEN)
 
 
 def ray_dirs(n):
@@ -152,19 +161,27 @@ def near_shade(D, log=print):
 
 
 def far_shade(D, near_s, log=print):
-    """The far shape's: each far point the near points nearest it that face its way (a little less of it)."""
-    Pn, Nn, _, _, part_n = arrays(D["near"])
+    """The far shape's: each far point the near points of its own kind nearest it that face its way (a little less of it)."""
+    Pn, Nn, _, pa_n, part_n = arrays(D["near"])
     P, N, _, pa, part = arrays(D["far"])
     names = D.get("paint_names") or []
     skip = {k for k, n in enumerate(names) if n in NO_SHADE}
     spin = {k for k, p in enumerate(D.get("parts") or []) if p.get("kind") == "spin" or p.get("name") == "bombs"}
-    tree = KDTree(len(Pn))
-    for i, p in enumerate(Pn.tolist()):
-        tree.insert(p, i)
-    tree.balance()
+    men = [k for k, n in enumerate(names) if n in MEN]
+    trees = {}
+    for man in (False, True):
+        rows = np.flatnonzero(np.isin(pa_n, men) == man)
+        if len(rows):
+            trees[man] = KDTree(len(rows))
+            for j in rows.tolist():
+                trees[man].insert(Pn[j].tolist(), j)
+            trees[man].balance()
     out = np.ones(len(P))
     for i in range(len(P)):
         if pa[i] in skip or part[i] in spin:
+            continue
+        tree = trees.get(bool(pa[i] in men))
+        if tree is None:
             continue
         found = tree.find_n(P[i].tolist(), 12)
         w = v = 0.0

@@ -1,0 +1,40 @@
+{
+  "_about": "The enemy under your fog (release 2; Brian, 16 December 2026: 'have the other countries go off what they can see or know with spies or intel from their allies' and 'i dont want them to have an advantage vs the player and have the same type of fog of war impact'; src/campaign/staffknows.ts). With the switch on, a computer staff reads an enemy's army as the player would in its seat, by the player's own rules (intel.json sight and reports): a corps its side has identified this month as it is; one known from a stale report inside that report's band; the rest of an army in full sight as the staff's estimate, a band that holds the truth; an army two provinces off as a flag and a number of corps; and nothing beyond. What it cannot see it has to reckon: it knows a foreign army's size as the player does (to the nearest ten divisions without an agent on its books), takes away what its side can see, and spreads the rest over the ground that country holds out of its sight, thicker where that country has another war's front (who holds what, and who is at war with whom, are in every newspaper).",
+  "reads": {
+    "_about": "Where in a band each character of staff (rivals.json) reads an enemy's strength: 0 the low end, 1 the high end. Every band holds the truth and is not centred on it, so the middle is right on average. A bold staff reads the middle, a cautious one well up the band, an opportunist between the two. (G: the same order as the air staff's reading of a raid, airwar.json fog.reads.)",
+    "bold": 0.5,
+    "opportunist": 0.6,
+    "cautious": 0.75
+  },
+  "assume": {
+    "_about": "A corps counted but never identified is reckoned as infantry of its country at these figures: its kind, its rest and its experience are not known. org is the order it is taken to be in (1 is fresh), xp its experience (0 is green). A country's quality man for man and its issued designs are known to everyone (the Powers and Research tables show them). (G, set so that the reading is right on average in measured wars: tools/general/fogread.ts.)",
+    "org": 0.9,
+    "xp": 0.15
+  },
+  "few": 5,
+  "_few": "An army the books give only as 'few' (under half of the rounding step) is reckoned at this many divisions.",
+  "typical": 3,
+  "_typical": "Divisions to a corps where a staff has only a count and nothing to go by: with no report of that country's corps and no field corps of its own to judge by. Otherwise it takes the mean of that country's corps its side has identified, or failing those of its own.",
+  "unseen": {
+    "_about": "How a staff spreads the divisions it cannot see over the ground their country holds out of its sight, from what every newspaper prints (who holds what, whose country it is, who is at war with whom). A province of its own home country weighs 'home', one of a conquered country 'held', one of its possessions over the sea 'far' (an empire's army stands at home, its colonies have garrisons); a province within 'near' steps of ground held by a country at war with that army weighs 'front' besides (armies stand on their fronts), its capital 'capital' besides (the reserve stands round the seat of government). (G: set from where armies stood in four measured wars nobody played, a share of each army to a province: on a front 3 to 7 times a home province, a conquered province 0.7 of one, a possession over the sea 0.3, the capital 10 to 20 times. The first figures, 1, 1, 1, front 6 and capital 2, read Britain's home army at a third of what it was, with the rest in the Empire.)",
+    "near": 2,
+    "home": 1,
+    "held": 0.7,
+    "far": 0.3,
+    "front": 3,
+    "capital": 12
+  },
+  "sea": {
+    "_about": "How many ships an admiral takes a fleet to be that his side has only a report of: the player reads 'a few ships', 'a small fleet', 'a fleet' or 'submarines' and no more (carriers.ts sizeWord), and so does he. Each ship is reckoned at the mean of that navy's own (what a navy has is in every naval yearbook); a fleet nobody has found is not reckoned at all, and one identified is weighed as it is. (G: the middle of the fleets at sea behind each word in measured wars: tools/general/seafog.ts.)",
+    "few": 2,
+    "small": 13,
+    "fleet": 40,
+    "boats": 24
+  },
+  "air": {
+    "_about": "Where an air staff reckons the enemy's aircraft to be when it bases its own fighters (airfog.ts skiesReckoned). A group on a field in its side's full sight, or one an agent stands at, is counted as it is (fieldstate.ts fieldKnown, the gate the player's own map uses); a group its side met in the air within 'met' months is reckoned still on the field it flew from, as it was then; a carrier wing where its fleet has been found. Every other enemy airfield is on the map for anyone to see, with its size, and what stands on it is not: it is reckoned so full ('fill', a share of the aircraft it was built to serve), 'fighters' of them fighters. 'home' is a field in the holder's own country, 'held' in a conquered one, 'far' in a possession over the sea, 'capital' round its capital; a country with no aircraft industry of its own in the record (air.json production) is reckoned to have aircraft at its capital alone ('small'). (G: the fill of the fields out of each country's sight in measured wars: tools/general/skyfog.ts.)",
+    "met": 3,
+    "fill": { "home": 0.055, "held": 0.02, "far": 0.01, "capital": 0.05, "small": 0.015 },
+    "fighters": 0.65
+  }
+}

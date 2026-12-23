@@ -3,6 +3,7 @@
 #include "Battle/LandHouse.h"
 
 #include "Battle/LandScape.h"
+#include "Battle/LandTree.h"
 #include "Battle/LandSteppe.h"
 
 #include <algorithm>
@@ -351,6 +352,7 @@ namespace LandField
 		Col Scaled(const Col& A, double K) { return { A.R * K, A.G * K, A.B * K }; }
 		/** Lighter or darker by L, warmer (+) or cooler by W: patches and grain. */
 		Col Varied(const Col& A, double L, double W) { return { A.R * L * (1.0 + W), A.G * L, A.B * L * (1.0 - W) }; }
+		double LumaOf(const Col& C) { return 0.2126 * C.R + 0.7152 * C.G + 0.0722 * C.B; }
 		Rgb8 Byte(const Col& C)
 		{
 			Rgb8 Out;
@@ -358,6 +360,17 @@ namespace LandField
 			Out.G = static_cast<uint8_t>(std::clamp(std::lround(C.G), 0L, 255L));
 			Out.B = static_cast<uint8_t>(std::clamp(std::lround(C.B), 0L, 255L));
 			return Out;
+		}
+
+		/** A thing's paint dirtied ("gritty"): every colour drained by Drain towards dust of its own value, then Dark. */
+		void GritPaint(std::vector<Rgb8>& Paint, double Dark, double Drain)
+		{
+			const Col Dust = Rgb(124, 110, 78);
+			for (Rgb8& P : Paint)
+			{
+				const Col C{ static_cast<double>(P.R), static_cast<double>(P.G), static_cast<double>(P.B) };
+				P = Byte(Scaled(Mixed(C, Scaled(Dust, LumaOf(C) / LumaOf(Dust)), Drain), Dark));
+			}
 		}
 
 		// ------------------------------------------------------------------ the ground's kinds
@@ -619,6 +632,8 @@ namespace LandField
 		double RainWet = 0.0;
 		/** Each field's own tone and state over its crop's paint (on trial, "fieldtone"): Toned. */
 		bool bTone = false;
+		/** The land worn and dirty, as weeks of war leave it (on trial, "gritty"): Gritted and GritPaint. */
+		bool bGritty = false;
 		/** On trial "builtcells" (the land playtest's GROUND-7): a village's or a town's houses stand on the rules' built
 		 * cells (buildings, suburb, industry), where the fight gives its men a house's cover, and not on its roads, open
 		 * ground and fields in a circle round the town's middle. A house of the village (within VillageReach of the town's
@@ -887,12 +902,16 @@ namespace LandField
 		Col GroundBare(double X, double Y, const LandScape::Spot* Pre = nullptr) const;
 		/** A parcel's own tone and state over its plants' paint where bTone (C as it is everywhere else). */
 		Col Toned(Col C, double X, double Y) const;
+		/** The ground worn and dirty where bGritty (C as it is everywhere else), and snow trodden on it. */
+		Col Gritted(Col C, double X, double Y) const;
+		Col GrittySnow(Col C, double X, double Y) const;
 		Col SteppeColour(double X, double Y, const LandScape::Spot* Pre = nullptr) const;
 		Col FarColour(double X, double Y) const;
 		Col FarBare(double X, double Y) const;
 		void MakeTiles();
 		void MakeRing();
 		void MakeBases();
+		void GritBase(Base B, BaseMesh& M) const;
 	};
 
 	/** What a region may ask of the ground being laid, and lay on it (LandScape::Host). While the sites are laid
@@ -1396,6 +1415,7 @@ namespace LandField
 		bWet = PlainFx == 4 && Fd.Weather == "mud" && !Fd.Trial.empty() && Fd.Tried("wet"); // (its look, on trial)
 		if (RainWet > 0.0) bWet = true; // (rain's wet ground, wherever it falls: Wetted)
 		bTone = !Fd.Trial.empty() && Fd.Tried("fieldtone"); // (each field its own tone: on trial)
+		bGritty = !Fd.Trial.empty() && Fd.Tried("gritty"); // (the land worn and dirty: on trial)
 		bRivers = !Fd.Trial.empty() && Fd.Tried("rivers");
 		bOnBuilt = !Fd.Trial.empty() && Fd.Tried("builtcells") && Fd.bTown && LookIs != LandScape::Look::City && !LandScape::IsCityField(Fd);
 		if (bOnBuilt)
@@ -5335,14 +5355,68 @@ namespace LandField
 	 */
 	Col Ground::Impl::GroundColour(double X, double Y) const
 	{
-		if (!SnowLay) return Wetted(bTone ? Toned(GroundBare(X, Y), X, Y) : GroundBare(X, Y), X, Y);
-		if (!InRaster(X, Y)) return Snowed(Wetted(bTone ? Toned(GroundBare(X, Y), X, Y) : GroundBare(X, Y), X, Y), X, Y, false);
+		if (!SnowLay) return Wetted(Gritted(bTone ? Toned(GroundBare(X, Y), X, Y) : GroundBare(X, Y), X, Y), X, Y);
+		if (!InRaster(X, Y)) return GrittySnow(Snowed(Wetted(Gritted(bTone ? Toned(GroundBare(X, Y), X, Y) : GroundBare(X, Y), X, Y), X, Y), X, Y, false), X, Y);
 		// (under snow the place read once, for the ground's colour and the snow's both: read twice, the snow cost as much
 		// as the ground under it, and the track marks ask this colour at every step of every tank)
 		const LandScape::Spot S = SpotAt(X, Y, true);
-		const Col C = Wetted(bTone ? Toned(GroundBare(X, Y, &S), X, Y) : GroundBare(X, Y, &S), X, Y);
+		const Col C = Wetted(Gritted(bTone ? Toned(GroundBare(X, Y, &S), X, Y) : GroundBare(X, Y, &S), X, Y), X, Y);
 		const LandScape::Tone T = SnowLay->Over(LandScape::Tone{ C.R, C.G, C.B }, S);
-		return Col{ T.R, T.G, T.B };
+		return GrittySnow(Col{ T.R, T.G, T.B }, X, Y);
+	}
+
+	/**
+	 * The land as weeks of war leave it (release 2, on trial: "gritty"; Brian, 23 December: "i want it to be gritty and
+	 * dark not pristine"): the grass's fresh green drained to a dead olive, more in some patches than in others; trodden
+	 * to bare mud in ragged blots, by the lanes and in the gateways most; the whole darker. Wear only, no craters, no
+	 * burns and no wrecks: those the battle makes, where something hits. The mud is each land's own soil (the bocage's
+	 * brown, the steppe's black earth, a region's own ground sodden). Its blots are 9 m and wider, or the tiles' points,
+	 * 4 m apart, can't carry them; the finer grit is the ground material's (LandBattle's LoadInks).
+	 */
+	Col Ground::Impl::Gritted(Col C, double X, double Y) const
+	{
+		if (!bGritty) return C;
+		const double Value = LumaOf(C);
+		if (Value < 1.0) return C;
+		if (C.B > 1.02 * C.R && C.B > 0.94 * C.G) return Scaled(C, 0.85); // (water: only darker)
+		const double Fine = Noise(X / 9.0, Y / 9.0, Seed ^ 0x6A18);
+		const double Blot = 0.62 * Noise(X / 26.0, Y / 26.0, Seed ^ 0x6A17) + 0.38 * Fine;
+		// (the green drained at its own value; what is no plant's keeps its hue)
+		const Col Dead = Rgb(124, 110, 78);
+		const double Green = Smooth(0.0, 0.14, (C.G - C.R) / std::max(1.0, C.G));
+		C = Mixed(C, Scaled(Dead, Value / LumaOf(Dead)), (0.14 + 0.2 * Green) * (1.0 + 0.8 * Smooth(-0.1, 0.45, Blot)));
+		double Tread = 0.5 * Smooth(0.12, 0.42, Blot);
+		// (the ways feet and wheels took across it: winding strips some 5 m wide, broken here and there)
+		const double Way = std::fabs(Noise(X / 85.0, Y / 85.0, Seed ^ 0x6A19) + 0.1 * Fine);
+		Tread = std::max(Tread, 0.6 * Smooth(0.075, 0.02, Way) * Smooth(-0.55, 0.1, Blot));
+		if (InRaster(X, Y))
+		{
+			const double Out = Bilinear(LaneD, X, Y);
+			Tread = std::max(Tread, 0.7 * Smooth(9.0, 1.0, Out + 3.5 * Fine));
+			if (OccR[Pix(X, Y)] & OcGate) Tread = std::max(Tread, 0.75);
+		}
+		const Col Mud = Rg ? Varied(C, 0.68, 0.05) : Sp ? Rgb(78, 69, 50) : Rgb(88, 77, 51);
+		C = Mixed(C, Mud, Tread);
+		// (pale fields darkened most and dark earth hardly, so the men and the tanks still stand out against it)
+		return Scaled(C, Lerp(0.91, 0.69, Smooth(75.0, 135.0, LumaOf(C))) + 0.05 * Fine);
+	}
+
+	/** Snow men and carts have been over ("gritty"): greyer all over, and trodden to dirty slush in the same blots. */
+	Col Ground::Impl::GrittySnow(Col C, double X, double Y) const
+	{
+		if (!bGritty) return C;
+		const double White = Smooth(130.0, 190.0, LumaOf(C));
+		if (White <= 0.0) return C;
+		const double Blot = 0.62 * Noise(X / 26.0, Y / 26.0, Seed ^ 0x6A17) + 0.38 * Noise(X / 9.0, Y / 9.0, Seed ^ 0x6A18);
+		double Tread = 0.4 * Smooth(0.05, 0.4, Blot);
+		if (InRaster(X, Y))
+		{
+			Tread = std::max(Tread, 0.6 * Smooth(9.0, 1.0, Bilinear(LaneD, X, Y)));
+			// (between the houses, where everyone walks: mostly slush, clean snow left in patches)
+			const uint8_t Kind = Rgn[Pix(X, Y)];
+			if (Kind == RgVillage || Kind == RgYard) Tread = std::max(Tread, 0.6 * Smooth(-0.35, 0.15, Blot));
+		}
+		return Mixed(C, Mixed(Scaled(C, 0.88), Rgb(138, 124, 102), Tread), White);
 	}
 
 	/**
@@ -5563,8 +5637,8 @@ namespace LandField
 	/** Beyond the band: the same parcels by their seeds, their crops, woods; hedges as a darkening along the parcels' edges. */
 	Col Ground::Impl::FarColour(double X, double Y) const
 	{
-		const Col C = FarBare(X, Y);
-		return SnowLay ? Snowed(C, X, Y, true) : Soaked(C); // (rain's soak as near, without its pools: Soaked)
+		const Col C = Gritted(FarBare(X, Y), X, Y);
+		return SnowLay ? GrittySnow(Snowed(C, X, Y, true), X, Y) : Soaked(C); // (rain's soak as near, without its pools: Soaked)
 	}
 
 	Col Ground::Impl::FarBare(double X, double Y) const
@@ -7195,6 +7269,7 @@ namespace LandField
 						C = Varied(C, 0.92 + 0.08 * N2, 0.0);
 					}
 					else C = GroundColour(Q.X, Q.Y);
+					if (A < Half + LaneWall + 0.01) C = Gritted(C, Q.X, Q.Y);
 					if (SnowLay && !Rg && A < Half + LaneWall + 0.01) C = bSnowLane ? LaneSnowed(C, Mid, Q.X, Q.Y, A, Half) : Snowed(C, Q.X, Q.Y, false);
 					// (rain: the lane's floor and walls soaked and pooled as the ground is, and water lying along its ruts)
 					if (RainWet > 0.0 && A < Half + LaneWall + 0.01)
@@ -7240,6 +7315,7 @@ namespace LandField
 						// (a hedge bank mostly grass and weeds over its earth: the second cut's read as bare clay)
 						C = Mixed(C, Earth, Clamp01(0.25 * Steep - 0.15 + 0.3 * N1) * (Rn.Kind == HkLaneBank ? 1.0 : 0.35));
 					}
+					if (A <= 1.0) C = Gritted(C, Q.X, Q.Y);
 					// (under snow the bank holds it on its top and gentle sides; thinner at the hedge's foot, where the hedge
 					// took the fall, and on a lane bank's steep face, the earth showing through in streaks)
 					if (SnowLay && A <= 1.0)
@@ -7269,7 +7345,7 @@ namespace LandField
 					SinceFar = 0.0;
 					Section F;
 					F.P = { S.P[0] + V3{ 0, 0, 0.15 }, (S.P[2] + S.P[3]) * 0.5 - V3{ 0, 0, 0.1 * High }, S.P[5] + V3{ 0, 0, 0.15 } };
-					F.C = { S.C[0], SnowLay ? Mixed(S.C[2], S.C[3], 0.5) : Mixed(HedgeFoot, BankGrass, 0.4), S.C[5] };
+					F.C = { S.C[0], SnowLay || bGritty ? Mixed(S.C[2], S.C[3], 0.5) : Mixed(HedgeFoot, BankGrass, 0.4), S.C[5] };
 					FarSecs.push_back(F);
 				}
 			}
@@ -7777,6 +7853,7 @@ namespace LandField
 
 		void Measure(BaseMesh& B)
 		{
+			if (B.bBoughs) return; // (LandTree has measured its own, to where its leaves end and not its cards' corners)
 			float R = 0.0f, H = 0.0f;
 			for (const Mesh* M : { &B.Near, &B.Cards, &B.Sprigs })
 				for (size_t K = 0; K + 2 < M->Positions.size(); K += 3)
@@ -8265,6 +8342,21 @@ namespace LandField
 		}
 	}
 
+	/**
+	 * A plant's or a thing's paint as grimy as the ground under it ("gritty"): grass and crops as much darker as the ground
+	 * (the sward but for its tint, which is the ground's own colour); leaves dustier but hardly darker, for the grade
+	 * already takes them close to black; houses, walls and carts weathered and stained.
+	 */
+	void Ground::Impl::GritBase(Base B, BaseMesh& M) const
+	{
+		if (B == Base::Sward) return;
+		const bool bGrass = B == Base::Haystack || (B >= Base::Haycock && B <= Base::Clut5);
+		const bool bLeaves = B <= Base::Apple || B == Base::Birch || M.bTree || M.bBoughs || M.Paint == 1;
+		const double Dark = bGrass ? 0.75 : bLeaves ? 0.95 : 0.84;
+		const double Drain = bGrass ? 0.26 : bLeaves ? 0.3 : 0.16;
+		for (Mesh* Part : { &M.Near, &M.Mid, &M.Far, &M.Cards, &M.Sprigs, &M.FarCards, &M.Crown, &M.CrownCards }) GritPaint(Part->Colours, Dark, Drain);
+	}
+
 	void Ground::Impl::MakeBases()
 	{
 		Bases.assign(static_cast<size_t>(Base::Count), BaseMesh());
@@ -8273,6 +8365,11 @@ namespace LandField
 		for (size_t K = 0; K < Bases.size(); ++K) Bases[K].Name = Names[K];
 		auto At = [this](Base B) -> BaseMesh& { return Bases[static_cast<size_t>(B)]; };
 		const uint64_t S = 0xBA5E;
+
+		// (the trees' leaves, for those grown leaf by leaf: down in the winter's months, and snow on the twigs where it lies)
+		const LandTree::Season LeavesNow = SnowLay ? (SnowIs > 0.22 ? LandTree::Season::Snow : LandTree::Season::Bare)
+										: LandScape::LeaflessOf(Fd, LookIs) ? LandTree::Season::Bare
+																			: LandTree::Season::Leaf;
 
 		// The hedge shrubs, built ShrubHigh (2.8 m) tall: hawthorn and blackthorn dark, dense and upright-sided; hazel and
 		// field maple lighter and rounder; holly and elder (dark and light clusters mixed) tall and loose, their sprigs above
@@ -8297,6 +8394,35 @@ namespace LandField
 		BuildTree(At(Base::Pollard), { 8.0, 2.8, 0.5, 0.0, 0.6, 5.5, 3.0, 2.3, 0.0, 0, 14, 2, 16, 1.25, 0.4, 0.7, 0.8, 0.4, 0.35, 0.18, Rgb(68, 90, 40), Rgb(86, 80, 68), false, true, LeafOval }, S + 14);
 		BuildTree(At(Base::Apple), { 5.5, 1.2, 0.17, 0.8, 1.0, 3.6, 3.2, 1.45, 0.0, 4, 12, 3, 18, 1.3, 0.4, 0.68, 0.72, 0.38, 0.3, 0.22, Rgb(72, 96, 44), Rgb(92, 82, 70), false, false, LeafOval }, S + 15);
 		for (const Base B : { Base::Oak, Base::Elm, Base::Ash, Base::Beech, Base::Pollard, Base::Apple }) At(B).FarFrom = 140.0f;
+
+		// The same grown leaf by leaf (release 2, on trial: "leaftrees"; Brian, 22 December: "the trees look blocky"):
+		// real wood under real leaves at every distance, no solid standing in for them (LandTree). Each as high, as wide
+		// and as coloured as the one it takes the place of, so what is planted, and where, does not change.
+		if (Fd.LeafTrees())
+		{
+			namespace LT = LandTree;
+			const LT::Season When = LeavesNow;
+			auto Fresh = [&At](Base B) -> BaseMesh& {
+				BaseMesh& Bm = At(B);
+				Bm.Near = Bm.Far = Bm.Cards = Bm.Sprigs = Mesh();
+				return Bm;
+			};
+			LT::Hedge(Fresh(Base::ShrubA), { 2.8, 0.5, 1.3, 2.5, 135, 0.78, 0.35, { 50, 68, 34 }, { 58, 74, 36 }, 0.25, LT::Thorn, LT::Thorn, LT::Bough }, S + 1, When);
+			LT::Hedge(Fresh(Base::ShrubB), { 2.8, 0.5, 1.4, 2.2, 115, 0.85, 0.25, { 72, 94, 42 }, { 84, 100, 46 }, 0.3, LT::Round, LT::Oak, LT::BoughTwo }, S + 2, When);
+			LT::Hedge(Fresh(Base::ShrubC), { 2.8, 0.5, 1.15, 2.4, 120, 0.8, 0.6, { 42, 60, 34 }, { 70, 90, 44 }, 0.4, LT::Oval, LT::Ash, LT::BoughTwo, 0.6, 0.35 }, S + 3, When);
+			LT::Hedge(Fresh(Base::Bramble), { 1.0, 0.3, 0.95, 2.0, 70, 0.55, 0.15, { 58, 72, 38 }, { 66, 76, 40 }, 0.2, LT::Thorn, LT::Oval, LT::Bough }, S + 4, When);
+			At(Base::Bramble).Far = At(Base::Bramble).FarCards = Mesh();
+			//                               High  Bole Trunk Lean Gnarl  CZ    CR   CV  Waist Lumps LumpR Apart Rise Sprays SprayM Boughs Light Leaf             Bark              leader pollard near        two        far              two
+			LT::Grow(Fresh(Base::Oak), { 15.0, 3.0, 0.45, 0.15, 0.6, 8.8, 6.6, 5.6, 0.0, 20, 2.35, 0.7, 0.15, 17, 1.6, 1, 0.2, { 62, 84, 38 }, { 88, 82, 70 }, true, false, LT::Oak, LT::Oak, LT::Bough, LT::Bough }, S + 10, When, 0.12);
+			LT::Grow(Fresh(Base::Elm), { 18.0, 4.2, 0.42, 0.1, 0.35, 11.2, 5.0, 6.8, 0.28, 21, 2.0, 0.7, 0.6, 17, 1.5, 1, 0.16, { 56, 78, 36 }, { 78, 70, 60 }, true, false, LT::Oval, LT::Oval, LT::BoughTwo, LT::Bough }, S + 11, When);
+			LT::Grow(Fresh(Base::Ash), { 15.0, 3.8, 0.36, 0.1, 0.3, 9.6, 5.4, 5.3, 0.0, 19, 1.9, 1.0, 0.7, 17, 1.55, 1, 0.26, { 80, 100, 46 }, { 118, 114, 102 }, true, false, LT::Ash, LT::Ash, LT::AiryBough, LT::AiryBough }, S + 12, When);
+			LT::Grow(Fresh(Base::Beech), { 18.0, 3.2, 0.42, 0.05, 0.15, 10.6, 7.0, 7.2, 0.0, 22, 2.6, 0.35, 0.45, 16, 1.7, 2, 0.18, { 66, 92, 38 }, { 128, 126, 116 }, true, false, LT::Oval, LT::Round, LT::BoughTwo, LT::Bough }, S + 13, When, 0.12);
+			LT::Grow(Fresh(Base::Pollard), { 8.0, 2.8, 0.42, 0.1, 0.8, 5.4, 3.1, 2.5, 0.0, 15, 1.35, 0.4, 0.8, 16, 1.15, 2, 0.18, { 68, 90, 40 }, { 86, 80, 68 }, false, true, LT::Oval, LT::Oak, LT::Bough, LT::BoughTwo }, S + 14, When);
+			LT::Grow(Fresh(Base::Apple), { 5.5, 1.2, 0.17, 0.5, 1.0, 3.5, 3.2, 1.9, 0.0, 15, 1.2, 0.5, 0.1, 15, 1.0, 1, 0.22, { 72, 96, 44 }, { 92, 82, 70 }, false, false, LT::Oval, LT::Oval, LT::BoughTwo, LT::Bough }, S + 15, When);
+			// (their plain levels wear leaves too, and are taken nearer)
+			for (const Base B : { Base::Oak, Base::Elm, Base::Ash, Base::Beech }) At(B).FarFrom = 100.0f;
+			for (const Base B : { Base::Pollard, Base::Apple }) At(B).FarFrom = 70.0f;
+		}
 
 		// A five-bar field gate on its hinge post, weathered silver-grey: the hinge at the origin, the gate along +x 3.6 m.
 		{
@@ -8938,6 +9064,7 @@ namespace LandField
 			LandSteppe::BirchBark(M.Mid, false);
 			LandSteppe::BirchBark(M.Far, false);
 		}
+		if (Fd.LeafTrees()) LandTree::Regrow(At(Base::Birch), "Birch", S + 16, LeavesNow);
 		// A haycock of the bocage's mown meadows (July 1944: the hay cut in June, forked into cocks to make before it is
 		// carted): a beehive of hay 1.4 m high and 1.7 m across, settled a little wider at its foot, rounded to its top.
 		// Built up in layers of forkfuls, each layer's foot hanging over the one below like thatch (a ragged lip and a
@@ -9130,6 +9257,8 @@ namespace LandField
 				}
 				M.Name = Name;
 				Rg->KitLook(K, M);
+				// (its trees grown leaf by leaf, on trial: LandTree)
+				if (Fd.LeafTrees()) LandTree::Regrow(M, Name, S + 100 + static_cast<uint64_t>(K), LeavesNow);
 			}
 			for (int K = 0; K < 6; ++K) Rg->ClutterMesh(K, At(static_cast<Base>(static_cast<int>(Base::Clut0) + K)));
 			for (int K = static_cast<int>(Base::Tuft); K < static_cast<int>(Base::Clut0); ++K) Rg->OwnClutter(static_cast<Base>(K), At(static_cast<Base>(K)));
@@ -9156,6 +9285,9 @@ namespace LandField
 			const char* const Roofs = Kd == 10 ? (HouseModels[K].Roof == 1 ? "Mud" : HouseModels[K].Roof == 2 ? "Two" : "Lime") : Kd == 9 ? (HouseModels[K].Roof == 1 ? "Clay" : "Logs") : Kd >= 7 ? (HouseModels[K].Roof == 1 ? "Thatch" : "Plank") : (HouseModels[K].Roof == 1 ? "Tile" : "Slate");
 			M.Name = std::string(Kinds[Kd]) + Roofs + Hurts[std::clamp(HouseModels[K].Hurt, 0, 3)] + std::to_string(K);
 		}
+		// (the land worn and dirty, on trial: every plant and thing on it as grimy as the ground under it)
+		if (bGritty)
+			for (size_t K = 0; K < Bases.size(); ++K) GritBase(static_cast<Base>(K), Bases[K]);
 		// Snow over it all: the broadleaf trees bare, snow on what faces up (a kit's middle level, which the snow does not
 		// reach, dropped: its near level is drawn to its far one).
 		if (SnowLay)
@@ -9167,6 +9299,7 @@ namespace LandField
 				const bool bBuilt = Slot >= 0 && Slot < static_cast<int>(HouseModels.size());
 				// (a burnt-out house's snow is its own: laid as it is built, scoured off its ashes in patches)
 				if (bBuilt && HouseModels[static_cast<size_t>(Slot)].Kind == 9) continue;
+				if (Bases[K].bBoughs) continue; // (grown for the winter: LandTree)
 				Mesh Kept = bBuilt ? std::move(Bases[K].Mid) : Mesh();
 				Bases[K].Mid = Mesh();
 				SnowLay->Base(static_cast<Base>(K), Bases[K]);
@@ -9183,7 +9316,8 @@ namespace LandField
 		else if (LandScape::LeaflessOf(Fd, LookIs))
 		{
 			const std::unique_ptr<LandScape::Snow> Bare = LandScape::MakeSnowCover(0.0, LookIs, Seed ^ 0x5D0Bull);
-			for (size_t K = 0; K < Bases.size(); ++K) Bare->Leafless(static_cast<Base>(K), Bases[K]);
+			for (size_t K = 0; K < Bases.size(); ++K)
+				if (!Bases[K].bBoughs) Bare->Leafless(static_cast<Base>(K), Bases[K]);
 		}
 		for (BaseMesh& B : Bases) Measure(B);
 		// (a burnt-out house in sight as the kit's thing it stands for was: the same shape, its stove and chimney, not its
@@ -9263,6 +9397,9 @@ namespace LandField
 		MakeFeet();
 		MakeTiles();
 		MakeRing();
+		// (the field walls and a city's blocks sooty and stained: "gritty")
+		if (bGritty)
+			for (Tile& T : TileList) GritPaint(T.Built.Colours, 0.84, 0.16);
 		// (snow on the roofs and the walls' tops)
 		if (SnowLay)
 			for (Tile& T : TileList) SnowLay->Built(T.Built);
@@ -9431,7 +9568,24 @@ namespace LandField
 	const std::vector<Placed>& Ground::Instances(Base B) const { return In->Inst[static_cast<size_t>(B)]; }
 	const std::vector<Footing>& Ground::Footings() const { return In->Footings; }
 	const std::vector<HedgeLine>& Ground::Hedges() const { return In->HedgeOut; }
+	std::vector<HouseFoot> Ground::HouseFeet() const
+	{
+		std::vector<HouseFoot> Out;
+		Out.reserve(In->Houses.size());
+		for (const House& H : In->Houses)
+		{
+			Out.push_back({ H.C.X, H.C.Y, H.Yaw, H.Long, H.Deep });
+		}
+		return Out;
+	}
 	const std::vector<HedgeOpening>& Ground::Openings() const { return In->OpeningOut; }
+	std::vector<Deck> Ground::Decks() const
+	{
+		std::vector<Deck> Out;
+		for (const Impl::Bridge& Br : In->Bridges) Out.push_back({ Br.A.X, Br.A.Y, Br.B.X, Br.B.Y, Br.Half, Br.bBlown });
+		return Out;
+	}
+
 	std::vector<SolidBox> Ground::Solids() const
 	{
 		std::vector<SolidBox> Out;

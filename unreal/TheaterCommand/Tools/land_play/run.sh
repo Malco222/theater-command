@@ -2,13 +2,19 @@
 # The ground battle's cloud test: builds the replay, sound, camera, desk and shell-hole cores (the game's own
 # Battle/LandFeed, LandPlay, LandSound, LandEye, LandDesk, LandCrater, and the field LandField with LandSight, no engine) and plays a recorded ground battle through them at 60 frames a
 # second. Usage: Tools/land_play/run.sh [recording.json ...]  (default: every recording)
+# Release 2's battle acoustics (the game's -TheaterLandSoundTravel, -TheaterLandSoundTails, -TheaterLandSoundEcho; on in
+# the game by Release2Ship.cpp) are off here unless asked for: LAND_PLAY_ACOUSTICS=all (or any of travel,tails,echo) runs the
+# same recordings with those parts on and their checks. LAND_PLAY_TAKES_DUMP=<file> (one recording at a time) writes
+# every frame's ear, take and bed as the sound core asked for them: with the parts off that file must be the same, byte
+# for byte, as the code before a change to them writes, and Tools/land_sound/render_clip.py lays a stretch of it on a
+# track from the recordings for a person's ear.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 SRC="$ROOT/Source/TheaterCommand"
 OUT="${LAND_PLAY_OUT:-${TMPDIR:-/tmp}/land_play}"
 mkdir -p "$OUT"
-CORES="$SRC/Battle/LandJson.cpp $SRC/Battle/LandFeed.cpp $SRC/Battle/LandPlay.cpp $SRC/Battle/LandSound.cpp $SRC/Battle/LandEye.cpp $SRC/Battle/LandGeneralEye.cpp $SRC/Battle/LandDesk.cpp $SRC/Battle/LandCrater.cpp $SRC/Battle/LandField.cpp $SRC/Battle/LandHouse.cpp $SRC/Battle/LandSteppe.cpp $SRC/Battle/LandScape.cpp $SRC/Battle/LandDesert.cpp $SRC/Battle/LandMed.cpp $SRC/Battle/LandTropic.cpp $SRC/Battle/LandFarm.cpp $SRC/Battle/LandSnow.cpp $SRC/Battle/LandDry.cpp $SRC/Battle/LandAsia.cpp $SRC/Battle/LandAmerica.cpp $SRC/Battle/LandPlain.cpp $SRC/Battle/LandCity.cpp $SRC/Battle/LandSight.cpp $SRC/Battle/LandWalkPan.cpp $SRC/Battle/LandNight.cpp"
+CORES="$SRC/Battle/LandJson.cpp $SRC/Battle/LandFeed.cpp $SRC/Battle/LandPlay.cpp $SRC/Battle/LandSound.cpp $SRC/Battle/LandEye.cpp $SRC/Battle/LandGeneralEye.cpp $SRC/Battle/LandDesk.cpp $SRC/Battle/LandCrater.cpp $SRC/Battle/LandField.cpp $SRC/Battle/LandHouse.cpp $SRC/Battle/LandTree.cpp $SRC/Battle/LandSteppe.cpp $SRC/Battle/LandScape.cpp $SRC/Battle/LandDesert.cpp $SRC/Battle/LandMed.cpp $SRC/Battle/LandTropic.cpp $SRC/Battle/LandFarm.cpp $SRC/Battle/LandSnow.cpp $SRC/Battle/LandDry.cpp $SRC/Battle/LandAsia.cpp $SRC/Battle/LandAmerica.cpp $SRC/Battle/LandPlain.cpp $SRC/Battle/LandCity.cpp $SRC/Battle/LandSight.cpp $SRC/Battle/LandWalkPan.cpp $SRC/Battle/LandNight.cpp"
 CXX="${CXX:-g++}"
 $CXX ${LAND_PLAY_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" "$HERE/land_play_test.cpp" $CORES -o "$OUT/land_play_test"
 # The Mac builds with clang and its -Wunreachable-code-aggressive: build with it too where it is here.
@@ -99,7 +105,7 @@ else
   fi
   grep -qF "inf: 'foot', mtn: 'foot', cav: 'foot', eng: 'foot', mot: 'wheels', arm: 'tracks', art: 'guns'" "$RULES" || { echo "FAULT: rules.ts MOTION no longer sorts the kinds as the spotter's rings name them (on foot; guns and teams; tanks and motorised)"; STATUS=1; }
   grep -qF "this.gap(u, e) <= sight))) delete u.unloc" "$SIM" || { echo "FAULT: sim.ts spotHidden() no longer locates a block found by its fire once an enemy is within its sight (the spotter's mark's line on one that has fired)"; STATUS=1; }
-  grep -qF "if (vague) p *= LAND.hide.locate.fire;" "$SIM" || { echo "FAULT: sim.ts no longer strikes a block found by its fire, not yet located, at the locate share (the spotter's mark's line on one that has fired)"; STATUS=1; }
+  grep -qF "if (vague) p *= t.ranged ? rangedAt(t.unloc! - this.t).share : LAND.hide.locate.fire;" "$SIM" || { echo "FAULT: sim.ts no longer strikes a block found by its fire, not yet located, at the locate share (the spotter's mark's line on one that has fired)"; STATUS=1; }
   # (Sniper teams, release 2, behind their own switch: a sniper team is a gun block, team 'snp', that moves and is seen
   # as men on foot (motionOf), and a tank block a sniper has made close up (closedTo, LAND.closed) sees a hidden block
   # from nearer for a while. Neither touches any other block: motionOf is MOTION by kind for every block but a sniper

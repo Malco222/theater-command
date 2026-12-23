@@ -152,6 +152,8 @@ public:
 	 * old stay as they were.
 	 */
 	void ShowSky(const TArray<FSkyZone>& Zones);
+	/** (Release 2, weather.ts) The same from the rules' own picture of the month: laid only when a sky has changed, and nothing at all while the weather is off. */
+	void ShowSkies(const TArray<FViewSky>& Skies);
 	/** The sky view: on with an air group in hand, the planner open or a raid card up, and off with them. It comes and goes over a third of a second. */
 	void SetSkyView(bool bOn) { bSkyViewWanted = bOn; }
 	const TArray<FSkyZone>& GetSkyZones() const { return SkyZones; }
@@ -191,6 +193,8 @@ public:
 	bool GetAgentSpot(int32 Index, FVector2D& OutSpot) const;
 	/** The agent in hand: where the foot of his base is just now, and how tall he stands. False with none in hand, or from so high that he is a sign. */
 	bool GetAgentInHandStand(FVector& OutFoot, double& OutHigh) const;
+	/** (Release 2, the guided start: the staff note on agents) The same of any agent of his, in hand or not. */
+	bool GetAgentStandOf(int32 AgentId, FVector& OutFoot, double& OutHigh) const;
 	/**
 	 * (Release 2; Brian, 8 December 2026: "i want a country icon over a spy so you can see them better and know which
 	 * country they are from".) Where each agent's flag hangs over the table: over the crown of his hat from where he plays,
@@ -1030,6 +1034,7 @@ private:
 
 	// (Ruling 127.) The weather's sky.
 	TArray<FSkyZone> SkyZones;
+	FString SkiesLaid; // (ShowSkies: the skies last laid from the rules, a figure a zone; empty for none)
 	bool bSkyKnown = false, bSkyEverKnown = false, bSkyViewWanted = false, bSkyViewHeld = false, bSkySnowHeld = false, bSkySnowShown = false;
 	float SkyViewNow = 0.0f;
 	int32 SkyNX = 0, SkyNY = 0;
@@ -1399,6 +1404,8 @@ private:
 	TArray<FVector> StagedPoints; // the points of that model, from its middle: an aircraft's picture is fitted to them
 	/** Stands the studio's camera where the model last staged fills this share of the picture, its middle in the middle. */
 	void FitStudioCamera(USceneCaptureComponent2D* Camera, const FVector& Middle, double HighOverWide, double Fill, const FVector& From);
+	/** Stands the studio's camera for a man's small picture: his helmet's top just under the picture's top, and down from there (FeetZ: the ground under him, from the stage's middle). */
+	void FrameStudioFigure(USceneCaptureComponent2D* Camera, const FVector& Middle, double HighOverWide, const FVector& From, double FeetZ);
 	bool bShowAircraft = false; // the model turning in the tray is an aircraft
 	double RaidHeldAt = -1.0;
 	FLinearColor WashNight = FLinearColor(0.36f, 0.38f, 0.44f); // what the washes are multiplied by under the moon

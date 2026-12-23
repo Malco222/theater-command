@@ -8,6 +8,7 @@
 #include "Battle/LandCommand.h"
 
 #include <algorithm>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -130,6 +131,23 @@ struct FLandGeneralShown
 	bool bSights = false;
 	std::vector<SightStroke> Sights;
 	std::vector<SightWord> SightWords;
+
+	/**
+	 * Sound ranging (release 2, the rules' soundranging; Brian, 28 November 2026): the circle on the ground a battery is
+	 * known to stand in while its own fire is still locating it: each enemy battery's he is ranging, and one of his own in
+	 * hand's, as the enemy has it. Runs of the circle on the screen; and at each shot its beat, a ring going out from the
+	 * middle to the circle, 1 as the shot is fired to 0 as it is gone.
+	 */
+	struct RangeRing
+	{
+		int Block = -1;
+		bool bMine = false;
+		double Beat = 0.0;
+		std::vector<std::vector<std::pair<double, double>>> Circle, Ripple;
+	};
+	std::vector<RangeRing> Ranges;
+	/** When each battery he is ranging was last heard to fire (real seconds), by block. */
+	std::map<int, double> RangeHeard;
 
 	/** The pointer, the tag or block under it (-1 none) and what a click would do there ("GO HERE", "ATTACK", ...). */
 	double PointerX = -1.0, PointerY = -1.0;

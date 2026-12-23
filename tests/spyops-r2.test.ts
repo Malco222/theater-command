@@ -117,6 +117,9 @@ describe('dummy armies', () => {
     opsMonth(g, 'FRA');
     expect(dummiesOf(g, 'FRA').length).toBe(0);
     expect(g.intel.notes.at(-1)!.text).toMatch(/seen through/);
+    // (No title of its own on the news unless "The enemy checks your dummy armies" is working: staff-checks-r2.)
+    expect(g.headlines.at(-1)!.text).toMatch(/seen through/);
+    expect(g.headlines.at(-1)!.head).toBeUndefined();
     SPYOPS.dummy.blown = 0;
     buildDummy(g, 'FRA', reg);
     for (let m = 0; m < SPYOPS.dummy.months; m++) { g.turn++; opsMonth(g, 'FRA'); }
@@ -212,6 +215,7 @@ describe('prisoner swaps', () => {
     opsMonth(g, 'UK');
     expect(heldOf(g, 'UK').some((h) => h.agent.id === shot.id)).toBe(false);
     expect(g.intel.agents.includes(shot)).toBe(false);
+    expect(g.headlines.map((h) => h.text)).toContain(`Agent ${shot.name}, caught at Berlin, has been shot by the German authorities.`);
     expect(g.intel.agents.includes(term)).toBe(true);
     SPYOPS.swap.shot = 0;
     const freed = hold('Rome', 'ITA', g.turn);

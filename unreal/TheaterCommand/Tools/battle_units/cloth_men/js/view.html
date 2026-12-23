@@ -1,0 +1,32 @@
+<!doctype html><body style="margin:0"><script type="importmap">{"imports":{"three":"/js/node_modules/three/build/three.module.js"}}</script>
+<script type="module">
+import * as T from 'three';
+window.T=T;
+const b64=(s,C)=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new C(u.buffer)};
+window.draw=async(url)=>{
+ const S=await (await fetch(url)).json();
+ const R=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});R.setPixelRatio(S.ratio||1);R.setSize(S.w,S.h);document.body.innerHTML='';document.body.appendChild(R.domElement);
+ R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=S.exposure||1;
+ const sc=new T.Scene();sc.background=new T.Color(S.sky||'#b9c3c9');if(S.fog)sc.fog=new T.Fog(new T.Color(S.sky||'#b9c3c9'),S.fog[0],S.fog[1]);
+ const cam=new T.PerspectiveCamera(S.fov,S.w/S.h,.05,2000);cam.position.set(...S.eye);cam.lookAt(...S.at);
+ const sun=new T.DirectionalLight(S.sunColor||'#fff1dc',S.sun||3.2);sun.position.set(...S.sunFrom).multiplyScalar(20).add(new T.Vector3(...S.at));sun.target.position.set(...S.at);sun.castShadow=true;
+ const e=S.shadowSpan||3;Object.assign(sun.shadow.camera,{left:-e,right:e,top:e,bottom:-e,near:1,far:60});sun.shadow.mapSize.set(4096,4096);sun.shadow.bias=-.0004;sun.shadow.normalBias=.006;sc.add(sun,sun.target);
+ sc.add(new T.HemisphereLight(S.hemi?.[0]||'#c8d6e6',S.hemi?.[1]||'#a89a78',S.hemiI??1.5));
+ const tl=new T.TextureLoader();
+ const seen={};const tex=async(u,srgb)=>{const k=u+!!srgb;if(seen[k])return seen[k];const t=await tl.loadAsync(u);seen[k]=t;t.flipY=false;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;if(srgb)t.colorSpace=T.SRGBColorSpace;return t};
+ for(const m of S.meshes){
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(b64(m.p,Float32Array),3));
+  if(m.n)g.setAttribute('normal',new T.BufferAttribute(b64(m.n,Float32Array),3));
+  if(m.c)g.setAttribute('color',new T.BufferAttribute(b64(m.c,Float32Array),3));
+  if(m.uv)g.setAttribute('uv',new T.BufferAttribute(b64(m.uv,Float32Array),2));
+  g.setIndex(new T.BufferAttribute(b64(m.i,Uint32Array),1));if(!m.n)g.computeVertexNormals();
+  const o={vertexColors:!!m.c,roughness:m.rough??.9,metalness:0,side:m.double?T.DoubleSide:T.FrontSide,flatShading:!!m.flat,color:m.color||'#ffffff'};
+  if(m.nmap){o.normalMap=await tex(m.nmap);o.normalScale=new T.Vector2(m.ns??1,m.ns??1)}
+  if(m.map)o.map=await tex(m.map,true);if(m.ormMap){o.roughnessMap=await tex(m.ormMap);o.roughness=1}
+  const mat=new T.MeshStandardMaterial(o);if(m.mk){mat.userData.mk=await tex(m.mk);mat.userData.wv=await tex('/weave.png')}if(m.patch)eval(m.patch)(mat,T);
+  const x=new T.Mesh(g,mat);x.castShadow=m.cast!==false;x.receiveShadow=true;sc.add(x);
+  if(m.wire){const w=new T.Mesh(g,new T.MeshBasicMaterial({color:'#000',wireframe:true,transparent:true,opacity:.35}));sc.add(w)}
+ }
+ R.render(sc,cam);window.done=1;return R.info.render.triangles};
+window.ready=1;
+</script>

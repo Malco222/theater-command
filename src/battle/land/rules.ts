@@ -41,6 +41,26 @@ export const LAND = {
    * again on top of the card, which counts it already (b418, b420: the desert villages ran 38 points over their card).
    */
   reach: { inf: 200, mtn: 200, cav: 140, eng: 140, mot: 220, arm: 220, art: 1500, fort: 300 } as Record<Kind, number>,
+  /**
+   * Long shots (release 2; the land playtest's AI-10, 15 December 2026: tanks duelled at about 190 metres, muzzle to
+   * muzzle on open steppe; LandBattle.long): a tank block fires on an enemy tank block it can see out to 'reach' metres,
+   * and one sent at a tank block stands and fights it from 'stand' of that, not from its reach against foot. Against
+   * everything else its reach is as ever (b418: at 380 metres tanks struck foot that could not answer), and the nearest
+   * enemy is still its first. Past its old reach a blow weighs less the further it goes, evenly down to 'far' of itself
+   * at 'reach'. Needs line of sight (LAND.los): with it off no block knows what hides a tank, so nothing changes.
+   *   reach: tank actions in North-West Europe in 1944 and 1945 were fought at 701 yards (640 metres) on average, 556
+   *     casualties of the US First and Third Armies and the British Second Army, and most often near 330 yards (300
+   *     metres): the Ballistic Research Laboratories' 1951 paper, as Nicholas Moran quotes it ("The Chieftain's Hatch:
+   *     Range Maths"). So they open at about the average and close to about the commonest.
+   *   far: this game's judgment, set with 'bounds' so that who wins stays as it was: a blow at 600 metres does a quarter
+   *     of one at 200.
+   *   bounds: what a tank block's fire at tanks keeps while it is on the move ('moving' for everything else): tanks come on
+   *     at tanks in turns, some halted and firing while the others drive ("The platoon advances by fire and maneuver, one
+   *     section always covering the advance of the infantry and the other section", the US Army's FM 17-30, Tank Platoon,
+   *     1942, paragraph 40). Without it the side that must cross those last hundreds of metres paid for the whole way:
+   *     attackers fell from 58.6 to 54.6 wins in 100 (348 battles with tanks on both sides, the same seeds).
+   */
+  long: { reach: 600, stand: 0.55, far: 0.25, bounds: 0.7 },
   /** Frontage and depth in metres. */
   size: { inf: [150, 40], mtn: [140, 40], cav: [150, 50], eng: [120, 40], mot: [140, 60], arm: [130, 60], art: [110, 50], fort: [140, 50] } as Record<Kind, [number, number]>,
   /** Models on a full-strength tray (the art director, 17 November): one fades off for each share lost. */
@@ -141,6 +161,14 @@ export const LAND = {
    * - Reconnaissance by fire: a block told to fire on a stretch of cover (the player's land:fire at a point; the
    *   computer's attack once it has been ambushed, at the cover ahead in its lane) strikes a block hidden within
    *   'search.reach' metres of it at 'search.blow', and finds it about 'search.odds' times in 'search.every' seconds.
+   * - Snow deadens the field (release 2, off unless the battle is opened with it, LandBattle.hush; Brian, 28 November 2026:
+   *   "in winter, gunfire and engines carry half as far, so ambushes get closer before they're heard"; the design
+   *   director's ruling DD-0236, form 2): where snow lies on the field at 'snow.from' or more (the depth at which the 3D
+   *   game's ground answers shells and tracks as snow), a tank moving in cover is heard only 'snow.heard' as far. His
+   *   half, and a cautious one: over 5 to 35 cm of fresh soft snow a sharp sound near the ground was 10 to 19 dB weaker
+   *   at 60 m and about 20 at 100 (6 dB is half the distance). It is fresh snow's figure for all snow, the row's one
+   *   simplification: over old crusted snow, and on still nights of hard frost, sound carries farther, and the game has no
+   *   fact for either. The 3D game's sound takes its half from here (tests/land-snowquiet.test.ts).
    */
   hide: {
     sight: { foot: 60, wheels: 150, tracks: 150, guns: 100, fixed: 0 } as Record<Motion, number>,
@@ -152,6 +180,8 @@ export const LAND = {
     search: { reach: 60, every: 10, odds: 1 / 3, blow: 0.5, ahead: 300, lane: 150 },
     hedge: { near: HEDGE_NEAR, gap: 3 },
     staff: { blocks: 2, ahead: 400, back: 100, across: 200 },
+    guns: { ahead: 100, back: 250, across: 300 },
+    snow: { from: 0.5, heard: 0.5 },
   },
   /**
    * Line of sight (release 2; the land playtest's AI-6 and GROUND-1, 15 December 2026: "the rules have no line of
@@ -463,7 +493,7 @@ export const LAND = {
    * (tools/land-gate/paired.ts: off, on and a dice placebo on the same battles, both mirrors, the marks M1 to M6 of
    * P7); 'most', teams.mg, the close ground, split fire and the threat rule are fixed.
    *   guns.with 0.5 [0.4 to 0.6]; guns.without 0.35 [0.15 to 0.35; the ruling's first value 0.25]; guns.destroyers 0
-   *   [0 to 0.15; first 0.1]; guns.most 0.65 [0.55 to 0.65]; hand.open 0.2 [0.15 to 0.25]; hand.close 0.35
+   *   [0 to 0.15; first 0.1]; guns.most 0.65 [0.55 to 0.65] (the three set again on 22 December, below); hand.open 0.2 [0.15 to 0.25]; hand.close 0.35
    *   [0.3 to 0.4]; hand.at 100 [80 to 120]; close.open 0.15 [0.1 to 0.2]; close.close 0.25 [0.2 to 0.3]; close.at 30
    *   [25 to 40]; eng.open 0.3 [0.25 to 0.35]; eng.close 0.5 [0.4 to 0.6]; teams.mor 0.05 [0 to 0.1]; fort 0.6
    *   [0.5 to 0.8].
@@ -493,15 +523,25 @@ export const LAND = {
    *     defence with tanks at odds 1.2 it won 69 of 210 off and 42 on with the plain kit (12.9 points; plains 23.3),
    *     49 with the sample kit (9.5); defending against tanks, the attack won 74 off and 83 on (plain), 79 (sample).
    *     tools/land-gate/paired.ts --set SF, a reading with no bar.
+   * Set again 22 December 2026 (Brian, 26 November: keep it off until it plays fair). What was unfair was the guns'
+   * share, never the rule: a corps' own anti-tank guns are the weapon it stops tanks with, and at 0.5 half its fire on
+   * a tank was thrown away, though the card counts all of it. So now guns.with is 0.95 and guns.without 0.7 (the early
+   * small guns and the anti-tank rifles, which did stop the tanks of their day), guns.most 1. Rifles and machine guns
+   * still take nothing off her; a block's fire on a tank is its anti-tank guns' fire, and past their reach there is
+   * none. On 596 battles with tanks, the rules as shipped (tools/land-luck, the same battles off and on): the attack
+   * wins 62.3 in 100 off and 62.1 on; with the attack's tanks +0.7, tanks on both sides -0.7, the defence's -1.2.
+   *   shy: a staff that knows what its blocks carry (ai.ts, laneFor) sends one whose fire on a tank is worth less than
+   *       this at whatever in its lane is not a tank: foot without armour piercing shot. A corps with it stands to tanks.
    */
   pierce: {
-    guns: { with: 0.5, without: 0.35, destroyers: 0, most: 0.65 },
+    guns: { with: 0.95, without: 0.7, destroyers: 0, most: 1 },
     hand: { open: 0.2, close: 0.35, at: 100 },
     close: { open: 0.15, close: 0.25, at: 30 },
     eng: { open: 0.3, close: 0.5 },
     most: 1,
     teams: { mg: 0, mor: 0.05, snp: 0 } as Record<Team, number>,
     fort: 0.6,
+    shy: 0.9,
     foot: ['inf', 'mtn', 'cav', 'eng', 'mot'] as Kind[],
     ground: ['woods', 'rough', 'buildings', 'industry', 'suburb'] as Ground[],
     works: ['works', 'bunker'] as Ground[],
@@ -737,6 +777,41 @@ export const LAND = {
    */
   cutters: { from: 59, share: 0.6, secs: 6, width: 3.2, near: HEDGE_NEAR },
   /**
+   * Hedges slow men on foot, and vehicles clear the way (release 2; Brian, 22 December 2026 21:01Z: "have it that the
+   * soldiers can run through hedge rows faster when they are knocked down vs not", "so there is an advantage of having
+   * vechicles clear a pay" (a path); LandBattle.crossing): off unless the battle is opened with it. Before, a block on
+   * foot walked through a hedge as if none were there. With it, on a field with hedges:
+   * - While its middle lies within 'band' metres of a standing hedge across its way, a block on foot goes at 'pace' of its
+   *   pace, by the hedge's kind: men climb the bank and push through the bushes a few at a time. A stone wall slows no
+   *   one, as before: nothing here knocks one down, and the walled fields of the south have no gates (the land battle
+   *   thread's check, 22 December: they would slow every attack there and give nobody's tanks a use).
+   * - A block of tanks, or of lorried men not yet in contact, that drives through a hedge flattens a lane for each of its
+   *   vehicles, 'width' metres wide, which stays for the battle and serves both sides.
+   * - Each gap within the block's front lets the men within 'serves' metres of it either side go through at their own
+   *   pace: a block with half its front served loses half as much, and one with its whole front served loses nothing. A
+   *   gateway or a cut is one narrow way (45 in 100 crossings have one within half the block's width: were it enough for
+   *   the whole block, nobody would need a tank); a lane comes with its neighbours', trodden flat. So the gain is for men
+   *   who follow their tanks.
+   * - The day is longer by 'day' where there are such hedges, as a city's is for its streets (LAND.city.clock): the attack
+   *   has the same ground to win and goes over it more slowly. Without it 14 in 100 ran out of day in place of 9;
+   *   with it as many as before.
+   * The figures are this game's judgment, measured on and off (tools/crossing-gate.ts, 336 battles in hedged country): the
+   * attack won 59.5 in 100 with it and 61.9 without (2.4 fewer, give or take 2.5), where the odds card gives it 56.8;
+   * an attack that had tanks 65.2 for 66.7, one without 44.0 for 47.6. A block of a few hundred men loses about 5 seconds of battle time at a
+   * Norman bank with no gap, and 1 or 2 behind its tanks (21 marches of 500 m).
+   *   lane: looked for every so many ticks; how far ahead of a vehicle block's front its lanes are laid out for the drawn
+   *     vehicles to steer by; how far apart two gaps are kept; how far to one side its vehicle must have been eased for
+   *     its lane to be laid afresh; and how far ahead of its middle, of its own depth, the hedge may still lie as its
+   *     lanes open to men on foot (its first vehicles are through by then).
+   *   climb: looks only, the drawn man's own pace within 'reach' metres of the bank, by kind as 'pace' is.
+   */
+  crossing: {
+    band: HEDGE_NEAR, serves: { gate: 15, lane: 35 }, width: 4, day: 1.06,
+    pace: { hedgerow: 0.4, bank: 0.4, garden: 0.65 } as Record<string, number>,
+    lane: { every: 5, ahead: 30, apart: 6, stray: 15, open: 0.15 },
+    climb: { reach: 1.8, pace: { hedgerow: 0.3, bank: 0.3, garden: 0.5 } as Record<string, number> },
+  },
+  /**
    * Smoke on call (release 2; Brian, 22 November 14:19Z: "a section lays a smoke line to cover a crossing, when and where
    * the player orders it"; the design director's ruling 242, S1-A to S6, amended 17:45Z from the historian's answers;
    * LandBattle.smoke): off unless the battle is opened with it. A block on foot, or lorried infantry, whose army has the
@@ -934,3 +1009,18 @@ export const sniperShare = (nat: string): number => { const S = LAND.snipers; re
 export const bearerShare = (nat: string): number => { void nat; return LAND.bearers.share._; };
 /** An army's share of each loss killed, the rest wounded (LAND.bearers.killed), with the bearers on: one share for every army, the '_' row (ODDS-11). */
 export const killedShare = (nat: string): number => { void nat; return LAND.bearers.killed._; };
+/**
+ * Sound ranging (release 2, a real rule, LandBattle.ranging, off; Brian, 28 November 2026: "every shot from a hidden enemy
+ * gun tightens ... [the] circle around it on the map"; the design director's ruling of 02:36Z that day). A gun or mortar
+ * battery found by its own fire from far back is located by that fire: the seconds of LAND.hide.locate run only while it
+ * fires (or once it stands out of cover), so one that falls silent under cover keeps what is left of its circle, and an
+ * enemy within its LAND.hide.sight still locates it at once. From the seconds of fire it still has to give away ('left'):
+ *   share: what a blow back at it strikes, from LAND.hide.locate.fire up evenly to the whole;
+ *   r: the circle it is known to stand in, metres, from LAND.hide.search.ahead down to LAND.hide.search.reach.
+ * The blow and the picture both read this one function, so what the player sees is what his fire is worth. Nobody is
+ * needed to range, snow does not touch it, and it has no figure of its own.
+ */
+export const rangedAt = (left: number): { share: number; r: number } => {
+  const { locate: L, search: S } = LAND.hide, k = Math.max(0, Math.min(1, left / L.secs));
+  return { share: 1 - (1 - L.fire) * k, r: S.reach + (S.ahead - S.reach) * k };
+};

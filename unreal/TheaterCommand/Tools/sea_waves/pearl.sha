@@ -45,7 +45,13 @@ d564d19ae78f5c72e9e57e2da8007e3677d801f7663bd3d23f2e3c508d92bdfe  file Source/Th
 # 55419eb6, into release 2 by b2e59242, pre-check CLEAR 25 Nov 02:21Z) moves MountOf's Troopship bow-gun deck from 12.53 m to
 # 12.75 m, where that gun's crew stand. MountOf is read only by SeaBattle and DeckCrewCore (the sea scene's crews, no switch);
 # the air stage's ShipLooks reads only HitLookFamily. Pearl and Midway draw nothing from it.
-21fec7dae058122ba0227298c2b54132ff3b245d365f125bd1a3ef3f805347b1  file Source/TheaterCommand/Battle/ConvoyLooksCore.cpp
+# Re-pinned at the convoy round 6a join (onto d57656614, in the join's own commit): cdbd869c4 (the sea scene's naval round 6a,
+# wonnkr's convoy-r5, which had no pearl_pin) changes ConvoyLook::DropPlan so a pattern laid all at once, as the battle lays
+# one on the spot it tells, draws each rail charge from over that charge's own place along the pattern, not flung the
+# pattern's length from one stern; a pattern laid over time is drawn as before. DropPlan is read only by ConvoyLooks.cpp and
+# SeaUnderCore.cpp (the sea scene's convoy looks and its eye under the water; no new switch). The air stage's ShipLooks reads
+# only HitLookFamily, so Pearl and Midway draw nothing from it.
+126dc6c1a999129ec5e5171368aa608b64176d541252f079772b4084e85af8b7  file Source/TheaterCommand/Battle/ConvoyLooksCore.cpp
 6b34770296d2f660bc5f9fffd86117633d85f6c7eeb31fa5d704d55b446d9624  file Source/TheaterCommand/Battle/ShipGuns.h
 f4b1190a7eaa4992913579bda8f45d7f9519d0494d386213c968274ed04844d1  file Source/TheaterCommand/Battle/ShipGuns.cpp
 # LandMen.h and .cpp re-pinned at the release 2 join (2f89c8e5): the land lane's byte copies as release 2 carries them, the
@@ -54,9 +60,44 @@ f4b1190a7eaa4992913579bda8f45d7f9519d0494d386213c968274ed04844d1  file Source/Th
 # gore falls (-TheaterLandGore), bail-out (-TheaterLandBailOut), chutes (-TheaterLandChutes), ON by 485bb365's ship list, each
 # passed by the art director and its lane's reviews. No air-scene file includes LandMen.h (the ground battle and the sea scene's
 # SeaSailors and DeckCrewCore do), so Pearl's and Midway's sea draw nothing from it.
-13675ecfd624f9712a710f6cef618bdde60b870b14e81bcec5251620ec4dcb5e  file Source/TheaterCommand/Battle/LandMen.h
-# (LandMen.cpp: as LandMen.h above.)
-51db227540c8c104c474d4c0830f1ddefd766614202c301a462c003b0f51d6e0  file Source/TheaterCommand/Battle/LandMen.cpp
+# Re-pinned again on release 2 pass 2 (the assembler's next-bg, 09e5cec1, 27 Nov): the ground, look and effects lanes changed
+# LandMen in their own lanes since 2f89c8e5. The sea lane never edits LandMen: no sea commit since 2f89c8e5 touches it, each
+# sea merge onto pass 2 leaves it as pass 2 had it, and the sea scene's copies before the join (206e223c, a4ebf084) were the
+# ground lane's own bytes. What they add, all to the land battle's men: their front by place (the date line wrapped; no
+# battle today moves), the worn look (tc.Look.Worn, held off), machine guns and mortars at their teams (teamguns, off), old
+# shell holes along a field's lanes, a halted gunner behind his gun and the commander's field glasses (gunners, glasses,
+# off), the section gunner's own MG 42 or MG 34 (gunners, off), men who leave with their block (leave, off), a helmet's
+# finish by season and front, never by year, and bullet hits on the men (-TheaterLandHits, row hits OFF). Still no air-scene
+# file includes LandMen.h, proved again on this tree: AirStage, AirBattle, SeaFace and CampaignBattleLook (.h and .cpp) and
+# the 44 module files they include, transitively (52 in all), name LandMen nowhere; the 18 files that include it, directly
+# or through another header, are the ground battle's (LandMen.cpp itself, LandBattle*, LandBench, LandTeamGun, LandVat),
+# the campaign's step player (which plays a ground battle) and the sea scene's (SeaBattle.cpp, SeaSailors, DeckCrewCore).
+# LandMen.h's commits since 2f89c8e5 (git log 2f89c8e5..HEAD), oldest first: c39cb52d the men's front by place, the Pacific
+# past the date line; 6ddfc8ea look: the men's worn look (held off); 5ddffbaa look: the worn look to the art director's
+# ruling (held off); f8974f4f machine guns and mortars at their teams (off); ed2ea439 merge ground f8974f4f; 6599746f merge
+# graphics 5ddffbaa; 2684c74a ground: old shell holes follow lanes, a halted gunner, field glasses; ce5cda7f merge ground
+# 2684c74a; 1e37cf3c ground: men who leave with their block walk or run off; 14fee607 merge ground 1e37cf3c; c5fe6f94 bullet
+# hits on the men; 24b54ae2 bullet hits, mend: wounded men get up without a jump; 55a52111 bullet hits, notes.
+# Re-pinned a third time on pass 2 next-ca (7e1610505, 27 Nov): a98cf765d, the blood mist at a bullet's strike
+# (-TheaterLandHitMist, row hitMist OFF), joined by 17e0c1068 (the effects union), changes LandMen.h and LandMen.cpp: Hits
+# bArrive (a man struck by a round falls when it arrives, not when it was fired; false, as before) and Strike and StrikesIn
+# (each bullet's strike on a man, handed to the effects kit). No sea commit touches LandMen. On this tree no air-scene file
+# includes LandMen.h: of the 57 files AirStage, AirBattle, SeaFace and CampaignBattleLook reach through their includes, two
+# (Effects/TheaterFxCore.h and Effects/BattleEffects.h, the mist's kit) name LandMen only in a comment (its StruckPlace) and
+# include it nowhere, so Pearl's and Midway's sea still draw nothing from it.
+749882807225dae09412d6779875b77ed63b4a12d3810c5ebdebe9a8199c189a  file Source/TheaterCommand/Battle/LandMen.h
+# (LandMen.cpp: as LandMen.h above.) Re-pinned again on release 2 pass 2 as LandMen.h was. Its commits since 2f89c8e5, oldest
+# first: c39cb52d the men's front by place, the Pacific past the date line; b6b2675e the men's front, any longitude in one
+# step; 6ddfc8ea look: the men's worn look (held off); 5ddffbaa look: the worn look to the art director's ruling (held off);
+# f8974f4f machine guns and mortars at their teams (off); ed2ea439 merge ground f8974f4f; 47da7978 the section's machine
+# gunner with his own gun (off); 6599746f merge graphics 5ddffbaa; 22adc1df merge ground ff001afc; 2684c74a ground: old shell
+# holes follow lanes, a halted gunner, field glasses; ce5cda7f merge ground 2684c74a; 1e37cf3c ground: men who leave with
+# their block walk or run off; 14fee607 merge ground 1e37cf3c; e0936221 ground: a helmet's finish by season and front, never
+# by the year; 7f0843f8 pass 2: join ground 82745ccf; c5fe6f94 bullet hits on the men; 24b54ae2 bullet hits, mend: wounded
+# men get up without a jump; 0bd92581 bullet hits, port mend: a man down wounded lies where he went down; d0b66468 bullet
+# hits, mend: the bearers take a wounded man at once.
+# (LandMen.cpp: re-pinned a third time on pass 2 next-ca as LandMen.h was, for a98cf765d, the blood mist.)
+5079eb7341df2143ed4f8684fca0702d4ae130b38766dd07577fa6bae0805132  file Source/TheaterCommand/Battle/LandMen.cpp
 # Re-pinned at the release 2 join (2f89c8e5): 13a87e46 (air scene, the art director's notes of 22 Nov 04:16Z, AIR-SCENE 25; in
 # release 1.5 and 1.5.1, so in release 2 from its base; 10f85ffb forked before it) changes 4 bytes: palette[8] "concrete" from
 # the warm 8F8B83 to the cool grey 8A8D90, painted only on the "works" mesh (1876 of its 1905 points: quays, docks, pads, aprons).

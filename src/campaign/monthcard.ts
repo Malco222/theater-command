@@ -400,6 +400,9 @@ const the = (name: string): string => (/^the /i.test(name) ? name.replace(/^The 
 const an = (adj: string): string => `${/^[AEIOU]/i.test(adj) ? 'An' : 'A'} ${adj}`;
 const SIGNS = new Set(['inf', 'arm', 'mot', 'cav', 'mtn', 'art', 'eng']);
 const DESK_SIGN: Record<string, string> = { research: 'star', build: 'inf', diplomacy: 'star', spies: 'star', air: 'ftr', navy: 'hull' };
+/** The news of a town building handed over (buildings.ts deliverCivic): what, where, finished or rebuilt, and the town's new title if it earned one. */
+const CIVIC_NEWS = /^The (.+) at (.+) (?:is|are) (finished|rebuilt)\.( .+ is now an? .+\.)?$/;
+
 /**
  * The sign of a build order in the staff's box (the art director's review of 82.1): the soldier is for infantry corps
  * only, so an order that opens with guns, a factory, a fort or another arm takes the star.
@@ -468,6 +471,12 @@ interface Ranked {
   fleet?: boolean; alone?: boolean; great?: boolean;
   /** A ring that closes on a corps or more of his side's: never under the fold (ruling 106). */
   ring?: boolean;
+  /**
+   * The player's own probe of a line (game.ts, "... probes the line at ..."): a routine order of his, told as a row and
+   * never as the pictured lead story (the campaign playtest, 22 December 2026: Turkey's monthly probe at Sofia was the
+   * lead of 64 month cards in a row, with no other row on them).
+   */
+  probe?: boolean;
   /** A siege laid, and the losses of the two sides in it: told with the town's own fight if that came the same month. */ laid?: { region: number; ours: number; theirs: number; first: CardFigure } }
 
 /**
@@ -840,6 +849,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // A siege of his side's town raised with no battle (its besiegers gone, or guns left alone falling back): one row,
   // HELD against the besieger, whose line is the head alone (ruling 211(f); the UI director's words of 17 November).
   const RAISED = /^The siege of .+? is raised\b|\. The siege is raised\.$/;
+  // (The words game.ts gives a probe the player ordered.)
+  const PROBE = / probes the line at /;
   const raisedNews = (h: Headline): boolean => h.arm === 'land' && h.region !== undefined && side(g.regions[h.region]?.ctrl) && RAISED.test(h.text);
   const raisedBy = new Map<number, string>();
   for (const h of hs) if (raisedNews(h) && foe(h.lost) && !raisedBy.has(h.region!)) raisedBy.set(h.region!, h.lost!);
@@ -930,7 +941,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     // (The score at sea counts what the rows say: a ship a line of news names is in it too.)
     if (good) sunk += sunkCount; else if (bad) shipsLost += sunkCount;
     const weight = h.arm === 'land' ? menNamed || (bad ? 0 : NEWS_MEN) : sunkCount ? sunkCount * shipMen(wordClass(sunkWord)) : NEWS_MEN;
-    ranked.push({ row, sub: h.arm === 'land' ? (menNamed || bad ? GROUND_FIGHTING : GROUND_NEWS) : 0, weight, alone: sunkCount > 0, great: /^(battleship|carrier)/.test(sunkWord), ...(ring && bad && menNamed >= CORPS_MEN ? { ring: true } : {}) });
+    ranked.push({ row, sub: h.arm === 'land' ? (menNamed || bad ? GROUND_FIGHTING : GROUND_NEWS) : 0, weight, alone: sunkCount > 0, great: /^(battleship|carrier)/.test(sunkWord), ...(ring && bad && menNamed >= CORPS_MEN ? { ring: true } : {}), ...(h.arm === 'land' && PROBE.test(h.text) ? { probe: true } : {}) });
   }
 
   // ---- 5. Goals and honours ---------------------------------------------------------------------------------
@@ -1115,7 +1126,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   const fighting = all.filter((r) => r.cls === 3 || r.cls === 4);
   // The lead story is the heaviest of ground, sea and air together; a light ground item never takes the picture
   // from a fleet action or a great ship sunk.
-  const topG = ranked.find((x) => x.row.cls === 3 && x.row.picture !== null), topS = ranked.find((x) => x.row.cls === 4 && x.row.picture !== null);
+  const topG = ranked.find((x) => x.row.cls === 3 && x.row.picture !== null && !x.probe), topS = ranked.find((x) => x.row.cls === 4 && x.row.picture !== null);
   const light = (x: Ranked): boolean => x.sub !== GROUND_FIGHTING || x.weight < CORPS_MEN;
   card.lead = (topG && topS ? ((topS.great && light(topG)) || order(topS) > order(topG) ? topS : topG) : topG ?? topS)?.row ?? null;
   // The month a stake falls due it leads, whatever was fought (ruling 118(f)), and the battle that would have led is
@@ -1177,8 +1188,31 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     if (at) at.count++; else list.push({ sign, count: 1, text, place, region, ...(next ? { next: true } : {}) });
   };
   const done: CardHome[] = [], coming: CardHome[] = [];
+  // (Release 2; the campaign playtest of 22 December 2026: the home box read "1 commerce building finished" beside the
+  // news line "The market hall at New York is finished.", the same building twice and once without its name.) A town
+  // building is told once, by its own name: as a delivery, "Market hall finished" with its town, and the line of news is
+  // not said again. Where the news also gives the town its title ("New York is now a market town."), the news tells it
+  // whole and the delivery is left out.
+  const civicNews = new Map<string, { h: Headline; verb: string; title: boolean }>();
+  for (const h of hs) {
+    if (h.kind !== 'info' || !mine(h.nat)) continue;
+    const m = CIVIC_NEWS.exec(h.text);
+    if (m) civicNews.set(`${m[1].toLowerCase()}|${m[2]}`, { h, verb: m[3], title: !!m[4] });
+  }
   for (const o of mark.orders) {
     if (still.has(o.id)) continue;
+    if (o.what === 'civic') {
+      const r = g.regions[o.region];
+      if (!r || r.ctrl !== me) continue;
+      const town = townName(r), cut = o.name.lastIndexOf(' at ');
+      const what = cut > 0 ? o.name.slice(0, cut) : o.name;
+      const told = civicNews.get(`${what.toLowerCase()}|${town}`);
+      if (told?.title) continue;
+      if (told) used.add(told.h);
+      const text = `${what} ${told?.verb ?? 'finished'}`;
+      if (!done.some((x) => x.bare && x.text === text && x.place === town)) done.push({ sign: o.mark, count: 1, text, place: town, region: o.region, bare: true });
+      continue;
+    }
     // A corps stands where it formed, which is the capital if its own place was full or lost; a work is lost with its province.
     const c = o.what === 'corps' ? g.corps.filter((x) => x.nat === me && !x.dead && x.name === o.name).sort((x, y) => y.id - x.id)[0] : undefined;
     if (o.what === 'corps' ? !c : g.regions[o.region]?.ctrl !== me) continue;

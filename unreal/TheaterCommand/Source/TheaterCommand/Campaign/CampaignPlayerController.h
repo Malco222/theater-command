@@ -247,6 +247,27 @@ struct FNewsreelShow
 };
 
 /**
+ * (Release 2, tc.UI.MomentBanner.) A big moment of the month as a slim banner over the map: a country fallen or free, a
+ * country in or out of the war, a capital taken, a new year. It is told from what the rules already send for the month;
+ * its film, its card or its year's card is a press away, and never plays by itself.
+ */
+struct FMomentBanner
+{
+	FString Tag; // whose flag
+	FString Head; // "FRANCE HAS FALLEN"
+	FString Line; // one line under it
+	FString Place; // the name of the place it is of
+	int32 Region = INDEX_NONE; // that place, for G
+	int32 Rank = 0; // the weightiest first; three at most are shown
+	bool bGood = false; // good news for the player
+	TArray<FNewsCard> Film; // its story in the month's newsreel, if it has one
+	bool bTold = false; // it has a card of its own (Told)
+	FAnnouncement Told;
+	FYearCard Year; // valid for a new year
+	bool bResult = false; // (release 2, tc.UI.ResultRibbon) the result of a battle he sent in: K opens its card again
+};
+
+/**
  * (Release 2, the enemy's month near you, round 2; Brian, 24 November 2026 18:01Z: corner pings.) A stop of the watch
  * near him, marked on the small map in the corner: where (a share of the small map's picture, as its marks are), its
  * ink, and whether it has been seen, is on screen or is still to come (TheaterEnemyMoves::EPing).
@@ -289,6 +310,11 @@ struct FArmyTray
 	FString RailStrong, RailLine;
 	bool bLean = false; // the picked corps take no drafts
 	FText JoinButton; // "ASK 1 SLOVAK CORPS TO JOIN": allied corps beside the army that could march with it. Empty when there are none
+	// (Release 2, spychecks.ts 'Night patrols') On an enemy army looked at beside his front: SEND A PATROL, or PATROL OUT, dimmed with
+	// the reason as its tip where none can go. Empty elsewhere and with the switch off. PatrolRegion: the province it would go to.
+	FText PatrolButton, PatrolTip;
+	bool bPatrolCan = false;
+	int32 PatrolRegion = INDEX_NONE;
 	FText FoldButton, FoldTip; // (Version 64) two corps of the army are worn thin and could be folded into one. Empty when there are none
 	// (Brian, 18 November 2026: "troops should be able to garrison a city", and of an army beaten into its town, "im not
 	// able to attack them again".) The town's orders for the army in hand, as plain buttons on its own tray: until
@@ -1297,7 +1323,12 @@ public:
 	void Announce(const FAnnouncement& Told) { Announcements.Add(Told); }
 	/** Which part of the province panel is open: 0 the province, 1 what can be raised there, 2 the works. */
 	int32 GetProvinceTab() const { return ProvinceTab; }
-	void SetProvinceTab(int32 Tab) { ProvinceTab = Tab; RegionPanel.Revision = ++PanelRevision; }
+	void SetProvinceTab(int32 Tab)
+	{
+		ProvinceTab = Tab;
+		bFullCard = true; // (release 2, tc.UI.SmallCard: a tab asked for is on the whole panel)
+		RegionPanel.Revision = ++PanelRevision;
+	}
 	/** Opens the town plan of the province picked on the map: its plots and what could be built on them. */
 	void OpenTownPlan();
 	/** The town's plots as a bar of pictures; whether it is to be shown; a click on a plot; and an order from its choices. */
@@ -1430,6 +1461,53 @@ public:
 	FCardFix HomeRaiseFix(const FHomeRaise& Offer);
 	/** (tc.UI.BuildDoor, with tc.UI.CardWhy) A RAISE card's press at x2 or x3: the board's own order Count times, stopping at the first the rules refuse, the board laid out once, one notice of how many. */
 	void RaiseFromHomeTimes(const FString& Act, int32 Count);
+	/**
+	 * (tc.UI.BuildDoor; Brian, 16 December 2026: "also how do you build tanks and planes?") The staff note on tanks and
+	 * planes for his own country, put on the desk now: which town can build them, or what comes first. False where there
+	 * is nothing to say (the door off, a historical scenario, not his month).
+	 */
+	bool ShowArmsLesson();
+	// ---- (end release 2)
+	// ---- (release 2, tc.UI.SlimBar; Brian, 16 December 2026: "the UI bars are big and hard to see the map some times", "its still very big and cluttered")
+	/**
+	 * A slim top bar, under tc.UI.SlimBar (-TheaterSlimBar for a run; the release 2 ship list's row "slimbar" sets it): five
+	 * doors in one low row (BUILD, FORCES, MONEY, RESEARCH, DIPLOMACY) and one MENU that drops the rest under it. The menu
+	 * folds away at a click anywhere, at Esc, and when a screen opens over the map. Off: the tall round doors as before.
+	 */
+	static bool IsSlimBarStyle();
+	/** (tc.UI.SlimBar) Whether the bar's MENU is dropped open; its press; and folding it away. */
+	bool IsSlimMenuOpen() const { return bSlimMenuOpen && IsSlimBarStyle(); }
+	void ToggleSlimMenu();
+	void CloseSlimMenu() { bSlimMenuOpen = false; }
+	// ---- (end release 2)
+	// ---- (release 2, tc.UI.SmallCard; Brian, 16 December 2026: "the UI bars are big and hard to see the map some times", "its still very big and cluttered")
+	/**
+	 * A small card for the province picked, under tc.UI.SmallCard (-TheaterSmallCard for a run; the release 2 ship list's
+	 * row "smallcard" sets it): MORE on it opens the whole panel, LESS on the panel folds it back, and another province
+	 * picked begins small again. Whatever asks for one of the panel's tabs (SetProvinceTab) has the whole panel, or the
+	 * tab's board, as before. Off: the whole panel every time.
+	 */
+	static bool IsSmallCardStyle();
+	bool IsFullCard() const { return bFullCard; }
+	void SetFullCard(bool bFull) { bFullCard = bFull; }
+	/** (tc.UI.SmallCard, with tc.Map.TownStanding) The standing of the province's town, 1 to 9; 0 where none is known, or the tags are switched off. */
+	int32 GetTownStanding(int32 RegionId) const;
+	// ---- (end release 2)
+	// ---- (release 2, tc.UI.MomentBanner; Brian, 16 December 2026: "very choppy, clunky, and hard to navigate and get really immersed in it")
+	/**
+	 * The month's big moments as a slim banner at the top of the map, under tc.UI.MomentBanner (-TheaterMomentBanner for a
+	 * run; the release 2 ship list's row "momentbanner" sets it): a capital falls, a country enters or leaves the war, a
+	 * great power falls, a new year. It dims nothing and takes no click; it leaves by itself; three at most in a month.
+	 */
+	static bool IsMomentBannerStyle();
+	/** The banner standing on the screen now, or null: none is due, or something else holds the screen (it waits, its time not running). */
+	const FMomentBanner* GetMomentBanner() const;
+	/** How far the banner has faded in or out: 1 as it stands. */
+	float GetMomentBannerShown() const;
+	/** What its keys do, in the banner's own words: "K · PLAY THE NEWSREEL", and G where that key is free. */
+	FString GetMomentBannerKeys() const;
+	/** K: the banner's film, card or year's card while one stands (and for two seconds after it leaves); else newsreels on or off, as ever. */
+	void KeyMoment();
 	// ---- (end release 2)
 private:
 	// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
@@ -1632,6 +1710,54 @@ public:
 	/** The army in hand is told to stand this month, or the order is taken back: it leaves the round until the next month. */
 	void StandThisMonth();
 	bool IsStandingThisMonth() const;
+	/**
+	 * (Release 2, tc.UI.HoldOrder; Brian, 16 December 2026, of the campaign: "very choppy, clunky"; the plan's "'Hold this
+	 * line' orders that last".) The army in hand is told to hold its line, or the order is taken back: it leaves the round
+	 * of armies in every month until he gives it another order, or an enemy comes next door to a line posted in the rear.
+	 */
+	void HoldThisLine();
+	bool IsHoldingLine() const;
+	/** (Release 2, tc.UI.HoldOrder) HOLD THIS LINE is offered on an army's card. An order already given can be taken back either way. */
+	static bool IsHoldOrderStyle();
+	/**
+	 * (Release 2, tc.UI.DispatchLog; the campaign audit's "a notice stands a few seconds and is gone for good"; Brian, 16
+	 * December 2026, of the campaign: "very choppy, clunky".) DISPATCHES: what the notice line has said lately, newest
+	 * first under the month it was said in. J, or the MENU's DISPATCHES; the same again, or Esc, puts the page away.
+	 */
+	void OpenDispatches();
+	/** (Release 2, tc.UI.DispatchLog) The DISPATCHES page is offered. The notices are kept either way. */
+	static bool IsDispatchLogStyle();
+	/**
+	 * (Release 2, tc.UI.GroupOrder; Brian, 16 December 2026, of the campaign: "very choppy, clunky"; the plan he answered
+	 * "yes to all": "Send several armies together. Pick a few, give one order, and they all march".) With an army in
+	 * hand, Shift and a click on another of his armies takes that one in hand as well, and the same again lets it go:
+	 * each wears the ring. A right-click on his own ground or a friend's then marches them all there (OrderTogether).
+	 * False where no army of his stands in the field at that province, or none is in hand: the click is an ordinary one.
+	 */
+	bool JoinHand(int32 RegionId);
+	/** (Release 2, tc.UI.GroupOrder) The armies in hand, the first one counted: 1 with that one alone, 0 with none. */
+	int32 ArmiesInHand() const { return ArmyRegion == INDEX_NONE ? 0 : HasAlongside() ? Alongside.Num() + 1 : 1; }
+	/** (Release 2, tc.UI.GroupOrder) Shift and a click takes another army in hand beside the one in hand. */
+	static bool IsGroupOrderStyle();
+	/**
+	 * (Release 2, tc.UI.ResultRibbon; Brian, 16 December 2026, of the campaign: "very choppy, clunky, and hard to navigate
+	 * and get really immersed in it"; the campaign audit's G5, "the battle result appears on the map".) After SEND THEM IN
+	 * the attack card puts itself down: the smoke rises on the map where the battle was fought, the ground changes hands
+	 * under his eye, and the result stands as a ribbon at the top of the map (the moment banner's own strip, so it needs
+	 * tc.UI.MomentBanner): who won, where, and what it cost. K opens the battle's whole card again; Enter, Esc and Space
+	 * put the ribbon away as they put the card away before; every click goes to the map. A battle he fought himself
+	 * keeps its card. -TheaterResultRibbon for a run, and a run that takes pictures has the ribbon only with it.
+	 */
+	static bool IsResultRibbonStyle();
+	/**
+	 * (Release 2, tc.UI.OptionShelves; Brian, 16 December 2026: "its still very big and cluttered"; the Mac's pictures of
+	 * 22 December 2026: OPTIONS inside a war was one list of some 150 rows with no headings.) The OPTIONS page sorts its
+	 * rows onto shelves by subject and lists the open shelf's rows alone (CampaignOptionShelves.h says which row stands
+	 * where). The rows themselves, what each does and what is remembered are as before. -TheaterOptionShelves for a run.
+	 */
+	static bool IsOptionShelvesStyle();
+	/** (Release 2, tc.UI.ResultRibbon) A battle's result stands on the ribbon at this moment. */
+	bool IsResultUp() const;
 	/** The question at the month's end, put once a month when armies at the front have had no orders. */
 	struct FEndAsk
 	{
@@ -2213,6 +2339,9 @@ private:
 	TWeakObjectPtr<AArmyPiece> RingedPiece;
 	TWeakObjectPtr<AArmyPiece> HoverPiece; // the piece the pointer rests on, if it can be picked up
 	TWeakObjectPtr<AArmyPiece> HeldPiece; // the piece the left button went down on
+	// (Release 2, tc.Map.Trackpad) an army's flag pressed and not yet taken in hand: a click or a short hold takes it, a slide moves the map
+	TWeakObjectPtr<AArmyPiece> WaitingFlag;
+	double WaitingFlagSince = 0.0;
 	// (Release 2; Brian 23 November 2026 22:23Z) One of the player's fleets the left button went down on: carried like a
 	// flag, and let go over a sea it sails there, or over an enemy fleet it attacks it (the attack card first). And
 	// whether it was the fleet in hand already, so a plain click on it puts it down.
@@ -2295,6 +2424,28 @@ private:
 
 	FString NoticeText;
 	double NoticeUntil = 0.0;
+	// (release 2, tc.UI.DispatchLog) what the notice line has said lately, oldest first, each with the month it was said in
+	struct FKeptNotice
+	{
+		FString Text;
+		FString When;
+	};
+	TArray<FKeptNotice> KeptNotices;
+	// (release 2, tc.UI.GroupOrder) The provinces of the armies in hand beside the army in hand; the province that one
+	// stood in as they joined it (once another army is in hand, or this one has moved, they are in hand no longer); and
+	// their pieces on the table, which wear the ring.
+	TArray<int32> Alongside;
+	int32 AlongsideLead = INDEX_NONE;
+	TArray<TWeakObjectPtr<AArmyPiece>> AlongsidePieces;
+	bool HasAlongside() const { return Alongside.Num() > 0 && ArmyRegion != INDEX_NONE && ArmyRegion == AlongsideLead; }
+	/** Their corps in the field now, read from the view as they are asked for: none is kept from an earlier month. */
+	TArray<int32> AlongsideCorps() const;
+	/** The ring taken off the pieces that wore it and put on those of the armies in hand beside the first. */
+	void RingAlongside();
+	/** One order to every army in hand: a march onto his own ground or a friend's, and nothing else. */
+	void OrderTogether(int32 RegionId, const FVector* CarriedFrom);
+	/** Its answer, on the game thread: the marches shown, the rules' sentence said, and the armies put down. bKept: a march that carries on was among them. */
+	void AfterTogether(int32 RegionId, const TArray<FCorpsMove>& Marches, const FString& Said, bool bKept, const TOptional<FVector>& Carried);
 	FMemorialShow Memorial;
 	FString DispatchText;
 	double DispatchUntil = 0.0;
@@ -2353,6 +2504,10 @@ private:
 	bool bSmoothGlide = false; // the calm tour's travel is on the eye
 	double SmoothGlideUntil = 0.0; // and stays until then, the eye on its way home
 	// ---- (end release 2)
+	// ---- (release 2, captured orders; Rules captured.ts) The stamp of the plans' arrows now on the table (0: none):
+	// they lie there through his own month and give way to the watch of the others' month.
+	uint32 OrdersDrawn = 0;
+	// ---- (end release 2, captured orders)
 	bool bMonthCardDue = false; // the month's card is to open once the replay, the newsreel and the great moments are over
 	// (Release 2, news at the map's edge; ruling 131: merge by hand) Where bMonthCardDue is for a month just resolved, its
 	// rows are laid as seals on the map's edge instead of the card opening by itself, unless the option "Month report:
@@ -2370,6 +2525,7 @@ private:
 	int32 RaidCardTurn = 0;
 	bool bRewatching = false; // the month is being watched again from its card
 	bool bHandStands = false; // (ruling 88) the army in hand has been told to stand this month: the rules keep the order, with the saved game
+	bool bHandHolds = false; // (release 2, tc.UI.HoldOrder) the army in hand has been told to hold its line: the rules keep that order too
 	TArray<int32> RoundSeen; // the provinces the round of armies has been to since it last began
 	TArray<FString> ToDoSeen; // (release 2, tc.UI.NextAll) the screens of the month's list Tab has opened since its round last began
 	/** (tc.UI.NextAll) Tab past the armies: opens the next row of the month's list, or says the round is done. False where it did nothing. */
@@ -2452,6 +2608,15 @@ private:
 	FLessonDesk Lessons;
 	FLessonNote LessonNote, LessonGone, LessonLaid;
 	bool bLessonNote = false;
+	// ---- (release 2, tc.UI.BuildDoor) the note on tanks and planes: the game's own, on the desk where the rules have none
+	FLessonNote ArmsNote;
+	bool bArmsNote = false;
+	FString ArmsTold; // (kept with the options) the countries it has been told for: "SWE GER"
+	int32 ArmsTriedTurn = INDEX_NONE;
+	FString ArmsHeading() const;
+	FString ArmsLesson(bool bWhole);
+	void OfferArmsLesson();
+	// ---- (end release 2)
 	bool bLessonLaid = false;
 	int32 LessonArrival = 0;
 	double LessonCameAt = 0.0, LessonGoneAt = -1.0, LessonStampAt = -1.0, LessonStampUntil = 0.0;
@@ -2538,6 +2703,30 @@ private:
 	// A newsreel that waits for a year's title card to go by.
 	FString WaitingReelDate;
 	TArray<FNewsCard> WaitingReel;
+	// ---- (release 2, tc.UI.MomentBanner)
+	TArray<FMomentBanner> MomentBanners; // still to be told, the first of them on the screen
+	float MomentBannerAge = 0.0f; // how long the first has stood
+	FMomentBanner MomentBannerLast; // the one that last left by itself, for a K pressed as it went
+	double MomentBannerLeft = 0.0; // and when it left
+	TArray<FString> MomentHolders; // who held each province as he ended the month
+	TArray<FString> MomentAtWar; // and which countries were at war
+	bool IsMomentBannerFree() const;
+	bool IsMomentGoFree() const;
+	float MomentBannerStands() const { return bScripted ? 30.0f : 8.0f; } // (longer in a run that takes pictures, which presses a key between two of them)
+	void GatherMoments();
+	void TickMoments(float DeltaTime);
+	void ForgetMoments();
+	// ---- (release 2, tc.UI.ResultRibbon)
+	FFaceOff ResultCard; // the card of the result on the ribbon, as it stood when the battle had been fought: K opens it again
+	FString ResultWhen; // the month it was fought in: a result not read before the month's end is not told in the next
+	bool bOwnFight = false; // the result being told is of a battle he fought himself (LiveHandBack): its card stays up
+	/** The resolved card put down and its result told on the ribbon, in DISPATCHES, and by the moment it has earned. */
+	void ShowResultRibbon(bool bWon);
+	/** Enter, Esc and Space with a result on the ribbon: it is put away and the key goes no further. False with none up. */
+	bool PutAwayResult();
+	// ---- (end release 2)
+	void GoToMoment();
+	// ---- (end release 2)
 	bool bAdviserWanted = true; // the staff officer of the opening months
 	bool bEdgeScroll = true; // the pointer resting at the window's edge slides the table
 	float EdgeRest = 0.0f; // how long it has rested there
@@ -2565,6 +2754,8 @@ private:
 	void StopSpeaking();
 	bool IsSpeaking();
 	void SpeakAdviser();
+	bool bSlimMenuOpen = false; // (release 2, tc.UI.SlimBar) the slim top bar's MENU is dropped open
+	bool bFullCard = false; // (release 2, tc.UI.SmallCard) MORE was pressed, or a tab asked for: the province's whole panel stands
 	int32 ProvinceTab = 3; // (release 2) 3 AT A GLANCE, which a newly picked town opens on; 1 ORDER; 2 BUILD; 0 PROVINCE
 	int32 FleetInHand = INDEX_NONE; // the fleet picked up, by its id
 	int32 AgentInHand = INDEX_NONE; // (ruling 153) the agent picked up, by his id

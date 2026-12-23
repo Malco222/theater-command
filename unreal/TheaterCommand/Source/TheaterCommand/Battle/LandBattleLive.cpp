@@ -18,6 +18,7 @@
 #include "Battle/LandFell.h"
 #include "Battle/LandLive.h"
 #include "Battle/LandMen.h"
+#include "Battle/LandCloth.h"
 #include "Battle/LandVat.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
@@ -45,6 +46,20 @@ namespace
 	{
 		const FTCHARToUTF8 Utf8(*Text);
 		return std::string(Utf8.Get(), static_cast<size_t>(Utf8.Length()));
+	}
+
+	/** Whether the drawn vehicles cross a river only by its bridges as drawn (release 2, the trial word "bridgeonly").
+	 * -TheaterLandNoBridgeOnly: as before, for a picture of the two. */
+	bool BridgesOnlyOn()
+	{
+		FString Trial;
+		if (!FParse::Value(FCommandLine::Get(), TEXT("TheaterLandTrial="), Trial, false) || FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoBridgeOnly")))
+		{
+			return false;
+		}
+		TArray<FString> Words;
+		Trial.Replace(TEXT(" "), TEXT("")).ParseIntoArray(Words, TEXT(","), true);
+		return Words.ContainsByPredicate([](const FString& Word) { return Word.Equals(TEXT("bridgeonly"), ESearchCase::IgnoreCase) || Word.Equals(TEXT("all"), ESearchCase::IgnoreCase); });
 	}
 
 	/** The screen's middle note is said in capitals, as every other. */
@@ -346,8 +361,22 @@ bool ALandBattle::TickLiveOpening(float DeltaSeconds)
 			}
 		}
 		Solids += TEXT("]");
-		Live->Field(Hedges, Gates, Solids);
-		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d hedge lines, %d gateways and %d houses' and walls' boxes handed to the rules (%d KB)"), Lines, Ways, Boxes, (Hedges.Len() + Gates.Len() + Solids.Len()) / 1024);
+		// (and the bridges' decks as laid over the river, for the drawn vehicles only: they cross it on them and nowhere
+		// else; Brian, 23 December 2026: "the tanks are driving in the water", "they should only go over bridges")
+		FString Decks = TEXT("[");
+		int32 Spans = 0;
+		if (S.Field && BridgesOnlyOn())
+		{
+			for (const LandField::Deck& D : S.Field->Decks())
+			{
+				Decks += FString::Printf(TEXT("%s{\"ax\":%.2f,\"ay\":%.2f,\"bx\":%.2f,\"by\":%.2f,\"half\":%.2f%s}"), Spans ? TEXT(",") : TEXT(""),
+					D.AX, D.AY, D.BX, D.BY, D.Half, D.bBlown ? TEXT(",\"blown\":true") : TEXT(""));
+				++Spans;
+			}
+		}
+		Decks += TEXT("]");
+		Live->Field(Hedges, Gates, Solids, Decks);
+		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d hedge lines, %d gateways, %d houses' and walls' boxes and %d bridges handed to the rules (%d KB)"), Lines, Ways, Boxes, Spans, (Hedges.Len() + Gates.Len() + Solids.Len() + Decks.Len()) / 1024);
 	}
 	return true;
 }
@@ -457,6 +486,15 @@ void ALandBattle::PumpLive()
 				S.Men->SetPoseBankMid(false);
 			}
 		}
+		if (Cloth && S.Men)
+		{
+			LandFell::Phase("live: the dressed men grown");
+			if (!Cloth->Grow(*S.Men, G.bReset))
+			{
+				S.Men->SetCloth(false);
+				Cloth->OutAll();
+			}
+		}
 		Lap(MsCrowd);
 		// (a reset made her vehicles again: kept as they are drawn if they are the same vehicles in the same order)
 		std::vector<LandKit::TrackWords> WordsBefore;
@@ -486,6 +524,7 @@ void ALandBattle::PumpLive()
 		Lap(MsTanks);
 		LandFell::Phase("live: mapped to the drawn", bVehiclesKept ? 0 : 1);
 		MapLive(static_cast<int32>(G.NewTracksFrom), VehiclesBefore, G.bReset, bVehiclesKept);
+		GrowStretchers(G);
 		// (the old wrecks, release 2: any one this piece's men or machines are to come near cleared away before they are
 		// drawn there; nothing where none was laid)
 		GuardOldWrecks(G.bReset);
@@ -800,6 +839,7 @@ void ALandBattle::OrderLive(const FString& CommandJson)
 		Command = Command.LeftChop(1) + FString::Printf(TEXT(",\"at\":%.2f}"), State->Battle);
 	}
 	Live->Order(Command);
+	++State->FieldOrders; // (field notes: an order given)
 }
 
 void ALandBattle::PlaceLive(int32 Block, double X, double Y, double Face)
@@ -807,6 +847,10 @@ void ALandBattle::PlaceLive(int32 Block, double X, double Y, double Face)
 	if (Live.IsValid())
 	{
 		Live->Place(Block, X, Y, Face);
+		if (State.IsValid())
+		{
+			++State->FieldPlaced; // (field notes: a unit set down)
+		}
 	}
 }
 

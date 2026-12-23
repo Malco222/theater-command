@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Battle/LandTags.h"
 #include "CoreMinimal.h"
 #include "Styling/SlateBrush.h"
 #include "Widgets/SLeafWidget.h"
@@ -83,6 +84,12 @@ private:
 		int32 Block = -1;
 	};
 	mutable TArray<FTagBox> TagBoxes;
+	/** Each name's own room on his screen (release 2, the trial word "tagroom"; LandTags.h): whether it is on, the names'
+	 * places from one frame to the next, the real second they were last laid, and the dispatches' plates this frame. */
+	bool bTagRoom = false;
+	mutable LandTags::Layout Tags;
+	mutable double TagsAt = -1.0;
+	mutable TArray<FSlateRect> NewsBoxes;
 	/** The general's mouse button held (-1 none): his drags are his, not the camera's look aside. */
 	int32 GeneralHeld = -1;
 	/** His view's keys held (W A S D and the arrows, Q E), a bit each; and the middle button sliding the view. */
@@ -118,4 +125,15 @@ private:
 	int32 TagUnder(const FVector2D& Local) const;
 	/** The general's tags, routes, drags, cards and order bar; the height his cards take at the bottom. */
 	double PaintGeneral(const FGeometry& Geometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
+	/** Field notes (release 2, FieldNotes.h): the note up, its buttons (LATER or CLOSE, NOTES OFF, the paper itself) and
+	 * the brass corners round what it points at. Painted after the rest of his screen, so the buttons it points at are
+	 * known. */
+	void PaintFieldNote(const FGeometry& Geometry, FSlateWindowElementList& OutDrawElements, int32 LayerId, double BarH) const;
+	/** The replay map (release 2, LandReplay.h), open over the after card: the field from above, the blocks where the
+	 * battle had them at the time its 20 seconds have reached, the ways they went, its clock, its key, AGAIN and CLOSE. */
+	void PaintReplay(const FGeometry& Geometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
+	/** Which note the home was chosen for (-2 none yet), when, and whether it stands at the right edge. */
+	mutable int32 NoteShown = -2;
+	mutable double NoteSince = 0.0;
+	mutable bool bNoteRight = false;
 };

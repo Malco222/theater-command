@@ -112,8 +112,10 @@ public:
 	/** The 3D field is laid: its hedge lines and gateways (TC.landHedges' JSON arrays; "[]" where none), handed to the
 	 * rules before the clock runs (the historian's check, 22 November: a block on a hedge line hides as in woods). The
 	 * clock waits for it, or 20 s after the header. With them the houses' and stone walls' boxes (LandField::SolidBox,
-	 * as JSON: [{ x, y, yaw, long, deep, wall? }]), for the drawn men only: they stand and walk clear of them. */
-	void Field(const FString& HedgesJson, const FString& GatesJson, const FString& SolidsJson = TEXT("[]"));
+	 * as JSON: [{ x, y, yaw, long, deep, wall? }]), for the drawn men only: they stand and walk clear of them; and the
+	 * bridges' decks (LandField::Deck, as JSON: [{ ax, ay, bx, by, half, blown? }]), for the drawn vehicles only: they
+	 * cross the river on them and nowhere else. */
+	void Field(const FString& HedgesJson, const FString& GatesJson, const FString& SolidsJson = TEXT("[]"), const FString& DecksJson = TEXT("[]"));
 	/** The rules' answers since the last call, in the order asked. */
 	void Answers(TArray<FAnswer>& Out);
 

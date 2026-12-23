@@ -25,9 +25,11 @@ describe('the goals as written', () => {
     for (const [nat, pair] of Object.entries(GOALS)) {
       expect(g.nations[nat], nat).toBeDefined();
       for (const key of GOAL_KEYS) {
+        // (Release 2: the bold campaign is the smaller countries' third goal. The great powers have none.)
+        if (key === 'bold' && !pair.bold) continue;
         const goal = pair[key]!;
         expect(goal, `${nat} ${key}`).toBeDefined();
-        for (const name of goal.hold ?? []) expect(g.byName[name], `${nat} ${key}: ${name}`).toBeDefined();
+        for (const name of [...(goal.hold ?? []), ...(goal.own ?? [])]) expect(g.byName[name], `${nat} ${key}: ${name}`).toBeDefined();
         for (const id of goal.beaten ?? []) expect(g.nations[id], `${nat} ${key}: ${id}`).toBeDefined();
         expect([goal.by, goal.until, goal.outlast].filter((x) => x !== undefined).length, `${nat} ${key}`).toBe(1);
       }
@@ -39,7 +41,8 @@ describe('the goals as written', () => {
   it('are not already won on the first day', () => {
     const g = startOpen(createGame(2, null));
     for (const nat of Object.keys(GOALS)) for (const key of GOAL_KEYS) {
-      const goal = GOALS[nat][key]!;
+      const goal = GOALS[nat][key];
+      if (!goal) continue;
       if (goal.by !== undefined) expect(goalChecks(g, nat, goal).every((c) => c.done), `${nat} ${key}`).toBe(false);
     }
   });
@@ -189,7 +192,7 @@ describe('a goal of endurance against one enemy (the third playtester, 84.3.1, f
 
   it('keeps every other goal on the book\'s day', () => {
     for (const [nat, pair] of Object.entries(GOALS)) for (const key of GOAL_KEYS) {
-      if (nat === 'SOV' && key === 'short') continue;
+      if ((nat === 'SOV' && key === 'short') || !pair[key]) continue;
       expect(pair[key]!.war, `${nat} ${key}`).toBeUndefined();
       expect(goalEndsIn(war, nat, pair[key]!)).toBe(goalEnds(pair[key]!));
     }

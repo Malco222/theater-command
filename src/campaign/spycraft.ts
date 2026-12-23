@@ -24,6 +24,7 @@ import { inOrAt } from './towns';
 import { airRange, hasAirfield, km } from './air';
 import { BUDGET } from './economy';
 import { abroad, agentById, agentsOf, atWork, intelRules, note, whyNotSend } from './intel';
+import { underFog } from './staffknows';
 
 export type Cover = 'plain' | 'diplomat' | 'journalist' | 'business';
 export type Radio = 'often' | 'rarely';
@@ -263,6 +264,11 @@ export function buildVans(g: Game, nat: string): boolean {
  * The computer's countries at war with the player build their vans as soon as they can pay, once one of his agents is
  * at work on their ground or they have caught one (g.flags 'spycaught:<nat>'). Where one of his agents works there, he
  * hears of it. Run with his month (intel.ts intelTick).
+ *
+ * (The enemy under your fog, release 2, staffknows.ts.) Under the fog a country does not know of an agent it has never
+ * met: it builds them once it has caught one, or once an attempt of his agents has raised the alarm on its ground
+ * (intel.ts attempt, g.intel.heat; remembered as g.flags 'spymet:<nat>'), as he learns of theirs from an arrest or from
+ * what they blow up.
  */
 export function computerVans(g: Game, human: string): void {
   if (!radioOn(g)) return;
@@ -270,7 +276,10 @@ export function computerVans(g: Game, human: string): void {
   for (const n of Object.values(g.nations).sort((x, y) => (x.id < y.id ? -1 : 1))) {
     if (n.id === human || !n.alive || hasVans(g, n.id) || !atWar(g, human, n.id)) continue;
     const there = mine.filter((a) => g.regions[a.reg].ctrl === n.id);
-    if (!there.length && g.flags[`spycaught:${n.id}`] === undefined) continue;
+    if (underFog(g, n.id)) {
+      if (g.flags[`spymet:${n.id}`] === undefined && Object.keys(g.intel.heat).some((k) => g.intel.heat[+k] > g.turn && g.regions[+k]?.ctrl === n.id)) g.flags[`spymet:${n.id}`] = g.turn;
+      if (g.flags[`spycaught:${n.id}`] === undefined && g.flags[`spymet:${n.id}`] === undefined) continue;
+    } else if (!there.length && g.flags[`spycaught:${n.id}`] === undefined) continue;
     if (n.pp < R.vans.cost) continue;
     n.pp -= R.vans.cost;
     g.flags[`vans:${n.id}`] = g.turn;

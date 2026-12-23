@@ -135,7 +135,8 @@ namespace LandSight
 		/** Hidden men on foot, hidden guns and teams, hidden motorised blocks and tanks: seen within this of his block's
 		 * edge, metres. */
 		double Foot = 60.0, Guns = 100.0, Vehicles = 150.0;
-		/** A hidden tank on the move is heard within this, metres. */
+		/** A hidden tank on the move is heard within this, metres (over deep snow within LAND.hide.snow.heard of it, a
+		 * half, with the rules' snowquiet on; no ring or word of the mark's says this distance). */
 		double Heard = 350.0;
 		/** Men in hiding hold their fire until an enemy is this near, metres: on foot or motorised, a machine gun team,
 		 * and the most either holds to in true forest. */
@@ -149,6 +150,9 @@ namespace LandSight
 	public:
 		/** Lays the field's own things in a grid of 4 m squares (once; some tens of ms for the dry run's 175,000). */
 		void Lay(const LandField::Ground* InGround);
+		/** The thing that stands at (X, Y), its own place as laid, is down (a vehicle drove through it, LandTopple): it
+		 * hides nothing and nothing is inside it from now on. */
+		void Fell(double X, double Y);
 		/** The movers, again before each frame's questions. */
 		void ClearMovers();
 		void Add(const Man& M);

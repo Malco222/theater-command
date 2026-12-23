@@ -229,14 +229,20 @@ marks stay the same.
   - Oslo: a gilt 6, if in view.
 - **010 and 011.** Gothenburg close to, and its tip: "Gothenburg · standing 4 · town · pays 118 a month · 1 factory ·
   1 victory point".
-- **012 to 018.** SMALL, then the Ruhr close to, then Germany from high up. The numerals are still at least about 9
-  pixels high: measure one on the picture. The tags are still clear of the plates' marks.
-- **019 to 024.** LARGE, then the Ruhr close to. The tags are at their smallest in the frame (numeral size 11).
-- **025 to 029.** Back to MEDIUM.
-- **030 and 031.** After the month ends, October 1939 from high up. Any town whose standing moved has a green numeral
-  with an up-chevron, or a red one with a down-chevron. Most will not have moved, and none moving is also right if
-  nothing grew or was ruined. Note that Warsaw changing hands does not change its pay or points, so its number does not
-  move just for being taken. It loses the gilt (and the seat's 200) only if the rules stop calling it a capital.
+- **012 and 013.** Vienna, and Newcastle in Northumbria, close to: the two places where the Mac's pictures of 22
+  December 2026 showed a town's tag across an airfield's badge. The badge whole, the town's plate with its tag beside
+  or under it, neither over the other; no tag over a harbour's badge. They come before the month ends, so that
+  nothing of October lies over them.
+- **014 to 016.** The month ends on the second press: a run of steps is asked as the player is, so 014 shows "11
+  ARMIES WAIT" on END THE MONTH, still in September. 016 is October 1939 from high up. Any town whose standing moved
+  has a green numeral with an up-chevron, or a red one with a down-chevron. Most will not have moved, and none moving
+  is also right if nothing grew or was ruined. Note that Warsaw changing hands does not change its pay or points, so
+  its number does not move just for being taken. It loses the gilt (and the seat's 200) only if the rules stop
+  calling it a capital.
+- **SMALL and LARGE.** The same file once more with `-TheaterScreenSize=small`, and with `=large`: no step can press
+  the Screen size row (OPTIONS inside a war shows eight rows and pages the rest). At SMALL the numerals in 005 are
+  still at least about 9 pixels high: measure one on the picture; the tags are still clear of the plates' marks. At
+  LARGE the tags are at their smallest in the frame (numeral size 11).
 - **Before pictures.** The same file with `-TheaterR2Without=townstanding`: names alone and the old "pays N ·
   factories" tip line.
 

@@ -1,4 +1,5 @@
 #include "Campaign/CampaignEnvironment.h"
+#include "Campaign/CampaignFilmLook.h"
 #include "Campaign/CampaignCameraPawn.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -271,7 +272,8 @@ void ACampaignEnvironment::UpdateAir()
 	{
 		AirNight = Night;
 		// Pale blue-grey by day; by lamplight the far table simply falls away into the dark of the room.
-		const FLinearColor Day(0.80f, 0.84f, 0.88f), Dark = bLamplight ? FLinearColor(0.035f, 0.04f, 0.055f) : FLinearColor(0.06f, 0.085f, 0.15f);
+		// (the film look's far haze is smoke: greyer and darker)
+		const FLinearColor Day = FilmLook::On() ? FLinearColor(0.84f, 0.84f, 0.84f) * FilmLook::Numbers().Air : FLinearColor(0.80f, 0.84f, 0.88f), Dark = bLamplight ? FLinearColor(0.035f, 0.04f, 0.055f) : FLinearColor(0.06f, 0.085f, 0.15f);
 		Air->SetFogInscatteringColor(FMath::Lerp(Day, Dark, Night) * Glow);
 	}
 }
@@ -385,6 +387,7 @@ void ACampaignEnvironment::StudioLight(bool bOn)
 		const float Most = FMath::Max3(Shift.R, Shift.G, Shift.B);
 		Shift = FLinearColor(Shift.R / Most, Shift.G / Most, Shift.B / Most);
 		KeyLight->SetLightColor(Shift);
+		LowerLamp(0.0f); // (a showpiece is lit as it always was)
 		KeyLight->SetIntensity(7.0f * Most);
 		FillLight->SetIntensity(0.75f);
 		SkyLight->SetIntensity(0.72f);
@@ -393,6 +396,16 @@ void ACampaignEnvironment::StudioLight(bool bOn)
 	else
 	{
 		LightRoom();
+	}
+}
+
+void ACampaignEnvironment::LowerLamp(float Share)
+{
+	// (the film look: the lamp's height, from its own to the film's; turned only when it has moved)
+	const float Pitch = FMath::Lerp(-42.0f, FilmLook::Numbers().LampPitch, Share);
+	if (FMath::Abs(KeyLight->GetRelativeRotation().Pitch - Pitch) > 0.05)
+	{
+		KeyLight->SetRelativeRotation(FRotator(Pitch, 69.0f, 0.0f));
 	}
 }
 
@@ -405,14 +418,20 @@ void ACampaignEnvironment::LightRoom()
 	// equator, SouthShare. At 0, everywhere else, it is the north's season exactly, as before.)
 	const float Winter = SouthShare > 0.0f ? FMath::Lerp(SeasonWinter, SouthWinter, SouthShare) : SeasonWinter;
 	const float Summer = SouthShare > 0.0f ? FMath::Lerp(SeasonSummer, SouthSummer, SouthShare) : SeasonSummer;
-	const float DayWarmth = 4900.0f + 1300.0f * Winter - 250.0f * Summer, DayKey = 7.0f - 0.9f * Winter + 0.3f * Summer, DayFill = 0.75f + 0.25f * Winter;
+	// (The film look, tc.Map.Film: by day the lamp lies lower and is warmer and stronger, and there is less light from
+	// all round, so that the hills throw longer shadows and the shade is deep. By moonlight the room is as it was.)
+	const bool bFilmLook = FilmLook::On();
+	const FilmLook::FNumbers& Film = FilmLook::Numbers();
+	const float DaySky = 0.72f * (bFilmLook ? Film.Sky : 1.0f);
+	const float DayWarmth = 4900.0f + 1300.0f * Winter - 250.0f * Summer + (bFilmLook ? Film.LampKelvin : 0.0f), DayKey = (7.0f - 0.9f * Winter + 0.3f * Summer) * (bFilmLook ? Film.Lamp : 1.0f), DayFill = (0.75f + 0.25f * Winter) * (bFilmLook ? Film.Fill : 1.0f);
+	LowerLamp(bFilmLook ? 1.0f - (bLamplight ? 0.0f : MoonOf(Night)) : 0.0f);
 	if (bLamplight)
 	{
-		KeyLight->SetTemperature(4900.0f + 1300.0f * Winter * (1.0f - Night) - 250.0f * Summer - 900.0f * Night);
+		KeyLight->SetTemperature(4900.0f + 1300.0f * Winter * (1.0f - Night) - 250.0f * Summer - 900.0f * Night + (bFilmLook ? Film.LampKelvin * (1.0f - Night) : 0.0f));
 		KeyLight->SetIntensity(DayKey * (1.0f - 0.2f * Night));
 		KeyLight->SetLightColor(FLinearColor::White);
 		FillLight->SetIntensity(DayFill * (1.0f - 0.72f * Night));
-		SkyLight->SetIntensity(0.72f * (1.0f - 0.55f * Night));
+		SkyLight->SetIntensity(DaySky * (1.0f - 0.55f * Night));
 		SkyLight->SetLightColor(FLinearColor::White);
 	}
 	else
@@ -432,7 +451,7 @@ void ACampaignEnvironment::LightRoom()
 		KeyLight->SetLightColor(FMath::Lerp(FMath::Lerp(FLinearColor::White, Look.Amber, Look.AmberShare * Dusk), ByMoon.KeyColour, Moon));
 		FillLight->SetIntensity(FMath::Lerp(DayFill, ByMoon.Fill, Moon) * Left);
 		FillLight->SetLightColor(FMath::Lerp(FLinearColor::White, Look.Cool, Look.CoolShare * Dusk));
-		SkyLight->SetIntensity(FMath::Lerp(0.72f, ByMoon.Sky, Moon) * Left);
+		SkyLight->SetIntensity(FMath::Lerp(DaySky, ByMoon.Sky, Moon) * Left);
 		SkyLight->SetLightColor(FMath::Lerp(FMath::Lerp(FLinearColor::White, Look.Cool, Look.CoolShare * Dusk), ByMoon.SkyColour, Moon));
 	}
 }
