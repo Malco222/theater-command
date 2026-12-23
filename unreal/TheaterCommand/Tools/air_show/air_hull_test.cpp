@@ -851,8 +851,8 @@ int main(int Argc, char** Argv)
 		const bool bSource = ReadAll(Source + "/Battle/AirBattle.cpp", Battle) && ReadAll(Source + "/Battle/AirBattleHull.inl", Own) && ReadAll(Source + "/Battle/LandLive.cpp", Rules)
 			&& ReadAll(Source + "/Release2Ship.cpp", Ship) && ReadAll(Source + "/Battle/AirBattleMarks.cpp", Marks) && ReadAll(Source + "/Battle/AirBattleNoseArt.cpp", Art) && ReadAll(Source + "/Battle/AirBattle.h", Head);
 		Check(bSource, "the source read");
-		const size_t Shipped = Ship.find("{ TEXT(\"flyB17New\"), EKind::LandRule, TEXT(\"\"), TEXT(\"\"), TEXT(\"flyB17New\"), false, TEXT(\"OFF: ");
-		Check(Count(Rules, "TEXT(\"TheaterAirNoB17New\"), false, TEXT(\"TheaterAirB17New\") }") == 1 && Shipped != std::string::npos, "the row shipped OFF, on the card and in the ship list");
+		const size_t Shipped = Ship.find("{ TEXT(\"flyB17New\"), EKind::LandRule, TEXT(\"\"), TEXT(\"\"), TEXT(\"flyB17New\"), true, TEXT(\"ON: ");
+		Check(Count(Rules, "TEXT(\"TheaterAirNoB17New\"), false, TEXT(\"TheaterAirB17New\") }") == 1 && Shipped != std::string::npos, "the row shipped ON in the ship list, off on the card without it");
 		Check(Count(Own, "if (!FLandLive::RuleNow(TEXT(\"flyB17New\")))") == 1 && Count(Own, "HullInks.Add(") == 2 && Count(Own, "State->B17NewOn = 1;") == 1 && Count(Own, "AirShow::SetNewB17(true);") == 1 && Count(Battle, "SetNewB17(true)") == 0
 				&& Own.find("State->B17NewOn = 1;") > Own.find("HullInks.Add(Pane);") && Own.find("AirHull::Read(") > Own.find("RuleNow(TEXT(\"flyB17New\"))"),
 			"off: her files not opened, no ink made, and the finer one's file the B-17's");
