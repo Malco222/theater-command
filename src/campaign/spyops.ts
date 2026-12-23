@@ -21,7 +21,7 @@
 import data from '../../data/campaign/spyops.json';
 import { Rng, hashString } from '../core/rng';
 import { KIND, type Agent, type DummyArmy, type FoeAgent, type Game, type HeldAgent, type HeldFoe, type Region } from './types';
-import { allied, atWar, headline, placeName, theName } from './game';
+import { allied, atWar, headline, peopleOf, placeName, theName } from './game';
 import { inOrAt } from './towns';
 import { BUDGET } from './economy';
 import { atkPower } from './ai';
@@ -223,8 +223,7 @@ export function armPartisans(g: Game, nat: string, id: number): boolean {
   g.nations[nat].pp -= A.cost;
   g.flags[`arms:${r.id}`] = g.turn + A.months - 1;
   a.armed = g.turn;
-  const people = g.nations[r.owner];
-  note(g, a, r.id, 'arms', `Rifles are dropped by night to the ${people?.adj ?? 'local'} partisans ${inOrAt(r)}, as Agent ${a.name} asked. For ${A.months} months they ambush more of ${theName(g.nations[r.ctrl])}'s supply columns there and beside it. Meeting them brings the agent into the open: ${Math.round(A.risk * 100)}% more chance of being caught this month and next.`, true);
+  note(g, a, r.id, 'arms', `Rifles are dropped by night to the ${peopleOf(g, r)} partisans ${inOrAt(r)}, as Agent ${a.name} asked. For ${A.months} months they ambush more of ${theName(g.nations[r.ctrl])}'s supply columns there and beside it. Meeting them brings the agent into the open: ${Math.round(A.risk * 100)}% more chance of being caught this month and next.`, true);
   return true;
 }
 

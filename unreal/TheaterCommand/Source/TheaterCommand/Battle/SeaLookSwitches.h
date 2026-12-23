@@ -104,6 +104,10 @@ namespace SeaLookSwitches
 		// for the Mac's frame check; and, above, the turrets of those ships trained on what they fire at, step 16)
 		{ "TheaterSeaFineShips=", "0", "own", "fine ships", true },
 		{ "TheaterSeaFineNear=", "2", "with FineShips", "fine ships", true },
+		// (what the owner saw in his sea battles on 23 December: the anti-aircraft tracers fat yellow blocks from a way off, now the
+		// thin red streaks of the air battles, battle-fx-sea-tracers.json; and no flag on any ship, Battle/SeaFlags.h)
+		{ "TheaterSeaTracers=", "0", "own", "tracers", true },
+		{ "TheaterSeaFlags=", "0", "own", "flags", true },
 		// (the ship detail plan, round 1: the ships at sea, each for review pictures until the art director's Mac check; the
 		// light, the file's shade on each point and the top light, which takes a value (off or 0, none; 1 or on, 0.10; or a
 		// top light from 0.0 to 0.30: TakeReviewNumber); the skin, the rust ramp and the material's own wear; the shade,

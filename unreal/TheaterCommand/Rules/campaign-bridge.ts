@@ -2430,7 +2430,8 @@ function stepOne(s: Game, steps: unknown[] | null): void {
       else if (to.length || close.near || close.nearAllies) steps.push({ nat, note: `${s.nations[nat].adj} forces are on the move.`, taken: [], battles: [], focus: to.length ? to.slice(0, 6) : close.arrows.map((a) => a.to).slice(0, 6), mine: false, moved: true, ...nearOf(false), view: view(true) });
       return;
     }
-    const some = (names: string[]): string => (names.length <= 3 ? names.join(', ') : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`);
+    // (A place fought over twice in the month is named once.)
+    const some = (all: string[]): string => { const names = [...new Set(all)]; return names.length <= 3 ? names.join(', ') : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`; };
     const won = reps.filter((r) => r.taken).map((r) => r.regionName);
     const held = reps.filter((r) => !r.taken).map((r) => r.regionName);
     const walked = taken.filter((id) => !reps.some((r) => r.taken && r.region === id)).map((id) => s.regions[id].name);

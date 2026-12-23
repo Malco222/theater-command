@@ -1154,11 +1154,12 @@ def fine():
     import finebig
     import finecarrier
     import finemerch
+    import finesov
     import finesubs
     import ships
     from types import SimpleNamespace
     boats = {n: (lambda n=n: SimpleNamespace(m=ships.BUILDERS[n](True)[0])) for n in ships.BUILDERS if n.startswith("Submarine")}    # (the submarines of ships.py, made fine there)
-    return {**boats, **finesubs.SUBS, **FINE, **finebig.BIG, **finemerch.MERCHANTS, **finecarrier.CARRIERS}
+    return {**boats, **finesubs.SUBS, **FINE, **finebig.BIG, **finesov.SOVIET, **finemerch.MERCHANTS, **finecarrier.CARRIERS}
 
 
 def compare(new, was):
