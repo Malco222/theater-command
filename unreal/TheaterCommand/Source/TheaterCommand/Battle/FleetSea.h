@@ -26,8 +26,11 @@ class UTheaterStillMesh;
  * - the four bands of waves, worked out on tasks between one frame and the next, each sent as two small pictures: the two
  *   broad bands every frame, the chop and the ripples by turns (BeginBands);
  * - the two wake windows, a fine one round what the camera looks at (thirty times a second close by, less often the more
- *   of the sea it shows: FineEvery) and a broad one a few times a second, drawn on tasks beside the frame and sent when they
- *   are done, only as far as there is a wake in them. On a cut both are drawn before the frame shows.
+ *   of the sea it shows and the longer it takes: FineEvery) and a broad one a few times a second, drawn on tasks beside the
+ *   frame and sent when they are done, only as far as there is a wake in them. On a cut both are drawn before the frame
+ *   shows. All else of them is background work, on one hand each: the frame's own tasks go first. And of the fine one only
+ *   the water by the ships is drawn each time, over pictures of the long wakes astern that are kept for up to half a second
+ *   (FleetWake::Rota): counted off the Mac, some six tenths of the work, and a third where ships crowd together.
  *
  * Without M_FleetSea (Tools/build_content.py makes it) Begin says so and gives false, and the scene keeps its old sea.
  * Places are the board's: metres, X east, Y north, Z up from the still sea; the world's X is the board's Y and its Y the
@@ -77,7 +80,11 @@ public:
 
 	/** Whether a wake picture is begun this frame, so that the scene fills Scene first (the ships as they are now). */
 	bool WantsScene(double RealNow, bool bCut) const;
-	FleetWake::Scene& Scene() { return Laying; }
+	FleetWake::Scene& Scene()
+	{
+		bLaid = true;
+		return Laying;
+	}
 	/** The fires the water mirrors: the brightest four by the eye are kept. */
 	void SetFires(const TArray<FFire>& Given) { Fires = Given; }
 
@@ -141,6 +148,21 @@ private:
 		UE::Tasks::TTask<double> Work; // (the milliseconds it took)
 		double Total = 0.0, Longest = 0.0;
 		int32 Count = 0;
+		int32 Over = 0;      // (how many of them were drawn over kept pictures)
+		double Took = 0.015, Late = 0.03; // what one takes nowadays, and how long after it was asked for it shows (seconds)
+		double AskedAt = 0.0;
+	};
+	/** The kept pictures of the wakes astern, for the fine window. */
+	struct FKeeping
+	{
+		std::unique_ptr<FleetWake::Rota> Turns;
+		std::shared_ptr<FleetWake::Rota::Job> Making;
+		UE::Tasks::TTask<double> Work; // (the milliseconds it took)
+		bool bDue = false;             // (one is to be begun in the next frame, which needs the scene for it)
+		FleetSea::Window Last;         // the window asked for in the last frame, and how it moves (metres a second)
+		double MoveX = 0.0, MoveY = 0.0;
+		double Total = 0.0, Longest = 0.0;
+		int32 Count = 0;
 	};
 
 	bool bOn = false, bShown = false;
@@ -154,7 +176,9 @@ private:
 	uint32 Beat = 0; // (counts the frames, for the two finer bands' turns)
 	double SeaT = 0.0, LastBattleT = 0.0, LastRealT = -1.0, Rate = 1.0, Step = 1.0 / 60.0;
 	FPane Fine, Broad;
+	FKeeping Keeping;
 	FleetWake::Scene Laying;
+	bool bLaid = false; // (Laying is this frame's)
 	TArray<FFire> Fires;
 	double BandTotal = 0.0, BandLongest = 0.0, TickTotal = 0.0, TickLongest = 0.0;
 	int32 BandCount = 0, TickCount = 0;
@@ -163,7 +187,9 @@ private:
 	/** bAll: every band for T itself. Else the two finer ones by turns, one a frame, each for the middle of the two it is shown. */
 	void BeginBands(double T, double Lead, bool bAll);
 	void EndBands();
-	void BeginPane(FPane& Pane, const FleetSea::Window& Where, double Lead);
+	/** bNow: the frame waits for it. */
+	void BeginPane(FPane& Pane, const FleetSea::Window& Where, double Lead, bool bNow);
 	void EndPane(FPane& Pane);
+	void TickKeeping(const FleetSea::Window& Want, double Real, bool bCut);
 	void LayFires(double EyeX, double EyeY);
 };
