@@ -588,7 +588,10 @@ int main(int Argc, char** Argv)
 				&& Count(Script, "    if not air:\n        # (M_AirPaint wires its emissive below: this, and the sky's and the cloud's light on the aircraft)\n        to_property(given, \"\", unreal.MaterialProperty.MP_EMISSIVE_COLOR)\n") == 1
 				&& Count(Script, "    if not air:\n        # (M_AirPaint wires its own roughness and specular below; the ground's roughness above is left unwired there)\n") == 1,
 			"M_MapSurface's own metal, emissive, roughness and specular kept as they were, under if not air");
-		Check(Count(Script, "alpha_rough=False, air=False") == 1 && Count(Script, "build_map_surface(\"M_AirPaint\", air=True)") == 1
+		// (the builder's own line names "air", off by default; what other materials add after it, as the campaign map's
+		// "shroud" did on 23 December, is theirs, so the line is read as far as "air" and no further)
+		Check(Count(Script, "alpha_rough=False, air=False") == 1 && Count(Script, "def build_map_surface(name=\"M_MapSurface\", ") == 1
+				&& Count(Script, "build_map_surface(\"M_AirPaint\", air=True)") == 1
 				&& Count(Script, "(\"M_AirPaint\", build_air_paint_or_tell)") == 1 && Count(Script, "M_AirPaint was not built") == 1,
 			"M_AirPaint built when missing or asked (TC_REBUILD=M_AirPaint), told when it fails");
 	}

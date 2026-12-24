@@ -394,6 +394,8 @@ namespace TheaterFx
 		// puff's own middle, turned by Turn from the way it goes, its lumps lit from the sun's own side; FilmGlow is how
 		// brightly the fire under it lights its underside at the fire's seat FilmSeat, a third of that FilmReach metres
 		// higher or that much farther off to the side)
+		// (Film 3 and 4 are SetFilmFires': 3 stands with its foot at From; 4 streams from From along Along, FilmTall times as
+		// long as it is wide)
 		uint8_t Film = 0;
 		bool FilmFlip = false;
 		bool bAfloat = false; // (standing flames of burning oil: their foot rides the sea, Battle::SetSeaUp)
@@ -401,6 +403,9 @@ namespace TheaterFx
 		double FilmGlow = 0.0, FilmReach = 1.0;
 		Vec FilmSeat;
 		Vec FilmLean;
+		// (smoke in a slipstream, SetFilmFires: FilmWay is which way the fire's wind blows, a unit; the picture's top points
+		// there, drawn out to at least FilmTall metres to each side of its middle, and the fire's glow is gone in a blink)
+		Vec FilmWay;
 	};
 
 	class Battle
@@ -755,12 +760,30 @@ namespace TheaterFx
 		 * smoke they turn into (SPAN and TALL in Tools/sea_fire/sheet.py). */
 		static constexpr double FilmMetres = 32.0;
 		void SetFilm(bool bFlames, bool bSmoke) { bFilmFlames = bFlames; bFilmSmoke = bSmoke; }
-		bool HasFilm() const { return bFilmFlames || bFilmSmoke; }
+		bool HasFilm() const { return bFilmFlames || bFilmSmoke || bFilmLand || bFilmAir; }
+		/** The same for the other two battles (the owner, 24 December 2026, of the sea's fire: "can we have that same fire in
+		 * air and land battles?"). bLand: a burning vehicle, gun, house or wreck stands in filmed flames that roll over into
+		 * their own black smoke (T_LandFire), in place of the tongues; not a ship's, nor one that moves. bAir: an aircraft's
+		 * fire is a filmed flame in its slipstream (T_AirFire), in place of its tongues and a flamer's stream. Both sheets
+		 * are Tools/battle_fire's, FilmFrames pictures each. The black smoke of both is pieces of the sea fire's column
+		 * (the lower half of T_SeaFire): on land rising out of the flames' own smoke, in the air torn aft out of the
+		 * flame's end, in place of the soft puffs and of the soft strip's young lengths. May be told anew each frame: what
+		 * one way laid goes out by itself. Off, as at the start: every fire is laid as before, to the byte. */
+		void SetFilmFires(bool bLand, bool bAir)
+		{
+			bFilmLand = bLand;
+			bFilmAir = bAir;
+			if (!HasFilm())
+			{
+				OutFilm.clear(); // (switched off in the middle of a battle: nothing of the last Draw's is told again)
+			}
+		}
 		/** How high the moving sea stands over the still one at a place of the field, metres (X, Y as every place here):
 		 * burning oil's standing flames ride it, each on its own bit of water. Asked in Draw, on the thread that calls it,
 		 * once a flame shown. Empty, as at the start: a still sea. */
 		void SetSeaUp(std::function<double(double X, double Y)> Up) { SeaUp = std::move(Up); }
-		/** FilmTold numbers a puff of the last Draw, in the order laid. 0: what it shows (0 no picture, 1 flames, 2 smoke).
+		/** FilmTold numbers a puff of the last Draw, in the order laid. 0: what it shows (0 no picture, 1 flames, 2 smoke,
+		 * 3 a land fire's flames, 4 an aircraft's: SetFilmFires).
 		 * 1: which picture of its half of the sheet, 0 to FilmFrames for flames and to twice that for smoke, its part after
 		 * the point how far on to the next. For flames: 2, how bright the day is that lies on their smoke, 0 to 1. For
 		 * smoke, whose pictures hold how much light reaches each spot from the right (red), from above (green) and from
@@ -1120,6 +1143,7 @@ namespace TheaterFx
 			// lasts before the streak takes over; the flame a put-out fire had, shrinking away by FlameOutBy)
 			double NextGout = 0.0, GoutFrom = 0.0, GoutUntil = 0.0, FadeFor = 0.0, KindFor = 0.0, FlameWas = 0.0, FlameOutBy = 0.0, FlameShrinkS = 0.0;
 			double FlameStartWas = 1.0; // (and where along that flame its smoke started)
+			double FilmLong = 0.0; // (SetFilmFires: how long its filmed flame is now, metres, 0 for none)
 			double NextStream = 0.0; int LookNo = -1; // (a flamer: its stream's next tongue, and the event's look, 0 to 3)
 			// (the last piece laid, as it was laid; and, while the trail goes over to a new kind in BlendFor seconds, the
 			// piece the old kind laid last, which the new kind's pieces start from)
@@ -1749,6 +1773,16 @@ namespace TheaterFx
 		std::vector<uint8_t> OutRgba;
 		std::vector<float> OutFilm; // (Films)
 		bool bFilmFlames = false, bFilmSmoke = false;
+		bool bFilmLand = false, bFilmAir = false; // (SetFilmFires)
+		std::vector<Bit> Streams; // (the aircraft's filmed flames where the last Draw had them: they are part of the aircraft, laid for that frame alone)
+		void FilmBurn(Source& S, double Now, const LateRow& Late); // (a land fire's standing flames up to now)
+		int LayBurn(int Slot, const Bit& B, double Now, const View& Eye); // (a piece of them)
+		static double BurnWide(double Across, size_t& Seats); // (how wide the fire of one of its flames is, and at how many seats it burns)
+		void SlipBillow(const Bit& Laid, const Vec& Way, double Spacing, double Every, double GlowFor, Dice& D); // (a piece of a burning aircraft's smoke in place of the soft strip's Laid)
+		void LandBillow(Bit& B, const Source& S, bool bFlames) const; // (a puff of its smoke made a piece of the sea fire's column: AsBillow's)
+		void FilmStreams(double Now); // (every burning aircraft's flames as they are now, into Streams)
+		void TellFilm(int Slot, int Kind, double Picture); // (what a piece shows, into OutFilm)
+		int LayStream(int Slot, const Bit& B, double Now, const View& Eye); // (a piece of them)
 		std::function<double(double, double)> SeaUp;
 		/** Where a filmed fire's flames stand (FilmFire): the half axes of its ground, how many seats of flames are spread over
 		 * it and how far apart, how high a middling picture of them stands (its lowest third flames, over them the smoke they
