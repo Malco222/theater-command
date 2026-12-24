@@ -121,9 +121,11 @@ public:
 	 * The whole-world map: is fine ground the view wants still being modelled? It is built on another thread, two
 	 * sheets at a time, and until it stands the coarse sheet shows in its place, with no lesser river, lake or
 	 * clearing on it. (A picture of the world waits for it, and for the haze beyond the map while it is being laid
-	 * on another thread, tc.Speed.FogAside, and for a changed sky while it is, tc.Speed.SkyAside.)
+	 * on another thread, tc.Speed.FogAside, and for a changed sky while it is, tc.Speed.SkyAside. And while the woods are
+	 * still turning for the month, a few squares a frame, tc.Speed.TreesSpread: with tc.Speed.TreesEven the turn takes
+	 * more frames than it did, and a picture is of the woods as they stand when it is done.)
 	 */
-	bool AreFineSheetsComing() const { return bFineSheetsComing || bLandTilesComing || bSquaresComing || FogAsideBuilding.IsValid() || SkyAsideBuilding.IsValid(); }
+	bool AreFineSheetsComing() const { return bFineSheetsComing || bLandTilesComing || bSquaresComing || FogAsideBuilding.IsValid() || SkyAsideBuilding.IsValid() || TreesDue.Num() > 0; }
 	/** (Speed: tc.Speed.SkyAside.) Whether a changed sky is still being worked out on another thread, or waits to be laid: a step of a step run waits for it, as a picture does. */
 	bool IsSkyComing() const { return SkyAsideBuilding.IsValid(); }
 	/** (tc.Speed.SkyAside) Waits for a sky being worked out on another thread and lays it: the last of a war's laying, so

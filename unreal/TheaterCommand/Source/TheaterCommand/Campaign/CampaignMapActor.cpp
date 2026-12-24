@@ -14892,18 +14892,52 @@ void ACampaignMapActor::PlantTreesDue(const FVector& CameraFocus)
 		return FarA < FarB;
 	});
 	const double FrameMs = TheaterSpeed::TreesSpread();
-	const int32 Picked = FrameMs > 0.0 ? FMath::Clamp(FMath::FloorToInt32(FrameMs / FMath::Max(static_cast<double>(TreeSquareMs), 0.02)), 1, TreesDue.Num()) : TreesDue.Num();
-	TSet<FIntPoint> Squares;
-	for (int32 K = 0; K < Picked; ++K)
+	const double Started = FPlatformTime::Seconds();
+	int32 Picked = 0;
+	if (FrameMs > 0.0 && TheaterSpeed::TreesEven())
 	{
-		if (TreeSquareOf.IsValidIndex(TreesDue[K]))
+		// (Speed, 24 December 2026: tc.Speed.TreesEven, from the Mac's campaign logs of 23 December. The count of squares
+		// for a frame came from what a square had been costing on average, the far and the empty ones among them, and the
+		// squares in sight, which go first, are the dearest: the frames after a month's end read 12 to 28 ms here where 6
+		// were meant. And a square in sight is handed whole to the draw thread at the frame's end and sent to the chip,
+		// every point of it, which the budget never counted: 13 to 25 squares and 300 to 600 thousand points in a frame,
+		// more than as much again. Those frames took 60 to 90 ms, five to nine of them in a row. Now the squares go one
+		// at a time while the frame's ms last: the planting by the clock, and what comes after it for a square in sight
+		// by its points. In those logs a frame was about 13 ms longer for every hundred thousand points planted in
+		// sight, 4 to 5 of them the planting itself. The same woods, the squares in sight first as before.)
+		const double MsAPointAfter = 0.00008;
+		double After = 0.0;
+		while (Picked < TreesDue.Num() && (Picked == 0 || (FPlatformTime::Seconds() - Started) * 1000.0 + After < FrameMs))
 		{
-			Squares.Add(TreeSquareOf[TreesDue[K]]);
+			const int32 Next = TreesDue[Picked++];
+			if (!TreeSquareOf.IsValidIndex(Next))
+			{
+				continue;
+			}
+			TSet<FIntPoint> OneSquare;
+			OneSquare.Add(TreeSquareOf[Next]);
+			BuildTrees(&OneSquare);
+			if (TreesShown.IsValidIndex(Next) && TreesShown[Next] && TreeMeshes.IsValidIndex(Next) && TreeMeshes[Next])
+			{
+				const FProcMeshSection* Its = TreeMeshes[Next]->GetProcMeshSection(0);
+				After += (Its ? Its->ProcVertexBuffer.Num() : 0) * MsAPointAfter;
+			}
 		}
 	}
+	else
+	{
+		Picked = FrameMs > 0.0 ? FMath::Clamp(FMath::FloorToInt32(FrameMs / FMath::Max(static_cast<double>(TreeSquareMs), 0.02)), 1, TreesDue.Num()) : TreesDue.Num();
+		TSet<FIntPoint> Squares;
+		for (int32 K = 0; K < Picked; ++K)
+		{
+			if (TreeSquareOf.IsValidIndex(TreesDue[K]))
+			{
+				Squares.Add(TreeSquareOf[TreesDue[K]]);
+			}
+		}
+		BuildTrees(&Squares);
+	}
 	TreesDue.RemoveAt(0, Picked);
-	const double Started = FPlatformTime::Seconds();
-	BuildTrees(&Squares);
 	const double TookMs = (FPlatformTime::Seconds() - Started) * 1000.0;
 	TreeSquareMs = 0.5f * TreeSquareMs + 0.5f * static_cast<float>(TookMs / FMath::Max(Picked, 1));
 	if (TreesDue.Num() == 0)

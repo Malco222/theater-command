@@ -237,6 +237,14 @@ class APlayerController;
  *                         the leaves) is planted a few squares a frame, about 6 ms of them, the squares in sight first
  *                         and then the nearest; a square out of sight is not drawn, so it can wait. 0: every square in
  *                         the month's frame, as before. The same woods either way.
+ *   tc.Speed.TreesEven    1 (default, 24 December 2026, from the Mac's campaign logs of 23 December: while the woods
+ *                         turned, five to nine frames in a row took 60 to 90 ms): with TreesSpread, the squares go one at
+ *                         a time while the frame's ms last, not so many as a square's average cost allowed (the squares
+ *                         in sight go first and are the dearest: 12 to 28 ms where 6 were meant). The planting is counted
+ *                         by the clock, and what a square in sight costs after it, handed to the draw thread at the
+ *                         frame's end and sent to the chip (more than as much again, and never counted), by its points.
+ *                         One square always. A picture and a look step wait for the turn (AreFineSheetsComing). 0: as
+ *                         before. The same woods either way.
  * (Release 2, the UI director's bar of 22 November 2026: every press answers within a tenth of a second.)
  *   tc.Speed.CardAside    1 (default): the attack card stands the moment the army is ordered at enemy ground, named
  *                         and in the two sides' colours, the staff at work on the odds; its forecast (previewAttack,
@@ -445,6 +453,7 @@ namespace TheaterSpeed
 	bool SidesKept();
 	float SidesFade(); // (tc.Speed.SidesFade) the seconds the sides view fades in and out over: 0 at once, as before
 	double TreesSpread(); // (tc.Speed.TreesSpread) the ms a frame the woods' month turn may take: 0 all in the month's frame, as before
+	bool TreesEven(); // (tc.Speed.TreesEven) the woods' turn a square at a time while the frame's ms last, those in sight counted by their points too: false by a square's average cost, as before
 	bool CardAside(); // (tc.Speed.CardAside) the attack card's forecast asked on the rules' thread: false in the press's frame, as before
 	bool WarSpread(); // (tc.Speed.WarSpread) a war begun is laid a step a frame under a plate: false all in the press's frame, as before
 	bool SaveAside(); // (tc.Speed.SaveAside) the month's save written out off the game thread: false in the month's frames, as before

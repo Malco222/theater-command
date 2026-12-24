@@ -109,7 +109,7 @@ describe('the weather\'s sky worked out aside', () => {
 
   it('is laid before the frame dresses the table in it, and a picture or a step waits for it', () => {
     expect(table).toContain('\tUpdateSkyAside(); // (speed: a changed sky, worked out on another thread; before UpdateSky, which dresses the table in it)\n\tUpdateSky(CameraDistance, CameraFocus);');
-    expect(head).toContain('bool AreFineSheetsComing() const { return bFineSheetsComing || bLandTilesComing || bSquaresComing || FogAsideBuilding.IsValid() || SkyAsideBuilding.IsValid(); }');
+    expect(head).toMatch(/bool AreFineSheetsComing\(\) const \{ return [^}]*\|\| SkyAsideBuilding\.IsValid\(\)[^}]*; \}/);
     expect(head).toContain('bool IsSkyComing() const { return SkyAsideBuilding.IsValid(); }');
     const steps = readFileSync(`${source}/Campaign/CampaignStepPlayer.cpp`, 'utf8');
     expect(steps).toContain('(!bAirStep && (Player.IsBusyForSteps() || bSkyDue) && Clock < 45.0f)');
