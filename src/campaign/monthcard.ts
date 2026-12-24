@@ -505,6 +505,8 @@ const OUTCOME_MEN = { province: 0.5 * CORPS_MEN, city: 0.5 * CORPS_MEN, capital:
 const FRONT_PROVINCES = 4;
 /** The ground's own first part: a whole front's story stands before the single fights it is made of. */
 const GROUND_FRONT = -1;
+/** How many honours have a row each; the rest are one row that counts them. */
+const HONOUR_ROWS = 3;
 /** News that tells how a province changed hands with no battle report: the first of these a province has is its one row (starved out, gates opened, a landing, a drop, a fall told by name, a siege laid). */
 const TOLD_BY_NEWS = [/^Starved out after a siege of .+ surrenders to /, / opens its gates to .+ troops without a fight\.$/, / troops land at .+ from the sea\.$/, / airborne troops take .+ from the air\.$/, / falls to .+ forces\.$/, / troops close round [^:]+: .+ is under siege\b/];
 const NEWS_LANDING = 2, NEWS_SIEGE_LAID = 5;
@@ -1279,8 +1281,14 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   }
 
   // ---- 5. Goals and honours ---------------------------------------------------------------------------------
+  // (The campaign playtest of 24 December 2026: six honours rows of nineteen on one card, June 1940. Three have a row
+  // each, in the order they were earned; from five the rest are one row that counts them, and the Newsreel has them all.
+  // A fourth keeps its own row: a row that counted one would save none.)
+  const honours = hs.filter((h) => h.kind === 'honour' && mine(h.nat));
+  const folded = honours.length > HONOUR_ROWS + 1 ? honours.slice(HONOUR_ROWS) : [];
   for (const h of hs) {
     if (h.kind !== 'goal' && !(h.kind === 'honour' && mine(h.nat))) continue;
+    if (folded.indexOf(h) >= 0) { used.add(h); continue; }
     const row = blank();
     row.cls = 5;
     row.sign = 'star';
@@ -1295,6 +1303,15 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     if (h.region !== undefined) row.region = h.region;
     used.add(h);
     ranked.push({ row, sub: h.kind === 'goal' ? 0 : 1, weight: 0 });
+  }
+  if (folded.length) {
+    const row = blank();
+    row.cls = 5; row.sign = 'star'; row.place = 'Honours'; row.tone = 'good'; row.ours = me; row.kind = 'HONOUR';
+    row.week = folded[0].week;
+    Object.assign(row, dated(folded[0].turn));
+    row.head = `${count(folded.length)} more honours were earned this month`;
+    row.line = `${row.head}: they are in the Newsreel.`;
+    ranked.push({ row, sub: 2, weight: 0 });
   }
 
   // ---- 1 and 2. The red bands -------------------------------------------------------------------------------

@@ -334,6 +334,25 @@ describe('far declarations fold (find 2d)', () => {
   });
 });
 
+describe('honours: three rows, and the rest one row that counts them', () => {
+  const earn = (g: Game, n: number): void => { for (let i = 1; i <= n; i++) news(g, { kind: 'honour', text: `The Iron Cross for ${i} Corps.`, nat: ME }); };
+
+  it('six honours are three rows and "Three more honours"', () => {
+    const g = game(), mark = monthMark(g, ME);
+    earn(g, 6);
+    // (The 3D game is handed each row's whole sentence; the card that fits a row to its room keeps the count.)
+    const rows = monthCard(g, mark, ME, { whole: true }).rows.filter((r) => r.cls === 5);
+    expect(rows.map((r) => r.line)).toEqual(['The Iron Cross for 1 Corps.', 'The Iron Cross for 2 Corps.', 'The Iron Cross for 3 Corps.', 'Three more honours were earned this month: they are in the Newsreel.']);
+    expect(monthCard(g, mark, ME).rows.filter((r) => r.cls === 5)[3].line).toBe('Three more honours were earned this month.');
+  });
+
+  it('four honours keep a row each: a row that counted one would save none', () => {
+    const g = game(), mark = monthMark(g, ME);
+    earn(g, 4);
+    expect(monthCard(g, mark, ME, { whole: true }).rows.filter((r) => r.cls === 5).map((r) => r.line)).toEqual([1, 2, 3, 4].map((i) => `The Iron Cross for ${i} Corps.`));
+  });
+});
+
 // ---- Through the doorway the 3D game plays by ---------------------------------------------------------------
 interface Card { lead: { stamp: string; headline: string; region: number; figures: { value: string; label: string }[] } | null; rows: { tag: string; region: number; text: string; place: string; figures: { value: string; label: string }[] }[] }
 interface Bridge {
