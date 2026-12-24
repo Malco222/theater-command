@@ -230,6 +230,8 @@ export interface MonthCard {
   /** Other news of home, each cut to a line or two of whole words; and the same lines whole, for a hover. */
   also: string[];
   alsoFull: string[];
+  /** How many of those lines, the first of them, say that a store of his is empty: the box's first lines, before what was delivered. Absent where none is. */
+  dry?: number;
   /** What his staff did. It stands: the button takes the desk back from next month. */
   staff: CardStaff[];
   elsewhere: CardElse[];
@@ -1936,6 +1938,11 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // (A struck line first, in the place of the muted line it ends; the rows still waiting after it.)
   const waits = [...struck.map((h) => h.text), ...rowsWaitingOnRows(g, me)];
   if (waits.length) card.waits = waits;
+  // (The Pacific playtest's review of 24 December 2026: "The oil has run out." came one month late, as the third line of
+  // the box, under a lorry strafed and a division landed, and in the months after it the box said nothing of it. The
+  // rules' line of news falls in the first month that less than 99.5% of the need came in (resources.ts), a month after
+  // the store stood at nothing. The card reads the store itself: the line stands in every month it is empty, first of all.)
+  const dry = opts.opening ? [] : dryStores(g, me);
   const news: ReadLine[] = [];
   for (const h of hs) {
     if (used.has(h) || !mine(h.nat)) continue;
@@ -1950,6 +1957,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const built = h.kind === 'info' ? /^The (anti-aircraft guns|airfields|searchlights) at (.+) are (?:in place|ready): level \d+\.$/.exec(h.text) : null;
     // (The headline gives a place its article, "at the Ruhr": the delivery row has the bare name.)
     if (built && card.home.some((x) => x.bare && x.region !== undefined && g.regions[x.region]?.name === built[2].replace(/^the /, '') && x.text.toLowerCase().startsWith(built[1]))) { used.add(h); continue; }
+    // (An empty store is told by its own line, below: the rules' news of it is not said twice.)
+    if (h.kind === 'info' && dry.some((d) => d.news.test(h.text))) { used.add(h); continue; }
     if (h.kind === 'info') news.push(h);
   }
   // The other news of home, in the lines the box has left. The three foot boxes share one height: three items of
@@ -1988,8 +1997,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const dir = /^A directive from ([^:]+): /.exec(h.text), title = dir ? N.gov?.dir?.title : undefined;
     said.push({ text: dir && title ? `A directive from ${dir[1]}: ${title}` : first(fixed), full: h.all ?? fixed, hs: [h] });
   }
-  const fit = (): { text: string; at: number }[] => fitFoot(said.map((s) => s.text), opts.whole ? Infinity : signed ? FOOT_ROOM.home : FOOT_ROOM.homeWide, slots * 2 - taken, Math.min(3, slots - signed), said.map((s) => s.short));
-  let fitted = signed < slots ? fit() : [];
+  const fit = (): { text: string; at: number }[] => fitFoot(said.map((s) => s.text), opts.whole ? Infinity : signed ? FOOT_ROOM.home : FOOT_ROOM.homeWide, slots * 2 - taken - dry.length, Math.min(3, slots - signed - dry.length), said.map((s) => s.short));
+  let fitted = signed + dry.length < slots ? fit() : [];
   // (The air commands that form in a month, where their lines do not all fit, are one line: "4 air commands formed",
   // given as the UI director words it, with no full stop. The UI director, 25 November 2026, 14:06Z. A line the card
   // would show cut counts as not fitting: where a summed form exists, a cut line is never shown, 15:04Z.)
@@ -2001,6 +2010,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     for (const s of forms.slice(1)) said.splice(said.indexOf(s), 1);
     fitted = fit();
   }
+  for (const d of dry) { card.also.push(opts.whole ? d.text : d.short); card.alsoFull.push(d.full); }
+  if (dry.length) card.dry = dry.length;
   for (const f of fitted) {
     card.also.push(formed !== null && f.text === `${formed}.` ? formed : f.text); card.alsoFull.push(said[f.at].full);
     for (const h of said[f.at].hs) used.add(h);
@@ -2032,6 +2043,33 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   card.more = hs.filter((h) => !used.has(h)).length;
   for (const x of [...card.bands, ...card.rows, ...(card.lead ? [card.lead] : [])]) x.when = dateWords(x);
   return card;
+}
+
+// ---- The line when a store is empty -----------------------------------------------------------------------------
+/**
+ * His stores of oil and supplies that stand at nothing, as AT HOME says them first: what came in this month for what was
+ * needed, and on a hover what that does and where to look. The store itself is read and not the news of it, which the
+ * rules write once and only from the month that less than 99.5% of the need came in: in June 1943 Japan's tanks were dry
+ * with 99.6% of the need still met, and nothing was said. A store no country keeps (N.res) is never empty.
+ */
+function dryStores(g: Game, me: string): { text: string; short: string; full: string; news: RegExp }[] {
+  const st = g.nations[me]?.res;
+  if (!st) return [];
+  const out: { text: string; short: string; full: string; news: RegExp }[] = [];
+  // (Under the whole need, or it is no shortage: a country that needs nothing keeps nothing.)
+  if (st.oil <= 1e-9 && st.oilMet < 1) {
+    const some = st.oilMet < 0.995;
+    out.push({ short: 'The oil has run out.', news: /^The oil has run out\./,
+      text: some ? `The oil has run out: only ${Math.round(st.oilMet * 100)}% of what the forces need came in this month.` : 'The oil has run out: from now on the forces have only what comes in each month.',
+      full: `${some ? `The oil has run out. Only ${Math.round(st.oilMet * 100)}% of what the forces need came in this month: tanks, aircraft and ships are short of fuel.` : 'The oil has run out. This month brought in as good as all the forces need, but no store is left: when less comes in, tanks, aircraft and ships are short of fuel.'} Open Oil on the top bar to see where it comes from and what is stopping it.` });
+  }
+  if (st.sup <= 1e-9 && st.supMet < 1) {
+    const some = st.supMet < 0.995;
+    out.push({ short: 'The depots are empty.', news: /^The depots are empty\./,
+      text: some ? `The depots are empty: only ${Math.round(st.supMet * 100)}% of the supplies the nation needs came in this month.` : 'The depots are empty: from now on the nation has only the supplies that come in each month.',
+      full: `${some ? `The depots are empty. Only ${Math.round(st.supMet * 100)}% of the supplies the nation needs came in this month: the armies fight weaker, fewer replacements go out and factories stand idle.` : 'The depots are empty. This month brought in as good as all the supplies the nation needs, but no store is left: when less comes in, the armies fight weaker and factories stand idle.'} Open Supplies on the top bar to see why.` });
+  }
+  return out;
 }
 
 // ---- The line when men run out (ruling 133(d)(1), `fl-men-out`) -------------------------------------------------

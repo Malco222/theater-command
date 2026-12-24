@@ -12,6 +12,8 @@
 //
 // The months are built as tests/month-lead-outcome-r2 builds them. Display only: the card reads the game and changes
 // nothing in it.
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { atWar, createGame, declareWar } from '../src/campaign/game';
 import { monthCard, monthMark, type CardRow, type MonthCard } from '../src/campaign/monthcard';
@@ -19,6 +21,7 @@ import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { prizeOf, townSize } from '../src/campaign/towns';
 import type { AirReport, BattleReport, Game, Headline, Region } from '../src/campaign/types';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 const ME = 'GER';
 /** September 1939 with nobody playing, Germany at war with Poland. */
@@ -205,4 +208,56 @@ describe('one row a place and kind in the air and at sea', () => {
     expect(rows[0].figures).toEqual([{ n: '2', label: 'submarines lost' }]);
     expect(rows[0].line).toBe('Polish aircraft sink 1 German submarine. British aircraft sink 1 German submarine.');
   });
+});
+
+describe('an empty store is the first line at home, every month it is empty (J55)', () => {
+  const RAN = 'The oil has run out. Only 50% of what the forces need came in this month: tanks, aircraft and ships are short of fuel. Open Oil on the top bar to see where it comes from and what is stopping it.';
+  /** Germany's stores as they stand, and two lines of news that stood before the oil's. */
+  const stores = (oil: number, oilMet: number, sup = 10, supMet = 1) => {
+    const g = game(), mark = monthMark(g, ME);
+    g.nations[ME].res = { oil, sup, oilMet, supMet };
+    news(g, { kind: 'info', text: 'Enemy fighters strafe the lorries near Warsaw.', nat: ME });
+    news(g, { kind: 'info', text: 'The 3rd Division has landed at Memel.', nat: ME });
+    return { g, mark };
+  };
+  it('the month it runs dry with the need still met, the month it bites, and the months after', () => {
+    // June 1943 in Japan's war: nothing left, 99.6% of the need met, and the rules write no news of it yet.
+    let { g, mark } = stores(0, 0.9963);
+    let c = card(g, mark);
+    expect(c.dry).toBe(1);
+    expect(c.also[0]).toBe('The oil has run out: from now on the forces have only what comes in each month.');
+    expect(c.also).toHaveLength(3);
+    // July: the rules' own line falls here, and is not said twice.
+    ({ g, mark } = stores(0, 0.503));
+    news(g, { kind: 'info', text: RAN, nat: ME });
+    c = card(g, mark);
+    expect(c.also.filter((t) => /oil/.test(t))).toEqual(['The oil has run out: only 50% of what the forces need came in this month.']);
+    expect(c.also[0]).toMatch(/^The oil has run out/);
+    expect(c.alsoFull[0]).toBe(RAN);
+    // August: no news of it at all, and the line stands.
+    ({ g, mark } = stores(0, 0.61));
+    expect(card(g, mark).also[0]).toBe('The oil has run out: only 61% of what the forces need came in this month.');
+  });
+  it('supplies the same, both together, and neither where there is a store or no books are kept', () => {
+    let { g, mark } = stores(0, 0.4, 0, 0.72);
+    expect(card(g, mark).also.slice(0, 2)).toEqual(['The oil has run out: only 40% of what the forces need came in this month.', 'The depots are empty: only 72% of the supplies the nation needs came in this month.']);
+    // (The browser's narrow box says it short.)
+    expect(monthCard(g, mark, ME).also.slice(0, 2)).toEqual(['The oil has run out.', 'The depots are empty.']);
+    ({ g, mark } = stores(3, 1));
+    expect([card(g, mark).dry, card(g, mark).also[0]]).toEqual([undefined, 'Enemy fighters strafe the lorries near Warsaw.']);
+    delete g.nations[ME].res;
+    expect(card(g, mark).dry).toBeUndefined();
+    expect(g.nations[ME].res).toBeUndefined(); // (the card reads the books and opens none)
+  });
+  it('in the 3D game\'s card it stands before what was delivered', () => {
+    const TC = (globalThis as unknown as { TC: Record<string, (...a: unknown[]) => any> }).TC;
+    const text = readFileSync(new URL('../unreal/TheaterCommand/Tools/map_feel/feel3-sov-dec1941.save.json', import.meta.url), 'utf8') as string;
+    const g = loadGame(text)!;
+    g.nations.SOV.res!.oil = -1e6; // (no month brings that much in: the store stands at nothing when it ends)
+    TC.load(saveGame(g));
+    const home = TC.endMonth().month.home as { text: string; count: string }[];
+    expect(home[0].text).toMatch(/^The oil has run out: only \d+% of what the forces need came in this month\.$/);
+    expect(home.filter((x) => /oil has run out/.test(x.text))).toHaveLength(1);
+    expect(home.slice(1).some((x) => x.count)).toBe(true);
+  }, 120000);
 });
