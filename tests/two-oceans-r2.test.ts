@@ -121,6 +121,17 @@ describe('the army a country ships across an ocean', () => {
     expect([home(0, n, true), home(0, n - 1, true)]).toEqual([true, false]);
   });
 
+  it('a corps that has crossed the Pacific is no part of the army at home: off it is counted there, on it is not', () => {
+    const full = (on: boolean, far: number): boolean => {
+      const g = pacificWar();
+      emptyHome(g, 'USA');
+      if (on) setTwoOceans(g, true);
+      for (let i = 0; i < far; i++) put(g, 'USA', ['Nikolayevsk', 'Petropavlovsk', 'Darwin'][i % 3]);
+      return armyIdle(g, 'USA');
+    };
+    expect([full(false, cap()), full(true, cap())]).toEqual([true, false]);
+  });
+
   it('a corps that is only worn down is no remnant: it fills up again', () => {
     const g = pacificWar();
     setTwoOceans(g, true);

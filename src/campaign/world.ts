@@ -29,7 +29,7 @@ import { newLab, researches } from './research';
 import { rearmedAt } from './footing';
 import type { Game, Region } from './types';
 import { truceBars } from './parley';
-import { remnant } from './twooceans';
+import { remnant, shippedOut } from './twooceans';
 
 interface WorldMap {
   frame: { x0: number; y0: number; x1: number; y1: number };
@@ -529,6 +529,8 @@ export function armyIdle(g: Game, nat: string): boolean {
     // A corps in an overseas possession is that place's garrison and not the army at home (as the ferry reckons it):
     // the Canal's division, infantry since Version 84.2, counts no more than the fortress troops it replaced.
     if (r.overseas) continue;
+    // (Release 2, twooceans.ts: and a corps on somebody else's soil on this side of the world has sailed.)
+    if (shippedOut(g, nat, r)) continue;
     for (const c of [...r.units, ...(r.garr ?? [])]) if (c.nat === nat && c.kind !== 'fort' && c.kind !== 'eng') { if (remnant(g, c)) left++; else home++; }
   }
   // A country that ships its army across the ocean raises corps as far ahead as its sailings will carry, and a guard besides.
