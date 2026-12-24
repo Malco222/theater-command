@@ -1,5 +1,6 @@
 #include "Battle/LandField.h"
 
+#include "Battle/LandGrass.h"
 #include "Battle/LandHouse.h"
 
 #include "Battle/LandScape.h"
@@ -649,6 +650,11 @@ namespace LandField
 		bool bRuinAsh = false;
 		/** The cattle's paths worn into the ground itself, not pieces of earth laid along them (on trial, "worndown"). */
 		bool bWornPaths = false;
+		/** On trial, "thickgrass": the grass and the corn as LandGrass's slabs of the field (MakeBases, Clutter). */
+		bool bSlabs = false;
+		/** The mean paint of the slabs of grass as they stand in the bases (the short grass, the tall, the corn): Clutter brings
+		 * its hue some of the way to the ground's; and the corn's, brought to its own crop's as the ground is painted. */
+		Col SlabMean[3];
 		/** The fields' rows, stripes and tufts drawn by the ground's own surface (MapFields), and the tiles' colours without
 		 * what their points, four metres apart, can only smear: from the general's height the fields were soft blots (on
 		 * trial, "fieldrows"). */
@@ -1544,6 +1550,7 @@ namespace LandField
 		bGritty = !Fd.Trial.empty() && Fd.Tried("gritty"); // (the land worn and dirty: on trial)
 		bRuinAsh = !Fd.Trial.empty() && Fd.Tried("ruinash");
 		bWornPaths = !Fd.Trial.empty() && Fd.Tried("worndown");
+		bSlabs = Fd.ThickGrass();
 		bFieldRows = !Fd.Trial.empty() && Fd.Tried("fieldrows") && !Fd.bNoRows;
 		bRivers = !Fd.Trial.empty() && Fd.Tried("rivers");
 		bRolling = !Fd.Trial.empty() && Fd.Tried("rollingground"); // (gentle rises and dips over the fields: on trial)
@@ -9742,6 +9749,15 @@ namespace LandField
 			const char* const Roofs = Kd == 10 ? (HouseModels[K].Roof == 1 ? "Mud" : HouseModels[K].Roof == 2 ? "Two" : "Lime") : Kd == 9 ? (HouseModels[K].Roof == 1 ? "Clay" : "Logs") : Kd >= 7 ? (HouseModels[K].Roof == 1 ? "Thatch" : "Plank") : (HouseModels[K].Roof == 1 ? "Tile" : "Slate");
 			M.Name = std::string(Kinds[Kd]) + Roofs + Hurts[std::clamp(HouseModels[K].Hurt, 0, 3)] + std::to_string(K);
 		}
+		// The grass and the corn as slabs of the field, each card a picture of a hundred blades (on trial, "thickgrass":
+		// LandGrass): over the clumps built above, on draws of their own, so everything built after them is as it was.
+		if (bSlabs)
+		{
+			LandGrass::Where Here;
+			Here.bSteppe = Sp != nullptr;
+			Here.bSnow = SnowLay != nullptr;
+			for (const Base B : { Base::Tuft, Base::TallGrass, Base::Wheat, Base::Stalks, Base::Flowers, Base::Sward }) LandGrass::Regrow(B, At(B), S + 0x6A55, Here);
+		}
 		// (the land worn and dirty, on trial: every plant and thing on it as grimy as the ground under it)
 		if (bGritty)
 			for (size_t K = 0; K < Bases.size(); ++K) GritBase(static_cast<Base>(K), Bases[K]);
@@ -9776,6 +9792,15 @@ namespace LandField
 			for (size_t K = 0; K < Bases.size(); ++K)
 				if (!Bases[K].bBoughs) Bare->Leafless(static_cast<Base>(K), Bases[K]);
 		}
+		if (bSlabs)
+			for (int K = 0; K < 3; ++K)
+			{
+				const std::vector<Rgb8>& Cs = At(K == 0 ? Base::Tuft : K == 1 ? Base::TallGrass : Base::Wheat).Cards.Colours;
+				Col Sum;
+				for (const Rgb8& C : Cs) Sum = { Sum.R + C.R, Sum.G + C.G, Sum.B + C.B };
+				const double N = static_cast<double>(std::max<size_t>(1, Cs.size()));
+				SlabMean[K] = { std::max(20.0, Sum.R / N), std::max(20.0, Sum.G / N), std::max(20.0, Sum.B / N) };
+			}
 		for (BaseMesh& B : Bases) Measure(B);
 		// (a burnt-out house in sight as the kit's thing it stands for was: the same shape, its stove and chimney, not its
 		// whole footprint; the size it was planted at kept)
@@ -10386,6 +10411,8 @@ namespace LandField
 					}
 					else Gr = Grow(What, Crop, Edge, LaneEdge, Occ, Pick, G.Sp != nullptr);
 					if (Gr.Kind == Base::Count) continue;
+					// (on trial, "thickgrass": a slab is a few triangles, so a meadow closes over more of its floor)
+					if (G.bSlabs && What == Drawn::Pasture) Gr.Density *= Gr.Kind == Base::TallGrass || Gr.Kind == Base::Tuft ? 1.35 : 1.1;
 					// (past what the thickest clump could keep, 1.85 times its growth: let go before the clump's noise and
 					// the cow paths are asked. The pre-check, 22 November: the clumps had made the bocage's clutter half as
 					// dear again)
@@ -10549,6 +10576,33 @@ namespace LandField
 						P.ScaleZ = static_cast<float>(ScaleZ);
 						P.Tint = Tint8(TR * Shade, TG * Shade, TB * Shade);
 					}
+					// (on trial, "thickgrass": the slabs of grass take something of the colour of the ground they grow in, so a
+					// field's grass is its own field's and the clumps don't stand on it like things set down there)
+					if (G.bSlabs && !G.SnowLay && (P.Kind == Base::Tuft || P.Kind == Base::TallGrass))
+					{
+						const Col Here = G.GroundColour(X, Y);
+						const Col& Own = G.SlabMean[P.Kind == Base::Tuft ? 0 : 1];
+						const double Light = (Own.R + Own.G + Own.B) / std::max(60.0, Here.R + Here.G + Here.B);
+						constexpr double Share = 0.7;
+						P.Tint = Tint8(P.Tint.R / 128.0 * Lerp(1.0, std::clamp(Here.R * Light / Own.R, 0.6, 1.6), Share), P.Tint.G / 128.0 * Lerp(1.0, std::clamp(Here.G * Light / Own.G, 0.6, 1.6), Share),
+							P.Tint.B / 128.0 * Lerp(1.0, std::clamp(Here.B * Light / Own.B, 0.6, 1.6), Share));
+					}
+					// (and the corn that of its own field as it is painted, light and all, so that from above it is the same crop
+					// that runs on beyond where the bundles end)
+					if (G.bSlabs && !G.SnowLay && !bDressed && P.Kind == Base::Wheat)
+					{
+						// (a little under the paint and greyer: what stands up takes more of the sun than the ground, and lets some
+						// of it through)
+						const Col Paint = G.GroundColour(X, Y);
+						const double Grey = (Paint.R + Paint.G + Paint.B) / 3.0;
+						const Col& Own = G.SlabMean[2];
+						constexpr double Share = 0.75, Under = 0.85, Duller = 0.38;
+						const Col Here = Scaled(Mixed(Paint, Col{ Grey, Grey, Grey }, Duller), Under);
+						P.Tint = Tint8(Lerp(P.Tint.R / 128.0, Here.R / Own.R, Share), Lerp(P.Tint.G / 128.0, Here.G / Own.G, Share), Lerp(P.Tint.B / 128.0, Here.B / Own.B, Share));
+					}
+					// (on trial, "thickgrass": a clump is a metre and more across, so on a bank, a wall, a lane's side or the
+					// works, where the ground falls away under it, it is drawn in)
+					if (G.bSlabs && G.Bases[static_cast<size_t>(P.Kind)].bGrass && (What == Drawn::Bank || What == Drawn::Wall || What == Drawn::Lane || What == Drawn::Works)) P.Scale *= 0.45f;
 					// (on trial, "feet": nothing grows inside a bush's body, a trunk or a stack that would stand more than a
 					// hand's height over its foot, nor so near its edge that its blades would blow through the leaves; the
 					// short sward, a stone, what lies flat and what stands lower down a bank's flank stay)
@@ -10584,7 +10638,9 @@ namespace LandField
 					}
 					// (under snow: buried, or its tips showing through, frosted)
 					if (G.SnowLay && !G.SnowLay->Clutter(P, Seen)) continue;
-					Out.push_back(P);
+					// (on trial, "thickgrass": a bundle's three slabs cover twice the ground its three dozen stalks did, so
+					// every second one is left out; its single stalks for the lens close by all stay)
+					if (!G.bSlabs || Gr.Kind != Base::Wheat || (Hash(H, 0x51AB) & 1) == 0) Out.push_back(P);
 					// (the same corn stalk by stalk, on the same ground, for the lens close by)
 					if (Gr.Kind == Base::Wheat)
 					{
