@@ -621,6 +621,8 @@ namespace LandFeed
 			for (const Json& L : O["lines"].Items) Out.Lines.push_back(L.Str());
 			Out.LostAtt = O["lost"]["att"].Num(0.0);
 			Out.LostDef = O["lost"]["def"].Num(0.0);
+			Out.MenAtt = O["men"]["att"].Int(0);
+			Out.MenDef = O["men"]["def"].Int(0);
 		}
 
 		/** Two tracks drawn in one place for the whole battle (within half a metre at each of the first's points). */
