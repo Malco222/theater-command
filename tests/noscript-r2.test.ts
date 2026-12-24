@@ -18,7 +18,7 @@ import { PRODUCTION, canBuildYet } from '../src/campaign/economy';
 import { fieldDivisions, goalOf, landOf, openGoals } from '../src/campaign/goals';
 import { tiedPair } from '../src/campaign/far';
 import { allied, capitulate, createGame } from '../src/campaign/game';
-import { SANDBOX, claimsList, dealtClaim, dealtClaims, homeWorks, levelArmy, mapStrength, matches, noScript, noscriptSet, treatyMonths, worksAircraft } from '../src/campaign/noscript';
+import { SANDBOX, claimsList, dealtClaim, dealtClaims, homeWorks, leaderOf, levelArmy, mapStrength, matches, noScript, noscriptSet, treatyMonths, worksAircraft } from '../src/campaign/noscript';
 import { levelWorks, noscriptSays, setNoscript } from '../src/campaign/sandbox';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { renewClaims } from '../src/campaign/sandclaims';
@@ -306,6 +306,31 @@ describe('a staff builds with its idle money (sandstaff.ts)', () => {
     expect(queued(rich(4), 'USA')).toBe(0);
     const g = rich(5); g.nations.USA.pp = PRODUCTION.aiReserve;
     expect(queued(g, 'USA')).toBe(0);
+  }, 600000);
+});
+
+describe('who leads the two sides (noscript.ts leaderOf)', () => {
+  const book = { axis: 'GER', allies: 'UK' };
+  it('is whoever headed the first day\'s first war, and after its fall the strongest of that side; at every other stop the book\'s own', () => {
+    let differ = 0;
+    for (const seed of [21, 22, 23, 24]) {
+      const g = begin(seed);
+      for (const side of ['axis', 'allies'] as const) {
+        const first = leaderOf(g, side, book), N = g.nations[first];
+        expect(N.align, `${seed} ${side}`).toBe(side);
+        expect(N.atWar.length, `${seed} ${side}`).toBeGreaterThan(0);
+        if (first !== book[side]) differ++;
+        const other = living(g).find((id) => id !== first && !g.nations[id].atWar.length)!;
+        g.nations[other].align = side;
+        expect(leaderOf(g, side, book)).toBe(first);
+        N.alive = false;
+        expect(leaderOf(g, side, book)).toBe(Object.keys(g.nations).filter((id) => g.nations[id].alive && !g.nations[id].dormant && g.nations[id].align === side).sort((x, y) => mapStrength(g, y) - mapStrength(g, x))[0]);
+        N.alive = true;
+      }
+    }
+    expect(differ).toBeGreaterThan(3);
+    expect(leaderOf(begin(21, 3), 'axis', book)).toBe('GER');
+    expect(leaderOf(begin(21, 5, false), 'allies', book)).toBe('UK');
   }, 600000);
 });
 
