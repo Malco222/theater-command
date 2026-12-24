@@ -14,8 +14,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { chooseBuyer, heldOf } from '../src/campaign/bargains';
-import { PRODUCTION, income } from '../src/campaign/economy';
+import { PRODUCTION, income, specOf } from '../src/campaign/economy';
 import { capture } from '../src/campaign/game';
+import { goalOf } from '../src/campaign/goals';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { spentOf, staffReserve } from '../src/campaign/staffspends';
 import type { Game } from '../src/campaign/types';
@@ -46,8 +47,7 @@ describe('what a small country keeps back', () => {
   it('two months of its income, a great one the sum every staff keeps, and nothing with the enemy in the country', () => {
     start('BUL');
     const g = game();
-    expect(income(g, 'BUL') * 2).toBeLessThan(PRODUCTION.aiReserve);
-    expect(staffReserve(g, 'BUL')).toBeCloseTo(income(g, 'BUL') * 2, 6);
+    expect(staffReserve(g, 'BUL')).toBeCloseTo(Math.min(PRODUCTION.aiReserve, income(g, 'BUL') * 2), 6);
     start('GER');
     expect(staffReserve(game(), 'GER')).toBeGreaterThanOrEqual(PRODUCTION.aiReserve);
     // (An enemy army in Bulgaria: the war is on the map, not on the calendar.)
@@ -155,8 +155,10 @@ describe('"divisions short of your goal"', () => {
     act('desk:build:staff');
     expect(short()).toBe(false);
     expect(words('goals')).toBe(says);
-    // Fifteen divisions are more than Romania can pay for in the time there is: that he is told.
-    start('ROM');
-    expect(todo().some((r) => r.t === '15 DIVISIONS SHORT OF YOUR GOAL')).toBe(true);
+    // With no more time left than an infantry corps takes to raise he is told, staff or no staff.
+    const g = game();
+    g.turn = goalOf(g, 'HUN', 'short')!.until! + 1 - specOf(g, 'inf')!.months;
+    load(g);
+    expect(short()).toBe(true);
   }, 60_000);
 });

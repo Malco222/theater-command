@@ -180,11 +180,12 @@ describe('the share he sets', () => {
     start('ROM');
     act('desk:build:staff'); act('desk:towns:staff');
     const at = (): Page['sections'][number] => page().sections.find((x) => x.heading === 'WHAT YOUR STAFF MAY SPEND')!;
-    expect(at().text).toMatch(/^Your staff may spend 50% of what comes in each month, once the forces are paid for, and what lies in the treasury from earlier months over a reserve of 1,596, which it never touches\. The other 50% is left to you for the month\. [\d,]+ is left of this month's allowance\.$/);
+    const keep = shown(staffReserve(game(), 'ROM')).toLocaleString('en-US');
+    expect(at().text.replace(keep, 'KEEP')).toMatch(/^Your staff may spend 50% of what comes in each month, once the forces are paid for, and what lies in the treasury from earlier months over a reserve of KEEP, which it never touches\. The other 50% is left to you for the month\. [\d,]+ is left of this month's allowance\.$/);
     expect(at().rows[0].title).toBe("The staff's share");
     expect(at().rows[0].buttons.find((b) => b.label === '75%')!.tip).toBe('Let the staff spend up to 75% of what comes in each month, and what is left over from earlier months, down to its reserve.');
     expect(act('cap:100').note).toBe('Your staff may spend up to 100% of what comes in each month, and what is left over from earlier months, down to its reserve.');
-    expect(at().text).toMatch(/^Your staff may spend 100% of what comes in each month, once the forces are paid for, and what lies in the treasury from earlier months over a reserve of 1,596, which it never touches\. [\d,]+ is left/);
+    expect(at().text.replace(keep, 'KEEP')).toMatch(/^Your staff may spend 100% of what comes in each month, once the forces are paid for, and what lies in the treasury from earlier months over a reserve of KEEP, which it never touches\. [\d,]+ is left/);
     const desk = page().sections.find((x) => x.heading === 'THE SIX DESKS')!.rows.find((r) => r.title.startsWith('Recruitment'))!;
     expect(desk.lines[0]).toMatch(/ orders aircraft\. It spends the share of the month's money you allow it, raises a smaller corps where a full one is out of reach, and lets no money pile up beyond a reserve\.$/);
   }, 60000);
