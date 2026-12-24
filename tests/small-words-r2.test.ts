@@ -71,7 +71,10 @@ describe('the goods a neutral sells take their own verb, and one possessive', ()
           h.buyer = 'UK'; h.share = 1; h.until = 99; delete h.round; delete h.half;
         }
       });
-      said.push(...(TC().endMonth() as { headlines: { text: string }[] }).headlines.map((h) => h.text).filter((t) => /patience/i.test(t)));
+      TC().endMonth();
+      // (The war's own list of news, as a save keeps it: on the way to the screen three or more of a kind are one line,
+      // newsfold.ts, and the sentence of each country is what is checked here.)
+      said.push(...(JSON.parse((TC().save() as { text: string }).text) as { headlines: { text: string }[] }).headlines.map((h) => h.text).filter((t) => /patience/i.test(t)));
     }
     expect(said).toContain('Your patience with Sweden is half gone: its Swedish iron ore goes to your enemies.');
     for (const x of ['Argentina: its Argentine beef and grain go', 'Brazil: its airfields go', 'Cuba: its Cuban exports go', 'Portugal: the Azores go', 'Sweden: its Swedish iron ore goes']) {

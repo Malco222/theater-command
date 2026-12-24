@@ -30,9 +30,11 @@ interface Kind {
 const KINDS: Kind[] = [
   { re: /^(?<who>.+) is selling (?<goods>.+) for a year\. Click the brass letter .+ to make your offer this month\.$/,
     say: (n, names) => `${n} neutral countries are selling their goods for a year: ${names}. Click the brass letter over a capital on the map to make an offer there this month.` },
-  { re: /^Your patience with (?<who>.+) is half gone: its (?<goods>.+) goes to your enemies\.$/,
+  // (Goods take their own verb since the same playtest's small words: "its Swedish iron ore goes", "its Costa Rican
+  // exports go", "the Azores go". A war saved before that keeps "goes" for all, and ", whose" in the second: both read here.)
+  { re: /^Your patience with (?<who>.+) is half gone: (?<goods>.+) go(?:es)? to your enemies\.$/,
     say: (n, names) => `Your patience with ${n.toLowerCase()} neutral countries is half gone, because they sell to your enemies: ${names}.` },
-  { re: /^(?<power>.+) has lost patience with (?<who>.+), whose (?<goods>.+) goes to its enemies\.$/,
+  { re: /^(?<power>.+) has lost patience with (?<who>.+?)(?:, whose |: )(?<goods>.+) go(?:es)? to its enemies\.$/,
     say: (n, names, power) => `${power} has lost patience with ${n.toLowerCase()} neutral countries, because they sell to its enemies: ${names}.` },
   { re: /^(?<who>.+) mans its frontier: a watch is kept on every road in\.$/,
     say: (n, names) => `${n} neutral countries man their frontiers and keep a watch on every road in: ${names}.` },

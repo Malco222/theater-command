@@ -1155,6 +1155,14 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // by Denmark: Norway, Estonia, Lithuania, Romania" stopped before "and Greece are at war with Germany too", so the
   // player was at war and the card did not say so.)
   const LEAGUE = /^(The League stands by .+?: )(.+) (?:is|are) at war with (.+) too$/;
+  // (The same playtest's other half, game.ts declareWar: his own part in the League's war is news of its own, headed "You
+  // are at war with Germany" and giving the reason. Where that band stands, the League's line for the same war gives way
+  // to it: the month has two bands, and they must not say one thing twice.)
+  const OWN_WAR = /^You are at war with (.+)$/;
+  for (const own of banded.filter((x) => mine(x.h.nat) && OWN_WAR.test(x.band.head))) {
+    const foe = OWN_WAR.exec(own.band.head)![1];
+    for (const b of banded.filter((x) => LEAGUE.exec(x.band.head)?.[3] === foe)) banded.splice(banded.indexOf(b), 1);
+  }
   for (const b of banded) {
     const m = LEAGUE.exec(b.band.head);
     if (!m || b.band.head.length <= BAND_ROOM) continue;
@@ -1184,7 +1192,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // The month a stake falls due the warning is the lead story, and is not said twice (ruling 118(f)).
   if (due) for (const b of banded.filter((x) => x.band.word === 'WARNING' && x.band.title === due.title)) banded.splice(banded.indexOf(b), 1);
   // (Of the same rank: war declared on him, then his own doing, then the rest.)
-  const nearness = (b: (typeof banded)[number]): number => (b.onHim || (!mine(b.h.nat) && nameAt(me, b.band.head) >= 0) ? 0 : mine(b.h.nat) ? 1 : 2);
+  // (A war he is drawn into by the League is war on him, though the news of it is told as his own.)
+  const nearness = (b: (typeof banded)[number]): number => (b.onHim || OWN_WAR.test(b.band.head) || (!mine(b.h.nat) && nameAt(me, b.band.head) >= 0) ? 0 : mine(b.h.nat) ? 1 : 2);
   banded.sort((a, b) => a.rank - b.rank || nearness(a) - nearness(b));
   card.bands = banded.slice(0, 2).map((b) => b.band);
   // An item that finds no band keeps its class's colour (red for a warning, brass for the rest) and sits above the first

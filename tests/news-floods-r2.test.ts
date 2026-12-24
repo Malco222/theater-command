@@ -25,8 +25,8 @@ function start(human: string): void {
   TC().r2Ship(SHIP);
 }
 const SELL = /^.+ is selling .+ for a year\. Click the brass letter over .+ to make your offer this month\.$/;
-const HALF = /^Your patience with .+ is half gone: its .+ goes to your enemies\.$/;
-const LOST = /^Germany has lost patience with .+, whose .+ goes to its enemies\.$/;
+const HALF = /^Your patience with .+ is half gone: .+ go(es)? to your enemies\.$/;
+const LOST = /^Germany has lost patience with .+: .+ go(es)? to its enemies\.$/;
 const WATCH = /^.+ mans its frontier: a watch is kept on every road in\.$/;
 /** The month's own lines of one kind, as the war keeps them. */
 const kept = (g: Game, re: RegExp): string[] => g.headlines.filter((h) => h.turn === g.turn && re.test(h.text)).map((h) => h.text);
@@ -98,4 +98,20 @@ describe('a flood of one-line news is one line', () => {
     const two = lines.filter((h) => HALF.test(h.text));
     expect(foldFloods(g, two)).toBe(two);
   }, 240000);
+
+  it('folds the lines of a war saved before the goods took their own verb ("goes" for all, ", whose")', () => {
+    start('GER');
+    const g = game();
+    // (Data that does not ship: the sentences as bargains.ts wrote them until 24 December 2026, which a saved war keeps.)
+    const names = ['Sweden', 'Spain', 'Turkey', 'Brazil'];
+    const line = (text: string): (typeof g.headlines)[number] => ({ turn: g.turn, week: g.week, kind: 'info', nat: 'GER', text });
+    const half = names.map((n) => line(`Your patience with ${n} is half gone: its ${n === 'Sweden' ? 'Swedish iron ore' : 'exports'} goes to your enemies.`));
+    const gone = names.map((n) => line(`Germany has lost patience with ${n}, whose exports goes to its enemies.`));
+    const read = foldFloods(g, [...half, ...gone]);
+    expect(read.map((h) => h.text)).toEqual([
+      // (named first: the country whose goods have a name of their own, then by what their ground is worth)
+      'Your patience with four neutral countries is half gone, because they sell to your enemies: Sweden, Brazil, Spain and Turkey.',
+      'Germany has lost patience with four neutral countries, because they sell to its enemies: Brazil, Spain, Sweden and Turkey.',
+    ]);
+  });
 });

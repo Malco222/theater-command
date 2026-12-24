@@ -89,15 +89,34 @@ describe('a fleet that declines battle', () => {
 });
 
 describe('the League goes to war', () => {
-  it('the band names his own country first, counts the rest, and is never cut before what it says', () => {
+  const leagueWar = (): Game => {
     const g = open('GRE');
     for (const n of ['GRE', 'DEN', 'NOR', 'EST', 'LIT', 'ROM']) enrol(g, g.nations[n]);
+    return g;
+  };
+  const headsOf = (card: ReturnType<typeof monthCard>): string[] => [...card.bands.map((b) => b.head), ...rowsOf(card).map((r) => r.head)];
+
+  it('his own war is the first band, and the League\'s line for the same war gives way to it', () => {
+    const g = leagueWar();
     const mark = monthMark(g, 'GRE');
     declareWar(g, 'GER', 'DEN');
     expect(g.nations.GRE.atWar).toContain('GER');
     const card = monthCard(g, mark, 'GRE');
-    const heads = [...card.bands.map((b) => b.head), ...rowsOf(card).map((r) => r.head)];
-    const head = heads.find((h) => h.startsWith('The League stands by '))!;
+    expect(card.bands[0]).toMatchObject({ word: 'WAR', head: 'You are at war with Germany' });
+    // (One thing is said once: the League's own line stands in the war's news, not on the card beside his band.)
+    expect(headsOf(card).filter((h) => h.startsWith('The League stands by '))).toEqual([]);
+    expect(g.headlines.some((h) => h.text.startsWith('The League stands by Denmark: '))).toBe(true);
+  });
+
+  it('a war saved before his own line was written: the League\'s band names his country first, counts the rest, and is never cut before what it says', () => {
+    const g = leagueWar();
+    const mark = monthMark(g, 'GRE');
+    declareWar(g, 'GER', 'DEN');
+    // (Data that does not ship: the news as a war saved before 24 December 2026 keeps it, the League's line alone.)
+    const own = g.headlines.findIndex((h) => h.head === 'You are at war with Germany');
+    expect(own).toBeGreaterThanOrEqual(0);
+    g.headlines.splice(own, 1);
+    const head = headsOf(monthCard(g, mark, 'GRE')).find((h) => h.startsWith('The League stands by '))!;
     expect(head).toBe('The League stands by Denmark: Greece and 4 more are at war with Germany too');
     expect(head.length).toBeLessThanOrEqual(76);
   });
