@@ -1478,6 +1478,18 @@ namespace SeaParts
 		return FVector2D(FMath::Clamp(Gain.X, 0.5, 1.5), FMath::Clamp(Gain.Y, 0.5, 1.5));
 	}
 
+	/** The sun's warmth (K), "-TheaterSeaWarmth=" to try others. The table's 4,900 K (red over blue 1.66), the grade's
+	 * contrast (1.42, which raises that ratio to 2.05) and the air's own reddening turned the Royal Navy's blue-grey hulls
+	 * (110, 119, 126) desert sand on the Mac (24 December: 205, 185, 161 on a gun house in the sun, red over blue 1.71).
+	 * At 5,800 K a sunlit hull is grey with a little warmth, about 1.15. (Land raids in the air took theirs to 6,500 K for
+	 * the same cause, without the grade's gain.) */
+	static float KeyWarmth()
+	{
+		float Warmth = 5800.0f;
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaWarmth="), Warmth);
+		return FMath::Clamp(Warmth, 1700.0f, 12000.0f);
+	}
+
 	/** The light (as the engine takes it, before the battle's grade) that a battle camera shows as a still's pixel (0 to
 	 * 1), under a grade of these red and blue gains: the grade and its tone curve undone, as the Mac's first sea frames
 	 * fit them (22 November: the engine's ACES curve at 1.58 of the light, within two levels; under the battle grade,
@@ -2675,6 +2687,7 @@ void ASeaBattle::LightTheBattle()
 {
 	// The battle's day, as the air battle's: every lamp white, the key at the table's day strength and warmth, the
 	// others at the fill's, the sky's light the day's; said again where the room has changed it.
+	const float Warmth = SeaParts::KeyWarmth();
 	for (const FKeptLamp& Kept : KeptLamps)
 	{
 		UDirectionalLightComponent* Light = Kept.Lamp.Get();
@@ -2698,16 +2711,16 @@ void ASeaBattle::LightTheBattle()
 		}
 		if (bMain && bFieldDay)
 		{
-			// (field mode's warmth: today's 4,900 K above 12 degrees of sun, easing to twilight's, then the night's)
+			// (field mode's warmth: today's 5,800 K above 12 degrees of sun, easing to twilight's, then the night's)
 			if (!FMath::IsNearlyEqual(Light->Temperature, static_cast<float>(Day.Kelvin), 1.0f))
 			{
 				Light->SetTemperature(static_cast<float>(Day.Kelvin));
 			}
 			continue;
 		}
-		if (bMain && !FMath::IsNearlyEqual(Light->Temperature, 4900.0f, 1.0f))
+		if (bMain && !FMath::IsNearlyEqual(Light->Temperature, Warmth, 1.0f))
 		{
-			Light->SetTemperature(4900.0f);
+			Light->SetTemperature(Warmth);
 		}
 	}
 	for (const FKeptSky& Kept : KeptSkies)
