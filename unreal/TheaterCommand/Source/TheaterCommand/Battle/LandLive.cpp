@@ -779,6 +779,12 @@ namespace
 		// button under the pointer. LandBattleScreen's ClearHud reads it each frame, LandHudWords has the words. Looks and
 		// words only. Off here; -TheaterLandRuleClearHud turns it on for a run, -TheaterLandNoClearHud off.)
 		{ TEXT("clearhud"), TEXT("A plainer battle screen"), TEXT("The top of the battle's screen says what wins the battle and how long is left. Every unit has its card in one row at the foot, units under your own orders stand out in brass, several reports of one kind become one line, and a button under the pointer says what it does. Off: the screen as before. Looks only: no result changes."), TEXT("TheaterLandNoClearHud"), false, TEXT("TheaterLandRuleClearHud") },
+		// (release 2, 24 December 2026: the same for the battles in the air, for the same words of Brian's. What wins the raid
+		// and how it stands under the bar at the top, the orders of the squadron in hand in one row with their keys, a card for
+		// each of the player's squadrons, a small map of the sky, the dispatches gathered, a sentence for the button under the
+		// pointer; the keys are the land battle's own. AirBattleScreen reads it as it opens, Battle/AirHudWords has the words.
+		// Looks and words only. Off here; -TheaterAirClearHud turns it on for a run, -TheaterAirNoClearHud off.)
+		{ TEXT("flyClearHud"), TEXT("A plainer air battle screen"), TEXT("In the battle in the air, the top of the screen says what wins the raid and who is ahead. Every squadron of yours has its card and its number at the foot, a small map shows the whole sky, the keys are the same as in a land battle, and a button under the pointer says what it does. Off: the screen as before. Looks only: no result changes."), TEXT("TheaterAirNoClearHud"), false, TEXT("TheaterAirClearHud") },
 	};
 	const TCHAR* const RulesSection = TEXT("TheaterCommand.LandRules");
 }

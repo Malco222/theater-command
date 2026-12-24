@@ -32,9 +32,11 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
+#include "Tasks/Task.h"
 #include "TheaterCommand.h"
 
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -49,6 +51,15 @@ namespace
 	{
 		const FTCHARToUTF8 Utf8(*Text);
 		return std::string(Utf8.Get(), static_cast<size_t>(Utf8.Length()));
+	}
+
+	/** Whether a piece places the men again before the clock runs (its "reset"), read off its head: the rules write it
+	 * after the time and before the men (src/battle/land/live.ts, delta). A piece with no men in it is no piece: true, so
+	 * it is read, and refused, as before. */
+	bool PlacedAgain(const std::string& Delta)
+	{
+		const size_t Men = Delta.find("\"men\"");
+		return Men == std::string::npos || std::string_view(Delta).substr(0, Men).find("\"reset\"") != std::string_view::npos;
 	}
 
 	/** Whether the drawn vehicles cross a river only by its bridges as drawn (release 2, the trial word "bridgeonly").
@@ -533,7 +544,41 @@ void ALandBattle::PumpLive()
 		LandFeed::Grown G;
 		std::string Error;
 		LandFell::Phase("live: a piece read", Taken);
-		if (!LandFeed::AppendDelta(Delta, S.Rec, G, Error, bLivePlain))
+		// (tc.Speed.NewsCores: the piece's three readers at once. The recording and the men are plain data nobody else
+		// touches here, each read on a worker; the vehicles stay with the game thread, for a new one's skin is Unreal's,
+		// and it spreads the working out itself (LandKit::Battle::SetRun). All three are done before anything else of the
+		// piece is. A piece cut short is refused by each, with nothing of it taken. Not for the men placed again before the
+		// clock runs: there the vehicles are looked at first, below)
+		const bool bNewsCores = TheaterSpeed::NewsCores() && S.Men && S.Armour && !PlacedAgain(Delta);
+		bool bMenGrown = true, bArmourGrown = true;
+		std::string MenWhy, ArmourWhy;
+		if (bNewsCores)
+		{
+			bool bRead = false;
+			UE::Tasks::TTask<void> Recording = UE::Tasks::Launch(TEXT("Land battle: a piece's recording"), [&S, &Delta, &G, &Error, &bRead, bPlain = bLivePlain]()
+			{
+				bRead = LandFeed::AppendDelta(Delta, S.Rec, G, Error, bPlain);
+				if (bRead)
+				{
+					S.Play.Extend(G);
+				}
+			}, UE::Tasks::ETaskPriority::High);
+			UE::Tasks::TTask<void> Men = UE::Tasks::Launch(TEXT("Land battle: a piece's men"), [&S, &Delta, &MenWhy, &bMenGrown]()
+			{
+				bMenGrown = S.Men->Extend(Delta, MenWhy);
+			}, UE::Tasks::ETaskPriority::High);
+			bArmourGrown = S.Armour->Extend(Delta, ArmourWhy);
+			Lap(MsTanks);
+			Recording.Wait();
+			Men.Wait();
+			if (!bRead)
+			{
+				++LiveUnread;
+				UE_LOG(LogTheater, Warning, TEXT("Land battle (live): a piece at %.1f s not read: %s"), S.Rec.Fought, *WideOf(Error));
+				continue;
+			}
+		}
+		else if (!LandFeed::AppendDelta(Delta, S.Rec, G, Error, bLivePlain))
 		{
 			// (SCREEN-4: counted, so a battle whose last piece is not read is offered its way on, WatchLive)
 			++LiveUnread;
@@ -544,7 +589,10 @@ void ALandBattle::PumpLive()
 		++LivePieces;
 		LivePlain += G.bPlain ? 1 : 0;
 		Lap(MsRead);
-		S.Play.Extend(G);
+		if (!bNewsCores)
+		{
+			S.Play.Extend(G);
+		}
 		// (after the break, release 2 `pursue`: the phase moved on, so his answer was taken; said once in the log. An army
 		// that pursues, or is pursued, is not asked whether it all falls back)
 		if (S.Rec.After != S.AfterSeen)
@@ -557,9 +605,13 @@ void ALandBattle::PumpLive()
 		}
 		Lap(MsPlay);
 		LandFell::Phase("live: the men grown", G.bReset ? 1 : 0);
-		if (S.Men && !S.Men->Extend(Delta, Error))
+		if (S.Men && !bNewsCores)
 		{
-			UE_LOG(LogTheater, Warning, TEXT("Land battle (live): the men not grown at %.1f s: %s"), G.T, *WideOf(Error));
+			bMenGrown = S.Men->Extend(Delta, MenWhy);
+		}
+		if (S.Men && !bMenGrown)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Land battle (live): the men not grown at %.1f s: %s"), G.T, *WideOf(MenWhy));
 		}
 		Lap(MsMen);
 		// (the men's crowd, SO1: the body sets and helmets these men bring made now, before they are drawn; a set whose mid
@@ -586,7 +638,8 @@ void ALandBattle::PumpLive()
 		Lap(MsCrowd);
 		// (a reset made her vehicles again: kept as they are drawn if they are the same vehicles in the same order)
 		std::vector<LandKit::TrackWords> WordsBefore;
-		if (G.bReset && S.Armour)
+		// (tc.Speed.NewsCores never has a reset: PlacedAgain. Were one missed, no words are kept here and they count as new)
+		if (G.bReset && S.Armour && !bNewsCores)
 		{
 			for (const LandKit::Vehicle& V : S.Armour->Vehicles())
 			{
@@ -594,9 +647,13 @@ void ALandBattle::PumpLive()
 			}
 		}
 		LandFell::Phase("live: the tanks grown", G.bReset ? 1 : 0);
-		if (S.Armour && !S.Armour->Extend(Delta, Error))
+		if (S.Armour && !bNewsCores)
 		{
-			UE_LOG(LogTheater, Warning, TEXT("Land battle (live): the tanks not grown at %.1f s: %s"), G.T, *WideOf(Error));
+			bArmourGrown = S.Armour->Extend(Delta, ArmourWhy);
+		}
+		if (S.Armour && !bArmourGrown)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Land battle (live): the tanks not grown at %.1f s: %s"), G.T, *WideOf(ArmourWhy));
 		}
 		bool bVehiclesKept = true;
 		if (G.bReset && S.Armour)
@@ -621,8 +678,8 @@ void ALandBattle::PumpLive()
 		if (PieceMs > 50.0)
 		{
 			const int32 VehiclesNow = S.Armour ? static_cast<int32>(S.Armour->Vehicles().size()) : 0;
-			UE_LOG(LogTheater, Display, TEXT("Land battle (live): a slow piece, %.0f ms at %.1f s (%d KB%s, piece %d of this frame; %d men, %d tracks, %d vehicles, %d new): read %.0f, play %.0f, men %.0f, crowd %.0f, tanks %.0f, mapped and bodies made %.0f"),
-				PieceMs, G.T, PieceKb, G.bReset ? (bVehiclesKept ? TEXT(", a reset, vehicles kept") : TEXT(", a reset, vehicles made again")) : TEXT(""), Taken,
+			UE_LOG(LogTheater, Display, TEXT("Land battle (live): a slow piece%s, %.0f ms at %.1f s (%d KB%s, piece %d of this frame; %d men, %d tracks, %d vehicles, %d new): read %.0f, play %.0f, men %.0f, crowd %.0f, tanks %.0f, mapped and bodies made %.0f"),
+				bNewsCores ? TEXT(" (its readers at once: the tanks, then what was left to wait for)") : TEXT(""), PieceMs, G.T, PieceKb, G.bReset ? (bVehiclesKept ? TEXT(", a reset, vehicles kept") : TEXT(", a reset, vehicles made again")) : TEXT(""), Taken,
 				S.Men ? S.Men->Count() : 0, static_cast<int32>(S.Rec.Tracks.size()), VehiclesNow, FMath::Max(0, VehiclesNow - VehiclesBefore),
 				MsRead, MsPlay, MsMen, MsCrowd, MsTanks, MsMap);
 		}
