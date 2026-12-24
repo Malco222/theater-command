@@ -3491,6 +3491,14 @@ namespace TheaterFx
 			}
 			Bits.push_back(B);
 		}
+		if (bFilmWater && Look && !bBoil)
+		{
+			// (SetFilmWater: all that stands and falls over that foam is one filmed piece. One thrown up against a ship's side
+			// brings her oil and smoke with it: its foot is the row's base_colour, for as long as it goes up)
+			const Rgb Own = WaterCol.Mix(Tinted(WaterCol, Look->Tint, 1.0), Look->DyeK);
+			FilmColumn(T0, At, H, RiseS + Look->HangS + Look->FallS, Own, InK > 0.0 ? WetCol : Own, Look->FarOver, InWay * InK, D);
+			return;
+		}
 		// the surge: a low ring of spray racing out over the sea from the column's foot and settling
 		const int NSurge = static_cast<int>(NumOf("surge", 40.0, 0.0, 200.0) * Many);
 		for (int I = 0; I < NSurge; ++I)
@@ -14985,6 +14993,150 @@ namespace TheaterFx
 		return 1;
 	}
 
+	void Battle::FilmColumn(double T0, const Vec& At, double High, double Lasts, const Rgb& Water, const Rgb& Foot, double Over, const Vec& InWay, Dice& D)
+	{
+		// (the sea beaten white where it stands: what is seen of its foot from high up, and under its last mist)
+		Bit Beaten;
+		Beaten.Form = Bit::Shape::Flat;
+		Beaten.Born = T0 + 0.1;
+		Beaten.From = At;
+		Beaten.From.Z = Height(At.X, At.Y) + 0.08;
+		Beaten.R0 = 0.07 * High;
+		Beaten.R1 = 0.27 * High;
+		Beaten.Grow = 0.45;
+		Beaten.Life = 1.5 * Lasts;
+		Beaten.Stretch = D.U(1.0, 1.2);
+		Beaten.Spin = D.U(0.0, 2.0 * Pi);
+		Beaten.Turn = D.U(0.0, 2.0 * Pi);
+		Beaten.Col = Beaten.Col2 = Water;
+		Beaten.Alpha = 0.85;
+		Beaten.FadeIn = 0.3;
+		Beaten.Hold = 0.55;
+		Beaten.Heart = 0.8;
+		Beaten.Inner = 0.5;
+		Beaten.Rim = 0.0;
+		Beaten.Rough = 0.5;
+		Beaten.ShadeK = 0.0;
+		Beaten.LumpSeed = static_cast<uint32_t>(D.U() * 4294967295.0);
+		Bits.push_back(Beaten);
+		Bit B;
+		B.Film = 5;
+		B.Born = T0;
+		// (the film is a 60 m column's, 11 s from the hit to its last mist; a lower one is as much sooner over as the root of its
+		// height, and its row's own times have it within a quarter of that)
+		const double Own = WaterLastsS * std::sqrt(High / WaterHighM);
+		B.Life = std::clamp(Lasts, 0.8 * Own, 1.25 * Own);
+		const double Tall = High * WaterTallM / WaterHighM * D.U(0.92, 1.08);
+		B.R1 = 0.25 * Tall * D.U(0.88, 1.14);
+		B.R0 = B.R1 * D.U(0.84, 1.22); // (the picture's half width at its top, R1 at its foot: two films, and no two columns of one salvo alike)
+		B.FilmTall = 0.5 * Tall / B.R1;
+		B.Stretch = std::max(1.0, B.FilmTall) * 1.3; // (only for what is off the screen: all of it is inside this)
+		B.From = At + ZUp * (0.5 * Tall - Tall * WaterUnderM / WaterTallM);
+		B.FilmFrom = D.U() < 0.5 ? 0.0 : static_cast<double>(WaterFrames);
+		B.FilmFlip = D.U() < 0.5;
+		// (its spray goes off down the wind, about half as fast as that blows, and over the deck of a ship it stands against)
+		const Vec Blows = Wind.X == Wind.X && Wind.Y == Wind.Y ? Vec(Wind.X, Wind.Y, 0.0) : Vec();
+		B.FilmLean = Blows * std::min(0.5, 6.0 / std::max(Blows.Length(), 1e-3)) + InWay * (0.03 * High) + Vec(D.Bell(), D.Bell(), 0.0) * (0.004 * High);
+		B.bAfloat = true;
+		B.Col = Water;
+		B.Col2 = Foot;
+		B.LitOver = Over;
+		B.Alpha = 1.0;
+		Bits.push_back(B);
+	}
+
+	double Battle::WaterPicture(double Share)
+	{
+		const double At = 0.5 * (std::sqrt(1.0 + 8.0 * Clamp01(Share)) - 1.0);
+		return std::min(At * (WaterFrames - 1), WaterFrames - 1.01);
+	}
+
+	int Battle::LayColumn(int Slot, const Bit& B, double Now, const View& Eye)
+	{
+		const double Age = Now - B.Born;
+		if (Age < 0.0 || !(B.Life > 0.0) || Age > B.Life || Now > B.CutAt || !bFilmWater)
+		{
+			return 0;
+		}
+		auto Eased = [](double K) { K = Clamp01(K); return K * K * (3.0 - 2.0 * K); };
+		double HalfW = B.R1, TopW = B.R0;
+		const double Tall = 2.0 * B.R1 * B.FilmTall;
+		Vec Foot = B.From - ZUp * (0.5 * Tall);
+		if (SeaUp)
+		{
+			Foot.Z += SafeNum(SeaUp(Foot.X, Foot.Y), -20.0, 20.0, 0.0);
+		}
+		const Vec To = Foot + ZUp * (0.4 * Tall) - Eye.Eye;
+		const double Dist = To.Length();
+		if (Dist > std::max(Beyond, B.OwnBeyond) || To.Dot(Eye.Forward) < -B.R1)
+		{
+			return 0;
+		}
+		// (it thins out as the lens comes into it, and is never a sheet across the picture; 15 km off it is still a small white
+		// pillar: sea.column.least_px)
+		const double Clear = (Eye.Eye - Vec(Foot.X, Foot.Y, std::clamp(Eye.Eye.Z, Foot.Z, Foot.Z + Tall))).Length(); // (from its middle line)
+		const double A = B.Alpha * Eased((Clear - 0.35 * HalfW) / std::max(1.1 * HalfW, 0.01));
+		if (A < 0.004)
+		{
+			return 0;
+		}
+		if (SeaColumnPx > 0.0)
+		{
+			const double Least = 1.5 * SeaColumnPx * Dist / std::max(Eye.PixelsPerRadian, 1.0);
+			HalfW = std::max(HalfW, Least);
+			TopW = std::max(TopW, Least);
+		}
+		// (it stands on the sea and turns to the eye about the upright; from high up it leans back to face the eye a part of the
+		// way, and its foot comes round toward the eye as the near edge of its foam does, never a line ruled over the water)
+		const Vec In = To * (1.0 / std::max(Dist, 1e-6));
+		const Vec Level = Vec(In.Y, -In.X, 0.0).Unit(Eye.Right);
+		const Vec Across_ = Level.Dot(Eye.Right) < 0.0 ? Level * -1.0 : Level;
+		const double Steep = Eased((-In.Z - 0.35) / 0.6);
+		const Vec Facing = Across_.Cross(In);
+		const Vec Lifted = (ZUp * (1.0 - 0.7 * Steep) + (Facing.Z < 0.0 ? Facing * -1.0 : Facing) * (0.7 * Steep)).Unit(ZUp);
+		const Vec Side = B.FilmFlip ? Across_ * -1.0 : Across_;
+		const Vec Toward = Vec(-In.X, -In.Y, 0.0).Unit(Vec()) * (0.45 * HalfW * Eased(-In.Z / 0.4));
+		const Vec Goes = B.FilmLean * Age;
+		// (the light, as LaySmokeFilm's: how much of it comes from the picture's side and from above; the rest reaches all of it
+		// alike. Seen against the sun it stands in its own shade)
+		const double Of = Eye.Sun.Dot(Across_), Above = std::max(0.0, Eye.Sun.Z), Front = -Eye.Sun.Dot(Vec(In.X, In.Y, 0.0).Unit(Eye.Forward));
+		const double Day = Clamp01((Eye.SunLight.R + Eye.SunLight.G + Eye.SunLight.B) / 3.0);
+		const double All = Day * (std::fabs(Of) + 0.6 * Above + 0.8 * std::max(0.0, Front)) + 0.45;
+		const double Aside = 0.94 * Day * std::fabs(Of) / All, Over = 0.94 * (0.6 * Day * Above + 0.25) / All;
+		const double Lights = 1.0 - 0.28 * Day * std::max(0.0, -Front);
+		const double Gain = std::clamp(B.LitOver, 1.0, LitGain) / LitGain * Lights;
+		// (how much of its foot has the foot's own colour: up to a third of the height, white again as the column comes to stand)
+		const double Dark = 1.0 - Eased((Age / B.Life - 0.15) / 0.4);
+		const size_t First = static_cast<size_t>(Slot) * PointsPerPuff;
+		for (int I = 0; I < PointsPerPuff; ++I)
+		{
+			double U = 0.5, V = 0.5;
+			FilmSpot(I, U, V);
+			const double High = 1.0 - V, Off = 2.0 * U - 1.0; // (0 at the foot, 1 at the top)
+			const size_t O = First + static_cast<size_t>(I);
+			Out[O] = Foot + Side * (Off * (HalfW + (TopW - HalfW) * High)) + Lifted * (High * Tall) + Goes * (High * (0.35 + 0.65 * High)) + Toward * ((1.0 - High) * (1.0 - Off * Off));
+			const Rgb C = B.Col.Mix(B.Col2, Dark * (1.0 - Eased(High / 0.38)));
+			const double Shares[3] = { C.R * Eye.SmokeLight.R * Gain, C.G * Eye.SmokeLight.G * Gain, C.B * Eye.SmokeLight.B * Gain };
+			for (size_t K = 0; K < 3; ++K)
+			{
+				OutRgba[O * 4 + K] = bSrgbBytes ? ByteGamma(Clamp01(Shares[K])) : Byte(Clamp01(Shares[K]));
+			}
+			OutRgba[O * 4 + 3] = Byte(Clamp01(A));
+		}
+		const size_t Tell = FilmTold * static_cast<size_t>(Slot);
+		if (OutFilm.size() >= Tell + FilmTold)
+		{
+			OutFilm[Tell] = 5.0f;
+			OutFilm[Tell + 1] = static_cast<float>(B.FilmFrom + WaterPicture(Age / B.Life));
+			OutFilm[Tell + 2] = static_cast<float>((Of >= 0.0) != B.FilmFlip ? Aside : -Aside);
+			OutFilm[Tell + 3] = static_cast<float>(Over);
+			OutFilm[Tell + 4] = static_cast<float>(Eased((Age / B.Life - 0.85) / 0.15)); // (its last mist goes before the film ends)
+			OutFilm[Tell + 5] = static_cast<float>(Eased((-In.Z - 0.1) / 0.4)); // (from high up its foot is lost in the white water it stands in)
+		}
+		B.bShown = true;
+		return 1;
+	}
+
 	double Battle::BurnWide(double Across, size_t& Seats)
 	{
 		// (Seats comes in as 1 where it burns at one, a vent, and as 0 where its width says)
@@ -18148,6 +18300,10 @@ namespace TheaterFx
 		if (B.Film == 4)
 		{
 			return LayStream(Slot, B, Now, Eye);
+		}
+		if (B.Film == 5)
+		{
+			return LayColumn(Slot, B, Now, Eye);
 		}
 		const double Age = Now - B.Born;
 		// (a piece of no life is never laid: its share of its life is 0 over 0. A trail's knot with knot_s 0 and 0 was

@@ -32,7 +32,7 @@ namespace
 	struct Asked
 	{
 		std::map<std::string, double> Numbers;
-		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk", Guns, Over;
+		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk", Guns, Over, Shells, Water;
 		double Of(const char* Name, double Else) const
 		{
 			const auto It = Numbers.find(Name);
@@ -351,6 +351,8 @@ int main(int Argc, char** Argv)
 		else if (Name == "kind") { Ask.Kind = Value; }
 		else if (Name == "guns") { Ask.Guns = Value; }
 		else if (Name == "over") { Ask.Over = Value; }
+		else if (Name == "shells") { Ask.Shells = Value; }
+		else if (Name == "water") { Ask.Water = Value; }
 		else { Ask.Numbers[Name] = std::atof(Value.c_str()); }
 	}
 	constexpr double Deg = FleetSwell::Pi / 180.0;
@@ -514,13 +516,33 @@ int main(int Argc, char** Argv)
 	// The effects kit lights them, and tells where their flames stand; the oil lies under those.
 	const FleetSwell::Sheet* All[4] = { &Frames[0], &Frames[1], &Frames[2], &Frames[3] };
 	auto Kit = std::make_unique<KitFires::Scene>();
+	// Shells in the sea ("shells=ROW:AWAY:ASIDE:AGE[:INBOARD],...": a sizes row, metres off and to the right, seconds since; INBOARD
+	// the bearing of a ship it stands against; "water=FILE" shows their columns as moving pictures out of that sheet).
+	struct Struck { std::string Row; double East, North, Age, Inboard; };
+	std::vector<Struck> Shells;
+	for (std::stringstream Each(Ask.Shells); Each.good();)
+	{
+		std::string One, Part;
+		std::getline(Each, One, ',');
+		std::vector<std::string> Parts;
+		for (std::stringstream In(One); std::getline(In, Part, ':');) { Parts.push_back(Part); }
+		if (Parts.size() < 4) { continue; }
+		const double Off = std::atof(Parts[1].c_str()), Right = std::atof(Parts[2].c_str());
+		Shells.push_back({ Parts[0], EyeX + std::cos(Facing) * Off + std::sin(Facing) * Right, EyeY + std::sin(Facing) * Off - std::cos(Facing) * Right, std::atof(Parts[3].c_str()), Parts.size() > 4 ? std::atof(Parts[4].c_str()) : -1.0 });
+	}
+	std::sort(Shells.begin(), Shells.end(), [](const Struck& A, const Struck& B) { return A.Age > B.Age; });
 	const double Light = Ask.Of("light", 0.0); // ("light": so many of her light guns fire tracer, out over the sea on the bearing "aim", climbing "rise")
-	if (!Fires.empty() || bGuns || Light > 0.0)
+	if (!Fires.empty() || bGuns || Light > 0.0 || !Shells.empty())
 	{
 		const std::string Root = "../../";
 		if (!Kit->Begin(Root + "Content/Effects/battle-fx.json", Ask.Film.empty() ? Root + "Tools/sea_fire/T_SeaFire.png" : Ask.Film, [&](double X, double Y) { return Sea.HeightAt(All, X, Y); }, Told.Wind * std::cos(Told.Toward), Told.Wind * std::sin(Told.Toward), Ask.Over))
 		{
 			std::printf("the fires' recipe or sheet cannot be read (run from Tools/fleet_sea)\n");
+			return 1;
+		}
+		if (!Ask.Water.empty() && !Kit->Film(Ask.Water))
+		{
+			std::printf("%s cannot be read\n", Ask.Water.c_str());
 			return 1;
 		}
 		int Id = static_cast<int>(Ask.Of("lit", 1.0));
@@ -779,7 +801,7 @@ int main(int Argc, char** Argv)
 		});
 	}
 	// The fires, flames and smoke, as the game lays them: over whatever stands behind them, far to near.
-	if ((!Fires.empty() || bGuns || Light > 0.0) && Ask.Of("flames", 1.0) > 0.0)
+	if ((!Fires.empty() || bGuns || Light > 0.0 || !Shells.empty()) && Ask.Of("flames", 1.0) > 0.0)
 	{
 		using TheaterFx::Vec;
 		TheaterFx::Battle::View Eye;
@@ -815,7 +837,18 @@ int main(int Argc, char** Argv)
 			}
 		};
 		// (under way: frames of a thirtieth, as the seat goes on in each)
-		for (double Now = 0.0; Now < Ends - Since; Now += Go > 0.0 ? 1.0 / 30.0 : 0.1) { Ride(Now); Kit->Draw(Now, Eye); }
+		size_t Fell = 0;
+		const double Runs = Go > 0.0 ? 1.0 / 30.0 : 0.1;
+		for (double Now = 0.0; Now < Ends - Since; Now += Runs)
+		{
+			for (; Fell < Shells.size() && Ends - Shells[Fell].Age < Now + Runs; ++Fell)
+			{
+				const Struck& S = Shells[Fell];
+				Kit->Kit.Shell(Ends - S.Age, Vec(S.North, S.East, 0.0), S.Row.c_str(), "water", false, S.Inboard < 0.0 ? Vec() : Vec(std::sin(S.Inboard * Deg), std::cos(S.Inboard * Deg), 0.0));
+			}
+			Ride(Now);
+			Kit->Draw(Now, Eye);
+		}
 		if (bGuns)
 		{
 			// (each frame of a sixtieth from the salvo on, as the game plays it; the turrets that bear, from her bow aft)
@@ -854,7 +887,6 @@ int main(int Argc, char** Argv)
 		Ride(Ends);
 		const int Puffs = Kit->Draw(Ends, Eye);
 		const int Each = Kit->Kit.PerPuff(), Ring = Kit->Kit.Ring();
-		const float Bright = static_cast<float>(Kit->Kit.PictureGain());
 		std::vector<Point> Laid2(static_cast<size_t>(Puffs) * static_cast<size_t>(Each));
 		for (size_t I = 0; I < Laid2.size(); ++I)
 		{
@@ -896,7 +928,7 @@ int main(int Argc, char** Argv)
 							float Paint[4];
 							for (int J = 0; J < 4; ++J) { Paint[J] = (Wa * static_cast<float>(Ca[J]) + Wb * static_cast<float>(Cb[J]) + Wd * static_cast<float>(Cd[J])) / 255.0f; }
 							const float U = Wa * static_cast<float>(Uv[0][0]) + Wb * static_cast<float>(Uv[1][0]) + Wd * static_cast<float>(Uv[2][0]), V = Wa * static_cast<float>(Uv[0][1]) + Wb * static_cast<float>(Uv[1][1]) + Wd * static_cast<float>(Uv[2][1]);
-							const float4 Shows = KitFires::Look(Kit->Pictures, U, V, Paint, &Told2[static_cast<size_t>(K) * TheaterFx::Battle::FilmTold], Bright);
+							const float4 Shows = Kit->Look(U, V, Paint, &Told2[static_cast<size_t>(K) * TheaterFx::Battle::FilmTold]);
 							C.Light[At] = C.Light[At] * (1.0f - Shows.w) + float3(Shows.x, Shows.y, Shows.z) * Shows.w;
 						}
 					}

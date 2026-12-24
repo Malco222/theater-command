@@ -434,6 +434,9 @@ private:
 	/** The burning oil and the burning ships as moving pictures of a simulated oil fire (-TheaterSeaFire=1: the effects kit's
 	 * SetFilm). Off: the orange cones and the soft smoke, as before. */
 	bool bFilmedFires = false;
+	/** And the columns of water that shells, bombs and torpedoes throw up (-TheaterSeaSplashFilm=1, only with the fires: the
+	 * kit's SetFilm). Off: the naval rows' columns, piece by piece. */
+	bool bFilmedColumns = false;
 	SeaMarksPool::Shape FoamShape, MarksShape;
 	/** (the ship detail plan, round 1) -TheaterSeaShipShade=1: occlusion, contact shadows and shadow quality 3 at sea, the
 	 * console's own values kept (KeptShipShade) and given back however the scene ends (EndPlay), and the sun's own contact
