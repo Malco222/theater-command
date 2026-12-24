@@ -32,6 +32,7 @@ import { truceBars } from './parley';
 import { remnant, shippedOut } from './twooceans';
 import { armHooks } from './armhooks';
 import { idleHome, noScript } from './noscript';
+import { armsWanted } from './ownwars';
 
 interface WorldMap {
   frame: { x0: number; y0: number; x1: number; y1: number };
@@ -543,7 +544,7 @@ export function armyIdle(g: Game, nat: string): boolean {
   // A country that ships its army across the ocean raises corps as far ahead as its sailings will carry, and a guard besides.
   const O = overseasOf(g, nat);
   // (Anything goes has no script, noscript.ts: how many stand at home goes by the country's factories, not by the record's small armies.)
-  if (noScript(g)) return home + left >= Math.max(idleHome(g, nat), O ? O.guard + Math.ceil(O.ahead * sailings(g, nat, O)) : 0);
+  if (noScript(g)) return home + left >= Math.max(Math.round(idleHome(g, nat) * armsWanted(g, nat)), O ? O.guard + Math.ceil(O.ahead * sailings(g, nat, O)) : 0);
   if (O) return home + Math.min(left, O.guard) >= O.guard + Math.ceil(O.ahead * sailings(g, nat, O));
   return home + left >= (WORLD.idle[nat] ?? WORLD.idle._default);
 }
