@@ -8,6 +8,8 @@
     "_machines": "Money without men (Version 68). When the armies in the field are waiting for the men a new corps would take, a building staff at war puts the treasury into aircraft, which need pilots and not divisions: 'each' wings of fighters and of bombers on order at a time, until the aircraft it has bought stand at 'share' of the air force's own establishment. Fighters come first while the enemy is bombing the factories.",
     "machines": { "each": 1, "share": 0.5 }
   },
+  "_spends": "A staff that spends what it is given (release 2; the campaign playtest of 24 December 2026, third round, find 2; src/campaign/staffspends.ts, behind its own switch 'staffspendsrule', the player's staff alone and only with recruitment on its desk). The share is then a share of what comes in each month, with whatever lay in the treasury before it over a reserve of 'months' months of upkeep. Recruitment saves at most 'save' months for a corps of full size before it raises a smaller one. What it leaves goes into the home towns: of the staff's building plan for that money and 'window' production points more, the buildings that pay for themselves within 'pays' months first, soonest first.",
+  "spends": { "months": 3, "save": 2, "pays": 36, "window": 80 },
   "desks": [
     {
       "id": "research", "name": "Research", "tab": "research", "lead": "Your advisers",

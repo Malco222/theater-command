@@ -387,6 +387,12 @@ export function staffShort(desk: string, text: string, all: number = FOOT_ROOM.s
     const more = items.length - 1;
     return more ? fit(`${what}, ${where} and ${more} more`, `${what} and ${more} more`, `${items.length} orders placed`) : fit(where ? `${what}, ${where}` : what, what, '1 order placed');
   }
+  // (Release 2, staffspends.ts: "spent 4,200: an infantry corps at Bucharest and two market halls. 3,100 kept back.")
+  const paid = /^spent ([\d,]+)(?:: (.+)| in your towns)$/.exec(said);
+  if (paid) {
+    const kept = /([\d,]+) kept back\./.exec(text)?.[1], on = paid[2] ?? 'your towns';
+    return fit(`${paid[1]} spent on ${on}${kept ? `; ${kept} kept back` : ''}`, `${paid[1]} spent on ${on}`, `${paid[1]} spent${kept ? `, ${kept} kept back` : ''}`, `${paid[1]} spent`);
+  }
   const raids = /^flew (a|\d+) raids?: (.+)$/.exec(said);
   if (raids) {
     const n = raids[1] === 'a' ? 1 : Number(raids[1]);
@@ -434,7 +440,7 @@ const CIVIC_NEWS = /^The (.+) at (.+) (?:is|are) (finished|rebuilt)\.( .+ is now
  * only, so an order that opens with guns, a factory, a fort or another arm takes the star.
  */
 function buildSign(text: string): string {
-  const what = /ordered (.+?)(?: at |, | and |\.|$)/.exec(text)?.[1] ?? '';
+  const what = /(?:ordered|spent [\d,]+:) (.+?)(?: at |, | and |\.|$)/.exec(text)?.[1] ?? '';
   if (/anti-aircraft/i.test(what)) return 'aa';
   // (City defences: searchlights have no sign of their own yet, and take the star as any other work.)
   if (/searchlights/i.test(what)) return 'star';
