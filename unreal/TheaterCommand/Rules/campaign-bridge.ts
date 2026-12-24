@@ -72,6 +72,7 @@ import { QUIET_MOST, QUIET_REASONS, quietDear, quietFightsLine, quietLine, quiet
 import { visibleArmies } from '../../../src/campaign/turn';
 import { DEPTH, deskDef, deskRan, type DeskId } from '../../../src/campaign/depth';
 import { deskRuns } from '../../../src/campaign/desks';
+import { setStaffSpends, shareNote, shareTip, spendsNow, staffSpendsOn } from '../../../src/campaign/staffspends';
 import { LEAGUE, LEAGUE_SIGNS, leagueFounded, leagueMembers, type PathId } from '../../../src/campaign/league';
 import { causeLine, causeRow, commonCause } from '../../../src/campaign/commoncause';
 import { DIPLOMACY, TRACK, TRACK_LABEL, TRACK_PHRASE, canCourt, courtable, friendsOf, majorsOf, momentum, pcIncome, receptive, step, tradePartners } from '../../../src/campaign/diplomacy';
@@ -1346,6 +1347,8 @@ function drawView(step = false) {
     nextAim: nextAimOn(s),
     // (Release 2, annexasks.ts) Whether his cabinet asks before a dated event gives him land, for the OPTIONS row.
     annexAsks: annexAsksOn(s),
+    // (Release 2, staffspends.ts) Whether his staff spends by the month's income and lets no money pile up, for the OPTIONS row.
+    staffSpends: staffSpendsOn(s),
     // (Release 2, batch 3) Worn out in the line (wornout.ts).
     wornOut: wornOn(s),
     // (Release 2, batch 3) Field hospitals (fieldhospitals.ts).
@@ -10977,10 +10980,11 @@ function staffPage(s: Game): Page | null {
       },
       {
         heading: 'WHAT YOUR STAFF MAY SPEND',
-        text: `Your staff may spend ${v.cap}% of the treasury in a month on what it builds. ${shown(v.left).toLocaleString('en-US')} is left of this month's allowance${v.spent > 0 ? `, and ${shown(v.spent).toLocaleString('en-US')} has been spent` : ''}.${(v as { capNext?: boolean }).capNext ? ' The new share takes hold from next month: this month\'s allowance was already drawn.' : ''}`,
+        // (Release 2, staffspends.ts, behind its switch: the share is a share of what comes in, and the page says so.)
+        text: `${v.may ?? `Your staff may spend ${v.cap}% of the treasury in a month on what it builds.`} ${shown(v.left).toLocaleString('en-US')} is left of this month's allowance${v.spent > 0 ? `, and ${shown(v.spent).toLocaleString('en-US')} has been spent` : ''}.${(v as { capNext?: boolean }).capNext ? ' The new share takes hold from next month: this month\'s allowance was already drawn.' : ''}`,
         rows: [{
-          nat: '', title: 'The share of the treasury', lines: [],
-          buttons: v.caps.map((c) => ({ label: c === v!.cap ? `${c}% (NOW)` : `${c}%`, act: `cap:${c}`, ok: c !== v!.cap, tip: `Let the staff spend up to ${c}% of the treasury in a month.` })),
+          nat: '', title: v.may ? "The staff's share" : 'The share of the treasury', lines: [],
+          buttons: v.caps.map((c) => ({ label: c === v!.cap ? `${c}% (NOW)` : `${c}%`, act: `cap:${c}`, ok: c !== v!.cap, tip: v!.may ? shareTip(c) : `Let the staff spend up to ${c}% of the treasury in a month.` })),
         }],
       },
     ],
@@ -11320,7 +11324,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
         : (staff ? `Your staff runs ${lowFirst(def.name)} already.` : `${def.name} is on your own desk already.`);
     } else {
       ok = orderStaffCap(s, Number(part[1]));
-      note = ok ? `Your staff may spend up to ${Number(part[1])}% of the treasury in a month.` : '';
+      note = ok ? (s.human && spendsNow(s, s.human) ? shareNote(Number(part[1])) : `Your staff may spend up to ${Number(part[1])}% of the treasury in a month.`) : '';
     }
     return { ok, note, fly, flies, open, view: view() };
   }
@@ -11883,6 +11887,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = !ok ? 'The cabinet asks only the player of the grand campaign.'
       : annexAsksOn(s) ? 'The cabinet asks first: where the course of the war would hand your country land you gave no order for, your cabinet asks you, and nothing happens unless you say yes. One country: yours.'
       : 'The cabinet does not ask: land that events hand to your country is taken without a word from you. What you have refused already stays refused.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'staffspendsrule') {
+    // (Release 2, staffspends.ts) A staff that spends what it is given, switched in any month.
+    ok = setStaffSpends(s, part[1] === 'on');
+    note = !ok ? 'Only the staff of a player of the grand campaign spends by this rule.'
+      : staffSpendsOn(s) ? `Your staff spends its share: with recruitment on its desk, it may spend its share of what comes in each month and lets no money pile up beyond a reserve. It raises a smaller corps where a full one is out of reach, and what recruitment leaves goes into your home towns if they are on its desk too. One line each month says what it spent.${s.human && spendsNow(s, s.human) ? ' It begins next month.' : ''}`
+      : 'Your staff spends a share of the treasury as it stands, buys corps of full size only, and builds in your towns with a tenth of the income.';
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'wornoutrule') {
@@ -13795,6 +13807,8 @@ Object.assign((globalThis as Record<string, unknown>).TC as object, offerCalls(g
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).nextAim = (on: boolean) => { const s = game(); const set = nextAimRule(s, !!on); return { set: set.ok, on: nextAimOn(s) }; };
 // (Release 2, annexasks.ts) His cabinet asks first: TC.annexAsks(on) at any time; the options page uses act('annexasksrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).annexAsks = (on: boolean) => { const s = game(); setAnnexAsks(s, !!on); return { on: annexAsksOn(s) }; };
+// (Release 2, staffspends.ts) A staff that spends: TC.staffSpends(on) at any time; the options page uses act('staffspendsrule:on' / ':off').
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).staffSpends = (on: boolean) => { const s = game(); setStaffSpends(s, !!on); return { on: staffSpendsOn(s) }; };
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).dumpFires = (on: boolean) => { const s = game(); setDumpFires(s, !!on); return { on: dumpFiresOn(s) }; };
 // (Release 2, batch 3) Worn out in the line: TC.wornOut(on) at any time; the options page uses act('wornoutrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).wornOut = (on: boolean) => { const s = game(); setWorn(s, !!on); return { on: wornOn(s) }; };
@@ -13875,6 +13889,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, annexasks.ts: his cabinet asks before a dated event gives him land, switched in any month, so an older
   // war takes it too; land already taken is his. A war nobody plays takes nothing.)
   annexasksrule: (s) => setAnnexAsks(s, true) && annexAsksOn(s),
+  // (Release 2, staffspends.ts: a staff that spends what it is given, switched in any month, so an older war takes it
+  // too. A war nobody plays takes nothing.)
+  staffspendsrule: (s) => setStaffSpends(s, true) && staffSpendsOn(s),
   dumpfiresrule: (s) => setDumpFires(s, true) && dumpFiresOn(s),
   // (Release 2, game.ts trueReach: true reach on the old chart, taken only as a September 1939 war opens
   // (trueReachSettable), so an older war and a later start are left as they are. The design director's 480-war fairness
@@ -14013,6 +14030,7 @@ function r2Ship(ids: string[]) {
   // no word of the aims, not the list's own mark either: its save is the same to the byte with the row on the list.
   if (!nextAimOn(s) && !s.human && s.flags.seat === undefined) delete s.flags['r2:nextaimrule'];
   if (!annexAsksOn(s) && !s.human && s.flags.seat === undefined) delete s.flags['r2:annexasksrule']; // (annexasks.ts, the same)
+  if (!staffSpendsOn(s) && !s.human && s.flags.seat === undefined) delete s.flags['r2:staffspendsrule']; // (staffspends.ts, the same)
   aimsTend(s);
   return took > 0 ? view() : null;
 }
