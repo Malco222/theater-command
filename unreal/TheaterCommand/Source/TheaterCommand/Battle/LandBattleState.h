@@ -15,6 +15,7 @@
 #include "Battle/StaffWhisper.h"
 #include "Battle/LandGeneral.h"
 #include "Battle/LandGeneralEye.h"
+#include "Battle/LandHands.h"
 #include "Battle/LandHulk.h"
 #include "Battle/LandKit.h"
 #include "Battle/LandMen.h"
@@ -171,12 +172,32 @@ struct FLandBattleState
 		bool bServed = false;
 		/** How many of her crew (followers 1, 2 ...) have been told that she stands drawn. */
 		int Mates = 0;
+		/** Her crew with their hands on her (bCrewHands): ALandBattle::WorkCrews. */
+		LandHands::ServedTeam Served;
 	};
 	bool bTeamGuns = false;
 	std::vector<LandTeamGun::Kind> TeamKinds;
 	std::vector<FTeamGun> TeamGuns;
 	std::vector<int> TeamGunOf;
 	std::vector<std::string> TeamFilesBad;
+
+	/**
+	 * Crews whose hands do the work (release 2, the trial word "crewhands"; Battle/LandHands): each field gun's and
+	 * anti-tank gun's crew, and each team's weapon's above (FTeamGun::Served), told every frame before the men are posed
+	 * what their hands do (ALandBattle::WorkCrews). Where each weapon file's two work, beside TeamKinds, and whether it
+	 * has what they hold (one that has not is served as it was); each gun by her vehicle, and how many of the vehicles
+	 * have been looked at for one. Off: her crew kneel by her with their rifles, as before.
+	 */
+	struct FCrewGun
+	{
+		int Vehicle = -1;
+		LandHands::ServedGun Served;
+	};
+	bool bCrewHands = false;
+	std::vector<LandHands::TeamPlan> TeamPlans;
+	std::vector<uint8_t> TeamPlanned;
+	std::vector<FCrewGun> CrewGuns;
+	size_t CrewGunsSeen = 0;
 
 	/**
 	 * The tank commanders up in their hatches (LandMen riders, the soldiers thread's tank crews): one an American or

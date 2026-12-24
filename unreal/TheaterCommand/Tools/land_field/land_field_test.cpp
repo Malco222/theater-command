@@ -2301,6 +2301,76 @@ int main(int Argc, char** Argv)
 			Check(After < 0.5 * Before && After > 0.2 * Before && Now.Belly == Was.Belly, "a worn tank's footprint shade shows under half the rim from above, as deep under her",
 				Fmt("%.2f of what it was", After / Before));
 		}
+		// (the general's view with that row, LandShade::FromAbove: a ring round her that cannot blacken her. The Mac drew the
+		// big shade it replaces over the hulls too, 24 December. So it is held to three things: laid without a fold, light
+		// at both its edges and darkest at her outline; nothing of it further in under her than the corners' radius; and
+		// were all of it drawn over her, she keeps most of her light, where the big shade left her a tenth.)
+		{
+			const auto Linear = [](double Share) { return std::pow(Share, 2.2); };
+			const Kind Above[] = { { "tank", LandShade::Tank(-3.2, -1.85, 3.2, 1.85) }, { "lorry", LandShade::Lorry(-2.9, -1.05, 2.9, 1.05) },
+				{ "car", LandShade::Car(-1.7, -0.8, 1.7, 0.8) } };
+			for (const Kind& K : Above)
+			{
+				const LandShade::Shape Ringed = LandShade::FromAbove(K.S, false), Big = LandShade::Softer(K.S);
+				LandShade::Mesh M;
+				LandShade::Make(Ringed, M);
+				const LandShade::Fitted Fi = LandShade::Fit(Ringed), FiBig = LandShade::Fit(Big);
+				const size_t Ring = M.Count() / 9;
+				double Area = 0.0, Folded = 0.0;
+				for (size_t Tri = 0; Tri + 2 < M.Triangles.size(); Tri += 3)
+				{
+					const float* A = &M.Points[M.Triangles[Tri] * 3];
+					const float* B = &M.Points[M.Triangles[Tri + 1] * 3];
+					const float* C = &M.Points[M.Triangles[Tri + 2] * 3];
+					const double Twice = (static_cast<double>(B[0]) - A[0]) * (static_cast<double>(C[1]) - A[1]) - (static_cast<double>(B[1]) - A[1]) * (static_cast<double>(C[0]) - A[0]);
+					Area += 0.5 * Twice;
+					if (Twice < -1e-6) Folded += -0.5 * Twice;
+				}
+				const auto Round = [&M, Ring](size_t From) {
+					double Sum = 0.0;
+					for (size_t I = 0; I < Ring; ++I)
+					{
+						const float* A = &M.Points[(From + I) * 3];
+						const float* B = &M.Points[(From + (I + 1) % Ring) * 3];
+						Sum += 0.5 * (static_cast<double>(A[0]) * B[1] - static_cast<double>(B[0]) * A[1]);
+					}
+					return Sum;
+				};
+				const double Between = Round(8 * Ring) - Round(0);
+				double Furthest = 0.0, EdgesLight = 1.0, AtOutline = 0.0, Darkest = 1.0;
+				for (size_t I = 0; I < M.Count(); ++I)
+				{
+					Furthest = std::max(Furthest, -LandShade::Outside(Fi, M.Points[I * 3], M.Points[I * 3 + 1]));
+					Darkest = std::min(Darkest, static_cast<double>(M.Light[I]));
+				}
+				for (size_t I = 0; I < Ring; ++I)
+				{
+					EdgesLight = std::min(EdgesLight, static_cast<double>(std::min(M.Light[I], M.Light[8 * Ring + I])));
+					AtOutline = std::max(AtOutline, static_cast<double>(M.Light[3 * Ring + I]));
+				}
+				// (her light were the shade drawn over all of her: the ring at her own size, and the big one at 1.4)
+				double Ours = 0.0, Theirs = 0.0, Spots = 0.0;
+				for (double X = K.S.LoX + 0.05; X < K.S.HiX; X += 0.1)
+					for (double Y = K.S.LoY + 0.05; Y < K.S.HiY; Y += 0.1)
+					{
+						const double D = LandShade::Outside(Fi, X, Y);
+						Ours += D < -Fi.Deep ? 1.0 : Linear(LandShade::LightAt(Ringed, Fi.Deep, D, Ringed.Feather));
+						Theirs += Linear(LandShade::LightAt(Big, FiBig.Deep, LandShade::Outside(FiBig, X / 1.4, Y / 1.4), Big.Feather));
+						Spots += 1.0;
+					}
+				Ours /= Spots;
+				Theirs /= Spots;
+				Check(Ring * 9 == M.Count() && Folded < 1e-9 && std::fabs(Area - Between) < 1e-4 * Between && EdgesLight > 0.999 && std::fabs(AtOutline - Ringed.Edge) < 0.01 && Darkest > Ringed.Edge - 0.01,
+					(std::string("from above the ") + K.Name + "'s shade is a ring laid without a fold, darkest at her outline and nothing at both edges").c_str(),
+					Fmt("outline %.2f, ", AtOutline) + Fmt("darkest %.2f, ", Darkest) + Fmt("edges %.2f", EdgesLight));
+				Check(Furthest <= Fi.R + 0.01 && Furthest <= 0.61 && Ours >= 0.65 && Ours >= 2.5 * Theirs,
+					(std::string("from above the ") + K.Name + "'s ring cannot blacken her, even drawn over her").c_str(),
+					Fmt("it ends %.2f m in under her; ", Furthest) + Fmt("she keeps %.2f of her light, ", Ours) + Fmt("the big shade left %.2f", Theirs));
+			}
+			const LandShade::Shape Gun = LandShade::FromAbove(LandShade::Gun(-3.5, -0.9, 1.2, 0.9), true);
+			Check(!Gun.bRing && Gun.Belly >= 0.8 && Gun.Edge >= Gun.Belly && Gun.Edge < 1.0, "from above a gun's shade is whole, for the ground shows through her, and faint",
+				Fmt("%.2f under her, ", Gun.Belly) + Fmt("%.2f at her outline", Gun.Edge));
+		}
 		// (a car's whole shade no longer than 1.2 of her, and on full snow no share darker than L 100 on snow at L 158:
 		// the art director's Mac pass 1, B4)
 		const LandShade::Shape Car = LandShade::Car(-1.7, -0.8, 1.7, 0.8);
@@ -2330,6 +2400,62 @@ int main(int Argc, char** Argv)
 		for (const LandField::Base B : { LandField::Base::Khata, LandField::Base::Chimney, LandField::Base::Pole, LandField::Base::Wattle, LandField::Base::Sweep, LandField::Base::Haystack, LandField::Base::Birch })
 			if (!G.Instances(B).empty()) ++Kit;
 		Check(Kit == 7, "every one of the east kit's models stands somewhere on the steppe", Fmt("%.0f of 7", Kit));
+		if (F.Tried("ruinash"))
+		{
+			// The burnt-out cottages' ground (the trial "ruinash"; from the air the kit's flat black oval read as a hole in the
+			// ground): none of the oval left in the kit's levels; round each a patch laid a hand's breadth over the ground as
+			// drawn, its outermost points the ground's own colour, most of it neither black nor pale; and a coarser one far.
+			const LandField::BaseMesh& Ruin = G.BaseOf(LandField::Base::Chimney);
+			int Oval = 0;
+			for (const LandField::Mesh* M : { &Ruin.Near, &Ruin.Mid, &Ruin.Far })
+				for (const LandField::Rgb8& C : M->Colours) Oval += C.R == 0x34 && C.G == 0x31 && C.B == 0x2D ? 1 : 0;
+			const auto Luma = [](const LandField::Rgb8& C) { return 0.2126 * C.R + 0.7152 * C.G + 0.0722 * C.B; };
+			int Bare = 0, FarBare = 0, Ruins = 0;
+			double WorstEdge = 0.0, MostBlack = 0.0;
+			for (const LandField::Placed& P : G.Instances(LandField::Base::Chimney))
+			{
+				++Ruins;
+				for (const LandField::Tile& Ti : G.Tiles())
+				{
+					if (P.X < Ti.X0 || P.X >= Ti.X1 || P.Y < Ti.Y0 || P.Y >= Ti.Y1) continue;
+					const LandField::Mesh& M = Ti.Near;
+					const auto IsLaid = [&](size_t K) {
+						const double X = M.Positions[3 * K], Y = M.Positions[3 * K + 1];
+						return std::hypot(X - P.X, Y - P.Y) < 13.0 && std::fabs(M.Positions[3 * K + 2] - G.DrawnZ(X, Y) - 0.03) < 0.004;
+					};
+					const size_t Side = static_cast<size_t>(std::lround((Ti.X1 - Ti.X0) / Ti.Spacing)) + 1, Lattice = Side * Side;
+					std::vector<uint8_t> Laid(M.Points(), 0);
+					for (size_t K = Lattice; K < M.Points(); ++K) Laid[K] = IsLaid(K) ? 1 : 0;
+					std::map<std::pair<uint32_t, uint32_t>, int> Edges;
+					double Area = 0.0, Black = 0.0;
+					for (size_t T3 = 0; T3 + 2 < M.Triangles.size(); T3 += 3)
+					{
+						const uint32_t* V = &M.Triangles[T3];
+						if (!Laid[V[0]] || !Laid[V[1]] || !Laid[V[2]]) continue;
+						for (int E = 0; E < 3; ++E) ++Edges[std::minmax(V[E], V[(E + 1) % 3])];
+						Area += 1.0;
+						Black += (Luma(M.Colours[V[0]]) + Luma(M.Colours[V[1]]) + Luma(M.Colours[V[2]])) / 3.0 < 50.0 ? 1.0 : 0.0;
+					}
+					if (Area < 100.0) ++Bare;
+					else MostBlack = std::max(MostBlack, Black / Area);
+					double Off = 0.0;
+					int Points = 0;
+					for (const auto& [E, N] : Edges)
+						if (N == 1)
+						{
+							Off += std::fabs(Luma(M.Colours[E.first]) - Luma(G.ColourAt(M.Positions[3 * E.first], M.Positions[3 * E.first + 1])));
+							++Points;
+						}
+					if (Points > 0) WorstEdge = std::max(WorstEdge, Off / Points);
+					int Far = 0;
+					for (size_t K = 16 * 16; K < Ti.Far.Points(); ++K) Far += std::hypot(Ti.Far.Positions[3 * K] - P.X, Ti.Far.Positions[3 * K + 1] - P.Y) < 13.0 ? 1 : 0;
+					if (Far < 20) ++FarBare;
+				}
+			}
+			Check(Ruins > 0 && Oval == 0 && Bare == 0 && FarBare == 0, "every burnt-out cottage stands on burnt ground of its own, near and far, and none on the kit's black oval",
+			      Fmt("%.0f ruins, ", Ruins) + Fmt("%.0f of the oval's points, %.0f without near, ", Oval, Bare) + Fmt("%.0f without far", FarBare));
+			Check(WorstEdge < 8.0 && MostBlack < 0.45, "that ground ends in the field's own colour, and most of it is not black", Fmt("off by %.1f of 255 at the worst, %.0f%% black at most", WorstEdge, 100.0 * MostBlack));
+		}
 	}
 	else if (bRegion)
 	{

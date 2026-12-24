@@ -19,6 +19,7 @@
 // checked; the month: plants and second agents), turn.ts (the attack card's odds), the 3D bridge (the map's ghosts,
 // the report page).
 
+import { aAn } from './articles';
 import data from '../../data/campaign/spyreport.json';
 import { Rng, hashString } from '../core/rng';
 import type { Agent, Corps, Game, Ghost } from './types';
@@ -178,7 +179,7 @@ export const reportedBy = (g: Game, x: Ghost): string => {
 };
 
 /** What a ghost found out turns out to have been: a plant on an agent, or a dummy army. */
-export const falseWord = (g: Game, x: Ghost): string => `${/^[AEIOU]/.test(g.nations[x.nat].adj) ? 'an' : 'a'} ${g.nations[x.nat].adj} ${x.dummy !== undefined ? 'dummy army' : 'plant'}`;
+export const falseWord = (g: Game, x: Ghost): string => `${aAn(g.nations[x.nat].adj)} ${g.nations[x.nat].adj} ${x.dummy !== undefined ? 'dummy army' : 'plant'}`;
 
 /** The grade the service gives a ghost: the same as a true line from the same source would get. */
 export function ghostGrade(g: Game, x: Ghost): Grade {
@@ -276,7 +277,7 @@ export function liesMonth(g: Game, nat: string): void {
       const by = agentOf(g, x);
       if (draw(g, g.turn, x.id, b.id, 'second') < see) {
         record(g, b, 'saw');
-        foundOut(g, x, 'agent', `Agent ${b.name}, there in person, found no sign of the ${ghostWords(x)} ${by ? `Agent ${by.name} reported` : 'reported'} ${inOrAt(g.regions[x.reg])}: a ${g.nations[x.nat].adj} plant.`);
+        foundOut(g, x, 'agent', `Agent ${b.name}, there in person, found no sign of the ${ghostWords(x)} ${by ? `Agent ${by.name} reported` : 'reported'} ${inOrAt(g.regions[x.reg])}: ${aAn(g.nations[x.nat].adj)} ${g.nations[x.nat].adj} plant.`);
         break;
       }
       x.agree = b.id;

@@ -30,6 +30,12 @@ namespace AirParts
 	static constexpr double HullStrikeLiftM = 0.024;
 	/** Frames between one bomber's own marks made a mesh and the next's. */
 	static constexpr uint64 HullOwnEvery = 4;
+	/** How many bombers' own marks are laid at once on the pool's threads: some 0.13 s of one thread each on the Mac, so two
+	 * keep pace with HullOwnEvery. All two dozen of a box asked in one frame filled the pool, and the draw thread's own jobs
+	 * waited behind them, four frames of 0.12 s (raid logs of 23 and 24 December 2026). */
+	static constexpr int32 HullOwnAtOnce = 2;
+	/** The most laid before their bombers come near: some 1.8 MB each once laid. */
+	static constexpr int32 HullOwnAheadMost = 64;
 
 	/** Her near shape, where Shape is one of hers as her file has it (its points in the engine's units, never sized). */
 	static const FShape* HullShapeOf(const FString& Shape)
@@ -74,17 +80,18 @@ namespace AirParts
 
 	/** What the scene painted on a near shape whose first Own points are its file's: its markings, laid after its file's own
 	 * points, and a group's earned colours, whose new corners come after those (UnitColoursLay's Earned, 1 where the colour is a
-	 * group's). */
-	static void HullPaintOf(const FShape& Near, int32 Own, AirHull::FPaint& Earned, AirHull::FPaint& Marks)
+	 * group's). bNumber: with its type's number among its markings; left out for a type each of whom has her own. */
+	static void HullPaintOf(const FShape& Near, int32 Own, AirHull::FPaint& Earned, AirHull::FPaint& Marks, bool bNumber = true)
 	{
 		const bool bEarned = Near.Earned.Num() == Near.Points.Num();
+		const auto InNumber = [&Near](int32 I) { return Near.Numbers.ContainsByPredicate([I](const FMiniatureMesh::FNumberAt& Each) { return I >= Each.First && I < Each.End; }); };
 		const auto Code = [&Near, bEarned](int32 I) { return bEarned ? Near.Earned[I] : static_cast<uint8>(0); };
 		for (int32 T = 0; T + 2 < Near.Triangles.Num(); T += 3)
 		{
 			const int32 Corners[3] = { Near.Triangles[T], Near.Triangles[T + 1], Near.Triangles[T + 2] };
 			const uint8 Codes[3] = { Code(Corners[0]), Code(Corners[1]), Code(Corners[2]) };
 			const bool bMark = Corners[0] >= Own && Corners[1] >= Own && Corners[2] >= Own && Codes[0] == 0 && Codes[1] == 0 && Codes[2] == 0;
-			if (!bMark && !(Codes[0] == 1 && Codes[1] == 1 && Codes[2] == 1))
+			if ((!bMark && !(Codes[0] == 1 && Codes[1] == 1 && Codes[2] == 1)) || (bMark && !bNumber && InNumber(Corners[0])))
 			{
 				continue;
 			}
@@ -104,6 +111,28 @@ namespace AirParts
 				Into.Colours.Add(Near.Colors[Corner]);
 			}
 		}
+	}
+
+	/** The most numbers laid before their aircraft come near (item 138): the figures alone, a few thousand triangles each. */
+	static constexpr int32 SkinOwnAheadMost = 128;
+	/** How many coats a number goes on top of, laid apart from the rest: a marking that reaches under it, and its group's
+	 * colours where it wears them. */
+	static int32 NumberCoats(const FShape& Near) { return Near.Earned.Num() == Near.Points.Num() ? 2 : 1; }
+
+	/** A number painted where the type's stands on a near shape and in its ink, in the shape's own frame, drawn and taken as the
+	 * type's is (item 138). */
+	static void NumberPaintOf(const FShape& Near, int32 Number, AirHull::FPaint& Into)
+	{
+		FMiniatureMesh Painted;
+		for (const FMiniatureMesh::FNumberAt& Each : Near.Numbers)
+		{
+			if (Near.Colors.IsValidIndex(Each.First))
+			{
+				Painted.PaintedNumerals(Each.Where, Each.High, Number, Each.Facing, FLinearColor(Near.Colors[Each.First]));
+			}
+		}
+		AirHull::FPaint None;
+		HullPaintOf(ShapeOf(Painted, FVector::ZeroVector, 1.0), 0, None, Into);
 	}
 }
 
@@ -137,7 +166,12 @@ void AAirBattle::B17NewRead()
 	HullNames.Reset();
 	HullLayings.Reset();
 	HullOwns.Reset();
+	HullOwnWants.Reset();
 	HullOwnFrom = 0;
+	HullOwnsAhead = 0;
+	bHullOwnsSaid = false;
+	SkinOwns.Reset();
+	SkinOwnsAhead = 0;
 	HullDirts.Reset();
 	HullTornMeshes.Reset();
 	HullSootMeshes.Reset();
@@ -240,6 +274,48 @@ int32 AAirBattle::HullNearMost()
 		return FMath::Clamp(Asked, 0, 1000);
 	}();
 	return Most;
+}
+
+bool AAirBattle::NearShared(const FPlaneMade& Made) const
+{
+	if (Made.bNearMade)
+	{
+		return Made.bHull; // (one whose meshes could not be made has a near shape of her own, and keeps it)
+	}
+	if (Made.bFine)
+	{
+		return State && State->B17NewOn == 1 && HullMeshes.Num() > 0 && AirParts::HullShapeOf(Made.Shape) != nullptr;
+	}
+	return Made.bPlanesFine && SkinWorn(Made.Shape);
+}
+
+void AAirBattle::NearRoomFor(const std::vector<AirShow::PlaneOut>& Drawn, const FVector& EyeAt)
+{
+	NearKeys.clear();
+	std::vector<AirNearest::Ask> B17s, Others;
+	for (const AirShow::PlaneOut& P : Drawn)
+	{
+		const FPlaneMade* Made = P.bShown ? PlaneMade.Find(P.Key) : nullptr;
+		if (!Made || !Made->bTwoShapes || !(Made->bFine || Made->bPlanesFine))
+		{
+			continue;
+		}
+		const double Away = FVector::Dist(World(P.At.X, P.At.Y, P.At.Z), EyeAt) / UnitsPerMetre;
+		if (AirNearest::Wanted(Made->bNear, Made->bBay && P.Bay > 0.0, Away) && NearShared(*Made))
+		{
+			(Made->bFine ? B17s : Others).push_back(AirNearest::Ask{ P.Key, Away, Made->bNear, Made->bNearMade });
+		}
+	}
+	const int32 MostB17s = B17FineNearMost(), MostOthers = FMath::Max(HullNearMost(), PlanesFineNearMost());
+	if (!bNearRoomSaid && (static_cast<int32>(B17s.size()) > MostB17s || static_cast<int32>(Others.size()) > MostOthers))
+	{
+		bNearRoomSaid = true;
+		UE_LOG(LogTheater, Display, TEXT("Air battle: %d B-17s and %d other finer bombers near the eye at once: the nearest %d and %d are drawn close to, the rest on their far shapes until they are among them (-TheaterAirB17FineNear=N)."),
+			static_cast<int32>(B17s.size()), static_cast<int32>(Others.size()), MostB17s, MostOthers);
+	}
+	AirNearest::Take(B17s, MostB17s, NearKeys);
+	AirNearest::Take(Others, MostOthers, NearKeys);
+	std::sort(NearKeys.begin(), NearKeys.end());
 }
 
 void AAirBattle::HullFinish(UMaterialInstanceDynamic& Ink, bool bSkin, const AirHull::FLook& Look) const
@@ -373,13 +449,77 @@ void AAirBattle::HullPaint(const FString& Shape)
 	HullLayings.Add(Shape, AirHull::Lay(Pack, AirHull::FFrame{ Near->Middle, UnitsPerMetre }, MoveTemp(Earned), MoveTemp(Marks), State->TornOffOn == 1));
 }
 
-void AAirBattle::HullTick()
+void AAirBattle::HullOwnBegin()
 {
-	HullPiecesTick(); // (the row "flyTornOff": those no longer falling taken down; nothing with it off)
-	if (!State || State->B17NewOn != 1 || HullLayings.Num() == 0)
+	int32 Laying = 0;
+	for (const TPair<int32, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>>& Pair : HullOwns)
+	{
+		Laying += Pair.Value->Done.IsReady() ? 0 : 1;
+	}
+	if (!bHullOwnsSaid && HullOwnsAhead + SkinOwnsAhead > 0 && Laying == 0 && HullOwnWants.Num() == 0)
+	{
+		bHullOwnsSaid = true;
+		UE_LOG(LogTheater, Display, TEXT("Air battle: new B-17: what each bomber of the raid wears of her own is laid: %d of them, %d before they came near. Painted aircraft: each one's own number laid: %d of them, %d before."),
+			HullOwns.Num() - SkinOwns.Num(), HullOwnsAhead, SkinOwns.Num(), SkinOwnsAhead);
+	}
+	for (; HullOwnWants.Num() > 0; ++Laying)
+	{
+		int32 Key = -1;
+		FHullWant Want;
+		for (const TPair<int32, FHullWant>& Pair : HullOwnWants)
+		{
+			if (Key < 0 || AirNearest::Before(Pair.Value.bAhead, Pair.Value.Away, Want.bAhead, Want.Away))
+			{
+				Key = Pair.Key;
+				Want = Pair.Value;
+			}
+		}
+		if (!AirNearest::MayBegin(Want.bAhead, Laying, AirParts::HullOwnAtOnce))
+		{
+			break;
+		}
+		HullOwnWants.Remove(Key);
+		if (!Want.Painted.IsEmpty())
+		{
+			SkinNumber(Key, Want);
+			continue;
+		}
+		FString Why;
+		const AirHull::FPackRef Pack = AirHull::Read(Why);
+		if (!Pack.IsValid())
+		{
+			break;
+		}
+		const auto Flown = State->Show.Groups().find(Want.Group); // (one named for a group of the war wears its marks)
+		HullOwns.Add(Key, AirHull::LayOwn(Pack, AirHullOwn::Of(Want.Group, Key - FMath::Max(0, State->Show.FirstKey(Want.Group)), Flown != State->Show.Groups().end() ? Flown->second.Name : std::string(), Key), Want.Under, UnitsPerMetre, State->TornOffOn == 1));
+		HullOwnsAhead += Want.bAhead ? 1 : 0;
+	}
+	HullOwnWants.Reset(); // (those still without ask again as this frame draws them)
+}
+
+void AAirBattle::HullAhead(const FPlaneMade& Made, const AirShow::PlaneOut& P, double Away)
+{
+	// (after the opening: the country and the take-off's field are being painted on the same threads. One that is going down
+	// is let be: if she is near she asks for herself)
+	if (!State || State->B17NewOn != 1 || State->bWarming || LandPainting.IsValid() || HomePainting.IsValid() || HullMeshes.Num() == 0
+		|| HullOwnsAhead >= AirParts::HullOwnAheadMost || P.bFalling || P.bOnGround || HullOwns.Contains(P.Key))
 	{
 		return;
 	}
+	if (const AirParts::FShape* Near = AirParts::HullShapeOf(Made.Shape))
+	{
+		HullOwnWants.Add(P.Key, FHullWant{ P.Group, Near->Earned.Num() == Near->Points.Num() ? 1 : 0, Away, true });
+	}
+}
+
+void AAirBattle::HullTick()
+{
+	HullPiecesTick(); // (the row "flyTornOff": those no longer falling taken down; nothing with it off)
+	if (!State || (State->B17NewOn != 1 && State->PlaneSkinsOn != 1))
+	{
+		return;
+	}
+	HullOwnBegin(); // (hers, and any painted aircraft's own number: AirBattleSkins.inl)
 	for (TPair<FString, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>>& Pair : HullLayings)
 	{
 		AirHull::FLaying& Laying = *Pair.Value;
@@ -398,8 +538,12 @@ void AAirBattle::HullTick()
 		}
 		UE_LOG(LogTheater, Display, TEXT("Air battle: new B-17: the paint of %s laid on her skin: %d triangles close to and %d from %.0f m, %.0f ms on a thread, its mesh %.0f ms."), *Pair.Key,
 			static_cast<int32>(Laying.Ink.Triangles()), static_cast<int32>(Laying.Far.Triangles()), AirHull::LevelFromM[1], Laying.Ms, 1000.0 * (FPlatformTime::Seconds() - Began));
-		Laying.Ink = AirHullPack::Ink();
-		Laying.Far = AirHullPack::Ink();
+		if (!State || State->RealWreckOn != 1)
+		{
+			// (else kept: what falls off her wears it, AirBattleWreck.inl)
+			Laying.Ink = AirHullPack::Ink();
+			Laying.Far = AirHullPack::Ink();
+		}
 		Laying.Filled.Reset();
 		return;
 	}
@@ -411,22 +555,33 @@ void AAirBattle::HullTick()
 	for (TPair<int32, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>>& Pair : HullOwns)
 	{
 		AirHull::FLaying& Laying = *Pair.Value;
-		if (Laying.bMade || !Laying.Done.IsReady() || !HullReady())
+		const bool bPainted = SkinOwns.Contains(Pair.Key);
+		if (Laying.bMade || !Laying.Done.IsReady() || (!bPainted && !HullReady()))
 		{
 			continue;
 		}
+		TArray<UMaterialInterface*> Inks;
+		const UStaticMesh* Body = nullptr;
+		if (bPainted && !SkinOwnInks(Pair.Key, Inks, Body))
+		{
+			continue;
+		}
+		if (!bPainted)
+		{
+			Inks = { HullInks[AirParts::HullPainted].Get(), HullInks[AirParts::HullPainted + 1].Get() };
+			Body = HullMeshes[0].Get();
+		}
 		Laying.bMade = true;
 		const double Began = FPlatformTime::Seconds();
-		const TArray<UMaterialInterface*> Inks = { HullInks[AirParts::HullPainted].Get(), HullInks[AirParts::HullPainted + 1].Get() };
-		if (UStaticMesh* Made = AirHull::InkMeshOf(this, Laying.Filled.Get(), Inks, HullMeshes[0].Get()))
+		if (UStaticMesh* Made = AirHull::InkMeshOf(this, Laying.Filled.Get(), Inks, Body))
 		{
 			HullInkMeshes.Add(Made);
 			Laying.Mesh = Made;
 		}
 		// (said of the first and of one that took long; of the rest only to one who asks)
 		const double Took = 1000.0 * (FPlatformTime::Seconds() - Began);
-		const FString Said = FString::Printf(TEXT("Air battle: new B-17: what bomber %d wears of her own: %d triangles close to and %d from %.0f m, %.0f ms on a thread, its mesh %.1f ms."), Pair.Key,
-			static_cast<int32>(Laying.Ink.Triangles()), static_cast<int32>(Laying.Far.Triangles()), AirHull::LevelFromM[1], Laying.Ms, Took);
+		const FString Said = FString::Printf(TEXT("Air battle: %s %d wears of her own: %d triangles close to and %d from %.0f m, %.0f ms on a thread, its mesh %.1f ms."),
+			bPainted ? TEXT("painted aircraft: what aircraft") : TEXT("new B-17: what bomber"), Pair.Key, static_cast<int32>(Laying.Ink.Triangles()), static_cast<int32>(Laying.Far.Triangles()), AirHull::LevelFromM[1], Laying.Ms, Took);
 		if (HullOwnFrom == 0 || Took > 8.0)
 		{
 			UE_LOG(LogTheater, Display, TEXT("%s"), *Said);
@@ -436,8 +591,12 @@ void AAirBattle::HullTick()
 			UE_LOG(LogTheater, Verbose, TEXT("%s"), *Said);
 		}
 		HullOwnFrom = GFrameCounter + AirParts::HullOwnEvery;
-		Laying.Ink = AirHullPack::Ink();
-		Laying.Far = AirHullPack::Ink();
+		if (!bPainted || State->RealWreckOn != 1)
+		{
+			// (else a number is kept: the part of her that falls with it on wears it, AirBattleWreck.inl)
+			Laying.Ink = AirHullPack::Ink();
+			Laying.Far = AirHullPack::Ink();
+		}
 		Laying.Filled.Reset();
 		return;
 	}
@@ -519,7 +678,7 @@ UStaticMeshComponent* AAirBattle::HullOver(UStaticMesh* Laid, USceneComponent* T
 	return Ink;
 }
 
-void AAirBattle::HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P)
+void AAirBattle::HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P, double Away)
 {
 	const AirParts::FShape* Near = Made.bHull ? AirParts::HullShapeOf(Made.Shape) : nullptr;
 	if (!Near)
@@ -553,18 +712,18 @@ void AAirBattle::HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const
 	// (and what no other of the raid wears: her group's keys run on from its first, so its squadrons and its letters do too)
 	if (!Made.HullOwnInk.IsValid())
 	{
-		TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>& Own = HullOwns.FindOrAdd(P.Key);
-		if (!Own.IsValid())
+		if (SkinOwns.Remove(P.Key) > 0)
 		{
-			FString Why;
-			const AirHull::FPackRef Pack = AirHull::Read(Why);
-			if (Pack.IsValid())
-			{
-				const auto Flown = State->Show.Groups().find(P.Group); // (one named for a group of the war wears its marks)
-				Own = AirHull::LayOwn(Pack, AirHullOwn::Of(P.Group, P.Key - FMath::Max(0, State->Show.FirstKey(P.Group)), Flown != State->Show.Groups().end() ? Flown->second.Name : std::string(), P.Key), Near->Earned.Num() == Near->Points.Num() ? 1 : 0, UnitsPerMetre, State->TornOffOn == 1);
-			}
+			HullOwns.Remove(P.Key); // (the number of a painted aircraft she stood in as before the scene named her)
 		}
-		Made.HullOwnInk = HullOver(LaidOf(Own), Mesh, P.Key, Near->Middle);
+		if (const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>* Own = HullOwns.Find(P.Key))
+		{
+			Made.HullOwnInk = HullOver(LaidOf(*Own), Mesh, P.Key, Near->Middle);
+		}
+		else
+		{
+			HullOwnWants.Add(P.Key, FHullWant{ P.Group, Near->Earned.Num() == Near->Points.Num() ? 1 : 0, Away, false });
+		}
 	}
 	// (the soot behind each engine that is dead: AirShow's own count of how far it has come)
 	for (int32 Engine = 1; State->TornOffOn == 1 && Engine <= 4; ++Engine)

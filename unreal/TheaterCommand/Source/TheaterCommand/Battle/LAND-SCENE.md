@@ -2364,6 +2364,9 @@ section gunner with his gun, `soldier_<ARMY>_lmg.json` (the German MG 42) and th
 MG 34), the scene reads those files (`MakeMen`'s list) and `LandMen` draws a section's `mg` man from them: `_lmg34`
 before July 1942 where it is made, else `_lmg`, else the American's `_bar` as before. Off, the files are not read and he
 is the rifleman he was. The men's test plays one of each date (`Tools/land_show`).
+Since 24 December every army with a body of its own has its gunner: the Soviet DP (also in the winter dress), the Bren,
+the Japanese Type 96, the Italian Breda 30 (also in the desert dress), the French FM 24/29, the Polish Browning wz. 1928
+and the Chinese ZB vz. 26; the American keeps his BAR. An army drawn on another's body has that army's gunner.
 Halted in the open (the rules' `wait`, or `fire_kneel`, with no works, building, woods, rock or wreck for his cover)
 he lies behind his gun on its bipod, `fire_prone`, and kneels only where low cover stands before him; on his feet he
 fires from the hip as before (Brian, 25 November 16:06Z: a gunner never shoulders the gun like a rifle).

@@ -727,6 +727,11 @@ void ALandBattle::MapLive(int32 TracksFrom, int32 VehiclesFrom, bool bReset, boo
 	{
 		S.ManOf.assign(Tracks, -1);
 		S.VehicleOf.assign(Tracks, -1);
+		// (every man made again: those who served a gun or a team's weapon are to be told so anew, also where there are as
+		// many tracks as before, which their own counts of the tracks would pass over)
+		S.CrewGuns.clear();
+		S.CrewGunsSeen = 0;
+		TeamGunTracksSeen = MAX_int32;
 	}
 	else
 	{

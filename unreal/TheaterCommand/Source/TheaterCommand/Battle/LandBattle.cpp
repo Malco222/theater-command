@@ -1882,6 +1882,21 @@ bool ALandBattle::Open()
 	S.TeamGuns.clear();
 	S.TeamGunOf.clear();
 	S.TeamFilesBad.clear();
+	S.TeamPlans.clear();
+	S.TeamPlanned.clear();
+	S.CrewGuns.clear();
+	S.CrewGunsSeen = 0;
+	for (const TObjectPtr<UInstancedStaticMeshComponent>& Old : RoundCopies)
+	{
+		if (Old)
+		{
+			Old->DestroyComponent();
+		}
+	}
+	RoundCopies.Reset();
+	RoundPlaces[0].Reset();
+	RoundPlaces[1].Reset();
+	bRoundsTried = false;
 	UE_LOG(LogTheater, Log, TEXT("Land battle: the support teams' machine guns and mortars %s"), S.bTeamGuns ? TEXT("ON (-TheaterLandTrial=teamguns, release 2)") : TEXT("off"));
 
 	// The men (LandMen) and the tanks (LandKit), each reading the recording for itself.
@@ -2658,6 +2673,8 @@ bool ALandBattle::Open()
 		UE_LOG(LogTheater, Display, TEXT("Land battle: the effects kit's land grade on; fire spread %s; soft contact %s"),
 			bSpread ? TEXT("on") : FireSpread == 0 ? TEXT("off (-TheaterLandFireSpread=0)") : TEXT("off (no M_FireSpread: rebuild TC_REBUILD=M_BattlePuffs,M_FireSpread)"),
 			bSoft ? TEXT("on, 0.1 m") : SoftContact == 0 ? TEXT("off (-TheaterLandSoftContact=0)") : TEXT("off (no M_BattlePuffsSoft: rebuild TC_REBUILD=M_BattlePuffsSoft)"));
+		// (the owner, 24 December 2026: the sea's filmed fire here too. tc.Battle.LandFire, the row "landfire")
+		Effects->OfferFilmFires(FBattleEffects::EFilmFires::Land);
 	}
 	// The shade where things meet the ground, for the battle only (the graphics audit, 22 November): the map's speed
 	// trims switched off the soft shade in corners and under things, the contact shadows, and the finer sun shadows for
@@ -3972,13 +3989,13 @@ namespace
 	 * Release 2, tc.Look.Worn: the men's wear mix for this battle (LandMen::Crowd::SetWearMix; the art director's 25 Nov
 	 * numbers, section 2: boots and knees take 30 to 50 in 100 of the field's own ground; Brian's 22 Nov: rain darkens
 	 * cloth and splashes mud higher, snow leaves white on shoulders and helmets). The soil: the field's dirt
-	 * (FieldDustOf, the hulls' own colour) as sRGB 0 to 1, or the soldier files' own dry dust where snow lies a quarter
-	 * or more of the ground (no earth shows) or the mean failed. The rain from the campaign's weather word as the field
-	 * took it (the recording's, or the Mac's -TheaterLandWeatherWord= stand-in): rain 1, mud 0.7, snow 0.15 (0.5 where the
-	 * country holds no snow), else none; the snow on the men only with the word snow, by the snow lying (none where none
-	 * does, else at least half, at most whole). bRough: each
-	 * paint's roughness written into the men's points' alpha (ALandBattle::bMenRough). Each man's wear W is the crowd's
-	 * (his side's months in the line where uniforms age, SetWorn).
+	 * (FieldDustOf, the hulls' own colour) as sRGB 0 to 1; where snow lies a quarter or more of the ground (its mean is
+	 * the snow's white) the wet earth trodden up through it; the soldier files' own dry dust where the mean failed. The
+	 * rain from the campaign's weather word as the field took it (the recording's, or the Mac's -TheaterLandWeatherWord=
+	 * stand-in): rain 1, mud 0.7, snow 0.15 (0.5 where the country holds no snow), else none; the snow on the men only with
+	 * the word snow, by the snow lying (none where none does, else at least half, at most whole). bRough: each paint's
+	 * roughness written into the men's points' alpha (ALandBattle::bMenRough). Each man's wear W is the crowd's (his side's
+	 * months in the line where uniforms age, SetWorn).
 	 */
 	LandMen::Crowd::WearMix MenWear(FLandBattleState& S, bool bRough)
 	{
@@ -4004,8 +4021,15 @@ namespace
 			Mix.Soil[1] = Picture.G / 255.0f;
 			Mix.Soil[2] = Picture.B / 255.0f;
 		}
+		else if (Lying >= 0.25)
+		{
+			// (the files' summer dust, 153, 138, 110, laid on dark winter cloth made it tan)
+			Mix.Soil[0] = 0.36f;
+			Mix.Soil[1] = 0.31f;
+			Mix.Soil[2] = 0.24f;
+		}
 		UE_LOG(LogTheater, Display, TEXT("Whole look: worn ON for the men: boots and knees take %s %.0f, %.0f, %.0f (sRGB); rain %.2f, snow %.2f (the weather word \"%s\"); each paint's roughness %s"),
-			bField ? TEXT("the field's own ground,") : !bMean ? TEXT("the files' own dust (the field's mean read none),") : TEXT("the files' own dust (snow lies),"),
+			bField ? TEXT("the field's own ground,") : Lying >= 0.25 ? TEXT("wet earth (snow lies),") : TEXT("the files' own dust (the field's mean read none),"),
 			Mix.Soil[0] * 255.0f, Mix.Soil[1] * 255.0f, Mix.Soil[2] * 255.0f, Mix.Rain, Mix.Snow, *Word,
 			bRough ? TEXT("written into their points' alpha") : TEXT("not written (the men's worn inks are not built: one roughness, as before)"));
 		return Mix;
@@ -4098,6 +4122,16 @@ void ALandBattle::MakeMen()
 	if (bWornMen)
 	{
 		Crowd->SetWearMix(FieldMix);
+	}
+	// Crews whose hands do the work (release 2, on trial: "-TheaterLandTrial=crewhands"; Battle/LandHands): the men who
+	// serve a gun, a machine gun or a mortar with their fists on her wheels, her grips, her belt and her rounds, their
+	// rifles on their backs. Off: they kneel by her with their rifles at the ready and their hands in the air, as before;
+	// "-TheaterLandNoCrewHands" off whatever the trial (the player's switch).
+	S.bCrewHands = LandParts::OnTrial("crewhands") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoCrewHands"));
+	if (S.bCrewHands)
+	{
+		Crowd->SetHands(LandHands::Put);
+		UE_LOG(LogTheater, Display, TEXT("Land battle: crews whose hands do the work ON"));
 	}
 	// Run styles (release 2, on trial: "-TheaterLandTrial=runs"; Brian's 23 Nov "not all players are running exactly the
 	// same at the same time"): each man runs and advances as his own one of his file's four runners, so a squad on the
@@ -4485,7 +4519,22 @@ void ALandBattle::MakeMen()
 			{
 				Crowd->SetPoseBankMid(false);
 				Vat.Reset();
-				UE_LOG(LogTheater, Warning, TEXT("Land battle: the men's crowd (SO1) could not be made: far men are drawn a mesh a pose, mid men skinned."));
+				// (Where every man is dressed in cloth there is no body set to make and nobody left to draw the old way: the
+				// dressed are LandCloth's instances near and far. Said as it is, and not as a fault: the Mac's night of
+				// 24 December 2026 read the warning below at Prokhorovka as frames lost, and it counted in the night's report.)
+				int32 NotDressed = 0;
+				for (int32 CrowdMan = 0; CrowdMan < Crowd->Count(); ++CrowdMan)
+				{
+					NotDressed += Crowd->Dressed(CrowdMan) ? 0 : 1;
+				}
+				if (NotDressed == 0 && Crowd->Count() > 0)
+				{
+					UE_LOG(LogTheater, Display, TEXT("Land battle: the men's crowd (SO1) has nobody to draw: all %d men of this battle are dressed in cloth and drawn as its instances, near and far."), Crowd->Count());
+				}
+				else
+				{
+					UE_LOG(LogTheater, Warning, TEXT("Land battle: the men's crowd (SO1) could not be made: far men are drawn a mesh a pose, mid men skinned (%d of %d men are not dressed in cloth)."), NotDressed, Crowd->Count());
+				}
 			}
 			else if (bMid && !Vat->HasAll(static_cast<int32>(LandMen::Mid)))
 			{
@@ -5247,6 +5296,12 @@ void ALandBattle::MakeArmour()
 			UE_LOG(LogTheater, Warning, TEXT("Land battle: M_LandArmour is missing (run TC_REBUILD=M_LandArmour Tools/build_content.sh): the vehicles are drawn as before"));
 		}
 	}
+	// (with them, the footprint shade in the general's view is a ring round each: "-TheaterLandShadeRing=0" the big one)
+	int32 ShadeRing = 1;
+	FParse::Value(FCommandLine::Get(), TEXT("TheaterLandShadeRing="), ShadeRing);
+	bShadeRings = ArmourInk.IsValid() && ShadeRing != 0;
+	UE_LOG(LogTheater, Display, TEXT("Land battle: from the general's height the vehicles' footprint shade is %s"),
+		bShadeRings ? TEXT("a soft ring round each (-TheaterLandShadeRing=0 off)") : TEXT("the whole shade, 1.4 times as big"));
 	std::string Error;
 	{
 		// How a pierced tank ends by the face struck (the modeller's measured odds: a rear hit on a Tiger or a Panther
@@ -6510,13 +6565,24 @@ void ALandBattle::DrawArmour(const FVector& EyeWorld)
 	}
 }
 
-int32 ALandBattle::ShadeCopyFor(const LandKit::Model& Model)
+int32 ALandBattle::ShadeCopyFor(const LandKit::Model& Model, bool bRing)
 {
 	const FString ModelKey = LandParts::Wide(Model.Name);
-	if (const int32* Found = ShadeCopyByName.Find(ModelKey))
+	if (const int32* Found = (bRing ? ShadeRingByName : ShadeCopyByName).Find(ModelKey))
 	{
 		return *Found;
 	}
+	// (both of hers at once, as the battle opens: a mesh made the first time his view comes up would be a stutter there)
+	const int32 Whole = MakeShadeCopy(Model, false);
+	const int32 Ring = bShadeRings ? MakeShadeCopy(Model, true) : Whole;
+	ShadeCopyByName.Add(ModelKey, Whole);
+	ShadeRingByName.Add(ModelKey, Ring);
+	return bRing ? Ring : Whole;
+}
+
+int32 ALandBattle::MakeShadeCopy(const LandKit::Model& Model, bool bRing)
+{
+	const FString ModelKey = LandParts::Wide(Model.Name);
 	// Her outline on the ground: a tank's or a lorry's hull with its running gear (not her turret or her gun beyond
 	// her); a gun's from her wheels back to her spades (not her barrel, high over the ground); her length and width
 	// about her middle when the model gives neither.
@@ -6547,7 +6613,11 @@ int32 ALandBattle::ShadeCopyFor(const LandKit::Model& Model)
 			: Model.Kind == "carrier" ? LandShade::Lorry(LoX, LoY, HiX, HiY)
 			: Model.Kind == "car"	  ? LandShade::Car(LoX, LoY, HiX, HiY)
 									  : LandShade::Tank(LoX, LoY, HiX, HiY);
-		if (ArmourInk.IsValid()) // (the row "armourskin": a worn, darker vehicle with no dark rim round her)
+		if (bRing) // (the general's view: only what shows round her from above)
+		{
+			Shape = LandShade::FromAbove(Shape, Model.Kind == "gun");
+		}
+		else if (ArmourInk.IsValid()) // (the row "armourskin": a worn, darker vehicle with no dark rim round her)
 		{
 			Shape = LandShade::Softer(Shape);
 		}
@@ -6576,7 +6646,6 @@ int32 ALandBattle::ShadeCopyFor(const LandKit::Model& Model)
 			ShadeFree.SetNum(ShadeCopies.Num());
 		}
 	}
-	ShadeCopyByName.Add(ModelKey, Index);
 	return Index;
 }
 
@@ -6617,7 +6686,11 @@ void ALandBattle::DrawShades()
 	// times as big and moved away from the sun by half the shadow two thirds of her height throws (never more than 0.6
 	// of her length), along the ground she stands on: from his height it is her footprint and her cast shadow in one;
 	// and seen to 3 km, as far as his eye looks over the field (800 m, where a tank is a few pixels, out of it).
+	// With the row "armourskin" it is the ring made for his view instead (LandShade::FromAbove), grown with her and laid
+	// round her where she stands: the sun's own shadow is drawn from his height too, and the bigger one made a smudge
+	// round her and darkened her hull (the Mac, 24 December).
 	const bool bHigh = S.General.bOn && !S.General.bFilm;
+	const bool bRing = bHigh && bShadeRings;
 	if (bHigh != bShadesHigh)
 	{
 		bShadesHigh = bHigh;
@@ -6639,11 +6712,12 @@ void ALandBattle::DrawShades()
 		const LandKit::Vehicle& V = All[static_cast<size_t>(K)];
 		FShadeDrawn& D = ShadesDrawn[K];
 		const LandKit::Model& Model = V.Look();
-		if (D.Model != &Model)
+		if (D.Model != &Model || D.bRing != bRing)
 		{
 			GiveBack(D);
 			D.Model = &Model;
-			D.Copy = ShadeCopyFor(Model);
+			D.bRing = bRing;
+			D.Copy = ShadeCopyFor(Model, bRing);
 			Touched.SetNum(ShadeCopies.Num());
 			if (!ShadeCopies.IsValidIndex(D.Copy) || !ShadeCopies[D.Copy])
 			{
@@ -6669,7 +6743,7 @@ void ALandBattle::DrawShades()
 		FVector At = World(V.Root.At.X, V.Root.At.Y, V.Root.At.Z);
 		const FQuat Q(V.Root.Q.X, V.Root.Q.Y, V.Root.Q.Z, V.Root.Q.W);
 		double Size = FarCrowd.IsValid() ? FarCrowd->GrowOf(K) : 1.0;
-		if (bHigh && bShown)
+		if (bHigh && bShown && !bRing)
 		{
 			// (away from the sun along the ground under her: the way taken into her own frame, kept level in it)
 			FVector Along = Q.UnrotateVector(Away);
@@ -8265,6 +8339,8 @@ void ALandBattle::Tick(float DeltaSeconds)
 		RideLight();
 		SeatCarriers();
 		RideLorries();
+		// (release 2, "crewhands": what the hands of the guns' crews do, by the guns as just posed)
+		WorkCrews(Real * S.SpeedNow);
 		// (the torn ground as it now is: a man standing still is not asked for again until it changes, tc.Speed.SpareMen)
 		S.Men->SetGroundNo(S.Holes.Edits());
 		S.Men->Update(Shown);
@@ -10081,6 +10157,14 @@ int32 ALandBattle::TeamGunKind(const std::string& File)
 		FreeTeamGunCopies.AddDefaulted();
 	}
 	S.TeamKinds.push_back(Kind);
+	LandHands::TeamPlan Plan;
+	const bool bPlanned = S.bCrewHands && Plan.Read(Kind, Prop);
+	S.TeamPlans.push_back(Plan);
+	S.TeamPlanned.push_back(bPlanned ? 1 : 0);
+	if (S.bCrewHands && !bPlanned)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Land battle: %s.json lacks what her crew's hands hold: they serve her as before"), *Name);
+	}
 	UE_LOG(LogTheater, Log, TEXT("Land battle: a support weapon read, %s (%s): %s%s, fed from the %s, swings %.0f left and %.0f right"), *Name, *LandParts::Wide(Kind.Title),
 		Kind.bMortar ? TEXT("a mortar") : TEXT("a machine gun"), Kind.bWheeled ? TEXT(" on wheels") : TEXT(""), Kind.FeedSide < 0 ? TEXT("left") : Kind.FeedSide > 0 ? TEXT("right") : TEXT("muzzle"),
 		Kind.Left, Kind.Right);
@@ -10173,6 +10257,8 @@ void ALandBattle::MakeTeamGuns(double LifeDt)
 		}
 		const LandFeed::Track& Tr = S.Rec.Tracks[T];
 		const LandTeamGun::Kind& Kind = S.TeamKinds[static_cast<size_t>(G.Kind)];
+		// (her crew's hands at work on her: WorkCrews tells them that they serve her)
+		const bool bHands = S.bCrewHands && S.TeamPlanned[static_cast<size_t>(G.Kind)] != 0;
 		const int32 Man = T < S.ManOf.size() ? S.ManOf[T] : -1;
 		// What her gunner is doing: the rules' pose and aim; his place and facing where the crowd draws him.
 		LandTeamGun::Crew C;
@@ -10192,13 +10278,13 @@ void ALandBattle::MakeTeamGuns(double LifeDt)
 		{
 			// (her gunner serves her from the first frame he is in the crowd: his rifle laid down, lying behind a low
 			// gun, kneeling at a high one or at his tube)
-			if (!G.bServed)
+			if (!bHands && !G.bServed)
 			{
 				S.Men->Serve(Man, Kind.bKneels ? 2 : 1);
 				G.bServed = true;
 			}
 			// (and her crew, as each comes into the crowd: her number two at his work holds no rifle)
-			for (int Mate = S.Men->Find(Tr.Block, Tr.K, G.Mates + 1); Mate >= 0; Mate = S.Men->Find(Tr.Block, Tr.K, G.Mates + 1))
+			for (int Mate = bHands ? -1 : S.Men->Find(Tr.Block, Tr.K, G.Mates + 1); Mate >= 0; Mate = S.Men->Find(Tr.Block, Tr.K, G.Mates + 1))
 			{
 				S.Men->Serve(Mate, Kind.bKneels ? 2 : 1);
 				++G.Mates;
@@ -10207,7 +10293,13 @@ void ALandBattle::MakeTeamGuns(double LifeDt)
 			C.bShown = S.Men->Visible(Man) && S.Men->Fade(Man) >= 0.5f && !HiddenMan(Man);
 			const LandMen::Xform& Frame = S.Men->WorldFrame(Man);
 			C.Frame = &Frame;
-			if (!C.bDown)
+			float Facing = 0.f;
+			if (!C.bDown && bHands && S.Men->RulesPlaceOf(Man, C.X, C.Y, Facing))
+			{
+				// (where the rules have him: he is drawn at her grips, a step from it, and she does not follow him there)
+				C.Facing = static_cast<double>(Facing);
+			}
+			else if (!C.bDown)
 			{
 				const LandMen::Vec3 Ahead = Frame.Turn(LandMen::Vec3{ 1.f, 0.f, 0.f });
 				C.X = Frame.T[0];
@@ -10247,6 +10339,158 @@ void ALandBattle::MakeTeamGuns(double LifeDt)
 		if (Touched[Mesh] && TeamGunCopies.IsValidIndex(Mesh) && TeamGunCopies[Mesh])
 		{
 			TeamGunCopies[Mesh]->MarkRenderInstancesDirty();
+		}
+	}
+}
+
+bool ALandBattle::MakeRoundCopies()
+{
+	if (RoundCopies.Num() == 2)
+	{
+		return true;
+	}
+	if (bRoundsTried || !ThingInk)
+	{
+		return false;
+	}
+	bRoundsTried = true;
+	UStaticMesh* Made[2] = { nullptr, nullptr };
+	for (int32 Kind = 0; Kind < 2; ++Kind)
+	{
+		std::vector<float> At, Facing;
+		LandMen::Look Paint;
+		(Kind == 0 ? LandHands::ShellMesh : LandHands::BombMesh)(1.0f, 1.0f, At, Facing, Paint.Rgb, Paint.Triangles);
+		Paint.Points = static_cast<int32>(At.size() / 3);
+		// (each triangle's last two corners swapped, as PropMesh's: KitFront)
+		for (size_t K = 0; K + 2 < Paint.Triangles.size(); K += 3)
+		{
+			std::swap(Paint.Triangles[K + 1], Paint.Triangles[K + 2]);
+		}
+		Made[Kind] = LandParts::BankManMesh(this, MakeUniqueObjectName(this, UStaticMesh::StaticClass(), Kind == 0 ? TEXT("LandShell") : TEXT("LandMortarBomb")), At, Facing, Paint, ThingInk, UnitsPerMetre);
+		if (!Made[Kind])
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Land battle: the crews' rounds could not be made: their hands are drawn empty"));
+			return false;
+		}
+	}
+	for (int32 Kind = 0; Kind < 2; ++Kind)
+	{
+		PropMeshes.Add(Made[Kind]);
+		UInstancedStaticMeshComponent* Copies = NewObject<UInstancedStaticMeshComponent>(this, MakeUniqueObjectName(this, UInstancedStaticMeshComponent::StaticClass(), Kind == 0 ? TEXT("LandShells") : TEXT("LandMortarBombs")));
+		Copies->SetupAttachment(Root);
+		Copies->SetStaticMesh(Made[Kind]);
+		Copies->SetMaterial(0, ThingInk);
+		Copies->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Copies->SetCanEverAffectNavigation(false);
+		Copies->SetCullDistances(FMath::RoundToInt32(380.0 * UnitsPerMetre), FMath::RoundToInt32(460.0 * UnitsPerMetre));
+		Copies->RegisterComponent();
+		RoundCopies.Add(Copies);
+	}
+	return true;
+}
+
+void ALandBattle::WorkCrews(double LifeDt)
+{
+	FLandBattleState& S = *State;
+	if (!S.bCrewHands || !S.Men || !S.Field)
+	{
+		return;
+	}
+	LAND_SCOPE(CrewHands);
+	LandHands::Moment Now;
+	Now.T = S.Battle;
+	Now.Life = S.Life;
+	Now.LifeDt = LifeDt;
+	const LandHands::HeightFn Height = [this](double X, double Y) { return GroundZ(X, Y); };
+	// Rounds are drawn by the crews the lens sees as nearer than this (a shell is 0.7 m long).
+	constexpr float RoundsTo = 160.0f;
+	TArray<FTransform> Places[2];
+	const auto Lay = [this, &Places, &S](int32 Kind, const std::vector<LandHands::RoundNow>& Rounds, const std::vector<LandHands::CrewNow>& Crew, float Long, float Thick)
+	{
+		if (Rounds.empty() || Crew.empty() || S.Men->SeenDistance(Crew[0].Man) > RoundsTo)
+		{
+			return;
+		}
+		for (const LandHands::RoundNow& R : Rounds)
+		{
+			FTransform At = LandParts::BankedAt(LandHands::RoundFrame(R), UnitsPerMetre);
+			At.SetScale3D(FVector(Long, Thick, Thick));
+			Places[Kind].Add(At);
+		}
+	};
+	// The field guns and the anti-tank guns, each met as she comes (a live battle's come with its pieces).
+	if (S.Armour)
+	{
+		const std::vector<LandKit::Vehicle>& All = S.Armour->Vehicles();
+		for (; S.CrewGunsSeen < All.size(); ++S.CrewGunsSeen)
+		{
+			if (All[S.CrewGunsSeen].Words().Role == "gun")
+			{
+				S.CrewGuns.emplace_back();
+				S.CrewGuns.back().Vehicle = static_cast<int>(S.CrewGunsSeen);
+			}
+		}
+		for (FLandBattleState::FCrewGun& G : S.CrewGuns)
+		{
+			const size_t V = static_cast<size_t>(G.Vehicle);
+			const int Track = V < S.TrackOfVehicle.size() ? S.TrackOfVehicle[V] : -1;
+			if (V < All.size() && G.Served.Step(All[V], Track, S.Rec, *S.Men, Now, Height) && All[V].Fade >= 0.5 && !HiddenVehicle(G.Vehicle))
+			{
+				Lay(0, G.Served.Crew.Rounds(), G.Served.Seen, G.Served.Plan.Long, G.Served.Plan.Thick);
+			}
+		}
+	}
+	// The teams' weapons, as they were last stepped (MakeTeamGuns, after the men; those of tracks made again since are
+	// put away there first).
+	if (TeamGunTracksSeen <= static_cast<int32>(S.Rec.Tracks.size()))
+	{
+		for (FLandBattleState::FTeamGun& G : S.TeamGuns)
+		{
+			const size_t Kind = static_cast<size_t>(G.Kind);
+			if (G.Kind < 0 || Kind >= S.TeamPlans.size() || S.TeamPlanned[Kind] == 0)
+			{
+				continue;
+			}
+			const LandHands::TeamPlan& Plan = S.TeamPlans[Kind];
+			if (G.Served.Step(Plan, S.TeamKinds[Kind], G.Gun, G.Track, S.Rec, *S.Men, Now, Height) && Plan.bMortar && G.bMountShown)
+			{
+				Lay(1, G.Served.Crew.Rounds(), G.Served.Seen, Plan.Long, Plan.Thick);
+			}
+		}
+	}
+	// Their copies: those that moved since the last frame sent, the rest put away.
+	if (Places[0].Num() + Places[1].Num() > 0 && !MakeRoundCopies())
+	{
+		return;
+	}
+	const FTransform Gone(FQuat::Identity, FVector::ZeroVector, FVector(1e-3));
+	for (int32 Kind = 0; Kind < RoundCopies.Num(); ++Kind)
+	{
+		UInstancedStaticMeshComponent* Copies = RoundCopies[Kind].Get();
+		TArray<FTransform>& Was = RoundPlaces[Kind];
+		if (!Copies)
+		{
+			continue;
+		}
+		while (Was.Num() < Places[Kind].Num())
+		{
+			Copies->AddInstance(Gone, true);
+			Was.Add(Gone);
+		}
+		bool bTouched = false;
+		for (int32 K = 0; K < Was.Num(); ++K)
+		{
+			const FTransform& At = K < Places[Kind].Num() ? Places[Kind][K] : Gone;
+			if (!Was[K].Equals(At, 1e-3))
+			{
+				Copies->UpdateInstanceTransform(K, At, true, false, true);
+				Was[K] = At;
+				bTouched = true;
+			}
+		}
+		if (bTouched)
+		{
+			Copies->MarkRenderInstancesDirty();
 		}
 	}
 }

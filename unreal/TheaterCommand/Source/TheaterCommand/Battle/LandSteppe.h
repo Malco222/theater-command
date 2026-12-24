@@ -119,6 +119,10 @@ namespace LandSteppe
 	/** A plain stand-in for a kit model whose file is not given (the cloud test without the kit, a build without it):
 	 * a white box under a straw roof, a post, a hurdle, a stack. Plain on purpose: the kit is what is meant to be seen. */
 	void PlainKit(LandField::Base B, LandField::BaseMesh& Out);
+	/** The burnt-out cottage without the flat ground its model brings (the all but black oval and the floor of ash): on
+	 * trial "ruinash" that ground is laid on the field for each (LandField's LayAshes). */
+	void LiftAsh(LandField::Mesh& M);
+
 	/**
 	 * The kit birch's bark made over (the art director's Mac pass 1, B2 shots 1 and 2 and B7 shot 2: "hard black bands on
 	 * pure white, like surveyor's poles": the kit paints whole facets of the trunk black, a metre high): the bark

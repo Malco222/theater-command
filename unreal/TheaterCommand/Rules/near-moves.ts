@@ -8,6 +8,7 @@
 //
 // (Brian, 24 November 2026 18:01Z, "yes to all": his allies' battles near him are shown too, in their own colours and
 // in a sentence of their own, which the table shows only with its switch "Allies' battles near you" on.)
+import { AAn as an } from '../../../src/campaign/articles'; // ("An Italian attack", "A Uruguayan attack")
 import { allied, atWar } from '../../../src/campaign/game';
 import type { BattleReport, Game } from '../../../src/campaign/types';
 
@@ -57,8 +58,6 @@ export const NEAR_ARROWS = 8;
 export const NEAR_ALLY_ARROWS = 4;
 
 const num = (n: number): string => n.toLocaleString('en');
-/** "A" or "An" before a word ("An Italian attack"). */
-const an = (word: string): string => (/^[AEIOU]/i.test(word) ? 'An' : 'A');
 const some = (names: string[]): string => (names.length <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`);
 
 /**

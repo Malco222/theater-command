@@ -106,6 +106,7 @@ export function watchMonth(g: Game, claimed: Set<string> = new Set()): void {
     const want = wantsWatch(g, nat, claimed) && n.pp >= watchCost(g, nat) && income(g, nat) > 0;
     if (want && !kept) {
       g.flags[`watch:${nat}`] = 1;
+      // (known by its words in newsfold.ts, which makes one line of three or more in a month)
       if (g.human && g.nations[g.human]?.alive) headline(g, 'event', `${n.name} mans its frontier: a watch is kept on every road in.`, nat, n.capital);
     } else if (!want && kept) delete g.flags[`watch:${nat}`];
   }

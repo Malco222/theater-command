@@ -188,6 +188,8 @@ export interface Directive {
   hard?: boolean;
   /** A town the cabinet has asked for before in this war. */
   again?: boolean;
+  /** For a town to take (release 2, government.ts cabinetAlarmOn): the last month it was set aside in, because his country could fall. */
+  held?: number;
   /** For 'hold': true once the place has been attacked or besieged while the order ran, and the last battle report read. */
   tested?: boolean;
   seen?: number;

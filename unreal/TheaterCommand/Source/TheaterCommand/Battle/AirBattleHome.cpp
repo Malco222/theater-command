@@ -14,7 +14,7 @@
 #include "Battle/AirBattle.h"
 
 #include "Async/Async.h"
-#include "Async/ParallelFor.h"
+#include "Battle/AirBands.h"
 #include "Battle/AirBattleLand.h"
 #include "Battle/AirBattleState.h"
 #include "Battle/AirField.h"
@@ -149,8 +149,8 @@ void AAirBattle::HomeAsk()
 			const AirLand::Frame& F = Made->Frames[static_cast<size_t>(K)];
 			std::vector<uint8_t> Rgba(static_cast<size_t>(F.W) * F.H * 4);
 			std::vector<float> Heights(static_cast<size_t>(F.W) * F.H);
-			const int32 Bands = (F.H + 63) / 64;
-			ParallelFor(Bands, [&](int32 B) { AirField::Paint(Site, Country, F, B * 64, (B + 1) * 64, Rgba.data(), Heights.data()); }, EParallelForFlags::BackgroundPriority);
+			// (in small bands of rows, as the battle's own ground: Battle/AirBands.h)
+			AirBands::Rows(F.H, AirBands::PaintEach, EParallelForFlags::BackgroundPriority, [&](int32 Row0, int32 Row1) { AirField::Paint(Site, Country, F, Row0, Row1, Rgba.data(), Heights.data()); });
 			if (K == 1)
 			{
 				// (what stands there, off the middle picture before its shadows are laid)
@@ -167,7 +167,7 @@ void AAirBattle::HomeAsk()
 			}
 			if (AirLand::Painter::Shades(F))
 			{
-				ParallelFor(Bands, [&](int32 B) { Country.ShadeRows(F, B * 64, (B + 1) * 64, Rgba.data(), Heights.data()); }, EParallelForFlags::BackgroundPriority);
+				AirBands::Rows(F.H, AirBands::ShadeEach, EParallelForFlags::BackgroundPriority, [&](int32 Row0, int32 Row1) { Country.ShadeRows(F, Row0, Row1, Rgba.data(), Heights.data()); });
 			}
 			TArray<FColor> Pixels;
 			Pixels.SetNumUninitialized(F.W * F.H);
@@ -176,7 +176,7 @@ void AAirBattle::HomeAsk()
 				const uint8_t* C = &Rgba[static_cast<size_t>(I) * 4];
 				Pixels[I] = FColor(C[0], C[1], C[2], 255);
 			}
-			CampaignTextures::MakeLevels(F.W, F.H, Pixels, true, Made->Levels[K]);
+			CampaignTextures::MakeLevels(F.W, F.H, Pixels, true, Made->Levels[K], true);
 		}
 		Made->Seconds = FPlatformTime::Seconds() - Began;
 	});

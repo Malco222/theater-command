@@ -78,6 +78,7 @@ SEATS = {
 OPEN_AIR = {
     "B17Fine": (3010, 345), "Wellington": (949, 0),                 # (the open windows of the waist and the beam)
     "Devastator": (2723, 59), "DauntlessFine": (2689, 128), "SturmovikFine": (2221, 120), "Dauntless": (77, 56),     # (a gunner in the open)
+    "SM79": (1998, 109),                                            # (her dorsal gunner, in his opening: Tools/sm79_cabin.py)
     "He111Fine": (65, 4),                                           # (her upper gunner, under a hood open behind)
     "Spitfire": (33, 0), "Bf109": (33, 0), "D520": (22, 0), "Wildcat": (3, 0),     # (no man: the padding of the cockpit's rim, in his leather)
     "Betty": (1, 2), "BomberFine": (2, 11), "Nell": (4, 3),         # (their pilots' waists, inside, through the slit under the hood's foot)

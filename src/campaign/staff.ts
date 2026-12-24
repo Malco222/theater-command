@@ -10,7 +10,8 @@ import { raiseForts, trainCrews } from './fortrows';
 import { FORTS_STAGE } from './stage';
 import { FROMWAIT_STAGE } from './stage';
 import { YIELD_STAGE } from './stage';
-import { deterred } from './league';
+import { deterred, noteKept } from './league';
+import { guaranteeDeters } from './guarantees';
 import { openTraits } from './traits';
 import { openTech, openUnitsRows } from './tech';
 import { openStores } from './resources';
@@ -42,6 +43,7 @@ import { openMorale } from './morale';
 import { numberDivisions } from './armies';
 import { STRENGTH, reckon, type Reckoning } from './ashore';
 import { NAVY, canPass, closedTo, seaPath, seaRisk } from './navy';
+import { harbourShut } from './neutralports';
 import { openEscorts } from './fleets';
 import { openTrade } from './trade';
 import { openGovernment } from './government';
@@ -2150,7 +2152,16 @@ function decideMonth(g: Game, nat: string, skip?: FrontOpts['skip']): void {
       if (L.kind === 'dated' && g.turn < (first ? Math.min(L.date!, upL!.date! - 1) : L.date! - (op.side ? 0 : op.prep ?? 0))) continue;
       if (!op.side && busy) continue;
       // (By the book a dated choice may wait on the book's own conditions in place of its staff's: history.json, 'bookIf'.)
-      if (!((L.kind === 'dated' ? bookIf(nat, op.id) : null) ?? op.if ?? []).every((c) => cond(g, nat, c, real))) continue;
+      const asks = (L.kind === 'dated' ? bookIf(nat, op.id) : null) ?? op.if ?? [];
+      if (!asks.every((c) => cond(g, nat, c, real))) {
+        // (The campaign playtest of 24 December 2026, find 7.) Where the only thing in the way is that the player's
+        // country has its friends in the League (the Winter War asks for a Finland that stands alone), and the choice
+        // would else be taken this month, he hears that the League holds for now. The choice is let go as it always was.
+        const alone = `notInBloc:${g.human}`;
+        if (g.human && asks.includes(alone) && asks.every((c) => c === alone || cond(g, nat, c, real)) && op.ratio === undefined && inSeason(g, op)
+          && (L.kind !== 'free' || op.sure || monthly(g, nat, op.id, g.turn) < op.chance * L.chance * guaranteeDeters(g, nat, [g.human]))) noteKept(g, nat, targets(g, nat, op));
+        continue;
+      }
       const who = targets(g, nat, op);
       if ((op.declare ?? []).length && !who.length) { g.flags[`st:done:${nat}:${op.id}`] = -1; continue; }
       if (op.ratio !== undefined) { const p = prospect(g, nat, op, skip); if (!p || p.ratio < 0.9 * op.ratio * L.nerve) continue; }
@@ -2164,7 +2175,11 @@ function decideMonth(g: Game, nat: string, skip?: FrontOpts['skip']): void {
       // (Countries take their chance, release 2: a choice of history's is taken up likelier while the country it
       // would declare on looks taken up elsewhere. 1 with that switch off, and for a chance the staff made up itself.)
       const likelier = g.flags.openings === 1 && !isOpeningOp(op) ? openingBoost(g, nat, who) : 1;
-      if (L.kind === 'free' && !op.sure && !hurried(op) && monthly(g, nat, op.id, g.turn) >= op.chance * L.chance * deterred(g, nat, who) * likelier) continue;
+      if (L.kind === 'free' && !op.sure && !hurried(op) && monthly(g, nat, op.id, g.turn) >= op.chance * L.chance * deterred(g, nat, who) * likelier) {
+        // (Find 7 again: the throw it would have passed but for the League.)
+        if (g.human && who.includes(g.human) && monthly(g, nat, op.id, g.turn) < op.chance * L.chance * guaranteeDeters(g, nat, who) * likelier) noteKept(g, nat, who);
+        continue;
+      }
       if (op.side || !(op.prep ?? 0) || first) {
         if (inSeason(g, op)) go(k, !!cur);
       } else {
@@ -2434,7 +2449,7 @@ export function lodgment(g: Game, nat: string, slot = 0): { at: Region; ports: R
   // more: it is short only against the enemy army next to its ground, never against the fifteen divisions a
   // lodgment across the water is built up to. Version 81, ruling 80.)
   const hold = keepsDoor(g, nat) && beyondEurope(at.id) ? 0 : D.hold ?? 15;
-  return { at, ports: q.map((id) => g.regions[id]).filter((r) => r.port && r.seas.length > 0 && allied(g, nat, r.ctrl)), short: mine < Math.max(hold, (D.feed ?? 2) * foes) };
+  return { at, ports: q.map((id) => g.regions[id]).filter((r) => r.port && r.seas.length > 0 && allied(g, nat, r.ctrl) && !harbourShut(g, nat, r)), short: mine < Math.max(hold, (D.feed ?? 2) * foes) };
 }
 
 /** The seas a nation's troopships can reach from a quay within a landing's range, over seas not closed to them: the seas crossed to each, -1 where they cannot go. */
@@ -3428,7 +3443,7 @@ function oceanBase(g: Game, nat: string, ocean: string, safe: (r: Region) => boo
   // (Nor is an army built up in a harbour the enemy could take from it: the base passes the test of strength as it stands.)
   const strong = new Map<number, boolean>();
   const holds = (p: Region): boolean => { let s = strong.get(p.id); if (s === undefined) { s = holdsAshore(g, nat, p, []); strong.set(p.id, s); } return s; };
-  const serves = (p: Region): boolean => p.port && p.seas.length > 0 && acrossOcean(g, ocean, p) && allied(g, nat, p.ctrl)
+  const serves = (p: Region): boolean => p.port && p.seas.length > 0 && acrossOcean(g, ocean, p) && allied(g, nat, p.ctrl) && !harbourShut(g, nat, p)
     && (p.ctrl === nat || !!g.nations[p.ctrl]?.atWar.some((e) => n.atWar.includes(e))) && !hostileUnits(g, p, nat).length && safe(p)
     && (!waits || based(P!, p)) && holds(p)
     // (Release 2, twooceans.ts: an army is not built up on an atoll that takes one corps more. Nothing with the switch off, nor on the Atlantic.)

@@ -7,6 +7,7 @@
 #include "Battle/SeaFlags.h"
 #include "Battle/ShipFineCore.h" // (the finer ships, 22 December)
 #include "Battle/ShipPaintCore.h" // (the ship detail plan, round 1)
+#include "Battle/ShipScarCore.h"
 #include "Effects/BattleEffects.h"
 
 #include <functional>
@@ -20,6 +21,7 @@ class FShipFineStore;
 class UMeshComponent;
 class UShipFineComponent;
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class UTexture2D;
 class UProceduralMeshComponent;
 class UTheaterStillMesh;
@@ -120,9 +122,16 @@ public:
 	 * the battle modeller's finished model in three forms, by how long she stands in the picture, her turrets each on its own
 	 * so that they train (TrainGun). NearMost: how many at once in the nearest form (a battleship's 250,000 triangles). bAtOnce:
 	 * the nearest form read in the frame that wants it, not on a thread beside it (a picture run, whose stills must not catch
-	 * her before it is in hand). Off, or never called, as by the air scene, Pearl Harbor and Midway: the ships as ever.
+	 * her before it is in hand). bWorn: their steel worn by the sea (under -TheaterSeaShipGrit=1; Battle/ShipGritInk.inl in
+	 * M_ShipSteel: plates, rust, grime, salt, planks), each ship in her own way. bScarred: each hit leaves its hole and its
+	 * soot on her (under -TheaterSeaShipScars=1; Battle/ShipScarCore), by the same material, worn or not; without that
+	 * material, neither. Off, or never called, as by the air scene, Pearl Harbor and Midway: the ships as ever.
 	 */
-	void SetFineShips(bool bOn, int32 NearMost = 2, bool bAtOnce = false);
+	void SetFineShips(bool bOn, int32 NearMost = 2, bool bAtOnce = false, bool bWorn = false, bool bScarred = false);
+	/** Whether the finer ships laid now are worn by the sea, and whether their hits scar them (each asked for, and the material
+	 * there). */
+	bool WornSteel() const { return bWornSteel && WornInk != nullptr; }
+	bool ScarredSteel() const { return bScarredSteel && WornInk != nullptr; }
 	/**
 	 * A flag on every ship (the sea battle's, after RaiseSea and SetSeaWind, under -TheaterSeaFlags=1; Battle/SeaFlags): each
 	 * surface ship flies her nation's, moving in the wind over her as Advance goes. Off, or never called, as by the air
@@ -256,6 +265,9 @@ public:
 	/** Whether a ship's oil burns on the water where she went down (or round her, ablaze from end to end): one of the
 	 * stage's own black columns. For the real water, which mirrors it (row "realsea"). */
 	bool OilBurns(int32 Id) const { return OilLit.Contains(Id); }
+	/** A ship that went down under way (Steer) lies still now, or near enough: her oil, which waited, is set burning on the
+	 * water where she lies (Sink lights a ship's that lay still at once). Nothing for any other ship, or a second time. */
+	void LightOil(int32 Id, double Now);
 	/** Fires burning on a ship's deck now. */
 	int32 FiresOn(int32 Id, double Now) const { return Looks.FiresOn(Id, Now); }
 	/** The way toward the sun at the hour of the record's attack, in world axes. */
@@ -311,6 +323,7 @@ private:
 		double WayList = 0.0, WayTrim = 0.0;
 		double WayHeave = 0.0; // metres the swell lifts her from her waterline (minus: lets her fall)
 		double NextChurn = -1.0; // when the sea next boils round her as she goes (MoveShip)
+		bool bOilOwed = false;   // her oil waits to burn until she lies still (LightOil)
 		// The battle modeller's model she is drawn with ("Ships/Destroyer_GER"; empty: the kit's code-built one), the
 		// stretch fitting it took, and whether her hull holds its far model too (section 1) and which is shown.
 		FString File;
@@ -341,6 +354,7 @@ private:
 		FString FineName;
 		TObjectPtr<UShipFineComponent> FineHull = nullptr;
 		ShipFineCore::Form FineForm = ShipFineCore::Form::Mid;
+		ShipScarCore::Scars Scars; // (LayScars; empty without -TheaterSeaShipScars=1)
 		// Where the fire of a ship limping out of the fight stands on her (FireSeat; metres, her own frame), once asked.
 		FVector LimpSeat = FVector::ZeroVector;
 		bool bLimpSeat = false;
@@ -424,6 +438,15 @@ private:
 	TArray<TObjectPtr<UShipFineComponent>> FineParts;
 	ShipFineCore::Limits FineLimits;
 	bool bFineAtOnce = false;
+	/** M_ShipSteel, where the finer ships' steel is worn or scarred (SetFineShips); none by default. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> WornInk = nullptr;
+	bool bWornSteel = false, bScarredSteel = false;
+	/** (Advance.) The marks the hits' looks have left since the last frame laid on the ships they struck, and each ship's own
+	 * ink told of what is new on her, or of a fire's soot that has spread. */
+	void LayScars(double Now);
+	/** (SetFineShips.) The ink a finer ship is drawn with: her own of the worn steel, or the stage's one steel. */
+	UMaterialInterface* FineInk(int32 Id);
 	/** The flags (SetFlags): one mesh for all the ships that fly the same one, its cloth's points laid afresh each frame. */
 	UPROPERTY()
 	TMap<FString, TObjectPtr<UProceduralMeshComponent>> FlagMeshes;
@@ -472,6 +495,7 @@ private:
 	FVector2D ShoreAt(double East, double North) const;
 	void LayShip(const FStageShip& Given);
 	void MoveShip(FShip& Ship, double Now);
+	void BurnOil(FShip& Ship, double Now); // her oil set burning on the water where she is now
 	/** Each ship's near or far model by how far the camera is from her (Advance). */
 	void ShowNearOrFar();
 	/** (SetFineShips.) Lays a ship with her finer model, her Hull made and her turrets on it; false, with nothing made, where

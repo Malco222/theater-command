@@ -1,11 +1,15 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Async/Future.h"
 #include "Battle/LandEye.h"
 #include "Battle/LandKit.h"
+#include "Containers/Ticker.h"
 #include "UObject/ObjectPtr.h"
+#include "Templates/SharedPointer.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 
+#include <cstdint>
 #include <vector>
 
 class AActor;
@@ -76,6 +80,18 @@ class USceneComponent;
  * tint) while the view is up, so her top faces give back less of the blue sky; her near ink is as it was. Out of the
  * view (or in his film) all of it is as before.
  *
+ * Her shadow (tc.Speed.FarShade, 24 December 2026; off as it comes). A piece has one level of detail, 5,000 to 8,000
+ * triangles a hull, and the engine draws a part that moved into every shadow page it lies on again, whole: every
+ * vehicle of the model, each frame one of them drives (one changed instance lets go of the pages under all of them).
+ * With the switch on each piece of 1,200 triangles or more has a twin: an instanced mesh of a coarse copy of the piece
+ * (FarShade::Shape, made on a worker of the pool the first time a level is asked), hidden in the game and throwing a
+ * hidden part's shadow, with an instance wherever the piece has one. The piece then throws none, and is drawn as ever.
+ * The twin's instances are not kept step by step: when a place of the piece's changed in a frame, the twin is given
+ * every place of the piece's anew at the end of Draw (ShadeTwins). Until a twin's shape is ready, and for a piece that
+ * gets none, the piece throws its own shadow. With the switch off and never on, one read of it a frame and nothing else.
+ * While the world is paused the scene is not ticked and Draw is not run: the twins are then kept to the switch from the
+ * engine's own ticker (HeldTick), so that a measurement's held view can take a still under each level.
+ *
  * "-TheaterLandNoCrowd" turns TK1 off (every body drawn by its own meshes, as before: the A/B). "-TheaterLandLinksAlways"
  * turns TK3 off (every near moving tank's links posed every frame, as before). "-TheaterLandCrowdNoPrev" turns the places
  * a frame before off (the pieces as before: an instance moved is drawn as still; the look A/B with -TheaterLandTankPan).
@@ -95,6 +111,10 @@ public:
 	 */
 	FLandCrowd(AActor* InOwner, USceneComponent* InParent, UMaterialInterface* InSteel, double InUnitsPerMetre, WorldFn InWorld,
 		TArray<TObjectPtr<UObject>>& InKeep);
+	/** (the engine's ticker told to forget HeldTick; it holds this by a bare pointer, so one of these is never copied) */
+	~FLandCrowd();
+	FLandCrowd(const FLandCrowd&) = delete;
+	FLandCrowd& operator=(const FLandCrowd&) = delete;
 
 	// ---- TK1, from MakeBodies ----
 
@@ -145,6 +165,18 @@ private:
 	static constexpr int32 LidUp = 2;
 	static constexpr int32 Stick = 3;
 
+	/** A piece's shadow shape in the making on a thread of the pool (tc.Speed.FarShade): the piece's own points and
+	 * triangles, copied for it, the level asked, and what it made of them. Read only once Done is ready. */
+	struct FShading
+	{
+		TFuture<void> Done;
+		std::vector<float> Points, Coarse;
+		std::vector<uint32_t> Triangles, CoarseTriangles;
+		int32 Level = 0;
+		bool bMade = false;
+		double Took = 0.0;
+	};
+
 	/** One model's pieces: their instanced meshes, and who holds each instance (packed: instance I is Holder[I]'s). */
 	struct FKind
 	{
@@ -157,6 +189,16 @@ private:
 		bool bDirty[PieceCount] = { false, false, false, false };
 		bool bKeepsFar = false;
 		bool bMade = false;
+		/** tc.Speed.FarShade. Each piece's twin (none: the stick's, and a piece that keeps her own shadow), the level its
+		 * shape was made at and the level a shape was last asked at (0: none; a piece that gets no shape at a level is
+		 * asked once), the shape in the making, whether the twin throws the piece's shadows now, and whether a place of
+		 * the piece's changed since the twin was last given them. */
+		TWeakObjectPtr<UInstancedStaticMeshComponent> Twin[PieceCount];
+		int32 TwinLevel[PieceCount] = { 0, 0, 0, 0 };
+		int32 TwinAsked[PieceCount] = { 0, 0, 0, 0 };
+		TSharedPtr<FShading, ESPMode::ThreadSafe> Shading[PieceCount];
+		bool bTwinBy[PieceCount] = { false, false, false, false };
+		bool bTwinStale[PieceCount] = { false, false, false, false };
 		/** Her gun's body (the body of her gun control's part) and whether she has a muzzle: the stick's two ends (-1: she
 		 * has no stick). */
 		int32 GunBody = -1;
@@ -223,6 +265,15 @@ private:
 	 * move); with the places a frame before off, put as before. */
 	void SetPlace(UInstancedStaticMeshComponent* Copies, int32 Slot, const FVector& At, const FQuat& Q, const FVector& S, const FVector& Before,
 		const FQuat& BeforeQ, const FVector& BeforeS);
+	/** tc.Speed.FarShade, at the end of Draw: the switch read; a finished shape made its piece's twin; a shape asked
+	 * where the level wanted has none; each piece and its twin told which of them throws the shadows; and a twin whose
+	 * piece changed a place given every place anew. bFrame: called from Draw, a frame of the log's tally (false: from
+	 * HeldTick, the world paused). */
+	void ShadeTwins(bool bFrame);
+	/** The engine's ticker, every frame of the program's: ShadeTwins while the world is paused, nothing otherwise. */
+	bool HeldTick(float DeltaSeconds);
+	/** Piece Piece of Kind given its twin from a finished shape (a twin of another level's let go first). */
+	void TakeTwin(FKind& Kind, int32 Piece, const FShading& Made);
 	void Tell(int32 Shown);
 
 	TWeakObjectPtr<AActor> Owner;
@@ -261,4 +312,10 @@ private:
 	// (and in the general's view: the frames it was up, the far vehicles grown and their growth summed, sticks drawn)
 	int64 HighFrames = 0, Grown = 0, Sticks = 0;
 	double GrowSum = 0.0;
+	// (tc.Speed.FarShade: whether it was ever on in this battle, the level at the last frame, and for the log the
+	// places given to twins and the frames a twin threw a shadow)
+	bool bTwinsEver = false;
+	int32 TwinsLevel = 0;
+	int64 TwinPlaces = 0, TwinFrames = 0;
+	FTSTicker::FDelegateHandle HeldClock;
 };

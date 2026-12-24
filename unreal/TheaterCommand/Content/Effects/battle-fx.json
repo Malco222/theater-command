@@ -3700,6 +3700,7 @@
  },
  "air_trails": {
   "_how": "A trail from a moving point on an aircraft (TrailStart, TrailMove every frame, TrailStop). Puffs are laid every spacing_m along the path, each drawn smear x spacing longer behind it so they join in one line, and left hanging in the air (carried: the share of the aircraft's speed they keep) to drift with the wind. Each frame the young end is drawn from the point back to the newest puff, so a trail starts at the engine. A trail comes to full over ramp_s, darkening from colour to colour_full over darken_s; each puff widens from r0_m to r1_m as it hangs for life_s (grow: below 1 widens early, above 1 late) and pales toward colour_old. lumpy (0 to 1) makes some puffs bigger lumps and the rest smaller and shorter lived, and the smear shrinks over smear_s, so an old trail breaks into uneven lumps; rise_mps lifts the smoke. Fire adds ragged tongues streaming back about flame_m from the root, and its smoke starts at the flame's tips.",
+  "_old_lumps": "Old smoke seen from a few hundred metres (24 December, after the flat boards of 23 December): past thin_after_s a trail is long bars, one in thin_keep_one_in of its pieces, each a flat strip 50 m long (200 m where its aircraft was over 1.2 km off as it was laid), so the old smoke of a burning bomber read as a paper fan with ruled sides. old_lumps: each bar carries that many round lumps along its length (as many more on a far bar as it is longer, 8 at most), alternately to one side and the other of its middle line, old_lumps_off of its half width out, each old_lumps_r of that half width across (0.5 to 0.85 unless given) and old_lumps_alpha as dense as the strip is there: a rope of billows. They are laid only on a bar old_lumps_px or more across on the screen, come in as the young smoke over the bar goes, leave as the bar draws in at its end, go with the bar where the eye comes upon it (game.trail_near_eye_wide), and are left off a bar seen within 7 degrees of end on, all there from 30 degrees: down a trail they would pile into a black ball round the aircraft ahead. Their cost is held with every other lump's by game.lumps_most (48 pieces at once, the widest first), so they never take room from other smoke. On fire, fuel, smoke and oil. Off: take the old_lumps keys out of a row (or old_lumps 0): every frame as before. Checked by Tools/fx_air_ten part H. Not yet seen on the Mac.",
   "smoke": {
    "_what": "a damaged engine: thin and dark at the engine, widening (about three times by 2 s) and breaking into paler lumps",
    "life_s": 30,
@@ -3709,6 +3710,13 @@
    "thin_alpha": 1.2,
    "thin_hold": 0.5,
    "thin_ragged": 0.4,
+   "old_lumps": 5,
+   "old_lumps_px": 40,
+   "old_lumps_alpha": 0.55,
+   "old_lumps_off": [
+    0.1,
+    0.45
+   ],
    "least_px": 3,
    "least_keep": 0.6,
    "spacing_m": 9,
@@ -3766,6 +3774,13 @@
    "thin_alpha": 1.2,
    "thin_hold": 0.4,
    "thin_ragged": 0.4,
+   "old_lumps": 5,
+   "old_lumps_px": 40,
+   "old_lumps_alpha": 0.55,
+   "old_lumps_off": [
+    0.1,
+    0.45
+   ],
    "least_px": 3,
    "least_keep": 0.6,
    "spacing_m": 8,
@@ -3943,6 +3958,13 @@
    "thin_alpha": 1.3,
    "thin_hold": 0.5,
    "thin_ragged": 0.5,
+   "old_lumps": 5,
+   "old_lumps_px": 40,
+   "old_lumps_alpha": 0.55,
+   "old_lumps_off": [
+    0.1,
+    0.45
+   ],
    "least_px": 6,
    "least_keep": 0.6,
    "spacing_m": 8,
@@ -4246,6 +4268,13 @@
    "thin_alpha": 1.2,
    "thin_hold": 0.4,
    "thin_ragged": 0.4,
+   "old_lumps": 5,
+   "old_lumps_px": 40,
+   "old_lumps_alpha": 0.55,
+   "old_lumps_off": [
+    0.1,
+    0.45
+   ],
    "least_px": 3,
    "least_keep": 0.6,
    "spacing_m": 8,

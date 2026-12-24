@@ -7,6 +7,8 @@ when the game starts, so these assets are tiny and rarely change. Run it with
 Tools/build_content.sh after changing this file. It makes what is missing and
 leaves the rest alone; TC_REBUILD=all (or a material's name) remakes them.
 """
+import functools
+
 import unreal
 
 MATERIALS = "/Game/Campaign/Materials"
@@ -3795,6 +3797,7 @@ def _fleet_sea_texts():
     ink = re.sub(r"FS_READ_AT\((\w+), ", r"\1.SampleLevel(\1Sampler, ", ink)
     ink = re.sub(r"FS_READ\((\w+), ", r"\1.SampleGrad(\1Sampler, ", ink)
     ink = re.sub(r"FS_OUT\((\w+)\)", r"out \1", ink)
+    ink = re.sub(r"FS_BRANCH if \(", "[branch] if (", ink)
     left = re.search(r"FS_\w+\(.{0,40}", ink)
     if left:
         raise RuntimeError("Battle/FleetSeaInk.inl holds a word that build_fleet_sea does not know: " + left.group(0))
@@ -3823,8 +3826,8 @@ float3 SeaGlow;
 float3 SeaFacing;
 float3 SeaFinish;
 float2 SeaSaid;
-Sea.Water(SeaAt, SeaStands, ddx(SeaAt), ddy(SeaAt), SeaWay / SeaOff, SeaOff, Turn0, Turn1, Per0, Per1, Foam, Slope, Wind, Sky, High, Deep, Haze, Sun,
-	Win0, Win1, Lift, Fire0, Fire1, Fire2, Fire3, Fires, {given("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")},
+Sea.Water(SeaAt, SeaStands, SeaUp, ddx(SeaAt), ddy(SeaAt), SeaWay / SeaOff, SeaOff, Turn0, Turn1, Per0, Per1, Foam, Slope, Wind, Sky, High, Deep, Haze, Sun,
+	Win0, Win1, Lift, Kept, Fire0, Fire1, Fire2, Fire3, Fires, Deeps, {given("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")},
 	SeaBase, SeaGlow, SeaFacing, SeaFinish, SeaSaid);
 SeaLight = SeaGlow;
 SeaNormal = float3(SeaFacing.y, SeaFacing.x, SeaFacing.z);
@@ -3853,7 +3856,7 @@ def build_fleet_sea():
     # (numbers that draw a quiet sea in the editor's own preview; the game sets every one)
     defaults = {"Fan0": (0.0, 1.0, 1.0, 1.0), "Fan1": (6.0, 800.0, 176.0, 20.0), "Per0": (0.001, 0.0, 0.004, 0.0), "Per1": (0.015, 0.0, 0.06, 0.0), "Cells": (8.0, 2.0, 0.5, 0.13),
                 "Foam": (0.6, 0.2, 0.3, 0.05), "Slope": (0.005, 0.1, 6.0, 0.001), "Wind": (1.0, 0.0, 0.01, 0.001), "Sky": (0.57, 0.62, 0.71, 9.0), "High": (0.1, 0.12, 0.16, 1.0),
-                "Deep": (0.004, 0.011, 0.016, 1.0), "Haze": (0.9, 0.0001, 1.5, 0.0), "Sun": (0.5, 0.5, 0.7, 1.0), "Lift": (0.5, 1.0, 4.0, 0.0), "Fires": (1.0, 1.0, 1.0, 1.0), "Eye": (0.0, 0.0, 0.0, 100.0)}
+                "Deep": (0.004, 0.011, 0.016, 1.0), "Haze": (0.9, 0.0001, 1.5, 0.0), "Sun": (0.5, 0.5, 0.7, 1.0), "Lift": (0.5, 1.0, 4.0, 0.0), "Kept": (0.5, 0.2, -0.3, 0.45), "Fires": (1.0, 1.0, 1.0, 1.0), "Deeps": (1.0, 1.0, 1.0, 1.0), "Eye": (0.0, 0.0, 0.0, 100.0)}
     kept = {}
 
     def number(name):
@@ -3874,7 +3877,7 @@ def build_fleet_sea():
 
     pins = {"SeaPlaces": one_in(m, unreal.MaterialExpressionVertexInterpolator, (sheet, "SeaPlaces"), -1800, 200),
             "SeaUp": one_in(m, unreal.MaterialExpressionVertexInterpolator, (sheet, "SeaUp"), -1800, 350)}
-    pins.update({n: number(n) for n in ("Fan1", "Turn0", "Turn1", "Per0", "Per1", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun", "Win0", "Win1", "Lift", "Fire0", "Fire1", "Fire2", "Fire3", "Fires")})
+    pins.update({n: number(n) for n in ("Fan1", "Turn0", "Turn1", "Per0", "Per1", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun", "Win0", "Win1", "Lift", "Kept", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps")})
     pins.update({n: given(n) for n in ("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")})
     water = custom(m, -1300, 200, "FleetSeaPicture", pixels, pins, (("SeaLight", O.CMOT_FLOAT3), ("SeaNormal", O.CMOT_FLOAT3), ("SeaRest", O.CMOT_FLOAT3)))
     to_property(water, "", unreal.MaterialProperty.MP_BASE_COLOR)
@@ -3900,6 +3903,105 @@ def build_fleet_sea_or_tell():
                 eal.delete_asset(f"{MATERIALS}/M_FleetSea")
         except Exception:
             unreal.log_error("Theater Command: and the half-built M_FleetSea could not be removed:\n" + traceback.format_exc())
+
+
+SHIP_SCARS = 12  # (ShipScarCore::Most: the marks of hits a ship can carry at once)
+
+
+def _ship_steel_text():
+    """The text of M_ShipSteel's Custom node: Battle/ShipGritInk.inl, its words for what it hands back turned into the
+    shader's, and what gives it one point of one ship."""
+    import re
+    ink = re.sub(r"SG_OUT\((\w+)\)", r"out \1", _battle_text("ShipGritInk.inl"))
+    left = re.search(r"SG_\w+.{0,40}", ink)
+    if left:
+        raise RuntimeError("Battle/ShipGritInk.inl holds a word that build_ship_steel does not know: " + left.group(0))
+    return ink + """
+// (the glue: one point of one ship. SgMark is ShipGritCore::MarkOf's: her piece's number over the point's kind, and how high
+// the piece's own middle stands. The game's ships lie with their bows toward -X and their right hands at -Y.)
+ShipGritFns Grit;
+float SgPiece = floor((SgMark.x + 0.5f) / 16.0f);
+float SgKind = SgMark.x - 16.0f * SgPiece;
+float3 SgHere = float3(-SgPlace.x, -SgPlace.y, SgPlace.z) / SgUnits + float3(0.0f, 0.0f, SgMark.y);
+float3 SgAt = SgHere + float3(SgPiece * 5.3f, 0.0f, 0.0f);
+float3 SgFace = float3(-SgFacing.x, -SgFacing.y, SgFacing.z);
+SgFace = SgFace / max(length(SgFace), 0.0001f);
+float SgPixel = max(length(ddx(SgWhere)), length(ddy(SgWhere))) / SgUnits;
+float3 SgEnd;
+float3 SgBend;
+float3 SgOut = Grit.Steel(SgAt, SgFace, pow(max(SgMesh.xyz, 0.0f), 2.2f), SgKind, SgPixel, SgHer, SgStrong, SgEnd, SgBend);
+float3 SgLeant = SgFace + SgBend;
+SgLeant = SgLeant / max(length(SgLeant), 0.0001f);
+SteelFacing = float3(-SgLeant.x, -SgLeant.y, SgLeant.z);
+SteelFinish = SgEnd;
+// (the marks of the hits she has taken, from the first pin on; a ship not hit yet has none and costs one question)
+if (SgScar0.w >= 0.0f)
+{
+float3 SgMet = float3(0.0f, 0.0f, 1000.0f);
+""" + "".join(f"SgMet = Grit.Struck(SgHere, SgFace, SgPiece, SgScar{k}.xyz, SgScar{k}.w, SgMet);\n" for k in range(SHIP_SCARS)) + """float3 SgLast;
+SgOut = Grit.Scarred(SgHere, SgFace, SgOut, SgKind, SgPixel, SgMet, SgEnd, SgLast);
+SteelFinish = SgLast;
+}
+return SgOut;
+"""
+
+
+def build_ship_steel():
+    """THE SHIPS' STEEL WORN BY THE SEA (release 2, the row "shipgrit"; the owner, 23 December 2026: "remember i want it to be
+    gritty and dark not pristine"; Battle/ShipGritInk.inl, Battle/ShipGritCore.h).
+
+    A finer ship's points give her paint, as a picture file keeps it, and in the first texture coordinate what each is
+    painted as (Battle/ShipFineMesh). One Custom node lays on it, for each pixel, what no point is near enough to another to
+    hold: plates and seams, rust, grime, salt, wet and a deck's planks, by where the pixel lies on her at rest, so that it
+    goes with her and with each turret as it turns. No picture is read. "Her" (0 to 8) is her own chance and "Strong" (0 to 1)
+    how worn she is; C++ makes one instance a ship. "Scar_0" to "Scar_11" are the
+    marks of the hits she has taken (the row "shipscars", Battle/ShipScarCore.h), none by themselves. The cloud's painter
+    (Tools/ship_grit/look.cpp) compiles the same text."""
+    O = unreal.CustomMaterialOutputType
+    m = new_material("M_ShipSteel")
+    m.set_editor_property("tangent_space_normal", False)  # (her facing is given in the world)
+    own = node(m, unreal.MaterialExpressionTransformPosition, -1900, 200,
+               transform_source_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_WORLD,
+               transform_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_LOCAL)
+    connect(node(m, unreal.MaterialExpressionWorldPosition, -2200, 200), "", own, "")
+    facing = node(m, unreal.MaterialExpressionTransform, -1900, 350,
+                  transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD,
+                  transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_LOCAL)
+    connect(node(m, unreal.MaterialExpressionVertexNormalWS, -2200, 350), "", facing, "")
+    where = node(m, unreal.MaterialExpressionWorldPosition, -1900, 500)
+    where.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
+    pins = {"SgMesh": node(m, unreal.MaterialExpressionVertexColor, -1900, 0), "SgPlace": own, "SgFacing": facing, "SgWhere": where,
+            "SgMark": node(m, unreal.MaterialExpressionTextureCoordinate, -1900, 650, coordinate_index=0),
+            "SgHer": scalar(m, "Her", 0.37, -1900, 800), "SgStrong": scalar(m, "Strong", 1.0, -1900, 900), "SgUnits": scalar(m, "UnitsPerMetre", 100.0, -1900, 1000)}
+    # (all four of a vector's numbers from its RGBA pin: its first, RGB, holds three)
+    pins.update({f"SgScar{k}": (vector(m, f"Scar_{k}", (0.0, 0.0, 0.0, -1.0), -1900, 1100 + 100 * k), "RGBA") for k in range(SHIP_SCARS)})
+    steel = custom(m, -1200, 200, "ShipSteel", _ship_steel_text(), pins, (("SteelFacing", O.CMOT_FLOAT3), ("SteelFinish", O.CMOT_FLOAT3)))
+    to_property(steel, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    leant = node(m, unreal.MaterialExpressionTransform, -700, 400,
+                 transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL,
+                 transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+    connect(steel, "SteelFacing", leant, "")
+    to_property(leant, "", unreal.MaterialProperty.MP_NORMAL)
+    for k, of in enumerate((unreal.MaterialProperty.MP_ROUGHNESS, unreal.MaterialProperty.MP_SPECULAR)):
+        one = node(m, unreal.MaterialExpressionComponentMask, -700, 550 + 120 * k, r=k == 0, g=k == 1, b=False, a=False)
+        connect(steel, "SteelFinish", one, "")
+        to_property(one, "", of)
+    finish(m)
+
+
+def build_ship_steel_or_tell():
+    """M_ShipSteel is the sea battle's finer ships' alone (the rows "shipgrit" and "shipscars"), and without it they keep their
+    plain steel (AAirStage::SetFineShips): whatever goes wrong in it is told, and the rest of the content is built as before."""
+    import traceback
+    try:
+        build_ship_steel()
+    except Exception:
+        unreal.log_error("Theater Command: M_ShipSteel was not built (the ships keep their plain steel):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_ShipSteel"):
+                eal.delete_asset(f"{MATERIALS}/M_ShipSteel")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_ShipSteel could not be removed:\n" + traceback.format_exc())
 
 
 ARMOUR_TEXTURES = "/Game/Campaign/Textures/Armour"
@@ -4421,7 +4523,9 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # missing; TC_REBUILD=M_MapShroud after a change to M_MapSurface.)
 # (M_FleetSea, the sea battle's real water (the row "realsea"), the same: built once when missing; TC_REBUILD=M_FleetSea
 # after a change to Battle/FleetSeaInk.inl or to build_fleet_sea.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+# (M_ShipSteel, the finer ships' steel worn by the sea (the row "shipgrit"), the same: built once when missing;
+# TC_REBUILD=M_ShipSteel after a change to Battle/ShipGritInk.inl or to build_ship_steel.)
+for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)
@@ -4484,21 +4588,28 @@ def build_battle_puffs(name="M_BattlePuffs", soft=False):
 
 
 # Which two of the sheet's pictures a point of a filmed piece shows (build_sea_fire): the one it is at and the next. The
-# sheet is two of 64 pictures, 8 by 8, one over the other: the flames in its upper half, the smoke in its lower.
+# sheet's upper half is 64 pictures of flames, sixteen to a row, twice as high as wide, a loop; its lower half two films of 64
+# pictures of smoke, square, sixteen to a row.
 SEA_FIRE_WHERE_HLSL = """
 float2 Own = clamp(Spot, 0.004, 0.996);
-float Frame = Shows.y + 0.01;
-float One = fmod(floor(Frame), 64.0);
-float Two = fmod(One + 1.0, 64.0);
-float Half = Shows.x > 1.5 ? 0.5 : 0.0;
-Next = float2((fmod(Two, 8.0) + Own.x) / 8.0, (floor(Two / 8.0) + Own.y) / 16.0 + Half);
-return float2((fmod(One, 8.0) + Own.x) / 8.0, (floor(One / 8.0) + Own.y) / 16.0 + Half);
+bool bSmoke = Shows.x > 1.5;
+float Count = bSmoke ? 128.0 : 64.0;
+float High = bSmoke ? 0.0625 : 0.125;
+float From = bSmoke ? 0.5 : 0.0;
+float One = fmod(floor(Shows.y + 0.01), Count);
+float Two = fmod(One + 1.0, Count);
+Next = float2((fmod(Two, 16.0) + Own.x) / 16.0, (floor(Two / 16.0) + Own.y) * High + From);
+return float2((fmod(One, 16.0) + Own.x) / 16.0, (floor(One / 16.0) + Own.y) * High + From);
 """
 
-# What a filmed piece looks like there. Flames: the picture's own colour, FlameGain times as bright. Smoke: the picture
-# holds how much light reaches each spot from the right (red), from above (green) and from the left (blue); Light says how
-# much of the piece's light comes from the side (under 0 the left) and from above, the rest reaching all of it alike.
-# Wear.x eats it away from its thin edges in, Wear.y is the fire's glow on its underside. Any other piece: plain.
+# What a filmed piece looks like there. Flames: the picture's own colour, FlameGain times as bright; the smoke in it is the
+# grey share of that (hardly any of a flame's light is blue), as bright as the day that lies on it, Light.x. Smoke: the
+# picture holds how much light reaches each spot from the right (red), from above (green) and from below (blue), and from
+# the left comes what the last two have over the first; Light says how much of the piece's light comes from the side (under
+# 0 the left) and from above, the rest reaching all of it alike (to the power 1.4: burning oil's smoke is black in its
+# folds). Its alpha is what a third of the smoke hides (Thin is what a third lets through), so its thick middle too has more
+# and less of it: Wear.x eats it away from its thin edges in, and softly, till rags are left. Wear.y is how brightly the fire
+# lights it from below. Any other piece: plain.
 SEA_FIRE_LOOK_HLSL = """
 float Part = frac(Shows.y + 0.01);
 float4 Sheet = lerp(float4(OneInk, OneSeen), float4(TwoInk, TwoSeen), Part);
@@ -4507,15 +4618,17 @@ float3 Lit = Ink;
 float There = PaintSeen * Opacity;
 if (Shows.x > 1.5)
 {
-	float Aside = Light.x >= 0.0 ? Sheet.r : Sheet.b;
-	float Under = 1.0 - Sheet.g;
-	float Body = saturate((Sheet.a - Wear.x) / (0.3 + 0.6 * Wear.x));
-	Lit = Ink * (1.0 - abs(Light.x) * (1.0 - Aside) - Light.y * Under) + UnderGlow * (Under * Under * Wear.y);
-	There *= Body * Body * (3.0 - 2.0 * Body);
+	float Aside = Light.x >= 0.0 ? Sheet.r : saturate(Sheet.g + Sheet.b - Sheet.r);
+	float Thin = 1.0 - saturate((Sheet.a - Wear.x) / (1.0 - 0.4 * Wear.x));
+	float Lights = 1.0 - abs(Light.x) * (1.0 - Aside) - Light.y * (1.0 - Sheet.g);
+	Lit = Ink * pow(max(Lights, 0.0), 1.4) + UnderGlow * (Sheet.b * sqrt(Sheet.b) * Wear.y);
+	There *= 1.0 - Thin * Thin * Thin;
 }
 else if (Shows.x > 0.5)
 {
-	Lit = Ink * pow(max(Sheet.rgb, 0.0), 2.2) * FlameGain;
+	float3 Fire = pow(max(Sheet.rgb, 0.0), 2.2);
+	float Smoke = saturate((Fire.b - 0.17 * Fire.r) * 1.35);
+	Lit = Ink * max(Fire - Smoke * (1.0 - Light.x) * float3(1.0, 0.94, 0.89), 0.0) * FlameGain;
 	There *= Sheet.a;
 }
 Seen = saturate(There);
@@ -4523,6 +4636,7 @@ return max(Lit, 0.0) * Tint;
 """
 
 
+@functools.lru_cache(maxsize=None)  # (brought in once a run: M_SeaFire, M_LandFire and M_AirFire all read it)
 def sea_fire_sheet():
     """T_SeaFire, the sheet of flames and smoke (Tools/sea_fire/make_sheet.sh paints it; kept beside its makers): brought in
     under /Game/Campaign/Textures/Sea as plain numbers, BC7, always whole in memory (streamed in, a battle's first fires
@@ -4569,7 +4683,7 @@ def build_sea_fire():
     look = custom(m, -600, 0, "SeaFireLook", SEA_FIRE_LOOK_HLSL,
                   {"OneInk": one, "OneSeen": (one, "A"), "TwoInk": two, "TwoSeen": (two, "A"), "Shows": shows, "Light": light, "Wear": wear,
                    "Paint": paint, "PaintSeen": (paint, "A"), "Brightness": scalar(m, "Brightness", 1.0, -1150, 650), "Opacity": scalar(m, "Opacity", 1.0, -1150, 750),
-                   "FlameGain": scalar(m, "FlameGain", 1.5, -1150, 850), "UnderGlow": rgb("UnderGlow", (0.55, 0.15, 0.022, 1.0), 950),
+                   "FlameGain": scalar(m, "FlameGain", 3.0, -1150, 850), "UnderGlow": rgb("UnderGlow", (0.55, 0.15, 0.022, 1.0), 950),
                    "Tint": rgb("Tint", (1.0, 1.0, 1.0, 1.0), 1100)}, (("Seen", F1),))
     to_property(look, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     to_property(look, "Seen", unreal.MaterialProperty.MP_OPACITY)
@@ -4592,6 +4706,135 @@ def build_sea_fire_or_tell():
                 eal.delete_asset(f"{MATERIALS}/M_SeaFire")
         except Exception:
             unreal.log_error("Theater Command: and the half-built M_SeaFire could not be removed:\n" + traceback.format_exc())
+
+
+# What a piece of the land or air battle's kit looks like (build_battle_fire): as M_BattlePuffs draws it, or, where it says
+# that it shows a picture (Shows.x over 0: TheaterFx::Battle::Films), a flame's own colour and edge out of the battle's own
+# sheet, or a billow of the sea fire's smoke out of the lower half of T_SeaFire (Shows.x 2), lit and worn as M_SeaFire's is
+# (SEA_FIRE_LOOK_HLSL, the same sums), each at the picture it is at blended into the next. Every point of a piece says the
+# same, so plain smoke, dust and flashes skip the reads. (the slopes are taken before the branch, where every pixel has them)
+BATTLE_FIRE_LOOK_HLSL = """
+float3 Lit = pow(max(Paint, 0.0), 2.2) * Brightness;
+float There = PaintSeen * Opacity;
+float2 SlopeX = ddx(Spot);
+float2 SlopeY = ddy(Spot);
+[branch]
+if (Shows.x > 0.5)
+{
+	float2 Own = clamp(Spot, 0.004, 0.996);
+	float Frame = Shows.y + 0.01;
+	float Part = frac(Frame);
+	[branch]
+	if (Shows.x > 2.5)
+	{
+		float2 Grid = float2(Across, 64.0 / Across);
+		float One = fmod(floor(Frame), 64.0);
+		float Two = fmod(One + 1.0, 64.0);
+		float4 Is = Texture2DSampleGrad(Sheet, SheetSampler, (float2(fmod(One, Across), floor(One / Across)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Next = Texture2DSampleGrad(Sheet, SheetSampler, (float2(fmod(Two, Across), floor(Two / Across)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Film = lerp(Is, Next, Part);
+		Lit *= pow(max(Film.rgb, 0.0), 2.2) * FlameGain;
+		There *= Film.a;
+	}
+	else
+	{
+		float One = fmod(floor(Frame), 128.0);
+		float Two = fmod(One + 1.0, 128.0);
+		float4 Is = Texture2DSampleGrad(Smoke, SmokeSampler, (float2(fmod(One, 16.0), floor(One / 16.0) + 8.0) + Own) / 16.0, SlopeX / 16.0, SlopeY / 16.0);
+		float4 Next = Texture2DSampleGrad(Smoke, SmokeSampler, (float2(fmod(Two, 16.0), floor(Two / 16.0) + 8.0) + Own) / 16.0, SlopeX / 16.0, SlopeY / 16.0);
+		float4 Film = lerp(Is, Next, Part);
+		float Aside = Light.x >= 0.0 ? Film.r : saturate(Film.g + Film.b - Film.r);
+		float Thin = 1.0 - saturate((Film.a - Wear.x) / (1.0 - 0.4 * Wear.x));
+		float Lights = 1.0 - abs(Light.x) * (1.0 - Aside) - Light.y * (1.0 - Film.g);
+		Lit = Lit * pow(max(Lights, 0.0), 1.4) + UnderGlow * (Film.b * sqrt(Film.b) * Wear.y);
+		There *= 1.0 - Thin * Thin * Thin;
+	}
+}
+Seen = saturate(There);
+return max(Lit, 0.0) * Tint;
+"""
+
+
+def battle_fire_sheet(name):
+    """One of the sheets that Tools/battle_fire/make_sheets.sh paints (kept beside its makers): brought in under
+    /Game/Campaign/Textures/Battle as plain numbers, BC7, always whole in memory, as the sea fire's is."""
+    import os
+    folder = "/Game/Campaign/Textures/Battle"
+    source = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools", "battle_fire", name + ".png")
+    if not os.path.isfile(source):
+        raise RuntimeError(f"{source} is missing: run Tools/battle_fire/make_sheets.sh")
+    task = unreal.AssetImportTask()
+    for key, value in (("filename", source), ("destination_path", folder), ("destination_name", name), ("automated", True), ("replace_existing", True), ("save", False)):
+        task.set_editor_property(key, value)
+    asset_tools.import_asset_tasks([task])
+    texture = unreal.load_asset(f"{folder}/{name}")
+    if texture is None:
+        raise RuntimeError(f"{folder}/{name} was not imported")
+    texture.set_editor_property("srgb", False)
+    texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+    texture.set_editor_property("never_stream", True)
+    eal.save_asset(texture.get_path_name(), only_if_is_dirty=False)
+    unreal.log(f"Theater Command: wrote {texture.get_path_name()}")
+    return texture
+
+
+def build_battle_fire(name, sheet_name, across, soft):
+    """M_LandFire and M_AirFire, the land and air battles' fires as moving pictures (release 2, the rows "landfire" and
+    "airfire"; the owner, 24 December 2026, of the sea's filmed fire: "Can we have that same fire in air and land
+    battles?"). Every piece as M_BattlePuffs draws it (soft: as M_BattlePuffsSoft does, thinning out within FadeCm of the
+    ground or a hull), and a piece may show a picture of a flame out of its sheet, pictures standing Across to a row, or of
+    the smoke those flames turn into, out of T_SeaFire (FBattleEffects::OfferFilmFires; TheaterFx::Battle::SetFilmFires)."""
+    m = new_material(name)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    texture = battle_fire_sheet(sheet_name)
+    sheet = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -250, parameter_name="Sheet", texture=texture, sampler_type=sampler_for(texture))
+    billows = sea_fire_sheet()
+    smoke = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -500, parameter_name="Smoke", texture=billows, sampler_type=sampler_for(billows))
+    spot, shows, light, wear = (node(m, unreal.MaterialExpressionTextureCoordinate, -1450, 150 * k, coordinate_index=k) for k in range(4))
+    paint = node(m, unreal.MaterialExpressionVertexColor, -1150, 350)
+    rgb = lambda name, value, y: node_from(m, unreal.MaterialExpressionComponentMask, vector(m, name, value, -1350, y), -1150, y, r=True, g=True, b=True, a=False)
+    look = custom(m, -600, 0, name[2:] + "Look", BATTLE_FIRE_LOOK_HLSL,
+                  {"Sheet": sheet, "Smoke": smoke, "Spot": spot, "Shows": shows, "Light": light, "Wear": wear, "Paint": paint, "PaintSeen": (paint, "A"),
+                   "Across": node(m, unreal.MaterialExpressionConstant, -1150, 450, r=float(across)),
+                   "Brightness": scalar(m, "Brightness", 1.0, -1150, 550), "Opacity": scalar(m, "Opacity", 1.0, -1150, 650),
+                   "FlameGain": scalar(m, "FlameGain", 3.0, -1150, 750), "UnderGlow": rgb("UnderGlow", (0.55, 0.15, 0.022, 1.0), 900),
+                   "Tint": rgb("Tint", (1.0, 1.0, 1.0, 1.0), 1050)}, (("Seen", unreal.CustomMaterialOutputType.CMOT_FLOAT1),))
+    to_property(look, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    if soft:
+        # (as M_BattlePuffsSoft: how far in front of the opaque world this pixel is, as a share of FadeCm)
+        gap = node(m, unreal.MaterialExpressionSubtract, -700, 480)
+        connect(node(m, unreal.MaterialExpressionSceneDepth, -900, 440), "", gap, "A")
+        connect(node(m, unreal.MaterialExpressionPixelDepth, -900, 540), "", gap, "B")
+        share = node(m, unreal.MaterialExpressionDivide, -550, 480)
+        connect(gap, "", share, "A")
+        connect(scalar(m, "FadeCm", 10.0, -700, 600), "", share, "B")
+        touch = one_in(m, unreal.MaterialExpressionSaturate, share, -400, 480)
+        faded = node(m, unreal.MaterialExpressionMultiply, -250, 300)
+        connect(look, "Seen", faded, "A")
+        connect(touch, "", faded, "B")
+        to_property(faded, "", unreal.MaterialProperty.MP_OPACITY)
+    else:
+        to_property(look, "Seen", unreal.MaterialProperty.MP_OPACITY)
+    # (marks where its pieces are, as M_BattlePuffs does)
+    m.set_editor_property("allow_translucent_custom_depth_writes", True)
+    m.set_editor_property("opacity_mask_clip_value", 0.1)
+    finish(m)
+
+
+def build_battle_fire_or_tell(name, *how):
+    """The land and air battles' fires burn as before without these: whatever goes wrong in one is told, and the rest of the
+    content is built as before."""
+    import traceback
+    try:
+        build_battle_fire(name, *how)
+    except Exception:
+        unreal.log_error(f"Theater Command: {name} was not built (its battles' fires burn as before):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/{name}"):
+                eal.delete_asset(f"{MATERIALS}/{name}")
+        except Exception:
+            unreal.log_error(f"Theater Command: and the half-built {name} could not be removed:\n" + traceback.format_exc())
 
 
 # The fire's spread, after the scene's grade: in the post-process input (the picture as the screen shows it), a pixel
@@ -4671,6 +4914,13 @@ if REBUILD == "all" or "M_SeaFire" in REBUILD.split(",") or not eal.does_asset_e
     build_sea_fire_or_tell()
 else:
     unreal.log(f"Theater Command: {MATERIALS}/M_SeaFire already exists, left alone")
+# (M_LandFire and M_AirFire, the land and air battles' fires as moving pictures (FBattleEffects::OfferFilmFires): built when
+# missing, or with TC_REBUILD=M_LandFire,M_AirFire or all, which also brings their sheets in again)
+for name, *how in (("M_LandFire", "T_LandFire", 8, True), ("M_AirFire", "T_AirFire", 4, False)):
+    if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
+        build_battle_fire_or_tell(name, *how)
+    else:
+        unreal.log(f"Theater Command: {MATERIALS}/{name} already exists, left alone")
 # (M_TallyMark, the air battle's aces' marks: built when missing, or with TC_REBUILD=M_TallyMark or all. Without it no
 # ace's victories are painted)
 if REBUILD == "all" or "M_TallyMark" in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/M_TallyMark"):

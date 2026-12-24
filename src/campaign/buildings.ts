@@ -5,11 +5,12 @@
 // A level is kept as a mark on the game ('cv:market:17' = 2), so a save carries it and a game that never builds
 // carries nothing. Every number is in data/campaign/buildings.json. None of it touches the history campaigns.
 
+import { aAn } from './articles';
 import { byHand } from './depth';
 import data from '../../data/campaign/buildings.json';
 import budgetData from '../../data/campaign/budget.json';
 import { townName, townSize, type TownSize } from './towns';
-import type { Build, Corps, Game, Region, Terrain } from './types';
+import type { Build, Corps, Game, Nation, Region, Terrain } from './types';
 import { keepOf, lastHit } from './citydamage';
 import commandersData from '../../data/campaign/commanders.json';
 import { flagName } from './flagnames';
@@ -47,7 +48,7 @@ export const CIVIC = data as unknown as {
   settle: { months: number };
   /** (Release 2, Brian 9 December 2026) A second builders' yard, town titles and bombed buildings: see '_three' in the data. */
   yard: { cost: number; size: TownSize };
-  titles: { level: number; bonus: number; names: Record<string, string> };
+  titles: { level: number; bonus: number; names: Record<string, string>; city: Record<string, string> };
   bombed: { full: number; most: number; price: number; time: number };
   /** (Release 2, Brian 9 December 2026 23:02Z) Towns that grow, town governors, air-raid shelters: see '_next' in the data. */
   grow: { months: number; most: number; levels: number; ruin: number };
@@ -154,14 +155,20 @@ export const rubbleOf = (g: Game, line: string, region: number): number => (bomb
 /** How much more a line does in a town that carries its title: 1, or 1 and the bonus at the title's level with the switch on. */
 const titled = (g: Game, lv: number): number => (lv >= CIVIC.titles.level && titlesOn(g) ? lv * (1 + CIVIC.titles.bonus) : lv);
 
-/** The title a line gives a town ('Market town'), or ''. */
-export const titleOf = (line: string): string => CIVIC.titles.names[line] ?? '';
+/** True for a city or a capital: a place too large to be called a town. */
+const cityOf = (g: Game, r: Region): boolean => { const size = townSize(g, r); return size === 'city' || size === 'capital'; };
+/**
+ * The title a line gives the chief place of a province ('Market town'; 'Trading city' for a city or a capital), or ''.
+ * (The campaign playtest of 24 December 2026: "The exchange at Berlin is finished. Berlin is now a market town.", and Rome,
+ * Vienna, Athens after it: every place took a town's title, whatever its size.)
+ */
+export const titleOf = (g: Game, line: string, r: Region): string => (cityOf(g, r) ? CIVIC.titles.city : CIVIC.titles.names)[line] ?? '';
 
 /** The titles a town carries now ('Market town', 'College town'), in the order of the lines; none with the switch off. */
 export function townTitles(g: Game, region: number): { line: string; title: string }[] {
   if (!titlesOn(g) || !g.flags['cv:any']) return [];
   const out: { line: string; title: string }[] = [];
-  for (const l of CIVIC.lines) if ((g.flags[key(l.id, region)] ?? 0) >= CIVIC.titles.level && titleOf(l.id)) out.push({ line: l.id, title: titleOf(l.id) });
+  for (const l of CIVIC.lines) if ((g.flags[key(l.id, region)] ?? 0) >= CIVIC.titles.level && titleOf(g, l.id, g.regions[region])) out.push({ line: l.id, title: titleOf(g, l.id, g.regions[region]) });
   return out;
 }
 
@@ -233,7 +240,7 @@ export function bombBuildings(g: Game, r: Region, added: number): string {
   const name = hit.levels[lv - 1].toLowerCase(), town = townName(r);
   return lv <= 1
     ? `The bombs flattened the ${name} at ${town}: its plot lies in rubble until it is rebuilt, at half the price.`
-    : `The bombs brought down the ${name} at ${town}: it stands as a ${hit.levels[lv - 2].toLowerCase()} until it is rebuilt, at half the price.`;
+    : `The bombs brought down the ${name} at ${town}: it stands as ${aAn(hit.levels[lv - 2])} ${hit.levels[lv - 2].toLowerCase()} until it is rebuilt, at half the price.`;
 }
 
 // ---- Three more ideas for a town (release 2; Brian 9 December 2026 20:49Z "yes to add", confirmed 23:02Z) -------------
@@ -438,7 +445,7 @@ function effectOf(g: Game, l: CivicLine, r: Region, nat: string, keeps: boolean,
   if (own && l.pc) bits.push(`${(l.pc * step).toFixed(2)} political capital a month`);
   if (!own && l.occupiedShare) bits.push(`the province pays ${pct(l.occupiedShare)} more of its worth`);
   const s = bits.join(', ');
-  const title = step > 1 && titleOf(l.id) ? ` It makes ${townName(r)} a ${titleOf(l.id).toLowerCase()}: the whole line does a ${CIVIC.titles.bonus === 0.2 ? 'fifth' : `${Math.round(CIVIC.titles.bonus * 100)}%`} more there.` : '';
+  const title = step > 1 && titleOf(g, l.id, r) ? ` It makes ${townName(r)} ${aAn(titleOf(g, l.id, r))} ${titleOf(g, l.id, r).toLowerCase()}: the whole line does a ${CIVIC.titles.bonus === 0.2 ? 'fifth' : `${Math.round(CIVIC.titles.bonus * 100)}%`} more there.` : '';
   return s ? `${s[0].toUpperCase()}${s.slice(1)}.${title}` : title.trim();
 }
 
@@ -446,7 +453,7 @@ function effectOf(g: Game, l: CivicLine, r: Region, nat: string, keeps: boolean,
 function doesOf(g: Game, l: CivicLine, r: Region, lv: number, keeps: boolean): string {
   const own = r.owner === r.ctrl;
   // (Town titles) A line at its title's level does the bonus more; the words name the title.
-  const named = titled(g, lv) > lv ? titleOf(l.id) : '';
+  const named = titled(g, lv) > lv ? titleOf(g, l.id, r) : '';
   lv = titled(g, lv);
   // A conquered town that has settled serves its holder as at home; its pay stays at the conquered share (release 2).
   const serve = own || settledFor(g, r.ctrl, r);
@@ -467,7 +474,7 @@ function doesOf(g: Game, l: CivicLine, r: Region, lv: number, keeps: boolean): s
   if (!own && l.occupiedShare) bits.push(`the province pays ${pct(l.occupiedShare * lv)} more of its worth`);
   if (!bits.length) return 'Stands idle under occupation.';
   const s = bits.join(', ');
-  return `${s[0].toUpperCase()}${s.slice(1)}.${named ? ` As a ${named.toLowerCase()} the town has from it a ${CIVIC.titles.bonus === 0.2 ? 'fifth' : `${Math.round(CIVIC.titles.bonus * 100)}%`} more.` : ''}`;
+  return `${s[0].toUpperCase()}${s.slice(1)}.${named ? ` As ${aAn(named)} ${named.toLowerCase()} the ${cityOf(g, r) ? 'city' : 'town'} has from it a ${CIVIC.titles.bonus === 0.2 ? 'fifth' : `${Math.round(CIVIC.titles.bonus * 100)}%`} more.` : ''}`;
 }
 
 /**
@@ -554,7 +561,7 @@ export function civicOffers(g: Game, nat: string, region: number, keeps = false)
     let why = whyNotCivic(g, nat, r, l.id);
     const poor = why === null && n.pp < cost;
     if (poor) why = 'The treasury cannot cover it.';
-    const title = titlesOn(g) && has < CIVIC.titles.level && next >= CIVIC.titles.level ? titleOf(l.id) : '';
+    const title = titlesOn(g) && has < CIVIC.titles.level && next >= CIVIC.titles.level ? titleOf(g, l.id, r) : '';
     const out: CivicOffer = { line: l.id, name: l.name, label: l.levels[next - 1], level: next, has, hasLabel: has ? l.levels[has - 1] : '', cost, months, effect: effectOf(g, l, r, nat, keeps, next), blurb: l.blurb, why, poor };
     // (The three ideas' marks only where they apply, so that an offer without them is the offer it always was.)
     if (repair) out.repair = true;
@@ -631,7 +638,7 @@ export function deliverCivic(g: Game, nat: string, b: Build): string | null {
   const rubble = rubbleOf(g, l.id, r.id);
   if (rubble > 0) { if (rubble <= 1) delete g.flags[rubbleKey(l.id, r.id)]; else g.flags[rubbleKey(l.id, r.id)] = rubble - 1; }
   // (Town titles) The level that earns the town its title says so.
-  const title = titlesOn(g) && lv === CIVIC.titles.level && titleOf(l.id) ? ` ${townName(r)} is now a ${titleOf(l.id).toLowerCase()}.` : '';
+  const title = titlesOn(g) && lv === CIVIC.titles.level && titleOf(g, l.id, r) ? ` ${townName(r)} is now ${aAn(titleOf(g, l.id, r))} ${titleOf(g, l.id, r).toLowerCase()}.` : '';
   // (The campaign playtest of 22 December 2026: "The cooperative farms at Craiova is finished." A name in the plural takes
   // "are": the cooperative farms, the granaries, the food works, the barracks.)
   const what = l.levels[lv - 1].toLowerCase();
@@ -797,9 +804,7 @@ export function civicAdvice(g: Game, nat: string): { lines: string[]; home: numb
   const A = CIVIC.ai;
   const worth = (r: Region): number => (n.capital === r.id ? 100 : 0) + r.vp * 3 + r.fac * 2 + LAND[r.terrain] * 10 + (r.port ? 1 : 0);
   const home = g.regions.filter((r) => r.ctrl === nat && r.owner === nat).sort((a, b) => worth(b) - worth(a) || a.id - b.id);
-  const built: Record<string, number> = {};
-  for (const r of home) for (const { line, level } of civicAt(g, r.id)) built[line.id] = (built[line.id] ?? 0) + level;
-  for (const b of n.queue) if (b.what === 'civic' && b.item) built[b.item] = (built[b.item] ?? 0) + 1;
+  const built = levelsBuilt(g, n, home);
   const lines = Object.keys(A.mix).sort((x, y) => (built[x] ?? 0) / A.mix[x] - (built[y] ?? 0) / A.mix[y] || A.mix[y] - A.mix[x]);
   for (const l of CIVIC.lines) if (!lines.includes(l.id)) lines.push(l.id);
   return { lines, home: home.map((r) => r.id) };
@@ -818,6 +823,79 @@ export function civicReady(g: Game, nat: string): number {
 }
 
 // ---- The computer's builders --------------------------------------------------------------------------
+
+/** How many levels of each line these home provinces have, counting what is on order. */
+function levelsBuilt(g: Game, n: Nation, home: Region[]): Record<string, number> {
+  const built: Record<string, number> = {};
+  for (const r of home) for (const { line, level } of civicAt(g, r.id)) built[line.id] = (built[line.id] ?? 0) + level;
+  for (const b of n.queue) if (b.what === 'civic' && b.item) built[b.item] = (built[b.item] ?? 0) + 1;
+  return built;
+}
+
+/** (Release 2, townqueue.ts) These towns less the ones the player has queued buildings for: those are his, and nobody builds there for him. */
+function notSpoken(g: Game, nat: string, home: Region[]): Region[] {
+  const spoken = g.townQueue?.[nat];
+  return spoken?.length ? home.filter((r) => !spoken.some((q) => q.region === r.id)) : home;
+}
+
+/**
+ * What a country's builders put up next, and where: the one chooser, for the computer's countries and the player's
+ * staff (civicAI) and for the staff's building plan he orders by hand (civicPlan). The line furthest behind its weight
+ * in the mix (`built`, the levels it has already), in the first of these towns (richest first) that can take it.
+ * Money apart; null when nothing can go up anywhere.
+ */
+function civicNext(g: Game, nat: string, towns: Region[], built: Record<string, number>, keeps: boolean): { r: Region; o: CivicOffer } | null {
+  const mix = CIVIC.ai.mix;
+  const lines = Object.keys(mix).sort((x, y) => (built[x] ?? 0) / mix[x] - (built[y] ?? 0) / mix[y] || mix[y] - mix[x]);
+  // (Bombed buildings) What the bombs brought down is rebuilt first: it is cheaper than anything new.
+  if (bombedOn(g)) {
+    for (const r of towns) {
+      if (!CIVIC.lines.some((l) => rubbleOf(g, l.id, r.id) > 0)) continue;
+      const o = civicOffers(g, nat, r.id, keeps).find((x) => x.repair && (x.why === null || x.poor));
+      if (o) return { r, o };
+    }
+  }
+  for (const line of lines) {
+    for (const r of towns) {
+      // (the plain question first: an offer writes out what every line would do there, and is asked of a town that can take this one)
+      if (whyNotCivic(g, nat, r, line) !== null) continue;
+      const o = civicOffers(g, nat, r.id, keeps).find((x) => x.line === line);
+      if (o && (o.why === null || o.poor)) return { r, o };
+    }
+  }
+  return null;
+}
+
+/** One order of the staff's building plan: the building, its town, its price and its months. */
+export interface CivicOrder { region: number; line: string; label: string; town: string; cost: number; months: number; repair: boolean }
+
+/**
+ * (Release 2; the campaign playtest of 24 December 2026, find 9: "27,548 in hand in May 1941; 71 to 87 towns 'can
+ * build', one press each".) THE STAFF'S BUILDING PLAN: what this country's builders would order one after another with
+ * the treasury it has, down to `leave`, by the chooser every computer country builds by (civicNext), asked of all its
+ * home towns and not only the richest 30. A smaller budget is the same list cut short. Each is truly ordered here,
+ * through orderCivic, so that the next is chosen as it would be after it, and all of it is taken back before this
+ * returns: the war is left as it was.
+ */
+export function civicPlan(g: Game, nat: string, leave: number, keeps = false): CivicOrder[] {
+  const n = g.nations[nat], out: CivicOrder[] = [];
+  if (!civicRules(g) || !n?.alive || n.capital < 0) return out;
+  const home = civicAdvice(g, nat).home.map((id) => g.regions[id]);
+  const built = levelsBuilt(g, n, home);
+  let open = notSpoken(g, nat, home);
+  const pp = n.pp, queued = n.queue.length, next = g.nextBuild;
+  try {
+    for (;;) {
+      const pick = civicNext(g, nat, open, built, keeps);
+      if (!pick || n.pp < pick.o.cost + leave || !orderCivic(g, nat, pick.r.id, pick.o.line)) break;
+      out.push({ region: pick.r.id, line: pick.o.line, label: pick.o.label, town: townName(pick.r), cost: pick.o.cost, months: pick.o.months, repair: !!pick.o.repair });
+      built[pick.o.line] = (built[pick.o.line] ?? 0) + 1;
+      // (its builders all at work, nothing more can be chosen there: it is not asked again)
+      if (buildersFull(g, nat, pick.r.id)) open = open.filter((r) => r !== pick.r);
+    }
+  } finally { n.pp = pp; n.queue.length = queued; g.nextBuild = next; }
+  return out;
+}
 
 /**
  * A computer-run nation's building for the month. It sets aside a share of what it earned, and when that covers
@@ -854,31 +932,12 @@ export function civicAI(g: Game, nat: string, earned: number, keeps = false, wai
   // A big country has more builders: one gang at work for every 'gang' home provinces, and always one.
   const gangs = 1 + Math.floor(home.length / A.gang);
   // How many levels of each line it has already, counting what is on order: the line furthest behind its weight in the mix comes next.
-  const built: Record<string, number> = {};
-  for (const r of home) for (const { line, level } of civicAt(g, r.id)) built[line.id] = (built[line.id] ?? 0) + level;
-  for (const b of n.queue) if (b.what === 'civic' && b.item) built[b.item] = (built[b.item] ?? 0) + 1;
+  const built = levelsBuilt(g, n, home);
   // (Release 2, townqueue.ts) A town the player has queued buildings for is his: the staff builds only where nothing is queued.
-  const spoken = g.townQueue?.[nat];
-  const open = spoken?.length ? home.filter((r) => !spoken.some((q) => q.region === r.id)) : home;
+  const open = notSpoken(g, nat, home);
   for (let k = n.queue.filter((b) => b.what === 'civic').length; k < gangs; k++) {
     const have = g.flags[purse];
-    const lines = Object.keys(A.mix).sort((x, y) => (built[x] ?? 0) / A.mix[x] - (built[y] ?? 0) / A.mix[y] || A.mix[y] - A.mix[x]);
-    let pick: { r: Region; o: CivicOffer } | null = null;
-    // (Bombed buildings) What the bombs brought down is rebuilt first: it is cheaper than anything new.
-    if (bombedOn(g)) {
-      for (const r of open.slice(0, 30)) {
-        if (!CIVIC.lines.some((l) => rubbleOf(g, l.id, r.id) > 0)) continue;
-        const o = civicOffers(g, nat, r.id, keeps).find((x) => x.repair && (x.why === null || x.poor));
-        if (o) { pick = { r, o }; break; }
-      }
-    }
-    if (!pick) for (const line of lines) {
-      for (const r of open.slice(0, 30)) {
-        const o = civicOffers(g, nat, r.id, keeps).find((x) => x.line === line);
-        if (o && (o.why === null || o.poor)) { pick = { r, o }; break; }
-      }
-      if (pick) break;
-    }
+    const pick = civicNext(g, nat, open.slice(0, 30), built, keeps);
     if (!pick || have < pick.o.cost || n.pp < pick.o.cost + A.reserve) return;
     if (!orderCivic(g, nat, pick.r.id, pick.o.line)) return;
     g.flags[purse] = have - pick.o.cost;

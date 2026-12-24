@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 8c81248fb 2026-12-24. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of f38e7ce07 2026-12-24. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -4037,7 +4037,7 @@
         "rush: seconds a man is up in a rush [raw, regular, veteran] (the general: up 3 to 5 s, 10 to 20 m); gap: seconds between one turn's rush and the next's; stagger: the most seconds a pair rises after the first of its turn (by twos and threes; the leaders first). aside: after a rush, the share of men who crawl [least, most] metres aside before they fire (the enemy is aiming where they dropped).",
         "suppress: a round landing near a group of men (a squad, a section, a crew) adds to its suppression [metres it reaches, how much it adds] by weapon; it halves every 'half' seconds [raw, regular, veteran]; above 'down' the group's men keep their heads down and its rushes wait, but for its gunner and a share 'keep' who go on firing; above 'heavy' those in the open crawl for cover. rapid: the time between shots of men covering their mates' rushes, as a share of their usual (rapid fire).",
         "lift: metres from friendly foot within which the guns' and the mortars' rounds lift off a target into its depth ('deep' metres beyond its far side), and the support teams' machine guns shift to its far half. mission: a battery's or a mortar team's shoot at a new target, its spotter's signaller calling it on his radio: the call [least, most] seconds, one ranging round over the target ('range' metres off), a call, a second short of it, a call, then fire for effect, 'salvos' [least, most] every 'every' [least, most] seconds, then quiet [least, most] seconds and again (a call of 'again' seconds, no ranging); a mortar team's calls and quiet as a share 'mortar'. Fire over open sights is no mission.",
-        "tank: battle seconds between a tank's own aimed rounds in a fight [least, most] (the general: a round every 15 to 30 s at a weapon). tankMg (Brian, 22 November 04:10Z: 'make sure the machine gun from the gunner inside the tank also shoots some times at infantry', and 'the top machine gun cant be used unless the tank commander mans the gun'): of the men a tank block takes off the enemy's foot, the share that fall to her machine guns rather than her main gun's shells, in the open and in cover (woods, streets, works: there high explosive does more of it); each machine-gun round names its gun (g): the commander's 'roof' gun (only in the armies named, only with him up in the hatch, 'roofShare' of his tank's bursts), the hull gunner's when the target is within 'hullArc' degrees of her bow, else the 'coax' beside the main gun. A commander up in his hatch is exposed: a small-arms round that strikes his tank strikes him 'commander' of the time, a shell bursting on her 'splinter' of the time (the round carries cm: 1); she fights buttoned up from then, and her roof gun is silent. hold: metres to which a defence holds its fire: its machine guns, its riflemen [raw, regular, veteran] (the general: machine guns 300 to 400 m, rifles 200, veterans 100, raw troops open at 600 to 800 and give themselves away). counter: a defence counter-attacks once the enemy is within 'at' metres of its line, its rear platoons going 'ahead' metres forward of their places; xp: its pause times this [raw, regular, veteran]. flank: metres [least, most] the assault's men swing out toward the flank on a rush ('rush'), and the most they swing out from their places in the line ('out': the general, inside a platoon 40 to 60 m). smoke: as an assault goes out its platoons lay the school's 'smoke' rounds (a British platoon's 2-inch mortar 3; none for the Soviets) side by side 'spread' metres apart on the enemy's front corner on its flank, again every 'every' seconds while it is out; no harm (the 3D draws a screen drifting with the battle's wind); off ('on' false) until the 3D scene draws smoke rounds. With smoke on call (the battle's smoke switch, release 2, ruling 242 S6) the platoons lay none of these: each screen the rules lay (LandBattle.screens) is drawn as rounds from the block's base of fire, one each 'per' metres of its line, at most 'most' (the design director's looks-only knobs), each hanging ('hang') till the screen's end."
+        "tank: battle seconds between a tank's own aimed rounds in a fight [least, most] (the general: a round every 15 to 30 s at a weapon). tankMg (Brian, 22 November 04:10Z: 'make sure the machine gun from the gunner inside the tank also shoots some times at infantry', and 'the top machine gun cant be used unless the tank commander mans the gun'): of the men a tank block takes off the enemy's foot, the share that fall to her machine guns rather than her main gun's shells, in the open and in cover (woods, streets, works: there high explosive does more of it); each machine-gun round names its gun (g): the commander's 'roof' gun (only in the armies named, only with him up in the hatch, 'roofShare' of his tank's bursts), the hull gunner's when the target is within 'hullArc' degrees of her bow, else the 'coax' beside the main gun. A commander up in his hatch is exposed: a small-arms round that strikes his tank strikes him 'commander' of the time, a shell bursting on her 'splinter' of the time (the round carries cm: 1); she fights buttoned up from then, and her roof gun is silent. hold: metres to which a defence holds its fire: its machine guns, its riflemen [raw, regular, veteran] (the general: machine guns 300 to 400 m, rifles 200, veterans 100, raw troops open at 600 to 800 and give themselves away). counter: a defence counter-attacks once the enemy is within 'at' metres of its line, its rear platoons going 'ahead' metres forward of their places; xp: its pause times this [raw, regular, veteran]. flank: metres [least, most] the assault's men swing out toward the flank on a rush ('rush'), and the most they swing out from their places in the line ('out': the general, inside a platoon 40 to 60 m); 'deep': the most a rear rank stays behind the front one where they halt before the enemy. smoke: as an assault goes out its platoons lay the school's 'smoke' rounds (a British platoon's 2-inch mortar 3; none for the Soviets) side by side 'spread' metres apart on the enemy's front corner on its flank, again every 'every' seconds while it is out; no harm (the 3D draws a screen drifting with the battle's wind); off ('on' false) until the 3D scene draws smoke rounds. With smoke on call (the battle's smoke switch, release 2, ruling 242 S6) the platoons lay none of these: each screen the rules lay (LandBattle.screens) is drawn as rounds from the block's base of fire, one each 'per' metres of its line, at most 'most' (the design director's looks-only knobs), each hanging ('hang') till the screen's end."
       ],
       schools: {
         GER: { bound: "body", crawl: 0.1, final: "grenade", gunStays: false, counter: 10, smoke: 2 },
@@ -4100,7 +4100,7 @@
       tankMg: { kill: { open: 0.5, cover: 0.25 }, roof: ["USA", "GER"], roofShare: 0.33, hullArc: 25, commander: 0.02, splinter: 0.25 },
       hold: { mg: 350, rifle: [700, 200, 100] },
       counter: { at: 45, ahead: 12, xp: [2, 1, 0.6] },
-      flank: { rush: [14, 26], out: 45 },
+      flank: { rush: [14, 26], out: 45, deep: 14 },
       smoke: { on: true, every: 60, spread: 10, per: 15, most: 12 }
     },
     life: {
@@ -5445,6 +5445,7 @@
     shore: void 0,
     gapFor: void 0,
     gapAt: void 0,
+    mouth: void 0,
     lvTo: void 0,
     aim: void 0,
     shot: void 0,
@@ -5470,6 +5471,7 @@
     roadF: void 0,
     fired: void 0,
     burst: void 0,
+    bar: void 0,
     marks: void 0,
     el: void 0,
     rapid: void 0,
@@ -5492,6 +5494,7 @@
     esc: void 0,
     dodged: void 0,
     manned: void 0,
+    mannedTo: void 0,
     aside: void 0,
     lagTo: void 0,
     riseAt: void 0,
@@ -5506,8 +5509,15 @@
     doomAt: void 0,
     hug: void 0,
     hp: void 0,
+    kept: void 0,
+    stay: void 0,
+    hunt: void 0,
     low: void 0,
     lowAt: void 0,
+    tall: void 0,
+    tallAt: void 0,
+    sank: void 0,
+    rose: void 0,
     closing: void 0
   };
   var DR = drill_default;
@@ -5535,6 +5545,7 @@
   var CLOSE2 = ["woods", "buildings", "industry", "suburb"];
   var BUILT = ["buildings", "industry", "suburb"];
   var MOVING = /* @__PURE__ */ new Set(["walk", "run", "advance", "creep", "crawl", "flee", "drive", "reverse", "towed", "stretcher_front", "stretcher_rear"]);
+  var lastStep = (m, t) => m.v > 0 && t < m.until && MOVING.has(m.pose) && m.pose !== "creep" && m.pose !== "crawl";
   var CARRIED = /* @__PURE__ */ new Set(["ride", "mounted", "horses"]);
   var LYING = /* @__PURE__ */ new Set(["fire_prone", "hide", "crawl", "observe", "cower", "lmg_burst"]);
   var WATCHING = /* @__PURE__ */ new Set(["wait", "hide", "idle", "observe"]);
@@ -5545,6 +5556,15 @@
   var SNIPER_DRILL = { first: 15, every: [20, 45], hold: 1.5, range: 800 };
   var gauss = (a, b) => Math.sqrt(-2 * Math.log(Math.max(1e-9, a))) * Math.cos(2 * Math.PI * b);
   var CATCH_UP = 7.5;
+  var ON_THE_MOVE = /* @__PURE__ */ new Set(["column", "deploy", "bound", "limbered"]);
+  var STEP2 = { ahead: 0.75, least: 0.7, on: 0.6 };
+  var TALL = /* @__PURE__ */ new Map([["crawl", 0], ["hide", 0], ["fire_prone", 0], ["lmg_burst", 0], ["observe", 0], ["creep", 1], ["wait", 1], ["fire_kneel", 1], ["cower", 1]]);
+  var tallOf = (p) => TALL.get(p) ?? 2;
+  var whatHeIsAt = (m) => ({ pose: m.pose, v: m.v, spot: m.spot, cover: m.cover, aim: m.aim, until: m.until, slotAt: m.slotAt, el: m.el, rapid: m.rapid, hidden: m.hidden, rushed: m.rushed, shot: m.shot, sentry: m.sentry });
+  var BODY = { down: 1.2, up: 0.9, crawl: 3.5, pace: 1.4, rush: 1.2 };
+  var LANE = { long: 15, man: 0.35, off: 0.7, again: 0.3, wait: 1.2, by: [0.9, 1.4, 2, 2.8] };
+  var RING = 45;
+  var LINE_FRONT = { pace: 2.5, halted: 8, side: 0.5 };
   var UP_AGAIN = 20;
   var KILLED_MEAN = (() => {
     const v = Object.values(LAND.bearers.killed);
@@ -5559,6 +5579,7 @@
   var tankTop = (sq) => Math.max(TANK_TOP, Math.min(sq.speed, sq.u.speed ?? 0));
   var MOUNT = { off: 120, await: 45, down: 4.5, downAfter: 1, up: 5.5, upAfter: 6, stayAfter: 3, climb: 0.05, saddle: 1, span: 3 };
   var HOP = { hop: 0.65, same: 1.05, takes: 2.8, most: 15, tail: 4.1, abreast: 0.35, clear: 2.5, ring: 100 };
+  var PARK = 40;
   var RIDERS_RING = 120;
   var COVER_OF = { works: "works", bunker: "works", buildings: "building", industry: "building", suburb: "building", woods: "woods", rock: "rock", rough: "rough", field: "field" };
   var fwd = (f) => [Math.sin(f), Math.cos(f)];
@@ -5642,7 +5663,7 @@
     return [least, nx, ny];
   }
   var LEADS = { loader: ["mg", "at", "hmg", "mortar"], crew: ["gun"], rifle: ["officer"], holder: ["holder"], spotter: ["sniper"] };
-  var SPACE = { men: 1.6, crew: 1.1, cell: 2 };
+  var SPACE = { men: 1.6, crew: 1.1, cell: 2, pass: 0.6 };
   var NOBODY = [];
   var GUN_CREW = [[-1.4, -1.6], [1.4, -1.9], [-0.9, -3.4], [1, -3.8], [-2.4, -4.6], [2.2, -5.3], [0, -7.5], [-3, -8]];
   var Drill = class _Drill {
@@ -6163,6 +6184,9 @@
           lastY: u.y,
           heading: u.face,
           speed: 0,
+          vx: 0,
+          vy: 0,
+          pushed: false,
           track: [],
           wx: 0,
           wy: 0,
@@ -6338,6 +6362,9 @@
         lastY: u.y,
         heading: u.face,
         speed: 0,
+        vx: 0,
+        vy: 0,
+        pushed: false,
         track: [],
         wx: 0,
         wy: 0,
@@ -6460,8 +6487,10 @@
         sq.harm = sq.harm * 0.95 + lost / DT * 0.05;
         sq.lastStr = u.str;
         const moved = Math.hypot(u.x - sq.lastX, u.y - sq.lastY);
-        sq.speed = sq.speed * 0.8 + moved / DT * 0.2;
-        if (moved > 0.05) sq.heading = bearing2(sq.lastX, sq.lastY, u.x, u.y);
+        sq.vx = sq.vx * 0.8 + (u.x - sq.lastX) / DT * 0.2;
+        sq.vy = sq.vy * 0.8 + (u.y - sq.lastY) / DT * 0.2;
+        sq.speed = Math.hypot(sq.vx, sq.vy);
+        if (moved > 0.05 && sq.speed > 0.1) sq.heading = Math.atan2(sq.vx, sq.vy);
         sq.lastX = u.x;
         sq.lastY = u.y;
         sq.track.push(u.x, u.y);
@@ -6481,17 +6510,21 @@
           this.outriders(sq);
         } else if (t >= sq.nextThink) {
           sq.nextThink = t + 0.5;
+          const lately = this.lately(sq);
           if (this.byBook) this.feel(sq);
           this.think(sq);
           this.pairs(sq, this.space(sq));
           if (b.escort) this.escort(sq);
           if (sq.screenQ) this.screenRound(sq);
+          if (lately) this.keepsTo(sq, lately);
         }
         if (this.tankmind && u.kind === "arm" && !sq.esc && sq.phase !== "gone") this.minds(sq);
         if (this.hatches && u.kind === "arm" && !sq.esc) this.hatchNow(sq);
         if (this.shellwise) this.heeds(sq);
+        if (isFoot2(u)) this.fronts(sq);
         this.walk(sq);
         if (this.life) this.lowNow(sq);
+        this.heights(sq);
         this.fire(sq);
       }
       this.shellKills.clear();
@@ -7177,7 +7210,8 @@
         const list = this.escorts.get(k) ?? [];
         if (list.length < E.men) {
           const [bx, by2] = fwd(v.face), back = [v.x - bx * E.gap, v.y - by2 * E.gap];
-          const cand = sq.men.filter((m) => free(m) && Math.hypot(m.x - back[0], m.y - back[1]) < E.reach).sort((a, c) => Math.hypot(a.x - back[0], a.y - back[1]) - Math.hypot(c.x - back[0], c.y - back[1]) || a.n - c.n);
+          const ways = sq.speed > E.moving ? [fwd(u.face), fwd(sq.heading)] : [fwd(u.face)];
+          const cand = sq.men.filter((m) => free(m) && Math.hypot(m.x - back[0], m.y - back[1]) < E.reach && ways.every(([x, y]) => (back[0] - m.x) * x + (back[1] - m.y) * y > -E.gap)).sort((a, c) => Math.hypot(a.x - back[0], a.y - back[1]) - Math.hypot(c.x - back[0], c.y - back[1]) || a.n - c.n);
           for (const m of cand.slice(0, E.men - list.length)) {
             m.esc = k;
             list.push(m);
@@ -7187,15 +7221,18 @@
         const [fx, fy] = fwd(v.face), [rx, ry] = right(v.face), moving = (v.went ?? 0) > E.moving;
         list.forEach((m, i) => {
           if (m.esc !== k || !sq.men.includes(m)) return;
-          const back = E.gap + E.file * Math.floor(i / 2), side = (i % 2 ? 1 : -1) * E.side;
-          const p = [v.x - fx * back + rx * side, v.y - fy * back + ry * side];
-          m.spot = p;
+          const rev = v.pose === "reverse" && moving, dodge = m.dodged !== void 0 && t - m.dodged < E.clear.dodge;
+          const hand = dodge ? Math.sign((m.x - v.x) * rx + (m.y - v.y) * ry) || 1 : i % 2 ? 1 : -1;
+          const back = (rev ? 0 : E.gap) + E.file * Math.floor(i / 2), side = hand * (rev || dodge ? E.clear.out : E.side);
+          const on2 = moving ? (v.went ?? 0) * (rev ? -1 : 1) : 0;
+          const p = [v.x + fx * (on2 * STEP2.ahead - back) + rx * side, v.y + fy * (on2 * STEP2.ahead - back) + ry * side], d = Math.hypot(p[0] - m.x, p[1] - m.y);
+          m.spot = [p[0] + fx * on2 * STEP2.on, p[1] + fy * on2 * STEP2.on];
           m.slotAt = p;
           m.cover = "wreck";
           m.aim = void 0;
-          if (moving || Math.hypot(m.x - p[0], m.y - p[1]) > 1.5) {
+          if (moving || d > 1.5) {
             m.pose = "advance";
-            m.v = clamp2((v.went ?? 0) + 0.8, E.pace[0], E.pace[1]);
+            m.v = clamp2(moving ? d / STEP2.ahead : E.pace[1], Math.max(E.pace[0], Math.abs(on2) * STEP2.least), CATCH_UP);
             m.until = t + 1;
           }
         });
@@ -7248,7 +7285,7 @@
             m.dodged = t;
             m.spot = Math.hypot(m.spot[0] - m.x, m.spot[1] - m.y) < 0.5 ? out : m.spot;
             if (m.esc === void 0) m.spot = out;
-            if (o.v.manned !== void 0 && t - o.v.manned > DR.hulls.men.patience) m.aside = [out[0], out[1], t + DR.hulls.men.aside];
+            if (m.aside || o.v.mannedTo !== void 0 && t - o.v.mannedTo < 0.5 && t - o.v.manned > DR.hulls.men.patience) m.aside = [out[0], out[1], t + DR.hulls.men.aside];
             break;
           }
         }
@@ -7408,10 +7445,10 @@
           return cap2;
         };
         let cap = room(way + turn3);
-        if (cap > 0.05) m.manned = void 0;
-        else if (!D2 && m.lined === void 0) {
+        if (cap <= 0.05 && !D2 && m.lined === void 0) {
           const t = this.b.t;
-          m.manned ?? (m.manned = t);
+          if (m.mannedTo === void 0 || t - m.mannedTo > 1) m.manned = t;
+          m.mannedTo = t;
           if (t - m.manned > H.men.wait) {
             if (last && Math.hypot(who.x - m.spot[0], who.y - m.spot[1]) < half + 0.5) out.stop = true;
             else for (const a of H.men.round) {
@@ -8007,9 +8044,9 @@
       if (u.state === "routing") return "flee";
       if (u.order?.kind === "withdraw" || u.gives || u.fellBack) return "fallback";
       if (sq.ran && u.state === "wavering") return "rally";
-      const moving = sq.speed > 0.6 && !!u.order;
+      const moving = !!u.order && sq.speed > (ON_THE_MOVE.has(sq.phase) ? 0.4 : 0.8);
       const near = this.nearestGap(u);
-      if (u.kind === "art") return moving ? "limbered" : "battery";
+      if (u.kind === "art") return moving || this.swept(sq) ? "limbered" : "battery";
       const hot = sq.harm > DR.pin.harm * this.pinScale(u) || b.t - sq.shelledAt < DR.pin.shelled;
       if (u.state === "wavering" && (u.engaged !== void 0 || hot)) return "pinned";
       if (hot && !moving && u.kind !== "arm") return this.byBook && u.engaged !== void 0 && u.state === "steady" ? "fight" : "pinned";
@@ -8022,6 +8059,22 @@
       if (P && P.phase === "guns" && P.role[u.id] === "main" && !u.taken && near < DR.ranges.column) return "startline";
       if (u.reserve === "held" && near > 250) return "rest";
       return near < DR.ranges.column || u.side === "def" ? "hold" : "rest";
+    }
+    /**
+     * A support team at work whose block goes on with no order: friends coming through it push it along with them, up to a
+     * hundred metres (sim.spread). Once its weapons stand well off their places in its line, its crews take them up and go
+     * with it, and set them up where it comes to rest. (Left at work, each made for the place it had been set up at while
+     * the block's ring drew it after the block, so its crew ran three steps and dropped on one knee twice a second.)
+     */
+    swept(sq) {
+      const u = sq.u;
+      if (!this.teamwork || u.team !== "mg" && u.team !== "mor" || u.order || sq.speed <= (sq.phase === "limbered" ? 0.4 : 0.8)) return false;
+      if (sq.phase === "limbered") return true;
+      return this.up(sq).some((g) => {
+        if (!CREWED.has(g.role)) return false;
+        const [a, l] = this.slot(sq, g, "line"), s = toWorld(u, u.face, a, l);
+        return Math.hypot(s[0] - g.x, s[1] - g.y) > DR.teamwork.lag;
+      });
     }
     /** How readily its men go to ground: raw troops sooner, veterans later. */
     pinScale(u) {
@@ -8382,9 +8435,43 @@
           this.freshNow.add(m);
           continue;
         }
-        (held2 ?? (held2 = [])).push([m, { pose: m.pose, v: m.v, spot: m.spot, cover: m.cover, aim: m.aim, until: m.until, slotAt: m.slotAt, el: m.el, rapid: m.rapid, hidden: m.hidden, rushed: m.rushed, shot: m.shot, sentry: m.sentry }]);
+        (held2 ?? (held2 = [])).push([m, whatHeIsAt(m)]);
       }
       return held2;
+    }
+    /**
+     * The men of a block who went to ground or got up a moment ago (BODY), and what each is at: put back to it where this
+     * look would have them up or down again at once (keepsTo). A block's looks come twice a second, and a man who dropped
+     * at one and was called on at the next threw himself down and was on his feet again within half a second, thousands of
+     * times a battle.
+     */
+    lately(sq) {
+      if (!isFoot2(sq.u) || sq.boarding !== void 0 || sq.hop !== void 0 || sq.phase === "flee") return null;
+      const t = this.b.t;
+      let list = null;
+      for (const m of sq.men) if (m.tallAt !== void 0 && m.fell === void 0 && !m.job && t - m.tallAt < (m.sank ? BODY.down : m.rose ? BODY.up : 0)) (list ?? (list = [])).push([m, whatHeIsAt(m)]);
+      return list;
+    }
+    keepsTo(sq, lately) {
+      if (sq.phase === "flee" || sq.phase === "gone" || sq.boarding !== void 0 || sq.hop !== void 0) return;
+      const t = this.b.t, hit = sq.phase === "pinned";
+      for (const [m, was] of lately) {
+        if (m.fell !== void 0 || m.job || CARRIED.has(m.pose) || (m.sank ? tallOf(m.pose) <= m.tall : hit || tallOf(m.pose) >= m.tall)) continue;
+        if (this.life && this.fresh(sq, m)) m.lagTo = t + 0.5;
+        Object.assign(m, was);
+      }
+    }
+    /** How high each man on foot is drawn now, since when, and whether he went down or got up to it (keepsTo). */
+    heights(sq) {
+      if (!isFoot2(sq.u)) return;
+      for (const m of sq.men) {
+        const h = tallOf(m.pose);
+        if (h === m.tall) continue;
+        m.sank = m.tall !== void 0 && h < m.tall && !CARRIED.has(m.pose);
+        m.rose = m.tall !== void 0 && h > m.tall && !CARRIED.has(m.pose);
+        m.tall = h;
+        m.tallAt = this.b.t;
+      }
     }
     /** Whether a man takes his block's phase up this think: its first, or (squad life) his own moment for it just come. */
     fresh(sq, m) {
@@ -8451,7 +8538,7 @@
       const [e0, e1] = gun ? P.gun : P.every, [f0, f1] = gun ? P.gunFor : P.for;
       const every = e0 + (e1 - e0) * roll(this.seed, u.id, m.n, 141), at = t + every * roll(this.seed, u.id, m.n, 142), win = Math.floor(at / every);
       const len = f0 + (f1 - f0) * roll(this.seed, u.id, m.n, win, 143), ph = at - win * every;
-      return ph < len ? t + (len - ph) : void 0;
+      return ph < len && len - ph > 0.8 ? t + (len - ph) : void 0;
     }
     /**
      * Squad life: no line on the move is dressed as on parade. Each man drifts a few paces ahead of and behind his place
@@ -8510,6 +8597,7 @@
       const u = sq.u, t = this.b.t;
       const was = sq.phase;
       let ph = this.phaseOf(sq);
+      if ((ph === "fight" && was === "bound" || ph === "bound" && was === "fight") && t - sq.since < 2) ph = was;
       let got = false;
       const hulls = sq.of !== void 0 && sq.veh.length > 0 && sq.veh.every((v) => DR.mech.armoured.includes(v.ml ?? ""));
       const cue = hulls ? this.b.hullThreat(u) : ph === "fight" || ph === "pinned" || ph === "hold" || ph === "startline" || this.nearestGap(u) < DR.ranges.debus || sq.harm > 0;
@@ -8630,7 +8718,8 @@
       m.v = 0;
       const routed = m.pose === "flee" || this.life && sq.phase === "flee";
       if (m.pr) {
-        m.pose = routed ? "cower" : "wait";
+        const L2 = routed ? void 0 : this.leadOf(sq, m);
+        m.pose = routed ? "cower" : L2 && !(L2.v > 0 && MOVING.has(L2.pose)) ? this.besides(sq.u, L2, 1) : m.pose === "crawl" ? "hide" : "wait";
         return;
       }
       switch (m.role) {
@@ -8650,6 +8739,14 @@
           m.pose = routed ? "cower" : sq.phase === "battery" && !this.teamwork ? "deployed" : "wait";
           return;
         default: {
+          if (m.pose === "walk" && sq.phase === "fight" && m.role !== "officer" && m.aid === void 0 && !routed) {
+            m.aim = this.aimAt(m, this.threat(sq.u));
+            if (m.aim) {
+              m.pose = "fire_stand";
+              m.until = this.b.t + 0.6;
+              return;
+            }
+          }
           m.until = Math.max(m.until, this.b.t + 1.5);
           if (routed) {
             m.pose = "cower";
@@ -8663,7 +8760,7 @@
           if (!m.aim && m.role !== "officer" && (sq.phase === "fight" || sq.phase === "pinned")) m.aim = this.aimAt(m, this.threat(sq.u));
           if (m.aim && m.role !== "officer") m.pose = this.firePose(m);
           else {
-            m.pose = m.role === "mg" && sq.phase !== "fight" ? "hide" : "wait";
+            m.pose = m.role === "mg" && sq.phase !== "fight" || m.pose === "crawl" ? "hide" : "wait";
             if (this.life && (sq.phase === "hold" || sq.phase === "startline")) m.pose = this.watchPose(sq, m, this.nearestGap(sq.u), m.pose);
           }
         }
@@ -8810,18 +8907,19 @@
           m.hand = void 0;
         }
         const [oa, ol] = L2.role === "gun" ? GUN_CREW[i % GUN_CREW.length] : L2.role === "officer" ? [[-2.5, -1.2], [2.2, -2.2], [0.6, -4]][i % 3] : L2.role === "holder" ? [i % 2 ? 3 : -3, -1] : CREWED.has(L2.role) ? [i % 2 ? 2 : -2, -4 - 2.5 * Math.floor(i / 2)] : L2.role === "at" ? i ? [-1.5, -3] : [1.3, -0.6] : ((o) => [o[0], o[1] - 3 * Math.floor(i / 3)])([[-1.6, -0.6], [1.5, -3.5], [-2, -5.5]][i % 3]);
-        const moving = MOVING.has(L2.pose) && L2.v > 0;
-        const lw = Math.hypot(L2.spot[0] - L2.x, L2.spot[1] - L2.y), la = moving && lw > 0 ? Math.min(lw, L2.v * 0.75) / lw : 0;
+        const moving = MOVING.has(L2.pose) && L2.v > 0 && !L2.hp;
+        const lw = Math.hypot(L2.spot[0] - L2.x, L2.spot[1] - L2.y), la = moving && lw > 0 ? Math.min(lw, L2.v * STEP2.ahead) / lw : 0;
         const toSeat = moving && this.teamwork && CREWED.has(L2.role) && sq.phase === "battery";
         const anchor = toSeat ? { x: L2.spot[0], y: L2.spot[1] } : moving ? { x: L2.x + (L2.spot[0] - L2.x) * la, y: L2.y + (L2.spot[1] - L2.y) * la } : L2;
         let lie = L2.face;
+        const [by2, side] = this.keptBy(L2, moving && lw > 2.5, i === 0);
         if (toSeat) {
           const te = this.aimOf(u);
           const dir = te ? null : this.threatDir(sq);
           lie = te ? bearing2(anchor.x, anchor.y, te.x, te.y) : Math.atan2(dir[0], dir[1]);
         }
         const carried = L2.pose === "mounted" || L2.pose === "ride" || L2.pose === "horses";
-        let p = this.leash(sq, toSeat ? toWorld(anchor, lie, ...this.post(sq, m, L2, i)) : toWorld(anchor, L2.face, oa, ol), -4);
+        let p = this.leash(sq, toSeat ? toWorld(anchor, lie, ...this.post(sq, m, L2, i)) : toWorld(anchor, by2, oa * side, ol), -4);
         if (room && !carried) {
           if (moving && !booked.has(L2)) {
             booked.add(L2);
@@ -8865,11 +8963,17 @@
           continue;
         }
         if (moving) {
+          const had = m.pose;
           m.pose = L2.pose === "towed" ? "walk" : L2.pose;
-          m.v = Math.min(CATCH_UP, Math.max(L2.v, d / 1.2));
+          if (lw > L2.v * STEP2.ahead + 0.05) {
+            m.v = clamp2(d / STEP2.ahead, L2.v * STEP2.least, CATCH_UP);
+            m.spot = this.leash(sq, [p[0] + (L2.spot[0] - L2.x) / lw * L2.v * STEP2.on, p[1] + (L2.spot[1] - L2.y) / lw * L2.v * STEP2.on], -4);
+          } else m.v = Math.min(CATCH_UP, Math.max(L2.v, d / 1.2));
+          if (m.pose === "crawl" && m.v > (had === "creep" ? 1.4 : 1.8)) m.pose = m.v > (had === "advance" ? 2.2 : 2.8) ? "advance" : "creep";
+          else if (m.pose === "creep" && m.v > (had === "advance" ? 2.2 : 3)) m.pose = "advance";
           continue;
         }
-        const still = L2.hidden && (L2.role === "gun" || CREWED.has(L2.role)) || L2.pose === "cower" ? "cower" : L2.role === "gun" ? L2.pose === "fire" ? "fire" : i === 0 && u.engaged === void 0 ? "idle" : "wait" : L2.role === "sniper" ? "observe" : L2.pose === "lmg_burst" || L2.pose === "fire_prone" || L2.pose === "hide" ? "hide" : L2.pose === "idle" && L2.role === "officer" ? "wait" : L2.pose === "idle" ? "idle" : "wait";
+        const still = this.besides(u, L2, i);
         if (d > 0.45) {
           const far = d > 8;
           m.pose = far ? "run" : still === "hide" || still === "cower" ? "crawl" : "creep";
@@ -8880,6 +8984,37 @@
         }
       }
     }
+    /** The pose of one who keeps by a man (the i-th of them) while that man stays where he is. */
+    besides(u, L2, i) {
+      if (L2.hp) return "hide";
+      const gun = L2.role === "gun" || CREWED.has(L2.role);
+      if (L2.hidden && gun || L2.pose === "cower") return "cower";
+      if (L2.role === "gun") return L2.pose === "fire" ? "fire" : i === 0 && u.engaged === void 0 ? "idle" : "wait";
+      if (L2.role === "sniper") return "observe";
+      if (L2.pose === "lmg_burst" || L2.pose === "fire_prone" || L2.pose === "hide") return "hide";
+      return L2.pose === "idle" && L2.role !== "officer" ? "idle" : "wait";
+    }
+    /**
+     * How the men who keep by one stand by him (pairs): the way their places are laid out from, and which side of him they
+     * lie. While he goes (more than a hop), his way; while he stays, the way he settled on, whatever way he looks round, till he has turned
+     * well off it and stays so: laid out from his face at each look, his men went round him with it, a step every half
+     * second. An officer who turns about keeps his runners on the side of the field they are on. At a gun, the way her
+     * trails lie: laid afresh for each round, a few degrees over and back, she does not send her crew half a metre over
+     * and back with her.
+     */
+    keptBy(L2, going, look) {
+      const K = L2.kept ?? (L2.kept = [L2.face, 1, L2.face]);
+      if (look) {
+        const gun = L2.role === "gun" || CREWED.has(L2.role);
+        const way = going && !gun ? Math.atan2(L2.spot[0] - L2.x, L2.spot[1] - L2.y) : L2.face, off = Math.abs(wrap(way - K[0]));
+        if (going || off > (gun ? 0.2 : 0.7) && Math.abs(wrap(L2.face - K[2])) < 0.1) {
+          if (L2.role === "officer" && off > Math.PI / 2) K[1] = K[1] === 1 ? -1 : 1;
+          K[0] = gun && !going && off < 0.6 ? wrap(way - Math.sign(wrap(way - K[0])) * 0.2) : way;
+        }
+        K[2] = L2.face;
+      }
+      return [K[0], K[1]];
+    }
     /**
      * Room between the men of a section block (SPACE): the key men's and the rest's places (all but those who keep by a
      * weapon or an officer, whom pairs places after), each kept clear of the places of those before him (key men first,
@@ -8889,30 +9024,64 @@
      */
     space(sq) {
       if (sq.tier < 1) return void 0;
-      const M = this.memo(sq), t = this.b.t, room = /* @__PURE__ */ new Map();
+      const M = this.memo(sq), t = this.b.t, ways = /* @__PURE__ */ new Map(), room = this.others(sq, ways);
       const order = [...M.up].sort((a, c) => (a.j === void 0 ? 0 : 1) - (c.j === void 0 ? 0 : 1) || (a.sec ?? a.k) - (c.sec ?? c.k) || (a.j ?? 0) - (c.j ?? 0));
       for (const m of order) {
         if (VEHICLE.has(m.role) || CARRIED.has(m.pose) || sq.boarding !== void 0) continue;
         const going = MOVING.has(m.pose) && m.v > 0, at = going ? m.spot : [m.x, m.y];
         const tw = this.teamwork && !going && CREWED.has(m.role) ? sq.tw?.guns.get(m) : void 0, planted = !!tw?.at && tw.set <= t;
-        const p = planted ? at : this.leash(sq, this.clear(room, sq, m, at), -4);
+        const p = planted ? at : this.clear(room, sq, m, this.leash(sq, at, -4));
         if (Math.hypot(p[0] - at[0], p[1] - at[1]) > 0.05) {
           m.spot = p;
           if (!going) {
             const low = m.pose === "fire_prone" || m.pose === "hide" || m.pose === "cower" || m.pose === "lmg_burst" || m.pose === "observe";
-            m.pose = low ? "crawl" : "creep";
-            m.v = low ? 1.2 : 2;
+            m.pose = low ? "crawl" : tallOf(m.pose) === 2 ? "walk" : "creep";
+            m.v = low ? 1.2 : m.pose === "walk" ? 1.4 : 2;
             m.until = t + 1;
             m.aim = void 0;
           }
         }
         this.bookRoom(room, m, p);
+        if (going) {
+          if (this.within(ways, m)) m.v *= 0.85;
+          this.bookRoom(ways, m, [m.x, m.y]);
+        }
+      }
+      return room;
+    }
+    /** Whether a man stands in one of those booked in a room. */
+    within(room, m) {
+      const cx = Math.floor(m.x / SPACE.cell), cy = Math.floor(m.y / SPACE.cell);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of room.get((cx + i) * 65536 + cy + j) ?? NOBODY) if (q.m !== m && nearer(q.x - m.x, q.y - m.y, 0.65)) return true;
+      return false;
+    }
+    /**
+     * The room as it stands before a block's own men are placed: the men of the blocks of its side beside it or among it,
+     * and their batteries' spotters, each where he is or is going. (Two blocks drawn up over each other had men lie in one
+     * another for as long as both kept still, and their runners run in step inside each other.) In 'ways', where those on
+     * their way are now, of the blocks before it in the list.
+     */
+    others(sq, ways) {
+      const room = /* @__PURE__ */ new Map(), u = sq.u, r = Math.hypot(u.w, u.d) / 2 + 10;
+      for (const o of this.squads.values()) {
+        if (o === sq || o.u.side !== u.side || !live(o.u)) continue;
+        if (o.fo) {
+          for (const m of o.fo) if (nearer(m.spot[0] - u.x, m.spot[1] - u.y, r)) this.bookRoom(room, m, m.spot);
+        }
+        if (o.tier < 1 || o.boarding !== void 0 || !nearer(o.u.x - u.x, o.u.y - u.y, r + Math.hypot(o.u.w, o.u.d) / 2)) continue;
+        for (const m of this.memo(o).stand) {
+          if (VEHICLE.has(m.role) || CARRIED.has(m.pose)) continue;
+          const going = m.v > 0 && MOVING.has(m.pose), at = going ? m.spot : [m.x, m.y];
+          if (nearer(at[0] - u.x, at[1] - u.y, r)) this.bookRoom(room, m, at);
+          if (going && o.u.id < u.id && nearer(m.x - u.x, m.y - u.y, r)) this.bookRoom(ways, m, [m.x, m.y]);
+        }
       }
       return room;
     }
     /**
      * The nearest place to p clear of every man booked in the room (SPACE): p itself, or the first free of the points on
-     * rings round it (0.8 to 4 m out, nearest first, from a turn of his own); in a crowd beyond that, p.
+     * rings round it (0.8 to 4 m out, nearest first, from a turn of his own) within the block's ring; in a crowd beyond
+     * that, p. (Brought back onto the ring after, men at its edge all came to lie on one line, in each other.)
      */
     clear(room, sq, m, p) {
       const free = (x, y) => {
@@ -8929,7 +9098,10 @@
         const n = Math.max(8, Math.round(r * 6));
         for (let i = 0; i < n; i++) {
           const a = a0 + i * 2 * Math.PI / n, x = p[0] + Math.sin(a) * r, y = p[1] + Math.cos(a) * r;
-          if (free(x, y)) return [x, y];
+          if (free(x, y)) {
+            const q = [x, y];
+            if (this.leash(sq, q, -4) === q) return q;
+          }
         }
       }
       return p;
@@ -9036,6 +9208,10 @@
       }
       const span2 = rings[rings.length - 1] + sep + 1;
       const near = mates.filter((o) => o !== m && o.fell === void 0 && !o.pr && Math.abs(o.spot[0] - p[0]) < span2 && Math.abs(o.spot[1] - p[1]) < span2);
+      const hulks = [], off = VEHICLE.has(m.role) ? this.hullOf(sq, m)[0] : 0;
+      if (off) {
+        for (const q of this.squads.values()) for (const o of q.men) if (o.fell !== void 0 && (o.role === "tank" || o.role === "lorry") && Math.abs(o.x - p[0]) < span2 && Math.abs(o.y - p[1]) < span2) hulks.push(o);
+      }
       let best = { x: p[0], y: p[1], kind: "none", v: -Infinity };
       for (const [cx0, cy0] of cand) {
         const cx = clamp2(cx0, 3, f.w - 3), cy = clamp2(cy0, 3, f.h - 3);
@@ -9047,6 +9223,7 @@
         let s = c.v - (settle ? 8e-3 : 0.015) * Math.hypot(cx - p[0], cy - p[1]);
         if (!(s > best.v)) continue;
         for (const o of near) if (nearer(o.spot[0] - cx, o.spot[1] - cy, sep)) s -= 0.3;
+        if (hulks.some((o) => nearer(o.x - cx, o.y - cy, off))) s -= 2;
         if (s > best.v) best = { x: cx, y: cy, kind: c.kind, v: s };
       }
       if (best.v === -Infinity) best = { x: clamp2(p[0], 3, f.w - 3), y: clamp2(p[1], 3, f.h - 3), kind: "none", v: 0 };
@@ -9690,7 +9867,8 @@
         m.via = veh ? this.wayFor(sq, m) : this.gateFor(sq, m);
       }
       while (m.via?.length && Math.hypot(m.via[0][0] - m.x, m.via[0][1] - m.y) < (veh ? this.b.gates.length || this.b.lanes.length ? DR.ways.reach[0] : DR.ways.reach[1] : 0.4)) {
-        m.via.shift();
+        const by2 = m.via.shift();
+        if (veh) m.mouth = by2;
         if (!m.via.length) {
           m.viaAt = [m.x, m.y];
           m.via = veh ? this.wayFor(sq, m) : this.gateFor(sq, m);
@@ -9708,7 +9886,7 @@
         m.via = this.gateFor(sq, m, true);
       }
       while (m.via?.length && Math.hypot(m.via[0][0] - m.x, m.via[0][1] - m.y) < DR.ways.reach[0]) {
-        m.via.shift();
+        m.mouth = m.via.shift();
         if (!m.via.length) {
           m.gapAt = [m.x, m.y];
           m.via = this.gateFor(sq, m, true);
@@ -9729,7 +9907,7 @@
       if (!this.trodden.some((g) => Math.abs(g.x - k.x) < 2 && Math.abs(g.y - k.y) < 2)) this.trodden.push({ x: k.x, y: k.y, width: LAND.crossing.width });
     }
     gateFor(sq, m, veh = false) {
-      const g = this.b.gateOn(m.x, m.y, m.spot[0], m.spot[1], 0, veh);
+      const long = veh ? this.hullOf(sq, m)[0] / 2 : 0, g = this.b.gateOn(m.x, m.y, m.spot[0], m.spot[1], 0, long);
       if (!g) return void 0;
       const [lx, ly] = this.leash(sq, [g.x, g.y], veh ? DR.ways.leash : 0);
       if (Math.hypot(lx - g.x, ly - g.y) > 0.5) return void 0;
@@ -9744,17 +9922,19 @@
         nx = -nx;
         ny = -ny;
       }
-      const half = Math.max(0, (g.width ?? 3) / 2 - 0.5), o = veh ? 0 : (roll(this.seed, sq.u.id, m.n, 61) * 2 - 1) * half, S = veh ? this.hullOf(sq, m)[0] / 2 + 3 : 1.5;
+      const half = Math.max(0, (g.width ?? 3) / 2 - 0.5), o = veh ? 0 : (roll(this.seed, sq.u.id, m.n, 61) * 2 - 1) * half, S = veh ? long + 3 : 1.5;
       const cx = g.x + hx * o, cy = g.y + hy * o, at = (m.x - g.x) * nx + (m.y - g.y) * ny;
       const inGap = Math.abs((m.x - cx) * hx + (m.y - cy) * hy) <= half + 0.5;
       const way = [];
+      const mouth = [cx - nx * S, cy - ny * S];
+      if (veh && !inGap && m.mouth && !farther(m.mouth[0] - mouth[0], m.mouth[1] - mouth[1], 0.5) && at > -S - DR.ways.reach[1] && at < S - 0.3 && Math.abs((m.x - cx) * hx + (m.y - cy) * hy) <= half + DR.ways.reach[1]) return [[cx + nx * S, cy + ny * S]];
       if (veh && !inGap && at < -S - DR.ways.lead + 1) way.push([cx - nx * (S + DR.ways.lead), cy - ny * (S + DR.ways.lead)]);
-      if (!inGap || at < -S + 0.3) way.push([cx - nx * S, cy - ny * S]);
+      if (!inGap || at < -S + 0.3) way.push(mouth);
       if (!inGap || at < S - 0.3) way.push([cx + nx * S, cy + ny * S]);
       return way.length ? way : void 0;
     }
     leash(sq, p, extra = 0) {
-      const u = sq.u, m = (sq.phase === "flee" ? 70 : 45) + extra;
+      const u = sq.u, m = (sq.phase === "flee" ? 70 : RING) + extra;
       if (!sq.ax || sq.ax[0] !== u.face) {
         const [rx0, ry0] = right(u.face), [fx0, fy0] = fwd(u.face);
         sq.ax = [u.face, rx0, ry0, fx0, fy0];
@@ -9765,11 +9945,19 @@
       return a === a0 && l === l0 ? p : [u.x + a * rx + l * fx, u.y + a * ry + l * fy];
     }
     /**
+     * The way a block's vehicles go: the ground it made over the last few seconds (MOUNT.span). Its way of the moment
+     * swings by ten degrees and back at every look as it wheels or is shoved, and a lorry that steers for a point a second
+     * ahead along that wove from side to side down the road.
+     */
+    bearing(sq) {
+      return sq.net > 0.5 ? Math.atan2(sq.wx, sq.wy) : sq.heading;
+    }
+    /**
      * Keeps a man (a tank, a lorry) at a place that moves with his block: he heads a little ahead of it, so he keeps its
      * pace and never stops short; one left behind closes up faster. When the block halts he reaches it and settles.
      */
     follow(sq, m, s, pose, mul = 1, pace = sq.speed, slack = 0) {
-      const v = pace, on = v > 0.4, [hx, hy] = fwd(sq.heading);
+      const v = pace, on = v > 0.4, [hx, hy] = fwd(VEHICLE.has(m.role) ? this.bearing(sq) : sq.heading);
       if (!on && this.trunks && VEHICLE.has(m.role)) s = this.stand(sq, m, s);
       const off = Math.hypot(s[0] - m.x, s[1] - m.y), behind = (s[0] - m.x) * hx + (s[1] - m.y) * hy;
       const lead = on ? v * 1.5 + clamp2(-behind, 0, 10) : 0;
@@ -9781,7 +9969,8 @@
       if (ahead2 && jog > 0) m.spot = [m.x + hx * (jog * 1.5 + 3), m.y + hy * (jog * 1.5 + 3)];
       const own = this.ownpace && on && !ahead2 && !VEHICLE.has(m.role) && !CREWED.has(m.role) && !CARRIED.has(pose) && !m.pr;
       m.v = own ? v * this.paceOf(sq, m, behind, mul) : on ? ahead2 ? jog : v * (behind > 6 ? 1.4 * mul : behind > 2 ? 1.1 : behind < -2 ? 0.85 : 1) : off > 1 ? 2.5 : 0;
-      m.pose = pose === "walk" && m.v > 2.5 ? "run" : pose === "creep" && m.v > 2.8 ? "advance" : pose === "crawl" && m.v > 1.6 ? "creep" : pose;
+      const was = m.pose;
+      m.pose = pose === "walk" && m.v > (was === "run" ? 2 : 2.8) ? "run" : pose === "creep" && m.v > (was === "advance" ? 2.2 : 3) ? "advance" : pose === "crawl" && m.v > (was === "creep" ? 1.4 : 1.8) ? "creep" : pose;
       m.v = Math.min(m.v, m.role === "tank" ? tankTop(sq) : m.role === "lorry" || m.role === "gun" ? 16 : pose === "ride" ? 14 : CATCH_UP);
       if (m.v === 0) {
         m.spot = [m.x, m.y];
@@ -9811,13 +10000,20 @@
     /** Sends a man to a place near p (the best shelter there unless 'open'), at a pace, in a pose. */
     go(sq, m, p, pose, pace, until, dir, reach) {
       p = this.leash(sq, p, -4);
-      const best = this.seek(sq, m, p, dir ?? this.threatDir(sq), sq.men, reach);
+      const low = tallOf(m.pose) === 0, best = this.seek(sq, m, p, dir ?? this.threatDir(sq), sq.men, reach);
       m.spot = [best.x, best.y];
       m.cover = best.kind;
       m.slotAt = p;
       m.pose = pose;
       m.v = pace;
       m.until = until;
+      if (VEHICLE.has(m.role) || pose === "crawl") return;
+      const d = Math.hypot(best.x - m.x, best.y - m.y);
+      if (low && d < BODY.crawl) {
+        m.pose = "crawl";
+        m.v = BODY.pace;
+        m.until = Math.max(until, this.b.t + d / BODY.pace + 0.5);
+      } else m.v = Math.min(pace, Math.max(1.4, d / BODY.rush));
     }
     /** The firing pose for where he lies: standing in fieldworks or at a window, kneeling in woods or behind rocks or a crest, lying in the open. */
     firePose(m) {
@@ -9892,6 +10088,26 @@
       }
     }
     /**
+     * The way the men's line faces as it comes on (advance). The rules wheel a block toward wherever it marches, in a
+     * second or two: where it went round a wood or along the front, every man's place swung round with it, both ends of a
+     * line a hundred metres long cut across its middle, and it came on as a crowd with its back half to the enemy. The line
+     * comes round no faster than the men at its ends can walk it (LINE_FRONT.pace), and in sight of an enemy it keeps its front
+     * to within LINE_FRONT.side of him, whichever way it goes.
+     */
+    fronts(sq) {
+      const u = sq.u, on = sq.phase === "deploy" || sq.phase === "bound";
+      let to = u.face;
+      if (on) {
+        const e = this.threat(u);
+        if (e && this.b.gap(u, e) < DR.ranges.column) {
+          const at = Math.atan2(e.x - u.x, e.y - u.y);
+          to = at + clamp2(wrap(u.face - at), -LINE_FRONT.side, LINE_FRONT.side);
+        }
+      }
+      const was = sq.front ?? u.face, step = (on ? LINE_FRONT.pace : LINE_FRONT.halted) / Math.max(10, u.w / 2) * DT;
+      sq.front = wrap(was + clamp2(wrap(to - was), -step, step));
+    }
+    /**
      * On the march toward the enemy, in open order across the block's front. Within striking range or under fire it goes
      * by fire and movement: where the block itself goes slowly, the two teams leapfrog, one rushing to the next cover while
      * the other lies firing; where it goes fast, all advance at the crouch and a rolling few drop to fire a moment, then
@@ -9907,6 +10123,7 @@
       const vLeap = book ? CATCH_UP * 0.85 * bk.rush / bk.cyc : 4.7 * N.rush / (N.rush + N.halt);
       sq.leap = sq.leap ? v < vLeap * 1.1 : v < vLeap * 0.9;
       const dbl = u.order?.kind === "move" && !!u.order.run;
+      const pushed = sq.pushed = under && !dbl && Math.cos(h - u.face) < (sq.pushed ? 0.2 : -0.2);
       for (const m of this.up(sq)) {
         let [a, l] = this.slot(sq, m, "line");
         if (this.life && !VEHICLE.has(m.role) && !CREWED.has(m.role)) {
@@ -9914,7 +10131,7 @@
           a += da;
           l += dl;
         }
-        const s = toWorld(u, u.face, a, l);
+        const s = toWorld(u, sq.front ?? u.face, a, l);
         if (!under || dbl) {
           m.aim = void 0;
           m.until = t + 1;
@@ -9929,7 +10146,7 @@
           m.el = void 0;
           continue;
         }
-        if (sq.leap) {
+        if (sq.leap && !pushed) {
           let cyc = N.rush + N.halt, off = N.wave ? 0 : m.team === 2 ? cyc / 2 : 0, rush = N.rush;
           if (book) {
             const first = m.lead || m.j === void 0 && m.role === "rifle" || bound === "body" && m.role === "mg";
@@ -9947,7 +10164,7 @@
             rush = len;
           }
           const gain = (s[0] - m.x) * hx + (s[1] - m.y) * hy, behind = gain > 30;
-          const lead = v * (rush + (cyc - rush) / 2);
+          const lead = v * (rush + (cyc - rush) / 2) * clamp2(1.5 * Math.cos(h - u.face), 0, 1);
           if (rushing && m.rushed !== n && gain + lead < 3) m.rushed = n;
           if (book && rushing && m.rushed !== n && !behind && !MOVING.has(m.pose) && this.downed(sq, m)) {
             m.rushed = n;
@@ -10011,8 +10228,9 @@
             ph = (ph - this.teamShare(sq, m) * DR.life.rush.roll + 600) % 6;
             drop = 1.2 + roll(this.seed, u.id, m.n, Math.floor((t - this.turnFor(sq, m, bound) * 2 + 600) / 6), 107);
           }
-          const gain = (s[0] - m.x) * hx + (s[1] - m.y) * hy, behind = gain > 12;
-          if (ph < drop && m.role !== "officer" && !behind) {
+          const gain = (s[0] - m.x) * hx + (s[1] - m.y) * hy, behind = gain > (pushed && MOVING.has(m.pose) ? 3 : 12);
+          const worth2 = pushed || !MOVING.has(m.pose) || drop - ph >= BODY.down * 0.75 && gain + v * BODY.down < 12;
+          if ((pushed || ph < drop) && worth2 && m.role !== "officer" && !behind) {
             if (m.pose !== "fire_prone" && m.pose !== "lmg_burst" && m.pose !== "fire_kneel") {
               m.spot = [m.x, m.y];
               m.cover = "none";
@@ -10122,9 +10340,9 @@
           m.aim = void 0;
           continue;
         }
-        if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1) continue;
+        if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1 || lastStep(m, t)) continue;
         m.v = 0;
-        if (t < m.until && m.pose !== "creep" && m.pose !== "crawl") continue;
+        if (t < m.until && !MOVING.has(m.pose)) continue;
         const aim = this.aimAt(m, e), near = aim ? Math.hypot(aim[0] - m.x, aim[1] - m.y) : 999;
         const r = roll(this.seed, u.id, m.n, t, 6);
         if (sq.harm > DR.pin.harm * 0.5 && m.role !== "mg" && r < 0.25) {
@@ -10194,6 +10412,7 @@
       }
       for (const m of men) {
         if (m.role === "officer") continue;
+        if (m.hunt && m.hunt[0] >= t) continue;
         const [a, l] = this.slot(sq, m, "line");
         const s = toWorld(u, u.face, a, l);
         const lv = this.supOf(sq, m), down = lv > BOOK.suppress.down;
@@ -10209,10 +10428,10 @@
             m.el = 2;
             continue;
           }
-          if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1) continue;
+          if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1 || lastStep(m, t)) continue;
           m.v = 0;
           m.el = 2;
-          if (t >= m.until) {
+          if (t >= m.until || MOVING.has(m.pose)) {
             m.aim = this.aimFor(sq, m, e);
             m.pose = m.aim ? this.firePose(m) : "wait";
             m.until = t + 2 + 2 * roll(this.seed, u.id, m.n, t, 6);
@@ -10220,9 +10439,12 @@
           continue;
         }
         const first = this.life ? this.fresh(sq, m) : fresh;
-        const moved = first || Math.hypot(s[0] - m.slotAt[0], s[1] - m.slotAt[1]) > 6 + (this.life ? 6 * roll(this.seed, u.id, m.n, 158) : 0) && (first || this.rises(sq, m));
+        if (first) m.stay = home || VEHICLE.has(m.role) || CREWED.has(m.role) ? void 0 : this.stayOf(u, m, s);
+        const [bx, by2] = m.stay ? [s[0] + m.stay[0], s[1] + m.stay[1]] : s;
+        const moved = first || Math.hypot(bx - m.slotAt[0], by2 - m.slotAt[1]) > 6 + (this.life ? 6 * roll(this.seed, u.id, m.n, 158) : 0) && (first || this.rises(sq, m));
         if (moved || t >= m.until + (m.role === "mg" ? 20 : 30) * (0.6 + 0.8 * roll(this.seed, u.id, m.n, Math.floor(t / 20)))) {
-          this.go(sq, m, s, down ? "crawl" : "creep", down ? 1.2 : 2.5, t + 1, dir);
+          if (!moved && m.stay) m.stay = Math.hypot(m.stay[0], m.stay[1]) < 4 ? void 0 : [m.stay[0] / 2, m.stay[1] / 2];
+          this.go(sq, m, m.stay ? [s[0] + m.stay[0], s[1] + m.stay[1]] : s, down ? "crawl" : "creep", down ? 1.2 : 2.5, t + 1, dir, first && !home ? 10 : void 0);
           if (this.life && !down) {
             const far = Math.hypot(m.spot[0] - m.x, m.spot[1] - m.y) > DR.life.rush.sprint * 2;
             m.pose = far ? this.upright(sq, m) ? "run" : "advance" : "creep";
@@ -10232,10 +10454,10 @@
           m.el = 1;
           continue;
         }
-        if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1) continue;
+        if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1 || lastStep(m, t)) continue;
         m.v = 0;
         m.el = home && !out ? void 0 : 1;
-        if (t < m.until && m.pose !== "creep" && m.pose !== "crawl") continue;
+        if (t < m.until && !MOVING.has(m.pose)) continue;
         const r = roll(this.seed, u.id, m.n, t, 6);
         if (home && e && gap > (S.hold ?? (m.role === "mg" ? BOOK.hold.mg : BOOK.hold.rifle[band]))) {
           m.pose = this.watchPose(sq, m, gap, m.role === "mg" ? "hide" : "wait");
@@ -10272,6 +10494,17 @@
         }
         if (home && m.cover === "none" && u.dug) m.until = Math.min(m.until, t + 1);
       }
+    }
+    /**
+     * A block's advance halted by a fight: how far from his place in its line (s) a man of the base of fire goes to ground.
+     * His last rush took him ahead of it or left him short: he fires from about where he is, and works his way into the line
+     * as he shifts his place, where once every man ahead of it got up and ran back 20 m under the enemy's rifles.
+     */
+    stayOf(u, m, s) {
+      const [hx, hy] = m.v > 0 && Math.hypot(m.spot[0] - m.x, m.spot[1] - m.y) < 8 ? m.spot : [m.x, m.y];
+      const [rx, ry] = right(u.face), [fx, fy] = fwd(u.face), dx = hx - s[0], dy = hy - s[1];
+      const a = clamp2(dx * rx + dy * ry, -12, 12), l = clamp2(dx * fx + dy * fy, -8, 30);
+      return Math.hypot(a, l) < 3 ? void 0 : [rx * a + fx * l, ry * a + fy * l];
     }
     /**
      * Where a man just down crawls aside to (the drill book: the enemy is aiming where he dropped): a metre or three to
@@ -10378,10 +10611,11 @@
       m.el = 2;
       if (MOVING.has(m.pose) && Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1 && t < m.until + 1) return;
       const dE = this.toBox(m, e), down = lv > BOOK.suppress.down;
-      const [a] = this.slot(sq, m, "line"), mx = m.x - u.x, my = m.y - u.y;
+      const [a, l] = this.slot(sq, m, "line"), mx = m.x - u.x, my = m.y - u.y;
       const da = a + sq.flank * BOOK.flank.out - (mx * rx + my * ry), edge = (e.x - m.x) * fx + (e.y - m.y) * fy - e.d / 2;
-      if (wavering && !down) {
-        const sa = clamp2(da, -8, 8), p = [m.x + rx * sa + fx * (edge + 4), m.y + ry * sa + fy * (edge + 4)];
+      const back = Math.max(0, u.d / 2 - 4 - l), room = u.d / 2 + RING - 4 - back - (mx * fx + my * fy);
+      if (wavering && !down && Math.min(edge + 4, room) > 2) {
+        const sa = clamp2(da, -8, 8), sl = Math.min(edge + 4, room), p = [m.x + rx * sa + fx * sl, m.y + ry * sa + fy * sl];
         if (final === "grenade" && dE < G2 && m.pose !== "throw_grenade" && (m.shot === void 0 || t - m.shot > 6) && roll(this.seed, u.id, m.n, Math.floor(t / 3), 98) < 0.5) {
           m.v = 0;
           m.spot = [m.x, m.y];
@@ -10423,7 +10657,7 @@
         rushing = p0 >= d0 && p0 < d0 + len;
         rush = len;
       }
-      const dl = edge - G2 * 0.7;
+      const dl = Math.min(edge - G2 * 0.7 - Math.min(back, BOOK.flank.deep), room);
       if (rushing && m.rushed !== n && !down && dl > 2) {
         const F = BOOK.flank.rush, swing = F[0] + (F[1] - F[0]) * roll(this.seed, u.id, m.n, n, 3), step = 10 + 10 * roll(this.seed, u.id, m.n, n, 4);
         const sa = clamp2(da, -swing, swing), sl = clamp2(dl, 0, Math.max(3, step - Math.abs(sa) * 0.5));
@@ -10495,12 +10729,13 @@
         const s = toWorld(u, u.face, a, l);
         if (this.fresh(sq, m) || Math.hypot(s[0] - m.slotAt[0], s[1] - m.slotAt[1]) > 5 + (this.life ? 5 * roll(this.seed, u.id, m.n, 158) : 0) && this.rises(sq, m) || m.v > 0 && t >= m.until) {
           this.go(sq, m, s, "creep", 2.5, t + 1, dir);
+          m.aim = void 0;
           continue;
         }
         if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1) continue;
         m.v = 0;
         m.aim = void 0;
-        if (m.role === "at" && m.hidden) continue;
+        if (m.role === "at" && (m.hidden || m.hunt && m.hunt[0] >= t)) continue;
         m.pose = this.watchPose(sq, m, near, m.role === "mg" ? "hide" : near < 600 ? "wait" : roll(this.seed, u.id, m.n, Math.floor(t / 8)) < 0.3 ? "idle" : "wait");
       }
     }
@@ -10645,7 +10880,7 @@
       const u = sq.u, t = this.b.t;
       if (u.kind === "mot") {
         sq.veh.forEach((v, i) => {
-          const s = toWorld(u, sq.heading, 0, u.d / 2 - 8 - i * 18);
+          const s = toWorld(u, this.bearing(sq), 0, u.d / 2 - 8 - i * 18);
           this.follow(sq, v, s, "drive");
           v.until = t + 1;
         });
@@ -10907,7 +11142,7 @@
           v.cover = "none";
           v.until = t + 1;
           if (!off.length) {
-            this.follow(sq, v, toWorld(u, sq.heading, 0, u.d / 2 - 8 - i * 18), "drive");
+            this.follow(sq, v, toWorld(u, this.bearing(sq), 0, u.d / 2 - 8 - i * 18), "drive");
             return;
           }
           all = false;
@@ -11034,7 +11269,7 @@
         const s = toWorld(u, u.face, (i - (sq.veh.length - 1) / 2) * 24, -u.d / 2 - 110);
         if (Math.hypot(s[0] - v.slotAt[0], s[1] - v.slotAt[1]) > 25 || t < 0.2) {
           const best = this.seek(sq, v, s, this.threatDir(sq), sq.veh, 30);
-          v.spot = [best.x, best.y];
+          v.spot = this.thisSide(sq, v, [best.x, best.y]);
           v.slotAt = s;
           v.cover = best.kind;
           v.pose = "drive";
@@ -11044,6 +11279,29 @@
           v.v = 0;
         }
       });
+    }
+    /**
+     * Where a lorry parks that is bound for p: there, or this side of the first hedge or wall on her way with no gate in it
+     * for her (a lorry does not climb a bank), so long as that is PARK metres behind her block's line at least.
+     */
+    thisSide(sq, v, p) {
+      if (!this.b.hedges.length) return p;
+      const u = sq.u, half = this.hullOf(sq, v)[0] / 2, [fx, fy] = fwd(u.face);
+      let x = v.x, y = v.y;
+      for (let i = 0; i < 4; i++) {
+        const k = this.b.hedgeMeet(x, y, p[0], p[1]);
+        if (!k) return p;
+        const side = (p[0] - k.x) * -k.hy + (p[1] - k.y) * k.hx < 0 ? -1 : 1, nx = -k.hy * side, ny = k.hx * side, g = this.b.gateOn(x, y, p[0], p[1], 0, half);
+        if (g) {
+          x = g.x + nx * (half + 3);
+          y = g.y + ny * (half + 3);
+          continue;
+        }
+        const l = Math.hypot(k.x - x, k.y - y), ux = (k.x - x) / l, uy = (k.y - y) / l, to = l - (half + 2.5) / Math.max(0.25, ux * nx + uy * ny);
+        const at = to > 0 ? [x + ux * to, y + uy * to] : [x, y];
+        return (at[0] - u.x) * fx + (at[1] - u.y) * fy < -u.d / 2 - PARK ? at : p;
+      }
+      return p;
     }
     /**
      * The anti-tank team's ambush: once enemy tanks come within range of a block holding or fighting where it stands, its
@@ -11057,10 +11315,12 @@
       const at = this.up(sq).find((m) => m.role === "at");
       const tanks = b.units.filter((e) => e.side !== u.side && e.kind === "arm" && fighting(e) && !e.hid && b.gap(u, e) < DR.ranges.ambush);
       if (at) {
-        if (!tanks.length || sq.speed > 0.6) at.hidden = void 0;
+        if (!tanks.length || ON_THE_MOVE.has(sq.phase)) at.hidden = void 0;
         else {
           const tk = tanks.reduce((m, e) => b.gap(u, e) < b.gap(u, m) ? e : m, tanks[0]);
-          const [rx, ry] = right(u.face), side = Math.sign((tk.x - u.x) * rx + (tk.y - u.y) * ry) || 1;
+          const [rx, ry] = right(u.face), off = (tk.x - u.x) * rx + (tk.y - u.y) * ry;
+          const side = at.hunt && Math.abs(off) < u.w / 4 ? at.hunt[1] : Math.sign(off) || 1;
+          at.hunt = [t + 1, side];
           const end = toWorld(u, u.face, side * (u.w / 2 - 4), u.d / 2 - 6);
           const dir = [(tk.x - end[0]) / (Math.hypot(tk.x - end[0], tk.y - end[1]) || 1), (tk.y - end[1]) / (Math.hypot(tk.x - end[0], tk.y - end[1]) || 1)];
           const close = b.gap(u, tk) < 150 || tk.engaged === u.id;
@@ -11119,12 +11379,12 @@
       if (sq.phase !== "fight" && sq.phase !== "hold" && sq.phase !== "startline") return;
       const o = this.up(sq).find((m) => m.role === "officer");
       if (!o || t < sq.officerAt) return;
-      sq.officerAt = t + 8 + 8 * roll(this.seed, u.id, t);
       const team = Math.floor(t / 8) % 3;
       const mates = this.up(sq).filter((m) => m.team === team && m !== o);
       const by2 = mates.length ? mates[Math.floor(roll(this.seed, u.id, t, 1) * mates.length)] : null;
       const p = by2 ? [by2.spot[0] - Math.sin(u.face) * 4, by2.spot[1] - Math.cos(u.face) * 4] : toWorld(u, u.face, 0, -u.d / 2 + 6);
       this.go(sq, o, p, "creep", 2.5, t + 6, void 0, 5);
+      sq.officerAt = t + Math.hypot(o.spot[0] - o.x, o.spot[1] - o.y) / 2.5 + 6 + 8 * roll(this.seed, u.id, t);
     }
     // ---- Tanks --------------------------------------------------------------------------------------------------------
     /**
@@ -11200,19 +11460,32 @@
         if (m.pose === "halt" && m.shot !== void 0 && t - m.shot < 1.5) m.pose = "fire";
       }
     }
-    /** Her own place in her block (across, along): in a line abreast, or a wedge with the platoon leader (k 0) at its point. */
+    /**
+     * Where a tank left behind by her block makes for: the place her own orders give her (mind, tanks). Sent to a rifleman's
+     * place in the line instead, at the other end of the block, she swung about at every order till she had caught up.
+     */
+    tankPlace(sq, m) {
+      const u = sq.u, ph = m.tm?.ph ?? sq.phase;
+      if (ph === "column") return toWorld(u, sq.heading, 0, u.d / 2 - 10 - Math.max(0, this.up(sq).filter((x) => x.role === "tank").indexOf(m)) * 22);
+      const [a, l] = m.tm ? this.mindPlace(u, m, ph === "deploy" || ph === "bound" ? "wedge" : "line") : this.placeOf(u, u.figures0 - 1 - m.k);
+      return toWorld(u, u.face, a, l);
+    }
+    /**
+     * Her own place in her block (across, along): in a line abreast, or a wedge with the platoon leader (k 0) at its point.
+     * She keeps to the same side of him in both: the fourth tank crossed the whole block behind her mates each time it
+     * went from the one to the other. (The wedge is the one the rules lay their lanes through the hedges by: sim laneOn.)
+     */
     mindPlace(u, m, form) {
       const T = DR.tankmind, n0 = Math.max(1, u.figures0), gap = n0 > 1 ? clamp2((u.w - 20) / (n0 - 1), T.gap[0], T.gap[1]) : 0;
       const ja = T.jit * (2 * roll(this.seed, u.id, m.n, 211) - 1), jl = T.jit * (2 * roll(this.seed, u.id, m.n, 212) - 1);
+      const r = (m.k % 2 ? -1 : 1) * Math.ceil(m.k / 2);
       let a, l;
       if (form === "line") {
-        const j = m.k === 0 ? Math.min(1, n0 - 1) : m.k === 1 ? 0 : m.k;
-        a = (j - (n0 - 1) / 2) * gap;
+        a = (r + Math.floor(n0 / 2) - (n0 - 1) / 2) * gap;
         l = u.d * 0.15;
       } else {
-        const r = Math.ceil(m.k / 2);
-        a = m.k === 0 ? 0 : (m.k % 2 ? -1 : 1) * gap * r * 0.75;
-        l = u.d * 0.3 - r * 14;
+        a = r * gap * 0.75;
+        l = u.d * 0.3 - Math.abs(r) * 14;
       }
       return [clamp2(a + ja, -u.w * 0.45, u.w * 0.45), clamp2(l + jl, -u.d * 0.4, u.d * 0.4)];
     }
@@ -11784,9 +12057,10 @@
         w.pick = void 0;
         const [a, l] = this.slot(sq, g, "line"), s = toWorld(u, u.face, a, l);
         const moved = !w.slot || Math.hypot(s[0] - w.slot[0], s[1] - w.slot[1]) > 12;
-        if (w.at && !moved) continue;
-        if (w.at && w.set <= t && (u.order?.kind === "move" || u.order?.kind === "withdraw")) continue;
-        if (w.at && w.set <= t) {
+        const lost = !!w.at && this.leash(sq, w.at) !== w.at;
+        if (w.at && !moved && !lost) continue;
+        if (w.at && !lost && w.set <= t && (u.order?.kind === "move" || u.order?.kind === "withdraw")) continue;
+        if (w.at && !lost && w.set <= t) {
           if (Math.hypot(w.at[0] - s[0], w.at[1] - s[1]) <= C.site.reach) {
             w.slot = s;
             w.resite = void 0;
@@ -12722,7 +12996,7 @@
               }
             }
             if (crowd && !veh && s > 0.02 && s < d - 1e-9 && MOVING.has(m.pose)) {
-              let rx = 0, ry = 0, slow = 1;
+              let rx = 0, ry = 0, slow = 1, lim = Math.PI / 6;
               const cx = Math.floor(m.x / SPACE.cell), cy = Math.floor(m.y / SPACE.cell);
               for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of crowd.get((cx + i) * 65536 + cy + j) ?? NOBODY) {
                 if (q === m || q.fell !== void 0) continue;
@@ -12744,7 +13018,8 @@
                 rx += px * w;
                 ry += py * w;
                 const mj = m.j ?? 0, qj = q.j ?? 0;
-                if (ox * ux + oy * uy < 0 && (mj > qj || mj === qj && m.n > q.n)) slow = Math.min(slow, Math.max(0.35, od / SPACE.men));
+                if (q.v > 0 && (q.went ?? 0) < SPACE.pass * m.v) lim = Math.PI / 3;
+                else if (ox * ux + oy * uy < 0 && (mj > qj || mj === qj && m.n > q.n)) slow = Math.min(slow, Math.max(0.35, od / SPACE.men));
               }
               s *= slow;
               if (rx || ry) {
@@ -12752,7 +13027,7 @@
                 const bl = Math.hypot(bx, by2) || 1;
                 bx /= bl;
                 by2 /= bl;
-                const turnBy = Math.atan2(ux * by2 - uy * bx, ux * bx + uy * by2), lim = Math.PI / 6, a = clamp2(turnBy, -lim, lim);
+                const turnBy = Math.atan2(ux * by2 - uy * bx, ux * bx + uy * by2), a = clamp2(turnBy, -lim, lim);
                 const ca = Math.cos(a), sa = Math.sin(a);
                 [ux, uy] = [ux * ca - uy * sa, ux * sa + uy * ca];
               }
@@ -12803,8 +13078,12 @@
         const fast = m.role === "tank" ? tankTop(sq) : veh ? 16 : m.pose === "ride" || m.pose === "mounted" ? 14 : CATCH_UP, need2 = m.late ? fast : Math.min(fast, Math.max(3, sq.speed * 1.25));
         const own = m.role !== "holder" && m.pose !== "ride" && m.pose !== "mounted" && sq.boarding === void 0;
         if (own && gd > 2 && m.role !== "lorry") {
-          const [a, l] = this.slot(sq, m, sq.phase === "rest" ? "rest" : "line");
-          m.slotAt = toWorld(u, u.face, a, l);
+          if (m.role === "tank") {
+            if (!sq.esc) m.slotAt = this.tankPlace(sq, m);
+          } else {
+            const [a, l] = this.slot(sq, m, sq.phase === "rest" ? "rest" : "line");
+            m.slotAt = toWorld(u, sq.phase === "deploy" || sq.phase === "bound" ? sq.front ?? u.face : u.face, a, l);
+          }
           m.spot = this.leash(sq, m.slotAt, -4);
         } else if (sq.boarding === void 0) m.spot = this.leash(sq, m.spot, extra ? extra - 4 : -4);
         const back = (p) => m.role === "tank" && !m.deck && !m.lined && Math.hypot(p[0] - m.x, p[1] - m.y) < 30 && Math.abs(wrap(Math.atan2(p[0] - m.x, p[1] - m.y) - m.face)) > 1.9;
@@ -13162,11 +13441,87 @@
           const k = tw ? 1 : (coax ? 2 : 1) * (quick ? BOOK.rapid : 1);
           if (m.burst === void 0) m.burst = t + k * (short ? lo * 0.3 : hi) * roll(this.seed, u.id, m.n, t * 10, 41);
           else if (t >= m.burst) {
+            if (!coax && !hmg && this.holds(sq, m, m.aim)) continue;
             m.burst = t + k * (lo + (hi - lo) * roll(this.seed, u.id, m.n, t * 10, 42));
             this.round(sq, m, w, m.aim);
           }
         } else m.burst = void 0;
       }
+    }
+    /** Whether a man holds his next burst (LANE): not turned to his target yet, or a friend in the way; he may step across to a clear line then. */
+    holds(sq, m, aim) {
+      const t = this.b.t, dx = aim[0] - m.x, dy = aim[1] - m.y, d = Math.hypot(dx, dy);
+      if (d < 1) return false;
+      if (Math.abs(wrap(Math.atan2(dx, dy) - m.face)) > LANE.off) {
+        m.burst = t + DT;
+        return true;
+      }
+      const far = Math.min(d - 1, LANE.long), tall = Math.max(1, tallOf(m.pose)), o = this.barred(m, sq.u.side, m.x, m.y, dx / d, dy / d, far, tall);
+      if (!o) {
+        m.bar = void 0;
+        return false;
+      }
+      m.burst = t + LANE.again;
+      m.bar ?? (m.bar = t);
+      if (t - m.bar < LANE.wait || o !== "house" && o.v > 0 || m.v > 0 || m.pr || m.esc || m.hand || CREWED.has(m.role) || m.cover === "building" || m.cover === "works" || sq.boarding !== void 0) return true;
+      const side = roll(this.seed, sq.u.id, m.n, 631) < 0.5 ? 1 : -1;
+      for (const by2 of LANE.by) for (const a of [by2 * side, -by2 * side]) {
+        const x = m.x + dy / d * a, y = m.y - dx / d * a, p = this.leash(sq, [x, y], -4);
+        if (p[0] !== x || p[1] !== y || LAND.pace.foot[groundOf(this.b.field, x, y)] <= 0 || this.houses?.meets(m.x, m.y, x, y, 0.4) || !this.roomAt(m, x, y)) continue;
+        const ax = aim[0] - x, ay = aim[1] - y, l = Math.hypot(ax, ay);
+        if (this.barred(m, sq.u.side, x, y, ax / l, ay / l, far, tall)) continue;
+        const low = tallOf(m.pose) === 0;
+        m.spot = [x, y];
+        m.pose = low ? "crawl" : tallOf(m.pose) === 2 ? "walk" : "creep";
+        m.v = low ? BODY.pace : 1.4;
+        m.until = t + by2 / m.v + 0.3;
+        m.aim = void 0;
+        m.burst = void 0;
+        m.bar = void 0;
+        return true;
+      }
+      m.bar = t;
+      return true;
+    }
+    /** Whether a place is SPACE.men clear of every mate, and of where he is going. */
+    roomAt(m, x, y) {
+      for (const o of this.squads.values()) {
+        if (!live(o.u) || !nearer(o.u.x - x, o.u.y - y, Math.hypot(o.u.w, o.u.d) / 2 + RING + 2)) continue;
+        for (const q of this.memo(o).stand) if (q !== m && (nearer(q.x - x, q.y - y, SPACE.men) || nearer(q.spot[0] - x, q.spot[1] - y, SPACE.men))) return false;
+      }
+      return true;
+    }
+    /**
+     * Who of a man's own side is in his line of fire from (x, y) along (ux, uy), 'far' metres out (LANE): a man on his feet
+     * or, for one who fires from a knee or lying, on his knee; or a vehicle that is no wreck. Or a house, whosever it is.
+     */
+    barred(m, side, x, y, ux, uy, far, tall) {
+      if (m.cover !== "building" && this.houses?.meets(x, y, x + ux * far, y + uy * far, 0)) return "house";
+      const mx = x + ux * far / 2, my = y + uy * far / 2;
+      for (const o of this.squads.values()) {
+        if (o.u.side !== side || !live(o.u) || !nearer(o.u.x - mx, o.u.y - my, Math.hypot(o.u.w, o.u.d) / 2 + RING + far / 2)) continue;
+        for (const q of this.memo(o).stand) {
+          const ox = q.x - x, oy = q.y - y, along = ox * ux + oy * uy;
+          if (along < 0.6 || along > far || q === m || Math.abs(ox * uy - oy * ux) > LANE.man || VEHICLE.has(q.role) || CARRIED.has(q.pose) || tallOf(q.pose) < tall) continue;
+          return q;
+        }
+      }
+      if (this.hullGrid) for (let i = Math.floor((mx - far / 2 - 5) / 10), i1 = Math.floor((mx + far / 2 + 5) / 10); i <= i1; i++) for (let j = Math.floor((my - far / 2 - 5) / 10), j1 = Math.floor((my + far / 2 + 5) / 10); j <= j1; j++) for (const h of this.hullGrid.get(i * 65536 + j) ?? NOBODY) {
+        if (h.fixed || h.sq.u.side !== side || h.m === m) continue;
+        const f = this.hullFace(h.m), s = Math.sin(f), c = Math.cos(f), ox = x - h.m.x, oy = y - h.m.y;
+        let k0 = 0.3, k1 = far;
+        for (const [o, v, e] of [[ox * s + oy * c, ux * s + uy * c, h.l], [ox * c - oy * s, ux * c - uy * s, h.w]]) {
+          if (Math.abs(v) < 1e-6) {
+            if (Math.abs(o) > e) k1 = -1;
+            continue;
+          }
+          const a = (-e - o) / v, z = (e - o) / v;
+          k0 = Math.max(k0, Math.min(a, z));
+          k1 = Math.min(k1, Math.max(a, z));
+        }
+        if (k0 < k1) return h.m;
+      }
+      return void 0;
     }
     /** The enemy block a point is in (or nearest, within 60 m of its ground). */
     blockAt(side, p) {
@@ -14246,6 +14601,7 @@
   var OPEN_GROUND2 = ["open", "field", "road", "bridge", "marsh"];
   var GATE_CELL = 25;
   var GATE_REACH = 120;
+  var GATE_ROUND = 35;
   var HEDGE_KINDS = ["hedgerow", "bank", "garden", "wall"];
   var kindOf = (k) => Math.max(0, HEDGE_KINDS.indexOf(k));
   var NO_SEGS = [];
@@ -16843,10 +17199,11 @@
     }
     /**
      * The gate a man going from (x0, y0) to (x1, y1) goes through, where his straight way meets a hedge (more than 'skip'
-     * metres out): the gate nearest where it meets it, within GATE_REACH, that he can walk to straight. Null where his way
-     * meets no hedge, or no gate serves: he climbs the bank there.
+     * metres out): the gate nearest where it meets it, within GATE_REACH, that he can walk to straight and is not far out of
+     * his way (GATE_ROUND, on foot). Null where his way meets no hedge, or no gate serves: he climbs the bank there.
+     * 'drives' is half a vehicle's length, 0 for a man on foot.
      */
-    gateOn(x0, y0, x1, y1, skip = 0, drives = false) {
+    gateOn(x0, y0, x1, y1, skip = 0, drives = 0) {
       const at = this.hedgeCross(x0, y0, x1, y1, skip);
       if (!at || Math.hypot(at[0] - x1, at[1] - y1) < 0.75) return null;
       const near = [];
@@ -16859,11 +17216,29 @@
         if ((drives || g.flat) && !farther(dx, dy, GATE_REACH)) near.push({ g, d: Math.hypot(dx, dy) });
       }
       near.sort((a, b) => a.d - b.d);
-      for (const { g } of near) {
+      for (const { g, d } of near) {
+        if (!drives && d > GATE_ROUND || this.throughAlready(g, x0, y0, x1, y1, drives)) continue;
         const to = this.hedgeCross(x0, y0, g.x, g.y, skip);
         if (!to || Math.hypot(to[0] - g.x, to[1] - g.y) <= LAND.hide.hedge.gap) return g;
       }
       return null;
+    }
+    /**
+     * Whether a man at (x0, y0) bound for (x1, y1) has gate g behind him: he stands on his place's side of its hedge, and
+     * nothing lies between him and the gate's mouth on that side. Where two hedges meet by a gate his straight way met the
+     * second as he came out of it, the same gate was still the nearest, and he ran back in and out of it for good; so did a
+     * lorry, round and round by the gate for as long as the battle lasted. A vehicle is through once her tail is clear.
+     */
+    throughAlready(g, x0, y0, x1, y1, drives) {
+      const h = this.hedgeDir(g.x, g.y);
+      if (!h) return false;
+      let nx = -h[1], ny = h[0];
+      if ((x1 - g.x) * nx + (y1 - g.y) * ny < 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      const by2 = (x0 - g.x) * nx + (y0 - g.y) * ny, inLine = Math.abs((x0 - g.x) * h[0] + (y0 - g.y) * h[1]) <= (g.width ?? 3) / 2;
+      return by2 > (inLine ? 1.2 : 0.2) + drives && !this.hedgeCross(x0, y0, g.x + nx * 1.5, g.y + ny * 1.5);
     }
     /** The way the hedge line nearest (x, y) runs there, a unit vector: null where none passes within LAND.hide.hedge.near. */
     hedgeDir(x, y) {

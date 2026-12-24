@@ -81,7 +81,7 @@ import {
   type PrizeIncome, type PrizeKind, type PrizeMark, type PrizesView, type ScorchPolicy,
 } from './prizes';
 import {
-  appoint, cabinetBill, cabinetOff, decree, govMul, government, headAsked, headGiven, headOf, noteReadings, officeSecure, promise, promiseTargets, promiseTerms, setAside, setCabinet, setCanFall, standBy, takeBack,
+  appoint, cabinetBill, cabinetOff, decree, govMul, government, headAsked, headGiven, headOf, noteReadings, officeSecure, promise, promiseTargets, promiseTerms, setAside, setAsideInAlarm, setCabinet, setCanFall, standBy, takeBack,
   whyNotAppoint, whyNotDecree, whyNotPromise, whyNotSetAside, whyNotStandBy, whyNotTakeBack, type GovView, type PromiseTarget, type PromiseTerms,
 } from './government';
 import { footingView, orderFooting, whyNotFooting, type FootingId, type FootingView } from './footing';
@@ -266,6 +266,8 @@ export function beginHuman(g: Game): void {
   stormNews(g);
   // (The supply window: his month opens on a fresh supply picture, whatever his desks and his queue did.)
   ensureSupply(g);
+  // Last of all, the alarm for his country as his card will read it: a cabinet that heeds it sets its directive to take a town aside (release 2; nothing with that switch off).
+  setAsideInAlarm(g);
 }
 
 export function endHuman(g: Game): void {
@@ -2946,7 +2948,9 @@ export function rivalStaff(g: Game, nat: string): StaffView | null {
   }
   const cap = n.capital >= 0 ? g.regions[n.capital].name : 'its capital';
   const line = !n.atWar.length ? 'At peace: its staff has no plan of attack.'
-    : !source ? `Where its main effort will fall is not known. An agent reading its books in ${cap} would learn it.`
+    // (24 December 2026, from a war as America at Theatre command: a player whose staff runs his agents has none to
+    // send, and is not told to send one. Words only.)
+    : !source ? (staffRuns(g, me, 'spies') ? `Where its main effort will fall is not known: your staff has no agent reading its books in ${cap}.` : `Where its main effort will fall is not known. An agent reading its books in ${cap} would learn it.`)
     : efforts.length ? efforts.map((e) => `Main effort: ${e.name}, against ${name(e.enemy)}, until ${turnToDate(e.to).label}${e.target !== e.first ? `. It has moved on to ${e.targetName}` : ''}.`).join(' ')
     : offensives.length ? `A general offensive against ${offensives.map((o) => name(o.enemy)).join(' and ')}, under way since ${turnToDate(Math.min(...offensives.map((o) => o.since))).label}.`
     : 'It stands on the defensive: no main effort is named.';

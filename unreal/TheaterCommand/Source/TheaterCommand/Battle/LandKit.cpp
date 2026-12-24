@@ -4373,6 +4373,14 @@ namespace LandKit
 		return It == Times.begin() ? -1e9 : *(It - 1);
 	}
 
+	double Vehicle::SinceShot(double T) const { return std::min(1e9, T - Latest(Shots, T)); }
+
+	double Vehicle::TillShot(double T) const
+	{
+		const auto It = std::upper_bound(Shots.begin(), Shots.end(), T);
+		return It == Shots.end() ? -1.0 : *It - T;
+	}
+
 	void Vehicle::PlaceAt(double T, double& OutX, double& OutY, double& OutF) const
 	{
 		const std::vector<double>& A = Track.At;

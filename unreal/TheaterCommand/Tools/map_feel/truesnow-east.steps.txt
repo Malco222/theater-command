@@ -1,0 +1,19 @@
+# The same row on the whole world's map (with -TheaterWorld): the snow beyond Europe, on the sheets of ground that are made as
+# the eye comes there. Played with -TheaterTrueSnow and with -TheaterTrueSnow=0, both with -TheaterSeason=5. NOTES-truesnow.md.
+
+# 001-003: Japan, September 1939, under January's snow
+start	JAP 1939-09 seed 1
+key	space
+close
+# 004: Hokkaido: grey snow in patches, not pink clay; its woods dark; none on the plain of Tokyo
+look-at	Sapporo middle
+# 005: Manchuria: snow with tan fields between, not a sheet of sand; the tank at Szepingkai is no whiter than the ground it stands on
+look-at	Hsinking middle
+# 006: Mukden far: the snow thins out toward the south with no ruled edge, and no line where one sheet of ground meets the next
+look-at	Mukden far
+# 007: Shanghai: no snow, and no bright line across the ground south of it (mended apart from this row: a sea's name)
+look-at	Shanghai middle
+# 008: Sydney: no snow; the rivers are dark water with a thread of a source, not black strokes (mended apart from this row)
+look-at	Sydney middle
+# 009: Washington, straight from the far side of the world: Chesapeake Bay's shores whole, no white sheet in the bay (the same)
+look-at	Washington middle

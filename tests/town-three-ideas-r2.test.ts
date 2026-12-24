@@ -101,19 +101,24 @@ describe('town titles', () => {
     setLevel(g, 'market', b, 3);
     const off = civicSum(g, 'GER').commerce;
     setTitles(g, true);
-    expect(townTitles(g, b.id)).toEqual([{ line: 'market', title: 'Market town' }]);
+    expect(townTitles(g, b.id)).toEqual([{ line: 'market', title: 'Trading city' }]);
     expect(civicSum(g, 'GER').commerce / off).toBeCloseTo(1 + CIVIC.titles.bonus, 6);
     const plot = plotsAt(g, b.id).find((p) => p.line === 'market')!;
-    expect(plot.does).toMatch(/As a market town the town has from it a fifth more\./);
+    expect(plot.does).toMatch(/As a trading city the city has from it a fifth more\./);
+    // (A capital is no town: the campaign playtest of 24 December 2026, "Berlin is now a market town". A town still is one.)
+    const small = g.regions.find((r) => r.ctrl === 'GER' && townSize(g, r) === 'town')!;
+    setLevel(g, 'market', small, 3);
+    expect(townTitles(g, small.id)).toEqual([{ line: 'market', title: 'Market town' }]);
+    expect(plotsAt(g, small.id).find((p) => p.line === 'market')!.does).toMatch(/As a market town the town has from it a fifth more\./);
     // The level that earns it says so on its offer.
     setLevel(g, 'school', b, 2);
     const school = civicOffers(g, 'GER', b.id).find((o) => o.line === 'school')!;
-    expect(school.title).toBe('College town');
-    expect(school.effect).toMatch(/It makes .+ a college town: the whole line does a fifth more there\./);
+    expect(school.title).toBe('University city');
+    expect(school.effect).toMatch(/It makes .+ a university city: the whole line does a fifth more there\./);
     // and the news when it is finished
     const order = { id: 999, what: 'civic', item: 'school', name: 'Research institute at Berlin', region: b.id, ordered: g.turn, eta: g.turn, cost: 18 } as never;
-    expect(deliverCivic(g, 'GER', order)).toMatch(/is now a college town\.$/);
-    expect(townTitles(g, b.id).map((x) => x.title)).toEqual(['Market town', 'College town']);
+    expect(deliverCivic(g, 'GER', order)).toMatch(/is now a university city\.$/);
+    expect(townTitles(g, b.id).map((x) => x.title)).toEqual(['Trading city', 'University city']);
   });
 });
 

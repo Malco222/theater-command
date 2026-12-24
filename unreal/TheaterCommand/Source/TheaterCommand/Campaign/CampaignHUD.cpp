@@ -7691,6 +7691,13 @@ namespace
 						[
 							Chip(NextArmyPill())
 						]
+						// (Release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1: a small country had
+						// "years with nothing to decide", fifty months ended one press at a time.) RUN QUIET MONTHS, a smaller button
+						// under END THE MONTH and NEXT ARMY and as wide: one press ends the quiet months, and stops when something needs him.
+						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.0f, -2.0f, 0.0f, 10.0f)
+						[
+							Chip(QuietMonthsChip())
+						]
 						// (Release 2, tc.UI.SeaWaits; Brian's card, 25 November 2026: "waits behind a button".) The month's scene at
 						// sea, held back after the enemy's moves near him: one press plays it, any time this month.
 						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.0f, -2.0f, 0.0f, 10.0f)
@@ -8699,6 +8706,39 @@ namespace
 										]
 									]
 
+									// (Release 2, leftempty.ts; the campaign playtest of 24 December 2026: the card for Flanders read "about 90%"
+									// and said nothing of Antwerp, emptied for it and lost the same month with 145,218 men.) What this attack
+									// would leave empty behind it, in the rules' words: red where a road would close behind an army, amber
+									// otherwise; under it who could stay, or why nobody can; and the rules' own button, there only where
+									// they name a guard. Nothing is drawn where the rules send no row.
+									+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(40.0f, 12.0f, 40.0f, 0.0f)
+									[
+										SNew(SVerticalBox)
+										.Visibility_Lambda([Face]() { const FFaceOff* F = Face(); return F && !F->bResolved && !F->Empties.IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed; })
+										+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+										[
+											SNew(STextBlock).Font(Font(TEXT("Bold"), 12)).AutoWrapText(true).Justification(ETextJustify::Center)
+											.ColorAndOpacity_Lambda([Face]() { const FFaceOff* F = Face(); return FSlateColor(F && F->bEmptiesRed ? Alarm : McAmber); })
+											.Text_Lambda([Face]() { const FFaceOff* F = Face(); return F ? F->Empties : FText::GetEmpty(); })
+										]
+										+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 6.0f, 0.0f, 0.0f)
+										[
+											SNew(STextBlock).Font(Font(TEXT("Regular"), 12)).ColorAndOpacity(Cream).AutoWrapText(true).Justification(ETextJustify::Center)
+											.Text_Lambda([Face]() { const FFaceOff* F = Face(); return F ? F->EmptiesGuard : FText::GetEmpty(); })
+										]
+										+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 8.0f, 0.0f, 0.0f)
+										[
+											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(18.0f, 7.0f)).IsFocusable(false)
+											.Visibility_Lambda([Face]() { const FFaceOff* F = Face(); return F && F->GuardIds.Num() > 0 ? EVisibility::Visible : EVisibility::Collapsed; })
+											.ToolTipText(FText::FromString(TEXT("Leaves the guard the staff names where it stands, and shows the attack again without it.")))
+											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->LeaveGuard(); } return FReply::Handled(); })
+											[
+												SNew(STextBlock).Font(Font(TEXT("Bold"), 10, 140)).ColorAndOpacity(BrightBrass)
+												.Text_Lambda([Face]() { const FFaceOff* F = Face(); return F ? F->EmptiesLabel : FText::GetEmpty(); })
+											]
+										]
+									]
+
 									// (Version 64) Soften the line first: a probe by one corps, or the bombers on its fieldworks.
 									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 16.0f, 0.0f, 0.0f)
 									[
@@ -9402,7 +9442,9 @@ namespace
 											]
 											+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
 											[
-												SNew(STextBlock).Font(Font(TEXT("Regular"), 26)).ColorAndOpacity(Cream)
+												// (The Pacific's pictures on the Mac, 24 December 2026: a headline longer than the page was cut off at its
+												// edge. It runs on to a second line, as the note under it does.)
+												SNew(STextBlock).Font(Font(TEXT("Regular"), 26)).ColorAndOpacity(Cream).AutoWrapText(true)
 												.Visibility_Lambda([this]() { return IsRaidCard() ? EVisibility::Collapsed : EVisibility::Visible; })
 												.Text_Lambda([this]() { return Controller.IsValid() ? FText::FromString(Controller->GetPage().Headline) : FText::GetEmpty(); })
 											]
@@ -16756,6 +16798,52 @@ namespace
 				];
 		}
 
+		/**
+		 * (Release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1: "years with nothing to
+		 * decide" for Greece, Turkey and Hungary.) RUN QUIET MONTHS: a quiet chip, never lit, that ends this month and then
+		 * each month in which the rules say nothing needs him (TC.needsYou), twelve at most. While a run is on it counts
+		 * the months and says how to stop it, and a press on it stops the run after the month in hand. Not drawn with
+		 * the switch off: END THE MONTH alone, as before.
+		 */
+		TSharedRef<SWidget> QuietMonthsChip()
+		{
+			const FLinearColor QuietRunInk(FColor::FromHex(TEXT("B9A06A")));
+			auto QuietRunShown = [this]()
+			{
+				if (!Controller.IsValid() || !ACampaignPlayerController::IsQuietMonthsStyle())
+				{
+					return false;
+				}
+				// (it stands where NEXT ARMY stands, on his own turn, and for as long as a run is on)
+				return Controller->IsQuietRunOn() || (Controller->GetSession() && !Controller->IsWatching() && Controller->GetSession()->GetView().bHumanUp);
+			};
+			return SNew(SBox).WidthOverride(252.0f).HeightOverride(25.0f)
+				.Visibility_Lambda([QuietRunShown]() { return QuietRunShown() ? EVisibility::Visible : EVisibility::Collapsed; })
+				[
+					SNew(SButton).ButtonStyle(&NoButton).ContentPadding(FMargin(0.0f)).IsFocusable(false)
+					.ToolTipText(FText::FromString(TEXT("Ends this month, then every quiet month after it, twelve at most. It stops by itself in the month something needs you: war declared on you, an enemy on or beside your ground, a battle of yours, a red alarm, a warning or an offer, a goal won or lost, something built or designed, or money for something new. Any key or click stops it after the month in hand. Armies that wait without orders or hold a line do not stop it.")))
+					.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->RunQuietMonths(); } return FReply::Handled(); })
+					[
+						SNew(SBorder).BorderImage(&RearChipBrush).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(0.0f))
+						[
+							SNew(STextBlock).Font(Typed(8.5f, true)).ColorAndOpacity(QuietRunInk)
+							.Text_Lambda([this]()
+							{
+								if (!Controller.IsValid() || !Controller->IsQuietRunOn())
+								{
+									return FText::FromString(TEXT("RUN QUIET MONTHS"));
+								}
+								if (Controller->IsQuietRunStopping())
+								{
+									return FText::FromString(TEXT("THE RUN IS STOPPING")); // (not "this month": THIS MONTH is a button of the chief's list, and a picture step presses by words)
+								}
+								return FText::FromString(FString::Printf(TEXT("QUIET MONTH %d  \u00B7  ANY KEY STOPS"), Controller->QuietRunMonths() + 1));
+							})
+						]
+					]
+				];
+		}
+
 		/** (Release 2, tc.UI.NextAll) True while the month's list has a row Tab has not opened yet this round. */
 		bool ToDoWaits() const { return Controller.IsValid() && Controller->NextToDoIndex() != INDEX_NONE; }
 
@@ -18092,6 +18180,38 @@ namespace
 					])
 				]
 			];
+
+			// (Release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1.) The card a run of quiet
+			// months stopped on leads with one line the rules made (how many months passed, and why the run stopped there)
+			// and, under it, the short list of what happened meanwhile. A month ended by hand carries no such line, and its
+			// card is as it was.
+			if (!Card.QuietLine.IsEmpty())
+			{
+				TSharedRef<SVerticalBox> QuietStopBlock = SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(STextBlock).Text(FText::FromString(Card.QuietLine)).Font(Serif(TEXT("Bold"), 16)).ColorAndOpacity(Cream).AutoWrapText(true)
+					];
+				for (const FString& QuietStopItem : Card.QuietList)
+				{
+					QuietStopBlock->AddSlot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)
+					[
+						SNew(STextBlock).Text(FText::FromString(QuietStopItem)).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Muted).AutoWrapText(true)
+					];
+				}
+				PageBody->AddSlot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 0.0f)
+				[
+					SNew(SBorder).BorderImage(&MonthNewsBrush).Padding(FMargin(0.0f))
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth()
+						[
+							SNew(SBox).WidthOverride(6.0f)[SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(BrightBrass)]
+						]
+						+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(16.0f, 9.0f, 12.0f, 9.0f))[QuietStopBlock]
+					]
+				];
+			}
 
 			// (Rules 84.3.3; the art director, ruling 149.) Lesson 1 laid across the first month's card under its head,
 			// above the score boxes and any warning band: the card moves down to make room and nothing on it is covered.
@@ -19830,12 +19950,22 @@ namespace
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Order]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
 				[
-					HomeSquare(bUnfolded ? 20 : 33, bUnfolded ? FString(TEXT("Fold these away.")) : FString(TEXT("The other buildings this town could take, and its town plan.")),
-						[this, Region]() { if (Controller.IsValid()) { Controller->UnfoldHomeTown(Region); } })
+					// (The staff's building plan stands in this list as a row with no town, its Region below 0. It lies open while no
+					// town does, so folding it away did nothing; and it has no place to show on the map, where the press only shut
+					// the board. Both squares keep their room, so that its BUILD stands in line with the towns'. The playtest's find 9
+					// of 24 December 2026.)
+					SNew(SBox).Visibility(Region < 0 && bUnfolded ? EVisibility::Hidden : EVisibility::Visible)
+					[
+						HomeSquare(bUnfolded ? 20 : 33, bUnfolded ? FString(TEXT("Fold these away.")) : Region < 0 ? FString(TEXT("The plan at its other sizes.")) : FString(TEXT("The other buildings this town could take, and its town plan.")),
+							[this, Region]() { if (Controller.IsValid()) { Controller->UnfoldHomeTown(Region); } })
+					]
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 0.0f, 0.0f)
 				[
-					HomeSquare(32, FString::Printf(TEXT("Show %s on the map."), *Town.Town), Go(FString::Printf(TEXT("goto:region:%d"), Region)))
+					SNew(SBox).Visibility(Region >= 0 ? EVisibility::Visible : EVisibility::Hidden)
+					[
+						HomeSquare(32, FString::Printf(TEXT("Show %s on the map."), *Town.Town), Go(FString::Printf(TEXT("goto:region:%d"), Region)))
+					]
 				];
 
 			TSharedRef<SVerticalBox> Whole = SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight()[Row];
@@ -19896,11 +20026,14 @@ namespace
 						];
 					}
 				}
-				Whole->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(222.0f, 1.0f, 0.0f, 0.0f)
-				[
-					OfficeButton(TEXT("TOWN PLAN"), BrightBrass, true, TEXT("Every plot of this town, and everything that could be built there."),
-						[this, Region]() { if (Controller.IsValid()) { Controller->OpenTownFromHome(Region); } })
-				];
+				if (Region >= 0) // (the staff's building plan is a row with no town: it has no town plan to open)
+				{
+					Whole->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(222.0f, 1.0f, 0.0f, 0.0f)
+					[
+						OfficeButton(TEXT("TOWN PLAN"), BrightBrass, true, TEXT("Every plot of this town, and everything that could be built there."),
+							[this, Region]() { if (Controller.IsValid()) { Controller->OpenTownFromHome(Region); } })
+					];
+				}
 			}
 			return SNew(SBorder).BorderImage(bKept ? &Home.RowKept : &Look.Tile).Padding(FMargin(12.0f, 8.0f, 10.0f, 8.0f))[Whole];
 		}
@@ -23536,8 +23669,8 @@ namespace
 					On = ListLastStop;
 				}
 				// ("-TheaterOpeningScroll" rests the scenarios on their last stop the same way: for the Mac's picture of the
-				// practice and Battle rules cards at the list's foot, under the 38 MORE it cannot press; a scroll to the end
-				// when the list is laid out was undone by the rows still taking their sizes, 22 November 22:25Z)
+				// Battle rules cards at the list's foot, under the 38 MORE it cannot press; a scroll to the end when the list
+				// is laid out was undone by the rows still taking their sizes, 22 November 22:25Z)
 				static const bool bScenariosFromEnd = FParse::Param(FCommandLine::Get(), TEXT("TheaterOpeningScroll"));
 				if (bScenariosFromEnd && Controller.IsValid() && Controller->GetOpening().Tab != 2
 					&& !(Controller->GetOpening().Tab == 0 && Controller->GetOpening().Years.Num() > 0))
@@ -23670,6 +23803,7 @@ namespace
 			{
 				return;
 			}
+			static const bool bStepFile = FString(FCommandLine::Get()).Contains(TEXT("-TheaterSteps="));
 			const float Last = ListLastStop;
 			float To = 0.0f;
 			if (FSlateApplication::Get().GetPressedMouseButtons().Contains(EKeys::LeftMouseButton))
@@ -23680,6 +23814,24 @@ namespace
 					if (Stop <= Last + 0.5f && FMath::Abs(Stop - Offset) < Nearest)
 					{
 						Nearest = FMath::Abs(Stop - Offset);
+						To = Stop;
+					}
+				}
+				ListOwed = 0.0f;
+				ListWheelAt = 0.0;
+			}
+			else if (bStepFile)
+			{
+				// (A run that takes pictures: its step file's "scroll-to" brings a card to the middle of the view, and the box
+				// tells of it as of a wheel, so the list went one line that way and stopped: the practice battle's card was in
+				// none of the Mac's pictures of 24 December 2026, nor the rows low on OPTIONS before that. A place asked for,
+				// then, not a notch: the line that stands in the middle goes to the top, its heading with it. No step turns a
+				// wheel on this list, and his own game has no step file.)
+				const float Middle = Offset + FMath::Max(ListViewHigh, 0.0f) * 0.5f;
+				for (const float Stop : ListStops)
+				{
+					if (Stop <= FMath::Min(Middle, Last) + 0.5f)
+					{
 						To = Stop;
 					}
 				}
@@ -24815,8 +24967,18 @@ namespace
 				return;
 			}
 
+			// ---- (release 2) The practice battle: Normandy fought in the 3D scene, the player its American general
+			// (Brian, 22 November 03:09Z: "do 1 2 and 3", the third this door). A battle on its own: no campaign changes.
+			// First on the page since 24 December 2026: a beginner's way in stood under every scenario, at the foot of the
+			// longest page of the front door, where the Mac's pictures did not find it in four launches.
+			Starts->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 8.0f)
+			[
+				ListHead(TEXT("PRACTICE BATTLE: YOU COMMAND"))
+			];
+			AddGrid({ MakePractice() }, 1);
+
 			// ---- The scenarios: single campaigns in which the other nations keep to history's plan.
-			Starts->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 14.0f)
+			Starts->AddSlot().AutoHeight().Padding(0.0f, 10.0f, 0.0f, 14.0f)
 			[
 				Folding(TEXT("Scenarios.Intro"), SNew(STextBlock).Font(Font(TEXT("Italic"), 12)).ColorAndOpacity(Muted).AutoWrapText(true)
 				.Text(FText::FromString(TEXT("Single campaigns from the war as it was fought. You lead one side; the other nations keep to history's plan. Or watch one play out."))))
@@ -24835,22 +24997,20 @@ namespace
 				AddGrid(Cells, 2);
 			}
 
-			// ---- (release 2) The practice battle: Normandy fought in the 3D scene, the player its American general
-			// (Brian, 22 November 03:09Z: "do 1 2 and 3", the third this door). A battle on its own: no campaign changes.
+			// ---- (release 2) The rules of every battle he commands, at the page's foot.
 			Starts->AddSlot().AutoHeight().Padding(0.0f, 14.0f, 0.0f, 8.0f)
 			[
-				ListHead(TEXT("PRACTICE BATTLE: YOU COMMAND"))
+				ListHead(TEXT("IN EVERY BATTLE YOU COMMAND"))
 			];
 			{
 				TArray<TSharedRef<SWidget>> Cells;
-				Cells.Add(MakePractice());
 				for (const TArray<int32>& Part : BattleRuleParts())
 				{
-					Cells.Add(MakeBattleRules(Part, Cells.Num() == 1));
+					Cells.Add(MakeBattleRules(Part, Cells.Num() == 0));
 				}
 				AddGrid(Cells, 2);
 				// (for the Mac's pictures, which cannot scroll by hand: "-TheaterOpeningScroll" opens the list at its foot,
-				// where the practice and Battle rules cards are)
+				// where the Battle rules cards are)
 				if (StartsScroll.IsValid() && FParse::Param(FCommandLine::Get(), TEXT("TheaterOpeningScroll")))
 				{
 					StartsScroll->ScrollToEnd();
@@ -25301,8 +25461,8 @@ namespace
 			// (release 2, -TheaterPracticeNotes beside -TheaterFieldNotes; the UI director, 28 November 02:16Z: "the way in
 			// must be the press the eye lands on". With the notes' row on, the card is the one lit press on this page: a brass
 			// edge, and at its foot the press's own words, as the custom battle's. No key cap, for no key opens it: ENTER does
-			// nothing on this page, and cannot be given to this card alone, since the scenarios' cards stand on the page above
-			// it, any of them as likely his choice, and the card itself is below them, out of sight till he scrolls.)
+			// nothing on this page, and cannot be given to this card alone, since the scenarios' cards stand on the page with
+			// it, any of them as likely his choice.)
 			const bool bLit = FieldNotesStore::PracticeOn();
 			if (bLit)
 			{

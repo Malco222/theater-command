@@ -53,7 +53,7 @@ describe('a player is told of corps past their supplies', () => {
     c.org = 0.6;
     expect(row(g)).toEqual({
       k: `goto:${c.reg}`, tone: 1, t: 'A CORPS HAS NO SUPPLIES',
-      tip: '11th Test Corps at Stanleyville will lay down its arms when next month ends. March it back to ground your supplies reach, or take the ground that cuts the road.',
+      tip: '11th Test Corps at Stanleyville will lay down its arms when next month ends (October). March it back to ground your supplies reach, or take the ground that cuts the road.',
     });
     c.org = 0.3;
     expect(row(g)).toMatchObject({ tone: 2, tip: expect.stringContaining('when this month ends') });
@@ -67,7 +67,7 @@ describe('a player is told of corps past their supplies', () => {
     const r = row(g)!;
     expect(r).toMatchObject({ t: '3 CORPS HAVE NO SUPPLIES', tone: 2 });
     expect([`goto:${cs[1].reg}`, `goto:${cs[2].reg}`]).toContain(r.k);
-    expect(r.tip).toMatch(/^1[23]th Test Corps at (Khartoum|Mombasa) and 1[23]th Test Corps at (Khartoum|Mombasa) will lay down their arms when this month ends, and another corps a month later\. March them back/);
+    expect(r.tip).toMatch(/^1[23]th Test Corps at (Khartoum|Mombasa) and 1[23]th Test Corps at (Khartoum|Mombasa) will lay down their arms when this month ends \(\w+\), and another corps a month later\. March them back/);
   });
 
   it('what the row says is what the month does, and the news tells it in one line', () => {
