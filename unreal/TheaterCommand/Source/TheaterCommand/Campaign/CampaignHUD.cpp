@@ -23536,8 +23536,8 @@ namespace
 					On = ListLastStop;
 				}
 				// ("-TheaterOpeningScroll" rests the scenarios on their last stop the same way: for the Mac's picture of the
-				// practice and Battle rules cards at the list's foot, under the 38 MORE it cannot press; a scroll to the end
-				// when the list is laid out was undone by the rows still taking their sizes, 22 November 22:25Z)
+				// Battle rules cards at the list's foot, under the 38 MORE it cannot press; a scroll to the end when the list
+				// is laid out was undone by the rows still taking their sizes, 22 November 22:25Z)
 				static const bool bScenariosFromEnd = FParse::Param(FCommandLine::Get(), TEXT("TheaterOpeningScroll"));
 				if (bScenariosFromEnd && Controller.IsValid() && Controller->GetOpening().Tab != 2
 					&& !(Controller->GetOpening().Tab == 0 && Controller->GetOpening().Years.Num() > 0))
@@ -24834,8 +24834,18 @@ namespace
 				return;
 			}
 
+			// ---- (release 2) The practice battle: Normandy fought in the 3D scene, the player its American general
+			// (Brian, 22 November 03:09Z: "do 1 2 and 3", the third this door). A battle on its own: no campaign changes.
+			// First on the page since 24 December 2026: a beginner's way in stood under every scenario, at the foot of the
+			// longest page of the front door, where the Mac's pictures did not find it in four launches.
+			Starts->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 8.0f)
+			[
+				ListHead(TEXT("PRACTICE BATTLE: YOU COMMAND"))
+			];
+			AddGrid({ MakePractice() }, 1);
+
 			// ---- The scenarios: single campaigns in which the other nations keep to history's plan.
-			Starts->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 14.0f)
+			Starts->AddSlot().AutoHeight().Padding(0.0f, 10.0f, 0.0f, 14.0f)
 			[
 				Folding(TEXT("Scenarios.Intro"), SNew(STextBlock).Font(Font(TEXT("Italic"), 12)).ColorAndOpacity(Muted).AutoWrapText(true)
 				.Text(FText::FromString(TEXT("Single campaigns from the war as it was fought. You lead one side; the other nations keep to history's plan. Or watch one play out."))))
@@ -24854,22 +24864,20 @@ namespace
 				AddGrid(Cells, 2);
 			}
 
-			// ---- (release 2) The practice battle: Normandy fought in the 3D scene, the player its American general
-			// (Brian, 22 November 03:09Z: "do 1 2 and 3", the third this door). A battle on its own: no campaign changes.
+			// ---- (release 2) The rules of every battle he commands, at the page's foot.
 			Starts->AddSlot().AutoHeight().Padding(0.0f, 14.0f, 0.0f, 8.0f)
 			[
-				ListHead(TEXT("PRACTICE BATTLE: YOU COMMAND"))
+				ListHead(TEXT("IN EVERY BATTLE YOU COMMAND"))
 			];
 			{
 				TArray<TSharedRef<SWidget>> Cells;
-				Cells.Add(MakePractice());
 				for (const TArray<int32>& Part : BattleRuleParts())
 				{
-					Cells.Add(MakeBattleRules(Part, Cells.Num() == 1));
+					Cells.Add(MakeBattleRules(Part, Cells.Num() == 0));
 				}
 				AddGrid(Cells, 2);
 				// (for the Mac's pictures, which cannot scroll by hand: "-TheaterOpeningScroll" opens the list at its foot,
-				// where the practice and Battle rules cards are)
+				// where the Battle rules cards are)
 				if (StartsScroll.IsValid() && FParse::Param(FCommandLine::Get(), TEXT("TheaterOpeningScroll")))
 				{
 					StartsScroll->ScrollToEnd();
@@ -25320,8 +25328,8 @@ namespace
 			// (release 2, -TheaterPracticeNotes beside -TheaterFieldNotes; the UI director, 28 November 02:16Z: "the way in
 			// must be the press the eye lands on". With the notes' row on, the card is the one lit press on this page: a brass
 			// edge, and at its foot the press's own words, as the custom battle's. No key cap, for no key opens it: ENTER does
-			// nothing on this page, and cannot be given to this card alone, since the scenarios' cards stand on the page above
-			// it, any of them as likely his choice, and the card itself is below them, out of sight till he scrolls.)
+			// nothing on this page, and cannot be given to this card alone, since the scenarios' cards stand on the page with
+			// it, any of them as likely his choice.)
 			const bool bLit = FieldNotesStore::PracticeOn();
 			if (bLit)
 			{

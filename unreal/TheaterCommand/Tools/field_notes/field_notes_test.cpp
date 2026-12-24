@@ -447,6 +447,11 @@ int main(int Argc, char** Argv)
 			const size_t Over = Practice.find("FieldNotesStore::StartOver()"), Spawn = Practice.find("SpawnActor<ALandBattle>");
 			Check(Over != std::string::npos && Spawn != std::string::npos && Over < Spawn && Practice.find("TActorIterator<ALandBattle>(World)") < Over,
 				"the notes start over once nothing is opening, before the battle is made (it reads the notebook as it begins)");
+			// (first on HISTORICAL SCENARIOS, above every scenario; the rules of his battles keep the page's foot)
+			const size_t Page = Hud.find("TEXT(\"Scenarios.Intro\")"), PageHead = Hud.find("ListHead(TEXT(\"PRACTICE BATTLE: YOU COMMAND\"))"),
+				Groups = Hud.find("GroupIndex < Opening.Groups.Num()", Page), Rules = Hud.find("Cells.Add(MakeBattleRules(");
+			Check(Page != std::string::npos && PageHead != std::string::npos && Groups != std::string::npos && Rules != std::string::npos && PageHead < Page && Page < Groups && Groups < Rules,
+				"the practice battle stands first on its page, above the scenarios, the rules at its foot");
 			const size_t Row = Ship.find("{ TEXT(\"practicenotes\")");
 			const std::string RowLine = Row == std::string::npos ? std::string() : Ship.substr(Row, Ship.find('\n', Row) - Row);
 			Check(RowLine.find("TEXT(\"-TheaterPracticeNotes\"), true,") != std::string::npos, "the ship list: practicenotes, -TheaterPracticeNotes, ON");

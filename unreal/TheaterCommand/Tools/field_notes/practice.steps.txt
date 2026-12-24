@@ -8,7 +8,7 @@
 
 # 001: the scenarios' page at its top
 press	HISTORICAL SCENARIOS
-# 002: PRACTICE BATTLE: YOU COMMAND over the card "Normandy, July 1944", the whole card in sight, brass edged, FIGHT THE
+# 002: PRACTICE BATTLE: YOU COMMAND (first on the page, where the move was joined) over the card "Normandy, July 1944", the whole card in sight, brass edged, FIGHT THE
 # BATTLE in bright brass at its foot, no word cut. Under it the first run says "Your staff notes come with it, one short
 # note at a time."; the second says they can start again, with STAFF NOTES FROM THE FIRST as an outlined button
 scroll-to	FIGHT THE BATTLE
