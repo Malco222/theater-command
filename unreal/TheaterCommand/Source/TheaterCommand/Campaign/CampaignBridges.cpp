@@ -14,7 +14,7 @@
  * draws a railway bent at the border, and a river rounded and wandering, so many a bridge stood on dry land beside its
  * river, and the track crossed the water without one. With the switch on, the bridges are seated by what is drawn:
  *   - every stretch of track that lies over a river has a bridge under it, outside the towns' roofs: the rules' own
- *     crossing a broad one of stone between four towers, the one that can be blown; any other a small one of riveted iron;
+ *     crossing three bows of iron between four towers of stone, the one that can be blown; any other a small iron truss;
  *   - a crossing with no railway keeps its three arches, set square over the water nearest to where the rules have it;
  *   - a track whose one bend would lie on the water, or that would run along in the river, is bent a little elsewhere.
  * SeatBridges works it out once, when the rivers are laid; StandBridges builds those with a track each time the works are
