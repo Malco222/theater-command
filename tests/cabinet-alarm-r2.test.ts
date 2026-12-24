@@ -177,8 +177,17 @@ describe('the cabinet heeds the alarm', () => {
     expect(played(SHIP)).toBe(played(without));
   }, 240000);
 
-  it('ships on, as a campaign rule of the ship list with its own words', () => {
-    expect(cpp).toMatch(/\{ TEXT\("cabinetalarm"\), EKind::CampaignRule, TEXT\("The cabinet heeds the alarm"\), TEXT\("While your country can fall next month, [^"]+"\), TEXT\("cabinetalarmrule"\), true, TEXT\("[^"]+"\), false \},/);
+  it('ships on, as a campaign rule of the ship list, and OPTIONS has its row with its words under THIS WAR', () => {
+    expect(cpp).toMatch(/\{ TEXT\("cabinetalarm"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("cabinetalarmrule"\), true, TEXT\("[^"]+"\), false \},/);
+    // (A rule row of the ship list only switches the rule on: the row he reads is the controller's, as its neighbours'.)
+    const src = (f: string): string => readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/Campaign/${f}`, import.meta.url), 'utf8') as string;
+    const controller = src('CampaignPlayerController.cpp');
+    expect(controller).toMatch(/Add\(TEXT\("cabinetalarmrule"\), TEXT\("The cabinet heeds the alarm"\), TEXT\("While your country can fall next month, [^"]+"\),\s+Now\.bCabinetAlarm \? TEXT\("ON"\) : TEXT\("OFF"\), Now\.bCabinetAlarm\);/);
+    expect(controller).toContain('Id == TEXT("cabinetalarmrule") || ');
+    expect(controller).toContain('Id == TEXT("cabinetalarmrule") ? Now.bCabinetAlarm : ');
+    expect(src('CampaignSession.cpp')).toContain('Object->TryGetBoolField(TEXT("cabinetAlarm"), Out.bCabinetAlarm);');
+    expect(src('CampaignView.h')).toMatch(/\tbool bCabinetAlarm = false;/);
+    expect(src('CampaignOptionShelves.h')).toContain('{ TEXT("cabinetalarmrule"), TEXT("war") }');
     expect(SHIP).toContain(ID);
   });
 });

@@ -57,6 +57,15 @@ describe('the next aim ships on, behind its own switch', () => {
   it('the ship list carries its row, on, and the bridge answers its word', () => {
     expect(cpp).toMatch(/\{ TEXT\("nextaim"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("nextaimrule"\), true, TEXT\("The next aim [^\n]*"\), false \},/);
     expect(SHIP).toContain('nextaimrule');
+    // (A rule row of the ship list only switches the rule on: the row he reads on OPTIONS is the controller's.)
+    const src = (f: string): string => readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/Campaign/${f}`, import.meta.url), 'utf8') as string;
+    const controller = src('CampaignPlayerController.cpp');
+    expect(controller).toMatch(/Add\(TEXT\("nextaimrule"\), TEXT\("The next aim"\), TEXT\("Beside your three campaigns [^"]+"\),\s+Now\.bNextAim \? TEXT\("ON"\) : TEXT\("OFF"\), Now\.bNextAim\);/);
+    expect(controller).toContain('Id == TEXT("nextaimrule") || ');
+    expect(controller).toContain('Id == TEXT("nextaimrule") ? Now.bNextAim : ');
+    expect(src('CampaignSession.cpp')).toContain('Object->TryGetBoolField(TEXT("nextAim"), Out.bNextAim);');
+    expect(src('CampaignView.h')).toMatch(/\tbool bNextAim = false;/);
+    expect(src('CampaignOptionShelves.h')).toContain('{ TEXT("nextaimrule"), TEXT("war") }');
     expect(AIMS.months).toBe(12);
     expect(new Set(AIMS.ladder.map((r) => r.n)).size).toBe(AIMS.ladder.length);
   });
