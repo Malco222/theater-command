@@ -45,7 +45,13 @@ M_MapWoods, M_MapShade or M_FlakSmoke, nor of M_Land made before it.
 1. In 004 or 010 the farmland crawls or shimmers as the camera moves, shows a net, or repeats like wallpaper, or a country's colour is harder to tell than in launch 2.
 
 ## `truerivers` stays off when
-1. In 007 or 008 a river has a gap, a fold, a step or a spike, runs through a hill, or reads as a road; or a bridge no longer meets its banks.
+1. In 007 or 008 a river has a gap, a fold, a step or a spike, runs through a hill, or reads as a road.
+2. In 006, 007 or 008 a bridge lies on dry land, a track runs over open water outside the houses, a train drives beside its track or through a bridge's iron, or a bend of a track looks torn off.
+
+New with this row since the Mac's afternoon of 24 December (Campaign/CampaignBridges.cpp, no content step): every bridge stands where a track really meets the river as it is drawn. The rules' crossings under a railway are three bows of iron
+between stone towers, blown ones have their middle bow in the water; a railway's other rivers have a small iron truss each; a crossing with no track is the stone road bridge of before, square over its river. Tracks may bend a little (up to 7
+map units at one place in Europe) so that the bend does not lie on the bridge. The log says `Bridges: seated on the rivers as they are drawn`, for Europe about 59 under a railway, 52 by road, 48 of the railways' own. Sand lies on the inside of
+some bends (the Vistula above and below Warsaw, 007). With the row off the old bridges stand where they stood.
 
 ## `truesmoke` stays off when
 1. In 004, 005 or 008 a puff shows a square edge, pops in or out, or smoke hides an army, a name or the front line.

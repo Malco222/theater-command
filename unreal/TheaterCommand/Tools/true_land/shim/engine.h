@@ -32,6 +32,7 @@ using TCHAR = char;
 #define UE_DOUBLE_PI (3.141592653589793238462643383279502884197169399)
 #define UPROPERTY(...)
 extern int32 Warned; // how many warnings and errors the game's code has written
+#define UE_DOUBLE_TWO_PI (6.283185307179586476925286766559)
 #define UE_LOG(Category, Verbosity, Format, ...) ((void)(Log##Verbosity && ++Warned), std::printf(Format "\n" __VA_OPT__(, ) __VA_ARGS__))
 constexpr bool LogLog = false, LogDisplay = false, LogWarning = true, LogError = true;
 
@@ -41,6 +42,9 @@ struct FMath
 	static double Sin(double X) { return std::sin(X); }
 	static double Tan(double X) { return std::tan(X); }
 	static double Sqrt(double X) { return std::sqrt(X); }
+	static double Asin(double X) { return std::asin(X); }
+	static double Atan2(double Y, double X) { return std::atan2(Y, X); }
+	static double RadiansToDegrees(double X) { return X * (180.0 / 3.14159265358979323846); }
 	static double Exp(double X) { return std::exp(X); }
 	static double Pow(double X, double Y) { return std::pow(X, Y); }
 	static double Frac(double X) { return X - std::floor(X); }
@@ -92,6 +96,7 @@ struct FVector
 	FVector operator+(const FVector& V) const { return { X + V.X, Y + V.Y, Z + V.Z }; }
 	FVector operator-(const FVector& V) const { return { X - V.X, Y - V.Y, Z - V.Z }; }
 	FVector operator*(double S) const { return { X * S, Y * S, Z * S }; }
+	FVector GetSafeNormal2D() const { const double L = std::hypot(X, Y); return L > 1.0e-8 ? FVector(X / L, Y / L, 0.0) : FVector(0.0, 0.0, 0.0); }
 	FVector operator^(const FVector& V) const { return { Y * V.Z - Z * V.Y, Z * V.X - X * V.Z, X * V.Y - Y * V.X }; }
 	double Size() const { return std::sqrt(X * X + Y * Y + Z * Z); }
 	FVector GetSafeNormal() const { const double L = Size(); return L > 1.0e-8 ? *this * (1.0 / L) : FVector(0.0, 0.0, 0.0); }
@@ -113,6 +118,7 @@ struct FColor
 	uint8 B, G, R, A;
 	FColor() = default;
 	FColor(uint8 InR, uint8 InG, uint8 InB, uint8 InA = 255) : B(InB), G(InG), R(InR), A(InA) {}
+	static FColor FromHex(const char* From) { const unsigned long All = std::strtoul(From, nullptr, 16); return FColor(static_cast<uint8>((All >> 16) & 255), static_cast<uint8>((All >> 8) & 255), static_cast<uint8>(All & 255)); }
 	bool operator==(const FColor& C) const { return R == C.R && G == C.G && B == C.B && A == C.A; }
 };
 struct FLinearColor
@@ -146,6 +152,7 @@ struct TArray : std::vector<T>
 	bool Contains(const T& One) const { return std::find(this->begin(), this->end(), One) != this->end(); }
 	void AddUnique(const T& One) { if (!Contains(One)) { Add(One); } }
 	template <class TIs> bool ContainsByPredicate(TIs Is) const { return std::any_of(this->begin(), this->end(), Is); }
+	template <class TIs> const T* FindByPredicate(TIs Is) const { const auto At = std::find_if(this->begin(), this->end(), Is); return At == this->end() ? nullptr : &*At; }
 	template <class TIs> int32 RemoveAll(TIs Is) { const auto From = std::remove_if(this->begin(), this->end(), Is); const int32 Gone = static_cast<int32>(this->end() - From); this->erase(From, this->end()); return Gone; }
 	void Append(std::initializer_list<T> Others) { this->insert(this->end(), Others.begin(), Others.end()); }
 	void Append(const TArray& Others) { this->insert(this->end(), Others.begin(), Others.end()); }

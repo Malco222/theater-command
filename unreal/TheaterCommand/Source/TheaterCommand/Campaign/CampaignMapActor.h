@@ -989,6 +989,18 @@ private:
 	/** How strongly the woods' shade is drawn from this height, by day and by moonlight. */
 	void FadeTreeShade(float CameraDistance);
 	float TreeShadeShown = -1.0f, RiverShadeShown = -1.0f;
+	/** (tc.Map.TrueRivers: Campaign/CampaignBridges.cpp.) A bridge where a track or a road meets its river as both are drawn; none with the switch off. */
+	struct FDrawnBridge
+	{
+		int32 Crossing = INDEX_NONE; // which of the rules' crossings it is; none for one of a railway's own
+		bool bRail = false; // a railway runs over it
+		FVector2D From = FVector2D::ZeroVector, To = FVector2D::ZeroVector; // its two ends, on the banks
+	};
+	TArray<FDrawnBridge> DrawnBridges;
+	/** Seats the rules' crossings on the rivers as they are laid, and finds where else a track runs over water. A track may be bent a little for it. */
+	void SeatBridges();
+	/** Builds those with a track; one that is blown has lost its middle. */
+	void StandBridges(FMiniatureMesh& Model) const;
 	// ---- (end release 2) ----
 	void RebuildHighlight();
 	void AddRegionOverlay(int32 RegionId, const FLinearColor& Fill, const FLinearColor& Outline, int32 FirstSection, double HalfLine = 0.42, const FLinearColor& Under = FLinearColor::Transparent, double UnderHalf = 0.0);
