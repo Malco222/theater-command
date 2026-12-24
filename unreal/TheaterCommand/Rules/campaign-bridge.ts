@@ -155,7 +155,7 @@ import { ATOM as ATOM_DATA, PACES as ATOM_PACES, armedAt as atomArmedAt, atomOn,
 import type { AtomPace } from '../../../src/campaign/types';
 import { anchorLine, carrierStrikeOn, setCarrierStrike, strikeHarbours, whyNotCarrierStrike } from '../../../src/campaign/harbourstrike';
 import { rousedSet, rousedView, rousedWarLine, setRoused } from '../../../src/campaign/roused';
-import { PARLEY, parleyAccept, parleyAsk, parleyHas, parleySet, parleyView, parleyWarLine, setParley } from '../../../src/campaign/parley';
+import { PARLEY, parleyAccept, parleyAsk, parleyHas, parleyNeed, parleySet, parleyView, parleyWarLine, setParley } from '../../../src/campaign/parley';
 import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/campaign/takenheld';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
@@ -164,7 +164,7 @@ import { postroomSays, postroomSet, postsSay, setPostroom } from '../../../src/c
 import { cratedSays, cratedSet, cratesTip, setCrated } from '../../../src/campaign/cratedair';
 import { beachOpen, setWave, waveSays, waveSet } from '../../../src/campaign/secondwave';
 import { ARMCLOCK, armArrives, armclockSet, setArmclock } from '../../../src/campaign/armclock';
-import { ANYTHING, noscriptSet } from '../../../src/campaign/noscript';
+import { ANYTHING, noScript, noscriptSet } from '../../../src/campaign/noscript';
 import { noscriptSays, setNoscript } from '../../../src/campaign/sandbox';
 import { CUTOFF } from '../../../src/campaign/cutoff';
 import { EXILE, exileSet, seatsMoved, setExile } from '../../../src/campaign/exile';
@@ -6403,7 +6403,7 @@ function peacePage(s: Game): Page | null {
   const headline = willing.length === 1 ? parleyWords(willing[0].offer ? P.pageOffered : P.pageSign, { Name: willing[0].name })
     : willing.length > 1 ? parleyWords(P.pageSignMany, { n: willing.length })
     : v.cards.length ? P.pageWont : P.pageTruce;
-  const note = `${up ? '' : `${P.notMonth}\n`}${parleyWords(P.pageNote, { months: PARLEY.months, truce: PARLEY.truce })}`;
+  const note = `${up ? '' : `${P.notMonth}\n`}${parleyWords(P.pageNote, { months: parleyNeed(s), truce: PARLEY.truce })}`;
   return {
     id: 'peace', title: P.pageTitle, headline, note, top: [],
     sections: [{ heading: P.headWar, text: '', rows }, { heading: P.headTruce, text: '', rows: truces }].filter((x) => x.rows.length),
@@ -10531,7 +10531,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     // (Release 2, parley.ts) Peace by asking, switched in any month. On since Brian chose it on 22 December 2026.
     setParley(s, part[1] === 'on');
     ok = true;
-    note = parleySet(s) ? parleyWords(PARLEY.says.on, { months: PARLEY.months, truce: PARLEY.truce }) : PARLEY.says.off;
+    note = parleySet(s) ? parleyWords(noScript(s) ? PARLEY.says.onSand : PARLEY.says.on, { months: parleyNeed(s), truce: PARLEY.truce }) : PARLEY.says.off;
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'carrierstrikerule') {

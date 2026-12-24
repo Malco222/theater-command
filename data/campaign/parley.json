@@ -8,6 +8,7 @@
   "months": 6,
   "truce": 24,
   "roused": 49,
+  "sand": { "_about": "Where nothing is scripted (the history dial at Anything goes with its switch 'noscript' on, noscript.ts) the rule reads every war of the player's own country, not Japan's alone, and three of its numbers are these. 'months': the months running that all three must hold. 'fleet': a navy worth less than this (navy.ts fleetPower summed; the level deal gives a small country 4 to 17 and a great power 60 to 190) carries no army over the sea, so it cannot come at you by sea, and neither can any navy at a country with no shore. 'share': every province counts for its worth or for 1 where it has none, and the enemy must have lost this share of all it owns more than it has taken, never less than 1 nor more than 'lead'. Without these a small country's war could not end: Paraguay owns one place of any worth, its capital, and Bolivia has no ships to match Chile's.", "months": 4, "fleet": 20, "share": 0.2 },
   "names": { "USA": "America" },
   "far": {
     "sea": [[1.1, "stronger than yours."], [0.9, "about as strong as yours."], [0.75, "about four fifths of yours."], [0.6, "about two thirds of yours."], [0, "a little over half of yours."]],
@@ -89,6 +90,7 @@
     "chipMany": "{n} OFFERS OF PEACE",
     "chipTip": "{Name} has offered you peace: each side keeps the ground it holds. The offer stands while it cannot come at you and has lost more than it has taken. Open PEACE TALKS.",
     "on": "Peace by asking is on: a country you are fighting signs a peace once it cannot come at you by sea or by land and has lost more ground to you than it has taken, for {months} months running. Ask in PEACE TALKS at any time; a beaten enemy offers peace itself. Each side keeps the ground it holds, and a truce of {truce} months follows. It reads only wars Japan is in, on the whole-world map, at the history dial's stops that keep no book.",
+    "onSand": "Peace by asking is on: a country you are fighting signs a peace once it cannot come at you by sea or by land and has lost more ground to you than it has taken, for {months} months running. Ask in PEACE TALKS at any time; a beaten enemy offers peace itself. Each side keeps the ground it holds, and a truce of {truce} months follows. At Anything goes it reads every war of yours on the whole-world map.",
     "off": "Peace by asking is off: no country signs a peace for the asking."
   }
 }
