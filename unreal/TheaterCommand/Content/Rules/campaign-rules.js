@@ -159328,6 +159328,8 @@ ${next.text}` : ""}` : next ? next.also : "";
     const corps2 = pictureOffers(s).filter((o) => o.key.startsWith("corps:"));
     if (corps2.some((o) => !o.why) || !corps2.some((o) => !!o.why && !o.poor && me.pp >= o.cost && /^The reserve /.test(o.why))) return null;
     const c = callUpOf(s), early2 = !!c && !c.early.why && c.early.men >= 1e3;
+    const w = widerView(s), wide3 = w && !w.why ? w : null, theirs = staffRunsDesk(s, "build");
+    if (theirs && !early2 && !wide3) return null;
     const men2 = (n) => (Math.round(n / 1e3) * 1e3 || Math.round(n)).toLocaleString("en-US");
     const comes = m.gap > 0 ? `A class was called up early, so none comes of age for ${monthsWords(m.gap)} more` : m.comes ? m.comes.replace(/\.$/, "") : `${men2(m.classMen)} men come of age each month${m.home < 0.995 ? ` from the ${Math.round(m.home * 100)}% of your homeland still in your hands` : ""}`;
     return {
@@ -159335,7 +159337,7 @@ ${next.text}` : ""}` : next ? next.also : "";
       t: "NO MEN LEFT FOR A NEW CORPS",
       cls: "men",
       said: "the reserve has no men left for a new corps (THE RESERVE OF MEN)",
-      tip: `The treasury holds ${inHand4(me.pp).toLocaleString("en-US")}, but money buys no men and the reserve is spent. ${comes}${m.gap === 0 && m.oneIn > 0 ? `: the men for one division are about ${m.oneIn === 1 ? "a month" : monthsWords(m.oneIn)} away` : ""}.${early2 ? " The next class can be called up early." : ""} Aircraft, ships, works and town buildings take none. A press opens THE RESERVE OF MEN.`
+      tip: `The treasury holds ${inHand4(me.pp).toLocaleString("en-US")}, but money buys no men and the reserve is spent${theirs ? ", so your staff can raise no new corps" : ""}. ${comes}${m.gap === 0 && m.oneIn > 0 ? `: the men for one division are about ${m.oneIn === 1 ? "a month" : monthsWords(m.oneIn)} away` : ""}.${early2 ? " The next class can be called up early." : ""}${wide3 ? ` You can call up more of your people: ${men2(wide3.men)} men for ${wide3.cost} political capital, of the ${Math.floor(me.pc)} you hold.` : ""} Aircraft, ships, works and town buildings take none. A press opens THE RESERVE OF MEN.`
     };
   }
   function todoRows(s) {
@@ -159658,7 +159660,7 @@ ${next.text}` : ""}` : next ? next.also : "";
       } catch {
       }
     }
-    const theirs = { research: "research", arsenal: "build", "page:trade": "towns", "page:spies": "spies", "page:repairs": "towns", "page:home": "towns", "page:men": "build" };
+    const theirs = { research: "research", arsenal: "build", "page:trade": "towns", "page:spies": "spies", "page:repairs": "towns", "page:home": "towns" };
     return out.filter((t) => {
       const desk = t.k.startsWith("field:") ? "air" : theirs[t.k];
       try {
