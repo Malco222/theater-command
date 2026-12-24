@@ -254,9 +254,28 @@ namespace LandGrass
 
 		constexpr Paint DeadStraw{ 150, 138, 104 };
 
+		/** What stands out of the snow: one bunch of dead blades from one foot, fine and mostly upright, a third of them
+		 * broken over, High metres tall. No slabs: a meadow's lie across one another in the open, and a lone clump of them
+		 * on white ground is a cross of straw. */
+		void Winter(Mesh& M, Dice& R, double High, const Paint& Of)
+		{
+			constexpr int Count = 30;
+			for (int K = 0; K < Count; ++K)
+			{
+				const double A = 2.0 * GrassPi * (K * 0.382 + R.Range(0.0, 0.2)), Off = (0.04 + 0.13 * High) * std::sqrt(R.Next()), Long = High * R.Range(0.62, 1.0);
+				const bool bBroken = K % 3 == 2;
+				const Vec Lean{ std::cos(A), std::sin(A), 0 };
+				const double Reach = Long * (bBroken ? R.Range(0.45, 0.7) : R.Range(0.08, 0.38)), Rise = Long * (bBroken ? R.Range(0.5, 0.7) : 0.97);
+				const Vec Root = Lean * Off + Vec{ 0, 0, -0.01 };
+				const double Turn = A + R.Range(-1.2, 1.2), Half = 0.0032 + 0.002 * High, L = R.Range(0.82, 1.14);
+				Ribbon(M, { Root, Root + Lean * (0.3 * Reach) + Vec{ 0, 0, 0.6 * Long }, Root + Lean * Reach + Vec{ 0, 0, Rise } }, { Half, 0.85 * Half, 0.0 }, { -std::sin(Turn), std::cos(Turn), 0 }, Times(Of, 0.6 * L), Times(Of, 1.08 * L));
+			}
+		}
+
 		void MakeTuft(BaseMesh& Out, Dice& R, const Where& Here)
 		{
-			const Paint Of = Here.bSnow ? DeadStraw : Here.bSteppe ? Paint{ 122, 120, 72 } : Paint{ 100, 112, 62 };
+			if (Here.bSnow) return Winter(Out.Near, R, 0.42, DeadStraw);
+			const Paint Of = Here.bSteppe ? Paint{ 122, 120, 72 } : Paint{ 100, 112, 62 };
 			Arching(Out.Near, R, 4, 0.22, 0.2, 0.36, 0.005, Times(Of, 0.62), Times(Of, 1.12));
 			Round(R, 4, 0.2, [&](int K, double X, double Y, double Yaw) {
 				Card(Out.Cards, K % 2 == 0 ? ShortA : ShortB, X, Y, Yaw, R.Range(0.65, 0.95), R.Range(0.8, 1.0), R.Range(0.03, 0.1), 1, Times(Of, R.Range(0.92, 1.08)), R.Next() < 0.5);
@@ -265,12 +284,13 @@ namespace LandGrass
 
 		void MakeTall(BaseMesh& Out, Dice& R, const Where& Here)
 		{
+			if (Here.bSnow) return Winter(Out.Near, R, 0.9, DeadStraw);
 			const Paint Green{ 108, 118, 66 }, Buff{ 146, 136, 88 };
-			const Paint Of = Here.bSnow ? DeadStraw : Here.bSteppe ? Buff : Green;
+			const Paint Of = Here.bSteppe ? Buff : Green;
 			Arching(Out.Near, R, 4, 0.25, 0.45, 0.75, 0.0055, Times(Of, 0.6), Times(Of, 1.1));
 			Round(R, 3, 0.24, [&](int K, double X, double Y, double Yaw) {
 				const Cell& C = Here.bSteppe ? (K == 2 ? TallB : Feather) : K == 0 ? TallA : K == 1 ? TallB : Weeds;
-				const Paint Own = Here.bSteppe && K == 2 && !Here.bSnow ? Blend(Buff, Green, 0.4) : Of;
+				const Paint Own = Here.bSteppe && K == 2 ? Blend(Buff, Green, 0.4) : Of;
 				Card(Out.Cards, C, X, Y, Yaw, R.Range(0.95, 1.15), R.Range(0.86, 1.0), R.Range(0.06, 0.2), 2, Times(Own, R.Range(0.92, 1.08)), R.Next() < 0.5);
 			});
 		}
@@ -342,7 +362,7 @@ namespace LandGrass
 		}
 	}
 
-	bool Retuft(Slab What, BaseMesh& M, uint64_t Seed)
+	bool Retuft(Slab What, BaseMesh& M, uint64_t Seed, bool bSnow)
 	{
 		if (What == Slab::None || M.Near.Empty()) return false;
 		// How tall the region's own stood and what colour it was, its tips the more (they are what is seen).
@@ -368,6 +388,13 @@ namespace LandGrass
 			});
 		};
 		const auto Blades = [&](int Count, double Spread) { Arching(Out.Near, R, Count, Spread, 0.55 * High, 0.95 * High, 0.004 + 0.003 * High, Times(Of, 0.66), Times(Of, 1.1), High < 0.25); };
+		if (bSnow && (What == Slab::Tuft || What == Slab::Feather || What == Slab::Tall))
+		{
+			Winter(Out.Near, R, High, Of);
+			M.Near = std::move(Out.Near);
+			M.Cards = M.Mid = M.Far = Mesh();
+			return true;
+		}
 		switch (What)
 		{
 		case Slab::Turf:
