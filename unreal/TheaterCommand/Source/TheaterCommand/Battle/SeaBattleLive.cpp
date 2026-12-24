@@ -1,5 +1,5 @@
-// The live sea battle in the 3D scene (release 2, the row "seacommand", OFF until the Mac has run one and the owner has
-// said yes; Battle/SEA-LIVE.md): ASeaBattle's part of it. The rules' own battle is asked for its next second by Battle/SeaLive,
+// The live sea battle in the 3D scene (release 2, the row "seacommand", ON by the owner's yes of 24 December
+// 2026; Battle/SEA-LIVE.md): ASeaBattle's part of it. The rules' own battle is asked for its next second by Battle/SeaLive,
 // the desk he commands from is Battle/SeaAdmiral under SSeaAdmiralScreen, his camera Battle/SeaLiveEye; all three are plain
 // C++, played through whole battles in the cloud (Tools/sea_live). Here they are given the engine's hands and eyes, and
 // nothing is decided.

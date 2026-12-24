@@ -1,4 +1,4 @@
-# The sea battle he commands (release 2, row `seacommand`, OFF until the owner and the Mac say yes)
+# The sea battle he commands (release 2, row `seacommand`, ON by the owner's yes of 24 December 2026, if the Mac's next run passes)
 
 The owner, 24 November 2026: "an option on the screen just to do an air, land, sea battle"; 24 December: "making sure the
 gameplay during the battles is easy and fun yet realistic like I'm watching a World War II movie". Until now
@@ -171,8 +171,9 @@ nothing Slate would lay in another order.
 
 ## Switches
 
-Row `seacommand`, "Command your own sea battles", OFF in the ship list with this note: "off until the Mac has run one and
-the owner has said yes". `-TheaterSeaCommand=1` turns it on for one run. `-TheaterSeaLive=<file>` opens a battle of his own straight from the
+Row `seacommand`, "Command your own sea battles", ON in the ship list since the owner's yes of 24 December 2026 ("Let me
+command my ships"), and off again with a note if the Mac's run shows it wrong or slow. `-TheaterSeaCommand=1` turns it on for one run of a build
+that has it off. `-TheaterSeaLive=<file>` opens a battle of his own straight from the
 command line (the file: `TC.customSeaStart`'s spec as JSON), `-TheaterSeaLiveDrive=<file>` plays it by itself, step by step
 (`Battle/SeaLiveDrive.h`), and `-TheaterSeaLivePictures=<folder>` says where its pictures go (`Saved/SeaLive`). Paths are the
 project folder's or whole ones. Three such battles, already played against the rules by `Tools/sea_live/run.sh`, are in
