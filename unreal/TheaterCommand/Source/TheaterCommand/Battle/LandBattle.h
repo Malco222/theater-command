@@ -235,6 +235,10 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> RiverInk;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> ThingInk;
+	/** What LandField builds itself: sheds and farms, garden walls, bridges, river walls, a trench's timber and sandbags, in
+	 * stone, limewash, slate and wood (release 2, "wallwork": M_LandWall); none, and they are on ThingInk. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> WallInk;
 	/** The hedges' and trees' leaves on their cards (M_LandLeaves: cut out, both faces lit; build_content.py); none
 	 * without it, and then the shrubs and trees carry their solid sprigs instead. */
 	UPROPERTY()

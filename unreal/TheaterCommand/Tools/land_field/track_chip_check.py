@@ -16,6 +16,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 source = open(os.path.join(here, "..", "build_content.py"), encoding="utf-8").read()
 taken = {n.name: ast.get_source_segment(source, n) for n in ast.parse(source).body if isinstance(n, ast.FunctionDef)}
 room = {"_battle_text": lambda name: open(os.path.join(here, "..", "..", "Source", "TheaterCommand", "Battle", name), encoding="utf-8").read()}
+exec(taken["_shader_words"], room)
 exec(taken["_land_track_text"], room)
 text = room["_land_track_text"]()
 
@@ -23,13 +24,13 @@ text = room["_land_track_text"]()
 glue = taken["build_land_surface"]
 glue = glue[glue.index("pictures = {"):glue.index("custom(m, -4200, -800")]
 pictures = re.findall(r'\("(\w+)", "T_\w+"\)', glue)
-pins = re.findall(r'"(\w+)": (?:\(?colour|plain_metres|\(?vector|node)', glue)
-kinds = {"LtWhere": "float2", "LtUv": "float2", "LtCode": "float", "LtGround": "float3", "TrackHow": "float4"}
+pins = re.findall(r'"(\w+)": (?:\(?colour|plain_metres|eye_relative|\(?vector|node)', glue)
+kinds = {"LtWhere": "float2", "LtEye": "float3", "LtUv": "float2", "LtCode": "float", "LtGround": "float3", "TrackHow": "float4"}
 assert pins == list(kinds) and pictures == ["Prints", "Torn"], f"build_land_surface's pins are not where this looks for them: {pins} {pictures}"
 outs = re.findall(r'\("(Lt\w+)", O\.CMOT_(FLOAT\d)\)', taken["build_land_surface"])
 assert outs == [("LtLean", "FLOAT2"), ("LtKeep", "FLOAT1")], outs
 args = ", ".join(f"{k} {n}" for n, k in kinds.items()) + ", " + ", ".join(f"Texture2D {n}, SamplerState {n}Sampler" for n in pictures) + ", inout float2 LtLean, inout float LtKeep"
-call = "Where, Uv, Paint.w, Paint.xyz, GHow, " + ", ".join(f"T{n}, S{n}" for n in pictures) + ", Lean, Keep"
+call = "Where, Eye, Uv, Paint.w, Paint.xyz, GHow, " + ", ".join(f"T{n}, S{n}" for n in pictures) + ", Lean, Keep"
 shader = "struct FView { float MaterialTextureMipBias; };\ncbuffer Given : register(b0) { FView View; float4 GHow; }\n"
 shader += "".join(f"Texture2D T{n} : register(t{i}); SamplerState S{n} : register(s{i});\n" for i, n in enumerate(pictures))
 compiler = sys.argv[1] if len(sys.argv) > 1 else "glslangValidator"
@@ -41,7 +42,7 @@ float3 Custom({args})
 {{
 // {text}
 }}
-float4 main(float4 Place : SV_Position, float2 Where : TEXCOORD0, float2 Uv : TEXCOORD1, float4 Paint : COLOR0) : SV_Target0
+float4 main(float4 Place : SV_Position, float2 Where : TEXCOORD0, float2 Uv : TEXCOORD1, float3 Eye : TEXCOORD2, float4 Paint : COLOR0) : SV_Target0
 {{
 	float2 Lean = 0.0f;
 	float Keep = 0.0f;

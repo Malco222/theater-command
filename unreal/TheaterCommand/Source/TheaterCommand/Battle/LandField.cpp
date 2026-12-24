@@ -512,6 +512,7 @@ namespace LandField
 			bool bWhite = false; // the steppe's farm buildings: whitewashed, their roofs plank or straw
 			bool bBoards = false; // (the trial "sheds": the eastern farm's sheds built as sheds, doored and worn at the foot)
 			bool bDaub = false;   // (and on the steppe, south of the forest zone: clay on wattle under straw, not boards)
+			bool bWork = false;   // (with "wallwork": its parts say what they are made of, and are shaped for that: Stuff)
 			bool bAsh = false;    // (with "ruinash": burnt as a house burns, what fell in lying inside its walls: LayRuin)
 			float Lie[4][18] = {}; // (and the ground along each of its four walls, 18 places a wall: its plinth follows it)
 			int Model = -1;      // (the trial "houses": the kit slot of the farmhouse built to the vehicles' detail standing here)
@@ -678,6 +679,9 @@ namespace LandField
 		bool bGritty = false;
 		/** The steppe's burnt-out cottages on burnt ground laid for each, not on the kit's flat black oval (on trial, "ruinash"). */
 		bool bRuinAsh = false;
+		/** What each point of a building, a wall and a bridge is made of goes with the tiles' Built (on trial, "wallwork"): Mesh's
+		 * Marks, Stuff. */
+		bool bWallWork = false;
 		/** The cattle's paths worn into the ground itself, not pieces of earth laid along them (on trial, "worndown"). */
 		bool bWornPaths = false;
 		/** On trial, "thickgrass": the grass and the corn as LandGrass's slabs of the field (MakeBases, Clutter). */
@@ -839,6 +843,9 @@ namespace LandField
 		double UnderZ(double X, double Y) const;
 		/** The near tiles' height: carved for the lanes, a little lower under a lane's own mesh. */
 		double NearZ(double X, double Y) const;
+		double VergeZ(double X, double Y) const;
+		/** Whether a lane's verge lies at a place, over the dropped lattice ("worndown"), and its height there. */
+		bool OnVerge(double X, double Y, double& Z) const;
 		int HouseAt(double X, double Y) const;
 
 		// raster lookups
@@ -1735,6 +1742,7 @@ namespace LandField
 		bGritty = !Fd.Trial.empty() && Fd.Tried("gritty"); // (the land worn and dirty: on trial)
 		bRuinAsh = !Fd.Trial.empty() && Fd.Tried("ruinash");
 		bWornPaths = !Fd.Trial.empty() && Fd.Tried("worndown");
+		bWallWork = !Fd.Trial.empty() && Fd.Tried("wallwork") && !Fd.bNoWalls;
 		bSlabs = Fd.ThickGrass();
 		bFieldRows = !Fd.Trial.empty() && Fd.Tried("fieldrows") && !Fd.bNoRows;
 		bOpenRoads = !Fd.Trial.empty() && Fd.Tried("openroads"); // (MakeLanes; the bocage is left out there)
@@ -5832,9 +5840,15 @@ namespace LandField
 		struct Builder
 		{
 			Mesh& M;
-			explicit Builder(Mesh& InM) : M(InM) {}
+			uint8_t Of = OfNone; // (what is laid from here on is made of: Stuff)
+			explicit Builder(Mesh& InM, uint8_t InOf = OfNone) : M(InM), Of(InOf) {}
 			uint32_t Vert(V3 P, V3 N, const Col& C)
 			{
+				if (Of != OfNone || !M.Marks.empty())
+				{
+					M.Marks.resize(M.Colours.size(), OfNone);
+					M.Marks.push_back(Of);
+				}
 				M.Positions.push_back(static_cast<float>(P.X));
 				M.Positions.push_back(static_cast<float>(P.Y));
 				M.Positions.push_back(static_cast<float>(P.Z));
@@ -6743,6 +6757,7 @@ namespace LandField
 			V3 Up = Unit3(Cross(Side, Way));
 			if (Up.Z < 0.0) Up = Up * -1.0;
 			const Col Char = Rgb(50, 45, 41), End = Mixed(Char, Rgb(112, 95, 77), Sound), Ash = Rgb(98, 92, 86);
+			B.Of = OfChar;
 			const V3 X = Side * Half, Z = Up * (1.2 * Half);
 			auto Face = [&](V3 A, V3 C, double Lit, bool bTop, V3 Toward) {
 				const Col C0 = bTop ? Mixed(Char, Ash, 0.7) : Scaled(Char, Lit), C1 = bTop ? Mixed(End, Ash, 0.45) : Scaled(End, Lit);
@@ -6762,6 +6777,7 @@ namespace LandField
 			const double Yaw = 2.0 * Pi * Unit(Seed), Tip = 0.7 * (Unit(Mix(Seed ^ 1)) - 0.5), Roll = 0.7 * (Unit(Mix(Seed ^ 2)) - 0.5);
 			const V3 X = Unit3(V3{ std::cos(Yaw), std::sin(Yaw), Tip }), Y = Unit3(Cross(V3{ -Roll * X.Y, Roll * X.X, 1.0 }, X)), Z = Cross(X, Y);
 			const Col Top = Scaled(C, 1.12);
+			B.Of = OfRubble;
 			B.Box(O, X * Size, Y * (Size * (0.55 + 0.35 * Unit(Mix(Seed ^ 3)))), Z * (Size * (0.35 + 0.3 * Unit(Mix(Seed ^ 4)))), C, false, &Top);
 		}
 
@@ -6776,8 +6792,8 @@ namespace LandField
 
 		/** Loose stuff lying on the ground (ash, earth, fallen wall) as a skin of points, each triangle counter-clockwise from
 		 * above: its normals from its own shape, into each mesh given (a tile's near and far ground, so it takes the ground's
-		 * own surface). */
-		void LaySoil(const std::vector<Mesh*>& Into, const std::vector<V3>& P, const std::vector<Col>& K, const std::vector<uint32_t>& T)
+		 * own surface; or, with "wallwork", its buildings, as Of: broken stuff). */
+		void LaySoil(const std::vector<Mesh*>& Into, const std::vector<V3>& P, const std::vector<Col>& K, const std::vector<uint32_t>& T, uint8_t Of = OfNone)
 		{
 			std::vector<V3> N(P.size());
 			for (size_t I = 0; I + 2 < T.size(); I += 3)
@@ -6787,7 +6803,7 @@ namespace LandField
 			}
 			for (Mesh* M : Into)
 			{
-				Builder B(*M);
+				Builder B(*M, Of);
 				std::vector<uint32_t> Id(P.size());
 				for (size_t I = 0; I < P.size(); ++I) Id[I] = B.Vert(P[I], Dot3(N[I], N[I]) > 1e-12 && N[I].Z > 0.0 ? Unit3(N[I]) : V3{ 0.0, 0.0, 1.0 }, K[I]);
 				for (size_t I = 0; I + 2 < T.size(); I += 3) B.Tri(Id[T[I]], Id[T[I + 1]], Id[T[I + 2]]);
@@ -6798,7 +6814,7 @@ namespace LandField
 		 * A heap where a wall came down (with "ruinash"; Mound is the smooth one it takes the place of): steep, uneven, its
 		 * outline ragged and its foot sunk, stones, broken bricks and a beam or two lying on it and strewn round it.
 		 */
-		void Heap(Builder& B, const std::vector<Mesh*>& Soil, V3 O, double RX, double RY, double High, double Yaw, const Col& Wall, const Col& Roof, uint64_t Seed)
+		void Heap(Builder& B, const std::vector<Mesh*>& Soil, V3 O, double RX, double RY, double High, double Yaw, const Col& Wall, const Col& Roof, uint64_t Seed, uint8_t Of = OfNone)
 		{
 			const int NA = 18, NR = 6;
 			const double Ca = std::cos(Yaw), Sa = std::sin(Yaw);
@@ -6825,8 +6841,8 @@ namespace LandField
 					Tr.insert(Tr.end(), { I0, I3, I2 });
 					if (R > 0) Tr.insert(Tr.end(), { I0, I2, I1 }); // (its middle is one point, laid once a spoke)
 				}
-			LaySoil(Soil, P, K, Tr);
-			for (int N = 0; N < 26; ++N)
+			LaySoil(Soil, P, K, Tr, Of);
+			for (int N = 0; N < (Of == OfNone ? 26 : 60); ++N)
 			{
 				const uint64_t NK = Hash(Seed ^ 0x4EA9, static_cast<uint64_t>(N));
 				const double Ang = 2.0 * Pi * Unit(NK), T = 0.15 + 0.8 * std::sqrt(Unit(Mix(NK ^ 1))), Out = T * Rim(Ang), X = RX * Out * std::cos(Ang), Y = RY * Out * std::sin(Ang);
@@ -6851,6 +6867,7 @@ namespace LandField
 			double Hole = 0.0; // where the roof came in, along it (not a shell)
 			Col Wall, Roof;
 			bool bShell = false, bShed = false;
+			bool bWork = false; // ("wallwork": what lies in it laid as broken stuff, more of it in pieces and less in smooth drifts)
 			uint64_t Key = 0;
 		};
 
@@ -6872,6 +6889,7 @@ namespace LandField
 				const double Foot = 0.8 * Smooth(1.7, 0.1, Edge) * (0.35 + 0.65 * (0.5 + 0.5 * Noise(A / 2.0, C / 2.0, Q.Key ^ 0x91)));
 				const double Drift = 0.95 * Smooth(-0.1, 0.65, Noise(A / 3.1, C / 2.1, Q.Key ^ 0x92)) + 0.14 * (0.5 + 0.5 * Noise(A / 1.2, C / 1.2, Q.Key ^ 0x93));
 				const double M = Much(A, C);
+				if (Q.bWork && Q.bShell) return 0.03 + 0.8 * Foot + 0.5 * Drift + 0.20 * Noise(A / 0.62, C / 0.62, Q.Key ^ 0x94);
 				return 0.03 + (Q.bShell ? Foot + Drift : 0.75 * M * (0.7 + 0.5 * Noise(A / 1.1, C / 1.1, Q.Key ^ 0x92))) + 0.17 * M * Noise(A / 0.55, C / 0.55, Q.Key ^ 0x94);
 			};
 			auto Paint = [&](double A, double C) {
@@ -6882,7 +6900,7 @@ namespace LandField
 				Col Ash = Mixed(Rgb(66, 59, 53), Rgb(128, 122, 114), Smooth(0.05, 0.6, 0.7 * N0 + 0.6 * N1 + 0.35 * N2));
 				Ash = Mixed(Ash, Rgb(40, 36, 33), 0.85 * Smooth(0.0, 0.4, -N0 + 0.5 * N1 - 0.4 * N2));
 				Ash = Mixed(Ash, DebrisAt(Q.Wall, Q.Roof, A, C, Q.Key), Smooth(1.6, 0.3, Edge + 0.9 * N1));
-				if (Q.bShell) return Ash;
+				if (Q.bShell) return Q.bWork ? Mixed(Ash, Rgb(70, 62, 55), 0.45) : Ash;
 				return Mixed(Rgb(76, 68, 58), Mixed(Ash, DebrisAt(Q.Wall, Q.Roof, A, C, Q.Key), 0.6), Smooth(0.08, 0.35, Much(A, C) + 0.15 * N1));
 			};
 			auto On = [&](double A, double C, double Over) {
@@ -6912,10 +6930,10 @@ namespace LandField
 						if ((I + J) % 2) Tr.insert(Tr.end(), { I0, I1, I2, I0, I2, I3 });
 						else Tr.insert(Tr.end(), { I0, I1, I3, I1, I2, I3 });
 					}
-				LaySoil(Soil, P, K, Tr);
+				LaySoil(Soil, P, K, Tr, Q.bWork ? OfRubble : OfNone);
 			}
 			// What the walls let fall: stones, bricks, lumps of clay, most of it at their feet.
-			const int Lumps = Q.bShell ? std::clamp(static_cast<int>(5.0 * (IU + IV)), 26, 110) : 14;
+			const int Lumps = Q.bShell ? std::clamp(static_cast<int>((Q.bWork ? 11.0 : 5.0) * (IU + IV)), 26, Q.bWork ? 240 : 110) : Q.bWork ? 40 : 14;
 			for (int N = 0; N < Lumps; ++N)
 			{
 				const bool bLong = Rand(0xB1, N) < IU / (IU + IV);
@@ -6926,7 +6944,7 @@ namespace LandField
 					A = std::clamp(Q.Hole + 2.4 * Sl, -IU, IU);
 					C = 0.7 * IV * (2.0 * Rand(0xB5, N) - 1.0);
 				}
-				Lump(B, On(A, C, 0.03), 0.07 + 0.2 * Sq(Rand(0xB6, N)), DebrisAt(Q.Wall, Q.Roof, A + 11.0, C, Q.Key ^ 0xB7), Hash(Q.Key ^ 0xB8, static_cast<uint64_t>(N)));
+				Lump(B, On(A, C, 0.03), 0.07 + (Q.bWork ? 0.26 : 0.2) * Sq(Rand(0xB6, N)), DebrisAt(Q.Wall, Q.Roof, A + 11.0, C, Q.Key ^ 0xB7), Hash(Q.Key ^ 0xB8, static_cast<uint64_t>(N)));
 			}
 			// The roof's timbers, burnt through and fallen: some lying as they came down, some with one end still on the wall.
 			const int Fell = Q.bShell ? std::clamp(static_cast<int>(IU * IV * 4.0 / 16.0), 6, 22) : 4;
@@ -6989,6 +7007,7 @@ namespace LandField
 				return;
 			}
 			// A house: an inner wall broken off, and the chimney at one end, whole or nearly, over the walls round it.
+			B.Of = OfDaub;
 			const Col Plaster = Mixed(Q.Wall, Rgb(62, 55, 49), 0.45);
 			if (IU > 2.8)
 			{
@@ -7009,6 +7028,7 @@ namespace LandField
 				const V3 X = Q.At(1.0, 0.0, 0.0) - Q.At(0.0, 0.0, 0.0), Y = Q.At(0.0, 1.0, 0.0) - Q.At(0.0, 0.0, 0.0);
 				const Col Stack = Mixed(Varied(Q.Wall, 0.86, 0.0), Rgb(52, 46, 42), 0.3), Flue = Rgb(38, 34, 32);
 				// (its breast to a man's height and a half, the stack on it, the top broken off at two heights)
+				B.Of = OfBrick;
 				B.Box(Q.At(A - End * 0.15, 0.0, Q.Floor + 1.0), X * 0.5, Y * 0.85, V3{ 0, 0, 1.0 }, Stack);
 				B.Box(Q.At(A - End * 0.66, 0.0, Q.Floor + 0.5), X * 0.02, Y * 0.5, V3{ 0, 0, 0.5 }, Flue);
 				B.Box(Q.At(A, 0.0, 0.5 * (Q.Floor + 2.0 + Up)), X * 0.36, Y * 0.5, V3{ 0, 0, 0.5 * (Up - Q.Floor - 2.0) }, Stack, false, &Flue);
@@ -7025,6 +7045,7 @@ namespace LandField
 		void BuildHouse(Mesh& M, const House& H, const std::vector<Mesh*>& Soil = {})
 		{
 			Builder B(M);
+			const std::vector<Mesh*> Laid = H.bWork ? std::vector<Mesh*>{ &M } : Soil;
 			Rng R(H.Key ^ 0xB0D7);
 			const bool bChurch = H.Type == HtChurch, bTower = bChurch && H.Part == 2;
 			Look L;
@@ -7089,6 +7110,9 @@ namespace LandField
 				Sd.Within = Rgb(38, 34, 31); // (a shed's inside seen through a breach: unlit timber, darker than a house's plaster)
 				Sd.Fallen = Rgb(72, 62, 52); // (what lies where a boarded wall came down: its boards, broken and burnt)
 			}
+			// (what each part is made of, for its surface: Stuff)
+			const uint8_t WallOf = bChurch ? OfBlocks : H.bWhite ? OfDaub : OfFieldstone, RoofOf = H.bWhite ? (H.Roof == 1 ? OfThatch : OfBoards) : H.Roof == 1 ? OfTile : OfSlate;
+			const uint8_t PlinthOf = H.bBoards && Sd.Plinth.R < 100.0 ? OfBrick : OfFieldstone;
 			const V2 U{ std::cos(H.Yaw), std::sin(H.Yaw) }, V = Perp(U);
 			auto W = [&](double Uu, double Vv, double Z) { return V3{ H.C.X + U.X * Uu + V.X * Vv, H.C.Y + U.Y * Uu + V.Y * Vv, Z }; };
 			const double Long = H.Long, Deep = H.Deep, Floor = H.Floor, Thick = 0.5;
@@ -7120,6 +7144,14 @@ namespace LandField
 			const int Broken = H.Hurt == DmGable ? (R.Next() < 0.5 ? -1 : 1) : 0;
 			// The walls' top, along the house's length: whole, or broken down where it was hit.
 			auto TopAtU = [&](double Uu) {
+				// ("wallwork": stone by stone and lump by lump, not one smooth line)
+				const double Bitten = H.bWork ? 0.45 * (Unit(Hash(H.Key ^ 0x7C2ull, static_cast<uint64_t>(static_cast<int64_t>(std::floor(Uu / 0.41)) + 4096))) - 0.6) : 0.0;
+				if (bShell && H.bWork)
+				{
+					// (long falls and rises, not a comb of teeth; a corner, held from two sides, stands higher than the rest)
+					const double Held = 1.0 - 0.6 * Smooth(1.8, 0.2, 0.5 * Long - std::fabs(Uu));
+					return Bitten + Eaves - 0.35 - 2.5 * Held * (0.5 + 0.5 * Noise(Uu / 3.1, 3.0, H.Key)) - 0.8 * (0.5 + 0.5 * Noise(Uu / 0.85, 7.0, H.Key));
+				}
 				if (bShell) return Eaves - 0.5 - 2.2 * (0.5 + 0.5 * Noise(Uu / 1.4, 3.0, H.Key)) - (H.bAsh ? 0.9 : 0.4) * (0.5 + 0.5 * Noise(Uu / (H.bAsh ? 0.55 : 0.35), 7.0, H.Key));
 				if (Broken)
 				{
@@ -7448,6 +7480,7 @@ namespace LandField
 							if (Q0 > U0 + 0.01 || Q1 > U1 + 0.01)
 							{
 								const V3 P0 = At(E0, U0, In), P1 = At(E1, U1, In), P2 = At(E1, std::max(U1, Q1), In), P3 = At(E0, std::max(U0, Q0), In);
+								B.Of = PlinthOf;
 								Shut(P0, P1, P2, P3, PlinthAt(P0, G0, T0), PlinthAt(P1, G1, T1), PlinthAt(P2, G1, T1), PlinthAt(P3, G0, T0), Out3);
 								// (its weathered top up to the wall's foot: level under a door, and where the wall is broken down into it)
 								const double W0 = bDoor || Q0 < G0 + 0.399 ? 0.0 : 0.05, W1 = bDoor || Q1 < G1 + 0.399 ? 0.0 : 0.05;
@@ -7457,6 +7490,7 @@ namespace LandField
 						// The wall over it, between its openings: a piece's foot and top at each side.
 						auto Piece = [&](double Z00, double Z01, double Z10, double Z11) {
 							if (Z10 <= Z00 + 0.01 && Z11 <= Z01 + 0.01) return;
+							B.Of = Sd.bPlank ? OfWood : OfDaub;
 							const V3 P0 = At(A0, Z00, -Lap), P1 = At(A1, Z01, -Lap), P2 = At(A1, std::max(Z01, Z11), -Lap), P3 = At(A0, std::max(Z00, Z10), -Lap);
 							if (Sd.bPlank)
 							{
@@ -7510,7 +7544,9 @@ namespace LandField
 						{
 							// (from the wall's foot, as the other houses: a wall broken below the floor has its inside and its charred top there)
 							const V3 Q2 = At(A1, std::max(H.Foot, T1), Thick), Q3 = At(A0, std::max(H.Foot, T0), Thick);
+							B.Of = Sd.bPlank ? OfWood : OfDaub;
 							Shut(At(A0, H.Foot, Thick), At(A1, H.Foot, Thick), Q2, Q3, Sd.Within, Sd.Within, Sd.Within, Sd.Within, Out3 * -1.0);
+							B.Of = Sd.bPlank ? OfChar : OfRubble;
 							if (T0 < Eaves - 0.01 || T1 < Eaves - 0.01) B.Quad1(At(A0, std::max(H.Foot, TB0), -Lap), At(A1, std::max(H.Foot, TB1), -Lap), Q2, Q3, Mixed(Sd.bPlank ? Sd.BoardB : Sd.Clay, Rgb(34, 30, 28), Sd.bPlank ? 0.85 : 0.4), { 0, 0, 1 });
 							// (boards broken at their own heights: the taller one's side stands open over its neighbour's end, charred)
 							if (Sd.bPlank && I + 2 < Cuts.size())
@@ -7520,6 +7556,7 @@ namespace LandField
 							}
 						}
 					}
+					B.Of = OfNone;
 					// A boarded shed's sill beam on its plinth (broken at its doors, gone where the wall is down to it) and
 					// its corner boards.
 					if (Sd.bPlank)
@@ -7559,6 +7596,7 @@ namespace LandField
 						const double Pr = 0.02, CapZ = !Fc.bGable && bRoof ? Eaves - (Sd.bThatch ? 0.3 : 0.0) - (Pr + 0.01) * Tan : Eaves; // (a thatch is 30 cm thick: the plate under it)
 						const int NP = std::max(1, static_cast<int>(std::lround(Fc.Len / 2.2)));
 						const Col Post = Mixed(Sd.Timber, Rgb(60, 54, 46), 0.25);
+						B.Of = OfWood;
 						for (int K = 0; K <= NP; ++K)
 						{
 							const double AC = Fc.Len * K / NP, PA0 = K == 0 ? -Pr : K == NP ? Fc.Len - 0.16 : AC - 0.08, PA1 = K == 0 ? 0.16 : K == NP ? Fc.Len + Pr : AC + 0.08;
@@ -7601,6 +7639,7 @@ namespace LandField
 					// Its openings: the reveal and the frame round it; a window's glass and bars; a door's or a hatch's leaves.
 					for (const Opening& O : Ops)
 					{
+						B.Of = OfNone;
 						if (O.What == 5)
 						{
 							// The daub fallen from the wattle: the clay broken off in a ragged line round the place, its raw edge a lip
@@ -7700,6 +7739,7 @@ namespace LandField
 							const double LZ0 = O.Z0 + (bDoor ? 0.04 : 0.015), LZ1 = O.Z1 - 0.015;
 							const bool bHingeLow = Leaves == 2 ? Lf == 0 : Unit(OKey) < 0.5; // (its hinges on the side of the lesser A)
 							const int NP = std::max(2, static_cast<int>(std::lround((LA1 - LA0) / 0.19)));
+							B.Of = OfWood;
 							for (int Pk = 0; Pk < NP; ++Pk)
 							{
 								const double PA0 = Lerp(LA0, LA1, static_cast<double>(Pk) / NP), PA1 = Lerp(LA0, LA1, static_cast<double>(Pk + 1) / NP);
@@ -7712,6 +7752,7 @@ namespace LandField
 								B.Quad(At(PA0, LZ0, D), At(PL, LZ0, D), At(PL, LZ1, D), At(PA0, LZ1, D), LowJ, LowJ, CJ, CJ, Out3);
 								B.Quad(At(PL, LZ0, D), At(PA1, LZ0, D), At(PA1, LZ1, D), At(PL, LZ1, D), Low, Low, C, C, Out3);
 							}
+							B.Of = OfNone;
 							// Its ledges, a strap hinge on the top and bottom ones, and the brace between each pair.
 							const double Pr = D - 0.025;
 							const Col Ledge = Scaled(Sd.Leaf, 0.8);
@@ -7748,6 +7789,7 @@ namespace LandField
 						auto Rake = [&](double A) { return Eaves + (Ridge - Eaves) * (1.0 - std::fabs(2.0 * A / Fc.Len - 1.0)); };
 						const uint64_t GK = Hash(FK, 0x6AB1ull);
 						std::vector<double> GB{ 0.0, 0.5 * Fc.Len, Fc.Len };
+						B.Of = OfWood;
 						uint64_t N = 0;
 						// (a board's edge within 5 cm of the ridge's line gives way to it: the boarding runs up to the ridge)
 						for (double A = 0.2 + 0.1 * Unit(Hash(GK, N)); A < Fc.Len - 0.1; A += 0.2 + 0.1 * Unit(Hash(GK, ++N)))
@@ -7767,6 +7809,7 @@ namespace LandField
 								Shut(P0, P1, P2, P3, BoardAt(BK, Side, P0, Gz, Tz), BoardAt(BK, Side, P1, Gz, Tz), BoardAt(BK, Side, P2, Gz, Tz), BoardAt(BK, Side, P3, Gz, Tz), Out3);
 							}
 						}
+						B.Of = OfNone;
 						// (the weather board from corner to corner, its ends cut to the rake: nothing of it stands up through the roof)
 						const double AW = std::min(0.45 * Fc.Len, 0.05 * Fc.Len / (Ridge - Eaves));
 						Rail(0.0, AW, Eaves - 0.07, Eaves - 0.07, Eaves - 0.01, Eaves + 0.09, 0.075, Sd.Timber, true);
@@ -7774,13 +7817,14 @@ namespace LandField
 						Rail(Fc.Len - AW, Fc.Len, Eaves - 0.07, Eaves - 0.07, Eaves + 0.09, Eaves - 0.01, 0.075, Sd.Timber, true);
 						if (bInside) B.Tri1(At(0.0, Eaves, Thick), At(Fc.Len, Eaves, Thick), At(0.5 * Fc.Len, Ridge, Thick), Sd.Within, Out3 * -1.0);
 					}
+					B.Of = OfNone;
 					continue;
 				}
 				// The face, cut round its openings into cells, each cell's corners its own stone.
 				std::vector<double> AB{ 0.0, Fc.Len }, ZB{ H.Foot, Floor + 0.4, Eaves };
 				// (a burnt shell of "ruinash": its broken top in shorter steps, and lines round its openings for the soot over them)
 				const bool bCharred = bShell && H.bAsh;
-				const double Step = bCharred ? (Fc.Len > 20.0 ? 1.0 : 0.75) : 1.5;
+				const double Step = bCharred ? (H.bWork ? 0.5 : Fc.Len > 20.0 ? 1.0 : 0.75) : 1.5;
 				for (double A = Step; A < Fc.Len - 0.3; A += Step) AB.push_back(A);
 				for (int S = 1; S <= 6; ++S)
 					if (Floor + S * 2.75 < Eaves - 0.3) ZB.push_back(Floor + S * 2.75);
@@ -7827,6 +7871,7 @@ namespace LandField
 							}
 							return C;
 						};
+						B.Of = WallOf;
 						B.Quad(P0, P1, P2, P3, Paint(P0, A0), Paint(P1, A1), Paint(P2, A1), Paint(P3, A0), Out3);
 						if (bInside)
 						{
@@ -7839,9 +7884,11 @@ namespace LandField
 									const double So = std::clamp((bShell ? 0.5 : 0.68) + 0.4 * Cl + 0.22 * Smooth(Floor + 0.8, Eaves, P.Z), 0.0, 0.96);
 									return Mixed(Mixed(L.Stone, Rgb(128, 112, 92), 0.35), Rgb(40, 36, 33), So);
 								};
+								B.Of = OfDaub;
 								B.Quad(Q0, Q1, Q2, Q3, Smoked(Q0), Smoked(Q1), Smoked(Q2), Smoked(Q3), Out3 * -1.0);
 							}
 							else B.Quad1(Q0, Q1, Q2, Q3, L.Inside, Out3 * -1.0);
+							B.Of = OfRubble;
 							if (T0 < Z1 - 0.01 || T1 < Z1 - 0.01) B.Quad1(P3, P2, Q2, Q3, Mixed(L.Stone, Scorch, 0.3), { 0, 0, 1 });
 						}
 					}
@@ -7854,6 +7901,7 @@ namespace LandField
 					const V3 A0 = At(O.A0, O.Z0, 0.0), A1 = At(O.A1, O.Z0, 0.0), A2 = At(O.A1, O.Z1, 0.0), A3 = At(O.A0, O.Z1, 0.0);
 					const V3 B0 = At(O.A0, O.Z0, D), B1 = At(O.A1, O.Z0, D), B2 = At(O.A1, O.Z1, D), B3 = At(O.A0, O.Z1, D);
 					const V3 Along = Unit3(A1 - A0);
+					B.Of = H.bWhite ? OfDaub : OfHewn;
 					if (bOpen)
 					{
 						const Col Black = Mixed(L.Dressed, Rgb(40, 36, 33), 0.8), Low = Mixed(L.Dressed, Rgb(70, 62, 54), 0.5);
@@ -7868,7 +7916,9 @@ namespace LandField
 					B.Quad1(A3, A2, B2, B3, Scaled(L.Dressed, 0.8), { 0, 0, -1 });
 					B.Quad1(A0, A1, B1, B0, Scaled(L.Dressed, 1.05), { 0, 0, 1 });
 					const Col Back = O.What == 0 ? L.Glass : O.What == 1 ? L.Door : O.What == 2 ? L.Shutter : O.What == 3 ? Rgb(50, 44, 40) : Rgb(86, 70, 56);
+					B.Of = O.What == 0 || bShell ? OfNone : OfBoards;
 					B.Quad1(B0, B1, B2, B3, bShell && O.What != 3 ? Rgb(30, 28, 26) : Back, Out3);
+					B.Of = OfNone;
 					if (O.What == 0 && !bShell)
 					{
 						// The frame: a mullion and a transom just proud of the glass.
@@ -7890,12 +7940,38 @@ namespace LandField
 					const Col C0 = StoneAt(L, G0, Floor, H.Key), C1 = StoneAt(L, G1, Floor, H.Key), C2 = StoneAt(L, G2, Floor, H.Key);
 					V3 N = Unit3(Cross(G1 - G0, G2 - G0));
 					if (Dot3(N, Out3) < 0.0) N = N * -1.0;
+					B.Of = WallOf;
+					if (H.bWork)
+					{
+						// ("wallwork": step by step along the wall's top, in the paint the wall has there, its smoke too, so that no
+						// line runs across the gable at the eaves; the smoke fades toward the ridge)
+						std::vector<double> GA = AB;
+						GA.push_back(0.5 * Fc.Len);
+						std::sort(GA.begin(), GA.end());
+						auto RoofAt = [&](double A) { return Eaves + (Ridge - Eaves) * (1.0 - std::fabs(A / (0.5 * Fc.Len) - 1.0)); };
+						auto On = [&](double A, double Zz) {
+							const V3 P = At(A, Zz, 0.0);
+							const Col C = StoneAt(L, P, Floor, H.Key);
+							return bInside ? Mixed(C, Scorch, 0.3 * Smooth(Eaves - 2.5, Eaves + 0.5, Eaves + 1.2 * Noise(P.X + P.Y, 1.0, H.Key)) * Smooth(Ridge, Eaves, Zz)) : C;
+						};
+						for (size_t I = 0; I + 1 < GA.size(); ++I)
+						{
+							const double A0 = GA[I], A1 = GA[I + 1], Z0 = RoofAt(A0), Z1 = RoofAt(A1);
+							if (A1 - A0 < 0.01) continue;
+							const double M0 = std::min(Z0, Eaves + 1.4), M1 = std::min(Z1, Eaves + 1.4);
+							B.Quad(At(A0, Eaves, 0.0), At(A1, Eaves, 0.0), At(A1, M1, 0.0), At(A0, M0, 0.0), On(A0, Eaves), On(A1, Eaves), On(A1, M1), On(A0, M0), Out3);
+							if (Z0 > M0 + 0.01 || Z1 > M1 + 0.01) B.Quad(At(A0, M0, 0.0), At(A1, M1, 0.0), At(A1, Z1, 0.0), At(A0, Z0, 0.0), On(A0, M0), On(A1, M1), On(A1, Z1), On(A0, Z0), Out3);
+						}
+						if (bInside) B.Tri1(At(0.0, Eaves, Thick), At(Fc.Len, Eaves, Thick), At(0.5 * Fc.Len, Ridge, Thick), L.Inside, Out3 * -1.0);
+						continue;
+					}
 					const uint32_t I0 = B.Vert(G0, N, C0), I1 = B.Vert(G1, N, C1), I2 = B.Vert(G2, N, C2);
 					if (Dot3(Cross(G1 - G0, G2 - G0), Out3) > 0.0) B.Tri(I0, I1, I2);
 					else B.Tri(I0, I2, I1);
 					if (bInside) B.Tri1(At(0.0, Eaves, Thick), At(Fc.Len, Eaves, Thick), At(0.5 * Fc.Len, Ridge, Thick), L.Inside, Out3 * -1.0);
 				}
 			}
+			B.Of = OfNone;
 			if (bInside)
 			{
 				const double IU = 0.5 * Long - Thick, IV = 0.5 * Deep - Thick;
@@ -7917,7 +7993,8 @@ namespace LandField
 					Rn.bShell = bShell;
 					Rn.bShed = H.Type == HtBarn || H.Type == HtByre || bChurch;
 					Rn.Key = H.Key;
-					LayRuin(B, Soil, Rn);
+					Rn.bWork = H.bWork;
+					LayRuin(B, Laid, Rn);
 				}
 				else
 				{
@@ -7929,7 +8006,7 @@ namespace LandField
 			{
 				const V3 O = W(Broken * (0.5 * Long + 1.0), R.Range(-0.8, 0.8), Floor - 0.25);
 				const Col Down = Sd.bPlank ? Sd.Fallen : L.Stone;
-				if (H.bAsh) Heap(B, Soil, O, 2.6, 0.45 * Deep + 0.8, 1.25, H.Yaw, Down, Sd.bThatch ? Rgb(92, 84, 72) : L.Roof, H.Key ^ 0x61);
+				if (H.bAsh) Heap(B, Laid, O, 2.6, 0.45 * Deep + 0.8, 1.25, H.Yaw, Down, Sd.bThatch ? Rgb(92, 84, 72) : L.Roof, H.Key ^ 0x61, H.bWork ? OfRubble : OfNone);
 				else Mound(B, O, 2.4, 0.45 * Deep + 0.8, 1.0, H.Yaw, Down, H.Key ^ 0x61);
 			}
 			// The roof: two slopes of panels with their thickness, overhanging the walls; a hole or a broken end where hit.
@@ -7960,6 +8037,25 @@ namespace LandField
 						for (int DJ = -1; DJ <= 1; ++DJ)
 							if ((DI || DJ) && I + DI >= 0 && I + DI < NU && J + DJ >= 0 && J + DJ < NV && Missing(S, I + DI, J + DJ)) return true;
 					return false;
+				};
+				// ("wallwork": a roof's tones run on from panel to panel, each corner of the panels its own: a little lighter or
+				// darker, moss or lichen toward the eave, black round a hole and fading from it. What each board, slate and tile is
+				// comes from its surface)
+				auto Corner = [&](int S, int I, int J) {
+					const uint64_t CH = Hash(H.Key ^ 0x7C0ull, static_cast<uint64_t>(I * 8 + J), static_cast<uint64_t>(S + 2));
+					Col C = Varied(RoofC, 0.94 + 0.12 * Unit(CH), 0.0);
+					C = Mixed(C, H.Roof == 1 ? Rgb(92, 84, 62) : Rgb(120, 118, 92), (J == 0 ? 0.34 : J == 1 ? 0.12 : 0.0) * Unit(Mix(CH)));
+					if (H.Hurt == DmNone) return C;
+					double Burnt = 0.0;
+					for (int DI = -2; DI <= 1; ++DI)
+						for (int DJ = -2; DJ <= 1; ++DJ)
+						{
+							const int Pi1 = I + DI, Pj = J + DJ;
+							if (Pi1 < 0 || Pi1 >= NU || Pj < 0 || Pj >= NV || !Missing(S, Pi1, Pj)) continue;
+							const bool bTouches = DI >= -1 && DI <= 0 && DJ >= -1 && DJ <= 0;
+							Burnt = std::max(Burnt, bTouches ? 0.30 + 0.25 * Unit(Mix(CH ^ 3)) : 0.30 * Unit(Mix(CH ^ 5)));
+						}
+					return Mixed(C, Rgb(36, 32, 30), Burnt);
 				};
 				for (int S = -1; S <= 1; S += 2)
 				{
@@ -8034,14 +8130,52 @@ namespace LandField
 					for (int I = 0; I < NU; ++I)
 						for (int J = 0; J < NV; ++J)
 						{
-							if (Missing(S, I, J)) continue;
+							const bool bGone = Missing(S, I, J);
+							if (bGone && (!H.bWork || bThatch)) continue;
 							const double UA = U0 + (U1 - U0) * I / NU, UB = U0 + (U1 - U0) * (I + 1) / NU, TA = static_cast<double>(J) / NV, TB = static_cast<double>(J + 1) / NV;
+							if (bGone)
+							{
+								// ("wallwork": a hole is no clean window. What is left of the boards, or of the battens with a slate or a
+								// tile still on, reaches into it from the sound roof above, below and beside, each broken off at its own
+								// length and charred to its end)
+								if (Broken && Broken * 0.5 * (UA + UB) > 0.5 * Long - 0.6) continue;
+								const bool bAbove = J + 1 < NV && !Missing(S, I, J + 1), bBelow = J > 0 && !Missing(S, I, J - 1), bLeft = I > 0 && !Missing(S, I - 1, J), bRight = I + 1 < NU && !Missing(S, I + 1, J);
+								const int NS = std::max(3, static_cast<int>((UB - UA) / 0.2));
+								B.Of = RoofOf == OfBoards ? static_cast<uint8_t>(OfWood) : RoofOf;
+								for (int K = 0; K < NS; ++K)
+								{
+									const double Ua = Lerp(UA, UB, static_cast<double>(K) / NS) + 0.012, Ub = Lerp(UA, UB, static_cast<double>(K + 1) / NS) - 0.012;
+									const double Beside = std::max(bLeft ? 1.0 - 1.6 * K / NS : 0.0, bRight ? 1.0 - 1.6 * (NS - 1 - K) / NS : 0.0);
+									const uint64_t KH = Hash(H.Key ^ 0x7C1ull, static_cast<uint64_t>((I * 8 + J) * 32 + K), static_cast<uint64_t>(S + 2));
+									const double X0 = Unit(KH), X1 = Unit(Mix(KH)), X2 = Unit(Mix(KH ^ 7));
+									const Col CA = Mixed(RoofC, Rgb(36, 32, 30), 0.25 + 0.35 * X2), CB = Rgb(34, 30, 28);
+									// (from above it hangs a little into the room; from below it stands up as it was)
+									const double Down = bAbove ? (TB - TA) * std::min(1.0, 0.10 + 0.55 * X0 * X0 + 0.55 * std::max(0.0, Beside) * X2) : 0.0;
+									const double Up1 = bBelow ? std::min((TB - TA) * std::min(1.0, 0.06 + 0.40 * X1 * X1 + 0.45 * std::max(0.0, Beside) * X2), TB - TA - Down) : 0.0;
+									const double Slant = 0.05 * (X2 - 0.5) * (TB - TA);
+									if (Down > 0.01)
+									{
+										const V3 P0 = RP(Ua, TB - Down - Slant, 0.03 + 0.05 * X1), P1 = RP(Ub, TB - Down + Slant, 0.03 + 0.05 * X1), P2 = RP(Ub, TB, 0.0), P3 = RP(Ua, TB, 0.0);
+										B.Quad(P0, P1, P2, P3, CB, CB, CA, CA, Up);
+										B.Quad(P0, P1, P2, P3, CB, CB, CB, CB, Up * -1.0);
+									}
+									if (Up1 > 0.01)
+									{
+										const V3 P0 = RP(Ua, TA, 0.0), P1 = RP(Ub, TA, 0.0), P2 = RP(Ub, TA + Up1 - Slant, 0.02), P3 = RP(Ua, TA + Up1 + Slant, 0.02);
+										B.Quad(P0, P1, P2, P3, CA, CA, CB, CB, Up);
+										B.Quad(P0, P1, P2, P3, CB, CB, CB, CB, Up * -1.0);
+									}
+								}
+								continue;
+							}
 							const uint64_t PH = Hash(H.Key, static_cast<uint64_t>(I * 8 + J), static_cast<uint64_t>(S + 2));
 							// (thatch takes its tone from the roof's corners below, so no panel reads as a tile of its own)
 							Col C = bThatch ? RoofC : Varied(RoofC, 0.94 + 0.12 * Unit(PH), 0.0);
 							if (!bThatch && J == 0 && Unit(Mix(PH)) < 0.5) C = Mixed(C, H.Roof == 1 ? Rgb(92, 84, 62) : Rgb(132, 132, 104), 0.3); // moss, lichen
 							if (H.Hurt != DmNone && Near(S, I, J)) C = Mixed(C, Rgb(36, 32, 30), 0.55);
 							const Col C2 = Varied(C, 1.04, 0.0);
+							B.Of = RoofOf;
+							if (bThatch) B.Of = OfThatch;
 							const Col Under = H.bBoards ? Rgb(50, 44, 38) : Rgb(70, 60, 52); // (a shed on trial: its roof's underside as dark as its inside)
 							if (bThatch)
 							{
@@ -8110,6 +8244,7 @@ namespace LandField
 										}
 									}
 							}
+							else if (H.bWork) B.Quad(RP(UA, TA, 0.0), RP(UB, TA, 0.0), RP(UB, TB, 0.0), RP(UA, TB, 0.0), Corner(S, I, J), Corner(S, I + 1, J), Corner(S, I + 1, J + 1), Corner(S, I, J + 1), Up);
 							else B.Quad(RP(UA, TA, 0.0), RP(UB, TA, 0.0), RP(UB, TB, 0.0), RP(UA, TB, 0.0), C, C, C2, C2, Up);
 							if (!bThatch || J > 0) B.Quad1(RP(UA, TA, Th), RP(UB, TA, Th), RP(UB, TB, Th), RP(UA, TB, Th), Under, Up * -1.0);
 							if (!bThatch && J == 0) B.Quad1(RP(UA, 0.0, 0.0), RP(UB, 0.0, 0.0), RP(UB, 0.0, Th), RP(UA, 0.0, Th), Scaled(RoofC, 0.7), V3{ V.X * S, V.Y * S, -0.3 });
@@ -8121,6 +8256,7 @@ namespace LandField
 							if (J > 0 && Missing(S, I, J - 1)) B.Quad1(RP(UA, TA, 0.0), RP(UB, TA, 0.0), RP(UB, TA, Th), RP(UA, TA, Th), CharD, V3{ V.X * S, V.Y * S, -0.3 });
 						}
 					// Charred rafters across what is open.
+					B.Of = OfChar;
 					if (H.Hurt == DmRoofHole || Broken)
 						for (int I = 0; I < NU; ++I)
 						{
@@ -8138,6 +8274,7 @@ namespace LandField
 						}
 				}
 				// The ridge cap.
+				B.Of = bThatch ? OfThatch : OfNone;
 				const double CU0 = Broken < 0 ? -0.5 * Long + 3.0 : U0, CU1 = Broken > 0 ? 0.5 * Long - 3.0 : U1;
 				const Col Cap = bThatch ? Mixed(RoofC, Sd.Clay, 0.3) : H.Roof == 1 ? Scaled(L.Roof, 0.82) : Scaled(L.Roof, 0.8);
 				// (a thatch's ridge: straw bent over it and sealed with clay, a roll twice as wide; held by pairs of crossed poles)
@@ -8166,6 +8303,7 @@ namespace LandField
 						}
 				}
 				// Chimneys at the gables of a house (not a barn, a byre or a church).
+				B.Of = OfBrick;
 				if (H.Type == HtHouse || H.Type == HtFarmhouse)
 				{
 					const int Ends = R.Next() < 0.6 ? 2 : 1;
@@ -8182,6 +8320,7 @@ namespace LandField
 				}
 			}
 			// The tower's spire: slate, square, steep, with its iron cross.
+			B.Of = OfNone;
 			if (bTower)
 			{
 				const double S = 0.5 * Long + 0.2, Apex = Eaves + 10.0;
@@ -8192,9 +8331,11 @@ namespace LandField
 				{
 					const V3 A = C4[K], Bq = C4[(K + 1) % 4];
 					const V3 Mid = (A + Bq) * 0.5;
+					B.Of = OfSlate;
 					B.Tri1(A, Bq, Tip, K % 2 ? Slate : Varied(Slate, 1.05, 0.0), Unit3(Mid - W(0.0, 0.0, Mid.Z)) + V3{ 0, 0, 0.2 });
 				}
 				const Col Iron = Rgb(40, 40, 42);
+				B.Of = OfNone;
 				B.Box(Tip + V3{ 0, 0, 0.6 }, V3{ 0.04, 0, 0 }, V3{ 0, 0.04, 0 }, V3{ 0, 0, 0.7 }, Iron);
 				B.Box(Tip + V3{ 0, 0, 0.9 }, V3{ U.X * 0.3, U.Y * 0.3, 0 }, V3{ V.X * 0.04, V.Y * 0.04, 0 }, V3{ 0, 0, 0.04 }, Iron, true);
 			}
@@ -8267,10 +8408,12 @@ namespace LandField
 			{
 				const double Vo = Side * Out, Vi = Side * W;
 				const V3 Face = Across * static_cast<double>(Side);
+				B.Of = bT ? OfWood : OfBlocks;
 				if (!bT)
 				{
 					B.Quad(At3(S0, Vo, U0), At3(S1, Vo, U1), At3(S1, Vo, T1 + Ph), At3(S0, Vo, T0 + Ph), Dark, Dark, Stone, Stone, Face);
 					B.Quad1(At3(S0, Vi, T0), At3(S1, Vi, T1), At3(S1, Vi, T1 + Ph), At3(S0, Vi, T0 + Ph), Stone, Face * -1.0);
+					B.Of = OfSlabs;
 					B.Quad1(At3(S0, Vi, T0 + Ph), At3(S1, Vi, T1 + Ph), At3(S1, Vo, T1 + Ph), At3(S0, Vo, T0 + Ph), Cope, Up);
 				}
 				else
@@ -8288,7 +8431,9 @@ namespace LandField
 						B.Box(At3(S0, Side * (W + 0.5 * Pt), T0 + 0.5 * Ph), Along * 0.07, Across * (0.5 * Pt), Up * (0.5 * Ph), Stone);
 				}
 			}
+			B.Of = bT ? OfWood : OfSetts;
 			B.Quad1(At3(S0, -W, T0), At3(S1, -W, T1), At3(S1, W, T1), At3(S0, W, T0), Road, Up);
+			B.Of = bT ? OfWood : OfBlocks;
 			B.Quad1(At3(S0, -Out, U0), At3(S1, -Out, U1), At3(S1, Out, U1), At3(S0, Out, U0), Dark, Down);
 			// (its ends, and a broken end at the gap: sheer, the whole section)
 			for (int E = 0; E < 2; ++E)
@@ -8304,6 +8449,7 @@ namespace LandField
 			}
 		}
 		// (timber: the trestles, three posts and a cap beam, at each span's ends in the water)
+		B.Of = bT ? OfWood : OfBlocks;
 		if (bT)
 			for (int K = 0; K <= Spans; ++K)
 			{
@@ -8369,6 +8515,12 @@ namespace LandField
 			Own.R += By[K] * M.Colours[P].R;
 			Own.G += By[K] * M.Colours[P].G;
 			Own.B += By[K] * M.Colours[P].B;
+		}
+		// (beside a lane its verge lies over the lattice, and what is laid there lies on the verge)
+		if (double Verge = 0.0; !bFar && OnVerge(X, Y, Verge) && Verge > Z)
+		{
+			Z = Verge;
+			N = V3{ 0.5 * (VergeZ(X - 1.0, Y) - VergeZ(X + 1.0, Y)), 0.5 * (VergeZ(X, Y - 1.0) - VergeZ(X, Y + 1.0)), 1.0 };
 		}
 		N = Unit3(N);
 	}
@@ -8555,7 +8707,7 @@ namespace LandField
 				if (std::min(Top[0], Top[1]) < Level + 0.5) continue;
 				const V3 Out{ -0.5 * (Bankward[0].X + Bankward[1].X), -0.5 * (Bankward[0].Y + Bankward[1].Y), 0.0 };
 				const uint64_t H = Hash(Seed ^ 0x9A77, static_cast<uint64_t>(I), static_cast<uint64_t>(J));
-				Builder B(TileList[TileAt(MX, MY)].Built);
+				Builder B(TileList[TileAt(MX, MY)].Built, OfHewn);
 				const auto Place = [&Ends, &Out](double T, double Z, double By) { return V3{ Lerp(Ends[0].X, Ends[1].X, T) + Out.X * By, Lerp(Ends[0].Y, Ends[1].Y, T) + Out.Y * By, Z }; };
 				B.Quad1(Place(0.0, Low, 0.0), Place(1.0, Low, 0.0), Place(1.0, Top[1] - Slab, 0.0), Place(0.0, Top[0] - Slab, 0.0), Mortar, Out);
 				// (the courses lie at the same heights all along the river, higher ones lower down)
@@ -8595,6 +8747,7 @@ namespace LandField
 					Aft[K] = { Ends[K].X + Bankward[K].X * (Back - Face), Ends[K].Y + Bankward[K].Y * (Back - Face), Top[K] };
 				}
 				const V3 Drop{ 0.0, 0.0, Slab };
+				B.Of = OfSlabs;
 				B.Quad1(Fore[0], Fore[1], Aft[1], Aft[0], Flag, { 0.0, 0.0, 1.0 });
 				B.Quad(Fore[0] - Drop, Fore[1] - Drop, Fore[1], Fore[0], Scaled(Flag, 0.72), Scaled(Flag, 0.72), Scaled(Flag, 0.9), Scaled(Flag, 0.9), Out);
 				B.Quad1(Fore[0] - Drop, Fore[1] - Drop, Place(1.0, Top[1] - Slab, 0.0), Place(0.0, Top[0] - Slab, 0.0), Scaled(Flag, 0.4), { 0.0, 0.0, -1.0 });
@@ -8703,7 +8856,7 @@ namespace LandField
 	 */
 	void Ground::Impl::LayPaths()
 	{
-		constexpr double Apart = 1.1;
+		constexpr double Apart = 1.3;
 		constexpr int Across = 4;
 		// (the gateways' earth, and Gritted's mud where the land is worn, drier and damper by turns)
 		const Col Dry = bGritty ? Rgb(90, 80, 55) : Earth, Damp = bGritty ? Rgb(70, 62, 43) : Rgb(92, 79, 58);
@@ -8808,6 +8961,36 @@ namespace LandField
 		return Z - 0.35 * (1.0 - Smooth(LaneWall + 0.4, LaneWall + 1.0, Edge));
 	}
 
+	/**
+	 * The near ground as it would lie with no lane in it: the drawn square's height from its own corners (as Ground::DrawnZ),
+	 * none of them dropped. The drop under a lane (NearZ) is made at the lattice's points, which are 4 m apart, while the
+	 * lane's own mesh ends 0.9 m past its wall: so beside every lane there lay a groove up to 3 dm deep and 4 m wide, seen from
+	 * the side as a dark line, dead straight, along the road (on Brian's Mac, 24 December). MakeTiles lays each lane's verge
+	 * over it at this height.
+	 */
+	double Ground::Impl::VergeZ(double X, double Y) const
+	{
+		const double X0 = -Band + std::floor((X + Band) / TileSize) * TileSize, Y0 = -Band + std::floor((Y + Band) / TileSize) * TileSize;
+		const bool bInner = X0 >= 0.0 && Y0 >= 0.0 && X0 + TileSize <= FW + 1e-6 && Y0 + TileSize <= FH + 1e-6;
+		const double Step = TileSize / (bInner ? NearQuads : BandQuads);
+		const double Gx = (X - X0) / Step, Gy = (Y - Y0) / Step, Ax = X0 + std::floor(Gx) * Step, Ay = Y0 + std::floor(Gy) * Step;
+		if (OnShore(Ax, Ay, Step)) return UnderZ(X, Y);
+		const double Za = UnderZ(Ax, Ay), Zb = UnderZ(Ax + Step, Ay), Zc = UnderZ(Ax + Step, Ay + Step), Zd = UnderZ(Ax, Ay + Step);
+		const double U = Gx - std::floor(Gx), V = Gy - std::floor(Gy);
+		if (std::fabs(Za - Zc) <= std::fabs(Zb - Zd)) return U >= V ? Za * (1.0 - U) + Zb * (U - V) + Zc * V : Za * (1.0 - V) + Zc * U + Zd * (V - U);
+		return U + V <= 1.0 ? Za * (1.0 - U - V) + Zb * U + Zd * V : Zb * (1.0 - V) + Zc * (U + V - 1.0) + Zd * (1.0 - U);
+	}
+
+	bool Ground::Impl::OnVerge(double X, double Y, double& Z) const
+	{
+		if (!bWornPaths || (InRaster(X, Y) && LaneD[Pix(X, Y)] >= LaneWall + 6.5)) return false;
+		double Edge = 1e6;
+		Carve(X, Y, 0.0, &Edge);
+		if (!(Edge > LaneWall + 0.05 && Edge < LaneWall + 6.5) || (!River.Empty() && River.Off(X, Y) <= 3.5)) return false;
+		Z = VergeZ(X, Y) + 0.006;
+		return true;
+	}
+
 	void Ground::Impl::MakeTiles()
 	{
 		const int TX = TilesX(), TY = TilesY();
@@ -8902,23 +9085,40 @@ namespace LandField
 		for (const Lane& Ln : Lanes)
 		{
 			const double Half = Ln.Half;
-			const double Offs[] = { 0.0, 0.45, 0.8, 1.15, Half, Half + 0.35 * LaneWall, Half + 0.7 * LaneWall, Half + LaneWall, Half + LaneWall + 0.9 };
+			// (with "worndown", its verges: the ground beside it as far as the lattice under it is dropped, and round its two ends;
+			// see VergeZ. Three steps, twice as long in the band, whose squares are; each side a sweep of its own, with a section
+			// where the lattice has a point and not where the lane has one)
+			const double Strip = Half + LaneWall + 0.9, Tuck = Strip - 0.25;
+			const double Offs[] = { 0.0, 0.45, 0.8, 1.15, Half, Half + 0.35 * LaneWall, Half + 0.7 * LaneWall, Half + LaneWall, Strip };
 			std::vector<double> D;
-			for (int K = 8; K >= 1; --K) D.push_back(-Offs[K]);
-			for (int K = 0; K <= 8; ++K) D.push_back(Offs[K]);
-			std::vector<Section> Secs;
-			for (size_t K = 0; K < Ln.P.size(); ++K)
-			{
+			for (size_t K = std::size(Offs) - 1; K >= 1; --K) D.push_back(-Offs[K]);
+			for (const double Off : Offs) D.push_back(Off);
+			const std::vector<double> VergeR{ Tuck, Strip + 1.8, Strip + 3.6, Strip + 5.6 }, VergeL{ -Strip - 5.6, -Strip - 3.6, -Strip - 1.8, -Tuck };
+			std::vector<double> Whole(VergeL.begin(), VergeL.end() - 1);
+			Whole.insert(Whole.end(), D.begin(), D.end());
+			Whole.insert(Whole.end(), VergeR.begin() + 1, VergeR.end());
+			// A section across it at its K-th point, by these places across it, Past metres on beyond its end (none: 0).
+			const auto Across = [&](size_t K, double Past, const std::vector<double>& By) {
 				const V2 Way = Unit2(Ln.P[std::min(K + 1, Ln.P.size() - 1)] - Ln.P[K > 0 ? K - 1 : 0]), N = Perp(Way);
+				const V2 Hub = Past > 0.0 ? Ln.P[K] + Way * (K == 0 ? -Past : Past) : Ln.P[K];
 				Section S;
-				const bool bSnowLane = SnowLay && !Rg && InRaster(Ln.P[K].X, Ln.P[K].Y);
-				const LandScape::Spot Mid = bSnowLane ? SpotAt(Ln.P[K].X, Ln.P[K].Y, true) : LandScape::Spot{};
-				for (const double Off : D)
+				const bool bSnowLane = SnowLay && !Rg && InRaster(Hub.X, Hub.Y);
+				const LandScape::Spot Mid = bSnowLane ? SpotAt(Hub.X, Hub.Y, true) : LandScape::Spot{};
+				const double Wide = bWornPaths && !(Hub.X > 0.0 && Hub.Y > 0.0 && Hub.X < FW && Hub.Y < FH) ? 2.0 : 1.0;
+				for (const double Off1 : By)
 				{
-					const V2 Q = Ln.P[K] + N * Off;
+					const double Off = std::fabs(Off1) <= Strip ? Off1 : (Off1 < 0.0 ? -1.0 : 1.0) * (Strip + (std::fabs(Off1) - Strip) * Wide);
+					const V2 Q = Hub + N * Off;
 					double Edge = 1e6;
-					const double Z = Carve(Q.X, Q.Y, Terrain(Q.X, Q.Y), &Edge);
-					const double A = std::fabs(Off);
+					double Z = Carve(Q.X, Q.Y, Terrain(Q.X, Q.Y), &Edge);
+					const double A = Past > 0.0 ? std::hypot(Off, Past) : std::fabs(Off);
+					if (A > Strip + 0.01)
+					{
+						// (none over another lane, nor out over a river's bank: under the ground there)
+						const bool bUnder = Edge < LaneWall + 0.85 || (!River.Empty() && River.Off(Q.X, Q.Y) < 3.5);
+						Z = VergeZ(Q.X, Q.Y) + (bUnder ? -0.45 : 0.006);
+					}
+					else if (A == Tuck) Z -= 0.02; // (the verge begins under the strip's edge)
 					const double N1 = Noise(Q.X / 3.0, Q.Y / 3.0, Seed ^ 0x21), N2 = Noise(Q.X / 0.9, Q.Y / 0.9, Seed ^ 0x22);
 					Col C;
 					if (Rg && A < Half + LaneWall + 0.01) C = RegionLane(Q.X, Q.Y, A, Half); // (a region's road: its own)
@@ -8949,8 +9149,44 @@ namespace LandField
 					S.P.push_back({ Q.X, Q.Y, Z });
 					S.C.push_back(C);
 				}
-				Secs.push_back(std::move(S));
+				return S;
+			};
+			std::vector<Section> Secs;
+			// (an end that meets no other lane is rounded off: its floor, its wall and its verge go on round it)
+			const auto Open = [&](const V2& P) {
+				if (!bWornPaths || Ln.P.size() < 2 || P.X < -Band || P.Y < -Band || P.X > FW + Band || P.Y > FH + Band) return false;
+				for (const LaneSeg& S : LSegs)
+				{
+					double T;
+					if (&Lanes[static_cast<size_t>(S.Lane)] != &Ln && SegDist(P, S.A, S.B, T) < Lanes[static_cast<size_t>(S.Lane)].Half + 0.6) return false;
+				}
+				return true;
+			};
+			const double Ends[] = { 0.0, 0.5 * Half, Half, Half + 0.5 * LaneWall, Half + LaneWall, Strip, Strip + 2.6, Strip + 5.6 };
+			for (const bool bLast : { false, true })
+			{
+				if (!Open(bLast ? Ln.P.back() : Ln.P.front())) continue;
+				std::vector<Section> Round;
+				for (int K = 0; K < 8; ++K) Round.push_back(Across(bLast ? Ln.P.size() - 1 : 0, Ends[bLast ? K : 7 - K], Whole));
+				Sweep(Round, NearOf);
 			}
+			if (bWornPaths && Ln.P.size() >= 2)
+			{
+				std::vector<Section> Left, Right;
+				V2 Last{}, Way{};
+				for (size_t K = 0; K < Ln.P.size(); ++K)
+				{
+					const V2 Go = Unit2(Ln.P[std::min(K + 1, Ln.P.size() - 1)] - Ln.P[K > 0 ? K - 1 : 0]);
+					if (K > 0 && K + 1 < Ln.P.size() && Len(Ln.P[K + 1] - Last) < 3.6 && Go.X * Way.X + Go.Y * Way.Y > 0.985) continue;
+					Left.push_back(Across(K, 0.0, VergeL));
+					Right.push_back(Across(K, 0.0, VergeR));
+					Last = Ln.P[K];
+					Way = Go;
+				}
+				Sweep(Left, NearOf);
+				Sweep(Right, NearOf);
+			}
+			for (size_t K = 0; K < Ln.P.size(); ++K) Secs.push_back(Across(K, 0.0, D));
 			Sweep(Secs, NearOf);
 		}
 		// The banks: swept at their own points, their feet sunk a little into the ground round them.
@@ -9039,7 +9275,7 @@ namespace LandField
 				const V2 A = Wr.P[K], Bp = Wr.P[K + 1];
 				Tile* T = TileOf(0.5 * (A.X + Bp.X), 0.5 * (A.Y + Bp.Y));
 				if (!T) continue;
-				Builder B(T->Built);
+				Builder B(T->Built, OfFieldstone);
 				const V2 N = Perp(Unit2(Bp - A)) * (0.5 * Wr.Thick);
 				const double GA = Carve(A.X, A.Y, Terrain(A.X, A.Y), nullptr), GB = Carve(Bp.X, Bp.Y, Terrain(Bp.X, Bp.Y), nullptr);
 				// (a region's walls broken along their tops, on trial: Region::WallBroken, Italy's "walltop": each point's top
@@ -9112,11 +9348,13 @@ namespace LandField
 		{
 			if (H.bKit || H.Model >= 0) continue;
 			Tile* T = TileOf(H.C.X, H.C.Y);
-			if (T && bRuinAsh && H.Hurt != DmNone)
+			if (T && ((bRuinAsh && H.Hurt != DmNone) || bWallWork))
 			{
-				House Burnt = H;
-				Burnt.bAsh = true;
-				BuildHouse(T->Built, Burnt, { &T->Near, &T->Far });
+				House Made = H;
+				Made.bAsh = bRuinAsh && H.Hurt != DmNone;
+				Made.bWork = bWallWork;
+				if (Made.bAsh) BuildHouse(T->Built, Made, { &T->Near, &T->Far });
+				else BuildHouse(T->Built, Made);
 			}
 			else if (T) BuildHouse(T->Built, H);
 		}
@@ -9126,7 +9364,7 @@ namespace LandField
 			const Footing& Fo = Footings[K];
 			Tile* T = TileOf(Fo.X, Fo.Y);
 			if (!T) continue;
-			Builder Bd(T->Built);
+			Builder Bd(T->Built, OfFieldstone);
 			const V3 U{ std::cos(Fo.Yaw), std::sin(Fo.Yaw), 0.0 }, V{ -std::sin(Fo.Yaw), std::cos(Fo.Yaw), 0.0 };
 			Bd.Box(V3{ Fo.X, Fo.Y, 0.5 * (Fo.Foot + Fo.Top) }, U * Fo.HalfL, V * Fo.HalfD, V3{ 0.0, 0.0, 0.5 * (Fo.Top - Fo.Foot) }, FootingPaints[K]);
 		}
@@ -11377,6 +11615,12 @@ namespace LandField
 		// (snow on the roofs and the walls' tops)
 		if (SnowLay)
 			for (Tile& T : TileList) SnowLay->Built(T.Built);
+		// (what the buildings, the walls and the bridges are made of, for their surface: "wallwork"; without it nothing is said)
+		for (Tile& T : TileList)
+		{
+			if (!bWallWork) std::vector<uint8_t>().swap(T.Built.Marks);
+			else if (!T.Built.Marks.empty()) T.Built.Marks.resize(T.Built.Points(), OfNone);
+		}
 		const auto T2 = Clock::now();
 		Count.CoreSeconds = std::chrono::duration<double>(T1 - T0).count();
 		Count.MeshSeconds = std::chrono::duration<double>(T2 - T1).count();
@@ -11678,11 +11922,14 @@ namespace LandField
 		if (G.OnShore(Ax, Ay, Step)) return G.NearZ(X, Y);
 		const double Za = G.NearZ(Ax, Ay), Zb = G.NearZ(Ax + Step, Ay), Zc = G.NearZ(Ax + Step, Ay + Step), Zd = G.NearZ(Ax, Ay + Step);
 		const double U = std::clamp((X - X0) / Step - I, 0.0, 1.0), V = std::clamp((Y - Y0) / Step - J, 0.0, 1.0);
+		// (beside a lane its verge lies over the lattice: MakeTiles)
+		double Verge = -1e9;
+		G.OnVerge(X, Y, Verge);
 		if (std::fabs(Za - Zc) <= std::fabs(Zb - Zd))
 		{
-			return U >= V ? Za * (1.0 - U) + Zb * (U - V) + Zc * V : Za * (1.0 - V) + Zc * U + Zd * (V - U);
+			return std::max(Verge, U >= V ? Za * (1.0 - U) + Zb * (U - V) + Zc * V : Za * (1.0 - V) + Zc * U + Zd * (V - U));
 		}
-		return U + V <= 1.0 ? Za * (1.0 - U - V) + Zb * U + Zd * V : Zb * (1.0 - V) + Zc * (U + V - 1.0) + Zd * (1.0 - U);
+		return std::max(Verge, U + V <= 1.0 ? Za * (1.0 - U - V) + Zb * U + Zd * V : Zb * (1.0 - V) + Zc * (U + V - 1.0) + Zd * (1.0 - U));
 	}
 
 	bool Ground::MayBeBuilt(double X, double Y) const

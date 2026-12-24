@@ -157,6 +157,8 @@ namespace LandField
 		bool bNoBoughs = false;
 		/** The ground's surface has no rows to draw (M_LandFields is missing): the fields painted as before "fieldrows". */
 		bool bNoRows = false;
+		/** The buildings' surface cannot tell stone from slate (M_LandWall is missing): built and painted as before "wallwork". */
+		bool bNoWalls = false;
 		/** The game has no material for the grass's picture (M_LandGrass not built): the grass and the corn as they were
 		 * before the trial "thickgrass", also where it is asked for. */
 		bool bNoGrass = false;
@@ -255,6 +257,28 @@ namespace LandField
 		Drawn What = Drawn::Pasture;
 	};
 
+	/** What a point of a building, a wall or a bridge is made of (release 2, "wallwork"): LandWallInk.inl's Code, (8 x what
+	 * + 4), as Mesh's Marks carry it. */
+	enum Stuff : uint8_t
+	{
+		OfDaub = 4,       // daub, plaster or render, limewashed
+		OfFieldstone = 12, // stones as found, in uneven courses
+		OfBlocks = 20,    // squared blocks: a bridge, a church
+		OfBrick = 28,
+		OfSlate = 36,
+		OfTile = 44,
+		OfThatch = 52,
+		OfBoards = 60, // side by side, up the wall or the slope
+		OfChar = 68,
+		OfRubble = 76, // broken stuff: a lump, a broken wall's core
+		OfSetts = 84,
+		OfSlabs = 92, // cut stone in a row: a coping
+		OfWood = 100, // one plank, one beam: its grain and no joints
+		OfSacking = 108,
+		OfHewn = 116, // one cut stone
+		OfNone = 255
+	};
+
 	/** A mesh as the game's procedural mesh takes it. Triangles wind counter-clockwise seen from their front. */
 	struct Mesh
 	{
@@ -264,7 +288,8 @@ namespace LandField
 		/** u, v a point, on the leaves' picture (T_LandLeaves): a leaf card mesh's only; empty on every other. */
 		std::vector<float> Uvs;
 		/** What mark lies there, a point (LandTrackInk.inl's Code, 255 none), with its place on it in Uvs: the vehicles' marks'
-		 * only (LandCrater's Ruts, with "trackprints"); empty on every other. */
+		 * (LandCrater's Ruts, with "trackprints"). Or, with no Uvs, what a building's point is made of (Stuff): a tile's Built
+		 * with "wallwork". Empty on every other. */
 		std::vector<uint8_t> Marks;
 		std::vector<uint32_t> Triangles;
 
