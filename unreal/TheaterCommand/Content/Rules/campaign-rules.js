@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 035067d3e 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 5c2116de4 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -48314,12 +48314,16 @@
 
   // ../../data/campaign/coastheld.json
   var coastheld_default = {
-    _note: "The conquered coast is watched (release 2, src/campaign/coastheld.ts and staff.ts coastWatch, behind its switch). A computer staff that keeps a coast watch (open.json 'coast': at war with an enemy who has shipping and is not at grips with it on land) also watches the harbours it has taken, on ground joined by land to its capital, that his ships can reach. How many corps: 'lift' times what he could put ashore in one month (the corps his shipping carries, or fewer where the staff reckons fewer of his corps to stand in his ports within a landing's range of that shore), and one more for every 'seenPer' of his corps that the staff has in its own sight in those ports. Never more than 'share' of its corps in the field (no fewer than 'least' where there is a threat at all), 'each' to a harbour: first the harbours on the sea where the most of his corps stand in port, then the nearest to any port of his, and of those the most valuable. 'corpsDivs': how many divisions the staff takes one of his corps to be when it turns the divisions it reckons out of its sight into corps. 'front': a taken harbour within this many provinces of ground an enemy still holds (counted over the ground the two sides hold) is not watched: it lies in a campaign that is still being fought, and the armies fighting it see to it. Without this Germany stood four or five corps on the Channel harbours behind its own advance in May to September 1940, and France fell two to four months later.",
+    _note: "The conquered coast is watched (release 2, src/campaign/coastheld.ts and staff.ts coastWatch, behind its switch). AS SHIPPED (24 December 2026): no standing watch (lift 0), one corps for every three seen in his ports, kept six months, the far harbours first; why is in coastheld.ts. A computer staff that keeps a coast watch (open.json 'coast': at war with an enemy who has shipping and is not at grips with it on land) also watches the harbours it has taken, on ground joined by land to its capital, that his ships can reach. How many corps: 'lift' times what he could put ashore in one month (the corps his shipping carries, or fewer where the staff reckons fewer of his corps to stand in his ports within a landing's range of that shore), and one more for every 'seenPer' of his corps that the staff has in its own sight in those ports. Never more than 'share' of its corps in the field (no fewer than 'least' where there is a threat at all), 'each' to a harbour: first the harbours on the sea where the most of his corps stand in port, then the nearest to any port of his, and of those the most valuable. 'corpsDivs': how many divisions the staff takes one of his corps to be when it turns the divisions it reckons out of its sight into corps. 'front': a taken harbour within this many provinces of ground an enemy still holds (counted over the ground the two sides hold) is not watched: it lies in a campaign that is still being fought, and the armies fighting it see to it. Without this Germany stood four or five corps on the Channel harbours behind its own advance in May to September 1940, and France fell two to four months later. 'keep': a watch once set is kept at its size for this many months after the count that called for it (0: sized afresh each month). 'stay': a harbour where a corps of the watch already stands counts as facing this many corps more when the harbours are put in order, so that the watch moves only when the threat has plainly moved (0: no such lean). 'far': above 0, the harbours are put in order first by how many provinces each lies by land from the staff's own soil for each sea it lies from his nearest port, the highest first: the harbours its reserves would reach last and his ships first (the campaign playtest of 24 December 2026: a weak landing east of the Seine was thrown out with no watch at all, and three corps at Rouen, Cotentin and Brittany did the work of seven); 0: the harbours facing most of his army first, as the first 64 pairs of whole wars were measured. 'lend': the watch on the taken coast and the watch at home are one allowance: for each taken harbour it mans, the staff stands down the least of its home harbours while more than 'lend' of them are left, and that harbour's corps goes to the taken harbour itself by rail (0: the home watch lends nothing, and every corps comes out of the field army).",
     front: 4,
+    keep: 6,
+    stay: 2,
+    far: 1,
+    lend: 0,
     share: 0.12,
     least: 1,
     each: 1,
-    lift: 1,
+    lift: 0,
     seenPer: 3,
     corpsDivs: 3
   };
@@ -48330,12 +48334,15 @@
   function setCoastHeld(g2, on2) {
     if (g2.flags.open !== 1) return false;
     if (on2) g2.flags.coastheld = 1;
-    else delete g2.flags.coastheld;
+    else {
+      delete g2.flags.coastheld;
+      for (const k of Object.keys(g2.flags)) if (k.startsWith("st:held:") || k.startsWith("st:heldAt:")) delete g2.flags[k];
+    }
     return coastHeldOn(g2) === on2;
   }
   var coastHeldWatch = { tell: null };
   function coastHeldHelp(g2) {
-    return coastHeldOn(g2) ? "The conquered coast is watched: a computer country at war with a sea power keeps corps in the harbours it has taken, as many as that enemy's ships could land in a month, and more when it sees an army gathering in his ports." : "The conquered coast is not watched: a computer country guards only the harbours of its own homeland, and meets a landing on taken ground with its reserves.";
+    return coastHeldOn(g2) ? "The conquered coast is watched: a computer country at war with a sea power posts corps in the harbours it has taken when it sees an army gathering in his ports across the water, one for every three corps it counts there, and first in the harbours its own reserves would reach last." : "The conquered coast is not watched: a computer country guards only the harbours of its own homeland, and meets a landing on taken ground with its reserves.";
   }
 
   // ../../data/campaign/openings.json
@@ -52995,9 +53002,11 @@
     }
     const cap25 = n.capital >= 0 ? g2.regions[n.capital] : null;
     if (cap25 && cap25.ctrl === nat && nearEnemy(g2, nat, cap25, OPEN.guardWithin)) phase.staging = { ...phase.staging ?? {}, [cap25.name]: OPEN.guard };
-    const watch2 = coastWatch(g2, nat);
+    const lent = [];
+    const watch2 = coastWatch(g2, nat, lent);
     for (const [name, count4] of Object.entries(watch2)) phase.staging = { ...phase.staging ?? {}, [name]: Math.max(phase.staging?.[name] ?? 0, count4) };
     if (Object.keys(watch2).length) phase.watch = Object.keys(watch2);
+    if (lent.length) phase.lent = lent;
     const ward = wards(g2, nat);
     if (ward.length) phase.ward = Object.fromEntries(ward.map((name) => [name, OPEN.ward.corps]));
     for (const slot of [0, 1]) {
@@ -53593,7 +53602,7 @@
     const lod = lodgment(g2, nat);
     return lod && !lod.short ? null : seaBase(g2, nat);
   }
-  function coastWatch(g2, nat) {
+  function coastWatch(g2, nat, stoodDown2) {
     const C5 = OPEN.coast, n = g2.nations[nat], D4 = OPEN.descent;
     const out = {};
     if (!C5 || !D4 || !isOpen(g2) || !n || !n.alive || n.capital < 0 || !n.atWar.length) return out;
@@ -53645,10 +53654,12 @@
     const open3 = mine6.filter((r) => r.seas.some((z) => want[z])).sort((a, b) => 2 * b.vp + b.fac + (b.cap ? 8 : 0) - (2 * a.vp + a.fac + (a.cap ? 8 : 0)) || a.id - b.id);
     const field4 = g2.corps.filter((c) => c.nat === nat && !c.dead && c.kind !== "fort" && c.kind !== "eng").length;
     let left = Math.max(C5.least, Math.floor(C5.share * field4));
+    const homeNames = [];
     for (let k = 1; k <= C5.each && left > 0; k++) for (const r of open3) {
       if (left <= 0) break;
       out[r.name] = k;
       left--;
+      if (k === 1) homeNames.push(r.name);
     }
     if (near2 && taken2.length && !foes.some((e) => g2.regions.some((r) => r.ctrl === e && r.nb.some((j) => home2.on[j])))) {
       const d = new Int16Array(g2.regions.length).fill(-1), q = [];
@@ -53666,13 +53677,31 @@
           }
         }
       }
-      takenWatch(g2, nat, taken2.filter((r) => d[r.id] < 0 && r.seas.some((z) => near2[z] > 0)), near2, foes, eye, field4, out);
+      const far2 = new Int16Array(g2.regions.length);
+      if (COASTHELD.far > 0) {
+        const s = new Int16Array(g2.regions.length).fill(-1), w = [];
+        for (const id of home2.list) if (g2.regions[id].owner === nat) {
+          s[id] = 0;
+          w.push(id);
+        }
+        for (let i = 0; i < w.length; i++) for (const j of g2.regions[w[i]].nb) if (s[j] < 0 && home2.on[j]) {
+          s[j] = s[w[i]] + 1;
+          w.push(j);
+        }
+        for (const r of taken2) far2[r.id] = Math.max(0, s[r.id]);
+      }
+      const posted2 = takenWatch(g2, nat, taken2.filter((r) => d[r.id] < 0 && r.seas.some((z) => near2[z] > 0)), near2, far2, foes, eye, field4, out);
+      if (COASTHELD.lend > 0) for (let i = 0; i < posted2 && homeNames.length > COASTHELD.lend; i++) {
+        const name = homeNames.pop();
+        delete out[name];
+        stoodDown2?.push(name);
+      }
     }
     return out;
   }
-  function takenWatch(g2, nat, shore, near2, foes, eye, field4, out) {
+  function takenWatch(g2, nat, shore, near2, far2, foes, eye, field4, out) {
     const T2 = COASTHELD;
-    if (!shore.length || !foes.length) return;
+    if (!shore.length || !foes.length) return 0;
     let lift2 = 0, reckoned2 = 0, seen2 = 0;
     const mass2 = new Float32Array(g2.seas.length);
     for (const e of foes) {
@@ -53705,9 +53734,26 @@
       seen2 += sight2;
     }
     const cap25 = Math.max(T2.least, Math.floor(T2.share * field4));
-    const want = lift2 > 0 ? Math.min(cap25, Math.ceil(T2.lift * lift2) + Math.floor(seen2 / T2.seenPer)) : 0;
-    const faces = (r) => Math.round(Math.max(0, ...r.seas.map((z) => mass2[z])));
-    const order2 = [...shore].sort((a, b) => faces(b) - faces(a) || Math.min(...a.seas.map((z) => near2[z] || 99)) - Math.min(...b.seas.map((z) => near2[z] || 99)) || 2 * b.vp + b.fac - (2 * a.vp + a.fac) || a.id - b.id);
+    let want = lift2 > 0 ? Math.min(cap25, Math.ceil(T2.lift * lift2) + Math.floor(seen2 / T2.seenPer)) : 0;
+    if (T2.keep > 0) {
+      const k = `st:held:${nat}`, at4 = `st:heldAt:${nat}`;
+      if (want > 0 && want >= flag2(g2, k)) {
+        g2.flags[k] = want;
+        g2.flags[at4] = g2.turn;
+      } else if (flag2(g2, k) && g2.turn - flag2(g2, at4) < T2.keep) want = Math.min(cap25, flag2(g2, k));
+      else if (want > 0) {
+        g2.flags[k] = want;
+        g2.flags[at4] = g2.turn;
+      } else {
+        delete g2.flags[k];
+        delete g2.flags[at4];
+      }
+    }
+    const manned = (r) => r.units.some((u) => u.nat === nat && !u.dead && !u.hold && u.kind !== "fort" && u.kind !== "eng" && u.divs >= 2);
+    const faces = (r) => Math.round(Math.max(0, ...r.seas.map((z) => mass2[z]))) + (T2.stay > 0 && manned(r) ? T2.stay : 0);
+    const seaTo = (r) => Math.min(...r.seas.map((z) => near2[z] || 99));
+    const need = (r) => T2.far > 0 ? far2[r.id] / seaTo(r) : 0;
+    const order2 = [...shore].sort((a, b) => need(b) - need(a) || faces(b) - faces(a) || seaTo(a) - seaTo(b) || 2 * b.vp + b.fac - (2 * a.vp + a.fac) || a.id - b.id);
     const names = [];
     let left = want;
     for (let k = 1; k <= T2.each && left > 0; k++) for (const r of order2) {
@@ -53716,7 +53762,8 @@
       left--;
       if (k === 1) names.push(r.name);
     }
-    coastHeldWatch.tell?.({ turn: g2.turn, nat, harbours: shore.length, lift: lift2, reckoned: reckoned2, seen: seen2, want, cap: cap25, names });
+    coastHeldWatch.tell?.({ turn: g2.turn, nat, harbours: shore.length, lift: lift2, reckoned: reckoned2, seen: seen2, want, cap: cap25, names, order: order2.map((r) => r.name) });
+    return names.length;
   }
   function atGrips(g2, e, nat) {
     for (const r of g2.regions) {
@@ -64420,6 +64467,13 @@
       for (const u of standing(g2, nat, r)) if (have < count4 && !massed.has(u.id) && watchman(ph, name, u) && !commandAtHome(g2, nat, r, u) && (!KIND[u.kind].mobile || have < 2)) {
         massed.add(u.id);
         have++;
+      }
+      if (have < count4 && ph.lent?.length && ph.watch?.includes(name) && r.owner !== nat) {
+        const man = g2.corps.filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind === "inf" && c.divs >= 2 && c.ap >= 4 && !massed.has(c.id) && !lentOut(g2, c) && ph.lent.includes(g2.regions[c.reg].name)).sort((x, y) => x.id - y.id).find((c) => fits(g2, r, nat, [c], { rows: placed(g2, r, nat).length }) && railCorps(g2, c, r));
+        if (man) {
+          massed.add(man.id);
+          have++;
+        }
       }
       const d = hops(g2, r.id, (x) => allied(g2, nat, ctl(g2, x)));
       const first2 = door2?.name === name;
