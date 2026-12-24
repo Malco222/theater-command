@@ -3,7 +3,7 @@
 // campaign logs of 23 December 2026, under no name in the speed log. It is now worked out on another thread and laid a
 // few frames after, the same sky. Held here, by reading the 3D game's sources: the work reads nothing the game thread
 // changes, the same code does it either way, nothing is let go of under the other thread, a sky asked for meanwhile is
-// still laid, and a picture or a step waits for it.
+// still laid, a picture or a step waits for it, and a war is not first seen without it.
 // @ts-ignore (node's own module: the test reads the 3D game's sources from the tree)
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -114,5 +114,19 @@ describe('the weather\'s sky worked out aside', () => {
     const steps = readFileSync(`${source}/Campaign/CampaignStepPlayer.cpp`, 'utf8');
     expect(steps).toContain('(!bAirStep && (Player.IsBusyForSteps() || bSkyDue) && Clock < 45.0f)');
     expect(steps).toContain('(bSkyComing && Clock < (bMonth ? 125.0f : 20.0f))');
+  });
+
+  it('lies before a war is first seen: the last of a war\'s laying waits for it and lays it', () => {
+    const settle = body('SettleSky');
+    expect(settle).toContain('SkyAsideBuilding.Wait();');
+    expect(settle.indexOf('UpdateSkyAside();')).toBeGreaterThan(settle.indexOf('SkyAsideBuilding.Wait();'));
+    expect(settle).toContain('Waits < 4 && SkyAsideBuilding.IsValid()'); // (and one launched in its place, the sky asked for again meanwhile)
+    const mode = readFileSync(`${source}/Campaign/CampaignGameMode.cpp`, 'utf8');
+    const laying = between(mode, 'void ACampaignGameMode::LayOutWar(', '\nbool ACampaignGameMode::LayNextStep()');
+    // After the step that asks for the sky and after every other step: in the last one.
+    const last = laying.slice(laying.lastIndexOf('LaySteps.Emplace('));
+    expect(last).toContain('Table->SettleSky();');
+    expect(laying.indexOf('Table->SettleSky();')).toBeGreaterThan(laying.indexOf('Table->ShowSkies(Now.Skies);'));
+    expect(last.indexOf('if (!bSteps)')).toBeGreaterThan(last.indexOf('Table->SettleSky();')); // (laid at once: in the same frame, as it always was)
   });
 });

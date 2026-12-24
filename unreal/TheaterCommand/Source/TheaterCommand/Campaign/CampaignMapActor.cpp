@@ -19961,6 +19961,18 @@ void ACampaignMapActor::UpdateSkyAside()
 	}
 }
 
+void ACampaignMapActor::SettleSky()
+{
+	// A sky being worked out is waited for and laid now; so is one launched in its place, where the sky was asked for
+	// again meanwhile. (Under the plate of a war being laid, where a wait is not seen: mostly there is none, the steps
+	// since the sky was asked for having taken longer than the sky.)
+	for (int32 Waits = 0; Waits < 4 && SkyAsideBuilding.IsValid(); ++Waits)
+	{
+		SkyAsideBuilding.Wait();
+		UpdateSkyAside();
+	}
+}
+
 void ACampaignMapActor::LaySky(FSkyAside& Job)
 {
 	THEATER_SPEED_SCOPE(LaySky);
