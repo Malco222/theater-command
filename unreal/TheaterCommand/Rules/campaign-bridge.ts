@@ -7556,6 +7556,8 @@ function demandNeeds(d: DemandView): string {
   // (Its reason is not the frontier: he is hard pressed in a war of his own, claims.ts moment.)
   if (!G.more && d.state === 'pressing') return `It presses because ${d.why ?? 'its moment has come'}: troops at ${d.ground} alone will not hold it off.`;
   if (!G.more) return `Your staff reckons ${d.ground} is held strongly enough as it stands.`;
+  // (Ground no front reaches, a colony or an island: it goes by the divisions that stand there, and a watch alone ends it.)
+  if (G.apart) return `It goes for ${d.ground} only while no more than ${G.apart.most === 1 ? '1 division stands' : `${G.apart.most} divisions stand`} there: your staff reckons ${divs(G.more)} there would hold it off${G.watch ? ', or a border watch alone' : ''}.`;
   if (G.watch && G.watched < G.more) return G.watched ? `As its army stands today, your staff reckons ${divs(G.more)} at ${d.ground} would hold it off, or ${divs(G.watched)} with a border watch kept.` : `As its army stands today, your staff reckons ${divs(G.more)} at ${d.ground} would hold it off, or a border watch alone.`;
   return `As its army stands today, your staff reckons ${divs(G.more)} at ${d.ground} would hold it off.`;
 }
@@ -7591,7 +7593,7 @@ function demandRow(s: Game): TodoRow | null {
   if (d.state === 'eased') {
     return {
       k, t: fit(`${NAME} IS HELD OFF AT ${AT}`, fit(`${NAME} IS HELD OFF`, 'YOUR NEIGHBOUR IS HELD OFF')),
-      tip: `${name} still demands ${d.ground}, and no longer has the odds to march for it. Hold that frontier as it is and it lets the demand rest in ${rests}.`,
+      tip: d.guard?.apart ? `${name} still demands ${d.ground}, and no longer finds it thinly held. Hold it as it is and it lets the demand rest in ${rests}.` : `${name} still demands ${d.ground}, and no longer has the odds to march for it. Hold that frontier as it is and it lets the demand rest in ${rests}.`,
     };
   }
   const when = s.turn + 1 >= d.from ? 'any month now' : `from ${turnToDate(d.from).label} on`;
@@ -10291,11 +10293,14 @@ function demandPageRows(s: Game): PageRow[] {
     const d = demandOnPlayer(s);
     if (!d) return [];
     const name = s.nations[d.nat]?.name ?? d.nat, G = d.guard, odds = (x: number): string => `${x >= 10 ? Math.round(x) : Math.round(x * 10) / 10} to 1`;
-    const counts = !G ? `It weighs the troops you keep at ${d.ground}.` : G.near >= 100 ? `Its staff counts next to nobody of yours on that frontier, and wants odds of ${odds(G.want)} before it marches.` : `Its staff counts odds of ${odds(G.near)} on that frontier and wants ${odds(G.want)} before it marches.`;
-    const lines = d.state === 'held' ? [`It does not march while the frontier is held as it is today. ${counts}`, 'Take troops away from there and it will press the demand.']
+    const there = (n: number): string => (n === 0 ? 'none of your divisions' : n === 1 ? '1 division of yours' : `${n} divisions of yours`);
+    const counts = !G ? `It weighs the troops you keep at ${d.ground}.` : G.apart ? `Its staff counts ${there(G.apart.stand)} at ${d.ground}${keepsWatch(s, s.human ?? '') ? ', and a border watch kept' : ''}.` : G.near >= 100 ? `Its staff counts next to nobody of yours on that frontier, and wants odds of ${odds(G.want)} before it marches.` : `Its staff counts odds of ${odds(G.near)} on that frontier and wants ${odds(G.want)} before it marches.`;
+    // (Ground no front reaches is named: there is no frontier, and no odds, to speak of.)
+    const where = G?.apart ? d.ground : 'the frontier';
+    const lines = d.state === 'held' ? [`It does not march while ${where} is held as it is today. ${counts}`, 'Take troops away from there and it will press the demand.']
       : d.state === 'eased' && d.busy.length ? [`It is at war with ${listOf(d.busy.slice(0, 2).map((e) => s.nations[e]?.name ?? e))} now, and marches on nobody else meanwhile.`, `If that lasts ${d.rests === 1 ? 'a month' : `${d.rests} months`} it lets the demand rest.`]
       : d.state === 'eased' && G?.more ? [`It does not press the demand this month. ${counts}`, `If that lasts ${d.rests === 1 ? 'a month' : `${d.rests} months`} it lets the demand rest.`]
-      : d.state === 'eased' ? [`It no longer has the odds to march. ${counts}`, `Hold the frontier as it is and it lets the demand rest in ${d.rests === 1 ? 'a month' : `${d.rests} months`}.`]
+      : d.state === 'eased' ? [`${G?.apart ? `It no longer finds ${d.ground} thinly held.` : 'It no longer has the odds to march.'} ${counts}`, `Hold ${where} as it is and it lets the demand rest in ${d.rests === 1 ? 'a month' : `${d.rests} months`}.`]
       : [`It may march ${s.turn + 1 >= d.from ? 'any month now' : `from ${turnToDate(d.from).label} on`}. ${counts}`, demandNeeds(d)];
     return [{ nat: d.nat, title: `${name.toUpperCase()} DEMANDS ${d.ground.toUpperCase()}`, lines, buttons: [] }];
   } catch { return []; }

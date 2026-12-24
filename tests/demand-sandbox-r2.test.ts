@@ -11,7 +11,9 @@
 // about his size, never a great power on a small country (notOnPlayer); in the campaigns dealt no neighbour nobody
 // comes in the first year, and in none does a country begin a war of its own choosing with his that year, or while its
 // demand stands on his ground (noscript.ts playerSpared); and none of it reads at another stop of the dial or with the
-// sandbox's switch off.
+// sandbox's switch off. Last, the repairs after the playtester's replay of that evening (player-demand-94afe7c0d): a
+// demand for a colony or an island names its number and the watch that ends it; nobody demands his capital; and a
+// neighbour that is at war with somebody else is not the one sent him, on the first day or later.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { describe, expect, it } from 'vitest';
@@ -20,12 +22,12 @@ import { claimGuard, claimsMonth, moment } from '../src/campaign/claims';
 import { homeAlarms } from '../src/campaign/danger';
 import { addCorps, atWar, capture, corpsBase, createGame, removeCorps, setWar } from '../src/campaign/game';
 import { HISTORY, dialDraw } from '../src/campaign/history';
-import { SANDBOX, claimKeys, dealtClaim, dealtClaims, mapStrength, playerSpared, scriptDraw, type DealtClaim } from '../src/campaign/noscript';
+import { SANDBOX, claimKeys, dealtClaim, dealtClaims, mapStrength, matches, playerSpared, scriptDraw, type DealtClaim } from '../src/campaign/noscript';
 import { pounceRead } from '../src/campaign/opening';
 import { covets, markOf } from '../src/campaign/ownwars';
 import { PARLEY, parleyMonth, parleyTaken, setParley } from '../src/campaign/parley';
 import { setNoscript } from '../src/campaign/sandbox';
-import { demandOnPlayer } from '../src/campaign/sandclaims';
+import { claimOnPlayer, demandOnPlayer, renewClaims } from '../src/campaign/sandclaims';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
@@ -467,5 +469,142 @@ describe('where none of it reads', () => {
       expect(shown.lines, `${stop} ${sand}`).toBeNull();
       expect(shown.text, `${stop} ${sand}`).toContain('a great power needs twice the odds before it presses a claim on your ground. Claims on a neutral\'s ground are pressed only at the Loose and Anything goes settings of the history dial.');
     }
+  }, 600000);
+});
+
+describe('repairs after the playtester\'s replay of 24 December 2026 (player-demand-94afe7c0d)', () => {
+  /** A seat with every claim the seed dealt on its ground asleep, and one country's claim to a province of it awake. */
+  function stage(nat: string, seed: number, by: string, ground: string): { g: Game; c: DealtClaim } {
+    const g = seated(5, true, nat, seed);
+    for (const x of dealtClaims(g)) if (x.on === nat) g.flags[claimKeys(x.nat).wakes] = 999;
+    const k = claimKeys(by);
+    g.flags[k.at] = g.byName[ground].id; g.flags[k.on] = Object.keys(g.nations).indexOf(nat) + 1; g.flags[k.nth] = 0; g.flags[k.wakes] = 1;
+    return { g, c: dealtClaim(g, by)! };
+  }
+  const rowOf = (g: Game, who: RegExp): Row | null => { TC.load(saveGame(g)); return TC.view().todo.find((r) => who.test(r.t)) ?? null; };
+
+  it('a demand for a colony names the divisions that hold it off, and the border watch that ends it (claims.ts claimGuard, find 2)', () => {
+    // (Portugal's Luso in Angola, beside the Belgian Congo: no front of Belgium's own army reaches it, so the claim goes by
+    // the troops on the ground alone. The row said "It weighs the troops you keep at Luso", twice on the page, and no more.)
+    const { g, c } = stage('POR', 4, 'BEL', 'Luso');
+    for (const u of [...g.byName.Luso.units]) removeCorps(g, u);
+    expect(g.byName.Luso.overseas).toBeTruthy();
+    expect(C.thin).toBe(2);
+    expect(claimGuard(g, c)).toEqual({ near: 0, want: 0, more: 3, watched: 0, watch: true, apart: { stand: 0, most: 2 } });
+    expect(moment(g, c)).toBe('it is held by a handful of troops');
+    claimsMonth(g);
+    expect(g.flags[`amb:${c.id}`]).toBe(g.turn);
+    const needs = 'It goes for Luso only while no more than 2 divisions stand there: your staff reckons 3 more divisions there would hold it off, or a border watch alone.';
+    const shown = rowOf(g, /BELGIUM/)!;
+    expect(shown).toMatchObject({ k: 'page:abroad', t: 'BELGIUM DEMANDS LUSO', tone: 1 });
+    expect(shown.tip).toMatch(/^Belgium demands Luso and may march for it from \w+ \d{4} on\. /);
+    expect(shown.tip.endsWith(`${needs} A press opens ARMS AND THE BORDER, where a watch is kept.`)).toBe(true);
+    TC.load(saveGame(g));
+    const lines = TC.page('abroad')!.sections.find((x) => x.heading === 'THE BORDER WATCH')!.rows.find((r) => /DEMANDS/.test(r.title ?? ''))!.lines;
+    expect(lines.length).toBe(2);
+    expect(lines[0]).toMatch(/^It may march from \w+ \d{4} on\. Its staff counts none of your divisions at Luso\.$/);
+    expect(lines[1]).toBe(needs);
+    // (two divisions there are still a handful; the third holds it off, and so does a watch with nobody there)
+    const two = twin(g);
+    addCorps(two, 'POR', 'Colonial Corps', 'inf', 2, 'Luso', {});
+    expect(claimGuard(two, dealtClaim(two, 'BEL')!)).toMatchObject({ more: 1, apart: { stand: 2, most: 2 } });
+    expect(moment(two, dealtClaim(two, 'BEL')!)).toBe('it is held by a handful of troops');
+    const three = twin(g);
+    addCorps(three, 'POR', 'Colonial Corps', 'inf', 3, 'Luso', {});
+    expect(claimGuard(three, dealtClaim(three, 'BEL')!)).toMatchObject({ more: 0, watch: true, apart: { stand: 3, most: 2 } });
+    expect(moment(three, dealtClaim(three, 'BEL')!)).toBeNull();
+    const kept = twin(g);
+    expect(orderWatch(kept, 'POR', true)).toBeNull();
+    expect(claimGuard(kept, dealtClaim(kept, 'BEL')!)).toMatchObject({ more: 0, watch: false, apart: { stand: 0, most: 2 } });
+    expect(moment(kept, dealtClaim(kept, 'BEL')!)).toBeNull();
+    // (held off, the row and the page name the ground: there is no frontier, and no odds, to speak of)
+    const eased = rowOf(kept, /BELGIUM/)!;
+    expect(eased.t).toBe('BELGIUM IS HELD OFF AT LUSO');
+    expect(eased.tip).toMatch(/^Belgium still demands Luso, and no longer finds it thinly held\. Hold it as it is and it lets the demand rest in (a month|\d+ months)\.$/);
+    TC.load(saveGame(kept));
+    const calm = TC.page('abroad')!.sections.find((x) => x.heading === 'THE BORDER WATCH')!.rows.find((r) => /DEMANDS/.test(r.title ?? ''))!.lines;
+    expect(calm[0]).toBe('It no longer finds Luso thinly held. Its staff counts none of your divisions at Luso, and a border watch kept.');
+    expect(calm[1]).toMatch(/^Hold Luso as it is and it lets the demand rest in /);
+    // (a frontier at home reads as it did: Bolivia's Tarija has a front, and no count of that kind)
+    const home = staged();
+    expect(claimGuard(home.g, home.c)!.apart).toBeUndefined();
+  }, 600000);
+
+  it('nobody demands his capital: a country of one province is not asked for all it has (claims.ts notOnPlayer, find 4)', () => {
+    // (Lithuania, one province: Poland is a match for it and under twice its strength, so nothing else bars the claim)
+    const seat = seated(5, true, 'LIT', 3), at = seat.regions[seat.nations.LIT.capital].name;
+    expect(seat.regions.filter((r) => r.owner === 'LIT').length).toBe(1);
+    const { g, c } = stage('LIT', 3, 'POL', at);
+    for (const u of [...g.byName[at].units]) removeCorps(g, u);
+    expect(matches(g, 'POL', 'LIT')).toBe(true);
+    expect(mapStrength(g, 'POL') * P.even).toBeLessThanOrEqual(mapStrength(g, 'LIT'));
+    expect(moment(g, c)).toBeNull();
+    opening(g, P.year + 3);
+    expect(g.flags[`amb:${c.id}`]).toBeUndefined();
+    expect(g.flags[`amb:ask:${c.id}`]).toBeUndefined();
+    expect(cards(g, 'A claim on your ground').concat(cards(g, 'A neighbour demands your ground'))).toEqual([]);
+    expect(atWar(g, 'POL', 'LIT')).toBe(false);
+    // (a border province that is no capital is demanded as before: the staged Tarija)
+    const b = staged();
+    expect(moment(b.g, b.c)).toBe('the frontier is thinly held');
+  }, 600000);
+
+  it('a neighbour at war with somebody else is not the one sent him, on the first day or in the months after (sandclaims.ts claimOnPlayer and sendAgain, find 3)', () => {
+    const was = P.share;
+    P.share = 1;
+    try {
+      const g = seated(5, true, 'BOL', 17), onMe = (x: Game): DealtClaim[] => dealtClaims(x).filter((c) => c.on === 'BOL');
+      const due = (x: Game): DealtClaim[] => onMe(x).filter((c) => c.wakes <= P.to && !x.nations[c.nat].atWar.length);
+      // (the first day sent one, and kept the month it wakes)
+      expect(g.nations.BOL.atWar).toEqual([]);
+      const sent = due(g);
+      expect(sent.length).toBeGreaterThan(0);
+      const first = g.flags['ns:onp'];
+      expect(first).toBeGreaterThanOrEqual(P.from);
+      expect(first).toBeLessThanOrEqual(P.to);
+      expect(Math.min(...sent.map((c) => c.wakes))).toBeLessThanOrEqual(first);
+      // (while it may still come, the month's second look changes nothing)
+      const calm = twin(g);
+      renewClaims(calm);
+      expect(onMe(calm)).toEqual(onMe(g));
+      expect(calm.flags['ns:onp']).toBe(first);
+      // (everybody due goes to war with somebody else: another neighbour at peace is turned his way, for a month still ahead)
+      const busy = twin(g), third = (x: string): string => Object.keys(busy.nations).find((y) => y !== x && y !== 'BOL' && busy.nations[y].alive && !busy.nations[y].dormant && !atWar(busy, x, y) && !['ARG', 'BRA', 'CHL', 'PER', 'PAR'].includes(y))!;
+      for (const c of sent) war(busy, c.nat, third(c.nat));
+      busy.turn = 2;
+      renewClaims(busy);
+      const next = due(busy);
+      expect(next.length).toBeGreaterThan(0);
+      for (const c of next) { expect(sent.map((x) => x.nat)).not.toContain(c.nat); expect(c.wakes).toBeGreaterThan(busy.turn); expect(c.wakes).toBeLessThanOrEqual(P.to); expect(busy.byName[c.name].cap).toBeFalsy(); }
+      expect(busy.flags['ns:onp']).toBe(first);
+      // (and on the first day itself nobody at war is chosen, though it holds a claim on him already)
+      const day = twin(g);
+      for (const c of sent) war(day, c.nat, third(c.nat));
+      for (const c of onMe(day)) if (!sent.some((x) => x.nat === c.nat)) for (const k of Object.values(claimKeys(c.nat))) delete day.flags[k];
+      claimOnPlayer(day, 'BOL');
+      for (const c of due(day)) expect(sent.map((x) => x.nat)).not.toContain(c.nat);
+      for (const c of sent) expect(dealtClaim(day, c.nat)!.wakes).toBe(c.wakes);
+      // (over for good once a demand has been shown him, once he is at war, and once the months have passed)
+      const told = twin(g);
+      told.flags[`amb:ask:${sent[0].id}`] = told.turn;
+      renewClaims(told);
+      expect(told.flags['ns:onp']).toBeUndefined();
+      const late = twin(busy);
+      for (const c of due(late)) war(late, c.nat, third(c.nat));
+      late.turn = P.to;
+      const n = onMe(late).length;
+      renewClaims(late);
+      expect(late.flags['ns:onp']).toBeUndefined();
+      expect(due(late)).toEqual([]);
+      expect(onMe(late).length).toBeLessThanOrEqual(n);
+      const fought = twin(g);
+      war(fought, 'BOL', 'PAR');
+      renewClaims(fought);
+      expect(fought.flags['ns:onp']).toBeUndefined();
+    } finally { P.share = was; }
+    // (in a campaign whose seed sends nobody, nothing is kept and nothing looked for)
+    const none = Array.from({ length: 60 }, (_, i) => i + 1).find((seed) => scriptDraw({ seed } as Game, 'onplayer') >= P.share)!;
+    const quiet = seated(5, true, 'BOL', none);
+    expect(quiet.flags['ns:onp']).toBeUndefined();
   }, 600000);
 });
