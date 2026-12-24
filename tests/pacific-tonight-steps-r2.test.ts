@@ -22,7 +22,7 @@ lines.forEach((l, i) => {
 
 describe('the Pacific\'s picture steps for the Mac', () => {
   it('every step has its numbered note right above it, counted as the step player counts', () => {
-    expect(steps.length).toBe(72);
+    expect(steps.length).toBe(73);
     for (const s of steps) expect(s.note.startsWith(`# ${String(s.n).padStart(3, '0')}: `), `step ${s.n}: ${s.note.slice(0, 40)}`).toBe(true);
     expect(text).toContain(`ONE launch, ${steps.length} steps`);
     expect(sheet).toContain(`ONE launch, ${steps.length} steps`);
@@ -54,11 +54,26 @@ describe('the Pacific\'s picture steps for the Mac', () => {
   it('presses only buttons whose words the game holds', () => {
     const held = ['data/campaign/parley.json', 'data/campaign/roads.json', 'data/campaign/wider.json', 'data/campaign/takenheld.json', 'data/campaign/commoncause.json',
       'src/campaign/parley.ts', 'src/campaign/roads.ts', 'src/campaign/wider.ts', 'src/campaign/takenheld.ts', 'src/campaign/commoncause.ts', 'unreal/TheaterCommand/Rules/campaign-bridge.ts',
-      'unreal/TheaterCommand/Source/TheaterCommand/Campaign/CampaignPlayerController.cpp'].filter((f) => existsSync(f)).map((f) => readFileSync(f, 'utf8') as string).join('\n').toUpperCase();
+      'unreal/TheaterCommand/Source/TheaterCommand/Campaign/CampaignPlayerController.cpp', 'unreal/TheaterCommand/Source/TheaterCommand/Campaign/CampaignHUD.cpp'].filter((f) => existsSync(f)).map((f) => readFileSync(f, 'utf8') as string).join('\n').toUpperCase();
     const presses = steps.filter((s) => s.verb === 'press');
-    expect(presses.length).toBe(8);
+    expect(presses.length).toBe(9);
     // (a to-do row counts what it names, and the Allies' row opens with the side's own name: its words are read without either)
     for (const s of presses) expect(held.includes(s.target.replace(/^\d+ /, '').replace(/^THE ALLIES /, '').toUpperCase()), `step ${s.n}: ${s.target}`).toBe(true);
+  });
+
+  it('lights BY SEA before it asks for a landing', () => {
+    // (The Mac, 24 December 2026: the Wake scene never opened its card. The tray's BY SEA switch decides whether a
+    // right-click on a province asks for a march or a landing, CampaignHUD.cpp OrderButton "BY SEA" and the
+    // controller's ToggleSea; the step file had gone from the division straight to the province.)
+    const hud = readFileSync('unreal/TheaterCommand/Source/TheaterCommand/Campaign/CampaignHUD.cpp', 'utf8') as string;
+    expect(hud).toContain('OrderButton(TEXT("BY SEA"), Army.bBySea');
+    const landings = steps.filter((s) => s.verb === 'order-province' && s.expect === 'card' && /Land at /.test(s.note));
+    expect(landings.length).toBeGreaterThan(0);
+    for (const s of landings) {
+      const before = steps[s.n - 2];
+      expect(before.verb === 'press' && before.target === 'BY SEA' && before.expect === 'does', `step ${s.n}`).toBe(true);
+      expect(steps[s.n - 3].verb, `step ${s.n}`).toBe('select-unit');
+    }
   });
 
   it('ends a month on the press count its own note gives, and times six month ends', () => {

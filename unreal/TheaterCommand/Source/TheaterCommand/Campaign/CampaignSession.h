@@ -230,7 +230,8 @@ public:
 
 	/** Where these corps could go by sea this month: friendly ports to be shipped to, and enemy coasts to land on. */
 	void SeaReach(const TArray<int32>& CorpsIds, TArray<int32>& OutPorts, TArray<int32>& OutBeaches);
-	TArray<FCorpsMove> Ship(const TArray<int32>& CorpsIds, int32 RegionId);
+	/** OutSaid (release 2): the rules' own answer to the order in plain words, who went, who stayed behind and why (the bridge's ship().said). */
+	TArray<FCorpsMove> Ship(const TArray<int32>& CorpsIds, int32 RegionId, FString* OutSaid = nullptr);
 	FLandingPlan PlanLanding(const TArray<int32>& CorpsIds, int32 RegionId);
 	FLandingResult Land(const TArray<int32>& CorpsIds, int32 RegionId);
 

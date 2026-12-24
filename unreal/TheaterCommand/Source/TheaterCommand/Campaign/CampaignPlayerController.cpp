@@ -5732,7 +5732,18 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 	// ---- (end release 2)
 	for (const ACampaignMapActor::FPlateSpot& Spot : Map->GetPlateSpots())
 	{
-		if (Spot.Tier > State && !FarKept.Contains(Spot.Region))
+		// ---- (release 2, exile.ts; the Mac's pictures of 24 December 2026: Holland fought on from Batavia and Batavia wore
+		// no capital's mark) A government that has sailed to its colonies: the town it sits in wears the capital's star and
+		// plate and is named from any height as a capital is, and the capital it left wears neither while it is away. The
+		// towns' own models are as the map's file has them.
+		bool bSeatHere = false, bSeatGone = false;
+		for (const FIntPoint& Moved : View.SeatsMoved)
+		{
+			bSeatGone = bSeatGone || Moved.X == Spot.Region;
+			bSeatHere = bSeatHere || Moved.Y == Spot.Region;
+		}
+		// ---- (end release 2)
+		if (Spot.Tier > State && !bSeatHere && !FarKept.Contains(Spot.Region))
 		{
 			// ---- (release 2, tc.Map.TownStanding)
 			FVector2D BareAt;
@@ -5755,9 +5766,9 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 		Plate.At = Screen;
 		Plate.Name = Spot.Name;
 		Plate.Line = bWorth && Map->IsWealthShown() ? Spot.Line : FString(); // (what a place pays is on the pointer's tip, and on its plate only in the wealth view)
-		Plate.bCapital = Spot.Tier == 0;
+		Plate.bCapital = (Spot.Tier == 0 && !bSeatGone) || bSeatHere; // (release 2, exile.ts: the mark is the seat of government's)
 		Plate.bFar = State == 0;
-		Plate.Rank = Spot.Rank;
+		Plate.Rank = Spot.Rank + (bSeatHere && Spot.Tier != 0 ? 1000 : 0); // (a seat of government ranks as a capital among the plates)
 		Plate.Region = Spot.Region;
 		const FString Holder = View.RegionHolder.IsValidIndex(Spot.Region) ? View.RegionHolder[Spot.Region] : (Data.Regions.IsValidIndex(Spot.Region) ? Data.Regions[Spot.Region].Owner : FString());
 		if (const FCampaignNation* Nation = Data.FindNation(Holder))
@@ -15070,10 +15081,14 @@ void ACampaignPlayerController::OrderTo(int32 RegionId, const FVector* CarriedFr
 			WarPrompt.Confirm = FText::FromString(TEXT("SEND THEM IN"));
 			return;
 		}
-		const TArray<FCorpsMove> Convoys = Session->Ship(PickedCorps, RegionId);
+		// (Release 2; the Pacific playtest of 24 December 2026) The rules answer the order in plain words, ship().said: who
+		// went and what the crossing cost, who stayed behind and why. It is shown in the place of the one fixed line, and
+		// after an order that went in part; where the rules say nothing the fixed line and the tray's own note stand.
+		FString ShipSaid;
+		const TArray<FCorpsMove> Convoys = Session->Ship(PickedCorps, RegionId, &ShipSaid);
 		if (Convoys.Num() == 0)
 		{
-			Notify(TEXT("No corps could sail: there is no room there, or no shipping left this month."));
+			Notify(ShipSaid.IsEmpty() ? FString(TEXT("No corps could sail: there is no room there, or no shipping left this month.")) : ShipSaid, ShipSaid.IsEmpty() ? 5.0 : 9.0);
 			return;
 		}
 		ShowWar(Session->GetView(), Convoys, CarriedFrom);
@@ -15088,7 +15103,11 @@ void ACampaignPlayerController::OrderTo(int32 RegionId, const FVector* CarriedFr
 		bBySea = false;
 		RefreshOrders();
 		SelectRegion(RegionId);
-		if (!Staying.IsEmpty())
+		if (!ShipSaid.IsEmpty())
+		{
+			Notify(ShipSaid, 9.0);
+		}
+		else if (!Staying.IsEmpty())
 		{
 			Notify(Staying, 8.0);
 		}
