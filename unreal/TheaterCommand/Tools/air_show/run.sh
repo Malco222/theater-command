@@ -977,5 +977,22 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- Which of a raid's bombers are drawn close to, where 24 may be at once, and whose own letters are laid next (AIR-SCENE.md
+# item 136, release 2, 24 December 2026; the Mac's raids of 48: the first two dozen to come near had the close-up shape for
+# good, and letters came half a second after a cut). air_nearest_test: the nearest have the room, two as far as each other
+# never change places, the eye flown along a box of 48 is never beside a plain one, letters laid nearest first and one at a
+# time ahead of need, and the scene's side read from its source. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" "$HERE/air_nearest_test.cpp" \
+    -o "$OUT/air_nearest_test"; then echo "FAIL: air_nearest_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_nearest_test" "$SRC" > "$OUT/air_nearest_test.txt"; then
+    echo "pass: the nearest bombers are the detailed ones, and their letters are laid ahead ($C)"
+  else
+    echo "FAIL: the nearest bombers ($C; $OUT/air_nearest_test.txt):"
+    grep "FAIL" "$OUT/air_nearest_test.txt" || true
+    STATUS=1
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS

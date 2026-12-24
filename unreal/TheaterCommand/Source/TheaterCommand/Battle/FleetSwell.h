@@ -17,8 +17,9 @@
  * Fourier transforms, in four bands that share out the wave lengths between them: two broad ones of different sizes over
  * the same long waves (half the energy each, so that seen from high up no pattern repeats), a chop and the ripples. Each
  * band is a square that repeats; a frame of it is two pictures of N x N points with their smaller copies: Place (how far
- * the water is pushed east, north and up) and Lean (its slope east and north, how squeezed it is, its height). Where the
- * crests are squeezed together the water breaks; the squeeze is kept and let go slowly, which leaves foam behind a crest.
+ * the water is pushed east, north and up) and Lean (its slope east and north, how squeezed it is, how squeezed it was a
+ * little while ago). Where the crests are squeezed together the water breaks, white and thick for a moment; the other squeeze
+ * is let go far more slowly, and is the thin foam that a crest leaves lying where it broke, which fades over some seconds.
  *
  * A band's frame is worked out on its own, on any thread (Make reads nothing another band writes). Places are the board's:
  * metres, X east, Y north, Z up. Time is the sea's own clock, in seconds; the sea comes round again every Period.
@@ -50,10 +51,11 @@ namespace FleetSwell
 	/** One band's frame. */
 	struct Sheet
 	{
-		/** RGBA halves, level after level: (east, north, up, 1) in metres; (slope east, slope north, squeeze, up). */
+		/** RGBA halves, level after level: (east, north, up, 1) in metres; (slope east, slope north, squeeze, the squeeze kept). */
 		std::vector<uint16_t> Place, Lean;
-		/** The push and the height again as floats (N x N each), for HeightAt; and the squeeze kept from frame to frame. */
-		std::vector<float> East, North, Up, Squeeze;
+		/** The push and the height again as floats (N x N each), for HeightAt; and the squeezes from frame to frame: the one a
+		 * crest breaks by, and the one kept, by which its foam lies on after it. */
+		std::vector<float> East, North, Up, Squeeze, Kept;
 		double T = 0.0;
 		bool bMade = false;
 	};
@@ -78,6 +80,8 @@ namespace FleetSwell
 		static double Lies(int B);
 		/** How much a band's squeeze counts toward the foam (the ripples' little, or it would show as specks). */
 		static double FoamShare(int B) { return B < 3 ? 1.0 : 0.35; }
+		/** The same for the squeeze kept: the ripples leave nothing. */
+		static double KeptShare(int B) { return B < 3 ? 1.0 : 0.0; }
 		/** The wave lengths a band holds (metres). */
 		double Shortest(int B) const { return From[B]; }
 		double Longest(int B) const { return To[B]; }
@@ -98,6 +102,10 @@ namespace FleetSwell
 		double FoamWhole() const { return FoamFull; }
 		/** That sum in the mean, over the whole sea. */
 		double FoamMean() const { return FoamMid; }
+		/** The same three for the squeeze kept: the thin foam a crest leaves. */
+		double KeptFrom() const { return KeptStart; }
+		double KeptWhole() const { return KeptFull; }
+		double KeptMean() const { return KeptMid; }
 		/** The share of the sea to be white, as measured (Monahan's times Weather::Foam). */
 		double Cover() const { return Covered; }
 		const Weather& Told() const { return Sky; }
@@ -112,7 +120,7 @@ namespace FleetSwell
 		Weather Sky;
 		Wave Waves[Bands];
 		double Long[Bands] = {}, From[Bands] = {}, To[Bands] = {};
-		double Hs = 0.0, Mss = 0.0, MssRate = 0.0, FoamStart = 0.0, FoamFull = -1.0, FoamMid = 1.0, Covered = 0.0;
+		double Hs = 0.0, Mss = 0.0, MssRate = 0.0, FoamStart = 0.0, FoamFull = -1.0, FoamMid = 1.0, KeptStart = 0.0, KeptFull = -1.0, KeptMid = 1.0, Covered = 0.0;
 		std::vector<float> Sines; // one turn in 4096 steps, and a quarter more
 
 		void Lay(int B, double Share);

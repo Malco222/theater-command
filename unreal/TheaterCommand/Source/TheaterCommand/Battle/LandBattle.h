@@ -652,7 +652,8 @@ private:
 
 	// ---- The footprint shade (LandShade on M_LandShade: the art director's cut 4, fix 3) ----
 	/** The shade's ink (none without M_LandShade: then no shade is drawn, said once), its meshes (one a kind of tank,
-	 * gun or lorry, by her model's name, ShadeCopyByName) drawn by instancing, and each vehicle's instance. */
+	 * gun or lorry, by her model's name, ShadeCopyByName, and one more for the general's view, ShadeRingByName) drawn by
+	 * instancing, and each vehicle's instance. */
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> ShadeInk;
 	UPROPERTY()
@@ -660,10 +661,16 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> ShadeCopies;
 	TMap<FString, int32> ShadeCopyByName;
+	TMap<FString, int32> ShadeRingByName;
+	/** The general's view lays the ring made for it (LandShade::FromAbove, the row "armourskin"); off, her whole shade,
+	 * 1.4 times as big ("-TheaterLandShadeRing=0", for a still beside it). */
+	bool bShadeRings = false;
 	struct FShadeDrawn
 	{
 		/** The model her shade was made for (a live battle's reset can change who she is). */
 		const LandKit::Model* Model = nullptr;
+		/** Drawn as the ring of the general's view. */
+		bool bRing = false;
 		int32 Copy = -1, Slot = -1;
 		bool bShown = false;
 		FVector At = FVector::ZeroVector;
@@ -1188,8 +1195,10 @@ private:
 	bool HiddenMan(int32 Man) const;
 	bool HiddenVehicle(int32 Vehicle) const;
 	void DrawArmour(const FVector& EyeWorld);
-	/** The instanced mesh of a model's footprint shade, made the first time it is asked for (-1: none). */
-	int32 ShadeCopyFor(const LandKit::Model& Model);
+	/** The instanced mesh of a model's footprint shade, or of its ring for the general's view, both made the first time
+	 * either is asked for (-1: none). */
+	int32 ShadeCopyFor(const LandKit::Model& Model, bool bRing);
+	int32 MakeShadeCopy(const LandKit::Model& Model, bool bRing);
 	/** Each vehicle's footprint shade under her as she stands, moved only when she has. */
 	void DrawShades();
 	/** Each near man's: under him as he stands, lies or lies dead, tilted to the ground. */

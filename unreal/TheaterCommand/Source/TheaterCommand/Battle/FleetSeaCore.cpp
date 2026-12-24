@@ -8,7 +8,7 @@ namespace FleetSea
 	const char* NameOf(Number Which)
 	{
 		static const char* const Names[NumberCount] = { "Fan0", "Fan1", "Turn0", "Turn1", "Per0", "Per1", "Cells", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun",
-			"Win0", "Win1", "Lift", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps" };
+			"Win0", "Win1", "Lift", "Kept", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps" };
 		return Names[static_cast<int>(Which)];
 	}
 
@@ -94,6 +94,7 @@ namespace FleetSea
 		// (a crest is thin from half a significant height up. The squeeze keeps half its spread when a point covers some twelve
 		// of them, measured over winds of 4 to 17 m/s)
 		Put(Out[Number::Lift], 1.0 / std::max(0.9 * Sea.Significant(), 0.3), 0.0, 0.0, 1.0 / std::max(12.5 * Sea.Significant(), 1.0));
+		Put(Out[Number::Kept], Sea.KeptFrom(), Sea.KeptWhole(), Sea.KeptMean() - 1.0, 0.45);
 	}
 
 	void NumbersNow(const FleetSwell::Field& Sea, const FleetSwell::Fan& Laid, double EyeX, double EyeY, double EyeUp, const Window (&Wins)[2], Numbers& Out)
