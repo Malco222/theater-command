@@ -557,8 +557,15 @@ namespace AirDesk
 				Row.bMine = bMine;
 				Row.bFighter = R.Kind != "bmr";
 				C.Rows.push_back(Row);
+				Card::Count& Of = (Row.bFighter ? C.Fighters : C.Bombers)[Pass];
+				Of.Flew += R.Flew;
+				Of.Lost += R.Lost;
 			}
 		}
+		const bool bRaider = Me == "att";
+		C.bTally = C.Fighters[0].Flew + C.Bombers[0].Flew > 0 && C.Fighters[1].Flew + C.Bombers[1].Flew > 0
+			&& C.Fighters[bRaider ? 0 : 1].Lost == After.LostAttFtr && C.Bombers[bRaider ? 0 : 1].Lost == After.LostAttBmr
+			&& C.Fighters[bRaider ? 1 : 0].Lost == After.LostDefFtr && C.Bombers[bRaider ? 1 : 0].Lost == After.LostDefBmr;
 		return C;
 	}
 

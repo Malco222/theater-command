@@ -292,6 +292,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	const LandDesk::Words& W = S.Words;
 	// (the plainer screen, release 2: its dispatches are gathered, a dozen of a kind in one line)
 	const bool bClear = ClearHud(S);
+	bDayRead = bDayRead && S.bCard;
 	std::vector<LandDesk::Line> Gathered;
 	if (bClear && !S.bCard)
 	{
@@ -928,18 +929,38 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		const FString Title = Wide(S.Rec.Title);
 		// (a column of about 70 characters, centred, a line's space between paragraphs)
 		const double Room = WideOf(FString::ChrN(70, TCHAR('n')), LineFace);
-		const double CW = FMath::Min(Room + 52.0, FMath::Max(360.0, Size.X - 40.0));
+		// (the plainer screen, release 2: the day in numbers, his units and one thing to do better, under the verdict)
+		if (bClear && !bDayRead)
+		{
+			Today = LandHudWords::DayOf(S.Rec);
+			bDayRead = true;
+		}
+		const bool bDay = bClear && Today.bShow;
+		const double CW = FMath::Min((bDay ? FMath::Max(Room, 700.0) : Room) + 52.0, FMath::Max(360.0, Size.X - 40.0));
 		const double Inner = CW - 52.0;
 		const TArray<FString> TitleLines = Wrap(Title, TitleFace, Inner);
 		TArray<TArray<FString>> Paras;
 		int32 LineCount = 0;
 		for (const std::string& L : W.After)
 		{
+			if (bDay && LandHudWords::TellsLossesOnly(L))
+			{
+				continue;
+			}
 			Paras.Add(Wrap(Wide(L), LineFace, Inner));
 			LineCount += Paras.Last().Num();
 		}
 		const double StampH = Stamp.IsEmpty() ? 0.0 : 40.0;
-		const double CH = 18.0 + 16.0 + 28.0 * TitleLines.Num() + 10.0 + StampH + 12.0 + 18.0 + 18.0 * LineCount + 10.0 * FMath::Max(0, Paras.Num() - 1) + 62.0;
+		const int32 DayTally = Today.Tanks[0] + Today.Tanks[1] > 0 ? 2 : 1;
+		const TArray<FString> BestLines = bDay && !Today.Best.empty() ? Wrap(Wide(Today.Best), LineFace, Inner) : TArray<FString>();
+		const TArray<FString> TipLines = bDay && !Today.Tip.empty() ? Wrap(Wide(Today.Tip), LineFace, Inner) : TArray<FString>();
+		const double CardH = 18.0 + 16.0 + 28.0 * TitleLines.Num() + 10.0 + StampH + 12.0 + 18.0 + 18.0 * LineCount + 10.0 * FMath::Max(0, Paras.Num() - 1) + 62.0
+			+ (!bDay ? 0.0 : 26.0 + 24.0 * DayTally + 12.0 + (BestLines.Num() > 0 ? 4.0 + 18.0 * BestLines.Num() : 0.0) + (TipLines.Num() > 0 ? 28.0 + 18.0 * TipLines.Num() : 0.0) + 8.0);
+		// (his units' list only where the window has the height for it: CONTINUE never leaves the screen)
+		const int32 AllRows = bDay ? (static_cast<int32>(Today.Units.size()) + 1) / 2 : 0;
+		const double UnitsH = 24.0 + 21.0 * AllRows;
+		const bool bUnits = AllRows > 0 && CardH + UnitsH <= Size.Y - BarH - 24.0;
+		const double CH = CardH + (bUnits ? UnitsH : 0.0);
 		const double CX = (Size.X - CW) * 0.5, CY = FMath::Max(BarH + 20.0, (Size.Y - CH) * 0.5);
 		Fill(0.0, 0.0, Size.X, Size.Y, FLinearColor(0.0f, 0.0f, 0.0f, 0.35f), 20);
 		Fill(CX, CY, CW, CH, Paper, 21);
@@ -975,6 +996,91 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 				CY2 += 18.0;
 			}
 			CY2 += 10.0;
+		}
+		if (bDay)
+		{
+			// ---- Both armies, side by side: what each lost, and a bar of what each has left. ----
+			const FSlateFontInfo LabelFace = Typed(9.5f, true, 30), FigureFace = Typed(11.0f, true);
+			const FLinearColor Gone(DeskInk.R, DeskInk.G, DeskInk.B, 0.22f), Cold = Slate;
+			const double LabelW = 112.0, ColGap = 24.0, ColW = (Inner - LabelW - ColGap) * 0.5;
+			const double Cols[2] = { CX + 26.0 + LabelW, CX + 26.0 + LabelW + ColW + ColGap };
+			CY2 += 4.0;
+			for (int32 K = 0; K < 2; ++K)
+			{
+				Flag(K == 0 ? W.Own : 1 - W.Own, Cols[K] + 1.0, CY2 + 1.0, 21.0, 14.0, 22);
+				Write(K == 0 ? TEXT("YOU") : TEXT("THE ENEMY"), Cols[K] + 32.0, CY2, LabelFace, InkSoft, 22);
+			}
+			CY2 += 22.0;
+			for (int32 Row = 0; Row < DayTally; ++Row)
+			{
+				Write(Row == 0 ? TEXT("MEN LOST") : TEXT("TANKS LOST"), CX + 26.0, CY2 + 1.0, LabelFace, InkSoft, 22);
+				for (int32 K = 0; K < 2; ++K)
+				{
+					const int32 Had = Row == 0 ? Today.Men[K] : Today.Tanks[K], LostNow = Row == 0 ? Today.MenLost[K] : Today.TanksLost[K];
+					if (Had <= 0)
+					{
+						Write(TEXT("none here"), Cols[K], CY2, LineFace, InkSoft, 22);
+						continue;
+					}
+					// (the men to the hundred, as the units' plates give them; tanks as they are)
+					const int32 Step = Row == 0 && LostNow >= 1000 ? 100 : 1, Of = Row == 0 && Had >= 1000 ? 100 : 1;
+					const FString Figure = FText::AsNumber((LostNow + Step / 2) / Step * Step).ToString(), Rest = FString::Printf(TEXT("of %s"), *FText::AsNumber((Had + Of / 2) / Of * Of).ToString());
+					Write(Figure, Cols[K], CY2 - 1.0, FigureFace, DeskInk, 22);
+					const double At = Cols[K] + FMath::Max(58.0, WideOf(Figure, FigureFace) + 8.0);
+					Write(Rest, At, CY2 + 1.0, LineFace, InkSoft, 22);
+					const double BarX = Cols[K] + 158.0, BarW = FMath::Max(0.0, ColW - 158.0), Left = FMath::Clamp(1.0 - static_cast<double>(LostNow) / Had, 0.0, 1.0);
+					Fill(BarX, CY2 + 4.0, BarW, 9.0, Gone, 22);
+					Fill(BarX, CY2 + 4.0, BarW * Left, 9.0, K == 0 ? Brass : Cold, 23);
+				}
+				CY2 += 24.0;
+			}
+			CY2 += 12.0;
+			// ---- His units, two columns, in his cards' order: the name, what is left of it, how it ended the day. ----
+			if (bUnits)
+			{
+				Write(TEXT("YOUR UNITS"), CX + 26.0, CY2, SmallCaps(), InkSoft, 22);
+				CY2 += 18.0;
+				const double UnitW = (Inner - ColGap) * 0.5;
+				for (int32 K = 0; K < static_cast<int32>(Today.Units.size()); ++K)
+				{
+					const LandHudWords::DayUnit& Unit = Today.Units[static_cast<size_t>(K)];
+					const double UX = CX + 26.0 + (K / AllRows) * (UnitW + ColGap), UY = CY2 + 21.0 * (K % AllRows);
+					if (Unit.bBest)
+					{
+						Fill(UX - 6.0, UY - 2.0, UnitW + 10.0, 20.0, FLinearColor(Brass.R, Brass.G, Brass.B, 0.35f), 22);
+					}
+					FString Name = Wide(Unit.Name).ToUpper();
+					while (Name.Len() > 4 && WideOf(Name, LabelFace) > 138.0)
+					{
+						Name = Name.LeftChop(1);
+					}
+					Write(Name, UX, UY, LabelFace, DeskInk, 23);
+					Fill(UX + 146.0, UY + 4.0, 74.0, 8.0, Gone, 23);
+					Fill(UX + 146.0, UY + 4.0, 74.0 * Unit.Left, 8.0, Unit.Left < 0.5 ? Alarm : Brass, 24);
+					Write(Wide(Unit.Word), UX + 230.0, UY, Typed(9.5f, Unit.bMarked, 0), Unit.bMarked ? DeskInk : InkSoft, 23);
+				}
+				CY2 += 21.0 * AllRows + 6.0;
+			}
+			if (BestLines.Num() > 0)
+			{
+				CY2 += 4.0;
+				for (const FString& Each : BestLines)
+				{
+					Write(Each, CX + 26.0, CY2, LineFace, DeskInk, 22);
+					CY2 += 18.0;
+				}
+			}
+			if (TipLines.Num() > 0)
+			{
+				CY2 += 10.0;
+				Write(TEXT("NEXT TIME"), CX + 26.0, CY2, SmallCaps(), InkSoft, 22);
+				CY2 += 18.0;
+				for (const FString& Each : TipLines)
+				{
+					Write(Each, CX + 26.0, CY2, LineFace, DeskInk, 22);
+					CY2 += 18.0;
+				}
+			}
 		}
 		// (CONTINUE takes Enter, its key's cap shown as the others: the keys rule)
 		{
