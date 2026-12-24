@@ -140,7 +140,7 @@ describe('the offers page', () => {
     const on = (name: string): string => `offers:take:${index(name)}`, off = (name: string): string => `offers:decline:${index(name)}`;
     const lit = (name: string): string[] => [`FORM IT lit -> ${on(name)}`, `DECLINE lit -> ${off(name)}`];
     expect(p.sections[0].rows.map(words)).toEqual([
-      [NOV41[0], ['plain: Infantry, 9,800 men, to form at Hainan.', 'plain: Takes your 21st Army (18th Division) at Tungkun, 15,000 men.', 'plain: The other 5,300 are lost with the old corps.',
+      [NOV41[0], ['plain: Infantry, 9,800 men, to form at Hainan.', 'plain: Takes your 21st Army (18th Division) at Tungkun, 15,000 men.', 'plain: The other 5,200 are lost with the old corps.',
         'plain: Declining it also gives up 18th Division, which would later be formed out of it.', 'muted: Offered in November 1941, open until May 1942.'], lit(NOV41[0])],
       [NOV41[1], ['plain: Infantry, 12,000 men, to form at Formosa.', 'plain: Takes your Formosa Army at Taihoku, 15,000 men.', 'plain: The other 3,000 are lost with the old corps.',
         'muted: Offered in November 1941, open until May 1942.'], lit(NOV41[1])],
@@ -151,7 +151,7 @@ describe('the offers page', () => {
         'plain: Declining it also gives up 2nd Division, which would later be formed out of it.', 'muted: Offered in November 1941, open until May 1942.'], lit(NOV41[3])],
       // ("Armoured", not "Armor": the division words.)
       [NOV41[4], ['plain: Armoured, 3,800 men, to form at Formosa.', 'plain: Takes your 4th Tank Regiment at Szepingkai, 3,800 men.', 'muted: Offered in November 1941, open until May 1942.'], lit(NOV41[4])],
-      [GARRISON, ['plain: Infantry, 9,800 men, to form at Hsuchow.', 'plain: Takes your Tientsin-Pukow railway garrison (21st Division) at Hsuchow, 15,000 men.', 'plain: The other 5,300 are lost with the old corps.',
+      [GARRISON, ['plain: Infantry, 9,800 men, to form at Hsuchow.', 'plain: Takes your Tientsin-Pukow railway garrison (21st Division) at Hsuchow, 15,000 men.', 'plain: The other 5,200 are lost with the old corps.',
         'plain: Declining it also gives up 21st Division detachment (for Bataan), which would later be formed out of it.', 'muted: Offered in February 1942, open until August 1942.'], lit(GARRISON)],
     ]);
     // (The design director's point 2: the loans not offered leave as today, and the page says so. Its lines stand by the second marks, section 6.)
