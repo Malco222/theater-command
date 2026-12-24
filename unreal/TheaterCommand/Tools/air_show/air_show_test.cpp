@@ -49,6 +49,8 @@ namespace
 		if (RowEnv("AIR_SHOW_GUNS_TURN")) S.SetGunsTurn(true);
 		// (23 December 2026: AIR_SHOW_ENGINE_OUT=1 "An engine dies where you can see it", Show::SetEngineOut)
 		if (RowEnv("AIR_SHOW_ENGINE_OUT")) S.SetEngineOut(true);
+		// (24 December 2026: AIR_SHOW_SHIP_STRUCK=1 "Ships are struck as the bombs land", Show::SetShipStruck)
+		if (RowEnv("AIR_SHOW_SHIP_STRUCK")) S.SetShipStruck(true);
 	}
 
 	/**
