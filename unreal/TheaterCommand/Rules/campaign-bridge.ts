@@ -4785,9 +4785,12 @@ function shownCard(s: Game, c: RuleCard): MonthCard {
     ...c.home.filter((x) => x.next).map((x) => ({ sign: x.sign, count: String(x.count), text: x.text, where: x.place, grey: true, tip: '', ready: 0, next: x.count })),
     ...c.also.map((text, i) => ({ sign: '', count: '', text, where: '', grey: false, tip: c.alsoFull[i] ?? text, ready: 0, next: 0 })),
   ];
+  // (The Pacific playtest's review of 24 December 2026: "The oil has run out." was the box's third line, under a lorry
+  // strafed and a division landed. A store that stands empty is the box's first line now, every month it is empty.)
+  if (c.dry) homeAll.unshift(...homeAll.splice(homeAll.length - c.also.length, c.dry));
   // (The box takes every waits line, and the line that counts what is over after them: `homeRoom` is `lines` but
   // where the waits lines would fill it. With none it is `lines`, as before.)
-  const homeRoom = c.waits?.length ? Math.max(lines, c.waits.length + 1) : lines;
+  const homeRoom = c.waits?.length ? Math.max(lines, c.waits.length + 1 + (c.dry ?? 0)) : lines;
   let home = homeAll.slice(0, homeRoom), homeOver = 0;
   if (homeAll.length > homeRoom) {
     const hid = homeAll.slice(homeRoom - 1);
@@ -5104,6 +5107,8 @@ function quietNote(month: number, card: MonthCard | null): void {
   if (!quietRun) return;
   quietRun.months++;
   const lines = card ? card.bands.filter((b) => b.kind === 'WAR' || b.kind === 'FALLEN' || b.kind === 'FREED').map((b) => b.text) : [];
+  // (Since 24 December 2026 a declaration of war or a fall can lead the card, and is then in no band: monthcard.ts STORY_MEN.)
+  if (card?.lead && (card.lead.stamp === 'WAR' || card.lead.stamp === 'FALLEN')) lines.unshift(card.lead.headline);
   // (What passed and did not stop the run, for the lines a stop shows: his raids and sea fights, and the small jobs.)
   const s = game();
   let fights: QuietFights | null = null, rows: string[] = [];

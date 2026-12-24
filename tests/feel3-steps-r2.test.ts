@@ -112,8 +112,8 @@ describe('the third round\'s picture steps say what the rules give', () => {
     expect([lead.headline, lead.stamp, lead.line]).toEqual(['Tula is lost', 'LOST', 'Its 2 factories are lost to you.']);
     says('"Tula is lost"'); says(`"${lead.line}"`);
     // (the button that unfolds every row, pressed in step 019: the 3D game presses it by these words)
-    expect(out.month.count).toBe('ALL 21 REPORTS');
-    expect(steps.split('\n')).toContain('press\tALL 21 REPORTS');
+    // (19 since the fourth round: Stalino's two raids and the two sinkings in the Black Sea are one row each; it was 21)
+    expect(out.month.count).toBe('ALL 19 REPORTS');
     const rows = out.month.rows as { place: string; tag: string; text: string; figures: { value: string; label: string }[] }[];
     const at = (place: string): typeof rows => rows.filter((r) => r.place === place);
     expect(at('Tula')).toEqual([]);
@@ -125,6 +125,8 @@ describe('the third round\'s picture steps say what the rules give', () => {
     expect(out.view.alarms).toHaveLength(4);
     expect(out.view.alarms[3].lines[0].startsWith('29 more places on your home ground')).toBe(true);
     says('"29 more places on your home ground"');
+    // (the words the step file presses are the words on the button)
+    expect(steps.split('\n')).toContain(`press\t${out.month.count}`);
   }, 120000);
 
   it('Britain, November 1940: Cairo threatened leads the list in amber, and the aim is a campaign', () => {
