@@ -323,6 +323,8 @@ const FShipFineHead* FShipFineStore::Head(const FString& Name)
 		return nullptr;
 	}
 	const TSharedPtr<FShipFineHead, ESPMode::ThreadSafe> Made = MakeShared<FShipFineHead, ESPMode::ThreadSafe>();
+	File->TryGetNumberField(TEXT("length"), Made->Long);
+	File->TryGetNumberField(TEXT("beam"), Made->Beam);
 	auto Linear = [](const FString& Hex)
 	{
 		const FLinearColor Colour(FColor::FromHex(Hex));

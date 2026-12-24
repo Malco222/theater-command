@@ -4303,7 +4303,8 @@ with what they send (nothing of it is in any recording today, so every golden st
      aircraft keeps `OfferFilmFires`; the two never meet in one kit.
    - The city: its flames are drawn as far off as `flame_beyond_m` says and in front of the foot of their own smoke;
      `film_every_s` 0.9, for a filmed piece has an edge and at the drawn smoke's 1.6 s the column broke into balls; `film_ink` 1.2.
-   - A ship ablaze (`oil_fires.ablaze`): `film_ink` 0.7, black well up; her five deck fires 0.45 to 1.0 of her beam, no two alike.
+   - A ship ablaze (`oil_fires.ablaze`): `film_ink` 0.7, black well up; her five deck fires 0.45 to 1.0 of her beam, no two alike. (Replaced
+     the same day by item 152's one fire along all of her.)
    Without the film nothing reads the new keys. 5 to 16 fires take 760 to 2,280 of the kit's 3,000 pieces at the battle's end, 290 to 820
    while the bombs' dust still hangs; a carrier ablaze 460, before 650.
    Off (-TheaterAirNoGroundFire), or without M_SeaFire: every frame as before. On for a run: -TheaterAirGroundFire. The log: "filmed fire on
@@ -4312,3 +4313,31 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: Bremen from the bomb run's end to the look back, low broken lines of flame at the foot of black columns that lean and join;
    Midway's carriers under one black column with fires along the deck. Wrong: a flat black hole with no shape in it, flames floating
    beside their smoke, separate balls of smoke, or fewer pictures a second than with -TheaterAirNoGroundFire.
+152. **A burning carrier like a film's, and the finer ships under the bombers** (release 2, 24 December 2026; Brian, on a test drawing of
+   item 151's carrier: "The carrier burning looks really bad", "Make it look great", "Make this the new go forward standard on all
+   graphicw"; the fire is part of the row "flyGroundFire", the ships are the new row "flyFineShips", on; M_SeaFire and M_ShipSteel,
+   which the sea battles have built already: no new asset).
+   What was wrong: the air battles still drew the older, plain ships (only the fleet action asked for the finer ones), and a ship lost to
+   fire had five round fires in a row under one thin stalk of smoke that stood there whole from the first frame.
+   - **One fire along her** (the effects kit's `ShipFire` and the row `oil_fires.wall`; `AAirStage::BurnWhole`): fourteen heads along
+     the deck in place of one, their puffs by turns, so the smoke is one wall leaning down the wind; flames along the deck and, where
+     the deck stands 12 m or more over the sea (a flight deck), out of her sides as well; two lamps along her on the eye's side for the hull
+     and the sea; the smoke's underside lit where flames are under it. The keys from `line` on are the row's own (TheaterFxCore.h, OilRow).
+     It grows from the hits that lit it, about 75 m high after 5 s and 450 m after 90.
+   - **Explosions along her** (`AAirStage::Explosions`): a carrier has eleven, nine of them in the first half minute or so and the last at 75 s,
+     balls of petrol and bomb bursts by turns, no two together at one place; another ship has the first four. Then no more.
+   - **The finer ships** (`SetFineShips`, as the fleet action has them; `ShipFineCore::NameForNamed`): Akagi, Kaga, Soryu, Hiryu and
+     Arizona are drawn as themselves; another named ship as one of her kind within 5% of her length and 12% of her beam (Tone and Chikuma,
+     the Oahu cruisers, the old battleships as Arizona); one with none of her size (Haruna, Kirishima, Utah, Cassin, Downes, Shaw,
+     Narwhal) keeps the older model fitted to her. Bombs and torpedoes leave holes and soot, and her fire burns her deck black along its length.
+     Clean paint, as Brian picked for the sea.
+   The fleet action never asks for either: its ships burn as they did (`SetWholeFires` is the air battle's alone), and the kit's older
+   fires, drawn and filmed, are the same to the byte.
+   At most 322 pieces a carrier, 1,260 for four at once, of the kit's 3,000.
+   Off: the ships -TheaterAirNoFineShips; the fire goes with -TheaterAirNoGroundFire. On for a run: -TheaterAirFineShips. The log: "the sea
+   battles' finer ships: on", then a line for each ship and what she is drawn as.
+   Tests: air_city_burn_test ("a ship ablaze from end to end", and the scene's side), Tools/ship_fine (the names), Tools/battle_fire, Tools/sea_fire.
+   Look for: at Midway, Akagi with her downturned funnel, and after the dive bombers fire along her deck and out of her sides, balls of flame one
+   after another, black smoke off all her length, her side and the sea lit orange, her deck black. Wrong: flames hanging beside her
+   or over the sea, separate stalks of smoke, a ship that floats or sits too deep, a deck fire inside the hull, a jerk as a ship comes near
+   (her nearest form being read), or fewer pictures a second than with -TheaterAirNoFineShips.
