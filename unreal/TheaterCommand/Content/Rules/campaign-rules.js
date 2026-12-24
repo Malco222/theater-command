@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 0ec1075aa 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 00a4d38b5 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -48613,6 +48613,34 @@
     return coastHeldOn(g2) ? "The conquered coast is watched: a computer country at war with a sea power posts corps in the harbours it has taken when it sees an army gathering in his ports across the water, one for every three corps it counts there, and first in the harbours its own reserves would reach last." : "The conquered coast is not watched: a computer country guards only the harbours of its own homeland, and meets a landing on taken ground with its reserves.";
   }
 
+  // ../../data/campaign/twooceans.json
+  var twooceans_default = {
+    _note: "An army for two oceans (release 2, src/campaign/twooceans.ts, behind its switch). 'whole': a corps whose fullest strength (types.ts 'full') is below this share of a whole one is a remnant: it guards the homeland and is not counted against the army the staff raises to ship abroad. 'shut': a shore named for a landing whose sea stays closed to the staff's troopships this many months running gives its place to the next for as long. 'room': a harbour across the Pacific with room for fewer corps than this (on an island of the table, twice as many divisions' worth of men) is no place to build an army up: the ships go on to the next one on their lane.",
+    whole: 0.7,
+    shut: 3,
+    room: 2
+  };
+
+  // ../../src/campaign/twooceans.ts
+  var TWO = twooceans_default;
+  var twoOceansOn = (g2) => g2.flags.twooceans === 1;
+  function setTwoOceans(g2, on2) {
+    if (g2.flags.open !== 1) return false;
+    if (on2) g2.flags.twooceans = 1;
+    else {
+      delete g2.flags.twooceans;
+      for (const k of Object.keys(g2.flags)) if (k.startsWith("st:hopShut")) delete g2.flags[k];
+    }
+    return twoOceansOn(g2) === on2;
+  }
+  var remnant = (g2, c) => twoOceansOn(g2) && (c.full ?? 1) < TWO.whole;
+  var shippedOut = (g2, nat, r) => twoOceansOn(g2) && r.owner !== nat;
+  var longestWaiting = (g2, nat, runs) => {
+    const waited = (r) => (g2.flags[`fy:${nat}:${r.ocean}`] ?? 0) / Math.max(r.share, 1e-6);
+    return [...runs].sort((a, b) => waited(b) - waited(a));
+  };
+  var twoOceansHelp = (g2) => twoOceansOn(g2) ? "An army for two oceans is on: computer America goes on raising corps for Europe and the Pacific however many beaten garrisons have come home, sends the next one to the ocean whose ships have waited longest, and tries another shore when a sea stays closed to its ships." : "An army for two oceans is off: a computer country across the ocean counts every beaten garrison that has come home as part of its army, and stops raising corps when the count is full.";
+
   // ../../data/campaign/openings.json
   var openings_default = {
     _about: "Countries take their chance (release 2; Brian, 16 December 2026: 'i want countries to be oppertunistic. if they see your bogged down in one thearter they might try and take advantage of it else where', 'it doesnt always happen the same way. i want it to feel diferent each time. also I want you to really work well and try and support your allies', and his example of Japan striking America for its own oil and to draw America off Britain's war; src/campaign/opening.ts). A computer staff reads, from what its own side can see and has been told, how much of another country's army is taken up against somebody else (tiedDown) and how much a blow at that country would do for a friend (helpsAlly). Where it is at war with that country already it attacks on shorter odds, and names a main effort without its usual wait. Where it is at peace and stands on the other side, it brings its army up to the frontier, the country it threatens is warned, and it declares war when the army is up, unless by then the frontier is manned or the army it watched has come free. How sharp each staff's eye is, how much it will risk and how much it will do for a friend are dealt afresh from each war's seed, so no two wars go the same way. Nothing here reads the calendar, and nothing reads more of the map than the staff's own picture (staffknows.ts).",
@@ -54159,7 +54187,7 @@
       }
       return s;
     };
-    const serves = (p) => p.port && p.seas.length > 0 && acrossOcean(g2, ocean, p) && allied(g2, nat, p.ctrl) && !harbourShut(g2, nat, p) && (p.ctrl === nat || !!g2.nations[p.ctrl]?.atWar.some((e) => n.atWar.includes(e))) && !hostileUnits(g2, p, nat).length && safe(p) && (!waits4 || based(P2, p)) && holds4(p);
+    const serves = (p) => p.port && p.seas.length > 0 && acrossOcean(g2, ocean, p) && allied(g2, nat, p.ctrl) && !harbourShut(g2, nat, p) && (p.ctrl === nat || !!g2.nations[p.ctrl]?.atWar.some((e) => n.atWar.includes(e))) && !hostileUnits(g2, p, nat).length && safe(p) && (!waits4 || based(P2, p)) && holds4(p) && (ocean === "atlantic" || !twoOceansOn(g2) || roomLeft(g2, p, nat) >= (islandOf(g2, p) ? 2 : 1) * TWO.room);
     const kept8 = g2.regions[flag2(g2, key9) - 1];
     if (kept8 && serves(kept8) && g2.turn - flag2(g2, at5) < 6) return kept8;
     const all = [...n.atWar].sort().filter((e) => g2.nations[e]?.alive && g2.nations[e].capital >= 0).flatMap((e) => harbours(g2, e));
@@ -65850,6 +65878,24 @@
         delete g2.flags[cnt];
         delete g2.flags[at5];
       }
+      if (twoOceansOn(g2)) {
+        const sk = `st:hopShut:${nat}:${r.id}`, sa = `st:hopShutAt:${nat}:${r.id}`;
+        if (plan?.bar) {
+          const k = g2.flags[sa] === g2.turn - 1 ? g2.flags[sk] ?? 0 : 0;
+          if (k >= TWO.shut) {
+            delete g2.flags[sk];
+            delete g2.flags[sa];
+            g2.flags[`st:hopOff:${nat}:${r.id}`] = g2.turn;
+            hopWatch.tell?.({ nat, kind: "aside", to: r, from: pick5.q, force: pick5.w, why: "closed sea" });
+            continue;
+          }
+          g2.flags[sk] = k + 1;
+          g2.flags[sa] = g2.turn;
+        } else {
+          delete g2.flags[sk];
+          delete g2.flags[sa];
+        }
+      }
       aim(pick5.q, r);
       taken2(pick5.w);
       if (hopWatch.tell) {
@@ -65875,7 +65921,7 @@
       if (!far2.length) continue;
       near2.sort(byWorth2);
       far2.sort(byWorth2);
-      const havens = g2.regions.filter((p) => p.port && p.seas.length > 0 && pacificGround(g2, p) && allied(g2, nat, p.ctrl) && !harbourShut(g2, nat, p) && !hostileUnits(g2, p, nat).length && !hasFront(p) && !lineShut(g2, nat, p) && !p.nb.some((j) => hostileUnits(g2, g2.regions[j], nat).length > 0)).map((p) => ({ p, far: seaPath(g2, nat, p, r, { max: range2, surprise: true })?.length ?? Infinity })).filter((x) => x.far < Infinity).sort((a, b) => a.far - b.far || a.p.id - b.p.id);
+      const havens = g2.regions.filter((p) => p.port && p.seas.length > 0 && pacificGround(g2, p) && allied(g2, nat, p.ctrl) && !harbourShut(g2, nat, p) && !hostileUnits(g2, p, nat).length && !hasFront(p) && !lineShut(g2, nat, p) && !p.nb.some((j) => hostileUnits(g2, g2.regions[j], nat).length > 0)).map((p) => ({ p, far: seaPath(g2, nat, p, r, { max: range2, surprise: !twoOceansOn(g2) })?.length ?? Infinity })).filter((x) => x.far < Infinity).sort((a, b) => a.far - b.far || a.p.id - b.p.id);
       const room2 = (p) => roomLeft(g2, p, nat, friendlyUnits(g2, p, nat).length);
       let send2 = [...far2].reverse().filter((c) => shipsFor(g2, [c], r) && enough([c], r, defended) && holdsAshore(g2, nat, r, [c])).slice(0, 1);
       let at5 = null;
@@ -66174,7 +66220,7 @@
         }
       }
     }
-    const runs = oceanRuns(g2, nat);
+    const runs = twoOceansOn(g2) ? longestWaiting(g2, nat, oceanRuns(g2, nat)) : oceanRuns(g2, nat);
     const leads = new Set(runs.map((r) => firstOnRun(r.ocean)).filter((x) => !!x));
     const quays = new Set(runs.map((r) => r.from.id));
     for (const run of runs) {
@@ -66205,7 +66251,7 @@
         else if (g2.human !== null && (allied(g2, g2.human, nat) || atWar(g2, g2.human, nat)) && allied(g2, g2.human, to.ctrl)) headline(g2, "info", `${c.name} of the ${n.adj} army has landed at ${to.name}.`, nat, to.id);
       }
       const want = Math.min(spare2, Math.ceil(2 * run.share * n.sealift));
-      let have = run.from.units.filter((u) => u.nat === nat && !u.dead && !u.hold && u.kind !== "fort" && u.kind !== "eng" && !theirs(u)).length;
+      let have = run.from.units.filter((u) => u.nat === nat && !u.dead && !u.hold && u.kind !== "fort" && u.kind !== "eng" && !theirs(u) && !remnant(g2, u)).length;
       for (const u of run.from.units) if (u.nat === nat && !u.hold && !theirs(u)) massed.add(u.id);
       let lacks = !!lead2 && !run.from.units.some((u) => u.nat === nat && !u.dead && u.elite === lead2);
       if (have >= want && !lacks) continue;
@@ -98001,15 +98047,19 @@
     if (!n || n.capital < 0 || !beyondEurope(n.capital)) return false;
     if (enemyAtTheDoor(g2, nat)) return false;
     let home2 = n.queue.reduce((s, b) => s + (b.what === "corps" && b.kind !== "eng" ? 1 : 0), 0);
+    let left = 0;
     for (let i = WORLD_FIRST; i < g2.regions.length; i++) {
       const r = g2.regions[i];
       if (r.overseas) continue;
-      for (const c of r.units) if (c.nat === nat && c.kind !== "fort" && c.kind !== "eng") home2++;
-      for (const c of r.garr ?? []) if (c.nat === nat && c.kind !== "fort" && c.kind !== "eng") home2++;
+      if (shippedOut(g2, nat, r)) continue;
+      for (const c of [...r.units, ...r.garr ?? []]) if (c.nat === nat && c.kind !== "fort" && c.kind !== "eng") {
+        if (remnant(g2, c)) left++;
+        else home2++;
+      }
     }
     const O = overseasOf(g2, nat);
-    if (O) return home2 >= O.guard + Math.ceil(O.ahead * sailings(g2, nat, O));
-    return home2 >= (WORLD.idle[nat] ?? WORLD.idle._default);
+    if (O) return home2 + Math.min(left, O.guard) >= O.guard + Math.ceil(O.ahead * sailings(g2, nat, O));
+    return home2 + left >= (WORLD.idle[nat] ?? WORLD.idle._default);
   }
   function overseasOf(g2, nat) {
     const O = worldOn(g2) && nat !== g2.human ? WORLD.overseas[nat] : void 0;
@@ -151978,6 +152028,8 @@
       // (release 2, frontier.ts: frontier posts)
       coastheld: coastHeldOn(s),
       // (release 2, coastheld.ts: the conquered coast is watched)
+      twooceans: twoOceansOn(s),
+      // (release 2, twooceans.ts: an army for two oceans)
       captured: capturedOn(s),
       orders: panel(() => capturedOn(s) ? ordersView(s).map((o) => ({
         from: o.from,
@@ -162912,6 +162964,12 @@ ${[...groups].map(([why, names2]) => `${why}: ${some3(names2)}.`).join("\n")}`, 
       note4 = coastHeldHelp(s);
       return { ok: ok4, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
+    if (part2[0] === "twooceansrule") {
+      const on2 = part2[1] === "on";
+      ok4 = setTwoOceans(s, on2);
+      note4 = twoOceansHelp(s);
+      return { ok: ok4, note: note4, fly: fly2, flies, open: open3, view: view2() };
+    }
     if (part2[0] === "postsrule") {
       const on2 = part2[1] === "on";
       ok4 = setFrontier(s, on2);
@@ -164697,6 +164755,8 @@ ${[...groups].map(([why, names2]) => `${why}: ${some3(names2)}.`).join("\n")}`, 
     postsrule: (s) => setFrontier(s, true),
     // (Release 2, coastheld.ts: the conquered coast is watched; switched in any month.)
     coastheldrule: (s) => setCoastHeld(s, true),
+    // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)
+    twooceansrule: (s) => setTwoOceans(s, true),
     dummyrule: (s) => setDummyRule(s, true),
     armsrule: (s) => setArmsRule(s, true),
     swaprule: (s) => setSwapRule(s, true),
