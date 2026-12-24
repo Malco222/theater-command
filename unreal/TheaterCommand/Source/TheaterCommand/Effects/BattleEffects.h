@@ -497,6 +497,9 @@ private:
 	// asked of the kit meanwhile, held in order for TickEnd)
 	UE::Tasks::TTask<int32> Drawing;
 	bool bDrawing = false;
+	// (the speed log's gauge: how long the kit's Draw took on its worker, written there before its task ends and read
+	// once it has ended; 0 while the speed log is not being written)
+	uint64 DrawCycles = 0;
 	double DrawNow = 0.0, DrawDay = 1.0;
 	FVector DrawEye = FVector::ZeroVector;
 	TArray<TUniqueFunction<void()>> Held;
