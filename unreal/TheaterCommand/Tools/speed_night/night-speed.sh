@@ -32,8 +32,9 @@
 #                            and houses must look the same. A game without the switch leaves this piece out, unmarked
 #   speed-looks-tula  5 min  the picture at 85 hundredths against the game as built, in turns through the town fight at Tula,
 #                            the slowest battle and the one Brian's card of 24 December could not speak for
-#   speed-lean-vin    6 min  the same film fight as the next piece, the two lean ways of sending what moves taking turns, alone and together: a near
-#                            tank's track links ("leantracks", tc.Speed.LeanTracks) and the smoke's points ("leanpuffs", tc.Speed.LeanPuffs). The same
+#   speed-lean-vin    7 min  the same film fight as the next piece, the lean ways taking turns, alone and all together ("all"): a near
+#                            tank's track links ("leantracks", tc.Speed.LeanTracks), the smoke's points ("leanpuffs", tc.Speed.LeanPuffs) and the
+#                            battle's news shared over the cores ("newscores", tc.Speed.NewsCores, in a game that has it). The same
 #                            picture either way, so read the game thread's and the drawing thread's ms, not only the frames: in the film the game
 #                            thread is as slow as the chip. A game without tc.Speed.LeanTracks (d5f29d419) leaves this piece out, unmarked
 #   speed-film-vin    8 min  the whole Vinnitsa fight through the FILM camera, the slowest view of a land battle now: the night of 24 December's
@@ -119,9 +120,11 @@ PARTSN="$PARTS"; if grep -q "tc.Speed.SkyOnce" "$P/Source/TheaterCommand/Campaig
   FILM="$FILM|skyonce:tc.Speed.SkyOnce=1"; PARTSN="$PARTS|skyonce:tc.Speed.SkyOnce=1"; fi
 # (the smoke's points written straight for the chip, the same picture: only in a game that has the switch)
 if grep -q "tc.Speed.LeanPuffs" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then PARTSN="$PARTSN|leanpuffs:tc.Speed.LeanPuffs=1"; fi
-# (the two lean ways of sending what moves, in the film's fight, where nearly all near tracks are: the same picture; "both" only in a game that has both)
-LEAN="-TheaterLookTime=base|leantracks:tc.Speed.LeanTracks=1"
-if grep -q "tc.Speed.LeanPuffs" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then LEAN="$LEAN|leanpuffs:tc.Speed.LeanPuffs=1|both:tc.Speed.LeanTracks=1,tc.Speed.LeanPuffs=1"; fi
+# (the lean ways, in the film's fight, where nearly all near tracks are: the same picture; each only in a game that has it, "all" of them together last)
+LEAN="-TheaterLookTime=base|leantracks:tc.Speed.LeanTracks=1"; LEANALL="tc.Speed.LeanTracks=1"
+if grep -q "tc.Speed.LeanPuffs" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then LEAN="$LEAN|leanpuffs:tc.Speed.LeanPuffs=1"; LEANALL="$LEANALL,tc.Speed.LeanPuffs=1"; fi
+if grep -q "tc.Speed.NewsCores" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then LEAN="$LEAN|newscores:tc.Speed.NewsCores=1"; LEANALL="$LEANALL,tc.Speed.NewsCores=1"; fi
+LEAN="$LEAN|all:$LEANALL"
 FILMKINDS="-TheaterLookTime=base|nosky:tc.Speed.ProbeHide=LandClouds+LandNearClouds|nofx:tc.Speed.ProbeHide=BattleEffects|noclutter:tc.Speed.ProbeHide=LandThing_Clut|nothings:tc.Speed.ProbeHide=LandThing|nomen:tc.Speed.ProbeHide=LandCloth+LandMan|thingshade:tc.Speed.ProbeNoShade=LandThing|nearshade:tc.Speed.ProbeNoShade=LandBody+LandCloth+LandMan"
 FARS="-TheaterLookTime=base|shade1:tc.Speed.FarShade=1|shade2:tc.Speed.FarShade=2|box:tc.Speed.FarShade=9"
 if grep -q "tc.Speed.FarShadeTurns" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then FARS="$FARS|turns2:tc.Speed.FarShade=1,tc.Speed.FarShadeTurns=2"; fi
@@ -209,7 +212,7 @@ piece() { local n="$1"; case "$n" in
     elif has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp; then once "$NOW$n" film "$n" 2 330 "$FILMKINDS"; grep -E "Speed probe: " "$O/$n.log" 2>/dev/null | clean | cut -c1-200 | head -16
     else out "$n" "this game has no tc.Speed.ProbeHide yet (414f0bc75 not built in)"; fi;;
   speed-lean-vin) if [ ! -e "$TICKET" ]; then out "$n" "no ticket at $TICKET"
-    elif has "tc.Speed.LeanTracks" Campaign/TheaterSpeed.cpp; then once "$NOW$n" film "$n" 1 330 "$LEAN"
+    elif has "tc.Speed.LeanTracks" Campaign/TheaterSpeed.cpp; then once "$NOW$n" film "$n" 1 420 "$LEAN"
     else out "$n" "this game has no tc.Speed.LeanTracks yet (d5f29d419 not built in)"; fi;;
   speed-kinds-vin) if has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp; then once "$NOW$n" turns "$n" 2.5 "-TheaterSteps=$S/vinnitsa.steps.txt" "$KINDS"; grep -E "Speed probe: " "$O/$n.log" 2>/dev/null | clean | cut -c1-200 | head -12
     else out "$n" "this game has no tc.Speed.ProbeHide yet (414f0bc75 not built in)"; fi;;
