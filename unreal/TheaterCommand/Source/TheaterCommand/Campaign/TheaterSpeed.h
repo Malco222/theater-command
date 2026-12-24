@@ -276,6 +276,15 @@ class APlayerController;
  *                         a war ran, the more pieces did. The new body is given the shadow the piece remembers, as its
  *                         camp and a fleet's ships always were. AArmyPiece::Rebuild. 0: as before. Seen only as shadows
  *                         gone that the table's own rule never meant: under pieces away from where the eye looks.
+ *   tc.Speed.PieceStill   1 (default, 24 December 2026): a piece's body, its largest model by far (up to 85,000 points an
+ *                         army, 135 of them in sight in a great war), was a plain procedural mesh, because a fleet at
+ *                         sea shows, hides and bends its wake's sections in it, which a still model must never be asked
+ *                         (TheaterStillMesh.h). But an army, an air fleet and a fleet in harbour have no wake: their
+ *                         bodies are made once and left alone until they are made again. Those are still models now:
+ *                         drawn from kept orders like the ground and the towns, not handed to the draw thread afresh
+ *                         every frame, and with tc.Speed.StillShade their shadows kept while they stand. A fleet at sea
+ *                         keeps its plain body, reached for its wake through AArmyPiece::WakeBody alone. Read as a
+ *                         piece's model is made (AArmyPiece::Rebuild). 0: as before. The same picture either way.
  * (Release 2, the UI director's bar of 22 November 2026: every press answers within a tenth of a second.)
  *   tc.Speed.CardAside    1 (default): the attack card stands the moment the army is ordered at enemy ground, named
  *                         and in the two sides' colours, the staff at work on the odds; its forecast (previewAttack,
@@ -498,6 +507,7 @@ namespace TheaterSpeed
 	double ParkedSpread(); // (tc.Speed.ParkedSpread) the ms a frame the airfields' parked aircraft may take to be made as the eye comes close: 0 all in one frame, as before
 	bool StillShade(); // (tc.Speed.StillShade; on any thread) a still model says its shape cannot change, so its shadow is kept: false drawn again every frame, as before
 	bool PieceShade(); // (tc.Speed.PieceShade) a piece's model made again keeps the shadow the table gave the piece: false throws one until the eye has been close, as before
+	bool PieceStill(); // (tc.Speed.PieceStill) a piece's body without a wake is a still model: false a plain procedural mesh, as before
 	bool CardAside(); // (tc.Speed.CardAside) the attack card's forecast asked on the rules' thread: false in the press's frame, as before
 	bool WarSpread(); // (tc.Speed.WarSpread) a war begun is laid a step a frame under a plate: false all in the press's frame, as before
 	bool SaveAside(); // (tc.Speed.SaveAside) the month's save written out off the game thread: false in the month's frames, as before

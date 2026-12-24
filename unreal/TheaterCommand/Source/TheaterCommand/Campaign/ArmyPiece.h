@@ -290,6 +290,14 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> Body;
 
+	/**
+	 * The body once more, where it carries a fleet's wake, and null for every other piece (speed, tc.Speed.PieceStill).
+	 * A body with a wake is always a plain procedural mesh; any other may be a still model, whose sections must never be
+	 * shown, hidden or changed (TheaterStillMesh.h). So those three things are asked of this, never of Body.
+	 */
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> WakeBody;
+
 	/** The cloth of the standard: the nation's flag of the period. */
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> Cloth;

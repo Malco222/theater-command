@@ -178,6 +178,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarPieceShade(
 		TEXT("tc.Speed.PieceShade"), 1,
 		TEXT("1 gives an army's or a fleet's model on the campaign map, when it is made again, the shadow the map last gave the piece (none from far off, none away from where the eye looks); 0 has every model made again throw a shadow from any height until the eye has been close to the piece and left it, as before. A piece the eye has just been close to is the same either way."));
+	TAutoConsoleVariable<int32> CVarPieceStill(
+		TEXT("tc.Speed.PieceStill"), 1,
+		TEXT("1 makes the model of an army, an air fleet or a fleet in harbour on the campaign map a still model, drawn like a stored one and its shadow kept while it stands; only a fleet at sea, whose wake is shown, hidden and bent, keeps a plain hand-built one. 0 makes every piece's model a plain hand-built one, as before. Read as a piece's model is made. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarCardAside(
 		TEXT("tc.Speed.CardAside"), 1,
 		TEXT("1 stands the attack card the moment the army is ordered at enemy ground and fills its forecast a frame or a few later, worked out on the rules' own thread (it took 150 ms of the press's frame); 0 works the forecast out in the press's frame, as before. The same card either way."));
@@ -851,6 +854,11 @@ namespace TheaterSpeed
 	bool PieceShade()
 	{
 		return CVarPieceShade.GetValueOnGameThread() != 0;
+	}
+
+	bool PieceStill()
+	{
+		return CVarPieceStill.GetValueOnGameThread() != 0;
 	}
 
 	float SidesFade()
