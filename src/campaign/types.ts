@@ -483,13 +483,15 @@ export interface Build {
   vetLost?: [number, number];
   /** (Release 2, lines.ts, behind the switch 'Quick building') The city whose factory line, drill ground or slip it holds until it is handed over. */
   line?: number;
+  /** (Release 2, arsenal.ts harbourSite, behind the switch 'Quick building') A shipyard ordered where there was no harbour: one is built with it. */
+  harbour?: boolean;
   /** (Release 2, unitcards.ts, behind its switch) Months cut off its forming by rush orders, and what they cost (part of 'cost'). */
   rush?: number;
   rushPaid?: number;
   /** (Release 2, unitcards.ts 'Hand-me-down guns', behind its switch) Raised on old guns from the depot: the month they were left there. */
   handDown?: number;
-  /** (Release 2, billets.ts) His staff's smaller corps, meant to fill up one that stands at home; and the month a corps was ready with no room anywhere to form up. */
-  joins?: boolean;
+  /** (Release 2, billets.ts) The corps at home, by its id, that these divisions were ordered for: they form none of their own. And the month a corps was ready with no room anywhere to form up. */
+  joins?: number;
   waits?: number;
 }
 

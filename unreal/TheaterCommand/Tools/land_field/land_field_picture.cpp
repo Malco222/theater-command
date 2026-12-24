@@ -11,7 +11,9 @@
 #include "Battle/LandTree.h"
 #include "Battle/LandCarpet.h"
 #include "Battle/LandGrass.h"
+#include "Battle/LandRiver.h"
 #include "land_surface_picture.h"
+#include "../fleet_sea/chip.h"
 
 #include <algorithm>
 #include <array>
@@ -165,10 +167,73 @@ namespace LandFieldPicture
 			MatGround,
 			MatLeaves,
 			MatBlades,
-			MatField // (the ground's own tiles, on M_LandSurface in the game: lit as MatGround)
+			MatField, // (the ground's own tiles, on M_LandSurface in the game: lit as MatGround)
+			MatWater  // (a river's sheet: its own light, M_LandRiver's)
 		};
 
 		/** The game's ground surface over the tiles' colours (LAND_FIELD_SURFACE=1; land_surface_picture.h). */
+		// The river's water as M_LandRiver draws it: the same text (Battle/LandRiverInk.inl), compiled here through the sea's
+		// stand-ins for the chip's types, over the pictures the game hands it.
+		struct RiverPicture
+		{
+			Chip::Picture Over;          // (the ripples: smaller and smaller, repeated)
+			int W = 0, H = 0;            // (or one of the river's own pictures)
+			std::vector<uint8_t> Px;
+			Chip::float4 At(Chip::float2 Uv) const
+			{
+				if (W <= 0) return {};
+				const double U = std::clamp(static_cast<double>(Uv.x) * W - 0.5, 0.0, W - 1.0), V = std::clamp(static_cast<double>(Uv.y) * H - 0.5, 0.0, H - 1.0);
+				const int X = std::min(static_cast<int>(U), W - 1), Y = std::min(static_cast<int>(V), H - 1), X1 = std::min(X + 1, W - 1), Y1 = std::min(Y + 1, H - 1);
+				const double A = U - X, B = V - Y;
+				float Out[4];
+				for (int C = 0; C < 4; ++C)
+				{
+					auto Px1 = [&](int I, int J) { return static_cast<double>(Px[(static_cast<size_t>(J) * static_cast<size_t>(W) + static_cast<size_t>(I)) * 4 + static_cast<size_t>(C)]); };
+					Out[C] = static_cast<float>(((Px1(X, Y) * (1.0 - A) + Px1(X1, Y) * A) * (1.0 - B) + (Px1(X, Y1) * (1.0 - A) + Px1(X1, Y1) * A) * B) / 255.0);
+				}
+				return { Out[0], Out[1], Out[2], Out[3] };
+			}
+		};
+#define LR_TEXTURE(Name) const RiverPicture& Name
+#define LR_PASS(Name) Name
+#define LR_READ(Name, Uv, X, Y) (Name).Over.Grad(Uv, X, Y)
+#define LR_READ_AT(Name, Uv) (Name).At(Uv)
+#define LR_READ_LOD(Name, Uv, L) (Name).Over.Level(Uv, L)
+#define LR_BRANCH
+		namespace RiverInk
+		{
+			using namespace Chip;
+#include "Battle/LandRiverInk.inl"
+		}
+		struct RiverWater
+		{
+			bool bOn = false;
+			float Ice = 0.0f;
+			RiverPicture Ripples, Lies, Looks;
+			Chip::float4 Place;
+			void Load(const LandField::Ground::RiverMap& Map, double Snow)
+			{
+				bOn = !Map.Lies.empty();
+				Ice = static_cast<float>(Snow > 0.0 ? std::clamp(0.4 + Snow, 0.0, 1.0) : 0.0); // (as LandBattle's LayRiver)
+				if (!bOn) return;
+				constexpr int Side = 256;
+				const std::vector<uint8_t> Px = LandRiver::Ripples(Side);
+				Ripples.Over.Shape(Side, 9, true);
+				for (size_t K = 0; K < Px.size(); ++K) Ripples.Over.At[K] = static_cast<float>(Px[K]) / 255.0f;
+				Ripples.Over.Shrink();
+				Lies.W = Looks.W = Map.W;
+				Lies.H = Looks.H = Map.H;
+				Lies.Px = Map.Lies;
+				Looks.Px = Map.Looks;
+				Place = { static_cast<float>(Map.X0), static_cast<float>(Map.Y0), static_cast<float>(1.0 / (Map.W * Map.Metre)), static_cast<float>(1.0 / (Map.H * Map.Metre)) };
+			}
+		};
+		RiverWater& RiverOf()
+		{
+			static RiverWater Of;
+			return Of;
+		}
+
 		LandSurfacePicture::Surface& GroundSurface()
 		{
 			static LandSurfacePicture::Surface S = [] {
@@ -790,7 +855,8 @@ namespace LandFieldPicture
 			case Base::Fern:
 			case Base::Rosette:
 			case Base::Stubble:
-			case Base::Sward: return MatBlades;
+			case Base::Sward:
+			case Base::Reed: return MatBlades;
 			default: return M.Paint == 1 ? MatLeaves : M.Paint == 2 ? MatBlades : MatGround; // (a region's kit and clutter: its own)
 			}
 		}
@@ -834,6 +900,7 @@ namespace LandFieldPicture
 			}
 			for (const LandField::Tile& T : G.Ring())
 				if (Boxed(T)) Add(T.Near, MatField);
+			Add(G.WaterSheet(), MatWater);
 			auto Place = [&](const LandField::Placed& P) {
 				const LandField::BaseMesh& Bm = G.BaseOf(P.Kind);
 				const double Dist = bAllNear ? 1e9 : std::hypot(P.X - Eye.X, P.Y - Eye.Y, P.Z - Eye.Z);
@@ -1116,9 +1183,9 @@ namespace LandFieldPicture
 		};
 		/** The engine's own sheen (its GGX lobe, and its sky by EnvBRDFApprox) at the leaves' roughness of 0.75, for a
 		 * material's "Specular" of Gloss. */
-		Sheen SheenOf(const V3& N, const V3& Ray, const V3& Sun, double Gloss)
+		Sheen SheenOf(const V3& N, const V3& Ray, const V3& Sun, double Gloss, double Rough = 0.75)
 		{
-			const double F0 = 0.08 * Gloss, Rough = 0.75, NV = std::min(1.0, std::fabs(Dot(N, Ray)) + 1e-5), NL = std::max(0.0, Dot(N, Sun));
+			const double F0 = 0.08 * Gloss, NV = std::min(1.0, std::fabs(Dot(N, Ray)) + 1e-5), NL = std::max(0.0, Dot(N, Sun));
 			Sheen Out;
 			const double RX = 1.0 - Rough, RY = 0.0425 - 0.0275 * Rough, RZ = 1.04 - 0.572 * Rough, RW = 0.022 * Rough - 0.04;
 			const double A004 = std::min(RX * RX, std::exp2(-9.28 * NV)) * RX + RY;
@@ -1138,6 +1205,44 @@ namespace LandFieldPicture
 		{
 			static const double Of = std::getenv("LAND_FIELD_GLOSS") ? std::atof(std::getenv("LAND_FIELD_GLOSS")) : 0.08;
 			return Of;
+		}
+
+		/** A river's water at a place, its light before the haze: M_LandRiver's own text and the engine's lamps on it (Paint: the
+		 * sheet's vertex colour, linear as every paint here; Lit: how much of the sun reaches it). */
+		void WaterAt(const Light& L, const View& V, const V3& P, const V3& Ray, double Away, int W, double Lit, const float* Paint, double* Out)
+		{
+			using namespace Chip;
+			const RiverWater& Of = RiverOf();
+			static const RiverInk::LandRiverFns Ink0;
+			RiverInk::LandRiverFns Ink = Ink0;
+			auto F = [](double X) { return static_cast<float>(X); };
+			auto Coded = [](double X) { return X <= 0.0031308 ? 12.92 * X : 1.055 * std::pow(X, 1.0 / 2.4) - 0.055; };
+			const double Across = Away * V.Tan * 2.0 / W, Slant = 1.0 / std::max(0.02, std::fabs(Ray.Z)), Flat = std::max(1e-6, std::hypot(Ray.X, Ray.Y));
+			const float2 At{ F(P.X), F(P.Y) }, Gx{ F(-Ray.Y / Flat * Across), F(Ray.X / Flat * Across) }, Gy{ F(Ray.X / Flat * Across * Slant), F(Ray.Y / Flat * Across * Slant) };
+			const float2 Uv{ (At.x - Of.Place.x) * Of.Place.z, (At.y - Of.Place.y) * Of.Place.w };
+			const float4 Here = Of.Lies.At(Uv);
+			const bool bIn = Uv.x > 0.0f && Uv.y > 0.0f && Uv.x < 1.0f && Uv.y < 1.0f && Of.bOn;
+			const float In = bIn ? (Here.x * 255.0f - 128.0f) / 16.0f : 8.0f, Deep1 = bIn ? Here.w * 2.55f : F(Coded(Paint[2]) * 2.5);
+			const float2 Run{ F(Coded(Paint[0]) * 2.0 - 1.0), F(Coded(Paint[1]) * 2.0 - 1.0) };
+			const float4 Wind{ 0.22f, 0.10f, 0.45f, 40.0f };
+			const float Shelf = Ink.Iced(At, In, Of.Ice, Of.Ripples), Ice = Ink.Ease(-0.12f, 0.12f, Shelf);
+			const float4 Crust = Ink.IceLooks(At, Shelf, Of.Ripples);
+			const float4 Lean = Ink.Lean(At, Gx, Gy, F(Across * std::sqrt(Slant)), Run, In, Wind, Of.Ripples) * (1.0f - Ice);
+			const float3 Eye{ F(Ray.X), F(Ray.Y), F(Ray.Z) }, Turn = Ink.Turned(Eye, Lean);
+			double Above[3];
+			SkyOf(L, P, { Turn.x, Turn.y, Turn.z }, Above);
+			const float4 Sun{ F(L.Sun.X), F(L.Sun.Y), F(L.Sun.Z), 0.6f }, Key{ F(L.SunCol[0]), F(L.SunCol[1]), F(L.SunCol[2]), 0.0f }, Shade{ F(0.8 * L.Sky[0]), F(0.8 * L.Sky[1]), F(0.8 * L.Sky[2]), 0.0f };
+			const float4 Stands = Of.bOn ? Ink.Stands(At, Turn, Ink.Grain(At), Of.Place, Sun, Key, Shade, Of.Lies, Of.Looks) : float4{};
+			const float Fr = Ink.Mirrors(Eye, Lean) * (1.0f - (0.35f + 0.6f * Crust.w) * Ice);
+			const float3 Body = Ink.Mixed(Ink.Body(Deep1, { 0.040f, 0.045f, 0.026f, 1.9f }, { 0.078f, 0.066f, 0.040f, Of.Ice }, Lean), { Crust.x, Crust.y, Crust.z }, Ice);
+			const V3 N = Unit({ -Lean.x, -Lean.y, 1.0 });
+			const Sheen Glint = SheenOf(N, Ray, L.Sun, 0.255, 0.22 + (0.06 + 0.4 * Crust.w) * Ice);
+			const double Mirror[3] = { Stands.x, Stands.y, Stands.z }, Own[3] = { Body.x, Body.y, Body.z };
+			for (int C = 0; C < 3; ++C)
+			{
+				const double Shown = Mirror[C] + Above[C] / L.Exposure * 0.82 * (1.0 - Stands.w);
+				Out[C] = Own[C] * (1.0 - Fr) * (L.SunCol[C] * std::max(0.0, Dot(N, L.Sun)) * Lit + L.Sky[C]) + Shown * Fr + Glint.Sun * L.SunCol[C] * Lit;
+			}
 		}
 
 		/** Lights, hazes and tones the samples, then averages them down two to one into the picture's bytes. */
@@ -1232,6 +1337,8 @@ namespace LandFieldPicture
 							// (and the engine's sheen on it, of the sky and of the sun: grey, however green the leaf, and most of what is
 							// seen of a leaf in the shade; without it here, the Mac's pale blue crowns of 24 December 2026 were not seen)
 							const Sheen Gloss = bBough ? SheenOf(N, Ray, L.Sun, LeafGloss()) : Sheen{};
+							double Water[3] = { 0.0, 0.0, 0.0 };
+							if (Mat == MatWater) WaterAt(L, V, P, Ray, T.Depth[K], W, Lit, Paint, Water);
 							for (int C = 0; C < 3; ++C)
 							{
 								const double A = Paint[C] * Swept;
@@ -1243,6 +1350,7 @@ namespace LandFieldPicture
 										+ L.Bounce[C] * (1.0 - SkyFront + Through * (1.0 - SkyBack)))
 										+ Gloss.Sky * (L.Sky[C] * Gloss.Up + L.Bounce[C] * (1.0 - Gloss.Up)) + Gloss.Sun * L.SunCol[C] * Lit;
 								}
+								else if (Mat == MatWater) Out[C] = Water[C];
 								else Out[C] = A * (L.SunCol[C] * Diffuse * Lit + L.Sky[C] * SkyK + L.Bounce[C] * BounceK);
 							}
 							if (bHaze)
@@ -1432,6 +1540,7 @@ namespace LandFieldPicture
 		}
 		const Light L = Lamp;
 		bool bOk = true;
+		RiverOf().Load(G.MapRiver(), G.SnowLying());
 		if (GroundSurface().bOn)
 		{
 			const auto T0 = std::chrono::steady_clock::now();

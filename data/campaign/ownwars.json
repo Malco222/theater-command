@@ -68,6 +68,10 @@
     "need": 1.5,
     "push": 2
   },
+  "player": {
+    "_about": "The player's own country as a mark. 'lead': against him the army or the ships of a war of a staff's own choosing come up for at least this many months, so the warning he is given the month they start leaves him the time a new corps takes. (The playtest of 24 December 2026, an idle player: a great power's ships came for Panama on one month's notice and for Venezuela on one, a neighbour's army for Romania on two.) A campaign with no player reads nothing of this. When his country may be marked at all is noscript.ts's to say; a friend's war, a chance taken while he is tied down elsewhere and a claim pressed keep their own months.",
+    "lead": 3
+  },
   "nerve": {
     "_about": "Every staff's nerve, dealt from the seed in place of open.json's national characters: the strength ratio at which it opens an offensive, the one below which it calls it off, and the odds a single attack needs.",
     "attackAt": [1.2, 1.75],

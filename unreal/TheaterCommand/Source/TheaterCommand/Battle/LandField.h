@@ -162,6 +162,9 @@ namespace LandField
 		bool bNoGrass = false;
 		/** A recorded battle, whose men know no trenches: none are dug, also where the trial "trenches" is asked for. */
 		bool bNoTrenches = false;
+		/** The game has no material for the rivers' water (M_LandRiver not built): a river stays painted on the ground, also
+		 * where the trial "riverwater" is asked for. */
+		bool bNoRiver = false;
 		/** Whether the grass and the corn are LandGrass's slabs of the field (the trial "thickgrass"). */
 		bool ThickGrass() const { return !Trial.empty() && Tried("thickgrass") && !bNoGrass; }
 		/** Whether the trees and hedges are the ones grown leaf by leaf (LandTree; the trial "leaftrees"). */
@@ -397,6 +400,8 @@ namespace LandField
 		         // only within a few metres of the lens (the art director's cut 4, fix 4), the Wheat there cleared
 		Rosette, // clutter: a broad-leaved dock and a plantain or two lying close to the ground, in the open grass (the
 		         // bracken keeps to the banks: the art director's cut 5 note)
+		Reed,    // clutter: a clump of reeds, 1.7 to 2.3 m, a bulrush among them, along a river's edge (the trial
+		         // "riverwater"; no mesh on a field without its water)
 		// clutter of a region's own (LandScape: the desert's pebbles and camel thorn, the jungle's leaf litter ...), its
 		// mesh the region's (Region::ClutterMesh); none where the ground has no region
 		Clut0,
@@ -719,6 +724,25 @@ namespace LandField
 		/** What a parcel grows, in a word ("wheat", "barley", "oats", "green wheat", "stubble", "roots", "grazed",
 		 * "lush", "hay cut", "meadow", "rye", "steppe", "fallow"; "" for none), for tests and sheets. */
 		std::string CropOfParcel(int Parcel) const;
+
+		/** The rivers' water (on trial, "riverwater": LandRiver.h): its sheet, level, over the bed dug in the tiles; empty where
+		 * no river runs. */
+		const Mesh& WaterSheet() const;
+		/**
+		 * What the water's paint reads, two pictures of the river's part of the field, W by H pixels of Metre metres, their
+		 * first pixel's outer corner at X0, Y0, four bytes a pixel, row 0 the south edge. Lies: R how far in from the
+		 * water's edge (128 on it, 16 a metre, more in the water), G how high over the water what stands there reaches, B how
+		 * high over it that begins (both 8 a metre: 0 for all that stands on the ground, more under a bridge's arch or a
+		 * tree's crown), A how deep the water is (100 a metre). Looks: the colour of what stands there, and in A how cut the
+		 * bank is. Empty where no river runs.
+		 */
+		struct RiverMap
+		{
+			int W = 0, H = 0;
+			double X0 = 0.0, Y0 = 0.0, Metre = 2.0;
+			std::vector<uint8_t> Lies, Looks;
+		};
+		RiverMap MapRiver() const;
 
 		/** The trenches of the dug-in line (on trial, "trenches": LandTrench.h), dug into the tiles' near meshes; null where
 		 * none is dug. */

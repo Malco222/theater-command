@@ -39,7 +39,7 @@ import { isTeam } from './teams';
 import { armyIdle } from './world';
 import { staffSells } from './staffsells';
 import { coastsNamed } from './reserves';
-import { fillsUp, whyNoPlace } from './billets';
+import { fillsUp, meantFor, whyNoPlace } from './billets';
 import type { Build, Game } from './types';
 
 /** The figures of the rule (depth.json, 'spends'). */
@@ -159,7 +159,7 @@ export function smallerCorps(g: Game, nat: string, free: number, all: number, bo
     const b = t && t.cost <= free && fits(d) ? orderCorps(g, nat, kind, at, undefined, t) : null;
     if (!b) continue;
     // (In a small country it fills up a corps that stands rather than take one of the last places: billets.ts.)
-    if (fillsUp(g, nat, kind, d, at)) b.joins = true;
+    if (b.joins === undefined && fillsUp(g, nat, kind, d, at)) meantFor(g, nat, b, false);
     g.flags['spend:corps'] = g.turn;
     return false;
   }
@@ -224,6 +224,8 @@ export function boughtWords(g: Game, fresh: Build[], single: (b: Build) => strin
   for (const b of fresh) {
     const at = g.regions[b.region]?.name ?? '';
     let what = '', many = '', where = at;
+    // ("An infantry division for XIV Corps": it bears the name of the corps it fills up, billets.ts.)
+    if (b.joins !== undefined) { groups.set(`#${b.id}`, { what: '', many: '', at: new Set(), k: 1, one: b.divs === 1 ? an(low(b.name)) : low(b.name) }); continue; }
     if (b.what === 'corps' && b.kind && !b.elite && b.cadre === undefined && !isTeam({ kind: b.kind })) {
       const spec = specOf(g, b.kind), size = spec && b.divs !== spec.divs ? ` of ${count(b.divs ?? 0)} division${b.divs === 1 ? '' : 's'}` : '';
       const name = low(spec?.label ?? 'Corps');

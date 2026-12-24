@@ -290,6 +290,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarWarmField(
 		TEXT("tc.Speed.WarmField"), 0,
 		TEXT("0 (as it comes): a land battle's own meshes have their paints' shaders and pipelines made the first time one is drawn, in the fight, as before. 1: as the field comes up a small sheet in each of those paints is hung round the eye, outside the picture, with one fallen copy of each kind of tree and a plate of roots, so that the Mac does that work at the opening. Read once, as a land battle's first frame is drawn. Off until the Mac has timed it."));
+	TAutoConsoleVariable<int32> CVarWarmTell(
+		TEXT("tc.Speed.WarmTell"), 0,
+		TEXT("A measurement's tool, 0 as it comes and never a look of the game's. 1: through a land battle every kind of mesh and paint the Mac draws for the first time after the battle's opening is named in the log as it comes, with the part that wore it, the battle's second and whether in the picture or outside it (a kind tc.Speed.WarmField's shelf stood for is drawn in the opening and not named). 2: and one still is taken while that shelf hangs, into the run's picture folder. Read once, as a land battle's first frame is drawn."));
 	TAutoConsoleVariable<FString> CVarProbeHide(
 		TEXT("tc.Speed.ProbeHide"),
 		TEXT(""),
@@ -879,6 +882,11 @@ namespace TheaterSpeed
 	bool WarmField()
 	{
 		return CVarWarmField.GetValueOnGameThread() != 0;
+	}
+
+	int32 WarmTell()
+	{
+		return FMath::Clamp(CVarWarmTell.GetValueOnGameThread(), 0, 2);
 	}
 
 	bool MonthQuick()

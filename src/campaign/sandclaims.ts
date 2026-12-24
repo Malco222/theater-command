@@ -10,10 +10,11 @@
 //
 // Every number is in data/campaign/sandbox.json, 'claims'. No dice of the war are drawn.
 
-import { moment } from './claims';
+import { claimGuard, moment, readable, type ClaimGuard } from './claims';
+import { HISTORY } from './history';
 import { majorsOf } from './diplomacy';
-import { allied, atWar } from './game';
-import { SANDBOX, claimKeys, dealtClaim, mapStrength, matches, scriptDraw, type DealtClaim } from './noscript';
+import { allied, atWar, headline } from './game';
+import { SANDBOX, claimKeys, dealtClaim, dealtClaims, mapStrength, matches, noScript, scriptDraw, type DealtClaim } from './noscript';
 import { pinQuarrel } from './sandgoals';
 import type { Game, Region } from './types';
 
@@ -136,8 +137,59 @@ export function renewClaims(g: Game): void {
       const r = g.regions[g.flags[k.at]], went = g.flags[`amb:go:${c.id}`];
       const over = !!went || r.owner !== c.on || r.ctrl !== c.on || !up(g, c.on) || allied(g, nat, c.on) || atWar(g, nat, c.on);
       if (!over && (g.flags[`amb:${c.id}`] || g.turn - c.wakes < C.stale)) continue;
-      for (const x of ['', 'last:', 'go:', 'done:', 'held:']) delete g.flags[`amb:${x}${c.id}`];
+      // (A demand the player was shown and that came to nothing is told him as it is put away. claims.ts asks.)
+      if (c.on === g.human && !over && g.flags[`amb:ask:${c.id}`] !== undefined) headline(g, 'event', `${n.name} lets its demand for ${c.name} drop.`, nat);
+      for (const x of ['', 'last:', 'go:', 'done:', 'held:', 'ask:', 'x:']) delete g.flags[`amb:${x}${c.id}`];
       dealClaim(g, nat, (nth ?? 0) + 1, g.turn + (over ? C.rest + Math.floor(scriptDraw(g, 'wakes', nat, (nth ?? 0) + 1) * C.wait) : 0));
     } else if (nth === undefined || g.turn - g.flags[k.wakes] >= C.stale) dealClaim(g, nat, (nth ?? -1) + 1, g.turn + (nth === undefined ? C.first + Math.floor(scriptDraw(g, 'wakes', nat, 0) * C.wait) : 0));
   }
+}
+
+/**
+ * A neighbour's demand for ground of the player's as his screens read it: 'held' while the frontier is too well held for
+ * it to press (he has been told of it), 'pressing' while its moment has come and it may march ('why' is its reason),
+ * 'eased' while it presses still but its moment has passed, and lets the demand rest if that lasts: it no longer has
+ * the odds, or it has gone to war with somebody else ('busy' names them) and marches from peace only.
+ */
+export interface DemandView {
+  id: string; nat: string; ground: string; region: number;
+  state: 'held' | 'pressing' | 'eased';
+  /** Why it thinks its moment has come (claims.ts moment), while it presses. */
+  why: string | null;
+  /** The claimant's own enemies, where it is at war. */
+  busy: string[];
+  /** The first month it may march (pressing), and the months until the demand rests (eased). */
+  from: number; rests: number;
+  /** What would hold it off (claims.ts claimGuard), where a front is weighed. */
+  guard: ClaimGuard | null;
+}
+
+const DEMAND = new WeakMap<Game, { key: string; view: DemandView | null }>();
+
+/**
+ * The demand that stands on the player's ground where nothing is scripted, or null: the one being pressed before one
+ * that only stands. One at a time is pressed (claims.ts anotherOnPlayer). Read again only when the month, the watch or
+ * either army has changed, for the list on his screen asks at every picture.
+ */
+export function demandOnPlayer(g: Game): DemandView | null {
+  const me = g.human;
+  if (!me || !noScript(g)) return null;
+  const mine = dealtClaims(g).filter((c) => c.on === me && g.flags[`amb:go:${c.id}`] === undefined && (g.flags[`amb:${c.id}`] !== undefined || g.flags[`amb:ask:${c.id}`] !== undefined));
+  if (!mine.length) return null;
+  const c = mine.find((x) => g.flags[`amb:${x.id}`] !== undefined) ?? mine[0];
+  let sum = 0;
+  for (const u of g.corps) if (!u.dead && (u.nat === me || u.nat === c.nat)) sum = (sum * 31 + u.reg * 7 + Math.round(u.divs * u.str * u.org * 100)) | 0;
+  const key = `${g.turn}|${c.id}|${g.flags[`amb:${c.id}`] ?? ''}|${g.flags[`watch:${me}`] ?? 0}|${g.nations[me].atWar.join()}|${g.nations[c.nat].atWar.join()}|${sum}`;
+  const old = DEMAND.get(g);
+  if (old?.key === key) return old.view;
+  let view: DemandView | null = null;
+  if (readable(g, c)) {
+    const C = HISTORY.claims, warned = g.flags[`amb:${c.id}`], guard = claimGuard(g, c), at = g.byName[c.name];
+    const why = warned === undefined ? null : moment(g, c), busy = g.nations[c.nat].atWar.filter((e) => g.nations[e]?.alive);
+    const state: DemandView['state'] = warned === undefined ? 'held' : why === null ? 'eased' : 'pressing';
+    // (A demand he was only shown stands on his screens while it is the frontier that holds it off, and nothing else.)
+    if (state !== 'held' || (!busy.length && !guard?.more)) view = { id: c.id, nat: c.nat, ground: c.name, region: at ? at.id : -1, state, why, busy, from: (warned ?? g.turn) + C.notice, rests: Math.max(1, C.lapse - (g.turn - (g.flags[`amb:last:${c.id}`] ?? warned ?? g.turn))), guard };
+  }
+  DEMAND.set(g, { key, view });
+  return view;
 }

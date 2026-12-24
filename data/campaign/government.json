@@ -58,7 +58,7 @@
     "first": 3, "every": 4, "retry": 2,
     "success": { "trust": 4 },
     "missed": { "base": 3, "step": 2, "most": 11, "rest": 9, "restMost": 55, "aside": 0.5 },
-    "take": { "months": { "village": 4, "town": 4, "city": 5, "capital": 6 }, "capital": { "village": 3, "town": 4, "city": 6, "capital": 10 }, "money": { "village": 0.2, "town": 0.25, "city": 0.4, "capital": 0.6 }, "odds": 1.5, "least": 0.6, "reach": 2, "hard": { "months": 2, "reward": 1.5 }, "again": 12, "outgrown": { "odds": 0.3, "foes": 1.5 } },
+    "take": { "months": { "village": 4, "town": 4, "city": 5, "capital": 6 }, "capital": { "village": 3, "town": 4, "city": 6, "capital": 10 }, "money": { "village": 0.2, "town": 0.25, "city": 0.4, "capital": 0.6 }, "odds": 1.5, "least": 0.6, "reach": 2, "hard": { "months": 2, "reward": 1.5 }, "again": 12, "outgrown": { "chance": 0.1, "foes": 1.5 } },
     "hold": { "months": 4, "capital": 6, "siegeCapital": 9, "threat": 1, "lost": 4, "fresh": 2 },
     "raise": { "months": 6, "grow": 1.2, "least": 5, "capital": 5 },
     "trade": { "months": 5, "capital": 4, "money": 0.2 },

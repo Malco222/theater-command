@@ -1090,5 +1090,41 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- Staying with a ship (AIR-SCENE.md item 158, release 2, 24 December 2026; the row flyLockOn). air_ship_stay_test: a click
+# on or near a ship takes that ship; and for every ship of every recorded fleet, from the strategy camera's heights, the eye is
+# down to her in a few seconds, never in the sea, a hull or her smoke, with her side to it, and clear of her turned all round;
+# from one ship to the next; and the scene's side, read from its source. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_ship_stay_test.cpp" "$SRC/Battle/AirShipStay.cpp" "$SRC/Battle/FreeEye.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_ship_stay_test"; then echo "FAIL: air_ship_stay_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_ship_stay_test" "$ROOT"/Content/Data/AirBattles/{midway-fleet,oahu,bremen-b17}.json "$HERE"/data/fleet-*.json > "$OUT/air_ship_stay_test.txt" \
+    && "$OUT/air_ship_stay_test" --source "$SRC" >> "$OUT/air_ship_stay_test.txt"; then
+    echo "pass: staying with a ship ($C)"
+  else
+    echo "FAIL: staying with a ship ($C; $OUT/air_ship_stay_test.txt):"
+    grep "FAIL" "$OUT/air_ship_stay_test.txt" || true
+    STATUS=1
+  fi
+done
+# ---- The breaking waves under an air battle (AIR-SCENE.md item 159, release 2, 24 December 2026). air_caps_test: M_StageSea's
+# whitecaps worked out over 300 m of open sea, as the sea was made and as an air battle has it: fewer great white places, many
+# more small ones, torn, and some thousandths of the sea foam; and the scene's side, read from its source and the material's
+# (Tools/build_content.py). A few seconds. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_caps_test.cpp" "$SRC/Battle/SeaFace.cpp" "$SRC/Battle/FleetSwell.cpp" -lpthread \
+    -o "$OUT/air_caps_test"; then echo "FAIL: air_caps_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_caps_test" "$OUT/air_caps.ppm" > "$OUT/air_caps_test.txt" \
+    && "$OUT/air_caps_test" --source "$SRC" >> "$OUT/air_caps_test.txt"; then
+    echo "pass: the breaking waves under an air battle ($C)"
+  else
+    echo "FAIL: the breaking waves under an air battle ($C; $OUT/air_caps_test.txt):"
+    grep "FAIL" "$OUT/air_caps_test.txt" || true
+    STATUS=1
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS

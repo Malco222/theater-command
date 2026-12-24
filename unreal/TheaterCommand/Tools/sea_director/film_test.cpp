@@ -1,0 +1,229 @@
+// The film camera's cloud test (Tools/sea_director/run.sh): Battle/SeaDirector films whole live battles, fought by the game's
+// own rules, from the first minute to the last.
+//
+//   film_test <serve.mjs> <rules.js> <place> <size> <att|def> <seed> <his> <theirs> <pace 1|2|4|0 as the battle has it> [frames.txt]
+//       frames.txt: the shots written out, a line each, and what the drawing program needs of the middle of each
+
+#include "../sea_live/stage.h"
+
+#include "Battle/SeaDirector.h"
+
+#include <algorithm>
+#include <cstring>
+#include <map>
+#include <set>
+
+using FreeEye::Vec;
+using SeaShow::FxKind;
+
+namespace
+{
+	int Checks = 0, Failed = 0;
+
+	void Is(bool bOk, const std::string& What)
+	{
+		++Checks;
+		if (bOk) return;
+		++Failed;
+		std::printf("  FAILED %s\n", What.c_str());
+	}
+
+	std::string Said(const char* Form, double A, double B = 0.0, double C = 0.0)
+	{
+		char S[240];
+		std::snprintf(S, sizeof(S), Form, A, B, C);
+		return S;
+	}
+
+	struct Taken
+	{
+		SeaDirector::Kind What;
+		int On = -1, With = -1;
+		std::string Whom;
+		double At = 0.0, For = 0.0, Lost = 0.0, Kick = 0.0, Share = 0.0;
+		int Frames = 0, Fired = 0, Splashes = 0, Hits = 0;
+	};
+
+}
+
+int main(int Argc, char** Argv)
+{
+	if (Argc < 10) return 2;
+	LiveBench::Pipe Rules(Argv[1], Argv[2]);
+	std::string Spec, Error;
+	if (!Rules.Ask("~spec", std::string("[") + Argv[3] + "," + Argv[4] + ",\"" + Argv[5] + "\"," + Argv[6] + ",\"" + Argv[7] + "\",\"" + Argv[8] + "\"]", Spec, Error)) throw std::runtime_error(Error);
+	const int Speed = std::atoi(Argv[9]);
+	LiveBench::Stage S([&](const std::string& Function, const std::string& Arguments, std::string& Reply, std::string& Why) { return Rules.Ask(Function, Arguments, Reply, Why); });
+	if (!S.Open("customSeaStart", "[" + Spec + "]")) throw std::runtime_error(S.Why);
+	SeaAdmiral::Desk& D = S.Live.Desk();
+	SeaDirector::Director Film;
+	std::vector<Taken> Shots;
+	double Spent = 0.0, Worst = 0.0;
+	int Frames = 0, Big = 0, BigSeen = 0, Down = 0, DownSeen = 0;
+	std::vector<std::pair<double, Vec>> Moments; // (a big blow, until it is seen or a second and a half has gone)
+	std::vector<bool> Sinks;
+	std::set<int> Gone, GoneShown; // (the ships that went down, and those of them given a shot of it)
+	double Real = 0.0;
+
+	S.OnEffects = [&](const std::vector<SeaShow::Fx>& Effects)
+	{
+		Film.Note(Effects, S.T);
+		if (Shots.empty() || D.Looking() != SeaAdmiral::View::Film) return;
+		Taken& Now = Shots.back();
+		for (const SeaShow::Fx& E : Effects)
+		{
+			if (E.Kind == FxKind::Salvo && E.Key == Film.On()) ++Now.Fired;
+			const SeaShow::ShipOut* On = S.Show->Ship(Film.On());
+			if (E.Kind == FxKind::Splash && On && std::hypot(E.At.X - On->At.X, E.At.Y - On->At.Y) < 500.0) ++Now.Splashes;
+			const bool bBlow = E.Kind == FxKind::TorpedoHit || E.Kind == FxKind::BombHit || (E.Kind == FxKind::ShellHit && E.Size >= 180.0) || E.Kind == FxKind::Sink;
+			if (!bBlow) continue;
+			if (E.Key == Film.On()) ++Now.Hits;
+			++Big;
+			Down += E.Kind == FxKind::Sink ? 1 : 0;
+			if (E.Kind == FxKind::Sink) Gone.insert(E.Key);
+			const SeaShow::ShipOut* Hers = S.Show->Ship(E.Key);
+			Moments.emplace_back(Real, Hers ? Vec{ Hers->At.X, Hers->At.Y, 8.0 } : Vec{ E.At.X, E.At.Y, 8.0 });
+			Sinks.push_back(E.Kind == FxKind::Sink);
+		}
+	};
+	S.Film = [&](double Dt)
+	{
+		const auto Began = std::chrono::steady_clock::now();
+		const SeaLiveEye::Shot P = Film.Frame(S.Looking(Dt), S.T);
+		const double Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count();
+		Spent += Ms;
+		Worst = std::max(Worst, Ms);
+		++Frames;
+		return P;
+	};
+
+	std::FILE* Out = Argc > 10 ? std::fopen(Argv[10], "w") : nullptr;
+	const double Dt = 1.0 / 30.0;
+	Vec WasEye, WasWay, WasTurn, WasSpeed;
+	double WasPace = -1.0, LeastUp = 1e9;
+	int Steady = 0, Bad = 0, Inside = 0, BadAt = 0;
+	double NextOrder = 3.0;
+	bool bPictured = false;
+	while (!S.Live.Over() && Real < 1500.0)
+	{
+		Real += Dt;
+		if (D.Waiting()) { D.Press("begin"); continue; }
+		if (Real > NextOrder && NextOrder > 0.0)
+		{
+			// (the staff's fight: every ship at the enemy's nearest, once; then he sits back and watches)
+			for (const SeaShow::ShipOut& Ship : S.Show->Ships())
+				if (Ship.Side == S.Side && Ship.Slot == 0) { D.Press("pick:" + std::to_string(Ship.Piece)); break; }
+			D.Press("clear");
+			D.Press("film");
+			NextOrder = -1.0;
+		}
+		if (D.AsksChase(0.5)) D.Press("no");
+		if (Speed && D.Pace() > 0.0 && D.Pace() < 8.0 && D.Pace() != Speed) D.Press("speed:" + std::to_string(Speed));
+		S.Frame(Dt);
+		if (D.Looking() != SeaAdmiral::View::Film || !Film.Rolling()) { Steady = 0; continue; }
+		const SeaLiveEye::Shot& P = S.Seen;
+		const Vec Way = (P.Look - P.Eye).Unit();
+		const SeaShow::ShipOut* On = S.Show->Ship(Film.On());
+		if (P.bCut || Shots.empty())
+		{
+			Taken New;
+			New.What = Film.Showing();
+			New.On = Film.On();
+			New.With = Film.With();
+			New.Whom = On ? On->Nation + " " + On->Class : "?";
+			New.At = S.T;
+			Shots.push_back(New);
+			Steady = 0;
+			bPictured = false;
+		}
+		Taken& Now = Shots.back();
+		if (Now.What == SeaDirector::Kind::Sinking) GoneShown.insert(Now.On);
+		Now.For += Dt;
+		++Now.Frames;
+		if (!P.Eye.Finite() || !P.Look.Finite() || !(P.Lens > 5.0) || P.Lens > 90.0) { ++Bad; BadAt = static_cast<int>(Shots.size()); }
+		LeastUp = std::min(LeastUp, P.Eye.Z);
+		int Key = -1;
+		const double Off = SeaLiveEye::NearestHull(S.Looking(Dt), P.Eye.X, P.Eye.Y, &Key);
+		const SeaShow::ShipOut* Near = S.Show->Ship(Key);
+		if (Near && Off < 2.0 && P.Eye.Z < std::clamp(0.155 * Near->Long, 8.0, 42.0) && Near->Down < 0.3) ++Inside;
+		double X = 0.0, Y = 0.0;
+		// (whom it shows is in the picture; behind a torpedo or an aircraft she is only where it goes)
+		if (On && On->Doing != SeaShow::Fate::Gone && !S.OnScreen(On->At.X, On->At.Y, 6.0, X, Y)) Now.Lost += Dt;
+		if (On && Now.Frames == 30) Now.Share = 2.0 * std::atan(0.5 * On->Long / std::max((Vec{ On->At.X, On->At.Y, 0.0 } - P.Eye).Length(), 1.0)) * 180.0 / 3.14159265 / P.Lens;
+		for (size_t K = 0; K < Moments.size();)
+		{
+			const bool bSeen = (Moments[K].second - P.Eye).Length() < 3000.0 && S.OnScreen(Moments[K].second.X, Moments[K].second.Y, Moments[K].second.Z, X, Y);
+			if (!bSeen && Real - Moments[K].first < 1.5) { ++K; continue; }
+			BigSeen += bSeen ? 1 : 0;
+			DownSeen += bSeen && Sinks[K] ? 1 : 0;
+			Moments.erase(Moments.begin() + static_cast<long>(K));
+			Sinks.erase(Sinks.begin() + static_cast<long>(K));
+		}
+		const Vec Turn = (Way - WasWay) * (1.0 / Dt);
+		Steady = P.bCut || S.Live.Pace() != WasPace ? 0 : Steady + 1;
+		if (Steady > 3)
+		{
+			const double Kick = (Turn - WasTurn).Length() / Dt * 180.0 / 3.14159265 / (P.Lens / 45.0);
+			Now.Kick = std::max(Now.Kick, Kick);
+		}
+		WasWay = Way;
+		WasTurn = Turn;
+		WasPace = S.Live.Pace();
+		if (Out && !bPictured && Now.For > 2.6)
+		{
+			bPictured = true;
+			std::fprintf(Out, "shot %zu %s | %s | battle %.0f\neye %.2f %.2f %.2f look %.2f %.2f %.2f lens %.2f\nwind %.4f %.4f\n", Shots.size(), SeaDirector::NameOf(Now.What), Now.Whom.c_str(), S.T, P.Eye.X, P.Eye.Y, P.Eye.Z,
+				P.Look.X, P.Look.Y, P.Look.Z, P.Lens, S.Show->Wind().X, S.Show->Wind().Y);
+			for (const SeaShow::ShipOut& Ship : S.Show->Ships())
+				if (Ship.bShown && Ship.Doing != SeaShow::Fate::Gone)
+					std::fprintf(Out, "ship %d %.2f %.2f %.2f %.3f %.3f %.3f %.2f %.2f %.2f %s %s %d %.3f %d\n", Ship.Key, Ship.At.X, Ship.At.Y, Ship.Heave, Ship.Heading, Ship.Heel, Ship.Pitch, Ship.Long, Ship.Beam, Ship.Speed, Ship.Class.c_str(),
+						Ship.Nation.c_str(), Ship.bBurning ? 1 : 0, Ship.Down, Ship.Side);
+			std::fprintf(Out, "end\n");
+		}
+	}
+	if (Out) std::fclose(Out);
+
+	std::map<std::string, int> Kinds;
+	std::set<int> Whom;
+	double Total = 0.0, Kick = 0.0, Lost = 0.0;
+	int Short = 0, Long = 0, Twice = 0, Wide = 0, WideHit = 0, Under = 0, UnderHit = 0;
+	std::string KickIn;
+	for (size_t I = 0; I < Shots.size(); ++I)
+	{
+		const Taken& T = Shots[I];
+		++Kinds[SeaDirector::NameOf(T.What)];
+		Whom.insert(T.On);
+		Total += T.For;
+		if (T.What != SeaDirector::Kind::Torpedo && T.What != SeaDirector::Kind::Strike) Lost += T.Lost;
+		Short += T.For < 2.9 && I + 1 < Shots.size() ? 1 : 0;
+		Long += T.For > 13.4 ? 1 : 0;
+		if (I > 0 && Shots[I - 1].What == T.What && Shots[I - 1].On == T.On) ++Twice;
+		if (T.What == SeaDirector::Kind::Broadside) { ++Wide; WideHit += T.Fired > 0; }
+		if (T.What == SeaDirector::Kind::UnderFire) { ++Under; UnderHit += T.Splashes + T.Hits > 0; }
+		if (T.Kick > Kick) { Kick = T.Kick; KickIn = std::string(SeaDirector::NameOf(T.What)) + " (shot " + std::to_string(I + 1) + ")"; }
+		if (std::getenv("SEA_DIRECTOR_WORDS"))
+			std::printf("    %3zu %-14s %-7s battle %5.0f, %4.1f s, fills %.2f, off the picture %.1f s, fired %d, splashes %d, hits %d, kick %.0f\n", I + 1, SeaDirector::NameOf(T.What), T.Whom.c_str(), T.At, T.For, T.Share, T.Lost, T.Fired,
+				T.Splashes, T.Hits, T.Kick);
+	}
+	std::printf("  %s/%s %s seed %s %s-%s pace %s: %.0f battle s, %zu shots of %.1f s, %zu ships;", Argv[3], Argv[4], Argv[5], Argv[6], Argv[7], Argv[8], Argv[9], S.T, Shots.size(), Total / std::max(static_cast<double>(Shots.size()), 1.0), Whom.size());
+	for (const auto& [Name, N] : Kinds) std::printf(" %s %d,", Name.c_str(), N);
+	std::printf(" guns seen %d of %d, falls %d of %d, blows %d of %d, sinkings %d of %d, least %.1f m up, kick %.0f, %.3f ms a frame, worst %.2f\n", WideHit, Wide, UnderHit, Under, BigSeen, Big, DownSeen, Down, LeastUp, Kick,
+		Spent / std::max(Frames, 1), Worst);
+	Is(Shots.size() > 10, "it films the battle");
+	Is(Bad == 0, Said("every picture is a picture: %.0f are not (shot %.0f)", Bad, BadAt));
+	Is(LeastUp > 2.0 && Inside == 0, Said("the camera never under 2 m (%.1f) nor in a ship (%.0f frames)", LeastUp, Inside));
+	Is(Lost < 0.03 * Total, Said("whom it shows is in the picture: lost %.1f of %.0f s", Lost, Total));
+	Is(Short <= static_cast<int>(Shots.size()) / 12 && Long == 0, Said("no shot too short (%.0f under 2.9 s) or too long (%.0f)", Short, Long));
+	Is(Kick < 900.0, Said("no jolt: %.0f degrees a second squared, ", Kick) + KickIn);
+	Is(Kinds.size() >= 5, Said("%.0f kinds of shot", static_cast<double>(Kinds.size())));
+	Is(Twice <= static_cast<int>(Shots.size()) / 12, Said("hardly ever the same shot of the same ship twice running: %.0f", Twice));
+	Is(WideHit * 10 >= Wide * 9, Said("a broadside shot has its broadside: %.0f of %.0f", WideHit, Wide));
+	Is(UnderHit * 4 >= Under * 3, Said("a ship under fire has shells falling round her: %.0f of %.0f", UnderHit, Under));
+	int Shown = 0;
+	for (const int Key : Gone) Shown += GoneShown.count(Key) ? 1 : 0;
+	// (at x4 there are half as many shots to give)
+	Is((Speed == 4 ? 3 : 2) * Shown >= static_cast<int>(Gone.size()), Said("%.0f of %.0f ships that went down are shown going down", Shown, static_cast<double>(Gone.size())));
+	Is(Spent / std::max(Frames, 1) < 0.25, Said("it costs little: %.3f ms a frame", Spent / std::max(Frames, 1)));
+	std::printf("film: %d checks, %d failed\n", Checks, Failed);
+	return Failed ? 1 : 0;
+}

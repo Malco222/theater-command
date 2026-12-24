@@ -9,7 +9,8 @@
 //   "A squadron you follow stays followed" (flyFollowKeep, item 13): PickCamera, RideCamera, FollowWatch, FollowOn and
 //     AimEye's close view.
 //   "The defence climbs in the opening" (flyClimbShot, item 15): Tick's flyover and Draw.
-//   "Click an aircraft to fly with it" (flyLockOn, item 25): PickCamera, LockOn, AimLock, LockLetGo, LockGlide.
+//   "Click an aircraft to fly with it" (flyLockOn, item 25): PickCamera, LockOn, AimLock, LockLetGo, LockGlide; and a ship
+//     the same (24 December 2026, AIR-SCENE.md item 158): ShipUnder, AimShip, Battle/AirShipStay.
 // And the eye's lens: "The dark film look in the air" (flyFilmLook, 24 December 2026): FilmLook, as the eye is made.
 
 #include "Battle/AirBattle.h"
@@ -17,7 +18,9 @@
 #include "Battle/AirBattleState.h"
 #include "Battle/AirDesk.h"
 #include "Battle/AirFilmLook.h"
+#include "Battle/AirShipStay.h"
 #include "Battle/AirShow.h"
+#include "Battle/AirSky.h"
 #include "Battle/FreeEye.h"
 #include "Battle/LandLive.h"
 #include "Camera/CameraActor.h"
@@ -203,6 +206,62 @@ int32 AAirBattle::PlaneUnder(const FVector2D& Pixel) const
 	return AirDesk::PlaneAt(Spots, Pixel.X, Pixel.Y);
 }
 
+int32 AAirBattle::ShipUnder(const FVector2D& Pixel) const
+{
+	static const bool bLeftOut = FParse::Param(FCommandLine::Get(), TEXT("TheaterAirNoShipStay"));
+	const FAirBattleState& S = *State;
+	APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	if (bLeftOut || !Controller || !Eye || S.ViewportPixels.X <= 0.0)
+	{
+		return -1;
+	}
+	// (each ship's line from bow to stern on the picture, half way up her sides, and how far about it she reaches there: her
+	// beam, or her height from the side)
+	const FVector EyeAt = Eye->GetActorLocation();
+	const FVector Ahead = Eye->GetActorForwardVector();
+	const double Across = FMath::Clamp(static_cast<double>(Eye->GetCameraComponent()->FieldOfView), 5.0, 150.0);
+	const double PixelsPerUnit = S.ViewportPixels.X * 0.5 / FMath::Tan(FMath::DegreesToRadians(Across * 0.5));
+	std::vector<AirShipStay::Hull> Hulls;
+	for (const AirShow::Ship& Ship : S.Show.Ships())
+	{
+		const double Half = 0.5 * Ship.Long, Up = 0.04 * Ship.Long;
+		const double East = FMath::Sin(Ship.Face) * Half, North = FMath::Cos(Ship.Face) * Half;
+		const FVector Bow = World(Ship.At.X + East, Ship.At.Y + North, Up), Stern = World(Ship.At.X - East, Ship.At.Y - North, Up);
+		const double Depth = FVector::DotProduct((Bow + Stern) * 0.5 - EyeAt, Ahead);
+		FVector2D BowOn, SternOn;
+		if (FVector::DotProduct(Bow - EyeAt, Ahead) <= 0.0 || FVector::DotProduct(Stern - EyeAt, Ahead) <= 0.0
+			|| !Controller->ProjectWorldLocationToScreen(Bow, BowOn, false) || !Controller->ProjectWorldLocationToScreen(Stern, SternOn, false))
+		{
+			continue;
+		}
+		AirShipStay::Hull& Hull = Hulls.emplace_back();
+		Hull.Id = Ship.Id;
+		Hull.BowX = BowOn.X;
+		Hull.BowY = BowOn.Y;
+		Hull.SternX = SternOn.X;
+		Hull.SternY = SternOn.Y;
+		Hull.About = 0.5 * FMath::Max(Ship.Beam, 0.1 * Ship.Long) * UnitsPerMetre / Depth * PixelsPerUnit;
+		Hull.Depth = Depth / UnitsPerMetre;
+	}
+	const int Id = AirShipStay::ShipAt(Hulls, Pixel.X, Pixel.Y);
+	return Id >= 0 ? AirShipStay::KeyOf(Id) : -1;
+}
+
+FString AAirBattle::ShipHint(const FVector2D& Pixel) const
+{
+	if (!State.IsValid() || !State->bLockOn || State->bClose || State->bCard || State->bFlying)
+	{
+		return FString();
+	}
+	const int32 Key = ShipUnder(Pixel);
+	const AirShow::Ship* Her = Key != State->LockKey ? AirShipStay::ShipOf(State->Show, Key) : nullptr;
+	if (!Her || TagBoxUnder(Pixel) >= 0 || PlaneUnder(Pixel) >= 0) // (a squadron's mark or an aircraft over her is what a click takes)
+	{
+		return FString();
+	}
+	return CameraWide(AirShipStay::Words(*Her, State->Desk.ShipSeen(Her->Id), ", ")) + TEXT(". Click to stay with her.");
+}
+
 bool AAirBattle::PickCamera(const FVector2D& Pixel, bool bAdd)
 {
 	FAirBattleState& S = *State;
@@ -219,6 +278,16 @@ bool AAirBattle::PickCamera(const FVector2D& Pixel, bool bAdd)
 		if (Key >= 0)
 		{
 			LockOn(Key);
+			return true;
+		}
+		// (else a ship under it is gone to and stayed with; a click on the one he is with changes nothing)
+		const int32 Ship = Id < 0 ? ShipUnder(Pixel) : -1;
+		if (Ship >= 0)
+		{
+			if (Ship != S.LockKey)
+			{
+				LockOn(Ship);
+			}
 			return true;
 		}
 		if (S.LockKey >= 0)
@@ -314,6 +383,27 @@ bool AAirBattle::RideCamera(const FVector2D& Pixel)
 void AAirBattle::LockOn(int32 Key)
 {
 	FAirBattleState& S = *State;
+	const bool bWasShip = AirShipStay::IdOf(S.LockKey) >= 0;
+	if (const AirShow::Ship* Her = AirShipStay::ShipOf(S.Show, Key))
+	{
+		// (from the strategy view, or from an aircraft, the eye begins where it stands, AimShip; from another ship it is
+		// FreeEye's glide, or its cut where she is far across the fleet)
+		if (bWasShip && S.bLockBegun)
+		{
+			WantShip(*Her);
+		}
+		else
+		{
+			S.bLockBegun = false;
+		}
+		S.LockKey = Key;
+		S.LockFallT = -1.0;
+		S.LockGlideT = -1.0;
+		S.LockTurn = S.LockTilt = S.LockZoom = 0.0;
+		S.LockLabel = AirShipStay::Words(*Her, S.Desk.ShipSeen(Her->Id), " \xC2\xB7 ");
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the camera stays with ship %d, %s (\"Click an aircraft to fly with it\", flyLockOn; -TheaterAirNoShipStay: aircraft only)."), Her->Id, *CameraWide(S.LockLabel));
+		return;
+	}
 	const AirShow::PlaneOut* P = PlaneOf(S.Show.Planes(), Key);
 	if (!P)
 	{
@@ -321,7 +411,7 @@ void AAirBattle::LockOn(int32 Key)
 	}
 	// (from the strategy view the eye begins where it stands, AimLock; a second aircraft is a skip, FreeEye's glide onto
 	// it from where the eye is, the same heading, tilt and boom in spans)
-	if (S.LockKey < 0)
+	if (S.LockKey < 0 || bWasShip)
 	{
 		S.bLockBegun = false;
 	}
@@ -417,6 +507,10 @@ bool AAirBattle::AimLock(double Real)
 	{
 		return false;
 	}
+	if (AirShipStay::IdOf(S.LockKey) >= 0)
+	{
+		return AimShip(Real);
+	}
 	const AirShow::PlaneOut* P = PlaneOf(S.Show.Planes(), S.LockKey);
 	if (!P || !P->bShown)
 	{
@@ -491,6 +585,70 @@ bool AAirBattle::AimLock(double Real)
 	return true;
 }
 
+void AAirBattle::WantShip(const AirShow::Ship& Her)
+{
+	FAirBattleState& S = *State;
+	const double U = UnitsPerMetre;
+	const FVector EyeNow = Eye ? Eye->GetActorLocation() : FVector::ZeroVector;
+	const FVector Sun = TowardSun(); // (the scene's X is the board's Y, its Y the board's X: World)
+	const AirShipStay::View View = AirShipStay::ViewOf(S.Show, Her, AirShow::Vec(EyeNow.Y / U, EyeNow.X / U, EyeNow.Z / U), AirShow::Vec(Sun.Y, Sun.X, Sun.Z), AirSky::Wind);
+	S.Lock.Want(View.Heading, View.Tilt, S.Lock.ZoomOf(AirShipStay::Arm(Her)));
+}
+
+bool AAirBattle::AimShip(double Real)
+{
+	FAirBattleState& S = *State;
+	const AirShow::Ship* Her = AirShipStay::ShipOf(S.Show, S.LockKey);
+	if (!Her)
+	{
+		LockLetGo(TEXT("she is not in the battle any more"));
+		return false;
+	}
+	// (she is hit, and burns, while he watches)
+	S.LockLabel = AirShipStay::Words(*Her, S.Desk.ShipSeen(Her->Id), " \xC2\xB7 ");
+	UCameraComponent* Lens = Eye->GetCameraComponent();
+	const double U = UnitsPerMetre;
+	const double Aspect = AspectOf(S);
+	const FreeEye::Vec Middle = AirShipStay::Middle(*Her);
+	if (!S.bLockBegun)
+	{
+		S.Lock.Set = AirShipStay::Boom(Aspect);
+		const FVector At = Eye->GetActorLocation(), Way = Eye->GetActorForwardVector();
+		const FreeEye::Vec Stood{ At.Y / U, At.X / U, At.Z / U };
+		S.Lock.Begin(Stood, AirShipStay::LooksAt(*Her, Stood, FreeEye::Vec{ Way.Y, Way.X, Way.Z }), Middle);
+		WantShip(*Her);
+		S.bLockBegun = true;
+	}
+	FreeEye::Input In;
+	In.bLock = true;
+	In.AnchorId = S.LockKey;
+	In.Anchor = Middle;
+	In.Frame = Middle;
+	In.FrameId = S.LockKey;
+	In.Turn = S.LockTurn;
+	In.Tilt = S.LockTilt;
+	In.Zoom = S.LockZoom;
+	In.Aspect = Aspect;
+	In.AnchorClear = AirShipStay::KeptOff(*Her, S.Lock);
+	S.LockTurn = S.LockTilt = S.LockZoom = 0.0;
+	FLockFloor Floor;
+	Floor.Show = &S.Show;
+	const FreeEye::Pose Pose = S.Lock.Update(In, Real, &Floor);
+	const FVector From = World(Pose.Eye.X, Pose.Eye.Y, Pose.Eye.Z);
+	const FVector Look = World(Pose.Look.X, Pose.Look.Y, Pose.Look.Z);
+	if (Pose.bCut)
+	{
+		CameraCut(GetWorld());
+	}
+	Eye->SetActorLocationAndRotation(From, (Look - From).Rotation());
+	// (the lens across, as AimLock's; from a filmed attack's longer one it opens in half a second, not in one frame)
+	const double Wanted = FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(Pose.Fov * 0.5)) * Aspect));
+	const double LensNow = Lens->FieldOfView;
+	Lens->SetFieldOfView(static_cast<float>(Pose.bCut ? Wanted : LensNow + (Wanted - LensNow) * FMath::Clamp(Real * 6.0, 0.0, 1.0)));
+	Lens->PostProcessSettings.MotionBlurAmount = 0.0f;
+	return true;
+}
+
 void AAirBattle::LockGlide(double Real, const FVector& From, const FVector& Look)
 {
 	FAirBattleState& S = *State;
@@ -515,6 +673,18 @@ void AAirBattle::CameraTags()
 	FAirBattleState& S = *State;
 	S.LockLabelAt = FVector2D(-1.0, -1.0);
 	APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	if (const AirShow::Ship* Her = AirShipStay::ShipOf(S.Show, S.LockKey); Her && Controller && Eye)
+	{
+		// (on the water before her, toward the eye: never over her or her smoke)
+		const FVector Mid = World(Her->At.X, Her->At.Y, 0.0);
+		const FVector Toward = (Eye->GetActorLocation() - Mid).GetSafeNormal2D() * ((0.5 * Her->Beam + 0.07 * Her->Long) * UnitsPerMetre);
+		FVector2D On;
+		if (Controller->ProjectWorldLocationToScreen(Mid + Toward, On, false) && On.X >= 0.0 && On.Y >= 0.0 && On.X <= S.ViewportPixels.X && On.Y <= S.ViewportPixels.Y)
+		{
+			S.LockLabelAt = On;
+		}
+		return;
+	}
 	const AirShow::PlaneOut* P = S.LockKey >= 0 ? PlaneOf(S.Show.Planes(), S.LockKey) : nullptr;
 	if (!Controller || !P || !P->bShown || S.LockLabel.empty())
 	{

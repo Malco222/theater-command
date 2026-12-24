@@ -61,6 +61,8 @@ export interface OrderLine {
   cost: number;
   /** True while the order can still be cancelled for its price: the month it was placed. */
   fresh: boolean;
+  /** (Release 2, billets.ts) True for a corps that is ready and waits for room at home. */
+  waits?: boolean;
 }
 
 /** Everything on order at one place. */
@@ -98,7 +100,7 @@ export interface CityOrders {
 }
 
 const low = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
-const several = (s: string): string => (/(corps|ships|guns|airfields|searchlights|fortifications|troops)$/.test(s) ? s : /y$/.test(s) ? `${s.slice(0, -1)}ies` : `${s}s`);
+const several = (s: string): string => (/^draft of /.test(s) ? s.replace('draft', 'drafts') : /(corps|ships|guns|airfields|searchlights|fortifications|troops)$/.test(s) ? s : /y$/.test(s) ? `${s.slice(0, -1)}ies` : `${s}s`);
 /** "in 3 months", "in 1 month", "this month". */
 export const inMonths = (m: number): string => (m <= 0 ? 'this month' : `in ${m} month${m === 1 ? '' : 's'}`);
 
@@ -129,14 +131,19 @@ function lineOf(g: Game, b: Build, nat: string): OrderLine {
     const line = CIVIC.lines.find((x) => x.id === b.item);
     label = line ? `${low(line.name)} building` : 'town building';
   }
+  // (Release 2, billets.ts: divisions ordered for a corps that stands are no corps, "infantry division".)
+  if (b.joins !== undefined) {
+    const arm = label.replace(/ corps$/, '');
+    label = b.divs === 1 ? `${arm} division` : `draft of ${b.divs} ${arm} divisions`;
+  }
   const need = Math.max(1, b.eta - b.ordered);
-  const months = Math.max(0, b.eta - g.turn);
+  const months = b.waits !== undefined ? 0 : Math.max(0, b.eta - g.turn);
   return {
     id: b.id, what: b.what, unit, sign, label, plural: several(label), name: b.name, holds, elite: !!b.elite,
     // (A work has no sign of its own but one: anti-aircraft guns take the art director's gun sign.)
     mark: !unit ? (b.what === 'work' && sign === 'aa' ? 'aa' : '') : sign === 'dd' || sign === 'ca' || sign === 'bb' ? 'hull' : sign,
-    ordered: b.ordered, eta: b.eta, ready: turnToDate(b.eta).label, months, need, done: Math.max(0, Math.min(need, need - months)),
-    stands: b.region, cost: b.cost, fresh: b.ordered === g.turn,
+    ordered: b.ordered, eta: b.eta, ready: b.waits !== undefined ? 'now, and waits for room' : turnToDate(b.eta).label, months, need, done: Math.max(0, Math.min(need, need - months)),
+    stands: b.region, cost: b.cost, fresh: b.ordered === g.turn, ...(b.waits !== undefined ? { waits: true } : {}),
   };
 }
 

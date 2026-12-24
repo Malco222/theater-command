@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M_FleetSea's two texts compiled as the shaders they become (no Unreal needed): the functions of Tools/build_content.py that
+"""M_FleetSea's two texts, M_SeaFoam's and that of M_StageSea's torn whitecaps compiled as the shaders they become (no Unreal needed): the functions of Tools/build_content.py that
 make them are taken out of it, their texts wrapped as the engine wraps a Custom node's, and Microsoft's own compiler asked.
 
     python3 Tools/fleet_sea/chip_check.py <the dxc program>     (from unreal/TheaterCommand; dxc's Linux build is on its GitHub page)
@@ -15,8 +15,10 @@ here = os.path.dirname(os.path.abspath(__file__))
 source = open(os.path.join(here, "..", "build_content.py"), encoding="utf-8").read()
 taken = {n.name: ast.get_source_segment(source, n) for n in ast.parse(source).body if isinstance(n, ast.FunctionDef)}
 room = {"_battle_text": lambda name: open(os.path.join(here, "..", "..", "Source", "TheaterCommand", "Battle", name), encoding="utf-8").read()}
-exec(taken["_fleet_sea_texts"], room)
+for name in ("_sea_ink", "_fleet_sea_texts", "_sea_foam_texts"):
+    exec(taken[name], room)
 points, pixels = room["_fleet_sea_texts"]()
+foam, caps = room["_sea_foam_texts"]()
 
 # (what build_fleet_sea wires to each: read from its own text, so that a pin forgotten there fails here)
 glue = taken["build_fleet_sea"]
@@ -25,11 +27,11 @@ assert len(wired) == 4, "build_fleet_sea's pins are not where this looks for the
 names = [[n.strip().strip('"') for n in found.split(",")] for _, found in wired]
 
 
-def shader(kind, text, numbers, textures, more_in, more_out, entry):
+def shader(kind, text, numbers, textures, more_in, more_out, entry, back="float3"):
     args = [f"{t} {n}" for t, n in more_in] + [f"float4 {n}" for n in numbers] + [f"Texture2D {n}, SamplerState {n}Sampler" for n in textures] + [f"inout {t} {n}" for t, n in more_out]
     body = "cbuffer Given : register(b0) { " + " ".join(f"float4 G{n};" for n in numbers) + " }\n"
     body += "".join(f"Texture2D T{n} : register(t{k}); SamplerState S{n} : register(s{k});\n" for k, n in enumerate(textures))
-    body += f"float3 Custom(" + ", ".join(args) + ")\n{\n" + text + "\n}\n"
+    body += f"{back} Custom(" + ", ".join(args) + ")\n{\n" + text + "\n}\n"
     call = "Custom(" + ", ".join([n for _, n in more_in] + ["G" + n for n in numbers] + [f"T{n}, S{n}" for n in textures] + [n for _, n in more_out]) + ")"
     return body + entry(call)
 
@@ -42,14 +44,26 @@ pixel = shader("ps", pixels, names[2], names[3], [("float4", "SeaPlaces"), ("flo
 void main(float4 Place : SV_Position, float4 SeaPlaces : TEXCOORD0, float SeaUp : TEXCOORD1, out float4 A : SV_Target0, out float4 B : SV_Target1, out float4 C : SV_Target2, out float4 D : SV_Target3)
 {{ float3 SeaLight = 0, SeaNormal = 0, SeaRest = 0; A = float4({call}, 0); B = float4(SeaLight, 0); C = float4(SeaNormal, 0); D = float4(SeaRest, 0); }}
 """)
+# (the ships' foam and the torn whitecaps: every pin named in the text's glue is wired, and nothing else)
+for maker, text, pins in (("build_sea_foam", foam, ("FoamPlace", "FoamMark", "FoamMuch", "FoamTold", "FoamWhite", "FoamSky", "FoamDeep", "Lace")), ("build_stage_sea", caps, ("CapPlace", "CapHead", "CapTail", "CapHow", "Lace"))):
+    for pin in pins:
+        assert f'"{pin}": ' in taken[maker] and pin in text, f"{maker} does not wire {pin}"
+foam = shader("ps", foam, [], ["Lace"], [("float2", "FoamPlace"), ("float3", "FoamMark"), ("float", "FoamMuch"), ("float2", "FoamTold"), ("float3", "FoamWhite"), ("float3", "FoamSky"), ("float3", "FoamDeep")], [("float", "FoamHid")], lambda call: f"""
+void main(float4 Place : SV_Position, float2 FoamPlace : TEXCOORD0, float2 FoamTold : TEXCOORD1, float3 FoamWhite : TEXCOORD2, float3 FoamSky : TEXCOORD3, float3 FoamDeep : TEXCOORD4, float3 FoamMark : TEXCOORD5, float FoamMuch : TEXCOORD6, out float4 A : SV_Target0)
+{{ float FoamHid = 0; float3 Light = {call}; A = float4(Light, FoamHid); }}
+""")
+caps = shader("ps", caps, [], ["Lace"], [("float2", "CapPlace"), ("float", "CapHead"), ("float", "CapTail"), ("float", "CapHow")], [], lambda call: f"""
+void main(float4 Place : SV_Position, float2 CapPlace : TEXCOORD0, float CapHead : TEXCOORD1, float CapTail : TEXCOORD2, float CapHow : TEXCOORD3, out float4 A : SV_Target0)
+{{ A = float4({call}, 0, 0); }}
+""", "float2")
 bad = 0
 with tempfile.TemporaryDirectory() as folder:
-    for kind, text in (("vs_6_0", vertex), ("ps_6_0", pixel)):
-        path = os.path.join(folder, kind + ".hlsl")
+    for name, kind, text in (("the sea's points", "vs_6_0", vertex), ("the sea's picture", "ps_6_0", pixel), ("the ships' foam", "ps_6_0", foam), ("the torn whitecaps", "ps_6_0", caps)):
+        path = os.path.join(folder, name.replace(" ", "-").replace("'", "") + ".hlsl")
         open(path, "w").write(text)
         ran = subprocess.run([sys.argv[1], "-T", kind, "-E", "main", "-HV", "2021", "-WX", path, "-Fc", path + ".txt"], capture_output=True, text=True)
         said = (ran.stdout + ran.stderr).strip()
-        print(kind, "FAILED" if ran.returncode else "compiled", said[:3000])
+        print(name + ":", "FAILED" if ran.returncode else "compiled", said[:3000])
         bad += ran.returncode != 0
         if not ran.returncode:
             made = open(path + ".txt").read()

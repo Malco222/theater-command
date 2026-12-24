@@ -29,7 +29,7 @@ bool AMonthSeaScene::IsWanted()
 		return true;
 	}
 	// (a run that tests a scene, takes pictures or plays the playtester's steps is left as it was)
-	static const TCHAR* const Runs[] = { TEXT("TheaterShots="), TEXT("TheaterSteps="), TEXT("TheaterSeaBattle="), TEXT("TheaterAirBattle="), TEXT("TheaterStage=") };
+	static const TCHAR* const Runs[] = { TEXT("TheaterShots="), TEXT("TheaterSteps="), TEXT("TheaterSeaBattle="), TEXT("TheaterSeaLive="), TEXT("TheaterAirBattle="), TEXT("TheaterStage=") };
 	for (const TCHAR* Run : Runs)
 	{
 		if (FCString::Strifind(FCommandLine::Get(), Run) != nullptr)

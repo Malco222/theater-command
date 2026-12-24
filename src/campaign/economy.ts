@@ -52,7 +52,7 @@ import { staffKnows } from './staffknows';
 import { noScript } from './noscript';
 import { QUICK, quick, quickNeeds, quickTurns, specialTurns } from './quickbuild';
 import { captured, corpsTurns, kindSlot, lineFree, pickSite } from './lines';
-import { billeted, joinHome, waitForRoom, whyNoPlace } from './billets';
+import { billeted, joinHome, joinsOne, meantFor, waitForRoom, whyNoPlace } from './billets';
 
 export interface BuildSpec { label: string; divs: number; cost: number; months: number; blurb: string }
 
@@ -121,7 +121,17 @@ export const needsOf = (g: Game, kind: string): number => (budgeted(g) ? quickNe
  * needs. (Release 2, lines.ts, behind its switch: what a factory makes also in a captured town that has settled.)
  */
 export const canRaiseKind = (g: Game, nat: string, r: Region | undefined, kind: string, need = needsOf(g, kind)): boolean =>
-  !!r && (canRaise(g, nat, r) || (need > 0 && captured(g, nat, r))) && r.fac >= need && !barredKind(g, kind as Kind, r);
+  !!r && (canRaise(g, nat, r) || (need > 0 && captured(g, nat, r))) && r.fac >= need && (!barredKind(g, kind as Kind, r) || hillWorks(g, nat, kind));
+
+/**
+ * (Release 2, quickbuild.ts, behind its switch; the playtest of 24 December 2026: "Nepal, Tibet and Yemen can never build
+ * tanks, and the card says next turn".) A country whose every city stands on ground too steep for tanks builds them there
+ * all the same, as it is handed those it buys abroad: they roll out of the works and go down to the plains, and cannot
+ * come back up. The player's own country alone, as the tanks from abroad are: a computer staff's money is better spent on
+ * men who can fight where they stand.
+ */
+export const hillWorks = (g: Game, nat: string, kind: string): boolean =>
+  quick(g) && nat === g.human && !g.regions.some((r) => (r.terrain === 'urban' || r.cap || r.fac > 0 || r.vp >= 2) && !r.overseas && isHome(g, nat, r) && !barredKind(g, kind as Kind, r));
 
 /** Where a new corps of this kind would form: the region asked for if it will do, else the capital, else the home province with the most industry. -1 if nowhere. */
 export function raiseSite(g: Game, nat: string, kind: string, want = -1, need = needsOf(g, kind)): number {
@@ -659,6 +669,8 @@ export function orderCorps(g: Game, nat: string, kind: Kind, region: number, rev
   if (old) b.revive = old.id;
   if (cost < listed) handDownTaken(g, nat, b);
   if (rifles > 0) b.rifles = rifles;
+  // (Release 2, billets.ts: with no place left at home the player's order is for divisions of a corps that stands.)
+  if (!old && billeted(g, nat) && joinsOne(g, nat, kind, divs, region)) meantFor(g, nat, b, true);
   n.queue.push(b);
   return b;
 }
@@ -861,14 +873,16 @@ export function deliver(g: Game, nat: string): void {
     // The player's new corps are as well trained as the instructors he has sent home can make them.
     const drilled = (x: Region): number => (nat === g.human ? raisedXp(g, nat) : FRESH.xp) + campXp(g, x.id);
     // (Release 2, billets.ts: his staff's smaller corps fill up those that stand; and where no place is left, a new corps' divisions join one too, or it waits.)
-    if (b.joins && joinHome(g, nat, b, drilled(r), FRESH.org, false)) continue;
     let at: Region | null = room(r) ? r : null;
     if (!at && n.capital >= 0 && room(g.regions[n.capital])) at = g.regions[n.capital];
     if (!at) at = g.regions.find((x) => room(x) && x.fac > 0) ?? g.regions.find(room) ?? null;
-    if (!at) {
-      if (billeted(g, nat) && !joinHome(g, nat, b, drilled(r), FRESH.org, true)) waitForRoom(g, nat, b);
-      continue; // nowhere left to form up
+    if (billeted(g, nat) && (b.joins !== undefined || !at)) {
+      if (joinHome(g, nat, b, drilled(r), FRESH.org, !at)) continue;
+      // (The corps they were ordered for is gone or full: they form one of their own, by its own name.)
+      if (b.joins !== undefined) { delete b.joins; b.name = corpsName(nat, b.kind!, n.corpsNo++); }
+      if (!at) waitForRoom(g, nat, b);
     }
+    if (!at) continue; // nowhere left to form up
     if (b.cadre !== undefined) {
       const i = (n.cadres ?? []).findIndex((x) => x.id === b.cadre);
       if (i < 0) continue;

@@ -37,7 +37,7 @@ namespace FleetSwell
 		struct Butterfly
 		{
 			int Swap[N];
-			float Cos[N / 2], Sin[N / 2];
+			float Cos[N], Sin[N];
 			Butterfly()
 			{
 				int Bits = 0;
@@ -54,7 +54,7 @@ namespace FleetSwell
 					}
 					Swap[I] = R;
 				}
-				for (int I = 0; I < N / 2; ++I)
+				for (int I = 0; I < N; ++I)
 				{
 					Cos[I] = static_cast<float>(std::cos(2.0 * Pi * I / N));
 					Sin[I] = static_cast<float>(std::sin(2.0 * Pi * I / N));
@@ -63,9 +63,13 @@ namespace FleetSwell
 		};
 
 		/** N transforms of N at once (e^+i, no scale): down the rows, every column side by side, so that the compiler takes
-		 * them several at a time. */
-		void Down(float* Re, float* Im)
+		 * them several at a time; two halvings at one go (radix 4), so that each row is fetched half as often. bBand: the columns
+		 * in the middle are empty, as they are in a band's waves as they come (Field::Lay leaves out what is shorter than 2.7
+		 * points), and are left alone. */
+		void Down(float* Re, float* Im, bool bBand)
 		{
+			static_assert(N == 128, "three fours and a two");
+			constexpr int Edge = (static_cast<int>(N / 2.7) + 16) & ~15;
 			static const Butterfly B;
 			for (int I = 0; I < N; ++I)
 			{
@@ -76,26 +80,58 @@ namespace FleetSwell
 					std::swap_ranges(Im + I * N, Im + I * N + N, Im + J * N);
 				}
 			}
-			for (int HalfRun = 1; HalfRun < N; HalfRun *= 2)
+			for (int Part = 0; Part < (bBand ? 2 : 1); ++Part)
 			{
-				const int Step = N / (2 * HalfRun);
-				for (int First = 0; First < N; First += 2 * HalfRun)
+				const int From = Part == 0 ? 0 : N - Edge, Wide = bBand ? Edge : N;
+				for (int Run = 1; Run < N / 2; Run *= 4)
 				{
-					for (int K = 0; K < HalfRun; ++K)
+					const int Step = N / (4 * Run);
+					for (int First = 0; First < N; First += 4 * Run)
 					{
-						const float C = B.Cos[K * Step], S = B.Sin[K * Step];
-						float* __restrict ARe = Re + (First + K) * N;
-						float* __restrict AIm = Im + (First + K) * N;
-						float* __restrict BRe = Re + (First + K + HalfRun) * N;
-						float* __restrict BIm = Im + (First + K + HalfRun) * N;
-						for (int X = 0; X < N; ++X)
+						for (int K = 0; K < Run; ++K)
 						{
-							const float TRe = BRe[X] * C - BIm[X] * S, TIm = BRe[X] * S + BIm[X] * C;
-							BRe[X] = ARe[X] - TRe;
-							BIm[X] = AIm[X] - TIm;
-							ARe[X] += TRe;
-							AIm[X] += TIm;
+							const float C1 = B.Cos[K * Step], S1 = B.Sin[K * Step], C2 = B.Cos[2 * K * Step], S2 = B.Sin[2 * K * Step], C3 = B.Cos[3 * K * Step], S3 = B.Sin[3 * K * Step];
+							float* __restrict ARe = Re + (First + K) * N + From;
+							float* __restrict AIm = Im + (First + K) * N + From;
+							float* __restrict BRe = ARe + Run * N;
+							float* __restrict BIm = AIm + Run * N;
+							float* __restrict CRe = BRe + Run * N;
+							float* __restrict CIm = BIm + Run * N;
+							float* __restrict DRe = CRe + Run * N;
+							float* __restrict DIm = CIm + Run * N;
+							for (int X = 0; X < Wide; ++X)
+							{
+								const float Br = BRe[X] * C2 - BIm[X] * S2, Bi = BRe[X] * S2 + BIm[X] * C2;
+								const float Cr = CRe[X] * C1 - CIm[X] * S1, Ci = CRe[X] * S1 + CIm[X] * C1;
+								const float Dr = DRe[X] * C3 - DIm[X] * S3, Di = DRe[X] * S3 + DIm[X] * C3;
+								const float Ur = ARe[X] + Br, Ui = AIm[X] + Bi, Vr = ARe[X] - Br, Vi = AIm[X] - Bi;
+								const float Pr = Cr + Dr, Pi2 = Ci + Di, Qr = Cr - Dr, Qi = Ci - Di;
+								ARe[X] = Ur + Pr;
+								AIm[X] = Ui + Pi2;
+								CRe[X] = Ur - Pr;
+								CIm[X] = Ui - Pi2;
+								BRe[X] = Vr - Qi;
+								BIm[X] = Vi + Qr;
+								DRe[X] = Vr + Qi;
+								DIm[X] = Vi - Qr;
+							}
 						}
+					}
+				}
+				for (int K = 0; K < N / 2; ++K)
+				{
+					const float C = B.Cos[K], S = B.Sin[K];
+					float* __restrict ARe = Re + K * N + From;
+					float* __restrict AIm = Im + K * N + From;
+					float* __restrict BRe = ARe + N / 2 * N;
+					float* __restrict BIm = AIm + N / 2 * N;
+					for (int X = 0; X < Wide; ++X)
+					{
+						const float TRe = BRe[X] * C - BIm[X] * S, TIm = BRe[X] * S + BIm[X] * C;
+						BRe[X] = ARe[X] - TRe;
+						BIm[X] = AIm[X] - TIm;
+						ARe[X] += TRe;
+						AIm[X] += TIm;
 					}
 				}
 			}
@@ -122,10 +158,10 @@ namespace FleetSwell
 		/** The square's transform. What comes in lies with its numbers east across a row; so does what goes out with its places. */
 		void Transform(float* Re, float* Im)
 		{
-			Down(Re, Im);
+			Down(Re, Im, true);
 			Turn(Re);
 			Turn(Im);
-			Down(Re, Im);
+			Down(Re, Im, false);
 			Turn(Re);
 			Turn(Im);
 		}
@@ -165,20 +201,6 @@ namespace FleetSwell
 			At += LevelSide(K) * LevelSide(K);
 		}
 		return At;
-	}
-
-	uint16_t Half(float V)
-	{
-		// (whole numbers only, no branches, so that the compiler takes them several at a time)
-		uint32_t Bits;
-		std::memcpy(&Bits, &V, 4);
-		const uint32_t Sign = (Bits >> 16) & 0x8000u;
-		const uint32_t Size = Bits & 0x7FFFFFFFu;
-		const uint32_t Rounded = Size + 0x1000u;
-		const uint32_t Kept = (Rounded >> 13) - ((127u - 15u) << 10);
-		const uint32_t Small = Size < 0x38800000u ? 0u : Kept;
-		const uint32_t Most = Rounded >= 0x477FF000u ? 0x7BFFu : Small;
-		return static_cast<uint16_t>(Sign | Most);
 	}
 
 	float Whole(uint16_t V)

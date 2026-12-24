@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 /**
@@ -13,7 +14,7 @@
  * the light changes from the face of a wave to its back.
  *
  * What it does: from the battle's wind it works out how high every length of wave stands and which way it runs (the
- * JONSWAP spectrum with a k^-3 tail, a swell from another quarter under it), and sums some 65,000 of them a frame by fast
+ * JONSWAP spectrum with a k^-3 tail, a swell from another quarter under it), and sums some 65,000 of them by fast
  * Fourier transforms, in four bands that share out the wave lengths between them: two broad ones of different sizes over
  * the same long waves (half the energy each, so that seen from high up no pattern repeats), a chop and the ripples. Each
  * band is a square that repeats; a frame of it is two pictures of N x N points with their smaller copies: Place (how far
@@ -30,11 +31,12 @@
 namespace FleetSwell
 {
 	inline constexpr double Pi = 3.14159265358979323846, Gravity = 9.81;
-	/** Points a side of a band's square, and its smaller copies (128, 64 ... 1). */
-	inline constexpr int N = 128, Levels = 8;
+	/** Points a side of a band's square, and its smaller copies (128, 64 ... 4: each is an errand of its own to the chip every
+	 * frame, and under four points a side nothing is left to tell apart). */
+	inline constexpr int N = 128, Levels = 6;
 	inline constexpr int Bands = 4;
-	/** All a level chain's points: 128^2 + 64^2 + ... + 1. */
-	inline constexpr int Chain = 21845;
+	/** All a level chain's points: 128^2 + 64^2 + ... + 4^2. */
+	inline constexpr int Chain = 21840;
 	/** The sea's clock comes round (seconds): every wave's own period is a whole share of it. */
 	inline constexpr double Period = 360.0;
 
@@ -128,7 +130,19 @@ namespace FleetSwell
 	};
 
 	/** A float as a half (no denormals; past the range, the range's end). */
-	uint16_t Half(float V);
+	inline uint16_t Half(float V)
+	{
+		// (whole numbers only, no branches, and here in sight of its callers, so that the compiler takes them several at a time)
+		uint32_t Bits;
+		std::memcpy(&Bits, &V, 4);
+		const uint32_t Sign = (Bits >> 16) & 0x8000u;
+		const uint32_t Size = Bits & 0x7FFFFFFFu;
+		const uint32_t Rounded = Size + 0x1000u;
+		const uint32_t Kept = (Rounded >> 13) - ((127u - 15u) << 10);
+		const uint32_t Small = Size < 0x38800000u ? 0u : Kept;
+		const uint32_t Most = Rounded >= 0x477FF000u ? 0x7BFFu : Small;
+		return static_cast<uint16_t>(Sign | Most);
+	}
 	/** A half as a float (the cloud's pictures read the halves the chip would). */
 	float Whole(uint16_t V);
 

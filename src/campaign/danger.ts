@@ -37,6 +37,8 @@ import { farGround, planMarch, type GroundOf } from './marches';
 import { RES, willLost } from './resources';
 import { SIEGE, besieged, besiegerOf, investedOn, ringClosed, siegeRules, siegeView, whyNotStorm } from './siege';
 import { townName } from './towns';
+import { noScript } from './noscript';
+import { PARLEY, claimShut } from './parley';
 import { yieldBand } from './yield';
 import { attackOutlook, current, openingForce, reach, verdictOf, type Outlook, type Reach } from './turn';
 import type { Corps, Game, Region } from './types';
@@ -634,6 +636,19 @@ export const heldName = (g: Game, help: NonNullable<HomeAlarm['help']>): string 
   help.name.startsWith('the army ') ? `The${help.name.slice(3)}` : g.corps.find((c) => c.id === help.corps[0])?.name ?? help.name;
 
 /**
+ * (Anything goes has no script, noscript.ts; the playtester's Bolivia of 24 December 2026: "Next month it can reach Potosi
+ * and 2 more towns" in the months the peace offer promised the army stood still.) True where the army named, standing
+ * at 'from', is bound to leave this ground of the player's alone this month: its country marched on him for a claim and
+ * its offer waits for his answer (parley.ts claimShut, the gate ai.ts shutTo keeps).
+ */
+function boundOff(g: Game, nat: string, from: number, by: string, x: Region): boolean {
+  if (nat !== g.human || !noScript(g)) return false;
+  const at = g.regions[from];
+  const y = [...at.units, ...(at.garr ?? [])].find((u) => !u.dead && armyOf(u) === by)?.nat;
+  return !!y && claimShut(g, y, x);
+}
+
+/**
  * The alarms of a nation's home ground (its own provinces, not those overseas): every province of it where an enemy
  * army stands, nearest the capital first; then every province of it still in enemy hands with no troops of theirs in
  * it, nearest the capital first (b385: such a row stands until the ground is his again, and names the cure). Empty
@@ -680,7 +695,10 @@ export function homeAlarms(g: Game, nat: string | null = g.human, seen?: Uint8Ar
     const kase: HomeAlarm['case'] = !held ? (taken ? 'taken' : 'stands') : ring ? (whyNotStorm(g, r, by) === null ? 'storm' : 'stores') : 'stands';
     // His towns it can reach next month: his own ground beside it, held by his side; none for guns alone.
     const fighting = foes.some((u) => armyOf(u) === by && (!gunsRule(g) || fights(u)));
-    const reachIds = fighting ? r.nb.filter((j) => { const x = g.regions[j]; return x.owner === nat && !x.overseas && allied(g, nat, x.ctrl); }) : [];
+    const nearIds = fighting ? r.nb.filter((j) => { const x = g.regions[j]; return x.owner === nat && !x.overseas && allied(g, nat, x.ctrl); }) : [];
+    // (Not what it is bound to leave alone while its offer of peace waits for his answer: boundOff.)
+    const reachIds = nearIds.filter((j) => !boundOff(g, nat, r.id, by, g.regions[j]));
+    const waits = nearIds.length > 0 && !reachIds.length;
     reachIds.sort((a, b) => Number(b === cap) - Number(a === cap) || far(a) - far(b) || a - b);
     if (!all) all = helpers(g, nat);
     let help = nearestHelp(g, nat, r.id, all, rails, false, kept);
@@ -704,7 +722,7 @@ export function homeAlarms(g: Game, nat: string | null = g.human, seen?: Uint8Ar
       s1 = `${who} ${many ? 'are' : 'is'} round ${town}, ${v?.bySea ? 'which ships still feed' : v?.byBook ? 'which is fed across the lake' : left > 0 ? `which has stores for ${monthsWord(left)}` : 'whose stores are gone'}.`;
     }
     const named = reachIds.map((id) => (id === cap ? `${g.regions[id].name}, your capital` : g.regions[id].name));
-    const s2 = !named.length ? '' : named.length === 1 ? `Next month ${many ? 'they' : 'it'} can reach ${named[0]}.`
+    const s2 = !named.length ? (waits ? PARLEY.says.claimWaits : '') : named.length === 1 ? `Next month ${many ? 'they' : 'it'} can reach ${named[0]}.`
       : named.length === 2 ? `Next month ${many ? 'they' : 'it'} can reach ${named[0]} or ${named[1]}.`
       : `Next month ${many ? 'they' : 'it'} can reach ${named[0]}${named[0].includes(',') ? ',' : ''} and ${named.length - 1} more towns of yours.`;
     let s3 = !help ? (stay ? `No other army of yours can come: ${stay} must hold your capital. A new corps takes ${monthsWord(raise)}.` : `No army of yours can come. A new corps takes ${monthsWord(raise)}.`)
@@ -749,7 +767,9 @@ export function homeAlarms(g: Game, nat: string | null = g.human, seen?: Uint8Ar
   // the help is the help that can come to the capital, and the city is what a press sends it to.
   try {
     const now = reading(g, nat, kept.sight(nat));
-    const road = now?.open ?? null;
+    const open = now?.open ?? null;
+    // (Nor is the capital said to lie open to an army bound to leave it alone this month: boundOff.)
+    const road = now && open && boundOff(g, nat, open.from, open.by, g.regions[now.region]) ? null : open;
     if (now && road) {
       const seat = g.regions[now.region], city = seat.name;
       const { who, many } = enemyWords(g, road.from, road.by, nat, false, kept.sight(nat));
