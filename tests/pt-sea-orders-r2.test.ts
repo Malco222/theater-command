@@ -60,7 +60,7 @@ describe('mend 1: a ship order says what was done', () => {
     expect(placed(g, to, 'UK').length).toBe(4);
     const text = saveGame(g);
     // (The same order given by the rules alone, as the bridge gave it before it spoke: the war must come out the same.)
-    const twin = loadGame(text);
+    const twin = loadGame(text)!;
     for (const id of [a.id, b.id]) { const c = twin.corps.find((x) => x.id === id)!; if (orderShip(twin, c, to.id)) forgetMarch(twin, [c.id]); }
     TC().load(text);
     const out = TC().ship([a.id, b.id], to.id) as { moved: { id: number }[]; said: string };
@@ -130,7 +130,7 @@ describe('mend 1: a ship order says what was done', () => {
 
 describe('mends 3, 4 and 5: the fleet page, the small garrison and the rebase page', () => {
   let usa: Game | null = null;
-  const america = (): Game => loadGame(saveGame(usa ??= war('USA')));
+  const america = (): Game => loadGame(saveGame(usa ??= war('USA')))!;
 
   it('3: a fleet page at peace says how to station the fleet elsewhere, and why no sea is offered', () => {
     const g = america();
