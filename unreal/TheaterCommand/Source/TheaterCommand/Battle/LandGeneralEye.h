@@ -3,7 +3,9 @@
 #include "Battle/LandEye.h"
 #include "Battle/LandFeed.h"
 
+#include <algorithm>
 #include <cmath>
+#include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -103,6 +105,14 @@ namespace LandGeneralEye
 		 * be more than the picture yet showed. A tilt his own hand was already turning back goes on back.)
 		 * The flight lasts until the tilt is there too, so a move in the last of the tilt's swing takes it as well. */
 		int CallView = -1;
+		/** The shot a battle opens on (FindOpening), one press of BEGIN THE BATTLE: the view comes down to a hill view
+		 * over OpenAt, facing OpenHeading (radians), the eye OpenUp metres over it and looking OpenTilt degrees down (0:
+		 * the hill view's own), as a crane would, slowly (Settings::OpenPace) and in one move. It is a flight as to a kept
+		 * view: any move of his own takes it, and HILL VIEW pressed again takes him back up to the zoom and the tilt he
+		 * had. */
+		bool bOpen = false;
+		Vec OpenAt;
+		double OpenHeading = 0.0, OpenUp = 0.0, OpenTilt = 0.0;
 		/** Glide to a field point (a double click on the map). */
 		bool bGoTo = false;
 		Vec GoTo;
@@ -270,6 +280,9 @@ namespace LandGeneralEye
 		 * eye is this high over what it looks at (over everything the scene draws, Tallest), then across and round, then
 		 * down. Turning or crossing among the trees would have it stop dead at one. Metres. */
 		double FlyUp = 45.0;
+		/** The opening shot's own pace, a share of a flight's (Input::bOpen): from 250 m up it is some five seconds
+		 * coming down. */
+		double OpenPace = 0.4;
 		/** What was moving the view as a kept view was called is left out until it has been still this long, seconds
 		 * (a trackpad's slide runs on for a second or so after the fingers lift, a frame or two apart at its end). */
 		double LeftStill = 0.15;
@@ -337,8 +350,10 @@ namespace LandGeneralEye
 		 * they are through a flight and through a draw-back from too near a followed unit, until both have come to
 		 * rest. */
 		bool ViewKept(int Number) const { return Number >= 0 && Number < ViewCount && Views[Number].bKept; }
-		int ViewAt() const { return AtView; }
-		int FlyingTo() const { return FlyTo; }
+		int ViewAt() const { return AtView < ViewCount ? AtView : -1; }
+		int FlyingTo() const { return FlyTo < ViewCount ? FlyTo : -1; }
+		/** Whether the opening shot is coming down (Input::bOpen), no hand of his having taken it. */
+		bool Opening() const { return FlyTo == OpenSlot; }
 		bool Flying() const { return bFlying; }
 		/** A kept view as a call will reach it (for the cloud test): where it looks, its heading (radians), its zoom and
 		 * its tilt down (degrees); false where none is kept under the number. */
@@ -438,13 +453,17 @@ namespace LandGeneralEye
 			bool bKept = false, bOwn = false;
 			double X = 0.0, Y = 0.0, H = 0.0, S = 1.0, Tl = 0.0, Hill = 10.0;
 		};
-		View Views[ViewCount];
+		/** (and one behind them, not his: where the opening shot comes down to) */
+		static constexpr int OpenSlot = ViewCount;
+		View Views[ViewCount + 1];
 		/** The kept view he stands at or is coming to rest at (-1 none); the kept view a call is flying to (-1 none: a
 		 * view only kept is no flight, and a flight his hand has taken is over); and whether the turn and the zoom are
 		 * held to their fastest and hardest, as a call may ask half a turn or the whole zoom at once: through a flight
 		 * and through a draw-back from too near a followed unit, until both have come to rest. */
 		int AtView = -1, FlyTo = -1;
 		bool bFlying = false;
+		/** The flight's pace: 1, or the opening shot's own. */
+		double FlightPace = 1.0;
 		/** His keys' pan, his slide, his zoom, his turn and his tilt: how long since each last moved the view, seconds,
 		 * and which were still moving it as a kept view was called (left out until they have stopped). */
 		static constexpr int HandKinds = 5;
@@ -531,6 +550,7 @@ namespace LandGeneralEye
 		double UpOwn(double Zoom, double Own, double Cap) const;
 		double UpOwn(double Zoom, double Own) const { return UpOwn(Zoom, Own, Hill); }
 		double UpAt(double Zoom, double Cap) const;
+		double ZoomFor(double Up, double Cap) const;
 		double TopZoom() const;
 		/** The zoom a flight to a kept view climbs to before it crosses the field with a low look on: the eye FlyUp over
 		 * the look-at at the tilt the view then takes by itself (FlyS with none). */
@@ -545,6 +565,7 @@ namespace LandGeneralEye
 		/** A view kept, and a kept view called back (one never kept: kept now instead). */
 		void KeepView(int Number);
 		void CallView(int Number);
+		void FlyToView(int Number);
 		/** A flight to a kept view taken by his own hand: each wish let go at the point its own spring comes to rest
 		 * from the swing it has, so nothing rushes on to the kept view and nothing stops dead (bPanned: by a pan or
 		 * a slide, which eases the look-at at his hand's rate; bPlace: the look-at too, not where he has asked for a
@@ -572,4 +593,39 @@ namespace LandGeneralEye
 	 * where the eye does not stand over that level or looks nowhere.
 	 */
 	bool Seen(const LandEye::Pose& P, double Aspect, double FarMost, Vec Out[4]);
+
+	/** One of his units as the opening shot sees it: where its middle stands, how much it is worth seeing, and how wide
+	 * its front is, metres. */
+	struct OpenUnit
+	{
+		double X = 0.0, Y = 0.0, Worth = 1.0, Wide = 0.0;
+	};
+	/** What a unit is worth in it by its kind (the header's words) and by how many men or tanks are drawn for it: tanks
+	 * most, then men; guns and works little, and a small team less than a company. */
+	inline double OpenWorth(const std::string& Kind, int Drawn)
+	{
+		if (Kind == "arm") return 1.8;
+		return (Kind == "art" ? 0.5 : Kind == "fort" || Kind == "bunker" ? 0.3 : 1.0) * std::clamp(std::sqrt(Drawn / 40.0), 0.4, 1.5);
+	}
+	/** Where the opening shot comes down to: the look-at and the heading of the hill view there, its height and its tilt
+	 * (Input::OpenUp, OpenTilt); how many of his units it has in the picture with nothing in the way, and how much of the
+	 * ground ahead (0 to 1). */
+	struct OpenShot
+	{
+		bool bFound = false;
+		Vec LookAt;
+		double Heading = 0.0, Up = 0.0, Tilt = 0.0;
+		int Units = 0;
+		double Ahead = 0.0;
+	};
+	/**
+	 * The picture a battle opens on (release 2; Brian, 24 December: "realistic like I'm watching a World War II movie"):
+	 * from behind and above a part of his line, his men across the lower third, the enemy's ground over them and the sky on
+	 * top. Every unit of his is tried as the one it stands behind, straight and up to 36 degrees to either side (a line
+	 * seen aslant runs off into the distance), from the hill view's height and, where hedges and woods shut that in, from
+	 * two higher ones; the picture with the most of his units near and in the open wins, with the ground ahead of them open
+	 * to the eye. Facing: the way his army faces (radians). Asks World.Solid along some
+	 * thousands of short lines of sight, once.
+	 */
+	OpenShot FindOpening(const std::vector<OpenUnit>& Mine, double Facing, double FieldW, double FieldH, const LandEye::World& World, const Settings& Set = Settings());
 }
