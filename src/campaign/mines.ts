@@ -15,6 +15,7 @@
 // campaign's seed's own, never the game's dice.
 
 import data from '../../data/campaign/mines.json';
+import { aAn } from './articles';
 import { Rng, hashString } from '../core/rng';
 import { allied, atWar, headline } from './game';
 import { NAVY, atSea, fleetName, fleetReach, fleetReckoned, fleetSpotted, inPassage, passageNext, passageWhy, sail, shipCount } from './navy';
@@ -152,7 +153,7 @@ export function minesStrike(g: Game, nat: string): void {
       if (f.nat === g.human) headline(g, 'battle', `${cap(fleetName(f))} loses a ${one(c)} to ${/^[aeiou]/i.test(layer) ? 'an' : 'a'} ${layer} minefield ${where}.`, f.nat);
       else if (m.nat === g.human || (g.human && allied(g, m.nat, g.human) && m.nat !== f.nat)) {
         const whose = m.nat === g.human ? 'Your' : `The ${layer}`;
-        headline(g, 'battle', `${whose} minefield ${where} sinks a ${g.nations[f.nat]?.adj ?? f.nat} ${one(c)} of ${fleetName(f)}.`, m.nat);
+        headline(g, 'battle', `${whose} minefield ${where} sinks ${aAn(g.nations[f.nat]?.adj ?? f.nat)} ${g.nations[f.nat]?.adj ?? f.nat} ${one(c)} of ${fleetName(f)}.`, m.nat);
       }
     }
   }

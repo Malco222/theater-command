@@ -6,6 +6,7 @@ import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { addCorps, assess, atWar, createGame, computeSupply, handsUpIn, monthsUnfed, setWar } from '../src/campaign/game';
 import { turnToDate } from '../src/core/ticket';
 import { carrierRules } from '../src/campaign/air';
+import { aAn } from '../src/campaign/articles';
 import { fleetKnown } from '../src/campaign/carriers';
 import { fogOn } from '../src/campaign/intel';
 import { afterCrossing, closedTo, fleetPower, landCorps, landingOpts, planLanding, sail, seaHold, shipCount, surfaceShips } from '../src/campaign/navy';
@@ -256,5 +257,21 @@ describe('mend 3: troops cut off overseas are told one count of months, and the 
     // Ashore this month with the order the card reckons, the corps is unfed at each month's end: `months` of them, this one counted.
     expect(all).toContain(`on what it carries, this month counted: until ${monthOf(g.turn + h.months - 1)} ends`);
     expect(monthsUnfed(1)).toBe(3);
+  });
+});
+
+describe('mend 4: "a" or "an" before a nation\'s name', () => {
+  it('goes by the sound of the word', () => {
+    expect(['American', 'Italian', 'Indian', 'Australian', 'Egyptian', 'Iraqi', 'Ethiopian', 'Omani'].map((w) => aAn(w))).toEqual(Array(8).fill('an'));
+    expect(['British', 'Japanese', 'German', 'French', 'Ukrainian', 'Uruguayan', 'European', 'Soviet', 'Chinese', 'Dutch'].map((w) => aAn(w))).toEqual(Array(10).fill('a'));
+    expect([aAn('American', true), aAn('British', true)]).toEqual(['An', 'A']);
+  });
+
+  it('a landing thrown back is "An Italian landing", and every nation\'s article fits its name', () => {
+    const { g, cs, to } = forMalta(6);
+    const r = landCorps(g, cs, to);
+    expect(r.taken).toBe(false);
+    expect(g.headlines.some((h) => h.text === 'An Italian landing at Malta is thrown back into the sea.')).toBe(true);
+    for (const n of Object.values(g.nations)) expect(`${aAn(n.adj)} ${n.adj}`).not.toMatch(/^a [AEIO]|^an [^AEIOU]/);
   });
 });

@@ -23,6 +23,7 @@
 // beside it (openRoad). The same reading leads the alarms of his home ground with the help that can come.
 // Nothing is written and no dice are thrown.
 import { clamp } from '../core/math';
+import { aAn } from './articles';
 import { turnToDate } from '../core/ticket';
 import { armyCard } from './armies';
 import { specOf } from './economy';
@@ -409,15 +410,15 @@ const monthsWord = (m: number): string => `${m} ${m === 1 ? 'month' : 'months'}`
 function enemyWords(g: Game, region: number, by: string, viewer: string, town: boolean, seen?: Uint8Array): { who: string; many: boolean } {
   const adj = g.nations[by]?.adj ?? 'Enemy';
   const card = armyCard(g, region, by, viewer, town, seen);
-  if (!card) return { who: `A ${adj} army`, many: false };
+  if (!card) return { who: `${aAn(adj, true)} ${adj} army`, many: false };
   const n = card.corpsCount;
   if (n === 1) {
     const r = g.regions[region];
     const c = (town ? r.garr ?? [] : r.units).find((u) => !u.dead && armyOf(u) === by);
     const kind = card.known === 'full' && c ? KIND_WORDS[c.kind] : undefined;
-    return { who: kind ? `A ${adj} corps of ${kind}` : `A ${adj} corps`, many: false };
+    return { who: kind ? `${aAn(adj, true)} ${adj} corps of ${kind}` : `${aAn(adj, true)} ${adj} corps`, many: false };
   }
-  return n === 2 ? { who: `2 ${adj} corps`, many: true } : { who: `A ${adj} army of ${n} corps`, many: false };
+  return n === 2 ? { who: `2 ${adj} corps`, many: true } : { who: `${aAn(adj, true)} ${adj} army of ${n} corps`, many: false };
 }
 
 /** An army of his that might come: his corps in the field of one province that can march (no forts, none inside a town, none on leave). */

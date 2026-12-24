@@ -4,6 +4,7 @@
 // lives in data/campaign/navy.json and data/campaign/seas.json.
 
 import { chartDist, seaDist } from './wrap';
+import { aAn } from './articles';
 import { byHand } from './depth';
 import { SIGHT, fogOn, sightOf } from './intel';
 import { STAFF_FOG, underFog } from './staffknows';
@@ -2158,8 +2159,8 @@ export function landCorps(g: Game, cs: Corps[], to: Region, fight?: (cs: Corps[]
     if (taken && to.ctrl !== held) g.flags[`isleTook:${to.id}`] = (g.flags[`isleTook:${to.id}`] ?? 0) + 1;
   }
   const adj = g.nations[nat].adj;
-  if (air) headline(g, 'battle', taken ? `${adj} airborne troops take ${to.name} from the air.` : `A ${adj} airborne assault on ${to.name} is beaten off with heavy loss.`, nat, to.id, { arm: 'land', won: taken ? nat : held, lost: taken ? held : nat });
-  else headline(g, 'battle', taken ? `${adj} troops land at ${to.name} from the sea.` : `A ${adj} landing at ${to.name} is thrown back into the sea.`, nat, to.id, { arm: 'land', won: taken ? nat : held, lost: taken ? held : nat });
+  if (air) headline(g, 'battle', taken ? `${adj} airborne troops take ${to.name} from the air.` : `${aAn(adj, true)} ${adj} airborne assault on ${to.name} is beaten off with heavy loss.`, nat, to.id, { arm: 'land', won: taken ? nat : held, lost: taken ? held : nat });
+  else headline(g, 'battle', taken ? `${adj} troops land at ${to.name} from the sea.` : `${aAn(adj, true)} ${adj} landing at ${to.name} is thrown back into the sea.`, nat, to.id, { arm: 'land', won: taken ? nat : held, lost: taken ? held : nat });
   return { ok: true, taken, lostAtSea, report, surprise, air };
 }
 
@@ -4789,7 +4790,7 @@ export function huntSubs(g: Game, nat: string, nights?: ConvoyNights): Record<nu
     const told = !g.human || g.human === nat || allied(g, g.human, nat) || quarry.some((f) => f.nat === g.human);
     const subsSunk = `${sunk} ${g.nations[quarry[0].nat].adj} submarine${sunk === 1 ? '' : 's'}`;
     // (The harbour patrols' line counts one boat in words, the UI director's of 20:04Z; the older lines stand as they were.)
-    const sinks = groups.length || !first || atSea(first) || sunk !== 1 ? subsSunk : `a ${g.nations[quarry[0].nat].adj} submarine`;
+    const sinks = groups.length || !first || atSea(first) || sunk !== 1 ? subsSunk : `${aAn(g.nations[quarry[0].nat].adj)} ${g.nations[quarry[0].nat].adj} submarine`;
     if (told) routineNews(g, `hunt:${nat}:${z}`, 'battle', `${who} sink ${sinks} ${seaWhere(zone.name)}${cost ? `, for the loss of ${cost} destroyer${cost === 1 ? '' : 's'}` : ''}.`, `${subsSunk} sunk ${seaWhere(zone.name)}`, nat, undefined, { arm: 'sea', won: nat, lost: quarry[0].nat });
   }
   return out;
