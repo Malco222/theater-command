@@ -7302,8 +7302,8 @@ function todoRows(s: Game): TodoRow[] {
   // this list never said so.) Each of the two from a year before it runs out: plain, amber from three months, red while
   // the need is not met (runningdry.ts). Where the list is long a plain one is the last to join the chores' row.
   try {
-    const v = pictureStores(s);
-    if (v) for (const good of STOCKS) { const row = dryRow(s, me.id, v, good, dryOf(v, good)); if (row) out.push(row.tone ? row : { ...row, chore: 3, said: `${row.t.toLowerCase()} (${good === 'oil' ? 'OIL' : 'SUPPLIES'})` }); }
+    const v = pictureStores(s), ways = new Map();
+    if (v) for (const good of STOCKS) { const row = dryRow(s, me.id, v, good, dryOf(v, good), ways); if (row) out.push(row.tone ? row : { ...row, chore: 3, said: `${row.t.toLowerCase()} (${good === 'oil' ? 'OIL' : 'SUPPLIES'})` }); }
   } catch { /* the list stands without the rows */ }
   // (Release 2, takenheld.ts) Ground of his that nobody holds goes back to its people: a press goes where one corps would hold the most of it.
   const thin = takenRow(s);

@@ -18,6 +18,7 @@ import { workingFactories } from './rails';
 import { RES, fieldOut, fieldOverseas, fieldYield, laneKey, navyAllowance, plantRate, shortageWords, type Book, type Good, type Lane, type ResLine, type StoresView } from './resources';
 import { TECH, techOf, whyNotResearch } from './tech';
 import { townName } from './towns';
+import type { TradeCtx } from './trade';
 import type { Game, Region } from './types';
 
 /**
@@ -173,15 +174,15 @@ function laneHelp(g: Game, nat: string, l: Lane, good: Good): DryHelp | null {
   return { text: `Raiders sink ${pc(1 - l.flow)} of what ${l.name} carries, ${num(lost)} a month. Warships save part of it: ESCORT THIS LANE, on a fleet's page.`, gain: lost, region: -1 };
 }
 
-/** What a neutral sells this month that he could still bid for. */
-function saleHelp(g: Game, nat: string, good: Good): DryHelp[] {
+/** What a neutral sells this month that he could still bid for. `ways`: the open sea lanes, looked up once for all of them. */
+function saleHelp(g: Game, nat: string, good: Good, ways: TradeCtx): DryHelp[] {
   if (!bargainRules(g)) return [];
   const out: { said: string; gives: number; at: number }[] = [];
   for (const row of rowsOf(g)) {
     const h = heldOf(g, row.id), S = g.nations[row.seller];
     if (!S || !h?.round || h.round.opened !== g.turn || h.round.bids[nat] !== undefined) continue;
     const gives = goodsOf(g, row)[good];
-    if (gives < 0.3 || whyNoBargain(g, row, nat) !== null) continue;
+    if (gives < 0.3 || whyNoBargain(g, row, nat, ways) !== null) continue;
     out.push({ said: `${row.name} (${num(gives)} a month; the card at ${S.capital >= 0 ? placeName(g.regions[S.capital].name) : theName(S)})`, gives, at: S.capital });
   }
   if (!out.length) return [];
@@ -189,7 +190,7 @@ function saleHelp(g: Game, nat: string, good: Good): DryHelp[] {
   return [{ text: `For sale this month, for ${inMonths(BARGAINS.term)}: ${list(best.map((x) => x.said))}. The best bid wins.`, gain: best[0].gives, region: best[0].at }];
 }
 
-function oilHelps(g: Game, nat: string, v: StoresView): DryHelp[] {
+function oilHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[] {
   const out: DryHelp[] = [], b = v.oil;
   // His own fields: in other hands, set alight, or kept shut from the air.
   const mine = new Set<number>();
@@ -218,7 +219,7 @@ function oilHelps(g: Game, nat: string, v: StoresView): DryHelp[] {
       gain: near.reduce((n, x) => n + x.gives, 0), region: near[0].r.id,
     });
   }
-  out.push(...saleHelp(g, nat, 'oil'));
+  out.push(...saleHelp(g, nat, 'oil', ways));
   // Fuel made at home: the next step of the research that makes it, for the factories he has working.
   const T = techOf(g, nat);
   const next = T ? TECH.techs.find((t) => !!t.oil && !T.done.includes(t.id) && t.needs.every((x) => T.done.includes(x)) && !/no such technology/.test(whyNotResearch(g, nat, t.id) ?? '')) : undefined;
@@ -241,7 +242,7 @@ function oilHelps(g: Game, nat: string, v: StoresView): DryHelp[] {
   return out;
 }
 
-function supplyHelps(g: Game, nat: string, v: StoresView): DryHelp[] {
+function supplyHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[] {
   const out: DryHelp[] = [], b = v.sup;
   for (const l of v.lanes) { const h = laneHelp(g, nat, l, 'sup'); if (h) out.push(h); }
   // Farms in his own towns (buildings.ts), counted where the builders could start on them today, and factories in ruins.
@@ -262,7 +263,7 @@ function supplyHelps(g: Game, nat: string, v: StoresView): DryHelp[] {
   }
   const back = wrecked * RES.sup.factory;
   if (back >= 0.5) out.push({ text: `Wrecked factories at home cost ${num(back)} a month, the most of it at ${townName(g.regions[worst])}: repair them (DAMAGED TOWNS).`, gain: back, region: worst });
-  out.push(...saleHelp(g, nat, 'sup'));
+  out.push(...saleHelp(g, nat, 'sup', ways));
   // (What his bread trains take leaves the depots beside the month's books, bread.ts: the figure above does not have it.)
   if (runsOf(g, nat).length) { const bill = breadBill(g, nat); if (bill >= 0.05) out.push({ text: `Your BREAD TRAINS take ${num(bill)} a month more out of these depots.`, gain: bill, region: -1 }); }
   const army = b.spend.find((l) => l.key === 'army')?.amount ?? 0;
@@ -271,8 +272,8 @@ function supplyHelps(g: Game, nat: string, v: StoresView): DryHelp[] {
 }
 
 /** What he can do about it, what would bring the most first; then where the most of it goes; then what only a peace would bring, and what is lost for good (the page alone shows these two). */
-export function dryHelps(g: Game, nat: string, v: StoresView, good: Good): DryHelp[] {
-  const all = (good === 'oil' ? oilHelps : supplyHelps)(g, nat, v), rank = (h: DryHelp): number => (h.gone ? 3 : h.peace ? 2 : h.drain ? 1 : 0);
+export function dryHelps(g: Game, nat: string, v: StoresView, good: Good, ways: TradeCtx = new Map()): DryHelp[] {
+  const all = (good === 'oil' ? oilHelps : supplyHelps)(g, nat, v, ways), rank = (h: DryHelp): number => (h.gone ? 3 : h.peace ? 2 : h.drain ? 1 : 0);
   return all.map((h, i) => ({ h, i })).sort((a, b) => rank(a.h) - rank(b.h) || (a.h.drain ? 0 : b.h.gain - a.h.gain) || a.i - b.i).map((x) => x.h);
 }
 
@@ -280,9 +281,9 @@ export function dryHelps(g: Game, nat: string, v: StoresView, good: Good): DryHe
 const TOLD = 3;
 
 /** The row of the chief's list for one stock, or null while there is nothing to say. `tone` as every row's: 2 red, 1 amber, none plain. */
-export function dryRow(g: Game, nat: string, v: StoresView, good: Good, state: DryState): { k: string; t: string; tip: string; tone?: number } | null {
+export function dryRow(g: Game, nat: string, v: StoresView, good: Good, state: DryState, ways?: TradeCtx): { k: string; t: string; tip: string; tone?: number } | null {
   if (!state) return null;
-  const b = v[good], helps = dryHelps(g, nat, v, good).filter((h) => !h.gone && !h.peace);
+  const b = v[good], helps = dryHelps(g, nat, v, good, ways).filter((h) => !h.gone && !h.peace);
   const drain = helps.find((h) => h.drain), first = helps.filter((h) => !h.drain).slice(0, drain ? TOLD - 1 : TOLD);
   const told = [...first, ...(drain ? [drain] : [])].map((h) => h.text);
   const into = largest(b.income, v.lanes), outOf = largest(b.spend, v.lanes);
