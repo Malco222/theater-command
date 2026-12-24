@@ -2,6 +2,7 @@
 
 #include "Battle/AirStage.h"
 #include "Battle/DeckCrewCore.h"
+#include "Battle/FleetSwell.h" // (the lace the ships' torn foam is cut from, row "seafoam")
 #include "Battle/SeaBattleScreen.h"
 #include "Battle/SeaBroadside.h" // (her own guns: the lean, the recoil, the broadside's camera)
 #include "Battle/SeaFeed.h"
@@ -28,6 +29,7 @@
 #include "Campaign/CampaignHUD.h"
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/CampaignMiniatures.h"
+#include "Campaign/CampaignTextures.h"
 #include "Campaign/TheaterStillMesh.h"
 #include "Components/AudioComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -1898,6 +1900,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	}
 	bLimpLooks = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaLimpLooks=");
 	bRealWater = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaRealWater="); // (the real water: OpenRealSea)
+	bTornFoam = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaFoam="); // (the ships' foam on the stage's sea: OpenFoam)
 	LastStrike.Reset();
 	// (the finer ships of 22 December, each off by default until the Mac's frame check and the art director pass it.
 	// -TheaterSeaFineShips=1: each ship drawn with the battle modeller's finished model where the game has one for her, set on
@@ -2163,8 +2166,13 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			MarkInk->SetScalarParameterValue(TEXT("Brightness"), static_cast<float>(WakeBright));
 		}
 		// (the foam on the map's wake ink, its noise breaking it up as it ages: Brightness a little over the marks' to
-		// match their white, as its foam colour is greyer; no west edge at sea)
-		if (UMaterialInterface* Wake = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_Wake.M_Wake")))
+		// match their white, as its foam colour is greyer; no west edge at sea; under bTornFoam on its own ink)
+		bTornFoam = bTornFoam && OpenFoam();
+		if (bTornFoam)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Sea battle: the ships' foam torn into bubbles and threads (-TheaterSeaFoam=1, release 2)."));
+		}
+		else if (UMaterialInterface* Wake = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_Wake.M_Wake")))
 		{
 			FoamInk = UMaterialInstanceDynamic::Create(Wake, this);
 			FoamInk->SetScalarParameterValue(TEXT("Brightness"), static_cast<float>(WakeBright * 1.15));
@@ -3775,8 +3783,12 @@ void ASeaBattle::DrawMarks()
 	{
 		FV.Add(World(P.X, P.Y, Z));
 		FN.Add(FVector::UpVector);
-		FU.Add(UV);
-		if (bInk)
+		FU.Add(bTornFoam ? FVector2D(0.0, 1.0) : UV);
+		if (bTornFoam) // (its own ink's words: how much fresh foam, how much old, none of a wave's own water)
+		{
+			FC.Add(FColor(Byte(Much * Whole), Byte(Much), 0, 255));
+		}
+		else if (bInk)
 		{
 			FC.Add(FColor(Byte(White), Byte(Whole), bBand ? 255 : 0, Byte(Much)));
 		}
@@ -3853,13 +3865,18 @@ void ASeaBattle::DrawMarks()
 	// breaking up and fading to nothing by WakeRun astern, never a crisp line of one width, never brighter far out than
 	// at her stern. A point's place astern is how long ago she laid it times her speed then, so a ship that slows or
 	// stops leaves her old wake to age on, and a stopped ship makes none.
+	// (under bTornFoam, row "seafoam", all of that and the tracks below are Battle/SeaFoam's one sheet instead)
+	if (bTornFoam)
+	{
+		LayFoam(FV, FN, FU, FC, FT);
+	}
 	TSet<int32> Afloat;
 	for (const SeaShow::ShipOut& Ship : S.Show.Ships())
 	{
 		Afloat.Add(Ship.Key);
 	}
 	TArray<TArray<FStation>> Bands, Wakes2;
-	for (auto It = Wakes.CreateIterator(); It; ++It)
+	for (auto It = Wakes.CreateIterator(); It && !bTornFoam; ++It)
 	{
 		TArray<FWakePoint>& Path = It.Value();
 		int32 Old = 0;
@@ -3987,7 +4004,7 @@ void ASeaBattle::DrawMarks()
 	for (const SeaShow::ShipOut& Ship : S.Show.Ships())
 	{
 		const bool bMaking = Ship.Doing != SeaShow::Fate::Sinking || Ship.Down < 0.4;
-		if (!bMaking || !Ship.bShown || Ship.Wake <= 0.12)
+		if (bTornFoam || !bMaking || !Ship.bShown || Ship.Wake <= 0.12)
 		{
 			continue;
 		}
@@ -4152,7 +4169,7 @@ void ASeaBattle::DrawMarks()
 	// fired, but a streak of bubbles TrackStreak metres behind its (unseen) torpedo, brightest just behind the head,
 	// widening three times and breaking up to nothing at its tail; an oxygen torpedo's a third as strong. A track whose
 	// torpedo has struck or run out goes in TrackFade seconds.
-	for (auto It = Tracks.CreateIterator(); It; ++It)
+	for (auto It = Tracks.CreateIterator(); It && !bTornFoam; ++It)
 	{
 		const FTrackLine& Line = It.Value();
 		const double Left = Line.StopT < 0.0 ? 1.0 : 1.0 - (Now - Line.StopT) / TrackFade;
@@ -4464,13 +4481,11 @@ void ASeaBattle::OpenRealSea(uint64 Seed, const FVector& SunWay)
 	Stage->ShowSea(false);
 }
 
-void ASeaBattle::LayRealSea()
+void ASeaBattle::GatherWakes(FleetWake::Scene& Into)
 {
 	using namespace SeaParts;
 	FSeaBattleState& S = *State;
 	const double Now = S.BattleT;
-	const FVector EyeBoard = BoardOf(EyeAt);
-	FleetWake::Scene& Into = RealSea->Scene();
 	Into.Now = Now;
 	Into.Ships.clear();
 	Into.Tracks.clear();
@@ -4606,6 +4621,90 @@ void ASeaBattle::LayRealSea()
 		Track.Strong = FMath::Clamp(Left * WakeStrength * (Line.bOxygen ? 1.0 / 3.0 : 1.0), 0.0, 1.0);
 		Track.Along = Run;
 	}
+}
+
+bool ASeaBattle::OpenFoam()
+{
+	UMaterialInterface* Torn = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_SeaFoam.M_SeaFoam"));
+	if (!Torn)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Sea battle: M_SeaFoam is missing (run Tools/build_content.sh once to make it): the wakes stay on M_Wake."));
+		return false;
+	}
+	if (!FoamLace)
+	{
+		static constexpr int32 Side = 512;
+		std::vector<uint8_t> Lace;
+		FleetSwell::MakeLace(Side, Lace);
+		TArray<FColor> Pixels;
+		Pixels.SetNumUninitialized(Side * Side);
+		for (int32 K = 0; K < Pixels.Num(); ++K)
+		{
+			Pixels[K] = FColor(Lace[K * 4], Lace[K * 4 + 1], Lace[K * 4 + 2], Lace[K * 4 + 3]);
+		}
+		FoamLace = CampaignTextures::Create(Side, Side, Pixels, false, true, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("SeaFoamLace")));
+	}
+	const FLinearColor Sky = SeaSkyNow();
+	FoamInk = UMaterialInstanceDynamic::Create(Torn, this);
+	FoamInk->SetTextureParameterValue(TEXT("Lace"), FoamLace);
+	FoamInk->SetScalarParameterValue(TEXT("Brightness"), static_cast<float>(WakeBright * 1.15));
+	FoamInk->SetScalarParameterValue(TEXT("UnitsPerMetre"), static_cast<float>(UnitsPerMetre));
+	FoamInk->SetVectorParameterValue(TEXT("SkyLight"), FLinearColor(Sky.R, Sky.G, Sky.B, 1.0f));
+	// (the water's own dark under that sky: the stage's sea near the eye, as the Mac's pictures of 23 December have it)
+	FoamInk->SetVectorParameterValue(TEXT("Deep"), FLinearColor(Sky.R * 0.007f, Sky.G * 0.018f, Sky.B * 0.022f, 1.0f));
+	if (Stage)
+	{
+		Stage->TearCaps(FoamLace);
+	}
+	return true;
+}
+
+void ASeaBattle::LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2D>& U, TArray<FColor>& C, TArray<int32>& T)
+{
+	GatherWakes(FoamScene);
+	const FVector EyeBoard = BoardOf(EyeAt);
+	const FVector Sun = bFieldDay ? DayKeyWay() : Stage ? Stage->TowardSun() : FVector(0.5, 0.5, 0.7);
+	SeaFoam::Look By;
+	By.EyeX = EyeBoard.X;
+	By.EyeY = EyeBoard.Y;
+	By.EyeZ = FMath::Max(EyeBoard.Z, 1.0);
+	const FVector Way = (BoardOf(EyeAt + EyeFacing.Vector() * 1000.0) - EyeBoard).GetSafeNormal();
+	By.WayX = Way.X;
+	By.WayY = Way.Y;
+	By.WayZ = Way.Z;
+	By.HalfWide = FMath::DegreesToRadians(FMath::Clamp(EyeLens, 2.0, 120.0) * 0.5);
+	By.SunX = Sun.Y; // (the board's east is the world's Y, its north the world's X)
+	By.SunY = Sun.X;
+	By.SunZ = Sun.Z;
+	SeaFoam::Lay(FoamScene, By, FoamSheet);
+	auto Byte = [](float X) { return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(X * 255.0f), 0, 255)); };
+	const int32 First = V.Num(), Count = static_cast<int32>(FoamSheet.Points.size());
+	V.Reserve(First + Count);
+	N.Reserve(First + Count);
+	U.Reserve(First + Count);
+	C.Reserve(First + Count);
+	for (const SeaFoam::Point& P : FoamSheet.Points)
+	{
+		V.Add(World(P.X, P.Y, P.Z));
+		N.Add(FVector::UpVector);
+		U.Add(FVector2D(P.Sky, P.Lit));
+		C.Add(FColor(Byte(P.Fresh), Byte(P.Old), Byte(P.Water), 255));
+	}
+	T.Reserve(T.Num() + static_cast<int32>(FoamSheet.Index.size()));
+	for (const int32 K : FoamSheet.Index)
+	{
+		T.Add(First + K);
+	}
+}
+
+void ASeaBattle::LayRealSea()
+{
+	using namespace SeaParts;
+	FSeaBattleState& S = *State;
+	const double Now = S.BattleT;
+	const FVector EyeBoard = BoardOf(EyeAt);
+	FleetWake::Scene& Into = RealSea->Scene();
+	GatherWakes(Into);
 
 	auto Patch = [&Into](const FVector2D& At, const FVector2D& Way, double A, double B, int32 Key) -> FleetWake::Patch&
 	{

@@ -107,6 +107,11 @@ struct FVector
 	FVector operator^(const FVector& V) const { return FVector(Y * V.Z - Z * V.Y, Z * V.X - X * V.Z, X * V.Y - Y * V.X); }
 	bool operator==(const FVector& V) const { return X == V.X && Y == V.Y && Z == V.Z; }
 	bool operator!=(const FVector& V) const { return !(*this == V); }
+	FVector GetSafeNormal(double Tolerance = 1.e-8) const
+	{
+		const double Sum = X * X + Y * Y + Z * Z;
+		return Sum > Tolerance ? *this * (1.0 / std::sqrt(Sum)) : FVector();
+	}
 	static const FVector ZeroVector;
 	static const FVector UpVector;
 };
