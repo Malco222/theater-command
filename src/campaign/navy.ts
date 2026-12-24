@@ -1331,8 +1331,8 @@ export function afterCrossing(cs: Corps[], risk: number): Corps[] {
 export const sailReach = (g: Game, nat?: string): number => (farOn(g) && (nat === undefined || ownShips !== nat) ? NAVY.sail?.reach ?? 0 : 0);
 
 /** The fewest seas a nation's ships cross from a coast to every sea (1 for the coast's own seas; closed seas and shut straits kept out), and the sea before each on the way. */
-interface ConvoySteps { steps: Int16Array; prev: Int16Array }
-function convoySteps(g: Game, nat: string, from: Region): ConvoySteps {
+export interface ConvoySteps { steps: Int16Array; prev: Int16Array }
+export function convoySteps(g: Game, nat: string, from: Region): ConvoySteps {
   const R = readingOf(g);
   if (!R) return stepsNow(g, nat, from);
   const k = `${nat}|${from.id}`;
@@ -1462,7 +1462,7 @@ export function whyNotShip(g: Game, c: Corps, to: Region, rides = false): string
 }
 
 /** Why a corps cannot be shipped to a friendly port, the sea between left aside (`whyNotShip`). */
-function whyNotQuay(g: Game, c: Corps, to: Region, rides = false): string | null {
+export function whyNotQuay(g: Game, c: Corps, to: Region, rides = false): string | null {
   const n = g.nations[c.nat], from = g.regions[c.reg];
   if (n.sealift <= 0) return `${n.name} has no shipping to move an army by sea.`;
   // (1.5.3; the playtest's find 17.) A garrison has not moved: it is told what it is and how it comes out, as the railway

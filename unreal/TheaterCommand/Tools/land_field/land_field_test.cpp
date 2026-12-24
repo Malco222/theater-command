@@ -311,6 +311,13 @@ namespace
 		for (const Base B : Kinds)
 		{
 			const BaseMesh& M = G.BaseOf(B);
+			if (G.SnowLying() > 0.0 && (B == Base::Tuft || B == Base::TallGrass))
+			{
+				// (with snow lying a tuft is a bunch of dead blades by itself: slabs crossed on the white like straw)
+				Bad += !M.bGrass && M.Cards.Empty() && M.Near.Tris() > 60 && M.Near.Tris() < 400 && M.Height > 0.3f && M.Height < 1.1f ? 0 : 1;
+				Said += (Said.empty() ? "" : ", ") + M.Name + Fmt(" %.0f with no slabs", static_cast<double>(M.Near.Tris()));
+				continue;
+			}
 			bool bOk = M.bGrass && !M.Near.Empty() && !M.Cards.Empty() && M.Far.Empty() && M.Sprigs.Empty() && M.Cards.Uvs.size() == 2 * M.Cards.Points();
 			for (const float U : M.Cards.Uvs) bOk = bOk && U >= 0.0f && U <= 1.0f;
 			double Foot = 1e9, Top = -1e9;
@@ -1164,6 +1171,66 @@ int main(int Argc, char** Argv)
 		if (Arable > 0.0 && !F.Steppe.bOn && !bRegion) // Normandy's July only: a region's harvest keeps its own calendar
 			Check(Area["stubble"] <= 0.035 * Arable, "mid-July: the harvest barely begun (stubble 3% of the arable at most)", Fmt("stubble %.1f%% of the arable", 100.0 * Area["stubble"] / Arable));
 	}
+	if (F.Tried("openroads") && (F.Steppe.bOn || bRegion))
+	{
+		// The roads of open country (the trial "openroads"): none cut off where the rules' field works lie across it, none
+		// farther from the rules' own road than a cart would cut a corner, and over the steppe no jog like a stair's.
+		auto GroundIs = [&F](double X, double Y) -> std::string {
+			const int I = static_cast<int>(std::floor(X / F.Cell)), J = static_cast<int>(std::floor(Y / F.Cell));
+			if (I < 0 || J < 0 || I >= F.Cols || J >= F.Rows) return "";
+			const int K = F.Ground[static_cast<size_t>(J) * F.Cols + I];
+			return K >= 0 && static_cast<size_t>(K) < F.Grounds.size() ? F.Grounds[static_cast<size_t>(K)] : "";
+		};
+		int CutOff = 0, Jogs = 0;
+		double Strays = 0.0, Sharpest = 0.0;
+		for (const auto& L : G.Lanes())
+		{
+			if (L.size() < 40) continue;
+			for (const bool bBack : { false, true })
+			{
+				const auto A = bBack ? L.back() : L.front(), B = bBack ? L[L.size() - 16] : L[15];
+				const double Long = std::max(1e-6, std::hypot(A.first - B.first, A.second - B.second));
+				const double Ux = (A.first - B.first) / Long, Uy = (A.second - B.second) / Long;
+				bool bMet = false;
+				for (const auto& O : G.Lanes())
+					for (size_t K = 0; K < O.size() && !bMet; K += 4) bMet = &O != &L && std::hypot(O[K].first - A.first, O[K].second - A.second) < 12.0;
+				// (dug ground right behind its end, and a road again behind that)
+				bool bDug = false, bRoad = false;
+				for (double S = 10.0; S < 260.0 && !bRoad; S += 5.0)
+				{
+					const std::string At = GroundIs(A.first + Ux * S, A.second + Uy * S);
+					if (S < 40.0 && At == "works") bDug = true;
+					bRoad = bDug && At == "road";
+				}
+				CutOff += !bMet && bRoad ? 1 : 0;
+			}
+			for (size_t K = 0; K < L.size(); K += 5)
+			{
+				const double X = L[K].first, Y = L[K].second;
+				if (X < 0.0 || Y < 0.0 || X >= F.Width() || Y >= F.Depth() || GroundIs(X, Y) == "works") continue;
+				double Least = 1e9;
+				for (double Dy = -50.0; Dy <= 50.0; Dy += F.Cell)
+					for (double Dx = -50.0; Dx <= 50.0; Dx += F.Cell)
+						if (GroundIs(X + Dx, Y + Dy) == "road" || GroundIs(X + Dx, Y + Dy) == "bridge" || GroundIs(X + Dx, Y + Dy) == "blown")
+						{
+							const double Cx = (std::floor((X + Dx) / F.Cell) + 0.5) * F.Cell, Cy = (std::floor((Y + Dy) / F.Cell) + 0.5) * F.Cell;
+							Least = std::min(Least, std::max(0.0, std::hypot(Cx - X, Cy - Y) - 0.5 * F.Cell));
+						}
+				Strays = std::max(Strays, std::min(Least, 99.0));
+				if (F.Steppe.bOn && K >= 15 && K + 15 < L.size() && !(F.bTown && std::hypot(X - F.TownX, Y - F.TownY) < 1.5 * F.TownR))
+				{
+					// (how much it turns within 60 m)
+					const double A0 = std::atan2(Y - L[K - 15].second, X - L[K - 15].first), A1 = std::atan2(L[K + 15].second - Y, L[K + 15].first - X);
+					const double Turn = std::fabs(std::remainder(A1 - A0, 6.28318530717959)) * 57.29578;
+					Sharpest = std::max(Sharpest, Turn);
+					Jogs += Turn > 25.0 ? 1 : 0;
+				}
+			}
+		}
+		Check(CutOff == 0, "no road is cut off at the field works dug across it (it runs on behind them)", Fmt("%.0f ends", static_cast<double>(CutOff)));
+		Check(Strays < 35.0, "a road keeps to the rules' own", Fmt("%.1f m off it at the most", Strays));
+		if (F.Steppe.bOn) Check(Jogs == 0, "a road over the steppe bends, it does not jog from square to square", Fmt("%.0f places, %.0f degrees within 60 m at the most", static_cast<double>(Jogs), Sharpest));
+	}
 	std::printf("  triangles: near %zu, far %zu, built %zu, ring %zu; instances %zu\n", T.NearTris, T.FarTris, T.BuiltTris, T.RingTris, T.Instances);
 	size_t NearMax = 0, FarMax = 0, BuiltMax = 0, NearSum = 0, FarSum = 0;
 	for (const LandField::Tile& Tl : G.Tiles())
@@ -1341,7 +1408,8 @@ int main(int Argc, char** Argv)
 				Turned += Most > 6.0 ? 1 : 0;
 			}
 			Check(Moved == 0, "the ground keeps its shape under them", Fmt("%.0f tiles moved", static_cast<double>(Moved)));
-			Check(Fields > 5 && Turned * 20 <= Fields, "each field keeps its own colour", Fmt("%.0f of %.0f fields more than 6 of 255 off, the worst %.1f", Turned, Fields, Worst));
+			// (standing corn is trodden to mud far less with its rows drawn, so a field of it is 6 to 13 lighter and warmer)
+			Check(Fields > 5 && Turned * 5 <= 2 * Fields && Worst < 14.0, "each field keeps its own colour", Fmt("%.0f of %.0f fields more than 6 of 255 off, the worst %.1f", Turned, Fields, Worst));
 		}
 	}
 	// The bocage's farmhouses built to the vehicles' detail (release 2, the trial "houses", LandHouse), and their barns and

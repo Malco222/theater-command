@@ -125,8 +125,9 @@ describe('the order of the rows (ruling 64)', () => {
     // A land battle carries two figures, ours first; the front's row carries its count.
     expect(rows[2].figures).toEqual([{ n: '9,000', label: 'lost' }, { n: '20,000', label: 'theirs' }]);
     expect(rows[3].figures).toEqual([{ n: '2', label: 'provinces' }]);
-    // (Version 84.2.6: "WON from ..." and the count as the figure; the line is "No battle was fought.")
-    expect(rows[3].line).toBe('No battle was fought.');
+    // (Version 84.2.6: "WON from ..." and the count as the figure. The Pacific playtest of 24 December 2026, J27: the line,
+    // "No battle was fought.", named no place; it names the provinces, cut here to the room of the browser's row.)
+    expect(rows[3].line).toMatch(/^Taken without a battle: .+/);
     expect(rows[3].figures[0].n).toBe('2');
     // Each battle row opens its battle report, and shows its place on the map.
     expect(rows[2].report).toEqual({ type: 'land', id: g.reports[g.reports.length - 3].id });
@@ -189,8 +190,10 @@ describe('the order of the rows (ruling 64)', () => {
     const mark = monthMark(g, ME);
     sea(g, { attNat: ME, defNat: 'UK', att: [fleet(ME, 'Baltic Fleet', { bb: 1, dd: 3 })], def: [fleet('UK', 'Home Fleet', { cv: 1, dd: 2 }, { cv: 1 })], won: true });
     const home = germanCity(g);
+    // (Two towns since the fourth round: two raids on one town are one row, tests/month-rows-voice-r2.)
+    const other = g.regions.find((r) => r.owner === ME && r.ctrl === ME && isCity(g, r) && r.id !== g.nations[ME].capital && r.id !== home.id)!;
     air(g, home, { attNat: 'UK', defNat: ME, att: [wing('UK', 0, 60, 0, 4)], def: [wing(ME, 30, 0, 2)], won: true, mission: 'night' });
-    air(g, home, { attNat: 'UK', defNat: ME, att: [wing('UK', 0, 60, 0, 9)], def: [wing(ME, 30, 0, 1)], won: false });
+    air(g, other, { attNat: 'UK', defNat: ME, att: [wing('UK', 0, 60, 0, 9)], def: [wing(ME, 30, 0, 1)], won: false });
     const rows = order(monthCard(g, mark, ME));
     const seaRow = rows.find((r) => r.arm === 'sea')!;
     expect(seaRow).toMatchObject({ sign: 'cv', tag: 'WON', tone: 'good' });
@@ -1046,9 +1049,14 @@ describe("the 3D builder's two wording finds", () => {
     // Poland frees Luxembourg in the first week, and Germany takes it back in the third.
     freed(g, 'LUX', 'POL', 1);
     fell(g, 'LUX', ME, 3);
-    const card = monthCard(g, mark, ME);
+    // (Since the fourth round of 24 December 2026 a fall that touches his war leads where nothing heavier was fought, and is
+    // then in no band: tests/month-lead-news-r2. The card that opens a campaign has no such lead: its band is as it was.)
+    const lead = monthCard(g, mark, ME);
+    expect(lead.bands).toEqual([]);
+    expect(lead.lead).toMatchObject({ tag: 'FALLEN', head: 'Luxembourg capitulates to Germany', ours: 'LUX', tone: 'good' });
+    const card = monthCard(g, mark, ME, { opening: true });
     expect(card.bands.map((b) => [b.word, b.head, b.nats])).toEqual([['FALLEN', 'Luxembourg capitulates to Germany', ['LUX', ME]]]);
-    expect(tagged(card, 'FREED')).toEqual([]);
+    expect([...tagged(card, 'FREED'), ...tagged(lead, 'FREED')]).toEqual([]);
     // With two warnings above it the fall is a red row, and it is FALLEN there too.
     const h = game();
     const m2 = monthMark(h, ME);
@@ -1056,7 +1064,8 @@ describe("the 3D builder's two wording finds", () => {
     news(h, { kind: 'event', warn: 'Oil', text: 'The oil will last two months.', nat: ME });
     freed(h, 'LUX', 'POL', 1);
     fell(h, 'LUX', ME, 3);
-    const c2 = monthCard(h, m2, ME);
+    expect(tagged(monthCard(h, m2, ME), 'FALLEN')).toHaveLength(1);
+    const c2 = monthCard(h, m2, ME, { opening: true });
     expect(tagged(c2, 'FREED')).toEqual([]);
     expect(tagged(c2, 'FALLEN')[0]).toMatchObject({ place: 'Luxembourg', ours: 'LUX', theirs: ME, tone: 'bad', line: 'Luxembourg capitulates to Germany.' });
   });
@@ -1090,8 +1099,9 @@ describe("the 3D builder's two wording finds", () => {
     const card = monthCard(g, mark, ME);
     expect(card.month).toBe('September 1939');
     const band = (nat: string) => card.bands.find((x) => x.nats[0] === nat)!;
-    expect(band('LUX').month).toBeUndefined();
-    expect(band('LUX').when).toBe('week 4');
+    // (Luxembourg's fall leads since the fourth round of 24 December 2026, tests/month-lead-news-r2, and keeps its date there.)
+    expect(card.lead).toMatchObject({ tag: 'FALLEN', ours: 'LUX', when: 'week 4' });
+    expect(card.lead!.month).toBeUndefined();
     // News of the month that has just turned is another country's move: the card gives the month and no week of it
     // (ruling 102: a June card said "July, week 4" before his own July had opened).
     expect(band('POL')).toMatchObject({ month: 'October', week: 1, when: 'as October opens' });
@@ -1107,13 +1117,18 @@ describe('small wrong words, second look (the campaign playtest of 24 December 2
   it('one bomber lost is one, and a raid that hit at a price the staff would not bear says the price', () => {
     const g = game();
     const mark = monthMark(g, ME);
-    air(g, polishCity(g), { att: [wing(ME, 0, 80, 0, 1)] });
-    air(g, polishCity(g), { att: [wing(ME, 0, 225, 0, 69)] });
+    // (Two towns since the fourth round: two raids on one town are one row, and it adds the price up.)
+    const [first, second] = g.regions.filter((r) => r.owner === 'POL' && r.ctrl === 'POL' && isCity(g, r));
+    air(g, first, { att: [wing(ME, 0, 80, 0, 1)] });
+    air(g, second, { att: [wing(ME, 0, 225, 0, 69)] });
     const raids = order(monthCard(g, mark, ME)).filter((r) => r.arm === 'air');
     expect(raids.map((r) => r.figures[0])).toEqual(expect.arrayContaining([{ n: '1', label: 'bomber lost' }, { n: '69', label: 'bombers lost' }]));
     const lines = raids.map((r) => r.line);
     expect(lines).toContain('80 bombers hit its factories.');
     expect(lines).toContain('225 bombers hit its factories. The price was high: 69 of them did not come back.');
+    air(g, second, { att: [wing(ME, 0, 80, 0, 1)] });
+    const both = order(monthCard(g, mark, ME)).filter((r) => r.arm === 'air' && r.region === second.id);
+    expect(both.map((r) => [r.line, r.figures[0]])).toEqual([['Two raids hit its factories. The price was high: 70 bombers did not come back.', { n: '70', label: 'bombers lost' }]]);
   });
 
   it('a town with one factory is not counted: "Its factory"', () => {

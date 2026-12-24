@@ -2198,6 +2198,106 @@ namespace
 	}
 }
 
+/**
+ * The shot a battle opens on (LandGeneralEye::FindOpening and Input::bOpen; release 2, the look "openshot"), for each side
+ * of the recording as its general: from the 250 m he set his army out from, down to the hill view behind a part of his
+ * line. It finds units of his to show with nothing in the way; comes down in one move of three to eight seconds that never
+ * jolts, never sinks under the hill's height or meets a thing; stands at the hill's height and tilt, the sky over the
+ * enemy's ground; goes back up as he presses HILL VIEW again; and is his the moment he moves the view.
+ */
+static void OpeningBench(const LandFeed::Recording& Rec, const LandEye::World& W)
+{
+	const LandGeneralEye::Settings Set = [] { LandGeneralEye::Settings S; S.bLowByHand = S.bStopShort = S.bUnitLead = true; return S; }();
+	for (const int Side : { 0, 1 })
+	{
+		std::vector<LandGeneralEye::OpenUnit> Mine;
+		double Mx = 0.0, My = 0.0;
+		for (size_t B = 0; B < Rec.Blocks.size(); ++B)
+		{
+			if (Rec.Blocks[B].Side != Side) continue;
+			double X = 0.0, Y = 0.0, Least = 1e9, Most = -1e9;
+			int N = 0;
+			for (const LandFeed::Track& Tr : Rec.Tracks)
+				if (Tr.Block == static_cast<int>(B) && !Tr.At.empty() && Tr.Start() < 1.0)
+				{
+					const LandFeed::Spot P = LandFeed::SpotAt(Tr, 0.0);
+					X += P.X; Y += P.Y; ++N;
+					Least = std::min(Least, P.X);
+					Most = std::max(Most, P.X);
+				}
+			if (N == 0) continue;
+			Mine.push_back({ X / N, Y / N, LandGeneralEye::OpenWorth(Rec.Blocks[B].Kind, N), Most - Least });
+			Mx += X / N;
+			My += Y / N;
+		}
+		if (Mine.empty()) continue;
+		Mx /= static_cast<double>(Mine.size());
+		My /= static_cast<double>(Mine.size());
+		const double Facing = Side == 1 ? 3.14159265358979 : 0.0;
+		const auto T0 = std::chrono::steady_clock::now();
+		const LandGeneralEye::OpenShot Shot = LandGeneralEye::FindOpening(Mine, Facing, Rec.Ground.W, Rec.Ground.H, W, Set);
+		const double Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - T0).count();
+		if (!Shot.bFound) { Fault("the opening shot found nothing of his to show"); continue; }
+		LandGeneralEye::Eye Gen;
+		Gen.Begin(Rec, W, Vec(Mx, My, 0.0), Facing, 250.0, Set);
+		LandGeneralEye::Input None, Open;
+		Open.bOpen = true;
+		Open.OpenAt = Shot.LookAt;
+		Open.OpenHeading = Shot.Heading;
+		Open.OpenUp = Shot.Up;
+		Open.OpenTilt = Shot.Tilt;
+		for (int K = 0; K < 60; ++K) Gen.Update(None, 1.0 / 60.0, 0.0);
+		const double ZoomWas = Gen.Zoom();
+		double Took = 0.0, Lowest = 1e9, Jolt = 0.0, Away = 0.0;
+		int In = 0, Cuts = 0;
+		LandEye::Pose A = Gen.Current(), B = A;
+		auto Aim = [](const LandEye::Pose& P) { return (P.Look - P.Eye).Unit(); };
+		for (int K = 0; K < 900; ++K)
+		{
+			const LandEye::Pose P = Gen.Update(K == 0 ? Open : None, 1.0 / 60.0, 0.0);
+			const Vec Swing = (Aim(P) - Aim(A)) - (Aim(A) - Aim(B));
+			Jolt = std::max(Jolt, Swing.Length() * 3600.0 * 57.29577951308232);
+			Lowest = std::min(Lowest, P.Eye.Z - W.Height(P.Eye.X, P.Eye.Y));
+			Away = std::max(Away, (P.Eye - Gen.Current().Eye).Length());
+			if (W.Solid && W.Solid(P.Eye, -1) == 2) ++In;
+			if (P.bCut) ++Cuts;
+			B = A;
+			A = P;
+			if (Gen.Opening()) Took = (K + 1) / 60.0;
+		}
+		const LandEye::Pose P = Gen.Current();
+		const double Up = P.Eye.Z - W.Height(Shot.LookAt.X, Shot.LookAt.Y), Heading = std::atan2(P.Look.X - P.Eye.X, P.Look.Y - P.Eye.Y);
+		const double Turned = std::abs(std::remainder(Heading - Shot.Heading, 2.0 * 3.14159265358979)) * 57.29577951308232;
+		std::printf("opening shot, side %d: %d of his %zu units in it, %.0f%% of the ground ahead seen, turned %.0f degrees from his front; found in %.1f ms; eye at %.0f, %.0f (picture yaw %.0f), %.1f m up, tilt %.1f; "
+			"%.1f s coming down, lowest %.1f m, hardest %.0f degrees a second squared\n", Side, Shot.Units, Mine.size(), 100.0 * Shot.Ahead, (Shot.Heading - Facing) * 57.29577951308232, Ms, P.Eye.X, P.Eye.Y,
+			90.0 - Shot.Heading * 57.29577951308232, Up, Gen.TiltDegrees(), Took, Lowest, Jolt);
+		if (Shot.Units < std::min<int>(2, static_cast<int>(Mine.size()))) Fault("the opening shot shows fewer than two units of his");
+		if (Shot.Ahead < 0.3) Fault("the opening shot's ground ahead is shut in");
+		if (Ms > 120.0) Fault("the opening shot took too long to find");
+		if (Took < 2.5 || Took > 9.0) Fault("the opening shot is no slow crane shot");
+		if (In > 0 || Cuts > 0 || Jolt > 600.0) Fault("the opening shot meets a thing, cuts or jolts on its way down");
+		if (std::abs(Up - Shot.Up) > 2.0 || std::abs(Gen.TiltDegrees() - Shot.Tilt) > 0.5 || Turned > 1.0 || !Gen.HillView() || Gen.ViewAt() >= 0) Fault("the opening shot does not come to rest at the hill view it was sent to");
+		LandGeneralEye::Input Hill;
+		Hill.bHillView = true;
+		for (int K = 0; K < 400; ++K) Gen.Update(K == 0 ? Hill : None, 1.0 / 60.0, 0.0);
+		if (std::abs(Gen.Zoom() - ZoomWas) > 0.02 || Gen.HillView()) Fault("HILL VIEW pressed after the opening shot does not go back up to the view he had");
+		// (taken by his hand half way down: his from that frame, and at rest within two seconds of his letting go)
+		LandGeneralEye::Eye Hand;
+		Hand.Begin(Rec, W, Vec(Mx, My, 0.0), Facing, 250.0, Set);
+		LandGeneralEye::Input Pan;
+		Pan.PanRight = 1.0;
+		for (int K = 0; K < 60; ++K) Hand.Update(None, 1.0 / 60.0, 0.0);
+		for (int K = 0; K < 60; ++K) Hand.Update(K == 0 ? Open : None, 1.0 / 60.0, 0.0);
+		const bool bWasOpening = Hand.Opening();
+		for (int K = 0; K < 30; ++K) Hand.Update(Pan, 1.0 / 60.0, 0.0);
+		const bool bHis = !Hand.Opening();
+		for (int K = 0; K < 120; ++K) Hand.Update(None, 1.0 / 60.0, 0.0);
+		const Vec Rest = Hand.Current().Eye;
+		for (int K = 0; K < 30; ++K) Hand.Update(None, 1.0 / 60.0, 0.0);
+		if (!bWasOpening || !bHis || (Hand.Current().Eye - Rest).Length() > 1.0) Fault("the opening shot is not his the moment he moves the view");
+	}
+}
+
 int main(int argc, char** argv)
 {
 	// (LAND_PLAY_ONLY_BENCH: the bare-field benches alone, which read no recording)
@@ -2527,6 +2627,8 @@ int main(int argc, char** argv)
 	};
 	EW.Crop = CornAt;
 	EW.Solid = [&Sight](const Vec& At, int Except) { return static_cast<int>(Sight.At(At, Except)); };
+	OpeningBench(Rec, EW);
+	if (std::getenv("LAND_PLAY_ONLY_OPEN")) { std::printf("the opening shot alone: %d faults\n", Faults); return Faults ? 1 : 0; }
 	// The night before the attack (LandNight, release 2's patrol), played through as the scene plays it at 60 frames a
 	// second: each of its shots with the patrol's men in the picture, its clock never going back, a burning flare in the
 	// flare's shot, the men home before the battle and no nearer the post than a patrol would crawl, the light risen after.

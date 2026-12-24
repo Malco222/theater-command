@@ -71,6 +71,22 @@ namespace FieldNotes
 			return Out;
 		}
 
+		/** A note's words as the rows that are on have them (its "with", the last that applies). */
+		void Dress(const LandJson::Json& J, const std::vector<std::string>& On, Note& N)
+		{
+			const LandJson::Json& With = J["with"];
+			for (size_t K = 0; K < With.Count(); ++K)
+			{
+				const LandJson::Json& One = With.At(K);
+				if (Has(On, One["row"].Str("")))
+				{
+					N.Aim = One["aim"].Str(N.Aim.c_str());
+					N.Text = One["text"].Str(N.Text.c_str());
+					N.Deed = One["deed"].Str(N.Deed.c_str());
+				}
+			}
+		}
+
 		/** Radians between two headings, the short way round. */
 		double Apart(double A, double B)
 		{
@@ -95,7 +111,7 @@ namespace FieldNotes
 		return Count;
 	}
 
-	bool ReadWords(const std::string& Json, Words& Out, std::string& OutWhy)
+	bool ReadWords(const std::string& Json, Words& Out, std::string& OutWhy, const std::vector<std::string>& On)
 	{
 		LandJson::Json Root;
 		if (!LandJson::Parse(Json, Root, OutWhy))
@@ -115,6 +131,7 @@ namespace FieldNotes
 			N.Heading = J["heading"].Str("");
 			N.Text = J["text"].Str("");
 			N.Deed = J["deed"].Str("");
+			Dress(J, On, N);
 			if (N.Id.empty() || N.Heading.empty() || N.Text.empty() || N.Deed.empty())
 			{
 				OutWhy = "note " + std::to_string(K + 1) + " lacks its id, heading, text or deed";
@@ -139,6 +156,7 @@ namespace FieldNotes
 		Read.Closing.Id = Closing["id"].Str("yours");
 		Read.Closing.Heading = Closing["heading"].Str("");
 		Read.Closing.Text = Closing["text"].Str("");
+		Dress(Closing, On, Read.Closing);
 		const LandJson::Json& Tips = Root["tips"];
 		for (size_t K = 0; K < Tips.Count(); ++K)
 		{

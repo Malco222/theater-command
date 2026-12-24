@@ -81,7 +81,7 @@ press	SEND THE TROOPS IN
 # Bessarabia stays Romanian. No question is left: say whether the page closes by itself or stands empty
 press	LEAVE THEM BE
 # 010: Esc. Must show the map in June 1940 and the chief's list without a question row: A DIRECTIVE IS DUE THIS MONTH,
-# NEXT AIM: NEW RESEARCH, 2 DESIGN TEAMS ARE IDLE, NOTHING IS ON ORDER, 2 STANDING JOBS
+# NOTHING IS ON ORDER, NEXT AIM: NEW RESEARCH, 2 DESIGN TEAMS ARE IDLE, 2 STANDING JOBS
 close
 # 011-013: MENU, OPTIONS, then the shelf THIS WAR. Must show among its rows, reading ON: "The cabinet asks first", with
 # one line of its words (the words in full are the card's tip: "Where the course of the war would hand your country
@@ -107,7 +107,7 @@ press	BACK TO THE WAR
 # No alarm tells him to send an army in where its own card gives less than an even chance: the weak ones say "Keep it
 # at ...". Check how the fourth line reads in the alarm's place: it is the longest
 load	feel3-sov-dec1941.save.json
-# 016-017: END THE MONTH twice (24 armies wait: the first press only asks)
+# 016-017: END THE MONTH twice (23 armies wait: the first press only asks)
 end-month
 end-month
 # 018: R, the month's report. Must show the card headed December 1941, its lead "Tula is lost" with the stamp LOST and

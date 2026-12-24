@@ -82,6 +82,12 @@ export const QUIET_ROWS: QuietRowClass[] = [
   // it ends, and land his cabinet asks whether to take: a run stops the month the row comes, and never for the row alone.
   { id: 'last-act', k: '^page:lastact$', t: '', key: 'offer', by: 'there', why: 'The war between the alliances is decided, and how it ends is yours to choose.' },
   { id: 'annex', k: '^page:annex$', t: '', key: 'offer', by: 'count', why: '{tip}.' },
+  // (The same playtest's third round, find 4.) Bids for his goods: while nothing is sold they stop a run again
+  // after 4 months, 10 and 22 (goods-page.ts bidsSort; the notice "Bids are waiting" is the first stop), since each month
+  // costs him the money and one press on the page ends it, a sale or "sell to nobody". While an old contract still pays,
+  // the row stops nothing: that notice comes when the contract has run out.
+  { id: 'bids', k: '^page:goods$', t: '', key: 'offer', by: 'there', why: 'Countries at war still bid for your goods, and nothing is sold until you choose.', sort: ['unsold'] },
+  { id: 'bids-wait', k: '^page:goods$', t: '', key: null, by: 'there', why: '' },
   { id: 'cause', k: '^diplomacy$', t: '', key: 'offer', by: 'title', why: '{t}.' },
   // (The campaign playtest of 24 December 2026, find 7.) Trouble away from home: an army of his with nowhere to fall back
   // to, and an enemy at or near a town his campaign asks for. Each stops a run the month it first stands, or grows.
@@ -89,6 +95,24 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'goal-town', k: '^goto:', t: '((IS|ARE) THREATENED|IS UNDER SIEGE)$', key: 'enemy', by: 'title', why: '{t}.' },
   { id: 'besieged', k: '^goto:', t: 'BESIEGED$', key: 'siege', by: 'stands', why: '{t}.' },
   { id: 'supplies', k: '^goto:', t: 'NO SUPPLIES$', key: 'supplies', by: 'stands', why: '{t}.' },
+  // (The Pacific playtest of 24 December 2026, finds A37, J34 and J64; forgotten.ts.) Corps cut off where only a ship can
+  // reach them stop a run the month the row comes and again the month their stores give out; garrisons that have
+  // withered and hold on are told by the list alone. A force ashore with its harbour wrecked stops it once, and so
+  // does a fleet that waits for his order while the enemy is about; with nobody near, the fleet is a chore.
+  { id: 'cut-off-last', k: '^siege:', t: '( CUT OFF | ARE CUT OFF )', key: 'supplies', by: 'title', why: '{t}: their stores run out this month.', sort: ['last'] },
+  { id: 'cut-off', k: '^siege:', t: '( CUT OFF | ARE CUT OFF )', key: 'supplies', by: 'title', why: '{t}.' },
+  { id: 'withered', k: '^siege:', t: ' HOLDS? OUT UNFED', key: null, by: 'there', why: '' },
+  { id: 'no-harbour', k: '^goto:', t: '(^NO HARBOUR AT | HAS NO HARBOUR$)', key: 'supplies', by: 'title', why: '{tip}.' },
+  { id: 'fleet-near', k: '^page:fleet:', t: '', key: 'list', by: 'there', why: 'A fleet under your own orders lies idle in harbour while the enemy is about.', sort: ['near'] },
+  { id: 'fleet-idle', k: '^page:fleet:', t: '', key: null, by: 'there', why: '' },
+  // (The same playtest, Japan's war, J53 and J63: the oil and the supplies ran out and no run would have stopped for it.)
+  // Each stops a run once when it is about to run out and once when it has, and not again until it has clearly left that
+  // state (runningdry.ts); the plain row, months ahead, stops none and is told among the months he did not see.
+  { id: 'oil-out', k: '^page:oil$', t: '(HAS RUN OUT|EMPTY)$', key: 'warning', by: 'there', why: '{t}.' },
+  { id: 'oil-low', k: '^page:oil$', t: '^OIL RUNS OUT ', key: 'warning', by: 'there', why: '{t}.' },
+  { id: 'supplies-out', k: '^page:supplies$', t: 'EMPTY$', key: 'warning', by: 'there', why: '{t}.' },
+  { id: 'supplies-low', k: '^page:supplies$', t: '^SUPPLIES RUN OUT ', key: 'warning', by: 'there', why: '{t}.' },
+  { id: 'stores-year', k: '^page:(oil|supplies)$', t: '', key: null, by: 'title', why: '', told: '{t}, at this rate.' },
   { id: 'cabinet-falls', k: '^page:cabinet$', t: 'ABOUT TO FALL$', key: 'cabinet', by: 'there', why: 'The cabinet is about to fall.' },
   { id: 'cabinet-head', k: '^page:cabinet$', t: 'WANTS A HEAD$', key: 'offer', by: 'there', why: 'The cabinet wants a head, and waits for your answer.' },
   { id: 'promise-due', k: '^page:cabinet$', t: 'PROMISE IS DUE THIS MONTH$', key: 'cabinet', by: 'there', why: 'Your promise to the cabinet is due this month.' },
@@ -100,7 +124,13 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'directive-due', k: '^page:cabinet$', t: 'DIRECTIVE IS (DUE|SET ASIDE)', key: null, by: 'there', why: '' },
   { id: 'woken', k: '^siege:', t: '^THE ENEMY ', key: 'enemy', by: 'title', why: '{t}.' },
   { id: 'besieging', k: '^siege:', t: '^YOU BESIEGE ', key: null, by: 'there', why: '' },
+  // (The same playtest, find 1.) Two provinces or more lie open: one row for all of them, which opens MOVE THE ARMY. It stops
+  // a run the month it comes, and not again while it stands, whichever provinces they are.
+  { id: 'open-ground', k: '^page:moves$', t: ' PROVINCES LIE OPEN$', key: 'list', by: 'there', why: '{t}.' },
   { id: 'road', k: '^siege:', t: '', key: 'list', by: 'title', why: '{t}.' },
+  // (The third playtest of 24 December 2026, find 1; reserves.ts.) Corps that wait in the rear stand on the list for as long
+  // as he leaves them: a chore, so it stops no run, and it is told once among the months he did not see.
+  { id: 'reserves', k: '^page:moves$', t: ' WAIT IN THE REAR$', key: null, by: 'there', why: '', told: '{t}: MOVE THE ARMY sends them up.' },
   { id: 'generals', k: '^generals$', t: '', key: null, by: 'there', why: '' },
   { id: 'idle', k: '^research$', t: '', key: 'research', by: 'count', why: '{t}.' },
   { id: 'route', k: '^page:trade$', t: 'CUT$', key: 'list', by: 'count', why: '{t}.' },
@@ -111,8 +141,12 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'uncovered', k: '^page:spies$', t: 'UNCOVERED$', key: 'list', by: 'count', why: '{t}.' },
   { id: 'spies', k: '^page:spies$', t: '', key: null, by: 'there', why: '' },
   { id: 'atom', k: '^page:atom$', t: '', key: 'list', by: 'count', why: '{t}.' },
+  // (The campaign playtest of 24 December 2026, find 6: "a run of quiet months went past 13,591 in hand".) Money that has
+  // lain idle stops a run once, in the month it is told, and again only when he has spent or it has doubled (townworth.ts).
+  { id: 'money', k: '', t: '^MONEY LIES IDLE$', key: 'afford', by: 'there', why: '{tip}.', sort: ['new'] },
+  { id: 'money-old', k: '', t: '^MONEY LIES IDLE$', key: null, by: 'there', why: '' },
   { id: 'order', k: '^arsenal$', t: '', key: 'afford', by: 'there', why: 'Nothing is on order, and the treasury can pay for something.' },
-  { id: 'towns', k: '^page:home$', t: 'CAN BUILD', key: 'afford', by: 'there', why: 'The treasury can now pay for a building in one of your towns.' },
+  { id: 'towns', k: '^page:home$', t: 'WORTH BUILDING IN$', key: 'afford', by: 'there', why: 'The treasury can now pay for a building worth its price in one of your towns.' },
   { id: 'queue', k: '^page:home$', t: '', key: null, by: 'there', why: '' },
   { id: 'short', k: '^page:goals$', t: 'SHORT OF YOUR GOAL$', key: null, by: 'there', why: '' },
   // (Release 2, aims.ts: the row of his next aim stands for months. A run stops when the aim is won, left or newly

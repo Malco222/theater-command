@@ -1089,7 +1089,7 @@ struct FHomeBoard
 	TArray<FHomeTile> Tiles;
 	int32 Ready = 0, Going = 0, All = 0;
 	int32 Waits = 0; // (release 2, a queue for a town) towns whose first queued building waits for money
-	TArray<FHomeTown> Towns; // richest first, as the staff ranks them
+	TArray<FHomeTown> Towns; // the best value first (townworth.ts)
 	TArray<FHomeRaise> Raise;
 	// ORDER AGAIN: his own orders of the last month he ordered in, at today's prices.
 	bool bAgain = false, bAgainOk = false;
@@ -1686,6 +1686,7 @@ struct FCampaignView
 	bool bArmisticeArmy = false; // (release 2, armistice.ts; the playtest's find of 22 December 2026) the armistice leaves Vichy France an army at home
 	bool bCabinetAlarm = false; // (release 2, government.ts; the playtest's find 12 of 24 December 2026) the cabinet asks for no enemy town while the country can fall next month
 	bool bNextAim = false; // (release 2, aims.ts; the playtest's find 1 of 24 December 2026) one near aim stands beside the three campaigns
+	bool bStaffSpends = false; // (release 2, staffspends.ts; the playtest's third round of 24 December 2026, find 2) his staff spends its share of each month's money and lets none pile up
 	bool bAnnexAsks = false; // (release 2, annexasks.ts; the playtest's second look of 24 December 2026, find 6) land a dated event would hand him is his cabinet's question first
 	bool bDumpFires = false; // (release 2, dumpfires.ts; Brian 27 November 2026 13:40Z) supply dumps that burn
 	bool bTrueReachOn = false, bTrueReachCan = false; // (release 2, game.ts trueReach; the design director's gate 27 November 2026 15:53Z) true reach, and whether it can still be switched (a September 1939 war's first month)

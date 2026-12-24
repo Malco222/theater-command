@@ -151,15 +151,24 @@ describe('Greece from September 1939, by the run alone', () => {
 
   it('no stop is a country ready to trade, an aim he let pass or a directive falling due; a directive stops it once, when set', () => {
     for (const p of presses) for (const r of p.need.reasons) expect(r.why).not.toMatch(/ready to sign|was not taken up|directive is due/i);
-    expect(presses[3]).toMatchObject({ from: 'March 1940', to: 'August 1940', months: 5 });
-    expect(presses[3].need.why).toBe('The cabinet has set a new directive: Recruit an agent.');
-    // (Two years by the run alone: six presses, where the second round's build pressed eight times.)
-    expect(presses.map((p) => p.to)).toEqual(['November 1939', 'December 1939', 'March 1940', 'August 1940', 'April 1941', 'December 1941']);
+    expect(presses[4]).toMatchObject({ from: 'March 1940', to: 'August 1940', months: 5 });
+    expect(presses[4].need.reasons.map((r) => r.why)).toEqual([
+      // (the fifth round of the same day: goods of his that nobody has bought since October 1939, ten months)
+      'Countries at war still bid for your goods, and nothing is sold until you choose.',
+      '2,825 lies idle: it would pay for a submarine flotilla, or a market hall at Salonika.', 'The cabinet has set a new directive: Recruit an agent.',
+    ]);
+    // (Two years by the run alone: eight presses, where the second round's build pressed eight times and the third's six.
+    // The two more are find 6's of the campaign playtest of the same day: a Greece that orders nothing is told that its
+    // money lies idle once it has grown for three months, and again only when it has doubled: February 1940, 1,412;
+    // August 1940, 2,825, beside the directive; August 1941, 5,607.)
+    expect(presses.map((p) => p.to)).toEqual(['November 1939', 'December 1939', 'February 1940', 'March 1940', 'August 1940', 'April 1941', 'August 1941', 'December 1941']);
+    expect(presses.flatMap((p) => p.need.reasons.map((r) => r.why)).filter((w) => / lies idle: /.test(w)).map((w) => w.split(' ')[0])).toEqual(['1,412', '2,825', '5,607']);
   });
 
   it('what did not stop it is told under the next stop, each with its month', () => {
     const lines = presses.flatMap((p) => p.list);
-    expect(lines).toContain("September 1940: Greece's next aim was not taken up: New research. Greece's next aim is set: Build at home.");
+    // (The third round's find 8, the same day: a league with a neighbour that says yes comes before one more building.)
+    expect(lines).toContain("September 1940: Greece's next aim was not taken up: New research. Greece's next aim is set: A league with Yugoslavia.");
     expect(lines).toContain('July 1941: A country was ready to sign a trade agreement, and a trading house of yours was free.');
   });
 

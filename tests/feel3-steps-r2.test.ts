@@ -83,8 +83,9 @@ describe('the third round\'s picture steps say what the rules give', () => {
     expect(no.note).toBe('We let the hour pass: our troops do not enter Bessarabia and Bukovina.');
     says(`"${no.note}"`);
     expect(TC().page('annex').ok).toBe(false);
-    expect(todo()).toEqual(['A DIRECTIVE IS DUE THIS MONTH', 'NEXT AIM: NEW RESEARCH', '2 DESIGN TEAMS ARE IDLE', 'NOTHING IS ON ORDER', '2 STANDING JOBS']);
-    says('A DIRECTIVE IS DUE THIS MONTH, NEXT AIM: NEW RESEARCH, 2 DESIGN TEAMS ARE IDLE, NOTHING IS ON ORDER, 2 STANDING JOBS');
+    // (the directive's last month is a red row, and with a red row what only offers something comes last: find J61)
+    expect(todo()).toEqual(['A DIRECTIVE IS DUE THIS MONTH', 'NOTHING IS ON ORDER', 'NEXT AIM: NEW RESEARCH', '2 DESIGN TEAMS ARE IDLE', '2 STANDING JOBS']);
+    says('A DIRECTIVE IS DUE THIS MONTH, NOTHING IS ON ORDER, NEXT AIM: NEW RESEARCH, 2 DESIGN TEAMS ARE IDLE, 2 STANDING JOBS');
     const after = loadGame(TC().save().text)!;
     expect(['Estonia', 'Latvia', 'Lithuania', 'Bessarabia'].map((nm) => after.byName[nm].ctrl)).toEqual(['SOV', 'SOV', 'SOV', 'ROM']);
     // (the switch's row on OPTIONS: its name and the beginning of its words, from the 3D game's own source)
@@ -98,8 +99,9 @@ describe('the third round\'s picture steps say what the rules give', () => {
     load('feel3-sov-dec1941');
     const v = TC().view();
     expect(v.date).toBe('December 1941');
-    expect(v.round.bright).toBe(24); // (armies wait: the steps press END THE MONTH twice)
-    says('24 armies wait');
+    // (armies wait: the steps press END THE MONTH twice; 23 since find 10 of the playtest of 24 December 2026: Kharkov's has nothing worth doing)
+    expect(v.round.bright).toBe(23);
+    says('23 armies wait');
     expect(v.alarms.map((a: { case: string }) => a.case)).toEqual(['stands', 'stands', 'stands', 'more']);
     for (const l of v.alarms[0].lines) says(l);
     says(`"${v.alarms[1].lines[0]}"`); says(`"${v.alarms[2].lines[0]}"`);
@@ -112,8 +114,9 @@ describe('the third round\'s picture steps say what the rules give', () => {
     expect([lead.headline, lead.stamp, lead.line]).toEqual(['Tula is lost', 'LOST', 'Its 2 factories are lost to you.']);
     says('"Tula is lost"'); says(`"${lead.line}"`);
     // (the button that unfolds every row, pressed in step 019: the 3D game presses it by these words)
+    // (19 with the fourth round: Stalino's two raids and the two sinkings in the Black Sea are one row each. 21 with the
+    // fifth: "Take back Odessa" is set aside for the great front, and "Free the Soviet Union" is set, a line each.)
     expect(out.month.count).toBe('ALL 21 REPORTS');
-    expect(steps.split('\n')).toContain('press\tALL 21 REPORTS');
     const rows = out.month.rows as { place: string; tag: string; text: string; figures: { value: string; label: string }[] }[];
     const at = (place: string): typeof rows => rows.filter((r) => r.place === place);
     expect(at('Tula')).toEqual([]);
@@ -125,6 +128,8 @@ describe('the third round\'s picture steps say what the rules give', () => {
     expect(out.view.alarms).toHaveLength(4);
     expect(out.view.alarms[3].lines[0].startsWith('29 more places on your home ground')).toBe(true);
     says('"29 more places on your home ground"');
+    // (the words the step file presses are the words on the button)
+    expect(steps.split('\n')).toContain(`press\t${out.month.count}`);
   }, 120000);
 
   it('Britain, November 1940: Cairo threatened leads the list in amber, and the aim is a campaign', () => {

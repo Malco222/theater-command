@@ -31,6 +31,13 @@
 // seated Japan's are the same to the byte through month four, and from month five differ in three entries of
 // stories.diary (January, February and April 1940) and the three headlines that carry them, and in nothing else. So
 // only seated Japan's fingerprints five to twelve were taken again.
+// Retaken on the fourth round (24 December 2026, the Pacific playtest). Two of its mends have no switch: the war cabinet
+// picks a town or a head it can hope to get (government.ts, find J23: a town no corps of his has come near is passed
+// over), and the chief's list remembers how many months a row of the empty ministries has stood. Both wars were played
+// on e245a99cf (on which this test passed whole) and on that round's joined tree, every month's save laid beside its
+// fellow, field by field: seated Japan's differ in flags.todoStood, and from month three in the town of one directive
+// (Linchwan, not Ningpo: gov.dir, gov.asked, gov.log, the two headlines and the month card's line that name it), and
+// in nothing else; the war nobody plays is the same to the byte. So only seated Japan's fingerprints were taken again.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only

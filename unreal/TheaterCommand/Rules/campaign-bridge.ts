@@ -64,6 +64,7 @@ import * as everyAirRule from '../../../src/campaign/air';
 import { gunsAlone, homeAlarms } from '../../../src/campaign/danger';
 import { shownAlarms } from '../../../src/campaign/alarms';
 import { cornered, goalThreatWords, goalThreats, type GoalThreat } from '../../../src/campaign/troubleabroad';
+import { STORES_TOLD, cutOffPlaces, cutOffRows, fleetRow, fleetsUncounted, harbourRows } from '../../../src/campaign/forgotten';
 // (Release 2, "run the quiet months"; the campaign playtest of 24 December 2026, finding 1.) What can stop a run, as data
 // (quiet.ts); the warning's own title, to tell a country in danger from the other warnings; and the armies he can see.
 import { IN_DANGER } from '../../../src/campaign/danger';
@@ -71,6 +72,7 @@ import { QUIET_MOST, QUIET_REASONS, quietDear, quietFightsLine, quietLine, quiet
 import { visibleArmies } from '../../../src/campaign/turn';
 import { DEPTH, deskDef, deskRan, type DeskId } from '../../../src/campaign/depth';
 import { deskRuns } from '../../../src/campaign/desks';
+import { setStaffSpends, shareNote, shareTip, spendsNow, staffSpendsOn } from '../../../src/campaign/staffspends';
 import { LEAGUE, LEAGUE_SIGNS, leagueFounded, leagueMembers, type PathId } from '../../../src/campaign/league';
 import { causeLine, causeRow, commonCause } from '../../../src/campaign/commoncause';
 import { DIPLOMACY, TRACK, TRACK_LABEL, TRACK_PHRASE, canCourt, courtable, friendsOf, majorsOf, momentum, pcIncome, receptive, step, tradePartners } from '../../../src/campaign/diplomacy';
@@ -102,7 +104,7 @@ import { KIND, MEN_PER_DIV, TERRAIN_DEF } from '../../../src/campaign/types';
 import { MANPOWER, men1000, menLeft, menScale } from '../../../src/campaign/manpower';
 import { foldCardLines, foldCardWords } from '../../../src/campaign/fold';
 import { arsenalTop } from '../../../src/campaign/rifles';
-import { GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEnds, goalOf, goalState, goalWhen, judgeGoals, openGoals, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
+import { GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEnds, goalEndsIn, goalOf, goalState, goalWhen, judgeGoals, openGoals, type Goal, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
 import { annexAsksOn, annexQuestions, setAnnexAsks, type AnnexQuestion } from '../../../src/campaign/annexasks';
 import { answerAnnex } from '../../../src/campaign/diplomacy';
 import { AIM_NEWS, aimOnlyLeft, aimView, judgeAims, layAim, nextAimOn, setNextAim, type AimEnd } from '../../../src/campaign/aims';
@@ -117,7 +119,7 @@ import { realLuckOn, setRealLuck } from '../../../src/campaign/realluck';
 import { setTankStand, setTankWorth, tankStandOn, tankWorthOn } from '../../../src/campaign/tankcard';
 import { briefTicket } from '../../../src/campaign/facing';
 import { seatLeftOpen, type SeatOpen } from '../../../src/campaign/seat';
-import { guardFor, leftEmpty, type LeftEmpty } from '../../../src/campaign/leftempty';
+import { guardFor, leftBehind, leftEmpty, realUnit, type LeftEmpty } from '../../../src/campaign/leftempty';
 import { guardMen, guardOf, garrisonOf, previewSally, salliers } from '../../../src/campaign/siege';
 import { GROUND, groundRules, groundSays } from '../../../src/campaign/ground';
 import { blocked, bridgeDown, crossingsOf, riverBetween, riverName, riverNotes, riversOf } from '../../../src/campaign/rivers';
@@ -169,7 +171,7 @@ import { ATOM as ATOM_DATA, PACES as ATOM_PACES, armedAt as atomArmedAt, atomOn,
 import type { AtomPace } from '../../../src/campaign/types';
 import { anchorLine, carrierStrikeOn, setCarrierStrike, strikeHarbours, whyNotCarrierStrike } from '../../../src/campaign/harbourstrike';
 import { rousedSet, rousedView, rousedWarLine, setRoused } from '../../../src/campaign/roused';
-import { PARLEY, parleyAccept, parleyAsk, parleyHas, parleySet, parleyView, parleyWarLine, setParley } from '../../../src/campaign/parley';
+import { PARLEY, parleyAccept, parleyAsk, parleyHas, parleySet, parleyView, parleyWarLine, setParley, truceBars } from '../../../src/campaign/parley';
 import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/campaign/takenheld';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
@@ -192,10 +194,17 @@ import { raidTargetsFor as raidStopsFor } from '../../../src/campaign/turn';
 import { raidFogOn, skyKnown, switchRaidFog } from '../../../src/campaign/airfog';
 import { cityOrders as ordersBook, inMonths as readyWhen, type CityOrders as CityBook } from '../../../src/campaign/orders';
 import { inOrAt, townName } from '../../../src/campaign/towns';
-import { aboutMonths, advanceMarches, enemyReach, farGround, farRoad, forgetMarch, marchMonths, marchOf, marchState, orderMarch, planMarch, roomAtGoal } from '../../../src/campaign/marches';
+import { aboutMonths, advanceMarches, enemyReach, farGround, farRoad, forgetMarch, marchMonths, marchOf, marchState, orderMarch, orderSeaMarch, planMarch, planSeaMarch, roomAtGoal } from '../../../src/campaign/marches';
+import { seaMarches } from '../../../src/campaign/seamarch';
 import { buildDoorOn, orderDoor, townsDoor } from '../../../src/campaign/doorwords';
 import { markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrders, type CardFigure as RuleFigure, type CardTone, type MonthCard as RuleCard, type MonthMark } from '../../../src/campaign/monthcard';
 import { foldFloods } from '../../../src/campaign/newsfold';
+import { dryAlert, dryRow, dryState, type DryState } from '../../../src/campaign/runningdry';
+import { storesPage } from './stores-page';
+import { frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
+import { holdTheIdle, idleButton, openGroundRow, openHalf, walkIn } from './moves-open';
+import { reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
+import { movesAct, movesPage, movesRow } from './moves-page';
 import { keepsStores } from '../../../src/campaign/resources';
 import { newsSide } from '../../../src/campaign/turn';
 import { cancelAtomStrike, orderAtomMaking, orderAtomPace, orderAtomPause, orderAtomPlants, orderAtomSite, orderAtomStrike, whyNotAtomPlants, whyNotAtomStrike } from '../../../src/campaign/turn';
@@ -229,8 +238,11 @@ import grandData from '../../../data/campaign/grand.json';
 import setupBook from '../../../data/campaign/setup-1939.json';
 import { turnToDate } from '../../../src/core/ticket';
 import { TRADE as TRADE_RULES, dealsOf as tradeDealsOf, housesOf as tradeHousesOf, tradePath as tradePathOf, tradeRules as tradeIsOn, whyNoTrade as whyNoTradeWith } from '../../../src/campaign/trade';
-import { CIVIC, GOVERNOR_KINDS, appointGovernor, bombedOn, buyShelter, buyYard, civicAdvice, civicLine, civicPlan, civicReady, civicSum as civicSumOf, gangsAt, governorName, governorOf, governorWord, governorsMost, governorsOf, governorsOn, growthOf, hasShelter, hasYard, hospitalNear, setBombed, setGovernors, setSettledTowns, setShelters, setTitles, setTownsGrow, setYards, settledTownsOn, sheltersOn, titlesOn, townMoney, townTitles, townsGrowOn, whyNotGovernor, whyNotShelter, whyNotYard, yardsOn } from '../../../src/campaign/buildings';
+import { CIVIC, GOVERNOR_KINDS, appointGovernor, bombedOn, buyShelter, buyYard, civicAdvice, civicLine, civicOffers, civicReach, civicReady, civicSum as civicSumOf, gangsAt, governorName, governorOf, governorWord, governorsMost, governorsOf, governorsOn, growthOf, hasShelter, hasYard, hospitalNear, setBombed, setGovernors, setSettledTowns, setShelters, setTitles, setTownsGrow, setYards, settledTownsOn, sheltersOn, titlesOn, townMoney, townTitles, townsGrowOn, whyNotGovernor, whyNotShelter, whyNotYard, yardsOn } from '../../../src/campaign/buildings';
 import type { GovernorKind } from '../../../src/campaign/buildings';
+import { helpersSaid, warPurse } from '../../../src/campaign/warpurse';
+import { ownOrders, readyLine, readyNow, type OnOrder } from '../../../src/campaign/quietready';
+import { TOWN_WORTH, backIn, backSpan, factoryGain, lacksWorks, offerWords, planKeeps, townBooks, townsWorth, idleMonth, idleTold, savedFor, worthPlan, worthSaid, type FactoryOffer, type WorthOffer } from '../../../src/campaign/townworth';
 import { buildersSoldiersOn, evacTarget, evacWorksOn, evacsOf, evacuateWorks, railTownsOn, railWords, raiseWords, setBuildersSoldiers, setEvacWorks, setRailTowns, threatened, whyNotEvacuate } from '../../../src/campaign/railtowns';
 import { addQueue, dropQueue, nextQueued, queueHeads, queueOf, queuedAt, queuedName, setTownQueue, townQueueOn, whyNotQueue } from '../../../src/campaign/townqueue';
 import { cityDefences, cityDefencesOn, flakGroundOn, lightsAt, radarLays, setCityDefences, townWorksAt } from '../../../src/campaign/citydefences';
@@ -244,9 +256,13 @@ import {
 import { cutThroughGuns } from '../../../src/campaign/rails';
 import type { BattleReport, Build, Corps, Game, Kind, Nation, Posture, Region } from '../../../src/campaign/types';
 import { seaWhat, seaWhere } from '../../../src/campaign/sea-words';
+import { sailFirst } from '../../../src/campaign/navy';
+import { YIELD_ODDS, fights } from '../../../src/campaign/game';
+import { harbourName } from '../../../src/campaign/towns';
 import { patrolLoss } from '../../../src/campaign/seapatrol';
 import { bargainCalls } from './bargains-look';
-import { bargainRules, heldOf, rowById, rowsOf as bargainRows, setBargains, setSplitSale, splitSaleOn, SPLIT, standing as standingBids, yours as yourGoods, type BargainRow } from '../../../src/campaign/bargains';
+import { bidsRow, goodsAct, goodsPage } from './goods-page';
+import { bargainRules, heldOf, rowById, rowsOf as bargainRows, sells as sellsNow, setBargains, setSplitSale, splitSaleOn, SPLIT, standing as standingBids, yours as yourGoods, type BargainRow } from '../../../src/campaign/bargains';
 import { angerLine, closedLine, landJobs, occupiedPage, occupiedRoom, skyLandAct, skyLandRule, skyZones, squeezeOn, stationsSet, weatherOn as skyOn, weatherPage, weatherRoom } from './sky-land-pages';
 import { breadOn, breadPage, breadRoom, hungerLine, stormBreadAct, stormBreadJobs, stormBreadRule, stormLine, stormRow, stormStep, stormTodo, stormWaitSet } from './storm-bread-pages';
 import { WATCH, keepsWatch, orderWatch, setWatch, watchCost, watchOn, whyNoWatch } from '../../../src/campaign/watch';
@@ -660,6 +676,40 @@ const pictureIdle = (s: Game, nat: string): number => inPicture(s, `idle:${nat}`
 const pictureOffers = (s: Game): ReturnType<typeof arsenalOffers> => inPicture(s, 'offers', () => arsenalOffers(s, -1));
 const pictureDamaged = (s: Game): RepairLike[] => inPicture(s, 'damaged', () => damagedOfMine(s));
 const pictureGunsAlone = (s: Game): ReturnType<typeof gunsAloneOf> => inPicture(s, 'alone', () => gunsAloneOf(s));
+/** His books of oil and supplies: the two gauges, the chief's list and the alerts of one picture read them once. */
+const pictureStores = (s: Game): ReturnType<typeof depots> => inPicture(s, 'stores', () => depots(s));
+/**
+ * (The campaign playtest of 24 December 2026, find 5: "110 TOWNS CAN BUILD", and nothing said which was worth its price.)
+ * The buildings worth their price in his towns, and what each card says of the one it offers: how soon it pays back by
+ * the month's own books, or what it brings that he is short of (townworth.ts). Worked out once a picture, like the rest.
+ */
+const worthNow = (s: Game, works: boolean): ReturnType<typeof townsWorth> => {
+  const me = s.human ?? '';
+  let farms = 0, men = false, factory: FactoryOffer | null = null;
+  try { const v = pictureStores(s), each = civicLine('farm')?.sup ?? 0; if (v && each && dryOf(v, 'sup') > 0 && v.sup.net < 0) farms = Math.ceil(-v.sup.net / each - 1e-9); } catch { farms = 0; }
+  try { const m = pictureMen(s); men = m?.word === 'Short' || m?.word === 'Spent'; } catch { men = false; }
+  // (A factory where the arsenal would put one, the capital, asked for only where it opens the way to tanks or could pay.)
+  try {
+    const cap = s.nations[me]?.capital ?? -1, base = works ? pictureOffers(s).find((o) => o.key === 'work:factory') : undefined;
+    if (base && (lacksWorks(s, me) || backIn(base.cost, factoryGain(s, me, townBooks(s, me), s.regions[cap])) <= TOWN_WORTH.back)) {
+      const o = arsenalOffers(s, cap).find((x) => x.key === 'work:factory');
+      if (o && o.at >= 0 && (!o.why || o.poor)) factory = { region: o.at, label: o.label, cost: o.cost, months: o.months };
+    }
+  } catch { factory = null; }
+  return townsWorth(s, me, { farms, men }, factory);
+};
+/** A page read as a picture is: what several of its parts ask of the same books is worked out once. */
+function asPicture<T>(work: () => T): T {
+  pictureDepth++;
+  try { return work(); } finally { if (--pictureDepth === 0) { pictureTradeKept = null; pictureCommandKept = null; pictureBriefKept = null; pictureKept = null; } }
+}
+const pictureWorth = (s: Game): ReturnType<typeof townsWorth> => inPicture(s, 'worth', () => worthNow(s, true));
+const pictureWords = (s: Game): ReturnType<typeof offerWords> => inPicture(s, 'worth:said', () => offerWords(s, s.human ?? '', worthNow(s, false)));
+/** How each of the two stands (runningdry.ts), from how it stood as this month opened (todoStood, noteTodoOpened). */
+const STOCKS = ['oil', 'sup'] as const;
+const dryOf = (v: ReturnType<typeof depots>, good: (typeof STOCKS)[number]): DryState => (v ? dryState(v[good], todoStood[`dry:${good}`] ?? 0) : 0);
+/** The page of one of them (stores-page.ts): a press on its row, and DIPLOMACY's door. */
+const stockPage = (s: Game, good: (typeof STOCKS)[number]): ReturnType<typeof storesPage> => { const v = pictureStores(s); return storesPage(s, v, good, dryOf(v, good)); };
 
 function view(step = false) {
   // (The supply window, turn.ts stepAI: an order that answers with the picture hands it a fresh supply picture, as part
@@ -1354,6 +1404,8 @@ function drawView(step = false) {
     nextAim: nextAimOn(s),
     // (Release 2, annexasks.ts) Whether his cabinet asks before a dated event gives him land, for the OPTIONS row.
     annexAsks: annexAsksOn(s),
+    // (Release 2, staffspends.ts) Whether his staff spends by the month's income and lets no money pile up, for the OPTIONS row.
+    staffSpends: staffSpendsOn(s),
     // (Release 2, batch 3) Worn out in the line (wornout.ts).
     wornOut: wornOn(s),
     // (Release 2, batch 3) Field hospitals (fieldhospitals.ts).
@@ -2245,6 +2297,10 @@ function approachHand(ids: number[], to: number) {
       const why = !hand.out.length || (plan.none === '' && !comesOutTo(hand, to)) ? stayLine(s, cs) : '';
       if (why) return { ...plan, rows: [], none: why };
     }
+    // (The Pacific playtest of 24 December 2026, its ask 8.) Friendly ground no road leads to: the pointer and the press say
+    // that ships go there, where they said "Out of this army's reach this month."
+    const lone = plan.ok || plan.none || cs.length ? undefined : corpsById(s, ids).find((c) => canOrder(s, c) && c.ap > 0), sea = lone ? seaInstead(s, lone, to) : '';
+    if (sea) return { ...plan, none: `No road of your side's leads to ${placeName(s.regions[to].name)}. ${sea}` };
   } catch { /* (the plan stands as the rules made it) */ }
   return plan;
 }
@@ -2903,7 +2959,7 @@ function stoodOfSave(s: Game): Record<string, number> {
   const kept = flags.todoStood as Record<string, unknown> | undefined;
   delete flags.todoStood;
   const out: Record<string, number> = {};
-  if (kept && typeof kept === 'object' && !Array.isArray(kept)) for (const [k, v] of Object.entries(kept)) if (typeof v === 'number' && Number.isInteger(v) && v > 0 && v < 2000) out[k] = v;
+  if (kept && typeof kept === 'object' && !Array.isArray(kept)) for (const [k, v] of Object.entries(kept)) if (typeof v === 'number' && Number.isInteger(v) && v > 0 && (v < 2000 || k === 'idle:at')) out[k] = v; // ('idle:at' is a sum of money, noteIdle)
   return out;
 }
 
@@ -2968,6 +3024,7 @@ function load(text: string) {
   const bookKept = bookOfSave(g);
   const kept = reportOfSave(g);
   todoStood = stoodOfSave(g);
+  idleOpen = null;
   lastMonth = kept.report;
   lastReel = -9;
   // (24 December 2026: a save without its mark had one made only as the month ended, when who held what before was
@@ -3102,12 +3159,15 @@ function leadOf(ids: number[], to: number) {
 function alarmsOf(s: Game) {
   if (!s.human || !humanUp(s)) return [];
   const say = (look: Look): string => { const t = chanceWords(look); return t === 'about 0%' ? 'no chance' : t; };
-  try { return shownAlarms(s, s.human, say, pictureSight(s)); } catch { return []; }
+  // (Once a picture: the card shows them, and the chief's list asks whether any stands, todoFold.)
+  try { return inPicture(s, 'alarms', () => shownAlarms(s, s.human!, say, pictureSight(s))); } catch { return []; }
 }
 /** His own side's sight, worked out once a picture. */
 const pictureSight = (s: Game): Uint8Array => inPicture(s, 'own sight', () => sightOf(s, s.human!));
 /** The towns away from home his campaign asks for that an enemy threatens (troubleabroad.ts), once a picture: the list asks in two places. */
 const pictureGoalThreats = (s: Game): GoalThreat[] => inPicture(s, 'goal towns', () => { try { return goalThreats(s, s.human!, pictureSight(s)); } catch { return []; } });
+/** The same as ids, for MOVE THE ARMY: an army at such a town stays there (reserves.ts). */
+const goalTownsNear = (s: Game): number[] => pictureGoalThreats(s).map((x) => x.region);
 
 // (Rules 84.2.6; ruling 211(a) as passed at 16:54 UTC.) His own guns left alone round an enemy town: his siege's own row
 // in the tray, red while the cure is in his hands, plain where nothing of his can reach them. (Rules 84.3: a press on a
@@ -3327,14 +3387,19 @@ function reachOf(ids: number[]) {
       const lead = cs[0];
       spent = cs.length > 0 && cs.every((c) => c.ap <= 0);
       if (lead) {
-        for (const [id, g] of farGround(s, lead)) {
+        const ground = farGround(s, lead);
+        for (const [id, g] of ground) {
           // (a province next door that cannot be entered this month is full: that is a matter of changing places, not of a long march)
           // (Ruling 87: but a corps with no moves left is another matter. Its march next door is kept like any other, and sets off as the next month opens.)
           if (id === lead.reg || merged.has(id) || (lead.ap > 0 && s.regions[lead.reg].nb.includes(id)) || far.length >= 1200) continue;
           far.push(id, monthsOf(lead, g.cost));
         }
+        // (One order over the sea; the campaign playtest of 24 December 2026, find 11.) And every friendly place over the
+        // water one order could send it to, by the nearest harbour and by ship: the 3D game takes a right-click on such
+        // a place as it takes one on any place too far for this month.
+        for (const [id, months] of seaMarches(s, lead, ground)) if (!merged.has(id) && far.length < 1200) far.push(id, months);
         const on = cs.find((c) => marchOf(s, c) >= 0);
-        if (on) { standingTo = marchOf(s, on); standing = farRoad(s, on, standingTo)?.road ?? []; }
+        if (on) { standingTo = marchOf(s, on); standing = marchState(s, on)?.road ?? []; }
       }
     }
   } catch { far.length = 0; standing = []; standingTo = -1; spent = false; }
@@ -3354,6 +3419,7 @@ function reachOf(ids: number[]) {
  */
 function reachHand(ids: number[]) {
   const s = game();
+  seaHand = ''; // (a march is asked of: the tray's foot speaks of no sailing)
   const inside = insideOf(s, ids);
   let out: number[] = [];
   const seen = comeOut(ids, () => {
@@ -3371,9 +3437,14 @@ function reachHand(ids: number[]) {
  * rear, `front` for how many of the bright stand at the front, `all` for every army Tab still goes to, and `idle`
  * for the question at the month's end.
  */
+// (The campaign playtest of 24 December 2026, find 10: "3 ARMIES WAIT" counted armies with nothing to do, 19 of 30.) The
+// bright count is the armies at the front with a fair attack, open ground or danger beside them (openground.ts), and the
+// newly raised as before; Tab goes to those first. The others at the front are in `all`, and Tab still finds them.
+const pictureFront = (s: Game): Front => inPicture(s, 'front', () => frontNow(s, s.human && s.flags.open === 1 ? pictureSight(s) : undefined));
+const worthDoing = (s: Game): ReadonlySet<number> | undefined => { try { return s.flags.open === 1 ? pictureFront(s).worth : undefined; } catch { return undefined; } };
 function roundOf(s: Game) {
   try {
-    const c = roundCount(s);
+    const c = roundCount(s, worthDoing(s));
     // (rulings 111(f) and 116: the bright count in the rules' own words, the same beside NEXT ARMY and in the question)
     return { bright: c.bright, quiet: c.quiet, front: c.front, all: armyRound(s).length, idle: frontIdle(s).length, words: roundWords(c), question: c.bright > 0 ? roundQuestion(c) : '' };
   } catch { return { bright: 0, quiet: 0, front: 0, all: 0, idle: 0, words: '', question: '' }; }
@@ -3382,7 +3453,7 @@ function roundOf(s: Game) {
 /** The army Tab goes to next, given those already visited this round and where the eye is (the rules' nextArmy). */
 function nextArmyOf(seen: number[], x: number, y: number) {
   try {
-    const n = nextArmy(game(), seen, Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null);
+    const n = nextArmy(game(), seen, Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null, 0, worthDoing(game()));
     return { reg: n.army ? n.army.reg : -1, seen: n.seen, again: n.again };
   } catch { return { reg: -1, seen: [] as number[], again: false }; }
 }
@@ -3632,6 +3703,7 @@ function marchPlanOf(ids: number[], to: number, army = '', armyIds: number[] = [
     const lead = cs[0];
     if (!lead || !s.regions[to]) return none;
     const p = planMarch(s, lead, to);
+    if (!p.ok) { const over = seaPlanOf(s, cs, to); if (over) return over; }
     let line = p.line.split(lead.name).join(shortName(lead.name)), months = p.months;
     // (those whose march would be kept, for what the place has room for: below)
     const keptOf: Corps[] = p.ok && !p.now ? [lead] : [];
@@ -3650,8 +3722,26 @@ function marchPlanOf(ids: number[], to: number, army = '', armyIds: number[] = [
     }
     // (The playtest of 24 December 2026.) Before the order, where the place cannot hold all whose march would be kept.
     if (keptOf.length) { try { const crowd = roomLine(s, keptOf, to); if (crowd) line = `${line} ${crowd}`; } catch { /* the march's own line stands */ } }
+    // (The Pacific playtest of the same day.) A march of months that leaves a place open says so (A53, J32); a march whose
+    // road ends at the water says which order goes on from there (its ask 8; for a hand with a move left it is approachHand's
+    // answer that the pointer shows).
+    const more = p.ok ? behindMarch(s, keptOf, to) : p.spent ? seaInstead(s, lead, to) : '';
+    if (more) line = `${line} ${more}`;
     return { ok: p.ok, spent: p.spent, now: p.now, months, road: p.road, line };
   } catch { return none; }
+}
+
+/**
+ * (Release 2; the campaign playtest of 24 December 2026, find 11: "Overseas takes two orders and a month's wait per army".)
+ * The same for a place over the water: the whole way of the corps in hand in one sentence, by road to a harbour, by ship,
+ * and on by road (seamarch.ts). Null where no such order can be given, and what a march says of the place stands.
+ */
+function seaPlanOf(s: Game, cs: Corps[], to: number) {
+  const plans = cs.map((c) => planSeaMarch(s, c, to)), slow = plans.reduce((a, p) => (p.ok && (!a.ok || p.months > a.months) ? p : a), plans[0]);
+  if (!slow?.ok) return null;
+  const going = cs.filter((_, i) => plans[i].ok);
+  const extra = [slow.now ? '' : roomLine(s, going, to), slow.months > 1 ? behindWords(s, going, 'This takes') : ''].filter(Boolean).join(' ');
+  return { ok: true, spent: cs.every((c) => c.ap <= 0), now: slow.now, months: slow.months, road: slow.road, line: extra ? `${slow.line} ${extra}` : slow.line };
 }
 
 /**
@@ -3667,6 +3757,43 @@ function roomLine(s: Game, cs: Corps[], to: number): string {
   if (going.length === 1) return `${place} is full as things stand: unless a corps there moves on, the march will end as near to it as there is room.`;
   return fit === 0 ? `${place} is full as things stand: unless corps there move on, they will end their march as near to it as there is room.`
     : `${place} has room for ${fit} of these ${going.length} corps as things stand: the others will end their march as near to it as there is room.`;
+}
+
+/**
+ * (Release 2; the Pacific playtest of 24 December 2026, its ask 8: "a kept march across water: point to the ships". The
+ * refusal said that there is no road, and never that ships go there.) For a corps no road of his side's leads to a
+ * friendly place: that the way is by sea, and the order that does it, by the rules BY SEA itself goes by (navy.ts
+ * whyNotShip): from the port it stands in or one next door, to the place, or to the port nearest to it by land; in two
+ * voyages where one month's sailing does not reach. '' where a road leads there, and where he has no ships for it.
+ */
+function seaInstead(s: Game, c: Corps, to: number): string {
+  try {
+    const r = s.regions[to], from = s.regions[c.reg];
+    if (!r || !from || to === c.reg || !allied(s, c.nat, r.ctrl) || !canOrder(s, c) || c.town !== undefined || onEve(s) || s.nations[c.nat].sealift <= 0) return '';
+    const quays = [...(from.port ? [from] : []), ...from.nb.map((j) => s.regions[j]).filter((q) => q.port && allied(s, c.nat, q.ctrl) && !blocked(s, c, q))];
+    if (!quays.length || farRoad(s, c, to)) return '';
+    // The place itself, or the friendly harbours nearest to it by land.
+    const ports: Region[] = r.port ? [r] : [], walk = [to];
+    for (let i = 0; !r.port && i < walk.length && i < 60 && ports.length < 3; i++) for (const j of s.regions[walk[i]].nb) {
+      if (walk.includes(j) || !allied(s, c.nat, s.regions[j].ctrl)) continue;
+      walk.push(j);
+      if (s.regions[j].port) ports.push(s.regions[j]);
+    }
+    if (!ports.length) return '';
+    return seaReading(s, () => {
+      const moved = c.ap < Math.min(4, c.apMax); // (a ship takes a corps with its whole month: asked of it rested)
+      let no = '';
+      for (const q of quays) for (const p of ports) {
+        const rested = { ...c, reg: q.id, ap: Math.max(c.ap, c.apMax) };
+        const why = whyNotShip(s, rested, p), first = why === null ? p : sailFirst(s, rested, p);
+        if (!first) { no ||= why ?? ''; continue; }
+        if (q !== from) return `The way there is by sea: march to ${placeName(q.name)}, the harbour next door, then press BY SEA in the army's tray.`;
+        const on = first !== p ? ', and sail on from there' : p !== r ? ', and march on from there' : '';
+        return `The way there is by sea: ${moved ? 'next month ' : ''}press BY SEA in the army's tray, then right-click ${placeName(first.name)}${on}.`;
+      }
+      return from.port && no ? `The way there is by sea, but no ship can take ${c.name.replace(/\s*\([^()]*\)\s*$/, '')} now. ${no}` : '';
+    });
+  } catch { return ''; }
 }
 
 /** (Release 2, tc.UI.GroupOrder) What a joint order answers where the place is not his or a friend's. */
@@ -3693,8 +3820,8 @@ function togetherPlan(s: Game, cs: Corps[], to: number) {
   if (going.some((c) => reach(s, c).get(to)?.attack)) return no(TOGETHER_ONLY_MARCH);
   let months = 0, can = 0, now = true, why = '';
   for (const c of going) {
-    const p = planMarch(s, c, to);
-    if (!p.ok) { why ||= p.line; continue; }
+    const road = planMarch(s, c, to), p = road.ok ? road : planSeaMarch(s, c, to); // (or one order over the sea, find 11)
+    if (!p.ok) { why ||= road.line; continue; }
     can++;
     if (!p.now) { now = false; months = Math.max(months, p.months); }
   }
@@ -3730,6 +3857,9 @@ function move(ids: number[], to: number, army = '', armyIds: number[] = []) {
   // (One voice after a press) the corps whose march is kept, said of together once they are all ordered
   const kept: Corps[] = [];
   let keptMonths = 0, setOff = false;
+  // (One order over the sea, find 11 of the playtest of 24 December 2026) those sent by a harbour and a ship, and the slowest one's way in words
+  const bySea: Corps[] = [];
+  let seaMonths = -1, seaWords = '';
   // (Version 65) A friendly province next door that is full: the corps can change places with one that stands
   // there. It is asked once, and done when the same march is ordered again.
   const trySwap = (c: Corps): void => {
@@ -3763,6 +3893,8 @@ function move(ids: number[], to: number, army = '', armyIds: number[] = []) {
   const gets = (c: Corps): boolean => { const e = reach(s, c).get(to); return !!e && !e.attack && to !== c.reg; };
   const sent = [...order.filter(gets), ...order.filter((c) => !gets(c))];
   const from = new Set(sent.map((c) => c.reg));
+  // (The Pacific playtest of 24 December 2026, A53, J32) What a march of months leaves open, read before anybody has left.
+  const open = sent.some((c) => !gets(c)) ? behindMarch(s, sent, to) : '';
   // (Release 2, tc.UI.GroupOrder) Where each stood as the order was given: corps from more than one province are several armies.
   const stoodAt = new Map(sent.map((c) => [c.id, c.reg] as const));
   for (const c of sent) {
@@ -3783,6 +3915,15 @@ function move(ids: number[], to: number, army = '', armyIds: number[] = []) {
           keptMonths = Math.max(keptMonths, done.months);
           if (done.moved > 0) setOff = true;
         }
+        continue;
+      }
+      // (One order over the sea; the campaign playtest of 24 December 2026, find 11.) A friendly place no road leads to: by
+      // road to the nearest harbour and by ship from there, and what the order comes to is said in one sentence below.
+      const sea = plan && !plan.ok ? orderSeaMarch(s, c, to) : null;
+      if (sea && !sea.why) {
+        if (sea.path.length) moved.push({ id: c.id, path: sea.path });
+        bySea.push(c);
+        if (sea.months >= seaMonths) { seaMonths = sea.months; seaWords = sea.words; }
         continue;
       }
       // (Release 2, tc.UI.GroupOrder) Several armies and one order: no change of places is offered, since "order the
@@ -3812,6 +3953,13 @@ function move(ids: number[], to: number, army = '', armyIds: number[] = []) {
       } else if (stayed.length > 1 && !moved.length && note === whyNoRoom(s, stayed[0], isleTo)) note = refusedWhole(s, isleTo, stayed) ?? note;
     } catch { /* the march's own sentence stands */ }
   }
+  if (bySea.length) {
+    const armies = new Set(bySea.map((c) => stoodAt.get(c.id))).size;
+    const { who, many } = armies > 1 ? { who: `${armies} armies`, many: true } : whoOf(bySea, army, armyIds);
+    const stillGoing = bySea.some((c) => marchOf(s, c) >= 0);
+    const said = `${leading(who)} ${many ? 'go' : 'goes'} to ${placeName(s.regions[to].name)}${seaWords ? `. ${seaWords}` : '.'}${stillGoing ? ' Any other order ends the march.' : ''}`;
+    note = note ? `${said} ${note}` : said;
+  }
   if (kept.length) {
     // One sentence answers the press, of everyone whose march is kept. (a) It set off this month and goes on; (b) it
     // was laid for next month, nobody having stirred yet. A march that arrives says nothing: the piece moving is the answer.
@@ -3829,6 +3977,7 @@ function move(ids: number[], to: number, army = '', armyIds: number[] = []) {
     let crowd = '';
     try { crowd = roomLine(s, kept, to); } catch { crowd = ''; }
     if (crowd) note = `${note} ${crowd}`;
+    if (open) note = `${note} ${open}`;
   }
   // (Rules 84.2.5; ruling 211(a).) His order has left only guns round a town he was besieging: the rules' line, as the infantry leave.
   for (const r of from) {
@@ -3838,10 +3987,10 @@ function move(ids: number[], to: number, army = '', armyIds: number[] = []) {
   // (Release 2, tc.UI.GroupOrder) Of several armies sent by one order, the corps that stayed where they stood are
   // named, with the first one's reason: one order never leaves an army behind without a word.
   if (from.size > 1) {
-    const gone = new Set(moved.map((m) => m.id)), marching = new Set(kept.map((c) => c.id));
+    const gone = new Set(moved.map((m) => m.id)), marching = new Set([...kept, ...bySea].map((c) => c.id));
     // Where every army that went arrives this month, nothing is kept and the kept march's sentence is not said: one
     // sentence says that they went, since several pieces move at once and not all of them in his sight.
-    if (!kept.length && moved.length) {
+    if (!kept.length && !bySea.length && moved.length) {
       const went = new Set(moved.map((m) => stoodAt.get(m.id))).size;
       const said = `${went === 1 ? 'One army has' : `${went} armies have`} marched to ${placeName(s.regions[to].name)}.`;
       note = note ? `${said} ${note}` : said;
@@ -4639,6 +4788,10 @@ function takeOutlook(ids: number[], to: number) {
  */
 function take(ids: number[], to: number, assault = true) {
   const s = game();
+  return { ...takeDone(s, ids, to, assault), view: view() };
+}
+/** The same order without the picture drawn again after it: MOVE THE ARMY gives several at one press (moves-open.ts walkIn). */
+function takeDone(s: Game, ids: number[], to: number, assault = true) {
   const cs = corpsById(s, ids);
   // The roads, read before anybody moves.
   const roads = new Map<number, number[]>();
@@ -4664,7 +4817,7 @@ function take(ids: number[], to: number, assault = true) {
           : res.stands === 'guard' ? `Your army stands round ${town}, and its town guard holds out. The assault can go in next month made ready.`
             : '';
   const paid = report?.paid && !report.yielded ? { text: report.paid.att, sign: report.paid.sign ?? '' } : null;
-  return { report: namedReport(s, report), siege: false, fell: res.fell, stands: res.stands ?? '', marched: res.moved, note, price: report ? priceLine(s, report) : '', orders: report ? ordersWonLine(s, report) : '', paid, moved, view: view() };
+  return { report: namedReport(s, report), siege: false, fell: res.fell, stands: res.stands ?? '', marched: res.moved, note, price: report ? priceLine(s, report) : '', orders: report ? ordersWonLine(s, report) : '', paid, moved };
 }
 
 /**
@@ -4759,6 +4912,8 @@ function gateLeftOf(ids: number[]) {
   const s = game();
   let line = '';
   try { line = gateLeft(s, corpsById(s, ids))?.ifLine ?? ''; } catch { line = ''; }
+  // (The Pacific playtest of 24 December 2026, A53.) BY SEA, the foot of the tray also says what a sailing leaves behind.
+  if (!line) { try { line = behindSailing(s, ids); } catch { line = ''; } }
   return { line };
 }
 
@@ -4876,7 +5031,7 @@ const cardNum = (n: number): string => Math.round(n).toLocaleString('en-US');
 /** A mark for a month whose opening was not seen (a game picked up from its file): everything of that month counts, and nothing of who held what before. */
 function markBackTo(s: Game, month0: number): MonthMark {
   const before = <T extends { turn: number }>(list: T[]): number => { const i = list.findIndex((x) => x.turn >= month0); return i < 0 ? list.length : i; };
-  return { ...monthMark(s), turn: month0, h: before(s.headlines), r: before(s.reports), s: before(s.seaReports), a: before(s.airReports), shore: before(s.shoreReports ?? []), orders: [] };
+  return { ...monthMark(s), turn: month0, h: before(s.headlines), r: before(s.reports), s: before(s.seaReports), a: before(s.airReports), shore: before(s.shoreReports ?? []), orders: [], war: undefined };
 }
 
 /** The mark for a war picked up in its open month from a file that carries none; null where nobody plays it or it does not read. */
@@ -4913,9 +5068,12 @@ function shownCard(s: Game, c: RuleCard): MonthCard {
     ...c.home.filter((x) => x.next).map((x) => ({ sign: x.sign, count: String(x.count), text: x.text, where: x.place, grey: true, tip: '', ready: 0, next: x.count })),
     ...c.also.map((text, i) => ({ sign: '', count: '', text, where: '', grey: false, tip: c.alsoFull[i] ?? text, ready: 0, next: 0 })),
   ];
+  // (The Pacific playtest's review of 24 December 2026: "The oil has run out." was the box's third line, under a lorry
+  // strafed and a division landed. A store that stands empty is the box's first line now, every month it is empty.)
+  if (c.dry) homeAll.unshift(...homeAll.splice(homeAll.length - c.also.length, c.dry));
   // (The box takes every waits line, and the line that counts what is over after them: `homeRoom` is `lines` but
   // where the waits lines would fill it. With none it is `lines`, as before.)
-  const homeRoom = c.waits?.length ? Math.max(lines, c.waits.length + 1) : lines;
+  const homeRoom = c.waits?.length ? Math.max(lines, c.waits.length + 1 + (c.dry ?? 0)) : lines;
   let home = homeAll.slice(0, homeRoom), homeOver = 0;
   if (homeAll.length > homeRoom) {
     const hid = homeAll.slice(homeRoom - 1);
@@ -4982,9 +5140,13 @@ interface QuietMark {
   aim: string;
   /** His aircraft and his ships, and his towns that stood damaged or in ruins: what a raid or a sea fight's cost is measured against. */
   planes: number; ships: number; hurt: number[]; ruined: number[];
+  /** What he had on order himself: what of it is ready since, and whether anything is left (quietready.ts). */
+  orders: OnOrder[];
 }
+/** Whether his staff runs a desk; no where the rules cannot say. */
+const deskRun = (s: Game) => (desk: DeskId): boolean => { try { return staffRunsDesk(s, desk); } catch { return false; } };
 /** A run in hand: the months it has ended, the treasury and every province's holder as it began, and each ended month's news of the world, its raids and sea fights, and the rows of his list that came and did not stop it. */
-interface QuietRun { months: number; pp: number; held: string[]; told: { month: string; lines: string[]; fights: QuietFights | null; rows: string[] }[] }
+interface QuietRun { months: number; pp: number; held: string[]; told: { month: string; lines: string[]; fights: QuietFights | null; rows: string[]; ready: OnOrder[] }[] }
 let quietRun: QuietRun | null = null;
 let quietMark: QuietMark | null = null;
 /** The rules' own card of the month just closed, and the month it was made in: its warnings, deliveries and research are read from it. */
@@ -5004,7 +5166,9 @@ function quietFront(s: Game, me: string): Map<number, string> {
 /** The chief's list for the run (quiet.ts), a directive's row with the kind of job it asks for: a chore and a town are weighed apart. */
 function quietRows(s: Game): QuietRow[] {
   const kind = pictureGov(s)?.directive?.kind;
-  return todoRows(s).map((r) => (kind && r.k === 'page:cabinet' && /\bDIRECTIVE\b/.test(r.t) ? { ...r, sort: kind } : r));
+  // (The rows of the Pacific playtest, 24 December 2026, for an empty ministry and a reserve without men are chores that
+  // stand for months: his list shows them, and they never stop a run. The class a quiet run would put them in would.)
+  return todoRows(s).filter((r) => r.cls !== 'seats' && r.cls !== 'men').map((r) => (kind && r.k === 'page:cabinet' && /\bDIRECTIVE\b/.test(r.t) ? { ...r, sort: kind } : r));
 }
 
 /** His towns on the list of damaged towns (the list's own measure: the damage costs money), or only those in ruins. */
@@ -5071,6 +5235,8 @@ function quietMarkOf(s: Game): QuietMark | null {
   if (!me) return null;
   let rows: QuietRowMark[] = [];
   try { rows = quietRows(s).map(quietRowMark); } catch { rows = []; }
+  // (MONEY LIES IDLE stands in the place of NOTHING IS ON ORDER: when the one gives way to the other, that is no news.)
+  if (rows.some((r) => /^money/.test(r.id))) rows.push({ id: 'order', t: '', n: 1 });
   let offers = 0;
   try { offers = offersLook(s).count; } catch { offers = 0; }
   let front: number[] = [];
@@ -5083,6 +5249,7 @@ function quietMarkOf(s: Game): QuietMark | null {
     planes: s.airFleets.filter((f) => f.nat === me.id).reduce((n, f) => n + f.ftr + f.bmr, 0),
     ships: s.fleets.filter((f) => f.nat === me.id).reduce((n, f) => n + f.ships.bb + f.ships.cv + f.ships.ca + f.ships.dd + f.ships.ss, 0),
     hurt: quietHurt(s, false).map((t) => t.region), ruined: quietHurt(s, true).map((t) => t.region),
+    orders: ownOrders(s, me.id, deskRun(s)),
   };
 }
 
@@ -5135,8 +5302,13 @@ function quietSigns(s: Game): QuietSign[] {
       if (b.word !== 'WARNING' || (b.title && warned.has(b.title))) continue;
       out.push({ key: b.title === IN_DANGER ? 'danger' : 'warning', why: stop(b.title && b.title !== IN_DANGER ? `${b.title}: ${b.head}` : b.head) });
     }
+    // (The third playtest of 24 December 2026, and the shorter building times of the same day: a run stops for the first of
+    // a kind, and when nothing of his is left on order; the rest is told on the card it ends on. quietready.ts.)
+    const come = readyNow(s, me.id, mark.orders, deskRun(s));
     const done = card.home.filter((x) => !x.next);
-    if (done.length) {
+    if (come.stops.length && ownOrders(s, me.id, deskRun(s)).length) {
+      out.push({ key: 'ready', why: `Your first ${listNames([...new Set(come.stops.map((o) => o.label))])} ${come.stops.length > 1 ? 'are' : 'is'} ready.` });
+    } else if (done.length && come.stops.length) {
       const said = done.slice(0, 3).map((x) => `${x.bare ? '' : `${x.count} `}${x.bare ? x.text : lowFirst(x.text)}${x.place ? ` at ${x.place}` : ''}`);
       out.push({ key: 'ready', why: `${upFirst(listNames(said))}${done.length > 3 ? ', and more' : ''}.` });
     }
@@ -5232,11 +5404,15 @@ function quietNote(month: number, card: MonthCard | null): void {
   if (!quietRun) return;
   quietRun.months++;
   const lines = card ? card.bands.filter((b) => b.kind === 'WAR' || b.kind === 'FALLEN' || b.kind === 'FREED').map((b) => b.text) : [];
+  // (Since 24 December 2026 a declaration of war or a fall can lead the card, and is then in no band: monthcard.ts STORY_MEN.)
+  if (card?.lead && (card.lead.stamp === 'WAR' || card.lead.stamp === 'FALLEN')) lines.unshift(card.lead.headline);
   // (What passed and did not stop the run, for the lines a stop shows: his raids and sea fights, and the small jobs.)
   const s = game();
-  let fights: QuietFights | null = null, rows: string[] = [];
+  let fights: QuietFights | null = null, rows: string[] = [], ready: OnOrder[] = [];
   try {
     if (quietMark && quietMark.turn === month && s.human) {
+      const come = readyNow(s, s.human, quietMark.orders, deskRun(s));
+      ready = [...come.stops, ...come.told];
       fights = quietFights(s, quietMark, s.human).fights;
       rows = quietRowsTold(quietRows(s), quietMark.rows, quietNames(s));
       // (An aim he let pass and the next one laid: the news's own two lines, the end before the beginning.)
@@ -5244,7 +5420,7 @@ function quietNote(month: number, card: MonthCard | null): void {
       if (aimOnlyLeft(aimed)) rows.push(aimed.join(' '));
     }
   } catch { /* the list stands without them */ }
-  quietRun.told.push({ month: turnToDate(month).label, lines, fights, rows });
+  quietRun.told.push({ month: turnToDate(month).label, lines, fights, rows, ready });
 }
 
 /** The short list under a run's line: what the months whose cards he did not see brought. The last month's card is the one he reads, whole. */
@@ -5268,10 +5444,13 @@ function quietMeanwhile(s: Game, run: QuietRun): string[] {
   // job came as the month after opened, so it has that month's name.
   const fought = quietFightsLine(unseen);
   if (fought) out.push(fought);
+  // (What he ordered and a run no longer stops for, counted a kind.)
+  const came = readyLine(unseen.flatMap((m) => m.ready));
+  if (came) out.push(came);
   const jobs = unseen.flatMap((m, i) => m.rows.map((t) => ({ at: i + 1, text: `${run.told[i + 1].month}: ${t}` }))).slice(0, 3);
   // The world's great news of those months, each with its month; what is over is counted, not lost (the Newsreel has it).
   const news = unseen.flatMap((m, i) => m.lines.map((t) => ({ at: i, text: `${m.month}: ${/[.!?]$/.test(t) ? t : `${t}.`}` })));
-  const most = Math.max(2, 4 - jobs.length - (fought ? 1 : 0)), over = news.length - most;
+  const most = Math.max(2, 4 - jobs.length - (fought ? 1 : 0) - (came ? 1 : 0)), over = news.length - most;
   // (jobs and news in the order of their months)
   out.push(...[...news.slice(0, most), ...jobs].map((x, i) => ({ x, i })).sort((a, b) => a.x.at - b.x.at || a.i - b.i).map((y) => y.x.text));
   if (over > 0) out.push(`And ${over} more ${over === 1 ? 'line' : 'lines'} of the world's news.`);
@@ -5361,6 +5540,10 @@ function endMonth() {
       // (as his month opens, last month's orders to stand are forgotten)
       try { settleStands(s); } catch { /* the marks are dated: an old one counts for nothing */ }
       const out = advanceMarches(s);
+      // (The same playtest, find 10) An army told to hold because nothing was worth doing there waits again where that has changed.
+      try { settleLulls(s); } catch { /* the order stands another month */ }
+      // (Release 2, reserves.ts; the same playtest, find 1) And the corps that became ready with it go where he said new corps go.
+      try { const fresh = sendNewCorps(s); if (fresh) out.told.push(fresh); } catch { /* they wait where they formed */ }
       // (The campaign playtest of 24 December 2026: 29 marches halted in one July, a row each. The rules now say a
       // month's marches in a few lines, marches.ts `told`: an army's halt, all that wait, a goal's arrivals.)
       marched = out.told;
@@ -5598,6 +5781,7 @@ function stance(ids: number[], posture: Posture) {
 /** Where the picked corps could go by rail: anywhere any one of them could. */
 function railReach(ids: number[]) {
   const s = game();
+  seaHand = ''; // (a train is asked of, no sailing)
   const out = new Set<number>();
   if (humanUp(s)) for (const c of corpsById(s, ids)) if (canOrder(s, c)) for (const id of railReachOf(s, c)) out.add(id);
   return { regions: [...out] };
@@ -5718,6 +5902,10 @@ function railTip(ids: number[], to: number) {
     const all = corpsById(s, ids).filter((c) => !c.dead && canOrder(s, c) && c.reg !== to);
     const cs = afield(all), stay = all.filter((c) => !cs.includes(c));
     if (!cs.length || !s.regions[to] || !humanUp(s)) return none;
+    // (One order over the sea; the playtest of 24 December 2026, find 11.) For a friendly place over the water the slip says
+    // the whole way, by road, by ship and on, where it would say why no train goes there: the order itself is the march's.
+    const over = allied(s, cs[0].nat, s.regions[to].ctrl) && !planMarch(s, cs[0], to).ok ? seaPlanOf(s, cs, to) : null;
+    if (over) return { ...none, no: over.line };
     if (railReachFor(s, cs).has(to)) {
       const said = rideLines(s, cs, to, 'Right-click');
       return { ...none, ride: stay.length ? `${said.line} ${leftInTown(stay, '')}` : said.line, relay: said.relay };
@@ -5734,12 +5922,17 @@ function railTip(ids: number[], to: number) {
  */
 function seaReach(ids: number[]) {
   const s = game();
+  seaHand = '';
   const ports = new Set<number>();
   let beaches: number[] = [];
   if (humanUp(s) && !onEve(s)) seaReading(s, () => {
     const cs = afield(corpsById(s, ids).filter((c) => canOrder(s, c))); // (the 1.5.3 review: the garrison beside the field army stays in its town)
-    for (const c of cs) for (const r of s.regions) if (r.port && r.id !== c.reg && whyNotShip(s, c, r) === null) ports.add(r.id);
+    const able: number[] = [];
+    for (const c of cs) for (const r of s.regions) if (r.port && r.id !== c.reg && whyNotShip(s, c, r) === null) { ports.add(r.id); if (able[able.length - 1] !== c.id) able.push(c.id); }
     beaches = landingTargets(s, cs).map((r) => r.id);
+    // (The Pacific playtest of 24 December 2026, A53: the tray's foot, asked next, says what a sailing leaves behind: behindSailing.)
+    seaHand = able.length || beaches.length ? seaKey(s, ids) : '';
+    seaAble = beaches.length ? cs.map((c) => c.id) : able;
   });
   return { ports: [...ports], beaches };
 }
@@ -5758,6 +5951,84 @@ function bySeaWhy(ids: number[], to: number): { why: string } {
   // (One sea reading, as `seaReach`: a refusal for lying beyond a month's sailing searches from every port on the way.)
   return seaReading(s, () => ({ why: (allied(s, cs[0].nat, r.ctrl) ? roomWho(s, whyNotShipAll(s, cs, r) ?? '', r, cs[0].nat) : whyNotLand(s, cs, r)) ?? '' }));
 }
+
+// ---- What a sailing, a landing or a march of months leaves behind (release 2, leftempty.ts leftBehind; the Pacific playtest
+// of 24 December 2026, A53, J19, J32: "Guam fell four months after I took its infantry for Marcus Island. Guam kept a guard
+// post of 750 men"; no card, order or alarm had said the island was left open) ----
+
+/** The hand the 3D game last asked the seas of (BY SEA pressed), so that the tray's foot, its next question, speaks of a sailing; '' once a march or a train is asked of. */
+let seaHand = '';
+/** Those of that hand that a ship could take this month: a corps that has marched stays where it is. */
+let seaAble: number[] = [];
+const seaKey = (s: Game, ids: number[]): string => `${s.seed}:${s.turn}:${[...ids].sort((a, b) => a - b).join(',')}`;
+
+/**
+ * The sentence for corps that go away: the last real unit taken out of a place, what stays there, what the place is to him
+ * and who could come for it, by land or over the sea, as his side can see. `lead` opens it ("This takes"). Where more than
+ * one real unit goes and one could stay, the lightest that would do is named (never the corps picked up first while
+ * another will do); `still` says what the rest could still do without it, or null where it would then not be worth
+ * going. '' where a real unit stays, where the place is nothing to him, and where nobody could come.
+ */
+function behindWords(s: Game, cs: Corps[], lead: string, still: (rest: Corps[]) => string | null = () => '', to = -1): string {
+  const x = s.human ? leftBehind(s, s.human, cs, to) : null;
+  if (!x) return '';
+  const r = s.regions[x.region], place = placeName(r.name), c = x.comer;
+  // What stays: the posts, in men, and guns or engineers, which hold no ground alone.
+  const posts = x.posts.filter((u) => fights(u) || u.kind === 'fort'), few = posts.reduce((n, u) => n + men(u), 0).toLocaleString('en-US');
+  const others = [...new Set(x.posts.filter((u) => !posts.includes(u)).map((u) => (u.kind === 'art' ? 'guns' : u.kind === 'eng' ? 'engineers' : 'support troops')))];
+  const post = !posts.length ? '' : posts.length === 1 ? `a guard post of ${few} men` : `${posts.length} guard posts, ${few} men in all,`;
+  const stays = !x.posts.length ? 'nobody stays to hold it'
+    : others.length ? `only ${listNames([...(post ? [post] : []), ...others])} stay` : `only ${post} ${posts.length === 1 ? 'stays' : 'stay'}`;
+  const w = x.worth;
+  const what = w.what === 'capital' ? 'your capital' : w.what === 'goal' ? `a town ${w.goal} asks for` : w.what === 'oil' ? 'an oilfield'
+    : w.what === 'air' ? (w.groups === 1 ? 'the airfield of one of your air groups' : `the airfield of ${w.groups} of your air groups`)
+    : w.what === 'fleet' ? `the harbour of ${/^the /i.test(w.name) || !/(Fleet|Navy|Force|Squadron)$/.test(w.name) ? w.name : `the ${w.name}`}`
+    : w.what === 'lane' ? `a harbour on ${w.lane}` : r.ctrl === s.human ? 'your harbour' : "a harbour of your side's";
+  const adj = s.nations[c.nat]?.adj ?? 'enemy', off = (n: number): string => (n === 1 ? 'one sea away' : `${numberWord(n)} seas away`);
+  const corps = (n: number): string => (n === 1 ? `${/^[AEIOU]/.test(adj) ? 'an' : 'a'} ${adj} corps stands` : `${n} ${adj} corps stand`);
+  const when = (n: number): string => (n <= 0 ? 'this month' : n === 1 ? 'last month' : `${numberWord(n)} months ago`);
+  const who = c.how === 'land' ? `${corps(c.corps)} beside it, at ${s.regions[c.at].name}`
+    : c.how === 'port' ? (c.dark ? `the harbour of ${harbourName(s.regions[c.at])}, ${off(c.seas)}, is ${adj}: you cannot see what stands there` : `${corps(c.corps)} at ${s.regions[c.at].name}, ${off(c.seas)}`)
+    : c.how === 'ships' ? (c.seas === 1 ? `${adj} warships are off its coast` : `${adj} warships are ${seaWhere(s.seas[c.sea].name)}, ${off(c.seas)}`)
+    : c.how === 'landed' ? `${adj} troops landed there ${when(c.months)}` : `${adj} warships shelled it ${when(c.months)}`;
+  let guard = '';
+  if (x.movers.length > 1) {
+    // (Against an army beside the place by land, one it does not outweigh at the odds that carry a position, as LEAVE A GUARD on the attack card.)
+    const need = c.how === 'land' ? s.regions[c.at].units.reduce((n, u) => n + (!u.dead && fights(u) && atWar(s, u.nat, s.human!) ? u.divs * u.str : 0), 0) / YIELD_ODDS : 0;
+    const can = x.movers.filter((u) => u.divs * u.str >= need).sort((a, b) => Number(a === cs[0]) - Number(b === cs[0]) || a.divs * a.str - b.divs * b.str || a.id - b.id)[0];
+    const rest = can ? cs.filter((u) => u !== can) : [], says = rest.some(realUnit) ? still(rest) : null;
+    if (can && says !== null) guard = ` ${shortName(glanceName(s, can))} could stay to guard it${says}.`;
+  }
+  return `${lead} the last real unit out of ${place}: ${stays}. ${placeName(r.name, true)} is ${what}, and ${who}.${guard}`;
+}
+
+/** The same for a landing's card: the corps named could stay only where the landing without it is still better than an even chance, and the sentence says what it would be. */
+function behindLanding(s: Game, cs: Corps[], to: number): string {
+  return behindWords(s, cs, 'This takes', (rest) => {
+    const p = previewLanding(s, rest, to);
+    if (p.why) return null;
+    const chance = p.defended && p.assess ? chanceOn(p.assess.odds, p.assess.dice) : 1;
+    return chance < 0.5 ? null : !p.defended ? ': the landing is still unopposed without it'
+      : chance >= 0.95 ? ': the landing is still all but certain without it' : `: the landing is still about ${Math.round(chance * 100)} in 100 without it`;
+  }, to);
+}
+
+/** The same for a march that takes months: of the corps whose march would be kept so long, before any of them has moved. '' for a march of a month or less. */
+function behindMarch(s: Game, cs: Corps[], to: number): string {
+  try {
+    if (!s.human || !leftBehind(s, s.human, cs)) return '';
+    const away = cs.filter((c) => { if (c.reg === to) return false; const p = planMarch(s, c, to); return p.ok && !p.now && p.months > 1; });
+    return away.length ? behindWords(s, away, 'This takes') : '';
+  } catch { return ''; }
+}
+
+/** The same for the hand BY SEA, for the tray's foot: a sailing has no card, and goes at the second click. '' for any other hand. */
+function behindSailing(s: Game, ids: number[]): string {
+  if (!seaHand || seaHand !== seaKey(s, ids)) return '';
+  const cs = corpsById(s, seaAble);
+  return behindWords(s, cs, cs.length === 1 ? 'If it sails, it takes' : 'If they sail, they take');
+}
+// ---- (end of what is left behind)
 
 /**
  * (The Pacific playtest of 24 December 2026: "a sixth corps sent to a full province is refused without a word".) Who
@@ -5949,6 +6220,11 @@ function landingCard(s: Game, cs: Corps[], to: number, look = false) {
     const under = lead ? `${lead.text}${next ? `\n${next.text}` : ''}` : next ? next.also : '';
     const underTone = lead ? (lead.tone === 'red' || next?.tone === 'red' ? 'red' : 'amber') : next ? next.tone : '';
     if (lead) lines.push(p.air ? 'THE FIGHT ON THE GROUND' : 'THE FIGHT FOR THE BEACH', `\u00B7 ${fight}${fought ? `: odds of ${fought.odds.toFixed(2)} to 1, ${chanceSaid}` : ''}`, '');
+    // (The Pacific playtest of 24 December 2026, A53: "Guam fell four months after I took its infantry for Marcus Island",
+    // and this card had said nothing of what stayed at Guam.) What the landing leaves open where it sails from: amber,
+    // under the headline, where the lines there are amber or none stands; a block of its own here where they are red.
+    const behind = look ? '' : behindLanding(s, cs, to), below = !!behind && underTone !== 'red';
+    if (behind && !below) lines.push('WHAT YOU LEAVE BEHIND', `\u00B7 ${behind}`, '');
     lines.push(p.air ? 'The force goes in by air.' : p.surprise ? (look ? 'The defenders would be caught unready, and no fleet could stop the crossing. A month later both could be waiting.' : 'War was declared this month: the defenders are caught unready, and no fleet can stop the crossing.')
       // (Version 72: the danger is the share of the force caught at sea; the reckoning says what share of the men that costs.)
       : p.risk > 0.005 ? ((p as { account?: CrossAccount }).account
@@ -5973,7 +6249,7 @@ function landingCard(s: Game, cs: Corps[], to: number, look = false) {
     // (the headline and the line under it now say what the long warning in red said)
     // (Version 83, ruling 89(f).) The test of strength, as the card's last note: the reckoning his rivals' staffs make
     // before they sail, for his own force at that beach. The rules' own words; it never stops him.
-    return { ok: !p.why, why: p.why ?? '', name: s.regions[to].name, lines, warn: '', verdict, tone, under, underTone, ashore: said ? { head: said.head, line: said.line, tone: said.tone } : null };
+    return { ok: !p.why, why: p.why ?? '', name: s.regions[to].name, lines, warn: '', verdict, tone, under: below ? [under, behind].filter(Boolean).join('\n') : under, underTone: below ? 'amber' : underTone, ashore: said ? { head: said.head, line: said.line, tone: said.tone } : null };
   }
   return { ok: !p.why, why: p.why ?? '', name: s.regions[to].name, lines, warn: '', verdict: '', tone: '', under: '', underTone: '', ashore: null };
 }
@@ -6041,12 +6317,13 @@ function province(id: number) {
         // The same as things to draw: every plot with what stands on it, and every line that could be built or raised.
         size: t.size,
         plots: t.plots.map((p) => ({ line: p.line ?? '', no: lineNo(p.line), name: p.line ? p.name : 'Free plot', label: p.line ? p.label : '', level: p.level, building: p.building, due: p.building && p.due >= 0 ? turnToDate(p.due).label : '', does: p.does })),
-        offers: t.offers.map((o) => ({ line: o.line, no: lineNo(o.line), name: o.name, label: o.label, level: o.level, has: o.has, cost: shown(o.cost), months: o.months, effect: o.effect, blurb: o.blurb, why: !humanUp(s) || onEve(s) ? 'It is not your month.' : o.why ?? '', ...queueOf_(o.line) })),
+        offers: t.offers.map((o) => ({ line: o.line, no: lineNo(o.line), name: o.name, label: o.label, level: o.level, has: o.has, cost: shown(o.cost), months: o.months, effect: t.mine ? pictureWords(s)(r.id, o.line, o.cost, o.effect).said : o.effect, blurb: o.blurb, why: !humanUp(s) || onEve(s) ? 'It is not your month.' : o.why ?? '', ...queueOf_(o.line) })), // (find 5 of 24 December 2026: how soon it pays back, before what it does)
         // (Release 2, build from the map: the UI director's fix 5) The building the staff would put up here next (the
         // board's pick, civicAdvice), so the province panel can offer it in one press; and what is queued here, in a line.
         best: (() => {
           if (!t.mine || !s.human) return '';
-          const rank = civicAdvice(s, s.human).lines;
+          // (Find 5 of the campaign playtest of 24 December 2026: what is worth its price here comes before the staff's own order.)
+          const rank = [...worthNow(s, false).all.filter((o) => o.region === r.id).map((o) => o.line), ...civicAdvice(s, s.human).lines];
           const open = t.offers.filter((o) => o.why === null || o.poor || queueOf_(o.line).queue).sort((a, b) => rank.indexOf(a.line) - rank.indexOf(b.line));
           return open[0]?.line ?? '';
         })(),
@@ -6888,6 +7165,13 @@ function warPlan(on: string, target = -1) {
   const divsOf = (n: number): string => `${Math.round(n).toLocaleString('en-US')} division${Math.round(n) === 1 ? '' : 's'}`;
   const divs = divsOf(fieldArmy(s, on));
   const lines: string[] = [];
+  // (The campaign playtest of 24 December 2026, third round, find 3: Italy, at peace with Britain, attacked Greece, and
+  // Britain declared war the same month and took Tobruk. The question named Britain among Greece's friends and never said
+  // that it would fight.) Who comes to its help stands first; a guarantor bound by a truce with him, or only to talk, last.
+  const stands = f.guarantors.map((x) => ({ ...x, tie: x.why.slice(0, x.why.indexOf(': ')), truce: x.comes && !!s.human && truceBars(s, x.nat, s.human) }));
+  const helps = new Map<string, string[]>();
+  for (const x of stands) if (x.comes && !x.truce) helps.set(x.tie, [...(helps.get(x.tie) ?? []), x.nat]);
+  for (const [tie, who] of helps) lines.push(helpersSaid(s, who, tie));
   lines.push(f.joins ? `${The} joins ${blocOf(f.joins)} the moment it is attacked, and its ${divs} ${Math.round(fieldArmy(s, on)) === 1 ? 'fights' : 'fight'} for them.` : `${The} and its ${divs} are at war with you from today.`);
   if (f.league.length) lines.push(`The League stands by it. ${The} belongs to ${LEAGUE.name}, and war on one member is war on all: ${listOf(f.league.map((x) => theName(s, x)))} ${f.league.length === 1 ? 'goes' : 'go'} to war with you the same day, with ${divsOf(f.league.reduce((sum, id) => sum + fieldArmy(s, id), 0))} between them.`);
   // (The playtest of 24 December 2026: war on Britain brought Canada, South Africa, Nepal, Australia and New Zealand
@@ -6908,6 +7192,8 @@ function warPlan(on: string, target = -1) {
   // (Release 2, parley.ts: war on a country he stands in a truce with ends the truce. Nothing with that switch off.)
   { const tr = s.human ? parleyWarLine(s, s.human, on) : null; if (tr) lines.push(tr); }
   if (f.trade) lines.push(`Its trade ends. ${The} trades with you today, worth ${trade} a month to your treasury.`);
+  // (The same find: silent on the oil sales a first war ends, and on the industry it sets to work.)
+  if (s.human) try { lines.push(...warPurse(s, s.human, on)); } catch { /* the rest of the question stands */ }
   if (f.sneak > 1) lines.push(`Surprise. It is at peace and not expecting you: this month your attacks on its ground are ${Math.round((f.sneak - 1) * 100)}% stronger. Next month the bonus is gone.`);
   else if (f.ready === 'war') lines.push('No surprise: it is already at war with your side and its army is ready.');
   else if (f.ready === 'alert') lines.push(`No surprise: ${traitsOf(on).find((t) => t.alert)?.name.toLowerCase() ?? 'its intelligence service'} has read the signs, and its army is ready.`);
@@ -6919,22 +7205,37 @@ function warPlan(on: string, target = -1) {
     if (friends.length) lines.push(`Its friends turn against you. Public opinion in ${listOf(friends.map((a) => theName(s, a.nat)))} swings hard toward ${other}, and part of that never comes back.`);
     const rest = f.alarm.length - friends.length;
     if (rest > 0) lines.push(`The neutral world grows wary. ${rest} other ${rest === 1 ? 'neutral moves' : 'neutrals move'} a little away from ${own}. Every attack on a neutral adds to it.`);
+    // (The same find: eight of the card's lines were "Cuba begins to lean toward the Allies." one country at a time. Those
+    // that take the same step stand in one line, the trade each of them ends counted together.)
+    const steps = new Map<string, { who: string[]; trade: number }>();
     for (const a of moved) {
       const was = TRACK.indexOf(a.from) - 3, now = TRACK.indexOf(a.to) - 3;
-      const how = now === 0 ? `no longer leans toward ${blocOf(was > 0 ? 'axis' : 'allies')}` : Math.abs(now) === 1 ? `begins to lean toward ${blocOf(now > 0 ? 'axis' : 'allies')}` : `throws in its lot with ${blocOf(now > 0 ? 'axis' : 'allies')}`;
-      lines.push(`${upFirst(theName(s, a.nat))} ${how}${a.trade ? `, and stops trading with you (${trade} a month lost)` : ''}.`);
+      const how = now === 0 ? `no longer lean toward ${blocOf(was > 0 ? 'axis' : 'allies')}` : Math.abs(now) === 1 ? `begin to lean toward ${blocOf(now > 0 ? 'axis' : 'allies')}` : `throw in their lot with ${blocOf(now > 0 ? 'axis' : 'allies')}`;
+      const at = steps.get(`${how}|${a.trade}`) ?? { who: [], trade: 0 };
+      at.who.push(theName(s, a.nat)); if (a.trade) at.trade++;
+      steps.set(`${how}|${a.trade}`, at);
+    }
+    for (const [key, x] of steps) {
+      const how = key.slice(0, key.indexOf('|')), one = x.who.length === 1;
+      const said = one ? how.replace(/^(no longer lean|begin|throw)\b/, (v) => `${v}s`).replace('in their lot', 'in its lot') : how;
+      const lost = x.trade ? `, and ${one ? 'stops' : 'stop'} trading with you (${shown(DIPLOMACY.tradeIncome * x.trade).toLocaleString('en-US')} a month lost)` : '';
+      lines.push(`${upFirst(x.who.length > 6 ? `${x.who.slice(0, 5).join(', ')} and ${inWords(x.who.length - 5)} more` : listOf(x.who))} ${said}${lost}.`);
     }
     if (!moved.length) lines.push('Nobody changes sides over this one attack, but the next may tip them.');
   } else if (f.joins === null && bloc(n) === 'league') lines.push('The neutrals on the track between the blocs take no side in a quarrel with the League.');
   else if (f.joins === null && bloc(n) !== null) lines.push(`${The} already belongs to ${blocOf(bloc(n) as 'allies' | 'axis')}: the neutral world expects this war and takes no fright at it.`);
   else if (!mine) lines.push('Your country belongs to neither bloc, so the neutrals have no side to turn away from. They will remember it all the same.');
+  for (const x of stands) {
+    if (x.truce) lines.push(`${upFirst(theName(s, x.nat))} is ${x.tie}, and keeps its truce with you.`);
+    else if (x.stands === 'consult') lines.push(`${upFirst(theName(s, x.nat))} is ${x.why}`);
+  }
   const at = TRACK.indexOf(n.align) - 3;
-  const stands = n.league ? `is a member of ${LEAGUE.name} and at peace with you` : at === 0 ? 'is neutral and at peace with you' : Math.abs(at) === 1 ? `is neutral, leans toward ${blocOf(at > 0 ? 'axis' : 'allies')}, and is at peace with you` : `is ${TRACK_PHRASE[n.align]}, but at peace with you`;
+  const where = n.league ? `is a member of ${LEAGUE.name} and at peace with you` : at === 0 ? 'is neutral and at peace with you' : Math.abs(at) === 1 ? `is neutral, leans toward ${blocOf(at > 0 ? 'axis' : 'allies')}, and is at peace with you` : `is ${TRACK_PHRASE[n.align]}, but at peace with you`;
   const r = target >= 0 ? s.regions[target] : null;
   // (24 December 2026, from a war as America: a power at war with his allies and at peace with him. Said plainly.)
   const theirs = s.human ? n.atWar.filter((x) => allied(s, s.human!, x) && !!s.nations[x]?.alive) : [];
   const apart = theirs.length ? ` It is at war with ${listOf(theirs.map((x) => theName(s, x)))}, your ${theirs.length === 1 ? 'ally' : 'allies'}: that war is yours to declare, or ${newsName(n)}'s to bring.` : '';
-  const lead = r ? `Your army is about to cross the frontier into ${r.name}. ${The} ${stands}. Marching in means war.${apart}` : `${The} ${stands}.${apart}`;
+  const lead = r ? `Your army is about to cross the frontier into ${r.name}. ${The} ${where}. Marching in means war.${apart}` : `${The} ${where}.${apart}`;
   // Friends that share a tie are named together, with the tie said once.
   // (Rules 84.2.6.) A dominion's mother country stands first, by name, with the year of the tie: "Britain (the mother
   // country: Canada has been a dominion since 1867)". Display only: the tie moves no opinion.
@@ -7243,12 +7544,15 @@ function pagesOf(s: Game): { id: string; label: string }[] {
   const out: { id: string; label: string }[] = [];
   if (!s.human) return out;
   if (lastMonth) out.push({ id: 'reports', label: "THE MONTH'S REPORT" });
+  // (Release 2, reserves.ts; the playtest of 24 December 2026, find 1) The reserves sent up at one press, and where new corps go.
+  if (s.flags.open === 1 && s.nations[s.human]?.alive) out.push({ id: 'moves', label: 'MOVE THE ARMY' });
+  if (sellsGoods(s) && bargainRows(s).some((row) => row.seller === s.human)) out.push({ id: 'goods', label: 'YOUR GOODS FOR SALE' });
   // (Release 2, parley.ts) Peace by asking: the talks with each enemy the rule reads, and the truces he stands in.
   if (parleyHas(s)) out.push({ id: 'peace', label: PARLEY.says.pageTitle });
-  // (Release 2, roused.ts) America's patience in full, where the rule reads: for every player, in his own words.
-  { const pat = rousedView(s); if (pat) out.push({ id: 'patience', label: pat.title }); }
   // (Release 2, annexasks.ts) Land a dated event would give him: his cabinet's question, while it is open.
   if (annexQuestions(s).length) out.push({ id: 'annex', label: ANNEX_TITLE });
+  // (Release 2, roused.ts) America's patience in full, where the rule reads: for every player, in his own words.
+  { const pat = rousedView(s); if (pat) out.push({ id: 'patience', label: pat.title }); }
   // (Release 2, roads.ts) A player's Japan: the landing forces and ships of the south, gathered on his order.
   if (seatView(s)) out.push({ id: 'south', label: ROADS.seat.says.title });
   // (Release 2, the whole world: the formations offered out of his own corps, ruling B8; the UI director's marks.)
@@ -7258,6 +7562,8 @@ function pagesOf(s: Game): { id: string; label: string }[] {
   if (pictureSpies(s)) out.push({ id: 'spies', label: 'THE SECRET SERVICE' });
   // The government and its war cabinet (Version 57, the grand campaign).
   try { if (pictureGov(s)?.mine) out.push({ id: 'cabinet', label: 'THE CABINET' }); } catch { /* no government in this game */ }
+  // (The playtest of 24 December 2026) The books of his oil and his supplies, where his country keeps them (stores-page.ts).
+  if (keepsStores(s, s.human) && s.nations[s.human]?.alive) out.push({ id: 'oil', label: 'OIL' }, { id: 'supplies', label: 'SUPPLIES' });
   // Towns to build up and trade agreements (the grand campaign).
   if (pictureTrade(s)) out.push({ id: 'trade', label: 'TRADE AGREEMENTS' });
   // (Release 2, surplus.ts and watch.ts) A smaller country's arms from abroad and its border watch.
@@ -7301,7 +7607,13 @@ function todoFold(s: Game, listed: TodoRow[]): { k: string; t: string; tip: stri
   // (The campaign playtest of 24 December 2026, find 5: "3 CORPS HAVE NO SUPPLIES" stood third in November 1940, under
   // an objective and idle generals, and the 3D game draws five rows, so a sixth was never seen, even a red one.) What he
   // loses this month comes first, then what falls due next month, then the rest; inside one tone the order is todoRows'.
-  const all = listed.map((r) => ({ r, tone: todoTone(s, r) }));
+  // (The Pacific playtest of the same day, find J61: with Manchuria gone, oil at nothing and supplies three months from
+  // empty, Japan's list led with "THE ROAD TO JEHOL IS OPEN". An offer is no headline while the house burns: while an
+  // alarm stands on his home ground (alarmsOf), or anything on the list is red, the rows that only offer him something
+  // stand after every other row, and share the chores' row first where the list is longer than the screen.)
+  const toned = listed.map((r) => ({ r, tone: todoTone(s, r) }));
+  const burns = toned.some((x) => x.tone === 2) || (toned.some((x) => x.r.offer) && alarmsOf(s).length > 0);
+  const all = !burns ? toned : [...toned.filter((x) => !x.r.offer), ...toned.filter((x) => x.r.offer).map((x) => ({ r: x.r.cls || x.r.chore ? x.r : { ...x.r, chore: 2 as const }, tone: 0 }))];
   const rows = [2, 1, 0].flatMap((tone) => all.filter((x) => x.tone === tone).map((x) => x.r));
   const plain = ({ k, t, tip, tone }: TodoRow): { k: string; t: string; tip: string; tone?: number } => (tone === undefined ? { k, t, tip } : { k, t, tip, tone });
   // (Release 2; the campaign playtest of 22 December 2026, find A.) A standing job he has left as it is for three months
@@ -7315,7 +7627,9 @@ function todoFold(s: Game, listed: TodoRow[]): { k: string; t: string; tip: stri
     // is left has a row on the screen. What is due, and every chance that passes (a storm, an open road, an offer of
     // peace), keeps a row of its own. With five rows or fewer nothing folds here.
     const line = [...fresh, ...stale];
-    const heap = new Set(line.filter((r) => r.cls || r.chore === 1));
+    // (The third playtest of the same day, find 1: with the Germans before Moscow 23 corps waited in the rear, and the row
+    // that sends them up was one of 4 CHORES WAIT. So many keep a row of their own while there is room, moves-page.ts.)
+    const heap = new Set(line.filter((r) => (r.cls && r.chore !== 2) || r.chore === 1));
     const idle = [2, 3].flatMap((c) => line.filter((r) => r.chore === c).reverse());
     while (idle.length && line.length - heap.size + 1 > TODO_SHOWN) heap.add(idle.shift()!);
     if (heap.size > 1) {
@@ -7356,7 +7670,7 @@ function todoTone(s: Game, r: Pick<TodoRow, 'k' | 't' | 'tone'>): number {
 }
 
 /** A row of the chief's list as the bridge makes it: `cls` marks a standing job, by its kind, `n` is the job's number where it has one, and `said` is the job inside a sentence. `chore` says when a plain row may share one with others where the list is longer than the screen: 1 a standing chore (as every `cls` is), 2 something left idle, 3 the last of these to join it. */
-interface TodoRow { k: string; t: string; tip: string; tone?: number; cls?: string; n?: number; said?: string; chore?: 1 | 2 | 3; /** (aims.ts) His next aim's row: it stands only while the list has room for it. */ spare?: boolean }
+interface TodoRow { k: string; t: string; tip: string; tone?: number; cls?: string; n?: number; said?: string; chore?: 1 | 2 | 3; /** (aims.ts) His next aim's row: it stands only while the list has room for it. */ spare?: boolean; /** (moves-page.ts) A row that takes no place on a full list, as the empty offices of the cabinet: it waits, or joins the chores that share a row (todoRoom). */ late?: boolean; /** (forgotten.ts) Which of two rows of one title it is, for the quiet run (quiet.ts QuietRow). */ sort?: string; /** A row that only offers something (open enemy ground, a town to build in, an idle design team, an aim): while his country burns it stands after every other (todoFold). */ offer?: boolean }
 
 /**
  * As his month opens: which standing jobs the list shows him, and for how many months running (todoStood). One that is
@@ -7376,7 +7690,56 @@ function noteTodoOpened(s: Game): void {
     next[r.cls] = months;
     if (at !== undefined && months > TODO_STALE) next[`${r.cls}:at`] = at;
   }
+  // (forgotten.ts) A fleet left in harbour under his own orders: counted here where no voyage log tells its months.
+  if (s.human) for (const id of fleetsUncounted(s, s.human)) next[`fleet:${id}`] = (todoStood[`fleet:${id}`] ?? 0) + 1;
+  // (The playtest of 24 December 2026, J53 and J63.) And how the oil and the supplies stand, so that a row of theirs is
+  // not taken away and laid again as the month's rate goes up and down (runningdry.ts DRY). Nothing for a stock at ease.
+  try { const v = pictureStores(s); for (const good of STOCKS) { const d = dryOf(v, good); if (d) next[`dry:${good}`] = d; } } catch { /* the rows stand by the month alone */ }
+  noteIdle(s, next);
   todoStood = next;
+}
+
+/**
+ * MONEY LIES IDLE (release 2; the campaign playtest of 24 December 2026, find 6: Romania's treasury went from 5,743 to
+ * 13,591 in seventeen months with nothing on order, and RUN QUIET MONTHS went past every one of them). His treasury as
+ * the month opened and as he handed it over, whether it would have paid for something then and he had bought nothing: the
+ * count of the months it has grown with nothing bought is kept beside the list's others (todoStood 'idle', townworth.ts
+ * idleMonth), so a load keeps it.
+ */
+let idleOpen: { turn: number; pp: number } | null = null, idleHand: { turn: number; pp: number; spare: boolean } | null = null;
+const idleSpent = (s: Game, me: Nation): boolean => me.queue.length > 0 || (idleOpen?.turn === s.turn && me.pp < idleOpen.pp - 1e-9);
+function noteIdle(s: Game, next: Record<string, number>): void {
+  const me = s.human ? s.nations[s.human] : null;
+  if (!me?.alive) return;
+  const hand = idleHand?.turn === s.turn - 1 ? idleHand : null;
+  let i = idleMonth({ months: todoStood.idle ?? 0, at: todoStood['idle:at'] ?? 0, fresh: false }, (hand?.spare ?? (todoStood.idle ?? 0) > 0) && me.queue.length === 0, hand ? hand.pp : me.pp, me.pp);
+  idleOpen = { turn: s.turn, pp: me.pp };
+  if (i.months >= TOWN_WORTH.grown) { try { if (idleBuys(s, me)) i = idleTold(i, me.pp); } catch { /* told in a month that can be read */ } }
+  if (i.months) next.idle = i.months;
+  if (i.at) next['idle:at'] = i.at;
+  if (i.fresh) next['idle:new'] = 1;
+}
+/** What the money in his treasury would pay for today: the cheapest corps he may raise whole, with men and factories for it (or, with none, the cheapest wing or ship), and the best building worth its price. What a desk of his staff's buys is left out. Null for neither. */
+function idleBuys(s: Game, me: Nation): { words: string; k: string } | null {
+  const a = (label: string, size = ''): string => { const l = lowFirst(label); return (l.endsWith('s') && !l.endsWith('corps') ? l : `${aAn(l)} ${l}`) + size; };
+  const cheap = (all: ReturnType<typeof arsenalOffers>) => all.reduce<(typeof all)[number] | undefined>((x, y) => (x && x.cost <= y.cost ? x : y), undefined);
+  const open = staffRunsDesk(s, 'build') ? [] : pictureOffers(s).filter((o) => !o.why && o.cost <= me.pp);
+  const unit = cheap(open.filter((o) => o.key.startsWith('corps:') && o.key !== 'corps:eng')) ?? cheap(open.filter((o) => /^(air|ship):/.test(o.key)));
+  const place = staffRunsDesk(s, 'towns') ? undefined : pictureWorth(s).all.find((o) => o.cost <= me.pp);
+  if (!unit && !place) return null;
+  return { words: [unit ? a(unit.label) : '', place ? a(place.label, ` at ${place.town}`) : ''].filter(Boolean).join(', or '), k: unit ? 'arsenal' : 'page:home' };
+}
+/** The row for it: while nothing is on order, nothing was bought this month and the treasury has grown for three months or more. Its first sentence is the one a run of quiet months stops on, the month it is first told (`sort`). */
+function idleRow(s: Game, me: Nation): TodoRow | null {
+  const months = todoStood.idle ?? 0;
+  if (months < TOWN_WORTH.grown || idleSpent(s, me)) return null;
+  const buys = idleBuys(s, me);
+  if (!buys) return null;
+  return {
+    k: buys.k, t: 'MONEY LIES IDLE', sort: todoStood['idle:new'] ? 'new' : 'old',
+    tip: `${inHand(me.pp).toLocaleString('en-US')} lies idle: it would pay for ${buys.words}. Nothing is on order, and the treasury has grown for ${monthsWords(months)} with nothing bought. Open ${buys.k === 'arsenal' ? orderDoor() : townsDoor()} to spend it.`,
+    chore: 3, said: `money lies idle (${buys.k === 'arsenal' ? orderDoor() : townsDoor()})`,
+  };
 }
 
 /**
@@ -7386,6 +7749,8 @@ function noteTodoOpened(s: Game): void {
 function noteTodoDone(s: Game): void {
   const me = s.human;
   if (!me) return;
+  idleHand = { turn: s.turn, pp: s.nations[me].pp, spare: false }; // (noteIdle)
+  if (!idleSpent(s, s.nations[me])) { try { idleHand.spare = idleBuys(s, s.nations[me]) !== null; } catch { /* a month that cannot be read is not counted */ } }
   const forget = (cls: string): void => { delete todoStood[cls]; delete todoStood[`${cls}:at`]; };
   if (s.nations[me]?.queue.some((b) => b.what === 'civic' && b.ordered === s.turn)) forget('towns');
   let mended = false;
@@ -7538,6 +7903,8 @@ function abroadRows(s: Game, me: Nation): TodoRow[] {
 
 /** The row of the chief's list for ground that lies open (openRoads), or null. A press takes the army beside it in hand. */
 function openRoadRow(s: Game, me: Nation): TodoRow | null {
+  // (The playtest of 24 December 2026, find 1: 44 walks into open ground in six months, one at a time.) Two or more, and the row opens the page that walks into all of them.
+  try { const many = openGroundRow(s, pictureFront(s)); if (many) return many; } catch { /* the row for one stands */ }
   const roads = openRoads(s, me);
   if (!roads.length) return null;
   const x = roads[0];
@@ -7547,13 +7914,53 @@ function openRoadRow(s: Game, me: Nation): TodoRow | null {
   const rest = roads.slice(1).map((y) => y.to.name);
   const more = rest.length ? ` No enemy army stands in the field at ${listNames(rest)} either.` : '';
   const press = ' A press takes that army in hand: the map marks the ground it can take.';
+  // (An offer, unless it is his own ground that lies empty in enemy hands: winning that back is the cure, not an adventure.)
+  const offer = x.to.owner !== me.id;
   // (The playtest of 24 December 2026, finding 11: the row's own words add what his reports show beside the place,
   // and where to read of the road back and its supplies. Which rows the list has, and their order, are as they were.)
   let ahead = '';
   try { ahead = ` ${besideSays(s, x.to.id)} The march's own card names the road back, and whether supplies reach it.`; } catch { ahead = ''; }
-  if (x.kind === 'open') return { k: `siege:${x.from.id}`, t: fit(`THE ROAD TO ${x.to.name.toUpperCase()} IS OPEN`, 'ENEMY GROUND LIES OPEN'), tip: `Nothing holds ${x.to.name}, beside ${army}: no army and no town guard. It is yours as your army marches in.${ahead}${more}${press}` };
-  if (x.kind === 'guard') return { k: `siege:${x.from.id}`, t: fit(`ONLY A TOWN GUARD HOLDS ${town.toUpperCase()}`, 'A TOWN HAS ONLY ITS GUARD'), tip: `No army holds ${town}, beside ${army}: only its town guard, about ${menWord(x.men)} men. March in, and its card says what the guard will do before anybody is sent.${more}${press}` };
-  return { k: `siege:${x.from.id}`, t: fit(`NO ARMY BARS THE WAY TO ${x.to.name.toUpperCase()}`, 'NO ARMY BARS THE WAY'), tip: `No enemy army stands in the field at ${x.to.name}, beside ${army}. Your reports do not say what holds ${town === x.to.name ? 'its town' : town}: an army that marches up to it finds out.${more}${press}` };
+  if (x.kind === 'open') return { k: `siege:${x.from.id}`, t: fit(`THE ROAD TO ${x.to.name.toUpperCase()} IS OPEN`, 'ENEMY GROUND LIES OPEN'), tip: `Nothing holds ${x.to.name}, beside ${army}: no army and no town guard. It is yours as your army marches in.${ahead}${more}${press}`, offer, said: `the road to ${x.to.name} is open` };
+  if (x.kind === 'guard') return { k: `siege:${x.from.id}`, t: fit(`ONLY A TOWN GUARD HOLDS ${town.toUpperCase()}`, 'A TOWN HAS ONLY ITS GUARD'), tip: `No army holds ${town}, beside ${army}: only its town guard, about ${menWord(x.men)} men. March in, and its card says what the guard will do before anybody is sent.${ahead}${more}${press}`, offer, said: `only a town guard holds ${town}` };
+  return { k: `siege:${x.from.id}`, t: fit(`NO ARMY BARS THE WAY TO ${x.to.name.toUpperCase()}`, 'NO ARMY BARS THE WAY'), tip: `No enemy army stands in the field at ${x.to.name}, beside ${army}. Your reports do not say what holds ${town === x.to.name ? 'its town' : town}: an army that marches up to it finds out.${more}${press}`, offer, said: `no army bars the way to ${x.to.name}` };
+}
+
+/**
+ * (The Pacific playtest of 24 December 2026, find A26: America's four offices stood empty and its political capital full
+ * for the whole peace, and no row said so.) The row for offices of the cabinet with only a caretaker in them that he has
+ * the political capital to fill today. A standing chore: left for three months it folds away with the others.
+ */
+function seatsRow(s: Game): TodoRow | null {
+  const gov = pictureGov(s);
+  if (!gov?.mine) return null;
+  const empty = gov.seats.filter((x) => x.minister.id === 'caretaker' && x.options.some((o) => o.id !== 'caretaker' && o.why === null)), n = empty.length;
+  if (!n) return null;
+  const pays = Math.min(n, Math.floor(gov.capital / Math.max(1, gov.appointCost)));
+  return {
+    k: 'page:cabinet', t: n === 1 ? 'A MINISTRY STANDS EMPTY' : `${n} MINISTRIES STAND EMPTY`, cls: 'seats', n, said: `${n === 1 ? 'a ministry stands' : `${n} ministries stand`} empty (THE CABINET)`,
+    tip: `${listNames(empty.map((x) => x.name))}: ${n === 1 ? 'this office has' : 'these offices have'} only a caretaker, who changes nothing. A minister costs ${gov.appointCost} political capital and you hold ${gov.capital}${n === 1 ? '' : `, enough for ${pays >= n ? (n === 2 ? 'both' : 'all of them') : pays === 1 ? 'one' : inWords(pays)}`}. Open THE CABINET and choose under MINISTERS.`,
+  };
+}
+
+/**
+ * (The same playtest, find J57: 58,889 in Japan's treasury, no men and no oil, and a list that said "NOTHING IS ON
+ * ORDER... Open BUILD".) The row that stands in its place while the treasury could pay for a corps and the reserve has not
+ * the men for one division: what money cannot buy, how the men come back, and what can still be ordered without them. A
+ * press opens the reserve, where his own say over the call-up is.
+ */
+function menRow(s: Game, me: Nation): TodoRow | null {
+  const m = pictureMen(s);
+  if (!m || m.word !== 'Spent' || m.oneIn === 0) return null;
+  const corps = pictureOffers(s).filter((o) => o.key.startsWith('corps:'));
+  if (corps.some((o) => !o.why) || !corps.some((o) => !!o.why && !o.poor && me.pp >= o.cost && /^The reserve /.test(o.why))) return null;
+  const c = callUpOf(s), early = !!c && !c.early.why && c.early.men >= 1000;
+  const men = (n: number): string => (Math.round(n / 1000) * 1000 || Math.round(n)).toLocaleString('en-US');
+  const comes = m.gap > 0 ? `A class was called up early, so none comes of age for ${monthsWords(m.gap)} more`
+    : m.comes ? m.comes.replace(/\.$/, '') : `${men(m.classMen)} men come of age each month${m.home < 0.995 ? ` from the ${Math.round(m.home * 100)}% of your homeland still in your hands` : ''}`;
+  return {
+    k: 'page:men', t: 'NO MEN LEFT FOR A NEW CORPS', cls: 'men', said: 'the reserve has no men left for a new corps (THE RESERVE OF MEN)',
+    tip: `The treasury holds ${inHand(me.pp).toLocaleString('en-US')}, but money buys no men and the reserve is spent. ${comes}${m.gap === 0 && m.oneIn > 0 ? `: the men for one division are about ${m.oneIn === 1 ? 'a month' : monthsWords(m.oneIn)} away` : ''}.${early ? ' The next class can be called up early.' : ''} Aircraft, ships, works and town buildings take none. A press opens THE RESERVE OF MEN.`,
+  };
 }
 
 function todoRows(s: Game): TodoRow[] {
@@ -7578,6 +7985,9 @@ function todoRows(s: Game): TodoRow[] {
   // aim stands at the list's foot, see below.)
   let aimSaid = false;
   try { const goal = goalRow(s, me), row = aimRow(s, me, goal); if (row) out.push(row); aimSaid = !!row && row !== goal; } catch { /* a campaign without goals */ }
+  // (The campaign playtest of 24 December 2026, third round, find 4.) Bids stand for goods of his and nothing is sold: the
+  // row stays until he chooses, and says what they pay. Where his goal's own row says it already, that row is enough.
+  if (!out.some((r) => r.k === 'page:goods')) try { const row = bidsRow(s); if (row) out.push(row); } catch { /* rules without the sales */ }
   // (Release 2, parley.ts) An enemy's offer of peace that stands: it is withdrawn the month it no longer holds.
   if (parleyHas(s)) {
     const offers = (parleyView(s)?.cards ?? []).filter((c) => c.offer);
@@ -7617,7 +8027,7 @@ function todoRows(s: Game): TodoRow[] {
       tip: spies === idle ? `The secret service has ${spies === 1 ? 'a research team' : `${spies} research teams`} of its own, with nothing to do. ${spies === 1 ? 'It works' : 'They work'} only on the Intelligence branch. Open RESEARCH and choose a project there.`
         : spies > 0 ? `${spies === 1 ? 'One of them is' : `${spies} of them are`} the secret service's own, for the Intelligence branch alone. A team with nothing to do finds nothing. Open RESEARCH and give them work.`
         : 'A design team with nothing to do designs nothing. Open RESEARCH and give it work.',
-      chore: 2, said: `${spies === idle ? (spies === 1 ? "the spies' research team is" : `${spies} spy research teams are`) : spies > 0 ? `${idle} research teams are` : idle === 1 ? 'a design team is' : `${idle} design teams are`} idle (RESEARCH)`,
+      chore: 2, offer: true, said: `${spies === idle ? (spies === 1 ? "the spies' research team is" : `${spies} spy research teams are`) : spies > 0 ? `${idle} research teams are` : idle === 1 ? 'a design team is' : `${idle} design teams are`} idle (RESEARCH)`,
     });
   }
   // The cabinet (Version 57): a directive newly set or nearly due, or a cabinet about to fall.
@@ -7676,6 +8086,13 @@ function todoRows(s: Game): TodoRow[] {
   try {
     ensureSupply(s);
     const shut = new Set(pictureSieges(s).filter((v) => v.by && v.holder === me.id).map((v) => v.region));
+    // (Release 2, forgotten.ts; the Pacific playtest of 24 December 2026, find A37: Wake's three corps ran out of stores
+    // and no row said so. This row counts the corps that will lay down their arms, and a garrison on an island withers
+    // and holds on instead.) Corps that only a ship can reach have rows of their own, a row a place: marching, this
+    // row's advice, is no help to them. And a force ashore whose harbour is wrecked, before its stores are gone.
+    const over = cutOffPlaces(s, me.id, shut);
+    out.push(...cutOffRows(s, me.id, over), ...harbourRows(s, me.id, new Set(over.filter((x) => x.left <= STORES_TOLD).map((x) => x.region))));
+    for (const x of over) shut.add(x.region);
     const starving = s.corps.filter((c) => !c.dead && c.nat === me.id && !shut.has(c.reg)).map((c) => ({ c, left: handsUpIn(s, c) }))
       .filter((x): x is { c: Corps; left: number } => x.left !== null && x.left <= 2).sort((a, b) => a.left - b.left || b.c.divs * b.c.str - a.c.divs * a.c.str);
     const now = starving.filter((x) => x.left <= 1), named = (now.length ? now : starving), n = starving.length;
@@ -7691,20 +8108,33 @@ function todoRows(s: Game): TodoRow[] {
       });
     }
   } catch { /* the list stands without the row */ }
+  // (The playtest of 24 December 2026, J53 and J63: Japan's oil ran out in June 1943 and its supplies a year later, and
+  // this list never said so.) Each of the two from a year before it runs out: plain, amber from three months, red while
+  // the need is not met (runningdry.ts). Where the list is long a plain one is the last to join the chores' row.
+  try {
+    const v = pictureStores(s), ways = new Map();
+    if (v) for (const good of STOCKS) { const row = dryRow(s, me.id, v, good, dryOf(v, good), ways); if (row) out.push(row.tone ? row : { ...row, chore: 3, said: `${row.t.toLowerCase()} (${good === 'oil' ? 'OIL' : 'SUPPLIES'})` }); }
+  } catch { /* the list stands without the rows */ }
   // (Release 2, takenheld.ts) Ground of his that nobody holds goes back to its people: a press goes where one corps would hold the most of it.
   const thin = takenRow(s);
   if (thin) out.push({ k: `goto:${thin.reg}`, tone: thin.tone, t: thin.t, tip: thin.tip });
   // (Release 2; the campaign playtest of 24 December 2026) Many of his corps idle far behind a front that is fighting.
-  try { const row = rearRow(s, me); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  // (The third playtest of the same day, find 1: half of Germany's march orders took a rear corps to the front, one army at
+  // a time.) Where the front has room for them the row leads to the page that sends them all, MOVE THE ARMY; the older row
+  // stands only where it has none.
+  try { const row = movesRow(s, reservesOf(s, pictureSight(s), goalTownsNear(s))) ?? rearRow(s, me); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, troubleabroad.ts; the same playtest, find 7) An army of his in trouble abroad, and a goal town under threat.
   try { out.push(...abroadRows(s, me)); } catch { /* the list stands without the rows */ }
+  // (Release 2, forgotten.ts; the Pacific playtest of the same day, finds J34 and J64: Japan's battle fleet lay in harbour
+  // for thirty months under one old order of his.) A fleet he keeps for himself and has given nothing to do.
+  try { const row = fleetRow(s, me.id, staffRunsDesk(s, 'navy'), (id) => todoStood[`fleet:${id}`] ?? 0); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // Trade: a route cut, or a trading house idle with a country ready to sign.
   const book = pictureTrade(s);
   if (book) {
     const cut = book.deals.filter((d) => d.state === 'cut').length;
     if (cut) out.push({ k: 'page:trade', t: cut === 1 ? 'A TRADE ROUTE IS CUT' : `${cut} TRADE ROUTES ARE CUT`, tip: 'An agreement pays nothing while its route is cut. Open TRADE AGREEMENTS to see which, and why.', chore: 2, said: `${cut === 1 ? 'a trade route is' : `${cut} trade routes are`} cut (TRADE AGREEMENTS)` });
     else if (book.houses > book.used && book.pc >= book.cost && book.anyReady()) {
-      out.push({ k: 'page:trade', t: 'A TRADING HOUSE STANDS IDLE', tip: 'A country is ready to sign a trade agreement, and you have a trading house free for it. It would pay into the treasury every month.', cls: 'house', said: 'a trading house stands idle (TRADE AGREEMENTS)' });
+      out.push({ k: 'page:trade', t: 'A TRADING HOUSE STANDS IDLE', tip: 'A country is ready to sign a trade agreement, and you have a trading house free for it. It would pay into the treasury every month.', cls: 'house', offer: true, said: 'a trading house stands idle (TRADE AGREEMENTS)' });
     }
   }
   // (Version 86, the design director's b448; the UI director, 18 November 2026.) His crowded airfields, in one row:
@@ -7774,7 +8204,19 @@ function todoRows(s: Game): TodoRow[] {
   // (Release 2; the campaign playtest of 22 December 2026.) Also where all the treasury runs to is a corps smaller than
   // its arm's own, which the board now offers (boardSize): a small country's first division is such an order.
   const smallOne = (): boolean => { try { const net = netOnce(s, me.id); return pictureOffers(s).some((o) => boardSize(s, me.id, o, net)?.ok === true); } catch { return false; } };
-  if (me.queue.length === 0 && (pictureOffers(s).some((o) => !o.why) || smallOne())) {
+  // (The Pacific playtest of 24 December 2026, finds J57 and A26.) Two chores beside it: an office of the cabinet with
+  // nobody in it, and a treasury that could pay for a corps while the reserve has not the men for one. Where the second
+  // stands, "nothing is on order" does not: that asked Japan for corps with 59,000 in hand and no men left.
+  try { const row = seatsRow(s); if (row) out.push(row); } catch { /* no government in this game */ }
+  let noMen: TodoRow | null = null;
+  try { noMen = menRow(s, me); } catch { noMen = null; }
+  // (Find 6 of the campaign playtest of 24 December 2026.) Money that has grown for three months with nothing bought says
+  // so, and what it would pay for: in the place of the row below, never beside it.
+  let lies: TodoRow | null = null;
+  try { lies = idleRow(s, me); } catch { lies = null; }
+  if (noMen) out.push(noMen);
+  if (lies) out.push(lies);
+  if (noMen || lies) { /* said above */ } else if (me.queue.length === 0 && (pictureOffers(s).some((o) => !o.why) || smallOne())) {
     out.push({
       k: 'arsenal', t: 'NOTHING IS ON ORDER',
       // (The playtest of 24 December 2026: while the southern army gathers it takes the month's money, and the row
@@ -7793,17 +8235,22 @@ function todoRows(s: Game): TodoRow[] {
   // (Release 2, the home front board; Brian, 25 November 2026.) Money in hand and towns with the builders free: the
   // chips named idle generals and idle design teams and never an idle town. Only where the game shows the board.
   if (homeFrontOn()) {
-    let can = 0;
-    try { can = civicReady(s, me.id); } catch { can = 0; }
+    // (The Pacific playtest of 24 December 2026, find A2: "231 TOWNS CAN BUILD" with money for one.) The row counts the
+    // towns the treasury pays for this month, the cheapest in each. (And the campaign playtest of the same day, find 5:
+    // "110 TOWNS CAN BUILD", most of them towns that pay next to nothing.) It counts only the towns with a building worth
+    // its price: one that pays back within three years, or gives what he is short of now (townworth.ts). None, no row.
+    let worth: ReturnType<typeof townsWorth> = { all: [], best: [], small: 0, pays: 0 };
+    try { worth = pictureWorth(s); } catch { /* a campaign with no towns to build in */ }
+    const can = worth.pays;
     // (Release 2, townqueue.ts; the design director: "the towns chip counts it") Queued buildings waiting for money.
     let waits: { name: string; short: number }[] = [];
     try { waits = townQueueOn(s) ? queueHeads(s, me.id).filter((h) => !h.after && h.short > 0) : []; } catch { waits = []; }
     const waitWords = waits.length ? ` ${waits.slice(0, 3).map((w) => `${upFirst(w.name)} waits for ${w.short.toLocaleString('en-US')} more.`).join(' ')}${waits.length > 3 ? ` And ${waits.length - 3} more wait.` : ''}` : '';
     if (can > 0) {
       out.push({
-        k: 'page:home', t: `${can === 1 ? 'A TOWN CAN BUILD' : `${can} TOWNS CAN BUILD`}${waits.length ? `  \u00B7  ${waits.length} WAITING` : ''}`,
-        tip: `${can === 1 ? 'One of your towns has' : `${can} of your towns have`} the builders free and something the treasury can pay for: it holds ${inHand(me.pp).toLocaleString('en-US')}. Open ${townsDoor()} to build in each with one press.${waitWords}`,
-        cls: 'towns', said: `${can === 1 ? 'a town' : `${can} towns`} can build (${townsDoor()})`,
+        k: 'page:home', t: can === 1 ? 'A TOWN IS WORTH BUILDING IN' : `${can} TOWNS ARE WORTH BUILDING IN`,
+        tip: `The treasury holds ${inHand(me.pp).toLocaleString('en-US')}: enough this month for a building worth its price in ${can < worth.best.length ? `${can === 1 ? 'one' : can} of the ${worth.best.length} towns that have one` : can === 1 ? 'one town' : `${can} towns`}${worth.best.length === 1 ? '' : '. Best first'}: ${listNames(worth.best.slice(0, 3).map((o) => `${lowFirst(o.label)} at ${o.town} (${bringsWords(o)})`))}. Open ${townsDoor()} to ${can === 1 ? 'choose' : 'build in each with one press'}.${waitWords}`,
+        cls: 'towns', offer: true, said: `${can === 1 ? 'a town is' : `${can} towns are`} worth building in (${townsDoor()})`,
       });
     } else if (waits.length) {
       out.push({
@@ -7818,7 +8265,7 @@ function todoRows(s: Game): TodoRow[] {
   if (!aimSaid) { try { const row = aimRow(s, me, null); if (row) out.push(row); } catch { /* rules without the aims */ } }
   // (Version 66) What belongs to a desk the staff runs is the staff's to deal with: it does not ask for the player's attention.
   // (Release 2, the desk split: trade, repairs and the towns' building are towns and trade's.)
-  const theirs: Record<string, DeskId> = { research: 'research', arsenal: 'build', 'page:trade': 'towns', 'page:spies': 'spies', 'page:repairs': 'towns', 'page:home': 'towns' };
+  const theirs: Record<string, DeskId> = { research: 'research', arsenal: 'build', 'page:trade': 'towns', 'page:spies': 'spies', 'page:repairs': 'towns', 'page:home': 'towns', 'page:men': 'build' };
   // (a crowded field is the air desk's, as in the browser: its row is not shown while the staff runs the air war)
   return out.filter((t) => { const desk = t.k.startsWith('field:') ? ('air' as DeskId) : theirs[t.k]; try { return !(desk && staffRunsDesk(s, desk)); } catch { return true; } });
 }
@@ -7829,6 +8276,8 @@ function alertsOf(s: Game): string[] {
   const act = lastAct(s);
   if (act?.winner) out.push(`${upFirst(theName(s, act.winner))} has won the world.`);
   else if (act?.open && !act.peace) out.push('The war between the alliances is decided. Open DIPLOMACY and choose THE LAST ACT.');
+  // (The playtest of 24 December 2026, J53, J55 and J63.) The oil or the supplies about to run out, and while they are out.
+  try { const v = pictureStores(s); if (v) for (const good of STOCKS) { const said = dryAlert(v[good], dryOf(v, good)); if (said) out.push(said); } } catch { /* a campaign that keeps no stores */ }
   // (Version 59) The reserve of men running low, and a cabinet that has begun to doubt the player.
   try {
     const m = pictureMen(s);
@@ -8911,23 +9360,41 @@ function shellPage(s: Game, id: number, region: number): Page | null {
 /** The side a country stands with, for the end of a sentence: "the League", "the Allies". */
 const sideWords = (n: Nation): string => { const b = bloc(n); return b === 'league' ? LEAGUE.name : b === 'axis' ? 'the Axis' : b === 'allies' ? 'the Allies' : 'nobody'; };
 
+/** Whether his country may sell its goods to the countries at war: at peace, and in no alliance. */
+const sellsGoods = (s: Game): boolean => !!s.human && bargainRules(s) && sellsNow(s, s.human);
 /** The first of these contracts that has bids standing, with how many; undefined where none has. */
-const goalBids = (s: Game, ids: string[]): { row: BargainRow; n: number } | undefined => {
+const goalBids = (s: Game, ids: string[]): { row: BargainRow; n: number; best: number } | undefined => {
   for (const id of ids) {
-    const row = rowById(s, id), n = Object.keys(heldOf(s, id)?.round?.bids ?? {}).length;
-    if (row && n > 0) return { row, n };
+    const row = rowById(s, id), bids = Object.values(heldOf(s, id)?.round?.bids ?? {});
+    if (row && bids.length > 0) return { row, n: bids.length, best: Math.max(...bids) };
   }
   return undefined;
 };
 /** What those bids wait for, the same words on the objectives page and on the to-do list. */
-const bidsWait = (b: { row: BargainRow; n: number }): string => `${b.n === 1 ? 'One bid stands' : `${upFirst(inWords(b.n))} bids stand`} for ${yourGoods(b.row)}, and nothing is sold until you choose: its trade card is at your capital on the map.`;
+const bidsWait = (b: { row: BargainRow; n: number; best: number }): string => `${b.n === 1 ? 'One bid stands' : `${upFirst(inWords(b.n))} bids stand`} for ${yourGoods(b.row)}, ${b.n === 1 ? '' : 'the best '}at ${shown(b.best).toLocaleString('en-US')} a month, and nothing is sold until you choose: open YOUR GOODS FOR SALE.`;
+
+/**
+ * (The campaign playtest of 24 December 2026, third round, find 10: "3 DIVISIONS SHORT OF YOUR GOAL ... Open BUILD to
+ * raise more", with fewer months left than a corps takes.) Why there is nothing left to order for the divisions a
+ * goal still lacks: those on order arrive in time and are enough, or a corps begun today comes after the day. '' while
+ * raising more helps. The months are the game's own for an infantry corps, whatever they are.
+ */
+function divsLate(s: Game, me: string, goal: Goal, c: GoalCheck): string {
+  const day = goalEndsIn(s, me, goal) + 1, left = day - s.turn, takes = specOf(s, 'inf')?.months ?? 0, short = (c.need ?? 0) - (c.have ?? 0);
+  let due = 0;
+  for (const b of s.nations[me]?.queue ?? []) if (b.what === 'corps' && b.kind !== 'fort' && b.eta <= day) due += b.divs ?? 0;
+  if (due >= short - 1e-9) return 'They are on order already, and arrive in time.';
+  if (takes <= left) return '';
+  const n = (x: number): string => (x === 1 ? 'a month' : `${inWords(x)} months`);
+  return `It is too late to raise them: an infantry corps takes ${n(takes)}, and this is decided ${left <= 1 ? 'when the next month opens' : `in ${n(left)}`}.`;
+}
 
 /**
  * How one thing a goal asks for stands today, as the objectives page says it under the tick: who holds the city, how
  * many divisions there are, and for a thing still open the screen that deals with it (release 2: the goals of the
  * smaller countries ask for armies, leagues and trade contracts, which no "GO THERE" answers).
  */
-function goalLine(s: Game, me: string, c: GoalCheck): string {
+function goalLine(s: Game, me: string, c: GoalCheck, goal?: Goal): string {
   const r = c.place !== undefined ? s.regions[c.place] : undefined;
   const n = (x: number): string => (Math.round(x * 10) / 10).toLocaleString('en-US');
   const who = c.who && s.nations[c.who] ? theName(s, c.who) : '';
@@ -8943,7 +9410,10 @@ function goalLine(s: Game, me: string, c: GoalCheck): string {
       return c.done ? 'All of them are under your flag.' : `${listNames(lost)} ${lost.length === 1 ? 'is' : 'are'} in other hands. Take ${lost.length === 1 ? 'it' : 'them'} back before the day and the goal still stands.`;
     }
     case 'land': return c.done ? `${n(c.have ?? 0)} today.` : `${n(c.have ?? 0)} today: ${n((c.need ?? 0) - (c.have ?? 0))} more to take.`;
-    case 'div': return c.done ? `${n(c.have ?? 0)} today, forts not counted.` : `${n(c.have ?? 0)} today, forts not counted: ${n((c.need ?? 0) - (c.have ?? 0))} more to raise. Open ${orderDoor()} to raise them.`;
+    case 'div': {
+      const late = !c.done && goal ? divsLate(s, me, goal, c) : '', lack = n((c.need ?? 0) - (c.have ?? 0));
+      return `${n(c.have ?? 0)} today, forts not counted${c.done ? '.' : late ? `: ${lack} short. ${late}` : `: ${lack} more to raise. Open ${orderDoor()} to raise them.`}`;
+    }
     case 'league': {
       if (c.done) return `Both are members of ${LEAGUE.name}.`;
       const mine = !!s.nations[me]?.league, theirs = !!(c.who && s.nations[c.who]?.league);
@@ -8988,11 +9458,13 @@ function goalRow(s: Game, me: Nation): TodoRow | null {
     if (league) return { k: 'page:goals', t: fit(`YOUR GOAL: A LEAGUE WITH ${(s.nations[league.who!]?.name ?? '').toUpperCase()}`, 'YOUR GOAL NEEDS A LEAGUE'), tip: `${head} ${goalLine(s, me.id, league)}` };
     // (A contract is his to sign only while bids stand: with none there is nothing to press, and the next thing is named.)
     const bids = trade ? goalBids(s, goal.trade ?? []) : undefined;
-    if (trade && bids) return { k: 'page:goals', t: 'YOUR GOAL: CHOOSE A BUYER', tip: `${head} ${bidsWait(bids)}` };
+    if (trade && bids) return { k: 'page:goods', t: 'YOUR GOAL: CHOOSE A BUYER', tip: `${head} ${bidsWait(bids)}`, sort: bidsRow(s)?.sort };
     // (Only a buyer is awaited, and no bid stands yet: the next campaign has the next step.)
     if (open.every((c) => c.kind === 'trade')) continue;
     if (pact) return { k: 'page:goals', t: 'YOUR GOAL: DO NOT STAND ALONE', tip: `${head} ${goalLine(s, me.id, pact)}` };
-    if (div) {
+    // (Nothing is left to order for it: the next campaign, or his next aim, has the next step. The page says why.)
+    if (div && divsLate(s, me.id, goal, div)) { if (open.every((c) => c === div || c.kind === 'trade')) continue; }
+    else if (div) {
       const short = Math.ceil((div.need ?? 0) - (div.have ?? 0));
       return { k: 'page:goals', t: `${short} DIVISION${short === 1 ? '' : 'S'} SHORT OF YOUR GOAL`, tip: `${head} You have ${Math.floor(div.have ?? 0)} of the ${div.need}. Open ${orderDoor()} to raise more.`, chore: 1, said: `your army is ${short} division${short === 1 ? '' : 's'} short of your goal (${orderDoor()})` };
     }
@@ -9007,18 +9479,18 @@ function goalRow(s: Game, me: Nation): TodoRow | null {
       const x = stands.find((y) => y.c.kind !== 'hold' && may.has(y.foe!));
       if (x) {
         const them = theName(s, x.foe!), last = open.length === 1 ? 'last ' : '';
-        if (x.c.kind === 'beaten') return { k: 'page:goals', t: fit(`${last.toUpperCase()}OBJECTIVE: ${them.toUpperCase()}`, 'YOUR OBJECTIVE IS AT PEACE'), tip: `${head} Your ${last}objective is ${them}, and you are at peace with it. That war is yours to start: open DIPLOMACY.`, chore: 1, said: `your ${last}objective is ${them}, and you are at peace with it (DIPLOMACY)` };
+        if (x.c.kind === 'beaten') return { k: 'page:goals', t: fit(`${last.toUpperCase()}OBJECTIVE: ${them.toUpperCase()}`, 'YOUR OBJECTIVE IS AT PEACE'), tip: `${head} Your ${last}objective is ${them}, and you are at peace with it. That war is yours to start: open DIPLOMACY.`, chore: 1, offer: true, said: `your ${last}objective is ${them}, and you are at peace with it (DIPLOMACY)` };
         const town = s.regions[x.c.place!];
         // (The objectives page, as every goal row: a row that goes to a place is read by the 3D game as a town of his
         // under siege, and drawn as one about to be lost.)
-        return { k: 'page:goals', t: fit(`${last.toUpperCase()}OBJECTIVE: ${town.name.toUpperCase()}`, 'YOUR OBJECTIVE IS AT PEACE'), tip: `${head} Your ${last}objective is ${town.name}, which ${them} holds, and you are at peace with ${them}. That war is yours to start: open DIPLOMACY.`, chore: 1, said: `your ${last}objective is ${town.name}, and you are at peace with ${them} (DIPLOMACY)` };
+        return { k: 'page:goals', t: fit(`${last.toUpperCase()}OBJECTIVE: ${town.name.toUpperCase()}`, 'YOUR OBJECTIVE IS AT PEACE'), tip: `${head} Your ${last}objective is ${town.name}, which ${them} holds, and you are at peace with ${them}. That war is yours to start: open DIPLOMACY.`, chore: 1, offer: true, said: `your ${last}objective is ${town.name}, and you are at peace with ${them} (DIPLOMACY)` };
       }
     }
     const ashore = pick('ashore');
     if (ashore && me.atWar.length) {
       // (The playtest's America: 83 corps at home in 1945, for want of knowing what its ships carry.)
       const home = s.corps.filter((c) => c.nat === me.id && !c.dead && c.kind !== 'fort' && (s.regions[c.reg].first ?? s.regions[c.reg].owner) === me.id && !s.regions[c.reg].overseas).length;
-      return { k: 'page:goals', t: 'OBJECTIVE: AN ARMY ASHORE', tip: `${head} ${ashore.label} is still to come. ${home === 1 ? 'One corps stands' : `${home} corps stand`} at home, and your ships carry ${me.sealift} a month. Troopships, ordered in ${orderDoor()}, carry more.`, chore: 1, said: `an army of yours is still to go ashore (${orderDoor()} has the troopships)` };
+      return { k: 'page:goals', t: 'OBJECTIVE: AN ARMY ASHORE', tip: `${head} ${ashore.label} is still to come. ${home === 1 ? 'One corps stands' : `${home} corps stand`} at home, and your ships carry ${me.sealift} a month. Troopships, ordered in ${orderDoor()}, carry more.`, chore: 1, offer: true, said: `an army of yours is still to go ashore (${orderDoor()} has the troopships)` };
     }
     return null; // (a war in hand, or ground to win back: the map says it)
   }
@@ -9069,7 +9541,7 @@ function aimRow(s: Game, me: Nation, row: TodoRow | null): TodoRow | null {
   // Where the title is too long for the row, the aim's own shorter one is tried before the row falls back.
   const full = `NEXT AIM: ${a.title.toUpperCase()}`, t = full.length <= 34 ? full : `NEXT AIM: ${a.short.toUpperCase()}`;
   return {
-    k: 'page:goals', t: t.length <= 34 ? t : 'YOUR NEXT AIM', chore: 1, spare: true, said: `your next aim is "${a.title}" (the O key)`,
+    k: 'page:goals', t: t.length <= 34 ? t : 'YOUR NEXT AIM', chore: 1, spare: true, offer: true, said: `your next aim is "${a.title}" (the O key)`,
     tip: `Your next aim, ${a.title}: ${a.text} ${a.line} It runs ${aimWhen(a)}. An offer, never a duty: nothing is lost by leaving it, and another follows.`,
   };
 }
@@ -9081,11 +9553,23 @@ function aimRow(s: Game, me: Nation, row: TodoRow | null): TodoRow | null {
  * standing jobs that share a row leave room that a count of the unfolded rows did not see.) The objectives page shows
  * the aim always.
  */
-function todoRoom<T>(rows: TodoRow[], fold: (rows: TodoRow[]) => T[]): T[] {
-  const bare = fold(rows.filter((r) => !r.spare));
-  if (bare.length >= TODO_SHOWN || !rows.some((r) => r.spare)) return bare;
-  const more = fold(rows);
-  return more.length === bare.length + 1 ? more : bare;
+function todoRoom<T extends { t: string }>(rows: TodoRow[], fold: (rows: TodoRow[]) => T[]): T[] {
+  // (The third playtest of 24 December 2026, find 1.) So does a handful of corps that wait in the rear (moves-page.ts `late`).
+  const late = (r: TodoRow): boolean => r.cls === 'seats' || !!r.late;
+  let bare = fold(rows.filter((r) => !r.spare && !late(r)));
+  if (bare.length < TODO_SHOWN && rows.some((r) => r.spare)) {
+    const more = fold(rows.filter((r) => !late(r)));
+    if (more.length === bare.length + 1) bare = more;
+    else rows = rows.filter((r) => !r.spare);
+  } else rows = rows.filter((r) => !r.spare);
+  // (The Pacific playtest of 24 December 2026, find A26.) The offices of the cabinet that stand empty come after the aim:
+  // that row takes no job's place either. Where the list is full it is one of the chores that share a row already, or it waits.
+  let kept = rows.filter((r) => !late(r));
+  for (const row of rows.filter(late).sort((a, b) => Number(!!b.late) - Number(!!a.late))) {
+    const more = rows.filter((r) => r === row || kept.includes(r)), all = fold(more), shared = bare.some((x) => / CHORES WAIT$/.test(x.t));
+    if (all.length === bare.length + 1 || (all.length === bare.length && (shared || bare.length < TODO_SHOWN))) { bare = all; kept = more; }
+  }
+  return bare;
 }
 
 /** The fourth entry of the objectives page: NEXT AIM, its sentence, how it stands in figures and the months left. Null where the aims are off or none has been laid. */
@@ -9156,7 +9640,7 @@ function goalsPage(s: Game): Page | null {
         const r = c.place !== undefined && (c.kind === 'hold' || c.kind === 'own' || !c.done) ? s.regions[c.place] : undefined;
         return {
           nat: r ? r.ctrl : '', title: `${c.done ? '\u2713' : '\u25CB'}  ${c.label}`,
-          lines: [goalLine(s, me, c)],
+          lines: [goalLine(s, me, c, goal)],
           buttons: r ? [{ label: 'GO THERE', act: `goto:region:${r.id}`, ok: true, tip: 'Looks at the place on the map.' }] : [],
         };
       }),
@@ -9182,6 +9666,8 @@ function holdTop(s: Game, offer: boolean, up: boolean): PageButton[] {
   try {
     const rear = offer ? rearToPost(s).length : 0, held = up ? heldArmies(s).length : 0;
     if (rear > 0) out.push({ label: `HOLD THE REAR: ${rear} ${rear === 1 ? 'ARMY' : 'ARMIES'}`, act: 'postrear', ok: true, tip: `${rear === 1 ? 'One army stands' : `${rear} armies stand`} where no enemy is next door. One press tells ${rear === 1 ? 'it' : 'them all'} to hold: ${rear === 1 ? 'it asks' : 'they ask'} for no more orders, month after month, until you give one or an enemy comes next door. Armies beside the enemy are left to you.` });
+    // (The playtest of 24 December 2026, find 10) And those beside the enemy that have nothing worth doing (moves-open.ts).
+    if (offer) out.push(...idleButton(s, up));
     if (held > 0) out.push({ label: `TAKE BACK ${held} HOLD ${held === 1 ? 'ORDER' : 'ORDERS'}`, act: 'postnone', ok: true, tip: `${held === 1 ? 'One army holds its line' : `${held} armies hold their lines`}. One press takes ${held === 1 ? 'the order' : 'every such order'} back, and ${held === 1 ? 'it waits' : 'they wait'} for your orders again.` });
   } catch { /* rules without the order */ }
   return out;
@@ -9199,6 +9685,7 @@ function forcesPage(s: Game): Page | null {
   // month".) The list says which armies hold their line, posts one or takes its order back, and posts the whole
   // rear at one press: the Soviet Union's twenty-one armies in September 1939 are one press, not forty.
   const offer = up && holdOrderOn();
+  const idle = new Set(lulled(s)); // (told to hold for want of anything to do, find 10 of 24 December 2026: more brings those back)
   let holding = 0;
   const armies: PageRow[] = [...places.entries()].map(([reg, cs]) => {
     const moving = cs.filter((c) => up && canOrder(s, c) && c.ap > 0);
@@ -9214,7 +9701,8 @@ function forcesPage(s: Game): Page | null {
     // "1 infantry divisions"; the kinds' words as a division is named, "armoured" and "engineer".)
     // (The words are offers-look.ts's DIV_WORD, which the offers page reads too.)
     const what = [...kinds.entries()].map(([k, n]) => `${n} ${DIV_WORD[k] ?? k.toLowerCase()} division${n === 1 ? '' : 's'}`).join(', ');
-    const held = holds === 'all' ? `It holds this line and asks for no orders until you give it one${front ? '' : ', or an enemy comes next door'}.`
+    const held = holds === 'all' && idle.has(reg) ? 'It holds this line until an attack from here looks fair, ground beside it lies open or an enemy army comes close.'
+      : holds === 'all' ? `It holds this line and asks for no orders until you give it one${front ? '' : ', or an enemy comes next door'}.`
       : holds === 'some' ? 'Part of it holds this line and asks for no orders.' : '';
     const hides = stormLine(s, s.regions[reg]); // (release 2, stormwait.ts)
     const buttons: PageButton[] = [{ label: 'GO THERE', act: `goto:army:${reg}`, ok: true, tip: 'Looks at the army and picks it up.' }];
@@ -9254,6 +9742,7 @@ function forcesPage(s: Game): Page | null {
     // (Version 72) The crossings of a defended sea, and the plan the player names among them: the grand campaign only.
     top: [
       ...(seaCalls.crossings && s.flags.open === 1 ? [{ label: 'SEA CROSSINGS', act: 'open:crossings', ok: true, tip: 'Each enemy shore your army cannot march to: the safest way over, what bars it, and what would make it safer. Name one as your plan.' }] : []),
+      ...(s.flags.open === 1 ? [{ label: 'MOVE THE ARMY', act: 'open:moves', ok: true, tip: 'The corps that wait in the rear, where each would go, and one press that sends them all up to the front. It also says where new corps go.' }] : []),
       ...holdTop(s, offer, up),
     ],
     sections: [
@@ -9422,6 +9911,7 @@ function townPage(s: Game, region: number): Page | null {
   const n = t.plots.length;
   const me = t.mine ? s.human : null;
   const net = netOnce(s, me ?? '');
+  const says = me ? pictureWords(s) : null; // (find 5 of the campaign playtest of 24 December 2026: how soon each building pays back, before what it does)
   const plots: PageRow[] = t.plots.map((p, i) => p.line
     ? {
       nat: '', title: `Plot ${i + 1}  \u00B7  ${p.name}: ${p.level > 0 ? p.label : 'being built'}${p.level > 0 ? `  (level ${p.level} of 3)` : ''}`,
@@ -9431,9 +9921,10 @@ function townPage(s: Game, region: number): Page | null {
   const offers: PageRow[] = t.offers.map((o) => {
     const p = t.plots.find((x) => x.line === o.line);
     const going = !!p?.building, top = o.has >= 3 && !going;
+    const does = says ? says(region, o.line, o.cost, o.effect).said : o.effect;
     const lines = top ? [`Complete: ${o.hasLabel}.`, o.blurb]
       : going ? [`${o.label} is going up: due ${date(p!.due)}.`, o.blurb]
-        : [`${o.has ? 'Next' : 'First'}: ${o.label}  \u00B7  ${moneyWords(o.cost)}  \u00B7  ${monthsWords(o.months)}`, o.effect, o.blurb];
+        : [`${o.has ? 'Next' : 'First'}: ${o.label}  \u00B7  ${moneyWords(o.cost)}  \u00B7  ${monthsWords(o.months)}`, does, o.blurb];
     // (Release 2, townqueue.ts) Where BUILD cannot be pressed now for the builders or the money, the next level can be queued.
     const queueWhy = me && townQueueOn(s) ? whyNotQueue(s, me, region, o.line) : 'off';
     const qLine = civicLine(o.line), qLevel = queueWhy === null ? nextQueued(s, me!, region, o.line) : 0;
@@ -9444,7 +9935,7 @@ function townPage(s: Game, region: number): Page | null {
         // (Brian, 8 December 2026, as Sweden: "i didnt see any options to further build new buildings in stockholm": in
         // his first month every BUILD here was shut with "The treasury cannot cover it." The tip says how far short and
         // how many months of saving, as the arsenal's does.)
-        ...(top || going ? [] : [{ label: o.has ? 'RAISE' : 'BUILD', act: `civic:${region}:${o.line}`, ok: up && o.why === null, tip: !up ? 'It is not your month.' : o.poor && me ? shortWords(o.cost, s.nations[me].pp, net) : o.why ?? `${o.label}: ${o.effect}` }]),
+        ...(top || going ? [] : [{ label: o.has ? 'RAISE' : 'BUILD', act: `civic:${region}:${o.line}`, ok: up && o.why === null, tip: !up ? 'It is not your month.' : o.poor && me ? shortWords(o.cost, s.nations[me].pp, net) : o.why ?? `${o.label}: ${does}` }]),
         ...(queueWhy === null ? [{ label: 'QUEUE', act: `queue:${region}:${o.line}`, ok: up, tip: !up ? 'It is not your month.' : `${queued}, queued here: ordered for you at the opening of a month once the builders are free and the treasury can pay, at that day's price.` }] : []),
       ],
     };
@@ -9767,20 +10258,40 @@ function townsPage(s: Game): Page | null {
   if (!me || !townBuildings(s, me.capital)) return null;
   const up = humanUp(s) && !onEve(s);
   const net = netOnce(s, me.id);
-  const tips = buildingTips(s, 8);
+  // (Find 5 of the campaign playtest of 24 December 2026: "110 TOWNS CAN BUILD", and the first of them a school.) The
+  // towns with a building worth its price stand first, best return first, every card saying how soon it pays back; then
+  // the best place for each other kind of building, and the first eight towns of the rest with how many there are.
+  const w = pictureWorth(s), says = pictureWords(s), keeps = keepsStores(s, me.id);
+  const byReturn = (a: number, b: number): number => (a === b ? 0 : a - b); // (two that earn nothing stand as they stood)
+  const offerAt = (region: number, line: string) => civicOffers(s, me.id, region, keeps).find((o) => o.line === line && (o.why === null || o.poor));
+  const tipAt = (region: number, line: string) => { const offer = offerAt(region, line), r = s.regions[region]; return offer ? [{ region, town: townName(r), province: r.name, offer }] : []; };
+  const goods = w.all.filter((o, i) => o.line !== 'factory' && w.all.findIndex((x) => x.region === o.region && x.line !== 'factory') === i);
+  const worth = goods.slice(0, 20).flatMap((o) => tipAt(o.region, o.line));
+  const tips = buildingTips(s, 8).filter((tip) => !worth.some((x) => x.offer.line === tip.offer.line));
+  const smallAt = new Set(w.best.map((o) => o.region)), few: typeof tips = [];
+  for (const id of w.small ? [...civicAdvice(s, me.id).home, ...s.regions.filter((r) => r.ctrl === me.id && r.owner !== me.id).map((r) => r.id)] : []) {
+    if (few.length >= 8) break;
+    const open = smallAt.has(id) ? [] : civicOffers(s, me.id, id, keeps).filter((o) => o.why === null || o.poor);
+    const o = open.sort((a, b) => byReturn(says(id, a.line, a.cost, '').back, says(id, b.line, b.cost, '').back))[0];
+    if (o) few.push({ region: id, town: townName(s.regions[id]), province: s.regions[id].name, offer: o });
+  }
   const going = me.queue.filter((b) => (b as { what?: string }).what === 'civic');
-  const rows: PageRow[] = tips.map((tip) => {
+  const rowOf = (tip: (typeof tips)[number]): PageRow => {
     const o = tip.offer;
     return {
       nat: '', title: `${o.name}: ${o.label}  \u00B7  ${tip.town}${tip.town === tip.province ? '' : `, ${tip.province}`}`,
-      lines: [`${moneyWords(o.cost)}  \u00B7  ${monthsWords(o.months)}`, o.effect],
+      lines: [`${moneyWords(o.cost)}  \u00B7  ${monthsWords(o.months)}`, says(tip.region, o.line, o.cost, o.effect).said],
       buttons: [
         { label: o.has ? 'RAISE' : 'BUILD', act: `civic:${tip.region}:${o.line}`, ok: up && o.why === null, tip: !up ? 'It is not your month.' : o.poor && s.human ? shortWords(o.cost, s.nations[s.human].pp, net) : o.why ?? o.blurb },
         { label: 'TOWN PLAN', act: `open:town:${tip.region}`, ok: true, tip: 'Every plot of this town and everything that could be built there.' },
       ],
     };
-  });
-  const sections: Page['sections'] = [{ heading: 'THE BEST PLACE FOR EACH KIND OF BUILDING NOW', text: tips.length ? '' : 'Nothing more can be built in your towns this month.', rows }];
+  };
+  const sections: Page['sections'] = [
+    ...(worth.length ? [{ heading: 'TOWNS WORTH BUILDING IN', text: `The best return first${goods.length > worth.length ? `: ${worth.length} of ${goods.length}` : ''}.`, rows: worth.map(rowOf) }] : []),
+    { heading: worth.length ? 'THE BEST PLACE FOR EACH OTHER KIND OF BUILDING' : 'THE BEST PLACE FOR EACH KIND OF BUILDING NOW', text: tips.length ? '' : worth.length ? 'Every kind stands above.' : 'Nothing more can be built in your towns this month.', rows: tips.map(rowOf) },
+    ...(few.length ? [{ heading: 'SMALL GAINS', text: `${w.small === 1 ? 'One more town' : `${w.small} more towns`} can take a building, and none that earns its price back within three years or gives you what you are short of now.${w.small > few.length ? ` The first ${inWords(few.length)}:` : ''}`, rows: few.map(rowOf) }] : []),
+  ];
   if (going.length) {
     sections.push({
       heading: 'GOING UP', text: '',
@@ -9788,7 +10299,7 @@ function townsPage(s: Game): Page | null {
     });
   }
   return {
-    id: 'towns', title: 'TOWNS TO BUILD UP', headline: `${tips.length} building${tips.length === 1 ? '' : 's'} worth ordering${going.length ? `, ${going.length} going up` : ''}`,
+    id: 'towns', title: 'TOWNS TO BUILD UP', headline: `${goods.length === 0 ? 'No town is worth building in now' : goods.length === 1 ? 'One town is worth building in' : `${goods.length} towns are worth building in`}${going.length ? `, ${going.length} going up` : ''}`,
     note: 'Commerce pays into the treasury, farming fills the depots, learning quickens research, training and medicine look after the army, and administration brings in tax and political capital. Pick any province of yours on the map and press TOWN PLAN to see its plots.',
     top: [{ label: 'TRADE AGREEMENTS', act: 'open:trade', ok: !!tradeLedger(s), tip: 'What the commerce of your towns is traded for.' }],
     sections,
@@ -9816,7 +10327,7 @@ interface HomePlot { s: 'built' | 'going' | 'free'; line: string; name: string; 
 interface HomeTown {
   region: number; town: string; province: string; size: string; own: boolean; pays: number;
   /** 'ready' the best building can be ordered now, 'short' only money is in the way, 'going' the builders are at work, 'done' nothing more can go up. */
-  state: 'ready' | 'short' | 'going' | 'done';
+  state: 'ready' | 'short' | 'going' | 'done' | 'small'; // ('small': it can build, and nothing there is worth its price: worthBoard)
   plots: HomePlot[]; best: HomeBuild | null; more: HomeBuild[];
   going: { id: number; name: string; due: string; months: number; cancel: boolean; act: string } | null;
   note: string;
@@ -10005,6 +10516,14 @@ function homeBoard(s: Game): HomeBoard | null {
   }
   const waits = heads.filter((h) => !h.after && h.short > 0).length;
   const ready = towns.filter((t) => t.state === 'ready' || t.state === 'short').length, goingUp = towns.filter((t) => t.state === 'going').length;
+  let payable = ready;
+  try { payable = Math.min(ready, civicReach(s, me.id).pays); } catch { payable = ready; }
+  // (The same playtest, find J40: Japan's men "Short", 79,000 left, and nothing on a lit card said what a corps takes of
+  // them.) While the reserve is short or spent a card for a corps says so with its note; one it cannot fill has it as its reason.
+  let few: ReturnType<typeof pictureMen> = null;
+  try { few = pictureMen(s); } catch { few = null; }
+  const menSaid = (divs: number): string => (few && (few.word === 'Short' || few.word === 'Spent') && few.per === MEN_PER_DIV && divs > 0 && few.divs >= divs - 1e-9
+    ? `Takes ${Math.round(divs * MEN_PER_DIV).toLocaleString('en-US')} of the ${(Math.round(few.men / 1000) * 1000).toLocaleString('en-US')} men left. ` : '');
   const book = ordersBookOf(s);
   const orders: HomeOrder[] = me.queue.filter((b) => b.what !== 'civic').slice().sort((a, b) => a.eta - b.eta || a.id - b.id).map((b) => {
     const l = orderLine(s, b, book);
@@ -10013,7 +10532,7 @@ function homeBoard(s: Game): HomeBoard | null {
   const money = inHand(me.pp);
   const raise: HomeRaise[] = arsenalOffers(s, -1).filter((o) => o.group !== 'works').map((o) => {
     const whole: HomeRaise = {
-      key: o.key, group: o.group, label: o.label, cost: shown(o.cost), months: o.months, where: s.regions[o.at]?.name ?? '', note: o.note,
+      key: o.key, group: o.group, label: o.label, cost: shown(o.cost), months: o.months, where: s.regions[o.at]?.name ?? '', note: `${menSaid(((o as { men?: number }).men ?? 0) / MEN_PER_DIV)}${o.note}`,
       ok: up && !o.why, why: !up ? notUp : o.poor && shown(o.cost) > money ? shortWords(o.cost, me.pp, earns, 'en-US') : o.why ?? '', act: `home:order:${o.key}`,
     };
     // (Release 2; the campaign playtest of 22 December 2026, find E.) A corps the country cannot pay for or man at its
@@ -10028,7 +10547,7 @@ function homeBoard(s: Game): HomeBoard | null {
     try { const m = pictureMen(s); if (m && m.oneIn > 0) wait = ` The men for one are about ${m.oneIn === 1 ? 'a month' : `${m.oneIn} months`} away.`; } catch { wait = ''; }
     return {
       ...whole, label: `${o.label}, ${sized}`, cost: shown(small.cost), months: small.months,
-      note: `Smaller than the usual corps of ${small.own} divisions (${shown(o.cost).toLocaleString('en-US')})${far}. A town's TROOPS tab raises any size.`,
+      note: `${small.men ? menSaid(small.divs) : ''}Smaller than the usual corps of ${small.own} divisions (${shown(o.cost).toLocaleString('en-US')})${far}. A town's TROOPS tab raises any size.`,
       ok: up && small.ok, why: !up ? notUp : small.ok ? '' : small.men ? shortWords(small.cost, me.pp, earns, 'en-US') : widerHint(s, me.id, `The reserve of men cannot fill ${sized}.${wait}`) ?? '',
       act: `home:raise:${o.key.slice(6)}:${small.divs}`,
     };
@@ -10050,7 +10569,8 @@ function homeBoard(s: Game): HomeBoard | null {
   const tiles = [
     { k: 'money', label: 'TREASURY', figure: money.toLocaleString('en-US'), sub: T && T.budget ? `${net < 0 ? '−' : '+'}${Math.abs(net).toLocaleString('en-US')} a month` : '' },
     { k: 'orders', label: 'ON ORDER', figure: String(orders.length), sub: orders.length ? `next ready ${orders[0].due}` : 'nothing is being raised' },
-    { k: 'towns', label: 'TOWNS', figure: String(towns.length), sub: `${ready} can build  ·  ${goingUp} building${waits ? `  ·  ${waits} waiting` : ''}` },
+    // (The Pacific playtest of 24 December 2026, find A2.) Where the treasury pays for fewer than could build, both are said, as the list's row counts them.
+    { k: 'towns', label: 'TOWNS', figure: String(towns.length), sub: `${payable < ready ? `${payable} of ${ready}` : ready} can build  ·  ${goingUp} building${waits ? `  ·  ${waits} waiting` : ''}` },
     ...(men ? [{ k: 'men', label: 'MEN IN RESERVE', figure: short((men as { men: number }).men), sub: (men as { word: string }).word }] : []),
   ];
   let staff: HomeBoard['staff'] = null;
@@ -10176,29 +10696,80 @@ function raisePress(s: Game, part: string[]): { ok: boolean; note: string } {
 
 // ---- The staff's building plan, and a board with nothing in reach (release 2; the campaign playtest of 24 December 2026)
 /** One budget of the plan: the share of the treasury it is, and what it orders, in order. */
-interface PlanBudget { share: 25 | 50 | 100; list: ReturnType<typeof civicPlan> }
+/** What a building worth its price brings, in a few words for a list: "price back in 17 months", or what he is short of that it gives. */
+const bringsWords = (o: WorthOffer): string => (!o.need ? `price back in ${backSpan(o.back)}` : o.line === 'hospital' ? 'brings men back' : o.line === 'farm' ? 'sends supplies' : 'the way to tanks');
+/**
+ * The board's towns by what a building there is worth (find 5 of the same playtest; townworth.ts): every card says how
+ * soon its building pays back before what it does; the towns worth building in stand first, the best return first, each
+ * with its best building on its row; and the rest are folded into one row, "63 more towns, small gains", their own rows
+ * under ALL. Where no town has a building worth its price the list stands as it did. The staff's order of buildings, and
+ * what every computer country builds, are as they were: this is the player's list alone.
+ */
+function worthBoard(s: Game, h: HomeBoard | null, w = pictureWorth(s)): HomeBoard | null {
+  if (!h) return null;
+  const says = pictureWords(s);
+  const all = h.towns.map((t): HomeTown => {
+    const months = new Map<string, number>();
+    const builds = [t.best, ...t.more].filter((b): b is HomeBuild => !!b).map((b) => { const x = says(t.region, b.line, b.cost / BUDGET.scale, b.effect); months.set(b.line, x.back); return { ...b, effect: x.said }; });
+    const here = w.all.filter((o) => o.region === t.region), works = here.find((o) => o.line === 'factory');
+    if (works) {
+      const cost = shown(works.cost), short = works.cost > (s.nations[s.human!]?.pp ?? 0);
+      builds.push({
+        line: 'factory', name: 'Works', label: works.label, cost, months: works.months, effect: worthSaid(works.cost, works.gain, `${Math.round(works.gain * BUDGET.scale)} more a month.`, works.need),
+        ok: h.up && !short, why: !h.up ? 'It is not your month.' : short ? shortWords(works.cost, s.nations[s.human!].pp, netOnce(s, s.human!), 'en-US') : '', act: `home:factory:${works.region}`,
+      });
+    }
+    // (what is worth its price, best return first; then what earns, the quickest first; then the rest in the staff's order)
+    const rank = (b: HomeBuild): number => { const i = here.findIndex((o) => o.line === b.line); return i >= 0 ? i - 1e6 : Math.min(months.get(b.line) ?? 1e6, 1e6); };
+    const line = builds.map((b, i) => ({ b, i })).sort((x, y) => rank(x.b) - rank(y.b) || x.i - y.i).map((x) => x.b);
+    const best = line[0] ?? null;
+    return { ...t, best, more: line.slice(1), state: t.state === 'ready' || t.state === 'short' ? (best && best.cost > h.money ? 'short' : 'ready') : t.state, then: best ? [...t.then.filter((b) => b.line === best.line), ...t.then.filter((b) => b.line !== best.line)] : t.then };
+  });
+  const place = new Map(w.best.map((o, i) => [o.region, i]));
+  const good = all.filter((t) => place.has(t.region)).sort((a, b) => place.get(a.region)! - place.get(b.region)!), can = good.filter((t) => t.state !== 'going').length;
+  if (!can) return { ...h, towns: all };
+  const small = all.filter((t) => !place.has(t.region) && (t.state === 'ready' || t.state === 'short')).map((t): HomeTown => ({ ...t, state: 'small' }));
+  const name = small.length === 1 ? 'One more town' : `${small.length} more towns`;
+  const fold: HomeTown[] = small.length ? [{
+    region: -1, town: name, province: name, size: 'small gains', own: true, pays: 0, state: 'ready', plots: [], best: null, more: [], going: null,
+    note: `Nothing ${small.length === 1 ? 'it' : 'they'} can build earns its price back within three years, or gives you what you are short of now. ALL lists ${small.length === 1 ? 'it' : 'them'}.`, queue: [], wait: '', then: [],
+  }] : [];
+  return {
+    ...h, towns: [...good, ...fold, ...small, ...all.filter((t) => !place.has(t.region) && t.state !== 'ready' && t.state !== 'short')],
+    tiles: h.tiles.map((t) => (t.k === 'towns' ? { ...t, sub: t.sub.replace(/^.* can build/, `${can} worth building in`) } : t)),
+  };
+}
+
+interface PlanBudget { share: 25 | 50 | 100; list: ReturnType<typeof worthPlan>['list'] }
 /**
  * (Find 9: "27,548 in hand in May 1941; 71 to 87 towns 'can build', one press each".) A quarter, a half, or all the
- * treasury can spare, spent on his home towns by the chooser every computer country builds by (civicPlan). It never
- * takes the treasury under what those builders keep in hand (CIVIC.ai.reserve), nor, where the month loses money, under
- * that and the month's loss. One list, cut at each budget: a budget that orders no more than the smaller one before it
- * is left out, and so is the whole plan where it would save him no more than a press or two.
+ * treasury can spare. One list, cut at each budget: a budget that orders no more than the smaller one before it is left
+ * out, and so is the whole plan where it would save him no more than a press or two.
+ * (The campaign playtest of 24 December 2026, find 5: "The staff's plan row keeps 3,000 back, so a small country never
+ * sees it".) It keeps back about two months of his upkeep and orders, and never more than those 3,000 (planKeeps), and
+ * orders only what is worth its price, the best return first, in every town he holds (worthPlan): his own list's order,
+ * no longer the one every computer country builds by. And `save`: where the best is a few months of saving away, the
+ * plan says to wait for it and buys nothing poorer.
  */
-function staffPlan(s: Game): { leave: number; budgets: PlanBudget[] } | null {
+function staffPlan(s: Game, w = pictureWorth(s)): { leave: number; budgets: PlanBudget[]; save: string } | null {
   const me = s.human ? s.nations[s.human] : null;
   if (!me || !humanUp(s) || onEve(s)) return null;
-  const leave = CIVIC.ai.reserve + Math.max(0, -netOf(s, me.id));
-  if (me.pp <= leave) return null;
-  const whole = civicPlan(s, me.id, leave, keepsStores(s, me.id));
-  if (whole.length < 3) return null;
+  const leave = planKeeps(s, me.id), { list: whole, save: wait } = worthPlan(s, me.id, w.all, leave, netOf(s, me.id));
   const budgets: PlanBudget[] = [];
-  for (const share of [25, 50, 100] as const) {
+  if (whole.length >= 3) for (const share of [25, 50, 100] as const) {
     let sum = 0;
     const cut = share === 100 ? -1 : whole.findIndex((o) => (sum += o.cost) > me.pp * share / 100);
     const list = cut < 0 ? whole : whole.slice(0, cut);
     if (list.length > 1 && list.length > (budgets[budgets.length - 1]?.list.length ?? 0)) budgets.push({ share, list });
   }
-  return { leave, budgets };
+  const many = /s$/.test(wait?.o.label ?? '');
+  if (budgets.length) return { leave, budgets, save: '' };
+  if (!wait || whole.length) return null;
+  const said = `Save ${wait.months === 1 ? 'one more month' : `${inWords(wait.months)} more months`} for the ${lowFirst(wait.o.label)} at ${wait.o.town}: ${wait.o.need ? lowFirst(wait.o.need) : `${many ? 'they pay' : 'it pays'} back in ${backSpan(wait.o.back)}.`}`;
+  // (Its months are counted to the price and what the plan keeps in hand, the town's own row to the price alone: he is told
+  // which. Where he holds the price already only the keeping is in the way, and BUILD on its row is lit.)
+  const keeps = `${shown(leave).toLocaleString('en-US')} in hand, about two months of upkeep and orders`;
+  return { leave, budgets, save: wait.o.cost <= me.pp ? `${said} The plan keeps ${keeps}; BUILD on ${many ? 'their' : 'its'} own row orders ${many ? 'them' : 'it'} today out of that.` : `${said} That leaves ${keeps}.` };
 }
 const planCost = (list: PlanBudget['list']): number => list.reduce((sum, o) => sum + shown(o.cost), 0);
 const planTowns = (list: PlanBudget['list']): string => { const n = new Set(list.map((o) => o.region)).size; return n === 1 ? 'one town' : `${n} towns`; };
@@ -10213,12 +10784,17 @@ const planNames = (list: PlanBudget['list']): string => listNames(list.map((o) =
 function planRow(s: Game): HomeTown | null {
   const plan = moreShown === 'town' ? null : staffPlan(s);
   if (!plan) return null;
+  if (!plan.budgets.length) {
+    return {
+      region: -1, town: "The staff's plan", province: "The staff's plan", size: 'save for the best', own: true, pays: 0, state: 'ready',
+      plots: [], best: null, more: [], going: null, note: plan.save, queue: [], wait: '', then: [],
+    };
+  }
   const keeps = shown(plan.leave).toLocaleString('en-US');
-  const rebuilds = plan.budgets.some((b) => b.list.some((o) => o.repair));
-  const rule = `The rule is the one every country builds by: ${rebuilds ? 'what bombs brought down comes first, then ' : ''}the kind of building you have least of for its weight, in the richest home town with room for it.${s.regions.some((r) => r.ctrl === s.human && r.owner !== s.human) ? ' Towns you have taken are left to you.' : ''}`;
+  const rule = 'The best return comes first, in every town you hold, and only what earns its price back within three years or gives you what you are short of.';
   const cards = plan.budgets.map((b, i): HomeBuild => ({
     line: b.list[0].line, name: 'Building plan', label: `${b.list.length} buildings`, cost: planCost(b.list), months: Math.max(...b.list.map((o) => o.months)),
-    effect: `${b.share === 100 ? `All you can spare, with at least ${keeps} kept in hand` : b.share === 50 ? 'Up to half the treasury' : 'Up to a quarter of the treasury'}, in ${planTowns(b.list)}: ${planNames(b.list)}.${i === 0 ? ` ${rule}` : ''}`,
+    effect: `${b.share === 100 ? `All you can spare, with at least ${keeps} kept in hand, about two months of upkeep and orders` : b.share === 50 ? 'Up to half the treasury' : 'Up to a quarter of the treasury'}, in ${planTowns(b.list)}: ${planNames(b.list)}.${i === 0 ? ` ${rule}` : ''}`,
     ok: true, why: '', act: `home:plan:${b.share}`,
   }));
   return {
@@ -10232,17 +10808,24 @@ function planRow(s: Game): HomeTown | null {
  * gains now, and the way to bring it nearer where he has one today; and that thing's own place in the lists, so that
  * it stands first in them and is marked. Null where anything can be ordered, or where it is not money that is in the way.
  */
-function outOfReach(s: Game, h: HomeBoard): { head: string; said: string; region: number; act: string } | null {
+function outOfReach(s: Game, h: HomeBoard, w = pictureWorth(s)): { head: string; said: string; region: number; act: string } | null {
   const me = s.human ? s.nations[s.human] : null;
   if (!me || !h.up || h.raise.some((o) => o.ok) || h.towns.some((t) => t.best?.ok || t.more.some((b) => b.ok))) return null;
   const poor = (why: string): boolean => why.includes(' short: the treasury holds '); // (shortWords' own sentence: money alone is in the way)
   const thing = (label: string): string => { const l = lowFirst(label).replace(/, (\d+ divisions?)$/, ' of $1'); return l.endsWith('s') && !/corps|division/.test(l) ? l : `${aAn(l)} ${l}`; };
-  type Reach = { cost: number; words: string; region: number; act: string };
+  type Reach = { cost: number; words: string; region: number; act: string; back?: string };
   const units = h.raise.filter((o) => poor(o.why)).map((o): Reach => ({ cost: o.cost, words: thing(o.label), region: -1, act: o.act }));
-  const builds = h.towns.flatMap((t) => [t.best, ...t.more].filter((b): b is HomeBuild => !!b && poor(b.why)).map((b): Reach => ({ cost: b.cost, words: `${thing(b.label)} at ${t.town}`, region: t.region, act: b.act })));
   const least = (all: Reach[]): Reach | undefined => all.reduce<Reach | undefined>((a, b) => (a && a.cost <= b.cost ? a : b), undefined);
+  // (Find 5 of the same playtest: the cheapest building was the first thing named, farms for 480 that pay back in years.)
+  // Of the buildings worth their price, the best return that costs no more than three months of saving, or the cheapest of them; any building where none is.
+  const worth = w.all.filter((o) => h.towns.some((t) => t.region === o.region && [t.best, ...t.more].some((b) => b?.line === o.line && poor(b.why))));
+  const saves = netOf(s, me.id), pick = worth.find((o) => savedFor(o.cost, saves)) ?? worth.slice().sort((a, b) => a.cost - b.cost)[0];
+  const builds = h.towns.flatMap((t) => [t.best, ...t.more].filter((b): b is HomeBuild => !!b && poor(b.why) && (!pick || (t.region === pick.region && b.line === pick.line)))
+    .map((b): Reach => ({ cost: b.cost, words: `${thing(b.label)} at ${t.town}`, region: t.region, act: b.act, back: pick && !pick.need ? backSpan(pick.back) : '' })));
   const first = least([...builds, ...units]);
   if (!first) return null;
+  // (Something poorer may come into reach before it: then this is not called the first, but the first worth its price.)
+  const soonest = Math.min(first.cost, ...h.towns.flatMap((t) => [t.best, ...t.more].filter((b) => b && poor(b.why)).map((b) => b!.cost)));
   const cash = (n: number): string => n.toLocaleString('en-US');
   const gain = shown(netOf(s, me.id)), away = (cost: number): number => Math.max(1, Math.ceil((cost - h.money) / gain - 1e-9));
   const corps = least(units.filter((o) => /^home:(order:corps|raise):/.test(o.act)));
@@ -10255,10 +10838,10 @@ function outOfReach(s: Game, h: HomeBoard): { head: string; said: string; region
   } catch { nearer = ''; }
   const hold = `${h.money >= 0 ? `${cash(h.money)} to spend` : `${cash(-h.money)} overdrawn`}`;
   if (gain <= 0) return { head: `${hold}: no order is in reach yet`, said: `Nothing here can be paid for yet, and the treasury is not growing. The cheapest order is ${first.words}, for ${cash(first.cost)}.${nearer}`, region: first.region, act: first.act };
-  const n = away(first.cost);
+  const n = away(first.cost), poorer = away(soonest) < n ? ' worth its price' : '';
   return {
-    head: `${hold}: the first order is ${n === 1 ? 'a month' : `${n} months`} off`,
-    said: `Nothing here can be paid for yet. At ${cash(gain)} a month, the first thing in reach is ${first.words}, for ${cash(first.cost)}, in ${monthsWords(n)}${corps && corps !== first ? `; the first corps, ${corps.words}, for ${cash(corps.cost)}, in ${away(corps.cost)}` : ''}.${nearer}`,
+    head: `${hold}: the first order${poorer} is ${n === 1 ? 'a month' : `${n} months`} off`,
+    said: `Nothing here can be paid for yet. At ${cash(gain)} a month, the first thing ${poorer ? 'worth its price' : 'in reach'} is ${first.words}, for ${cash(first.cost)}, in ${monthsWords(n)}${corps && corps !== first ? `; the first corps, ${corps.words}, for ${cash(corps.cost)}, in ${away(corps.cost)}` : ''}.${first.back ? ` The building pays back in ${first.back}.` : ''}${nearer}`,
     region: first.region, act: first.act,
   };
 }
@@ -10268,12 +10851,12 @@ function headedBoard(h: HomeBoard, plan: HomeTown | null, far: ReturnType<typeof
   // (The lists keep the order they had but for this one: the towns are richest first and the forces as the arsenal has
   // them, and neither says which is nearest. The town's cheapest building takes the place of the staff's own pick, which
   // stands with its others.)
-  const towns = h.towns.filter((t) => t.region === far.region).map((t): HomeTown => {
+  const towns = h.towns.filter((t) => t.region >= 0 && t.region === far.region).map((t): HomeTown => {
     const all = [t.best, ...t.more].filter((b): b is HomeBuild => !!b);
     return { ...t, size: `${t.size}, first in reach`, best: all.find((b) => b.act === far.act) ?? t.best, more: all.filter((b) => b.act !== far.act) };
   });
   return {
-    ...h, towns: [...towns, ...h.towns.filter((t) => t.region !== far.region)],
+    ...h, towns: [...towns, ...h.towns.filter((t) => t.region < 0 || t.region !== far.region)],
     raise: [...h.raise.filter((o) => o.act === far.act).map((o) => ({ ...o, label: `${o.label}, first in reach` })), ...h.raise.filter((o) => o.act !== far.act)],
     tiles: h.tiles.map((t) => (t.k === 'towns' ? { ...t, sub: `${h.counts.ready} wait for money  \u00B7  ${h.counts.going} building` } : t)),
     staff: h.staff ? { ...h.staff, line: `${far.said} ${h.staff.line}` } : null,
@@ -10283,18 +10866,19 @@ function headedBoard(h: HomeBoard, plan: HomeTown | null, far: ReturnType<typeof
 
 /** THE HOME FRONT as a room of the rules' own: the same lists as rows, for a game that draws no board of its own. */
 function homePage(s: Game, region = -1): (Page & { home: HomeBoard & { raising?: NonNullable<ReturnType<typeof raiseScreen>> } }) | null {
-  const h = homeBoard(s);
+  const h = worthBoard(s, homeBoard(s));
   if (!h) return null;
   // (Release 2, Quick building) The BUILD screen, which the 3D game shows first in this room: the city picked on it is
   // the region the page is asked for with.
   const raising = raiseScreen(s, region);
-  const plan = planRow(s), far = outOfReach(s, h);
+  const far = outOfReach(s, h), plan = far ? null : planRow(s); // (with nothing in reach the sentence over the lists says what to save for)
   const cash = (n: number): string => n.toLocaleString('en-US');
-  const can = h.towns.filter((t) => t.state === 'ready' || t.state === 'short');
+  // (Find 5 of the campaign playtest of 24 December 2026: the towns worth building in, best return first, and the first eight of the rest under a heading of their own.)
+  const can = h.towns.filter((t) => t.best && (t.state === 'ready' || t.state === 'short')), small = h.towns.filter((t) => t.state === 'small');
   // (Release 2, townqueue.ts) A town's queue in a line, and the press that queues the staff's pick next.
   const queueWords = (t: HomeTown): string => (t.queue.length ? `Queued: ${t.queue.map((q) => q.label.toLowerCase()).join(', then ')}. ${t.wait}` : '');
   const queueButton = (t: HomeTown): PageButton[] => (t.then.length ? [{ label: 'QUEUE', act: t.then[0].act, ok: t.then[0].ok, tip: t.then[0].ok ? `${t.then[0].label}, queued here: ordered for you at the opening of a month once the builders are free and the treasury can pay, at that day's price.` : t.then[0].why }] : []);
-  const townRows: PageRow[] = can.slice(0, 60).map((t) => ({
+  const townRow = (t: HomeTown): PageRow => ({
     nat: '', title: `${t.town}${t.town === t.province ? '' : `, ${t.province}`}  ·  ${t.size}${t.pays ? `  ·  pays ${cash(t.pays)}` : ''}`,
     lines: [`${t.best!.name}: ${t.best!.label}  ·  ${cash(t.best!.cost)}  ·  ${monthsWords(t.best!.months)}`, t.best!.effect, queueWords(t)].filter(Boolean),
     buttons: [
@@ -10303,7 +10887,7 @@ function homePage(s: Game, region = -1): (Page & { home: HomeBoard & { raising?:
       { label: 'TOWN PLAN', act: `open:town:${t.region}`, ok: true, tip: 'Every plot of this town and everything that could be built there.' },
       { label: 'SHOW ON THE MAP', act: `goto:region:${t.region}`, ok: true, tip: 'Looks at the place on the map.' },
     ],
-  }));
+  });
   const goingRows: PageRow[] = h.towns.filter((t) => t.going).map((t) => ({
     nat: '', title: `${t.going!.name}  ·  ${t.town}`, lines: [`Due ${t.going!.due}.`, queueWords(t)].filter(Boolean),
     buttons: [...(t.going!.cancel ? [{ label: 'TAKE IT BACK', act: t.going!.act, ok: true, tip: 'The order is taken back and the money returned. Only in the month it was placed.' }] : []), ...queueButton(t)],
@@ -10323,17 +10907,18 @@ function homePage(s: Game, region = -1): (Page & { home: HomeBoard & { raising?:
     nat: '', title: `${o.name}  ·  ${cash(o.cost)}`, lines: [`${o.where ? `${o.where}. ` : ''}Due ${o.due}.`],
     buttons: o.cancel ? [{ label: 'TAKE IT BACK', act: o.act, ok: true, tip: 'The order is taken back and the money returned. Only in the month it was placed.' }] : [],
   }));
-  const n = h.counts.ready;
+  const n = h.counts.ready, worth = small.length || pictureWorth(s).best.length ? can.length : 0;
   return {
     id: 'home', title: `${raising ? 'BUILD' : 'THE HOME FRONT'}  ·  ${h.nation.toUpperCase()}  ·  ${h.date.toUpperCase()}`,
-    headline: raising ? `${h.money >= 0 ? `${cash(h.money)} to spend` : `The treasury is ${cash(-h.money)} overdrawn`}, ${h.net < 0 ? '−' : '+'}${cash(Math.abs(h.net))} a turn` : far ? far.head : `${h.money >= 0 ? `${cash(h.money)} to spend` : `The treasury is ${cash(-h.money)} overdrawn`}, and ${n === 0 ? 'no town can take a building now' : n === 1 ? 'one town can take a building' : `${n} towns can take a building`}`,
+    headline: raising ? `${h.money >= 0 ? `${cash(h.money)} to spend` : `The treasury is ${cash(-h.money)} overdrawn`}, ${h.net < 0 ? '−' : '+'}${cash(Math.abs(h.net))} a turn` : far ? far.head : `${h.money >= 0 ? `${cash(h.money)} to spend` : `The treasury is ${cash(-h.money)} overdrawn`}, and ${n === 0 ? 'no town can take a building now' : worth === 1 ? 'one town is worth building in' : worth ? `${worth} towns are worth building in` : `${n === 1 ? 'one town' : `${n} towns`} can take a building, for small gains`}`,
     note: 'Every town of yours, raising forces and everything on order, in one place. BUILD puts up the building your staff would choose for that town; TOWN PLAN shows every choice.',
     top: [{ label: 'TRADE AGREEMENTS', act: 'open:trade', ok: !!tradeLedger(s), tip: 'What the commerce of your towns is traded for.' }],
     sections: [
-      ...(plan ? [{ heading: "THE STAFF'S BUILDING PLAN", text: 'Many towns at one press, at the price and in the time each building has on its own.', rows: [plan.best!, ...plan.more].map((b) => ({
+      ...(plan ? [{ heading: "THE STAFF'S BUILDING PLAN", text: 'Many towns at one press, at the price and in the time each building has on its own.', rows: !plan.best ? [{ nat: '', title: 'Save for the best', lines: [plan.note], buttons: [] }] : [plan.best, ...plan.more].map((b) => ({
         nat: '', title: `${b.label}  \u00B7  ${cash(b.cost)}  \u00B7  the last in ${monthsWords(b.months)}`, lines: [b.effect], buttons: [{ label: 'BUILD', act: b.act, ok: b.ok, tip: b.effect }],
       })) }] : []),
-      { heading: 'TOWNS THAT CAN TAKE A BUILDING', text: far ? far.said : can.length ? (can.length > 60 ? `The richest 60 of ${can.length}.` : '') : 'Every town is building or complete.', rows: townRows },
+      { heading: worth ? 'TOWNS WORTH BUILDING IN' : 'TOWNS THAT CAN TAKE A BUILDING', text: far ? far.said : worth ? `The best return first${can.length > 60 ? `: 60 of ${can.length}` : ''}.` : can.length ? `No building here earns its price back within three years.${can.length > 60 ? ` The richest 60 of ${can.length}.` : ''}` : 'Every town is building or complete.', rows: can.slice(0, 60).map(townRow) },
+      ...(small.length ? [{ heading: 'SMALL GAINS', text: `${small.length === 1 ? 'One more town' : `${small.length} more towns`} can take a building, and none that earns its price back within three years or gives you what you are short of now.${small.length > 8 ? ' The first eight:' : ''}`, rows: small.slice(0, 8).map(townRow) }] : []),
       ...(goingRows.length ? [{ heading: 'GOING UP IN YOUR TOWNS', text: '', rows: goingRows }] : []),
       ...(queueRows.length ? [{ heading: 'QUEUED IN YOUR TOWNS', text: 'Each is ordered for you at the opening of your month, oldest first, once its builders are free and the treasury can pay, at that day\'s price.', rows: queueRows }] : []),
       { heading: 'RAISE FORCES', text: h.up ? '' : 'It is not your month.', rows: raiseRows },
@@ -10388,12 +10973,8 @@ function savedBy(s: Game, money: number, net: number, cost: number): { when: str
   const d = turnToDate(s.turn + m), now = turnToDate(s.turn);
   return { when: `${MONTH_SHORT[d.month]}${d.year !== now.year ? ` ${d.year}` : ''}`, months: m, month: d.label };
 }
-/** How long a building takes to pay for itself: its months going up and its price over what it earns. */
-function paybackWords(cost: number, months: number, gain: number): string {
-  if (gain <= 0) return '';
-  const m = months + cost / gain;
-  return m < 18 ? `about ${Math.max(1, Math.round(m))} months` : `about ${Math.round(m / 12)} years`;
-}
+/** How long a building takes to earn its price back, the price over what it earns. (Find 5 of the campaign playtest of 24 December 2026: the same months here as on every other card that offers it, townworth.ts; this one added the months it takes to go up and rounded to years.) */
+const paybackWords = (cost: number, gain: number): string => (gain > 0 ? backSpan(Math.max(1, Math.round(cost / gain))) : '');
 
 interface BoardCard {
   key: string; kind: 'civic' | 'works'; pic: string; name: string; label: string;
@@ -10458,13 +11039,13 @@ function buildBoard(s: Game, at: number): BuildBoard | null {
     const open = o.why === null || o.poor;
     const gain = open && (o.line === 'market' || o.line === 'farm' || o.line === 'hall') ? netGainBy(s, me.id, civicTry(s, o.line, region)) : 0;
     const does = gain > 0 ? (o.line === 'hall' ? 'a month, and favour' : 'a month') : BOARD_DOES[o.line] ?? (o.effect || o.blurb);
-    const back = paybackWords(cost, o.months, gain);
+    const back = paybackWords(cost, gain);
     const why = !up ? 'It is not your month.' : o.poor ? `${cash(Math.max(1, cost - money))} short.${sayMoney(cost, true)}` : o.why ?? '';
     const repair = !!o.repair;
     cards.push({
       key: `civic:${o.line}`, kind: 'civic', pic: o.line, name: o.label, label: `${o.name.toUpperCase()}  ·  ${repair ? 'REBUILD ' : ''}LEVEL ${o.level} OF 3`,
       cost, months: o.months, gain, does,
-      tip: `${repair ? 'The bombs brought it down: it is rebuilt out of the rubble at half the price, in half the time. ' : ''}${cash(cost)}, and it is up in ${monthsWords(o.months)}. ${o.effect}${gain > 0 ? ` In all it adds about ${cash(gain)} a month to what is left.` : ''}${back ? ` It pays for itself in ${back}.` : ''}${o.level === 1 && !repair ? ' It takes a free plot.' : ''}`,
+      tip: `${repair ? 'The bombs brought it down: it is rebuilt out of the rubble at half the price, in half the time. ' : ''}${cash(cost)}, and it is up in ${monthsWords(o.months)}. ${o.effect}${gain > 0 ? ` In all it adds about ${cash(gain)} a month to what is left.` : ''}${back ? ` It pays back in ${back}.` : ''}${o.level === 1 && !repair ? ' It takes a free plot.' : ''}`,
       ok: up && o.why === null, poor: o.poor, why, when: o.poor || o.why === null ? savedBy(s, money, net, cost).when : '',
       act: `civic:${region}:${o.line}`, shelf: !open ? 'not' : gain > 0 ? 'money' : 'forces', best: false,
       repair, title: o.title ? o.title.toUpperCase() : '',
@@ -10479,12 +11060,12 @@ function buildBoard(s: Game, at: number): BuildBoard | null {
     const open = here && (!o.why || o.poor);
     const gain = open && what === 'factory' ? netGainBy(s, me.id, factoryTry(s, region)) : 0;
     const does = gain > 0 ? (atPeace ? 'a month, more at war' : 'a month') : BOARD_DOES[what] ?? o.blurb;
-    const back = paybackWords(cost, o.months, gain);
+    const back = paybackWords(cost, gain);
     const why = !up ? 'It is not your month.' : o.poor ? `${cash(Math.max(1, cost - money))} short.${sayMoney(cost, true)}` : !here ? (o.why || `It cannot be built at ${r.name}.`) : o.why ?? '';
     cards.push({
       key: o.key, kind: 'works', pic: what === 'strip' ? 'field' : what, name: o.label, label: o.size ? o.size.toUpperCase() : 'WORKS',
       cost, months: o.months, gain, does,
-      tip: `${cash(cost)}, and it is ready in ${monthsWords(o.months)}. ${o.blurb}${gain > 0 ? ` It adds about ${cash(gain)} a month to what is left${atPeace ? ', and about twice that once the country is at war: at peace industry runs at half speed' : ''}.` : ''}${back ? ` It pays for itself in ${back}.` : ''}${o.upkeep ? ` It costs ${cash(shown(o.upkeep))} a month to man.` : ''}${o.note ? ` ${o.note}` : ''} Works need no plot.`,
+      tip: `${cash(cost)}, and it is ready in ${monthsWords(o.months)}. ${o.blurb}${gain > 0 ? ` It adds about ${cash(gain)} a month to what is left${atPeace ? ', and about twice that once the country is at war: at peace industry runs at half speed' : ''}.` : ''}${back ? ` It pays back in ${back}.` : ''}${o.upkeep ? ` It costs ${cash(shown(o.upkeep))} a month to man.` : ''}${o.note ? ` ${o.note}` : ''} Works need no plot.`,
       ok: up && here && !o.why, poor: here && o.poor, why, when: open ? savedBy(s, money, net, cost).when : '',
       act: o.key, shelf: !open ? 'not' : gain > 0 ? 'money' : 'forces', best: false, repair: false, title: '',
     });
@@ -10618,7 +11199,7 @@ function waysToEarn(s: Game, nat: string, money: number, net: number): MoneyWay[
       const gain = netGainBy(s, nat, civicTry(s, line, f.r.id));
       if (gain <= 0) continue;
       const cost = shown(f.o.cost);
-      out.push({ region: f.r.id, town: f.town, line, name: f.o.label, cost, months: f.o.months, gain, back: paybackWords(cost, f.o.months, gain), when: savedBy(s, money, net, cost).when, anywhere: line === 'farm' && all.length > 1, war: false });
+      out.push({ region: f.r.id, town: f.town, line, name: f.o.label, cost, months: f.o.months, gain, back: paybackWords(cost, gain), when: savedBy(s, money, net, cost).when, anywhere: line === 'farm' && all.length > 1, war: false });
     }
   }
   // (a factory where the arsenal would put one: the capital first, as the arsenal's own pick needs a province)
@@ -10626,7 +11207,7 @@ function waysToEarn(s: Game, nat: string, money: number, net: number): MoneyWay[
   if (fac && fac.at >= 0 && (!fac.why || fac.poor)) {
     const gain = netGainBy(s, nat, factoryTry(s, fac.at));
     const cost = shown(fac.cost);
-    if (gain > 0) out.push({ region: fac.at, town: townBuildings(s, fac.at)?.town ?? s.regions[fac.at].name, line: 'factory', name: fac.label, cost, months: fac.months, gain, back: paybackWords(cost, fac.months, gain), when: savedBy(s, money, net, cost).when, anywhere: false, war: !n.atWar.length });
+    if (gain > 0) out.push({ region: fac.at, town: townBuildings(s, fac.at)?.town ?? s.regions[fac.at].name, line: 'factory', name: fac.label, cost, months: fac.months, gain, back: paybackWords(cost, gain), when: savedBy(s, money, net, cost).when, anywhere: false, war: !n.atWar.length });
   }
   return out.sort((a, b) => a.cost / a.gain - b.cost / b.gain || a.region - b.region).slice(0, 6);
 }
@@ -11143,13 +11724,16 @@ function raidCardOf(s: Game, kind: string, target: number, picked: number[]) {
 function page(id: string, region = -1) {
   const s = game();
   const part = id.split(':');
-  const p = id === 'repairs' ? repairsPage(s) : id === 'lorries' ? lorriesPage(s) : id === 'atom' ? atomPage(s) : id === 'staff' ? staffPage(s) : id === 'cabinet' ? cabinetPage(s) : id === 'men' ? menPage(s) : id === 'trade' ? tradePage(s) : id === 'towns' ? townsPage(s) : id === 'home' ? homePage(s, region) : part[0] === 'town' ? townPage(s, Number(part[1]))
+  const p = id === 'repairs' ? repairsPage(s) : id === 'lorries' ? lorriesPage(s) : id === 'atom' ? atomPage(s) : id === 'staff' ? staffPage(s) : id === 'cabinet' ? cabinetPage(s) : id === 'men' ? menPage(s) : id === 'trade' ? tradePage(s) : id === 'towns' ? asPicture(() => townsPage(s)) : id === 'home' ? asPicture(() => homePage(s, region)) : part[0] === 'town' ? townPage(s, Number(part[1]))
     : id === 'spies' ? spiesPage(s, region) : id === 'spyreport' ? spyReportPage(s) : id === 'crossings' ? crossingsPage(s) : id === 'lastact' ? lastActPage(s) : id === 'forces' ? forcesPage(s) : id === 'reports' ? reportsPage(s) : id === 'diary' ? diaryPage(s) : part[0] === 'battle' ? battleReportPage(s, Number(part[1])) : id === 'goals' ? goalsPage(s) : id === 'heroes' ? heroesPage(s) : part[0] === 'fleet' ? fleetPage(s, Number(part[1])) : part[0] === 'fleetattack' ? fleetAttackPage(s, Number(part[1]), Number(part[2])) : part[0] === 'shell' ? shellPage(s, Number(part[1]), Number(part[2]))
     : airPage(s, id, region) ? airPage(s, id, region)
     : id === 'airfield' ? airfieldPage(s, region)
     : part[0] === 'raid' ? raidPage(s, part[1] as AirMission, Number(part[2]))
     : part[0] === 'rebase' ? rebasePage(s, Number(part[1])) : part[0] === 'fold' ? foldPage(s, Number(part[1]))
-    : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'peace' ? peacePage(s) : id === 'patience' ? patiencePage(s) : id === 'annex' ? annexPage(s) : id === 'south' ? southPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s)) : null;
+    : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'peace' ? peacePage(s) : id === 'annex' ? annexPage(s) : id === 'patience' ? patiencePage(s) : id === 'south' ? southPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s))
+    : id === 'goods' ? goodsPage(s, humanUp(s) && !onEve(s))
+    : id === 'moves' ? movesPage(s, humanUp(s) && !onEve(s), region, goalTownsNear(s), openHalf(s, humanUp(s) && !onEve(s), holdOrderOn()))
+    : id === 'oil' ? stockPage(s, 'oil') : id === 'supplies' ? stockPage(s, 'sup') : null;
   // (Release 2, atom.ts) THE ATOMIC PROJECT opened with a bomb in hand: the chip under END THE MONTH has done its work.
   if (p && id === 'atom' && s.human) { const a = s.nations[s.human]?.atom; if (a && (a.bombs ?? 0) > 0) a.seen = s.turn; }
   // An air group's row carries a large picture of its own machine, wherever the row is of an air group by name:
@@ -11277,10 +11861,11 @@ function staffPage(s: Game): Page | null {
       },
       {
         heading: 'WHAT YOUR STAFF MAY SPEND',
-        text: `Your staff may spend ${v.cap}% of the treasury in a month on what it builds. ${shown(v.left).toLocaleString('en-US')} is left of this month's allowance${v.spent > 0 ? `, and ${shown(v.spent).toLocaleString('en-US')} has been spent` : ''}.${(v as { capNext?: boolean }).capNext ? ' The new share takes hold from next month: this month\'s allowance was already drawn.' : ''}`,
+        // (Release 2, staffspends.ts, behind its switch: the share is a share of what comes in, and the page says so.)
+        text: `${v.may ?? `Your staff may spend ${v.cap}% of the treasury in a month on what it builds.`} ${shown(v.left).toLocaleString('en-US')} is left of this month's allowance${v.spent > 0 ? `, and ${shown(v.spent).toLocaleString('en-US')} has been spent` : ''}.${(v as { capNext?: boolean }).capNext ? ' The new share takes hold from next month: this month\'s allowance was already drawn.' : ''}`,
         rows: [{
-          nat: '', title: 'The share of the treasury', lines: [],
-          buttons: v.caps.map((c) => ({ label: c === v!.cap ? `${c}% (NOW)` : `${c}%`, act: `cap:${c}`, ok: c !== v!.cap, tip: `Let the staff spend up to ${c}% of the treasury in a month.` })),
+          nat: '', title: v.may ? "The staff's share" : 'The share of the treasury', lines: [],
+          buttons: v.caps.map((c) => ({ label: c === v!.cap ? `${c}% (NOW)` : `${c}%`, act: `cap:${c}`, ok: c !== v!.cap, tip: v!.may ? shareTip(c) : `Let the staff spend up to ${c}% of the treasury in a month.` })),
         }],
       },
     ],
@@ -11454,6 +12039,12 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       const off = s.human ? was.filter((q) => !queueOf(s, s.human!).includes(q)).map((q) => queuedName(s, q)) : [];
       const offWords = off.length > 1 ? `${off.slice(0, -1).join(', ')} and ${off[off.length - 1]}` : off[0] ?? '';
       note = ok ? `The order is taken back and the money returned.${off.length ? ` ${offWords.charAt(0).toUpperCase()}${offWords.slice(1)}, queued behind it, ${off.length === 1 ? 'comes' : 'come'} off the queue too: nothing had been paid.` : ''}` : 'An order can only be taken back in the month it was placed.';
+    } else if (part[1] === 'factory') {
+      // ('home:factory:<region>': the factory the board offers where it is worth its price, worthBoard; the arsenal's own order.)
+      const at = Number(part[2]), offer = arsenalOffers(s, at).find((o) => o.key === 'work:factory');
+      const b = orderArsenal(s, 'work:factory', at);
+      ok = !!b;
+      note = b ? `${b.name} ordered. Due ${turnToDate(b.eta).label}.` : !humanUp(s) ? 'It is not your month.' : offer?.why ?? 'That cannot be ordered now.';
     } else if (part[1] === 'plan') {
       // ('home:plan:<share>': the staff's building plan, staffPlan. Worked out again from the same war the board was laid
       // out from, so it orders what the card named; each through the town plan's own order.)
@@ -11572,6 +12163,23 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = ok ? `The history dial stands at ${to?.name ?? stop} now. The other countries feel it from next month.` : why ?? 'The dial cannot be turned now.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'walkin' || part[0] === 'postidle') {
+    // (Release 2, MOVE THE ARMY, moves-open.ts.) Every open province walked into at one press, or one of them; and the
+    // armies at the front with nothing worth doing told to hold.
+    const up = humanUp(s) && !onEve(s);
+    const did = !up ? { ok: false, note: 'It is not your month.' } : part[0] === 'walkin' ? walkIn(s, part[1], (ids, to) => takeDone(s, ids, to)) : holdOrderOn() ? holdTheIdle(s) : { ok: false, note: 'That order cannot be given now.' };
+    return { ...did, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'goods') {
+    // (Release 2, YOUR GOODS FOR SALE; goods-page.ts) A buyer chosen for goods of his, half to each side, or nobody.
+    try { ({ ok, note } = goodsAct(s, part)); } catch { ok = false; note = 'That sale cannot be made now.'; }
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'moves') {
+    // (Release 2, MOVE THE ARMY; moves-page.ts) The reserves sent up, a march of theirs stopped, and where new corps go.
+    try { ({ ok, note } = humanUp(s) && !onEve(s) ? movesAct(s, part, goalTownsNear(s)) : { ok: false, note: 'It is not your month.' }); } catch { ok = false; note = 'That order cannot be given now.'; }
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'posthold' || part[0] === 'postrear' || part[0] === 'postnone') {
     // (Release 2, HOLD THIS LINE, from the FORCES page.) One army told to hold or its order taken back; the whole
     // rear told to hold at one press; every such order taken back. A new order is given only where the game in hand
@@ -11625,7 +12233,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
         : (staff ? `Your staff runs ${lowFirst(def.name)} already.` : `${def.name} is on your own desk already.`);
     } else {
       ok = orderStaffCap(s, Number(part[1]));
-      note = ok ? `Your staff may spend up to ${Number(part[1])}% of the treasury in a month.` : '';
+      note = ok ? (s.human && spendsNow(s, s.human) ? shareNote(Number(part[1])) : `Your staff may spend up to ${Number(part[1])}% of the treasury in a month.`) : '';
     }
     return { ok, note, fly, flies, open, view: view() };
   }
@@ -12219,6 +12827,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = !ok ? 'The cabinet asks only the player of the grand campaign.'
       : annexAsksOn(s) ? 'The cabinet asks first: where the course of the war would hand your country land you gave no order for, your cabinet asks you, and nothing happens unless you say yes. One country: yours.'
       : 'The cabinet does not ask: land that events hand to your country is taken without a word from you. What you have refused already stays refused.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'staffspendsrule') {
+    // (Release 2, staffspends.ts) A staff that spends what it is given, switched in any month.
+    ok = setStaffSpends(s, part[1] === 'on');
+    note = !ok ? 'Only the staff of a player of the grand campaign spends by this rule.'
+      : staffSpendsOn(s) ? `Your staff spends its share: with recruitment on its desk, it may spend its share of what comes in each month and lets no money pile up beyond a reserve. It raises a smaller corps where a full one is out of reach, and what recruitment leaves goes into your home towns if they are on its desk too. One line each month says what it spent.${s.human && spendsNow(s, s.human) ? ' It begins next month.' : ''}`
+      : 'Your staff spends a share of the treasury as it stands, buys corps of full size only, and builds in your towns with a tenth of the income.';
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'wornoutrule') {
@@ -13004,7 +13620,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
 
 /** The player's oil and supplies, for the two gauges beside the treasury. */
 function storesOf(s: Game) {
-  const v = s.human ? depots(s) : null;
+  const v = s.human ? pictureStores(s) : null;
   if (!v) return null;
   const amount = (x: number): string => (Math.round(x * 10) / 10).toLocaleString('en-US');
   const book = (bk: typeof v.oil, word: string) => {
@@ -13210,7 +13826,8 @@ function research() {
   if (!lab) {
     return {
       nation: me.name, date: turnToDate(s.turn).label, up, own: false, teams: 0, free: 0, doctrine: '', money: inHand(me.pp),
-      note: `${upFirst(theName(s, me.id))} has no design offices of its own and buys its weapons abroad. The weapons of every great power improve as the war goes on, each new design arriving in the month history brought it into service.`,
+      // (The campaign playtest of 24 December 2026, third round: America and Japan read "has no design offices of its own and buys its weapons abroad".)
+      note: `${majorsOf(s).includes(me.id) ? `${upFirst(theName(s, me.id))}'${/s$/.test(theName(s, me.id)) ? '' : 's'} arms works bring out its new weapons by themselves, and no design teams wait for your orders here. What you choose stands on the RESEARCH tree.` : `${upFirst(theName(s, me.id))} has no design offices of its own and buys its weapons abroad.`} The weapons of every great power improve as the war goes on, each new design arriving in the month history brought it into service.`,
       bureau: null, fields: [], others,
     };
   }
@@ -14156,6 +14773,8 @@ Object.assign((globalThis as Record<string, unknown>).TC as object, offerCalls(g
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).nextAim = (on: boolean) => { const s = game(); const set = nextAimRule(s, !!on); return { set: set.ok, on: nextAimOn(s) }; };
 // (Release 2, annexasks.ts) His cabinet asks first: TC.annexAsks(on) at any time; the options page uses act('annexasksrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).annexAsks = (on: boolean) => { const s = game(); setAnnexAsks(s, !!on); return { on: annexAsksOn(s) }; };
+// (Release 2, staffspends.ts) A staff that spends: TC.staffSpends(on) at any time; the options page uses act('staffspendsrule:on' / ':off').
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).staffSpends = (on: boolean) => { const s = game(); setStaffSpends(s, !!on); return { on: staffSpendsOn(s) }; };
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).dumpFires = (on: boolean) => { const s = game(); setDumpFires(s, !!on); return { on: dumpFiresOn(s) }; };
 // (Release 2, batch 3) Worn out in the line: TC.wornOut(on) at any time; the options page uses act('wornoutrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).wornOut = (on: boolean) => { const s = game(); setWorn(s, !!on); return { on: wornOn(s) }; };
@@ -14237,6 +14856,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, annexasks.ts: his cabinet asks before a dated event gives him land, switched in any month, so an older
   // war takes it too; land already taken is his. A war nobody plays takes nothing.)
   annexasksrule: (s) => setAnnexAsks(s, true) && annexAsksOn(s),
+  // (Release 2, staffspends.ts: a staff that spends what it is given, switched in any month, so an older war takes it
+  // too. A war nobody plays takes nothing.)
+  staffspendsrule: (s) => setStaffSpends(s, true) && staffSpendsOn(s),
   dumpfiresrule: (s) => setDumpFires(s, true) && dumpFiresOn(s),
   // (Release 2, game.ts trueReach: true reach on the old chart, taken only as a September 1939 war opens
   // (trueReachSettable), so an older war and a later start are left as they are. The design director's 480-war fairness
@@ -14385,6 +15007,7 @@ function r2Ship(ids: string[]) {
   // no word of the aims, not the list's own mark either: its save is the same to the byte with the row on the list.
   if (!nextAimOn(s) && !s.human && s.flags.seat === undefined) delete s.flags['r2:nextaimrule'];
   if (!annexAsksOn(s) && !s.human && s.flags.seat === undefined) delete s.flags['r2:annexasksrule']; // (annexasks.ts, the same)
+  if (!staffSpendsOn(s) && !s.human && s.flags.seat === undefined) delete s.flags['r2:staffspendsrule']; // (staffspends.ts, the same)
   aimsTend(s);
   return took > 0 ? view() : null;
 }

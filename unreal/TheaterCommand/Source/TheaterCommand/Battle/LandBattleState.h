@@ -307,6 +307,9 @@ struct FLandBattleState
 	/** The free view's row (`freeview`, release 2) as it stood when his view began: the hill view, the low look by
 	 * his tilt keys and the lock-on are his for this battle. */
 	bool bFreeView = false;
+	/** The shot the battle opens on (release 2, the trial word "openshot") has had its moment: come down, or left out
+	 * where he had a view of his own as the battle began. */
+	bool bOpenShotDone = false;
 
 	/** The camera's pose this frame and the words on the screen. */
 	LandEye::Pose Pose;

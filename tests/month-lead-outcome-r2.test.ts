@@ -80,7 +80,7 @@ describe('the outcome weighs (find 2a)', () => {
     hold(ME, first);
     news(h, { kind: 'battle', arm: 'sea', text: 'The escorts of the Baltic Fleet sink 4 Polish submarines in the Baltic.', nat: ME, won: ME, lost: 'POL' });
     const one = monthCard(h, mark2, ME).lead!;
-    expect(one).toMatchObject({ tag: 'WON', head: `${first.name} is occupied`, line: 'No battle was fought.' });
+    expect(one).toMatchObject({ tag: 'WON', head: `${first.name} is occupied`, line: 'Taken without a battle.' });
   });
 
   it('a landing that stands ashore is one row, and leads a fleet action that sank no great ship', () => {
@@ -94,7 +94,7 @@ describe('the outcome weighs (find 2a)', () => {
     expect(card.lead).toMatchObject({ tag: 'WON', region: beach.id });
     expect(card.lead!.line).toBe(`German troops land at ${beach.name} from the sea.`);
     // The province is in no count of "provinces occupied" beside its own row.
-    expect(order(card).filter((r) => r.line === 'No battle was fought.')).toHaveLength(0);
+    expect(order(card).filter((r) => /^(Taken|Lost) without a battle/.test(r.line))).toHaveLength(0);
     expect(order(card).filter((r) => r.region === beach.id && r.cls === 3)).toHaveLength(1);
   });
 
@@ -165,7 +165,7 @@ describe('one lead for a whole front (find 2b and 2c)', () => {
     // The single fights stay as rows under it, and no count of provinces says the same again.
     expect(at(card, town).map((r) => r.tag)).toEqual(['LOST']);
     expect(at(card, lost[0]).map((r) => r.tag)).toEqual(['LOST']);
-    expect(order(card).filter((r) => r.line === 'No battle was fought.')).toHaveLength(0);
+    expect(order(card).filter((r) => /^(Taken|Lost) without a battle/.test(r.line))).toHaveLength(0);
   });
 
   it('three provinces lost are not a front: the heaviest row leads as before', () => {
@@ -177,7 +177,7 @@ describe('one lead for a whole front (find 2b and 2c)', () => {
     const card = monthCard(g, mark, ME);
     expect(card.lead).toMatchObject({ tag: 'LOST', region: town.id });
     expect(order(card).some((r) => r.kind === 'THE FRONT')).toBe(false);
-    expect(order(card).filter((r) => r.line === 'No battle was fought.').map((r) => r.figures[0].n)).toEqual(['3']);
+    expect(order(card).filter((r) => /^(Taken|Lost) without a battle/.test(r.line)).map((r) => r.figures[0].n)).toEqual(['3']);
   });
 
   it('five provinces taken: the front moves forward, and the attack thrown back is a row under it', () => {

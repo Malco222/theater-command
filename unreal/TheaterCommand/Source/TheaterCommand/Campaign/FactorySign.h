@@ -15,7 +15,8 @@ struct FSlateBrush;
  * town's name on the campaign map, and on any card or line that asks for a factory. A solid works with its stack, and the
  * count in the typewriter's bold; the plate's metal says whose they are: the kit's brass for the player's own, the
  * alarm's dark red for a country's at war with him, steel for everyone else's. Where he knows some to be out of use the
- * count is of those that work, over all of them ("3/5"), on a plate gone dull; with none at work, duller still.
+ * count is of those that work, over all of them ("3/5"), and the plate is burnt dark from behind the first figure on;
+ * with none at work, all of it.
  *
  * Drawn by hand into a layer (SizeOf, then Draw), as the plates on the map are; Brush is the sign alone, white on clear
  * to be tinted, for a widget. The caller hands in its own typewriter face, whose size is set here from the plate's height.
