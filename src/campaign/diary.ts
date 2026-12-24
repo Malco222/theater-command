@@ -24,7 +24,7 @@ import data from '../../data/campaign/diary.json';
 import { hashString } from '../core/rng';
 import { turnToDate } from '../core/ticket';
 import { annexTold } from './annexasks';
-import { placeName, theName } from './game';
+import { manyName, placeName, theName } from './game';
 import type { BattleReport, Game, Region } from './types';
 
 export const DIARY = data as { keep: number; shown: number; round: number; win: string[]; loss: string[]; noWin: string[]; noLoss: string[]; quiet: string[]; quietGap: number; fellQuiet: string[]; lostQuiet: string[]; wonQuiet: string[]; wonAlso: string[] };
@@ -42,6 +42,8 @@ export function setDiary(g: Game, on: boolean): boolean {
 
 const pick = (g: Game, what: string, list: string[]): string => list[hashString(`diary:${g.seed}:${g.turn}:${what}`) % list.length];
 const round = (n: number): string => Math.max(DIARY.round, Math.round(n / DIARY.round) * DIARY.round).toLocaleString('en-US');
+/** A line that sets a reverse against a success before it. (The campaign playtest of 24 December 2026, second look: "Nothing to cheer about this month. Against that, El Agheila, where 7th Armoured Division was driven back.") */
+const TURNS = /^(?:Against that|But)\b/;
 const fill = (t: string, v: Record<string, string>): string => t.replace(/\{(\w+)\}/g, (_, k: string) => v[k] ?? '');
 
 /**
@@ -143,7 +145,13 @@ function places(list: Region[]): string {
 function groundMoved(g: Game, me: string, month: number): string | null {
   const foe = (nat: string | null): boolean => !!nat && nat !== me && !!g.nations[nat] && (g.nations[me]?.atWar ?? []).includes(nat);
   const lost = g.regions.filter((r) => within(g, me, month, r.since, r.ctrl) && r.prev === me && foe(r.ctrl));
-  const gained = g.regions.filter((r) => r.since === month && r.ctrl === me && r.prev !== me && (foe(r.prev) || (!!r.prev && !!g.nations[r.prev] && !g.nations[r.prev].alive)));
+  // (The campaign playtest of 24 December 2026, second look: the Soviet Union's first entry said "our flag went up over
+  // Brest and Bialystok", both his from the first day. Ground handed out as the war is laid out also carries the first
+  // month, and the mark of its first mover's turn (Region.since 1, 'fellP' 0). So in the war's first month only ground
+  // taken in a later turn than that counts. The one country that moves first, whose own marches carry the same mark,
+  // is told nothing of ground gained without a battle in that month.)
+  const given = (r: Region): boolean => r.since === 1 && !g.flags[`fellP:${r.id}`];
+  const gained = g.regions.filter((r) => r.since === month && !given(r) && r.ctrl === me && r.prev !== me && (foe(r.prev) || (!!r.prev && !!g.nations[r.prev] && !g.nations[r.prev].alive)));
   if (!lost.length && !gained.length) return null;
   // Whose army holds most of what was lost.
   const tally = new Map<string, number>();
@@ -178,7 +186,8 @@ export function diaryEntry(g: Game): string | null {
     return left.length ? left : list;
   };
   const winText = win ? fill(pick(g, 'win', fit(win, DIARY.win)), words(win)) : pick(g, 'nowin', DIARY.noWin);
-  const lossText = loss ? fill(pick(g, 'loss', fit(loss, DIARY.loss)), words(loss)) : pick(g, 'noloss', DIARY.noLoss);
+  // (After a month without a win there is nothing to set the loss against: a line that opens by turning is not used.)
+  const lossText = loss ? fill(pick(g, 'loss', fit(loss, win ? DIARY.loss : DIARY.loss.filter((t) => !TURNS.test(t)))).replace('{unit} was ', manyName(loss.unit) ? '{unit} were ' : '{unit} was '), words(loss)) : pick(g, 'noloss', DIARY.noLoss);
   return `${head} ${entered ? `${entered} ` : ''}${winText} ${lossText}`;
 }
 

@@ -283,6 +283,14 @@ export function pluralName(name: string): boolean {
   return /\b(?:troops|fighters|bombers|guards|marines|rifles|rangers|grenadiers|commandos|raiders|boats|crews|men)$/i.test(head);
 }
 
+/**
+ * True for a corps whose name is said in the plural: one that pluralName knows, or several formations under one name
+ * ("1st South African and 50th Divisions", "Transbaikal tank brigades"). (The campaign playtest of 24 December 2026,
+ * second look: "1st South African and 50th Divisions has halted".) Asked where only the player is told; pluralName
+ * itself is left as it is, because the world's news of other countries' honours goes by it, in every war.
+ */
+export const manyName = (name: string): boolean => pluralName(name) || /\b(?:divisions|brigades|battalions|regiments)$/i.test(name.replace(/\s*\(.*$/, '').trim());
+
 export function theName(n: Nation, start = false): string {
   return /^(United|Soviet|Netherlands|Dominican Republic)/.test(n.name) ? `${start ? 'The' : 'the'} ${n.name}` : n.name;
 }

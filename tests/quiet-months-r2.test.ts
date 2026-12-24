@@ -126,8 +126,9 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // (31 since find 7 of the playtest of 24 December 2026: his army in trouble abroad, and a goal town under threat)
     // (33 since finds 5 and 6 of that playtest's second look: how a decided war ends, and his cabinet's question
     // about land, each stops a run the month it comes)
-    expect(QUIET_ROWS.length).toBe(33);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(33);
+    // (35 since fix 1 of that second look: a small directive has two rows of its own, set and due)
+    expect(QUIET_ROWS.length).toBe(35);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(35);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();
@@ -135,7 +136,8 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
       if (c.key) { expect(c.why, c.id).toMatch(/\.$/); expect(QUIET_REASONS.some((r) => r.key === c.key), c.id).toBe(true); }
       else expect(c.why, c.id).toBe('');
     }
-    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['promise-next', 'directive-due', 'besieging', 'generals', 'airfield', 'ruins', 'spies', 'queue', 'short', 'aim']);
+    // (the same fix: a small directive newly set and a country ready to trade are told among the skipped months, no more)
+    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['promise-next', 'directive-chore', 'directive-due', 'besieging', 'generals', 'house', 'airfield', 'ruins', 'spies', 'queue', 'short', 'aim']);
     // The last class takes every row, so a row a later build adds is told once and never run past.
     const last = QUIET_ROWS[QUIET_ROWS.length - 1];
     expect(last).toEqual({ id: 'other', k: '', t: '', key: 'list', by: 'title', why: 'New on your list: {t}.' });
@@ -401,7 +403,7 @@ describe('the rules\' side reads only what he is shown, and keeps nothing', () =
     expect(block).toContain('for (const a of visibleArmies(s)) {');
     expect(block).not.toMatch(/\bs\.corps\b/);
     expect(block).toContain('homeAlarms(s, me.id)');
-    expect(block).toContain('quietRowSigns(todoRows(s), mark ? mark.rows : null, quietNames(s))');
+    expect(block).toContain('quietRowSigns(quietRows(s), mark ? mark.rows : null, quietNames(s))');
     expect(block).toContain('offersLook(s).count');
   });
 
