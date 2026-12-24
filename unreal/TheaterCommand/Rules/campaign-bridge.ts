@@ -6815,7 +6815,9 @@ function todoRows(s: Game): TodoRow[] {
   const out: TodoRow[] = [];
   const me = s.human && s.nations[s.human]?.alive ? s.nations[s.human] : null;
   if (!me || !humanUp(s) || onEve(s)) return out;
-  // (Release 2, stormwait.ts) The storm an army of his waited for is there, this month only: before everything else.
+  // (Release 2, stormwait.ts) The storm an army of his waited for is there, this month only: the first of todoRows' rows.
+  // (Since the playtest of 24 December 2026, find 5, todoOf lifts what he loses this month, and what falls due next
+  // month, above it: the storm leads everything that is not a loss, and never shares a row.)
   try { const row = stormTodo(s); if (row) out.push(row); } catch { /* rules without the order */ }
   // (Release 2) The next step toward his nearest open goal, where the map does not already say it: first in the list.
   try { const row = goalRow(s, me); if (row) out.push(row); } catch { /* a campaign without goals */ }
