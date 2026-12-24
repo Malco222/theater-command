@@ -8290,10 +8290,10 @@ void ALandBattle::Tick(float DeltaSeconds)
 		RideLight();
 		SeatCarriers();
 		RideLorries();
-		// (the torn ground as it now is: a man standing still is not asked for again until it changes, tc.Speed.SpareMen)
-		S.Men->SetGroundNo(S.Holes.Edits());
 		// (release 2, "crewhands": what the hands of the guns' crews do, by the guns as just posed)
 		WorkCrews(Real * S.SpeedNow);
+		// (the torn ground as it now is: a man standing still is not asked for again until it changes, tc.Speed.SpareMen)
+		S.Men->SetGroundNo(S.Holes.Edits());
 		S.Men->Update(Shown);
 		// (release 2, "teamguns": the support teams' weapons at their key men as just posed, before the fire below,
 		// whose flashes leave their muzzles; their swing and lay by life's clock)
