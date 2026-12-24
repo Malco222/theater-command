@@ -980,9 +980,20 @@ double ALandBattle::LiveClock(double From, double To, double Real)
 	S.AfterUp = bAskUp ? S.AfterUp + FMath::Max(Real, 1e-4) : 0.0;
 	// (a run with nobody at the keys must not stand at the question for ever: "-TheaterLandAfterBreak=pursue" or "=end"
 	// answers it in code once it has stood four seconds; a picture run and the walk pressed in code, -TheaterLandScript,
-	// pursue where that is not given, the walk with a still of the question and one of the pursuit 15 battle seconds on)
+	// pursue where that is not given, the walk with a still of the question and one of the pursuit 15 battle seconds on.
+	// A run by a step file, -TheaterSteps, ends the battle there where nothing else is given, won or lost, as every file
+	// written before the pursuit expects of it; the question stands ten seconds first, so that a step may answer it)
 	static const FString InCode = [] { FString Given; FParse::Value(FCommandLine::Get(), TEXT("TheaterLandAfterBreak="), Given); return Given; }();
-	if ((!InCode.IsEmpty() || !ScriptFolder.IsEmpty() || !ShotFolder.IsEmpty()) && S.Rec.Me >= 0)
+	static const bool bBySteps = [] { FString Given; return FParse::Value(FCommandLine::Get(), TEXT("TheaterSteps="), Given, false); }();
+	const bool bFolder = !ScriptFolder.IsEmpty() || !ShotFolder.IsEmpty();
+	if (InCode.IsEmpty() && !bFolder && bBySteps && S.Rec.Me >= 0)
+	{
+		if (S.AfterUp > 10.0 || (S.Rec.After == 2 && S.Rec.AfterWinner != S.Rec.Me && !S.Rec.bOver && !bLiveBroken && To >= S.Rec.AfterAt + 5.0))
+		{
+			GeneralDo(TEXT("endbattle")); // (sent once: GeneralDo keeps what is already on its way)
+		}
+	}
+	else if ((!InCode.IsEmpty() || bFolder) && S.Rec.Me >= 0)
 	{
 		if (S.AfterStills == 0 && S.AfterUp > 2.0)
 		{

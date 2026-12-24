@@ -11,6 +11,7 @@
 #include "Battle/LandBattle.h"
 #include "Battle/LandBattleScreen.h"
 #include "Battle/LandBattleState.h"
+#include "Battle/LandLive.h"
 #include "InputCoreTypes.h"
 #include "TheaterCommand.h"
 #include "Engine/Engine.h"
@@ -152,6 +153,14 @@ namespace
 		if (Low == TEXT("1")) { return EKeys::One; }
 		if (Low == TEXT("2")) { return EKeys::Two; }
 		if (Low == TEXT("3")) { return EKeys::Three; }
+		if (Low == TEXT("slower")) { return EKeys::Hyphen; }
+		if (Low == TEXT("faster")) { return EKeys::Equals; }
+		if (Low.StartsWith(TEXT("group ")) && Low.Len() == 7)
+		{
+			static const FKey Numbers[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
+			const int32 Number = Low[6] - TEXT('1');
+			return Number >= 0 && Number < 9 ? Numbers[Number] : EKeys::Invalid;
+		}
 		if (Low == TEXT("up")) { return EKeys::Up; }
 		if (Low == TEXT("down")) { return EKeys::Down; }
 		if (Low == TEXT("left")) { return EKeys::Left; }
@@ -1545,14 +1554,14 @@ void FStepPlayer::ActLand(ACampaignPlayerController& Player, const FStep& Step)
 	if (Step.Verb == TEXT("land-wait"))
 	{
 		const bool bReal = Low.EndsWith(TEXT("s")) && Low.LeftChop(1).IsNumeric();
-		if (Low == TEXT("card") || Low == TEXT("contact") || Low == TEXT("begun") || (Low.IsNumeric() && FCString::Atod(*Low) >= 0.0) || bReal)
+		if (Low == TEXT("card") || Low == TEXT("contact") || Low == TEXT("begun") || Low == TEXT("broken") || (Low.IsNumeric() && FCString::Atod(*Low) >= 0.0) || bReal)
 		{
 			LandWait = Low;
 		}
 		else
 		{
 			bMissing = true;
-			Note = TEXT("land-wait takes battle seconds (150), real seconds (20s), begun, contact or card");
+			Note = TEXT("land-wait takes battle seconds (150), real seconds (20s), begun, contact, broken or card");
 		}
 		return;
 	}
@@ -1574,11 +1583,28 @@ void FStepPlayer::ActLand(ACampaignPlayerController& Player, const FStep& Step)
 
 void FStepPlayer::LandKey(SLandBattleScreen& Screen, const FString& Low)
 {
+	// With the groups on the number keys (release 2, the battle rule `groups`) 1 to 3 no longer set the pace. In a step
+	// file they still mean it, x1, x2 and x4, as every file written before the groups does, and still begin a battle whose
+	// army is being placed. (A group's own key is "group 1" to "group 9"; over the film the keys set the pace themselves.)
+	const double PaceMeant = Low == TEXT("1") ? 1.0 : Low == TEXT("2") ? 2.0 : Low == TEXT("3") ? 4.0 : 0.0;
+	ALandBattle* Fought = LandOpen.Get();
+	const FLandBattleState* Held = Fought ? Fought->GetState() : nullptr;
+	if (PaceMeant > 0.0 && Held && Held->General.bOn && !Held->General.bFilm && !Held->General.bAllBackAsk && !Held->bCard && !Held->NightNow.bNight
+		&& FLandLive::RuleNow(TEXT("groups")))
+	{
+		if (Held->General.Clipboard.Deploying())
+		{
+			Fought->GeneralDo(TEXT("begin"));
+		}
+		Screen.Do(FString::Printf(TEXT("speed:%g"), PaceMeant));
+		Note = TEXT("the pace set (the number keys hold the groups); ");
+		return;
+	}
 	const FKey Key = LandKeyOf(Low);
 	if (!Key.IsValid())
 	{
 		bMissing = true;
-		Note = TEXT("land-key takes L, Esc, H, G, R, F, X, K, T, B, Tab, C, V, W A S D, Q E, the arrows, Space, Enter, 1 to 3");
+		Note = TEXT("land-key takes L, Esc, H, G, R, F, X, K, T, B, Tab, C, V, W A S D, Q E, the arrows, Space, Enter, 1 to 3 (the pace), slower, faster, any other letter the battle knows, group 1 to group 9");
 		return;
 	}
 	FSlateApplication& App = FSlateApplication::Get();
@@ -1635,12 +1661,14 @@ void FStepPlayer::LandClick(SLandBattleScreen& Screen, const FString& Low)
 	if (Low == TEXT("all fall back")) { Wanted = { TEXT("general:allback:yes"), TEXT("general:allback") }; }
 	else if (Low == TEXT("keep fighting")) { Wanted = { TEXT("general:allback:no") }; }
 	else if (Low == TEXT("film")) { Wanted = { TEXT("general:film") }; }
+	else if (Low == TEXT("pursue")) { Wanted = { TEXT("general:pursue") }; }
+	else if (Low == TEXT("end the battle")) { Wanted = { TEXT("general:endbattle") }; }
 	else if (Low == TEXT("continue")) { Wanted = { TEXT("continue") }; }
 	else if (Low.StartsWith(TEXT("action:"))) { Wanted = { Low.Mid(7).TrimStartAndEnd() }; }
 	else
 	{
 		bMissing = true;
-		Note = TEXT("land-click takes field, field-right, drag, ALL FALL BACK, KEEP FIGHTING, FILM, CONTINUE or action:<what a button does>");
+		Note = TEXT("land-click takes field, field-right, drag, ALL FALL BACK, KEEP FIGHTING, FILM, PURSUE, END THE BATTLE, CONTINUE or action:<what a button does>");
 		return;
 	}
 	for (const FString& Action : Wanted)
@@ -1782,6 +1810,13 @@ bool FStepPlayer::LandWaiting() const
 	if (LandWait == TEXT("contact"))
 	{
 		return !S->bCard && S->Rec.Contact < 0.0;
+	}
+	if (LandWait == TEXT("broken"))
+	{
+		// (release 2, `pursue`: an army has broken, as his screen shows it; where he won, the question PURSUE or END is up
+		// and takes a press, which it does not in its first half second)
+		const bool bShown = S->Rec.After != 0 && S->Battle >= S->Rec.AfterAt - 1e-6;
+		return !S->bCard && !(S->AfterUp > 0.5 || (bShown && S->Rec.After == 2));
 	}
 	if (LandWait.EndsWith(TEXT("s")))
 	{
