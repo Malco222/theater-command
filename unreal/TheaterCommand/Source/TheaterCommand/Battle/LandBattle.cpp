@@ -1136,6 +1136,20 @@ namespace LandParts
 		return Mesh;
 	}
 
+	/** Which of a soldier file's bones are its "head" and "chest", looked up by name once a battle and kept. */
+	static std::pair<int, int> SightBonesOf(FLandBattleState& S, const LandMen::Soldier* Sol)
+	{
+		for (const auto& Known : S.SightBones)
+		{
+			if (Known.first == Sol)
+			{
+				return Known.second;
+			}
+		}
+		S.SightBones.emplace_back(Sol, std::make_pair(Sol->BoneIndex("head"), Sol->BoneIndex("chest")));
+		return S.SightBones.back().second;
+	}
+
 	/** A man's head top and chest on the field now, from his skinned bones (the soldier file's "head" and "chest"). */
 	static bool ManPoints(FLandBattleState& S, int Man, LandPlay::Vec& OutHead, LandPlay::Vec& OutChest)
 	{
@@ -1148,22 +1162,7 @@ namespace LandParts
 		{
 			return false;
 		}
-		std::pair<int, int> Bones(-1, -1);
-		bool bKnown = false;
-		for (const auto& Known : S.SightBones)
-		{
-			if (Known.first == Sol)
-			{
-				Bones = Known.second;
-				bKnown = true;
-				break;
-			}
-		}
-		if (!bKnown)
-		{
-			Bones = std::make_pair(Sol->BoneIndex("head"), Sol->BoneIndex("chest"));
-			S.SightBones.emplace_back(Sol, Bones);
-		}
+		const std::pair<int, int> Bones = SightBonesOf(S, Sol);
 		const int Count = static_cast<int>(Sol->Bones.size());
 		if (Bones.first < 0 || Bones.first >= Count || Bones.second < 0 || Bones.second >= Count)
 		{
@@ -1187,20 +1186,19 @@ namespace LandParts
 		S.Sight.ClearMovers();
 		if (S.Men)
 		{
-			for (int Man = 0; Man < S.Men->Count(); ++Man)
+			const auto Placed = [&S](int Man, LandSight::Man& M)
 			{
 				if (!S.Men->Visible(Man) || static_cast<size_t>(Man) >= S.TrackOfMan.size() || S.Men->IsRider(Man))
 				{
-					continue;
+					return false;
 				}
 				double X = 0.0, Y = 0.0, Z = 0.0;
 				float Facing = 0.0f;
 				// (his height as last posed: no ground asked for each of two thousand men a frame)
 				if (!S.Men->PlaceAsPosed(Man, X, Y, Z, Facing))
 				{
-					continue;
+					return false;
 				}
-				LandSight::Man M;
 				M.Track = S.TrackOfMan[static_cast<size_t>(Man)];
 				LandPlay::Vec Head, Chest;
 				if (ManPoints(S, Man, Head, Chest))
@@ -1215,7 +1213,48 @@ namespace LandParts
 					M.Feet = LandPlay::Vec(X, Y, Z + 0.25);
 					M.Top = LandPlay::Vec(X, Y, Z + 1.75);
 				}
-				S.Sight.Add(M);
+				return true;
+			};
+			const int Count = S.Men->Count();
+			constexpr int Stretch = 64;
+			if (TheaterSpeed::NewsCores() && Count > 2 * Stretch)
+			{
+				// (over the cores, a stretch of the men each, which only reads them, and then on the camera's list in
+				// their own order, as below. Each soldier file's two bones looked up first: that list may not grow meanwhile)
+				for (int Man = 0; Man < Count; ++Man)
+				{
+					if (const LandMen::Soldier* Sol = S.Men->SoldierOf(Man))
+					{
+						SightBonesOf(S, Sol);
+					}
+				}
+				S.SightMen.assign(static_cast<size_t>(Count), std::make_pair(false, LandSight::Man()));
+				ParallelFor((Count + Stretch - 1) / Stretch, [&S, &Placed, Count](int32 K)
+				{
+					for (int Man = K * Stretch; Man < FMath::Min(Count, (K + 1) * Stretch); ++Man)
+					{
+						std::pair<bool, LandSight::Man>& Him = S.SightMen[static_cast<size_t>(Man)];
+						Him.first = Placed(Man, Him.second);
+					}
+				});
+				for (const std::pair<bool, LandSight::Man>& Him : S.SightMen)
+				{
+					if (Him.first)
+					{
+						S.Sight.Add(Him.second);
+					}
+				}
+			}
+			else
+			{
+				for (int Man = 0; Man < Count; ++Man)
+				{
+					LandSight::Man M;
+					if (Placed(Man, M))
+					{
+						S.Sight.Add(M);
+					}
+				}
 			}
 		}
 		if (S.Armour)
@@ -8459,6 +8498,14 @@ void ALandBattle::Tick(float DeltaSeconds)
 	const bool bNight = S.NightNow.bNight;
 	const double Shown = bNight ? S.NightNow.Battle : S.Battle;
 
+	// (tc.Speed.NewsCores: the vehicles worked out from the rules' news and posed over the cores, a stretch of them each)
+	if (S.Armour)
+	{
+		S.Armour->SetRun(TheaterSpeed::NewsCores() ? LandKit::Battle::RunFn([](int Count, const std::function<void(int)>& Job)
+		{
+			ParallelFor(Count, [&Job](int32 K) { Job(K); }, EParallelForFlags::Unbalanced);
+		}) : LandKit::Battle::RunFn());
+	}
 	// The clock, against life: four times life until the armies are about to meet (the approach, as the first two cuts
 	// played it), then life; held while the after card is up. The battle's own clock runs Life times faster than life,
 	// so the fight is played at 1 / Life of it (Brian, 21 November: "the tanks should be moving", as tanks do).

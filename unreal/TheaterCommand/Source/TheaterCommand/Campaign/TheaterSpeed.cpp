@@ -137,6 +137,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarLeanTracks(
 		TEXT("tc.Speed.LeanTracks"), 0,
 		TEXT("(for measuring first) 1 sends of a near tank's moving track links only where their points are now, straight into the graphics chip's buffer; 0 sends the whole track through Unreal's procedural mesh each frame, as before. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarNewsCores(
+		TEXT("tc.Speed.NewsCores"), 0,
+		TEXT("(for measuring first) 1 shares a live land battle's news of its men and vehicles over the spare cores as each piece of it comes in, and the vehicles' posing and the men's places for the camera each frame; 0 has the game thread do all of it, one after another, as before. The same battle and the same picture either way."));
 	TAutoConsoleVariable<int32> CVarSpareLight(
 		TEXT("tc.Speed.SpareLight"), 1,
 		TEXT("1 leaves out a piece of lighting Unreal works out every frame for lit smoke and lit glass, which nothing in this game reads (r.TranslucencyLightingVolume 0); 0 has it worked out, as before. Read as the table is laid. The same picture either way."));
@@ -810,6 +813,11 @@ namespace TheaterSpeed
 	bool LeanPuffs()
 	{
 		return CVarLeanPuffs.GetValueOnGameThread() != 0;
+	}
+
+	bool NewsCores()
+	{
+		return CVarNewsCores.GetValueOnGameThread() != 0;
 	}
 
 	bool LeanTracks()

@@ -817,6 +817,14 @@ namespace LandKit
 		 */
 		bool Extend(const std::string& DeltaText, std::string& OutError);
 
+		/** Runs Job(0) to Job(Count - 1), each once, and comes back when all are done (the scene's ParallelFor). */
+		using RunFn = std::function<void(int Count, const std::function<void(int)>& Job)>;
+		/** (tc.Speed.NewsCores) Extend's working out again and Update's posing spread over the cores, a stretch of the
+		 * vehicles each: every vehicle has only her own words, and the ground is asked from several threads at once.
+		 * Every vehicle and every event the same to the bit, in the same order (Tools/land_news). Empty: one vehicle after
+		 * another on the caller's thread, as before. May be given or taken back between any two calls. */
+		void SetRun(RunFn InRun) { Run = std::move(InRun); }
+
 		/** Poses every vehicle at battle time T; what happened since the last Update is added to Events. */
 		void Update(double T);
 
@@ -903,6 +911,9 @@ namespace LandKit
 		std::vector<double> WorkedTo;
 		std::vector<int> TrackVehicle;
 		std::map<std::tuple<int, int, int>, int> ByWho;
+		RunFn Run; // (SetRun)
+		std::vector<size_t> Due; // (Extend with it: the vehicles to work out again)
+		std::vector<std::vector<Event>> RunOut; // (Update with it: what each stretch's vehicles did)
 
 		const Block* BlockOf(int Id) const;
 		/** The model for a vehicle of block B in Role, read and painted if it is not yet; its key into Looks. */

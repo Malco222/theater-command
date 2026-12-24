@@ -61,6 +61,9 @@ struct FLandBattleState
 	LandSight::Room Sight;
 	/** The soldier files' head and chest bones (-1: none), by file, for placing the men in Sight and following a fall. */
 	std::vector<std::pair<const LandMen::Soldier*, std::pair<int, int>>> SightBones;
+	/** Every man as the camera's questions see him, and whether he is there to be asked of, worked out over the cores
+	 * before they go on the list (LandParts::PlaceMovers, tc.Speed.NewsCores). */
+	std::vector<std::pair<bool, LandSight::Man>> SightMen;
 	/** The shell holes made so far (LandCrater), kept the whole battle. */
 	LandCrater::Field Holes;
 	/** The tanks' and lorries' track marks so far, and the corn their tracks laid flat (LandCrater), kept the whole battle. */
