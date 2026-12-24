@@ -298,9 +298,11 @@ void ALandBattle::ShowGeneral()
 	}
 	LandFell::Phase("general: the tags and routes");
 	const std::vector<LandCommand::Tag>& Tags = G.Clipboard.Tags();
-	// (each unit's ground washed from high up, fading as the eye comes down: full at 300 m over the ground, gone by 150 m)
+	// (each unit's ground washed from high up, fading as the eye comes down: full at 300 m over the ground, gone by 150 m;
+	// where the men can be made out by their shadows, only from where they no longer can, and thinner: the Mac's stills of
+	// 24 December showed the boxes and not the men in them)
 	const double EyeOver = S.Pose.Eye.Z - S.Rec.Ground.HeightAt(S.Pose.Eye.X, S.Pose.Eye.Y);
-	G.PrintInk = FMath::Clamp((EyeOver - 150.0) / 150.0, 0.0, 1.0) * 0.25;
+	G.PrintInk = bLongShadows ? FMath::Clamp((EyeOver - 250.0) / 250.0, 0.0, 1.0) * 0.2 : FMath::Clamp((EyeOver - 150.0) / 150.0, 0.0, 1.0) * 0.25;
 	auto OnView = [&View](const FVector2D& P, double Margin) { return P.X > -Margin && P.Y > -Margin && P.X < View.X + Margin && P.Y < View.Y + Margin; };
 	// A line along the ground, a point every few metres so it lies over the rises: broken where it goes behind the eye.
 	auto Along = [this](std::vector<std::pair<double, double>>& Into, double X0, double Y0, double X1, double Y1, double Lift)

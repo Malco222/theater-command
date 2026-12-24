@@ -279,6 +279,7 @@ namespace LandScape
 			}
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return 0.0; }
 			double LaneHalf(bool bVillage, double U) const override { return (bVillage ? 3.2 : 2.6) + 1.6 * U; }
+			double LaneGreen() const override { return 0.25; }
 			double PlotMin() const override { return 90000.0; }
 			double PlotMax() const override { return 220000.0; }
 			double FarTilled() const override { return 0.0; }
