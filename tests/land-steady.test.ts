@@ -5,6 +5,7 @@
 // had them get up and walk back; a gun laid a few degrees over and back sent her crew with her; a man through a gate went
 // back into it for the next hedge; the base of fire ran back into line under fire; a rifleman turned back for a tank.
 import { describe, expect, it } from 'vitest';
+import { LandBattle, sampleTicket, withTeams } from '../src/battle/land';
 import { livePiece, type LiveBattle, type LiveOpts } from '../src/battle/land/live';
 
 /** The rows as his game sends them (Release2Ship.cpp), 23 December 2026. */
@@ -199,5 +200,32 @@ describe('the drawn men are steady', () => {
     expect(n).toBeGreaterThan(300);
     // (before: 13 in 100)
     expect(ran / n).toBeLessThan(0.06);
+  });
+
+  it('a machine gun team pushed along by friends coming through takes up its guns and goes with them, then sets them up again', () => {
+    const b = new LandBattle(withTeams(sampleTicket('plains', 1.3, { seed: 5, nat: { att: 'USA', def: 'GER' }, style: { att: 'methodical', def: 'bold' } })));
+    const drill = b.drillOn({ sections: true, teamwork: true }) as unknown as D, u = b.units.find((x) => x.team === 'mg' && x.side === 'def')!;
+    const sq = drill.squads.get(u.id)!, guns = sq.men.filter((m) => m.role === 'hmg'), still = (m: M): boolean => !GOING.has(m.pose) && m.v === 0;
+    while (b.t < 60) b.step();
+    expect(guns.every(still)).toBe(true);
+    const was = new Map(sq.men.map((m) => [m, GOING.has(m.pose)])), turns = new Map<M, number[]>();
+    let most = 0;
+    const watch = (): void => {
+      b.step();
+      for (const m of sq.men) {
+        const g = GOING.has(m.pose), at = turns.get(m) ?? [];
+        if (m.fell === undefined && g !== was.get(m)) at.push(b.t);
+        was.set(m, g); turns.set(m, at.filter((t) => t > b.t - 3));
+        most = Math.max(most, turns.get(m)!.length);
+      }
+    };
+    // (as sim.spread eases a block off the ground of one marching through it: three metres a second, for 30 seconds)
+    const from = u.x;
+    for (let i = 0; i < 300; i++) { u.x += 0.3 * (from > 1000 ? -1 : 1); watch(); }
+    expect(guns.every((m) => Math.hypot(m.x - u.x, m.y - u.y) < 70)).toBe(true);
+    for (let i = 0; i < 300; i++) watch();
+    expect(guns.every(still)).toBe(true);
+    // (before: a gunner and his crew started and stopped 12 times in three seconds)
+    expect(most).toBeLessThan(5);
   });
 });

@@ -3177,7 +3177,7 @@ export class Drill {
     // mind every second, its men up and down with it)
     const moving = !!u.order && sq.speed > (ON_THE_MOVE.has(sq.phase) ? 0.4 : 0.8);
     const near = this.nearestGap(u);
-    if (u.kind === 'art') return moving ? 'limbered' : 'battery';
+    if (u.kind === 'art') return moving || this.swept(sq) ? 'limbered' : 'battery';
     const hot = sq.harm > DR.pin.harm * this.pinScale(u) || b.t - sq.shelledAt < DR.pin.shelled;
     if (u.state === 'wavering' && (u.engaged !== undefined || hot)) return 'pinned';
     // The drill book: a steady block under fire fights on, each group's heads down by the fire landing near it.
@@ -3192,6 +3192,23 @@ export class Drill {
     if (P && P.phase === 'guns' && P.role[u.id] === 'main' && !u.taken && near < DR.ranges.column) return 'startline';
     if (u.reserve === 'held' && near > 250) return 'rest';
     return near < DR.ranges.column || u.side === 'def' ? 'hold' : 'rest';
+  }
+
+  /**
+   * A support team at work whose block goes on with no order: friends coming through it push it along with them, up to a
+   * hundred metres (sim.spread). Once its weapons stand well off their places in its line, its crews take them up and go
+   * with it, and set them up where it comes to rest. (Left at work, each made for the place it had been set up at while
+   * the block's ring drew it after the block, so its crew ran three steps and dropped on one knee twice a second.)
+   */
+  private swept(sq: Squad): boolean {
+    const u = sq.u;
+    if (!this.teamwork || (u.team !== 'mg' && u.team !== 'mor') || u.order || sq.speed <= (sq.phase === 'limbered' ? 0.4 : 0.8)) return false;
+    if (sq.phase === 'limbered') return true;
+    return this.up(sq).some((g) => {
+      if (!CREWED.has(g.role)) return false;
+      const [a, l] = this.slot(sq, g, 'line'), s = toWorld(u, u.face, a, l);
+      return Math.hypot(s[0] - g.x, s[1] - g.y) > DR.teamwork.lag;
+    });
   }
 
   /** How readily its men go to ground: raw troops sooner, veterans later. */
@@ -3981,7 +3998,9 @@ export class Drill {
       const way = going && !gun ? Math.atan2(L.spot[0] - L.x, L.spot[1] - L.y) : L.face, off = Math.abs(wrap(way - K[0]));
       if (going || (off > (gun ? 0.2 : 0.7) && Math.abs(wrap(L.face - K[2])) < 0.1)) {
         if (L.role === 'officer' && off > Math.PI / 2) K[1] = K[1] === 1 ? -1 : 1;
-        K[0] = way;
+        // (a gun swung from target to target and back draws them only so far as she is past that: they come to rest at
+        // the middle of her swings)
+        K[0] = gun && !going && off < 0.6 ? wrap(way - Math.sign(wrap(way - K[0])) * 0.2) : way;
       }
       K[2] = L.face;
     }
@@ -6355,10 +6374,12 @@ export class Drill {
       w.pack = undefined; w.pick = undefined;
       const [a, l] = this.slot(sq, g, 'line'), s = toWorld(u, u.face, a, l);
       const moved = !w.slot || Math.hypot(s[0] - w.slot[0], s[1] - w.slot[1]) > 12;
-      if (w.at && !moved) continue;
+      // (a place its block has left so far behind that the block's ring draws its crew away from it is given up at once)
+      const lost = !!w.at && this.leash(sq, w.at) !== w.at;
+      if (w.at && !moved && !lost) continue;
       // (its line swung by an order to move or to fall back, about to go: a gun set up stays till the team goes)
-      if (w.at && w.set <= t && (u.order?.kind === 'move' || u.order?.kind === 'withdraw')) continue;
-      if (w.at && w.set <= t) {
+      if (w.at && !lost && w.set <= t && (u.order?.kind === 'move' || u.order?.kind === 'withdraw')) continue;
+      if (w.at && !lost && w.set <= t) {
         // (still within reach of its new place in the line, it stays where it is set up; out of reach, it goes in its own
         // moment, and only while none other of the team is on its way or setting up)
         if (Math.hypot(w.at[0] - s[0], w.at[1] - s[1]) <= C.site.reach) { w.slot = s; w.resite = undefined; continue; }

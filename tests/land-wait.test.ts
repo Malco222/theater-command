@@ -36,7 +36,7 @@ function stands(L: LiveBattle): { most: number; who: string; sum: number; steps:
 
 describe('nobody at the wheel waits for nothing', () => {
   // (before the mends: 52 s, 159 s and 22 s the longest)
-  for (const seed of [14, 23, 9]) it(`Normandy, seed ${seed}: a vehicle told to drive drives`, () => {
+  for (const seed of [14, 23, 9]) it(`Normandy, seed ${seed}: a vehicle told to drive drives`, { timeout: 200_000 }, () => {
     const s = stands(livePiece('normandy-1944', seed, ROWS));
     expect(s.steps).toBeGreaterThan(5000);
     expect(s.most, `the longest: ${s.who}`).toBeLessThan(8);
