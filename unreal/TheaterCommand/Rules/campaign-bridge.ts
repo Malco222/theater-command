@@ -6403,7 +6403,7 @@ function peacePage(s: Game): Page | null {
   const headline = willing.length === 1 ? parleyWords(willing[0].offer ? P.pageOffered : P.pageSign, { Name: willing[0].name })
     : willing.length > 1 ? parleyWords(P.pageSignMany, { n: willing.length })
     : v.cards.length ? P.pageWont : P.pageTruce;
-  const note = `${up ? '' : `${P.notMonth}\n`}${parleyWords(P.pageNote, { months: parleyNeed(s), truce: PARLEY.truce })}${noScript(s) ? ` ${parleyWords(P.pageNoteClaim, { tired: PARLEY.sand.tired })}` : ''}`;
+  const note = `${up ? '' : `${P.notMonth}\n`}${parleyWords(P.pageNote, { months: parleyNeed(s), truce: PARLEY.truce })}${noScript(s) ? ` ${parleyWords(P.pageNoteClaim, { tired: PARLEY.sand.tired, stand: PARLEY.sand.stand })}` : ''}`;
   return {
     id: 'peace', title: P.pageTitle, headline, note, top: [],
     sections: [{ heading: P.headWar, text: '', rows }, { heading: P.headTruce, text: '', rows: truces }].filter((x) => x.rows.length),

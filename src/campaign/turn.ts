@@ -51,6 +51,7 @@ import { turnToDate, type TicketLine } from '../core/ticket';
 import { LIES, ghostShare, ghostTicket, type ChanceBand } from './spyreport';
 import { couldJoin, joinArmy, leaveArmy, lendLimit, lentBy, whyNotJoin } from './joint';
 import { seatLeftOpen, type SeatOpen } from './seat';
+import { parleyTaken } from './parley';
 import { phaseFor, runAI } from './ai';
 import { RELATIONS, closeDiplomacy, court, majorsOf, monthlyDiplomacy, sideName, soreAtShut, soreForget, soreList, warForecast, wouldResent, type WarForecast } from './diplomacy';
 import { yieldMonth } from './yield';
@@ -208,6 +209,8 @@ export function stepAI(g: Game): string {
     aiWaits(g, nat);
     if (!g.nations[nat].alive) { closePhase(g, nat); ensureSupply(g); return nat; }
     runAI(g, nat);
+    // (Anything goes: a neighbour that has just taken the province it marched on the player for offers him peace there and then, parley.ts.)
+    parleyTaken(g, nat);
     // The computer's admirals set their shadows, after their other orders (release 2, shadow.ts).
     aiShadows(g, nat);
     // And lay their mines (release 2, mines.ts).

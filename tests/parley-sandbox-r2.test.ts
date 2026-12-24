@@ -6,22 +6,23 @@
 // to the peace and its truce, the sea read for a country with no shore and for small navies, the lead by a country's
 // size, the words of the card, and that at every other stop, and at Anything goes with the switch off, the rule reads
 // exactly as it did. And a war a neighbour began for a province it claims of the player's (sandclaims.ts): it offers
-// peace for that province alone from the month after it takes it, or for nothing once its march has failed for a year.
+// peace for that province alone the month it takes it, or for nothing once its march has failed for a year, and while
+// it fights him alone its army attacks nothing else of his and stands on the province for a season.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { addCorps, atWar, capture, createGame, removeCorps, setWar } from '../src/campaign/game';
 import { goalOf } from '../src/campaign/goals';
-import { claimKeys, dealtClaim, noScript } from '../src/campaign/noscript';
+import { SANDBOX, claimKeys, dealtClaim, noScript } from '../src/campaign/noscript';
 import {
   PARLEY, parleyAsk, parleyCard, parleyFoes, parleyGround, parleyLead, parleyMonth, parleyMonths, parleyNeed, parleyOffer, parleyOn, parleyRead,
-  parleyAccept, parleySea, parleySettle, parleySigns, parleyView, setParley, truceBars, truceLeft,
+  claimAims, claimShut, parleyAccept, parleySea, parleySettle, parleySigns, parleyTaken, parleyView, setParley, truceBars, truceLeft,
 } from '../src/campaign/parley';
 import { setNoscript } from '../src/campaign/sandbox';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
-import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
+import { beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
 import type { Game } from '../src/campaign/types';
 
 interface Button { label: string; act: string; ok: boolean; tip: string }
@@ -236,9 +237,9 @@ describe('a war a neighbour began for a claim on the player (parley.ts parleySet
     if (claim) g.flags[`amb:go:${id}`] = g.turn;
     return { g, id, ground };
   }
-  const held = PARLEY.sand.held;
+  const stand = PARLEY.sand.stand;
 
-  it('offers peace for the province it claimed from the month after it takes it, and gives back the rest', () => {
+  it('offers peace for the province it claimed as its month ends, the month it takes it, and gives back the rest', () => {
     const { g, id, ground } = marched();
     expect(parleySettle(g, 'PAR')).toBeNull();
     // (Paraguay holds what it claimed and one province more; Bolivia has taken one of Paraguay's)
@@ -246,21 +247,29 @@ describe('a war a neighbour began for a claim on the player (parley.ts parleySet
     hold(g, ground, 'PAR');
     hold(g, more, 'PAR');
     hold(g, won, 'BOL');
-    // (taken this month: nothing yet, and the month's opening counts it)
-    expect(parleySettle(g, 'PAR')).toBeNull();
-    expect(parleySigns(g, 'PAR')).toBe(false);
-    expect(parleyOffer(g, 'PAR')).toBe(false);
-    opening(g, held);
+    // (taken this month: it would sign for it if asked, and its offer is made as its own month ends, turn.ts; once only)
+    expect(PARLEY.sand.held).toBe(0);
     expect(parleyRead(g, 'BOL', 'PAR').all).toBe(false);
     expect(parleySettle(g, 'PAR')).toMatchObject({ kind: 'claim', id });
     expect(parleySigns(g, 'PAR')).toBe(true);
+    expect(parleyOffer(g, 'PAR')).toBe(false);
+    const before = g.headlines.length;
+    parleyTaken(g, 'ARG');
+    expect(g.headlines.length).toBe(before);
+    parleyTaken(g, 'PAR');
     expect(parleyOffer(g, 'PAR')).toBe(true);
+    expect(g.headlines.length).toBe(before + 1);
+    parleyTaken(g, 'PAR');
+    opening(g);
+    expect(g.headlines.length).toBe(before + 1);
     const news = g.headlines[g.headlines.length - 1];
     expect(news.head).toBe('Paraguay offers peace');
     expect(news.text).toContain(`it keeps ${ground}, the ground it claimed, and gives back everything else it has taken`);
+    // (he holds ground of Paraguay's own: its army waits for nobody, and nothing says it does)
+    expect(news.text).not.toContain('goes no further');
     const card = parleyCard(g, 'PAR')!;
     expect(card).toMatchObject({ signs: true, offer: true });
-    expect(card.offered).toBe(`Paraguay has offered you peace. The offer stands while it holds ${ground}.`);
+    expect(card.offered).toBe(`Paraguay has offered you peace. The offer stands while it holds ${ground}. Its army no longer waits for your answer.`);
     expect(card.terms).toEqual([`Paraguay would keep ${ground}, the ground it claimed. Everything else either side has taken goes back to its owner.`]);
     expect(card.tips!.accept).toContain(`Paraguay keeps ${ground}`);
     expect(card.lines.join(' ')).not.toMatch(/undefined|NaN|\{|\}|\bPAR\b|\bBOL\b|Each side keeps the ground it holds/);
@@ -282,8 +291,9 @@ describe('a war a neighbour began for a claim on the player (parley.ts parleySet
   it('withdraws the offer when he takes the province back, and asked then it will not sign', () => {
     const { g, ground } = marched();
     hold(g, ground, 'PAR');
-    opening(g, held);
+    parleyTaken(g, 'PAR');
     expect(parleyOffer(g, 'PAR')).toBe(true);
+    expect(g.headlines[g.headlines.length - 1].text).toContain('Its army goes no further for now: PEACE TALKS says for how long.');
     // (taken back within the month: the offer he reaches for is gone, with its news)
     hold(g, ground, 'BOL');
     const h = loadGame(saveGame(g))!;
@@ -299,10 +309,10 @@ describe('a war a neighbour began for a claim on the player (parley.ts parleySet
     expect(parleySettle(g, 'PAR')).toBeNull();
     expect(parleyCard(g, 'PAR')!).toMatchObject({ signs: false, offer: false });
     expect(parleyAsk(g, 'PAR').ok).toBe(false);
-    // (and held again, it is counted from the start)
+    // (and held again, its offer is made again as the month turns, where its own month did not say it)
     hold(g, ground, 'PAR');
     expect(parleyOffer(g, 'PAR')).toBe(false);
-    opening(g, held);
+    opening(g);
     expect(parleyOffer(g, 'PAR')).toBe(true);
   }, 600000);
 
@@ -334,7 +344,11 @@ describe('a war a neighbour began for a claim on the player (parley.ts parleySet
   it('reads nothing of it at another stop, with the sandbox\'s switch off, or in a war that was nobody\'s claim', () => {
     for (const [stop, sand, claim] of [[3, true, true], [5, false, true], [5, true, false]] as const) {
       const { g, ground } = marched(stop, sand, claim);
+      expect(claimAims(g, 'PAR'), `${stop} ${sand} ${claim}`).toBeNull();
+      for (const r of g.regions) if (r.ctrl === 'BOL') expect(claimShut(g, 'PAR', r), `${stop} ${sand} ${claim} ${r.name}`).toBe(false);
       hold(g, ground, 'PAR');
+      parleyTaken(g, 'PAR');
+      expect(parleyOffer(g, 'PAR'), `${stop} ${sand} ${claim}`).toBe(false);
       opening(g, PARLEY.sand.tired + 2);
       expect(parleySettle(g, 'PAR'), `${stop} ${sand} ${claim}`).toBeNull();
       expect(parleySigns(g, 'PAR'), `${stop} ${sand} ${claim}`).toBe(false);
@@ -348,16 +362,17 @@ describe('a war a neighbour began for a claim on the player (parley.ts parleySet
     const more = plain(g, 'BOL', 'PAR').filter((n) => n !== ground)[0];
     hold(g, ground, 'PAR');
     hold(g, more, 'PAR');
-    opening(g, held);
+    parleyTaken(g, 'PAR');
     TC.load(saveGame(g));
     expect(TC.view().pages.map((p) => p.id)).toContain('peace');
     const page = TC.page('peace')!;
     expect(page.headline).toBe('Paraguay has offered you peace.');
-    expect(page.note).toContain('A neighbour that marched on you for a province it claims will sign sooner: for that province alone from the month after it takes it');
+    expect(page.note).toContain('A neighbour that marched on you for a province it claims will sign sooner: for that province alone as soon as it holds it');
+    expect(page.note).toContain(`its army attacks nothing but that province, and stands for ${stand} months once it has it`);
     expect(page.note).toContain(`once its war is ${PARLEY.sand.tired} months old`);
     const row = page.sections[0].rows.find((r) => r.nat === 'PAR')!;
     const text = row.lines.join(' ');
-    expect(text).toContain(`The offer stands while it holds ${ground}.`);
+    expect(text).toContain(`The offer stands while it holds ${ground}. Its army goes no further this month or the next ${stand - 1}.`);
     expect(text).toContain(`Paraguay would keep ${ground}, the ground it claimed.`);
     expect(text).not.toMatch(/undefined|NaN|\{|\}|\bPAR\b|\bBOL\b|Each side keeps the ground it holds|while all three hold/);
     expect(row.buttons[0]).toMatchObject({ act: 'parley:accept:PAR', ok: true });
@@ -370,4 +385,82 @@ describe('a war a neighbour began for a claim on the player (parley.ts parleySet
     expect(after.byName[ground].owner).toBe('PAR');
     expect(after.byName[more]).toMatchObject({ owner: 'BOL', ctrl: 'BOL' });
   }, 600000);
+
+  it('while it fights him alone its army may attack only what it claimed, stands on it for a season, and then fights on (claimAims)', () => {
+    const { g, ground } = marched();
+    const mine = (): string[] => g.regions.filter((r) => r.ctrl === 'BOL').map((r) => r.name);
+    const shut = (): string[] => mine().filter((n) => claimShut(g, 'PAR', g.byName[n]));
+    // (before it has the province: that province and nothing else of his)
+    expect(claimAims(g, 'PAR')).toEqual([ground]);
+    expect(shut()).toEqual(mine().filter((n) => n !== ground));
+    expect(shut().length).toBeGreaterThan(3);
+    // (nobody else is held back, and no ground but his: Argentina's army, Paraguay's own provinces)
+    for (const r of g.regions) if (r.ctrl !== 'BOL') expect(claimShut(g, 'PAR', r), r.name).toBe(false);
+    for (const n of mine()) expect(claimShut(g, 'ARG', g.byName[n]), n).toBe(false);
+    // (once it has it: nothing of his, for 'stand' openings of a month, and the card counts them down)
+    hold(g, ground, 'PAR');
+    parleyTaken(g, 'PAR');
+    const said = (): string => parleyCard(g, 'PAR')!.offered.split('. ').slice(2).join('. ');
+    expect(claimAims(g, 'PAR')).toEqual([]);
+    expect(shut()).toEqual(mine());
+    expect(said()).toBe(`Its army goes no further this month or the next ${stand - 1}.`);
+    expect(parleyCard(g, 'PAR')!.tips!.chip).toContain('Its army goes no further this month or the next');
+    opening(g, stand - 2);
+    expect(said()).toBe('Its army goes no further this month or the next.');
+    opening(g);
+    expect(claimAims(g, 'PAR')).toEqual([]);
+    expect(said()).toBe('Its army goes no further this month.');
+    // (a save keeps the count)
+    expect(claimAims(loadGame(saveGame(g))!, 'PAR')).toEqual([]);
+    opening(g);
+    expect(claimAims(g, 'PAR')).toBeNull();
+    expect(shut()).toEqual([]);
+    expect(said()).toBe('Its army no longer waits for your answer.');
+    expect(parleyOffer(g, 'PAR')).toBe(true);
+    // (taken back, it is the province again; and held again the season is counted from the start)
+    hold(g, ground, 'BOL');
+    opening(g);
+    expect(claimAims(g, 'PAR')).toEqual([ground]);
+    hold(g, ground, 'PAR');
+    opening(g);
+    expect(claimAims(g, 'PAR')).toEqual([]);
+    // (another war of its own, or ground of its own in his hands: it fights in full)
+    const h = loadGame(saveGame(g))!;
+    war(h, 'PAR', 'ARG');
+    expect(claimAims(h, 'PAR')).toBeNull();
+    hold(g, plain(g, 'PAR', 'BOL')[0], 'BOL');
+    expect(claimAims(g, 'PAR')).toBeNull();
+    // (and with Peace by asking switched off there is no offer, and nothing holds its army)
+    const off = marched().g;
+    setParley(off, false);
+    expect(claimAims(off, 'PAR')).toBeNull();
+  }, 600000);
+
+  it('the computer\'s army keeps to it: with his frontier empty it walks into the province it claimed and no other while it stands', () => {
+    const P = SANDBOX.claims.player, was = P.share;
+    P.share = 0;
+    try {
+      /** Bolivia's army all in its capital, the player only ending his months: what Paraguay holds of his after each of its own. */
+      const played = (claim: boolean, months: number): { ground: string; lost: string[][]; offer: boolean } => {
+        const { g, ground } = marched(5, true, claim);
+        const cap = g.regions[g.nations.BOL.capital];
+        for (const c of g.corps.filter((x) => x.nat === 'BOL' && !x.dead && x.reg !== cap.id)) removeCorps(g, c);
+        const lost: string[][] = [];
+        for (let m = 0; m < months && g.nations.BOL.alive; m++) {
+          endHuman(g);
+          for (let k = 0; !humanUp(g) && k < 400; k++) stepAI(g);
+          beginHuman(g);
+          lost.push(g.regions.filter((r) => r.owner === 'BOL' && r.ctrl === 'PAR').map((r) => r.name).sort());
+        }
+        return { ground, lost, offer: parleyOffer(g, 'PAR') };
+      };
+      const with_ = played(true, stand), without = played(false, stand);
+      // (a war that was nobody's claim: Paraguay takes what lies open)
+      expect(without.lost[without.lost.length - 1].length).toBeGreaterThan(1);
+      // (the claim's war: the province it marched for, and its offer on the table from the month it took it)
+      for (const month of with_.lost) expect(month.filter((n) => n !== with_.ground), month.join(',')).toEqual([]);
+      expect(with_.lost[with_.lost.length - 1]).toEqual([with_.ground]);
+      expect(with_.offer).toBe(true);
+    } finally { P.share = was; }
+  }, 1200000);
 });

@@ -86,7 +86,8 @@ export function dealClaims(g: Game): void {
  * ground and wakes between the months 'from' and 'to'. No great power is sent to a country that is not one: by the
  * level deal America's army is no more than twice Canada's on the first day, and Canada was gone in eight months all
  * the same. Chosen first among those whose moment would have come as the armies stand on the first day, a frontier thinly
- * held, and among them one that was dealt a claim on him already before one whose claim has to be turned his way. He is
+ * held, and among them one that was dealt a claim on him already before one whose claim has to be turned his way. No
+ * capital is asked for (Poland's claim on Lithuania's one province was the whole country, gone in its first month). He is
  * warned before it marches, and what it weighs is the troops he keeps on that border (claims.ts). With 'share' 0 nothing
  * is done here and who looks his way is left to the claims as they fell. Nothing for a player the first day deals a war.
  * (The playtester's 57 first years in small countries' seats, 24 December 2026: 48 at peace all year.)
@@ -99,11 +100,12 @@ export function claimOnPlayer(g: Game, me: string): void {
   for (const x of ids.slice().sort()) {
     if (x === me || !up(g, x) || mapStrength(g, x) * P.even > own || (great.includes(x) && !great.includes(me))) continue;
     const c = dealtClaim(g, x);
-    if (c?.on === me) { rows.push({ claim: c, held: true, weight: 1 }); continue; }
+    if (c?.on === me) { if (!g.byName[c.name]?.cap) rows.push({ claim: c, held: true, weight: 1 }); continue; }
     if (g.nations[x].atWar.length || allied(g, x, me) || !matches(g, x, me)) continue;
     const b = besides(g, x).get(me);
     if (!b) continue;
-    const his = mapStrength(g, x), open = b.line.filter((r) => !r.cap), line = (open.length ? open : b.line).sort((p, q) => p.id - q.id);
+    const his = mapStrength(g, x), line = b.line.filter((r) => !r.cap).sort((p, q) => p.id - q.id);
+    if (!line.length) continue;
     const at = line[Math.floor(scriptDraw(g, 'onplayer', 'ground', x) * line.length)];
     rows.push({ claim: { id: `ns-${x}-${me}-${g.flags[claimKeys(x).nth] ?? 0}`, nat: x, on: me, ground: [at.name], name: at.name, why: '', wakes }, held: false, weight: (Math.min(own, his) / Math.max(own, his, 1)) * (b.home ? SANDBOX.claims.home : 1) });
   }

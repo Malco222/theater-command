@@ -509,9 +509,14 @@ describe('a neighbour for the player (sandclaims.ts claimOnPlayer)', () => {
   const onMe = (g: Game, me: string): string[] => dealtClaims(g).filter((c) => c.on === me).map((c) => c.nat);
   const P = SANDBOX.claims.player;
 
-  it('is off as shipped: a seat\'s claims are the watched campaign\'s own', () => {
-    expect(P.share).toBe(0);
-    for (const nat of ['BOL', 'GRE', 'SWE']) expect(keys(begin(3, 5, true, nat)), nat).toEqual(keys(level));
+  it('comes in three campaigns of four, by the seed (the owner\'s pick, "in most games"); in the others a seat\'s claims are the watched campaign\'s own', () => {
+    expect(P.share).toBe(0.75);
+    const drawn = Array.from({ length: 200 }, (_, i) => scriptDraw({ seed: i + 1 } as Game, 'onplayer') < P.share).filter(Boolean).length;
+    expect(drawn).toBeGreaterThan(130);
+    expect(drawn).toBeLessThan(170);
+    const was = P.share;
+    P.share = 0;
+    try { for (const nat of ['BOL', 'GRE', 'SWE']) expect(keys(begin(3, 5, true, nat)), nat).toEqual(keys(level)); } finally { P.share = was; }
   }, 600000);
 
   it('switched on, one country beside him that is a match holds a claim on his ground and wakes within the first months', () => {
@@ -531,6 +536,7 @@ describe('a neighbour for the player (sandclaims.ts claimOnPlayer)', () => {
         expect(c.wakes, nat).toBeGreaterThanOrEqual(P.from);
         expect(c.wakes, nat).toBeLessThanOrEqual(P.to);
         expect(g.byName[c.ground[0]].owner, nat).toBe(nat);
+        expect(!!g.byName[c.ground[0]].cap, nat).toBe(false);
         expect(g.byName[c.ground[0]].nb.some((j) => g.regions[j].owner === c.nat), nat).toBe(true);
         expect(matches(g, c.nat, nat), nat).toBe(true);
         expect(mapStrength(g, c.nat) * P.even, nat).toBeLessThanOrEqual(mapStrength(g, nat));
