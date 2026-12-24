@@ -2715,6 +2715,7 @@ namespace LandCrater
 			{
 				if (CutOut(Pt.Sections[Sc], Outline))
 				{
+					++Pt.Books[Sc].Turns;
 					const Place Where{ static_cast<int>(P), static_cast<int>(Sc) };
 					if (!std::any_of(Changed.begin(), Changed.end(), [&Where](const Place& C) { return C.Patch == Where.Patch && C.Section == Where.Section; }))
 					{
@@ -2737,6 +2738,7 @@ namespace LandCrater
 		Changed.clear();
 		Squares.clear();
 		Count = 0;
+		Serial = OutCount = GoneCount = 0;
 	}
 
 	double Ruts::TrackWidthOf(const std::string& Name, const std::string& Kind)
@@ -2756,6 +2758,7 @@ namespace LandCrater
 		if (V >= 0 && static_cast<size_t>(V) < Was.size())
 		{
 			Was[static_cast<size_t>(V)].bOn = false;
+			Was[static_cast<size_t>(V)].bOpen = false;
 		}
 	}
 
@@ -2791,13 +2794,65 @@ namespace LandCrater
 		if (static_cast<size_t>(OutIn.Section) >= P.Sections.size())
 		{
 			P.Sections.resize(static_cast<size_t>(OutIn.Section) + 1);
+			P.Books.resize(P.Sections.size());
 		}
+		++P.Books[static_cast<size_t>(OutIn.Section)].Held;
+		P.Books[static_cast<size_t>(OutIn.Section)].Newest = Serial;
 		++P.Count;
+		++Serial;
 		return P;
 	}
 
-	void Ruts::Strip(LandField::Mesh& Out, double AX, double AY, double BX, double BY, double Half, double Edge, const Rgb8& Paint, double Lift,
-		uint64_t Salt, double Rim, double BandGround) const
+	uint32_t Ruts::StripEnd(LandField::Mesh& Out, double Cx, double Cy, double Nx, double Ny, const StripInk& Ink, bool bAgain) const
+	{
+		// Across her way, left to right: the ground's own colour at the outer edge, a feathered band part paint and part
+		// ground, the pressed strip (two points), the band, the edge; laid counter-clockwise, lit as the ground round it.
+		// Each end its own widths and tones from its place, so the edges run ragged and the pressed strip mottled piece to
+		// piece, and one piece's end is the next one's start (the art director's cut 4, shot 07: "the track marks are
+		// hard-edged flat stripes", "feather it").
+		const Up Here = GroundUp(Lit, Height, Cx, Cy);
+		double Off[StripAcross];
+		Rgb8 Colour[StripAcross];
+		for (int Side = 0; Side < 2; ++Side)
+		{
+			const uint64_t Own = Ink.Salt * 2u + static_cast<uint64_t>(Side);
+			const double Sign = Side ? -1.0 : 1.0;
+			const int OuterK = Side ? StripAcross - 1 : 0, BandK = Side ? StripAcross - 2 : 1, PressK = Side ? StripAcross - 3 : 2;
+			Off[OuterK] = Sign * (Ink.Half + Ink.Edge * (0.75 + 0.55 * PlaceShare(Cx, Cy, Own ^ 0x0e1ull)));
+			Off[BandK] = Sign * (Ink.Half + Ink.Edge * (0.25 + 0.3 * PlaceShare(Cx, Cy, Own ^ 0xba2ull)));
+			Off[PressK] = Sign * Ink.Half * (0.78 + 0.22 * PlaceShare(Cx, Cy, Own ^ 0x9e3ull));
+			const Rgb8 Ground = UnderColour ? UnderColour(Cx + Nx * Off[OuterK], Cy + Ny * Off[OuterK]) : Ink.Paint;
+			Colour[OuterK] = Ground;
+			Colour[BandK] = Mixed(Ink.Paint, Ground, Ink.BandGround < 0.0 ? 0.35 + 0.3 * PlaceShare(Cx, Cy, Own ^ 0x5f4ull) : Ink.BandGround + 0.08 * (PlaceShare(Cx, Cy, Own ^ 0x5f4ull) - 0.5));
+			Colour[PressK] = Toned(Ink.Paint, 0.88 + 0.18 * PlaceShare(Cx, Cy, Own ^ 0x7c5ull));
+		}
+		uint32_t First = Ink.End;
+		for (int K = 0; K < StripAcross; ++K)
+		{
+			const double Px = Cx + Nx * Off[K], Py = Cy + Ny * Off[K];
+			const bool bRim = Ink.Rim > 0.0 && (K == 1 || K == StripAcross - 2);
+			const double Pz = Height(Px, Py) + Ink.Lift + (bRim ? Ink.Rim * (0.8 + 0.4 * PlaceShare(Px, Py, Ink.Salt ^ 0x41full)) : 0.0);
+			uint32_t P = Ink.End + static_cast<uint32_t>(K);
+			if (bAgain)
+			{
+				Out.Positions[static_cast<size_t>(P) * 3] = static_cast<float>(Px);
+				Out.Positions[static_cast<size_t>(P) * 3 + 1] = static_cast<float>(Py);
+				Out.Positions[static_cast<size_t>(P) * 3 + 2] = static_cast<float>(Pz);
+				Out.Colours[static_cast<size_t>(P)] = Colour[K];
+			}
+			else
+			{
+				P = Put(Out, Px, Py, Pz, Colour[K]);
+				First = K == 0 ? P : First;
+			}
+			Out.Normals[static_cast<size_t>(P) * 3] = Here.X;
+			Out.Normals[static_cast<size_t>(P) * 3 + 1] = Here.Y;
+			Out.Normals[static_cast<size_t>(P) * 3 + 2] = Here.Z;
+		}
+		return First;
+	}
+
+	void Ruts::Strip(LandField::Mesh& Out, double AX, double AY, double BX, double BY, const StripInk& Ink) const
 	{
 		const double Dx = BX - AX, Dy = BY - AY;
 		const double Long = std::sqrt(Dx * Dx + Dy * Dy);
@@ -2805,48 +2860,113 @@ namespace LandCrater
 		{
 			return;
 		}
-		// Across her way, left to right: the ground's own colour at the outer edge, a feathered band part paint and part
-		// ground, the pressed strip (two points), the band, the edge; laid counter-clockwise, lit as the ground round it.
-		// Each end its own widths and tones from its place, so the edges run ragged and the pressed strip mottled piece to
-		// piece, and one piece's end is the next one's start (the art director's cut 4, shot 07: "the track marks are
-		// hard-edged flat stripes", "feather it").
-		const double Nx = -Dy / Long, Ny = Dx / Long;
-		uint32_t A[StripAcross], B[StripAcross];
-		for (int End = 0; End < 2; ++End)
+		const uint32_t A = StripEnd(Out, AX, AY, -Dy / Long, Dx / Long, Ink, false);
+		const uint32_t B = StripEnd(Out, BX, BY, -Dy / Long, Dx / Long, Ink, false);
+		for (uint32_t K = 0; K + 1 < static_cast<uint32_t>(StripAcross); ++K)
 		{
-			const double Cx = End ? BX : AX, Cy = End ? BY : AY;
-			const Up Here = GroundUp(Lit, Height, Cx, Cy);
-			double Off[StripAcross];
-			Rgb8 Colour[StripAcross];
-			for (int Side = 0; Side < 2; ++Side)
+			Tri(Out, A + K, A + K + 1, B + K + 1);
+			Tri(Out, A + K, B + K + 1, B + K);
+		}
+	}
+
+	bool Ruts::DrawOut(Last& L, double LX, double LY, double RX, double RY, double LZ, double RZ, Under Mid, const Under Of[2])
+	{
+		const double AX = 0.5 * (L.FromLX + L.FromRX), AY = 0.5 * (L.FromLY + L.FromRY), BX = 0.5 * (LX + RX), BY = 0.5 * (LY + RY);
+		const double Long = std::hypot(BX - AX, BY - AY);
+		const double May = std::min(Longest, Step * (1.0 + static_cast<double>(Count / std::max(1, Fine))));
+		constexpr int Spots = static_cast<int>(sizeof(L.Passed) / sizeof(L.Passed[0]));
+		Patch& P = PatchList[static_cast<size_t>(L.In.Patch)];
+		if (Long > May + 0.3 || L.PassedCount >= Spots || P.Books[static_cast<size_t>(L.In.Section)].Turns != L.Turns || Mid != L.Mid || Of[0] != L.Of[0] || Of[1] != L.Of[1])
+		{
+			return false;
+		}
+		// Straight on: every place she passed since the piece's start within 5 cm of the longer strips' lines, and the
+		// ground there no more than 6 mm over them (the strips lie 12 to 35 mm up, so none sinks into a rise) nor 3 cm
+		// under.
+		for (int Side = 0; Side < 2; ++Side)
+		{
+			const double FX = Side ? L.FromRX : L.FromLX, FY = Side ? L.FromRY : L.FromLY, FZ = Side ? L.FromRZ : L.FromLZ;
+			const double Dx = (Side ? RX : LX) - FX, Dy = (Side ? RY : LY) - FY, Dz = (Side ? RZ : LZ) - FZ;
+			const double Whole = std::hypot(Dx, Dy);
+			if (!(Whole > 0.5 * Long))
 			{
-				const uint64_t Own = Salt * 2u + static_cast<uint64_t>(Side);
-				const double Sign = Side ? -1.0 : 1.0;
-				const int OuterK = Side ? StripAcross - 1 : 0, BandK = Side ? StripAcross - 2 : 1, PressK = Side ? StripAcross - 3 : 2;
-				Off[OuterK] = Sign * (Half + Edge * (0.75 + 0.55 * PlaceShare(Cx, Cy, Own ^ 0x0e1ull)));
-				Off[BandK] = Sign * (Half + Edge * (0.25 + 0.3 * PlaceShare(Cx, Cy, Own ^ 0xba2ull)));
-				Off[PressK] = Sign * Half * (0.78 + 0.22 * PlaceShare(Cx, Cy, Own ^ 0x9e3ull));
-				const Rgb8 Ground = UnderColour ? UnderColour(Cx + Nx * Off[OuterK], Cy + Ny * Off[OuterK]) : Paint;
-				Colour[OuterK] = Ground;
-				Colour[BandK] = Mixed(Paint, Ground, BandGround < 0.0 ? 0.35 + 0.3 * PlaceShare(Cx, Cy, Own ^ 0x5f4ull) : BandGround + 0.08 * (PlaceShare(Cx, Cy, Own ^ 0x5f4ull) - 0.5));
-				Colour[PressK] = Toned(Paint, 0.88 + 0.18 * PlaceShare(Cx, Cy, Own ^ 0x7c5ull));
+				return false;
 			}
-			for (int K = 0; K < StripAcross; ++K)
+			for (int K = 0; K < L.PassedCount; ++K)
 			{
-				const double Px = Cx + Nx * Off[K], Py = Cy + Ny * Off[K];
-				const bool bRim = Rim > 0.0 && (K == 1 || K == StripAcross - 2);
-				const uint32_t P = Put(Out, Px, Py, Height(Px, Py) + Lift + (bRim ? Rim * (0.8 + 0.4 * PlaceShare(Px, Py, Salt ^ 0x41full)) : 0.0), Colour[K]);
-				Out.Normals[static_cast<size_t>(P) * 3] = Here.X;
-				Out.Normals[static_cast<size_t>(P) * 3 + 1] = Here.Y;
-				Out.Normals[static_cast<size_t>(P) * 3 + 2] = Here.Z;
-				(End ? B : A)[K] = P;
+				const Last::Spot& At = L.Passed[K];
+				const double Qx = (Side ? At.RX : At.LX) - FX, Qy = (Side ? At.RY : At.LY) - FY, Qz = (Side ? At.RZ : At.LZ) - FZ;
+				const double T = (Qx * Dx + Qy * Dy) / (Whole * Whole), Over = Qz - T * Dz;
+				if (T <= 0.0 || T >= 1.0 || std::fabs(Qx * Dy - Qy * Dx) > 0.05 * Whole || Over > 0.006 || Over < -0.03)
+				{
+					return false;
+				}
 			}
 		}
-		for (int K = 0; K + 1 < StripAcross; ++K)
+		LandField::Mesh& Out = P.Sections[static_cast<size_t>(L.In.Section)];
+		const double Nx = -(BY - AY) / Long, Ny = (BX - AX) / Long;
+		for (int K = 0; K < L.StripCount; ++K)
 		{
-			Tri(Out, A[K], A[K + 1], B[K + 1]);
-			Tri(Out, A[K], B[K + 1], B[K]);
+			const StripInk& Ink = L.Strips[K];
+			// (in Drive's order: the corn between her tracks where she lays it flat, then the left track's, the right's)
+			const int Which = static_cast<int>(Ink.Salt % 3u);
+			StripEnd(Out, Which == 0 ? BX : Which == 1 ? LX : RX, Which == 0 ? BY : Which == 1 ? LY : RY, Nx, Ny, Ink, true);
 		}
+		Piece& Pc = Laid[static_cast<size_t>(L.Number)];
+		Pc.BX = BX;
+		Pc.BY = BY;
+		InSquares(L.Number);
+		Touched(L.In);
+		++OutCount;
+		return true;
+	}
+
+	bool Ruts::GiveUp()
+	{
+		// (past 400 m a track's mark is a pixel or two. What the machines flattened there stays flat)
+		const bool bEye = EyeX == EyeX && EyeY == EyeY;
+		int BestP = -1, BestS = -1;
+		double BestFar = -1.0;
+		int64_t BestNewest = 0;
+		for (size_t P = 0; P < PatchList.size(); ++P)
+		{
+			const Patch& Pt = PatchList[P];
+			const double Far = bEye ? std::hypot((Pt.I + 0.5) * PatchSize - EyeX, (Pt.J + 0.5) * PatchSize - EyeY) : 1e9;
+			for (size_t Sc = 0; Sc < Pt.Books.size(); ++Sc)
+			{
+				const Patch::Book& Bk = Pt.Books[Sc];
+				if (Bk.Held <= 0)
+				{
+					continue;
+				}
+				const double Rank = std::min(Far, 400.0);
+				if (Rank > BestFar + 1e-9 || (Rank > BestFar - 1e-9 && Bk.Newest < BestNewest))
+				{
+					BestFar = Rank;
+					BestNewest = Bk.Newest;
+					BestP = static_cast<int>(P);
+					BestS = static_cast<int>(Sc);
+				}
+			}
+		}
+		if (BestP < 0)
+		{
+			return false;
+		}
+		Patch& Pt = PatchList[static_cast<size_t>(BestP)];
+		Patch::Book& Bk = Pt.Books[static_cast<size_t>(BestS)];
+		Pt.Sections[static_cast<size_t>(BestS)] = LandField::Mesh();
+		if (static_cast<size_t>(BestS) + 1 == Pt.Books.size())
+		{
+			// (the one its patch was filling: the next piece there begins another)
+			Pt.Count = (BestS + 1) * PerChunk;
+		}
+		++Bk.Turns;
+		Count -= Bk.Held;
+		GoneCount += Bk.Held;
+		Bk.Held = 0;
+		Touched({ BestP, BestS });
+		return true;
 	}
 
 	bool Ruts::Drive(int V, double LX, double LY, double RX, double RY, double Width)
@@ -2867,6 +2987,7 @@ namespace LandCrater
 		if (!L.bOn || Moved > 8.0 * Step)
 		{
 			// (her first sight, or a jump: no mark across it)
+			L.bOpen = false;
 			Mark();
 			return false;
 		}
@@ -2874,22 +2995,46 @@ namespace LandCrater
 		{
 			return false;
 		}
-		if (Count >= Most)
-		{
-			Mark();
-			return false;
-		}
 		if (DugAt && (DugAt(MX, MY) || DugAt(PX, PY) || DugAt(0.5 * (MX + PX), 0.5 * (MY + PY)) || DugAt(LX, LY) || DugAt(RX, RY)))
 		{
 			// (across a dug hole: the ground is gone there, no mark across its bowl)
+			L.bOpen = false;
 			Mark();
 			return false;
 		}
 		const double Apart = std::sqrt((LX - RX) * (LX - RX) + (LY - RY) * (LY - RY));
 		const Under Mid = Kind(0.5 * (MX + PX), 0.5 * (MY + PY));
+		const Under Of[2] = { Kind(0.5 * (L.LX + LX), 0.5 * (L.LY + LY)), Kind(0.5 * (L.RX + RX), 0.5 * (L.RY + RY)) };
+		// Past the battle's first pieces, away from the eye, her last piece is drawn out while she runs straight on (Fine).
+		const bool bLong = Count >= Fine;
+		const double LZ = bLong ? Height(LX, LY) : 0.0, RZ = bLong ? Height(RX, RY) : 0.0;
+		if (bLong && L.bOpen && !(std::hypot(MX - EyeX, MY - EyeY) < Near) && DrawOut(L, LX, LY, RX, RY, LZ, RZ, Mid, Of))
+		{
+			L.Passed[L.PassedCount++] = { LX, LY, LZ, RX, RY, RZ };
+			Mark();
+			return true;
+		}
+		if (Count >= Room && !GiveUp())
+		{
+			L.bOpen = false;
+			Mark();
+			return false;
+		}
 		Place In;
 		Patch& P = PatchFor(0.5 * (MX + PX), 0.5 * (MY + PY), In);
 		LandField::Mesh& Out = P.Sections[static_cast<size_t>(In.Section)];
+		L.StripCount = 0;
+		// (a strip laid, and kept as it was laid, for DrawOut)
+		const auto Lay = [&](double AX, double AY, double BX, double BY, StripInk Ink)
+		{
+			const size_t Before = Out.Colours.size();
+			Strip(Out, AX, AY, BX, BY, Ink);
+			if (Out.Colours.size() > Before)
+			{
+				Ink.End = static_cast<uint32_t>(Before) + static_cast<uint32_t>(StripAcross);
+				L.Strips[L.StripCount++] = Ink;
+			}
+		};
 		const double Own = 0.001 * (V % 16); // (each tank her own millimetre, so two crossing never flicker, nor a column on one line)
 		// In standing corn, the corn between her tracks (and under them) laid flat: straw pressed down, greyer than the
 		// standing ears and darker than the open ground, its stalks' shadows and the earth showing between them (a paler
@@ -2897,13 +3042,13 @@ namespace LandCrater
 		if (Mid == Under::Corn && Apart > Width)
 		{
 			const Rgb8 Laid_ = Mixed(UnderColour ? UnderColour(MX, MY) : Rgb(150, 136, 96), Rgb(118, 104, 72), 0.5);
-			Strip(Out, PX, PY, MX, MY, 0.5 * Apart, 0.6, Laid_, 0.012 + Own, static_cast<uint64_t>(V) * 3u);
+			Lay(PX, PY, MX, MY, { 0, 0.5 * Apart, 0.6, 0.012 + Own, 0.0, -1.0, Laid_, static_cast<uint64_t>(V) * 3u });
 		}
 		// Each track's own strip: pressed grass with the soil in it, crushed straw in the soil, or a dark rut.
 		for (int Side = 0; Side < 2; ++Side)
 		{
 			const double AX = Side ? L.RX : L.LX, AY = Side ? L.RY : L.LY, BX = Side ? RX : LX, BY = Side ? RY : LY;
-			const Under Here = Kind(0.5 * (AX + BX), 0.5 * (AY + BY));
+			const Under Here = Of[Side];
 			if (Here == Under::None)
 			{
 				continue;
@@ -2913,15 +3058,14 @@ namespace LandCrater
 			{
 				// (over white snow: a trough some 0.35 to 0.4 m across, its floor the snow's shade, blue-grey, the snow it
 				// pushed aside heaped some 5 cm on its rims and churned there)
-				Strip(Out, AX, AY, BX, BY, std::max(0.36 * Width, 0.2), 0.25, Rgb(128, 134, 146), 0.012 + Own,
-					static_cast<uint64_t>(V) * 3u + 1u + static_cast<uint64_t>(Side), 0.05, 0.8);
+				Lay(AX, AY, BX, BY, { 0, std::max(0.36 * Width, 0.2), 0.25, 0.012 + Own, 0.05, 0.8, Rgb(128, 134, 146), static_cast<uint64_t>(V) * 3u + 1u + static_cast<uint64_t>(Side) });
 				continue;
 			}
 			const Rgb8 Paint = Here == Under::Grass ? Mixed(Ground, Rgb(80, 74, 48), 0.55)
 				: Here == Under::Corn ? Mixed(Ground, Rgb(108, 92, 64), 0.6)
 				: Mixed(Ground, Rgb(70, 58, 43), 0.55);
 			// (pressed across most of her track, then a wide feathered band: the plates' ends and the turf they tore)
-			Strip(Out, AX, AY, BX, BY, 0.36 * Width, 0.5 * Width, Paint, 0.02 + Own, static_cast<uint64_t>(V) * 3u + 1u + static_cast<uint64_t>(Side));
+			Lay(AX, AY, BX, BY, { 0, 0.36 * Width, 0.5 * Width, 0.02 + Own, 0.0, -1.0, Paint, static_cast<uint64_t>(V) * 3u + 1u + static_cast<uint64_t>(Side) });
 		}
 		Piece Pc;
 		Pc.AX = PX;
@@ -2931,17 +3075,41 @@ namespace LandCrater
 		Pc.Apart = Apart;
 		Pc.Width = Width;
 		Pc.bCorn = Mid == Under::Corn;
-		Keep(Pc);
+		L.Number = Keep(Pc);
 		++Count;
 		Touched(In);
+		L.bOpen = bLong && L.StripCount > 0;
+		if (L.bOpen)
+		{
+			L.In = In;
+			L.Turns = P.Books[static_cast<size_t>(In.Section)].Turns;
+			L.Mid = Mid;
+			L.Of[0] = Of[0];
+			L.Of[1] = Of[1];
+			L.FromLX = L.LX;
+			L.FromLY = L.LY;
+			L.FromRX = L.RX;
+			L.FromRY = L.RY;
+			L.FromLZ = Height(L.LX, L.LY);
+			L.FromRZ = Height(L.RX, L.RY);
+			L.PassedCount = 1;
+			L.Passed[0] = { LX, LY, LZ, RX, RY, RZ };
+		}
 		Mark();
 		return true;
 	}
 
-	void Ruts::Keep(const Piece& Pc)
+	int Ruts::Keep(const Piece& Pc)
 	{
 		const int Number = static_cast<int>(Laid.size());
 		Laid.push_back(Pc);
+		InSquares(Number);
+		return Number;
+	}
+
+	void Ruts::InSquares(int Number)
+	{
+		const Piece& Pc = Laid[static_cast<size_t>(Number)];
 		const double Reach = 0.5 * Pc.Apart + Pc.Width;
 		constexpr double Square = 8.0;
 		const int I0 = static_cast<int>(std::floor((std::min(Pc.AX, Pc.BX) - Reach) / Square)), I1 = static_cast<int>(std::floor((std::max(Pc.AX, Pc.BX) + Reach) / Square));
@@ -2950,7 +3118,12 @@ namespace LandCrater
 		{
 			for (int I = I0; I <= I1; ++I)
 			{
-				Squares[SquareOf(I, J)].push_back(Number);
+				// (a piece drawn out is in most of them already, among the last few)
+				std::vector<int>& In = Squares[SquareOf(I, J)];
+				if (std::find(In.rbegin(), In.rend(), Number) == In.rend())
+				{
+					In.push_back(Number);
+				}
 			}
 		}
 	}
@@ -3017,7 +3190,7 @@ namespace LandCrater
 			}
 			for (size_t K = 0; K + 1 < At.size(); ++K)
 			{
-				if (Pieces_ >= MostOld || Count >= Most)
+				if (Pieces_ >= MostOld || Count >= Room)
 				{
 					return Pieces_;
 				}
@@ -3068,7 +3241,7 @@ namespace LandCrater
 						Lush.B = Byte(Lush.B * 0.88);
 						Paint = Mixed(Ground, Lush, Shows);
 					}
-					Strip(Out, AX, AY, BX, BY, 0.4 * Width, 0.6 * Width, Paint, 0.017, Salt);
+					Strip(Out, AX, AY, BX, BY, { 0, 0.4 * Width, 0.6 * Width, 0.017, 0.0, -1.0, Paint, Salt });
 				}
 				if (bBare)
 				{
