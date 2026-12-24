@@ -162,7 +162,7 @@ import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
 import { CUTOFF } from '../../../src/campaign/cutoff';
 import { EXILE, exileSet, setExile } from '../../../src/campaign/exile';
 import { WIDER, callWider, setWider, widerHint, widerSet, widerView, widerWords } from '../../../src/campaign/wider';
-import { ROADS, roadsSet, seatOrder, seatView, setRoads } from '../../../src/campaign/roads';
+import { ROADS, roadsSet, seatGoals, seatLeftWords, seatOrder, seatView, setRoads } from '../../../src/campaign/roads';
 import { setWingByDate, wingByDateOn } from '../../../src/campaign/carriers';
 import { orderCarrierStrikeFleet } from '../../../src/campaign/turn';
 import { galeLine, galeSeas, heavySeasOn, setHeavySeas } from '../../../src/campaign/heavyseas';
@@ -5942,6 +5942,7 @@ function declare(on: string) {
   // countries that go to war with him at once beside the one declared on.
   const why = whyNotDeclare(s, on);
   const before = new Set(s.human ? s.nations[s.human].atWar : []);
+  const besideWas = new Set(s.human ? Object.keys(s.nations).filter((n) => n !== s.human && allied(s, n, s.human!)) : []);
   const ok = !why && humanUp(s) && orderDeclare(s, on);
   if (!ok) return { ok, note: why ?? '', view: view() };
   // (HOLD THIS LINE) An army posted beside a neighbour he has just declared war on stands beside the enemy from this press on.
@@ -5950,7 +5951,12 @@ function declare(on: string) {
   // rules head it ("Britain stands by Canada", "Britain stays out of Canada's war"): the paper answers the press with it.
   const said = s.headlines.slice(h0).filter((h) => !!(h as { head?: string }).head).map((h) => `${(h as { head?: string }).head}. ${h.text}`);
   const joined = s.nations[s.human!].atWar.filter((n) => n !== on && !before.has(n) && s.nations[n]);
+  // (The playtest of 24 December 2026: war on America was answered with an empty note, and war on Britain made
+  // Germany, Italy, Slovakia and Thailand his allies without a word. Words only: the declaration is as it was.)
+  if (!said.length && atWar(s, s.human!, on)) said.push(`You are at war with ${theName(s, on)} from today.`);
   if (joined.length) said.push(`${upFirst(listOf(joined.map((n) => theName(s, n))))} ${joined.length === 1 ? 'goes' : 'go'} to war with you at once beside ${theName(s, on)}.`);
+  const beside = Object.keys(s.nations).filter((n) => n !== s.human && s.nations[n].alive && allied(s, n, s.human!) && !besideWas.has(n));
+  if (beside.length) said.push(`You now stand beside ${listOf(beside.map((n) => theName(s, n)))}: ${beside.length === 1 ? 'it is your ally' : 'they are your allies'} from today.`);
   return { ok, note: said.join(' '), view: view() };
 }
 
@@ -5960,6 +5966,47 @@ const upFirst = (t: string): string => (t ? t[0].toUpperCase() + t.slice(1) : t)
 const listOf = (names: string[]): string => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 /** (Rules 84.2.6.) A dominion's mother country, alive, in the open campaign outside World Domination: first among its friends. */
 const motherOf = (s: Game, nat: string): string | null => { const p = isOpen(s) && !s.flags.dom ? patronOf(nat) : null; return p && s.nations[p]?.alive ? p : null; };
+
+// ---- What a declaration would bring, read from the declaration made on a copy (the playtest of 24 December 2026) ----
+let dryMemo: { g: Game; key: string; out: { war: Game; enemies: string[]; allies: string[] } | null } | null = null;
+/**
+ * The game as it would stand had he declared war on `ons` this moment: a save read back and declared in (as the
+ * fleet's attack card tries its declaration, fleetAttackPlan), with who else is then at war with him and who is then
+ * his ally. Nothing in the game in hand is changed. Remembered while nothing it reads has moved. Null outside his
+ * month, and where none of `ons` can be declared on.
+ */
+function dryWar(s: Game, ons: string[]): { war: Game; enemies: string[]; allies: string[] } | null {
+  const me = s.human;
+  if (!me || !humanUp(s) || onEve(s)) return null;
+  const can = declarable(s);
+  const todo = ons.filter((x) => s.nations[x]?.alive && !atWar(s, me, x) && can.includes(x));
+  if (!todo.length) return null;
+  const key = `${s.turn}|${todo.join(',')}|${s.nations[me].atWar.join(',')}|${s.nations[me].align}|${s.corps.reduce((h, c) => (c.nat === me && !c.dead ? (h * 31 + c.id * 7 + c.reg) % 1000000007 : h), 7)}`;
+  if (dryMemo && dryMemo.g === s && dryMemo.key === key) return dryMemo.out;
+  let out: { war: Game; enemies: string[]; allies: string[] } | null = null;
+  try {
+    const war = loadGame(saveGame(s));
+    if (war) {
+      const before = new Set(s.nations[me].atWar);
+      const done = todo.filter((x) => orderDeclare(war, x));
+      if (done.length) out = {
+        war,
+        enemies: war.nations[me].atWar.filter((n) => !done.includes(n) && !before.has(n) && war.nations[n]?.alive),
+        allies: Object.keys(war.nations).filter((n) => n !== me && war.nations[n].alive && allied(war, n, me) && !allied(s, n, me)),
+      };
+    }
+  } catch { out = null; }
+  dryMemo = { g: s, key, out };
+  return out;
+}
+
+/** The enemy corps he knows to stand in a place that is not his, or null where the place is not in his sight (the province card's own rule, glanceSight). */
+function knownHolders(s: Game, id: number, seen: Uint8Array): Corps[] | null {
+  const me = s.human!;
+  const agent = !!agentAt(s, id, me);
+  if (!agent && seen[id] < 2) return null;
+  return s.corps.filter((c) => c.reg === id && !c.dead && c.nat !== me && !allied(s, c.nat, me) && (agent || corpsKnown(s, c, me).level !== 'none'));
+}
 
 /**
  * What declaring war on a country would mean, in the words the question is asked in: where it stands, who its
@@ -5981,6 +6028,16 @@ function warPlan(on: string, target = -1) {
   const lines: string[] = [];
   lines.push(f.joins ? `${The} joins ${blocOf(f.joins)} the moment it is attacked, and its ${divs} ${Math.round(fieldArmy(s, on)) === 1 ? 'fights' : 'fight'} for them.` : `${The} and its ${divs} are at war with you from today.`);
   if (f.league.length) lines.push(`The League stands by it. ${The} belongs to ${LEAGUE.name}, and war on one member is war on all: ${listOf(f.league.map((x) => theName(s, x)))} ${f.league.length === 1 ? 'goes' : 'go'} to war with you the same day, with ${divsOf(f.league.reduce((sum, id) => sum + fieldArmy(s, id), 0))} between them.`);
+  // (The playtest of 24 December 2026: war on Britain brought Canada, South Africa, Nepal, Australia and New Zealand
+  // "at once" and made Germany, Italy, Slovakia and Thailand his allies, and the card had said neither.) Who stands
+  // with it already and follows it the same day, and whom he then stands beside: read from the declaration made on
+  // a copy. (Only those bound to it today are named: what a mother country may do stays the odds below.)
+  {
+    const dry = dryWar(s, [on]);
+    const follow = dry ? dry.enemies.filter((x) => !f.league.includes(x) && x !== (f as { patron?: string | null }).patron && allied(s, x, on)) : [];
+    if (follow.length) lines.push(`${upFirst(listOf(follow.map((x) => theName(s, x))))} ${follow.length === 1 ? 'stands' : 'stand'} with ${theName(s, on)} already and ${follow.length === 1 ? 'goes' : 'go'} to war with you the same day, with ${divsOf(follow.reduce((sum, id) => sum + fieldArmy(s, id), 0))} between them.`);
+    if (dry?.allies.length) lines.push(`It puts you beside ${listOf(dry.allies.map((x) => theName(s, x)))}: ${dry.allies.length === 1 ? 'it becomes your ally' : 'they become your allies'} the same day.`);
+  }
   // (Rules 84.2.5; ruling 211(b).) A mother country that may stand by it: the odds in plain words, never a promise.
   const patron = (f as { patronSays?: [string, string] | null }).patronSays;
   if (patron) lines.push(`${patron[0]} ${patron[1]}`);
@@ -6088,6 +6145,55 @@ function peacePage(s: Game): Page | null {
 // One button at the top gives the order or takes it back. Under it the ships, then a row for each part of the army: its
 // forces, each called, formed or waiting, and a button that puts that part's turn first. Null for every other country,
 // and wherever Japan's war plans do not read: the room is then not on the list.
+/**
+ * (The playtest of 24 December 2026: no beach shows before war is declared, a step that cannot be undone.) Where each
+ * formed landing force of the plan could land if the plan's wars were declared this month, from where it stands
+ * today: the landing rules' own answer, asked of a copy the wars are declared in (dryWar), with what his reports say
+ * holds the place (his fog: knownHolders). Null where no landing force stands formed.
+ */
+function southLanding(s: Game): PageRow | null {
+  const P = ROADS.seat.says, me = s.human!, G = seatGoals(s);
+  const formed = (G?.goals ?? []).filter((x) => x.corps);
+  if (!G || !formed.length) return null;
+  const foes = G.declare.filter((x) => s.nations[x]?.alive && !atWar(s, me, x));
+  const dry = foes.length ? dryWar(s, foes) : null;
+  if (foes.length && !dry) return null;
+  const W = dry?.war ?? s, seen = sight(s), lines: string[] = [];
+  seaReading(W, () => {
+    for (const x of formed) {
+      const c = W.corps.find((k) => k.id === x.corps!.id && !k.dead);
+      const goals = x.to.map((nm) => W.byName[nm]).filter((r) => r && r.ctrl !== me && !allied(W, me, r.ctrl));
+      if (!c || !goals.length) continue;
+      const tried = goals.map((r) => ({ r, why: atWar(W, me, r.ctrl) ? whyNotLand(W, [c], r) : parleyWords(P.landPeace, { holder: theName(s, r.ctrl) }) }));
+      const hit = tried.find((t) => t.why === null) ?? tried[0];
+      const held = knownHolders(s, hit.r.id, seen);
+      const heldSays = held === null ? P.landHeldBlind : !held.length ? P.landHeldNone : held.length === 1 ? P.landHeldOne : parleyWords(P.landHeld, { n: held.length });
+      lines.push(parleyWords(hit.why === null ? P.landReach : P.landNoReach, { name: x.name, place: s.regions[x.corps!.reg].name, goal: hit.r.name, why: hit.why ?? '', held: heldSays }));
+    }
+  });
+  if (!lines.length) return null;
+  return { nat: me, title: P.landTitle, buttons: [], lines: [foes.length ? parleyWords(P.landNote, { foes: listOf(foes.map((x) => theName(s, x))) }) : P.landNoteWar, ...lines], tones: ['muted'] };
+}
+
+/**
+ * (The playtest of 24 December 2026: Palau, Kwajalein, Truk and the rest fell with "No battle was fought".) His islands
+ * that the formed forces of the southern army leave with nobody when they sail, and those where nothing of his or a
+ * friend's stands today. Null where there is neither.
+ */
+function southBare(s: Game, v: NonNullable<ReturnType<typeof seatView>>): PageRow | null {
+  const P = ROADS.seat.says, me = s.human!;
+  const formed = new Set(v.groups.flatMap((x) => x.rows).filter((r) => r.state === 'formed').map((r) => r.name));
+  const leave: string[] = [], bare: string[] = [];
+  for (const r of s.regions) {
+    if (r.ctrl !== me || !islandOf(s, r)) continue;
+    const there = s.corps.filter((c) => c.reg === r.id && !c.dead && (c.nat === me || allied(s, c.nat, me)));
+    if (!there.length) bare.push(r.name);
+    else if (there.every((c) => c.nat === me && formed.has(c.name))) leave.push(r.name);
+  }
+  if (!leave.length && !bare.length) return null;
+  return { nat: me, title: P.bareTitle, buttons: [], lines: [...(leave.length ? [parleyWords(P.bareLeave, { list: listOf(leave) })] : []), ...(bare.length ? [parleyWords(P.bareNow, { list: listOf(bare) })] : []), P.bareTail], tones: leave.length ? ['amber'] : [] };
+}
+
 function southPage(s: Game): Page | null {
   const v = seatView(s);
   if (!v || !s.human) return null;
@@ -6098,7 +6204,8 @@ function southPage(s: Game): Page | null {
     : { label: P.goButton, act: 'south:go', ok: up && v.state === 'idle', tip: v.state === 'gathered' ? P.gathered : parleyWords(P.goTip, { pace: U.pace, ships: U.lift.month, month: cost(v.month) }) };
   const groups: PageRow[] = v.groups.map((x) => ({
     nat: s.human!, title: x.name,
-    lines: x.rows.map((r) => parleyWords(r.state === 'open' && r.from.length ? P.openFrom : P[r.state], { name: r.name, place: r.place, from: r.from.join(' and your ') })),
+    // (The order given, a force not yet called is waiting its turn: 'not called' read as if the order had not taken.)
+    lines: x.rows.map((r) => parleyWords(r.state === 'open' ? (v.ordered ? (r.from.length ? P.turnFrom : P.turn) : r.from.length ? P.openFrom : P.open) : P[r.state], { name: r.name, place: r.place, from: r.from.join(' and your ') })),
     tones: x.rows.map((r) => (r.state === 'formed' ? 'green' : r.state === 'called' ? 'amber' : r.state === 'open' ? '' : 'muted')),
     buttons: x.k >= 0 && x.rows.some((r) => r.state === 'open') ? [{ label: x.first ? P.firstOffButton : P.firstButton, act: `south:first:${x.k}`, ok: up, tip: P.firstTip }] : [],
     meter: x.rows.filter((r) => r.state === 'formed').length / x.rows.length,
@@ -6113,7 +6220,9 @@ function southPage(s: Game): Page | null {
   const short = v.state === 'gathering' && me.pp < U.lift.pp ? [parleyWords(P.short, { have: num(inHand(me.pp)) })] : [];
   return {
     id: 'south', title: P.title, headline: P[v.state], note: [...(up ? [] : [P.notMonth]), ...short, ...left, ...(v.ordered ? [] : [P.note])].join('\n'), top: [go],
-    sections: [{ heading: '', text: '', rows: [ships, ...groups] }],
+    // (The playtest of 24 December 2026: where the formed forces could land, and the islands they leave bare. Each
+    // answers for itself: a fault in either leaves the page as it was.)
+    sections: [{ heading: '', text: '', rows: [ships, ...groups, ...[() => southLanding(s), () => southBare(s, v)].flatMap((f) => { try { const r = f(); return r ? [r] : []; } catch { return []; } })] }],
   };
 }
 
@@ -6458,7 +6567,16 @@ function todoRows(s: Game): TodoRow[] {
   if (me.queue.length === 0 && (pictureOffers(s).some((o) => !o.why) || smallOne())) {
     out.push({
       k: 'arsenal', t: 'NOTHING IS ON ORDER',
-      tip: `Nothing is being raised or built, and there is ${inHand(me.pp).toLocaleString('en-US')} in the treasury. Open ${orderDoor()} to order corps, aircraft, ships or works.`,
+      // (The playtest of 24 December 2026: while the southern army gathers it takes the month's money, and the row
+      // said nothing was being raised. The row's own words only: when it shows and where it stands are unchanged.)
+      tip: ((): string => {
+        const plain = `Nothing is being raised or built, and there is ${inHand(me.pp).toLocaleString('en-US')} in the treasury. Open ${orderDoor()} to order corps, aircraft, ships or works.`;
+        try {
+          const v = seatView(s);
+          if (!v || v.state !== 'gathering') return plain;
+          return parleyWords(ROADS.seat.says.todoGathering, { pp: inHand(me.pp).toLocaleString('en-US'), month: Math.round(shown(v.month)).toLocaleString('en-US'), left: seatLeftWords(v), door: orderDoor() });
+        } catch { return plain; }
+      })(),
     });
   }
   // (Release 2, the home front board; Brian, 25 November 2026.) Money in hand and towns with the builders free: the
