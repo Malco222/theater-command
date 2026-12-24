@@ -143,6 +143,14 @@ public:
 	 */
 	void OrderLive(const FString& CommandJson);
 	void PlaceLive(int32 Block, double X, double Y, double Face);
+	/** Drawing up while he places his army (release 2): several blocks placed as one act, all of them or none
+	 * (LandCommand::General::PlaceMany's list); and his blocks in hand, or all of his, drawn up in a formation (its
+	 * word: line, two, wedge, column). The rules place them and name the one that cannot go. */
+	void PlaceManyLive(const FString& ListJson);
+	void DrawUpLive(const FString& Kind);
+	/** The map of the field pressed or dragged on (release 2): his view glides to that place on the field (metres,
+	 * held to the field), any unit followed let go; the film, where it has the screen, gives it back first. */
+	void GeneralMapLook(double FieldX, double FieldY);
 	void BeginFight();
 	/** The scene's state for the general's screen to change (his hand, what is armed): the screen's own. */
 	FLandBattleState* EditState() { return State.Get(); }
@@ -214,6 +222,9 @@ private:
 	 * own ground surface (M_LandSurface: the same colours with the ground's grain), or on the campaign's without it. */
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> GroundInk;
+	/** How this battle's fields lie, a picture for GroundInk (release 2's "fieldrows": LayFieldRows); none without. */
+	UPROPERTY()
+	TObjectPtr<UTexture2D> FieldRowsMap;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> ThingInk;
 	/** The hedges' and trees' leaves on their cards (M_LandLeaves: cut out, both faces lit; build_content.py); none
@@ -464,6 +475,13 @@ private:
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> TeamGunCopies;
 	TArray<TArray<int32>> FreeTeamGunCopies;
 	int32 TeamGunTracksSeen = 0;
+	/** The rounds by the guns and in their crews' hands (release 2, the trial word "crewhands"; Battle/LandHands): a shell
+	 * for the guns ([0]) and a bomb for the mortars ([1]), each a metre long and across and drawn to size by its frame;
+	 * and where each copy was last put, so that only those that moved are sent again. */
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> RoundCopies;
+	TArray<FTransform> RoundPlaces[2];
+	bool bRoundsTried = false;
 	/** The wires whose ends a lineman held last frame (their Id): curled again when he lets them go unspliced. */
 	TArray<int32> SplicedWires;
 	/** Each base's two shade edges (the brightness of an instance's tint, R + G + B), and for the clutter each
@@ -550,6 +568,8 @@ private:
 		 * keeps the body he had, and it must not be left standing where the picture next looks. */
 		bool bDrawnAt = false;
 		double DrawnAt[3] = { 0.0, 0.0, 0.0 };
+		/** How much bigger than life he was last drawn (the general's view and the mass shot; 1 his own size). */
+		float Grow = 1.0f;
 	};
 	TArray<FManDrawn> MenDrawn;
 	/** Men who leave with their block walk or run off; no body left where the camera last saw it (trial word "leave"). */
@@ -645,7 +665,8 @@ private:
 
 	// ---- The footprint shade (LandShade on M_LandShade: the art director's cut 4, fix 3) ----
 	/** The shade's ink (none without M_LandShade: then no shade is drawn, said once), its meshes (one a kind of tank,
-	 * gun or lorry, by her model's name, ShadeCopyByName) drawn by instancing, and each vehicle's instance. */
+	 * gun or lorry, by her model's name, ShadeCopyByName, and one more for the general's view, ShadeRingByName) drawn by
+	 * instancing, and each vehicle's instance. */
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> ShadeInk;
 	UPROPERTY()
@@ -653,10 +674,16 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> ShadeCopies;
 	TMap<FString, int32> ShadeCopyByName;
+	TMap<FString, int32> ShadeRingByName;
+	/** The general's view lays the ring made for it (LandShade::FromAbove, the row "armourskin"); off, her whole shade,
+	 * 1.4 times as big ("-TheaterLandShadeRing=0", for a still beside it). */
+	bool bShadeRings = false;
 	struct FShadeDrawn
 	{
 		/** The model her shade was made for (a live battle's reset can change who she is). */
 		const LandKit::Model* Model = nullptr;
+		/** Drawn as the ring of the general's view. */
+		bool bRing = false;
 		int32 Copy = -1, Slot = -1;
 		bool bShown = false;
 		FVector At = FVector::ZeroVector;
@@ -678,6 +705,8 @@ private:
 		int32 Kind = -1, Slot = -1;
 		FVector At = FVector::ZeroVector;
 		float Yaw = 0.0f;
+		/** Its size as laid (the man's Grow). */
+		float Size = 1.0f;
 		/** His place as last posed (field metres, PlaceAsPosed): unchanged, nothing of the ground is asked. */
 		FVector Gate = FVector(1e30);
 		/** The ground's up where it was last read (field metres), read again once he is half a metre from there. */
@@ -687,6 +716,11 @@ private:
 	TArray<FManShade> ManShades;
 	TArray<TArray<int32>> ManShadeFree;
 	bool bManShadesMade = false;
+	/** From the general's view every man has his shade, however far, and one too far off to throw a real shadow lies in
+	 * the sun's own (release 2, the trial word "longshadows"; LandShade::Cast). SunShadeLight: the light left in it, as
+	 * the eye measures it (LandShade::Sunlit, the day's; 1 under a closed sky: none laid). */
+	bool bLongShadows = false;
+	double SunShadeLight = 1.0;
 
 	// ---- The sound (LandSound, the sound director's mix) ----
 	TSharedPtr<FJsonObject> Mix;
@@ -794,6 +828,8 @@ private:
 	/** The battle's clock held, the first time the game is run, until the materials' shaders are compiled. */
 	bool bShadersReady = false;
 	double ShaderWait = 0.0;
+	/** The pictures in a row with no shader left to compile, while it waits for them (Tick). */
+	int32 ShaderQuiet = 0;
 	bool bBegun = false;
 	bool bOwnInput = false;
 	/** r.ScreenPercentage as the campaign had it, while "-TheaterLandSize=" holds its own; -1 none. */
@@ -855,10 +891,18 @@ private:
 	 * each battle second, for so many battle seconds, the eye stands at x, y (the field's metres), so high over the ground,
 	 * and looks at a point so high over the ground there, a still half a second after the cut and each real second after
 	 * it. The battle runs at four times its pace between them, and the game quits after the last. A live battle's only.
+	 * Or by a crew at work, wherever it is then ("mg", "mortar", "atgun", "gun", or "lmg" for a rifle section's own gunner,
+	 * and "-att" or "-def" behind it for one side's alone, for the first word: <what>/<battle s>/
+	 * <seconds>[/<metres from her>[/<up>[/<degrees to the right of the way she points>[/<fov>]]]], a 0 for any of the three
+	 * left to the eye; Battle/LandCrewEye): it waits up to a minute for one.
 	 * Which of them holds the eye now (-1 none), the stills' next real time, its stills, and the pace last set. */
 	struct FPlacedEye
 	{
 		double At = 0.0, For = 6.0, X = 0.0, Y = 0.0, Up = 2.0, LookX = 0.0, LookY = 0.0, LookUp = 1.0, Fov = 40.0;
+		/** By a crew at work: which kind (empty: on its spot), how far off and at what angle, whether it is found, and how long it has waited. */
+		FString By;
+		double Far = 0.0, Turn = 0.0, Waited = 0.0;
+		bool bFound = false;
 	};
 	TArray<FPlacedEye> PlacedEyes;
 	int32 PlacedEyeNow = -1, PlacedStills = 0;
@@ -998,10 +1042,20 @@ private:
 	/** A block carried in the setup step (-1 none), and its facing. */
 	int32 GeneralCarry = -1;
 	double GeneralCarryFace = 0.0;
+	/** The block carried is one of several in hand, with drawing up on (release 2): they are carried as one. */
+	bool bGeneralCarryAll = false;
+	/** A number group's key last pressed and when (real seconds; release 2): pressed again at once, the view glides to
+	 * its units. */
+	int32 GeneralGroupKey = 0;
+	double GeneralGroupAt = -10.0;
 	/** His last click on open ground with an order given there: when (real seconds) and where (pixels), for a second
 	 * click there that sends them at the double. */
 	double GeneralClickAt = -10.0;
 	FVector2D GeneralClickWhere = FVector2D::ZeroVector;
+	/** The free view (release 2): his unit last taken in hand by a click on the field and when (real seconds), for a
+	 * second click on it that locks the view on it. */
+	int32 GeneralPickBlock = -1;
+	double GeneralPickAt = -10.0;
 	/** Each frame, after the clock: the clipboard brought to the time shown, its tags and routes put on the screen. */
 	void ShowGeneral();
 	/** Field notes: the desk begun when his screen first comes up, its facts read this frame, the notebook written when
@@ -1051,6 +1105,12 @@ private:
 	 * "-TheaterLandViewsAt=<battle seconds>": -1 none; -2 not yet read) and how far it has gone. */
 	double ViewsCheckAt = -2.0;
 	int32 ViewsCheckStep = 0;
+	/** The Mac's check of the free view (release 2, "-TheaterLandFreeViewAt=<battle seconds>": -1 none; -2 not yet
+	 * read), how far it has gone, and the frames drawn and the real seconds gone since its last step. */
+	double FreeCheckAt = -2.0;
+	int32 FreeCheckStep = 0;
+	int32 FreeCheckFrames = 0;
+	double FreeCheckReal = 0.0;
 	/**
 	 * The film in a corner (release 2; Brian, 24 November 20:38Z): while he commands from his own view, the film
 	 * director's shot in a small window. A second picture of the field, drawn small through the film's lens every few
@@ -1106,6 +1166,9 @@ private:
 
 	bool Open();
 	void LoadInks();
+	/** Release 2's "fieldrows": the ground's paint changed for M_LandFields and handed this field's own map, once the
+	 * field is built and before its tiles are laid. Nothing with the word off, the material missing or snow lying. */
+	void LayFieldRows();
 	void LayField();
 	/** Scarred ground (release 2): the old holes of the battles fought here before, laid as the battle opens. */
 	void LayScars();
@@ -1181,8 +1244,10 @@ private:
 	bool HiddenMan(int32 Man) const;
 	bool HiddenVehicle(int32 Vehicle) const;
 	void DrawArmour(const FVector& EyeWorld);
-	/** The instanced mesh of a model's footprint shade, made the first time it is asked for (-1: none). */
-	int32 ShadeCopyFor(const LandKit::Model& Model);
+	/** The instanced mesh of a model's footprint shade, or of its ring for the general's view, both made the first time
+	 * either is asked for (-1: none). */
+	int32 ShadeCopyFor(const LandKit::Model& Model, bool bRing);
+	int32 MakeShadeCopy(const LandKit::Model& Model, bool bRing);
 	/** Each vehicle's footprint shade under her as she stands, moved only when she has. */
 	void DrawShades();
 	/** Each near man's: under him as he stands, lies or lies dead, tilted to the ground. */
@@ -1196,6 +1261,10 @@ private:
 	/** (tc.Speed.SkyTrim) The clouds' mesh drawn only as far as it holds puffs, and not at all while none can be in the
 	 * picture; once a frame, when the eye stands as the picture will be taken. */
 	void TrimSky();
+	/** The pieces of the chip's one mesh of clouds, each puff's triangles in both faces or (tc.Speed.SkyOnce) in one, and
+	 * the ink told which: at the first lay, and again when that switch turns. */
+	void LayTurnedClouds(bool bOneFace);
+	void TurnCloudsOnce();
 	/** The battle's eye kept as the camera the picture is drawn through, and its grade said in the log once. */
 	void KeepTheLook();
 	void ShowTheTable();
@@ -1246,6 +1315,11 @@ private:
 	 * stepped from where the crowd draws him, LifeDt life seconds on, and its two instances moved. After the men are
 	 * posed and before the fire is stepped, whose flashes leave these muzzles. */
 	void MakeTeamGuns(double LifeDt);
+	/** What the hands of the guns' and the teams' crews do this frame (release 2, the trial word "crewhands"), LifeDt life
+	 * seconds on, and their rounds: after the guns are posed and before the men are. */
+	void WorkCrews(double LifeDt);
+	/** The two rounds' meshes and their copies' components, made the first time one is to be drawn. */
+	bool MakeRoundCopies();
 	/** A weapon file's row in the state's TeamKinds, read and its two meshes made the first time (-1: not read). */
 	int32 TeamGunKind(const std::string& File);
 	/** This frame's tracks on the ground: each moving tank's and lorry's marks, the corn laid flat behind her. */

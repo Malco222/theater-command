@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { livePiece, liveTicket, type LiveBattle, type LiveOpts } from '../src/battle/land/live';
 import { PIECES, ticketOf } from '../src/battle/land/pieces';
 import { LAND } from '../src/battle/land/rules';
-import { groundAt } from '../src/battle/land/field';
+import { GROUNDS, groundAt } from '../src/battle/land/field';
 import { DRILL, type Solid } from '../src/battle/land/drill';
 import type { LandUnit } from '../src/battle/land/units';
 
@@ -164,6 +164,26 @@ describe('the drawn men (land fix 15 December): looks only, every hit shown, squ
       console.log(`${c.name}: ${JSON.stringify({ ...on, digest: on.digest.length })}`);
     }, 1800000);
   }
+
+  it('a man sent to a place in the line of a stone wall stops beside it, and stays there', () => {
+    const L = livePiece('prokhorovka-1943', 14, FIX), D = L.drill as unknown as { squads: Map<number, { u: LandUnit; men: { role: string; x: number; y: number; v: number; pose: string; spot: [number, number] }[] }>; walk(sq: unknown): void };
+    L.sim.field.ground.fill(GROUNDS.indexOf('open'));
+    const sq = [...D.squads.values()].find((q) => q.u.kind === 'inf')!, m = sq.men.find((x) => x.role === 'rifle')!;
+    m.x = sq.u.x; m.y = sq.u.y;
+    const wall = m.y + 5, place: [number, number] = [m.x, wall + 0.05];
+    expect(L.solids([-4, -2, 0, 2, 4].map((k) => ({ x: m.x + k, y: wall, yaw: 0, long: 2, deep: 0.7, wall: true })))).toBe(5);
+    let gone = 0;
+    for (let i = 0; i < 120; i++) {
+      // (his order again every half second, as one stalking the enemy gets it; before, he went in and out of the wall for as long as it held)
+      if (i % 5 === 0) { m.spot = [...place]; m.pose = 'creep'; m.v = 2.5; }
+      const x = m.x, y = m.y;
+      D.walk(sq);
+      if (i >= 60) gone += Math.hypot(m.x - x, m.y - y);
+    }
+    expect(gone).toBeLessThan(0.01);
+    expect(Math.abs(m.y - wall)).toBeGreaterThan(0.35);
+    expect(Math.abs(m.y - wall)).toBeLessThan(1.2);
+  });
 
   it('Normandy 1944, seed 1, with the fallen row off: every man who falls lies dead, as before', () => {
     const off = fight(CASES[0], { ...FIX, fallen: false } as LiveOpts, false);

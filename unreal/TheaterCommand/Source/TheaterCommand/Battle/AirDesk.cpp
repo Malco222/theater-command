@@ -2223,6 +2223,13 @@ namespace AirDesk
 			return false;
 		}
 		if (ClimbModel.empty()) return false;
+		for (const Strip& On : Strips)
+		{
+			if (std::hypot(On.X - FieldX, On.Y - FieldY) > OnStrip) continue;
+			// (its runway, by the end nearer the way it means to go)
+			ClimbHeading = std::cos(On.Heading - ClimbHeading) >= 0.0 ? On.Heading : On.Heading + Pi;
+			break;
+		}
 		ClimbGround = Ground;
 		ClimbFrom = AirShow::Vec(FieldX, FieldY, ClimbGround ? std::max(0.0, ClimbGround(FieldX, FieldY)) : 0.0);
 		ClimbSpan = std::max(6.0, AirShow::ShapeOf(ClimbModel, true).Span);
@@ -2233,6 +2240,14 @@ namespace AirDesk
 		ClimbCeiling = Cloud.Cover != 0.0 && Cloud.Top > Cloud.Base ? Cloud.Base : 1e9;
 		bScramble = bClimb = !ClimbSlots.empty();
 		return bClimb;
+	}
+
+	double Flyover::Clock(double T, double Real, bool bMaking, double& Waited) const
+	{
+		const double Cut = RaidLong + TargetLong, Rest = Cut - 1e-3, Next = T + Real;
+		if (!bMaking || Waited >= FieldWait || T >= Cut || Next < Cut || !Scrambling() || Guard >= 0) return Next;
+		Waited += T >= Rest ? Real : Next - Cut;
+		return std::max(T, Rest);
 	}
 
 	bool Flyover::Home(Field& Out) const

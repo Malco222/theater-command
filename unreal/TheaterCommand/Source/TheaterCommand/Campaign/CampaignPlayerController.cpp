@@ -668,6 +668,15 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, berths.ts; built switched off on 22 December 2026 for Brian to choose. NOT COMPILED where it was written.) A raid on a harbour goes for the big ships, and fleets are not always in harbour.
 			Add(TEXT("berthsrule"), TEXT("Ships in harbour"), TEXT("A raid on a harbour goes for the battleships and carriers first and takes only a few cruisers and destroyers, and how well it goes differs from raid to raid. With it off a raid shares its hits among all the ships there by their numbers and can sink up to half of them, much the same every time. A computer's fleet waiting at a forward base in a tense peace also spends some months at sea, carriers more often than battleships, so a raid may find the harbour half empty, and the news says so afterwards. Your own fleets are never moved for you. It applies to every navy and every harbour, the computer's raids and your own. It can be switched in any month."),
 				Now.bBerths ? TEXT("ON") : TEXT("OFF"), Now.bBerths);
+			// (Release 2, neutralports.ts; built 24 December 2026, on since Brian chose it that day. NOT COMPILED where it was written.) A neutral's harbour gives no base against the country it is at peace with.
+			Add(TEXT("neutralportsrule"), TEXT("Neutral harbours are closed"), TEXT("A friend's harbour gives your warships and troopships no base against an enemy that friend is at peace with, where that enemy's home coast lies within a landing's reach of it: no fleet may be based there, no landing sails from it, and no corps is shipped into it. So nobody fighting Japan uses Vladivostok until the Soviet Union fights Japan too. Troops already there may still be shipped out. With it off every harbour a friend holds is open to you, whatever wars that friend is in. It binds the computer's navies and armies too. Free play on the whole-world map."),
+				Now.bNeutralPorts ? TEXT("ON") : TEXT("OFF"), Now.bNeutralPorts);
+			// (Release 2, postroom.ts; built 24 December 2026, on since Brian chose it that day. NOT COMPILED where it was written.) A guard post of a few hundred men takes none of a province's five corps places.
+			Add(TEXT("postroomrule"), TEXT("Guard posts take no room"), TEXT("A guard post or a base command, a corps that never has 4,000 men even at its fullest, takes none of the five corps places a province holds, and its men are not counted against an island's room. A city or an island held by a few hundred guards can then take full divisions beside them. With it off every corps takes a place, however few its men: five posts fill a city and keep a relieving army out. Up to six such posts in one place take no room, and any more count as corps again. A division worn down to a few men is still a division and keeps its place, and nobody is ever moved to make room. It is the same for the computer's armies. It reads on the whole-world map, at the history dial's stops from History's shape onward. It can be switched in any month."),
+				Now.bPostRoom ? TEXT("ON") : TEXT("OFF"), Now.bPostRoom);
+			// (Release 2, armclock.ts; built 24 December 2026, on since Brian chose it that day. NOT COMPILED where it was written.) America arms by events, not by the calendar.
+			Add(TEXT("armclockrule"), TEXT("America arms as the war comes closer"), TEXT("America's new formations, its factories' turn to war work and its fleets' moves between the oceans follow America's patience and the wars it is in, not the calendar. The more of its patience is used up the sooner its army grows; at war it grows a month's worth every month, and faster while it is behind. Its factories turn to arms when patience reaches two marks, not in June 1940 and March 1941. The ships history sent to the Atlantic in May 1941 leave when patience is nearly half used up and come back the month Japan is at war with America; if Japan strikes first they never leave. It reads only where America's patience is on. With it off all three come on history's dates."),
+				Now.bArmClock ? TEXT("ON") : TEXT("OFF"), Now.bArmClock);
 			// (Release 2, takenheld.ts; built on 22 December 2026 and on since Brian chose it that day. NOT COMPILED where it was written.) What a country takes it has to hold.
 			Add(TEXT("takenheldrule"), TEXT("Taken ground must be held"), TEXT("Inside another people's country, a province you have taken goes back to them once no troops of yours or your friends' have stood in it, or in a province beside it, for three months, and the railway through it is blown. One corps holds its own province and every one next door, so an army that goes forward has to leave some men behind it. The list of things to see to warns you two months before and says where one corps would hold the most. With it off a province once taken stays taken with nobody near it. It binds the computer's armies as it binds yours; deserts, colonies overseas and countries that have fallen are left out. It reads beyond Europe on the whole-world map, at the history dial's stops from History's shape onward. It can be switched in any month."),
 				Now.bTakenHeld ? TEXT("ON") : TEXT("OFF"), Now.bTakenHeld);
@@ -891,6 +900,12 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, foreseen.ts; Brian 23 December 2026: he has read your book.)
 			Add(TEXT("foreseenrule"), TEXT("He has read your book"), TEXT("Attack the same province in three of six months and be thrown back each time, and its holder expects you there: his troops defend the place 15% stronger against you while you keep coming, and a computer-led staff keeps a reserve in it. Your attack card warns you one failed attack ahead, and the news says when the enemy waits for you. It works for you too: when an enemy keeps coming at a province of yours, your troops there gain the same. Off: nobody draws a lesson from where he was attacked before."),
 				Now.bForeseen ? TEXT("ON") : TEXT("OFF"), Now.bForeseen);
+			// (Release 2, frontier.ts; the campaign playtest's find of 24 December 2026: a prepared war came without a word.)
+			Add(TEXT("postsrule"), TEXT("Frontier posts"), TEXT("When a country at peace with you brings an army up to your border and your own map shows it, you get a warning with the count: how many corps your posts see, how many they saw before, and how many you have there. It is judged only by what you can see, never by the other side's plans, so an army you cannot see gives no warning, and an army that gathers is not always meant for you. Off: nobody tells you when an army gathers on your border in peacetime."),
+				Now.bPosts ? TEXT("ON") : TEXT("OFF"), Now.bPosts);
+			// (Release 2, coastheld.ts; the campaign playtest's find of 24 December 2026: the conquered coast stood empty.)
+			Add(TEXT("coastheldrule"), TEXT("The conquered coast is watched"), TEXT("A computer country at war with a sea power posts corps in the harbours it has conquered when its own scouts see an army gathering in that enemy's ports: one corps for every three it counts there, first in the harbours its reserves would reach last. The guard stays six months after the count that called for it. Never more than about one corps in eight. Once you are ashore the watch is dropped and every spare corps goes for your landing. Off: a computer country guards only its home harbours, and meets a landing on conquered ground with its reserves."),
+				Now.bCoastHeld ? TEXT("ON") : TEXT("OFF"), Now.bCoastHeld);
 		}
 	}
 	// (The front door, 25 November 2026; Brian: "why can't you play as Japan?") Which map the game lays: the whole world,
@@ -1275,7 +1290,7 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		++Opening.Revision;
 		return; // (kept by the campaign, not with the options)
 	}
-	else if (Id == TEXT("nicknames") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("quickbuildrule") || Id == TEXT("fromwaitrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("armisticearmyrule") || Id == TEXT("cabinetalarmrule") || Id == TEXT("nextaimrule") || Id == TEXT("annexasksrule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("rousedrule") || Id == TEXT("parleyrule") || Id == TEXT("shorefreerule") || Id == TEXT("takenheldrule") || Id == TEXT("berthsrule") || Id == TEXT("widerrule") || Id == TEXT("exilerule") || Id == TEXT("roadsrule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule") || Id == TEXT("vetcadresrule") || Id == TEXT("rushrule") || Id == TEXT("refillrule") || Id == TEXT("retrainrule") || Id == TEXT("owncorpsrule") || Id == TEXT("traitsrule") || Id == TEXT("habitsrule") || Id == TEXT("handdownrule") || Id == TEXT("groupsrule") || Id == TEXT("gunsbyresearchrule") || Id == TEXT("realluckrule") || Id == TEXT("tankstandrule") || Id == TEXT("tankworthrule") || Id == TEXT("weatherrule") || Id == TEXT("wxstationsrule") || Id == TEXT("squeezerule") || Id == TEXT("stormwaitrule") || Id == TEXT("breadrule"))
+	else if (Id == TEXT("nicknames") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("quickbuildrule") || Id == TEXT("fromwaitrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("armisticearmyrule") || Id == TEXT("cabinetalarmrule") || Id == TEXT("nextaimrule") || Id == TEXT("annexasksrule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("rousedrule") || Id == TEXT("parleyrule") || Id == TEXT("shorefreerule") || Id == TEXT("takenheldrule") || Id == TEXT("berthsrule") || Id == TEXT("armclockrule") || Id == TEXT("postroomrule") || Id == TEXT("neutralportsrule") || Id == TEXT("widerrule") || Id == TEXT("exilerule") || Id == TEXT("roadsrule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule") || Id == TEXT("vetcadresrule") || Id == TEXT("rushrule") || Id == TEXT("refillrule") || Id == TEXT("retrainrule") || Id == TEXT("owncorpsrule") || Id == TEXT("traitsrule") || Id == TEXT("habitsrule") || Id == TEXT("handdownrule") || Id == TEXT("groupsrule") || Id == TEXT("gunsbyresearchrule") || Id == TEXT("realluckrule") || Id == TEXT("tankstandrule") || Id == TEXT("tankworthrule") || Id == TEXT("weatherrule") || Id == TEXT("wxstationsrule") || Id == TEXT("squeezerule") || Id == TEXT("stormwaitrule") || Id == TEXT("breadrule"))
 	{
 		// (Release 2) Earned names, fleet attacks and breaking corps up, in any month; supply columns, in the campaign's first month only (the rules say so if not).
 		if (FCampaignSession* Session = GetSession())
@@ -1284,7 +1299,7 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 			const FCampaignView& Now = Session->GetView();
 			const bool bOn = Id == TEXT("nicknames") ? Now.bNickFlags : Id == TEXT("airnames") ? Now.bAirNames : Id == TEXT("fleetattackrule") ? Now.bFleetAttack : Id == TEXT("breakuprule") ? Now.bBreakUp : Id == TEXT("marked") ? Now.bMarkedOn : Id == TEXT("taskforcerule") ? Now.bTaskForce : Id == TEXT("fleetwhyrule") ? Now.bFleetWhy : Id == TEXT("rearguardrule") ? Now.bRearguard : Id == TEXT("teamsrule") ? Now.bSupportTeams : Id == TEXT("quickbuildrule") ? Now.bQuickBuild : Id == TEXT("fromwaitrule") ? Now.bFromWait : Id == TEXT("settledtownsrule") ? Now.bSettledTowns : Id == TEXT("pressedtanksrule") ? Now.bPressedTanks : Id == TEXT("crewrollrule") ? Now.bCrewRoll : Id == TEXT("diaryrule") ? Now.bWarDiary : Id == TEXT("heldlinerule") ? Now.bHeldLine : Id == TEXT("armisticearmyrule") ? Now.bArmisticeArmy : Id == TEXT("cabinetalarmrule") ? Now.bCabinetAlarm : Id == TEXT("nextaimrule") ? Now.bNextAim : Id == TEXT("annexasksrule") ? Now.bAnnexAsks : Id == TEXT("dumpfiresrule") ? Now.bDumpFires : Id == TEXT("truereachrule") ? Now.bTrueReachOn : Id == TEXT("wornoutrule") ? Now.bWornOut : Id == TEXT("hospitalsrule") ? Now.bFieldHospitals : Id == TEXT("interceptsrule") ? Now.bIntercepts : Id == TEXT("townqueuerule") ? Now.bTownQueue
 				: Id == TEXT("rearbridgesrule") ? Now.bRearBridges : Id == TEXT("shadowrule") ? Now.bShadowRule : Id == TEXT("voyagelogrule") ? Now.bVoyageLog : Id == TEXT("sailorsrule") ? Now.bSailors : Id == TEXT("ownwaterrule") ? Now.bOwnWater
-				: Id == TEXT("seaminesrule") ? Now.bSeaMines : Id == TEXT("heavyseasrule") ? Now.bHeavySeas : Id == TEXT("shadowrelayrule") ? Now.bShadowRelay : Id == TEXT("seekoncerule") ? Now.bSeekOnce : Id == TEXT("beatreachrule") ? Now.bBeatReach : Id == TEXT("atomrule") ? Now.bAtomBomb : Id == TEXT("carrierstrikerule") ? Now.bCarrierStrike : Id == TEXT("rousedrule") ? Now.bRoused : Id == TEXT("parleyrule") ? Now.bParley : Id == TEXT("shorefreerule") ? Now.bShoreFree : Id == TEXT("takenheldrule") ? Now.bTakenHeld : Id == TEXT("berthsrule") ? Now.bBerths : Id == TEXT("widerrule") ? Now.bWiderCall : Id == TEXT("exilerule") ? Now.bExile : Id == TEXT("roadsrule") ? Now.bRoads : Id == TEXT("wingbydaterule") ? Now.bWingByDate : Id == TEXT("citydefencesrule") ? Now.bCityDefences : Id == TEXT("bargainsrule") ? Now.bBargains : Id == TEXT("splitsalerule") ? Now.bSplitSale : Id == TEXT("borderwatchrule") ? Now.bBorderWatch : Id == TEXT("surplusrule") ? Now.bSurplusArms
+				: Id == TEXT("seaminesrule") ? Now.bSeaMines : Id == TEXT("heavyseasrule") ? Now.bHeavySeas : Id == TEXT("shadowrelayrule") ? Now.bShadowRelay : Id == TEXT("seekoncerule") ? Now.bSeekOnce : Id == TEXT("beatreachrule") ? Now.bBeatReach : Id == TEXT("atomrule") ? Now.bAtomBomb : Id == TEXT("carrierstrikerule") ? Now.bCarrierStrike : Id == TEXT("rousedrule") ? Now.bRoused : Id == TEXT("parleyrule") ? Now.bParley : Id == TEXT("shorefreerule") ? Now.bShoreFree : Id == TEXT("takenheldrule") ? Now.bTakenHeld : Id == TEXT("neutralportsrule") ? Now.bNeutralPorts : Id == TEXT("berthsrule") ? Now.bBerths : Id == TEXT("armclockrule") ? Now.bArmClock : Id == TEXT("postroomrule") ? Now.bPostRoom : Id == TEXT("widerrule") ? Now.bWiderCall : Id == TEXT("exilerule") ? Now.bExile : Id == TEXT("roadsrule") ? Now.bRoads : Id == TEXT("wingbydaterule") ? Now.bWingByDate : Id == TEXT("citydefencesrule") ? Now.bCityDefences : Id == TEXT("bargainsrule") ? Now.bBargains : Id == TEXT("splitsalerule") ? Now.bSplitSale : Id == TEXT("borderwatchrule") ? Now.bBorderWatch : Id == TEXT("surplusrule") ? Now.bSurplusArms
 				: Id == TEXT("weatherrule") ? Now.bWeatherOver : Id == TEXT("wxstationsrule") ? Now.bWxStations : Id == TEXT("squeezerule") ? Now.bSqueezeLand
 				: Id == TEXT("stormwaitrule") ? Now.bStormWait : Id == TEXT("breadrule") ? Now.bBreadTrains
 				: Id == TEXT("vetcadresrule") ? Now.bVetCadres : Id == TEXT("rushrule") ? Now.bRushOrders : Id == TEXT("refillrule") ? Now.bRefillCards
@@ -1343,6 +1358,44 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bForeseen;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("postsrule"))
+	{
+		// (Release 2, frontier.ts: frontier posts; the campaign playtest's find of 24 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bPosts;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("coastheldrule"))
+	{
+		// (Release 2, coastheld.ts: the conquered coast is watched; the campaign playtest's find of 24 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bCoastHeld;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
@@ -2350,7 +2403,7 @@ void ACampaignPlayerController::EnterCampaign()
 	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
 	// (a war begun or read in: the standings start afresh, with no rise or fall in its first month)
 	ForgetTownStanding();
-	if (IsTownStandingStyle())
+	if (WantsTownRows()) // (release 2, tc.Map.FactorySign and tc.Map.BigWorks count the factories from the same rows)
 	{
 		NoteTownStanding(Session->GetView());
 	}
@@ -3150,6 +3203,27 @@ bool ACampaignPlayerController::IsTownStandingStyle()
 {
 	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterTownStanding"));
 	return bAsked || CVarTownStanding.GetValueOnGameThread() != 0;
+}
+// ---- (end release 2)
+
+// ---- (release 2, tc.Map.FactorySign; Brian, 24 December 2026: "Make factories more noticeable on the map because they are
+// strategic assets to attack or try to capture"; that day's pick: "Factory signs and smoking factories")
+namespace
+{
+	TAutoConsoleVariable<int32> CVarFactorySign(
+		TEXT("tc.Map.FactorySign"), 0,
+		TEXT("1: a town with factories wears a small stamped plate to the right of its name, a works and how many (\"3/5\" where two of five are known to be out of use): brass for the player's own, dark red for a country's at war with him, steel for the rest; it takes the place of the notches on the standing tag, and from far off a town of two factories or more keeps it where its name is hidden; 0 the notches alone, as before (as -TheaterFactorySign)."));
+}
+
+bool ACampaignPlayerController::IsFactorySignStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterFactorySign"));
+	return bAsked || CVarFactorySign.GetValueOnGameThread() != 0;
+}
+
+bool ACampaignPlayerController::WantsTownRows()
+{
+	return IsTownStandingStyle() || IsFactorySignStyle() || ACampaignMapActor::BigWorksWanted();
 }
 // ---- (end release 2)
 
@@ -5893,13 +5967,17 @@ void ACampaignPlayerController::GetMapLetters(TArray<FMapLetter>& Out) const
 	int32 Width = 0, Height = 0;
 	GetViewportSize(Width, Height);
 	const TheaterSpeed::FEye OneView(this); // (the view worked out once for every letter: see TheaterSpeed)
-	auto OnScreen = [this, &OneView](const FVector2D& MapPoint, double Lift, FVector2D& OutScreen)
+	// (every letter of a word, and both its axes, in the one turn of the world its middle is nearest the eye in: a name
+	// half a world away was torn between two turns, and one stroke of it lay as a bright line right across the screen)
+	FVector WordMiddle = FVector::ZeroVector;
+	auto OnScreen = [this, &OneView, &WordMiddle](const FVector2D& MapPoint, double Lift, FVector2D& OutScreen)
 	{
-		return OneView.Project(Map->SurfacePoint(MapPoint.X, MapPoint.Y, Lift), OutScreen);
+		return OneView.ProjectWith(WordMiddle, Map->SurfacePoint(MapPoint.X, MapPoint.Y, Lift), OutScreen);
 	};
 	const float Provinces = FMath::GetMappedRangeValueClamped(FVector2f(6500.0f, 8500.0f), FVector2f(0.8f, 0.0f), Distance);
 	for (const ACampaignMapActor::FMapWord& Word : Map->GetMapWords())
 	{
+		WordMiddle = Map->MapToWorld((Word.From.X + Word.To.X) * 0.5, (Word.From.Y + Word.To.Y) * 0.5);
 		if (Word.bRegion)
 		{
 			// A province's name: one piece of lettering lying on the ground, read from wherever the table is seen.
@@ -6002,7 +6080,7 @@ void ACampaignPlayerController::GetColoursOnScreen(TArray<FBox2D>& Out) const
 		FVector Middle;
 		double Radius = 0.0;
 		FVector2D At, Top;
-		if (Piece && Piece->GetColours(Middle, Radius) && OneView.Project(Middle, At) && OneView.Project(Middle + Up * Radius, Top)
+		if (Piece && Piece->GetColours(Middle, Radius) && OneView.Project(Middle, At) && OneView.ProjectWith(Middle, Middle + Up * Radius, Top)
 			&& At.X > -60.0 && At.X < Width + 60.0 && At.Y > -60.0 && At.Y < Height + 60.0)
 		{
 			// (the cloth, and the strength plate that hangs under it)
@@ -6061,15 +6139,37 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 	// this height keeps its tag alone, so that the whole map reads as where the value is. Those are gathered here (on the
 	// stack: this runs every frame), and at most the 40 highest on the screen handed over, after the name plates.
 	const bool bStanding = IsTownStandingStyle() && TownStandingRows.Num() > 0;
+	// (release 2, tc.Map.FactorySign; Brian, 24 December 2026: a town of two factories or more keeps its sign where its
+	// name is hidden too, from the middle distance a town of one as well; they go before others of the same standing)
+	const bool bFactorySigns = IsFactorySignStyle() && TownStandingRows.Num() > 0;
+	const int32 FewestShown = State == 0 ? 2 : 1;
+	auto BareLevel = [this, bStanding, bFactorySigns, FewestShown](int32 RegionId) -> int32 // (0: nothing of the town is shown without its name)
+	{
+		const FTownStandingRow& Row = TownStandingRows[RegionId];
+		const int32 Tagged = bStanding && Row.Now >= TheaterTownStanding::BareFrom ? Row.Now : 0;
+		const int32 Signed = bFactorySigns && Row.bKnown && Row.Factories >= FewestShown ? (Row.Factories == 1 ? 1 : FMath::Min(4 + Row.Factories, 9)) : 0;
+		return FMath::Clamp(FMath::Max(Tagged, Signed), 0, 9);
+	};
 	TArray<TPair<const ACampaignMapActor::FPlateSpot*, FVector2D>, TInlineAllocator<160>> BareTags;
 	// ---- (end release 2)
 	for (const ACampaignMapActor::FPlateSpot& Spot : Map->GetPlateSpots())
 	{
-		if (Spot.Tier > State && !FarKept.Contains(Spot.Region))
+		// ---- (release 2, exile.ts; the Mac's pictures of 24 December 2026: Holland fought on from Batavia and Batavia wore
+		// no capital's mark) A government that has sailed to its colonies: the town it sits in wears the capital's star and
+		// plate and is named from any height as a capital is, and the capital it left wears neither while it is away. The
+		// towns' own models are as the map's file has them.
+		bool bSeatHere = false, bSeatGone = false;
+		for (const FIntPoint& Moved : View.SeatsMoved)
+		{
+			bSeatGone = bSeatGone || Moved.X == Spot.Region;
+			bSeatHere = bSeatHere || Moved.Y == Spot.Region;
+		}
+		// ---- (end release 2)
+		if (Spot.Tier > State && !bSeatHere && !FarKept.Contains(Spot.Region))
 		{
 			// ---- (release 2, tc.Map.TownStanding)
 			FVector2D BareAt;
-			if (bStanding && TownStandingRows.IsValidIndex(Spot.Region) && TownStandingRows[Spot.Region].Now >= TheaterTownStanding::BareFrom
+			if ((bStanding || bFactorySigns) && TownStandingRows.IsValidIndex(Spot.Region) && BareLevel(Spot.Region) > 0
 				&& OneView.Project(Spot.World + Toward * Spot.Reach, BareAt)
 				&& BareAt.X > -40.0 && BareAt.X < Width + 40.0 && BareAt.Y > -20.0 && BareAt.Y < Height + 20.0)
 			{
@@ -6088,9 +6188,9 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 		Plate.At = Screen;
 		Plate.Name = Spot.Name;
 		Plate.Line = bWorth && Map->IsWealthShown() ? Spot.Line : FString(); // (what a place pays is on the pointer's tip, and on its plate only in the wealth view)
-		Plate.bCapital = Spot.Tier == 0;
+		Plate.bCapital = (Spot.Tier == 0 && !bSeatGone) || bSeatHere; // (release 2, exile.ts: the mark is the seat of government's)
 		Plate.bFar = State == 0;
-		Plate.Rank = Spot.Rank;
+		Plate.Rank = Spot.Rank + (bSeatHere && Spot.Tier != 0 ? 1000 : 0); // (a seat of government ranks as a capital among the plates)
 		Plate.Region = Spot.Region;
 		const FString Holder = View.RegionHolder.IsValidIndex(Spot.Region) ? View.RegionHolder[Spot.Region] : (Data.Regions.IsValidIndex(Spot.Region) ? Data.Regions[Spot.Region].Owner : FString());
 		if (const FCampaignNation* Nation = Data.FindNation(Holder))
@@ -6100,6 +6200,10 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 		if (bStanding)
 		{
 			PutTownStanding(Plate); // (release 2, tc.Map.TownStanding: the tag at the plate's left end)
+		}
+		if (bFactorySigns)
+		{
+			PutFactorySign(Plate, Holder, View); // (release 2, tc.Map.FactorySign: the sign at its right end)
 		}
 	}
 	// (The same read of run 4.) The plates are laid down in this order and a plate that would overlap one already down is
@@ -6121,7 +6225,7 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 		int32 Room[10] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 		for (const TPair<const ACampaignMapActor::FPlateSpot*, FVector2D>& Bare : BareTags)
 		{
-			++Room[FMath::Clamp(TownStandingRows[Bare.Key->Region].Now, 0, 9)];
+			++Room[BareLevel(Bare.Key->Region)];
 		}
 		int32 Left = TheaterTownStanding::BareMost;
 		for (int32 Level = 9; Level >= 0; --Level)
@@ -6131,7 +6235,7 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 		}
 		for (const TPair<const ACampaignMapActor::FPlateSpot*, FVector2D>& Bare : BareTags)
 		{
-			const int32 Level = FMath::Clamp(TownStandingRows[Bare.Key->Region].Now, 0, 9);
+			const int32 Level = BareLevel(Bare.Key->Region);
 			if (Room[Level] <= 0)
 			{
 				continue;
@@ -6147,7 +6251,14 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 			{
 				Tag.Colour = FLinearColor(Nation->Color);
 			}
-			PutTownStanding(Tag);
+			if (bStanding && TownStandingRows[Tag.Region].Now >= TheaterTownStanding::BareFrom)
+			{
+				PutTownStanding(Tag);
+			}
+			if (bFactorySigns)
+			{
+				PutFactorySign(Tag, BareHolder, View); // (release 2, tc.Map.FactorySign)
+			}
 		}
 	}
 	// ---- (end release 2)
@@ -6429,6 +6540,32 @@ void ACampaignPlayerController::NoteTownStanding(const FCampaignView& View)
 				: Town.Size.Equals(TEXT("town"), ESearchCase::IgnoreCase) ? 1 : 0;
 		}
 	}
+	// ---- (release 2, tc.Map.BigWorks: the great works beside the towns stand one hall for each, by the same count)
+	{
+		TMap<int32, int32> Counted;
+		for (int32 Region = 0; Region < TownStandingRows.Num(); ++Region)
+		{
+			if (TownStandingRows[Region].bKnown)
+			{
+				Counted.Add(Region, TownStandingRows[Region].Factories);
+			}
+		}
+		Map->ShowFactories(Counted);
+	}
+	// (tc.Map.FactorySign: and whom he is at war with, for the red of their signs; View.Wars holds every pair at war, two by two)
+	FactoryFoes.Reset();
+	for (int32 Index = 0; Index + 1 < View.Wars.Num(); Index += 2)
+	{
+		if (View.Wars[Index] == View.Human)
+		{
+			FactoryFoes.Add(View.Wars[Index + 1]);
+		}
+		else if (View.Wars[Index + 1] == View.Human)
+		{
+			FactoryFoes.Add(View.Wars[Index]);
+		}
+	}
+	// ---- (end release 2)
 	// The damage he knows of: his own towns' and those his intelligence reaches, as their plates under the name say it
 	// (the rules' list has every town's, but another country's ruins are not his to see unless his eyes are there).
 	for (FTownStandingRow& Row : TownStandingRows)
@@ -6467,6 +6604,19 @@ void ACampaignPlayerController::PutTownStanding(FTownPlate& Plate) const
 	Plate.StandingHollow = Row.Hollow;
 }
 
+// ---- (release 2, tc.Map.FactorySign; Brian, 24 December 2026: "Make factories more noticeable on the map")
+void ACampaignPlayerController::PutFactorySign(FTownPlate& Plate, const FString& Holder, const FCampaignView& View) const
+{
+	if (!TownStandingRows.IsValidIndex(Plate.Region) || !TownStandingRows[Plate.Region].bKnown || !Map.IsValid())
+	{
+		return;
+	}
+	Plate.Factories = TownStandingRows[Plate.Region].Factories;
+	Plate.FactoriesOut = FMath::Min(Map->FactoriesLostAt(Plate.Region), Plate.Factories);
+	Plate.FactoriesOf = Holder == View.Human ? 1 : FactoryFoes.Contains(Holder) ? 2 : 0;
+}
+// ---- (end release 2)
+
 FString ACampaignPlayerController::TownStandingLine(int32 RegionId) const
 {
 	if (!IsTownStandingStyle() || !TownStandingRows.IsValidIndex(RegionId) || !Map.IsValid() || !Map->GetData().Regions.IsValidIndex(RegionId))
@@ -6499,9 +6649,10 @@ FString ACampaignPlayerController::TownStandingLine(int32 RegionId) const
 	if (Row.Factories > 0)
 	{
 		FString Works = FString::Printf(TEXT("%d %s"), Row.Factories, Row.Factories == 1 ? TEXT("factory") : TEXT("factories"));
-		if (Row.Hollow > 0)
+		const int32 OutOfUse = IsFactorySignStyle() ? Map->FactoriesLostAt(RegionId) : Row.Hollow; // (release 2, tc.Map.FactorySign: the same count as its sign)
+		if (OutOfUse > 0)
 		{
-			Works += FString::Printf(TEXT(" (%d out of use)"), Row.Hollow);
+			Works += FString::Printf(TEXT(" (%d out of use)"), OutOfUse);
 		}
 		Parts.Add(Works);
 	}
@@ -7384,13 +7535,24 @@ void ACampaignPlayerController::OpenHowToPlay()
 		Section.Heading = ArmsHeading();
 		Section.Body = Arms;
 	}
-	if (IsTownStandingStyle() || IsBuildDoorStyle())
+	if (IsTownStandingStyle() || IsFactorySignStyle() || IsBuildDoorStyle())
 	{
 		FDocumentSection& Section = Guide.Sections.AddDefaulted_GetRef();
 		Section.Heading = TEXT("YOUR TOWNS");
 		Section.Body = IsTownStandingStyle()
 			? TEXT("The number on the tag by a town's name, 1 to 9, says what the town is worth: what it pays its country each month, and how much it counts toward winning the war. Each notch at the tag's foot is a factory.")
 			: TEXT("");
+		// ---- (release 2, tc.Map.FactorySign and tc.Map.BigWorks)
+		if (IsFactorySignStyle())
+		{
+			Section.Body = IsTownStandingStyle() ? Section.Body.Replace(TEXT(" Each notch at the tag's foot is a factory."), TEXT("\n")) : FString();
+			Section.Body += TEXT("The plate with a factory on it says how many factories a town has: gold for yours, red for a country at war with you, grey for everyone else. Tanks, planes and guns are built in them, so they are worth guarding, bombing and capturing. \"3/5\" means that two of the five are known to be out of use.");
+			if (ACampaignMapActor::BigWorksWanted())
+			{
+				Section.Body += TEXT(" Beside the town stands a brick hall with a tall chimney for each.");
+			}
+		}
+		// ---- (end release 2)
 		if (IsBuildDoorStyle())
 		{
 			Section.Body += Section.Body.IsEmpty() ? TEXT("") : TEXT("\n");
@@ -10725,6 +10887,31 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 	// each gate, never kept from the top of the tick: a march given by this very tick's release must already hush this
 	// tick's road and tip, or their questions would wait out the whole order on the frame of the press.
 
+	// (Speed, tc.Speed.HandAhead; the Mac's campaign logs of 23 December 2026: the frame in which an army was taken in
+	// hand was 42 to 72 ms long, 15 to 20 of it the rules' answers.) The pointer resting on one of his flags that is not
+	// in hand, or pressed there and waiting to see whether it is a click: what its army will ask of the rules as it is
+	// taken up is asked now, beside the table, so that the press finds it answered. The same flag two frames running: a
+	// pointer only passing over a flag asks nothing. (Asked once: the rules' session knows what it has kept.)
+	{
+		AArmyPiece* Rested = !bBusy && !IsAnswering() && !bRightHeld && (!bLeftHeld || WaitingFlag.Get() == PointedPiece) && !bPointerOverPanel
+			&& PointedPiece && RingedPiece.Get() != PointedPiece && CanPickUp(PointedPiece) ? PointedPiece : nullptr;
+		if (Rested && RestedFlag.Get() == Rested)
+		{
+			HandAheadIn(Rested->GetRegionId());
+		}
+		RestedFlag = Rested;
+	}
+	// (The same, in a run's steps: the press that follows the rest, a quarter of a second on. See PickUpRested.)
+	if (RestedPickUp != INDEX_NONE && FPlatformTime::Seconds() >= RestedPickUpAt)
+	{
+		const int32 RestedDue = RestedPickUp;
+		RestedPickUp = INDEX_NONE;
+		if (!bBusy && !IsAnswering())
+		{
+			PickUpArmyIn(RestedDue);
+		}
+	}
+
 	// (The UI director's 84.3 check, item 3.) An army picked up by a hand: once the view is still and its tray is laid out,
 	// the map is framed so the ground it can reach lies clear of the tray, the chips and every other panel. A press that
 	// becomes a carry, a turn of the view or an order given first leaves the map where it is.
@@ -13563,6 +13750,26 @@ void ACampaignPlayerController::OfferWarOnSelected()
 	OfferWar(SelectedRegion, false); // asked from the panel: no army is on its way there
 }
 
+void ACampaignPlayerController::HandAheadIn(int32 RegionId)
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || !Map.IsValid() || RegionId == INDEX_NONE || RegionId == ArmyRegion)
+	{
+		return; // (the army in hand has asked already)
+	}
+	// (the nation's adjective, as RefreshOrders names an army with no general: "the German army")
+	const FString& Human = Session->GetView().Human;
+	const FCampaignNation* Nation = Map->GetData().FindNation(Human);
+	Session->HandAhead(RegionId, Nation && !Nation->Adjective.IsEmpty() ? Nation->Adjective : Human);
+}
+
+void ACampaignPlayerController::PickUpRested(int32 RegionId)
+{
+	HandAheadIn(RegionId);
+	RestedPickUp = RegionId;
+	RestedPickUpAt = FPlatformTime::Seconds() + 0.25;
+}
+
 bool ACampaignPlayerController::PickUpArmyIn(int32 RegionId)
 {
 	FCampaignSession* Session = GetSession();
@@ -15411,10 +15618,14 @@ void ACampaignPlayerController::OrderTo(int32 RegionId, const FVector* CarriedFr
 			WarPrompt.Confirm = FText::FromString(TEXT("SEND THEM IN"));
 			return;
 		}
-		const TArray<FCorpsMove> Convoys = Session->Ship(PickedCorps, RegionId);
+		// (Release 2; the Pacific playtest of 24 December 2026) The rules answer the order in plain words, ship().said: who
+		// went and what the crossing cost, who stayed behind and why. It is shown in the place of the one fixed line, and
+		// after an order that went in part; where the rules say nothing the fixed line and the tray's own note stand.
+		FString ShipSaid;
+		const TArray<FCorpsMove> Convoys = Session->Ship(PickedCorps, RegionId, &ShipSaid);
 		if (Convoys.Num() == 0)
 		{
-			Notify(TEXT("No corps could sail: there is no room there, or no shipping left this month."));
+			Notify(ShipSaid.IsEmpty() ? FString(TEXT("No corps could sail: there is no room there, or no shipping left this month.")) : ShipSaid, ShipSaid.IsEmpty() ? 5.0 : 9.0);
 			return;
 		}
 		ShowWar(Session->GetView(), Convoys, CarriedFrom);
@@ -15429,7 +15640,11 @@ void ACampaignPlayerController::OrderTo(int32 RegionId, const FVector* CarriedFr
 		bBySea = false;
 		RefreshOrders();
 		SelectRegion(RegionId);
-		if (!Staying.IsEmpty())
+		if (!ShipSaid.IsEmpty())
+		{
+			Notify(ShipSaid, 9.0);
+		}
+		else if (!Staying.IsEmpty())
 		{
 			Notify(Staying, 8.0);
 		}
@@ -15542,6 +15757,19 @@ void ACampaignPlayerController::OrderTo(int32 RegionId, const FVector* CarriedFr
 			{
 				Notify(Why, 10.0);
 				return;
+			}
+			// (Release 2, the Mac's pictures of 23 December 2026.) A coast across the water: "They cannot get there" is
+			// untrue where the ships could take them this month, so the line names the button that does it. The one place
+			// is asked first, for the whole list is the longer question; an army with no way by sea hears the old line.
+			if (Session->WhyNotBySea(PickedCorps, RegionId).IsEmpty())
+			{
+				TArray<int32> Ports, Beaches;
+				Session->SeaReach(PickedCorps, Ports, Beaches);
+				if (Ports.Contains(RegionId) || Beaches.Contains(RegionId))
+				{
+					Notify(TEXT("They cannot march there this month. By sea they can: press BY SEA on the army's bar, then right-click there again."), 9.0);
+					return;
+				}
 			}
 		}
 		if (bBySea)
@@ -16437,7 +16665,7 @@ void ACampaignPlayerController::ShowWarRest(const FCampaignView& View)
 {
 	THEATER_SPEED_SCOPE(ShowWarRest);
 	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
-	if (IsTownStandingStyle())
+	if (WantsTownRows()) // (release 2, tc.Map.FactorySign and tc.Map.BigWorks count the factories from the same rows)
 	{
 		NoteTownStanding(View); // (the rules' list of towns once a month; the standings again from it and the view's damage)
 	}
@@ -16590,7 +16818,12 @@ namespace
 		// (He has read your book, release 2, foreseen.ts: its two lines, "Your habit" the warning one failed attack ahead
 		// and "Expected" the defence waiting for him, are among the lines that matter most. A warning folded away behind
 		// SHOW ALL LINES warns nobody. Neither line is ever on a ticket while that rule is off.)
-		static const TCHAR* const Key[] = { TEXT("Forces"), TEXT("Troops"), TEXT("Dug in"), TEXT("Supply"), TEXT("Earlier attacks"), TEXT("Weight of attack"), TEXT("Your habit"), TEXT("Expected") };
+		// (Release 2, the Mac's pictures of 23 and 24 December 2026.) So are the lines that answer an order of the
+		// player's own: radio silence, and the surprise it was kept for or why there is none (radiosilence.ts), the storm an army waited for
+		// (stormwait.ts), and after the battle what the prisoners say (spychecks.ts). They were folded away, and the card
+		// never told the player that the month's waiting had paid. Each is on a ticket only when its order was given.
+		static const TCHAR* const Key[] = { TEXT("Forces"), TEXT("Troops"), TEXT("Dug in"), TEXT("Supply"), TEXT("Earlier attacks"), TEXT("Weight of attack"), TEXT("Your habit"), TEXT("Expected"),
+			TEXT("Radio silence"), TEXT("Surprise"), TEXT("No surprise yet"), TEXT("Under the storm"), TEXT("Prisoners talk") };
 		TArray<FString> Lines, Main;
 		for (const FTicketLine& Line : Ticket)
 		{

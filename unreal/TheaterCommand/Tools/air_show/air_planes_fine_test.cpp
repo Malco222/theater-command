@@ -189,7 +189,8 @@ namespace
 		{ "Fw190", 2537411u, 0xa666ea48c0952b11ull }, { "CarrierFighter", 2517485u, 0xfc413e2b2d621503ull },
 		{ "Fighter", 2352586u, 0xcd8a7f943b302496ull }, { "Warhawk", 2630123u, 0x73adff5109ec80b9ull },
 		{ "Betty", 6453047u, 0x60dc73d7974b0fdull }, { "Nell", 5777781u, 0x530a3f86f2ce3cefull },
-		{ "SM79", 5923119u, 0xd74d86529766c0f9ull },
+		// (her cabin, her windows and her dorsal gunner laid anew by Tools/sm79_cabin.py, 24 December 2026)
+		{ "SM79", 6320203u, 0x77432606d73f7618ull },
 	};
 
 	/** The flight core's engines for the four before the row was there (AirShow.cpp at fb268aacc). */

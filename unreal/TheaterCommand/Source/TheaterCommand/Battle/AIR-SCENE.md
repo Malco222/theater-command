@@ -3587,6 +3587,27 @@ with what they send (nothing of it is in any recording today, so every golden st
    chase-view, strike-marks, dead-engine and ace stills pick their own aircraft as before. `RideTypeOnly` in
    `AirBattle.cpp` and its one call where a ride is chosen: Unreal-only, not built in the cloud. Asked for by the Mac
    update, 23 December, to see the finer Dauntless's gunner and her stars close up (items 117 and 118).
+   **The picture of the moment** (24 December 2026; a picture run only, nothing in a battle he plays). The still
+   "10-dead-engine" rides a bomber whose engine is already dead, so no picture from the Mac had the wing going down or
+   the airscrew winding to its stop. The picture run now has "10b-engine-dies". `Battle/AirDiesShot.h` (plain C++,
+   flown by the tests) keeps every aircraft's dead engines from frame to frame; the frame a bomber shown and flying,
+   her bay shut, loses her first engine, one off her centre line, the run's eye goes to her at once, on the side of
+   that engine, in the ride view the dead-engine still uses. Her picture is taken `AirDiesShot::After` air seconds
+   later, 1.9 with the show's numbers as shipped: her wing 7.3 of its 8 degrees down and only just on its way back,
+   the airscrew at an eighth of its speed, a turn and a half an air second, its blades seen. It is taken only if it
+   shows what it is for: the airscrew feathered and its blades told as seen, and her wing 3 degrees or more down
+   toward it (`WingLeast`). If not, or if she falls, goes out of sight, opens her bay or loses the ride first, she
+   is let go and the next bomber's first engine is waited for. The eye goes to her only once the formations have
+   met, with the row on, with no ride, ships, guns or parachutes picture holding it and none due within 8 real
+   seconds (`DiesClear`); from then until her picture is taken or she is let go every other picture waits, two
+   seconds at a time, as a ride picture waits for the ships picture. Measured by `air_engine_out_test` at his pace:
+   over Bremen two such bombers are let go first (one of them for an airscrew that windmills unfeathered), the
+   third has it, 61 air seconds after the run up, her wing 5.9 degrees down and the blades turning 9 degrees a frame;
+   taken each as it comes the raid has 3 such moments, the Lancasters' 4, the Heinkels' 10; with the row off none.
+   On the Mac the eye will mostly be another picture's at Bremen's first, so look for her in the log: "engine dies
+   picture: the eye on key N", then "engine dies picture on key N: her wing X degrees down", or "let go". The lines
+   in `AAirBattle::TakeShots`, the eye's side in the ride view, and the new members are Unreal-only, not built in
+   the cloud; `air_engine_out_test` T4 pins them. Not yet seen on the Mac.
 124. **Aircraft that look flown** (release 2, 23 December 2026, small hours; the Battle rules card's new row
    `flyPlaneGrit`, ON in `Release2Ship.cpp` since Brian's yes on his card, 23 December 12:41Z, which the card ties to
    its looking right on his MacBook Air on Saturday 26 December (shipped OFF until then); -TheaterAirPlaneGrit on for
@@ -3740,6 +3761,48 @@ with what they send (nothing of it is in any recording today, so every golden st
    kit pass unchanged (air_show's ship flak test, fx_lamps, air_ground, convoy_looks, sea_show, sea_waves). Look for, on
    the Mac: a burning bomber ridden inside a bomber stream (the Lancaster's ride stills, Bremen's `10-dead-engine`): thin
    haze low in the picture where the boards were; the smoke of the ridden bomber herself as before. Not yet seen there.
+130. **Old smoke as a rope of billows** (release 2, 24 December 2026; no row and no engine call: four keys a row of
+   `air_trails` in `Content/Effects/battle-fx.json`, read by the effects kit as the battle opens). What item 129 left:
+   from a few hundred metres to one side, the old smoke of a burning bomber was a flat paper fan. After `thin_after_s` a
+   trail is its long bars, one piece in six, each one smooth strip 50 m long (192 m where it was laid with its aircraft
+   over 1.2 km from the eye), with ruled sides and an angular fold at every join.
+   The rule: `old_lumps` 5 (on `fire`, `fuel`, `smoke` and `oil`; no other row has it) lays round lumps along each such
+   bar, more on a far-form bar by its length, never over 8. Each sits at its own place in the strip's length, on the
+   strip's own bowed line, the one to the one side of it and the next to the other by `old_lumps_off` [0.1, 0.45] of the
+   strip's half width there; it is `old_lumps_r` [0.5, 0.85] of that half width in size, `old_lumps_alpha` 0.55 as dense
+   as the strip is there and of the colour it is there, and comes in once the strip is `old_lumps_px` 40 pixels wide.
+   They are the kit's own lumps (`Bit::Lumps`, here `bLumpsAlong`), counted and thinned by the pool every puff's lumps
+   share (`game.lumps_most` 48 pieces, the widest first; `lumps_px_most`; `lumps_least_ink`): no new cost law, and never
+   more than 8 on each of 48 pieces in a frame.
+   Where they are not: on the young trail (they come in between a bar showing whole, `join_by` of `thin_after_s` old,
+   and as long again, so the trail as tuned is as it was); on a bar seen end on (`AlongSeen`: none within 7 degrees of
+   the trail's line, all from 30: the strip is drawn short and thin there, and round lumps, which no angle shortens,
+   piled from every bar down the trail into a black ball round the aircraft ahead, the view an eye in a bomber stream has
+   all the time); where item 129's rule or the distance rule has taken the strip from near the eye; and at an end of a
+   bar that has begun to let go of the piece next to it (gone by a tenth of the way: the far end lets go by the older
+   piece's clock, and the test found faint lumps left standing up to 108 m off the end of a bar that had shortened).
+   They melt as any lumps do before the bar itself draws in (`lumps_from`).
+   Nothing else is laid differently: every piece laid before is laid still, where it was and as dense. Without the keys,
+   or with `old_lumps` 0, every frame is as it was (the kit's code with the keys out passes parts A to G unchanged, and
+   part H lays the two frames). To leave it out of a build: take the four `old_lumps` keys out of a row.
+   Measured by the kit's own test (`Tools/fx_air_ten`, part H; what each check measured is in `old-lumps.txt`, the same
+   counts from g++ and clang++): 250 m abeam of a bomber burning on two engines, looking at her smoke 800 m behind her, 33
+   pieces before and 178 now, 145 of them lumps on 33 strips, the densest 0.49, the nearest 501 m behind her; a smoking
+   bomber's, 31 and 121; smoke laid in its far form, from 300 m, 29 and 117. Down the trail from 16 m over it: 5 lumps,
+   none over 200 m ahead, under a five-hundredth of the ink they have abeam (with the end-on guard out: 105 lumps, 47 of them
+   over 200 m ahead, seven tenths of that ink). Riding 16 m over it: none within 40 m of the eye. From 60 m beside the
+   young trail: none nearer than 341 m behind her (with the guard out: 160 m).
+   What it does not do: seen from just over a trail and along it, the old smoke is the soft fan it was (the lumps are out,
+   end on); each lump is a round fan flat to the screen, as every puff of the kit is; where lumps ride, the old trail is
+   a little darker than before. The bars' lumps take places in the pool of 48: in a frame with more wide puffs than that,
+   the widest keep theirs, as before.
+   Tried and dropped the same day: swelling a near-form bar's two sides point by point (`Bit::Billow`, which the far form
+   has): thorns, a triangle at every point, and a dark line down the middle.
+   Tests: `bash Tools/fx_air_ten/run.sh` (141 checks; g++ and clang++ print the same lines). With `AlongSeen` and the
+   young trail's guard taken out of a copy of the kit, three of part H's checks fail: down the trail, riding over it,
+   beside the young trail. Look for, on the Mac: a bomber burning a few hundred metres off in the stream, seen from the
+   side or from a rear quarter: her old smoke a lumpy rope with a broken edge where the smooth wedge was; the aircraft
+   straight ahead not ringed in black. Not yet seen there.
 125. **The other aircraft painted the new B-17's way** (release 2, 23 December 2026; the row `flyPlaneSkins`, shipped ON
    since Brian's yes, 23 December: "Add the repainted planes", if they look right and big raids stay smooth on his Mac; the game's half is item 120's "Any other aircraft"). Brian, 23
    December, right after "much better" on the calmer bombers: "make sure all the planes have the same level of detail
@@ -3778,6 +3841,15 @@ with what they send (nothing of it is in any recording today, so every golden st
    `tools/plane-skins/shot.py KIND today|0|1|2 VIEW OUT.png` draws one as the game would, today's file or a level of the
    pack, in one light, with its country's marks (needs bpy): test pictures for judging by eye, not the Mac's.
    A changed sheet needs `TC_REBUILD=M_AirHull`.
+   Found on the Mac on 24 December: a torn ghost star on a Mustang's right wing, on top, where her file has none. A marking is a
+   slab, and `Layer::Set` laid its inner face on the skin that faces the same way: the far side of any wing or fin thinner than
+   `MarkReach` (20 cm). 24 of the 29 types had it. A marking's face is now left out where the skin nearest to it is turned away
+   from it. No switch: it is the marks of `flyPlaneSkins` and the new B-17.
+   Later that day, laying a disc and a bar in every place every type is marked: that rule still let slivers through at the edges
+   of fins (SM.79 0.08 m2, D.520, LeO 451, the carrier fighter, C.202, the Lancaster), where a marking hangs past the skin and
+   nothing on its own side is nearer, and it left a bare strip 4 cm high across the Zero's tail number, whose nearest skin is the
+   underside of her tailplane's root. Now what lies under the skin it found is laid only if that is her nearest skin and it is not
+   past that skin's edge; what lies over it is left out only if her nearest skin faces the other way outright (a Pe-2's dive brake).
    The Hellcat's number moved 13 cm forward in her file, off the root of her tailplane.
    Found on the way: `AirGlass::Open` lines every wall within reach behind a pane, also a file's own inner wall that
    already faces the room; that copy faces outward a little under the skin, unseen close up, but a coarser level's
@@ -3786,8 +3858,10 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: `air_skins_test` (run.sh, clang++ too), over every pack but the new B-17's: reads whole and was written from
    the file beside it; her body, and a group for each part that turns; three levels, each coarser, with skin and fittings; skin on the sheet, never in the
    squares; corners wound to face out, facings a unit long and square to the sheet's right; her box inside the file's
-   and as wide; glass at every level; three sheets square and alike. `air_hull_test` K11 lays every type's stars and a group's colours on
-   its skin. Not yet: a look on the Mac, the cost of several painted types at once on the MacBook Air.
+   and as wide; glass at every level; three sheets square and alike; and a marking on one side of a wing laid on that side
+   alone. `air_hull_test` K11 lays every type's stars and a group's colours on
+   its skin, and a disc and a bar in each place it is marked: whole on their own
+   side, nothing on the other. Not yet: a look on the Mac, the cost of several painted types at once on the MacBook Air.
    Known and left: at the coarsest level the canopy's rim is jagged along the sill (seen from 75 m on); a wing's
    panels are the lines' own cells, so a panel crossed by no line is one tone; wheels are up in the file, so none are
    drawn; the far shape (beyond 300 m) is the file's own with item 124's dirt, and the change from sheet to points is
@@ -3811,7 +3885,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    Left as they are, seen by rights: the gunners in the open (Dauntless, Devastator, Sturmovik), the open waist and beam
    windows (B-17, Wellington), the He 111's upper hood open behind, the padding of a cockpit's rim. The slit under the hood's
    foot on the Betty, the Nell and the twin-engined bomber shows a finger of a pilot's waist inside it.
-   Known, not of this: the SM.79's windscreen is badly closed in the modeller's file (a hole over each pilot).
+   The SM.79's windscreen, badly closed in the modeller's file (a hole over each pilot), is item 132's.
    The first run left the glasses of the moved men's goggles where they had been, 2 to 8 cm off them (Betty, Nell, SM.79, the
    twin-engined bomber: eighteen glasses): moved after them the same evening. `air_glass_test` G1 finds a cup under every glass.
    Tests: `python Tools/men_inside.py --check Content/Models` (any Python with bpy, 2 minutes); air_planes_fine_test pins the
@@ -3864,7 +3938,223 @@ with what they send (nothing of it is in any recording today, so every golden st
    until now. Within 2,500 m she is drawn as what is left of her, cut at the same line, her strikes put by and the
    airscrews of the wing that went gone with it.
    The new B-17's wings, tail and fuselage are her own breaks (item 123) while `flyTornOff` is on; only her scraps are these.
-   Known: a painted type's piece wears her model file's paint, not her sheets', and a falling wing has no airscrew.
+   (A painted type's piece wore her model file's paint, not her sheets', and a falling wing had no airscrew: item 133.)
    Tests: air_wreck_test (over 12,000 checks: every part and scrap of all 42 aircraft files, near shape and far). Look for on the Mac:
    any aircraft breaking up near the eye (Bremen's Fw 190s and Bf 109s, a Lancaster over the Ruhr), no flat board anywhere, no
    jump in frames as one breaks up, and the lines "wreckage cut from the aircraft: ..." with each cut's faces and time.
+131. **A raid opens without standing still** (release 2, 24 December 2026; no row, no switch, no new asset). In all four raid
+   runs of the Mac's night of 24 December the picture stood for 1.2 to 2.5 s two seconds into the flyover, just after 24 close-up
+   B-17s were hung in one frame (found by the speed thread).
+   **What stood** (thirteen raid logs of 23 December laid side by side): the draw thread. In the nine where the ground was still being
+   painted it had frames of 0.5 to 1.2 s, and the last of them ended 0.35 to 0.47 s before the ground was laid, which is what the
+   last picture's smaller copies took: as the painter's last loop did. In the four where the ground was done first, the same 24
+   bombers cost three or four frames of 0.10 to 0.18 s, as long as the laying of one bomber's own marks. So the hanging itself is cheap; the
+   wait was for the pool (this is read off the logs' times, not seen in a trace). The painter's loops had the background's priority already, but went 64 rows a piece, and the engine puts such pieces together into
+   batches: one held its thread for 0.5 s and more. The opening's black, which lifts once frames come quick, waited on the same.
+   **The painter in small strokes** (`Battle/AirBands.h`): two rows of paint a piece, 32 of shadow, each a batch of its own
+   (`EParallelForFlags::Unbalanced`); the smaller copies of each picture the same way (`CampaignTextures::MakeLevels`, bAside), which
+   were one thread's 0.4 s. The take-off's field (item 127) too.
+   **And more than twice as fast** (`Battle/AirLand.cpp`'s `Memo`): what neighbouring points share is kept, not worked out anew (a
+   noise's corners, the seeds round a cell, a field's lie, its strips), and what cannot show at a point is not asked for. Bremen's three
+   pictures on 4 threads off the Mac: 10.96 s before, 4.4 to 4.9 now; the longest stroke 614 ms before, 14 now. On the live raid of
+   23 December the ground came 2.3 s after the black had lifted: it should be there with it now.
+   **A bomber's own marks two at a time, the nearest first** (`HullOwnBegin`, `HullOwnAtOnce`): all two dozen of a box were
+   asked in one frame and filled the pool. They are ready no later, for their meshes are made one every four frames as before.
+   Not a byte of any picture changes. air_ground's test holds that: 16 paintings of Bremen to b519bae2's painter (without the rims of
+   item 127, which that item had left failing), four with their rims to 54767a26's, and 256 rows whole, by 32 and by 2.
+   Look for on the Mac: "Air battle ground: ... painted aside in ..." well under its old 8 to 9 s; no frame over 200 ms in the three
+   seconds after "24 close-up shapes made" (the timing eye jumps into the box 2.0 s into the flyover, `-TheaterAirTimeEye`; in a
+   played raid it comes when the player goes to the formation); and "the opening held ..." no longer than before. Not timed on a Mac yet.
+132. **The SM.79 has a cabin** (release 2, 24 December 2026; no row, no switch, no engine call: `Tools/sm79_cabin.py`, her model
+   file, her pack and her sheets). Brian, 23 December: "make sure all the planes have the same level of detail and glass
+   cockpits"; hers was the one that did not. The modeller laid her hump, her pilots' cabin and her roof as three bodies
+   through one another, and the roof came out on top: sheet metal where her windscreen and side windows are, slivers of
+   glass standing out of it, and a dorsal gun out of a closed hump with nobody behind it. The tool cuts away all of her above the
+   shoulder from the wing's leading edge to behind the hump, near shape and far, and lays one skin there by the same three-view
+   the modeller measured: a framed windscreen with a middle post, two side windows and two rear windows a side, the open step
+   at the hump's end, and behind the glass a panel, a wheel before each pilot with his arms to it, a floor and a bulkhead.
+   Her dorsal gunner is her second pilot's shape stood in his opening, his hands at a gun that now has a breech. Near
+   90,621 triangles (86,974 before), far 9,344 (11,028).
+   With it: her pack and three sheets painted again (a changed sheet needs `TC_REBUILD=M_AirHull`; json and pack go together,
+   or the game refuses the pack), her row in `AirTurretLaws.h` for the gun over the cabin, which clears the wider roof at 20 to
+   25 degrees down where it was 22.5 to 30, and her pin in air_planes_fine_test. `men_inside.py` knows her gunner stands in
+   the open by rights, `planes_fine.py` her three crew. `tools/plane-skins/shot.py` drew every number twice as high as the
+   game does (`PaintedNumerals`: the mark's radius is its whole height), which had looked like a fault of the Wellington and
+   the Lancaster and was none.
+   Tests: planes_fine, glass, turret, gunners, skins, looks, wreck, bombs, perf, unit colours, box apart, shots, engine out.
+   Look for: the sky seen through her cabin from abeam, two pilots, a gunner behind the hump. Known: a hair line on the left of
+   her deck ahead of the windscreen, where the new skin laps the old.
+133. **A painted aircraft's wing falls in the paint it flew in, with its airscrews** (release 2, 24 December 2026; inside the row
+   `flyRealWreck`, no new row, switch or asset). Item 125 painted the 29 types; item 128 cut their pieces out of the model
+   file's plain shape. So near the eye a wing changed its paint in the frame it parted: soft-edged camouflage for sharp, no
+   wear, no plate edges, and an engine with no airscrew on it.
+   **The cut** (`AirWreck::TakeHull`, `TakeInk`): out of the pack she is drawn by, each point keeping its place on her sheet, and
+   out of what is laid over her, so that a star that the tear runs through is torn with the skin under it. What is new (her
+   frames, bars, the insides of her plates) reads the sheet's one white square (`Hull.White`) in its own colour. The burnt edge
+   is laid over the sheet's colour, so it is a lighter black there than on a plain one. One mesh with a section an ink (`ByInk`).
+   **Its ink** (`WreckPaint`): the four she wears herself, with her own share of dirt, not copies. Only a piece first told of
+   within 350 m through the lens, cut from her first level within 24 m and from her second farther out; the new B-17's scraps
+   always from her second, her first is 259,000 triangles. One shot down before her marks are laid falls without them, and the
+   log says so.
+   **Airscrews** (`AirWreck::Screw`, `AirParts::StoppedScrew`): a part takes those whose hubs are on it, standing still, each
+   stopped at another angle: the same blades her near disc shows when an engine is out. On what is left of her they are discs
+   that turn, as before.
+   What is laid on her skin (`FLaying::Ink`, `Far`) is now kept while the row is on, where it was let go once its mesh was made.
+   Off, all of that as before; and the plain types' cuts are the same to the byte (40 of 40 compared, built with clang++), but
+   for the airscrews on them.
+   Tests: air_wreck_test (now over 16,000 checks) cuts all 29 painted types and the new B-17 with a mark on each wing: every
+   point on a sheet, her skin where it was on it, marks and airscrews on the right part and no other, all of it in its four
+   inks. `AirBattleWreck.inl` was built against a stand-in for the engine with g++ and clang++ and run on packs: 13 to 63 ms a
+   cut on a thread. Not built by Unreal yet.
+   Look for on the Mac: "wreckage cut from the aircraft: ... in her painted sheets" with its times (a mesh well under 5 ms); a
+   Lancaster's or a Heinkel's wing falling near the eye in the same green and brown as the rest of her, her cross or roundel on
+   it, its airscrew still.
+134. **The Zero's number is on her fin** (release 2, 24 December 2026; her model file's own list of marks, nothing else: no row, no
+   new pack, no asset). It stood on her rear fuselage behind the tailplane's root: 4 parts in 10 of it hidden from straight
+   abeam and nearly all from a little above, in the plain paint as in the new. It is now where hers were worn, the middle of
+   the fin ahead of the rudder's hinge, as high as before. Looked at the same way, from abeam and 20 degrees up, down, ahead
+   and behind, no other painted type hides any of its number from abeam.
+   `build_plane.py` takes a third figure in a type's `code` for a number on the fin, its height.
+   With it: air_hull_test's own-side check (K11) had laid a number's place at twice its size (a number's radius is its whole
+   height), and keeps the old place too, for the ledge beside it. `shot.py` draws a number in the type's own ink.
+   Look for: a black number on a grey Zero's fin, both sides, whole; white on a green one.
+135. **Paint laid straight in** (release 2, 24 December 2026; `Battle/AirHullPack.h`, one line in `AirHull.cpp`: no row, no asset).
+   A marking was set down at the skin nearest to each of its points. Beside a raised rib that is the rib's edge, so a line of
+   skin about a centimetre wide stayed bare along each: a Wellington's number was crossed by a dozen of them (1,794 of 1,948
+   square centimetres laid; now 1,946). Each point now goes straight in from where the marking stands off her (`Straight`),
+   and the nearest skin still says which side of her it is on. One way for each whole coat (`WaysOf`): with each triangle's own,
+   two neighbours set their shared edge down in two places and a hairline of the coat below showed along a star's spokes.
+   `CoatsUnder` is as it was, its search for the coats made a function of its own (`CoatsOf`).
+   Tests: air_hull_test K11 now asks 98.5 in a hundred of every marking on its own side (it was 93; the least is 99.0), and
+   the new B-17's star has no point of a wrong coat.
+   Look for: a Wellington's number and roundel from the side, close: whole, with no fine slanting lines through them.
+136. **The nearest bombers are the detailed ones, and their letters are there first** (release 2, 24 December 2026; inside the rows
+   "flyB17New" and "flyPlaneSkins": no new row, no asset). Two faults, both read from the Mac's night of 24 December.
+   A battle kept 24 close-up shapes of the B-17, a bound from when each had one of her own, 31 to 37 MB. It went to the first 24
+   to come near and to no other: in 10 of the night's 18 raids it was used up, two seconds into the flyover in a raid of 48, and
+   the other half of the box stayed on the plain far shape however near the eye came, unless it rode one. The new B-17 and every
+   painted type of the finer eight draw their type's own meshes, so the bound is now on how many are near at once (24, as many
+   as were ever drawn before) and goes to the nearest: `Battle/AirNearest.h`, `NearRoomFor` before each frame's aircraft. Another
+   takes a place only where she is nearer than 0.85 of its distance, so two as far as each other never change places. At most
+   six have theirs hung in one frame (all 24 in one took 19 ms). A type with its rows off, or whose meshes could not be made,
+   keeps the old count.
+   What each B-17 wears of her own (item 120's letters, number and panels) was asked for once she was near, 100 to 150 ms on a
+   thread, so a cut to her showed her bare for half a second. `HullAhead` now asks for every bomber of the raid while she is
+   still far off, one at a time and only while none near is waiting, once the opening's own painting is done (the country's and
+   the take-off field's): some 7 s for a raid of 48. At most 64, about 1.8 MB each. The log says when all are laid.
+   Tests: air_nearest_test, new (33 checks): the eye flown along a box of 48 meets no plain bomber within 90 m (by the old
+   count, 2,869 pictures of one). Not built by Unreal yet, not on the Mac.
+   Look for: in a raid of 48, the bombers beside the one you ride all with guns, glass and rivets, also after many presses of
+   AIRCRAFT >; a cut to a B-17 with her letters on her from its first frame. "-TheaterAirB17FineNear=48" doubles the room, if
+   the Mac has the time to spare; the frames after a cut into the box are the ones to time.
+137. **The Wildcat's number stands clear of her star** (release 2, 24 December 2026; two model files' lists of marks, nothing else).
+   It stood ahead of the star, 23 cm into its white bar. It is now behind it, on the rear fuselage, tilted as the skin is there.
+   The Mustang's moves 5 cm aft: a number of two figures touched her star's edge. Measured on all 41 files that carry a number:
+   none is nearer its star, cross or roundel than 4 cm.
+   Tests: air_looks_test L4c. Look for: a whole white number between the Wildcat's star and her tail, both sides.
+138. **Every painted aircraft has a number of her own** (release 2, 24 December 2026; Brian, 23 December: "i want the
+   individuality of each bomber to be shown"; inside the row "flyPlaneSkins": no new row, no pack, no sheet, no asset). Item 120
+   gave each new B-17 her letters. Every other type of a battle wore one number: its marks are painted once for all of it.
+   `FMiniatureMesh::Numbers` notes where a model's number stands, `SkinPaint` leaves it out of the type's marks, and each
+   aircraft has her own laid in that place, in that ink, by `AirHullKinds::NumberFor` her key: 1 to 99, no two alike in any 99
+   that follow one another. It goes through the B-17's own queue (`HullOwns`, item 136): ahead of need, one at a time after the
+   opening's painting, at most 128 ahead, and a mesh every four frames. 20 to 80 ms on a thread each, 800 to 7,200 triangles.
+   A part of her that falls with her fuselage or tail on it, and what is left of her, wear it too; those cuts are hers alone.
+   A far shape (from 300 m) and its copies keep the type's number: nobody can read it there.
+   The log's line of item 136 ends "Painted aircraft: each one's own number laid: N of them, M before."
+   Tests: air_hull_test K10, air_wreck_test. Run against a stand-in for the engine over all 29 types: the number lies where the
+   type's did, to the last point, and is there on the first frame near. Not built by Unreal yet, not on the Mac.
+   Look for: two or three Spitfires, Mustangs or Lancasters side by side, each with a different number, also right after a cut.
+139. **The target lies in the sun** (release 2, 24 December 2026; inside the row "flyBombBreak": no new row, no asset). The Mac's
+   night of 24 December: Bremen under the clouds near black at half past twelve. The break in the deck lets the eye see the
+   city, but the light that comes through it falls down-sun, 6 km off under Bremen's 13 degree sun, so the city itself lay in
+   the deck's shade with a sixth of the sun. `AirSky::OpenTarget` lets all of it through to the target out to 4.5 km from the
+   aim, faded into the deck's shade over 3.5 km more, as `HomeSun` does for the take-off's field; it is laid with the deck's
+   shade (`LayDeckShade`) and again when the field's own gap is opened. Only a land target with a break has it: ships under
+   a deck (`bShips`) are as they were.
+   The log: "the target under its break in the clouds gets 1.00 of the sun".
+   Tests: air_bomb_eye_test, on Bremen's and the Lancasters' raids, at a sun 13, 30 and 60 degrees up: over 0.98 of the sun
+   on every burst in the picture and within 4 km of the aim, the deck's own shade from 9 km out, nothing darker anywhere.
+   Look for: the city's streets, river and fields to be told apart in the bomb run and after the bombs have struck.
+140. **Bombs no longer stand on the city in square bars** (release 2, 24 December 2026; `far.bombs` in
+   `Content/Effects/battle-fx.json`, `FarPart` in the effects kit, one call in the air battle: no row, no asset). A bomber's
+   nine to twelve bombs strike some 13 m apart, and each laid the same cloud 60 m across, so a stick was one even bar with
+   straight sides and square ends, and white. Now no two clouds are alike (`loose` on a part: its width, its place, its tint,
+   its climb), and one to three smaller ones roll out of each in its first two seconds. `ground_light.town` 0.45: brick dust
+   and soot, not flour. Only a part that stands for one bomb; a part drawn out along a row (the land battles') is as it was.
+   What a bomb strikes: the flight core knows only the open sea, so a bomb in the Weser threw up earth and left a crater in
+   the water. `AAirBattle::BombGround` asks the painted country (`Painter::What`, about a microsecond) and gives the kit
+   "town", "woods", "water" or "earth" (`AirLand::BurstsOn`); a stage's ground is earth as before.
+   To leave the look out: take the `loose` and `ground_light` keys out; every bomb then lays the pieces it laid.
+   Tests: `Tools/fx_air_ends` (the bombs), air_field_test (the grounds).
+   Look for: a ragged gray cloud over the city that grows and drifts, white columns where a stick crosses the river.
+141. **A smoke trail's end** (release 2, 24 December 2026; the effects kit, and `game.trail_fray` in battle-fx.json: no row, no
+   asset). The Mac's black slab behind a bomber, its square cut and the ruled edges at Oahu and behind the Lancaster were four
+   faults of `TheaterFxCore`:
+   - when a crew puts a fire out, or smoke catches fire, the trail goes on as another kind and the kit forgot which of its
+     long lengths hung behind it: every old short piece came back to stand in for its length, so the whole trail turned twice
+     as dark, in square steps. Each run of a trail now keeps the count of its own (`RunGone`, `NewRun`, `Bit::Run`);
+   - the first piece of the new kind started where the aircraft was, a gap of up to 190 m behind her from far off. It now
+     reaches back to the last piece of the old, and shows, pales and comes up by both ends' own clocks;
+   - a trail's last length ended square. It now thins toward its last piece and is slowly eaten back (`trail_fray`: over 1 s of
+     flight, 1.5 s after the end; over 4 s of it, 6 s after): fire put out, aircraft gone, or a place given up to another trail.
+     Smoke handed from one kit to the other as she falls through the cloud's base does not fray (`TrailStop(Id, true)`);
+   - where a strip's side bows out more than its neighbour, its two fans were laid back over themselves, a dark ruled line
+     along the trail. A point drawn in past the line from the strip's middle to its next corner is now held on that line.
+   To leave the fray out: take `trail_fray` out. The other three have no key: they are faults.
+   Tests: `Tools/fx_air_ends`, new: 18 checks, 13 of which the kit fails as it was. A fire put out 2.5 km off: the largest step
+   along the trail 0.4 pixels, before 10.6; the fold's 0.2, before 62.9. `Tools/battle_fire/golden-film-off.txt` is made again.
+   Look for: a bomber whose crew puts out an engine: the black trail stays, turns white at the engine and thins away.
+142. **Wheeler Field under the American take-off** (release 2, 24 December 2026; inside the row "flyHomeField": no new row, no
+   asset). The Mac's night of 24 December, Oahu: the Warhawks took off over bare golden hills. Items 121 and 127 lay a field only
+   over a country the painter painted; a stage's land is a mesh, a point every 150 m, made to be seen from the raid's height.
+   `Battle/AirStageLand` paints that same land from close to, for that shot alone, by the stage's own colours: where it is
+   green, sugar cane and pineapple in plots with rows and red dirt lanes; where it is red earth, fields newly planted; where
+   dark, forest; wooded gulches between them, plantation camps, the town of Wahiawa and the reservoir where the map has them.
+   Toward the last picture's edge it runs out into the stage's own colours. The pictures lie on the land's own triangles
+   (`Under`) and all that stands there is lifted onto the slope (`Drape`), so nothing hangs in the air or sinks.
+   - The squadron takes off along the stage's own runway (`Flyover::SetStrips`: 70 degrees by the compass at Wheeler), no
+     longer straight at the harbour; so the shot looks north-east over the field to the mountains, not into the low sun.
+   - `Site.bUntouched`: the field as it stood that morning, no hangar burnt, no craters, no flak posts, fourteen Warhawks
+     wing to wing in two rows on the apron, two in pens and four taxiing out; palms along the huts.
+   - The stage's bare gray strip there is left out while the field shows (`ShowRunwayBy`): each runway of a stage is a mesh of
+     its own now (`AirGround::TakePaint`), eleven faces to three on Midway, fifteen to seven on Oahu.
+   - No field where the land is too steep or at the water's edge (Ford Island, Haleiwa): the shot is as it was.
+   It is asked for as the flyover begins, 9.5 s before its shot, for there is no ground of the battle's own to wait for.
+   The log: "the take-off's field, USA: ... faces in ... pieces, ... laid ... s before its shot", or why there is none.
+   Tests: air_field_test, over the Oahu stage itself (`Tools/air_show/stage_ground.h` reads and paints a stage as the scene does).
+   Look for: the first picture of the third shot: a runway under them, hangars and rows of parked fighters to the left, green
+   and red fields beyond, no gray slab across the grass, no edge where the painted ground ends; the glide away clean.
+143. **The take-off's shot waits for its field** (release 2, 24 December 2026; inside the row "flyHomeField": no new row, no asset).
+   In one of the Mac's runs of 24 December Bremen's third shot came without its airfield. A field over a painted country can be
+   asked for only once the battle's own ground is laid; that run's ground was late, the field was asked for 2.4 s before its shot,
+   and a field still being made as its shot begins is left out whole. Item 131's faster painter makes that rare (both together 7 s
+   on four cloud threads, 9.5 s are there), but a warm Mac may still be late.
+   - `Flyover::Clock`: while the field is being painted or laid (`HomeMaking`), the opening's clock stands 1 ms before the cut to
+     the third shot, `FieldWait` = 3 s of real time at most, and goes on with the very frame that has the field whole. Only that
+     clock stands: the eye rests where the second shot ends anyway, and the bombers, flak and clouds of the picture go on.
+   - A field made in time, a stage without one, an opening without a scramble, the row off: the clock is as it was.
+   - Later than 3 s: left out whole as before.
+   The log: "the take-off's shot waited ... s for its field", or, left out, how long it had waited.
+   Tests: air_field_test, on all eight recordings with a scramble: no wait; 1.2 s late is 1.2 s of wait with the eye at rest; never
+   made is 3 s, also at a picture a second.
+144. **The dark film look in the air** (release 2, 24 December 2026; row "flyFilmLook", "The dark film look in the air", OFF
+   until Brian's pick; `-TheaterAirFilmLook` / `-TheaterAirNoFilmLook`). His words of 23 December: "gritty and dark not
+   pristine", "like a 3d movie production". What the Mac's pictures of 24 December measure: half of a raid's picture over Bremen
+   lies above 204 to 221 of 255; the silver Mustang's side is 226 to 240, white paint; Oahu's Zero 235 on a paint of 143. The
+   battles' grade leaves the light as it comes (0 stops) at a contrast of 1.42; the land battles were taken half a stop down on
+   22 November, the air never was.
+   `Battle/AirFilmLook.h`, laid over the grade as the eye is made (`AAirBattle::FilmLook`): over land 1.05 stops down at a
+   contrast of 1.30 and the darks (light up to 0.28) given 1.75 times their light back, so only what is bright comes down.
+   A pale sky of 221 comes to 164, a cloud's lit top of 245 to 217 (more between the two than before), 24 (the city under its
+   deck, smoke, a hull's shaded side) to 18. At sea and over an island, darker already, about half of that. By night nothing.
+   A plain stop down was tried first: it took the city under its deck and the sea near the eye down to 12.
+   `Tools/air_film/film_lens.py` writes out the grade and the engine's film curve, takes a picture of the Mac's back to its
+   light and develops it with other numbers, so a lens can be judged on the Mac's own pictures before anything is built:
+   `film_lens.py picture.jpg out.jpg --new "stops=-0.8 contrast=1.2"` (over land add `--old "red=1 blue=1"`). `--check` holds
+   the two lenses to the above, reading the header. The words over a picture darken with it there; in the game they do not.
+   Numbers to try on the Mac: `-TheaterAirFilm=stops,contrast,darkgain,darkmost,darks,middles,brights,red,blue`, empty = its own.
+   Cost: none, the same step with other numbers. The log: "the dark film look is on (over land): ...", or that night leaves it out.
+   Look for: Bremen by day, from above and riding a Mustang: a steel sky, clouds with shape, metal that is grey; a B-17's
+   letters and star still read; the city under the deck no darker than hard to see; flames still bright. Wrong: a murky
+   picture, enemies lost against the sky, the menus darker.

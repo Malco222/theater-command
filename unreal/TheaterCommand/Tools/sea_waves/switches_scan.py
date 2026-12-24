@@ -90,6 +90,9 @@ TABLE = [
     # (the finer ships of 22 December: the battle modeller's finished models in three forms, and how many at once in the nearest)
     ("TheaterSeaFineShips=", "0, 1 (each ship's finer model where the game has one)", "0", "own", "fine ships", True),
     ("TheaterSeaFineNear=", "2 (0 to 8: the most ships at once in the nearest form)", "2", "with FineShips", "fine ships", True),
+    # (and their steel worn by the sea, and what hits leave on it: M_ShipSteel, Battle/ShipGritInk.inl and ShipScarCore)
+    ("TheaterSeaShipGrit=", "0, 1 (the finer ships' plates, rust, grime, salt and deck planks)", "0", "with FineShips", "ship grit", True),
+    ("TheaterSeaShipScars=", "0, 1 (torn holes, burnt paint and soot where each hit struck)", "0", "with FineShips", "ship scars", True),
     # (the owner's words of 23 December: the ships' anti-aircraft tracers thin streaks, and each ship her nation's flag)
     ("TheaterSeaTracers=", "0, 1 (the ships' anti-aircraft tracers thin streaks, battle-fx-sea-tracers.json)", "0", "own", "tracers", True),
     ("TheaterSeaFlags=", "0, 1 (each ship flies her nation's flag, moving in the wind)", "0", "own", "flags", True),

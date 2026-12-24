@@ -313,7 +313,8 @@ describe('lorried foot and cavalry (the practice armies have none: a corps of ea
             }
             // Nobody goes in a moving pose on one spot, facing one way, for a second (a lorry at the field's edge halts).
             const key = blk.id + ':' + m.k, n0 = p0 === m.p && dist < 0.005 && Math.abs(m.f - w[2]) < 0.005 && /^(walk|run|advance|creep|crawl|flee|drive|reverse)$/.test(m.p) ? (still.get(key) ?? 0) + 1 : 0;
-            still.set(key, n0); if (n0 === 10) t.stuck++;
+            // (a lorry or a tank that gives way to another stands a second or two on her road, her wheels still: 3 s for her)
+            still.set(key, n0); if (n0 === (m.r === 'lorry' || m.r === 'tank' ? 30 : 10)) t.stuck++;
             if (u.kind === 'mot' && m.p === 'wait' && blk.ph !== 'hold' && blk.ph !== 'fight' && blk.ph !== 'startline' && blk.ph !== 'pinned') t.waited++;
             let df = Math.abs(m.f - w[2]) % (2 * Math.PI); if (df > Math.PI) df = 2 * Math.PI - df;
             if (df > 0.82) t.turned++;

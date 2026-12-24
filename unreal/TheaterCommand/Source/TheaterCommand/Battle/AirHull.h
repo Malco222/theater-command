@@ -94,8 +94,9 @@ namespace AirHull
 		TArray<FVector> Points, Facings;
 		TArray<FColor> Colours;
 	};
-	/** A group's colours, and over them the markings, bottom coat first and each triangle facing its own way, laid on her. */
-	TSharedPtr<FLaying, ESPMode::ThreadSafe> Lay(const FPackRef& Pack, const FFrame& Frame, FPaint&& Earned, FPaint&& Marks, bool bCut);
+	/** A group's colours, and over them the markings, bottom coat first and each triangle facing its own way, laid on her. Over:
+	 * how many coats laid apart from these the markings go on top of. */
+	TSharedPtr<FLaying, ESPMode::ThreadSafe> Lay(const FPackRef& Pack, const FFrame& Frame, FPaint&& Earned, FPaint&& Marks, bool bCut, int32 Over = 0);
 	/** What one bomber wears of her own (Battle/AirHullOwn.h), laid on her the same way, over so many coats, U engine units a metre. */
 	TSharedPtr<FLaying, ESPMode::ThreadSafe> LayOwn(const FPackRef& Pack, const AirHullOwn::Wear& Wear, int32 Under, double U, bool bCut);
 

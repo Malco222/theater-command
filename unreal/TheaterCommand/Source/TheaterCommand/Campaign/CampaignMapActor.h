@@ -121,9 +121,17 @@ public:
 	 * The whole-world map: is fine ground the view wants still being modelled? It is built on another thread, two
 	 * sheets at a time, and until it stands the coarse sheet shows in its place, with no lesser river, lake or
 	 * clearing on it. (A picture of the world waits for it, and for the haze beyond the map while it is being laid
-	 * on another thread, tc.Speed.FogAside.)
+	 * on another thread, tc.Speed.FogAside, and for a changed sky while it is, tc.Speed.SkyAside. And while the woods are
+	 * still turning for the month, a few squares a frame, tc.Speed.TreesSpread: with tc.Speed.TreesEven the turn takes
+	 * more frames than it did, and a picture is of the woods as they stand when it is done. And while airfields in
+	 * reach are still owed their parked aircraft, tc.Speed.ParkedSpread.)
 	 */
-	bool AreFineSheetsComing() const { return bFineSheetsComing || bLandTilesComing || bSquaresComing || FogAsideBuilding.IsValid(); }
+	bool AreFineSheetsComing() const { return bFineSheetsComing || bLandTilesComing || bSquaresComing || FogAsideBuilding.IsValid() || SkyAsideBuilding.IsValid() || TreesDue.Num() > 0 || bParkedComing; }
+	/** (Speed: tc.Speed.SkyAside.) Whether a changed sky is still being worked out on another thread, or waits to be laid: a step of a step run waits for it, as a picture does. */
+	bool IsSkyComing() const { return SkyAsideBuilding.IsValid(); }
+	/** (tc.Speed.SkyAside) Waits for a sky being worked out on another thread and lays it: the last of a war's laying, so
+	 *  that a war is never first seen without its weather. Nothing where none is under way. */
+	void SettleSky();
 	/** Whether the next change of holders is one month following another (ink spreads, a siege's colour moves) or the table laid out afresh (it does not). */
 	void SetInkAllowed(bool bAllowed) { bInkAllowed = bAllowed; }
 	// ---- (release 2, the front you can read) ----
@@ -624,6 +632,16 @@ public:
 	void ShowWorksLeft(const TArray<int32>& FromRules);
 	/** Factories that are not working (bombed, sabotaged, burnt): pairs, the region and how many. Their works stand as wrecks and their chimneys are cold. */
 	void ShowWrecked(const TArray<int32>& FromRules);
+	/** (Release 2) True while "tc.Map.BigWorks" is on, or the game was started with -TheaterBigWorks: the great works beside the towns. */
+	static bool BigWorksWanted();
+	/**
+	 * (Release 2, tc.Map.BigWorks.) How many factories each province has now, by the rules' own list of towns: the great
+	 * works stand one hall for each. Where it is not told, the map's own count and what was built since stands for it.
+	 */
+	void ShowFactories(const TMap<int32, int32>& FromRules);
+	/** How many factories a province has, as far as the table has been told; and how many of them the player knows to be out of use (ShowWrecked). */
+	int32 FactoriesAt(int32 RegionId) const;
+	int32 FactoriesLostAt(int32 RegionId) const { return FMath::Clamp(WreckedIn.FindRef(RegionId), 0, FactoriesAt(RegionId)); }
 	/** Provinces with factories and nothing on order: their chimneys stand cold, the town's own and those of works built since. */
 	void ShowIdle(const TArray<int32>& FromRules);
 	/** Works going up from the arsenal: pairs, the region and what. A builder's yard in scaffolding stands there meanwhile. Call it before ShowBuildings. With bStandAgain false the works are not stood again here: ShowBuildings, called next, does it. */
@@ -799,6 +817,13 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UObject>> FineKeep;
 	void UpdateFineSheets(float CameraDistance, const FVector& CameraFocus);
+	static constexpr float FineSheetsBelow = 11000.0f; // the eye's distance from where the coarse sheet's cells no longer show
+	/** How far round what the eye looks at a fine sheet is wanted, in map units: a little more than the view shows. */
+	double SheetReach(float CameraDistance) const;
+	/** The colour of the snow that lies the whole year, on the summits. */
+	static FLinearColor SummitSnow();
+	/** The eye is down on the ground of another part of the world, with none of the map's own (Europe) in view. */
+	bool IsHomeOutOfView(float CameraDistance, const FVector& CameraFocus) const;
 	bool bFineSheetsComing = false; // the view wants fine ground that does not stand yet
 	bool bLandTilesComing = false; // (speed: tc.Speed.TileTime) ...or tiles of the map's own ground or the world's coarse sheet that are not stood up yet
 	bool bSquaresComing = false; // (speed: tc.Speed.ShowSpread) ...or squares of towns or trees that are not shown in their new form yet
@@ -852,6 +877,13 @@ private:
 	void BuildWorld();
 	/** The height of the ground anywhere in the world, in map units: the map's own where it reaches, the world's sheet beyond. */
 	float GroundAt(double X, double Y) const;
+	/** GroundAt for a place beyond the map's own box (X as the world's sheet keeps it), on the fine sheet that stands there or none. */
+	float GroundBeyond(double X, double Y, const FFineSheet* Fine) const;
+	/**
+	 * (Speed: tc.Speed.SkyAside.) GroundAt as it answered when Standing was taken (the fine sheets that stood then, in
+	 * FineSheets' own order), for work on another thread: it reads nothing the game thread changes.
+	 */
+	float GroundAtBy(double X, double Y, const TArray<TSharedPtr<FFineSheet, ESPMode::ThreadSafe>>& Standing) const;
 	/** How much of the ground at a place is land, anywhere in the world: 0 open sea, 0.5 the shoreline, 1 well inland. */
 	float CoverAt(double X, double Y) const;
 	/** Ground beyond the map's own box that has changed hands is painted again on the world's sheets (or on Only, alone). */
@@ -884,6 +916,48 @@ private:
 	static bool GrandCitiesWanted();
 	/** (And the far side's kits.) True while "tc.Map.GrandCitiesFar" is on, or the game was started with -TheaterGrandCitiesFar. */
 	static bool GrandCitiesFarWanted();
+	// ---- (release 2, the great works: Campaign/CampaignBigWorks.cpp and Campaign/BigWorks.h; Brian, 24 December 2026:
+	// "Make factories more noticeable on the map because they are strategic assets to attack or try to capture")
+	/** How thick their smoke is drawn beside what it was drawn for ("tc.Map.BigWorksSmoke"). */
+	static double BigWorksSmokeThick();
+	/** The yard beside a town that its factories stand in: its middle and its half breadths on the map, what it is laid out for, and whether there was ground for it at all. */
+	struct FBigWorksYard
+	{
+		FVector2D Middle = FVector2D::ZeroVector;
+		double HalfWide = 0.0, HalfDeep = 0.0, Size = 1.0;
+		int32 PlannedFor = 0, Rows = 1;
+		bool bStands = false;
+	};
+	/** One smoking stack: its mouth and its hall's gate on the table, its province, the size it is built to, and how many stand with it. */
+	struct FBigWorksStack
+	{
+		FVector Top = FVector::ZeroVector, Gate = FVector::ZeroVector;
+		int32 Region = INDEX_NONE, Of = 1;
+		double Size = 1.0;
+		bool bMiddle = true;
+	};
+	/** Seats the yards that are missing or outgrown, has the towns built again where a yard stands among their roofs, clears the trees and stands the halls. True where a yard came, moved or went, so that the province's other works are to be stood again. */
+	bool TendBigWorks();
+	void SeatBigWorks(int32 RegionId, int32 PlannedFor);
+	void StandBigWorks();
+	void ClearBigWorksTrees();
+	/** How far a point of the map lies outside a province's yard (nought in it, very far where it has none). */
+	double OffBigWorks(int32 RegionId, const FVector2D& Spot) const;
+	/** Whether the yard stands in among the town's roofs, so that the town leaves it clear. */
+	bool BigWorksInTown(int32 RegionId) const;
+	/** The yard as a row of round places so far apart, for what keeps off round places (trees, agents, guns). None where there is no yard. */
+	void BigWorksSpots(int32 RegionId, double Apart, TArray<FVector2D>& OutSpots) const;
+	/** What of all this the towns' builder goes by: the towns are built again when it is not what they were built for. */
+	uint32 BigWorksTownStamp() const;
+	TMap<int32, FBigWorksYard> BigWorksYards;
+	TArray<FBigWorksStack> BigWorksStacks;
+	TMap<int32, int32> FactoriesTold; // by region: its factories by the rules' list of towns
+	TMap<int32, int32> BigWorksCleared; // by region: how many of its tree clearings, the last ones, are its yard's
+	uint32 TownsBuiltForWorks = 0, BigWorksStood = 0;
+	int32 BigWorksShown = -1; // 1 while they stand, 0 taken down again, -1 never stood
+	bool bBigWorksStale = false; // a count or a wreck changed: tended in the next frame
+	// ---- (end release 2)
+
 	/** What the builder of a town is told of the place: its size, its works, its kit, its quay. (The table's towns and the studio's picture of one are built from the same.) */
 	void FillTownSite(const FCampaignRegion& Region, FMiniatureMesh::FTownSite& Site);
 
@@ -1090,6 +1164,45 @@ private:
 		FBox2D Bounds = FBox2D(ForceInit);
 	};
 	TArray<FSkyRun> SkyRuns;
+	/**
+	 * (Speed: tc.Speed.SkyAside.) One asking of the sky, from what the game thread gives to what is laid on the table:
+	 * ShowSky's work, which stood 70 to 163 ms in a month's frame on the map of the whole world.
+	 */
+	struct FSkyAside
+	{
+		// What the game thread gives as the work begins (BeginSky).
+		int32 For = 0; // (SkyAsked when it was begun)
+		TArray<FSkyZone> Zones;
+		TArray<FSkyPlate> Plates; // (where each zone's plate stands: found on the game thread, by the ground as it was then)
+		TArray<TSharedPtr<FFineSheet, ESPMode::ThreadSafe>> Standing; // (the fine sheets that stood then, each kept until the work is done with)
+		bool bSoft = false; // (tc.Map.SoftFog)
+		bool bWeather = false; // (the two weather pictures are wanted too: none are made yet)
+		// What the work gives (WorkSkyOut, on any thread).
+		TMap<int32, int32> OfRegion;
+		TArray<FSkyRun> Runs;
+		int32 NX = 0, NY = 0;
+		bool bWhole = false;
+		CampaignTextures::FLevels Levels; // (the picture of where each sky lies, and every smaller copy of it)
+		FLinearColor Frame = FLinearColor(0.0f, 0.0f, 0.0f, 0.0f);
+		TArray<FColor> Rain, Snow; // (the weather pictures' pixels, where they were wanted)
+		int32 InCloud = 0, Shut = 0; // (points of the picture, for the log)
+		double Took = 0.0; // (seconds)
+	};
+	TUniquePtr<FSkyAside> SkyAside; // (the one being worked out on another thread: the table's own, and let go of only once SkyAsideBuilding is ready)
+	TFuture<void> SkyAsideBuilding;
+	TArray<FSkyZone> SkyWanted; // (the zones last asked for)
+	int32 SkyAsked = 0; // (how often a sky has been asked for)
+	int32 SkyLaidFor = 0; // (the asking whose sky is on the table)
+	/** Fills what the game thread gives, for the sky as it is wanted now. */
+	void BeginSky(FSkyAside& Job) const;
+	/** The work itself: reads only what is made once and not changed after, and the job. */
+	void WorkSkyOut(FSkyAside& Job) const;
+	/** Puts a sky that has been worked out on the table. */
+	void LaySky(FSkyAside& Job);
+	/** The whole of it in this frame, as it always was. */
+	void ShowSkyInFrame();
+	void LaunchSkyAside();
+	void UpdateSkyAside();
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> SkyEdgeMesh;
 	UPROPERTY()
@@ -1306,6 +1419,8 @@ private:
 	TObjectPtr<UProceduralMeshComponent> RoomMesh;
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> BuildingsMesh;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> BigWorksMesh; // (release 2, tc.Map.BigWorks: the great works beside the towns)
 
 	// Smoke: puffs that rise from the chimneys of works, and for a few seconds from a battlefield. Each puff is a
 	// small fan of triangles turned to face the eye, dense in the middle and clear at the rim.
@@ -1790,6 +1905,7 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UProceduralMeshComponent>> ParkedMeshes;
 	bool bParkedClose = false;
+	bool bParkedComing = false; // (tc.Speed.ParkedSpread) fields in reach are still owed their aircraft: a picture waits
 	float BoxesDown = 0.0f; // how far the silver box aircraft have gone down into the ground, 0 to 1
 	void ShowParkedPlanes(float CameraDistance, const FVector& CameraFocus);
 	UPROPERTY(Transient)

@@ -7,6 +7,7 @@
 // to the picture. What it paints is the game's meshes and instances only: no texture, no grass the game does not lay.
 
 #include "land_field_picture.h"
+#include "land_surface_picture.h"
 
 #include <algorithm>
 #include <array>
@@ -159,8 +160,20 @@ namespace LandFieldPicture
 		{
 			MatGround,
 			MatLeaves,
-			MatBlades
+			MatBlades,
+			MatField // (the ground's own tiles, on M_LandSurface in the game: lit as MatGround)
 		};
+
+		/** The game's ground surface over the tiles' colours (LAND_FIELD_SURFACE=1; land_surface_picture.h). */
+		LandSurfacePicture::Surface& GroundSurface()
+		{
+			static LandSurfacePicture::Surface S = [] {
+				LandSurfacePicture::Surface Out;
+				Out.Open();
+				return Out;
+			}();
+			return S;
+		}
 
 		/**
 		 * The leaves' picture (Tools/land_look/T_LandLeaves.png, read once through ImageMagick), as the game's leaf cards
@@ -624,11 +637,11 @@ namespace LandFieldPicture
 			{
 				if (!Boxed(T)) continue;
 				const double DX = std::max({ 0.0, T.X0 - Eye.X, Eye.X - T.X1 }), DY = std::max({ 0.0, T.Y0 - Eye.Y, Eye.Y - T.Y1 });
-				Add(bAllNear || std::hypot(DX, DY) < NearTiles ? T.Near : T.Far, MatGround);
+				Add(bAllNear || std::hypot(DX, DY) < NearTiles ? T.Near : T.Far, MatField);
 				Add(T.Built, MatGround);
 			}
 			for (const LandField::Tile& T : G.Ring())
-				if (Boxed(T)) Add(T.Near, MatGround);
+				if (Boxed(T)) Add(T.Near, MatField);
 			auto Place = [&](const LandField::Placed& P) {
 				const LandField::BaseMesh& Bm = G.BaseOf(P.Kind);
 				const double Dist = bAllNear ? 1e9 : std::hypot(P.X - Eye.X, P.Y - Eye.Y, P.Z - Eye.Z);
@@ -906,8 +919,18 @@ namespace LandFieldPicture
 						{
 							const V3 P = V.FromSample(X + 0.5, Y + 0.5, T.Depth[K]);
 							V3 N = Unit({ T.Normal[K * 3], T.Normal[K * 3 + 1], T.Normal[K * 3 + 2] });
-							const uint8_t Mat = T.Mat[K];
+							const uint8_t Mat = T.Mat[K] == MatField ? static_cast<uint8_t>(MatGround) : T.Mat[K];
 							const V3 Ray = Unit(P - V.Eye);
+							float Paint[3] = { T.Albedo[K * 3], T.Albedo[K * 3 + 1], T.Albedo[K * 3 + 2] };
+							V3 Face = N; // (as the light finds it; the shadows go by the ground's own)
+							if (T.Mat[K] == MatField && GroundSurface().bOn && !V.bOrtho)
+							{
+								const double Away = T.Depth[K], Across = Away * V.Tan * 2.0 / W, Slant = 1.0 / std::max(0.05, std::fabs(Dot(N, Ray)));
+								const double Flat = std::max(1e-6, std::hypot(Ray.X, Ray.Y));
+								double Lean[3] = { N.X, N.Y, N.Z };
+								GroundSurface().Lay(P.X, P.Y, Away, Across, Ray.X / Flat * Across * Slant, Ray.Y / Flat * Across * Slant, Paint, Lean);
+								Face = { Lean[0], Lean[1], Lean[2] };
+							}
 							// A face seen from behind (a blade's back, a leaf turned away) is lit as its front.
 							// (Not a blade or a crop's leaf lit from above, its normal leaning up on both faces: the game draws
 							// whichever face looks at the eye with that normal, so a tall crop's leaf over the eye is lit, not
@@ -950,14 +973,14 @@ namespace LandFieldPicture
 								const double Ripe = std::clamp((SR / (SG + 0.01) - 0.9) * 3.3, 0.0, 1.0);
 								Swept = 1.0 + Plant * Ai.Sheen * (1.0 + Ripe * 5.0 / 6.0) * 2.0 * (AirAt(P.Y / 150.0, P.X / 150.0, 1) - 0.5);
 							}
-							const double NL = Dot(N, L.Sun);
+							const double NL = Dot(T.Mat[K] == MatField ? Face : N, L.Sun);
 							// Leaves and blades let light through and scatter it: their lit side wraps round, and their shade is lighter.
 							double Diffuse = Mat == MatGround ? std::max(0.0, NL) : std::clamp((NL + 0.45) / 1.45, 0.0, 1.0) * (Mat == MatLeaves ? 0.9 : 0.95);
 							const double SkyK = Mat == MatGround ? 0.55 + 0.45 * N.Z : 0.7 + 0.3 * N.Z;
 							const double BounceK = 0.5 - 0.5 * N.Z;
 							for (int C = 0; C < 3; ++C)
 							{
-								const double A = T.Albedo[K * 3 + C] * Swept;
+								const double A = Paint[C] * Swept;
 								Out[C] = A * (L.SunCol[C] * Diffuse * Lit + L.Sky[C] * SkyK + L.Bounce[C] * BounceK);
 							}
 							if (bHaze)
@@ -1134,6 +1157,14 @@ namespace LandFieldPicture
 		}
 		const Light L = Lamp;
 		bool bOk = true;
+		if (GroundSurface().bOn)
+		{
+			const auto T0 = std::chrono::steady_clock::now();
+			LandField::Ground::FieldMap Fields = G.MapFields();
+			const double Took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - T0).count();
+			if (!Fields.Px.empty()) std::printf("  the fields' map: %d x %d in %.0f ms\n", Fields.W, Fields.H, Took);
+			GroundSurface().LayRows(std::move(Fields));
+		}
 		const double TX = F.bTown ? F.TownX : 0.5 * F.Width(), TY = F.bTown ? F.TownY : F.Depth();
 		const int W = 3200, H = 1800;
 		// (a) A soldier's eye in a hedged field, the bank close at one side, looking toward the village.

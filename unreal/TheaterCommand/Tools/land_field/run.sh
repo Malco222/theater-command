@@ -10,6 +10,8 @@
 # LAND_FIELD_FALL="rain,0.8" (or "snow,0.5", or "word": the campaign's word and the recording's sky, as the game's
 # -TheaterLandFalling) paints rain or snow falling over the eye's pictures, the day grey and the field wet for it
 # (release 2's G10; Tools/land_weather draws the drops with the graphics chip's own arithmetic).
+# LAND_FIELD_SURFACE=1 paints the ground as the game's own surface has it (land_surface_picture.h: M_LandSurface, or
+# M_LandFields with the word "fieldrows"), not in its bare vertex colours; LAND_SURFACE_<number>=... tries another number.
 # LAND_FIELD_GAPS=1 lists every run of hedgerow 8 m or longer that a man's eye sees over (what is near it, and why).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"

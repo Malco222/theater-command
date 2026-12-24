@@ -822,6 +822,29 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 			}
 		}
 	}
+	else if (Verb == TEXT("rest-select-province"))
+	{
+		// (Speed, tc.Speed.HandAhead.) A press on the flag of his own army there as a hand makes it: the pointer comes
+		// to rest on the flag, and the press follows a quarter of a second after. A run's steps move no pointer, so the
+		// rest is said here; the army is in hand well before the step is judged. With the switch off it is a plain press.
+		if (!Find(Step.Target) || Region == INDEX_NONE)
+		{
+			bMissing = true;
+			Note = TEXT("no province of that name");
+		}
+		else
+		{
+			TargetRegion = Region;
+			if (!Player.IsTableBusy())
+			{
+				Player.PickUpRested(Region);
+			}
+			else
+			{
+				Note = TEXT("a card or a page lies over the table: the click does not reach it");
+			}
+		}
+	}
 	else if (Verb == TEXT("select-unit"))
 	{
 		if (!Find(Step.Target) || (Corps == INDEX_NONE && Fleet == INDEX_NONE && Group == INDEX_NONE))
@@ -2019,7 +2042,9 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 		// Wait for the table to be still: a month's replay, a newsreel. (An air step is played in the raid, which keeps
 		// the table busy until it is handed back: it does not wait.)
 		const bool bAirStep = Step.Verb.StartsWith(TEXT("air-")) || Step.Verb.StartsWith(TEXT("land-")); // (a land step too, in the battle he fights)
-		if (Clock < 0.25f || (!bAirStep && Player.IsBusyForSteps() && Clock < 45.0f))
+		// (speed, tc.Speed.SkyAside: and for a changed sky that is still being worked out on another thread, a war's first among them)
+		const bool bSkyDue = Player.GetMap() && Player.GetMap()->IsSkyComing();
+		if (Clock < 0.25f || (!bAirStep && (Player.IsBusyForSteps() || bSkyDue) && Clock < 45.0f))
 		{
 			return true;
 		}
@@ -2168,7 +2193,10 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 		const bool bBusy = Player.IsBusyForSteps() && (!bAir || bAirHandBack) && (!bLand || bLandHandBack);
 		// (release 2, tc.UI.BattlePortraits: a foot soldier's card waits for the battle's man, read aside, to stand in it)
 		const bool bMenComing = !bAir && !bLand && Player.GetMap() && Player.GetMap()->AreBattlePortraitsComing();
-		if (Clock < Settle || (bBusy && Clock < (bMonth ? 120.0f : bFilm ? 5.5f : 20.0f)) || (bMenComing && Clock < 20.0f)
+		// (speed, tc.Speed.SkyAside: a changed sky is worked out on another thread and laid a few frames after the month
+		// or the order that changed it; the step waits for it, so that the next step meets the table as it always did)
+		const bool bSkyComing = !bAir && !bLand && Player.GetMap() && Player.GetMap()->IsSkyComing();
+		if (Clock < Settle || (bBusy && Clock < (bMonth ? 120.0f : bFilm ? 5.5f : 20.0f)) || (bMenComing && Clock < 20.0f) || (bSkyComing && Clock < (bMonth ? 125.0f : 20.0f))
 			|| (!AirWait.IsEmpty() && Clock < AirWaitMost() && AirWaiting())
 			|| (!LandWait.IsEmpty() && Clock < 900.0f && LandWaiting()))
 		{

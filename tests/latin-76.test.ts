@@ -75,7 +75,7 @@ describe('the sea behind the beach has three words (rulings 36 and 37)', () => {
     expect(h.contested).toBe(true);
     expect(word(h)).toEqual({ value: 'contested', effect: 'yours today, but he can bring enough to fight you for it' });
     // The line above it says both figures: what keeps it open today, and what he can bring.
-    const mine = h.lines.find((l) => l.label.startsWith('Your ships and aircraft'))!;
+    const mine = h.lines.find((l) => l.label.startsWith('Your strength '))!;
     expect(mine.effect).toContain('keep it open today');
     expect(mine.effect).toContain('he can bring');
   });

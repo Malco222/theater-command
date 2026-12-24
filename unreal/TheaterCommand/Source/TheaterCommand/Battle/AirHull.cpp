@@ -257,11 +257,11 @@ namespace AirHull
 		}
 	}
 
-	TSharedPtr<FLaying, ESPMode::ThreadSafe> Lay(const FPackRef& Pack, const FFrame& Frame, FPaint&& Earned, FPaint&& Marks, bool bCut)
+	TSharedPtr<FLaying, ESPMode::ThreadSafe> Lay(const FPackRef& Pack, const FFrame& Frame, FPaint&& Earned, FPaint&& Marks, bool bCut, int32 Over)
 	{
 		TSharedPtr<FLaying, ESPMode::ThreadSafe> Laying = MakeShared<FLaying, ESPMode::ThreadSafe>();
 		// (the thread holds what it reads and what it fills: a battle that ends before it is done leaves it to finish)
-		Laying->Done = Async(EAsyncExecution::ThreadPool, [Filled = Laying, From = Pack, Where = Frame, Coat = MoveTemp(Earned), Stars = MoveTemp(Marks), bCut]()
+		Laying->Done = Async(EAsyncExecution::ThreadPool, [Filled = Laying, From = Pack, Where = Frame, Coat = MoveTemp(Earned), Stars = MoveTemp(Marks), bCut, Over]()
 		{
 			const double Began = FPlatformTime::Seconds();
 			const auto Painted = [&Where](const FPaint& Paint, int32 I)
@@ -280,8 +280,9 @@ namespace AirHull
 			{
 				Corners.push_back(Painted(Stars, I));
 			}
+			AirHullPack::WaysOf(Corners);
 			// (over a group's colours: a tail in them carries her number)
-			const int32 Under = Coat.Points.Num() > 0 ? 1 : 0;
+			const int32 Under = Over + (Coat.Points.Num() > 0 ? 1 : 0);
 			const std::vector<uint8_t> Coats = AirHullPack::CoatsUnder(Corners);
 			const auto LayAll = [&](AirHullPack::Layer&& Brush)
 			{

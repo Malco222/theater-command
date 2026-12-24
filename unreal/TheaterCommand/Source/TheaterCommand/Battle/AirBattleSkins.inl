@@ -5,8 +5,9 @@
 // A type is painted when its pack and its sheets are in the build (Battle/AirHullKinds.h) and the battle has them on
 // (State->PlaneSkinsOn). Then its near shape, still what every rule, mark, gun and strike reads, is never itself drawn: the
 // pack's meshes are hung in its place, one set a type for all of it in the battle, in the inks of its nation, each aircraft in
-// the look of her own share of the dirt. Its far shape and its copies are as they were. What only the new B-17 has (a letter,
-// a number and raids of her own, wings and tails that tear off, soot meshes) is hers alone and not here.
+// the look of her own share of the dirt, and with a number of her own where the type's stands (item 138). Its far shape and its
+// copies are as they were, the type's number on them. What only the new B-17 has (a letter, a serial and raids of her own, wings
+// and tails that tear off, soot meshes) is hers alone and not here.
 //
 // The sheets are big, so a type's are asked for when the battle first makes a shape of it (WarmShapes, under the opening's
 // black) and let go with the battle: a raid holds its own types' and no others. A type with anything missing, or whose pack was
@@ -295,7 +296,8 @@ void AAirBattle::SkinPaint(const FString& Shape)
 	}
 	const AirHull::FPackRef& Pack = Set->Of->Pack;
 	AirHull::FPaint Earned, Marks;
-	AirParts::HullPaintOf(*Near, static_cast<int32>(Pack->Hull.NearPoints), Earned, Marks);
+	// (the type's number is not among them: each of them has her own, SkinNumber)
+	AirParts::HullPaintOf(*Near, static_cast<int32>(Pack->Hull.NearPoints), Earned, Marks, false);
 	SkinLayings.Add(Key, AirHull::Lay(Pack, AirHull::FFrame{ Near->Middle, UnitsPerMetre }, MoveTemp(Earned), MoveTemp(Marks), false));
 	SkinLaidOn.Add(Key, Set);
 }
@@ -321,8 +323,12 @@ void AAirBattle::SkinTick()
 		}
 		UE_LOG(LogTheater, Display, TEXT("Air battle: painted aircraft: the paint of %s laid on its skin: %d triangles close to and %d from %.0f m, %.0f ms on a thread, its mesh %.0f ms."), *Pair.Key,
 			static_cast<int32>(Laying.Ink.Triangles()), static_cast<int32>(Laying.Far.Triangles()), AirHull::LevelFromM[1], Laying.Ms, 1000.0 * (FPlatformTime::Seconds() - Began));
-		Laying.Ink = AirHullPack::Ink();
-		Laying.Far = AirHullPack::Ink();
+		if (!State || State->RealWreckOn != 1)
+		{
+			// (else kept: what falls off her wears it, AirBattleWreck.inl)
+			Laying.Ink = AirHullPack::Ink();
+			Laying.Far = AirHullPack::Ink();
+		}
 		Laying.Filled.Reset();
 		return;
 	}
@@ -364,19 +370,83 @@ bool AAirBattle::SkinHang(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade&
 	return true;
 }
 
-void AAirBattle::SkinFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P)
+void AAirBattle::SkinNumber(int32 Key, const FHullWant& Want)
+{
+	const AirParts::FShape* Near = AirParts::SkinShapeOf(Want.Painted);
+	const TSharedPtr<FSkinSet> Set = Near ? SkinFor(Near->Skin) : nullptr;
+	if (!Set.IsValid())
+	{
+		return;
+	}
+	AirHull::FPaint None, Number;
+	AirParts::NumberPaintOf(*Near, AirHullKinds::NumberFor(Key), Number);
+	HullOwns.Add(Key, AirHull::Lay(Set->Of->Pack, AirHull::FFrame{ Near->Middle, UnitsPerMetre }, MoveTemp(None), MoveTemp(Number), false, Want.Under));
+	SkinOwns.Add(Key, Set);
+	SkinOwnsAhead += Want.bAhead ? 1 : 0;
+}
+
+void AAirBattle::SkinAhead(const FPlaneMade& Made, const AirShow::PlaneOut& P, double Away)
+{
+	// (as HullAhead: after the opening, and never one that is going down)
+	if (!State || State->PlaneSkinsOn != 1 || State->bWarming || LandPainting.IsValid() || HomePainting.IsValid() || SkinOwnsAhead >= AirParts::SkinOwnAheadMost
+		|| P.bFalling || P.bOnGround || HullOwns.Contains(P.Key))
+	{
+		return;
+	}
+	if (const AirParts::FShape* Near = AirParts::SkinShapeOf(Made.Shape); Near && Near->Numbers.Num() > 0)
+	{
+		HullOwnWants.Add(P.Key, FHullWant{ P.Group, AirParts::NumberCoats(*Near), Away, true, Made.Shape });
+	}
+}
+
+TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe> AAirBattle::SkinOwnOf(const FPlaneMade& Made, int32 Key) const
+{
+	const TSharedPtr<FSkinSet>* Whose = Made.Skin.IsValid() ? SkinOwns.Find(Key) : nullptr;
+	const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>* Own = Whose && *Whose == Made.Skin ? HullOwns.Find(Key) : nullptr;
+	return Own ? *Own : TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>();
+}
+
+bool AAirBattle::SkinOwnInks(int32 Key, TArray<UMaterialInterface*>& Inks, const UStaticMesh*& Body)
+{
+	const TSharedPtr<FSkinSet>* Set = SkinOwns.Find(Key);
+	if (!Set || !Set->IsValid() || !SkinReady(*(*Set)->Of))
+	{
+		return false;
+	}
+	Inks = { (*Set)->Of->Inks[AirParts::HullPainted], (*Set)->Of->Inks[AirParts::HullPainted + 1] };
+	Body = (*Set)->Of->Meshes[0];
+	return true;
+}
+
+void AAirBattle::SkinFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P, double Away)
 {
 	const AirParts::FShape* Near = Made.bHull && Made.Skin.IsValid() ? AirParts::SkinShapeOf(Made.Shape) : nullptr;
 	if (!Near)
 	{
 		return;
 	}
-	// (her stars, her number and her group's colours, once they are laid)
+	// (her stars and her group's colours, once they are laid)
 	if (!Made.HullInk.IsValid())
 	{
 		const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>* Laying = SkinLayings.Find(AirParts::Wide(AirHullKinds::LaidKey(AirParts::Narrow(Made.Shape))));
 		Made.HullInk = Laying && (*Laying)->bMade ? HullOver((*Laying)->Mesh.Get(), Mesh, P.Key, Near->Middle) : nullptr;
 		SkinDirty(Made.HullInk.Get(), *Made.Skin, P.Key);
+	}
+	// (and her own number, laid before she came near if there was the time: it is asked for in SkinAhead)
+	if (!Made.HullOwnInk.IsValid() && Near->Numbers.Num() > 0)
+	{
+		if (const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe> Own = SkinOwnOf(Made, P.Key))
+		{
+			Made.HullOwnInk = Own->bMade ? HullOver(Own->Mesh.Get(), Mesh, P.Key, Near->Middle) : nullptr;
+			SkinDirty(Made.HullOwnInk.Get(), *Made.Skin, P.Key);
+		}
+		else
+		{
+			// (what was laid for another type she stood in as goes)
+			HullOwns.Remove(P.Key);
+			SkinOwns.Remove(P.Key);
+			HullOwnWants.Add(P.Key, FHullWant{ P.Group, AirParts::NumberCoats(*Near), Away, false, Made.Shape });
+		}
 	}
 	HullShow(Made, true);
 	HullBay(Made, P.Bay);

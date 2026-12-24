@@ -23,13 +23,14 @@ import { hashString } from '../core/rng';
 import worldData from '../../data/campaign/world.json';
 import { pressData, warWorkMonth, worldMonth } from './world';
 import { chartDist2 } from './wrap';
-import { footingMonth } from './footing';
+import { footingMonth, peaceStepNews } from './footing';
 import { weatherMonth } from './weather';
 import { guarantorsOf, type Guarantor } from './guarantees';
 import { stationed } from './far';
 import { liftMonth, pacificOpening, pacificSides, pactBinds } from './pacific';
 import { commonCauseMonth } from './commoncause';
 import { rousedDue, rousedMonth, rousedWar, rousedWords } from './roused';
+import { armMonth } from './armclock';
 import { parleyMonth, truceBars, truceMonth } from './parley';
 import { takenMonth } from './takenheld';
 import { annexGains, annexGone, annexHeld, annexLapsed, annexNews, annexRefused, whyNotAnnex } from './annexasks';
@@ -1010,7 +1011,7 @@ export function answerAnnex(g: Game, id: string, yes: boolean, up: boolean): str
 
 export function monthlyDiplomacy(g: Game): void {
   // The last act of the grand campaign: no alliances, no courting, no treaties, and history's calendar is closed.
-  if ((g.flags.dom ?? 0) > 0) { liftMonth(g); warWorkMonth(g); footingMonth(g); weatherMonth(g); traitsMonth(g); techMonth(g); return; }
+  if ((g.flags.dom ?? 0) > 0) { liftMonth(g); warWorkMonth(g); peaceStepNews(g); footingMonth(g); weatherMonth(g); traitsMonth(g); techMonth(g); return; }
   // Peace by asking (release 2, parley.ts): a truce that has run its months is over as the month opens, and told
   // before any staff is free to act on it. Nothing with its switch off.
   truceMonth(g);
@@ -1031,6 +1032,8 @@ export function monthlyDiplomacy(g: Game): void {
   // The wider world: the dominions follow their mother country, and a great industry that has gone to war turns over a little more of itself.
   worldMonth(g);
   warWorkMonth(g);
+  // (The player's line of news where his country's peace table steps up this month: words only, footing.ts.)
+  peaceStepNews(g);
   // The nation's footing: each climb takes its step, staffs decide, all-out war wears the will (ruling 172; switched off, nothing).
   footingMonth(g);
   weatherMonth(g);
@@ -1040,6 +1043,9 @@ export function monthlyDiplomacy(g: Game): void {
   techMonth(g);
   // America's patience (release 2, roused.ts): the month's wear, before the events that wait on it are read. Nothing with its switch off.
   rousedMonth(g);
+  // America arms as the war comes closer (release 2, armclock.ts): the army's clock and the factories' marks, read from
+  // the patience the line above has just counted. Nothing with its switch off.
+  armMonth(g);
   // In free play history's calendar only says when an event may first happen: if its conditions come true later
   // than they did, it happens later.
   const open = g.flags.open === 1;

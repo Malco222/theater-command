@@ -1879,6 +1879,28 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaTurrets=1 refused: it turns the finer ships' turrets, and -TheaterSeaFineShips=1 is not on. Taken as off."));
 		}
 	}
+	// -TheaterSeaShipGrit=1: the finer ships' steel worn by the sea (Battle/ShipGritInk.inl); on the older ones there is nothing
+	// to lay it on, so without the finer ships it is refused and taken as off.
+	bool bShipGrit = false;
+	{
+		bool bRefused = false;
+		bShipGrit = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaShipGrit=", bFineShips, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaShipGrit=1 refused: it wears the finer ships' steel, and -TheaterSeaFineShips=1 is not on. Taken as off."));
+		}
+	}
+	// -TheaterSeaShipScars=1: each hit leaves its hole and its soot on the finer ship it struck (Battle/ShipScarCore), worn by
+	// the sea or not; without the finer ships it is refused and taken as off.
+	bool bShipScars = false;
+	{
+		bool bRefused = false;
+		bShipScars = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaShipScars=", bFineShips, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaShipScars=1 refused: it marks the finer ships' steel, and -TheaterSeaFineShips=1 is not on. Taken as off."));
+		}
+	}
 	// (funnel smoke wherever the kit has its own "funnel" kind; with a kit before it, none: the air trail borrowed for it
 	// stood as a fence of streaks behind a ship, the first Mac frames of 21 November. "-TheaterSeaNoFunnels" for none.)
 	bFunnels = SeaParts::HasFunnelSmoke<FBattleEffects>() && !FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaNoFunnels"));
@@ -1992,6 +2014,13 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		if (bFilmedFires)
 		{
 			bFilmedFires = Effects->SetFilm(true); // (without its sheet: a line in the log, and the fires as before)
+			// (burning oil's flames ride the real water, row "realsea": its waves are this frame's, since TickRealSea comes
+			// before the kit's Tick; 0 with the flat sea)
+			Effects->SetSeaUp([this](const FVector& World)
+			{
+				const FVector Board = BoardOf(World);
+				return SeaUpAt(Board.X, Board.Y);
+			});
 		}
 	}
 
@@ -2071,8 +2100,10 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	if (bFineShips)
 	{
 		const int32 NearMost = FineNear.Typed.empty() || FineNear.bRefused ? 2 : FMath::RoundToInt32(FineNear.Value);
-		Stage->SetFineShips(true, NearMost, !ShotFolder.IsEmpty() && !bMonthScene);
-		UE_LOG(LogTheater, Display, TEXT("Sea battle: the finer ships, at most %d at once in the nearest form; their turrets %s."), NearMost, bTurrets ? TEXT("train on what they fire at") : TEXT("lie stowed"));
+		Stage->SetFineShips(true, NearMost, !ShotFolder.IsEmpty() && !bMonthScene, bShipGrit, bShipScars);
+		UE_LOG(LogTheater, Display, TEXT("Sea battle: the finer ships, at most %d at once in the nearest form; their turrets %s; their steel %s; their hits %s."), NearMost,
+			bTurrets ? TEXT("train on what they fire at") : TEXT("lie stowed"), Stage->WornSteel() ? TEXT("worn by the sea") : TEXT("plain"),
+			Stage->ScarredSteel() ? TEXT("leave holes and soot on them") : TEXT("leave no mark"));
 	}
 
 	if (bShipFlags)
@@ -3013,6 +3044,10 @@ void ASeaBattle::LayAndSteer()
 		FHeavyWeather::Ship(Weather, Effects.Get(), S.Show, Ship, UnitsPerMetre, S.BattleT, bSkipping, bOnWater); // S6 hook (bow spray)
 		// U1 hook (under water): the boat in the picture shaken by a burst near her, under the water only
 		Stage->Steer(Ship.Key, At, Face, Ship.Heel + (Under ? Under->Shudder(Ship.Key, S.BattleT) : 0.0), Ship.Pitch, Heave);
+		if (Ship.bLies)
+		{
+			Stage->LightOil(Ship.Key, S.BattleT); // (going down, and her way off her: her oil burns where she lies)
+		}
 		// (an enemy boat the player has not found: steered in her place, so that found she is where she should be, but not
 		// drawn, and no last sight of her for the camera: SeaShow's SetMine)
 		Stage->SetShown(Ship.Key, Ship.bShown);
@@ -4532,10 +4567,7 @@ void ASeaBattle::LayRealSea()
 		const double Much = FMath::Clamp((Now - Fire.Lit) / 15.0, 0.0, 1.0) * FMath::Clamp(1.0 - (Now - Fire.Until) / 60.0, 0.0, 1.0);
 		if (Much > 0.01 && Fire.Reach > 0.5)
 		{
-			FleetWake::Patch& Made = Patch(Fire.At, Down, Fire.Reach * (0.45 + 0.30 * Much), Fire.Reach * (0.22 + 0.14 * Much), Pair.Key * 7 + 2);
-			Made.Oil = 0.92 * Much;
-			Made.Smooth = 0.8 * Much;
-			Made.Ragged = 0.45;
+			FleetWake::UnderFlames(Patch(Fire.At, Down, 1.0, 1.0, Pair.Key * 7 + 2), Fire.bTold ? Fire.A.X : 0.4 * Fire.Reach, Fire.A.Y, Fire.B.X, Fire.bTold ? Fire.B.Y : 0.4 * Fire.Reach, Much);
 		}
 	}
 	// A ship broken in two: the boil over the gap, heaving at first, and a ring where each half meets the sea.
@@ -4626,7 +4658,10 @@ void ASeaBattle::LightRealSea()
 		const int32 Alight = FMath::Max(Stage->FiresOn(Ship.Key, Now), Ship.bBurning ? 2 : 0);
 		if (Alight > 0 && Ship.bShown && Ship.Down < 0.6)
 		{
-			Fires.Add(FFleetSeaSheet::FFire{ Ship.At.X, Ship.At.Y, 16.0, FMath::Clamp(0.07 * Long * Alight, 6.0, 0.6 * Long), FMath::Min(0.35 + 0.1 * Alight, 0.8) * Flicker(Ship.Key) });
+			// (along her deck, and half as broad as she is)
+			const FVector2D Bow = SeaParts::Ahead(Ship.Heading) * FMath::Clamp(0.04 * Long * Alight, 4.0, 0.36 * Long);
+			const FVector2D Side = SeaParts::Ahead(Ship.Heading + 90.0) * (0.03 * Long);
+			Fires.Add(FFleetSeaSheet::FFire{ Ship.At.X, Ship.At.Y, 16.0, Bow.X, Bow.Y, Side.X, Side.Y, FMath::Min(0.35 + 0.1 * Alight, 0.8) * Flicker(Ship.Key) });
 		}
 	}
 	// (a burning slick's flames stay where the show lit them, as OilFire, and so does their light)
@@ -4645,7 +4680,14 @@ void ASeaBattle::LightRealSea()
 		const double Burns = FMath::Clamp((Now - Fire.Lit) / 4.0, 0.0, 1.0) * FMath::Clamp((Fire.Until - Now) / 6.0, 0.0, 1.0);
 		if (Burns > 0.02)
 		{
-			Fires.Add(FFleetSeaSheet::FFire{ Fire.At.X, Fire.At.Y, FMath::Clamp(0.25 * Fire.Reach, 5.0, 12.0), FMath::Max(0.85 * Fire.Reach, 4.0), Burns * Flicker(It.Key()) });
+			FVector2D Long, Wide;
+			if (!Fire.bTold && Effects && Effects->OilSlick(It.Key(), Long, Wide))
+			{
+				Fire.bTold = true;
+				Fire.A = FVector2D(Long.Y, Long.X); // (the world's X is the board's north)
+				Fire.B = FVector2D(Wide.Y, Wide.X);
+			}
+			Fires.Add(FFleetSeaSheet::FFire{ Fire.At.X, Fire.At.Y, FMath::Clamp(0.25 * Fire.Reach, 5.0, 12.0), Fire.bTold ? Fire.A.X : 0.4 * Fire.Reach, Fire.A.Y, Fire.B.X, Fire.bTold ? Fire.B.Y : 0.4 * Fire.Reach, Burns * Flicker(It.Key()) });
 		}
 	}
 	RealSea->SetFires(Fires);
@@ -6097,6 +6139,19 @@ void ASeaBattle::RunTrails()
 	{
 		FBreakUp& B = Pair.Value;
 		const double Age = Now - B.T;
+		// (she runs on a little after her back breaks, and her boil, steam and smoke go with her: the Mac's pictures of 24
+		// December had them hundreds of metres astern, over an empty sea, and her halves bare)
+		FVector Cut = FVector::ZeroVector, Way = FVector::ZeroVector;
+		double When = 0.0;
+		const SeaShow::ShipOut* Her = S.Show.Ship(Pair.Key);
+		if (Stage && Her && Her->Doing == SeaShow::Fate::Sinking && Stage->BreakOf(Pair.Key, Cut, When))
+		{
+			const FVector Board = BoardOf(Cut);
+			B.At = FVector2D(Board.X, Board.Y);
+			B.Heading = Her->Heading;
+			const FVector2D Bow = SeaParts::Ahead(Her->Heading) * Her->Speed;
+			Way = WorldVector(Bow.X, Bow.Y, 0.0);
+		}
 		const FVector Gap = World(B.At.X, B.At.Y, 1.5);
 		const int32 Id = SeaParts::BreakIds + Pair.Key;
 		if (Age < 30.0 && Now >= B.NextSteam)
@@ -6111,13 +6166,13 @@ void ASeaBattle::RunTrails()
 		{
 			if (B.bSmoke)
 			{
-				SeaParts::FunnelMove(Kit, Now, Id, Gap, FVector::ZeroVector, 1.0f);
+				SeaParts::FunnelMove(Kit, Now, Id, Gap, Way, 1.0f);
 			}
 			else if (bFunnels)
 			{
 				// (from a fifth of full power, so the rise to full on the next frame reads as the kit's black surge)
-				Kit->TrailStart(Now, Id, Gap, FVector::ZeroVector, TEXT("funnel"), static_cast<float>(FMath::Clamp(B.Beam * 0.5, 1.0, 14.0)));
-				SeaParts::FunnelMove(Kit, Now, Id, Gap, FVector::ZeroVector, 0.2f);
+				Kit->TrailStart(Now, Id, Gap, Way, TEXT("funnel"), static_cast<float>(FMath::Clamp(B.Beam * 0.5, 1.0, 14.0)));
+				SeaParts::FunnelMove(Kit, Now, Id, Gap, Way, 0.2f);
 				B.bSmoke = true;
 				BreakTrails.Add(Id);
 			}

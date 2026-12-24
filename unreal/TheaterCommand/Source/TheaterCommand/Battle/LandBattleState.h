@@ -15,6 +15,7 @@
 #include "Battle/StaffWhisper.h"
 #include "Battle/LandGeneral.h"
 #include "Battle/LandGeneralEye.h"
+#include "Battle/LandHands.h"
 #include "Battle/LandHulk.h"
 #include "Battle/LandKit.h"
 #include "Battle/LandMen.h"
@@ -171,12 +172,32 @@ struct FLandBattleState
 		bool bServed = false;
 		/** How many of her crew (followers 1, 2 ...) have been told that she stands drawn. */
 		int Mates = 0;
+		/** Her crew with their hands on her (bCrewHands): ALandBattle::WorkCrews. */
+		LandHands::ServedTeam Served;
 	};
 	bool bTeamGuns = false;
 	std::vector<LandTeamGun::Kind> TeamKinds;
 	std::vector<FTeamGun> TeamGuns;
 	std::vector<int> TeamGunOf;
 	std::vector<std::string> TeamFilesBad;
+
+	/**
+	 * Crews whose hands do the work (release 2, the trial word "crewhands"; Battle/LandHands): each field gun's and
+	 * anti-tank gun's crew, and each team's weapon's above (FTeamGun::Served), told every frame before the men are posed
+	 * what their hands do (ALandBattle::WorkCrews). Where each weapon file's two work, beside TeamKinds, and whether it
+	 * has what they hold (one that has not is served as it was); each gun by her vehicle, and how many of the vehicles
+	 * have been looked at for one. Off: her crew kneel by her with their rifles, as before.
+	 */
+	struct FCrewGun
+	{
+		int Vehicle = -1;
+		LandHands::ServedGun Served;
+	};
+	bool bCrewHands = false;
+	std::vector<LandHands::TeamPlan> TeamPlans;
+	std::vector<uint8_t> TeamPlanned;
+	std::vector<FCrewGun> CrewGuns;
+	size_t CrewGunsSeen = 0;
 
 	/**
 	 * The tank commanders up in their hatches (LandMen riders, the soldiers thread's tank crews): one an American or
@@ -280,6 +301,9 @@ struct FLandBattleState
 	LandGeneralEye::Input GeneralIn;
 	double GeneralTurnHeld = 0.0, GeneralTiltHeld = 0.0;
 	bool bGeneralEye = false, bEyeSwitched = false;
+	/** The free view's row (`freeview`, release 2) as it stood when his view began: the hill view, the low look by
+	 * his tilt keys and the lock-on are his for this battle. */
+	bool bFreeView = false;
 
 	/** The camera's pose this frame and the words on the screen. */
 	LandEye::Pose Pose;
@@ -325,6 +349,15 @@ struct FLandBattleState
 	/** The battle's end: the last line shown, then the after card a few seconds on. */
 	bool bOver = false, bCard = false;
 	double OverReal = 0.0;
+	/**
+	 * After the break (release 2, the battle rule `pursue`). AfterSent: the phase (Rec.After, 1 asked or 2 pursuing) in
+	 * which he gave his answer or ended the pursuit, 0 with none sent: while it is the recording's phase still, his press
+	 * is on its way to the rules, the buttons are put away and nothing is sent twice. AfterSeen: the phase as last said in
+	 * the log. AfterStills: the stills of it taken by a walk pressed in code. AfterUp: the real seconds the question PURSUE
+	 * or END has stood on his screen, 0 while it is not up.
+	 */
+	int AfterSent = 0, AfterSeen = 0, AfterStills = 0;
+	double AfterUp = 0.0;
 	/** A short note in the middle of the screen (the camera held, a cut asked for), and how long it has shown. */
 	std::string Note;
 	double NoteAge = -1.0;

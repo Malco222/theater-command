@@ -923,7 +923,7 @@ done
 # with the game's reader and was written from the aircraft file beside it; one group, "body"; three levels, each coarser,
 # each with skin and fittings; skin on the sheet and never in the corner of squares; corners wound to face out; her box
 # inside her file's and as wide; glass at every level where the file has panes and a cockpit; three sheets, square and
-# alike. Built and run with clang++ too where it is. ----
+# alike; a marking on one side of a wing laid on that side alone. Built and run with clang++ too where it is. ----
 for C in "$CXX" clang++; do
   command -v "$C" > /dev/null 2>&1 || continue
   if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
@@ -944,11 +944,14 @@ done
 # hard ground all through the shot, the runway clear of them; all the sun on the field and the deck's own shade 6 km off.
 # And the battle's own ground (AirLand::Frames): each picture comes down to its neighbour's step before its edge, so no
 # hard line lies across the country. The scene's side is read from its source.
+# Over a stage (AIR-SCENE.md item 142: Oahu's Wheeler Field) the field lies on that stage's own land, along its own runway:
+# the pictures on the land's triangles, the works on its slopes, the last picture's edge in the stage's own colours, the
+# bare strip taken out whole, and no field on a beach or a mountain.
 # Built and run with clang++ too where it is (the Mac's compiler, -Wshadow -Werror). ----
 for C in "$CXX" clang++; do
   command -v "$C" > /dev/null 2>&1 || continue
   if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -pthread -I"$SRC" \
-    "$HERE/air_field_test.cpp" "$SRC/Battle/AirField.cpp" "$SRC/Battle/AirLand.cpp" "$SRC/Battle/AirLandClimate.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    "$HERE/air_field_test.cpp" "$SRC/Battle/AirField.cpp" "$SRC/Battle/AirStageLand.cpp" "$SRC/Battle/AirLand.cpp" "$SRC/Battle/AirLandClimate.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
     -o "$OUT/air_field_test"; then echo "FAIL: air_field_test does not build with $C"; STATUS=1; continue; fi
   if "$OUT/air_field_test" "$SRC" "$ROOT/Content/Data/AirGround/towns.json" "$HERE"/data/*.json "$ROOT"/Content/Data/AirBattles/*.json > "$OUT/air_field_test.txt"; then
     echo "pass: the field under the opening's take-off, and no hard line across the country ($C)"
@@ -974,6 +977,23 @@ for C in "$CXX" clang++; do
   else
     echo "FAIL: the wreckage ($C; $OUT/air_wreck_test.txt):"
     grep "FAIL" "$OUT/air_wreck_test.txt" || true
+    STATUS=1
+  fi
+done
+# ---- Which of a raid's bombers are drawn close to, where 24 may be at once, and whose own letters are laid next (AIR-SCENE.md
+# item 136, release 2, 24 December 2026; the Mac's raids of 48: the first two dozen to come near had the close-up shape for
+# good, and letters came half a second after a cut). air_nearest_test: the nearest have the room, two as far as each other
+# never change places, the eye flown along a box of 48 is never beside a plain one, letters laid nearest first and one at a
+# time ahead of need, and the scene's side read from its source. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" "$HERE/air_nearest_test.cpp" \
+    -o "$OUT/air_nearest_test"; then echo "FAIL: air_nearest_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_nearest_test" "$SRC" > "$OUT/air_nearest_test.txt"; then
+    echo "pass: the nearest bombers are the detailed ones, and their letters are laid ahead ($C)"
+  else
+    echo "FAIL: the nearest bombers ($C; $OUT/air_nearest_test.txt):"
+    grep "FAIL" "$OUT/air_nearest_test.txt" || true
     STATUS=1
   fi
 done

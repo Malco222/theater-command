@@ -431,7 +431,8 @@ describe('men who leave the field: the review of 26 November (Drill.exits, looks
   it('has a crew man who was on the move when his block left stop by his weapon while it is taken down, and go with it', { timeout: 300_000 }, () => {
     // (the second review: desert seed 8, squad life on, the defenders' machine-gun team taken out of the fight by hand
     // at 90 s while its guns stood set up and four of its bearers crept about them; withdrawn, and gone in a rout; the
-    // drill driven on its own, as in the test above)
+    // drill driven on its own, as in the test above. Since 24 December they keep still by a gun that stands, land-steady:
+    // set creeping by hand)
     for (const state of ['withdrawn', 'gone'] as const) {
       const b = new LandBattle(withTeams(sampleTicket('desert', 1.2, { seed: 8, style: { att: 'bold', def: 'methodical' } })));
       const d = b.drillOn({ sections: true, platoons: true, life: true, exits: true }) as unknown as Drilled;
@@ -441,6 +442,7 @@ describe('men who leave the field: the review of 26 November (Drill.exits, looks
       expect(ws.every((w) => w.v === 0), state).toBe(true);
       const crew = sq.men.filter((m) => ws.includes(weaponOf(sq.men, m)!) && m.fell === undefined);
       // (the case: some of the crew on the move as their block leaves)
+      for (const m of crew.slice(0, 4)) { m.pose = 'creep'; m.v = 1.5; m.spot = [m.x + 0.8, m.y + 0.4]; }
       expect(crew.filter((m) => MOVING.has(m.pose) && m.v > 0).length, state).toBeGreaterThan(0);
       u.state = state;
       if (state === 'gone') u.figures = 0;

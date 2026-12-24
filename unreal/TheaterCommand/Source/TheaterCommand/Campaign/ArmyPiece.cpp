@@ -529,6 +529,7 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 		Body->DestroyComponent();
 		Body = nullptr;
 	}
+	WakeBody = nullptr; // (the same mesh, where the body carried a wake)
 	// (Release 2, a fleet under way, second part.) Her ships' own meshes go with the body. How each stood is kept, so
 	// that a fleet remade in the middle of her turn does not snap upright.
 	const TArray<FHullRide> HullsWere = MoveTemp(HullRides);
@@ -1160,9 +1161,32 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 	}
 
 	// The mesh is done: hand it over.
-	Body = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), TEXT("Body"))); // (not still: its wake's sections are shown and hidden as it marches)
+	// (Speed, 24 December 2026: tc.Speed.PieceStill.) Only a fleet at sea needs a body whose sections can be shown, hidden
+	// and bent after it is made: its wake's. Such a body is a plain procedural mesh, and every call that shows, hides or
+	// bends a section goes through WakeBody, which is that mesh and nothing else. Every other piece's body is made once
+	// and left alone until it is made again, so it is a still model: drawn like a stored one, and its shadow kept while
+	// it stands (TheaterStillMesh.h). Before, every body was procedural for the sake of the fleets' wakes.
+	const bool bWakeToCome = Model.Wake[0].Vertices.Num() > 0 && Map->GetWakeMaterial();
+	if (bWakeToCome || !TheaterSpeed::PieceStill())
+	{
+		UProceduralMeshComponent* Plain = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), TEXT("Body")));
+		WakeBody = bWakeToCome ? Plain : nullptr;
+		Body = Plain;
+	}
+	else
+	{
+		Body = UTheaterStillMesh::Make(this, TEXT("Body"));
+	}
 	Body->SetupAttachment(Root);
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (TheaterSpeed::PieceShade())
+	{
+		// (Speed, 24 December 2026: tc.Speed.PieceShade.) A model made again throws the shadow the table last gave this
+		// piece, as its camp and a fleet's own ships do. Left to itself a new body throws one, and SetShadows, asked
+		// for what the piece already remembers, changes nothing: so every piece made again away from the eye went on
+		// throwing a shadow from any height, its whole model drawn into the shadow maps every frame.
+		Body->SetCastShadow(bCastsShadows);
+	}
 	Body->RegisterComponent();
 	if (!bGlimpsed) // (ruling 154: an army he only glimpses has no base and no pieces)
 	{
@@ -1242,13 +1266,13 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 	bHasWake = false;
 	WakeLaid.Reset();
 	bWakeBent = false; // (a new mesh: its wake is as it was built)
-	if (Model.Wake[0].Vertices.Num() > 0 && Map->GetWakeMaterial())
+	if (bWakeToCome && WakeBody)
 	{
 		for (int32 Passage = 0; Passage < 2; ++Passage)
 		{
 			const FMiniatureMesh::FWakeMesh& Foam = Model.Wake[Passage];
-			Body->CreateMeshSection(1 + Passage, Foam.Vertices, Foam.Triangles, Foam.Normals, Foam.UVs, Foam.Colors, TArray<FProcMeshTangent>(), false);
-			Body->SetMaterial(1 + Passage, Map->GetWakeMaterial());
+			WakeBody->CreateMeshSection(1 + Passage, Foam.Vertices, Foam.Triangles, Foam.Normals, Foam.UVs, Foam.Colors, TArray<FProcMeshTangent>(), false);
+			WakeBody->SetMaterial(1 + Passage, Map->GetWakeMaterial());
 		}
 		// (Release 2, a fleet under way.) The passage wake is kept as it was built, to be laid along her course. Her
 		// ships lie in echelon about her middle, the sternmost stern nine of the piece's units astern of it (the
@@ -1261,8 +1285,8 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 			WakeReach = FMath::Max(WakeReach, -Point.Y);
 		}
 		bHasWake = true;
-		Body->SetMeshSectionVisible(1, !bMarching);
-		Body->SetMeshSectionVisible(2, bMarching);
+		WakeBody->SetMeshSectionVisible(1, !bMarching);
+		WakeBody->SetMeshSectionVisible(2, bMarching);
 	}
 	if (Turf.Vertices.Num() > 0 && !bGlimpsed)
 	{
@@ -1685,11 +1709,11 @@ void AArmyPiece::MarchAlong(const TArray<FVector>& Waypoints, bool bInRemoveOnAr
 	MarchClock = 0.0;
 	bMarching = true;
 	bRemoveOnArrival = bInRemoveOnArrival;
-	if (bHasWake && Body)
+	if (bHasWake && WakeBody)
 	{
 		// (a fleet on passage between seas throws a longer wake)
-		Body->SetMeshSectionVisible(1, false);
-		Body->SetMeshSectionVisible(2, true);
+		WakeBody->SetMeshSectionVisible(1, false);
+		WakeBody->SetMeshSectionVisible(2, true);
 	}
 	SetActorLocation(Shown(Route[0]));
 	SetActorTickEnabled(true);
@@ -1738,7 +1762,7 @@ void AArmyPiece::SailCourse(const TArray<FVector>& At, const TArray<FVector2D>& 
 
 void AArmyPiece::BendWake(double Ran, const FVector2D& Bows, double Progress)
 {
-	if (!bHasWake || !Body || WakeLaid.Num() == 0 || SailAt.Num() < 2)
+	if (!bHasWake || !WakeBody || WakeLaid.Num() == 0 || SailAt.Num() < 2)
 	{
 		return;
 	}
@@ -1755,15 +1779,15 @@ void AArmyPiece::BendWake(double Ran, const FVector2D& Bows, double Progress)
 		TheaterShipWay::Trail(Astern, Head, Scale, Settle, WakeStiff, WakeLaid[K].X, WakeLaid[K].Y, X, Y);
 		WakeBent[K] = FVector(X, Y, WakeLaid[K].Z);
 	}
-	Body->UpdateMeshSection(2, WakeBent, TArray<FVector>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>());
+	WakeBody->UpdateMeshSection(2, WakeBent, TArray<FVector>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>());
 	bWakeBent = true;
 }
 
 void AArmyPiece::StraightenWake()
 {
-	if (bWakeBent && Body && WakeLaid.Num() > 0)
+	if (bWakeBent && WakeBody && WakeLaid.Num() > 0)
 	{
-		Body->UpdateMeshSection(2, WakeLaid, TArray<FVector>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>());
+		WakeBody->UpdateMeshSection(2, WakeLaid, TArray<FVector>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>());
 	}
 	bWakeBent = false;
 }
@@ -2146,10 +2170,10 @@ void AArmyPiece::Tick(float DeltaSeconds)
 			}
 		}
 		StraightenWake();
-		if (bHasWake && Body)
+		if (bHasWake && WakeBody)
 		{
-			Body->SetMeshSectionVisible(1, true);
-			Body->SetMeshSectionVisible(2, false);
+			WakeBody->SetMeshSectionVisible(1, true);
+			WakeBody->SetMeshSectionVisible(2, false);
 		}
 		if (bRemoveOnArrival)
 		{

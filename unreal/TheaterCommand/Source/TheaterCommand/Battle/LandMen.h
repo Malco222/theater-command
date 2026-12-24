@@ -385,6 +385,27 @@ namespace LandMen
 		/** The weapon bone and the bones on it (the bolt, the bipod): the rifle, rigid. */
 		bool OnWeapon(int Bone) const { return Bone >= 0 && Bone < static_cast<int>(GunBones.size()) && GunBones[Bone]; }
 		int WeaponBone() const { return Gun; }
+		/** His rifle on his back, as splice_kneel's sling holds it: the weapon bone's frame in his chest's (bSlung: his file
+		 * has that clip and both bones), for a man whose hands are at other work (Work::Sling). */
+		Xform Slung;
+		/** Where it lies on his shoulder blade and on his loins, as he stands at rest: it keeps to both as his back bends. */
+		Vec3 SlungHigh, SlungLow;
+		bool bSlung = false;
+		/** The bones he reaches with (Battle/LandHands), found once as his file is read: his back from the loins up, his
+		 * head and his arms (0 the left, 1 the right), and for each of the back's and the head's the bones it carries, itself
+		 * included (bit b for bone b). bAll: he has them all, each on the one before it. */
+		struct ReachBones
+		{
+			struct Arm
+			{
+				int Upper = -1, Fore = -1, Hand = -1, Fingers = -1, Thumb = -1;
+			};
+			int Low = -1, Mid = -1, Chest = -1, Neck = -1, Head = -1;
+			uint64_t OnLow = 0, OnMid = 0, OnChest = 0, OnNeck = 0, OnHead = 0;
+			Arm Arms[2];
+			bool bAll = false;
+		};
+		ReachBones Reach;
 	private:
 		std::vector<int> OnRoot;
 		std::vector<bool> GunBones;
@@ -396,6 +417,36 @@ namespace LandMen
 	{
 		Quat Rot[MaxBones];
 		Vec3 Move[MaxBones];
+	};
+
+	/**
+	 * What a man does with his hands beyond what his clip shows (release 2, the trial word "crewhands"; Battle/LandHands
+	 * plans it for a gun's crew and a team's, and bends him to it): each fist at a point of the thing he works, his eyes
+	 * on something, his rifle on his back, and his drawn place a step from where the rules have him, so that a layer
+	 * kneels at his handwheels. Everything here is looks: his track, his shots and his fall are the rules'.
+	 */
+	struct Work
+	{
+		enum Where : uint8_t
+		{
+			Field = 0,  // a field point (metres east, north and up) and way
+			Body = 1,   // his own axes, from his root on the ground
+			Helmet = 2  // his own axes turned with his head, from the head's joint
+		};
+		struct Hand
+		{
+			Vec3 At;            // where his fist closes
+			Vec3 Palm;          // the way his palm faces there (nought: as his arm brings it)
+			float W = 0.f;      // 0 his clip's own hand, 1 there
+			Where On = Field;
+		};
+		Hand Left, Right;
+		Vec3 Look;              // the field point he looks at
+		float LookW = 0.f;
+		float Bow = 0.f;        // bent forward beyond his clip's back, radians
+		float Sling = 0.f;      // his rifle on his back (Soldier::Slung), 0 as his clip has it to 1
+		double OffX = 0.0, OffY = 0.0; // his drawn place from the rules', field metres
+		float Turn = 0.f;       // and his facing from theirs, radians (clockwise from above)
 	};
 
 	void RestPose(Pose& Out);
@@ -962,8 +1013,31 @@ namespace LandMen
 		 * is laid down and his hands are on her while his pose is `fire` or `deployed` (the soldiers' own clips where his
 		 * file has them: hmg_fire_prone, hmg_fire_sit, mortar_sight). 0, as he is made: his role's stance as before.
 		 * Said when his weapon is first drawn; his stances are taken again from then. Said of her crew too: her number two
-		 * at his work (`fire`, `deployed`) then has no rifle in his hands, and lies beside a low gun. */
+		 * at his work (`fire`, `deployed`) then has no rifle in his hands, and lies beside a low gun.
+		 * With his hands' work planned (SetWork; the trial word "crewhands"), 3 lying and 4 kneeling, for a team's gunner
+		 * and number two and for a field gun's crew: his rifle on his back and his hands free, while his pose is `fire`,
+		 * `deployed` or `wait`. */
 		void Serve(int Man, int How);
+		/** Bends a man's posed bones to his work (Battle/LandHands: Put): Model his bones in his own axes, World his own axes
+		 * on the field. Asked from several threads at once. */
+		using HandsFn = std::function<void(const Soldier& S, Xform* Model, const Xform& World, const Work& Do)>;
+		/** Who bends them. Unset (the default): SetWork moves his place and nothing else. */
+		void SetHands(HandsFn Put);
+		/**
+		 * What his hands do from the next Update on, until it is said anew (between Updates). His place moves with it at
+		 * once: so do WorldFrame, PlaceOf and where he falls. He keeps what he was doing as he is hit and lets go of it in
+		 * the first moment of his fall; a man falling, lying wounded or dead takes no work, and one who gets up has none.
+		 */
+		void SetWork(int Man, const Work& Do);
+		/** None: his clip's hands, and the rules' place, again. */
+		void EndWork(int Man);
+		/** On his feet, kneeling or lying as his stance has him: alive, not falling and not lying wounded. */
+		bool Able(int Man) const;
+		/** Down at his gun or weapon with his hands free (Serve 3 or 4) as he was last stepped: lying or kneeling there, not on
+		 * his way down to it nor getting up from it. */
+		bool HandsFree(int Man) const;
+		/** Where the rules have him as he was last stepped, without SetWork's step aside (PlaceOf's with it). */
+		bool RulesPlaceOf(int Man, double& OutX, double& OutY, float& OutFacing) const;
 		/** Changes whenever his mesh would: skin him again only when it moved. */
 		uint32_t Stamp(int Man) const;
 		Lod LodOf(int Man) const;

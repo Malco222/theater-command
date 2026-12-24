@@ -1,7 +1,8 @@
 #!/bin/bash
 # Makes T_SeaFire.png again, the sheet of flames and smoke that M_SeaFire shows (Tools/build_content.py): the burning oil
-# (oil_fire.cpp) and the rolling smoke (billow.cpp) are simulated, then sheet.py takes their pictures. About five minutes
-# on four cores; the game needs it only when the look of its sea fires is to change.
+# with the smoke it turns into (oil_fire.cpp) and a piece of the column that smoke climbs in (plume.cpp) are simulated,
+# then sheet.py takes their pictures. About thirteen minutes on four cores; the game needs it only when the look of its sea
+# fires is to change.
 #
 #     Tools/sea_fire/make_sheet.sh [out.png] [work folder]     (default T_SeaFire.png here, ${TMPDIR:-/tmp}/sea_fire_sheet)
 #
@@ -13,10 +14,12 @@ SHEET="${1:-$HERE/T_SeaFire.png}"
 WORK="${2:-${TMPDIR:-/tmp}/sea_fire_sheet}"
 rm -rf "$WORK/fire"
 mkdir -p "$WORK/fire"
-for TOOL in oil_fire billow; do
+for TOOL in oil_fire plume; do
   g++ -std=c++20 -O3 -march=native -ffast-math -fopenmp -Wall -Wextra -Werror "$HERE/$TOOL.cpp" -o "$WORK/$TOOL"
 done
-"$WORK/billow" "$WORK/smoke.raw" 192 80 0.06 11
-# (12 metres of sea, 5.25 deep and 15 high; 120 frames to catch, then 82 kept, 60 a second)
-"$WORK/oil_fire" "$WORK/fire" 192 84 240 120 82 5 12 0 0.025 13
-python3 "$HERE/sheet.py" "$WORK/fire" "$WORK/smoke.raw" 192 "$SHEET"
+# (two sides of it, 64 pictures of each, a tenth of a second apart)
+"$WORK/plume" "$WORK/smoke.raw" 192 256 64 0.1 3 0.28 20 0.6
+# (34 metres of sea, as sheet.py's METRES has it, 14 deep and 64 high; 420 frames for it to catch and its smoke to climb,
+# then 72 kept, 30 a second)
+"$WORK/oil_fire" "$WORK/fire" 256 106 480 420 72 9 34 0 0.02 20 1.45 1.1 1.8
+python3 "$HERE/sheet.py" "$WORK/fire" "$WORK/smoke.raw" 256 "$SHEET"

@@ -60,12 +60,22 @@ ARMIES = {
            "name": "Section machine gunner, UK, Bren (our own design)", "date": ["1938-01", "1945-05"]},
     "SOV": {"base": "soldier_SOV", "out": "soldier_SOV_lmg", "gun": "dp",
             "name": "Section machine gunner, SOV, DP (our own design)", "date": ["1928-01", "1945-05"]},
+    "SOV_winter": {"base": "soldier_SOV_winter", "out": "soldier_SOV_winter_lmg", "gun": "dp",
+                   "name": "Section machine gunner, SOV in his winter dress, DP (our own design)",
+                   "date": ["1928-01", "1945-05"]},
     "JAP": {"base": "soldier_JAP", "out": "soldier_JAP_lmg", "gun": "type96",
             "name": "Section machine gunner, JAP, Type 96 (our own design)", "date": ["1936-01", "1945-08"]},
     "ITA": {"base": "soldier_ITA", "out": "soldier_ITA_lmg", "gun": "breda30",
             "name": "Section machine gunner, ITA, Breda 30 (our own design)", "date": ["1930-01", "1945-05"]},
+    "ITA_desert": {"base": "soldier_ITA_desert", "out": "soldier_ITA_desert_lmg", "gun": "breda30",
+                   "name": "Section machine gunner, ITA in his desert dress, Breda 30 (our own design)",
+                   "date": ["1930-01", "1945-05"]},
     "FRA": {"base": "soldier_FRA", "out": "soldier_FRA_lmg", "gun": "fm2429",
             "name": "Section machine gunner, FRA, FM 24/29 (our own design)", "date": ["1930-01", "1945-05"]},
+    "CHN": {"base": "soldier_CHN", "out": "soldier_CHN_lmg", "gun": "zb26",
+            "name": "Section machine gunner, CHN, ZB vz. 26 (our own design)", "date": ["1927-01", "1945-08"]},
+    "POL": {"base": "soldier_POL", "out": "soldier_POL_lmg", "gun": "wz28",
+            "name": "Section machine gunner, POL, Browning wz. 1928 (our own design)", "date": ["1930-01", "1945-05"]},
 }
 
 
@@ -230,8 +240,11 @@ def write_gun(D, gun, new_paint, blk):
         tris = [(a + i, a + k, a + j) for (i, j, k) in g["T"]]
         spare = (tb - ta) - m
         if spare:
-            assert park >= 3, f"{L}: spare triangles but no spare points"
+            # (fewer than three parked points: the gun's own first triangles once more, on the same points, so nothing shows)
             for s in range(spare):
+                if park < 3:
+                    tris.append(tris[s])
+                    continue
                 i0 = a + n + (s % park)
                 i1 = a + n + ((s + 1) % park)
                 i2 = a + n + ((s + 2) % park)
@@ -506,9 +519,15 @@ class Fit:
         man = self.man
         Pw = man.weapon_pts - man.H[self.wi]
         lo, hi = Pw[:, 0].min(), Pw[:, 0].max()
-        side = Pw[(Pw[:, 1] > 0) & (Pw[:, 1] < 0.03), 1].max()          # (the receiver's right face)
+        sl = self.gun.grips.get("slung")
+        if sl:                                                          # (a gun with a wide top, as a pan, says which of
+            side = float(sl["off"])                                     #  its sides lies to his back and how far that
+            to_back = np.array(sl["to_back"], float)                    #  side stands off the bore)
+        else:
+            side = Pw[(Pw[:, 1] > 0) & (Pw[:, 1] < 0.03), 1].max()      # (the receiver's right face)
+            to_back = np.array((0, 1.0, 0))
         a = unit((0.0, 0.38, 1.0))
-        Rw = fc.frame_map(np.array((1.0, 0, 0)), np.array((0, 1.0, 0)), a, np.array((1.0, 0, 0)))
+        Rw = fc.frame_map(np.array((1.0, 0, 0)), to_back, a, np.array((1.0, 0, 0)))
         ch = man.b("chest")
 
         def at(t):
@@ -532,7 +551,8 @@ class Fit:
         Pw = man.weapon_pts - man.H[self.wi]
         mid = np.array(((Pw[:, 0].min() + Pw[:, 0].max()) / 2, 0.0, 0.0))
         half = float(Pw[:, 1].max())                                    # (how far the right side stands off the bore)
-
+        ld = self.gun.grips.get("laid")                                 # (a gun that cannot lie flat on its side says
+                                                                        #  which way is down for it and how far off)
         def at(t):
             lq, mv = man.locals_of(clip, t)
             G, X = man.fk(lq, mv)
@@ -542,9 +562,14 @@ class Fit:
             right = X[man.b("upperarm_r")] - X[man.b("upperarm_l")]
             right[2] = 0.0
             right = unit(right)
-            Gw = fc.frame_map(np.array((1.0, 0, 0)), np.array((0, 1.0, 0)), along, np.array((0.0, 0.0, -1.0)))
             target = 0.5 * (X[man.b("upperarm_r")] + X[man.b("thigh_r")]) + right * 0.32
-            target[2] = half + 0.004
+            if ld:
+                n = unit(ld["down"])
+                Gw = fc.frame_map(n, np.array((1.0, 0, 0)), np.array((0.0, 0.0, -1.0)), along)
+                target[2] = float(ld["off"]) - float(mid @ n) + 0.004
+            else:
+                Gw = fc.frame_map(np.array((1.0, 0, 0)), np.array((0, 1.0, 0)), along, np.array((0.0, 0.0, -1.0)))
+                target[2] = half + 0.004
             Xw = target - Gw @ mid
             p = man.par[self.wi]
             lq[self.wi] = G[p].T @ Gw

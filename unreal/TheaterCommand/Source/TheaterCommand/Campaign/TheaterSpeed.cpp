@@ -12,6 +12,7 @@
 #include "Engine/Engine.h" // (GEngine->ForceGarbageCollection: tc.Speed.TidyAside)
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/StaticMesh.h" // (a model's triangles: the census of instanced kinds)
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "SceneView.h"
@@ -124,6 +125,15 @@ namespace
 	TAutoConsoleVariable<int32> CVarSkyTrim(
 		TEXT("tc.Speed.SkyTrim"), 1,
 		TEXT("1 draws a land battle's clouds only as far as their mesh holds puffs, and not at all while none can stand in the picture; 0 has the graphics chip work through the whole mesh every frame, empty places and all, as before. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarSkyOnce(
+		TEXT("tc.Speed.SkyOnce"), 0,
+		TEXT("(for measuring first) 1 paints each puff of a land battle's clouds once, at the strength two coats of the same paint leave, on half the triangles and half the dots; 0 paints it twice running, both faces of every triangle, as before. The same picture either way. Needs M_CloudTurned made since 24 December 2026; an older one is painted twice."));
+	TAutoConsoleVariable<int32> CVarStraightMesh(
+		TEXT("tc.Speed.StraightMesh"), 0,
+		TEXT("(for measuring first) 1 hands a land battle's ground, trees, hedges, houses and settled shell holes straight to the buffers Unreal draws from; 0 takes them through Unreal's slow editing format first, as before. Read as each mesh is made. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarLeanPuffs(
+		TEXT("tc.Speed.LeanPuffs"), 0,
+		TEXT("(for measuring first) 1 writes the points of a battle's smoke, fire, dust and tracers once, by the worker that draws them, just as the graphics chip holds them; 0 sends them through Unreal's procedural mesh, copied four times over, as before. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarSpareLight(
 		TEXT("tc.Speed.SpareLight"), 1,
 		TEXT("1 leaves out a piece of lighting Unreal works out every frame for lit smoke and lit glass, which nothing in this game reads (r.TranslucencyLightingVolume 0); 0 has it worked out, as before. Read as the table is laid. The same picture either way."));
@@ -151,6 +161,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarMonthQuick(
 		TEXT("tc.Speed.MonthQuick"), 1,
 		TEXT("1 lays a new month the short way: only the ice on the rivers, the bridges' rivers looked for near them, the works and airfields built once, the mud over the cores, and the season in a frame of its own; 0 the long way, as before. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarSkyAside(
+		TEXT("tc.Speed.SkyAside"), 1,
+		TEXT("1 works a changed sky out on another thread (the weather's picture of the whole table and every smaller copy of it, each province's sky, the borders between the skies) and lays it on the table a few frames after; 0 does it all in the frame that asks, as before. The same sky either way."));
 	TAutoConsoleVariable<int32> CVarMonthSpread(
 		TEXT("tc.Speed.MonthSpread"), 1,
 		TEXT("1 spreads the month's turn: the season's masks sent only when the winter changes, snow's paint only in the box it moved in, and the rest of the table and the save a frame and two after; 0 does it all in the month's frame, as before. The same picture either way."));
@@ -163,9 +176,27 @@ namespace
 	TAutoConsoleVariable<float> CVarTreesSpread(
 		TEXT("tc.Speed.TreesSpread"), 6.0f,
 		TEXT("The ms a frame the woods may take to turn for the month (autumn, winter, spring): the squares in sight first, then the nearest, a few a frame; 0 plants every square again in the month's frame, as before (SeasonTrees, about 155 ms in run 8). The same woods either way, the far ones a moment later."));
+	TAutoConsoleVariable<int32> CVarTreesEven(
+		TEXT("tc.Speed.TreesEven"), 1,
+		TEXT("(with tc.Speed.TreesSpread) 1 turns the woods for the month a square at a time while the frame's ms last, the planting by the clock and what a square in sight costs after it (handed to the draw thread and sent to the chip) by its points, one square always; 0 picks a frame's squares by what a square's planting has cost on average, as before (frames of 60 to 90 ms after a month's end on the Mac, 23 December 2026). The same woods either way, the squares in sight first."));
+	TAutoConsoleVariable<float> CVarParkedSpread(
+		TEXT("tc.Speed.ParkedSpread"), 6.0f,
+		TEXT("The ms a frame the airfields' parked aircraft may take to be made as the eye comes close: the fields in reach with none yet are made the nearest to the eye's point first, the making counted by the clock and what comes after it (handed to the draw thread and sent to the chip) by the aircraft's points, one field always, the rest the frames after; 0 makes every field in reach in the same frame, as before (57 to 82 ms on the Mac, 23 December 2026). The same aircraft either way, rising out of the ground a few frames later."));
+	TAutoConsoleVariable<int32> CVarStillShade(
+		TEXT("tc.Speed.StillShade"), 1,
+		TEXT("1 tells Unreal that a still model's shape cannot change while it stands (the campaign map's ground, towns, works, camps and flags), so that the shadows under it are drawn once and kept; 0 has every shadow under every still model drawn again every frame, as before. A model whose paint moves its points or cuts its shape out is left as before. A change is seen at once. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarPieceShade(
+		TEXT("tc.Speed.PieceShade"), 1,
+		TEXT("1 gives an army's or a fleet's model on the campaign map, when it is made again, the shadow the map last gave the piece (none from far off, none away from where the eye looks); 0 has every model made again throw a shadow from any height until the eye has been close to the piece and left it, as before. A piece the eye has just been close to is the same either way."));
+	TAutoConsoleVariable<int32> CVarPieceStill(
+		TEXT("tc.Speed.PieceStill"), 1,
+		TEXT("1 makes the model of an army, an air fleet or a fleet in harbour on the campaign map a still model, drawn like a stored one and its shadow kept while it stands; only a fleet at sea, whose wake is shown, hidden and bent, keeps a plain hand-built one. 0 makes every piece's model a plain hand-built one, as before. Read as a piece's model is made. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarCardAside(
 		TEXT("tc.Speed.CardAside"), 1,
 		TEXT("1 stands the attack card the moment the army is ordered at enemy ground and fills its forecast a frame or a few later, worked out on the rules' own thread (it took 150 ms of the press's frame); 0 works the forecast out in the press's frame, as before. The same card either way."));
+	TAutoConsoleVariable<int32> CVarHandAhead(
+		TEXT("tc.Speed.HandAhead"), 1,
+		TEXT("1 asks the rules what an army will ask as it is taken in hand (whether it stands, where it can reach, what the trains can do, what a gate keeps, its province's orders) while the pointer rests on its flag, on the rules' own thread, so the press finds them answered (they took 15 to 20 ms of the press's frame); 0 asks them in the press's frame, as before. The same answers either way."));
 	TAutoConsoleVariable<int32> CVarWarSpread(
 		TEXT("tc.Speed.WarSpread"), 1,
 		TEXT("1 begins a war from the opening screen under a plate: the rules start it a few frames after the press, and the table is laid a step a frame before the war is entered (map run 8: 1.2 to 1.4 s of laying in a 2.2 to 2.5 s frame); 0 does it all in the press's frame, as before. The same table either way."));
@@ -195,13 +226,16 @@ namespace
 
 	TAutoConsoleVariable<int32> CVarSize(
 		TEXT("tc.Speed.Size"), 0,
-		TEXT("0 draws the picture at the size the window gives it, as before. 1 lets the size follow the graphics chip: where two seconds together make too few frames (under tc.Speed.SizeAim, or a lower cap in force) and the chip is the reason, the picture is drawn a little smaller, at most a tenth each way at a step and never under tc.Speed.SizeLeast of its own size, and filled out by Unreal's upscaler as it always is; it comes back a small step at a time, on trial, once the frames hold. The lettering is not touched. Only in a game played from the Play icon; 2 has it in any run. Not with -TheaterLandSize or -TheaterAirSize, which set the same size. It changes the picture a little in the heaviest minutes: not on without the art director's pairs and the hot Mac's times."));
+		TEXT("0 draws the picture at the size the window gives it, as before. 1 lets the size follow the graphics chip: where two seconds together make too few frames (under tc.Speed.SizeAim, or a lower cap in force) and the chip is the reason, the picture is drawn a little smaller, at most a tenth each way at a step and never under tc.Speed.SizeLeast of its own size, and filled out by Unreal's upscaler as it always is; it comes back a small step at a time, on trial, once the frames hold. The lettering is not touched. Only in a land battle (tc.Speed.SizeTable 1: on the campaign's table, at sea and in the air too), and only in a game played from the Play icon; 2 has it in any run. Not with -TheaterLandSize or -TheaterAirSize, which set the same size. It changes the picture a little in the heaviest minutes: not on without the art director's pairs and the hot Mac's times."));
 	TAutoConsoleVariable<float> CVarSizeAim(
 		TEXT("tc.Speed.SizeAim"), 50.0f,
 		TEXT("tc.Speed.Size: the frames a second it works for (30 to 60), where no lower cap is in force."));
 	TAutoConsoleVariable<float> CVarSizeLeast(
 		TEXT("tc.Speed.SizeLeast"), 0.85f,
 		TEXT("tc.Speed.Size: the least the picture is drawn at, as a share of its own size each way (0.7 to 1)."));
+	TAutoConsoleVariable<int32> CVarSizeTable(
+		TEXT("tc.Speed.SizeTable"), 0,
+		TEXT("tc.Speed.Size: 0 lets the size follow the chip in a land battle alone; the campaign's table, the sea and the air keep the size the window gives them (on the table at 85 hundredths the men counts on the army flags blur: Mac, 22 December 2026). 1 has it everywhere, as it was until 24 December. Seen at once."));
 
 	TAutoConsoleVariable<int32> CVarHighMap(
 		TEXT("tc.Speed.HighMap"), 0,
@@ -236,6 +270,20 @@ namespace
 		TEXT("tc.Speed.LeanLandSet"),
 		TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional:-0.75;r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving:-0.75;r.Shadow.Virtual.SMRT.RayCountDirectional:4;r.Shadow.Virtual.SMRT.SamplesPerRayDirectional:2;r.TSR.History.UpdateQuality:1;r.TSR.RejectionAntiAliasingQuality:1"),
 		TEXT("tc.Speed.LeanLand: the settings laid, as name:value;name:value (so that -TheaterSet, which parts at commas and the first equals sign, can carry it as one word). As it stands: the sun's shadow detail half way from the battle's to the map's, the soft shadow's rays halved, the upscaler's lighter history. The speed hunter's S1b on the Mac prices and pictures this same set as 'lean'."));
+	TAutoConsoleVariable<int32> CVarFarShade(
+		TEXT("tc.Speed.FarShade"), 0,
+		TEXT("0 (as it comes) leaves a far vehicle's shadow to her far pieces, as before. 1: past the hand-over each piece of 1,200 triangles or more throws its shadow by a coarse copy of itself that is never drawn (Battle/FarShade.h: about half the triangles, the shadow's outline within 0.10 m of the piece's own from any sun, which Tools/far_shade holds every model to). 2: a bolder copy (a third of the triangles, within 0.15 m). 9: the piece's bounding box, a measuring level only (what the shadow pages cost apart from the triangles drawn into them). Read every frame, so a timing run can turn it inside one fight; the copies are made on a worker the first time a level is asked, and until one is ready the piece throws its own shadow. Off until the Mac has timed it and pictured it."));
+	TAutoConsoleVariable<int32> CVarFarShadeTurns(
+		TEXT("tc.Speed.FarShadeTurns"), 1,
+		TEXT("(with tc.Speed.FarShade; for measuring first) 1 (as it comes): every coarse copy that throws far vehicles' shadows is given its new places every frame. 2: the copies take turns, half of them one frame and half the next, so that half the shadow pages under driving vehicles are drawn again in a frame; a shadow is then at most a frame behind her vehicle, some 15 cm at the battle's own pace and four times that at x4, seen from 140 m or more. 3 and 4: a third and a quarter of them. Read every frame."));
+	TAutoConsoleVariable<FString> CVarProbeHide(
+		TEXT("tc.Speed.ProbeHide"),
+		TEXT(""),
+		TEXT("A measurement's tool, empty as it comes and never a look of the game's. While it is set, the kinds of part it names are left out of the picture and of the shadows: the starts of their names as the speed census prints them, without the owner, joined by plus signs (LandCrowd+LandFelled). Emptied or changed, every part is put back as it was. For -TheaterLookTime's turns, which price a kind inside one fight."));
+	TAutoConsoleVariable<FString> CVarProbeNoShade(
+		TEXT("tc.Speed.ProbeNoShade"),
+		TEXT(""),
+		TEXT("(as tc.Speed.ProbeHide) While it is set, the kinds of part it names throw no shadow and are drawn as ever: the price of a kind's shadows alone. Emptied or changed, every part throws its shadow again."));
 
 	FRWLock HoldersGuard; // (tc.Speed.HoldersLock: see TheaterSpeed::FHoldersRead)
 
@@ -355,6 +403,7 @@ namespace
 	float SizeOwn = 0.0f; // (...r.ScreenPercentage as the game set it by itself; 0: not read yet)
 	float SizeLaid = 0.0f; // (...and as this file last laid it: anything else read back is somebody's new setting)
 	double SizeFrameLast = 0.0; // (...when its last frame was)
+	bool bSizeLandBattle = false; // (...and whether a land battle is on, from its lay of the lighter frame to its lift: LayLeanLand, LiftLeanLand)
 	/** tc.Speed.HighMap: a setting laid while the eye is high, and how it stood before. */
 	struct FHighTrim
 	{
@@ -364,6 +413,12 @@ namespace
 		double Above; // (the eye's height it is laid over; lifted 1,500 under it)
 		bool bLaid = false;
 		FString Was = FString();
+		// (how the setting itself reads once Trimmed is laid. 24 December 2026: the lift compared the setting's reading with
+		// Trimmed, and Unreal 5.8 reads r.AllowOcclusionQueries, a yes or no, as "false" where "0" was laid: so the queries
+		// never came back once the eye had been over 14,000, at any height, until a land battle or a restart; the Mac's
+		// logs of the 23rd say "the eye 3944 over the table: r.AllowOcclusionQueries false". r.ShadowQuality, a number,
+		// did come back.)
+		FString Reads = FString();
 		EConsoleVariableFlags By = ECVF_SetByScalability;
 	};
 	FHighTrim HighTrims[] = {
@@ -477,8 +532,10 @@ namespace
 			int32 Sections = 0;
 			int32 Shadowed = 0;
 			int64 Triangles = 0;
+			int32 Placed = 0; // (an instanced kind's copies, in sight or not)
 			bool bStill = false;
 			bool bMesh = false;
+			bool bInstanced = false;
 		};
 		TArray<FEntry> Meshes;
 		TMap<FString, FKind> Kinds;
@@ -553,6 +610,16 @@ namespace
 			{
 				++Instanced;
 				Instances += Copies->GetInstanceCount();
+				if (Kind)
+				{
+					// (an instanced kind's load: every copy it holds and their triangles at the model's finest level. A
+					// model with one level is drawn with all of them however small it stands; a clustered kind draws only
+					// the copies in sight, each cluster at the level its distance picks.)
+					const UStaticMesh* Model = Copies->GetStaticMesh();
+					Kind->bInstanced = true;
+					Kind->Placed += Copies->GetInstanceCount();
+					Kind->Triangles += Model ? static_cast<int64>(Model->GetNumTriangles(0)) * Copies->GetInstanceCount() : 0;
+				}
 			}
 		}
 		Meshes.Sort([](const FEntry& A, const FEntry& B) { return A.Points > B.Points; });
@@ -583,6 +650,10 @@ namespace
 			if (Each.bMesh)
 			{
 				Line += FString::Printf(TEXT(" (%d sections, %lldk triangles%s)"), Each.Sections, (Each.Triangles + 500) / 1000, Each.bStill ? TEXT(", still") : TEXT(""));
+			}
+			else if (Each.bInstanced)
+			{
+				Line += FString::Printf(TEXT(" (%d copies, %lldk triangles at the finest level)"), Each.Placed, (Each.Triangles + 500) / 1000);
 			}
 			Line += Each.Shadowed > 0 ? FString::Printf(TEXT(" [%d throw shadows]"), Each.Shadowed) : FString();
 		}
@@ -723,9 +794,24 @@ namespace TheaterSpeed
 		return CVarSkyTrim.GetValueOnGameThread() != 0;
 	}
 
+	bool SkyOnce()
+	{
+		return CVarSkyOnce.GetValueOnGameThread() != 0;
+	}
+
 	bool BareParts()
 	{
 		return CVarBareParts.GetValueOnGameThread() != 0;
+	}
+
+	bool LeanPuffs()
+	{
+		return CVarLeanPuffs.GetValueOnGameThread() != 0;
+	}
+
+	bool StraightMesh()
+	{
+		return CVarStraightMesh.GetValueOnGameThread() != 0;
 	}
 
 	bool TornShade()
@@ -748,9 +834,25 @@ namespace TheaterSpeed
 		return CVarKeepShade.GetValueOnGameThread() != 0;
 	}
 
+	int32 FarShade()
+	{
+		const int32 Level = CVarFarShade.GetValueOnGameThread();
+		return Level == 1 || Level == 2 || Level == 9 ? Level : 0;
+	}
+
+	int32 FarShadeTurns()
+	{
+		return FMath::Clamp(CVarFarShadeTurns.GetValueOnGameThread(), 1, 4);
+	}
+
 	bool MonthQuick()
 	{
 		return CVarMonthQuick.GetValueOnGameThread() != 0;
+	}
+
+	bool SkyAside()
+	{
+		return CVarSkyAside.GetValueOnGameThread() != 0;
 	}
 
 	bool MonthSpread()
@@ -771,6 +873,11 @@ namespace TheaterSpeed
 	bool CardAside()
 	{
 		return CVarCardAside.GetValueOnGameThread() != 0;
+	}
+
+	bool HandAhead()
+	{
+		return CVarHandAhead.GetValueOnGameThread() != 0;
 	}
 
 	bool SaveAside()
@@ -802,6 +909,32 @@ namespace TheaterSpeed
 	double TreesSpread()
 	{
 		return FMath::Clamp(static_cast<double>(CVarTreesSpread.GetValueOnGameThread()), 0.0, 1000.0);
+	}
+
+	bool TreesEven()
+	{
+		return CVarTreesEven.GetValueOnGameThread() != 0;
+	}
+
+	double ParkedSpread()
+	{
+		return FMath::Clamp(static_cast<double>(CVarParkedSpread.GetValueOnGameThread()), 0.0, 1000.0);
+	}
+
+	bool StillShade()
+	{
+		// (read where a mesh's proxy is made, which may be off the game thread)
+		return CVarStillShade.GetValueOnAnyThread() != 0;
+	}
+
+	bool PieceShade()
+	{
+		return CVarPieceShade.GetValueOnGameThread() != 0;
+	}
+
+	bool PieceStill()
+	{
+		return CVarPieceStill.GetValueOnGameThread() != 0;
 	}
 
 	float SidesFade()
@@ -942,10 +1075,25 @@ namespace TheaterSpeed
 		SeamSpan = FMath::Max(Span, 0.0);
 	}
 
+	/** How far along the world's +Y a place is moved to stand in the turn of the world nearest the eye (0 where the world does not go round). */
+	static double TurnToEye(double Along)
+	{
+		return SeamSpan > 0.0 ? FMath::RoundToDouble((SeamEyeAlong - Along) / SeamSpan) * SeamSpan : 0.0;
+	}
+
 	bool FEye::Project(const FVector& World, FVector2D& OutScreen) const
 	{
 		// (the point in the turn of the world nearest the eye, where the world goes round; as given where it does not)
-		const FVector Seen = SeamSpan > 0.0 ? FVector(World.X, World.Y + FMath::RoundToDouble((SeamEyeAlong - World.Y) / SeamSpan) * SeamSpan, World.Z) : World;
+		return ProjectSeen(SeamSpan > 0.0 ? FVector(World.X, World.Y + TurnToEye(World.Y), World.Z) : World, OutScreen);
+	}
+
+	bool FEye::ProjectWith(const FVector& Middle, const FVector& World, FVector2D& OutScreen) const
+	{
+		return ProjectSeen(SeamSpan > 0.0 ? FVector(World.X, World.Y + TurnToEye(Middle.Y), World.Z) : World, OutScreen);
+	}
+
+	bool FEye::ProjectSeen(const FVector& Seen, FVector2D& OutScreen) const
+	{
 		if (!bOwn)
 		{
 			return Player && Player->ProjectWorldLocationToScreen(Seen, OutScreen, false);
@@ -1322,8 +1470,9 @@ namespace TheaterSpeed
 				Trim.Was = Variable->GetString();
 				Trim.By = static_cast<EConsoleVariableFlags>(FMath::Max(Rank, static_cast<uint32>(ECVF_SetByScalability)));
 				Variable->Set(Trim.Trimmed, Trim.By);
+				Trim.Reads = Variable->GetString();
 			}
-			else if (Rank <= static_cast<uint32>(ECVF_SetByCode) && Variable->GetString() == Trim.Trimmed)
+			else if (Rank <= static_cast<uint32>(ECVF_SetByCode) && Variable->GetString() == Trim.Reads)
 			{
 				Variable->Set(*Trim.Was, static_cast<EConsoleVariableFlags>(FMath::Max(Rank, static_cast<uint32>(Trim.By))));
 			}
@@ -1358,6 +1507,7 @@ namespace TheaterSpeed
 	void LayLeanLand(bool bBattleLight)
 	{
 		LiftLeanLand(); // (never two laid: a battle begun before the last one's end was seen)
+		bSizeLandBattle = true; // (tc.Speed.Size: a land battle is on from here to its lift, whichever of this file's switches are on)
 		if (CVarLeanLand.GetValueOnGameThread() == 0)
 		{
 			return;
@@ -1450,6 +1600,7 @@ namespace TheaterSpeed
 	 */
 	void LiftLeanLand()
 	{
+		bSizeLandBattle = false; // (tc.Speed.Size: the battle is over, and its next frame puts the picture back at its own size)
 		int32 Back = 0;
 		FString Left;
 		for (int32 Index = LeanKept.Num() - 1; Index >= 0; --Index)
@@ -1608,12 +1759,15 @@ namespace TheaterSpeed
 		const int32 Asked = CVarSize.GetValueOnGameThread();
 		const float Stands = Drawn->GetFloat();
 		const bool bOurs = SizeLaid > 0.0f && FMath::IsNearlyEqual(Stands, SizeLaid, 0.01f);
-		if (Asked <= 0 || (Asked == 1 && !IsPlayersRun()))
+		// (where: a land battle, whose heaviest minutes it is for; the table too only where tc.Speed.SizeTable asks)
+		const bool bHere = bSizeLandBattle || CVarSizeTable.GetValueOnGameThread() != 0;
+		if (Asked <= 0 || (Asked == 1 && !IsPlayersRun()) || !bHere)
 		{
 			if (bOurs && PictureSize.Share < 1.0)
 			{
 				Drawn->Set(SizeOwn, ECVF_SetByCode);
-				UE_LOG(LogTheater, Display, TEXT("Speed: the picture is drawn at its own size again, r.ScreenPercentage %.1f (tc.Speed.Size 0)"), Drawn->GetFloat());
+				UE_LOG(LogTheater, Display, TEXT("Speed: the picture is drawn at its own size again, r.ScreenPercentage %.1f (%s)"), Drawn->GetFloat(),
+					Asked > 0 && !bHere ? TEXT("tc.Speed.Size: the land battle is over") : TEXT("tc.Speed.Size 0"));
 			}
 			SizeOwn = SizeLaid = 0.0f;
 			SizeFrameLast = 0.0;
@@ -2086,6 +2240,127 @@ namespace TheaterSpeed
 		return LastWindowClock > 0.0;
 	}
 
+	/**
+	 * tc.Speed.ProbeHide and tc.Speed.ProbeNoShade: a measurement's tool, nothing of the game's. A timed run's turns
+	 * (-TheaterLookTime) can leave out a whole show flag, which says what all shadows or all instanced meshes cost, not
+	 * whose they are. These two take one kind of part out (the far vehicles' pieces, the felled trees, the standing
+	 * ones), or its shadow alone, inside one fight: a kind is the start of a part's name as the census prints it. The
+	 * world is walked twice a second while either is set, since a fight makes new parts (a tree felled, torn ground
+	 * baked); a part is hidden by its hidden-in-game mark, which no land battle's own code lays or lifts on these
+	 * kinds, so the game's own showing and hiding goes on untouched beneath it. Emptied or changed, every part still
+	 * alive is put back: shown again, its shadow thrown again. (A kind whose shadow the game itself turns on and off
+	 * as the eye moves, a man's, is put back to throwing one until the game's next word on it.)
+	 */
+	static void TickProbe(UWorld* World, double Now)
+	{
+		struct FProbed
+		{
+			TWeakObjectPtr<UPrimitiveComponent> Taken;
+			bool bHid = false; // (hidden by the probe; else its shadow was taken)
+		};
+		static TArray<FProbed> ProbeTaken;
+		static FString ProbeHideLaid, ProbeShadeLaid;
+		static double ProbeNextWalk = 0.0;
+		static int32 ProbeWalks = 0, ProbeLater = 0;
+		const FString HideAsked = CVarProbeHide.GetValueOnGameThread();
+		const FString ShadeAsked = CVarProbeNoShade.GetValueOnGameThread();
+		if (HideAsked.IsEmpty() && ShadeAsked.IsEmpty() && ProbeHideLaid.IsEmpty() && ProbeShadeLaid.IsEmpty())
+		{
+			return; // (as it comes: nothing asked and nothing to put back)
+		}
+		if (HideAsked != ProbeHideLaid || ShadeAsked != ProbeShadeLaid)
+		{
+			int32 Back = 0;
+			for (const FProbed& Each : ProbeTaken)
+			{
+				if (UPrimitiveComponent* Alive = Each.Taken.Get())
+				{
+					if (Each.bHid)
+					{
+						Alive->SetHiddenInGame(false);
+					}
+					else
+					{
+						Alive->SetCastShadow(true);
+					}
+					++Back;
+				}
+			}
+			if (ProbeTaken.Num() > 0)
+			{
+				UE_LOG(LogTheater, Display, TEXT("Speed probe: %d of %d parts put back as they were (%d of them taken after the first walk)"), Back, ProbeTaken.Num(), ProbeLater);
+			}
+			ProbeTaken.Reset();
+			ProbeHideLaid = HideAsked;
+			ProbeShadeLaid = ShadeAsked;
+			ProbeNextWalk = 0.0;
+			ProbeWalks = ProbeLater = 0;
+		}
+		if ((HideAsked.IsEmpty() && ShadeAsked.IsEmpty()) || !World || Now < ProbeNextWalk)
+		{
+			return;
+		}
+		ProbeNextWalk = Now + 0.5;
+		TArray<FString> HideKinds, ShadeKinds;
+		HideAsked.ParseIntoArray(HideKinds, TEXT("+"), true);
+		ShadeAsked.ParseIntoArray(ShadeKinds, TEXT("+"), true);
+		int32 Hid = 0, HidCopies = 0, Unshaded = 0, UnshadedCopies = 0;
+		for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
+		{
+			UPrimitiveComponent* Part = *It;
+			if (!Part || Part->GetWorld() != World || !Part->IsRegistered())
+			{
+				continue;
+			}
+			const bool bMayHide = HideKinds.Num() > 0 && !Part->bHiddenInGame;
+			const bool bMayUnshade = ShadeKinds.Num() > 0 && Part->CastShadow != 0;
+			if (!bMayHide && !bMayUnshade)
+			{
+				continue;
+			}
+			const FString PartKind = Part->GetFName().GetPlainNameString();
+			const auto Named = [&PartKind](const TArray<FString>& Starts)
+			{
+				for (const FString& Start : Starts)
+				{
+					if (PartKind.StartsWith(Start, ESearchCase::CaseSensitive))
+					{
+						return true;
+					}
+				}
+				return false;
+			};
+			const UInstancedStaticMeshComponent* Instanced = Cast<UInstancedStaticMeshComponent>(Part);
+			const int32 CopiesHere = Instanced ? Instanced->GetInstanceCount() : 0;
+			if (bMayHide && Named(HideKinds))
+			{
+				FProbed& One = ProbeTaken.AddDefaulted_GetRef();
+				One.Taken = Part;
+				One.bHid = true;
+				Part->SetHiddenInGame(true);
+				++Hid;
+				HidCopies += CopiesHere;
+			}
+			else if (bMayUnshade && Named(ShadeKinds))
+			{
+				FProbed& One = ProbeTaken.AddDefaulted_GetRef();
+				One.Taken = Part;
+				Part->SetCastShadow(false);
+				++Unshaded;
+				UnshadedCopies += CopiesHere;
+			}
+		}
+		if (ProbeWalks++ == 0)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Speed probe: tc.Speed.ProbeHide \"%s\" hid %d parts (%d copies); tc.Speed.ProbeNoShade \"%s\" took the shadow of %d parts (%d copies)"),
+				*HideAsked, Hid, HidCopies, *ShadeAsked, Unshaded, UnshadedCopies);
+		}
+		else
+		{
+			ProbeLater += Hid + Unshaded;
+		}
+	}
+
 	void NoteFrame(float DeltaSeconds, UWorld* World)
 	{
 		ApplyCommandLineSets(); // (in case no table was laid first: it is done once)
@@ -2093,6 +2368,7 @@ namespace TheaterSpeed
 		SayLeanLand(FPlatformTime::Seconds()); // (tc.Speed.LeanLand: the line owed two seconds after a lay or a lift)
 		ApplyFrameCap(); // (after the command line's sets, so that -TheaterSet=tc.Speed.FrameCap=60 is in force from the first frame)
 		TickPictureSize(FPlatformTime::Seconds()); // (tc.Speed.Size: after the cap, which says how many frames are asked)
+		TickProbe(World, FPlatformTime::Seconds()); // (tc.Speed.ProbeHide, tc.Speed.ProbeNoShade: nothing unless a measurement sets one)
 		// (Speed: tc.Speed.TidyAside, the second half. The frame just ended by the machine's own clock, which the game's
 		// speed and its pauses do not stretch; and when the engine last cleared out, whoever asked.)
 		const double SeenNow = FPlatformTime::Seconds();
@@ -2115,15 +2391,19 @@ namespace TheaterSpeed
 			}
 			TidyWhenHeavy(SeenNow);
 		}
-		// (a change of tc.Speed.StillMeshes is seen at once: every still mesh's proxy is made again, of the kind now asked for)
+		// (a change of tc.Speed.StillMeshes or of tc.Speed.StillShade is seen at once: every still mesh's proxy is made
+		// again, of the kind now asked for and saying of its shape what is now asked)
 		{
 			static int32 StillWas = -1;
+			static int32 ShadeWas = -1;
 			const int32 StillNow = CVarStillMeshes.GetValueOnGameThread();
-			if (StillWas != -1 && StillNow != StillWas)
+			const int32 ShadeNow = CVarStillShade.GetValueOnGameThread() != 0 ? 1 : 0;
+			if ((StillWas != -1 && StillNow != StillWas) || (ShadeWas != -1 && ShadeNow != ShadeWas))
 			{
 				UTheaterStillMesh::RemakeAll();
 			}
 			StillWas = StillNow;
+			ShadeWas = ShadeNow;
 		}
 		static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterSpeedLog"));
 		const bool bWas = bLogging;

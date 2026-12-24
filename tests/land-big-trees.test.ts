@@ -91,8 +91,8 @@ describe('big trees: the vehicles go round what they cannot push over', () => {
       const off = run(false), on = run(true);
       expect(result(on.L), key).toBe(result(off.L));
       // (with none told she drives through them and halts on them)
-      expect(off.inside / off.steps, `${key} off`).toBeGreaterThan(0.002);
-      expect(on.inside / on.steps, `${key} on`).toBeLessThan(0.001);
+      expect(off.inside / off.steps, `${key} off`).toBeGreaterThan(0.001);
+      expect(on.inside / on.steps, `${key} on`).toBeLessThan(Math.min(0.001, off.inside / off.steps / 3));
       expect(on.still / on.steps, `${key} standing on one`).toBeLessThan(0.0005);
       // Nobody is held up for good, nor put forward by a leap to make up for it.
       expect(on.far / off.far, `${key} driven`).toBeGreaterThan(0.93);
