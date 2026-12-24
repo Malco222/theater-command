@@ -135,6 +135,7 @@ import { openingsOn, setOpenings } from '../../../src/campaign/opening';
 import { capturedHelp, capturedOn, ordersView, ordersWonLine, setCaptured } from '../../../src/campaign/captured';
 import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../src/campaign/foreseen';
 import { coastHeldHelp, coastHeldOn, setCoastHeld } from '../../../src/campaign/coastheld';
+import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { frontierHelp, frontierOn, setFrontier } from '../../../src/campaign/frontier';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
 import { setStaffSpies, staffSpiesOn } from '../../../src/campaign/spystaff';
@@ -1492,6 +1493,7 @@ function drawView(step = false) {
     foreseen: foreseenOn(s), // (release 2, foreseen.ts: he has read your book)
     posts: frontierOn(s), // (release 2, frontier.ts: frontier posts)
     coastheld: coastHeldOn(s), // (release 2, coastheld.ts: the conquered coast is watched)
+    twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
     captured: capturedOn(s),
     orders: panel(() => (capturedOn(s) ? ordersView(s).map((o) => ({
       from: o.from, name: o.name, at: o.at, place: o.place, general: o.general, until: o.untilLabel, line: o.line, seen: o.seen,
@@ -13360,6 +13362,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = coastHeldHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'twooceansrule') {
+    // (Release 2, twooceans.ts: computer America goes on raising an army after its lost garrisons have come home.
+    // The Pacific playtest's find of 24 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setTwoOceans(s, on);
+    note = twoOceansHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'postsrule') {
     // (Release 2, frontier.ts: the player's frontier posts warn him of an army gathering beside his border in
     // peacetime, by what his own map shows. The campaign playtest's find of 24 December 2026.) In any month.
@@ -14934,6 +14944,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   postsrule: (s) => setFrontier(s, true),
   // (Release 2, coastheld.ts: the conquered coast is watched; switched in any month.)
   coastheldrule: (s) => setCoastHeld(s, true),
+  // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)
+  twooceansrule: (s) => setTwoOceans(s, true),
   dummyrule: (s) => setDummyRule(s, true),
   armsrule: (s) => setArmsRule(s, true),
   swaprule: (s) => setSwapRule(s, true),
