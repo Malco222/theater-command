@@ -1413,6 +1413,40 @@ def build_flag():
     finish(m)
 
 
+def build_air_town():
+    """The target of a raid seen close (the row flySharpTown; Battle/AirBattleTown.cpp): M_Flag as the air battle's ground wears
+    it, its picture handed in as 'Flag', and the picture's fourth byte a light of its own: none where it is whole, and the
+    less there is of it the hotter a burning house glows there, "Fire" times its colour."""
+    m = new_material("M_AirTown")
+    m.set_editor_property("two_sided", True)
+    picture = node(m, unreal.MaterialExpressionTextureSampleParameter2D, -700, 0,
+                   parameter_name="Flag",
+                   texture=unreal.load_asset("/Engine/EngineResources/DefaultTexture"),
+                   sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    to_property(picture, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+    burns = node(m, unreal.MaterialExpressionOneMinus, -450, 200)
+    connect(picture, "A", burns, "")
+    to_property(times(m, times(m, (picture, "RGB"), burns, -250, 150), scalar(m, "Fire", 2.5, -450, 350), -50, 200), "",
+                unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    to_property(scalar(m, "Roughness", 0.92, -450, 500), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    finish(m)
+
+
+def build_air_town_or_tell():
+    """M_AirTown is the row flySharpTown's alone: without it the target's close picture wears M_Flag, and a burning house is only as
+    bright as the sun makes its colour. Whatever goes wrong in it is told, and the rest of the content is built as before."""
+    import traceback
+    try:
+        build_air_town()
+    except Exception:
+        unreal.log_error("Theater Command: M_AirTown was not built (a bombed city's houses burn without a light of their own):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_AirTown"):
+                eal.delete_asset(f"{MATERIALS}/M_AirTown")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_AirTown could not be removed:\n" + traceback.format_exc())
+
+
 # ---- Helpers for the larger materials: small sums written the way they are said ----------------
 
 def _feed(material, target, pin, value):
@@ -1950,7 +1984,9 @@ def build_land():
     # fields are too small to be seen.)
     tone = lerp(m, tone, lerp(m, vector(m, "QuiltMean", (1.0, 1.0, 1.0, 1.0), -400, 1850), lerp(m, vector(m, "FieldMean", (1.5, 1.3, 0.9, 1.0), -400, 1950), vector(m, "CoolFieldMean", (0.98, 0.98, 0.94, 1.0), -400, 2010), cool_paint, -350, 1980),
                               times(m, square, (lie, "B"), -330, 2050), -250, 1900),
-                scalar(m, "FieldsFlat", 0.0, -250, 2000), -100, 1850)
+                # (Release 2, tc.Map.TrueFields: under the fog of war single pale fields stood out of the haze like tiles.
+                # "FieldsFogged" is how far they sink toward their mean on ground nobody of the player's can see.)
+                lerp(m, scalar(m, "FieldsFlat", 0.0, -250, 2000), 1.0, times(m, (fog_picture, "R"), scalar(m, "FieldsFogged", 0.0, -400, 2130), -250, 2100), -150, 2050), -100, 1850)
     quilt = lerp(m, 1.0, tone, times(m, (cover, "R"), scalar(m, "FieldsStrength", 0.45, -750, 1800), -600, 1800), -400, 1650)
     # Hedges: a thin dark line round each small field, seen only close to.
     part = one_in(m, unreal.MaterialExpressionFrac, rows, -1300, 2000)
@@ -5182,7 +5218,9 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # when missing; TC_REBUILD=M_LandFilmSky after a change to build_land_film_sky or to Tools/film_sky's four pictures.)
 # (M_ShipSteel, the finer ships' steel worn by the sea (the row "shipgrit"), the same: built once when missing;
 # TC_REBUILD=M_ShipSteel after a change to Battle/ShipGritInk.inl or to build_ship_steel.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+# (Release 2, 24 December: M_AirTown, a raid's target seen close, its burning houses lit (the row "flySharpTown"), the same: built
+# once when missing; TC_REBUILD=M_AirTown after a change to build_air_town.)
+for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirTown", build_air_town_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)

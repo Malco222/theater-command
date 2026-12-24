@@ -408,6 +408,7 @@ namespace TheaterFx
 		double FilmFrom = 0.0, FilmRate = 24.0, FilmTall = 1.0;
 		double FilmFoot = 0.0; // (LayFlames: how far its foot comes round to an eye above it, a share of half its width)
 		double FilmWhole = 1.0, FilmGone = 1.0; // (LayFlames: whole up to there, a share of the picture's height, and gone from there on; 1: all of it shows)
+		double FilmAbove = 1.0; // (LayFlames: how much of it is left to an eye straight above it, and how far it leans back to face that eye; 1: all of it, as before)
 		double FilmFloor = -1.0e9; // (LaySmokeFilm: the deck this piece hangs over and is never cut by, its height, metres)
 		double FilmGlow = 0.0, FilmReach = 1.0;
 		Vec FilmSeat;
@@ -1290,7 +1291,7 @@ namespace TheaterFx
 			Span ShortLife{ 20.0, 35.0 }, ShortR1{ 0.2, 0.3 }, FilmGlow{ 0.35, 0.75 };
 			int LampSeats = 1;
 			bool Lines() const { return Line.B > Line.A; }
-			// (house_wide_m, BlockFire: how wide one burning house's flames are, metres, before its own size; line_tall, line_foot,
+			// (house_wide_m, BlockFire: how wide one burning house's flames are, metres, before its own size (140 at the most with it, 60 without house_above); line_tall, line_foot,
 			// line_up, film_glow, film_reach_m and short_odds as above. house_glow: the light on the streets round it, at its
 			// middle, house_glow_wide times as wide as its flames; one house in house_glow_each has one. 0: none)
 			// house_flame: how much of the picture shows, shares of its height from the foot: whole up to the first and gone by
@@ -1300,6 +1301,10 @@ namespace TheaterFx
 			// much more light at the fire's start, down to none at that many seconds, and as long as it lasts in front of the
 			// dust the bombs threw up, not under it: the dust over a street just hit glows with the fire inside it
 			double HouseGlow = 0.0, HouseGlowWide = 3.0, HouseTakes = 15.0, YoungGlow = 0.0, YoungFor = 0.0;
+			// house_above: how much of a flame is left to an eye straight above it. Its picture was filmed from the side: leant
+			// back to face a bomb aimer it lay on the roofs like a sticker, where he sees down into a glowing house (the
+			// ground's own picture, Battle/AirCityHouses). 1: all of it
+			double HouseAbove = 1.0;
 			int HouseGlowEach = 2;
 			bool Houses() const { return HouseWide.B > 0.0; }
 			/** How much of its width an oil fire has After seconds from its start. */

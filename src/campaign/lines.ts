@@ -39,7 +39,7 @@ export const worksAt = (g: Game, nat: string, r: Region): number => ((isHome(g, 
 export function busyLines(g: Game, nat: string): Map<number, Lines> {
   const out = new Map<number, Lines>();
   for (const b of g.nations[nat]?.queue ?? []) {
-    if (b.line === undefined) continue;
+    if (b.line === undefined || b.waits !== undefined) continue; // (a corps that is ready and waits for room holds none: billets.ts)
     const s = slotOf(g, b);
     if (!s) continue;
     let l = out.get(b.line);
@@ -107,7 +107,7 @@ export function wingSite(g: Game, nat: string, wing: Wing, want = -1): number {
 /** The turns until the first of these orders is handed over and frees its place: 0 where none is on order. */
 export function nextFree(g: Game, nat: string, slot: Slot, will: (r: Region) => boolean): number {
   let soon = Infinity;
-  for (const b of g.nations[nat].queue as Build[]) if (b.line !== undefined && slotOf(g, b) === slot && g.regions[b.line] && will(g.regions[b.line])) soon = Math.min(soon, b.eta - g.turn);
+  for (const b of g.nations[nat].queue as Build[]) if (b.line !== undefined && b.waits === undefined && slotOf(g, b) === slot && g.regions[b.line] && will(g.regions[b.line])) soon = Math.min(soon, b.eta - g.turn);
   return soon === Infinity ? 0 : Math.max(1, soon);
 }
 

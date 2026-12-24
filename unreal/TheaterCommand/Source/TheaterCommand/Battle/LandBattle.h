@@ -379,6 +379,9 @@ private:
 	bool bBigTrees = false, bTrunksKnown = false;
 	/** The field's trunks as the rules take them (FLandLive::Field), empty where the look is off; notes that they went. */
 	FString TrunksForTheRules();
+	/** The places for men in the field's trenches (release 2, "-TheaterLandTrial=trenches"), as the rules' drill takes them;
+	 * empty where none are dug. */
+	FString TrenchesForTheRules();
 	/** Where each of the field's things stands drawn, by its kind and its place in Ground::Instances: the copies it is in
 	 * (an index into ToppleStanding, -1: none) and its place there. Filled by LayThings. */
 	struct FToppleSlot

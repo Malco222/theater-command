@@ -21,6 +21,7 @@
 #include "Battle/LandLive.h"
 #include "Battle/LandMen.h"
 #include "Battle/LandCloth.h"
+#include "Battle/LandTrench.h"
 #include "Battle/LandVat.h"
 #include "Campaign/TheaterSpeed.h"
 #include "Engine/World.h"
@@ -445,10 +446,39 @@ bool ALandBattle::TickLiveOpening(float DeltaSeconds)
 		// (and its trees' trunks, for the drawn vehicles only: they go round the big ones, and push over the rest; without
 		// the look nothing is sent, and they drive as before: LandBattleTopple.cpp)
 		const FString Trunks = TrunksForTheRules();
-		Live->Field(Hedges, Gates, Solids, Decks, Trunks);
+		// (and the places in its trenches, for the men dug in there; without the look nothing is sent)
+		const FString Digs = TrenchesForTheRules();
+		Live->Field(Hedges, Gates, Solids, Decks, Trunks, Digs);
 		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d hedge lines, %d gateways, %d houses' and walls' boxes and %d bridges handed to the rules (%d KB)"), Lines, Ways, Boxes, Spans, (Hedges.Len() + Gates.Len() + Solids.Len() + Decks.Len()) / 1024);
 	}
 	return true;
+}
+
+FString ALandBattle::TrenchesForTheRules()
+{
+	const LandTrench::Works* const Trenches = State.IsValid() && State->Field ? State->Field->Trenches() : nullptr;
+	if (!Trenches)
+	{
+		return FString();
+	}
+	// (x and y in metres from the field's corner, what the place is in and which trench; 8 more on the third where the bank
+	// is open for a machine gun: src/battle/land/digs.ts)
+	const std::vector<LandTrench::Slot> Slots = Trenches->Slots();
+	if (Slots.empty())
+	{
+		return FString();
+	}
+	FString Out = TEXT("[");
+	int32 Guns = 0;
+	for (size_t K = 0; K < Slots.size(); ++K)
+	{
+		const LandTrench::Slot& P = Slots[K];
+		Out += FString::Printf(TEXT("%s%.2f,%.2f,%d,%d"), K ? TEXT(",") : TEXT(""), P.X, P.Y, static_cast<int32>(P.What) + (P.bGun ? 8 : 0), P.Run);
+		Guns += P.bGun ? 1 : 0;
+	}
+	Out += TEXT("]");
+	UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d places in the trenches handed to the rules, %d of them for machine guns"), static_cast<int32>(Slots.size()), Guns);
+	return Out;
 }
 
 void ALandBattle::PumpLive()

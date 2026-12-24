@@ -13606,6 +13606,7 @@ namespace TheaterFx
 			R.YoungFor = SafeNum(Num(P + "house_glow_young.1", 0.0), 0.0, 600.0, 0.0);
 			R.HouseGlowWide = SafeNum(Num(P + "house_glow_wide", 3.0), 0.5, 12.0, 3.0);
 			R.HouseGlowEach = static_cast<int>(SafeNum(Num(P + "house_glow_each", 2.0), 1.0, 40.0, 2.0));
+			R.HouseAbove = SafeNum(Num(P + "house_above", 1.0), 0.0, 1.0, 1.0);
 		}
 		if (Has(P + "line.0") || R.Houses())
 		{
@@ -14848,11 +14849,12 @@ namespace TheaterFx
 				if (House)
 				{
 					// (it catches small and has the whole house in house_takes_s)
-					W = std::clamp(S.Oil.HouseWide.Pick(D) * Size, 1.0, 60.0) * (0.35 + 0.65 * On.Low) * (0.4 + 0.6 * Clamp01((T - S.Start - House->After) / S.Oil.HouseTakes));
+					W = std::clamp(S.Oil.HouseWide.Pick(D) * Size, 1.0, S.Oil.HouseAbove < 1.0 ? 140.0 : 60.0) * (0.35 + 0.65 * On.Low) * (0.4 + 0.6 * Clamp01((T - S.Start - House->After) / S.Oil.HouseTakes));
 					F.FilmTall = S.Oil.LineTall.Pick(D);
 					F.FilmFoot = S.Oil.LineFoot;
 					F.FilmWhole = S.Oil.HouseFlame.A;
 					F.FilmGone = S.Oil.HouseFlame.B;
+					F.FilmAbove = S.Oil.HouseAbove;
 				}
 				F.R0 = F.R1 = 0.5 * W;
 				F.FilmLean = On.Lean * D.U(0.8, 1.2);
@@ -14939,7 +14941,11 @@ namespace TheaterFx
 		const Vec In = To * (1.0 / std::max(Dist, 1e-6));
 		const Vec Level = Vec(In.Y, -In.X, 0.0).Unit(Eye.Right);
 		const Vec Across_ = Level.Dot(Eye.Right) < 0.0 ? Level * -1.0 : Level;
-		const double Steep = Eased((-In.Z - 0.25) / 0.7);
+		const double Steep = Eased((-In.Z - 0.25) / 0.7) * B.FilmAbove;
+		if (B.FilmAbove < 1.0)
+		{
+			A *= 1.0 - (1.0 - B.FilmAbove) * Eased((-In.Z - 0.55) / 0.4);
+		}
 		const Vec Facing = Across_.Cross(In);
 		const Vec Lifted = (ZUp * (1.0 - 0.75 * Steep) + (Facing.Z < 0.0 ? Facing * -1.0 : Facing) * (0.75 * Steep)).Unit(ZUp);
 		const Vec Side = Across_ * (B.FilmFlip ? -HalfW : HalfW);
@@ -17156,25 +17162,28 @@ namespace TheaterFx
 		F.Across = SafeNum(Num(Sz + "cloud_m", 30.0 * std::sqrt(Scale)), 1.0, 400.0, 30.0);
 		F.FlashM = R.FlashM * SafeNum(Num(Sz + "flash_k", 1.0), 0.1, 10.0, 1.0);
 		F.FlashS = SafeNum(Num(Sz + "flash_s", 0.1), 0.02, 0.5, 0.1) * R.FlashLong;
-		F.LingerS = SafeNum(Pick(D, Sz + "linger_s", 15.0, 25.0) * Num("grounds." + S.Ground + ".haze_lingers", 1.0), 0.0, 3600.0, 20.0);
+		// (ground_lingers: a ground's own share of that life, none asked 1. A town's dust hung pale before its fires for two
+		// minutes, and the last look back saw them through a white veil)
+		F.LingerS = SafeNum(Pick(D, Sz + "linger_s", 15.0, 25.0) * Num("grounds." + S.Ground + ".haze_lingers", 1.0) * SafeNum(Num("far.bombs.ground_lingers." + S.Ground, 1.0), 0.0, 10.0, 1.0), 0.0, 3600.0, 20.0);
 		F.Linger = S.Size;
 		F.bWater = S.Ground == "water";
 		F.bCarrier = K % S.Step == 0;
 		const int Carries = std::min(S.Step, S.Count - K);
 		F.Long = F.bCarrier ? (Carries - 1) * S.Gap : 0.0;
 		F.LongS = F.bCarrier ? (Carries - 1) * S.Dt : 0.0;
+		// (ground_light: a ground's own share of its light, none asked 1. A town's rubble is paler than the rest, and a
+		// whole raid's of it, one layer and not a near cloud's many, stood on a dark city as white as snow; so did a river's
+		// spouts)
+		const double Lit = SafeNum(Num("far.bombs.ground_light." + S.Ground, 1.0), 0.0, 3.0, 1.0);
 		if (F.bWater)
 		{
 			const std::string W = "grounds.water.spout.";
-			F.Dark = Picture(W + "base_colour", Rgb::FromPicture(58, 72, 80));
-			F.Light = Picture(W + "colour", Rgb::FromPicture(240, 244, 246));
+			F.Dark = Picture(W + "base_colour", Rgb::FromPicture(58, 72, 80)) * Lit;
+			F.Light = Picture(W + "colour", Rgb::FromPicture(240, 244, 246)) * Lit;
 		}
 		else
 		{
 			const Paint P = PaintOf(S.Ground);
-			// (ground_light: a ground's own share of its light, none asked 1. A town's rubble is paler than the rest, and a
-			// whole raid's of it, one layer and not a near cloud's many, stood on a dark city as white as snow)
-			const double Lit = SafeNum(Num("far.bombs.ground_light." + S.Ground, 1.0), 0.0, 3.0, 1.0);
 			F.Dark = P.Heavy.Mix(P.Soil, 0.5) * Lit;
 			F.Light = P.Smoke.Mix(P.Dust, 0.35) * Lit;
 		}

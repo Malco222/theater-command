@@ -1,10 +1,10 @@
 #include "Battle/AirCityBlaze.h"
 
+#include "Battle/AirCitySpread.h"
+
 #include <algorithm>
 #include <cmath>
-#include <functional>
 #include <limits>
-#include <queue>
 #include <utility>
 
 namespace AirCityFire
@@ -12,29 +12,6 @@ namespace AirCityFire
 	namespace
 	{
 		constexpr double Pi = 3.14159265358979323846;
-
-		/** 0 to 1, the same on every machine for the same numbers. */
-		double Share(uint32_t A, uint32_t B, uint32_t C)
-		{
-			uint32_t H = (A * 2654435761u) ^ ((B + 0x9E3779B9u) * 0x85EBCA6Bu) ^ ((C + 0x7F4A7C15u) * 0xC2B2AE35u);
-			H ^= H >> 16;
-			H *= 0x85EBCA6Bu;
-			H ^= H >> 13;
-			H *= 0xC2B2AE35u;
-			H ^= H >> 16;
-			return static_cast<double>(H) / 4294967296.0;
-		}
-
-		/** The same, even from one texel to the next and changing over Wide of them. */
-		double Even(uint32_t Seed, int K, int J, double Wide)
-		{
-			const double X = K / Wide, Y = J / Wide, KX = std::floor(X), KY = std::floor(Y);
-			auto Ease = [](double U) { return U * U * (3.0 - 2.0 * U); };
-			const double FX = Ease(X - KX), FY = Ease(Y - KY);
-			auto At = [&](int DX, int DY) { return Share(Seed, static_cast<uint32_t>(static_cast<int>(KX) + DX), static_cast<uint32_t>(static_cast<int>(KY) + DY)); };
-			const double Low = At(0, 0) + (At(1, 0) - At(0, 0)) * FX, High = At(0, 1) + (At(1, 1) - At(0, 1)) * FX;
-			return Low + (High - Low) * FY;
-		}
 
 		uint8_t Byte(double V) { return static_cast<uint8_t>(std::clamp(V + 0.5, 0.0, 255.0)); }
 	}
@@ -80,58 +57,18 @@ namespace AirCityFire
 		auto Water = [&](size_t I) { return High[I] < 0.5f && Ink[I * 4 + 2] > Ink[I * 4] + 8; }; // (flat, and bluer than it is red)
 		auto Place = [&](size_t I) { return static_cast<uint32_t>((J0 + static_cast<int>(I / Row)) * Ground.W + K0 + static_cast<int>(I % Row)); };
 
-		// (out from the bomb's place, always on from whatever it has reached soonest: Dijkstra's way, a texel at a time. What
-		// another fire has it goes past and leaves alone, so two that meet are one wider fire)
-		std::vector<double> Cost(Many, std::numeric_limits<double>::infinity());
-		std::vector<uint8_t> Done(Many, 0);
-		std::vector<size_t> Order;
-		using Reached = std::pair<double, size_t>;
-		std::priority_queue<Reached, std::vector<Reached>, std::greater<Reached>> Next;
+		// (out from the bomb's place, a texel at a time)
+		std::vector<Stands> Ways(Many, Stands::Open);
+		for (size_t I = 0; I < Many; ++I)
+		{
+			Ways[I] = Water(I) ? Stands::Water : High[I] >= How.Roof ? Stands::Burns : Stands::Open;
+		}
 		const size_t From = static_cast<size_t>(MidJ - J0) * Row + static_cast<size_t>(MidK - K0);
 		const size_t Most = std::max<size_t>(4, static_cast<size_t>(0.25 * Pi * Wide * Wide / (Step * Step)));
-		Cost[From] = 0.0;
-		Next.push({ 0.0, From });
-		while (!Next.empty() && Order.size() < Most)
-		{
-			const Reached At = Next.top();
-			Next.pop();
-			const size_t I = At.second;
-			if (Done[I])
-			{
-				continue;
-			}
-			Done[I] = 1;
-			if (Taken.find(Place(I)) == Taken.end())
-			{
-				Order.push_back(I);
-			}
-			const int K = static_cast<int>(I % Row), J = static_cast<int>(I / Row);
-			for (int DJ = -1; DJ <= 1; ++DJ)
-			{
-				for (int DK = -1; DK <= 1; ++DK)
-				{
-					const int NK = K + DK, NJ = J + DJ;
-					if ((DK == 0 && DJ == 0) || NK < 0 || NJ < 0 || NK >= Here.W || NJ >= Here.H)
-					{
-						continue;
-					}
-					const size_t N = static_cast<size_t>(NJ) * Row + static_cast<size_t>(NK);
-					if (Done[N] || Water(N))
-					{
-						continue;
-					}
-					const double Long = std::hypot(static_cast<double>(DK), static_cast<double>(DJ));
-					const double With = (DK * WayX - DJ * WayY) / Long; // (rows run south; 1 straight down the wind)
-					const double Odd = 0.35 + 1.5 * Even(Own, K0 + NK, J0 + NJ, 3.5);
-					const double Whole = At.first + Long * (High[N] >= How.Roof ? 1.0 : How.Street) * Odd / (1.0 + How.Downwind * With);
-					if (Whole < Cost[N])
-					{
-						Cost[N] = Whole;
-						Next.push({ Whole, N });
-					}
-				}
-			}
-		}
+		const SpreadOver Went = SpreadFrom(Ways, Here.W, Here.H, From, Most, How, WayX, WayY,
+			[&](int K, int J) { return Even(Own, K0 + K, J0 + J, 3.5); }, [&](size_t I) { return Taken.find(Place(I)) != Taken.end(); });
+		const std::vector<size_t>& Order = Went.Order;
+		const std::vector<double>& Cost = Went.Cost;
 		Fire New;
 		New.Start = Air;
 		std::vector<size_t> Roofs;
@@ -145,8 +82,7 @@ namespace AirCityFire
 				T.K = K0 + static_cast<int>(I % Row);
 				T.J = J0 + static_cast<int>(I / Row);
 				const uint32_t Its = Place(I);
-				const double Way = std::max(0.0, Cost[I] - First) / Last, Past = (Way - How.Lit) / std::max(1.0 - How.Lit, 1e-6);
-				T.After = static_cast<float>(Past <= 0.0 ? How.Catch * Way / std::max(How.Lit, 1e-6) : How.Catch + (How.Spread - How.Catch) * std::pow(Past, 1.35)); // (ever slower as its edge grows)
+				T.After = static_cast<float>(ReachedAfter(std::max(0.0, Cost[I] - First) / Last, How));
 				T.Odd = static_cast<float>(Share(Own, Its, 2u));
 				const double Hot = Even(Own + 77u, T.K, T.J, 4.0) * 0.65 + Even(Own + 99u, T.K, T.J, 1.7) * 0.35;
 				T.Heat = static_cast<float>(std::clamp((Hot - 0.3) / 0.42, 0.0, 1.0));

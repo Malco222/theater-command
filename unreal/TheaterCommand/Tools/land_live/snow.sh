@@ -16,7 +16,7 @@ node "$OUT/snow-cases.mjs" "$OUT" ${LOOKS:+"$LOOKS"}
 # (each core on its own, four at a time; one that has not changed since is not built again)
 mkdir -p "$OUT/obj"
 export CXX="${CXX:-g++}" SRC OUT
-CORES="LandJson LandFeed LandField LandTree LandGrass LandHouse LandSteppe LandScape LandDesert LandMed LandTropic LandFarm LandSnow LandDry LandAsia LandAmerica LandPlain LandCity LandSight LandWalkPan LandNight LandCrater LandPlay"
+CORES="LandJson LandFeed LandField LandTree LandGrass LandTrench LandHouse LandSteppe LandScape LandDesert LandMed LandTropic LandFarm LandSnow LandDry LandAsia LandAmerica LandPlain LandCity LandSight LandWalkPan LandNight LandCrater LandPlay"
 one() {
   if [ -f "$OUT/obj/$1.o" ] && [ -z "$(find "$SRC/Battle" -name '*.h' -newer "$OUT/obj/$1.o" -print -quit)" ] && [ ! "$SRC/Battle/$1.cpp" -nt "$OUT/obj/$1.o" ]; then return 0; fi
   "$CXX" -std=c++20 -O1 -Wall -Wextra -Wshadow -Werror -I"$SRC" -c "$SRC/Battle/$1.cpp" -o "$OUT/obj/$1.o"

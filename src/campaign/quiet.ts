@@ -145,6 +145,11 @@ export const QUIET_ROWS: QuietRowClass[] = [
   // lain idle stops a run once, in the month it is told, and again only when he has spent or it has doubled (townworth.ts).
   { id: 'money', k: '', t: '^MONEY LIES IDLE$', key: 'afford', by: 'there', why: '{tip}.', sort: ['new'] },
   { id: 'money-old', k: '', t: '^MONEY LIES IDLE$', key: null, by: 'there', why: '' },
+  // (The third look of the same playtest, find 2: Hungary's reserve stood spent for four years, no run stopped for it and
+  // the treasury went from 2,982 to 49,310.) It stops a run once, the month he can first call up more of his people, and
+  // again after a year of leaving it, half a year where he has made a call since (noteMen); as long as it stands it is a chore.
+  { id: 'men', k: '^page:men$', t: '', key: 'list', by: 'there', why: 'The reserve has no men left for a new corps, and you can call up more of your people (THE RESERVE OF MEN).', sort: ['new'] },
+  { id: 'men-old', k: '^page:men$', t: '', key: null, by: 'there', why: '' },
   { id: 'order', k: '^arsenal$', t: '', key: 'afford', by: 'there', why: 'Nothing is on order, and the treasury can pay for something.' },
   { id: 'towns', k: '^page:home$', t: 'WORTH BUILDING IN$', key: 'afford', by: 'there', why: 'The treasury can now pay for a building worth its price in one of your towns.' },
   { id: 'queue', k: '^page:home$', t: '', key: null, by: 'there', why: '' },

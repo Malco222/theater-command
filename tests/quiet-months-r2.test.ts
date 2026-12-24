@@ -140,8 +140,9 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // chore that stops no run.)
     // (51 since find 4 of the same playtest: bids for his goods that nobody has answered are two classes, one that stops
     // a run again after 4 months, 10 and 22, and one that only stands.)
-    expect(QUIET_ROWS.length).toBe(51);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(51);
+    // (53 since find 2 of the third look: a reserve without men, once told and then standing, two classes as the bids are.)
+    expect(QUIET_ROWS.length).toBe(53);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(53);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();
@@ -150,7 +151,8 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
       else expect(c.why, c.id).toBe('');
     }
     // (the same fix: a small directive newly set and a country ready to trade are told among the skipped months, no more)
-    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['bids-wait', 'withered', 'fleet-idle', 'stores-year', 'promise-next', 'directive-kept', 'directive-due', 'besieging', 'reserves', 'generals', 'house', 'airfield', 'ruins', 'spies', 'money-old', 'queue', 'short', 'aim']);
+    // (the third look of the playtest of 24 December: the empty reserve stops a run once, 'men', and is a chore from then on)
+    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['bids-wait', 'withered', 'fleet-idle', 'stores-year', 'promise-next', 'directive-kept', 'directive-due', 'besieging', 'reserves', 'generals', 'house', 'airfield', 'ruins', 'spies', 'money-old', 'men-old', 'queue', 'short', 'aim']);
     // The last class takes every row, so a row a later build adds is told once and never run past.
     const last = QUIET_ROWS[QUIET_ROWS.length - 1];
     expect(last).toEqual({ id: 'other', k: '', t: '', key: 'list', by: 'title', why: 'New on your list: {t}.' });

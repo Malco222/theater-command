@@ -70,7 +70,7 @@ export const GOV = data as unknown as {
     first: number; every: number; retry: number;
     success: { trust: number };
     missed: { base: number; step: number; most: number; rest: number; restMost: number; aside: number };
-    take: { months: Record<TownSize, number>; capital: Record<TownSize, number>; money: Record<TownSize, number>; odds: number; least: number; reach: number; hard: { months: number; reward: number }; again: number };
+    take: { months: Record<TownSize, number>; capital: Record<TownSize, number>; money: Record<TownSize, number>; odds: number; least: number; reach: number; hard: { months: number; reward: number }; again: number; outgrown: { odds: number; foes: number } };
     hold: { months: number; capital: number; siegeCapital: number; threat: number; lost: number; fresh: number };
     raise: { months: number; grow: number; least: number; capital: number };
     trade: { months: number; capital: number; money: number };
@@ -889,7 +889,21 @@ function restOf(st: GovState): number {
   return GOV.trust.rest + calm - Math.min(M.restMost, M.rest * st.missed);
 }
 
-function close(g: Game, n: Nation, st: GovState, how: 'done' | 'failed' | 'aside' | 'void'): void {
+/** The enemy's divisions at the town a directive asks for, in the field and in the town, at their strength. */
+const foesAt = (g: Game, d: Directive): number => { const r = g.regions[d.region ?? -1]; return r ? weight(hostileUnits(g, r, d.nat)) + weight(garrisonOf(r)) : 0; };
+/**
+ * (The playtest of 24 December 2026 at "Anything goes", find 4: Bolivia was asked for Tarija at "about 3.5 to 1" while one
+ * Argentine corps held it, five stood there the month after, and the order cost it the cabinet's trust.) Whether the enemy
+ * has brought up so many more troops since the order was written that no attack on the town can win: by the same card that
+ * the order was given on. Troops he has marched away himself never lift an order: the enemy's must have grown.
+ */
+function outgrown(g: Game, d: Directive): boolean {
+  const T = GOV.directives.take.outgrown;
+  if (!takesGround(d) || d.foes === undefined || isHeld(g, d) || standing(g, d) !== 'open') return false;
+  return foesAt(g, d) > Math.max(1, d.foes) * T.foes && directiveOdds(g, d.nat, d.region!) < T.odds;
+}
+
+function close(g: Game, n: Nation, st: GovState, how: 'done' | 'failed' | 'aside' | 'void', why = "The place is no longer in an enemy's hands"): void {
   const d = st.dir!;
   const swing = GOV.forms[formOf(n.id)].swing;
   delete st.dir;
@@ -902,7 +916,7 @@ function close(g: Game, n: Nation, st: GovState, how: 'done' | 'failed' | 'aside
     note(g, st, `Directive withdrawn: ${d.title}.`);
     headline(g, 'info', d.kind === 'hold'
       ? `The directive is withdrawn: ${d.title}. The enemy did not come for it, and the war cabinet turns to other things. Nothing is won or lost.`
-      : `The directive is withdrawn: ${d.title}. The place is no longer in an enemy's hands, and the war cabinet will think again.`, n.id, d.region);
+      : `The directive is withdrawn: ${d.title}. ${why}, and the war cabinet will think again.`, n.id, d.region);
     return;
   }
   if (how === 'done') {
@@ -1445,6 +1459,7 @@ export function govMonth(g: Game, nat: string): void {
   const heeds = cabinetAlarmOn(g), red = heeds && redAlarm(g, nat);
   if (heeds && st.dir && st.dir.held === g.turn - 1) dueBy(st.dir, st.dir.due + 1);
   judgeDirective(g, nat, red);
+  if (st.dir && outgrown(g, st.dir)) close(g, n, st, 'void', 'The enemy has brought up more troops than your army can drive out, so nothing is won or lost');
   headMonth(g, n, st);
   noteReach(g, nat, st);
   if (!st.dir && g.turn >= st.next) handDown(g, nat, st, red);
@@ -1473,6 +1488,7 @@ function handDown(g: Game, nat: string, st: GovState, red: boolean): void {
   const d = red ? drawDefence(g, nat, st) : draw(g, nat, st);
   if (d) {
     st.dir = d;
+    if (takesGround(d)) d.foes = Math.round(foesAt(g, d) * 100) / 100;
     note(g, st, `Directive: ${d.title}.`);
     headline(g, 'info', `A directive from ${d.from === nat ? 'the war cabinet' : theName(g.nations[d.from])}: ${d.text} The reward: ${rewardWords(d)}.`, nat, d.region);
   } else {
