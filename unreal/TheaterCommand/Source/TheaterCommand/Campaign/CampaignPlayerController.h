@@ -1731,6 +1731,25 @@ public:
 	/** (Release 2, tc.UI.HoldOrder) HOLD THIS LINE is offered on an army's card. An order already given can be taken back either way. */
 	static bool IsHoldOrderStyle();
 	/**
+	 * (Release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1: "Small countries: years with
+	 * nothing to decide". Greece, Turkey and Hungary had 196 months with no battle and 53 without any order, and no
+	 * press ended months until something needed the player.) RUN QUIET MONTHS, under END THE MONTH: it ends this month as
+	 * ENTER does and, each time the next month opens with nothing that needs him (the rules' TC.needsYou), ends that
+	 * month too without stopping on its card, twelve months at most for a press. Any key or click stops the run after
+	 * the month in hand, and so does this button pressed again. Every month is ended by EndMonth itself, the same path
+	 * as ENTER, so no rule of the war is changed. Armies that wait without orders do not hold a run; everything the
+	 * rules name does. -TheaterQuietMonths for a run.
+	 */
+	void RunQuietMonths();
+	/** (Release 2, tc.UI.QuietMonths) A run of quiet months is on; the months it has ended; and whether it stops with the month in hand. */
+	bool IsQuietRunOn() const { return QuietRun.bOn; }
+	int32 QuietRunMonths() const { return QuietRun.Months; }
+	bool IsQuietRunStopping() const { return QuietRun.bOn && QuietRun.bStopAsked; }
+	/** (Release 2, tc.UI.QuietMonths) The button can be pressed now: his own month, a war with him at the controls, and nothing over the table. */
+	bool CanRunQuietMonths() const;
+	/** (Release 2, tc.UI.QuietMonths) RUN QUIET MONTHS is offered under END THE MONTH. */
+	static bool IsQuietMonthsStyle();
+	/**
 	 * (Release 2, tc.UI.DispatchLog; the campaign audit's "a notice stands a few seconds and is gone for good"; Brian, 16
 	 * December 2026, of the campaign: "very choppy, clunky".) DISPATCHES: what the notice line has said lately, newest
 	 * first under the month it was said in. J, or the MENU's DISPATCHES; the same again, or Esc, puts the page away.
@@ -2888,6 +2907,39 @@ private:
 	bool bAlwaysWatch = false;
 	/** (Release 2, tc.Speed.MonthAside) The others' months are being played on the rules' thread: END THE MONTH waits for them. */
 	bool bMonthTurning = false;
+	/** (Release 2, tc.UI.QuietMonths) The run of quiet months in hand. */
+	struct FQuietRun
+	{
+		bool bOn = false;
+		/** The run itself is pressing END THE MONTH now: any other press of it while a run is on asks the run to stop. */
+		bool bStepping = false;
+		/** The month in hand went to the rules for the run, and its answer is still to be weighed. */
+		bool bSent = false;
+		/** He asked the run to stop (a key, a click, the button again): it stops once the month in hand is in. */
+		bool bStopAsked = false;
+		/** A card of the month's own came up (an enemy raid meets his fighters): the run stops with this month. */
+		bool bCardCame = false;
+		/** The month just in is passed without its card: the next month's end follows by itself. */
+		bool bPassing = false;
+		/** The months the run has ended. */
+		int32 Months = 0;
+		/** When the next month's end falls due (0: none is owed), and when the run began (no key is read in its first moment). */
+		double NextAt = 0.0;
+		double Since = 0.0;
+	};
+	FQuietRun QuietRun;
+	/** (Release 2, tc.UI.QuietMonths) The card of the month a run stopped at opens by itself, once, whatever "the month's report opens" says. */
+	bool bQuietCardOwed = false;
+	/** (Release 2, tc.UI.QuietMonths) The one line the rules gave as the run stopped: said on the notice line as its card opens. */
+	FString QuietStopLine;
+	/** (Release 2, tc.UI.QuietMonths) The run's last press of END THE MONTH ended a month (nothing over the table held it). */
+	bool bQuietPressTaken = false;
+	/** (Release 2, tc.UI.QuietMonths) The month just in is weighed: true where the run goes on to the next. Where it stops, the rules have been told and the month's card is owed. */
+	bool QuietMonthGoesOn();
+	/** (Release 2, tc.UI.QuietMonths) The run is over: `Cause` is "need", "most", "asked" or "held" (the screen held it). */
+	void EndQuietRun(const TCHAR* Cause);
+	/** (Release 2, tc.UI.QuietMonths) Each frame of a run: a key or a click asks it to stop, and the next month's end is pressed when it falls due. */
+	void TickQuietRun();
 	bool bByRail = false;
 	bool bBySea = false;
 	int32 PanelRevision = 0;

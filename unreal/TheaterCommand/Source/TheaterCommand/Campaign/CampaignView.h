@@ -828,6 +828,11 @@ struct FMonthCard
 	FString OffersText;
 	bool bOffersAmber = false;
 	FString OffersAct;
+	/** (Release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1.) On the card a run of quiet
+	 * months stopped at: the one line it leads with ("Five quiet months passed: it is now March 1941. Stopped because: Italy has
+	 * declared war on you.") and the short list of what the months he did not see brought. Empty on every other card. */
+	FString QuietLine;
+	TArray<FString> QuietList;
 };
 
 /** (Rules 84.3.3) One of FIRST COMMAND's staff notes, a tip or the closing note, in the rules' words for this game. */
