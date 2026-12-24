@@ -16,6 +16,9 @@
 // With this on, for every computer staff that ships its army across an ocean:
 //   - a remnant (a corps that can never be more than TWO.whole of a whole one) stands in the guard at home and is
 //     not counted as the army waiting to sail: not in what is raised, nor in what already waits at the quay;
+//   - no more is a corps that has crossed the Pacific. As built every corps on a mainland beyond the old chart counted
+//     as the army at home, whoever's land it was (that was the Americas alone when the count was written): with six
+//     corps at Nikolayevsk and Petropavlovsk and two at Darwin in December 1944 America raised nobody more;
 //   - the ocean whose ships have waited longest has the first call on the next corps that forms. As built the Atlantic's
 //     quay is always served first, so the Pacific's ships stood empty (their bank full) for years at a time;
 //   - the Pacific's army is built up where there is room for one: a harbour that takes only one corps more (an atoll)
@@ -32,7 +35,7 @@
 // With the switch off nothing here is read or written.
 
 import data from '../../data/campaign/twooceans.json';
-import type { Corps, Game } from './types';
+import type { Corps, Game, Region } from './types';
 
 export const TWO: { whole: number; shut: number; room: number } = data as unknown as { whole: number; shut: number; room: number };
 
@@ -52,6 +55,9 @@ export function setTwoOceans(g: Game, on: boolean): boolean {
 
 /** A corps that can never fill up to a whole one: with the switch on, a guard at home and no part of the army that sails. */
 export const remnant = (g: Game, c: Corps): boolean => twoOceansOn(g) && (c.full ?? 1) < TWO.whole;
+
+/** Ground where a corps of a country's is no longer its army at home: somebody else's, with the switch on (world.ts armyIdle; the ferry's own count of the home army never took it in). */
+export const shippedOut = (g: Game, nat: string, r: Region): boolean => twoOceansOn(g) && r.owner !== nat;
 
 /**
  * A month's ocean runs with the one whose ships have waited longest first (ai.ts ferry): its sailings unused, its
