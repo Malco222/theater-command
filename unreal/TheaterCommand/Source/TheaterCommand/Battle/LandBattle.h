@@ -292,6 +292,7 @@ private:
 	TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> SwayingClutter;
 	TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> SwayingThings;
 	int32 LeavesStill = 0;
+	bool bLeavesTicker = false;
 	/** The sun's shafts through the crowns, the hedges and the smoke when it stands low (under 25 degrees) before the
 	 * lens ("-TheaterLandSunShafts", or "=bloom", 0.2; or "-TheaterLandEpic"). */
 	bool bSunShafts = false;
