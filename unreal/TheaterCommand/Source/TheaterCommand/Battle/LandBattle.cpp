@@ -2609,6 +2609,13 @@ bool ALandBattle::Open()
 		UE_LOG(LogTheater, Warning, TEXT("Land battle: the effects kit did not begin (its recipe or material is missing): no guns, shells or smoke are drawn."));
 		Effects.Reset();
 	}
+	// (release 2, on trial "rollingground", LandField's Rise: the fields rise and dip where the fight's own cells do not, so a
+	// straight tracer now and then ran under the grass between a gun and its mark: it flies over the rise instead)
+	if (Effects && LandParts::OnTrial("rollingground"))
+	{
+		Effects->SetTracersOver(true);
+		UE_LOG(LogTheater, Log, TEXT("Land battle: gentle rises and dips over the fields, tracers clear them (rollingground, release 2)"));
+	}
 	TowardSun = [&]()
 	{
 		const FVector Way = LandParts::SunWay(Rec.Weather.Lat, LandParts::MonthOf(Rec.Date), Rec.Weather.Hour);

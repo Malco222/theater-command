@@ -2539,6 +2539,7 @@ namespace LandScape
 				// (the city stands on its rules' level ground; outside it, a gentle roll)
 				return Quarter(X, Y) ? Z : Z + 0.3 * Fbm(X, Y, 260.0, 2, Seed ^ 0xD1);
 			}
+			double Rises() const override { return 0.0; } // (streets and squares laid level)
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return 0.0; } // (a paved street, level with its pavements)
 			double LaneHalf(bool bVillage, double U) const override { return (bVillage ? 6.5 : 4.0) + 1.5 * U; } // (avenues and boulevards)
 			double PlotMin() const override { return 18000.0; }
