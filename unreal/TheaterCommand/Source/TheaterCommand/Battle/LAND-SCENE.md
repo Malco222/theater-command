@@ -517,6 +517,31 @@ Where a block stands dug in, the ground is dug. Before, that was a brown patch w
 - The log: `Land battle: trenches dug (...): N runs, N places for men`, `men stand to at a trench's wall (16 of 16
   soldier files)`, `N places in the trenches handed to the rules, N of them for machine guns`.
 
+### Rivers (release 2, the row `riverwater`)
+
+OFF until Brian has seen it. (Brian, 23 and 24 December 2026: "the tanks are driving in the
+water", "Make it look great".) A river was a blue paint on the ground's own swells. With the word:
+
+- `LandRiver` (engine-free) reads the rules' water squares and makes one level sheet, a bed dug under it and an edge without
+  the squares' steps; `Off(X, Y)` is how many metres a place is from the water's edge (less than nothing: in it). The
+  ground's height, its `Top()` word, craters, spray and planting all ask it. The rules' water is what it was: a tank still
+  crosses at the bridge.
+- `LandField::Ground::MapRiver` paints two pictures of 2 m a point: `Lies` (how far off the edge, how high what stands there
+  is, how solid, how deep the bed) and `Looks` (its colour). `LayRiver` in LandBattle.cpp hands them, the ripples' picture and
+  the day's light to `M_LandRiver`, one static mesh of about 9,000 triangles without a shadow.
+- `LandRiverInk.inl` is the water itself, read by the material's Custom node and by the cloud's painter alike: ripples in two
+  sizes carried down the river, a ray turned up off them and followed over `Lies` in 18 steps, the film sky's dome where it
+  meets nothing, the silt and the bed under it, ice with snow on it along the edge on a snow field. The battle has no mirror
+  of its own (no screen-space one either), so the mirror is given as the water's own light, with the ambient occlusion at 0:
+  the table's sky light mirrors a room.
+- Reeds and bulrushes (`Base::Reed`) stand within a few metres of the edge, willows and shrubs on the banks; corn keeps 20 m
+  off; nothing stands in the water but reeds and the bridge's piers.
+- `-TheaterLandRiver=mirror,ripples,slow,pace,zenith,shade` tries other numbers on the Mac without a build. Without
+  `M_LandRiver` the river is painted as before, with a warning. `TC_REBUILD=M_LandRiver`.
+- The cloud's checks: `CheckRiver` in `Tools/land_field/land_field_test.cpp`, `Tools/land_field/river_chip_check.py` (the
+  material's text through a shader compiler).
+- The log: `Land battle look: the river's water ("riverwater"): N triangles, its banks' pictures W x H, 2.0 m a point, ...`.
+
 ### The clouds' shadows
 
 `-TheaterLandCloudShadows`, or `=darkness`: the sun's share left under a cloud. By itself 0.26 where the ground's paint
