@@ -3845,6 +3845,11 @@ with what they send (nothing of it is in any recording today, so every golden st
    slab, and `Layer::Set` laid its inner face on the skin that faces the same way: the far side of any wing or fin thinner than
    `MarkReach` (20 cm). 24 of the 29 types had it. A marking's face is now left out where the skin nearest to it is turned away
    from it. No switch: it is the marks of `flyPlaneSkins` and the new B-17.
+   Later that day, laying a disc and a bar in every place every type is marked: that rule still let slivers through at the edges
+   of fins (SM.79 0.08 m2, D.520, LeO 451, the carrier fighter, C.202, the Lancaster), where a marking hangs past the skin and
+   nothing on its own side is nearer, and it left a bare strip 4 cm high across the Zero's tail number, whose nearest skin is the
+   underside of her tailplane's root. Now what lies under the skin it found is laid only if that is her nearest skin and it is not
+   past that skin's edge; what lies over it is left out only if her nearest skin faces the other way outright (a Pe-2's dive brake).
    The Hellcat's number moved 13 cm forward in her file, off the root of her tailplane.
    Found on the way: `AirGlass::Open` lines every wall within reach behind a pane, also a file's own inner wall that
    already faces the room; that copy faces outward a little under the skin, unseen close up, but a coarser level's
@@ -3855,7 +3860,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    squares; corners wound to face out, facings a unit long and square to the sheet's right; her box inside the file's
    and as wide; glass at every level; three sheets square and alike; and a marking on one side of a wing laid on that side
    alone. `air_hull_test` K11 lays every type's stars and a group's colours on
-   its skin. Not yet: a look on the Mac, the cost of several painted types at once on the MacBook Air.
+   its skin, and a disc and a bar in each place it is marked: whole on their own
+   side, nothing on the other. Not yet: a look on the Mac, the cost of several painted types at once on the MacBook Air.
    Known and left: at the coarsest level the canopy's rim is jagged along the sill (seen from 75 m on); a wing's
    panels are the lines' own cells, so a panel crossed by no line is one tone; wheels are up in the file, so none are
    drawn; the far shape (beyond 300 m) is the file's own with item 124's dirt, and the change from sheet to points is
