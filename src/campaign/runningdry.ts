@@ -1,0 +1,310 @@
+// The oil and the supplies run down, and the player is told in time (release 2; the campaign playtest of 24 December
+// 2026, Japan's war, notes J53, J55 and J63).
+//
+// In that war the oil fell from 61 to nothing in five months and the supplies from 56 to nothing in twenty-nine, at a
+// steady rate, and neither the chief's list nor the alerts ever said so: "The player is never told what an empty depot
+// does", and 44,476 lay unspent. This file reads the month's own books (resources.ts `stores`, handed in, never asked
+// for a second time) and says for each of the two how near it is to running out, why, what that costs, and what he can
+// do about it from the map as it stands. Nothing is written, no dice are thrown and no computer country reads it: only
+// the bridge imports this file, for the chief's list, the alerts, and the page a press on the row opens.
+import { oilHeld } from './aircampaigns';
+import { BARGAINS, bargainRules, goodsOf, heldOf, rowsOf, whyNoBargain } from './bargains';
+import { breadBill, runsOf } from './bread';
+import { CIVIC, whyNotCivic } from './buildings';
+import { buildDoorOn, townsDoor } from './doorwords';
+import { allied, atWar, placeName, theName } from './game';
+import { prizeTaker } from './prizes';
+import { workingFactories } from './rails';
+import { RES, fieldOut, fieldOverseas, fieldYield, laneKey, navyAllowance, plantRate, shortageWords, type Book, type Good, type Lane, type ResLine, type StoresView } from './resources';
+import { TECH, techOf, whyNotResearch } from './tech';
+import { townName } from './towns';
+import type { Game, Region } from './types';
+
+/**
+ * How a stock stands: 0 there is nothing to say; 1 it lasts a year or less at this rate; 2 it is about to run out;
+ * 3 it has run out, or it had and the depots are still next to empty.
+ */
+export type DryState = 0 | 1 | 2 | 3;
+
+/**
+ * The thresholds, in months at the month's own rate, from the rules' own where they have one:
+ *   met     under this share of the need the books call the month short (resourcesTick, `standing`, shortageWords);
+ *   soon    the rules' own warning goes out from here down (resourcesTick, "Oil for 3 more months");
+ *   clear   and it is forgotten only above here, which is also where a staff stops raising tanks for want of fuel
+ *           (resources.json `ai.armourAt`) and where the top bar's gauge turns red;
+ *   year    twice that: there is still time to build farms or win a field;
+ *   yearOff and the plain row is taken away only above here.
+ * A state is entered at the first figure of its pair and left at the second, so ships that go out one month and lie in
+ * harbour the next do not make a row come and go. `reserve` and `gain` are how an empty stock is left: a month's need
+ * in the depots, or a tenth of the need more coming in than goes out.
+ */
+export const DRY = { met: 0.995, soon: 3, clear: RES.ai.armourAt, year: 2 * RES.ai.armourAt, yearOff: 3 * RES.ai.armourAt, reserve: 1, gain: 0.1 } as const;
+
+/** Whole months the stock lasts at this rate, as the top bar's gauge says it: Infinity when it is steady or growing. */
+export const monthsLeft = (b: Book): number => (Number.isFinite(b.months) ? Math.max(0, Math.floor(b.months)) : Infinity);
+
+/** How a stock stands this month. `was` is how it stood as this month opened, or the month before where this one is only opening (0 where that is not known). */
+export function dryState(b: Book, was: number): DryState {
+  if (b.met < DRY.met) return 3;
+  if (was >= 3 && b.stock < b.need * DRY.reserve && b.net < b.need * DRY.gain) return 3;
+  const left = monthsLeft(b);
+  if (left <= DRY.soon || (was >= 2 && left <= DRY.clear)) return 2;
+  if (left <= DRY.year || (was >= 1 && left <= DRY.yearOff)) return 1;
+  return 0;
+}
+
+/** True while the need itself is not met: a month that fell short, and not the empty depots it leaves behind. */
+const shortNow = (b: Book): boolean => b.met < DRY.met;
+
+const PAGE: Record<Good, string> = { oil: 'oil', sup: 'supplies' };
+/** The page of a stock (Rules/stores-page.ts): a press on its row opens it, and DIPLOMACY has a door to it. */
+export const dryPage = (good: Good): string => PAGE[good];
+export const DRY_DOOR: Record<Good, string> = { oil: 'OIL', sup: 'SUPPLIES' };
+
+const num = (x: number): string => (Math.round(x * 10) / 10).toLocaleString('en-US');
+const pc = (x: number): string => `${Math.round(x * 100)}%`;
+const up = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+const list = (xs: string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+const inMonths = (n: number): string => (n === 1 ? '1 month' : `${n} months`);
+/** "only 43%", and a plain "97%" where little is missing. */
+export const onlyPc = (x: number): string => `${x < 0.9 ? 'only ' : ''}${pc(x)}`;
+
+/** The row's title: 34 letters at most, as every title of the chief's list. */
+export function dryTitle(b: Book, state: DryState): string {
+  const oil = b.good === 'oil', left = monthsLeft(b);
+  if (state === 3) return shortNow(b) ? (oil ? 'THE OIL HAS RUN OUT' : 'THE SUPPLY DEPOTS ARE EMPTY') : oil ? 'OIL DEPOTS STILL NEARLY EMPTY' : 'SUPPLY DEPOTS STILL NEARLY EMPTY';
+  if (state === 2) return `${oil ? 'OIL RUNS' : 'SUPPLIES RUN'} OUT ${left < 1 ? 'THIS MONTH' : `IN ${left} MONTH${left === 1 ? '' : 'S'}`}`;
+  return `${oil ? 'OIL' : 'SUPPLIES'} FOR ${left} MORE MONTHS`;
+}
+
+/** A line of the books in the middle of a sentence: "the southern oil lane 10.4". */
+function lineSaid(l: ResLine, lanes: Lane[]): string {
+  const lane = l.lane ? lanes.find((x) => x.id === l.lane) : undefined;
+  return `${lane ? lane.name : l.label.charAt(0).toLowerCase() + l.label.slice(1)} ${num(l.amount)}`;
+}
+/** The largest lines of one side of the books, three at most. */
+const largest = (ls: ResLine[], lanes: Lane[]): string => ls.filter((l) => l.amount >= 0.05).sort((a, b) => b.amount - a.amount).slice(0, 3).map((l) => lineSaid(l, lanes)).join(', ');
+
+/** How the stock stands, in a sentence. */
+export function dryStands(b: Book, state: DryState): string {
+  const oil = b.good === 'oil', who = oil ? 'the forces need' : 'the country needs', word = oil ? 'oil' : 'supply';
+  const flow = `${num(b.made)} a month comes in and ${num(b.need)} goes out`;
+  if (state === 3 && shortNow(b)) return `The ${word} depots are empty, and ${onlyPc(b.met)} of what ${who} came in as this month opened: ${flow}.${b.net >= 0 ? ' At that rate the need is met again next month.' : ''}`;
+  if (state === 3) return `The need is met again, but only ${num(b.stock)} lies in the depots, less than a month's use: ${flow}. One lane lost, or one more fleet at sea, and it is short again.`;
+  const left = monthsLeft(b);
+  if (!Number.isFinite(left)) return `${num(b.stock)} lies in the ${word} depots, and the stock is ${b.net > 0.05 ? 'growing' : 'steady'}: ${flow}.`;
+  return `At this rate the ${word} depots ${left < 1 ? 'do not last past this month' : `are empty in ${inMonths(left)}`}: ${num(b.stock)} is left, ${flow}.`;
+}
+
+/** What the shortage costs now, or would cost once the depots are empty and only what comes in is there. In the rules' own figures (resources.ts). '' where it would cost nothing. */
+export function dryCosts(b: Book): string {
+  const now = shortNow(b), met = now ? b.met : b.need > 0 ? Math.max(0, Math.min(1, b.made / b.need)) : 1;
+  if (met >= DRY.met) return '';
+  const said = (now && b.effects.length ? b.effects : shortageWords(b.good, met)).map((x) => x.charAt(0).toLowerCase() + x.slice(1));
+  return `${now ? 'What it costs you now' : 'Once they are empty'}: ${said.join('; ')}.`;
+}
+
+// ---- What he can do about it ------------------------------------------------------------------------------------------
+
+/** One thing that would help, from the map as it stands: what it is worth a month where that can be counted, and the place to look at (-1: none). */
+export interface DryHelp {
+  text: string;
+  gain: number;
+  region: number;
+  /** A loss that nothing he can do brings back: said on the page, where the books show it, and never as advice. */
+  gone?: boolean;
+  /** Only a peace would bring it: said on the page, after what he can do himself. */
+  peace?: boolean;
+  /** Where the most of it goes: said after what would bring more in. */
+  drain?: boolean;
+}
+
+/** How far a field may lie from his ground to be called in reach: provinces by land, and a sea counted as one. */
+const REACH = 4;
+
+/**
+ * Oilfields he does not hold that lie in reach of his ground and would feed him, the best first: what each would yield
+ * in his hands for every step on the way to it. A field on colony ground feeds only the nation whose lane names it
+ * (resources.ts fieldOverseas), so one that would fill no tank of his is never named; nor is an ally's.
+ */
+function fieldsInReach(g: Game, nat: string): { r: Region; gives: number }[] {
+  const feeds = (r: Region): boolean => !fieldOverseas(r) || RES.lanes.some((l) => l.to === nat && !!l.fields?.includes(r.name));
+  const wanted = g.regions.filter((r) => r.oil && r.ctrl && r.ctrl !== nat && !allied(g, nat, r.ctrl) && feeds(r) && prizeTaker(g, r, 'oil') !== nat);
+  if (!wanted.length) return [];
+  // From all his ground outward, over land and sea together: a sea's number stands after the provinces'.
+  const n = g.regions.length, steps = new Map<number, number>();
+  let ring: number[] = [];
+  for (const r of g.regions) if (r.ctrl === nat) { steps.set(r.id, 0); ring.push(r.id); }
+  for (let d = 1; d <= REACH && ring.length; d++) {
+    const next: number[] = [];
+    const go = (id: number): void => { if (!steps.has(id)) { steps.set(id, d); next.push(id); } };
+    for (const id of ring) {
+      if (id < n) { for (const j of g.regions[id].nb) go(j); for (const z of g.regions[id].seas) go(n + z); }
+      else { for (const z of g.seas[id - n].adj) go(n + z); for (const j of g.seas[id - n].coast) go(j); }
+    }
+    ring = next;
+  }
+  return wanted.filter((r) => steps.has(r.id)).map((r) => ({ r, gives: fieldYield(g, r, nat), at: steps.get(r.id)! }))
+    .filter((x) => x.gives >= 0.05).sort((a, b) => b.gives / b.at - a.gives / a.at || a.r.id - b.r.id);
+}
+
+/** The place a stopped lane or purchase turns on, where an enemy holds it: the map shows it. */
+function laneTurnsOn(g: Game, nat: string, id: string): number {
+  const row = RES.lanes.find((l) => l.id === id), deal = RES.deals.find((d) => d.id === id);
+  const names = row ? [...(row.held ?? []), ...(row.past ?? []), ...(row.ports ?? []), ...(row.field ? [row.field] : [])] : deal?.field ? [deal.field] : [];
+  for (const name of names) { const r = g.byName[name]; if (r && atWar(g, r.ctrl, nat)) return r.id; }
+  return -1;
+}
+
+/** A lane or a purchase that brings less than it could, or null. */
+function laneHelp(g: Game, nat: string, l: Lane, good: Good): DryHelp | null {
+  const full = l.full[good], lost = full * (1 - l.flow);
+  if (full < 0.05 || lost < 0.3) return null;
+  if (l.state === 'cut' || l.state === 'idle') {
+    // (A field he holds himself, counted with his own fields, is no purchase that stopped.)
+    if (l.kind === 'land' && l.state === 'idle') return null;
+    const why = laneKey(g, l.id, nat) || l.why, gone = / does not run again\.$/.test(why), region = laneTurnsOn(g, nat, l.id);
+    // (A blockade, or a seller he is at war with: no place on the map opens it again, so what would is said.)
+    const row = RES.lanes.find((x) => x.id === l.id), foes = [row?.source, ...(row?.shutBy ?? []), RES.deals.find((x) => x.id === l.id)?.seller].filter((x): x is string => !!x && !!g.nations[x] && atWar(g, x, nat));
+    const peace = !gone && region < 0 && foes.length > 0, back = peace ? ` Only peace with ${list(foes.map((x) => theName(g.nations[x])))} opens it again.` : l.kind === 'land' && region >= 0 ? ` It comes again once ${placeName(g.regions[region].name)} is out of enemy hands.` : '';
+    return { text: `Stopped: ${l.name}, ${num(full)} a month. ${why}${back}`, gain: full, region, ...(gone ? { gone } : {}), ...(peace ? { peace } : {}) };
+  }
+  if (l.kind !== 'sea') return { text: `${up(l.name)} is losing ${num(lost)} a month on the way. ${l.why}`, gain: lost, region: -1 };
+  return { text: `Raiders sink ${pc(1 - l.flow)} of what ${l.name} carries, ${num(lost)} a month. Warships save part of it: ESCORT THIS LANE, on a fleet's page.`, gain: lost, region: -1 };
+}
+
+/** What a neutral sells this month that he could still bid for. */
+function saleHelp(g: Game, nat: string, good: Good): DryHelp[] {
+  if (!bargainRules(g)) return [];
+  const out: { said: string; gives: number; at: number }[] = [];
+  for (const row of rowsOf(g)) {
+    const h = heldOf(g, row.id), S = g.nations[row.seller];
+    if (!S || !h?.round || h.round.opened !== g.turn || h.round.bids[nat] !== undefined) continue;
+    const gives = goodsOf(g, row)[good];
+    if (gives < 0.3 || whyNoBargain(g, row, nat) !== null) continue;
+    out.push({ said: `${row.name} (${num(gives)} a month; the card at ${S.capital >= 0 ? placeName(g.regions[S.capital].name) : theName(S)})`, gives, at: S.capital });
+  }
+  if (!out.length) return [];
+  const best = out.sort((a, b) => b.gives - a.gives).slice(0, 3);
+  return [{ text: `For sale this month, for ${inMonths(BARGAINS.term)}: ${list(best.map((x) => x.said))}. The best bid wins.`, gain: best[0].gives, region: best[0].at }];
+}
+
+function oilHelps(g: Game, nat: string, v: StoresView): DryHelp[] {
+  const out: DryHelp[] = [], b = v.oil;
+  // His own fields: in other hands, set alight, or kept shut from the air.
+  const mine = new Set<number>();
+  for (const r of g.regions) {
+    if (!r.oil) continue;
+    const at = placeName(r.name);
+    if (r.owner === nat && r.ctrl !== nat && !allied(g, nat, r.ctrl) && !fieldOverseas(r)) {
+      mine.add(r.id);
+      const gives = fieldYield(g, r, nat);
+      if (gives >= 0.05) out.push({ text: `Your own oilfield at ${at} is in the hands of ${theName(g.nations[r.ctrl])}: taken back, it gives ${num(gives)} a month.`, gain: gives, region: r.id });
+    } else if (r.ctrl === nat) {
+      const burnt = fieldOut(g, r), held = oilHeld(g, r), whole = (RES.oil.fields[r.name] ?? RES.oil.fields._default) * (r.owner === nat ? 1 : RES.oil.occupied);
+      const left = (g.flags[`oilout:${r.id}`] ?? 0) - g.turn;
+      if (burnt > 0 && left > 0) out.push({ text: `The wells at ${at} were set on fire and give ${pc(burnt)} less for ${inMonths(left)} more. Guard them from sabotage.`, gain: whole * burnt, region: r.id });
+      if (held >= 0.05) out.push({ text: `Enemy bombers keep ${pc(held)} of the oil works at ${at} shut: fighters based near them can stop the raids.`, gain: whole * held, region: r.id });
+    }
+  }
+  for (const l of v.lanes) { const h = laneHelp(g, nat, l, 'oil'); if (h) out.push(h); }
+  // (A field that a stopped lane has just been said to turn on is not named twice.)
+  const said = new Set(out.filter((h) => h.region >= 0).map((h) => h.region));
+  const near = fieldsInReach(g, nat).filter((x) => !mine.has(x.r.id) && !said.has(x.r.id)).slice(0, 3);
+  if (near.length) {
+    const one = near.length === 1;
+    out.push({
+      text: `${one ? 'An oilfield' : 'Oilfields'} within your reach and not in your hands: ${list(near.map((x) => `${placeName(x.r.name)} (${theName(g.nations[x.r.ctrl])}${atWar(g, nat, x.r.ctrl) ? '' : ', at peace with you'}; ${num(x.gives)} a month for you)`))}.`,
+      gain: near.reduce((n, x) => n + x.gives, 0), region: near[0].r.id,
+    });
+  }
+  out.push(...saleHelp(g, nat, 'oil'));
+  // Fuel made at home: the next step of the research that makes it, for the factories he has working.
+  const T = techOf(g, nat);
+  const next = T ? TECH.techs.find((t) => !!t.oil && !T.done.includes(t.id) && t.needs.every((x) => T.done.includes(x)) && !/no such technology/.test(whyNotResearch(g, nat, t.id) ?? '')) : undefined;
+  if (T && next) {
+    let had = 0, works = g.nations[nat].offmap?.industry ?? 0;
+    for (const id of T.done) had += TECH.techs.find((t) => t.id === id)?.oil ?? 0;
+    for (const r of g.regions) if (r.owner === nat && r.ctrl === nat && !r.overseas) works += workingFactories(g, r) * (1 - oilHeld(g, r));
+    const gives = (plantRate(g, nat, had + next.oil!) - (had ? plantRate(g, nat, had) : 0)) * works;
+    if (gives >= 0.3) out.push({ text: T.work.some((w) => w.id === next.id) ? `Your design team is at work on ${next.name}: it will make about ${num(gives)} a month in your factories.` : `Research ${next.name}: it would make about ${num(gives)} a month in your factories.`, gain: gives, region: -1 });
+  }
+  // Where the most of it goes, for what can be told to burn less. (The same playtest, J52: he flew no raid for a month to
+  // save oil, and it saved none. An air group burns the same flying or idle, resources.ts oilUse, so that is said.)
+  const need = Math.max(b.need, 1e-9), burns = (key: string): number => b.spend.find((l) => l.key === key)?.amount ?? 0;
+  const air = burns('air'), sea = burns('sea'), fast = burns('fast'), least = need / 4;
+  const drains: { a: number; text: string; gain: number }[] = [];
+  if (air >= least) drains.push({ a: air, gain: 0, text: `Aircraft burn ${num(air)} a month whether they fly or not, so resting them saves nothing. Raise no more of them for now.` });
+  if (sea >= least && navyAllowance(g, nat) <= 0) drains.push({ a: sea, gain: sea * (1 - RES.oil.need.port), text: `Ships at sea burn ${num(sea)} a month, and in harbour they would burn ${num(sea * RES.oil.need.port)}: bring home the fleets that guard nothing.` });
+  if (fast >= least) drains.push({ a: fast, gain: 0, text: `Tanks and lorried troops burn ${num(fast)} a month: a division on foot burns ${pc(RES.oil.need.corps._default / RES.oil.need.corps.arm)} of what a tank division does.` });
+  for (const x of drains.sort((p, q) => q.gain - p.gain || q.a - p.a)) out.push({ text: x.text, gain: x.gain, region: -1, drain: true });
+  return out;
+}
+
+function supplyHelps(g: Game, nat: string, v: StoresView): DryHelp[] {
+  const out: DryHelp[] = [], b = v.sup;
+  for (const l of v.lanes) { const h = laneHelp(g, nat, l, 'sup'); if (h) out.push(h); }
+  // Farms in his own towns (buildings.ts), counted where the builders could start on them today, and factories in ruins.
+  const farm = CIVIC.lines.find((l) => !!l.sup);
+  let towns = 0, wrecked = 0, worst = -1, most = 0;
+  for (const r of g.regions) {
+    if (r.owner !== nat || r.ctrl !== nat || r.overseas) continue;
+    if (farm && whyNotCivic(g, nat, r, farm.id) === null) towns++;
+    const down = r.fac - workingFactories(g, r);
+    if (down > 0) { wrecked += down; if (down > most) { most = down; worst = r.id; } }
+  }
+  if (farm?.sup && towns) {
+    const each = farm.sup, all = towns * each, asked = Math.ceil(-b.net / each - 1e-9);
+    out.push({
+      text: `Build farms: each level sends ${num(each)} more a month, and ${towns === 1 ? 'one town of yours has' : `${towns} towns of yours have`} the builders free for it.${b.net < 0 && asked <= towns ? ` ${asked === 1 ? 'One' : up(String(asked))} would cover what is missing.` : ''} Open ${townsDoor()}${buildDoorOn() ? ' and look at the towns' : ''}.`,
+      gain: all, region: -1,
+    });
+  }
+  const back = wrecked * RES.sup.factory;
+  if (back >= 0.5) out.push({ text: `Wrecked factories at home cost ${num(back)} a month, the most of it at ${townName(g.regions[worst])}: repair them (DAMAGED TOWNS).`, gain: back, region: worst });
+  out.push(...saleHelp(g, nat, 'sup'));
+  // (What his bread trains take leaves the depots beside the month's books, bread.ts: the figure above does not have it.)
+  if (runsOf(g, nat).length) { const bill = breadBill(g, nat); if (bill >= 0.05) out.push({ text: `Your BREAD TRAINS take ${num(bill)} a month more out of these depots.`, gain: bill, region: -1 }); }
+  const army = b.spend.find((l) => l.key === 'army')?.amount ?? 0;
+  if (army >= b.need / 4) out.push({ text: `The army in the field uses ${num(army)} a month: ten more divisions would use ${num(RES.sup.perDiv * 10)} more.`, gain: 0, region: -1, drain: true });
+  return out;
+}
+
+/** What he can do about it, what would bring the most first; then where the most of it goes; then what only a peace would bring, and what is lost for good (the page alone shows these two). */
+export function dryHelps(g: Game, nat: string, v: StoresView, good: Good): DryHelp[] {
+  const all = (good === 'oil' ? oilHelps : supplyHelps)(g, nat, v), rank = (h: DryHelp): number => (h.gone ? 3 : h.peace ? 2 : h.drain ? 1 : 0);
+  return all.map((h, i) => ({ h, i })).sort((a, b) => rank(a.h) - rank(b.h) || (a.h.drain ? 0 : b.h.gain - a.h.gain) || a.i - b.i).map((x) => x.h);
+}
+
+/** How many of them the row's tip names: the two that bring the most and one drain, the one that can be cut the most. */
+const TOLD = 3;
+
+/** The row of the chief's list for one stock, or null while there is nothing to say. `tone` as every row's: 2 red, 1 amber, none plain. */
+export function dryRow(g: Game, nat: string, v: StoresView, good: Good, state: DryState): { k: string; t: string; tip: string; tone?: number } | null {
+  if (!state) return null;
+  const b = v[good], helps = dryHelps(g, nat, v, good).filter((h) => !h.gone && !h.peace);
+  const drain = helps.find((h) => h.drain), first = helps.filter((h) => !h.drain).slice(0, drain ? TOLD - 1 : TOLD);
+  const told = [...first, ...(drain ? [drain] : [])].map((h) => h.text);
+  const into = largest(b.income, v.lanes), outOf = largest(b.spend, v.lanes);
+  const tone = state === 3 && shortNow(b) ? 2 : state === 2 ? 1 : undefined;
+  return {
+    k: `page:${PAGE[good]}`, t: dryTitle(b, state),
+    tip: [
+      dryStands(b, state), `The most comes from: ${into || 'nothing at all'}. The most goes to: ${outOf}.`, dryCosts(b),
+      ...(told.length ? ['What you can do:', ...told.map((x) => `\u00B7 ${x}`)] : []), `A press opens ${DRY_DOOR[good]}, with every line of the books.`,
+    ].filter(Boolean).join('\n'),
+    ...(tone ? { tone } : {}),
+  };
+}
+
+/**
+ * The alert for one stock, a sentence and where to look, or '' while it is not close. (The 3D game's own line before the
+ * alerts says "Oil runs out in 2 months." and no more, so this one says why: what goes out against what comes in.)
+ */
+export function dryAlert(b: Book, state: DryState): string {
+  if (state < 2) return '';
+  const oil = b.good === 'oil', door = ` Open DIPLOMACY, ${DRY_DOOR[b.good]}.`;
+  if (state === 3) return shortNow(b) ? `${oil ? 'The oil has run out' : 'The supply depots are empty'}: ${onlyPc(b.met)} of what ${oil ? 'the forces need' : 'the country needs'} came in.${door}` : `The ${oil ? 'oil' : 'supply'} depots are still nearly empty.${door}`;
+  const left = monthsLeft(b);
+  return `Each month ${num(b.need)} ${oil ? 'oil goes' : 'supplies go'} out and ${num(b.made)} ${oil ? 'comes' : 'come'} in, ${left < 1 ? 'and the depots do not last past this month' : `enough for ${inMonths(left)} more`}.${door}`;
+}
