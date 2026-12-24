@@ -226,10 +226,10 @@ export function frontierMonth(g: Game): void {
     if (first) {
       if (r.beside >= S.least && r.beside >= S.odds * Math.max(1, r.mine)) card = 'stands';
     } else {
-      const window = seen.slice(-G.over);
-      let low = 0, at = window.length;
-      if (window.length) { low = window[0]; at = 0; window.forEach((n, i) => { if (n <= low) { low = n; at = i; } }); }
-      before = { corps: low, ago: Math.max(1, window.length - at) };
+      const past = seen.slice(-G.over);
+      let low = 0, at = past.length;
+      if (past.length) { low = past[0]; at = 0; past.forEach((n, i) => { if (n <= low) { low = n; at = i; } }); }
+      before = { corps: low, ago: Math.max(1, past.length - at) };
       if (r.corps >= G.least && r.beside >= 1 && r.corps >= G.grow * low && r.corps - low >= G.more && r.corps >= G.outnumber * r.mine && r.corps >= G.again * told && !(told && g.turn - since < G.rest)) card = 'gathers';
     }
     if (warned) { told = Math.max(told, r.corps); since ||= g.turn; card = null; }
