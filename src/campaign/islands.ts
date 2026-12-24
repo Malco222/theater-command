@@ -11,6 +11,7 @@ import { FAR_STAGE } from './stage';
 import { allied, men, placeName, placed, roomless } from './game';
 import { named } from './arrivalwaits';
 import { whyNotBreakUp } from './breakup';
+import { freePosts, goingFree, postsSay } from './postroom';
 import { MEN_PER_DIV, STACK, type Corps, type Game, type Region } from './types';
 import { farOn } from './world';
 
@@ -79,7 +80,10 @@ const menOfCorps = (c: Corps): number => men(c);
 function menOn(g: Game, r: Region, nat: string, going: readonly Corps[]): number {
   let n = 0;
   for (const u of placed(g, r, nat)) if (counted(u) && !going.includes(u)) n += menOfCorps(u);
-  for (const u of r.garr ?? []) if (allied(g, nat, u.nat) && !roomless(g, u) && counted(u) && !going.includes(u)) n += menOfCorps(u);
+  // (Release 2, postroom.ts, behind its switch: a guard post takes none of an island's room, in its town as in its
+  // field. `placed` leaves the field's posts out already; the town's are left out here. Null with the switch off.)
+  const posts = g.flags.postroom === 1 && r.garr ? freePosts(g, r, nat, true) : null;
+  for (const u of r.garr ?? []) if (allied(g, nat, u.nat) && !roomless(g, u) && counted(u) && !going.includes(u) && !posts?.includes(u)) n += menOfCorps(u);
   return n;
 }
 
@@ -148,17 +152,23 @@ export interface FitAsk {
 export function fits(g: Game, r: Region | undefined | null, nat: string, going: readonly Corps[], o: FitAsk = {}): boolean {
   if (!r) return false;
   const slack = o.slack ?? 0;
-  const riding = going.filter((c) => c.kind === 'eng').length, line = going.length - riding;
   const isle = islandOf(g, r);
+  // (Release 2, postroom.ts, behind its switch: the guard posts among those going, and among a plan's, take no room
+  // where they go. Null with the switch off and with no post going, and every line below reads as it always did.)
+  const free = g.flags.postroom === 1 ? goingFree(g, r, nat, o.with?.length ? [...o.with, ...going] : going, !!isle) : null;
+  const posts = free ? going.filter((c) => free.has(c)).length : 0;
+  const riding = going.filter((c) => c.kind === 'eng').length, line = going.length - riding - posts;
+  // (Nothing going takes a place: posts alone always fit, also where the place is over its room already.)
+  if (posts && !line && !riding) return true;
   if (isle) {
-    const plan = o.with ?? [], gone = [...going, ...(o.out ?? [])];
+    const plan = free && o.with ? o.with.filter((c) => !free.has(c)) : o.with ?? [], gone = [...going, ...(o.out ?? [])];
     // (A retreat's two places more are for every beaten corps, engineers among them: the design director, 00:20Z, 27
     // November 2026, D2: "YES: room plus two is the retreat's allowance for every beaten corps on any ground, engineers
     // included (the engineer places plus two)". Elsewhere a retreating engineer is one of the seven already, `rows`.)
     if (riding && engThere(g, r, nat, gone) + plan.filter((c) => c.kind === 'eng').length + riding > engRoom(g, r) + slack) return false;
     if (!line) return true;
     let sending = 0;
-    for (const c of [...plan, ...going]) if (c.kind !== 'eng') sending += menOfCorps(c);
+    for (const c of [...plan, ...going]) if (c.kind !== 'eng' && !free?.has(c)) sending += menOfCorps(c);
     return menOn(g, r, nat, gone) + sending <= (isle.room + slack) * MEN_PER_DIV && fewEnough(g, r, nat, gone, plan, line, slack);
   }
   if (o.rows === undefined) {
@@ -168,7 +178,7 @@ export function fits(g: Game, r: Region | undefined | null, nat: string, going: 
     return (riding === 0 ? eng <= Math.max(2, engRoom(g, r)) : eng + riding <= engRoom(g, r)) && here.length - eng + line <= STACK + slack;
   }
   if (o.eng !== undefined) return riding ? o.eng + riding <= engRoom(g, r) : o.rows + line <= STACK + slack;
-  return o.rows + going.length <= STACK + slack;
+  return o.rows + going.length - posts <= STACK + slack;
 }
 
 /**
@@ -248,8 +258,10 @@ export function swapRefusal(g: Game, r: Region, c: Corps, out: Corps): string | 
   const room = isle.room * MEN_PER_DIV, stay = menOn(g, r, c.nat, [c, out]);
   const yours = onlyMine(g, r, c.nat, [c, out]) ? ' of yours' : '';
   // (Fewer than 1,000 more fit after the swap: the swap's full form, the UI director, 00:19Z, 27 November 2026, U2.)
-  if (room - stay < 1000) return `${placeName(r.name, true)} would still be full after the swap: it has room for about ${roomMen(room)} men, and ${roomMen(stay, 'up')}${yours} stay there.`;
-  return `${placeName(r.name, true)} has ${roomWords(isle.room)}, and ${roomMen(stay, 'up')}${yours} stay there after the swap: only ${canGo(room - stay, stay).toLocaleString('en-US')} more can go, and ${named(c.name)} has ${cardMen(c)}.`;
+  // (Release 2, postroom.ts, behind its switch: the guard posts that stay take none of the room, and the line says so.)
+  const note = postNote(g, r, c.nat, [c, out]);
+  if (room - stay < 1000) return `${placeName(r.name, true)} would still be full after the swap: it has room for about ${roomMen(room)} men, and ${roomMen(stay, 'up')}${yours} stay there.${note}`;
+  return `${placeName(r.name, true)} has ${roomWords(isle.room)}, and ${roomMen(stay, 'up')}${yours} stay there after the swap: only ${canGo(room - stay, stay).toLocaleString('en-US')} more can go, and ${named(c.name)} has ${cardMen(c)}.${note}`;
 }
 
 /**
@@ -265,6 +277,16 @@ export function swapFits(g: Game, r: Region, c: Corps, out: Corps): boolean {
   if (menOfCorps(c) > isle.room * MEN_PER_DIV) return false;
   return menOfCorps(c) <= menOfCorps(out) || fits(g, r, c.nat, [c], { out: [out] });
 }
+
+/**
+ * (Release 2, postroom.ts, behind its switch.) What an island's refusal adds where guard posts of the side stand on
+ * it, field or town, and take none of its room: " The guard post there, 750 men, takes no room." Empty with none
+ * there and with the switch off. `going`: corps of the order, which are not "there".
+ */
+const postNote = (g: Game, r: Region, nat: string, going: readonly Corps[]): string => {
+  const says = g.flags.postroom === 1 ? postsSay(g, r, nat, true, going) : '';
+  return says ? ` ${says}` : '';
+};
 
 /** The island's room said once: "room for 4 divisions, about 60,000 men", "room for one division, about 15,000 men". */
 const roomWords = (room: number): string =>
@@ -357,14 +379,21 @@ export const engRoom = (g: Game, r: Region | undefined | null): number => Math.m
 export function roomRefusal(g: Game, r: Region | undefined | null, corps: Corps[], o: { forms?: boolean; named?: boolean } = {}): string | null {
   const isle = islandOf(g, r);
   if (!isle || !r || !corps.length) return null;
-  const nat = corps[0].nat, room = isle.room * MEN_PER_DIV, line = corps.filter((c) => c.kind !== 'eng');
+  const nat = corps[0].nat, room = isle.room * MEN_PER_DIV, fighting = corps.filter((c) => c.kind !== 'eng');
+  // (Release 2, postroom.ts, behind its switch: the guard posts of the order take no room, so they are not what the
+  // island refuses and their men are not in "you are sending"; and where posts of the side stand there, the line ends
+  // by saying that they take none of the room: `note`. With the switch off `line` is the order's fighting corps and
+  // `note` is empty, and every sentence below is word for word what it was.)
+  const freeGo = g.flags.postroom === 1 ? goingFree(g, r, nat, fighting, true) : null;
+  const line = freeGo ? fighting.filter((c) => !freeGo.has(c)) : fighting;
+  const note = postNote(g, r, nat, corps);
   const big = tooLarge(g, r, line);
   if (big) return big;
   if (line.length && !fits(g, r, nat, line)) {
     // (The men fit and the count does not: the sentence the game says on any ground that holds five (game.ts
     // whyNoTrainFor and the march's), the design director, 00:20Z, 27 November 2026, D5: "use the sentence the game
     // already says on any ground that holds five".)
-    if (!fewEnough(g, r, nat, corps, [], line.length, 0) && menOn(g, r, nat, corps) + line.reduce((n, c) => n + menOfCorps(c), 0) <= room) return `${placeName(r.name, true)} has no room for ${line.length === 1 ? 'another corps' : `${line.length} more corps`}.`;
+    if (!fewEnough(g, r, nat, corps, [], line.length, 0) && menOn(g, r, nat, corps) + line.reduce((n, c) => n + menOfCorps(c), 0) <= room) return `${placeName(r.name, true)} has no room for ${line.length === 1 ? 'another corps' : `${line.length} more corps`}.${note}`;
     const there = menOn(g, r, nat, corps), sending = line.reduce((n, c) => n + menOfCorps(c), 0), left = room - there;
     const yours = onlyMine(g, r, nat, corps) ? ' of yours' : '';
     // (One corps named, U7: its card's figure, as in the swap, and never a shortfall: a named corps shows its card's
@@ -379,10 +408,10 @@ export function roomRefusal(g: Game, r: Region | undefined | null, corps: Corps[
     const verb = o.forms ? 'this takes' : 'you are sending', more = o.forms ? 'more fit' : 'more can go';
     const sends = one ? `${one} has ${cardMen(line[0])}`
       : short ? `${verb} ${roomMen(sending - left)} men more than fit` : `${verb} ${roomMen(sending)}`;
-    if (there === 0) return `${placeName(r.name, true)} has ${roomWords(isle.room)}: ${sends}.`;
-    if (left < 1000) return `${placeName(r.name, true)} is full: it has room for about ${roomMen(room)} men and ${roomMen(there, 'up')}${yours} are there.`;
-    if (short) return `${placeName(r.name, true)} has ${roomWords(isle.room)}, and ${roomMen(there, 'up')}${yours} are there: ${sends}.`;
-    return `${placeName(r.name, true)} has ${roomWords(isle.room)}, and ${roomMen(there, 'up')}${yours} are there: only ${canGo(left, there).toLocaleString('en-US')} ${more}, and ${sends}.`;
+    if (there === 0) return `${placeName(r.name, true)} has ${roomWords(isle.room)}: ${sends}.${note}`;
+    if (left < 1000) return `${placeName(r.name, true)} is full: it has room for about ${roomMen(room)} men and ${roomMen(there, 'up')}${yours} are there.${note}`;
+    if (short) return `${placeName(r.name, true)} has ${roomWords(isle.room)}, and ${roomMen(there, 'up')}${yours} are there: ${sends}.${note}`;
+    return `${placeName(r.name, true)} has ${roomWords(isle.room)}, and ${roomMen(there, 'up')}${yours} are there: only ${canGo(left, there).toLocaleString('en-US')} ${more}, and ${sends}.${note}`;
   }
   const riding = corps.length - line.length;
   if (!riding) return null;
