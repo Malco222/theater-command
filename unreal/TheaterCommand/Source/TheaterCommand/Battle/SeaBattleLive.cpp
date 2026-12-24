@@ -6,6 +6,7 @@
 
 #include "Battle/SeaBattle.h"
 
+#include "Battle/AirStage.h"
 #include "Battle/SeaAdmiral.h"
 #include "Battle/SeaAdmiralScreen.h"
 #include "Battle/SeaBattleScreen.h"
