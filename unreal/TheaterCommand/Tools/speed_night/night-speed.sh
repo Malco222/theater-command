@@ -200,9 +200,17 @@ NOW=""; O="$D/speed"; [ $# -gt 0 ] && { NOW="${AS:-now-}"; O="$D/speed/${NOW%-}"
 # game without the mend (its LandCloth.cpp says "held from here on") is flown with that clear-out not asked for; and every run says which men it drew.
 KEEP=""; grep -q "held from here on" "$P/Source/TheaterCommand/Battle/LandCloth.cpp" 2>/dev/null || KEEP="tc.Speed.TidyAside=0"
 undressed() { grep -q "the men dressed in cloth ON" "$D/logs/$1.log" 2>/dev/null && ! grep -q "the men dressed in cloth: .* parts made now" "$D/logs/$1.log"; }
-fly() { local a c w set=0 n="$2"; w=(); for a in "$@"; do case "$a" in -TheaterSet=*) set=1; a="$a${KEEP:+,$KEEP}";; esac; w+=("$a"); done
-  [ $set = 0 ] && [ -n "$KEEP" ] && w+=("-TheaterSet=$KEEP"); "${w[@]}"; c=$?
-  if undressed "$n"; then echo "    $n: THE MEN WERE DRAWN UNDRESSED: not to be set beside a run that has them dressed"; elif [ -e "$D/logs/$n.log" ]; then echo "    $n: the men dressed in cloth, as they should be"; fi; return $c; }
+# The Mac's own state round every flight (since 24 Dec 22:20Z): room on the disk, swap in use before and after, and how often the
+# engine's cache store refused a write ("Insufficient Storage (507)" from ZenLocal: none in a flight of 24 Dec 16:59Z, 1,072 in
+# one of 19:15Z, when the disk had about 1 GB free). A flight that swapped while its partner did not is set beside it with that said.
+swapped() { sysctl -n vm.swapusage 2>/dev/null | sed -E 's/.*used = ([0-9.]+[KMG]).*/\1/' | head -1; }
+state() { local n="$1" was="$2" f now z=0; f=$(df -k "$HOME" 2>/dev/null | awk 'NR==2{print int($4/1024)}'); now=$(swapped)
+  [ -e "$D/logs/$n.log" ] && z=$(grep -c 'Insufficient Storage (507)' "$D/logs/$n.log")
+  echo "    $n: the Mac: ${f:-?} MB free on the disk, swap in use ${was:-?} before and ${now:-?} after, the engine's cache store refused $z writes"; }
+fly() { local a c w set=0 n="$2" s0; w=(); for a in "$@"; do case "$a" in -TheaterSet=*) set=1; a="$a${KEEP:+,$KEEP}";; esac; w+=("$a"); done
+  s0=$(swapped); [ $set = 0 ] && [ -n "$KEEP" ] && w+=("-TheaterSet=$KEEP"); "${w[@]}"; c=$?
+  if undressed "$n"; then echo "    $n: THE MEN WERE DRAWN UNDRESSED: not to be set beside a run that has them dressed"; elif [ -e "$D/logs/$n.log" ]; then echo "    $n: the men dressed in cloth, as they should be"; fi
+  state "$n" "$s0"; return $c; }
 PARTS="-TheaterLookTime=base|shadows:ShowFlag.DynamicShadows=0|instanced:ShowFlag.InstancedStaticMeshes=0|smoke:ShowFlag.Translucency=0|softshade:ShowFlag.AmbientOcclusion=0"
 LOOKS="-TheaterLookTime=base|size85:r.ScreenPercentage=64"
 SHADES="-TheaterLookTime=base|smrt0:r.Shadow.Virtual.SMRT.RayCountDirectional=0|rays4:r.Shadow.Virtual.SMRT.RayCountDirectional=4,r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=2|nomove:r.Shadow.Virtual.Cache.DebugSkipDynamicPageInvalidation=1|bias0:r.Shadow.Virtual.ResolutionLodBiasDirectional=0,r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving=0|treelod1:foliage.ForceLOD=1"
