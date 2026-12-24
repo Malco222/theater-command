@@ -2337,7 +2337,17 @@ export function coastReport(g: Game, att: string): void {
     // enemy's homeland in this war and stands on it still, the landing is not news to come, and nobody is told.
     if (landedOn(g, att, d)) continue;
     const force = seen.corps === 1 ? 'one corps' : `${seen.corps} corps`;
-    if (d === g.human) warning(g, 'Coast watch', `The coast watch reports ${n.adj} shipping gathering at ${harbourName(seen.quay)}, with troops on the quays: enough to carry ${force}. ${seen.coast.name} is within their reach, and a landing could come as soon as next month.`, d, seen.coast.id, att);
+    if (d === g.human) {
+      // (The campaign playtest of 24 December 2026: six such warnings for Hamburg in two years, "a landing could come as soon
+      // as next month", and none came; in some of them his own fighters held the sky, which no landing crosses under.) The watch sees troops
+      // and ships on a quay, never an order to sail, and says so; where the sky over the coast bars the crossing today it says
+      // that. Only for a province of the enemy's own that he holds does it warn as it did: there a staff does sail back.
+      const sky = ours.length ? '' : (lookAcross(g, att, seen.quay, seen.coast, skyReach(g, att))?.account.sky ?? '');
+      const what = ours.length ? `${seen.coast.name} is within their reach, and a landing could come as soon as next month.`
+        : sky === 'denied' ? `${seen.coast.name} is within their reach, but no landing force can cross while your fighters hold the sky over it, as they do now.`
+        : `${seen.coast.name} is within their reach, and they could try a landing as soon as next month. The watch cannot tell whether they mean to: troops often wait on a quay and sail nowhere.`;
+      warning(g, 'Coast watch', `The coast watch reports ${n.adj} shipping gathering at ${harbourName(seen.quay)}, with troops on the quays: enough to carry ${force}. ${what}`, d, seen.coast.id, att);
+    }
     else if (att === g.human) headline(g, 'info', `${x.adj} coast watchers have seen your shipping and troops gather at ${harbourName(seen.quay)}: ${x.name} expects a landing and is manning its harbours.`, att, seen.quay.id);
   }
 }
