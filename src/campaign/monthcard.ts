@@ -1451,7 +1451,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     // A heavy ship torpedoed out of its fleet: one ship, named by its class.
     const torpedoed = sinking && !ships ? /\btorpedoes and sinks an? (battleship|carrier|cruiser|destroyer|submarine) of (the [^:.]+?) (?:in|off) [^:.]+:/.exec(h.text) : null;
     // A row says it in one short sentence; the whole line of news is in the newsreel.
-    row.line = river ? (/\bseize\b/.test(h.text) ? `The bridges over ${river[1]} were taken intact.` : /\bblow\b/.test(h.text) ? `The bridges over ${river[1]} are blown.` : `${said}.`) : `${said}.`;
+    // (The Pacific playtest of 24 December 2026, J5: "Yenki LOST: The bridges over the Tumen were taken intact." is a loss
+    // told in the taker's words, on a client's ground too: it says who took them.)
+    row.line = river ? (/\bseize\b/.test(h.text) ? (bad ? `${g.nations[h.nat ?? '']?.adj ?? 'Enemy'} troops took the bridges over ${river[1]} intact.` : `The bridges over ${river[1]} were taken intact.`) : /\bblow\b/.test(h.text) ? `The bridges over ${river[1]} are blown.` : `${said}.`) : `${said}.`;
     row.kind = h.arm === 'land' ? 'ON LAND' : h.arm === 'sea' ? 'AT SEA' : 'IN THE AIR';
     row.head = ships ? `${cap(count(Number(ships[1])).toLowerCase())} ${ships[2]} ${ships[3]} sunk` : brief(said, 64);
     if (ships) row.figures = [{ n: ships[1], label: `${ships[3]} ${good ? 'sunk' : 'lost'}` }];

@@ -165,6 +165,17 @@ describe('one landing, one row, its steps in the order they were taken (J45)', (
   });
 });
 
+describe('bridges seized on ground that is not his own (J5)', () => {
+  it('a loss says who took them; a win keeps its words', () => {
+    const g = game(), mark = monthMark(g, ME), [a, b] = fields(g);
+    news(g, { kind: 'battle', arm: 'land', text: `Polish troops seize the bridges over the Vistula at ${a.name} before they can be blown.`, nat: 'POL', won: 'POL', lost: ME, region: a.id });
+    news(g, { kind: 'battle', arm: 'land', text: `German troops seize the bridges over the San at ${b.name} before they can be blown.`, nat: ME, won: ME, lost: 'POL', region: b.id });
+    const c = card(g, mark);
+    expect(at(c, a).map((r) => [r.tag, r.line])).toEqual([['LOST', 'Polish troops took the bridges over the Vistula intact.']]);
+    expect(at(c, b).map((r) => [r.tag, r.line])).toEqual([['WON', 'The bridges over the San were taken intact.']]);
+  });
+});
+
 describe('one row a place and kind in the air and at sea', () => {
   it('two raids on one town that hit: one row, the losses added', () => {
     const g = game(), mark = monthMark(g, ME), city = works(g);
