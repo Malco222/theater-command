@@ -482,6 +482,25 @@ const HEAVY_MEN = 0.5 * CORPS_MEN;
 const PROVINCE_MEN = 1000, NEWS_MEN = 500, SHELLED_MEN = 2000;
 /** The ground's three parts: the fighting in one list, the provinces counted a front, other news. */
 const GROUND_FIGHTING = 0, GROUND_PROVINCES = 1, GROUND_NEWS = 2;
+/**
+ * What the month came to on the ground, in men like every weight here. (The campaign playtest of 24 December 2026, find 2:
+ * "the front page tells the wrong story, the lead goes to the bloodiest single fight". A row weighed only the men of its
+ * own fight, so Rouen and Cherbourg occupied stood under "Four German submarines sunk", and of twenty months with a
+ * landing two led.) A row that tells a province adds this where the province is his side's as the card is made and was
+ * not as his month opened, or the reverse; a fight whose ground changed hands again inside the month adds nothing.
+ *   province  half a corps, what a town adds to the fight for it. Sized on Rouen and Cherbourg: two provinces occupied
+ *             without a battle (47,000 with the count's own 2,000) stand above four submarines sunk (7,500), and a
+ *             province lost cheaply (twice its weight, as all that is LOST) above a small attack thrown back.
+ *   city      half a corps more, and a capital a corps and a half more: the same steps as the place's own rank. Kept
+ *             this small for round one's case: a city lost (45,000, twice as LOST) must not take the picture back from
+ *             a win that beat 178,546 men (Lwow over "Wilno is lost", tests/month-lead-both-sides-r2).
+ *   harbour   half a corps more for a port he took from the sea, or lost: his ships' way in, or the enemy's.
+ *   ashore    a corps more for a landing that still stands ashore as the card is made, his own or the enemy's on him.
+ *             Sized on the twenty landing months of the two British wars: with its province (67,500, and 90,000 with a
+ *             harbour) a landing stands above sixteen submarines sunk (30,000) and above a fleet action that sank no
+ *             great ship (45,000 and its ships); a fleet action lost with a battleship gone (165,000) still leads it.
+ */
+const OUTCOME_MEN = { province: 0.5 * CORPS_MEN, city: 0.5 * CORPS_MEN, capital: 1.5 * CORPS_MEN, harbour: 0.5 * CORPS_MEN, ashore: CORPS_MEN };
 /** News that tells how a province changed hands with no battle report: the first of these a province has is its one row (starved out, gates opened, a landing, a drop, a fall told by name, a siege laid). */
 const TOLD_BY_NEWS = [/^Starved out after a siege of .+ surrenders to /, / opens its gates to .+ troops without a fight\.$/, / troops land at .+ from the sea\.$/, / airborne troops take .+ from the air\.$/, / falls to .+ forces\.$/, / troops close round [^:]+: .+ is under siege\b/];
 const NEWS_LANDING = 2, NEWS_SIEGE_LAID = 5;
@@ -509,6 +528,8 @@ interface Ranked {
    * siege, e theirs was thrown back. With the men both sides lost, whose attack it was, and whether it was for the town.
    */
   fight?: { region: number; code: string; ours: number; theirs: number; foe: string; town: boolean; turn: number };
+  /** What the ground's outcome added to the weight (OUTCOME_MEN): a count of provinces that carries it is no light item. */
+  moved?: number;
 }
 
 /**
@@ -594,18 +615,44 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   const bareOf = new Map<CardRow, string>();
   const label = (row: CardRow, name: string, said: string): void => { row.place = said; if (said !== name) bareOf.set(row, name); };
 
-  // ---- One row a province among the news (the campaign playtest of 24 December 2026, find 2e) ----------------
-  // The news that tells how a province changed hands where no battle report does (TOLD_BY_NEWS): one row a province,
+  // ---- What the month came to on the ground (the campaign playtest of 24 December 2026, find 2) ---------------
+  // Read from the mark and the game as the card is made, so a place that changed hands twice counts by where it ended.
+  /** A province that is his side's now and was not as his month opened: 1. The reverse: -1. Neither, or the mark does not know it: 0. */
+  const movedOf = (i: number): number => {
+    const was = mark.before[i], now = g.regions[i]?.ctrl;
+    if (was === undefined || now === undefined || was === now) return 0;
+    return side(now) && !side(was) ? 1 : side(was) && !side(now) ? -1 : 0;
+  };
+  // The month's landings from the sea, as navy.ts tells them: whose, and whether they got ashore.
+  const landings = new Map<number, { nat: string; ashore: boolean }>();
+  // And the news that tells how a province changed hands where no battle report does (TOLD_BY_NEWS): one row a province,
   // the first kind of the list it has, and that province is in no count of "provinces occupied".
   const newsOf = new Map<number, { h: Headline; kind: number; kinds: number[]; all: Headline[] }>();
   for (const h of hs) {
     if (h.arm !== 'land' || h.region === undefined || h.warn || (h.kind !== 'battle' && h.kind !== 'event')) continue;
+    if (h.nat && / troops land at .+ from the sea\.$| landing at .+ is thrown back into the sea\.$/.test(h.text)) landings.set(h.region, { nat: h.nat, ashore: h.won === h.nat });
     const kind = TOLD_BY_NEWS.findIndex((re) => re.test(h.text));
     if (kind < 0 || freedBand(h)) continue;
     const at = newsOf.get(h.region);
     if (!at) newsOf.set(h.region, { h, kind, kinds: [kind], all: [h] });
     else { at.all.push(h); at.kinds.push(kind); if (kind < at.kind) { at.h = h; at.kind = kind; } }
   }
+  /** A landing that still stands ashore there as the card is made: his side's 1, an enemy's on ground that was his side's -1, else 0. */
+  const ashoreOf = (i: number): number => {
+    const l = landings.get(i), reg = g.regions[i];
+    if (!l || !l.ashore || !reg) return 0;
+    if (side(l.nat)) return reg.ctrl === l.nat || reg.units.some((c) => c.nat === l.nat && !c.dead) ? 1 : 0;
+    return foe(l.nat) && reg.ctrl === l.nat && side(mark.before[i]) ? -1 : 0;
+  };
+  /** What a province's outcome adds to the row that tells it (OUTCOME_MEN). */
+  const outcomeMen = (i: number): number => {
+    const reg = g.regions[i], way = movedOf(i), shore = ashoreOf(i);
+    if (!reg || (!way && !shore)) return 0;
+    const size = reg.cap ? 'capital' : townSize(g, reg);
+    const ground = way ? OUTCOME_MEN.province + (size === 'capital' ? OUTCOME_MEN.capital : size === 'city' ? OUTCOME_MEN.city : 0) : 0;
+    const harbour = way && reg.port && (way < 0 || !!landings.get(i)?.ashore) ? OUTCOME_MEN.harbour : 0;
+    return ground + harbour + (shore ? OUTCOME_MEN.ashore : 0);
+  };
 
   // ---- 3. Ground: the battles his own troops fought --------------------------------------------------------
   let battlesWon = 0, battlesLost = 0, menOurs = 0, menTheirs = 0;
@@ -731,6 +778,17 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       row.head = r.taken ? `${at} ${is} lost` : `${at} ${be(place, 'holds', 'hold')}`;
       row.follows = r.taken ? worth(true) || 'The front falls back.' : 'The line holds where it stood.';
     }
+    // A battle fought on the beach is told as the landing it was (the campaign playtest, 24 December 2026, find 2a: the
+    // battle's row took the place of the news "troops land at ... from the sea", and nothing on the card said the
+    // province was won from the sea). Only the plain fight for the province: a town's fight keeps its own words.
+    const beach = landings.get(r.region);
+    if (beach && beach.nat === r.attNat && beach.ashore === r.taken && !r.yielded && !r.siege && !r.relief && !r.sally && !forTown && !r.fellBack) {
+      const adj = g.nations[r.attNat]?.adj ?? 'enemy';
+      if (att && r.taken) { row.line = r.prisoners >= 1000 ? `${count(corps)} corps landed from the sea and took it, with ${num(r.prisoners)} prisoners.` : `${count(corps)} corps landed from the sea and took it.`; row.head = `${at} ${is} taken from the sea`; }
+      else if (att) { row.line = 'The landing was thrown back into the sea.'; row.head = `The landing at ${inside} is thrown back`; row.follows = 'The landing gained no ground.'; }
+      else if (r.taken) { row.line = r.prisoners >= 1000 ? `${an(adj)} landing broke the line: ${num(r.prisoners)} men taken prisoner.` : `${an(adj)} landing broke the line.`; row.head = `${at} ${is} lost to a landing from the sea`; }
+      else { row.line = 'Their landing was thrown back into the sea.'; row.head = `The ${adj} landing at ${inside} is thrown back`; }
+    }
     // What it weighs: the men both sides lost, and the place by its rank (a capital is a capital in the month it falls).
     // (The campaign playtest, 24 December 2026: it weighed his side's men alone, so the cheaper a win the smaller its
     // story. Now the ground is weighed as the sea and the air are, and a loss still ranks at twice its weight.)
@@ -823,11 +881,13 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     // (A town besieged shows its men shut in; every other row of several fights shows what they all cost.)
     if (end !== 'B' && end !== 'S') { row.figures = [{ n: num(o), label: 'lost' }, { n: num(t), label: 'theirs' }]; row.facts = [row.facts[0], { n: num(o), label: 'men lost' }, { n: num(t), label: 'of theirs' }]; }
   });
-  // A row whose province changed hands again after its last battle, with no battle of his, says so: the game keeps the
-  // month and the holder before (Region.since, Region.prev).
+  // A fight weighs by where its ground ended (OUTCOME_MEN); and a row whose province changed hands again after its last
+  // battle, with no battle of his, says so: the game keeps the month and the holder before (Region.since, Region.prev).
   for (const x of ranked) {
     const f = x.fight, reg = f ? g.regions[f.region] : undefined;
     if (!f || !reg) continue;
+    x.moved = outcomeMen(f.region);
+    x.weight += x.moved;
     if (reg.since < f.turn || side(reg.ctrl) === side(reg.prev)) continue;
     if (f.code === 'T' && !side(reg.ctrl)) x.row.line = `${x.row.line} It was lost again before the month was out.`;
     else if (f.code === 'H' && !side(reg.ctrl)) x.row.line = `${x.row.line} It was lost later in the month, without a battle.`;
@@ -863,9 +923,14 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       row.region = best;
       row.kind = 'GROUND';
       row.head = gain ? `${plural(ids.length, 'province')} occupied${other ? ` from ${theName(other)}` : ''}` : `${plural(ids.length, 'province')} lost${other ? ` to ${theName(other)}` : ''}`;
+      // (The campaign playtest of 24 December 2026, find 2a: a count of provinces may now lead the month, and over the
+      // picture "1 province lost to Italy" named no place. One province is named: "Sidi Barrani is lost to Italy".)
+      if (ids.length === 1) { const one = g.regions[ids[0]].name; row.head = gain ? `${theAt(one)} ${be(one)} occupied` : `${theAt(one)} ${be(one)} lost${other ? ` to ${theName(other)}` : ''}`; }
       row.follows = ids.length > 1 ? `The largest is ${g.regions[best].name}.` : '';
       row.facts = row.figures;
-      ranked.push({ row, sub: GROUND_PROVINCES, weight: ids.length * PROVINCE_MEN });
+      // (What the month came to, OUTCOME_MEN: the provinces are his now, or the enemy's, though nobody fought for them.)
+      const moved = ids.reduce((sum, i) => sum + outcomeMen(i), 0);
+      ranked.push({ row, sub: GROUND_PROVINCES, weight: ids.length * PROVINCE_MEN + moved, moved });
     }
   }
 
@@ -1123,8 +1188,12 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const sunkWord = ships?.[3] ?? torpedoed?.[1] ?? '', sunkCount = ships ? Number(ships[1]) : torpedoed ? 1 : 0;
     // (The score at sea counts what the rows say: a ship a line of news names is in it too.)
     if (good) sunk += sunkCount; else if (bad) shipsLost += sunkCount;
-    const weight = h.arm === 'land' ? menNamed || (bad ? 0 : NEWS_MEN) : sunkCount ? sunkCount * shipMen(wordClass(sunkWord)) : NEWS_MEN;
-    ranked.push({ row, sub: h.arm === 'land' ? (menNamed || bad ? GROUND_FIGHTING : GROUND_NEWS) : 0, weight, alone: sunkCount > 0, great: /^(battleship|carrier)/.test(sunkWord), ...(ring && bad && menNamed >= CORPS_MEN ? { ring: true } : {}), ...(h.arm === 'land' && PROBE.test(h.text) ? { probe: true } : {}) });
+    // (What the month came to, OUTCOME_MEN: the row that tells a province's change of hands weighs it, and a landing
+    // that still stands ashore; and it stands among the fights, by its weight, not after the counts.)
+    const moved = own ? outcomeMen(h.region!) : 0;
+    const weight = (h.arm === 'land' ? menNamed || (bad ? 0 : NEWS_MEN) : sunkCount ? sunkCount * shipMen(wordClass(sunkWord)) : NEWS_MEN) + moved;
+    ranked.push({ row, sub: h.arm === 'land' ? (menNamed || bad || moved ? GROUND_FIGHTING : GROUND_NEWS) : 0, weight, alone: sunkCount > 0, great: /^(battleship|carrier)/.test(sunkWord), ...(ring && bad && menNamed >= CORPS_MEN ? { ring: true } : {}), ...(h.arm === 'land' && PROBE.test(h.text) ? { probe: true } : {}),
+      ...(moved ? { moved } : {}) });
   }
 
   // ---- 5. Goals and honours ---------------------------------------------------------------------------------
@@ -1348,8 +1417,14 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   const fighting = all.filter((r) => r.cls === 3 || r.cls === 4);
   // The lead story is the heaviest of ground, sea and air together; a light ground item never takes the picture
   // from a fleet action or a great ship sunk.
-  const topG = ranked.find((x) => x.row.cls === 3 && x.row.picture !== null && !x.probe), topS = ranked.find((x) => x.row.cls === 4 && x.row.picture !== null);
-  const light = (x: Ranked): boolean => x.sub !== GROUND_FIGHTING || x.weight < CORPS_MEN;
+  // (The campaign playtest of 24 December 2026, find 2: on the ground the heaviest is now the heaviest row of all the
+  // ground, a count of provinces or a landing among them, since each weighs what the month came to; before, the first
+  // battle led however small, and a count or a landing never could.)
+  const ground = ranked.filter((x) => x.row.cls === 3 && x.row.picture !== null && !x.probe);
+  const topG = ground.reduce<Ranked | undefined>((best, x) => (!best || order(x) > order(best) ? x : best), undefined);
+  const topS = ranked.find((x) => x.row.cls === 4 && x.row.picture !== null);
+  // (A count of provinces was always light. With what the ground came to in its weight it is light as a battle is: under a corps.)
+  const light = (x: Ranked): boolean => x.weight < CORPS_MEN;
   card.lead = (topG && topS ? ((topS.great && light(topG)) || order(topS) > order(topG) ? topS : topG) : topG ?? topS)?.row ?? null;
   // The month a stake falls due it leads, whatever was fought (ruling 118(f)), and the battle that would have led is
   // the first of the rows.
