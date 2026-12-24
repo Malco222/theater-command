@@ -128,6 +128,13 @@ class APlayerController;
  *                         in ten stand empty), and not at all in a frame whose picture no puff can stand in, as when the
  *                         eye looks down on the field (AirSky::Chip::AnySeen; the battle's log says how many frames had
  *                         none). 0: the whole mesh every frame, as before. The same picture either way.
+ *   tc.Speed.SkyOnce      0 (default). 1: each puff of a land battle's clouds is painted once. The clouds' mesh holds both
+ *                         faces of every triangle, one straight after the other, and their material is seen from both
+ *                         sides, so each dot was painted twice running, the same colour at the same strength s; one coat
+ *                         at 1 - (1 - s)^2 leaves the same picture for half the triangles and half the dots (a film shot's
+ *                         clouds come to 0.9 of a whole picture painted, 2.8 at most, over Vinnitsa's 31 shots). It
+ *                         needs M_CloudTurned made since 24 December 2026 (its "Twice"); an older one is painted twice,
+ *                         and the log says so. May be turned while a battle stands. STILL FOR MEASURING.
  *   tc.Speed.SpareLight   1 (default, 23 December 2026): the light Unreal works out every frame for lit see-through things
  *                         in the air round the eye is left out (r.TranslucencyLightingVolume 0): every see-through
  *                         material of the game's is unlit, so nothing reads it. Read once, as the table is laid. 0: it is
@@ -509,6 +516,7 @@ namespace TheaterSpeed
 	int32 QuietModel(); // 0 as before, 1 one thread a sheet, 2 the background's priority, 3 its own lowest thread, 4 and background work on a Mac
 	bool StandOne();
 	bool SkyTrim(); // (tc.Speed.SkyTrim) a land battle's clouds drawn only where they could be seen: false the whole mesh, as before
+	bool SkyOnce(); // (tc.Speed.SkyOnce) a land battle's clouds painted once, at the strength of two coats: false twice, as before
 	bool BareParts(); // (tc.Speed.BareParts) a far vehicle's own empty parts passed over: false as before
 	bool TornShade(); // (tc.Speed.TornShade) the tracks' marks cast no shadow, and settled torn ground stands still: false as before
 	bool SpareMen(); // (tc.Speed.SpareMen) the men's work that nothing reads left out (LandMen::Crowd::SetSpare): false as before

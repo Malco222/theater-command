@@ -31,6 +31,7 @@
 #include "Campaign/CampaignTextures.h"
 #include "Campaign/TheaterSpeed.h"
 #include "Look/WholeLook.h"
+#include "Containers/Ticker.h"
 #include "Components/AudioComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -6949,6 +6950,9 @@ struct FLandSky
 	TUniquePtr<AirSky::Chip> Chip;
 	TWeakObjectPtr<UProceduralMeshComponent> Turned;
 	TWeakObjectPtr<UTexture2D> Table;
+	// (tc.Speed.SkyOnce: the mesh's ink, whether its material knows how to paint a puff once, and whether it does now)
+	TWeakObjectPtr<UMaterialInstanceDynamic> TurnedInk;
+	bool bOnceKnown = false, bOneFace = false;
 	int32 Lays = 0;
 	double LaySeconds = 0.0, LayBytes = 0.0;
 	bool bDroppedSaid = false;
@@ -7689,16 +7693,10 @@ void ALandBattle::LaySky()
 			TurnedInk->SetTextureParameterValue(TEXT("Table"), ChipTable);
 			TurnedInk->SetScalarParameterValue(TEXT("Brightness"), CloudBright);
 			TurnedInk->SetScalarParameterValue(TEXT("UnitsPerMetre"), static_cast<float>(UnitsPerMetre));
-			// The mesh: every slot's points with the painter's triangles, each point's place round its puff and its slot's
-			// texel in the table. The chip places every point, so they are made at the mesh's own middle (two a centimetre
-			// off, to give it a size), and its bounds are stretched over every cloud it can draw (200 km round, a little
-			// past the drawn 20 km and the wind's carry over a long battle): it is never left out of the picture, and if
-			// the material ever fails the points stay where they are made, where nothing is seen.
-			// It is made in pieces (sections) of a few hundred slots, in the slots' order, so that those past the puffs laid
-			// are not drawn (TrimSky): one mesh has one distance, so its sections are drawn in the order they are made, and
-			// the puffs still lie far to near.
-			std::vector<float> RingPlaces, SlotPlaces;
-			Chip->PointPlaces(RingPlaces, SlotPlaces);
+			// The mesh (its pieces: LayTurnedClouds). The chip places every point, so they are made at the mesh's own middle
+			// (two a centimetre off, to give it a size), and its bounds are stretched over every cloud it can draw (200 km
+			// round, a little past the drawn 20 km and the wind's carry over a long battle): it is never left out of the
+			// picture, and if the material ever fails the points stay where they are made, where nothing is seen.
 			UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this, TEXT("LandCloudsTurned"));
 			Mesh->bUseAsyncCooking = false;
 			Mesh->SetupAttachment(Root);
@@ -7710,42 +7708,11 @@ void ALandBattle::LaySky()
 			const FVector Carried = WorldWay(Drift.X, Drift.Y, 0.0) * UnitsPerMetre;
 			Mesh->SetRelativeLocation(Carried);
 			const int32 Pieces = Chip->Pieces();
-			size_t From = 0;
-			for (int32 Piece = 0; Piece < Pieces; ++Piece)
-			{
-				const int32 Count = Chip->SlotsIn(Piece) * Chip->PerPuff();
-				TArray<FVector> Points;
-				Points.Init(FVector::ZeroVector, Count);
-				TArray<FVector2D> Rings, Slots;
-				Rings.SetNum(Count);
-				Slots.SetNum(Count);
-				for (int32 Index = 0; Index < Count; ++Index)
-				{
-					const size_t P = (From + static_cast<size_t>(Index)) * 2;
-					Rings[Index] = FVector2D(RingPlaces[P], RingPlaces[P + 1]);
-					Slots[Index] = FVector2D(SlotPlaces[P], SlotPlaces[P + 1]);
-				}
-				From += static_cast<size_t>(Count);
-				if (Count > 1)
-				{
-					Points[0] = FVector(-1.0, -1.0, -1.0);
-					Points[Count - 1] = FVector(1.0, 1.0, 1.0);
-				}
-				const std::vector<int> Made = Chip->PieceTriangles(Piece);
-				TArray<int32> Triangles;
-				Triangles.Reserve(static_cast<int32>(Made.size()));
-				for (const int Index : Made)
-				{
-					Triangles.Add(Index);
-				}
-				TArray<FVector> Normals;
-				Normals.Init(FVector::UpVector, Count);
-				Mesh->CreateMeshSection(Piece, Points, Triangles, Normals, Rings, Slots, TArray<FVector2D>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), false);
-				Mesh->SetMaterial(Piece, TurnedInk);
-			}
-			Day.PiecesShown = Pieces;
 			Day.Turned = Mesh;
 			Day.Table = ChipTable;
+			Day.TurnedInk = TurnedInk;
+			// (a material made before tc.Speed.SkyOnce has no "Twice" and answers 0: it is given both faces, as before)
+			Day.bOnceKnown = TurnedInk->K2_GetScalarParameterValue(TEXT("Twice")) > 0.5f;
 			Day.DriftShown = Carried;
 			Day.Lays = 1;
 			Day.LayBytes = static_cast<double>(Chip->RowsUsed()) * Wide * 16.0;
@@ -7753,6 +7720,21 @@ void ALandBattle::LaySky()
 				Day.bDeck ? TEXT("a deck") : TEXT("scattered cumulus"), Day.Clouds.Base, Day.Clouds.Top, static_cast<int32>(Day.Clouds.Clouds.size()),
 				static_cast<int32>(Day.Clouds.Puffs.size()), Day.Clouds.Cover * 100.0, Chip->Room(), Pieces, Chip->Laid(), Chip->Dropped());
 			Day.Chip = MoveTemp(Chip);
+			LayTurnedClouds(Day.bOnceKnown && TheaterSpeed::SkyOnce());
+			if (!Day.bOnceKnown && TheaterSpeed::SkyOnce())
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Land battle sky: tc.Speed.SkyOnce is on, but this M_CloudTurned was made before it (run Tools/build_content.sh with TC_REBUILD=M_CloudTurned): every puff is painted twice, as before."));
+			}
+			// (a paused world ticks no actor, so DrawSky is not run; the engine's ticker still turns: a measurement's held
+			// view shows the clouds as the switch then stands. Not paused: one question a frame. Gone with this actor.)
+			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [this](float)
+			{
+				if (const UWorld* Around = GetWorld(); Around && Around->IsPaused())
+				{
+					TurnCloudsOnce();
+				}
+				return SkyDay.IsValid();
+			}), 0.0f);
 			return;
 		}
 		UE_LOG(LogTheater, Warning, TEXT("Land battle look: the clouds' table could not be made: the clouds are turned on the game's thread, as before."));
@@ -7837,6 +7819,7 @@ void ALandBattle::DrawSky()
 		{
 			return;
 		}
+		TurnCloudsOnce();
 		const AirSky::Vec Drift = Day.Clouds.DriftAt(State->Battle);
 		const FVector Carried = WorldWay(Drift.X, Drift.Y, 0.0) * UnitsPerMetre;
 		if (!Carried.Equals(Day.DriftShown, 1.0))
@@ -7934,6 +7917,78 @@ void ALandBattle::DrawSky()
 		Day.NearTurns = 0;
 		Day.BothTurns = 0;
 		Day.TurnSeconds = 0.0;
+	}
+}
+
+void ALandBattle::LayTurnedClouds(bool bOneFace)
+{
+	// The chip's one mesh: every slot's points with the painter's triangles, each point's place round its puff and its
+	// slot's texel in the table. It is made in pieces (sections) of a few hundred slots, in the slots' order, so that those
+	// past the puffs laid are not drawn (TrimSky): one mesh has one distance, so its sections are drawn in the order they
+	// are made, and the puffs still lie far to near.
+	// (tc.Speed.SkyOnce) The painter lays both faces of every triangle, one straight after the other, and M_CloudTurned is
+	// seen from both sides, so each dot of a puff was painted twice running: the same colour C at the same strength s over
+	// what lay behind it, B, which leaves C (1 - (1 - s)^2) + B (1 - s)^2. One face painted at 1 - (1 - s)^2 leaves the same
+	// in one go, for half the triangles and half the dots; the ink's "Twice" (1 as made) says which strength to paint at.
+	UProceduralMeshComponent* Mesh = SkyDay.IsValid() ? SkyDay->Turned.Get() : nullptr;
+	UMaterialInstanceDynamic* Ink = SkyDay.IsValid() ? SkyDay->TurnedInk.Get() : nullptr;
+	if (!Mesh || !Ink || !SkyDay->Chip.IsValid())
+	{
+		return;
+	}
+	FLandSky& Day = *SkyDay;
+	const AirSky::Chip& Chip = *Day.Chip;
+	std::vector<float> RingPlaces, SlotPlaces;
+	Chip.PointPlaces(RingPlaces, SlotPlaces);
+	const int32 Pieces = Chip.Pieces();
+	size_t From = 0;
+	for (int32 Piece = 0; Piece < Pieces; ++Piece)
+	{
+		const int32 Count = Chip.SlotsIn(Piece) * Chip.PerPuff();
+		TArray<FVector> Points;
+		Points.Init(FVector::ZeroVector, Count);
+		TArray<FVector2D> Rings, Slots;
+		Rings.SetNum(Count);
+		Slots.SetNum(Count);
+		for (int32 Index = 0; Index < Count; ++Index)
+		{
+			const size_t P = (From + static_cast<size_t>(Index)) * 2;
+			Rings[Index] = FVector2D(RingPlaces[P], RingPlaces[P + 1]);
+			Slots[Index] = FVector2D(SlotPlaces[P], SlotPlaces[P + 1]);
+		}
+		From += static_cast<size_t>(Count);
+		if (Count > 1)
+		{
+			Points[0] = FVector(-1.0, -1.0, -1.0);
+			Points[Count - 1] = FVector(1.0, 1.0, 1.0);
+		}
+		const std::vector<int> Made = Chip.PieceTriangles(Piece, bOneFace);
+		TArray<int32> Triangles;
+		Triangles.Reserve(static_cast<int32>(Made.size()));
+		for (const int Index : Made)
+		{
+			Triangles.Add(Index);
+		}
+		TArray<FVector> Normals;
+		Normals.Init(FVector::UpVector, Count);
+		Mesh->CreateMeshSection(Piece, Points, Triangles, Normals, Rings, Slots, TArray<FVector2D>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+		Mesh->SetMaterial(Piece, Ink);
+	}
+	Day.PiecesShown = Pieces;
+	Day.bOneFace = bOneFace;
+	if (Day.bOnceKnown)
+	{
+		Ink->SetScalarParameterValue(TEXT("Twice"), bOneFace ? 0.0f : 1.0f);
+	}
+	UE_LOG(LogTheater, Display, TEXT("Land battle sky: every puff painted %s (tc.Speed.SkyOnce)."), bOneFace ? TEXT("once, at the strength of two coats") : TEXT("twice, as before"));
+}
+
+void ALandBattle::TurnCloudsOnce()
+{
+	// (tc.Speed.SkyOnce turned while the battle stands, as a measurement's turns do; never in play)
+	if (SkyDay.IsValid() && SkyDay->bOnceKnown && TheaterSpeed::SkyOnce() != SkyDay->bOneFace)
+	{
+		LayTurnedClouds(!SkyDay->bOneFace);
 	}
 }
 

@@ -125,6 +125,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarSkyTrim(
 		TEXT("tc.Speed.SkyTrim"), 1,
 		TEXT("1 draws a land battle's clouds only as far as their mesh holds puffs, and not at all while none can stand in the picture; 0 has the graphics chip work through the whole mesh every frame, empty places and all, as before. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarSkyOnce(
+		TEXT("tc.Speed.SkyOnce"), 0,
+		TEXT("(for measuring first) 1 paints each puff of a land battle's clouds once, at the strength two coats of the same paint leave, on half the triangles and half the dots; 0 paints it twice running, both faces of every triangle, as before. The same picture either way. Needs M_CloudTurned made since 24 December 2026; an older one is painted twice."));
 	TAutoConsoleVariable<int32> CVarSpareLight(
 		TEXT("tc.Speed.SpareLight"), 1,
 		TEXT("1 leaves out a piece of lighting Unreal works out every frame for lit smoke and lit glass, which nothing in this game reads (r.TranslucencyLightingVolume 0); 0 has it worked out, as before. Read as the table is laid. The same picture either way."));
@@ -780,6 +783,11 @@ namespace TheaterSpeed
 	bool SkyTrim()
 	{
 		return CVarSkyTrim.GetValueOnGameThread() != 0;
+	}
+
+	bool SkyOnce()
+	{
+		return CVarSkyOnce.GetValueOnGameThread() != 0;
 	}
 
 	bool BareParts()
