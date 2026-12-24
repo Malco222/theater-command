@@ -168,8 +168,9 @@ namespace LandGrass
 			}
 		}
 
-		/** A few solid blades that arch out from the clump's middle, Count of them, Lo to Hi metres long. */
-		void Arching(Mesh& M, Dice& R, int Count, double Spread, double Lo, double Hi, double Half, const Paint& Foot, const Paint& Tip)
+		/** A few solid blades that arch out from the clump's middle, Count of them, Lo to Hi metres long; bShort: the turf's,
+		 * a bend fewer. */
+		void Arching(Mesh& M, Dice& R, int Count, double Spread, double Lo, double Hi, double Half, const Paint& Foot, const Paint& Tip, bool bShort = false)
 		{
 			for (int K = 0; K < Count; ++K)
 			{
@@ -178,6 +179,12 @@ namespace LandGrass
 				const Vec Root = Out * Off + Vec{ 0, 0, -0.01 };
 				const double Fall = R.Range(0.35, 0.7);
 				const double L = R.Range(0.88, 1.12);
+				if (bShort)
+				{
+					Ribbon(M, { Root, Root + Out * (0.25 * Long) + Vec{ 0, 0, 0.65 * Long }, Root + Out * (0.7 * Long) + Vec{ 0, 0, (0.95 - 0.4 * Fall) * Long } }, { Half, 0.8 * Half, 0.0 }, { -Out.Y, Out.X, 0 }, Times(Foot, L),
+						Times(Tip, L));
+					continue;
+				}
 				Ribbon(M, { Root, Root + Out * (0.12 * Long) + Vec{ 0, 0, 0.5 * Long }, Root + Out * (0.38 * Long) + Vec{ 0, 0, 0.82 * Long }, Root + Out * (0.75 * Long) + Vec{ 0, 0, (0.95 - 0.4 * Fall) * Long } },
 					   { Half, 0.9 * Half, 0.6 * Half, 0.0 }, { -Out.Y, Out.X, 0 }, Times(Foot, L), Times(Tip, L));
 			}
@@ -250,7 +257,7 @@ namespace LandGrass
 		void MakeTuft(BaseMesh& Out, Dice& R, const Where& Here)
 		{
 			const Paint Of = Here.bSnow ? DeadStraw : Here.bSteppe ? Paint{ 122, 120, 72 } : Paint{ 100, 112, 62 };
-			Arching(Out.Near, R, 5, 0.22, 0.2, 0.36, 0.005, Times(Of, 0.62), Times(Of, 1.12));
+			Arching(Out.Near, R, 4, 0.22, 0.2, 0.36, 0.005, Times(Of, 0.62), Times(Of, 1.12));
 			Round(R, 4, 0.2, [&](int K, double X, double Y, double Yaw) {
 				Card(Out.Cards, K % 2 == 0 ? ShortA : ShortB, X, Y, Yaw, R.Range(0.65, 0.95), R.Range(0.8, 1.0), R.Range(0.03, 0.1), 1, Times(Of, R.Range(0.92, 1.08)), R.Next() < 0.5);
 			});
@@ -260,7 +267,7 @@ namespace LandGrass
 		{
 			const Paint Green{ 108, 118, 66 }, Buff{ 146, 136, 88 };
 			const Paint Of = Here.bSnow ? DeadStraw : Here.bSteppe ? Buff : Green;
-			Arching(Out.Near, R, 5, 0.25, 0.45, 0.75, 0.0055, Times(Of, 0.6), Times(Of, 1.1));
+			Arching(Out.Near, R, 4, 0.25, 0.45, 0.75, 0.0055, Times(Of, 0.6), Times(Of, 1.1));
 			Round(R, 3, 0.24, [&](int K, double X, double Y, double Yaw) {
 				const Cell& C = Here.bSteppe ? (K == 2 ? TallB : Feather) : K == 0 ? TallA : K == 1 ? TallB : Weeds;
 				const Paint Own = Here.bSteppe && K == 2 && !Here.bSnow ? Blend(Buff, Green, 0.4) : Of;
@@ -316,7 +323,7 @@ namespace LandGrass
 		void MakeFlowers(BaseMesh& Out, Dice& R, const Where& Here)
 		{
 			const Paint Of = Here.bSteppe ? Paint{ 122, 120, 72 } : Paint{ 100, 112, 62 };
-			Arching(Out.Near, R, 4, 0.2, 0.2, 0.34, 0.005, Times(Of, 0.62), Times(Of, 1.1));
+			Arching(Out.Near, R, 3, 0.2, 0.2, 0.34, 0.005, Times(Of, 0.62), Times(Of, 1.1));
 			Round(R, 3, 0.18, [&](int K, double X, double Y, double Yaw) {
 				if (K < 2) Card(Out.Cards, Flowers, X, Y, Yaw, R.Range(0.85, 1.0), R.Range(0.9, 1.1), R.Range(0.03, 0.1), 1, Times(FlowerPaint, R.Range(0.94, 1.05)), K == 1);
 				else Card(Out.Cards, ShortB, X, Y, Yaw, 0.95, R.Range(0.8, 1.0), R.Range(0.03, 0.1), 1, Times(Of, R.Range(0.92, 1.08)), false);
@@ -328,11 +335,88 @@ namespace LandGrass
 			// (built near grey: its tint, the ground's own colour where it grows, is its colour; a little under it, since
 			// what stands up takes more of the light than the ground it stands on)
 			const Paint Of{ 90, 97, 72 };
-			Arching(Out.Near, R, 5, 0.35, 0.06, 0.13, 0.004, Times(Of, 0.75), Times(Of, 1.12));
+			Arching(Out.Near, R, 4, 0.35, 0.06, 0.13, 0.004, Times(Of, 0.75), Times(Of, 1.12), true);
 			Round(R, 5, 0.27, [&](int K, double X, double Y, double Yaw) {
 				Card(Out.Cards, K % 2 == 0 ? SwardA : SwardB, X, Y, Yaw, R.Range(0.65, 0.9), R.Range(0.75, 1.05), R.Range(0.02, 0.05), 1, Times(Of, R.Range(0.92, 1.08)), R.Next() < 0.5);
 			});
 		}
+	}
+
+	bool Retuft(Slab What, BaseMesh& M, uint64_t Seed)
+	{
+		if (What == Slab::None || M.Near.Empty()) return false;
+		// How tall the region's own stood and what colour it was, its tips the more (they are what is seen).
+		double High = 0.05, Share = 0.0;
+		for (size_t K = 0; K < M.Near.Points(); ++K) High = std::max(High, static_cast<double>(M.Near.Positions[3 * K + 2]));
+		Paint Of;
+		for (size_t K = 0; K < M.Near.Points(); ++K)
+		{
+			const double W = 0.25 + std::clamp(M.Near.Positions[3 * K + 2] / High, 0.0, 1.0);
+			const Rgb8& C = M.Near.Colours[K];
+			Of = { Of.R + W * C.R, Of.G + W * C.G, Of.B + W * C.B };
+			Share += W;
+		}
+		Of = Times(Of, 1.0 / Share);
+		BaseMesh Out;
+		Dice R(Seed ^ (0x5AB5ull * (static_cast<uint64_t>(What) + 1)));
+		// (a cell's picture drawn as tall as this grows, and wider with it, by the half as much)
+		const auto Lay = [&](int Count, double Off, int Bends, double Lean, auto&& Pick) {
+			Round(R, Count, Off, [&](int K, double X, double Y, double Yaw) {
+				const Cell& C = Pick(K);
+				const double H = High / C.Tall(), W = std::clamp(std::sqrt(H), 0.75, 1.3);
+				Card(Out.Cards, C, X, Y, Yaw, W * R.Range(0.85, 1.1), H * R.Range(0.85, 1.05), High * Lean * R.Range(0.5, 1.5), Bends, Times(Of, R.Range(0.92, 1.08)), R.Next() < 0.5);
+			});
+		};
+		const auto Blades = [&](int Count, double Spread) { Arching(Out.Near, R, Count, Spread, 0.55 * High, 0.95 * High, 0.004 + 0.003 * High, Times(Of, 0.66), Times(Of, 1.1), High < 0.25); };
+		switch (What)
+		{
+		case Slab::Turf:
+			Blades(4, 0.35);
+			Lay(5, 0.27, 1, 0.15, [](int K) -> const Cell& { return K % 2 == 0 ? SwardA : SwardB; });
+			break;
+		case Slab::Tuft:
+			Blades(4, 0.22);
+			Lay(4, 0.2, 1, 0.15, [](int K) -> const Cell& { return K % 2 == 0 ? ShortA : ShortB; });
+			break;
+		case Slab::Tall:
+			Blades(5, 0.3);
+			Lay(3, 0.26, 2, 0.15, [](int K) -> const Cell& { return K % 2 == 0 ? TallA : TallB; });
+			break;
+		case Slab::Feather:
+			Blades(4, 0.2);
+			Lay(3, 0.22, 2, 0.25, [](int) -> const Cell& { return Feather; });
+			break;
+		case Slab::Weeds:
+			Blades(3, 0.2);
+			Lay(2, 0.12, 2, 0.1, [](int) -> const Cell& { return Weeds; });
+			break;
+		case Slab::Corn:
+			Blades(4, 0.4);
+			Lay(3, 0.4, 2, 0.1, [](int K) -> const Cell& { return K % 2 == 0 ? CornA : CornB; });
+			for (Rgb8& C : Out.Cards.Colours) C = Bytes(Times({ static_cast<double>(C.R), static_cast<double>(C.G), static_cast<double>(C.B) }, CornLift));
+			break;
+		case Slab::Row:
+			for (int K = 0; K < 2; ++K)
+			{
+				const Cell& C = K == 0 ? SwardA : SwardB;
+				Card(Out.Cards, C, R.Range(-0.1, 0.1), K == 0 ? -0.03 : 0.03, R.Range(-0.05, 0.05), 1.45, High / C.Tall() * R.Range(0.95, 1.1), 0.0, 1, Times(Of, R.Range(0.94, 1.06)), K == 1);
+			}
+			break;
+		case Slab::Rows:
+			for (int K = 0; K < 4; ++K)
+			{
+				const Cell& C = K % 2 == 0 ? ShortA : ShortB;
+				Card(Out.Cards, C, R.Range(-0.06, 0.06), 0.3 * (K - 1.5) + R.Range(-0.03, 0.03), R.Range(-0.12, 0.12), 1.08, High / C.Tall() * R.Range(0.9, 1.06), High * R.Range(-0.12, 0.12), 2, Times(Of, R.Range(0.93, 1.07)), R.Next() < 0.5);
+			}
+			break;
+		default: return false;
+		}
+		M.Near = std::move(Out.Near);
+		M.Cards = std::move(Out.Cards);
+		M.Mid = Mesh();
+		M.Far = Mesh();
+		M.bGrass = true;
+		return true;
 	}
 
 	bool Regrow(Base B, BaseMesh& M, uint64_t Seed, const Where& Here)
@@ -355,7 +439,7 @@ namespace LandGrass
 		M.Sprigs = Mesh();
 		M.bGrass = !M.Cards.Empty();
 		// (a card of it is a few triangles, so the turf is seen a little further than its three dozen blades were)
-		if (B == Base::Sward) M.FarFrom = 32.0f;
+		if (B == Base::Sward) M.FarFrom = 30.0f;
 		return true;
 	}
 }

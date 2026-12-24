@@ -133,11 +133,16 @@ class Sheet:
         return np.dstack([np.clip(rgb, 0, 1), np.where(cover < 1.0 / 255.0, 1.0 / 255.0, cover)])
 
 
-def envelope(x, across, r):
-    """How high the grass stands at x of a card: full in its middle, ragged and lower to its ends, so a card is a clump
-    and not a length of fence."""
+def envelope(x, across, r, fall=0.75, late=3.0):
+    """How high the grass stands at x of a card: full in its middle, ragged and lower to its ends (by fall at its very
+    end, the later the greater late), so a card is a clump and not a length of fence."""
     u = abs(x) / (0.5 * across)
-    return max(0.0, 1.0 - 0.75 * u ** 3.0) * (0.86 + 0.14 * r.random())
+    return max(0.0, 1.0 - fall * u ** late) * (0.86 + 0.14 * r.random())
+
+
+# (the grasses' cards are rounded off much sooner than the corn's, which stands shoulder to shoulder in its field: a clump
+# alone on bare ground, with a side as straight as a box's, was a box)
+ROUNDED = {"fall": 0.88, "late": 1.9}
 
 
 def arc(foot, lean, high, droop, n=7):
@@ -154,9 +159,9 @@ def grass(s, r, count, low, tall, width, depth_from=0.45, dry=0.12, lean=0.35, w
     order = np.linspace(0.0, 1.0, count)
     for q in order:
         # (thinner toward the card's ends: a clump fades out, a length of fence stops)
-        x = (r.random() - 0.5 if r.random() < 0.55 else 0.5 * (r.random() + r.random()) - 0.5) * s.across * 0.94
-        top = envelope(x, s.across, r) * s.high
-        high = min(top, (low + (tall - low) * r.random() ** 1.2) * (0.75 + 0.25 * envelope(x, s.across, r)))
+        x = (r.random() - 0.5 if r.random() < 0.3 else 0.5 * (r.random() + r.random()) - 0.5) * s.across * 0.94
+        top = envelope(x, s.across, r, **ROUNDED) * s.high
+        high = min(top, (low + (tall - low) * r.random() ** 1.2) * (0.2 + 0.8 * envelope(x, s.across, r, **ROUNDED)))
         way = r.normal(0.0, lean) * high
         way = np.clip(way, -s.across / 2 - x + 0.01, s.across / 2 - x - 0.01)
         value = (depth_from + (1.0 - depth_from) * q) * r.uniform(0.82, 1.18)
@@ -164,11 +169,14 @@ def grass(s, r, count, low, tall, width, depth_from=0.45, dry=0.12, lean=0.35, w
         if r.random() < dry:
             hue = np.array(warm) * r.uniform(0.95, 1.15)
         w = width * r.uniform(0.7, 1.25)
+        # (rooted a little up the picture, the further ones the more: a card stands in the ground along a line, and a clump
+        # does not)
+        foot = min(0.08, 0.16 * tall) * r.random() * (1.0 - 0.6 * q)
 
         def shade(t, value=value, hue=hue, high=high):
             up = t * high / s.high  # (dark by its height over the roots, not along itself)
             return hue * value * (roots + (1.0 - roots) * min(1.0, up * 2.2) ** 0.8) * (0.9 + 0.22 * t) * 0.62
-        s.ribbon(arc(x, way, high, r.uniform(0.0, 0.32)), blade_half(w), shade, fold=r.uniform(0.04, 0.2))
+        s.ribbon([(a, min(b + foot, s.high)) for a, b in arc(x, way, high, r.uniform(0.0, 0.32))], blade_half(w), shade, fold=r.uniform(0.04, 0.2))
 
 
 def head(s, r, neck, way, kind, col, size=1.0):
@@ -218,7 +226,7 @@ def culms(s, r, count, low, tall, kinds, cols, size=1.0):
     """count flowering stems among the blades, each nodding its head."""
     for q in range(count):
         x = (r.random() - 0.5) * s.across * 0.84
-        high = min(s.high * 0.88, (low + (tall - low) * r.random())) * (0.8 + 0.2 * envelope(x, s.across, r))
+        high = min(s.high * 0.88, (low + (tall - low) * r.random())) * (0.35 + 0.65 * envelope(x, s.across, r, **ROUNDED))
         lean = r.normal(0.0, 0.10) * high
         nod = r.uniform(0.15, 0.75) * (1 if lean >= 0 else -1)
         spine = [(x + lean * (k / 6) ** 1.6, high * k / 6) for k in range(7)]
@@ -403,7 +411,7 @@ def flowers(name, r):
     def leafy(count, low, tall, from_):
         for q in np.linspace(from_, 1.0, count):
             x = (r.random() - 0.5) * s.across * 0.9
-            high = (low + (tall - low) * r.random() ** 1.3) * (0.6 + 0.4 * envelope(x, s.across, r))
+            high = (low + (tall - low) * r.random() ** 1.3) * (0.25 + 0.75 * envelope(x, s.across, r, **ROUNDED))
             way = np.clip(r.normal(0, 0.4) * high, -s.across / 2 - x + 0.01, s.across / 2 - x - 0.01)
             c = (straw if r.random() < 0.12 else green) * q * r.uniform(0.8, 1.25)
             s.ribbon(arc(x, way, high, r.uniform(0, 0.3)), blade_half(r.uniform(0.002, 0.0038)), lambda t, c=c, high=high: c * (0.5 + 0.65 * min(1.0, 2.2 * t * high / s.high)), 0.14)

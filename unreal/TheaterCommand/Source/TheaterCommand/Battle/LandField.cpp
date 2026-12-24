@@ -655,6 +655,7 @@ namespace LandField
 		/** The mean paint of the slabs of grass as they stand in the bases (the short grass, the tall, the corn): Clutter brings
 		 * its hue some of the way to the ground's; and the corn's, brought to its own crop's as the ground is painted. */
 		Col SlabMean[3];
+		Col SlabRg[6];         // (its region's own clutter grown as slabs: each slot's mean, black for none)
 		/** The fields' rows, stripes and tufts drawn by the ground's own surface (MapFields), and the tiles' colours without
 		 * what their points, four metres apart, can only smear: from the general's height the fields were soft blots (on
 		 * trial, "fieldrows"). */
@@ -9757,6 +9758,9 @@ namespace LandField
 			Here.bSteppe = Sp != nullptr;
 			Here.bSnow = SnowLay != nullptr;
 			for (const Base B : { Base::Tuft, Base::TallGrass, Base::Wheat, Base::Stalks, Base::Flowers, Base::Sward }) LandGrass::Regrow(B, At(B), S + 0x6A55, Here);
+			// (and what a region grows of its own: LandScape's SlabOf)
+			if (Rg)
+				for (int K = 0; K < 6; ++K) LandGrass::Retuft(Rg->SlabOf(K), At(static_cast<Base>(static_cast<int>(Base::Clut0) + K)), S + 0x6A5B + static_cast<uint64_t>(K));
 		}
 		// (the land worn and dirty, on trial: every plant and thing on it as grimy as the ground under it)
 		if (bGritty)
@@ -9793,13 +9797,15 @@ namespace LandField
 				if (!Bases[K].bBoughs) Bare->Leafless(static_cast<Base>(K), Bases[K]);
 		}
 		if (bSlabs)
-			for (int K = 0; K < 3; ++K)
+			for (int K = 0; K < 9; ++K)
 			{
-				const std::vector<Rgb8>& Cs = At(K == 0 ? Base::Tuft : K == 1 ? Base::TallGrass : Base::Wheat).Cards.Colours;
+				const BaseMesh& M = At(K == 0 ? Base::Tuft : K == 1 ? Base::TallGrass : K == 2 ? Base::Wheat : static_cast<Base>(static_cast<int>(Base::Clut0) + K - 3));
+				if (!M.bGrass) continue;
+				const std::vector<Rgb8>& Cs = M.Cards.Colours;
 				Col Sum;
 				for (const Rgb8& C : Cs) Sum = { Sum.R + C.R, Sum.G + C.G, Sum.B + C.B };
 				const double N = static_cast<double>(std::max<size_t>(1, Cs.size()));
-				SlabMean[K] = { std::max(20.0, Sum.R / N), std::max(20.0, Sum.G / N), std::max(20.0, Sum.B / N) };
+				(K < 3 ? SlabMean[K] : SlabRg[K - 3]) = Col{ std::max(20.0, Sum.R / N), std::max(20.0, Sum.G / N), std::max(20.0, Sum.B / N) };
 			}
 		for (BaseMesh& B : Bases) Measure(B);
 		// (a burnt-out house in sight as the kit's thing it stands for was: the same shape, its stove and chimney, not its
@@ -10363,6 +10369,26 @@ namespace LandField
 					const auto Charred = G.BurnSquares.find(SquareKeyIJ(I, J));
 					if (Charred != G.BurnSquares.end()) Burnt = &Charred->second;
 				}
+				// (on trial, "thickgrass": the ground's paint for the slabs that grow in it, asked once for every 2 m of the
+				// square, at its middle, where the same ground lies there: the colour is dear, a hundred clumps ask for it)
+				constexpr int Cells = 4;
+				Col Paints[Cells * Cells];
+				int Laid[Cells * Cells]; // (what is drawn at that middle; -1 not asked yet)
+				std::fill(std::begin(Laid), std::end(Laid), -1);
+				const auto PaintAt = [&G, &Paints, &Laid, I, J](double X, double Y, Drawn What) {
+					constexpr double Wide = Square / Cells;
+					const int A = std::clamp(static_cast<int>((X - I * Square) / Wide), 0, Cells - 1), B = std::clamp(static_cast<int>((Y - J * Square) / Wide), 0, Cells - 1);
+					const size_t Cell = static_cast<size_t>(B * Cells + A);
+					if (Laid[Cell] < 0)
+					{
+						const double MX = I * Square + (A + 0.5) * Wide, MY = J * Square + (B + 0.5) * Wide;
+						Drawn There = Drawn::Beyond;
+						G.Top(MX, MY, &There);
+						Laid[Cell] = static_cast<int>(There);
+						Paints[Cell] = G.GroundColour(MX, MY);
+					}
+					return Laid[Cell] == static_cast<int>(What) ? Paints[Cell] : G.GroundColour(X, Y);
+				};
 				for (int K = 0; K < Tries; ++K)
 				{
 					// Everything about a thing comes from its square and its number, so any box that holds it lays it the same.
@@ -10403,16 +10429,19 @@ namespace LandField
 					Growth Gr;
 					if (G.Rg)
 					{
-						const LandScape::Grown Own = G.Rg->Grow(Seen, Pick);
-						Gr.Kind = Own.Kind;
-						Gr.Density = Own.Density;
+						const LandScape::Grown Grows = G.Rg->Grow(Seen, Pick);
+						Gr.Kind = Grows.Kind;
+						Gr.Density = Grows.Density;
 						if (Occ & OcVehicle) Gr.Density *= 0.35;
 						else if (Occ & OcMan) Gr.Density *= 0.75;
 					}
 					else Gr = Grow(What, Crop, Edge, LaneEdge, Occ, Pick, G.Sp != nullptr);
 					if (Gr.Kind == Base::Count) continue;
 					// (on trial, "thickgrass": a slab is a few triangles, so a meadow closes over more of its floor)
-					if (G.bSlabs && What == Drawn::Pasture) Gr.Density *= Gr.Kind == Base::TallGrass || Gr.Kind == Base::Tuft ? 1.35 : 1.1;
+					const int Slot = static_cast<int>(Gr.Kind) - static_cast<int>(Base::Clut0);
+					const LandGrass::Slab RgSlab = G.bSlabs && G.Rg && Slot >= 0 && Slot < 6 ? G.Rg->SlabOf(Slot) : LandGrass::Slab::None;
+					const bool bOwnGrass = RgSlab == LandGrass::Slab::Turf || RgSlab == LandGrass::Slab::Tuft || RgSlab == LandGrass::Slab::Tall || RgSlab == LandGrass::Slab::Feather;
+					if (G.bSlabs && (What == Drawn::Pasture || bOwnGrass)) Gr.Density *= Gr.Kind == Base::TallGrass || Gr.Kind == Base::Tuft || bOwnGrass ? 1.35 : 1.1;
 					// (past what the thickest clump could keep, 1.85 times its growth: let go before the clump's noise and
 					// the cow paths are asked. The pre-check, 22 November: the clumps had made the bocage's clutter half as
 					// dear again)
@@ -10547,6 +10576,13 @@ namespace LandField
 						TR = Here.R / 118.0;
 						TG = Here.G / 118.0;
 						TB = Here.B / 118.0;
+						if (G.bSlabs && (G.Fd.Month >= 10 || (G.Fd.Month >= 1 && G.Fd.Month <= 3)))
+						{
+							// (a low winter sun lights what stands up far more than the ground it stands on)
+							TR *= 0.78;
+							TG *= 0.7;
+							TB *= 0.72;
+						}
 						Scale = 0.8 + 0.4 * U4;
 						ScaleZ = Crop == CpHayCut || Crop == CpGrazed ? 0.7 + 0.4 * U5 : 0.9 + 0.5 * U5;
 						break;
@@ -10578,14 +10614,17 @@ namespace LandField
 					}
 					// (on trial, "thickgrass": the slabs of grass take something of the colour of the ground they grow in, so a
 					// field's grass is its own field's and the clumps don't stand on it like things set down there)
-					if (G.bSlabs && !G.SnowLay && (P.Kind == Base::Tuft || P.Kind == Base::TallGrass))
+					if (G.bSlabs && !G.SnowLay && (P.Kind == Base::Tuft || P.Kind == Base::TallGrass || bOwnGrass || RgSlab == LandGrass::Slab::Weeds))
 					{
-						const Col Here = G.GroundColour(X, Y);
-						const Col& Own = G.SlabMean[P.Kind == Base::Tuft ? 0 : 1];
-						const double Light = (Own.R + Own.G + Own.B) / std::max(60.0, Here.R + Here.G + Here.B);
-						constexpr double Share = 0.7;
-						P.Tint = Tint8(P.Tint.R / 128.0 * Lerp(1.0, std::clamp(Here.R * Light / Own.R, 0.6, 1.6), Share), P.Tint.G / 128.0 * Lerp(1.0, std::clamp(Here.G * Light / Own.G, 0.6, 1.6), Share),
-							P.Tint.B / 128.0 * Lerp(1.0, std::clamp(Here.B * Light / Own.B, 0.6, 1.6), Share));
+						// (a region's own is dressed for its months: half as much of the ground's hue, and where the ground is
+						// much the darker, a November pasture's, a little of its shade, or dead grass stands on it like straw)
+						const bool bRegion = RgSlab != LandGrass::Slab::None;
+						const Col Here = PaintAt(X, Y, What);
+						const Col& Was = bRegion ? G.SlabRg[Slot] : G.SlabMean[P.Kind == Base::Tuft ? 0 : 1];
+						const double Even = (Was.R + Was.G + Was.B) / std::max(60.0, Here.R + Here.G + Here.B), Share = bRegion ? 0.45 : 0.7;
+						const double Light = bRegion && Even > 1.5 ? 1.5 + 0.25 * (Even - 1.5) : Even;
+						P.Tint = Tint8(P.Tint.R / 128.0 * Lerp(1.0, std::clamp(Here.R * Light / Was.R, 0.6, 1.6), Share), P.Tint.G / 128.0 * Lerp(1.0, std::clamp(Here.G * Light / Was.G, 0.6, 1.6), Share),
+							P.Tint.B / 128.0 * Lerp(1.0, std::clamp(Here.B * Light / Was.B, 0.6, 1.6), Share));
 					}
 					// (and the corn that of its own field as it is painted, light and all, so that from above it is the same crop
 					// that runs on beyond where the bundles end)
@@ -10593,13 +10632,15 @@ namespace LandField
 					{
 						// (a little under the paint and greyer: what stands up takes more of the sun than the ground, and lets some
 						// of it through)
-						const Col Paint = G.GroundColour(X, Y);
+						const Col Paint = PaintAt(X, Y, What);
 						const double Grey = (Paint.R + Paint.G + Paint.B) / 3.0;
 						const Col& Own = G.SlabMean[2];
 						constexpr double Share = 0.75, Under = 0.85, Duller = 0.38;
 						const Col Here = Scaled(Mixed(Paint, Col{ Grey, Grey, Grey }, Duller), Under);
 						P.Tint = Tint8(Lerp(P.Tint.R / 128.0, Here.R / Own.R, Share), Lerp(P.Tint.G / 128.0, Here.G / Own.G, Share), Lerp(P.Tint.B / 128.0, Here.B / Own.B, Share));
 					}
+					// (a tuft here and there on ploughed or bare ground is a tuft, no clump of the meadow's)
+					if (bOwnGrass && Gr.Density < 0.7) P.Scale *= 0.55f;
 					// (on trial, "thickgrass": a clump is a metre and more across, so on a bank, a wall, a lane's side or the
 					// works, where the ground falls away under it, it is drawn in)
 					if (G.bSlabs && G.Bases[static_cast<size_t>(P.Kind)].bGrass && (What == Drawn::Bank || What == Drawn::Wall || What == Drawn::Lane || What == Drawn::Works)) P.Scale *= 0.45f;

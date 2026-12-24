@@ -30,6 +30,24 @@ namespace LandGrass
 	 * the wheat's single stalks near the lens, the flowers and the sward. False, and M untouched, for any other. */
 	bool Regrow(LandField::Base B, LandField::BaseMesh& M, uint64_t Seed, const Where& Here);
 
+	/** What a region's own clutter grows (LandScape::Region::SlabOf), and so which of the picture's cells it is made of. */
+	enum class Slab : uint8_t
+	{
+		None,    // no grass: it keeps the region's mesh
+		Turf,    // the short grass itself
+		Tuft,    // a tuft to the knee, the pasture's
+		Tall,    // to the hip and over: a hay meadow, reeds, the jungle's kunai
+		Feather, // feather grass and other fine silvery awns
+		Weeds,   // a headland's weeds with their seed heads
+		Corn,    // a bundle of wheat, oats or millet
+		Row,     // young corn: a drill row of it along x
+		Rows     // four rows 0.3 m apart along x: the paddy's rice
+	};
+
+	/** A region's clutter M grown anew as slabs of the kind What: as tall as its own mesh was, and in its colours, so that
+	 * the region's dressing (its months' tints and heights) goes on holding. False, and M untouched, for None. */
+	bool Retuft(Slab What, LandField::BaseMesh& M, uint64_t Seed);
+
 	/** How far round the eye the slabs are laid, metres each way (LandCarpet's EyeHalf is the old clumps', 45), and where
 	 * they melt into the field, so that the ripe corn does not end in a wall: past MeltFrom each clump sinks into the
 	 * ground over MeltOver metres, sooner or later by a number of its own, and none stands at LaidTo. */
