@@ -11,11 +11,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { ferry, hop, hopWatch } from '../src/campaign/ai';
+import { endStaffMonth, ferry, hop, hopWatch } from '../src/campaign/ai';
 import { addCorps, atWar, computeSupply, createGame, declareWar } from '../src/campaign/game';
 import { islandOf, roomLeft } from '../src/campaign/islands';
 import { NAVY, closedTo, seaPath } from '../src/campaign/navy';
-import { oceanRuns, startOpen } from '../src/campaign/staff';
+import { doorQuay, oceanRuns, seaFoe, startOpen } from '../src/campaign/staff';
 import { TWO, remnant, setTwoOceans, twoOceansHelp, twoOceansOn } from '../src/campaign/twooceans';
 import type { Corps, Game, Region } from '../src/campaign/types';
 import { armyIdle, overseasOf, sailings } from '../src/campaign/world';
@@ -155,9 +155,37 @@ describe('the army a country ships across an ocean', () => {
       for (let i = 0; i < 8; i++) put(g, 'USA', 'Kansas City').hold = true;
       computeSupply(g);
       ferry(g, 'USA');
+      endStaffMonth();
       return g.regions[c.reg].name === run.from.name ? 'on the quay' : g.regions[c.reg].name;
     };
     expect([month(false), month(true)]).toEqual(['Kansas City', 'on the quay']);
+  });
+});
+
+describe('one corps formed, two quays that want it', () => {
+  /** America at war on both oceans, nothing at home but one whole corps inland: the quay it is brought down to, with so many sailings unused on each ocean. */
+  const goesTo = (on: boolean, atlantic: number, pacific: number): string => {
+    const g = pacificWar();
+    if (on) setTwoOceans(g, true);
+    emptyHome(g, 'USA');
+    const runs = oceanRuns(g, 'USA'), far = runs.find((x) => x.ocean !== 'atlantic')!, near = runs.find((x) => x.ocean === 'atlantic')!;
+    g.flags['fy:USA:atlantic'] = atlantic;
+    g.flags[`fy:USA:${far.ocean}`] = pacific;
+    // (The door's own force and the guard stand elsewhere at home: corps on hold, that the staff does not move.)
+    const door = doorQuay(g, 'USA');
+    if (door) for (let i = 0; i < seaFoe(g, 'USA')!.L.force; i++) put(g, 'USA', door.name);
+    for (let i = 0; i < 6; i++) put(g, 'USA', 'Kansas City').hold = true;
+    const c = put(g, 'USA', 'Kansas City');
+    computeSupply(g);
+    ferry(g, 'USA');
+    endStaffMonth();
+    const at = g.regions[c.reg].name;
+    return at === near.from.name ? 'Atlantic' : at === far.from.name ? 'Pacific' : at;
+  };
+
+  it('off, the Atlantic is always served first; on, the ocean whose ships have waited longest', () => {
+    expect([goesTo(false, 0, 2), goesTo(false, 2, 0)]).toEqual(['Atlantic', 'Atlantic']);
+    expect([goesTo(true, 0, 2), goesTo(true, 2, 0)]).toEqual(['Pacific', 'Atlantic']);
   });
 });
 
