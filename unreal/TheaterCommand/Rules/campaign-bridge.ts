@@ -65,7 +65,7 @@ import { gunsAlone, homeAlarms, type HomeAlarm } from '../../../src/campaign/dan
 // (Release 2, "run the quiet months"; the campaign playtest of 24 December 2026, finding 1.) What can stop a run, as data
 // (quiet.ts); the warning's own title, to tell a country in danger from the other warnings; and the armies he can see.
 import { IN_DANGER } from '../../../src/campaign/danger';
-import { QUIET_MOST, QUIET_REASONS, quietLine, quietOrder, quietRowMark, quietRowSigns, quietTip, type QuietRowMark, type QuietSign } from '../../../src/campaign/quiet';
+import { QUIET_MOST, QUIET_REASONS, quietLine, quietOrder, quietRowMark, quietRowSigns, quietSentence, quietTip, type QuietRowMark, type QuietSign } from '../../../src/campaign/quiet';
 import { visibleArmies } from '../../../src/campaign/turn';
 import { DEPTH, deskDef, deskRan, type DeskId } from '../../../src/campaign/depth';
 import { deskRuns } from '../../../src/campaign/desks';
@@ -256,6 +256,7 @@ import { kitLine, pressedOn, setPressed } from '../../../src/campaign/pressed';
 import { diaryEntries, diaryOn, setDiary } from '../../../src/campaign/diary';
 import { shownLevel } from '../../../src/campaign/shownlevel';
 import { chanceWords as heldChanceWords, heldOn, heldRibbon, setHeld } from '../../../src/campaign/heldline';
+import { shareLastRow } from '../../../src/campaign/morewarnings';
 import { ARMISTICE, armisticeArmyOn, setArmisticeArmy } from '../../../src/campaign/armistice';
 import { setWorn, wornLine, wornOn, WORN } from '../../../src/campaign/wornout';
 import { HOSP, hospOn, setHosp, woundedLine } from '../../../src/campaign/fieldhospitals';
@@ -6591,6 +6592,14 @@ function pagesOf(s: Game): { id: string; label: string }[] {
  * END THE MONTH button, the screen that deals with it, and a word of explanation. Nothing here has to be done.
  */
 function todoOf(s: Game): { k: string; t: string; tip: string; tone?: number }[] {
+  // (The rest of find 5 of the playtest of 24 December 2026.) Should more red and amber rows stand than the screen draws,
+  // the last it draws names all that have no row: "3 MORE WARNINGS" (morewarnings.ts).
+  const names = quietNames(s);
+  return shareLastRow(todoFolded(s), (r) => todoTone(s, r), TODO_SHOWN, (t) => quietSentence(t, names));
+}
+
+/** The chief's list with its chores folded, before the warnings that find no row on the screen are gathered (shareLastRow). */
+function todoFolded(s: Game): { k: string; t: string; tip: string; tone?: number }[] {
   // (The campaign playtest of 24 December 2026, find 5: "3 CORPS HAVE NO SUPPLIES" stood third in November 1940, under
   // an objective and idle generals, and the 3D game draws five rows, so a sixth was never seen, even a red one.) What he
   // loses this month comes first, then what falls due next month, then the rest; inside one tone the order is todoRows'.
@@ -6637,7 +6646,7 @@ const saidOf = (rows: TodoRow[]): string => rows.map((r) => r.said ?? r.t.toLowe
  * How a row of the chief's list stands, as the 3D game draws it (ToDoTone in CampaignHUD.cpp, the same rule in the same
  * order): 2, red, he loses something this month; 1, amber, the same falls due next month; 0, plain.
  */
-function todoTone(s: Game, r: TodoRow): number {
+function todoTone(s: Game, r: Pick<TodoRow, 'k' | 't' | 'tone'>): number {
   if (r.tone && r.tone > 0) return Math.min(r.tone, 2);
   if (/DUE THIS MONTH$/.test(r.t) || r.t === 'THE CABINET IS ABOUT TO FALL') return 2;
   if (/DUE NEXT MONTH$/.test(r.t)) return 1;
