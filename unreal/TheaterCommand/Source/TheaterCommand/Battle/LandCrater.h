@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Battle/LandField.h"
+#include "Battle/LandTrench.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -260,6 +261,14 @@ namespace LandCrater
 		/** The ground's height as drawn (LandField::Ground::DrawnZ), for the thrown soil to lie on, over Height where
 		 * that is higher and not in an older hole's cut (Lay's Thin; set before the first Add; none: Height). */
 		HeightFn Drawn;
+		/**
+		 * The trenches dug before the battle (release 2, on trial "trenches": LandTrench::Works::StandsAt; none: no such
+		 * thing): whether anything of theirs stands at X, Y, Z the field's height in and theirs out, bIn in a trench, where
+		 * the ground drawn is gone. InCut, TopAt and SurfaceAt answer for them as for the holes, so whoever asks those (the
+		 * men's feet, a wire, a fallen tree, the tracks) finds the trench's floor and its banks; a hole torn there is laid
+		 * over them, the earth fallen in. Set after Begin; it must bear being asked from several threads at once.
+		 */
+		std::function<bool(double X, double Y, double& Z, bool& bIn)> Trench;
 		/** The crater's edge as it was before 23 November: no feather, its lip 0.6 of the floor's lift over the ground,
 		 * a fresh hole's grass cleared to a round 1.2 of its radius (-TheaterLandCraterOldEdge, for the A/B). */
 		bool bOldEdge = false;
@@ -284,8 +293,16 @@ namespace LandCrater
 		{
 			const LandField::Ground* Gp = &G;
 			return [Gp](double X, double Y) {
+				// (on trial "trenches": a dug-in line's ground is a field round its trenches; a hole on their banks is laid over them)
+				const LandTrench::Works* Dug = Gp->Trenches();
+				if (Dug && Dug->Off(X, Y) < LandTrench::Works::Reach + 0.3)
+				{
+					return false;
+				}
 				switch (Gp->At(X, Y).What)
 				{
+				case LandField::Drawn::Works:
+					return Dug != nullptr;
 				case LandField::Drawn::Crop:
 				case LandField::Drawn::Pasture:
 				case LandField::Drawn::Rough:
@@ -372,6 +389,8 @@ namespace LandCrater
 		/** Add and AddOld: Months under 0 a fresh round's hole. */
 		bool AddAged(double X, double Y, const std::string& Name, double CalibreMm, const std::string& Ground, double Months, double WayX = 0.0,
 			double WayY = 0.0);
+		/** Begin's Height, or a trench's bank or floor where one is (Trench). */
+		double LandAt(double X, double Y) const;
 		HeightFn Height;
 		ColourFn Under;
 		uint64_t Seed = 1;

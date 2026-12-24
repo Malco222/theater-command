@@ -589,6 +589,11 @@ namespace LandGeneralEye
 		return true;
 	}
 
+	bool Eye::UnitAt(int Block, double Battle, double& OutX, double& OutY) const
+	{
+		return (PlaceOf && PlaceOf(Block, OutX, OutY)) || BlockAt(Block, Battle, OutX, OutY);
+	}
+
 	bool Eye::BlockGoing(int Block, double Battle, double Back, double& OutVx, double& OutVy) const
 	{
 		OutVx = OutVy = 0.0;
@@ -1525,7 +1530,7 @@ namespace LandGeneralEye
 				// the follow: the view will follow it, and the zoom's wish is held no nearer than FollowNearest
 				// further down this frame)
 				double CardX = 0.0, CardY = 0.0;
-				const bool bToUnit = In.GoBlock >= 0 && !bPanned && BlockAt(In.GoBlock, Battle, CardX, CardY);
+				const bool bToUnit = In.GoBlock >= 0 && !bPanned && UnitAt(In.GoBlock, Battle, CardX, CardY);
 				FlightLetGo(bPanned, !In.bGoTo && In.GoBlock < 0 && !bPointNew, In.Zoom * Set.ZoomStep, bToUnit || (bPointNew && !bPanned) ? Set.FollowNearest : 0.0);
 			}
 			AtView = FlyTo = -1;
@@ -1645,7 +1650,8 @@ namespace LandGeneralEye
 		if (Follow >= 0)
 		{
 			double Bx = 0.0, By = 0.0;
-			if (BlockAt(Follow, Battle, Bx, By))
+			const bool bPlaced = PlaceOf && PlaceOf(Follow, Bx, By);
+			if (bPlaced || BlockAt(Follow, Battle, Bx, By))
 			{
 				WantX = Bx;
 				WantY = By;
@@ -1654,21 +1660,36 @@ namespace LandGeneralEye
 					// (led as a point is, below; its speed read off the battle, of those of it still there, and turned to
 					// real seconds by the clock's pace. The clock held, the lead dies away and the view stands over it)
 					if (UnitWas != Follow) UnitVx = UnitVy = UnitOffX = UnitOffY = 0.0;
-					double Gx = 0.0, Gy = 0.0;
-					const double Pace = UnitWas == Follow && Dt > 1e-6 ? std::clamp((Battle - BattleWas) / Dt, 0.0, 12.0) : 0.0;
-					if (Pace > 0.0) BlockGoing(Follow, Battle, 0.5, Gx, Gy);
-					if (UnitWas == Follow)
+					const double K = Set.PointLearn > 0.0 ? 1.0 - std::exp(-Dt / Set.PointLearn) : 1.0;
+					if (bPlaced)
 					{
-						// (where its middle is not where its going would have it, one of it was lost: that leap taken in slowly)
-						const double Bled = std::exp(-1.5 * Dt);
-						UnitOffX = (UnitOffX + UnitX + Gx * Pace * Dt - Bx) * Bled;
-						UnitOffY = (UnitOffY + UnitY + Gy * Pace * Dt - By) * Bled;
+						// (its place on his screen does not leap when one of it is lost: how fast it goes is how far it
+						// went since the last frame, a leap no unit makes left out, as with a point)
+						const double Vx = UnitWas == Follow && Dt > 1e-6 ? (Bx - UnitX) / Dt : 0.0, Vy = UnitWas == Follow && Dt > 1e-6 ? (By - UnitY) / Dt : 0.0;
+						if (std::hypot(Vx, Vy) <= Set.PointLeap)
+						{
+							UnitVx += (Vx - UnitVx) * K;
+							UnitVy += (Vy - UnitVy) * K;
+						}
+						UnitOffX = UnitOffY = 0.0;
+					}
+					else
+					{
+						double Gx = 0.0, Gy = 0.0;
+						const double Pace = UnitWas == Follow && Dt > 1e-6 ? std::clamp((Battle - BattleWas) / Dt, 0.0, 12.0) : 0.0;
+						if (Pace > 0.0) BlockGoing(Follow, Battle, 0.5, Gx, Gy);
+						if (UnitWas == Follow)
+						{
+							// (where its middle is not where its going would have it, one of it was lost: that leap taken in slowly)
+							const double Bled = std::exp(-1.5 * Dt);
+							UnitOffX = (UnitOffX + UnitX + Gx * Pace * Dt - Bx) * Bled;
+							UnitOffY = (UnitOffY + UnitY + Gy * Pace * Dt - By) * Bled;
+						}
+						UnitVx += (Gx * Pace - UnitVx) * K;
+						UnitVy += (Gy * Pace - UnitVy) * K;
 					}
 					UnitX = Bx;
 					UnitY = By;
-					const double K = Set.PointLearn > 0.0 ? 1.0 - std::exp(-Dt / Set.PointLearn) : 1.0;
-					UnitVx += (Gx * Pace - UnitVx) * K;
-					UnitVy += (Gy * Pace - UnitVy) * K;
 					const double Lead = 2.0 / (bGliding ? Set.Glide : Set.Ease);
 					WantX += UnitOffX + UnitVx * Lead;
 					WantY += UnitOffY + UnitVy * Lead;
