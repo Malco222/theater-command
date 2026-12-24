@@ -3605,6 +3605,12 @@ export function navalUpkeep(g: Game, nat: string): void {
   // The month's rows, a nation's own, those that wait for a gap after the others: the gap is judged once the month's
   // comings and goings are in (the carriers' rows, ruling 233).
   const mine = NAVY.arrivals.filter((r) => r[1] === nat);
+  // (One transfer, one line of news: where the fleet the ships go to tells this month where they came from, "the
+  // battleships Idaho, Mississippi and New Mexico and the carrier Yorktown, from the Pacific, join the Atlantic Fleet",
+  // the lines of the fleets they left are not told as well. 24 December 2026, from a war as America: one event was
+  // told three times. Words only: every row is read and counted as it was.)
+  const wentOut: Game['headlines'] = [];
+  let toldFrom = false;
   for (const [turn, who, fleet, ships, what, dial] of [...mine.filter((r) => !r[5]?.waits), ...mine.filter((r) => r[5]?.waits)]) {
     // A row dated by the history dial (Force H's carriers, ruling 233 rider b564) is read only at its stops of the
     // grand campaign, and like every row of the dial it leashes the computer's navies and never the player's after
@@ -3670,7 +3676,10 @@ export function navalUpkeep(g: Game, nat: string): void {
       : src ? `${cap(said)} ${many ? 'leave' : 'leaves'} ${fleetName(src)} for ${fleetName(f)}.`
       : `${cap(said)} ${many ? 'join' : 'joins'} ${fleetName(f)}.`;
     headline(g, 'info', words, nat);
+    if (leaving) wentOut.push(g.headlines[g.headlines.length - 1]);
+    else if (!src && said !== what) toldFrom = true;
   }
+  if (toldFrom) for (const h of wentOut) { const i = g.headlines.indexOf(h); if (i >= 0) g.headlines.splice(i, 1); }
   // The far side (ruling 234(d)): the fleets that spend this month of peace at sea, and where.
   // (Peace, for such a month, is peace with the country whose blow the row waits for, where the row names one: America
   // is at war with Germany from the close of December 1941 whenever Japan strikes, and a strike that comes later must

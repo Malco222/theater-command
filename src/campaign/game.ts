@@ -7533,6 +7533,27 @@ function formRow(g: Game, nat: string, row: any[], id: number, take = false): bo
   return true;
 }
 
+/**
+ * The player's one line of news for the corps and garrisons his army's dated rows gave him this month (24 December
+ * 2026, from a war as America: twelve corps stood on the map one September with no word on his month's card). News
+ * of home, words only: what forms, where and when is the rows' own and is not touched.
+ */
+function datedNews(g: Game, nat: string, came: Corps[]): void {
+  if (!came.length) return;
+  const at = (c: Corps): string => `${onOrAt(g.regions[c.reg])} ${g.regions[c.reg].name}`;
+  let where: string;
+  if (came.length <= 2) where = came.map((c) => `${c.name} ${at(c)}`).join(' and ');
+  else {
+    const places = new Map<number, number>();
+    for (const c of came) places.set(c.reg, (places.get(c.reg) ?? 0) + 1);
+    const said = [...places].map(([reg, n]) => `${g.regions[reg].name}${n > 1 ? ` (${n})` : ''}`);
+    where = `at ${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}`;
+    if (said.length === 1) where = `at ${said[0]}`;
+  }
+  const lead = came.length === 1 ? 'A new formation joins your army' : `${came.length} new formations join your army`;
+  headline(g, 'info', `${lead} this month by the army's own schedule, at no cost to you: ${where}.`, nat, came[0].reg);
+}
+
 export function startPhase(g: Game, nat: string): void {
   const n = g.nations[nat];
   fadeWorks(g, nat);
@@ -7544,6 +7565,8 @@ export function startPhase(g: Game, nat: string): void {
   // Reinforcements from the pre-war mobilisation, and the armies and fronts formed later from men already under arms.
   // (A row of the formations list is numbered in the one list of offers after the dated rows: `formId`.)
   const early = (setup as any).reinforcements as any[];
+  // (What stood before the month's dated rows, for the player's one line of news below: read, never written.)
+  const stood = nat === g.human && g.turn > 1 ? new Set(g.corps) : null;
   [...early, ...((setup as any).formations ?? [])].forEach((row: any[], j: number) => {
     if (row[0] !== g.turn || row[1] !== nat) return;
     formRow(g, nat, row, j >= early.length ? formId(j - early.length) : -1);
@@ -7553,6 +7576,7 @@ export function startPhase(g: Game, nat: string): void {
   if (hisOffers(g, nat)) ((setup as any).formations ?? []).forEach((row: any[], k: number) => { if (offerOpen(g, nat, formId(k))) offerStands(g, nat, row, formId(k)); });
   // The fortress rows of this month, and those whose orders take them out of their works (the fortress rows' switch on).
   fortsMonth(g, nat);
+  if (stood) datedNews(g, nat, g.corps.filter((c) => c.nat === nat && !c.dead && !stood.has(c)));
   expeditions(g, nat);
   // Corps whose long passage ends this month come ashore after the month's arrival rows (ruling 229, part 1).
   landVoyages(g, nat);
