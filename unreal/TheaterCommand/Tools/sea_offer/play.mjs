@@ -109,6 +109,7 @@ function month() {
       ok(gone && !gone.sea && !!gone.view, 'a battle given up is the staff\'s, and the month goes on');
       ok(third('seaMode', 'ask').rest === true && !third('endMonth').sea, 'the war remembers not to ask');
       ok(third('seaMode', 'ask', true).rest === false, 'until the row is switched on by hand');
+      ok(third('seaMode', 'ask', false).rest === true && third('seaMode', 'ask', true).rest === false, 'and the tick on a card he commands says the same');
     }
     // Fought by hand.
     const end = fight(TC, TC('seaStart', s.key));

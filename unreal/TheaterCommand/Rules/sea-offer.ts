@@ -11,7 +11,8 @@
 //   TC.seaMode('ask' | 'never'[, again]) -> { mode, rest }: whether his months stop at sea at all. The 3D game tells it
 //                               before each month's end; it starts at 'never' and is kept outside the save, so the rules
 //                               stop no month they were not told they may. rest: he has said "don't ask again in this
-//                               war" (kept in the war); again: true forgets that, for the switch turned on by hand
+//                               war" (kept in the war); again: true forgets that, for the switch turned on by hand, and
+//                               false says it, for the tick on a card whose battle he then commanded
 //   TC.endMonth()            -> the month's answer; or, where it stops, { steps: [], ..., month: null, sea: the offer below }
 //                               with no 'view': the table stands as he left it
 //   TC.seaLeave(key[, { rest }]) -> he leaves it to the staff: the month put by, at once, as the staff fought it; or the
@@ -165,7 +166,12 @@ export function seaOfferCalls(h: SeaOfferHooks) {
     seaMode(to: string, again?: boolean) {
       mode = to === 'ask' ? 'ask' : 'never';
       let rest = false;
-      try { const s = h.game(); if (again) delete s.flags.seaStaff; rest = s.flags.seaStaff === 1; } catch { /* (no war is open) */ }
+      try {
+        const s = h.game();
+        if (again === true) delete s.flags.seaStaff;
+        else if (again === false) s.flags.seaStaff = 1;
+        rest = s.flags.seaStaff === 1;
+      } catch { /* (no war is open) */ }
       return { mode, rest };
     },
     seaLeave(key: string, o?: { rest?: boolean }) {

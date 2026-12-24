@@ -44,7 +44,8 @@ Every order works from every place he can see a ship: her hull, her tag, her car
   with no `view`: his fleet has met the enemy, the month has not ended, and the card stands. COMMAND THE FLEET:
   `TC.seaStart(key)`, the battle, `TC.battleEnd()`, then `TC.endMonth()` again, which books his result and may stop at a
   later action. LEAVE IT TO THE STAFF, or a battle that failed: `TC.seaLeave(key[, { rest: true }])` answers the month (or
-  its next action) at once; null, and `TC.endMonth()` ends it. `rest`: don't ask again in this war.
+  its next action) at once; null, and `TC.endMonth()` ends it. `rest`: don't ask again in this war (`again` false in
+  `seaMode` says the same where he commanded the battle on the card he ticked it on, true forgets it).
 - `TC.seaMaybe()` -> bool: cheap; whether his fleets could meet an enemy this month at all (never false where they do).
   `TC.endMonth()` asks it by itself. `TC.seaLook()` is the older way, a look ahead on a copy; `TC.seaStart(key)` opens
   either's actions. `TC.customSeaStart(spec)`: a battle of his own; null, and `TC.customWhy()` says why.

@@ -122,6 +122,24 @@ describe('the month that stops at sea', () => {
     expect(text()).not.toContain('seaStaff');
   }, 60_000);
 
+  it("don't ask again, ticked on a card he then commands: his battle counts, and no later action or month stops", () => {
+    TC().load(war(5, 'UK', MEET));
+    TC().seaMode('ask');
+    const { key, zoneName } = (TC().endMonth() as Answer).sea!;
+    TC().seaStart(key);
+    TC().battleSpeed(4);
+    for (let k = 0; k < 600 && !TC().battleTick(4).over; k++);
+    const end = TC().battleEnd();
+    expect(TC().seaMode('ask', false)).toEqual({ mode: 'ask', rest: true });
+    const out = TC().endMonth() as Answer;
+    expect(out.sea).toBeUndefined();
+    expect(out.view).toBeTruthy();
+    const g = game(), here = g.seaReports.filter((r) => r.zoneName === zoneName && r.turn === g.turn - 1 && r.att.concat(r.def).some((x) => x.fleet === 'Home Fleet'));
+    expect(here.length).toBe(1);
+    expect(here[0].odds).toBeCloseTo(end.R, 9);
+    expect(TC().seaMode('ask').rest).toBe(true);
+  }, 90_000);
+
   it('ended again with nothing decided, the month ends and does not stop there twice', () => {
     TC().load(war(5, 'UK', MEET));
     TC().seaMode('ask');
