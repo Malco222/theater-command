@@ -95,6 +95,11 @@ namespace AirLand
 	/** The three pictures round the aim, finest first: each one's ground is drawn from it where no finer one holds it. */
 	std::vector<Frame> Frames(const Place& P);
 
+	/** The target's own quarter seen close: 4 km square round the aim at 2 m a point, laid over the first of Frames (its
+	 * edges fall on that one's sheet's cells of 512 m, and are painted at that one's step). For the bomb aimer's sight and
+	 * the look back at what burns (Battle/AirBattleTown.cpp; AIR-SCENE.md item 154). */
+	Frame TownFrame(const Place& P);
+
 	/**
 	 * Toward the sun over a place at a time, a unit vector (board x, y and up z): Latitude in degrees north, Month 1..12
 	 * (its middle day), Hour the local sun time (12 is noon), true north on the board (as Place's). For the scene's light

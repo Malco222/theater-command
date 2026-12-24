@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { DIPLOMACY, pcIncome } from '../src/campaign/diplomacy';
 import { corpsCost, income, ledger, specOf } from '../src/campaign/economy';
-import { createGame, startPhase } from '../src/campaign/game';
+import { addCorps, createGame, startPhase } from '../src/campaign/game';
 import {
   GOV, appoint, appointCost, armyCount, cabinetOff, decree, directiveOdds, formOf, govCapital, govMonth, govMul, govOf, govRules, government, judgeDirective, setAside, setCabinet, whyNotAppoint, whyNotDecree,
   whyNotSetAside,
@@ -763,6 +763,35 @@ describe('directives', () => {
     expect(st.missed).toBe(0);
     expect(st.next).toBe(g.turn + GOV.directives.retry);
     expect(said(g, /The directive is withdrawn: Take the town/, h0)).toBe(true);
+  });
+
+  it('an order for a town the enemy has filled with troops since is withdrawn at no cost; marching his own army away lifts none', () => {
+    // (The playtest of 24 December 2026 at "Anything goes", find 4: Tarija asked of Bolivia at "about 3.5 to 1", and 0.16 to 1 a month later.)
+    const start = () => {
+      const g = playing('POL'), st = quiet(g);
+      const town = g.regions.find((r) => r.ctrl === 'GER' && !r.fort && r.nb.some((j) => g.regions[j].ctrl === 'POL' && g.regions[j].units.length) && r.units.length < 3)!;
+      st.dir = job(g, 'POL', { region: town.id, foes: 1 });
+      st.trust = 60; st.next = g.turn + 99;
+      return { g, st, town };
+    };
+    let { g, st, town } = start();
+    while (town.units.length < 5) addCorps(g, 'GER', 'Reserve Corps', 'inf', 4, town.id, {});
+    expect(directiveOdds(g, 'POL', town.id)).toBeLessThan(GOV.directives.take.outgrown.odds);
+    const h0 = g.headlines.length;
+    judgeDirective(g, 'POL');
+    expect(st.dir, 'nothing is lifted as his own month closes').toBeDefined();
+    govMonth(g, 'POL');
+    expect(st.dir).toBeUndefined();
+    expect(st.missed).toBe(0);
+    expect(st.next).toBe(g.turn + GOV.directives.retry);
+    expect(said(g, /The directive is withdrawn: Take the town\. The enemy has brought up more troops than your army can drive out/, h0)).toBe(true);
+    // The same odds because he marched his own army off: the order stands.
+    ({ g, st, town } = start());
+    st.dir!.foes = 40;
+    while (town.units.length < 5) addCorps(g, 'GER', 'Reserve Corps', 'inf', 4, town.id, {});
+    expect(directiveOdds(g, 'POL', town.id)).toBeLessThan(GOV.directives.take.outgrown.odds);
+    govMonth(g, 'POL');
+    expect(st.dir).toBeDefined();
   });
 
   it('an order to hold counts only if the enemy came: untested it is withdrawn, attacked and held it is carried out, lost it fails', () => {

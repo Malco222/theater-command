@@ -73,6 +73,7 @@ import { visibleArmies } from '../../../src/campaign/turn';
 import { DEPTH, deskDef, deskRan, type DeskId } from '../../../src/campaign/depth';
 import { deskRuns } from '../../../src/campaign/desks';
 import { staffSells } from '../../../src/campaign/staffsells';
+import { NO_ROOM, joinsWords } from '../../../src/campaign/billets';
 import { savingWords, setStaffSpends, shareNote, shareTip, spendsNow, spentOf, staffSpendsOn } from '../../../src/campaign/staffspends';
 import { LEAGUE, LEAGUE_SIGNS, leagueFounded, leagueMembers, type PathId } from '../../../src/campaign/league';
 import { causeLine, causeRow, commonCause } from '../../../src/campaign/commoncause';
@@ -97,12 +98,12 @@ import {
   engineerJobs, orderBlowBridges, orderCutRailway, orderEngineers, orderStopWork, whyNotBlowBridges, whyNotCutRailway,
 } from '../../../src/campaign/turn';
 import { jobLine, type JobKind } from '../../../src/campaign/engineers';
-import { BUDGET, PRODUCTION, budgeted, canRaise, corpsCost, corpsUpkeep, fortCost, income, isHome, ledger as ledgerOf, needsOf, orderCorps, provinceYield, specOf, upkeepTotal } from '../../../src/campaign/economy';
+import { BUDGET, PRODUCTION, budgeted, canCancel, canRaise, corpsCost, corpsUpkeep, fortCost, income, isHome, ledger as ledgerOf, needsOf, orderCorps, provinceYield, specOf, upkeepTotal } from '../../../src/campaign/economy';
 import { PRIZES, type PrizeKind, type ScorchPolicy } from '../../../src/campaign/prizes';
 import { COMMAND, SKILLS, corpsOf, fit, generalOf, rankOf, vacant, waiting, whyNotAssign, whyNotPromote, xpToNext } from '../../../src/campaign/commanders';
 import { STORIES, awardTitle, citation, designation, diaryText, fameOf, grade, honourDef, honoursOf, isGuards, stat, takeOver } from '../../../src/campaign/stories';
 import { KIND, MEN_PER_DIV, TERRAIN_DEF } from '../../../src/campaign/types';
-import { MANPOWER, men1000, menLeft, menScale } from '../../../src/campaign/manpower';
+import { MANPOWER, men1000, menLeft, menScale, menWords } from '../../../src/campaign/manpower';
 import { foldCardLines, foldCardWords } from '../../../src/campaign/fold';
 import { arsenalTop } from '../../../src/campaign/rifles';
 import { GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEnds, goalEndsIn, goalOf, goalState, goalWhen, judgeGoals, openGoals, type Goal, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
@@ -186,7 +187,7 @@ import { ANYTHING, noScript, noscriptSet } from '../../../src/campaign/noscript'
 import { noscriptSays, setNoscript } from '../../../src/campaign/sandbox';
 import { CUTOFF } from '../../../src/campaign/cutoff';
 import { EXILE, exileSet, seatsMoved, setExile } from '../../../src/campaign/exile';
-import { WIDER, callWider, setWider, widerHint, widerSet, widerView, widerWords } from '../../../src/campaign/wider';
+import { WIDER, callWider, setWider, widerHint, widerSet, widerView, widerWords, type WiderView } from '../../../src/campaign/wider';
 import { ROADS, roadsSet, seatGoals, seatLeftWords, seatOrder, seatView, setRoads } from '../../../src/campaign/roads';
 import { setWingByDate, wingByDateOn } from '../../../src/campaign/carriers';
 import { orderCarrierStrikeFleet } from '../../../src/campaign/turn';
@@ -2130,7 +2131,7 @@ function orderLine(s: Game, b: Build, book: CityBook[] = ordersBookOf(s)) {
   const shownAs = book.find((c) => c.region === b.region && !c.spied)?.lines.find((l) => l.id === b.id);
   return {
     id: b.id, what: b.what, name: b.name, region: b.region, where: s.regions[b.region]?.name ?? '',
-    due: turnToDate(b.eta).label, months, cost: b.cost, canCancel: b.ordered === s.turn && humanUp(s),
+    due: turnToDate(b.eta).label, months, cost: b.cost, canCancel: canCancel(s, b) && humanUp(s),
     sign: shownAs?.mark ?? '', star: !!shownAs?.elite, words: upFirst(shownAs?.label ?? b.name),
     share: shownAs ? Math.min(1, Math.max(0, shownAs.done / shownAs.need)) : b.eta > b.ordered ? Math.min(1, Math.max(0, (s.turn - b.ordered) / (b.eta - b.ordered))) : 1,
     // (Release 2, unitcards.ts, behind its switch) A corps of the player's that is forming can be rushed a month sooner:
@@ -5198,8 +5199,9 @@ function quietFront(s: Game, me: string): Map<number, string> {
 function quietRows(s: Game): QuietRow[] {
   const kind = pictureGov(s)?.directive?.kind;
   // (The rows of the Pacific playtest, 24 December 2026, for an empty ministry and a reserve without men are chores that
-  // stand for months: his list shows them, and they never stop a run. The class a quiet run would put them in would.)
-  return todoRows(s).filter((r) => r.cls !== 'seats' && r.cls !== 'men').map((r) => (kind && r.k === 'page:cabinet' && /\bDIRECTIVE\b/.test(r.t) ? { ...r, sort: kind } : r));
+  // stand for months: his list shows them, and they never stop a run. The class a quiet run would put them in would.
+  // But the reserve's row counts in the one month it is told that he can call up more of his people: noteMen.)
+  return todoRows(s).filter((r) => r.cls !== 'seats' && (r.cls !== 'men' || r.sort === 'new')).map((r) => (kind && r.k === 'page:cabinet' && /\bDIRECTIVE\b/.test(r.t) ? { ...r, sort: kind } : r));
 }
 
 /** His towns on the list of damaged towns (the list's own measure: the damage costs money), or only those in ruins. */
@@ -5463,9 +5465,17 @@ function quietNote(month: number, card: MonthCard | null): void {
 function quietStaffLine(s: Game, texts: string[]): string {
   const spent = texts.map(spentOf).filter((x): x is NonNullable<typeof x> => !!x), on = spent.map((x) => x.on).filter(Boolean), sum = spent.reduce((n, x) => n + x.sum, 0);
   const sold = texts.flatMap((t) => t.match(/sold (?:your|the) .+? a month(?: \([^)]*\))?/g) ?? []);
-  const most = 3, things = on.length > most ? `${on.slice(0, most).join('; ')}; and more` : on.join('; ');
+  // (The same purchase in several of the months is named once.)
+  const each = [...new Set(on)].map((x) => { const n = on.filter((y) => y === x).length; return n === 1 ? x : `${x} (${n === 2 ? 'twice' : `${inWords(n)} times`})`; });
+  const most = 3, things = each.length > most ? `${each.slice(0, most).join('; ')}; and more` : each.join('; ');
   const saves = s.human && spendsNow(s, s.human) ? savingWords(s).trim() : '';
-  const parts = [sum ? `Your staff spent ${sum.toLocaleString('en-US')}${things ? `: ${things}` : ' in your towns'}.` : '', ...sold.slice(0, 2).map((x) => `Your ministers ${x}.`), saves ? (sum ? saves.replace(/^Your staff/, 'It') : saves) : ''];
+  // (The third look: a treasury that grew eightfold, and no word that it was men the staff had none of.)
+  let none = '';
+  try {
+    const gone = s.human && staffRunsDesk(s, 'build') ? menGone(s, s.nations[s.human]) : null;
+    if (gone) none = `Your staff can raise no new corps: the reserve has no men left${gone.early || gone.wide ? ', and you can call up more of your people (THE RESERVE OF MEN)' : ''}.`;
+  } catch { none = ''; }
+  const parts = [sum ? `Your staff spent ${sum.toLocaleString('en-US')}${things ? `: ${things}` : ' in your towns'}.` : '', ...sold.slice(0, 2).map((x) => `Your ministers ${x}.`), saves ? (sum ? saves.replace(/^Your staff/, 'It') : saves) : none];
   return parts.filter(Boolean).join(' ');
 }
 
@@ -7054,15 +7064,20 @@ function raise(kind: Kind, region: number) {
   const [k, d] = String(kind).split(':');
   const b = d !== undefined && ownCorpsOn(s) && humanUp(s) ? orderSizedCorps(s, s.human!, k as Kind, region, Number(d)) : orderBuildCorps(s, k as Kind, region);
   // (The Japan playtest's finding 9: a refusal says why, as the arsenal says it.)
-  return { ok: !!b, name: b?.name ?? '', due: b ? turnToDate(b.eta).label : '', why: b ? '' : whyNotRaise(s, k, region), view: view() };
+  return { ok: !!b, name: b?.name ?? '', due: b ? turnToDate(b.eta).label : '', why: b ? '' : whyNotRaise(s, k, region, d === undefined ? undefined : Number(d)), view: view() };
 }
 
 /** Why a corps of this kind cannot be raised at this province now, in the arsenal's own words. */
-function whyNotRaise(s: Game, kind: string, region: number): string {
+function whyNotRaise(s: Game, kind: string, region: number, divs?: number): string {
   const me = s.human;
   if (!me || !humanUp(s) || onEve(s)) return 'It is not your month.';
   const o = arsenalOffers(s, region).find((x) => x.key === `corps:${kind}`);
   if (!o) return 'That kind of corps cannot be raised.';
+  // (An order for a size of his own is refused in that size's words: 15,000 men short for one division, not 45,000.)
+  if (divs !== undefined && ownCorpsOn(s) && (!o.why || o.poor || o.why.startsWith(NO_MEN) || o.why.startsWith(NO_ROOM))) {
+    const why = whyNoSize(s, me, kind as Kind, divs, region);
+    if (why) return why;
+  }
   if (o.poor && shown(o.cost) > inHand(s.nations[me].pp)) return shortWords(o.cost, s.nations[me].pp, netOnce(s, me));
   if (o.why) return o.why;
   const here = s.regions[region];
@@ -7669,7 +7684,7 @@ function todoFold(s: Game, listed: TodoRow[]): { k: string; t: string; tip: stri
   // (Release 2; the campaign playtest of 22 December 2026, find A.) A standing job he has left as it is for three months
   // running goes to the foot of the list, and two or more of them wait there as one quiet row: so a row that is new
   // this month is the one that shows. Nothing is hidden: the row's hover names each, and a press opens the first.
-  const stale = rows.filter((r) => r.cls && !r.tone && (todoStood[r.cls] ?? 0) > TODO_STALE);
+  const stale = rows.filter((r) => r.cls && !r.tone && !r.stays && (todoStood[r.cls] ?? 0) > TODO_STALE);
   const fresh = rows.filter((r) => !stale.includes(r));
   if (fresh.length + Math.min(1, stale.length) > TODO_SHOWN) {
     // (The playtest of 24 December 2026, find 5.) More rows than the screen draws: the standing chores become one row at
@@ -7679,7 +7694,7 @@ function todoFold(s: Game, listed: TodoRow[]): { k: string; t: string; tip: stri
     const line = [...fresh, ...stale];
     // (The third playtest of the same day, find 1: with the Germans before Moscow 23 corps waited in the rear, and the row
     // that sends them up was one of 4 CHORES WAIT. So many keep a row of their own while there is room, moves-page.ts.)
-    const heap = new Set(line.filter((r) => (r.cls && r.chore !== 2) || r.chore === 1));
+    const heap = new Set(line.filter((r) => (r.cls && r.chore !== 2 && !r.stays) || r.chore === 1));
     const idle = [2, 3].flatMap((c) => line.filter((r) => r.chore === c).reverse());
     while (idle.length && line.length - heap.size + 1 > TODO_SHOWN) heap.add(idle.shift()!);
     if (heap.size > 1) {
@@ -7720,7 +7735,7 @@ function todoTone(s: Game, r: Pick<TodoRow, 'k' | 't' | 'tone'>): number {
 }
 
 /** A row of the chief's list as the bridge makes it: `cls` marks a standing job, by its kind, `n` is the job's number where it has one, and `said` is the job inside a sentence. `chore` says when a plain row may share one with others where the list is longer than the screen: 1 a standing chore (as every `cls` is), 2 something left idle, 3 the last of these to join it. */
-interface TodoRow { k: string; t: string; tip: string; tone?: number; cls?: string; n?: number; said?: string; chore?: 1 | 2 | 3; /** (aims.ts) His next aim's row: it stands only while the list has room for it. */ spare?: boolean; /** (moves-page.ts) A row that takes no place on a full list, as the empty offices of the cabinet: it waits, or joins the chores that share a row (todoRoom). */ late?: boolean; /** (forgotten.ts) Which of two rows of one title it is, for the quiet run (quiet.ts QuietRow). */ sort?: string; /** A row that only offers something (open enemy ground, a town to build in, an idle design team, an aim): while his country burns it stands after every other (todoFold). */ offer?: boolean }
+interface TodoRow { k: string; t: string; tip: string; tone?: number; cls?: string; n?: number; said?: string; chore?: 1 | 2 | 3; /** (aims.ts) His next aim's row: it stands only while the list has room for it. */ spare?: boolean; /** (moves-page.ts) A row that takes no place on a full list, as the empty offices of the cabinet: it waits, or joins the chores that share a row (todoRoom). */ late?: boolean; /** (forgotten.ts) Which of two rows of one title it is, for the quiet run (quiet.ts QuietRow). */ sort?: string; /** A standing job that costs him more each month it is left: it keeps a row of its own, however long it stands. */ stays?: boolean; /** A row that only offers something (open enemy ground, a town to build in, an idle design team, an aim): while his country burns it stands after every other (todoFold). */ offer?: boolean }
 
 /**
  * As his month opens: which standing jobs the list shows him, and for how many months running (todoStood). One that is
@@ -7746,6 +7761,7 @@ function noteTodoOpened(s: Game): void {
   // not taken away and laid again as the month's rate goes up and down (runningdry.ts DRY). Nothing for a stock at ease.
   try { const v = pictureStores(s); for (const good of STOCKS) { const d = dryOf(v, good); if (d) next[`dry:${good}`] = d; } } catch { /* the rows stand by the month alone */ }
   noteIdle(s, next);
+  noteMen(s, next);
   todoStood = next;
 }
 
@@ -8002,20 +8018,55 @@ function seatsRow(s: Game): TodoRow | null {
  * army the row stands in the months he can order one, and only then.
  */
 function menRow(s: Game, me: Nation): TodoRow | null {
-  const m = pictureMen(s);
-  if (!m || m.word !== 'Spent' || m.oneIn === 0) return null;
-  const corps = pictureOffers(s).filter((o) => o.key.startsWith('corps:'));
-  if (corps.some((o) => !o.why) || !corps.some((o) => !!o.why && !o.poor && me.pp >= o.cost && /^The reserve /.test(o.why))) return null;
-  const c = callUpOf(s), early = !!c && !c.early.why && c.early.men >= 1000;
-  const w = widerView(s), wide = w && !w.why ? w : null, theirs = staffRunsDesk(s, 'build');
+  const gone = menGone(s, me);
+  if (!gone) return null;
+  const { m, early, wide } = gone, theirs = staffRunsDesk(s, 'build');
   if (theirs && !early && !wide) return null;
-  const men = (n: number): string => (Math.round(n / 1000) * 1000 || Math.round(n)).toLocaleString('en-US');
+  const men = menWords;
   const comes = m.gap > 0 ? `A class was called up early, so none comes of age for ${monthsWords(m.gap)} more`
     : m.comes ? m.comes.replace(/\.$/, '') : `${men(m.classMen)} men come of age each month${m.home < 0.995 ? ` from the ${Math.round(m.home * 100)}% of your homeland still in your hands` : ''}`;
   return {
-    k: 'page:men', t: 'NO MEN LEFT FOR A NEW CORPS', cls: 'men', said: 'the reserve has no men left for a new corps (THE RESERVE OF MEN)',
+    k: 'page:men', t: 'NO MEN LEFT FOR A NEW CORPS', cls: 'men', sort: todoStood['men:new'] ? 'new' : 'old',
+    // (The third look of the same playtest: the treasury went from 2,982 to 49,310 with the row folded into "2 STANDING JOBS".)
+    stays: (early || !!wide) && gone.piles, said: 'the reserve has no men left for a new corps (THE RESERVE OF MEN)',
     tip: `The treasury holds ${inHand(me.pp).toLocaleString('en-US')}, but money buys no men and the reserve is spent${theirs ? ', so your staff can raise no new corps' : ''}. ${comes}${m.gap === 0 && m.oneIn > 0 ? `: the men for one division are about ${m.oneIn === 1 ? 'a month' : monthsWords(m.oneIn)} away` : ''}.${early ? ' The next class can be called up early.' : ''}${wide ? ` You can call up more of your people: ${men(wide.men)} men for ${wide.cost} political capital, of the ${Math.floor(me.pc)} you hold.` : ''} Aircraft, ships, works and town buildings take none. A press opens THE RESERVE OF MEN.`,
   };
+}
+
+/**
+ * How it stands where money can buy no corps because the reserve has not the men for one division: the reserve, whether a
+ * class can be called up early or more of his people (`wide`), and whether money `piles` up meanwhile, enough for two corps. Null while there are men, or no
+ * money for a corps either. (A corps of one division is one, where he may raise corps of his own size: with 1,590 in
+ * hand and 1,600 to pay for a whole one the row went and came again with every month's bills.)
+ */
+function menGone(s: Game, me: Nation): { m: NonNullable<ReturnType<typeof pictureMen>>; early: boolean; wide: WiderView | null; piles: boolean } | null {
+  const m = pictureMen(s);
+  if (!m || m.word !== 'Spent' || m.oneIn === 0) return null;
+  const corps = pictureOffers(s).filter((o) => o.key.startsWith('corps:'));
+  const least = (o: { key: string; cost: number }): number => (ownCorpsOn(s) ? Math.min(o.cost, sizeTerms(s, me.id, o.key.slice(6) as Kind, SIZES.least)?.cost ?? o.cost) : o.cost);
+  const wants = corps.filter((o) => !!o.why && !o.poor && me.pp >= least(o) && /^The reserve /.test(o.why));
+  if (corps.some((o) => !o.why) || !wants.length) return null;
+  const c = callUpOf(s), w = widerView(s);
+  return { m, early: !!c && !c.early.why && c.early.men >= 1000, wide: w && !w.why ? w : null, piles: wants.some((o) => me.pp >= 2 * o.cost) };
+}
+/** The months after which a reserve that stands spent, with a call-up he has not made, stops a run of quiet months again. */
+const MEN_AGAIN = { left: 12, called: 6 };
+/**
+ * (The third look of the campaign playtest of 24 December 2026, find 2: Hungary's reserve was spent from August 1940 to
+ * October 1944, no run of quiet months stopped for it, and the treasury went from 2,982 to 49,310.) Told once, in the
+ * month the row can first name a call-up he may make (quiet.ts, the class 'men'), and again after a year of leaving it, or
+ * half a year where he has made one since (a call can go out every three months, and a stop for each would be a chore).
+ * Kept beside the list's counts, so a load keeps it.
+ */
+function noteMen(s: Game, next: Record<string, number>): void {
+  const me = s.human ? s.nations[s.human] : null;
+  if (!me?.alive) return;
+  const call = (s.flags[`widet:${me.id}`] ?? -1) + 2, had = todoStood['men:told'] ?? 0, told = todoStood['men:call'] ?? call;
+  let open = false;
+  try { const gone = menGone(s, me); open = !!gone && (gone.early || !!gone.wide); } catch { /* a month that cannot be read tells nothing */ }
+  const fresh = open && (!had || had >= (told === call ? MEN_AGAIN.left : MEN_AGAIN.called));
+  if (fresh) next['men:new'] = 1;
+  if (fresh || had) { next['men:told'] = fresh ? 1 : Math.min(had + 1, MEN_AGAIN.left); next['men:call'] = fresh ? call : told; }
 }
 
 function todoRows(s: Game): TodoRow[] {
@@ -10511,8 +10562,8 @@ function againPlan(s: Game): { when: string; go: { key: string; region: number; 
  * smaller size that can be ordered today; failing that, the biggest that six months of saving pays for; failing that,
  * one division. `fullIn` is the months of saving the arm's own size is away, and `fullMen` whether the reserve could fill it.
  * (With Quick building on a card offers what this turn's money buys, however near the arm's own size is: on the war's
- * first day Germany's 4,414 is short of a corps of tanks at 6,600, and pays for one division of them at 3,300. An arm
- * that waits on research is offered at a size too, where its own is more than two months of saving away.)
+ * first day Germany's 4,414 is short of a corps of tanks at 6,600, and pays for one division of them at 3,300. What the
+ * money or the research is not there for yet is offered at its smallest size, the first he can have.)
  */
 /** The divisions in an arsenal offer's size ("3 divisions"), 0 where it names none. */
 const specDivs = (size: string): number => { const m = /^(\d+) division/.exec(size); return m ? Number(m[1]) : 0; };
@@ -10520,14 +10571,15 @@ function boardSize(s: Game, nat: string, o: ReturnType<typeof arsenalOffers>[num
   if (!ownCorpsOn(s) || !o.key.startsWith('corps:') || !o.why || o.at < 0) return null;
   const kind = o.key.slice(6) as Kind;
   const own = specDivs(o.size);
-  const held = !o.poor && !o.why.startsWith(NO_MEN); // (something else than money or men: research, a factory, a free line)
+  const full = o.why.startsWith(NO_ROOM); // (billets.ts: every place at home taken, and a smaller one may still join a corps that stands)
+  const held = !o.poor && !full && !o.why.startsWith(NO_MEN); // (something else than money or men: research, a factory, a free line)
   if (own <= SIZES.least || (held && !quick(s))) return null;
   const n = s.nations[nat];
   const have = inHand(n.pp);
   const saving = (cost: number): number => { if (n.pp >= cost) return 0; const gain = shown(net()); return gain > 0 ? Math.max(1, Math.ceil((shown(cost) - have) / gain - 1e-9)) : Infinity; };
   const menFor = (d: number): boolean => menLeft(s, nat) >= d - 1e-9;
   const fullIn = saving(o.cost);
-  const near = menFor(own) && fullIn <= 2;
+  const near = !full && menFor(own) && fullIn <= 2;
   if (near && !quick(s)) return null;
   const sizes: { divs: number; cost: number; months: number; pays: boolean; men: boolean; wait: number }[] = [];
   for (let d = own - 1; d >= SIZES.least; d--) {
@@ -10536,8 +10588,10 @@ function boardSize(s: Game, nat: string, o: ReturnType<typeof arsenalOffers>[num
     const cost = handDownPrice(s, nat, kind, o.at, t.cost);
     sizes.push({ divs: d, cost, months: corpsTurns(s, kind, o.at, t.months), pays: whyNoSize(s, nat, kind, d, o.at) === null, men: menFor(d), wait: saving(cost) });
   }
-  // (With Quick building on, an arm still behind its research stands at the size that is saved up for by then.)
-  const pick = sizes.find((x) => x.pays) ?? (near ? undefined : sizes.find((x) => x.men && x.wait <= 6) ?? sizes[sizes.length - 1]);
+  // (With Quick building on, what cannot be paid for yet stands at its smallest size, the first he can have. Until 24
+  // December's look on the Mac an arm that two months would pay for whole went back to its own size then: one division
+  // of tanks ordered for 3,300, and the same card said 6,600, as if the price had doubled.)
+  const pick = sizes.find((x) => x.pays) ?? (quick(s) ? sizes[sizes.length - 1] : near ? undefined : sizes.find((x) => x.men && x.wait <= 6) ?? sizes[sizes.length - 1]);
   return pick ? { divs: pick.divs, own, cost: pick.cost, months: pick.months, ok: pick.pays && !held, men: pick.men, fullMen: menFor(own), fullIn } : null;
 }
 
@@ -10695,7 +10749,7 @@ function raiseScreen(s: Game, sel: number) {
     return {
       divs: small.divs, cost: small.cost, months: small.months, ok: small.ok,
       why: small.ok ? null : !o.poor && !(o.why ?? '').startsWith(NO_MEN) ? o.why : small.men ? 'The treasury cannot cover it.' : `The reserve of men cannot fill ${small.divs === 1 ? 'one division' : `${small.divs} divisions`}.`,
-      note: `Smaller than the usual ${small.own} divisions, which cost ${shown(o.cost).toLocaleString('en-US')}.`,
+      note: `Smaller than the usual ${small.own} divisions, which cost ${shown(o.cost).toLocaleString('en-US')}.${((w) => (w ? ` ${w}` : ''))(joinsWords(s, me.id, o.key.slice(6) as Kind, small.divs, o.at))}`,
     };
   };
   const money = inHand(me.pp), gain = (() => { try { return shown(earns()); } catch { return 0; } })();
@@ -10753,12 +10807,14 @@ function raisePress(s: Game, part: string[]): { ok: boolean; note: string } {
   const many = Math.max(1, Math.min(9, Number(part[2]) || 1)), sel = Number(part[3]);
   const [key, divs] = part.slice(4).join(':').split('@');
   const done: Build[] = [];
-  let label = '', why = '';
+  let label = '', why = '', joins = '';
   for (let k = 0; k < many; k++) {
     const offer = arsenalOffers(s, sel).find((o) => o.key === key);
     if (!offer) break;
     label ||= offer.label;
     const small = divs !== undefined && key.startsWith('corps:') && offer.at >= 0;
+    // (With no place left at home its divisions join a corps that stands: said as it is ordered, billets.ts.)
+    if (key.startsWith('corps:') && offer.at >= 0) joins ||= joinsWords(s, me, key.slice(6) as Kind, small ? Number(divs) : specOf(s, key.slice(6) as Kind)?.divs ?? 0, offer.at);
     const no = small ? whyNoSize(s, me, key.slice(6) as Kind, Number(divs), offer.at) : offer.why;
     const b = no ? null : small ? orderSizedCorps(s, me, key.slice(6) as Kind, offer.at, Number(divs)) : orderArsenal(s, key, sel);
     if (!b) { why = no ?? 'That cannot be ordered now.'; break; }
@@ -10771,7 +10827,7 @@ function raisePress(s: Game, part: string[]): { ok: boolean; note: string } {
   for (const b of done) { const c = s.regions[b.line ?? b.region] ? townName(s.regions[b.line ?? b.region]) : ''; at.set(c, (at.get(c) ?? 0) + 1); }
   const places = at.size === 1 ? ` in ${[...at.keys()][0]}` : `: ${listNames([...at].map(([c, n]) => `${n} in ${c}`))}`;
   const last = Math.max(...done.map((b) => b.eta));
-  return { ok: true, note: `${done.length === 1 ? done[0].name.replace(/ (at|for) .*$/, '') : `${done.length} ordered`}${done.length === 1 ? ' ordered' : ''}${places}. Ready ${turnToDate(last).label}.${done.length < many ? ` Only ${done.length} could be ordered: ${lowFirst(why)}` : ''}` };
+  return { ok: true, note: `${done.length === 1 ? done[0].name.replace(/ (at|for) .*$/, '') : `${done.length} ordered`}${done.length === 1 ? ' ordered' : ''}${places}. Ready ${turnToDate(last).label}.${joins ? ` ${joins}` : ''}${done.length < many ? ` Only ${done.length} could be ordered: ${lowFirst(why)}` : ''}` };
 }
 
 // ---- The staff's building plan, and a board with nothing in reach (release 2; the campaign playtest of 24 December 2026)

@@ -16,6 +16,9 @@
 //   town, roofs burn and no water does, quickly along a row and slowly over a street, more down the wind; two that meet are
 //   one; the ground glows and is then black; each burning house has its own flames, lit as the fire reaches it, wide and with
 //   no stalk of smoke; and over every raid, no texel of a river burnt, and room to spare;
+// - the target seen close (item 154, Battle/AirCityHouses on the picture of the row "flySharpTown"): one house at a time glows,
+//   bright and long in the great blocks, the streets dark between, no water ever, and is left as walls round black rooms; some
+//   it passes by; a few great flames and many small, faint to an eye straight above; and over every raid the same;
 // - a ship ablaze from end to end (item 152, the kit's ShipFire and its row "wall"): flames along her and nowhere off her,
 //   one wall of smoke off all her length, small at first, and room to spare with every carrier of a fleet alight;
 // - with --source <Source/TheaterCommand>: the row and the scene's hooks, read from its source (it cannot be built here).
@@ -26,6 +29,7 @@
 
 #include "Battle/AirCityBlaze.h"
 #include "Battle/AirCityFire.h"
+#include "Battle/AirCityHouses.h"
 #include "Battle/AirDesk.h"
 #include "Battle/AirFeed.h"
 #include "Battle/AirGround.h"
@@ -44,6 +48,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace
@@ -503,6 +508,174 @@ namespace
 		Check(Full.Draw(60.1, Over) >= Full.Room() * 95 / 100 && Flames == Now.Flames, "with the kit's room full of bombs' dust the fires keep every flame", Said("%.0f flames for %.0f", Flames, Now.Flames));
 	}
 
+	// ---- The target seen close: one house at a time (AIR-SCENE.md item 154) ----
+
+	/** A country's picture as the scene keeps the target's (AirBattleTown.cpp): its texels, and how high each stands. */
+	struct Close
+	{
+		AirLand::Frame Frame;
+		std::vector<uint8_t> Clean, Now, High;
+
+		void Paint(const AirLand::Country& Country, const AirLand::Frame& F, bool bShade)
+		{
+			Frame = F;
+			const size_t Many = static_cast<size_t>(F.W) * static_cast<size_t>(F.H);
+			Clean.assign(Many * 4, 0);
+			High.assign(Many, 0);
+			std::vector<float> Heights(Many);
+			auto Each = [&F](auto&& Rows_) {
+				std::vector<std::thread> Threads;
+				for (int K = 0; K < 4; ++K) Threads.emplace_back([&Rows_, &F, K]() { Rows_(F.H * K / 4, F.H * (K + 1) / 4); });
+				for (std::thread& One : Threads) One.join();
+			};
+			Each([&](int Row0, int Row1) { for (int J = Row0; J < Row1; ++J) Country.PaintSpan(F, J, 0, F.W, Clean.data(), Heights.data()); });
+			if (bShade) Each([&](int Row0, int Row1) { Country.ShadeRows(F, Row0, Row1, Clean.data(), Heights.data()); });
+			for (size_t I = 0; I < Many; ++I)
+			{
+				Clean[I * 4 + 3] = 255;
+				High[I] = static_cast<uint8_t>(std::clamp(Heights[I], 0.0f, 255.0f));
+			}
+			Now = Clean;
+		}
+		AirCityFire::Houses::Picture Picture() { return { Frame, Now.data(), High.data(), false }; }
+	};
+
+	void HouseByHouse(const Recipe& Fx)
+	{
+		std::printf("the target seen close: one house at a time\n");
+		using AirCityFire::Houses;
+		AirLand::Frame F;
+		F.X0 = F.Y0 = -512.0;
+		F.W = F.H = 512;
+		F.Step = 2.0;
+		const Rows Town;
+		Close Sheet;
+		Sheet.Paint(Town, F, false);
+		// (what a fire has made of it by some second: the texels changed, by what stood there, and how they look)
+		struct Told
+		{
+			int Many = 0, Wet = 0, Stray = 0, Houses = 0, Streets = 0, Passed = 0, Dark = 0, Walls = 0, Bright = 0;
+			double Glow = 0.0, StreetGlow = 0.0, Far = 0.0;
+		};
+		auto Tell = [&](double X, double Y) {
+			Told Out;
+			for (int J = 0; J < F.H; ++J)
+				for (int K = 0; K < F.W; ++K)
+				{
+					const size_t I = (static_cast<size_t>(J) * static_cast<size_t>(F.W) + static_cast<size_t>(K)) * 4;
+					const double AtX = F.X0 + (K + 0.5) * F.Step, AtY = F.Y1() - (J + 0.5) * F.Step, Off = std::hypot(AtX - X, AtY - Y);
+					const bool bHouse = Rows::House(AtX, AtY);
+					if (std::equal(&Sheet.Now[I], &Sheet.Now[I] + 4, &Sheet.Clean[I]))
+					{
+						Out.Passed += bHouse && Off < 45.0 ? 1 : 0;
+						continue;
+					}
+					++Out.Many;
+					Out.Far = std::max(Out.Far, Off);
+					Out.Wet += Rows::River(AtX) ? 1 : 0;
+					const double Glow = 1.0 - Sheet.Now[I + 3] / 255.0, Light = (Sheet.Now[I] + Sheet.Now[I + 1] + Sheet.Now[I + 2]) / 3.0;
+					(bHouse ? Out.Houses : Out.Streets) += 1;
+					(bHouse ? Out.Glow : Out.StreetGlow) += Glow;
+					Out.Bright += bHouse && Glow > 0.5 ? 1 : 0;
+					Out.Dark += bHouse && Light < 45.0 ? 1 : 0;
+					Out.Walls += bHouse && Light > 70.0 ? 1 : 0;
+				}
+			Out.Glow /= std::max(1, Out.Houses);
+			Out.StreetGlow /= std::max(1, Out.Streets);
+			return Out;
+		};
+		auto Burn = [&](Houses& Fire, double From, double Till) {
+			int Box[4] = { 0, 0, -1, -1 };
+			bool bBoxed = true;
+			for (double T = From; T <= Till + 1e-9; T += 0.5)
+				for (size_t Which = 0; Which < Fire.Count(); ++Which)
+				{
+					const std::vector<uint8_t> Before = T < From + 4.0 ? Sheet.Now : std::vector<uint8_t>();
+					const bool bAny = Fire.Paint(Sheet.Picture(), Which, T, Box);
+					for (size_t I = 0; I < Before.size(); ++I)
+					{
+						const int K = static_cast<int>(I / 4 % static_cast<size_t>(F.W)), J = static_cast<int>(I / 4 / static_cast<size_t>(F.W));
+						bBoxed = bBoxed && (Before[I] == Sheet.Now[I] || (bAny && K >= Box[0] && K <= Box[2] && J >= Box[1] && J <= Box[3]));
+					}
+				}
+			return bBoxed;
+		};
+		const double Wide = 160.0;
+		Houses One, Same, Bank, Never;
+		One.Begin(8.0, 0.0, 0.6, -0.8, 5u);
+		const std::vector<AirCityFire::Blaze::Seat> Seats = One.Catch(Sheet.Picture(), 100.0, 0.0, 0.0, Wide);
+		const bool bBoxed = Burn(One, 100.0, 103.0);
+		const Told Young = Tell(0.0, 0.0);
+		Burn(One, 103.5, 130.0);
+		const Told Full = Tell(0.0, 0.0);
+		const std::vector<uint8_t> Once = Sheet.Now;
+		Check(bBoxed && Young.Many > 50 && Full.Many > 2 * Young.Many, "the fire is in the first houses within three seconds, and in their whole quarter within half a minute; its box holds every point it changes", Said("%.0f texels, then %.0f", Young.Many, Full.Many));
+		Check(Full.Bright > 50 && Full.Glow > 0.1 && Full.StreetGlow < 0.25 * Full.Glow, "the houses glow, and the streets are dark between them", Said("%.2f of their light, the streets %.3f, %.0f texels bright", Full.Glow, Full.StreetGlow, Full.Bright));
+		Burn(One, 130.5, 480.0);
+		const Told Out = Tell(0.0, 0.0);
+		Check(Out.Bright == 0 && Out.Glow <= 0.0 && Out.StreetGlow <= 0.0, "it burns out, to the last ember", Said("%.4f and %.4f of light left", Out.Glow, Out.StreetGlow));
+		Check(Out.Dark * 10 > Out.Houses * 4 && Out.Walls * 20 > Out.Houses, "and leaves walls standing round black rooms", Said("of %.0f texels of house %.0f are black and %.0f a wall in the light", Out.Houses, Out.Dark, Out.Walls));
+		const double Stood = 100.0 * Out.Passed / std::max(1, Out.Passed + Out.Houses);
+		Check(Out.Passed > 0 && Stood < 25.0, "some houses it passed by", Said("%.1f in a hundred", Stood));
+		Sheet.Now = Sheet.Clean;
+		Same.Begin(8.0, 0.0, 0.6, -0.8, 5u);
+		Same.Catch(Sheet.Picture(), 100.0, 0.0, 0.0, Wide);
+		Burn(Same, 100.0, 130.0);
+		Check(Once == Sheet.Now, "the same fire burns the same", "");
+		// (its flames: in the order they catch, on or beside a house, a few great and many small)
+		int Great = 0, Small = 0;
+		bool bOrder = true, bOn = true;
+		for (size_t I = 0; I < Seats.size(); ++I)
+		{
+			const AirCityFire::Blaze::Seat& Seat = Seats[I];
+			bOrder = bOrder && Seat.After >= (I ? Seats[I - 1].After : 0.0) && Seat.Size > 0.1 && Seat.Size < 2.5;
+			bOn = bOn && (Rows::House(Seat.X, Seat.Y) || Rows::House(Seat.X, Seat.Y + 6.0) || Rows::House(Seat.X, Seat.Y - 6.0));
+			Great += Seat.Size > 0.75 ? 1 : 0;
+			Small += Seat.Size < 0.6 ? 1 : 0;
+		}
+		Check(Seats.size() >= 6 && bOrder && bOn && Great >= 1 && Small > Great, "a few great flames and many small, each on a house, in the order they catch", Said("%.0f, %.0f great and %.0f small", static_cast<double>(Seats.size()), Great, Small));
+		// (by the river, blown at it)
+		Sheet.Now = Sheet.Clean;
+		Bank.Begin(8.0, 0.0, 0.6, -0.8, 5u);
+		double Over = 0.0;
+		for (const AirCityFire::Blaze::Seat& Seat : Bank.Catch(Sheet.Picture(), 100.0, 368.0, 0.0, 120.0)) Over = std::max(Over, Seat.X + 22.0 * Seat.Size - 400.0);
+		Burn(Bank, 100.0, 140.0);
+		const Told Banked = Tell(368.0, 0.0);
+		Check(Bank.Count() == 1 && Banked.Many > 500 && Banked.Wet == 0 && Over < 14.0, "no water burns, and no flame on the bank reaches out over it", Said("%.0f texels, %.0f of water, %.0f m over it at the most", Banked.Many, Banked.Wet, Over));
+		// (what is not this picture's)
+		Houses::Picture None = Sheet.Picture();
+		None.Pixels = nullptr;
+		int Box[4] = { 0, 0, 0, 0 };
+		const std::vector<uint8_t> Kept = Sheet.Now;
+		Never.Begin(std::nan(""), 0.0, 0.0, 0.0, 5u);
+		Check(Never.Holds(Sheet.Picture(), 0.0, 0.0, Wide) && !Never.Holds(Sheet.Picture(), 460.0, 0.0, Wide) && !Never.Holds(Sheet.Picture(), std::nan(""), 0.0, Wide) && !Never.Holds(None, 0.0, 0.0, Wide)
+			&& Never.Catch(Sheet.Picture(), 1.0, 460.0, 0.0, Wide).empty() && Never.Catch(None, 1.0, 0.0, 0.0, Wide).empty() && Never.Catch(Sheet.Picture(), std::nan(""), 0.0, 0.0, Wide).empty()
+			&& Never.Count() == 0 && !Never.Paint(Sheet.Picture(), 0, 5.0, Box) && Kept == Sheet.Now, "a fire that could reach past the picture's edge is not its own, nor one at no place or time", "");
+		// (the kit's flames on them, from the side and from straight above: filmed from the side, they are all but gone there)
+		auto Strongest = [&](const TheaterFx::Vec& Eye, bool bRule) {
+			Recipe Asked = Fx;
+			if (!bRule) Asked.Numbers.erase("oil_fires.block.house_above");
+			TheaterFx::Battle Kit;
+			Kit.Setup(&Asked, +[](void*, double, double) { return 0.0; }, nullptr, 7u);
+			Kit.SetWind(TheaterFx::Vec(0.0, 0.0, 0.0));
+			Kit.SetDrawBeyond(Kit.AirBeyond());
+			Kit.SetFilm(true, true);
+			std::vector<TheaterFx::Battle::FireSeat> Lit;
+			for (const AirCityFire::Blaze::Seat& Seat : Seats) Lit.push_back({ TheaterFx::Vec(Seat.X, Seat.Y, 0.0), Seat.Size, Seat.After });
+			Kit.BlockFire(0.0, 900, TheaterFx::Vec(), Wide, "block", Lit);
+			const TheaterFx::Battle::View Look = ViewFrom(Eye, TheaterFx::Vec(0.0, 0.0, 0.0));
+			for (double T = 0.0; T <= 40.0 + 1e-6; T += 0.1) Kit.Draw(T, Look);
+			const size_t Each = TheaterFx::Battle::FilmTold, Per = static_cast<size_t>(Kit.PerPuff());
+			double Most = 0.0;
+			for (size_t I = 0; I * Each < Kit.Films().size(); ++I)
+				for (size_t J = 0; J < Per && Kit.Films()[I * Each] == 1.0f; ++J) Most = std::max(Most, static_cast<double>(Kit.Colours()[(I * Per + J) * 4 + 3]));
+			return Most;
+		};
+		const TheaterFx::Vec Above(0.0, -60.0, 4400.0), Aside(0.0, -4400.0, 1800.0);
+		const double Down = Strongest(Above, true), Across_ = Strongest(Aside, true), Was = Strongest(Above, false);
+		Check(Across_ > 100.0 && Down < 0.35 * Across_ && Was > 2.0 * Down, "flames filmed from the side are all but gone to an eye straight above them", Said("%.0f of 255 from there, %.0f from the side, %.0f without the rule", Down, Across_, Was));
+	}
+
 	// Ships Many, each Long by Beam metres with her deck Deck over the sea, bows to the east, alight from end to end: what is
 	// drawn of them after Seconds from Away metres to the south and half as high.
 	struct Ablaze
@@ -620,6 +793,8 @@ namespace
 		const AirSky::Field Sky = AirSky::Lay(Rec.Board.Cloud, Place);
 		Show.CloudTop = Sky.DeckTop;
 		std::unique_ptr<AirLand::Painter> Painter;
+		Close Quarter; // (the target seen close, as AirBattleTown.cpp paints it: item 154)
+		Vec Sunny;
 		AirLand::Frame Ground;
 		if (Land && !Land->IsEmpty())
 		{
@@ -637,8 +812,14 @@ namespace
 			P.Latitude = Rec.Board.Latitude;
 			P.Longitude = Rec.Board.Longitude;
 			AirLand::SunAt(Rec.Board.Latitude, P.Month, 12.5, P.NorthX, P.NorthY, P.SunX, P.SunY, P.SunZ);
+			Sunny = Vec(P.SunX, P.SunY, P.SunZ);
 			Painter = std::make_unique<AirLand::Painter>(P, Towns);
 			Ground = AirLand::Frames(P).front();
+			Quarter.Paint(*Painter, AirLand::TownFrame(P), true);
+			const AirLand::Frame& Q = Quarter.Frame;
+			const double Cells = 512.0;
+			Check(Q.Step == 2.0 && std::fmod(Q.X0 - Ground.X0, Cells) == 0.0 && std::fmod(Q.Y0 - Ground.Y0, Cells) == 0.0 && Ground.Holds(Q.X0, Q.Y0) && Ground.Holds(Q.X1() - 1.0, Q.Y1() - 1.0)
+				&& Q.Holds(P.AimX, P.AimY), "the target's close picture lies on the near one's own cells, the aim in it", Said("%.0f m square", Q.X1() - Q.X0));
 		}
 		AirDesk::Desk Desk;
 		Desk.Begin(Rec.Board, Rec.Views.front().Head.Me);
@@ -654,8 +835,10 @@ namespace
 		AirCityFire::Blaze Blaze;
 		if (Painter) Blaze.Begin(Ground, AirSky::Wind.X, AirSky::Wind.Y, static_cast<uint32_t>(Rec.Seed));
 		std::vector<uint8_t> Picture(Painter ? static_cast<size_t>(Ground.W) * static_cast<size_t>(Ground.H) * 4 : 0, static_cast<uint8_t>(110));
+		AirCityFire::Houses Lots;
+		Lots.Begin(AirSky::Wind.X, AirSky::Wind.Y, Sunny.X, Sunny.Y, static_cast<uint32_t>(Rec.Seed));
 		size_t PlainLit = 0;
-		int Alight = 0;
+		int Alight = 0, OnQuarter = 0, Glowed = 0;
 		AirDesk::TimeCut Cut;
 		// (the look back itself; the same with his hand never long off the camera; the same with his hand on it a second in)
 		AirLookBack Back, Busy, Touched;
@@ -743,11 +926,18 @@ namespace
 			for (; Lit < City.Fires().size() && City.Fires()[Lit].LitAt <= Air; ++Lit)
 			{
 				const AirCityFire::Fire& F = City.Fires()[Lit];
-				std::vector<TheaterFx::Battle::FireSeat> Houses;
-				if (Painter)
-					for (const AirCityFire::Blaze::Seat& Seat : Blaze.Catch(*Painter, Air, F.X, F.Y, F.Across)) Houses.push_back({ TheaterFx::Vec(Seat.X, Seat.Y, 0.0), Seat.Size, Seat.After });
-				if (Houses.empty()) continue;
+				// (the coarse town's fires, the row "flySharpTown" off; and the scene's own with it on, on the picture that holds it)
+				std::vector<AirCityFire::Blaze::Seat> Seats;
+				if (Painter) Seats = Blaze.Catch(*Painter, Air, F.X, F.Y, F.Across);
+				if (Seats.empty()) continue;
 				++Alight;
+				if (Lots.Holds(Quarter.Picture(), F.X, F.Y, F.Across))
+				{
+					Seats = Lots.Catch(Quarter.Picture(), Air, F.X, F.Y, F.Across);
+					++OnQuarter;
+				}
+				std::vector<TheaterFx::Battle::FireSeat> Houses;
+				for (const AirCityFire::Blaze::Seat& Seat : Seats) Houses.push_back({ TheaterFx::Vec(Seat.X, Seat.Y, 0.0), Seat.Size, Seat.After });
 				Film.BlockFire(Air, 143000 + F.Number, TheaterFx::Vec(F.X, F.Y, 0.0), F.Across, "block", Houses);
 			}
 			for (; PlainLit < Plain.Fires().size() && Plain.Fires()[PlainLit].LitAt <= Air; ++PlainLit)
@@ -759,6 +949,14 @@ namespace
 			{
 				int Box[4] = { 0, 0, 0, 0 };
 				Blaze.Paint(Which, Air, Picture.data(), true, Box);
+			}
+			for (size_t Which = 0; Which < Lots.Count(); ++Which)
+			{
+				int Box[4] = { 0, 0, 0, 0 };
+				if (!Lots.Paint(Quarter.Picture(), Which, Air, Box) || !Back.On()) continue;
+				int Now_ = 0;
+				for (size_t I = 3; I < Quarter.Now.size(); I += 4) Now_ += Quarter.Now[I] < 128 ? 1 : 0;
+				Glowed = std::max(Glowed, Now_);
 			}
 			const AirDesk::BombEye::Shot& Shot = Back.Now();
 			if (Back.On())
@@ -855,6 +1053,26 @@ namespace
 			Wet += bRiver ? 1 : 0;
 		}
 		Check(Black > 100 * Alight && Wet == 0 && Alight * 10 >= static_cast<int>(City.Fires().size()) * 8, "whole blocks of it, and none of the river", Said("%.1f hectares by the end, %.0f fires, %.0f texels of %.0f on water", Black * Ground.Step * Ground.Step / 10000.0, Alight, Wet, Black));
+		if (OnQuarter > 0)
+		{
+			int Burnt = 0, InWater = 0;
+			for (size_t I = 0; I < Quarter.Now.size(); I += 4)
+			{
+				if (std::equal(&Quarter.Now[I], &Quarter.Now[I] + 4, &Quarter.Clean[I])) continue;
+				++Burnt;
+				const int K = static_cast<int>(I / 4 % static_cast<size_t>(Quarter.Frame.W)), J = static_cast<int>(I / 4 / static_cast<size_t>(Quarter.Frame.W));
+				bool bRiver = true;
+				const int Round[5][2] = { { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+				for (const int (&By)[2] : Round)
+				{
+					const int On = Painter->What(Quarter.Frame.X0 + (K + 2 * By[0] + 0.5) * Quarter.Frame.Step, Quarter.Frame.Y1() - (J + 2 * By[1] + 0.5) * Quarter.Frame.Step);
+					bRiver = bRiver && (On == 0 || On == 3);
+				}
+				InWater += bRiver ? 1 : 0;
+			}
+			Check(OnQuarter * 10 >= Alight * 7 && Burnt > 1500 * OnQuarter && InWater == 0, "seen close, most fires are on the target's own picture, whole streets of it burnt and none of the river", Said("%.0f fires of %.0f, %.1f hectares by the end, %.0f texels on water", OnQuarter, Alight, Burnt * 4.0 / 10000.0, InWater));
+			Check(Glowed > 60 * OnQuarter, "its houses glow while the camera looks back", Said("%.0f texels brightly, %.0f a fire", Glowed, static_cast<double>(Glowed) / OnQuarter));
+		}
 		Check(Pieces > 0 && Pieces <= Kit.Room() * 6 / 10, "the fires leave the kit room for the rest", Said("%.0f pieces at the most of %.0f", Pieces, Kit.Room()));
 		Check(FilmPieces > 0 && FilmBombed <= Film.Room() / 2 && FilmPieces <= Film.Room() * 8 / 10, "and so do the filmed ones, the more so while the bombs' own dust hangs", Said("%.0f pieces then, %.0f at the most of %.0f", FilmBombed, FilmPieces, Film.Room()));
 		Check(LookFrames > 0 && FlamesSeen == LookFrames, "filmed flames stand in the look back on every frame, five a fire at the least", Said("%.0f of %.0f frames", FlamesSeen, LookFrames));
@@ -918,7 +1136,20 @@ namespace
 			"lit in the ground's own kit, a \"city\" fire or with the filmed fire a \"block\"", std::to_string(Count(City, "GroundKit()")));
 		// (item 153: from house to house only with both rows on, on the painted ground's own pixels, each fire's box alone sent)
 		Check(Count(City, "S.bCityBlocks = S.bCityBurns && FLandLive::RuleNow(TEXT(\"flyGroundFire\"));") == 1 && Count(City, "S.bCityBlocks ? AirCityFire::Tune::Blocks() : AirCityFire::Tune()") == 1 && Count(City, "if (!S.bCityBlocks)") == 1
-			&& Count(City, "if (!S.bCityBlaze || !CityPicture())") == 1 && Count(City, "UpdateBoxAll(LandPictures[0], LandNear, Box[0], Box[1], Box[2], Box[3], 3);") == 1, "from house to house with the filmed fire alone, painted on the near picture", "");
+			&& Count(City, "\tif (!CityPicture())\n\t{\n\t\treturn;") == 1 && Count(City, "UpdateBoxAll(LandPictures[0], LandNear, Box[0], Box[1], Box[2], Box[3], 3);") == 1, "from house to house with the filmed fire alone, painted on the near picture", "");
+		// (item 154: the target seen close; painted after the take-off's field, laid before anything burns, its fires its own)
+		std::string Near, Content;
+		ReadText(Root + "/Battle/AirBattleTown.cpp", Near);
+		ReadText(Root + "/../../Tools/build_content.py", Content);
+		Check(Count(Rules, "{ TEXT(\"flySharpTown\"), TEXT(\"The target seen close\")") == 1 && Count(Rules, "TEXT(\"TheaterAirNoSharpTown\"), false, TEXT(\"TheaterAirSharpTown\") }") == 1
+			&& Count(Ship, "{ TEXT(\"flySharpTown\"), EKind::LandRule") == 1 && Count(City, "S.bSharpTown = FLandLive::RuleNow(TEXT(\"flySharpTown\"));") == 1, "the row flySharpTown on the card and in the ship list, read as the battle opens", "");
+		const std::string Step = Body(Near, "void AAirBattle::TownStep()"), Lit = Body(City, "void AAirBattle::CityFires(");
+		const size_t Home = Tick.find("\tHomeStep();"), TownAt = Tick.find("\tTownStep();"), DrawAt = Tick.find("\tDraw(Real);");
+		Check(Home < TownAt && TownAt < DrawAt && DrawAt != std::string::npos && Count(Step, "if (!S.bSharpTown || S.bTownGone || TownPicture)") == 1 && Count(Step, "!bHomeDone && (!HomeMade.IsValid() || HomeMaking())") == 1
+			&& Count(Step, "if (S.CityBlaze.Count() > 0)") == 1 && Count(Step, "EParallelForFlags::BackgroundPriority") == 2, "painted after the take-off's field, at the background's priority, and left out where fires burn already", "");
+		Check(Lit.find("S.CityHouses.Holds(TownMade->Picture(), Fire.X, Fire.Y, Fire.Across)") < Lit.find("S.CityBlaze.Catch(") && Count(Lit, "TownSend(Box);") == 1 && Count(Body(Scene, "void AAirBattle::ScarLand("), "TownScar(X, Y, Kilograms);") == 1,
+			"a fire it holds burns its houses, any other the near picture's, and a bomb leaves its hole on both", "");
+		Check(Count(Near, "M_AirTown.M_AirTown") == 1 && Count(Content, "(\"M_AirTown\", build_air_town_or_tell)") == 1 && Count(Content, "m = new_material(\"M_AirTown\")") == 1, "its light is M_AirTown's, built with the rest of the content", "");
 	}
 }
 
@@ -947,6 +1178,7 @@ int main(int Argc, char** Argv)
 	Choice();
 	Filmed(Fx);
 	HouseToHouse(Fx);
+	HouseByHouse(Fx);
 	EndToEnd(Fx);
 	for (int I = 3; I < Argc; ++I) Play(Argv[I], Towns, Fx);
 	std::printf("%s\n", Failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
