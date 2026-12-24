@@ -98,8 +98,9 @@ public:
 	 * column against a ship's side) and "churn" (the white water round a ship going down: no flash and no jolt).
 	 * With bOnArmour a hit draws its sparks on the plate and no column, on water too. Inboard: on water, the way from the
 	 * column to the ship it stands beside, for a row that leans over her (spout.inboard: sea_torpedo); zero, or a row
-	 * without it, as before. */
-	void ShellOfSize(const FVector& WorldAt, const FString& Size, const FString& Ground, bool bOnArmour = false, const FVector& Inboard = FVector::ZeroVector);
+	 * without it, as before. Goes: on a ship under way, her velocity (world units a second), which the filmed burst on her
+	 * steel (sizes.<size>.deck) is born with. */
+	void ShellOfSize(const FVector& WorldAt, const FString& Size, const FString& Ground, bool bOnArmour = false, const FVector& Inboard = FVector::ZeroVector, const FVector& Goes = FVector::ZeroVector);
 	/** An armour-piercing round that misses and skips along Heading: a low spurt of earth, no crown, no crater. */
 	void Skip(const FVector& WorldAt, const FVector& Heading, const FString& Ground);
 	/** A gun firing: its muzzle at WorldAt, pointing along Facing. Gun is "rifle", "mg", "tank_gun", "at_gun",
@@ -214,8 +215,8 @@ public:
 	 * smoke boiling off its top, lighting the ground while it burns. A vehicle's fuel 6 to 10 m (about 1 to 1.5 s),
 	 * an aircraft's crash or a fuel dump 15 to 25 m (1.5 to 2 s). Velocity: what it was moving at (a crashing
 	 * aeroplane's, a truck's), of which the fire keeps a little. Call it at the moment the fuel goes; a fire that
-	 * burns on after it is Burn's, called with it. */
-	void FuelBall(const FVector& WorldAt, float AcrossMetres, const FVector& Velocity = FVector::ZeroVector);
+	 * burns on after it is Burn's, called with it. Goes: of a ship under way it goes up on, as ShellOfSize's. */
+	void FuelBall(const FVector& WorldAt, float AcrossMetres, const FVector& Velocity = FVector::ZeroVector, const FVector& Goes = FVector::ZeroVector);
 	/** The crew puts that fire out over OverSeconds (0: the recipe's 6 to 12 s): its flames are eaten back from the
 	 * edges to the seat, shrinking steadily and never all gone and back; a dull glow and small flickering embers
 	 * stay 10 to 20 s; its smoke pales from black through grey to grey-white and is gone inside about a minute. How "water" (a ship's hoses: a surge of white steam at the
@@ -272,6 +273,10 @@ public:
 	 * From: where along her it breaks out, a share of half her length from WorldAt, her stern -1 and her bow 1, and it runs
 	 * from there to both ends in the row's run_s (Effects/ShipFireRun.h); outside that, all of her takes at once. */
 	void ShipFire(int32 Id, const FVector& WorldAt, float ReachMetres, const FString& Kind, const FVector& Lies, float HalfBeamMetres, double UntilSeconds = 0.0, float SinceSeconds = 0.0f, float From = 9.0f);
+	/** That fire on a ship that still moves: WorldAt and Lies as ShipFire's, where they are now, and Velocity how she goes
+	 * (world units a second; none once she lies still). Every frame while she moves, the first right after ShipFire. The flames go
+	 * with her and lean aft, and the smoke streams astern while she has way on. */
+	void ShipFireMove(int32 Id, const FVector& WorldAt, const FVector& Lies, const FVector& Velocity);
 	/** One burning house of BlockFire's: where, how big its flames are as a share of the row's, and how many seconds after
 	 * the fire was lit it catches. */
 	struct FBurningHouse

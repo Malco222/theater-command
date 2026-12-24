@@ -123,6 +123,8 @@ namespace SeaLookSwitches
 		{ "TheaterSeaBroadside=", "0", "with Fire", "broadside", true },
 		// (and the columns of water, which stood like white claws on the Mac that day: moving pictures, in the filmed fires' material)
 		{ "TheaterSeaSplashFilm=", "0", "with Fire", "splashes", true },
+		// (and a hit on a ship, which showed nothing from where the camera watches: a ball of fire that turns into its own smoke)
+		{ "TheaterSeaStruck=", "0", "with Fire", "struck ships", true },
 		// (the ship detail plan, round 1: the ships at sea, each for review pictures until the art director's Mac check; the
 		// light, the file's shade on each point and the top light, which takes a value (off or 0, none; 1 or on, 0.10; or a
 		// top light from 0.0 to 0.30: TakeReviewNumber); the skin, the rust ramp and the material's own wear; the shade,

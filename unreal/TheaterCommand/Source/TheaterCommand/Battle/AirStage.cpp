@@ -895,6 +895,8 @@ void AAirStage::LieOf(const FShip& Ship, FShipLie& Lie) const
 	Lie.Beam = Ship.Beam;
 	Lie.High = Ship.High;
 	Lie.UnitsPerMetre = UnitsPerMetre;
+	Lie.Goes = Ship.Goes;
+	Lie.bSteel = bSteelHits;
 	Lie.bAtSea = !Ship.bHarbour && !Ship.bDocked;
 	Lie.Decks = DecksOf(Ship);
 	if (!Lie.Decks || !Ship.Hull)
@@ -2424,7 +2426,15 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 		// from the flames up, so it joins the column and hides nothing; five drawn alike read as a row of candles, the Mac's
 		// Midway of 24 December 2026)
 		// (and where the scene burns her whole, SetWholeFires, none of these: BurnOil's one fire has all her length)
-		const bool bFilmed = Effects->IsFilmed(), bWhole = bWholeFires && bFilmed;
+		const bool bFilmed = Effects->IsFilmed();
+		bool bWhole = bWholeFires && bFilmed;
+		if (bWhole)
+		{
+			// (at once, under way or not: she takes it with her, RideWhole. With no room for one more such fire, the five)
+			Ship->Booms = 0;
+			BurnOil(*Ship, Now);
+			bWhole = OilLit.Contains(Id);
+		}
 		int32 Room = bWhole ? 0 : FMath::Max(2, FShipLooks::MostFires - Looks.FiresOn(Id, Now));
 		Ship->Booms = bWhole ? 0 : -1;
 		for (const FVector2D& Fire : { FVector2D(-0.4, 0.7), FVector2D(0.4, 0.9), FVector2D(0.0, 0.45), FVector2D(-0.2, 1.0), FVector2D(0.2, 0.6) })
@@ -2527,8 +2537,9 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 			Looks.Light(Id, Lie, 0.0, Ship->Beam * 0.6, 600.0, Now, Effects, false);
 		}
 	}
-	// (her oil: at once where she lies still; a ship under way runs on out of it, so it waits for her, LightOil)
-	Ship->bOilOwed = Ship->bUnderWay;
+	// (her oil: at once where she lies still; a ship under way runs on out of it, so it waits for her, LightOil, unless it is
+	// the fire along all of her, which goes with her)
+	Ship->bOilOwed = Ship->bUnderWay && !OilLit.Contains(Id);
 	if (!Ship->bUnderWay)
 	{
 		BurnOil(*Ship, Now);
@@ -2564,6 +2575,11 @@ void AAirStage::BurnOil(FShip& Ship, double Now)
 			int32 Least = -1;
 			for (const TPair<int32, int32>& Lit : OilLit)
 			{
+				const FShip* Other = Ships.Find(Lit.Key);
+				if (Other && Other->Booms >= 0)
+				{
+					continue; // (ablaze from end to end: put out, she would stand there with nothing on her at all)
+				}
 				if (Lit.Value < Rank && (Least < 0 || Lit.Value < OilLit.FindRef(Least)))
 				{
 					Least = Lit.Key;
@@ -2636,6 +2652,9 @@ void AAirStage::BurnWhole(FShip& Ship, double Now)
 	}
 	Effects->ShipFire(238000 + Ship.Given.Id, FShipLooks::InWorld(Lie, FVector(-Shift * Half, 0.0, DeckZ)), static_cast<float>(Ship.Long * 0.6), TEXT("wall"),
 		FShipLooks::WayInWorld(Lie, FVector(-1.0, 0.0, 0.0)) * Half, static_cast<float>(0.42 * Ship.Beam), 0.0, Since, bAtOnce ? 9.0f : static_cast<float>(Ship.BurnsFrom));
+	Ship.BurnsDeck = DeckZ;
+	Ship.bBurnsGoing = Ship.bUnderWay;
+	RideWhole(Ship);
 	if (ScarredSteel() && !Ship.FineName.IsEmpty())
 	{
 		// What it leaves on her: burnt out along all of it, black from side to side, marks so close that they run together. (Fewer
@@ -2652,6 +2671,21 @@ void AAirStage::BurnWhole(FShip& Ship, double Now)
 			Ship.Scars.Take(static_cast<float>((Lies + Shift) * Half), static_cast<float>((K % 2 ? 0.15 : -0.15) * Ship.Beam), static_cast<float>(DeckZ), 0, Soot, Now + Later, ShipScarCore::FireSpreads);
 		}
 	}
+}
+
+void AAirStage::RideWhole(FShip& Ship)
+{
+	// A ship lost to fire runs on for a minute or two before her way is off her, and her fire goes with her: its place each frame
+	// as BurnWhole laid it, and how she goes, by which its flames lean and its smoke is left astern.
+	if (!Ship.bBurnsGoing || !Effects)
+	{
+		return;
+	}
+	FShipLie Lie;
+	LieOf(Ship, Lie);
+	const double Half = 0.5 * Ship.Long;
+	Effects->ShipFireMove(238000 + Ship.Given.Id, FShipLooks::InWorld(Lie, FVector(-WholeShift(Ship.Given.Id) * Half, 0.0, Ship.BurnsDeck)),
+		FShipLooks::WayInWorld(Lie, FVector(-1.0, 0.0, 0.0)) * Half, Ship.Goes);
 }
 
 void AAirStage::Explosions(FShip& Ship, double Now)
@@ -2685,11 +2719,11 @@ void AAirStage::Explosions(FShip& Ship, double Now)
 		// Petrol: a ball of fire off the deck. A bomb or a warhead: a burst that throws her deck about.
 		if (K % 3 != 1)
 		{
-			Effects->FuelBall(Where + FVector(0.0, 0.0, 0.1 * Ship.Beam * UnitsPerMetre), Shown.FRandRange(0.45f, 0.8f) * static_cast<float>(Ship.Beam), FVector(0.0, 0.0, Shown.FRandRange(5.0f, 11.0f) * UnitsPerMetre));
+			Effects->FuelBall(Where + FVector(0.0, 0.0, 0.1 * Ship.Beam * UnitsPerMetre), Shown.FRandRange(0.45f, 0.8f) * static_cast<float>(Ship.Beam), FVector(0.0, 0.0, Shown.FRandRange(5.0f, 11.0f) * UnitsPerMetre), Ship.Goes);
 		}
 		if (K % 3 != 0)
 		{
-			Effects->ShellOfSize(Where, K == 1 ? TEXT("bomb500") : TEXT("bomb250"), TEXT("town"), true);
+			Effects->ShellOfSize(Where, K == 1 ? TEXT("bomb500") : TEXT("bomb250"), TEXT("town"), true, FVector::ZeroVector, Ship.Goes);
 		}
 	}
 }
@@ -2858,6 +2892,20 @@ int32 AAirStage::BombOnOil(const FVector& WorldAt, TArray<TPair<FVector, float>>
 void AAirStage::Advance(double Now)
 {
 	Clock = Now;
+	// How each ship under way goes (Steer lays her; a leap, as where a run of pictures skips ahead, is no speed of hers).
+	for (TPair<int32, FShip>& Pair : Ships)
+	{
+		FShip& Ship = Pair.Value;
+		if (!Ship.bUnderWay || Now == Ship.GoesAt)
+		{
+			continue;
+		}
+		const FVector Here = GetActorTransform().TransformPosition(Ship.Base);
+		const FVector Goes = Ship.GoesAt >= 0.0 && Now > Ship.GoesAt ? (Here - Ship.GoesFrom) / (Now - Ship.GoesAt) : FVector::ZeroVector;
+		Ship.Goes = Goes.Size() < 40.0 * UnitsPerMetre ? Goes : FVector::ZeroVector;
+		Ship.GoesFrom = Here;
+		Ship.GoesAt = Now;
+	}
 	// The steps of each hit's look now due, played where she lies now.
 	Looks.Advance(Now, Effects, [this](int32 Id, FShipLie& Lie)
 	{
@@ -2878,6 +2926,7 @@ void AAirStage::Advance(double Now)
 	for (TPair<int32, FShip>& Pair : Ships)
 	{
 		MoveShip(Pair.Value, Now);
+		RideWhole(Pair.Value);
 		if (Pair.Value.Booms >= 0)
 		{
 			Explosions(Pair.Value, Now);

@@ -999,6 +999,17 @@ namespace TheaterFx
 	// ---------------------------------------------------------------------------------------------------------------
 	// Where a thing is
 
+	// (how far a piece has come of itself on the ship's way it was born with, and how fast it still goes on it: Bit::Carry)
+	static Vec CarriedTo(const Bit& B, double Age)
+	{
+		return B.Carry * (B.CarryFades > 0.0 ? B.CarryFades * (1.0 - std::exp(-Age / B.CarryFades)) : std::min(Age, B.CarryFor));
+	}
+
+	static Vec CarriedOn(const Bit& B, double Age)
+	{
+		return B.CarryFades > 0.0 ? B.Carry * std::exp(-Age / B.CarryFades) : Age < B.CarryFor ? B.Carry : Vec();
+	}
+
 	Vec Battle::Where(const Bit& B, double Age) const
 	{
 		// (a moving ship's flame or fragment, BurnMove: its own flight, and the ship's way it was born with)
@@ -1007,7 +1018,7 @@ namespace TheaterFx
 		{
 			// (smoke going into the air, Lingering: it climbs on, and the cloud grows as it thins, each puff standing
 			// further from the cloud's middle, level with the ground. Here, so whoever asks where it is is told the same)
-			Vec P = B.bCarried ? Own + B.Carry * std::min(Age, B.CarryFor) : Own;
+			Vec P = B.bCarried ? Own + CarriedTo(B, Age) : Own;
 			const double TailFrom = B.Hold * B.Life;
 			const double TailOwn = Clamp01((Age - TailFrom) / std::max(B.Life - TailFrom, 1e-6));
 			const double TailInto = B.TailGoBy > 0.0 ? TailOwn * std::min(B.TailGoBy, 1.0) : TailOwn;
@@ -1021,7 +1032,7 @@ namespace TheaterFx
 			}
 			return P;
 		}
-		return B.bCarried ? Own + B.Carry * std::min(Age, B.CarryFor) : Own;
+		return B.bCarried ? Own + CarriedTo(B, Age) : Own;
 	}
 
 	Vec Battle::WhereOwn(const Bit& B, double Age) const
@@ -1065,7 +1076,7 @@ namespace TheaterFx
 	{
 		// (a moving ship's flame or fragment: its own going, and the ship's way while it still has it)
 		const Vec Own = GoingOwn(B, Age);
-		return B.bCarried && Age < B.CarryFor ? Own + B.Carry : Own;
+		return B.bCarried && (B.CarryFades > 0.0 || Age < B.CarryFor) ? Own + CarriedOn(B, Age) : Own;
 	}
 
 	Vec Battle::GoingOwn(const Bit& B, double Age) const
@@ -1170,7 +1181,7 @@ namespace TheaterFx
 		return Has(Switch) && !(Num(Switch, 1.0) >= 0.5) ? "earth" : Ground;
 	}
 
-	void Battle::Shell(double Now, const Vec& AtIn, const char* SizeIn, const char* GroundIn, bool bOnArmour, const Vec& Inboard)
+	void Battle::Shell(double Now, const Vec& AtIn, const char* SizeIn, const char* GroundIn, bool bOnArmour, const Vec& Inboard, const Vec& Goes)
 	{
 		GroundIn = GroundOn(GroundIn); // (a ground whose own switch is off is drawn as earth)
 		// (a hit whose place or moment is no number, or lies beyond any field or battle, is no hit: every point of it
@@ -1200,7 +1211,7 @@ namespace TheaterFx
 		const double Within = SafeNum(Num(S + "shake_within_m", 40.0), 0.0, 1e5, 40.0);
 		// (a size with quiet 1 is water moved by no explosion, the white water round a sinking ship: no flash and no jolt)
 		const bool bQuiet = Num(S + "quiet", 0.0) > 0.0;
-		if (bOnArmour && DeckBurst(Now, AtIn, Size, D))
+		if (bOnArmour && DeckBurst(Now, AtIn, Goes, Size, D))
 		{
 		}
 		else if (bOnArmour)
@@ -5794,7 +5805,7 @@ namespace TheaterFx
 		}
 	}
 
-	void Battle::FilmBall(double Now, const Vec& At, const Vec& Vel, double Across, double FireS, double Lift, const std::string& P, Dice& D)
+	void Battle::FilmBall(double Now, const Vec& At, const Vec& Vel, const Vec& Goes, double Across, double FireS, double Lift, const std::string& P, Dice& D)
 	{
 		// (petrol going up on a deck or on the ground, 24 December 2026; Battle/AIR-SCENE.md item 162. FuelBall's own is some fifty
 		// lumps of one flat colour each, and on the MacBook Air it was a pale yellow flower at 200 m and an orange ball with an
@@ -5816,6 +5827,7 @@ namespace TheaterFx
 		const int Tongues = static_cast<int>(SafeNum(Num(P + "tongues", 6.0), 0.0, 40.0, 6.0)), Stem = static_cast<int>(SafeNum(Num(P + "stem", 3.0), 0.0, 20.0, 3.0));
 		const Rgb Smoke = Picture(P + "colour", Rgb::FromPicture(34, 31, 29)), Aged = Picture(P + "old", Rgb::FromPicture(62, 58, 55));
 		const double Foot = std::max(At.Z, Height(At.X, At.Y)), Reach = SafeNum(Num(P + "beyond_m", 0.0), 0.0, 1.0e5, 0.0);
+		const bool bGoes = Goes.Length() > 0.5 && Goes.Length() < 60.0; // (none, or no number: the same dice as ever)
 		for (int I = 0; I < N + Tongues + Stem; ++I)
 		{
 			const bool bTongue = I >= N && I < N + Tongues, bStem = I >= N + Tongues;
@@ -5859,12 +5871,26 @@ namespace TheaterFx
 			B.FilmRollS = 1.8;
 			B.LeastPx = 2.0;
 			B.LeastKeep = 0.4;
+			if (bGoes)
+			{
+				// (born with her way on it. Its outside loses that to the air at once and its heart later, and what still comes out
+				// of the hole goes on with her longest: so it is drawn out from where it burst to where she is, one smoke. Left to
+				// the air whole it stood over the sea astern of her as a black balloon. The stem's pieces share that way out evenly,
+				// or it comes apart into two or three smokes)
+				B.bCarried = true;
+				B.Carry = Goes;
+				const double Throw = D.U(), Keeps = bStem ? (I - N - Tongues + Throw) / Stem : Throw;
+				// (a small shell's smoke is stopped sooner than a half-ton bomb's: as long a trail of so few pieces would be a row of balls)
+				const double Slowed = std::sqrt(std::clamp(Across / 25.0, 0.04, 1.5));
+				B.CarryFades = Slowed * (bStem ? 1.5 + 3.0 * Keeps : bTongue ? 0.2 + 0.4 * Keeps : 0.4 + (0.5 + 1.6 * (1.0 - T)) * Keeps);
+			}
 			Bits.push_back(B);
 		}
 		// (the air round it alight for a blink, soft to nothing at its edge)
 		Bit H;
 		H.Born = Now;
 		H.From = At + ZUp * (0.4 * Rc);
+		H.Vel = bGoes ? Goes : Vec();
 		H.Life = 0.16;
 		H.R0 = 0.7 * Rc;
 		H.R1 = 1.5 * Rc;
@@ -5882,7 +5908,7 @@ namespace TheaterFx
 		Bits.push_back(H);
 	}
 
-	bool Battle::DeckBurst(double Now, const Vec& At, const std::string& Size, Dice& D)
+	bool Battle::DeckBurst(double Now, const Vec& At, const Vec& Goes, const std::string& Size, Dice& D)
 	{
 		// (AIR-SCENE.md item 162: a bomb that hit a ship was drawn as Armour draws a shell off a tank, a puff a metre or two wide and
 		// some sparks, so from a raid's own distance a half-ton bomb bursting on a carrier's deck was one grey dot. It goes off
@@ -5895,9 +5921,10 @@ namespace TheaterFx
 		}
 		auto Of = [&](const char* Key, double Usual, double Least, double Most) { return SafeNum(Num(P + Key, Usual), Least, Most, Usual); };
 		const double Across = Of("across_m", 16.0, 1.0, 80.0) * D.U(0.88, 1.12), FireS = Of("fire_s", 0.5, 0.05, 5.0), Climb = Of("climb_m", Across, 0.0, 200.0);
-		FilmBall(Now, At, Vec(), Across, FireS, Climb, P, D);
+		FilmBall(Now, At, Vec(), Goes, Across, FireS, Climb, P, D);
 		const int Scraps = static_cast<int>(Of("scraps", 16.0, 0.0, 80.0));
 		const Rgb Hot = Rgb::FromPicture(255, 196, 110), Wood = Rgb::FromPicture(46, 38, 30);
+		const Vec Hers = Goes.Length() < 60.0 ? Goes : Vec();
 		for (int I = 0; I < Scraps; ++I)
 		{
 			// (every third alight; thrown as far as the ball is wide and over it, and down again)
@@ -5907,7 +5934,7 @@ namespace TheaterFx
 			B.Form = Bit::Shape::Streak;
 			B.Born = Now + D.U(0.0, 0.04);
 			B.From = At + ZUp * (0.1 * Across);
-			B.Vel = Vec(std::cos(Way) * (1.1 - Up), std::sin(Way) * (1.1 - Up), Up) * (std::sqrt(2.0 * 9.8 * Across) * D.U(0.9, 1.9));
+			B.Vel = Vec(std::cos(Way) * (1.1 - Up), std::sin(Way) * (1.1 - Up), Up) * (std::sqrt(2.0 * 9.8 * Across) * D.U(0.9, 1.9)) + Hers;
 			B.Gravity = 9.8;
 			B.Drag = 0.35;
 			B.Life = D.U(1.2, 2.6);
@@ -14060,6 +14087,56 @@ namespace TheaterFx
 		Sources.push_back(S);
 	}
 
+	void Battle::ShipFireMove(double Now, int Id, const Vec& AtIn, const Vec& Lies, const Vec& Velocity)
+	{
+		const double Half = std::hypot(Lies.X, Lies.Y);
+		if (!IsAPlace(AtIn) || !(std::fabs(Now) <= 1.0e9) || !(Half > 1.0) || !(Half < 1000.0))
+		{
+			return;
+		}
+		for (size_t I = Sources.size(); I-- > 0;)
+		{
+			Source& S = Sources[I];
+			if (S.Kind != 2 || S.Id != Id || !S.bLine)
+			{
+				continue;
+			}
+			// (as ShipFire laid it: the burning part of her, about its own middle)
+			const Vec Ahead = Vec(Lies.X, Lies.Y, 0.0) * (1.0 / Half), Was = S.At, WasA = S.SlickA, WasB = S.SlickB;
+			const Vec At = Vec(AtIn.X, AtIn.Y, std::max(AtIn.Z, Height(AtIn.X, AtIn.Y))) + Ahead * (0.5 * (S.Oil.Line.A + S.Oil.Line.B) * Half);
+			const bool bTurned = WasA.Dot(Ahead) < WasA.Length() * (1.0 - 1e-12);
+			if (bTurned)
+			{
+				S.SlickA = Ahead * WasA.Length();
+				S.SlickB = Vec(-Ahead.Y, Ahead.X, 0.0) * WasB.Length();
+			}
+			// (what lies on her goes round with her too, each piece as far along her and to one side as it was: MoveSource
+			// takes them along, and no farther)
+			const double LongSq = std::max(WasA.Dot(WasA), 1e-6), WideSq = std::max(WasB.Dot(WasB), 1e-6);
+			auto Turned = [&](const Vec& P)
+			{
+				const Vec Off = P - Was;
+				return Was + S.SlickA * (Off.Dot(WasA) / LongSq) + S.SlickB * (Off.Dot(WasB) / WideSq) + ZUp * Off.Z;
+			};
+			if (S.Ride != 0 && bTurned)
+			{
+				for (Bit& B : Bits)
+				{
+					if (B.Ride == S.Ride)
+					{
+						B.From = Turned(B.From);
+					}
+				}
+			}
+			for (Vec& Head : S.Heads)
+			{
+				Head = (bTurned ? Turned(Head) : Head) + (At - Was);
+			}
+			MoveSource(S, Now, At, Velocity);
+			return; // (the last of that Id: one lit again stands behind the one it put out)
+		}
+	}
+
 	void Battle::BlockFire(double Now, int Id, const Vec& AtIn, double Reach, const char* Kind, const std::vector<FireSeat>& Seats, double Until, double Since)
 	{
 		const size_t Before = Sources.size();
@@ -14112,7 +14189,7 @@ namespace TheaterFx
 			const Source& S = Sources[I];
 			if (S.Kind == 2 && S.Id == Id)
 			{
-				const bool bOval = S.Oil.SlickLong > 0.0; // (else its heads stand in a round place)
+				const bool bOval = S.Oil.SlickLong > 0.0 || S.bLine; // (else its heads stand in a round place)
 				Long = bOval ? S.SlickA : Vec(S.Oil.HeadSpread * S.Across, 0.0, 0.0);
 				Wide = bOval ? S.SlickB : Vec(0.0, S.Oil.HeadSpread * S.Across, 0.0);
 				return true;
@@ -15816,6 +15893,13 @@ namespace TheaterFx
 		if (S.bLine || !S.Houses.empty())
 		{
 			B.FilmSeat = Vec(B.From.X, B.From.Y, S.At.Z);
+			if (S.bLine && S.bMoves && S.Vel.Length() > 0.5)
+			{
+				// (a ship under way leaves it astern: it glows while there is still burning deck under it, and goes dark past the end)
+				const Vec Aft = Vec(S.Vel.X, S.Vel.Y, 0.0).Unit(Vec(1.0, 0.0, 0.0)) * -1.0;
+				B.FilmSeatGoes = Vec(S.Vel.X, S.Vel.Y, 0.0);
+				B.FilmFree = std::max(0.0, std::fabs(S.SlickA.Dot(Aft)) - (B.From - S.At).Dot(Aft));
+			}
 			B.FilmFloor = S.Oil.LineFoot > 0.0 ? S.At.Z : B.FilmFloor;
 			B.FilmReach = S.Oil.FilmReachM > 0.0 ? S.Oil.FilmReachM : B.FilmReach;
 			B.FilmGlow = B.FilmGlow > 0.0 ? S.Oil.FilmGlow.Pick(D) : 0.0;
@@ -15927,12 +16011,12 @@ namespace TheaterFx
 		const double All = Day * (std::fabs(Side) + Above + FilmFront * Front) + Sky + 0.12;
 		const double Aside = 0.94 * Day * std::fabs(Side) / All, Over = 0.94 * (Day * Above + Sky) / All;
 		// (the fire's glow: on what hangs over its seat, soon gone higher up and beside it)
-		const double Higher = std::max(0.0, Mid.Z - 0.5 * Rad - B.FilmSeat.Z), Beside = std::max(0.0, std::hypot(Mid.X - B.FilmSeat.X, Mid.Y - B.FilmSeat.Y) - 2.0 * B.FilmReach);
+		const double Higher = std::max(0.0, Mid.Z - 0.5 * Rad - B.FilmSeat.Z), Beside = std::max(0.0, std::hypot(Mid.X - B.FilmSeat.X - Age * B.FilmSeatGoes.X, Mid.Y - B.FilmSeat.Y - Age * B.FilmSeatGoes.Y) - (B.FilmFree >= 0.0 ? B.FilmFree : 2.0 * B.FilmReach));
 		const double Now = B.Born + Age, Flicker = 1.0 + 0.10 * std::sin(8.7 * Now) + 0.08 * std::sin(13.9 * Now + 1.3); // (as the flames do, all of a fire's smoke at once)
 		// (a blast's billow: how hot its skin still is, and the fire in its folds, which lasts twice as long)
 		const double Skin = bBlast ? B.FilmBorn * std::exp(-std::pow(Age / B.FilmHeat, 1.6)) : 0.0;
 		const double Folds = bBlast ? 5.0 * B.FilmBorn * std::exp(-std::pow(Age / (2.0 * B.FilmHeat), 1.4)) : 0.0;
-		const double Glow = Folds + Clamp01(B.FilmGlow * Flicker * (bSlip ? std::exp(-Age / std::max(0.02, B.FilmReach)) : std::exp(-(Higher + Beside) / B.FilmReach)));
+		const double Glow = Folds + Clamp01(B.FilmGlow * Flicker * (bSlip ? std::exp(-Age / std::max(0.02, B.FilmReach)) : std::exp(-(Higher + (B.FilmFree >= 0.0 ? 3.0 : 1.0) * Beside) / B.FilmReach)));
 		// (burning oil's smoke is black, not brown: most of its colour is its own grey, as in the flames' pictures. Young it
 		// stays near black over the fire)
 		const double Young = std::exp(-Age / 6.0);
@@ -17110,7 +17194,7 @@ namespace TheaterFx
 		}
 	}
 
-	void Battle::FuelBall(double Now, const Vec& AtIn, double AcrossIn, const Vec& VelIn)
+	void Battle::FuelBall(double Now, const Vec& AtIn, double AcrossIn, const Vec& VelIn, const Vec& Goes)
 	{
 		// fuel_ball, the art director's ruling of 21 November (section 2): bursts are earth and smoke, never a petrol
 		// fireball; "rolling fireballs only from fuel: a vehicle 6 to 10 m for 1 to 1.5 s, an aircraft crash or a dump
@@ -17152,7 +17236,7 @@ namespace TheaterFx
 		const bool bFilmed = bFilmSmoke && Has(P + "filmed.per_m");
 		if (bFilmed)
 		{
-			FilmBall(Now, At, Vel, Across, FireS, Lift, P + "filmed.", D);
+			FilmBall(Now, At, Vel, Goes, Across, FireS, Lift, P + "filmed.", D);
 		}
 		const double Buoy = 2.0 * Lift / std::max(FireS * FireS, 1e-3);
 		const Rgb FireCol = Picture(P + "colour", Rgb::FromPicture(250, 136, 22));

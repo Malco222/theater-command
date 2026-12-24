@@ -5,7 +5,8 @@
 #
 #     Tools/sea_fire/run.sh [out folder]          (default ${TMPDIR:-/tmp}/sea_fire)
 #
-# What it checks: sea_fire_test.cpp's head. SEA_FIRE_ONE=g++ builds with one compiler only. SEA_FIRE_BEFORE=<folder with
+# What it checks: sea_fire_test.cpp's head, and sea_struck_test.cpp's (a hit on a ship, and a ship lost to fire that runs on:
+# the row "seastruck"). SEA_FIRE_ONE=g++ builds with one compiler only. SEA_FIRE_BEFORE=<folder with
 # an older kit's Effects/ and Battle/LandJson.*>: prints that kit's sum beside, instead of the one in golden-film-off.txt.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -30,12 +31,23 @@ Build() {
   $CC "$OUT/core_$NAME.o" "$OUT/json_$NAME.o" "$OUT/test_$NAME.o" -o "$OUT/sea_fire_$NAME"
 }
 
+# The second test, with the same kit: struck <compiler> <name> [extra flags].
+Struck() {
+  local CC="$1" NAME="$2"
+  shift 2
+  rm -f "$OUT/struck_$NAME.txt" "$OUT/struck_$NAME.ok"
+  nice -n 10 $CC $FLAGS "$@" -I"$SRC" -c "$HERE/sea_struck_test.cpp" -o "$OUT/struck_$NAME.o"
+  $CC "$OUT/core_$NAME.o" "$OUT/json_$NAME.o" "$OUT/struck_$NAME.o" -o "$OUT/sea_struck_$NAME"
+  if nice -n 10 "$OUT/sea_struck_$NAME" "$ROOT" > "$OUT/struck_$NAME.txt"; then touch "$OUT/struck_$NAME.ok"; fi
+}
+
 One() {
   local CC="$1" NAME="$2"
   shift 2
   rm -f "$OUT/$NAME.txt" "$OUT/$NAME.ok"
   Build "$CC" "$SRC" "$NAME" "$@"
   if nice -n 10 "$OUT/sea_fire_$NAME" "$RECIPE" > "$OUT/$NAME.txt"; then touch "$OUT/$NAME.ok"; fi
+  Struck "$CC" "$NAME" "$@"
 }
 
 NAMES=()
@@ -65,6 +77,9 @@ for NAME in "${NAMES[@]}"; do
   echo "== sea_fire_test, $NAME"
   cat "$OUT/$NAME.txt" || true
   [ -e "$OUT/$NAME.ok" ] || STATUS=1
+  echo "== sea_struck_test, $NAME"
+  cat "$OUT/struck_$NAME.txt" || true
+  [ -e "$OUT/struck_$NAME.ok" ] || STATUS=1
 done
 # (one compiler's sum only: the two lay a frame's last bits differently, as with every tool of the kit)
 if [ -e "$OUT/gcc.txt" ]; then

@@ -464,6 +464,11 @@ private:
 	/** And the columns of water that shells, bombs and torpedoes throw up (-TheaterSeaSplashFilm=1, only with the fires: the
 	 * kit's SetFilm). Off: the naval rows' columns, piece by piece. */
 	bool bFilmedColumns = false;
+	/** And what a hit on a ship shows (-TheaterSeaStruck=1, only with the fires: battle-fx-sea-struck.json over the kit's recipe):
+	 * a ball of fire as big as the shell that turns into its own black smoke, left astern of her; and a ship lost to fire burns
+	 * from where she was struck to both ends of her, and takes that fire with her (AAirStage::SetWholeFires). Off: a tank
+	 * shell's sparks and five fires on her deck, as before. */
+	bool bStruck = false;
 	SeaMarksPool::Shape FoamShape, MarksShape;
 	/** (the ship detail plan, round 1) -TheaterSeaShipShade=1: occlusion, contact shadows and shadow quality 3 at sea, the
 	 * console's own values kept (KeptShipShade) and given back however the scene ends (EndPlay), and the sun's own contact

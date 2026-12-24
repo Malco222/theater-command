@@ -1,0 +1,26 @@
+{
+	"what": "What a hit on a ship shows in a sea battle (release 2, row seastruck, -TheaterSeaStruck=1; 24 December 2026, the owner: 'Make it look great', 'Make this the new go forward standard on all graphicw'). Until then a shell on a ship's steel was a tank shell's: a flash, a few sparks and a grey puff three metres wide, which from where the camera watches, 400 m off and more, is nothing at all. Here it is one rolling cloud out of the filmed smoke, as big as the gun that fired it: white in its folds as it is born, orange, and then the brown-black smoke that climbs off her deck and is left astern. Laid over battle-fx.json for the sea battle's kit alone (FBattleEffects::LayOver), only with its filmed fires on (row seafire). It adds rows and changes no number of the recipe's; the kit reads them in Battle::DeckBurst (sizes.<size>.deck, a burst on a ship's steel) and Battle::FuelBall (fuel_ball.filmed), and only with the film on. The same switch burns a ship lost to fire from end to end (AAirStage::SetWholeFires, oil_fires.wall), a fire she takes with her until her way is off her.",
+	"how": "The keys are battle-fx-air-struck.json's, whose 'how' says what each does. Which size a hit is: Content/Data/Battle/fates.json, sizes.sea: a torpedo and a heavy shell bomb500, a bomb bomb250 or bomb500, a medium shell how150, a light one how105. The two shells have more pieces to a metre and widen more than the bombs: as few and as slow as those, they came apart into single dark balls.",
+	"sources": "Films and photographs of ships hit by shells (Hood and Bismarck, 24 May 1941; the cruisers at Savo and off Samar, 1942 and 1944; Yamashiro, October 1944): a 15 in shell throws up a flash and a brown column to the height of her masts; an 8 in or 6 in shell a flash some ten metres across and a dark cloud that is as long as the ship is broad a few seconds later; a 5 in shell a third less.",
+	"fuel_ball": {
+		"filmed": {
+			"beyond_m": 16000,
+			"per_m": 0.7,
+			"pieces": [9, 18],
+			"hot": [0.56, 0.86],
+			"hot_s": [0.25, 0.7],
+			"tongues": 6,
+			"stem": 3,
+			"smoke_s": [14, 24],
+			"grow": 1.9,
+			"colour": [34, 31, 29],
+			"old": [62, 58, 55]
+		}
+	},
+	"sizes": {
+		"bomb500": { "deck": { "beyond_m": 16000, "across_m": 25, "fire_s": 0.65, "climb_m": 24, "scraps": 26, "per_m": 0.8, "pieces": [16, 24], "hot": [0.42, 0.95], "hot_s": [0.35, 1.0], "tongues": 9, "stem": 7, "smoke_s": [16, 28], "grow": 2.4, "colour": [50, 43, 37], "old": [104, 98, 91], "punch": 0.7 } },
+		"bomb250": { "deck": { "beyond_m": 16000, "across_m": 18, "fire_s": 0.5, "climb_m": 18, "scraps": 20, "per_m": 0.8, "pieces": [13, 20], "hot": [0.42, 0.95], "hot_s": [0.35, 1.0], "tongues": 9, "stem": 6, "smoke_s": [13, 22], "grow": 2.4, "colour": [50, 43, 37], "old": [104, 98, 91], "punch": 0.7 } },
+		"how150": { "deck": { "beyond_m": 16000, "across_m": 13, "fire_s": 0.42, "climb_m": 11, "scraps": 16, "per_m": 1.1, "pieces": [13, 18], "hot": [0.42, 0.95], "hot_s": [0.35, 1.0], "tongues": 7, "stem": 6, "smoke_s": [10, 17], "grow": 2.8, "colour": [50, 43, 37], "old": [104, 98, 91], "punch": 0.6 } },
+		"how105": { "deck": { "beyond_m": 16000, "across_m": 8.5, "fire_s": 0.32, "climb_m": 7, "scraps": 11, "per_m": 1.2, "pieces": [11, 14], "hot": [0.42, 0.95], "hot_s": [0.35, 1.0], "tongues": 6, "stem": 6, "smoke_s": [7, 12], "grow": 3.2, "colour": [50, 43, 37], "old": [104, 98, 91], "punch": 0.6 } }
+	}
+}

@@ -162,12 +162,14 @@ public:
 	void SetFlags(bool bOn);
 	/**
 	 * How a ship lost to fire burns from here on (the air battle's, before SetShips, with the filmed fire on: the row
-	 * "flyGroundFire"; AIR-SCENE.md item 152). On: her whole length burns, along her deck and out of her sides, under one
+	 * "flyGroundFire"; AIR-SCENE.md item 152; and the fleet action's, row "seastruck", where she takes it with her until her way
+	 * is off her). On: her whole length burns, along her deck and out of her sides, under one
 	 * wall of black smoke that grows from the first moment, with her fuel and her bombs going up along her as it takes
-	 * hold, and leaves a finer ship's deck burnt. Off, or never called, as by the fleet action: five fires on her deck and
-	 * a grown column over them, as ever.
+	 * hold, and leaves a finer ship's deck burnt. Off, or never called: five fires on her deck and a grown column over them, as
+	 * ever. bSteel (the fleet action's): and every burst on a ship is one on her steel, also those in her bow or down in her,
+	 * which the looks otherwise lay as a shell in the ground under her.
 	 */
-	void SetWholeFires(bool bOn) { bWholeFires = bOn; }
+	void SetWholeFires(bool bOn, bool bSteel = false) { bWholeFires = bOn; bSteelHits = bSteel; }
 	/** Ship Id's turrets, from her bow aft, where she is drawn with a finer model that has them; false (and none) otherwise. */
 	bool Turrets(int32 Id, TArray<FStageTurret>& Out) const;
 	/** The muzzles of ship Id's turret Mount where they lie now (world), as TrainGun has laid it, and the way its bores
@@ -304,6 +306,8 @@ public:
 	/** Whether a ship's oil burns on the water where she went down (or round her, ablaze from end to end): one of the
 	 * stage's own black columns. For the real water, which mirrors it (row "realsea"). */
 	bool OilBurns(int32 Id) const { return OilLit.Contains(Id); }
+	/** Whether that is a ship ablaze along her whole length (SetWholeFires), whose fire goes where she goes. */
+	bool BurnsWhole(int32 Id) const { const FShip* Ship = Ships.Find(Id); return Ship && Ship->Booms >= 0 && OilLit.Contains(Id); }
 	/** A ship that went down under way (Steer) lies still now, or near enough: her oil, which waited, is set burning on the
 	 * water where she lies (Sink lights a ship's that lay still at once). Nothing for any other ship, or a second time. */
 	void LightOil(int32 Id, double Now);
@@ -361,11 +365,16 @@ private:
 		bool bUnderWay = false;
 		double WayList = 0.0, WayTrim = 0.0;
 		double WayHeave = 0.0; // metres the swell lifts her from her waterline (minus: lets her fall)
+		FVector Goes = FVector::ZeroVector; // how fast she goes, in the world, units a second (Advance), from where she was at GoesAt
+		FVector GoesFrom = FVector::ZeroVector;
+		double GoesAt = -1.0;
 		double NextChurn = -1.0; // when the sea next boils round her as she goes (MoveShip)
 		bool bOilOwed = false;   // her oil waits to burn until she lies still (LightOil)
 		int32 Booms = -1;        // (SetWholeFires) how many of the explosions along her have gone off; under 0: she has none
 		double BurnsSince = -1.0; // (BurnWhole) the battle's time her fire broke out, to run along her; under 0: it does not run
 		double BurnsFrom = 0.0;   // and where: a share of half her length from the fire's own middle, her bow plus (ShipFireRun)
+		double BurnsDeck = 0.0;   // the deck it burns on, over her waterline (metres, in her own frame)
+		bool bBurnsGoing = false; // a ship under way takes it with her (RideWhole)
 		// The battle modeller's model she is drawn with ("Ships/Destroyer_GER"; empty: the kit's code-built one), the
 		// stretch fitting it took, and whether her hull holds its far model too (section 1) and which is shown.
 		FString File;
@@ -506,10 +515,13 @@ private:
 	/** How each hit on a ship looks, and the details of her end (Battle/Fates). */
 	FShipLooks Looks;
 	bool bWholeFires = false; // (SetWholeFires)
+	bool bSteelHits = false;
 	/** (SetWholeFires.) Ship lit from end to end: her fire, and what it leaves on a finer ship's deck. Shift: how far toward her
 	 * bow it lies, a share of half her length, her own. It breaks out where she was last struck and runs from there to both ends
 	 * of her (-TheaterShipFireAtOnce: all of her at once, as it was). */
 	void BurnWhole(FShip& Ship, double Now);
+	/** (Advance.) The fire of one that still moves, laid where she is now. */
+	void RideWhole(FShip& Ship);
 	static double WholeShift(int32 Id);
 	/** (Advance.) What goes off along a ship as her fire reaches it. */
 	void Explosions(FShip& Ship, double Now);

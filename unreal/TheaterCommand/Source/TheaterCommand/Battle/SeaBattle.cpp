@@ -1892,6 +1892,17 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaSplashFilm=1 refused: its pictures are drawn with the filmed fires', and -TheaterSeaFire=1 is not on. Taken as off."));
 		}
 	}
+	// (and a hit on a ship, which from where the camera watches showed nothing at all: a tank shell's few sparks and a puff three
+	// metres wide. -TheaterSeaStruck=1: a ball of fire that turns into its own smoke, out of the filmed fires' sheet, and a ship
+	// lost to fire ablaze along all of her; without that sheet's switch it is refused and taken as off)
+	{
+		bool bRefused = false;
+		bStruck = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaStruck=", bFilmedFires, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaStruck=1 refused: its fire and smoke are the filmed fires', and -TheaterSeaFire=1 is not on. Taken as off."));
+		}
+	}
 	// (the ship detail plan, round 1: the ships at sea, each off by default and each for review pictures until the art
 	// director's Mac check, so, as the reel's two, never taken in the month's scene inside a campaign.
 	// -TheaterSeaShipLight=: the file's shade on each point and the ships' top light, the art director's 0.10 asked as 1 or
@@ -2061,6 +2072,12 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		Effects->LayOver(UTF8_TO_TCHAR(SeaBroadside::RecipeFile));
 		UE_LOG(LogTheater, Log, TEXT("Sea battle: the big guns' blast, the white sea under it and the ship's lean (-TheaterSeaBroadside=1, release 2)"));
 	}
+	// (and the hits on ships: read by the kit only with the filmed smoke too)
+	if (bStruck)
+	{
+		Effects->LayOver(TEXT("battle-fx-sea-struck.json"));
+		UE_LOG(LogTheater, Log, TEXT("Sea battle: a hit on a ship is a ball of fire that turns into its own smoke, and a ship lost to fire burns from end to end (-TheaterSeaStruck=1, release 2)"));
+	}
 	// (its ground: a ship's deck where the point lies over one, so a hit that is not on armour bursts on her deck, not at
 	// the sea inside her hull; the sea's face everywhere else)
 	if (!Effects->Begin(Root, UnitsPerMetre, [this](const FVector& Point)
@@ -2096,6 +2113,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		}
 	}
 	bBroadside = bBroadside && bFilmedFires && Effects; // (no sheet, or no kit: her guns as before, all of it)
+	bStruck = bStruck && bFilmedFires && Effects; // (and her hits)
 
 	// The sun of the battle's day: its latitude and month, at an hour of the day from its seed (8 in the morning to 3 in
 	// the afternoon), or "-TheaterSeaHour=".
@@ -2132,6 +2150,9 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		// (the columns of water beside a ship struck: the naval rows with -TheaterSeaSplashes=1, a torpedo's with
 		// -TheaterSeaTorpedoColumn=1; both off, none named, and every look throws its own row as before)
 		Stage->SetColumnRows(SeaParts::ColumnRows(bSplashRows, bTorpedoColumn));
+		// (and a ship lost to fire ablaze from end to end, the fire going with her, and every hit on a ship a ball of fire:
+		// -TheaterSeaStruck=1)
+		Stage->SetWholeFires(bStruck, bStruck);
 	}
 	if (!Stage || !Stage->RaiseSea(FVector2D(Middle, Middle), SunAzimuth, SunElevation, UnitsPerMetre, Effects.Get(), Seed))
 	{
@@ -4877,6 +4898,10 @@ void ASeaBattle::LightRealSea()
 		if (Ship.Doing == SeaShow::Fate::Sinking && Stage->OilBurns(Ship.Key) && !SeaFires.Contains(StageOil + Ship.Key))
 		{
 			SeaFires.Add(StageOil + Ship.Key, FSeaFire{ FVector2D(Ship.At.X, Ship.At.Y), 0.6 * Long, Now, S.EndT + 60.0 });
+		}
+		if (FSeaFire* Hers = Ship.Doing == SeaShow::Fate::Sinking && Stage->BurnsWhole(Ship.Key) ? SeaFires.Find(StageOil + Ship.Key) : nullptr)
+		{
+			Hers->At = FVector2D(Ship.At.X, Ship.At.Y); // (ablaze along her whole length: its light on the water goes with her)
 		}
 		const int32 Alight = FMath::Max(Stage->FiresOn(Ship.Key, Now), Ship.bBurning ? 2 : 0);
 		if (Alight > 0 && Ship.bShown && Ship.Down < 0.6)

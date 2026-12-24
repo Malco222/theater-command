@@ -18,6 +18,8 @@ struct FShipLie
 	double Yaw = 0.0;                        // degrees: her model's bow (-X) turned along her heading
 	double Long = 100.0, Beam = 12.0, High = 20.0; // metres
 	double UnitsPerMetre = 100.0;
+	FVector Goes = FVector::ZeroVector;      // in the world: how fast she goes, units a second (none where she lies still)
+	bool bSteel = false;                     // every burst on her is one on steel (AAirStage::SetWholeFires)
 	// (from 23 December 2026, the owner: "the fire on the ship is floating in the air". Until then every fire, leak and burst
 	// was put at a third of her height, at most 9 m, over her waterline whatever ship she was, and stayed upright over it
 	// while she listed, rolled over and went down)
