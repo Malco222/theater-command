@@ -25,10 +25,10 @@
 // Only the bridge's cards and the red row's order of alarms (alarms.ts, which only the bridge imports) read this
 // file, so nothing waits on it when the rules load.
 import { fleetKnown } from './carriers';
-import { YIELD_ODDS, allied, atWar, corpsBase, fights, gunsRule, hasRoom, moveCost } from './game';
+import { YIELD_ODDS, allied, atWar, corpsBase, fights, gunsRule, moveCost } from './game';
 import { GOAL_KEYS, GOAL_NAME, goalOf, goalState } from './goals';
 import { sightOf } from './intel';
-import { islandOf } from './islands';
+import { fits, islandOf } from './islands';
 import { armyOf } from './joint';
 import { NAVY, airOver, atSea, canPass, fleetPower, inPassage, seaSide, surfaceShips } from './navy';
 import { fieldYield, lanesTo } from './resources';
@@ -53,11 +53,14 @@ export function followers(g: Game, attackers: Corps[], target: Region): Corps[] 
   // (Guns may follow onto ground a fighting corps of theirs holds: one already there, as after a storm from the lines, or one that has just gone in.)
   let held = target.units.some((u) => !u.dead && fights(u) && allied(g, u.nat, side));
   const out: Corps[] = [];
+  let moved = 0;
   for (const { c } of order) {
     if (c.reg === target.id) continue;
     if (lead && !fights(c) && !held) continue;
-    if (out.length >= STACK || (isle && !hasRoom(g, target, c)) || (out.length > 0 && c.ap < moveCost(g, c, target)) || blocked(g, c, target)) continue;
+    // (An island's room is islands.ts `fits`'s to say, those who went in before this one counted as there already.)
+    if (moved >= STACK || (isle && !fits(g, target, c.nat, [c], { with: out })) || (moved > 0 && c.ap < moveCost(g, c, target)) || blocked(g, c, target)) continue;
     out.push(c);
+    moved++;
     if (fights(c)) held = true;
   }
   return out;

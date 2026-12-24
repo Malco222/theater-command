@@ -118,12 +118,12 @@ end-month
 # (before: two rows for Karelia, the first "No battle was fought."). The fall of Tula is told once, in the lead: no
 # row named Tula repeats it (the raid's row "Tula rail yard" is another matter)
 key	r
-# 019: the button ALL 21 REPORTS under the rows, pressed: every row of the month unfolded. Must show the card in
+# 019: the button ALL 19 REPORTS under the rows, pressed: every row of the month unfolded. Must show the card in
 # print that can still be read, no smaller than about four fifths of its size in 018, and the card's body scrolling
 # under its right-hand scroll bar where the month is longer than the screen. The version before this one drew the
 # whole card small enough to fit, in print too small to read (seen on the Mac in the night of 24 December 2026, in a
 # month of a Pacific war). Only the Mac can show this: the mend is one line of the screen's code and was never built
-press	ALL 21 REPORTS
+press	ALL 19 REPORTS
 # 020: Esc puts the card away. January 1942: four alarm lines again, the fourth now beginning "29 more places on your
 # home ground"
 close
