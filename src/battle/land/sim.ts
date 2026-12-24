@@ -29,6 +29,8 @@ import { Sightlines } from './sight';
 import { farther } from './nearer';
 
 const other = (s: Side): Side => (s === 'att' ? 'def' : 'att');
+/** An army's name inside a sentence: "The German army" as "the German army". */
+const lower = (t: string): string => t[0].toLowerCase() + t.slice(1);
 
 /** A hedge line on the field as the 3D game lays it (release 2): its kind and its centre line, metres from the south-west corner. */
 export interface Hedge { kind: string; points: [number, number][] }
@@ -245,6 +247,22 @@ export function warnLine(why: BreakCause): string {
     : `Your army is near breaking: its losses along the whole line are near what ${why.drawn ? 'it' : why.side === 'att' ? 'an attack' : 'a defence'} will ${why.drawn ? 'stand today' : 'pay'}. Withdraw, or hand it to the staff.`;
 }
 
+/**
+ * After the break (release 2, the switch `pursue`; LandBattle.pursue): the army that broke and the one that holds the
+ * field, fixed at the break with how it ended there ('rout', 'spent' or, with none of its blocks left in the fight,
+ * 'destroyed'), why and when. 'R': the ratio the day came to there: the verdict and all the campaign settles by it are
+ * the break's, whatever the pursuit takes after it.
+ * 'phase': 'ask' while a player who won has not chosen (the battle does not step, as in the setup step), 'pursue' once
+ * the winner fights on. 'on': the broken army's blocks still on the field at the break, by id, with the strength each
+ * had then ('str') and what the day's count would have left it had the battle ended there ('kept'): see kept. 'off':
+ * its computer general has called the pursuit off, and the day ends as this tick is judged. 'ended': how the pursuit
+ * ended, once it has (FieldResult.pursued).
+ */
+export interface Aftermath {
+  side: Side; winner: Side; how: 'rout' | 'spent' | 'destroyed'; why: BreakCause; t: number; R: number; phase: 'ask' | 'pursue';
+  on: Map<number, { str: number; kept: number }>; off?: boolean; ended?: 'left' | 'off' | 'time' | 'spent';
+}
+
 export class LandBattle implements BattleSim<LandUnit> {
   readonly domain = 'land' as const;
   readonly ticket: FieldTicket<LandPlace>;
@@ -350,6 +368,19 @@ export class LandBattle implements BattleSim<LandUnit> {
   radio = false;
   /** True while a staff (ai.ts) is giving its orders: those are the computer's, never taken in hand nor sent by radio. */
   private staffing = false;
+  /**
+   * Fighting on after the break (release 2; Brian, 26 November 2026, 03:53Z: "i feel like the battles end abruptly" and
+   * "if the enemy retreats, i have the option to continue on with the battle or end it"; the design director's rulings
+   * of 03:58Z, 06:36Z, 12:16Z, 12:37Z and 18:04Z; "After the break" below). Off (the default): an army's break ends the
+   * battle at that instant, as ever, and nothing below is read. On (the bridge's { pursue: true }), where a player
+   * fights the battle: at the break the winner chooses. END there is the battle as it ends with the switch off, to the
+   * last figure. PURSUE fights on with the verdict fixed: the broken army's runners run and its blocks in order fall
+   * back, never forward; it ends when the last of them has left the field, when it is called off, or by the pursuit's
+   * own clock. With nobody playing nothing changes.
+   */
+  pursue = false;
+  /** The break as it stood, with `pursue` on and the winner still to choose or fighting on: null otherwise. */
+  aftermath: Aftermath | null = null;
   /**
    * Hidden in the woods (release 2; Brian, 22 November 04:18Z: ambushes; LAND.hide): off unless whoever opens the field
    * turns it on (hideOn). Off, no block is ever hidden and nothing here is read.
@@ -485,6 +516,8 @@ export class LandBattle implements BattleSim<LandUnit> {
    * comes, and then nothing below reads it.
    */
   private coming: { u: LandUnit; f: ForceTicket; at: number; edge: Edge; x: number; y: number; lanes: [number, number] | null }[] = [];
+  /** The broken army's corps from next door that turned back with it (pursue, "After the break"): never on the field, and nothing lost there. */
+  private turned: typeof this.coming = [];
   /** The battle second each joining corps came on. */
   private joinedAt = new Map<number, number>();
   /** The corps that come up from next door. */
@@ -971,7 +1004,11 @@ export class LandBattle implements BattleSim<LandUnit> {
   /** The joiners whose time has come: each corps' blocks walk on together, and its coming is told. */
   private arrive(): void {
     const due: typeof this.coming = [];
-    while (this.coming.length && this.t >= this.coming[0].at - 1e-9) due.push(this.coming.shift()!);
+    while (this.coming.length && this.t >= this.coming[0].at - 1e-9) {
+      const c = this.coming.shift()!;
+      // After the break (release 2, pursue): a corps coming up for the army that broke turns back with it.
+      if (this.aftermath && c.u.side === this.aftermath.side) this.turned.push(c); else due.push(c);
+    }
     for (const corps of [...new Set(due.map((c) => c.u.corps))]) {
       const g = due.filter((c) => c.u.corps === corps);
       for (const c of g) this.walkOn(c);
@@ -2002,6 +2039,8 @@ export class LandBattle implements BattleSim<LandUnit> {
 
   command(c: Command, by: Side): boolean {
     if (this.over) return false;
+    // After the break (release 2, pursue): the choice, and what each side may still order.
+    if (this.aftermath) { const done = this.afterCommand(c, by); if (done !== null) return done; }
     // Falling back, the army takes no new orders (all fall back, release 1.5): handing it to the computer or the dice still ends it.
     if (this.falling[by] !== null && c.do !== 'auto' && c.do !== 'dice' && c.do !== 'withdrawAll') return false;
     // A block waiting for help (hold until relieved, release 2) is never its staff's to order: only the player's own
@@ -2010,7 +2049,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     // Direct command (release 2): the player's own orders, not his staff's. The blocks he orders are his (perUnit), and
     // his orders go by radio once the clock runs (radio); his staff's, and the computer's, as ever.
     const player = !this.staffing && this.ticket[by].human;
-    const hands = (us: LandUnit[]): void => { if (this.perUnit && player) for (const u of us) this.take(u); };
+    // (After the break, pursue: his whole army goes after the broken one, staff or no staff, but the blocks he orders himself.)
+    const hands = (us: LandUnit[]): void => { if ((this.perUnit || this.aftermath) && player) for (const u of us) this.take(u); };
     const air = this.radio && player && this.t > 0;
     // The battle time he gave it, as the 3D game shows it (it runs the rules a little ahead of the picture): the radio's
     // wait counts from there, never from before it. Absent: now.
@@ -2024,8 +2064,13 @@ export class LandBattle implements BattleSim<LandUnit> {
         // A group keeps its shape: each block goes to the point plus its place in the group. At the double (run): the
         // player's run (release 2).
         const cx = us.reduce((s, u) => s + u.x, 0) / us.length, cy = us.reduce((s, u) => s + u.y, 0) / us.length;
+        // After the break (release 2, pursue): the broken army's blocks only fall back. The way is the player's to pick,
+        // never forward: each makes for its own edge by the point he gives, across the field, and leaves there; at the
+        // double if he says so (he may hurry).
+        const back = !!this.aftermath && by === this.aftermath.side;
         for (const u of us) {
-          const o: LandOrder = { kind: 'move', x: c.x + (us.length > 1 ? u.x - cx : 0), y: c.y + (us.length > 1 ? u.y - cy : 0), face: c.face, ...(c.run ? { run: true } : {}) };
+          const o: LandOrder = back ? { kind: 'withdraw', x: c.x + (us.length > 1 ? u.x - cx : 0), y: by === 'att' ? 0 : this.field.h, via: true, ...(c.run ? { run: true } : {}) }
+            : { kind: 'move', x: c.x + (us.length > 1 ? u.x - cx : 0), y: c.y + (us.length > 1 ? u.y - cy : 0), face: c.face, ...(c.run ? { run: true } : {}) };
           give(u, () => this.send(u, o));
         }
         this.say({ what: 'contact', side: by, text: '' });
@@ -3514,6 +3559,8 @@ export class LandBattle implements BattleSim<LandUnit> {
   step(): void {
     if (this.setup) return;
     if (this.over) { this.drill?.step(); return; }
+    // After the break (release 2, pursue): while the player who won has not chosen, the battle does not step.
+    if (this.aftermath?.phase === 'ask') return;
     // Hidden in the woods (release 2): as the clock starts, the computer's defence lays its ambushes and every block
     // then standing in woods is hidden from the other side.
     if (this.hide && !this.hidStarted) this.hideStart();
@@ -3528,7 +3575,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (this.t >= this.nextThink) {
       this.nextThink = this.t + LAND.think;
       this.staffing = true;
-      for (const s of ['att', 'def'] as Side[]) if (this.ai[s]) thinkFor(this, s);
+      // (after the break, pursue: the day is decided, and what is left to think of is the pursuit)
+      if (this.aftermath) this.chase(); else for (const s of ['att', 'def'] as Side[]) if (this.ai[s]) thinkFor(this, s);
       this.staffing = false;
     }
     for (const u of this.units) { u.pinned = false; if (live(u)) { u.still += DT; u.clear += DT; } }
@@ -4384,7 +4432,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (t.kind === 'arm' && LAND.alone.on) take *= this.alone(t, u);
     if (t.side === 'def' && dist(t.x, t.y, t.home[0], t.home[1]) < LAND.hold.within) take *= this.holdTake(u, t);
     // Upright and running in the open, at the double: struck harder (direct command, release 2).
-    if (t.order?.kind === 'move' && t.order.run && t.speed > 0.5) take *= LAND.double.exposed;
+    if ((t.order?.kind === 'move' || t.order?.kind === 'withdraw') && t.order.run && t.speed > 0.5) take *= LAND.double.exposed;
     // A sniper team found and located: two men and no depth; the window it fires from blown in by bombs and shells.
     if (t.team === 'snp' && !t.hid && !vague) {
       take *= LAND.snipers.take.fragile;
@@ -4601,7 +4649,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (u.state === 'routing') { to = [u.x, u.side === 'att' ? -50 : this.field.h + 50]; run = true; }
     else if (u.order?.kind === 'withdraw') {
       // Straight back to its own edge, or back round by its bridge where a river or rock lies behind it.
-      u.path = this.dry(this.going(u), u.x, u.y, u.x, u.order.y) && !this.exit(this.going(u), u.x, u.y) ? [[u.x, u.order.y]] : this.route(u, u.order.x, u.order.y);
+      // (after the break, pursue: by the point the player gave it, where he picked its way, 'via')
+      u.path = !u.order.via && this.dry(this.going(u), u.x, u.y, u.x, u.order.y) && !this.exit(this.going(u), u.x, u.y) ? [[u.x, u.order.y]] : this.route(u, u.order.x, u.order.y);
       to = u.path[0];
     }
     else if (u.order?.kind === 'attack') {
@@ -4708,7 +4757,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     pace *= up > 0 ? Math.max(0.4, 1 - (up / 20) * 1.5) : 1;
     const top = u.team ? LAND.teams[u.team].speed : LAND.speed[k];
     // At the double (direct command, release 2): faster, and winded for a while after.
-    const double = !run && u.order?.kind === 'move' && !!u.order.run;
+    // (after the break, pursue: the broken army's player may hurry a block he sends back; no other withdraw carries run)
+    const double = !run && (u.order?.kind === 'move' || u.order?.kind === 'withdraw') && !!u.order.run;
     if (double) u.winded = this.t + LAND.double.winded;
     let v = top * Math.max(0.12, pace) * (run ? 1.15 : 1) * (double ? LAND.double.pace[m] : 1) * (u.state === 'wavering' ? 0.85 : 1);
     // Pinned (LAND.pin; a sniper team's fire, release 2): men on foot go to ground and crawl, at most LAND.pin.most
@@ -5290,7 +5340,229 @@ export class LandBattle implements BattleSim<LandUnit> {
     return up ? 'att' : 'def';
   }
 
+  // ---- After the break (release 2, pursue) ------------------------------------------------------------------------
+  //
+  // Brian, 26 November 2026, 03:53Z: "i feel like the battles end abruptly" and "if the enemy retreats, i have the
+  // option to continue on with the battle or end it". The design director, 03:58Z, 06:36Z, 12:16Z, 12:37Z and 18:04Z.
+  // With the switch off an army's break ends the battle at that instant (judge, finish). With it on, where a player
+  // fights the battle (with nobody playing it ends as ever):
+  //   - At the break the winner, the ratio and so the verdict are fixed, and the winner chooses. A player who won is
+  //     asked, and the battle does not step until he answers ({ do: 'land:pursue' } or { do: 'land:end' }). A computer
+  //     general chooses at its own sight: PURSUE where one of its blocks can still reach one of his before it is off
+  //     the field (quarry), END where none can. Never by the bill.
+  //   - END at the break is finish() as it runs with the switch off, at the same instant: the same result to the last
+  //     figure.
+  //   - PURSUE fights on. The broken army gives no fight: its runners run and do not rally, and its blocks in order
+  //     fall back to their own edge and strike nothing (a block under 'withdraw' never strikes: targetOf). Its player
+  //     may pick a block's way back ('move': by that point to its own edge, never forward) and hurry it (run), and no
+  //     more; its corps still coming up turn back. The winner's blocks each go after the nearest block of theirs they
+  //     can catch, and halt when they can catch none (chase): the whole army at the player's one word, and then those
+  //     he orders himself are his.
+  //   - The pursuit ends when the last of the broken army has left the field, when the winner calls it off (the
+  //     player's { do: 'land:end' }; a computer general when nothing more can be caught), when the winner's own bar
+  //     fills, or by a clock of its own, a day's length from the break at the latest. The player whose army broke may
+  //     end the battle at any moment too: the rest of the pursuit is fought out at once, unseen (fightOut), so it costs
+  //     him what staying would have. Neither side may hand the day to the staff or pull its whole army out: the day is
+  //     decided.
+  //   - The bill (kept): each block of the broken army on the field at the break counts what it has when it leaves,
+  //     with no flat share on top; one still on the field when the pursuit ends counts no more than END would have left
+  //     it, so a pursuit called off early never lets the broken army off lighter than none at all; one that had left
+  //     before the break keeps its share as under END. The result carries `pursued` for the campaign.
+  // No figure is new: a runner's pace is move's, the double is LAND.double, the clock is the day's own length, and a
+  // block falling back is struck as one always was. The winner's sight (quarry) draws on no dice.
+
+  /**
+   * The break with `pursue` on: fixes the winner and has it choose. True where the battle goes on (a player is asked,
+   * or a computer general pursues one); false where it ends here as with the switch off: nobody is playing, none of the
+   * broken army is left on the field, the winner's own army is falling back or its bar full, or its computer general
+   * sees nothing it can catch.
+   */
+  private breakOpens(s: Side, how: Aftermath['how'], why: BreakCause, line?: string): boolean {
+    const winner = other(s), k = this.ticket.reckoning;
+    if (!this.ticket.att.human && !this.ticket.def.human) return false;
+    const on: Aftermath['on'] = new Map();
+    for (const u of this.units) if (u.side === s && live(u)) on.set(u.id, { str: u.str, kept: this.kept(u) });
+    if (![...on.keys()].some((id) => this.unit(id)!.kind !== 'fort') || this.falling[winner] !== null || this.brink(winner).bar >= 1) return false;
+    this.aftermath = { side: s, winner, how, why, t: this.t, R: clampToDice(fieldRatio(winner, this.lostShares()), k.odds, k.dice, winner), phase: 'ask', on };
+    // (no dispatch of its own: the break's line stands, and the screen asks; the UI director, 13:32Z. An army driven
+    // from the field has no line of its own with the switch off, so where the battle goes on it is given one here,
+    // `line`, and the screen never asks on a silent break: her words of 17:20Z.)
+    const tell = (): void => { if (line) this.say({ what: 'broken', side: s, text: line, brokeBy: { ...why } }); };
+    if (this.ticket[winner].human) { tell(); return true; }
+    if (!this.units.some((u) => this.quarry(u))) {
+      this.aftermath = null;
+      this.say({ what: 'land:pursuit', side: winner, text: `${this.army(winner)} does not pursue, and the battle ends.` });
+      return false;
+    }
+    tell();
+    this.pursueOn();
+    return true;
+  }
+
+  /**
+   * The winner fights on. The broken army's blocks in order are already under the order to fall back: the break's own
+   * line gave it to every one of them (judge, "the rest fall back in order with their army"), and from here nothing
+   * takes it away: the orders still on the air to that army are void (here), its player's are refused or turned into a
+   * way back (afterCommand, command 'move'), its staff gives none (chase), no runner of it rallies into the fight
+   * (nerve, by `broke`) and no corps comes up to it (arrive). So the hold is read once, at its source, and never mended
+   * tick by tick (the design director, 13:30Z). A block of it waiting for help gives the wait up. The winner's blocks
+   * are all the pursuit's, whoever had them in hand before.
+   */
+  private pursueOn(): void {
+    const A = this.aftermath!;
+    A.phase = 'pursue';
+    // No runner of it rallies now (nerve), however it broke.
+    this.broke[A.side] = true;
+    this.pending = this.pending.filter((p) => this.unit(p.id)?.side !== A.side);
+    for (const u of this.units) { if (u.side === A.winner) delete u.taken; else if (u.waits) this.endWait(u, 'gives'); }
+    // The pursuit is seen to at once.
+    this.nextThink = this.t;
+    // (the UI director's words, 13:32Z; the second sentence only to the player whose army broke)
+    this.say({ what: 'land:pursuit', side: A.winner, text: this.ticket[A.winner].human ? 'Your army takes up the pursuit.' : `${this.army(A.winner)} takes up the pursuit.${this.ticket[A.side].human ? ' Get your men back to your own edge of the field.' : ''}` });
+  }
+
+  /**
+   * The block of the broken army this one of the winner's can still catch, as its staff judges by sight: the nearest in
+   * its reach now, or one it gains on and closes with before that block is off the field, both going straight for the
+   * block's own edge at their kinds' paces over open ground (a runner at move's own 1.15). Guns and teams catch only
+   * what is in their reach; a wavering block and a fort catch nothing. Null where none.
+   */
+  private quarry(u: LandUnit): LandUnit | null {
+    const A = this.aftermath;
+    if (!A || u.side !== A.winner || !fighting(u) || u.kind === 'fort' || u.state === 'wavering') return null;
+    const reach = reachOf(u), mine = u.team ? LAND.teams[u.team].speed : LAND.speed[u.kind];
+    let best: LandUnit | null = null, least = Infinity;
+    for (const e of this.units) {
+      if (e.side !== A.side || !live(e) || e.hid) continue;
+      const gap = this.gap(u, e);
+      const theirs = (e.team ? LAND.teams[e.team].speed : LAND.speed[e.kind]) * (e.state === 'routing' ? 1.15 : 1);
+      const left = theirs > 0 ? (e.side === 'att' ? e.y : this.field.h - e.y) / theirs : Infinity;
+      const closes = gap <= reach ? 0 : u.kind !== 'art' && mine > theirs ? (gap - reach) / (mine - theirs) : Infinity;
+      if (closes < left && gap < least) { least = gap; best = e; }
+    }
+    return best;
+  }
+
+  /**
+   * The pursuit's own thought, at the staffs' hour: each block of the winner's that is its to send (not guns or teams,
+   * which fire from where they stand; not one the player has ordered since; not one waiting for help) goes after the
+   * nearest block it can catch, and one that can catch none halts. A computer general with nothing left to catch calls
+   * the pursuit off (judged at the tick's end); a player's army never ends his battle for him. The broken army's staff
+   * gives no orders.
+   */
+  private chase(): void {
+    const A = this.aftermath!, s = A.winner;
+    if (A.phase !== 'pursue') return;
+    let any = false;
+    for (const u of this.units) {
+      if (u.side !== s || !fighting(u)) continue;
+      const e = this.quarry(u);
+      if (e) any = true;
+      if (u.kind === 'art' || u.kind === 'fort' || u.taken || (u.waits && !u.waits.free)) continue;
+      if (!e) { if (u.order?.kind === 'attack') this.command({ do: 'hold', units: [u.id] }, s); continue; }
+      if (u.order?.kind === 'attack' && u.order.target === e.id) continue;
+      if (u.reserve === 'held') u.reserve = 'sent';
+      this.command({ do: 'attack', units: [u.id], target: e.id }, s);
+    }
+    if (!any && !this.ticket[s].human) A.off = true;
+  }
+
+  /**
+   * An order given after the break: true or false where it is the aftermath's to answer, null where it goes on to the
+   * rules as ever. The winner's { do: 'land:pursue' }, and { do: 'land:end' } from either player (never a staff's: the
+   * winner's ends or calls off the pursuit, the broken army's has it fought out); while a player is choosing, nothing
+   * else, so END then is the battle exactly as it stood at the break; never the staff's dice, nor a whole army pulled
+   * out or falling back; and of the broken army only a way back ('move', 'withdraw'), its fighters on call, and its
+   * staff's seat.
+   */
+  private afterCommand(c: Command, by: Side): boolean | null {
+    const A = this.aftermath!, what: string = c.do;
+    if (what === 'land:pursue') {
+      if (by !== A.winner || A.phase !== 'ask') return false;
+      this.pursueOn();
+      return true;
+    }
+    if (what === 'land:end') {
+      if (this.staffing || (by !== A.winner && A.phase === 'ask')) return false;
+      if (by === A.winner) this.endAfter('off'); else this.fightOut();
+      return true;
+    }
+    if (A.phase === 'ask' || what === 'dice' || what === 'withdrawAll' || what === 'land:fallBack') return false;
+    if (by !== A.side) return null;
+    return what === 'move' || what === 'withdraw' || what === 'land:air' || what === 'auto' ? null : false;
+  }
+
+  /**
+   * Why an order of that side's was not taken after the break, for the general's note (the UI director's words,
+   * 13:32Z): the player who won still has to choose, or his army has broken and can only fall back. Null where the
+   * aftermath is not the reason (none, or the winner's own orders in a pursuit).
+   */
+  afterWhy(by: Side): string | null {
+    const A = this.aftermath;
+    if (!A) return null;
+    if (A.phase === 'ask') return by === A.winner ? `Choose first: pursue ${lower(this.army(A.side))}, or end the battle.` : null;
+    return by === A.side ? 'Your army has broken: it can only fall back. Choose its way back, or hurry it.' : null;
+  }
+
+  /** After the break, each tick of the pursuit: it ends by one of its ways. (A fort of the broken army's cannot leave: the pursuit does not wait for it.) */
+  private judgeAfter(): void {
+    const A = this.aftermath!;
+    if (A.phase !== 'pursue') return;
+    const b = this.brink(A.winner);
+    this.bar[A.winner] = b.bar;
+    const ended = !this.units.some((u) => u.side === A.side && live(u) && u.kind !== 'fort') ? 'left'
+      : A.off ? 'off'
+        : b.bar >= 1 || !this.units.some((u) => u.side === A.winner && fighting(u)) ? 'spent'
+          : this.t >= this.afterLimit() ? 'time' : null;
+    if (ended) this.endAfter(ended);
+  }
+
+  /**
+   * The battle second at which a pursuit ends at the latest: the ticket's own day, over again from the break (the design
+   * director, 26 November 2026, 18:04Z). The day's own clock cut nearly every pursuit short; by this one the field ends
+   * it, and the clock only closes a battle that a block stuck on the field would hold open.
+   */
+  private afterLimit(): number { return this.aftermath!.t + this.ticket.limit; }
+
+  /** The day ends after the break: END at the break (a player's answer) exactly as with the switch off; else by the pursuit's own count. */
+  private endAfter(ended: 'left' | 'off' | 'time' | 'spent'): void {
+    const A = this.aftermath!;
+    if (A.phase === 'ask') this.aftermath = null;
+    else {
+      A.ended = ended;
+      // How the pursuit ended, in one dispatch (the UI director's words, 13:32Z, 17:20Z and 18:12Z).
+      const text = ended === 'off' ? `${this.whose(A.winner)} calls off the pursuit.`
+        : ended === 'left' ? `The last of ${lower(this.whose(A.side))} has left the field.`
+          : ended === 'time' ? 'The pursuit has run its course.'
+            : `${this.whose(A.winner)} can pursue no further, and the pursuit ends.`;
+      this.say({ what: 'land:pursuit', side: A.winner, text });
+    }
+    this.finish(A.winner, A.how, undefined, A.why);
+  }
+
+  /**
+   * The player whose army broke ends the battle while it is pursued: the rest of the pursuit is fought out here, at
+   * once, by the same rules, and the result is the one he would have come to by staying and giving no more orders. The
+   * field is left as he last saw it, at the second he left it (the men with it: the drill does not walk), and of what
+   * was said in the time he did not see only the last word is kept.
+   */
+  private fightOut(): void {
+    const drill = this.drill, t = this.t, said = this.log.length, heard = this.events.length;
+    const was = this.units.map((u) => ({ ...u })), marks = [this.wrecks, this.craters, this.cuts].map((l): [unknown[], number] => [l, l.length]);
+    this.drill = null;
+    while (!this.over) this.step();
+    this.drill = drill;
+    this.t = t;
+    this.units.forEach((u, i) => { Object.assign(u, was[i], fighting(was[i]) ? { act: 'idle', speed: 0, engaged: undefined } : {}); });
+    for (const [l, n] of marks) l.length = n;
+    for (const [l, n] of [[this.log, said], [this.events, heard]] as [FieldEvent[], number][]) {
+      l.push(...l.splice(n).filter((e) => e.what === 'land:pursuit' || e.what === 'end').map((e) => ({ ...e, t: Math.round(t * 10) / 10 })));
+    }
+  }
+
   private judge(): void {
+    // After the break (release 2, pursue): the day is decided, and what is left to judge is when the pursuit ends.
+    if (this.aftermath) { this.judgeAfter(); return; }
     for (const s of ['att', 'def'] as Side[]) {
       // Falling back (all fall back), a fort's garrison cannot go with it: the battle ends when the rest are out.
       const fall = this.falling[s] !== null;
@@ -5299,6 +5571,8 @@ export class LandBattle implements BattleSim<LandUnit> {
         const out = this.units.some((u) => u.side === s && u.state === 'withdrawn');
         // Ordered back, it withdrew while any block of it got out: those caught running on the way are its losses (b474).
         const how = out && (fall || !this.units.some((u) => u.side === s && u.state === 'routing')) ? 'withdrew' : 'destroyed';
+        // After the break (release 2, pursue): driven from the fight with runners still on the field, the winner chooses.
+        if (this.pursue && how === 'destroyed' && this.breakOpens(s, 'destroyed', this.breakCause(s), `${this.whose(s)} is driven from the field.`)) return;
         // Driven from the field, it broke: why, as it stood when the last block left the fight (b496(2)).
         this.finish(other(s), how, undefined, how === 'destroyed' ? this.breakCause(s) : undefined);
         return;
@@ -5331,7 +5605,10 @@ export class LandBattle implements BattleSim<LandUnit> {
         this.say({ what: 'broken', side: s, text: breakLine(why, this.whose(s)), brokeBy: { ...why } });
         // (Half of it running or gone, it is routed; worn out along the line with the rest standing, it is spent: an
         // attack called off, a defence giving up the ground (the land playtest's ODDS-10). Billed alike: it broke.)
-        this.finish(other(s), why.by === 'running' ? 'rout' : 'spent', undefined, why);
+        const how = why.by === 'running' ? 'rout' : 'spent';
+        // After the break (release 2, pursue): the winner chooses, PURSUE or END; END here is the line below.
+        if (this.pursue && this.breakOpens(s, how, why)) return;
+        this.finish(other(s), how, undefined, why);
         return;
       }
     }
@@ -5350,6 +5627,9 @@ export class LandBattle implements BattleSim<LandUnit> {
   fallBackWhy(s: Side): string | null {
     if (this.over) return 'The battle is over.';
     if (this.setup !== null) return 'The battle has not begun.';
+    // (after the break, release 2 pursue: the UI director's words, 26 November 2026, 21:27Z)
+    const A = this.aftermath;
+    if (A) return s === A.side ? 'Your army has broken and is already falling back.' : A.phase === 'ask' ? `${this.army(A.side)} has broken: pursue it, or end the battle.` : 'Your army is pursuing: to stop, call off the pursuit.';
     if (this.falling[s] !== null) return 'Your army is already falling back.';
     if (!this.units.some((u) => u.side === s && fighting(u) && u.kind !== 'fort')) return 'No unit of yours can fall back.';
     return null;
@@ -5375,6 +5655,13 @@ export class LandBattle implements BattleSim<LandUnit> {
    * the break. An attack's runner back in a river it came over counts as before: the card's crossing prices that.
    */
   private kept(u: LandUnit): number {
+    // After the break, pursued (release 2, pursue; the design director, 26 November 2026, 06:36Z (a)): a block of the
+    // broken army that was on the field at the break counts what it has when it leaves the field, with no flat share on
+    // top: the field fought its rout, and the rules do not charge it again. One still on the field when the pursuit ends
+    // counts no more than it would have had the battle ended at the break. One that had left before the break keeps its
+    // share below, as under END.
+    const P = this.aftermath?.phase === 'pursue' ? this.aftermath.on.get(u.id) : undefined;
+    if (P) return live(u) ? Math.min(u.str, P.kept) : u.str;
     const caught = u.side === 'def' && u.state === 'routing' && inRiver(groundAt(this.field, u.x, u.y));
     return u.state === 'gone' || caught ? u.str * (1 - LAND.count.gone[u.side]) : u.state === 'routing' || u.fellBack ? u.str * (1 - LAND.count.routing[u.side]) : u.str;
   }
@@ -5404,7 +5691,9 @@ export class LandBattle implements BattleSim<LandUnit> {
       men[u.side] += Math.round(u.men0 * (1 - kept / u.str0));
     }
     const k = this.ticket.reckoning;
-    const r = R ?? clampToDice(fieldRatio(winner, lost), k.odds, k.dice, winner);
+    // After the break, pursued (release 2, pursue): the ratio is the break's own, whatever the pursuit took since.
+    const A = this.aftermath?.phase === 'pursue' ? this.aftermath : null;
+    const r = R ?? A?.R ?? clampToDice(fieldRatio(winner, lost), k.odds, k.dice, winner);
     // The campaign's verdict follows R: under the dice's clamp it can differ from who held the field.
     const verdict: Side = r >= RATIO.carry ? 'att' : 'def';
     const forces = new Map<number, { corps: number; side: Side; lost: number; p: number }>();
@@ -5414,8 +5703,19 @@ export class LandBattle implements BattleSim<LandUnit> {
       forces.set(u.corps, f);
     }
     // A corps from next door that never came up: nothing lost on the field.
-    for (const c of this.coming) if (!forces.has(c.u.corps)) forces.set(c.u.corps, { corps: c.u.corps, side: c.u.side, lost: 0, p: 0 });
+    // (so is one that turned back with its broken army: after the break, pursue; none with the switch off)
+    for (const c of [...this.coming, ...this.turned]) if (!forces.has(c.u.corps)) forces.set(c.u.corps, { corps: c.u.corps, side: c.u.side, lost: 0, p: 0 });
     const loser = other(winner);
+    // After the break, pursued (release 2, pursue): what the pursuit took of the broken army, by what its blocks on the
+    // field at the break have lost since; already inside the shares, the men and the forces above.
+    let took = 0, tookMen = 0;
+    if (A) for (const u of this.units) {
+      const was = A.on.get(u.id);
+      if (was === undefined) continue;
+      const since = Math.max(0, was.str - u.str) / u.str0;
+      took += u.power0 * since; tookMen += Math.round(u.men0 * since);
+    }
+    if (A) took /= this.power[A.side];
     // "about 4%", or under one in a hundred "less than 1%", never "about 0%" (the UI director's words, b358).
     // Where nothing was lost at all, it says "none" (b408).
     const pct = (p: number): string => (p < 1e-4 ? 'none' : p < 0.005 ? 'less than 1%' : `about ${Math.round(p * 100)}%`);
@@ -5437,7 +5737,20 @@ export class LandBattle implements BattleSim<LandUnit> {
     // Handed over, the field's figure is only the part before the staff took it: it says so, as it reads beside the
     // campaign's bill for the whole day (the design director, b356). Handed over before a shot, the staff's line says so
     // already, and there is no figure to give (the UI director, after the retest).
-    if (how !== 'objective') lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? 'Neither side lost any of its strength.' : (told ? `By the day's end, ${how === 'rout' ? 'counting the rout, ' : ''}${this.sideOf('att', 'attack')} had lost ${pct(lost.att)} of its strength in all, ${this.sideOf('def', 'defence')} ${pct(lost.def)}.` : `${cap(this.sideOf('att', 'attack'))} lost ${pct(lost.att)} of its strength, ${this.sideOf('def', 'defence')} ${pct(lost.def)}.`));
+    // (after the break, pursued: how long the pursuit went on and what it took; the strength line under it counts the
+    // rout too, for the blocks that had run off the field before the break still pay the rout's share: kept)
+    if (A) {
+      const halves = Math.max(1, Math.round((this.t - A.t) / 30)), m = Math.floor(halves / 2), half = halves % 2 === 1;
+      const n = ['', 'a', 'two', 'three', 'four', 'five', 'six'][m] ?? `${m}`;
+      const span = m === 0 ? 'half a minute' : m === 1 ? (half ? 'a minute and a half' : 'a minute') : `${n}${half ? ' and a half' : ''} minutes`;
+      // (the UI director's words, 13:32Z. The men stand in the line, with their share of the army after them: on a
+      // campaign battle's card the campaign's own pursuit line then says nothing, so the thing is said once.)
+      const head = this.ticket[loser].human ? `${this.army(winner)} pursued yours for ${span}` : `${this.whose(winner)} pursued ${lower(this.army(loser))} for ${span}`;
+      lines.push(took < 1e-4 ? `${head} but did it no more harm.`
+        : tookMen < 1 ? `${head} and cost it ${pct(took)} more of its strength.`
+          : `${head} and cost it ${tookMen.toLocaleString('en-GB')} more men, ${pct(took)} of its strength.`);
+    }
+    if (how !== 'objective') lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? 'Neither side lost any of its strength.' : (told ? `By the day's end, ${how === 'rout' ? `counting the rout${A ? ' and the pursuit' : ''}, ` : A ? 'counting the pursuit, ' : ''}${this.sideOf('att', 'attack')} had lost ${pct(lost.att)} of its strength in all, ${this.sideOf('def', 'defence')} ${pct(lost.def)}.` : `${cap(this.sideOf('att', 'attack'))} lost ${pct(lost.att)} of its strength, ${this.sideOf('def', 'defence')} ${pct(lost.def)}.`));
     else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf('att', 'attack')} had lost ${pct(lost.att)} of its strength on the field, and ${this.sideOf('def', 'defence')} ${pct(lost.def)}.`);
     // The battle is over: nothing marches on (the blocks' cards and the 3D models alike), and none is left standing in the
     // river: one still wading it is set on the nearer bank (b464(5)). The figures above are already counted.
@@ -5456,6 +5769,8 @@ export class LandBattle implements BattleSim<LandUnit> {
       ...(how === 'withdrew' && this.falling[loser] !== null ? { fellBack: loser } : {}),
       // What the fighters on call flew and lost, by group, for the campaign's bill (air support).
       ...(this.airOn.att || this.airOn.def ? { air: this.airBill() } : {}),
+      // Fought on after the break (pursue): how the pursuit went, for the after card and the campaign's line (ticket.ts pursuitLine).
+      ...(A ? { pursued: { at: Math.round(A.t * 10) / 10, seconds: Math.round(this.t - A.t), took: Math.round(took * 1000) / 1000, men: tookMen, ended: A.ended ?? 'off' } } : {}),
     };
     this.strikes = [];
     if (verdict !== winner) this.over.lines.push('The day went their way, but the campaign counts it as close as the odds allowed.');
@@ -5479,6 +5794,9 @@ export class LandBattle implements BattleSim<LandUnit> {
     return `The staff settled the rest of the ${what} from where it stood${moved ? ': what you had won stays won' : ''}.`;
   }
 
+  /** The battle second an army broke at, as the day is told: now, or after a pursuit (release 2, pursue) the break's own. */
+  private brokeAt(): number { return this.aftermath?.phase === 'pursue' ? this.aftermath.t : this.t; }
+
   /**
    * How long it broke after: the field's own time from the first contact to the break (ruling 226(6)), to the half
    * minute (b464(6)). Whole minutes made everything from half a minute to a minute and a half "a minute", the span most
@@ -5489,7 +5807,7 @@ export class LandBattle implements BattleSim<LandUnit> {
    * is called off, a defence gives up the ground, after the field's own time from the first contact, as brokeAfter.
    */
   private spentAfter(s: Side, why?: BreakCause): string {
-    const sec = this.t - (this.contactAt ?? this.t), side = this.sideOf(s, s === 'att' ? 'attack' : 'defence');
+    const at = this.brokeAt(), sec = at - (this.contactAt ?? at), side = this.sideOf(s, s === 'att' ? 'attack' : 'defence');
     const halves = Math.round(sec / 30), m = Math.floor(halves / 2), half = halves % 2 === 1;
     const n = ['', 'a', 'two', 'three', 'four', 'five', 'six'][m] ?? `${m}`;
     const span = halves === 0 ? 'within half a minute' : `after ${m === 0 ? 'half a minute' : m === 1 ? (half ? 'a minute and a half' : 'a minute') : `${n}${half ? ' and a half' : ''} minutes`}`;
@@ -5501,7 +5819,7 @@ export class LandBattle implements BattleSim<LandUnit> {
   }
 
   private brokeAfter(s: Side, why?: BreakCause): string {
-    const sec = this.t - (this.contactAt ?? this.t), who = this.army(s);
+    const at = this.brokeAt(), sec = at - (this.contactAt ?? at), who = this.army(s);
     // "Of fighting" on every form (the UI director, b464).
     const halves = Math.round(sec / 30), m = Math.floor(halves / 2), half = halves % 2 === 1;
     const n = ['', 'a', 'two', 'three', 'four', 'five', 'six'][m] ?? `${m}`;
@@ -6049,7 +6367,13 @@ export class LandBattle implements BattleSim<LandUnit> {
     // Every block on the field is in sight: what the player knows of each is known() (b464(2)). 'as' only sorts the cuts
     // and screens a side sees (hedge cutters, smoke on call; release 2), and the night's patrol (night patrol); and under
     // the field spread the other side's bar and its cause, as his staff reads them (shownBar, causeAs).
-    return { t: this.t, limit: this.dayEnds, units: this.units, balance: this.standing(), events: ev, zones: this.wrecks.concat(this.craters).map((z) => ({ ...z })), ai: { ...this.ai }, over: this.over, breaking: { att: this.shownBar('att', as), def: this.shownBar('def', as) }, breakingBy: { att: this.causeAs('att', as), def: this.causeAs('def', as) }, contact: this.contactAt, ...(this.setup ? { setup: this.setup } : {}), ...(this.falling.att !== null || this.falling.def !== null ? { fallBack: { att: this.falling.att !== null, def: this.falling.def !== null } } : {}), ...this.airView(), ...this.planView(), ...this.comingView(), ...this.riderView(), ...this.patrolView(as), ...this.cutView(as), ...this.screenView(as), ...this.phonesView(as), ...this.bearerView(as) };
+    return { t: this.t, limit: this.dayEnds, units: this.units, balance: this.standing(), events: ev, zones: this.wrecks.concat(this.craters).map((z) => ({ ...z })), ai: { ...this.ai }, over: this.over, breaking: { att: this.shownBar('att', as), def: this.shownBar('def', as) }, breakingBy: { att: this.causeAs('att', as), def: this.causeAs('def', as) }, contact: this.contactAt, ...(this.setup ? { setup: this.setup } : {}), ...(this.falling.att !== null || this.falling.def !== null ? { fallBack: { att: this.falling.att !== null, def: this.falling.def !== null } } : {}), ...this.airView(), ...this.planView(), ...this.comingView(), ...this.riderView(), ...this.patrolView(as), ...this.cutView(as), ...this.screenView(as), ...this.phonesView(as), ...this.bearerView(as), ...this.afterView() };
+  }
+
+  /** After the break (pursue): who broke, who chooses or pursues, the break's second, the phase, and the second the pursuit ends at the latest. Nothing before it, nor with the switch off. */
+  afterView(): Pick<BattleView, 'after'> {
+    const A = this.aftermath;
+    return A ? { after: { side: A.side, winner: A.winner, t: Math.ceil(A.t * 100) / 100, phase: A.phase, broke: this.army(A.side), by: this.army(A.winner), ...(A.phase === 'pursue' ? { until: Math.round(this.afterLimit() * 100) / 100 } : {}) } } : {};
   }
 
   /** Air support's part of the view, only where a side has fighters on call. */
