@@ -4,14 +4,20 @@
 // points, a mesh cut in pieces loses nothing, its fighters stand on hard ground clear of one another and of the runway,
 // the squadron climbs out over the runway, it keeps its budget; the gap in the deck's shade over it (AirSky::OpenOver);
 // the country's own pictures meeting at one step (AirLand's Rim); and the row and its hooks in the scene's code.
-// air_field_test <Source/TheaterCommand> <towns.json> <recording.json>...
+// And over a stage (AIR-SCENE.md item 142: Oahu's Wheeler Field), the field on that stage's own land (Battle/AirStageLand):
+// along the stage's own runway, its pictures on the land's own triangles, what stands there on the slopes, running out into
+// the stage's own colours, the stage's bare strip taken out whole; and no field on a beach, an island's edge or a mountain.
+// air_field_test <Source/TheaterCommand> <towns.json> <recording.json>... (the stages: <Source>/../../Content/Data/Stages)
 
 #include "Battle/AirDesk.h"
 #include "Battle/AirFeed.h"
 #include "Battle/AirField.h"
 #include "Battle/AirGround.h"
 #include "Battle/AirSky.h"
+#include "Battle/AirStageLand.h"
+#include "stage_ground.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -87,13 +93,308 @@ namespace
 		Check(Wrong == 0, Which + ": every face wound the way its normal points (" + std::to_string(Wrong) + " of " + std::to_string(M.Triangles.size() / 3) + " not)");
 		Check(Flat * 200 < static_cast<int>(M.Triangles.size() / 3) + 200, Which + ": hardly a face without area (" + std::to_string(Flat) + ")");
 	}
+
+	/** Its fighters: how many, on hard ground all through the shot, clear of the runway and of one another. */
+	void Fighters(const std::string& Which, const AirField::Site& Site, const AirField::Made& Made, size_t Many, const char* InWords)
+	{
+		int Rolling = 0, Soft = 0, OnRunway = 0, Close = 0, Outside = 0;
+		for (size_t A = 0; A < Made.Fighters.size(); ++A)
+		{
+			const AirField::Stand& F = Made.Fighters[A];
+			Rolling += F.bRolls ? 1 : 0;
+			for (double Into = 0.0; Into <= (F.bRolls ? AirDesk::Flyover::ClimbLong + 2.5 : 0.0); Into += 0.5)
+			{
+				const double At = F.Ahead - (F.bRolls ? AirField::RollSpeed * Into : 0.0);
+				Soft += AirField::Hard(Site, At, F.Aside, 0.5) < 0.5 ? 1 : 0;
+				Outside += AirField::Bounds(Site, At, F.Aside) >= 0.0 ? 1 : 0;
+				OnRunway += std::fabs(F.Aside - AirField::RunwayAside) < (AirField::RunwayWide + Site.Span) * 0.5 ? 1 : 0;
+				for (size_t B = 0; B < Made.Fighters.size(); ++B)
+				{
+					const AirField::Stand& G = Made.Fighters[B];
+					const double Other = G.Ahead - (G.bRolls ? AirField::RollSpeed * Into : 0.0);
+					Close += A != B && std::hypot(At - Other, F.Aside - G.Aside) < Site.Span * 1.05 ? 1 : 0;
+				}
+			}
+		}
+		Check(Made.Fighters.size() == Many && Rolling == 4, Which + ": " + InWords + " fighters, four of them rolling (" + std::to_string(Made.Fighters.size()) + ", " + std::to_string(Rolling) + ")");
+		Check(Soft == 0 && Outside == 0, Which + ": every fighter on the field's hard ground, all through the shot (" + std::to_string(Soft) + " on grass, " + std::to_string(Outside) + " outside)");
+		Check(OnRunway == 0, Which + ": the runway clear of them");
+		Check(Close == 0, Which + ": none within a wing's width of another (" + std::to_string(Close) + ")");
+		Check(!Made.Wheels.Triangles.empty(), Which + ": wheels under the rolling ones");
+	}
+
+	/** A drawn part's face over a point, its height there and its colour, found by asking every face (AirStageLand's own
+	 * search is what is judged). */
+	bool Over(const AirGround::Drawn& D, double E, double N, double& Z, double Rgb[3])
+	{
+		for (size_t T = 0; T + 2 < D.Tris.size(); T += 3)
+		{
+			const size_t I[3] = { static_cast<size_t>(D.Tris[T]), static_cast<size_t>(D.Tris[T + 1]), static_cast<size_t>(D.Tris[T + 2]) };
+			const double Whole = (D.X[I[1]] - D.X[I[0]]) * (D.Y[I[2]] - D.Y[I[0]]) - (D.Y[I[1]] - D.Y[I[0]]) * (D.X[I[2]] - D.X[I[0]]);
+			if (std::fabs(Whole) < 1e-9) continue;
+			const double B = ((E - D.X[I[0]]) * (D.Y[I[2]] - D.Y[I[0]]) - (N - D.Y[I[0]]) * (D.X[I[2]] - D.X[I[0]])) / Whole;
+			const double C = ((D.X[I[1]] - D.X[I[0]]) * (N - D.Y[I[0]]) - (D.Y[I[1]] - D.Y[I[0]]) * (E - D.X[I[0]])) / Whole, A = 1.0 - B - C;
+			if (A < 0.0 || B < 0.0 || C < 0.0) continue;
+			Z = A * D.Z[I[0]] + B * D.Z[I[1]] + C * D.Z[I[2]];
+			Rgb[0] = A * D.Colours[I[0]].R + B * D.Colours[I[1]].R + C * D.Colours[I[2]].R;
+			Rgb[1] = A * D.Colours[I[0]].G + B * D.Colours[I[1]].G + C * D.Colours[I[2]].G;
+			Rgb[2] = A * D.Colours[I[0]].B + B * D.Colours[I[1]].B + C * D.Colours[I[2]].B;
+			return true;
+		}
+		return false;
+	}
+
+	/** A board point in the stage's own metres (AAirStage::BoardToStage). */
+	void ToStage(const AirFeed::Sky& Board, double X, double Y, double& E, double& N)
+	{
+		const double DX = X - Board.TargetX, DY = Y - Board.TargetY, C = std::cos(Board.StageTurn), S = std::sin(Board.StageTurn);
+		E = Board.StageAimX + DX * C + DY * S;
+		N = Board.StageAimY - DX * S + DY * C;
+	}
+
+	/** The stage's runways, each taken out of its works into a part of its own (AirGround::TakePaint). */
+	void Strips(const std::string& Name, const StageGround::Stage& Stage)
+	{
+		const AirGround::Drawn* Works = StageGround::PartOf(Stage, "works");
+		const auto Named = std::find(Stage.Names.begin(), Stage.Names.end(), std::string("runway"));
+		Check(Works && Named != Stage.Names.end(), Name + ": a stage with works and a runway's paint");
+		if (!Works || Named == Stage.Names.end()) return;
+		const AirGround::Rgb8 Paint = Stage.Palette[static_cast<size_t>(Named - Stage.Names.begin())];
+		std::vector<std::pair<double, double>> Middles;
+		for (const StageGround::Strip& R : Stage.Runways) Middles.emplace_back(R.E, R.N);
+		AirGround::Drawn Left = *Works;
+		const std::vector<AirGround::Drawn> Taken = AirGround::TakePaint(Left, Paint, "runway", Middles);
+		auto Flat = [](const AirGround::Drawn& D)
+		{
+			double Sum = 0.0;
+			for (size_t T = 0; T + 2 < D.Tris.size(); T += 3)
+			{
+				const size_t A = static_cast<size_t>(D.Tris[T]), B = static_cast<size_t>(D.Tris[T + 1]), C = static_cast<size_t>(D.Tris[T + 2]);
+				Sum += std::fabs((D.X[B] - D.X[A]) * (D.Y[C] - D.Y[A]) - (D.Y[B] - D.Y[A]) * (D.X[C] - D.X[A])) * 0.5;
+			}
+			return Sum;
+		};
+		size_t Faces = Left.Tris.size(), Bare = 0;
+		double Area = Flat(Left), Off = 0.0;
+		for (size_t K = 0; K < Taken.size(); ++K)
+		{
+			Faces += Taken[K].Tris.size();
+			Area += Flat(Taken[K]);
+			Bare += Taken[K].Tris.empty() ? 1 : 0;
+			for (size_t P = 0; P < Taken[K].X.size(); ++P) Off = std::max(Off, std::hypot(Taken[K].X[P] - Middles[K].first, Taken[K].Y[P] - Middles[K].second) - Stage.Runways[K].Long * 0.5);
+		}
+		int Still = 0;
+		for (const int I : Left.Tris)
+		{
+			const AirGround::Rgb8& C = Left.Colours[static_cast<size_t>(I)];
+			Still += C.R == Paint.R && C.G == Paint.G && C.B == Paint.B ? 1 : 0;
+		}
+		Check(Taken.size() == Stage.Runways.size() && Bare == 0 && Off < 60.0, Name + ": a strip of its own for each of its " + std::to_string(Stage.Runways.size()) + " runways, where that runway lies (" + std::to_string(Off) + " m past its end at most)");
+		Check(Faces == Works->Tris.size() && std::fabs(Area - Flat(*Works)) < 1.0 && Still == 0 && Left.X.size() == Works->X.size(), Name + ": no face of the works lost, and none of a runway's paint left there");
+		AirGround::Drawn Same = *Works;
+		Check(AirGround::TakePaint(Same, Paint, "runway", {}).empty() && Same.Tris == Works->Tris, Name + ": no runways, nothing taken");
+	}
+
+	/** The field of a battle fought over a stage (AIR-SCENE.md item 142), on the stage's own land. */
+	void OnStage(const std::string& Name, const std::string& File, const AirFeed::Recording& Rec, const AirShow::Show& Show)
+	{
+		const AirFeed::Sky& Board = Rec.Board;
+		StageGround::Stage Stage;
+		const bool bRead = StageGround::Read(File, Board.StageAimX, Board.StageAimY, Stage);
+		Check(bRead && StageGround::PartOf(Stage, "land"), Name + ": its stage's land (" + File + ")");
+		if (!bRead || !StageGround::PartOf(Stage, "land")) return;
+		Strips(Name, Stage);
+		const AirGround::Drawn& Land = *StageGround::PartOf(Stage, "land");
+		AirStageLand::Given Given;
+		Given.Land = std::make_shared<const AirGround::Drawn>(Land);
+		Given.Stage = Board.StageKey;
+		Given.AimX = Board.StageAimX;
+		Given.AimY = Board.StageAimY;
+		Given.Turn = Board.StageTurn;
+		Given.TargetX = Board.TargetX;
+		Given.TargetY = Board.TargetY;
+		Given.Seed = Rec.Seed ? Rec.Seed : 238;
+		const double SunWay = Stage.SunAzimuth - Board.StageTurn;
+		Given.SunX = std::sin(SunWay) * std::cos(Stage.SunElevation);
+		Given.SunY = std::cos(SunWay) * std::cos(Stage.SunElevation);
+		Given.SunZ = std::sin(Stage.SunElevation);
+		auto Near = [&Given](double X, double Y)
+		{
+			AirStageLand::Given Here = Given;
+			Here.X = X;
+			Here.Y = Y;
+			return std::make_unique<const AirStageLand::Near>(Here);
+		};
+		// ---- Along the stage's own runway ----
+		std::vector<AirDesk::Flyover::Strip> Runways;
+		for (const StageGround::Strip& R : Stage.Runways)
+		{
+			AirDesk::Flyover::Strip Strip;
+			StageGround::ToBoard(Board, R.E, R.N, Strip.X, Strip.Y);
+			Strip.Heading = R.Heading - Board.StageTurn;
+			Strip.Long = R.Long;
+			Runways.push_back(Strip);
+		}
+		AirDesk::Flyover Plain, Fly;
+		AirDesk::Flyover::Field Was, Home;
+		Plain.Begin(Show.Groups(), Board.TargetX, Board.TargetY, Board.PlaceKind == "harbour");
+		Fly.Begin(Show.Groups(), Board.TargetX, Board.TargetY, Board.PlaceKind == "harbour");
+		Fly.SetStrips(Runways);
+		const bool bBoth = Plain.BeginClimb(Board, Show.Groups(), Show.Ground) && Plain.Home(Was) && Fly.BeginClimb(Board, Show.Groups(), Show.Ground) && Fly.Home(Home);
+		Check(bBoth, Name + ": a scramble with the stage's runways known, as without");
+		if (!bBoth) return;
+		size_t On = 0;
+		double Off = 1e9;
+		for (size_t K = 0; K < Runways.size(); ++K)
+		{
+			const double Far = std::hypot(Runways[K].X - Home.At.X, Runways[K].Y - Home.At.Y);
+			if (Far < Off) { Off = Far; On = K; }
+		}
+		Check(Off < AirDesk::Flyover::OnStrip && std::fabs(std::fabs(std::cos(Home.Heading - Runways[On].Heading)) - 1.0) < 1e-6 && std::cos(Home.Heading - Was.Heading) >= 0.0,
+			Name + ": it takes off along " + Stage.Runways[On].Name + ", by the end nearer the way it meant to go");
+		Check(std::fabs(Home.At.X - Was.At.X) < 1e-6 && std::fabs(Home.At.Y - Was.At.Y) < 1e-6, Name + ": from where it stood, as before");
+		// ---- Where a field can lie, and where not ----
+		AirField::Site Site;
+		Site.X = Home.At.X;
+		Site.Y = Home.At.Y;
+		Site.Heading = Home.Heading;
+		Site.EyeX = Home.Eye.X;
+		Site.EyeY = Home.Eye.Y;
+		Site.Look = std::atan2(Home.Look.X - Home.Eye.X, Home.Look.Y - Home.Eye.Y);
+		Site.Nation = Home.Nation;
+		Site.Span = Home.Span;
+		Site.Seed = Given.Seed;
+		Site.bUntouched = true;
+		Site.bPalms = true;
+		const std::unique_ptr<const AirStageLand::Near> Country = Near(Site.X, Site.Y);
+		Check(Country->Carries(Site), Name + ": the land carries a field at " + Stage.Runways[On].Name);
+		for (const char* Not : { "Haleiwa", "Ford Island", "Bellows Field" })
+		{
+			for (size_t K = 0; K < Runways.size(); ++K)
+			{
+				if (Stage.Runways[K].Name != Not) continue;
+				AirField::Site There = Site;
+				There.X = Runways[K].X;
+				There.Y = Runways[K].Y;
+				There.Heading = Runways[K].Heading;
+				Check(!Near(There.X, There.Y)->Carries(There), Name + ": none at " + Not + ", at the water's edge");
+			}
+		}
+		const size_t Top = static_cast<size_t>(std::max_element(Land.Z.begin(), Land.Z.end()) - Land.Z.begin());
+		AirField::Site Peak = Site;
+		StageGround::ToBoard(Board, Land.X[Top], Land.Y[Top], Peak.X, Peak.Y);
+		Check(!Near(Peak.X, Peak.Y)->Carries(Peak), Name + ": none on its highest mountain");
+		// ---- Its pictures on the land's own triangles ----
+		const std::vector<AirLand::Frame> Frames = AirField::Frames(Site);
+		double Worst = 0.0, E = 0.0, N = 0.0, Z = 0.0, Rgb[3] = {};
+		int Missed = 0;
+		for (int K = 0; K < 60; ++K)
+		{
+			// (points strewn over the middle picture, the field's own among them)
+			const double X = Frames[1].X0 + (Frames[1].X1() - Frames[1].X0) * std::fmod(0.5 + K * 0.7548776662, 1.0), Y = Frames[1].Y0 + (Frames[1].Y1() - Frames[1].Y0) * std::fmod(0.5 + K * 0.5698402910, 1.0);
+			ToStage(Board, X, Y, E, N);
+			if (!Over(Land, E, N, Z, Rgb)) { ++Missed; continue; }
+			Worst = std::max(Worst, std::fabs(Country->Height(X, Y) - Z));
+		}
+		Check(Missed == 0 && Worst < 0.01, Name + ": the land's height as the stage draws it, to a centimetre (" + std::to_string(Worst) + " m off at most)");
+		for (size_t F = 0; F < Frames.size(); ++F)
+		{
+			const AirStageLand::Sheet Sheet = Country->Under(Frames[F]);
+			double Area = 0.0, High = 0.0;
+			int Out = 0, Tilted = 0;
+			for (size_t P = 0; P < Sheet.Points.size(); P += 3)
+			{
+				const double X = Sheet.Points[P], Y = Sheet.Points[P + 1];
+				Out += X < Frames[F].X0 - 0.01 || X > Frames[F].X1() + 0.01 || Y < Frames[F].Y0 - 0.01 || Y > Frames[F].Y1() + 0.01 ? 1 : 0;
+				High = std::max(High, std::fabs(Country->Height(std::clamp(X, Frames[F].X0 + 1e-3, Frames[F].X1() - 1e-3), std::clamp(Y, Frames[F].Y0 + 1e-3, Frames[F].Y1() - 1e-3)) - Sheet.Points[P + 2]));
+				const double Long = std::sqrt(Sheet.Normals[P] * Sheet.Normals[P] + Sheet.Normals[P + 1] * Sheet.Normals[P + 1] + Sheet.Normals[P + 2] * Sheet.Normals[P + 2]);
+				Tilted += std::fabs(Long - 1.0) > 0.01 || Sheet.Normals[P + 2] <= 0.0 ? 1 : 0;
+			}
+			for (size_t T = 0; T + 2 < Sheet.Triangles.size(); T += 3)
+			{
+				const double* A = &Sheet.Points[static_cast<size_t>(Sheet.Triangles[T]) * 3];
+				const double* B = &Sheet.Points[static_cast<size_t>(Sheet.Triangles[T + 1]) * 3];
+				const double* C = &Sheet.Points[static_cast<size_t>(Sheet.Triangles[T + 2]) * 3];
+				Area += std::fabs((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0])) * 0.5;
+			}
+			const double Whole = (Frames[F].X1() - Frames[F].X0) * (Frames[F].Y1() - Frames[F].Y0), Reach = AirStageLand::Near::Reach;
+			// (the farthest picture may run past the shore or past what is kept of the land: no more of it than that)
+			Check(F + 1 < Frames.size() ? std::fabs(Area / Whole - 1.0) < 1e-3 : Area / Whole < 1.001 && Area / Whole > 0.80, Name + ": picture " + std::to_string(F) + "'s sheet covers it, " + std::to_string(Area / Whole * 100.0) + "%");
+			Check(Out == 0 && High < 0.05 && Tilted == 0, Name + ": picture " + std::to_string(F) + "'s sheet lies on the land and in the picture (" + std::to_string(Out) + " points out, " + std::to_string(High) + " m off, " + std::to_string(Tilted) + " odd normals)");
+			Check(Frames[F].X0 >= Site.X - Reach && Frames[F].X1() <= Site.X + Reach && Frames[F].Y0 >= Site.Y - Reach && Frames[F].Y1() <= Site.Y + Reach, Name + ": picture " + std::to_string(F) + " within the land that is kept");
+		}
+		// ---- What it all runs out into: the stage's own colours at the last picture's edge ----
+		const AirLand::Frame& Last = Frames.back();
+		double Apart = 0.0;
+		int Edges = 0;
+		std::vector<uint8_t> Whole(static_cast<size_t>(Last.W) * static_cast<size_t>(Last.H) * 4);
+		for (int K = 0; K < 80; ++K)
+		{
+			const int Along = (K / 4 * 2 + 1) * (K % 4 < 2 ? Last.W : Last.H) / 40;
+			const int Col = K % 4 < 2 ? Along : K % 4 == 2 ? 0 : Last.W - 1, Row = K % 4 >= 2 ? Along : K % 4 == 0 ? 0 : Last.H - 1;
+			Country->PaintSpan(Last, Row, Col, Col + 1, Whole.data(), nullptr);
+			ToStage(Board, Last.X0 + (Col + 0.5) * Last.Step, Last.Y0 + (Last.H - Row - 0.5) * Last.Step, E, N);
+			if (!Over(Land, E, N, Z, Rgb)) continue;
+			++Edges;
+			const uint8_t* Px = &Whole[(static_cast<size_t>(Row) * static_cast<size_t>(Last.W) + static_cast<size_t>(Col)) * 4];
+			for (size_t C = 0; C < 3; ++C) Apart = std::max(Apart, std::fabs(Px[C] - Rgb[C]));
+		}
+		Check(Edges >= 40 && Apart < 3.0, Name + ": at the last picture's edge the stage's own colours (" + std::to_string(Edges) + " points, " + std::to_string(Apart) + " of 255 apart at most)");
+		// ---- The field itself ----
+		const AirLand::Frame& Middle = Frames[1];
+		std::vector<uint8_t> Rgba(static_cast<size_t>(Middle.W) * static_cast<size_t>(Middle.H) * 4, 7);
+		std::vector<float> Heights(static_cast<size_t>(Middle.W) * static_cast<size_t>(Middle.H));
+		Bands(Middle.H, [&](int A, int B) { AirField::Paint(Site, *Country, Middle, A, B, Rgba.data(), Heights.data()); });
+		AirField::Made Made = AirField::Build(Site, *Country, Middle, Rgba.data(), Heights.data());
+		const std::vector<float> Level = Made.Works.Points;
+		AirStageLand::Drape(Made.Works, Site, *Country);
+		AirStageLand::Drape(Made.Wheels, Site, *Country);
+		Faces(Name + ": what stands on its slopes", Made.Works);
+		Faces(Name + ": the rolling wheels", Made.Wheels);
+		double Sunk = 0.0;
+		for (size_t P = 0; P < Level.size(); P += 3)
+		{
+			double X = 0.0, Y = 0.0;
+			AirField::ToBoard(Site, Made.Works.Points[P], Made.Works.Points[P + 1], X, Y);
+			Sunk = std::max(Sunk, std::fabs((Made.Works.Points[P + 2] + Country->Height(Site.X, Site.Y) - Country->Height(X, Y)) - Level[P + 2]));
+		}
+		Check(Sunk < 0.01, Name + ": all that stands there as high over the slope as over level ground (" + std::to_string(Sunk) + " m off at most)");
+		const size_t All = Made.Works.Triangles.size() / 3, Pieces = AirField::Cut(Made.Works, 30000).size();
+		Check(All > 15000 && All < 420000 && Pieces <= 24, Name + ": 15,000 to 420,000 faces in 24 pieces at most (" + std::to_string(All) + " in " + std::to_string(Pieces) + ")");
+		Fighters(Name + ", untouched", Site, Made, 20, "twenty");
+		// (those that roll keep one height among them, their wheels being one mesh: none far off the ground for it)
+		double Slip = 0.0;
+		for (double Into = 0.0; Into <= AirDesk::Flyover::ClimbLong + 2.5; Into += 0.5)
+		{
+			std::vector<double> Rise;
+			for (const AirField::Stand& F : Made.Fighters)
+			{
+				if (!F.bRolls) continue;
+				double X0 = 0.0, Y0 = 0.0, X = 0.0, Y = 0.0;
+				AirField::ToBoard(Site, F.Ahead, F.Aside, X0, Y0);
+				AirField::ToBoard(Site, F.Ahead - AirField::RollSpeed * Into, F.Aside, X, Y);
+				Rise.push_back(Country->Height(X, Y) - Country->Height(X0, Y0));
+			}
+			double Mean = 0.0;
+			for (const double R : Rise) Mean += R / static_cast<double>(Rise.size());
+			for (const double R : Rise) Slip = std::max(Slip, std::fabs(R - Mean));
+		}
+		Check(Slip < 0.25, Name + ": the rolling ones' wheels on the ground, to a hand's breadth or two (" + std::to_string(Slip) + " m)");
+		double Light = 0.0;
+		size_t Bare = 0;
+		for (size_t I = 0; I + 3 < Rgba.size(); I += 4) { Light += (Rgba[I] + Rgba[I + 1] + Rgba[I + 2]) / 3.0; Bare += Rgba[I] == 7 && Rgba[I + 1] == 7 && Rgba[I + 2] == 7 ? 1 : 0; }
+		Light /= static_cast<double>(Rgba.size() / 4);
+		Check(Bare < 40 && Light > 45.0 && Light < 190.0, Name + ": every point painted, " + std::to_string(static_cast<int>(Light)) + " of 255 on the whole");
+		Check(Country->Plots() > 200, Name + ": its cane and pineapple in fields (" + std::to_string(Country->Plots()) + ")");
+		std::printf("%-22s %-5s %6zu faces, %2zu pieces, %5d trees, %3d houses, ground %3.0f of 255, on the stage's own land\n", Name.c_str(), Site.Nation.c_str(), All, Pieces, Made.Trees, Made.Houses, Light);
+	}
 }
 
 int main(int Argc, char** Argv)
 {
 	if (Argc < 4) return 2;
 	const std::string Source = Argv[1], Plans = Read(Argv[2]);
-	int Scrambles = 0, Nations = 0;
+	int Scrambles = 0, Nations = 0, Stages = 0;
 	for (int K = 3; K < Argc; ++K)
 	{
 		const std::string Path = Argv[K], Name = Path.substr(Path.find_last_of('/') + 1);
@@ -113,6 +414,11 @@ int main(int Argc, char** Argv)
 		const bool bClimb = Fly.BeginClimb(Rec.Board, Show.Groups(), Show.Ground);
 		Check(Fly.Home(Home) == (bClimb && Fly.Scrambling()), Name + ": a field where the third shot is a scramble, and only there");
 		if (!bClimb || !Fly.Scrambling()) continue;
+		if (!Rec.Board.StageKey.empty())
+		{
+			++Stages;
+			OnStage(Name, Source + "/../../Content/Data/Stages/" + Rec.Board.StageKey + ".json", Rec, Show);
+		}
 		++Scrambles;
 		const double From = AirDesk::Flyover::RaidLong + AirDesk::Flyover::TargetLong, Long = AirDesk::Flyover::ClimbLong;
 		Check(!Fly.HomeSeen(From - 0.01) && Fly.HomeSeen(From) && Fly.HomeSeen(From + Long - 0.01) && !Fly.HomeSeen(From + Long), Name + ": seen in its own shot only");
@@ -205,31 +511,7 @@ int main(int Argc, char** Argv)
 			for (const AirField::Mesh& Piece : Pieces) { FacesCut += Piece.Triangles.size() / 3; Most = std::max(Most, Piece.Count()); SumCut += Weigh(Piece); }
 			Check(FacesCut == All && Most <= 30000 && std::fabs(Sum - SumCut) <= 1e-6 * std::fabs(Sum) + 1.0, Which + ": cut in " + std::to_string(Pieces.size()) + " pieces of 30,000 points at most, no face lost");
 			Check(Pieces.size() <= 24, Which + ": no more than 24 pieces, one a frame (" + std::to_string(Pieces.size()) + ")");
-			// ---- Its fighters ----
-			int Rolling = 0, Soft = 0, OnRunway = 0, Close = 0, Outside = 0;
-			for (size_t A = 0; A < Made.Fighters.size(); ++A)
-			{
-				const AirField::Stand& F = Made.Fighters[A];
-				Rolling += F.bRolls ? 1 : 0;
-				for (double Into = 0.0; Into <= (F.bRolls ? Long + 2.5 : 0.0); Into += 0.5)
-				{
-					const double At = F.Ahead - (F.bRolls ? AirField::RollSpeed * Into : 0.0);
-					Soft += AirField::Hard(Site, At, F.Aside, 0.5) < 0.5 ? 1 : 0;
-					Outside += AirField::Bounds(Site, At, F.Aside) >= 0.0 ? 1 : 0;
-					OnRunway += std::fabs(F.Aside - AirField::RunwayAside) < (AirField::RunwayWide + Site.Span) * 0.5 ? 1 : 0;
-					for (size_t B = 0; B < Made.Fighters.size(); ++B)
-					{
-						const AirField::Stand& G = Made.Fighters[B];
-						const double Other = G.Ahead - (G.bRolls ? AirField::RollSpeed * Into : 0.0);
-						Close += A != B && std::hypot(At - Other, F.Aside - G.Aside) < Site.Span * 1.05 ? 1 : 0;
-					}
-				}
-			}
-			Check(Made.Fighters.size() == 15 && Rolling == 4, Which + ": fifteen fighters, four of them rolling (" + std::to_string(Made.Fighters.size()) + ", " + std::to_string(Rolling) + ")");
-			Check(Soft == 0 && Outside == 0, Which + ": every fighter on the field's hard ground, all through the shot (" + std::to_string(Soft) + " on grass, " + std::to_string(Outside) + " outside)");
-			Check(OnRunway == 0, Which + ": the runway clear of them");
-			Check(Close == 0, Which + ": none within a wing's width of another (" + std::to_string(Close) + ")");
-			Check(!Made.Wheels.Triangles.empty(), Which + ": wheels under the rolling ones");
+			Fighters(Which, Site, Made, 15, "fifteen");
 			// (painted, not left as it was handed in; and not black: the Mac's picture was)
 			double Light = 0.0;
 			size_t Bare = 0;
@@ -304,8 +586,14 @@ int main(int Argc, char** Argv)
 		Check(Count(Battle, "const FString Struck = E.What == \"water\" ? FString(TEXT(\"water\")) : BombGround(E.At.X, E.At.Y);") == 1
 			&& Count(Battle, "return UTF8_TO_TCHAR(AirLand::BurstsOn(LandMade->Painter->What(X, Y)));") == 1 && Count(Battle, "if (Struck != TEXT(\"water\"))") == 1,
 			"every bomb on land asks the painted country what it strikes, and leaves no crater in a river");
+		const std::string StageCode = Read(Source + "/Battle/AirStage.cpp");
+		const size_t Given = Battle.find("S.Fly.SetStrips(Strips);"), Begun = Battle.find("if (S.bClimbShot && S.Fly.BeginClimb(");
+		Check(Count(Battle, "S.Fly.SetStrips(Strips);") == 1 && Given < Begun && Battle.find("if (S.bHomeField && Stage && Stage->IsRaised())") < Given, "a raised stage's runways given before the take-off is staged, with the row on");
+		Check(Count(HomeCode, "AirStageLand::Drape(") == 2 && Count(HomeCode, "Site.Y, false);") == 1 && Count(HomeCode, "Site.Y, true);") == 1 && Count(HomeCode, "Stage->ShowRunwayBy(") == 2, "on a stage the field's works and wheels on its slopes, and the stage's own strip left out while it shows, no longer");
+		Check(Count(StageCode, "AirGround::TakePaint(Part, ") == 1 && Count(StageCode, "Land = std::make_shared<const AirGround::Drawn>(Part);") == 1, "a stage's runways in meshes of their own, and its land kept as drawn");
 		Check(Count(HomeCode, "if (!S.bHomeField || ") == 1 && Count(HomeCode, "!State->bHomeField || ") == 1, "off, nothing is painted and no gap opened");
 	}
+	Check(Stages >= 1, "at least one of them over a stage");
 	Check(Scrambles >= 3 && Nations >= 9, "at least three recordings with a scramble, and seven nations (" + std::to_string(Scrambles) + ", " + std::to_string(Nations) + ")");
 	std::printf("%d recordings with a scramble; %d checks, %d failed\n", Scrambles, Passed + Failed, Failed);
 	return Failed ? 1 : 0;

@@ -12,7 +12,7 @@
  * defence's first squadron off its field from some 65 m up, and there was no field: the country 15 to 40 km from the
  * target is a picture of 24 or 96 m a point, and nothing was built on it. This is that field, for that one shot:
  *  - its ground, in three pictures round where the shot looks, half a metre a point near to and 10 m far off, painted by
- *    the country's own painter (AirLand::Painter: the same fields, woods and villages, only finer) with the field laid
+ *    the country's own painter (AirLand::Country: the same fields, woods and villages, only finer) with the field laid
  *    over it (Paint): the runway and its joints, tyre marks and mended craters, the taxiing track, the hard standings with
  *    their oil, the worn grass;
  *  - what stands on it (Build): hangars (one of them burnt out), the watch office, huts, earth-banked pens, lorries, a
@@ -36,6 +36,12 @@ namespace AirField
 		/** Its fighters' span, metres. */
 		double Span = 10.5;
 		uint64_t Seed = 1;
+		/** Never bombed yet (Wheeler Field on the morning of 7 December 1941): no hangar burnt out, no craters filled, no
+		 * runway mended or sprayed over, no flak posts manned; its fighters in rows on the apron, wing to wing, as they stood
+		 * that morning, and not each in its pen. */
+		bool bUntouched = false;
+		/** In the tropics: palms along its huts. */
+		bool bPalms = false;
 	};
 
 	/** A point of the board in the field's own metres, and back. */
@@ -51,7 +57,7 @@ namespace AirField
 	 * ground, and the heights of what Build stands on it, so that the painter's shadows (ShadeRows, after every row) are
 	 * theirs too. Any thread, any rows.
 	 */
-	void Paint(const Site& S, const AirLand::Painter& Country, const AirLand::Frame& F, int Row0, int Row1, uint8_t* Rgba, float* Heights);
+	void Paint(const Site& S, const AirLand::Country& Country, const AirLand::Frame& F, int Row0, int Row1, uint8_t* Rgba, float* Heights);
 
 	/** A mesh in metres (Ahead, Aside, Up: Unreal's X, Y, Z turned by the heading), flat shaded, a colour a point (sRGB). */
 	struct Mesh
@@ -89,7 +95,7 @@ namespace AirField
 	 * Builds the field, and raises the country's trees and houses off the middle picture (Middle, its colours and
 	 * heights as Paint left them, before ShadeRows).
 	 */
-	Made Build(const Site& S, const AirLand::Painter& Country, const AirLand::Frame& Middle, const uint8_t* Rgba, const float* Heights);
+	Made Build(const Site& S, const AirLand::Country& Country, const AirLand::Frame& Middle, const uint8_t* Rgba, const float* Heights);
 
 	/** The field's bounds as a distance, metres: under 0 inside. */
 	double Bounds(const Site& S, double Ahead, double Aside);
