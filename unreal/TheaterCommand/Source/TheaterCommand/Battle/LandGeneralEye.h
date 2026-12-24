@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -366,8 +367,17 @@ namespace LandGeneralEye
 		/** How fast it goes over the ground, metres a battle second: of those of it there now and Back seconds ago, so a
 		 * man who falls does not count as the unit moving. */
 		bool BlockGoing(int Block, double Battle, double Back, double& OutVx, double& OutVy) const;
+		/** Where the player's own screen has a unit, the middle of its frame, under its name (LandCommand's Tag): a unit
+		 * locked on is held there. False for a unit the screen has no place for; unset, for every unit. */
+		using Places = std::function<bool(int Block, double& OutX, double& OutY)>;
+		void SetPlaces(Places In) { PlaceOf = std::move(In); }
+		/** What the view holds of a unit locked on: its place on his screen, or else the middle of its men and vehicles
+		 * (BlockAt). For tanks with infantry coming on behind them that middle lies 20 to 50 m back on empty ground, for
+		 * a battery whose spotters are forward as much as 100 m from its guns. */
+		bool UnitAt(int Block, double Battle, double& OutX, double& OutY) const;
 
 	private:
+		Places PlaceOf;
 		const LandFeed::Recording* Rec = nullptr;
 		LandEye::World Here;
 		Settings Set;

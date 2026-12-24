@@ -19,7 +19,7 @@ OUT="${LAND_HULK_OUT:-${TMPDIR:-/tmp}/land_hulk}"
 mkdir -p "$OUT/obj"
 STRICT="-std=c++20 -O2 -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion -Werror -I$SRC"
 CORE_FLAGS="-std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I$SRC"
-CORES="LandJson LandFeed LandPlay LandSight LandCrater LandKit Fates LandField LandTree LandGrass LandHouse LandSteppe LandScape LandDesert LandMed LandTropic LandFarm LandSnow LandDry LandAsia LandAmerica LandPlain LandCity"
+CORES="LandJson LandFeed LandPlay LandSight LandCrater LandKit Fates LandField LandTree LandGrass LandTrench LandHouse LandSteppe LandScape LandDesert LandMed LandTropic LandFarm LandSnow LandDry LandAsia LandAmerica LandPlain LandCity"
 JOBS="${LAND_HULK_JOBS:-0}"
 PIDS=()
 FAILED=0

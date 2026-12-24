@@ -4345,3 +4345,65 @@ with what they send (nothing of it is in any recording today, so every golden st
    after another, black smoke off all her length, her side and the sea lit orange, her deck black. Wrong: flames hanging beside her
    or over the sea, separate stalks of smoke, a ship that floats or sits too deep, a deck fire inside the hull, a jerk as a ship comes near
    (her nearest form being read), or fewer pictures a second than with -TheaterAirNoFineShips.
+153. **A quarter of the town on fire, house to house** (release 2, 24 December 2026; Brian of the burning carrier: "Make it look great",
+   "Make this the new go forward standard on all graphicw"; no row of its own: it is item 145's city, flyCityBurns, with item 151's filmed
+   fire, flyGroundFire. With flyGroundFire off the city burns as item 145 has it).
+   What was wrong: six round camp fires, each under its own stalk of smoke, on houses that stayed whole; from the bombardier's eye
+   straight above, small orange candles on pale dust (the Mac's pictures of 24 December).
+   - **What burns** (`Battle/AirCityBlaze`): a fire starts where its bomb struck and goes from house to house, quickly along a row and
+     slowly over a street, farther down the wind, never on water. Half of it burns within 2.5 s, for the bombs opened those houses, all of
+     it by 38 s. Two that meet are one wider fire: all of a raid's share one map of what is burnt. The near ground picture is
+     painted under them twice a second, each fire's box alone: a house glows in the way of embers and then stands black and roofless.
+   - **How many, how big** (`AirCityFire::Tune::Blocks`): 130 to 280 m across, twelve at most, closer together than item 145's, lit
+     within two seconds of the bombs; over Bremen eight fires and about 18 hectares.
+   - **Its flames** (the effects kit's `BlockFire` and the row `oil_fires.block`): on the houses the map says burn, up to 36 a fire, each
+     as the fire reaches it. `house_flame` shows only the lower part of a flame's picture, for the upper is a smoke of its own and a
+     street of them read as a row of torches. `house_glow_young` lights the bombs' dust from inside for the first half minute. All
+     the smoke is one: half of it short and black over the roofs, the rest a pall that pales as it climbs.
+   - **The look back** (item 145): from 5.9 km off, a lens that pushes in from 34 to 18 degrees, so the fire fills a good third of the
+     picture with a B-17 beside it. Still seven real seconds (3.5 air seconds in the log).
+   - **When the kit is full** (a night raid of 700 bombs): fires, and all that gives light, now go in before the bombs' far dust.
+     Before, the dust took all 3,000 pieces and the nearest flames were dropped. A picture that is not full is the same.
+   At most about 1,250 pieces over Bremen by themselves, 2,200 for the most a raid can light, of the kit's 3,000. Catching a fire costs one frame 3 to 9 ms
+   (a cloud machine), painting all of them about 0.1 ms twice a second, and the picture's boxes are sent.
+   Off: -TheaterAirNoGroundFire (item 145's fires), -TheaterAirNoCityBurns (none). The log is item 145's.
+   Tests: air_city_burn_test ("fires that go from house to house", then every recorded raid, then the scene's side), Tools/battle_fire,
+   Tools/sea_fire (the kit's other fires, the same to the byte).
+   Look for: the dust orange from inside before the bombardier's view ends; in the look back one burning quarter by the river under one
+   leaning pall, black at its foot. Wrong: a black or glowing square on the ground, soot on the river, flames standing off the burnt
+   houses, single torches with stalks, a jerk as the bombs land (the fires being caught), or a smooth orange fog over it.
+154. **The target seen close: one house at a time** (release 2, 24 December 2026; the row flySharpTown, ON for Brian's "Make this the new
+   go forward standard on all graphicw", on the terms of the card for the burning city: only if it looks right and battles stay smooth on the
+   MacBook Air, else off and Brian is told).
+   What was wrong: under the bomb sight and in the look back the city was one painted point for every 8 m, a blur (the Mac's pictures of
+   24 December show it too), so item 153's fires read as many small flames of one size sprinkled on a map, the houses' shells could
+   not be made out, and flames filmed from the side lay on the roofs like stickers.
+   - **The picture** (`Battle/AirBattleTown`, `AirLand::TownFrame`): the 4 km round the aim painted once more at 2 m a point by the same
+     painter, laid 0.6 m over the country's near sheet on that sheet's own cells. Asked for once the country lies and the
+     take-off's field is done with; painted on the pool's threads at the background's priority (5 s of one cloud core in all). If a fire
+     already burns by then it is left out, and the log says so. Bombs that fell meanwhile leave their holes on it as it is laid.
+   - **What the painter draws only finer than 4 m a point** (`AirLand.cpp`, `CloseUp`): an old town's crooked plots, roofs with their two slopes,
+     yards with their wings. Two old faults show at that size and are mended there: churches that stood in the river, and the
+     moat's ponds where it crosses it. At 8 m and coarser every picture is the same to the byte (Tools/air_ground).
+   - **What burns** (`Battle/AirCityHouses`): item 153's way from house to house (now shared, `AirCitySpread.h`), but each house is its own:
+     the fire breaks through its roof and the rooms glow, great blocks brightest and up to four minutes long, the small ones between a
+     quarter to one and a half; the streets stay dark. Then walls round black rooms, some grey with ash. Outside the great blocks it passes by one house in ten. No
+     water burns. A fire that could reach past the picture's edge burns on the near picture as before.
+   - **Its light** (`M_AirTown`, new in Tools/build_content.py): the picture's fourth byte says how hot a point glows, and the material
+     shines it `Fire` times (tc.Battle.TownFire, 2.5). Without the material the houses burn unlit, and the log says that.
+   - **Its flames** (`oil_fires.block`): a few great ones on the hottest blocks, many small ones between. `house_above` 0.15: to an eye
+     straight above, a flame filmed from the side fades to a trace and the glow in the houses is the fire.
+   - **The bombs' dust and spray** (`far.bombs`): `ground_lingers.town` 0.35, for the dust hung pale before the fires for two
+     minutes; `ground_light.water` 0.42 and looser spouts, for a stick of bombs in the river was a row of white balls. These two hold
+     with the row off as well, and Midway's bombs in the sea seen from far above have the looser, greyer spouts too.
+   Costs: 21 MB kept for its points and 22 MB on the chip; catching a fire 3 to 5 ms in its one frame, painting one 0.3 ms twice a second (a
+   cloud machine). The kit's pieces are as item 153's.
+   Off: -TheaterAirNoSharpTown (the ground as item 153 has it). On for a run: -TheaterAirSharpTown. The log: "the target seen close
+   (flySharpTown): 4.1 km square at 2 m a point, painted aside in ... s, laid ... s after it was asked for".
+   TC_REBUILD: nothing the first time (M_AirTown is made when missing); TC_REBUILD=M_AirTown after a change to it.
+   Tests: air_city_burn_test ("the target seen close: one house at a time", every recorded raid, the scene's side), Tools/fx_air_ends (the
+   dust and the river), Tools/air_ground, Tools/battle_fire and Tools/sea_fire (the same to the byte), graph_pin.py.
+   Look for: roofs and yards sharp under the bomb sight; rows of houses glowing with dark streets between them, bright through the
+   smoke; in the look back glowing blocks by the river, black shells beside them. Wrong: a sharp square with an edge where the coarse town
+   begins, the ground flickering as the eye moves (the two sheets fighting), a jerk in the flyover as it is laid, burning houses that are
+   white or plain orange paint (turn tc.Battle.TownFire down or up), black squares, or fewer pictures a second than without it.

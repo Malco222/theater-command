@@ -382,15 +382,37 @@ namespace
 		return Out;
 	}
 
+	/** How many seconds the far form of one bomb's cloud is held, seen from far above. */
+	int Hangs(const JsonRecipe& R, const char* Ground)
+	{
+		Battle Fx;
+		Fx.Setup(&R, &FxLamps::Flat, nullptr, 7);
+		Fx.SetWind(Vec());
+		Fx.SetDrawBeyond(1.0e6);
+		Fx.BombStick(1.0, 100, Vec(), Vec(), 1, "bomb500", Ground);
+		const Battle::View V = FxLamps::Looking(Vec(-1500.0, 0.0, 4400.0), Vec());
+		int Last = 0;
+		for (int F = 1; F <= 150; ++F)
+		{
+			Fx.Draw(1.0 + F, V);
+			for (const Bit& P : Fx.Bits)
+			{
+				Last = P.FarRep >= 2 ? F : Last;
+			}
+		}
+		return Last;
+	}
+
 	void Bombs(const JsonRecipe& R)
 	{
 		std::printf("the bombs' bursts far below\n");
 		JsonRecipe Was = R;
-		for (const char* Part : { "crown", "body", "veil", "skirt", "column", "foam" })
+		for (const char* Part : { "crown", "body", "veil", "skirt", "column", "foam", "mist" })
 		{
 			Was.Numbers[std::string("far.bombs.") + Part + ".loose.on"] = 0.0;
 		}
-		Was.Numbers["far.bombs.ground_light.town"] = 1.0;
+		Was.Numbers["far.bombs.ground_light.town"] = Was.Numbers["far.bombs.ground_light.water"] = 1.0;
+		Was.Numbers["far.bombs.ground_lingers.town"] = 1.0;
 		const std::vector<Burst> Now = Stick(R, "town", 12), Old = Stick(Was, "town", 12), Earth = Stick(R, "earth", 12), EarthWas = Stick(Was, "earth", 12);
 		auto Range = [](const std::vector<Burst>& All, double Burst::*What)
 		{
@@ -430,8 +452,12 @@ namespace
 			Same += B.Pieces == Old.front().Pieces ? 1u : 0u;
 		}
 		Check(Same == Old.size(), "with the keys out every bomb lays the same pieces, as before", Fmt("%.0f of %.0f", static_cast<double>(Same), static_cast<double>(Old.size())));
-		const std::vector<Burst> Sea = Stick(R, "water", 3);
-		Check(Sea.front().Pieces > 0 && Mean(Sea, &Burst::Dark) > 1.5 * Mean(Now, &Burst::Dark), "a bomb in the river throws up white water, not dust", Fmt("%.2f of its light", Mean(Sea, &Burst::Dark)));
+		// (item 154: a river's spouts are water in the light of a dark day, no white balls)
+		const std::vector<Burst> Sea = Stick(R, "water", 3), SeaWas = Stick(Was, "water", 3);
+		Check(Sea.front().Pieces > 0 && Mean(Sea, &Burst::Dark) > 0.9 * Mean(Now, &Burst::Dark) && Mean(Sea, &Burst::Dark) < 0.6 * Mean(SeaWas, &Burst::Dark), "a bomb in the river throws up water, no whiter than a town's dust is pale", Fmt("%.2f of its light, was %.2f", Mean(Sea, &Burst::Dark), Mean(SeaWas, &Burst::Dark)));
+		// (and a town's dust does not hang before its fires for minutes)
+		const int Town = Hangs(R, "town"), TownWas = Hangs(Was, "town"), Field = Hangs(R, "earth"), FieldWas = Hangs(Was, "earth");
+		Check(Town + 10 < TownWas && Town > 30 && Field == FieldWas, "a town's dust is gone sooner from before its fires, and earth's hangs as it did", Fmt("%.0f s, was %.0f; earth's %.0f", Town, TownWas, Field));
 	}
 }
 

@@ -270,6 +270,18 @@ public:
 	 * and out of her sides, and one wall of smoke off all of it (the oil_fires row Kind's "line"). One fire with OilFire's:
 	 * OilStop puts it out, and the same Id starts it afresh. Without the filmed fire, OilFire's round place at WorldAt. */
 	void ShipFire(int32 Id, const FVector& WorldAt, float ReachMetres, const FString& Kind, const FVector& Lies, float HalfBeamMetres, double UntilSeconds = 0.0, float SinceSeconds = 0.0f);
+	/** One burning house of BlockFire's: where, how big its flames are as a share of the row's, and how many seconds after
+	 * the fire was lit it catches. */
+	struct FBurningHouse
+	{
+		FVector At = FVector::ZeroVector;
+		float Size = 1.0f, AfterSeconds = 0.0f;
+	};
+	/** A block of a town ablaze, with the filmed fire on (SetFilm): Houses, what burns, in the order it catches. Each has
+	 * flames of its own and smoke off it, and their smoke is one column ReachMetres wide (the oil_fires row Kind's
+	 * "house_wide_m"). One fire with OilFire's: OilStop puts it out. Without the filmed fire, or without Houses, OilFire's
+	 * round place at WorldAt. */
+	void BlockFire(int32 Id, const FVector& WorldAt, float ReachMetres, const FString& Kind, const TArray<FBurningHouse>& Houses, double UntilSeconds = 0.0, float SinceSeconds = 0.0f);
 	/** That oil fire goes out: no new flame or smoke, and its column thins away on its own. */
 	void OilStop(int32 Id);
 	/** Where that oil fire's flames stand round its WorldAt: the half axes of their oval, metres, the world's X and Y. False:

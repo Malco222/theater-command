@@ -33,6 +33,7 @@ namespace TrueLand
 		float Snow = 1.0f;       // how much snow lies on a tree where the ground is white
 		// The fields
 		float FieldsNear = 1.1f, Fields = 1.0f; // their strength against the quilt's: close to, and from working height
+		float FieldsFogged = 0.5f; // how far they sink into the haze on ground nobody of the player's can see
 		// The rivers: the paint of midstream, as light, before the lamp
 		float WaterRed = 0.032f, WaterGreen = 0.068f, WaterBlue = 0.092f;
 		float Sides = 0.62f;     // how light the water is beside its banks, against midstream

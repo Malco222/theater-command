@@ -8,6 +8,7 @@
 
 #include "land_field_picture.h"
 
+#include "Battle/LandTree.h"
 #include "Battle/LandCarpet.h"
 #include "Battle/LandGrass.h"
 #include "land_surface_picture.h"
@@ -190,6 +191,8 @@ namespace LandFieldPicture
 			std::vector<std::vector<uint8_t>> Small; // its smaller pictures, each half the last (Shrink)
 			bool bThinEdges = false; // its cards let go where they are seen edge on (the boughs')
 			bool bBothInMesh = false; // both faces of a card in its mesh, each drawn from its own side (the grass's)
+			const Leaves* Lean = nullptr; // which way each of its leaves looks off the card's face (T_LandBoughsLean), where the game reads it
+			bool bRinds = false;          // not leaves but the barks (T_LandBark), read by LandTree::RindStep's places
 			bool Ok() const { return W > 0 && H > 0; }
 			const uint8_t* At(double U, double V) const
 			{
@@ -240,7 +243,7 @@ namespace LandFieldPicture
 			/** Its smaller pictures as the engine makes a cut-out's (build_content.py's land_texture, cut_out): each pixel the
 			 * mean of four, and each picture's alpha raised or lowered until as much of it is over the clip as in the full
 			 * one, so a tree does not thin to twigs with distance. */
-			void Shrink()
+			void Shrink(bool bCutOut = true)
 			{
 				Small.clear();
 				size_t Over = 0;
@@ -258,6 +261,11 @@ namespace LandFieldPicture
 								Next[(static_cast<size_t>(Y) * SW + X) * 4 + C] = static_cast<uint8_t>((Last[A] + Last[A + 4] + Last[A + LW * 4] + Last[A + LW * 4 + 4] + 2) / 4);
 							}
 					Last = Next;
+					if (!bCutOut)
+					{
+						Small.push_back(std::move(Next));
+						continue;
+					}
 					std::array<size_t, 256> Of{};
 					for (size_t K = 3; K < Next.size(); K += 4) ++Of[Next[K]];
 					size_t Sum = 0;
@@ -269,7 +277,7 @@ namespace LandFieldPicture
 			}
 		};
 
-		Leaves ReadLeaves(const char* Asked, const std::string& Name)
+		Leaves ReadLeaves(const char* Asked, const std::string& Name, bool bCutOut = true, bool bWide = false)
 		{
 			{
 				Leaves Out;
@@ -289,9 +297,16 @@ namespace LandFieldPicture
 				size_t Got;
 				while ((Got = std::fread(Chunk, 1, sizeof(Chunk), P)) > 0) Buf.insert(Buf.end(), Chunk, Chunk + Got);
 				pclose(P);
-				// (square, or twice as high as it is wide: the boughs' eight rows of four)
+				// (square, or twice as high as it is wide: the boughs' eight rows of four; the barks' two rows of four, bWide)
+				if (const size_t High = static_cast<size_t>(std::lround(std::sqrt(static_cast<double>(Buf.size() / 8)))); bWide && High > 0 && High * High * 8 == Buf.size())
+				{
+					Out.W = static_cast<int>(2 * High);
+					Out.H = static_cast<int>(High);
+					Out.Px = std::move(Buf);
+				}
 				for (const size_t Tall : { size_t{ 1 }, size_t{ 2 } })
 				{
+					if (bWide) break;
 					const size_t Side = static_cast<size_t>(std::lround(std::sqrt(static_cast<double>(Buf.size() / 4 / Tall))));
 					if (Side == 0 || Side * Side * 4 * Tall != Buf.size()) continue;
 					Out.W = static_cast<int>(Side);
@@ -300,7 +315,7 @@ namespace LandFieldPicture
 					break;
 				}
 				std::printf("  leaves' picture %s: %s\n", Path.c_str(), Out.Ok() ? (std::to_string(Out.W) + " px").c_str() : "not read (the sprigs are drawn)");
-				if (Out.Ok()) Out.Shrink();
+				if (Out.Ok()) Out.Shrink(bCutOut);
 				return Out;
 			}
 		}
@@ -318,6 +333,37 @@ namespace LandFieldPicture
 				return Out;
 			}();
 			return L;
+		}
+		/** The same with its firs drawn anew and each leaf lit by its own lean (T_LandBoughsFilm.png and T_LandBoughsLean.png:
+		 * the trial "filmtrees"; M_LandBoughsFilm). */
+		const Leaves& FilmBoughPicture()
+		{
+			static const Leaves L = [] {
+				static const Leaves Lean = ReadLeaves("LAND_BOUGHS_LEAN", "T_LandBoughsLean.png", false);
+				Leaves Out = ReadLeaves("LAND_BOUGHS_FILM", "T_LandBoughsFilm.png");
+				Out.bThinEdges = true;
+				if (Lean.Ok() && Lean.W == Out.W && Lean.H == Out.H) Out.Lean = &Lean;
+				return Out;
+			}();
+			return L;
+		}
+		/** The barks' picture (Tools/land_look/T_LandBark.png): the trees' wood near the eye on the same trial (M_LandBark). */
+		const Leaves& RindPicture()
+		{
+			static const Leaves L = [] {
+				Leaves Out = ReadLeaves("LAND_BARK", "T_LandBark.png", false, true);
+				Out.bRinds = true;
+				return Out;
+			}();
+			return L;
+		}
+		/** Each tree's own shade of its kind's green, by where it stands (M_LandBoughsFilm's TREE_TINT_HLSL). */
+		void TreeTint(double X, double Y, float* Tint)
+		{
+			const double A = X * 0.7548777 + Y * 0.5698403, B = X * 0.3819660 + Y * 0.8191725;
+			const double Light = A - std::floor(A) - 0.5, Warm = B - std::floor(B) - 0.5;
+			const double Own[3] = { 1.0 + 0.36 * Light + 0.2 * Warm, 1.0 + 0.36 * Light + 0.02 * Warm, 1.0 + 0.36 * Light - 0.16 * Warm };
+			for (int C = 0; C < 3; ++C) Tint[C] = static_cast<float>(Tint[C] * Own[C]);
 		}
 
 		/** The grass's and the corn's picture (Tools/land_look/T_LandGrass.png): the cards of LandGrass's clumps. */
@@ -409,7 +455,7 @@ namespace LandFieldPicture
 			std::vector<float> Depth, Albedo, Normal;
 			std::vector<uint8_t> Mat;
 			std::vector<uint8_t> Bough; // a card of boughs: OfBough, which side of it is seen, and whether it is a bare twig or snow
-			static constexpr uint8_t OfBough = 1, FromBehind = 2, Twig = 4, Snowy = 8;
+			static constexpr uint8_t OfBough = 1, FromBehind = 2, Twig = 4, Snowy = 8, Leaning = 16;
 			void Init(int InW, int InH, bool bOnlyDepth)
 			{
 				W = InW;
@@ -434,6 +480,13 @@ namespace LandFieldPicture
 			float U = 0.0f, V = 0.0f;
 		};
 
+		/** How far a leaf's own lean turns the light on it (M_LandBoughs' "LeafLean"). */
+		double LeanBy()
+		{
+			static const double By = std::getenv("LAND_FIELD_LEAN") ? std::atof(std::getenv("LAND_FIELD_LEAN")) : 1.0;
+			return By;
+		}
+
 		int Threads() { return std::max(1, static_cast<int>(std::thread::hardware_concurrency())); }
 
 		constexpr int Strip = 8;
@@ -441,6 +494,9 @@ namespace LandFieldPicture
 		/** One triangle into the rows this thread owns (strips of Strip rows dealt round the threads). */
 		void Fill(Target& T, const View& V, const Vtx& A, const Vtx& B, const Vtx& C, uint8_t Mat, bool bCull, int Me, int Of, const Leaves* Cards = nullptr)
 		{
+			// (a piece of wood on its bark's picture: solid, and seen from outside as ever)
+			const Leaves* Rind = Cards && Cards->bRinds ? Cards : nullptr;
+			if (Rind) Cards = nullptr;
 			if (Cards) bCull = Cards->bBothInMesh && !T.bDepthOnly; // (a card is drawn from both sides)
 			// (a slab of grass right before the lens lets it through, as M_LandGrass does: whole from 1.5 m, gone at 0.7)
 			const bool bNearFade = Cards && Cards->bBothInMesh && !V.bOrtho;
@@ -483,6 +539,29 @@ namespace LandFieldPicture
 				if (Seen <= 0.5) return;
 				Clip = static_cast<int>(std::lround(128.0 / Seen));
 			}
+			// (which way the picture's right and its tip lie in the world on this card, turned round where its back is seen:
+			// M_LandBoughs' LEAF_LIGHT_HLSL)
+			const Leaves* Lean = bBoughs && !T.bDepthOnly ? Cards->Lean : nullptr;
+			V3 OnRight, OnTip;
+			if (Lean)
+			{
+				const V3 E1{ B.X - A.X, B.Y - A.Y, B.Z - A.Z }, E2{ C.X - A.X, C.Y - A.Y, C.Z - A.Z };
+				const double U1 = B.U - A.U, V1 = B.V - A.V, U2 = C.U - A.U, V2 = C.V - A.V, Det = U1 * V2 - U2 * V1;
+				const double Way = (Det < 0.0 ? -1.0 : 1.0) * (Area >= 0.0 ? -1.0 : 1.0);
+				const V3 R = Unit(E1 * V2 - E2 * V1) * Way, D = Unit(E2 * U1 - E1 * U2) * Way;
+				OnRight = V.Right * R.X + V.Up * R.Y + V.Fwd * R.Z;
+				OnTip = (V.Right * D.X + V.Up * D.Y + V.Fwd * D.Z) * -1.0; // (the picture's rows run down)
+			}
+			const int RindOf = Rind && !T.bDepthOnly ? static_cast<int>(A.U / LandTree::RindStep) : 0;
+			if (RindOf > 0)
+			{
+				const V3 E1{ B.X - A.X, B.Y - A.Y, B.Z - A.Z }, E2{ C.X - A.X, C.Y - A.Y, C.Z - A.Z };
+				const double U1 = B.U - A.U, V1 = B.V - A.V, U2 = C.U - A.U, V2 = C.V - A.V, Det = U1 * V2 - U2 * V1, Way = Det < 0.0 ? -1.0 : 1.0;
+				const V3 R = Unit(E1 * V2 - E2 * V1) * Way, D = Unit(E2 * U1 - E1 * U2) * Way;
+				OnRight = V.Right * R.X + V.Up * R.Y + V.Fwd * R.Z;
+				OnTip = V.Right * D.X + V.Up * D.Y + V.Fwd * D.Z;
+				Fine = std::clamp(0.5 * std::log2(std::max(1e-9, std::fabs(Det) * 448.0 * 448.0 / std::fabs(Area))) + 0.7, 0.0, 4.5);
+			}
 			const double IA = bPersp ? 1.0 / A.Z : 1.0, IB = bPersp ? 1.0 / B.Z : 1.0, IC = bPersp ? 1.0 / C.Z : 1.0;
 			for (int Y = Y0; Y <= Y1; ++Y)
 			{
@@ -514,6 +593,7 @@ namespace LandFieldPicture
 					const uint8_t* Leaf = nullptr;
 					std::array<uint8_t, 4> Read;
 					uint8_t Seen = 0;
+					V3 Leans;
 					if (bBoughs)
 					{
 						const double CU = W0 * A.U + W1 * B.U + W2 * C.U, CV = W0 * A.V + W1 * B.V + W2 * C.V;
@@ -526,10 +606,19 @@ namespace LandFieldPicture
 							// (TWIG_CUT_HLSL's pattern: a twig by its share of the pixel, a little under it; no frames to lay over each other here,
 							// only the four painted pixels to one of the picture's)
 							const double Row = 0.06711056 * PX + 0.00583715 * PY, Lot = 52.9829189 * (Row - std::floor(Row)) + 0.61803 * Z;
-							Need = 2.0 * Clip * std::pow(0.03 + 0.94 * (Lot - std::floor(Lot)), 1.0 / 1.5);
+							// (TwigFar: cut out as a leaf is close by, where a twig is as wide as a pixel of the game's, 1081 to its 1441)
+							const double Far = std::clamp((Fine + 0.87 - 1.0) * 0.4, 0.0, 1.0), Cut = Leaf[3] / (2.0 * Clip);
+							if (Cut + (std::pow(Cut, 1.5) + 0.5 - (0.03 + 0.94 * (Lot - std::floor(Lot))) - Cut) * Far < 0.5) continue;
+							Need = 0.0;
 						}
 						if (Leaf[3] < Need) continue;
 						Seen = static_cast<uint8_t>(Side | (bTwig ? Target::Twig : Leaves::SnowyFir(CU, CV) ? Target::Snowy : 0));
+						if (Lean)
+						{
+							const std::array<uint8_t, 4> Off = Lean->Smooth(CU, CV, Fine);
+							Leans = (OnRight * (Off[0] / 127.5 - 1.0) + OnTip * (Off[1] / 127.5 - 1.0)) * LeanBy();
+							Seen |= Target::Leaning;
+						}
 					}
 					else if (Cards)
 					{
@@ -544,6 +633,27 @@ namespace LandFieldPicture
 						const double Paint = W0 * A.C[Q] + W1 * B.C[Q] + W2 * C.C[Q];
 						T.Albedo[K * 3 + Q] = static_cast<float>(Leaf ? Paint * (2.0 / 255.0) * Leaf[Q] : Paint);
 						T.Normal[K * 3 + Q] = static_cast<float>(W0 * A.N[Q] + W1 * B.N[Q] + W2 * C.N[Q]);
+					}
+					if (Lean)
+					{
+						// (LEAF_LEAN_HLSL: its own lean, then "SkyLift")
+						V3 Nw = Unit(Unit({ T.Normal[K * 3], T.Normal[K * 3 + 1], T.Normal[K * 3 + 2] }) + Leans);
+						Nw.Z += 0.2 * (1.0 - Nw.Z);
+						T.Normal[K * 3] = static_cast<float>(Nw.X);
+						T.Normal[K * 3 + 1] = static_cast<float>(Nw.Y);
+						T.Normal[K * 3 + 2] = static_cast<float>(Nw.Z);
+					}
+					if (RindOf > 0)
+					{
+						// (M_LandBark's BARK_HLSL: its cell of the picture, round and round within its own edges)
+						const double RU = W0 * A.U + W1 * B.U + W2 * C.U, RV = W0 * A.V + W1 * B.V + W2 * C.V;
+						const double PU = (((RindOf - 1) % 4) * 512.0 + 32.0 + 448.0 * (RU - std::floor(RU))) / 2048.0, PV = (((RindOf - 1) / 4) * 512.0 + 32.0 + 448.0 * (RV - std::floor(RV))) / 1024.0;
+						const std::array<uint8_t, 4> Skin = Rind->Smooth(PU, PV, Fine);
+						const V3 Nw = Unit({ T.Normal[K * 3], T.Normal[K * 3 + 1], T.Normal[K * 3 + 2] }) + (OnRight * (Skin[0] / 127.5 - 1.0) + OnTip * (Skin[1] / 127.5 - 1.0)) * 1.4;
+						T.Normal[K * 3] = static_cast<float>(Nw.X);
+						T.Normal[K * 3 + 1] = static_cast<float>(Nw.Y);
+						T.Normal[K * 3 + 2] = static_cast<float>(Nw.Z);
+						for (int Q = 0; Q < 3; ++Q) T.Albedo[K * 3 + Q] *= Skin[2] * (2.0f / 255.0f);
 					}
 					T.Mat[K] = Mat;
 					T.Bough[K] = Seen;
@@ -750,7 +860,7 @@ namespace LandFieldPicture
 				const LandField::Mesh& OnCards = Bm.bBoughs && Round ? Bm.CrownCards : Bm.bBoughs && !bNear ? Bm.FarCards : Bm.Cards;
 				if ((bNear || Bm.bBoughs) && (!OnCards.Empty() || !Bm.Sprigs.Empty()))
 				{
-					const Leaves& Picture = Bm.bGrass ? GrassPicture() : Bm.bBoughs ? BoughPicture() : LeafPicture();
+					const Leaves& Picture = Bm.bGrass ? GrassPicture() : Bm.bRinds ? FilmBoughPicture() : Bm.bBoughs ? BoughPicture() : LeafPicture();
 					const bool bCards = Picture.Ok() && !OnCards.Empty();
 					Draw L;
 					L.M = bCards ? &OnCards : &Bm.Sprigs;
@@ -766,6 +876,7 @@ namespace LandFieldPicture
 					L.Tint[0] = P.Tint.R / 128.0f;
 					L.Tint[1] = P.Tint.G / 128.0f;
 					L.Tint[2] = P.Tint.B / 128.0f;
+					if (Bm.bRinds) TreeTint(P.X, P.Y, L.Tint);
 					L.Mat = MatLeaves;
 					// (LAND_FIELD_GAME=1: the slabs of grass and corn melting into the field, as M_LandGrass's sink)
 					if (Bm.bGrass && GameLevels())
@@ -794,6 +905,12 @@ namespace LandFieldPicture
 				D.Tint[1] = P.Tint.G / 128.0f;
 				D.Tint[2] = P.Tint.B / 128.0f;
 				D.Mat = MatOf(P.Kind, G.BaseOf(P.Kind));
+				if (Bm.bRinds)
+				{
+					// (wood is no leaf: lit as a solid thing, its bark on it near the eye)
+					D.Mat = MatGround;
+					if (&M == &Bm.Near && RindPicture().Ok()) D.Cards = &RindPicture();
+				}
 				S.Draws.push_back(D);
 				S.Tris += M.Tris();
 			};
@@ -991,6 +1108,38 @@ namespace LandFieldPicture
 			return Lit / 12.0;
 		}
 
+		/** What a leaf's skin throws back as it is: a share of the sky (from Up, 1 straight above, 0 the ground) and one of
+		 * the sun. */
+		struct Sheen
+		{
+			double Sky = 0.0, Up = 0.0, Sun = 0.0;
+		};
+		/** The engine's own sheen (its GGX lobe, and its sky by EnvBRDFApprox) at the leaves' roughness of 0.75, for a
+		 * material's "Specular" of Gloss. */
+		Sheen SheenOf(const V3& N, const V3& Ray, const V3& Sun, double Gloss)
+		{
+			const double F0 = 0.08 * Gloss, Rough = 0.75, NV = std::min(1.0, std::fabs(Dot(N, Ray)) + 1e-5), NL = std::max(0.0, Dot(N, Sun));
+			Sheen Out;
+			const double RX = 1.0 - Rough, RY = 0.0425 - 0.0275 * Rough, RZ = 1.04 - 0.572 * Rough, RW = 0.022 * Rough - 0.04;
+			const double A004 = std::min(RX * RX, std::exp2(-9.28 * NV)) * RX + RY;
+			Out.Sky = F0 * (RZ - 1.04 * A004) + std::max(0.0, RW + 1.04 * A004) * std::min(1.0, 50.0 * F0);
+			Out.Up = std::clamp(0.55 + 0.45 * (Ray.Z - 2.0 * Dot(N, Ray) * N.Z), 0.0, 1.0);
+			if (NL > 0.0)
+			{
+				const V3 Half = Unit(Sun - Ray);
+				const double A = Rough * Rough, A2 = A * A, NH = std::clamp(Dot(N, Half), 0.0, 1.0), VH = std::clamp(-Dot(Ray, Half), 0.0, 1.0), Dn = NH * NH * (A2 - 1.0) + 1.0;
+				const double Vis = 0.5 / std::max(1e-4, NL * (NV * (1.0 - A) + A) + NV * (NL * (1.0 - A) + A)), Edge = std::pow(1.0 - VH, 5.0);
+				Out.Sun = A2 / (Dn * Dn) * Vis * NL * (F0 * (1.0 - Edge) + std::min(1.0, 50.0 * F0) * Edge);
+			}
+			return Out;
+		}
+		/** The "Specular" of the boughs' materials (0.3 until 24 December 2026). */
+		double LeafGloss()
+		{
+			static const double Of = std::getenv("LAND_FIELD_GLOSS") ? std::atof(std::getenv("LAND_FIELD_GLOSS")) : 0.08;
+			return Of;
+		}
+
 		/** Lights, hazes and tones the samples, then averages them down two to one into the picture's bytes. */
 		std::vector<uint8_t> Shade(const Target& T, const View& V, const Light& L, const std::vector<const Shadow*>& Shadows, bool bHaze, int Down,
 			const std::vector<float>* OverLight = nullptr, const std::vector<float>* OverCover = nullptr)
@@ -1032,7 +1181,7 @@ namespace LandFieldPicture
 							// black; the art director's black squares on the near gaoliang, 23 November.)
 							// (A card of boughs is turned round by the card's own face, as the game does it: its normal is the crown's.)
 							const bool bBough = T.Bough[K] != 0 && !V.bOrtho;
-							if (bBough ? (T.Bough[K] & Target::FromBehind) != 0 : Mat != MatGround && Dot(N, Ray) > 0.0 && !V.bOrtho && !(Mat == MatBlades && N.Z > 0.5)) N = N * -1.0;
+							if (bBough ? (T.Bough[K] & (Target::FromBehind | Target::Leaning)) == Target::FromBehind : Mat != MatGround && Dot(N, Ray) > 0.0 && !V.bOrtho && !(Mat == MatBlades && N.Z > 0.5)) N = N * -1.0;
 							double Lit = 1.0;
 							for (const Shadow* S : Shadows)
 							{
@@ -1080,6 +1229,9 @@ namespace LandFieldPicture
 							const double Toward = std::clamp(Dot(Ray, L.Sun), 0.0, 1.0), Narrow = (Toward * 0.1296 - Toward) * Toward + 1.0;
 							const double Behind = std::clamp((0.5 - NL) / 2.25, 0.0, 1.0) * 0.1296 / (Narrow * Narrow);
 							const double SkyFront = 0.55 + 0.45 * N.Z, SkyBack = 0.55 - 0.45 * N.Z;
+							// (and the engine's sheen on it, of the sky and of the sun: grey, however green the leaf, and most of what is
+							// seen of a leaf in the shade; without it here, the Mac's pale blue crowns of 24 December 2026 were not seen)
+							const Sheen Gloss = bBough ? SheenOf(N, Ray, L.Sun, LeafGloss()) : Sheen{};
 							for (int C = 0; C < 3; ++C)
 							{
 								const double A = Paint[C] * Swept;
@@ -1088,7 +1240,8 @@ namespace LandFieldPicture
 									const double Shut = (T.Bough[K] & Target::Twig) != 0 ? 1.0 : (T.Bough[K] & Target::Snowy) != 0 ? 0.8 : 0.0;
 									const double Through = (1.0 - Shut) * 0.6 * (C == 0 ? 0.9 : C == 1 ? 1.0 : 0.45);
 									Out[C] = A * (L.SunCol[C] * Lit * (std::max(0.0, NL) + Through * Behind) + L.Sky[C] * (SkyFront + Through * SkyBack)
-										+ L.Bounce[C] * (1.0 - SkyFront + Through * (1.0 - SkyBack)));
+										+ L.Bounce[C] * (1.0 - SkyFront + Through * (1.0 - SkyBack)))
+										+ Gloss.Sky * (L.Sky[C] * Gloss.Up + L.Bounce[C] * (1.0 - Gloss.Up)) + Gloss.Sun * L.SunCol[C] * Lit;
 								}
 								else Out[C] = A * (L.SunCol[C] * Diffuse * Lit + L.Sky[C] * SkyK + L.Bounce[C] * BounceK);
 							}

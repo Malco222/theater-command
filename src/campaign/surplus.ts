@@ -19,6 +19,7 @@ import { majorsOf } from './diplomacy';
 import { budgeted, canRaise, corpsList, corpsName, specOf } from './economy';
 import { ARSENAL, stationSite } from './arsenal';
 import { byHand } from './depth';
+import { whyNoPlace } from './billets';
 import { drawMen, raisable, returnMen } from './manpower';
 import { fighterTypesOn, olderSellerType } from './fighters';
 import { turnToDate } from '../core/ticket';
@@ -110,6 +111,7 @@ export function whyNoSurplus(g: Game, nat: string, seller: string, kind: Surplus
   if (!surplusSellers(g, nat).includes(seller)) return `${theName(g.nations[seller], true)} has nothing to sell you now: it is at war, or stands with your enemies.`;
   if (onTheWay(g, nat, kind)) return `One order of ${WORD[kind]} is on the way already: a second waits for it.`;
   if (siteOf(g, nat, kind) < 0) return kind === 'ftr' ? 'Needs an airfield to fly from. Build one in a province first.' : 'Your capital is not free to receive them.';
+  if (kind === 'arm') { const full = whyNoPlace(g, nat, 'arm', specOf(g, 'arm')!.divs, siteOf(g, nat, kind), true); if (full) return full; }
   if (kind === 'arm' && raisable(g, nat, specOf(g, 'arm')!.divs) < 1) return 'The reserve of men has none left to crew them.';
   const cost = surplusPrice(g, nat, kind);
   if (g.nations[nat].pp < cost) return `The treasury cannot cover it: it costs ${Math.round(cost * 100).toLocaleString('en-US')}.`;
