@@ -246,6 +246,7 @@ import { markedOn, setMarked } from '../../../src/campaign/marked';
 import { thePlace } from '../../../src/campaign/bombers';
 import { kitLine, pressedOn, setPressed } from '../../../src/campaign/pressed';
 import { diaryEntries, diaryOn, setDiary } from '../../../src/campaign/diary';
+import { shownLevel } from '../../../src/campaign/shownlevel';
 import { chanceWords as heldChanceWords, heldOn, heldRibbon, setHeld } from '../../../src/campaign/heldline';
 import { ARMISTICE, armisticeArmyOn, setArmisticeArmy } from '../../../src/campaign/armistice';
 import { setWorn, wornLine, wornOn, WORN } from '../../../src/campaign/wornout';
@@ -4040,11 +4041,13 @@ function preview(ids: number[], to: number, open = false, glance = false) {
  * (Rules 84.3; the UI director's words for b357, item 8.) The battle result as the card shows it: every corps on it
  * carries its country's word ("German XIX Corps" against "Polish Pomorze Corps"), as the rules' corpsNamed gives it.
  * A copy: the rules' own report is left as it is.
+ * (The campaign playtest, 24 December 2026.) Its title is the word the player reads: "Heroic victory" only for a win
+ * against the odds (shownlevel.ts), where the rules' own level says it of any win by three to one.
  */
-function namedReport<R extends { attackers: { nat: string; name: string }[]; defenders: { nat: string; name: string }[] }>(s: Game, r: R | null | undefined): R | null {
+function namedReport<R extends Pick<BattleReport, 'level'> & { attackers: { nat: string; name: string; men: number }[]; defenders: { nat: string; name: string; men: number }[] }>(s: Game, r: R | null | undefined): R | null {
   if (!r) return null;
   const named = <U extends { nat: string; name: string }>(u: U): U => ({ ...u, name: corpsNamed(s, u.nat, u.name) });
-  return { ...r, attackers: r.attackers.map(named), defenders: r.defenders.map(named) };
+  return { ...r, level: shownLevel(r), attackers: r.attackers.map(named), defenders: r.defenders.map(named) };
 }
 
 /** What a battle came to, in a sentence. */
@@ -4071,7 +4074,7 @@ function battleSaid(s: Game, r: BattleReport): string {
           : (x.prepared ?? 0) >= 0.5 ? (r.taken ? 'the prepared line is broken and the ground is taken' : 'the attack breaks on a prepared line')
             : r.taken ? 'the ground is taken' : 'the attack is held';
   // (Version 63) The price: men lost on each side, and the share of those sent in.
-  return `${r.level} at ${r.regionName}: ${came}${prisoners}. ${priceLine(s, r)}${wornNote(s, r)}`;
+  return `${shownLevel(r)} at ${r.regionName}: ${came}${prisoners}. ${priceLine(s, r)}${wornNote(s, r)}`;
 }
 
 /** (Version 63) What one side lost in a battle, in men and as a share of those engaged: the fight itself and whoever laid down his arms after it. */
