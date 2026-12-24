@@ -128,7 +128,7 @@ namespace LandSurfacePicture
 		double DetailFadeStart = 12.0, DetailFadeEnd = 140.0, DetailFar = 0.35, DetailGrain = 1.0, DetailBump = 0.8, DetailBumpFar = 0.15;
 		double GrainRestore = 1.3, Wear = 1.0, WornMix = 0.6, PatchValue = 0.8, PatchCorn = 1.0, PatchWarmth = 1.0, PatchSnow = 0.85, PatchStrength = 1.0;
 		double TussockBroad = 0.5, TussockDark = -0.4, TussockCool = -0.3, SoilWarmth = 1.6, TopLight = 0.26;
-		double Faces = 0.0; // (the grain laid on steep faces too, by their own side: "bankfaces", "trenches")
+		double Faces = 0.0; // (the grain laid on steep faces too, by their own side: "bankfaces", "trenches", "riverwater")
 		std::array<double, 3> WornColour{ 0.17, 0.14, 0.085 };
 
 		void Open()
@@ -148,7 +148,8 @@ namespace LandSurfacePicture
 				WornColour = { 0.1, 0.078, 0.05 };
 				DetailFar = 0.55;
 			}
-			if (Words && (std::string(Words).find("bankfaces") != std::string::npos || std::string(Words).find("trenches") != std::string::npos)) Faces = 1.0;
+			for (const char* Word : { "bankfaces", "trenches", "riverwater" })
+				if (Words && std::string(Words).find(Word) != std::string::npos) Faces = 1.0;
 			Numbers();
 		}
 
