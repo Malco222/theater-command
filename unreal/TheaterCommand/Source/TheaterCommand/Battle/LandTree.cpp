@@ -272,6 +272,19 @@ namespace LandTree
 
 		// ------------------------------------------------------------------ leaves
 
+		// Winter's paints: bare twigs and a hedge's thorn.
+		const Paint TwigPaint{ 106, 94, 84 }, ThornPaint{ 84, 72, 62 };
+		// A wood in the snow is a dark one: its twigs and its needles, and the snow only where a bough lies level under the
+		// open sky. Every bough of it in its snow picture, a bare crown closes into one white ball from a hundred metres (its
+		// twigs are half snow, and far off the picture keeps no gaps between them), and a wood of such crowns is a field of
+		// cauliflowers, whiter than the snow it stands in. So: wet twigs under a frost (FrostPaint), and here and there a bough
+		// that bears its snow, a day or two old (LadenPaint; new snow's, which the pictures are made for, is SNOW_PAINT there).
+		const Paint WetTwigPaint{ 88, 82, 76 }, WetThornPaint{ 76, 70, 65 }, FrostPaint{ 164, 164, 164 }, LadenPaint{ 158, 162, 168 };
+
+		/** Whether a bough bears snow: one in so many (Share) of those that lie level and high enough for it (Open, 0 to 1).
+		 * Taken from where it grows, so that no tree changes its shape for it. */
+		bool Bears(const Vec& Foot, double Open, double Share) { return 0.5 + 0.5 * Rough(std::floor(Foot.X * 32.0), std::floor(Foot.Y * 32.0), std::floor(Foot.Z * 32.0), 0x5A0E) < Share * Within01(Open); }
+
 		/** One rounded mass of leaves in the crown. */
 		struct Lump
 		{
@@ -302,6 +315,9 @@ namespace LandTree
 			Paint Leaves(const Paint& C, const Vec& P) const { return Times(C, Tone * (Low + Rise * Within01(Dot(P - Foot, Up) / Long))); }
 		};
 
+		/** A bare bough's picture with snow lying on it. */
+		int InSnow(int CellOf) { return CellOf == TwigBough ? SnowTwigBough : SnowTwigs; }
+
 		/** What lights and paints a crown's leaves: how much of the sky each place sees through the other lumps. */
 		struct Crown
 		{
@@ -310,6 +326,7 @@ namespace LandTree
 			double CR = 1.0, CV = 1.0, Zb = 0.0, Zt = 1.0, Light = 0.2;
 			Paint Leaf;
 			bool bBare = false; // (its leaves down: nothing shades its twigs)
+			bool bSnow = false; // (and snow lying on them)
 			double Upright = 0.0;
 
 			/** The leaves a way out of the crown runs through, in metres. */
@@ -357,11 +374,19 @@ namespace LandTree
 			}
 			/** A bough of it (bare, its twigs take the light more alike: nothing shades them). */
 			Lone Alone(const Vec& Foot, const Vec& Up, double Metres) const { return bBare ? Lone(Foot, Up, Metres, 0.5, 0.12, 0.94, 1.04) : Lone(Foot, Up, Metres, 0.7, 0.36, 0.62, 1.04); }
-			Paint At(const Vec& P, const Lump& One, double Dark) const
+			/** Whether a bough of it, its foot at Foot and its face as given, bears snow. */
+			bool Laden(const Vec& Foot, const Vec& Face) const { return bSnow && Bears(Foot, (Face.Z - 0.35) / 0.4 * Within01((Foot.Z - Zb) / (0.4 * (Zt - Zb))), 0.3); }
+			/** Its paint at a place in a lump, for a bough so far out of the light (Dark), bare or laden with snow. */
+			Paint At(const Vec& P, const Lump& One, double Dark, bool bLaden = false) const
 			{
 				const double Height = Within01((P.Z - Zb) / std::max(0.5, Zt - Zb));
 				const double Grain = Rough(P.X * 0.9, P.Y * 0.9, P.Z * 0.9, 0x7EAF);
-				if (bBare) return Times(Leaf, One.Tone * Dark * (0.86 + 0.14 * Height) * (1.0 + 0.07 * Grain));
+				if (bBare)
+				{
+					// (snow on its twigs: a frost over the top of each lump, the wood dark under it)
+					const Paint Wood = bLaden ? LadenPaint : bSnow ? Blend(Leaf, FrostPaint, 0.34 * Within01((P.Z - One.C.Z) / One.R)) : Leaf;
+					return Times(Wood, One.Tone * Dark * (0.86 + 0.14 * Height) * (1.0 + 0.07 * Grain));
+				}
 				const double Sky = Open(P);
 				// (its open side about 0.9 of the leaf's own paint: any more, and with the film's grade taking the green out of it
 				// a sunlit top is a pale one)
@@ -397,9 +422,6 @@ namespace LandTree
 			}
 			for (int K = 2; K < Corners; ++K) Three(M, At[0], At[K - 1], At[K]);
 		}
-
-		// Winter's paints: bare twigs, a hedge's thorn, and the paint its pictures in snow are made for (SNOW_PAINT).
-		const Paint TwigPaint{ 106, 94, 84 }, ThornPaint{ 84, 72, 62 }, SnowPaint{ 178, 184, 192 };
 
 		/** Snow on the wood: what faces up by more than Up white, Share of the way. */
 		void Whiten(Mesh& M, double Up, double Share)
@@ -570,7 +592,8 @@ namespace LandTree
 				const double Tip = std::max(Foot.Z, Foot.Z + Up.Z * S * 0.93);
 				if (Tip > Top) Foot.Z -= Tip - Top;
 				const Lone Own = Cr.Alone(Foot, Up, S);
-				Card(M, Foot, Up, Face, S, S, R.Next() < 0.72 ? CellA : CellB, R.Next() < 0.5, [&](const Vec& P) { return Own.Light(Cr.Soft(P, L)); }, 0.8, [&](const Vec& P) { return Own.Leaves(Cr.At(P, L, Dark), P); });
+				const bool bLaden = Cr.Laden(Foot, Face), bFirst = R.Next() < 0.72;
+				Card(M, Foot, Up, Face, S, S, bLaden ? InSnow(CellA) : bFirst ? CellA : CellB, R.Next() < 0.5, [&](const Vec& P) { return Own.Light(Cr.Soft(P, L)); }, 0.8, [&](const Vec& P) { return Own.Leaves(Cr.At(P, L, Dark, bLaden), P); });
 			}
 		}
 	}
@@ -580,8 +603,9 @@ namespace LandTree
 		Dice R(Seed);
 		const bool bBare = When != Season::Leaf, bSnow = When == Season::Snow;
 		// (its cards in winter: twigs where its branch ends were, bare boughs for its boughs)
-		const int Near = bSnow ? SnowTwigs : bBare ? (T.Near == Birch ? BirchTwigs : Twigs) : T.Near, NearTwo = bBare ? Near : T.NearTwo;
-		const int Far = bSnow ? SnowTwigBough : bBare ? TwigBough : T.Far, FarTwo = bBare ? Far : T.FarTwo;
+		// (in snow the same, and some of them in their snow picture: Crown::Laden)
+		const int Near = bBare ? (T.Near == Birch ? BirchTwigs : Twigs) : T.Near, NearTwo = bBare ? Near : T.NearTwo;
+		const int Far = bBare ? TwigBough : T.Far, FarTwo = bBare ? Far : T.FarTwo;
 		const double LeanA = R.Range(0.0, 2.0 * TreePi);
 		const Vec Fork{ T.Lean * std::cos(LeanA), T.Lean * std::sin(LeanA), T.Bole };
 
@@ -594,8 +618,9 @@ namespace LandTree
 		Cr.Zb = T.CZ - T.CV;
 		Cr.Zt = T.CZ + T.CV;
 		Cr.Light = T.Light;
-		Cr.Leaf = bSnow ? SnowPaint : bBare ? TwigPaint : T.Leaf;
+		Cr.Leaf = bSnow ? WetTwigPaint : bBare ? TwigPaint : T.Leaf;
 		Cr.bBare = bBare;
+		Cr.bSnow = bSnow;
 		Cr.Upright = T.Upright;
 		auto Wide = [&T](double V) { return std::pow(std::max(0.0, 1.0 - std::pow(std::fabs(V), 2.3)), 0.5) * (1.0 - T.Waist * std::exp(-std::pow((V - 0.05) / 0.3, 2.0))); };
 		const int Skin = T.Lumps - T.Lumps / 6;
@@ -782,7 +807,7 @@ namespace LandTree
 			{
 				// (bare: a branch end stands out from within the lump, nothing lies over its skin)
 				Dress(Out.Cards, Cr, Inner, 1, L.R * 1.7, 0.0, 0.1, 0.0, 0.95, Far, FarTwo, T.High - 0.25, Hang, RN);
-				const int Few = std::max(4, Count * 3 / 5);
+				const int Few = std::max(4, Count / 2);
 				Dress(Out.Cards, Cr, L, Few, std::max(T.SprayM * 1.1, 0.62 * L.R), 0.05, 0.55, 0.12, 1.0, Near, NearTwo, T.High, Hang, RN);
 				if (Dead <= 0.0) continue;
 				Crown Old = Cr;
@@ -823,7 +848,7 @@ namespace LandTree
 		{
 			if (bBare)
 			{
-				Dress(Out.FarCards, Cr, L, 3, L.R * 1.62, 0.0, 0.1, 0.2, 0.97, Far, FarTwo, T.High, Hang, RF);
+				Dress(Out.FarCards, Cr, L, 2, L.R * 1.62, 0.0, 0.1, 0.2, 0.97, Far, FarTwo, T.High, Hang, RF);
 				continue;
 			}
 			// (as near: a whole bough within, in the shade, and branch ends over it, each as wide as its lump is deep. Boughs
@@ -854,7 +879,7 @@ namespace LandTree
 			for (int Q = 0; Q < Rings; ++Q)
 			{
 				const double V = Rings == 1 ? 0.0 : 0.52 - 1.02 * Q / (Rings - 1);
-				const int Round = Q == 0 ? 5 : 6;
+				const int Round = bBare ? 4 : Q == 0 ? 5 : 6;
 				for (int K = 0; K < Round; ++K)
 				{
 					const double A = 2.0 * TreePi * (K + 0.5 * (Q % 2)) / Round + RC.Range(-0.25, 0.25);
@@ -871,7 +896,8 @@ namespace LandTree
 					for (const Lump& L : Cr.L)
 						if (Size(L.C - Mid) < Size(In->C - Mid)) In = &L;
 					const Lone Own = Cr.Alone(Foot, Up, S);
-					Card(Out.CrownCards, Foot, Up, Face, S, S, RC.Next() < 0.6 && Far != Shoots ? Far : FarTwo, RC.Next() < 0.5, [&](const Vec& X) { return Own.Light(Cr.Soft(X, *In)); }, 0.85, [&](const Vec& X) { return Own.Leaves(Cr.At(X, *In, 0.97), X); }, false);
+					const bool bLaden = Cr.Laden(Foot, Face), bFirst = RC.Next() < 0.6 && Far != Shoots;
+					Card(Out.CrownCards, Foot, Up, Face, S, S, bLaden ? InSnow(Far) : bFirst ? Far : FarTwo, RC.Next() < 0.5, [&](const Vec& X) { return Own.Light(Cr.Soft(X, *In)); }, 0.85, [&](const Vec& X) { return Own.Leaves(Cr.At(X, *In, 0.97, bLaden), X); }, false);
 				}
 			}
 			// (its top, seen from above: three laid over it, leaning out)
@@ -897,7 +923,7 @@ namespace LandTree
 	void Hedge(BaseMesh& Out, const Shrub& S, uint64_t Seed, Season When)
 	{
 		const bool bBare = When != Season::Leaf, bSnow = When == Season::Snow;
-		const Paint Twig = bSnow ? SnowPaint : ThornPaint;
+		const Paint Twig = bSnow ? WetThornPaint : ThornPaint;
 		Dice R(Seed);
 		const double Foot = -S.Sunk, Half = 0.5 * (S.Top - Foot), Mid = Foot + Half;
 		const Vec O{ 0, 0, Mid };
@@ -912,7 +938,7 @@ namespace LandTree
 				const double Height = Within01((P.Z - Foot) / (S.Top - Foot));
 				const double Outer = Within01(Size({ (P.X - O.X) / S.CR, (P.Y - O.Y) / S.CR, (P.Z - O.Z) / Half }));
 				const double Grain = Rough(P.X * 1.7, P.Y * 1.7, P.Z * 1.7, 0x5A1C);
-				if (bBare && Leaf.R == Twig.R) return Times(Leaf, Tone * (0.72 + 0.28 * Height) * (1.0 + 0.08 * Grain));
+				if (bBare && (Leaf.R == Twig.R || Leaf.R == LadenPaint.R)) return Times(Leaf, Tone * (0.72 + 0.28 * Height) * (1.0 + 0.08 * Grain));
 				Paint C = Times(Leaf, Tone * (0.36 + 0.4 * Height + 0.28 * Outer * Outer) * (1.0 + 0.1 * Grain));
 				C.R *= 1.0 + 0.05 * Grain;
 				return Blend(C, { 122, 138, 64 }, 0.1 * Height * Outer);
@@ -964,7 +990,6 @@ namespace LandTree
 				const double Sz = Metres * Rl.Range(0.8, 1.2);
 				// (in winter twigs for its leaves, but on the share that keeps them)
 				const bool bKept = !bBare || Rl.Next() < S.Ever, bOther = Rl.Next() < S.Other && bKept;
-				const int Of = bKept ? (bFar ? S.Far : bOther ? S.NearTwo : S.Near) : bSnow ? SnowThorn : ThornTwigs;
 				const Vec At = O + U * (Skin(U) * Rl.Range(1.0 - Deep, 1.0));
 				Vec Face, Up, From;
 				if (Rl.Next() < (bFar ? 0.75 : 0.62))
@@ -982,7 +1007,10 @@ namespace LandTree
 				if (Zf > 0.35 && Rl.Next() < 0.35) From.Z += Rl.Range(0.0, S.Loose);
 				const double Tip = From.Z + std::max(0.0, Up.Z) * Sz * 0.93;
 				if (Tip > S.Top + S.Loose * 0.4) From.Z -= Tip - (S.Top + S.Loose * 0.4);
-				Card(M, From, Up, Face, Sz, Sz, Of, Rl.Next() < 0.5, Soft, 0.65, Shade(!bKept ? Twig : bOther ? S.Second : S.Leaf, Dim * Rl.Range(0.88, 1.12) * (bBare && bKept ? 0.7 : 1.0)), &M != &Out.CrownCards); // (the winter's green is dark: ivy, holly)
+				// (in snow some of those along its top bear it, and none of its sides)
+				const bool bLaden = bSnow && !bKept && Bears(From, (Zf - 0.1) / 0.4, 0.4);
+				const int Of = bKept ? (bFar ? S.Far : bOther ? S.NearTwo : S.Near) : bLaden ? SnowThorn : ThornTwigs;
+				Card(M, From, Up, Face, Sz, Sz, Of, Rl.Next() < 0.5, Soft, 0.65, Shade(bLaden ? LadenPaint : !bKept ? Twig : bOther ? S.Second : S.Leaf, Dim * Rl.Range(0.88, 1.12) * (bBare && bKept ? 0.7 : 1.0)), &M != &Out.CrownCards); // (the winter's green is dark: ivy, holly)
 			}
 		};
 		// (bare, its heart is smaller and its stems are seen through it)
@@ -1043,20 +1071,21 @@ namespace LandTree
 	void Spire(BaseMesh& Out, const Conifer& T, uint64_t Seed, Season When)
 	{
 		const bool bSnow = When == Season::Snow;
-		const int Limb = bSnow ? SnowFirLimb : FirLimb, Frond = bSnow ? SnowFir : Fir;
-		const Paint Leaf = bSnow ? SnowPaint : T.Leaf;
 		Dice R(Seed);
 		// How far a limb reaches at a height (0 its lowest, 1 the top): a spire a little full below its middle.
 		auto Reach = [&T](double V) { return T.Reach * (0.06 + 0.94 * std::pow(std::max(0.0, 1.0 - V), 0.82)) * (0.86 + 0.14 * std::min(1.0, V * 7.0)); };
 		auto Soft = [](const Vec& P) { return Way(Vec{ P.X, P.Y, 0.28 * std::hypot(P.X, P.Y) + 0.1 }); };
 		// Light: dark near its stem and low down, its limbs' ends and its top in the open.
-		auto Shade = [&](double Tone, double Dim) {
-			return [&T, &Reach, Leaf, Tone, Dim, bSnow](const Vec& P, double) {
+		// (in snow its needles are as dark as ever, and white only where the snow lies: on its limbs' upper sides, and on
+		// some of the boughs between them. bWhite: one that bears it)
+		auto Shade = [&](double Tone, double Dim, bool bWhite = false) {
+			return [&T, &Reach, Tone, Dim, bWhite, bSnow](const Vec& P, double) {
 				const double V = Within01((P.Z - T.First) / (T.High - T.First));
 				const double Outer = Within01(std::hypot(P.X, P.Y) / std::max(0.3, Reach(V)));
 				const double Grain = Rough(P.X * 1.3, P.Y * 1.3, P.Z * 1.3, 0xF17);
-				if (bSnow) return Times(Leaf, Dim * (0.72 + 0.2 * Outer + 0.08 * V) * (1.0 + 0.05 * Grain));
-				Paint C = Times(Leaf, Tone * Dim * (0.42 + 0.46 * Outer + 0.2 * V) * (1.0 + 0.1 * Grain));
+				if (bWhite) return Times(LadenPaint, Dim * (0.72 + 0.2 * Outer + 0.08 * V) * (1.0 + 0.05 * Grain));
+				const Paint C = Times(T.Leaf, Tone * Dim * (0.42 + 0.46 * Outer + 0.2 * V) * (1.0 + 0.1 * Grain));
+				if (bSnow) return Blend(C, FrostPaint, 0.14 * Outer * Outer);
 				return Blend(C, { 96, 118, 72 }, 0.16 * Outer * Outer * (0.4 + 0.6 * V));
 			};
 		};
@@ -1098,12 +1127,16 @@ namespace LandTree
 						P.push_back(Stem(Z) + Side * (L * F) + Vec{ 0, 0, L * (-Fall * F + 0.2 * F * F * std::max(0.0, Fall / T.Droop)) });
 					}
 					const Vec Over = Way(Vec{ Side.Y, -Side.X, 0.0 } + Vec{ 0, 0, 1 } * Rl.Range(-0.35, 0.35));
-					Strip(M, P, Over, L * Broad * Rl.Range(0.9, 1.1), Fold, Of, Rl.Next() < 0.5, Soft, 0.6, Shade(Rl.Range(0.88, 1.12), Dim));
+					// (three in five of its limbs bear their snow, the rest have shed it)
+					const bool bWhite = bSnow && Bears(P.back(), 1.0, 0.6);
+					Strip(M, P, Over, L * Broad * Rl.Range(0.9, 1.1), Fold, bWhite ? SnowFirLimb : Of, Rl.Next() < 0.5, Soft, 0.6, Shade(Rl.Range(0.88, 1.12), Dim, bWhite));
 				}
 			}
 		};
 		// What hangs between them and is seen from the side: tiers' ends hanging, their faces out.
 		// Its rows close up toward the top, as their cards grow small, so no bare stem shows between two of them.
+		// (Covered: how many of its cards are white in snow. More of them furthest off, where its white limbs are few)
+		double Covered = 0.2;
 		auto Curtain = [&](Mesh& M, double Apart, int Round, double Big, int CellOf, double Dim, Dice& Rl) {
 			double V = 0.03;
 			for (int K = 0; V < 0.94; ++K, V += Apart * std::max(0.5, Big * Reach(V) + 0.35) / (T.High - T.First))
@@ -1122,10 +1155,11 @@ namespace LandTree
 					Vec Foot = Stem(Z) + Side * (L * (bHangs ? 0.66 : 0.44)) - Up * ((bHangs ? -0.45 : 0.42) * S);
 					const double Tip = Foot.Z + (bHangs ? 0.0 : Up.Z * S);
 					if (Tip > T.High) Foot.Z -= Tip - T.High;
-					const auto Colour = Shade(Rl.Range(0.9, 1.1), Dim);
+					const bool bWhite = bSnow && !bHangs && Bears(Foot, 1.0, Covered);
+					const auto Colour = Shade(Rl.Range(0.9, 1.1), Dim, bWhite);
 					// (a tier's skirt out in the light, its top in the shade of the one over it; under snow the snow lies on top)
-					const Lone Own(Foot, bHangs ? Up * -1.0 : Up, S, 0.8, bSnow ? 0.08 : 0.2, bSnow ? 0.88 : 1.24, bSnow ? 1.06 : 0.56);
-					Card(M, Foot, bHangs ? Up * -1.0 : Up, Face, S, S, CellOf, Rl.Next() < 0.5, [&](const Vec& P) { return Own.Light(Soft(P)); }, 0.75, [&](const Vec& P) { return Own.Leaves(Colour(P, 0.0), P); }, &M != &Out.CrownCards);
+					const Lone Own(Foot, bHangs ? Up * -1.0 : Up, S, 0.8, bWhite ? 0.08 : 0.2, bWhite ? 0.88 : 1.24, bWhite ? 1.06 : 0.56);
+					Card(M, Foot, bHangs ? Up * -1.0 : Up, Face, S, S, bWhite ? SnowFir : CellOf, Rl.Next() < 0.5, [&](const Vec& P) { return Own.Light(Soft(P)); }, 0.75, [&](const Vec& P) { return Own.Leaves(Colour(P, 0.0), P); }, &M != &Out.CrownCards);
 				}
 			}
 		};
@@ -1133,8 +1167,7 @@ namespace LandTree
 		// its stem.
 		auto Within = [&](Mesh& M, double Share, int Sides, int Bands) {
 			const double Low = T.First + 0.25, Top = T.High * 0.93, Half = 0.5 * (Top - Low);
-			// (in snow, snow in shade: a dark body would stand as a black post between white limbs)
-			const Paint Dark = bSnow ? Times(SnowPaint, 0.72) : Blend(Times(T.Leaf, 0.5), { 20, 30, 24 }, 0.3);
+			const Paint Dark = Blend(Times(T.Leaf, 0.5), { 20, 30, 24 }, 0.3);
 			Dusk(M, Stem(Low + Half), [&](const Vec& U) {
 				// (out along the way as far as the spire's own slope, and never past its two ends)
 				double Lo = 0.0, Hi = Half * 1.02;
@@ -1146,39 +1179,39 @@ namespace LandTree
 				return Lo * (1.0 + 0.1 * Rough(U.X * 3.0, U.Y * 3.0, U.Z * 5.0, Seed)); }, Sides, Bands, Dark);
 		};
 		Trunk(Out.Near, 7, 6);
-		Within(Out.Near, bSnow ? 0.26 : 0.4, 7, 9);
+		Within(Out.Near, 0.4, 7, 9);
 		Dice RN(Seed ^ 0x1EA7);
-		Curtain(Out.Cards, 0.62, 6, 1.0, Frond, 0.9, RN);
+		Curtain(Out.Cards, 0.62, 6, 1.0, Fir, 0.9, RN);
 		// (under snow its boughs hang steep on both sides of their limb)
 		// (in leaf, the open spray: the limb's own picture is close with needles, and seen aslant from under it is a smeared
 		// flat board)
-		if (bSnow) Limbs(Out.Cards, T.Tiers, 7, 2, 0.86, 1.0, RN, 1.0, Limb);
-		else Limbs(Out.Cards, T.Tiers, 5, 2, 0.82, 1.0, RN, 0.52, Frond);
+		if (bSnow) Limbs(Out.Cards, T.Tiers, 6, 2, 0.86, 1.0, RN, 0.9, Fir);
+		else Limbs(Out.Cards, T.Tiers, 5, 2, 0.82, 1.0, RN, 0.52, Fir);
 		// (its top: a tuft or two standing round the leader)
 		auto Leader = [&](Mesh& M, int Tufts, double Share) {
 			for (int K = 0; K < Tufts; ++K)
 			{
 				const double A = TreePi * K / Tufts, S = Share * T.High;
 				const auto Colour = Shade(1.0, 1.0);
-				Card(M, Stem(T.High - S * 0.97), { 0, 0, 1 }, { std::cos(A), std::sin(A), 0 }, S * 0.46, S, Frond, K == 1, Soft, 0.6, [&](const Vec& P) { return Colour(P, 0.0); }, &M != &Out.CrownCards);
+				Card(M, Stem(T.High - S * 0.97), { 0, 0, 1 }, { std::cos(A), std::sin(A), 0 }, S * 0.46, S, Fir, K == 1, Soft, 0.6, [&](const Vec& P) { return Colour(P, 0.0); }, &M != &Out.CrownCards);
 			}
 		};
 		Leader(Out.Cards, 3, 0.1);
 		Trunk(Out.Far, 2, 4);
 		Within(Out.Far, 0.36, 5, 7);
 		Dice RF(Seed ^ 0xFA4);
-		Curtain(Out.FarCards, 0.52, 6, bSnow ? 1.2 : 1.15, Frond, bSnow ? 0.8 : 0.95, RF);
-		Limbs(Out.FarCards, 5, 5, 1, 1.0, 1.0, RF, bSnow ? 0.55 : 0.75, bSnow ? Limb : Frond);
+		Curtain(Out.FarCards, 0.52, 6, 1.15, Fir, 0.95, RF);
+		Limbs(Out.FarCards, 5, 5, 1, 1.0, 1.0, RF, 0.75, Fir);
 		Leader(Out.FarCards, 2, 0.13);
 		{
 			std::vector<Vec> P{ { 0, 0, -0.3 }, Stem(T.High * 0.9) };
 			Tube(Out.Crown, P, { T.Trunk, T.Trunk * 0.2 }, T.Bark, T.High, 0.0, 3, Seed, false, 0.9);
 			Within(Out.Crown, 0.3, 4, 4);
 			Dice RC(Seed ^ 0xC404);
-			// (the side picture has no snow of its own: in its place the limb's, hung)
-			Curtain(Out.CrownCards, 0.62, 4, 1.9, bSnow ? SnowFir : FirBough, 0.9, RC);
+			Covered = 0.36;
+			Curtain(Out.CrownCards, 0.62, 4, 1.9, FirBough, 0.9, RC);
 			Leader(Out.CrownCards, 2, 0.17);
-			Limbs(Out.CrownCards, 1, 4, 1, 1.2, 1.0, RC, 0.55, Limb);
+			Limbs(Out.CrownCards, 1, 4, 1, 1.2, 1.0, RC, 0.55, FirLimb);
 		}
 		if (bSnow)
 			for (Mesh* M : { &Out.Near, &Out.Far }) Whiten(*M, 0.5, 0.5);
