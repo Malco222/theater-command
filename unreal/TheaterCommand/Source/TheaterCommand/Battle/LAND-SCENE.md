@@ -26,6 +26,7 @@ No gore until Brian rules: a man struck shows a puff of dust and a faint dark mi
 | `LandAir.h/.cpp` | The fighters on call (release 2, `-TheaterLandAirSupport`): each leg's planes down their run, the ground's guns and the lost plane's fall, from the rules' air notes. Plain C++; drawn by `LandBattleAir.cpp`. |
 | `LandWeather.h/.cpp` | Rain and snow seen falling (release 2, `-TheaterLandFalling`): what falls over a battle and how hard, from the campaign's weather word and the day's sky (no new draw), and the day's changes for it (haze, light, wet ground, sheen, rain heard). Plain C++; numbers in `Content/Effects/land-weather.json`. |
 | `LandBattleWeather.cpp` | `ALandBattle`'s side of it: reads the switches and the recording's sky, lays the wet inks and the rain bed, makes and ticks the drops. |
+| `LandDome.h/.cpp` | The film sky (release 2, the row `filmsky`): which of the four drawn skies a day gets, the dome it hangs on and the light on it. Engine-free; `Tools/film_sky/make.sh check`. |
 | `../Effects/WeatherFall.h/.cpp`, `WeatherFallCore.h/.cpp`, `WeatherFallChip.inl` | The falling drops: one mesh per layer round the eye, made once, every drop placed on the graphics card each frame by `M_LandFall` (`Tools/build_content.py`, `build_land_fall`), whose arithmetic is `WeatherFallChip.inl`, shared word for word with the cloud test. |
 | `../../../Tools/land_weather/` | The cloud test of what falls (the pick, the recipe file, each layer's drops, wind, fades, counts in a picture), built with both compilers' strict flags; `weather_fall_picture` lays the drops over `Tools/land_field`'s pictures (`LAND_FIELD_FALL=rain,0.8`). |
 | `LandBattleState.h` | The plain state above, kept out of the actor's header so the standard library never meets Unreal's header tool. |
@@ -467,6 +468,28 @@ line, his men below and the enemy's ground ahead under the sky, in about six sec
 tries every unit of his from seven sides and three heights and takes the view with the most of his men, the most open
 ground ahead and the least turn from his front; `FlyToView`, `OpenPace`). Any move of the view ends it. The bench:
 `LAND_PLAY_ONLY_OPEN=1 Tools/land_play` (both sides of both battles, never lower than a tree or a roof).
+
+### The film sky (release 2, the row `filmsky`)
+
+Real-looking clouds in place of the air battle's puffs, which from the ground are hard-edged lumps of one kind. A film
+hangs a painted sky behind its set; so does this.
+
+- `Tools/film_sky/film_sky.cpp` works a whole sky out off the Mac, a ray for each dot: piles of balls over a flat base,
+  broken by billows of five sizes, some sides torn to wisps, the sun's light followed through them, thin ice cloud high
+  behind. `make.sh` draws the four skies (two to three minutes each) and `pack.py` packs them into `Tools/land_look`:
+  `T_LandSkyFair`, `T_LandSkyTowers`, `T_LandSkyLow` (a sun 15 degrees up; the others 40) and `T_LandSkyDeck`.
+  `make.sh check` checks them, and `Battle/LandDome` against the tool.
+- The pictures hold no colours: the sun's share of the light, the sky's share, how far off, how much cloud. `LandDome`
+  picks one by the day (`KindOf`: a deck when the day is closed, Low under 26 degrees of sun, Fair under 0.3 of cover)
+  and lights it (`InksOf`); `M_LandFilmSky` hazes it by the day's haze, and the engine's low haze lies over that.
+- The dome is 12,288 triangles 14 km round the eye, one coat (the puffs were 230,000), and goes with it. Its picture
+  begins at the sun, so the lit sides face the sun that lights the field, and no cloud stands before it; every second
+  battle has it mirrored. The wind turns it half a degree a minute, 12 at the most (`TurnAt`).
+- The puffs are still laid out (not drawn): the clouds' shade on the field drifts by their wind.
+- Without `M_LandFilmSky` or the day's picture the puffs are drawn, with a warning. `TC_REBUILD=M_LandFilmSky`.
+- `-TheaterLandFilmSky=sun,sky,haze,depth,turn` tries other lights (1, 1, 0.4, 1.5, 1): too white, `0.8`; flat and
+  grey, a depth of 1.8; `-TheaterLandFilmSkyPicture=Fair` (Towers, Low, Deck) another picture; `-TheaterLandWeather=`
+  another day.
 
 ### The clouds' shadows
 

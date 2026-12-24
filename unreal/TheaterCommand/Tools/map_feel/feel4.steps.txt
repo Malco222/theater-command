@@ -23,8 +23,8 @@ load	feel4-ger-dec1941.save.json
 # hold 312.4 at this month's rate of use." / "Once they are empty: tanks and lorried troops attack 32% weaker and defend 16%
 # weaker; they lose one move a month; aircraft are worth 32% less in every fight; the fleet is 26% less fit for sea."
 # Then the block WHAT YOU CAN DO, the entry that brings most first: "Up to 9.3 a month", "Research Synthetic fuel and
-# rubber: it would make about 9.3 a month in your factories." Where a place is meant, its entry has a button SHOW ON THE
-# MAP. Below it COMES IN EACH MONTH · 14 and GOES OUT EACH MONTH · 39.1, perhaps under the fold: the page must scroll there
+# rubber: it would make about 9.3 a month in your factories.", with a button OPEN RESEARCH. Where a place is meant, its entry
+# has a button SHOW ON THE MAP. Below it COMES IN EACH MONTH · 14 and GOES OUT EACH MONTH · 39.1, perhaps under the fold: the page must scroll there
 press	OIL RUNS OUT IN 1 MONTH
 # 003: the button SUPPLIES at the page's head. Must show the same page for the other store: SUPPLIES, headed "The stock is
 # growing", with a button OIL that leads back

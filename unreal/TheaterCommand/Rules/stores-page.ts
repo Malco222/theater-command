@@ -27,7 +27,7 @@ export function storesPage(s: Game, v: StoresView | null, good: Good, state: Dry
     note: [dryStands(b, state), `The depots hold ${tenth(b.cap)} at this month's rate of use.`, costs, will].filter(Boolean).join('\n'),
     top: [{ label: DRY_DOOR[other], act: `open:${dryPage(other)}`, ok: true, tip: `The same page for ${other === 'oil' ? 'the oil' : 'the supplies'}.` }],
     sections: [
-      ...(helps.length ? [{ heading: b.net < 0 || state ? 'WHAT YOU CAN DO' : 'WHAT WOULD BRING MORE', text: '', rows: helps.map((h) => ({ nat: '', title: h.gone ? 'Lost for good' : h.peace ? 'Stopped by the war' : h.drain ? 'Where it goes' : h.gain >= 0.05 ? `Up to ${tenth(h.gain)} a month` : 'More', lines: [h.text], buttons: h.region >= 0 ? [see(h.region)] : [], ...(h.gone || h.peace ? { tones: ['muted'] } : {}) })) }] : []),
+      ...(helps.length ? [{ heading: b.net < 0 || state ? 'WHAT YOU CAN DO' : 'WHAT WOULD BRING MORE', text: '', rows: helps.map((h) => ({ nat: '', title: h.gone ? 'Lost for good' : h.peace ? 'Stopped by the war' : h.drain ? 'Where it goes' : h.gain >= 0.05 ? `Up to ${tenth(h.gain)} a month` : 'More', lines: [h.text], buttons: h.region >= 0 ? [see(h.region)] : h.research ? [{ label: 'OPEN RESEARCH', act: 'open:research', ok: true, tip: 'The design offices: put a team on it there.' }] : [], ...(h.gone || h.peace ? { tones: ['muted'] } : {}) })) }] : []),
       { heading: `COMES IN EACH MONTH  \u00B7  ${tenth(b.made)}`, text: '', rows: comes },
       { heading: `GOES OUT EACH MONTH  \u00B7  ${tenth(b.need)}`, text: '', rows: b.spend.filter((l) => l.amount >= 0.05).map((l) => row(`${l.label}  \u00B7  ${tenth(l.amount)}`)) },
     ],

@@ -5228,6 +5228,18 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 		}
 		return;
 	}
+	if (Action == TEXT("open:research"))
+	{
+		// (Release 2, 24 December 2026: advice on a page has a button to the screen it speaks of. These two are screens of
+		// their own and no pages: opening one puts the page away.)
+		OpenResearch();
+		return;
+	}
+	if (Action == TEXT("open:diplomacy"))
+	{
+		OpenDiplomacy();
+		return;
+	}
 	if (Action.StartsWith(TEXT("open:")))
 	{
 		// A door from one room to another: the raid planner from the airfield, and back.
