@@ -286,8 +286,24 @@ namespace
 		return G && G->Figures0 > 0 ? FMath::Clamp(static_cast<double>(G->Figures) / G->Figures0, 0.0, 1.0) : 1.0;
 	}
 
+	/** Whether most of a bomber squadron have let their bombs go: the rules keep it flying in until it leaves the board. */
+	bool BombsGone(const FAirBattleState& S, int Id)
+	{
+		int Flying = 0, Gone = 0;
+		for (const AirShow::PlaneOut& P : S.Show.Planes())
+		{
+			if (P.Group != Id || P.bFalling)
+			{
+				continue;
+			}
+			++Flying;
+			Gone += P.bBombsGone ? 1 : 0;
+		}
+		return Gone * 2 > Flying;
+	}
+
 	/** What a squadron is doing, in a word or two for its card; bWarn: a word he should act on. */
-	FString DoingOf(const AirDesk::Tag& T, const AirShow::Group* G, bool& bWarn)
+	FString DoingOf(const AirDesk::Tag& T, const AirShow::Group* G, bool bBombsGone, bool& bWarn)
 	{
 		bWarn = false;
 		if (!T.Doing.empty())
@@ -318,7 +334,7 @@ namespace
 		}
 		if (!G->bFighter)
 		{
-			return G->Run > 0.0 ? TEXT("ON THE BOMB RUN") : TEXT("FLYING IN");
+			return bBombsGone ? TEXT("HEADING HOME") : G->Run > 0.0 ? TEXT("ON THE BOMB RUN") : TEXT("FLYING IN");
 		}
 		if (G->Job == "escort")
 		{
@@ -1902,7 +1918,7 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 			Pen.Write(Name, X + 26.0, Top + (NameFace.Size < 9.0f ? 5.5 : 4.0), NameFace, T.bGone ? Muted : DeskInk, 8);
 			Pen.Aircraft(T.bFighter, X + CW - 25.0, Top + 21.0, 19.0, T.bGone ? Muted : InkSoft, 8);
 			bool bWarn = false;
-			const FString Doing = DoingOf(T, G, bWarn);
+			const FString Doing = DoingOf(T, G, !T.bFighter && BombsGone(S, T.Id), bWarn);
 			const FSlateFontInfo UnderFace = Typed(8.7f), DoingFace = Typed(8.7f, bWarn);
 			const FString Count = T.bGone ? FString() : FString::FromInt(FCString::Atoi(*Wide(T.Count))) + (CW >= 200.0 ? TEXT(" AIRCRAFT  ") : TEXT("  "));
 			const double UnderRoom = CW - 7.0 - 28.0, CountW = Pen.WideOf(Count, UnderFace);

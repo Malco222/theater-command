@@ -1069,5 +1069,25 @@ for F in "$@"; do
     STATUS=1
   fi
 done
+# ---- The attacks on ships, filmed, and the torpedoes' tracks on the sea (AIR-SCENE.md item 149, release 2, 24 December 2026;
+# Brian's "realistic like I'm watching a World War II movie"; the row flyShipFilm). air_ship_film_test, over every recorded
+# battle played as the scene plays it: one torpedo run and a dive or two over a fleet, none over a city; the aircraft and her
+# ship in the picture on every frame, nothing in the eye's way, no fast turn, the ship struck while she is watched, and his
+# hand ending it; a white track to a ship's side in the moment each torpedo strikes her; and the scene's side, read from its
+# source. Built and run with clang++ too where it is (the Mac's compiler, -Wshadow -Werror). ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_ship_film_test.cpp" "$SRC/Battle/AirShipFilm.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_ship_film_test"; then echo "FAIL: air_ship_film_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_ship_film_test" "$ROOT/Content/Effects/battle-fx.json" "$ROOT"/Content/Data/AirBattles/{midway-fleet,oahu,bremen-b17}.json "$HERE"/data/fleet-*.json > "$OUT/air_ship_film_test.txt" \
+    && "$OUT/air_ship_film_test" --source "$SRC" >> "$OUT/air_ship_film_test.txt"; then
+    echo "pass: the attacks on ships, filmed, and the torpedoes' tracks ($C)"
+  else
+    echo "FAIL: the attacks on ships, filmed ($C; $OUT/air_ship_film_test.txt):"
+    grep "FAIL" "$OUT/air_ship_film_test.txt" || true
+    STATUS=1
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS

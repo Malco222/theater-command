@@ -767,6 +767,7 @@ namespace AirDesk
 			AirShow::Vec Eye, Look; // board metres
 			double Lens = 55.0;     // degrees across
 			bool bCut = false;      // a new part, or a new bomber to go with: a cut, no ease from the last
+			double OverGround = 60.0; // metres: the scene keeps the eye this high over the ground or the sea
 		};
 		/** The run's eye, in the bomber's spans (at least RunLeastM) ahead of her, out to the side away from her box's
 		 * middle and under her, and its lens. */

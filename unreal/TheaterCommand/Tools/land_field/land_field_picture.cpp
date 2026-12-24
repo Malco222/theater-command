@@ -205,6 +205,38 @@ namespace LandFieldPicture
 				const int X = std::clamp(static_cast<int>(std::floor(U * SW)), 0, SW - 1), Y = std::clamp(static_cast<int>(std::floor(V * SH)), 0, SH - 1);
 				return &Small[static_cast<size_t>(Level) - 1][(static_cast<size_t>(Y) * SW + X) * 4];
 			}
+			/** The same as the engine reads it: between four pixels of a smaller picture and between that and the next (Level
+			 * 2.3: three tenths of the way from the third to the fourth). A bough of twigs read so from far off is a blur. */
+			std::array<uint8_t, 4> Smooth(double U, double V, double Level) const
+			{
+				const int Low = std::clamp(static_cast<int>(Level), 0, static_cast<int>(Small.size())), High = std::min(Low + 1, static_cast<int>(Small.size()));
+				const double Between = std::clamp(Level - Low, 0.0, 1.0);
+				std::array<double, 4> Sum{};
+				for (const auto& [L, Share] : { std::pair<int, double>{ Low, 1.0 - Between }, { High, Between } })
+				{
+					const int SW = W >> L, SH = H >> L;
+					const std::vector<uint8_t>& From = L ? Small[static_cast<size_t>(L) - 1] : Px;
+					const double X = U * SW - 0.5, Y = V * SH - 0.5, FX = X - std::floor(X), FY = Y - std::floor(Y);
+					for (int J = 0; J < 2; ++J)
+						for (int I = 0; I < 2; ++I)
+						{
+							const int PX = std::clamp(static_cast<int>(std::floor(X)) + I, 0, SW - 1), PY = std::clamp(static_cast<int>(std::floor(Y)) + J, 0, SH - 1);
+							const double Part = Share * (I ? FX : 1.0 - FX) * (J ? FY : 1.0 - FY);
+							for (size_t C = 0; C < 4; ++C) Sum[C] += Part * From[(static_cast<size_t>(PY) * SW + PX) * 4 + C];
+						}
+				}
+				std::array<uint8_t, 4> Out{};
+				for (size_t C = 0; C < 4; ++C) Out[C] = static_cast<uint8_t>(std::lround(Sum[C]));
+				return Out;
+			}
+			/** Whether a place in the boughs' picture is in one of its cells of bare twigs (build_content.py's TWIG_CUT_HLSL). */
+			static bool BareTwig(double U, double V)
+			{
+				const int Row = static_cast<int>(V * 8.0);
+				return Row == 4 || (Row == 7 && U < 0.75);
+			}
+			/** Whether it is in one of its two cells of a fir's boughs under their snow. */
+			static bool SnowyFir(double U, double V) { return static_cast<int>(V * 8.0) == 5 && U < 0.5; }
 			/** Its smaller pictures as the engine makes a cut-out's (build_content.py's land_texture, cut_out): each pixel the
 			 * mean of four, and each picture's alpha raised or lowered until as much of it is over the clip as in the full
 			 * one, so a tree does not thin to twigs with distance. */
@@ -376,6 +408,8 @@ namespace LandFieldPicture
 			bool bDepthOnly = false;
 			std::vector<float> Depth, Albedo, Normal;
 			std::vector<uint8_t> Mat;
+			std::vector<uint8_t> Bough; // a card of boughs: OfBough, which side of it is seen, and whether it is a bare twig or snow
+			static constexpr uint8_t OfBough = 1, FromBehind = 2, Twig = 4, Snowy = 8;
 			void Init(int InW, int InH, bool bOnlyDepth)
 			{
 				W = InW;
@@ -388,6 +422,7 @@ namespace LandFieldPicture
 					Albedo.assign(N * 3, 0.0f);
 					Normal.assign(N * 3, 0.0f);
 					Mat.assign(N, 0);
+					Bough.assign(N, 0);
 				}
 			}
 		};
@@ -424,14 +459,22 @@ namespace LandFieldPicture
 			const bool bPersp = !V.bOrtho;
 			// (which of the picture's sizes: as many of its pixels to one of ours as the card's own size on the screen gives)
 			int Level = 0;
+			double Fine = 0.0;
 			if (Cards)
 			{
 				const double Texels = std::fabs(static_cast<double>(B.U - A.U) * (C.V - A.V) - static_cast<double>(B.V - A.V) * (C.U - A.U)) * Cards->W * Cards->H;
-				Level = std::max(0, static_cast<int>(std::lround(0.5 * std::log2(std::max(1e-9, Texels / std::fabs(Area))))));
+				const double Asked = 0.5 * std::log2(std::max(1e-9, Texels / std::fabs(Area)));
+				Level = std::max(0, static_cast<int>(std::lround(Asked)));
+				// (the picture is painted at twice its size and the game's is not: 0.7 of a step smaller, its sharpening counted)
+				Fine = std::max(0.0, Asked + (T.bDepthOnly ? 0.0 : 0.7));
 			}
+			// The boughs are read as the game reads them, blurred: cut out sharply from the one nearest pixel, a tree of bare
+			// twigs is fine here and a heap of paper scraps on the Mac (Orel, 24 December 2026).
+			const bool bBoughs = Cards && Cards->bThinEdges;
+			const uint8_t Side = static_cast<uint8_t>(Target::OfBough | (Area >= 0.0 ? Target::FromBehind : 0));
 			// (a card of boughs seen nearly edge on is let go, as M_LandBoughs does: a thin sliver of smeared leaves else)
 			int Clip = 128;
-			if (Cards && Cards->bThinEdges)
+			if (bBoughs)
 			{
 				const V3 PA{ A.X, A.Y, A.Z }, PB{ B.X, B.Y, B.Z }, PC{ C.X, C.Y, C.Z };
 				const V3 Face = Unit(Cross(PB - PA, PC - PA));
@@ -469,7 +512,26 @@ namespace LandFieldPicture
 					const size_t K = static_cast<size_t>(Y) * T.W + X;
 					if (Z >= T.Depth[K]) continue;
 					const uint8_t* Leaf = nullptr;
-					if (Cards)
+					std::array<uint8_t, 4> Read;
+					uint8_t Seen = 0;
+					if (bBoughs)
+					{
+						const double CU = W0 * A.U + W1 * B.U + W2 * C.U, CV = W0 * A.V + W1 * B.V + W2 * C.V;
+						Read = Cards->Smooth(CU, CV, Fine);
+						Leaf = Read.data();
+						const bool bTwig = Leaves::BareTwig(CU, CV);
+						double Need = Clip;
+						if (bTwig && !T.bDepthOnly)
+						{
+							// (TWIG_CUT_HLSL's pattern: a twig by its share of the pixel, a little under it; no frames to lay over each other here,
+							// only the four painted pixels to one of the picture's)
+							const double Row = 0.06711056 * PX + 0.00583715 * PY, Lot = 52.9829189 * (Row - std::floor(Row)) + 0.61803 * Z;
+							Need = 2.0 * Clip * std::pow(0.03 + 0.94 * (Lot - std::floor(Lot)), 1.0 / 1.5);
+						}
+						if (Leaf[3] < Need) continue;
+						Seen = static_cast<uint8_t>(Side | (bTwig ? Target::Twig : Leaves::SnowyFir(CU, CV) ? Target::Snowy : 0));
+					}
+					else if (Cards)
 					{
 						Leaf = Cards->At(W0 * A.U + W1 * B.U + W2 * C.U, W0 * A.V + W1 * B.V + W2 * C.V, Level);
 						if (Leaf[3] < Clip) continue; // (between the leaves)
@@ -484,6 +546,7 @@ namespace LandFieldPicture
 						T.Normal[K * 3 + Q] = static_cast<float>(W0 * A.N[Q] + W1 * B.N[Q] + W2 * C.N[Q]);
 					}
 					T.Mat[K] = Mat;
+					T.Bough[K] = Seen;
 				}
 			}
 		}
@@ -964,7 +1027,9 @@ namespace LandFieldPicture
 							// (Not a blade or a crop's leaf lit from above, its normal leaning up on both faces: the game draws
 							// whichever face looks at the eye with that normal, so a tall crop's leaf over the eye is lit, not
 							// black; the art director's black squares on the near gaoliang, 23 November.)
-							if (Mat != MatGround && Dot(N, Ray) > 0.0 && !V.bOrtho && !(Mat == MatBlades && N.Z > 0.5)) N = N * -1.0;
+							// (A card of boughs is turned round by the card's own face, as the game does it: its normal is the crown's.)
+							const bool bBough = T.Bough[K] != 0 && !V.bOrtho;
+							if (bBough ? (T.Bough[K] & Target::FromBehind) != 0 : Mat != MatGround && Dot(N, Ray) > 0.0 && !V.bOrtho && !(Mat == MatBlades && N.Z > 0.5)) N = N * -1.0;
 							double Lit = 1.0;
 							for (const Shadow* S : Shadows)
 							{
@@ -1007,10 +1072,22 @@ namespace LandFieldPicture
 							double Diffuse = Mat == MatGround ? std::max(0.0, NL) : std::clamp((NL + 0.45) / 1.45, 0.0, 1.0) * (Mat == MatLeaves ? 0.9 : 0.95);
 							const double SkyK = Mat == MatGround ? 0.55 + 0.45 * N.Z : 0.7 + 0.3 * N.Z;
 							const double BounceK = 0.5 - 0.5 * N.Z;
+							// A card of boughs is lit as M_LandBoughs is, the engine's two-sided foliage: its lit side, and through it from
+							// behind the sun, strongest toward it, and the sky; nothing through a bare twig, and little through snow.
+							const double Toward = std::clamp(Dot(Ray, L.Sun), 0.0, 1.0), Narrow = (Toward * 0.1296 - Toward) * Toward + 1.0;
+							const double Behind = std::clamp((0.5 - NL) / 2.25, 0.0, 1.0) * 0.1296 / (Narrow * Narrow);
+							const double SkyFront = 0.55 + 0.45 * N.Z, SkyBack = 0.55 - 0.45 * N.Z;
 							for (int C = 0; C < 3; ++C)
 							{
 								const double A = Paint[C] * Swept;
-								Out[C] = A * (L.SunCol[C] * Diffuse * Lit + L.Sky[C] * SkyK + L.Bounce[C] * BounceK);
+								if (bBough)
+								{
+									const double Shut = (T.Bough[K] & Target::Twig) != 0 ? 1.0 : (T.Bough[K] & Target::Snowy) != 0 ? 0.8 : 0.0;
+									const double Through = (1.0 - Shut) * 0.6 * (C == 0 ? 0.9 : C == 1 ? 1.0 : 0.45);
+									Out[C] = A * (L.SunCol[C] * Lit * (std::max(0.0, NL) + Through * Behind) + L.Sky[C] * (SkyFront + Through * SkyBack)
+										+ L.Bounce[C] * (1.0 - SkyFront + Through * (1.0 - SkyBack)));
+								}
+								else Out[C] = A * (L.SunCol[C] * Diffuse * Lit + L.Sky[C] * SkyK + L.Bounce[C] * BounceK);
 							}
 							if (bHaze)
 							{
