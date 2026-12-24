@@ -944,11 +944,14 @@ done
 # hard ground all through the shot, the runway clear of them; all the sun on the field and the deck's own shade 6 km off.
 # And the battle's own ground (AirLand::Frames): each picture comes down to its neighbour's step before its edge, so no
 # hard line lies across the country. The scene's side is read from its source.
+# Over a stage (AIR-SCENE.md item 142: Oahu's Wheeler Field) the field lies on that stage's own land, along its own runway:
+# the pictures on the land's triangles, the works on its slopes, the last picture's edge in the stage's own colours, the
+# bare strip taken out whole, and no field on a beach or a mountain.
 # Built and run with clang++ too where it is (the Mac's compiler, -Wshadow -Werror). ----
 for C in "$CXX" clang++; do
   command -v "$C" > /dev/null 2>&1 || continue
   if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -pthread -I"$SRC" \
-    "$HERE/air_field_test.cpp" "$SRC/Battle/AirField.cpp" "$SRC/Battle/AirLand.cpp" "$SRC/Battle/AirLandClimate.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    "$HERE/air_field_test.cpp" "$SRC/Battle/AirField.cpp" "$SRC/Battle/AirStageLand.cpp" "$SRC/Battle/AirLand.cpp" "$SRC/Battle/AirLandClimate.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
     -o "$OUT/air_field_test"; then echo "FAIL: air_field_test does not build with $C"; STATUS=1; continue; fi
   if "$OUT/air_field_test" "$SRC" "$ROOT/Content/Data/AirGround/towns.json" "$HERE"/data/*.json "$ROOT"/Content/Data/AirBattles/*.json > "$OUT/air_field_test.txt"; then
     echo "pass: the field under the opening's take-off, and no hard line across the country ($C)"

@@ -1533,6 +1533,9 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("takenHeld"), Out.bTakenHeld); // (release 2, takenheld.ts)
 	Object->TryGetBoolField(TEXT("shoreFree"), Out.bShoreFree); // (release 2, pacific.ts)
 	Object->TryGetBoolField(TEXT("berths"), Out.bBerths); // (release 2, berths.ts)
+	Object->TryGetBoolField(TEXT("neutralports"), Out.bNeutralPorts); // (release 2, neutralports.ts)
+	Object->TryGetBoolField(TEXT("postRoom"), Out.bPostRoom); // (release 2, postroom.ts)
+	Object->TryGetBoolField(TEXT("armclock"), Out.bArmClock); // (release 2, armclock.ts)
 	Object->TryGetBoolField(TEXT("widerCall"), Out.bWiderCall); // (release 2, wider.ts)
 	Object->TryGetBoolField(TEXT("exile"), Out.bExile); // (release 2, exile.ts)
 	// (Release 2, exile.ts) The governments that sit away from their capital: the capital each left, and its seat now.
@@ -1670,6 +1673,8 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	// ---- (release 2, captured orders: Rules captured.ts) the switch, and the arrows of the plans he holds this month
 	Object->TryGetBoolField(TEXT("captured"), Out.bCaptured);
 	Object->TryGetBoolField(TEXT("foreseen"), Out.bForeseen); // (release 2, foreseen.ts: he has read your book)
+	Object->TryGetBoolField(TEXT("posts"), Out.bPosts); // (release 2, frontier.ts: frontier posts)
+	Object->TryGetBoolField(TEXT("coastheld"), Out.bCoastHeld); // (release 2, coastheld.ts: the conquered coast is watched)
 	Out.OrdersArrows.Reset();
 	Out.OrdersStamp = 0;
 	const TArray<TSharedPtr<FJsonValue>>* OrdersHeld = nullptr;

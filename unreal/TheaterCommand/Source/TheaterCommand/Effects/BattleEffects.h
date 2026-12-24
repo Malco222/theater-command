@@ -163,7 +163,9 @@ public:
 	 * her speed: it drifts with the kit's wind and climbs. */
 	void TrailStart(double Now, int32 Id, const FVector& At, const FVector& Velocity, const FString& Kind, float SpanMetres = 0.0f, int32 Look = -1);
 	void TrailMove(double Now, int32 Id, const FVector& At, const FVector& Velocity, float Power = -1.0f);
-	void TrailStop(int32 Id);
+	/** bGoesOn: the same smoke goes on in the scene's other kit from here (a falling aircraft passing the clouds' base), so
+	 * what is in the air here does not fray at its end (game.trail_fray). */
+	void TrailStop(int32 Id, bool bGoesOn = false);
 	/** An aircraft lost: what comes off it as it goes down. AirFall once when it is lost, AirFallMove every frame with
 	 * where it is and its velocity (world units a second), AirFallStop when it is gone (hits the ground or is
 	 * removed). Id: a number that stays the same for that aircraft. Kind: "explode" (blown apart: all its pieces at
@@ -370,6 +372,9 @@ public:
 	/** The moving sea under burning oil: how high it stands over the still one at a place of the world, metres (a scene
 	 * whose sea is flat never calls it). The flames SetFilm draws ride it; asked inside Tick, once a flame shown. */
 	void SetSeaUp(TFunction<double(const FVector& World)> MetresUp);
+	/** Whether the land guns' tracers clear a rise in the ground on their way, in a flat arc. Off as it comes. Set it
+	 * once, after Begin. */
+	void SetTracersOver(bool bOn);
 	/** How the flashes' lamps are handed out, for a scene that wants its own (the sea's night fight, 25 November: look
 	 * bible S7, "gun flashes light the hulls"). Call once at open, before Begin or after it, on this thread. Without it
 	 * (ground, air) nothing changes: game.max_lamps lamps, the strongest flashes first, and no point light more is made.

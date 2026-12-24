@@ -873,6 +873,9 @@ private:
 	TArray<FColor> LandNear;
 	/** A bomb's crater on the near picture where it fell on land (AirLand's Scar), sent with its smaller copies. */
 	void ScarLand(double X, double Y, double Kilograms);
+	/** What a bomb on land strikes there, for the effects kit's burst: "town", "woods", "water" (a river) or "earth", by the
+	 * painted country's own painter; earth where there is none (AirLand::BurstsOn; AIR-SCENE.md item 140). */
+	FString BombGround(double X, double Y) const;
 	/** An airscrew turning: a see-through disc, its blades a blur (M_Highlight, unlit, by each point's alpha). */
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> DiscInk;

@@ -2223,6 +2223,13 @@ namespace AirDesk
 			return false;
 		}
 		if (ClimbModel.empty()) return false;
+		for (const Strip& On : Strips)
+		{
+			if (std::hypot(On.X - FieldX, On.Y - FieldY) > OnStrip) continue;
+			// (its runway, by the end nearer the way it means to go)
+			ClimbHeading = std::cos(On.Heading - ClimbHeading) >= 0.0 ? On.Heading : On.Heading + Pi;
+			break;
+		}
 		ClimbGround = Ground;
 		ClimbFrom = AirShow::Vec(FieldX, FieldY, ClimbGround ? std::max(0.0, ClimbGround(FieldX, FieldY)) : 0.0);
 		ClimbSpan = std::max(6.0, AirShow::ShapeOf(ClimbModel, true).Span);

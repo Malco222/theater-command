@@ -84,7 +84,7 @@ namespace OptionShelves
 			{ TEXT("retrainrule"), TEXT("armies") }, { TEXT("owncorpsrule"), TEXT("armies") }, { TEXT("traitsrule"), TEXT("armies") }, { TEXT("habitsrule"), TEXT("armies") },
 			{ TEXT("handdownrule"), TEXT("armies") }, { TEXT("groupsrule"), TEXT("armies") }, { TEXT("gunsbyresearchrule"), TEXT("armies") }, { TEXT("realluckrule"), TEXT("armies") },
 			{ TEXT("tankstandrule"), TEXT("armies") }, { TEXT("tankworthrule"), TEXT("armies") }, { TEXT("pressedtanksrule"), TEXT("armies") },
-			{ TEXT("fromwaitrule"), TEXT("armies") }, { TEXT("takenheldrule"), TEXT("armies") }, { TEXT("widerrule"), TEXT("armies") },
+			{ TEXT("fromwaitrule"), TEXT("armies") }, { TEXT("takenheldrule"), TEXT("armies") }, { TEXT("postroomrule"), TEXT("armies") }, { TEXT("widerrule"), TEXT("armies") },
 			// ---- SUPPLY
 			{ TEXT("columns"), TEXT("supply") }, { TEXT("logistics:lorryShift"), TEXT("supply") }, { TEXT("logistics:wagons"), TEXT("supply") }, { TEXT("logistics:dumps"), TEXT("supply") },
 			{ TEXT("dumpfiresrule"), TEXT("supply") }, { TEXT("truereachrule"), TEXT("supply") },
@@ -97,7 +97,7 @@ namespace OptionShelves
 			{ TEXT("fleetattackrule"), TEXT("sea") }, { TEXT("taskforcerule"), TEXT("sea") }, { TEXT("shadowrule"), TEXT("sea") }, { TEXT("voyagelogrule"), TEXT("sea") },
 			{ TEXT("sailorsrule"), TEXT("sea") }, { TEXT("ownwaterrule"), TEXT("sea") }, { TEXT("seaminesrule"), TEXT("sea") }, { TEXT("heavyseasrule"), TEXT("sea") },
 			{ TEXT("shadowrelayrule"), TEXT("sea") }, { TEXT("seekoncerule"), TEXT("sea") }, { TEXT("beatreachrule"), TEXT("sea") }, { TEXT("carrierstrikerule"), TEXT("sea") },
-			{ TEXT("wingbydaterule"), TEXT("sea") }, { TEXT("fleetwhyrule"), TEXT("sea") }, { TEXT("shorefreerule"), TEXT("sea") }, { TEXT("berthsrule"), TEXT("sea") },
+			{ TEXT("wingbydaterule"), TEXT("sea") }, { TEXT("fleetwhyrule"), TEXT("sea") }, { TEXT("shorefreerule"), TEXT("sea") }, { TEXT("berthsrule"), TEXT("sea") }, { TEXT("neutralportsrule"), TEXT("sea") },
 			// ---- THE AIR
 			{ TEXT("airnames"), TEXT("air") }, { TEXT("crewrollrule"), TEXT("air") }, { TEXT("raidfogrule"), TEXT("air") }, { TEXT("citydefencesrule"), TEXT("air") },
 			{ TEXT("sheltersrule"), TEXT("air") }, { TEXT("bombedbuildingsrule"), TEXT("air") }, { TEXT("weatherrule"), TEXT("air") }, { TEXT("stormwaitrule"), TEXT("air") }, { TEXT("wxstationsrule"), TEXT("air") },
@@ -108,8 +108,9 @@ namespace OptionShelves
 			{ TEXT("silencerule"), TEXT("spies") }, { TEXT("escaperule"), TEXT("spies") },
 			// ---- COMPUTER COUNTRIES
 			{ TEXT("preparesrule"), TEXT("rivals") }, { TEXT("spystaffrule"), TEXT("rivals") }, { TEXT("enemydummyrule"), TEXT("rivals") }, { TEXT("dummycheckrule"), TEXT("rivals") },
-			{ TEXT("retoolsrule"), TEXT("rivals") }, { TEXT("stafffogrule"), TEXT("rivals") }, { TEXT("openingsrule"), TEXT("rivals") }, { TEXT("rousedrule"), TEXT("rivals") },
+			{ TEXT("retoolsrule"), TEXT("rivals") }, { TEXT("stafffogrule"), TEXT("rivals") }, { TEXT("openingsrule"), TEXT("rivals") }, { TEXT("rousedrule"), TEXT("rivals") }, { TEXT("armclockrule"), TEXT("rivals") },
 			{ TEXT("capturedrule"), TEXT("rivals") }, { TEXT("foreseenrule"), TEXT("rivals") }, { TEXT("roadsrule"), TEXT("rivals") },
+			{ TEXT("postsrule"), TEXT("rivals") }, { TEXT("coastheldrule"), TEXT("rivals") },
 		};
 		OutCount = UE_ARRAY_COUNT(List);
 		return List;

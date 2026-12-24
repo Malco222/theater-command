@@ -9442,7 +9442,9 @@ namespace
 											]
 											+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
 											[
-												SNew(STextBlock).Font(Font(TEXT("Regular"), 26)).ColorAndOpacity(Cream)
+												// (The Pacific's pictures on the Mac, 24 December 2026: a headline longer than the page was cut off at its
+												// edge. It runs on to a second line, as the note under it does.)
+												SNew(STextBlock).Font(Font(TEXT("Regular"), 26)).ColorAndOpacity(Cream).AutoWrapText(true)
 												.Visibility_Lambda([this]() { return IsRaidCard() ? EVisibility::Collapsed : EVisibility::Visible; })
 												.Text_Lambda([this]() { return Controller.IsValid() ? FText::FromString(Controller->GetPage().Headline) : FText::GetEmpty(); })
 											]

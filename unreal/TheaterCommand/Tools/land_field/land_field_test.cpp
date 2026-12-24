@@ -2386,6 +2386,71 @@ int main(int Argc, char** Argv)
 	}
 
 	Check(Build < 2.0, "built in under two seconds", Fmt("%.2f s", Build));
+	// The gentle rises and dips (on trial, "rollingground"): the same ground laid without them beside it. The same
+	// triangles; level at the water, the bridges and among the houses; more rise and fall in open country, but no hills;
+	// and what a man or a tank stands on is the ground drawn. (A city and rice country lie level: the same ground.)
+	if (F.Tried("rollingground"))
+	{
+		LandField::Field Plain = F;
+		std::string Words;
+		for (size_t P = 0; P <= F.Trial.size();)
+		{
+			const size_t E = std::min(F.Trial.find(',', P), F.Trial.size());
+			const std::string Word = F.Trial.substr(P, E - P);
+			if (Word != "rollingground") Words += (Words.empty() ? "" : ",") + Word;
+			P = E + 1;
+		}
+		Plain.Trial = Words;
+		const LandField::Ground Old(Plain);
+		size_t Tris = 0, OldTris = 0;
+		for (const LandField::Tile& Tl : G.Tiles()) Tris += Tl.Near.Tris() + Tl.Far.Tris();
+		for (const LandField::Tile& Tl : Old.Tiles()) OldTris += Tl.Near.Tris() + Tl.Far.Tris();
+		double Wet = 0.0, Housed = 0.0, Off = 0.0;
+		std::vector<double> Range, Was, Slope;
+		auto Rise = [&](double X, double Y) { return G.HeightAt(X, Y) - Old.HeightAt(X, Y); };
+		for (int J = 0; J < F.Rows; ++J)
+			for (int I = 0; I < F.Cols; ++I)
+			{
+				const std::string& W = F.Grounds[static_cast<size_t>(F.Ground[static_cast<size_t>(J) * F.Cols + I])];
+				const double X = (I + 0.5) * F.Cell, Y = (J + 0.5) * F.Cell;
+				if (W == "water" || W == "blown" || W == "bridge") Wet = std::max({ Wet, std::fabs(Rise(X, Y)), std::fabs(Rise(X + 0.45 * F.Cell, Y)), std::fabs(Rise(X, Y - 0.45 * F.Cell)) });
+				else if (W == "buildings" || W == "suburb" || W == "industry") Housed = std::max(Housed, std::fabs(Rise(X, Y)));
+			}
+		for (double Y = 60.0; Y < F.Depth() - 60.0; Y += 71.0)
+			for (double X = 60.0; X < F.Width() - 60.0; X += 71.0)
+			{
+				double Lo = 1e9, Hi = -1e9, OldLo = 1e9, OldHi = -1e9;
+				int Got = 0;
+				for (double B = -50.0; B <= 50.0; B += 10.0)
+					for (double A = -50.0; A <= 50.0; A += 10.0)
+					{
+						LandField::Drawn W;
+						const double Z = G.HeightAt(X + A, Y + B, &W);
+						if (A * A + B * B > 2500.0 || (W != LandField::Drawn::Pasture && W != LandField::Drawn::Crop)) continue;
+						const double Z0 = Old.HeightAt(X + A, Y + B);
+						Lo = std::min(Lo, Z);
+						Hi = std::max(Hi, Z);
+						OldLo = std::min(OldLo, Z0);
+						OldHi = std::max(OldHi, Z0);
+						++Got;
+					}
+				if (Got > 50) { Range.push_back(Hi - Lo); Was.push_back(OldHi - OldLo); }
+				Slope.push_back(std::hypot(Rise(X + 4.0, Y) - Rise(X - 4.0, Y), Rise(X, Y + 4.0) - Rise(X, Y - 4.0)) / 8.0);
+				Off = std::max(Off, std::fabs((G.DrawnZ(X, Y) - G.HeightAt(X, Y)) - (Old.DrawnZ(X, Y) - Old.HeightAt(X, Y))));
+			}
+		std::sort(Range.begin(), Range.end());
+		std::sort(Was.begin(), Was.end());
+		std::sort(Slope.begin(), Slope.end());
+		const double Mid = Range.empty() ? 0.0 : Range[Range.size() / 2], WasMid = Was.empty() ? 0.0 : Was[Was.size() / 2];
+		const std::string Lies = G.LookWord();
+		const bool bLevel = Lies == "city" || Lies == "rice";
+		std::printf("  gentle rises: open ground rises and falls %.2f m within 100 m, %.2f without; they lie %.1f%% steep at the middle, %.1f%% at the steepest of %zu places\n", Mid, WasMid, 100.0 * Slope[Slope.size() / 2], 100.0 * Slope.back(), Slope.size());
+		Check(Tris == OldTris, "the rises cost not one triangle", Fmt("%.0f, %.0f without", static_cast<double>(Tris), static_cast<double>(OldTris)));
+		Check(Wet < 0.001 && Housed <= 0.45, "water and bridges lie as level as ever, the ground among houses nearly", Fmt("off by %.3f m at the water, %.2f m by a house", Wet, Housed));
+		Check(Range.empty() || (bLevel ? Mid == WasMid : Mid > WasMid + 0.2 && Mid < WasMid + 2.2), bLevel ? "a city's and a paddy's ground lies as before" : "little bits of elevation, no hills", Fmt("%.2f m within 100 m, %.2f without", Mid, WasMid));
+		Check(Slope.back() < 0.25, "no rise steeper than a tank takes without a thought", Fmt("%.1f%%", 100.0 * Slope.back()));
+		Check(Off < 0.12, "what stands on a rise stands on the ground drawn", Fmt("off by %.3f m more than without at the worst", Off));
+	}
 	Check(T.NearTris + T.BuiltTris < 1500000, "near level (ground, lanes, banks) and buildings under 1.5 million triangles", Fmt("%.0f + %.0f", static_cast<double>(T.NearTris), static_cast<double>(T.BuiltTris)));
 	if (bSteppe)
 	{

@@ -1,7 +1,7 @@
 # The Pacific on the whole-world map, for the update of 23 December 2026 (Brian, 23 December 21:02Z: "i want the big
 # update today or tomorrow"; his card of 20:11Z: "the war in the Pacific, playable as Japan or its enemies on a map of
 # the whole world", only if it looks right and runs smoothly on his MacBook Air).
-# ONE launch, 73 steps, about thirteen minutes. How to run it and what each part decides: TONIGHT.md beside this file.
+# ONE launch, 75 steps, about thirteen minutes. How to run it and what each part decides: TONIGHT.md beside this file.
 # Launch words beside the ship list: -TheaterWorld -TheaterFar -TheaterSpeedLog -TheaterScreenSize=medium, window 1441
 # by 878, -TheaterShots=<folder> and -TheaterSteps=<this file> both as ABSOLUTE paths.
 # The ten saved wars it loads lie gzipped in saves/ beside this file: unzip them INTO THE FOLDER OF THE STEP FILE first
@@ -9,8 +9,8 @@
 # with the ship list's ON rules switched on as the 3D game does: every sentence quoted below was read there.
 # A month ends on the SECOND end-month where armies stand without orders. The notes say which it is; read in the log
 # that one month passed each time and not two.
-# If the evening is short, most useful first: 002 to 005 (speed), 006, 021, 028, 042, 015, 046, 051, 058, then the rest in order.
-# A step that reads MISSING on a to-do row (012, 063) is no fault of the rule: the rows may sit elsewhere on tonight's
+# If the evening is short, most useful first: 002 to 005 (speed), 006, 023, 030, 044, 015, 048, 053, 060, then the rest in order.
+# A step that reads MISSING on a to-do row (012, 065) is no fault of the rule: the rows may sit elsewhere on tonight's
 # slimmer screen. Say so, and go by the next picture.
 # A page is closed again (the step close) before the map is looked at or a month ended.
 
@@ -27,7 +27,7 @@ pan-zoom	Manila middle
 pan-zoom	Pearl Harbor far
 
 # ---- PART 2. Peace that was earned (rule parley, ON by Brian's pick). The same saved war ----
-# 006: the room PEACE TALKS. Headline "China has offered you peace. The offer stands while all three hold.", three conditions at "Yes", "6 of 6 months.", "You would keep Nanking, Shanghai, Canton and 96 more.", the button ACCEPT. Under END THE MONTH the to-do row CHINA OFFERS PEACE. THE BEST PICTURE FOR BRIAN
+# 006: the room PEACE TALKS. Headline "China has offered you peace." (whole: the old one was cut), three conditions at "Yes", "6 of 6 months.", "You would keep Nanking, Shanghai, Canton and 96 more.", the button ACCEPT. Under END THE MONTH the to-do row CHINA OFFERS PEACE. THE BEST PICTURE FOR BRIAN
 open-page	peace
 # 007: pressed: "Japan makes peace with China and keeps Nanking, Shanghai, Canton and 96 more."
 press	ACCEPT	does
@@ -59,125 +59,129 @@ look-at	Foochow near
 load	usa-1942-03-landings-on.json	does
 # 019: the division in hand
 select-unit	24th Infantry Division
-# 020: BY SEA is lit on the army's card, and the button is whole on the smaller card too. A landing is asked for only with it lit: without this press the next step asks for a march, and no card opens (the Mac, 24 December 2026)
+# 020: a right-click on Wake by land, before BY SEA is lit: no card opens, and the note says "Wake lies across the water. Press BY SEA on the army's card, then right-click Wake again." (new since the night of 24 December, when it said only that they cannot get there)
+order-province	Wake
+# 021: BY SEA is lit on the army's card, and the button is whole on the smaller card too. A landing is asked for only with it lit: without this press the next step asks for a march, and no card opens (the Mac, 24 December 2026)
 press	BY SEA	does
-# 021: the card "Land at Wake?": the crossing ("about 8 in 100 of the force would be caught at sea"), "You do not hold the sky over the beach.", "at odds of 2.7 to 1", THE RECKONING, the button SEND THEM IN. It must NOT say "There are no landing ships in these waters for American troops yet." Nothing cut off, no line over another
+# 022: with BY SEA lit the coasts this division can land on this month are tinted blue: Wake's shore, from close by (the night of 24 December the camera stood over Washington and never saw the tint)
+look-at	Wake near
+# 023: the card "Land at Wake?": the crossing ("about 8 in 100 of the force would be caught at sea"), "You do not hold the sky over the beach.", "at odds of 2.7 to 1", THE RECKONING, the button SEND THEM IN. It must NOT say "There are no landing ships in these waters for American troops yet." Nothing cut off, no line over another
 order-province	Wake	card
-# 022: the landing is ordered
+# 024: the landing is ordered
 press	SEND THEM IN	does
-# 023: 3 armies wait: the first press shows the nudge
+# 025: 3 armies wait: the first press shows the nudge
 end-month
-# 024: the second ends the month: the battle's report. In the cloud this landing took Wake; luck decides as often as in life, so on other dice it is thrown back about 5 times in 16: a defeat here is a picture to keep, not a fault. MONTH-END TIME 3 of 6
+# 026: the second ends the month: the battle's report. In the cloud this landing took Wake; luck decides as often as in life, so on other dice it is thrown back about 5 times in 16: a defeat here is a picture to keep, not a fault. MONTH-END TIME 3 of 6
 end-month		does
-# 025: the news of the landing
+# 027: the news of the landing
 open-page	news
-# 026: the page closed
+# 028: the page closed
 close
 
 # ---- PART 5. Japan's war plans differ from war to war (rule roads, ON since tonight: Brian's ask of 16 December). A player's Japan first ----
-# 027: Japan, October 1939, nothing ordered yet
+# 029: Japan, October 1939, nothing ordered yet
 load	jap-1939-10-southern-army.json	does
-# 028: the room THE SOUTHERN ARMY: "Still to gather: 24 forces", the button GATHER THE SOUTHERN ARMY, the ships' bar about a third full, the forces in groups (Malaya and Borneo, the Philippines, Guam and Wake, To follow them), each with CALL THESE FIRST. Nothing cut off, and the last group can be reached
+# 030: the room THE SOUTHERN ARMY: headline "The southern army waits for your order.", whole, then "Still to gather: 24 forces", the button GATHER THE SOUTHERN ARMY, the ships' bar about a third full, the forces in groups (Malaya and Borneo, the Philippines, Guam and Wake, To follow them), each with CALL THESE FIRST. Nothing cut off, and the last group can be reached
 open-page	south
-# 029: the order's note: "The order is given. The first forces and ships come together as next month opens."
+# 031: the order's note: "The order is given. The first forces and ships come together as next month opens."
 press	GATHER THE SOUTHERN ARMY	does
-# 030: the page closed
+# 032: the page closed
 close
-# 031: 22 armies wait: the first press shows the nudge
+# 033: 22 armies wait: the first press shows the nudge
 end-month
-# 032: the second ends the month: November 1939. MONTH-END TIME 4 of 6
+# 034: the second ends the month: November 1939. MONTH-END TIME 4 of 6
 end-month		does
-# 033: the room: "The southern army is gathering.", the first forces said to be formed
+# 035: the room: "The southern army is gathering.", the first forces said to be formed
 open-page	south
-# 034: the page closed
+# 036: the page closed
 close
-# 035: the same war in March 1940, the forces gathered at Hainan, Formosa, Okinawa, Palau, Chichi Jima and Kwajalein
+# 037: the same war in March 1940, the forces gathered at Hainan, Formosa, Okinawa, Palau, Chichi Jima and Kwajalein
 load	jap-1940-03-southern-army-gathered.json	does
-# 036: the room: "The southern army is gathered.", the ships' bar full, the button STOP, SHIPS BACK TO TRADE
+# 038: the room: "The southern army is gathered.", the ships' bar full, the button STOP, SHIPS BACK TO TRADE
 open-page	south
-# 037: the page closed
+# 039: the page closed
 close
-# 038: the gathered forces standing at their port
+# 040: the gathered forces standing at their port
 look-at	Hainan near
-# 039: and at Palau
+# 041: and at Palau
 look-at	Palau near
 
 # ---- PART 6. The computer's Japan picks its own plan (rule roads). America, February 1942, at peace ----
-# 040: in the cloud the next month's news read: "Japan declares war on the United States. Japan has chosen to strike America first: its blow falls on the American fleet and the American islands of the Pacific ..."
+# 042: in the cloud the next month's news read: "Japan declares war on the United States. Japan has chosen to strike America first: its blow falls on the American fleet and the American islands of the Pacific ..."
 load	usa-1942-02-before-japans-blow.json	does
-# 041: no army waits here: ONE press ends the month. MONTH-END TIME 5 of 6
+# 043: no army waits here: ONE press ends the month. MONTH-END TIME 5 of 6
 end-month		does
-# 042: the month's report or the news carries the sentence that names the plan Japan took and why, whole and readable
+# 044: the month's report or the news carries the sentence that names the plan Japan took and why, whole and readable
 open-page	news
-# 043: the page closed
+# 045: the page closed
 close
 
 # ---- PART 7. Ships in harbour (rule berths, ON since Brian's pick of 23 December: this saved war carries it on too, and the picture decides whether it stays on). America, November 1941 ----
-# 044: at peace, with Japan's war plans and Ships in harbour on
+# 046: at peace, with Japan's war plans and Ships in harbour on
 load	usa-1941-11-before-pearl-harbor.json	does
-# 045: no army waits: ONE press ends the month. MONTH-END TIME 6 of 6
+# 047: no army waits: ONE press ends the month. MONTH-END TIME 6 of 6
 end-month		does
-# 046: both sentences whole: "The Mobile Fleet's strike wing and carrier fighters raid Pearl Harbor without warning. Six battleships, 2 cruisers and 5 destroyers of the Pacific Fleet are sunk at anchor. ..." and "The Pacific Carrier Fleet was at sea when Pearl Harbor was raided, off Midway. The raid did not find it."
+# 048: both sentences whole: "The Mobile Fleet's strike wing and carrier fighters raid Pearl Harbor without warning. Six battleships, 2 cruisers and 5 destroyers of the Pacific Fleet are sunk at anchor. ..." and "The Pacific Carrier Fleet was at sea when Pearl Harbor was raided, off Midway. The raid did not find it."
 open-page	news
-# 047: the page closed
+# 049: the page closed
 close
-# 048: the harbour after the raid: the battleship row thinner, no carrier in it
+# 050: the harbour after the raid: the battleship row thinner, no carrier in it
 look-at	Pearl Harbor near
 
 # ---- PART 8. Fight on from the colonies (rule exile, ON since Brian's pick of 23 December: the saved war carries it on too). The Netherlands, May 1940 ----
-# 049: German troops a march from Amsterdam
+# 051: German troops a march from Amsterdam
 load	ned-1940-05-exile-on.json	does
-# 050: 2 armies wait: the first press shows the nudge
+# 052: 2 armies wait: the first press shows the nudge
 end-month
-# 051: the second ends the month. The campaign goes on (June 1940, no end screen); the month card's first red band reads "The Netherlands is lost, but the war is not". Where is the camera as the month opens? Over the Indies is right, over Holland is a fault to report, not to mend
+# 053: the second ends the month. The campaign goes on (June 1940, no end screen); the month card is headed May 1940; the month card's first red band reads "The Netherlands is lost, but the war is not". Where is the camera as the month opens? Over the Indies is right, over Holland is a fault to report, not to mend
 end-month		does
-# 052: the news: "... The Dutch government sails for Batavia and fights on from there. ..."
+# 054: the news: "... The Dutch government sails for Batavia and fights on from there. ..."
 open-page	news
-# 053: the page closed
+# 055: the page closed
 close
-# 054: the crown or star that marks the capital stands at Batavia
+# 056: the crown or star that marks the capital stands at Batavia
 look-at	Batavia near
 
 # ---- PART 9. A wider call-up (rule wider, ON since Brian's pick of 23 December: the saved war carries it on too). Manchukuo, September 1939 ----
-# 055: its reserve holds 14,190 men, too few for any division
+# 057: its reserve holds 14,190 men, too few for any division
 load	man-1939-09-wider.json	does
-# 056: THE RESERVE OF MEN: the row "A wider call-up" with its two sentences whole and the button CALL UP MORE
+# 058: THE RESERVE OF MEN: the row "A wider call-up" with its two sentences whole and the button CALL UP MORE
 open-page	men
-# 057: the first press only asks: what it brings and costs, "Press it again to call them up."
+# 059: the first press only asks: what it brings and costs, "Press it again to call them up."
 press	CALL UP MORE
-# 058: the second: the headline reads 44,190 men in reserve, the button is dark, "The last call is still being gathered in. The next can go out in December 1939."
+# 060: the second: the headline reads 44,190 men in reserve, the button is dark, "The last call is still being gathered in. The next can go out in December 1939."
 press	CALL UP MORE	does
-# 059: the page closed
+# 061: the page closed
 close
 
 # ---- PART 10. China is told it may join the Allies (no switch). China, March 1942 ----
-# 060: at war with Japan beside nobody, while Britain and the United States fight Japan too
+# 062: at war with Japan beside nobody, while Britain and the United States fight Japan too
 load	chn-1942-03-alone.json	does
-# 061: 22 armies wait: the first press shows the nudge
+# 063: 22 armies wait: the first press shows the nudge
 end-month
-# 062: the second ends the month
+# 064: the second ends the month
 end-month		does
-# 063: the to-do row, pressed: DIPLOMACY opens
+# 065: the to-do row, pressed: DIPLOMACY opens
 press	THE ALLIES WOULD TAKE YOU IN
-# 064: DIPLOMACY, opened by its own door in case the row was not found: YOUR COUNTRY'S PATH says "Britain and the United States are at war with Japan, as you are."
+# 066: DIPLOMACY, opened by its own door in case the row was not found: YOUR COUNTRY'S PATH says "Britain and the United States are at war with Japan, as you are."
 open-page	powers
-# 065: the page closed
+# 067: the page closed
 close
 
 # ---- PART 11. The first look at PEACE TALKS, and land Japan cannot see under the lighter haze. Japan, October 1939 ----
-# 066: Peace by asking on, nothing yet earned
+# 068: Peace by asking on, nothing yet earned
 load	jap-1939-10-peace-on.json	does
-# 067: the room: headline "Nobody you are fighting will talk yet.", one row for China under AT WAR WITH YOU with six lines (by sea "Yes", by land "Not yet", ground "Not yet. You are 5 short.", "0 of 6 months.", "China will not talk yet."), a bar, the button ASK FOR PEACE. Nothing cut off
+# 069: the room: headline "Nobody you are fighting will talk yet.", one row for China under AT WAR WITH YOU with six lines (by sea "Yes", by land "Not yet", ground "Not yet. You are 5 short.", "0 of 6 months.", "China will not talk yet."), a bar, the button ASK FOR PEACE. Nothing cut off
 open-page	peace
-# 068: China's refusal as the note, saying why
+# 070: China's refusal as the note, saying why
 press	ASK FOR PEACE
-# 069: the page closed
+# 071: the page closed
 close
-# 070: Manila, hidden from Japan: the land keeps its colour, towns and woods in mist (softfog), not flat grey as on 15 December
+# 072: Manila, hidden from Japan: the land keeps its colour, towns and woods in mist (softfog), not flat grey as on 15 December
 look-at	Manila middle
-# 071: Singapore, hidden
+# 073: Singapore, hidden
 look-at	Singapore middle
-# 072: Sydney, hidden
+# 074: Sydney, hidden
 look-at	Sydney middle
-# 073: Chungking, which Japan sees: plain colour, for comparison
+# 075: Chungking, which Japan sees: plain colour, for comparison
 look-at	Chungking middle

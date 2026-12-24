@@ -1244,6 +1244,10 @@ private:
 	/** (tc.Speed.SkyTrim) The clouds' mesh drawn only as far as it holds puffs, and not at all while none can be in the
 	 * picture; once a frame, when the eye stands as the picture will be taken. */
 	void TrimSky();
+	/** The pieces of the chip's one mesh of clouds, each puff's triangles in both faces or (tc.Speed.SkyOnce) in one, and
+	 * the ink told which: at the first lay, and again when that switch turns. */
+	void LayTurnedClouds(bool bOneFace);
+	void TurnCloudsOnce();
 	/** The battle's eye kept as the camera the picture is drawn through, and its grade said in the log once. */
 	void KeepTheLook();
 	void ShowTheTable();
