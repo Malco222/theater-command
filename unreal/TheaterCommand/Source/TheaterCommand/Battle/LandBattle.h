@@ -24,6 +24,7 @@ class UBoxComponent;
 class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class UInstancedStaticMeshComponent;
 class UMeshComponent;
 class UPointLightComponent;
@@ -1301,6 +1302,40 @@ private:
 	void NoteStanding(int32 Kind, int32 Index, UInstancedStaticMeshComponent* Copies, int32 Slot);
 	/** This frame's vehicles through the hedges, the trees and the banks: what they meet knocked down (LandTopple). */
 	void KnockDown();
+	/**
+	 * tc.Speed.WarmField (off as it comes; LandBattleWarm.cpp, where the why and the how stand). The paints of the
+	 * battle's own meshes drawn once as the field comes up, outside the picture, so that the Mac makes their shaders and
+	 * pipelines while the opening's picture stands and not in the fight. BeginWarmField, as a battle opens: what an
+	 * earlier one on this actor left. WarmField, each frame once the eye is aimed: on its first frame the switch is
+	 * read; WarmLook hangs a sheet for each paint a procedural mesh of the battle's wears (WarmSheet: by its paint, its
+	 * shadow and its custom depth, once each) and a fallen copy for each kind of standing thing and the plates of roots
+	 * (WarmCopy); the shelf goes with the eye, and WarmFieldDone takes it down and says in the log what hung and for
+	 * how long.
+	 */
+	void BeginWarmField();
+	void WarmField(float DeltaSeconds);
+	void WarmLook();
+	bool WarmSheet(UMaterialInterface* Ink, bool bShade, bool bDepth);
+	bool WarmCopy(const UInstancedStaticMeshComponent* Like, bool bFelled);
+	void WarmFieldDone(const TCHAR* Why);
+	bool bWarmBegun = false, bWarmDone = false;
+	int32 WarmFrames = 0, WarmQuick = 0;
+	double WarmBegan = -1.0, WarmSlowest = 0.0;
+	/** Where the shelf hangs: the eye's place (with the step of its first frames) and turn when it was last set. */
+	FVector WarmAt = FVector::ZeroVector;
+	FRotator WarmTurned = FRotator::ZeroRotator;
+	/** A sheet hung already: its paint (an address to tell paints apart by, never read through), shadow and custom depth. */
+	struct FWarmPaint
+	{
+		const void* Paint = nullptr;
+		bool bShade = false, bDepth = false;
+	};
+	TArray<FWarmPaint> WarmPaints;
+	FString WarmNames;
+	UPROPERTY()
+	TArray<TObjectPtr<UProceduralMeshComponent>> WarmSheets;
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> WarmCopies;
 	/** A fall's standing copy put away and its own copy set up, falling from now. */
 	void RaiseFelled(int32 Which);
 	/** The shadow of a thing of this mesh that stood here is drawn again without it (tc.Speed.KeepShade). */

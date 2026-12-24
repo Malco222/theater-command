@@ -3049,6 +3049,7 @@ bool ALandBattle::Open()
 		Shots.Sort([](const FShot& A, const FShot& B) { return A.At < B.At; });
 	}
 
+	BeginWarmField();
 	ShowScreen();
 	bBegun = true;
 	SetActorTickEnabled(true);
@@ -8946,6 +8947,8 @@ void ALandBattle::Tick(float DeltaSeconds)
 	}
 	TrimSky(); // (once the eye is aimed and jolted: nothing moves it after this)
 	TurnStillLeaves();
+	// (tc.Speed.WarmField: the paints of the battle's own meshes hung round the eye as the field comes up, LandBattleWarm.cpp)
+	WarmField(DeltaSeconds); // (the frame's whole time, not the battle's clamped step)
 	Mark = LandParts::Seconds();
 	const int32 InPictureWas = MenInPicture;
 	LandFell::Phase("tick: the men drawn");
