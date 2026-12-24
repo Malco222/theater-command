@@ -48,7 +48,7 @@ describe('the sixth round\'s picture steps say what the rules give', () => {
     expect(todo()).not.toContain('THE ROAD TO KUOPIO IS OPEN');
     const p = moves(), part = p.sections[0];
     says(`"${p.headline}"`);
-    expect(p.top.map((b) => b.label)).toEqual(['ATTACK AT 4 PLACES', 'TAKE 1 OPEN PROVINCE', 'SEND 23 CORPS UP', 'HOLD 1 ARMY WITH NOTHING TO DO']);
+    expect(p.top.map((b) => b.label)).toEqual(['ATTACK AT 3 PLACES', 'TAKE 1 OPEN PROVINCE', 'SEND 23 CORPS UP', 'HOLD 1 ARMY WITH NOTHING TO DO']);
     says(part.heading);
     says(`"${part.rows[0].title}" and "${part.rows[0].lines[0]}"`);
     says(`"${part.rows[1].title}" and "${part.rows[1].lines[0]}"`);
@@ -60,12 +60,12 @@ describe('the sixth round\'s picture steps say what the rules give', () => {
     const card = part.rows.flatMap((r) => r.buttons).find((b) => b.label === 'OPEN ITS CARD')!, [, , army, at] = card.act.split(':').map(Number), g = loadGame(TC().save().text)!;
     says(`the army at ${g.regions[army].name} in hand`);
     says(`"The attack on ${g.regions[at].name}"`);
-    const note = press('ATTACK AT 4 PLACES');
+    const note = press('ATTACK AT 3 PLACES');
     says(`"${note}"`);
     const q = moves(), then = q.sections[0];
     expect(then.text).toContain(note);
     says(`first button reads ${q.top[0].label}`);
-    expect([holder('Vologda'), holder('Uman')]).toEqual(['SOV', 'SOV']);
+    expect([holder('Tikhvin'), holder('Uman')]).toEqual(['SOV', 'SOV']);
     const orel = then.rows.find((r) => r.title.startsWith('Orel'))!;
     says(`"${orel.title}", with "${orel.lines.at(-1)}" in amber`);
     expect(orel.tones!.at(-1)).toBe('amber');

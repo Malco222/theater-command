@@ -55,7 +55,7 @@ describe('what only offers him something waits while the house burns', () => {
     expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '23 CORPS WAIT IN THE REAR', 'GROUND YOU COULD TAKE THIS MONTH', '3 CHORES WAIT']);
     expect(view().todo.slice(3).every((r) => r.tone === undefined)).toBe(true);
     // (The sixth round of the same day: one row speaks for the attacks worth making and for the open road to Kuopio.)
-    expect(row(/^GROUND YOU COULD TAKE/)!.tip).toMatch(/70% or better at Viipuri, Uman, Vologda and 1 more place\. Nothing holds Kuopio, .* A press opens MOVE THE ARMY/);
+    expect(row(/^GROUND YOU COULD TAKE/)!.tip).toMatch(/70% or better at Viipuri, Uman and Tikhvin\. Nothing holds Kuopio, .* A press opens MOVE THE ARMY/);
     // With the reserves on their way the list is what it was.
     reservesUp();
     expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '3 TOWNS DAMAGED', 'GROUND YOU COULD TAKE THIS MONTH', '3 TOWNS ARE WORTH BUILDING IN']);

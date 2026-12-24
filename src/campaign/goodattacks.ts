@@ -15,25 +15,29 @@
 // forecast again with those left. So every row can be ordered as it stands, whatever else he orders.
 //
 // `sure` is what the press for all of them takes: SURE or better, on odds that are not half a guess, with nobody left
-// open behind it, no front left weaker than the enemy beside it that was the stronger before, and at no dear price. What is
-// not stays on the list with its own press, since it is his to call.
+// open behind it, no front left no stronger than the enemy beside it that was the stronger before (the beaten counted where
+// they can fall back beside it), and at no dear price. What is not stays on the list with its own press, since it is his to
+// call.
 //
 // A corps he has given an order of his own is on nobody's list: told to hold its line or to stand, to dig in, to wait for a
-// storm, at work, or on a march he sent it on himself. (The playtest of the same evening: armies told to hold at Warsaw
+// storm, at work, on a march he sent it on himself, or off the air: an attack ends an army's radio silence, and with it the
+// surprise he keeps it for. (The playtest of the same evening: armies told to hold at Warsaw
 // and Lublin were sent into Brest, and corps bound for Hamburg turned round for it.) An army that holds because the page
 // found it nothing to do (openground.ts) is free as soon as there is something, and so is a corps the staff marches up.
 //
 // It reads the map as his side sees it (the attack card's own forecast) and orders nothing itself. No rule of the war reads
 // this file and no computer country asks it: only the bridge does, when the page opens.
 import { armyOf } from './joint';
-import { allied, atWar, ensureSupply, fights, hostileUnits, limitAttackers } from './game';
-import { sightOf } from './intel';
+import { allied, atWar, ensureSupply, fights, gunsRule, hostileUnits, limitAttackers } from './game';
+import { armyBand, sightOf } from './intel';
 import { followers, guardFor, leftEmpty } from './leftempty';
 import { marchOf, staffMarch } from './marches';
-import { FAIR, foesBeside, weight } from './openground';
+import { FAIR, weight } from './openground';
+import { quietArmyOf } from './radiosilence';
 import { blocked } from './rivers';
 import { holdsLine, lullKey, standsThisMonth } from './round';
 import { seatLeftOpen } from './seat';
+import { ghostAt } from './spyreport';
 import { waitsForStorm } from './stormwait';
 import { heldNow, mustHold, takenOn } from './takenheld';
 import { attackOutlook, candidates, jointForce, stormCandidates, stormOutlook, townSiege, turnsOnReport, whyNotAttack, type Outlook } from './turn';
@@ -66,7 +70,7 @@ export interface GoodAttack {
   lost: number | null;
   /** Provinces it would leave open to an enemy beside them, with no guard to be had. */
   bare: number[];
-  /** Provinces where his army is the stronger today and would be weaker than the enemy beside it with these corps gone. */
+  /** Provinces where his army is the stronger today and would be no stronger than the enemy beside it with these corps gone. */
   thin: number[];
   /** A win is likely to cost DEAR men or more. */
   dear: boolean;
@@ -76,16 +80,38 @@ export interface GoodAttack {
 }
 
 /** True for a corps he has given no order of his own: only these are put into an attack for him. */
-const unbidden = (g: Game, c: Corps): boolean => !c.job && !c.digs && !standsThisMonth(g, c) && !waitsForStorm(g, c)
+const unbidden = (g: Game, c: Corps): boolean => !c.job && !c.digs && !standsThisMonth(g, c) && !waitsForStorm(g, c) && !quietArmyOf(g, c)
   && (marchOf(g, c) < 0 || staffMarch(g, c)) && (!holdsLine(g, c) || g.flags[lullKey(c.id)] >> 1 === c.reg + 1);
 
-/** Where an attack by `go` turns a front that is stronger than the enemy it can see beside it into a weaker one, and what is missing there. (The Soviet Union, July 1942: Yaroslavl gave half its army to a safe attack on Vologda and fell the same month.) */
+/** The enemy's field army in a province as his map gives it, in divisions at full strength: the middle of the staff's band where it is not all identified, and what his agents report there. */
+function shownAt(g: Game, me: string, j: number): number {
+  const flags = new Map<string, Corps[]>();
+  for (const c of hostileUnits(g, g.regions[j], me)) {
+    if (c.kind === 'fort' || (gunsRule(g) && !fights(c))) continue;
+    const flag = c.joint ?? c.nat;
+    flags.set(flag, [...(flags.get(flag) ?? []), c]);
+  }
+  let sum = 0;
+  for (const [nat, cs] of flags) { const b = armyBand(g, j, nat, cs, me, true)!; sum += (b.lo + b.hi) / 2; }
+  for (const x of ghostAt(g, j, me)?.list ?? []) if (atWar(g, x.nat, me)) sum += x.divs;
+  return sum;
+}
+
+/**
+ * Where an attack by `go` turns a front that is stronger than the enemy beside it into one that is not, and what is missing
+ * there. Asked twice: of the enemy in the other provinces beside it, and of those with the army under attack added, where it
+ * can fall back onto ground beside that front. (The Soviet Union, July 1942: Yaroslavl gave half its army to a safe attack on
+ * Vologda, kept 8.7 divisions against 7.8 at Kalinin, and fell when Vologda's beaten corps made that 10.0.)
+ */
 function thinned(g: Game, me: string, go: Corps[], r: Region, seen: Uint8Array): { region: number; movers: Corps[]; want: number }[] {
   const gone = new Set(followers(g, go, r)), out: { region: number; movers: Corps[]; want: number }[] = [];
+  const beaten = shownAt(g, me, r.id), back = beaten > 0 ? r.nb.filter((j) => atWar(g, me, g.regions[j].ctrl) && !g.regions[j].units.some((u) => !u.dead && allied(g, u.nat, me))) : [];
   for (const id of new Set([...gone].map((c) => c.reg))) {
-    const ours = g.regions[id].units.filter((u) => !u.dead && allied(g, u.nat, me)), movers = ours.filter((c) => gone.has(c));
-    const foe = foesBeside(g, me, id, seen, false, r.id).weight, stay = weight(g, ours.filter((c) => !gone.has(c)));
-    if (foe > 0 && weight(g, ours) >= foe && stay < foe) out.push({ region: id, movers, want: foe - stay });
+    const from = g.regions[id], ours = from.units.filter((u) => !u.dead && allied(g, u.nat, me)), movers = ours.filter((c) => gone.has(c));
+    const all = weight(g, ours), stay = weight(g, ours.filter((c) => !gone.has(c)));
+    const others = from.nb.reduce((sum, j) => sum + (j !== r.id && seen[j] ? shownAt(g, me, j) : 0), 0), most = others + (back.some((j) => from.nb.includes(j)) ? beaten : 0);
+    const want = Math.max(...[others, most].map((foe) => (foe > 0 && all > foe && stay <= foe ? foe - stay + 0.01 : 0)));
+    if (want > 0) out.push({ region: id, movers, want });
   }
   return out;
 }
@@ -158,11 +184,16 @@ function attackBy(g: Game, me: string, all: Corps[], r: Region, seen: Uint8Array
   };
   const first = ask(all);
   if (!spare || !first?.thin.length || Math.round(first.row.chance * 100) < SURE * 100) return first?.row ?? null;
-  // (Others may step in for those kept at home, and thin their own front in turn: so the rest of the first force is asked too.)
-  const home = new Set(first.thin.flatMap((x) => leastOf(g, x.movers, x.want)));
-  for (const cs of [all, first.go]) {
-    const kept = ask(cs.filter((c) => !home.has(c)));
-    if (kept?.row.sure) return { ...kept.row, guard: all.length - kept.go.length };
+  // (Others step in for those kept at home, and may thin their own front in turn: then some of those stay too, and it is asked
+  // once more. Kharkov, May 1942: 21 divisions with one corps beside them, while the attack on Sumy emptied Kursk.) Asked of
+  // everyone in reach first, and then of the first force alone.
+  for (const from of [all, first.go]) {
+    const home = new Set<Corps>();
+    for (let now: ReturnType<typeof ask> = first, i = 0; i < 4 && now?.thin.length; i++) {
+      for (const x of now.thin) for (const c of leastOf(g, x.movers, x.want)) home.add(c);
+      now = ask(from.filter((c) => !home.has(c)));
+      if (now?.row.sure) return { ...now.row, guard: all.length - now.go.length };
+    }
   }
   return first.row;
 }
