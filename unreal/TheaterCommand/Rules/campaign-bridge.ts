@@ -10973,9 +10973,11 @@ function raisePress(s: Game, part: string[]): { ok: boolean; note: string } {
   if (part[1] === 'save') {
     const key = part.slice(2).join(':');
     if (savesFor(s)?.key.split('@')[0] === key.split('@')[0]) { setSavesFor(s, null); return { ok: true, note: 'You no longer save for it. Your staff spends as before.' }; }
-    const u = raiseScreen(s, -1)?.units.find((x) => x.key === key), price = u ? raisePrice(s, me, key) : 0;
-    if (!u || price <= 0 || !u.needs.some((x) => x.act === `raise:save:${key}`)) return { ok: false, note: 'There is nothing to save for there now.' };
-    setSavesFor(s, key, price);
+    // (The card's size may be another with a city picked: the unit counts, and its price as the whole country has it.)
+    const all = raiseScreen(s, -1)?.units ?? [], u = all.find((x) => x.key === key) ?? all.find((x) => x.key.split('@')[0] === key.split('@')[0]);
+    const price = u ? raisePrice(s, me, u.key) : 0;
+    if (!u || price <= 0 || !u.needs.some((x) => x.act === `raise:save:${u.key}`)) return { ok: false, note: 'There is nothing to save for there now.' };
+    setSavesFor(s, u.key, price);
     return { ok: true, note: `Your staff leaves the treasury alone until you have ${u.cost.toLocaleString('en-US')} for it: ${u.save === 1 ? 'about a turn' : `about ${u.save} turns`}. Your list says when the money is there.` };
   }
   if (part[1] !== 'order') return { ok: false, note: 'That cannot be ordered now.' };

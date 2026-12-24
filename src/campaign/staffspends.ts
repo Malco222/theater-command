@@ -112,6 +112,8 @@ export function savesFor(g: Game): { key: string; cost: number } | null {
   const k = Object.keys(g.flags).find((f) => f.startsWith(FOR_UNIT));
   return k ? { key: k.slice(FOR_UNIT.length), cost: g.flags[FOR] } : null;
 }
+/** What is left of an allowance once the price he saves for is kept out of it. */
+export const besides = (g: Game, nat: string, may: number): number => { const by = putBy(g, nat); return by ? Math.max(0, Math.min(may, g.nations[nat].pp - by)) : may; };
 /** He saves for this unit from now on, in place of any other; null to stop. */
 export function setSavesFor(g: Game, key: string | null, cost = 0): void {
   const since = key !== null ? g.flags[FOR_UNIT + key] ?? g.turn : 0;
@@ -278,10 +280,11 @@ export function spentOf(text: string): { sum: number; on: string } | null {
   return m ? { sum: Number(m[1].replace(/,/g, '')), on: m[2] ?? '' } : null;
 }
 
-/** Whether recruitment is saving for a corps just now, for its row on the staff's page; '' when it is not. */
+/** That his staff keeps its hands off what he saves for himself; '' where he saves for nothing. */
+const leavesWords = (g: Game): string => { const by = g.human ? putBy(g, g.human) : 0; return by ? ` Your staff leaves ${money(by)} alone while you save for a unit of your own.` : ''; };
+/** Whether recruitment is saving for a corps just now, for its row on the staff's page, or he is himself; '' when neither is. */
 export function savingWords(g: Game): string {
-  const by = g.human ? putBy(g, g.human) : 0;
-  if (by) return ` Your staff leaves ${money(by)} alone while you save for a unit of your own.`;
+  if (leavesWords(g)) return leavesWords(g);
   const k = g.flags['spend:near'];
   return k ? ` Your staff is saving for the next corps, about ${k === 1 ? 'a month' : `${count(k)} months`} away.` : '';
 }
@@ -291,7 +294,7 @@ export function mayWords(g: Game, nat: string): string | null {
   if (!spendsNow(g, nat)) return null;
   const pct = capPct(g), both = staffRuns(g, nat, 'towns'), keep = inHand(staffReserve(g, nat)), floor = inHand(staffFloor(g, nat));
   const mine = pct < 100 ? ` The other ${100 - pct}% is left to you for the month.` : '';
-  return `Your staff may spend ${pct}% of what comes in each month, once the forces are paid for, and ${both ? '' : `${pct}% of `}what lies in the treasury from earlier months over a reserve of ${keep}${keep === floor ? ', which it never touches' : `. It never leaves less than ${floor} there`}.${mine}${savingWords(g).replace(/^ Your staff is .*$/, '')}`;
+  return `Your staff may spend ${pct}% of what comes in each month, once the forces are paid for, and ${both ? '' : `${pct}% of `}what lies in the treasury from earlier months over a reserve of ${keep}${keep === floor ? ', which it never touches' : `. It never leaves less than ${floor} there`}.${mine}${leavesWords(g)}`;
 }
 export const shareTip = (pct: number): string => `Let the staff spend up to ${pct}% of what comes in each month, and what is left over from earlier months, down to its reserve.`;
 export const shareNote = (pct: number): string => `Your staff may spend up to ${pct}% of what comes in each month, and what is left over from earlier months, down to its reserve.`;
