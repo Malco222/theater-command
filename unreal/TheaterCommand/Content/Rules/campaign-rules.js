@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 40ee9f423 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 9510d68a1 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -38966,7 +38966,7 @@
     wars: { two: 0.5, near: 0.45, sea: 2, lean: 45 },
     claims: { peer: 0.6, alone: 0.4, treaty: 3, strong: 1.5, stubborn: 9, home: 2, first: 2, wait: 30, rest: 12, stale: 15, content: 0.3, calm: 0.5, crowd: 2, each: 2, player: { share: 0.75, from: 3, to: 10, even: 0.5, apart: 6, spare: 0.9, year: 13 } },
     rival: {
-      _about: `A rival's demand (its own switch, the flag 'rival', act 'rivalrule'; built 24 December 2026 for the update after that Saturday's; on in the ship list since the owner's pick "Let Japan demand land" of that day). A great power in the player's hands that no neighbour is a match for (America, the Soviet Union on the level deal) was never asked for anything: the neighbour's demand asks a country about his size on a land border. With the switch on, in the same campaigns and months ('claims.player'), another great power at peace demands far ground of his: a province of his overseas, or where he has none in any rival's reach one 'far' marches or more from his capital over his own ground. A rival that borders him goes for such ground on that border, by land. One that borders him nowhere goes by sea, if its ships carry 'lift' corps a month, for such ground with a harbour within a landing's range of its home ports that its admirals would dare to sail for: from the harbour its staff would gather at (staff.ts quayFor) a way its ships may pass at war and a crossing no riskier than its staff's own limit for a landing, as his fleets and aircraft stand (sandclaims.ts crossings, asked of a copy of the game with the two at war). Its claim carries that lift. It is warned like any demand and goes by the troops that stand there (claims.ts weigh). By sea its staff brings a landing's force to that harbour in the months of its notice (staff.ts rivalMuster), and it declares only in a month its admirals still dare the crossing and that force stands there; its army and ships go for that ground alone while the offer of peace is young (parley.ts rivalShut). One that came by sea and holds nothing of his after 'tired' months of war offers peace for no ground (parley.json sand.tired is a year: a landing that has not come off in a season will not).`,
+      _about: `A rival's demand (its own switch, the flag 'rival', act 'rivalrule'; built 24 December 2026 for the update after that Saturday's; on in the ship list since the owner's pick "Let Japan demand land" of that day). A great power in the player's hands that no neighbour is a match for (America, the Soviet Union on the level deal) was never asked for anything: the neighbour's demand asks a country about his size on a land border. With the switch on, in the same campaigns and months ('claims.player'), another great power at peace demands far ground of his: a province of his overseas, or where he has none in any rival's reach one 'far' marches or more from his capital over his own ground. A rival that borders him goes for such ground on that border, by land. One that borders him nowhere goes by sea, if its ships carry 'lift' corps a month, for such ground with a harbour within a landing's range of its home ports that its admirals would dare to sail for: from the harbour its staff would gather at (staff.ts quayFor) a way its ships may pass at war and a crossing no riskier than its staff's own limit for a landing, as his fleets and aircraft stand (sandclaims.ts crossings, asked of a copy of the game with the two at war). Its claim carries that lift. It is warned like any demand and goes by the troops that stand there (claims.ts weigh). By sea its staff brings a landing's force to that harbour in the months of its notice (staff.ts rivalMuster), and it declares only in a month its admirals still dare the crossing and that force stands there; its army and ships go for that ground alone while the offer of peace is young (parley.ts rivalShut). One that came by sea and holds nothing of his after 'tired' months of war offers peace for no ground (parley.json sand.tired is a year: a landing that has not come off in a season will not). In the months it is at war for that ground and has not taken it, his list says so (sandclaims.ts rivalComing). Its offer for that ground alone stands only while that is all it holds of his: once its army stands still no longer and takes more, the offer is withdrawn and the war ends as any war of his does (parley.ts settleOf; a neighbour's offer stays whatever it holds, which is a small country's way out).`,
       far: 6,
       lift: 3,
       tired: 4,
@@ -39275,13 +39275,20 @@
       noOffer: "{Name} has made you no offer of peace.",
       offerHead: "{Name} offers peace",
       claimOffer: "{Name} offers you peace: it keeps {places}, the ground it claimed, and gives back everything else it has taken. What you have taken from it goes back too. The offer stands while it holds {places}. Open PEACE TALKS to accept it.",
+      rivalOffer: "{Name} offers you peace: it keeps {places}, the ground it demanded, and gives back everything else it has taken. What you have taken from it goes back too. The offer stands while it holds {places} and nothing more of yours. Open PEACE TALKS to accept it.",
       tiredOffer: "{Name} offers you peace: its march for {places} has come to nothing, and it asks for no ground. Whatever either side has taken goes back to its owner. Open PEACE TALKS to accept it.",
       claimWaits: "Its army goes no further for now: PEACE TALKS says for how long.",
       claimStand: "Its army goes no further this month.",
       claimStandNext: "Its army goes no further this month or the next.",
       claimStandMore: "Its army goes no further this month or the next {n}.",
       claimStandOver: "Its army no longer waits for your answer.",
+      claimThen: "From next month it fights the war in full and can reach {places}.",
+      claimThenBare: "From next month it fights the war in full.",
+      claimNow: "It fights the war in full now and can reach {places}.",
+      claimNowBare: "It fights the war in full now.",
+      rivalGoes: "Once it has taken more of yours it no longer signs for {places} alone.",
       claimOffered: "{Name} has offered you peace. The offer stands while it holds {places}.",
+      rivalOffered: "{Name} has offered you peace. The offer stands while it holds {places} and nothing more of yours.",
       tiredOffered: "{Name} has offered you peace. The offer stands while it holds no ground of yours.",
       claimSign: "{Name} will sign for {places} alone if you ask.",
       tiredSign: "{Name} will sign if you ask, and asks for no ground.",
@@ -39290,10 +39297,13 @@
       claimTip: "Peace is made at once: {name} keeps {places}, everything else either side has taken goes back to its owner, and a truce of {truce} months follows.",
       tiredTip: "Peace is made at once: no ground changes hands, and a truce of {truce} months follows.",
       claimChipTip: "{Name} has offered you peace: it keeps {places} and gives back the rest. The offer stands while it holds {places}. Open PEACE TALKS.",
+      rivalChipTip: "{Name} has offered you peace: it keeps {places} and gives back the rest. The offer stands while it holds {places} and nothing more of yours. Open PEACE TALKS.",
       tiredChipTip: "{Name} has offered you peace and asks for no ground. Open PEACE TALKS.",
       lapseClaim: "it no longer holds {places}",
+      lapseMore: "it has taken {more} as well, and no longer signs for {places} alone",
       lapseTired: "it holds ground of yours again",
       pageNoteClaim: "A neighbour that marched on you for a province it claims will sign sooner: for that province alone as soon as it holds it, giving back the rest, and for no ground at all once its war is {tired} months old and it holds nothing of yours. While it fights you alone and you hold no ground of its own, its army attacks nothing but that province, and stands for {stand} months once it has it.",
+      pageNoteRival: "A great power that demanded ground of yours signs the same way, with two differences. One that came by sea signs for no ground once its war is {tired} months old and it holds nothing of yours. And once it holds more of yours than it demanded, it no longer signs for that ground alone: the war then ends as any other does.",
       offer: "{Name} offers you peace: each side keeps the ground it holds. It can no longer come at you by sea or by land, and it has lost more ground than it has taken. The offer stands while that is so. Open PEACE TALKS to accept it.",
       lapseHead: "{Name} withdraws its offer",
       lapse: "{Name} withdraws its offer of peace: {why}.",
@@ -39834,10 +39844,12 @@
     if (!c || c.on !== x || since === void 0 || g2.flags[`amb:done:${c.id}`] !== void 0) return null;
     return { id: c.id, ground: c.ground.map((n) => g2.byName[n]).filter((r) => !!r), since };
   }
+  var rivalWar = (g2, y) => rivalOn(g2) && !!g2.flags[claimKeys(y).rival];
+  var beyond = (g2, x, y, claimed) => g2.regions.filter((r) => r.owner === x && r.ctrl === y && !claimed.includes(r));
   function settleOf(g2, x, y) {
     const c = claimWar(g2, x, y);
     if (!c) return null;
-    if (c.ground.length && c.ground.every((r) => r.ctrl === y) && (g2.flags[hKey(x, y)] ?? 0) >= PARLEY.sand.held) return { kind: "claim", id: c.id, ground: c.ground };
+    if (c.ground.length && c.ground.every((r) => r.ctrl === y) && (g2.flags[hKey(x, y)] ?? 0) >= PARLEY.sand.held && !(rivalWar(g2, y) && beyond(g2, x, y, c.ground).length)) return { kind: "claim", id: c.id, ground: c.ground };
     const tired = rivalOn(g2) && g2.flags[claimKeys(y).rival] === 2 ? SANDBOX.rival.tired : PARLEY.sand.tired;
     if (g2.turn - c.since >= tired && !g2.regions.some((r) => r.owner === x && r.ctrl === y)) return { kind: "tired", id: c.id, ground: c.ground };
     return null;
@@ -39856,12 +39868,45 @@
     return !!aims && !aims.includes(r.name);
   }
   var rivalShut = (g2, y, r) => rivalOn(g2) && claimShut(g2, y, r);
+  function standLeft(g2, x, y) {
+    const aims = claimAims(g2, y);
+    if (!aims) return -1;
+    return aims.length ? null : Math.max(0, PARLEY.sand.stand - (g2.flags[hKey(x, y)] ?? 0) - 1);
+  }
+  function standReach(g2, x, y) {
+    const out = /* @__PURE__ */ new Set();
+    for (const r of g2.regions) if (r.ctrl === x && r.nb.some((j) => g2.regions[j]?.ctrl === y)) out.add(r);
+    if (!parleySea(g2, x, y).met) {
+      const d = new Int16Array(g2.seas.length).fill(-1), q = [];
+      for (const r of g2.regions) if (r.port && r.ctrl === y) {
+        for (const z of r.seas) if (d[z] < 0) {
+          d[z] = 1;
+          q.push(z);
+        }
+      }
+      for (let i = 0; i < q.length; i++) if (d[q[i]] < NAVY.landing.range) {
+        for (const j of g2.seas[q[i]].adj) if (d[j] < 0) {
+          d[j] = d[q[i]] + 1;
+          q.push(j);
+        }
+      }
+      for (const r of g2.regions) if (r.ctrl === x && r.seas.some((z) => d[z] > 0)) out.add(r);
+    }
+    return [...out];
+  }
   function standWords(g2, x, y) {
-    const S5 = PARLEY.says, aims = claimAims(g2, y);
-    if (!aims) return S5.claimStandOver;
-    if (aims.length) return "";
-    const more = PARLEY.sand.stand - (g2.flags[hKey(x, y)] ?? 0) - 1;
-    return more <= 0 ? S5.claimStand : more === 1 ? S5.claimStandNext : fill3(S5.claimStandMore, { n: more });
+    const S5 = PARLEY.says, left = standLeft(g2, x, y);
+    if (left === null) return "";
+    if (left > 0) return left === 1 ? S5.claimStandNext : fill3(S5.claimStandMore, { n: left });
+    const reach3 = standReach(g2, x, y), c = claimWar(g2, x, y);
+    const then = left === 0 ? reach3.length ? fill3(S5.claimThen, { places: places(reach3) }) : S5.claimThenBare : reach3.length ? fill3(S5.claimNow, { places: places(reach3) }) : S5.claimNowBare;
+    const goes2 = c && rivalWar(g2, y) ? ` ${fill3(S5.rivalGoes, { places: places(c.ground) })}` : "";
+    return `${left === 0 ? S5.claimStand : S5.claimStandOver} ${then}${goes2}`;
+  }
+  function lapseClaimWhy(g2, x, y) {
+    const S5 = PARLEY.says, ground = claimWar(g2, x, y)?.ground ?? [];
+    const more = rivalWar(g2, y) && ground.length && ground.every((r) => r.ctrl === y) ? beyond(g2, x, y, ground) : [];
+    return more.length ? fill3(S5.lapseMore, { more: places(more), places: places(ground) }) : fill3(S5.lapseClaim, { places: places(ground) });
   }
   function termsNow(g2, x, y) {
     const due = (g2.flags[nKey(x, y)] ?? 0) >= parleyNeed(g2), plain3 = g2.flags[oKey(x, y)] !== void 0 && !g2.flags[wKey(x, y)];
@@ -39928,7 +39973,7 @@
       if (offered && !read3.all && !settle2) {
         delete g2.flags[oKey(me.id, y)];
         delete g2.flags[wKey(me.id, y)];
-        const why = was === "claim" ? fill3(S5.lapseClaim, { places: places(c?.ground ?? []) }) : was === "tired" ? S5.lapseTired : lapseWhy(read3);
+        const why = was === "claim" ? lapseClaimWhy(g2, me.id, y) : was === "tired" ? S5.lapseTired : lapseWhy(read3);
         say(g2, fill3(S5.lapseHead, { Name: nameOf2(g2, y, true) }), fill3(S5.lapse, { Name: nameOf2(g2, y, true), why }), y);
       } else if (!offered && due) {
         g2.flags[oKey(me.id, y)] = g2.turn;
@@ -39940,12 +39985,21 @@
     const S5 = PARLEY.says, waits4 = settle2.kind === "claim" && claimAims(g2, y) !== null ? ` ${S5.claimWaits}` : "";
     g2.flags[oKey(x, y)] = g2.turn;
     g2.flags[wKey(x, y)] = kinds.indexOf(settle2.kind) + 1;
-    say(g2, fill3(S5.offerHead, { Name: nameOf2(g2, y, true) }), `${fill3(settle2.kind === "claim" ? S5.claimOffer : S5.tiredOffer, { Name: nameOf2(g2, y, true), places: places(settle2.ground) })}${waits4}`, y);
+    say(g2, fill3(S5.offerHead, { Name: nameOf2(g2, y, true) }), `${fill3(settle2.kind === "claim" ? rivalWar(g2, y) ? S5.rivalOffer : S5.claimOffer : S5.tiredOffer, { Name: nameOf2(g2, y, true), places: places(settle2.ground) })}${waits4}`, y);
   }
   function parleyTaken(g2, y) {
     if (!g2.human || g2.flags.parley !== 1 || g2.flags[claimKeys(y).at] === void 0) return;
     const me = player(g2);
-    if (!me || !parleyOn(g2) || !covered(g2, me.id, y) || g2.flags[oKey(me.id, y)] !== void 0) return;
+    if (!me || !parleyOn(g2) || !covered(g2, me.id, y)) return;
+    if (g2.flags[oKey(me.id, y)] !== void 0) {
+      const c = claimWar(g2, me.id, y);
+      if (!c || !rivalWar(g2, y) || kinds[(g2.flags[wKey(me.id, y)] ?? 0) - 1] !== "claim" || !c.ground.every((r) => r.ctrl === y) || !beyond(g2, me.id, y, c.ground).length) return;
+      const S5 = PARLEY.says, why = lapseClaimWhy(g2, me.id, y);
+      delete g2.flags[oKey(me.id, y)];
+      delete g2.flags[wKey(me.id, y)];
+      say(g2, fill3(S5.lapseHead, { Name: nameOf2(g2, y, true) }), fill3(S5.lapse, { Name: nameOf2(g2, y, true), why }), y);
+      return;
+    }
     const settle2 = settleOf(g2, me.id, y);
     if (settle2?.kind === "claim") offerSettle(g2, me.id, y, settle2);
   }
@@ -40048,7 +40102,7 @@
       const was = kinds[(g2.flags[wKey(me.id, y)] ?? 0) - 1];
       delete g2.flags[oKey(me.id, y)];
       delete g2.flags[wKey(me.id, y)];
-      const why = was === "claim" ? fill3(S5.lapseClaim, { places: places(claimWar(g2, me.id, y)?.ground ?? []) }) : was === "tired" ? S5.lapseTired : lapseWhy(read3);
+      const why = was === "claim" ? lapseClaimWhy(g2, me.id, y) : was === "tired" ? S5.lapseTired : lapseWhy(read3);
       const text = fill3(S5.lapse, { Name: nameOf2(g2, y, true), why });
       say(g2, fill3(S5.lapseHead, { Name: nameOf2(g2, y, true) }), text, y);
       return { ok: false, said: theWords(text) };
@@ -40127,10 +40181,11 @@
     const mine6 = moved.filter((m) => cx.includes(m.to)).map((m) => m.r), his = moved.filter((m) => !cx.includes(m.to)).map((m) => m.r);
     const claimed = settle2 ? places(settle2.ground) : "", words3 = { Name: Name2, name: nameOf2(g2, y), places: claimed, truce: PARLEY.truce };
     const terms2 = settle2 ? [fill3(settle2.kind === "claim" ? S5.claimTerms : S5.tiredTerms, words3)] : [S5.terms, ...mine6.length ? [fill3(S5.termsKeep, { places: places(mine6) })] : [], ...his.length ? [fill3(S5.termsGive, { Name: Name2, places: places(his) })] : []];
-    const stands3 = settle2?.kind === "claim" ? standWords(g2, me.id, y) : "";
-    const offered = `${fill3(settle2 ? settle2.kind === "claim" ? S5.claimOffered : S5.tiredOffered : S5.offered, words3)}${stands3 ? ` ${stands3}` : ""}`;
+    const stands3 = settle2?.kind === "claim" ? standWords(g2, me.id, y) : "", rival3 = rivalWar(g2, y);
+    const left = settle2?.kind === "claim" ? standLeft(g2, me.id, y) : null, urgent = offer && left !== null && left <= 0;
+    const offered = `${fill3(settle2 ? settle2.kind === "claim" ? rival3 ? S5.rivalOffered : S5.claimOffered : S5.tiredOffered : S5.offered, words3)}${stands3 ? ` ${stands3}` : ""}`;
     const tip = settle2 ? fill3(settle2.kind === "claim" ? S5.claimTip : S5.tiredTip, words3) : "";
-    const tips = settle2 ? { ask: tip, accept: tip, chip: `${fill3(settle2.kind === "claim" ? S5.claimChipTip : S5.tiredChipTip, words3)}${stands3 ? ` ${stands3}` : ""}` } : void 0;
+    const tips = settle2 ? { ask: tip, accept: tip, chip: `${fill3(settle2.kind === "claim" ? rival3 ? S5.rivalChipTip : S5.claimChipTip : S5.tiredChipTip, words3)}${stands3 ? ` ${stands3}` : ""}` } : void 0;
     const off3 = howFar(g2, me.id, y, read3);
     const rows = [{ text: S5.sea, met: read3.sea, now: off3.sea }, { text: S5.land, met: read3.land, now: off3.land }, { text: parleyOld(g2, me.id, y) ? S5.groundOld : S5.ground, met: read3.ground, now: off3.ground }];
     const months6 = fill3(S5.count, { n, months: need });
@@ -40144,7 +40199,7 @@
       offer ? offered : then,
       ...signs || offer ? terms2 : []
     ];
-    return { nat: y, name: nameOf2(g2, y, true), label, rows, n, of: need, months: months6, late, then, signs, offer, offered, ...tips ? { tips } : {}, terms: terms2, lines: lines2 };
+    return { nat: y, name: nameOf2(g2, y, true), label, rows, n, of: need, months: months6, late, then, signs, offer, offered, ...tips ? { tips } : {}, ...urgent ? { urgent } : {}, terms: terms2, lines: lines2 };
   }
   function parleyHas(g2) {
     const me = player(g2);
@@ -56380,6 +56435,22 @@
     DEMAND.set(g2, { key: key10, view: view3 });
     return view3;
   }
+  var COMING = /* @__PURE__ */ new WeakMap();
+  function rivalComing(g2) {
+    const me = g2.human;
+    if (!me || !rivalOn(g2) || !g2.nations[me]?.atWar.length) return null;
+    const c = dealtClaims(g2).find((x) => x.on === me && x.rival && g2.flags[`amb:go:${x.id}`] !== void 0 && g2.flags[`amb:done:${x.id}`] === void 0 && atWar(g2, me, x.nat));
+    if (!c) return null;
+    let sum4 = 0;
+    for (const u of g2.corps) if (!u.dead && (u.nat === me || u.nat === c.nat)) sum4 = sum4 * 31 + u.reg * 7 + Math.round(u.divs * u.str * u.org * 100) | 0;
+    const at5 = g2.byName[c.name], key10 = `${g2.turn}|${c.id}|${at5?.ctrl ?? ""}|${g2.nations[me].atWar.join()}|${g2.nations[c.nat].atWar.join()}|${sum4}`;
+    const old = COMING.get(g2);
+    if (old?.key === key10) return old.view;
+    const aims = claimAims(g2, c.nat);
+    const view3 = aims && aims.length ? { id: c.id, nat: c.nat, ground: c.name, region: at5 ? at5.id : -1, state: "pressing", why: null, busy: [], from: g2.turn, rests: 0, guard: claimGuard(g2, c), rival: c.lift ? "sea" : "land" } : null;
+    COMING.set(g2, { key: key10, view: view3 });
+    return view3;
+  }
 
   // ../../data/campaign/smallpowers.json
   var smallpowers_default = {
@@ -57200,7 +57271,7 @@
   }
   var cannot = (g2, c) => (g2.nations[c.nat]?.sealift ?? 0) <= 0 || c.kind === "fort" || c.town !== void 0;
   var sailsIn = (g2, c, quay, there2) => quay === c.reg ? whole(c) && liftLeft(g2, c.nat) > 0 ? 0 : 1 : there2 + 1;
-  function beyond(g2, c, starts2, ground) {
+  function beyond2(g2, c, starts2, ground) {
     const out = /* @__PURE__ */ new Map(), done = /* @__PURE__ */ new Set();
     const heap = [];
     const less = (a, b) => heap[a][0] < heap[b][0] || heap[a][0] === heap[b][0] && heap[a][1] < heap[b][1];
@@ -57324,7 +57395,7 @@
       if (keep4 && !shore.has(keep4.port)) return null;
       const ports = portsOver(g2, c, ground, keep4 ? /* @__PURE__ */ new Set([keep4.port]) : shore, keep4?.quay);
       if (!ports.size) return null;
-      const land2 = beyond(g2, c, ashore(c, ports), ground), end2 = land2.get(to);
+      const land2 = beyond2(g2, c, ashore(c, ports), ground), end2 = land2.get(to);
       const m = end2 ? ports.get(end2.port) : void 0;
       if (!end2 || !m) return null;
       const on2 = [];
@@ -57338,7 +57409,7 @@
     seaReading(g2, () => {
       const ports = portsOver(g2, c, ground);
       if (!ports.size) return;
-      for (const [id, w] of beyond(g2, c, ashore(c, ports), ground)) out.set(id, countMonths(c, monthOf3(c, w.cost)));
+      for (const [id, w] of beyond2(g2, c, ashore(c, ports), ground)) out.set(id, countMonths(c, monthOf3(c, w.cost)));
     });
     return out;
   }
@@ -97553,7 +97624,7 @@
       const x = g2.nations[d];
       if (!x?.alive || x.capital < 0) continue;
       const ours2 = lost.filter((r) => r.ctrl === d);
-      const coasts = ours2.length ? ours2 : g2.regions.filter((r) => r.owner === d && r.ctrl === d && !r.overseas && r.seas.length > 0 && !byLand[r.id] && shoreLiftOpen(g2, att, r));
+      const coasts = ours2.length ? ours2 : g2.regions.filter((r) => r.owner === d && r.ctrl === d && !r.overseas && r.seas.length > 0 && !byLand[r.id] && shoreLiftOpen(g2, att, r) && !rivalShut(g2, att, r));
       if (!coasts.length) continue;
       let seen2 = null;
       for (const q of ours2.length ? lone : quays) {
@@ -109132,22 +109203,22 @@
     }
     return null;
   }
-  function railSays(g2, corps2, beyond2, press, where2) {
+  function railSays(g2, corps2, beyond3, press, where2) {
     const ride = corps2.filter((c) => !c.dead);
     if (!ride.length) return null;
     const no = whyNoTrainFor(g2, ride);
     if (no) return { can: false, strong: "", line: no.line };
-    if (typeof beyond2 !== "number") {
-      const names2 = beyond2.map((id) => g2.regions[id].name);
+    if (typeof beyond3 !== "number") {
+      const names2 = beyond3.map((id) => g2.regions[id].name);
       if (names2.length > 0 && names2.length <= 3) {
         const strong = `By rail this month to ${names2.length === 1 ? names2[0] : `${names2.slice(0, -1).join(", ")} and ${names2[names2.length - 1]}`}:`;
         return { can: true, strong, line: `${strong} ${press} ${names2.length === 1 ? "it" : where2.many}. It takes the whole month.` };
       }
-      beyond2 = names2.length;
+      beyond3 = names2.length;
     }
-    if (beyond2 > 0) {
-      const strong = `By rail this month to ${beyond2} more place${beyond2 === 1 ? "" : "s"}:`;
-      return { can: true, strong, line: `${strong} ${press} ${beyond2 === 1 ? where2.one : where2.many}. It takes the whole month.` };
+    if (beyond3 > 0) {
+      const strong = `By rail this month to ${beyond3} more place${beyond3 === 1 ? "" : "s"}:`;
+      return { can: true, strong, line: `${strong} ${press} ${beyond3 === 1 ? where2.one : where2.many}. It takes the whole month.` };
     }
     const brk = nearestBreak(g2, ride);
     return { can: true, strong: "", line: `By rail this month, but a train reaches no farther than it can march.${brk ? ` ${brk.line}` : ""}` };
@@ -158310,8 +158381,8 @@
       if (!cs.length) return none4;
       const walked2 = new Set(march3);
       const reach3 = [...railReachFor(s, cs)];
-      const beyond2 = reach3.filter((id) => !walked2.has(id));
-      const said = railSays(s, cs, beyond2.length, "right-click", { one: "the station dot", many: "a station dot" });
+      const beyond3 = reach3.filter((id) => !walked2.has(id));
+      const said = railSays(s, cs, beyond3.length, "right-click", { one: "the station dot", many: "a station dot" });
       const tracks = litTracks(s, cs);
       const cuts = cutsKnown(s);
       const steep2 = new Set(GROUND.steep.regions);
@@ -158346,8 +158417,8 @@
         line,
         tracks,
         reach: reach3,
-        dots: beyond2.filter((id) => !cuts.has(id) && !(barred3 && steep2.has(s.regions[id].name))),
-        tint: beyond2,
+        dots: beyond3.filter((id) => !cuts.has(id) && !(barred3 && steep2.has(s.regions[id].name))),
+        tint: beyond3,
         bars,
         ringed: reach3.filter((id) => cuts.has(id))
       };
@@ -159585,7 +159656,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     const willing2 = v.cards.filter((c) => c.signs || c.offer);
     const headline2 = willing2.length === 1 ? parleyWords(willing2[0].offer ? P2.pageOffered : P2.pageSign, { Name: willing2[0].name }) : willing2.length > 1 ? parleyWords(P2.pageSignMany, { n: willing2.length }) : v.cards.length ? P2.pageWont : P2.pageTruce;
     const note4 = `${up3 ? "" : `${P2.notMonth}
-`}${parleyWords(P2.pageNote, { months: parleyNeed(s), truce: PARLEY.truce })}${noScript(s) ? ` ${parleyWords(P2.pageNoteClaim, { tired: PARLEY.sand.tired, stand: PARLEY.sand.stand })}` : ""}`;
+`}${parleyWords(P2.pageNote, { months: parleyNeed(s), truce: PARLEY.truce })}${noScript(s) ? ` ${parleyWords(P2.pageNoteClaim, { tired: PARLEY.sand.tired, stand: PARLEY.sand.stand })}` : ""}${rivalOn(s) ? ` ${parleyWords(P2.pageNoteRival, { tired: SANDBOX.rival.tired })}` : ""}`;
     return {
       id: "peace",
       title: P2.pageTitle,
@@ -159736,6 +159807,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     const k = d.guard?.watch && abroadPage(s) ? "page:abroad" : d.region >= 0 ? `goto:${d.region}` : "diplomacy";
     const press = k === "page:abroad" ? " A press opens ARMS AND THE BORDER, where a watch is kept." : k.startsWith("goto:") ? ` A press shows you ${d.ground}.` : "";
     const rests = d.rests === 1 ? "a month" : `${d.rests} months`;
+    const heldOff = fit4(`${NAME2} IS HELD OFF AT ${AT4}`, fit4(`${NAME2} HELD OFF AT ${AT4}`, fit4(`${NAME2} IS HELD OFF`, `YOUR ${KIN} IS HELD OFF`)));
     if (d.state === "eased" && d.busy.length) {
       const foes = listOf11(d.busy.slice(0, 2).map((e) => s.nations[e]?.name ?? e));
       return {
@@ -159753,7 +159825,7 @@ ${next.text}` : ""}` : next ? next.also : "";
       };
       return {
         k: d.region >= 0 ? `goto:${d.region}` : "diplomacy",
-        t: fit4(`${NAME2} IS HELD OFF AT ${AT4}`, fit4(`${NAME2} IS HELD OFF`, `YOUR ${KIN} IS HELD OFF`)),
+        t: heldOff,
         tip: `${name} still demands ${d.ground}, but its admirals will not risk the crossing while your fleets and aircraft cover those waters as they do. If that lasts ${rests} it lets the demand rest.${needs ? ` Should they leave: ${needs}` : ""}`
       };
     }
@@ -159767,7 +159839,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     if (d.state === "eased") {
       return {
         k,
-        t: fit4(`${NAME2} IS HELD OFF AT ${AT4}`, fit4(`${NAME2} IS HELD OFF`, `YOUR ${KIN} IS HELD OFF`)),
+        t: heldOff,
         tip: d.guard?.apart ? `${name} still demands ${d.ground}, and no longer finds it thinly held. Hold it as it is and it lets the demand rest in ${rests}.` : `${name} still demands ${d.ground}, and no longer has the odds to ${go} for it. Hold that frontier as it is and it lets the demand rest in ${rests}.`
       };
     }
@@ -159777,6 +159849,20 @@ ${next.text}` : ""}` : next ? next.also : "";
       tone: s.turn + 1 >= d.from ? 2 : 1,
       t: fit4(`${NAME2} DEMANDS ${AT4}`, fit4(`A ${KIN} DEMANDS ${AT4}`, `A ${KIN} DEMANDS YOUR GROUND`)),
       tip: `${name} demands ${d.ground} and may ${go} for it ${when2}. ${demandNeeds(d)}${press}`
+    };
+  }
+  function comingRow(s) {
+    const d = rivalComing(s);
+    if (!d) return null;
+    const name = s.nations[d.nat]?.name ?? d.nat, NAME2 = name.toUpperCase(), AT4 = d.ground.toUpperCase();
+    const fit4 = (long, short) => long.length <= 34 ? long : short;
+    const sea = d.rival === "sea", G5 = d.guard;
+    const holds4 = !G5 ? "" : G5.more > 0 ? ` Your staff reckons ${G5.more === 1 ? "1 more division" : `${G5.more} more divisions`} there would still hold it off, sent this month.` : ` Your staff reckons ${d.ground} is held strongly enough as it stands.`;
+    return {
+      k: d.region >= 0 ? `goto:${d.region}` : "diplomacy",
+      tone: 2,
+      t: sea ? fit4(`${NAME2} SAILS FOR ${AT4}`, fit4(`A RIVAL SAILS FOR ${AT4}`, "A RIVAL SAILS FOR YOUR GROUND")) : fit4(`${NAME2} MARCHES ON ${AT4}`, fit4(`A RIVAL MARCHES ON ${AT4}`, "A RIVAL MARCHES ON YOUR GROUND")),
+      tip: `${name} is at war with you for ${d.ground} and ${sea ? "may land there any day" : "marches on it now"}.${holds4} While it fights you alone it ${sea ? "lands" : "attacks"} nowhere else of yours.${d.region >= 0 ? ` A press shows you ${d.ground}.` : ""}`
     };
   }
   function gatherRows(s) {
@@ -160290,6 +160376,11 @@ ${next.text}` : ""}` : next ? next.also : "";
     } catch {
     }
     try {
+      const row2 = comingRow(s);
+      if (row2) out.push(row2);
+    } catch {
+    }
+    try {
       out.push(...gatherRows(s));
     } catch {
     }
@@ -160316,7 +160407,9 @@ ${next.text}` : ""}` : next ? next.also : "";
         out.push({
           k: "page:peace",
           t: offers2.length === 1 ? parleyWords(PARLEY.says.chip, { NAME: offers2[0].name.toUpperCase() }) : parleyWords(PARLEY.says.chipMany, { n: offers2.length }),
-          tip: offers2[0].tips ? offers2[0].tips.chip : parleyWords(PARLEY.says.chipTip, { Name: offers2[0].name })
+          tip: offers2[0].tips ? offers2[0].tips.chip : parleyWords(PARLEY.says.chipTip, { Name: offers2[0].name }),
+          // (An offer for ground it claimed, in the last month its army stands still for his answer and after: red.)
+          ...offers2.some((c) => c.urgent) ? { tone: 2 } : {}
         });
       }
     }
