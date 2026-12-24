@@ -1102,3 +1102,45 @@ describe("the 3D builder's two wording finds", () => {
     for (const x of [...card.bands, ...card.rows, ...(card.lead ? [card.lead] : [])]) expect(x.when).toBe(x.month ? `as ${x.month} opens` : `week ${x.week}`);
   });
 });
+
+describe('small wrong words, second look (the campaign playtest of 24 December 2026)', () => {
+  it('one bomber lost is one, and a raid that hit at a price the staff would not bear says the price', () => {
+    const g = game();
+    const mark = monthMark(g, ME);
+    air(g, polishCity(g), { att: [wing(ME, 0, 80, 0, 1)] });
+    air(g, polishCity(g), { att: [wing(ME, 0, 225, 0, 69)] });
+    const raids = order(monthCard(g, mark, ME)).filter((r) => r.arm === 'air');
+    expect(raids.map((r) => r.figures[0])).toEqual(expect.arrayContaining([{ n: '1', label: 'bomber lost' }, { n: '69', label: 'bombers lost' }]));
+    const lines = raids.map((r) => r.line);
+    expect(lines).toContain('80 bombers hit its factories.');
+    expect(lines).toContain('225 bombers hit its factories. The price was high: 69 of them did not come back.');
+  });
+
+  it('a town with one factory is not counted: "Its factory"', () => {
+    const g = game();
+    const mark = monthMark(g, ME);
+    const at = g.regions.find((r) => r.owner === 'POL' && !r.cap && r.fac === 1)!;
+    land(g, at, { taken: true });
+    const text = JSON.stringify(monthCard(g, mark, ME));
+    expect(text).not.toContain('Its 1 factory');
+    expect(text).toContain('Its factory now works for you.');
+  });
+
+  it('a harbour that was wrecked as it fell is not called open: it says for how long no ship can use it', () => {
+    // (The same playtest, the landings: "Its harbour is open to your ships." stood over Cherbourg while it was wrecked.)
+    const stage = (out: number): string => {
+      const g = game();
+      g.flags.sieges = 1;
+      const at = g.regions.find((r) => r.owner !== ME && r.ctrl !== ME && !r.cap && r.port && r.seas.length > 0 && r.fac === 0 && !r.oil)!;
+      const mark = monthMark(g, ME);
+      at.ctrl = ME;
+      if (out) g.flags[`pzo:${at.id}:harbour`] = g.turn + out;
+      land(g, at, { taken: true, defNat: at.owner });
+      return JSON.stringify(monthCard(g, mark, ME));
+    };
+    expect(stage(0)).toContain('Its harbour is open to your ships.');
+    expect(stage(3)).toContain('Its harbour is wrecked: no ship can use it for 3 months.');
+    expect(stage(3)).not.toContain('Its harbour is open to your ships.');
+    expect(stage(1)).toContain('Its harbour is wrecked: no ship can use it for a month.');
+  });
+});

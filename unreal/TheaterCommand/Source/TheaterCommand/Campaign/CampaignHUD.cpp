@@ -9415,6 +9415,12 @@ namespace
 							[
 							SAssignNew(PageCardBox, SBox).WidthOverride_Lambda([this]() { return FOptionalSize(IsMonthCard() ? 1300.0f : IsRaidCard() ? 1180.0f : IsHomeBoard() ? 1380.0f : 1100.0f); }).HeightOverride_Lambda([this]() { return IsMonthCard() ? FOptionalSize() : FOptionalSize(IsRaidCard() ? 934.0f : IsHomeBoard() ? 888.0f : 780.0f); }) // (release 2: THE HOME FRONT is a board, 1380 by 888)
 							// (the month's card is as tall as what it has to tell: a quiet month is a small card)
+							// (The Mac's night of 24 December 2026, a month of a Pacific war with a long list: with every row of
+							// the month unfolded the card asked for far more than the screen's height, and the fit box drew all
+							// of it small enough to fit, in print too small to read. It still shrinks to fit before it scrolls,
+							// the art director's brief, but to four fifths at the least: the card asks for no more than the
+							// frame's height and a quarter, and what is longer scrolls in the scroll box its body already stands in.)
+							.MaxDesiredHeight_Lambda([this]() { return IsMonthCard() ? FOptionalSize(FMath::Max(520.0f, (ScreenRoot.IsValid() ? static_cast<float>(ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y) : 972.0f) - 20.0f) / 0.8f) : FOptionalSize(); })
 							[
 								SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(30.0f, 22.0f, 26.0f, 22.0f))
 								[
@@ -9442,7 +9448,9 @@ namespace
 											]
 											+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
 											[
-												SNew(STextBlock).Font(Font(TEXT("Regular"), 26)).ColorAndOpacity(Cream)
+												// (24 December 2026: "The sky is closed over Northern Russia and Southern Ru": a headline too long for the card
+												// was cut at its edge. It goes on a second line.)
+												SNew(STextBlock).Font(Font(TEXT("Regular"), 26)).ColorAndOpacity(Cream).AutoWrapText(true)
 												.Visibility_Lambda([this]() { return IsRaidCard() ? EVisibility::Collapsed : EVisibility::Visible; })
 												.Text_Lambda([this]() { return Controller.IsValid() ? FText::FromString(Controller->GetPage().Headline) : FText::GetEmpty(); })
 											]
@@ -16819,7 +16827,7 @@ namespace
 				.Visibility_Lambda([QuietRunShown]() { return QuietRunShown() ? EVisibility::Visible : EVisibility::Collapsed; })
 				[
 					SNew(SButton).ButtonStyle(&NoButton).ContentPadding(FMargin(0.0f)).IsFocusable(false)
-					.ToolTipText(FText::FromString(TEXT("Ends this month, then every quiet month after it, twelve at most. It stops by itself in the month something needs you: war declared on you, an enemy on or beside your ground, a battle of yours, a red alarm, a warning or an offer, a goal won or lost, something built or designed, or money for something new. Any key or click stops it after the month in hand. Armies that wait without orders or hold a line do not stop it.")))
+					.ToolTipText(FText::FromString(TEXT("Ends this month, then every quiet month after it, twelve at most. It stops by itself in the month something needs you: war declared on you, an enemy on or beside your ground, a battle of your army, a raid or sea fight that cost you dear, a red alarm, a warning or an offer, a goal won or lost, something built or designed, or money for something new. Any key or click stops it after the month in hand. Armies that wait without orders or hold a line do not stop it.")))
 					.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->RunQuietMonths(); } return FReply::Handled(); })
 					[
 						SNew(SBorder).BorderImage(&RearChipBrush).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(0.0f))
@@ -20071,9 +20079,11 @@ namespace
 			{
 				Words->AddSlot().AutoHeight()
 				[
-					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[HomeName(FString(), Offer.Label, FString(), Cream, true)]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10.0f, 1.0f, 0.0f, 0.0f)
+					// (24 December 2026: "Mountain corps, 1 division  1,700, a dot, 5 months" is wider than the card leaves beside its
+					// button, and the months ran in under RAISE. What does not fit beside the name goes under it.)
+					SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(10.0f, 0.0f))
+					+ SWrapBox::Slot().VAlign(VAlign_Center)[HomeName(FString(), Offer.Label, FString(), Cream, true)]
+					+ SWrapBox::Slot().VAlign(VAlign_Center)
 					[
 						SNew(STextBlock).Font(Typed(9.5f)).ColorAndOpacity(Muted)
 						.Text_Lambda([this, HomeKey, Cost = Offer.Cost, Months = Offer.Months]()
@@ -20085,7 +20095,15 @@ namespace
 			}
 			else
 			{
-				Words->AddSlot().AutoHeight()[HomeName(FString(), Offer.Label, FString::Printf(TEXT("%s  \u00B7  %s"), *Cash(Offer.Cost), *HomeMonths(Offer.Months)), Offer.bOk ? Cream : Muted, true)];
+				Words->AddSlot().AutoHeight()
+				[
+					SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(10.0f, 0.0f)) // (as above)
+					+ SWrapBox::Slot().VAlign(VAlign_Center)[HomeName(FString(), Offer.Label, FString(), Offer.bOk ? Cream : Muted, true)]
+					+ SWrapBox::Slot().VAlign(VAlign_Center)
+					[
+						SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%s  \u00B7  %s"), *Cash(Offer.Cost), *HomeMonths(Offer.Months)))).Font(Typed(9.5f)).ColorAndOpacity(Muted)
+					]
+				];
 			}
 			// Where it forms, unless the note says so already. (A slim card says it in its tip.)
 			if (!bSlimCard && !Offer.Where.IsEmpty() && !Offer.Note.Contains(Offer.Where))

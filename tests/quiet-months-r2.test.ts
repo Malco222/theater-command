@@ -123,8 +123,12 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
 
   it('every row of the chief\'s list has a class, and the classes that never stop a run are the standing chores', () => {
     // (29 since the next aim's own row, release 2: a standing row, which never stops a run by itself)
-    expect(QUIET_ROWS.length).toBe(29);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(29);
+    // (31 since find 7 of the playtest of 24 December 2026: his army in trouble abroad, and a goal town under threat)
+    // (33 since finds 5 and 6 of that playtest's second look: how a decided war ends, and his cabinet's question
+    // about land, each stops a run the month it comes)
+    // (34 since fix 1 of that second look: the directive that is kept by doing nothing has a row of its own)
+    expect(QUIET_ROWS.length).toBe(34);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(34);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();
@@ -132,7 +136,8 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
       if (c.key) { expect(c.why, c.id).toMatch(/\.$/); expect(QUIET_REASONS.some((r) => r.key === c.key), c.id).toBe(true); }
       else expect(c.why, c.id).toBe('');
     }
-    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['promise-next', 'directive-due', 'besieging', 'generals', 'airfield', 'ruins', 'spies', 'queue', 'short', 'aim']);
+    // (the same fix: a small directive newly set and a country ready to trade are told among the skipped months, no more)
+    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['promise-next', 'directive-kept', 'directive-due', 'besieging', 'generals', 'house', 'airfield', 'ruins', 'spies', 'queue', 'short', 'aim']);
     // The last class takes every row, so a row a later build adds is told once and never run past.
     const last = QUIET_ROWS[QUIET_ROWS.length - 1];
     expect(last).toEqual({ id: 'other', k: '', t: '', key: 'list', by: 'title', why: 'New on your list: {t}.' });
@@ -145,6 +150,9 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     const cls = (k: string, t: string): string => quietRowClass({ k, t, tip: '' }).id;
     expect(cls('goto:12', 'ATHENS IS BESIEGED')).toBe('besieged');
     expect(cls('goto:12', '3 CORPS HAVE NO SUPPLIES')).toBe('supplies');
+    // (find 7 of the playtest of 24 December 2026: trouble abroad)
+    expect(cls('siege:12', '3 CORPS WITH BACKS TO THE SEA')).toBe('cornered');
+    expect(cls('goto:12', 'CAIRO IS THREATENED')).toBe('goal-town');
     expect(cls('page:cabinet', 'A NEW DIRECTIVE')).toBe('directive');
     expect(cls('page:cabinet', 'THE DIRECTIVE IS DUE NEXT MONTH')).toBe('directive-due');
     expect(cls('page:cabinet', 'YOUR PROMISE IS DUE THIS MONTH')).toBe('promise-due');
@@ -395,7 +403,7 @@ describe('the rules\' side reads only what he is shown, and keeps nothing', () =
     expect(block).toContain('for (const a of visibleArmies(s)) {');
     expect(block).not.toMatch(/\bs\.corps\b/);
     expect(block).toContain('homeAlarms(s, me.id)');
-    expect(block).toContain('quietRowSigns(todoRows(s), mark ? mark.rows : null, quietNames(s))');
+    expect(block).toContain('quietRowSigns(quietRows(s), mark ? mark.rows : null, quietNames(s))');
     expect(block).toContain('offersLook(s).count');
   });
 
@@ -488,12 +496,12 @@ describe('the button', () => {
   it('its tip says what it does and what stops it', () => {
     const tip = /\.ToolTipText\(FText::FromString\(TEXT\("([^"]+)"\)\)\)/.exec(chip)![1];
     expect(tip.startsWith('Ends this month, then every quiet month after it, twelve at most.')).toBe(true);
-    for (const said of ['war declared on you', 'an enemy on or beside your ground', 'a battle of yours', 'a red alarm', 'a warning or an offer', 'a goal won or lost', 'something built or designed', 'money for something new']) expect(tip, said).toContain(said);
+    for (const said of ['war declared on you', 'an enemy on or beside your ground', 'a battle of your army, a raid or sea fight that cost you dear', 'a red alarm', 'a warning or an offer', 'a goal won or lost', 'something built or designed', 'money for something new']) expect(tip, said).toContain(said);
     expect(tip).toContain('Any key or click stops it after the month in hand.');
     expect(tip).toContain('Armies that wait without orders or hold a line do not stop it.');
     // the ship row's words name the same things
     const row = ship.split('\n').find((l) => l.includes('TEXT("quietmonths")')) ?? '';
-    for (const said of ['war declared on you', 'an enemy on or beside your ground', 'a battle of yours', 'a red alarm', 'a warning or an offer', 'a goal won or lost', 'something built or designed', 'money for something new']) expect(row, said).toContain(said);
+    for (const said of ['war declared on you', 'an enemy on or beside your ground', 'a battle of your army, a raid or sea fight that cost you dear', 'a red alarm', 'a warning or an offer', 'a goal won or lost', 'something built or designed', 'money for something new']) expect(row, said).toContain(said);
   });
 });
 

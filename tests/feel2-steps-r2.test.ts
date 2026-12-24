@@ -4,11 +4,16 @@
 // seen here before a Mac run is read against a stale file. Nothing of how it looks can be pinned here.
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadGame } from '../src/campaign/save';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Any = Record<string, (...a: unknown[]) => any>;
+// (the 3D game sets these three before it loads the rules, CampaignSession.cpp: without them the list has no row for
+// the towns that can build. Added with the third round's file, 24 December 2026: every sentence here held with them)
+const flags = globalThis as { TC_HOME_FRONT?: unknown; TC_BUILD_DOOR?: unknown; TC_HOLD_ORDER?: unknown };
+beforeEach(() => { flags.TC_HOME_FRONT = 1; flags.TC_BUILD_DOOR = 1; flags.TC_HOLD_ORDER = 1; });
+afterEach(() => { delete flags.TC_HOME_FRONT; delete flags.TC_BUILD_DOOR; delete flags.TC_HOLD_ORDER; });
 const TC = (): Any => (globalThis as unknown as { TC: Any }).TC;
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8') as string;
 const steps = read('../unreal/TheaterCommand/Tools/map_feel/feel2.steps.txt');

@@ -17,7 +17,7 @@
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { AIMS, AIM_NEWS, aimSpot, aimView, judgeAims, layAim, nextAimOn } from '../src/campaign/aims';
+import { AIMS, AIM_NEWS, aimOnlyLeft, aimSpot, aimView, judgeAims, layAim, nextAimOn } from '../src/campaign/aims';
 import { scheduledDivisions } from '../src/campaign/economy';
 import { fieldDivisions, goalOf, goalState } from '../src/campaign/goals';
 import { quietRowClass } from '../src/campaign/quiet';
@@ -96,7 +96,9 @@ describe('the next aim ships on, behind its own switch', () => {
       wars.push(game());
     }
     const [on, off] = wars;
-    expect(aimFlags(on)).toEqual(['aim:by', 'aim:laid', 'aim:need', 'aim:on', 'aim:open', 'aim:row']);
+    // (The playtest of 24 December 2026, second look, the outbreak of war: an aim laid at peace carries the mark
+    // 'aim:peace', so that the month a war comes it is set aside. Greece is at peace here, and the mark stands.)
+    expect(aimFlags(on)).toEqual(['aim:by', 'aim:laid', 'aim:need', 'aim:on', 'aim:open', 'aim:peace', 'aim:row']);
     expect(aimFlags(off)).toEqual([]);
     expect(aimNews(on)).toEqual(["Greece's next aim is set: New research."]);
     expect(aimNews(off)).toEqual([]);
@@ -141,7 +143,7 @@ describe('the next aim of a small country at peace, from its first day', () => {
     expect(list.filter((t) => /NEXT AIM/.test(t))).toHaveLength(1);
   }, 60000);
 
-  it('not taken up, it ends in one quiet line and no card, a different aim follows the same month, and the run stops for it', () => {
+  it('not taken up, it ends in one quiet line and no card, a different aim follows the same month, and no run stops for it', () => {
     start('GRE');
     const cards: string[] = [];
     for (let i = 0; i < 11; i++) cards.push(...endMonth().announce.map((c) => c.title));
@@ -162,8 +164,15 @@ describe('the next aim of a small country at peace, from its first day', () => {
     expect(g.flags['aim:laid']).toBe(13);
     expect(entry()!.heading).toBe('NEXT AIM  \u00B7  BUILD AT HOME');
     expect(entry()!.text).toMatch(/^One more building stands in your towns by the end of August 1941: 1 in all\./);
-    expect(need.stop).toBe(true);
-    expect(JSON.stringify(need)).toContain("Greece's next aim was not taken up: New research. Greece's next aim is set: Build at home.");
+    // (The campaign playtest of 24 December 2026, second look: an offer he let pass asks nothing of him, and it stopped
+    // a quiet Greece once a year. The run goes on, and the card it stops on tells the two lines with their month:
+    // tests/quiet-stops-r2.)
+    expect(need.stop).toBe(false);
+    expect(JSON.stringify(need)).not.toContain('next aim');
+    expect(aimOnlyLeft(aimNews(g).slice(1))).toBe(true);
+    expect(aimOnlyLeft(["Greece's next aim is won: New research.", "Greece's next aim is set: Build at home."])).toBe(false);
+    expect(aimOnlyLeft(['Greece\'s next aim "New research" is set aside: the war has come.', "Greece's next aim is set: Hold Athens."])).toBe(false);
+    expect(aimOnlyLeft(["Greece's next aim is set: New research."])).toBe(false);
     // (nothing of a defeat anywhere: his campaigns stand as they stood)
     expect(g.headlines.filter((h) => h.text.includes(AIM_NEWS) && /lost|defeat|fail/i.test(h.text))).toEqual([]);
   }, 120000);

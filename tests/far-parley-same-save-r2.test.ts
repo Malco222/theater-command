@@ -22,6 +22,15 @@
 // passed whole) and on that head, and every month's save laid beside its fellow, field by field: seated Japan's
 // differ in ten entries of stories.diary and the ten headlines that carry them, and in nothing else; the war nobody
 // plays is the same to the byte through its twelve months, so its fingerprints stand as they were.
+// Retaken on the third round of those mends (24 December 2026, the playtest's second look). One of them has no switch
+// and changes words a save keeps, and nothing else in it: the war diary no longer says "Quiet on every front" of a
+// month in which a land, sea, air or shore report of the player's own stands (diary.ts quietWords), so a Japan at war
+// in China gets another quiet sentence, and the sentences after it move on with it. Both wars were played on 46dc6506b
+// (on which this test passed whole) and on that round's joined tree, every month's save laid beside its fellow, field
+// by field: the war nobody plays is the same to the byte in all its saves (thirty-five, to month thirty-four);
+// seated Japan's are the same to the byte through month four, and from month five differ in three entries of
+// stories.diary (January, February and April 1940) and the three headlines that carry them, and in nothing else. So
+// only seated Japan's fingerprints five to twelve were taken again.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only
