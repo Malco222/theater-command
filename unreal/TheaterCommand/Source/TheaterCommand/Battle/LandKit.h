@@ -602,6 +602,10 @@ namespace LandKit
 		 * the tailboard dropped, from T), as her first man gets down; it closes again (the clip backward) as she next moves
 		 * off. Times before the last one given are passed over. Nothing where her model has no `dismount`. */
 		void OpenBoard(double T);
+		/** Battle seconds since her last shot at T (1e9: none yet), and until her next, as far as it is known (under 0: none
+		 * is). A live battle knows her shots only as far as the rules have fought. */
+		double SinceShot(double T) const;
+		double TillShot(double T) const;
 		/** The same at any battle time (poses her then; a little dearer). */
 		bool SocketAt(const std::string& Name, double T, V3& OutAt, V3& OutFacing) const;
 		/** Every scar (mk) on her, its surface place found; show one from its Word.From. */

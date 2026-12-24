@@ -464,6 +464,13 @@ private:
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> TeamGunCopies;
 	TArray<TArray<int32>> FreeTeamGunCopies;
 	int32 TeamGunTracksSeen = 0;
+	/** The rounds by the guns and in their crews' hands (release 2, the trial word "crewhands"; Battle/LandHands): a shell
+	 * for the guns ([0]) and a bomb for the mortars ([1]), each a metre long and across and drawn to size by its frame;
+	 * and where each copy was last put, so that only those that moved are sent again. */
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> RoundCopies;
+	TArray<FTransform> RoundPlaces[2];
+	bool bRoundsTried = false;
 	/** The wires whose ends a lineman held last frame (their Id): curled again when he lets them go unspliced. */
 	TArray<int32> SplicedWires;
 	/** Each base's two shade edges (the brightness of an instance's tint, R + G + B), and for the clutter each
@@ -1246,6 +1253,11 @@ private:
 	 * stepped from where the crowd draws him, LifeDt life seconds on, and its two instances moved. After the men are
 	 * posed and before the fire is stepped, whose flashes leave these muzzles. */
 	void MakeTeamGuns(double LifeDt);
+	/** What the hands of the guns' and the teams' crews do this frame (release 2, the trial word "crewhands"), LifeDt life
+	 * seconds on, and their rounds: after the guns are posed and before the men are. */
+	void WorkCrews(double LifeDt);
+	/** The two rounds' meshes and their copies' components, made the first time one is to be drawn. */
+	bool MakeRoundCopies();
 	/** A weapon file's row in the state's TeamKinds, read and its two meshes made the first time (-1: not read). */
 	int32 TeamGunKind(const std::string& File);
 	/** This frame's tracks on the ground: each moving tank's and lorry's marks, the corn laid flat behind her. */
