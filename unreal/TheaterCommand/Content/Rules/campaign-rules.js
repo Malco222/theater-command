@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 555ef7e13 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 0ec1075aa 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -69967,13 +69967,14 @@
       }
       if (forces2) {
         aiProduction(g2, nat);
-        aiTeams(g2, nat);
+        if (!spends) aiTeams(g2, nat);
       }
       aiArsenal(g2, nat, towns2, forces2);
       if (towns2) civicAI(g2, nat, income(g2, nat), keepsStores(g2, nat), staffRuns(g2, nat, "build") && (gunsWanted(g2, nat) || armyWorn(g2, nat)));
       if (forces2) machines(g2, nat);
       if (spends) {
         const saving = forces2 ? smallerCorps(g2, nat, n.pp - cushion, n.pp + held4, n.queue.some((b) => b.what === "corps" && !had.has(b.id))) : !!g2.flags["spend:near"];
+        if (forces2 && !saving) aiTeams(g2, nat);
         if (towns2 && !saving) spendOnTowns(g2, nat, n.pp - cushion - (agentWanted(g2, nat, n.pp + held4) ? INTEL.agents.cost : 0), n.pp + held4, keepsStores(g2, nat));
       }
     });
@@ -143733,6 +143734,16 @@
     {
       re: /^(?<who>.+) mans its frontier: a watch is kept on every road in\.$/,
       say: (n, names2) => `${n} neutral countries man their frontiers and keep a watch on every road in: ${names2}.`
+    },
+    // (staffretools.ts, a small country's staff buying old arms abroad: with Quick building's money at home three and more
+    // buy in the war's first month, and their lines pushed the season's sales off the month's card.)
+    {
+      re: /^(?<who>.+) has bought (?<goods>.+) from the old stocks of .+, to arrive in .+\. Your army on its border did not go unnoticed\.$/,
+      say: (n, names2) => `${n} neutral countries have bought old arms abroad, because your armies stand on their borders: ${names2}.`
+    },
+    {
+      re: /^(?<who>.+) has bought (?<goods>.+) from the old stocks of .+, to arrive in .+\. It is arming against you with what it can get\.$/,
+      say: (n, names2) => `${n} countries at war with you have bought old arms abroad: ${names2}.`
     }
   ];
   var ONES = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
@@ -145812,7 +145823,7 @@
       for (const id of T2.done) had += TECH.techs.find((t) => t.id === id)?.oil ?? 0;
       for (const r of g2.regions) if (r.owner === nat && r.ctrl === nat && !r.overseas) works2 += workingFactories(g2, r) * (1 - oilHeld(g2, r));
       const gives3 = (plantRate(g2, nat, had + next.oil) - (had ? plantRate(g2, nat, had) : 0)) * works2;
-      if (gives3 >= 0.3) out.push({ text: T2.work.some((w) => w.id === next.id) ? `Your design team is at work on ${next.name}: it will make about ${num13(gives3)} a month in your factories.` : `Research ${next.name}: it would make about ${num13(gives3)} a month in your factories.`, gain: gives3, region: -1 });
+      if (gives3 >= 0.3) out.push({ text: T2.work.some((w) => w.id === next.id) ? `Your design team is at work on ${next.name}: it will make about ${num13(gives3)} a month in your factories.` : `Research ${next.name}: it would make about ${num13(gives3)} a month in your factories.`, gain: gives3, region: -1, research: true });
     }
     const need = Math.max(b.need, 1e-9), burns = (key9) => b.spend.find((l) => l.key === key9)?.amount ?? 0;
     const air2 = burns("air"), sea = burns("sea"), fast = burns("fast"), least = need / 4;
@@ -145923,7 +145934,7 @@
       note: [dryStands(b, state), `The depots hold ${tenth4(b.cap)} at this month's rate of use.`, costs, will].filter(Boolean).join("\n"),
       top: [{ label: DRY_DOOR[other4], act: `open:${dryPage(other4)}`, ok: true, tip: `The same page for ${other4 === "oil" ? "the oil" : "the supplies"}.` }],
       sections: [
-        ...helps.length ? [{ heading: b.net < 0 || state ? "WHAT YOU CAN DO" : "WHAT WOULD BRING MORE", text: "", rows: helps.map((h) => ({ nat: "", title: h.gone ? "Lost for good" : h.peace ? "Stopped by the war" : h.drain ? "Where it goes" : h.gain >= 0.05 ? `Up to ${tenth4(h.gain)} a month` : "More", lines: [h.text], buttons: h.region >= 0 ? [see(h.region)] : [], ...h.gone || h.peace ? { tones: ["muted"] } : {} })) }] : [],
+        ...helps.length ? [{ heading: b.net < 0 || state ? "WHAT YOU CAN DO" : "WHAT WOULD BRING MORE", text: "", rows: helps.map((h) => ({ nat: "", title: h.gone ? "Lost for good" : h.peace ? "Stopped by the war" : h.drain ? "Where it goes" : h.gain >= 0.05 ? `Up to ${tenth4(h.gain)} a month` : "More", lines: [h.text], buttons: h.region >= 0 ? [see(h.region)] : h.research ? [{ label: "OPEN RESEARCH", act: "open:research", ok: true, tip: "The design offices: put a team on it there." }] : [], ...h.gone || h.peace ? { tones: ["muted"] } : {} })) }] : [],
         { heading: `COMES IN EACH MONTH  ·  ${tenth4(b.made)}`, text: "", rows: comes },
         { heading: `GOES OUT EACH MONTH  ·  ${tenth4(b.need)}`, text: "", rows: b.spend.filter((l) => l.amount >= 0.05).map((l) => row2(`${l.label}  ·  ${tenth4(l.amount)}`)) }
       ]
@@ -149789,6 +149800,18 @@
     }
     return out;
   }
+  function soldNow(g2) {
+    const said = [];
+    let pp = 0;
+    for (const row2 of rowsOf(g2)) {
+      const h = row2.seller === g2.human ? heldOf2(g2, row2.id) : void 0;
+      if (!h?.buyer || h.until < g2.turn) continue;
+      const to = takersOf(h);
+      said.push(`${row2.gives.base ? `the use of ${row2.name}` : yours(row2)} to ${listed17(to.map((t) => theName(g2.nations[t.nat])))} until ${turnToDate(h.until).label}`);
+      pp += to.reduce((n, t) => n + t.price * t.part, 0);
+    }
+    return { said, pp };
+  }
   var angers = (g2, nat) => majorsOf(g2).filter((p) => p !== g2.human && p !== nat && g2.nations[p]?.alive && !g2.nations[p].dormant && atWar(g2, p, nat) && !atWar(g2, p, g2.human)).map((p) => theName(g2.nations[p]));
   var many = (row2) => /s$| and /.test(yours(row2));
   var term = () => BARGAINS.term === 12 ? "a year" : `${BARGAINS.term} months`;
@@ -149845,12 +149868,12 @@
       });
       return { heading: row2.name.toUpperCase(), text: runs ? "An old contract still runs this month; the one you choose follows it." : "Nothing is sold today.", rows };
     });
-    const sum4 = all.reduce((n, x) => n + x.bids[0].pp, 0);
+    const sum4 = all.reduce((n, x) => n + x.bids[0].pp, 0), sold = soldNow(g2), running = sold.said.length ? `Sold: ${listed17(sold.said)}. ` : "";
     return {
       id: "goods",
       title: "YOUR GOODS FOR SALE",
-      headline: all.length ? `${all.length === 1 ? "One of your goods waits" : `${all.length} of your goods wait`} for a buyer: ${money6(sum4)} a month at the best bids` : "Nobody bids for your goods this month",
-      note: all.length ? `A contract runs ${term()} and pays every month the goods arrive.` : "When a contract runs out, or a country at war can reach you again, the bids come here.",
+      headline: all.length ? `${all.length === 1 ? "One of your goods waits" : `${all.length} of your goods wait`} for a buyer: ${money6(sum4)} a month at the best bids` : running ? `Your goods are sold for ${money6(sold.pp)} a month` : "Nobody bids for your goods this month",
+      note: all.length ? `${running}A contract runs ${term()} and pays every month the goods arrive.` : running ? `${running}New bids come here as a contract ends.` : "When a contract runs out, or a country at war can reach you again, the bids come here.",
       top: all.length > 1 ? [button("TAKE EVERY BEST BID", "goods:best", `Sells each of them to its highest bidder for ${term()}: ${money6(sum4)} a month together.`)] : [],
       sections
     };
@@ -154599,9 +154622,10 @@
   function overWater(s, cs, to) {
     const lead2 = cs[0];
     if (!lead2 || !allied(s, lead2.nat, to.ctrl) && !atWar(s, lead2.nat, to.ctrl) || cs.every((c) => !!c.airborne) || landJoins(s, lead2.reg, to.id)) return "";
-    if (!to.seas.length) return `${to.name} lies across the water and has no coast of its own: land an army on the coast first, then march inland.`;
+    const ours2 = allied(s, lead2.nat, to.ctrl);
+    if (!to.seas.length) return ours2 ? "" : `${to.name} lies across the water and has no coast of its own: land an army on the coast first, then march inland.`;
     const why = bySeaWhy(cs.map((c) => c.id), to.id).why;
-    return why ? `Only ships can take this army to ${to.name}. ${why}` : `${to.name} lies across the water. Press BY SEA on the army's card, then right-click ${to.name} again.`;
+    return why ? ours2 ? "" : `Only ships can take this army to ${to.name}. ${why}` : `${to.name} lies across the water. Press BY SEA on the army's card, then right-click ${to.name} again.`;
   }
   function approach2(ids2, to) {
     const s = game();
@@ -159228,6 +159252,14 @@ ${note4}`;
     }
     return bare2;
   }
+  function aimDoor(id) {
+    const door2 = (label, act2, tip) => [{ label, act: act2, ok: true, tip }];
+    if (id === "research") return door2("OPEN RESEARCH", "open:research", "The design offices: put a team to work there.");
+    if (id === "friend") return door2("OPEN DIPLOMACY", "open:diplomacy", "The countries of the world, and what each would say to you today.");
+    if (id === "trade") return door2("TRADE AGREEMENTS", "open:trade", "What the commerce of your towns is traded for, and who would sign.");
+    if ((id === "build" || id === "army" || id === "lift") && homeFrontOn()) return door2("OPEN BUILD", "open:home", "Every town of yours on one board, with raising forces and everything on order.");
+    return [];
+  }
   function aimSection(s, me) {
     const a = aimView(s, me);
     if (a.state === "none") return null;
@@ -159242,7 +159274,7 @@ ${standing8}`,
         nat: r ? r.ctrl : "",
         title: `${a.done ? "✓" : "○"}  ${a.label}`,
         lines: [a.line],
-        buttons: r ? [{ label: "GO THERE", act: `goto:region:${r.id}`, ok: true, tip: "Looks at the place on the map." }] : []
+        buttons: [...r ? [{ label: "GO THERE", act: `goto:region:${r.id}`, ok: true, tip: "Looks at the place on the map." }] : [], ...a.state === "open" && !a.done ? aimDoor(a.id) : []]
       }]
     };
   }
