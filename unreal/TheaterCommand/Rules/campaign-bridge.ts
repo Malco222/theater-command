@@ -73,7 +73,7 @@ import { visibleArmies } from '../../../src/campaign/turn';
 import { DEPTH, deskDef, deskRan, type DeskId } from '../../../src/campaign/depth';
 import { deskRuns } from '../../../src/campaign/desks';
 import { staffSells } from '../../../src/campaign/staffsells';
-import { NO_ROOM, joinsWords } from '../../../src/campaign/billets';
+import { NO_ROOM, joinsWords, whyNoPlace } from '../../../src/campaign/billets';
 import { savingWords, setStaffSpends, shareNote, shareTip, spendsNow, spentOf, staffSpendsOn } from '../../../src/campaign/staffspends';
 import { LEAGUE, LEAGUE_SIGNS, leagueFounded, leagueMembers, type PathId } from '../../../src/campaign/league';
 import { causeLine, causeRow, commonCause } from '../../../src/campaign/commoncause';
@@ -2126,13 +2126,14 @@ function glanceCan(s: Game, id: number, up: boolean) {
 
 /** Something on order, as a line: what, where, when it is due, and whether the order can still be taken back. */
 function orderLine(s: Game, b: Build, book: CityBook[] = ordersBookOf(s)) {
-  const months = Math.max(0, b.eta - s.turn);
+  // (A corps that is ready and waits for room at home says so where its month stood: billets.ts.)
+  const waits = b.waits !== undefined, months = waits ? 0 : Math.max(0, b.eta - s.turn);
   // (for the city card's "Forming here": its sign, what it is, and how far along it is, as the rules have them)
   const shownAs = book.find((c) => c.region === b.region && !c.spied)?.lines.find((l) => l.id === b.id);
   return {
     id: b.id, what: b.what, name: b.name, region: b.region, where: s.regions[b.region]?.name ?? '',
-    due: turnToDate(b.eta).label, months, cost: b.cost, canCancel: canCancel(s, b) && humanUp(s),
-    sign: shownAs?.mark ?? '', star: !!shownAs?.elite, words: upFirst(shownAs?.label ?? b.name),
+    due: waits ? 'when there is room at home' : turnToDate(b.eta).label, months, cost: b.cost, canCancel: canCancel(s, b) && humanUp(s),
+    sign: shownAs?.mark ?? '', star: !!shownAs?.elite, words: `${upFirst(shownAs?.label ?? b.name)}${waits ? ', waits for room' : ''}`,
     share: shownAs ? Math.min(1, Math.max(0, shownAs.done / shownAs.need)) : b.eta > b.ordered ? Math.min(1, Math.max(0, (s.turn - b.ordered) / (b.eta - b.ordered))) : 1,
     // (Release 2, unitcards.ts, behind its switch) A corps of the player's that is forming can be rushed a month sooner:
     // what a month costs, why not ('' if it can), the months already cut, and whether it formed round veterans. Absent
@@ -5473,7 +5474,7 @@ function quietStaffLine(s: Game, texts: string[]): string {
   let none = '';
   try {
     const gone = s.human && staffRunsDesk(s, 'build') ? menGone(s, s.nations[s.human]) : null;
-    if (gone) none = `Your staff can raise no new corps: the reserve has no men left${gone.early || gone.wide ? ', and you can call up more of your people (THE RESERVE OF MEN)' : ''}.`;
+    if (gone) none = `Your staff can raise no more corps for now: the reserve has no men left${gone.early || gone.wide ? ', and you can call up more of your people (THE RESERVE OF MEN)' : ''}.`;
   } catch { none = ''; }
   const parts = [sum ? `Your staff spent ${sum.toLocaleString('en-US')}${things ? `: ${things}` : ' in your towns'}.` : '', ...sold.slice(0, 2).map((x) => `Your ministers ${x}.`), saves ? (sum ? saves.replace(/^Your staff/, 'It') : saves) : none];
   return parts.filter(Boolean).join(' ');
@@ -6458,7 +6459,7 @@ function province(id: number) {
               const no = own ? null : whyNoSize(s, me, kind, d, id);
               // (the money and the men are counted for this size by whyNoSize: a reserve too small for the arm's own three
               // divisions may still fill one)
-              const arms = o?.why && !o.poor && !o.why.startsWith(NO_MEN) ? o.why : null;
+              const arms = o?.why && !o.poor && !o.why.startsWith(NO_MEN) && !o.why.startsWith(NO_ROOM) ? o.why : null;
               return {
                 // (the old guns in this depot take their share off every size: release 2, 'Hand-me-down guns')
                 divs: d, cost: own ? shown(price) : shown(handDownPrice(s, me, kind, id, t?.cost ?? 0)), months: corpsTurns(s, kind, id, own ? specOf(s, kind)?.months ?? spec.months : t?.months ?? spec.months),
@@ -10551,6 +10552,15 @@ function againPlan(s: Game): { when: string; go: { key: string; region: number; 
 }
 
 /** Everything the board shows, worked out once: the rules' own lists, in the player's money. */
+/** The divisions in an arsenal offer's size ("3 divisions"), 0 where it names none. */
+const specDivs = (size: string): number => { const m = /^(\d+) division/.exec(size); return m ? Number(m[1]) : 0; };
+/**
+ * Why a size the board offers cannot be ordered where it is neither money nor men that are short: what holds the arm
+ * whatever its size, or no room at home for a corps of this one (billets.ts). Null where money or men alone stand in
+ * the way. (Slovakia with every place taken read "1 short: the treasury holds 3,224" at a price of 1,600.)
+ */
+const sizeHeld = (s: Game, nat: string, o: ReturnType<typeof arsenalOffers>[number], divs: number): string | null =>
+  (!o.poor && !(o.why ?? '').startsWith(NO_MEN) && !(o.why ?? '').startsWith(NO_ROOM) && !(quick(s) && (o.why ?? '').startsWith(NO_RIFLES)) ? o.why : whyNoPlace(s, nat, o.key.slice(6) as Kind, divs, o.at));
 /**
  * (Release 2; the campaign playtest of 22 December 2026, find E: for Greece the BUILD board's Infantry card read "4,565
  * short ... 20 months of saving away" for the arm's own three divisions, while one division, which a town's TROOPS tab
@@ -10566,12 +10576,8 @@ function againPlan(s: Game): { when: string; go: { key: string; region: number; 
  * money or the research is not there for yet is offered at its smallest size, the first he can have. The same while every
  * factory that could build it is busy: the size is the one the line's next turn would bring, and the price stays.)
  */
-/** The divisions in an arsenal offer's size ("3 divisions"), 0 where it names none. */
-const specDivs = (size: string): number => { const m = /^(\d+) division/.exec(size); return m ? Number(m[1]) : 0; };
 interface BoardSize {
   divs: number; own: number; cost: number; months: number; ok: boolean; men: boolean; fullMen: boolean; fullIn: number;
-  /** Something other than money, men or rifles holds it: research, a factory, a free line. The arsenal's own reason stands then. */
-  held: boolean;
   /** Set where the store of rifles is what this size waits on (rifles.ts), in its own sentence. */
   arms: string | null;
 }
@@ -10602,11 +10608,14 @@ function boardSize(s: Game, nat: string, o: ReturnType<typeof arsenalOffers>[num
   }
   // (Held by a busy line or the research alone, with the money, the men and the rifles there for the arm's own size: that size stands.)
   if (held && whyNoSize(s, nat, kind, own, at) === null) return null;
+  // (Nor one that would find no room at home, while a smaller one would; with room for none the arm's own card says so: billets.ts.)
+  const fits = sizes.filter((x) => x.pays || whyNoPlace(s, nat, kind, x.divs, at) === null);
+  if (full && !fits.length) return null;
   // (With Quick building on, what cannot be paid for yet stands at its smallest size, the first he can have. Until 24
   // December's look on the Mac an arm that two months would pay for whole went back to its own size then: one division
   // of tanks ordered for 3,300, and the same card said 6,600, as if the price had doubled.)
-  const pick = sizes.find((x) => x.pays) ?? (quick(s) ? sizes[sizes.length - 1] : near ? undefined : sizes.find((x) => x.men && x.wait <= 6) ?? sizes[sizes.length - 1]);
-  return pick ? { divs: pick.divs, own, cost: pick.cost, months: pick.months, ok: pick.pays && !held, men: pick.men, fullMen: menFor(own), fullIn, held, arms: pick.men && pick.wait === 0 ? noRifles(s, nat, pick.divs, kind) : null } : null;
+  const pick = sizes.find((x) => x.pays) ?? (quick(s) ? sizes[sizes.length - 1] : near ? undefined : fits.find((x) => x.men && x.wait <= 6) ?? fits[fits.length - 1] ?? sizes[sizes.length - 1]);
+  return pick ? { divs: pick.divs, own, cost: pick.cost, months: pick.months, ok: pick.pays && !held, men: pick.men, fullMen: menFor(own), fullIn, arms: pick.men && pick.wait === 0 ? noRifles(s, nat, pick.divs, kind) : null } : null;
 }
 
 function homeBoard(s: Game): HomeBoard | null {
@@ -10696,7 +10705,7 @@ function homeBoard(s: Game): HomeBoard | null {
     return {
       ...whole, label: `${o.label}, ${sized}`, cost: shown(small.cost), months: small.months,
       note: `${small.men ? menSaid(small.divs) : ''}Smaller than the usual corps of ${small.own} divisions (${shown(o.cost).toLocaleString('en-US')})${far}. A town's TROOPS tab raises any size.`,
-      ok: up && small.ok, why: !up ? notUp : small.ok ? '' : small.arms ? small.arms : small.men ? shortWords(small.cost, me.pp, earns, 'en-US') : widerHint(s, me.id, `The reserve of men cannot fill ${sized}.${wait}`) ?? '',
+      ok: up && small.ok, why: !up ? notUp : small.ok ? '' : sizeHeld(s, me.id, o, small.divs) ?? small.arms ?? (small.men ? shortWords(small.cost, me.pp, earns, 'en-US') : widerHint(s, me.id, `The reserve of men cannot fill ${sized}.${wait}`) ?? ''),
       act: `home:raise:${o.key.slice(6)}:${small.divs}`,
     };
   });
@@ -10763,6 +10772,9 @@ function warWorkWords(s: Game, nat: string): string {
     : `At peace only ${share} in 100 of your factories work for war, so money is short. More join as the war comes nearer, and all of them once you are in it.`;
 }
 
+/** What a press reads for a country attacked before its own first month, as Poland is in 1939. */
+const EVE_WORDS = 'Your enemy moves first. Place your army, then end the month. After that you can build.';
+
 /** The BUILD screen with the city picked on it (-1 for none), or null where Quick building is off or the player is out of the war. */
 function raiseScreen(s: Game, sel: number) {
   const me = s.human ? s.nations[s.human] : null;
@@ -10774,7 +10786,7 @@ function raiseScreen(s: Game, sel: number) {
     if (!small) return null;
     return {
       divs: small.divs, cost: small.cost, months: small.months, ok: small.ok,
-      why: small.ok ? null : small.held ? o.why : small.arms ? small.arms : small.men ? 'The treasury cannot cover it.' : `The reserve of men cannot fill ${small.divs === 1 ? 'one division' : `${small.divs} divisions`}.`,
+      why: small.ok ? null : sizeHeld(s, me.id, o, small.divs) ?? small.arms ?? (small.men ? 'The treasury cannot cover it.' : `The reserve of men cannot fill ${small.divs === 1 ? 'one division' : `${small.divs} divisions`}.`),
       note: `Smaller than the usual ${small.own} divisions${o.cost > 0 ? `, which cost ${shown(o.cost).toLocaleString('en-US')}` : ''}.${((w) => (w ? ` ${w}` : ''))(joinsWords(s, me.id, o.key.slice(6) as Kind, small.divs, o.at))}`,
     };
   };
@@ -10790,7 +10802,7 @@ function raiseScreen(s: Game, sel: number) {
   };
   const turnsWord = (t: number): string => `${t} turn${t === 1 ? '' : 's'}`;
   // (Attacked before his own first month, as Poland is in 1939, he places his army and builds nothing yet: said in the opening's own words.)
-  const notYet = onEve(s) ? 'Your enemy moves first. Place your army, then end the month. After that you can build.' : 'It is not your month.';
+  const notYet = onEve(s) ? EVE_WORDS : 'It is not your month.';
   const units = b.units.map((u) => ({
     key: u.key, id: u.id, group: u.group, name: u.name, best: u.best, beware: u.beware, own: u.own, size: u.size, cost: shown(u.cost), turns: u.turns,
     state: !up && u.state === 'ready' ? 'wait' : u.state, why: !up ? notYet : u.why ?? '', city: u.city, where: s.regions[u.city] ? townName(s.regions[u.city]) : '', faster: u.faster, note: u.note,
@@ -10805,7 +10817,7 @@ function raiseScreen(s: Game, sel: number) {
         k: x.k, ok: x.ok, n: x.n, text: x.k === 'money' ? `${n(shown(u.cost))} in the treasury` : x.text, tail: x.k === 'money' ? (x.ok ? `you have ${n(money)}` : saving(u.cost)) : x.tail,
         // (One press does something about it: its words, what it costs and takes, and why it cannot be pressed now.)
         fix: f ? f.label : '', terms: f ? (f.do === 'callup' ? `${f.capital} political capital` : `${price ? `${n(price)}, ` : ''}${turnsWord(f.turns)}`) : '',
-        act: f ? (f.do === 'research' ? `raise:research:${f.id}` : f.do === 'callup' ? 'men:wider' : `raise:${f.do}:${f.region}`) : '', can: !!f && up && f.why === null, whyNot: f ? (!up ? 'It is not your month.' : f.why ?? '') : '',
+        act: f ? (f.do === 'research' ? `raise:research:${f.id}` : f.do === 'callup' ? 'men:wider' : `raise:${f.do}:${f.region}`) : '', can: !!f && up && f.why === null, whyNot: f ? (!up ? notYet : f.why ?? '') : '',
       };
     }),
   }));
@@ -10820,7 +10832,7 @@ function raiseScreen(s: Game, sel: number) {
 /** The BUILD screen's own presses: 'raise:order:<how many>:<city or -1>:<key>', 'raise:factory:<region>', 'raise:yard:<region>', 'raise:research:<technology>'. */
 function raisePress(s: Game, part: string[]): { ok: boolean; note: string } {
   const me = s.human;
-  if (!me || !humanUp(s) || onEve(s)) return { ok: false, note: 'It is not your month.' };
+  if (!me || !humanUp(s) || onEve(s)) return { ok: false, note: me && onEve(s) ? EVE_WORDS : 'It is not your month.' };
   if (part[1] === 'research') {
     const why = whyNotOrderResearch(s, part[2]), t = TECH_TREE.techs.find((x) => x.id === part[2]);
     const ok = !why && orderResearch(s, part[2]);
@@ -12193,7 +12205,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       const kind = part[2] as Kind, divs = Number(part[3]);
       const nat = s.human;
       const offer = arsenalOffers(s, -1).find((o) => o.key === `corps:${kind}`);
-      const why = !nat || !humanUp(s) || onEve(s) ? 'It is not your month.' : !offer || offer.at < 0 ? 'That cannot be ordered now.' : offer.why && !offer.poor && !offer.why.startsWith(NO_MEN) ? offer.why : whyNoSize(s, nat, kind, divs, offer.at);
+      const why = !nat || !humanUp(s) || onEve(s) ? 'It is not your month.' : !offer || offer.at < 0 ? 'That cannot be ordered now.' : offer.why && !offer.poor && !offer.why.startsWith(NO_MEN) && !offer.why.startsWith(NO_ROOM) ? offer.why : whyNoSize(s, nat, kind, divs, offer.at);
       const b = why || !nat || !offer ? null : orderSizedCorps(s, nat, kind, offer.at, divs);
       ok = !!b;
       note = b ? `${b.name} ordered. Due ${turnToDate(b.eta).label}.` : why ?? 'That cannot be ordered now.';

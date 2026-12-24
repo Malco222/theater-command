@@ -518,7 +518,9 @@ export function sizeTerms(g: Game, nat: string, kind: Kind, divs: number): { div
  */
 export function whyNoSize(g: Game, nat: string, kind: Kind, divs: number, region = -1): string | null {
   if (!ownCorpsOn(g)) return 'Building your own corps is switched off in Options.';
-  if (!mine(g, nat)) return 'Only your own corps can be built to size.';
+  // (Also while his staff runs the building desk: he may order the arm's own size then, and a small country's treasury
+  // seldom covers that. Hungary with 3,249 in hand read "The treasury cannot cover it" on a division at 1,600.)
+  if (nat !== g.human || !budgeted(g) || !g.nations[nat]?.alive) return 'Only your own corps can be built to size.';
   if (isTeam({ kind }) || kind === 'fort') return 'A support team is one brigade.';
   if (!specOf(g, kind)) return 'That arm cannot be raised.';
   if (!Number.isInteger(divs) || divs < SIZES.least || divs > SIZES.most) return `A corps has ${SIZES.least} to ${SIZES.most} divisions.`;

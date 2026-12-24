@@ -52,7 +52,7 @@ import { staffKnows } from './staffknows';
 import { noScript } from './noscript';
 import { QUICK, quick, quickNeeds, quickTurns, specialTurns } from './quickbuild';
 import { captured, corpsTurns, kindSlot, lineFree, pickSite } from './lines';
-import { billeted, joinHome, waitForRoom, whyNoPlace } from './billets';
+import { billeted, joinHome, joinsOne, meantFor, waitForRoom, whyNoPlace } from './billets';
 
 export interface BuildSpec { label: string; divs: number; cost: number; months: number; blurb: string }
 
@@ -669,6 +669,8 @@ export function orderCorps(g: Game, nat: string, kind: Kind, region: number, rev
   if (old) b.revive = old.id;
   if (cost < listed) handDownTaken(g, nat, b);
   if (rifles > 0) b.rifles = rifles;
+  // (Release 2, billets.ts: with no place left at home the player's order is for divisions of a corps that stands.)
+  if (!old && billeted(g, nat) && joinsOne(g, nat, kind, divs, region)) meantFor(g, nat, b, true);
   n.queue.push(b);
   return b;
 }
@@ -871,14 +873,16 @@ export function deliver(g: Game, nat: string): void {
     // The player's new corps are as well trained as the instructors he has sent home can make them.
     const drilled = (x: Region): number => (nat === g.human ? raisedXp(g, nat) : FRESH.xp) + campXp(g, x.id);
     // (Release 2, billets.ts: his staff's smaller corps fill up those that stand; and where no place is left, a new corps' divisions join one too, or it waits.)
-    if (b.joins && joinHome(g, nat, b, drilled(r), FRESH.org, false)) continue;
     let at: Region | null = room(r) ? r : null;
     if (!at && n.capital >= 0 && room(g.regions[n.capital])) at = g.regions[n.capital];
     if (!at) at = g.regions.find((x) => room(x) && x.fac > 0) ?? g.regions.find(room) ?? null;
-    if (!at) {
-      if (billeted(g, nat) && !joinHome(g, nat, b, drilled(r), FRESH.org, true)) waitForRoom(g, nat, b);
-      continue; // nowhere left to form up
+    if (billeted(g, nat) && (b.joins !== undefined || !at)) {
+      if (joinHome(g, nat, b, drilled(r), FRESH.org, !at)) continue;
+      // (The corps they were ordered for is gone or full: they form one of their own, by its own name.)
+      if (b.joins !== undefined) { delete b.joins; b.name = corpsName(nat, b.kind!, n.corpsNo++); }
+      if (!at) waitForRoom(g, nat, b);
     }
+    if (!at) continue; // nowhere left to form up
     if (b.cadre !== undefined) {
       const i = (n.cadres ?? []).findIndex((x) => x.id === b.cadre);
       if (i < 0) continue;

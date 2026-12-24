@@ -39,7 +39,7 @@ import { HAND_DOWN, handDownPrice } from './unitcards';
 import { theGroupName } from './groupname';
 import { QUICK, quick, quickNeeds, quickTurns, worksAreFactories } from './quickbuild';
 import { busyWords, buildsWing, captured, cityTurns, corpsTurns, kindSlot, pickSite, wingSite, worksAt } from './lines';
-import { joinsWords, whyNoPlace } from './billets';
+import { joinsWords, noRoomAtAll, whyNoPlace } from './billets';
 
 export type Wing = 'ftr' | 'bmr';
 export type Hull = ShipClass | 'tp';
@@ -747,7 +747,8 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
       key: `corps:${kind}`, group: 'army', label: spec.label, blurb: spec.blurb, size: plural(spec.divs, 'division'), cost, months: corpsTurns(g, kind, at, spec.months),
       upkeep: budgeted(g) ? corpsUpkeep(kind, spec.divs) : 0, at,
       note: at < 0 ? '' : joinsWords(g, nat, kind, spec.divs, at) || `Forms up at ${where}${at !== sel && r && canRaiseKind(g, nat, r, kind) ? `: ${r.name} is busy` : need && at !== sel && r && canRaise(g, nat, r) ? `: ${r.name} has not the ${plural(need, 'factory', 'factories')} this needs` : ''}.${cost < listed ? ` Old guns wait in its depot: ${Math.round(HAND_DOWN.off * 100)}% off.` : ''}`,
-      why: held?.why ?? (at < 0 ? noSite(g, nat, kind, need) : whyNoPlace(g, nat, kind, spec.divs, at) ?? noMen(spec.divs) ?? noRifles(spec.divs, kind) ?? poor(cost)),
+      // (Where one division would still find room, the men come before the room: with none left it is men he wants, and a call-up brings them.)
+      why: held?.why ?? (at < 0 ? noSite(g, nat, kind, need) : noRoomAtAll(g, nat, kind, spec.divs, at) ?? noMen(spec.divs) ?? whyNoPlace(g, nat, kind, spec.divs, at) ?? noRifles(spec.divs, kind) ?? poor(cost)),
       ...(held ? { tech: held.tech } : {}),
       ...menFor(spec.divs),
       ...riflesFor(spec.divs),
