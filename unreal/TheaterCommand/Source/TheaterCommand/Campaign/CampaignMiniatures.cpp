@@ -1979,17 +1979,13 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 						// four by four, so that it follows the skin under it. Or, for a group of the division that wore
 						// one, a white triangle, its foot where AirHullOwn has it from the square's own place.)
 						const int32 MarkFirst = Fresh.Vertices.Num();
-						const FVector Out = Facing.GetSafeNormal();
-						const FVector Ahead = FMath::Abs(Out.Z) > 0.8 ? FVector(1.0, 0.0, 0.0) : FVector(0.0, 0.0, 1.0);
-						const FVector Up = (Ahead - Out * FVector::DotProduct(Ahead, Out)).GetSafeNormal(), Along = FVector::CrossProduct(Up, Out);
+						// (worked out in her file's own frame, as her letters are, and turned back: these points have X and Y
+						// the other way, and a triangle moved along X here stood a quarter of a metre ahead of its letter)
+						auto Turned = [](const AirHullPack::V3& P) { return FVector(-P.X, -P.Y, P.Z); };
+						const AirHullOwn::GroupShape Shape({ -At.X, -At.Y, At.Z }, { -Facing.X, -Facing.Y, Facing.Z }, Mark.Radius, bGroupTriangle);
+						const FVector Out = Turned(Shape.Out);
 						const FColor White = FLinearColor(FColor::FromHex(TEXT("CECCC0"))).ToFColor(true);
-						const FVector Foot = At + (FMath::Abs(Out.Z) > 0.8 ? Up * (AirHullOwn::TriWingX - AirHullOwn::WingX)
-							: FVector(AirHullOwn::TriFinX - AirHullOwn::FinX, 0.0, AirHullOwn::TriFinZ - AirHullOwn::FinSquareZ));
-						auto Place = [&](int32 A, int32 B)
-						{
-							const std::array<double, 2> Tri = AirHullOwn::TriAt(A * 0.5 - 1.0, B * 0.25);
-							return (bGroupTriangle ? Foot + Along * Tri[0] + Up * Tri[1] : At + (Along * (A * 0.5 - 1.0) + Up * (B * 0.5 - 1.0)) * Mark.Radius) + Out * 0.006;
-						};
+						auto Place = [&](int32 A, int32 B) { return Turned(Shape.Point(A * 0.5 - 1.0, B * 0.25)) + Out * 0.006; };
 						for (int32 A = 0; A < 4; ++A)
 						{
 							for (int32 B = 0; B < 4; ++B)
@@ -1999,7 +1995,7 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 						}
 						if (bMarkFit)
 						{
-							DrapeMark(Fresh, MarkFirst, bGroupTriangle ? Foot + Up * (AirHullOwn::TriTall * 0.4) : At, Facing, bGroupTriangle ? AirHullOwn::TriTall * 0.75 : Mark.Radius * 1.45, *Raw, MarkSkin);
+							DrapeMark(Fresh, MarkFirst, Turned(Shape.Middle()), Facing, Shape.Reach(), *Raw, MarkSkin);
 						}
 					}
 					else

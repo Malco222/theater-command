@@ -4158,3 +4158,16 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: Bremen by day, from above and riding a Mustang: a steel sky, clouds with shape, metal that is grey; a B-17's
    letters and star still read; the city under the deck no darker than hard to see; flames still bright. Wrong: a murky
    picture, enemies lost against the sky, the menus darker.
+147. **A group's letter in the middle of its triangle** (release 2, 24 December 2026; a repair, no row). Brian: "The C on the
+   bomber isn't centered". The letters are laid in her file's frame, her nose at +X; the white shape is laid by
+   CampaignMiniatures.cpp on points whose X and Y run the other way, and the triangle's foot was moved along X there with the
+   sign of the file. So on her fin the triangle stood 0.24 m ahead of its letter, and on her wing it pointed aft with the letter
+   on its apex. The squares are the same both ways round and were right. The cloud test laid its own triangle in the file's
+   frame, so it saw nothing.
+   Now `AirHullOwn::GroupShape` is the one place that knows the shape, in the file's frame; the game turns her mark into it and
+   each point back, and the test lays the same. A letter's strokes are also cut off at its own box where they ran more than
+   2 cm past it: the points of an M, an N, a V and a W reached up to 15 cm lower than any other letter.
+   Tests: air_hull_test, every letter A to Z on both sides of her fin and on her wing, on a square and on a triangle: at most
+   9 mm to one side, at least 10 cm of white all round it.
+   Look for, on the Mac: Bremen with the 303rd: C in the middle of the triangle on her fin; on her starboard wing, from above,
+   a triangle that points ahead with the C upright in it. It moves a mark only: no pack, sheet or TC_REBUILD.
