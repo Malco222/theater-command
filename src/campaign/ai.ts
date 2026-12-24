@@ -61,6 +61,7 @@ import {
   hasRoom, hostileUnits, worksAgainst, limitAttackers, moveCorps as moveTo, moveCost, nearHarbour, pastStores, probeLine, probeRules, probeWeight, putToSea, railMove, railReach, resolveBattle, sailOn, shipMove, shoreRoom, takeOut, voyagesOf, weekOf, whyNoProbe, worksOf,
 } from './game';
 import { fitCount, fitWave, fits, islandOf, roomForDivision, roomLeft } from './islands';
+import { TWO, longestWaiting, remnant, twoOceansOn } from './twooceans';
 import { blunted } from './wornout';
 import { waitsForStorm } from './stormwait';
 import { noScript } from './noscript';
@@ -2636,6 +2637,22 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
       g.flags[cnt] = k + 1;
       g.flags[at] = g.turn;
     } else { delete g.flags[cnt]; delete g.flags[at]; }
+    // (Release 2, twooceans.ts, behind its switch: so does a shore whose sea the enemy's fleet keeps closed to the troopships.)
+    if (twoOceansOn(g)) {
+      const sk = `st:hopShut:${nat}:${r.id}`, sa = `st:hopShutAt:${nat}:${r.id}`;
+      if (plan?.bar) {
+        const k = g.flags[sa] === g.turn - 1 ? g.flags[sk] ?? 0 : 0;
+        if (k >= TWO.shut) {
+          delete g.flags[sk];
+          delete g.flags[sa];
+          g.flags[`st:hopOff:${nat}:${r.id}`] = g.turn;
+          hopWatch.tell?.({ nat, kind: 'aside', to: r, from: pick.q, force: pick.w, why: 'closed sea' });
+          continue;
+        }
+        g.flags[sk] = k + 1;
+        g.flags[sa] = g.turn;
+      } else { delete g.flags[sk]; delete g.flags[sa]; }
+    }
     aim(pick.q, r);
     taken(pick.w);
     if (hopWatch.tell) {
@@ -2659,7 +2676,8 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     near.sort(byWorth); far.sort(byWorth);
     const havens = g.regions
       .filter((p) => p.port && p.seas.length > 0 && pacificGround(g, p) && allied(g, nat, p.ctrl) && !harbourShut(g, nat, p) && !hostileUnits(g, p, nat).length && !hasFront(p) && !lineShut(g, nat, p) && !p.nb.some((j) => hostileUnits(g, g.regions[j], nat).length > 0))
-      .map((p) => ({ p, far: seaPath(g, nat, p, r, { max: range, surprise: true })?.length ?? Infinity }))
+      // (Release 2, twooceans.ts, behind its switch: only to a harbour with a way to that shore open to the troopships now.)
+      .map((p) => ({ p, far: seaPath(g, nat, p, r, { max: range, surprise: !twoOceansOn(g) })?.length ?? Infinity }))
       .filter((x) => x.far < Infinity)
       .sort((a, b) => a.far - b.far || a.p.id - b.p.id);
     const room = (p: Region): number => roomLeft(g, p, nat, friendlyUnits(g, p, nat).length);
@@ -3021,7 +3039,8 @@ export function ferry(g: Game, nat: string): void {
   }
   // The ocean runs. (Ruling 190, point 5: the special formation a run of the Pacific's names sails on that run
   // before any other corps, and on no other run while that one is worked: the Marines. None with the far side off.)
-  const runs = oceanRuns(g, nat);
+  // (Release 2, twooceans.ts, behind its switch: the run whose ships have waited longest has the first call on the next corps.)
+  const runs = twoOceansOn(g) ? longestWaiting(g, nat, oceanRuns(g, nat)) : oceanRuns(g, nat);
   const leads = new Set(runs.map((r) => firstOnRun(r.ocean)).filter((x): x is string => !!x));
   const quays = new Set(runs.map((r) => r.from.id));
   for (const run of runs) {
@@ -3058,7 +3077,8 @@ export function ferry(g: Game, nat: string): void {
     // run brings it to its quay. The formation a run of the Pacific's names comes down first, whoever already stands
     // on the quay, until one of it is there: ruling 190, point 5.)
     const want = Math.min(spare, Math.ceil(2 * run.share * n.sealift));
-    let have = run.from.units.filter((u) => u.nat === nat && !u.dead && !u.hold && u.kind !== 'fort' && u.kind !== 'eng' && !theirs(u)).length;
+    // (Release 2, twooceans.ts: nor a beaten garrison's remnant, which no ship will carry. None with the switch off.)
+    let have = run.from.units.filter((u) => u.nat === nat && !u.dead && !u.hold && u.kind !== 'fort' && u.kind !== 'eng' && !theirs(u) && !remnant(g, u)).length;
     for (const u of run.from.units) if (u.nat === nat && !u.hold && !theirs(u)) massed.add(u.id);
     let lacks = !!lead && !run.from.units.some((u) => u.nat === nat && !u.dead && u.elite === lead);
     if (have >= want && !lacks) continue;

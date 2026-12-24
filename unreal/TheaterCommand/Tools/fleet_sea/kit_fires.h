@@ -113,7 +113,7 @@ namespace KitFires
 	class Scene
 	{
 	public:
-		bool Begin(const std::string& Recipe, const std::string& Picture, std::function<double(double, double)> InHeight, double WindEast, double WindNorth)
+		bool Begin(const std::string& Recipe, const std::string& Picture, std::function<double(double, double)> InHeight, double WindEast, double WindNorth, const std::string& Over = std::string())
 		{
 			std::ifstream File(Recipe);
 			std::stringstream Text;
@@ -122,6 +122,16 @@ namespace KitFires
 			std::string Error;
 			if (!LandJson::Parse(Text.str(), Parsed, Error) || !Pictures.Read(Picture)) { return false; }
 			Book.Walk(Parsed, "");
+			if (!Over.empty())
+			{
+				// (a recipe laid over it, as FBattleEffects::LayOver lays one)
+				std::ifstream File2(Over);
+				std::stringstream Text2;
+				Text2 << File2.rdbuf();
+				LandJson::Json Laid2;
+				if (!LandJson::Parse(Text2.str(), Laid2, Error)) { return false; }
+				Book.Walk(Laid2, "");
+			}
 			Up = std::move(InHeight);
 			Kit.Setup(&Book, [](void*, double, double) { return 0.0; }, nullptr, 23);
 			Kit.SetSrgbBytes(true);

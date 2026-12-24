@@ -81,8 +81,9 @@ function sideOf(g: Game, nat: string, cs: Corps[], weigh: (c: Corps) => number, 
   const N = g.nations[nat];
   const w = cs.map(weigh), lent = lentWeights(g, cs, weigh, arm);
   const tot = w.reduce((a, b) => a + b, 0) + lent.reduce((a, b) => a + b, 0) || 1;
+  // (An anti-tank brigade, Kind 'at', is an anti-tank battery on the field: rules.ts Team 'atg'.)
   const forces: ForceTicket[] = cs.map((c, i) => ({
-    corps: c.id, name: c.name, nat: c.nat, kind: c.kind, divs: c.divs, men: men(c), str: c.str, org: c.org, xp: c.xp,
+    corps: c.id, name: c.name, nat: c.nat, kind: c.kind === 'at' ? 'atg' : c.kind, divs: c.divs, men: men(c), str: c.str, org: c.org, xp: c.xp,
     ...(c.mor !== undefined ? { mor: c.mor } : {}), ...(c.dug ? { dug: true } : {}), ...(c.dn !== undefined ? { first: c.dn } : {}),
     // Each block is one of these divisions, named as the army tray names it (the UI and design directors, b358).
     divisions: divisionsOf(g, c).map((d) => ({ name: d.name, short: d.short, str: d.str, xp: d.xp, men: d.men })),

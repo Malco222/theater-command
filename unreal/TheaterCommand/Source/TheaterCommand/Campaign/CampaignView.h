@@ -996,6 +996,7 @@ struct FHomeOrder
 {
 	int32 Id = INDEX_NONE, Region = INDEX_NONE;
 	FString What, Name, Where, Due, Act;
+	FString Unit; // (release 2, Quick building) which unit it is, for its picture; empty for a works and with the switch off
 	int32 Months = 0, Cost = 0;
 	bool bCancel = false;
 	float Share = 0.0f; // how far along it is, 0 to 1
@@ -1014,9 +1015,74 @@ struct FHomeDesk
 	FString Act, Tip; // the press on the side that is not lit
 };
 
+// ---- (Release 2, Quick building: the BUILD screen; Brian, 24 December 2026: "I'm still confused on how we build vehicles
+// bombers fighters ships beyond just infantry", "I want the player to be able to build what they want based on how they
+// want to attack or defend", "fun and easy to know what is required to build these more advanced units") ----
+// Everything the UNITS side of the board shows, as the rules hand it over (campaign-bridge.ts, raiseScreen).
+
+/** One thing a unit needs, met or not, and what one press does about it where it is missing. */
+struct FRaiseNeed
+{
+	FString Kind; // its sign: works, yard, town, line, tech, men, money, friend, field, limit, other
+	FString Text, Tail; // "1 factory", "Berlin has 4"
+	FString Fix, Terms, Act, WhyNot; // "Research Tank arm", "3 turns", the press, and why it cannot be pressed now
+	int32 Count = 0; // how many of them, for the card's short row of ticks: 0 where a tick says it all
+	bool bOk = false, bCan = false;
+};
+
+/** A unit that can be built, or could be once what it needs is there. */
+struct FRaiseUnit
+{
+	FString Key; // the arsenal's own key, "corps:arm", with "@1" behind it for a smaller size
+	FString Id; // what it is, for its picture: "arm", "heavy", "mg", "ftr", "bb"
+	FString Group, Name, Best, Beware, Size;
+	FString State; // ready, wait (not his month), poor (money alone is missing), busy (every line is taken), locked
+	FString Why, Where, Note, Ready; // Where is the city that builds it, Ready the month it would stand
+	int32 Cost = 0, Turns = 0, City = INDEX_NONE;
+	int32 Away = 0; // turns until the first could stand, with every missing need begun today
+	int32 Most = 0; // how many could be ordered at once now
+	int32 Save = 0; // turns of saving to its price: 0 where the treasury holds it, -1 where the treasury does not grow
+	bool bOwn = false, bFaster = false; // one of the nation's own formations; a big city that builds it a turn sooner
+	TArray<FString> Plans; // the ways of fighting it serves
+	TArray<FRaiseNeed> Needs;
+};
+
+/** One line of a city: a factory, a slip or the drill ground (foot), with what is being built on it. */
+struct FRaiseSlot
+{
+	FString Slot; // foot, works, slip, or new (a factory or a yard going up)
+	FString Id, Name, Act; // empty where the line is free; Act takes this month's order back
+	int32 Left = 0;
+};
+
+struct FRaiseCity
+{
+	int32 Region = INDEX_NONE, Works = 0, Yard = 0, Free = 0;
+	FString Name;
+	bool bCapital = false, bFaster = false, bCaptured = false;
+	TArray<FRaiseSlot> Slots;
+};
+
+/** A heading of the screen (FOOT AND CREWS), or a way of fighting (Break their line), with its words. */
+struct FRaiseChoice
+{
+	FString Id, Label, Hint;
+};
+
+struct FRaiseScreen
+{
+	bool bValid = false, bUp = false;
+	int32 Money = 0, Net = 0, Orders = 0, Picked = INDEX_NONE;
+	FString Road; // how far off the first tanks are, for a country that has none in reach
+	TArray<FRaiseChoice> Groups, Plans;
+	TArray<FRaiseUnit> Units;
+	TArray<FRaiseCity> Cities;
+};
+
 struct FHomeBoard
 {
 	bool bValid = false;
+	FRaiseScreen Raising; // (release 2, Quick building) the BUILD screen's units and cities; not valid with that switch off
 	FString Nation, Date;
 	bool bUp = false; // his month
 	int32 Money = 0, Net = 0;
@@ -1617,6 +1683,7 @@ struct FCampaignView
 	bool bRailTowns = false, bEvacWorks = false, bBuildersSoldiers = false; // (release 2, railtowns.ts; Brian 10 December 2026, "yes to all") rail towns, evacuate the works, builders or soldiers
 	bool bPressedTanks = false; // (release 2, pressed.ts; Brian 27 November 2026 05:23Z) captured tanks join the winner's armour
 	bool bCrewRoll = false; // (release 2, airpages.ts; Brian 27 November 2026 05:23Z) a bomber group's crews page
+	bool bQuickBuild = false; // (release 2, quickbuild.ts; Brian 24 December 2026) Quick building: one to three turns, a line for every factory
 	bool bWarDiary = false; // (release 2, diary.ts; Brian 27 November 2026 13:40Z) the war diary
 	bool bHeldLine = false; // (release 2, heldline.ts; Brian 27 November 2026 13:40Z) the 'held the line' medal
 	bool bArmisticeArmy = false; // (release 2, armistice.ts; the playtest's find of 22 December 2026) the armistice leaves Vichy France an army at home
@@ -1710,6 +1777,8 @@ struct FCampaignView
 	bool bPosts = false;
 	/** (Release 2, coastheld.ts) 'The conquered coast is watched': a computer staff's coast watch covers the harbours it has taken too. */
 	bool bCoastHeld = false;
+	/** (Release 2, twooceans.ts) 'America raises an army for two oceans': lost garrisons that came home no longer stop computer America raising corps. */
+	bool bTwoOceans = false;
 	/** (Captured orders) The arrows of the plans the player holds this month, as the rules give them (view 'orders'), and a stamp that changes when they do (0: none). */
 	TArray<FOrdersArrow> OrdersArrows;
 	uint32 OrdersStamp = 0;

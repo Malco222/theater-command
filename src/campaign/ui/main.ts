@@ -419,6 +419,8 @@ function symbol(kind: Kind, w: number, h: number): string {
     // Support teams (release 2): machine guns, a weapon's upward arrow on its tripod; mortars, a tube's arc over its plate.
     case 'mg': return `<path class="sym" d="M${w / 2} ${h * 0.78}V${h * 0.22}M${w * 0.38} ${h * 0.4}L${w / 2} ${h * 0.22}L${w * 0.62} ${h * 0.4}M${w * 0.36} ${h * 0.78}H${w * 0.64}"/>`;
     case 'mor': return `<path class="sym" d="M${w * 0.32} ${h * 0.75}Q${w / 2} ${h * 0.05} ${w * 0.68} ${h * 0.75}"/><circle class="symf" cx="${w / 2}" cy="${h * 0.75}" r="${h * 0.1}"/>`;
+    // Anti-tank guns: a wedge that stops what comes at it.
+    case 'at': return `<path class="sym" d="M0 ${h}L${w / 2} ${h * 0.12}L${w} ${h}"/>`;
   }
 }
 
@@ -440,6 +442,7 @@ function badge(kind: Kind): string {
     case 'eng': s = `<path class="bsym" d="M2 ${h - 1.4}V2H${w - 2}V${h - 1.4}M${w / 2} 2V${h - 2.2}"/>`; break;
     case 'mg': s = `<path class="bsym" d="M${w / 2} ${h - 1.2}V1.2M${w / 2 - 1.6} 2.8L${w / 2} 1.2L${w / 2 + 1.6} 2.8"/>`; break;
     case 'mor': s = `<path class="bsym" d="M2.2 ${h - 1.3}Q${w / 2} 0 ${w - 2.2} ${h - 1.3}"/>`; break;
+    case 'at': s = `<path class="bsym" d="M1.6 ${h - 1.2}L${w / 2} 1.2L${w - 1.6} ${h - 1.2}"/>`; break;
   }
   return `<g class="badge" transform="translate(14.4 8.2)"><rect width="${w}" height="${h}" rx="1"/>${s}</g>`;
 }

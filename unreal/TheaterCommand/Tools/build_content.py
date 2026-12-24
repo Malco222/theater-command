@@ -2835,8 +2835,10 @@ def build_land_surface(rows=False):
       cornfield's floor and a lane's dust have none), gathered in the picture itself and again where the turned
       reading is lush, missing where it is dry, so they never lie as an even rash.
     - Which way the ground leans (T_LandBump, from the grain's own heights), flattened with distance.
-    All of it only where the surface faces up: a steep bank keeps its paint. The mesh's alpha is not read (the ground
-    is painted at 255, which M_MapSurface takes as "not metal").
+    All of it only where the surface faces up: a steep bank keeps its paint, unless C++ says "Faces" (the row "bankfaces";
+    Brian, 24 December 2026, of all graphics: "Make it look great"): then a bank's side, a lane's wall or a trench's takes
+    the same grain and lean, read by the face's own side (along the ground, and up it), with no texture read more. The
+    mesh's alpha is not read (the ground is painted at 255, which M_MapSurface takes as "not metal").
 
     rows (M_LandFields, the row "fieldrows"; Brian, 24 December 2026: "improving the graphics", "like I'm watching a World
     War II movie"): from the general's height the fields were a blur, for the tiles' points lie four metres apart and
@@ -2884,6 +2886,19 @@ def build_land_surface(rows=False):
     # Where a point is on the ground, in metres, both ways round: (north, east) and, turned, (east, north).
     where = node(m, unreal.MaterialExpressionWorldPosition, -3600, 600)
     metres = times(m, node_from(m, unreal.MaterialExpressionComponentMask, where, -3400, 600, r=True, g=True, b=False, a=False), 0.01, -3250, 600)
+    # A steep face is read by its own side instead ("Faces": 0 none, 1 all of them): how high up it, and how far along it,
+    # by the north or the east, whichever it does not look to. face: how much of a face it is; steep: 1 where it is read so.
+    # Keep it as the cloud painter's (Tools/land_field/land_surface_picture.h, Lay).
+    outward = node(m, unreal.MaterialExpressionVertexNormalWS, -4600, 200)
+    face = times(m, sat(times(m, plus(m, times(m, mask(outward, "B", -4400, 200), -1.0, -4250, 200), 0.8, -4100, 200), 8.0, -3950, 200), -3800, 200),
+                 scalar(m, "Faces", 0.0, -3800, 300), -3650, 200)
+    steep = sat(times(m, plus(m, face, -0.5, -3500, 200), 10000.0, -3350, 200), -3200, 200)
+    to_east = sat(times(m, plus(m, one_in(m, unreal.MaterialExpressionAbs, mask(outward, "G", -4400, 300), -4250, 300),
+                                times(m, one_in(m, unreal.MaterialExpressionAbs, mask(outward, "R", -4400, 400), -4250, 400), -1.0, -4100, 400), -3950, 350), 10000.0, -3800, 400), -3650, 400)
+    along = lerp(m, mask(metres, "G", -3100, 380), mask(metres, "R", -3100, 460), to_east, -2950, 400)
+    height = times(m, mask(where, "B", -3400, 500), 0.01, -3250, 500)
+    flat_metres = metres
+    metres = lerp(m, metres, pair(m, height, along, -2950, 480), steep, -2900, 520)
     turned = pair(m, mask(metres, "G", -3100, 700), mask(metres, "R", -3100, 780), -2950, 740)
     uv_a = times(m, metres, scalar(m, "GrainTiling", 0.5, -2950, 560), -2800, 600)
     uv_b = plus(m, times(m, turned, scalar(m, "GrainTilingTurned", 0.365, -2800, 820), -2650, 740),
@@ -2910,19 +2925,23 @@ def build_land_surface(rows=False):
     # Only where the surface faces up: a bank's side or a lane's wall keeps its paint.
     skyward = mask(node(m, unreal.MaterialExpressionVertexNormalWS, -2600, -600), "B", -2400, -600)
     up = sat(times(m, plus(m, skyward, -0.55, -2250, -600), 4.0, -2100, -600), -1950, -600)
+    # (and on a steep face where "Faces" asks for it: read by its own side, above)
+    laid = node(m, unreal.MaterialExpressionMax, -1800, -600)
+    connect(up, "", laid, "A")
+    connect(face, "", laid, "B")
     # How far off it is, in metres: the grain fades from "DetailFadeStart" to "DetailFadeEnd".
     depth = times(m, node(m, unreal.MaterialExpressionPixelDepth, -2600, -400), 0.01, -2450, -400)
     fade_start = scalar(m, "DetailFadeStart", 12.0, -2450, -320)
     fade_span = plus(m, scalar(m, "DetailFadeEnd", 140.0, -2450, -240), times(m, fade_start, -1.0, -2300, -240), -2150, -240)
     fade = sat(over(plus(m, depth, times(m, fade_start, -1.0, -2300, -320), -2150, -400), fade_span, -2000, -400), -1850, -400)
     strength = times(m, times(m, scalar(m, "DetailGrain", 1.0, -1700, -500), lerp(m, 1.0, scalar(m, "DetailFar", 0.9 if rows else 0.35, -1850, -300), fade, -1700, -400), -1550, -450),
-                     up, -1400, -450)
+                     laid, -1400, -450)
 
     # Grass or soil, from the vertex colour itself: green over red is a sward (a pasture, a meadow, a lane's grass),
     # red over green is ground (bare earth, a lane's dust, the floor of a cornfield, a stubble).
     green = sat(plus(m, times(m, plus(m, (colour, "G"), times(m, (colour, "R"), -1.0, -2400, -800), -2250, -800), 12.0, -2100, -800), 0.6, -1950, -800), -1800, -800)
     # The trodden places of a pasture, where the soil shows: only on grass, only facing up.
-    wear = times(m, times(m, sat(times(m, (patch_a, "B"), scalar(m, "Wear", 1.0, -2100, -1000), -1950, -1000), -1800, -1000), green, -1650, -950), up, -1500, -950)
+    wear = times(m, times(m, sat(times(m, (patch_a, "B"), scalar(m, "Wear", 1.0, -2100, -1000), -1950, -1000), -1800, -1000), green, -1650, -950), laid, -1500, -950)
     grassy = times(m, green, one_in(m, unreal.MaterialExpressionOneMinus, wear, -1500, -850), -1350, -850)
 
     # The broad lie: value and warmth from the two readings of the patch picture.
@@ -2939,7 +2958,7 @@ def build_land_surface(rows=False):
     # November); "PatchSnow" how much of it the snow loses)
     snowy = sat(times(m, plus(m, (colour, "B"), -0.7, -1700, 1480), 8.0, -1550, 1480), -1400, 1480)
     unsnowed = plus(m, times(m, snowy, times(m, scalar(m, "PatchSnow", 0.85, -1550, 1560), -1.0, -1400, 1560), -1250, 1500), 1.0, -1100, 1500)
-    patch_on = times(m, times(m, scalar(m, "PatchStrength", 1.0, -1400, 1400), up, -1250, 1400), unsnowed, -1100, 1420)
+    patch_on = times(m, times(m, scalar(m, "PatchStrength", 1.0, -1400, 1400), laid, -1250, 1400), unsnowed, -1100, 1420)
     # Tussocks: the 40 m reading's, and fewer from the turned reading (larger there, a rank patch rather than a clump),
     # thick where the turned reading is lush (its warmth low), none where it is dry; on grass only.
     lush = sat(plus(m, times(m, (patch_b, "G"), -4.0, -1700, 1500), 3.0, -1550, 1500), -1400, 1500)
@@ -2968,9 +2987,12 @@ def build_land_surface(rows=False):
     base = times(m, times(m, times(m, base, broad, -650, 0), tinted_by, -500, 0), factor, -350, 0)
     if rows:
         # (the metres as plain numbers: the world's own hold more places than a Custom node takes; right for 32 km round)
-        plain = times(m, plus(m, one_in(m, unreal.MaterialExpressionFrac, plus(m, times(m, metres, 1.0 / 65536.0, -2950, 2300), 0.5, -2800, 2300), -2650, 2300), -0.5, -2500, 2300), 65536.0, -2350, 2300)
+        plain = times(m, plus(m, one_in(m, unreal.MaterialExpressionFrac, plus(m, times(m, flat_metres, 1.0 / 65536.0, -2950, 2300), 0.5, -2800, 2300), -2650, 2300), -0.5, -2500, 2300), 65536.0, -2350, 2300)
+        # (no rows up a steep face)
+        level = times(m, up, one_in(m, unreal.MaterialExpressionOneMinus, face, -2150, 2200), -2000, 2200)
         nothing = stand_in(True)
-        pins = {"LrWhere": plain, "LrLieA": mask((patch_a, "RGB"), "R", -2000, 2300), "LrLieB": mask((patch_b, "RGB"), "R", -2000, 2380), "LrUp": up,
+        pins = {"LrWhere": plain, "LrLieA": mask((patch_a, "RGB"), "R", -2000, 2300), "LrLieB": mask((patch_b, "RGB"), "R", -2000, 2380),
+                "LrUp": level,
                 "LrMap": node(m, unreal.MaterialExpressionTextureObjectParameter, -2000, 2500, parameter_name="FieldMap", texture=nothing, sampler_type=sampler_for(nothing)),
                 "LrRows": node(m, unreal.MaterialExpressionTextureObject, -2000, 2750, texture=rows_picture, sampler_type=sampler_for(rows_picture)),
                 # (its corner's metres east and north, how many of its points go to a metre; how wide and high it is)
@@ -3000,8 +3022,14 @@ def build_land_surface(rows=False):
     lean_b = lerp(m, leaning(m, bump_b, "A", "B", -2000, 1750), leaning(m, bump_b, "G", "R", -2000, 1850), grassy, -1400, 1800)
     lean = times(m, lerp(m, lean_a, lean_b, lead, -1250, 1650), restore, -1100, 1650)
     lean = times(m, times(m, lean, scalar(m, "DetailBump", 0.8, -1100, 1750), -950, 1650),
-                 times(m, lerp(m, 1.0, scalar(m, "DetailBumpFar", 0.15, -1100, 1900), fade, -950, 1850), up, -800, 1850), -650, 1700)
+                 times(m, lerp(m, 1.0, scalar(m, "DetailBumpFar", 0.15, -1100, 1900), fade, -950, 1850), laid, -800, 1850), -650, 1700)
     flat_lean = pair(m, lean, node(m, unreal.MaterialExpressionConstant, -650, 1850, r=0.0), -500, 1750)
+    # (a steep face's lean lies in its own plane: its first part up it, its second along it, to the north or to the east)
+    lean_along = mask(lean, "G", -650, 1950)
+    face_lean = pair(m, pair(m, times(m, lean_along, to_east, -500, 1950),
+                             times(m, lean_along, one_in(m, unreal.MaterialExpressionOneMinus, to_east, -650, 2050), -500, 2050), -350, 1950),
+                     mask(lean, "R", -500, 2150), -200, 2000)
+    flat_lean = lerp(m, flat_lean, face_lean, steep, -100, 1800)
     normal = one_in(m, unreal.MaterialExpressionNormalize, plus(m, node(m, unreal.MaterialExpressionVertexNormalWS, -500, 1600), flat_lean, -350, 1700), -200, 1700)
     to_property(normal, "", unreal.MaterialProperty.MP_NORMAL)
 

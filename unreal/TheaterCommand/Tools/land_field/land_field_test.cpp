@@ -2747,7 +2747,7 @@ int main(int Argc, char** Argv)
 		size_t Tris = 0, OldTris = 0;
 		for (const LandField::Tile& Tl : G.Tiles()) Tris += Tl.Near.Tris() + Tl.Far.Tris();
 		for (const LandField::Tile& Tl : Old.Tiles()) OldTris += Tl.Near.Tris() + Tl.Far.Tris();
-		double Wet = 0.0, Spanned = 0.0, Housed = 0.0, Off = 0.0;
+		double Wet = 0.0, Spanned = 0.0, Housed = 0.0, Off = 0.0, OffX = 0.0, OffY = 0.0;
 		int WetCells = 0, Spans = 0;
 		std::vector<double> Range, Was, Slope;
 		auto Rise = [&](double X, double Y) { return G.HeightAt(X, Y) - Old.HeightAt(X, Y); };
@@ -2791,7 +2791,12 @@ int main(int Argc, char** Argv)
 					}
 				if (Got > 50) { Range.push_back(Hi - Lo); Was.push_back(OldHi - OldLo); }
 				Slope.push_back(std::hypot(Rise(X + 4.0, Y) - Rise(X - 4.0, Y), Rise(X, Y + 4.0) - Rise(X, Y - 4.0)) / 8.0);
-				Off = std::max(Off, std::fabs((G.DrawnZ(X, Y) - G.HeightAt(X, Y)) - (Old.DrawnZ(X, Y) - Old.HeightAt(X, Y))));
+				// (not inside a house: there one stands on its floor, level over whatever the ground under it does)
+				LandField::Drawn On;
+				const double Stand = G.HeightAt(X, Y, &On);
+				if (On == LandField::Drawn::Floor) continue;
+				const double Gap = std::fabs((G.DrawnZ(X, Y) - Stand) - (Old.DrawnZ(X, Y) - Old.HeightAt(X, Y)));
+				if (Gap > Off) { Off = Gap; OffX = X; OffY = Y; }
 			}
 		std::sort(Range.begin(), Range.end());
 		std::sort(Was.begin(), Was.end());
@@ -2807,7 +2812,7 @@ int main(int Argc, char** Argv)
 		      Fmt("off by %.3f m in ", Wet) + Fmt("%.0f cells of water, ", static_cast<double>(WetCells)) + Fmt("%.3f m on %.0f of a bridge, ", Spanned, static_cast<double>(Spans)) + Fmt("%.2f m by a house", Housed));
 		Check(Range.empty() || (bLevel ? Mid == WasMid : Mid > WasMid + 0.2 && Mid < WasMid + 2.2), bLevel ? "a city's and a paddy's ground lies as before" : "little bits of elevation, no hills", Fmt("%.2f m within 100 m, %.2f without", Mid, WasMid));
 		Check(Slope.back() < 0.25, "no rise steeper than a tank takes without a thought", Fmt("%.1f%%", 100.0 * Slope.back()));
-		Check(Off < 0.12, "what stands on a rise stands on the ground drawn", Fmt("off by %.3f m more than without at the worst", Off));
+		Check(Off < 0.12, "what stands on a rise stands on the ground drawn", Fmt("off by %.3f m more than without at the worst, ", Off) + Fmt("at %.0f, %.0f", OffX, OffY));
 	}
 	Check(T.NearTris + T.BuiltTris < 1500000, "near level (ground, lanes, banks) and buildings under 1.5 million triangles", Fmt("%.0f + %.0f", static_cast<double>(T.NearTris), static_cast<double>(T.BuiltTris)));
 	if (bSteppe)

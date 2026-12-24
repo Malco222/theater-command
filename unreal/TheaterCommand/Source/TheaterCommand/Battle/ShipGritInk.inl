@@ -289,7 +289,8 @@ struct ShipGritFns
 	/**
 	 * One mark on her, met with what the ones before it leave at a point. At: the point, Where: the mark, both on her piece
 	 * Piece. What: ShipScarCore::Packed's number, under 0 for none. Met: x how sooted the point is (0 to 1), y how much of its
-	 * paint is burnt off, z how many metres it lies outside the torn edge of the nearest hole (under 0: in it).
+	 * paint is burnt off (over 1, to 2: how wholly a fire has burnt her out there), z how many metres it lies outside the torn
+	 * edge of the nearest hole (under 0: in it).
 	 */
 	float3 Struck(float3 At, float3 Face, float Piece, float3 Where, float What, float3 Met)
 	{
@@ -300,6 +301,8 @@ struct ShipGritFns
 		}
 		float Sizes = What - 64.0f * Whose;
 		float Hole = 0.125f * floor(Sizes);
+		bool bBurntOut = Hole > 7.8f; // (ShipScarCore::BurntOut: no hole, but what a fire that had her from end to end leaves)
+		Hole = bBurntOut ? 0.0f : Hole;
 		float Soot = 32.0f * Part(Sizes);
 		float3 Gap = At - Where;
 		// (soot goes up with the heat, and aft with the wind of her way)
@@ -313,6 +316,10 @@ struct ShipGritFns
 			Met.x = 1.0f - (1.0f - Met.x) * (1.0f - Black);
 			float Scald = max(2.1f * Hole, 0.42f * Soot);
 			Met.y = max(Met.y, Ease(1.0f, 0.35f, length(Gap) / max(Scald, 0.01f)));
+			if (bBurntOut)
+			{
+				Met.y = max(Met.y, 2.0f * Ease(0.95f, 0.45f, Far + 0.7f * Tongue));
+			}
 		}
 		if (Hole > 0.05f)
 		{
@@ -355,7 +362,8 @@ struct ShipGritFns
 		Out = Mix(Out, Bare, 0.85f * Burnt);
 		// Soot over it all, thinner where the fire was hottest.
 		float Thick = saturate(Met.x * (0.72f + 0.85f * Broad) + 0.25f * Met.x * (Fine - 0.5f)) * (1.0f - 0.30f * Burnt);
-		Out = Mix(Out, Under(Out * 0.6f, float3(0.0105f, 0.0098f, 0.0090f)), 0.94f * Thick);
+		// (burnt out: hardly any paint or plank shows through it)
+		Out = Mix(Out, Under(Out * 0.6f, float3(0.0105f, 0.0098f, 0.0090f)), max(0.94f * Thick, (0.93f + 0.06f * Broad) * saturate(Met.y - 1.0f)));
 		// What flew off it: nicks and small holes about it, bright or black, each with a rusty lip.
 		float Cell = 0.42f;
 		float Cx = floor(Along / Cell);
