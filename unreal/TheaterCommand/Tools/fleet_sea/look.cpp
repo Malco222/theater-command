@@ -525,7 +525,7 @@ int main(int Argc, char** Argv)
 		for (FleetSea::Fire& Burning : Fires)
 		{
 			// (LightRealSea's: a burning deck's flames are 16 m high, burning oil's 12 at most)
-			if (Burning.High > 14.0) { Kit->Deck(Id++, Burning.X, Burning.Y, 9.0, std::max(2.0 * std::hypot(Burning.Ax, Burning.Ay), 6.0)); continue; }
+			if (Burning.High > 14.0) { Kit->Deck(Id++, Burning.X, Burning.Y, Ask.Of("deckup", 9.0), std::max(2.0 * std::hypot(Burning.Ax, Burning.Ay), 6.0)); continue; }
 			Kit->Oil(Id, Burning.X, Burning.Y, Ask.Of("reach", std::max(std::hypot(Burning.Ax, Burning.Ay) / 0.4, 20.0)), Ask.Kind.c_str(), 60.0);
 			Kit->Stands(Id++, Burning.Ax, Burning.Ay, Burning.Bx, Burning.By);
 			for (FleetWake::Patch& Oil : Marks.Patches)

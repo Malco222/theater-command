@@ -11,7 +11,7 @@
     "fireball_m": 40, "fireball_wide": 0.5, "fireball_s": 0.12, "fireball_lobes": 3, "lamp_s": 0.4,
     "long_m": 62, "ball_m": 24, "guns": 3, "gap_s": 0.06, "puffs": 13, "puffs_far": 4,
     "hot_s": [0.16, 0.5], "grow": 2.1, "smoke_s": [22, 38], "rise_mps": [0.4, 1.4], "alpha": 0.97, "colour": [112, 93, 72], "paint": 0.8,
-    "sea_m": 78, "sea_puffs": 7, "sea_sheets": 2, "sea_high_m": 11, "sea_s": [1.6, 2.4], "sheet_s": [2.6, 4.0], "sea_alpha": 0.8, "sea_colour": [200, 209, 214]
+    "sea_m": 78, "sea_puffs": 7, "sea_sheets": 2, "sea_high_m": 6, "sea_s": [1.6, 2.4], "sheet_s": [2.6, 4.0], "sea_alpha": 0.54, "sea_colour": [172, 186, 194]
    }
   },
   "naval_medium": {
@@ -19,7 +19,7 @@
     "fireball_m": 19, "fireball_wide": 0.5, "fireball_s": 0.09, "fireball_lobes": 3, "lamp_s": 0.3,
     "long_m": 31, "ball_m": 12, "guns": 2, "gap_s": 0.05, "puffs": 10, "puffs_far": 3,
     "hot_s": [0.12, 0.36], "grow": 2.2, "smoke_s": [15, 26], "rise_mps": [0.4, 1.2], "alpha": 0.95, "colour": [116, 98, 78], "paint": 0.75,
-    "sea_m": 39, "sea_puffs": 5, "sea_sheets": 1, "sea_high_m": 6, "sea_s": [1.2, 1.8], "sheet_s": [2.0, 3.0], "sea_alpha": 0.8, "sea_colour": [200, 209, 214]
+    "sea_m": 39, "sea_puffs": 5, "sea_sheets": 1, "sea_high_m": 4.2, "sea_s": [1.2, 1.8], "sheet_s": [2.0, 3.0], "sea_alpha": 0.54, "sea_colour": [172, 186, 194]
    }
   },
   "naval_light": {
@@ -27,7 +27,7 @@
     "fireball_m": 9, "fireball_wide": 0.5, "fireball_s": 0.06, "fireball_lobes": 2, "lamp_s": 0.18,
     "long_m": 14, "ball_m": 5.5, "guns": 2, "gap_s": 0.03, "puffs": 7, "puffs_far": 2,
     "hot_s": [0.08, 0.2], "grow": 2.4, "smoke_s": [8, 14], "rise_mps": [0.3, 1.0], "alpha": 0.9, "colour": [124, 110, 92], "paint": 0.7,
-    "sea_m": 18, "sea_puffs": 3, "sea_sheets": 1, "sea_high_m": 3, "sea_s": [0.8, 1.3], "sheet_s": [1.4, 2.2], "sea_alpha": 0.75, "sea_colour": [200, 209, 214]
+    "sea_m": 18, "sea_puffs": 3, "sea_sheets": 1, "sea_high_m": 3, "sea_s": [0.8, 1.3], "sheet_s": [1.4, 2.2], "sea_alpha": 0.54, "sea_colour": [172, 186, 194]
    }
   }
  }
