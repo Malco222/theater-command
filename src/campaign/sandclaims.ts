@@ -47,6 +47,8 @@ export function dealClaim(g: Game, nat: string, nth: number, wakes: number): boo
   }
   g.flags[k.nth] = nth;
   g.flags[k.wakes] = wakes;
+  // (Now and then a country wants nothing of anybody, and looks round again a year or so later.)
+  if (scriptDraw(g, 'content', nat, nth) < SANDBOX.claims.content) rows.length = 0;
   let left = scriptDraw(g, 'claim', nat, nth) * rows.reduce((t, r) => t + r[2], 0);
   const row = rows.find((r) => (left -= r[2]) < 0);
   if (!row) { delete g.flags[k.at]; delete g.flags[k.on]; return false; }

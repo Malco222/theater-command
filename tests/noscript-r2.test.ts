@@ -21,6 +21,8 @@ import { allied, capitulate, createGame } from '../src/campaign/game';
 import { SANDBOX, claimsList, dealtClaim, dealtClaims, homeWorks, leaderOf, levelArmy, mapStrength, matches, noScript, noscriptSet, treatyMonths, worksAircraft } from '../src/campaign/noscript';
 import { levelWorks, noscriptSays, setNoscript } from '../src/campaign/sandbox';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { claimKeys } from '../src/campaign/noscript';
+import { moment } from '../src/campaign/claims';
 import { renewClaims } from '../src/campaign/sandclaims';
 import { idleOrder, shareWants } from '../src/campaign/sandstaff';
 import { startOpen } from '../src/campaign/staff';
@@ -236,6 +238,27 @@ describe('claims, trade and goals', () => {
     expect(again.filter((x) => free.some((y) => y.id === x.id && y.id !== c.id && !g.nations[y.nat].atWar.length))).toEqual([]);
     for (const x of again) if (x.id !== c.id && !g.nations[x.nat].atWar.length) expect(matches(g, x.nat, x.on), x.id).toBe(true);
     expect(dealtClaims(loadGame(saveGame(g))!).map((x) => x.id)).toEqual(again.map((x) => x.id));
+  }, 600000);
+
+  it('bides its month although the other is at war already, and nobody joins a crowd', () => {
+    let tried = 0;
+    for (const seed of [21, 22, 24]) {
+      const g = begin(seed);
+      for (const c of dealtClaims(g)) {
+        const k = claimKeys(c.nat), foes = g.nations[c.on].atWar.length;
+        if (!foes || foes > SANDBOX.claims.crowd) continue;
+        expect(moment(g, c), c.id).toBeNull();
+        g.flags[k.wakes] = g.turn;
+        const now = dealtClaim(g, c.nat)!;
+        if (!moment(g, now)) continue;
+        tried++;
+        const more = living(g).filter((id) => id !== c.nat && id !== c.on && !g.nations[c.on].atWar.includes(id)).slice(0, SANDBOX.claims.crowd);
+        g.nations[c.on].atWar.push(...more);
+        expect(moment(g, now), c.id).toBeNull();
+        g.nations[c.on].atWar.splice(-more.length);
+      }
+    }
+    expect(tried).toBeGreaterThan(0);
   }, 600000);
 
   it('no Vichy, no pact over Poland, no client states and no peace of Moscow', () => {

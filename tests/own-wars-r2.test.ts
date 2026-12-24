@@ -182,7 +182,7 @@ describe('the neighbour a staff marks', () => {
 
   it('is likelier the one whose ground it claims', () => {
     const g = sandbox();
-    dealClaim(g, 'GER', 0, 1);
+    for (let nth = 0; !dealClaim(g, 'GER', nth, 1); nth++);;
     const c = dealtClaims(g).find((a) => a.nat === 'GER')!;
     expect(grudgeOf(g, 'GER', c.on)).toBeGreaterThanOrEqual(OWN.mark.claim);
     const least = Math.min(...Object.keys(g.nations).filter((x) => x !== 'GER' && x !== c.on).map((x) => grudgeOf(g, 'GER', x)));

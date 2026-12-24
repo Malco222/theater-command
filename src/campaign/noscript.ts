@@ -27,7 +27,7 @@ interface Rules {
   fleet: Record<string, number>;
   idle: { base: number; perFactory: number };
   wars: { two: number; near: number; sea: number; lean: number };
-  claims: { peer: number; alone: number; treaty: number; strong: number; stubborn: number; home: number; first: number; wait: number; rest: number; stale: number };
+  claims: { peer: number; alone: number; treaty: number; strong: number; stubborn: number; home: number; first: number; wait: number; rest: number; stale: number; content: number; crowd: number };
   goods: number;
   staff: { least: number; each: number; look: number; ships: Record<string, number>; air: Record<string, number>; yards: number[] };
   goals: { least: number; perRoot: number; seas: number } & Record<'short' | 'long' | 'bold', { title: string; text: string; month: number }>;

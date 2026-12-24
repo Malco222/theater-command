@@ -19,7 +19,7 @@ import { SIGHT } from './intel';
 import { reckonSeen, staffEye, unseenAt } from './staffknows';
 import type { Game, Region } from './types';
 import { feedClaims, lapseFeedClaims } from './bargains';
-import { claimsList, matches, noScript, treatyMonths, type DealtClaim } from './noscript';
+import { SANDBOX, claimsList, matches, noScript, treatyMonths, type DealtClaim } from './noscript';
 import { renewClaims } from './sandclaims';
 import { keepsWatch, watchOdds } from './watch';
 import { truceBars } from './parley';
@@ -176,7 +176,9 @@ export function moment(g: Game, a: Ambition): string | null {
   if (majorsOf(g).includes(a.nat) && bloc(H)) return null;
   // (Anything goes has no script, noscript.ts: a claim may be dealt on any neighbour there. Nobody marches on a country far
   // beyond its strength, unless that country's other enemies make up the difference.)
-  if (noScript(g) && !matches(g, a.nat, a.on)) return null;
+  // And each bides its own month, also when the other is at war already: else every neighbour of a country the campaign
+  // opens at war marches in the same spring. Nor does anybody join a war the other already fights against several.
+  if (noScript(g) && (!matches(g, a.nat, a.on) || g.turn < ((a as DealtClaim).wakes ?? 0) || H.atWar.filter((e) => g.nations[e]?.alive).length > SANDBOX.claims.crowd)) return null;
   const held = stillHeld(g, a);
   if (!held.length) return null;
   const lost = collapseScore(g, a.on) / H.resilience;
