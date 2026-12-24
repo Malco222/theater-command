@@ -133,14 +133,16 @@ namespace
 		return std::string::npos;
 	}
 
-	/** The lines that bind the key plainly (`Key == EKeys::K`; Alt's kept views aside, a modifier's own; and the film's
-	 * paces, SCREEN-5's FilmPace: the same three paces, only while FILM has the camera and no note is up). */
+	/** The lines that bind the key plainly (`Key == EKeys::K`; Alt's kept views aside, a modifier's own; the film's paces,
+	 * SCREEN-5's FilmPace: the same three paces, only while FILM has the camera and no note is up; and the groups' own
+	 * numbers and pace keys, GroupKey and PaceStep, which are there only with the row "groups" on). */
 	std::vector<size_t> Bound(const std::vector<std::string>& G, const std::string& Key)
 	{
 		std::vector<size_t> Out;
 		for (size_t K = 0; K < G.size(); ++K)
 		{
-			if (G[K].find("IsAltDown") == std::string::npos && G[K].find("FilmPace") == std::string::npos && Whole(G[K], "Key == EKeys::" + Key) != std::string::npos)
+			if (G[K].find("IsAltDown") == std::string::npos && G[K].find("FilmPace") == std::string::npos && G[K].find("GroupKey") == std::string::npos
+				&& G[K].find("PaceStep") == std::string::npos && Whole(G[K], "Key == EKeys::" + Key) != std::string::npos)
 			{
 				Out.push_back(K);
 			}
@@ -148,9 +150,42 @@ namespace
 		return Out;
 	}
 
-	/** What the key does on his screen, read as the table names it: view:N (the view's bit), pace:N, pause, do:word. */
-	bool DoesIt(const std::vector<std::string>& G, const std::string& Key, const std::string& Does, std::string& Why)
+	/** What the key does on his screen, read as the table names it: view:N (the view's bit), pace:N, pause, do:word; with
+	 * the ship list's row "groups" slower and faster (the pace's step, and the numbers no pace of their own any more), with
+	 * "freeview" free:word (the hill view, the lock-on). */
+	bool DoesIt(const std::vector<std::string>& G, const std::string& Key, const std::string& Does, std::string& Why, const std::string& Row = "")
 	{
+		if (Does == "slower" || Does == "faster")
+		{
+			Why = "not the pace's step with the groups on";
+			for (const std::string& Line : G)
+			{
+				const size_t At = Line.find("PaceStep = !FLandLive::RuleNow(TEXT(\"groups\")) ? 0 : ") == std::string::npos ? std::string::npos : Whole(Line, "Key == EKeys::" + Key);
+				const size_t Step = At == std::string::npos ? At : Line.find(" ? ", At);
+				if (Step != std::string::npos)
+				{
+					return Row == "groups" && Line.compare(Step, 5, Does == "slower" ? " ? -1" : " ? 1 ") == 0;
+				}
+			}
+			return false;
+		}
+		if (Does.rfind("free:", 0) == 0)
+		{
+			Why = "not the free view's " + Does.substr(5);
+			for (const std::string& Line : G)
+			{
+				if (Row == "freeview" && (Line.find("Key == EKeys::" + Key + " ? TEXT(\"" + Does.substr(5) + "\")") != std::string::npos))
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+		if (Row == "groups" && Does.rfind("pace:", 0) == 0)
+		{
+			Why = "with the groups on the numbers pick units, not the pace";
+			return false;
+		}
 		const std::vector<size_t> On = Bound(G, Key);
 		if (On.size() != 1)
 		{
@@ -265,7 +300,8 @@ namespace
 	}
 
 	/** The keys a player reads in the words: SPACE, TAB, a lone digit, a lone capital (A and I only where the next word is
-	 * not a lowercase one: "A unit" is a word, "W, A, S" a key). As EKeys names them. */
+	 * not a lowercase one: "A unit" is a word, "W, A, S" a key; or right after "Press"), minus and plus. As EKeys names
+	 * them. */
 	std::vector<std::string> KeysNamed(const std::string& Text)
 	{
 		static const char* const Digits[] = { "Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine" };
@@ -279,10 +315,13 @@ namespace
 			else if (W == "TAB") { Out.push_back("Tab"); }
 			else if (W == "ENTER") { Out.push_back("Enter"); }
 			else if (W == "ESC") { Out.push_back("Escape"); }
+			else if (W == "minus") { Out.push_back("Hyphen"); }
+			else if (W == "plus") { Out.push_back("Equals"); }
 			else if (W.size() == 1 && std::isdigit(static_cast<unsigned char>(W[0]))) { Out.push_back(Digits[W[0] - '0']); }
 			else if (W.size() == 1 && std::isupper(static_cast<unsigned char>(W[0])))
 			{
-				const bool bWord = (W == "A" || W == "I") && !Next.empty() && std::islower(static_cast<unsigned char>(Next[0]));
+				const bool bPressed = K > 0 && (Words[K - 1] == "Press" || Words[K - 1] == "press");
+				const bool bWord = !bPressed && (W == "A" || W == "I") && !Next.empty() && std::islower(static_cast<unsigned char>(Next[0]));
 				if (!bWord)
 				{
 					Out.push_back(W);
@@ -331,9 +370,10 @@ namespace
 
 	/** One note's keys and names against the screen: every key it names is in its table and does that deed, alone, on his
 	 * screen; every table row is named; every screen word it names is drawn there. */
-	void CheckKeys(const LandJson::Json& N, const std::vector<std::string>& G, const std::string& Screen)
+	void CheckKeys(const LandJson::Json& N, const std::vector<std::string>& G, const std::string& Screen, const std::string& Of = "")
 	{
-		const std::string Id = N["id"].Str("closing");
+		const std::string Row = N["row"].Str("");
+		const std::string Id = Of.empty() ? N["id"].Str("closing") : Of + " with " + Row;
 		if (N["text"].Str("").empty())
 		{
 			Check(false, Id + ": no words to check");
@@ -348,7 +388,7 @@ namespace
 			const std::string Key = Keys.At(K).At(0).Str(""), Does = Keys.At(K).At(1).Str("");
 			Table.push_back(Key);
 			std::string Why;
-			const bool bDoes = DoesIt(G, Key, Does, Why);
+			const bool bDoes = DoesIt(G, Key, Does, Why, Row);
 			Check(bDoes, Id + ": " + Key + " does " + Does + " on his screen (" + (bDoes ? std::string("yes") : Why) + ")");
 			Check(Has(Named, Key), Id + ": its table's key " + Key + " is named in its words");
 		}
@@ -367,6 +407,12 @@ namespace
 		for (const std::string& Name : NamesShown(Text))
 		{
 			Check(Has(Listed, Name), Id + ": \"" + Name + "\" it names is in its shows");
+		}
+		// (its words with each of the controls that change them on: checked as a note of their own)
+		const LandJson::Json& With = N["with"];
+		for (size_t K = 0; K < With.Count(); ++K)
+		{
+			CheckKeys(With.At(K), G, Screen, Id);
 		}
 	}
 
@@ -406,6 +452,9 @@ int main(int Argc, char** Argv)
 		Check(!DoesIt(G, "H", "do:fallback", Wrong), "the test catches H named for R's deed");
 		Check(!DoesIt(G, "One", "pace:4", Wrong), "the test catches 1 named for 3's pace");
 		Check(!DoesIt(G, "E", "view:16", Wrong), "the test catches E named for Q's turn");
+		Check(!DoesIt(G, "One", "pace:1", Wrong, "groups"), "the test catches 1 named for a pace with the groups on");
+		Check(!DoesIt(G, "Hyphen", "faster", Wrong, "groups") && !DoesIt(G, "Hyphen", "slower", Wrong), "the test catches minus named for faster, and with the groups off");
+		Check(!DoesIt(G, "J", "free:hillview", Wrong, "freeview"), "the test catches J named for the hill view");
 		Check(KeysNamed("A unit set down. W, A, S and D move. Press 2.") == std::vector<std::string>({ "W", "A", "S", "D", "Two" }), "the keys read out of words");
 		Check(NamesShown("Press BEGIN THE BATTLE, or SPACE. FILM watches.") == std::vector<std::string>({ "BEGIN THE BATTLE", "FILM" }), "the screen's words read out of words");
 		Check(!DoesIt(G, "X", "bar:general:smoke", Wrong), "the test catches X named for K's smoke");
@@ -647,6 +696,25 @@ int main(int Argc, char** Argv)
 			Ids += (Ids.empty() ? "" : " ") + N.Id;
 		}
 		Check(Ids == "ground look clock pick order decides break", "the notes' order: the pace before the first unit in hand (" + Ids + ")");
+	}
+	// (with the battle controls of 24 December 2026 on: the pace on minus and plus, the hill view, what wins at the top;
+	// the same notes in the same order, their words as those screens stand, 30 at most)
+	{
+		std::string Text, Why;
+		FieldNotes::Words New;
+		Check(LandJson::ReadFile(Path, Text) && FieldNotes::ReadWords(Text, New, Why, { "groups", "freeview", "clearhud" }), "the words read with the new controls on (" + Why + ")");
+		Check(New.Notes.size() == W.Notes.size(), "as many notes");
+		int Changed = 0;
+		for (size_t K = 0; K < New.Notes.size() && K < W.Notes.size(); ++K)
+		{
+			Check(New.Notes[K].Id == W.Notes[K].Id && New.Notes[K].When == W.Notes[K].When, New.Notes[K].Id + ": the same note at the same moment");
+			Check(FieldNotes::CountWords(New.Notes[K].Text) <= 30, New.Notes[K].Id + " with the new controls: 30 words at most (" + std::to_string(FieldNotes::CountWords(New.Notes[K].Text)) + ")");
+			Changed += New.Notes[K].Text != W.Notes[K].Text ? 1 : 0;
+		}
+		Check(Changed == 3 && New.Closing.Text != W.Closing.Text && FieldNotes::CountWords(New.Closing.Text) <= 30, "the view's, the pace's, the bar's and the closing note have new words (" + std::to_string(Changed) + ")");
+		Check(New.Notes[2].Text.find("minus and plus") != std::string::npos && New.Notes[2].Text.find("1, 2 and 3") == std::string::npos, "the pace is taught on the keys it is on");
+		FieldNotes::Words One;
+		Check(FieldNotes::ReadWords(Text, One, Why, { "clearhud" }) && One.Notes[2].Text == W.Notes[2].Text && One.Notes[6].Text == New.Notes[6].Text, "one control on: only its own notes change");
 	}
 	for (const FieldNotes::Note& N : W.Notes)
 	{

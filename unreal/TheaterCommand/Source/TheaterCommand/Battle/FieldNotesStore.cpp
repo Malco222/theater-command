@@ -1,5 +1,6 @@
 #include "Battle/FieldNotesStore.h"
 
+#include "Battle/LandLive.h"
 #include "CoreGlobals.h"
 #include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
@@ -9,6 +10,7 @@
 #include "TheaterCommand.h"
 
 #include <string>
+#include <vector>
 
 namespace FieldNotesStore
 {
@@ -16,6 +18,8 @@ namespace FieldNotesStore
 	{
 		bool bWordsRead = false, bWordsOk = false, bBookRead = false, bWhispersRead = false, bWhispersOk = false;
 		FieldNotes::Words TheWords;
+		/** The rows on when the words were read: they change with the Options screen, and the words with them. */
+		std::vector<std::string> WordsFor;
 		StaffWhisper::Words TheWhispers;
 		FieldNotes::Book TheBook;
 		/** The attack card's tip: shown on a card yet, and the last frame it was asked for (a card opened again leaves a
@@ -56,13 +60,23 @@ namespace FieldNotesStore
 
 	const FieldNotes::Words* Words()
 	{
-		if (!bWordsRead)
+		// (the rows that change a key or a word the notes teach: read again once one of them has been turned on or off)
+		std::vector<std::string> On;
+		for (const TCHAR* Row : { TEXT("groups"), TEXT("freeview"), TEXT("clearhud") })
+		{
+			if (FLandLive::RuleNow(Row))
+			{
+				On.push_back(TCHAR_TO_UTF8(Row));
+			}
+		}
+		if (!bWordsRead || On != WordsFor)
 		{
 			bWordsRead = true;
+			WordsFor = On;
 			FString Text;
 			std::string Why = "the file could not be opened";
 			const FString Path = FPaths::ProjectContentDir() / TEXT("Data/Battle/field-notes.json");
-			bWordsOk = FFileHelper::LoadFileToString(Text, *Path) && FieldNotes::ReadWords(Narrow(Text), TheWords, Why);
+			bWordsOk = FFileHelper::LoadFileToString(Text, *Path) && FieldNotes::ReadWords(Narrow(Text), TheWords, Why, On);
 			if (!bWordsOk && FeatureOn())
 			{
 				UE_LOG(LogTheater, Warning, TEXT("Field notes: Content/Data/Battle/field-notes.json not read (%s): no field notes"), UTF8_TO_TCHAR(Why.c_str()));

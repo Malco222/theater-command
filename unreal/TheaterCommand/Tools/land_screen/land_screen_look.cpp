@@ -7,7 +7,8 @@
 //   at=<battle seconds>, w=, h=, rules=<row,row>, hand=<how many units of his in hand>, x=, y= (the pointer), up=<metres>,
 //   press=<key,key: letters, or words as "enter">, speed=, words=<note>, woods (a wood on his ground in the setup;
 //   woods=late: known only from the second frame on), paints=<frames of a twentieth of a second, 40>, would=<the words at
-//   the pointer, laid at x, y>
+//   the pointer, laid at x, y>, tip=<0 to 6: a new general's staff note of that number up>,
+//   film=1 (the film over his battle)
 
 #include "Battle/LandBattle.h"
 #include "Battle/LandBattleScreen.h"
@@ -112,6 +113,7 @@ int main(int Argc, char** Argv)
 	Scene.State = &S;
 	for (int Side = 0; Side < 2; ++Side) Scene.Cloth[Side].Name = "flag:" + S.Rec.Sides[Side].Nat;
 	S.General.bOn = S.Rec.bLive && S.Rec.Me >= 0;
+	S.General.bFilm = Asked.count("film") > 0;
 	S.bFreeView = FLandLive::RuleNow(TEXT("freeview"));
 	S.Battle = At;
 	S.Real = 100.0;
@@ -206,6 +208,30 @@ int main(int Argc, char** Argv)
 	}
 	if (Asked.count("ask")) G.bAllBackAsk = true;
 	if (Asked.count("broke")) { S.Rec.After = std::atoi(Asked["broke"].c_str()); S.Rec.AfterWinner = S.Rec.Me; S.AfterUp = S.Rec.After == 1 ? 1.0 : 0.0; }
+
+	if (Asked.count("tip"))
+	{
+		// (the notes before it done, its words as the rows asked for have them, and its moment come)
+		std::string Text, Why;
+		FieldNotes::Words Tips;
+		if (!LandJson::ReadFile((std::string(Root ? Root : ".") + "/Content/Data/Battle/field-notes.json").c_str(), Text) || !FieldNotes::ReadWords(Text, Tips, Why, List("rules")))
+		{
+			std::printf("tips: %s\n", Why.c_str());
+			return 1;
+		}
+		FieldNotes::Book Known;
+		for (size_t K = 0; K < Tips.Notes.size() && K < static_cast<size_t>(Num("tip", 0.0)); ++K) Known.MarkDone(Tips.Notes[K].Id);
+		S.FieldDesk.Begin(Tips, Known, true);
+		FieldNotes::Facts Facts;
+		Facts.bGeneral = true;
+		Facts.bDeploying = Clip.Deploying();
+		Facts.Battle = At;
+		for (int K = 0; K < 20; ++K)
+		{
+			Facts.Real = 90.0 + 0.5 * K;
+			S.FieldDesk.Tick(Facts);
+		}
+	}
 
 	SLandBattleScreen Screen;
 	SLandBattleScreen::FArguments Args;
