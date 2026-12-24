@@ -135,6 +135,46 @@ describe('the player in a later seat (campaign-bridge.ts start and r2Ship)', () 
     expect(g.corps.length).toBe(corps);
   }, 600000);
 
+  it('in the first seat too: nothing of the first day in history\'s book has been flown or shelled', () => {
+    // (Found in Germany's seat, 24 December 2026: its month opens inside `start`, so its air force had flown history's
+    // opening strikes on Poland and France, and its fleet had shelled the Westerplatte, at peace with both.)
+    // (as the 3D begins it: at the depth the campaign's door offers, where his staff runs the air force from the first day)
+    const door = (TC as unknown as { starts(): { level: string; depth: string } }).starts();
+    TC.start({ ...seat, human: 'GER', level: door.level, depth: door.depth });
+    const first = loadGame(TC.save().text)!;
+    expect(first.phase).toBe(0);
+    expect(first.airReports.length).toBeGreaterThan(0);
+    expect(TC.r2Ship(['noscriptrule'])).not.toBeNull();
+    const g = loadGame(TC.save().text)!;
+    expect(noScript(g)).toBe(true);
+    expect(g.phase).toBe(0);
+    expect(g.nations.GER.atWar).toEqual([]);
+    expect(g.airReports).toEqual([]);
+    expect(g.shoreReports ?? []).toEqual([]);
+    expect(g.raids ?? {}).toEqual({});
+    expect(Object.keys(g.flags).filter((k) => /^shell:|^rs:/.test(k))).toEqual([]);
+    for (const p of Object.values(g.airPool ?? {})) expect(p.lostFtr + p.lostBmr).toBe(0);
+    // (and the world is the one a watched campaign of the seed is dealt through the same door: every army, air group, ship,
+    // province and treasury, for nobody has moved in either)
+    TC.start({ ...seat, human: null, level: door.level, depth: door.depth });
+    TC.r2Ship(['noscriptrule']);
+    const w = loadGame(TC.save().text)!;
+    expect(w.flags['ns:dealt']).toBe(1);
+    const land = (x: Game): string[] => x.corps.filter((c) => !c.dead).map((c) => [c.nat, c.name, c.reg, c.kind, c.divs, c.str.toFixed(4)].join(' '));
+    const air = (x: Game): string[] => x.airFleets.map((f) => [f.nat, f.name, f.base, f.ftr, f.bmr].join(' '));
+    const sea = (x: Game): string[] => x.fleets.map((f) => [f.nat, f.name, f.port, JSON.stringify(f.ships)].join(' '));
+    const ground = (x: Game): string[] => x.regions.map((r) => [r.owner, r.ctrl, r.fac ?? 0].join(' '));
+    const money = (x: Game): string[] => Object.values(x.nations).map((n) => [n.id, Math.round(n.pp), [...n.atWar].sort().join('+')].join(' '));
+    expect(land(g)).toEqual(land(w));
+    expect(sea(g)).toEqual(sea(w));
+    expect(ground(g)).toEqual(ground(w));
+    // (his own month has opened, so his own treasury and air groups have had its income and replacements: the others' are the same)
+    const others = (l: string[]): string[] => l.filter((x) => !x.startsWith('GER '));
+    expect(others(air(g))).toEqual(others(air(w)));
+    expect(others(money(g))).toEqual(others(money(w)));
+    expect(air(g).length).toBe(air(w).length);
+  }, 600000);
+
   it('places his army first when the first day deals him a war with a country that moves before him', () => {
     // (seed 21 deals Italy a war with Switzerland, and Italy moves second of all; Poland has no war there, and no eve of one)
     const view = (): { eve: boolean; evePlan: boolean } => TC.view() as unknown as { eve: boolean; evePlan: boolean };

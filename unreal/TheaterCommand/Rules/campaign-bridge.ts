@@ -267,10 +267,9 @@ import { fuelMet, laneNotCounted } from '../../../src/campaign/resources';
 
 let g: Game | null = null;
 /**
- * (Release 2, noscript.ts) The campaign `start` last began, what it was begun with, and, for one begun at Anything goes
- * with the player in a seat others move before, how it stood as `start` answered. The ship list reads it (r2Ship): a
- * campaign nobody has touched since is begun again with the level deal laid before the first country moves. A saved war
- * read in clears it.
+ * (Release 2, noscript.ts) The campaign `start` last began, what it was begun with, and, for one a player began at
+ * Anything goes, how it stood as `start` answered. The ship list reads it (r2Ship): a campaign nobody has touched since
+ * is begun again with the level deal laid before anything moves or flies. A saved war read in clears it.
  */
 let begun: { game: Game; options: Record<string, unknown>; text: string | null } | null = null;
 /** The player's nation, once it has been beaten. The war goes on with nobody at the controls. */
@@ -2769,14 +2768,17 @@ function start(options?: { human?: string | null; from?: number; view?: string; 
   if (human && options?.secure) { try { orderOffice(g, false); } catch { /* no government in this game */ } }
   // (Version 66) How deep he plays: a depth sets the desks his staff runs, the cabinet, whether it can fall, and the fog of
   // war. The staff goes to work when his first month opens. A game started with no depth is the full game.
-  if (human && options?.view === 'grand' && options?.depth) { try { orderDepth(g, options.depth); } catch { /* no depths in this game */ } }
+  // (Release 2, noscript.ts) Begun again by the ship list at Anything goes, his staff takes its desks after the level deal
+  // (below): a staff that runs the air force flies on the day it is given the desk, and in the first seat that day is this one.
+  const depthNow = (): void => { if (g && human && options?.view === 'grand' && options?.depth) { try { orderDepth(g, options.depth); } catch { /* no depths in this game */ } } };
+  if (!options?.dealFirst) depthNow();
   // The support teams (release 2, src/campaign/teams.ts): on in a grand campaign once release 2 opens them; release 1 never.
   if (options?.view === 'grand' && TEAMS_RELEASE) setTeams(g, true);
   // (Version 70) The history dial, for a campaign that starts at a stop other than the third: a watched war included.
   if (options?.view === 'grand' && options?.history && options.history !== 3) { try { dialCalls.order?.(g, options.history, true); } catch { /* no dial in these rules */ } }
   // (Release 2, noscript.ts) Begun again by the ship list at Anything goes (r2Ship, below): the level deal is laid here,
   // on a first day nobody has moved in, and the switch is marked as taken so that the list does not ask twice.
-  if (options?.view === 'grand' && options?.dealFirst) { setNoscript(g, true); (g.flags as Record<string, number>)['r2:noscriptrule'] = 1; }
+  if (options?.view === 'grand' && options?.dealFirst) { setNoscript(g, true); (g.flags as Record<string, number>)['r2:noscriptrule'] = 1; depthNow(); }
   // The month the player took his seat, kept with the game (the chimneys of an idle country stand cold only from his second month).
   if (human) (g.flags as Record<string, number>).began = g.turn;
   // (Release 2, the spies thread of 24 November 2026: Brian played and saw no spies.) With the switch 'sw:net' the
@@ -2807,7 +2809,7 @@ function start(options?: { human?: string | null; from?: number; view?: string; 
   try { openMonthBook(g); } catch { monthBook = null; }
   const picture = view();
   // (Release 2, noscript.ts) Kept for the ship list, which follows at once: see `begun`.
-  begun = { game: g, options: { ...(options ?? {}) }, text: human && options?.view === 'grand' && !options?.dealFirst && g.turn === 1 && g.phase > 0 && g.flags.hist === ANYTHING ? saveGame(g) : null };
+  begun = { game: g, options: { ...(options ?? {}) }, text: human && options?.view === 'grand' && !options?.dealFirst && g.turn === 1 && g.flags.hist === ANYTHING ? saveGame(g) : null };
   return picture;
 }
 
@@ -13036,11 +13038,13 @@ function r2Ship(ids: string[]) {
   let s = game();
   if (s.flags.open !== 1) return null;
   let took = 0;
-  // (Release 2, noscript.ts) A campaign just begun at Anything goes with the player in a later seat: the countries that
-  // move before him have played their September by history's book as `start` answered, so the level deal would be laid
-  // over a month of history's war (found by sitting in Sweden's seat, 24 December 2026: "The siege of Warsaw is raised
-  // after a month", in a war Poland was never in). Untouched since, the campaign is begun again with the deal laid before
-  // the first of them moves. One the player has given an order in is left as it stands, and only its calendar goes.
+  // (Release 2, noscript.ts) A campaign just begun at Anything goes: as `start` answered, history's first day had already
+  // been played. The countries that move before the player had fought their September by history's book (found by sitting
+  // in Sweden's seat, 24 December 2026: "The siege of Warsaw is raised after a month", in a war Poland was never in), and
+  // in the first seat his own air force and fleet had flown history's opening strikes (Germany's seat: 63 Polish fighters
+  // destroyed and France bombed, at peace with both, and its own reserve of aircraft left at history's size). Untouched
+  // since, the campaign is begun again with the level deal laid before anything moves or flies. One the player has given
+  // an order in is left as it stands, and only its calendar goes.
   if (begun && s === begun.game && begun.text !== null && Array.isArray(ids) && ids.includes('noscriptrule') && s.flags['r2:noscriptrule'] !== 1 && !noscriptSet(s) && saveGame(s) === begun.text) {
     start({ ...begun.options, dealFirst: true });
     s = game();
