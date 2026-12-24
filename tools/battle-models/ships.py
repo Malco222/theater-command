@@ -7456,7 +7456,7 @@ def fra_deck(yard, crown, tw, anchor, gx, soot):
                 soot.append((v, 0.55 + 0.25 * math.sin(v.x * 4.0 + v.z * 7.0), 0.35))
 
 
-def submarine(tag, fine=True, hull_hex=None, group=1, year=None, small_arms=True, radar=None):
+def submarine(tag, fine=True, hull_hex=None, group=1, year=None, small_arms=True, radar=None, holes=None):
     """A submarine: a round hull low in the water under a narrow casing, a conning tower, a gun on deck, planes fore and aft.
 
     For Britain's T class (`tag` "UK") also: `group` 1 (the default: the bulbous bow, the tubes beside the tower firing
@@ -7483,7 +7483,10 @@ def submarine(tag, fine=True, hull_hex=None, group=1, year=None, small_arms=True
     stepped tower, the open bridge forward and the periscope fairing aft, with the twin 13.2 mm on its after platform
     (`fra_tower`, `fra_hotchkiss`), the 100 mm/45 well before it (`fra_gun`), her two trainable tube mounts in her casing
     firing out through the windows in its sides (`fra_mounts`, `fra_windows`), her telescopic masts with the jumping wire
-    over their heads; her coats by the month (her pennant number, then none, then the tricolour panels of 1940-42)."""
+    over their heads; her coats by the month (her pennant number, then none, then the tricolour panels of 1940-42).
+
+    `holes`: rows of free-flooding holes along the plain boat's casing in place of her own (`rows` below: how each is
+    written), for the boats of other navies that stand on her hull (navysubs.py)."""
     # the plain boat: 80 m by 7
     c = dict(name="Submarine", title="Submarine (our own model)", hull=dict(L=80.0, B=7.0, D=1.8, T=4.6, sheer=0.9, rake=2.5, counter=1.5, flare=0.0, fine=1.9, full=0.6, bilge=2.0, tumble=0.5, wl_fore=0.7),
              tower=(4.0, -4.5, 2.7), gun=14.0, gun_aft=None, aa=-6.5, tubes=(4, 2))
@@ -7934,7 +7937,7 @@ def submarine(tag, fine=True, hull_hex=None, group=1, year=None, small_arms=True
         #  along the foot of the casing; the plain boat: one row of slots)
         #  Britain's T boats: a row of small slots high along the casing from end to end, and a row of big ones low down
         #  over the saddle tanks; neither where the gun platform, the bulges of the tubes or the folded fore planes are)
-        rows = {"GER": ((0.28, 0.9, 0.0, False), (0.52, 1.8, 0.45, False)), "USA": ((0.56, 1.15, 0.0, True),)}.get(tag, ((0.36, 1.1, 0.0, False),))
+        rows = {"GER": ((0.28, 0.9, 0.0, False), (0.52, 1.8, 0.45, False)), "USA": ((0.56, 1.15, 0.0, True),)}.get(tag, holes or ((0.36, 1.1, 0.0, False),))
         if uk:
             clear_of = ((9.7, 14.5), (1.9, 8.7) if h.group == 1 else (-10.4, -3.6))
             rows = ((0.17, 1.0, 0.0, False, (0.35, 0.12), (-37.7, 36.9), clear_of + ((34.6, 37.3),)),
@@ -8898,7 +8901,7 @@ def submarine(tag, fine=True, hull_hex=None, group=1, year=None, small_arms=True
                 for hand in (PORT, STBD):
                     if any(a_ <= x <= b_ for a_, b_ in skips):
                         continue
-                    if rng.random() < 0.76:                   # (no two alike: some die half way down, most run into the dark band)
+                    if rng.random() < (0.3 if holes else 0.76):   # (no two alike: some die half way down, most run into the dark band)
                         streak(x + rng.uniform(-0.06, 0.06), yard.deck(x) * (1.0 - drop) - drip, hand, rng.uniform(0.2, 1.5), rng.uniform(0.14, 0.3) * broad,
                                rust=rng.uniform(0.55, 1.0))
                 x += every

@@ -4368,7 +4368,7 @@ namespace LandHouse
 					const double T = static_cast<double>(R) / NR, Ang = 2.0 * Pi * A / NA;
 					const double Lump = 1.0 + 0.25 * Noise(A * 0.9, R * 1.3, Seed);
 					const double X = RX * T * std::cos(Ang) * Lump, Y = RY * T * std::sin(Ang) * Lump;
-					const double Z = High * (1.0 - T * T) * (0.78 + 0.32 * Noise01(A * 1.7, R * 0.7, Seed ^ 9)) - (R == NR ? 0.9 : 0.0);
+					const double Z = High * (1.0 - T * T) * (0.78 + 0.32 * Noise01(A * 1.7, R * 0.7, Seed ^ 9)) - (R == NR ? P.S.HeapBelow : 0.0);
 					Pt.push_back({ O.X + X * C - Y * S, O.Y + X * S + Y * C, O.Z + Z });
 					// (the wall's own stone, broken, its mortar's dust over it: the art director's round 3)
 					Col K = Varied(Mixed(P.K.StoneMean, Rgb(158, 148, 130), 0.18 + 0.32 * Noise01(A * 2.1, R * 1.9, Seed ^ 3)), (bBlocks ? 0.9 : 1.0) + 0.2 * Unit(Hash(Seed, static_cast<uint64_t>(R * NA + A))), 0.0);
