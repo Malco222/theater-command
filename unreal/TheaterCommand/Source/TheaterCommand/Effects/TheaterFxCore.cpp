@@ -14422,13 +14422,16 @@ namespace TheaterFx
 
 	int Battle::LaySmokeFilm(int Slot, const Bit& B, double Age, const Vec& At, double Rad, const Rgb& Dark, const Rgb& Lit, double Alpha, const View& Eye)
 	{
+		// (a piece comes up small and thick inside the smoke it is born in and swells out of it, and at its end shrinks to a
+		// rag: never whole and see-through, for where such a piece hangs out of the column it is a pale flat ghost with an edge)
+		const double Old = Clamp01(Age / B.Life), Come = Clamp01(Age / std::max(B.FadeIn, 1e-3));
+		const double Solid = Clamp01(1.35 * std::min(Alpha / std::max(Come, 1e-3), B.Alpha)), Left = Clamp01(2.2 * Solid);
 		// (the smoke fills the middle three quarters of its picture)
-		const double Half = 1.35 * Rad;
-		// (thin smoke is smoke eaten away from its edges in, a rag of itself, never a see-through ghost of the whole billow:
-		// so as it ages, and so too where the recipe lays it thin)
-		const double Old = Clamp01(Age / B.Life), Solid = Clamp01(1.35 * Alpha);
+		const double Half = 1.35 * Rad * (0.3 + 0.7 * std::sqrt(Come)) * (0.4 + 0.6 * Left);
+		// (thin smoke is smoke eaten away from its edges in, a rag of itself: so as it ages, and so too where the recipe lays
+		// it thin)
 		const double Eaten = 0.85 * (1.0 - (1.0 - 0.5 * Clamp01((Old - 0.25) / 0.75)) * Solid);
-		const double A = std::pow(Solid, 0.4);
+		const double A = Left * Clamp01(8.0 * Come);
 		// (it stands on the sea and is never cut by it)
 		const double Low = Height(At.X, At.Y) + 0.8 * Half;
 		const Vec Mid(At.X, At.Y, std::max(At.Z, Low));
@@ -15099,7 +15102,11 @@ namespace TheaterFx
 						SmokeBank(S, S.NextSmoke, bFlames, After, SmokeFoot, FootClear, BigIs == BigIs ? Clamp01(BigIs) : 0.0, Pale, PaleCol);
 						if (bFilmSmoke && S.bOnShip)
 						{
-							AsBillow(Bits.back(), S);
+							// (up into the column as it goes down the wind: level, it ran out under it to a dark ball that hung
+							// where its lumps' lives ended)
+							Bit& Lump = Bits.back();
+							Lump.Rise = std::max(Lump.Rise, 0.85 * std::hypot(Lump.Vel.X, Lump.Vel.Y));
+							AsBillow(Lump, S);
 						}
 						S.NextSmoke += bFlames ? S.Bank.EveryA : S.Bank.EveryB;
 						continue;
