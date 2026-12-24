@@ -185,6 +185,14 @@ namespace TheaterFx
 		int Lumps = 0;
 		double LumpsPx = 0.0, LumpsAlpha = 1.0, LumpsLight = 0.6, LumpsRim = 0.8, LumpsInner = 0.0;
 		double LumpsR0 = 0.3, LumpsR1 = 0.45, LumpsOut0 = 0.3, LumpsOut1 = 1.0;
+		// (bLumpsAlong, air_trails.<kind>.old_lumps: a ribbon's long piece, the bar of an old trail. Its lumps are laid
+		// along its length from end to end and not round its middle: each round, LumpsR0 to LumpsR1 of the strip's half
+		// width where it sits, and LumpsOut0 to LumpsOut1 of that half width off the strip's middle line, one to the
+		// one side and the next to the other; as dense as the strip is there. So the old smoke is a rope of
+		// billows seen from a few hundred metres and its two sides are never ruled. They stay until the piece draws in
+		// to its own last lump (LumpsHold), and are held by the lumps' cost as any puff's are)
+		bool bLumpsAlong = false;
+		double LumpsHold() const { return bLumpsAlong && SmearHold >= 0.0 ? SmearHold : HoldOfLooks(); }
 		// (a tongue of flame's root, other than 0: its fan is drawn from a point this share of its half length back from
 		// its middle along Along (ahead of it when under 0), so its own colour sits there, at its root, and runs out
 		// evenly to its edge's colour along it and across it. Held to 0.9 either way)
@@ -1010,6 +1018,11 @@ namespace TheaterFx
 			double ThinAfter = 0.0, ThinGrow = 1.0, ThinAlpha = 1.0, ThinHold = -1.0, ThinRagged = 0.0; int ThinKeep = 1, KeepFar = 0; // (KeepFar over 0: the far form's, game.air_far.trails_keep_one_in, its bars one in that many of its puffs; ThinKeep still sets how far one reaches back)
 			// (an old trail thinned: past ThinAfter s only one puff in ThinKeep hangs on to Life, ThinGrow times wider, ThinAlpha times denser, full until ThinHold of its life)
 			double LeastPx = 0.0, LeastKeep = 0.0; // (a far trail held at least LeastPx across, keeping LeastKeep of its opacity)
+			// (old_lumps: how many lumps each long piece of the old trail carries along it, Bit::bLumpsAlong; 0, or no
+			// such key: none, every frame as before. OldLumpsPx: only once the piece is that many pixels across;
+			// OldLumpsAlpha: as dense as that share of the strip; OldLumpsR: their size, shares of the strip's half
+			// width; OldLumpsOff: how far off its middle line; OldLumpsInner: where a lump's own heart ring sits)
+			int OldLumps = 0; double OldLumpsPx = 60.0, OldLumpsAlpha = 0.6, OldLumpsInner = 0.6; Span OldLumpsR{ 0.5, 0.85 }, OldLumpsOff{ 0.1, 0.6 };
 			// (a ribbon, Core over 0: every piece a length of one strip back to the piece before it, sharing its edge,
 			// dense over Core of its half width and thinning to its sides; 0: the trail as it was, each puff a lens. The
 			// lengths that hang on, one in ThinKeep, reach back to the last of their own and come into sight between
