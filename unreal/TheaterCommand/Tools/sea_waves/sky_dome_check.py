@@ -12,7 +12,8 @@ material the fleet's cloud dome is drawn with:
   - the clouds are carried by "Drift" and read at "LayerHeight";
   - every parameter Battle/SeaWeather.cpp sets on it is one the material has, and every parameter the material has is
     one the game sets (so nothing is set by a name the material does not know, which the engine would quietly ignore).
-It also checks the same for the parameters the game sets on M_DeckShade, which the clouds' shade is laid with.
+It also checks the same for the parameters the game sets on M_DeckShade, which the clouds' shade is laid with, and on
+M_LandFilmSky, the land battle's paint, which hangs a film sky over the sea too (-TheaterSeaClouds=film).
 
 Usage (from the project, TheaterCommand): python3 -I Tools/sea_waves/sky_dome_check.py
 """
@@ -130,8 +131,10 @@ def main():
     # What the game sets, against what each material has.
     shade = material(fake, "M_DeckShade")
     checks.check("Tools/build_content.py builds M_DeckShade, which the clouds' shade is laid with", shade is not None)
-    sets = set_in_source("Battle/SeaWeather.cpp", ["M_SkyDome", "M_DeckShade", "M_Highlight"])
-    for name, asset in (("M_SkyDome", dome), ("M_DeckShade", shade)):
+    film = material(fake, "M_LandFilmSky")
+    checks.check("Tools/build_content.py builds M_LandFilmSky, which a film sky hangs on", film is not None)
+    sets = set_in_source("Battle/SeaWeather.cpp", ["M_SkyDome", "M_DeckShade", "M_LandFilmSky", "M_Highlight"])
+    for name, asset in (("M_SkyDome", dome), ("M_DeckShade", shade), ("M_LandFilmSky", film)):
         if asset is None:
             continue
         mine = parameters(asset)
@@ -141,6 +144,10 @@ def main():
     mine = parameters(dome)
     checks.check("and every parameter M_SkyDome has is one the game sets", set(mine) <= sets.get("M_SkyDome", set()),
                  ", ".join(sorted(set(mine) - sets.get("M_SkyDome", set()))) or "all set")
+    if film is not None:
+        # (its brightness is set with the day's light, for every sky alike; its opacity is left whole, as over the land)
+        left = set(parameters(film)) - sets.get("M_LandFilmSky", set()) - {"Brightness", "Opacity"}
+        checks.check("and every parameter M_LandFilmSky has is one the game sets or leaves whole", not left, ", ".join(sorted(left)) or "all set")
     print("sky_dome_check: %d checks, %d failed" % (checks.count, len(checks.failed)))
     return 0 if not checks.failed else 1
 

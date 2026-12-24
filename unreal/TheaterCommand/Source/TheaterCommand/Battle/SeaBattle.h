@@ -637,9 +637,16 @@ private:
 	void WorkOutTheDay(double FogZ, const SeaDay::TodayScene& Scene, bool bSay);
 	/** Field mode, after the room is taken: the lens's exposure and night grade, the unlit inks, the far smoke's sky. */
 	void DressTheDay();
+	/** The film sky over this battle (-TheaterSeaClouds=film; Battle/SeaFilmSky), chosen in OpenOn before the sea is raised,
+	 * since the lamps, the haze and what the sea mirrors take their shares of light from it. None at night, in field mode, or
+	 * without its paint and picture. */
+	SeaFilmSky::Day FilmDay;
+	bool bFilmDay = false;
+	void ChooseFilmSky(const FString& Text, uint64 Seed, double SunElevation);
 	/** The key body's way in the world (field mode's sun, moon or glow; the stage's sun in seed mode). */
 	FVector DayKeyWay() const;
-	/** The sky's light the sea mirrors: field mode's from the day, else SeaParts::SeaSkyLight(), today's. */
+	/** The sky's light the sea mirrors: field mode's from the day, else SeaParts::SeaSkyLight(), today's, or as much of it as a
+	 * film sky leaves. */
 	FLinearColor SeaSkyNow() const;
 
 	/** The scene opened on a recording's text (BeginReplay's file, or BeginMonthScene's); Where names it in a warning. */

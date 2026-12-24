@@ -2130,6 +2130,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	SunElevation = FMath::Clamp(SunElevation, 12.0, 70.0);
 	// (the release 2 ocean plan, step 11: the battle's day from its field; in seed mode, the default, nothing reads it)
 	OpenTheDay(Text, Seed, SunAzimuth, SunElevation);
+	ChooseFilmSky(Text, Seed, SunElevation);
 
 	// The open sea and its ships: the Pearl Harbor stage's sea, hulls, hit looks and ends, raised with no land.
 	Stage = Here->SpawnActor<AAirStage>(FVector::ZeroVector, FRotator::ZeroRotator);
@@ -2369,6 +2370,8 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		// which a fleet action's hour alone may put under it too)
 		WeatherRoom.bNight = bFieldDay ? Day.SunUp < 0.0 : S.Rec.Board.bLight && S.Rec.Board.SunUp < 0.0;
 		WeatherRoom.bPictures = !ShotFolder.IsEmpty();
+		WeatherRoom.Film = bFilmDay ? &FilmDay : nullptr;
+		WeatherRoom.Horizon = SeaSkyNow();
 		const SeaShow::Vec Blow = S.Show.Wind();
 		SkyWeather->Begin(WeatherRoom, SeaLook, Text, Seed, Middle, Middle, FVector2D(Blow.X, Blow.Y));
 		if (bFieldDay)
@@ -2392,6 +2395,12 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		if (bFieldDay)
 		{
 			SeaParts::SetSky(Effects.Get(), FLinearColor(static_cast<float>(Day.SkyOnScreen.R), static_cast<float>(Day.SkyOnScreen.G), static_cast<float>(Day.SkyOnScreen.B), 1.0f));
+		}
+		else if (bFilmDay)
+		{
+			const FLinearColor Clear = SeaParts::SkyColour();
+			auto Duller = [this](float Pixel) { return static_cast<float>(SeaFilmSky::Dimmed(Pixel, FilmDay.Horizon)); };
+			SeaParts::SetSky(Effects.Get(), FLinearColor(Duller(Clear.R), Duller(Clear.G), Duller(Clear.B), 1.0f));
 		}
 		else
 		{
@@ -2642,7 +2651,8 @@ void ASeaBattle::TakeTheRoom(double SunAzimuth, double SunElevation)
 			Fog->SetFogDensity(0.00045f);
 			Fog->SetFogHeightFalloff(0.006f);
 			Fog->SetFogMaxOpacity(0.8f);
-			Fog->SetFogInscatteringColor(SeaParts::HazeInk);
+			const float HazeLeft = bFilmDay ? static_cast<float>(FilmDay.Horizon) : 1.0f;
+			Fog->SetFogInscatteringColor(FLinearColor(SeaParts::HazeInk.R * HazeLeft, SeaParts::HazeInk.G * HazeLeft, SeaParts::HazeInk.B * HazeLeft, SeaParts::HazeInk.A));
 			BattleLook::AirHaze(*Fog, UnitsPerMetre);
 		}
 		TArray<UDirectionalLightComponent*> Lights;
@@ -2700,6 +2710,12 @@ void ASeaBattle::TakeTheRoom(double SunAzimuth, double SunElevation)
 			for (USkyAtmosphereComponent* Atmosphere : Atmospheres)
 			{
 				Atmosphere->SetMieAnisotropy(0.75f);
+				if (bFilmDay)
+				{
+					// (the air behind a film sky is lit by the sun's lamp, dimmed to what lies on the sea: here to the horizon's)
+					const float Behind = static_cast<float>(FilmDay.Horizon / FMath::Max(FilmDay.Sun, 0.05));
+					Atmosphere->SetSkyLuminanceFactor(FLinearColor(Behind, Behind, Behind));
+				}
 			}
 		}
 		TArray<USkyLightComponent*> Skies;
@@ -2761,7 +2777,9 @@ void ASeaBattle::LightTheBattle()
 		}
 		const bool bMain = Light == BattleKey.Get();
 		// U1 hook (under water): under the sea the sun's lamp is what reaches her depth, in the water's own colour
-		const float Want = (bMain ? 7.0f : 0.75f) * (Under ? Under->LightShare() : 1.0f);
+		// (and under a film sky, what its clouds leave)
+		const float Left = bFilmDay ? static_cast<float>(bMain ? FilmDay.Sun : FilmDay.Above) : 1.0f;
+		const float Want = (bMain ? 7.0f : 0.75f) * Left * (Under ? Under->LightShare() : 1.0f);
 		// (the release 2 ocean plan, step 11: field mode's key and fills as shares of today's; seed mode never reads them)
 		const float KeyWant = bFieldDay ? Want * static_cast<float>(bMain ? Day.KeyShare : Day.FillShare) : Want;
 		const FLinearColor Shade = Under ? Under->LightTint() : FLinearColor::White;
@@ -2797,7 +2815,7 @@ void ASeaBattle::LightTheBattle()
 		// U1 hook (under water): the sky's light tinted and dimmed with the sun's, so the under-water picture does not
 		// wash out and nothing pops at the face
 		const FLinearColor Shade = Under ? Under->LightTint() : FLinearColor::White;
-		const float SkyWant = 0.72f * (Under ? FMath::Max(0.3f, Under->LightShare()) : 1.0f);
+		const float SkyWant = 0.72f * (bFilmDay ? static_cast<float>(FilmDay.Above) : 1.0f) * (Under ? FMath::Max(0.3f, Under->LightShare()) : 1.0f);
 		const float SkyLit = bFieldDay ? SkyWant * static_cast<float>(Day.SkyShare) : SkyWant; // (step 11: field mode's sky light)
 		if (!Sky->GetLightColor().Equals(Shade, 0.002f))
 		{
@@ -3031,8 +3049,23 @@ void ASeaBattle::WorkOutTheDay(double FogZ, const SeaDay::TodayScene& Scene, boo
 
 void ASeaBattle::DressTheDay()
 {
+	auto DimInks = [this](double Share)
+	{
+		if (MarkInk)
+		{
+			MarkInk->SetScalarParameterValue(TEXT("Brightness"), static_cast<float>(WakeBright * Share));
+		}
+		if (FoamInk)
+		{
+			FoamInk->SetScalarParameterValue(TEXT("Brightness"), static_cast<float>(WakeBright * 1.15 * Share));
+		}
+	};
 	if (!bFieldDay)
 	{
+		if (bFilmDay)
+		{
+			DimInks(FilmDay.Unlit); // (under a film sky's clouds the foam is as much duller as the water it lies on)
+		}
 		return;
 	}
 	// The battle camera's exposure over the battle grade's own (BattleLook::Grade's, which is manual), and the night grade:
@@ -3059,14 +3092,7 @@ void ASeaBattle::DressTheDay()
 	}
 	// The unlit inks (the wakes' foam and the marks): by the light on the sea against a clear day's at the same sun, so
 	// nothing glows white at night; their colours stay.
-	if (MarkInk)
-	{
-		MarkInk->SetScalarParameterValue(TEXT("Brightness"), static_cast<float>(WakeBright * Day.UnlitShare));
-	}
-	if (FoamInk)
-	{
-		FoamInk->SetScalarParameterValue(TEXT("Brightness"), static_cast<float>(WakeBright * 1.15 * Day.UnlitShare));
-	}
+	DimInks(Day.UnlitShare);
 	// (the key's way against the stage's own sun, for the Mac's log: the board to the world turned as the stage turns it,
 	// so in daylight with the field's sun inside 12 to 70 degrees the two lie within a few degrees)
 	const double Apart = Stage ? FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(DayKeyWay(), Stage->TowardSun()), -1.0, 1.0))) : -1.0;
@@ -3074,6 +3100,35 @@ void ASeaBattle::DressTheDay()
 		Day.Key.Kind == SeaDay::BodyKind::Sun ? TEXT("sun") : Day.Key.Kind == SeaDay::BodyKind::Moon ? TEXT("moon") : TEXT("night's glow"), Day.Key.Up, Apart,
 		Day.Bias, Day.Saturation, Day.BlueGain, Day.UnlitShare,
 		StarStrength <= 0.0 ? TEXT("off (-TheaterSeaStars=0)") : Day.SunUp > FSeaNightDome::OpensUnder ? TEXT("not out (the sun is up)") : TEXT("on the night dome"));
+}
+
+void ASeaBattle::ChooseFilmSky(const FString& Text, uint64 Seed, double SunElevation)
+{
+	bFilmDay = false;
+	SeaLookSwitches::Look Unwritten = SeaLook; // (as OpenTheDay: the weather takes its own switches at its Begin)
+	const SeaSky::Asked Switches = SeaSky::Take(Unwritten);
+	const SeaShow::Field& Board = State->Rec.Board;
+	if (Switches.Draw != SeaSky::Clouds::Film)
+	{
+		return;
+	}
+	if (bFieldDay || (Board.bLight && Board.SunUp < 0.0))
+	{
+		UE_LOG(LogTheater, Display, TEXT("Sea battle: no film sky: %s."), bFieldDay ? TEXT("-TheaterSeaDay=field lights this battle itself") : TEXT("a night action keeps its own sky"));
+		return;
+	}
+	// (the rules' own sky, or the review day asked for, where there is one; else by chance)
+	const SeaSky::Sky Reads = SeaSky::Choose(SeaSky::ReadRecording(SeaParts::Narrow(Text)), Switches);
+	if (Reads.bLaid)
+	{
+		FilmDay = SeaFilmSky::Told(Seed, Reads.Day.bDeck && !Reads.bStrato, Reads.Cover, SunElevation);
+		FilmDay.Why = Reads.Why;
+	}
+	else
+	{
+		FilmDay = SeaFilmSky::ByChance(Seed, Board.Lat, SunElevation, State->Show.WindSpeed());
+	}
+	bFilmDay = FSeaWeather::HasFilm(FilmDay.Picture);
 }
 
 FVector ASeaBattle::DayKeyWay() const
@@ -3086,7 +3141,9 @@ FLinearColor ASeaBattle::SeaSkyNow() const
 {
 	if (!bFieldDay)
 	{
-		return SeaParts::SeaSkyLight();
+		const FLinearColor Clear = SeaParts::SeaSkyLight();
+		const float Left = bFilmDay ? static_cast<float>(FilmDay.Horizon) : 1.0f;
+		return FLinearColor(Clear.R * Left, Clear.G * Left, Clear.B * Left, Clear.A);
 	}
 	return FLinearColor(static_cast<float>(Day.SeaSkyLight.R), static_cast<float>(Day.SeaSkyLight.G), static_cast<float>(Day.SeaSkyLight.B), 1.0f);
 }
@@ -8574,8 +8631,10 @@ void ASeaBattle::Tick(float DeltaSeconds)
 		{
 			Controller->GetViewportSize(ViewW, ViewH);
 		}
-		// (step 11: field mode's hour on the smoke, darker toward the night; white, today's, otherwise)
-		const FLinearColor HourShade = bFieldDay ? FLinearColor(static_cast<float>(Day.HourLight.R), static_cast<float>(Day.HourLight.G), static_cast<float>(Day.HourLight.B), 1.0f) : FLinearColor::White;
+		// (step 11: field mode's hour on the smoke, darker toward the night; under a film sky what its clouds leave; white,
+		// today's, otherwise)
+		const float Clouded = bFilmDay ? static_cast<float>(FilmDay.Unlit) : 1.0f;
+		const FLinearColor HourShade = bFieldDay ? FLinearColor(static_cast<float>(Day.HourLight.R), static_cast<float>(Day.HourLight.G), static_cast<float>(Day.HourLight.B), 1.0f) : FLinearColor(Clouded, Clouded, Clouded, 1.0f);
 		Effects->Tick(S.BattleT, Eye->GetActorLocation(), Eye->GetActorRotation(), Eye->GetCameraComponent()->FieldOfView, ViewW, HourShade, ViewH);
 	}
 	for (int32 K = Later.Num() - 1; K >= 0; --K)
