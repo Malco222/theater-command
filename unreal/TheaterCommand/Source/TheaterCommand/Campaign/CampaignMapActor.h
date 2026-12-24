@@ -126,6 +126,9 @@ public:
 	bool AreFineSheetsComing() const { return bFineSheetsComing || bLandTilesComing || bSquaresComing || FogAsideBuilding.IsValid() || SkyAsideBuilding.IsValid(); }
 	/** (Speed: tc.Speed.SkyAside.) Whether a changed sky is still being worked out on another thread, or waits to be laid: a step of a step run waits for it, as a picture does. */
 	bool IsSkyComing() const { return SkyAsideBuilding.IsValid(); }
+	/** (tc.Speed.SkyAside) Waits for a sky being worked out on another thread and lays it: the last of a war's laying, so
+	 *  that a war is never first seen without its weather. Nothing where none is under way. */
+	void SettleSky();
 	/** Whether the next change of holders is one month following another (ink spreads, a siege's colour moves) or the table laid out afresh (it does not). */
 	void SetInkAllowed(bool bAllowed) { bInkAllowed = bAllowed; }
 	// ---- (release 2, the front you can read) ----
