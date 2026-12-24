@@ -110,6 +110,7 @@ namespace OptionShelves
 			{ TEXT("preparesrule"), TEXT("rivals") }, { TEXT("spystaffrule"), TEXT("rivals") }, { TEXT("enemydummyrule"), TEXT("rivals") }, { TEXT("dummycheckrule"), TEXT("rivals") },
 			{ TEXT("retoolsrule"), TEXT("rivals") }, { TEXT("stafffogrule"), TEXT("rivals") }, { TEXT("openingsrule"), TEXT("rivals") }, { TEXT("rousedrule"), TEXT("rivals") },
 			{ TEXT("capturedrule"), TEXT("rivals") }, { TEXT("foreseenrule"), TEXT("rivals") }, { TEXT("roadsrule"), TEXT("rivals") },
+			{ TEXT("postsrule"), TEXT("rivals") }, { TEXT("coastheldrule"), TEXT("rivals") },
 		};
 		OutCount = UE_ARRAY_COUNT(List);
 		return List;

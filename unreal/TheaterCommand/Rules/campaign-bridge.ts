@@ -128,6 +128,8 @@ import { setStaffFog, staffFogOn } from '../../../src/campaign/staffknows';
 import { openingsOn, setOpenings } from '../../../src/campaign/opening';
 import { capturedHelp, capturedOn, ordersView, ordersWonLine, setCaptured } from '../../../src/campaign/captured';
 import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../src/campaign/foreseen';
+import { coastHeldHelp, coastHeldOn, setCoastHeld } from '../../../src/campaign/coastheld';
+import { frontierHelp, frontierOn, setFrontier } from '../../../src/campaign/frontier';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
 import { setStaffSpies, staffSpiesOn } from '../../../src/campaign/spystaff';
 import { quietList, quietPlacesAt, quietView, endSilence, hush, setSilenceRule, silenceOn, silenceText, whyNotHush } from '../../../src/campaign/radiosilence';
@@ -1413,6 +1415,8 @@ function drawView(step = false) {
     // sentence, the provinces it shows him, and its plan's arrows in the shape the watch of the enemy's month draws
     // (near-moves.ts: an army coming at him), with what each arrow is ('plan': blow, thrust, gather, landing).
     foreseen: foreseenOn(s), // (release 2, foreseen.ts: he has read your book)
+    posts: frontierOn(s), // (release 2, frontier.ts: frontier posts)
+    coastheld: coastHeldOn(s), // (release 2, coastheld.ts: the conquered coast is watched)
     captured: capturedOn(s),
     orders: panel(() => (capturedOn(s) ? ordersView(s).map((o) => ({
       from: o.from, name: o.name, at: o.at, place: o.place, general: o.general, until: o.untilLabel, line: o.line, seen: o.seen,
@@ -12193,6 +12197,22 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'Countries take their chance is off: every computer-led staff decides as it did before, and an army brought up for a chance is stood down.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'coastheldrule') {
+    // (Release 2, coastheld.ts: a computer staff's coast watch also covers the harbours it has taken, sized by the
+    // ships and troops it can count across the water. The campaign playtest's find of 24 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setCoastHeld(s, on);
+    note = coastHeldHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'postsrule') {
+    // (Release 2, frontier.ts: the player's frontier posts warn him of an army gathering beside his border in
+    // peacetime, by what his own map shows. The campaign playtest's find of 24 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setFrontier(s, on);
+    note = frontierHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'foreseenrule') {
     // (Release 2, foreseen.ts; Brian 23 December 2026 02:52Z, "keep going" on the idea: attack three times by the same
     // road and the enemy waits there.) In any month.
@@ -13739,6 +13759,10 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   capturedrule: (s) => setCaptured(s, true),
   // (Release 2, foreseen.ts: he has read your book; switched in any month. Battles before the switch are not counted.)
   foreseenrule: (s) => setForeseen(s, true),
+  // (Release 2, frontier.ts: frontier posts; switched in any month. The posts' first report is of the month it goes on.)
+  postsrule: (s) => setFrontier(s, true),
+  // (Release 2, coastheld.ts: the conquered coast is watched; switched in any month.)
+  coastheldrule: (s) => setCoastHeld(s, true),
   dummyrule: (s) => setDummyRule(s, true),
   armsrule: (s) => setArmsRule(s, true),
   swaprule: (s) => setSwapRule(s, true),
