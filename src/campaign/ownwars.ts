@@ -39,7 +39,7 @@ export const OWN = ownData as unknown as {
   arms: { ahead: number; more: number; match: number };
   march: { odds: number; push: number };
   friend: { chance: number; least: number; attacked: number; need: number; push: number; match: number };
-  player: { lead: number };
+  player: { lead: number; spare: number; raise: number };
   nerve: { attackAt: Span; persist: Span; minOdds: Span };
 };
 
@@ -164,17 +164,25 @@ export function shoresOf(g: Game, nat: string): Map<string, Region[]> {
   return out;
 }
 /**
+ * The most of the other's army within a march of a harbour that a landing there would still hold against, in divisions:
+ * 'beach' times the force that goes ashore. Null where the staff has no such force to send.
+ */
+export function beachMost(g: Game, nat: string): number | null {
+  // (The corps that could sail: of the field army, at home. A command that holds its place there never does, and a
+  // Britain with five of them and nothing else declared wars across the sea that it had nobody to send to.)
+  const own = g.corps.filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind !== 'fort' && c.kind !== 'eng' && !c.airborne && c.reg >= 0 && !g.regions[c.reg].overseas);
+  if (own.length < OPEN.descent.force) return null;
+  return OWN.sea.beach * OPEN.descent.force * own.reduce((s, c) => s + c.divs * c.str, 0) / own.length;
+}
+/**
  * Those of the harbours where a landing would hold this month: with no more of the other's army and his friends' within
  * a march, as the staff knows it, than 'beach' times the force that goes ashore (open.json, 'descent.force' corps of
  * the army's usual size). An army twice the other's is no help where three corps meet eighteen divisions: in the first
  * test wars Britain declared five wars across the sea, looked at the beaches and landed in none of them.
  */
 export function beachesOf(g: Game, nat: string, x: string, shores: Region[]): Region[] {
-  // (The corps that could sail: of the field army, at home. A command that holds its place there never does, and a
-  // Britain with five of them and nothing else declared wars across the sea that it had nobody to send to.)
-  const own = g.corps.filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind !== 'fort' && c.kind !== 'eng' && !c.airborne && c.reg >= 0 && !g.regions[c.reg].overseas);
-  if (own.length < OPEN.descent.force) return [];
-  const most = OWN.sea.beach * OPEN.descent.force * own.reduce((s, c) => s + c.divs * c.str, 0) / own.length;
+  const most = beachMost(g, nat);
+  if (most === null) return [];
   const eye = staffEye(g, nat, characterOf(g, nat)), his = (k: string): boolean => k === x || (allied(g, x, k) && k !== nat);
   return shores.filter((r) => {
     let near = 0;
