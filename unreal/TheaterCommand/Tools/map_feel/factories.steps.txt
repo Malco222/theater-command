@@ -16,7 +16,7 @@ look-at	Berlin far
 # 005: the height he plays at. Must show: every town with a factory wears its sign, to the right of its name or under it, also the
 # towns of one (Magdeburg, Hanover); brick halls with tall chimneys beside Berlin, counted without effort; the names all still there
 look-at	Berlin middle
-# 006: Berlin near: four halls in its yard, two smoking, two roofless with cold broken stacks; the sign "2/4" on a duller gold plate;
+# 006: Berlin near: four halls in its yard, two smoking, two roofless with cold broken stacks; the sign "2/4" bright gold as far as the 2, and dark from there on;
 # the yard on flat ground beside the town, on no river, no railway and under no army
 look-at	Berlin near
 # 007: the pointer on Berlin: "... 4 factories (2 out of use) ..."

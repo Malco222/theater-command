@@ -60,16 +60,54 @@ struct FLandRows
 		return Low * (1.0f - Y) + High * Y;
 	}
 
+	// A number of its own for a pass of the drill or the mower, -1 to 1: the Nth of a field whose rows run so.
+	float Draw(float N, float Angle)
+	{
+		float V = sin(N * 12.9898f + Angle * 37.719f) * 43.5453f;
+		return (V - floor(V)) * 2.0f - 1.0f;
+	}
+
+	// How one pass stands against the next, Across metres over the rows: each a little lighter or darker from one end of
+	// the field to the other, and four of them together (a day's work, a seed lot) the same, broader. 1 is as painted. Both
+	// are let go where a pixel spans as much (Pixel, metres over the rows), or the far fields would crawl.
+	float Strip(float Across, float Wide, float Angle, float Pixel)
+	{
+		float N = floor(Across / Wide);
+		float Lot = floor(N / 4.0f);
+		return 1.0f + 0.055f * Draw(N, Angle) * Clamp01(1.5f - Pixel / Wide) + 0.05f * Draw(Lot + 71.0f, Angle) * Clamp01(1.5f - 0.25f * Pixel / Wide);
+	}
+
+	// The drill and the mower first go round a field, two or three times, and then up and down it: within 8 m of its edge
+	// the rows follow the edge. What stands there, 0.5 as painted: the passes' seams, Edge metres in.
+	float Rounds(float Edge, float Wide, float Pixel)
+	{
+		float P = Edge / Wide;
+		float F = abs(P - floor(P + 0.5f)) * Wide;
+		return 0.5f + (0.02f - 0.13f * Clamp01(1.0f - F / 0.4f)) * Clamp01(1.5f - Pixel / Wide);
+	}
+
 	// What the ground's colour is multiplied by. Read: T_LandRows there. PatchA, PatchB: the field's lie (T_LandLie's own
 	// value at its two sizes), which frays the edges and lets the rows show here more and there less. Up: 1 where the
 	// ground faces up. How strong the rows are, the grass at the field's edge and the lane's tracks; and how green a lane's
-	// verge grows (FieldMap::LaneGreen).
-	float3 Tint(float4 Near, float4 Said, float4 Read, float PatchA, float PatchB, float Up, float Rows, float Headland, float Lanes, float Green)
+	// verge grows (FieldMap::LaneGreen). Across: metres over the rows (Turned's x by its 24), and how many of them a pixel
+	// spans. Longest: the metres of ground a pixel spans the way it spans the most.
+	float3 Tint(float4 Near, float4 Said, float4 Read, float PatchA, float PatchB, float Up, float Rows, float Headland, float Lanes, float Green, float Across, float Pixel, float Longest)
 	{
 		float K = Kind(Near);
 		float R = K < 1.5f ? Read.x : (K < 2.5f ? Read.y : (K < 3.5f ? Read.z : Read.w));
 		float On = K > 0.5f && K < 4.5f ? 1.0f : 0.0f;
-		float Row = 1.0f + (R - 0.5f) * 2.0f * Rows * (0.5f + PatchB) * Up * On;
+		// (corn and hay: each pass its own tone, and the first rounds along the field's edge; the patches of the lie fade
+		// the rows on a stubble or a ploughed field, and hardly on standing corn, whose lines run on unbroken)
+		float Corn = K > 0.5f && K < 1.5f ? 1.0f : 0.0f;
+		float Hay = K > 1.5f && K < 2.5f ? 1.0f : 0.0f;
+		float Breadth = Mix1(2.6667f, 1.6f, Hay);
+		float Rim = Said.w * 255.0f / 16.0f;
+		float In = Clamp01((Rim - 3.0f * Breadth) / 0.5f);
+		float Drilled = Corn + Hay;
+		float Passes = Mix1(Strip(Rim + 400.0f * Breadth, Breadth, Way(Near), Pixel), Strip(Across, Breadth, Way(Near), Pixel), In);
+		R = Mix1(R, Mix1(Rounds(Rim, Breadth, Pixel) + 0.3f * (R - 0.5f) + 0.35f * (PatchA - 0.5f), R, In), Drilled);
+		float Row = 1.0f + (R - 0.5f) * 2.0f * Rows * Mix1(0.5f + PatchB, 1.0f, 0.7f * Corn) * Up * On;
+		Row = Row * Mix1(1.0f, Passes, Drilled * Up * Rows);
 		// (the plough and the drill turn short of the edge: a metre or so of rank grass and weeds, frayed)
 		float Edge = Said.w * 255.0f / 16.0f + (PatchA - 0.5f) * 1.6f;
 		float Rough = Clamp01((1.5f - Edge) / 1.1f) * Headland * On;
@@ -87,6 +125,9 @@ struct FLandRows
 			float Crown = Clamp01(1.4f - Off / 0.32f) * Mix1(1.0f, 0.45f, Wide) * 0.8f * Clamp01(PatchB * 2.2f - 0.35f);
 			float Verge = Clamp01((D - Half + 0.5f) / 0.35f) * Clamp01((Half + 1.6f - D) / 0.8f);
 			float Rank = max(Verge, Crown) * Lanes;
+			// (far off the verge is a faint darker line beside the dust, not two green ones)
+			Green = Green * Clamp01(1.6f - 0.5f * Longest);
+			Rank = Rank * Mix1(1.0f, 0.55f, Clamp01(0.5f * Longest - 0.6f));
 			float Pale = 1.0f + 0.32f * Track;
 			Out = float3(Out.x * Pale * Mix1(1.0f, Mix1(0.86f, 0.55f, Green), Rank), Out.y * Pale * Mix1(1.0f, Mix1(0.85f, 0.74f, Green), Rank), Out.z * Pale * Mix1(1.0f, Mix1(0.83f, 0.42f, Green), Rank));
 		}

@@ -483,6 +483,16 @@ class APlayerController;
  *                         2 to 4: the copies take turns, one in so many a frame, so that as small a share of the
  *                         shadow pages under driving vehicles is drawn again in a frame; a shadow is then a frame or
  *                         more behind her vehicle (some 15 cm a frame at x1, 60 at x4). STILL FOR MEASURING.
+ *   tc.Speed.StillLeaves  0 (default): whatever the wind bends in a land battle is drawn into the picture's map of
+ *                         movement every frame, as Unreal does for every material that moves its own points: the
+ *                         whole wood and the grass a second time a frame, the far trees too, which do not sway at
+ *                         all (Vinnitsa's general's view on the Mac, 24 December 2026: 1.3 of that pass's 1.9 ms).
+ *                         1: the grass, corn and flowers round the eye write none. 2: the trees, hedges and shrubs
+ *                         write none. 3: neither. They sway as ever and are drawn in the plain depth pass instead;
+ *                         the smoothing between frames then takes a swaying leaf for a still one, which may blur
+ *                         or shimmer the nearest leaves: TO BE LOOKED AT on the Mac before anybody is given it.
+ *                         Read every frame (ALandBattle::TurnStillLeaves: the copies' proxies are made again when
+ *                         it turns, for a measurement's turns; never in play).
  * And the census's line of kinds on screen gives an instanced kind's copies and their triangles at the model's finest
  * level (a far vehicle's piece has one level, and is drawn with all of them however small it stands).
  */
@@ -567,6 +577,7 @@ namespace TheaterSpeed
 	bool KeepShade(); // (tc.Speed.KeepShade) a felled tree's shadow alone drawn again, not its whole kind's: false as before
 	int32 FarShade(); // (tc.Speed.FarShade) a far vehicle's shadow thrown by a coarse copy of her pieces, and how coarse (1, 2; 9 her box): 0 by the pieces, as before
 	int32 FarShadeTurns(); // (tc.Speed.FarShadeTurns) those copies given their new places one in so many a frame: 1 all, as before
+	int32 StillLeaves(); // (tc.Speed.StillLeaves) what the wind bends leaves out of the picture's map of movement: 1 the grass round the eye, 2 trees and shrubs, 3 both; 0 none, as before
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before
 	bool MonthSpread();
 	bool MonthQuick(); // (tc.Speed.MonthQuick) a new month laid the short way: false as before

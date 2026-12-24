@@ -499,6 +499,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		HoverBlock = -1;
 		TagBoxes.Reset();
 		Tags.Reset();
+		TagsAt = TagsFrom = -1.0;
 		MapFrame = LandFieldMap::Frame();
 	}
 
@@ -1982,7 +1983,10 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		const bool bMeasure = Turn < MarkCount;
 		if (bTagRoom && Turn == MarkCount)
 		{
-			const double Since = TagsAt >= 0.0 ? FMath::Clamp(S.Real - TagsAt, 0.0, 0.25) : 0.0;
+			// (while his screen comes up its words come one after another, and each moves the names: they take their places
+			// at once then, and slide only from the first half second on)
+			TagsFrom = TagsFrom < 0.0 || S.Real < TagsFrom ? S.Real : TagsFrom;
+			const double Since = S.Real - TagsFrom < 0.5 ? 1.0 : TagsAt >= 0.0 ? FMath::Clamp(S.Real - TagsAt, 0.0, 0.25) : 0.0;
 			TagsAt = S.Real;
 			Tags.Lay(Wants, Taken, { 8.0, FieldTop, Size.X - 8.0, FieldBottom - 1.0 }, Since);
 		}
@@ -2379,7 +2383,16 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	}
 
 	// ---- What a click would do, by the pointer. ----
-	if (!G.Would.empty() && G.PointerX >= 0.0)
+	// (not while a question stands in the middle of the screen, where a click gives no order; and on the plainer screen not
+	// for a pointer left lying: two seconds after it last moved the words go, but for an order armed and waiting for its place)
+	if (G.PointerX != PointerWasX || G.PointerY != PointerWasY || PointerMoved > S.Real)
+	{
+		PointerWasX = G.PointerX;
+		PointerWasY = G.PointerY;
+		PointerMoved = S.Real;
+	}
+	const bool bPointerRests = bClear && G.Armed.empty() && S.Real - PointerMoved > 2.0;
+	if (!G.Would.empty() && G.PointerX >= 0.0 && !bPointerRests && !AfterAsking(&S) && !(bClear && G.bAllBackAsk))
 	{
 		const FVector2D At = Local(G.PointerX, G.PointerY);
 		const FString Words = Wide(G.Would);
@@ -4299,6 +4312,14 @@ FReply SLandBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& 
 			// (the question up: no order key reaches the field; the view's keys and the pause still work)
 			return FReply::Handled();
 		}
+		// (with the groups on the numbers the pace is on the minus and plus keys, the numeric pad's too: a step slower
+		// or faster through x1, x2 and x4, as the pace's own buttons)
+		const int32 PaceStep = !FLandLive::RuleNow(TEXT("groups")) ? 0 : Key == EKeys::Hyphen || Key == EKeys::Subtract ? -1 : Key == EKeys::Equals || Key == EKeys::Add ? 1 : 0;
+		auto PaceBy = [&](int32 Step)
+		{
+			const double PaceNow = S->SpeedNow > 0.0 ? S->SpeedNow : SpeedBefore > 0.0 ? SpeedBefore : 1.0;
+			return Step > 0 ? (PaceNow < 1.5 ? 2.0 : 4.0) : (PaceNow > 3.0 ? 2.0 : 1.0);
+		};
 		if (S->General.bFilm)
 		{
 			if (Key == EKeys::Escape || Key == EKeys::C) { Scene->GeneralDo(TEXT("map")); return FReply::Handled(); }
@@ -4307,6 +4328,14 @@ FReply SLandBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& 
 			if (const double FilmPace = Key == EKeys::One ? 1.0 : Key == EKeys::Two ? 2.0 : Key == EKeys::Three ? 4.0 : 0.0; FilmPace > 0.0)
 			{
 				Do(FString::Printf(TEXT("speed:%g"), FilmPace));
+				return FReply::Handled();
+			}
+			if (PaceStep != 0)
+			{
+				if (!bSetup && !Event.IsRepeat())
+				{
+					Do(FString::Printf(TEXT("speed:%g"), PaceBy(PaceStep)));
+				}
 				return FReply::Handled();
 			}
 		}
@@ -4347,15 +4376,12 @@ FReply SLandBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& 
 			}
 			return FReply::Handled();
 		}
-		else if (const int32 PaceStep = !FLandLive::RuleNow(TEXT("groups")) ? 0 : Key == EKeys::Hyphen || Key == EKeys::Subtract ? -1 : Key == EKeys::Equals || Key == EKeys::Add ? 1 : 0; PaceStep != 0)
+		else if (PaceStep != 0)
 		{
-			// (with the groups on the numbers the pace is on the minus and plus keys, the numeric pad's too: a step slower
-			// or faster through x1, x2 and x4, as the pace's own buttons. Not while he places his army: the clock waits
-			// there, and SPACE or ENTER begins the battle.)
+			// (not while he places his army: the clock waits there, and SPACE or ENTER begins the battle)
 			if (!bSetup && !Event.IsRepeat())
 			{
-				const double PaceNow = S->SpeedNow > 0.0 ? S->SpeedNow : SpeedBefore > 0.0 ? SpeedBefore : 1.0;
-				Pace(PaceStep > 0 ? (PaceNow < 1.5 ? 2.0 : 4.0) : (PaceNow > 3.0 ? 2.0 : 1.0));
+				Pace(PaceBy(PaceStep));
 			}
 			return FReply::Handled();
 		}
