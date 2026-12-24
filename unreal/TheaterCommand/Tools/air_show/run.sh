@@ -411,6 +411,25 @@ for F in "$@"; do
   AIR_SHOW_OUT="$OUT" "$OUT/air_bomb_eye_test" "$F" 30 1 || STATUS=1
 done
 "$OUT/air_bomb_eye_test" --source "$SRC" || STATUS=1
+# The bombs ridden down (AIR-SCENE.md item 163, AirDesk::BombEye::SetRide): each bomber raid played at x1 and at x4 as the
+# scene plays it, the eye close beside the lead's own stick from the bays to the ground, then drawn off low over the town
+# and kept there while it burns: how near a bomb it goes and how large the nearest is in the picture, never through one,
+# never turning or moving faster than an eye can follow, the fall quickened and the clock let go of after it, the lens
+# opened under a deck and only there, and without the row the eye as it was; then the Unreal side from its source.
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null || continue
+  if ! "$C" ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_bomb_ride_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/AirLand.cpp" "$SRC/Battle/AirLandClimate.cpp" "$SRC/Battle/AirCityFire.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_bomb_ride_test" -pthread; then echo "FAIL: air_bomb_ride_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_bomb_ride_test" "$ROOT/Content/Data/AirGround/towns.json" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$HERE"/data/{bremen-b17-1944,bremen-b17-typical,lancaster-day,lancaster-1944,he111-1940,leo-1940}.json > "$OUT/air_bomb_ride_test.txt" \
+    && "$OUT/air_bomb_ride_test" --source "$SRC" >> "$OUT/air_bomb_ride_test.txt"; then
+    echo "the bombs ridden down ($C): passed"
+  else
+    echo "FAIL: the bombs ridden down ($C; $OUT/air_bomb_ride_test.txt):"
+    grep "FAIL" "$OUT/air_bomb_ride_test.txt" || true
+    STATUS=1
+  fi
+done
 # The fighter pilots' rows (Brian, 11 December 2026: "the fighters fly around aimlessly ... They seem to just go around
 # in circles", "When a fighter is out of ammo, or fuel they should leave the battle and go home", "there should be a
 # notification that they're retreating back to refuel"): flyHitRun (AirShow::Show::SetHitRun), flyGoHome (SetGoHome)

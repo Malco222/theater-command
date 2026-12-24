@@ -1,4 +1,4 @@
-// What a struck ship shows in an air battle (AIR-SCENE.md items 160 to 162), no engine: the game's own effects kit and its
+// What a struck ship shows in an air battle, and a bombed town (AIR-SCENE.md items 160 to 163), no engine: the game's own effects kit and its
 // recipe with the air battle's overlays, a frame every thirtieth of a second:
 //
 //   - her water (160): every row the air battle names for a torpedo, a bomb, a shell or an aircraft in the sea stands in its
@@ -8,6 +8,8 @@
 //     from one frame to the next as all at once; what goes up on her in those seconds does so behind its edge; and the
 //     scene's numbers (Effects/ShipFireRun.h) are the recipe's;
 //   - a bomb on her deck and burning petrol (162): fire first and smoke after, so wide and so high, and a handful of pieces;
+//   - a box's 108 bombs on a town in three and a half seconds (163), from low over it: every one of them drawn, and all of
+//     them in half the kit's room; dark, and wide as the burst it stands for; from close by, or on water, as before;
 //   - without the overlays, the film or a place to break out at, every frame is as it was, to the byte;
 //   - and that the scene lays and calls all this (--source).
 //
@@ -354,6 +356,93 @@ namespace
 		}
 	}
 
+	// ---- a raid's bombs on a town ----
+	void Raid(const FxLamps::JsonRecipe& Base, const FxLamps::JsonRecipe& Air)
+	{
+		std::printf("a level raid's bombs on a town, seen from low over it (item 163)\n");
+		// (nine bombers' sticks of twelve, 45 m from bomb to bomb, over 3.4 s)
+		std::vector<Vec> Bombs;
+		std::vector<double> Times;
+		for (int K = 0; K < 108; ++K)
+		{
+			Bombs.push_back(Vec((K / 12 - 4) * 60.0, (K % 12) * 45.0 + (K / 12 % 3) * 200.0, 0.0));
+			Times.push_back(0.05 + (K % 12) * 0.2 + (K / 12) * 0.13);
+		}
+		const Vec Middle(0.0, 450.0, 0.0);
+		struct Seen { int Most = 0, Shown = 0, Strikes = 0; double Light = 0.0, Wide = 0.0; };
+		const auto Watch = [&](const FxLamps::JsonRecipe& Recipe, const Vec& From)
+		{
+			Seen Out;
+			Battle Kit;
+			Begin(Kit, Recipe, true, false);
+			const Battle::View Eye = Looking(From, Middle);
+			Kit.Draw(0.0, Eye);
+			std::vector<bool> Shown(Bombs.size(), false);
+			size_t Next = 0;
+			double Much = 0.0;
+			std::vector<size_t> Order(Bombs.size());
+			for (size_t K = 0; K < Order.size(); ++K) { Order[K] = K; }
+			std::sort(Order.begin(), Order.end(), [&](size_t A, size_t B) { return Times[A] < Times[B]; });
+			for (int F = 1; F <= 240; ++F)
+			{
+				const double Now = F / 30.0;
+				while (Next < Order.size() && Times[Order[Next]] <= Now) { const size_t K = Order[Next++]; Kit.BombStick(Now, static_cast<int>(K), Bombs[K], Bombs[K], 1, "bomb500", "town", 0.0); }
+				const std::vector<Piece> Laid = Pieces(Kit, Now, Eye);
+				Out.Most = std::max(Out.Most, static_cast<int>(Laid.size()));
+				for (const Piece& P : Laid)
+				{
+					if (P.Film != 2) { continue; }
+					for (size_t K = 0; K < Bombs.size(); ++K)
+					{
+						if (Times[K] <= Now && Now < Times[K] + 1.5 && std::hypot(P.At.X - Bombs[K].X, P.At.Y - Bombs[K].Y) < 20.0 && P.Alpha > 0.3) { Shown[K] = true; }
+					}
+					if (F == 180) { const double A = P.Alpha * P.Half * P.Tall; Out.Light += A * (P.Red + P.Green + P.Blue) / 3.0; Much += A; }
+				}
+			}
+			Out.Light /= std::max(1e-9, Much);
+			for (const bool b : Shown) { Out.Shown += b ? 1 : 0; }
+			return Out;
+		};
+		const Seen Now = Watch(Air, Vec(-700.0, -500.0, 1150.0));
+		Check(Now.Shown == 108, "every bomb is drawn", Say("%.0f of 108", Now.Shown));
+		Check(Now.Most <= 1700, "all of them in little over half the kit's room", Say("%.0f pieces of 3,000 at most", Now.Most));
+		Check(Now.Light < 120.0, "their dust is dark, not a beige cushion", Say("%.0f of 255", Now.Light));
+		// (one alone: its width; and where it is drawn as before)
+		{
+			Battle Kit;
+			Begin(Kit, Air, true, false);
+			const Battle::View Eye = Looking(Vec(-700.0, -500.0, 1150.0), Vec());
+			Kit.Draw(0.0, Eye);
+			Kit.BombStick(0.02, 1, Vec(), Vec(), 1, "bomb500", "town", 0.0);
+			double Wide = 0.0;
+			for (int F = 1; F <= 90; ++F)
+			{
+				double Left = 0.0, Right = 0.0;
+				for (const Piece& P : Pieces(Kit, 0.02 + F / 30.0, Eye)) { if (P.Film == 2) { Left = std::min(Left, P.At.Dot(Eye.Right) - 0.75 * P.Half); Right = std::max(Right, P.At.Dot(Eye.Right) + 0.75 * P.Half); } }
+				Wide = Right - Left;
+			}
+			Check(Wide > 25.0 && Wide < 130.0, "one alone is of a 500 lb bomb's size", Say("%.0f m wide after three seconds", Wide));
+		}
+		const auto One = [](const char* Ground, const char* Size) { return [Ground, Size](Battle& Kit) { Kit.BombStick(0.02, 1, Vec(), Vec(), 1, Size, Ground, 0.0); }; };
+		const Battle::View Close = Looking(Vec(-150.0, -200.0, 120.0), Vec()), Off = Looking(Vec(-700.0, -500.0, 1150.0), Vec());
+		Check(Film(Base, true, 4.0, Close, One("town", "bomb500")) == Film(Air, true, 4.0, Close, One("town", "bomb500")), "from close by the near burst, as before");
+		Check(Film(Base, true, 4.0, Off, One("town", "bomb500")) != Film(Air, true, 4.0, Off, One("town", "bomb500")), "(from far off the new one)");
+		Check(Film(Base, true, 4.0, Off, One("water", "bomb500")) == Film(Air, true, 4.0, Off, One("water", "bomb500")), "on water no dust");
+		// (in a river, with the columns of water filmed: brown, and seen from as far off as the dust)
+		{
+			Battle Kit;
+			Begin(Kit, Air, true, true);
+			const Battle::View High = Looking(Vec(-4000.0, -3000.0, 4500.0), Vec());
+			Kit.Draw(0.0, High);
+			Kit.Shell(0.02, Vec(), "river_bomb", "water", false);
+			int Columns = 0;
+			double Red = 0.0, Blue = 0.0;
+			for (const Piece& P : Pieces(Kit, 2.0, High)) { if (P.Film == 5) { ++Columns; Red += P.Red; Blue += P.Blue; } }
+			Check(Columns == 1 && Red > 1.05 * Blue, "in a river a column of muddy water, seen from the bombers", Say("red %.0f, blue %.0f", Red, Blue));
+		}
+		Check(Film(Base, false, 4.0, Off, One("town", "bomb500")) == Film(Air, false, 4.0, Off, One("town", "bomb500")), "and without the filmed smoke, as before");
+	}
+
 	// ---- as it was ----
 	void AsItWas(const FxLamps::JsonRecipe& Base, const FxLamps::JsonRecipe& Air, const FxLamps::JsonRecipe& NoRun)
 	{
@@ -388,6 +477,9 @@ namespace
 		Check(Has(Open, "GroundFx->SetFilm(true, S.bFilmWater)") && Has(Open, "SeaSplashRows::Columns(S.bFilmWater, bTorpedoColumn || S.bFilmWater)"), "the ground's kit has the film of water, the stage its rows");
 		const size_t Struck = Open.find("GroundFx->LayOver(TEXT(\"battle-fx-air-struck.json\"))"), Begun = Open.find("if (GroundFx->Begin(");
 		Check(Struck != std::string::npos && Begun != std::string::npos && Struck < Begun && Has(Open, "TheaterAirOldBursts"), "the bursts' overlay is laid before the ground's kit begins, and can be left out");
+		const size_t Bombs = Open.find("GroundFx->LayOver(TEXT(\"battle-fx-air-bombs.json\"))");
+		Check(Bombs != std::string::npos && Bombs < Begun && Has(Open, "TheaterAirOldBombDust"), "and so is the town's bombs'");
+		Check(Has(Open, "S.bRiverMud && E.What != \"water\" && Kit == GroundFx.Get()") && Has(Open, "TEXT(\"river_bomb\")"), "a bomb in a river has its own row, in the kit that holds it alone");
 		Check(Has(Stage, "Looks.StruckAt(Ship.Given.Id, Share)") && Has(Stage, "bAtOnce ? 9.0f : static_cast<float>(Ship.BurnsFrom)") && Has(Stage, "TheaterShipFireAtOnce"), "a ship's fire breaks out where her looks have her struck");
 		Check(Has(Stage, "ShipFireRun::Edge(Ship.BurnsFrom, K,"), "what goes up on her follows its edge");
 		Check(Has(Stage, "Soot, Now + Later, ShipScarCore::FireSpreads)"), "nothing on her is burnt out before it has come there");
@@ -402,7 +494,7 @@ int main(int Argc, char** Argv)
 	FxLamps::JsonRecipe Base, Air, Sea, NoRun;
 	bool bRead = Lay(Effects + "battle-fx.json", Base) && Lay(Effects + "battle-fx.json", Air) && Lay(Effects + "battle-fx.json", Sea) && Lay(Effects + "battle-fx.json", NoRun);
 	for (const char* File : { SeaSplashRows::TorpedoFile, SeaSplashRows::SplashesFile }) { bRead = bRead && Lay(Effects + File, Air) && Lay(Effects + File, Sea); }
-	bRead = bRead && Lay(Effects + "battle-fx-air-splash.json", Air) && Lay(Effects + "battle-fx-air-struck.json", Air);
+	bRead = bRead && Lay(Effects + "battle-fx-air-splash.json", Air) && Lay(Effects + "battle-fx-air-struck.json", Air) && Lay(Effects + "battle-fx-air-bombs.json", Air);
 	if (!bRead)
 	{
 		return 1;
@@ -411,8 +503,9 @@ int main(int Argc, char** Argv)
 	Water(Air, Sea);
 	Fire(Air);
 	Burst(Air);
+	Raid(Base, Air);
 	AsItWas(Base, Air, NoRun);
 	Scene(Root);
-	std::printf("%s: what a struck ship shows (%d failed)\n", Failed ? "FAIL" : "pass", Failed);
+	std::printf("%s: what a struck ship and a bombed town show (%d failed)\n", Failed ? "FAIL" : "pass", Failed);
 	return Failed ? 1 : 0;
 }
