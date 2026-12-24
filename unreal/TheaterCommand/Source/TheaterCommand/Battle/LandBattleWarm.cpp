@@ -321,6 +321,12 @@ void ALandBattle::WarmField(float DeltaSeconds)
 	{
 		WarmFieldDone(TEXT("the frames quick again"));
 	}
+	// (tc.Speed.WarmTell 2, a measurement's tool: one still of the picture with every sheet hung and the stepping over,
+	// LandBattleTell.cpp)
+	if (!bWarmDone && WarmFrames == LandWarm::Moves + 1)
+	{
+		WarmStill();
+	}
 }
 
 void ALandBattle::WarmFieldDone(const TCHAR* Why)

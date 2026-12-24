@@ -1361,6 +1361,28 @@ private:
 	TArray<TObjectPtr<UProceduralMeshComponent>> WarmSheets;
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> WarmCopies;
+	/**
+	 * tc.Speed.WarmTell (a measurement's tool, off as it comes; LandBattleTell.cpp, where the why and the how stand).
+	 * The kinds of mesh and paint the Mac draws for the first time after the battle's opening, named in the log as
+	 * they come, so that a freeze the frame recorder shows in the fight has the names of what was new there.
+	 * BeginWarmTell, as a battle opens: what an earlier one on this actor left. WarmTell, each frame after WarmField:
+	 * on its first frame the switch is read; through the opening the kinds are only counted (the shelf's own sheets
+	 * among them), and from then on, twice a second, each kind drawn for the first time has its line. WarmStill, from
+	 * WarmField while the shelf hangs (the switch at 2): one still of the picture with the shelf round the eye.
+	 */
+	void BeginWarmTell();
+	void WarmTell();
+	void WarmStill();
+	/** The switch as the battle's first frame read it: -1 not read yet. */
+	int32 WarmTelling = -1;
+	int32 WarmTellFrames = 0, WarmTold = 0;
+	/** The first frame by the processor's clock, the next look by it, and the first frame by the world's clock (the
+	 * renderer's stamps on a part are the world's seconds). */
+	double WarmTellBegan = -1.0, WarmTellNext = 0.0, WarmTellSince = 0.0;
+	bool bWarmTellOpening = true, bWarmStillTaken = false;
+	/** The kinds (a part's class, a paint, its shadow and its custom depth, hashed to one number) on the field
+	 * through the opening, drawn at all so far, and drawn in the picture so far. */
+	TSet<uint64> WarmThere, WarmDrawn, WarmSeen;
 	/** A fall's standing copy put away and its own copy set up, falling from now. */
 	void RaiseFelled(int32 Which);
 	/** The shadow of a thing of this mesh that stood here is drawn again without it (tc.Speed.KeepShade). */

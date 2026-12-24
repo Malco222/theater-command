@@ -24,9 +24,13 @@ comes up (Battle/LandBattleWarm.cpp) and says so in the log as it takes them dow
 then the opening's, and the line is printed. The same step run with and without it, side by side, is the reading:
 the battle's sum should fall to nothing.
 
-With a log of a run flown with r.PSOPrecache.Validation=2 (the piece speed-pipes-vin) it also counts the engine's own
-"PSO PRECACHING MISS" entries by material, kind of mesh (vertex factory) and pass: the names of what was drawn
-before its pipeline was ready, which is what a cure has to ask for ahead of time. And it prints what the log says
+The names of what was drawn before its pipeline was ready are what a cure has to ask for ahead of time. The
+engine's own account of them (r.PSOPrecache.Validation=2, "PSO PRECACHING MISS" entries) is not in the editor's
+binary the game is run from (Mac, 24 December 2026: "dummy variable created"); a log that has such entries is
+still counted by material, kind of mesh and pass. So the game gives the names itself: flown with tc.Speed.WarmTell
+(Battle/LandBattleTell.cpp) it writes a line for each kind of mesh and paint the Mac draws for the first time after
+the battle's opening, and this reader sets each under the burst it came with (the game looks twice a second, so a
+name comes up to 45 frames after its burst's last pipeline), and lists the rest. It also prints what the log says
 of the engine's settings for making pipelines ahead (r.PSOPrecaching and its fellows), if the run asked for them.
 
 The CSV's header row stands at its END and some rows are shorter than it. Run with python3 -I. Standard library only.
@@ -41,6 +45,12 @@ STEP = re.compile(r"Steps: (\d+) \(line \d+\) (.*?): (\w+)")
 CUT = re.compile(r"Land battle: the film cuts at ([\d.]+) s of battle: a (\w+) shot of (-?\d+)")
 FELLED = re.compile(r"Land battle: driven through so far, battle (\d+) s: (\d+) trees and poles, (\d+) hedge shrubs and bushes")
 HUNG = re.compile(r"Land battle: the opening hung (\d+) sheets and (\d+) fallen copies round the eye for ([\d.]+) s \((\d+) frames, the slowest (\d+) ms; ([^)]*)\), so that the fight finds their paints ready: (.*)\. \(tc\.Speed\.WarmField")
+# (tc.Speed.WarmTell's lines, Battle/LandBattleTell.cpp: a kind first drawn after the opening, the opening's count, the shelf's still)
+DRAWN = re.compile(r"Land battle: first drawn at ([\d.]+) s of battle: (\S+) \((\w+)\) wears (.+?), (in the picture|outside the picture \(a shadow, or past its edge\)); a kind (on the field|made) since the opening \(\d+ of at most (\d+) lines\)")
+COUNTED = re.compile(r"Land battle: as it opened, (\d+) kinds of mesh and paint were on the field, (\d+) of them drawn and (\d+) in the picture \((\d+) frames, ([\d.]+) s\)")
+STILL = re.compile(r"Land battle: a still of the picture while the opening's shelf hangs \((\d+) sheets and (\d+) fallen copies round the eye, its frame (\d+)\): (.*) \(tc\.Speed\.WarmTell 2\)")
+# (a name is set under the burst it came no more than this many frames before, and no more than this many after)
+NAME_BEFORE, NAME_AFTER = 10, 45
 FIELD = "the field opened"
 SHELF = "the opening's shelf taken down"
 EVENTS = [
@@ -83,9 +93,11 @@ def val(row, col, name):
 
 def read_log(path):
     """The log's events by the engine's frame number (the [nnn] tags count to 999 and begin again), the frame the
-    CSV's row 0 was, the engine's own entries of pipelines made late, its settings as the log gives them, and the
-    opening's shelf as the game says it took it down (tc.Speed.WarmField), if it did."""
+    CSV's row 0 was, the engine's own entries of pipelines made late, its settings as the log gives them, the
+    opening's shelf as the game says it took it down (tc.Speed.WarmField), if it did, and what the game told of
+    kinds first drawn (tc.Speed.WarmTell): each line by its frame, the opening's count, the shelf's still."""
     events, cvars, misses, blocks, hung = [], [], Counter(), 0, None
+    told = {"drawn": [], "counted": None, "still": None}
     frame, last_tag, offset = 0, None, None
     lines = open(path, errors="replace").read().split("\n")
     for n, line in enumerate(lines):
@@ -108,6 +120,11 @@ def read_log(path):
                 if pattern is HUNG:
                     hung = e
                 break
+        d = DRAWN.search(text)
+        if d:
+            told["drawn"].append((at, d))
+        told["counted"] = told["counted"] or COUNTED.search(text)
+        told["still"] = told["still"] or STILL.search(text)
         v = CVAR.match(text)
         if v:
             cvars.append("%s = %s%s" % (v[1], v[2], ", last set by %s" % v[3] if v[3] else ""))
@@ -123,7 +140,7 @@ def read_log(path):
                 if k:
                     found.setdefault(k[1], k[2])
             misses[(found.get("Material", "?"), found.get("VertexFactoryType", "?"), found.get("MeshPassName", "?"), found.get("PSOPrecachingState", found.get("Type", "?")))] += 1
-    return events, (offset or 0), cvars, misses, blocks, hung
+    return events, (offset or 0), cvars, misses, blocks, hung, told
 
 
 def bursts_of(col, rows, gap=20):
@@ -158,7 +175,7 @@ def main(argv):
     if "PSO/PSOMisses" not in col:
         print("pipes.py: %s has no PSO/PSOMisses column: this engine's profile does not count pipelines made late" % argv[1])
         return 1
-    events, offset, cvars, misses, blocks, hung = read_log(argv[2]) if len(argv) > 2 else ([], 0, [], Counter(), 0, None)
+    events, offset, cvars, misses, blocks, hung, told = read_log(argv[2]) if len(argv) > 2 else ([], 0, [], Counter(), 0, None, {"drawn": [], "counted": None, "still": None})
     seconds, t = [], 0.0
     for r in rows:
         seconds.append(t)
@@ -184,7 +201,22 @@ def main(argv):
           % (argv[1].split("/")[-1], len(rows), t, total_g, total_c, total_h, total_ht))
     print("  %-11s %7s %9s %7s %8s %8s %7s %8s  %s" % ("rows", "at s", "pipelines", "frames", "lost ms", "worst ms", "usual", "new" if made else "", "what had just happened (frames before)"))
     seen_ms, seen_pipes, seen_bursts, field_ms, field_pipes, seen_shaders, seen_paints = 0.0, 0, 0, 0.0, 0, 0, 0
-    for first, last in bursts_of(col, rows):
+    bursts = bursts_of(col, rows)
+    # (each name the game gave goes under the last burst it stands near; the others are listed after the sums)
+    named, loose = {}, []
+    for at, d in told["drawn"]:
+        row = at - offset
+        near = [k for k, (first, last) in enumerate(bursts) if first - NAME_BEFORE <= row <= last + NAME_AFTER]
+        if near:
+            named.setdefault(near[-1], []).append((row, d))
+        else:
+            loose.append((row, d))
+
+    def name_of(row, d, last=None):
+        return "%s (%s) in %s, %s, %s since the opening (battle %s s%s)" % (
+            d[2], d[3], d[4], "in the picture" if d[5] == "in the picture" else "outside the picture", "there" if d[6] == "on the field" else "made",
+            d[1], "" if last is None else ", told %d frames %s" % (abs(row - last), "after" if row >= last else "before the burst's end"))
+    for k, (first, last) in enumerate(bursts):
         usual = usual_frame(col, rows, first)
         # (the frames a burst spoils run one or two past its last pipeline: the draw thread's stall lands a frame late)
         span = rows[first:min(len(rows), last + 3)]
@@ -207,6 +239,8 @@ def main(argv):
             field_pipes += int(g + c)
         new = "%d/%d" % (shaders, paints) if made else ""
         print("  %5d-%-5d %7.1f %5d+%-3d %7d %8.0f %8.0f %7.1f %8s  %s" % (first, last, seconds[first], g, c, last - first + 1, lost, worst, usual, new, what))
+        for row, d in named.get(k, []):
+            print("              first drawn: " + name_of(row, d, last))
     if made:
         print("  (new: shaders made / materials first drawn in the burst)")
     if opened is not None:
@@ -221,6 +255,24 @@ def main(argv):
             print("  (no shelf hung at the opening: tc.Speed.WarmField off, or a game without it)")
     elif len(argv) > 2:
         print("  (the log has no 'field opened' line: no sum of what a player sees)")
+    if told["counted"]:
+        m = told["counted"]
+        print("  The game's own names (tc.Speed.WarmTell): as the battle opened %s kinds of mesh and paint were on the field, %s of them drawn and %s in the picture (%s frames, %s s); after it %d kinds were drawn for the first time, %d of them at a burst above%s"
+              % (m[1], m[2], m[3], m[4], m[5], len(told["drawn"]), len(told["drawn"]) - len(loose),
+                 " (the game stopped at its most lines: there may be more)" if told["drawn"] and len(told["drawn"]) >= int(told["drawn"][-1][1][7]) else ""))
+        if loose:
+            print("  First drawn at no burst (their pipelines were ready, or made without a count):")
+            for row, d in loose[:24]:
+                print("    row %5d  %s" % (row, name_of(row, d)))
+            if len(loose) > 24:
+                print("    and %d more" % (len(loose) - 24))
+    elif told["drawn"]:
+        print("  The game's own names (tc.Speed.WarmTell): %d kinds drawn for the first time, but no line of the opening's count: read the log" % len(told["drawn"]))
+    elif len(argv) > 2:
+        print("  (no names from the game: flown without tc.Speed.WarmTell, or a game without it)")
+    if told["still"]:
+        m = told["still"]
+        print("  The shelf's still (tc.Speed.WarmTell 2): taken in the shelf's frame %s with %s sheets and %s fallen copies hung: %s" % (m[3], m[1], m[2], m[4].rsplit("/", 1)[-1]))
     if len(argv) > 2:
         if cvars:
             print("  The engine's settings as the log gives them: " + "; ".join(dict.fromkeys(cvars)))
@@ -229,7 +281,7 @@ def main(argv):
             for (material, factory, mesh_pass, state), n in misses.most_common(40):
                 print("    %4d  %s | %s | %s (%s)" % (n, material, factory, mesh_pass, state))
         else:
-            print("  (no 'PSO PRECACHING MISS' entries in the log: the run was not flown with r.PSOPrecache.Validation=2, or the engine made none)")
+            print("  (no 'PSO PRECACHING MISS' entries in the log: the editor's binary has no r.PSOPrecache.Validation, so the names are the game's own)")
     return 0
 
 

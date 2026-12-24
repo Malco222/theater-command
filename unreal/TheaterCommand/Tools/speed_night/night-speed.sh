@@ -1,7 +1,7 @@
 #!/bin/bash
 # night-speed.sh: the speed thread's measurements on the night's game, best on a Mac already hot from battles (straight after
 # night-2-timed.sh, no rest). Nothing of the game is switched on, built or kept by it; no row is judged by it.
-# Since 24 Dec 15:50Z, after the day's flights on the Mac: twenty-three pieces (speed-pipes-vin since 24 Dec 17:13Z, speed-warm-vin since 24 Dec 18:07Z, speed-warmlean-vin since 24 Dec 18:55Z), each done once (marks/),
+# Since 24 Dec 15:50Z, after the day's flights on the Mac: twenty-three pieces (speed-pipes-vin since 24 Dec 17:13Z, speed-warm-vin since 24 Dec 18:07Z, speed-warmlean-vin since 24 Dec 18:55Z; the three with the game's own names of what is first drawn, tc.Speed.WarmTell, since 24 Dec 19:48Z), each done once (marks/),
 # most wanted first, so the list can be cut from the end; about 132 minutes in all. What the day changed:
 #   - Flown and read, so no longer in the night's own list (each still flies by its name): speed-size-full and speed-size-small (the
 #     picture at 85 hundredths looks the same at Vinnitsa and gives 40.5 to 47.0 frames a second), speed-kindbill-vin, speed-shade-vin,
@@ -60,29 +60,35 @@
 #                            stand still in a held view. Look in the film's photographs and the six cameras' rows of stills at the NEAREST
 #                            leaves, grass and corn while they sway: blurred, doubled or crawling against "off". sizelook.py reads the two
 #                            folders as it read the size pair's (its "crawl" figure is the one). Nothing here judges it: pictures for Brian
-#   speed-pipes-vin   5 min  WHAT FREEZES A BATTLE'S FIRST SECONDS: the picture stands for a second as a battle begins and for half a second at the
+#   speed-pipes-vin   5 min  WHAT FREEZES A BATTLE'S FIRST SECONDS: the picture stood for a second as a battle began and for half a second at the
 #                            film's first close shot, in every run alike. In the day's billed step run Unreal's own count says why: pipelines (PSOs)
 #                            made at the moment of drawing, 11 as the first tree went down, 15 in the six frames after the film's first cut. This is
-#                            that billed step run again with the engine's account of EACH one asked for (r.PSOPrecache.Validation=2, through -dpcvars:
-#                            it is read as the engine starts, which -TheaterSet is too late for) and its settings for making pipelines ahead printed
-#                            at frame 700. No ProfileGPU trees, no rhi.Metal.Sample settings. Printed (pipes.py beside this script): each burst, when
-#                            it came and what had just happened, and the names (material, kind of mesh, pass) of what was drawn before its pipeline
-#                            was ready: what a cure has to ask for ahead of time. Its frame rate is not a reading. Needs nothing in the game
+#                            that billed step run again WITHOUT the cure (tc.Speed.WarmField=0 by name, since the ship list sets it on from 26 Dec),
+#                            with the engine's settings for making pipelines ahead printed at frame 700. No ProfileGPU trees, no rhi.Metal.Sample
+#                            settings. The engine's own account of each pipeline made late (r.PSOPrecache.Validation) is not in the editor's binary
+#                            (Mac, 24 Dec), so a game with tc.Speed.WarmTell is asked for its own: a line for each kind of mesh and paint the Mac
+#                            draws for the first time after the battle's opening (Battle/LandBattleTell.cpp). Printed (pipes.py beside this
+#                            script): each burst, when it came and what had just happened, and under it the names the game gave there: what a
+#                            cure has to ask for ahead of time. Its frame rate is not a reading. Needs nothing in the game
 #   speed-warm-vin    5 min  DOES THE CURE WORK: the same billed step run as speed-pipes-vin with tc.Speed.WarmField=1: as the field comes up the game
 #                            hangs a sheet of 2 mm in each paint its own meshes wear round the eye, outside the picture, with a fallen copy of each
 #                            kind of tree (Battle/LandBattleWarm.cpp), so that the Mac makes those shaders and pipelines at the opening. Read beside
 #                            speed-pipes-vin, the same run without it (pipes.py prints both alike): "In the battle after that" should fall from
-#                            some 28 pipelines in 4 bursts and 1.3 s of standing picture to none or nearly, "As the field came up" grows by what
-#                            moved there, and the game's own line says which paints hung and how long the opening took for it. The two runs'
-#                            step pictures at the field's opening (step-006 to step-010) should be alike; whether one falls in the second or
-#                            so the shelf hangs is chance, so that nothing of it shows rests on where it hangs (behind and steeply over the
-#                            lens: tests/speed-warm-field.test.ts). A game without the switch leaves this piece out, unmarked
-#   speed-warmlean-vin 5 min DOES THE CURE HOLD WITH THE LEAN WAYS: speed-warm-vin again with the lean ways on beside it (tc.Speed.LeanTracks,
-#                            LeanPuffs, NewsCores, as this game has them). With them a track's links and the smoke are drawn by the game's own
-#                            proxies and not the procedural mesh's, and whether a sheet hung as a plain procedural mesh spares THEIR pipelines
-#                            is not known: read "In the battle after that" beside speed-warm-vin's. Alike: the cure and the lean ways can go
-#                            on together. More bursts here: the names say which kind the shelf must hang as well, before both are switched on.
-#                            A game without the switch or without tc.Speed.LeanTracks leaves this piece out, unmarked
+#                            some 28 pipelines in 4 bursts and 1.3 s of standing picture to 24 in 6 and a third of a second or less (the Mac, 24 Dec:
+#                            none in the 198 frames after the fight began), "As the field came up" grows by what moved there, and the game's own
+#                            line says which paints hung and how long the opening took for it. THE ROW warmfield STAYS ON ONLY IF THIS REPEATS
+#                            (Brian's card of 24 Dec 19:46Z); if the freeze at the fight's start is back, tell the speed thread and the row goes
+#                            off. The bursts left (the film's first close cuts) now have the game's names under them: the next sheets to hang.
+#                            A game without the switch leaves this piece out, unmarked
+#   speed-warmlean-vin 5 min DOES THE CURE HOLD WITH THE LEAN WAYS, AND DOES ANYTHING OF IT SHOW: speed-warm-vin again with the lean ways on beside
+#                            it (tc.Speed.LeanTracks, LeanPuffs, NewsCores, as this game has them). With them a track's links and the smoke are
+#                            drawn by the game's own proxies and not the procedural mesh's, and whether a sheet hung as a plain procedural mesh
+#                            spares THEIR pipelines is not known: read "In the battle after that" beside speed-warm-vin's. Alike: the cure and the
+#                            lean ways can go on together. More bursts here: the names under them say which kind the shelf must hang as well,
+#                            before both are switched on. In a game with tc.Speed.WarmTell this flight also takes ONE STILL while the shelf hangs
+#                            (vinnitsa-...-warm-shelf.png among its step pictures; the log's line says where): look at it for a speck or a dark
+#                            dot near the middle and the top of the picture; there should be none. (Taken here and not in speed-warm-vin, whose
+#                            opening is timed.) A game without the switch or without tc.Speed.LeanTracks leaves this piece out, unmarked
 #   speed-gear-vin    5 min  WHAT THE BILL'S GEAR COSTS: the engine's bill of Vinnitsa's step run WITHOUT the two rhi.Metal.Sample settings.
 #                            Beside the day's vin-gpu (with them) and speed-hold60-vin's base windows (no bill at all), view by view
 #                            (viewbill.py): if the passes are still priced and the frames are near the unbilled ones, later bills fly so
@@ -198,6 +204,9 @@ PARTSN="$PARTS"; if grep -q "tc.Speed.SkyOnce" "$P/Source/TheaterCommand/Campaig
 if grep -q "tc.Speed.LeanPuffs" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then PARTSN="$PARTSN|leanpuffs:tc.Speed.LeanPuffs=1"; fi
 # (the lean ways, in the film's fight, where nearly all near tracks are: the same picture; each only in a game that has it, "all" of them together last)
 LEAN="-TheaterLookTime=base|leantracks:tc.Speed.LeanTracks=1"; LEANALL="tc.Speed.LeanTracks=1"
+# tc.Speed.WarmTell (a measurement's tool; a game with it): the pipeline pieces ask the game to name each kind of mesh and paint first drawn after a battle's
+# opening, which pipes.py sets under the bursts, and the last of them for one still while the opening's shelf hangs
+TELL=""; TELLSTILL=""; if grep -q "tc.Speed.WarmTell" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then TELL=",tc.Speed.WarmTell=1"; TELLSTILL=",tc.Speed.WarmTell=2"; fi
 if grep -q "tc.Speed.LeanPuffs" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then LEAN="$LEAN|leanpuffs:tc.Speed.LeanPuffs=1"; LEANALL="$LEANALL,tc.Speed.LeanPuffs=1"; fi
 if grep -q "tc.Speed.NewsCores" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then LEAN="$LEAN|newscores:tc.Speed.NewsCores=1"; LEANALL="$LEANALL,tc.Speed.NewsCores=1"; fi
 LEAN="$LEAN|all:$LEANALL"
@@ -283,11 +292,11 @@ leaves_look() { local c n="speed-leaves-$1"; leaves_once "$1"; c=$?; if undresse
   leaves_once "$1"; c=$?; fi; return $c; }
 # the engine's bill without the two rhi.Metal.Sample settings: what the gear itself costs (price() reads this G)
 gear() { local G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500); price speed-gear-vin "-TheaterSteps=$S/vinnitsa.steps.txt"; }
-# pipelines made at the moment of drawing: the billed step run with the engine's account of each (price() reads this G), read by pipes.py;
-# its name first, then any words more for the launch (speed-warm-vin: the same run with tc.Speed.WarmField on; speed-warmlean-vin: and the lean ways)
-pipes() { local c b n="$1" G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500 "-dpcvars=r.PSOPrecache.Validation=2" "-csvExecCmds=700:r.PSOPrecaching,701:r.PSOPrecache.Validation,702:r.PSOPrecache.Components,703:r.PSOPrecache.ProxyCreationWhenPSOReady,704:r.PSOPrecache.ProxyCreationDelayStrategy,705:r.PSOPrecache.Resources")
+# pipelines made at the moment of drawing: the billed step run (price() reads this G), read by pipes.py; its name first, then any words more for the launch
+# (speed-pipes-vin: tc.Speed.WarmField off by name; speed-warm-vin: on; speed-warmlean-vin: on with the lean ways; each with tc.Speed.WarmTell where the game has it)
+pipes() { local c b n="$1" G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500 "-csvExecCmds=700:r.PSOPrecaching,702:r.PSOPrecache.Components,703:r.PSOPrecache.ProxyCreationWhenPSOReady,704:r.PSOPrecache.ProxyCreationDelayStrategy,705:r.PSOPrecache.Resources")
   shift; b="$(dirname "$0")/pipes.py"; [ -e "$b" ] || b="$D/tool/pipes.py"; price "$n" "-TheaterSteps=$S/vinnitsa.steps.txt" "$@"; c=$?
-  echo "    $n: $(grep -a -c 'PSO PRECACHING MISS' "$O/gpu/$n.log" 2>/dev/null) entries of pipelines not ready when drawn in the log"
+  echo "    $n: $(grep -a -c 'Land battle: first drawn at' "$O/gpu/$n.log" 2>/dev/null) kinds of mesh and paint first drawn after the opening, named by the game (tc.Speed.WarmTell: none where the game has none or the launch did not ask)"
   if [ -e "$b" ] && [ -e "$O/gpu/$n.csv" ]; then python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" | cut -c1-230 | head -70; else echo "    $n: no pipes.py beside this script or in $D/tool, or no CSV: read in the speed thread"; fi; return $c; }
 # the switch as it ships, through the town fight at Tula
 size_ships() { local n=speed-size-tula c; mkdir -p "$O/size"; fly "$D/tool/timed.sh" "$n" 660 take "-TheaterSteps=$S/tula.steps.txt" -TheaterFightEveryLook -TheaterSet=tc.Speed.Size=2; c=$?; [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/size/"
@@ -319,13 +328,13 @@ piece() { local n="$1"; case "$n" in
     elif has "tc.Speed.StillLeaves" Campaign/TheaterSpeed.cpp; then once "$NOW$n" leaves_look "${n##*-}"
     else out "$n" "this game has no tc.Speed.StillLeaves yet (cdde2506d not built in)"; fi;;
   speed-gear-vin) once "$NOW$n" gear;;
-  speed-pipes-vin) once "$NOW$n" pipes "$n";;
-  speed-warm-vin) if has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" -TheaterSet=tc.Speed.WarmField=1
+  speed-pipes-vin) if has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=0$TELL"; else once "$NOW$n" pipes "$n"; fi;;
+  speed-warm-vin) if has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=1$TELL"
     grep -a -E "Land battle: the opening hung" "$O/gpu/$n.log" 2>/dev/null | clean | cut -c1-420 | head -2
     else out "$n" "this game has no tc.Speed.WarmField yet"; fi;;
   speed-warmlean-vin) if ! has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.WarmField yet"
-    elif has "tc.Speed.LeanTracks" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=1,$LEANALL"
-    grep -a -E "Land battle: the opening hung" "$O/gpu/$n.log" 2>/dev/null | clean | cut -c1-420 | head -2
+    elif has "tc.Speed.LeanTracks" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=1$TELLSTILL,$LEANALL"
+    grep -a -E "Land battle: (the opening hung|a still of the picture while the opening's shelf hangs)" "$O/gpu/$n.log" 2>/dev/null | clean | cut -c1-420 | head -3
     else out "$n" "this game has no tc.Speed.LeanTracks yet (d5f29d419 not built in)"; fi;;
   speed-straight-nor) if has "tc.Speed.StraightMesh" Campaign/TheaterSpeed.cpp; then once "$NOW$n" straight; else out "$n" "this game has no tc.Speed.StraightMesh yet (ded03c5f7 not built in)"; fi;;
   speed-looks-tula) once "$NOW$n" turns "$n" 1 "-TheaterSteps=$S/tula.steps.txt" "$LOOKS";;
