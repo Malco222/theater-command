@@ -885,6 +885,15 @@ def build_stage_sea():
                      beyond(scalar(m, "CapNearFrom", 3000.0, -1000, 5960), scalar(m, "CapNearSpan", 6000.0, -1000, 6040), -900, 5980), -500, 5940)
     head = times(m, head, near_keep, -100, 5300)
     tail = times(m, tail, near_keep, -100, 5700)
+    # (or, in the fleet action's scene, torn near the eye into bubbles and threads as the ships' foam is, by the same text and
+    # the same picture (the row "seafoam", AAirStage::TearCaps): "CapLace" 1 there; elsewhere, as made, 0, and they stay as
+    # they are)
+    torn = custom(m, 100, 5500, "SeaCapsTorn", _sea_foam_texts()[1],
+                  {"CapPlace": sea_metres(m, position, scalar(m, "LaceUnits", 100.0, -1500, 6100), -1300, 6100), "CapHead": head, "CapTail": tail,
+                   "CapHow": times(m, scalar(m, "CapLace", 0.0, -300, 6200), close, -100, 6200), "Lace": lace_picture(m, -300, 6300)},
+                  (), unreal.CustomMaterialOutputType.CMOT_FLOAT2)
+    head = node_from(m, MASK, torn, 300, 5400, r=True, g=False, b=False, a=False)
+    tail = node_from(m, MASK, torn, 300, 5700, r=False, g=True, b=False, a=False)
     # THE SURF on an open reef or shore (the art director: "a broken surf line on the reef"): a band about 90 m wide
     # about the edge, more on the reef than off it, where the shore lies open to the ocean, broken into sections
     # some hundreds of metres long that come and go ("SurfRead": the waves picture's slow unevenness, alpha, and its
@@ -4390,14 +4399,15 @@ def build_land_cloth_or_tell(name, far):
             unreal.log_error(f"Theater Command: and the half-built {name} could not be removed:\n" + traceback.format_exc())
 
 
-def _fleet_sea_texts():
-    """The two texts of M_FleetSea's Custom nodes, for the points of the sheet and for the picture: Battle/FleetSeaInk.inl,
-    its words for textures and outputs turned into the shader's (Tools/fleet_sea/chip_check.py compiles both in the cloud)."""
+def _sea_ink(file):
+    """The text of one of the sea's inks (Battle/FleetSeaInk.inl, Battle/SeaFoamInk.inl), its words for textures and outputs
+    turned into the shader's (Tools/fleet_sea/chip_check.py compiles what is made of them in the cloud)."""
     import re
-    ink = _battle_text("FleetSeaInk.inl")
+    ink = _battle_text(file)
     four = lambda found: ", ".join(f"FS_TEXTURE({found.group(1)}{k})" for k in range(4))
     ink = re.sub(r"FS_TEXTURES4\((\w+)\)", four, ink)
     # (a picture handed on from one of its functions to another goes with its sampler)
+    ink = re.sub(r"FS_GIVEN\((\w+)\)", r"\1, \1Sampler", ink)
     ink = re.sub(r"FS_TEXTURE\((\w+)\)", r"Texture2D \1, SamplerState \1Sampler", ink)
     ink = re.sub(r"FS_READ_AT\((\w+), ", r"\1.SampleLevel(\1Sampler, ", ink)
     ink = re.sub(r"FS_READ\((\w+), ", r"\1.SampleGrad(\1Sampler, ", ink)
@@ -4405,7 +4415,13 @@ def _fleet_sea_texts():
     ink = re.sub(r"FS_BRANCH if \(", "[branch] if (", ink)
     left = re.search(r"FS_\w+\(.{0,40}", ink)
     if left:
-        raise RuntimeError("Battle/FleetSeaInk.inl holds a word that build_fleet_sea does not know: " + left.group(0))
+        raise RuntimeError(f"Battle/{file} holds a word that _sea_ink does not know: " + left.group(0))
+    return ink
+
+
+def _fleet_sea_texts():
+    """The two texts of M_FleetSea's Custom nodes, for the points of the sheet and for the picture (Battle/FleetSeaInk.inl)."""
+    ink = _sea_ink("FleetSeaInk.inl")
     given = lambda *names: ", ".join(f"{n}, {n}Sampler" for n in names)
     points = ink + f"""
 // (the glue: one point of the sheet; its texture coordinate is its column and row)
@@ -4508,6 +4524,67 @@ def build_fleet_sea_or_tell():
                 eal.delete_asset(f"{MATERIALS}/M_FleetSea")
         except Exception:
             unreal.log_error("Theater Command: and the half-built M_FleetSea could not be removed:\n" + traceback.format_exc())
+
+
+def _sea_foam_texts():
+    """The text of M_SeaFoam's Custom node, and of the one that tears M_StageSea's whitecaps near the eye (Battle/SeaFoamInk.inl)."""
+    ink = _sea_ink("SeaFoamInk.inl")
+    foam = ink + """
+// (the glue: one point of the ships' foam; the board's east and north are the world's Y and X)
+SeaFoamFns Foams;
+float2 FoamAt = float2(FoamPlace.y, FoamPlace.x);
+float FoamHides = 0.0f;
+float3 FoamLight = Foams.Lay(FoamAt, ddx(FoamAt), ddy(FoamAt), float4(FoamMark.x, FoamMark.y, FoamMark.z, FoamMuch), FoamTold, FoamWhite, FoamSky, FoamDeep, Lace, LaceSampler, FoamHides);
+FoamHid = FoamHides;
+return FoamLight;
+"""
+    caps = ink + """
+// (the glue: one point of the stage's sea; CapHow is 0 in every scene but the fleet's, and far off, and then nothing is read)
+SeaFoamFns Foams;
+float2 CapAt = float2(CapPlace.y, CapPlace.x);
+return Foams.Capped(CapAt, ddx(CapAt), ddy(CapAt), CapHead, CapTail, CapHow, Lace, LaceSampler);
+"""
+    return foam, caps
+
+
+def lace_picture(m, x, y):
+    """The sea foam's lace, which the game paints when it starts (FleetSwell::MakeLace), for a Custom node to read."""
+    return node(m, unreal.MaterialExpressionTextureObjectParameter, x, y, parameter_name="Lace", texture=stand_in(True), sampler_type=sampler_for(stand_in(True)))
+
+
+def sea_metres(m, position, units, x, y):
+    """Where a point of the sea lies, metres north and east, as plain numbers for a Custom node: the world's own hold more
+    places than it takes (as build_land_surface's rows); right for 65 km round, to a centimetre."""
+    metres = over(m, node_from(m, unreal.MaterialExpressionComponentMask, position, x, y, r=True, g=True, b=False, a=False), units, x + 150, y)
+    part = one_in(m, unreal.MaterialExpressionFrac, plus(m, times(m, metres, 1.0 / 131072.0, x + 300, y), 0.5, x + 450, y), x + 600, y)
+    return times(m, plus(m, part, -0.5, x + 750, y), 131072.0, x + 900, y)
+
+
+def build_sea_foam():
+    """THE SHIPS' FOAM ON THE STAGE'S SEA (the row "seafoam"; the owner, 23 December 2026: "lets make the water more real";
+    Battle/SeaFoam.h).
+
+    The sheet's points say how much fresh foam lies there (red), how much old (green) and how much of a wave's own water shows
+    (blue), all of it by the alpha; their texture coordinate, how much of the sky that water gives back to the eye and how the
+    sun falls on the foam. One Custom node tears the foam into rafts of bubbles, holes and threads by the place on the sea
+    ("Lace"), so that it lies still on the water while the ship goes on. "SkyLight" is the light the stage's sea mirrors, "Deep"
+    the water's own dark; "Brightness" the unlit inks' share of the day's light, as M_Wake's."""
+    O = unreal.CustomMaterialOutputType
+    m = new_material("M_SeaFoam")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    white = times(m, vector(m, "Foam", (0.6, 0.66, 0.68, 1.0), -1500, 500), scalar(m, "Brightness", 1.0, -1500, 650), -1250, 550)
+    colour = node(m, unreal.MaterialExpressionVertexColor, -1500, 200)
+    pins = {"FoamPlace": sea_metres(m, node(m, unreal.MaterialExpressionWorldPosition, -2700, 0), scalar(m, "UnitsPerMetre", 100.0, -2700, 100), -2500, 0),
+            "FoamMark": colour, "FoamMuch": (colour, "A"),
+            "FoamTold": node(m, unreal.MaterialExpressionTextureCoordinate, -1500, 350, coordinate_index=0),
+            "FoamWhite": white, "FoamSky": vector(m, "SkyLight", (0.57, 0.62, 0.71, 1.0), -1500, 750), "FoamDeep": vector(m, "Deep", (0.004, 0.011, 0.016, 1.0), -1500, 900),
+            "Lace": lace_picture(m, -1500, 1050)}
+    foam = custom(m, -900, 200, "SeaFoam", _sea_foam_texts()[0], pins, (("FoamHid", O.CMOT_FLOAT1),))
+    to_property(foam, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    to_property(foam, "FoamHid", unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
 
 
 SHIP_SCARS = 12  # (ShipScarCore::Most: the marks of hits a ship can carry at once)
@@ -5174,6 +5251,9 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # once when missing; TC_REBUILD=M_MapShade after a change to build_map_shade.)
 # (M_FleetSea, the sea battle's real water (the row "realsea"), the same: built once when missing; TC_REBUILD=M_FleetSea
 # after a change to Battle/FleetSeaInk.inl or to build_fleet_sea.)
+# (M_SeaFoam, the ships' foam on the stage's sea (the row "seafoam"), the same: built once when missing;
+# TC_REBUILD=M_SeaFoam,M_StageSea after a change to Battle/SeaFoamInk.inl, whose text both hold, or to build_sea_foam. The
+# row needs M_StageSea made again once for its whitecaps; without that they stay as they were, and the game says so.)
 # (Release 2, 24 December: M_LandFields, M_LandSurface with the fields' rows and the lanes' tracks (the row "fieldrows"), the
 # same: built once when missing; TC_REBUILD=M_LandFields after a change to Battle/LandRowsChip.inl, whose text its Custom
 # node holds, to build_land_surface, or to Tools/land_look's pictures (make_field_textures.py). It reads T_LandCloudWind too.)
@@ -5184,7 +5264,7 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # when missing; TC_REBUILD=M_LandFilmSky after a change to build_land_film_sky or to Tools/film_sky's four pictures.)
 # (M_ShipSteel, the finer ships' steel worn by the sea (the row "shipgrit"), the same: built once when missing;
 # TC_REBUILD=M_ShipSteel after a change to Battle/ShipGritInk.inl or to build_ship_steel.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_SeaFoam", build_sea_foam), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)
