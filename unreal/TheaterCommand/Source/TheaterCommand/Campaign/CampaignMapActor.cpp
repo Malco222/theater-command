@@ -410,6 +410,12 @@ bool ACampaignMapActor::BuildMap()
 	TheaterSpeed::ApplyCommandLineSets(); // ("-TheaterSet=": before anything of the table reads a switch)
 	const double StartTime = FPlatformTime::Seconds();
 
+	if (SkyAsideBuilding.IsValid())
+	{
+		SkyAsideBuilding.Wait(); // (speed, tc.Speed.SkyAside: it reads the map's data and its ground, which are made again here)
+	}
+	SkyAsideBuilding = TFuture<void>();
+	SkyAside.Reset();
 	FString Error;
 	if (!Data.Load(Error))
 	{
@@ -1002,18 +1008,45 @@ float ACampaignMapActor::GroundAt(double InX, double Y) const
 	const double X = WrapX(InX);
 	if (Data.bWorld && (X < 0.0 || Y < 0.0 || X > Data.Width || Y > Data.Height))
 	{
-		if (const FFineSheet* Fine = FineSheetAt(X, Y))
+		return GroundBeyond(X, Y, FineSheetAt(X, Y));
+	}
+	return Terrain.HeightAt(X, Y);
+}
+
+float ACampaignMapActor::GroundBeyond(double X, double Y, const FFineSheet* Fine) const
+{
+	if (Fine)
+	{
+		return Fine->Shape.HeightAt(X, Y);
+	}
+	// (Where no fine sheet stands, the height one would give: what is built once, a town, a river, a railway,
+	// then sits on the ground the eye sees from near, whether the fine sheet stood when it was built or not.
+	// The coarse sheet's own height stands for a place by the mean of the ground round it, and in the hills a
+	// town built on that was buried or left in the air when the fine ground came up. Within a few units of a
+	// shore the coarse sheet's height is kept: the fine one cannot be had there without the fine sheet's coast.)
+	const float Coarse = WorldTerrain.HeightAt(X, Y);
+	const float Inland = WorldTerrain.NX > 0 ? FMath::SmoothStep(6.0f, 12.0f, WorldTerrain.ShoreAt(X, Y)) : 0.0f;
+	return Inland > 0.0f ? FMath::Lerp(Coarse, WorldTerrain.FineLandHeightAt(X, Y), Inland) : Coarse;
+}
+
+float ACampaignMapActor::GroundAtBy(double InX, double Y, const TArray<TSharedPtr<FFineSheet, ESPMode::ThreadSafe>>& Standing) const
+{
+	// (Speed: tc.Speed.SkyAside.) GroundAt, but for which fine sheet stands at the place: the first of those that stood
+	// when Standing was taken whose box holds it, as FineSheetAt found it then. A standing sheet's box and its heights
+	// are not changed after, and the map's own ground and the world's coarse sheet are made once.
+	const double X = WrapX(InX);
+	if (Data.bWorld && (X < 0.0 || Y < 0.0 || X > Data.Width || Y > Data.Height))
+	{
+		const FFineSheet* Fine = nullptr;
+		for (const TSharedPtr<FFineSheet, ESPMode::ThreadSafe>& Sheet : Standing)
 		{
-			return Fine->Shape.HeightAt(X, Y);
+			if (X >= Sheet->Box.Min.X && Y >= Sheet->Box.Min.Y && X <= Sheet->Box.Max.X && Y <= Sheet->Box.Max.Y)
+			{
+				Fine = Sheet.Get();
+				break;
+			}
 		}
-		// (Where no fine sheet stands, the height one would give: what is built once, a town, a river, a railway,
-		// then sits on the ground the eye sees from near, whether the fine sheet stood when it was built or not.
-		// The coarse sheet's own height stands for a place by the mean of the ground round it, and in the hills a
-		// town built on that was buried or left in the air when the fine ground came up. Within a few units of a
-		// shore the coarse sheet's height is kept: the fine one cannot be had there without the fine sheet's coast.)
-		const float Coarse = WorldTerrain.HeightAt(X, Y);
-		const float Inland = WorldTerrain.NX > 0 ? FMath::SmoothStep(6.0f, 12.0f, WorldTerrain.ShoreAt(X, Y)) : 0.0f;
-		return Inland > 0.0f ? FMath::Lerp(Coarse, WorldTerrain.FineLandHeightAt(X, Y), Inland) : Coarse;
+		return GroundBeyond(X, Y, Fine);
 	}
 	return Terrain.HeightAt(X, Y);
 }
@@ -2636,6 +2669,12 @@ void ACampaignMapActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		FogAsideBuilding.Wait(); // (it reads the world's sheet, which goes with the map)
 	}
+	if (SkyAsideBuilding.IsValid())
+	{
+		SkyAsideBuilding.Wait(); // (speed, tc.Speed.SkyAside: it reads the map's data and its ground, which go with the map)
+	}
+	SkyAsideBuilding = TFuture<void>();
+	SkyAside.Reset();
 	FMiniatureMesh::StopWarm(); // (speed: the model file in flight is read by a thread that must not outlive the table)
 	for (const auto& Pair : FineSheets)
 	{
@@ -19052,6 +19091,7 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	UpdateSinkings(); // (before the smoke, which reads how far each has gone)
 	UpdateSmoke(CameraDistance, CameraFocus);
 	UpdateSeaMotion(CameraDistance, CameraFocus);
+	UpdateSkyAside(); // (speed: a changed sky, worked out on another thread; before UpdateSky, which dresses the table in it)
 	UpdateSky(CameraDistance, CameraFocus);
 	UpdateFogFade(GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f);
 	UpdateFogAside(); // (speed: the haze beyond the map, laid on another thread)
@@ -19811,37 +19851,169 @@ void ACampaignMapActor::SkyOverSea(const TArray<uint8>& Kind, uint8 Of, int32 NX
 
 void ACampaignMapActor::ShowSky(const TArray<FSkyZone>& Zones)
 {
-	SkyZones = Zones;
-	bSkyKnown = Zones.Num() > 0;
-	if (!bSkyKnown || !Data.IsLoaded())
+	THEATER_SPEED_SCOPE(ShowSky); // (the speed log did not name it: 70 to 163 ms of a month's end on the map of the whole world, in the Mac's logs of 23 December 2026)
+	++SkyAsked; // (counted either way: a sky laid in the frame outdates one being worked out aside, which is then not laid)
+	SkyWanted = Zones;
+	if (Zones.Num() == 0 || !Data.IsLoaded())
 	{
+		// (No weather is known, or no map: at once, as it always was.)
+		SkyZones = Zones;
+		bSkyKnown = Zones.Num() > 0;
+		SkyLaidFor = SkyAsked;
 		return;
 	}
-	bSkyEverKnown = true;
-	// Each province's sky; each zone's plate; and the stretches of border where one sky ends. A stretch belongs to the
-	// worse of its two skies, and is laid once: the scallops bulge out of it into the better sky.
-	SkyOfRegion.Reset();
-	SkyPlates.Reset();
-	SkyRuns.Reset();
-	for (const FSkyZone& Zone : Zones)
+	if (TheaterSpeed::SkyAside())
 	{
-		FSkyPlate& Plate = SkyPlates.AddDefaulted_GetRef();
+		// (Speed, 23 December 2026: tc.Speed.SkyAside. Each province's sky, the borders between the skies and the
+		// weather's picture of the whole table, 2315 by 1274 points round the world, with every smaller copy of it,
+		// were worked out here, in the frame that asked: 70 to 163 ms of a month's end in the Mac's campaign logs of
+		// that day, unnamed in them. They are now worked out on another thread and laid on the table a few frames
+		// after, the same sky. Until then the table keeps the sky it had, whole: its picture, its edge and its plates.)
+		if (!SkyAsideBuilding.IsValid())
+		{
+			LaunchSkyAside();
+		}
+		return; // (one already under way is for an older sky: UpdateSkyAside begins again when it is done)
+	}
+	ShowSkyInFrame();
+}
+
+void ACampaignMapActor::ShowSkyInFrame()
+{
+	FSkyAside Job;
+	BeginSky(Job);
+	WorkSkyOut(Job);
+	LaySky(Job);
+}
+
+void ACampaignMapActor::BeginSky(FSkyAside& Job) const
+{
+	// What only the game thread can give: the zones as they are wanted now, the fine sheets that stand (GroundAtBy), the
+	// soft fog's switch, and where each zone's plate stands.
+	Job.For = SkyAsked;
+	Job.Zones = SkyWanted;
+	Job.bSoft = SoftFog::On();
+	(void)SoftFog::Numbers(); // (taken once, here if nowhere before: SkyOverSea reads them wherever the work is done)
+	for (const auto& Pair : FineSheets)
+	{
+		if (Pair.Value->bStanding)
+		{
+			Job.Standing.Add(Pair.Value);
+		}
+	}
+	for (const FSkyZone& Zone : Job.Zones)
+	{
+		FSkyPlate& Plate = Job.Plates.AddDefaulted_GetRef();
 		Plate.Name = Zone.Name;
 		Plate.Sky = FMath::Clamp(Zone.Sky, 0, 2);
 		for (const int32 RegionId : Zone.Regions)
 		{
 			if (Data.Regions.IsValidIndex(RegionId))
 			{
-				if (Zone.Sky > 0)
-				{
-					SkyOfRegion.Add(RegionId, FMath::Min(Zone.Sky, 2));
-				}
 				const FVector2D Middle = Data.Regions[RegionId].Centroid;
 				Plate.Grounds.Add(SurfacePoint(Middle.X, Middle.Y, 0.2));
 			}
 		}
 	}
-	for (const TPair<int32, int32>& Pair : SkyOfRegion)
+}
+
+void ACampaignMapActor::LaunchSkyAside()
+{
+	SkyAside = MakeUnique<FSkyAside>();
+	BeginSky(*SkyAside);
+	SkyAside->bWeather = !WeatherPicture; // (the first time: the rain's and the snow's own pictures, 137 to 176 ms of UpdateSky, are made there too)
+	// (What it reads is made once and not changed after: the provinces' outlines and which of them a place lies in, the
+	// map's own ground, the world's coarse sheet, and the heights of the fine sheets that stood, which the job keeps.
+	// The job is the table's own until its work is done: EndPlay and BuildMap wait for it, and nothing lets go of it
+	// before SkyAsideBuilding is ready, so the other thread holds no more than these two plain pointers.)
+	FSkyAside* const Job = SkyAside.Get();
+	const ACampaignMapActor* const Self = this;
+	SkyAsideBuilding = Async(EAsyncExecution::ThreadPool, [Job, Self]()
+	{
+		Self->WorkSkyOut(*Job);
+	});
+}
+
+void ACampaignMapActor::UpdateSkyAside()
+{
+	if (!SkyAsideBuilding.IsValid() || !SkyAsideBuilding.IsReady() || !SkyAside.IsValid())
+	{
+		return;
+	}
+	if (SkyAside->For == SkyAsked)
+	{
+		LaySky(*SkyAside);
+	}
+	SkyAside.Reset();
+	SkyAsideBuilding = TFuture<void>();
+	if (SkyLaidFor != SkyAsked && SkyWanted.Num() > 0 && Data.IsLoaded())
+	{
+		// (The sky was asked for again while that one was worked out, which was dropped: this is the sky as it is
+		// wanted now, aside again, or in this frame where the switch has been turned off since.)
+		if (TheaterSpeed::SkyAside())
+		{
+			LaunchSkyAside();
+		}
+		else
+		{
+			ShowSkyInFrame();
+		}
+	}
+}
+
+void ACampaignMapActor::LaySky(FSkyAside& Job)
+{
+	THEATER_SPEED_SCOPE(LaySky);
+	SkyLaidFor = Job.For;
+	bSkyKnown = true;
+	bSkyEverKnown = true;
+	SkyOfRegion = MoveTemp(Job.OfRegion);
+	SkyPlates = MoveTemp(Job.Plates);
+	SkyRuns = MoveTemp(Job.Runs);
+	SkyEdgeDrawnAt = -1.0f; // (the edge is drawn afresh)
+	if (!WeatherPicture && Job.Rain.Num() > 0 && Job.Snow.Num() > 0)
+	{
+		// (as UpdateSky makes them the first time a sky is known, from pixels made aside)
+		WeatherPicture = CampaignTextures::Create(CampaignTextures::DetailSize, CampaignTextures::DetailSize, Job.Rain, false, true, TEXT("TableWeather"));
+		WeatherSnowPicture = CampaignTextures::Create(CampaignTextures::DetailSize, CampaignTextures::DetailSize, Job.Snow, false, true, TEXT("TableWeatherSnow"));
+	}
+	if (!SkyPicture || SkyNX != Job.NX || SkyNY != Job.NY || !CampaignTextures::UpdateFromLevels(SkyPicture, Job.Levels))
+	{
+		SkyPicture = CampaignTextures::CreateFromLevels(Job.Levels, Job.bWhole, TEXT("TableSky")); // (the whole world's goes round: its twin to the west reads the same picture)
+		SkyNX = Job.NX;
+		SkyNY = Job.NY;
+		SkyDressed.Reset(); // (every material is handed the new picture)
+	}
+	SkyFrame = Job.Frame;
+	const double Points = FMath::Max(static_cast<double>(Job.NX) * Job.NY, 1.0);
+	UE_LOG(LogTheater, Log, TEXT("The sky laid: %d zones, a picture %d by %d, %.0f%% of it in cloud and %.0f%% closed; worked out in %.0f ms %s"), Job.Zones.Num(), Job.NX, Job.NY,
+		100.0 * Job.InCloud / Points, 100.0 * Job.Shut / Points, Job.Took * 1000.0, &Job == SkyAside.Get() ? TEXT("on another thread") : TEXT("in this frame"));
+	SkyZones = MoveTemp(Job.Zones);
+}
+
+void ACampaignMapActor::WorkSkyOut(FSkyAside& Job) const
+{
+	// (In the frame that asks with tc.Speed.SkyAside 0, on another thread with it: nothing here reads what the game
+	// thread changes, and nothing of the engine's that belongs to the game thread is touched: no speed scope either.)
+	const double Began = FPlatformTime::Seconds();
+	const TArray<FSkyZone>& Zones = Job.Zones;
+	// Each province's sky, and the stretches of border where one sky ends. A stretch belongs to the worse of its two
+	// skies, and is laid once: the scallops bulge out of it into the better sky. (Each zone's plate: BeginSky.)
+	TMap<int32, int32>& OfRegion = Job.OfRegion;
+	TArray<FSkyRun>& Runs = Job.Runs;
+	OfRegion.Reset();
+	Runs.Reset();
+	for (const FSkyZone& Zone : Zones)
+	{
+		for (const int32 RegionId : Zone.Regions)
+		{
+			if (Data.Regions.IsValidIndex(RegionId) && Zone.Sky > 0)
+			{
+				OfRegion.Add(RegionId, FMath::Min(Zone.Sky, 2));
+			}
+		}
+	}
+	for (const TPair<int32, int32>& Pair : OfRegion)
 	{
 		const FCampaignRegion& Region = Data.Regions[Pair.Key];
 		for (const TArray<FVector2D>& Ring : Region.Polygons)
@@ -19872,7 +20044,7 @@ void ACampaignMapActor::ShowSky(const TArray<FSkyZone>& Zones)
 					const int32 Next = Data.FindRegionAt(Outside.X, Outside.Y);
 					if (Next != INDEX_NONE && Next != Pair.Key)
 					{
-						const int32* Theirs = SkyOfRegion.Find(Next);
+						const int32* Theirs = OfRegion.Find(Next);
 						Sky = Theirs ? *Theirs : 0;
 					}
 				}
@@ -19896,7 +20068,7 @@ void ACampaignMapActor::ShowSky(const TArray<FSkyZone>& Zones)
 					++Step;
 					continue;
 				}
-				FSkyRun& Run = SkyRuns.AddDefaulted_GetRef();
+				FSkyRun& Run = Runs.AddDefaulted_GetRef();
 				Run.Worse = Pair.Value;
 				Run.Better = Beyond[K];
 				Run.Side = -Hand;
@@ -19913,7 +20085,6 @@ void ACampaignMapActor::ShowSky(const TArray<FSkyZone>& Zones)
 			}
 		}
 	}
-	SkyEdgeDrawnAt = -1.0f; // (the edge is drawn afresh)
 	// The picture of where each sky lies: the whole table, a pixel to every two units of the map (four on the map of
 	// the whole world). Its red is cloud and its green a closed sky.
 	const bool bWhole = Data.bWorld && Data.WorldWidth > 0.0 && Data.WorldHeight > 0.0;
@@ -19980,7 +20151,7 @@ void ACampaignMapActor::ShowSky(const TArray<FSkyZone>& Zones)
 	// A zone takes the water off its shores with it (north-west Europe with the Channel and the North Sea is one):
 	// its sky spreads over the sea for some thirty-six units of the map, and stops at any other land.
 	TArray<float> SeaCloud, SeaClosed; // (how thickly each sky lies over the water: only with tc.Map.SoftFog)
-	if (SoftFog::On())
+	if (Job.bSoft)
 	{
 		// (Counted in steps of the picture, east, west, north and south, that sky ended at sea in ruled lines and sharp
 		// corners: on the Mac, September 1939, a bright arrowhead of open water in the grey of the North Sea. With the
@@ -19994,7 +20165,7 @@ void ACampaignMapActor::ShowSky(const TArray<FSkyZone>& Zones)
 			if (Goes < 0)
 			{
 				const double X = X0 + (Index % NX + 0.5) * Texel, Y = Y0 + (Index / NX + 0.5) * Texel;
-				Goes = GroundAt(X, Y) <= 0.0f || Data.FindRegionAt(X, Y) == INDEX_NONE ? 1 : 0;
+				Goes = GroundAtBy(X, Y, Job.Standing) <= 0.0f || Data.FindRegionAt(X, Y) == INDEX_NONE ? 1 : 0;
 			}
 			return Goes == 1;
 		};
@@ -20030,7 +20201,7 @@ void ACampaignMapActor::ShowSky(const TArray<FSkyZone>& Zones)
 					int8& Sea = Wet[NJ * NX + NI];
 					if (Sea < 0)
 					{
-						Sea = GroundAt(X0 + (NI + 0.5) * Texel, Y0 + (NJ + 0.5) * Texel) <= 0.0f ? 1 : 0;
+						Sea = GroundAtBy(X0 + (NI + 0.5) * Texel, Y0 + (NJ + 0.5) * Texel, Job.Standing) <= 0.0f ? 1 : 0;
 					}
 					if (Sea == 1)
 					{
@@ -20065,19 +20236,13 @@ void ACampaignMapActor::ShowSky(const TArray<FSkyZone>& Zones)
 	{
 		Pixels[Index] = FColor(static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(Cloud[Index] * 255.0f), 0, 255)), static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(Closed[Index] * 255.0f), 0, 255)), 0, 255);
 	}
-	if (!SkyPicture || SkyNX != NX || SkyNY != NY)
-	{
-		SkyPicture = CampaignTextures::Create(NX, NY, Pixels, false, bWhole, TEXT("TableSky")); // (the whole world's goes round: its twin to the west reads the same picture)
-		SkyNX = NX;
-		SkyNY = NY;
-		SkyDressed.Reset(); // (every material is handed the new picture)
-	}
-	else
-	{
-		CampaignTextures::Update(SkyPicture, Pixels);
-	}
+	// (The picture and every smaller copy of it, as CampaignTextures::Create and Update make them: LaySky puts them in the texture.)
+	CampaignTextures::MakeLevels(NX, NY, Pixels, false, Job.Levels);
+	Job.NX = NX;
+	Job.NY = NY;
+	Job.bWhole = bWhole;
 	// (how a point of the table finds its pixel: east and north, as the fog's picture is found)
-	SkyFrame = FLinearColor(static_cast<float>(1.0 / (UnitScale * Wide)), static_cast<float>((Data.Width * 0.5 - X0) / Wide),
+	Job.Frame = FLinearColor(static_cast<float>(1.0 / (UnitScale * Wide)), static_cast<float>((Data.Width * 0.5 - X0) / Wide),
 		static_cast<float>(-1.0 / (UnitScale * High)), static_cast<float>((Data.Height * 0.5 - Y0) / High));
 	int32 InCloud = 0, Shut = 0;
 	for (const uint8 Each : Kind)
@@ -20085,7 +20250,14 @@ void ACampaignMapActor::ShowSky(const TArray<FSkyZone>& Zones)
 		InCloud += Each == 1 ? 1 : 0;
 		Shut += Each == 2 ? 1 : 0;
 	}
-	UE_LOG(LogTheater, Log, TEXT("The sky laid: %d zones, a picture %d by %d, %.0f%% of it in cloud and %.0f%% closed"), Zones.Num(), NX, NY, 100.0 * InCloud / Kind.Num(), 100.0 * Shut / Kind.Num());
+	Job.InCloud = InCloud;
+	Job.Shut = Shut;
+	if (Job.bWeather)
+	{
+		CampaignTextures::MakeWeather(Job.Rain, false);
+		CampaignTextures::MakeWeather(Job.Snow, true);
+	}
+	Job.Took = FPlatformTime::Seconds() - Began;
 }
 
 void ACampaignMapActor::DrawSkyEdge(float CameraDistance, const FVector& CameraFocus)

@@ -52,6 +52,12 @@ namespace CampaignTextures
 	/** Paints new pixels into a picture made by Create. The size must be the same. */
 	void Update(UTexture2D* Texture, const TArray<FColor>& Pixels);
 	/**
+	 * The same from levels made aside (MakeLevels, on any thread): what Update would paint from their full-size pixels,
+	 * with nothing left to work out in the frame. False, and nothing painted, where they are not of this picture's
+	 * size and kind.
+	 */
+	bool UpdateFromLevels(UTexture2D* Texture, const FLevels& Levels);
+	/**
 	 * Puts a box of a picture's pixels on the table at once, without making the picture's smaller copies again: for
 	 * paint that moves several times a second (ink that spreads). The smaller copies are stale until Update is called.
 	 */
