@@ -59,6 +59,10 @@ export interface QuietRowClass { id: string; k: string; t: string; key: QuietKey
 export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'peace', k: '^page:peace$', t: '', key: 'peace', by: 'title', why: '{t}.' },
   { id: 'cause', k: '^diplomacy$', t: '', key: 'offer', by: 'title', why: '{t}.' },
+  // (The campaign playtest of 24 December 2026, find 7.) Trouble away from home: an army of his with nowhere to fall back
+  // to, and an enemy at or near a town his campaign asks for. Each stops a run the month it first stands, or grows.
+  { id: 'cornered', k: '^siege:', t: '(BACKS? TO THE SEA|NO WAY BACK)$', key: 'enemy', by: 'count', why: 'Trouble abroad: {t}.' },
+  { id: 'goal-town', k: '^goto:', t: '((IS|ARE) THREATENED|IS UNDER SIEGE)$', key: 'enemy', by: 'title', why: '{t}.' },
   { id: 'besieged', k: '^goto:', t: 'BESIEGED$', key: 'siege', by: 'stands', why: '{t}.' },
   { id: 'supplies', k: '^goto:', t: 'NO SUPPLIES$', key: 'supplies', by: 'stands', why: '{t}.' },
   { id: 'cabinet-falls', k: '^page:cabinet$', t: 'ABOUT TO FALL$', key: 'cabinet', by: 'there', why: 'The cabinet is about to fall.' },

@@ -61,7 +61,9 @@ import { commandOf, menWord, orderDepth, orderDesk, orderStaffCap, staffRunsDesk
 import * as everyRule from '../../../src/campaign/turn';
 // (the air war's rules by name too: a rule a later version adds is used when the rules have it, and not missed when they have not)
 import * as everyAirRule from '../../../src/campaign/air';
-import { gunsAlone, homeAlarms, type HomeAlarm } from '../../../src/campaign/danger';
+import { gunsAlone, homeAlarms } from '../../../src/campaign/danger';
+import { shownAlarms } from '../../../src/campaign/alarms';
+import { cornered, goalThreatWords, goalThreats, type GoalThreat } from '../../../src/campaign/troubleabroad';
 // (Release 2, "run the quiet months"; the campaign playtest of 24 December 2026, finding 1.) What can stop a run, as data
 // (quiet.ts); the warning's own title, to tell a country in danger from the other warnings; and the armies he can see.
 import { IN_DANGER } from '../../../src/campaign/danger';
@@ -3054,16 +3056,17 @@ function leadOf(ids: number[], to: number) {
 // where no army can come).
 // (Release 2; the campaign playtest of 22 December 2026.) First among them, where it is so: the army his capital lies
 // open to, two marches off, on a row of its own ('open') or on the row it had with a sentence more.
+// (The campaign playtest of 24 December 2026, find 3: "1 of 29".) Of those the card is given three at most, by what is at
+// stake, and one row that counts the rest; and an army is sent only where its attack card gives an even chance (alarms.ts).
 function alarmsOf(s: Game) {
   if (!s.human || !humanUp(s)) return [];
-  let all: HomeAlarm[] = [];
-  try { all = homeAlarms(s, s.human) ?? []; } catch { return []; }
-  return all.map((a) => ({
-    // (Release 2, danger.ts openRoad.) Where his capital lies open to this army too, the row says so before the help.
-    case: a.case, region: a.region, by: a.by, lines: [a.lines?.[0], a.lines?.[1], a.capital, a.lines?.[2]].filter((t): t is string => !!t),
-    help: a.help ? a.help.region : -1, pick: a.help?.corps ?? [], to: a.help?.to ?? a.region, hand: a.hand ?? '',
-  }));
+  const say = (look: Look): string => { const t = chanceWords(look); return t === 'about 0%' ? 'no chance' : t; };
+  try { return shownAlarms(s, s.human, say, pictureSight(s)); } catch { return []; }
 }
+/** His own side's sight, worked out once a picture. */
+const pictureSight = (s: Game): Uint8Array => inPicture(s, 'own sight', () => sightOf(s, s.human!));
+/** The towns away from home his campaign asks for that an enemy threatens (troubleabroad.ts), once a picture: the list asks in two places. */
+const pictureGoalThreats = (s: Game): GoalThreat[] => inPicture(s, 'goal towns', () => { try { return goalThreats(s, s.human!, pictureSight(s)); } catch { return []; } });
 
 // (Rules 84.2.6; ruling 211(a) as passed at 16:54 UTC.) His own guns left alone round an enemy town: his siege's own row
 // in the tray, red while the cure is in his hands, plain where nothing of his can reach them. (Rules 84.3: a press on a
@@ -6871,6 +6874,41 @@ function rearRow(s: Game, me: Nation): TodoRow | null {
   };
 }
 
+/**
+ * (Release 2; the campaign playtest of 24 December 2026, find 7: three British corps thrown back on Calais at 55% of
+ * their strength, Italians two marches from Cairo, and a list that said "47 TOWNS CAN BUILD".) The two rows for trouble
+ * away from home (troubleabroad.ts): his corps abroad with nowhere to fall back to, a press taking the largest group in hand;
+ * and a town his campaign asks for with an enemy army beside it or two marches off, red where it is besieged. A goal town
+ * under his own flag that is besieged has the sieges' row, which is red for it: it is not said twice.
+ */
+function abroadRows(s: Game, me: Nation): TodoRow[] {
+  const out: TodoRow[] = [], groups = cornered(s, me.id, pictureSight(s));
+  if (groups.length) {
+    const n = groups.reduce((sum, x) => sum + x.corps.length, 0), one = n === 1, sea = groups.every((x) => x.sea);
+    const pct = (c: Corps): number => Math.round(c.str * 100);
+    const told = groups.slice(0, 3).map((x) => {
+      const lo = Math.min(...x.corps.map(pct)), hi = Math.max(...x.corps.map(pct)), r = s.regions[x.region], m = x.corps.length;
+      const way = x.ships ? `Your ships can take ${x.ships < m ? `${inWords(x.ships)} of them` : m === 1 ? 'it' : 'them'} off to ${placeName(s.regions[x.port].name)} this month: BY SEA on the army's tray.`
+        : r.port ? 'No ship of yours can take them off this month.' : r.seas.length ? 'There is no harbour there to embark from.' : '';
+      return `${upFirst(theWords(listNames(x.corps.map((c) => c.name))))} ${m === 1 ? 'stands' : 'stand'} ${inOrAt(r)} at ${lo === hi ? `${lo}` : `${lo} to ${hi}`}% of ${m === 1 ? 'its' : 'their'} strength, with the enemy beside ${m === 1 ? 'it' : 'them'} and no friendly ground behind.${way ? ` ${way}` : ''}`;
+    });
+    const rest = groups.length - told.length;
+    out.push({
+      k: `siege:${groups[0].region}`, tone: 1, t: `${one ? 'A CORPS' : `${n} CORPS`} WITH ${sea ? `${one ? 'ITS BACK' : 'THEIR BACKS'} TO THE SEA` : 'NO WAY BACK'}`,
+      tip: `${told.join(' ')}${rest > 0 ? ` ${upFirst(inWords(rest))} more ${rest === 1 ? 'place is' : 'places are'} as badly off.` : ''} Beaten again, ${one ? 'it has' : 'they have'} nowhere to go: ${groups.some((x) => x.ships) ? `take ${one ? 'it' : 'them'} off by sea, ` : ''}bring up fresh corps beside ${one ? 'it' : 'them'}, or dig in. A press takes ${groups.length === 1 ? (one ? 'it' : 'them') : 'the largest group'} in hand.`,
+    });
+  }
+  const towns = pictureGoalThreats(s).filter((x) => !(x.how === 'siege' && x.mine)), x = towns[0];
+  if (x) {
+    const named = `${x.town.toUpperCase()} IS ${x.how === 'siege' ? 'UNDER SIEGE' : 'THREATENED'}`;
+    out.push({
+      k: `goto:${x.region}`, tone: x.how === 'siege' ? 2 : 1, t: towns.length > 1 ? `${towns.length} GOAL TOWNS ARE THREATENED` : named.length <= 34 ? named : 'A GOAL TOWN IS THREATENED',
+      tip: `${goalThreatWords(s, me.id, x, pictureSight(s))}${towns.length > 1 ? ` The enemy threatens ${listNames(towns.slice(1).map((y) => y.town))} too.` : ''}`,
+    });
+  }
+  return out;
+}
+
 /** The row of the chief's list for ground that lies open (openRoads), or null. A press takes the army beside it in hand. */
 function openRoadRow(s: Game, me: Nation): TodoRow | null {
   const roads = openRoads(s, me);
@@ -6977,7 +7015,9 @@ function todoRows(s: Game): TodoRow[] {
     // (Rules 84.2.6.) A siege whose guns are left alone has its own row, in the rules' words: it is not said twice.
     const lone = new Set(pictureGunsAlone(s).map((a) => a.region));
     const mine = all.filter((v) => v.holder === me.id), theirs = all.filter((v) => v.by === me.id && !lone.has(v.region));
-    if (mine.length) out.push({ k: `goto:${mine[0].region}`, t: mine.length === 1 ? `${mine[0].town.toUpperCase()} IS BESIEGED` : `${mine.length} OF YOUR TOWNS ARE BESIEGED`, tip: `${mine.map((v) => v.town).slice(0, 4).join(', ')}: ${mine[0].lines[mine[0].lines.length - 1]} Attack the army round it to raise the siege, or let the garrison sally out.` });
+    // (The campaign playtest of 24 December 2026, find 7: Alexandria besieged for eleven months.) One his campaign asks for makes the row red, and is named as such.
+    const asked = pictureGoalThreats(s).filter((x) => x.how === 'siege' && x.mine);
+    if (mine.length) out.push({ k: `goto:${mine[0].region}`, ...(asked.length ? { tone: 2 } : {}), t: mine.length === 1 ? `${mine[0].town.toUpperCase()} IS BESIEGED` : `${mine.length} OF YOUR TOWNS ARE BESIEGED`, tip: `${mine.map((v) => v.town).slice(0, 4).join(', ')}: ${mine[0].lines[mine[0].lines.length - 1]} Attack the army round it to raise the siege, or let the garrison sally out.${asked.length ? ` ${asked[0].town} is a town ${asked[0].goal}, asks for.` : ''}` });
     // (Brian, 18 November 2026: he had beaten an army into its town and found no way to attack it again. A press takes the
     // besieging army in hand at the town, where its own card carries STORM <TOWN>.)
     if (theirs.length) out.push({ k: `siege:${theirs[0].region}`, t: theirs.length === 1 ? `YOU BESIEGE ${theirs[0].town.toUpperCase()}` : `YOU BESIEGE ${theirs.length} TOWNS`, tip: `${theirs.map((v) => v.town).slice(0, 4).join(', ')}. Starve it out, or storm it: a press takes your army there in hand, and STORM on its card attacks the town.` });
@@ -7003,6 +7043,8 @@ function todoRows(s: Game): TodoRow[] {
   if (thin) out.push({ k: `goto:${thin.reg}`, tone: thin.tone, t: thin.t, tip: thin.tip });
   // (Release 2; the campaign playtest of 24 December 2026) Many of his corps idle far behind a front that is fighting.
   try { const row = rearRow(s, me); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  // (Release 2, troubleabroad.ts; the same playtest, find 7) An army of his in trouble abroad, and a goal town under threat.
+  try { out.push(...abroadRows(s, me)); } catch { /* the list stands without the rows */ }
   // Trade: a route cut, or a trading house idle with a country ready to sign.
   const book = pictureTrade(s);
   if (book) {
