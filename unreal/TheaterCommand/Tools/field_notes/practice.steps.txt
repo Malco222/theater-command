@@ -1,0 +1,23 @@
+# The practice battle's card on the front door (the new-player guide's F7; the Mac's pictures of 24 December 2026 had the
+# card in none of four launches: "-TheaterOpeningScroll" holds the page at its foot, below the card, and "scroll-to" went
+# one line and stopped, mended in SnapList since).
+# Run twice at the front door, with the release 2 ship list, beside -TheaterShots=<folder> -TheaterSteps=<this file>, both
+# as ABSOLUTE paths, in Brian's window (1441 by 878), and never with -TheaterOpeningScroll:
+#   first with -TheaterFieldNotesRun (a player who was never given a note), then with -TheaterKeepFieldNotes (one who was:
+#   the first run's own notebook, field-notes-runs.json, never Brian's).
+
+# 001: the scenarios' page at its top
+press	HISTORICAL SCENARIOS
+# 002: PRACTICE BATTLE: YOU COMMAND over the card "Normandy, July 1944", the whole card in sight, brass edged, FIGHT THE
+# BATTLE in bright brass at its foot, no word cut. Under it the first run says "Your staff notes come with it, one short
+# note at a time."; the second says they can start again, with STAFF NOTES FROM THE FIRST as an outlined button
+scroll-to	FIGHT THE BATTLE
+# 003: the card pressed: the battle opens. 004 and 005 give the field its time (a wait asked for before the field is
+# there is not kept, so there are two)
+press	FIGHT THE BATTLE
+land-wait	12s
+# 005: the first run: STAFF NOTE 1 OF 7, "Set out your army". Its last line, "Place one unit, or BEGIN THE BATTLE.", on two
+# lines, both inside the paper; brass corners on BEGIN THE BATTLE
+land-wait	12s
+# 006: BEGIN THE BATTLE: DONE stamped under that line, over no word, its letters in the middle of its frame
+land-click	action:general:begin
