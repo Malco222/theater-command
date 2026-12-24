@@ -106,6 +106,8 @@ function aimedAt(g: Game, me: string): Set<string> {
 /** What stands beside one of his side's places at the front: the part of a FrontPlace his own marches do not change. */
 type Beside = Pick<FrontPlace, 'region' | 'foes' | 'weight' | 'dark'>;
 const keptBeside = new WeakMap<Game, Map<string, Beside[]>>();
+/** Whom he is at war with and who stands with him, as one word: every reading kept below rests on it. (The playtest of 24 December 2026, on the campaign's sixth round: Italy read the page at peace, went to war with Yugoslavia, and SEND still marched its reserves to the Bulgarian border that month.) */
+const sidesOf = (g: Game, me: string): string => { let w = '', a = ''; for (const n in g.nations) if (n !== me) { if (atWar(g, me, n)) w += `${n}.`; else if (allied(g, me, n)) a += `${n}.`; } return `${w}/${a}`; };
 
 /** The places of his side's that have the enemy beside them (`eve` null), or the border of these countries (`eve`). */
 function frontsOf(g: Game, me: string, seen: Uint8Array, bound: Map<number, Corps[]>, eve: Set<string> | null): FrontPlace[] {
@@ -114,7 +116,7 @@ function frontsOf(g: Game, me: string, seen: Uint8Array, bound: Map<number, Corp
   let ground = 0;
   for (const r of g.regions) if (r.ctrl === me) ground = (Math.imul(ground, 31) + r.id) | 0;
   for (const c of g.corps) if (c.nat === me && !c.dead && g.regions[c.reg].ctrl !== me) ground = (Math.imul(ground, 31) + c.reg * 7 + c.id) | 0;
-  const mark = `${g.turn}|${g.reports.length}|${ground}|${eve ? [...eve].join() : ''}`;
+  const mark = `${g.turn}|${g.reports.length}|${ground}|${sidesOf(g, me)}|${eve ? [...eve].join() : ''}`;
   let book = keptBeside.get(g);
   if (!book) keptBeside.set(g, (book = new Map()));
   let list = book.get(mark);
@@ -165,11 +167,12 @@ function joined(g: Game, me: string, from: number[]): Uint8Array {
 }
 
 const keptNow = new WeakMap<Game, { mark: string; now: Reserves }>();
-/** Whether a coast would lie open to a landing with these corps gone (leftempty.ts leftBehind, a walk over the seas for every enemy with ships): asked once a month of the same corps. */
-const keptCoast = new WeakMap<Game, { turn: number; by: Map<string, 'one' | 'all' | ''> }>();
+/** Whether a coast would lie open to a landing with these corps gone (leftempty.ts leftBehind, a walk over the seas for every enemy with ships): asked once a month of the same corps, and again when a war begins or ends. */
+const keptCoast = new WeakMap<Game, { when: string; by: Map<string, 'one' | 'all' | ''> }>();
 function coastAsks(g: Game, me: string, reg: number, go: Corps[], seen: Uint8Array): 'one' | 'all' | '' {
+  const when = `${g.turn}|${sidesOf(g, me)}`;
   let kept = keptCoast.get(g);
-  if (!kept || kept.turn !== g.turn) keptCoast.set(g, (kept = { turn: g.turn, by: new Map() }));
+  if (!kept || kept.when !== when) keptCoast.set(g, (kept = { when, by: new Map() }));
   const key = `${reg}|${go.map((c) => c.id).join('.')}|${g.regions[reg].units.length}`, had = kept.by.get(key);
   if (had !== undefined) return had;
   const bare = leftBehind(g, me, go, -1, seen);
@@ -186,7 +189,7 @@ export function coastsNamed(g: Game, me: string, months = RESERVE_COAST): number
   }
   return [...out];
 }
-/** A cheap count of what the reading rests on: the month, the battles fought, and how each of his own corps stands. */
+/** A cheap count of what the reading rests on: the month, the battles fought, who is at war with him, and how each of his own corps stands. */
 function markOf(g: Game, me: string): string {
   let h = 0;
   for (const c of g.corps) {
@@ -194,7 +197,7 @@ function markOf(g: Game, me: string): string {
     h = (Math.imul(h, 31) + c.id * 7 + c.reg * 1009 + (c.town !== undefined ? 3 : 0) + (c.job ? 5 : 0) + (c.joint ? 11 : 0) + Math.round(c.str * 20)
       + (g.flags[`march:${c.id}`] ?? 0) * 17 + (g.flags[`held:${c.id}`] ?? 0) * 19 + (g.flags[`stood:${c.id}`] ?? 0) * 23) | 0;
   }
-  return `${g.turn}|${g.reports.length}|${g.waits?.length ?? 0}|${g.flags[`st:quay:${me}`] ?? 0}|${h}`;
+  return `${g.turn}|${g.reports.length}|${sidesOf(g, me)}|${g.waits?.length ?? 0}|${g.flags[`st:quay:${me}`] ?? 0}|${h}`;
 }
 
 /**
