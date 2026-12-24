@@ -23,6 +23,8 @@
 //   Fire0 to Fire3  a fire over the water: its foot from the eye (east, north), how high its flames stand, how bright (0: none);
 //           its smoke stands over it as broad as it is, and leans the way the waves run
 //   Fires   half how broad each of the four is as the eye sees it, Deeps half how deep along the eye's way (metres)
+//   Kept    where the old foam that a crest leaves first shows and lies whole (the squeeze kept), that squeeze in the mean, less
+//           one, and how thick the foam is at the most
 //   Lift    1 / the height at which a crest is thin, then a point of window 0 and of window 1 (metres), and 1 / how much
 //           water a point covers when half the squeeze's spread is too fine for it
 struct FleetSeaFns
@@ -170,13 +172,14 @@ struct FleetSeaFns
 	// ---- A point of the picture.
 
 	// What the water is there. At: its place on the still sea, before the waves pushed it, with how it runs across the
-	// picture (Gx a point to the right, Gy a point down). Stands: where it stands now, which the ships' marks go by. ToEye: the way to the eye, Off: how far it is (metres).
+	// picture (Gx a point to the right, Gy a point down). Stands: where it stands now, which the ships' marks go by, and Up how
+	// high (the waves and the wakes, as the sheet's points have it). ToEye: the way to the eye, Off: how far it is (metres).
 	// Out: Base the paint the lamps light, Glow the light it gives itself (the sky mirrored, the light through a crest, the
 	// haze), Facing its face, Finish its roughness, its specular share and how much of the sky's soft light the lamps may lay on
 	// it (clear water takes its sky from Glow, foam from the lamps as every ship does), Said the foam and the haze (for the tests).
-	void Water(float2 At, float2 Stands, float2 Gx, float2 Gy, float3 ToEye, float Off,
+	void Water(float2 At, float2 Stands, float Up, float2 Gx, float2 Gy, float3 ToEye, float Off,
 		float4 Turn0, float4 Turn1, float4 Per0, float4 Per1, float4 Foam, float4 Slope, float4 Wind, float4 Sky, float4 High, float4 Deep, float4 Haze, float4 Sun,
-		float4 Win0, float4 Win1, float4 Lift, float4 Fire0, float4 Fire1, float4 Fire2, float4 Fire3, float4 Fires, float4 Deeps, FS_TEXTURES4(L), FS_TEXTURE(Lace), FS_TEXTURE(Mark0), FS_TEXTURE(Mark1), FS_TEXTURE(Shape0), FS_TEXTURE(Shape1),
+		float4 Win0, float4 Win1, float4 Lift, float4 Kept, float4 Fire0, float4 Fire1, float4 Fire2, float4 Fire3, float4 Fires, float4 Deeps, FS_TEXTURES4(L), FS_TEXTURE(Lace), FS_TEXTURE(Mark0), FS_TEXTURE(Mark1), FS_TEXTURE(Shape0), FS_TEXTURE(Shape1),
 		FS_OUT(float3) Base, FS_OUT(float3) Glow, FS_OUT(float3) Facing, FS_OUT(float3) Finish, FS_OUT(float2) Said)
 	{
 		// How much water the point covers: the longer way (along the line of sight, far off) and the shorter.
@@ -187,7 +190,7 @@ struct FleetSeaFns
 		float In0 = WinIn(Uv0, Win0), In1 = WinIn(Uv1, Win1) * (1.0f - In0);
 		float4 Mark = FS_READ(Mark0, Uv0, Gx * Win0.z, Gy * Win0.z) * In0 + FS_READ(Mark1, Uv1, Gx * Win1.z, Gy * Win1.z) * In1;
 		float4 Shape = FS_READ(Shape0, Uv0, Gx * Win0.z, Gy * Win0.z) * In0 + FS_READ(Shape1, Uv1, Gx * Win1.z, Gy * Win1.z) * In1;
-		// The waves: their slopes, how squeezed the water is, how high it stands.
+		// The waves: their slopes, how squeezed the water is, how squeezed it was.
 		float4 A = FS_READ(L0, Two(Turn0.x, Turn0.y) + Laid(At, Per0.x, Per0.y), Laid(Gx, Per0.x, Per0.y), Laid(Gy, Per0.x, Per0.y));
 		float4 B = FS_READ(L1, Two(Turn0.z, Turn0.w) + Laid(At, Per0.z, Per0.w), Laid(Gx, Per0.z, Per0.w), Laid(Gy, Per0.z, Per0.w));
 		float4 C = FS_READ(L2, Two(Turn1.x, Turn1.y) + Laid(At, Per1.x, Per1.y), Laid(Gx, Per1.x, Per1.y), Laid(Gy, Per1.x, Per1.y));
@@ -197,7 +200,7 @@ struct FleetSeaFns
 		float Sx = A.x + B.x + C.x * ChopLeft + D.x * RippleLeft + Shape.x;
 		float Sy = A.y + B.y + C.y * ChopLeft + D.y * RippleLeft + Shape.y;
 		float Squeeze = 1.0f + (A.z - 1.0f) + (B.z - 1.0f) + (C.z - 1.0f) * ChopLeft + (D.z - 1.0f) * (0.35f * RippleLeft);
-		float Up = A.w + B.w + C.w + Shape.z;
+		float Was = (A.w - 1.0f) + (B.w - 1.0f) + (C.w - 1.0f) * ChopLeft;
 
 		// The wind's slow patches: the ripples lie thicker in one than in the next.
 		float4 Patch = FS_READ(Lace, At * Wind.w, Gx * Wind.w, Gy * Wind.w);
@@ -248,11 +251,15 @@ struct FleetSeaFns
 		float Gate = Foam.x - 1.0f - Haze.w + 0.30f * Haze.w * (1.0f - 1.6f * Gust) * saturate(Wider - 1.0f);
 		float Crest = saturate((Gate - (Squeeze - 1.0f - Haze.w) * Wider) / max(Foam.x - Foam.y, 1e-3f)) * (1.0f - 0.8f * Smooth) * (1.0f - 0.8f * Ease(12.0f, 60.0f, Finer));
 		Crest = lerp(Crest, 0.76f * sqrt(Crest), Far); // (and none fills its point: many dull ones, not a few as white as stars)
+		// (what a crest leaves where it broke: thin foam, that lies there some seconds more and goes)
+		float Left = saturate((Kept.x - 1.0f - Kept.z - (Was - Kept.z) * Wider) / max(Kept.x - Kept.y, 1e-3f)) * (1.0f - 0.8f * Smooth) * (1.0f - 0.8f * Ease(12.0f, 60.0f, Finer));
 		// (the wind's long streaks, thin and dull, where it blows)
 		float Streaks = Ease(0.80f, 1.0f, Large.z) * Foam.z * saturate(0.6f + Gust) * (1.0f - Smooth);
 		float Much = 1.0f - (1.0f - Crest) * (1.0f - Streaks * 0.5f) * (1.0f - saturate(Mark.y));
 		// (thin foam is a net with the water showing through it, thick foam a sheet)
 		float White = lerp(Ease(0.10f + 0.62f * Net, 0.42f + 0.62f * Net, Much) * (0.35f + 0.65f * Much), Much * Much * (0.9f - 0.1f * Much), Far);
+		// (the old foam is a veil of fine bubbles that the water shows through, in holes first)
+		White = 1.0f - (1.0f - White) * (1.0f - Kept.w * Left * lerp(saturate(0.35f + 1.3f * Left - 1.1f * (0.35f * Lc.x + 0.65f * Ls.x)), 0.20f, Far));
 		// (fresh from a bow or a screw it is thick: only its edge is torn)
 		float Thick = saturate(Mark.x);
 		White = max(White, lerp(Ease(0.0f, 0.30f, Thick * 1.40f - 0.55f * Net - 0.12f * Lc.y), Thick, Far));
@@ -260,7 +267,7 @@ struct FleetSeaFns
 
 		// The water's own light: dark, greener where the air the foam drove down still hangs in it, and where a crest stands
 		// thin between the eye and the light.
-		float Bubbles = saturate(max(Much * 0.8f, saturate(Mark.x * 1.2f + Mark.y * 0.7f)));
+		float Bubbles = saturate(max(max(Much * 0.8f, Left * 0.5f), saturate(Mark.x * 1.2f + Mark.y * 0.7f)));
 		float3 Own = float3(Deep.x + 0.016f * Bubbles, Deep.y + 0.050f * Bubbles, Deep.z + 0.048f * Bubbles);
 		float Against = saturate(-(ToEye.x * Sun.x + ToEye.y * Sun.y) * 0.75f + 0.25f);
 		float Thin = saturate(Up * Lift.x + 0.15f) * saturate(1.0f - N.z + 0.25f) * (0.25f + 0.75f * Against * Against) * Deep.w * (1.0f - White);
