@@ -339,7 +339,7 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 	}
 
 	// ---- (tc.Map.TrueTowns) the trees of the towns' squares and gardens, each where the town was built with it
-	TArray<const FTownGround*, TInlineAllocator<8>> Towns;
+	TArray<const FTownGround*, TInlineAllocator<8>> HereTowns;
 	const FBox2D Whole(FVector2D(West, North), FVector2D(East, South));
 	for (const FTownGround& Town : TownGrounds)
 	{
@@ -347,7 +347,7 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 		{
 			continue;
 		}
-		Towns.Add(&Town);
+		HereTowns.Add(&Town);
 		for (int32 Which = 0; Which < Town.Trees.Num(); ++Which)
 		{
 			const FVector& Tree = Town.Trees[Which];
@@ -367,7 +367,7 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 	}
 
 	// ---- the floor of the woods, on the ground's own points; and with it the ground trodden dark that a town stands on
-	const bool bFloor = Look.Floor > 0.0f && Out.Trees > 0, bTrodden = Look.TownGround > 0.0f && Towns.Num() > 0;
+	const bool bFloor = Look.Floor > 0.0f && Out.Trees > 0, bTrodden = Look.TownGround > 0.0f && HereTowns.Num() > 0;
 	if (bFloor || bTrodden)
 	{
 		const double Cell = Terrain.Cell;
@@ -381,7 +381,7 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 		Laid.Init(INDEX_NONE, Dark.Num());
 		if (Dark.Num() > 0)
 		{
-			for (const FTownGround* Town : Towns)
+			for (const FTownGround* Town : HereTowns)
 			{
 				for (const FVector& Plot : Town->Plots)
 				{
