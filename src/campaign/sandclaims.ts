@@ -11,6 +11,7 @@
 // Every number is in data/campaign/sandbox.json, 'claims'. No dice of the war are drawn.
 
 import { moment } from './claims';
+import { majorsOf } from './diplomacy';
 import { allied, atWar } from './game';
 import { SANDBOX, claimKeys, dealtClaim, mapStrength, matches, scriptDraw, type DealtClaim } from './noscript';
 import { pinQuarrel } from './sandgoals';
@@ -82,8 +83,9 @@ export function dealClaims(g: Game): void {
 /**
  * A neighbour for the player's own country (sandbox.json claims.player). In 'share' of all campaigns, by the seed, one
  * country beside him that is a match for him, and no more than 1/'even' times his strength, holds its first claim on his
- * ground and wakes between the months 'from' and 'to' (a great power beside Denmark is nobody's fair fight, and is not
- * sent). Chosen first among those whose moment would have come as the armies stand on the first day, a frontier thinly
+ * ground and wakes between the months 'from' and 'to'. No great power is sent to a country that is not one: by the
+ * level deal America's army is no more than twice Canada's on the first day, and Canada was gone in eight months all
+ * the same. Chosen first among those whose moment would have come as the armies stand on the first day, a frontier thinly
  * held, and among them one that was dealt a claim on him already before one whose claim has to be turned his way. He is
  * warned before it marches, and what it weighs is the troops he keeps on that border (claims.ts). With 'share' 0 nothing
  * is done here and who looks his way is left to the claims as they fell. Nothing for a player the first day deals a war.
@@ -93,9 +95,9 @@ export function claimOnPlayer(g: Game, me: string): void {
   const P = SANDBOX.claims.player, ids = Object.keys(g.nations);
   if (!(P.share > 0) || !up(g, me) || g.nations[me].atWar.length || scriptDraw(g, 'onplayer') >= P.share) return;
   const wakes = g.turn + P.from - 1 + Math.floor(scriptDraw(g, 'onplayer', 'wakes') * (P.to - P.from + 1));
-  const own = mapStrength(g, me), rows: { claim: DealtClaim; held: boolean; weight: number }[] = [];
+  const own = mapStrength(g, me), rows: { claim: DealtClaim; held: boolean; weight: number }[] = [], great = majorsOf(g);
   for (const x of ids.slice().sort()) {
-    if (x === me || !up(g, x) || mapStrength(g, x) * P.even > own) continue;
+    if (x === me || !up(g, x) || mapStrength(g, x) * P.even > own || (great.includes(x) && !great.includes(me))) continue;
     const c = dealtClaim(g, x);
     if (c?.on === me) { rows.push({ claim: c, held: true, weight: 1 }); continue; }
     if (g.nations[x].atWar.length || allied(g, x, me) || !matches(g, x, me)) continue;

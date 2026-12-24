@@ -534,11 +534,12 @@ describe('a neighbour for the player (sandclaims.ts claimOnPlayer)', () => {
         expect(g.byName[c.ground[0]].nb.some((j) => g.regions[j].owner === c.nat), nat).toBe(true);
         expect(matches(g, c.nat, nat), nat).toBe(true);
         expect(mapStrength(g, c.nat) * P.even, nat).toBeLessThanOrEqual(mapStrength(g, nat));
+        expect(['GER', 'UK', 'FRA', 'ITA', 'SOV', 'USA', 'JAP'], nat).not.toContain(c.nat);
         if (old?.on === nat) { hastened++; expect(c.ground, nat).toEqual(old.ground); expect(c.wakes, nat).toBeLessThan(old.wakes); } else turned++;
         // (one whose moment would have come as the armies stand is sent before one that would only wait)
         const now = (x: typeof c): boolean => moment(g, { ...x, wakes: 0 } as typeof c) !== null;
         if (now(c)) ready++;
-        else for (const d of dealtClaims(g)) if (d.on === nat && mapStrength(g, d.nat) * P.even <= mapStrength(g, nat)) expect(now(d), `${nat} ${d.id}`).toBe(false);
+        else for (const d of dealtClaims(g)) if (d.on === nat && mapStrength(g, d.nat) * P.even <= mapStrength(g, nat) && !['GER', 'UK', 'FRA', 'ITA', 'SOV', 'USA', 'JAP'].includes(d.nat)) expect(now(d), `${nat} ${d.id}`).toBe(false);
         // (the same seat and seed deal the same neighbour, and the player's own goals name whom they named)
         expect(keys(begin(seed, 5, true, nat)), nat).toEqual(keys(g));
         P.share = 0;

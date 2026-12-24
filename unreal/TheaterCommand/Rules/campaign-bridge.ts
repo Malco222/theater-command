@@ -6390,11 +6390,11 @@ function peacePage(s: Game): Page | null {
     // the row in amber, and the last sentence of the button's own words.)
     const goal = open ? peaceCostsGoal(s, c.nat) : '';
     const costs = goal ? parleyWords(P.goalCost, { goal, name: c.name }) : '';
-    const lines = [`${c.label}:`, ...c.rows.map((r) => `${r.text}: ${r.met ? P.met : P.notMet}.${r.now ? ` ${r.now}` : ''}`), `${c.months[0].toUpperCase()}${c.months.slice(1)}.${c.late ? ` ${c.late}` : ''}`, c.offer ? parleyWords(P.offered, { Name: c.name }) : c.then, ...(open ? c.terms : []), ...(costs ? [costs] : [])];
+    const lines = [`${c.label}:`, ...c.rows.map((r) => `${r.text}: ${r.met ? P.met : P.notMet}.${r.now ? ` ${r.now}` : ''}`), `${c.months[0].toUpperCase()}${c.months.slice(1)}.${c.late ? ` ${c.late}` : ''}`, c.offer ? c.offered : c.then, ...(open ? c.terms : []), ...(costs ? [costs] : [])];
     const tones = ['muted', ...c.rows.map((r) => (r.met ? 'green' : 'muted')), '', open ? 'amber' : '', ...(open ? c.terms.map(() => 'muted') : []), ...(costs ? ['amber'] : [])];
     const button: PageButton = c.offer
-      ? { label: P.accept, act: `parley:accept:${c.nat}`, ok: up, tip: `${parleyWords(P.acceptTip, { name: c.name, truce: PARLEY.truce })}${costs ? ` ${costs}` : ''}`, danger: true }
-      : { label: P.ask, act: `parley:ask:${c.nat}`, ok: up, tip: `${parleyWords(c.signs ? P.askTipYes : P.askTip, { Name: c.name, name: c.name, truce: PARLEY.truce })}${c.signs && costs ? ` ${costs}` : ''}`, ...(c.signs ? { danger: true } : {}) };
+      ? { label: P.accept, act: `parley:accept:${c.nat}`, ok: up, tip: `${c.tips ? c.tips.accept : parleyWords(P.acceptTip, { name: c.name, truce: PARLEY.truce })}${costs ? ` ${costs}` : ''}`, danger: true }
+      : { label: P.ask, act: `parley:ask:${c.nat}`, ok: up, tip: `${c.signs && c.tips ? c.tips.ask : parleyWords(c.signs ? P.askTipYes : P.askTip, { Name: c.name, name: c.name, truce: PARLEY.truce })}${c.signs && costs ? ` ${costs}` : ''}`, ...(c.signs ? { danger: true } : {}) };
     // (The bar under the words: the months counted of the months wanted, full only where it will sign today.)
     return { nat: c.nat, title: c.name, lines, tones, buttons: [button], meter: c.signs ? 1 : Math.min(c.n, c.of - 1) / c.of };
   });
@@ -6403,7 +6403,7 @@ function peacePage(s: Game): Page | null {
   const headline = willing.length === 1 ? parleyWords(willing[0].offer ? P.pageOffered : P.pageSign, { Name: willing[0].name })
     : willing.length > 1 ? parleyWords(P.pageSignMany, { n: willing.length })
     : v.cards.length ? P.pageWont : P.pageTruce;
-  const note = `${up ? '' : `${P.notMonth}\n`}${parleyWords(P.pageNote, { months: parleyNeed(s), truce: PARLEY.truce })}`;
+  const note = `${up ? '' : `${P.notMonth}\n`}${parleyWords(P.pageNote, { months: parleyNeed(s), truce: PARLEY.truce })}${noScript(s) ? ` ${parleyWords(P.pageNoteClaim, { tired: PARLEY.sand.tired })}` : ''}`;
   return {
     id: 'peace', title: P.pageTitle, headline, note, top: [],
     sections: [{ heading: P.headWar, text: '', rows }, { heading: P.headTruce, text: '', rows: truces }].filter((x) => x.rows.length),
@@ -6703,7 +6703,7 @@ function todoRows(s: Game): TodoRow[] {
     if (offers.length) {
       out.push({
         k: 'page:peace', t: offers.length === 1 ? parleyWords(PARLEY.says.chip, { NAME: offers[0].name.toUpperCase() }) : parleyWords(PARLEY.says.chipMany, { n: offers.length }),
-        tip: parleyWords(PARLEY.says.chipTip, { Name: offers[0].name }),
+        tip: offers[0].tips ? offers[0].tips.chip : parleyWords(PARLEY.says.chipTip, { Name: offers[0].name }),
       });
     }
   }

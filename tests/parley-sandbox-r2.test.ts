@@ -5,17 +5,18 @@
 // ground, with a small country asked for a share of what it owns. Here: Bolivia against Paraguay from the first claim
 // to the peace and its truce, the sea read for a country with no shore and for small navies, the lead by a country's
 // size, the words of the card, and that at every other stop, and at Anything goes with the switch off, the rule reads
-// exactly as it did.
+// exactly as it did. And a war a neighbour began for a province it claims of the player's (sandclaims.ts): it offers
+// peace for that province alone from the month after it takes it, or for nothing once its march has failed for a year.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { addCorps, atWar, capture, createGame, removeCorps, setWar } from '../src/campaign/game';
 import { goalOf } from '../src/campaign/goals';
-import { noScript } from '../src/campaign/noscript';
+import { claimKeys, dealtClaim, noScript } from '../src/campaign/noscript';
 import {
   PARLEY, parleyAsk, parleyCard, parleyFoes, parleyGround, parleyLead, parleyMonth, parleyMonths, parleyNeed, parleyOffer, parleyOn, parleyRead,
-  parleySea, parleySigns, parleyView, setParley, truceBars, truceLeft,
+  parleyAccept, parleySea, parleySettle, parleySigns, parleyView, setParley, truceBars, truceLeft,
 } from '../src/campaign/parley';
 import { setNoscript } from '../src/campaign/sandbox';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -220,5 +221,153 @@ describe('what the player reads (campaign-bridge.ts)', () => {
     const after = loadGame(TC.save().text)!;
     expect(atWar(after, 'BOL', 'PAR')).toBe(false);
     expect(after.byName[chaco].owner).toBe('BOL');
+  }, 600000);
+});
+
+describe('a war a neighbour began for a claim on the player (parley.ts parleySettle)', () => {
+  /** Paraguay holds a claim on a province of the player's Bolivia along its border, and has marched for it: the claim as sandclaims.ts keeps it, the war as claims.ts leaves it. */
+  function marched(stop = 5, sand = true, claim = true): { g: Game; id: string; ground: string } {
+    const g = seated('BOL', stop, sand);
+    const ground = plain(g, 'BOL', 'PAR')[0], k = claimKeys('PAR');
+    expect(g.byName[ground].nb.some((j) => g.regions[j].ctrl === 'PAR')).toBe(true);
+    g.flags[k.at] = g.byName[ground].id; g.flags[k.on] = Object.keys(g.nations).indexOf('BOL') + 1; g.flags[k.nth] = 0; g.flags[k.wakes] = 1;
+    const id = dealtClaim(g, 'PAR')!.id;
+    war(g, 'PAR', 'BOL');
+    if (claim) g.flags[`amb:go:${id}`] = g.turn;
+    return { g, id, ground };
+  }
+  const held = PARLEY.sand.held;
+
+  it('offers peace for the province it claimed from the month after it takes it, and gives back the rest', () => {
+    const { g, id, ground } = marched();
+    expect(parleySettle(g, 'PAR')).toBeNull();
+    // (Paraguay holds what it claimed and one province more; Bolivia has taken one of Paraguay's)
+    const more = plain(g, 'BOL', 'PAR').filter((n) => n !== ground)[0], won = plain(g, 'PAR', 'BOL')[0];
+    hold(g, ground, 'PAR');
+    hold(g, more, 'PAR');
+    hold(g, won, 'BOL');
+    // (taken this month: nothing yet, and the month's opening counts it)
+    expect(parleySettle(g, 'PAR')).toBeNull();
+    expect(parleySigns(g, 'PAR')).toBe(false);
+    expect(parleyOffer(g, 'PAR')).toBe(false);
+    opening(g, held);
+    expect(parleyRead(g, 'BOL', 'PAR').all).toBe(false);
+    expect(parleySettle(g, 'PAR')).toMatchObject({ kind: 'claim', id });
+    expect(parleySigns(g, 'PAR')).toBe(true);
+    expect(parleyOffer(g, 'PAR')).toBe(true);
+    const news = g.headlines[g.headlines.length - 1];
+    expect(news.head).toBe('Paraguay offers peace');
+    expect(news.text).toContain(`it keeps ${ground}, the ground it claimed, and gives back everything else it has taken`);
+    const card = parleyCard(g, 'PAR')!;
+    expect(card).toMatchObject({ signs: true, offer: true });
+    expect(card.offered).toBe(`Paraguay has offered you peace. The offer stands while it holds ${ground}.`);
+    expect(card.terms).toEqual([`Paraguay would keep ${ground}, the ground it claimed. Everything else either side has taken goes back to its owner.`]);
+    expect(card.tips!.accept).toContain(`Paraguay keeps ${ground}`);
+    expect(card.lines.join(' ')).not.toMatch(/undefined|NaN|\{|\}|\bPAR\b|\bBOL\b|Each side keeps the ground it holds/);
+    // (a save keeps the months held and the offer)
+    expect(parleyCard(loadGame(saveGame(g))!, 'PAR')).toEqual(card);
+    const said = parleyAccept(g, 'PAR');
+    expect(said.ok).toBe(true);
+    expect(said.said).toContain(`makes peace with Paraguay and gives up ${ground}`);
+    expect(atWar(g, 'BOL', 'PAR')).toBe(false);
+    expect(g.byName[ground]).toMatchObject({ owner: 'PAR', ctrl: 'PAR' });
+    expect(g.byName[more]).toMatchObject({ owner: 'BOL', ctrl: 'BOL' });
+    expect(g.byName[won]).toMatchObject({ owner: 'PAR', ctrl: 'PAR' });
+    expect(truceLeft(g, 'BOL', 'PAR')).toBe(PARLEY.truce);
+    expect(truceBars(g, 'PAR', 'BOL')).toBe(true);
+    expect(g.flags[`amb:done:${id}`]).toBe(g.turn);
+    expect(Object.keys(g.flags).filter((k) => /^parley:(offer|held|why|n):/.test(k))).toEqual([]);
+  }, 600000);
+
+  it('withdraws the offer when he takes the province back, and asked then it will not sign', () => {
+    const { g, ground } = marched();
+    hold(g, ground, 'PAR');
+    opening(g, held);
+    expect(parleyOffer(g, 'PAR')).toBe(true);
+    // (taken back within the month: the offer he reaches for is gone, with its news)
+    hold(g, ground, 'BOL');
+    const h = loadGame(saveGame(g))!;
+    const said = parleyAccept(h, 'PAR');
+    expect(said.ok).toBe(false);
+    expect(said.said).toContain(`Paraguay withdraws its offer of peace: it no longer holds ${ground}.`);
+    expect(parleyOffer(h, 'PAR')).toBe(false);
+    expect(atWar(h, 'BOL', 'PAR')).toBe(true);
+    // (or as the month turns)
+    opening(g);
+    expect(parleyOffer(g, 'PAR')).toBe(false);
+    expect(g.headlines[g.headlines.length - 1].text).toContain(`it no longer holds ${ground}`);
+    expect(parleySettle(g, 'PAR')).toBeNull();
+    expect(parleyCard(g, 'PAR')!).toMatchObject({ signs: false, offer: false });
+    expect(parleyAsk(g, 'PAR').ok).toBe(false);
+    // (and held again, it is counted from the start)
+    hold(g, ground, 'PAR');
+    expect(parleyOffer(g, 'PAR')).toBe(false);
+    opening(g, held);
+    expect(parleyOffer(g, 'PAR')).toBe(true);
+  }, 600000);
+
+  it('asks for no ground once its march has failed for a year, but not while it stands on any ground of his', () => {
+    const { g, id, ground } = marched();
+    const more = plain(g, 'BOL', 'PAR').filter((n) => n !== ground)[0];
+    opening(g, PARLEY.sand.tired - 1);
+    expect(parleySettle(g, 'PAR')).toBeNull();
+    hold(g, more, 'PAR');
+    opening(g);
+    expect(parleySettle(g, 'PAR')).toBeNull();
+    expect(parleyOffer(g, 'PAR')).toBe(false);
+    hold(g, more, 'BOL');
+    opening(g);
+    expect(parleySettle(g, 'PAR')).toMatchObject({ kind: 'tired', id });
+    expect(parleyOffer(g, 'PAR')).toBe(true);
+    expect(g.headlines[g.headlines.length - 1].text).toContain(`its march for ${ground} has come to nothing, and it asks for no ground`);
+    const card = parleyCard(g, 'PAR')!;
+    expect(card.terms).toEqual(['No ground would change hands: whatever either side has taken goes back to its owner.']);
+    expect(card.offered).toBe('Paraguay has offered you peace. The offer stands while it holds no ground of yours.');
+    const own = g.regions.filter((r) => r.owner === 'BOL').length;
+    expect(parleyAccept(g, 'PAR')).toMatchObject({ ok: true });
+    expect(atWar(g, 'BOL', 'PAR')).toBe(false);
+    expect(g.regions.filter((r) => r.owner === 'BOL' && r.ctrl === 'BOL').length).toBe(own);
+    expect(g.flags[`amb:done:${id}`]).toBe(g.turn);
+    expect(truceBars(g, 'PAR', 'BOL')).toBe(true);
+  }, 600000);
+
+  it('reads nothing of it at another stop, with the sandbox\'s switch off, or in a war that was nobody\'s claim', () => {
+    for (const [stop, sand, claim] of [[3, true, true], [5, false, true], [5, true, false]] as const) {
+      const { g, ground } = marched(stop, sand, claim);
+      hold(g, ground, 'PAR');
+      opening(g, PARLEY.sand.tired + 2);
+      expect(parleySettle(g, 'PAR'), `${stop} ${sand} ${claim}`).toBeNull();
+      expect(parleySigns(g, 'PAR'), `${stop} ${sand} ${claim}`).toBe(false);
+      expect(parleyOffer(g, 'PAR'), `${stop} ${sand} ${claim}`).toBe(false);
+      expect(Object.keys(g.flags).filter((k) => /^parley:(held|why):/.test(k)), `${stop} ${sand} ${claim}`).toEqual([]);
+    }
+  }, 600000);
+
+  it('PEACE TALKS says the offer and its terms, and its button makes that peace', () => {
+    const { g, ground } = marched();
+    const more = plain(g, 'BOL', 'PAR').filter((n) => n !== ground)[0];
+    hold(g, ground, 'PAR');
+    hold(g, more, 'PAR');
+    opening(g, held);
+    TC.load(saveGame(g));
+    expect(TC.view().pages.map((p) => p.id)).toContain('peace');
+    const page = TC.page('peace')!;
+    expect(page.headline).toBe('Paraguay has offered you peace.');
+    expect(page.note).toContain('A neighbour that marched on you for a province it claims will sign sooner: for that province alone from the month after it takes it');
+    expect(page.note).toContain(`once its war is ${PARLEY.sand.tired} months old`);
+    const row = page.sections[0].rows.find((r) => r.nat === 'PAR')!;
+    const text = row.lines.join(' ');
+    expect(text).toContain(`The offer stands while it holds ${ground}.`);
+    expect(text).toContain(`Paraguay would keep ${ground}, the ground it claimed.`);
+    expect(text).not.toMatch(/undefined|NaN|\{|\}|\bPAR\b|\bBOL\b|Each side keeps the ground it holds|while all three hold/);
+    expect(row.buttons[0]).toMatchObject({ act: 'parley:accept:PAR', ok: true });
+    expect(row.buttons[0].tip).toContain(`Paraguay keeps ${ground}, everything else either side has taken goes back to its owner`);
+    const done = TC.act('parley:accept:PAR');
+    expect(done.ok).toBe(true);
+    expect(done.note).toContain(`gives up ${ground}`);
+    const after = loadGame(TC.save().text)!;
+    expect(atWar(after, 'BOL', 'PAR')).toBe(false);
+    expect(after.byName[ground].owner).toBe('PAR');
+    expect(after.byName[more]).toMatchObject({ owner: 'BOL', ctrl: 'BOL' });
   }, 600000);
 });
