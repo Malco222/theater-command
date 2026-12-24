@@ -594,7 +594,7 @@ namespace
 			}
 			if (!bSame && !Off++) First = Each.first;
 		}
-		Check(Off == 0 && Mounts == 49, "every gun position's travel in Battle/AirTurretLaws.h is its file's (else make it again: --laws)", std::to_string(Mounts) + " mounts" + (Off ? "; not " + First : ""));
+		Check(Off == 0 && Mounts == 50, "every gun position's travel in Battle/AirTurretLaws.h is its file's (else make it again: --laws)", std::to_string(Mounts) + " mounts" + (Off ? "; not " + First : ""));
 		// (the hand guns their files shut in, AirTurret::HeldIn: the show gives them no law, so their gunners fire as with the
 		// row off and they are drawn as modelled. By the files and by the table alike; a file that opens a canopy changes this
 		// line, and is to)

@@ -249,6 +249,10 @@ struct FMiniatureMesh
 	static double VehicleRoom(const FString& Name);
 	static double VehicleAloft(const FString& Name);
 
+	/** What the coat of one of the countries' own aircraft (NationKit::ForMany; the row ownmachines) is multiplied by to be this
+	 * country's: its painted sheets by it, and its plain paint by the same. White for any other, and for one not read yet. */
+	static FLinearColor OwnTint(const FString& Name, const FString& Tag);
+
 	/** The fighter and the bomber a nation's air force is known by: names for Vehicle(). Nothing if none is modelled. */
 	static FString MainFighterOf(const FString& Tag);
 	static FString MainBomberOf(const FString& Tag);
