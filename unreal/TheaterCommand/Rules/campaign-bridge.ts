@@ -5782,7 +5782,7 @@ function force(kind: string, id: number) {
     }
     const who = mine ? whoSails(s, id) : '';
     const task = mine ? taskLine(s, f) : '';
-    const why = mine ? fleetWhy(s, f) : '';
+    const why = mine ? fleetWhyNow(s, f) : '';
     // (Release 2, shadow.ts) What it shadows and where that is.
     const shadow = mine ? shadowLine(s, f) : '';
     // (Release 2, mines.ts and heavyseas.ts) Enemy mines where it sails, and a gale over its sea.
@@ -5844,6 +5844,17 @@ function heldWhyId(s: Game, id: number): string {
 function fleetWhyId(s: Game, id: number): string {
   const f = s.fleets.find((x) => x.id === id);
   return !f || f.nat !== s.human ? '' : heldWhy(s, f) || cutOffLine(s, f);
+}
+
+/**
+ * (The Pacific playtest of 24 December 2026: "Patrolling the North Pacific" over "so it waits in harbour".) The
+ * admirals' reason for a fleet this month (fleetwhy.ts), where it still fits what the fleet is doing. A reason that
+ * left it in harbour or moved its base ("so it waits in harbour", "it withdraws to Santa Barbara") was overtaken where
+ * a later order of the same month sent the fleet to sea: it is then not said, and the page's head says where it is.
+ */
+function fleetWhyNow(s: Game, f: Game['fleets'][number]): string {
+  const why = fleetWhy(s, f);
+  return why && /in harbour|its base to|withdraws to/.test(why) && f.stance !== 'port' && f.stance !== 'passage' ? '' : why;
 }
 
 /**
@@ -7465,8 +7476,12 @@ function fleetPage(s: Game, id: number): Page | null {
   const who = whoSails(s, id);
   const fl = s.fleets.find((x) => x.id === id);
   const task = fl ? taskLine(s, fl) : '';
-  const why = fl ? fleetWhy(s, fl) : '';
+  const why = fl ? fleetWhyNow(s, fl) : '';
   const whyTask = taskForceOn(s) && fl && !fl.task ? whyNotTaskForce(s, id) : null;
+  // (The Pacific playtest of 24 December 2026: "the carriers cannot be sent south".) A fleet's base is moved on the map,
+  // in peace too, and its page said so nowhere: one sentence, where a harbour is open to it now (fleetOptions' ports).
+  const station = o && o.ports.length ? ' To station it elsewhere, take it in hand on the map and press a harbour of yours.' : '';
+  const atPeace = !s.nations[card.nat]?.atWar.length;
   // (Release 2, shadow.ts and voyage.ts) What it shadows, and its voyage log, newest first.
   const shadowing = fl ? shadowLine(s, fl) : '';
   const voyage = fl ? voyageLines(s, fl) : [];
@@ -7474,7 +7489,7 @@ function fleetPage(s: Game, id: number): Page | null {
     id: `fleet:${id}`, title: card.name.toUpperCase(), headline: `${card.doing}`,
     // (Release 2, the far chart: struck at anchor this month or last, the card says so first, and where is out of reach.)
     // (1.5.2) Cut off beyond a shut strait: the cut-off line heads the note.
-    note: `${cutOffNote(s, id)}${fl && struckLine(s, fl) ? `${struckLine(s, fl)} ` : ''}${card.admiral ? `${card.admiral.name} commands (level ${card.admiral.level}). ` : ''}${card.ships} ship${card.ships === 1 ? '' : 's'}, readiness ${share(card.ready)}.${gap}${card.shelled ? ' Its guns have spoken this month.' : ''}${fleetRuleNote(s, id)}${why ? ` ${why}` : ''}${task ? ` ${task}` : ''}${who ? ` ${who}` : ''}`,
+    note: `${cutOffNote(s, id)}${fl && struckLine(s, fl) ? `${struckLine(s, fl)} ` : ''}${card.admiral ? `${card.admiral.name} commands (level ${card.admiral.level}). ` : ''}${card.ships} ship${card.ships === 1 ? '' : 's'}, readiness ${share(card.ready)}.${gap}${card.shelled ? ' Its guns have spoken this month.' : ''}${fleetRuleNote(s, id)}${station}${why ? ` ${why}` : ''}${task ? ` ${task}` : ''}${who ? ` ${who}` : ''}`,
     top: [
       // (Release 2, the far chart: a fleet in passage to a new base is turned back by the same order.)
       // (1.5.2's #37 and 1.5.1's held fleet, both: the reason it is held comes first, else it says if it is the order now.)
@@ -7509,7 +7524,7 @@ function fleetPage(s: Game, id: number): Page | null {
       { heading: 'OUT OF THE STRIKERS\' REACH', text: '', rows: withdraw },
       { heading: 'THE STAFF\'S PLAN', text: '', rows: plan },
       // (1.5.2, the release review) Cut off, it is offered no sea: the section says why, not that the country is at peace.
-      { heading: 'SEAS IN ITS REACH', text: seas.length ? '' : o?.held ? o.held : cutOffNote(s, id) ? cutOffWhyNoSea(s, id) : up ? 'The country is at peace: the fleet keeps its station.' : 'It is not your month.', rows: seas },
+      { heading: 'SEAS IN ITS REACH', text: seas.length ? '' : o?.held ? o.held : cutOffNote(s, id) ? cutOffWhyNoSea(s, id) : up ? (atPeace ? `The country is at peace: no fleet is sent to sea.${station ? ' It can still change its harbour.' : ''}` : `No sea lies within its reach from ${fl?.port ?? 'its base'}.`) : 'It is not your month.', rows: seas },
       { heading: 'LANES TO ESCORT', text: '', rows: lanes },
       { heading: 'COASTS TO SHELL', text: '', rows: coasts },
       { heading: 'FLEETS TO JOIN', text: '', rows: joins },
@@ -9488,7 +9503,7 @@ function page(id: string, region = -1) {
   // and a way to take the desk back; one the player runs offers, at its head, to hand it over.
   const desk = p ? deskOfPage(id) : null;
   if (p && desk) {
-    const bar = deskBar(s, desk);
+    const bar = deskBar(s, desk, id.split(':')[0] === 'fleet' ? s.fleets.find((x) => x.id === Number(id.split(':')[1]))?.name ?? '' : '');
     if (bar) {
       p.note = bar.staff ? `${bar.line}${p.note ? `  ${p.note}` : ''}` : p.note;
       p.top = [...p.top, { label: bar.label, act: bar.act, ok: true, tip: bar.tip }];
@@ -9532,15 +9547,18 @@ function bothTold(s: Game): boolean {
 }
 
 /** For a bar on a desk's own screen: who runs it, a line to read, and the button that changes hands. Null outside the grand campaign. */
-function deskBar(s: Game, desk: DeskId): { staff: boolean; line: string; label: string; act: string; tip: string } | null {
+function deskBar(s: Game, desk: DeskId, only = ''): { staff: boolean; line: string; label: string; act: string; tip: string } | null {
   let v: ReturnType<typeof commandOf> = null;
   try { v = pictureCommand(s); } catch { v = null; }
   const d = v?.desks.find((x) => x.id === desk), def = deskDef(desk);
   if (!v || !d || !def || !s.human || !s.nations[s.human]?.alive) return null;
   // (Release 2, the desk split: where the two halves worked as one, towns and trade's month is in recruitment's line.)
   const news = d.news ?? (desk === 'towns' && bothTold(s) ? v.desks.find((x) => x.id === 'build')?.news ?? null : null);
+  // (The Pacific playtest of 24 December 2026.) `only`: a room of one fleet tells the staff's month where it names that
+  // fleet, and not what the admirals did with another: every fleet's page read "Your admirals sent the Asiatic Fleet...".
+  const told = only && !(news ?? '').includes(only) ? '' : `${news ?? 'Nothing to report this month.'} `;
   return d.staff
-    ? { staff: true, line: `${runsLine(def.lead, d.name)} ${news ?? 'Nothing to report this month.'} What you order here by hand still goes out.`, label: 'TAKE IT BACK', act: `desk:${desk}:own`, tip: `${def.hand} You can hand it back to your staff in any month.` }
+    ? { staff: true, line: `${runsLine(def.lead, d.name)} ${told}What you order here by hand still goes out.`, label: 'TAKE IT BACK', act: `desk:${desk}:own`, tip: `${def.hand} You can hand it back to your staff in any month.` }
     : { staff: false, line: '', label: `LET MY STAFF RUN ${d.name.toUpperCase()}`, act: `desk:${desk}:staff`, tip: `${deskRuns(s, desk)} You can take it back in any month.` };
 }
 
