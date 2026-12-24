@@ -187,6 +187,17 @@ namespace AirHudWords
 		return "The wide bar is the battle so far: gold is your side, gray is theirs. " + Counts + " The two thin bars fill as each side nears breaking off.";
 	}
 
+	double HintShown(double Rested, size_t Letters)
+	{
+		// (a grown reader takes in some 17 letters a second: twice that long, but never under 4 s nor over 12)
+		const double Comes = 0.2, Fades = 0.6, Stays = std::clamp(1.5 + 0.12 * static_cast<double>(Letters), 4.0, 12.0);
+		if (!(Rested >= Comes))
+		{
+			return 0.0;
+		}
+		return std::clamp((Comes + Stays + Fades - Rested) / Fades, 0.0, 1.0);
+	}
+
 	std::string HintOf(const std::string& Action)
 	{
 		struct Hint

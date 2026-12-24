@@ -155,6 +155,24 @@ int main(int Count, char** Words)
 		for (const std::string& One : Seen) Check(!AirHudWords::HintOf(One).empty(), "no sentence for " + One);
 		Check(AirHudWords::HintOf("group:3").empty(), "a card has none");
 	}
+	// ---- What the thing under the pointer is for: told once the pointer rests on it, long enough to read, then gone. ----
+	{
+		const std::string Long = "303rd Bomb Group, 12 B-17s. Click to take it in hand (Shift adds it), double click to fly behind it.";
+		Check(AirHudWords::HintShown(0.0, Long.size()) <= 0.0, "nothing while the pointer passes over");
+		Check(AirHudWords::HintShown(0.3, Long.size()) >= 1.0, "there as soon as it rests");
+		Check(AirHudWords::HintShown(static_cast<double>(Long.size()) / 12.0, Long.size()) >= 1.0, "a slow reader reads it to its end");
+		Check(AirHudWords::HintShown(3.5, 4) >= 1.0, "a short one stays long enough to be noticed");
+		Check(AirHudWords::HintShown(13.0, 1000) <= 0.0 && AirHudWords::HintShown(1.0e9, Long.size()) <= 0.0, "and none stays under a mouse that lies still");
+		double Was = 1.0, Drop = 0.0;
+		for (double T = 0.3; T < 20.0; T += 1.0 / 60.0)
+		{
+			const double Is = AirHudWords::HintShown(T, Long.size());
+			Check(Is <= Was && Is >= 0.0, "it only fades");
+			Drop = std::max(Drop, Was - Is);
+			Was = Is;
+		}
+		Check(Drop < 0.05, "and never at a stroke");
+	}
 	if (Failures) std::printf("%d failures\n", Failures);
 	else std::printf("PASS: the plainer air battle screen's words\n");
 	return Failures ? 1 : 0;

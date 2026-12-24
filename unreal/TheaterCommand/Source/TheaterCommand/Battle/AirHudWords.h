@@ -183,4 +183,10 @@ namespace AirHudWords
 
 	/** What a button of the air battle's screen does, by its action word, in a sentence or two; empty for one that needs none. */
 	std::string HintOf(const std::string& Action);
+
+	/** How plainly a sentence of so many letters under the pointer still shows, 1 to 0, Rested seconds after the pointer last
+	 * moved: it comes once the pointer rests on something, stays long enough to be read twice, and goes until it moves again.
+	 * (The Mac's film of 24 December: "303rd Bomb Group ... Click to watch it" stood over the picture for as long as the
+	 * mouse lay there, the whole battle long.) */
+	double HintShown(double Rested, size_t Letters);
 }

@@ -1487,6 +1487,7 @@ FReply SAirBattleScreen::OnMouseButtonDown(const FGeometry& Geometry, const FPoi
 		return FReply::Handled();
 	}
 	const FVector2D Local = Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition());
+	RestedFrom = -1.0e9; // (he has done what the sentence under the pointer told him he can: PaintHint)
 	if (bClear && Battle.IsValid() && Battle->GetState() && Battle->GetState()->Question == 0)
 	{
 		const FButton* Over = ButtonAt(Local);
@@ -1593,6 +1594,12 @@ FReply SAirBattleScreen::OnMouseMove(const FGeometry& Geometry, const FPointerEv
 	if (bClear)
 	{
 		HoverAt = Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition());
+		// (the engine calls this for a mouse that lies still too, whenever what is under it is drawn anew)
+		if (FVector2D::Distance(HoverAt, RestedAt) > 1.5)
+		{
+			RestedAt = HoverAt;
+			RestedFrom = FPlatformTime::Seconds();
+		}
 	}
 	if (!bLeftDown || !Battle.IsValid())
 	{
@@ -2265,7 +2272,8 @@ void SAirBattleScreen::PaintHint(const FGeometry& Geometry, FSlateWindowElementL
 	{
 		Says = Wide(AirHudWords::BarSays(S.Board));
 	}
-	if (Says.IsEmpty())
+	const float Shown = static_cast<float>(AirHudWords::HintShown(FPlatformTime::Seconds() - RestedFrom, static_cast<size_t>(Says.Len())));
+	if (Says.IsEmpty() || Shown <= 0.0f)
 	{
 		return;
 	}
@@ -2295,10 +2303,11 @@ void SAirBattleScreen::PaintHint(const FGeometry& Geometry, FSlateWindowElementL
 	const double Ht = 13.0 + 19.0 * Lines.Num();
 	const double X = FMath::Clamp(Middle - Wd * 0.5, 8.0, FMath::Max(8.0, Size.X - 8.0 - Wd));
 	const double Y = Top > Size.Y * 0.5 ? Top - 8.0 - Ht : Under + 9.0;
-	Pen.Edged(X, Y, Wd, Ht, Brass, Paper, 16);
+	const auto Faded = [Shown](FLinearColor Ink) { Ink.A *= Shown; return Ink; };
+	Pen.Edged(X, Y, Wd, Ht, Faded(Brass), Faded(Paper), 16);
 	for (int32 K = 0; K < Lines.Num(); ++K)
 	{
-		Pen.Write(Lines[K], X + 12.0, Y + 5.0 + 19.0 * K, Face, DeskInk, 18);
+		Pen.Write(Lines[K], X + 12.0, Y + 5.0 + 19.0 * K, Face, Faded(DeskInk), 18);
 	}
 }
 
