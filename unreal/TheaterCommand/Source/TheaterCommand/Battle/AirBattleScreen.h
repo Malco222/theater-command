@@ -78,6 +78,8 @@ private:
 	bool bClear = false;
 	/** The map of the sky folded away (M); the pointer in local units, (-1, -1) off the screen; the view's keys held. */
 	bool bMapFolded = false;
+	/** Whether he has sent fighters somewhere with the right button yet: until then the foot says that he can. */
+	bool bPointed = false;
 	FVector2D HoverAt = FVector2D(-1.0, -1.0);
 	uint32 ViewKeys = 0;
 	/** The map of the sky as last drawn: its box (local units; no width: none), and the board in it, the raid flying from

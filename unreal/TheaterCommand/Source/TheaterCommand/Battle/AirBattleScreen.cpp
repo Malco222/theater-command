@@ -1424,6 +1424,7 @@ FReply SAirBattleScreen::OnMouseButtonDown(const FGeometry& Geometry, const FPoi
 		{
 			if (SkyMap.Holds(Local) && SkyMap.Scale > 0.0)
 			{
+				bPointed = bPointed || Battle->GetState()->HandHas(true);
 				Battle->OrderOnBoard(SkyMap.Middle + (Local.Y - SkyMap.Y - SkyMap.H * 0.5) / SkyMap.Scale, (Local.X - SkyMap.X) / SkyMap.Scale, Squadron);
 			}
 			return FReply::Handled();
@@ -1449,6 +1450,7 @@ FReply SAirBattleScreen::OnMouseButtonDown(const FGeometry& Geometry, const FPoi
 	}
 	if (Event.GetEffectingButton() == EKeys::RightMouseButton)
 	{
+		bPointed = bPointed || (Battle->GetState() && Battle->GetState()->HandHas(true));
 		Battle->OrderAt(ToPixels(Geometry, Local));
 		return FReply::Handled();
 	}
@@ -1978,6 +1980,15 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 			X += Each.Wd + OrderGap;
 		}
 		RowY += OrderH + 4.0;
+	}
+	// (with fighters in hand, until the player has sent some with the right button once: that it can be done. It gives way
+	// to the sentence of a button under the pointer)
+	if (bLive && bFighters && !bPointed && !S.bClose && S.Question == 0 && !ButtonAt(HoverAt))
+	{
+		const FString Tip = Pen.Cut(TEXT("Right-click an enemy to attack it, or a place in the sky or on the map to fly there."), Typed(10.0f), Right - FootIn - 16.0);
+		Top -= OrderGap + 24.0;
+		Pen.Fill(FootIn, Top, Pen.WideOf(Tip, Typed(10.0f)) + 16.0, 24.0, Plate, 6);
+		Pen.Write(Tip, FootIn + 8.0, Top + 4.0, Typed(10.0f), Cream, 7);
 	}
 	Foot.Top = Top - 6.0;
 	return Foot;
