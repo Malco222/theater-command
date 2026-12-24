@@ -4570,29 +4570,40 @@ namespace
 					auto Crosses = [&Test](const FBox2D& Other) { return Other.Intersect(Test); };
 					return UnderFrame(Frame, Test) || Taken.ContainsByPredicate(Crosses) || Badges.ContainsByPredicate(Crosses) || FieldRooms.ContainsByPredicate(Crosses) || Colours.ContainsByPredicate(Crosses);
 				};
+				bool bMoved = false;
 				if (Blocked(Room))
 				{
-					// (a town of two factories or more is not left out for want of room at the very spot: it is tried a step
-					// lower, to either side and a step higher, never farther than its own size)
-					bool bFound = false;
-					if (SignSize.X > 0.0 && Each.Factories >= 2)
+					// (a town of two factories or more is not left out for want of room at the very spot: it is tried a step lower, to
+					// either side and a step higher, no farther than its own size; and one of three or more a second step out, for
+					// the greatest works lie where the armies' flags stand thickest: the Ruhr in September 1939. In shares of its size.)
+					static const FVector2D Steps[] = { { 0.0, 1.0 }, { 0.6, 0.0 }, { -0.6, 0.0 }, { 0.6, 1.0 }, { -0.6, 1.0 }, { 0.0, -1.0 }, { 1.0, 0.0 }, { -1.0, 0.0 },
+						{ 1.0, 1.0 }, { -1.0, 1.0 }, { 0.6, -1.0 }, { -0.6, -1.0 }, { 0.0, 2.0 }, { 1.0, -1.0 }, { -1.0, -1.0 }, { 0.6, 2.0 }, { -0.6, 2.0 }, { 0.0, -2.0 },
+						{ 1.5, 0.0 }, { -1.5, 0.0 }, { 1.5, 1.0 }, { -1.5, 1.0 }, { 1.0, 2.0 }, { -1.0, 2.0 }, { 1.5, -1.0 }, { -1.5, -1.0 } };
+					const int32 Tried = SignSize.X <= 0.0 || Each.Factories < 2 ? 0 : Each.Factories == 2 ? 8 : static_cast<int32>(UE_ARRAY_COUNT(Steps));
+					for (int32 Try = 0; Try < Tried && !bMoved; ++Try)
 					{
-						const double Across = GroupSize.X + 5.0, Down = GroupSize.Y + 10.0;
-						for (const FVector2D& Step : { FVector2D(0.0, Down), FVector2D(Across * 0.6, 0.0), FVector2D(-Across * 0.6, 0.0), FVector2D(Across * 0.6, Down), FVector2D(-Across * 0.6, Down), FVector2D(0.0, -Down), FVector2D(Across, 0.0), FVector2D(-Across, 0.0) })
+						const FVector2D Step(Steps[Try].X * (GroupSize.X + 5.0), Steps[Try].Y * (GroupSize.Y + 10.0));
+						if (!Blocked(Room.ShiftBy(Step)))
 						{
-							if (!Blocked(Room.ShiftBy(Step)))
-							{
-								TagAt += Step;
-								Room = Room.ShiftBy(Step);
-								bFound = true;
-								break;
-							}
+							TagAt += Step;
+							Room = Room.ShiftBy(Step);
+							bMoved = true;
 						}
 					}
-					if (!bFound)
+					if (!bMoved)
 					{
 						return false;
 					}
+				}
+				if (bMoved)
+				{
+					// (a thread back to the town it speaks for, from the side of it that is nearest)
+					const FVector2D Town(Middle.X, Middle.Y - 5.0);
+					StandingLine.Reset();
+					StandingLine.Add(FVector2D(FMath::Clamp(Town.X, TagAt.X + 3.0, TagAt.X + GroupSize.X - 3.0), FMath::Clamp(Town.Y, TagAt.Y, TagAt.Y + GroupSize.Y)));
+					StandingLine.Add(Town);
+					FSlateDrawElement::MakeLines(OutDrawElements, LayerId, Geometry.ToPaintGeometry(), StandingLine, ESlateDrawEffect::None, StandingCut, true, 2.6f);
+					FSlateDrawElement::MakeLines(OutDrawElements, LayerId, Geometry.ToPaintGeometry(), StandingLine, ESlateDrawEffect::None, StandingMetals[1].CopyWithNewOpacity(0.85f), true, 1.1f);
 				}
 				const FVector2D Pin(TagAt.X + (TagSize.X > 0.0 ? TagSize.X - 3.4 : 5.0), TagAt.Y - 4.5);
 				if (TagSize.X > 0.0)
