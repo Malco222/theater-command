@@ -26,6 +26,15 @@
 // And its last fingerprint, month thirty-four, on b51fad45 the same day: a landing on a far-side island leaves two marks
 // (navy.ts landCorps, for staff.ts againGuard), with no switch either. With the marks struck out this test passed
 // whole on that head against the reference before.
+// Retaken on 4403d99f9 (24 December 2026, the mends after the campaign feel playtest). Two of them have no switch and
+// change words a save keeps, and nothing else in it: the war diary's quiet months (diary.ts: fifteen sentences, and the
+// month's news from abroad) and the grammar of the patience lines (bargains.ts: "its Swiss goods go to its enemies",
+// not "whose Swiss goods goes"). Both wars were played on 1f1a453a8 (the joined tree d90eda932, on which this test
+// passed whole) and on that head, and every month's save laid beside its fellow, field by field: seated Japan's
+// differ in ten entries of stories.diary and the ten headlines that carry them, and in nothing else; the war nobody
+// plays is the same to the byte through month twenty-four, and at month thirty-four differs in the text of two
+// headlines (the United Kingdom's patience with Switzerland, and with Turkey), so its first twelve fingerprints stand
+// as they were and only the last was taken again.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only

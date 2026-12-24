@@ -2396,6 +2396,10 @@ void ACampaignPlayerController::EnterCampaign()
 	HeldBackCard.Reset();
 	WarPrompt = FWarPrompt();
 	EndAsk.bVisible = false;
+	// (Release 2, tc.UI.QuietMonths: nor a run of quiet months, nor the card it owed. The rules drop theirs as a war is begun or read in.)
+	QuietRun = FQuietRun();
+	bQuietCardOwed = false;
+	QuietStopLine.Reset();
 	ForgetScramble(); // (release 2, the scramble offer: nor a SCRAMBLE card, nor the month it held; the reviewer, 25 November)
 	RoundSeen.Reset();
 	ToDoSeen.Reset();
@@ -3763,6 +3767,193 @@ bool ACampaignPlayerController::IsHoldOrderStyle()
 {
 	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterHoldOrder"));
 	return bAsked || CVarHoldOrder.GetValueOnGameThread() != 0;
+}
+
+// ---- (release 2, tc.UI.QuietMonths)
+namespace
+{
+	// (Release 2; the campaign playtest of 24 December 2026, finding 1: "Small countries: years with nothing to decide".
+	// Greece, Turkey and Hungary had 196 months with no battle and 53 without any order, and no press ended months until
+	// something needed the player.) RUN QUIET MONTHS under END THE MONTH. -TheaterQuietMonths for a run; the ship list's
+	// row "quietmonths" sets it.
+	TAutoConsoleVariable<int32> CVarQuietMonths(
+		TEXT("tc.UI.QuietMonths"), 0,
+		TEXT("1 offers RUN QUIET MONTHS under END THE MONTH: it ends the month as ENTER does and, while the rules say nothing needs the player (TC.needsYou), each month after it, twelve at most for a press, and stops on the card of the month in which something needs him; any key or click stops it after the month in hand; 0 END THE MONTH alone, as before (as -TheaterQuietMonths)."));
+
+	/** A run ends at most this many months for one press. (The rules hold the same number, QUIET_MOST in quiet.ts, and say when it is reached: this is the screen's own stop beside theirs.) */
+	constexpr int32 QuietRunMost = 12;
+	/** The breath between two months of a run, in seconds: the table is seen to move, and a key can be read. */
+	constexpr double QuietRunBreath = 0.35;
+}
+
+bool ACampaignPlayerController::IsQuietMonthsStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterQuietMonths"));
+	return bAsked || CVarQuietMonths.GetValueOnGameThread() != 0;
+}
+
+bool ACampaignPlayerController::CanRunQuietMonths() const
+{
+	const FCampaignSession* QuietWarNow = GetSession();
+	return QuietWarNow && QuietWarNow->GetView().bHumanUp && !QuietWarNow->GetView().Human.IsEmpty()
+		&& !bWatching && !bMonthTurning && !IsTableBusy() && !IsAnswering() && !Scramble.bVisible && !EndAsk.bVisible;
+}
+
+void ACampaignPlayerController::RunQuietMonths()
+{
+	if (QuietRun.bOn)
+	{
+		// (The button pressed again while a run is on: the run stops once the month in hand is in.)
+		QuietRun.bStopAsked = true;
+		return;
+	}
+	if (!IsQuietMonthsStyle() || !CanRunQuietMonths())
+	{
+		return;
+	}
+	FCampaignSession* QuietWarBegun = GetSession();
+	if (!QuietWarBegun || !QuietWarBegun->QuietBegin())
+	{
+		// (rules without the call, or nobody at the controls: nothing is ended, and he is told)
+		Notify(TEXT("The quiet months cannot be run in this war. END THE MONTH ends one month at a time."), 6.0);
+		return;
+	}
+	QuietRun = FQuietRun();
+	QuietRun.bOn = true;
+	QuietRun.Since = FPlatformTime::Seconds();
+	bQuietCardOwed = false;
+	QuietStopLine.Reset();
+	// (The first month is ended at once, as ENTER would end it, but for the question about armies without orders: an
+	// army that waits does not hold a run.)
+	bQuietPressTaken = false;
+	QuietRun.bStepping = true;
+	EndMonth();
+	QuietRun.bStepping = false;
+	// (In a run that takes pictures the month is played inside that call, and the run may already have gone on or
+	// stopped: so what is asked is whether the press ended a month, not how the run stands now.)
+	if (QuietRun.bOn && !bQuietPressTaken)
+	{
+		EndQuietRun(TEXT("held")); // (something held the month's end: no month was ended, and nothing is said of a run)
+	}
+}
+
+bool ACampaignPlayerController::QuietMonthGoesOn()
+{
+	// (Asked once for each month the run ended: a scramble's later answers come through MonthAnswered again.)
+	QuietRun.bSent = false;
+	++QuietRun.Months;
+	FCampaignSession* QuietWarAsked = GetSession();
+	bool bQuietNeeds = true;
+	bool bQuietFull = false;
+	FString QuietWhy;
+	const bool bQuietKnown = QuietWarAsked && QuietWarAsked->NeedsYou(bQuietNeeds, bQuietFull, QuietWhy);
+	bool bQuietEnding = false;
+	for (const FAnnouncement& QuietTold : Month.Announcements)
+	{
+		bQuietEnding = bQuietEnding || QuietTold.bEnding; // (a campaign of his own decided: its screen comes before any card)
+	}
+	const TCHAR* QuietCause = nullptr;
+	if (!Month.Fallen.IsEmpty() || QuietRun.bCardCame || bQuietEnding || (bQuietKnown && bQuietNeeds))
+	{
+		QuietCause = TEXT("need");
+	}
+	else if (!bQuietKnown)
+	{
+		QuietCause = TEXT("held"); // (the rules gave no answer: the run stops rather than run on blind)
+	}
+	else if (QuietRun.bStopAsked)
+	{
+		QuietCause = TEXT("asked");
+	}
+	else if (bQuietFull || QuietRun.Months >= QuietRunMost)
+	{
+		QuietCause = TEXT("most");
+	}
+	if (QuietCause)
+	{
+		EndQuietRun(QuietCause);
+		return false;
+	}
+	return true;
+}
+
+void ACampaignPlayerController::EndQuietRun(const TCHAR* Cause)
+{
+	const int32 QuietEnded = QuietRun.Months;
+	QuietRun = FQuietRun();
+	FString QuietSaid;
+	FCampaignSession* QuietWarEnded = GetSession();
+	if (QuietWarEnded && QuietWarEnded->QuietEnd(Cause, QuietSaid) && QuietEnded > 0)
+	{
+		// (the rules have laid the line on the month's card: the card opens by itself this once, and the notice line says it)
+		QuietStopLine = QuietSaid;
+		bQuietCardOwed = true;
+	}
+}
+
+void ACampaignPlayerController::TickQuietRun()
+{
+	if (!QuietRun.bOn)
+	{
+		return;
+	}
+	const double QuietNow = FPlatformTime::Seconds();
+	// Any key at all, or a button of the mouse, asks the run to stop (not in its first moment: the press that began it).
+	if (!QuietRun.bStopAsked && QuietNow - QuietRun.Since > 0.4)
+	{
+		static TArray<FKey> QuietKeys;
+		if (QuietKeys.Num() == 0)
+		{
+			EKeys::GetAllKeys(QuietKeys);
+			QuietKeys.RemoveAll([](const FKey& QuietEach) { return QuietEach.IsAxis1D() || QuietEach.IsAxis2D() || QuietEach.IsAxis3D() || QuietEach.IsGamepadKey() || QuietEach.IsTouch() || QuietEach == EKeys::AnyKey; });
+		}
+		for (const FKey& QuietKey : QuietKeys)
+		{
+			if (WasInputKeyJustPressed(QuietKey))
+			{
+				QuietRun.bStopAsked = true;
+				break;
+			}
+		}
+	}
+	if (bMonthTurning || QuietRun.bSent || QuietRun.NextAt <= 0.0)
+	{
+		return; // (a month is being played, or its answer weighed: the run waits for it)
+	}
+	if (Afterwards.Num() > 0 || IsAnswering())
+	{
+		return; // (the last month's table and its save are finished first: the rules are asked nothing while they answer)
+	}
+	if (QuietRun.bStopAsked)
+	{
+		// (between two months: the run stops here, and the card of the month just closed opens)
+		EndQuietRun(TEXT("asked"));
+		bMonthCardDue = bQuietCardOwed;
+		return;
+	}
+	if (QuietNow < QuietRun.NextAt)
+	{
+		return; // (the breath between two months)
+	}
+	// (A card, a question or a film over the table: the run's press would answer it in his place. The run stops there
+	// instead, with the months it has ended, and the screen is his.)
+	if (Newsreel.bOn || Announcements.Num() > 0 || IsTableBusy() || Scramble.bVisible || EndAsk.bVisible)
+	{
+		EndQuietRun(TEXT("held"));
+		bQuietCardOwed = false;
+		return;
+	}
+	QuietRun.NextAt = 0.0;
+	bQuietPressTaken = false;
+	QuietRun.bStepping = true;
+	EndMonth();
+	QuietRun.bStepping = false;
+	if (QuietRun.bOn && !bQuietPressTaken)
+	{
+		// (the month's end was held all the same: the run stops, and the card of the last month it ended opens)
+		EndQuietRun(TEXT("held"));
+		bMonthCardDue = bQuietCardOwed;
+	}
 }
 
 // ---- (release 2, tc.UI.DispatchLog)
@@ -9885,6 +10076,10 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 			bMonthCardDue = Owed->OpenOpeningCard();
 		}
 	}
+	// ---- (release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1) A run of quiet months:
+	// a key or a click asks it to stop, and the next month's end is pressed when it falls due.
+	TickQuietRun();
+	// ---- (end release 2)
 	// (Ruling 64.) The month's card, once nothing else has the screen.
 	if (bMonthCardDue && !bWatching && !Newsreel.bOn && Announcements.Num() == 0 && !FaceOff.bVisible && !WarPrompt.bVisible && !Opening.bVisible)
 	{
@@ -9894,7 +10089,11 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 		// the tour or the newsreel, and the opening card, open as before.
 		const bool bLay = bEdgeNewsDue;
 		bEdgeNewsDue = false;
-		if (!bLay || bMonthReportOpens)
+		// (Release 2, tc.UI.QuietMonths: the card of the month a run of quiet months stopped at opens by itself, once,
+		// whatever the option says: its first line is why the run stopped.)
+		const bool bQuietOpens = bQuietCardOwed;
+		bQuietCardOwed = false;
+		if (!bLay || bMonthReportOpens || bQuietOpens)
 		{
 			OpenPage(TEXT("reports"));
 		}
@@ -15651,7 +15850,9 @@ bool ACampaignPlayerController::IsBusyForSteps() const
 	// STAFF, so it does not count as the table moving; the battle it opens does, as his own raid's)
 	// (a raid's report still to open is the table moving too: the step that flew the raid ends with its report up.
 	// Only a run that asked for the report by name, "-TheaterRaidCard", is ever owed one: see PressPage.)
-	return bWatching || Newsreel.bOn || Announcements.Num() > 0 || EndAsk.bVisible || (IsAnswering() && !Scramble.bVisible) || !RaidCardDue.IsEmpty();
+	// (release 2, tc.UI.QuietMonths: a run of quiet months is the table moving until it has stopped and its card is up)
+	return bWatching || Newsreel.bOn || Announcements.Num() > 0 || EndAsk.bVisible || (IsAnswering() && !Scramble.bVisible) || !RaidCardDue.IsEmpty()
+		|| QuietRun.bOn || bQuietCardOwed;
 }
 
 void ACampaignPlayerController::StepThroughMonth()
@@ -16544,6 +16745,13 @@ void ACampaignPlayerController::OpenFaceOff(int32 RegionId, bool bOpening, const
 	FaceOff.Face = Preview.Face; // (Version 84; ruling 174)
 	FaceOff.bLongShot = Preview.VerdictTone == TEXT("loss");
 	FaceOff.MassIds = Preview.MassIds;
+	// (Release 2, leftempty.ts; the campaign playtest of 24 December 2026: Flanders was won and Antwerp, emptied for it,
+	// lost the same month.) What this attack would leave empty behind it, in the rules' words, and the guard that could stay.
+	FaceOff.Empties = FText::FromString(Preview.Empties);
+	FaceOff.bEmptiesRed = Preview.bEmptiesRed;
+	FaceOff.EmptiesGuard = FText::FromString(Preview.EmptiesGuard);
+	FaceOff.EmptiesLabel = FText::FromString(Preview.EmptiesLabel);
+	FaceOff.GuardIds = Preview.GuardIds;
 }
 
 void ACampaignPlayerController::OpenFaceOffAside(int32 RegionId)
@@ -16888,6 +17096,26 @@ void ACampaignPlayerController::SendEveryone()
 	const int32 RegionId = FaceOff.Region;
 	PickedCorps = FaceOff.MassIds;
 	OpenFaceOff(RegionId);
+}
+
+// (Release 2, leftempty.ts; the campaign playtest of 24 December 2026.) LEAVE A GUARD: the corps the rules name stay
+// where they stand, and the card is read again for the rest, so the chance he sees is the smaller attack's. The staff
+// does not widen it again (the card opens as SEND EVERYONE's does), or it would bring the guard straight back.
+void ACampaignPlayerController::LeaveGuard()
+{
+	if (!FaceOff.bVisible || FaceOff.bResolved || IsAnswering() || FaceOff.GuardIds.Num() == 0)
+	{
+		return;
+	}
+	// The corps in hand are remembered, and taken up again if the attack is called off.
+	if (PickedBeforeMass.Num() == 0)
+	{
+		PickedBeforeMass = PickedCorps;
+	}
+	const int32 GuardedRegion = FaceOff.Region;
+	const TArray<int32> GoWithoutGuard = FaceOff.GuardIds; // (a copy: opening the card writes FaceOff afresh)
+	PickedCorps = GoWithoutGuard;
+	OpenFaceOff(GuardedRegion);
 }
 
 void ACampaignPlayerController::ProbeLine()
@@ -17810,6 +18038,15 @@ void ACampaignPlayerController::EndMonth()
 	{
 		return; // (his own battle is open, or the month stands on a SCRAMBLE card: no key reaches the map behind it)
 	}
+	// ---- (release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1) While a run of quiet
+	// months is on, ENTER or a click on END THE MONTH ends no month of its own: it asks the run to stop, which it does
+	// once the month in hand is in. (The run's own presses come through with bStepping.)
+	if (QuietRun.bOn && !QuietRun.bStepping)
+	{
+		QuietRun.bStopAsked = true;
+		return;
+	}
+	// ---- (end release 2)
 	// (Release 2, tc.Speed.MonthAside) The others' months are still being played on the rules' thread: a second press
 	// (the END THE MONTH button is not gated as the keys are) ends nothing more and waits for nothing.
 	if (bMonthTurning)
@@ -17957,6 +18194,16 @@ void ACampaignPlayerController::EndMonth()
 			return;
 		}
 	}
+	// ---- (release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1) A month a run of quiet
+	// months ends is not asked about armies without orders, by the card or by the nudge: an army that waits, or holds
+	// its line, does not hold a run. (What does hold one is the rules' to say, TC.needsYou, once the month is in.)
+	if (QuietRun.bOn && QuietRun.bStepping)
+	{
+		EndAsk.bVisible = false;
+		EndNudgeSince = -1.0;
+		EndAskedTurn = Session->GetView().Turn;
+	}
+	// ---- (end release 2)
 	// (Rulings 88 and 90.) Armies at the front that have not been touched and have no orders: the month is never
 	// barred, but he is asked once, and may tick not to be asked. With the question up, this key is its END THE
 	// MONTH: but the question takes no key for its first half second, so that a held or doubled Enter cannot end a
@@ -18074,6 +18321,9 @@ void ACampaignPlayerController::EndMonth()
 		}
 	}
 	// ---- (end release 2)
+	// (Release 2, tc.UI.QuietMonths: from here the month is ended. A run that pressed for it weighs its answer in MonthAnswered.)
+	QuietRun.bSent = QuietRun.bOn && QuietRun.bStepping;
+	bQuietPressTaken = QuietRun.bSent;
 	const TWeakObjectPtr<ACampaignPlayerController> Self(this);
 	Session->EndMonthAside(!bScripted, [Self, bWatchAsked](FMonthResult&& Played)
 	{
@@ -18130,8 +18380,28 @@ void ACampaignPlayerController::MonthAnswered()
 	// ---- (Release 2, the scramble offer) The month stopped where an enemy raid meets his fighters: its card first, and
 	// the rest of the month waits on his answer (which comes back here, through TakeScrambleAnswer). With the switch off
 	// a scramble that still comes is left to his staff at once, and the month goes on below as it always has.
+	// (Release 2, tc.UI.QuietMonths: an enemy raid that meets his fighters is a battle of his. Its card comes as ever, and
+	// a run of quiet months stops with this month whatever he answers.)
+	if (QuietRun.bOn && Month.Scramble.bValid)
+	{
+		QuietRun.bCardCame = true;
+	}
 	if (Month.Scramble.bValid && OfferScramble())
 	{
+		return;
+	}
+	// ---- (end release 2)
+	// ---- (release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1) A month a run of quiet
+	// months ended: the rules are asked whether the month now open needs him. While it does not, and the run has months
+	// left, the month is closed as every month is (FinishMonth: the table, the new holders, the save), but without the
+	// others' moves, the seals or the card, and the next month's end follows from PlayerTick. Where it stops, the month
+	// is shown as any month is, below, and its card opens with the rules' line at its head.
+	if (QuietRun.bOn && QuietRun.bSent && QuietMonthGoesOn())
+	{
+		QuietRun.bPassing = true;
+		FinishMonth();
+		QuietRun.bPassing = false;
+		QuietRun.NextAt = FPlatformTime::Seconds() + QuietRunBreath;
 		return;
 	}
 	// ---- (end release 2)
@@ -19181,7 +19451,8 @@ void ACampaignPlayerController::FinishMonth()
 	// it. They play before it only where he has asked for that in Options, and where there is no card to come (his
 	// country has fallen, or nobody is playing).
 	// (Release 2, tc.UI.MomentBanner: nobody playing, the great moments are banners too, and no film starts by itself.)
-	const bool bShowsNow = (bShowsFirst && !bScripted) || !Month.Fallen.IsEmpty() || (View.Human.IsEmpty() && !IsMomentBannerStyle());
+	// (Release 2, tc.UI.QuietMonths: nor on a month a run of quiet months passes: no screen, film or year card stands in its way.)
+	const bool bShowsNow = !QuietRun.bPassing && ((bShowsFirst && !bScripted) || !Month.Fallen.IsEmpty() || (View.Human.IsEmpty() && !IsMomentBannerStyle()));
 	LastReel = Month.Reel;
 	LastReelDate = Month.ReelDate;
 	// The great moments of the month are told one at a time, each on a screen of its own. (Ruling 204(3): unasked,
@@ -19217,7 +19488,7 @@ void ACampaignPlayerController::FinishMonth()
 
 	// ---- (release 2, tc.UI.MomentBanner) The month's big moments wait as banners, and come one at a time once nothing else
 	// has the screen (TickMoments). Not where they have just been told whole: he asked for that in OPTIONS, or his country fell.
-	if (IsMomentBannerStyle() && !bShowsNow)
+	if (IsMomentBannerStyle() && !bShowsNow && !QuietRun.bPassing) // (release 2, tc.UI.QuietMonths: a month a run passes shows no banner; the card it stops at lists the world's news)
 	{
 		GatherMoments();
 	}
@@ -19248,12 +19519,28 @@ void ACampaignPlayerController::FinishMonth()
 	const bool bCard = Month.Fallen.IsEmpty() && !View.Human.IsEmpty();
 	DispatchUntil = bCard ? 0.0 : FPlatformTime::Seconds() + 25.0;
 	bMonthCardDue = bCard && !bScripted;
+	// ---- (release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1) A month a run of quiet
+	// months passes has no card and no seals: the next month's end follows. The month it stops at has its card, which
+	// opens by itself this once (PlayerTick), in a run that takes pictures too.
+	if (QuietRun.bPassing)
+	{
+		bMonthCardDue = false;
+	}
+	else if (bQuietCardOwed && bCard)
+	{
+		bMonthCardDue = true;
+	}
+	else
+	{
+		bQuietCardOwed = false; // (no card this month: his country has fallen, and that is told in its own way)
+	}
+	// ---- (end release 2)
 	// (Release 2, news at the map's edge; ruling 131: merge by hand) Last month's seals go as this one resolves; this
 	// month's are laid where its card falls due (PlayerTick). While pictures are being taken they are laid at once,
 	// from the card the rules give.
 	EdgeNews.Clear();
 	bEdgeNewsDue = bMonthCardDue;
-	if (bCard && bScripted)
+	if (bCard && bScripted && !QuietRun.bPassing)
 	{
 		LayEdgeNews(nullptr);
 	}
@@ -19297,7 +19584,18 @@ void ACampaignPlayerController::FinishMonth()
 		// at most. G still goes to each unit in turn (ShowReady). Otherwise the month's line, and the READY plate after it.
 		const bool bScreenHeld = Newsreel.bOn || Announcements.Num() > 0 || IsFightingLive() || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || bPageOpen
 			|| (bMonthCardDue && (!bEdgeNewsDue || bMonthReportOpens));
-		if (ScrambleNote.IsEmpty() && IsSmoothMonthStyle() && bReadyDue && !View.Human.IsEmpty() && !bScreenHeld)
+		// ---- (release 2, tc.UI.QuietMonths) A month a run passes says so in one line, with how to stop it; the month a
+		// run stopped at says the rules' own line, which its card leads with.
+		if (QuietRun.bPassing)
+		{
+			Notify(FString::Printf(TEXT("%s. Running the quiet months: %d of %d at most. Any key stops the run."), *View.Date, QuietRun.Months, QuietRunMost), 4.0);
+		}
+		else if (bQuietCardOwed && !QuietStopLine.IsEmpty())
+		{
+			Notify(QuietStopLine + Warning, 14.0);
+		}
+		// ---- (end release 2)
+		else if (ScrambleNote.IsEmpty() && IsSmoothMonthStyle() && bReadyDue && !View.Human.IsEmpty() && !bScreenHeld)
 		{
 			SayMonthReady(View.Date, Warning.TrimStart());
 		}

@@ -3,6 +3,7 @@
 // knows (ships by class, aircraft on the coasts, admirals, readiness), and every number
 // lives in data/campaign/navy.json and data/campaign/seas.json.
 
+import { AAn, aAn } from './articles';
 import { chartDist, seaDist } from './wrap';
 import { byHand } from './depth';
 import { SIGHT, sightOf } from './intel';
@@ -2082,8 +2083,8 @@ export function landCorps(g: Game, cs: Corps[], to: Region, fight?: (cs: Corps[]
     if (taken && to.ctrl !== held) g.flags[`isleTook:${to.id}`] = (g.flags[`isleTook:${to.id}`] ?? 0) + 1;
   }
   const adj = g.nations[nat].adj;
-  if (air) headline(g, 'battle', taken ? `${adj} airborne troops take ${to.name} from the air.` : `A ${adj} airborne assault on ${to.name} is beaten off with heavy loss.`, nat, to.id, { arm: 'land', won: taken ? nat : held, lost: taken ? held : nat });
-  else headline(g, 'battle', taken ? `${adj} troops land at ${to.name} from the sea.` : `A ${adj} landing at ${to.name} is thrown back into the sea.`, nat, to.id, { arm: 'land', won: taken ? nat : held, lost: taken ? held : nat });
+  if (air) headline(g, 'battle', taken ? `${adj} airborne troops take ${to.name} from the air.` : `${AAn(adj)} ${adj} airborne assault on ${to.name} is beaten off with heavy loss.`, nat, to.id, { arm: 'land', won: taken ? nat : held, lost: taken ? held : nat });
+  else headline(g, 'battle', taken ? `${adj} troops land at ${to.name} from the sea.` : `${AAn(adj)} ${adj} landing at ${to.name} is thrown back into the sea.`, nat, to.id, { arm: 'land', won: taken ? nat : held, lost: taken ? held : nat });
   return { ok: true, taken, lostAtSea, report, surprise, air };
 }
 
@@ -2336,7 +2337,17 @@ export function coastReport(g: Game, att: string): void {
     // enemy's homeland in this war and stands on it still, the landing is not news to come, and nobody is told.
     if (landedOn(g, att, d)) continue;
     const force = seen.corps === 1 ? 'one corps' : `${seen.corps} corps`;
-    if (d === g.human) warning(g, 'Coast watch', `The coast watch reports ${n.adj} shipping gathering at ${harbourName(seen.quay)}, with troops on the quays: enough to carry ${force}. ${seen.coast.name} is within their reach, and a landing could come as soon as next month.`, d, seen.coast.id, att);
+    if (d === g.human) {
+      // (The campaign playtest of 24 December 2026: six such warnings for Hamburg in two years, "a landing could come as soon
+      // as next month", and none came; in some of them his own fighters held the sky, which no landing crosses under.) The watch sees troops
+      // and ships on a quay, never an order to sail, and says so; where the sky over the coast bars the crossing today it says
+      // that. Only for a province of the enemy's own that he holds does it warn as it did: there a staff does sail back.
+      const sky = ours.length ? '' : (lookAcross(g, att, seen.quay, seen.coast, skyReach(g, att))?.account.sky ?? '');
+      const what = ours.length ? `${seen.coast.name} is within their reach, and a landing could come as soon as next month.`
+        : sky === 'denied' ? `${seen.coast.name} is within their reach, but no landing force can cross while your fighters hold the sky over it, as they do now.`
+        : `${seen.coast.name} is within their reach, and they could try a landing as soon as next month. The watch cannot tell whether they mean to: troops often wait on a quay and sail nowhere.`;
+      warning(g, 'Coast watch', `The coast watch reports ${n.adj} shipping gathering at ${harbourName(seen.quay)}, with troops on the quays: enough to carry ${force}. ${what}`, d, seen.coast.id, att);
+    }
     else if (att === g.human) headline(g, 'info', `${x.adj} coast watchers have seen your shipping and troops gather at ${harbourName(seen.quay)}: ${x.name} expects a landing and is manning its harbours.`, att, seen.quay.id);
   }
 }
@@ -4713,7 +4724,7 @@ export function huntSubs(g: Game, nat: string, nights?: ConvoyNights): Record<nu
     const told = !g.human || g.human === nat || allied(g, g.human, nat) || quarry.some((f) => f.nat === g.human);
     const subsSunk = `${sunk} ${g.nations[quarry[0].nat].adj} submarine${sunk === 1 ? '' : 's'}`;
     // (The harbour patrols' line counts one boat in words, the UI director's of 20:04Z; the older lines stand as they were.)
-    const sinks = groups.length || !first || atSea(first) || sunk !== 1 ? subsSunk : `a ${g.nations[quarry[0].nat].adj} submarine`;
+    const sinks = groups.length || !first || atSea(first) || sunk !== 1 ? subsSunk : `${aAn(g.nations[quarry[0].nat].adj)} ${g.nations[quarry[0].nat].adj} submarine`;
     if (told) routineNews(g, `hunt:${nat}:${z}`, 'battle', `${who} sink ${sinks} ${seaWhere(zone.name)}${cost ? `, for the loss of ${cost} destroyer${cost === 1 ? '' : 's'}` : ''}.`, `${subsSunk} sunk ${seaWhere(zone.name)}`, nat, undefined, { arm: 'sea', won: nat, lost: quarry[0].nat });
   }
   return out;

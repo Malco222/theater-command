@@ -7691,6 +7691,13 @@ namespace
 						[
 							Chip(NextArmyPill())
 						]
+						// (Release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1: a small country had
+						// "years with nothing to decide", fifty months ended one press at a time.) RUN QUIET MONTHS, a smaller button
+						// under END THE MONTH and NEXT ARMY and as wide: one press ends the quiet months, and stops when something needs him.
+						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.0f, -2.0f, 0.0f, 10.0f)
+						[
+							Chip(QuietMonthsChip())
+						]
 						// (Release 2, tc.UI.SeaWaits; Brian's card, 25 November 2026: "waits behind a button".) The month's scene at
 						// sea, held back after the enemy's moves near him: one press plays it, any time this month.
 						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.0f, -2.0f, 0.0f, 10.0f)
@@ -8695,6 +8702,39 @@ namespace
 											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->SendEveryone(); } return FReply::Handled(); })
 											[
 												SNew(STextBlock).Text(FText::FromString(TEXT("SEND EVERYONE WHO CAN REACH"))).Font(Font(TEXT("Bold"), 10, 140)).ColorAndOpacity(BrightBrass)
+											]
+										]
+									]
+
+									// (Release 2, leftempty.ts; the campaign playtest of 24 December 2026: the card for Flanders read "about 90%"
+									// and said nothing of Antwerp, emptied for it and lost the same month with 145,218 men.) What this attack
+									// would leave empty behind it, in the rules' words: red where a road would close behind an army, amber
+									// otherwise; under it who could stay, or why nobody can; and the rules' own button, there only where
+									// they name a guard. Nothing is drawn where the rules send no row.
+									+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(40.0f, 12.0f, 40.0f, 0.0f)
+									[
+										SNew(SVerticalBox)
+										.Visibility_Lambda([Face]() { const FFaceOff* F = Face(); return F && !F->bResolved && !F->Empties.IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed; })
+										+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+										[
+											SNew(STextBlock).Font(Font(TEXT("Bold"), 12)).AutoWrapText(true).Justification(ETextJustify::Center)
+											.ColorAndOpacity_Lambda([Face]() { const FFaceOff* F = Face(); return FSlateColor(F && F->bEmptiesRed ? Alarm : McAmber); })
+											.Text_Lambda([Face]() { const FFaceOff* F = Face(); return F ? F->Empties : FText::GetEmpty(); })
+										]
+										+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 6.0f, 0.0f, 0.0f)
+										[
+											SNew(STextBlock).Font(Font(TEXT("Regular"), 12)).ColorAndOpacity(Cream).AutoWrapText(true).Justification(ETextJustify::Center)
+											.Text_Lambda([Face]() { const FFaceOff* F = Face(); return F ? F->EmptiesGuard : FText::GetEmpty(); })
+										]
+										+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 8.0f, 0.0f, 0.0f)
+										[
+											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(18.0f, 7.0f)).IsFocusable(false)
+											.Visibility_Lambda([Face]() { const FFaceOff* F = Face(); return F && F->GuardIds.Num() > 0 ? EVisibility::Visible : EVisibility::Collapsed; })
+											.ToolTipText(FText::FromString(TEXT("Leaves the guard the staff names where it stands, and shows the attack again without it.")))
+											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->LeaveGuard(); } return FReply::Handled(); })
+											[
+												SNew(STextBlock).Font(Font(TEXT("Bold"), 10, 140)).ColorAndOpacity(BrightBrass)
+												.Text_Lambda([Face]() { const FFaceOff* F = Face(); return F ? F->EmptiesLabel : FText::GetEmpty(); })
 											]
 										]
 									]
@@ -16756,6 +16796,52 @@ namespace
 				];
 		}
 
+		/**
+		 * (Release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1: "years with nothing to
+		 * decide" for Greece, Turkey and Hungary.) RUN QUIET MONTHS: a quiet chip, never lit, that ends this month and then
+		 * each month in which the rules say nothing needs him (TC.needsYou), twelve at most. While a run is on it counts
+		 * the months and says how to stop it, and a press on it stops the run after the month in hand. Not drawn with
+		 * the switch off: END THE MONTH alone, as before.
+		 */
+		TSharedRef<SWidget> QuietMonthsChip()
+		{
+			const FLinearColor QuietRunInk(FColor::FromHex(TEXT("B9A06A")));
+			auto QuietRunShown = [this]()
+			{
+				if (!Controller.IsValid() || !ACampaignPlayerController::IsQuietMonthsStyle())
+				{
+					return false;
+				}
+				// (it stands where NEXT ARMY stands, on his own turn, and for as long as a run is on)
+				return Controller->IsQuietRunOn() || (Controller->GetSession() && !Controller->IsWatching() && Controller->GetSession()->GetView().bHumanUp);
+			};
+			return SNew(SBox).WidthOverride(252.0f).HeightOverride(25.0f)
+				.Visibility_Lambda([QuietRunShown]() { return QuietRunShown() ? EVisibility::Visible : EVisibility::Collapsed; })
+				[
+					SNew(SButton).ButtonStyle(&NoButton).ContentPadding(FMargin(0.0f)).IsFocusable(false)
+					.ToolTipText(FText::FromString(TEXT("Ends this month, then every quiet month after it, twelve at most. It stops by itself in the month something needs you: war declared on you, an enemy on or beside your ground, a battle of yours, a red alarm, a warning or an offer, a goal won or lost, something built or designed, or money for something new. Any key or click stops it after the month in hand. Armies that wait without orders or hold a line do not stop it.")))
+					.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->RunQuietMonths(); } return FReply::Handled(); })
+					[
+						SNew(SBorder).BorderImage(&RearChipBrush).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(0.0f))
+						[
+							SNew(STextBlock).Font(Typed(8.5f, true)).ColorAndOpacity(QuietRunInk)
+							.Text_Lambda([this]()
+							{
+								if (!Controller.IsValid() || !Controller->IsQuietRunOn())
+								{
+									return FText::FromString(TEXT("RUN QUIET MONTHS"));
+								}
+								if (Controller->IsQuietRunStopping())
+								{
+									return FText::FromString(TEXT("THE RUN IS STOPPING")); // (not "this month": THIS MONTH is a button of the chief's list, and a picture step presses by words)
+								}
+								return FText::FromString(FString::Printf(TEXT("QUIET MONTH %d  \u00B7  ANY KEY STOPS"), Controller->QuietRunMonths() + 1));
+							})
+						]
+					]
+				];
+		}
+
 		/** (Release 2, tc.UI.NextAll) True while the month's list has a row Tab has not opened yet this round. */
 		bool ToDoWaits() const { return Controller.IsValid() && Controller->NextToDoIndex() != INDEX_NONE; }
 
@@ -18092,6 +18178,38 @@ namespace
 					])
 				]
 			];
+
+			// (Release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1.) The card a run of quiet
+			// months stopped on leads with one line the rules made (how many months passed, and why the run stopped there)
+			// and, under it, the short list of what happened meanwhile. A month ended by hand carries no such line, and its
+			// card is as it was.
+			if (!Card.QuietLine.IsEmpty())
+			{
+				TSharedRef<SVerticalBox> QuietStopBlock = SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(STextBlock).Text(FText::FromString(Card.QuietLine)).Font(Serif(TEXT("Bold"), 16)).ColorAndOpacity(Cream).AutoWrapText(true)
+					];
+				for (const FString& QuietStopItem : Card.QuietList)
+				{
+					QuietStopBlock->AddSlot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)
+					[
+						SNew(STextBlock).Text(FText::FromString(QuietStopItem)).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Muted).AutoWrapText(true)
+					];
+				}
+				PageBody->AddSlot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 0.0f)
+				[
+					SNew(SBorder).BorderImage(&MonthNewsBrush).Padding(FMargin(0.0f))
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth()
+						[
+							SNew(SBox).WidthOverride(6.0f)[SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(BrightBrass)]
+						]
+						+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(FMargin(16.0f, 9.0f, 12.0f, 9.0f))[QuietStopBlock]
+					]
+				];
+			}
 
 			// (Rules 84.3.3; the art director, ruling 149.) Lesson 1 laid across the first month's card under its head,
 			// above the score boxes and any warning band: the card moves down to make room and nothing on it is covered.

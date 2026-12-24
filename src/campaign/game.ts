@@ -546,6 +546,14 @@ export function declareWar(g: Game, a: string, b: string): void {
       stood.push(m.name);
     }
     if (stood.length) headline(g, 'war', `The League stands by ${B.name}: ${stood.length === 1 ? stood[0] : `${stood.slice(0, -1).join(', ')} and ${stood[stood.length - 1]}`} ${stood.length === 1 ? 'is' : 'are'} at war with ${theName(A)} too.`, b);
+    // (The campaign playtest of 24 December 2026: Greece was drawn into the League's war in April 1940 and its player was not
+    // told: the line above names the members in a row, and the card cut the row before his.) His own part in it is a
+    // declaration of war of its own, with its title, and the reason. The rule is as it was.
+    const me = g.human ? g.nations[g.human] : null;
+    if (me && stood.includes(me.name)) {
+      const by = theName(A, true);
+      headline(g, 'war', `${by}${/s$/.test(by) ? "'" : "'s"} war on ${theName(B)} is war on ${theName(me)} too. Under the League you stand by every member, and war on one is war on all.`, me.id, undefined, { head: `You are at war with ${theName(A)}` });
+    }
   }
   // Britain may stand by its dominions, one way only (ruling 211(b)): six times in ten she goes to war the same month.
   standsBy(g, a, b);
@@ -4037,12 +4045,16 @@ export function capture(g: Game, r: Region, nat: string, rising = false): void {
   if (r.cap && r.owner === old) headline(g, 'fall', `${r.name} falls to ${g.nations[nat].adj} forces.`, old, r.id, { arm: 'land', won: nat, lost: old });
   // Overseas the prizes are the ports: whoever holds them feeds the army that fights there.
   else if (r.overseas && r.port && r.vp > 0 && atWar(g, nat, old)) headline(g, 'battle', `${r.name} falls to ${g.nations[nat].adj} forces.`, old, r.id, { arm: 'land', won: nat, lost: old });
+  const foe = atWar(g, nat, old); // (read before the loss of this ground can end the war)
   // (Brian, 18 November: ground a great power owns, taken from it in war, gives a smaller taker its capital-ship plans.)
   plansOnCapture(g, r, nat, old);
   checkCollapse(g, old, nat);
   // The grand campaign: ground of France's taken back from Vichy goes to a freed France. (A fallen country whose
   // capital its conqueror's enemies now hold comes back at the month's end, ruling 229 part 2: turn.ts.)
   retaken(g, r);
+  // (The campaign playtest of 24 December 2026: the player drove the enemy out of an ally's province, the ground went to the
+  // ally as it always does, and nothing told him that his troops had freed it.) One line of his month's news.
+  if (nat === g.human && foe && r.ctrl !== nat && allied(g, nat, r.ctrl)) headline(g, 'info', `Your troops freed ${placeName(r.name)}; it returns to ${theName(g.nations[r.ctrl])}.`, nat, r.id);
   // A third country's corps at peace with the new holder goes home (ruling b341(b), the grand campaign).
   if (g.flags.open === 1) goHome(g, r);
 }

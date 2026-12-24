@@ -828,6 +828,11 @@ struct FMonthCard
 	FString OffersText;
 	bool bOffersAmber = false;
 	FString OffersAct;
+	/** (Release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1.) On the card a run of quiet
+	 * months stopped at: the one line it leads with ("Five quiet months passed: it is now March 1941. Stopped because: Italy has
+	 * declared war on you.") and the short list of what the months he did not see brought. Empty on every other card. */
+	FString QuietLine;
+	TArray<FString> QuietList;
 };
 
 /** (Rules 84.3.3) One of FIRST COMMAND's staff notes, a tip or the closing note, in the rules' words for this game. */
@@ -1798,6 +1803,15 @@ struct FAttackPreview
 	int32 ChancePct = -1, ChancePctLow = -1, ChancePctHigh = -1; // the chance of taking the place, in whole per cent (100 only when it cannot fail); -1 where the rules give none
 	FString Mass; // where more corps stand in reach than were picked: what sending everyone would come to, in a sentence
 	TArray<int32> MassIds; // ...and the corps to pick to make it so
+	// (Release 2, leftempty.ts; the campaign playtest of 24 December 2026: Flanders won at "about 90%", Antwerp emptied
+	// for it and lost the same month.) What the attack would leave empty behind it, as the rules say it: the warning,
+	// whether it is the red one (a road closed behind an army), who would stay or why nobody can, the words of the
+	// button, and the corps to open the card with instead (none: there is no guard to offer, and no button).
+	FString Empties;
+	bool bEmptiesRed = false;
+	FString EmptiesGuard;
+	FString EmptiesLabel;
+	TArray<int32> GuardIds;
 	// (Version 63) The chance in words (a best guess with its limits where the band is too wide to plan on), what the
 	// fight is likely to cost each side in men either way, and how the card opened: the corps it counts, a sentence
 	// where the staff brought in more than were picked, and the corps that were picked.
