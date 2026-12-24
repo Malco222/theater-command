@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 638d9b2ad 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 61905f841 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -72424,7 +72424,9 @@
   var armyFirst = (g2, nat) => g2.nations[nat].atWar.length > 0 && atTheDoor(g2, nat) || g2.turn - (g2.flags["spend:corps"] ?? -99) >= S3.turn && (g2.nations[nat].atWar.length > 0 || goalAsks(g2, nat));
   var FOR = "spend:for";
   var FOR_UNIT = "spend:for:";
+  var FOR_MEN = "spend:men";
   var putBy = (g2, nat) => nat === g2.human && staffSpendsOn(g2) ? g2.flags[FOR] ?? 0 : 0;
+  var menBy = (g2, nat) => putBy(g2, nat) && !invaded(g2, nat) ? g2.flags[FOR_MEN] ?? 0 : 0;
   function savesFor(g2) {
     if (!g2.human || !putBy(g2, g2.human)) return null;
     const k = Object.keys(g2.flags).find((f) => f.startsWith(FOR_UNIT));
@@ -72434,12 +72436,13 @@
     const by2 = putBy(g2, nat);
     return by2 ? Math.max(0, Math.min(may, g2.nations[nat].pp - by2)) : may;
   };
-  function setSavesFor(g2, key10, cost = 0) {
+  function setSavesFor(g2, key10, cost = 0, men2 = 0) {
     const since = key10 !== null ? g2.flags[FOR_UNIT + key10] ?? g2.turn : 0;
-    for (const k of Object.keys(g2.flags)) if (k === FOR || k.startsWith(FOR_UNIT)) delete g2.flags[k];
+    for (const k of Object.keys(g2.flags)) if (k === FOR || k === FOR_MEN || k.startsWith(FOR_UNIT)) delete g2.flags[k];
     if (key10 === null || cost <= 0 || !staffSpendsOn(g2)) return;
     g2.flags[FOR] = cost;
     g2.flags[FOR_UNIT + key10] = since;
+    if (men2 > 0) g2.flags[FOR_MEN] = men2;
   }
   function mayOf(g2, nat, had, gain) {
     const share2 = capOf(g2), over = Math.max(0, had - staffReserve(g2, nat));
@@ -72584,9 +72587,15 @@
     const m = / spent ([\d,]+)(?:: (.+?)| in your towns)\. [\d,]+ kept back\./.exec(text);
     return m ? { sum: Number(m[1].replace(/,/g, "")), on: m[2] ?? "" } : null;
   }
+  function unitWords(g2, nat, key10) {
+    const o = offers(g2, nat, -1).find((x) => x.key === key10.split("@")[0]);
+    if (!o) return "a unit of your own";
+    if (o.key.startsWith("cadre:")) return o.label.replace(/, a cadre$/, "");
+    return /s$/.test(o.label) && !/corps$/i.test(o.label) ? low2(o.label) : an2(low2(o.label));
+  }
   var leavesWords = (g2) => {
-    const by2 = g2.human ? putBy(g2, g2.human) : 0;
-    return by2 ? ` Your staff leaves ${money2(by2)} alone while you save for a unit of your own.` : "";
+    const f = savesFor(g2), men2 = g2.human ? menBy(g2, g2.human) : 0;
+    return f ? ` Your staff leaves ${money2(f.cost)}${men2 > 0 ? ` and ${menWords(men2 * MEN_PER_DIV)} men` : ""} alone while you save for ${unitWords(g2, g2.human, f.key)}.` : "";
   };
   function savingWords(g2) {
     if (leavesWords(g2)) return leavesWords(g2);
@@ -72630,7 +72639,7 @@
     const held4 = n.pp - purse2;
     n.pp = purse2;
     try {
-      run(cushion, held4);
+      menAside(g2, nat, menBy(g2, nat), () => run(cushion, held4));
     } finally {
       const spent = purse2 - n.pp;
       n.pp += held4;
@@ -92658,6 +92667,17 @@
     for (const v of g2.atSea ?? []) if (v.nat === nat) short += (lvl(v.corps) - v.corps.str) * v.corps.divs;
     return menLeft(g2, nat) - short;
   }
+  function menAside(g2, nat, divs, run) {
+    if (!menRules(g2) || divs <= 0) return run();
+    ensure(g2, nat);
+    const aside2 = Math.min(divs, menLeft(g2, nat));
+    g2.flags[kp(nat)] = menLeft(g2, nat) - aside2;
+    try {
+      return run();
+    } finally {
+      g2.flags[kp(nat)] = menLeft(g2, nat) + aside2;
+    }
+  }
   function classNow(g2, nat, callUp2 = 1) {
     if (!menRules(g2)) return 0;
     return classFull(g2, nat) * Math.max(MANPOWER.classFloor, homeShare(g2, nat)) * callUp2;
@@ -111527,7 +111547,13 @@
     // lain idle stops a run once, in the month it is told, and again only when he has spent or it has doubled (townworth.ts).
     // (The playtester's last look: he saves for one unit, and his staff leaves that money alone, staffspends.ts savesFor.) The
     // month the treasury holds its price.
-    { id: "saved", k: "^arsenal$", t: "^YOU HAVE SAVED ENOUGH$", key: "afford", by: "there", why: "{tip}." },
+    // (Played again that evening, find 1: Greece had saved enough in November 1939 and let quiet months pass until March 1941.)
+    // Left there, it stops a run again after three months, and after a year.
+    { id: "saved", k: "^arsenal$", t: "^YOU HAVE SAVED ENOUGH$", key: "afford", by: "there", why: "{tip}.", sort: ["saved"] },
+    { id: "saved-old", k: "^arsenal$", t: "^YOU HAVE SAVED ENOUGH$", key: null, by: "there", why: "" },
+    // (Find 3 of the same: Romania's price for paratroopers was there for four months, their research was not
+    // begun, and nothing said so.) The month the price is there and something else is not, and again when that is something new.
+    { id: "saved-waits", k: "^arsenal$", t: "^YOUR SAVINGS WAIT", key: "afford", by: "title", why: "{tip}." },
     { id: "money", k: "", t: "^MONEY LIES IDLE$", key: "afford", by: "there", why: "{tip}.", sort: ["new"] },
     { id: "money-old", k: "", t: "^MONEY LIES IDLE$", key: null, by: "there", why: "" },
     // (The third look of the same playtest, find 2: Hungary's reserve stood spent for four years, no run stopped for it and
@@ -159820,7 +159846,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     }
     noteIdle(s, next);
     try {
-      noteSaved(s);
+      noteSaved(s, next);
     } catch {
     }
     noteMen(s, next);
@@ -159850,23 +159876,33 @@ ${next.text}` : ""}` : next ? next.also : "";
     if (!f || !me) return null;
     const o = arsenalOffers(s, -1).find((x) => x.key === f.key.split("@")[0]);
     if (!o) return null;
-    const cost = raisePrice(s, me.id, f.key);
+    const { cost, men: men2 } = raisePrice(s, me.id, f.key), paid = me.pp >= cost - 1e-9;
     const held4 = !!o.why && !boardSize(s, me.id, o, netOnce(s, me.id))?.ok;
-    return { key: f.key, label: lowFirst(o.label), cost, there: !held4 && me.pp >= cost - 1e-9 };
+    return { key: f.key, name: unitWords(s, me.id, f.key), cost, men: men2, paid, there: !held4 && paid };
   }
   function savedBought(s, key10) {
     if (savesFor(s)?.key.split("@")[0] === key10) setSavesFor(s, null);
   }
-  function noteSaved(s) {
+  var SAVED_TOLD = [1, 4, 13];
+  function noteSaved(s, next) {
     const f = savesFor(s);
     if (!f) return;
     const u = savedUnit(s);
-    setSavesFor(s, u ? f.key : null, u?.cost ?? 0);
+    setSavesFor(s, u ? f.key : null, u?.cost ?? 0, u?.men ?? 0);
+    if (u?.there) next["saved:has"] = (todoStood["saved:has"] ?? 0) + 1;
   }
-  function savedRow(s) {
+  var SAVED_WAIT = { tech: " FOR RESEARCH", works: " FOR A FACTORY", yard: " FOR A SHIPYARD", men: " FOR MEN", field: " FOR AN AIRFIELD" };
+  function savedRow(s, men2) {
     const u = savedUnit(s);
-    if (!u?.there) return null;
-    return { k: "arsenal", sort: "saved", t: "YOU HAVE SAVED ENOUGH", tip: `The treasury holds the ${shown2(u.cost).toLocaleString("en-US")} you were saving for ${/s$/.test(u.label) && !/corps$/.test(u.label) ? "" : `${aAn(u.label)} `}${u.label}. Open ${orderDoor()} to order it: until you do, or stop saving there, your staff leaves that money alone.` };
+    if (!u?.paid) return null;
+    if (!u.there) {
+      const key10 = u.key.split("@")[0], card = raiseScreen(s, -1)?.units.find((x2) => x2.key.split("@")[0] === key10);
+      const x = card?.needs.find((y) => !y.ok && y.k !== "money" && (y.fix || y.k !== "line" && !/under way|going up in /.test(y.tail)));
+      if (!x || x.k === "men" && men2) return null;
+      const what = x.k === "tech" ? `that takes ${x.text} first, and no team is at work on it` : x.k === "works" || x.k === "yard" ? `that takes ${x.text} first` : x.k === "men" ? `that takes ${x.text} and ${x.tail}` : x.tail ? `that takes ${lowFirst(x.text)}: ${lowFirst(x.tail)}` : `it cannot be ordered now: ${lowFirst(x.text)}`;
+      return { k: "arsenal", sort: "saved", t: `YOUR SAVINGS WAIT${SAVED_WAIT[x.k] ?? ""}`, tip: `The treasury holds the ${shown2(u.cost).toLocaleString("en-US")} you were saving for ${u.name}, but ${what}. Open ${orderDoor()} to ${x.fix && x.can ? "begin it there" : "see what it still needs"}, or to stop saving: until then your staff leaves that money alone.` };
+    }
+    return { k: "arsenal", sort: SAVED_TOLD.includes(todoStood["saved:has"] ?? 0) ? "saved" : "saved-old", t: "YOU HAVE SAVED ENOUGH", tip: `The treasury holds the ${shown2(u.cost).toLocaleString("en-US")} you were saving for ${u.name}. Open ${orderDoor()} to order it: until you do, or stop saving there, your staff leaves that money alone.` };
   }
   function idleBuys(s, me) {
     const a = (label, size = "") => {
@@ -160388,7 +160424,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     if (noMen) out.push(noMen);
     if (lies) out.push(lies);
     try {
-      const row2 = savedRow(s);
+      const row2 = savedRow(s, !!noMen);
       if (row2) out.unshift(row2);
     } catch {
     }
@@ -160456,7 +160492,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     }
     const theirs = { research: "research", arsenal: "build", "page:trade": "towns", "page:spies": "spies", "page:repairs": "towns", "page:home": "towns" };
     return out.filter((t) => {
-      const desk = t.sort === "saved" ? void 0 : t.k.startsWith("field:") ? "air" : theirs[t.k];
+      const desk = t.sort?.startsWith("saved") ? void 0 : t.k.startsWith("field:") ? "air" : theirs[t.k];
       try {
         return !(desk && staffRunsDesk(s, desk));
       } catch {
@@ -162741,8 +162777,8 @@ ${standing8}`,
     const spender = staffSpendsOn(s) && (staffRunsDesk(s, "build") || staffRunsDesk(s, "towns")), kept8 = savesFor(s)?.key.split("@")[0];
     const saveFix = (u) => {
       const now2 = kept8 === u.key.split("@")[0], poor = shown2(u.cost) > money9;
-      if (!up3 || !now2 && (!spender || !poor || gain <= 0 || u.away >= FAR3)) return null;
-      const tail = !poor ? `you have ${n(money9)}, and your staff leaves it alone` : now2 ? `${saving(u.cost)}. Your staff leaves it alone` : `${saving(u.cost)} if your staff leaves it alone`;
+      if (!up3 || !now2 && (!spender || u.state === "ready" || u.cost <= 0 || poor && gain <= 0 || u.away >= FAR3)) return null;
+      const tail = !poor ? now2 ? `you have ${n(money9)}, and your staff leaves it alone` : `you have ${n(money9)}, but your staff may spend it first` : now2 ? `${saving(u.cost)}. Your staff leaves it alone` : `${saving(u.cost)} if your staff leaves it alone`;
       return { fix: now2 ? "Stop saving" : "Save for it", terms: now2 ? "your staff spends as before" : "your staff leaves the money alone", tail, act: `raise:save:${u.key}` };
     };
     const notYet = onEve(s) ? EVE_WORDS : "It is not your month.";
@@ -162809,7 +162845,9 @@ ${standing8}`,
   }
   function raisePrice(s, nat, k) {
     const [key10, divs] = k.split("@");
-    return (divs === void 0 ? arsenalOffers(s, -1).find((o) => o.key === key10)?.cost : sizeTerms(s, nat, key10.slice(6), Number(divs))?.cost) ?? 0;
+    if (divs !== void 0) return { cost: sizeTerms(s, nat, key10.slice(6), Number(divs))?.cost ?? 0, men: Number(divs) };
+    const o = arsenalOffers(s, -1).find((x) => x.key === key10);
+    return { cost: o?.cost ?? 0, men: (o?.men ?? 0) / MEN_PER_DIV };
   }
   function raisePress(s, part2) {
     const me = s.human;
@@ -162833,10 +162871,14 @@ ${standing8}`,
         return { ok: true, note: "You no longer save for it. Your staff spends as before." };
       }
       const all = raiseScreen(s, -1)?.units ?? [], u = all.find((x) => x.key === key11) ?? all.find((x) => x.key.split("@")[0] === key11.split("@")[0]);
-      const price2 = u ? raisePrice(s, me, u.key) : 0;
+      const { cost: price2, men: men2 } = u ? raisePrice(s, me, u.key) : { cost: 0, men: 0 };
       if (!u || price2 <= 0 || !u.needs.some((x) => x.act === `raise:save:${u.key}`)) return { ok: false, note: "There is nothing to save for there now." };
-      setSavesFor(s, u.key, price2);
-      return { ok: true, note: `Your staff leaves the treasury alone until you have ${u.cost.toLocaleString("en-US")} for it: ${u.save === 1 ? "about a turn" : `about ${u.save} turns`}. Your list says when the money is there.` };
+      const was = savesFor(s)?.key, dropped = was ? ` You no longer save for ${unitWords(s, me, was)}.` : "";
+      setSavesFor(s, u.key, price2, men2);
+      const sum4 = u.cost.toLocaleString("en-US"), heads = men2 > 0 ? `${menWords(men2 * MEN_PER_DIV)} men` : "";
+      const says = u.save > 0 ? `Your staff leaves the treasury alone until you have ${sum4} for it: ${u.save === 1 ? "about a turn" : `about ${u.save} turns`}.${heads ? ` It keeps ${heads} for it too.` : ""}` : `Your staff leaves ${sum4}${heads ? ` and ${heads}` : ""} alone for it.`;
+      const more = u.needs.some((x) => !x.ok && x.k !== "money");
+      return { ok: true, note: `${says} Your list says when ${more ? "you can order it" : "the money is there"}.${dropped}` };
     }
     if (part2[1] !== "order") return { ok: false, note: "That cannot be ordered now." };
     const many2 = Math.max(1, Math.min(9, Number(part2[2]) || 1)), sel = Number(part2[3]);
