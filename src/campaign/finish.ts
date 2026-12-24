@@ -42,6 +42,7 @@ import { dropSieges } from './siege';
 import { launch } from './staff';
 import type { Game } from './types';
 import { truceBars } from './parley';
+import { leaderOf } from './noscript';
 
 /** True where an alliance finishes its war together: the grand campaign, until its last act dissolves the alliances. */
 export const finishRules = (g: Game): boolean => g.flags.open === 1 && !g.flags.dom && !!LIB.finish;
@@ -95,7 +96,7 @@ export function finishMonthEnd(g: Game): void {
     // A country freed before its liberators' chief enemy fell takes up now any old war it has not taken up already
     // (ruling 115(c): all of them, where the data made them wait for this month).
     for (const N of Object.values(g.nations)) {
-      if (!N.alive || !N.freedOn || N.id === g.human || !sideOf(g, N.id) || DIPLOMACY.leaders[sideOf(g, N.id) === 'allies' ? 'axis' : 'allies'] !== x) continue;
+      if (!N.alive || !N.freedOn || N.id === g.human || !sideOf(g, N.id) || leaderOf(g, sideOf(g, N.id) === 'allies' ? 'axis' : 'allies', DIPLOMACY.leaders) !== x) continue;
       const on = rejoinWars(g, N.id, N.freedOn.by);
       if (!on.length) continue;
       const names = on.map((e) => theName(g.nations[e]));
@@ -110,7 +111,7 @@ export function finishMonthEnd(g: Game): void {
       // The great powers still standing that it is at war with already. Unless it was its alliance's chief enemy
       // that fell, a great power with one of them still to beat goes on with the war it has.
       const left = majors.filter((e) => g.nations[e]?.alive && atWar(g, who, e));
-      const chief = DIPLOMACY.leaders[side === 'allies' ? 'axis' : 'allies'] === x;
+      const chief = leaderOf(g, side === 'allies' ? 'axis' : 'allies', DIPLOMACY.leaders) === x;
       if (!chief && left.length) continue;
       // Its staff makes them its business now.
       if (left.length) launch(g, who, left, LIB.finish.push);
@@ -153,7 +154,7 @@ function endVichy(g: Game): void {
   const V = g.nations.VIC, F = g.nations.FRA;
   if (!V?.alive || V.dormant || g.human === 'VIC' || !F?.alive || !F.freedOn || F.capital < 0 || g.regions[F.capital].ctrl !== 'FRA') return;
   // (Where the data makes it wait for the chief enemy's fall: not while Germany stands.)
-  if (!LIB.finish.before && g.nations[DIPLOMACY.leaders.axis]?.alive) return;
+  if (!LIB.finish.before && g.nations[leaderOf(g, 'axis', DIPLOMACY.leaders)]?.alive) return;
   V.alive = false;
   V.fellOn = { turn: g.turn, week: g.week, to: 'FRA', how: 'annexed' };
   recordFall(g, 'VIC', 'FRA', 'annexed');

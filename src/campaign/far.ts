@@ -38,6 +38,7 @@ import { chartDist2 } from './wrap';
 import { fits } from './islands';
 import type { Corps, Game, Region } from './types';
 import { truceBars } from './parley';
+import { noScript } from './noscript';
 
 interface ClientRow { patron: string; wars: string[] }
 
@@ -55,6 +56,8 @@ function clientOf(a: string, b: string): string | null {
 
 /** True while a client's tie reads: the two at peace with each other, and the client in no alliance that fights its patron. */
 function tieHolds(g: Game, client: string, patron: string): boolean {
+  // (Anything goes has no script, noscript.ts: every country stands alone there, and Manchukuo and Mongolia answer to nobody.)
+  if (noScript(g)) return false;
   const C = g.nations[client], P = g.nations[patron];
   if (!C?.alive || !P?.alive || C.atWar.includes(patron)) return false;
   const bc = bloc(C);

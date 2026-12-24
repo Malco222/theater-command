@@ -352,11 +352,11 @@ describe('the truce stands against every road to war', () => {
     }
     expect(found).toEqual({
       'ai.ts': 2, 'claims.ts': 2, 'diplomacy.ts': 2, 'domination.ts': 1, 'far.ts': 3, 'finish.ts': 1, 'game.ts': 7, 'guarantees.ts': 1, 'intel.ts': 1,
-      'liberation.ts': 2, 'pacific.ts': 3, 'roads.ts': 1, 'turn.ts': 1, 'world.ts': 2,
+      'liberation.ts': 2, 'pacific.ts': 3, 'roads.ts': 1, 'sandbox.ts': 1, 'turn.ts': 1, 'world.ts': 2,
     });
     // Each file that makes a war by a road of its own reads the truce there (ai.ts, turn.ts, a claim's aid and the second
     // blow of Japan's war plans, roads.ts, go through declareWar, which reads it; the last act has no truces; the first
-    // day's wars are set before anybody plays).
+    // day's wars, sandbox.ts's among them, are set before anybody plays).
     for (const f of ['claims.ts', 'diplomacy.ts', 'far.ts', 'finish.ts', 'game.ts', 'guarantees.ts', 'intel.ts', 'liberation.ts', 'pacific.ts', 'world.ts']) {
       expect(readFileSync(new URL(f, dir), 'utf8') as string, f).toContain('truceBars(g, ');
     }

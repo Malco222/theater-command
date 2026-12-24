@@ -146,8 +146,9 @@ function holds(g: Game, w: When | undefined, c: Corps, target: Region, landing: 
   if (w.winter || w.from !== undefined || w.until !== undefined) {
     const s = sceneOf(g);
     if (w.winter && !s.winter) return false;
-    if (w.from !== undefined && s.year < w.from) return false;
-    if (w.until !== undefined && s.year > w.until) return false;
+    // (Anything goes has no script, noscript.ts: no ability begins or ends with a year.)
+    if (w.from !== undefined && s.year < w.from && !noScript(g)) return false;
+    if (w.until !== undefined && s.year > w.until && !noScript(g)) return false;
   }
   return true;
 }

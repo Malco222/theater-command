@@ -22,6 +22,7 @@ import { footWorn } from './footing';
 import { bombWorn, oilHeld } from './aircampaigns';
 import { atomWorn } from './atom';
 import { goodsShare } from './squeeze';
+import { noScript } from './noscript';
 
 export type Good = 'oil' | 'sup';
 
@@ -78,7 +79,8 @@ interface LaneRow {
   draw?: string[];
   via?: string;
 }
-interface DealRow { id: string; name: string; to: string; oil: number; sup: number; text: string; field?: string; seller?: string; ore?: boolean }
+/** (`loose`: its words at Anything goes with no script, noscript.ts, where the plain ones tell of 1939.) */
+interface DealRow { id: string; name: string; to: string; oil: number; sup: number; text: string; loose?: string; field?: string; seller?: string; ore?: boolean }
 
 export const RES = data as unknown as {
   nations: string[];
@@ -574,7 +576,7 @@ function seaLane(g: Game, row: LaneRow, need: Record<Good, number>): Lane {
 /** One overland deal as it stands this month. */
 function deal(g: Game, row: DealRow): Lane {
   const full = { oil: row.oil, sup: row.sup };
-  const lane: Lane = { id: row.id, path: [], kind: 'land', name: row.name, from: '', to: row.to, text: row.text, zones: [], full, flow: 1, oil: row.oil, sup: row.sup, raid: 0, guard: 0, state: 'open', why: '' };
+  const lane: Lane = { id: row.id, path: [], kind: 'land', name: row.name, from: '', to: row.to, text: (noScript(g) && row.loose) || row.text, zones: [], full, flow: 1, oil: row.oil, sup: row.sup, raid: 0, guard: 0, state: 'open', why: '' };
   const stop = (why: string, state: LaneState = 'cut'): Lane => ({ ...lane, flow: 0, oil: 0, sup: 0, state, why });
   const to = row.to;
   if (row.ore) {
