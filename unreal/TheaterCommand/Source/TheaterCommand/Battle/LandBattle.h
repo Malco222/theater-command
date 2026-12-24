@@ -288,9 +288,12 @@ private:
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> PalmLeafInk;
 	/** The clouds' shadows on the field (M_LandCloudShade, the light function on the battle's sun), on with
-	 * "-TheaterLandCloudShadows" (or "=darkness", the sun's share left under a cloud, 0.2) or "-TheaterLandEpic". */
+	 * "-TheaterLandCloudShadows" (or "=darkness", the sun's share left under a cloud: 0.26 where the
+	 * ground's paint answers the shade, 0.42 where it does not) or "-TheaterLandEpic". */
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> CloudShadeInk;
+	/** Whether the ground's paint knows where the clouds' shadows lie and answers them (build_content.py's cloud_tone). */
+	bool bCloudToned = false;
 	bool bWindOn = false;
 	/** (tc.Speed.StillLeaves) The copies the wind bends, the grass, corn and flowers round the eye apart from what stands
 	 * on the field (trees, hedges, shrubs), and the switch as it was last laid into them: whether they write their
