@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 93747ea95 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b8ae4b054 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -49144,8 +49144,10 @@
       push: 2
     },
     player: {
-      _about: "The player's own country as a mark. 'lead': against him the army or the ships of a war of a staff's own choosing come up for at least this many months, so the warning he is given the month they start leaves him the time a new corps takes. (The playtest of 24 December 2026, an idle player: a great power's ships came for Panama on one month's notice and for Venezuela on one, a neighbour's army for Romania on two.) A campaign with no player reads nothing of this. When his country may be marked at all is noscript.ts's to say; a friend's war, a chance taken while he is tied down elsewhere and a claim pressed keep their own months.",
-      lead: 3
+      _about: "The player's own country as a mark. 'lead': against him the army or the ships of a war of a staff's own choosing come up for at least this many months, so the warning he is given the month they start leaves him the time a new corps takes. (The playtest of 24 December 2026, an idle player: a great power's ships came for Panama on one month's notice and for Venezuela on one, a neighbour's army for Romania on two.) A campaign with no player reads nothing of this. When his country may be marked at all is noscript.ts's to say; a friend's war, a chance taken while he is tied down elsewhere and a claim pressed keep their own months. 'spare': what his own staff leaves to spare when it tells him how many divisions more on a frontier would hold off an army that is coming up against him (gathering.ts, the row of his list): it counts so many that the odds fall to this share of the odds the other staff asks before it declares war, read as low as that staff's fog could read his troops. Display only: no staff reads it. 'raise': the divisions beyond those he has to bring that the same row still tells him he could raise in the months of a warning; past that it says the other army is too strong for a frontier guard to turn, and what counts for more (friends, his strongest ground).",
+      lead: 3,
+      spare: 0.95,
+      raise: 6
     },
     nerve: {
       _about: "Every staff's nerve, dealt from the seed in place of open.json's national characters: the strength ratio at which it opens an offensive, the one below which it calls it off, and the odds a single attack needs.",
@@ -49269,10 +49271,14 @@
     for (const x of [...out.keys()]) if (bordering(g2, nat, x)) out.delete(x);
     return out;
   }
-  function beachesOf(g2, nat, x, shores) {
+  function beachMost(g2, nat) {
     const own2 = g2.corps.filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind !== "fort" && c.kind !== "eng" && !c.airborne && c.reg >= 0 && !g2.regions[c.reg].overseas);
-    if (own2.length < OPEN.descent.force) return [];
-    const most = OWN.sea.beach * OPEN.descent.force * own2.reduce((s, c) => s + c.divs * c.str, 0) / own2.length;
+    if (own2.length < OPEN.descent.force) return null;
+    return OWN.sea.beach * OPEN.descent.force * own2.reduce((s, c) => s + c.divs * c.str, 0) / own2.length;
+  }
+  function beachesOf(g2, nat, x, shores) {
+    const most = beachMost(g2, nat);
+    if (most === null) return [];
     const eye = staffEye(g2, nat, characterOf(g2, nat)), his = (k) => k === x || allied(g2, x, k) && k !== nat;
     return shores.filter((r) => {
       let near2 = 0;
@@ -49974,7 +49980,7 @@
         warning(
           g2,
           "An army on your frontier",
-          r?.why === "covet" ? `${Name(g2, nat)} is bringing its army up to ${where2}: its staff wants ${wants2(g2, nat, x)} and reckons its army the stronger. It may declare war as soon as ${span2}. Man the frontier you share with it and it will think again.` : r?.why === "took" && r.friend ? `${Name(g2, nat)} is bringing its army up to ${where2}: ${x === me ? "you" : nameOf3(g2, x)} made war on ${nameOf3(g2, r.friend)}, which stood on its side, and ${x === me ? "hold what you took" : "holds what it took"}. Its staff means to take it back. It may declare war as soon as ${span2}. Man the frontier you share with it and it will think again.` : r?.why === "help" && r.friend ? `${Name(g2, nat)} is bringing its army up to ${where2}, to take the weight off ${nameOf3(g2, r.friend)}. It may declare war as soon as ${span2}. Man the frontier you share with it and it will think again.` : `${Name(g2, nat)} is bringing its army up to ${where2}: its staff reckons ${whose} is taken up against ${busy}. It may declare war as soon as ${span2}. Man the frontier you share with it, or see that army freed, and it will think again.`,
+          r?.why === "covet" ? `${Name(g2, nat)} is bringing its army up to ${where2}: its staff wants ${wants2(g2, nat, x)} and reckons its army the stronger. It may declare war as soon as ${span2}. ${x === me ? "Your list says what would hold it off." : "Man the frontier you share with it and it will think again."}` : r?.why === "took" && r.friend ? `${Name(g2, nat)} is bringing its army up to ${where2}: ${x === me ? "you" : nameOf3(g2, x)} made war on ${nameOf3(g2, r.friend)}, which stood on its side, and ${x === me ? "hold what you took" : "holds what it took"}. Its staff means to take it back. It may declare war as soon as ${span2}. Man the frontier you share with it and it will think again.` : r?.why === "help" && r.friend ? `${Name(g2, nat)} is bringing its army up to ${where2}, to take the weight off ${nameOf3(g2, r.friend)}. It may declare war as soon as ${span2}. Man the frontier you share with it and it will think again.` : `${Name(g2, nat)} is bringing its army up to ${where2}: its staff reckons ${whose} is taken up against ${busy}. It may declare war as soon as ${span2}. Man the frontier you share with it, or see that army freed, and it will think again.`,
           me,
           frontierOf(g2, me, nat),
           nat
@@ -53741,13 +53747,13 @@
   }
   var targets = (g2, nat, op) => (asGoes(g2, nat, op).declare ?? []).filter((e) => g2.nations[e]?.alive && !g2.nations[e].dormant && !allied(g2, nat, e) && !atWar(g2, nat, e));
   var inWar = (g2, nat, op) => op.side || (op.declare ?? []).length ? [] : (op.if ?? []).filter((c) => c.startsWith(`war:${nat},`)).map((c) => c.slice(nat.length + 5)).filter((e) => g2.nations[e]?.alive && atWar(g2, nat, e));
-  function prospect(g2, nat, op, skip) {
+  function prospect(g2, nat, op, skip, plain3 = false) {
     const extra = new Set(targets(g2, nat, op));
     if (!extra.size) {
       const foes = inWar(g2, nat, op);
-      return foes.length ? fronts(g2, nat, { skip, busy: (f) => onSince(g2, nat, f) > 0, gather: true }).find((f) => f.enemies.some((e) => foes.includes(e))) ?? null : null;
+      return foes.length ? fronts(g2, nat, { skip, busy: (f) => onSince(g2, nat, f) > 0, gather: true, plain: plain3 }).find((f) => f.enemies.some((e) => foes.includes(e))) ?? null : null;
     }
-    const found2 = fronts(g2, nat, { extra, skip, busy: (f) => onSince(g2, nat, f) > 0, gather: true });
+    const found2 = fronts(g2, nat, { extra, skip, busy: (f) => onSince(g2, nat, f) > 0, gather: true, plain: plain3 });
     if (op.chief !== void 0) {
       let best = null;
       for (const f of found2) if (f.enemies.includes(op.chief) && (!best || f.ratio > best.ratio)) best = f;
@@ -146139,6 +146145,52 @@
     return true;
   }
 
+  // ../../src/campaign/gathering.ts
+  var lowRead = (g2, nat) => underFog(g2, nat) ? 1 - INTEL.reports.contact * (1 - (STAFF_FOG.reads[characterOf(g2, nat)] ?? 0.5)) : 1;
+  function hasPath(g2, me) {
+    try {
+      return ownPath(g2, me) && pathOptions(g2, me).some((p) => p.ok && !p.now && p.id !== "alone");
+    } catch {
+      return false;
+    }
+  }
+  function gatheringOnPlayer(g2) {
+    const me = g2.human;
+    if (!me || !g2.nations[me]?.alive) return [];
+    const out = [];
+    for (const nat of Object.keys(g2.nations)) {
+      const cur = g2.flags[`st:op:${nat}`];
+      if (!cur || nat === me || !g2.nations[nat].alive || atWar(g2, nat, me)) continue;
+      const op = opsOf(g2, nat)[cur - 1];
+      if (!op || !isOpeningOp(op) || !op.declare?.length) continue;
+      const on2 = op.declare[0];
+      if (g2.flags[`opn:me:${nat}:${on2}`] !== 1) continue;
+      const since = g2.flags[`st:opAt:${nat}`] ?? g2.flags[`opn:up:${nat}:${on2}`] ?? g2.turn;
+      const field5 = g2.corps.filter((c) => c.nat === me && !c.dead && c.kind !== "fort" && c.divs > 0 && c.reg >= 0);
+      const all = field5.reduce((s, c) => s + c.divs, 0), known = armyKnown(g2, nat, me);
+      const view3 = { nat, on: on2, own: isOwnOp(op), sea: !!op.sea && op.ratio === void 0, since, from: since + (op.prep ?? 0), more: null, at: [], most: 0, free: Math.floor(all), mine: Math.round(all), theirs: { divs: Math.round(known.divs), exact: known.exact }, friends: hasPath(g2, me) };
+      out.push(view3);
+      if (on2 !== me) continue;
+      if (view3.sea) {
+        view3.most = Math.floor(beachMost(g2, nat) ?? 0);
+        view3.at = beachesOf(g2, nat, me, shoresOf(g2, nat).get(me) ?? []).map((r) => r.id);
+        continue;
+      }
+      if (op.ratio === void 0) continue;
+      const f = prospect(g2, nat, op, (r) => aside(g2, r, nat), true);
+      const edge5 = f ? f.edge.filter((id) => g2.regions[id].ctrl === me && f.depth[id] === 1) : [];
+      if (!f || !edge5.length) continue;
+      view3.at = edge5.sort((a, b) => TERRAIN_DEF[g2.regions[b].terrain] - TERRAIN_DEF[g2.regions[a].terrain] || g2.regions[b].vp - g2.regions[a].vp || a - b);
+      view3.free = Math.floor(field5.filter((c) => !edge5.includes(c.reg)).reduce((s, c) => s + c.divs, 0));
+      const own2 = field5.length ? Math.min(...field5.map((c) => corpsBase(g2, c) * KIND[c.kind].def / c.divs)) : genericDiv(g2, me) * KIND.inf.def;
+      const mine6 = g2.nations[nat].air, his = g2.nations[f.key]?.air ?? 0;
+      const one2 = Math.max(0.01, own2 * Math.min(...edge5.map((id) => TERRAIN_DEF[g2.regions[id].terrain])) * (1 - 0.2 * ((mine6 - his) / (mine6 + his + 1))));
+      const mark3 = op.ratio * lowRead(g2, nat) * OWN.player.spare;
+      view3.more = f.ratio < mark3 ? 0 : Math.floor(f.def * (f.ratio / mark3 - 1) / one2) + 1;
+    }
+    return out.sort((a, b) => a.from - b.from || (a.nat < b.nat ? -1 : 1));
+  }
+
   // ../../src/campaign/newsfold.ts
   var FLOOD = 3;
   var NAMED2 = 3;
@@ -159464,6 +159516,48 @@ ${next.text}` : ""}` : next ? next.also : "";
       tip: `${name} demands ${d.ground} and may march for it ${when2}. ${demandNeeds(d)}${press}`
     };
   }
+  function gatherRows(s) {
+    const me = s.human;
+    if (!me) return [];
+    const fit4 = (long, short) => long.length <= 34 ? long : short;
+    const divs = (n) => n === 1 ? "1 more division" : `${n} more divisions`;
+    const or = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}`;
+    return gatheringOnPlayer(s).slice(0, 2).map((G5) => {
+      const name = s.nations[G5.nat]?.name ?? G5.nat, NAME2 = name.toUpperCase();
+      const when2 = G5.from > s.turn + 1 ? `FROM ${turnToDate(G5.from).label.split(" ")[0].toUpperCase()}` : G5.from === s.turn + 1 ? "NEXT MONTH" : "ANY MONTH NOW";
+      const may = G5.from > s.turn + 1 ? `It may declare war from ${turnToDate(G5.from).label} on.` : G5.from === s.turn + 1 ? "It may declare war next month." : "It may declare war any month now.";
+      const why = G5.own && G5.on === me ? `: its staff wants ${wants2(s, G5.nat, me)}` : "";
+      const tone = s.turn + 1 >= G5.from ? 2 : 1;
+      const t = fit4(`${NAME2} MAY ATTACK ${when2}`, fit4(`AN ATTACK MAY COME ${when2}`, "AN ATTACK MAY COME"));
+      const places6 = G5.at.map((id) => s.regions[id]?.name ?? "").filter(Boolean);
+      const k = G5.at.length ? `goto:${G5.at[0]}` : "diplomacy";
+      const press = G5.at.length ? ` A press shows you ${places6[0]}.` : "";
+      if (G5.on !== me) {
+        const ally = s.nations[G5.on]?.name ?? G5.on;
+        return { k: "diplomacy", tone, t, tip: `${name} is bringing its army up against ${ally}, and war on ${ally} would be war on you. ${may}` };
+      }
+      if (G5.sea) {
+        const lead3 = `${name} is gathering ships and troops in its harbours${why}`;
+        if (!G5.at.length) return { k: "diplomacy", t: fit4(`${NAME2} IS HELD OFF FOR NOW`, "THE LANDING IS HELD OFF FOR NOW"), tip: `${lead3}, but as it reads your army today none of your harbours would take a landing. Keep them guarded and it will think again.` };
+        return { k, tone, t, tip: `${lead3}. ${may} It lands only where it reckons no more than ${G5.most === 1 ? "1 division" : `${G5.most} divisions`} within a march of a harbour: as it reads your army today, ${or(places6.slice(0, 3))} would take a landing. Raise troops, and keep them at or beside ${places6.length === 1 ? "that harbour" : "those harbours"}.${press}` };
+      }
+      const lead2 = `${name} is bringing its army up to your frontier${why}`;
+      if (G5.more === null) return { k, tone, t, tip: `${lead2}. ${may} Your staff cannot yet say what would hold it off.` };
+      if (G5.more === 0) return { k, t: fit4(`${NAME2} IS HELD OFF FOR NOW`, "THE ATTACK IS HELD OFF FOR NOW"), tip: `${lead2}, but as both armies stand today your staff reckons that frontier is held strongly enough. Keep it so and ${name} will stand its army down.${press}` };
+      const where2 = places6.length ? `, at ${or(places6.slice(0, 2))}` : "";
+      const count5 = `As both armies stand today, your staff reckons ${divs(G5.more)} on that frontier${where2} would hold it off.`;
+      if (G5.more <= G5.free) return { k, tone, t, tip: `${lead2}. ${may} ${count5} You have ${G5.free} elsewhere to bring.${press}` };
+      if (G5.more - G5.free <= OWN.player.raise) return { k, tone, t, tip: `${lead2}. ${may} ${count5} You have ${G5.free ? `only ${G5.free}` : "none"} elsewhere to bring: the rest would have to be raised.${press}` };
+      const theirs = G5.theirs.exact ? `${G5.theirs.divs} divisions` : `about ${G5.theirs.divs} divisions`;
+      const friends2 = G5.friends ? " A league or an alliance with a strong neighbour would count for more: a press opens DIPLOMACY, where YOUR COUNTRY'S PATH is." : "";
+      return {
+        k: G5.friends ? "diplomacy" : k,
+        tone,
+        t,
+        tip: `${lead2}. ${may} Its army is ${theirs} to your ${G5.mine}, too strong for a frontier guard to hold off: your staff reckons that would take ${divs(G5.more)} there.${friends2} Raise what you can and gather your army on your strongest ground.${G5.friends ? "" : press}`
+      };
+    });
+  }
   function annexRow(s) {
     const qs = annexQuestions(s);
     if (!qs.length) return null;
@@ -159924,6 +160018,10 @@ ${next.text}` : ""}` : next ? next.also : "";
     try {
       const row2 = demandRow(s);
       if (row2) out.push(row2);
+    } catch {
+    }
+    try {
+      out.push(...gatherRows(s));
     } catch {
     }
     try {
