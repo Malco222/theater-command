@@ -188,7 +188,8 @@ import { raidTargetsFor as raidStopsFor } from '../../../src/campaign/turn';
 import { raidFogOn, skyKnown, switchRaidFog } from '../../../src/campaign/airfog';
 import { cityOrders as ordersBook, inMonths as readyWhen, type CityOrders as CityBook } from '../../../src/campaign/orders';
 import { inOrAt, townName } from '../../../src/campaign/towns';
-import { aboutMonths, advanceMarches, enemyReach, farGround, farRoad, forgetMarch, marchMonths, marchOf, marchState, orderMarch, planMarch, roomAtGoal } from '../../../src/campaign/marches';
+import { aboutMonths, advanceMarches, enemyReach, farGround, farRoad, forgetMarch, marchMonths, marchOf, marchState, orderMarch, orderSeaMarch, planMarch, planSeaMarch, roomAtGoal } from '../../../src/campaign/marches';
+import { seaMarches } from '../../../src/campaign/seamarch';
 import { buildDoorOn, orderDoor, townsDoor } from '../../../src/campaign/doorwords';
 import { markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrders, type CardFigure as RuleFigure, type CardTone, type MonthCard as RuleCard, type MonthMark } from '../../../src/campaign/monthcard';
 import { foldFloods } from '../../../src/campaign/newsfold';
@@ -3305,14 +3306,19 @@ function reachOf(ids: number[]) {
       const lead = cs[0];
       spent = cs.length > 0 && cs.every((c) => c.ap <= 0);
       if (lead) {
-        for (const [id, g] of farGround(s, lead)) {
+        const ground = farGround(s, lead);
+        for (const [id, g] of ground) {
           // (a province next door that cannot be entered this month is full: that is a matter of changing places, not of a long march)
           // (Ruling 87: but a corps with no moves left is another matter. Its march next door is kept like any other, and sets off as the next month opens.)
           if (id === lead.reg || merged.has(id) || (lead.ap > 0 && s.regions[lead.reg].nb.includes(id)) || far.length >= 1200) continue;
           far.push(id, monthsOf(lead, g.cost));
         }
+        // (One order over the sea; the campaign playtest of 24 December 2026, find 11.) And every friendly place over the
+        // water one order could send it to, by the nearest harbour and by ship: the 3D game takes a right-click on such
+        // a place as it takes one on any place too far for this month.
+        for (const [id, months] of seaMarches(s, lead, ground)) if (!merged.has(id) && far.length < 1200) far.push(id, months);
         const on = cs.find((c) => marchOf(s, c) >= 0);
-        if (on) { standingTo = marchOf(s, on); standing = farRoad(s, on, standingTo)?.road ?? []; }
+        if (on) { standingTo = marchOf(s, on); standing = marchState(s, on)?.road ?? []; }
       }
     }
   } catch { far.length = 0; standing = []; standingTo = -1; spent = false; }
@@ -3611,6 +3617,7 @@ function marchPlanOf(ids: number[], to: number, army = '', armyIds: number[] = [
     const lead = cs[0];
     if (!lead || !s.regions[to]) return none;
     const p = planMarch(s, lead, to);
+    if (!p.ok) { const over = seaPlanOf(s, cs, to); if (over) return over; }
     let line = p.line.split(lead.name).join(shortName(lead.name)), months = p.months;
     // (those whose march would be kept, for what the place has room for: below)
     const keptOf: Corps[] = p.ok && !p.now ? [lead] : [];
@@ -3631,6 +3638,19 @@ function marchPlanOf(ids: number[], to: number, army = '', armyIds: number[] = [
     if (more) line = `${line} ${more}`;
     return { ok: p.ok, spent: p.spent, now: p.now, months, road: p.road, line };
   } catch { return none; }
+}
+
+/**
+ * (Release 2; the campaign playtest of 24 December 2026, find 11: "Overseas takes two orders and a month's wait per army".)
+ * The same for a place over the water: the whole way of the corps in hand in one sentence, by road to a harbour, by ship,
+ * and on by road (seamarch.ts). Null where no such order can be given, and what a march says of the place stands.
+ */
+function seaPlanOf(s: Game, cs: Corps[], to: number) {
+  const plans = cs.map((c) => planSeaMarch(s, c, to)), slow = plans.reduce((a, p) => (p.ok && (!a.ok || p.months > a.months) ? p : a), plans[0]);
+  if (!slow?.ok) return null;
+  const going = cs.filter((_, i) => plans[i].ok);
+  const extra = [slow.now ? '' : roomLine(s, going, to), slow.months > 1 ? behindWords(s, going, 'This takes') : ''].filter(Boolean).join(' ');
+  return { ok: true, spent: cs.every((c) => c.ap <= 0), now: slow.now, months: slow.months, road: slow.road, line: extra ? `${slow.line} ${extra}` : slow.line };
 }
 
 /**
@@ -3709,8 +3729,8 @@ function togetherPlan(s: Game, cs: Corps[], to: number) {
   if (going.some((c) => reach(s, c).get(to)?.attack)) return no(TOGETHER_ONLY_MARCH);
   let months = 0, can = 0, now = true, why = '';
   for (const c of going) {
-    const p = planMarch(s, c, to);
-    if (!p.ok) { why ||= p.line; continue; }
+    const road = planMarch(s, c, to), p = road.ok ? road : planSeaMarch(s, c, to); // (or one order over the sea, find 11)
+    if (!p.ok) { why ||= road.line; continue; }
     can++;
     if (!p.now) { now = false; months = Math.max(months, p.months); }
   }
@@ -3746,6 +3766,9 @@ function move(ids: number[], to: number, army = '', armyIds: number[] = []) {
   // (One voice after a press) the corps whose march is kept, said of together once they are all ordered
   const kept: Corps[] = [];
   let keptMonths = 0, setOff = false;
+  // (One order over the sea, find 11 of the playtest of 24 December 2026) those sent by a harbour and a ship, and the slowest one's way in words
+  const bySea: Corps[] = [];
+  let seaMonths = -1, seaWords = '';
   // (Version 65) A friendly province next door that is full: the corps can change places with one that stands
   // there. It is asked once, and done when the same march is ordered again.
   const trySwap = (c: Corps): void => {
@@ -3803,6 +3826,15 @@ function move(ids: number[], to: number, army = '', armyIds: number[] = []) {
         }
         continue;
       }
+      // (One order over the sea; the campaign playtest of 24 December 2026, find 11.) A friendly place no road leads to: by
+      // road to the nearest harbour and by ship from there, and what the order comes to is said in one sentence below.
+      const sea = plan && !plan.ok ? orderSeaMarch(s, c, to) : null;
+      if (sea && !sea.why) {
+        if (sea.path.length) moved.push({ id: c.id, path: sea.path });
+        bySea.push(c);
+        if (sea.months >= seaMonths) { seaMonths = sea.months; seaWords = sea.words; }
+        continue;
+      }
       // (Release 2, tc.UI.GroupOrder) Several armies and one order: no change of places is offered, since "order the
       // march again" would be asked of a hand already put down. The corps is named below as one that stayed.
       if (from.size <= 1) trySwap(c);
@@ -3829,6 +3861,13 @@ function move(ids: number[], to: number, army = '', armyIds: number[] = []) {
         if (line) note = note ? `${note} ${line}` : line;
       } else if (stayed.length > 1 && !moved.length && note === whyNoRoom(s, stayed[0], isleTo)) note = refusedWhole(s, isleTo, stayed) ?? note;
     } catch { /* the march's own sentence stands */ }
+  }
+  if (bySea.length) {
+    const armies = new Set(bySea.map((c) => stoodAt.get(c.id))).size;
+    const { who, many } = armies > 1 ? { who: `${armies} armies`, many: true } : whoOf(bySea, army, armyIds);
+    const stillGoing = bySea.some((c) => marchOf(s, c) >= 0);
+    const said = `${leading(who)} ${many ? 'go' : 'goes'} to ${placeName(s.regions[to].name)}${seaWords ? `. ${seaWords}` : '.'}${stillGoing ? ' Any other order ends the march.' : ''}`;
+    note = note ? `${said} ${note}` : said;
   }
   if (kept.length) {
     // One sentence answers the press, of everyone whose march is kept. (a) It set off this month and goes on; (b) it
@@ -3857,10 +3896,10 @@ function move(ids: number[], to: number, army = '', armyIds: number[] = []) {
   // (Release 2, tc.UI.GroupOrder) Of several armies sent by one order, the corps that stayed where they stood are
   // named, with the first one's reason: one order never leaves an army behind without a word.
   if (from.size > 1) {
-    const gone = new Set(moved.map((m) => m.id)), marching = new Set(kept.map((c) => c.id));
+    const gone = new Set(moved.map((m) => m.id)), marching = new Set([...kept, ...bySea].map((c) => c.id));
     // Where every army that went arrives this month, nothing is kept and the kept march's sentence is not said: one
     // sentence says that they went, since several pieces move at once and not all of them in his sight.
-    if (!kept.length && moved.length) {
+    if (!kept.length && !bySea.length && moved.length) {
       const went = new Set(moved.map((m) => stoodAt.get(m.id))).size;
       const said = `${went === 1 ? 'One army has' : `${went} armies have`} marched to ${placeName(s.regions[to].name)}.`;
       note = note ? `${said} ${note}` : said;
@@ -5664,6 +5703,10 @@ function railTip(ids: number[], to: number) {
     const all = corpsById(s, ids).filter((c) => !c.dead && canOrder(s, c) && c.reg !== to);
     const cs = afield(all), stay = all.filter((c) => !cs.includes(c));
     if (!cs.length || !s.regions[to] || !humanUp(s)) return none;
+    // (One order over the sea; the playtest of 24 December 2026, find 11.) For a friendly place over the water the slip says
+    // the whole way, by road, by ship and on, where it would say why no train goes there: the order itself is the march's.
+    const over = allied(s, cs[0].nat, s.regions[to].ctrl) && !planMarch(s, cs[0], to).ok ? seaPlanOf(s, cs, to) : null;
+    if (over) return { ...none, no: over.line };
     if (railReachFor(s, cs).has(to)) {
       const said = rideLines(s, cs, to, 'Right-click');
       return { ...none, ride: stay.length ? `${said.line} ${leftInTown(stay, '')}` : said.line, relay: said.relay };

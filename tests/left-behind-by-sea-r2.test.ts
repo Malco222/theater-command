@@ -128,11 +128,12 @@ describe('Japan, September 1939: her garrisons on the coast of China', () => {
     expect(g.regions[at('Mukden')].port).toBe(false);
     expect(none).toMatch(/^No road of your side's leads to Mukden\. The way there is by sea: press BY SEA in the army's tray, then right-click \w+, and march on from there\.$/);
     expect(TC.seaReach([guards]).ports).toContain(at(/right-click (\w+),/.exec(none)![1]));
-    // A corps whose month is spent: the march's own refusal says it. From a harbour ships take it next month; from beside one, it marches there first.
-    const refusal = 'A kept march goes through friendly ground only, and there is no such road to Tokyo.';
+    // A corps whose month is spent was told the march's refusal and then the button to press. Since the campaign playtest of
+    // the same day (find 11, "Overseas takes two orders and a month's wait per army") the order itself is taken, and its line
+    // says the whole way: from a harbour by ship next month, and from beside one by road to it first.
     const gone = (place: string, name: RegExp, to: string): number => { TC.load(war); const id = one(place, name); expect(TC.move([id], at(to)).moved.length).toBe(1); return id; };
-    expect(TC.marchPlan([gone('Hangchow', /^13th Army/, 'Tsingtao')], TOKYO)).toMatchObject({ ok: false, line: `${refusal} The way there is by sea: next month press BY SEA in the army's tray, then right-click Tokyo.` });
-    expect(TC.marchPlan([gone('Haichow', /^12th Army/, 'Peiping')], TOKYO)).toMatchObject({ ok: false, line: `${refusal} The way there is by sea: march to Tientsin, the harbour next door, then press BY SEA in the army's tray.` });
+    expect(TC.marchPlan([gone('Hangchow', /^13th Army/, 'Tsingtao')], TOKYO)).toMatchObject({ ok: true, line: 'By ship from Tsingtao to Tokyo next month: about a month.' });
+    expect(TC.marchPlan([gone('Haichow', /^12th Army/, 'Peiping')], TOKYO)).toMatchObject({ ok: true, line: 'By road to Tientsin, there in a month, then by ship to Tokyo: about 2 months.' });
   }, 60000);
 
   it('is words only: every one of these askings leaves the war as it was, to the byte of its save', () => {
