@@ -24,6 +24,7 @@ import type { Side } from '../core/types';
 import { coverAt, groundAt, type Ground } from './field';
 import type { LandBattle } from './sim';
 import { LAND, MOTION, reachOf } from './rules';
+import { fireWhereTheFightIs, gunwise, supportUp, toTheTanks } from './staffguns';
 import { STYLE, type Style } from './styles';
 import type { LandUnit } from './units';
 
@@ -105,11 +106,14 @@ export function thinkFor(b: LandBattle, side: Side): void {
     if (b.smoke) smokeIn(b, side, mine, foes);
     if (b.hide) counterSnipers(b, mine, foes);
     if (knowsKit(b)) gunsOnTanks(b, side, mine, foes);
+    // (The general uses his guns well, sim.gunwise: its teams and batteries fire where the fight is; a plan's on its main effort.)
+    if (gunwise(b, side)) fireWhereTheFightIs(b, side, mine, foes, style?.plan && b.plan[side] ? mainNow(b, b.plan[side]!) : null);
     return;
   }
   defend(b, side, style, mine, foes, stand);
   if (b.hide) counterSnipers(b, mine, foes);
   if (knowsKit(b)) gunsOnTanks(b, side, mine, foes);
+  if (gunwise(b, side)) fireWhereTheFightIs(b, side, mine, foes, null);
   // A reserve sent in at a tank block goes round her too; the line's own tanks hold where they stand.
   if (b.measured) seekFlanks(b, side, mine.filter((u) => u.reserve === 'sent'));
   if (b.smoke) smokeIn(b, side, mine, foes);
@@ -347,6 +351,8 @@ const ofLine = (f: LandUnit): boolean => f.kind !== 'art' && f.kind !== 'fort';
 
 /** Guns come up until the enemy is in reach, and stand. */
 function gunsUp(b: LandBattle, side: Side, u: LandUnit, foes: LandUnit[]): void {
+  // (The general uses his guns well, sim.gunwise: an attack's machine-gun teams and batteries go in with their foot.)
+  if (gunwise(b, side) && supportUp(b, side, u, foes)) return;
   const near = foes.reduce((m, f) => Math.min(m, b.gap(u, f)), Infinity);
   const reach = reachOf(u);
   if (near > reach * 0.9 && !u.order) {
@@ -761,6 +767,8 @@ function defend(b: LandBattle, side: Side, style: Style | null, mine: LandUnit[]
   for (const u of mine) {
     if (u.team === 'snp' && !skip?.has(u.id)) { snipersUp(b, side, u, mine, foes); continue; }
     if (u.team === 'mg' && u.order?.kind !== 'withdraw' && !skip?.has(u.id)) teamUp(b, side, u, foes);
+    // (The general uses his guns well, sim.gunwise: a battery with no tank before it goes to where the tanks are.)
+    if (u.team === 'atg' && !skip?.has(u.id) && gunwise(b, side)) toTheTanks(b, side, u, foes);
     if (u.kind === 'art' || u.order?.kind === 'withdraw' || skip?.has(u.id)) continue;
     // Hidden in the woods (release 2): its line keeps there, holding its fire, until the enemy finds it.
     if (u.hid && u.reserve !== 'held') continue;

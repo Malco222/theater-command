@@ -604,6 +604,20 @@ export class LandBattle implements BattleSim<LandUnit> {
   /** (pierce) The guns a staff has laid on a tank block for the foot she is fighting, and which (ai.ts, gunsOnTanks). */
   tankAims = new Map<number, number>();
   /**
+   * The general uses his guns well (release 2; Brian, 23 December 2026: "teach the computer to fight well with the new
+   * pieces: anti-tank guns, machine gun and mortar teams, and tanks that rifles can't destroy"; staffguns.ts): the habits
+   * of a staff with its anti-tank batteries, its machine-gun and mortar teams and, before their guns, its tanks. Staff
+   * orders only: no weapon's figure, no die, and nothing a staff's side has not found. A real rule (it changes who
+   * wins), so off unless turned on, and with it off every staff orders as it did, to the last figure.
+   * gunwiseOnly: a measuring tool's, the one side whose staff has the habits (null: both, as in every played battle).
+   */
+  gunwise = false;
+  gunwiseOnly: Side | null = null;
+  /** (gunwise) What each of a staff's blocks was last told by these habits, and when: so an order is given once, not every second. */
+  gunNotes = new Map<number, { at: number; x: number; y: number; why: string }>();
+  /** (gunwise) The target these habits gave a team or a battery, by its id (staffguns.ts fireWhereTheFightIs): lifted when the habit no longer names one. */
+  gunAims = new Map<number, number>();
+  /**
    * The staff's strafing runs fly over what they hit (release 2; the land playtest's HITS-7: men 200 metres from the
    * strip fell to it). Each run is laid where its guns rake the most of what is owed (runsOver), not always down one
    * block's front, and a block no run can reach waits: its share is kept for the next strike, and only the last strike
@@ -1442,6 +1456,12 @@ export class LandBattle implements BattleSim<LandUnit> {
 
   /** Goes on foot: its kind, a support team's men, and lorried men once they have been in contact (they are down by then). */
   private afoot(u: LandUnit): boolean { return (!!u.team && u.team !== 'atg') || motionOf(u) === 'foot' || (u.kind === 'mot' && !!u.met); }
+
+  /**
+   * How a block goes over the ground. Support teams in battle (teamsRule): a machine-gun or a mortar team carries its
+   * weapon on its shoulders and goes where men on foot go, at their pace there; a gun on wheels is held up by woods.
+   */
+  private goes(u: LandUnit): Motion { return this.teamsRule && ownArm(u) ? 'foot' : motionOf(u); }
 
   /** Drives, and flattens what it drives through: tanks, and lorried men till they get down. */
   private drives(u: LandUnit): boolean { return !u.team && (u.kind === 'arm' || (u.kind === 'mot' && !u.met)); }
@@ -2302,7 +2322,7 @@ export class LandBattle implements BattleSim<LandUnit> {
   // (A joiner over dry ground keeps off the water only where the river bends away from the dry lanes; with no bend it wades.)
   private going(u: LandUnit): Going {
     if (this.bocage && this.heldBack(u)) return 'hedged';
-    return u.dry && motionOf(u) === 'foot' && (u.joined === undefined || this.field.bend) ? 'ashore' : motionOf(u);
+    return u.dry && motionOf(u) === 'foot' && (u.joined === undefined || this.field.bend) ? 'ashore' : this.goes(u);
   }
   private ashore: Record<Ground, number> | null = null;
   private paceOf(m: Going): Record<Ground, number> { return m === 'ashore' ? (this.ashore ??= { ...LAND.pace.foot, water: 0, blown: 0 }) : m === 'hedged' ? LAND.pace.tracks : LAND.pace[m]; }
@@ -2878,6 +2898,18 @@ export class LandBattle implements BattleSim<LandUnit> {
     const pin = 1 - S.pin.pace * b;
     t.pinK = t.pinTo !== undefined && this.t < t.pinTo ? Math.min(t.pinK ?? 1, pin) : pin;
     t.pinTo = at(S.pin.secs);
+  }
+
+  /**
+   * The crews at their weapons under bombs and shells (LAND.crews): struck by a mortar team or by artillery, they keep
+   * their heads down, and for a while their own fire is the weaker, by the weight of what falls on them. An anti-tank
+   * battery, and with support teams in battle (teamsRule) a machine-gun or a mortar team.
+   */
+  private shelled(u: LandUnit, t: LandUnit): void {
+    if (!(t.team === 'atg' || (this.teamsRule && ownArm(t))) || !(u.team === 'mor' || (u.kind === 'art' && !u.team))) return;
+    const C = LAND.crews, k = 1 - C.fire * Math.min(1, (u.power0 * (0.35 + 0.65 * (u.str / u.str0))) / Math.max(1e-9, t.power0) / C.bite);
+    t.downK = t.downTo !== undefined && this.t < t.downTo ? Math.min(t.downK ?? 1, k) : k;
+    t.downTo = Math.round((this.t + C.secs) * 1000) / 1000;
   }
 
   /** A sniper team at half strength or the rout nerve (LAND.snipers.back): it withdraws to its own edge, never routs. */
@@ -3506,6 +3538,7 @@ export class LandBattle implements BattleSim<LandUnit> {
         if (!top || cost > top.cost) this.costliest.set(t.id, { by: u.id, cost, front: blow.front });
       } else if (blow.front) t.pinned = true;
       if (u.team === 'snp' && !blind) this.sniped(u, t);
+      if (!blind) this.shelled(u, t);
       if (blow.aspect !== 'front' && this.t - t.flankedAt > 20) {
         t.flankedAt = this.t;
         if (t.side === 'att' ? this.ticket.att.human : this.ticket.def.human) this.say({ what: 'flanked', unit: t.id, side: t.side, text: `${this.named(t)} is hit from the ${blow.aspect === 'rear' ? 'rear' : 'flank'}.`, x: t.x, y: t.y });
@@ -3581,7 +3614,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     // Never eased onto ground it can hardly cross (into the river off a bridge, tanks into a marsh), unless it stands on such
     // already; nor into the river off its bank, where foot could wade but would be left standing (b464(5)).
     const can = (u: LandUnit, ux: number, uy: number, push: number): boolean => {
-      const x = clamp(u.x + ux * push, 5, this.field.w - 5), y = clamp(u.y + uy * push, 5, this.field.h - 5), pace = LAND.pace[motionOf(u)];
+      const x = clamp(u.x + ux * push, 5, this.field.w - 5), y = clamp(u.y + uy * push, 5, this.field.h - 5), pace = LAND.pace[this.goes(u)];
       const there = groundAt(this.field, x, y), here = groundAt(this.field, u.x, u.y);
       if (inRiver(there) && !inRiver(here)) return false;
       const to = pace[there];
@@ -4233,6 +4266,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     const vague = t.unloc !== undefined && this.t < t.unloc;
     // (sound ranging: the share rises as its own fire gives it away, rangedAt)
     if (vague) p *= t.ranged ? rangedAt(t.unloc! - this.t).share : LAND.hide.locate.fire;
+    // (its crews' heads down under bombs or shells: shelled)
+    if (u.downTo !== undefined && this.t < u.downTo) p *= u.downK ?? 1;
     // Smoke on call (release 2, ruling 242 S1-A): a direct blow across a screen standing between the shooter's middle and
     // the target's is fired at a place, not a seen target, as the vague share is, and as fire on cover at a block still
     // hidden is (blind: LAND.hide.search.blow, in step): never both. Fire from far back is not touched (direct). Strength
@@ -4585,7 +4620,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     // Blocks wheel before they march; a runner just runs, and one wading the river turns as it wades.
     if (!run && !wading && Math.abs(off) > 0.6) { this.turnTo(u, head); u.speed = 0; u.act = 'turn'; return; }
     if (run) u.face = head; else this.turnTo(u, head);
-    const m = motionOf(u);
+    const m = this.goes(u);
     const g = groundAt(this.field, u.x, u.y);
     let pace = LAND.pace[m][g];
     if (k === 'mtn' && (g === 'rough' || g === 'rock')) pace = Math.min(1, pace * LAND.mountainFoot);
@@ -4768,7 +4803,7 @@ export class LandBattle implements BattleSim<LandUnit> {
   private wet(u: LandUnit, x: number, y: number, mouth = true): boolean {
     if (motionOf(u) === 'fixed') return false;
     const g = groundAt(this.field, clamp(x, 5, this.field.w - 5), clamp(y, 5, this.field.h - 5));
-    if (g === 'bridge' || g === 'water' || g === 'blown' || LAND.pace[motionOf(u)][g] <= LAND.queue.hard) return true;
+    if (g === 'bridge' || g === 'water' || g === 'blown' || LAND.pace[this.goes(u)][g] <= LAND.queue.hard) return true;
     if (!mouth) return false;
     if (!this.mouths) {
       const f = this.field, C = f.cols, R = f.rows, n = Math.round(LAND.mouth / f.cell);
@@ -4791,7 +4826,7 @@ export class LandBattle implements BattleSim<LandUnit> {
    * wades, none once the battle is over, so it is set down on the nearest bank). Where it stands already, that point.
    */
   private shore(u: LandUnit, perTurn = 30): [number, number] {
-    const pace = LAND.pace[motionOf(u)], f = this.field;
+    const pace = LAND.pace[this.goes(u)], f = this.field;
     const ok = (x: number, y: number): boolean => { const g = groundAt(f, x, y); return !inRiver(g) && pace[g] > 0; };
     if (ok(u.x, u.y)) return [u.x, u.y];
     let best: [number, number] = [u.x, u.y], score = Infinity;

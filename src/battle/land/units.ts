@@ -93,6 +93,9 @@ export interface LandUnit extends UnitBase {
   /** Its leaders shot (sniper teams, release 2: LAND.snipers.lead): till this battle time it steadies on 'leadK' of its xp. */
   leadTo?: number;
   leadK?: number;
+  /** Its crews' heads down under bombs or shells (release 2, LAND.crews): till this battle time its own blows weigh 'downK'. */
+  downTo?: number;
+  downK?: number;
   /** A sniper team's (release 2, LAND.snipers): silent under fire till this battle time (quiet); slipping away till 'slipTo'; its slips this battle. */
   quietTo?: number;
   slipTo?: number;
