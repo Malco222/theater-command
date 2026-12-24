@@ -4,6 +4,7 @@
 #include "Async/Future.h"
 #include "Battle/LandEye.h"
 #include "Battle/LandKit.h"
+#include "Containers/Ticker.h"
 #include "UObject/ObjectPtr.h"
 #include "Templates/SharedPointer.h"
 #include "UObject/WeakObjectPtrTemplates.h"
@@ -88,6 +89,8 @@ class USceneComponent;
  * The twin's instances are not kept step by step: when a place of the piece's changed in a frame, the twin is given
  * every place of the piece's anew at the end of Draw (ShadeTwins). Until a twin's shape is ready, and for a piece that
  * gets none, the piece throws its own shadow. With the switch off and never on, one read of it a frame and nothing else.
+ * While the world is paused the scene is not ticked and Draw is not run: the twins are then kept to the switch from the
+ * engine's own ticker (HeldTick), so that a measurement's held view can take a still under each level.
  *
  * "-TheaterLandNoCrowd" turns TK1 off (every body drawn by its own meshes, as before: the A/B). "-TheaterLandLinksAlways"
  * turns TK3 off (every near moving tank's links posed every frame, as before). "-TheaterLandCrowdNoPrev" turns the places
@@ -108,6 +111,10 @@ public:
 	 */
 	FLandCrowd(AActor* InOwner, USceneComponent* InParent, UMaterialInterface* InSteel, double InUnitsPerMetre, WorldFn InWorld,
 		TArray<TObjectPtr<UObject>>& InKeep);
+	/** (the engine's ticker told to forget HeldTick; it holds this by a bare pointer, so one of these is never copied) */
+	~FLandCrowd();
+	FLandCrowd(const FLandCrowd&) = delete;
+	FLandCrowd& operator=(const FLandCrowd&) = delete;
 
 	// ---- TK1, from MakeBodies ----
 
@@ -260,8 +267,11 @@ private:
 		const FQuat& BeforeQ, const FVector& BeforeS);
 	/** tc.Speed.FarShade, at the end of Draw: the switch read; a finished shape made its piece's twin; a shape asked
 	 * where the level wanted has none; each piece and its twin told which of them throws the shadows; and a twin whose
-	 * piece changed a place given every place anew. */
-	void ShadeTwins();
+	 * piece changed a place given every place anew. bFrame: called from Draw, a frame of the log's tally (false: from
+	 * HeldTick, the world paused). */
+	void ShadeTwins(bool bFrame);
+	/** The engine's ticker, every frame of the program's: ShadeTwins while the world is paused, nothing otherwise. */
+	bool HeldTick(float DeltaSeconds);
 	/** Piece Piece of Kind given its twin from a finished shape (a twin of another level's let go first). */
 	void TakeTwin(FKind& Kind, int32 Piece, const FShading& Made);
 	void Tell(int32 Shown);
@@ -307,4 +317,5 @@ private:
 	bool bTwinsEver = false;
 	int32 TwinsLevel = 0;
 	int64 TwinPlaces = 0, TwinFrames = 0;
+	FTSTicker::FDelegateHandle HeldClock;
 };
