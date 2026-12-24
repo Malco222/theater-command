@@ -997,7 +997,19 @@ namespace AirShow
 		 */
 		void SetShipStruck(bool bOn) { bShipStruck = bOn; }
 		bool ShipStruck() const { return bShipStruck; }
+		/** How far the picture has come with what the raid's bombs do, for the words on the screen (AirDesk::Desk::Landed):
+		 * the battle counts it all as the bombs are let go, 13 to 60 air seconds before one lands. Bombs: of those let go
+		 * so far and those about to be, the share that is down (1 where there are none); the ships whose hit, and whose
+		 * end, has been shown. */
+		struct Fallen
+		{
+			double Bombs = 1.0;
+			std::set<int> Hit, Sunk;
+		};
+		Fallen Landed() const;
 		double DiveRunInMost = 45.0, DiveReachDeg = 62.0, DiveWaitMost = 150.0, ShipLooseGap = 2.0, DiveMissLeast = 14.0, DiveMissMore = 40.0;
+		/** (SetShipStruck) A railway cut or a factory wrecked waits for half the raid's bombs, between these, air seconds. */
+		double FallWaitLeast = 5.0, FallWaitMost = 90.0;
 		/** (For the film of these attacks, Battle/AirShipFilm, AIR-SCENE.md item 149; reading them changes nothing.) The ships
 		 * as the last view that named them has them. */
 		const std::vector<Ship>& Ships() const { return ShipsNow; }
@@ -1731,6 +1743,8 @@ namespace AirShow
 			bool bLineEvent = false;
 			/** (SetShipStruck) A hit on a ship, or her end, held for a dive bomber's bomb to land (ShowBlow). */
 			bool bForBomb = false;
+			/** (SetShipStruck) The railway cut or the factory wrecked, held until half the raid's bombs are down (Landed). */
+			bool bForFall = false;
 		};
 
 		/** A hit the battle counted, being shown: the burst that carries it (see "The gunnery" in AirShow.cpp). */
@@ -2354,6 +2368,8 @@ namespace AirShow
 		 * plays as it did. */
 		ShipGuns::Gunnery Gunners;
 		std::set<int> ShipsAfloat, ShipsDown; // ships seen afloat; ships whose sinking has been shown
+		std::set<int> ShipsHit;               // (Landed) ships a hit has been shown on
+		int BombsDown = 0;                    // (Landed) bombs that have come down
 		std::set<std::pair<int, int>> StragsUnshown; // (group, straggler) counted but never shown falling out (AR1)
 		std::vector<ShipGuns::Hull> Hulls() const;
 		ShipGuns::Plane PlaneOf(const Craft& C) const;

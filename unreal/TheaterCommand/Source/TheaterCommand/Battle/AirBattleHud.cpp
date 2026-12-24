@@ -9,6 +9,8 @@
 
 #include "Battle/AirBattleState.h"
 #include "Battle/AirDesk.h"
+#include "Battle/AirShipFilm.h"
+#include "Battle/AirShipStay.h"
 #include "Battle/AirShow.h"
 #include "Battle/LandLive.h"
 
@@ -91,6 +93,12 @@ void AAirBattle::LockSquadron()
 	if (S.LockKey >= 0)
 	{
 		LockLetGo(TEXT("LOCK ON pressed again"));
+		return;
+	}
+	// (pressed while an attack on a ship is filmed from off her side: the ship in the picture)
+	if (S.ShipFilm.Of() == AirShipFilm::Take::Ship && AirShipStay::ShipOf(S.Show, AirShipStay::KeyOf(S.ShipFilm.Ship())))
+	{
+		LockOn(AirShipStay::KeyOf(S.ShipFilm.Ship()));
 		return;
 	}
 	// The squadron in hand, else the one followed, else the one ridden, else the first of his with an aircraft up.

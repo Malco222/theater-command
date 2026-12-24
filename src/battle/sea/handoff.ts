@@ -11,7 +11,7 @@
 // TODO(polish): ships that went out of the fight burning (SeaLosses.burnt) come home afloat; the rules could take
 // them in for repair (their fleet's readiness) once the design director rules on it.
 
-import { seaField, type SeaFought, type SeaMeeting } from '../../campaign/navy';
+import { atSea, seaField, surfaceShips, type SeaFought, type SeaMeeting } from '../../campaign/navy';
 import { loadGame, saveGame } from '../../campaign/save';
 import type { Game } from '../../campaign/types';
 import type { FieldResult } from '../core/types';
@@ -46,6 +46,20 @@ export function seaAhead(g: Game, close: (copy: Game) => void): SeaAhead[] {
   };
   try { close(copy); } finally { seaField.fought = before; }
   return out;
+}
+
+/**
+ * Whether a fleet of the player's could be in a fleet action while this month closes, for a screen to ask before it looks
+ * ahead (seaAhead plays the whole month on a copy). Cheap, and never false where the look-ahead would find one: his part
+ * in every action is a fleet at sea with surface ships, and nothing but his own orders sends his fleets to sea before his
+ * next month opens. The other side is anyone's surface ships: a war can be declared, an ally lost and an action fought
+ * within the same close. True may still come to nothing: it says nothing of whether they find each other.
+ */
+export function seaMaybe(g: Game): boolean {
+  const me = g.human;
+  if (!me || !g.nations[me]?.alive) return false;
+  if (!g.fleets.some((f) => f.nat === me && atSea(f) && surfaceShips(f) > 0)) return false;
+  return g.fleets.some((f) => f.nat !== me && surfaceShips(f) > 0);
 }
 
 /** A played battle's result as the rules take it: the ratio, the ships each fleet lost by class, and whether the dice finished it. */

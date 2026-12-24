@@ -88,7 +88,7 @@ namespace AirHudWords
 		return Out;
 	}
 
-	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won)
+	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won, bool bFalling)
 	{
 		Standing Out;
 		const int Mine = MyIndex == 0 ? Head.LostAtt : Head.LostDef, Their = MyIndex == 0 ? Head.LostDef : Head.LostAtt;
@@ -127,6 +127,7 @@ namespace AirHudWords
 			Add("The bombs count as " + std::to_string(Worth) + " aircraft");
 		}
 		else if (bToFall) Add("The bombs are still to fall");
+		else if (bFalling) Add(Board.PlaceKind == "harbour" || Board.PlaceKind == "fleet" ? "The attack on the ships is going in" : "The bombs are falling");
 		return Out;
 	}
 
@@ -186,6 +187,17 @@ namespace AirHudWords
 		return "The wide bar is the battle so far: gold is your side, gray is theirs. " + Counts + " The two thin bars fill as each side nears breaking off.";
 	}
 
+	double HintShown(double Rested, size_t Letters)
+	{
+		// (a grown reader takes in some 17 letters a second: twice that long, but never under 4 s nor over 12)
+		const double Comes = 0.2, Fades = 0.6, Stays = std::clamp(1.5 + 0.12 * static_cast<double>(Letters), 4.0, 12.0);
+		if (!(Rested >= Comes))
+		{
+			return 0.0;
+		}
+		return std::clamp((Comes + Stays + Fades - Rested) / Fades, 0.0, 1.0);
+	}
+
 	std::string HintOf(const std::string& Action)
 	{
 		struct Hint
@@ -207,7 +219,7 @@ namespace AirHudWords
 			{ "breakoffall", "Every squadron turns for home and the battle ends, most often as a defeat. You are asked first." },
 			{ "staff", "Your staff fights the rest of this battle for you, and you see the result. You are asked first." },
 			{ "ride", "Watch from right behind one aircraft, as in a film. Press it again to come back." },
-			{ "lock", "Fly with the squadron's leader. Drag to look all the way round it, scroll to come closer." },
+			{ "lock", "Fly with the squadron's leader. Drag to look all the way round it, scroll to come closer. A click on any aircraft or ship does the same." },
 			{ "map", "Show or hide the small map of the sky." },
 			{ "speed:0", "Stop the clock. You can look round and give orders while it stands." },
 			{ "speed:0.5", "Half pace, for the thick of the fight." },

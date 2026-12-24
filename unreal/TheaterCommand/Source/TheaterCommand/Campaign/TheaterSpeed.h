@@ -505,7 +505,23 @@ class APlayerController;
  *                         picture holds them, and with them one fallen copy of each of the field's kinds of tree
  *                         and one plate of roots, as a knock-down makes them; so the same work is done while the
  *                         picture still stands at the opening. Nothing of it is in the picture. Read once, as a
- *                         land battle's first frame is drawn. LandBattleWarm.cpp. OFF until the Mac has timed it.
+ *                         land battle's first frame is drawn. LandBattleWarm.cpp. Timed on the Mac once, 24 December
+ *                         2026 (the fifth test build, Vinnitsa's billed step run): no pipeline made in the 198
+ *                         frames after the fight began (11 before) and none of the five standing frames; the field
+ *                         no longer in coming up. The variable comes 0; the ship list's row "warmfield" sets it on
+ *                         (Brian's card of 24 December 2026), for as long as the Mac's nights show the same.
+ *   tc.Speed.WarmTell     0 (default): nothing. A measurement's tool and never a look of the game's. 1: through a
+ *                         land battle every kind of mesh and paint the Mac draws for the first time after the
+ *                         battle's opening is named in the log as it comes ("Land battle: first drawn at ..."),
+ *                         with the part that wore it, the battle's second, whether in the picture or outside it
+ *                         (a shadow, the picture's edge) and whether the kind was on the field since the opening,
+ *                         so that a freeze the frame recorder shows at a moment of the fight has the names of what
+ *                         was new there; the engine's own account of pipelines made late (r.PSOPrecache.Validation)
+ *                         is not in the editor's binary the game is run from (Mac, 24 December 2026). A kind
+ *                         tc.Speed.WarmField's shelf stood for is drawn in the opening, and not named. 2: and one
+ *                         still is taken while that shelf hangs, into the run's picture folder, to show that
+ *                         nothing of it is in the picture. Read once, as a land battle's first frame is drawn.
+ *                         LandBattleTell.cpp.
  * And the census's line of kinds on screen gives an instanced kind's copies and their triangles at the model's finest
  * level (a far vehicle's piece has one level, and is drawn with all of them however small it stands).
  */
@@ -592,6 +608,7 @@ namespace TheaterSpeed
 	int32 FarShadeTurns(); // (tc.Speed.FarShadeTurns) those copies given their new places one in so many a frame: 1 all, as before
 	int32 StillLeaves(); // (tc.Speed.StillLeaves) what the wind bends leaves out of the picture's map of movement: 1 the grass round the eye, 2 trees and shrubs, 3 both; 0 none, as before
 	bool WarmField(); // (tc.Speed.WarmField) the paints of a land battle's own meshes drawn once outside the picture as the field comes up: false as before
+	int32 WarmTell(); // (tc.Speed.WarmTell; a measurement's tool) 1 the kinds of mesh and paint first drawn after a land battle's opening named in the log, 2 and a still while the opening's shelf hangs: 0 neither, as before
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before
 	bool MonthSpread();
 	bool MonthQuick(); // (tc.Speed.MonthQuick) a new month laid the short way: false as before

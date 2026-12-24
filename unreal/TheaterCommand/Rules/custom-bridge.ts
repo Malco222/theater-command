@@ -27,16 +27,31 @@
 //                                player's side named by spec.role; { ticket: null, why } where it cannot be fought.
 //   TC.customAirStart(spec)   -> an air battle's { sky, view }, opened on the battle bridge's shared clock (TC.battleTick
 //                                and the rest then drive it, as for FLY IT YOURSELF); null with TC.customWhy() saying why.
-// A spec: { domain: 'land' | 'air', place, size, role: 'att' | 'def', kind?: 'bomb' | 'superiority', seed?,
+//   TC.customSeaStart(spec)   -> a sea battle's { field, head, look, view } on the same clock (Battle/SEA-LIVE.md); null with
+//                                TC.customWhy(). The sea is offered only to a table that can command it:
+//                                TC.customOffer({ sea: true }) opens it, with its price list, its places and what each
+//                                nation can sail ('ships' on a nation: the kinds, none where it has no coast). A nation with
+//                                'only: sea' (Japan, the dominions) is for a battle at sea alone.
+// A spec: { domain: 'land' | 'air' | 'sea', place, size, role: 'att' | 'def', kind?: 'bomb' | 'superiority', seed?,
 //           me: { nat, kit?, train?, buys?, works? }, them: { nat, kit?, train?, buys?, works? } }
-// A side's buys: { inf: 2, arm: 1, ... } on land, { ftr: 2, bmr: 3 } in the air; null or absent: the computer picks.
+// A side's buys: { inf: 2, arm: 1, ... } on land, { ftr: 2, bmr: 3 } in the air, { bb: 1, ca: 3, dd: 2 } at sea (dd: flotillas
+// of four); null or absent: the computer picks.
 
-import { addCorps, assess, computeSupply, createGame, frontage, setWar, DEFENCE } from '../../../src/campaign/game';
+import { addCorps, assess, computeSupply, createGame, frontage, nationOf, setWar, DEFENCE } from '../../../src/campaign/game';
 import { startOpen } from '../../../src/campaign/staff';
 import { PRODUCTION, corpsName } from '../../../src/campaign/economy';
 import { ARSENAL } from '../../../src/campaign/arsenal';
-import { STACK, type Corps, type Game, type Kind, type Region } from '../../../src/campaign/types';
+import { STACK, type Corps, type Fleet, type Game, type Kind, type Region } from '../../../src/campaign/types';
 import { landTicket } from '../../../src/battle/land/ticket';
+import { seaAfter, type FieldLook } from '../../../src/battle/sea/desk';
+import { foughtOf } from '../../../src/battle/sea/handoff';
+import { DICE, waterOf } from '../../../src/battle/sea/numbers';
+import { fleetTicket, ownWaterOn, sailorsOn, seaTicket, setOwnWater, setSailors } from '../../../src/battle/sea/ticket';
+import { SEA_CLASSES, type SeaClass, type SeaShips, type SeaTicket } from '../../../src/battle/sea/types';
+import type { FieldResult } from '../../../src/battle/core/types';
+import { openCarriers } from '../../../src/campaign/carriers';
+import { NAVY, addFleet, fleetAction, fleetPower, seaField, seaRng } from '../../../src/campaign/navy';
+import { techMul } from '../../../src/campaign/research';
 import { kitYear } from '../../../src/campaign/tech';
 import { setTankStand, setTankWorth, tankStandOn, tankWorthOn } from '../../../src/campaign/tankcard';
 import { staffOnly } from '../../../src/battle/land/offered';
@@ -45,13 +60,17 @@ import { riverBetween } from '../../../src/campaign/rivers';
 import { realLuckFor, setRealLuck } from '../../../src/campaign/realluck';
 import { airAct } from '../../../src/campaign/airpages';
 import { afterCard, type FoughtAir } from '../../../src/campaign/airfought';
+import { turnToDate } from '../../../src/core/ticket';
 import techData from '../../../data/campaign/tech.json';
 import nationsData from '../../../data/campaign/nations.json';
 import grandData from '../../../data/campaign/grand.json';
+import worldData from '../../../data/campaign/world.json';
+import farWorldData from '../../../data/campaign/far-world.json';
+import farPacificData from '../../../data/campaign/far-seats-pacific.json';
 
 // ---- What can be picked ------------------------------------------------------------------------------------------
 
-type Domain = 'land' | 'air';
+type Domain = 'land' | 'air' | 'sea';
 type Role = 'att' | 'def';
 
 export interface CustomSide { nat: string; kit?: number; train?: number; buys?: Record<string, number> | null; works?: number }
@@ -79,6 +98,19 @@ export const CUSTOM_RULES: Record<string, { set: (g: Game) => unknown; on: (g: G
 export const customRules = (war: Game | null): string[] =>
   Object.keys(CUSTOM_RULES).filter((id) => !war || war.flags['r2:' + id] !== 1 || CUSTOM_RULES[id].on(war));
 
+/**
+ * And the switches of the sea field a sea battle of his own follows: his captains mind their own side's torpedoes as they
+ * do in his war (on, as it ships, unless he has turned it off there), and men go into the water only where his war has it.
+ */
+export const SEA_RULES: Record<string, (g: Game) => void> = {
+  ownwaterrule: (g) => setOwnWater(g, true),
+  sailorsrule: (g) => setSailors(g, true),
+};
+export const seaRules = (war: Game | null): string[] => [
+  ...(!war || war.flags['r2:ownwaterrule'] !== 1 || ownWaterOn(war) ? ['ownwaterrule'] : []),
+  ...(war && sailorsOn(war) ? ['sailorsrule'] : []),
+];
+
 const TECH = techData as unknown as {
   eras: string[];
   techs: { id: string; branch: string; tier: number; needs: string[] }[];
@@ -86,6 +118,26 @@ const TECH = techData as unknown as {
 };
 const NATIONS = nationsData as unknown as Record<string, { name?: string; adj?: string; color?: string; quality?: number; dormant?: boolean }>;
 const GRAND = grandData as unknown as { nations: { id: string; small?: boolean }[] };
+
+interface Abroad { nations: Record<string, { name?: string; adj?: string; color?: string; quality?: number }>; fleets: { nat: string; ships: Partial<Record<string, number>> }[] }
+/** The campaign's books of the wider world: its nations and their fleets of the first day, whichever chart is in play. */
+const ABROAD = [worldData, (farWorldData as unknown as { world: Abroad }).world, (farPacificData as unknown as { world: Abroad }).world] as unknown as Abroad[];
+/**
+ * The sea powers of the wider world, for a battle at sea alone (no battlefield of theirs is on the chart): Japan, the
+ * dominions, and whoever else those books give a warship. A nation's row says so: 'only: sea'.
+ */
+const SEA_NATIONS: Abroad['nations'] = Object.fromEntries(ABROAD.flatMap((w) => Object.entries(w.nations))
+  .filter(([id, n]) => !!n?.name && !NATIONS[id] && (!!plansOf(id) || firstDay(id).some((s) => (s.bb ?? 0) + (s.ca ?? 0) + (s.dd ?? 0) > 0))));
+const nationRow = (id: string) => NATIONS[id] ?? SEA_NATIONS[id];
+/** A nation's fleets of the first day, by the campaign's books. */
+function firstDay(nat: string): Partial<Record<string, number>>[] {
+  return [NAVY as unknown as Abroad, ...ABROAD].flatMap((w) => w.fleets.filter((f) => f.nat === nat).map((f) => f.ships));
+}
+/** The great power whose plans a nation builds its ships by, or null: its own, or its mother country's (arsenal.json 'plans'). */
+function plansOf(nat: string): string | null {
+  const { great, kin } = (ARSENAL as unknown as { plans: { great: string[]; kin: Record<string, string> } }).plans;
+  return great.includes(nat) ? nat : kin[nat] ?? null;
+}
 
 /** The equipment generations, as the tech tree's own eras name them: a side fields everything its era and those before bring. */
 export const KITS = [1, 2, 3, 4].map((tier) => ({ tier, name: TECH.eras[tier] ?? `Era ${tier}`, year: [1939, 1940, 1941, 1943, 1944][tier] }));
@@ -108,6 +160,15 @@ export const SIZES = [
   { id: 'battle', name: 'A battle', land: 200, air: 100, blurb: 'Three or four corps a side, or a raid of five or six hundred aircraft.' },
   { id: 'great', name: 'A great battle', land: 300, air: 150, blurb: 'As many corps as the ground has room for, or a raid of near a thousand aircraft.' },
 ];
+/**
+ * The same sizes at sea, in the arsenal's price of ships: set so that a navy of cruisers and destroyers can buy about the
+ * weight a battle fleet does (measured: tests/custom-sea.test.ts), but for the great battle, where battleships tell.
+ */
+const SEA_SIZES: Record<string, { sea: number; seaBlurb: string }> = {
+  clash: { sea: 100, seaBlurb: 'A battleship a side, or a few cruisers, with destroyers.' },
+  battle: { sea: 140, seaBlurb: 'Two battleships a side, with cruisers and destroyers.' },
+  great: { sea: 200, seaBlurb: 'The battle fleets: three battleships and a carrier a side, with their cruisers and destroyers.' },
+};
 
 /** The land price list: the grand campaign's own corps (production.json builds and the arsenal's guns and engineers). */
 const LAND_KINDS: Kind[] = ['inf', 'mtn', 'mot', 'arm', 'art', 'eng'];
@@ -169,32 +230,55 @@ export const AIR_PLACES = [
   { id: 'epirus', region: 'Epirus', from: 'Apulia', month: 4, name: 'Over Epirus', blurb: 'Mountains running down to the Ionian Sea.' },
 ];
 
+/**
+ * The seas: open water of the world's, each in one month, by the places the campaign's charts give them. 'key' is the
+ * sea's own on the charts and 'sea' its name there; the far seas are on the whole-world chart alone, so a battle here
+ * carries its sea's name, place and water with it and asks nothing of the chart in play. No coast is in it: neither
+ * side's aircraft reach it from the land.
+ */
+export const SEA_PLACES = [
+  { id: 'nsea', key: 'nsea', sea: 'North Sea', at: [56.3, 3.2], month: 5, name: 'The North Sea', blurb: 'Grey, shallow water between narrow coasts, under quick-changing skies.' },
+  { id: 'norw', key: 'norw', sea: 'Norwegian Sea', at: [66.2, 4.0], month: 3, name: 'The Norwegian Sea in winter', blurb: 'Cold, rough water far to the north, and short grey days.' },
+  { id: 'channel', key: 'channel', sea: 'English Channel', at: [50.1, -1.2], month: 6, name: 'The English Channel', blurb: 'Narrow water in the long light of June.' },
+  { id: 'ionian', key: 'ionian', sea: 'Ionian Sea', at: [37.3, 18.3], month: 7, name: 'The Ionian Sea', blurb: 'Blue Mediterranean water in high summer: ships are seen from far off.' },
+  { id: 'atlantic', key: 'midnatl', sea: 'North Atlantic', at: [47.5, -33.0], month: 10, name: 'The open Atlantic', blurb: 'A long autumn swell, a thousand miles from any harbour.' },
+  { id: 'caribbean', key: 'caribbean', sea: 'Caribbean Sea', at: [15.2, -75.5], month: 2, name: 'The Caribbean', blurb: 'Warm blue water and a steady trade wind.' },
+  { id: 'coral', key: 'coral', sea: 'Coral Sea', at: [-15.0, 152.0], month: 5, name: 'The Coral Sea', blurb: 'Tropical water between the reefs and the islands.' },
+  { id: 'philippine', key: 'philippine', sea: 'Philippine Sea', at: [19.0, 132.0], month: 10, name: 'The wide Pacific', blurb: 'Deep, warm, empty ocean to every horizon.' },
+];
+
 const byId = <T extends { id: string }>(list: T[], id: string): T | undefined => list.find((x) => x.id === id);
 
 /** A nation's own place on the training ladder: the highest rung at or under its record (nations.json quality). */
 export function trainingOf(nat: string): number {
-  const q = NATIONS[nat]?.quality ?? 0.85;
+  const q = nationRow(nat)?.quality ?? 0.85;
   let at = 0;
   TRAINING.forEach((t, i) => { if (t.q <= q + 1e-6) at = i; });
   return at;
 }
 
 /** The nations that can fight: every one the campaign knows, the great powers first in the grand campaign's order. */
-function nationList() {
-  const order = GRAND.nations.filter((n) => !n.small).map((n) => n.id);
-  return Object.entries(NATIONS)
+function nationList(more: typeof NATIONS = {}) {
+  // (Japan with them at sea: a great power by the arsenal's own word)
+  const order = [...GRAND.nations.filter((n) => !n.small).map((n) => n.id), ...Object.keys(more).filter((id) => plansOf(id) === id)];
+  return Object.entries({ ...NATIONS, ...more })
     .filter(([id, n]) => !id.startsWith('_') && !!n?.name)
     .map(([id, n]) => ({ nat: id, name: n.name!, adj: n.adj ?? id, color: n.color ?? '#888888', major: order.includes(id), train: trainingOf(id) }))
     .sort((a, b) => (a.major !== b.major ? (a.major ? -1 : 1) : a.major ? order.indexOf(a.nat) - order.indexOf(b.nat) : a.name.localeCompare(b.name)));
 }
 
-export function customOffer() {
+/** Why the sea is shown and locked at a table that cannot command it. */
+const SEA_SHUT = 'Sea battles of your own come once the 3D sea battle can be commanded and has passed the Mac\'s speed check and the art director.';
+
+/** 'can.sea': the table can command a fleet (the 3D game's row `seacommand`), and the sea is offered with the rest. */
+export function customOffer(can?: { sea?: boolean }) {
+  const sea = !!can?.sea;
   return {
-    nations: nationList(),
+    nations: sea ? nationList(SEA_NATIONS).map((n) => ({ ...n, ships: shipsOf(n.nat), ...(SEA_NATIONS[n.nat] ? { only: 'sea' } : {}) })) : nationList(),
     kits: KITS,
     kit: 3,
     training: TRAINING.map(({ id, name, blurb }) => ({ id, name, blurb })),
-    sizes: SIZES,
+    sizes: sea ? SIZES.map((x) => ({ ...x, ...SEA_SIZES[x.id] })) : SIZES,
     size: 'battle',
     land: { buys: landBuys(), works: { label: 'Fieldworks', cost: WORKS_COST, blurb: 'The defence digs in before the battle: trenches, wire and gun pits. Only the defending side can have them.' } },
     air: {
@@ -207,8 +291,9 @@ export function customOffer() {
     },
     places: LAND_PLACES.map(({ id, region, month, name, blurb }) => ({ id, region, month, name, blurb })),
     airPlaces: AIR_PLACES.map(({ id, region, month, name, blurb }) => ({ id, region, month, name, blurb })),
-    // (the sea: the 3D sea scene is watched, not yet commanded, and has not passed the Mac's 45 frames a second: none yet)
-    sea: { open: false, why: 'Sea battles of your own come once the 3D sea battle can be commanded and has passed the Mac\'s speed check and the art director.' },
+    // (the sea: shown and locked, with why, until the table says it can command one)
+    sea: sea ? { open: true, why: '', buys: seaBuys() } : { open: false, why: SEA_SHUT },
+    ...(sea ? { seaPlaces: SEA_PLACES.map(({ id, sea: region, month, name, blurb }) => ({ id, region, month, name, blurb })) } : {}),
   };
 }
 
@@ -216,11 +301,39 @@ export function customOffer() {
 
 function budgetOf(spec: CustomSpec): number {
   const s = byId(SIZES, spec.size) ?? SIZES[1];
-  return spec.domain === 'air' ? s.air : s.land;
+  return spec.domain === 'sea' ? SEA_SIZES[s.id].sea : spec.domain === 'air' ? s.air : s.land;
 }
 
 const landCost = (kind: string): number => landBuys().find((b) => b.kind === kind)?.cost ?? Infinity;
 const airCost = (kind: string): number => airBuys().find((b) => b.kind === kind)?.cost ?? Infinity;
+
+/** The ships' price list: the arsenal's own, destroyers in flotillas of four. Submarines fight no fleet action. */
+const SHIPS = ARSENAL.ships as Record<string, { label: string; count: number; cost: number; blurb: string }>;
+function seaBuys(): Buy[] {
+  return SEA_CLASSES.map((k) => ({ kind: k, label: SHIPS[k].label, divs: 0, count: SHIPS[k].count, cost: SHIPS[k].cost, blurb: SHIPS[k].blurb, fights: k !== 'cv' }));
+}
+const seaCost = (kind: string): number => (SEA_CLASSES.includes(kind as SeaClass) ? SHIPS[kind].cost : Infinity);
+const costFor = (spec: CustomSpec): ((kind: string) => number) => (spec.domain === 'sea' ? seaCost : spec.domain === 'air' ? airCost : landCost);
+/**
+ * The most ships a side can bring: with both sides full, the ships of the biggest action the 3D sea has been shown and
+ * timed with (the recording off Samar, thirty-six in all).
+ */
+const SEA_ROOM = 18;
+/** Ships in a side's buys: a flotilla is four. */
+const shipsIn = (buys: Record<string, number> | null | undefined): number => SEA_CLASSES.reduce((n, k) => n + Math.max(0, Math.floor(buys?.[k] ?? 0)) * SHIPS[k].count, 0);
+
+/**
+ * What a nation can sail, by the campaign's own rules: battleships and carriers are the great powers', and those who hold
+ * a great power's plans (the dominions Britain's, Vichy and Free France the French); a smaller navy has a battleship only
+ * where its fleet of the first day has one. Cruisers and destroyers are any nation's with a coast of its own. None for a
+ * nation with no coast.
+ */
+export function shipsOf(nat: string): SeaClass[] {
+  readTerrain();
+  const plans = plansOf(nat), first = firstDay(nat);
+  if (!plans && !SEA_NATIONS[nat] && !COAST.has(nat)) return [];
+  return SEA_CLASSES.filter((k) => k === 'ca' || k === 'dd' || plans || first.some((f) => (f[k] ?? 0) > 0));
+}
 
 /** The most air groups a side can bring: each a wing of a hundred, as the campaign's arsenal sells them. */
 const AIR_ROOM = 9;
@@ -232,6 +345,7 @@ const AIR_ROOM = 9;
  */
 function roomOf(spec: CustomSpec, who: 'me' | 'them', terrain: string, defWorks: boolean): number {
   if (spec.domain === 'air') return AIR_ROOM;
+  if (spec.domain === 'sea') return SEA_ROOM;
   const attacking = (who === 'me') === (spec.role === 'att');
   if (!attacking) return STACK;
   return frontage({ terrain } as Region) + (defWorks ? DEFENCE.frontage.guns : 0);
@@ -244,10 +358,10 @@ function roadsOf(spec: CustomSpec, who: 'me' | 'them', terrain: string): number 
 }
 
 function spentOf(spec: CustomSpec, side: CustomSide, defending: boolean): number {
-  const cost = spec.domain === 'air' ? airCost : landCost;
+  const cost = costFor(spec);
   let total = 0;
   for (const [k, n] of Object.entries(side.buys ?? {})) total += cost(k) * Math.max(0, Math.floor(n || 0));
-  if (defending && side.works) total += spec.domain === 'air' ? flakCost(Math.floor(side.works)) : WORKS_COST * Math.min(1, Math.max(0, Math.floor(side.works)));
+  if (defending && side.works && spec.domain !== 'sea') total += spec.domain === 'air' ? flakCost(Math.floor(side.works)) : WORKS_COST * Math.min(1, Math.max(0, Math.floor(side.works)));
   return total;
 }
 
@@ -255,12 +369,14 @@ function terrainOf(spec: CustomSpec): string {
   const p = spec.domain === 'air' ? byId(AIR_PLACES, spec.place) : byId(LAND_PLACES, spec.place);
   return p ? (REGION_TERRAIN.get(p.region) ?? 'plains') : 'plains';
 }
-/** Each battlefield's ground, read once from a fresh campaign (the map's own terrain). */
+/** Each battlefield's ground, and the nations with a coast of their own, read once from a fresh campaign (the map's own). */
 const REGION_TERRAIN = new Map<string, string>();
+const COAST = new Set<string>();
 function readTerrain(): void {
   if (REGION_TERRAIN.size) return;
   const g = createGame(1, null);
   for (const r of g.regions) REGION_TERRAIN.set(r.name, r.terrain);
+  for (const z of g.seas) for (const id of z.coast) if (!g.regions[id].overseas) COAST.add(g.regions[id].owner);
 }
 
 // ---- The computer's own pick ---------------------------------------------------------------------------------------
@@ -335,8 +451,38 @@ function pickAir(budget: number, attacking: boolean, kind: string): { buys: Reco
   return { buys, works };
 }
 
+/**
+ * The computer's fleet: its treasury spent as an admiralty builds a battle fleet. Battleships its weight where the nation
+ * has them, cruisers and a screen of destroyers with them, and a carrier once two battleships stand in front of her; a navy
+ * with neither sails cruisers and destroyers. Of every mix the treasury pays for and the sea has room for, the one that
+ * leaves the least unspent and stands nearest those shares. Neither side's pick reads the other's.
+ */
+function pickSea(budget: number, has: SeaClass[]): { buys: Record<string, number>; works: number } {
+  const shares: Record<SeaClass, number> = has.includes('bb') ? { bb: 0.5, cv: has.includes('cv') ? 0.13 : 0, ca: 0.21, dd: 0.16 } : { bb: 0, cv: 0, ca: 0.65, dd: 0.35 };
+  const most = (k: SeaClass, left: number, room: number): number => (has.includes(k) ? Math.min(Math.floor(left / seaCost(k)), Math.floor(room / SHIPS[k].count)) : 0);
+  let best: Record<string, number> = {}, bestAt = -Infinity;
+  for (let bb = 0; bb <= most('bb', budget, SEA_ROOM); bb++) {
+    const m1 = budget - bb * seaCost('bb'), r1 = SEA_ROOM - bb;
+    for (let cv = 0; cv <= (bb > 1 ? Math.min(1, most('cv', m1, r1)) : 0); cv++) {
+      const m2 = m1 - cv * seaCost('cv'), r2 = r1 - cv;
+      for (let ca = 0; ca <= most('ca', m2, r2); ca++) {
+        const dd = most('dd', m2 - ca * seaCost('ca'), r2 - ca * SHIPS.ca.count);
+        if (!dd) continue; // (no fleet sails without a screen)
+        const mix: Record<SeaClass, number> = { bb, cv, ca, dd }, spent = SEA_CLASSES.reduce((n, k) => n + mix[k] * seaCost(k), 0);
+        const at = 2 * (spent / budget) - SEA_CLASSES.reduce((n, k) => n + Math.abs(mix[k] * seaCost(k) / budget - shares[k]), 0);
+        if (at > bestAt + 1e-9) { bestAt = at; best = mix; }
+      }
+    }
+  }
+  return { buys: Object.fromEntries(Object.entries(best).filter(([, n]) => n > 0)), works: 0 };
+}
+
 export function customArmy(spec: CustomSpec, who: 'me' | 'them' = 'them') {
   readTerrain();
+  if (spec.domain === 'sea') {
+    const mine = who === 'me' ? spec.me : spec.them, pick = pickSea(budgetOf(spec), shipsOf(mine.nat));
+    return { ...pick, spent: spentOf(spec, { ...mine, ...pick }, false), budget: budgetOf(spec), room: SEA_ROOM };
+  }
   const terrain = terrainOf(spec);
   const attacking = (who === 'me') === (spec.role === 'att');
   const other = who === 'me' ? spec.them : spec.me;
@@ -369,19 +515,40 @@ export function customCheck(raw: CustomSpec) {
   const spec = settled(raw);
   const budget = budgetOf(spec);
   const terrain = terrainOf(spec);
-  const place = spec.domain === 'air' ? byId(AIR_PLACES, spec.place) : byId(LAND_PLACES, spec.place);
+  const place = spec.domain === 'sea' ? byId(SEA_PLACES, spec.place) : spec.domain === 'air' ? byId(AIR_PLACES, spec.place) : byId(LAND_PLACES, spec.place);
   const defSide = spec.role === 'att' ? spec.them : spec.me;
   const defWorks = !!defSide.works;
   const sideState = (who: 'me' | 'them') => {
     const s = spec[who];
     const defending = (who === 'me') !== (spec.role === 'att');
-    const n = Object.values(s.buys ?? {}).reduce((a, b) => a + Math.max(0, Math.floor(b || 0)), 0);
+    const n = spec.domain === 'sea' ? shipsIn(s.buys) : Object.values(s.buys ?? {}).reduce((a, b) => a + Math.max(0, Math.floor(b || 0)), 0);
     const guns = Math.max(0, Math.floor(s.buys?.art ?? 0));
     return { spent: spentOf(spec, s, defending), budget, room: roomOf(spec, who, terrain, defending ? false : defWorks), roads: roadsOf(spec, who, terrain), count: n, guns, buys: s.buys ?? {}, works: s.works ?? 0 };
   };
   const me = sideState('me'), them = sideState('them');
-  const why = whyNot(spec, place, me, them);
+  const why = spec.domain === 'sea' ? whyNotSea(spec, place, me, them) : whyNot(spec, place, me, them);
   return { ok: !why, why, me, them };
+}
+
+/** Why the two fleets cannot meet yet, or null: the land's and the air's questions, and what the sea field can fight. */
+function whyNotSea(spec: CustomSpec, place: unknown, me: { spent: number; budget: number; room: number; count: number; buys: Record<string, number> }, them: typeof me): string | null {
+  if (!place) return 'Pick a sea.';
+  if (!nationRow(spec.me.nat)?.name || !nationRow(spec.them.nat)?.name) return 'Pick a nation for each side.';
+  if (spec.me.nat === spec.them.nat) return 'Pick two different nations: one for you and one for the computer.';
+  const of = (x: typeof me, k: SeaClass): number => Math.max(0, Math.floor(x.buys[k] ?? 0));
+  for (const [s, side, who] of [[me, spec.me, 'Your fleet'], [them, spec.them, 'The computer\'s fleet']] as const) {
+    const has = shipsOf(side.nat), name = nationRow(side.nat).name!;
+    if (!has.length) return `${name} has no coast, and no navy: pick a nation with a harbour.`;
+    if (s.count === 0) return `${who} has nothing in it yet.`;
+    if (s.spent > s.budget) return `${who} costs ${(s.spent * 100).toLocaleString('en-US')}, more than the treasury of ${(s.budget * 100).toLocaleString('en-US')}.`;
+    if (s.count > s.room) return `${who} has ${s.count} ships; there is room in this battle for ${s.room}.`;
+    const never = SEA_CLASSES.find((k) => of(s, k) > 0 && !has.includes(k));
+    if (never) return `${name} has no ${NAVY.classes[never].many} and could not build one: only a great power's navy can.`;
+    if (of(s, 'bb') + of(s, 'ca') + of(s, 'dd') === 0) return `${who} needs ships with guns: carriers cannot hold the sea alone.`;
+  }
+  // (the field flies no planes: an action of carriers on both sides with no battleship in it is one the staff settles)
+  if (of(me, 'cv') && of(them, 'cv') && !of(me, 'bb') && !of(them, 'bb')) return 'Carriers on both sides and no battleship: the two fleets would never come within gun range. Put a battleship in one of them.';
+  return null;
 }
 
 function whyNot(spec: CustomSpec, place: unknown, me: { spent: number; budget: number; room: number; roads: number; count: number; guns: number; buys: Record<string, number> }, them: typeof me): string | null {
@@ -450,29 +617,27 @@ function approach(g: Game, target: Region, wanted: Region | undefined): Region |
   return next[0] ?? (wanted && target.nb.includes(wanted.id) ? wanted : null);
 }
 
-function buildSandbox(raw: CustomSpec): Sandbox | null {
-  lastWhy = '';
-  const check = customCheck(raw);
-  if (!check.ok) { lastWhy = check.why ?? 'This battle cannot be fought.'; return null; }
-  const spec = settled(raw);
-  const air = spec.domain === 'air';
-  const place = air ? byId(AIR_PLACES, spec.place)! : byId(LAND_PLACES, spec.place)!;
-  const attSide = spec.role === 'att' ? spec.me : spec.them, defSide = spec.role === 'att' ? spec.them : spec.me;
-  const attNat = attSide.nat, defNat = defSide.nat;
-  const seed = (spec.seed ?? 1939) >>> 0;
-  // The grand campaign's first month, nobody else's army in it. The player's side is the one the attack is ordered for
-  // while the ticket is made (landTicket and airTicket make the attack the player could order); the ticket's sides are
-  // then marked for who commands which.
-  const g = startOpen(createGame(seed, attNat), true);
+/** The grand campaign's first month, set up afresh, in the battle's own month of the newer kit's year. */
+function openedWar(seed: number, attSide: CustomSide, defSide: CustomSide, month: number): Game {
+  const g = startOpen(createGame(seed, NATIONS[attSide.nat] ? attSide.nat : null), true);
+  // (a sea power the chart does not know: a row of its own, with nothing but its name and its workshops)
+  for (const { nat } of [attSide, defSide]) {
+    if (g.nations[nat]) continue;
+    g.nations[nat] = nationOf(nat, SEA_NATIONS[nat], -1);
+    g.nations[nat].tech = { ...g.nations.UK.tech! };
+    g.order.push(nat);
+  }
   const tier = Math.max(attSide.kit ?? 3, defSide.kit ?? 3);
-  g.turn = turnOf(KITS[Math.max(0, Math.min(3, tier - 1))].year, place.month);
+  g.turn = turnOf(KITS[Math.max(0, Math.min(3, tier - 1))].year, month);
   g.flags.custom = 1;
-  if (spec.luck) setRealLuck(g, true);
-  for (const id of raw.rules ?? []) CUSTOM_RULES[id]?.set(g);
+  return g;
+}
+/** Nobody else's armies, fleets or air in it: the battle is the two sides alone, at war with each other. */
+function emptied(g: Game, attSide: CustomSide, defSide: CustomSide): void {
+  const attNat = attSide.nat, defNat = defSide.nat;
   g.human = attNat;
   g.order = [attNat, defNat, ...g.order.filter((x) => x !== attNat && x !== defNat)];
   g.phase = 0;
-  // Nobody else's armies, fleets or air: the battle is the two armies alone.
   g.corps = [];
   for (const r of g.regions) r.units = [];
   g.airFleets = [];
@@ -483,6 +648,24 @@ function buildSandbox(raw: CustomSpec): Sandbox | null {
   setSide(g, attNat, attSide);
   setSide(g, defNat, defSide);
   setWar(g, attNat, defNat);
+}
+
+function buildSandbox(raw: CustomSpec): Sandbox | null {
+  lastWhy = '';
+  const check = customCheck(raw);
+  if (!check.ok) { lastWhy = check.why ?? 'This battle cannot be fought.'; return null; }
+  const spec = settled(raw);
+  const air = spec.domain === 'air';
+  const place = air ? byId(AIR_PLACES, spec.place)! : byId(LAND_PLACES, spec.place)!;
+  const attSide = spec.role === 'att' ? spec.me : spec.them, defSide = spec.role === 'att' ? spec.them : spec.me;
+  const attNat = attSide.nat, defNat = defSide.nat;
+  const seed = (spec.seed ?? 1939) >>> 0;
+  // The player's side is the one the attack is ordered for while the ticket is made (landTicket and airTicket make the
+  // attack the player could order); the ticket's sides are then marked for who commands which.
+  const g = openedWar(seed, attSide, defSide, place.month);
+  if (spec.luck) setRealLuck(g, true);
+  for (const id of raw.rules ?? []) CUSTOM_RULES[id]?.set(g);
+  emptied(g, attSide, defSide);
   const target = g.byName[place.region];
   const from = target ? approach(g, target, g.byName[place.from]) : null;
   if (!target || !from) { lastWhy = `${place.name} is not on this map.`; return null; }
@@ -621,12 +804,89 @@ export function customAirSettle(g: Game, kind: string, target: number, ids: numb
   g.human = rep.defNat;
   try { return { ...out, after: afterCard(g, rep, fought) }; } finally { g.human = was; }
 }
+// ---- At sea --------------------------------------------------------------------------------------------------------
+
+/** A sea battle of his own as the field takes it: its ticket, the war of its own it is booked on, and where it is fought. */
+export interface SeaBox { g: Game; ticket: SeaTicket; att: Fleet; def: Fleet; zone: Game['seas'][number]; look: FieldLook; me: Role }
+
+/**
+ * A sea battle's sandbox: the two fleets, whole, fit and with full decks, in open water no coast's aircraft reach, and no
+ * admiral named on either side. A fleet's weight is its ships' own (the campaign's fleetPower) times its training, from the
+ * ladder every nation climbs, and its kit; its flag's record at sea (navy.json quality) and traits stay out of it, as an
+ * army's do on land.
+ */
+export function seaSandbox(raw: CustomSpec): SeaBox | null {
+  lastWhy = '';
+  if (raw?.domain !== 'sea') { lastWhy = 'That is not a sea battle.'; return null; }
+  const check = customCheck(raw);
+  if (!check.ok) { lastWhy = check.why ?? 'This battle cannot be fought.'; return null; }
+  const spec = settled(raw), place = byId(SEA_PLACES, spec.place)!;
+  const attSide = spec.role === 'att' ? spec.me : spec.them, defSide = spec.role === 'att' ? spec.them : spec.me;
+  const g = openedWar((spec.seed ?? 1939) >>> 0, attSide, defSide, place.month);
+  for (const id of raw.rules ?? []) SEA_RULES[id]?.(g);
+  emptied(g, attSide, defSide);
+  // (a far sea is not on every chart: the battle is then booked in another, and carries this one's name and water)
+  const zone = g.seas.find((z) => z.key === place.key) ?? g.seas[0];
+  const fleet = (s: CustomSide): Fleet => {
+    const ships: SeaShips & { ss: number } = { bb: 0, cv: 0, ca: 0, dd: 0, ss: 0 };
+    for (const k of SEA_CLASSES) ships[k] = Math.max(0, Math.floor(s.buys?.[k] ?? 0)) * SHIPS[k].count;
+    const adj = g.nations[s.nat].adj;
+    const f = addFleet(g, { nat: s.nat, name: `${adj} Fleet`, base: '', port: 'its home port', home: zone.key, zone: zone.key, duty: 'patrol', ships } as never);
+    f.zone = zone.id; f.stance = 'patrol'; f.ready = 1; f.admiral = null;
+    return f;
+  };
+  const att = fleet(attSide), def = fleet(defSide);
+  // The carriers' wings, raised with their decks full as a campaign opens them.
+  delete g.flags.carriers;
+  openCarriers(g);
+  // What each fleet weighs beside its ships: its training and its kit, in place of all the campaign multiplies them by.
+  const mulOf = (s: CustomSide): number => trainOf(s) * techMul(g, s.nat, 'navy');
+  const weigh = (f: Fleet, s: CustomSide): number => (fleetPower(g, f) / fleetTicket(g, f, 'att').mul) * mulOf(s);
+  const A = weigh(att, attSide), D = weigh(def, defSide);
+  const t = seaTicket(g, { turn: g.turn, zone: zone.id, nat: att.nat, mine: [att.id], met: [def.id], A, D, airA: 0, airD: 0 });
+  t.place.fleets[0].mul = mulOf(attSide);
+  t.place.fleets[1].mul = mulOf(defSide);
+  const water = sailorsOn(g) ? waterOf(place.key, place.month - 1) : null;
+  const { sailors: _band, ...rest } = t.place;
+  const ticket: SeaTicket = {
+    ...t,
+    seed: (spec.seed ?? 1939) >>> 0,
+    title: `A battle of your own: ${place.name.replace(/^The /, 'the ')}`.replace(/: the /, ': The '),
+    place: { ...rest, zoneName: place.sea, ...(water ? { sailors: { water } } : {}) },
+    reckoning: { A, D, odds: A / D, dice: DICE, even: 1 },
+    att: { ...t.att, human: spec.role === 'att' },
+    def: { ...t.def, human: spec.role === 'def' },
+  };
+  const { year, month } = turnToDate(g.turn);
+  return { g, ticket, att, def, zone, look: { when: { year, month }, latLon: [place.at[0], place.at[1]] }, me: spec.role };
+}
+const trainOf = (s: CustomSide): number => TRAINING[Math.max(0, Math.min(TRAINING.length - 1, s.train ?? trainingOf(s.nat)))].q;
+
+/**
+ * The battle booked on the war of its own, by the campaign's own fleet action, for what the field leaves to it: handed to
+ * the staff, the ships their settlement cost each side in all, which the after card then tells.
+ */
+export function customSeaSettle(box: SeaBox, r: FieldResult): object {
+  const { g, att, def, zone, ticket, me } = box;
+  let told: Record<Role, SeaShips> | undefined;
+  if ((r.extra as { toDice?: boolean } | undefined)?.toDice) {
+    const was = seaField.fought, fought = foughtOf(r);
+    seaField.fought = () => fought;
+    try {
+      const rep = fleetAction(g, zone, att.nat, [att], [def], seaRng(g, 'custom'), 0, 0);
+      const only = ({ bb, cv, ca, dd }: SeaShips): SeaShips => ({ bb, cv, ca, dd });
+      told = { att: only(rep.att[0].sunk), def: only(rep.def[0].sunk) };
+    } catch { told = undefined; } finally { seaField.fought = was; }
+  }
+  return { after: seaAfter(ticket, r, me, { told }) };
+}
+
 /**
  * The calls the table takes. 'luck' answers whether a land battle of his own is fought with luck like real battles: the
  * war he has open says so where he switched it, and with none open it is on, as it ships.
  * 'rules': the campaign switches a land battle of his own follows (customRules).
  */
-export function customCalls(h: { luck?: () => boolean; rules?: () => string[]; airStartOn?: (g: Game, kind: string, target: number, ids: number[], nat: string, me: Role, settle?: (fought?: FoughtAir) => unknown) => unknown }) {
+export function customCalls(h: { luck?: () => boolean; rules?: () => string[]; seaRules?: () => string[]; seaStartOn?: (ticket: SeaTicket, P: FieldLook, settle: (r: FieldResult) => object) => unknown; airStartOn?: (g: Game, kind: string, target: number, ids: number[], nat: string, me: Role, settle?: (fought?: FoughtAir) => unknown) => unknown }) {
   return {
     customOffer,
     customArmy: (spec: CustomSpec, who?: 'me' | 'them') => customArmy(spec, who === 'me' ? 'me' : 'them'),
@@ -642,6 +902,10 @@ export function customCalls(h: { luck?: () => boolean; rules?: () => string[]; a
       // (the raid is the attacker's: his when he attacks, the computer's when he defends)
       const me: Role = spec.role === 'def' ? 'def' : 'att';
       return h.airStartOn(box.g, box.kind, box.target, box.ids, box.g.human ?? '', me, (f) => customAirSettle(box.g, box.kind, box.target, box.ids, me, f));
+    },
+    customSeaStart(spec: CustomSpec) {
+      const box = seaSandbox(spec && { ...spec, ...(spec.rules === undefined && h.seaRules ? { rules: h.seaRules() } : {}) });
+      return box && h.seaStartOn ? h.seaStartOn(box.ticket, box.look, (r) => customSeaSettle(box, r)) : null;
     },
   };
 }

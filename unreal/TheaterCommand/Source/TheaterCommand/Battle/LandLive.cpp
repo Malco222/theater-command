@@ -467,6 +467,7 @@ namespace
 		// item 145: AirBattleCity.cpp, AirCityFire, AirLookBack.)
 		{ TEXT("flyCityBurns"), TEXT("The city burns after the bombs"), TEXT("In the battle in the air, bombs that land among houses, works or woods start fires that take hold and burn to the end of the battle, each under a column of smoke that leans down the wind. Once a battle, as your bombers leave, the camera looks back past one of them at the burning target for seven seconds. Picking a group, a drag or a zoom gives you the camera back. Off: the bombs' dust drifts away and nothing burns."), TEXT("TheaterAirNoCityBurns"), false, TEXT("TheaterAirCityBurns") },
 		{ TEXT("flyGroundFire"), TEXT("Filmed fire on the ground and on ships"), TEXT("In the battle in the air, a burning city, burning ships and burning oil show moving flames under rolling black smoke, the same as in the sea battles. Off: the drawn orange tongues."), TEXT("TheaterAirNoGroundFire"), false, TEXT("TheaterAirGroundFire") },
+		{ TEXT("flySharpTown"), TEXT("The target seen close"), TEXT("In the battle in the air, the middle of the bombed town is painted four times as fine: every house has its roof, its yard and its shadow, and fires burn it house by house, its rooms glowing and its walls left standing black. Off: the town is as blurred as the country round it."), TEXT("TheaterAirNoSharpTown"), false, TEXT("TheaterAirSharpTown") },
 		{ TEXT("flyFineShips"), TEXT("Detailed ships under the bombers"), TEXT("In the battle in the air, the ships below are the sea battles' detailed ones, Akagi, Kaga, Soryu, Hiryu and Arizona each her own, and bombs, torpedoes and fires leave holes and burnt decks on them. Off: the plainer ships, never marked."), TEXT("TheaterAirNoFineShips"), false, TEXT("TheaterAirFineShips") },
 		// (Far airscrews a faint blur, release 2: Brian, 27 November 2026 01:23:16Z, "yeah the far propellers don't move and
 		// dont look good"; his picture of the Overview showed each far B-17's airscrew a big solid disc with a yellow rim,
@@ -618,7 +619,7 @@ namespace
 		{ TEXT("flyRealWreck"), TEXT("Wreckage cut from the aircraft"), TEXT("When an aircraft breaks up, what falls is its own wing, tail, body and nose, in its own paint, torn ragged and scorched with broken ribs showing, and one that has lost a wing falls without it. Off: every piece is a flat grey board."), TEXT("TheaterAirNoRealWreck"), false, TEXT("TheaterAirRealWreck") },
 		// (Item 25, "if you click on a plane it locks on to it and you can follow around it with a 360 view. if you click off
 		// it then you can move around again": Battle/FreeEye's boom about the aircraft clicked, its label under it.)
-		{ TEXT("flyLockOn"), TEXT("Click an aircraft to fly with it"), TEXT("In the battle in the air, click an aircraft and the camera flies with it: drag to turn all the way round it, scroll to zoom, and a label says its type, squadron and pilot where known. Click the sky or press Esc to let go. Off: a click picks squadrons only."), TEXT("TheaterAirNoLockOn"), false, TEXT("TheaterAirLockOn") },
+		{ TEXT("flyLockOn"), TEXT("Click an aircraft to fly with it"), TEXT("In the battle in the air, click an aircraft and the camera flies with it: drag to turn all the way round it, scroll to zoom, and a label says its type, squadron and pilot where known. Click a ship and the camera goes down to her the same way. Click the sky or press Esc to let go. Off: a click picks squadrons only."), TEXT("TheaterAirNoLockOn"), false, TEXT("TheaterAirLockOn") },
 		// ---- (The air rules helper's three rows, release 2: Brian's list of 11 December 2026, items 19, 21 and 22. Each
 		// changes what the air battle counts, not only what it shows, so each is a rule of the rules (src/battle/air/rules.ts),
 		// off here until Release2Ship.cpp ships it; the air battle reads all three once as it opens and tells the rules
@@ -931,7 +932,7 @@ bool FLandLive::Start(const FString& InKey, int32 InSeed, const FString& InMe, b
 		if (RuleKey.StartsWith(TEXT("fly"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("noseArt"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("unitColours"), ESearchCase::CaseSensitive)
 			|| RuleKey.Equals(TEXT("b17Fine"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("airRealPace"), ESearchCase::CaseSensitive))
 		{
-			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyGroundFire, flyFineShips, flyHoldFight, flyShipStruck, flyShipFilm, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
+			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyGroundFire, flySharpTown, flyFineShips, flyHoldFight, flyShipStruck, flyShipFilm, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
 		}
 		bool bOn = RuleDrawn(R) && RuleNow(LandRuleTable[R].Key); // (a row not drawn on the card is off: RuleDrawn)
 		if (bOn && RuleKey.Equals(TEXT("crossing"), ESearchCase::CaseSensitive) && !KnocksDown())
@@ -1054,10 +1055,11 @@ void FLandLive::Begin()
 	if (Wake) Wake->Trigger();
 }
 
-void FLandLive::Field(const FString& HedgesJson, const FString& GatesJson, const FString& SolidsJson, const FString& DecksJson, const FString& TrunksJson)
+void FLandLive::Field(const FString& HedgesJson, const FString& GatesJson, const FString& SolidsJson, const FString& DecksJson, const FString& TrunksJson, const FString& DigsJson)
 {
+	const FString Trunks = !TrunksJson.IsEmpty() ? TEXT(",") + TrunksJson : DigsJson.IsEmpty() ? FString() : FString(TEXT(",null"));
 	Requests.Enqueue({ TEXT("hedges"), TEXT("landHedges"), TEXT("[") + HedgesJson + TEXT(",") + GatesJson + TEXT(",") + SolidsJson + TEXT(",") + DecksJson
-		+ (TrunksJson.IsEmpty() ? FString() : TEXT(",") + TrunksJson) + TEXT("]"), FString() });
+		+ Trunks + (DigsJson.IsEmpty() ? FString() : TEXT(",") + DigsJson) + TEXT("]"), FString() });
 	if (Wake) Wake->Trigger();
 }
 

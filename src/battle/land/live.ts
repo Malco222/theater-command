@@ -1229,6 +1229,17 @@ export class LiveBattle {
   }
 
   /**
+   * The places for men in the trenches the 3D field dug where a block stands dug in (release 2, the switch "trenches"),
+   * for the drawn men only: they stand in them and fire over the bank. The fight never reads them. x, y, what it is in and
+   * which trench, of each, one after another; how many it took.
+   */
+  trenches(list: ArrayLike<number>): number {
+    const n = this.drill.trenchesOn(list);
+    if (n && this.sim.t <= 0) this.replace();
+    return n;
+  }
+
+  /**
    * The 3D field's bridges as it drew them over its river (Brian, 23 December 2026: "they should only go over bridges"),
    * for the drawn vehicles and stretchers only: the drill takes them over their decks and keeps them off the water. The
    * fight never reads them. How many can be crossed.

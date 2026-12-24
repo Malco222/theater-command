@@ -188,6 +188,8 @@ export interface Directive {
   hard?: boolean;
   /** A town the cabinet has asked for before in this war. */
   again?: boolean;
+  /** For a town to take: the enemy's divisions at it as the order was written, in the field and in the town (government.ts outgrown). */
+  foes?: number;
   /** For a town to take (release 2, government.ts cabinetAlarmOn): the last month it was set aside in, because his country could fall. */
   held?: number;
   /** For 'hold': true once the place has been attacked or besieged while the order ran, and the last battle report read. */
@@ -481,11 +483,16 @@ export interface Build {
   vetLost?: [number, number];
   /** (Release 2, lines.ts, behind the switch 'Quick building') The city whose factory line, drill ground or slip it holds until it is handed over. */
   line?: number;
+  /** (Release 2, arsenal.ts harbourSite, behind the switch 'Quick building') A shipyard ordered where there was no harbour: one is built with it. */
+  harbour?: boolean;
   /** (Release 2, unitcards.ts, behind its switch) Months cut off its forming by rush orders, and what they cost (part of 'cost'). */
   rush?: number;
   rushPaid?: number;
   /** (Release 2, unitcards.ts 'Hand-me-down guns', behind its switch) Raised on old guns from the depot: the month they were left there. */
   handDown?: number;
+  /** (Release 2, billets.ts) The corps at home, by its id, that these divisions were ordered for: they form none of their own. And the month a corps was ready with no room anywhere to form up. */
+  joins?: number;
+  waits?: number;
 }
 
 /** One line of a unit's diary: the month, what happened, where (a region, or a sea for a fleet), and a number that goes with it. */

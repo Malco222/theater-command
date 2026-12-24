@@ -28,6 +28,7 @@ struct FGeometry
 	FVector2D Size;
 	float Scale = 2.0f;
 	FVector2D GetLocalSize() const { return Size; }
+	FVector2D GetAbsoluteSize() const { return Size * static_cast<double>(Scale); }
 	FSlateLayoutTransform GetAccumulatedLayoutTransform() const { FSlateLayoutTransform T; T.Scale = Scale; return T; }
 	FPaintGeometry ToPaintGeometry() const { return { 0.0, 0.0, Size.X, Size.Y }; }
 	FPaintGeometry ToPaintGeometry(const FVector2D& Of, const FSlateLayoutTransform& At) const { return { At.By.X, At.By.Y, Of.X, Of.Y }; }

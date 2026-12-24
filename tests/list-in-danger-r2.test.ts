@@ -123,7 +123,7 @@ describe('a full treasury and no men', () => {
     expect(said!.tone).toBeUndefined();
     if (said!.t === 'NO MEN LEFT FOR A NEW CORPS') {
       expect(said!.k).toBe('page:men');
-      expect(said!.tip).toMatch(/^The treasury holds 60,000, but money buys no men and the reserve is spent\. .+ Aircraft, ships, works and town buildings take none\. A press opens THE RESERVE OF MEN\.$/);
+      expect(said!.tip).toMatch(/^The treasury holds 6,000,000, but money buys no men and the reserve is spent\. .+ Aircraft, ships, works and town buildings take none\. A press opens THE RESERVE OF MEN\.$/);
     } else expect(said!.tip).toContain('the reserve has no men left for a new corps (THE RESERVE OF MEN)');
   }, 120000);
 

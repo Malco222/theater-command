@@ -477,7 +477,13 @@ namespace
 			Begin(Kit, Over, true);
 			const Battle::View Eye = Looking(Vec(600.0, 900.0, 60.0), Vec(0.0, 0.0, 20.0));
 			Look(Kit, 0.9, Eye);
-			for (int K = 0; K < 20; ++K) { Fire(Kit, 1.0 + 0.05 * K, Rigs()[0], Vec(60.0 * (K - 10), -200.0, 0.0)); }
+			// (looked at in between, as the game does: a flash no picture has shown yet is kept until one has)
+			for (int K = 0; K < 20; ++K)
+			{
+				Fire(Kit, 1.0 + 0.05 * K, Rigs()[0], Vec(60.0 * (K - 10), -200.0, 0.0));
+				Look(Kit, 1.0 + 0.05 * K, Eye);
+				Look(Kit, 1.025 + 0.05 * K, Eye);
+			}
 			const int Is = Look(Kit, 2.2, Eye).Pieces;
 			const double MostS = Over.Numbers["muzzle.blast.most_a_second"];
 			Check(Is > 60 * 3 && Is <= static_cast<int>(2.0 * MostS + 60.0 * 4.0), "sixty turrets in a second: each its few, the rest held to the most a second", Say("%.0f pieces", Is));

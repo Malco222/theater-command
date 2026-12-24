@@ -1,7 +1,9 @@
 #include "Battle/AirStage.h"
 
+#include "Battle/AirCaps.h"
 #include "Battle/AirFeed.h"
 #include "Battle/AirGround.h"
+#include "Battle/FleetSwell.h"
 #include "Battle/NavyKin.h"
 #include "Battle/SeaFace.h"
 #include "Battle/SeaFlags.h"
@@ -3589,6 +3591,68 @@ void AAirStage::SetSeaWind(double Downwind, double Speed, const FLinearColor& Sk
 	SeaWind = FMath::Max(Speed, 0.0);
 	SeaSky = FLinearColor(SkyAtHorizon.R, SkyAtHorizon.G, SkyAtHorizon.B, 1.0f);
 	SeaGrade = FVector2D(FMath::Clamp(GradeRedBlue.X, 0.5, 1.5), FMath::Clamp(GradeRedBlue.Y, 0.5, 1.5));
+}
+
+void AAirStage::TearCaps(UTexture2D* Lace)
+{
+	// (a sea made before this has no "LaceUnits": its near whitecaps stay faded, as RaiseSea set them)
+	if (!SeaInk || !Lace || SeaInk->K2_GetScalarParameterValue(TEXT("LaceUnits")) <= 0.0f)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Stage: the whitecaps near the eye stay as they were (M_StageSea was made before the row seafoam: TC_REBUILD=M_StageSea)."));
+		return;
+	}
+	SeaInk->SetTextureParameterValue(TEXT("Lace"), Lace);
+	SeaInk->SetScalarParameterValue(TEXT("LaceUnits"), static_cast<float>(UnitsPerMetre * FMath::Max(GetActorScale3D().X, 0.0001)));
+	SeaInk->SetScalarParameterValue(TEXT("CapLace"), 1.0f);
+	SeaInk->SetScalarParameterValue(TEXT("CapNearKeep"), 1.0f);
+}
+
+void AAirStage::AirWaves()
+{
+	const FLinearColor ReadA = SeaInk ? SeaInk->K2_GetVectorParameterValue(TEXT("FoamA")) : FLinearColor(0.0f, 0.0f, 0.0f, 0.0f);
+	const FLinearColor ReadB = SeaInk ? SeaInk->K2_GetVectorParameterValue(TEXT("FoamB")) : ReadA;
+	if (ReadA.A <= 0.0f || ReadB.A <= 0.0f || (ReadA.R == 0.0f && ReadA.G == 0.0f))
+	{
+		return; // (a still sea, or the plain sheet drawn where M_StageSea is missing: no whitecaps on it)
+	}
+	// (a read's way and how much of the picture goes to the world's unit, and how much of it slides by in a second: a picture
+	// so many times as large gives up that much of each)
+	auto Sized = [](const FLinearColor& Read, double Times)
+	{
+		const float By = static_cast<float>(1.0 / Times);
+		return FLinearColor(Read.R * By, Read.G * By, Read.B * By, Read.A);
+	};
+	SeaInk->SetVectorParameterValue(TEXT("FoamA"), Sized(ReadA, AirCaps::Small));
+	SeaInk->SetVectorParameterValue(TEXT("FoamB"), Sized(ReadB, AirCaps::Large));
+	const double WorldPerMetre = UnitsPerMetre * FMath::Max(GetActorScale3D().X, 0.0001);
+	SeaInk->SetScalarParameterValue(TEXT("FoamNear"), static_cast<float>(AirCaps::Near * WorldPerMetre));
+	SeaInk->SetScalarParameterValue(TEXT("FoamSpan"), static_cast<float>(AirCaps::Span * WorldPerMetre));
+	SeaInk->SetScalarParameterValue(TEXT("FarCount"), static_cast<float>(AirCaps::Left));
+	SeaInk->SetScalarParameterValue(TEXT("FarShare"), static_cast<float>(AirCaps::Speck));
+	SeaInk->SetScalarParameterValue(TEXT("HeadFade"), static_cast<float>(AirCaps::Dulls));
+	SeaInk->SetScalarParameterValue(TEXT("TailLife"), static_cast<float>(AirCaps::Foam));
+	const bool bTears = SeaInk->K2_GetScalarParameterValue(TEXT("LaceUnits")) > 0.0f;
+	if (bTears && !SeaLace)
+	{
+		static constexpr int32 Side = 512;
+		std::vector<uint8_t> Lace;
+		FleetSwell::MakeLace(Side, Lace);
+		TArray<FColor> Pixels;
+		Pixels.SetNumUninitialized(Side * Side);
+		for (int32 K = 0; K < Pixels.Num(); ++K)
+		{
+			Pixels[K] = FColor(Lace[K * 4], Lace[K * 4 + 1], Lace[K * 4 + 2], Lace[K * 4 + 3]);
+		}
+		SeaLace = CampaignTextures::Create(Side, Side, Pixels, false, true, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("StageSeaLace")));
+	}
+	if (bTears)
+	{
+		TearCaps(SeaLace);
+	}
+	SeaInk->SetScalarParameterValue(TEXT("CapShare"), static_cast<float>(bTears ? AirCaps::Share : AirCaps::ShareWhole));
+	SeaInk->SetScalarParameterValue(TEXT("TailShare"), static_cast<float>(bTears ? 1.0 : AirCaps::FoamWhole));
+	UE_LOG(LogTheater, Display, TEXT("Stage: the breaking waves of many sizes, for an eye in the air (AIR-SCENE.md item 159; -TheaterAirOldCaps: as before), %s."),
+		bTears ? TEXT("torn into foam") : TEXT("whole: M_StageSea was made before it could tear them (TC_REBUILD=M_StageSea)"));
 }
 
 void AAirStage::Steer(int32 Id, const FVector2D& At, double Face, double Heel, double Pitch, double Heave)

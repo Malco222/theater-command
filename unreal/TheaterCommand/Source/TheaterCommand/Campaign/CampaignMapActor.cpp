@@ -3053,6 +3053,15 @@ void ACampaignMapActor::LoadMaterials()
 		UE_LOG(LogTheater, Warning, TEXT("Soft fog: M_MapShroud is missing (run Tools/build_content.sh to make it). Towns and woods out of sight are drawn lighter, but no mist lies over them."));
 	}
 	SceneryMaterial = MakeSurface(0.85f, 0.2f, 0.0f, 0.0f, Shroud);
+	// (Release 2, the BUILD screen's first look on the Mac, 24 December 2026: every Greek man, tank and aircraft came out bare
+	// grey. The studio stands high over the middle of the table, so in the towns' paint its models read the fog of war, and
+	// the weather, that lay over the middle of the map: out of that country's sight, they were drawn as unseen ground is.
+	// The studio has a matt paint of its own that knows neither, and only the film look's darker tone.)
+	StudioMaterial = MakeSurface(0.85f, 0.2f, 0.0f, 0.0f);
+	if (FilmLook::On())
+	{
+		StudioMaterial->SetVectorParameterValue(TEXT("Tint"), FLinearColor(1.0f, 0.95f, 0.88f) * FilmLook::Numbers().Town);
+	}
 	WoodsMaterial = MakeSurface(0.85f, 0.2f, 0.0f, 0.0f, Shroud);
 	// (Release 2, the land as it lies: the trees as painted cards, and the dark that lies under them and along the rivers.)
 	bTrueWoods = false;
@@ -3072,6 +3081,7 @@ void ACampaignMapActor::LoadMaterials()
 	}
 	// (and the towns, their walls and roofs cut from one painted sheet: Campaign/MapTowns.h)
 	TownMaterial = nullptr;
+	StudioTownMaterial = nullptr;
 	if (TrueLand::Towns())
 	{
 		if (UMaterialInterface* Painted = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_MapTown.M_MapTown")))
@@ -3079,6 +3089,11 @@ void ACampaignMapActor::LoadMaterials()
 			TownMaterial = UMaterialInstanceDynamic::Create(Painted, this);
 			TownMaterial->SetTextureParameterValue(TEXT("Trim"), TrueLand::TownSheet());
 			TownMaterial->SetVectorParameterValue(TEXT("Tint"), FLinearColor::White * TrueLand::Numbers().Towns);
+			// (the town in the raid's picture stands in the studio, high over the middle of the table: like StudioMaterial it knows
+			// neither the fog of war nor the weather down there, only the film look's darker tone)
+			StudioTownMaterial = UMaterialInstanceDynamic::Create(Painted, this);
+			StudioTownMaterial->SetTextureParameterValue(TEXT("Trim"), TrueLand::TownSheet());
+			StudioTownMaterial->SetVectorParameterValue(TEXT("Tint"), (FilmLook::On() ? FLinearColor(1.0f, 0.95f, 0.88f) * FilmLook::Numbers().Town : FLinearColor::White) * TrueLand::Numbers().Towns);
 		}
 		else
 		{
@@ -16481,10 +16496,10 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 		const TArray<int32> Town(Built.Triangles.GetData(), TrimmedTo);
 		Built.Triangles.RemoveAt(0, TrimmedTo);
 		Stage->CreateMeshSection(PlainAt, Built.Vertices, Town, Built.Normals, Built.Trim, Built.Colors, TArray<FProcMeshTangent>(), false);
-		Stage->SetMaterial(PlainAt++, TownMaterial);
+		Stage->SetMaterial(PlainAt++, StudioTownMaterial);
 	}
 	Stage->CreateMeshSection(PlainAt, Built.Vertices, Built.Triangles, Built.Normals, TArray<FVector2D>(), Built.Colors, TArray<FProcMeshTangent>(), false);
-	Stage->SetMaterial(PlainAt, SceneryMaterial);
+	Stage->SetMaterial(PlainAt, StudioMaterial);
 	// (release 2, tc.UI.BattlePortraits: his feet stand where the figure was built from, under the middle by its height)
 	SetStudioBackdrop(Stage, bBattleLook, -Middle.Z);
 	return true;

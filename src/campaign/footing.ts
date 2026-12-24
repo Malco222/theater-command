@@ -128,6 +128,9 @@ export function footShare(g: Game, nat: string, base: number): number {
   return s && (n.foot!.share ?? 0) > base ? n.foot!.share! : base;
 }
 
+/** The share of a country's industry that is on war work this month, as the ledger counts it. */
+export const warShare = (g: Game, nat: string): number => footShare(g, nat, baseShare(g, nat));
+
 /** Where America's climb to war work starts when its war comes: from where rearmament left it (the hook in world.ts). */
 export function rearmedAt(g: Game, nat: string): number {
   if (!footingOn(g)) return 0;

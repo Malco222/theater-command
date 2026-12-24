@@ -163,6 +163,16 @@ namespace SeaShow
 			const int I = std::min(static_cast<int>(K), 2);
 			return Row[I] + (Row[I + 1] - Row[I]) * (K - I);
 		}
+		/**
+		 * Her pitch (degrees, bow up plus) on the sea as it is drawn, which is level about her: a stern that lifts far shows
+		 * her red bottom and her screws in the open air (the Mac's pictures, 24 December). So the stern lifts by the black
+		 * band at her waterline and no farther, the bow by some more, each coming softly to its most.
+		 */
+		double InTheWater(double Pitch, double Long)
+		{
+			const double Half = 0.5 * std::max(Long, 20.0), Lift = Half * std::sin(Pitch * Deg), Most = Lift < 0.0 ? 0.8 : 2.2;
+			return std::asin(Most * std::tanh(Lift / Most) / Half) / Deg;
+		}
 		/** Three swells summed, their periods within 15% of each other, so a ship's ride never repeats (and never bobs
 		 * like a toy): about 1 at its most. */
 		double Swells(double T, double Period, double Phase)
@@ -3517,6 +3527,7 @@ namespace SeaShow
 			H.Heave = R.Heave * High * Swells(ShownT, H.PitchT * 1.05, H.Roll0 * 2.3 + 1.3) * Calm;
 			H.DiveAngle = Sinking != 0.0 ? Clamp(-std::atan(Sinking / std::max(1.5, std::fabs(H.Spd))) / Deg, -12.0, 12.0) : 0.0;
 			H.Pitch += H.DiveAngle;
+			if (H.Class != "ss") H.Pitch = InTheWater(H.Pitch, SizeOf(H.Class).Long);
 			if (H.Doing != Fate::Sinking && std::fabs(H.Heel) > Check.MostHeel)
 			{
 				Check.MostHeel = std::fabs(H.Heel);
@@ -3740,7 +3751,8 @@ namespace SeaShow
 				if (bTold && P->GunOn != On->Piece) continue;
 				if (H->NextSalvo < 0.0) H->NextSalvo = ShownT + Roll.U(1.5, Cadence(H->Class));
 				// (laid on her: a target out of a gun's arc is never fired at, its gun held at the arc's edge)
-				if (ShownT < H->NextSalvo || !bBears || std::fabs(bOneGun ? Around(Rel - H->Train) : Rel - H->Train) > 6.0) continue;
+				H->bLaid = bBears && std::fabs(bOneGun ? Around(Rel - H->Train) : Rel - H->Train) <= 6.0;
+				if (ShownT < H->NextSalvo || !H->bLaid) continue;
 				// Time of flight: about 650 m/s over the shell's arc (a battleship's at 5 km about 8 s; a destroyer's, a boat's
 				// and a merchant's lighter shells slower).
 				Fire(ShownT + Range / (H->Class == "dd" || bOneGun ? 560.0 : 650.0) + 0.5, -1.0);
@@ -6949,6 +6961,7 @@ namespace SeaShow
 			S.Elevation = H.Elev;
 			S.Aim = H.AimKey;
 			S.bFiring = H.bFiring;
+			S.NextSalvo = H.Doing == Fate::Line && H.AimKey >= 0 && H.bLaid ? H.NextSalvo : -1.0;
 			S.bAftGun = H.bAftGun;
 			S.bGunLaid = H.bGunLaid && H.Doing == Fate::Line;
 			S.ShakenAt = H.ShakenAt;
@@ -7005,6 +7018,7 @@ namespace SeaShow
 			O.Bank = A.Bank;
 			O.Speed = A.Spd;
 			O.bFalling = A.bFalling;
+			O.bToHit = A.bHit;
 			OutPlanes.push_back(O);
 		}
 		if (bWrecksMoved)
@@ -7095,6 +7109,40 @@ namespace SeaShow
 			Out += Line;
 		}
 		return Out;
+	}
+
+	void Show::InTheAir(std::vector<Coming>& Out) const
+	{
+		Out.clear();
+		std::map<int, double> Owes; // (what the battle has worn each piece by, still to be drawn as hits: the next to fall on her pay it)
+		for (const auto& Pair : Debt) Owes[Pair.first] = Pair.second.Hits;
+		std::vector<const Shells*> InTurn;
+		for (const Shells& S : Flying) InTurn.push_back(&S);
+		std::stable_sort(InTurn.begin(), InTurn.end(), [](const Shells* A, const Shells* B) { return A->Lands < B->Lands; });
+		for (const Shells* Next : InTurn)
+		{
+			const Shells& S = *Next;
+			Coming C;
+			C.bHits = S.ToldAt >= 0.0;
+			if (double& Owe = Owes[S.OnPiece]; !C.bHits && Owe >= 0.5)
+			{
+				C.bHits = true;
+				Owe -= S.Class == "bb" && Owe >= 1.5 ? 2.0 : 1.0;
+			}
+			C.From = S.From;
+			C.Lands = S.Lands;
+			C.Calibre = S.Calibre;
+			C.Count = S.Count;
+			// (as LandShells: the piece's ship in its line nearest to where they were fired from)
+			double Best = 1e18;
+			for (const ShipOut& Ship : OutShips)
+			{
+				if (Ship.Piece != S.OnPiece || Ship.Doing != Fate::Line) continue;
+				const double D = Flat(Ship.At - S.Fired);
+				if (D < Best) { Best = D; C.On = Ship.Key; }
+			}
+			Out.push_back(C);
+		}
 	}
 
 	void Show::ChargesDown(std::vector<ChargeDown>& Out) const

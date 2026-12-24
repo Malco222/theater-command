@@ -126,6 +126,16 @@ namespace FleetWake
 		double MiddleY() const { return My; }
 		double Size() const { return Across; }
 		bool Any() const { return bAny; }
+		/** The part of the picture that is not empty: its first and last points, west and south, east and north (none when !Any()). On
+		 * whole sixteens, so that the smaller copies' part is the same one halved. */
+		void Part(int (&First)[2], int (&Last)[2]) const
+		{
+			for (int K = 0; K < 2; ++K)
+			{
+				First[K] = Filled[0][K];
+				Last[K] = Filled[1][K];
+			}
+		}
 		/** Level after level: four bytes a point (fresh, old, smooth, oil), four halves a point (slope east, slope north, up, 0).
 		 * A row runs east, the first row the south edge. */
 		const std::vector<uint8_t>& Marks() const { return MarkBytes; }
@@ -138,7 +148,9 @@ namespace FleetWake
 		double Mx = 0.0, My = 0.0, Across = 1.0, Cell = 1.0;
 		bool bAny = false;
 		int Low[2] = { 0, 0 }, High[2] = { -1, -1 }; // the points touched, west and south to east and north
+		int Filled[2][2] = { { 0, 0 }, { -1, -1 } }; // (Part)
 		std::vector<float> Fresh, Old, Smooth, Oil, Up;
+		std::vector<float> Halved; // (Finish works in it)
 		std::vector<uint8_t> MarkBytes;
 		std::vector<uint16_t> ShapeHalves;
 

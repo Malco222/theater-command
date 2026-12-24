@@ -1,7 +1,8 @@
 #pragma once
 // The game's own fires in the cloud's pictures of the sea (Tools/fleet_sea/look.cpp): the effects kit (Effects/TheaterFxCore,
 // with the game's recipe) lays its flames and smoke, and they are drawn as M_SeaFire draws them (Tools/build_content.py:
-// SEA_FIRE_WHERE_HLSL and SEA_FIRE_LOOK_HLSL are this file's Look, in C++) out of Tools/sea_fire/T_SeaFire.png.
+// SEA_FIRE_WHERE_HLSL and SEA_FIRE_LOOK_HLSL are this file's Look, in C++) out of Tools/sea_fire/T_SeaFire.png. A shell's
+// column of water is M_SeaFilm's (SEA_FILM_LOOK_HLSL), out of Tools/sea_splash/T_SeaSplash.png.
 #include "../fx_lamps/fx_lamps_recipe.h"
 #include "chip.h"
 
@@ -80,6 +81,25 @@ namespace KitFires
 		}
 	};
 
+	/** A point of a filmed column of water, as Look has the rest: Of is the water's own sheet. */
+	inline Chip::float4 WaterLook(const Sheet& Of, float U, float V, const float (&Paint)[4], const float* Film, float Brightness)
+	{
+		const float OwnU = std::clamp(U, 0.004f, 0.996f), OwnV = std::clamp(V, 0.004f, 0.996f), Frame = Film[1] + 0.01f;
+		const float One = std::fmod(std::floor(Frame), 128.0f), Two = std::fmod(One + 1.0f, 128.0f), Part = Frame - std::floor(Frame);
+		auto At = [&](float Which) { return Of.Sample((std::fmod(Which, 16.0f) + OwnU) / 16.0f, (std::floor(Which / 16.0f) + OwnV) / 8.0f); };
+		const std::array<float, 4> A = At(One), B = At(Two);
+		float S[4];
+		for (size_t K = 0; K < 4; ++K) { S[K] = A[K] + (B[K] - A[K]) * Part; }
+		const float Side = std::fabs(Film[2]);
+		const float Lights = std::clamp(1.12f * std::pow((Side * (Film[2] >= 0.0f ? S[0] : S[2]) + Film[3] * S[1] + (1.0f - Side - Film[3]) * 0.5f * (S[0] + S[2])), 1.9f), 0.0f, 1.0f);
+		constexpr float Shade[3] = { 0.15f, 0.20f, 0.25f };
+		float Lit[3];
+		for (size_t K = 0; K < 3; ++K) { Lit[K] = std::pow(std::max(Paint[K], 0.0f), 2.2f) * Brightness * (Shade[K] + (1.0f - Shade[K]) * Lights); }
+		const float Thin = 1.0f - std::clamp((S[3] - Film[4]) / std::max(1.0f - Film[4], 0.02f), 0.0f, 1.0f);
+		const float Gone = 1.0f - std::clamp((1.0f - OwnV) * 6.0f, 0.0f, 1.0f);
+		return Chip::float4(Lit[0], Lit[1], Lit[2], std::clamp(Paint[3] * (1.0f - Thin * std::sqrt(Thin)) * (1.0f - Film[5] * Gone * Gone), 0.0f, 1.0f));
+	}
+
 	/** What a point of a piece shows: Spot its place on the piece's picture, Paint its colour and cover as the kit wrote them,
 	 * Film the six numbers told of the piece. Out: the light, and how much of what is behind it hides. */
 	inline Chip::float4 Look(const Sheet& Of, float U, float V, const float (&Paint)[4], const float* Film, float Brightness)
@@ -152,11 +172,24 @@ namespace KitFires
 			return true;
 		}
 		/** A burning place on a ship at rest. */
-		void Deck(int Id, double East, double North, double High, double Across) { Kit.Burn(0.0, Vec(North, East, High), Across, 1.0e6, Id, true); }
+		void Deck(int Id, double East, double North, double High, double Across, double Lasts = 1.0e6) { Kit.Burn(0.0, Vec(North, East, High), Across, Lasts, Id, true); }
 		int Draw(double Now, const Battle::View& Eye) { return Laid = Kit.Draw(Now, Eye); }
+		/** The columns of water as moving pictures out of this sheet. */
+		bool Film(const std::string& Of)
+		{
+			if (!Water.Read(Of)) { return false; }
+			Kit.SetFilmWater(true);
+			return true;
+		}
+		/** What a point of the last Draw's puff shows (Told: its FilmTold numbers). */
+		Chip::float4 Look(float U, float V, const float (&Paint)[4], const float* Told) const
+		{
+			const float Bright = static_cast<float>(Kit.PictureGain());
+			return Told[0] > 4.5f ? WaterLook(Water, U, V, Paint, Told, Bright) : KitFires::Look(Pictures, U, V, Paint, Told, Bright);
+		}
 
 		Battle Kit;
-		Sheet Pictures;
+		Sheet Pictures, Water;
 		int Laid = 0;
 
 	private:

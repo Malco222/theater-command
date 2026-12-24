@@ -471,6 +471,23 @@ public:
 	 */
 	bool ReadMonthAnswer(const FString& Json, FMonthResult& Out, FString& OutNote);
 	// ---- (end release 2, the scramble offer)
+
+	// ---- (Release 2, the row seacommand; Battle/SEA-LIVE.md.) The month may stop where a fleet of his meets the enemy
+	// (EndMonth's FMonthResult::Sea, Rules/sea-offer.ts): he takes the fleet himself (ASeaBattle::BeginLiveCall with
+	// TC.seaStart and SeaArgs) and the month is ended once more, with his result in it; or he leaves it to his staff.
+	/** TC.seaMode before TC.endMonth: whether his months stop at sea. Sent only where it changes what this load of the rules
+	 * was told (they start at "never"), and rules without the call are not asked again. */
+	bool TellSeaMode(bool bAsk);
+	/** TC.seaMode('ask', bAgain): false says "don't ask again in this war" (the tick on a card whose battle he commanded), true
+	 * forgets it (the row turned on by hand). It is kept in the war. */
+	void AskAtSeaAgain(bool bAgain);
+	/** TC.seaLeave(Key, { rest }): his staff fights it, and the month's answer is the month as they fought it, or its next
+	 * action of his; bRest: no more cards in this war. Answered as EndMonthAside answers; InThen's first word is false where
+	 * no month waited or the call failed: then TC.endMonth ends it. */
+	void SeaLeaveAside(const FString& Key, bool bRest, bool bAside, TFunction<void(bool, FMonthResult&&)>&& InThen);
+	/** TC.seaStart's arguments, ["Key"], for ASeaBattle::BeginLiveCall. */
+	static FString SeaArgs(const FString& Key);
+	// ---- (end release 2, the row seacommand)
 	/** True from an order given aside until its Then has been run. */
 	bool IsAnswering() const { return Aside.IsValid() || static_cast<bool>(AsideThen); }
 	/** Once a frame, from the player's controller: where the answer is in, it is taken and its Then is run. bWait: waited for, where it is still being worked out. */
@@ -570,6 +587,9 @@ private:
 	 * rules ("never" until told: the rules start there). "never" is not sent again over "never", so that with "Scramble
 	 * your fighters" off no new call is made. */
 	FString ScrambleModeSent = TEXT("never");
+	/** (Release 2, the row seacommand) The same for TC.seaMode: the rules have none; and whether this load of them was told to stop his months at sea. */
+	bool bNoSeaMode = false;
+	bool bSeaModeAsks = false;
 	int32 WarsBegun = 0;
 
 	TUniquePtr<FRulesHost> Host;

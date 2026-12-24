@@ -1,0 +1,144 @@
+// The BUILD screen played in 65 countries (release 2, 24 December 2026): the six places where a card did not keep its
+// word, on the whole-world map where they were found. A price that doubled while the only factory was busy, warships
+// promised to countries with no harbour, tanks promised in mountain cities, rifles nobody mentioned, a shipyard's levels
+// counted as one, and a rich country at peace that is not told why it has so little to spend.
+import { describe, expect, it, vi } from 'vitest';
+vi.hoisted(() => { (globalThis as any).TC_FAR = 1; }); // (the whole-world map: China, Nepal)
+import { offers } from '../src/campaign/arsenal';
+import { canRaiseKind } from '../src/campaign/economy';
+import { FAR } from '../src/campaign/raiseboard';
+import { loadGame } from '../src/campaign/save';
+import type { Game } from '../src/campaign/types';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+
+type Call = (...a: unknown[]) => any;
+interface Need { k: string; ok: boolean; text: string; tail: string; fix: string; act: string; can: boolean }
+interface Unit { id: string; key: string; size: string; cost: number; state: string; why: string; note: string; away: number; turns: number; most: number; where: string; city: number; pays?: string; needs: Need[] }
+interface Screen { road: string; units: Unit[]; cities: { name: string; region: number; slots: { id: string }[] }[] }
+const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
+const ROWS = ['quickbuildrule', 'owncorpsrule', 'widerrule']; // (as the 3D game ships them: sizes of his own, and the wider call-up)
+const begin = (human: string): Screen => {
+  const door = TC().starts() as { level: string; depth: string };
+  TC().start({ human, view: 'grand', seed: 1, world: true, level: door.level, depth: door.depth, history: 3, ship: ROWS });
+  TC().r2Ship(ROWS);
+  return TC().raiseBoard(-1) as Screen;
+};
+const board = (): Screen => TC().raiseBoard(-1) as Screen;
+const of = (b: Screen, id: string): Unit => b.units.find((u) => u.id === id)!;
+const need = (u: Unit, k: string): Need => u.needs.find((x) => x.k === k)!;
+const press = (act: string): { ok: boolean; note: string } => TC().act(act) as { ok: boolean; note: string };
+/** The war as it stands, read out of the bridge as a save. */
+const war = (): Game => loadGame((TC().save() as { text: string }).text)!;
+/** The same war with so much in a country's treasury (in the rules' points, a hundredth of the money on the screen). */
+const paid = (nat: string, pp: number): Screen => {
+  const o = JSON.parse((TC().save() as { text: string }).text);
+  o.nations[nat].pp = pp;
+  TC().load(JSON.stringify(o));
+  return board();
+};
+/** Ends so many months. */
+const wait = (turns: number): void => { for (let i = 0; i < turns; i++) TC().endMonth(); };
+
+describe('the BUILD screen, as 65 countries played it', () => {
+  it('keeps the price of tanks while the only factory is busy', () => {
+    // (Portugal ordered fighters, and one division of tanks at 3,300 became two at 6,600, "3 turns of saving away".)
+    begin('POR');
+    const before = of(paid('POR', 45), 'arm');
+    expect([before.key, before.size, before.cost]).toEqual(['corps:arm@1', '1 division', 3300]);
+    expect(press('raise:order:1:-1:air:ftr').ok).toBe(true);
+    const after = of(board(), 'arm');
+    expect([after.key, after.size, after.cost]).toEqual([before.key, before.size, before.cost]);
+    expect(need(after, 'line')).toMatchObject({ ok: false });
+    expect(need(after, 'men')).toMatchObject({ text: '15,000 men', ok: true });
+  });
+
+  it('builds a harbour, and then warships, in a country with a coast and no port on the chart', () => {
+    begin('SWE');
+    const dd = of(paid('SWE', 60), 'dd');
+    const yard = need(dd, 'yard');
+    expect([yard.ok, yard.tail, yard.fix, yard.can]).toEqual([false, 'you have no harbour yet', 'Build a harbour at Stockholm', true]);
+    expect(dd.away).toBe(5); // (three turns for the harbour and its shipyard, two for the ship)
+    const done = press(yard.act);
+    expect([done.ok, /going up in Stockholm/.test(done.note)]).toEqual([true, true]);
+    // (ordered, saved and read in again half way: the harbour still comes)
+    wait(1);
+    TC().load((TC().save() as { text: string }).text);
+    wait(2);
+    const now = of(board(), 'dd');
+    expect([now.state, now.where, now.away]).toEqual(['ready', 'Stockholm', 2]);
+    const at = now.city;
+    expect(war().regions[at].port).toBe(true); // (and it outlives a save)
+    expect(press(`raise:order:1:-1:${now.key}`).ok).toBe(true);
+    const had = war().fleets.filter((f) => f.nat === 'SWE').reduce((t, f) => t + (f.ships.dd ?? 0), 0);
+    wait(2);
+    expect(war().fleets.filter((f) => f.nat === 'SWE').reduce((t, f) => t + (f.ships.dd ?? 0), 0)).toBeGreaterThan(had);
+  }, 60_000);
+
+  it('says of a country with no coast that it has none, and promises it no ship', () => {
+    const b = begin('HUN');
+    for (const id of ['dd', 'ss', 'tp', 'ca', 'bb', 'cv']) {
+      const u = of(b, id), y = need(u, 'yard');
+      expect([id, y.ok, y.fix, u.away >= FAR]).toEqual([id, false, '', true]);
+      expect(y.tail).toMatch(/^your country has no coast/);
+    }
+  });
+
+  it('counts every level a bigger shipyard still lacks', () => {
+    // (Mexico's cruiser said 6 turns and took 9: with two levels to build, one after the other as the money comes in.)
+    const slow = of(begin('MEX'), 'ca');
+    expect([need(slow, 'yard').tail, slow.away]).toEqual(['you have none yet, 2 levels to build', 9]);
+    // With the money for both levels in hand they go up side by side, and the card counts on that.
+    const ca = of(paid('MEX', 200), 'ca');
+    expect(ca.away).toBe(6);
+    expect(press(need(ca, 'yard').act).ok).toBe(true);
+    const mid = need(of(board(), 'ca'), 'yard');
+    expect([mid.ok, mid.tail, mid.fix, mid.can]).toEqual([false, 'one is going up in Veracruz', 'Enlarge the shipyard at Veracruz', true]);
+    expect(press(mid.act).ok).toBe(true);
+    wait(3);
+    expect([of(board(), 'ca').state, of(board(), 'ca').away]).toEqual(['ready', 3]);
+  }, 60_000);
+
+  it('builds tanks in the cities of a country that is all mountains, for the player alone', () => {
+    begin('NEP');
+    const g = war(), home = g.regions[g.nations.NEP.capital];
+    expect(canRaiseKind(g, 'NEP', home, 'arm')).toBe(true);
+    const arm = of(board(), 'arm');
+    expect([need(arm, 'works').ok, need(arm, 'works').tail]).toEqual([true, 'Kathmandu has 1']);
+    expect(arm.away).toBe(5);
+    g.human = 'CHN';
+    expect(canRaiseKind(g, 'NEP', home, 'arm')).toBe(false);
+  });
+
+  it('offers China one division, and says its price in rifles', () => {
+    const b = begin('CHN');
+    const inf = of(b, 'inf'), arms = need(inf, 'rifles');
+    expect([inf.key, inf.size, inf.pays]).toEqual(['corps:inf@1', '1 division', '21,300 rifles']);
+    expect([arms.ok, arms.text]).toEqual([false, '21,300 rifles']);
+    expect(arms.tail).toMatch(/in store, [\d,]+ more come in each turn$/);
+    expect(inf.needs.some((x) => x.k === 'money')).toBe(false);
+    expect(inf.why).toMatch(/^Not enough rifles: this corps takes 21,300 /);
+    expect(inf.away).toBeLessThan(FAR);
+    // The turn it names is the turn it can be ordered.
+    wait(inf.away - inf.turns);
+    const then = of(board(), 'inf');
+    expect([then.key, then.state]).toEqual(['corps:inf@1', 'ready']);
+    expect(press(`raise:order:1:-1:${then.key}`).ok).toBe(true);
+  }, 60_000);
+
+  it('tells America at peace why 63 factories bring in so little', () => {
+    expect(begin('USA').road).toMatch(/^At peace only 10 in 100 of your factories work for war/);
+    expect(begin('GER').road).toBe('');
+  });
+
+  it('keeps the rules of the unit list and the arsenal as one: what a card lacks, the offer lacks', () => {
+    for (const nat of ['POR', 'NEP', 'CHN']) {
+      begin(nat);
+      const g = war(), list = offers(g, nat, -1);
+      for (const u of board().units) {
+        const o = list.find((x) => x.key === u.key.split('@')[0])!;
+        if (u.state === 'ready') expect([nat, u.key, u.key.includes('@') || o.why === null]).toEqual([nat, u.key, true]);
+        else expect([nat, u.key, u.needs.some((x) => !x.ok)]).toEqual([nat, u.key, true]);
+      }
+    }
+  }, 60_000);
+});

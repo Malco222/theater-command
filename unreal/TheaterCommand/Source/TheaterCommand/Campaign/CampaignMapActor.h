@@ -2036,10 +2036,15 @@ private:
 	/** Matt paint for the scenery: houses and trees. */
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> SceneryMaterial;
+	/** (Release 2) The same matt paint for the models in the studio, whose pictures stand on the cards: no fog of war and no weather lies on it. */
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> StudioMaterial;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> WoodsMaterial; // the trees' own, so that they can be cooled by moonlight
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> TownMaterial; // (release 2, tc.Map.TrueTowns) the towns' own, with their painted sheet; null while they wear plain paint
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> StudioTownMaterial; // (the same for the town in the studio's picture of a raid: no fog of war and no weather)
 	/** (Release 2, the land as it lies.) The dark laid on the ground: under the woods, and along the rivers. */
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> TreeShadeInk;

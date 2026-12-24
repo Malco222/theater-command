@@ -84,6 +84,7 @@ TABLE = [
     ("TheaterSeaLimpLooks=", "0, 1 (a ship leaving the line plays a look for a ship out of the fight)", "0", "own", "M10.7", True),
     # (the real water of 23 December: the owner's "lets make the water more real"; Battle/FleetSea)
     ("TheaterSeaRealWater=", "0, 1 (real waves, with the wakes, the oil and the fires' light in them; needs M_FleetSea)", "0", "own", "real water", True),
+    ("TheaterSeaFoam=", "0, 1 (the flat sea's wakes, bow waves and near whitecaps as torn foam with holes; needs M_SeaFoam)", "0", "own", "foam", True),
     # (the dramatic splashes: the shells', bombs', near misses' and hits' naval columns; and a torpedo's, the air scene's too)
     ("TheaterSeaSplashes=", "0, 1 (naval columns of water by the shell's calibre)", "0", "own", "splashes", True),
     ("TheaterSeaTorpedoColumn=", "0, 1 (a torpedo's column against a ship's side; Pearl Harbor and Midway too)", "0", "own", "splashes", True),
@@ -99,6 +100,7 @@ TABLE = [
     ("TheaterSeaFire=", "0, 1 (burning oil and burning ships as moving pictures of a simulated fire, M_SeaFire)", "0", "own", "fire", True),
     # (24 December: the big guns' blast, whose smoke is the filmed fires'; refused, off, without them)
     ("TheaterSeaBroadside=", "0, 1 (a big gun's fireball turns into its own smoke over a sea beaten white, and she leans away from it; only with -TheaterSeaFire=1)", "0", "with Fire", "broadside", True),
+    ("TheaterSeaSplashFilm=", "0, 1 (the naval columns of water as moving pictures of a simulated one, M_SeaFilm; only with -TheaterSeaFire=1)", "0", "with Fire", "splashes", True),
     # (the ship detail plan, round 1: the ships at sea, review pictures until the art director's Mac check, and the reel's two)
     ("TheaterSeaShipLight=", "0 or off; 1 or on (the file's shade on each point, the ships' top light 0.10); or a top light from 0.0 to 0.30 to at most four places (0.08, 0.12, the map's 0.26); anything else refused, off", "0", "review", "R1.3", True),
     ("TheaterSeaShipSkin=", "0, 1 (the rust ramp and the ruled salt, M_MapSurface's own wear on the sea's steel ink)", "0", "review", "R1.4", True),

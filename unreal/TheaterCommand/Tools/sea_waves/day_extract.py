@@ -109,6 +109,7 @@ def main():
         take("block", "sea", "static FLinearColor SkyColour()")
         take("single", "sea", "static const FVector2D GradeOfTheFit(")
         take("block", "sea", "static FVector2D GradeNow()")
+        take("block", "sea", "static float KeyWarmth()")
         take("block", "sea", "static FLinearColor LightOfStill(const FLinearColor& Still, const FVector2D& Grade)")
         take("block", "sea", "static FLinearColor SeaSkyLight()")
         out.own("}")
@@ -143,7 +144,8 @@ def main():
         out.own("\treturn Want;\n}\ninline float SkyWantOf(const FUnderStandIn* Under)\n{")
         take("single", "sea", "const float SkyWant = 0.72f")
         out.own("\treturn SkyWant;\n}\ninline float KelvinAfter(bool bMain, FLampStandIn* Light)\n{")
-        take("block", "sea", "if (bMain && !FMath::IsNearlyEqual(Light->Temperature, 4900.0f, 1.0f))")
+        take("single", "sea", "const float Warmth = SeaParts::KeyWarmth();")
+        take("block", "sea", "if (bMain && !FMath::IsNearlyEqual(Light->Temperature, Warmth, 1.0f))")
         out.own("\treturn Light->Temperature;\n}")
         # The air scene's haze over the sea
         out.own("inline void AirFog(UExponentialHeightFogComponent* Fog, double UnitsPerMetre, const FAirStateStandIn& State)\n{")
