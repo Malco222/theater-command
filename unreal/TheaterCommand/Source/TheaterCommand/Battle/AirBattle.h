@@ -739,15 +739,19 @@ private:
 	TMap<int32, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>> HullOwns;
 	/** The frame from which the next of them may be made a mesh (0: none has been). */
 	uint64 HullOwnFrom = 0;
-	/** Those near and still without, by key, asked anew each frame: her group, over how many coats, and how far from the eye
-	 * she is. HullOwnBegin begins the nearest of them. */
+	/** Those still without, by key, asked anew each frame: her group, over how many coats, how far from the eye she is, and
+	 * whether she is yet to come near (HullAhead). HullOwnBegin begins the first of them (AirNearest::Before). */
 	struct FHullWant
 	{
 		int32 Group = -1;
 		int32 Under = 0;
 		double Away = 0.0;
+		bool bAhead = false;
 	};
 	TMap<int32, FHullWant> HullOwnWants;
+	/** How many were laid before their bombers came near, and whether the log has said that every one of the raid's is. */
+	int32 HullOwnsAhead = 0;
+	bool bHullOwnsSaid = false;
 	/** Her two painted sheets and the two under laid paint again for each of AirHullOwn::DirtOf, four a look, as HullInks has
 	 * them: no two bombers side by side are as dirty as each other. */
 	UPROPERTY()
@@ -1447,8 +1451,10 @@ private:
 	/** Whether her group's letter stands on a triangle, by the group's name (AirHullOwn::OnTriangle). */
 	bool HullTriangle(const AirShow::PlaneOut& P) const;
 	void HullTick();
-	/** Begins laying what the nearest of HullOwnWants wears of her own, a couple at a time (AirParts::HullOwnAtOnce). */
+	/** Begins laying what the first of HullOwnWants wears of her own, a couple at a time (AirParts::HullOwnAtOnce). */
 	void HullOwnBegin();
+	/** Asks for what a bomber still far off wears of her own, once the opening's work is done: a cut to her finds it laid. */
+	void HullAhead(const FPlaneMade& Made, const AirShow::PlaneOut& P, double Away);
 	bool HullHang(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade& Made);
 	/** One of her meshes hung on To in her own tone of paint, her file's origin at its place there. */
 	UStaticMeshComponent* HullHung(USceneComponent* To, UStaticMesh* Each, int32 Key, const FVector& Middle, bool bShadow);
@@ -1514,7 +1520,14 @@ private:
 	TArray<FVector> PanesOf(const FPlaneMade& Made, UProceduralMeshComponent* Mesh) const;
 	/** Her own meshes' skin (Made.bHull) within Reach metres of a place on it, three corners a triangle, in the same frame. */
 	void HullAround(const FPlaneMade& Made, const FVector& At, double Reach, TArray<FVector>& Into) const;
-	bool B17FineNearRoom(const FPlaneMade& Made);
+	bool B17FineNearRoom(const FPlaneMade& Made, int32 Key);
+	/** Whether she draws meshes every one of her type draws (the new B-17's, a painted type's of the finer eight), so that
+	 * being near costs her draws alone; and the keys of those of them drawn close to this frame, in order, the nearest of
+	 * each lot (AirNearest::Take, before the frame's aircraft are drawn). */
+	bool NearShared(const FPlaneMade& Made) const;
+	void NearRoomFor(const std::vector<AirShow::PlaneOut>& Drawn, const FVector& EyeAt);
+	std::vector<int> NearKeys;
+	bool bNearRoomSaid = false;
 	/** Whether the log has said the most finer B-17 close-up shapes are made, this battle. */
 	bool bB17FineHeldSaid = false;
 	/** The Battle rules card's "Finer bombers and attack aircraft" (rule "flyPlanesFine", AIR-SCENE.md item 100), read once
