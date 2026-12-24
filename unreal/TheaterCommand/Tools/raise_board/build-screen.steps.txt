@@ -106,3 +106,14 @@ open-page	builddoor
 # 038: the infantry's panel: "1 division", a red cross at 21,300 rifles with the little rifle as its sign, "8,300 in store, 8,300 more
 # come in each turn", and 3 TURNS AWAY
 press	Infantry
+
+# ---- Hungary, September 1939, with recruitment and the towns at the staff: Save for it --------------------------------------
+# 039 and 040: a saved war beside this file (hun-1939-09-staff-builds.save.json), and its BUILD screen: 2,277 in the treasury
+load	hun-1939-09-staff-builds.save.json
+open-page	builddoor
+# 041: the artillery's panel: a red cross at "3,300 in the treasury", "you have 2,277, about 2 turns of saving away if your staff
+# leaves it alone"; at the foot "2 TURNS OF SAVING AWAY" and the large brass button Save for it, "your staff leaves the money alone"
+press	Artillery
+# 042: pressed: the same line ends "Your staff leaves it alone", the button reads Stop saving, "your staff spends as before", and
+# the note says the staff leaves the treasury alone until he has 3,300
+press	Save for it
