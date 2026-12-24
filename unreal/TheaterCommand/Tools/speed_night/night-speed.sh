@@ -82,7 +82,8 @@
 #                            rays4 and bias0 could become one after pairs.
 #   speed-turnbill-vin 5 min what single settings of Unreal's save, PASS BY PASS (the engine's bill and the turns together): the upscaler's
 #                            parts, the wind's motion, the shadows' rays and small casters. Read with gputurns.py beside this script
-#   speed-kindbill-vin 5 min what each KIND of thing on the field costs in every pass: trees and houses, clutter, men, vehicles, smoke, sky
+#   speed-kindbill-vin 5 min what each KIND of thing on the field costs in every pass, and the drawing threads: trees and houses, clutter, men, vehicles,
+#                            near vehicles alone (some 60 parts each, every one gone through each frame), torn ground with its ruts and felled trees, smoke
 #   speed-parts-nor   7 min  what Normandy's frame is made of, the same four parts in turns through the live battle: it is the one
 #                            battle that is slow in the general's own view (38 to 43 frames a second at its thick end), and has
 #                            never been taken apart
@@ -157,7 +158,7 @@ price() { local n="$1" f; shift; touch "$O/gpu/$n.began"; fly "$D/tool/timed.sh"
 # watch for flicker, field0 plainer edges in motion, aa1 all of the engine's middle quality), velo0 (what sways in the wind hands over no motion), rays4, rad03;
 # "kindbill": whole kinds of part left out in turn (tc.Speed.ProbeHide: only in a game with 414f0bc75). None is a switch for the game as it stands.
 TURNBILL="-TheaterLookTime=base|res0:r.TSR.Resurrection=0|flick0:r.TSR.ShadingRejection.Flickering=0|field0:r.TSR.ReprojectionField=0|aa1:r.TSR.ReprojectionField=0,r.TSR.ShadingRejection.Flickering=0,r.TSR.History.UpdateQuality=1|velo0:r.Velocity.EnableVertexDeformation=0|rays4:r.Shadow.Virtual.SMRT.RayCountDirectional=4,r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=2|rad03:r.Shadow.RadiusThreshold=0.03"
-KINDBILL="-TheaterLookTime=base|nothings:tc.Speed.ProbeHide=LandThing|noclutter:tc.Speed.ProbeHide=LandThing_Clut|nomen:tc.Speed.ProbeHide=LandCloth+LandMan|notanks:tc.Speed.ProbeHide=LandCrowd+LandBody|nofx:tc.Speed.ProbeHide=BattleEffects|nosky:tc.Speed.ProbeHide=LandClouds+LandNearClouds"
+KINDBILL="-TheaterLookTime=base|nothings:tc.Speed.ProbeHide=LandThing|noclutter:tc.Speed.ProbeHide=LandThing_Clut|nomen:tc.Speed.ProbeHide=LandCloth+LandMan|notanks:tc.Speed.ProbeHide=LandCrowd+LandBody|nobodies:tc.Speed.ProbeHide=LandBody|noground:tc.Speed.ProbeHide=LandTorn+LandDug+LandCraters+LandRuts+LandFelled|nofx:tc.Speed.ProbeHide=BattleEffects"
 bills() { local n="$1" settle="$2" c b G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500 "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1"); shift 2; # (price() reads this G; 8,500 frames are most of the fight)
   b="$(dirname "$0")/gputurns.py"; [ -e "$b" ] || b="$D/tool/gputurns.py"
   price "$n" "-TheaterSteps=$S/vinnitsa.steps.txt" "-TheaterLookTimeSettle=$settle" -TheaterLookTimeMeasure=2 "$@"; c=$?
