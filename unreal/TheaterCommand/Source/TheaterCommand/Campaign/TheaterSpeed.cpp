@@ -284,6 +284,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarFarShadeTurns(
 		TEXT("tc.Speed.FarShadeTurns"), 1,
 		TEXT("(with tc.Speed.FarShade; for measuring first) 1 (as it comes): every coarse copy that throws far vehicles' shadows is given its new places every frame. 2: the copies take turns, half of them one frame and half the next, so that half the shadow pages under driving vehicles are drawn again in a frame; a shadow is then at most a frame behind her vehicle, some 15 cm at the battle's own pace and four times that at x4, seen from 140 m or more. 3 and 4: a third and a quarter of them. Read every frame."));
+	TAutoConsoleVariable<int32> CVarStillLeaves(
+		TEXT("tc.Speed.StillLeaves"), 0,
+		TEXT("0 (as it comes): what the wind bends in a land battle writes its bending into the picture's map of movement every frame, as before. 1: the grass, corn and flowers round the eye write none; 2: the trees, hedges and shrubs write none; 3: neither. They sway as ever and are drawn in the plain depth pass instead; the nearest leaves may blur or shimmer, so it is off until the Mac has timed and pictured it. Read every frame."));
 	TAutoConsoleVariable<FString> CVarProbeHide(
 		TEXT("tc.Speed.ProbeHide"),
 		TEXT(""),
@@ -863,6 +866,11 @@ namespace TheaterSpeed
 	int32 FarShadeTurns()
 	{
 		return FMath::Clamp(CVarFarShadeTurns.GetValueOnGameThread(), 1, 4);
+	}
+
+	int32 StillLeaves()
+	{
+		return CVarStillLeaves.GetValueOnGameThread() & 3;
 	}
 
 	bool MonthQuick()
