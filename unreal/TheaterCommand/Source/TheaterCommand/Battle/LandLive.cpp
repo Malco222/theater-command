@@ -717,8 +717,10 @@ namespace
 		// thread, "teach the computer's general to plan its land attacks and defences around tanks that rifles and machine
 		// guns can't destroy", the rule Brian picked on 22 December knowing "the computer's army doesn't plan around it yet".
 		// The rules' LandBattle.tankwise, stafftanks.ts: staff orders only, both staffs alike, nothing read that a staff's
-		// side has not found. It does something only with Only anti-tank weapons stop tanks on. A real rule. Off until he
-		// has said yes to it for an update; -TheaterLandRuleTankwise turns it on for a run.)
+		// side has not found. It does something only with Only anti-tank weapons stop tanks on. A real rule. Brian's yes:
+		// 24 December 05:17Z, "Switch it on next update" (if it runs without faults on his MacBook Air), so the ship list
+		// (Release2Ship.cpp) turns it on; off here at first as every row. -TheaterLandRuleTankwise turns it on for a run,
+		// -TheaterLandNoTankwise off.)
 		{ TEXT("tankwise"), TEXT("The general plans around tanks"), TEXT("A computer general plans around tanks that rifles cannot hurt. His infantry that has no anti-tank guns goes for enemy infantry, even some way along the line, instead of walking at tanks. When he attacks, his own tanks take on the enemy tanks that infantry was sent away from. When he defends, tanks standing idle drive to where enemy tanks are hitting his infantry, and go back once that fight is over. Your own staff does the same with the units you leave to it; a unit you ordered yourself stays yours. Needs Only anti-tank weapons stop tanks. Off: his infantry looks only at the enemy straight ahead of it, and a defender's tanks wait where they were placed. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoTankwise"), false, TEXT("TheaterLandRuleTankwise") },
 	};
 	const TCHAR* const RulesSection = TEXT("TheaterCommand.LandRules");

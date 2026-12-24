@@ -1,5 +1,6 @@
 // The general plans around tanks (release 2; LandBattle.tankwise, src/battle/land/stafftanks.ts, whose head says whose
-// job it was built on). These tests hold that the rule is off unless asked, and that off, or on without the rule it
+// job it was built on; shipped on since Brian's yes of 24 December 2026, card "Teach the computer's army to plan around
+// tanks rifles can't hurt?"). These tests hold that the rules have it off unless asked, and that off, or on without the rule it
 // reads (only anti-tank weapons take a tank), a battle is the battle it was; that on, foot with little that stops a
 // tank takes a block of their line that is no tank from further along it, an attack's pinning tanks take the tank
 // block that foot was sent away from, and a defence's idle tanks go to an enemy tank block in a fight with their foot
@@ -258,9 +259,9 @@ describe('the general plans around tanks: a defence\'s tanks answer tanks', () =
 
 describe("the 3D game's side", () => {
   const src = (f: string): string => readFileSync(`unreal/TheaterCommand/Source/TheaterCommand/${f}`, 'utf8');
-  it('one row on the Battle rules card, off there and off as shipped, and passed by the bridge to the rules', () => {
+  it('one row on the Battle rules card, shipped on since Brian\'s yes of 24 December, and passed by the bridge to the rules', () => {
     expect(src('Battle/LandLive.cpp')).toMatch(/\{ TEXT\("tankwise"\), TEXT\("The general plans around tanks"\), TEXT\("[^"]+ Off: [^"]+"\), TEXT\("TheaterLandNoTankwise"\), false, TEXT\("TheaterLandRuleTankwise"\) \}/);
-    expect(src('Release2Ship.cpp')).toMatch(/\{ TEXT\("tankwise"\), EKind::LandRule, TEXT\(""\), TEXT\(""\), TEXT\("tankwise"\), false, /);
+    expect(src('Release2Ship.cpp')).toMatch(/\{ TEXT\("tankwise"\), EKind::LandRule, TEXT\(""\), TEXT\(""\), TEXT\("tankwise"\), true, TEXT\("ON from the next update of his game \(Brian 24 Dec 05:17Z, /);
     const bridge = readFileSync('unreal/TheaterCommand/Rules/land-bridge.ts', 'utf8');
     expect(bridge).toContain('tankwise: opts?.tankwise === true');
     expect(bridge).toContain('tankwise: o.tankwise === true');
