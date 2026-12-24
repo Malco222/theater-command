@@ -8,6 +8,8 @@
 //     and a player whose staff runs his agents is not told to send one.
 //  5. The day-one briefing and the objectives page do not tell America to take Paris from France, and name the powers
 //     over the sea its objectives stand against.
+//  6. The war card says what war does to America's economy, and the month the peace table steps up says why his
+//     income rose.
 //  4. The corps and garrisons his army's dated rows give him are named in one line of news; a transfer of ships
 //     between his fleets is told in one line, not three.
 import { vi } from 'vitest';
@@ -16,6 +18,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { setDesk } from '../src/campaign/depth';
 import { closeDiplomacy, monthlyDiplomacy } from '../src/campaign/diplomacy';
 import { atWar, bloc, createGame, evacuate, setWar, startPhase } from '../src/campaign/game';
+import { income } from '../src/campaign/economy';
+import { peaceStepNews } from '../src/campaign/footing';
 import { navalUpkeep } from '../src/campaign/navy';
 import { monthCard, monthMark } from '../src/campaign/monthcard';
 import { ROUSED, rousedAt, rousedOn, rousedView, setRoused } from '../src/campaign/roused';
@@ -355,5 +359,47 @@ describe('5. the day-one briefing and the objectives page', () => {
     expect(page).not.toMatch(/In the hands of France: it must be yours or an ally's/);
     if (/Paris/.test(page)) expect(page).toMatch(/Held by France, no enemy of yours: it counts the day France is your ally\./);
     expect(JSON.stringify(cards)).not.toMatch(/undefined|NaN/);
+  });
+});
+
+describe("6. what war, and the calendar, do to America's economy is said", () => {
+  it('the war card of a country at peace whose industry climbs to war work says where it stands and how long the climb is', () => {
+    TC.load(base);
+    const card = TC.warPlan('GER');
+    expect(card.ok).toBe(true);
+    const line = card.lines[card.lines.length - 1];
+    expect(line).toMatch(/^At peace: \d+ in 100 of industry on war work today\. At war it climbs to all of industry in \d+ months, and your income climbs with it\.$/);
+    expect(card.lines.filter((l) => /climbs to all of industry/.test(l)).length).toBe(1);
+  });
+
+  it('the month the peace table steps up, America\'s player has one line of news of why his income rose; nobody else has, and no figure moves', () => {
+    const JUNE_40 = 10;
+    const mine = war('USA', JUNE_40), theirs = war('GER', JUNE_40);
+    const before = { ...mine, turn: JUNE_40 - 1 } as Game;
+    void before;
+    mine.turn = JUNE_40 - 1;
+    const was = income(mine, 'USA');
+    peaceStepNews(mine);
+    expect(said(mine, /on war work from this month/)).toBe(0);
+    mine.turn = JUNE_40;
+    const now = income(mine, 'USA');
+    expect(now).toBeGreaterThan(was);
+    const flags = JSON.stringify(mine.flags);
+    peaceStepNews(mine);
+    peaceStepNews(mine);
+    const told = mine.headlines.filter((h) => /on war work from this month/.test(h.text));
+    expect(told.length).toBe(1);
+    expect([told[0].kind, told[0].nat]).toEqual(['info', 'USA']);
+    expect(told[0].text).toBe('American industry turns more of its work to arms: 20 in 100 of it is on war work from this month, where 10 was. Your income rises with it.');
+    expect(JSON.stringify(mine.flags)).toBe(flags);
+    expect(income(mine, 'USA')).toBe(now);
+    peaceStepNews(theirs);
+    expect(said(theirs, /on war work from this month/)).toBe(0);
+    expect(income(theirs, 'USA')).toBe(now);
+    // at war the table is not his share: nothing is said
+    const atwar = war('USA', JUNE_40);
+    setWar(atwar, 'USA', 'GER');
+    peaceStepNews(atwar);
+    expect(said(atwar, /on war work from this month/)).toBe(0);
   });
 });

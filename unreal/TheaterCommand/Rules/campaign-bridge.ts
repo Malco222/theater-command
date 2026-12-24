@@ -194,7 +194,8 @@ import { subSceneOf } from './sub-scene'; // D1 (ruling 241): the month's submar
 import { chanceOn, headline, offersOn, setTrueReach, trueReach, trueReachSettable } from '../../../src/campaign/game';
 // (Rules 84.2.6) Britain by the name the news gives her, every name's article where it follows a word, and a dominion's mother country.
 import { ENGINEERS_ALONE, GUNS_ALONE, corpsNamed, gunsRule, handsUpIn, hasRoom, newsName, placeName, theWords } from '../../../src/campaign/game';
-import { CHART_NOW, answersOf, attachWorld, closedCountry, motherLine, patronOf } from '../../../src/campaign/world';
+import { CHART_NOW, answersOf, attachWorld, closedCountry, motherLine, patronOf, warWorkLeft } from '../../../src/campaign/world';
+import { footingLine } from '../../../src/campaign/footing';
 import { islandOf, refusedWhole, roomSays, stayBehind, swapOffer } from '../../../src/campaign/islands';
 import { FAR_PATHS } from '../../../src/campaign/far-rows';
 // (Release 2, Japan and the Pacific: ruling 201's two lines, read where the war between the alliances goes on after a great power's fall.)
@@ -6029,6 +6030,13 @@ function warPlan(on: string, target = -1) {
     ...(mother && mother !== s.human ? [`${newsName(s.nations[mother])} (${motherLine(mother, on, n.name).replace(/^The /, 'the ').replace(/\.$/, '')})`] : []),
     ...[...ties].map(([why, who]) => `${listOf(who)} (${why})`),
   ];
+  // (24 December 2026, from a war as America: the card said nothing of what war does to his own economy, where the
+  // rules know it. A country at peace whose industry climbs to war work by the month, world.json 'warWork', is told
+  // where it stands today in the ledger's own words and how long the climb is. Words only; last of the lines.)
+  {
+    const meN = s.nations[s.human], climb = meN && !meN.atWar.length ? warWorkLeft(s, s.human) : 0;
+    if (climb > 0) lines.push(`${footingLine(s, s.human)} today. At war it climbs to all of industry in ${climb} month${climb === 1 ? '' : 's'}, and your income climbs with it.`);
+  }
   const hisLine = his ? `You count among its friends yourself (${his}).` : '';
   const friendsLine = [said.length ? `${hisLine ? 'Its other friends' : 'Its friends'}: ${said.join('; ')}.` : hisLine ? '' : `${The} has no close friends among the nations.`, hisLine].filter(Boolean).reverse().join(' ');
   return { ok: true, name: theName(s, on), lead, friends: friendsLine, lines };
