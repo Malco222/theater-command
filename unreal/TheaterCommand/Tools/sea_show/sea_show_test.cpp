@@ -3737,7 +3737,7 @@ int main(int Argc, char** Argv)
 		// (the game's own lines the frame above is the game's by, read from its source: the scene's WorldVector and the stage's
 		// yaw, its model turned by FRotator(trim, yaw, list), the stage laid at the world's origin unturned, the side worked out
 		// from the stage's own yaw, and the look turned after the picker's draw in both the hit and the ship out of the fight;
-		// the air battle's call as it was, taking the side's default)
+		// the air battle's call with the side the bomb or torpedo came from, AIR-SCENE.md item 151's filmed fire)
 		const char* SrcPath = std::getenv("SEA_SHOW_SRC");
 		const std::string Src = SrcPath ? SrcPath : "";
 		const std::string Scene = Src.empty() ? "" : ReadText(Src + "/Battle/SeaBattle.cpp"), StageCpp = Src.empty() ? "" : ReadText(Src + "/Battle/AirStage.cpp"),
@@ -3764,7 +3764,7 @@ int main(int Argc, char** Argv)
 		Need(BodyAt(StageCpp, "void AAirStage::MoveShip("), "FRotator(Trim + Ship.WayTrim, Ship.Yaw, List + Ship.WayList)", "MoveShip");
 		Need(BodyAt(StageCpp, "double AAirStage::SideOf("), "return ShipTrueSide::OfWay(Ship->Yaw, Local.X, Local.Y);", "SideOf");
 		Need(BodyAt(StageCpp, "void AAirStage::Hit("), "Looks.Hit(Id, Ship->Given.Class, Strike, Ship->bHarbour, (Ship->Hits - 1) * 0.25, Now, Column, Side);", "the stage's Hit");
-		Need(Air, "Stage->Hit(E.Key, AirParts::Wide(E.What), Now);", "the air battle's call");
+		Need(Air, "Stage->Hit(E.Key, Strike, Now, FString(), ShipStruckSide(E.Key, Strike));", "the air battle's call");
 		if (!TurnedAfterDraw(HitBody, "Fates::Fate Look = Picker->Choose(Blow);")) Lacks.push_back("FShipLooks::Hit");
 		if (!TurnedAfterDraw(OutBody, "Fates::Fate Look = OutPicker->Choose(Blow);")) Lacks.push_back("FShipLooks::Out");
 		std::string Lacking;

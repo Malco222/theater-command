@@ -1601,6 +1601,8 @@ private:
 	void CityStruck(double Now, double X, double Y, double Kilograms, const FString& OnWhat);
 	void CityFires(double Now);
 	void CityLook(double Real, bool bRunning);
+	/** Whether the painted ground is there to burn: its near picture laid, its pixels kept, and no 3D ground over it. */
+	bool CityPicture() const;
 	/** (Release 2, the row "flyShipFilm", AirBattleShipFilm.cpp) The attacks on ships, filmed: the row read as the battle
 	 * opens; watched each frame (bRunning: the clock ran in it) and laid by BombEyeAim; what the clock says while it is on;
 	 * the torpedoes' tracks on the sea; and the side of a ship a torpedo struck her on (+1 or -1 as AAirStage::Hit's Side;
