@@ -4256,7 +4256,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: at Midway, bombs falling, the first a tall splash beside Kaga, then a burst on her deck as the next comes down; Tone and Haruna the
    same. Wrong: a ship that blows up with no bomb over her, or a splash through a deck.
 149. **The attacks on ships, filmed** (release 2, 24 December 2026; Brian, that day: "realistic like I'm watching a World War II
-   movie"; the new row "flyShipFilm", OFF until Brian has picked it; it needs "flyShipStruck", item 148; no asset, no material).
+   movie"; the new row "flyShipFilm", on by Brian's pick of that day, on his card's terms; it needs "flyShipStruck", item 148; no asset, no
+   material).
    The two moments a raid on a fleet is for were never seen: the strategy camera holds the formations (item 146), so the torpedo
    planes went in and the bombs came down out of the picture.
    - The torpedo run, once a battle, in one take (`Battle/AirShipFilm`): behind the torpedo plane that passes nearest the ship that is
