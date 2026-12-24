@@ -7852,7 +7852,9 @@ function savedUnit(s: Game): { key: string; label: string; cost: number; there: 
   const o = arsenalOffers(s, -1).find((x) => x.key === f.key.split('@')[0]);
   if (!o) return null;
   const cost = raisePrice(s, me.id, f.key);
-  return { key: f.key, label: lowFirst(o.label), cost, there: me.pp >= cost - 1e-9 };
+  // (There once it can be ordered, at its own size or a smaller one: what still waits for its research or a factory is not told of yet.)
+  const held = !!o.why && !boardSize(s, me.id, o, netOnce(s, me.id))?.ok;
+  return { key: f.key, label: lowFirst(o.label), cost, there: !held && me.pp >= cost - 1e-9 };
 }
 /** A unit ordered is one he need no longer save for, whatever its size. */
 function savedBought(s: Game, key: string): void { if (savesFor(s)?.key.split('@')[0] === key) setSavesFor(s, null); }
@@ -10912,10 +10914,11 @@ function raiseScreen(s: Game, sel: number) {
   // (The playtester's last look: what he puts by, his staff spends the month after, so the turns of saving came true only
   // for one with no staff.) Where a desk of his staff's spends, the money's line has a press that keeps the price out of
   // its hands, and the turns are those with it pressed; pressed again, the staff spends as before.
+  // (On a card that waits for research or a factory besides, too: by the time those are there the staff had spent the price.)
   const spender = staffSpendsOn(s) && (staffRunsDesk(s, 'build') || staffRunsDesk(s, 'towns')), kept = savesFor(s)?.key.split('@')[0];
   const saveFix = (u: RaiseBoard['units'][number]): { fix: string; terms: string; tail: string; act: string } | null => {
     const now = kept === u.key.split('@')[0], poor = shown(u.cost) > money;
-    if (!up || (!now && (!spender || !poor || gain <= 0 || (u.state !== 'poor' && u.state !== 'busy')))) return null;
+    if (!up || (!now && (!spender || !poor || gain <= 0 || u.away >= FAR))) return null;
     const tail = !poor ? `you have ${n(money)}, and your staff leaves it alone` : now ? `${saving(u.cost)}. Your staff leaves it alone` : `${saving(u.cost)} if your staff leaves it alone`;
     return { fix: now ? 'Stop saving' : 'Save for it', terms: now ? 'your staff spends as before' : 'your staff leaves the money alone', tail, act: `raise:save:${u.key}` };
   };

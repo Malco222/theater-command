@@ -99,6 +99,26 @@ describe('save for it', () => {
     expect(least).toBeGreaterThanOrEqual(u.cost);
   }, 120_000);
 
+  it('is offered on a card that waits for research besides the money, and says there is enough only once it can be ordered', () => {
+    // (Tanks in Hungary: three turns of research while the staff spends what they cost.)
+    start('HUN', ['build', 'towns'], 100);
+    const arm = unit('corps:arm'), road = arm.needs.find((x) => x.k === 'tech')!;
+    expect([arm.state, purse(arm).fix, road.can]).toEqual(['locked', 'Save for it', true]);
+    expect(act(road.act).ok).toBe(true);
+    expect(act(`raise:order:1:-1:${arm.key}`).ok, 'not before it is researched, whatever the treasury holds').toBe(false);
+    expect(act(purse(unit('corps:arm')).act).ok).toBe(true);
+    let when = -1;
+    for (let k = 1; k <= 14 && when < 0; k++) {
+      TC().endMonth();
+      const now = unit('corps:arm'), next = now.needs.find((x) => x.k === 'tech' && !x.ok && x.can);
+      if (next) act(next.act);
+      expect(!!enough(), `month ${k}: ${now.state}`).toBe(now.state === 'ready');
+      if (now.state === 'ready') when = k;
+    }
+    expect(when).toBeGreaterThan(0);
+    expect(when).toBeLessThanOrEqual((arm as unknown as { away: number; turns: number }).away - (arm as unknown as { turns: number }).turns);
+  }, 240_000);
+
   it('one unit at a time; a save keeps it; a second press or the switch ends it; and it is not offered where nobody else spends', () => {
     start('HUN', ['build', 'towns']);
     const art = unit('corps:art');
