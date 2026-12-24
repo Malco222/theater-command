@@ -472,8 +472,16 @@ function weekOf(g: Game): number {
 
 /** The words every line of news about an aim carries: the quiet-months run and the tests know the lines by them. */
 export const AIM_NEWS = "'s next aim ";
-/** How the line of an aim set aside for the war ends. */
 const SET_ASIDE = 'is set aside: the war has come';
+/** What the news says of an aim whose month went by with nothing done for it: an offer he let pass, which asks nothing of him. */
+export const AIM_LEFT = 'was not taken up';
+/**
+ * Whether the aim's news of a month is only an offer let pass and the next one laid in its place: nothing was won,
+ * and no war set an aim aside. (The campaign playtest of 24 December 2026, second look: a run of quiet months stopped
+ * once a year for a country that never took an aim up, 4 of Greece's 14 stops. Such a month is told, and no more.)
+ */
+export const aimOnlyLeft = (lines: string[]): boolean => lines.some((t) => t.indexOf(`${AIM_NEWS}${AIM_LEFT}: `) >= 0) && !lines.some((t) => t.indexOf(`${AIM_NEWS}is won: `) >= 0 || t.indexOf(SET_ASIDE) >= 0);
+/** How the line of an aim set aside for the war ends. */
 
 function tell(g: Game, nat: string, said: string, title: string, place: number): void {
   // (An aim set aside for the war is told in a sentence of its own shape: 'Greece's next aim "New research" is set aside: the war has come.')
@@ -515,7 +523,7 @@ export function judgeAims(g: Game, nat: string): AimEnd | null {
   close(won ? 1 : 2);
   if (won) g.flags['aim:won'] = (g.flags['aim:won'] ?? 0) + 1;
   const w = wordsOf(g, nat, a);
-  tell(g, nat, won ? 'is won' : 'was not taken up', w.title, a.at);
+  tell(g, nat, won ? 'is won' : AIM_LEFT, w.title, a.at);
   return { won, title: w.title, text: w.text, place: a.at };
 }
 
