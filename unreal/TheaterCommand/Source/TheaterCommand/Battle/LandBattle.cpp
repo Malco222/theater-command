@@ -481,7 +481,8 @@ namespace LandParts
 
 	/** A point of a thing's mesh (LandField's, x east, y north, z up, metres) as Unreal takes it: its paint times the
 	 * shade's tint, and its place on the leaves' card where it is on one. bRinds: wood painted on M_LandBark, whose bark
-	 * (LandTree::Rind) stands in the colour's alpha, 20 less for each, and how far round and up it in the place. */
+	 * (LandTree::Rind) stands in the colour's alpha, 20 less for each, and how far round and up it in the place. A house's
+	 * alpha says what each point is made of (LandField::Stuff), for M_LandWall. */
 	static StraightMesh::FPoint ThingPoint(const LandField::Mesh& M, size_t K, const FVector3f& Tint, bool bOnCards, bool bRinds, double U)
 	{
 		const float* At = &M.Positions[K * 3];
@@ -502,6 +503,10 @@ namespace LandParts
 			const int32 Rind = FMath::Clamp(FMath::FloorToInt32(M.Uvs[K * 2] / LandTree::RindStep), 0, 8);
 			P.Colour.A = static_cast<uint8>(255 - 20 * Rind);
 			P.Uv = FVector2f(M.Uvs[K * 2] - LandTree::RindStep * Rind, M.Uvs[K * 2 + 1]);
+		}
+		else if (M.Marks.size() == M.Colours.size())
+		{
+			P.Colour.A = M.Marks[K];
 		}
 		return P;
 	}
@@ -3383,13 +3388,13 @@ void ALandBattle::LayField()
 	TornBakeMs = FMath::Clamp(TornBakeMs, 0.05, 50.0);
 	const double LaidFrom = LandParts::Seconds();
 	int32 StaticMade = 0, Points = 0;
-	auto Lay = [&](const LandField::Mesh& M, UMaterialInstanceDynamic* Ink, bool bShadow) -> UMeshComponent*
+	auto Lay = [&](const LandField::Mesh& M, UMaterialInstanceDynamic* Ink, bool bShadow, const TCHAR* Part = TEXT("LandGround")) -> UMeshComponent*
 	{
 		if (M.Empty())
 		{
 			return nullptr;
 		}
-		const FString Name = FString::Printf(TEXT("LandGround%d"), Made++);
+		const FString Name = FString::Printf(TEXT("%s%d"), Part, Made++);
 		Points += static_cast<int32>(M.Points());
 		if (bStaticTiles)
 		{
@@ -3423,7 +3428,7 @@ void ALandBattle::LayField()
 		// (GS8: the far ring's tiles, 1 km and more off, cast no shadow: the shadows' far pages hold the field's own)
 		D.Near = Lay(Tile.Near, GroundInk, !bRing);
 		D.Far = Lay(Tile.Far, GroundInk, !bRing);
-		D.Built = Lay(Tile.Built, WallInk ? WallInk.Get() : ThingInk.Get(), !bRing);
+		D.Built = Lay(Tile.Built, WallInk ? WallInk.Get() : ThingInk.Get(), !bRing, TEXT("LandBuilt")); // (a name of its own: tc.Speed.ProbeHide)
 		// (the near ground within 700 m, as the field's own painter switches, the far beyond: a tile of the ring has
 		// only its one level)
 		D.FarFrom = Tile.Far.Empty() ? 1e12 : 700.0;
@@ -3988,7 +3993,9 @@ void ALandBattle::LayThings()
 			const FString Name = FString::Printf(TEXT("LandThing_%s_%d_%d"), *LandParts::Wide(Shape.Name), Kind, Shade);
 			const FWindPaint Wind = bStalks ? FWindPaint() : WindInk(Base, Shape);
 			UMaterialInstanceDynamic* Blown = Wind.Paint;
-			UMaterialInterface* Paint = bStalks ? StalkInk.Get() : Blown ? Blown : Shape.bRinds && BarkInk ? BarkInk.Get() : ThingInk.Get();
+			// (what men built, a house, a rick, a kit's farm, in the surfaces it is made of: "wallwork")
+			const bool bOnWalls = WallInk && !bStalks && !Blown && !Shape.bRinds && !Shape.Near.Marks.empty();
+			UMaterialInterface* Paint = bStalks ? StalkInk.Get() : Blown ? Blown : Shape.bRinds && BarkInk ? BarkInk.Get() : bOnWalls ? WallInk.Get() : ThingInk.Get();
 			// (wood on M_LandBark, whichever of its copies: its mesh carries which bark, how far round and up)
 			const bool bOnBark = Shape.bRinds && Paint && (Paint == BarkInk.Get() || Paint == LivelyBarkInk.Get() || Paint == PalmBarkInk.Get());
 			UMaterialInterface* Leaves = Shape.bGrass ? (Base == LandField::Base::Wheat ? SlabCornInk.Get() : SlabInk.Get()) : Wind.Leaves ? Wind.Leaves : Shape.bBoughs ? BoughInk.Get() : LeafInk.Get();

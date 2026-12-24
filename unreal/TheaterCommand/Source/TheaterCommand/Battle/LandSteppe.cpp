@@ -143,6 +143,37 @@ namespace LandSteppe
 			return Rgb(static_cast<double>((V >> 16) & 255), static_cast<double>((V >> 8) & 255), static_cast<double>(V & 255));
 		}
 
+		/** What a kit's paint stands for, for the surface that shows it (LandField's Stuff, LandWallInk), by the paint's name. */
+		LandField::Stuff MadeOf(const std::string& Paint)
+		{
+			using namespace LandField;
+			static const std::pair<const char*, Stuff> Known[] = {
+				{ "brick", OfBrick }, { "brick_dark", OfBrick }, { "tile", OfTile }, { "tile2", OfTile }, { "tile_rib", OfHewn }, { "tile_ridge", OfHewn },
+				{ "stone", OfBlocks }, { "stone_pale", OfBlocks }, { "stone_roof", OfRender }, { "dome", OfRender }, { "fieldstone", OfFieldstone }, { "fieldstone2", OfFieldstone },
+				{ "mud", OfRender }, { "mud_dark", OfRender }, { "mud_roof", OfRender }, { "plaster", OfRender }, { "plaster2", OfRender }, { "whitewash", OfDaub }, { "plinth", OfDaub },
+				{ "thatch", OfThatch }, { "thatch_dark", OfThatch }, { "thatch_old", OfThatch }, { "thatch_under", OfThatch }, { "straw", OfThatch }, { "straw_old", OfThatch }, { "hay", OfThatch }, { "hay_old", OfThatch },
+				{ "log", OfBeam }, { "log_end", OfWood }, { "wood", OfWood }, { "wood_dark", OfWood }, { "wood_old", OfWood }, { "weave", OfWood }, { "plank", OfWood }, { "board", OfWood }, { "shutter", OfWood }, { "door", OfWood }, { "frame", OfWood }, { "pole", OfWood }
+			};
+			for (const std::pair<const char*, Stuff>& K : Known)
+				if (Paint == K.first) return K.second;
+			return OfNone;
+		}
+
+		/** Whether a kit's thing is something men built (a house, a wall, a rick), by the paints it uses: a wall's or a roof's among
+		 * them and nothing that grows (the reeds have their straw, the boulders their stone). */
+		bool IsBuilt(const std::vector<std::string>& Paints)
+		{
+			bool bBuilt = false;
+			for (const std::string& P : Paints)
+			{
+				for (const char* Grows : { "leaf", "grass", "frond", "bark", "earth", "stem", "birch", "spruce", "twig" })
+					if (P.rfind(Grows, 0) == 0) return false;
+				for (const char* Wall : { "brick", "tile", "stone_pale", "fieldstone", "mud", "plaster", "whitewash", "thatch", "straw", "hay", "log_end", "weave" })
+					bBuilt = bBuilt || P == Wall;
+			}
+			return bBuilt;
+		}
+
 		/** One level of a kit model into a mesh, mirrored into the ground's frame and wound as its facings say. */
 		bool ReadLevel(const LandJson::Json& L, const std::vector<Tone>& Colours, LandField::Mesh& Out, std::string& OutError)
 		{
@@ -381,11 +412,34 @@ namespace LandSteppe
 		if (!LandJson::Parse(Text, Root, OutError)) return false;
 		std::vector<Tone> Colours;
 		for (size_t K = 0; K < Root["colours"].Count(); ++K) Colours.push_back(Hex(Root["colours"].At(K).Str("808080")));
+		// (what it is made of, where it is something men built: LandField tells the surfaces that show it, "wallwork")
+		std::vector<std::string> Names;
+		for (size_t K = 0; K < Root["paint_names"].Count(); ++K) Names.push_back(Root["paint_names"].At(K).Str(""));
+		std::vector<std::string> Used;
+		for (const double Paint : LandJson::Numbers(Root["near"]["paints"]))
+		{
+			const size_t C = static_cast<size_t>(std::max(0.0, Paint));
+			if (C < Names.size() && std::find(Used.begin(), Used.end(), Names[C]) == Used.end()) Used.push_back(Names[C]);
+		}
+		const bool bBuilt = IsBuilt(Used);
+		auto Tell = [&Names, bBuilt](const LandJson::Json& L, LandField::Mesh& M) {
+			if (!bBuilt || M.Empty()) return;
+			M.Marks.clear();
+			for (const double Paint : LandJson::Numbers(L["paints"]))
+			{
+				const size_t C = static_cast<size_t>(std::max(0.0, Paint));
+				M.Marks.push_back(C < Names.size() ? static_cast<uint8_t>(MadeOf(Names[C])) : static_cast<uint8_t>(LandField::OfNone));
+			}
+			M.Marks.resize(M.Points(), LandField::OfNone);
+		};
 		LandField::Mesh Near, Mid, Far;
 		if (!ReadLevel(Root["near"], Colours, Near, OutError)) return false;
 		if (Root["far"].IsObject() && !ReadLevel(Root["far"], Colours, Far, OutError)) return false;
 		// (its middle level too where the file has one: the game draws it from MidFrom, GS9 by class)
 		if (Root["mid"].IsObject() && !ReadLevel(Root["mid"], Colours, Mid, OutError)) return false;
+		Tell(Root["near"], Near);
+		Tell(Root["mid"], Mid);
+		Tell(Root["far"], Far);
 		Out.Near = std::move(Near);
 		Out.Mid = std::move(Mid);
 		Out.Far = std::move(Far);

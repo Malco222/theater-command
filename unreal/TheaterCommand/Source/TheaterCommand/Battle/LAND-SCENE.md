@@ -551,7 +551,16 @@ every face one smooth paint. With the word:
   nothing. `M_LandWall` is `M_MapSurface` with `Battle/LandWallInk.inl` in a Custom node: it reads the alpha and lays stones
   and joints, flaking limewash over clay, brick, slates, tiles, thatch, boards, char, rubble, setts, cut stone or sacking on the
   point's own paint, at its true size, by where the point stands in the field. Two pictures (`Tools/land_look/make_wall_textures.py`:
-  `T_LandStone`, `T_LandDaub`), 5 reads. The paint stays the mesh's own, so soot, damp, snow and dirt are as they were.
+  `T_LandStone`, `T_LandDaub`), 7 reads. The paint stays the mesh's own, so soot, damp, snow and dirt are as they were.
+- The houses that `LandHouse` builds say it too (`Spec::bWork`; each colour of a palette carries what it stands for, `Col::Made`), and
+  the regions' kits' houses, walls and ricks, by their paints' names (`LandSteppe`'s `MadeOf`). At Prokhorovka the kit's two plain
+  models, the cottage and the burnt chimney, give way to `LandHouse`'s Kinds 8 and 9 in the same places. `LandBattle` gives the
+  material to every mesh whose points say something (`bOnWalls`), and its parts are named `LandBuilt<n>`, a kit's `LandThing_...`.
+- Under a shelled house's wall lies `Rubble`: a slope of broken stone at the lie of loose stuff, down to the ground on a slope, with
+  loose stones, slates, plates of render and the roof's timbers on it. Its surface is not a picture but reckoned in the .inl
+  (`Stone1`: broken stones of three sizes, straight-edged, each tipped its own way, dust between), only where the code says broken
+  stuff: any picture of masonry turned askew read as paving. Code 17 is the same with few stones: ash, dug earth, dust.
+- With the word a cottage's porch, bench, barrel and wood pile go down to the ground where it falls away from the house.
 - A wall's direction is snapped to eight, so that a face that turns a little from point to point counts its stones on from one place.
 - A shelled house's walls end in long falls and broken edges, higher at the corners; a roof's hole shows board ends; rubble lies in
   lumps in `Built`. `Field::bNoWalls` (the material is missing) builds and paints as before the word, said once in the log.
