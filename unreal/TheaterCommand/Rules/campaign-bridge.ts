@@ -10841,9 +10841,11 @@ function raiseScreen(s: Game, sel: number) {
     return gain > 0 ? `you have ${n(money)}, about ${((t) => (t === 1 ? 'a turn' : `${t} turns`))(Math.ceil(short / gain - 1e-9))} of saving away` : `you have ${n(money)}, ${n(short)} short`;
   };
   const turnsWord = (t: number): string => `${t} turn${t === 1 ? '' : 's'}`;
+  // (Attacked before his own first month, as Poland is in 1939, he places his army and builds nothing yet: said in the opening's own words.)
+  const notYet = onEve(s) ? 'Your enemy moves first. Place your army, then end the month. After that you can build.' : 'It is not your month.';
   const units = b.units.map((u) => ({
     key: u.key, id: u.id, group: u.group, name: u.name, best: u.best, beware: u.beware, own: u.own, size: u.size, cost: shown(u.cost), turns: u.turns,
-    state: !up && u.state === 'ready' ? 'wait' : u.state, why: !up ? 'It is not your month.' : u.why ?? '', city: u.city, where: s.regions[u.city] ? townName(s.regions[u.city]) : '', faster: u.faster, note: u.note,
+    state: !up && u.state === 'ready' ? 'wait' : u.state, why: !up ? notYet : u.why ?? '', city: u.city, where: s.regions[u.city] ? townName(s.regions[u.city]) : '', faster: u.faster, note: u.note,
     away: u.away, most: up ? u.most : 0, plans: u.plans, ready: readyBy(s, u.turns), act: `raise:order:`, // (then how many, the city picked or -1, and the key)
     save: saves(u.cost),
     needs: u.needs.map((x) => {
