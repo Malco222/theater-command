@@ -193,7 +193,7 @@ import { NAVY, subScene } from '../../../src/campaign/navy';
 import { subSceneOf } from './sub-scene'; // D1 (ruling 241): the month's submarine scene, staged; look only
 import { chanceOn, headline, offersOn, setTrueReach, trueReach, trueReachSettable } from '../../../src/campaign/game';
 // (Rules 84.2.6) Britain by the name the news gives her, every name's article where it follows a word, and a dominion's mother country.
-import { ENGINEERS_ALONE, GUNS_ALONE, corpsNamed, gunsRule, handsUpIn, hasRoom, newsName, placeName, theWords } from '../../../src/campaign/game';
+import { ENGINEERS_ALONE, GUNS_ALONE, corpsNamed, gunsRule, handsUpIn, hasRoom, newsName, placeName, placed, theWords } from '../../../src/campaign/game';
 import { CHART_NOW, answersOf, attachWorld, closedCountry, motherLine, patronOf } from '../../../src/campaign/world';
 import { islandOf, refusedWhole, roomSays, stayBehind, swapOffer } from '../../../src/campaign/islands';
 import { FAR_PATHS } from '../../../src/campaign/far-rows';
@@ -5056,15 +5056,72 @@ function bySeaWhy(ids: number[], to: number): { why: string } {
   const cs = afield(corpsById(s, ids).filter((c) => canOrder(s, c))); // (the 1.5.3 review, as seaReach)
   if (!r || !cs.length) return { why: '' };
   // (One sea reading, as `seaReach`: a refusal for lying beyond a month's sailing searches from every port on the way.)
-  return seaReading(s, () => ({ why: (allied(s, cs[0].nat, r.ctrl) ? whyNotShipAll(s, cs, r) : whyNotLand(s, cs, r)) ?? '' }));
+  return seaReading(s, () => ({ why: (allied(s, cs[0].nat, r.ctrl) ? roomWho(s, whyNotShipAll(s, cs, r) ?? '', r, cs[0].nat) : whyNotLand(s, cs, r)) ?? '' }));
 }
 
-/** Ships the chosen corps to a friendly port. */
+/**
+ * (The Pacific playtest of 24 December 2026: "a sixth corps sent to a full province is refused without a word".) Who
+ * holds the room on ground where five corps of a side is all it takes, the allies' corps counted beside his own as
+ * the rule counts them (game.ts placed): "5 corps of yours are there", "2 British corps and 3 of yours are there".
+ */
+function holdersLine(s: Game, r: Region, nat: string): string {
+  const here = placed(s, r, nat), mine = here.filter((u) => u.nat === nat).length;
+  const others = new Map<string, number>();
+  for (const u of here) if (u.nat !== nat) others.set(u.nat, (others.get(u.nat) ?? 0) + 1);
+  const parts: string[] = [];
+  others.forEach((k, n) => parts.push(`${k} ${s.nations[n]?.adj ?? n} corps`));
+  if (mine) parts.push(parts.length ? `${mine} of yours` : `${mine} corps of yours`);
+  return parts.length ? `${joinWords(parts)} ${here.length === 1 ? 'is' : 'are'} there` : '';
+}
+/**
+ * The rules' plain refusal for room (navy.ts whyNotQuay: "Johore has no room for another corps.") with who holds it:
+ * "Johore has no room for another corps: 5 corps of yours are there." An island's own sentence says its room and who
+ * is there already (islands.ts roomRefusal), and it and every other refusal stand as the rules give them.
+ */
+function roomWho(s: Game, why: string, r: Region, nat: string): string {
+  if (why !== `${r.name} has no room for another corps.`) return why;
+  let who = '';
+  try { who = holdersLine(s, r, nat); } catch { who = ''; }
+  return who ? `${why.slice(0, -1)}: ${who}.` : why;
+}
+/**
+ * (The Pacific playtest of 24 December 2026: "a ship order for five corps moves three and says nothing of the two left
+ * behind".) What a ship order says once given, as a train's does (rail): who went, and what the crossing cost them
+ * where the enemy found the convoy; who stayed, each with the rules' own reason, read as his turn to embark came (the
+ * room and the shipping those before him took are counted); and where nobody sailed, that reason alone.
+ */
+function shipSaid(dest: Region | undefined, went: { name: string; lost: number }[], stayed: { c: Corps; why: string }[]): string {
+  const place = dest ? placeName(dest.name) : '';
+  const lost = went.reduce((n, w) => n + w.lost, 0);
+  const out: string[] = [];
+  if (went.length) out.push(`${went.length === 1 ? `${shortName(went[0].name)} goes` : `${went.length} corps go`} to ${place} by sea: there this month, the whole month spent.${lost >= 1 ? ` ${went.length === 1 ? 'It' : 'They'} lost ${lost.toLocaleString('en-US')} men to enemy ships and aircraft on the crossing.` : ''}`);
+  const whys: string[] = [];
+  for (const x of stayed) if (whys.indexOf(x.why) < 0) whys.push(x.why);
+  for (const why of whys) {
+    const cs = stayed.filter((x) => x.why === why).map((x) => x.c);
+    if (!went.length && whys.length === 1 && why) { out.push(why); continue; } // (nobody sailed, for one reason: the reason is the answer)
+    const who = cs.length > 3 ? `${cs.length} corps stay` : `${joinWords(cs.map((c) => shortName(c.name)))} ${cs.length === 1 ? 'stays' : 'stay'}`;
+    out.push(`${who} behind.${why ? ` ${why}` : went.length ? '' : ` No ship can take ${cs.length === 1 ? 'it' : 'them'} to ${place} this month.`}`);
+  }
+  return out.join(' ');
+}
+
+/** Ships the chosen corps to a friendly port, and says what was done: who went, who stayed and why (`said`, as a train's order). */
 function ship(ids: number[], to: number) {
   const s = game();
   const moved: { id: number; path: number[] }[] = [];
-  for (const c of corpsById(s, ids)) if (c.reg !== to && orderShip(s, c, to)) { forgetMarch(s, [c.id]); moved.push({ id: c.id, path: [to] }); } // (an order carried out ends a standing march)
-  return { moved, view: view() };
+  const dest: Region | undefined = s.regions[to];
+  const went: { name: string; lost: number }[] = [], stayed: { c: Corps; why: string }[] = [];
+  for (const c of corpsById(s, ids)) {
+    if (c.reg === to) continue;
+    // (The reason is read before the order and changes nothing: the rules' own refusal for this corps, as the pointer gives it.)
+    let why = '';
+    try { why = dest ? roomWho(s, whyNotShip(s, c, dest) ?? '', dest, c.nat) : ''; } catch { why = ''; }
+    const before = men(c);
+    if (orderShip(s, c, to)) { forgetMarch(s, [c.id]); moved.push({ id: c.id, path: [to] }); went.push({ name: c.name, lost: Math.max(0, before - men(c)) }); } // (an order carried out ends a standing march)
+    else stayed.push({ c, why });
+  }
+  return { moved, said: shipSaid(dest, went, stayed), view: view() };
 }
 
 /** What a landing on an enemy coast would meet, before the order is given. */
