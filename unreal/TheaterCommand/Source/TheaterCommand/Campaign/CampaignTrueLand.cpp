@@ -8,6 +8,7 @@
 #include "Campaign/MapCrowns.h"
 #include "Campaign/MapFields.h"
 #include "Campaign/MapSmoke.h"
+#include "Campaign/MapTowns.h"
 #include "Engine/Texture2D.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
@@ -29,6 +30,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarTrueSmoke(
 		TEXT("tc.Map.TrueSmoke"), 0,
 		TEXT("1: the campaign map's smoke is billows that spread, tear and thin away, with flames under it where something burns. 0: soft grey discs. Taken once a run; also -TheaterTrueSmoke, -TheaterTrueSmoke=0."));
+	TAutoConsoleVariable<int32> CVarTrueTowns(
+		TEXT("tc.Map.TrueTowns"), 0,
+		TEXT("1: the campaign map's towns wear painted fronts, worn roofs, chimneys and soot, and stand on trodden ground. 0: plain walls and roofs of one clean colour. Needs M_MapTown. Taken once a run; also -TheaterTrueTowns, -TheaterTrueTowns=0."));
 
 	bool Asked(const TCHAR* Word, const TAutoConsoleVariable<int32>& Switch, const TCHAR* On, const TCHAR* Off)
 	{
@@ -43,16 +47,17 @@ namespace
 	}
 
 	/** Bytes as the sheets' painters leave them (red, green, blue, alpha) into a level of a picture. */
-	void AddLevel(CampaignTextures::FLevels& Out, const std::vector<uint8_t>& From, int32 Side)
+	void AddLevel(CampaignTextures::FLevels& Out, const std::vector<uint8_t>& From, int32 Side, int32 High = 0)
 	{
+		const FIntPoint Size(Side, High > 0 ? High : Side); // (square, but for the towns' sheet)
 		TArray<FColor>& Level = Out.Each.AddDefaulted_GetRef();
-		Level.SetNumUninitialized(Side * Side);
-		for (int32 Dot = 0; Dot < Side * Side; ++Dot)
+		Level.SetNumUninitialized(Size.X * Size.Y);
+		for (int32 Dot = 0; Dot < Size.X * Size.Y; ++Dot)
 		{
 			const uint8_t* Of = From.data() + static_cast<size_t>(Dot) * 4;
 			Level[Dot] = FColor(Of[0], Of[1], Of[2], Of[3]);
 		}
-		Out.Sizes.Add(FIntPoint(Side, Side));
+		Out.Sizes.Add(Size);
 	}
 
 	/** A sheet in the making: painted once a run on the pool's threads, and its levels kept, so that a map opened again after a battle does not paint it again. */
@@ -158,9 +163,32 @@ namespace
 		CampaignTextures::MakeLevels(Side, Side, Pixels, false, Out, true);
 	}
 
+	void PaintTowns(CampaignTextures::FLevels& Out)
+	{
+		namespace Towns = TheaterMapTowns;
+		std::vector<uint8_t> Sheet(static_cast<size_t>(Towns::Wide) * static_cast<size_t>(Towns::High) * 4, 0);
+		ParallelFor(Towns::Strips, [&Sheet](int32 Strip) { Towns::PaintStrip(static_cast<Towns::EStrip>(Strip), Sheet); });
+		Out.Width = Towns::Wide;
+		Out.Height = Towns::High;
+		Out.bColour = false;
+		// (No smaller than its strips keep apart: a smaller one would lay a roof's red over the wall beside it on the sheet.)
+		for (int32 Level = 0; Level < Towns::Levels; ++Level)
+		{
+			const int32 Long = Towns::Wide >> Level, Deep = Towns::High >> Level;
+			AddLevel(Out, Sheet, Long, Deep);
+			if (Level + 1 < Towns::Levels)
+			{
+				std::vector<uint8_t> Next;
+				Towns::Smaller(Sheet, Long, Deep, Level, Next);
+				Sheet = MoveTemp(Next);
+			}
+		}
+	}
+
 	FSheet& Leaves() { static FSheet Kept(TEXT("trees"), &PaintLeaves); return Kept; }
 	FSheet& Billows() { static FSheet Kept(TEXT("smoke"), &PaintSmoke); return Kept; }
 	FSheet& Farmland() { static FSheet Kept(TEXT("fields"), &PaintFields); return Kept; }
+	FSheet& Fronts() { static FSheet Kept(TEXT("house fronts"), &PaintTowns); return Kept; }
 }
 
 static_assert(TrueLand::FieldsSpan == TheaterMapFields::Span, "M_Land reads the fields' sheet as so many fields wide");
@@ -189,6 +217,12 @@ bool TrueLand::Smoke()
 	return bOn;
 }
 
+bool TrueLand::Towns()
+{
+	static const bool bOn = Asked(TEXT("TheaterTrueTowns"), CVarTrueTowns, TEXT("towns with painted fronts and soot"), TEXT("towns in plain paint"));
+	return bOn;
+}
+
 const TrueLand::FNumbers& TrueLand::Numbers()
 {
 	static const FNumbers Kept = []()
@@ -209,6 +243,7 @@ const TrueLand::FNumbers& TrueLand::Numbers()
 			{ TEXT("FieldsNear"), &N.FieldsNear }, { TEXT("Fields"), &N.Fields },
 			{ TEXT("WaterRed"), &N.WaterRed }, { TEXT("WaterGreen"), &N.WaterGreen }, { TEXT("WaterBlue"), &N.WaterBlue }, { TEXT("Sides"), &N.Sides }, { TEXT("Damp"), &N.Damp }, { TEXT("DampWide"), &N.DampWide }, { TEXT("Sand"), &N.Sand }, { TEXT("FieldsFogged"), &N.FieldsFogged },
 			{ TEXT("Smoke"), &N.Smoke }, { TEXT("Flames"), &N.Flames },
+			{ TEXT("Towns"), &N.Towns }, { TEXT("TownGround"), &N.TownGround }, { TEXT("TownTrees"), &N.TownTrees },
 		};
 		TArray<FString> Parts;
 		Said.ParseIntoArray(Parts, TEXT(","));
@@ -248,6 +283,10 @@ void TrueLand::Begin()
 	{
 		Billows().Begin();
 	}
+	if (Towns())
+	{
+		Fronts().Begin();
+	}
 }
 
 UTexture2D* TrueLand::LeafSheet()
@@ -258,6 +297,11 @@ UTexture2D* TrueLand::LeafSheet()
 UTexture2D* TrueLand::SmokeSheet()
 {
 	return CampaignTextures::CreateFromLevels(Billows().Done(), false, TEXT("TableBillows"));
+}
+
+UTexture2D* TrueLand::TownSheet()
+{
+	return CampaignTextures::CreateFromLevels(Fronts().Done(), true, TEXT("TableFronts"), false, true);
 }
 
 UTexture2D* TrueLand::FieldsSheet(FLinearColor& OutMean)

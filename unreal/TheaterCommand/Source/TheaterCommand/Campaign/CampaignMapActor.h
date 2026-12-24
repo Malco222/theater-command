@@ -986,6 +986,16 @@ private:
 	UProceduralMeshComponent* StandTrueSquare(const FTrueSquare& From);
 	/** Owes every square a second planting, now that the rivers and the railways are laid. */
 	void PlantBanks();
+	/** (tc.Map.TrueTowns) What a town of Europe's sheet leaves to the woods to plant and to lay: its trees, each its place on the map and in Z its height on the table; and the plots its houses stand on, each its middle and in Z its reach on the map, for the ground trodden dark. */
+	struct FTownGround
+	{
+		int32 Region = INDEX_NONE;
+		TArray<FVector> Plots, Trees;
+		FBox2D Round = FBox2D(ForceInit); // all of it, on the map
+	};
+	TArray<FTownGround> TownGrounds;
+	/** Takes the towns' grounds as they were last built, and owes a second planting to every square of the woods that one of them has changed in. */
+	void KeepTownGrounds(TArray<FTownGround>&& Now);
 	/** How strongly the woods' shade is drawn from this height, by day and by moonlight. */
 	void FadeTreeShade(float CameraDistance);
 	float TreeShadeShown = -1.0f, RiverShadeShown = -1.0f;
@@ -2028,6 +2038,8 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> SceneryMaterial;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> WoodsMaterial; // the trees' own, so that they can be cooled by moonlight
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> TownMaterial; // (release 2, tc.Map.TrueTowns) the towns' own, with their painted sheet; null while they wear plain paint
 	/** (Release 2, the land as it lies.) The dark laid on the ground: under the woods, and along the rivers. */
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> TreeShadeInk;

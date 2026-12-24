@@ -3642,6 +3642,38 @@ def build_map_shroud_or_tell():
             unreal.log_error("Theater Command: and the half-built M_MapShroud could not be removed:\n" + traceback.format_exc())
 
 
+def stand_on_the_map(m, painted):
+    """What M_MapShroud does to whatever stands on the campaign map, laid over a colour already worked out, by the same names
+    (M_MapWoods and M_MapTown): the cool of moonlight ("Grey", "Tint"), the fog of war's picture and its haze ("Drawn" and
+    the rest), the weather. Finishes the material. A change here is made again on the Mac with TC_REBUILD=M_MapWoods,M_MapTown."""
+    weights = node(m, unreal.MaterialExpressionConstant3Vector, 800, -300, constant=unreal.LinearColor(0.3, 0.59, 0.11, 0.0))
+    brightness = node(m, unreal.MaterialExpressionDotProduct, 950, -300)
+    connect(painted, "", brightness, "A")
+    connect(weights, "", brightness, "B")
+    tinted = times(m, lerp(m, painted, brightness, scalar(m, "Grey", 0.0, 950, -420), 1100, -200),
+                   vector(m, "Tint", (1.0, 1.0, 1.0, 1.0), 950, -560), 1250, -100)
+    where = node(m, unreal.MaterialExpressionWorldPosition, -200, -900)
+    north = node_from(m, unreal.MaterialExpressionComponentMask, where, 0, -950, r=True, g=False, b=False, a=False)
+    east = node_from(m, unreal.MaterialExpressionComponentMask, where, 0, -850, r=False, g=True, b=False, a=False)
+    frame = vector(m, "FogFrame", (0.0, 0.0, 0.0, 0.0), 0, -1150)
+    fog_u = plus(m, times(m, east, (frame, "R"), 200, -850), (frame, "G"), 350, -850)
+    fog_v = plus(m, times(m, north, (frame, "B"), 200, -950), (frame, "A"), 350, -950)
+    fog = picture(m, "Fog", pair(m, fog_u, fog_v, 500, -900), 650, -900, numbers=True)
+    drawn = times(m, (fog, "R"), scalar(m, "Drawn", 0.0, 650, -700), 850, -800)
+    light = node(m, unreal.MaterialExpressionDotProduct, 1000, -1000)
+    connect(tinted, "", light, "A")
+    connect(weights, "", light, "B")
+    sketched = times(m, vector(m, "DrawnTone", (0.92, 1.0, 1.07, 1.0), 1000, -1150), lerp(m, tinted, light, 0.5, 1150, -1050), 1300, -1050)
+    shaded = times(m, sketched, scalar(m, "DrawnDark", 0.67, 1300, -1150), 1450, -950)
+    shaded = lerp(m, shaded, vector(m, "DrawnMistColour", (0.13, 0.165, 0.21, 1.0), 1300, -1400), scalar(m, "DrawnMist", 0.0, 1300, -1280), 1600, -1050)
+    tinted = lerp(m, tinted, shaded, drawn, 1750, -500)
+    tinted = sky_over(m, tinted, node_from(m, unreal.MaterialExpressionComponentMask, where, 0, -2400, r=True, g=True, b=False, a=False), 200, -5200, full=False)
+    to_property(tinted, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    to_property(scalar(m, "Roughness", 0.85, 1750, 200), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    to_property(scalar(m, "Specular", 0.2, 1750, 300), "", unreal.MaterialProperty.MP_SPECULAR)
+    finish(m)
+
+
 def build_map_woods():
     """THE CAMPAIGN MAP'S TREES (release 2, tc.Map.TrueWoods; Brian, 24 December 2026, of all the game's graphics: "Make it
     look great"). Each tree is one small card that always faces the eye, with a tree painted leaf by leaf on it. Its four
@@ -3697,33 +3729,29 @@ def build_map_woods():
                  plus(m, times(m, eased((sheet, "B"), 0.2, 0.7, -1500, 1200), 0.65, -800, 1200), 0.35, -650, 1200), 650, 1100)
     painted = lerp(m, leaves, times(m, vector(m, "SnowColour", (0.52, 0.56, 0.61, 1.0), -1500, 180), (sheet, "B"), -1300, 180), lies, 800, 0)
 
-    # From here on what M_MapShroud does to a town: the cool of moonlight, the fog of war's picture and its haze, the weather.
-    weights = node(m, unreal.MaterialExpressionConstant3Vector, 800, -300, constant=unreal.LinearColor(0.3, 0.59, 0.11, 0.0))
-    brightness = node(m, unreal.MaterialExpressionDotProduct, 950, -300)
-    connect(painted, "", brightness, "A")
-    connect(weights, "", brightness, "B")
-    tinted = times(m, lerp(m, painted, brightness, scalar(m, "Grey", 0.0, 950, -420), 1100, -200),
-                   vector(m, "Tint", (1.0, 1.0, 1.0, 1.0), 950, -560), 1250, -100)
-    where = node(m, unreal.MaterialExpressionWorldPosition, -200, -900)
-    north = node_from(m, unreal.MaterialExpressionComponentMask, where, 0, -950, r=True, g=False, b=False, a=False)
-    east = node_from(m, unreal.MaterialExpressionComponentMask, where, 0, -850, r=False, g=True, b=False, a=False)
-    frame = vector(m, "FogFrame", (0.0, 0.0, 0.0, 0.0), 0, -1150)
-    fog_u = plus(m, times(m, east, (frame, "R"), 200, -850), (frame, "G"), 350, -850)
-    fog_v = plus(m, times(m, north, (frame, "B"), 200, -950), (frame, "A"), 350, -950)
-    fog = picture(m, "Fog", pair(m, fog_u, fog_v, 500, -900), 650, -900, numbers=True)
-    drawn = times(m, (fog, "R"), scalar(m, "Drawn", 0.0, 650, -700), 850, -800)
-    light = node(m, unreal.MaterialExpressionDotProduct, 1000, -1000)
-    connect(tinted, "", light, "A")
-    connect(weights, "", light, "B")
-    sketched = times(m, vector(m, "DrawnTone", (0.92, 1.0, 1.07, 1.0), 1000, -1150), lerp(m, tinted, light, 0.5, 1150, -1050), 1300, -1050)
-    shaded = times(m, sketched, scalar(m, "DrawnDark", 0.67, 1300, -1150), 1450, -950)
-    shaded = lerp(m, shaded, vector(m, "DrawnMistColour", (0.13, 0.165, 0.21, 1.0), 1300, -1400), scalar(m, "DrawnMist", 0.0, 1300, -1280), 1600, -1050)
-    tinted = lerp(m, tinted, shaded, drawn, 1750, -500)
-    tinted = sky_over(m, tinted, node_from(m, unreal.MaterialExpressionComponentMask, where, 0, -2400, r=True, g=True, b=False, a=False), 200, -5200, full=False)
-    to_property(tinted, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    to_property(scalar(m, "Roughness", 0.85, 1750, 200), "", unreal.MaterialProperty.MP_ROUGHNESS)
-    to_property(scalar(m, "Specular", 0.2, 1750, 300), "", unreal.MaterialProperty.MP_SPECULAR)
-    finish(m)
+    stand_on_the_map(m, painted)
+
+
+def build_map_town():
+    """THE CAMPAIGN MAP'S TOWNS (release 2, tc.Map.TrueTowns; Brian, 24 December 2026, of all the game's graphics: "Make it
+    look great"). Every wall, roof and street of a town is cut from one long sheet, "Trim", which the game paints when the map
+    opens (Campaign/MapTowns.h): its alpha is how much of the town's own paint shows at a dot, its colour what that paint is
+    multiplied by (a quarter leaves it as it is) or, where no paint shows, the dot's own colour; both are kept to the power of
+    1/2.2. The mesh's first texture coordinate says where on the sheet a point lies, and its colour is the town's paint, kept
+    the same way. Over that the same moonlight, fog of war, haze and weather as M_MapShroud laid on the towns, by the same
+    names. Solid, one picture to read and no noise and no paint job: less to work out for a dot than M_MapSurface, which the
+    towns wore before."""
+    m = new_material("M_MapTown")
+    sheet = picture(m, "Trim", node(m, unreal.MaterialExpressionTextureCoordinate, -1900, 300, coordinate_index=0), -1650, 300, numbers=True)
+
+    def light(v, x, y):
+        n = node(m, unreal.MaterialExpressionPower, x, y, const_exponent=2.2)
+        connect(v, "", n, "Base")
+        return n
+    dot = light(sheet, -1350, 300)
+    paint = times(m, light(node(m, unreal.MaterialExpressionVertexColor, -1650, 0), -1350, 0), 4.0, -1150, 0)
+    painted = times(m, dot, lerp(m, 1.0, paint, (sheet, "A"), -950, 100), -700, 200)
+    stand_on_the_map(m, painted)
 
 
 def build_map_shade():
@@ -3763,6 +3791,21 @@ def build_map_shade_or_tell():
                 eal.delete_asset(f"{MATERIALS}/M_MapShade")
         except Exception:
             unreal.log_error("Theater Command: and the half-built M_MapShade could not be removed:\n" + traceback.format_exc())
+
+
+def build_map_town_or_tell():
+    """M_MapTown is drawn only with tc.Map.TrueTowns on: without it the campaign map's towns stand in their plain paint, and
+    the game says so. Whatever goes wrong in it is told, and the rest of the content is built as before."""
+    import traceback
+    try:
+        build_map_town()
+    except Exception:
+        unreal.log_error("Theater Command: M_MapTown was not built (the campaign map keeps its plain towns):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_MapTown"):
+                eal.delete_asset(f"{MATERIALS}/M_MapTown")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_MapTown could not be removed:\n" + traceback.format_exc())
 
 
 def build_map_woods_or_tell():
@@ -5172,6 +5215,8 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # TC_REBUILD=M_Land, for its numbers FieldBond and FieldsCrisp; without them the game keeps the old quilt and says so.)
 # (M_MapShade, the dark that lies under those trees and along the rivers (rows truewoods and truerivers), the same: built
 # once when missing; TC_REBUILD=M_MapShade after a change to build_map_shade.)
+# (M_MapTown, the sooty fronts and roofs of the campaign map's towns (row truetowns), the same: built once when missing;
+# TC_REBUILD=M_MapTown after a change to build_map_town, to stand_on_the_map or to sky_over.)
 # (M_FleetSea, the sea battle's real water (the row "realsea"), the same: built once when missing; TC_REBUILD=M_FleetSea
 # after a change to Battle/FleetSeaInk.inl or to build_fleet_sea.)
 # (Release 2, 24 December: M_LandFields, M_LandSurface with the fields' rows and the lanes' tracks (the row "fieldrows"), the
@@ -5184,7 +5229,7 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # when missing; TC_REBUILD=M_LandFilmSky after a change to build_land_film_sky or to Tools/film_sky's four pictures.)
 # (M_ShipSteel, the finer ships' steel worn by the sea (the row "shipgrit"), the same: built once when missing;
 # TC_REBUILD=M_ShipSteel after a change to Battle/ShipGritInk.inl or to build_ship_steel.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_MapTown", build_map_town_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)

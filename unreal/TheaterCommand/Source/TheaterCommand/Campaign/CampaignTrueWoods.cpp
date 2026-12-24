@@ -4,6 +4,7 @@
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/CampaignTrueLand.h"
 #include "Campaign/MapRivers.h"
+#include "Campaign/MapTowns.h"
 #include "Campaign/MapWoods.h"
 #include "Campaign/TheaterStillMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -337,29 +338,70 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 		}
 	}
 
-	// ---- the floor of the woods, on the ground's own points
-	if (Look.Floor > 0.0f && (Out.Trees > 0))
+	// ---- (tc.Map.TrueTowns) the trees of the towns' squares and gardens, each where the town was built with it
+	TArray<const FTownGround*, TInlineAllocator<8>> Towns;
+	const FBox2D Whole(FVector2D(West, North), FVector2D(East, South));
+	for (const FTownGround& Town : TownGrounds)
+	{
+		if (!Town.Round.bIsValid || !Town.Round.Intersect(Whole))
+		{
+			continue;
+		}
+		Towns.Add(&Town);
+		for (int32 Which = 0; Which < Town.Trees.Num(); ++Which)
+		{
+			const FVector& Tree = Town.Trees[Which];
+			if (Tree.X < West || Tree.Y < North || Tree.X >= East || Tree.Y >= South || Drowned(Tree.X, Tree.Y))
+			{
+				continue; // (its neighbour's, or in the river)
+			}
+			Woods::FPlace At;
+			At.X = Tree.X;
+			At.Y = Tree.Y;
+			At.Seed = static_cast<uint32>(Town.Region * 99991 + Which * 131 + 17) * 2654435761u;
+			At.Light = 0.85 + 0.3 * Woods::Throw(At.Seed, 5u);
+			At.Own = Woods::Throw(At.Seed, 6u);
+			At.Kind = Woods::Throw(At.Seed, 7u);
+			Plant(At, Tree.Z / (1.5 * U) * Look.TownTrees, 0.0, true);
+		}
+	}
+
+	// ---- the floor of the woods, on the ground's own points; and with it the ground trodden dark that a town stands on
+	const bool bFloor = Look.Floor > 0.0f && Out.Trees > 0, bTrodden = Look.TownGround > 0.0f && Towns.Num() > 0;
+	if (bFloor || bTrodden)
 	{
 		const double Cell = Terrain.Cell;
 		const int32 A0 = FMath::CeilToInt32(West / Cell - 1.0e-6), A1 = FMath::Min(FMath::CeilToInt32(East / Cell - 1.0e-6), Terrain.NX - 1);
 		const int32 B0 = FMath::CeilToInt32(North / Cell - 1.0e-6), B1 = FMath::Min(FMath::CeilToInt32(South / Cell - 1.0e-6), Terrain.NY - 1);
 		const int32 Row = A1 - A0 + 1;
-		TArray<float> Dark;
+		TArray<float> Dark, Trodden;
 		TArray<int32> Laid;
 		Dark.Init(0.0f, FMath::Max(Row, 0) * FMath::Max(B1 - B0 + 1, 0));
+		Trodden.Init(0.0f, Dark.Num());
 		Laid.Init(INDEX_NONE, Dark.Num());
+		if (Dark.Num() > 0)
+		{
+			for (const FTownGround* Town : Towns)
+			{
+				for (const FVector& Plot : Town->Plots)
+				{
+					TheaterMapTowns::Trodden({ Plot.X, Plot.Y, Plot.Z }, Cell, A0, B0, Row, B1 - B0 + 1, Trodden.GetData());
+				}
+			}
+		}
 		for (int32 J = B0; J <= B1; ++J)
 		{
 			for (int32 I = A0; I <= A1; ++I)
 			{
 				const double X = I * Cell, Y = J * Cell;
-				const int32 Index = Terrain.Index(I, J);
-				const double Standing = Terrain.Height[Index] > 0.0f ? Woods::Stand(X, Y, Paint.Ground[Index].A / 255.0) : 0.0;
+				const int32 Index = Terrain.Index(I, J), Slot = (J - B0) * Row + I - A0;
+				Trodden[Slot] *= Terrain.Height[Index] > 0.0f ? Look.TownGround * static_cast<float>(1.0 - 0.5 * SnowLying(FVector2D(X, Y), WinterHard)) : 0.0f;
+				const double Standing = bFloor && Terrain.Height[Index] > 0.0f ? Woods::Stand(X, Y, Paint.Ground[Index].A / 255.0) : 0.0;
 				if (Standing > 0.15 && !InTown(X, Y, 2.1) && !Held(X, Y))
 				{
 					// (a bare wood is an open one, and snow lies on its floor)
 					const double Open = (TreeLook == 4 ? 0.6 : 1.0) * (1.0 - 0.5 * SnowLying(FVector2D(X, Y), WinterHard));
-					Dark[(J - B0) * Row + I - A0] = static_cast<float>(Look.Floor * Woods::Floor(Standing) * Open);
+					Dark[Slot] = static_cast<float>(Look.Floor * Woods::Floor(Standing) * Open);
 				}
 			}
 		}
@@ -368,7 +410,10 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 			const int32 Slot = (J - B0) * Row + I - A0;
 			if (Laid[Slot] == INDEX_NONE)
 			{
-				Laid[Slot] = Lay(I * Cell, J * Cell, Lain(I, J) + 0.06, Dark[Slot]);
+				// (A town's ground lies on the finest sheet alone and closer to it, as the town itself does: over the coarser
+				// one it would lie on the streets of every hilly town, whose cobbles are 0.04 high.)
+				const bool bTown = Trodden[Slot] > Dark[Slot];
+				Laid[Slot] = Lay(I * Cell, J * Cell, bTown ? FMath::Max(static_cast<double>(Terrain.Height[Terrain.Index(I, J)]), 0.0) + 0.02 : Lain(I, J) + 0.06, FMath::Max(Dark[Slot], Trodden[Slot]));
 			}
 			return Laid[Slot];
 		};
@@ -377,7 +422,7 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 			for (int32 I = A0; I < A1; ++I)
 			{
 				const int32 Slot = (J - B0) * Row + I - A0;
-				if (Dark[Slot] + Dark[Slot + 1] + Dark[Slot + Row] + Dark[Slot + Row + 1] <= 0.0f)
+				if (Dark[Slot] + Dark[Slot + 1] + Dark[Slot + Row] + Dark[Slot + Row + 1] + Trodden[Slot] + Trodden[Slot + 1] + Trodden[Slot + Row] + Trodden[Slot + Row + 1] <= 0.0f)
 				{
 					continue;
 				}
@@ -462,6 +507,75 @@ void ACampaignMapActor::PlantBanks()
 		TreesDue.AddUnique(K); // (a few a frame, those in sight first: PlantTreesDue)
 	}
 	UE_LOG(LogTheater, Log, TEXT("The woods are planted along the rivers over the next frames: %d squares"), TreesDue.Num());
+}
+
+void ACampaignMapActor::KeepTownGrounds(TArray<FTownGround>&& Now)
+{
+	for (FTownGround& Town : Now)
+	{
+		for (const FVector& Plot : Town.Plots)
+		{
+			const FVector2D Far(Plot.Z + TheaterMapTowns::Apron, Plot.Z + TheaterMapTowns::Apron);
+			Town.Round += FVector2D(Plot.X, Plot.Y) - Far;
+			Town.Round += FVector2D(Plot.X, Plot.Y) + Far;
+		}
+		for (const FVector& Tree : Town.Trees)
+		{
+			Town.Round += FVector2D(Tree.X, Tree.Y);
+		}
+	}
+	// (Towns built again, for a quarter given or a yard laid out: only the squares of the woods that hold one that came out
+	// otherwise are owed another planting. While the map is being opened none stands yet, and the first planting has them all.)
+	TArray<FBox2D> Changed;
+	auto Same = [](const TArray<FVector>& A, const TArray<FVector>& B)
+	{
+		if (A.Num() != B.Num())
+		{
+			return false;
+		}
+		for (int32 K = 0; K < A.Num(); ++K)
+		{
+			if (!A[K].Equals(B[K], 0.01))
+			{
+				return false;
+			}
+		}
+		return true;
+	};
+	if (bTrueWoods && TreeSquareOf.Num() > 0)
+	{
+		for (const FTownGround& Town : Now)
+		{
+			const FTownGround* Was = TownGrounds.FindByPredicate([&Town](const FTownGround& Each) { return Each.Region == Town.Region; });
+			if (Was && Same(Was->Plots, Town.Plots) && Same(Was->Trees, Town.Trees))
+			{
+				continue;
+			}
+			Changed.Add(Town.Round);
+			if (Was)
+			{
+				Changed.Add(Was->Round);
+			}
+		}
+		for (const FTownGround& Was : TownGrounds)
+		{
+			if (!Now.ContainsByPredicate([&Was](const FTownGround& Each) { return Each.Region == Was.Region; }))
+			{
+				Changed.Add(Was.Round); // (a town that is no more)
+			}
+		}
+	}
+	TownGrounds = MoveTemp(Now);
+	const double Side = TreeSquare / UnitScale;
+	for (int32 K = 0; K < TreeSquareOf.Num() && Changed.Num() > 0; ++K)
+	{
+		const FVector2D Corner(TreeSquareOf[K].X * Side, TreeSquareOf[K].Y * Side);
+		const FBox2D Box(Corner, Corner + FVector2D(Side, Side));
+		if (Changed.ContainsByPredicate([&Box](const FBox2D& Each) { return Each.bIsValid && Each.Intersect(Box); }))
+		{
+			TreesDue.AddUnique(K); // (a few a frame, those in sight first: PlantTreesDue)
+		}
+	}
 }
 
 void ACampaignMapActor::FadeTreeShade(float CameraDistance)
