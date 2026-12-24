@@ -148,7 +148,8 @@ export function dealtClaims(g: Game): Ambition[] {
   for (const nat of [...map.keys()].sort()) {
     const row = map.get(nat)!, who = [...row.keys()].sort();
     const on = who[Math.floor(scriptDraw(g, 'claim', nat) * who.length)];
-    const line = [...row.get(on)!].sort((x, y) => x.id - y.id), r = line[Math.floor(scriptDraw(g, 'ground', nat) * line.length)];
+    // (A capital is claimed only where it is all that lies along the border.)
+    const all = [...row.get(on)!].sort((x, y) => x.id - y.id), open = all.filter((x) => !x.cap), line = open.length ? open : all, r = line[Math.floor(scriptDraw(g, 'ground', nat) * line.length)];
     list.push({ id: `ns-${nat}-${on}`, nat, on, ground: [r.name], name: r.name, why: wants(g, r) });
   }
   DEALT.set(g.regions, { seed: g.seed, list });

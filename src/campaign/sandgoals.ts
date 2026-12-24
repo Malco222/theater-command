@@ -9,18 +9,25 @@
 import type { Goal, GoalKey } from './goals';
 import { theName } from './game';
 import { SANDBOX, borders, dealtClaims, firstHome, scriptDraw, shoresNear } from './noscript';
-import type { Game } from './types';
+import type { Game, Region } from './types';
 
 /** The country a player has a quarrel with, and the ground wanted from it: the same all through the campaign. */
 export function quarrelOf(g: Game, nat: string): { foe: string; ground: string } | null {
   const claim = dealtClaims(g).find((c) => c.nat === nat);
   const fights = Object.keys(g.nations).sort().find((e) => g.flags[`war:${nat}:${e}`] === 1 || g.flags[`war:${e}:${nat}`] === 1);
   if (claim && (!fights || claim.on === fights)) return { foe: claim.on, ground: claim.name };
-  const near = shoresNear(g, nat);
+  const was = (r: Region): string => r.first ?? r.owner;
+  // (A country whose only neighbours are colonies looks over that border before it looks over the sea: Thailand, Nepal.)
+  const next = new Map<string, Region[]>();
+  for (const r of g.regions) if (firstHome(r) === nat) for (const j of r.nb) { const q = g.regions[j], b = was(q); if (q.overseas && b !== nat && !next.get(b)?.includes(q)) (next.get(b) ?? next.set(b, []).get(b)!).push(q); }
+  const near = next.size ? next : shoresNear(g, nat);
   const foe = fights ?? [...near.keys()].sort()[Math.floor(scriptDraw(g, 'quarrel', nat) * near.size)];
   if (!foe) return null;
-  const line = borders(g).get(nat)?.get(foe) ?? near.get(foe) ?? g.regions.filter((r) => firstHome(r) === foe && r.port);
-  const list = (line.length ? line : g.regions.filter((r) => firstHome(r) === foe)).map((r) => r.name).sort();
+  // The ground nearest to its own: along the border at home, then where their colonies meet, then the nearest shore, then
+  // any harbour. A capital is asked for only where there is nothing else.
+  const theirs = g.regions.filter((r) => was(r) === foe);
+  const roads = [borders(g).get(nat)?.get(foe) ?? [], theirs.filter((r) => r.nb.some((j) => was(g.regions[j]) === nat)), near.get(foe) ?? [], theirs.filter((r) => r.port && !r.overseas), theirs];
+  const list = (roads.map((l) => l.filter((r) => !r.cap)).find((l) => l.length) ?? theirs).map((r) => r.name).sort();
   return list.length ? { foe, ground: list[Math.floor(scriptDraw(g, 'prize', nat) * list.length)] } : null;
 }
 
