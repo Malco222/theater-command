@@ -26,6 +26,14 @@ A man's hair is made in two halves that the game multiplies: the picture (`cloth
 half of his skin's brightness, and his face's tint (`faces.py`) turns it into his own colour. Judge it from behind and in
 the shade with the battle camera's contrast on: without that, hair that will come out black looks right.
 
+Skin is weathered in the same tint (`weathered` in `faces.py`), at every size: sun and wind all over, a raw nose, ears and
+cheekbones, and grime in the neck, along the jaw, under the eyes and on the hands, each man his own share, less of it on a
+darker man. It is no part of the pictures, so a change to it needs `export.py`, `kin.py` and `limbs.py` and nothing else.
+
+Judge cloth and skin in the light they are fought in. A winter battle has the sun 8 degrees up and warm: the Soviet winter
+cotton, light enough to look right under a high sun, came out tan there and the necks nearly white. Its paints are dark
+(`export_paints.py`) for that reason, and where snow lies the game lays wet earth on the men, not the summer's pale dust.
+
 A man far off has to be looked at with every hat and kit he may wear, one size at a time (`filed.py NAME C`): what is thinned
 badly shows there and in no test. A helmet is three sheets a few millimetres apart, so `fewer.py` thins its steel alone and
 gives it a plain lid for an underside, and `settle.py` (`under_hats`) draws the skull in until every hat covers it.
