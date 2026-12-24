@@ -43,6 +43,34 @@ describe('far vehicles\' shadows by coarse copies of their pieces', () => {
     expect(draw.indexOf('ShadeTwins(true);')).toBeGreaterThan(draw.indexOf('Copies->SetVisibility(bWanted);'));
   });
 
+  it('gives every copy its places every frame unless told to take turns, and never leaves one owed for good', () => {
+    expect(speed).toMatch(/CVarFarShadeTurns\(\s*TEXT\("tc\.Speed\.FarShadeTurns"\), 1,/);
+    expect(speed).toContain('return FMath::Clamp(CVarFarShadeTurns.GetValueOnGameThread(), 1, 4);');
+    // (all in a held view, and at once for a copy just handed the shadows; a waiting copy stays marked as stale, for the
+    // mark is taken off only after the turn is asked)
+    expect(twins).toContain('const int32 Turns = bFrame ? TheaterSpeed::FarShadeTurns() : 1;');
+    expect(twins).toContain('const bool bHerTurn = bHanded || Turns <= 1 || (TwinTurn + Order) % Turns == 0;');
+    expect(twins.indexOf('if (!bHerTurn)')).toBeLessThan(twins.indexOf('Kind.bTwinStale[Piece] = false;'));
+    // the rule itself, over copies that go stale every frame: each has its turn once in every round, the shares even
+    for (const turns of [1, 2, 3, 4]) {
+      for (const copies of [1, 2, 7, 12]) {
+        const last = new Array(copies).fill(0);
+        for (let frame = 1; frame <= 60; frame += 1) {
+          let given = 0;
+          for (let order = 0; order < copies; order += 1) {
+            if ((frame + order) % turns === 0) {
+              given += 1;
+              last[order] = frame;
+            }
+            if (frame >= turns) expect(frame - last[order]).toBeLessThan(turns);
+          }
+          expect(given).toBeGreaterThanOrEqual(Math.floor(copies / turns));
+          expect(given).toBeLessThanOrEqual(Math.ceil(copies / turns));
+        }
+      }
+    }
+  });
+
   it('keeps the copies to the switch while the world is paused, from the engine\'s ticker, and only then', () => {
     // (a paused world ticks no actor, so Draw is not run: a measurement's held view takes its stills paused)
     expect(crowd.match(/ShadeTwins\(false\);/g)).toHaveLength(1);

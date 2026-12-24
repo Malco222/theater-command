@@ -444,6 +444,10 @@ class APlayerController;
  *                         sun (Tools/far_shade/run.sh checks every model). 2: a bolder copy, a third of the
  *                         triangles. 9: the piece's box, to measure what the shadow pages cost apart from the
  *                         triangles. Read every frame.
+ *   tc.Speed.FarShadeTurns 1 (default): with tc.Speed.FarShade, every coarse copy is given its new places every frame.
+ *                         2 to 4: the copies take turns, one in so many a frame, so that as small a share of the
+ *                         shadow pages under driving vehicles is drawn again in a frame; a shadow is then a frame or
+ *                         more behind her vehicle (some 15 cm a frame at x1, 60 at x4). STILL FOR MEASURING.
  * And the census's line of kinds on screen gives an instanced kind's copies and their triangles at the model's finest
  * level (a far vehicle's piece has one level, and is drawn with all of them however small it stands).
  */
@@ -523,6 +527,7 @@ namespace TheaterSpeed
 	bool PlainPiece(); // (tc.Speed.PlainPiece) a live land battle's pieces: their two long lists read as they go (LandFeed::AppendDelta): false whole into a tree, as before
 	bool KeepShade(); // (tc.Speed.KeepShade) a felled tree's shadow alone drawn again, not its whole kind's: false as before
 	int32 FarShade(); // (tc.Speed.FarShade) a far vehicle's shadow thrown by a coarse copy of her pieces, and how coarse (1, 2; 9 her box): 0 by the pieces, as before
+	int32 FarShadeTurns(); // (tc.Speed.FarShadeTurns) those copies given their new places one in so many a frame: 1 all, as before
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before
 	bool MonthSpread();
 	bool MonthQuick(); // (tc.Speed.MonthQuick) a new month laid the short way: false as before

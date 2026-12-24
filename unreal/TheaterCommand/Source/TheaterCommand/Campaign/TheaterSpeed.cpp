@@ -267,6 +267,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarFarShade(
 		TEXT("tc.Speed.FarShade"), 0,
 		TEXT("0 (as it comes) leaves a far vehicle's shadow to her far pieces, as before. 1: past the hand-over each piece of 1,200 triangles or more throws its shadow by a coarse copy of itself that is never drawn (Battle/FarShade.h: about half the triangles, the shadow's outline within 0.10 m of the piece's own from any sun, which Tools/far_shade holds every model to). 2: a bolder copy (a third of the triangles, within 0.15 m). 9: the piece's bounding box, a measuring level only (what the shadow pages cost apart from the triangles drawn into them). Read every frame, so a timing run can turn it inside one fight; the copies are made on a worker the first time a level is asked, and until one is ready the piece throws its own shadow. Off until the Mac has timed it and pictured it."));
+	TAutoConsoleVariable<int32> CVarFarShadeTurns(
+		TEXT("tc.Speed.FarShadeTurns"), 1,
+		TEXT("(with tc.Speed.FarShade; for measuring first) 1 (as it comes): every coarse copy that throws far vehicles' shadows is given its new places every frame. 2: the copies take turns, half of them one frame and half the next, so that half the shadow pages under driving vehicles are drawn again in a frame; a shadow is then at most a frame behind her vehicle, some 15 cm at the battle's own pace and four times that at x4, seen from 140 m or more. 3 and 4: a third and a quarter of them. Read every frame."));
 	TAutoConsoleVariable<FString> CVarProbeHide(
 		TEXT("tc.Speed.ProbeHide"),
 		TEXT(""),
@@ -819,6 +822,11 @@ namespace TheaterSpeed
 	{
 		const int32 Level = CVarFarShade.GetValueOnGameThread();
 		return Level == 1 || Level == 2 || Level == 9 ? Level : 0;
+	}
+
+	int32 FarShadeTurns()
+	{
+		return FMath::Clamp(CVarFarShadeTurns.GetValueOnGameThread(), 1, 4);
 	}
 
 	bool MonthQuick()
