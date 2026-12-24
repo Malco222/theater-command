@@ -10634,7 +10634,7 @@ namespace TheaterFx
 			B.FilmFrom = D.U(0.0, 0.25 * FilmFrames) + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
 			B.FilmFlip = D.U() < 0.5;
 			B.FilmHeat = Burns * Heat;
-			B.FilmHot = Hot;
+			B.FilmBorn = Hot;
 			B.Turn = D.U(-0.6, 0.6);
 			B.LeastPx = 2.0;
 			B.LeastKeep = 0.4;
@@ -15588,8 +15588,8 @@ namespace TheaterFx
 		const double Higher = std::max(0.0, Mid.Z - 0.5 * Rad - B.FilmSeat.Z), Beside = std::max(0.0, std::hypot(Mid.X - B.FilmSeat.X, Mid.Y - B.FilmSeat.Y) - 2.0 * B.FilmReach);
 		const double Now = B.Born + Age, Flicker = 1.0 + 0.10 * std::sin(8.7 * Now) + 0.08 * std::sin(13.9 * Now + 1.3); // (as the flames do, all of a fire's smoke at once)
 		// (a blast's billow: how hot its skin still is, and the fire in its folds, which lasts twice as long)
-		const double Skin = bBlast ? B.FilmHot * std::exp(-std::pow(Age / B.FilmHeat, 1.6)) : 0.0;
-		const double Folds = bBlast ? 5.0 * B.FilmHot * std::exp(-std::pow(Age / (2.0 * B.FilmHeat), 1.4)) : 0.0;
+		const double Skin = bBlast ? B.FilmBorn * std::exp(-std::pow(Age / B.FilmHeat, 1.6)) : 0.0;
+		const double Folds = bBlast ? 5.0 * B.FilmBorn * std::exp(-std::pow(Age / (2.0 * B.FilmHeat), 1.4)) : 0.0;
 		const double Glow = Folds + Clamp01(B.FilmGlow * Flicker * (bSlip ? std::exp(-Age / std::max(0.02, B.FilmReach)) : std::exp(-(Higher + Beside) / B.FilmReach)));
 		// (burning oil's smoke is black, not brown: most of its colour is its own grey, as in the flames' pictures. Young it
 		// stays near black over the fire)

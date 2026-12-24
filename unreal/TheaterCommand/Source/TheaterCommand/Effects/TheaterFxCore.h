@@ -417,9 +417,9 @@ namespace TheaterFx
 		// there, drawn out to at least FilmTall metres to each side of its middle, and the fire's glow is gone in a blink)
 		Vec FilmWay;
 		// (an aircraft blowing up, FilmBlast: a billow that is itself alight. FilmHeat seconds is how long its fire lasts,
-		// 0 for smoke that never burnt, FilmHot how bright it is born; the picture's foot points in to the blast's middle,
+		// 0 for smoke that never burnt, FilmBorn how bright it is born; the picture's foot points in to the blast's middle,
 		// so the fire inside shows in its folds after its skin has gone black)
-		double FilmHeat = 0.0, FilmHot = 1.0;
+		double FilmHeat = 0.0, FilmBorn = 1.0;
 		// (smoke gone off down the wind: FilmDrawn times as long as wide along the way it goes by StretchBy seconds;
 		// FilmAstern the speed of the ship that left it, for her trail lies the way it goes from her)
 		double FilmDrawn = 1.0;
