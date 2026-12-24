@@ -55,6 +55,10 @@ public:
 	/** How much of the picture what is held may fill, across and up; and how large an aircraft may be in it, in pixels of
 	 * a picture 1920 across (it never stands nearer than that, nor farther off than the old framing). */
 	static constexpr double Fill = 0.72, MostPixels = 130.0;
+	/** So many of those held, by how near they are to its middle, fit the picture; the rest may be left at its edge or
+	 * outside it. Fewer homeward, their bombs gone: the wounded fall behind there, and the picture drew out after them
+	 * until all of them were specks (24 December 2026, the Mac over Bremen: seven bombers, two or three of them trailing). */
+	static constexpr double Fits = 0.75, FitsHomeward = 0.6;
 
 	struct Told
 	{
