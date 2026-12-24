@@ -48,7 +48,7 @@ export const CIVIC = data as unknown as {
   settle: { months: number };
   /** (Release 2, Brian 9 December 2026) A second builders' yard, town titles and bombed buildings: see '_three' in the data. */
   yard: { cost: number; size: TownSize };
-  titles: { level: number; bonus: number; names: Record<string, string> };
+  titles: { level: number; bonus: number; names: Record<string, string>; city: Record<string, string> };
   bombed: { full: number; most: number; price: number; time: number };
   /** (Release 2, Brian 9 December 2026 23:02Z) Towns that grow, town governors, air-raid shelters: see '_next' in the data. */
   grow: { months: number; most: number; levels: number; ruin: number };
@@ -155,14 +155,20 @@ export const rubbleOf = (g: Game, line: string, region: number): number => (bomb
 /** How much more a line does in a town that carries its title: 1, or 1 and the bonus at the title's level with the switch on. */
 const titled = (g: Game, lv: number): number => (lv >= CIVIC.titles.level && titlesOn(g) ? lv * (1 + CIVIC.titles.bonus) : lv);
 
-/** The title a line gives a town ('Market town'), or ''. */
-export const titleOf = (line: string): string => CIVIC.titles.names[line] ?? '';
+/** True for a city or a capital: a place too large to be called a town. */
+const cityOf = (g: Game, r: Region): boolean => { const size = townSize(g, r); return size === 'city' || size === 'capital'; };
+/**
+ * The title a line gives the chief place of a province ('Market town'; 'Trading city' for a city or a capital), or ''.
+ * (The campaign playtest of 24 December 2026: "The exchange at Berlin is finished. Berlin is now a market town.", and Rome,
+ * Vienna, Athens after it: every place took a town's title, whatever its size.)
+ */
+export const titleOf = (g: Game, line: string, r: Region): string => (cityOf(g, r) ? CIVIC.titles.city : CIVIC.titles.names)[line] ?? '';
 
 /** The titles a town carries now ('Market town', 'College town'), in the order of the lines; none with the switch off. */
 export function townTitles(g: Game, region: number): { line: string; title: string }[] {
   if (!titlesOn(g) || !g.flags['cv:any']) return [];
   const out: { line: string; title: string }[] = [];
-  for (const l of CIVIC.lines) if ((g.flags[key(l.id, region)] ?? 0) >= CIVIC.titles.level && titleOf(l.id)) out.push({ line: l.id, title: titleOf(l.id) });
+  for (const l of CIVIC.lines) if ((g.flags[key(l.id, region)] ?? 0) >= CIVIC.titles.level && titleOf(g, l.id, g.regions[region])) out.push({ line: l.id, title: titleOf(g, l.id, g.regions[region]) });
   return out;
 }
 
@@ -439,7 +445,7 @@ function effectOf(g: Game, l: CivicLine, r: Region, nat: string, keeps: boolean,
   if (own && l.pc) bits.push(`${(l.pc * step).toFixed(2)} political capital a month`);
   if (!own && l.occupiedShare) bits.push(`the province pays ${pct(l.occupiedShare)} more of its worth`);
   const s = bits.join(', ');
-  const title = step > 1 && titleOf(l.id) ? ` It makes ${townName(r)} a ${titleOf(l.id).toLowerCase()}: the whole line does a ${CIVIC.titles.bonus === 0.2 ? 'fifth' : `${Math.round(CIVIC.titles.bonus * 100)}%`} more there.` : '';
+  const title = step > 1 && titleOf(g, l.id, r) ? ` It makes ${townName(r)} ${aAn(titleOf(g, l.id, r))} ${titleOf(g, l.id, r).toLowerCase()}: the whole line does a ${CIVIC.titles.bonus === 0.2 ? 'fifth' : `${Math.round(CIVIC.titles.bonus * 100)}%`} more there.` : '';
   return s ? `${s[0].toUpperCase()}${s.slice(1)}.${title}` : title.trim();
 }
 
@@ -447,7 +453,7 @@ function effectOf(g: Game, l: CivicLine, r: Region, nat: string, keeps: boolean,
 function doesOf(g: Game, l: CivicLine, r: Region, lv: number, keeps: boolean): string {
   const own = r.owner === r.ctrl;
   // (Town titles) A line at its title's level does the bonus more; the words name the title.
-  const named = titled(g, lv) > lv ? titleOf(l.id) : '';
+  const named = titled(g, lv) > lv ? titleOf(g, l.id, r) : '';
   lv = titled(g, lv);
   // A conquered town that has settled serves its holder as at home; its pay stays at the conquered share (release 2).
   const serve = own || settledFor(g, r.ctrl, r);
@@ -468,7 +474,7 @@ function doesOf(g: Game, l: CivicLine, r: Region, lv: number, keeps: boolean): s
   if (!own && l.occupiedShare) bits.push(`the province pays ${pct(l.occupiedShare * lv)} more of its worth`);
   if (!bits.length) return 'Stands idle under occupation.';
   const s = bits.join(', ');
-  return `${s[0].toUpperCase()}${s.slice(1)}.${named ? ` As a ${named.toLowerCase()} the town has from it a ${CIVIC.titles.bonus === 0.2 ? 'fifth' : `${Math.round(CIVIC.titles.bonus * 100)}%`} more.` : ''}`;
+  return `${s[0].toUpperCase()}${s.slice(1)}.${named ? ` As ${aAn(named)} ${named.toLowerCase()} the ${cityOf(g, r) ? 'city' : 'town'} has from it a ${CIVIC.titles.bonus === 0.2 ? 'fifth' : `${Math.round(CIVIC.titles.bonus * 100)}%`} more.` : ''}`;
 }
 
 /**
@@ -555,7 +561,7 @@ export function civicOffers(g: Game, nat: string, region: number, keeps = false)
     let why = whyNotCivic(g, nat, r, l.id);
     const poor = why === null && n.pp < cost;
     if (poor) why = 'The treasury cannot cover it.';
-    const title = titlesOn(g) && has < CIVIC.titles.level && next >= CIVIC.titles.level ? titleOf(l.id) : '';
+    const title = titlesOn(g) && has < CIVIC.titles.level && next >= CIVIC.titles.level ? titleOf(g, l.id, r) : '';
     const out: CivicOffer = { line: l.id, name: l.name, label: l.levels[next - 1], level: next, has, hasLabel: has ? l.levels[has - 1] : '', cost, months, effect: effectOf(g, l, r, nat, keeps, next), blurb: l.blurb, why, poor };
     // (The three ideas' marks only where they apply, so that an offer without them is the offer it always was.)
     if (repair) out.repair = true;
@@ -632,7 +638,7 @@ export function deliverCivic(g: Game, nat: string, b: Build): string | null {
   const rubble = rubbleOf(g, l.id, r.id);
   if (rubble > 0) { if (rubble <= 1) delete g.flags[rubbleKey(l.id, r.id)]; else g.flags[rubbleKey(l.id, r.id)] = rubble - 1; }
   // (Town titles) The level that earns the town its title says so.
-  const title = titlesOn(g) && lv === CIVIC.titles.level && titleOf(l.id) ? ` ${townName(r)} is now a ${titleOf(l.id).toLowerCase()}.` : '';
+  const title = titlesOn(g) && lv === CIVIC.titles.level && titleOf(g, l.id, r) ? ` ${townName(r)} is now ${aAn(titleOf(g, l.id, r))} ${titleOf(g, l.id, r).toLowerCase()}.` : '';
   // (The campaign playtest of 22 December 2026: "The cooperative farms at Craiova is finished." A name in the plural takes
   // "are": the cooperative farms, the granaries, the food works, the barracks.)
   const what = l.levels[lv - 1].toLowerCase();
