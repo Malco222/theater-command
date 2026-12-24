@@ -21,7 +21,7 @@ import type { Game, Nation } from './types';
 import { allied, atWar, bloc, fieldArmy, headline, homeLost, theName, warning } from './game';
 import { stopOf } from './history';
 import { acrossSea, bigEnough, bordering, covets, homeFrontier, numbersOn, wants } from './ownwars';
-import { noScript } from './noscript';
+import { noScript, playerSpared } from './noscript';
 import { SIGHT } from './intel';
 import { characterOf, monthly, ops, type Character, type Front, type Op } from './staff';
 import { armyReckoned, reckonSeen, staffEye, unseenSpread, type StaffEye } from './staffknows';
@@ -645,6 +645,8 @@ function pounceNow(g: Game, nat: string, x: string, keeping: boolean): Reason | 
   // one that is no dwarf beside the other, and with as many divisions as the other has free. In the first test wars
   // Liberia went for France, and South Africa for Britain's colonies in the third month of every war Britain opened in.)
   if (noScript(g) && (!homeFrontier(g, nat, x) || !bigEnough(g, nat, x) || numbersOn(g, nat, x) < 1)) return null;
+  // (The Pacific thread, 24 December 2026: nor the player's country in the campaign's first year, or while a neighbour's demand stands on his ground. noscript.ts playerSpared.)
+  if (playerSpared(g, nat, x)) return null;
   // Nor does a staff knock down the country that keeps a dangerous neighbour busy.
   if (shieldOf(g, nat, x)) return null;
   // Nor does it turn its back on a strong neighbour that is at war and free to march.

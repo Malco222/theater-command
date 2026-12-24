@@ -23,7 +23,7 @@
 import ownData from '../../data/campaign/ownwars.json';
 import type { Game, Region } from './types';
 import { allied, atWar, bloc, fieldArmy, sameSide, theName } from './game';
-import { dealtClaims, firstHome, mapStrength, noScript } from './noscript';
+import { dealtClaims, firstHome, mapStrength, noScript, playerSpared } from './noscript';
 import { friendNeed, readOn, shieldOf, tasteOf } from './opening';
 import { OPEN, characterOf, monthly, type Op, type Temper } from './staff';
 import { SIGHT } from './intel';
@@ -271,6 +271,8 @@ export function markOf(g: Game, nat: string): string | null {
   const look = (x: string): void => {
     const passed = g.flags[`own:pass:${nat}:${x}`];
     if (!open(g, nat, x) || !bigEnough(g, nat, x) || crowded(g, x) || (passed !== undefined && g.turn - passed < M.pass)) return;
+    // (The Pacific thread, 24 December 2026: not the player's country in the campaign's first year, nor while a neighbour's demand stands on his ground. noscript.ts playerSpared.)
+    if (playerSpared(g, nat, x)) return;
     const grudge = grudgeOf(g, nat, x);
     if (grudge < M.cold) return;
     const way = wayTo(g, nat, x, over.get(x));
@@ -312,7 +314,7 @@ export const passOver = (g: Game, nat: string, x: string): void => { g.flags[`ow
 
 /** True where a staff goes for this neighbour on its own account; `keeping` while its army is already coming up for it. */
 export function covets(g: Game, nat: string, x: string, keeping: boolean): boolean {
-  if (!choosesOwn(g, nat) || !open(g, nat, x)) return false;
+  if (!choosesOwn(g, nat) || !open(g, nat, x) || playerSpared(g, nat, x)) return false;
   if (!keeping) return markOf(g, nat) === x;
   const way = wayTo(g, nat, x);
   if (!way || crowded(g, x)) return false;
