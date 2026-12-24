@@ -43,6 +43,7 @@ import { allied, atWar, isPluralPlace, men, placeName, theName } from './game';
 import { AIRWAR, loweredOf, loweredShort, loweredSum } from './air';
 import { CLASSES, NAVY, shipCount, shipList } from './navy';
 import { cityOrders } from './orders';
+import { prizeOut } from './prizes';
 import { besieged, garrisonOf, guardMen } from './siege';
 import { inOrAt, prizeOf, townName, townSize } from './towns';
 import { skyView, type SkyView } from './weather';
@@ -741,7 +742,12 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       }
       // (A field on colony ground gives nothing at home, to owner or conqueror: resources.ts fieldOverseas.)
       if (prize.oil > 0 && !reg!.overseas) return gone ? 'Its oil is lost to you.' : 'Its oil now flows to your depots.';
-      if (prize.harbour) return gone ? 'Its harbour is closed to your ships.' : 'Its harbour is open to your ships.';
+      if (prize.harbour) {
+        // (The campaign playtest of 24 December 2026, the landings: "Its harbour is open to your ships." stood over
+        // Cherbourg, wrecked as it fell, while no ship could use it. A harbour that is out says so, and for how long.)
+        const out = gone || !reg ? 0 : prizeOut(g, reg, 'harbour');
+        return gone ? 'Its harbour is closed to your ships.' : out > 0 ? `Its harbour is wrecked: no ship can use it for ${out === 1 ? 'a month' : `${out} months`}.` : 'Its harbour is open to your ships.';
+      }
       return '';
     };
     if (r.yielded) {

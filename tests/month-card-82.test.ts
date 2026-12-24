@@ -1125,4 +1125,22 @@ describe('small wrong words, second look (the campaign playtest of 24 December 2
     expect(text).not.toContain('Its 1 factory');
     expect(text).toContain('Its factory now works for you.');
   });
+
+  it('a harbour that was wrecked as it fell is not called open: it says for how long no ship can use it', () => {
+    // (The same playtest, the landings: "Its harbour is open to your ships." stood over Cherbourg while it was wrecked.)
+    const stage = (out: number): string => {
+      const g = game();
+      g.flags.sieges = 1;
+      const at = g.regions.find((r) => r.owner !== ME && r.ctrl !== ME && !r.cap && r.port && r.seas.length > 0 && r.fac === 0 && !r.oil)!;
+      const mark = monthMark(g, ME);
+      at.ctrl = ME;
+      if (out) g.flags[`pzo:${at.id}:harbour`] = g.turn + out;
+      land(g, at, { taken: true, defNat: at.owner });
+      return JSON.stringify(monthCard(g, mark, ME));
+    };
+    expect(stage(0)).toContain('Its harbour is open to your ships.');
+    expect(stage(3)).toContain('Its harbour is wrecked: no ship can use it for 3 months.');
+    expect(stage(3)).not.toContain('Its harbour is open to your ships.');
+    expect(stage(1)).toContain('Its harbour is wrecked: no ship can use it for a month.');
+  });
 });
