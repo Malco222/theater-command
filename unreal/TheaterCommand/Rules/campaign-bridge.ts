@@ -8528,7 +8528,9 @@ function aimRow(s: Game, me: Nation, row: TodoRow | null): TodoRow | null {
   if (row && !/That war is yours to start/.test(row.tip)) return row;
   const a = aimView(s, me.id);
   if (a.state !== 'open') return row;
-  const t = `NEXT AIM: ${a.title.toUpperCase()}`;
+  // (The playtest of 24 December 2026, second look: the aims of a campaign name a place, and some names are long.)
+  // Where the title is too long for the row, the aim's own shorter one is tried before the row falls back.
+  const full = `NEXT AIM: ${a.title.toUpperCase()}`, t = full.length <= 34 ? full : `NEXT AIM: ${a.short.toUpperCase()}`;
   return {
     k: 'page:goals', t: t.length <= 34 ? t : 'YOUR NEXT AIM', chore: 1, spare: true, said: `your next aim is "${a.title}" (the O key)`,
     tip: `Your next aim, ${a.title}: ${a.text} ${a.line} It runs ${aimWhen(a)}. An offer, never a duty: nothing is lost by leaving it, and another follows.`,
