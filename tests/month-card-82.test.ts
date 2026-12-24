@@ -6,8 +6,8 @@
 //
 // 1. The order (ruling 64): what needs his decision first, his own war before anyone else's, bad news before good.
 //    Ground, then sea and air, then goals and honours. Within a class the larger first (rulings 84 and 95): what is
-//    stamped LOST ranks at twice its weight; on the ground the weight is his side's men, lost or cut off, and the
-//    place adds by its rank, a capital more than any ordinary battle of the month; a ring weighs all its men; the
+//    stamped LOST ranks at twice its weight; on the ground the weight is the men both sides lost, with his side's men cut
+//    off (his side's men alone until the campaign playtest of 24 December 2026), and the place adds by its rank, a capital more than any ordinary battle of the month; a ring weighs all its men; the
 //    provinces are one count a front, after the fighting; at sea a fleet meeting a fleet is never below a single
 //    ship lost alone. The pictured lead is the heaviest of ground, sea and air together.
 // 2. The red bands: at most two. A great power entering the war or falling takes the first. What finds no band
@@ -147,11 +147,16 @@ describe('the order of the rows (ruling 64)', () => {
     expect(rows[0].place).toBe(germanCity(g).name);
     expect(rows[2].picture).toBe('fieldworks');
     expect(rows[2].line).toBe('A Polish attack was thrown back.');
-    // A loss ranks at twice its weight: 3,000 men lost for nothing lead a win that cost 5,000, and not the fight for a city.
+    // A loss ranks at twice its weight. (The campaign playtest, 24 December 2026: a battle weighs what both sides lost,
+    // so 3,000 of his men lost for 100 of theirs lead the 5,000 of the line he held, and no longer the win that beat
+    // 9,000 of theirs: 6,200 against 5,000 and 14,000.)
     const lost = land(g, c, { taken: false, attLost: 3000, defLost: 100 });
     const again = order(monthCard(g, mark, ME));
-    expect(again.map((r) => r.tag)).toEqual(['HELD', 'LOST', 'WON', 'HELD']);
-    expect(again[1].report).toEqual({ type: 'land', id: lost.id });
+    expect(again.map((r) => r.tag)).toEqual(['HELD', 'WON', 'LOST', 'HELD']);
+    expect(again[2].report).toEqual({ type: 'land', id: lost.id });
+    // More than half the win's size, it leads the win: 7,200 men between the two sides, against 14,000.
+    lost.attLost = 7000; lost.defLost = 200;
+    expect(order(monthCard(g, mark, ME)).map((r) => r.tag)).toEqual(['HELD', 'LOST', 'WON', 'HELD']);
     // And a small one does not: 200 men lost sit below both.
     const small = land(g, open(g)[3], { taken: false, attLost: 200, defLost: 100 });
     expect(order(monthCard(g, mark, ME)).at(-1)!.report).toEqual({ type: 'land', id: small.id });

@@ -19,9 +19,11 @@
  *
  * "The larger first" (rulings 84 and 95): every item has a weight, and what is stamped LOST ranks at twice its
  * weight, so bad news leads good news until the good news is twice its size. HELD and WON count once.
- *   On the ground the weight is his side's men, lost or cut off, and the place adds by its rank on the map: a town
- *   half a corps, a city a corps and a half, a capital more than any ordinary battle of the month, open country
- *   nothing. A ring that closes weighs all the men cut off. Battles, sieges, rings and surrenders are one list; the
+ *   On the ground the weight is the men both sides lost, with his side's men cut off, and the place adds by its rank
+ *   on the map: a town half a corps, a city a corps and a half, a capital more than any ordinary battle of the month,
+ *   open country nothing. (Until the campaign playtest of 24 December 2026 only his own side's men counted here, while
+ *   the sea and the air counted both: so a great win that cost him little could never lead. In August 1941 its Germany
+ *   beat 178,546 men at Lwow, and the pictured story was "Wilno is lost".) A ring that closes weighs all the men cut off. Battles, sieges, rings and surrenders are one list; the
  *   provinces lost or won without a battle come after it, one count a front.
  *   At sea and in the air the weight is what both sides lost, ships by class and aircraft by number, and a fleet
  *   meeting a fleet is never ranked below a single ship lost alone.
@@ -702,9 +704,11 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       row.head = r.taken ? `${at} ${is} lost` : `${at} ${be(place, 'holds', 'hold')}`;
       row.follows = r.taken ? worth(true) || 'The front falls back.' : 'The line holds where it stood.';
     }
-    // What it weighs: his side's men, and the place by its rank (a capital is a capital in the month it falls).
+    // What it weighs: the men both sides lost, and the place by its rank (a capital is a capital in the month it falls).
+    // (The campaign playtest, 24 December 2026: it weighed his side's men alone, so the cheaper a win the smaller its
+    // story. Now the ground is weighed as the sea and the air are, and a loss still ranks at twice its weight.)
     // (A siege laid on his town weighs its men shut in too, once, in the month it is laid: ruling 104(c).)
-    let ourMen = oursLost + shut.men;
+    let weight = oursLost + theirsLost + shut.men;
     // One story, one row: a siege laid and the town's own fight in the same month are told as the town's fight,
     // with the losses of both.
     const before = forTown && !r.siege ? ranked.findIndex((x) => x.laid?.region === r.region) : -1;
@@ -713,7 +717,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       const o = oursLost + laid.ours, t = theirsLost + laid.theirs;
       // (Besieged and still holding after an assault: the men shut in weigh here, once, and take the first box.)
       const still = def && !r.taken ? shutIn(reg) : { men: 0, corps: 0 };
-      ourMen += laid.ours + still.men;
+      weight += laid.ours + laid.theirs + still.men;
       row.figures = [{ n: num(o), label: 'lost' }, { n: num(t), label: 'theirs' }];
       row.facts = [still.men > 0 ? { n: num(still.men), label: 'men shut in' } : corps ? row.facts[0] : laid.first, { n: num(o), label: 'men lost' }, { n: num(t), label: 'of theirs' }];
       if (still.men > 0) row.follows = shutWords(place, o, still);
@@ -722,7 +726,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     if (reg && reg.id === N?.capital && mine(reg.ctrl) && besieged(g, reg) && row.follows && !row.follows.includes(CAPITAL_BESIEGED)) row.follows = `${row.follows} ${CAPITAL_BESIEGED}`;
     // The word after the tag: by for a siege on him, from and to where no battle was fought, against for a battle.
     if (row.theirs && g.nations[row.theirs]) row.join = { word: row.tag === 'BESIEGED' ? 'by' : r.yielded ? (att ? 'from' : 'to') : 'against', name: theName(g.nations[row.theirs]) };
-    ranked.push({ row, sub: GROUND_FIGHTING, weight: ourMen, place: reg?.cap ? 'capital' : size, ...(r.siege ? { laid: { region: r.region, ours: oursLost, theirs: theirsLost, first: row.facts[0] } } : {}) });
+    ranked.push({ row, sub: GROUND_FIGHTING, weight, place: reg?.cap ? 'capital' : size, ...(r.siege ? { laid: { region: r.region, ours: oursLost, theirs: theirsLost, first: row.facts[0] } } : {}) });
   }
 
   // Provinces that changed hands without a battle of his: one count a front.
