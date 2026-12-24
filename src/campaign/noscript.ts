@@ -27,10 +27,10 @@ interface Rules {
   fleet: Record<string, number>;
   idle: { base: number; perFactory: number };
   wars: { two: number; near: number; sea: number; lean: number };
-  claims: { peer: number; treaty: number; strong: number; stubborn: number };
+  claims: { peer: number; treaty: number; strong: number; stubborn: number; home: number; first: number; wait: number; rest: number; stale: number };
   goods: number;
   staff: { least: number; each: number; look: number; ships: Record<string, number>; air: Record<string, number>; yards: number[] };
-  goals: { least: number; perRoot: number } & Record<'short' | 'long' | 'bold', { title: string; text: string; month: number }>;
+  goals: { least: number; perRoot: number; seas: number } & Record<'short' | 'long' | 'bold', { title: string; text: string; month: number }>;
   says: { on: string; off: string; other: string };
 }
 export const SANDBOX = data as unknown as Rules;
@@ -95,7 +95,7 @@ export const treatyMonths = (g: Game, nat: string, on: string): number => (mapSt
 // ---- Claims dealt afresh ------------------------------------------------------------------------------------
 // History's list of claims (history.json 'ambitions': Hungary on Transylvania, Bulgaria on the Dobruja) is the same in
 // every war. With no script each country's claim is dealt from the war's seed: a neighbour, and a province of his on
-// their common border. claims.ts reads them by its own rules: the odds, the warning, the march, the treaty.
+// their common border (sandclaims.ts). claims.ts reads them by its own rules: the odds, the warning, the march, the treaty.
 
 /** A draw between 0 and 1 that depends only on the war's seed and what is being decided. */
 export const scriptDraw = (g: Game, ...key: (string | number)[]): number => new Rng(hashString(`${g.seed}:ns:${key.join(':')}`)).next();
@@ -137,24 +137,20 @@ export function shoresNear(g: Game, nat: string, far = 1, most = 12): Map<string
 }
 
 /** Why a country wants a province, by what stands in it. */
-const wants = (g: Game, r: Region): string => (r.oil ? 'its army runs on oil, and there are wells there' : r.fac > (g.flags[`wk:fac:${r.id}`] ?? 0) ? 'there are factories there that it wants for itself'
+export const wants = (g: Game, r: Region): string => (r.oil ? 'its army runs on oil, and there are wells there' : r.fac > (g.flags[`wk:fac:${r.id}`] ?? 0) ? 'there are factories there that it wants for itself'
   : r.port ? 'it wants the harbour' : r.terrain === 'mountain' ? 'its staff wants the heights for a safer frontier' : 'it says the ground was always its own');
 
-const DEALT = new WeakMap<Region[], { seed: number; list: Ambition[] }>();
-/** The claims of this war where nothing is scripted: one for each country with a neighbour, dealt from the seed. */
-export function dealtClaims(g: Game): Ambition[] {
-  const had = DEALT.get(g.regions);
-  if (had && had.seed === g.seed) return had.list;
-  const list: Ambition[] = [], map = borders(g);
-  for (const nat of [...map.keys()].sort()) {
-    const row = map.get(nat)!, who = [...row.keys()].sort();
-    const on = who[Math.floor(scriptDraw(g, 'claim', nat) * who.length)];
-    // (A capital is claimed only where it is all that lies along the border.)
-    const all = [...row.get(on)!].sort((x, y) => x.id - y.id), open = all.filter((x) => !x.cap), line = open.length ? open : all, r = line[Math.floor(scriptDraw(g, 'ground', nat) * line.length)];
-    list.push({ id: `ns-${nat}-${on}`, nat, on, ground: [r.name], name: r.name, why: wants(g, r) });
-  }
-  DEALT.set(g.regions, { seed: g.seed, list });
-  return list;
+/** A claim dealt from the seed: `wakes` is the month its country begins to look for its moment. */
+export type DealtClaim = Ambition & { wakes: number };
+/** The flags a country's claim is kept in: the province, whose it was, the how-manieth claim it is, and the month it wakes. */
+export const claimKeys = (nat: string): Record<'at' | 'on' | 'nth' | 'wakes', string> => ({ at: `ns:cl:${nat}`, on: `ns:co:${nat}`, nth: `ns:ck:${nat}`, wakes: `ns:cw:${nat}` });
+
+/** The claim a country holds this month where nothing is scripted, or undefined. sandclaims.ts deals them, on the first day and again as each is settled. */
+export function dealtClaim(g: Game, nat: string): DealtClaim | undefined {
+  const k = claimKeys(nat), r = g.regions[g.flags[k.at] ?? -1], on = Object.keys(g.nations)[(g.flags[k.on] ?? 0) - 1];
+  return r && on ? { id: `ns-${nat}-${on}-${g.flags[k.nth] ?? 0}`, nat, on, ground: [r.name], name: r.name, why: wants(g, r), wakes: g.flags[k.wakes] ?? 0 } : undefined;
 }
+/** Every claim of this war where nothing is scripted. */
+export const dealtClaims = (g: Game): DealtClaim[] => Object.keys(g.nations).sort().map((nat) => dealtClaim(g, nat)).filter((c): c is DealtClaim => !!c);
 /** The claims that stand in this war: history's list, or the ones dealt where nothing is scripted. */
 export const claimsList = (g: Game, record: Ambition[]): Ambition[] => (noScript(g) ? dealtClaims(g) : record);

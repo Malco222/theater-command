@@ -4,24 +4,40 @@
 // end of 1940, France's to beat Germany. At Anything goes the wars and the strengths are dealt afresh, so the goals are
 // too, for every country alike and by the war's seed: the ground it wants from a neighbour, a larger country than it
 // began as, and the bold one, to beat that neighbour. The neighbour is the one it is at war with on the first day, else
-// the one its dealt claim is on, else for an island the nearest shore. goals.ts judges them as it judges all others.
+// the one its dealt claim is on, else for an island a country of about its own strength on a shore within reach. goals.ts judges them as it judges all others.
 
 import type { Goal, GoalKey } from './goals';
 import { theName } from './game';
-import { SANDBOX, borders, dealtClaims, firstHome, scriptDraw, shoresNear } from './noscript';
+import { SANDBOX, borders, dealtClaim, firstHome, mapStrength, scriptDraw, shoresNear } from './noscript';
 import type { Game, Region } from './types';
 
-/** The country a player has a quarrel with, and the ground wanted from it: the same all through the campaign. */
+const FOE = (nat: string): string => `ns:qf:${nat}`, GROUND = (nat: string): string => `ns:qg:${nat}`;
+
+/** The country a player has a quarrel with, and the ground wanted from it: the same all through the campaign once it is noted. */
 export function quarrelOf(g: Game, nat: string): { foe: string; ground: string } | null {
-  const claim = dealtClaims(g).find((c) => c.nat === nat);
+  const at = g.regions[g.flags[GROUND(nat)] ?? -1], who = Object.keys(g.nations)[(g.flags[FOE(nat)] ?? 0) - 1];
+  return at && who ? { foe: who, ground: at.name } : findQuarrel(g, nat);
+}
+/** Notes a country's quarrel in the war, on the first day or in the month its campaign is turned to Anything goes. */
+export function pinQuarrel(g: Game, nat: string): void {
+  if (g.flags[FOE(nat)]) return;
+  const q = findQuarrel(g, nat);
+  if (q) { g.flags[FOE(nat)] = Object.keys(g.nations).indexOf(q.foe) + 1; g.flags[GROUND(nat)] = g.byName[q.ground].id; }
+}
+
+function findQuarrel(g: Game, nat: string): { foe: string; ground: string } | null {
+  const claim = dealtClaim(g, nat);
   const fights = Object.keys(g.nations).sort().find((e) => g.flags[`war:${nat}:${e}`] === 1 || g.flags[`war:${e}:${nat}`] === 1);
   if (claim && (!fights || claim.on === fights)) return { foe: claim.on, ground: claim.name };
   const was = (r: Region): string => r.first ?? r.owner;
   // (A country whose only neighbours are colonies looks over that border before it looks over the sea: Thailand, Nepal.)
   const next = new Map<string, Region[]>();
   for (const r of g.regions) if (firstHome(r) === nat) for (const j of r.nb) { const q = g.regions[j], b = was(q); if (q.overseas && b !== nat && !next.get(b)?.includes(q)) (next.get(b) ?? next.set(b, []).get(b)!).push(q); }
-  const near = next.size ? next : shoresNear(g, nat);
-  const foe = fights ?? [...near.keys()].sort()[Math.floor(scriptDraw(g, 'quarrel', nat) * near.size)];
+  // The shores within reach: of those it is a match for, else of whoever is nearest to its own strength.
+  const near = next.size ? next : shoresNear(g, nat, SANDBOX.goals.seas), own = mapStrength(g, nat);
+  const even = (b: string): number => { const his = mapStrength(g, b); return Math.min(own, his) / Math.max(own, his, 1); };
+  const all = [...near.keys()].filter((b) => mapStrength(g, b) > 0).sort(), fair = all.filter((b) => even(b) >= SANDBOX.claims.peer);
+  const foe = fights ?? (fair.length ? fair[Math.floor(scriptDraw(g, 'quarrel', nat) * fair.length)] : all.sort((x, y) => even(y) - even(x))[0]);
   if (!foe) return null;
   // The ground nearest to its own: along the border at home, then where their colonies meet, then the nearest shore, then
   // any harbour. A capital is asked for only where there is nothing else.

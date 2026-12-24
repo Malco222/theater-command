@@ -17,6 +17,7 @@ import openData from '../../data/campaign/open.json';
 import { majorsOf, signPeace, transfer, withdraw } from './diplomacy';
 import { atWar, bloc, headline, theName } from './game';
 import { dialDraw, onBook, stopDef, theatreOf } from './history';
+import { noScript } from './noscript';
 import type { Game, Region } from './types';
 
 interface Peace { cede: string[]; from: number; by: number; after: number; chance: number }
@@ -126,7 +127,8 @@ export function makeWinterPeace(g: Game, book: boolean): boolean {
  * on either side, and settles a war the computer fights on both sides.
  */
 export function winterMonth(g: Game): void {
-  if (g.flags.open !== 1 || !OP?.peace) return;
+  // (Anything goes has no script, noscript.ts: a war between these two there is a war like any other, and no peace of Moscow waits for it.)
+  if (g.flags.open !== 1 || !OP?.peace || noScript(g)) return;
   const war = atWar(g, RED, FIN) && g.nations[RED].alive && g.nations[FIN].alive;
   if (!winterSince(g)) {
     if (!war || g.flags['wnt:done']) return;

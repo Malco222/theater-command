@@ -186,10 +186,10 @@ describe('nothing comes by the calendar', () => {
 describe('claims, trade and goals', () => {
   it('deals each country with a neighbour one claim on that neighbour\'s ground, by the seed', () => {
     const list = dealtClaims(level);
-    expect(claimsList(level, [])).toBe(list);
+    expect(claimsList(level, [])).toEqual(list);
     expect(claimsList(begin(3, 5, false), [])).toEqual([]);
     expect(new Set(list.map((c) => c.nat)).size).toBe(list.length);
-    for (const c of list) { const r = level.byName[c.ground[0]]; expect(r.first ?? r.owner, c.id).toBe(c.on); }
+    for (const c of list) { const r = level.byName[c.ground[0]]; expect(r.owner, c.id).toBe(c.on); expect(r.nb.some((j) => level.regions[j].owner === c.nat), c.id).toBe(true); expect(matches(level, c.nat, c.on), c.id).toBe(true); }
     expect(dealtClaims(begin(4)).map((c) => c.id)).not.toEqual(list.map((c) => c.id));
   }, 600000);
 

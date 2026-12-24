@@ -20,6 +20,8 @@ import { foundFleet, openingStations } from './navy';
 import { mendStars } from './stars';
 import { roomForDivision } from './islands';
 import { openGoals } from './goals';
+import { dealClaims } from './sandclaims';
+import { pinQuarrel } from './sandgoals';
 import { SANDBOX, borders, dealtClaims, homeWorks, levelArmy, mapStrength, noScript, noscriptSet, noteDealt, scriptDraw, shoresNear } from './noscript';
 
 const DEALT = 'ns:dealt';
@@ -254,12 +256,13 @@ export function dealLevel(g: Game): boolean {
     dealFleet(g, nat, works);
     n.armyPeak = want;
   }
+  dealClaims(g);
   dealWars(g);
   // (The navies of the countries at war are at their stations, and the others' in harbour.)
   for (const f of g.fleets) if (!g.nations[f.nat].atWar.length && f.base >= 0) { f.stance = 'port'; f.zone = g.regions[f.base].seas[0] ?? f.zone; }
   openingStations(g);
   // (What the player plays for is counted from the country as it was dealt.)
-  if (g.human) openGoals(g, g.human, g.turn);
+  if (g.human) { pinQuarrel(g, g.human); openGoals(g, g.human, g.turn); }
   // (The supply picture is drawn at once: a country that had no army before the deal had none to save.)
   computeSupply(g);
   return true;

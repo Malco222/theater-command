@@ -2482,7 +2482,9 @@ function growCommands(g: Game, nat: string): void {
   const most = AIRWAR.groups.most;
   for (const r of AIR.fleets) {
     if (r.nat !== nat) continue;
-    const e = row(r.est, g.turn);
+    // (Anything goes has no script, noscript.ts: a command splits as the aircraft it holds grow, not by the record's figure for the month.)
+    const own = (kind: 'ftr' | 'bmr'): number => g.airFleets.reduce((t, f) => t + (f.nat === nat && f.ship === undefined && (f.parent ?? f.name) === r.name ? f[kind] : 0), 0);
+    const e = noScript(g) ? [g.turn, own('ftr'), own('bmr')] : row(r.est, g.turn);
     if (!e) continue;
     for (const [kind, want] of [['ftr', e[1]], ['bmr', e[2]]] as const) {
       const have = g.airFleets.filter((f) => f.nat === nat && f.ship === undefined && f.kind === kind && (f.parent ?? f.name) === r.name);
