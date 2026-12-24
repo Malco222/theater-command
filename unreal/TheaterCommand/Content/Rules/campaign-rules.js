@@ -156288,7 +156288,8 @@ ${standing8}`,
     };
     const menFor = (d) => menLeft(s, nat) >= d - 1e-9;
     const fullIn = saving(o.cost);
-    if (menFor(own2) && fullIn <= 2) return null;
+    const near2 = menFor(own2) && fullIn <= 2;
+    if (near2 && !quick(s)) return null;
     const sizes = [];
     for (let d = own2 - 1; d >= SIZES2.least; d--) {
       const t = sizeTerms(s, nat, kind, d);
@@ -156296,7 +156297,7 @@ ${standing8}`,
       const cost = handDownPrice(s, nat, kind, o.at, t.cost);
       sizes.push({ divs: d, cost, months: corpsTurns(s, kind, o.at, t.months), ok: whyNoSize(s, nat, kind, d, o.at) === null, men: menFor(d), wait: saving(cost) });
     }
-    const pick5 = sizes.find((x) => x.ok) ?? sizes.find((x) => x.men && x.wait <= 6) ?? sizes[sizes.length - 1];
+    const pick5 = sizes.find((x) => x.ok) ?? (near2 ? void 0 : sizes.find((x) => x.men && x.wait <= 6) ?? sizes[sizes.length - 1]);
     return pick5 ? { divs: pick5.divs, own: own2, cost: pick5.cost, months: pick5.months, ok: pick5.ok, men: pick5.men, fullMen: menFor(own2), fullIn } : null;
   }
   function homeBoard(s) {
