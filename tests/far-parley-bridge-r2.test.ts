@@ -162,7 +162,7 @@ describe('the foreign office and the room', () => {
       'China signs a peace when all three have held for 6 months running:',
       'It cannot come at you by sea: Yes.',
       'It cannot come at you by land: Not yet. Where your armies meet it has about as many men as you. It must have no more than three men for every five of yours.',
-      'It has lost more ground to you since this campaign began than it has taken from you: Not yet. You are 5 short. The places that count most, and for how much: Chungking (4), Changsha (1), Foochow (1).',
+      'It has lost more ground to you since this campaign began than it has taken from you: Not yet. You are 5 short; each place counts for the number beside it. Of its own ground, what lies beside ground your side holds: Changsha (1), Foochow (1). The place of its own that counts most is Chungking (4).',
       '0 of 6 months.',
       'China will not talk yet.',
     ]);

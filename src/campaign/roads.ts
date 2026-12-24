@@ -678,6 +678,35 @@ export function seatOrder(g: Game, what: 'go' | 'stop' | 'first', k = -1): { ok:
   return { ok: true, said: home ? S.stopShips : S.stop };
 }
 
+/**
+ * The plan's landings as a player's Japan reads them before the war: the enemies the plan declares on, and each landing
+ * force with the corps on the map where it stands formed and the places it is meant for, the first choice first. Null
+ * where the order is not his to give. It changes nothing.
+ */
+export function seatGoals(g: Game): { declare: string[]; goals: { name: string; corps: Game['corps'][number] | null; to: string[] }[] } | null {
+  const P = seatPlan(g);
+  if (!P) return null;
+  return {
+    declare: (P.op.declare ?? [ROADS.america, ROADS.britain]).slice(),
+    goals: (P.op.landings ?? []).map((L) => ({ name: L.corps, corps: g.corps.find((c) => c.nat === P.nat && c.name === L.corps && !c.dead) ?? null, to: L.to.filter((nm) => !!g.byName[nm]) })),
+  };
+}
+/** How many forces are still to gather, as the news and the to-do tip say it. */
+export const seatLeftWords = (V: SeatView): string => (V.left.rows > 1 ? (ROADS.seat.says.monthLeft as string).replace('{left}', String(V.left.rows)) : V.left.rows === 1 ? (ROADS.seat.says.monthLeftOne as string) : (ROADS.seat.says.monthLeftNone as string));
+/** A month's calls as his own news: the forces called, what is still to gather, and each corps on the map that left its ground to make one. Words only. */
+export function seatNews(V: SeatView, called: string[], froms: Map<string, { name: string; at: string }[]>): string {
+  const S = ROADS.seat.says, placeOf = (name: string): string => V.groups.flatMap((x) => x.rows).find((r) => r.name === name)?.place ?? '';
+  const rest = seatLeftWords(V);
+  const from = (name: string): string[] => (froms.get(name) ?? []).filter((c) => c.at && placeOf(name) && c.at !== placeOf(name))
+    .map((c) => (S.monthFrom as string).replace('{from}', c.name).replace('{at}', c.at).replace('{place}', placeOf(name)));
+  const k = called.filter((name) => from(name).length).length;
+  const made = !k ? '' : called.length === 1 ? (S.monthMadeOnly as string) : k === 1 ? (S.monthMadeOne as string) : (S.monthMade as string).replace('{k}', String(k));
+  const head = (called.length === 1 ? (S.monthCalledOne as string) : (S.monthCalled as string))
+    .replace('{n}', String(called.length)).replace('{made}', made).replace('{rest}', rest).replace('{names}', called.join('; '));
+  const gone = called.flatMap(from);
+  return [head, ...new Set(gone)].join(' ');
+}
+
 /** The month of a player's Japan, as the month opens (pacific.ts liftMonth): what he ordered gathered is called and paid for. */
 function seatMonth(g: Game): void {
   const P = seatPlan(g);
@@ -691,7 +720,12 @@ function seatMonth(g: Game): void {
   menBack(g, nat, rows);
   if (!preparing(g)) return;
   const was = seatView(g)!.state;
-  gather(g, nat, op, rows, g.flags[M_FIRST] ? groupNames(op, g.flags[M_FIRST] - 1) : new Set(), { pace: 1, floor: 0, ships: true });
+  // (The playtest of 24 December 2026: a month's calls were told nowhere, and a division a force was made from left
+  // the front without a word. Where each such corps stands is read before the call; the line is his own news.)
+  const all = datedRows();
+  const froms = new Map<string, { name: string; at: string }[]>(rows.map((i) => [all[i][2] as string, madeFrom(g, nat, all[i]).map((c) => ({ name: c.name, at: g.regions[c.reg]?.name ?? '' }))]));
+  const called = gather(g, nat, op, rows, g.flags[M_FIRST] ? groupNames(op, g.flags[M_FIRST] - 1) : new Set(), { pace: 1, floor: 0, ships: true });
+  if (called.length) headline(g, 'info', seatNews(seatView(g)!, called, froms), nat);
   // (Held ships carry no trade: each costs production while he is at war with neither great enemy.)
   if (!seatWar(g, nat)) n.pp = Math.max(0, n.pp - ROADS.muster.lift.keep * (g.flags[M_LIFT] ?? 0));
   if (was === 'gathering' && seatView(g)!.state === 'gathered') headline(g, 'event', S.done, nat);
