@@ -162,7 +162,7 @@ describe('his own campaign, and a peace', () => {
 
     const h = game(), mark2 = monthMark(h, ME);
     raid(h, works(h));
-    for (const name of ['Warsaw', 'Oslo', 'Paris']) h.regions.find((r) => r.cap && [r.name, r.city].includes(name) || h.byName[name]?.id === r.id)!.ctrl = ME;
+    for (const name of ['Warsaw', 'Oslo', 'Paris']) h.byName[name].ctrl = ME;
     expect(judgeGoals(h, ME).map((x) => [x.key, x.won])).toEqual([['short', true]]);
     expect(card(h, mark2).lead).toMatchObject({ tag: 'WON', tone: 'good', head: 'Your short campaign is won: Master of the continent', follows: 'Still open: your long campaign (The war history lost). The war goes on.' });
   });
@@ -189,6 +189,12 @@ describe('what no such news leads over', () => {
     const one = a.war();
     expect(one.lead).toMatchObject({ tag: 'LOST', region: berlin.id });
     expect(one.bands[0]).toMatchObject({ word: 'WAR' });
+
+    // (His own attack on Warsaw thrown back is stamped LOST as well, and is no capital lost.)
+    const w = start();
+    land(w.g, w.g.regions[w.g.nations.POL.capital], { taken: false });
+    expect(card(w.g, w.mark).lead).toMatchObject({ tag: 'LOST', cls: 3 });
+    expect(w.war().lead).toMatchObject({ tag: 'WAR' });
 
     const b = start(), line = b.g.regions.filter((r) => r.owner === ME && r.ctrl === ME && !r.cap && r.nb.some((n) => b.g.regions[n]?.ctrl === 'POL')).slice(0, 5);
     for (const r of line) r.ctrl = 'POL';

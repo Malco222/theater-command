@@ -1906,7 +1906,10 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // News that is no battle leads where it weighs more (STORY_MEN), and is then said there and in no band and no row.
   // (Not on the card that opens a campaign, and not where a stake or a siege in its last month takes the lead below.)
   const told = opts.opening || due || fall?.level === 'last' && fall.frame ? null : newsLead();
-  if (told && !ranked.some((x) => x.gone || (lost(x) && (x.place === 'capital' || x.sub === GROUND_FRONT && x.row.cls === 3))) && (!best || told.men > order(best))) {
+  // (A capital lost is one of his side's that went this month: an attack of his on Warsaw thrown back is stamped LOST too.)
+  const capitalGone = (i: number | undefined): boolean => i !== undefined && !!g.regions[i]?.cap && side(mark.before[i]) && !side(g.regions[i].ctrl);
+  const never = (x: Ranked): boolean => !!x.gone || (x.row.cls === 3 && (capitalGone(x.row.region) || (x.sub === GROUND_FRONT && lost(x))));
+  if (told && !ranked.some(never) && (!best || told.men > order(best))) {
     card.lead = told.row;
     if (told.band) banded.splice(banded.indexOf(told.band), 1);
     if (told.goal) ranked.splice(ranked.indexOf(told.goal), 1);
