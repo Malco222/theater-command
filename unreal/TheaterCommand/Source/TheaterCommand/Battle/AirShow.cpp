@@ -5498,9 +5498,28 @@ namespace AirShow
 		return Told;
 	}
 
+	Show::Fallen Show::Landed() const
+	{
+		Fallen So;
+		// (a bomber on her run with her doors open, her stick yet to go or still going: about a stick more to come)
+		constexpr int Stick = 10;
+		const int ToCome = StrikeBombs + Stick * StrikeBays;
+		if (ToCome > 0) So.Bombs = static_cast<double>(BombsDown) / (BombsDown + ToCome);
+		So.Hit = ShipsHit;
+		So.Sunk = ShipsDown;
+		return So;
+	}
+
 	void Show::LooseBlows()
 	{
 		if (!bShipStruck) return;
+		// (what waits for the raid's bombs to fall: due once half are down, but never in the first moments, before the
+		// bombs that go with it have left their bays)
+		if (std::any_of(Later.begin(), Later.end(), [](const Held& H) { return H.bForFall; }))
+		{
+			const bool bHalf = bEnded || Landed().Bombs >= 0.5;
+			for (Held& H : Later) if (H.bForFall && bHalf && (bEnded || AirT > H.Since + FallWaitLeast)) H.At = std::min(H.At, AirT);
+		}
 		for (size_t K = 0; K < Later.size(); ++K)
 		{
 			if (!Later[K].bForBomb) continue;
@@ -7443,6 +7462,15 @@ namespace AirShow
 			}
 			return;
 		}
+		// (SetShipStruck: a railway cut or a factory wrecked, which the battle tells as the bombs are let go: once half of
+		// them are down, so that neither the words nor the column of smoke comes before the bombs)
+		if (bShipStruck && !bEnded && (E.What == "air:rail" || E.What == "air:ruin"))
+		{
+			Later.push_back(Held{ E, AirT + FallWaitMost, false });
+			Later.back().Since = AirT;
+			Later.back().bForFall = true;
+			return;
+		}
 		if (E.What == "end") bEnded = true;
 		// A straggler's later news must find her: her falling out of the box, still waiting on its burst, shows first.
 		if (E.Strag >= 0 && E.What != "air:straggle")
@@ -7579,6 +7607,7 @@ namespace AirShow
 		}
 		if (E.What == "air:ship-hit")
 		{
+			ShipsHit.insert(E.Ship);
 			Emit(FxKind::ShipHit, At, E.Strike, E.Ship);
 			return;
 		}
@@ -10667,6 +10696,7 @@ namespace AirShow
 					Hit.Text = T.Lead > 1 ? "stick" : T.Lead == 1 ? "one" : "";
 					Hit.Id = T.Serial;
 					Check.Bombs++;
+					BombsDown++;
 					if (T.Ship >= 0)
 					{
 						// (SetShipStruck: on her deck the stage draws what it does, ShipHit; beside her, a column of water)

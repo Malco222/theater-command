@@ -8733,6 +8733,14 @@ namespace TheaterFx
 				R.ForS.B = SafeNum(R.ForS.B, R.ForS.A, 3600.0, R.ForS.A);
 			}
 			R.bThenStreak = Num(P + "then_streak", 0.0) > 0.0;
+			R.bFilm = Has(P + "film_colour.0");
+			if (R.bFilm)
+			{
+				R.FilmCol = Picture(P + "film_colour", R.FilmCol);
+				R.FilmAlpha = SafeNum(Num(P + "film_alpha", 0.6), 0.0, 1.0, 0.6);
+				R.FilmOver = SafeNum(Num(P + "film_over_s", 1.0), 0.01, 60.0, 1.0);
+				R.FilmLong = SafeNum(Num(P + "film_long", 1.0), 0.5, 4.0, 1.0);
+			}
 			R.Wisps = SafeNum(Num(P + "wisps", 0.0), 0.0, 1.0, 0.0);
 			R.TailWiden = SafeNum(Num(P + "tail_widen", 0.0), 0.0, 1.0, 0.0);
 			R.Knots = SafeNum(Num(P + "knots", 0.0), 0.0, 1.0, 0.0);
@@ -9287,6 +9295,7 @@ namespace TheaterFx
 		Tr.Laid.ShadowK = B.ShadowK;
 		Tr.Laid.Shadow = B.ShadowCol;
 		Tr.Laid.Core = B.Ribbon;
+		Tr.Laid.bInk = false;
 		if (Tr.bClose)
 		{
 			Tr.bClose = false;
@@ -9597,14 +9606,31 @@ namespace TheaterFx
 		}
 		Tr.PuffAt = At;
 		Tr.bPuffAt = true;
-		if (bFilmAir && bRibbon && Row.Flame > 0.0 && Tr.FarK <= 1.0)
+		if (bFilmAir && bRibbon && (Row.Flame > 0.0 || Row.bFilm) && Tr.FarK <= 1.0)
 		{
 			// (SetFilmFires: a fire's black smoke is pieces of the filmed column, torn aft by the slipstream, in place of the
 			// soft strip's young lengths and their knots and wisps; the kept lengths take over from them as they thin, as
 			// they do from the strip's. Far off the strip is all there is)
 			Dice Sd((static_cast<uint64_t>(B.LumpSeed) << 20) ^ 0x51B1110Full);
 			const double Speed = std::max(40.0, Carry.Length());
-			SlipBillow(B, Way, Row.Spacing, Row.Spacing / Speed, std::clamp(0.2 * Tr.FilmLong / Speed, 0.025, 0.12), Sd);
+			if (Row.bFilm)
+			{
+				// (a fire put out: the smoke goes from the fire's black to a dirty grey, thinner and thinner, and the feathered
+				// engine's streak takes it on from there. The Mac's pictures of 24 December: the extinguisher's white strip
+				// was "a solid white band" from the wing to past her tail)
+				const double K = Clamp01((T - Tr.KindBorn) / Row.FilmOver), Over = K * K * (3.0 - 2.0 * K);
+				const bool bAfter = Tr.Was.bOn && Tr.BlendFor > 0.0;
+				const Rgb Grey = Row.FilmCol * (1.0 / SlipInk);
+				B.Col = bAfter ? Tr.Was.Col.Mix(Grey, Over) : Grey;
+				B.Col2 = B.Col.Mix(Grey, 0.5);
+				B.Alpha = bAfter ? Tr.Was.Alpha + (Row.FilmAlpha - Tr.Was.Alpha) * Over : Row.FilmAlpha;
+				Tr.Laid.Col = B.Col;
+				Tr.Laid.Col2 = B.Col2;
+				Tr.Laid.bInk = true;
+				Tr.Prev.Col = Tr.Prev.Col2 = B.Col * SlipInk;
+				Tr.Laid.Alpha = Tr.Prev.Alpha = B.Alpha;
+			}
+			SlipBillow(B, Way, Row.bFilm ? Row.FilmLong * Row.Spacing : Row.Spacing, Row.Spacing / Speed, Tr.FilmLong > 0.05 ? std::clamp(0.2 * Tr.FilmLong / Speed, 0.025, 0.12) : 0.0, Sd);
 			return;
 		}
 		Bits.push_back(B);
@@ -10474,7 +10500,15 @@ namespace TheaterFx
 			{
 				// (the cloud an aircraft leaves where it blew up goes slowly: linger.burst)
 				const size_t First = Bits.size();
-				TornFireball(Now, At, Velocity, Fa.Span, D, Across, Hang, bBombs ? SafeNum(Num(X + "bombs_heart", 1.6), 1.0, 4.0, 1.6) : 1.0);
+				const double Whiter = bBombs ? SafeNum(Num(X + "bombs_heart", 1.6), 1.0, 4.0, 1.6) : 1.0;
+				if (bFilmAir)
+				{
+					FilmBlast(Now, At, Velocity, Fa.Span, Across, Hang, Whiter, Fa.Seed ^ 0xB1A57ull);
+				}
+				else
+				{
+					TornFireball(Now, At, Velocity, Fa.Span, D, Across, Hang, Whiter);
+				}
 				LingerFrom(First, LingerOf("burst"), Now, At, 1.0, 0.0);
 			}
 			if (bNear)
@@ -10561,6 +10595,112 @@ namespace TheaterFx
 		Fa.Next = Now + Range(P + "first_s", 0.3, 1.5).Pick(D);
 		Fa.Seed = static_cast<uint64_t>(D.U() * 9007199254740991.0) ^ Fa.Seed;
 		Falls.push_back(Fa);
+	}
+
+	void Battle::FilmBlast(double Now, const Vec& At, const Vec& Vel, double SpanM, double Across, double Hang, double Whiter, uint64_t Seed)
+	{
+		// An aircraft's petrol going up, out of the sea fire's filmed billows (the Mac's pictures of 24 December: the torn
+		// fireball's own clumps, one colour each to a hard edge, were "a stack of brown bubbles" as they cooled). Each piece
+		// is one billow for its whole life: born white-hot, thrown out from the middle and swelling fast, its skin going
+		// through orange and red to black within the second while the fire inside still shows in its folds, and then the
+		// black smoke that hangs. So the fire turns into its smoke and is never laid over it. Its shape: a thick middle and
+		// a few arms the way the airframe tore, each arm's billows smaller toward its end, so it is ragged and never a ball
+		const std::string X = "air_debris.explode.";
+		Dice D(Seed);
+		const Rgb SmokeCol = Picture("air_debris.fireball.smoke_colour", Rgb::FromPicture(38, 35, 33));
+		const double Rc = 0.5 * Across * SpanM, Burns = SafeNum(Num(X + "film_s", 0.4), 0.05, 5.0, 0.4), Hot = SafeNum(Num(X + "film_hot", 1.0), 0.0, 4.0, 1.0) * std::sqrt(Whiter);
+		const auto Billow = [&](const Vec& Toward, double Out_, double R, double Heat, double Long)
+		{
+			Bit B;
+			B.Born = Now + D.U(0.0, 0.03);
+			B.Drag = D.U(3.2, 4.6);
+			const double Starts = 0.15 * Out_;
+			B.From = At + Toward * (Starts * Rc);
+			B.Vel = Vel * D.U(0.5, 0.7) + Toward * ((Out_ - Starts) * Rc * B.Drag);
+			B.Windage = D.U(0.8, 1.2);
+			B.Rise = D.U(0.2, 0.7);
+			B.Life = Hang * D.U(0.7, 1.2);
+			B.R1 = 1.6 * R * Rc;
+			B.FilmTall = Long;
+			B.R0 = 0.3 * R * Rc;
+			B.Grow = 0.22; // (half its width within a third of a second, the rest over its life)
+			B.Along = Toward;
+			B.Col = SmokeCol;
+			B.Col2 = SmokeCol.Mix(Rgb::FromPicture(120, 116, 112), 0.5);
+			B.Alpha = 0.97;
+			B.FadeIn = 0.02 / std::max(B.Life, 0.5);
+			B.Hold = 0.55;
+			B.Film = 2;
+			B.FilmFrom = D.U(0.0, 0.25 * FilmFrames) + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
+			B.FilmFlip = D.U() < 0.5;
+			B.FilmHeat = Burns * Heat;
+			B.FilmHot = Hot;
+			B.Turn = D.U(-0.6, 0.6);
+			B.LeastPx = 2.0;
+			B.LeastKeep = 0.4;
+			Bits.push_back(B);
+		};
+		// (a fighter's is a smaller one seen as large only from close by: fewer billows)
+		const bool bSmall = SpanM < 18.0;
+		const int Middle = bSmall ? 6 : 8, Arms = 4 + static_cast<int>(D.U() * 3.0), Fill = bSmall ? 4 : 7, Links = bSmall ? 3 : 4;
+		for (int I = 0; I < Middle; ++I)
+		{
+			const Vec Toward = Vec(D.Bell(), D.Bell(), D.Bell()).Unit(ZUp);
+			const double Out_ = D.U(0.1, 0.36), R = D.U(0.32, 0.46), Heat = D.U(1.0, 1.6);
+			Billow(Toward, Out_, R, Heat, 1.0);
+		}
+		for (int I = 0; I < Fill; ++I)
+		{
+			const Vec Toward = Vec(D.Bell(), D.Bell(), D.Bell()).Unit(ZUp);
+			const double Out_ = D.U(0.35, 0.7), R = D.U(0.16, 0.32), Heat = D.U(0.5, 1.2);
+			Billow(Toward, Out_, R, Heat, 1.2);
+		}
+		for (int I = 0; I < Arms; ++I)
+		{
+			const Vec Arm = Vec(D.Bell(), D.Bell(), D.Bell() + 0.15).Unit(ZUp);
+			const double Long = D.U(0.85, 1.55);
+			for (int N = 0; N < Links; ++N)
+			{
+				const double K = (N + 1.0) / Links;
+				const Vec Off(D.Bell(), D.Bell(), D.Bell());
+				const double R = (0.26 - 0.17 * K) * D.U(0.85, 1.2), Heat = (1.0 - 0.6 * K) * D.U(0.8, 1.2);
+				Billow((Arm + Off * 0.12).Unit(ZUp), Long * (0.3 + 0.7 * K), R, Heat, 1.7);
+			}
+		}
+		// (the flash: the air round it alight for a blink, soft to nothing at its edge)
+		for (int I = 0; I < 2; ++I)
+		{
+			Bit H;
+			H.Born = Now;
+			H.From = At;
+			H.Vel = Vel * 0.6;
+			H.Drag = 3.0;
+			H.Life = (I == 0 ? 0.09 : 0.2) * std::sqrt(Whiter);
+			H.R0 = (I == 0 ? 0.35 : 0.6) * Rc;
+			H.R1 = 1.8 * H.R0;
+			H.Grow = 0.5;
+			H.Col = I == 0 ? Rgb::FromPicture(255, 246, 214) : Rgb::FromPicture(255, 170, 70);
+			H.Col2 = H.Col;
+			H.Over = I == 0 ? 3.0 : 1.5;
+			H.Alpha = I == 0 ? 0.95 : 0.4;
+			H.FadeIn = 0.002;
+			H.Hold = 0.2;
+			H.Heart = 0.05;
+			H.Rim = 0.0;
+			H.Rough = 0.1;
+			H.Nearer = 0.5 * SpanM;
+			H.bLight = true;
+			Bits.push_back(H);
+		}
+		const double S = SpanM / 11.0;
+		Flash L;
+		L.At = At;
+		L.Col = FlameCol;
+		L.Born = Now;
+		L.Life = 0.5;
+		L.Strength = Num("air_debris.fireball.lamp", 0.6) * S;
+		L.Radius = 40.0 * S;
+		Flashes.push_back(L);
 	}
 
 	void Battle::FuelStreaks(double Now, const Vec& At, const Vec& Vel, double SpanM, int Count, uint64_t Seed, double CloudR)
@@ -15095,6 +15235,10 @@ namespace TheaterFx
 		F.FilmSeat = F.From;
 		F.FilmReach = GlowFor;
 		F.FilmGlow = D.U(0.5, 0.9);
+		if (!(GlowFor > 0.0))
+		{
+			F.FilmGlow = 0.0; // (no flame at its foot to light it: a fire put out)
+		}
 		F.Col = F.Col * SlipInk;
 		F.Col2 = F.Col2 * SlipInk;
 		F.Alpha = std::min(0.97, 1.05 * Laid.Alpha);
@@ -15412,9 +15556,10 @@ namespace TheaterFx
 		// (the smoke fills the middle three quarters of its picture)
 		const double Half = 1.35 * Rad * (0.3 + 0.7 * std::sqrt(Come)) * (0.4 + 0.6 * Left);
 		const bool bSlip = B.FilmWay.Dot(B.FilmWay) > 0.5; // (in an aircraft's slipstream: SlipBillow)
+		const bool bBlast = B.FilmHeat > 0.0; // (an aircraft blowing up: FilmBlast)
 		// (thin smoke is smoke eaten away from its edges in, a rag of itself: so as it ages, and so too where the recipe lays
 		// it thin)
-		const double Eaten = 0.85 * (1.0 - (1.0 - 0.5 * Clamp01((Old - 0.25) / 0.75)) * Solid);
+		const double Eaten = (B.FilmHeat > 0.0 ? 0.6 : 0.85) * (1.0 - (1.0 - 0.5 * Clamp01((Old - 0.25) / 0.75)) * Solid);
 		const double A = Left * Clamp01(8.0 * Come) * (B.FilmDrawn > 1.0 ? 1.0 - 0.75 * Clamp01((Old - 0.2) / 0.8) : 1.0); // (gone off down the wind, it is thin haze by its end)
 		if (B.FilmHotS > 0.0)
 		{
@@ -15425,12 +15570,12 @@ namespace TheaterFx
 		const Vec Mid(At.X, At.Y, std::max(At.Z, Low));
 		// (a piece of a column lies along the way it goes, as far as the eye sees it go: upright over the fire, bent over
 		// with the column down the wind)
-		const Vec Goes = bSlip ? B.FilmWay : B.FilmDrawn > 1.0 ? Going(B, Age) - B.FilmAstern : Going(B, Age);
+		const Vec Goes = bBlast ? B.Along * 10.0 : bSlip ? B.FilmWay : B.FilmDrawn > 1.0 ? Going(B, Age) - B.FilmAstern : Going(B, Age);
 		const double GoesRight = Goes.Dot(Eye.Right), GoesUp = Goes.Dot(Eye.Up), Seen = std::hypot(GoesRight, GoesUp);
 		const double Drawn = B.FilmDrawn > 1.0 ? 1.0 + (B.FilmDrawn - 1.0) * (B.StretchBy > 0.0 ? Clamp01(Age / B.StretchBy) : 1.0) * Clamp01(Seen / std::max(Goes.Length(), 1e-3)) : 1.0;
-		const double Turn = B.Turn + (bSlip || Drawn > 1.0 ? (Seen > 1e-3 ? std::atan2(-GoesRight, GoesUp) : 0.0)
+		const double Turn = B.Turn + (bSlip || bBlast || Drawn > 1.0 ? (Seen > 1e-3 ? std::atan2(-GoesRight, GoesUp) : 0.0)
 			: Seen > 1e-3 ? std::clamp(std::atan2(-GoesRight, GoesUp), -1.2, 1.2) * Clamp01(Seen / 6.0) : 0.0);
-		const double HalfUp = bSlip ? Half + (std::max(B.FilmTall, 1.9 * Half) * (0.3 + 0.7 * Come) - Half) * Seen : Drawn > 1.0 ? Half * Drawn / (0.4 + 0.6 * Left) : Half; // (drawn out along its way, as far as the eye sees that; just out of the flame it does not reach ahead over the aircraft. The smoke gone off down the wind shrinks across it at its end, never along it, or it breaks up into dashes)
+		const double HalfUp = bBlast ? Half * (1.0 + (B.FilmTall - 1.0) * Clamp01(Seen / 10.0)) : bSlip ? Half + (std::max(B.FilmTall, 1.9 * Half) * (0.3 + 0.7 * Come) - Half) * Seen : Drawn > 1.0 ? Half * Drawn / (0.4 + 0.6 * Left) : Half; // (drawn out along its way, as far as the eye sees that; just out of the flame it does not reach ahead over the aircraft. The smoke gone off down the wind shrinks across it at its end, never along it, or it breaks up into dashes)
 		// (the sun, as the picture is turned: how much of it comes from its side, from above and from behind the eye)
 		const double Cos = std::cos(Turn), Sin = std::sin(Turn);
 		const Vec Right = Eye.Right * Cos + Eye.Up * Sin, Up = Eye.Up * Cos - Eye.Right * Sin;
@@ -15442,13 +15587,21 @@ namespace TheaterFx
 		// (the fire's glow: on what hangs over its seat, soon gone higher up and beside it)
 		const double Higher = std::max(0.0, Mid.Z - 0.5 * Rad - B.FilmSeat.Z), Beside = std::max(0.0, std::hypot(Mid.X - B.FilmSeat.X, Mid.Y - B.FilmSeat.Y) - 2.0 * B.FilmReach);
 		const double Now = B.Born + Age, Flicker = 1.0 + 0.10 * std::sin(8.7 * Now) + 0.08 * std::sin(13.9 * Now + 1.3); // (as the flames do, all of a fire's smoke at once)
-		const double Glow = Clamp01(B.FilmGlow * Flicker * (bSlip ? std::exp(-Age / std::max(0.02, B.FilmReach)) : std::exp(-(Higher + Beside) / B.FilmReach)));
+		// (a blast's billow: how hot its skin still is, and the fire in its folds, which lasts twice as long)
+		const double Skin = bBlast ? B.FilmHot * std::exp(-std::pow(Age / B.FilmHeat, 1.6)) : 0.0;
+		const double Folds = bBlast ? 5.0 * B.FilmHot * std::exp(-std::pow(Age / (2.0 * B.FilmHeat), 1.4)) : 0.0;
+		const double Glow = Folds + Clamp01(B.FilmGlow * Flicker * (bSlip ? std::exp(-Age / std::max(0.02, B.FilmReach)) : std::exp(-(Higher + Beside) / B.FilmReach)));
 		// (burning oil's smoke is black, not brown: most of its colour is its own grey, as in the flames' pictures. Young it
 		// stays near black over the fire)
 		const double Young = std::exp(-Age / 6.0);
 		const Rgb Own = Dark.Mix(Lit, static_cast<float>(Clamp01((0.08 + 0.55 * Day * (0.4 + 0.6 * Front + 0.3 * std::fabs(Side) + 0.3 * Above)) * (1.0 - 0.45 * Young))));
 		const float Grey = 0.3f * Own.R + 0.59f * Own.G + 0.11f * Own.B;
-		const Rgb Col = Own.Mix(Rgb(Grey, Grey, Grey), 0.8f);
+		Rgb Col = Own.Mix(Rgb(Grey, Grey, Grey), 0.8f);
+		if (Skin > 1e-3)
+		{
+			// (burning petrol by how hot it is: near white, yellow, orange, a deep red, out)
+			Col = Rgb(Col.R + static_cast<float>(4.0 * Skin), Col.G + static_cast<float>(1.9 * std::pow(Skin, 1.9)), Col.B + static_cast<float>(0.6 * std::pow(Skin, 3.4)));
+		}
 		const size_t First = static_cast<size_t>(Slot) * PointsPerPuff;
 		uint8_t Ink[4] = {0, 0, 0, Byte(A)};
 		const float Shares[3] = {Col.R, Col.G, Col.B};
@@ -15476,8 +15629,9 @@ namespace TheaterFx
 		{
 			OutFilm[Tell] = 2.0f;
 			OutFilm[Tell + 1] = static_cast<float>(Frame);
-			OutFilm[Tell + 2] = static_cast<float>((Side >= 0.0) != B.FilmFlip ? Aside : -Aside);
-			OutFilm[Tell + 3] = static_cast<float>(Over);
+			const double ByDay = 1.0 - Clamp01(Skin); // (what shines by itself has no side in shadow)
+			OutFilm[Tell + 2] = static_cast<float>((Side >= 0.0) != B.FilmFlip ? Aside * ByDay : -Aside * ByDay);
+			OutFilm[Tell + 3] = static_cast<float>(Over * ByDay + 0.35 * (1.0 - ByDay));
 			OutFilm[Tell + 4] = static_cast<float>(Eaten);
 			OutFilm[Tell + 5] = static_cast<float>(Glow);
 		}
@@ -19965,6 +20119,14 @@ namespace TheaterFx
 			{
 				B.ShadowCol = Row.Shadow;
 				B.ShadowK = Row.ShadowK;
+			}
+			if (bFilmAir && Row.bFilm && Tr.FarK <= 1.0)
+			{
+				// (the engine's own smoke between it and its newest filmed piece: of their colour, and thinner than they are)
+				const double K = Clamp01((Now - Tr.KindBorn) / Row.FilmOver), Over = Tr.Was.bOn && Tr.BlendFor > 0.0 ? K * K * (3.0 - 2.0 * K) : 1.0;
+				B.Col = B.Col2 = (Tr.Was.bInk ? Tr.Was.Col * SlipInk : Tr.Was.Col).Mix(Row.FilmCol, Over);
+				B.Alpha = 0.6 * (Tr.Was.Alpha + (Row.FilmAlpha - Tr.Was.Alpha) * Over);
+				B.ShadowK = 0.0;
 			}
 			if (InFlame > 0.0)
 			{
