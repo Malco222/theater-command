@@ -1455,18 +1455,16 @@ namespace
 		// (a division routing has no orders to take up again: it breaks off, no count)
 		static const char* const Breaking = "Breaking off, and turning clear of torpedoes fired by four destroyers of Force H.";
 		// (two battle lines: the Battle Fleet's Destroyers 3, three afloat, holding for its Destroyers 2; then the scene
-		// holding the rest of its salvo, one of its own ships in the way, then its Destroyers 2's (another piece's, so the
-		// built phrase); with the sailors' rules the scene holds the rest of Destroyers 2's own salvo, one of its own ships in
-		// the way; the Home Fleet's Destroyers 2 the rest of its, one of its own ships in the way)
+		// holding the rest of its salvo, one of its own ships in the way; with the sailors' rules the scene holds the rest of
+		// Destroyers 2's own salvo, one of its own ships in the way; the Home Fleet's Destroyers 2 the rest of its, one of its
+		// own ships in the way)
 		static const char* const ForBattle = "Holding their torpedoes while four destroyers of the Battle Fleet are in the line of fire. They fire the moment the water is clear.";
-		static const char* const RestBattle4 =
-		    "Holding the rest of their torpedoes while four destroyers of the Battle Fleet are in the line of fire. They fire the moment the water is clear.";
 		static const std::vector<Shown> TwoLinesAtt = { { 377.0, 12, "", "" }, { 377.0, -1, "2 Torpedoes held", "" }, { 377.0, 2, Held, OwnOne }, { 388.0, 2, "", "" },
 		                                                { 388.0, -1, "", "" } };
 		static const std::vector<Shown> TwoLinesSailorsAtt = { { 377.0, 12, "", "" }, { 377.0, -1, "", "" } };
 		static const std::vector<Shown> TwoLinesDef = { { 371.0, 12, "", "" },        { 377.0, 12, Held, ForBattle },   { 377.0, -1, "12 Torpedoes held", "" },
-		                                                { 377.0, 1, "", "" },         { 383.0, 12, Held, OwnOne },      { 386.75, 12, Held, RestBattle4 },
-		                                                { 390.0, 12, Held, RestBattle4 },
+		                                                { 377.0, 1, "", "" },         { 383.0, 12, Held, OwnOne },      { 386.75, 12, Held, OwnOne },
+		                                                { 390.0, 12, "", "" },        { 390.0, -1, "", "" },
 		                                                { 414.0, 12, "", "" },        { 414.0, -1, "", "" } };
 		static const std::vector<Shown> TwoLinesSailorsDef = { { 371.0, 11, Held, OwnOne },    { 371.0, 12, "", "" },
 		                                                       { 377.0, 12, Held, ForBattle }, { 377.0, -1, "11 Torpedoes held, 12 Torpedoes held", "" },
@@ -1495,7 +1493,7 @@ namespace
 			// scene holds the rest of Destroyers 2's salvo 389.1 to 411.7 s (none in the water until 404.1 s; from its first
 			// frame one of its own destroyers and Destroyers 3's both in the way, so Destroyers 3's phrase, as built), Destroyers 3's
 			// 397.6 to 425.7 s (turning clear 400 to 408 s, about to be fired until 404.1 s; from about 419 s one of its own
-			// destroyers in the way, so "one of their own destroyers is") and Destroyers 4's 416.3 to 449.7 s (turning clear
+			// destroyers in the way, so "one of their own destroyers is") and Destroyers 4's 416.3 to 453.7 s (turning clear
 			// from 410 s until 444 s, with no held step between: the rules' hold no longer wins); the held tag back on
 			// Destroyers 3 at 408 s and Destroyers 4 at 444 s.
 			{ "light-ships", 63591, 289, 0, false, true, false,
@@ -1547,8 +1545,10 @@ namespace
 			    { 443.0, -1, "4 Turning clear of torpedoes", "" },
 			    { 445.0, 4, Held, Rest4 },
 			    { 445.0, -1, "4 Torpedoes held", "" },
-			    { 450.0, 4, "", "" },
-			    { 450.0, -1, "", "" } },
+			    { 450.0, 4, Held, Rest4 },
+			    { 450.0, -1, "4 Torpedoes held", "" },
+			    { 455.0, 4, "", "" },
+			    { 455.0, -1, "", "" } },
 			  1, 2, 11, 2, 1, true, true, true,
 			  "piece 2 at 389.125 s (1 of her own), Holding their torpedoes while four destroyers of Force H are in the line of fire. They fire the moment the water "
 			  "is clear." },
@@ -1556,16 +1556,14 @@ namespace
 			{ "light-ships", 63591, 289, 1, false, false, false, { { 393.0, -1, "", "" }, { 409.0, -1, "", "" } }, -1, -1, -1, 0, 0, false },
 			// Two battle lines, and the same with the sailors' rules: only the Battle Fleet's Destroyers 3 is held by the rules
 			// (372 to 380 s, for its Destroyers 2); the scene holds the rest of the Home Fleet's Destroyers 2's salvo 375.9 to
-			// 387 s, and of the Battle Fleet's Destroyers 3's 380.7 to 413.5 s; with the sailors' rules, of the Battle Fleet's
+			// 387 s, and of the Battle Fleet's Destroyers 3's 380.7 to 389.3 s; with the sailors' rules, of the Battle Fleet's
 			// Destroyers 2's 369.9 to 389.8 s. Where one of a piece's own ships is in the way, its count and kind, "of their
 			// own" (the UI director, 27 November 07:14Z): the Home Fleet's Destroyers 2 throughout, the Battle Fleet's
-			// Destroyers 3 380.7 to 386.8 s (then its Destroyers 2's, the built phrase, from 386.75 s with one of its own still in
-			// the way too: both, so another piece's named), and with the sailors' rules its
-			// Destroyers 2 throughout. The enemy's as the scene takes the player (att); his own as the defender.
+			// Destroyers 3 throughout, and with the sailors' rules its Destroyers 2 throughout (until 24 December, when a ship
+			// broken or rolled over slid on for hundreds of metres, Destroyers 2 came across Destroyers 3's water too, from 386.75 s:
+			// her own and another piece's both in the way is held on the light ships, above). The enemy's as the scene takes the player (att); his own as the defender.
 			{ "two-lines", 23996, 305, 0, false, false, true, TwoLinesAtt, -1, -1, -1, -1, 1, true, false, true },
-			{ "two-lines", 23996, 305, 1, false, false, false, TwoLinesDef, -1, -1, -1, -1, 1, true, false, true,
-			  "piece 12 at 386.750 s (1 of her own), Holding the rest of their torpedoes while four destroyers of the Battle Fleet are in the line of fire. They fire the "
-			  "moment the water is clear." },
+			{ "two-lines", 23996, 305, 1, false, false, false, TwoLinesDef, -1, -1, -1, -1, 1, true, false, true },
 			{ "two-lines-sailors", 71510, 315, 0, false, false, true, TwoLinesSailorsAtt, -1, -1, -1, -1, 0, false },
 			{ "two-lines-sailors", 71510, 315, 1, false, false, false, TwoLinesSailorsDef, -1, -1, -1, -1, 1, true, false, true },
 			// The action off Samar, and the same with the sailors' rules: recorded with the switch on (its field's ownWater, as the

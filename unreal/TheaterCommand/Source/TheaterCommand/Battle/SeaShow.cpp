@@ -825,6 +825,11 @@ namespace SeaShow
 		Abandon(H);
 	}
 
+	double Show::RunsOn(const std::string& How, double Long)
+	{
+		return std::max(20.0, Long) * (How == "break" ? 0.7 : How == "explode" ? 1.0 : How == "capsize" ? 1.5 : 4.0);
+	}
+
 	void Show::LeaveLine(Hull& H, const std::string& Words)
 	{
 		TakeOut(H);
@@ -2753,10 +2758,17 @@ namespace SeaShow
 					H->PutOffGap = -1.0;
 				}
 			}
-			else if (std::fabs(H->Back - Want0) < 1.0 && ShownT > H->ClearLast + 120.0 && std::fabs(Across) > Check.MostGap)
+			else
 			{
-				Check.MostGap = std::fabs(Across);
-				Check.GapWorst = Worst(*H, ShownT);
+				// (sent a mile round a wreck lying in her way, she is judged once she is back in her place, on his track and no
+				// more than a spacing astern of it, or after five minutes: crossing a leg of his turning track is not back)
+				if (std::fabs(Across) <= 40.0 && STarget - H->SOn <= C.Spacing) H->InPlaceAt = ShownT;
+				const bool bBack = H->InPlaceAt > H->ClearLast || ShownT > H->ClearLast + 300.0;
+				if (std::fabs(H->Back - Want0) < 1.0 && ShownT > H->ClearLast + 120.0 && bBack && std::fabs(Across) > Check.MostGap)
+				{
+					Check.MostGap = std::fabs(Across);
+					Check.GapWorst = Worst(*H, ShownT);
+				}
 			}
 		}
 	}
@@ -3463,7 +3475,8 @@ namespace SeaShow
 			else if (H.Doing == Fate::Sinking)
 			{
 				// (losing her way, ahead or astern: a boat given up going astern stops as one going ahead does)
-				const double Losing = (H.bAbandoned ? AbandonedSlowing : 0.12) * Dt;
+				const double Drag = H.bAbandoned || H.Class == "ss" ? 0.0 : H.Spd * H.Spd / RunsOn(H.How, Own.Long);
+				const double Losing = ((H.bAbandoned ? AbandonedSlowing : 0.12) + Drag) * Dt;
 				H.Spd = H.Spd >= 0.0 ? std::max(0.0, H.Spd - Losing) : std::min(0.0, H.Spd + Losing);
 				const double Most = MostRateAt(Own, H.Spd);
 				const double Rate = Clamp(Wrap(H.Away - H.Hdg) * 0.4, -Most, Most);
@@ -6920,6 +6933,18 @@ namespace SeaShow
 			S.DownFor = H.SinkFor;
 			// (a prize's sinking clock is held in steps, so she is drawn at the step's Down, not carried on to the frame)
 			S.Down = H.Doing == Fate::Sinking ? Clamp(((H.bPrize ? ShownT : DrawT) - H.SinkAt) / std::max(1.0, H.SinkFor), 0.0, 1.0) : 0.0;
+			if (H.Doing == Fate::Sinking)
+			{
+				// (she lies once she makes under 2.5 m/s, and at the latest 12 s after a magazine, which takes her in half a
+				// minute, 20 s after she breaks or rolls over, and 45 s for one that goes down whole or burns afloat, which
+				// runs on longer)
+				const double Going = std::max(0.0, DrawT - H.SinkAt);
+				S.bLies = std::fabs(H.Spd) < 2.5 || Going >= (H.How == "explode" ? 12.0 : H.How == "break" || H.How == "capsize" ? 20.0 : 45.0);
+				// (and her bow wave falls away with her bow: at once where she breaks or blows up, her bow in the air or gone,
+				// over a quarter of a minute as she rolls over)
+				const double Falls = H.bAbandoned ? 0.0 : H.How == "break" ? 5.0 : H.How == "explode" ? 6.0 : H.How == "capsize" ? 15.0 : 0.0;
+				if (Falls > 0.0) S.Wake *= Clamp(1.0 - Going / Falls, 0.0, 1.0);
+			}
 			S.Train = H.Train;
 			S.Elevation = H.Elev;
 			S.Aim = H.AimKey;
