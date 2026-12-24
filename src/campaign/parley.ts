@@ -521,12 +521,26 @@ function howFar(g: Game, x: string, y: string, read: ParleyRead): { sea: string;
   if (!read.ground) {
     const q = parleyGround(g, x, y), n = PARLEY.lead - (q.lost - q.taken - q.before);
     const sx = side(g, x, y), sy = side(g, y, x);
-    const left = g.regions.filter((r) => r.vp > 0 && ((r.owner === y && !sx.has(r.ctrl)) || (r.owner === x && sy.has(r.ctrl))));
-    const near = (r: Region): number => (r.nb.some((j) => sx.has(g.regions[j].ctrl)) ? 1 : 0);
-    const by = left.sort((a, b) => b.vp - a.vp || near(b) - near(a) || (a.name < b.name ? -1 : 1)).slice(0, 3);
-    out.ground = by.length
-      ? fill(S.groundNow, { n, places: by.map((r) => `${r.name} (${r.vp})`).join(', ') })
-      : fill(S.groundNone, { n });
+    // (The Pacific playtest of December 2026: Japan, three short against America, was told "New York (6), Chicago (5),
+    // Detroit (4)". What would close the gap for this player: first what he has lost himself, then the enemy's own
+    // ground beside ground his side holds, or failing that its coasts nearest a port of his side on the map; and the
+    // one place that counts most where none of those names it. Words only: the count is parleyGround's.)
+    const worth = (rs: Region[]): string => rs.map((r) => `${r.name} (${r.vp})`).join(', ');
+    const byWorth = (a: Region, b: Region): number => b.vp - a.vp || (a.name < b.name ? -1 : 1);
+    const own = g.regions.filter((r) => r.vp > 0 && r.owner === x && sy.has(r.ctrl)).sort(byWorth).slice(0, 4);
+    const theirs = g.regions.filter((r) => r.vp > 0 && r.owner === y && !sx.has(r.ctrl));
+    const near = theirs.filter((r) => r.nb.some((j) => sx.has(g.regions[j].ctrl))).sort(byWorth).slice(0, 4);
+    const ports = g.regions.filter((r) => r.port && sx.has(r.ctrl));
+    const away = (r: Region): number => ports.reduce((d, q) => Math.min(d, Math.hypot(q.x - r.x, q.y - r.y)), Infinity);
+    const sea = near.length >= 2 || !ports.length ? [] : theirs.filter((r) => r.seas.length > 0 && !near.includes(r)).sort((a, b) => away(a) - away(b) || byWorth(a, b)).slice(0, 3);
+    const top = theirs.slice().sort(byWorth)[0];
+    const parts = [
+      ...(own.length ? [fill(S.groundOwn, { places: worth(own) })] : []),
+      ...(near.length ? [fill(S.groundNear, { places: worth(near) })] : []),
+      ...(sea.length ? [fill(S.groundSea, { places: worth(sea) })] : []),
+      ...(top && ![...near, ...sea].includes(top) ? [fill(S.groundTop, { places: worth([top]) })] : []),
+    ];
+    out.ground = parts.length ? fill(S.groundNow, { n, places: parts.join(' ') }) : fill(S.groundNone, { n });
   }
   return out;
 }

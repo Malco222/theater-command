@@ -45,7 +45,7 @@ export type Lever = 'income' | 'drafts' | 'cost' | 'research' | 'trade' | 'men';
 type Effects = Partial<Record<Lever | 'capital' | 'trust' | 'missed', number>>;
 type Need = 'war' | 'long' | 'pressed';
 
-interface Form { name: string; blurb: string; capital: number; swing: number; start: number; fallsAt: number; crisis: string }
+interface Form { name: string; blurb: string; capital: number; swing: number; start: number; fallsAt: number; crisis: string; /** Its name and blurb as a country says them (words only). */ said?: Record<string, { name?: string; blurb?: string }> }
 interface Seat { id: string; name: string }
 interface Minister { id: string; seat: string; name: string; plus: string; minus: string; effects: Effects; /** The wing of the cabinet he sits with; a caretaker sits with neither. */ wing?: 'hawk' | 'dove' }
 interface Band { id: string; name: string; under: number; trust: number; capital: number; money: number; price: number }
@@ -1518,7 +1518,9 @@ export function government(g: Game, nat: string | null = g.human): GovView | nul
   const id = formOf(nat), form = GOV.forms[id], n = g.nations[nat];
   const st = seen(g, nat);
   const empty: GovView = {
-    nat, form: { id, name: form.name, blurb: form.blurb }, mine: false, trust: form.start, trustWord: trustWord(form.start, form.fallsAt), rest: GOV.trust.rest, fallsAt: form.fallsAt, crisisMonths: GOV.trust.crisisMonths, low: 0,
+    // (A form's name and blurb as a country says them, government.json 'said': the United States is no parliamentary
+    // democracy, and its cabinet answers to Congress. Words only: the form's numbers are the form's.)
+    nat, form: { id, name: form.said?.[nat]?.name ?? form.name, blurb: form.said?.[nat]?.blurb ?? form.blurb }, mine: false, trust: form.start, trustWord: trustWord(form.start, form.fallsAt), rest: GOV.trust.rest, fallsAt: form.fallsAt, crisisMonths: GOV.trust.crisisMonths, low: 0,
     doubts: false, withheld: null, since: 0, secure: officeSecure(g),
     capital: 0, capitalMonth: 0, capitalMost: DIPLOMACY.pcCap, appointCost: appointCost(nat), seats: [], tracks: [], directive: null, nextIn: 0, done: 0, missed: 0, sums: [], moved: [], log: [],
     wings: wingsView(null), promise: null, promiseWhy: null, kept: 0, broken: 0, head: null, stoodBy: null,

@@ -23,7 +23,7 @@ import { hashString } from '../core/rng';
 import worldData from '../../data/campaign/world.json';
 import { pressData, warWorkMonth, worldMonth } from './world';
 import { chartDist2 } from './wrap';
-import { footingMonth } from './footing';
+import { footingMonth, peaceStepNews } from './footing';
 import { weatherMonth } from './weather';
 import { guarantorsOf, type Guarantor } from './guarantees';
 import { stationed } from './far';
@@ -983,7 +983,7 @@ export const fireEvent = (g: Game, id: string): boolean => { const e = DIPLOMACY
 
 export function monthlyDiplomacy(g: Game): void {
   // The last act of the grand campaign: no alliances, no courting, no treaties, and history's calendar is closed.
-  if ((g.flags.dom ?? 0) > 0) { liftMonth(g); warWorkMonth(g); footingMonth(g); weatherMonth(g); traitsMonth(g); techMonth(g); return; }
+  if ((g.flags.dom ?? 0) > 0) { liftMonth(g); warWorkMonth(g); peaceStepNews(g); footingMonth(g); weatherMonth(g); traitsMonth(g); techMonth(g); return; }
   // Peace by asking (release 2, parley.ts): a truce that has run its months is over as the month opens, and told
   // before any staff is free to act on it. Nothing with its switch off.
   truceMonth(g);
@@ -1004,6 +1004,8 @@ export function monthlyDiplomacy(g: Game): void {
   // The wider world: the dominions follow their mother country, and a great industry that has gone to war turns over a little more of itself.
   worldMonth(g);
   warWorkMonth(g);
+  // (The player's line of news where his country's peace table steps up this month: words only, footing.ts.)
+  peaceStepNews(g);
   // The nation's footing: each climb takes its step, staffs decide, all-out war wears the will (ruling 172; switched off, nothing).
   footingMonth(g);
   weatherMonth(g);

@@ -975,6 +975,8 @@ const FIGHT_VERDICT: [number, string][] = [[0.8, 'Very likely to win the air fig
  */
 const FIELD_VERDICT: [number, string][] = [[0.8, 'Very likely to be worth its losses'], [0.6, 'Likely to be worth its losses'], [0.4, 'It could go either way'], [0.2, 'Unlikely to be worth its losses'], [0, 'Very unlikely to be worth its losses']];
 const FIELD_MEASURE = 'Chance the raid costs the enemy more than it costs you';
+/** The verdict on a fight for the sky that no enemy fighter can come up to, flown with enough fighters to hold it. */
+export const UNOPPOSED_SKY = 'No fighters will come up: the sky is yours for the flying';
 
 /** Damaged cities: the forecast's line for the lasting damage the bombs should leave on the town. */
 const cityLine = (g: Game, target: number, pts: number): string =>
@@ -1230,6 +1232,15 @@ export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[]
     // (Words ruled by the UI director, 04:55Z: the short line where every fighter sent can be over the target.)
     plan.tooFew = `Too few fighters to hold this sky: it takes at least ${AIR.sky.least} fighters still over the target at the end, and you are sending ${sent > over ? `${sent}, of which only ${over} can be over it` : over}.`;
     plan.verdict = a.D <= 0 ? 'No fighters will come up' : FIGHT_VERDICT.find(([least]) => fc.success >= least)![1];
+  }
+  // (The Pacific playtest, 24 December 2026.) A fight for the sky that nobody can come up to: the card said "Chance of
+  // success 50%: it could go either way" beside "Fighter odds overwhelming" and "200 fighters against no fighters".
+  // The 50% is the forecast's exchange, the chance the fight costs the enemy more than it costs you, and nothing
+  // against nothing is an even exchange. The staffs' rule goes on reading that figure (air.ts forecastAir, untouched).
+  // The card says what will happen: with no fighter to meet them, and enough sent to hold a sky, the sky is won.
+  if (kind === 'superiority' && a.D <= 0 && !plan.tooFew && a.E - fc.ftrLoss >= AIR.sky.least && !(plan.fog && !plan.fog.live)) {
+    plan.success = 1;
+    plan.verdict = UNOPPOSED_SKY;
   }
   plan.figures = figuresOf(g, kind, target, fc, nat);
   // (The strafers' words, strafers.ts: only where the card's forecast priced its strafers, the switch on, and only on the
