@@ -20,7 +20,7 @@ import openingsData from '../../data/campaign/openings.json';
 import type { Game, Nation } from './types';
 import { allied, atWar, bloc, fieldArmy, headline, homeLost, theName, warning } from './game';
 import { stopOf } from './history';
-import { bordering, covets, numbersOn, wants } from './ownwars';
+import { acrossSea, bordering, covets, numbersOn, wants } from './ownwars';
 import { noScript } from './noscript';
 import { SIGHT } from './intel';
 import { characterOf, monthly, ops, type Character, type Front, type Op } from './staff';
@@ -732,6 +732,11 @@ export function pounceTold(g: Game, nat: string, x: string, what: 'up' | 'off' |
     if (what === 'up') {
       g.flags[warned] = 1;
       const whose = x === me ? 'your army' : `${nameOf(g, x)}'s army`;
+      if (own && acrossSea(g, nat, x)) {
+        warning(g, 'Ships are gathering against you', `${Name(g, nat)} is gathering ships and troops in its harbours: its staff wants ${wants(g, nat, x)} and reckons its army the stronger. It may declare war as soon as ${span}. Raise more troops and guard your harbours, and it will think again.`,
+          me, g.regions.find((r) => r.ctrl === me && r.port && !r.overseas)?.id, nat);
+        return '';
+      }
       const where = x === me ? 'your frontier' : `the frontiers of ${nameOf(g, x)} and its allies, yours among them`;
       warning(g, 'An army on your frontier', r?.why === 'covet'
         ? `${Name(g, nat)} is bringing its army up to ${where}: its staff wants ${wants(g, nat, x)} and reckons its army the stronger. It may declare war as soon as ${span}. Man the frontier you share with it and it will think again.`
@@ -743,7 +748,9 @@ export function pounceTold(g: Game, nat: string, x: string, what: 'up' | 'off' |
       me, frontierOf(g, me, nat), nat);
     } else headline(g, 'event', `${Name(g, nat)} has stood its army down from your frontier: the moment has passed.`, nat, undefined, { head: `${Name(g, nat)} stands its army down from your frontier` });
   } else if (allied(g, me, x) || allied(g, me, nat)) {
-    if (what === 'up') headline(g, 'info', r?.why === 'covet'
+    if (what === 'up') headline(g, 'info', r?.why === 'covet' && acrossSea(g, nat, x)
+      ? `${Name(g, nat)} is gathering ships and troops against ${nameOf(g, x)}: its staff wants ${wants(g, nat, x)}.`
+      : r?.why === 'covet'
       ? `${Name(g, nat)} is bringing its army up to ${nameOf(g, x)}'s frontier: its staff wants ${wants(g, nat, x)}.`
       : r?.why === 'took' && r.friend
       ? `${Name(g, nat)} is bringing its army up to ${nameOf(g, x)}'s frontier: ${nameOf(g, x)} made war on ${nameOf(g, r.friend)}, which stood on its side, and holds what it took.`

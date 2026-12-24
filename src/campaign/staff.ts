@@ -85,6 +85,8 @@ export interface Op {
   season?: number[];
   /** Months the offensive is pressed whatever the odds, once begun. */
   push?: number;
+  /** A war across the sea with no frontier to weigh (ownwars.ts): the build-up is of ships, and no prospect on land is asked of it. */
+  sea?: boolean;
   /** A side operation: no build-up, and the main army is not taken for it. */
   side?: boolean;
   /** Off the book its month is drawn elsewhere, by the test that raises the flag it waits on (readiness.ts): once its conditions hold it goes, with no second draw. */
@@ -2131,14 +2133,14 @@ function decideMonth(g: Game, nat: string, skip?: FrontOpts['skip']): void {
     const L = op ? leash(g, nat, op.id) : null;
     const dated = L?.kind === 'dated';
     const need = op?.ratio !== undefined ? op.ratio * (dated ? L!.nerve : 1) : 0;
-    if (!op || !p || !still || (op.ratio !== undefined && p.ratio < 0.8 * need)) {
+    if (!op || (!p && !op.sea) || !still || (op.ratio !== undefined && (p?.ratio ?? 0) < 0.8 * need)) {
       // The moment has passed: stand the army down and think again in half a year.
       delete g.flags[`st:op:${nat}`];
       if (op) g.flags[`st:cool:${nat}:${op.id}`] = g.turn + 6;
       // (A chance the staff made up for itself: whoever was warned of the army on his frontier is told it has gone.)
       if (op && isOpeningOp(op)) pounceTold(g, nat, op.declare![0], 'off', 1, [], isOwnOp(op));
       cur = 0;
-    } else if (g.turn - flag(g, `st:opAt:${nat}`) >= (op.prep ?? 0) && inSeason(g, op) && (op.ratio === undefined || p.ratio >= need)
+    } else if (g.turn - flag(g, `st:opAt:${nat}`) >= (op.prep ?? 0) && inSeason(g, op) && (op.ratio === undefined || (p?.ratio ?? 0) >= need)
       && !(op.hold && !dated && !hurried(op) && inSeason(g, op, g.turn + 1) && monthly(g, nat, op.id, 'hold', g.turn) < op.hold)) {
       go(cur - 1);
       cur = 0;

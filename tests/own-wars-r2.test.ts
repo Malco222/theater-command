@@ -7,7 +7,7 @@ import ownData from '../data/campaign/ownwars.json';
 import { allied, atWar, createGame, setWar } from '../src/campaign/game';
 import { ANYTHING, dealtClaims, noScript } from '../src/campaign/noscript';
 import { isOpeningOp, pounceRead, pounceTold, setOpenings } from '../src/campaign/opening';
-import { FRIEND_OP, OWN, OWN_OP, behind, bordering, choosesOwn, covets, facing, friendCalls, grudgeOf, isOwnOp, markOf, nerveDealt, numbersOn, ownOps, passOver, wants, willOf } from '../src/campaign/ownwars';
+import { FRIEND_OP, OWN, OWN_OP, acrossSea, behind, bordering, choosesOwn, covets, facing, friendCalls, grudgeOf, isOwnOp, markOf, nerveDealt, numbersOn, ownOps, passOver, shoresOf, wants, willOf } from '../src/campaign/ownwars';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { decide, ops, opsOf, startOpen, temper } from '../src/campaign/staff';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
@@ -56,12 +56,12 @@ describe('where it reads', () => {
     }
   });
 
-  it('never chooses for the player, nor for the two countries whose wars are the Pacific\'s', () => {
+  it('never chooses for the player, and leaves nobody else to history\'s list', () => {
     const g = sandbox('GER');
     expect(choosesOwn(g, 'GER')).toBe(false);
     expect(ownOps(g, 'GER')).toEqual([]);
-    for (const nat of OWN.leave) expect(choosesOwn(g, nat)).toBe(false);
-    expect(choosesOwn(g, 'FRA')).toBe(true);
+    expect(OWN.leave).toEqual([]);
+    for (const nat of Object.keys(g.nations)) if (nat !== 'GER') expect(choosesOwn(g, nat)).toBe(true);
   });
 
   it('names no country but those left alone, and no month of the year', () => {
@@ -127,7 +127,7 @@ describe('what a country is dealt', () => {
 });
 
 describe('the neighbour a staff marks', () => {
-  it('stands on its own frontier, is weaker by its own bar, and nobody is marked before the staff wakes', () => {
+  it('stands on its own frontier or across the sea from it, is weaker by its own bar, and nobody is marked before the staff wakes', () => {
     let marks = 0;
     for (let s = 1; s <= 4; s++) {
       const g = calm(sandbox(null, s));
@@ -140,8 +140,9 @@ describe('the neighbour a staff marks', () => {
         if (!x) continue;
         marks++;
         expect(w.content).toBe(false);
-        expect(facing(g, nat, x)).toBe(true);
-        expect(numbersOn(g, nat, x)).toBeGreaterThanOrEqual(w.bar);
+        const sea = acrossSea(g, nat, x);
+        expect(facing(g, nat, x) || sea).toBe(true);
+        expect(numbersOn(g, nat, x, sea ? OWN.sea.colony : 1)).toBeGreaterThanOrEqual(w.bar);
       }
     }
     expect(marks).toBeGreaterThan(12);
@@ -199,6 +200,7 @@ describe('the neighbour a staff marks', () => {
     const far = g.regions.find((r) => r.overseas && r.ctrl === r.owner && r.nb.some((j) => { const z = g.regions[j].ctrl; return z !== r.ctrl && facing(g, r.ctrl, z) && !bordering(g, r.ctrl, z); }))!;
     const z = far.nb.map((j) => g.regions[j].ctrl).find((y) => y !== far.ctrl && !bordering(g, far.ctrl, y))!;
     army(g, far.ctrl, 400);
+    g.nations[far.ctrl].sealift = 0;
     expect(covets(g, far.ctrl, z, true)).toBe(false);
     expect(pounceRead(g, far.ctrl, z)).toBeNull();
   });
@@ -266,6 +268,67 @@ describe('the war itself', () => {
     expect(wants(g, 'GER', 'FRA')).toMatch(/^the factories of /);
     for (const r of g.regions) r.fac = 0;
     expect(g.regions.some((r) => r.name === wants(g, 'GER', 'FRA') && r.nb.some((j) => g.regions[j].ctrl === 'GER'))).toBe(true);
+  });
+});
+
+describe('a war across the sea', () => {
+  /** Britain with its eye on a country it cannot walk to, its army the stronger, in the first war that deals it so. */
+  const over = (me: string | null = null): { g: Game; x: string } => {
+    const g = seedWhere((h) => { if (!awake(h, 'UK')) return false; h.turn = 40; army(h, 'UK', 120); const x = markOf(h, 'UK'); return x !== null && acrossSea(h, 'UK', x) && (me === null || x === me); }, me);
+    return { g, x: markOf(g, 'UK')! };
+  };
+
+  it('is for a country with the shipping and an army to send, against whoever holds the harbours in reach', () => {
+    const g = calm(sandbox());
+    const near = shoresOf(g, 'UK');
+    expect(near.has('FRA') && near.has('BEL')).toBe(true);
+    for (const x of near.keys()) expect(bordering(g, 'UK', x)).toBe(false);
+    expect(near.has('SUI')).toBe(false);
+    expect(shoresOf(g, 'SUI').size).toBe(0);
+    g.nations.UK.sealift = OWN.sea.lift - 1;
+    expect(shoresOf(g, 'UK').size).toBe(0);
+    g.nations.UK.sealift = 4;
+    army(g, 'UK', OWN.sea.least - 1);
+    expect(shoresOf(g, 'UK').size).toBe(0);
+  });
+
+  it('asks no frontier: the ships gather a month, then war is declared', () => {
+    const { g, x } = over();
+    const op = ownOps(g, 'UK').find((o) => o.id === `${OWN_OP}${x}`)!;
+    expect(op.sea).toBe(true);
+    expect(op.ratio).toBeUndefined();
+    expect(op.prep).toBe(OWN.sea.prep);
+    let gone = -1;
+    for (let k = 0; k < 60 && gone < 0; k++) { decide(g, 'UK'); if (g.flags[`st:done:UK:${OWN_OP}${x}`] === g.turn) gone = k; else g.turn++; }
+    expect(gone).toBeGreaterThan(0);
+  });
+
+  it('the player is told that the ships gather, and that they went home when he raised his army', () => {
+    const { g } = over('FRA');
+    pounceTold(g, 'UK', 'FRA', 'up', 1, ['FRA'], true);
+    expect(news(g)).toContain('is gathering ships and troops in its harbours');
+    expect(news(g)).toContain('Raise more troops and guard your harbours');
+    army(g, 'FRA', 900);
+    expect(covets(g, 'UK', 'FRA', true)).toBe(false);
+  });
+});
+
+describe('a staff with nothing to do', () => {
+  it('settles for less the longer its army stands idle', () => {
+    let more = 0, less = 0;
+    for (let s = 1; s <= 12; s++) {
+      const g = calm(sandbox(null, s));
+      for (const nat of Object.keys(g.nations)) {
+        const W = willOf(g, nat);
+        if (W.content) continue;
+        g.turn = W.wakes; const early = markOf(g, nat);
+        g.turn = W.wakes + OWN.mark.idle; const late = markOf(g, nat);
+        if (!early && late) more++;
+        if (early && !late) less++;
+      }
+    }
+    expect(more).toBeGreaterThan(3);
+    expect(less).toBe(0);
   });
 });
 
