@@ -39,6 +39,7 @@ class USoundBase;
 struct FAirBattleState;
 struct FAirLandMade;
 struct FAirHomeMade;
+struct FAirTownMade;
 class UTexture2D;
 
 /**
@@ -892,6 +893,14 @@ private:
 	TObjectPtr<UProceduralMeshComponent> HomeWheels;
 	/** The near picture's texels as laid, kept for the craters. */
 	TArray<FColor> LandNear;
+	/** (Release 2, the row "flySharpTown", AirBattleTown.cpp) The target's own quarter painted four times as fine, 2 m a
+	 * point, once the country is laid; laid just over it, and its fires burn house by house on it. Off, none of it is made. */
+	TSharedPtr<FAirTownMade, ESPMode::ThreadSafe> TownMade;
+	TFuture<void> TownPainting;
+	UPROPERTY()
+	TObjectPtr<UTexture2D> TownPicture;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> TownInk;
 	/** A bomb's crater on the near picture where it fell on land (AirLand's Scar), sent with its smaller copies. */
 	void ScarLand(double X, double Y, double Kilograms);
 	/** What a bomb on land strikes there, for the effects kit's burst: "town", "woods", "water" (a river) or "earth", by the
@@ -1601,6 +1610,17 @@ private:
 	void CityStruck(double Now, double X, double Y, double Kilograms, const FString& OnWhat);
 	void CityFires(double Now);
 	void CityLook(double Real, bool bRunning);
+	/** (Release 2, the row "flySharpTown", AirBattleTown.cpp) Each frame until it is laid: the target's quarter asked for
+	 * once the country lies and the take-off's field is done with, painted on the pool's threads, and laid. */
+	void TownStep();
+	/** Whether it lies there, its points kept. */
+	bool TownLies() const;
+	/** The ink it is worn in: the ground's, and its fourth byte a light of its own; the plain ground's without M_AirTown. */
+	UMaterialInstanceDynamic* TownInkOf(UTexture2D* Picture);
+	/** The points of it that changed, sent with their smaller copies. */
+	void TownSend(const int Box[4]);
+	/** ScarLand's crater on it. */
+	void TownScar(double X, double Y, double Kilograms);
 	/** Whether the painted ground is there to burn: its near picture laid, its pixels kept, and no 3D ground over it. */
 	bool CityPicture() const;
 	/** (Release 2, the row "flyShipFilm", AirBattleShipFilm.cpp) The attacks on ships, filmed: the row read as the battle
