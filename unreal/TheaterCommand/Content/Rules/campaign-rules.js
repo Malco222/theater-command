@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 645636d39 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 4eec269b7 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -50027,7 +50027,7 @@
   // ../../data/campaign/neutralports.json
   var neutralports_default = {
     _about: {
-      what: "Neutral harbours are closed (release 2, src/campaign/neutralports.ts; built switched off on 24 December 2026 for Brian to choose). One rule behind one switch (the flag 'neutralports', acts 'neutralportsrule:on' and 'neutralportsrule:off', a row on OPTIONS). Found by playing whole Pacific wars: while Japan and the Soviet Union were at peace, Australian troops gathered at Sovetskaya Gavan to land at Kyoto, and America's fleet sailed out of Vladivostok into the Tsushima Strait. A harbour was open to every ally of its holder, whatever wars the holder was in.",
+      what: "Neutral harbours are closed (release 2, src/campaign/neutralports.ts; built 24 December 2026, switched on by Brian's pick on a card that day). One rule behind one switch (the flag 'neutralports', acts 'neutralportsrule:on' and 'neutralportsrule:off', a row on OPTIONS). Found by playing whole Pacific wars: while Japan and the Soviet Union were at peace, Australian troops gathered at Sovetskaya Gavan to land at Kyoto, and America's fleet sailed out of Vladivostok into the Tsushima Strait. A harbour was open to every ally of its holder, whatever wars the holder was in.",
       rule: "A harbour held by a friend is shut to a country's warships and troopships while that country is at war with a great power (the list 'foes') the holder is at peace with, and that power's own home coast lies within 'reach' seas of the harbour. Shut means: no fleet of that country may take it as its base (one found there as its month opens moves to the nearest open harbour, or stays where none is in reach), no landing may be launched from it, and no corps may be shipped into it. Shipping out of it to an open friendly harbour is allowed, so nobody is stranded. Supply and trade are not touched. It binds the player and the computer alike, and reads who is at war with whom on the map, never the date.",
       where: "Free play on the whole-world map at the dial's stops in 'stops', as 'Taken ground must be held' reads. With the switch off nothing here is read or written, and a save has no new key."
     },
@@ -79509,7 +79509,7 @@
   // ../../data/campaign/postroom.json
   var postroom_default = {
     _about: {
-      what: "Guard posts take no room (release 2, src/campaign/postroom.ts; built switched off on 24 December 2026 for Brian to choose). One rule behind one switch (the flag 'postroom', act 'postroomrule:on' and 'postroomrule:off', ship list row 'postroom'). Found by playing Japan and America on the whole-world map: five guard posts of 300 to 3,750 men filled the five corps places of Palembang, so no division could go in to save it; Guam's post of 750 men kept a corps of two divisions off an island with room for two; a base command of 2,000 kept Formosa's third division out.",
+      what: "Guard posts take no room (release 2, src/campaign/postroom.ts; built 24 December 2026, switched on by Brian's pick on a card that day). One rule behind one switch (the flag 'postroom', act 'postroomrule:on' and 'postroomrule:off', ship list row 'postroom'). Found by playing Japan and America on the whole-world map: five guard posts of 300 to 3,750 men filled the five corps places of Palembang, so no division could go in to save it; Guam's post of 750 men kept a corps of two divisions off an island with room for two; a base command of 2,000 kept Formosa's third division out.",
       reads: "Free play on the whole-world map, at the history dial's stops this table names (the stops that keep no book). The same for the player and for every computer staff, because every count of room goes through the same two functions (game.ts placed and roomless, islands.ts fits).",
       off: "With the switch off nothing here is read and nothing is written: no key in a save, the same war."
     },
@@ -80108,7 +80108,7 @@
   // ../../data/campaign/armclock.json
   var armclock_default = {
     _about: {
-      what: "America arms as the war comes closer (release 2, src/campaign/armclock.ts; built switched off on 24 December 2026 for Brian to choose). One rule behind one switch (the flag 'armclock', act 'armclockrule:on' and 'armclockrule:off', the ship list's row 'armclock'). It reads only where America's patience reads (roused.ts: the grand campaign at stops 3 to 5 of the history dial, with that switch on), for the player's America and the computer's alike. With the switch off nothing here is read or written and every war is what it was.",
+      what: "America arms as the war comes closer (release 2, src/campaign/armclock.ts; built 24 December 2026, switched on by Brian's pick on a card that day). One rule behind one switch (the flag 'armclock', act 'armclockrule:on' and 'armclockrule:off', the ship list's row 'armclock'). It reads only where America's patience reads (roused.ts: the grand campaign at stops 3 to 5 of the history dial, with that switch on), for the player's America and the computer's alike. With the switch off nothing here is read or written and every war is what it was.",
       why: "The playtest of 24 December 2026, a war as America: its new formations came 'by the army's own schedule', its industry turned to arms in June 1940 and March 1941 by date, and Yorktown and three battleships went to the Atlantic in May 1941 and came back in January 1942 by date, whatever stood on the map. The game's rule is that events and units decide and never the calendar; history's record only sets how much.",
       army: "America's dated army rows (the formations list and the dated expeditions) are read against a clock in the place of the calendar: a row dated month d comes when the clock has reached d. History's order and sizes stay. At peace the clock moves 'peace.base' plus 'peace.gain' times the share of patience used up each month (0.7 + 1.2 x 25 in 100, the mean of the meter over the first 28 months of two measured computer wars, is 1.0), and never past 'war.entry' (month 28, December 1941, the last of the peacetime rows). At war it moves 'war.pace' a month, and up to 'war.catch' a month while it is behind war.entry plus the months America has been at war.",
       industry: "The peace table of world.json (10, then 20, then 35 in 100 of industry on war work) takes its second and third row the month patience first reaches 'industry.at' (3 and 35: the meter's usual reading in June 1940 and March 1941), in the place of those months. At war the table stands where the day of war found it and the war's own climb runs from there as it always did, so much more each month.",
@@ -154772,13 +154772,11 @@ ${standing7}`,
     // (Release 2, berths.ts: Ships in harbour, 22 December 2026. Built switched off: its ship list row ships OFF until
     // Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
     berthsrule: (s) => setBerths(s, true),
-    // (Release 2, neutralports.ts: Neutral harbours are closed, 24 December 2026. Built switched off: its ship list row ships OFF until Brian chooses.)
+    // (Release 2, neutralports.ts, postroom.ts and armclock.ts: Neutral harbours are closed, Guard posts take no room and
+    // America arms as the war comes closer, 24 December 2026. Their ship list rows ship ON since Brian chose them that
+    // day; the rules themselves are off until these or the options rows turn them on.)
     neutralportsrule: (s) => setNeutral(s, true),
-    // (Release 2, postroom.ts: Guard posts take no room, 24 December 2026. Built switched off: its ship list row ships
-    // OFF until Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
     postroomrule: (s) => setPostroom(s, true),
-    // (Release 2, armclock.ts: America arms as the war comes closer, 24 December 2026. Built switched off: its ship list
-    // row ships OFF until Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
     armclockrule: (s) => setArmclock(s, true),
     // (Release 2, takenheld.ts: Taken ground must be held, 22 December 2026. Its ship list row ships ON since Brian chose it that
     // day. The rule itself is off until this or the options row turns it on.)
