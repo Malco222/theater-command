@@ -47,6 +47,7 @@ function conquered(on: boolean, seed = 3): Game {
   return g;
 }
 const clone = (g: Game): Game => loadGame(saveGame(g))!;
+const c2r = (c: { reg: number }): number => c.reg;
 const named = (g: Game): Region[] => Object.keys(coastWatch(g, 'GER')).map((n) => g.byName[n]);
 /** The watch as Germany's staff sizes it, with what it told of the taken coast. */
 function sized(g: Game): { watch: Record<string, number>; told: Told | null } {
@@ -218,6 +219,53 @@ describe('The conquered coast is watched: how many, and where', () => {
     // No reach at all: every one of them is watched again, the campaign beside it or not.
     COASTHELD.front = 0;
     expect(names()).toEqual(all.map((r) => r.name).sort());
+  });
+
+  it('with a memory, a watch once set is kept for some months after the count that called for it', () => {
+    COASTHELD.share = 1; COASTHELD.keep = 6;
+    const g = conquered(true);
+    const first = sized(g).told!;
+    expect(first.want).toBeGreaterThan(1);
+    expect(g.flags['st:held:GER']).toBe(first.want);
+    // His army goes out of the ports but for one corps: the count alone would call for less.
+    let kept = 0;
+    for (const r of g.regions) if (r.port && atWar(g, 'GER', r.ctrl)) { for (const u of r.units) if (u.kind !== 'fort' && kept++ > 0) u.dead = true; r.units = r.units.filter((u) => !u.dead); }
+    g.corps = g.corps.filter((c) => !c.dead);
+    const fresh = clone(g);
+    COASTHELD.keep = 0;
+    const less = sized(fresh).told!.want;
+    expect(less).toBeLessThan(first.want);
+    COASTHELD.keep = 6;
+    // Kept through the months of its memory, and sized afresh when they are over.
+    g.turn += 5;
+    expect(sized(g).told!.want).toBe(first.want);
+    g.turn += 1;
+    expect(sized(g).told!.want).toBe(less);
+    // A larger count is taken up at once, and the months count from it.
+    g.flags['st:held:GER'] = 1; g.flags['st:heldAt:GER'] = g.turn;
+    if (less > 1) { expect(sized(g).told!.want).toBe(less); expect(g.flags['st:held:GER']).toBe(less); }
+    // Switched off, the staff's memory goes with the rule.
+    setCoastHeld(g, false);
+    expect(Object.keys(g.flags).filter((k) => k.startsWith('st:held'))).toEqual([]);
+  });
+
+  it('with a lean to stay, a harbour where a corps of the watch stands keeps its place in the order', () => {
+    COASTHELD.share = 1;
+    const g = conquered(true);
+    const t = sized(g).told!;
+    expect(t.harbours).toBeGreaterThan(t.names.length);
+    // A German field corps on a taken harbour the watch would not have named.
+    COASTHELD.lift = 50;
+    const reach = sized(g).told!.names; // (every harbour the watch may name)
+    COASTHELD.lift = WAS.lift;
+    const spare = g.regions.find((r) => reach.includes(r.name) && !t.names.includes(r.name))!;
+    expect(spare, 'a taken harbour within the watch\'s reach that was not named').toBeDefined();
+    const corps = g.corps.find((c) => c.nat === 'GER' && !c.dead && !c.hold && c.kind === 'inf' && c.divs >= 2)!;
+    g.regions[c2r(corps)].units = g.regions[c2r(corps)].units.filter((u) => u !== corps);
+    corps.reg = spare.id; spare.units.push(corps);
+    expect(sized(g).told!.names).not.toContain(spare.name);
+    COASTHELD.stay = 99;
+    expect(sized(g).told!.names[0]).toBe(spare.name);
   });
 
   it('a campaign on the far side of the country does not stop the watch', () => {

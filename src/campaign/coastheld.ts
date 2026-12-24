@@ -32,7 +32,7 @@
 import data from '../../data/campaign/coastheld.json';
 import type { Game } from './types';
 
-export const COASTHELD = data as unknown as { share: number; least: number; each: number; lift: number; seenPer: number; corpsDivs: number; front: number };
+export const COASTHELD = data as unknown as { share: number; least: number; each: number; lift: number; seenPer: number; corpsDivs: number; front: number; keep: number; stay: number };
 
 /** The rule is in play in this campaign. */
 export const coastHeldOn = (g: Game): boolean => g.flags.open === 1 && g.flags.coastheld === 1;
@@ -41,7 +41,11 @@ export const coastHeldOn = (g: Game): boolean => g.flags.open === 1 && g.flags.c
 export function setCoastHeld(g: Game, on: boolean): boolean {
   if (g.flags.open !== 1) return false;
   if (on) g.flags.coastheld = 1;
-  else delete g.flags.coastheld;
+  else {
+    delete g.flags.coastheld;
+    // (What a staff remembered of its watch goes with the rule: staff.ts takenWatch.)
+    for (const k of Object.keys(g.flags)) if (k.startsWith('st:held:') || k.startsWith('st:heldAt:')) delete g.flags[k];
+  }
   return coastHeldOn(g) === on;
 }
 

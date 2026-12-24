@@ -3239,10 +3239,21 @@ function takenWatch(g: Game, nat: string, shore: Region[], near: Int16Array, foe
     seen += sight;
   }
   const cap = Math.max(T.least, Math.floor(T.share * field));
-  const want = lift > 0 ? Math.min(cap, Math.ceil(T.lift * lift) + Math.floor(seen / T.seenPer)) : 0;
+  let want = lift > 0 ? Math.min(cap, Math.ceil(T.lift * lift) + Math.floor(seen / T.seenPer)) : 0;
+  // (A watch once set is kept for `keep` months after the count that called for it: a staff does not send its corps
+  // away the month his army goes out of its sight, and no corps rides back and forth as the sightings come and go.)
+  if (T.keep > 0) {
+    const k = `st:held:${nat}`, at = `st:heldAt:${nat}`;
+    if (want > 0 && want >= flag(g, k)) { g.flags[k] = want; g.flags[at] = g.turn; }
+    else if (flag(g, k) && g.turn - flag(g, at) < T.keep) want = Math.min(cap, flag(g, k));
+    else if (want > 0) { g.flags[k] = want; g.flags[at] = g.turn; }
+    else { delete g.flags[k]; delete g.flags[at]; }
+  }
   // The harbours that face the largest part of his army first (those on a sea his ports with the most corps stand
-  // on), then the nearest to any port of his, and of those the most valuable.
-  const faces = (r: Region): number => Math.round(Math.max(0, ...r.seas.map((z) => mass[z])));
+  // on), then the nearest to any port of his, and of those the most valuable. A harbour where a corps of the watch
+  // already stands counts as facing `stay` corps more: the watch moves when the threat has plainly moved, not for one.
+  const manned = (r: Region): boolean => r.units.some((u) => u.nat === nat && !u.dead && !u.hold && u.kind !== 'fort' && u.kind !== 'eng' && u.divs >= 2);
+  const faces = (r: Region): number => Math.round(Math.max(0, ...r.seas.map((z) => mass[z]))) + (T.stay > 0 && manned(r) ? T.stay : 0);
   const order = [...shore].sort((a, b) => faces(b) - faces(a) || Math.min(...a.seas.map((z) => near[z] || 99)) - Math.min(...b.seas.map((z) => near[z] || 99)) || 2 * b.vp + b.fac - (2 * a.vp + a.fac) || a.id - b.id);
   const names: string[] = [];
   let left = want;
