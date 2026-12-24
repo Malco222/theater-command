@@ -165,7 +165,8 @@ namespace LandFieldPicture
 			MatGround,
 			MatLeaves,
 			MatBlades,
-			MatField // (the ground's own tiles, on M_LandSurface in the game: lit as MatGround)
+			MatField, // (the ground's own tiles, on M_LandSurface in the game: lit as MatGround)
+			MatWater  // (a river's sheet: its own light, M_LandRiver's)
 		};
 
 		/** The game's ground surface over the tiles' colours (LAND_FIELD_SURFACE=1; land_surface_picture.h). */
@@ -834,6 +835,7 @@ namespace LandFieldPicture
 			}
 			for (const LandField::Tile& T : G.Ring())
 				if (Boxed(T)) Add(T.Near, MatField);
+			Add(G.WaterSheet(), MatWater);
 			auto Place = [&](const LandField::Placed& P) {
 				const LandField::BaseMesh& Bm = G.BaseOf(P.Kind);
 				const double Dist = bAllNear ? 1e9 : std::hypot(P.X - Eye.X, P.Y - Eye.Y, P.Z - Eye.Z);
@@ -1242,6 +1244,15 @@ namespace LandFieldPicture
 									Out[C] = A * (L.SunCol[C] * Lit * (std::max(0.0, NL) + Through * Behind) + L.Sky[C] * (SkyFront + Through * SkyBack)
 										+ L.Bounce[C] * (1.0 - SkyFront + Through * (1.0 - SkyBack)))
 										+ Gloss.Sky * (L.Sky[C] * Gloss.Up + L.Bounce[C] * (1.0 - Gloss.Up)) + Gloss.Sun * L.SunCol[C] * Lit;
+								}
+								else if (Mat == MatWater)
+								{
+									double Sk1[3];
+									const V3 Rf{ Ray.X, Ray.Y, std::fabs(Ray.Z) };
+									SkyOf(L, P, Rf, Sk1);
+									const double Fr = 0.02 + 0.98 * std::pow(1.0 - std::fabs(Ray.Z), 5.0);
+									const double Deep[3] = { 0.02, 0.025, 0.015 };
+									Out[C] = Deep[C] * (1.0 - Fr) + Sk1[C] / L.Exposure * 0.82 * Fr;
 								}
 								else Out[C] = A * (L.SunCol[C] * Diffuse * Lit + L.Sky[C] * SkyK + L.Bounce[C] * BounceK);
 							}
