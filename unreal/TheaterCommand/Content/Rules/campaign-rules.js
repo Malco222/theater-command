@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 64c6f3eeb 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of bac4f38fe 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -104916,7 +104916,7 @@
   var supplyCheckEnv = globalThis.TC_SUPPLY_CHECK ?? globalThis.process?.env?.TC_SUPPLY_CHECK;
   var supplyCheck = supplyCheckEnv !== void 0 && !!supplyCheckEnv && supplyCheckEnv !== "0";
   var friendsKeyOf = (g2) => {
-    let key10 = farOn(g2) ? "far" : "near";
+    let key10 = (farOn(g2) ? "far" : "near") + (noScript(g2) ? ":own" : "");
     for (const id in g2.nations) {
       const n = g2.nations[id];
       key10 += `|${id}:${bloc(n)}:${n.alive ? 1 : 0}:${n.atWar.join(",")}`;
