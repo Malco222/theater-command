@@ -381,7 +381,7 @@ bool AAirBattle::HomeLay(int32 Piece)
 				Up(A, A + Cells + 2, A + Cells + 1);
 			}
 		}
-		Normals.Init(FVector::UpVector, V.Num());
+		Normals.Init(LandNormal(), V.Num()); // (lit as the country it lies on)
 		Colours.Init(FColor::White, V.Num());
 		UProceduralMeshComponent* Mesh = Hang(FString::Printf(TEXT("AirHomeSheet_%d"), Piece));
 		Mesh->CreateMeshSection(0, V, T, Normals, Uv, Colours, TArray<FProcMeshTangent>(), false);
