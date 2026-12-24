@@ -3552,6 +3552,20 @@ void ALandBattle::LayThings()
 	SwayingClutter.Reset();
 	SwayingThings.Reset();
 	LeavesStill = TheaterSpeed::StillLeaves();
+	// (a paused world ticks no actor, so a measurement's held view would keep the switch as it stood: the engine's ticker
+	// asks while the world is paused, once a frame, and never otherwise. Gone with this actor.)
+	if (!bLeavesTicker)
+	{
+		bLeavesTicker = true;
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [this](float)
+		{
+			if (const UWorld* HeldWorld = GetWorld(); HeldWorld && HeldWorld->IsPaused())
+			{
+				TurnStillLeaves();
+			}
+			return true;
+		}), 0.0f);
+	}
 	if (LeavesStill != 0)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Land battle look: tc.Speed.StillLeaves %d: %s the wind bends there %s out of the picture's map of movement."), LeavesStill,
