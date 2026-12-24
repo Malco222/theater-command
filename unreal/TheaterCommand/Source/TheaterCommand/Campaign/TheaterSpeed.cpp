@@ -261,6 +261,9 @@ namespace
 		TEXT("tc.Speed.LeanLandSet"),
 		TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional:-0.75;r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving:-0.75;r.Shadow.Virtual.SMRT.RayCountDirectional:4;r.Shadow.Virtual.SMRT.SamplesPerRayDirectional:2;r.TSR.History.UpdateQuality:1;r.TSR.RejectionAntiAliasingQuality:1"),
 		TEXT("tc.Speed.LeanLand: the settings laid, as name:value;name:value (so that -TheaterSet, which parts at commas and the first equals sign, can carry it as one word). As it stands: the sun's shadow detail half way from the battle's to the map's, the soft shadow's rays halved, the upscaler's lighter history. The speed hunter's S1b on the Mac prices and pictures this same set as 'lean'."));
+	TAutoConsoleVariable<int32> CVarFarShade(
+		TEXT("tc.Speed.FarShade"), 0,
+		TEXT("0 (as it comes) leaves a far vehicle's shadow to her far pieces, as before. 1: past the hand-over each piece of 1,200 triangles or more throws its shadow by a coarse copy of itself that is never drawn (Battle/FarShade.h: about half the triangles, the shadow's outline within 0.10 m of the piece's own from any sun, which Tools/far_shade holds every model to). 2: a bolder copy (a third of the triangles, within 0.15 m). 9: the piece's bounding box, a measuring level only (what the shadow pages cost apart from the triangles drawn into them). Read every frame, so a timing run can turn it inside one fight; the copies are made on a worker the first time a level is asked, and until one is ready the piece throws its own shadow. Off until the Mac has timed it and pictured it."));
 	TAutoConsoleVariable<FString> CVarProbeHide(
 		TEXT("tc.Speed.ProbeHide"),
 		TEXT(""),
@@ -802,6 +805,12 @@ namespace TheaterSpeed
 	bool KeepShade()
 	{
 		return CVarKeepShade.GetValueOnGameThread() != 0;
+	}
+
+	int32 FarShade()
+	{
+		const int32 Level = CVarFarShade.GetValueOnGameThread();
+		return Level == 1 || Level == 2 || Level == 9 ? Level : 0;
 	}
 
 	bool MonthQuick()
