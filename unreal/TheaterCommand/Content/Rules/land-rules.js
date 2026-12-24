@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 823e9b0dd 2026-12-24. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of e7cfd0783 2026-12-24. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -5413,6 +5413,7 @@
     esc: void 0,
     dodged: void 0,
     manned: void 0,
+    mannedTo: void 0,
     aside: void 0,
     lagTo: void 0,
     riseAt: void 0,
@@ -7186,7 +7187,7 @@
             m.dodged = t;
             m.spot = Math.hypot(m.spot[0] - m.x, m.spot[1] - m.y) < 0.5 ? out : m.spot;
             if (m.esc === void 0) m.spot = out;
-            if (m.aside || o.v.manned !== void 0 && t - o.v.manned > DR.hulls.men.patience) m.aside = [out[0], out[1], t + DR.hulls.men.aside];
+            if (m.aside || o.v.mannedTo !== void 0 && t - o.v.mannedTo < 0.5 && t - o.v.manned > DR.hulls.men.patience) m.aside = [out[0], out[1], t + DR.hulls.men.aside];
             break;
           }
         }
@@ -7346,10 +7347,10 @@
           return cap2;
         };
         let cap = room(way + turn3);
-        if (cap > 0.05) m.manned = void 0;
-        else if (!D2 && m.lined === void 0) {
+        if (cap <= 0.05 && !D2 && m.lined === void 0) {
           const t = this.b.t;
-          m.manned ?? (m.manned = t);
+          if (m.mannedTo === void 0 || t - m.mannedTo > 1) m.manned = t;
+          m.mannedTo = t;
           if (t - m.manned > H.men.wait) {
             if (last && Math.hypot(who.x - m.spot[0], who.y - m.spot[1]) < half + 0.5) out.stop = true;
             else for (const a of H.men.round) {
