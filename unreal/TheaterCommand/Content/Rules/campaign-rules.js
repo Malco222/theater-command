@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 0aa4aa2c5 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b3cf04a12 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -48622,7 +48622,7 @@
       prep: 3
     },
     mark: {
-      _about: "How a staff chooses among its neighbours: a grudge dealt from the seed for the pair (from 0 to 1, and from 'claim' to 1 against the one whose ground it claims), what the neighbour's ground is worth beside its own ('vp', 'fac' and 'oil' say how a province counts), and how far its army outnumbers the one it would meet. The best mark is taken if it reaches 'least'. 'friends': the share of the free army of the neighbour's allies that is counted with his own, whole where they stand on the staff's frontier too. 'held': while the army is coming up the mark is kept as long as the numbers stay above this share of the bar. 'behind': a neighbour at war with this share of the staff's own army standing beside its ground is not left at its back. 'pass': the months in which a staff looks elsewhere after it found its mark too strong on the ground. 'idle' and 'restless': an army that stands idle settles for less, 'least' falling by the share 'restless' over 'idle' months. 'rest': the months after a war of its own choosing in which a staff begins no other.",
+      _about: "How a staff chooses among its neighbours: a grudge dealt from the seed for the pair (from 0 to 1, and from 'claim' to 1 against the one whose ground it claims), what the neighbour's ground is worth beside its own ('vp', 'fac' and 'oil' say how a province counts), and how far its army outnumbers the one it would meet. The best mark is taken if it reaches 'least'. 'friends': the share of the free army of the neighbour's allies that is counted with his own, whole where they stand on the staff's frontier too. 'held': while the army is coming up the mark is kept as long as the numbers stay above this share of the bar. 'behind': a neighbour at war with this share of the staff's own army standing beside its ground is not left at its back. 'pass': the months in which a staff looks elsewhere after it found its mark too strong on the ground. 'idle' and 'restless': an army that stands idle settles for less, 'least' falling by the share 'restless' over 'idle' months. 'alone': a country goes for nobody whose strength on the map (factories and provinces at home) its own is less than this share of, however busy the other is. 'rest': the months after a war of its own choosing in which a staff begins no other.",
       grudge: 0.4,
       claim: 0.6,
       prize: 0.4,
@@ -48637,10 +48637,11 @@
       pass: 8,
       rest: 10,
       idle: 36,
-      restless: 0.5
+      restless: 0.5,
+      alone: 0.4
     },
     sea: {
-      _about: "A war across the sea. A country with shipping for 'lift' corps a month or more and an army of 'least' divisions also looks over the harbours within 'seas' seas of its own coast, colonies too: it goes for whoever holds them. Where only colonies lie in reach it reckons with the share 'colony' of the holder's army. A landing asks more than a march: the bar is raised by 'bar', and the mark counts for 'pull' of one it could walk to. 'prep': the months its ships gather before it declares war, with a warning to the player if he is the mark.",
+      _about: "A war across the sea. A country with shipping for 'lift' corps a month or more and an army of 'least' divisions also looks over the harbours within 'seas' seas of its own coast, colonies too: it goes for whoever holds them. Where only colonies lie in reach, over the sea or over a frontier, the war is for them alone and it reckons with the share 'colony' of the holder's army. A landing asks more than a march: the bar is raised by 'bar', and the mark counts for 'pull' of one it could walk to. 'prep': the months its ships gather before it declares war, with a warning to the player if he is the mark.",
       seas: 3,
       colony: 0.5,
       lift: 2,
@@ -48648,6 +48649,12 @@
       bar: 1.25,
       pull: 0.9,
       prep: 1
+    },
+    arms: {
+      _about: "How much army a staff wants that no enemy can come at. A hungry one begins to raise 'more' times the corps it would keep at home (sandbox.json, 'idle') 'ahead' months before it wakes; a content one does so once a neighbour that is no friend keeps an army beside its ground that its own does not match ('match' times as large).",
+      ahead: 6,
+      more: 2,
+      match: 1
     },
     march: {
       _about: "The blow itself. 'odds': the strength ratio on the frontier it takes to bring the army up (0.9 of it) and to march. 'push': the months the war is pressed once begun.",
@@ -48739,9 +48746,21 @@
     return out;
   }
   var acrossSea = (g2, nat, x) => shoresOf(g2, nat).has(x);
-  function overThere(g2, x, shores) {
-    const out = new Set(shores);
-    for (const r of shores) for (const j of r.nb) if (g2.regions[j].ctrl === x) out.add(g2.regions[j]);
+  function wayTo(g2, nat, x) {
+    const line = /* @__PURE__ */ new Set();
+    for (const r of g2.regions) if (r.ctrl === nat && !r.overseas) for (const j of r.nb) {
+      const q = g2.regions[j];
+      if (q.ctrl !== x) continue;
+      if (!q.overseas) return null;
+      line.add(q);
+    }
+    return line.size ? [...line] : shoresOf(g2, nat).get(x);
+  }
+  var homeFrontier = (g2, nat, x) => bordering(g2, nat, x) && wayTo(g2, nat, x) === null;
+  var bigEnough = (g2, nat, x) => mapStrength(g2, nat) >= OWN.mark.alone * mapStrength(g2, x);
+  function overThere(g2, x, places4) {
+    const out = new Set(places4);
+    for (const r of places4) for (const j of r.nb) if (g2.regions[j].ctrl === x) out.add(g2.regions[j]);
     return [...out];
   }
   var worthOf = (g2, x) => worthIn(g2.regions.filter((r) => r.ctrl === x && !r.overseas));
@@ -48763,7 +48782,7 @@
     const n = g2.nations[nat], X = g2.nations[x];
     return !!n?.alive && !n.dormant && !n.league && !!X?.alive && !X.dormant && x !== nat && !allied(g2, nat, x) && !atWar(g2, nat, x);
   }
-  var inWay = (shores) => shores.some((r) => !r.overseas) ? 1 : OWN.sea.colony;
+  var inWay = (places4) => !places4 || places4.some((r) => !r.overseas) ? 1 : OWN.sea.colony;
   function markOf2(g2, nat) {
     const W2 = willOf(g2, nat), M2 = OWN.mark, last = g2.flags[`own:last:${nat}`];
     if (!choosesOwn(g2, nat) || W2.content || g2.turn < W2.wakes || last !== void 0 && g2.turn - last < M2.rest) return null;
@@ -48772,17 +48791,19 @@
     let best = null, top = M2.least * (1 - M2.restless * idle);
     const look = (x, shores) => {
       const passed = g2.flags[`own:pass:${nat}:${x}`];
-      if (!open2(g2, nat, x) || passed !== void 0 && g2.turn - passed < M2.pass) return;
-      const k = numbersOn(g2, nat, x, shores ? inWay(shores) : 1);
+      if (!open2(g2, nat, x) || !bigEnough(g2, nat, x) || passed !== void 0 && g2.turn - passed < M2.pass) return;
+      const places4 = shores ?? wayTo(g2, nat, x);
+      if (places4 === void 0) return;
+      const k = numbersOn(g2, nat, x, inWay(places4));
       if (k < W2.bar * (shores ? OWN.sea.bar : 1)) return;
-      const prize2 = shores ? worthIn(overThere(g2, x, shores)) : worthOf(g2, x);
+      const prize2 = places4 ? worthIn(overThere(g2, x, places4)) : worthOf(g2, x);
       const score = (M2.grudge * grudgeOf(g2, nat, x) + M2.prize * Math.min(1, prize2 / home2) + M2.odds * Math.min(1, (k - 1) / 2)) * (shores ? OWN.sea.pull : 1);
       if (score > top && !shieldOf(g2, nat, x) && !behind2(g2, nat, x)) {
         top = score;
         best = x;
       }
     };
-    for (const x of neighbours(g2, nat)) if (bordering(g2, nat, x)) look(x, null);
+    for (const x of neighbours(g2, nat)) if (bordering(g2, nat, x)) look(x);
     for (const [x, shores] of shoresOf(g2, nat)) look(x, shores);
     return best;
   }
@@ -48790,15 +48811,23 @@
     const k = deal(g2, nat, `grudge:${x}`), c = OWN.mark.claim;
     return dealtClaims(g2).some((a) => a.nat === nat && a.on === x) ? c + (1 - c) * k : k;
   }
+  function armsWanted(g2, nat) {
+    if (!choosesOwn(g2, nat)) return 1;
+    const W2 = willOf(g2, nat), A3 = OWN.arms;
+    if (!W2.content && g2.turn >= W2.wakes - A3.ahead) return A3.more;
+    const mine6 = fieldArmy(g2, nat);
+    for (const x of /* @__PURE__ */ new Set([...neighbours(g2, nat), ...shoresOf(g2, nat).keys()])) if (g2.nations[x]?.alive && !allied(g2, nat, x) && mine6 < A3.match * readOn(g2, nat, x).here) return A3.more;
+    return 1;
+  }
   var passOver = (g2, nat, x) => {
     g2.flags[`own:pass:${nat}:${x}`] = g2.turn;
   };
   function covets(g2, nat, x, keeping) {
     if (!choosesOwn(g2, nat) || !open2(g2, nat, x)) return false;
     if (!keeping) return markOf2(g2, nat) === x;
-    const shores = bordering(g2, nat, x) ? null : shoresOf(g2, nat).get(x);
-    if (shores === void 0) return false;
-    return numbersOn(g2, nat, x, shores ? inWay(shores) : 1) >= willOf(g2, nat).bar * (shores ? OWN.sea.bar : 1) * OWN.mark.held && !shieldOf(g2, nat, x) && !behind2(g2, nat, x);
+    const places4 = wayTo(g2, nat, x);
+    if (places4 === void 0) return false;
+    return numbersOn(g2, nat, x, inWay(places4)) >= willOf(g2, nat).bar * (bordering(g2, nat, x) ? 1 : OWN.sea.bar) * OWN.mark.held && !shieldOf(g2, nat, x) && !behind2(g2, nat, x);
   }
   function behind2(g2, nat, x) {
     const mine6 = fieldArmy(g2, nat);
@@ -48856,8 +48885,8 @@
   }
   var isOwnOp = (op) => !!op && op.id.startsWith(OWN_OP);
   function wants2(g2, nat, x) {
-    const shores = bordering(g2, nat, x) ? void 0 : shoresOf(g2, nat).get(x);
-    const his = shores ? overThere(g2, x, shores) : g2.regions.filter((r) => r.ctrl === x && !r.overseas);
+    const places4 = wayTo(g2, nat, x);
+    const his = places4 ? overThere(g2, x, places4) : g2.regions.filter((r) => r.ctrl === x && !r.overseas);
     const oil = his.find((r) => r.oil);
     if (oil) return `the oil of ${oil.name}`;
     const works2 = his.reduce((b, r) => r.fac > (b?.fac ?? 1) ? r : b, null);
@@ -49299,7 +49328,7 @@
       const r = tiedOf(g2, nat, x);
       if (fieldArmy(g2, nat) < OPENINGS.atPeace.alone * r.army * (1 - r.tied)) return null;
     }
-    if (noScript(g2) && (!bordering(g2, nat, x) || numbersOn(g2, nat, x) < 1)) return null;
+    if (noScript(g2) && (!homeFrontier(g2, nat, x) || !bigEnough(g2, nat, x) || numbersOn(g2, nat, x) < 1)) return null;
     if (shieldOf(g2, nat, x)) return null;
     if (backOf(g2, nat, x)) return null;
     return reasonOf(g2, nat, x, keeping);
@@ -62019,7 +62048,7 @@
     }
     return months6;
   }
-  function wayTo(g2, c, at4) {
+  function wayTo2(g2, c, at4) {
     if (at4.id === c.reg || !allied(g2, c.nat, at4.ctrl)) return null;
     const cost = /* @__PURE__ */ new Map([[c.reg, 0]]), prev = /* @__PURE__ */ new Map(), done = /* @__PURE__ */ new Set();
     for (; ; ) {
@@ -62072,7 +62101,7 @@
         } else {
           const q = quays.find((r) => door(g2, c, r));
           if (!q) continue;
-          const way = wayTo(g2, c, q);
+          const way = wayTo2(g2, c, q);
           if (way) {
             if (way.months < date3 - g2.turn || !stride(g2, row2, c, way) || c.reg !== q.id) continue;
           } else {
@@ -62098,7 +62127,7 @@
       const c = g2.corps.find((x) => x.nat === nat && !x.dead && x.name === nm);
       if (!c || c.fought || c.reg === to.id || to.nb.includes(c.reg)) continue;
       const at4 = doors.find((r) => door(g2, c, r));
-      const way = at4 ? wayTo(g2, c, at4) : null;
+      const way = at4 ? wayTo2(g2, c, at4) : null;
       if (way && way.months - 1 >= date3 - g2.turn) stride(g2, row2, c, way);
     }
   }
@@ -62325,7 +62354,7 @@
         if (!at4) continue;
         if (at4.id !== c.reg) {
           if (g2.flags[`bkm:${c.id}`] === g2.turn) continue;
-          const way = wayTo(g2, c, at4);
+          const way = wayTo2(g2, c, at4);
           if (way && way.months > 1) {
             if (!tanks.includes(c)) stride(g2, row2, c, way);
             continue;
@@ -70397,7 +70426,7 @@
     const b = g2.nations[nat] ? bloc(g2.nations[nat]) : null;
     return b === "allies" || b === "axis" ? b : null;
   };
-  function wayTo2(g2, nat, to, ctx = hungerCtx()) {
+  function wayTo3(g2, nat, to, ctx = hungerCtx()) {
     const r = tradeRoute(g2, nat, to, ctx.trade);
     return { way: r.way, lost: r.way === "none" ? 1 : r.lost, seas: r.seas };
   }
@@ -70424,7 +70453,7 @@
     }
     return false;
   }
-  var byShip = (g2, nat, to) => typeof to === "number" ? !groundTo(g2, nat, g2.regions[to]) : wayTo2(g2, nat, to).way === "sea";
+  var byShip = (g2, nat, to) => typeof to === "number" ? !groundTo(g2, nat, g2.regions[to]) : wayTo3(g2, nat, to).way === "sea";
   function spare(g2, nat) {
     if (!keepsStores(g2, nat)) return Math.max(0, g2.nations[nat]?.pp ?? 0) / BREAD.price;
     const b = stores(g2, nat).sup;
@@ -70460,7 +70489,7 @@
     if (folkRun(g2, nat, to)) return `Your bread goes to ${theName(T2)} already.`;
     if (hungerOf(g2, to, ctx) < BREAD.hungry) return `The people of ${theName(T2)} have enough to eat.`;
     if (T2.opinion * (b === "axis" ? 1 : -1) <= -BREAD.cold) return `${T2.name} would turn your bread away: feeling there runs too strongly against your side.`;
-    if (wayTo2(g2, nat, to, ctx).way === "none") return `No way is open to ${theName(T2)}: no border, no ground at peace with you both between, and the sea is closed.`;
+    if (wayTo3(g2, nat, to, ctx).way === "none") return `No way is open to ${theName(T2)}: no border, no ground at peace with you both between, and the sea is closed.`;
     if (runsOf(g2, nat).filter((x) => x.nat).length >= BREAD.most) return `You feed ${BREAD.most} neutrals already. Stop one first.`;
     return null;
   }
@@ -70483,7 +70512,7 @@
       if (T2.id === nat || !courtable(T2) || ownPath(g2, T2.id)) continue;
       const run = folkRun(g2, nat, T2.id), hunger = hungerOf(g2, T2.id, ctx);
       if (hunger < BREAD.hungry && !run) continue;
-      const way = wayTo2(g2, nat, T2.id, ctx);
+      const way = wayTo3(g2, nat, T2.id, ctx);
       out.push({
         nat: T2.id,
         hunger,
@@ -70580,7 +70609,7 @@
         end(g2, run);
         continue;
       }
-      const way = wayTo2(g2, run.by, T2.id, ctx);
+      const way = wayTo3(g2, run.by, T2.id, ctx);
       if (way.way === "none") {
         if (run.why !== "way") tell7(run.by, `Your bread cannot reach ${theName(T2)}: every way there is shut.`, T2.capital);
         run.why = "way";
@@ -70634,7 +70663,7 @@
     for (const T2 of Object.values(g2.nations)) {
       const s = side6 === "axis" ? 1 : -1;
       if (T2.opinion * s >= BREAD.upto - 5 || whyNotFeedFolk(g2, nat, T2.id, ctx) !== null) continue;
-      const pull2 = folkPull(g2, nat, T2.id, ctx) * (1 - wayTo2(g2, nat, T2.id, ctx).lost);
+      const pull2 = folkPull(g2, nat, T2.id, ctx) * (1 - wayTo3(g2, nat, T2.id, ctx).lost);
       if (pull2 < A3.worth) continue;
       const worth7 = pull2 / (1 + folkCost(g2, nat, T2.id, ctx)) * (0.6 + 0.8 * draw12(g2, "likes", nat, T2.id)) * (step(T2) * s < 0 ? A3.keep : 1);
       if (!best || worth7 > best.worth) best = { to: T2.id, worth: worth7 };
@@ -93472,7 +93501,7 @@
     }
   };
   var seaWays = (g2, nat, from2, o) => seaSearch(g2, nat, from2, o);
-  function wayTo3(prev, end2) {
+  function wayTo4(prev, end2) {
     const path = [];
     for (let z = end2; z >= 0; z = prev[z]) path.unshift(z);
     return path;
@@ -93480,7 +93509,7 @@
   function seaPathTo(s, to) {
     let end2 = -1;
     for (const z of to.seas) if (s.cost[z] < 1e9 && (end2 < 0 || s.cost[z] < s.cost[end2])) end2 = z;
-    return end2 < 0 ? null : wayTo3(s.prev, end2);
+    return end2 < 0 ? null : wayTo4(s.prev, end2);
   }
   function landingWay(g2, nat, from2, to, surprise) {
     if (!from2.seas.length || !to.seas.length) return null;
@@ -93488,10 +93517,10 @@
     let end2 = -1;
     for (const z of to.seas) if (W2.cost[z] < 1e9 && (end2 < 0 || W2.cost[z] < W2.cost[end2])) end2 = z;
     if (end2 < 0) return null;
-    const first2 = wayTo3(W2.prev, end2);
+    const first2 = wayTo4(W2.prev, end2);
     const ends = farOn(g2) ? to.seas.filter((z) => W2.cost[z] < 1e9) : [];
     if (ends.length < 2) return { path: first2 };
-    const ways = ends.map((z) => ({ z, path: z === end2 ? first2 : wayTo3(W2.prev, z) }));
+    const ways = ends.map((z) => ({ z, path: z === end2 ? first2 : wayTo4(W2.prev, z) }));
     if (!ways.some((w) => w.path.some((z) => z >= FAR_SEAS_FIRST))) return { path: first2 };
     let best = null, bestCost = Infinity;
     for (const w of ways) {
@@ -93577,7 +93606,7 @@
     const S4 = convoySteps(g2, nat, from2);
     let end2 = -1;
     for (const z of to.seas) if (S4.steps[z] && (end2 < 0 || S4.steps[z] < S4.steps[end2])) end2 = z;
-    return end2 >= 0 && S4.steps[end2] <= reach3 ? wayTo3(S4.prev, end2) : null;
+    return end2 >= 0 && S4.steps[end2] <= reach3 ? wayTo4(S4.prev, end2) : null;
   }
   function sailLeg(g2, c, to, rides = false) {
     if (!sailReach(g2, c.nat)) return null;
@@ -97510,7 +97539,7 @@
       }
     }
     const O = overseasOf(g2, nat);
-    if (noScript(g2)) return home2 + left >= Math.max(idleHome(g2, nat), O ? O.guard + Math.ceil(O.ahead * sailings(g2, nat, O)) : 0);
+    if (noScript(g2)) return home2 + left >= Math.max(Math.round(idleHome(g2, nat) * armsWanted(g2, nat)), O ? O.guard + Math.ceil(O.ahead * sailings(g2, nat, O)) : 0);
     if (O) return home2 + Math.min(left, O.guard) >= O.guard + Math.ceil(O.ahead * sailings(g2, nat, O));
     return home2 + left >= (WORLD.idle[nat] ?? WORLD.idle._default);
   }
