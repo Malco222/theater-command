@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 3835f372e 2026-12-24. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 197669495 2026-12-24. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -4324,6 +4324,92 @@
     }
   };
 
+  // ../../src/battle/land/digs.ts
+  var DIG_GUN = 8;
+  var COST = {
+    gun: [12, 60, Infinity, 20, 0],
+    rifle: [0, 22, Infinity, 3, 40],
+    staff: [14, 0, Infinity, 20, 60]
+  };
+  var BLIND = 45;
+  var HERS = 9;
+  var FAR = 45;
+  var WHIM = 5;
+  var Digs = class {
+    /** list: x, y, what it is in and which trench, of each, one after another; those off the field are left out. */
+    constructor(list, w, h) {
+      __publicField(this, "slots", []);
+      /** Who has each, and the block he is of. */
+      __publicField(this, "has", []);
+      for (let i = 0; i + 3 < list.length; i += 4) {
+        const x = list[i], y = list[i + 1], gun = list[i + 2] >= DIG_GUN, what = list[i + 2] - (gun ? DIG_GUN : 0), run = list[i + 3];
+        if (!(x > 0 && y > 0 && x < w && y < h) || !(what >= 0 && what <= 4) || !Number.isFinite(run)) continue;
+        this.slots.push({ x, y, what, run, gun });
+      }
+    }
+    get n() {
+      return this.slots.length;
+    }
+    /** A block's men give up their places. */
+    leave(id) {
+      for (let i = 0; i < this.has.length; i++) if (this.has[i]?.id === id) this.has[i] = void 0;
+    }
+    /**
+     * Shares the free places 'open' lets a block have out among its men, the guns first: who gets which. The nearest first,
+     * along the line before across it; 'whim' (0 to 1, by the man and the place) keeps them from filling it like a rank.
+     */
+    share(id, men, open, whim) {
+      const out = /* @__PURE__ */ new Map(), free = [];
+      this.slots.forEach((s, i) => {
+        if (!this.has[i] && open(s)) free.push(i);
+      });
+      const take = (who, i) => {
+        out.set(who, i);
+        this.has[i] = { who, id };
+      };
+      const cost = (g, i, as) => {
+        const s = this.slots[i], dx = Math.abs(s.x - g.x);
+        return dx > FAR ? Infinity : dx + 0.3 * Math.abs(s.y - g.y) + COST[as][s.what] + (as === "gun" ? s.gun ? 0 : BLIND : s.gun ? HERS : 0);
+      };
+      const beside = (i, n) => {
+        const at = this.slots[i], near = [];
+        for (let d = 1; d <= 3 && near.length < n; d++) for (const j of [i - d, i + d]) if (near.length < n && !this.has[j] && this.slots[j]?.run === at.run && Math.hypot(this.slots[j].x - at.x, this.slots[j].y - at.y) < 5) near.push(j);
+        return near.length === n ? near : void 0;
+      };
+      for (const g of men) {
+        if (g.as !== "gun") continue;
+        let best = -1, bc = Infinity;
+        for (const i of free) {
+          if (this.has[i]) continue;
+          const c = cost(g, i, "gun");
+          if (c < bc && beside(i, g.by.length)) {
+            bc = c;
+            best = i;
+          }
+        }
+        if (best < 0) continue;
+        const by2 = beside(best, g.by.length);
+        take(g.who, best);
+        g.by.forEach((w, k) => take(w, by2[k]));
+      }
+      const pairs2 = [];
+      for (const g of men) if (!out.has(g.who)) for (const i of free) {
+        if (this.has[i]) continue;
+        const c = cost(g, i, g.as) + WHIM * whim(g.who, i);
+        if (c < Infinity) pairs2.push([c, g, i]);
+      }
+      pairs2.sort((a, b) => a[0] - b[0]);
+      for (const [, g, i] of pairs2) {
+        if (this.has[i] || out.has(g.who)) continue;
+        const by2 = g.by.length ? beside(i, g.by.length) : void 0;
+        if (g.by.length && !by2) continue;
+        take(g.who, i);
+        by2?.forEach((j, k) => take(g.by[k], j));
+      }
+      return out;
+    }
+  };
+
   // ../../src/battle/land/trunks.ts
   var SQUARE = 8;
   var STEP = 0.75;
@@ -5416,6 +5502,7 @@
 
   // ../../src/battle/land/drill.ts
   var NO_MAN_YET = {
+    dig: void 0,
     tm: void 0,
     hull: void 0,
     j: void 0,
@@ -5721,6 +5808,8 @@
       __publicField(this, "boxAt", /* @__PURE__ */ new Map());
       /** The 3D field's tree trunks (trunksOn; none: the vehicles drive as they always did). */
       __publicField(this, "trunks", null);
+      /** The 3D field's trenches' places (trenchesOn; none: men dug in lie and kneel about on their works, as they always did). */
+      __publicField(this, "digs", null);
       /** The thickest trunk each vehicle pushes over (its radius): pushes. */
       __publicField(this, "pushOf", /* @__PURE__ */ new Map());
       /** Shells in flight (HITS-5): [x, y, when it lands]; men near it duck as it bursts. */
@@ -6499,6 +6588,7 @@
       }
       this.clearAll(sq);
       this.dryAll(sq);
+      if (this.digs) this.digStart(sq);
     }
     // ---- Each step ----------------------------------------------------------------------------------------------------
     step() {
@@ -6561,6 +6651,7 @@
           if (this.byBook) this.feel(sq);
           this.think(sq);
           this.pairs(sq, this.space(sq));
+          if (this.digs) this.digIn(sq);
           if (b.escort) this.escort(sq);
           if (sq.screenQ) this.screenRound(sq);
           if (lately) this.keepsTo(sq, lately);
@@ -9151,7 +9242,7 @@
       for (const m of order) {
         if (VEHICLE.has(m.role) || CARRIED.has(m.pose) || sq.boarding !== void 0) continue;
         const going = MOVING.has(m.pose) && m.v > 0, at = going ? m.spot : [m.x, m.y];
-        const tw = this.teamwork && !going && CREWED.has(m.role) ? sq.tw?.guns.get(m) : void 0, planted = !!tw?.at && tw.set <= t;
+        const tw = this.teamwork && !going && CREWED.has(m.role) ? sq.tw?.guns.get(m) : void 0, planted = !!tw?.at && tw.set <= t || m.dig !== void 0;
         const p = planted ? at : this.clear(room, sq, m, this.leash(sq, at, -4));
         if (Math.hypot(p[0] - at[0], p[1] - at[1]) > 0.05) {
           m.spot = p;
@@ -13260,6 +13351,10 @@
           if (want !== void 0 && !(this.b.trucks && m.role === "lorry")) m.face = turnTo(m.face, want, turn3);
         }
         if (m.role === "lorry" && (sq.hop !== void 0 || sq.left !== void 0 && t < sq.left + HOP.clear && sq.phase !== "flee")) return;
+        if (m.dig !== void 0) {
+          m.late = m.astray = void 0;
+          return;
+        }
         const extra = m.role === "lorry" ? 120 : 0;
         const slack = this.life && !veh && !CREWED.has(m.role) ? DR.life.react.leash * roll(this.seed, u.id, m.n, 153) : 0;
         const here = [m.x, m.y], in1 = this.leash(sq, here, extra + slack);
@@ -13657,6 +13752,139 @@
         for (const sq of this.squads.values()) this.clearTrunks(sq);
       }
       return T.n;
+    }
+    // ---- Trenches (release 2): men dug in stand in them and fire over the bank -------------------------------------------
+    /**
+     * The places for men in the trenches the 3D field dug (LiveBattle.trenches): x, y, what each is in and which trench it is
+     * (digs.ts), one after another. From now on the men of a block dug in there hold their line in them; before the clock
+     * has run they stand there at once. Looks only: the fight never reads them. A list given again replaces the last. How
+     * many were taken.
+     */
+    trenchesOn(list) {
+      const f = this.b.field, D2 = new Digs(list, f.w, f.h);
+      this.digs = D2.n ? D2 : null;
+      for (const sq of this.squads.values()) {
+        sq.dig = void 0;
+        for (const m of sq.men) m.dig = void 0;
+        if (this.digs && this.b.t <= 0) this.digStart(sq);
+      }
+      return D2.n;
+    }
+    /** Whether a block holds its line in the trenches it dug. */
+    digsIn(sq) {
+      const u = sq.u;
+      return u.dug && isFoot2(u) && u.kind !== "cav" && !sq.esc && sq.boarding === void 0 && sq.hop === void 0 && (u.kind !== "mot" || sq.down) && live(u) && Math.hypot(u.x - u.home[0], u.y - u.home[1]) <= LAND.dug.keep && (sq.phase === "hold" || sq.phase === "startline" || sq.phase === "fight" || sq.phase === "pinned" || sq.phase === "rest");
+    }
+    /** Gives the men of a block dug in their places in its trenches: once, till the block moves off or turns. */
+    digPlaces(sq) {
+      const D2 = this.digs, u = sq.u, was = sq.dig;
+      if (was && Math.hypot(u.x - was.x, u.y - was.y) < 4 && Math.abs(wrap(u.face - was.face)) < 0.3) return;
+      D2.leave(u.id);
+      for (const m of sq.men) m.dig = void 0;
+      const [rx, ry] = right(u.face), [fx, fy] = fwd(u.face), men = [], by2 = /* @__PURE__ */ new Map(), all = sq.men.filter((m) => this.stands(sq, m));
+      const mine = (m) => m.fell === void 0 && !m.job && !VEHICLE.has(m.role) && !CREWED.has(m.role) && m.role !== "holder" && m.role !== "crew" && m.role !== "fo";
+      for (const m of all) if (mine(m) && m.pr) {
+        const L2 = this.leadOf(sq, m);
+        if (L2 && mine(L2)) by2.set(L2, [...by2.get(L2) ?? [], m]);
+      }
+      const kept = new Set([...by2.values()].flat());
+      for (const m of all) if (mine(m) && !kept.has(m)) {
+        const [a, l] = this.slot(sq, m, "line"), [x, y] = toWorld(u, u.face, a, l);
+        men.push({ who: m, x, y, as: m.role === "mg" ? "gun" : m.role === "officer" ? "staff" : "rifle", by: by2.get(m) ?? [] });
+      }
+      men.sort((a, c) => (a.who.j === void 0 ? 0 : 1) - (c.who.j === void 0 ? 0 : 1));
+      const open = (s) => {
+        const dx = s.x - u.x, dy = s.y - u.y;
+        return Math.abs(dx * rx + dy * ry) < u.w / 2 + 3 && Math.abs(dx * fx + dy * fy) < u.d / 2 + 3;
+      };
+      const got = D2.share(u.id, men, open, (m, i) => roll(this.seed, u.id, m.n, i, 811));
+      for (const [m, i] of got) m.dig = i;
+      sq.dig = { x: u.x, y: u.y, face: u.face, n: got.size, hot: false };
+    }
+    /** As the field is laid: the men of a block dug in stand in their trenches from the first. */
+    digStart(sq) {
+      if (!this.digsIn(sq)) return;
+      sq.dig = void 0;
+      this.digPlaces(sq);
+      for (const m of sq.men) if (m.dig !== void 0) {
+        const s = this.digs.slots[m.dig];
+        m.x = s.x;
+        m.y = s.y;
+        m.spot = [s.x, s.y];
+        m.cover = "works";
+      }
+    }
+    /**
+     * After each look a block takes, while it holds its line in its trenches: each man at his place in them, whatever place
+     * on the works the drill found him, doing there as it told him; one away from it goes there. Not one with work of his
+     * own (a stretcher, a tank he lies in wait for, a comrade he helps), nor one gone out to counter-attack.
+     */
+    digIn(sq) {
+      const D2 = this.digs, u = sq.u, t = this.b.t;
+      if (!this.digsIn(sq)) {
+        if (!sq.dig) return;
+        D2.leave(u.id);
+        sq.dig = void 0;
+        for (const m of sq.men) m.dig = void 0;
+        return;
+      }
+      this.digPlaces(sq);
+      const e = this.threat(u), hold = schoolNums(u.nat).hold ?? BOOK.hold.rifle[this.band(u)];
+      sq.dig.hot = sq.phase === "pinned" || sq.phase === "fight" && !!e && this.b.gap(u, e) <= hold;
+      for (const m of sq.men) {
+        if (m.dig === void 0) continue;
+        if (m.fell !== void 0) {
+          m.dig = void 0;
+          continue;
+        }
+        if (m.job || m.hp || m.aside || m.aid !== void 0 || m.el === 2 || m.hidden || m.hunt && m.hunt[0] >= t) continue;
+        const s = D2.slots[m.dig], d = Math.hypot(s.x - m.x, s.y - m.y);
+        m.spot = [s.x, s.y];
+        if (d < 0.3) {
+          m.x = s.x;
+          m.y = s.y;
+          m.v = 0;
+          m.cover = "works";
+          if (MOVING.has(m.pose)) {
+            m.pose = "wait";
+            m.until = Math.min(m.until, t + 0.5);
+          }
+          continue;
+        }
+        m.aim = void 0;
+        m.until = t + 0.6;
+        m.pose = d > 6 ? "run" : d > 2 ? "advance" : "creep";
+        m.v = d > 6 ? 4.5 : d > 2 ? 3 : 1.6;
+      }
+    }
+    /**
+     * How a man at his place in a trench is drawn, whatever the drill has him at on open ground: on his feet at its front
+     * wall, his rifle over the bank, firing or standing to; ducked below it for a moment under fire, or with a fresh clip;
+     * standing easy while nothing is near. No one lies on its floor nor kneels aiming into its wall.
+     */
+    inTrench(sq, m, o) {
+      const s = this.digs?.slots[m.dig];
+      if (!s || Math.hypot(m.x - s.x, m.y - s.y) > 0.35 || CARRIED.has(m.pose) || m.job) return;
+      o.c = "trench";
+      const hot = !!sq.dig?.hot;
+      switch (o.p) {
+        case "fire_kneel":
+        case "fire_prone":
+          o.p = "fire_stand";
+          break;
+        case "hide":
+          o.p = hot || m.hp ? "cower" : m.role === "mg" ? "fire_stand" : "idle";
+          break;
+        // (a sentry, a leader and most of the rest stand to; some stand easy, each for a spell of his own)
+        case "wait":
+        case "creep":
+        case "crawl":
+          o.p = hot ? "cower" : m.sentry || m.role === "mg" || roll(this.seed, sq.u.id, m.n, Math.floor(this.b.t / 14 + roll(this.seed, sq.u.id, m.n, 813)), 812) < 0.7 ? "fire_stand" : "idle";
+          break;
+        default:
+          break;
+      }
+      o.v = 0;
     }
     // ---- What the 3D game reads ---------------------------------------------------------------------------------------
     /**
@@ -14222,6 +14450,7 @@
             o.v = 0;
             delete o.a;
           }
+          if (m.dig !== void 0 && m.fell === void 0) this.inTrench(sq, m, o);
           if (b.trucks && m.pose === "mounted" && m.fell === void 0 && sq.veh.length) o.sv = m.out !== void 0 ? [this.lorryOf(sq, m).k, this.seatNo(sq, m), Math.round(m.out * 100) / 100] : [this.lorryOf(sq, m).k, this.seatNo(sq, m)];
           if (mark !== void 0 && m.fell === void 0 && grp(m) === mark && m.role !== "lorry" && m.role !== "holder") o.ld = 1;
           men.push(o);
@@ -22580,6 +22809,16 @@
       return this.drill.trunksOn(list);
     }
     /**
+     * The places for men in the trenches the 3D field dug where a block stands dug in (release 2, the switch "trenches"),
+     * for the drawn men only: they stand in them and fire over the bank. The fight never reads them. x, y, what it is in and
+     * which trench, of each, one after another; how many it took.
+     */
+    trenches(list) {
+      const n = this.drill.trenchesOn(list);
+      if (n && this.sim.t <= 0) this.replace();
+      return n;
+    }
+    /**
      * The 3D field's bridges as it drew them over its river (Brian, 23 December 2026: "they should only go over bridges"),
      * for the drawn vehicles and stretchers only: the drill takes them over their decks and keeps them off the water. The
      * fight never reads them. How many can be crossed.
@@ -22966,13 +23205,14 @@
     landBegin() {
       return { ok: need().begin() };
     },
-    landHedges(hedges, gates, solids, decks, trunks) {
+    landHedges(hedges, gates, solids, decks, trunks, digs) {
       const l = need();
       const boxes = Array.isArray(solids) ? l.solids(solids) : 0;
       const over = Array.isArray(decks) ? l.decks(decks) : 0;
       const ok4 = Array.isArray(hedges) && l.hedges(hedges, Array.isArray(gates) ? gates : []);
       const stems = Array.isArray(trunks) ? { trunks: l.trunks(trunks) } : null;
-      return { ok: ok4, hedges: l.sim.hedges.length, gates: l.sim.gates.length, solids: boxes, decks: over, ...stems };
+      const places = Array.isArray(digs) ? { digs: l.trenches(digs) } : null;
+      return { ok: ok4, hedges: l.sim.hedges.length, gates: l.sim.gates.length, solids: boxes, decks: over, ...stems, ...places };
     },
     landResult() {
       return { over: live3?.sim.over ?? null };
