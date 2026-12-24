@@ -1338,9 +1338,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       if (att && hits.length && sent > 0 && down / sent > AIRWAR.ai.raids.loss) row.line += ` The price was high: ${num(down)} bombers did not come back.`;
       if (hits.length === n) row.head = row.head.replace(/ bombed$/, ` bombed ${n === 2 ? 'twice' : `${many} times`}`);
     }
-    // (Dated as the new month's only where every one of them was.)
-    if (row.month && fs.some((f) => f.report.turn === mark.turn)) { delete row.month; row.week = 1; }
-    if (row.month && !sky) raidDated(row, last.flew!.report);
+    // (It keeps the date of the fight it opens the report of; and the sky closed all his month is said of several raids as of one.)
+    if (!sky) raidDated(row, last.flew!.report);
     // The figures added up, by the rule each row's own figure goes by.
     const fighters = fs.every((f) => f.report.att.every((u) => !u.lostFtr));
     const kinds = row.figures[0] && sunkAll ? (last.flew!.sunk === sunkAll ? row.figures[0].label : `ships ${att ? 'sunk' : 'lost'}`) : '';
