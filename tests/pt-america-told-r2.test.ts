@@ -186,6 +186,32 @@ describe('1. the patience card', () => {
   });
 });
 
+describe('1b. the whole card has a room of its own on the list of rooms', () => {
+  it('for America\'s player in his own words, with the bar; not on the list where the rule does not read', () => {
+    const g = war('USA', 12);
+    conquer(g, 'GER', 'FRA', 40);
+    g.flags[K] = 30; g.flags[`${K}:at`] = 2; g.flags[`${K}:mark:protest`] = 5; g.flags[`${K}:mark:forward`] = 3;
+    TC.load(saveGame(g));
+    const pages = (TC.view() as { pages: { id: string; label: string }[] }).pages;
+    expect(pages).toContainEqual({ id: 'patience', label: "YOUR PEOPLE'S PATIENCE" });
+    const p = TC.page('patience') as { title: string; headline: string; sections: { rows: { nat: string; lines: string[]; meter?: number }[] }[] };
+    expect(p.title).toBe("YOUR PEOPLE'S PATIENCE");
+    expect(p.headline).toMatch(/^Your people's patience: \d+ of 100 used up\.$/);
+    const row = p.sections[0].rows[0];
+    expect(row.nat).toBe('USA');
+    expect(row.lines.join(' ')).toMatch(/Still ahead: .*at 100 you join the Allies\./);
+    expect(row.meter).toBeGreaterThan(0.25);
+    expect(row.meter).toBeLessThan(1);
+    expect(JSON.stringify(p)).not.toMatch(/undefined|NaN|\{\w+\}/);
+    // the switch off: no room, and no page
+    const off = war('USA', 12);
+    setRoused(off, false);
+    TC.load(saveGame(off));
+    expect((TC.view() as { pages: { id: string }[] }).pages.map((x) => x.id)).not.toContain('patience');
+    expect((TC.page('patience') as { ok?: boolean; sections?: unknown }).sections).toBeUndefined();
+  });
+});
+
 describe("2. America's own news reaches America's own month's card", () => {
   const sunk = (g: Game, tons: number): void => { g.convoys.atlantic = { turn: g.turn - 1, raid: 1, guard: 1, tons, total: tons, share: 0.1, loss: 0.1, subsLost: 0, escortsLost: 0 } as ConvoyMonth; };
 

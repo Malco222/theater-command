@@ -6128,12 +6128,31 @@ function southPage(s: Game): Page | null {
   };
 }
 
+// ---- AMERICA'S PATIENCE (release 2, roused.ts), drawn by the general panel -------------------------------------
+//
+// The whole of the patience card, which until now only the foreign office's one sentence showed (24 December 2026,
+// from a war as America: the card's lines were written and never drawn). One row under America's flag: how fast it
+// wears and by whose doing, the ships sunk, the marks ahead, with a bar of how much is used up. To America's own
+// player in the second person, and once he stands in an alliance what holds now. Null where the rule does not read:
+// the room is then not on the list. Words only.
+function patiencePage(s: Game): Page | null {
+  const v = s.human ? rousedView(s) : null;
+  if (!v) return null;
+  const rest = v.lines.slice(1);
+  return {
+    id: 'patience', title: v.title, headline: v.lines[0], note: '', top: [],
+    sections: rest.length || !v.over ? [{ heading: '', text: '', rows: [{ nat: v.nation, title: theName(s, v.nation).replace(/^the /, 'The '), lines: rest, tones: rest.map(() => ''), buttons: [], ...(v.over ? {} : { meter: Math.max(0, Math.min(1, v.at / 100)) }) }] }] : [],
+  };
+}
+
 function pagesOf(s: Game): { id: string; label: string }[] {
   const out: { id: string; label: string }[] = [];
   if (!s.human) return out;
   if (lastMonth) out.push({ id: 'reports', label: "THE MONTH'S REPORT" });
   // (Release 2, parley.ts) Peace by asking: the talks with each enemy the rule reads, and the truces he stands in.
   if (parleyHas(s)) out.push({ id: 'peace', label: PARLEY.says.pageTitle });
+  // (Release 2, roused.ts) America's patience in full, where the rule reads: for every player, in his own words.
+  { const pat = rousedView(s); if (pat) out.push({ id: 'patience', label: pat.title }); }
   // (Release 2, roads.ts) A player's Japan: the landing forces and ships of the south, gathered on his order.
   if (seatView(s)) out.push({ id: 'south', label: ROADS.seat.says.title });
   // (Release 2, the whole world: the formations offered out of his own corps, ruling B8; the UI director's marks.)
@@ -9455,7 +9474,7 @@ function page(id: string, region = -1) {
     : id === 'airfield' ? airfieldPage(s, region)
     : part[0] === 'raid' ? raidPage(s, part[1] as AirMission, Number(part[2]))
     : part[0] === 'rebase' ? rebasePage(s, Number(part[1])) : part[0] === 'fold' ? foldPage(s, Number(part[1]))
-    : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'peace' ? peacePage(s) : id === 'south' ? southPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s)) : null;
+    : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'peace' ? peacePage(s) : id === 'patience' ? patiencePage(s) : id === 'south' ? southPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s)) : null;
   // (Release 2, atom.ts) THE ATOMIC PROJECT opened with a bomb in hand: the chip under END THE MONTH has done its work.
   if (p && id === 'atom' && s.human) { const a = s.nations[s.human]?.atom; if (a && (a.bombs ?? 0) > 0) a.seen = s.turn; }
   // An air group's row carries a large picture of its own machine, wherever the row is of an air group by name:

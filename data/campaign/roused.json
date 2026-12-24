@@ -30,6 +30,7 @@
     "manyYears": 96,
     "sides": { "allies": "the Allies", "axis": "the Axis" },
     "them": {
+      "page": "AMERICA'S PATIENCE",
       "head": "America's patience: {used} of 100 used up.",
       "first": "The count opens next month.",
       "full": "It is used up: America enters the war this month.",
@@ -59,6 +60,7 @@
       "overPeace": "It is at peace with {name}: that war is America's to declare, or {name}'s to bring."
     },
     "you": {
+      "page": "YOUR PEOPLE'S PATIENCE",
       "head": "Your people's patience: {used} of 100 used up.",
       "first": "The count opens next month.",
       "full": "It is used up: you enter the war this month.",
