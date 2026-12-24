@@ -22,7 +22,7 @@ lines.forEach((l, i) => {
 
 describe('the Pacific\'s picture steps for the Mac', () => {
   it('every step has its numbered note right above it, counted as the step player counts', () => {
-    expect(steps.length).toBe(73);
+    expect(steps.length).toBe(75);
     for (const s of steps) expect(s.note.startsWith(`# ${String(s.n).padStart(3, '0')}: `), `step ${s.n}: ${s.note.slice(0, 40)}`).toBe(true);
     expect(text).toContain(`ONE launch, ${steps.length} steps`);
     expect(sheet).toContain(`ONE launch, ${steps.length} steps`);
@@ -70,9 +70,11 @@ describe('the Pacific\'s picture steps for the Mac', () => {
     const landings = steps.filter((s) => s.verb === 'order-province' && s.expect === 'card' && /Land at /.test(s.note));
     expect(landings.length).toBeGreaterThan(0);
     for (const s of landings) {
-      const before = steps[s.n - 2];
-      expect(before.verb === 'press' && before.target === 'BY SEA' && before.expect === 'does', `step ${s.n}`).toBe(true);
-      expect(steps[s.n - 3].verb, `step ${s.n}`).toBe('select-unit');
+      // (between the button and the order the camera may go and look at the coasts it lights; and the same place may be
+      // asked for once by land before it, for the note that names the button)
+      const before = steps.slice(0, s.n - 1).filter((x) => x.verb !== 'look-at' && !(x.verb === 'order-province' && x.target === s.target && x.expect === '')).slice(-2);
+      expect(before[1].verb === 'press' && before[1].target === 'BY SEA' && before[1].expect === 'does', `step ${s.n}`).toBe(true);
+      expect(before[0].verb, `step ${s.n}`).toBe('select-unit');
     }
   });
 

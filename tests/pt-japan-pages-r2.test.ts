@@ -49,8 +49,13 @@ describe("Japan's pages, the playtest of 24 December 2026", () => {
   beforeAll(() => start(1), 600000);
 
   it('1. THE SOUTHERN ARMY says what its figures are of, and a force not yet called waits its turn once the order is given', () => {
-    const before = words(TC().page('south'));
+    const page = TC().page('south') as { headline: string; note: string };
+    const before = words(page);
     const all = before.join('\n');
+    // (The Mac, 24 December 2026: the headline is one line of about 55 letters, and this one was cut at the ships.)
+    expect(page.headline).toBe('The southern army waits for your order.');
+    expect(page.note.split('\n')).toContain('Your landing forces for the south, and the ships to carry them, are gathered when you give the order.');
+    for (const s of [ROADS.seat.says.idleHead, ROADS.seat.says.gathering, ROADS.seat.says.gathered]) expect(s.length).toBeLessThanOrEqual(52);
     // (The price is the treasury's, the men are the reserve's, and the ships' two figures are sentences.)
     expect(all).toMatch(/Together they take [\d,]+ men from your reserve of men and [\d,]+ from the treasury\./);
     expect(all).toMatch(/It takes at most [\d,]+ a month from the treasury\./);
