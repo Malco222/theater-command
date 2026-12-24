@@ -131,9 +131,11 @@ namespace Chip
 
 #define FS_TEXTURE(Name) const Picture& Name
 #define FS_TEXTURES4(Name) const Picture& Name##0, const Picture& Name##1, const Picture& Name##2, const Picture& Name##3
+#define FS_GIVEN(Name) Name
 #define FS_READ(Name, Uv, X, Y) (Name).Grad(Uv, X, Y)
 #define FS_READ_AT(Name, Uv, Lod) (Name).Level(Uv, Lod)
 #define FS_OUT(Type) Type&
 #define FS_BRANCH
 #include "Battle/FleetSeaInk.inl"
+#include "Battle/SeaFoamInk.inl"
 }

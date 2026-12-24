@@ -3591,6 +3591,20 @@ void AAirStage::SetSeaWind(double Downwind, double Speed, const FLinearColor& Sk
 	SeaGrade = FVector2D(FMath::Clamp(GradeRedBlue.X, 0.5, 1.5), FMath::Clamp(GradeRedBlue.Y, 0.5, 1.5));
 }
 
+void AAirStage::TearCaps(UTexture2D* Lace)
+{
+	// (a sea made before this has no "LaceUnits": its near whitecaps stay faded, as RaiseSea set them)
+	if (!SeaInk || !Lace || SeaInk->K2_GetScalarParameterValue(TEXT("LaceUnits")) <= 0.0f)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Stage: the whitecaps near the eye stay as they were (M_StageSea was made before the row seafoam: TC_REBUILD=M_StageSea)."));
+		return;
+	}
+	SeaInk->SetTextureParameterValue(TEXT("Lace"), Lace);
+	SeaInk->SetScalarParameterValue(TEXT("LaceUnits"), static_cast<float>(UnitsPerMetre * FMath::Max(GetActorScale3D().X, 0.0001)));
+	SeaInk->SetScalarParameterValue(TEXT("CapLace"), 1.0f);
+	SeaInk->SetScalarParameterValue(TEXT("CapNearKeep"), 1.0f);
+}
+
 void AAirStage::Steer(int32 Id, const FVector2D& At, double Face, double Heel, double Pitch, double Heave)
 {
 	FShip* Ship = Ships.Find(Id);

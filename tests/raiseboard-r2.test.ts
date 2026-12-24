@@ -164,7 +164,19 @@ describe('the BUILD screen', () => {
     expect(of('arm').key).toBe('corps:arm');
     screen('GER', 2);
     TC().r2Ship(['owncorpsrule']);
-    expect([of('arm').key, of('arm').state]).toEqual(['corps:arm', 'poor']);
+    expect([of('arm').key, of('arm').state]).toEqual(['corps:arm@1', 'poor']);
+  });
+
+  it('keeps the size and the price on a card when the order empties the treasury', () => {
+    // (The first look on the Mac, 24 December 2026: one division of tanks ordered for 3,300, and the card then said 6,600.)
+    screen('GER', 44);
+    TC().r2Ship(['owncorpsrule']);
+    const of = (id: string) => TC().raiseBoard(-1).units.find((u: { id: string }) => u.id === id);
+    const before = of('arm');
+    expect((TC().act(`raise:order:1:-1:${before.key}`) as { ok: boolean }).ok).toBe(true);
+    const after = of('arm');
+    expect([after.key, after.size, after.cost, after.state]).toEqual([before.key, '1 division', before.cost, 'poor']);
+    for (const u of TC().raiseBoard(-1).units.filter((x: { state: string; key: string }) => x.state === 'poor' && x.key.startsWith('corps:'))) expect([u.id, u.size]).toEqual([u.id, '1 division']);
   });
 
   it('takes every order it calls ready, and none it does not', () => {
@@ -278,6 +290,20 @@ describe('the BUILD screen', () => {
     const r = TC().act('raise:research:motor') as { ok: boolean; note: string };
     expect(r.ok).toBe(false);
     expect(r.note).toMatch(/team/);
+  });
+});
+
+describe('the BUILD screen on the eve of war', () => {
+  it('tells a country that is attacked first to place its army, and offers nothing to press', () => {
+    // (Poland in September 1939: until its army is placed every card said only that it was not the player's month.)
+    TC().start({ human: 'POL', view: 'grand', seed: 1, grand: true, from: 1, ship: ['quickbuildrule'] });
+    TC().r2Ship(['quickbuildrule']);
+    const eve = TC().raiseBoard(-1);
+    expect(eve.up).toBe(false);
+    expect(eve.units.length).toBeGreaterThan(0);
+    for (const u of eve.units) expect(u.why).toMatch(/^Your enemy moves first\. Place your army, then end the month\./);
+    for (const u of eve.units) expect(['wait', 'locked', 'poor', 'busy']).toContain(u.state);
+    expect(eve.units.flatMap((u: { needs: { can: boolean }[] }) => u.needs).filter((x: { can: boolean }) => x.can)).toEqual([]);
   });
 });
 

@@ -2450,6 +2450,7 @@ void ACampaignPlayerController::EnterCampaign()
 	Afterwards.Reset(); // (what was left of an order's answer belonged to the war before; the session dropped its own)
 	RaidCardDue.Reset(); // (nor the report of a raid flown in the campaign left)
 	PendingEnemyReach.Reset();
+	RaiseDesk = FRaiseDesk(); // (release 2, Quick building: nor the way of fighting and the unit picked on the BUILD screen of the war left)
 	Opening.bVisible = false;
 	FaceOff = FFaceOff();
 	CloseDocument();

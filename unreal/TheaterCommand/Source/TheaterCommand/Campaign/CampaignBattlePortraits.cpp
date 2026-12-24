@@ -39,7 +39,7 @@
  * A man of the land battle is a soldier file (Content/Models/Soldiers/soldier_<ARMY>.json, the soldiers thread's: one
  * skeleton, three levels of detail, his clips, faces and helmets) posed and skinned in code by Battle/LandMen's crowd and
  * painted by his army's row of Content/Data/LandBattles/armies.json; ALandBattle::DrawMen copies the skin into a
- * procedural mesh on M_MapSurface (roughness 0.85, specular 0.2: the studio's own SceneryMaterial). Here the same crowd
+ * procedural mesh on M_MapSurface (roughness 0.85, specular 0.2: the studio's own StudioMaterial). Here the same crowd
  * does the same for one man: the file is read, the crowd built with no men (a live battle's header), the man added as a
  * rider (Crowd::AddRider: dressed by his army's row, his file's own helmet on), seated on the ground facing the camera
  * (LandMen::WorldOf), posed by one of his clips (idle for a rifleman, walk for a cavalryman, splice_kneel for a pioneer
@@ -876,7 +876,7 @@ void ACampaignMapActor::SetStudioBackdrop(UProceduralMeshComponent* Stage, bool 
 		FMiniatureMesh Sweep;
 		BattleStudio::LayBackdrop(Sweep);
 		Made->CreateMeshSection(0, Sweep.Vertices, Sweep.Triangles, Sweep.Normals, TArray<FVector2D>(), Sweep.Colors, TArray<FProcMeshTangent>(), false);
-		Made->SetMaterial(0, SceneryMaterial);
+		Made->SetMaterial(0, StudioMaterial);
 		if (USceneCaptureComponent2D* Camera = bShow ? ShowCamera.Get() : PortraitCamera.Get())
 		{
 			Camera->ShowOnlyComponents.Add(Made);

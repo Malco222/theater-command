@@ -162637,7 +162637,7 @@ ${standing8}`,
       const cost = handDownPrice(s, nat, kind, o.at, t.cost);
       sizes.push({ divs: d, cost, months: corpsTurns(s, kind, o.at, t.months), pays: whyNoSize(s, nat, kind, d, o.at) === null, men: menFor(d), wait: saving(cost) });
     }
-    const pick5 = sizes.find((x) => x.pays) ?? (near2 ? void 0 : sizes.find((x) => x.men && x.wait <= 6) ?? sizes[sizes.length - 1]);
+    const pick5 = sizes.find((x) => x.pays) ?? (quick(s) ? sizes[sizes.length - 1] : near2 ? void 0 : sizes.find((x) => x.men && x.wait <= 6) ?? sizes[sizes.length - 1]);
     return pick5 ? { divs: pick5.divs, own: own2, cost: pick5.cost, months: pick5.months, ok: pick5.pays && !held4, men: pick5.men, fullMen: menFor(own2), fullIn } : null;
   }
   function homeBoard(s) {
@@ -162876,6 +162876,7 @@ ${standing8}`,
       return gain > 0 ? `you have ${n(money9)}, about ${((t) => t === 1 ? "a turn" : `${t} turns`)(Math.ceil(short / gain - 1e-9))} of saving away` : `you have ${n(money9)}, ${n(short)} short`;
     };
     const turnsWord2 = (t) => `${t} turn${t === 1 ? "" : "s"}`;
+    const notYet = onEve(s) ? "Your enemy moves first. Place your army, then end the month. After that you can build." : "It is not your month.";
     const units2 = b.units.map((u) => ({
       key: u.key,
       id: u.id,
@@ -162888,7 +162889,7 @@ ${standing8}`,
       cost: shown2(u.cost),
       turns: u.turns,
       state: !up3 && u.state === "ready" ? "wait" : u.state,
-      why: !up3 ? "It is not your month." : u.why ?? "",
+      why: !up3 ? notYet : u.why ?? "",
       city: u.city,
       where: s.regions[u.city] ? townName(s.regions[u.city]) : "",
       faster: u.faster,
