@@ -4125,3 +4125,16 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_field_test, over the Oahu stage itself (`Tools/air_show/stage_ground.h` reads and paints a stage as the scene does).
    Look for: the first picture of the third shot: a runway under them, hangars and rows of parked fighters to the left, green
    and red fields beyond, no gray slab across the grass, no edge where the painted ground ends; the glide away clean.
+143. **The take-off's shot waits for its field** (release 2, 24 December 2026; inside the row "flyHomeField": no new row, no asset).
+   In one of the Mac's runs of 24 December Bremen's third shot came without its airfield. A field over a painted country can be
+   asked for only once the battle's own ground is laid; that run's ground was late, the field was asked for 2.4 s before its shot,
+   and a field still being made as its shot begins is left out whole. Item 131's faster painter makes that rare (both together 7 s
+   on four cloud threads, 9.5 s are there), but a warm Mac may still be late.
+   - `Flyover::Clock`: while the field is being painted or laid (`HomeMaking`), the opening's clock stands 1 ms before the cut to
+     the third shot, `FieldWait` = 3 s of real time at most, and goes on with the very frame that has the field whole. Only that
+     clock stands: the eye rests where the second shot ends anyway, and the bombers, flak and clouds of the picture go on.
+   - A field made in time, a stage without one, an opening without a scramble, the row off: the clock is as it was.
+   - Later than 3 s: left out whole as before.
+   The log: "the take-off's shot waited ... s for its field", or, left out, how long it had waited.
+   Tests: air_field_test, on all eight recordings with a scramble: no wait; 1.2 s late is 1.2 s of wait with the eye at rest; never
+   made is 3 s, also at a picture a second.

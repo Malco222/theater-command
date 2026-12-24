@@ -4953,6 +4953,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 			}
 			S.bFlying = true;
 			S.FlyT = 0.0;
+			S.FlyWaited = 0.0;
 			S.GlideT = -1.0;
 			S.FlyBars = 1.0;
 			UE_LOG(LogTheater, Display, TEXT("Air battle: the flyover, %.1f s: the raid (group %d), the target, %s"), S.Fly.Length(), S.Fly.RaidGroup(),
@@ -10249,7 +10250,7 @@ void AAirBattle::AimEye(double Real)
 	// strategy camera has found its place).
 	if (S.bFlying && S.GlideT < 0.0)
 	{
-		S.FlyT += Real;
+		S.FlyT = S.Fly.Clock(S.FlyT, Real, HomeMaking(), S.FlyWaited);
 		if (S.FlyT < S.Fly.Length())
 		{
 			const AirDesk::Flyover::Shot Shot = S.Fly.At(S.FlyT, S.Show.Groups(), S.Show.Planes());

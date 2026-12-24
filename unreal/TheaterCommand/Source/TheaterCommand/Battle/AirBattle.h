@@ -1262,6 +1262,8 @@ private:
 	bool HomeLay(int32 Piece);
 	void HomeGone();
 	double HomeInto() const;
+	/** It is being painted or laid: the target's shot waits for it a while (AirDesk::Flyover::Clock). */
+	bool HomeMaking() const { return !bHomeDone && HomeMade.IsValid() && (HomePainting.IsValid() || HomeLaid >= 0); }
 	void HomeFighters(double Into, std::vector<AirShow::PlaneOut>& Out) const;
 	void HomeDrawn(std::vector<AirShow::PlaneOut>& Out) const;
 	/** The deck carried on past the drawn tiles to the horizon as one smooth sheet (the art director, 22:37Z: the far
