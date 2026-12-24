@@ -55,7 +55,7 @@ import {
   hasRoom, hostileUnits, worksAgainst, limitAttackers, moveCorps as moveTo, moveCost, nearHarbour, pastStores, probeLine, probeRules, probeWeight, putToSea, railMove, railReach, resolveBattle, sailOn, shipMove, shoreRoom, takeOut, voyagesOf, weekOf, whyNoProbe, worksOf,
 } from './game';
 import { fitCount, fitWave, fits, islandOf, roomForDivision, roomLeft } from './islands';
-import { TWO, remnant, twoOceansOn } from './twooceans';
+import { TWO, longestWaiting, remnant, twoOceansOn } from './twooceans';
 import { blunted } from './wornout';
 import { waitsForStorm } from './stormwait';
 
@@ -3004,7 +3004,8 @@ export function ferry(g: Game, nat: string): void {
   }
   // The ocean runs. (Ruling 190, point 5: the special formation a run of the Pacific's names sails on that run
   // before any other corps, and on no other run while that one is worked: the Marines. None with the far side off.)
-  const runs = oceanRuns(g, nat);
+  // (Release 2, twooceans.ts, behind its switch: the run whose ships have waited longest has the first call on the next corps.)
+  const runs = twoOceansOn(g) ? longestWaiting(g, nat, oceanRuns(g, nat)) : oceanRuns(g, nat);
   const leads = new Set(runs.map((r) => firstOnRun(r.ocean)).filter((x): x is string => !!x));
   const quays = new Set(runs.map((r) => r.from.id));
   for (const run of runs) {

@@ -16,6 +16,8 @@
 // With this on, for every computer staff that ships its army across an ocean:
 //   - a remnant (a corps that can never be more than TWO.whole of a whole one) stands in the guard at home and is
 //     not counted as the army waiting to sail: not in what is raised, nor in what already waits at the quay;
+//   - the ocean whose ships have waited longest has the first call on the next corps that forms. As built the Atlantic's
+//     quay is always served first, so the Pacific's ships stood empty (their bank full) for years at a time;
 //   - the Pacific's army is built up where there is room for one: a harbour that takes only one corps more (an atoll)
 //     is passed over for the next on the same lane;
 //   - a shore whose sea the enemy's fleet keeps closed three months running gives its place in the landing plan to
@@ -48,7 +50,13 @@ export function setTwoOceans(g: Game, on: boolean): boolean {
 /** A corps that can never fill up to a whole one: with the switch on, a guard at home and no part of the army that sails. */
 export const remnant = (g: Game, c: Corps): boolean => twoOceansOn(g) && (c.full ?? 1) < TWO.whole;
 
+/** A month's ocean runs with the one whose ships have the most sailings unused first (ai.ts ferry, its 'bank'); level runs keep their order. */
+export const longestWaiting = <T extends { ocean: string }>(g: Game, nat: string, runs: T[]): T[] => {
+  const bank = (r: T): number => g.flags[`fy:${nat}:${r.ocean}`] ?? 0;
+  return [...runs].sort((a, b) => bank(b) - bank(a));
+};
+
 /** What the switch does as it now stands, for the note under it. */
 export const twoOceansHelp = (g: Game): string => (twoOceansOn(g)
-  ? 'An army for two oceans is on: computer America goes on raising corps for Europe and the Pacific however many beaten garrisons have come home, and tries another shore when a sea stays closed to its ships.'
+  ? 'An army for two oceans is on: computer America goes on raising corps for Europe and the Pacific however many beaten garrisons have come home, sends the next one to the ocean whose ships have waited longest, and tries another shore when a sea stays closed to its ships.'
   : 'An army for two oceans is off: a computer country across the ocean counts every beaten garrison that has come home as part of its army, and stops raising corps when the count is full.');
