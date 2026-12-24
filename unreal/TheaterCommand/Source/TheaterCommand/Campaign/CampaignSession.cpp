@@ -72,6 +72,10 @@ FCampaignSession::~FCampaignSession()
 	{
 		SceneAskRun.Wait();
 	}
+	if (HandAskRun.IsValid())
+	{
+		HandAskRun.Wait();
+	}
 }
 
 namespace
@@ -722,7 +726,16 @@ bool FCampaignSession::CallBattle(const FString& Function, const FString& Argume
 
 bool FCampaignSession::CallRules(const FString& Function, const FString& ArgumentsJson, TSharedPtr<FJsonObject>& OutObject)
 {
-	Settle(); // (an order still being answered on the rules' thread comes first: see MoveAside)
+	// (Speed, tc.Speed.HandAhead.) A hand's questions being asked ahead come first, and their answers are taken: this
+	// may be one of them. Not where this is a question whose answer is kept already, which asks the rules nothing: the
+	// pointer's own questions, asked again every frame it rests, wait for nothing. And before the kept answers are
+	// forgotten below, so that what was asked ahead of a call that changes the war is forgotten with them. (No order is
+	// being answered while a hand is asked for, and no hand is asked for while one is: see HandAhead and Deliver.)
+	if (HandAsk.IsValid() && !(IsQuestion(Function) && TheaterSpeed::RulesMemo() && RulesMemo.Contains(Function + TEXT("|") + ArgumentsJson)))
+	{
+		TakeHandAsk(true);
+	}
+	SettleOrder(); // (an order still being answered on the rules' thread comes first: see MoveAside)
 	if (!bRunning)
 	{
 		return false;
@@ -6610,6 +6623,23 @@ struct FCampaignSession::FSceneAsk
 	std::atomic<bool> bDone{ false };
 };
 
+/** (Speed, tc.Speed.HandAhead) The questions of an army about to be taken in hand, asked beside the war: see HandAhead. */
+struct FCampaignSession::FHandAsk
+{
+	/** The province, the corps as they will be in hand (and in the field, for the railway's sentence), and the army as the tray will name it. */
+	int32 Region = INDEX_NONE;
+	TArray<int32> Ids;
+	FString Army;
+	// What came back, written on the rules' thread and read on the game thread once bDone is set.
+	struct FKept
+	{
+		FString Function, Arguments, Json;
+		double Seconds = 0.0;
+	};
+	TArray<FKept> Kept;
+	std::atomic<bool> bDone{ false };
+};
+
 void FCampaignSession::Order(const FString& Function, const FString& ArgumentsJson, bool bAside, TFunction<FHandNext(const TSharedPtr<FJsonObject>&)>&& InGuess, TFunction<void(const TSharedPtr<FJsonObject>&)>&& InThen)
 {
 	// (one order at a time: the controller takes no order while one is being answered, and an earlier one is taken first)
@@ -6765,6 +6795,12 @@ void FCampaignSession::Order(const FString& Function, const FString& ArgumentsJs
 
 void FCampaignSession::Settle()
 {
+	TakeHandAsk(true); // (tc.Speed.HandAhead: a hand's questions being asked ahead come first, and are kept before whatever follows may forget them)
+	SettleOrder();
+}
+
+void FCampaignSession::SettleOrder()
+{
 	WaitSceneAsk(); // (the month's scene being asked for comes first: the rules answer one thing at a time)
 	if (!Aside.IsValid())
 	{
@@ -6812,6 +6848,7 @@ void FCampaignSession::Settle()
 
 void FCampaignSession::Deliver(bool bWait)
 {
+	TakeHandAsk(bWait); // (tc.Speed.HandAhead: what was asked ahead for a hand is kept once it is in; waited for where an order or a month's scene is about to be asked)
 	if (Aside.IsValid() && (bWait || Aside->bDone.load(std::memory_order_acquire)))
 	{
 		THEATER_SPEED_SCOPE(RulesAnswer);
@@ -6849,6 +6886,140 @@ void FCampaignSession::DropAside()
 	AsideThen = nullptr;
 	SceneAsk.Reset(); // (its Then unrun: the war it was asked of is going)
 	SceneAskRun = TFuture<void>();
+}
+
+void FCampaignSession::HandAhead(int32 RegionId, const FString& Adjective)
+{
+	if (!TheaterSpeed::HandAhead() || !TheaterSpeed::RulesMemo() || CVarRulesAside.GetValueOnGameThread() == 0)
+	{
+		return;
+	}
+	// (never waited for: an order or a month's scene being answered comes first, and one hand is asked for at a time)
+	if (!bRunning || !Host.IsValid() || RegionId == INDEX_NONE || IsAnswering() || SceneAsk.IsValid() || HandAsk.IsValid() || !View.bHumanUp)
+	{
+		return;
+	}
+	// The army as PickUpArmyIn will take it up and RefreshOrders will name it: his corps there that can be ordered, those
+	// in the field, or the town's garrison where nobody stands outside; by its general, or else by the nation's adjective.
+	FString General;
+	TArray<int32> Field, InTown;
+	for (const FViewCorps& Unit : View.Corps)
+	{
+		if (Unit.Region != RegionId || Unit.Nation != View.Human)
+		{
+			continue;
+		}
+		if (General.IsEmpty() && !Unit.General.IsEmpty())
+		{
+			General = Unit.General;
+		}
+		if (Unit.bCanOrder)
+		{
+			(Unit.bInTown ? InTown : Field).Add(Unit.Id);
+		}
+	}
+	if (Field.Num() == 0)
+	{
+		Field = MoveTemp(InTown);
+	}
+	if (Field.Num() == 0 || RulesMemo.Contains(FString(TEXT("reach|")) + ReachArgs(Field)))
+	{
+		return; // (nobody there takes an order; or this hand has been asked for, and nothing has changed the war since)
+	}
+	const double Now = FPlatformTime::Seconds();
+	if (RegionId == HandAskRegion && Now - HandAskAt < 1.0)
+	{
+		return; // (asked a moment ago and not kept: the rules could not say, and are not asked again every frame)
+	}
+	HandAskRegion = RegionId;
+	HandAskAt = Now;
+	const TSharedRef<FHandAsk, ESPMode::ThreadSafe> Job = MakeShared<FHandAsk, ESPMode::ThreadSafe>();
+	Job->Region = RegionId;
+	Job->Ids = MoveTemp(Field);
+	Job->Army = General.IsEmpty() ? FString::Printf(TEXT("the %s army"), *Adjective) : FString::Printf(TEXT("%s's army"), *General);
+	HandAsk = Job;
+	FRulesHost* Rules = Host.Get();
+	// (a thread of its own, as an order's, with a stack as deep: the rules may run inside the game)
+	HandAskRun = AsyncThread([Rules, Job]()
+	{
+		auto Ask = [Rules, &Job](const FString& Question, const FString& Asked) -> FString
+		{
+			const double At = FPlatformTime::Seconds();
+			FString Said, Wrong;
+			if (!Rules->Call(Question, Asked, Said, Wrong))
+			{
+				return FString(); // (the hand asks it again itself, and says what went wrong)
+			}
+			FHandAsk::FKept& Kept = Job->Kept.AddDefaulted_GetRef();
+			Kept.Function = Question;
+			Kept.Arguments = Asked;
+			Kept.Json = Said;
+			Kept.Seconds = FPlatformTime::Seconds() - At;
+			return Said;
+		};
+		// The questions and their arguments as RefreshOrders and the tray's foot ask them, to the character: an answer
+		// kept is found by them. (As an order given aside asks them ahead for the hand it leaves: see Order.)
+		Ask(TEXT("stands"), RegionArgs(Job->Region));
+		const FString ReachJson = Ask(TEXT("reach"), ReachArgs(Job->Ids));
+		TSharedPtr<FJsonObject> Read;
+		if (!ReachJson.IsEmpty() && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(ReachJson), Read) && Read.IsValid())
+		{
+			// (the ground it walks to, as RefreshOrders hands it to the railway's question)
+			TArray<int32> Walked;
+			const TArray<TSharedPtr<FJsonValue>>* Regions = nullptr;
+			if (Read->TryGetArrayField(TEXT("regions"), Regions))
+			{
+				for (const TSharedPtr<FJsonValue>& Value : *Regions)
+				{
+					const TSharedPtr<FJsonObject> Entry = Value->AsObject();
+					bool bAttack = false;
+					FString War;
+					if (!Entry.IsValid())
+					{
+						continue;
+					}
+					Entry->TryGetBoolField(TEXT("attack"), bAttack);
+					Entry->TryGetStringField(TEXT("war"), War);
+					if (!bAttack && War.IsEmpty())
+					{
+						Walked.Add(static_cast<int32>(Entry->GetIntegerField(TEXT("id"))));
+					}
+				}
+			}
+			Ask(TEXT("railShow"), RailShowArgs(Job->Ids, Walked, Job->Army, Job->Ids));
+		}
+		Ask(TEXT("gateLeft"), ReachArgs(Job->Ids)); // (GateLeft's own arguments: the corps in hand, as the reach's)
+		Ask(TEXT("province"), RegionArgs(Job->Region));
+		Job->bDone.store(true, std::memory_order_release);
+	}, 8 * 1024 * 1024);
+}
+
+void FCampaignSession::TakeHandAsk(bool bWait)
+{
+	if (!HandAsk.IsValid())
+	{
+		return;
+	}
+	if (!HandAsk->bDone.load(std::memory_order_acquire))
+	{
+		if (!bWait)
+		{
+			return;
+		}
+		THEATER_SPEED_SCOPE(RulesWait); // (something asked the rules while a hand was still being asked for)
+		HandAskRun.Wait();
+	}
+	const TSharedPtr<FHandAsk, ESPMode::ThreadSafe> Job = MoveTemp(HandAsk);
+	HandAsk.Reset();
+	HandAskRun = TFuture<void>();
+	for (FHandAsk::FKept& Kept : Job->Kept)
+	{
+		TheaterSpeed::NoteRulesCall(Kept.Function, Kept.Seconds, false);
+		if (TheaterSpeed::RulesMemo() && IsQuestion(Kept.Function))
+		{
+			RulesMemo.Add(Kept.Function + TEXT("|") + Kept.Arguments, MoveTemp(Kept.Json));
+		}
+	}
 }
 
 void FCampaignSession::WaitSceneAsk()

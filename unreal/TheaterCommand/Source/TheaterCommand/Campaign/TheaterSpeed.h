@@ -291,6 +291,15 @@ class APlayerController;
  *                         the staff's widening with it) is worked out on the rules' own thread, as an order's answer is,
  *                         and fills the card a frame or a few later. 0: the forecast in the press's frame, as before.
  *                         The same card either way.
+ *   tc.Speed.HandAhead    1 (default, 24 December 2026, from the Mac's campaign logs of the 23rd, where the frame in
+ *                         which an army was taken in hand was 42 to 72 ms long, 15 to 20 of it the rules' answers):
+ *                         while the pointer rests on one of the player's flags that is not in hand, what its army will
+ *                         ask of the rules as it is taken up (stands, reach, railShow, gateLeft, province) is asked on
+ *                         the rules' own thread, beside the war, and kept as tc.Speed.RulesMemo keeps a question's
+ *                         answer, so the press finds them answered (FCampaignSession::HandAhead). They are questions:
+ *                         nothing in the war changes, the table takes every key and press meanwhile, and anything else
+ *                         asked of the rules that is not already kept waits for them first. Needs tc.Speed.RulesAside
+ *                         and tc.Speed.RulesMemo. 0: asked in the press's frame, as before. The same answers either way.
  *   tc.Speed.WarSpread    1 (default): a war begun or continued from the opening screen puts a plate over the screen at
  *                         once; the rules start it a few frames on, and the table is laid under the plate a step a
  *                         frame (the land, the towns, the holders, the armies, the works, the season, the war's marks,
@@ -499,6 +508,7 @@ namespace TheaterSpeed
 	bool PieceShade(); // (tc.Speed.PieceShade) a piece's model made again keeps the shadow the table gave the piece: false throws one until the eye has been close, as before
 	bool PieceStill(); // (tc.Speed.PieceStill) a piece's body without a wake is a still model: false a plain procedural mesh, as before
 	bool CardAside(); // (tc.Speed.CardAside) the attack card's forecast asked on the rules' thread: false in the press's frame, as before
+	bool HandAhead(); // (tc.Speed.HandAhead) what an army asks as it is taken in hand, asked ahead on the rules' thread while the pointer rests on its flag: false in the press's frame, as before
 	bool WarSpread(); // (tc.Speed.WarSpread) a war begun is laid a step a frame under a plate: false all in the press's frame, as before
 	bool SaveAside(); // (tc.Speed.SaveAside) the month's save written out off the game thread: false in the month's frames, as before
 	bool NationsAside(); // (tc.Speed.NationsAside) the opening screen's countries worked out on the rules' thread: false in the press's frame, as before
