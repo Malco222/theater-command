@@ -2182,7 +2182,12 @@ function lookAcross(g: Game, nat: string, from: Region, to: Region, reach: Retur
  * too, with the reason: a coast under an enemy sky is offered to no landing force, and this says why. The crossing
  * named as the plan comes first, with a safer way to the same shore after it when there is one.
  */
-export function crossingsOf(g: Game, nat: string, o: { short?: boolean } = {}): CrossingOutlook[] {
+export function crossingsOf(g: Game, nat: string, o: { short?: boolean; every?: boolean } = {}): CrossingOutlook[] {
+  // (The playtest of 24 December 2026, second look, finding 8: the player's next aim names a shore that leads
+  // somewhere, and the safest beach of a country is often an island with nothing behind it.) Asked for `every`, the
+  // answer is every crossing nothing bars today, to each beach from each port, not the one safest for each stretch
+  // of shore: the same looks, nothing more reckoned. The page and the computer do not ask for it.
+  const every: CrossingOutlook[] = [];
   const n = g.nations[nat];
   if (!seaWar(g) || !n?.alive || !n.atWar.length) return [];
   // One port for each stretch of water: the one with most of this nation's troops on its quays.
@@ -2237,6 +2242,7 @@ export function crossingsOf(g: Game, nat: string, o: { short?: boolean } = {}): 
           const look = lookAcross(g, nat, p, c, reach);
           if (!look) continue;
           const row: CrossingOutlook = { ...look, foe, owner, home, planned: false };
+          if (o.every && row.bar === null) every.push(row);
           if (better(row, best)) best = row;
           if (won(row) < Infinity && (!hope || won(row) < won(hope) - 1e-9)) hope = row;
           if (o.short && row.barred === 'sea' && (!short || row.path.length < short.path.length)) short = row;
@@ -2261,6 +2267,7 @@ export function crossingsOf(g: Game, nat: string, o: { short?: boolean } = {}): 
     const listed: CrossingOutlook[] = out.filter((x) => x.foe === foe && x.owner === owner && x.home === home);
     if (short && listed.length && listed.every((x) => x.barred !== 'sea' && x.path.length > short!.path.length)) out.push({ ...short, short: true });
   }
+  if (o.every) return every;
   // The enemy's own country first, then the safest.
   return out.sort((a, b) => Number(b.planned) - Number(a.planned) || Number(b.home) - Number(a.home) || Number(a.bar !== null) - Number(b.bar !== null) || a.account.risk - b.account.risk || a.to.id - b.to.id);
 }
