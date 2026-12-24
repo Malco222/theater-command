@@ -1,0 +1,46 @@
+{
+  "_about": "Wars of a country's own choosing (release 2; Brian, 24 December 2026, of the anything goes setting: 'make sure the historical parts you keep bringing up about when countries actually attack as well as the size of their armies. Don't apply to that. I want that game mode to be like a sandbox where it's completely different and not tied to historical timelines and events'; src/campaign/ownwars.ts). Read only where noScript(g) says yes: the last stop of the history dial with the switch on. There history's list of great attacks (open.json, 'ops') is not read at all. In its place every staff is dealt a will of its own from the war's seed, and looks over its own frontier for a neighbour worth the march. No month, no name of a country and no order of battle stands in this file.",
+  "leave": ["JAP", "USA"],
+  "_leave": "Countries whose going to war is decided by the Pacific's own rules (pacific.ts, readiness.ts, roads.ts), as in openings.json. They may still be marked by a neighbour, and their nerve is dealt like anyone's.",
+  "will": {
+    "_about": "Dealt once a war to each country. 'content': the chance that it starts no war of its own choosing in this campaign (it still defends itself, helps its friends and presses a claim). 'wakes': the first month it may begin to bring an army up, dealt between the two, early months likelier ('early' is the power the draw is raised to). 'keen': the monthly chance that it acts once it has a mark. 'bar': how many times the army it would meet its own free army must count. 'prep': the months its army takes to come up, one to this many.",
+    "content": 0.3,
+    "wakes": [2, 30],
+    "early": 1.5,
+    "keen": [0.08, 0.26],
+    "bar": [1.15, 1.8],
+    "prep": 3
+  },
+  "mark": {
+    "_about": "How a staff chooses among its neighbours: a grudge dealt from the seed for the pair, what the neighbour's ground is worth beside its own ('vp', 'fac' and 'oil' say how a province counts), and how far its army outnumbers the one it would meet. The best mark is taken if it reaches 'least'. 'friends': the share of the free army of the neighbour's allies that is counted with his own, whole where they stand on the staff's frontier too. 'held': while the army is coming up the mark is kept as long as the numbers stay above this share of the bar. 'behind': a neighbour at war with this share of the staff's own army standing beside its ground is not left at its back. 'rest': the months after a war of its own choosing in which a staff begins no other.",
+    "grudge": 0.4,
+    "prize": 0.4,
+    "odds": 0.2,
+    "vp": 1,
+    "fac": 1.5,
+    "oil": 4,
+    "least": 0.3,
+    "friends": 0.3,
+    "held": 0.75,
+    "behind": 0.5,
+    "rest": 10
+  },
+  "march": {
+    "_about": "The blow itself. 'odds': the strength ratio on the frontier it takes to bring the army up (0.9 of it) and to march. 'push': the months the war is pressed once begun.",
+    "odds": 1.15,
+    "push": 4
+  },
+  "friend": {
+    "_about": "A friend's war. A member of an alliance whose fellow member is at war with a country it is itself at peace with may go to war beside it: each month with 'chance' times its loyalty (openings.json, 'taste'), times 'attacked' where the friend was the one attacked, and by 'need' more for a friend in the worst trouble. Only against a country it can come at: over a frontier, or by sea with shipping of its own ('sea' months or fewer is not asked: any coast will do).",
+    "chance": 0.1,
+    "attacked": 1.6,
+    "need": 1.5,
+    "push": 2
+  },
+  "nerve": {
+    "_about": "Every staff's nerve, dealt from the seed in place of open.json's national characters: the strength ratio at which it opens an offensive, the one below which it calls it off, and the odds a single attack needs.",
+    "attackAt": [1.2, 1.75],
+    "persist": [0.82, 0.98],
+    "minOdds": [1.25, 1.45]
+  }
+}

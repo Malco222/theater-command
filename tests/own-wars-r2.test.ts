@@ -1,0 +1,282 @@
+// Wars of a country's own choosing (release 2; Brian, 24 December 2026, of the anything goes setting: "make sure the
+// historical parts you keep bringing up about when countries actually attack as well as the size of their armies. Don't
+// apply to that. I want that game mode to be like a sandbox where it's completely different and not tied to historical
+// timelines and events"). src/campaign/ownwars.ts: read only at the last stop of the history dial with no script.
+import { describe, expect, it } from 'vitest';
+import ownData from '../data/campaign/ownwars.json';
+import { allied, atWar, createGame, setWar } from '../src/campaign/game';
+import { ANYTHING, noScript } from '../src/campaign/noscript';
+import { isOpeningOp, pounceRead, pounceTold, setOpenings } from '../src/campaign/opening';
+import { FRIEND_OP, OWN, OWN_OP, behind, choosesOwn, covets, facing, friendCalls, isOwnOp, markOf, nerveDealt, numbersOn, ownOps, wants, willOf } from '../src/campaign/ownwars';
+import { loadGame, saveGame } from '../src/campaign/save';
+import { decide, ops, opsOf, startOpen, temper } from '../src/campaign/staff';
+import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
+import type { Game } from '../src/campaign/types';
+
+/** A grand campaign's first month at the last stop of the dial, with no script unless told otherwise. */
+function sandbox(me: string | null = null, seed = 1, script = false, stop = ANYTHING): Game {
+  const g = startOpen(createGame(seed, me as unknown as string));
+  g.flags.hist = stop;
+  if (me) { for (let k = 0; !humanUp(g) && k < 80; k++) stepAI(g); beginHuman(g); }
+  setOpenings(g, true);
+  if (!script) g.flags.noscript = 1;
+  return g;
+}
+const clone = (g: Game): Game => loadGame(saveGame(g))!;
+/** Everybody at peace, outside every alliance: the map and the armies of the first month with no quarrel on it. */
+function calm(g: Game): Game {
+  for (const n of Object.values(g.nations)) { n.atWar = []; n.align = 'neutral'; n.league = false; }
+  for (const k of Object.keys(g.flags)) if (k.startsWith('war:')) delete g.flags[k];
+  g.supplyDirty = true;
+  return g;
+}
+/** A country's field army set to so many divisions, share and share alike. */
+function army(g: Game, nat: string, divs: number): void {
+  const cs = g.corps.filter((c) => c.nat === nat && !c.dead);
+  for (const c of cs) { c.divs = divs / cs.length; c.str = 1; }
+}
+/** The first seed from `from` on whose war deals what is asked. */
+const seedWhere = (want: (g: Game) => boolean, me: string | null = null): Game => {
+  for (let s = 1; s < 60; s++) { const g = calm(sandbox(me, s)); if (want(g)) return g; }
+  throw new Error('no such seed');
+};
+const awake = (g: Game, nat: string): boolean => !willOf(g, nat).content;
+const news = (g: Game): string => g.headlines.map((h) => h.text).join('\n');
+
+describe('where it reads', () => {
+  it('only at anything goes with the switch on: everywhere else the staffs keep history\'s list and history\'s nerve', () => {
+    for (const g of [sandbox(null, 1, true), sandbox(null, 1, false, 4), sandbox(null, 1, false, 3)]) {
+      expect(noScript(g)).toBe(false);
+      expect(choosesOwn(g, 'GER')).toBe(false);
+      expect(ownOps(g, 'GER')).toEqual([]);
+      expect(nerveDealt(g, 'GER')).toBeNull();
+      expect(opsOf(g, 'GER').slice(0, ops('GER').length)).toEqual(ops('GER'));
+      expect(opsOf(g, 'GER').some((o) => isOwnOp(o) || o.id.startsWith(FRIEND_OP))).toBe(false);
+      expect(markOf(g, 'GER')).toBeNull();
+    }
+  });
+
+  it('never chooses for the player, nor for the two countries whose wars are the Pacific\'s', () => {
+    const g = sandbox('GER');
+    expect(choosesOwn(g, 'GER')).toBe(false);
+    expect(ownOps(g, 'GER')).toEqual([]);
+    for (const nat of OWN.leave) expect(choosesOwn(g, nat)).toBe(false);
+    expect(choosesOwn(g, 'FRA')).toBe(true);
+  });
+
+  it('names no country but those left alone, and no month of the year', () => {
+    const g = sandbox();
+    const { leave, _leave, _about, ...rest } = ownData as unknown as Record<string, unknown>;
+    void leave; void _leave; void _about;
+    const words = JSON.stringify(rest).split(/[^A-Za-z]+/);
+    for (const id of Object.keys(g.nations)) expect(words).not.toContain(id);
+    expect(ownOps(g, 'GER').every((o) => o.season === undefined && o.from === undefined && o.to === undefined)).toBe(true);
+  });
+});
+
+describe('history\'s great attacks', () => {
+  it('keep their places in the list and can never be taken up', () => {
+    const g = sandbox();
+    for (const nat of ['GER', 'SOV', 'ITA', 'ROM', 'FIN']) {
+      const past = opsOf(g, nat).slice(0, ops(nat).length);
+      expect(past.map((o) => o.id)).toEqual(ops(nat).map((o) => o.id));
+      for (const o of past) { expect(o.declare).toBeUndefined(); expect(o.landings).toBeUndefined(); expect(o.chance).toBe(0); expect(o.if).toEqual(['alive:']); }
+    }
+  });
+
+  it('one being prepared when the switch goes on is stood down', () => {
+    const g = sandbox(null, 1, true);
+    g.flags['st:op:GER'] = 1; g.flags['st:opAt:GER'] = g.turn;
+    g.flags.noscript = 1;
+    decide(g, 'GER');
+    expect(g.flags['st:op:GER']).toBeUndefined();
+  });
+
+  it('the list is as long in the last month as in the first, so a choice under way keeps its place', () => {
+    const g = sandbox();
+    const at = (): string[] => opsOf(g, 'ROM').map((o) => o.id);
+    const first = at();
+    g.turn = 40; setWar(g, 'ROM', 'BUL'); g.nations.HUN.alive = false;
+    expect(at()).toEqual(first);
+  });
+});
+
+describe('what a country is dealt', () => {
+  it('is the same all through one war and in a loaded one, inside the ranges, and differs from war to war', () => {
+    const g = sandbox(null, 7), W = OWN.will;
+    let content = 0, all = 0;
+    for (const nat of Object.keys(g.nations)) {
+      const w = willOf(g, nat);
+      expect(willOf(clone(g), nat)).toEqual(w);
+      expect(w.wakes).toBeGreaterThanOrEqual(W.wakes[0]); expect(w.wakes).toBeLessThanOrEqual(W.wakes[1]);
+      expect(w.keen).toBeGreaterThanOrEqual(W.keen[0]); expect(w.keen).toBeLessThanOrEqual(W.keen[1]);
+      expect(w.bar).toBeGreaterThanOrEqual(W.bar[0]); expect(w.bar).toBeLessThanOrEqual(W.bar[1]);
+      expect([1, 2, 3]).toContain(w.prep);
+      all++; if (w.content) content++;
+    }
+    expect(content / all).toBeGreaterThan(0.1); expect(content / all).toBeLessThan(0.55);
+    const wakes = [1, 2, 3, 4, 5, 6].map((s) => willOf(sandbox(null, s), 'GER').wakes);
+    expect(new Set(wakes).size).toBeGreaterThan(3);
+  });
+
+  it('the nerve is dealt too: a small country opens an offensive as a great one does', () => {
+    const g = sandbox();
+    expect(temper(sandbox(null, 1, true), 'NOR').attackAt).toBeGreaterThan(50);
+    for (const nat of ['NOR', 'GRE', 'GER', 'SOV']) expect(temper(g, nat).attackAt).toBeLessThan(4);
+  });
+});
+
+describe('the neighbour a staff marks', () => {
+  it('stands on its own frontier, is weaker by its own bar, and nobody is marked before the staff wakes', () => {
+    let marks = 0;
+    for (let s = 1; s <= 4; s++) {
+      const g = calm(sandbox(null, s));
+      for (const nat of Object.keys(g.nations)) {
+        const w = willOf(g, nat);
+        g.turn = 1;
+        if (w.wakes > 1) expect(markOf(g, nat)).toBeNull();
+        g.turn = 40;
+        const x = markOf(g, nat);
+        if (!x) continue;
+        marks++;
+        expect(w.content).toBe(false);
+        expect(facing(g, nat, x)).toBe(true);
+        expect(numbersOn(g, nat, x)).toBeGreaterThanOrEqual(w.bar);
+      }
+    }
+    expect(marks).toBeGreaterThan(12);
+  });
+
+  it('is not the same in every war', () => {
+    const seen = new Set<string>();
+    for (let s = 1; s <= 14; s++) { const g = calm(sandbox(null, s)); g.turn = 40; seen.add(markOf(g, 'GER') ?? '-'); }
+    expect(seen.size).toBeGreaterThan(3);
+  });
+
+  it('is never a friend, never one it is at war with, and nobody at all while the last such war is fresh', () => {
+    const g = seedWhere((h) => { h.turn = 40; return markOf(h, 'GER') !== null; });
+    const x = markOf(g, 'GER')!;
+    const f = clone(g); f.nations.GER.align = 'axis'; f.nations[x].align = 'axis';
+    expect(allied(f, 'GER', x)).toBe(true); expect(markOf(f, 'GER')).not.toBe(x);
+    const w = clone(g); setWar(w, 'GER', x);
+    expect(markOf(w, 'GER')).not.toBe(x);
+    const r = clone(g); r.flags['own:last:GER'] = 40 - OWN.mark.rest + 1;
+    expect(markOf(r, 'GER')).toBeNull();
+    r.flags['own:last:GER'] = 40 - OWN.mark.rest;
+    expect(markOf(r, 'GER')).toBe(x);
+  });
+
+  it('is let go when its army grows past the bar, a little later once the staff\'s own is coming up', () => {
+    const g = seedWhere((h) => { h.turn = 40; return markOf(h, 'GER') === 'POL'; });
+    const bar = willOf(g, 'GER').bar;
+    army(g, 'GER', 60); army(g, 'POL', 60 / (bar * 0.9));
+    const k = numbersOn(g, 'GER', 'POL');
+    expect(k).toBeLessThan(bar); expect(k).toBeGreaterThan(bar * OWN.mark.held);
+    expect(covets(g, 'GER', 'POL', false)).toBe(false);
+    expect(covets(g, 'GER', 'POL', true)).toBe(true);
+    army(g, 'POL', 60);
+    expect(covets(g, 'GER', 'POL', true)).toBe(false);
+  });
+
+  it('is weighed with the friends who would stand beside it', () => {
+    const g = calm(sandbox());
+    const alone = numbersOn(g, 'GER', 'BEL');
+    g.nations.BEL.align = 'allies'; g.nations.FRA.align = 'allies';
+    expect(numbersOn(g, 'GER', 'BEL')).toBeLessThan(alone * 0.6);
+  });
+
+  it('is not marched on with a warring neighbour\'s army standing at the staff\'s back', () => {
+    const g = calm(sandbox());
+    army(g, 'GER', 60); army(g, 'POL', 60);
+    expect(behind(g, 'GER', 'DEN')).toBeNull(); // at peace with everyone: watched, not feared
+    setWar(g, 'POL', 'LIT');
+    expect(behind(g, 'GER', 'DEN')).toBe('POL');
+    expect(behind(g, 'GER', 'POL')).toBeNull(); // the one it goes for is in front of it
+  });
+});
+
+describe('the war itself', () => {
+  /** Poland in the player's hands, and a Germany that has its eye on it. */
+  const poland = (): Game => {
+    const g = seedWhere((h) => { h.turn = 40; army(h, 'GER', 90); return awake(h, 'GER') && markOf(h, 'GER') === 'POL' && pounceRead(h, 'GER', 'POL', false, true) !== null; }, 'POL');
+    return g;
+  };
+
+  it('the army comes up, the player is warned, and war is declared with its reason when it is up', () => {
+    const g = poland(), prep = willOf(g, 'GER').prep;
+    let up = -1, war = -1;
+    for (let m = 0; m < 60 && war < 0; m++) {
+      decide(g, 'GER');
+      const op = opsOf(g, 'GER')[(g.flags['st:op:GER'] ?? 0) - 1];
+      if (up < 0 && isOwnOp(op)) {
+        up = g.turn;
+        expect(op.id).toBe(`${OWN_OP}POL`);
+        expect(isOpeningOp(op)).toBe(true);
+        expect(news(g)).toContain('Germany is bringing its army up to your frontier: its staff wants');
+      }
+      if (g.flags['st:go:GER'] === g.turn) war = g.turn;
+      g.turn++;
+    }
+    expect(up).toBeGreaterThan(0);
+    expect(war - up).toBeGreaterThanOrEqual(prep);
+    expect(pounceTold(g, 'GER', 'POL', 'go', 1, [], true)).toMatch(/^Its staff wants .+ and reckons its army the stronger\.$/);
+    expect(g.flags['own:last:GER']).toBe(g.turn);
+  });
+
+  it('is called off, and the player told, when he mans the frontier', () => {
+    const g = poland();
+    for (let m = 0; m < 60 && !g.flags['st:op:GER']; m++) { decide(g, 'GER'); if (!g.flags['st:op:GER']) g.turn++; }
+    expect(g.flags['st:op:GER']).toBeTruthy();
+    army(g, 'POL', 200); g.turn++;
+    decide(g, 'GER');
+    expect(g.flags['st:op:GER']).toBeUndefined();
+    expect(news(g)).toContain('stood its army down from your frontier');
+  });
+
+  it('says what it is for: oil before factories, and the ground on the frontier where there is neither', () => {
+    const g = calm(sandbox());
+    const oil = g.regions.find((r) => r.oil && !r.overseas && r.ctrl === 'ROM');
+    if (oil) expect(wants(g, 'HUN', 'ROM')).toBe(`the oil of ${oil.name}`);
+    for (const r of g.regions) r.oil = false;
+    expect(wants(g, 'GER', 'FRA')).toMatch(/^the factories of /);
+    for (const r of g.regions) r.fac = 0;
+    expect(g.regions.some((r) => r.name === wants(g, 'GER', 'FRA') && r.nb.some((j) => g.regions[j].ctrl === 'GER'))).toBe(true);
+  });
+});
+
+describe('a friend\'s war', () => {
+  const trio = (): Game => {
+    const g = calm(sandbox());
+    g.nations.FRA.align = 'allies'; g.nations.BEL.align = 'allies'; g.nations.UK.align = 'allies';
+    setWar(g, 'GER', 'BEL'); g.flags['war:GER:BEL'] = g.turn;
+    return g;
+  };
+
+  it('is joined by a fellow member who can come at the enemy, by land or over the sea, and by nobody else', () => {
+    const g = trio();
+    expect(friendCalls(g, 'FRA', 'GER')).toBe('BEL');
+    expect(friendCalls(g, 'UK', 'GER')).toBe('BEL');
+    expect(friendCalls(g, 'NED', 'GER')).toBeNull(); // in no alliance
+    g.nations.UK.sealift = 0;
+    if (!facing(g, 'UK', 'GER')) expect(friendCalls(g, 'UK', 'GER')).toBeNull();
+    expect(friendCalls(g, 'FRA', 'SOV')).toBeNull(); // no friend is fighting it
+  });
+
+  it('over the sea only against the friend\'s chief enemy', () => {
+    const g = trio();
+    setWar(g, 'NOR', 'BEL');
+    expect(friendCalls(g, 'UK', 'NOR')).toBeNull();
+    expect(friendCalls(g, 'UK', 'GER')).toBe('BEL');
+  });
+
+  it('comes sooner or later to a faithful friend, at once and with its reason, and to none at stop 4', () => {
+    const g = trio();
+    for (let m = 0; m < 80 && g.flags['st:go:FRA'] !== g.turn; m++) { g.turn++; decide(g, 'FRA'); }
+    const op = opsOf(g, 'FRA')[(g.flags['st:goOp:FRA'] ?? 0) - 1];
+    expect(op.id).toBe(`${FRIEND_OP}GER`);
+    expect(op.news).toBe('It stands by Belgium, which was attacked.');
+    expect(atWar(g, 'FRA', 'GER')).toBe(false); // declared as its army's month is played (ai.ts), not while it decides
+    const h = trio(); h.flags.hist = 4;
+    expect(friendCalls(h, 'FRA', 'GER')).toBeNull();
+  });
+});
