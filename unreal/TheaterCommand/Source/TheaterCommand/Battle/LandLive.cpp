@@ -754,6 +754,16 @@ namespace
 		// and the line mended by her at 06:23Z, who also set it here, with the rows that change no result.
 		// The rules do not read the key: the screen does (LandBattleCommand.cpp, LandBattleScreen.cpp).)
 		{ TEXT("freeview"), TEXT("A free camera in battle"), TEXT("Your own view of the battle tilts all the way from straight down to almost level with the ground (Shift with W or S). I gives the hill view: a look along the ground from higher up and further back, as from a hill. J locks the view on the unit in hand, and so does a second click on it: the view follows it, and still turns, tilts and zooms as you wish, until you move it elsewhere or press J again. Off: the view as before. A change takes effect from the next battle. Only how you watch: no result changes."), TEXT("TheaterLandNoFreeView"), false, TEXT("TheaterLandRuleFreeView") },
+		// (Fighting on after the break, release 2: Brian, 26 November 2026, 03:53Z, "i feel like the battles end abruptly"
+		// and "if the enemy retreats, i have the option to continue on with the battle or end it". When an army breaks in a
+		// battle a player fights, it does not end at once: the clock stands and a player who won chooses PURSUE or END THE
+		// BATTLE; a computer general that won chooses at its own sight. END is the battle as it ends today, to the figure;
+		// PURSUE fights on with the verdict fixed, the broken army only falling back, until the last of it is off the field,
+		// either player ends it, or a day's length from the break is up (the rules' sim.pursue, "After the break";
+		// tests/land-pursue). It is NOT looks only: a pursuit changes what the broken army loses, never who wins. Off here;
+		// -TheaterLandRulePursue turns it on for a run, -TheaterLandNoPursue off. The name and the line are the UI
+		// director's (26 November, 13:32Z and 18:12Z), with the broken army's own END added.)
+		{ TEXT("pursue"), TEXT("Winners choose whether to pursue a broken army"), TEXT("When an army breaks, the battle need not end there. If yours has won, the clock stands while you choose: pursue the broken army until the last of it has left the field, for at most a day's length from the break, or end the battle at once. You can call a pursuit off at any time. A computer army that wins chooses for itself, by what it can see. A broken army falls back to its own edge of the field; when it is yours, you choose its way back, can hurry it, and can end the battle there. Off: the battle ends the moment an army breaks, as before. This changes what a beaten army loses, never who wins. A change takes effect from the next battle."), TEXT("TheaterLandNoPursue"), false, TEXT("TheaterLandRulePursue") },
 	};
 	const TCHAR* const RulesSection = TEXT("TheaterCommand.LandRules");
 }
@@ -1027,10 +1037,12 @@ void FLandLive::Answers(TArray<FAnswer>& Out)
 	}
 }
 
-double FLandLive::TimeOf(const std::string& Delta, bool& bOutLast)
+double FLandLive::TimeOf(const std::string& Delta, bool& bOutLast, bool& bOutAsk)
 {
-	// {"t":12.3,"end":12.3,... : the rules write t first, and end straight after it on the battle's last delta.
+	// {"t":12.3,"end":12.3,... : the rules write t first, and end straight after it on the battle's last delta; or
+	// "ask":true there while the player who won has not chosen between PURSUE and END (release 2, `pursue`).
 	bOutLast = false;
+	bOutAsk = false;
 	if (Delta.compare(0, 5, "{\"t\":") != 0)
 	{
 		return -1.0;
@@ -1043,6 +1055,7 @@ double FLandLive::TimeOf(const std::string& Delta, bool& bOutLast)
 		return -1.0;
 	}
 	bOutLast = std::strncmp(Past, ",\"end\":", 7) == 0;
+	bOutAsk = std::strncmp(Past, ",\"ask\":true", 11) == 0;
 	return T;
 }
 
@@ -1123,6 +1136,9 @@ uint32 FLandLive::Run()
 	const bool bEmptyPieces = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandEmptyPieces"));
 	bool bNeedPiece = true;
 	bool bDeploying = bSetup;
+	// (after the break, release 2 `pursue`: the player who won is asked and the rules fight nothing more until he
+	// answers, so no more is asked of them; an order they take while he is asked is his answer)
+	bool bAsked = false;
 	const double HeaderAt = FPlatformTime::Seconds();
 	while (!bStopping.load())
 	{
@@ -1155,6 +1171,7 @@ uint32 FLandLive::Run()
 			// (a block placed stands its men again: the next piece starts them afresh; begun, the clock runs)
 			if (A.bOk && (Asked.Kind == TEXT("place") || Asked.Kind == TEXT("drawup"))) bNeedPiece = true;
 			if (A.bOk && Asked.Kind == TEXT("begin")) { bDeploying = false; bNeedPiece = true; }
+			if (A.bOk && Asked.Kind == TEXT("order") && bAsked) { bAsked = false; bNeedPiece = true; }
 			// (the hedges in, the blocks on their lines hide: their men stand again; given or not, the clock may run)
 			if (Asked.Kind == TEXT("hedges"))
 			{
@@ -1168,7 +1185,7 @@ uint32 FLandLive::Run()
 		const double Target = WantT.load() + AheadT.load();
 		const double Now = FoughtT.load();
 		const bool bFieldWait = !bFieldIn.load() && FPlatformTime::Seconds() - HeaderAt < 20.0;
-		const bool bBehind = !bDeploying && !bFieldWait && !bOver.load() && LandLivePace::Due(Now, Target, bEmptyPieces);
+		const bool bBehind = !bDeploying && !bFieldWait && !bOver.load() && !bAsked && LandLivePace::Due(Now, Target, bEmptyPieces);
 		if (bNeedPiece || bBehind)
 		{
 			// At most half a battle second a call, so orders given meanwhile wait no longer than that.
@@ -1188,8 +1205,8 @@ uint32 FLandLive::Run()
 			if (Ms > MostStepMs.load()) MostStepMs.store(Ms);
 			const FTCHARToUTF8 Narrow(*Answer);
 			std::string Delta(Narrow.Get(), static_cast<size_t>(Narrow.Length()));
-			bool bLast = false;
-			const double T = TimeOf(Delta, bLast);
+			bool bLast = false, bAsk = false;
+			const double T = TimeOf(Delta, bLast, bAsk);
 			if (T < 0.0)
 			{
 				Fail(TEXT("TC.landTo's answer is not a delta"));
@@ -1218,6 +1235,7 @@ uint32 FLandLive::Run()
 			Deltas.Enqueue(MoveTemp(Delta));
 			FoughtT.store(T);
 			if (bLast) bOver.store(true);
+			bAsked = bAsk;
 			bNeedPiece = false;
 			bDidSomething = true;
 		}

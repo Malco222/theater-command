@@ -1909,6 +1909,31 @@ void ALandBattle::GeneralDo(const FString& Word)
 			S.GeneralIn.bFollow = false;
 		}
 	}
+	// (After the break, release 2, the battle rule `pursue`: his answer while he is asked, PURSUE or END THE BATTLE; his
+	// pursuit called off; or the battle ended where his own army broke and is pursued. Only once the clock shown has come
+	// up to the break, and once: the rules refuse whatever else is not his to give, sim.ts afterCommand. The question's
+	// first half second takes no press: it comes up unasked, and a click or a key meant for the field must not answer it.
+	// A clock he had stopped runs again: the battle goes on, to its end or into the pursuit.)
+	else if (Word == TEXT("pursue") || Word == TEXT("endbattle"))
+	{
+		const bool bHisAsk = S.AfterUp > 0.5, bHisRun = S.Rec.After == 2 && S.Rec.Me >= 0 && S.Battle >= S.Rec.AfterAt - 1e-6;
+		if (S.Rec.bLive && !S.Rec.bOver && S.AfterSent == 0 && (bHisAsk || (bHisRun && Word == TEXT("endbattle"))))
+		{
+			S.AfterSent = S.Rec.After;
+			S.AfterUp = 0.0;
+			OrderLive(FString(Word == TEXT("pursue") ? TEXT("{\"do\":\"land:pursue\"}") : TEXT("{\"do\":\"land:end\"}")));
+			if (S.Speed <= 0.0)
+			{
+				SetSpeed(1.0);
+			}
+		}
+	}
+	// (and ALL FALL BACK, pressed once an army has broken: not asked, and said why; the UI director's words, 26 November,
+	// 21:27Z, as the rules' own fallBackWhy has them)
+	else if (Word == TEXT("allback") && S.Rec.After == 2)
+	{
+		Say(S.Rec.AfterWinner == S.Rec.Me ? "YOUR ARMY IS PURSUING: TO STOP, CALL OFF THE PURSUIT" : "YOUR ARMY HAS BROKEN AND IS ALREADY FALLING BACK");
+	}
 	// (ALL FALL BACK is for his whole army, so it is answered before "pick up a unit first": with nothing in hand it was
 	// refused, and the button for the whole army did nothing until a unit was picked up. The R2 Mac pass of 25 November 2026.)
 	else if (Word == TEXT("allback"))

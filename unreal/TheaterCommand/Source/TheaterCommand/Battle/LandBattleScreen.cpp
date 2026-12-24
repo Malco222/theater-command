@@ -119,18 +119,28 @@ namespace
 	}
 
 	/**
+	 * After the break (release 2, the battle rule `pursue`): the question PURSUE or END THE BATTLE is up. It holds the
+	 * screen as ALL FALL BACK's does, over his map and the film alike: its two buttons answer it, and P for PURSUE.
+	 */
+	bool AfterAsking(const FLandBattleState* S)
+	{
+		return S && S->General.bOn && !S->bCard && S->AfterUp > 0.0;
+	}
+
+	/**
 	 * ALL FALL BACK's question is up (release 1.5): until it is answered it holds the screen. Only its two buttons and Esc
 	 * answer it; the view's own keys, the wheel and the pause still move and stop the clock; no click, drag or order key
 	 * reaches the field (the 1.5 pre-check, 23 November 17:34Z: it lit its buttons and caught Esc, and nothing more).
 	 */
 	bool AllBackAsking(const FLandBattleState* S)
 	{
-		return S && S->General.bOn && !S->General.bFilm && !S->bCard && S->General.bAllBackAsk && !S->General.bAllBack;
+		// (and so does the question after the break)
+		return AfterAsking(S) || (S && S->General.bOn && !S->General.bFilm && !S->bCard && S->General.bAllBackAsk && !S->General.bAllBack);
 	}
 
 	bool AllBackAnswer(const FString& Action)
 	{
-		return Action == TEXT("general:allback:yes") || Action == TEXT("general:allback:no");
+		return Action == TEXT("general:allback:yes") || Action == TEXT("general:allback:no") || Action == TEXT("general:pursue") || Action == TEXT("general:endbattle");
 	}
 
 	/** Whether each name on his screen finds room of its own (release 2, the trial word "tagroom"; LandTags.h).
@@ -714,7 +724,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 
 	// ---- ALL FALL BACK's question (release 1.5; Brian, 23 November 14:47Z): asked once, in the middle of the screen;
 	// ALL FALL BACK gives the order, KEEP FIGHTING (or Esc) takes the question away. ----
-	if (bGeneral && S.General.bAllBackAsk && !S.General.bAllBack && !S.bCard)
+	if (bGeneral && S.General.bAllBackAsk && !S.General.bAllBack && !S.bCard && !AfterAsking(&S))
 	{
 		const FSlateFontInfo HeadFace = Serif(TEXT("Bold"), 17.0f), LineFace = Typed(10.0f);
 		const double QW = FMath::Min(520.0, FMath::Max(300.0, Size.X - 40.0)), Inner = QW - 44.0;
@@ -734,6 +744,61 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		QLine += 16.0;
 		const double Next = Button(TEXT("ALL FALL BACK"), TEXT("general:allback:yes"), QX + 22.0, QLine, true, 16);
 		Button(TEXT("KEEP FIGHTING  ESC"), TEXT("general:allback:no"), Next, QLine, false, 16);
+	}
+
+	// ---- After the break (release 2, the battle rule `pursue`; Brian, 26 November 2026, 03:53Z: "if the enemy retreats, i
+	// have the option to continue on with the battle or end it"). The player who won is asked in the middle of the screen,
+	// as ALL FALL BACK's question is, once the clock shown has come up to the break, and it stands until he answers. While
+	// a pursuit runs, one line under the title band says so and how long it can last, with the button that ends it: his
+	// own pursuit called off, or the battle ended where it is his army that broke. The words are the UI director's (26
+	// November, 13:32Z and 18:12Z; battle-pursue-UI-MARKS.md); no key ends a battle, since that cannot be taken back.
+	// ----
+	if (AfterAsking(&S))
+	{
+		const FSlateFontInfo HeadFace = Serif(TEXT("Bold"), 17.0f), LineFace = Typed(10.0f);
+		const double QW = FMath::Min(520.0, FMath::Max(300.0, Size.X - 40.0)), Inner = QW - 44.0;
+		const FString Head = (S.Rec.AfterBrokeName.empty() ? FString(TEXT("The enemy army")) : Wide(S.Rec.AfterBrokeName)) + TEXT(" has broken.");
+		const TArray<FString> Lines = Wrap(TEXT("Pursue it, or end the battle now. The clock stands until you choose. A pursuit goes on until the last of that army has left the field. It can cost them more men, and you can call it off at any time."), LineFace, Inner);
+		const double QH = 22.0 + 30.0 + 18.0 * Lines.Num() + 16.0 + 26.0 + 22.0;
+		const double QX = (Size.X - QW) * 0.5, QY = FMath::Max(BarH + 20.0, (Size.Y - QH) * 0.5);
+		Fill(QX - 1.0, QY - 1.0, QW + 2.0, QH + 2.0, Brass, 14);
+		Fill(QX, QY, QW, QH, Paper, 15);
+		double QLine = QY + 18.0;
+		Write(Head, QX + 22.0, QLine, HeadFace, DeskInk, 16);
+		QLine += 34.0;
+		for (const FString& Each : Lines)
+		{
+			Write(Each, QX + 22.0, QLine, LineFace, DeskInk, 16);
+			QLine += 18.0;
+		}
+		QLine += 16.0;
+		const double Next = Button(TEXT("PURSUE  P"), TEXT("general:pursue"), QX + 22.0, QLine, true, 16);
+		Button(TEXT("END THE BATTLE"), TEXT("general:endbattle"), Next, QLine, false, 16);
+	}
+	else if (S.General.bOn && !S.bCard && S.Rec.bLive && !S.Rec.bOver && S.Rec.After == 2 && S.Rec.Me >= 0 && S.Battle >= S.Rec.AfterAt - 1e-6)
+	{
+		const bool bHisPursuit = S.Rec.AfterWinner == S.Rec.Me;
+		const int32 RunLeft = FMath::Max(0, FMath::CeilToInt32(S.Rec.AfterUntil - S.Battle));
+		const FString Till = FString::Printf(TEXT("The pursuit ends in %d:%02d at the latest."), RunLeft / 60, RunLeft % 60);
+		// (the army that pursues stands inside its line, so its first letter goes small: "the German army")
+		FString ByName = S.Rec.AfterWinnerName.empty() ? FString(TEXT("the enemy army")) : Wide(S.Rec.AfterWinnerName);
+		ByName = ByName.Left(1).ToLower() + ByName.Mid(1);
+		const FString RunWord = bHisPursuit ? TEXT("Your army pursues. ") + Till
+			: FString::Printf(TEXT("Your army has broken and falls back to your own edge of the field, with %s in pursuit. "), *ByName) + Till;
+		const FSlateFontInfo RunFace = Serif(TEXT("Regular"), 13.0f);
+		double RunY = BarH + 10.0;
+		for (const FString& Each : Wrap(RunWord, RunFace, FMath::Max(300.0, Size.X - 560.0)))
+		{
+			const double RunW = WideOf(Each, RunFace);
+			Fill(Size.X * 0.5 - RunW * 0.5 - 10.0, RunY, RunW + 20.0, 24.0, Plate, 6);
+			Write(Each, Size.X * 0.5 - RunW * 0.5, RunY + 3.0, RunFace, BrightBrass, 7);
+			RunY += 24.0;
+		}
+		if (S.AfterSent == 0)
+		{
+			const FString RunEnd = bHisPursuit ? TEXT("CALL OFF THE PURSUIT") : TEXT("END THE BATTLE");
+			Button(RunEnd, TEXT("general:endbattle"), (Size.X - WideOf(RunEnd, Typed(10.0f, true, 30)) - 22.0) * 0.5, RunY + 6.0, false, 8);
+		}
 	}
 
 	// ---- (SCREEN-4) A live battle that has stopped coming through: the way on, asked in the middle of the screen as ALL
@@ -3808,6 +3873,15 @@ FReply SLandBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& 
 	if (S->Stalled > 0 && !S->bCard && (Key == EKeys::Enter || Key == EKeys::Escape))
 	{
 		Scene->Press(Key == EKeys::Enter && S->Stalled == 1 ? TEXT("stall:staff") : TEXT("stall:leave"));
+		return FReply::Handled();
+	}
+	// (after the break, release 2 `pursue`: P pursues, over his map and the film alike, only while the question is up)
+	if (Key == EKeys::P && AfterAsking(S))
+	{
+		if (!Event.IsRepeat())
+		{
+			Scene->GeneralDo(TEXT("pursue"));
+		}
 		return FReply::Handled();
 	}
 	if (S->General.bOn && !S->bCard)

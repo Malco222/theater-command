@@ -464,6 +464,11 @@ void ALandBattle::PumpLive()
 		{
 			S.General.bAllBack = false;
 		}
+		// (after the break, release 2 `pursue`: an answer the rules would not take may be given again)
+		if (!A.bOk && A.Kind == TEXT("order") && (A.Asked.Contains(TEXT("land:pursue")) || A.Asked.Contains(TEXT("land:end"))))
+		{
+			S.AfterSent = 0;
+		}
 		if (!A.bOk && A.Kind != TEXT("hedges"))
 		{
 			S.Note = NoteOf(!A.Why.IsEmpty() ? A.Why : A.Kind == TEXT("place") ? FString(TEXT("The block cannot stand there")) : FString(TEXT("The order was not taken")));
@@ -540,6 +545,16 @@ void ALandBattle::PumpLive()
 		LivePlain += G.bPlain ? 1 : 0;
 		Lap(MsRead);
 		S.Play.Extend(G);
+		// (after the break, release 2 `pursue`: the phase moved on, so his answer was taken; said once in the log. An army
+		// that pursues, or is pursued, is not asked whether it all falls back)
+		if (S.Rec.After != S.AfterSeen)
+		{
+			S.AfterSeen = S.Rec.After;
+			S.AfterSent = 0;
+			S.General.bAllBackAsk = S.General.bAllBackAsk && S.Rec.After == 0;
+			UE_LOG(LogTheater, Display, TEXT("Land battle (live): after the break at %.1f s: %s"), S.Rec.AfterAt,
+				S.Rec.After == 1 ? TEXT("the player who won is asked, PURSUE or END; the clock stands") : S.Rec.After == 2 ? TEXT("the winner pursues") : TEXT("over"));
+		}
 		Lap(MsPlay);
 		LandFell::Phase("live: the men grown", G.bReset ? 1 : 0);
 		if (S.Men && !S.Men->Extend(Delta, Error))
@@ -738,7 +753,8 @@ void ALandBattle::StallDo(const FString& What)
 		LiveStaffAt = RealT;
 		S.Note = "YOUR STAFF ARE FINISHING THE BATTLE";
 		S.NoteAge = -1.0;
-		OrderLive(TEXT("{\"do\":\"dice\"}"));
+		// (once an army has broken the day is decided and there is nothing to roll: his staff end the pursuit, `pursue`)
+		OrderLive(S.Rec.After != 0 ? TEXT("{\"do\":\"land:end\"}") : TEXT("{\"do\":\"dice\"}"));
 		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %s: handed to his staff to finish (dice)"), *Key);
 		return;
 	}
@@ -876,11 +892,14 @@ double ALandBattle::LiveClock(double From, double To, double Real)
 	if (!S.Rec.bOver)
 	{
 		// Never past what the rules have decided, less the margin: the clock waits there for them (forward only).
-		const double Cap = FMath::Max(From, S.Rec.Fought - LiveMargin);
+		// (After the break, release 2 `pursue`: while the player who won is asked nothing more is decided until he
+		// answers, so the clock comes right up to the break, where the battle's last words are, and stands there for him:
+		// no wait on the rules, so neither the note below nor the question of a battle that stopped coming through.)
+		const double Cap = FMath::Max(From, S.Rec.After == 1 ? S.Rec.AfterAt : S.Rec.Fought - LiveMargin);
 		if (To > Cap + 1e-9)
 		{
 			To = Cap;
-			LiveHeld += Real;
+			LiveHeld = S.Rec.After == 1 && S.AfterSent == 0 ? 0.0 : LiveHeld + Real;
 		}
 		else
 		{
@@ -897,6 +916,29 @@ double ALandBattle::LiveClock(double From, double To, double Real)
 		{
 			S.Note.clear();
 			S.NoteAge = -1.0;
+		}
+	}
+	const bool bAskUp = !S.Rec.bOver && !bLiveBroken && S.Rec.After == 1 && S.Rec.AfterWinner == S.Rec.Me && S.AfterSent == 0 && To >= S.Rec.AfterAt - 1e-6;
+	S.AfterUp = bAskUp ? S.AfterUp + FMath::Max(Real, 1e-4) : 0.0;
+	// (a run with nobody at the keys must not stand at the question for ever: "-TheaterLandAfterBreak=pursue" or "=end"
+	// answers it in code once it has stood four seconds; a picture run and the walk pressed in code, -TheaterLandScript,
+	// pursue where that is not given, the walk with a still of the question and one of the pursuit 15 battle seconds on)
+	static const FString InCode = [] { FString Given; FParse::Value(FCommandLine::Get(), TEXT("TheaterLandAfterBreak="), Given); return Given; }();
+	if ((!InCode.IsEmpty() || !ScriptFolder.IsEmpty() || !ShotFolder.IsEmpty()) && S.Rec.Me >= 0)
+	{
+		if (S.AfterStills == 0 && S.AfterUp > 2.0)
+		{
+			S.AfterStills = 1;
+			ScriptStill(TEXT("break-asked"));
+		}
+		else if (S.AfterStills < 2 && !S.Rec.bOver && S.Rec.After == 2 && To >= S.Rec.AfterAt + 15.0)
+		{
+			S.AfterStills = 2;
+			ScriptStill(TEXT("break-pursuit"));
+		}
+		if (S.AfterUp > 4.0)
+		{
+			GeneralDo(InCode == TEXT("end") ? TEXT("endbattle") : TEXT("pursue"));
 		}
 	}
 	if (Live.IsValid())

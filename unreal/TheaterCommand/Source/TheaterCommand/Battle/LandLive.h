@@ -184,7 +184,7 @@ private:
 	/** The field's hedges are in the rules (or there were none to give): the clock may run. */
 	std::atomic<bool> bFieldIn { false };
 
-	/** The battle time a delta opens with ({"t":12.3,...), and whether it is the last ({"t":..,"end":..). */
-	static double TimeOf(const std::string& Delta, bool& bOutLast);
+	/** The battle time a delta opens with ({"t":12.3,...), whether it is the last ({"t":..,"end":..), and whether the player who won is asked how to go on ({"t":..,"ask":true,..: `pursue`). */
+	static double TimeOf(const std::string& Delta, bool& bOutLast, bool& bOutAsk);
 	void Fail(const FString& InWhy);
 };
