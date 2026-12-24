@@ -17,6 +17,7 @@ import { staffRetrains, staffSurplus } from './staffretools';
 import { civicAI } from './buildings';
 import { keepsStores } from './resources';
 import { aiArsenal, aiFortify, aiProgramme, isCity } from './arsenal';
+import { idleOrder } from './sandstaff';
 import { blocked as groundBars, blowBridges } from './rivers';
 import { groundRules, isFoot } from './ground';
 import { SUPPORT } from './support';
@@ -385,6 +386,8 @@ export function runAI(g: Game, nat: string): void {
   aiFortify(g, nat, Object.keys(coastWatch(g, nat)), coastRules());
   // Its ships and aircraft come last of all (rulings 68(b) and 70(a)): after the corps, the guns and the works.
   aiProgramme(g, nat);
+  // (Anything goes has no script, sandstaff.ts: no ship, wing or factory comes by the calendar there, so a staff builds them with its idle money, in peace too.)
+  idleOrder(g, nat);
   civicAI(g, nat, income(g, nat), keepsStores(g, nat), gunsWanted(g, nat) || armyWorn(g, nat));
 }
 

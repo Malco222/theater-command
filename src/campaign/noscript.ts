@@ -28,6 +28,7 @@ interface Rules {
   wars: { two: number; near: number; sea: number; lean: number };
   claims: { peer: number; treaty: number; strong: number; stubborn: number };
   goods: number;
+  staff: { least: number; each: number; look: number; ships: Record<string, number>; air: Record<string, number>; yards: number[] };
   goals: { least: number; perRoot: number } & Record<'short' | 'long' | 'bold', { title: string; text: string; month: number }>;
   says: { on: string; off: string; other: string };
 }

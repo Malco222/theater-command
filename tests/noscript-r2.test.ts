@@ -14,12 +14,13 @@ import far from '../data/campaign/far-world.json';
 import navy from '../data/campaign/navy.json';
 import setup from '../data/campaign/setup-1939.json';
 import { startBargains, whyNoBargain, rowsOf } from '../src/campaign/bargains';
-import { canBuildYet } from '../src/campaign/economy';
+import { PRODUCTION, canBuildYet } from '../src/campaign/economy';
 import { fieldDivisions, goalOf, landOf, openGoals } from '../src/campaign/goals';
 import { allied, createGame } from '../src/campaign/game';
 import { SANDBOX, claimsList, dealtClaims, homeWorks, levelArmy, mapStrength, matches, noScript, noscriptSet, treatyMonths, worksAircraft } from '../src/campaign/noscript';
 import { levelWorks, noscriptSays, setNoscript } from '../src/campaign/sandbox';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { idleOrder, shareWants } from '../src/campaign/sandstaff';
 import { startOpen } from '../src/campaign/staff';
 import { monthsFor, techById } from '../src/campaign/tech';
 import { runTurnAI } from '../src/campaign/turn';
@@ -212,6 +213,36 @@ describe('claims, trade and goals', () => {
       openGoals(g, nat, 1);
       expect(goalOf(g, nat, 'short')).toEqual(s);
     }
+  }, 600000);
+});
+
+describe('a staff builds with its idle money (sandstaff.ts)', () => {
+  const rich = (stop: number, human: string | null = null): Game => { const g = begin(3, stop, true, human); for (const id of living(g)) g.nations[id].pp = PRODUCTION.aiBank[1]; return g; };
+  it('at Anything goes a country at peace orders works, ships and aircraft each in turn, one a month', () => {
+    const g = rich(5), at = 'USA';
+    const got: string[] = [];
+    for (let m = 0; m < 3; m++) {
+      const n = g.nations[at], had = n.queue.length;
+      n.pp = PRODUCTION.aiBank[1];
+      idleOrder(g, at);
+      expect(n.queue.length, `month ${m + 1}`).toBe(had + 1);
+      got.push(n.queue[had].what);
+      g.turn++;
+    }
+    expect(got.sort()).toEqual(['air', 'ship', 'work']);
+  }, 600000);
+  it('wants first the ship it has least of for its share, and one of a kind at a time', () => {
+    const g = rich(5), wants = shareWants(g, 'GER', 'ships');
+    expect(wants[0]).toBe('ship:cv');
+    g.nations.GER.queue.push({ id: 99001, what: 'ship', item: 'cv', name: 'x', region: g.nations.GER.capital, ordered: 1, eta: 9, cost: 1 });
+    expect(shareWants(g, 'GER', 'ships')).not.toContain('ship:cv');
+  }, 600000);
+  it('orders nothing for the player, at another stop, or with an empty treasury', () => {
+    const queued = (g: Game, id: string): number => { const had = g.nations[id].queue.length; idleOrder(g, id); return g.nations[id].queue.length - had; };
+    expect(queued(rich(5, 'USA'), 'USA')).toBe(0);
+    expect(queued(rich(4), 'USA')).toBe(0);
+    const g = rich(5); g.nations.USA.pp = PRODUCTION.aiReserve;
+    expect(queued(g, 'USA')).toBe(0);
   }, 600000);
 });
 
