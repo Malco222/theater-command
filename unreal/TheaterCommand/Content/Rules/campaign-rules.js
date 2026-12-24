@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of bb459a22c 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of e7616154f 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -38868,7 +38868,7 @@
     fleet: { dd: 1, ss: 0.5, ca: 0.3 },
     idle: { base: 4, perFactory: 0.6 },
     wars: { two: 0.5, near: 0.45, sea: 2, lean: 45 },
-    claims: { peer: 0.6, alone: 0.4, treaty: 3, strong: 1.5, stubborn: 9, home: 2, first: 2, wait: 30, rest: 12, stale: 15 },
+    claims: { peer: 0.6, alone: 0.4, treaty: 3, strong: 1.5, stubborn: 9, home: 2, first: 2, wait: 30, rest: 12, stale: 15, content: 0.3, crowd: 2 },
     goods: 1,
     staff: { least: 8, each: 1, look: 3, ships: { dd: 8, ss: 4, ca: 3, bb: 1, cv: 1 }, air: { ftr: 5, bmr: 3 }, yards: [2, 6, 10] },
     goals: {
@@ -54473,6 +54473,7 @@
     }
     g2.flags[k.nth] = nth2;
     g2.flags[k.wakes] = wakes;
+    if (scriptDraw(g2, "content", nat, nth2) < SANDBOX.claims.content) rows.length = 0;
     let left = scriptDraw(g2, "claim", nat, nth2) * rows.reduce((t, r) => t + r[2], 0);
     const row2 = rows.find((r) => (left -= r[2]) < 0);
     if (!row2) {
@@ -54708,7 +54709,7 @@
     const n = g2.nations[a.nat], H = g2.nations[a.on];
     if (n.atWar.length || n.league || allied(g2, a.nat, a.on)) return null;
     if (majorsOf(g2).includes(a.nat) && bloc(H)) return null;
-    if (noScript(g2) && !matches(g2, a.nat, a.on)) return null;
+    if (noScript(g2) && (!matches(g2, a.nat, a.on) || g2.turn < (a.wakes ?? 0) || H.atWar.filter((e) => g2.nations[e]?.alive).length > SANDBOX.claims.crowd)) return null;
     const held4 = stillHeld(g2, a);
     if (!held4.length) return null;
     const lost = collapseScore(g2, a.on) / H.resilience;
