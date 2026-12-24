@@ -9448,7 +9448,9 @@ namespace
 											]
 											+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
 											[
-												SNew(STextBlock).Font(Font(TEXT("Regular"), 26)).ColorAndOpacity(Cream)
+												// (24 December 2026: "The sky is closed over Northern Russia and Southern Ru": a headline too long for the card
+												// was cut at its edge. It goes on a second line.)
+												SNew(STextBlock).Font(Font(TEXT("Regular"), 26)).ColorAndOpacity(Cream).AutoWrapText(true)
 												.Visibility_Lambda([this]() { return IsRaidCard() ? EVisibility::Collapsed : EVisibility::Visible; })
 												.Text_Lambda([this]() { return Controller.IsValid() ? FText::FromString(Controller->GetPage().Headline) : FText::GetEmpty(); })
 											]
@@ -20077,9 +20079,11 @@ namespace
 			{
 				Words->AddSlot().AutoHeight()
 				[
-					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[HomeName(FString(), Offer.Label, FString(), Cream, true)]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10.0f, 1.0f, 0.0f, 0.0f)
+					// (24 December 2026: "Mountain corps, 1 division  1,700, a dot, 5 months" is wider than the card leaves beside its
+					// button, and the months ran in under RAISE. What does not fit beside the name goes under it.)
+					SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(10.0f, 0.0f))
+					+ SWrapBox::Slot().VAlign(VAlign_Center)[HomeName(FString(), Offer.Label, FString(), Cream, true)]
+					+ SWrapBox::Slot().VAlign(VAlign_Center)
 					[
 						SNew(STextBlock).Font(Typed(9.5f)).ColorAndOpacity(Muted)
 						.Text_Lambda([this, HomeKey, Cost = Offer.Cost, Months = Offer.Months]()
@@ -20091,7 +20095,15 @@ namespace
 			}
 			else
 			{
-				Words->AddSlot().AutoHeight()[HomeName(FString(), Offer.Label, FString::Printf(TEXT("%s  \u00B7  %s"), *Cash(Offer.Cost), *HomeMonths(Offer.Months)), Offer.bOk ? Cream : Muted, true)];
+				Words->AddSlot().AutoHeight()
+				[
+					SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(10.0f, 0.0f)) // (as above)
+					+ SWrapBox::Slot().VAlign(VAlign_Center)[HomeName(FString(), Offer.Label, FString(), Offer.bOk ? Cream : Muted, true)]
+					+ SWrapBox::Slot().VAlign(VAlign_Center)
+					[
+						SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%s  \u00B7  %s"), *Cash(Offer.Cost), *HomeMonths(Offer.Months)))).Font(Typed(9.5f)).ColorAndOpacity(Muted)
+					]
+				];
 			}
 			// Where it forms, unless the note says so already. (A slim card says it in its tip.)
 			if (!bSlimCard && !Offer.Where.IsEmpty() && !Offer.Note.Contains(Offer.Where))
