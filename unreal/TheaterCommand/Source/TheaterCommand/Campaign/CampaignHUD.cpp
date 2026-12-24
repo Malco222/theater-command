@@ -20485,7 +20485,7 @@ namespace
 					Caps->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 0.0f, 0.0f)
 					[
 						SNew(SButton).ButtonStyle(bNow ? &Look.SegOn : &Look.Seg).ContentPadding(FMargin(10.0f, 5.0f)).IsFocusable(false)
-						.ToolTipText(FText::FromString(FString::Printf(TEXT("Your staff may spend up to %d%% of the treasury each month on the desks it runs."), Share)))
+						.ToolTipText(FText::FromString(FString::Printf(TEXT("Your staff may spend up to %d%% of your money each month on the desks it runs."), Share)))
 						.OnClicked_Lambda([Do = Go(FString::Printf(TEXT("cap:%d"), Share))]() { Do(); return FReply::Handled(); })
 						[
 							SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%d%%"), Share))).Font(Font(TEXT("Bold"), 10, 120)).ColorAndOpacity(bNow ? OnBrass : Cream)
@@ -20558,7 +20558,7 @@ namespace
 				];
 			}
 
-			// The towns: the list asked for, the richest first, no more of them than the board is told to list.
+			// The towns: the list asked for, the one whose best building pays back soonest first (townworth.ts), no more of them than the board is told to list.
 			auto Chip = [this, &Look, OnBrass](const TCHAR* Label, int32 Count, int32 Which, const TCHAR* Tip) -> TSharedRef<SWidget>
 			{
 				const bool bOn = Controller->GetHomeFilter() == Which;
@@ -20602,7 +20602,7 @@ namespace
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 					[
-						HomeWords(Fit - Listed == 1 ? FString(TEXT("One more town, poorer than these.")) : FString::Printf(TEXT("%d more towns, poorer than these."), Fit - Listed))
+						HomeWords(Fit - Listed == 1 ? FString(TEXT("One more town, slower to pay back.")) : FString::Printf(TEXT("%d more towns, slower to pay back."), Fit - Listed))
 					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 					[
@@ -20616,9 +20616,9 @@ namespace
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 					[
-						SNew(STextBlock).Text(FText::FromString(bDoor ? TEXT("Build in your towns, richest first") : TEXT("Your towns, richest first"))).Font(Serif(TEXT("Regular"), 18.0f)).ColorAndOpacity(Cream) // (release 2, tc.UI.BuildDoor: the board says BUILD)
+						SNew(STextBlock).Text(FText::FromString(bDoor ? TEXT("Build in your towns, best value first") : TEXT("Your towns, best value first"))).Font(Serif(TEXT("Regular"), 18.0f)).ColorAndOpacity(Cream) // (release 2, tc.UI.BuildDoor: the board says BUILD)
 					]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Chip(TEXT("CAN BUILD"), Board.Ready, 0, TEXT("The towns with a plot that can take a building now."))]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Chip(TEXT("CAN BUILD"), Board.Ready, 0, TEXT("Every town with a plot that can take a building now. Those worth its price stand first."))]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 0.0f, 0.0f)[Chip(TEXT("BUILDING"), Board.Going, 1, TEXT("The towns where something is going up. A town puts up one building at a time."))]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 0.0f, 0.0f)[Chip(TEXT("ALL"), Board.All, 2, TEXT("Every town you hold that has plots."))]
 				]

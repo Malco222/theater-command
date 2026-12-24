@@ -236,3 +236,15 @@ it('the rule is refused outside a grand campaign with a player', () => {
   start(null);
   expect(setStaffSpends(game(), true)).toBe(false);
 }, 60000);
+
+it('the rule has its row on OPTIONS as well as on the ship list', () => {
+  const src = (f: string): string => readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/Campaign/${f}`, import.meta.url), 'utf8') as string;
+  const controller = src('CampaignPlayerController.cpp');
+  expect(controller).toMatch(/Add\(TEXT\("staffspendsrule"\), TEXT\("The staff spends"\), TEXT\("With recruitment on your staff's desk [^"]+"\),\s+Now\.bStaffSpends \? TEXT\("ON"\) : TEXT\("OFF"\), Now\.bStaffSpends\);/);
+  expect(controller).toContain('Id == TEXT("staffspendsrule") || ');
+  expect(controller).toContain('Id == TEXT("staffspendsrule") ? Now.bStaffSpends : ');
+  expect(src('CampaignSession.cpp')).toContain('Object->TryGetBoolField(TEXT("staffSpends"), Out.bStaffSpends);');
+  expect(src('CampaignView.h')).toMatch(/\tbool bStaffSpends = false;/);
+  expect(src('CampaignOptionShelves.h')).toContain('{ TEXT("staffspendsrule"), TEXT("war") }');
+  expect(cpp).toMatch(/\{ TEXT\("staffspends"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("staffspendsrule"\), true,/);
+});
