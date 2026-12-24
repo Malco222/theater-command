@@ -187,11 +187,11 @@ import { orderScout as sendScout, previewRaid as weighRaid, previewDayNight as w
 import { FIGHTERS } from '../../../src/campaign/fighters';
 import { whyNotCash, drillTo, whyNoSchool, wearOf } from '../../../src/campaign/stories';
 import { popular } from '../../../src/campaign/commanders';
-import { numberWord, seaOpenAt } from '../../../src/campaign/navy';
+import { afterCrossing, landingOpts, numberWord, seaOpenAt } from '../../../src/campaign/navy';
 import { LANE_NO_STAFF, LANE_UNCOUNTED, laneCarries } from '../../../src/campaign/navy';
 import { NAVY, subScene } from '../../../src/campaign/navy';
 import { subSceneOf } from './sub-scene'; // D1 (ruling 241): the month's submarine scene, staged; look only
-import { chanceOn, headline, offersOn, setTrueReach, trueReach, trueReachSettable } from '../../../src/campaign/game';
+import { assess as assessFight, battleCost, chanceOn, headline, offersOn, setTrueReach, trueReach, trueReachSettable } from '../../../src/campaign/game';
 // (Rules 84.2.6) Britain by the name the news gives her, every name's article where it follows a word, and a dominion's mother country.
 import { ENGINEERS_ALONE, GUNS_ALONE, corpsNamed, gunsRule, handsUpIn, hasRoom, newsName, placeName, theWords } from '../../../src/campaign/game';
 import { CHART_NOW, answersOf, attachWorld, closedCountry, motherLine, patronOf } from '../../../src/campaign/world';
@@ -5106,8 +5106,18 @@ function landingPlan(ids: number[], to: number) {
     if (!p.surprise && !p.air && lossAtSea >= 25) warns.push({ tone: 'amber', head: 'A costly crossing', text: `About ${lossAtSea}% of the force would be lost at sea before it lands.`, also: `And about ${lossAtSea}% of the force would be lost at sea before it lands.` });
     if (holdNow && !holdNow.open && holdNow.island) warns.push({ tone: 'amber', head: 'Ashore, but on its own', text: `The force can take ${place}, but the enemy can close the ${seaBehind} behind it. Cut off, it can hold out for about ${months}.`, also: `And a force that took ${place} would be on its own: the enemy can close the ${seaBehind} behind it, and cut off it can hold out for about ${months}.` });
     if (holdNow && holdNow.contested) warns.push({ tone: 'amber', head: 'Ashore, on a contested sea', text: `The force can land and the ${seaBehind} behind it is yours today. But the enemy can bring ships enough to fight you for it, and if he wins the troops are cut off.`, also: `And the ${seaBehind} behind the force is contested: yours today, but the enemy can bring ships enough to fight you for it.` });
-    const fought = p.defended && p.assess ? p.assess : null;
+    // (The Pacific playtest, 24 December 2026.) The fight for the beach is fought by the corps as they step ashore:
+    // the crossing first takes its share of every corps' men and order (navy.ts crossing). The card gave the odds of
+    // the force as it stood on the quay, 1.3 to 1 and "The odds favour you", for landings that were fought at less
+    // and thrown back; it gave no chance in 100 where the fight was the headline, and no word of what failure
+    // costs. Now the odds are those of the force the crossing would leave, the chance is always said, and the
+    // bill stands under it as on the attack card. The plan the rules and the staffs read (planLanding) is untouched.
+    const worn = !!p.defended && !!p.assess && !p.air && !p.surprise && p.risk > 0;
+    const going = worn ? afterCrossing(cs, p.risk) : cs;
+    const fought = p.defended && p.assess ? (worn ? assessFight(s, going, s.regions[to], landingOpts(s, cs, s.regions[to])) : p.assess) : null;
     const chance = fought ? chanceOn(fought.odds, fought.dice) : 1;
+    const chanceSaid = !fought ? '' : oddsPct(chance) >= 100 ? 'your staff is sure of it' : oddsPct(chance) <= 0 ? 'your staff gives it no chance' : `about ${oddsPct(chance)} in 100 to take ${place}`;
+    const bill = fought ? battleCost(s, fought, going, s.regions[to]) : null;
     const hopeless = !!fought && chance < 0.3;
     const fight = !fought ? 'The coast is undefended' : chance >= 0.95 ? 'Victory is all but certain' : chance >= 0.6 ? 'The odds favour you' : chance >= 0.3 ? 'It could go either way' : chance > 0 ? 'A long shot' : p.air ? 'This assault will fail' : 'This landing will fail';
     const fightTone = !fought || chance >= 0.6 ? 'good' : chance >= 0.3 ? '' : 'red';
@@ -5117,7 +5127,7 @@ function landingPlan(ids: number[], to: number) {
     const tone = lead ? lead.tone : fightTone;
     const under = lead ? `${lead.text}${next ? `\n${next.text}` : ''}` : next ? next.also : '';
     const underTone = lead ? (lead.tone === 'red' || next?.tone === 'red' ? 'red' : 'amber') : next ? next.tone : '';
-    if (lead) lines.push(p.air ? 'THE FIGHT ON THE GROUND' : 'THE FIGHT FOR THE BEACH', `\u00B7 ${fight}${fought ? `: odds of ${fought.odds.toFixed(2)} to 1, about ${Math.round(chance * 100)} in 100 to take ${place}` : ''}`, '');
+    if (lead) lines.push(p.air ? 'THE FIGHT ON THE GROUND' : 'THE FIGHT FOR THE BEACH', `\u00B7 ${fight}${fought ? `: odds of ${fought.odds.toFixed(2)} to 1, ${chanceSaid}` : ''}`, '');
     lines.push(p.air ? 'The force goes in by air.' : p.surprise ? 'War was declared this month: the defenders are caught unready, and no fleet can stop the crossing.'
       // (Version 72: the danger is the share of the force caught at sea; the reckoning says what share of the men that costs.)
       : p.risk > 0.005 ? ((p as { account?: CrossAccount }).account
@@ -5125,7 +5135,10 @@ function landingPlan(ids: number[], to: number) {
         : `The crossing is dangerous: about ${Math.round(p.risk * 100)} in 100 of the men could be lost to enemy ships and aircraft on the way.`) : 'The crossing is safe.');
     if (p.sortie > 0 && !p.surprise && !p.air) lines.push('Enemy warships within reach will put to sea against it.');
     lines.push(p.sky ? 'You hold the sky over the beach.' : 'You do not hold the sky over the beach.');
-    lines.push(p.defended ? `The coast is defended: the troops must fight their way ashore${p.assess ? `, at odds of ${p.assess.odds.toFixed(1)} to 1` : ''}.` : 'The coast is undefended: they land unopposed.');
+    lines.push(p.defended ? `The coast is defended: the troops must fight their way ashore${fought ? `, at odds of ${fought.odds.toFixed(1)} to 1${worn ? ' once the crossing has taken its share' : ''}${lead ? '' : `: ${chanceSaid}`}` : ''}.` : 'The coast is undefended: they land unopposed.');
+    // (What the fight itself is likely to cost in men, each way: the attack card's own bill, game.ts battleCost. The men lost at sea come on top.)
+    if (bill?.won) lines.push(`${bill.lost ? 'If it carries' : 'It should carry'}: you lose about ${roughMen(bill.won.ours)} men in the fight for the beach.`);
+    if (bill?.lost) lines.push(`${bill.won ? 'If it is thrown back' : 'Thrown back, as it will be'}: you lose about ${roughMen(bill.lost.ours)} men, and ${place} is not taken.`);
     // (Version 72) Why the crossing is as dangerous as it is, and what would make it safer. (Absent in a surprise landing.)
     // (Set apart under a heading of its own, each line marked, so that the card reads as a list and not as a block.)
     const reckoning = accountLines((p as { account?: CrossAccount }).account);

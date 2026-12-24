@@ -1311,6 +1311,15 @@ function crossing(g: Game, cs: Corps[], path: number[], surprise: boolean, landi
 }
 
 /**
+ * (The Pacific playtest, 24 December 2026.) The corps as a crossing at this risk would leave them: copies, with the
+ * share of men and of order that `crossing` above takes from each. For a card that forecasts the fight on the beach,
+ * which is fought after the crossing. Nothing is changed, and no rule reads it.
+ */
+export function afterCrossing(cs: Corps[], risk: number): Corps[] {
+  return risk > 0 ? cs.map((c) => ({ ...c, str: c.str * (1 - NAVY.intercept.loss * risk), org: clamp(c.org - 0.3 * risk, 0, 1) })) : cs;
+}
+
+/**
  * The far side's ship move: how many seas a corps shipped from port to port crosses in a month (navy.json 'sail',
  * the middle of the record's troop-convoy passages). 0 where there is no limit: the old chart, and the book's own
  * dated sailings, which are the record's (`onOwnShipping`).

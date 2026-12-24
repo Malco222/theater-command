@@ -3,11 +3,11 @@
 // where it can: the rule's own answer is read beside the card's.
 import { describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { addCorps, atWar, createGame, setWar } from '../src/campaign/game';
+import { addCorps, assess, atWar, createGame, setWar } from '../src/campaign/game';
 import { carrierRules } from '../src/campaign/air';
 import { fleetKnown } from '../src/campaign/carriers';
 import { fogOn } from '../src/campaign/intel';
-import { fleetPower, planLanding, sail, seaHold, shipCount, surfaceShips } from '../src/campaign/navy';
+import { afterCrossing, fleetPower, landCorps, landingOpts, planLanding, sail, seaHold, shipCount, surfaceShips } from '../src/campaign/navy';
 import { saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import type { Corps, Fleet, Game, Region } from '../src/campaign/types';
@@ -124,3 +124,61 @@ describe('mend 1: the sea behind the beach, in the fleet page\'s own terms and u
     expect(saveGame(g)).toBe(was);
   });
 });
+
+/** Italy the player's with its battle fleet off Malta, a British guard on the island and a weak British squadron at sea beside the fleet: a defended landing from Sicily on a crossing that costs something. */
+function forMalta(guard = 2): { g: Game; cs: Corps[]; to: Region } {
+  const g = startOpen(createGame(3, null));
+  g.human = 'ITA';
+  g.flags.nofog = 1;
+  setWar(g, 'ITA', 'UK');
+  setWar(g, 'ITA', 'FRA');
+  const to = g.byName.Malta, sea = to.seas[0];
+  for (const c of g.corps) if (c.reg === to.id) { to.units.splice(to.units.indexOf(c), 1); c.dead = true; }
+  g.corps = g.corps.filter((c) => !c.dead);
+  addCorps(g, 'UK', 'Island Guard', 'inf', guard, to.id, {});
+  for (const f of g.fleets) if (atWar(g, f.nat, 'ITA')) sail(g, f, f.home, 'port');
+  const mine = g.fleets.find((k) => k.nat === 'ITA' && surfaceShips(k) > 0)!;
+  mine.base = -1; mine.home = sea; mine.zone = sea; mine.stance = 'patrol';
+  const foe = g.fleets.filter((f) => f.nat === 'UK' && surfaceShips(f) > 0).sort((a, b) => fleetPower(g, a) - fleetPower(g, b))[0];
+  foe.base = -1; foe.home = sea; foe.zone = sea; foe.stance = 'patrol';
+  const cs = [addCorps(g, 'ITA', 'Corps from the Quay', 'inf', 3, g.byName.Sicily.id, {})];
+  return { g, cs, to };
+}
+
+describe('mend 2: a fought landing says its chance, what failure costs, and the odds it is fought at', () => {
+  it('gives the odds of the force as the crossing leaves it: the odds the fight is then fought at', () => {
+    const { g, cs, to } = forMalta();
+    const p = planLanding(g, cs, to);
+    expect(p.why).toBeNull();
+    expect(p.defended && !p.surprise && p.risk > 0.02).toBe(true);
+    const was = saveGame(g);
+    TC.load(was);
+    const card = TC.landingPlan(cs.map((c) => c.id), to.id);
+    expect(saveGame(g)).toBe(was);
+    const text = card.lines.join('\n');
+    const said = Number(/at odds of ([\d.]+) to 1 once the crossing has taken its share/.exec(text)![1]);
+    // The quay's odds, which the card used to print, are better than the beach's.
+    expect(p.assess!.odds).toBeGreaterThan(afterOdds(g, cs, to) + 0.005);
+    const r = landCorps(g, cs, to);
+    expect(r.report).not.toBeNull();
+    expect(Math.abs(said - r.report!.odds)).toBeLessThan(0.051);
+  });
+
+  it('always says the chance in 100 and the bill, also where the fight itself is the headline', () => {
+    for (const guard of [1, 2, 4]) {
+      const { g, cs, to } = forMalta(guard);
+      TC.load(saveGame(g));
+      const card = TC.landingPlan(cs.map((c) => c.id), to.id);
+      const text = card.lines.join('\n');
+      expect(text).toMatch(/about \d+ in 100 to take Malta|your staff is sure of it|your staff gives it no chance/);
+      expect(text).not.toMatch(/about (0|100) in 100 to take/);
+      expect(text).toMatch(/(If it is thrown back|Thrown back, as it will be): you lose about [\d,]+ men, and Malta is not taken\.|It should carry: you lose about [\d,]+ men in the fight for the beach\./);
+    }
+  });
+});
+
+/** The odds of a landing's fight reckoned on the corps as the crossing would leave them. */
+function afterOdds(g: Game, cs: Corps[], to: Region): number {
+  const p = planLanding(g, cs, to);
+  return assess(g, afterCrossing(cs, p.risk), to, landingOpts(g, cs, to)).odds;
+}
