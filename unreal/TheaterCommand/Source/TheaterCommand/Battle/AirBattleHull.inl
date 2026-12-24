@@ -175,6 +175,7 @@ void AAirBattle::B17NewRead()
 	SkinOwnsAhead = 0;
 	HullDirts.Reset();
 	HullTornMeshes.Reset();
+	HullTearing.Reset();
 	HullSootMeshes.Reset();
 	HullSoots.Reset();
 	for (TPair<int32, FHullPiece>& Piece : HullPieces)
@@ -418,7 +419,10 @@ bool AAirBattle::HullReady()
 	}
 	UE_LOG(LogTheater, Display, TEXT("Air battle: new B-17: her %d meshes made in %.0f ms (her guns %s)."), HullMeshes.Num(), 1000.0 * (FPlatformTime::Seconds() - Began),
 		bGunsTurn ? TEXT("each apart, to turn") : TEXT("with her body"));
-	HullTearReady(); // (the row "flyTornOff": nothing with it off)
+	if (!State->bWarming)
+	{
+		HullTearReady(); // (the row "flyTornOff": nothing with it off. Under the opening's black, last of all: WarmShapes)
+	}
 	return true;
 }
 
@@ -1041,6 +1045,22 @@ void AAirBattle::HullLightSet(double UnderScale)
 // or tail of hers, in her own paint and marks, in place of a board. One of hers broken up or blown apart falls the same way.
 // And a dead engine is burnt, its soot and oil streaked back over her wing as long as it has been building.
 // Battle/AirHullTear.h cuts her, once a battle, under the opening's black. Off: nothing of this is made or asked.
+// (Item 166: she is cut and her pieces filled on a thread of its own from the moment the battle opens, HullTearBegin, and only
+// the engine's own part of each mesh is left for the game's thread, when all else is made.)
+
+void AAirBattle::HullTearBegin()
+{
+	if (!State || State->TornOffOn != 1 || State->B17NewOn != 1 || HullTornMeshes.Num() > 0 || HullTearing.IsValid())
+	{
+		return;
+	}
+	FString Why;
+	const AirHull::FPackRef Pack = AirHull::Read(Why);
+	if (Pack.IsValid())
+	{
+		HullTearing = AirHull::TearAside(Pack, AirHull::FFrame{ FVector::ZeroVector, UnitsPerMetre });
+	}
+}
 
 void AAirBattle::HullTearReady()
 {
@@ -1049,10 +1069,14 @@ void AAirBattle::HullTearReady()
 		return;
 	}
 	const double Began = FPlatformTime::Seconds();
-	FString Why;
-	const AirHull::FPackRef Pack = AirHull::Read(Why);
-	const TUniquePtr<AirHullTear::Torn> Apart = AirHull::TearApart(Pack);
-	if (!Apart.IsValid())
+	HullTearBegin(); // (begun as the battle opened; here only where it was not)
+	const TSharedPtr<AirHull::FTearing, ESPMode::ThreadSafe> Tearing = HullTearing;
+	HullTearing.Reset();
+	if (Tearing.IsValid())
+	{
+		Tearing->Done.Wait();
+	}
+	if (!Tearing.IsValid() || !Tearing->Torn.IsValid())
 	{
 		State->TornOffOn = 0;
 		return;
@@ -1060,26 +1084,9 @@ void AAirBattle::HullTearReady()
 	const double Cut = FPlatformTime::Seconds();
 	const AirHull::FFrame Frame{ FVector::ZeroVector, UnitsPerMetre };
 	const TArray<UMaterialInterface*> Inks = { HullInks[AirParts::HullSkin].Get(), HullInks[AirParts::HullSkin + 1].Get(), HullInks[AirParts::HullGlass].Get() };
-	for (int32 K = 0; K < AirHullTear::Parts + AirHullTear::Breaks * 2; ++K)
+	for (int32 K = 0; K < Tearing->Pieces.Num(); ++K)
 	{
-		TArray<const AirHullPack::Group*> Groups;
-		if (K >= AirHullTear::Parts)
-		{
-			Groups.Add(&Apart->Shows[(K - AirHullTear::Parts) / 2][(K - AirHullTear::Parts) % 2]);
-		}
-		else
-		{
-			Groups.Add(&Apart->Of[K]);
-			// (her doors, turrets and hand guns, at rest, on the part each of them is on)
-			for (const AirHullPack::Group& Each : Pack->Hull.Groups)
-			{
-				if (Each.Name != "body" && AirHullTear::PartOf({ Each.Pivot[0], Each.Pivot[1], Each.Pivot[2] }) == K)
-				{
-					Groups.Add(&Each);
-				}
-			}
-		}
-		UStaticMesh* Made = AirHull::MeshOf(this, Groups, Frame, Inks, HullMeshes[0].Get());
+		UStaticMesh* Made = AirHull::FilledMeshOf(this, *Tearing->Pieces[K], Inks, HullMeshes[0].Get());
 		if (!Made)
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Air battle: wings and tails that tear off: on, but the new B-17's part %d could not be made, so she falls whole as before."), K);
@@ -1092,10 +1099,10 @@ void AAirBattle::HullTearReady()
 	HullHearts.Reset();
 	for (int32 Mask = 0; Mask <= AirHullTear::AllParts; ++Mask)
 	{
-		HullHearts.Add(Frame.Place(AirHullTear::Heart(*Apart, Mask)));
+		HullHearts.Add(Frame.Place(AirHullTear::Heart(*Tearing->Torn, Mask)));
 	}
-	UE_LOG(LogTheater, Display, TEXT("Air battle: wings and tails that tear off: on (the Battle rules card, or -TheaterAirTornOff): the new B-17 in %d parts and %d torn ends, cut in %.0f ms, their meshes made in %.0f ms."),
-		static_cast<int32>(AirHullTear::Parts), static_cast<int32>(AirHullTear::Breaks) * 2, 1000.0 * (Cut - Began), 1000.0 * (FPlatformTime::Seconds() - Cut));
+	UE_LOG(LogTheater, Display, TEXT("Air battle: wings and tails that tear off: on (the Battle rules card, or -TheaterAirTornOff): the new B-17 in %d parts and %d torn ends, cut and filled in %.0f ms on a thread, waited for %.0f ms, their meshes made in %.0f ms."),
+		static_cast<int32>(AirHullTear::Parts), static_cast<int32>(AirHullTear::Breaks) * 2, Tearing->Ms, 1000.0 * (Cut - Began), 1000.0 * (FPlatformTime::Seconds() - Cut));
 }
 
 bool AAirBattle::HullTorn(const FPlaneMade& Made, const AirShow::PlaneOut& P) const

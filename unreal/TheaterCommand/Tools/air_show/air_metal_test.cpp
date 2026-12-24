@@ -652,7 +652,9 @@ int main(int Argc, char** Argv)
 			"InkFor: SkinInk or PlaneInk, as before, for every shape not made with her own finish (or with its row off)");
 		Check(Count(Battle, "\tif (bSheen)\n\t{\n\t\tShapeKey += TEXT(\"|sheen\");\n\t}") == 1 && Count(Battle, "+= TEXT(\"|sheen\")") == 1
 				&& Count(Battle, "const bool bSheen = State && State->B17SheenOn == 1 && SheenNow && ") == 1
-				&& Count(Battle, "const bool bBare = State && State->MustangMetalOn == 1 && BareNow && ") == 2,
+				&& Count(Battle, "const bool bBare = State && State->MustangMetalOn == 1 && BareNow && ") == 1
+				&& Count(Battle, "return State && State->MustangMetalOn == 1 && BareNow && ") == 1 && Count(Battle, "const bool bBare = BareStands();") == 2
+				&& Count(Battle, "return bPlanesFine ? AirParts::Wide(AirShow::FinePlaneFileOf(AirParts::Narrow(Name), true)) : Name;") == 1 && Count(Battle, "bBare && Filed == TEXT(\"Mustang\") ? FString(TEXT(\"MustangBare\")) : Filed;") == 1,
 			"'|sheen' added to her key only with her row on; the bare Mustang's name only with hers");
 		int Onto = 0, Guarded = 0;
 		for (size_t At = Battle.find("AirParts::SheenOnto("); At != std::string::npos; At = Battle.find("AirParts::SheenOnto(", At + 1))

@@ -268,8 +268,18 @@ struct FMiniatureMesh
 	/** (Release 2, tc.UI.WornCards.) Whether a model's file has been read, or need not be waited for (none of that name, or
 	 * tc.Speed.ModelWarm at 0): Sculpted then has it without a late read. Else it is the next file the thread reads. Game thread. */
 	static bool WarmFile(const FString& Name);
-	/** Drops the queue and waits for the file in flight (a table's end of play). */
+	/** Drops the queue and waits for the file in flight (a table's end of play), and for any ReadTogether still has. */
 	static void StopWarm();
+	/**
+	 * The files of these models (Sculpted's names) read at once on a few threads of their own, each parsed once for both its
+	 * forms, for a scene about to build them all in one frame (an air battle's opening: Battle/AirBattle.cpp ReadModels).
+	 * Sculpted puts each in the table as it first asks for it, and waits for it where it is still being read. One already read,
+	 * being read or with no file is passed over. bTorpedo: with their torpedo load, as bTorpedoLoad has it. Returns how many
+	 * are read. Game thread only.
+	 */
+	static int32 ReadTogether(const TArray<FString>& Names, bool bTorpedo = false);
+	/** Whether Content/Models has a file of that name. */
+	static bool HasFile(const FString& Name);
 	/** Every model name the tables give, the aircraft apart, with any ":Nation" left on. */
 	static void AllModelNames(TArray<FString>& Aircraft, TArray<FString>& Others);
 

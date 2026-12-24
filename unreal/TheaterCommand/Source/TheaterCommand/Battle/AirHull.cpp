@@ -1,5 +1,6 @@
 #include "Battle/AirHull.h"
 
+#include "Async/Async.h" // (AsyncThread: TearAside)
 #include "Async/ParallelFor.h"
 #include "Battle/AirBands.h"
 #include "Engine/StaticMesh.h"
@@ -217,9 +218,11 @@ namespace AirHull
 		return Fresh;
 	}
 
-	UStaticMesh* MeshOf(UObject* Owner, const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body, double Half)
+	TSharedPtr<FInkFilled, ESPMode::ThreadSafe> FillOf(const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, double Half)
 	{
-		TArray<FHullLevel> Filled;
+		TSharedPtr<FInkFilled, ESPMode::ThreadSafe> Made = MakeShared<FInkFilled, ESPMode::ThreadSafe>();
+		Made->U = Frame.U;
+		TArray<FHullLevel>& Filled = Made->Of;
 		Filled.SetNum(Levels);
 		ParallelFor(Levels, [&Filled, &Groups, &Frame, Half](int32 L)
 		{
@@ -242,7 +245,17 @@ namespace AirHull
 				}
 			}
 		});
-		return HullMesh(Owner, TEXT("AirHullMesh"), Filled, Inks, Frame.U, Body ? Body->GetBounds().GetBox() : FBox(ForceInit));
+		return Made;
+	}
+
+	UStaticMesh* FilledMeshOf(UObject* Owner, const FInkFilled& Filled, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body)
+	{
+		return HullMesh(Owner, TEXT("AirHullMesh"), Filled.Of, Inks, Filled.U, Body ? Body->GetBounds().GetBox() : FBox(ForceInit));
+	}
+
+	UStaticMesh* MeshOf(UObject* Owner, const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body, double Half)
+	{
+		return FilledMeshOf(Owner, *FillOf(Groups, Frame, Half), Inks, Body);
 	}
 
 	namespace
@@ -336,6 +349,44 @@ namespace AirHull
 		ParallelFor(Levels, [&Torn, &Pack](int32 L) { AirHullTear::TearLevel(Pack->Hull, L, *Torn); });
 		AirHullTear::Finish(*Torn);
 		return Torn;
+	}
+
+	TSharedPtr<FTearing, ESPMode::ThreadSafe> TearAside(const FPackRef& Pack, const FFrame& Frame)
+	{
+		TSharedPtr<FTearing, ESPMode::ThreadSafe> Tearing = MakeShared<FTearing, ESPMode::ThreadSafe>();
+		// (a thread of its own, not one of the painters': those are at the ground until the black lifts, and this has to be
+		// done before it does. The thread holds what it reads and what it fills, as Lay's)
+		Tearing->Done = AsyncThread([Filled = Tearing, From = Pack, Where = Frame]()
+		{
+			const double Began = FPlatformTime::Seconds();
+			Filled->Torn = TearApart(From);
+			if (Filled->Torn.IsValid())
+			{
+				for (int32 K = 0; K < AirHullTear::Parts + AirHullTear::Breaks * 2; ++K)
+				{
+					TArray<const AirHullPack::Group*> Groups;
+					if (K >= AirHullTear::Parts)
+					{
+						Groups.Add(&Filled->Torn->Shows[(K - AirHullTear::Parts) / 2][(K - AirHullTear::Parts) % 2]);
+					}
+					else
+					{
+						Groups.Add(&Filled->Torn->Of[K]);
+						// (her doors, turrets and hand guns, at rest, on the part each of them is on)
+						for (const AirHullPack::Group& Each : From->Hull.Groups)
+						{
+							if (Each.Name != "body" && AirHullTear::PartOf({ Each.Pivot[0], Each.Pivot[1], Each.Pivot[2] }) == K)
+							{
+								Groups.Add(&Each);
+							}
+						}
+					}
+					Filled->Pieces.Add(FillOf(Groups, Where));
+				}
+			}
+			Filled->Ms = 1000.0 * (FPlatformTime::Seconds() - Began);
+		}, 8 * 1024 * 1024, TPri_BelowNormal);
+		return Tearing;
 	}
 
 	TSharedPtr<FSooting, ESPMode::ThreadSafe> LaySoot(const FPackRef& Pack, int32 Engine, int32 Stage)

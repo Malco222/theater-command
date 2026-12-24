@@ -457,7 +457,7 @@ int main(int Argc, char** Argv)
 		Check(Count(Battle, "PlanesFineRead();") == 2 && Count(Battle, "B17FineRead();") == 2, "the row read as each battle begins (a recording's and a live one's), beside the finer B-17's");
 		Check(Count(Battle, "State->PlanesFineOn = FLandLive::RuleNow(TEXT(\"flyPlanesFine\")) ? 1 : 0;") == 1 && Count(Battle, "AirShow::SetFinePlanes(State->PlanesFineOn == 1);") == 1,
 			"read from the card's row into the battle's state and the flight core");
-		Check(Count(Battle, "const bool bPlanesFine = State && State->PlanesFineOn == 1;") == 1 && Count(Battle, "AirShow::FinePlaneFileOf(AirParts::Narrow(Name), true)") == 1
+		Check(Count(Battle, "const bool bPlanesFine = State && State->PlanesFineOn == 1;") == 2 && Count(Battle, "const FString Drawn = FileFor(Model);") == 1 && Count(Battle, "AirShow::FinePlaneFileOf(AirParts::Narrow(Name), true)") == 1
 				&& Count(Battle, "(bPlanesFine ? TEXT(\"|planes\") : TEXT(\"\"))") == 1,
 			"ModelFor names the finer files while the row is on, and only then (its answers kept apart)");
 		Check(Count(Battle, "bPlanesFine ? TEXT(\"BomberFine:\") : TEXT(\"Bomber:\")") == 1 && Count(Battle, "Name.StartsWith(TEXT(\"BomberFine:\"))") == 2,
