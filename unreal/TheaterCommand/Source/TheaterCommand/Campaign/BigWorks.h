@@ -69,6 +69,12 @@ namespace TheaterBigWorks
 	{
 		double X, Y, Radius, Cost;
 	};
+	/**
+	 * The ground north of an army's base, which its flag, the plate under it and the pole hang before from where the game is
+	 * played (Hamburg's two halls stood there in the Mac's pictures of 24 December): some five to nineteen units behind it, a
+	 * little to the east, where the cloth flies. A yard would rather stand elsewhere, but not at any price: armies march off.
+	 */
+	inline FPlace BehindFlag(double X, double Y) { return FPlace{ X + 2.5, Y - 12.0, 7.0, 28.0 }; }
 	/** A line it keeps off (a river, a railway): from, to, how far to either side, and what it costs to lie across it. */
 	struct FLine
 	{
