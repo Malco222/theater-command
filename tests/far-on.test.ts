@@ -266,8 +266,11 @@ describe("the far side with its switch on: the rows that are nobody's seat", () 
     startPhase(g, 'USA');
     expect([pf.ships.bb, cf.ships.cv, af.ships.bb, af.ships.cv]).toEqual([before.pb - 3, before.pc - 1, before.ab + 3, before.ac + 1]);
     expect(pf.ships.cv).toBe(0);
-    expect(g.headlines.some((h) => h.text === 'The battleships Idaho, Mississippi and New Mexico leave for the Atlantic.')).toBe(true);
-    expect(g.headlines.some((h) => h.text === 'The carrier Yorktown leaves for the Atlantic.')).toBe(true);
+    // (24 December 2026, tests/pt-america-told-r2.test.ts: one transfer, one line of news. The fleet the ships go to says
+    // where they came from, and the lines of the two fleets they left are not told as well.)
+    expect(g.headlines.some((h) => h.text === 'The battleships Idaho, Mississippi and New Mexico and the carrier Yorktown, from the Pacific, join the Atlantic Fleet.')).toBe(true);
+    expect(g.headlines.some((h) => h.text === 'The battleships Idaho, Mississippi and New Mexico leave for the Atlantic.')).toBe(false);
+    expect(g.headlines.some((h) => h.text === 'The carrier Yorktown leaves for the Atlantic.')).toBe(false);
     const few = grand();
     fleet(few, 'USA', 'Pacific Fleet').ships.bb = 1;
     few.turn = 21;

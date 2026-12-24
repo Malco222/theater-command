@@ -2943,7 +2943,9 @@ export function rivalStaff(g: Game, nat: string): StaffView | null {
   }
   const cap = n.capital >= 0 ? g.regions[n.capital].name : 'its capital';
   const line = !n.atWar.length ? 'At peace: its staff has no plan of attack.'
-    : !source ? `Where its main effort will fall is not known. An agent reading its books in ${cap} would learn it.`
+    // (24 December 2026, from a war as America at Theatre command: a player whose staff runs his agents has none to
+    // send, and is not told to send one. Words only.)
+    : !source ? (staffRuns(g, me, 'spies') ? `Where its main effort will fall is not known: your staff has no agent reading its books in ${cap}.` : `Where its main effort will fall is not known. An agent reading its books in ${cap} would learn it.`)
     : efforts.length ? efforts.map((e) => `Main effort: ${e.name}, against ${name(e.enemy)}, until ${turnToDate(e.to).label}${e.target !== e.first ? `. It has moved on to ${e.targetName}` : ''}.`).join(' ')
     : offensives.length ? `A general offensive against ${offensives.map((o) => name(o.enemy)).join(' and ')}, under way since ${turnToDate(Math.min(...offensives.map((o) => o.since))).label}.`
     : 'It stands on the defensive: no main effort is named.';

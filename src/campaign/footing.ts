@@ -32,7 +32,7 @@ import { readable } from './claims';
 import { majorsOf, pcIncome } from './diplomacy';
 import { civicSum } from './buildings';
 import { PRODUCTION, income } from './economy';
-import { peaceFooting, warFooting } from './world';
+import { WORLD, peaceFooting, warFooting } from './world';
 import type { Footing, Game, Nation } from './types';
 
 export type FootingId = 'peace' | 'rearm' | 'war' | 'allout';
@@ -142,6 +142,25 @@ const inMonths = (m: number): string => (m === 1 ? 'a month' : `${m} months`);
  * The ledger's line, the door to the lever (rider 2 (s), (t)): it never drops out, and it always gives the number.
  * `share` is the share the ledger is counting with; `old` the words it had before the lever.
  */
+/**
+ * The player's one line of news in the month his country's peace table (world.json 'peace') takes a step up while he
+ * is at peace: America's 10 in 100 of industry on war work is 20 from June 1940, and his income rose with no word of
+ * why (24 December 2026, from a war as America). News of home, words only: the table and the month are the table's.
+ * Nothing is said where an ordered rearmament already stands above the step, since his share does not move.
+ */
+export function peaceStepNews(g: Game): void {
+  const me = g.human, n = me ? g.nations[me] : undefined;
+  if (!me || !n?.alive || n.dormant || n.atWar.length || g.turn <= 1) return;
+  const now = peaceFooting(g, me), rows = WORLD.peace[me];
+  if (now === null || !rows) return;
+  let was = rows[0][1];
+  for (const [from, share] of rows) if (g.turn - 1 >= from) was = share;
+  const share = footShare(g, me, now), before = footShare(g, me, was);
+  if (!(share > before + 1e-9)) return;
+  const text = `${n.adj} industry turns more of its work to arms: ${idx(share)} in 100 of it is on war work from this month, where ${idx(before)} was. Your income rises with it.`;
+  if (!g.headlines.some((h) => h.turn === g.turn && h.text === text)) headline(g, 'info', text, me);
+}
+
 export function footLabel(g: Game, nat: string, share: number, old: string): string {
   return footingOn(g) ? footingLine(g, nat, share) : old;
 }

@@ -195,7 +195,8 @@ import { subSceneOf } from './sub-scene'; // D1 (ruling 241): the month's submar
 import { assess as assessFight, battleCost, chanceOn, headline, offersOn, setTrueReach, trueReach, trueReachSettable } from '../../../src/campaign/game';
 // (Rules 84.2.6) Britain by the name the news gives her, every name's article where it follows a word, and a dominion's mother country.
 import { ENGINEERS_ALONE, GUNS_ALONE, corpsNamed, gunsRule, handsUpIn, hasRoom, newsName, placeName, placed, theWords } from '../../../src/campaign/game';
-import { CHART_NOW, answersOf, attachWorld, closedCountry, motherLine, patronOf } from '../../../src/campaign/world';
+import { CHART_NOW, answersOf, attachWorld, closedCountry, motherLine, patronOf, warWorkLeft } from '../../../src/campaign/world';
+import { footingLine } from '../../../src/campaign/footing';
 import { islandOf, refusedWhole, roomSays, stayBehind, swapOffer } from '../../../src/campaign/islands';
 import { FAR_PATHS } from '../../../src/campaign/far-rows';
 // (Release 2, Japan and the Pacific: ruling 201's two lines, read where the war between the alliances goes on after a great power's fall.)
@@ -4876,7 +4877,7 @@ function endMonth() {
       break;
     }
     const months = s.turn - 1;
-    return { year: String(d.year), title: foes.length ? `${me.name} at war` : `${me.name} at peace`, kicker: months > 0 ? `${months} month${months === 1 ? '' : 's'} since September 1939` : '', lines };
+    return { year: String(d.year), title: foes.length ? `${upFirst(theName(s, me.id))} at war` : `${upFirst(theName(s, me.id))} at peace`, kicker: months > 0 ? `${months} month${months === 1 ? '' : 's'} since September 1939` : '', lines };
   })();
   // (Rulings 64 and 65.) The month on one card; and the book is opened for the month that now begins.
   let month: MonthCard | null = null;
@@ -6106,7 +6107,10 @@ function warPlan(on: string, target = -1) {
   const at = TRACK.indexOf(n.align) - 3;
   const stands = n.league ? `is a member of ${LEAGUE.name} and at peace with you` : at === 0 ? 'is neutral and at peace with you' : Math.abs(at) === 1 ? `is neutral, leans toward ${blocOf(at > 0 ? 'axis' : 'allies')}, and is at peace with you` : `is ${TRACK_PHRASE[n.align]}, but at peace with you`;
   const r = target >= 0 ? s.regions[target] : null;
-  const lead = r ? `Your army is about to cross the frontier into ${r.name}. ${The} ${stands}. Marching in means war.` : `${The} ${stands}.`;
+  // (24 December 2026, from a war as America: a power at war with his allies and at peace with him. Said plainly.)
+  const theirs = s.human ? n.atWar.filter((x) => allied(s, s.human!, x) && !!s.nations[x]?.alive) : [];
+  const apart = theirs.length ? ` It is at war with ${listOf(theirs.map((x) => theName(s, x)))}, your ${theirs.length === 1 ? 'ally' : 'allies'}: that war is yours to declare, or ${newsName(n)}'s to bring.` : '';
+  const lead = r ? `Your army is about to cross the frontier into ${r.name}. ${The} ${stands}. Marching in means war.${apart}` : `${The} ${stands}.${apart}`;
   // Friends that share a tie are named together, with the tie said once.
   // (Rules 84.2.6.) A dominion's mother country stands first, by name, with the year of the tie: "Britain (the mother
   // country: Canada has been a dominion since 1867)". Display only: the tie moves no opinion.
@@ -6120,6 +6124,13 @@ function warPlan(on: string, target = -1) {
     ...(mother && mother !== s.human ? [`${newsName(s.nations[mother])} (${motherLine(mother, on, n.name).replace(/^The /, 'the ').replace(/\.$/, '')})`] : []),
     ...[...ties].map(([why, who]) => `${listOf(who)} (${why})`),
   ];
+  // (24 December 2026, from a war as America: the card said nothing of what war does to his own economy, where the
+  // rules know it. A country at peace whose industry climbs to war work by the month, world.json 'warWork', is told
+  // where it stands today in the ledger's own words and how long the climb is. Words only; last of the lines.)
+  {
+    const meN = s.nations[s.human], climb = meN && !meN.atWar.length ? warWorkLeft(s, s.human) : 0;
+    if (climb > 0) lines.push(`${footingLine(s, s.human)} today. At war it climbs to all of industry in ${climb} month${climb === 1 ? '' : 's'}, and your income climbs with it.`);
+  }
   const hisLine = his ? `You count among its friends yourself (${his}).` : '';
   const friendsLine = [said.length ? `${hisLine ? 'Its other friends' : 'Its friends'}: ${said.join('; ')}.` : hisLine ? '' : `${The} has no close friends among the nations.`, hisLine].filter(Boolean).reverse().join(' ');
   return { ok: true, name: theName(s, on), lead, friends: friendsLine, lines };
@@ -6211,12 +6222,31 @@ function southPage(s: Game): Page | null {
   };
 }
 
+// ---- AMERICA'S PATIENCE (release 2, roused.ts), drawn by the general panel -------------------------------------
+//
+// The whole of the patience card, which until now only the foreign office's one sentence showed (24 December 2026,
+// from a war as America: the card's lines were written and never drawn). One row under America's flag: how fast it
+// wears and by whose doing, the ships sunk, the marks ahead, with a bar of how much is used up. To America's own
+// player in the second person, and once he stands in an alliance what holds now. Null where the rule does not read:
+// the room is then not on the list. Words only.
+function patiencePage(s: Game): Page | null {
+  const v = s.human ? rousedView(s) : null;
+  if (!v) return null;
+  const rest = v.lines.slice(1);
+  return {
+    id: 'patience', title: v.title, headline: v.lines[0], note: '', top: [],
+    sections: rest.length || !v.over ? [{ heading: '', text: '', rows: [{ nat: v.nation, title: theName(s, v.nation).replace(/^the /, 'The '), lines: rest, tones: rest.map(() => ''), buttons: [], ...(v.over ? {} : { meter: Math.max(0, Math.min(1, v.at / 100)) }) }] }] : [],
+  };
+}
+
 function pagesOf(s: Game): { id: string; label: string }[] {
   const out: { id: string; label: string }[] = [];
   if (!s.human) return out;
   if (lastMonth) out.push({ id: 'reports', label: "THE MONTH'S REPORT" });
   // (Release 2, parley.ts) Peace by asking: the talks with each enemy the rule reads, and the truces he stands in.
   if (parleyHas(s)) out.push({ id: 'peace', label: PARLEY.says.pageTitle });
+  // (Release 2, roused.ts) America's patience in full, where the rule reads: for every player, in his own words.
+  { const pat = rousedView(s); if (pat) out.push({ id: 'patience', label: pat.title }); }
   // (Release 2, roads.ts) A player's Japan: the landing forces and ships of the south, gathered on his order.
   if (seatView(s)) out.push({ id: 'south', label: ROADS.seat.says.title });
   // (Release 2, the whole world: the formations offered out of his own corps, ruling B8; the UI director's marks.)
@@ -7685,7 +7715,11 @@ function goalLine(s: Game, me: string, c: GoalCheck): string {
   const n = (x: number): string => (Math.round(x * 10) / 10).toLocaleString('en-US');
   const who = c.who && s.nations[c.who] ? theName(s, c.who) : '';
   switch (c.kind) {
-    case 'hold': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? `Held by ${theName(s, r.ctrl)}.` : `In the hands of ${theName(s, r.ctrl)}: it must be yours or an ally's.`;
+    // (24 December 2026, from a war as America: Paris "in the hands of France: it must be yours or an ally's" read as an
+    // order to take it from a friend. A holder he is not at war with is said to be no enemy, with what makes it count.)
+    case 'hold': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? `Held by ${theName(s, r.ctrl)}.`
+      : !atWar(s, me, r.ctrl) && s.nations[r.ctrl]?.alive ? `Held by ${theName(s, r.ctrl)}, no enemy of yours: it counts the day ${theName(s, r.ctrl)} is your ally.`
+      : `In the hands of ${theName(s, r.ctrl)}: it must be yours or an ally's.`;
     case 'own': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? 'Under your flag.' : allied(s, me, r.ctrl) ? `${upFirst(theName(s, r.ctrl))} keeps it: it must be under your own flag.` : `In the hands of ${theName(s, r.ctrl)}: it must be under your own flag.`;
     case 'all': {
       const lost = c.names ?? [];
@@ -7966,9 +8000,27 @@ function briefing() {
     const near = [...new Set(s.regions.filter((r) => r.ctrl === me.id).flatMap((r) => r.nb.map((n) => s.regions[n].ctrl)).filter((id) => id !== me.id && s.nations[id]?.alive))].sort((a, b) => fieldArmy(s, b) - fieldArmy(s, a));
     const big = near[0];
     const at = big ? s.regions.find((r) => r.ctrl === big && r.nb.some((n) => s.regions[n].ctrl === me.id))?.id ?? cap : cap;
+    // (24 December 2026, from a war as America: "Mexico is the strongest power on your borders, with 2 divisions" was all
+    // the card said of a country whose objectives lie over the sea. The powers that hold the places his open objectives
+    // name, or that they name to be beaten, are said too: not his own side's, and not the neighbours just named.)
+    const lean = TRACK.indexOf(me.align) - 3, leans = lean > 0 ? 'axis' : lean < 0 ? 'allies' : null;
+    const against = new Set<string>();
+    for (const key of GOAL_KEYS) {
+      const goal = goalOf(s, me.id, key);
+      if (!goal || goalState(s, key) !== 'open' || goalBarred(s, me.id, goal)) continue;
+      for (const c of goalChecks(s, me.id, goal)) {
+        if (c.done) continue;
+        const id = (c.kind === 'hold' || c.kind === 'own') && c.place !== undefined ? s.regions[c.place].ctrl : c.kind === 'beaten' ? c.who ?? '' : '';
+        const N = s.nations[id];
+        if (!N || !N.alive || id === me.id || allied(s, me.id, id) || near.includes(id) || (leans !== null && bloc(N) === leans)) continue;
+        against.add(id);
+      }
+    }
+    const far = [...against].sort((a, b) => fieldArmy(s, b) - fieldArmy(s, a)).slice(0, 3);
+    const farLine = far.length ? ` Your objectives lie beyond them, against ${listOf(far.map((id) => `${theName(s, id)} (${count(fieldArmy(s, id), 'division', 'divisions')})`))}.` : '';
     cards.push({
       region: at, zoom: 0.4, turn: 14, title: 'AT PEACE',
-      text: `Nobody is at war with you.${big ? ` ${cap1(theName(s, big))} is the strongest power on your borders, with ${count(fieldArmy(s, big), 'division', 'divisions')}${near.length > 1 ? `; ${listOf(near.slice(1, 4).map((id) => theName(s, id)))} ${near.length === 2 ? 'is' : 'are'} your other neighbour${near.length === 2 ? '' : 's'}` : ''}.` : ''} The war will come to your borders or it will not: how you stand toward it is yours to decide.`,
+      text: `Nobody is at war with you.${big ? ` ${cap1(theName(s, big))} is the strongest power on your borders, with ${count(fieldArmy(s, big), 'division', 'divisions')}${near.length > 1 ? `; ${listOf(near.slice(1, 4).map((id) => theName(s, id)))} ${near.length === 2 ? 'is' : 'are'} your other neighbour${near.length === 2 ? '' : 's'}` : ''}.` : ''}${farLine} The war will come to your borders or it will not: how you stand toward it is yours to decide.`,
     });
   }
   // His friends.
@@ -8003,6 +8055,15 @@ function briefing() {
     // (Release 2: a goal of the smaller countries may ask for no ground at all. Then the first thing still open is named,
     // with the screen that deals with it, and the other goals are counted: they are on the same page.)
     const first = r ? null : (['league', 'trade', 'pact', 'div'] as GoalCheck['kind'][]).map((kind) => checks.find((c) => !c.done && c.kind === kind)).find(Boolean) ?? null;
+    // (24 December 2026, from a war as America: "Begin with Paris, which France holds" read as an order to take Paris
+    // from a friend. Where the holder is no enemy the card says so, and what makes the place count. Words only.)
+    const beginAt = (r: Region, kind: GoalCheck['kind']): string => {
+      const them = theName(s, r.ctrl);
+      return atWar(s, me.id, r.ctrl) || !s.nations[r.ctrl]?.alive ? ` Begin with ${r.name}, which ${them} holds.`
+        : kind === 'hold' ? ` It begins at ${r.name}: ${them} holds it and is no enemy of yours. It counts for you the day ${them} is your ally, and should an enemy take it, it is yours to win back.`
+        : allied(s, me.id, r.ctrl) ? ` It begins at ${r.name}: your ally ${them} keeps it, and it must be under your own flag.`
+        : ` It begins at ${r.name}: ${them} holds it, and you are at peace with ${them}. That war is yours to start, in DIPLOMACY.`;
+    };
     const beginWith = (c: GoalCheck): string => (c.kind === 'league' ? `Begin with ${theName(s, c.who ?? '')}: found ${LEAGUE.name} together in DIPLOMACY, under YOUR COUNTRY'S PATH.`
       : c.kind === 'trade' ? 'Begin with a buyer: the bids come on the trade card at your capital.'
       : c.kind === 'pact' ? 'Begin by choosing your friends: DIPLOMACY, under YOUR COUNTRY\'S PATH.'
@@ -8010,7 +8071,7 @@ function briefing() {
     const others = GOAL_KEYS.filter((k) => k !== key && goalState(s, k) === 'open' && !!goalOf(s, me.id, k)).length;
     cards.push({
       region: r ? r.id : cap, zoom: 0.4, turn: 6, title: `YOUR OBJECTIVE  \u00B7  ${goal.title.toUpperCase()}`,
-      text: `${goal.text}${r ? ` Begin with ${r.name}, which ${theName(s, r.ctrl)} holds.` : first ? ` ${beginWith(first)}` : ''} The O key shows how it stands at any time${first && others ? `, with your ${others === 1 ? 'other goal' : `${inWords(others)} other goals`}` : ''}.`,
+      text: `${goal.text}${r ? beginAt(r, next!.kind) : first ? ` ${beginWith(first)}` : ''} The O key shows how it stands at any time${first && others ? `, with your ${others === 1 ? 'other goal' : `${inWords(others)} other goals`}` : ''}.`,
     });
     break;
   }
@@ -9515,7 +9576,7 @@ function page(id: string, region = -1) {
     : id === 'airfield' ? airfieldPage(s, region)
     : part[0] === 'raid' ? raidPage(s, part[1] as AirMission, Number(part[2]))
     : part[0] === 'rebase' ? rebasePage(s, Number(part[1])) : part[0] === 'fold' ? foldPage(s, Number(part[1]))
-    : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'peace' ? peacePage(s) : id === 'south' ? southPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s)) : null;
+    : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'peace' ? peacePage(s) : id === 'patience' ? patiencePage(s) : id === 'south' ? southPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s)) : null;
   // (Release 2, atom.ts) THE ATOMIC PROJECT opened with a bomb in hand: the chip under END THE MONTH has done its work.
   if (p && id === 'atom' && s.human) { const a = s.nations[s.human]?.atom; if (a && (a.bombs ?? 0) > 0) a.seen = s.turn; }
   // An air group's row carries a large picture of its own machine, wherever the row is of an air group by name:
@@ -11351,6 +11412,9 @@ function diplomacy() {
     if (c) return ` ${parleyWords(c.offer ? PARLEY.says.powerOffer : c.signs ? PARLEY.says.powerSign : PARLEY.says.powerWont, { Name: c.name, count: c.months })}`;
     return t ? ` ${parleyWords(PARLEY.says.truceNote, { n: t.left, truce: t.of })}` : '';
   };
+  /** A living power at war with an ally of his and at peace with him: "At peace with you: that war is yours to declare, or Japan's to bring." */
+  const apartFrom = (n: Nation): string => (n.alive && n.id !== me.id && !atWar(s, me.id, n.id) && !allied(s, me.id, n.id) && n.atWar.some((x) => allied(s, me.id, x) && !!s.nations[x]?.alive)
+    ? `At peace with you: that war is ${can.has(n.id) ? 'yours to declare, or ' : ''}${newsName(n)}'s to bring.` : '');
   const powers = all.filter((n) => n.atWar.length || n.fellOn)
     .sort((a, b) => (b.alive ? 1 : 0) - (a.alive ? 1 : 0) || b.armyPeak - a.armyPeak)
     .map((n) => ({
@@ -11358,7 +11422,9 @@ function diplomacy() {
       will: n.alive ? Math.max(0, Math.min(1, 1 - collapseScore(s, n.id) / n.resilience)) : 0,
       side: n.id === me.id ? 'own' : atWar(s, me.id, n.id) ? 'enemy' : allied(s, me.id, n.id) ? 'ally' : 'other',
       // (Ruling 201, point 4: a fallen great power's own card closes with the line that the war goes on, while it does.)
-      note: n.alive ? `At war with ${listOf(n.atWar.map((x) => theName(s, x)))}${talks ? `.${talkNote(n.id)}`.replace(/\.$/, '') : ''}` : `Fell in ${turnToDate(n.fellOn!.turn).label}: asked ${theName(s, n.fellOn!.to)} for terms${((on) => (on ? `. ${on.news}` : ''))(warGoesOn(s, n.id))}`,
+      // (24 December 2026, from a war as America: a power at war with his allies and at peace with him is said to be so,
+      // with whose that war is to open. Words only.)
+      note: n.alive ? `At war with ${listOf(n.atWar.map((x) => theName(s, x)))}${apartFrom(n) ? `. ${apartFrom(n)}`.replace(/\.$/, '') : ''}${talks ? `.${talkNote(n.id)}`.replace(/\.$/, '') : ''}` : `Fell in ${turnToDate(n.fellOn!.turn).label}: asked ${theName(s, n.fellOn!.to)} for terms${((on) => (on ? `. ${on.news}` : ''))(warGoesOn(s, n.id))}`,
       // ('war' is whether war can be declared on it, as the 3D reads it; 'atWar' and 'canDeclare' say each plainly: the
       // Japan playtest's finding 15.)
       war: can.has(n.id), canDeclare: can.has(n.id), atWar: atWar(s, me.id, n.id),
