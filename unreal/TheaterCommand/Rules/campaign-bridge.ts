@@ -98,7 +98,7 @@ import { arsenalTop } from '../../../src/campaign/rifles';
 import { GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEnds, goalOf, goalState, goalWhen, judgeGoals, openGoals, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
 import { isOpen, startOpen } from '../../../src/campaign/staff';
 import { airPiece } from '../../../src/campaign/airversion';
-import { customCalls, customRules } from './custom-bridge';
+import { customCalls, customRules, seaRules } from './custom-bridge';
 import { KEEP_REPORTS, KEEP_SEA, crossesToWhole, loadGame, peekSave, saveChart, saveGame } from '../../../src/campaign/save';
 import { ashoreSays } from '../../../src/campaign/ashore';
 import { guardSays } from '../../../src/campaign/guard';
@@ -12241,7 +12241,7 @@ const seaTable = seaOfferCalls({
   ...seaTable,
   // (release 2) A battle of your own (custom-bridge.ts): two sides, a treasury each, fought on a war of their own.
   // (Luck like real battles there too: on, unless the war he has open was given the switch and he has turned it off.)
-  ...customCalls({ airStartOn: battleTable.airStartOn, luck: () => !g || g.flags['r2:realluckrule'] !== 1 || realLuckOn(g), rules: () => customRules(g) }),
+  ...customCalls({ airStartOn: battleTable.airStartOn, luck: () => !g || g.flags['r2:realluckrule'] !== 1 || realLuckOn(g), rules: () => customRules(g), seaStartOn: battleTable.seaStartOn, seaRules: () => seaRules(g) }),
   // (release 2 and the 1.5.1 patch: the general's battle of a garrison in hand is looked at, and settled, with it out of its town)
   battleLook: lookOut(battleTable.battleLook), battleSettleLand: goOut(battleTable.battleSettleLand),
 };

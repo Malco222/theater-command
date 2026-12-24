@@ -48,6 +48,12 @@ Every order works from every place he can see a ship: her hull, her tag, her car
 - `TC.seaMaybe()` -> bool: cheap; whether his fleets could meet an enemy this month at all (never false where they do).
   `TC.endMonth()` asks it by itself. `TC.seaLook()` is the older way, a look ahead on a copy; `TC.seaStart(key)` opens
   either's actions. `TC.customSeaStart(spec)`: a battle of his own; null, and `TC.customWhy()` says why.
+- A battle of his own (`Rules/custom-bridge.ts`): `TC.customOffer({ sea: true })`, asked so only where a fleet can be
+  commanded, opens the sea: `sea: { open, why, buys }`, `seaPlaces` (eight seas), a treasury `sea` and words `seaBlurb` on
+  each size, and on each nation `ships`, the kinds it can sail (none without a coast; battleships and carriers where the
+  campaign lets it have them). `only: 'sea'` marks a nation for the sea alone (Japan, the dominions, South America's and
+  Thailand's navies). `spec` as for land and air with `domain: 'sea'`; at most 18 ships a side, the ships of the Samar recording in
+  all. `TC.battleEnd()`'s `after` is then the same card.
 - Both starts answer `{ field, head, look, view }`: `field` as before (size, edge, zoneName, ownWater?), and
   `head: { title, date, zoneName, odds, chance, att: { nat, adj, human, fleets: [name], ships: {bb,cv,ca,dd} }, def: {...} }`.
   (`chance` is his side's, 0 to 1, as the staff has it before a shot.)
