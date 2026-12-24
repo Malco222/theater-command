@@ -33,7 +33,7 @@ import { SIGHT, agentsOf, atWork, knowsBooks, oddsBand } from './intel';
 import { STAFF_FOG, genericDiv, reckonSeen, staffEye, staffKnows, underFog, unseenAt } from './staffknows';
 import { quietSwell } from './radiosilence';
 import { OPENINGS, OPENING_OP, atOnce, isOpeningOp, keepReadings, openingBoost, openingEffort, openingFor, openingOps, openingTold, pounceRead, pounceTold, staffsOwn, type Opening } from './opening';
-import { OWN_OP, choosesOwn, friendCalls, isOwnOp, nerveDealt, ownOps } from './ownwars';
+import { OWN_OP, choosesOwn, friendCalls, isOwnOp, nerveDealt, ownOps, passOver } from './ownwars';
 import { interceptEffort } from './intercepts';
 import { foreseenStaging } from './foreseen';
 import { startEngineers } from './engineers';
@@ -2167,7 +2167,7 @@ function decideMonth(g: Game, nat: string, skip?: FrontOpts['skip']): void {
       if (!((L.kind === 'dated' ? bookIf(nat, op.id) : null) ?? op.if ?? []).every((c) => cond(g, nat, c, real))) continue;
       const who = targets(g, nat, op);
       if ((op.declare ?? []).length && !who.length) { g.flags[`st:done:${nat}:${op.id}`] = -1; continue; }
-      if (op.ratio !== undefined) { const p = prospect(g, nat, op, skip); if (!p || p.ratio < 0.9 * op.ratio * L.nerve) continue; }
+      if (op.ratio !== undefined) { const p = prospect(g, nat, op, skip); if (!p || p.ratio < 0.9 * op.ratio * L.nerve) { if (isOwnOp(op)) passOver(g, nat, op.chief!); continue; } }
       // The blow has to be able to fall in season once the army is up.
       // (A blow the book has dated falls in its month, or the month after it is taken up if that is later.)
       const falls = L.kind === 'dated' ? Math.max(g.turn + 1, L.date!) : g.turn + (op.prep ?? 0);

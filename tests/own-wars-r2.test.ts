@@ -25,7 +25,7 @@ function sandbox(me: string | null = null, seed = 1, script = false, stop = ANYT
 const clone = (g: Game): Game => loadGame(saveGame(g))!;
 /** Everybody at peace, outside every alliance: the map and the armies of the first month with no quarrel on it. */
 function calm(g: Game): Game {
-  for (const n of Object.values(g.nations)) { n.atWar = []; n.align = 'neutral'; n.league = false; }
+  for (const n of Object.values(g.nations)) { n.atWar = []; n.align = 'independent'; n.league = false; }
   for (const k of Object.keys(g.flags)) if (k.startsWith('war:')) delete g.flags[k];
   g.supplyDirty = true;
   return g;
