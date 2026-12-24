@@ -4,16 +4,25 @@
 //  1. The patience card (src/campaign/roused.ts rousedView): there on day one; in the second person to the player who
 //     is America; rounded down; no "278 months"; and a card that says what holds once America stands in an alliance.
 //  2. America's own patience news, and its own troops lifted off a beach, reach its own month's card.
+//  3. A power at war with America's allies and at peace with America is said to be so, on its row and its war card;
+//     and a player whose staff runs his agents is not told to send one.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { beforeAll, describe, expect, it } from 'vitest';
+import { setDesk } from '../src/campaign/depth';
 import { closeDiplomacy, monthlyDiplomacy } from '../src/campaign/diplomacy';
 import { atWar, bloc, createGame, evacuate, setWar } from '../src/campaign/game';
 import { monthCard, monthMark } from '../src/campaign/monthcard';
 import { ROUSED, rousedAt, rousedOn, rousedView, setRoused } from '../src/campaign/roused';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
+import { rivalStaff } from '../src/campaign/turn';
 import type { ConvoyMonth, Game } from '../src/campaign/types';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+
+type Power = { nat: string; note: string; side: string; atWar: boolean; staff: { line: string } | null };
+type TCApi = { load: (t: string) => unknown; diplomacy: () => { wind: string; powers: Power[] }; warPlan: (nat: string) => { ok: boolean; lead: string; lines: string[] }; briefing: () => Record<string, unknown>; page: (id: string) => unknown; view: () => Record<string, unknown>; ledger: () => unknown };
+const TC = (globalThis as unknown as { TC: TCApi }).TC;
 
 const K = 'roused:USA';
 const month = (g: Game): void => { monthlyDiplomacy(g); closeDiplomacy(g); };
@@ -231,5 +240,48 @@ describe("2. America's own news reaches America's own month's card", () => {
       // (the map gave no haven: the title is still the rules' own)
       expect(g.headlines.some((x) => /lifted off the beaches/.test(x.text))).toBe(false);
     }
+  });
+});
+
+describe('3. a power at war with his allies and at peace with him', () => {
+  /** America in the Allies and at war with Germany; Japan at war with Britain, and not with America. */
+  const apart = (): Game => {
+    const g = war('USA', 30);
+    g.nations.USA.align = 'allies';
+    setWar(g, 'USA', 'GER');
+    setWar(g, 'JAP', 'UK');
+    return g;
+  };
+
+  it("Japan's row and Japan's war card say whose war it is to open", () => {
+    const g = apart();
+    expect(atWar(g, 'USA', 'JAP')).toBe(false);
+    TC.load(saveGame(g));
+    const d = TC.diplomacy();
+    const jap = d.powers.find((p) => p.nat === 'JAP')!;
+    expect(jap.atWar).toBe(false);
+    expect(jap.note).toMatch(/^At war with .*United Kingdom/);
+    expect(jap.note).toMatch(/\. At peace with you: that war is (yours to declare, or )?Japan's to bring/);
+    // a power he is at war with, and one of his own side, say no such thing
+    for (const p of d.powers.filter((x) => x.nat === 'GER' || x.nat === 'UK')) expect(p.note, p.nat).not.toMatch(/At peace with you/);
+    const card = TC.warPlan('JAP');
+    expect(card.ok).toBe(true);
+    expect(card.lead).toMatch(/It is at war with .*United Kingdom.*, your all(y|ies), and at peace with you: that war is yours to declare, or Japan's to bring\.$/);
+    expect(JSON.stringify([jap, card])).not.toMatch(/undefined|NaN/);
+  });
+
+  it('a player whose staff runs his agents is not told to send one to Tokyo', () => {
+    const g = apart();
+    const v = rivalStaff(g, 'JAP');
+    expect(v!.source).toBeNull();
+    {
+      expect(v.line).toMatch(/^Where its main effort will fall is not known\. An agent reading its books in \S+ would learn it\.$/);
+      setDesk(g, 'spies', true);
+      const w = rivalStaff(g, 'JAP')!;
+      expect(w.line).toMatch(/^Where its main effort will fall is not known: your staff has no agent reading its books in \S+\.$/);
+      expect(w.line).not.toMatch(/would learn it/);
+      expect([w.source, w.label, w.says]).toEqual([v!.source, v!.label, v!.says]);
+    }
+    expect(v).not.toBeNull();
   });
 });
