@@ -10057,8 +10057,10 @@ function staffPlan(s: Game, w = pictureWorth(s)): { leave: number; budgets: Plan
   if (budgets.length) return { leave, budgets, save: '' };
   if (!wait || whole.length) return null;
   const said = `Save ${wait.months === 1 ? 'one more month' : `${inWords(wait.months)} more months`} for the ${lowFirst(wait.o.label)} at ${wait.o.town}: ${wait.o.need ? lowFirst(wait.o.need) : `${many ? 'they pay' : 'it pays'} back in ${backSpan(wait.o.back)}.`}`;
-  // (He holds the price already, and only what the plan keeps in hand is in the way: he is told, for BUILD on its row is lit.)
-  return { leave, budgets, save: wait.o.cost <= me.pp ? `${said} The plan keeps ${shown(leave).toLocaleString('en-US')} in hand, about two months of upkeep and orders; BUILD on ${many ? 'their' : 'its'} own row orders ${many ? 'them' : 'it'} today out of that.` : said };
+  // (Its months are counted to the price and what the plan keeps in hand, the town's own row to the price alone: he is told
+  // which. Where he holds the price already only the keeping is in the way, and BUILD on its row is lit.)
+  const keeps = `${shown(leave).toLocaleString('en-US')} in hand, about two months of upkeep and orders`;
+  return { leave, budgets, save: wait.o.cost <= me.pp ? `${said} The plan keeps ${keeps}; BUILD on ${many ? 'their' : 'its'} own row orders ${many ? 'them' : 'it'} today out of that.` : `${said} That leaves ${keeps}.` };
 }
 const planCost = (list: PlanBudget['list']): number => list.reduce((sum, o) => sum + shown(o.cost), 0);
 const planTowns = (list: PlanBudget['list']): string => { const n = new Set(list.map((o) => o.region)).size; return n === 1 ? 'one town' : `${n} towns`; };

@@ -220,6 +220,9 @@ describe("the staff's plan for a small purse", () => {
     expect(page().sections[0]).toMatchObject({ heading: "THE STAFF'S BUILDING PLAN", rows: [{ title: 'Save for the best', lines: [plan.note], buttons: [] }] });
     expect(TC().act('home:plan:100')).toMatchObject({ ok: false, note: 'The staff has nothing to order for that now.' });
     expect((TC().save() as { text: string }).text).toBe(was);
+    // Short of the price itself, the months still count what the plan keeps, and it says so beside the row's own months.
+    start('ITA', price - 40);
+    expect(page().home.towns[0].note).toMatch(/^Save (one|two|three) more months? for the market hall at Rome: it pays back in \d+ months\. That leaves [\d,]+ in hand, about two months of upkeep and orders\.$/);
   });
 
   it('leaves a dearer building four months off for one he can have, and orders nothing in a town he has queued for himself', () => {
