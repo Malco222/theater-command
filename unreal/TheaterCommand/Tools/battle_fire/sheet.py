@@ -107,10 +107,18 @@ def picture(kind, light, hides):
     long_ = min(int(round(n * max(wide, high) / min(wide, high))), light.shape[0])
     light, hides = light[-long_:], hides[-long_:]
     v, u = (np.arange(long_) + .5) / long_, (np.arange(n) + .5) / n
-    # (its smoke thins out toward the top, where the battle's smoke takes over, and to nothing at the sides)
-    solid = smooth(v / (.55 if kind == "wreck" else .45))[:, None] * smooth((np.minimum(u, 1 - u) - .005) / .10)[None, :]
     foot = smooth((1 - v) / .012)[:, None]
-    layers = np.concatenate([light * (solid * foot)[..., None], (hides * solid * foot)[..., None]], -1)
+    if kind == "wreck":
+        # (its smoke goes on in the battle's own, whose pieces are born inside its upper half: there it is worn away from its
+        # sides in and toward the top, by how much smoke there is and not by a veil over all of it, so it ends in lumps and
+        # rags and never along the straight sides of the box it burned in)
+        side = (np.minimum(u, 1 - u)[None, :] - .015) / (.09 + .24 * smooth((.62 - v) / .5))[:, None]
+        worn = (smooth(side) * smooth((v - .03) / .5)[:, None]) ** 2.2
+        solid = (1 - np.clip(1 - hides, 1e-4, 1) ** worn) / np.maximum(hides, 1e-4)
+    else:
+        solid = smooth(v / .45)[:, None] * smooth((np.minimum(u, 1 - u) - .005) / .10)[None, :]
+    solid = np.minimum(solid, 1) * foot
+    layers = np.concatenate([light * solid[..., None], (hides * solid)[..., None]], -1)
     if kind == "slip":
         layers = np.rot90(layers, -1)  # (aft to the right)
     sized = lambda box, w, h, way: np.stack([np.asarray(Image.fromarray(np.ascontiguousarray(box[..., c])).resize((w, h), way)) for c in range(4)], -1)

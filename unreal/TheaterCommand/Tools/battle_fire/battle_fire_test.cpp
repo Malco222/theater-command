@@ -9,6 +9,10 @@
 //     when it is put out, none that comes or goes at a stroke;
 //   - in the air a burning engine's flame starts at the engine in every frame, however fast she goes and however few frames
 //     there are, points aft, and is gone when the fire is; an aircraft that only smokes has none;
+//   - the smoke of both is pictures too (the owner, the same night: "The smoke needs to be more realistic though", "The way it
+//     interactions with fire"): on land it stands over the flames at every moment, begins inside them and is lit by them; in
+//     the air it streams aft out of the flame, never forward over the aircraft, and the fire's glow on it is gone within
+//     forty metres;
 //   - both lay fewer pieces than the drawn tongues did;
 //   - switched on, off and on in the middle of a fight, the fires go on burning either way, and nothing is told while off.
 //
@@ -215,6 +219,13 @@ namespace
 {
 	int Failed = 0, Checks = 0;
 
+	std::string FxText(double V)
+	{
+		char Text[40];
+		std::snprintf(Text, sizeof(Text), "%.2f", V);
+		return Text;
+	}
+
 	void Check(const char* What, bool bPassed, const std::string& Why = "")
 	{
 		++Checks;
@@ -230,11 +241,23 @@ namespace
 		int Seen;
 	};
 
+	/** One laid piece of smoke out of the filmed column: its middle, from there to the middle of its picture's top edge, how much of it is seen, how brightly the fire lights it. */
+	struct Billow
+	{
+		Vec Middle, Up;
+		int Seen;
+		float Glow;
+	};
+
 	/** The flames of the last Draw; bSound false if a point is no number, or a piece is told what it should not be. */
-	std::vector<Flame> FlamesOf(const Battle& Kit, int Puffs, bool& bSound)
+	std::vector<Flame> FlamesOf(const Battle& Kit, int Puffs, bool& bSound, std::vector<Billow>* Smoke = nullptr)
 	{
 		constexpr size_t Told = Battle::FilmTold;
 		std::vector<Flame> All;
+		if (Smoke)
+		{
+			Smoke->clear();
+		}
 		const size_t Each = static_cast<size_t>(Kit.PerPuff());
 		for (size_t I = 0; I < static_cast<size_t>(Puffs); ++I)
 		{
@@ -247,6 +270,26 @@ namespace
 			if (Film[0] == 0.0f)
 			{
 				bSound = bSound && Film[1] == 0.0f;
+				continue;
+			}
+			if (Film[0] == 2.0f)
+			{
+				bSound = bSound && Film[1] >= 0.0f && Film[1] < 2.0f * Battle::FilmFrames && std::fabs(Film[2]) <= 1.0f && Film[3] >= 0.0f && std::fabs(Film[2]) + Film[3] <= 1.0f
+					&& Film[4] >= 0.0f && Film[4] < 1.0f && Film[5] >= 0.0f && Film[5] <= 1.0f;
+				Vec Middle, Top;
+				int Tops = 0;
+				for (size_t K = 0; K < Each; ++K)
+				{
+					double U = 0.5, V = 0.5;
+					Kit.FilmSpot(static_cast<int>(K), U, V);
+					Middle = Middle + P[K] * (1.0 / static_cast<double>(Each));
+					Top = Top + (V == 0.0 ? P[K] : Vec());
+					Tops += V == 0.0 ? 1 : 0;
+				}
+				if (Smoke)
+				{
+					Smoke->push_back({ Middle, Top * (1.0 / std::max(Tops, 1)) - Middle, Kit.Colours()[I * Each * 4 + 3], Film[5] });
+				}
 				continue;
 			}
 			bSound = bSound && (Film[0] == 3.0f || Film[0] == 4.0f) && Film[1] >= 0.0f && Film[1] < Battle::FilmFrames;
@@ -286,14 +329,15 @@ namespace
 		{
 			Vec At;
 			double Wide, From, To, Gone;
-			int Fewest = 1000, After = 0;
-			double Stray = 0.0, Off = 0.0;
+			int Fewest = 1000, After = 0, Smoky = 1000;
+			double Stray = 0.0, Off = 0.0, Lit = 0.0, Lowest = 1.0e9;
 		};
 		Fire Fires[3] = { { Tank, TankWide, 1.5, 30.0, 1.0e9 }, { Hosed, HosedWide, 1.5, 12.0, 24.0 }, { House, HouseWide, 1.5, 30.0, 1.0e9 } };
 		bool bSound = true;
 		long Asked = 0, AskedPlain = 0;
 		double Jump = 0.0, Was = -1.0;
 		std::vector<double> Before(LandEyes().size(), -1.0);
+		std::vector<Billow> Smoke;
 		for (int Frame = 0; Frame < 900; ++Frame)
 		{
 			const double Now = Frame * Step;
@@ -302,7 +346,7 @@ namespace
 			Was = Now;
 			for (size_t Eye = 0; Eye < LandEyes().size(); ++Eye)
 			{
-				const std::vector<Flame> Flames = FlamesOf(Kit, Kit.Draw(Now, LandEyes()[Eye]), bSound);
+				const std::vector<Flame> Flames = FlamesOf(Kit, Kit.Draw(Now, LandEyes()[Eye]), bSound, &Smoke);
 				Asked += Kit.PuffsAsked();
 				Plain.Draw(Now, LandEyes()[Eye]);
 				AskedPlain += Plain.PuffsAsked();
@@ -321,8 +365,21 @@ namespace
 						F.Stray = std::max(F.Stray, Aside / F.Wide);
 						F.Off = std::max(F.Off, std::fabs(Each.Foot.Z - F.At.Z));
 					}
+					int Over = 0;
+					for (const Billow& Each : Smoke)
+					{
+						// (over it, and as high again as it is wide: what hangs down the wind is another's to count)
+						if (std::hypot(Each.Middle.X - F.At.X, Each.Middle.Y - F.At.Y) > 3.0 * F.Wide || Each.Middle.Z > F.At.Z + 8.0 * F.Wide)
+						{
+							continue;
+						}
+						Over += Each.Seen > 60 ? 1 : 0;
+						F.Lit = std::max(F.Lit, static_cast<double>(Each.Glow));
+						F.Lowest = std::min(F.Lowest, (Each.Middle.Z - F.At.Z) / F.Wide);
+					}
 					if (Eye == 1)
 					{
+						F.Smoky = Now > F.From + 2.5 && Now < F.To ? std::min(F.Smoky, Over) : F.Smoky;
 						F.Fewest = Now > F.From && Now < F.To ? std::min(F.Fewest, Here) : F.Fewest;
 						F.After = Now > F.Gone ? std::max(F.After, Here) : F.After;
 					}
@@ -344,6 +401,9 @@ namespace
 		Check("each flame's foot stays on its own fire", Fires[0].Stray < 0.8 && Fires[1].Stray < 0.8 && Fires[2].Stray < 0.8);
 		Check("and at its height: none floats, none sinks out of sight", Fires[0].Off < 0.6 && Fires[1].Off < 0.8 && Fires[2].Off < 1.0);
 		Check("put out, its flames are gone", Fires[1].After == 0);
+		Check("each has its filmed smoke over it in every frame of its burning", Fires[0].Smoky >= 1 && Fires[1].Smoky >= 1 && Fires[2].Smoky >= 1);
+		Check("which begins above the fire's seat, inside the flames' own smoke", Fires[0].Lowest > 0.3 && Fires[1].Lowest > 0.3 && Fires[2].Lowest > 0.3);
+		Check("and is lit by the fire under it", Fires[0].Lit > 0.2 && Fires[1].Lit > 0.2 && Fires[2].Lit > 0.2);
 		// (of all the flames in sight together, frame to frame: one whole flame put in or taken out would make near 1)
 		Check("no flame comes or goes at a stroke", Jump < 0.6);
 		Check("fewer pieces than the drawn tongues", Asked < AskedPlain);
@@ -358,7 +418,9 @@ namespace
 		Kit.SetFilmFires(false, true);
 		bool bSound = true, bAlways = true, bAft = true, bNone = true, bGone = true;
 		long Asked = 0, AskedPlain = 0;
-		double Off = 0.0, Longest = 0.0, Was = -1.0;
+		bool bSmokes = true, bSmokeAft = true, bPlain = true;
+		double Off = 0.0, Longest = 0.0, Was = -1.0, Ahead = 0.0, Lit = 0.0, LitFar = 0.0;
+		std::vector<Billow> Smoke;
 		for (int Frame = 0; Frame * Every < 25.0; ++Frame)
 		{
 			const double Now = Frame * Every;
@@ -368,7 +430,7 @@ namespace
 			for (int Eye = 0; Eye < 4; ++Eye)
 			{
 				const Battle::View View = AirEye(Now, Eye);
-				const std::vector<Flame> Flames = FlamesOf(Kit, Kit.Draw(Now, View), bSound);
+				const std::vector<Flame> Flames = FlamesOf(Kit, Kit.Draw(Now, View), bSound, &Smoke);
 				Asked += Kit.PuffsAsked();
 				Plain.Draw(Now, View);
 				AskedPlain += Plain.PuffsAsked();
@@ -394,9 +456,43 @@ namespace
 					// (seen from right behind or ahead it is held open a little: Eye 0 and 3 see it from the side)
 					bAft = bAft && (Eye == 1 || Eye == 2 || Run.Unit(Aft).Dot(Aft) > 0.97);
 				}
+				int Behind[3] = { 0, 0, 0 };
+				for (const Billow& Each : Smoke)
+				{
+					// (whose it is: the one whose own path back it hangs nearest to)
+					size_t Nearest = 0;
+					double Best = 1.0e9, Back = 0.0;
+					for (size_t K = 0; K < Aircraft().size(); ++K)
+					{
+						const Vec Aft = CarryOf(Aircraft()[K], Now).Unit(Vec(1.0, 0.0, 0.0)) * -1.0;
+						const Vec From = Each.Middle - PlaceOf(Aircraft()[K], Now);
+						const double Along = From.Dot(Aft), Beside = (From - Aft * Along).Length();
+						if (Beside < Best)
+						{
+							Best = Beside;
+							Nearest = K;
+							Back = Along;
+						}
+					}
+					bPlain = bPlain && Aircraft()[Nearest].bBurns;
+					const Vec Aft = CarryOf(Aircraft()[Nearest], Now).Unit(Vec(1.0, 0.0, 0.0)) * -1.0;
+					Behind[Nearest] += Back < 80.0 && Each.Seen > 100 ? 1 : 0;
+					if (Now < Aircraft()[Nearest].Ends)
+					{
+						// (its smoke fills the picture's middle seven tenths)
+						Ahead = std::max(Ahead, Each.Seen > 25 ? 0.7 * std::fabs(Each.Up.Dot(Aft)) - Back : 0.0);
+					}
+					(Back < 40.0 ? Lit : LitFar) = std::max(Back < 40.0 ? Lit : LitFar, static_cast<double>(Each.Glow));
+					bSmokeAft = bSmokeAft && (Eye == 1 || Eye == 2 || Back > 80.0 || Each.Up.Unit(Aft).Dot(Aft) > (Eye == 0 ? 0.9 : 0.8)); // (Eye 3 sees her going half away)
+				}
 				for (size_t K = 0; K < Aircraft().size(); ++K)
 				{
 					const Flying& A = Aircraft()[K];
+					if (A.bBurns && Now > A.Starts + 2.0 && Now < A.Ends && (Eye == 0 || Eye == 3) && (PlaceOf(A, Now) - AirEye(Now, 0).Eye).Length() < 450.0)
+					{
+						// (one farther off lays the long soft lengths of the far form alone)
+						bSmokes = bSmokes && Behind[K] >= 1;
+					}
 					if (!A.bBurns)
 					{
 						bNone = bNone && Mine[K] == 0;
@@ -420,6 +516,12 @@ namespace
 		Check("no longer than four spans of the fighter", Longest > 5.0 && Longest < 42.0);
 		Check("none before the fire or after it", bGone);
 		Check("an aircraft that only smokes has none", bNone);
+		Check("filmed smoke streams from each burning one in every frame", bSmokes);
+		Check("its pictures' tops point aft", bSmokeAft);
+		Check("it hardly reaches forward of the engine", Ahead < 3.0, FxText(Ahead));
+		Check("the fire lights it at its beginning", Lit > 0.1);
+		Check("and no more forty metres on", LitFar < 0.05, FxText(LitFar));
+		Check("and an aircraft that only smokes trails the soft strip it had", bPlain);
 		Check("fewer pieces than the drawn tongues", Asked < AskedPlain);
 	}
 
@@ -435,7 +537,8 @@ namespace
 		{
 			BeginAir(*Kit, Recipe);
 		}
-		bool bSound = true, bOn = false, bToldOff = false, bLandBurns = true, bAirBurns = true, bLikePlain = true;
+		bool bSound = true, bOn = false, bToldOff = false, bLandBurns = true, bAirBurns = true, bLikePlain = true, bSmokes = true;
+		std::vector<Billow> LandSmoke, AirSmoke;
 		double Was = -1.0;
 		for (int Frame = 0; Frame < 840; ++Frame)
 		{
@@ -465,17 +568,19 @@ namespace
 				continue;
 			}
 			// (a second after it is on, both burn as pictures)
-			const size_t Flames = FlamesOf(Land, OnLand, bSound).size(), Streams = FlamesOf(Air, InAir, bSound).size();
+			const size_t Flames = FlamesOf(Land, OnLand, bSound, &LandSmoke).size(), Streams = FlamesOf(Air, InAir, bSound, &AirSmoke).size();
 			if (Now > 21.5 || (Now > 6.5 && Now < 10.0))
 			{
 				bLandBurns = bLandBurns && Flames >= 2;
 				bAirBurns = bAirBurns && Streams >= 1;
+				bSmokes = bSmokes && !LandSmoke.empty() && !AirSmoke.empty();
 			}
 		}
 		Check("every point is a number, every flame a picture of the sheet, no other piece told one", bSound);
 		Check("while it is off nothing is told", !bToldOff);
 		Check("while it is on the land's fires show pictures, each time", bLandBurns);
 		Check("and the air's", bAirBurns);
+		Check("and both their smoke", bSmokes);
 		Check("off again, the drawn tongues burn as they would have", bLikePlain);
 	}
 }

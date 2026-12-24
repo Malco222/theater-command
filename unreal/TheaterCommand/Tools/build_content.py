@@ -7,6 +7,8 @@ when the game starts, so these assets are tiny and rarely change. Run it with
 Tools/build_content.sh after changing this file. It makes what is missing and
 leaves the rest alone; TC_REBUILD=all (or a material's name) remakes them.
 """
+import functools
+
 import unreal
 
 MATERIALS = "/Game/Campaign/Materials"
@@ -4634,6 +4636,7 @@ return max(Lit, 0.0) * Tint;
 """
 
 
+@functools.lru_cache(maxsize=None)  # (brought in once a run: M_SeaFire, M_LandFire and M_AirFire all read it)
 def sea_fire_sheet():
     """T_SeaFire, the sheet of flames and smoke (Tools/sea_fire/make_sheet.sh paints it; kept beside its makers): brought in
     under /Game/Campaign/Textures/Sea as plain numbers, BC7, always whole in memory (streamed in, a battle's first fires
@@ -4706,27 +4709,46 @@ def build_sea_fire_or_tell():
 
 
 # What a piece of the land or air battle's kit looks like (build_battle_fire): as M_BattlePuffs draws it, or, where it says
-# that it shows a picture (Shows.x over 0: TheaterFx::Battle::Films), the flame's own colour and edge out of the sheet, at
-# the picture it is at blended into the next. Every point of a piece says the same, so smoke, dust and flashes skip the
-# reads. (the slopes are taken before the branch, where every pixel has them)
+# that it shows a picture (Shows.x over 0: TheaterFx::Battle::Films), a flame's own colour and edge out of the battle's own
+# sheet, or a billow of the sea fire's smoke out of the lower half of T_SeaFire (Shows.x 2), lit and worn as M_SeaFire's is
+# (SEA_FIRE_LOOK_HLSL, the same sums), each at the picture it is at blended into the next. Every point of a piece says the
+# same, so plain smoke, dust and flashes skip the reads. (the slopes are taken before the branch, where every pixel has them)
 BATTLE_FIRE_LOOK_HLSL = """
 float3 Lit = pow(max(Paint, 0.0), 2.2) * Brightness;
 float There = PaintSeen * Opacity;
-float2 Grid = float2(Across, 64.0 / Across);
-float2 Dx = ddx(Spot) / Grid;
-float2 Dy = ddy(Spot) / Grid;
+float2 SlopeX = ddx(Spot);
+float2 SlopeY = ddy(Spot);
 [branch]
 if (Shows.x > 0.5)
 {
 	float2 Own = clamp(Spot, 0.004, 0.996);
 	float Frame = Shows.y + 0.01;
-	float One = fmod(floor(Frame), 64.0);
-	float Two = fmod(One + 1.0, 64.0);
-	float4 Is = Texture2DSampleGrad(Sheet, SheetSampler, (float2(fmod(One, Across), floor(One / Across)) + Own) / Grid, Dx, Dy);
-	float4 Next = Texture2DSampleGrad(Sheet, SheetSampler, (float2(fmod(Two, Across), floor(Two / Across)) + Own) / Grid, Dx, Dy);
-	float4 Film = lerp(Is, Next, frac(Frame));
-	Lit *= pow(max(Film.rgb, 0.0), 2.2) * FlameGain;
-	There *= Film.a;
+	float Part = frac(Frame);
+	[branch]
+	if (Shows.x > 2.5)
+	{
+		float2 Grid = float2(Across, 64.0 / Across);
+		float One = fmod(floor(Frame), 64.0);
+		float Two = fmod(One + 1.0, 64.0);
+		float4 Is = Texture2DSampleGrad(Sheet, SheetSampler, (float2(fmod(One, Across), floor(One / Across)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Next = Texture2DSampleGrad(Sheet, SheetSampler, (float2(fmod(Two, Across), floor(Two / Across)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Film = lerp(Is, Next, Part);
+		Lit *= pow(max(Film.rgb, 0.0), 2.2) * FlameGain;
+		There *= Film.a;
+	}
+	else
+	{
+		float One = fmod(floor(Frame), 128.0);
+		float Two = fmod(One + 1.0, 128.0);
+		float4 Is = Texture2DSampleGrad(Smoke, SmokeSampler, (float2(fmod(One, 16.0), floor(One / 16.0) + 8.0) + Own) / 16.0, SlopeX / 16.0, SlopeY / 16.0);
+		float4 Next = Texture2DSampleGrad(Smoke, SmokeSampler, (float2(fmod(Two, 16.0), floor(Two / 16.0) + 8.0) + Own) / 16.0, SlopeX / 16.0, SlopeY / 16.0);
+		float4 Film = lerp(Is, Next, Part);
+		float Aside = Light.x >= 0.0 ? Film.r : saturate(Film.g + Film.b - Film.r);
+		float Thin = 1.0 - saturate((Film.a - Wear.x) / (1.0 - 0.4 * Wear.x));
+		float Lights = 1.0 - abs(Light.x) * (1.0 - Aside) - Light.y * (1.0 - Film.g);
+		Lit = Lit * pow(max(Lights, 0.0), 1.4) + UnderGlow * (Film.b * sqrt(Film.b) * Wear.y);
+		There *= 1.0 - Thin * Thin * Thin;
+	}
 }
 Seen = saturate(There);
 return max(Lit, 0.0) * Tint;
@@ -4760,21 +4782,24 @@ def build_battle_fire(name, sheet_name, across, soft):
     """M_LandFire and M_AirFire, the land and air battles' fires as moving pictures (release 2, the rows "landfire" and
     "airfire"; the owner, 24 December 2026, of the sea's filmed fire: "Can we have that same fire in air and land
     battles?"). Every piece as M_BattlePuffs draws it (soft: as M_BattlePuffsSoft does, thinning out within FadeCm of the
-    ground or a hull), and a piece may show a picture of a flame out of its sheet, pictures standing Across to a row
-    (FBattleEffects::OfferFilmFires; TheaterFx::Battle::SetFilmFires)."""
+    ground or a hull), and a piece may show a picture of a flame out of its sheet, pictures standing Across to a row, or of
+    the smoke those flames turn into, out of T_SeaFire (FBattleEffects::OfferFilmFires; TheaterFx::Battle::SetFilmFires)."""
     m = new_material(name)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     texture = battle_fire_sheet(sheet_name)
     sheet = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -250, parameter_name="Sheet", texture=texture, sampler_type=sampler_for(texture))
-    spot, shows = (node(m, unreal.MaterialExpressionTextureCoordinate, -1150, 150 * k, coordinate_index=k) for k in range(2))
+    billows = sea_fire_sheet()
+    smoke = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -500, parameter_name="Smoke", texture=billows, sampler_type=sampler_for(billows))
+    spot, shows, light, wear = (node(m, unreal.MaterialExpressionTextureCoordinate, -1450, 150 * k, coordinate_index=k) for k in range(4))
     paint = node(m, unreal.MaterialExpressionVertexColor, -1150, 350)
-    tint = node_from(m, unreal.MaterialExpressionComponentMask, vector(m, "Tint", (1.0, 1.0, 1.0, 1.0), -1350, 900), -1150, 900, r=True, g=True, b=True, a=False)
+    rgb = lambda name, value, y: node_from(m, unreal.MaterialExpressionComponentMask, vector(m, name, value, -1350, y), -1150, y, r=True, g=True, b=True, a=False)
     look = custom(m, -600, 0, name[2:] + "Look", BATTLE_FIRE_LOOK_HLSL,
-                  {"Sheet": sheet, "Spot": spot, "Shows": shows, "Paint": paint, "PaintSeen": (paint, "A"),
+                  {"Sheet": sheet, "Smoke": smoke, "Spot": spot, "Shows": shows, "Light": light, "Wear": wear, "Paint": paint, "PaintSeen": (paint, "A"),
                    "Across": node(m, unreal.MaterialExpressionConstant, -1150, 450, r=float(across)),
                    "Brightness": scalar(m, "Brightness", 1.0, -1150, 550), "Opacity": scalar(m, "Opacity", 1.0, -1150, 650),
-                   "FlameGain": scalar(m, "FlameGain", 3.0, -1150, 750), "Tint": tint}, (("Seen", unreal.CustomMaterialOutputType.CMOT_FLOAT1),))
+                   "FlameGain": scalar(m, "FlameGain", 3.0, -1150, 750), "UnderGlow": rgb("UnderGlow", (0.55, 0.15, 0.022, 1.0), 900),
+                   "Tint": rgb("Tint", (1.0, 1.0, 1.0, 1.0), 1050)}, (("Seen", unreal.CustomMaterialOutputType.CMOT_FLOAT1),))
     to_property(look, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     if soft:
         # (as M_BattlePuffsSoft: how far in front of the opaque world this pixel is, as a share of FadeCm)

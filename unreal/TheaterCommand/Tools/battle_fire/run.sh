@@ -75,5 +75,11 @@ if [ -e "$OUT/gcc.txt" ]; then
     STATUS=1
   fi
 fi
+# (the materials' text, by a shader compiler where there is one: Ubuntu's glslang-tools)
+if command -v glslangValidator > /dev/null 2>&1; then
+  python3 "$HERE/chip_check.py" || STATUS=1
+else
+  echo "no glslangValidator here: the shader is not compiled"
+fi
 if [ "$STATUS" -eq 0 ]; then echo "battle_fire: all passed, in $OUT"; else echo "battle_fire: FAILED, in $OUT"; fi
 exit $STATUS

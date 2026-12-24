@@ -394,6 +394,8 @@ namespace TheaterFx
 		// puff's own middle, turned by Turn from the way it goes, its lumps lit from the sun's own side; FilmGlow is how
 		// brightly the fire under it lights its underside at the fire's seat FilmSeat, a third of that FilmReach metres
 		// higher or that much farther off to the side)
+		// (Film 3 and 4 are SetFilmFires': 3 stands with its foot at From; 4 streams from From along Along, FilmTall times as
+		// long as it is wide)
 		uint8_t Film = 0;
 		bool FilmFlip = false;
 		bool bAfloat = false; // (standing flames of burning oil: their foot rides the sea, Battle::SetSeaUp)
@@ -401,6 +403,9 @@ namespace TheaterFx
 		double FilmGlow = 0.0, FilmReach = 1.0;
 		Vec FilmSeat;
 		Vec FilmLean;
+		// (smoke in a slipstream, SetFilmFires: FilmWay is which way the fire's wind blows, a unit; the picture's top points
+		// there, drawn out to at least FilmTall metres to each side of its middle, and the fire's glow is gone in a blink)
+		Vec FilmWay;
 	};
 
 	class Battle
@@ -760,8 +765,10 @@ namespace TheaterFx
 		 * air and land battles?"). bLand: a burning vehicle, gun, house or wreck stands in filmed flames that roll over into
 		 * their own black smoke (T_LandFire), in place of the tongues; not a ship's, nor one that moves. bAir: an aircraft's
 		 * fire is a filmed flame in its slipstream (T_AirFire), in place of its tongues and a flamer's stream. Both sheets
-		 * are Tools/battle_fire's, FilmFrames pictures each. May be told anew each frame: what one way laid goes out by
-		 * itself. Off, as at the start: every fire is laid as before, to the byte. */
+		 * are Tools/battle_fire's, FilmFrames pictures each. The black smoke of both is pieces of the sea fire's column
+		 * (the lower half of T_SeaFire): on land rising out of the flames' own smoke, in the air torn aft out of the
+		 * flame's end, in place of the soft puffs and of the soft strip's young lengths. May be told anew each frame: what
+		 * one way laid goes out by itself. Off, as at the start: every fire is laid as before, to the byte. */
 		void SetFilmFires(bool bLand, bool bAir)
 		{
 			bFilmLand = bLand;
@@ -775,7 +782,8 @@ namespace TheaterFx
 		 * burning oil's standing flames ride it, each on its own bit of water. Asked in Draw, on the thread that calls it,
 		 * once a flame shown. Empty, as at the start: a still sea. */
 		void SetSeaUp(std::function<double(double X, double Y)> Up) { SeaUp = std::move(Up); }
-		/** FilmTold numbers a puff of the last Draw, in the order laid. 0: what it shows (0 no picture, 1 flames, 2 smoke).
+		/** FilmTold numbers a puff of the last Draw, in the order laid. 0: what it shows (0 no picture, 1 flames, 2 smoke,
+		 * 3 a land fire's flames, 4 an aircraft's: SetFilmFires).
 		 * 1: which picture of its half of the sheet, 0 to FilmFrames for flames and to twice that for smoke, its part after
 		 * the point how far on to the next. For flames: 2, how bright the day is that lies on their smoke, 0 to 1. For
 		 * smoke, whose pictures hold how much light reaches each spot from the right (red), from above (green) and from
@@ -1769,6 +1777,9 @@ namespace TheaterFx
 		std::vector<Bit> Streams; // (the aircraft's filmed flames where the last Draw had them: they are part of the aircraft, laid for that frame alone)
 		void FilmBurn(Source& S, double Now, const LateRow& Late); // (a land fire's standing flames up to now)
 		int LayBurn(int Slot, const Bit& B, double Now, const View& Eye); // (a piece of them)
+		static double BurnWide(double Across, size_t& Seats); // (how wide the fire of one of its flames is, and at how many seats it burns)
+		void SlipBillow(const Bit& Laid, const Vec& Way, double Spacing, double Every, double GlowFor, Dice& D); // (a piece of a burning aircraft's smoke in place of the soft strip's Laid)
+		void LandBillow(Bit& B, const Source& S, bool bFlames) const; // (a puff of its smoke made a piece of the sea fire's column: AsBillow's)
 		void FilmStreams(double Now); // (every burning aircraft's flames as they are now, into Streams)
 		void TellFilm(int Slot, int Kind, double Picture); // (what a piece shows, into OutFilm)
 		int LayStream(int Slot, const Bit& B, double Now, const View& Eye); // (a piece of them)

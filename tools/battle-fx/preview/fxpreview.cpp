@@ -483,6 +483,11 @@ namespace
 		static const FilmSheet Sheet("FX_FILM_AIR", 4, 16);
 		return Sheet;
 	}
+	const FilmSheet& SmokeFilm() // (the sea fire's, the lower half of T_SeaFire: two films of 64)
+	{
+		static const FilmSheet Sheet("FX_FILM_SMOKE", 16, 8);
+		return Sheet;
+	}
 	/** What a triangle of a filmed piece shows: the sheet, the picture (its part after the point how far on to the next) and
 	 * where on it each corner lies. */
 	struct FilmOf
@@ -490,8 +495,9 @@ namespace
 		const FilmSheet* Sheet = nullptr;
 		double Picture = 0.0;
 		double U[3] = {}, V[3] = {};
+		const float* Smoke = nullptr; // (a piece of a column of smoke: the light on it and how worn it is, Battle::Films 2 to 5)
 	};
-	constexpr double FlameGain = 3.0; // (the material's, BATTLE_FIRE_LOOK_HLSL)
+	constexpr double FlameGain = 3.0, UnderGlow[3] = { 0.55, 0.15, 0.022 }; // (the material's, BATTLE_FIRE_LOOK_HLSL)
 
 	long FilledPlain = 0, FilledFilm = 0; // (FX_COUNT: dots the pieces of a frame cover, each piece by itself, and those that show a picture)
 
@@ -542,18 +548,37 @@ namespace
 					continue; // (behind the ground or a man: as Unreal's depth test for see-through things)
 				}
 				++(Film ? FilledFilm : FilledPlain);
-				double Shows[4] = { 1.0, 1.0, 1.0, 1.0 };
+				double Shows[4] = { 1.0, 1.0, 1.0, 1.0 }, Glow[3] = { 0.0, 0.0, 0.0 };
 				if (Film)
 				{
 					const double U = W0 * Film->U[0] + W1 * Film->U[1] + W2 * Film->U[2], V = W0 * Film->V[0] + W1 * Film->V[1] + W2 * Film->V[2];
-					const int One = static_cast<int>(Film->Picture) % Battle::FilmFrames;
+					const int All = Film->Sheet->Across * Film->Sheet->Down, One = static_cast<int>(Film->Picture) % All;
 					double Two[4];
 					Film->Sheet->Read(One, U, V, Dots, Shows);
-					Film->Sheet->Read((One + 1) % Battle::FilmFrames, U, V, Dots, Two);
+					Film->Sheet->Read((One + 1) % All, U, V, Dots, Two);
 					for (int K = 0; K < 4; ++K)
 					{
 						Shows[K] += (Two[K] - Shows[K]) * (Film->Picture - std::floor(Film->Picture));
-						Shows[K] = K < 3 ? std::pow(Shows[K], 2.2) * FlameGain : Shows[K];
+					}
+					if (const float* Is = Film->Smoke)
+					{
+						const double Aside = Is[0] >= 0.0f ? Shows[0] : std::clamp(Shows[1] + Shows[2] - Shows[0], 0.0, 1.0);
+						const double Thin = 1.0 - std::clamp((Shows[3] - Is[2]) / (1.0 - 0.4 * Is[2]), 0.0, 1.0);
+						const double Lit = std::pow(std::max(1.0 - std::fabs(Is[0]) * (1.0 - Aside) - Is[1] * (1.0 - Shows[1]), 0.0), 1.4);
+						const double Below = std::pow(Shows[2], 1.5) * Is[3];
+						for (int K = 0; K < 3; ++K)
+						{
+							Shows[K] = Lit;
+							Glow[K] = UnderGlow[K] * Below;
+						}
+						Shows[3] = 1.0 - Thin * Thin * Thin;
+					}
+					else
+					{
+						for (int K = 0; K < 3; ++K)
+						{
+							Shows[K] = std::pow(Shows[K], 2.2) * FlameGain;
+						}
 					}
 				}
 				double A = (W0 * Rgba[0][3] + W1 * Rgba[1][3] + W2 * Rgba[2][3]) / 255.0 * Shows[3];
@@ -568,9 +593,9 @@ namespace
 				// (the material reads the bytes as the GPU blends them across the triangle, and M_BattlePuffs then raises
 				// that to 2.2)
 				auto Read = [](double Blended) { return GammaBytes ? std::pow(Blended, 2.2) : Blended; };
-				const double Cr = Read((W0 * Rgba[0][0] + W1 * Rgba[1][0] + W2 * Rgba[2][0]) / 255.0) * PictureGain * Shows[0];
-				const double Cg = Read((W0 * Rgba[0][1] + W1 * Rgba[1][1] + W2 * Rgba[2][1]) / 255.0) * PictureGain * Shows[1];
-				const double Cb = Read((W0 * Rgba[0][2] + W1 * Rgba[1][2] + W2 * Rgba[2][2]) / 255.0) * PictureGain * Shows[2];
+				const double Cr = Read((W0 * Rgba[0][0] + W1 * Rgba[1][0] + W2 * Rgba[2][0]) / 255.0) * PictureGain * Shows[0] + Glow[0];
+				const double Cg = Read((W0 * Rgba[0][1] + W1 * Rgba[1][1] + W2 * Rgba[2][1]) / 255.0) * PictureGain * Shows[1] + Glow[1];
+				const double Cb = Read((W0 * Rgba[0][2] + W1 * Rgba[1][2] + W2 * Rgba[2][2]) / 255.0) * PictureGain * Shows[2] + Glow[2];
 				C.R[I] = C.R[I] * (1.0 - A) + Cr * A;
 				C.G[I] = C.G[I] * (1.0 - A) + Cg * A;
 				C.B[I] = C.B[I] * (1.0 - A) + Cb * A;
@@ -704,7 +729,7 @@ namespace
 			// (a piece that shows a picture, SetFilmFires)
 			const size_t Tell = static_cast<size_t>(Each) * Battle::FilmTold;
 			const int Shown = Fx.Films().size() >= Tell + Battle::FilmTold ? static_cast<int>(Fx.Films()[Tell]) : 0;
-			const FilmSheet* Sheet = Shown == 3 && LandFilm().Is() ? &LandFilm() : Shown == 4 && AirFilm().Is() ? &AirFilm() : nullptr;
+			const FilmSheet* Sheet = Shown == 3 && LandFilm().Is() ? &LandFilm() : Shown == 4 && AirFilm().Is() ? &AirFilm() : Shown == 2 && SmokeFilm().Is() ? &SmokeFilm() : nullptr;
 			auto Tri = [&](int A, int B, int Cc)
 			{
 				const Vec Pts[3] = { P[static_cast<size_t>(A)], P[static_cast<size_t>(B)], P[static_cast<size_t>(Cc)] };
@@ -714,6 +739,7 @@ namespace
 				{
 					Film.Sheet = Sheet;
 					Film.Picture = Fx.Films()[Tell + 1];
+					Film.Smoke = Shown == 2 ? &Fx.Films()[Tell + 2] : nullptr;
 					const int At[3] = { A - First, B - First, Cc - First };
 					for (int K = 0; K < 3; ++K)
 					{
