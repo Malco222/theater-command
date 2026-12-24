@@ -128,6 +128,7 @@ namespace LandSurfacePicture
 		double DetailFadeStart = 12.0, DetailFadeEnd = 140.0, DetailFar = 0.35, DetailGrain = 1.0, DetailBump = 0.8, DetailBumpFar = 0.15;
 		double GrainRestore = 1.3, Wear = 1.0, WornMix = 0.6, PatchValue = 0.8, PatchCorn = 1.0, PatchWarmth = 1.0, PatchSnow = 0.85, PatchStrength = 1.0;
 		double TussockBroad = 0.5, TussockDark = -0.4, TussockCool = -0.3, SoilWarmth = 1.6, TopLight = 0.26;
+		double Faces = 0.0; // (the grain laid on steep faces too, by their own side: "bankfaces")
 		std::array<double, 3> WornColour{ 0.17, 0.14, 0.085 };
 
 		void Open()
@@ -147,6 +148,7 @@ namespace LandSurfacePicture
 				WornColour = { 0.1, 0.078, 0.05 };
 				DetailFar = 0.55;
 			}
+			if (Words && std::string(Words).find("bankfaces") != std::string::npos) Faces = 1.0;
 			Numbers();
 		}
 
@@ -180,6 +182,7 @@ namespace LandSurfacePicture
 			RowsHow = Number("RowsHow", RowsHow);
 			HeadlandHow = Number("HeadlandHow", HeadlandHow);
 			LaneHow = Number("LaneHow", LaneHow);
+			Faces = Number("Faces", Faces);
 		}
 
 		/** The fields' map at one of its points, the nearest inside it, as the chip reads it. */
@@ -189,13 +192,25 @@ namespace LandSurfacePicture
 			return LandRowsChipCpp::float4(Px[0] / 255.0f, Px[1] / 255.0f, Px[2] / 255.0f, Px[3] / 255.0f);
 		}
 
-		/** The colour (linear) and the normal of a point of the ground: East and North in metres, Depth from the eye, a
-		 * pixel Across metres wide there and running (AlongE, AlongN) metres over the ground the other way. */
-		void Lay(double East, double North, double Depth, double Across, double AlongE, double AlongN, float Colour[3], double Normal[3]) const
+		/** The colour (linear) and the normal of a point of the ground: East and North in metres and High, Depth from the
+		 * eye, a pixel Across metres wide there and running (AlongE, AlongN) metres over the ground the other way, or, on a
+		 * steep face, Down the way the eye looks along it (east, north, up). */
+		void Lay(double East, double North, double High, double Depth, double Across, double AlongE, double AlongN, const double Down[3], float Colour[3], double Normal[3]) const
 		{
 			auto Sat = [](double V) { return std::clamp(V, 0.0, 1.0); };
 			auto Mix = [](double A, double B, double T) { return A + (B - A) * T; };
 			const double SR = std::pow(std::max(0.0f, Colour[0]), 1.0 / 2.2), SG = std::pow(std::max(0.0f, Colour[1]), 1.0 / 2.2), SB = std::pow(std::max(0.0f, Colour[2]), 1.0 / 2.2);
+			// (a steep face reads the same pictures by its own side: along the ground, and up it. M_LandSurface's FaceGrain)
+			const double Face = Faces * Sat((0.8 - Normal[2]) * 8.0);
+			const bool bFace = Face > 0.5, bEastFace = std::fabs(Normal[0]) > std::fabs(Normal[1]);
+			const double OwnE = East, OwnN = North, StepE = AlongE, StepN = AlongN;
+			if (bFace)
+			{
+				East = bEastFace ? OwnN : OwnE;
+				North = High;
+				AlongE = bEastFace ? Down[1] : Down[0];
+				AlongN = Down[2];
+			}
 			const Tiled::Four GA = Grain.At(North * GrainTiling, East * GrainTiling, Across * GrainTiling, AlongN * GrainTiling, AlongE * GrainTiling);
 			const Tiled::Four GB = Grain.At(East * GrainTilingTurned + 0.31, North * GrainTilingTurned + 0.57, Across * GrainTilingTurned, AlongE * GrainTilingTurned, AlongN * GrainTilingTurned);
 			const Tiled::Four PA = Patch.At(North * PatchTiling, East * PatchTiling, Across * PatchTiling, AlongN * PatchTiling, AlongE * PatchTiling);
@@ -203,7 +218,7 @@ namespace LandSurfacePicture
 			const double Lead = PA[1] * 0.4 + 0.3;
 			std::array<double, 3> Gr{};
 			for (size_t C = 0; C < 3; ++C) Gr[C] = (Mix(GA[C], GB[C], Lead) - 0.5) * GrainRestore + 0.5;
-			const double Up = Sat((Normal[2] - 0.55) * 4.0);
+			const double Up = std::max(Sat((Normal[2] - 0.55) * 4.0), Face);
 			const double Fade = Sat((Depth - DetailFadeStart) / (DetailFadeEnd - DetailFadeStart));
 			const double Strength = DetailGrain * Mix(1.0, DetailFar, Fade) * Up;
 			const double Green = Sat((SG - SR) * 12.0 + 0.6);
@@ -227,17 +242,17 @@ namespace LandSurfacePicture
 				namespace Chip = LandRowsChipCpp;
 				Chip::FLandRows Fn;
 				Fn.Pad = 0.0f;
-				const double X = (East - Map.X0) / Map.Metre - 0.5, Y = (North - Map.Y0) / Map.Metre - 0.5;
+				const double X = (OwnE - Map.X0) / Map.Metre - 0.5, Y = (OwnN - Map.Y0) / Map.Metre - 0.5;
 				const int I = static_cast<int>(std::floor(X)), J = static_cast<int>(std::floor(Y));
 				const float FX = static_cast<float>(X - I), FY = static_cast<float>(Y - J);
 				const Chip::float4 P[4] = { MapAt(I, J), MapAt(I + 1, J), MapAt(I, J + 1), MapAt(I + 1, J + 1) };
 				const Chip::float4 Near = P[(FY < 0.5f ? 0 : 2) + (FX < 0.5f ? 0 : 1)];
 				const float Way = Fn.Way(Near);
-				const Chip::float2 At = Fn.Turned(Way, static_cast<float>(East), static_cast<float>(North)), Step = Fn.Turned(Way, static_cast<float>(AlongE), static_cast<float>(AlongN));
+				const Chip::float2 At = Fn.Turned(Way, static_cast<float>(OwnE), static_cast<float>(OwnN)), Step = Fn.Turned(Way, static_cast<float>(StepE), static_cast<float>(StepN));
 				const Tiled::Four R = Rows.At(At.x, At.y, Across / 24.0, Step.x, Step.y);
 				const Chip::float3 T = Fn.Tint(Near, Fn.Between(P[0], P[1], P[2], P[3], FX, FY), Chip::float4(static_cast<float>(R[0]), static_cast<float>(R[1]), static_cast<float>(R[2]), static_cast<float>(R[3])),
-					static_cast<float>(PA[0]), static_cast<float>(PB[0]), static_cast<float>(Up), static_cast<float>(RowsHow), static_cast<float>(HeadlandHow), static_cast<float>(LaneHow), static_cast<float>(Map.LaneGreen), At.x * 24.0f, static_cast<float>(std::fabs(static_cast<double>(Step.x)) * 24.0 + Across),
-					static_cast<float>(std::max(Across, std::hypot(AlongE, AlongN))));
+					static_cast<float>(PA[0]), static_cast<float>(PB[0]), static_cast<float>(Up * (1.0 - Face)), static_cast<float>(RowsHow), static_cast<float>(HeadlandHow), static_cast<float>(LaneHow), static_cast<float>(Map.LaneGreen), At.x * 24.0f, static_cast<float>(std::fabs(static_cast<double>(Step.x)) * 24.0 + Across),
+					static_cast<float>(std::max(Across, std::hypot(StepE, StepN))));
 				Lies[0] = T.x;
 				Lies[1] = T.y;
 				Lies[2] = T.z;
@@ -254,8 +269,8 @@ namespace LandSurfacePicture
 			const double AN = Mix(BA[2], BA[0], Grassy) * 2.0 - 1.0, AE = Mix(BA[3], BA[1], Grassy) * 2.0 - 1.0;
 			const double BE = Mix(BB[2], BB[0], Grassy) * 2.0 - 1.0, BN = Mix(BB[3], BB[1], Grassy) * 2.0 - 1.0;
 			const double How = GrainRestore * DetailBump * Mix(1.0, DetailBumpFar, Fade) * Up;
-			Normal[0] += Mix(AE, BE, Lead) * How;
-			Normal[1] += Mix(AN, BN, Lead) * How;
+			Normal[bFace && bEastFace ? 1 : 0] += Mix(AE, BE, Lead) * How;
+			Normal[bFace ? 2 : 1] += Mix(AN, BN, Lead) * How;
 			const double Len = std::max(1e-9, std::sqrt(Normal[0] * Normal[0] + Normal[1] * Normal[1] + Normal[2] * Normal[2]));
 			for (int C = 0; C < 3; ++C) Normal[C] /= Len;
 		}

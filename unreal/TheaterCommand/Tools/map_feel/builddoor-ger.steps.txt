@@ -6,7 +6,7 @@
 start	GER 1939-09 seed 1
 # 002: the opening flight skipped. Must show the one BUILD door first on the top bar, as Sweden's
 key	space
-# 003: the key 1: THE HOME FRONT · GERMANY. Must show: the towns' rows down the left (the richest first, the list scrolling
+# 003: the key 1: THE HOME FRONT · GERMANY. Must show: the towns' rows down the left (the best value first, the list scrolling
 # within the board, nothing past its foot); on the right no cream head lines (Germany has towns with the factories for
 # tanks and aircraft); each card with "Forms in ..." (Berlin, or the town the rules pick); a locked card (a technology not
 # yet begun) with its plain line and OPEN RESEARCH under it; x1 x2 x3 under each corps it can order

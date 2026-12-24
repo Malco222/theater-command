@@ -141,10 +141,11 @@ describe('mend 1: a ship order says what was done', () => {
     // a country at peace is no place to send ships: the old answer stands
     const calm = g.regions.find((r) => r.ctrl === 'SWE' && r.seas.length)!;
     expect(none(calm)).toBe('');
-    // the army's month spent: next month, by sea
+    // the army's month spent: next month, by sea. (Since the campaign's fifth round of 24 December 2026 the same
+    // right-click IS the order, src/campaign/seamarch.ts, so the line says how it will sail and no longer how to ask.)
     a.ap = 0;
     TC().load(saveGame(g));
-    expect(kept(port)).toBe(`No moves left this month, and ${port.name} lies across the water. Next month press BY SEA on the army's card, then right-click ${port.name}.`);
+    expect(kept(port)).toBe(`By ship from ${from.name} to ${port.name} next month: about a month.`);
     expect(kept(road)).not.toMatch(/BY SEA/);
   });
 

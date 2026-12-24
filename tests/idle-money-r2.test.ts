@@ -1,0 +1,104 @@
+// MONEY THAT DOES NOTHING (release 2; the campaign playtest of 24 December 2026, find 6: Romania's treasury went from 5,743
+// to 13,591 in seventeen months with nothing on order, and RUN QUIET MONTHS went past every one of them).
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { loadGame, saveGame } from '../src/campaign/save';
+import { idleMonth, idleTold } from '../src/campaign/townworth';
+import type { Game } from '../src/campaign/types';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+
+type Call = (...a: unknown[]) => unknown;
+const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
+interface Todo { k: string; t: string; tip: string }
+interface Stop { stop: boolean; why: string; reasons: { key: string; why: string }[] }
+const flags = globalThis as { TC_HOME_FRONT?: unknown; TC_BUILD_DOOR?: unknown };
+const text = (): string => (TC().save() as { text: string }).text;
+const war = (): Game => loadGame(text())!;
+const money = (): number => Math.floor(war().nations.ROM.pp * 100 + 1e-6);
+const todo = (): Todo[] => (TC().view() as { todo: Todo[] }).todo;
+const row = (): Todo | undefined => todo().find((r) => r.t === 'MONEY LIES IDLE');
+const nothing = (): boolean => todo().some((r) => r.t === 'NOTHING IS ON ORDER' || /nothing is on order \(/.test(r.tip));
+const idleStops = (): string[] => (TC().needsYou() as Stop).reasons.map((r) => r.why).filter((w) => / lies idle: /.test(w));
+/** Romania's opening month with this much in the treasury, nothing on order, and the chores of the first month done. */
+const romania = (pp: number): void => {
+  TC().start({ human: 'ROM', seed: 7, view: 'grand' });
+  const g = war();
+  g.nations.ROM.pp = pp / 100;
+  TC().load(saveGame(g));
+};
+const change = (make: (g: Game) => void): void => { const g = war(); make(g); TC().load(saveGame(g)); };
+
+beforeEach(() => { flags.TC_HOME_FRONT = 1; flags.TC_BUILD_DOOR = 1; });
+afterEach(() => { delete flags.TC_HOME_FRONT; delete flags.TC_BUILD_DOOR; });
+
+describe('money that does nothing', () => {
+  it('is counted from the month it could pay for something, and told once until it is spent or doubles', () => {
+    const none = { months: 0, at: 0, fresh: false };
+    expect(idleMonth(none, false, 10, 20)).toEqual(none);
+    let i = none;
+    for (const has of [20, 30, 40]) i = idleTold(idleMonth(i, true, has - 10, has), has);
+    expect(i).toEqual({ months: 3, at: 40, fresh: true });
+    i = idleTold(idleMonth(i, true, 40, 50), 50);
+    expect(i).toEqual({ months: 4, at: 40, fresh: false });
+    expect(idleTold(idleMonth(i, true, 50, 45), 45)).toEqual({ months: 4, at: 40, fresh: false }); // (a month of loss)
+    expect(idleTold(idleMonth(i, true, 70, 80), 80)).toEqual({ months: 5, at: 80, fresh: true });
+    expect(idleMonth(i, false, 50, 60)).toEqual(none);
+  });
+
+  it('stops a run of quiet months once, in the third month, and the list says it from then on in the place of NOTHING IS ON ORDER', () => {
+    romania(5000);
+    expect([nothing(), row()]).toEqual([true, undefined]);
+    TC().quietBegin();
+    for (let k = 0; k < 2; k++) { TC().endMonth(); expect([row(), idleStops(), nothing()]).toEqual([undefined, [], true]); }
+    TC().endMonth();
+    const said = row()!, held = money();
+    const first = /^([\d,]+) lies idle: it would pay for an? [a-z ]+ corps, or an? [a-z ]+ at [A-Z][A-Za-z -]+\./.exec(said.tip)!;
+    expect(first[1]).toBe(held.toLocaleString('en-US'));
+    expect(said.tip).toMatch(/ Nothing is on order, and the treasury has grown for 3 months with nothing bought\. Open BUILD to spend it\.$/);
+    expect(said.k).toBe('arsenal');
+    expect(idleStops()).toEqual([first[0]]);
+    expect(nothing()).toBe(false);
+    // What it names can be had: the building is on the board and lit.
+    const named = /, or an? ([a-z ]+) at ([A-Z][A-Za-z -]+)\./.exec(said.tip)!;
+    const towns = (TC().page('home') as { home: { towns: { town: string; best: { label: string; ok: boolean } | null; more: { label: string; ok: boolean }[] }[] } }).home.towns;
+    expect(towns.filter((t) => t.town === named[2]).flatMap((t) => [t.best!, ...t.more]).find((b) => b.label.toLowerCase() === named[1])!.ok).toBe(true);
+    // A save keeps the count; the next months it stands and stops nothing.
+    TC().load(text());
+    expect(row()!.tip).toBe(said.tip);
+    TC().endMonth();
+    expect([row()!.tip.includes('grown for 4 months'), idleStops(), nothing()]).toEqual([true, [], false]);
+  });
+
+  it('speaks again when the money has doubled, and is silent from the month he spends', () => {
+    romania(5000);
+    for (let k = 0; k < 4; k++) TC().endMonth();
+    expect([row() !== undefined, idleStops()]).toEqual([true, []]);
+    change((g) => { g.nations.ROM.pp *= 2.2; });
+    TC().quietBegin();
+    TC().endMonth();
+    expect(idleStops()).toHaveLength(1);
+    // Anything bought ends it: a building.
+    const board = TC().page('home') as { home: { towns: { best: { act: string; ok: boolean } | null }[] } };
+    const act = board.home.towns.map((t) => t.best).find((b) => b?.ok && /^civic:/.test(b.act))!.act;
+    expect((TC().act(act) as { ok: boolean }).ok).toBe(true);
+    expect([row(), nothing()]).toEqual([undefined, false]);
+    TC().endMonth();
+    expect([row(), idleStops()]).toEqual([undefined, []]);
+  });
+
+  it('says nothing to a country that saves for its first order, nor of what his staff buys for him', () => {
+    romania(100);
+    for (let k = 0; k < 2; k++) { TC().endMonth(); expect(row()).toBeUndefined(); }
+    romania(5000);
+    for (let k = 0; k < 3; k++) TC().endMonth();
+    expect(row()!.k).toBe('arsenal');
+    TC().act('desk:build:staff');
+    const left = row();
+    if (left) { expect(left.k).toBe('page:home'); expect(left.tip).toMatch(/^[\d,]+ lies idle: it would pay for an? [a-z ]+ at /); }
+  });
+
+  it('leaves no trace in a war while he has nothing idle', () => {
+    romania(100);
+    const kept = (JSON.parse(text()) as { flags?: Record<string, unknown> }).flags?.todoStood as Record<string, number> | undefined;
+    expect(Object.keys(kept ?? {}).filter((k) => /^idle/.test(k))).toEqual([]);
+  });
+});

@@ -443,11 +443,17 @@ namespace LandField
 			int Lane = 0;
 		};
 
+		/** A bank's own shape at a point ("bankfaces"): how high its crest's edge and its knee stand, of its height, left and right. */
+		struct BankShape
+		{
+			float Crest[2] = { 1.0f, 1.0f }, Knee[2] = { 0.35f, 0.35f };
+		};
 		/** A bank's line as laid (points about 2 m apart, fewer where it runs straight), the bank's height and foot width at each. */
 		struct Run
 		{
 			Line P;
 			std::vector<float> H, W;
+			std::vector<BankShape> Shape; // (none: the even bank)
 			int Kind = HkHedgerow;
 			uint64_t Key = 0;
 		};
@@ -636,6 +642,11 @@ namespace LandField
 		bool bTone = false;
 		/** Gentle rises and dips over the fields (on trial, "rollingground"): Rise, LayRises. RiseOf and HumpOf, a cell each:
 		 * how much of them it takes (none at water, little among houses), and of their short humps (few by a road). */
+		/** Hedge banks and lane walls slumped, worn and grown over, no two yards alike (on trial, "bankfaces"): ShapeBanks,
+		 * and BankPaint's colour A of the way from its middle to its foot. */
+		bool bBankFaces = false;
+		void ShapeBanks();
+		Col BankPaint(double X, double Y, double A, double Steep, bool bLane) const;
 		bool bRolling = false;
 		double RiseHigh = 0.0;
 		std::vector<float> RiseOf, HumpOf;
@@ -645,6 +656,8 @@ namespace LandField
 		int RiseNX = 0, RiseNY = 0;
 		Col RisePaint(Col C, double X, double Y) const;
 		Col GroundLaid(double X, double Y) const;
+		/** Long low hills on the skyline, out in the ring (on trial, "farhills"): FarHill. How high they stand, metres; 0 none. */
+		double FarHigh = 0.0;
 		/** Whether corn stands at a place ("fieldrows": Lies::Standing in its parcel). */
 		bool CornStands(double X, double Y) const;
 		/** The land worn and dirty, as weeks of war leave it (on trial, "gritty"): Gritted and GritPaint. */
@@ -782,6 +795,11 @@ namespace LandField
 		double Rise(double X, double Y) const;
 		double RiseNoise(double X, double Y) const;
 		void LayRises();
+		/** The hills on the skyline (on trial, "farhills"): FarLie the lie of the land out there, 0 to 1 of a hill's height at
+		 * a place Out metres past the field's edge; FarHill its metres, and WoodsLean how much readier a crest is for a wood. */
+		double FarLie(double X, double Y) const;
+		double FarHill(double X, double Y, double Out) const;
+		double WoodsLean(double X, double Y) const;
 		double Land(double X, double Y) const;
 		double Ridges(double X, double Y) const;
 		double Terrain(double X, double Y) const { return Land(X, Y) + (Sp ? Sp->BankRise(X, Y) : Rg ? 0.0 : Ridges(X, Y)); }
@@ -1188,6 +1206,17 @@ namespace LandField
 			const double U = Clamp01((T - BankFace) / (BankEdge - BankFace));
 			return H * BankKnee * (1.0 - U) - BankSink * U;
 		}
+		/** The same across a bank of its own shape (its crest's two edges, its two knees: of its height), T from one foot
+		 * (-BankEdge) to the other: straight between the points the mesh lays. */
+		double BankProfile(double T, double H, const double (&Crest)[2], const double (&Knee)[2])
+		{
+			const int Side = T < 0.0 ? 0 : 1;
+			const double A = std::fabs(T);
+			if (A <= BankTop) return H * Lerp(Crest[0], Crest[1], (T + BankTop) / (2.0 * BankTop));
+			if (A <= BankFace) return H * Lerp(Crest[Side], Knee[Side], (A - BankTop) / (BankFace - BankTop));
+			const double U = Clamp01((A - BankFace) / (BankEdge - BankFace));
+			return H * Knee[Side] * (1.0 - U) - BankSink * U;
+		}
 	}
 
 	// ====================================================================== heights
@@ -1269,9 +1298,44 @@ namespace LandField
 		if (Out > 0.0) Much *= Smooth(Band, 0.3 * Band, Out);
 		if (Sp && Sp->HasRail()) Much *= Smooth(12.0, 45.0, Sp->RailDistance(X, Y));
 		if (Much <= 0.0) return 0.0;
-		const double Humps = At(HumpOf);
+		// (no short humps in the band, whose points stand too far apart to draw them)
+		const double Humps = At(HumpOf) * Smooth(12.0, 0.0, Out);
 		const double Bold = 0.65 + 0.7 * Smooth(-0.45, 0.45, Noise(X / 260.0, Y / 260.0, Seed ^ 0x51E0));
 		return RiseHigh * Much * Bold * ((0.5 + 0.5 * Humps) * Fbm(X, Y, 45.0, 2, Seed ^ 0x51E1) + 0.5 * Humps * Noise(X / 16.0, Y / 16.0, Seed ^ 0x51E2));
+	}
+
+	/**
+	 * The hills on the skyline (release 2, on trial: "farhills"; Brian, 24 December 2026: "so it just doesn't look like a flat
+	 * pain of glass", and of all graphics "Make it look great"). The far country rolled 4 or 5 m either way over 3 km, so
+	 * from any height the picture ended in one ruled line. Real country ends in ridges behind ridges, each paler in the
+	 * haze: long low hills, some 2 km from end to end and half that through, all lying about one way as a country's do. They
+	 * begin 250 m past the field's edge, where no man fights and no rule looks, stand at their first height from 1,000 m
+	 * and at twice it at the ring's end, where the haze has taken most of them (hills that began at 1,800 m did not show).
+	 * The ring's own points carry them: no triangle more, no draw, no material.
+	 */
+	double Ground::Impl::FarLie(double X, double Y) const
+	{
+		const double Way = 2.0 * Pi * Unit(Hash(Seed, 0xFA41)), C = std::cos(Way), S = std::sin(Way);
+		const double Bend = 420.0 * Noise(X / 2300.0, Y / 2300.0, Seed ^ 0xFA42);
+		const double Along = X * C + Y * S, Across = -X * S + Y * C + Bend;
+		const double Ridge = Noise(Along / 1900.0, Across / 820.0, Seed ^ 0xFA43) + 0.3 * Noise(Along / 700.0, Across / 380.0, Seed ^ 0xFA44);
+		return Smooth(-0.45, 0.6, Ridge);
+	}
+
+	double Ground::Impl::FarHill(double X, double Y, double Out) const
+	{
+		double Much = Smooth(250.0, 1000.0, Out) + Smooth(1500.0, 3600.0, Out);
+		// (the railway keeps to the level: its hills stand back from it)
+		if (Much > 0.0 && Sp && Sp->HasRail()) Much *= Smooth(50.0, 320.0, Sp->RailDistance(X, Y));
+		return Much > 0.0 ? FarHigh * Much * FarLie(X, Y) : 0.0;
+	}
+
+	/** A hill's crest is the last of it to be cleared and ploughed: the far woods gather there and leave the hollows. */
+	double Ground::Impl::WoodsLean(double X, double Y) const
+	{
+		if (FarHigh <= 0.0 || Sp) return 0.0; // (the steppe's few woods stand in the heads of its gullies)
+		const double Much = Smooth(300.0, 1000.0, Outside(X, Y));
+		return Much > 0.0 ? 0.22 * Much * (FarLie(X, Y) - 0.5) : 0.0;
 	}
 
 	/** What each cell takes of the rises, read from the rules' own grounds once (ReadCells). */
@@ -1316,6 +1380,26 @@ namespace LandField
 		RiseGrid.resize(static_cast<size_t>(RiseNX) * RiseNY);
 		for (int J = 0; J < RiseNY; ++J)
 			for (int I = 0; I < RiseNX; ++I) RiseGrid[static_cast<size_t>(J) * RiseNX + I] = static_cast<float>(RiseNoise(-Band + I * Step, -Band + J * Step));
+		// The band's tiles have fewer points (BandQuads), so between them the ground is drawn straight: the grid is laid
+		// straight there too, or a fence post in the band stood up to 25 cm over or under the grass drawn round it.
+		constexpr int Skip = NearQuads / BandQuads;
+		static_assert(NearQuads % BandQuads == 0, "the band's points are among the near lattice's");
+		for (int TJ = 0; TJ < TilesY(); ++TJ)
+			for (int TI = 0; TI < TilesX(); ++TI)
+			{
+				const double X0 = -Band + TI * TileSize, Y0 = -Band + TJ * TileSize;
+				if (X0 >= 0.0 && Y0 >= 0.0 && X0 + TileSize <= Fd.Width() + 1e-6 && Y0 + TileSize <= Fd.Depth() + 1e-6) continue;
+				float* Tile0 = &RiseGrid[static_cast<size_t>(TJ) * NearQuads * RiseNX + static_cast<size_t>(TI) * NearQuads];
+				for (int J = 0; J <= NearQuads; ++J)
+					for (int I = 0; I <= NearQuads; ++I)
+					{
+						if (I % Skip == 0 && J % Skip == 0) continue;
+						const int I0 = std::min(I / Skip * Skip, NearQuads - Skip), J0 = std::min(J / Skip * Skip, NearQuads - Skip);
+						const float *Low = Tile0 + static_cast<size_t>(J0) * RiseNX + I0, *High = Low + static_cast<size_t>(Skip) * RiseNX;
+						const double U = static_cast<double>(I - I0) / Skip, V = static_cast<double>(J - J0) / Skip;
+						Tile0[static_cast<size_t>(J) * RiseNX + I] = static_cast<float>(Lerp(Lerp(Low[0], Low[Skip], U), Lerp(High[0], High[Skip], U), V));
+					}
+			}
 	}
 
 	/**
@@ -1333,6 +1417,7 @@ namespace LandField
 		if (D > 0.0)
 		{
 			Z = Lerp(Z, Rolling(X, Y), Smooth(0.0, 1200.0, D));
+			if (FarHigh > 0.0) Z += FarHill(X, Y, D);
 			Z -= D * D / 12.74e6;
 		}
 		if (Rg) Z = Rg->Relief(X, Y, Z); // (dunes, wadis, terraces, a beach's fall: the region's own)
@@ -1413,6 +1498,32 @@ namespace LandField
 		return Half;
 	}
 
+	/**
+	 * The banks' own shapes (release 2, on trial: "bankfaces"; Brian, 24 December 2026, of all graphics: "Make it look great").
+	 * Every bank was one mould drawn along a line: a level top, one slope each side, an edge as straight as a kerb. A real
+	 * one is two centuries of slips, roots, rabbits and cattle: here slumped and its foot spread, there cut steep where the
+	 * beasts rub, its top sunk where it was climbed. Each point's four corners are moved by the place they stand on, the two
+	 * sides apart: the same points, no triangle more, and At stands a man on what is drawn.
+	 */
+	void Ground::Impl::ShapeBanks()
+	{
+		for (Run& Rn : Runs)
+		{
+			Rn.Shape.resize(Rn.P.size());
+			for (size_t K = 0; K < Rn.P.size(); ++K)
+				for (int Side = 0; Side < 2; ++Side)
+				{
+					// (a lattice's noise lies mostly within a half: pushed out to use the whole of its reach)
+					const V2& P = Rn.P[K];
+					const uint64_t Own = Seed ^ (Side ? 0xBF11 : 0xBF21);
+					const double Slip = std::clamp(1.5 * Noise(P.X / 5.5, P.Y / 5.5, Own), -1.0, 1.0);
+					const double Worn = std::clamp(1.5 * Noise(P.X / 9.0, P.Y / 9.0, Own ^ 0x5), -1.0, 1.0);
+					Rn.Shape[K].Crest[Side] = static_cast<float>(0.94 + 0.13 * Worn);
+					Rn.Shape[K].Knee[Side] = static_cast<float>(BankKnee + 0.06 + 0.2 * Slip);
+				}
+		}
+	}
+
 	/** The highest bank's rise above the ground here (0 off the banks). */
 	double Ground::Impl::BankAt(double X, double Y) const
 	{
@@ -1428,7 +1539,18 @@ namespace LandField
 			const double D = SegDist(P, R.P[S.K], R.P[S.K + 1], T);
 			const double W = 0.5 * Lerp(R.W[S.K], R.W[S.K + 1], T);
 			if (D >= W * BankEdge) continue;
-			Best = std::max(Best, BankProfile(D / W, Lerp(R.H[S.K], R.H[S.K + 1], T)));
+			const double High = Lerp(R.H[S.K], R.H[S.K + 1], T);
+			if (R.Shape.empty())
+			{
+				Best = std::max(Best, BankProfile(D / W, High));
+				continue;
+			}
+			const BankShape &A = R.Shape[S.K], &B = R.Shape[S.K + 1];
+			const double Crest[2] = { Lerp(A.Crest[0], B.Crest[0], T), Lerp(A.Crest[1], B.Crest[1], T) };
+			const double Knee[2] = { Lerp(A.Knee[0], B.Knee[0], T), Lerp(A.Knee[1], B.Knee[1], T) };
+			// (its two sides differ: one or the other beside it, and round its end from one over to the other, with no step)
+			const double Over = D > 1e-9 ? 0.5 + 0.5 * Dot(P - R.P[S.K], Perp(Unit2(R.P[S.K + 1] - R.P[S.K]))) / D : 0.5;
+			Best = std::max(Best, Lerp(BankProfile(-D / W, High, Crest, Knee), BankProfile(D / W, High, Crest, Knee), Clamp01(Over)));
 		}
 		return Best;
 	}
@@ -1577,6 +1699,10 @@ namespace LandField
 		bRivers = !Fd.Trial.empty() && Fd.Tried("rivers");
 		bRolling = !Fd.Trial.empty() && Fd.Tried("rollingground"); // (gentle rises and dips over the fields: on trial)
 		if (bRolling) LayRises();
+		bBankFaces = !Fd.Trial.empty() && Fd.Tried("bankfaces"); // (hedge banks slumped, worn and grown over: on trial)
+		// (long low hills on the skyline: on trial; a region says how high its own stand, none where its country is flat to
+		// the sky or has hills, dunes or a sea of its own)
+		if (!Fd.Trial.empty() && Fd.Tried("farhills")) FarHigh = Rg ? std::clamp(Rg->FarHills(), 0.0, 60.0) : Sp ? 42.0 : LookIs == LandScape::Look::City ? 0.0 : 36.0;
 		bOnBuilt = !Fd.Trial.empty() && Fd.Tried("builtcells") && Fd.bTown && LookIs != LandScape::Look::City && !LandScape::IsCityField(Fd);
 		if (bOnBuilt)
 		{
@@ -2150,7 +2276,7 @@ namespace LandField
 			const double Out = std::max({ 0.0, -X, X - Fd.Width(), -Y, Y - Fd.Depth() });
 			Edge += 0.45 * Smooth(90.0, 0.0, Out + 70.0 * Noise(X / 110.0, Y / 110.0, Seed ^ 0x5B2E));
 		}
-		return Fbm(X, Y, 520.0, 3, Seed ^ 0xD5) > Edge;
+		return Fbm(X, Y, 520.0, 3, Seed ^ 0xD5) + WoodsLean(X, Y) > Edge;
 	}
 
 	void Ground::Impl::MakeRaster()
@@ -4442,6 +4568,7 @@ namespace LandField
 				Runs.push_back(std::move(R));
 			}
 		}
+		if (bBankFaces) ShapeBanks();
 		BGrid.Init(-Band - 20.0, -Band - 20.0, FW + Band + 20.0, FH + Band + 20.0, 8.0);
 		for (size_t R = 0; R < Runs.size(); ++R)
 			for (size_t K = 0; K + 1 < Runs[R].P.size(); ++K)
@@ -5690,6 +5817,23 @@ namespace LandField
 	 * brown, the steppe's black earth, a region's own ground sodden). Its blots are 9 m and wider, or the tiles' points,
 	 * 4 m apart, can't carry them; the finer grit is the ground material's (LandBattle's LoadInks).
 	 */
+	/**
+	 * A bank's paint (on trial, "bankfaces"), A of the way from its middle (0) to its foot (1): dark under the hedge, its face
+	 * grass, fern and ivy with the earth broken out in places (most of all in a lane's side, where the carts rub), its foot
+	 * going over into the field's own colour with last year's leaves on it, so that no edge is ruled where the two meet.
+	 */
+	Col Ground::Impl::BankPaint(double X, double Y, double A, double Steep, bool bLane) const
+	{
+		const double Fine = Noise(X / 1.3, Y / 1.3, Seed ^ 0x33), Broad = Noise(X / 6.0, Y / 6.0, Seed ^ 0x34);
+		if (A > 1.0) return Mixed(GroundColour(X, Y), HedgeFoot, 0.3 + 0.2 * Fine);
+		if (A < BankTop + 0.05) return Varied(Mixed(HedgeFoot, BrambleGreen, 0.45 + 0.5 * Fine), 0.92 + 0.1 * Broad, 0.0);
+		// (a face turned to the sun is lit as the field is not, and its weeds stand in their own shade: painted a little darker)
+		const Col Green = Mixed(Varied(Mixed(BankGrass, Fern, 0.35 + 0.6 * Fine), 0.86, 0.0), HedgeFoot, 0.35 + 0.4 * Broad);
+		const double Bare = Smooth(-0.05, 0.45, Broad + 0.4 * Fine + 0.05 * (Steep - 2.5)) * (bLane ? 0.75 : 0.35);
+		const Col Face = Mixed(Green, Varied(Earth, 0.72 + 0.14 * Fine, 0.02), Bare);
+		return bLane ? Face : Mixed(Face, GroundColour(X, Y), 0.25);
+	}
+
 	Col Ground::Impl::Gritted(Col C, double X, double Y) const
 	{
 		if (!bGritty) return C;
@@ -7982,6 +8126,7 @@ namespace LandField
 						// The walls: earth and roots, ferns and grass where they hold.
 						C = Mixed(Earth, Mixed(BankGrass, Fern, 0.5 + 0.5 * N2), 0.3 + 0.35 * (N1 + 0.5));
 						C = Varied(C, 0.92 + 0.08 * N2, 0.0);
+						if (bBankFaces) C = BankPaint(Q.X, Q.Y, BankFace, 3.0, true);
 					}
 					else C = GroundColour(Q.X, Q.Y);
 					if (A < Half + LaneWall + 0.01) C = Gritted(C, Q.X, Q.Y);
@@ -8017,7 +8162,12 @@ namespace LandField
 					double Z = Terrain(Q.X, Q.Y);
 					if (!InRaster(Q.X, Q.Y) || LaneD[Pix(Q.X, Q.Y)] < LaneWall + 3.0f) Z = Carve(Q.X, Q.Y, Z, nullptr);
 					const double A = std::fabs(T);
-					Z += BankProfile(A, High);
+					if (Rn.Shape.empty()) Z += BankProfile(A, High);
+					else
+					{
+						const BankShape& Of = Rn.Shape[K];
+						Z += BankProfile(T, High, { Of.Crest[0], Of.Crest[1] }, { Of.Knee[0], Of.Knee[1] });
+					}
 					const double N1 = Noise(Q.X / 2.5, Q.Y / 2.5, Seed ^ 0x31), N2 = Noise(Q.X / 0.8, Q.Y / 0.8, Seed ^ 0x32);
 					Col C;
 					if (A > 1.0) C = GroundColour(Q.X, Q.Y);
@@ -8030,13 +8180,16 @@ namespace LandField
 						// (a hedge bank mostly grass and weeds over its earth: the second cut's read as bare clay)
 						C = Mixed(C, Earth, Clamp01(0.25 * Steep - 0.15 + 0.3 * N1) * (Rn.Kind == HkLaneBank ? 1.0 : 0.35));
 					}
+					if (bBankFaces) C = BankPaint(Q.X, Q.Y, A, High / std::max(0.3, 0.35 * Half), Rn.Kind == HkLaneBank);
 					if (A <= 1.0) C = Gritted(C, Q.X, Q.Y);
 					// (under snow the bank holds it on its top and gentle sides; thinner at the hedge's foot, where the hedge
 					// took the fall, and on a lane bank's steep face, the earth showing through in streaks)
 					if (SnowLay && A <= 1.0)
 					{
 						const double Steep = High / std::max(0.3, 0.35 * Half);
-						const double Hold = A < BankTop + 0.05 ? 0.55 + 0.2 * N1 : Clamp01(0.95 - 0.12 * Steep * (Rn.Kind == HkLaneBank ? 1.0 : 0.5) + 0.15 * N2);
+						double Hold = A < BankTop + 0.05 ? 0.55 + 0.2 * N1 : Clamp01(0.95 - 0.12 * Steep * (Rn.Kind == HkLaneBank ? 1.0 : 0.5) + 0.15 * N2);
+						// (on trial, "bankfaces": slid off in places, the weeds and the earth showing through)
+						if (bBankFaces && A > BankTop + 0.05) Hold *= Clamp01(0.62 + 0.75 * Noise(Q.X / 5.0, Q.Y / 5.0, Seed ^ 0x35) + 0.3 * N2);
 						Col White;
 						if (bSnowBank)
 						{
@@ -8200,12 +8353,20 @@ namespace LandField
 	 */
 	double Ground::Impl::Canopy(double X, double Y) const
 	{
-		const double F = Fbm(X, Y, 520.0, 3, Seed ^ 0xD5), Edge = Sp ? 0.43 : Rg ? Rg->WoodsEdge() : 0.27;
+		const double F = Fbm(X, Y, 520.0, 3, Seed ^ 0xD5) + WoodsLean(X, Y), Edge = Sp ? 0.43 : Rg ? Rg->WoodsEdge() : 0.27;
 		if (F <= Edge) return 0.0;
 		const double OutX = std::max({ 0.0, -Band - X, X - (TilesX() * TileSize - Band) });
 		const double OutY = std::max({ 0.0, -Band - Y, Y - (TilesY() * TileSize - Band) });
-		const double Crowns = 15.5 + 2.5 * Noise(X / 35.0, Y / 35.0, Seed ^ 0xD6) + 1.5 * Noise(X / 90.0, Y / 90.0, Seed ^ 0xDA);
-		return Crowns * Smooth(Edge, Edge + 0.02, F) * Smooth(0.0, 30.0, std::hypot(OutX, OutY));
+		double Crowns = 15.5 + 2.5 * Noise(X / 35.0, Y / 35.0, Seed ^ 0xD6) + 1.5 * Noise(X / 90.0, Y / 90.0, Seed ^ 0xDA), Rim = 0.02;
+		if (FarHigh > 0.0)
+		{
+			// (out where the ring's points stand 25 to 100 m apart a wood was a box with a level lid, and on a hill it read as
+			// a table mountain: there it thins out over its rim, its top as uneven as crowns of all ages are)
+			const double Far = Smooth(150.0, 1700.0, std::hypot(OutX, OutY));
+			Rim += 0.1 * Far;
+			Crowns += Far * (9.0 * Noise(X / 170.0, Y / 170.0, Seed ^ 0xDB) + 6.0 * Noise(X / 55.0, Y / 55.0, Seed ^ 0xDC));
+		}
+		return Crowns * Smooth(Edge, Edge + Rim, F) * Smooth(0.0, 30.0, std::hypot(OutX, OutY));
 	}
 
 	/**
@@ -10717,6 +10878,9 @@ namespace LandField
 					const LandGrass::Slab RgSlab = G.bSlabs && G.Rg && Slot >= 0 && Slot < 6 ? G.Rg->SlabOf(Slot) : LandGrass::Slab::None;
 					const bool bOwnGrass = RgSlab == LandGrass::Slab::Turf || RgSlab == LandGrass::Slab::Tuft || RgSlab == LandGrass::Slab::Tall || RgSlab == LandGrass::Slab::Feather;
 					if (G.bSlabs && (What == Drawn::Pasture || bOwnGrass)) Gr.Density *= Gr.Kind == Base::TallGrass || Gr.Kind == Base::Tuft || bOwnGrass ? 1.35 : 1.1;
+					// (on trial, "bankfaces": a hedge bank's side and a lane's wall are a wall of fern and rank grass, not a
+					// lawn with a plant here and there)
+					if (G.bBankFaces && !G.Rg && (What == Drawn::Bank || (What == Drawn::Lane && LaneEdge > 0.0))) Gr.Density *= 1.9;
 					// (past what the thickest clump could keep, 1.85 times its growth: let go before the clump's noise and
 					// the cow paths are asked. The pre-check, 22 November: the clumps had made the bocage's clutter half as
 					// dear again)
