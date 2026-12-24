@@ -830,8 +830,8 @@ namespace TheaterFx
 		/** FilmTold numbers a puff of the last Draw, in the order laid. 0: what it shows (0 no picture, 1 flames, 2 smoke,
 		 * 3 a land fire's flames, 4 an aircraft's: SetFilmFires).
 		 * 1: which picture of its half of the sheet, 0 to FilmFrames for flames and to twice that for smoke, its part after
-		 * the point how far on to the next. For flames: 2, how bright the day is that lies on their smoke, 0 to 1. For
-		 * smoke, whose pictures hold how much light reaches each spot from the right (red), from above (green) and from
+		 * the point how far on to the next. For flames: 2, how bright the day is that lies on their smoke, 0 to 1 (an
+		 * aircraft's: 1 always, for no sky's light lies in its pictures). For smoke, whose pictures hold how much light reaches each spot from the right (red), from above (green) and from
 		 * below (blue; from the left comes what those two have over the first): 2, how much of its light comes from one
 		 * side, over 0 from the right and under 0 from the left; 3, how much from above (the rest reaches all of it alike);
 		 * 4, how far it is eaten away, 0 whole to 1 gone; 5, how brightly the fire under it lights it from below. Empty
@@ -1922,7 +1922,7 @@ namespace TheaterFx
 		void SlipBillow(const Bit& Laid, const Vec& Way, double Spacing, double Every, double GlowFor, Dice& D); // (a piece of a burning aircraft's smoke in place of the soft strip's Laid)
 		void LandBillow(Bit& B, const Source& S, bool bFlames) const; // (a puff of its smoke made a piece of the sea fire's column: AsBillow's)
 		void FilmStreams(double Now); // (every burning aircraft's flames as they are now, into Streams)
-		void TellFilm(int Slot, int Kind, double Picture); // (what a piece shows, into OutFilm)
+		void TellFilm(int Slot, int Kind, double Picture, double ByDay = 1.0); // (what a piece shows, into OutFilm, and how much of the daylight in its picture is left)
 		int LayStream(int Slot, const Bit& B, double Now, const View& Eye); // (a piece of them)
 		std::function<double(double, double)> SeaUp;
 		bool bTracersOver = false; // (SetTracersOver)

@@ -5508,7 +5508,9 @@ if (Shows.x > 0.5)
 		float4 Is = Texture2DSampleGrad(Sheet, SheetSampler, (float2(fmod(One, Across), floor(One / Across)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
 		float4 Next = Texture2DSampleGrad(Sheet, SheetSampler, (float2(fmod(Two, Across), floor(Two / Across)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
 		float4 Film = lerp(Is, Next, Part);
-		Lit *= pow(max(Film.rgb, 0.0), 2.2) * FlameGain;
+		float3 Fire = pow(max(Film.rgb, 0.0), 2.2);
+		float Soot = saturate((Fire.b - 0.17 * Fire.r) * 1.35);
+		Lit *= max(Fire - Soot * (1.0 - Light.x) * float3(1.0, 0.94, 0.89), 0.0) * FlameGain;
 		There *= Film.a;
 	}
 	else
