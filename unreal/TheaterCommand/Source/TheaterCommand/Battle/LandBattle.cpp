@@ -4487,7 +4487,22 @@ void ALandBattle::MakeMen()
 			{
 				Crowd->SetPoseBankMid(false);
 				Vat.Reset();
-				UE_LOG(LogTheater, Warning, TEXT("Land battle: the men's crowd (SO1) could not be made: far men are drawn a mesh a pose, mid men skinned."));
+				// (Where every man is dressed in cloth there is no body set to make and nobody left to draw the old way: the
+				// dressed are LandCloth's instances near and far. Said as it is, and not as a fault: the Mac's night of
+				// 24 December 2026 read the warning below at Prokhorovka as frames lost, and it counted in the night's report.)
+				int32 NotDressed = 0;
+				for (int32 CrowdMan = 0; CrowdMan < Crowd->Count(); ++CrowdMan)
+				{
+					NotDressed += Crowd->Dressed(CrowdMan) ? 0 : 1;
+				}
+				if (NotDressed == 0 && Crowd->Count() > 0)
+				{
+					UE_LOG(LogTheater, Display, TEXT("Land battle: the men's crowd (SO1) has nobody to draw: all %d men of this battle are dressed in cloth and drawn as its instances, near and far."), Crowd->Count());
+				}
+				else
+				{
+					UE_LOG(LogTheater, Warning, TEXT("Land battle: the men's crowd (SO1) could not be made: far men are drawn a mesh a pose, mid men skinned (%d of %d men are not dressed in cloth)."), NotDressed, Crowd->Count());
+				}
 			}
 			else if (bMid && !Vat->HasAll(static_cast<int32>(LandMen::Mid)))
 			{
