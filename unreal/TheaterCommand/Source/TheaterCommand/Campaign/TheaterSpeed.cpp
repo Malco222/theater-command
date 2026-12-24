@@ -184,6 +184,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarCardAside(
 		TEXT("tc.Speed.CardAside"), 1,
 		TEXT("1 stands the attack card the moment the army is ordered at enemy ground and fills its forecast a frame or a few later, worked out on the rules' own thread (it took 150 ms of the press's frame); 0 works the forecast out in the press's frame, as before. The same card either way."));
+	TAutoConsoleVariable<int32> CVarHandAhead(
+		TEXT("tc.Speed.HandAhead"), 1,
+		TEXT("1 asks the rules what an army will ask as it is taken in hand (whether it stands, where it can reach, what the trains can do, what a gate keeps, its province's orders) while the pointer rests on its flag, on the rules' own thread, so the press finds them answered (they took 15 to 20 ms of the press's frame); 0 asks them in the press's frame, as before. The same answers either way."));
 	TAutoConsoleVariable<int32> CVarWarSpread(
 		TEXT("tc.Speed.WarSpread"), 1,
 		TEXT("1 begins a war from the opening screen under a plate: the rules start it a few frames after the press, and the table is laid a step a frame before the war is entered (map run 8: 1.2 to 1.4 s of laying in a 2.2 to 2.5 s frame); 0 does it all in the press's frame, as before. The same table either way."));
@@ -808,6 +811,11 @@ namespace TheaterSpeed
 	bool CardAside()
 	{
 		return CVarCardAside.GetValueOnGameThread() != 0;
+	}
+
+	bool HandAhead()
+	{
+		return CVarHandAhead.GetValueOnGameThread() != 0;
 	}
 
 	bool SaveAside()

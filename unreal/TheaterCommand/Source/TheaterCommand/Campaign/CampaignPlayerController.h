@@ -1031,6 +1031,13 @@ public:
 
 	/** Picks up the player's army in a region, if there is one that can be given orders. */
 	bool PickUpArmyIn(int32 RegionId);
+	/**
+	 * (Speed, tc.Speed.HandAhead.) What his army in a region will ask of the rules as it is taken in hand, asked ahead on
+	 * the rules' thread while the pointer rests on its flag (FCampaignSession::HandAhead), so the press finds it answered.
+	 */
+	void HandAheadIn(int32 RegionId);
+	/** (The same, for a run's steps, which move no pointer: "rest-select-province".) The pointer come to rest on the flag of his army there, and the press a quarter of a second after. */
+	void PickUpRested(int32 RegionId);
 	void PutDownArmy();
 
 	/** Leaves a corps of the picked-up army behind, or takes it along again. */
@@ -2376,6 +2383,10 @@ private:
 	// (Release 2, tc.Map.Trackpad) an army's flag pressed and not yet taken in hand: a click or a short hold takes it, a slide moves the map
 	TWeakObjectPtr<AArmyPiece> WaitingFlag;
 	double WaitingFlagSince = 0.0;
+	/** (tc.Speed.HandAhead) The flag of his that the pointer lay on in the last frame; and a run's rested press still to come (PickUpRested). */
+	TWeakObjectPtr<AArmyPiece> RestedFlag;
+	int32 RestedPickUp = INDEX_NONE;
+	double RestedPickUpAt = 0.0;
 	// (Release 2; Brian 23 November 2026 22:23Z) One of the player's fleets the left button went down on: carried like a
 	// flag, and let go over a sea it sails there, or over an enemy fleet it attacks it (the attack card first). And
 	// whether it was the fleet in hand already, so a plain click on it puts it down.

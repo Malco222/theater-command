@@ -10456,6 +10456,31 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 	// each gate, never kept from the top of the tick: a march given by this very tick's release must already hush this
 	// tick's road and tip, or their questions would wait out the whole order on the frame of the press.
 
+	// (Speed, tc.Speed.HandAhead; the Mac's campaign logs of 23 December 2026: the frame in which an army was taken in
+	// hand was 42 to 72 ms long, 15 to 20 of it the rules' answers.) The pointer resting on one of his flags that is not
+	// in hand, or pressed there and waiting to see whether it is a click: what its army will ask of the rules as it is
+	// taken up is asked now, beside the table, so that the press finds it answered. The same flag two frames running: a
+	// pointer only passing over a flag asks nothing. (Asked once: the rules' session knows what it has kept.)
+	{
+		AArmyPiece* Rested = !bBusy && !IsAnswering() && !bRightHeld && (!bLeftHeld || WaitingFlag.Get() == PointedPiece) && !bPointerOverPanel
+			&& PointedPiece && RingedPiece.Get() != PointedPiece && CanPickUp(PointedPiece) ? PointedPiece : nullptr;
+		if (Rested && RestedFlag.Get() == Rested)
+		{
+			HandAheadIn(Rested->GetRegionId());
+		}
+		RestedFlag = Rested;
+	}
+	// (The same, in a run's steps: the press that follows the rest, a quarter of a second on. See PickUpRested.)
+	if (RestedPickUp != INDEX_NONE && FPlatformTime::Seconds() >= RestedPickUpAt)
+	{
+		const int32 RestedDue = RestedPickUp;
+		RestedPickUp = INDEX_NONE;
+		if (!bBusy && !IsAnswering())
+		{
+			PickUpArmyIn(RestedDue);
+		}
+	}
+
 	// (The UI director's 84.3 check, item 3.) An army picked up by a hand: once the view is still and its tray is laid out,
 	// the map is framed so the ground it can reach lies clear of the tray, the chips and every other panel. A press that
 	// becomes a carry, a turn of the view or an order given first leaves the map where it is.
@@ -13292,6 +13317,26 @@ void ACampaignPlayerController::SelectRegion(int32 RegionId)
 void ACampaignPlayerController::OfferWarOnSelected()
 {
 	OfferWar(SelectedRegion, false); // asked from the panel: no army is on its way there
+}
+
+void ACampaignPlayerController::HandAheadIn(int32 RegionId)
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || !Map.IsValid() || RegionId == INDEX_NONE || RegionId == ArmyRegion)
+	{
+		return; // (the army in hand has asked already)
+	}
+	// (the nation's adjective, as RefreshOrders names an army with no general: "the German army")
+	const FString& Human = Session->GetView().Human;
+	const FCampaignNation* Nation = Map->GetData().FindNation(Human);
+	Session->HandAhead(RegionId, Nation && !Nation->Adjective.IsEmpty() ? Nation->Adjective : Human);
+}
+
+void ACampaignPlayerController::PickUpRested(int32 RegionId)
+{
+	HandAheadIn(RegionId);
+	RestedPickUp = RegionId;
+	RestedPickUpAt = FPlatformTime::Seconds() + 0.25;
 }
 
 bool ACampaignPlayerController::PickUpArmyIn(int32 RegionId)
