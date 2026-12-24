@@ -4186,3 +4186,27 @@ with what they send (nothing of it is in any recording today, so every golden st
    not), at most 1,650 of the kit's 3,000 pieces.
    Look for: at Bremen, from the bomb run's eye, small flames among the streets as the dust goes, then columns leaning one way; the look
    back with one B-17 large and low in the picture, others behind her, and the smoke beyond; no hard square of smoke, no flame floating over a roof line.
+146. **The camera keeps to the fight** (release 2, 24 December 2026; Brian, that day: "easy and fun yet realistic like I'm
+   watching a World War II movie"; the new row "flyHoldFight", a repair with a switch; no asset, no material).
+   In the Mac's pictures of 24 December (Bremen, Midway, Oahu) the strategy camera, with nothing chosen, looked at cloud with one
+   to three specks in it, the bombers and those after them somewhere else. It went with the thickest crowd of all who fight, and
+   as the fighters strewed over kilometres it left the bombers for them.
+   - What it holds now (`Battle/AirHold`): one formation (its aircraft within 15 spans of one of them) or one fighter and those within
+     260 m, whichever is worth the most: a formation counts its aircraft, twice the enemy's fighters at it, more while it has its
+     bombs, more if it is his own; a fighter counts the company it has, the enemy's above its own. It keeps to that until it is
+     gone, or something else has been half as good again for 4 s, never within 12 s of the last change nor within 6 s of his hand on
+     the camera. Farther than 900 m off is a cut, told to the renderer (log: "the camera goes over to group ...").
+   - How near: nine in ten of what is held fit in 72% of the picture; no nearer than an aircraft of 130 pixels at 1920, no farther
+     than the old framing. His own zoom, turn and tilt multiply that as before.
+   - A squadron he follows (a click, or the end of a ride) stays his: of a scattered fighter squadron the one with company is
+     looked at, changed at most every 30 s. Several squadrons in his hand and none followed: as it was.
+   - The scene's side: AirBattleHold.cpp, asked in `AimEye`'s strategy camera; the easing is `AirDesk::Overview`'s (its Step takes the
+     distance to stand at).
+   Measured over twelve recorded battles at x1, before and now: all but empty 0 to 25% of the time, now 0 to 1%; nothing larger than
+   60 pixels up to 72%, now up to 14%; the largest aircraft 53 to 110 pixels in the middle case, now 80 to 146; and the eye goes evenly (the
+   uneven part of its step in the 99th of 100 frames 0.7 to 29 px, now 0.4 to 5.4). No cut in eight battles, one to seven in the rest.
+   Off (-TheaterAirNoHoldFight): the camera as it was. On for a run: -TheaterAirHoldFight.
+   Not in it: the dives and torpedo runs on ships, which the camera still sees only from the formation that waits its turn.
+   Tests: air_hold_test, every recorded battle played with both cameras side by side, the law on made-up skies, and the source.
+   Look for: at Bremen, from the opening to the end, a formation whose engines can be counted; at Midway the bombers, not cloud;
+   no sweep across empty sky; with a squadron followed, its pilot in his fight.

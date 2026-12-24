@@ -1309,6 +1309,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	LogBombSight(S, RaidClockOn());
 	bBombEyeOn = false;
 	CityRead(); // (the row "flyCityBurns", read once as the battle opens; off, nothing of it runs)
+	HoldRead(); // (the row "flyHoldFight", read once as the battle opens; off, nothing of it runs)
 	S.Desk.Begin(S.Board, S.Recording.Views.front().Head.Me);
 	PilotRows(S); // (the fighter pilots' rows, read once as the battle begins)
 	RadioRead(S, S.Recording.Seed ? S.Recording.Seed : 238); // (the crew radio's row, read once as the battle begins; off, nothing)
@@ -1410,6 +1411,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	LogBombSight(S, RaidClockOn());
 	bBombEyeOn = false;
 	CityRead(); // (the row "flyCityBurns", read once as the battle opens; off, nothing of it runs)
+	HoldRead(); // (the row "flyHoldFight", read once as the battle opens; off, nothing of it runs)
 	S.Desk.Begin(S.Board, First.Head.Me);
 	PilotRows(S); // (the fighter pilots' rows, read once as the battle begins)
 	// (Release 2, the scramble offer; Brian, 24 November 2026 22:21Z: "i want every air battle playable". With the Battle
@@ -10609,17 +10611,32 @@ void AAirBattle::AimEye(double Real)
 	double OverAway = -1.0;
 	if (S.Show.Smooth() && S.bSteadyEye)
 	{
-		const AirDesk::Overview::Aim OverAim = S.Over.Step(S.Show.Planes(), Picked, Real, FocusAnchor, !bLookSet);
-		if (OverAim.bFound)
+		// (release 2, row flyHoldFight: one formation or one fight held, as near as it fits, AirHold; off, or with several
+		// squadrons in hand, the crowd of the groups picked above)
+		const bool bWasSet = bLookSet;
+		FVector HeldAt;
+		if (HoldAim(Real, HeldAt, CrowdSpan, OverAway))
 		{
-			Focus = OverAim.Focus;
-			CrowdSpan = OverAim.Span;
+			Focus = AirShow::Vec(HeldAt.X, HeldAt.Y, HeldAt.Z);
+			if (bWasSet && !bLookSet)
+			{
+				AirParts::TellCut(GetWorld());
+			}
 		}
-		else if (Count > 0)
+		else
 		{
-			Focus = Sum * (1.0 / Count);
+			const AirDesk::Overview::Aim OverAim = S.Over.Step(S.Show.Planes(), Picked, Real, FocusAnchor, !bLookSet);
+			if (OverAim.bFound)
+			{
+				Focus = OverAim.Focus;
+				CrowdSpan = OverAim.Span;
+			}
+			else if (Count > 0)
+			{
+				Focus = Sum * (1.0 / Count);
+			}
+			OverAway = OverAim.TypeAway;
 		}
-		OverAway = OverAim.TypeAway;
 	}
 	else if (AirDesk::CrowdOf(S.Show.Planes(), Picked, 1200.0, FocusAnchor, Crowd))
 	{

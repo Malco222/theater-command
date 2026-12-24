@@ -485,6 +485,8 @@ namespace
 		// the rules count reads it. Off until the Mac and the art director pass it, then this row flips to on in one line;
 		// -TheaterAirSteadyEye turns it on for a run, -TheaterAirNoSteadyEye off. The air battle reads it once as a battle
 		// opens (AAirBattle::BeginReplay, BeginLiveCall); it is never sent to the land rules.)
+		// (24 December 2026, the Mac's own pictures: minutes of cloud with one to three specks in it: Battle/AirHold.h)
+		{ TEXT("flyHoldFight"), TEXT("The camera keeps to the fight"), TEXT("In the battle in the air, with nothing chosen the camera holds one thing at a time, as near as it fits: your bombers while they have bombs to drop or fighters at them, else the thickest of the fight. A fighter squadron you follow is seen where it has company. Off: the camera looks at the middle of all who fight, often an empty sky."), TEXT("TheaterAirNoHoldFight"), false, TEXT("TheaterAirHoldFight") },
 		{ TEXT("flySteadyEye"), TEXT("The raid camera holds steady"), TEXT("In the battle in the air, the camera over the raid goes smoothly with the aircraft it is on, and a scroll of the zoom glides instead of stepping. Off: the camera as it was, re-aimed on the crowd's middle in small jerks."), TEXT("TheaterAirNoSteadyEye"), false, TEXT("TheaterAirSteadyEye") },
 		// (Each bomber keeps her place in her box, release 2: Brian, 25 November 2026 13:27Z, "the bomber is shaking in the
 		// video too like the fighter". Each bomber keeps her slot as her box loses others, only the gaps closed up, and her
@@ -862,7 +864,7 @@ bool FLandLive::Start(const FString& InKey, int32 InSeed, const FString& InMe, b
 		if (RuleKey.StartsWith(TEXT("fly"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("noseArt"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("unitColours"), ESearchCase::CaseSensitive)
 			|| RuleKey.Equals(TEXT("b17Fine"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("airRealPace"), ESearchCase::CaseSensitive))
 		{
-			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
+			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyHoldFight, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
 		}
 		bool bOn = RuleDrawn(R) && RuleNow(LandRuleTable[R].Key); // (a row not drawn on the card is off: RuleDrawn)
 		if (bOn && RuleKey.Equals(TEXT("crossing"), ESearchCase::CaseSensitive) && !KnocksDown())
