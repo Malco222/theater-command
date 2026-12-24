@@ -207,7 +207,7 @@ const TrueLand::FNumbers& TrueLand::Numbers()
 		const FNamed Named[] = {
 			{ TEXT("Close"), &N.Close }, { TEXT("Leaf"), &N.Leaf }, { TEXT("Shade"), &N.Shade }, { TEXT("Long"), &N.Long }, { TEXT("Floor"), &N.Floor }, { TEXT("Toward"), &N.Toward }, { TEXT("Snow"), &N.Snow },
 			{ TEXT("FieldsNear"), &N.FieldsNear }, { TEXT("Fields"), &N.Fields },
-			{ TEXT("WaterRed"), &N.WaterRed }, { TEXT("WaterGreen"), &N.WaterGreen }, { TEXT("WaterBlue"), &N.WaterBlue }, { TEXT("Sides"), &N.Sides }, { TEXT("Damp"), &N.Damp }, { TEXT("DampWide"), &N.DampWide }, { TEXT("Sand"), &N.Sand },
+			{ TEXT("WaterRed"), &N.WaterRed }, { TEXT("WaterGreen"), &N.WaterGreen }, { TEXT("WaterBlue"), &N.WaterBlue }, { TEXT("Sides"), &N.Sides }, { TEXT("Damp"), &N.Damp }, { TEXT("DampWide"), &N.DampWide }, { TEXT("Sand"), &N.Sand }, { TEXT("FieldsFogged"), &N.FieldsFogged },
 			{ TEXT("Smoke"), &N.Smoke }, { TEXT("Flames"), &N.Flames },
 		};
 		TArray<FString> Parts;
