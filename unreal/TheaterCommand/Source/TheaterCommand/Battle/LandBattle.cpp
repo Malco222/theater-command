@@ -9796,11 +9796,21 @@ void ALandBattle::PlacedEye()
 			E.LookX = To.X;
 			E.LookY = To.Y;
 			E.LookUp = 0.6;
-			UE_LOG(LogTheater, Display, TEXT("Land battle: the eye by a crew at work (%s): track %d at %.1f, %.1f, %d men by her, after %.1f s of waiting"), *E.By, On.Track, On.X, On.Y, On.Crew, E.Waited);
+			if (On.Pace > 0.0)
+			{
+				E.With = On.Track;
+				E.LookUp = 0.8;
+				UE_LOG(LogTheater, Display, TEXT("Land battle: the eye by one on the move (%s): track %d at %.1f, %.1f, %.1f m a second over ground that climbs %.0f in a hundred, after %.1f s of waiting"),
+					*E.By, On.Track, On.X, On.Y, On.Pace, 100.0 * LandCrewEye::SlopeUnder(S.EyeWorld, On), E.Waited);
+			}
+			else
+			{
+				UE_LOG(LogTheater, Display, TEXT("Land battle: the eye by a crew at work (%s): track %d at %.1f, %.1f, %d men by her, after %.1f s of waiting"), *E.By, On.Track, On.X, On.Y, On.Crew, E.Waited);
+			}
 		}
 		else if (E.Waited >= 60.0)
 		{
-			UE_LOG(LogTheater, Warning, TEXT("Land battle: nobody at work to look at (%s) for a minute: that eye is left out"), *E.By);
+			UE_LOG(LogTheater, Warning, TEXT("Land battle: nobody at work, or on the move over a slope, to look at (%s) for a minute: that eye is left out"), *E.By);
 			E.For = 0.0;
 		}
 		else
@@ -9850,8 +9860,16 @@ void ALandBattle::PlacedEye()
 		}
 		return;
 	}
-	const FPlacedEye& E = PlacedEyes[Now];
+	FPlacedEye& E = PlacedEyes[Now];
 	const bool bNew = Now != PlacedEyeNow;
+	// (by one on the move: the eye turns with her, from where it stands)
+	LandPlay::Vec With;
+	double Heading = 0.0;
+	if (E.With >= 0 && S.EyeWorld.Where && S.EyeWorld.Where(E.With, S.Battle, With, Heading))
+	{
+		E.LookX = With.X;
+		E.LookY = With.Y;
+	}
 	auto GroundAt = [&S](double X, double Y)
 	{
 		return S.EyeWorld.Height ? S.EyeWorld.Height(X, Y) : 0.0;
