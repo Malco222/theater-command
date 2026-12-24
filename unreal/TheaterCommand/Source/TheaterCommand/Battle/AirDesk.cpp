@@ -926,7 +926,7 @@ namespace AirDesk
 		return std::clamp(Span * 1920.0 / (Pixels * 2.0 * std::tan(27.5 * 3.14159265358979323846 / 180.0)), 250.0, 1500.0);
 	}
 
-	Overview::Aim Overview::Step(const std::vector<AirShow::PlaneOut>& Planes, const std::vector<int>& Picked, double Real, int& Anchor, bool bCut)
+	Overview::Aim Overview::Step(const std::vector<AirShow::PlaneOut>& Planes, const std::vector<int>& Picked, double Real, int& Anchor, bool bCut, double Framed)
 	{
 		if (bCut)
 		{
@@ -1120,7 +1120,7 @@ namespace AirDesk
 		A.bFound = true;
 		A.Focus = Focus;
 		A.Span = SpanWeight > 1e-9 ? SpanSum / SpanWeight : 12.0;
-		Frame(TypeAwayOf(A.Span));
+		Frame(Framed > 0.0 ? Framed : TypeAwayOf(A.Span));
 		return A;
 	}
 

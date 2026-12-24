@@ -452,6 +452,10 @@ namespace
 		{ TEXT("flyBombEye"), TEXT("The camera watches the bomb run"), TEXT("In the battle in the air, the camera goes to your first bomber box as it reaches the target: beside its lead plane as her bomb bay doors open and her bombs go first and the rest of the box follows, then held in the sky where the bombs left, watching them fall away and burst across the ground, then back. Picking a group, a drag or a zoom gives you the camera back. Off: the camera stays where you left it."), TEXT("TheaterAirNoBombEye"), false, TEXT("TheaterAirBombEye") },
 		{ TEXT("flyBombBreak"), TEXT("A break in the clouds over the target"), TEXT("In the battle in the air, on a day raid on a target on land, a solid layer of cloud below the bombers opens over the target, as it does over ships, so the bombardiers and you can see the ground and the bombs bursting. Off: the cloud can hide the target."), TEXT("TheaterAirNoBombBreak"), false, TEXT("TheaterAirBombBreak") },
 		{ TEXT("flyRaidClock"), TEXT("Countdown to the target"), TEXT("In the battle in the air, a line under the clock counts down until your bombers are over the target, then until their bombs go, says Bombs away, then counts down until they are clear of the target area. It runs in the battle's own time, as the clock does, at every speed. Off: no countdown."), TEXT("TheaterAirNoRaidClock"), false, TEXT("TheaterAirRaidClock") },
+		// (The city burns, release 2: Brian, 24 December 2026 12:37Z, "realistic like I'm watching a World War II movie"; the
+		// Mac's pictures of Bremen that day: the bombs burst, the dust drifted off, and nothing had burned. AIR-SCENE.md
+		// item 145: AirBattleCity.cpp, AirCityFire, AirLookBack.)
+		{ TEXT("flyCityBurns"), TEXT("The city burns after the bombs"), TEXT("In the battle in the air, bombs that land among houses, works or woods start fires that take hold and burn to the end of the battle, each under a column of smoke that leans down the wind. Once a battle, as your bombers leave, the camera looks back past one of them at the burning target for seven seconds. Picking a group, a drag or a zoom gives you the camera back. Off: the bombs' dust drifts away and nothing burns."), TEXT("TheaterAirNoCityBurns"), false, TEXT("TheaterAirCityBurns") },
 		// (Far airscrews a faint blur, release 2: Brian, 27 November 2026 01:23:16Z, "yeah the far propellers don't move and
 		// dont look good"; his picture of the Overview showed each far B-17's airscrew a big solid disc with a yellow rim,
 		// the modeller's blur disc drawn on the far shape's solid ink, as every build played draws it and as "Turning
@@ -481,6 +485,8 @@ namespace
 		// the rules count reads it. Off until the Mac and the art director pass it, then this row flips to on in one line;
 		// -TheaterAirSteadyEye turns it on for a run, -TheaterAirNoSteadyEye off. The air battle reads it once as a battle
 		// opens (AAirBattle::BeginReplay, BeginLiveCall); it is never sent to the land rules.)
+		// (24 December 2026, the Mac's own pictures: minutes of cloud with one to three specks in it: Battle/AirHold.h)
+		{ TEXT("flyHoldFight"), TEXT("The camera keeps to the fight"), TEXT("In the battle in the air, with nothing chosen the camera holds one thing at a time, as near as it fits: your bombers while they have bombs to drop or fighters at them, else the thickest of the fight. A fighter squadron you follow is seen where it has company. Off: the camera looks at the middle of all who fight, often an empty sky."), TEXT("TheaterAirNoHoldFight"), false, TEXT("TheaterAirHoldFight") },
 		{ TEXT("flySteadyEye"), TEXT("The raid camera holds steady"), TEXT("In the battle in the air, the camera over the raid goes smoothly with the aircraft it is on, and a scroll of the zoom glides instead of stepping. Off: the camera as it was, re-aimed on the crowd's middle in small jerks."), TEXT("TheaterAirNoSteadyEye"), false, TEXT("TheaterAirSteadyEye") },
 		// (Each bomber keeps her place in her box, release 2: Brian, 25 November 2026 13:27Z, "the bomber is shaking in the
 		// video too like the fighter". Each bomber keeps her slot as her box loses others, only the gaps closed up, and her
@@ -907,7 +913,7 @@ bool FLandLive::Start(const FString& InKey, int32 InSeed, const FString& InMe, b
 		if (RuleKey.StartsWith(TEXT("fly"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("noseArt"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("unitColours"), ESearchCase::CaseSensitive)
 			|| RuleKey.Equals(TEXT("b17Fine"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("airRealPace"), ESearchCase::CaseSensitive))
 		{
-			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
+			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyHoldFight, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
 		}
 		bool bOn = RuleDrawn(R) && RuleNow(LandRuleTable[R].Key); // (a row not drawn on the card is off: RuleDrawn)
 		if (bOn && RuleKey.Equals(TEXT("crossing"), ESearchCase::CaseSensitive) && !KnocksDown())

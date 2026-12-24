@@ -259,6 +259,25 @@ namespace AirHullOwn
 		for (size_t K = 1; K + 1 < Round.size(); ++K) Brush.LayMark(Put(Round[0]), Put(Round[K]), Put(Round[K + 1]), Coats);
 	}
 
+	/** What of a flat piece, its corners in order round it, lies past a line: Which 0 a line up and down at Along, 1 one across at
+	 * it; bAbove what lies at more than Along, or what lies at less. */
+	inline std::vector<std::array<double, 2>> Within(const std::vector<std::array<double, 2>>& Round, size_t Which, double Along, bool bAbove)
+	{
+		std::vector<std::array<double, 2>> Kept;
+		for (size_t K = 0; K < Round.size(); ++K)
+		{
+			const auto &P = Round[K], &Q = Round[(K + 1) % Round.size()];
+			const double A = bAbove ? P[Which] - Along : Along - P[Which], B = bAbove ? Q[Which] - Along : Along - Q[Which];
+			if (A >= -1e-9) Kept.push_back(P);
+			if ((A > 1e-9 && B < -1e-9) || (A < -1e-9 && B > 1e-9))
+			{
+				const double T = A / (A - B);
+				Kept.push_back({ P[0] + (Q[0] - P[0]) * T, P[1] + (Q[1] - P[1]) * T });
+			}
+		}
+		return Kept;
+	}
+
 	/** Words in block letters about a board's middle: High metres tall in all, their strokes Thick wide. */
 	inline void Write(Layer& Brush, const Board& B, const std::string& Words, double High, double Thick, const Rgb& Ink, int Coats, double Broad = 0.62, double Apart = 0.30)
 	{
@@ -293,7 +312,21 @@ namespace AirHullOwn
 					Port.push_back({ P[K][0] + Ex + Nx * Half, P[K][1] + Ey + Ny * Half });
 					Starboard.push_back({ P[K][0] + Ex - Nx * Half, P[K][1] + Ey - Ny * Half });
 				}
-				for (size_t K = 0; K + 1 < P.size(); ++K) Fill(Brush, B, { Port[K], Starboard[K], Starboard[K + 1], Port[K + 1] }, Ink, Coats);
+				// (what a slanted stroke's end or a sharp corner would put past the letter's own box is cut off, as a stencil's
+				// is: the points of an M, an N, a V or a W ran half as far again, and no letter stood in the middle of its shape)
+				const double Box[4] = { Left - 0.5 * Thick, Left - 0.5 * Thick + Wide, -0.5 * High, 0.5 * High };
+				for (size_t K = 0; K + 1 < P.size(); ++K)
+				{
+					std::vector<std::array<double, 2>> Piece{ Port[K], Starboard[K], Starboard[K + 1], Port[K + 1] };
+					for (size_t Side = 0; Side < 4 && !Piece.empty(); ++Side)
+					{
+						// (a finger's breadth past it is left: no one sees it, and a cut is more triangles far off)
+						bool bPast = false;
+						for (const auto& Q : Piece) bPast = bPast || (Side % 2 == 0 ? Box[Side] - Q[Side / 2] : Q[Side / 2] - Box[Side]) > 0.02;
+						if (bPast) Piece = Within(Piece, Side / 2, Box[Side], Side % 2 == 0);
+					}
+					if (Piece.size() > 2) Fill(Brush, B, Piece, Ink, Coats);
+				}
 			}
 			Left += Step;
 		}
@@ -310,6 +343,37 @@ namespace AirHullOwn
 	constexpr double TriLetter = 0.82, TriThick = 0.165, TriRise = 0.62;
 	/** One of the triangle's corners between its foot and its apex: U from -1 to 1 along it, V from 0 at the foot to 1. */
 	inline std::array<double, 2> TriAt(double U, double V) { return { U * TriHalf * (1.0 - V), V * TriTall }; }
+
+	/** The white square or triangle her group's letter stands on, from its place in her file (At a square's middle, Radius
+	 * half its side), in her file's own frame, her nose at +X, as her letters are. The game's meshes run the other way (X
+	 * and Y both turned): one turns her place into this frame and each point back, and never adds a length along X itself
+	 * (Brian, 24 December 2026: "The C on the bomber isn't centered": the triangle's foot was moved the wrong way). */
+	struct GroupShape
+	{
+		V3 Out, Up, Along, From;
+		double Half = 0.0;
+		bool bTriangle = false;
+
+		GroupShape(const V3& At, const V3& Facing, double Radius, bool bOnTriangle) : Out(Facing.Unit({ 0.0, 1.0, 0.0 })), Half(Radius), bTriangle(bOnTriangle)
+		{
+			// (on a wing its top is ahead, on her fin above)
+			const bool bWing = std::fabs(Out.Z) > 0.8;
+			const V3 Top = bWing ? V3{ 1.0, 0.0, 0.0 } : V3{ 0.0, 0.0, 1.0 };
+			Up = (Top - Out * Top.Dot(Out)).Unit({ 1.0, 0.0, 0.0 });
+			Along = Up.Cross(Out);
+			if (!bTriangle) From = At - Up * Half;
+			else From = At + (bWing ? Up * (TriWingX - WingX) : V3{ TriFinX - FinX, 0.0, TriFinZ - FinSquareZ });
+		}
+		/** A point of it: U from -1 to 1 along it, V from 0 at its foot to 1 at its top. */
+		V3 Point(double U, double V) const
+		{
+			const std::array<double, 2> P = bTriangle ? TriAt(U, V) : std::array<double, 2>{ U * Half, 2.0 * V * Half };
+			return From + Along * P[0] + Up * P[1];
+		}
+		/** The middle of it and how far from there its corners reach, for the skin to be sought under it. */
+		V3 Middle() const { return From + Up * (bTriangle ? TriTall * 0.4 : Half); }
+		double Reach() const { return bTriangle ? TriTall * 0.75 : Half * 1.45; }
+	};
 
 	/** All she wears of her own, laid on her: Under is how many coats lie over her skin already (a group's colours: 1); Bend
 	 * and Edge as Layer has them. */
