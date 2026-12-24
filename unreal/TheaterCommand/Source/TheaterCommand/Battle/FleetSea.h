@@ -30,7 +30,7 @@ class UTheaterStillMesh;
  *   frame and sent when they are done, only as far as there is a wake in them. On a cut both are drawn before the frame
  *   shows. All else of them is background work, on one hand each: the frame's own tasks go first. And of the fine one only
  *   the water by the ships is drawn each time, over pictures of the long wakes astern that are kept for up to half a second
- *   (FleetWake::Rota): in all a third to two thirds of the work, as counted off the Mac.
+ *   (FleetWake::Rota): counted off the Mac, some six tenths of the work, and a third where ships crowd together.
  *
  * Without M_FleetSea (Tools/build_content.py makes it) Begin says so and gives false, and the scene keeps its old sea.
  * Places are the board's: metres, X east, Y north, Z up from the still sea; the world's X is the board's Y and its Y the

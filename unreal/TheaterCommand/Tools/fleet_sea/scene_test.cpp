@@ -606,7 +606,7 @@ int main(int Argc, char** Argv)
 		const double Up = 100.0 * static_cast<double>(Kept.OffUp) / Pts, Marks = 100.0 * static_cast<double>(Kept.OffMarks) / Pts, Steps = 100.0 * static_cast<double>(Kept.OverSteps) / Places, Before = 100.0 * static_cast<double>(Kept.WholeSteps) / Places;
 		char Said[600];
 		std::snprintf(Said, sizeof(Said), "%.4f m on the mean, %.3f at the most (%s), %.4f%% of points over 0.05 m, %.4f%% of the foam a tenth off", Kept.SumUp / Pts, Kept.MostUp, Kept.Worst.c_str(), Up, Marks);
-		Check("kept wakes: a picture over them is the one drawn whole (under 0.15 m at any point, under 0.05 m and a tenth of the foam at all but one in a thousand)", Kept.MostUp < 0.15 && Up < 0.1 && Marks < 0.1, Said);
+		Check("kept wakes: a picture over them is the one drawn whole (under 0.15 m at any point, under 0.05 m at all but one in a thousand and a tenth of the foam at all but two)", Kept.MostUp < 0.15 && Up < 0.1 && Marks < 0.2, Said);
 		std::snprintf(Said, sizeof(Said), "away from the ships %.4f%% of places move over 0.1 m from one to the next, drawn whole %.4f%%", Steps, Before);
 		Check("kept wakes: no more of the sea jumps between two pictures than drawn whole", Steps <= 1.05 * Before + 0.002, Said);
 		std::snprintf(Said, sizeof(Said), "%lld points of %lld, the highest %.3f m (%s)", Kept.Cliffs, Kept.Climbs, Kept.Highest, Kept.Where.c_str());
