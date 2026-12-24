@@ -17,11 +17,14 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
 
 - It opens PAUSED over his fleet, the enemy on the horizon, with three plain lines on what to do. Space begins.
 - Left click picks a ship (her tag, her hull, her card in the tray or her mark on the plot); Shift or Control click adds
-  or drops one; a drag on the sea draws a box; a double click picks every ship of that kind. Esc lets go (first of the
+  or drops one; a drag on the sea draws a box (those in it are ringed as he draws); a double click picks every ship of that kind. Esc lets go (first of the
   ship followed, then of those in hand). Tab the next, Shift+Tab the one before.
 - Right click on an enemy: ENGAGE her. On the sea: steer there. A right drag: form a line along it.
 - H HOLD, R BREAK OFF (those in hand), L ALL BREAK OFF (asks first), G FULL SPEED and back to cruising (a second right click where the
   order went is full speed too), F MAIN EFFORT (the whole fleet on the enemy picked or under the pointer), K a carrier's STRIKE.
+  (Carriers send their aircraft again by themselves as soon as they are ready; K says at whom.)
+- Torpedoes running at his ships are cried out, with the side they come from. Every ship turns away from them by herself: the
+  rules have no order for it, so the screen has no button.
 - Space PAUSE and go; - and + the pace (x1, x2, x4). The numbers are NOT the pace: 1 to 9 are his groups, as in every battle
   (Command with a number, Control elsewhere, ties those in hand; the number takes them; twice glides to them).
 - W A S D and the arrows, Q E, Shift+W S, the wheel, a middle drag and the trackpad fly his view (the sea free eye). J LOCK ON
@@ -30,7 +33,8 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
 - One line at the top centre says THE AIM: what wins.
 - Time runs x8 until the fleets are in range and again in the chase, the picture saying so; any pace key takes it in hand.
 - The keys and words above are those of the land and air battles (the thread "Make battles easy and fun" keeps the shared list).
-- WITHDRAW and HAND IT TO THE STAFF each ask once, and say what the answer costs.
+- ALL BREAK OFF and HAND IT TO THE STAFF each ask once, and say what the answer costs. In the chase (the enemy has broken off)
+  the rules take a hold, a break off or a course for home as the end of the battle, so these ask END THE CHASE? first.
 - At the end a card: who holds the sea, what each side lost, against what the staff expected. CONTINUE (Enter).
 
 Every order works from every place he can see a ship: her hull, her tag, her card, her mark on the plot.
@@ -59,7 +63,7 @@ sea: {
 }
 ```
 - Orders: `TC.battleOrder(command)`: `{do:'move',units,x,y}`, `{do:'attack',units,target}` (two or more pieces: the fleet's
-  main effort), `{do:'line',units,x0,y0,x1,y1}`, `{do:'hold',units}`, `{do:'withdraw',units}`, `{do:'withdrawAll'}`,
+  main effort), `{do:'line',units,x0,y0,x1,y1}`, `{do:'hold',units}`, `{do:'withdraw',units}`, `{do:'withdrawAll',side:'att'|'def'}` (his own),
   `{do:'dice'}`, `{do:'sea:speed',units,speed:'slow'|'cruise'|'flank'}`, the strike `{do:'ability',key:'strike',...}` as `sea-page.ts` sends it.
 - `TC.battleTick(battleSeconds)` answers the view. `battleSpeed [1]` first, so that a battle second asked is one given.
 - `TC.battleEnd()` -> as before, and `after: { won, level, title, kicker, lines: [], mine: {bb,cv,ca,dd}, theirs: {...}, expected }`:
@@ -79,30 +83,52 @@ void Begin(const SeaFeed::Json& Opened);             // { field, head, view }
 void Take(const SeaFeed::Json& View);                // every battleTick's answer
 void Ended(const SeaFeed::Json& End);                // battleEnd's answer; the card stands
 void Failed(const std::string& Why);                 // the rules failed: the card says so
-struct Stand { int Piece; double X, Y, Face, Long; bool bShown; };       // a piece's leading ship as drawn (board metres; Face degrees clockwise from north)
+struct Stand { int Piece; double X, Y, Face, Long; bool bShown, bAfire; };   // a piece's leading ship as drawn (board metres; Face degrees clockwise from north); bAfire: flames stand on her
 struct Lens {                                        // the picture as drawn, for tags and pointing
     std::function<bool(double X, double Y, double Up, double& U, double& V, double& Deep)> OnScreen;   // shares 0 to 1, from the top left; Deep metres; false behind the eye
     std::function<bool(double U, double V, double& X, double& Y)> SeaUnder;                             // the board point under a point of the picture; false in the sky
-};
-void See(double BattleT, double RealSeconds, const std::vector<Stand>& Ships, const Lens& Through, double Wide, double High, double Scale);   // each frame, before Paint; screen units
+};                                                   // (the desk keeps both functions until the next See and asks them at his clicks: they must stay good that long)
+void See(double BattleT, double RealSeconds, const std::vector<Stand>& Ships, const Lens& Through, double Wide, double High, double Scale);   // each frame, before Paint; the scene gives 0, 0, 1: the screen says its size itself (Room)
+void Room(double Wide, double High, double Scale);  void SetMeasure(Measure How);  bool NeedsMeasure() const;  const Sheet& Paint();     // the screen's, as it paints
 bool Key(const std::string& Name, bool bDown, bool bShift, bool bChord, bool bRepeat);   // true: his desk took it; false: the camera's or nobody's
 bool Down(int Button, double X, double Y, bool bShift, bool bChord);  void Move(double X, double Y);  bool Up(int Button, double X, double Y);  bool Double(int Button, double X, double Y);
+                                                     // (Double in place of the second Down, as Slate sends it: Down, Up, Double, Up)
 bool Wheel(double X, double Y, double Notches);      // true over the large plot (it zooms); else the camera's
-bool Press(const std::string& Button);               // a button by its name, as a click on it: "pause", "speed:2", "hold", "breakoff", "strike", "film", "plot", ...
+void Leave();                                        // the pointer left the window or the mouse was lost: drags are dropped
+bool Press(const std::string& Button);               // a button by its name, as a click on it: "pause", "speed:2", "hold", "breakoff", "strike", "film", "plot", ... (all of them: SeaAdmiral.h)
 std::vector<std::string> TakeOrders();               // the rules' command JSONs since last asked, in order
-void Answered(bool bOk);                             // the last one's answer
+void Answered(bool bOk);                             // once for each of them, in their order: the rules' ok
+bool Waiting() const;  bool Over() const;            // the opening card is up; the last view says the battle is over: ask TC.battleEnd
 double Pace() const;                                 // battle seconds a real second now: 0 held; with the approach's and the chase's rush
 enum class View { Fleet, Film, Ride };  View Looking() const;   int RideOn() const;    // the piece he rides with (-1)
 int Locked() const;                                  // the piece the camera follows (J), -1 none
-bool TakeLook(double& X, double& Y);                 // once: he asked to be taken to a place (a double click on the plot or a card)
+void LetGo();                                        // the scene could not follow her any more: the desk lets go too
+bool TakeLook(double& X, double& Y);                 // once: he asked to be taken to a place (a double click on the sea, a plot or an enemy, a click on the small plot, a group's number twice, a line of the news, an arrow at the picture's edge)
+bool TakeLow(int& Piece);                            // once: I, the look from her deck height (-1: where his view stands); when the view is low already, back up
 bool Closed() const;                                 // CONTINUE was pressed: the scene hands back
 std::vector<std::string> TakeSounds();               // "click", "stamp", "bell", ...: CampaignSounds' names
+void Knows(const std::vector<std::string>& Tips);  std::vector<std::string> TakeLearnt();   // the first battles' tips: what he has learnt, kept by the scene between battles
+std::vector<int> InHand() const;  int EnemyInMind() const;  int Side() const;
+
+// SeaAdmiralScreen.h (the screen: SSeaAdmiralScreen, SNew with .Battle(this), over the whole window) asks of ASeaBattle, beside
+// FreeKey, FreeWheel, FreeGesture and FreeLetGoKeys:
+SeaAdmiral::Desk* Admiral();                         // null: nothing is drawn or taken
+UTexture2D* AdmiralFlag(int32 Which);                // 0 his, 1 the enemy's; null: the first letters of the country's word
 
 // SeaDirector.h (the film camera of a live battle; namespace SeaDirector; plain C++): from the show's ships and what has
 // just happened, which shot to cut to now: ASeaBattle::ShotEye's own kinds.
 ```
 
-The desk never sends an order twice and never answers one itself: the tray shows an order only when the view says so.
+The desk never sends an order twice and never answers one itself: an order shows softer (dotted, a paler word) until a view says
+so. While the battle is held no tick comes, so after an order the scene takes a fresh view (`TC.battleView`, or `TC.battleTick(0)`).
+
+The scene's frame: `Take` when a view came, `See`, (the screen paints), `TakeOrders` and an `Answered` for each, `TakeLook`,
+`TakeLow`, `TakeSounds`, then `Pace()` for the next battle seconds. When `Over()`, `TC.battleEnd()` and `Ended`; when `Closed()`,
+the hand back.
+
+`Tools/sea_admiral/run.sh` tests the desk and the screen against the rules themselves; with `SEA_ADMIRAL_PICTURES=<folder>` it draws the
+screen's moments as pictures. `SheetCheck` (sheet_check.h) holds every page to it: nothing off the picture, no words on words,
+nothing Slate would lay in another order.
 
 ## Switches
 

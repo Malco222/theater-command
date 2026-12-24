@@ -17,7 +17,6 @@ namespace SeaAdmiral
 {
 	namespace DeskInside
 	{
-		constexpr double Circle = 6.283185307179586;
 		/** A pointer moved less than this between down and up has clicked, not dragged. */
 		constexpr double DragFrom = 7.0;
 		/** A card that has just come up takes no key and no click for this long: he may have been pressing for something else. */

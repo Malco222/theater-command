@@ -28,6 +28,9 @@ namespace SeaAdmiral
 		constexpr double Rim = 800.0;
 	}
 
+	/** Once round, in radians. */
+	constexpr double Circle = 6.283185307179586;
+
 	/** (the order the tray and "all of a kind" keep: heaviest first) */
 	enum class Kind : uint8_t { Battleship, Carrier, Cruiser, Destroyer };
 	enum class Being : uint8_t { Steady, Wavering, Routing, Withdrawn, Gone };

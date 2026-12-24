@@ -93,8 +93,6 @@ namespace SeaAdmiral
 
 	namespace PaintInside
 	{
-		constexpr double Circle = 6.283185307179586;
-
 		constexpr Ink Gold{ 0xC9A24A, 1.0f }, Slate{ 0x8FA0B2, 1.0f }, Pale{ 0xEFE6CF, 1.0f }, Cream{ 0xEDE6D6, 1.0f }, Dark{ 0x14110C, 1.0f }, Night{ 0x0B1822, 1.0f }, Alarm{ 0xD9694A, 1.0f }, White{ 0xFFFFFF, 1.0f };
 		/** Enemy words on a dark plate: the bar's slate is too dim to read by. */
 		constexpr Ink SlateWord{ 0xC3CEDA, 1.0f };
