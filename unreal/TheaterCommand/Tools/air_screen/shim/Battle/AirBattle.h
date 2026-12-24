@@ -14,6 +14,7 @@ public:
 	std::vector<std::string> Done;
 	inline static bool ShimClearHud = false;
 	double EyeX = 0.0, EyeY = 0.0, EyeWay = 0.0;
+	FString OverShip; // (the words of a ship under the pointer, over=)
 
 	const FAirBattleState* GetState() const { return State; }
 	UTexture2D* FlagPicture(const FString& Tag)
@@ -36,6 +37,7 @@ public:
 	void LockSquadron() { Done.push_back("lock"); }
 	void OrderOnBoard(double X, double Y, int32 Target) { Done.push_back("order on the board " + std::to_string(static_cast<int>(X)) + " " + std::to_string(static_cast<int>(Y)) + " " + std::to_string(Target)); }
 	bool EyeOnBoard(double& OutX, double& OutY, double& OutHeading) const { OutX = EyeX; OutY = EyeY; OutHeading = EyeWay; return true; }
+	FString ShipHint(const FVector2D&) const { return OverShip; }
 	void Tell(const FString& Words) { Done.push_back("tell " + ShimNarrow(Words.S)); }
 	void Answer(bool bYes) { Done.push_back(bYes ? "answer yes" : "answer no"); }
 };

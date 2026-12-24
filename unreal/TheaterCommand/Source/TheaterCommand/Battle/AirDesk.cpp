@@ -304,6 +304,7 @@ namespace AirDesk
 			const bool bHit = bSunk || (Row.Hits > 0 && (Is.bOver || HitBefore.count(Row.Id) > 0 || Shown.Hit.count(Row.Id) > 0));
 			HitNow += bHit ? 1 : 0;
 			SunkNow += bSunk ? 1 : 0;
+			ShipsNow[Row.Id] = bSunk ? 2 : bHit ? 1 : 0;
 			if (!Row.bSunk || SunkBefore.count(Row.Id) > 0) continue;
 			++Counted;
 			Seen += bSunk ? 1 : 0;
@@ -360,6 +361,7 @@ namespace AirDesk
 			{
 				HitNow += Row.Hits > 0 || Row.bSunk ? 1 : 0;
 				SunkNow += Row.bSunk ? 1 : 0;
+				ShipsNow[Row.Id] = Row.bSunk ? 2 : Row.Hits > 0 ? 1 : 0;
 			}
 		}
 		if (bTell)

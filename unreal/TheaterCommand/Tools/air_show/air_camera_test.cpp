@@ -1067,7 +1067,10 @@ namespace
 			"the drag and the wheel go to the lock only while locked; a ride drops it; the glide only after a let go");
 		// (Watch is set only where the follow's row is on: PickCamera and RideCamera past their row checks, LockLetGo's
 		// and Press's with S.bFollowKeep, FollowWatch's from a Watch already set)
-		Judge(Count(Battle, "S.Watch = ") == 1 && Count(Camera, "S.Watch = ") == 6 && Count(Camera, "S.LockKey = Key;") == 1,
+		// (the lock is set in LockOn alone: once on an aircraft, once on a ship, item 158)
+		const size_t Locks = Camera.find("void AAirBattle::LockOn(int32 Key)");
+		const std::string Lock = Locks == std::string::npos ? std::string() : Camera.substr(Locks, Camera.find("\n}\n", Locks) - Locks);
+		Judge(Count(Battle, "S.Watch = ") == 1 && Count(Camera, "S.Watch = ") == 6 && Count(Lock, "S.LockKey = Key;") == 2 && Count(Camera, "S.LockKey = Key;") == 2,
 			"the squadron followed set only under the follow's row; the lock only in LockOn");
 		Judge(Count(Screen, "else if (S && S->LockKey >= 0 && !S->bCard)") == 1 && Count(Screen, "else if (S && S->Watch >= 0 && !S->bCard)") == 1
 			&& Count(Screen, "if (!S.bCard && !S.bClose && S.LockKey >= 0)") == 1 && Count(Screen, "else if (!S.bCard && !S.bClose && S.Watch >= 0)") == 1,
