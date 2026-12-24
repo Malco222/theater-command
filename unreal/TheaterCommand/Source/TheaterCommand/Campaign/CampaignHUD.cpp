@@ -413,6 +413,8 @@ namespace
 	 * short hand stands at the hour it is given. (Release 2) 11 an hourglass (what is on order), 12 a coin (the
 	 * treasury on the date card's strip). (Release 2, tc.UI.MonthCard) 13 a snowflake, 14 rain on mud, 15 the sun (the
 	 * weather); 16 an oil drum, 17 a crate, 18 a helmet (the stores); 19 an officer's case (the staff); 20 a chevron up.
+	 * (Release 2, the BUILD screen) 41 a factory, 42 a flask, 43 an anchor, 44 a cross, 45 a padlock, 46 an aircraft, 47 a
+	 * shield, 48 an arrow through a line, 49 a warship, 50 a shore, 51 a plus.
 	 */
 	class SLineIcon : public SLeafWidget
 	{
@@ -604,6 +606,63 @@ namespace
 				break;
 			case 33: // (release 2, the home front) a chevron pointing down: unfold what lies under the row
 				Line({ { 0.25, 0.38 }, { 0.5, 0.63 }, { 0.75, 0.38 } });
+				break;
+			case 41: // (release 2, the BUILD screen) a factory: its saw-tooth roof, its chimney and two lights
+				Line({ { 0.125, 0.833 }, { 0.875, 0.833 } });
+				Line({ { 0.167, 0.833 }, { 0.167, 0.5 }, { 0.375, 0.625 }, { 0.375, 0.5 }, { 0.583, 0.625 }, { 0.583, 0.208 }, { 0.75, 0.208 }, { 0.75, 0.833 } });
+				Line({ { 0.317, 0.729 }, { 0.358, 0.729 } });
+				Line({ { 0.483, 0.729 }, { 0.525, 0.729 } });
+				break;
+			case 42: // (release 2, the BUILD screen) a chemist's flask: research
+				Line({ { 0.375, 0.125 }, { 0.625, 0.125 } });
+				Line({ { 0.417, 0.125 }, { 0.417, 0.375 }, { 0.208, 0.75 }, { 0.208, 0.833 }, { 0.283, 0.875 }, { 0.717, 0.875 }, { 0.792, 0.833 }, { 0.792, 0.75 }, { 0.583, 0.375 }, { 0.583, 0.125 } });
+				Line({ { 0.312, 0.625 }, { 0.688, 0.625 } });
+				break;
+			case 43: // (release 2, the BUILD screen) an anchor: a shipyard
+				Ring(0.5, 0.19, 0.085);
+				Line({ { 0.5, 0.275 }, { 0.5, 0.875 } });
+				Line({ { 0.354, 0.396 }, { 0.646, 0.396 } });
+				Ring(0.5, 0.5, 0.375, 105.0, 255.0);
+				Line({ { 0.0917, 0.517 }, { 0.137, 0.633 }, { 0.233, 0.558 } });
+				Line({ { 0.908, 0.517 }, { 0.862, 0.633 }, { 0.767, 0.558 } });
+				break;
+			case 44: // (release 2, the BUILD screen) a cross: what is missing
+				Line({ { 0.229, 0.229 }, { 0.771, 0.771 } });
+				Line({ { 0.771, 0.229 }, { 0.229, 0.771 } });
+				break;
+			case 45: // (release 2, the BUILD screen) a padlock
+				Line({ { 0.271, 0.458 }, { 0.729, 0.458 }, { 0.729, 0.833 }, { 0.271, 0.833 }, { 0.271, 0.458 } });
+				Line({ { 0.354, 0.458 }, { 0.354, 0.333 }, { 0.396, 0.233 }, { 0.5, 0.188 }, { 0.604, 0.233 }, { 0.646, 0.333 }, { 0.646, 0.458 } });
+				Line({ { 0.5, 0.604 }, { 0.5, 0.708 } });
+				break;
+			case 46: // (release 2, the BUILD screen) an aircraft from above, climbing
+				Line({ { 0.5, 0.104 }, { 0.55, 0.208 }, { 0.55, 0.396 }, { 0.896, 0.562 }, { 0.896, 0.646 }, { 0.55, 0.567 }, { 0.537, 0.767 }, { 0.65, 0.85 }, { 0.65, 0.9 }, { 0.5, 0.862 }, { 0.35, 0.9 }, { 0.35, 0.85 }, { 0.462, 0.767 }, { 0.45, 0.567 }, { 0.104, 0.646 }, { 0.104, 0.562 }, { 0.45, 0.396 }, { 0.45, 0.208 }, { 0.5, 0.104 } });
+				break;
+			case 47: // (release 2, the BUILD screen) a shield: holding ground
+				Line({ { 0.5, 0.125 }, { 0.792, 0.229 }, { 0.792, 0.458 }, { 0.746, 0.608 }, { 0.65, 0.75 }, { 0.5, 0.875 }, { 0.35, 0.75 }, { 0.254, 0.608 }, { 0.208, 0.458 }, { 0.208, 0.229 }, { 0.5, 0.125 } });
+				break;
+			case 48: // (release 2, the BUILD screen) an arrow driven through a line: breaking it
+				Line({ { 0.208, 0.792 }, { 0.771, 0.229 } });
+				Line({ { 0.521, 0.229 }, { 0.771, 0.229 }, { 0.771, 0.479 } });
+				Line({ { 0.167, 0.292 }, { 0.35, 0.475 } });
+				Line({ { 0.525, 0.65 }, { 0.708, 0.833 } });
+				break;
+			case 49: // (release 2, the BUILD screen) a warship
+				Line({ { 0.125, 0.625 }, { 0.875, 0.625 }, { 0.771, 0.812 }, { 0.229, 0.812 }, { 0.125, 0.625 } });
+				Line({ { 0.292, 0.625 }, { 0.292, 0.458 }, { 0.625, 0.458 }, { 0.708, 0.625 } });
+				Line({ { 0.417, 0.458 }, { 0.417, 0.292 }, { 0.542, 0.292 }, { 0.542, 0.458 } });
+				Line({ { 0.479, 0.292 }, { 0.479, 0.167 } });
+				break;
+			case 50: // (release 2, the BUILD screen) a shore: an arrow over the waves on to the beach
+				Line({ { 0.125, 0.396 }, { 0.583, 0.396 } });
+				Line({ { 0.438, 0.25 }, { 0.583, 0.396 }, { 0.438, 0.542 } });
+				Line({ { 0.75, 0.167 }, { 0.75, 0.542 }, { 0.896, 0.729 } });
+				Line({ { 0.104, 0.729 }, { 0.208, 0.667 }, { 0.312, 0.729 }, { 0.417, 0.667 }, { 0.521, 0.729 }, { 0.625, 0.667 }, { 0.708, 0.717 } });
+				Line({ { 0.188, 0.867 }, { 0.292, 0.804 }, { 0.396, 0.867 }, { 0.5, 0.804 }, { 0.604, 0.867 } });
+				break;
+			case 51: // (release 2, the BUILD screen) a plus: order one
+				Line({ { 0.5, 0.188 }, { 0.5, 0.812 } });
+				Line({ { 0.188, 0.5 }, { 0.812, 0.5 } });
 				break;
 			case 34: // (release 2, screen pieces) a compass: its needle, the point to north at Hand degrees round from straight up, and the ticks of east, south and west
 			{

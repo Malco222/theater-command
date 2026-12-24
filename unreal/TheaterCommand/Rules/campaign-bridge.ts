@@ -9660,7 +9660,7 @@ function raiseScreen(s: Game, sel: number) {
   const turnsWord = (t: number): string => `${t} turn${t === 1 ? '' : 's'}`;
   const units = b.units.map((u) => ({
     key: u.key, id: u.id, group: u.group, name: u.name, best: u.best, beware: u.beware, own: u.own, size: u.size, cost: shown(u.cost), turns: u.turns,
-    state: !up && u.state === 'ready' ? 'wait' : u.state, why: !up ? 'It is not your month.' : u.why ?? '', city: u.city, where: s.regions[u.city]?.name ?? '', faster: u.faster, note: u.note,
+    state: !up && u.state === 'ready' ? 'wait' : u.state, why: !up ? 'It is not your month.' : u.why ?? '', city: u.city, where: s.regions[u.city] ? townName(s.regions[u.city]) : '', faster: u.faster, note: u.note,
     away: u.away, most: up ? u.most : 0, plans: u.plans, ready: readyBy(s, u.turns), act: `raise:order:`, // (then how many, the city picked or -1, and the key)
     // (How many turns of saving its price is away: 0 where the treasury holds it, -1 where the treasury is not growing.)
     save: shown(u.cost) <= money ? 0 : gain > 0 ? Math.ceil((shown(u.cost) - money) / gain - 1e-9) : -1,
@@ -9697,7 +9697,7 @@ function raisePress(s: Game, part: string[]): { ok: boolean; note: string } {
     const at = Number(part[2]), key = `work:${part[1]}`;
     const why = arsenalOffers(s, at).find((o) => o.key === key)?.why;
     const b = orderArsenal(s, key, at);
-    return { ok: !!b, note: b ? `${part[1] === 'factory' ? 'A factory is' : 'A shipyard is'} going up in ${s.regions[at].name}: ready ${turnToDate(b.eta).label}.` : why ?? 'That cannot be built there now.' };
+    return { ok: !!b, note: b ? `${part[1] === 'factory' ? 'A factory is' : 'A shipyard is'} going up in ${townName(s.regions[at])}: ready ${turnToDate(b.eta).label}.` : why ?? 'That cannot be built there now.' };
   }
   if (part[1] !== 'order') return { ok: false, note: 'That cannot be ordered now.' };
   const many = Math.max(1, Math.min(9, Number(part[2]) || 1)), sel = Number(part[3]);
@@ -9718,7 +9718,7 @@ function raisePress(s: Game, part: string[]): { ok: boolean; note: string } {
   if (!done.length) return { ok: false, note: why || 'That cannot be ordered now.' };
   // (Where each is built, the cities named once: "3 ordered: 2 in Berlin, 1 in Essen.")
   const at = new Map<string, number>();
-  for (const b of done) { const c = s.regions[b.line ?? b.region]?.name ?? ''; at.set(c, (at.get(c) ?? 0) + 1); }
+  for (const b of done) { const c = s.regions[b.line ?? b.region] ? townName(s.regions[b.line ?? b.region]) : ''; at.set(c, (at.get(c) ?? 0) + 1); }
   const places = at.size === 1 ? ` in ${[...at.keys()][0]}` : `: ${listNames([...at].map(([c, n]) => `${n} in ${c}`))}`;
   const last = Math.max(...done.map((b) => b.eta));
   return { ok: true, note: `${done.length === 1 ? done[0].name.replace(/ (at|for) .*$/, '') : `${done.length} ordered`}${done.length === 1 ? ' ordered' : ''}${places}. Ready ${turnToDate(last).label}.${done.length < many ? ` Only ${done.length} could be ordered: ${lowFirst(why)}` : ''}` };

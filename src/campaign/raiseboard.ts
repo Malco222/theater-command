@@ -21,6 +21,7 @@ import { QUICK, quick, quickNeeds } from './quickbuild';
 import { gateOf, hasTech, locked, monthsFor, teamsOf, techById, techOf, whyNotResearch, whyNoPara, workOf } from './tech';
 import { eliteOf, specialsOf, whyNoElite } from './traits';
 import { whyNoPlans } from './plans';
+import { townName } from './towns';
 import { turnToDate } from '../core/ticket';
 
 export const BOARD = data as unknown as {
@@ -142,7 +143,7 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
   if (!n?.alive || !quick(g)) return null;
   const list = offers(g, nat, sel).filter((o) => o.group !== 'works');
   const busy = busyLines(g, nat);
-  const name = (r: number): string => g.regions[r]?.name ?? '';
+  const name = (r: number): string => (g.regions[r] ? townName(g.regions[r]) : ''); // (the city's own name, as the map's tag has it: Essen, not the Ruhr)
   const factoriesComing = (r: number): Build[] => n.queue.filter((b) => b.what === 'work' && b.item === 'factory' && b.region === r);
   const yardsComing = (r: number): Build[] => n.queue.filter((b) => b.what === 'work' && b.item === 'yard' && b.region === r);
 
@@ -280,7 +281,7 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
       for (let k = on.length; k < L[s]; k++) { slots.push({ slot: s, id: '', name: '', left: 0, order: 0, cancel: false }); if (s !== 'foot') open++; }
     }
     for (const b of rising) slots.push({ slot: 'new', id: b.item ?? 'factory', name: b.name, left: Math.max(1, b.eta - g.turn), order: b.id, cancel: b.ordered === g.turn });
-    cities.push({ region: r.id, name: r.name, cap: r.id === n.capital, works: L.works, yard: L.slip, faster: L.works >= QUICK.big.factories, captured: captured(g, nat, r), free: open, slots });
+    cities.push({ region: r.id, name: name(r.id), cap: r.id === n.capital, works: L.works, yard: L.slip, faster: L.works >= QUICK.big.factories, captured: captured(g, nat, r), free: open, slots });
   }
   cities.sort((a, b) => b.works - a.works || b.yard - a.yard || Number(b.cap) - Number(a.cap) || a.name.localeCompare(b.name));
 

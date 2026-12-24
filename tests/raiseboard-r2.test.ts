@@ -112,7 +112,7 @@ describe('the BUILD screen', () => {
     const berlin = TC().raiseBoard(-1).cities.find((c: { name: string }) => c.name === 'Berlin');
     expect(berlin.slots.map((x: { id: string }) => x.id)).toEqual(['', 'arm', 'arm', 'arm', '']);
     // A fourth and a fifth: the last line in Berlin, then the next city.
-    expect((TC().act(`raise:order:2:-1:${arm.key}`) as { note: string }).note).toMatch(/^2 ordered: 1 in Berlin and 1 in Ruhr\./);
+    expect((TC().act(`raise:order:2:-1:${arm.key}`) as { note: string }).note).toMatch(/^2 ordered: 1 in Berlin and 1 in Essen\./);
     // Placed this month, an order can be taken back from its line.
     const back = berlin.slots[1].act;
     expect((TC().act(back) as { ok: boolean }).ok).toBe(true);
@@ -120,10 +120,10 @@ describe('the BUILD screen', () => {
 
   it('builds in the city picked', () => {
     screen('GER', 1000);
-    const ruhr = TC().raiseBoard(-1).cities.find((c: { name: string }) => c.name === 'Ruhr').region;
+    const ruhr = TC().raiseBoard(-1).cities.find((c: { name: string }) => c.name === 'Essen').region;
     const arm = TC().raiseBoard(ruhr).units.find((u: { id: string }) => u.id === 'arm');
-    expect(arm.where).toBe('Ruhr');
-    expect((TC().act(`raise:order:1:${ruhr}:${arm.key}`) as { note: string }).note).toMatch(/ in Ruhr\. /);
+    expect(arm.where).toBe('Essen');
+    expect((TC().act(`raise:order:1:${ruhr}:${arm.key}`) as { note: string }).note).toMatch(/ in Essen\. /);
   });
 
   it('offers a poor country the size it can pay for, and says why nothing more can be ordered', () => {

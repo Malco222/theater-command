@@ -656,7 +656,8 @@ namespace
 			TEXT("stands"), TEXT("province"), TEXT("railShow"), TEXT("garrisonWhy"), TEXT("gateLeft"),
 			TEXT("bargainsLook"), // R2 bargains hook: the map's look at the bargains (changes nothing; Campaign/BargainCalls.cpp)
 			TEXT("warFleetAttack"), // (release 2) a fleet set down on a fleet at peace: read on a copy, the save as it was
-			TEXT("buildBoard") }; // (release 2, tc.UI.Boards) a town's BUILD board: each card's earnings read with it built and undone at once, the save as it was
+			TEXT("buildBoard"), // (release 2, tc.UI.Boards) a town's BUILD board: each card's earnings read with it built and undone at once, the save as it was
+			TEXT("raiseBoard") }; // (release 2, Quick building) the BUILD screen for another city: it reads and never writes
 		return Questions.Contains(Function);
 	}
 
@@ -1536,6 +1537,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("buildersSoldiers"), Out.bBuildersSoldiers);
 	Object->TryGetBoolField(TEXT("pressedTanks"), Out.bPressedTanks); // (release 2, pressed.ts)
 	Object->TryGetBoolField(TEXT("crewRoll"), Out.bCrewRoll); // (release 2, airpages.ts)
+	Object->TryGetBoolField(TEXT("quickBuild"), Out.bQuickBuild); // (release 2, quickbuild.ts)
 	Object->TryGetBoolField(TEXT("warDiary"), Out.bWarDiary); // (release 2, diary.ts)
 	Object->TryGetBoolField(TEXT("heldLine"), Out.bHeldLine); // (release 2, heldline.ts)
 	Object->TryGetBoolField(TEXT("armisticeArmy"), Out.bArmisticeArmy); // (release 2, armistice.ts)
@@ -5216,10 +5218,148 @@ namespace
 		From->TryGetBoolField(TEXT("ok"), Out.bOk);
 	}
 
+	/** (Release 2, Quick building.) A few words under one name each: the BUILD screen's headings and its ways of fighting. */
+	void ReadRaiseChoices(const TSharedPtr<FJsonObject>& Told, const TCHAR* Field, TArray<FRaiseChoice>& Out)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+		if (!Told->TryGetArrayField(Field, Values))
+		{
+			return;
+		}
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			const TSharedPtr<FJsonObject>* Entry = nullptr;
+			if (Value->TryGetObject(Entry))
+			{
+				FRaiseChoice& Choice = Out.AddDefaulted_GetRef();
+				(*Entry)->TryGetStringField(TEXT("id"), Choice.Id);
+				(*Entry)->TryGetStringField(TEXT("label"), Choice.Label);
+				(*Entry)->TryGetStringField(TEXT("hint"), Choice.Hint);
+			}
+		}
+	}
+
+	/** (Release 2, Quick building.) The BUILD screen: the bridge's raiseScreen, field for field. */
+	void ReadRaiseScreen(const TSharedPtr<FJsonObject>& Told, FRaiseScreen& Out)
+	{
+		Told->TryGetBoolField(TEXT("up"), Out.bUp);
+		Told->TryGetNumberField(TEXT("money"), Out.Money);
+		Told->TryGetNumberField(TEXT("net"), Out.Net);
+		Told->TryGetNumberField(TEXT("orders"), Out.Orders);
+		Told->TryGetNumberField(TEXT("picked"), Out.Picked);
+		Told->TryGetStringField(TEXT("road"), Out.Road);
+		ReadRaiseChoices(Told, TEXT("groups"), Out.Groups);
+		ReadRaiseChoices(Told, TEXT("plans"), Out.Plans);
+		const TArray<TSharedPtr<FJsonValue>>* Units = nullptr;
+		if (Told->TryGetArrayField(TEXT("units"), Units))
+		{
+			Out.Units.Reserve(Units->Num());
+			for (const TSharedPtr<FJsonValue>& Value : *Units)
+			{
+				const TSharedPtr<FJsonObject>* EntryPtr = nullptr;
+				if (!Value->TryGetObject(EntryPtr))
+				{
+					continue;
+				}
+				const TSharedPtr<FJsonObject>& Entry = *EntryPtr;
+				FRaiseUnit& Unit = Out.Units.AddDefaulted_GetRef();
+				Entry->TryGetStringField(TEXT("key"), Unit.Key);
+				Entry->TryGetStringField(TEXT("id"), Unit.Id);
+				Entry->TryGetStringField(TEXT("group"), Unit.Group);
+				Entry->TryGetStringField(TEXT("name"), Unit.Name);
+				Entry->TryGetStringField(TEXT("best"), Unit.Best);
+				Entry->TryGetStringField(TEXT("beware"), Unit.Beware);
+				Entry->TryGetStringField(TEXT("size"), Unit.Size);
+				Entry->TryGetStringField(TEXT("state"), Unit.State);
+				Entry->TryGetStringField(TEXT("why"), Unit.Why);
+				Entry->TryGetStringField(TEXT("where"), Unit.Where);
+				Entry->TryGetStringField(TEXT("note"), Unit.Note);
+				Entry->TryGetStringField(TEXT("ready"), Unit.Ready);
+				Entry->TryGetNumberField(TEXT("cost"), Unit.Cost);
+				Entry->TryGetNumberField(TEXT("turns"), Unit.Turns);
+				Entry->TryGetNumberField(TEXT("city"), Unit.City);
+				Entry->TryGetNumberField(TEXT("away"), Unit.Away);
+				Entry->TryGetNumberField(TEXT("most"), Unit.Most);
+				Entry->TryGetNumberField(TEXT("save"), Unit.Save);
+				Entry->TryGetBoolField(TEXT("own"), Unit.bOwn);
+				Entry->TryGetBoolField(TEXT("faster"), Unit.bFaster);
+				Entry->TryGetStringArrayField(TEXT("plans"), Unit.Plans);
+				const TArray<TSharedPtr<FJsonValue>>* Needs = nullptr;
+				if (Entry->TryGetArrayField(TEXT("needs"), Needs))
+				{
+					for (const TSharedPtr<FJsonValue>& NeedValue : *Needs)
+					{
+						const TSharedPtr<FJsonObject>* NeedEntry = nullptr;
+						if (NeedValue->TryGetObject(NeedEntry))
+						{
+							FRaiseNeed& Need = Unit.Needs.AddDefaulted_GetRef();
+							(*NeedEntry)->TryGetStringField(TEXT("k"), Need.Kind);
+							(*NeedEntry)->TryGetStringField(TEXT("text"), Need.Text);
+							(*NeedEntry)->TryGetStringField(TEXT("tail"), Need.Tail);
+							(*NeedEntry)->TryGetStringField(TEXT("fix"), Need.Fix);
+							(*NeedEntry)->TryGetStringField(TEXT("terms"), Need.Terms);
+							(*NeedEntry)->TryGetStringField(TEXT("act"), Need.Act);
+							(*NeedEntry)->TryGetStringField(TEXT("whyNot"), Need.WhyNot);
+							(*NeedEntry)->TryGetNumberField(TEXT("n"), Need.Count);
+							(*NeedEntry)->TryGetBoolField(TEXT("ok"), Need.bOk);
+							(*NeedEntry)->TryGetBoolField(TEXT("can"), Need.bCan);
+						}
+					}
+				}
+			}
+		}
+		const TArray<TSharedPtr<FJsonValue>>* Cities = nullptr;
+		if (Told->TryGetArrayField(TEXT("cities"), Cities))
+		{
+			for (const TSharedPtr<FJsonValue>& Value : *Cities)
+			{
+				const TSharedPtr<FJsonObject>* EntryPtr = nullptr;
+				if (!Value->TryGetObject(EntryPtr))
+				{
+					continue;
+				}
+				const TSharedPtr<FJsonObject>& Entry = *EntryPtr;
+				FRaiseCity& City = Out.Cities.AddDefaulted_GetRef();
+				Entry->TryGetNumberField(TEXT("region"), City.Region);
+				Entry->TryGetNumberField(TEXT("works"), City.Works);
+				Entry->TryGetNumberField(TEXT("yard"), City.Yard);
+				Entry->TryGetNumberField(TEXT("free"), City.Free);
+				Entry->TryGetStringField(TEXT("name"), City.Name);
+				Entry->TryGetBoolField(TEXT("cap"), City.bCapital);
+				Entry->TryGetBoolField(TEXT("faster"), City.bFaster);
+				Entry->TryGetBoolField(TEXT("captured"), City.bCaptured);
+				const TArray<TSharedPtr<FJsonValue>>* Slots = nullptr;
+				if (Entry->TryGetArrayField(TEXT("slots"), Slots))
+				{
+					for (const TSharedPtr<FJsonValue>& SlotValue : *Slots)
+					{
+						const TSharedPtr<FJsonObject>* SlotEntry = nullptr;
+						if (SlotValue->TryGetObject(SlotEntry))
+						{
+							FRaiseSlot& Line = City.Slots.AddDefaulted_GetRef();
+							(*SlotEntry)->TryGetStringField(TEXT("slot"), Line.Slot);
+							(*SlotEntry)->TryGetStringField(TEXT("id"), Line.Id);
+							(*SlotEntry)->TryGetStringField(TEXT("name"), Line.Name);
+							(*SlotEntry)->TryGetStringField(TEXT("act"), Line.Act);
+							(*SlotEntry)->TryGetNumberField(TEXT("left"), Line.Left);
+						}
+					}
+				}
+			}
+		}
+		Out.bValid = Out.Units.Num() > 0;
+	}
+
 	/** (Release 2.) The home front board: the bridge's homeBoard, field for field. */
 	void ReadHomeBoard(const TSharedPtr<FJsonObject>& Told, FHomeBoard& Board)
 	{
 		Board.bValid = true;
+		// (Release 2, Quick building) The BUILD screen comes with the board while that switch is on.
+		const TSharedPtr<FJsonObject>* Raising = nullptr;
+		if (Told->TryGetObjectField(TEXT("raising"), Raising) && Raising && Raising->IsValid())
+		{
+			ReadRaiseScreen(*Raising, Board.Raising);
+		}
 		Told->TryGetStringField(TEXT("nation"), Board.Nation);
 		Told->TryGetStringField(TEXT("date"), Board.Date);
 		Told->TryGetBoolField(TEXT("up"), Board.bUp);
@@ -5447,6 +5587,23 @@ namespace
 			}
 		}
 	}
+}
+
+bool FCampaignSession::RaiseBoard(int32 RegionId, FRaiseScreen& Out)
+{
+	TSharedPtr<FJsonObject> Object;
+	if (!CallRules(TEXT("raiseBoard"), FString::Printf(TEXT("[%d]"), RegionId), Object) || !Object.IsValid())
+	{
+		return false;
+	}
+	FRaiseScreen Read;
+	ReadRaiseScreen(Object, Read);
+	if (!Read.bValid)
+	{
+		return false;
+	}
+	Out = MoveTemp(Read);
+	return true;
 }
 
 FOfficePage FCampaignSession::Page(const FString& Id, int32 RegionId)
