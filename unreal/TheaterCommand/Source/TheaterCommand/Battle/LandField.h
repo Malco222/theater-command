@@ -263,6 +263,9 @@ namespace LandField
 		std::vector<Rgb8> Colours;    // a point
 		/** u, v a point, on the leaves' picture (T_LandLeaves): a leaf card mesh's only; empty on every other. */
 		std::vector<float> Uvs;
+		/** What mark lies there, a point (LandTrackInk.inl's Code, 255 none), with its place on it in Uvs: the vehicles' marks'
+		 * only (LandCrater's Ruts, with "trackprints"); empty on every other. */
+		std::vector<uint8_t> Marks;
 		std::vector<uint32_t> Triangles;
 
 		size_t Points() const { return Colours.size(); }
