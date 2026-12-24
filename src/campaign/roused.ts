@@ -16,6 +16,7 @@ import { byHand } from './depth';
 import { stopOf } from './history';
 import { farOn } from './world';
 import { NAVY, atSea, zoneOf } from './navy';
+import { armHooks } from './armhooks';
 
 interface Rules {
   nation: string; stops: number[];
@@ -304,6 +305,8 @@ export function rousedView(g: Game): RousedView | null {
     const lines = [
       fill(W.over, { side: where, foes: foes.length ? fill(W.overFoes, { list: andList(foes) }) : '' }),
       ...(quiet.length === 1 ? [fill(W.overPeace, { name: quiet[0] })] : quiet.length ? [fill(W.overPeaceMany, { list: andList(named) })] : []),
+      // (America arms as the war comes closer, armclock.ts: one sentence where that rule reads. Null with its switch off.)
+      ...[armHooks.card?.(g, me, true) ?? null].filter((x): x is string => !!x),
     ];
     return { nation: U.id, name: U.name, at: Math.floor(rousedAt(g) * 10 + 1e-6) / 10, rise: 0, parts: [], calm: 0, ships: rousedShips(g), jolt: ROUSED.ships.jolt, months: 0, marks: [], over: true, title: W.page, short: lines.join(' '), lines };
   }
@@ -338,6 +341,8 @@ export function rousedView(g: Game): RousedView | null {
     ...(ships > 0 ? [fill(W.ships, { n: String(ships), jolt: tenth(ROUSED.ships.jolt) })] : []),
     ...(many ? [W.years] : months > 0 ? [fill(W.months, count)] : months < 0 ? [W.never] : []),
     ...(at < FULL ? [fill(W.ahead, { marks: ahead.map((m) => `at ${m.at} ${m.label}`).join('; ') }), W.struck] : []),
+    // (America arms as the war comes closer, armclock.ts: one sentence where that rule reads. Null with its switch off.)
+    ...[armHooks.card?.(g, me, false) ?? null].filter((x): x is string => !!x),
   ];
   const short = at >= FULL ? W.shortFull
     : fill(W.short, { used: String(used), tail: many ? W.shortYears : months > 0 ? fill(W.shortMonths, count) : W.shortHold });

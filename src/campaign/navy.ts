@@ -57,6 +57,7 @@ import { fits, islandOf, roomRefusal, roomSays } from './islands';
 import { traitFleet, traitSeaLoss } from './traits';
 import { SIEGE, apOutOfTown, arrive, besieged, besiegerOf, feeders, fieldCtrl, garrisonOf, roomIn, siegeRules, housed, whyNotTakeField } from './siege';
 import { harbourOpen, prizeOut } from './prizes';
+import { armHooks } from './armhooks';
 import { RES, fieldBeside, fuelFleet, laneStopped } from './resources';
 import { bargainOutputLoss, replacedDeal } from './bargains';
 import {
@@ -3704,9 +3705,13 @@ export function navalUpkeep(g: Game, nat: string): void {
     // (A player's ship coming onto the chart after his start: hers alone, so neither a gap nor 'most' holds her back.)
     const onto = !!dial?.stops && who === nat && offChartFor(g, nat, fleet, ships, dial);
     // A row that lapses ('lapse') is closed for good from that turn: the record's window for that posting has closed.
+    // (America arms as the war comes closer, armclock.ts: where that rule reads, the rows that send America's ships
+    // to the Atlantic and bring them back are read in the month that rule names, by America's patience and its war
+    // with Japan, in the place of their dates. `armHooks`: null for every other row, and with that switch off.)
+    const arm = who === nat && !dial?.stops ? armHooks.ships?.(g, nat, turn, fleet) ?? null : null;
     const due = (dial?.lapse === undefined || g.turn < dial.lapse) && (dial?.stops
       ? turn <= g.turn && g.flags.open === 1 && dial.stops.includes(stopOf(g)) && (dialRuns(g, nat) || onto) && !g.flags[key]
-      : turn === g.turn && !(dial?.not && g.flags.open === 1 && dial.not.includes(stopOf(g)) && nat !== g.human));
+      : (arm ?? turn === g.turn) && !(dial?.not && g.flags.open === 1 && dial.not.includes(stopOf(g)) && nat !== g.human));
     const f = who === nat && due ? named(fleet) : undefined;
     // A waiting row is read only once play has taken from the fleet a ship of each kind it brings that no waiting
     // row has made good: the arrival that replaced her waits until the one she replaced has gone. (Not a player's ship
@@ -3744,7 +3749,7 @@ export function navalUpkeep(g: Game, nat: string): void {
     }
     // A dial's row of ships lost that play has already sunk says nothing: the news has told it once; nor a move that
     // finds none of its ships. Nor does one read late: its month is past. (A waiting row's month is the one it is read in.)
-    if ((dial && leaving && !gone) || ((src || dial?.most) && !came) || (turn < g.turn && !dial?.waits)) continue;
+    if ((dial && leaving && !gone) || ((src || dial?.most) && !came) || (turn < g.turn && !dial?.waits && arm === null)) continue;
     // (Many ships take the plural, however the phrase opens: "More of the American destroyers join", the third playtester, 84.3.1.)
     // (And a phrase that opens with a count of two or more: "Two new fleet carriers join", the playtest's #50.)
     const many = / and /.test(what) || /s$/.test(what.split(' ')[0]) || (/\bof\b/.test(what) && /s$/.test(what))
