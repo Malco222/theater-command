@@ -8294,9 +8294,13 @@ function todoRows(s: Game): TodoRow[] {
   const cause = causeRow(s);
   if (cause) out.push({ k: 'diplomacy', t: cause.t, tip: cause.tip });
   // (Release 2) Then the best move the map offers and nobody has named: enemy ground that lies open beside an army of his.
-  try { const row = openRoadRow(s, me); if (row) out.push(row); } catch { /* a campaign whose rules have no such march */ }
-  // (Release 2, the sixth round.) And the ground an army of his could win at good odds: the page has every such attack on one list.
-  try { const row = attacksRow(s, humanUp(s) && !onEve(s)); if (row) out.push(row); } catch { /* the page stands without the row */ }
+  let road: TodoRow | null = null, win: TodoRow | null = null;
+  try { road = openRoadRow(s, me); } catch { /* a campaign whose rules have no such march */ }
+  // (Release 2, the sixth round.) And the ground an army of his could win at good odds: the page has every such attack on one
+  // list, and the open ground under it, so one row speaks for both. (His own ground lying empty in enemy hands keeps its row.)
+  try { win = attacksRow(s, humanUp(s) && !onEve(s), road?.offer ? road.tip.split(/(?<=\.)\s(?=[A-Z])/)[0] : ''); } catch { /* the page stands without the row */ }
+  if (road && !(win && road.offer)) out.push(road);
+  if (win) out.push(win);
   // (Release 2, HOLD THIS LINE) An army he posted in a quiet rear, in the month the enemy comes next door: its order has ended.
   try { const row = wokenRow(s); if (row) out.push(row); } catch { /* rules without the order */ }
   // A general waiting for a command while a corps he may take has nobody.

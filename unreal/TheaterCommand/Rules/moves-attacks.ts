@@ -112,9 +112,10 @@ let opened: { s: Game; turn: number; list: GoodAttack[] } | null = null;
 /**
  * The chief's row while an attack of SURE or better that stood on the page as his month opened can still be ordered as it
  * was: its corps are where they were, with their month before them, and the place is still the enemy's. It names the places
- * and gives no number, since each attack he orders may open another. Null outside his month (`up`).
+ * and gives no number, since each attack he orders may open another. Null outside his month (`up`). `open`: what the list
+ * would else say in a row of its own of enemy ground nobody holds, which stands on the same page.
  */
-export function attacksRow(s: Game, up: boolean): { k: string; t: string; tip: string; offer: boolean; said: string } | null {
+export function attacksRow(s: Game, up: boolean, open = ''): { k: string; t: string; tip: string; offer: boolean; said: string } | null {
   if (!up || s.flags.open !== 1 || !s.human) return null;
   if (!opened || opened.s !== s || opened.turn !== s.turn) opened = { s, turn: s.turn, list: attacksNow(s).filter((x) => x.sure) };
   if (!opened.list.length) return null;
@@ -124,7 +125,7 @@ export function attacksRow(s: Game, up: boolean): { k: string; t: string; tip: s
   const where = still.map((x) => place(s, x)), shown = listed([...where.slice(0, 3), ...(where.length > 3 ? [`${where.length - 3} more place${where.length === 4 ? '' : 's'}`] : [])]);
   return {
     k: 'page:moves', t: 'GROUND YOU COULD TAKE THIS MONTH',
-    tip: `Your staff gives your armies ${Math.round(SURE * 100)}% or better at ${shown}. A press opens MOVE THE ARMY, where every attack worth making stands with its chance, its corps and its price, and one button orders the safe ones.`,
+    tip: `Your staff gives your armies ${Math.round(SURE * 100)}% or better at ${shown}.${open ? ` ${open}` : ''} A press opens MOVE THE ARMY, where every attack worth making stands with its chance, its corps and its price, and one button orders the safe ones.`,
     offer: true, said: `there is ground you could take at ${shown} (MOVE THE ARMY)`,
   };
 }
