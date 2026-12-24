@@ -3740,7 +3740,8 @@ namespace SeaShow
 				if (bTold && P->GunOn != On->Piece) continue;
 				if (H->NextSalvo < 0.0) H->NextSalvo = ShownT + Roll.U(1.5, Cadence(H->Class));
 				// (laid on her: a target out of a gun's arc is never fired at, its gun held at the arc's edge)
-				if (ShownT < H->NextSalvo || !bBears || std::fabs(bOneGun ? Around(Rel - H->Train) : Rel - H->Train) > 6.0) continue;
+				H->bLaid = bBears && std::fabs(bOneGun ? Around(Rel - H->Train) : Rel - H->Train) <= 6.0;
+				if (ShownT < H->NextSalvo || !H->bLaid) continue;
 				// Time of flight: about 650 m/s over the shell's arc (a battleship's at 5 km about 8 s; a destroyer's, a boat's
 				// and a merchant's lighter shells slower).
 				Fire(ShownT + Range / (H->Class == "dd" || bOneGun ? 560.0 : 650.0) + 0.5, -1.0);
@@ -6949,6 +6950,7 @@ namespace SeaShow
 			S.Elevation = H.Elev;
 			S.Aim = H.AimKey;
 			S.bFiring = H.bFiring;
+			S.NextSalvo = H.Doing == Fate::Line && H.AimKey >= 0 && H.bLaid ? H.NextSalvo : -1.0;
 			S.bAftGun = H.bAftGun;
 			S.bGunLaid = H.bGunLaid && H.Doing == Fate::Line;
 			S.ShakenAt = H.ShakenAt;
@@ -7005,6 +7007,7 @@ namespace SeaShow
 			O.Bank = A.Bank;
 			O.Speed = A.Spd;
 			O.bFalling = A.bFalling;
+			O.bToHit = A.bHit;
 			OutPlanes.push_back(O);
 		}
 		if (bWrecksMoved)
@@ -7095,6 +7098,40 @@ namespace SeaShow
 			Out += Line;
 		}
 		return Out;
+	}
+
+	void Show::InTheAir(std::vector<Coming>& Out) const
+	{
+		Out.clear();
+		std::map<int, double> Owes; // (what the battle has worn each piece by, still to be drawn as hits: the next to fall on her pay it)
+		for (const auto& Pair : Debt) Owes[Pair.first] = Pair.second.Hits;
+		std::vector<const Shells*> InTurn;
+		for (const Shells& S : Flying) InTurn.push_back(&S);
+		std::stable_sort(InTurn.begin(), InTurn.end(), [](const Shells* A, const Shells* B) { return A->Lands < B->Lands; });
+		for (const Shells* Next : InTurn)
+		{
+			const Shells& S = *Next;
+			Coming C;
+			C.bHits = S.ToldAt >= 0.0;
+			if (double& Owe = Owes[S.OnPiece]; !C.bHits && Owe >= 0.5)
+			{
+				C.bHits = true;
+				Owe -= S.Class == "bb" && Owe >= 1.5 ? 2.0 : 1.0;
+			}
+			C.From = S.From;
+			C.Lands = S.Lands;
+			C.Calibre = S.Calibre;
+			C.Count = S.Count;
+			// (as LandShells: the piece's ship in its line nearest to where they were fired from)
+			double Best = 1e18;
+			for (const ShipOut& Ship : OutShips)
+			{
+				if (Ship.Piece != S.OnPiece || Ship.Doing != Fate::Line) continue;
+				const double D = Flat(Ship.At - S.Fired);
+				if (D < Best) { Best = D; C.On = Ship.Key; }
+			}
+			Out.push_back(C);
+		}
 	}
 
 	void Show::ChargesDown(std::vector<ChargeDown>& Out) const
