@@ -160,7 +160,7 @@ namespace
 		const size_t Aim = CountWithin(Battle, "void AAirBattle::AimEye(", "if ((S.bBombEye || S.bCityBurns || S.bShipFilm) && BombEyeAim(Real))");
 		const size_t Ridden = Count(Battle, "|| (bBombEyeOn && S.BombEye.Now().Plane == P.Key)");
 		const size_t Given = CountWithin(Battle, "bool AAirBattle::BombEyeAim(", "S.BombEye.GiveUp();");
-		const size_t Line = Count(Screen, "if (!W.RunLine.empty())");
+		const size_t Line = Count(Screen, "if (!W.RunLine.empty() && !bClear)");
 		// (the sun on the target: laid with the deck's shade, and again when the take-off's field opens its own gap)
 		const size_t Sun = CountWithin(Battle, "void AAirBattle::LayDeckShade()", "AirSky::OpenTarget(Shade, State->Sky, Toward)"), SunKept = CountWithin(HomeCode, "void AAirBattle::HomeSun()", "AirSky::OpenTarget(Shade, State->Sky, Toward);");
 		Check(Sun == 1 && SunKept == 1, "the target's sun opened with the deck's shade and kept when the take-off's field opens its own", std::to_string(Sun) + std::to_string(SunKept), Failed);

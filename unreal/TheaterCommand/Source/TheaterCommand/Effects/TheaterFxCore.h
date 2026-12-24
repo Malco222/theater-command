@@ -392,6 +392,7 @@ namespace TheaterFx
 		// burst behind it, drawn wherever it is within far.draw_beyond_m)
 		uint8_t FarRep = 0;
 		Vec FarAt;
+		bool bStrike = false; // (Battle::FilmStrike's: counted, so that a whole raid's bombs share one room)
 		// (a piece that shows a moving picture, Battle::SetFilm: Film 1, standing flames and over them the foot of the smoke
 		// they turn into; 2, a piece of the column that smoke climbs in. Its picture is one of a sheet's, at its birth the
 		// FilmFrom'th. Standing flames go on FilmRate a second, round and round: R1 is half the picture's width, FilmTall
@@ -1768,6 +1769,11 @@ namespace TheaterFx
 		/** A bomb or a shell that bursts on a ship's steel, where the size's row has "deck" and the smoke is filmed: such a ball,
 		 * and what it tears out of her thrown about. False: draw Armour's sparks, a shell on a tank. */
 		bool DeckBurst(double Now, const Vec& At, const Vec& Goes, const std::string& Size, Dice& D);
+		/** A bomb of a raid that strikes the ground, where the recipe has "far.bombs.filmed" and the smoke is filmed: a burst of
+		 * a dozen pieces of it, and fewer the more of them hang there already, in place of the near burst's hundreds and of the
+		 * far form's soft balls alike (AIR-SCENE.md item 163). False: the eye is nearer than its from_m, or there is no such
+		 * row, or it struck water: draw it as before. */
+		bool FilmStrike(double Now, const Vec& At, const std::string& Size, const std::string& Ground, Dice& D);
 		double BlastAt = 0.0, BlastRoom = -1.0; // (muzzle.blast.most_a_second: when the last was laid, and what it left; under 0: none yet)
 		Vec LastEye;
 		double LastPpr = 1000.0; // (the last frame's pixels a radian: a water column far off in the picture is fewer pieces)

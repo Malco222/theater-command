@@ -5961,6 +5961,117 @@ namespace TheaterFx
 		return true;
 	}
 
+	bool Battle::FilmStrike(double Now, const Vec& At, const std::string& Size, const std::string& Ground, Dice& D)
+	{
+		// (AIR-SCENE.md item 163: with the camera low over the town fifteen of a box's hundred and eight bombs filled the kit
+		// with the near burst's two hundred pieces each and the rest were never seen; the far form's few soft balls, all of
+		// them seen, lay on the streets as one beige cushion. Here each is a flash in the heart of a dark column of earth and
+		// brick, low dust driven out round it, and all of it rolls, thins and goes off down the wind. across, climb: shares
+		// of the size's cloud_m; pieces to a bomb, and down to least as the pieces hanging there near most)
+		const std::string P = "far.bombs.filmed.";
+		auto Of = [&](const char* Key, double Usual, double Least, double Most) { return SafeNum(Num(P + Key, Usual), Least, Most, Usual); };
+		if (!bFilmSmoke || Ground == "water" || !Has(P + "pieces") || (bEyeKnown && (LastEye - At).Length() < Of("from_m", 500.0, 0.0, 1.0e5)))
+		{
+			return false;
+		}
+		const double Cloud = SafeNum(Num("sizes." + Size + ".cloud_m", 48.0), 4.0, 200.0, 48.0) * D.U(Of("wide.0", 0.7, 0.2, 1.0), Of("wide.1", 1.3, 1.0, 3.0));
+		const double Most = Of("most", 1500.0, 1.0, 1.0e5), Full = Of("pieces", 12.0, 1.0, 60.0), Reach = Of("beyond_m", 14000.0, 100.0, 1.0e5);
+		int Hanging = 0;
+		for (const Bit& B : Bits)
+		{
+			Hanging += B.bStrike && Now < B.Born + B.Life ? 1 : 0;
+		}
+		// (whole until half the room is taken, and then fewer and wider)
+		const double Left = Clamp01(2.0 * (1.0 - Hanging / Most));
+		const int N = std::max(static_cast<int>(Of("least", 2.0, 1.0, 60.0)), static_cast<int>(std::lround(Full * Left)));
+		const double Wider = std::min(1.6, std::sqrt(Full / N));
+		const double Rc = 0.5 * Cloud * Of("across", 0.9, 0.1, 4.0), Climb = Cloud * Of("climb", 0.9, 0.0, 4.0), FireS = Of("fire_s", 0.3, 0.02, 5.0);
+		const Span Lives{ Of("smoke_s.0", 14.0, 1.0, 120.0), Of("smoke_s.1", 28.0, 1.0, 120.0) };
+		const double Grow = Of("grow", 2.0, 1.0, 8.0), Low = Of("low", 0.4, 0.0, 1.0), Hot = Of("hot", 0.9, 0.0, 2.0);
+		// (the ground's own earth: dark as it is thrown, its dust as it hangs; no two bombs' alike, for some went off in a
+		// cellar and some in a roof)
+		const Paint Own = PaintOf(Ground);
+		const double Lit = Of(("light." + Ground).c_str(), 1.0, 0.0, 3.0), Pale = D.U(0.0, 1.0);
+		const Rgb Dark = Own.Heavy.Mix(Own.Soil, 0.3) * (Lit * Of("dark", 0.5, 0.0, 3.0)), Dust = Own.Smoke.Mix(Own.Dust, 0.5 * Pale) * (Lit * (0.7 + 0.5 * Pale));
+		const int Lows = static_cast<int>(std::lround(Low * (N - 1)));
+		for (int I = 0; I < N; ++I)
+		{
+			// (first the heart, then the column, then the dust along the ground)
+			const bool bLow = I >= N - Lows, bHeart = I == 0;
+			const double T = bLow ? (I - (N - Lows) + 0.5) / Lows : (I + 0.5) / (N - Lows), Way = 2.399963 * I + D.U(-0.5, 0.5);
+			const double Aside = bLow ? D.U(0.55, 1.0) : 0.3 * std::sqrt(T) * D.U(0.6, 1.3), Up = bLow ? 0.12 : 0.15 + 0.85 * (bHeart ? 0.15 : T) * D.U(0.75, 1.1);
+			const Vec To(std::cos(Way) * Aside * Rc, std::sin(Way) * Aside * Rc, bLow ? Up * Rc : Up * Climb);
+			const double Wide = Rc * Wider * (bLow ? D.U(0.26, 0.4) : bHeart ? 0.42 : D.U(0.26, 0.42) * (1.0 - 0.3 * T));
+			Bit B;
+			B.Film = 2;
+			B.bStrike = true;
+			B.FilmFlip = D.U() < 0.5;
+			B.FilmFrom = D.U(0.0, 0.12 * FilmFrames) + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
+			B.FilmSeat = At;
+			B.OwnBeyond = Reach;
+			B.Born = Now + (bLow ? D.U(0.03, 0.12) : D.U(0.0, 0.05));
+			B.From = At + To * 0.15 + ZUp * (0.3 * Wide);
+			B.Drag = bLow ? 2.2 : 2.8;
+			B.Vel = To * (0.85 * B.Drag);
+			B.Rise = bLow ? 0.2 : D.U(0.6, 1.6);
+			B.Gravity = 0.05 * B.Rise;
+			B.Windage = bLow ? D.U(0.4, 0.65) : D.U(0.7, 1.0);
+			B.Life = Lives.Pick(D) * (bLow ? 0.75 : 1.0);
+			B.R0 = 0.25 * Wide;
+			B.RMid = Wide;
+			B.R1 = Wide * Grow * (bLow ? 1.15 : 1.0);
+			B.GrowBy = std::min(bLow ? 0.7 : 0.45, 0.5 * B.Life);
+			B.GrowEarly = 0.5;
+			B.Grow = 0.6;
+			B.Rest = bLow ? 0.45 : 0.0;
+			B.Col = (bLow ? Dark.Mix(Dust, 0.6) : Dark.Mix(Dust, 0.35 * T)) * D.U(0.85, 1.12);
+			B.Col2 = Dust * (bLow ? D.U(0.95, 1.1) : D.U(0.7, 0.95));
+			B.Alpha = bLow ? D.U(0.6, 0.8) : D.U(0.88, 1.0);
+			B.Hold = 0.12;
+			B.FadeIn = bLow ? 0.12 : 0.004;
+			B.Turn = D.U(-Pi, Pi);
+			B.FilmHot = bLow ? 0.0 : bHeart ? Hot : Hot * 0.55 * (1.0 - T) * D.U(0.5, 1.0);
+			B.FilmHotS = B.FilmHot > 0.0 ? FireS * (bHeart ? 1.0 : D.U(0.3, 0.6)) : 0.0;
+			B.FilmPaint = 1.0;
+			B.FilmRollS = 1.8;
+			B.LeastPx = bHeart ? 3.0 : 1.5;
+			B.LeastKeep = 0.4;
+			Bits.push_back(B);
+		}
+		// (the flash: a hard white-yellow blink, and the air round it)
+		Bit H;
+		H.Born = Now;
+		H.From = At + ZUp * (0.16 * Cloud);
+		H.Life = Of("flash_s", 0.12, 0.02, 1.0);
+		H.R0 = 0.16 * Cloud;
+		H.R1 = 0.34 * Cloud;
+		H.Grow = 0.5;
+		H.Col = H.Col2 = Rgb::FromPicture(255, 214, 140);
+		H.Over = 1.6;
+		H.Alpha = 0.75;
+		H.FadeIn = 0.002;
+		H.Hold = 0.25;
+		H.Heart = 0.15;
+		H.Rim = 0.0;
+		H.Rough = 0.2;
+		H.Nearer = Rc;
+		H.LeastPx = 2.5;
+		H.LeastKeep = 0.8;
+		H.OwnBeyond = Reach;
+		H.bLight = true;
+		H.bStrike = true;
+		Bits.push_back(H);
+		Flash F;
+		F.At = At + ZUp * (0.3 * Cloud);
+		F.Col = Rgb::FromPicture(255, 196, 110);
+		F.Born = Now;
+		F.Life = 0.18;
+		F.Strength = Of("lamp", 0.3, 0.0, 100.0) * SafeNum(Num("sizes." + Size + ".scale", 1.0), 0.01, 25.0, 1.0);
+		F.Radius = 3.0 * Cloud;
+		Flashes.push_back(F);
+		return true;
+	}
+
 	bool Battle::HotOf(const Vec& At, HotFlash& H) const
 	{
 		if (!Has("muzzle.hot.within_m") || !bEyeKnown || (LastEye - At).Length() > Num("muzzle.hot.within_m", 50.0))
@@ -17751,6 +17862,14 @@ namespace TheaterFx
 			return;
 		}
 		const Vec At(Hit.X, Hit.Y, Height(Hit.X, Hit.Y));
+		{
+			// (out of the filmed smoke, where the recipe has it so: its own dice, so that all else falls as it did)
+			Dice Own(S.Seed ^ (static_cast<uint64_t>(K) + 1ull) * 0xA0761D6478BD642Full);
+			if (FilmStrike(T, At, S.Size, S.Ground, Own))
+			{
+				return;
+			}
+		}
 		// (near or far by the eye of the last frame: within the draw range, the near burst, which hands over to its far
 		// form beyond the range; beyond it, the far form alone. A bomb laid before any frame is near)
 		const bool bFar = bEyeKnown && (LastEye - At).Length() > Beyond;

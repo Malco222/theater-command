@@ -4533,3 +4533,48 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_struck_test (fire first, smoke after, so wide and so high, 23 to 56 pieces; as it was without the overlay, to the byte), fx_lamps, battle_fire. Picture: 21.
    Look for: each hit on a carrier's deck seen from a kilometre off as a flash and a ball of fire that turns black. Wrong: a ball with an edge, a
    cream or brown bubble, a cut edge at the deck, or fewer pictures a second as several go up.
+163. **The bombs ridden down** (release 2, 24 December 2026; with "The camera watches the bomb run", flyBombEye, and for the bursts with the
+   ground's filmed fire, flyGroundFire). What was wrong, on the Mac's Bremen of 24 December: once the bombs were gone the camera hung 4 km up and
+   looked at a dark map for over a minute; of 108 bombs the first fifteen were drawn as they struck, as one pale smudge with chalk white scraps in
+   the river; and it left as the first houses caught. Now, for a level raid on a town:
+   - **the ride** (`AirDesk::BombEye`, Ride...): the eye goes down beside the lead's own stick, 12 m from the nearest bomb and a little over
+     it, where each is seen from the side and up to seven hang in one picture; it draws off low over the town, never under 1,100 m, so
+     that every burst falls inside the picture, and stays while the target burns (`Stays`, `Burning`);
+   - **the clock** runs on by itself while there is only the fall to see, up to three times the player's pace, and is back at his own before
+     the first bomb strikes (`Quicken`; the clock's words: THE BOMBS FALL, THE TARGET BURNS). Release to the last burst: 45 s, was 74;
+   - **the lens** opens 0.9 of a stop on the way down through the hole over the target, and is as it was when the shot ends (`Iris`);
+   - **the bursts** (battle-fx-air-bombs.json, `far.bombs.filmed`, `TheaterFx::Battle::FilmStrike`): every bomb a flash in a column of dark
+     dust from the filmed smoke, for ten pieces or so each; all 108 of Bremen's stand at once in at most 1,700 of the kit's 3,000;
+   - **the river**: the flight core takes a river for dry land, and the sea's white column glared on a dark town. A bomb there now throws up
+     a muddy one (the row `river_bomb`, FAirBattleState::bRiverMud);
+   - the first smoke of a burning house is black and grey (oil_fires.block `film_glow` and `film_reach_m` in battle-fx.json; no more
+     red-brown bubbles over the dust).
+   Off: -TheaterAirOldBombFall (the eye, the clock and the lens), -TheaterAirOldBombDust (the bursts and the mud). TC_REBUILD: nothing.
+   The log: "the bombs are ridden down", "a raid's bombs on a town from the filmed smoke", and at the end "the bomb run's eye ends at air ... s:
+   ... bursts seen, ... fires alight".
+   A trap for later: the bombs of one stick hang one under another and the LOWER lag behind, so from behind the string is seen end on, a bomb 40
+   points long on a Mac's window; from beside it is 140.
+   Tests: air_bomb_ride_test (seven recorded raids, at one and four times the pace: how near, how large, how many in the picture, how
+   fast the eye turns, that every burst is seen, the clock and the lens), air_struck_test. Picture: 22 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Bremen the string of bombs falling away beside you out of the grey under the clouds, the town coming up, flashes marching across it, a
+   row of muddy columns in the river, dust, then houses alight and one dark smoke. Wrong: a bomb that fills the picture or passes through the
+   camera, the eye inside a cloud, a jump in the light as the shot ends, bursts that come faster than a man could count sticks, or fewer
+   pictures a second as they strike than with -TheaterAirOldBombDust.
+164. **Clouds from real-looking shapes** (release 2, 24 December 2026; for every air battle). What was wrong, on the Mac's Midway of 24
+   December: the cumulus were soap bubbles, smooth round lumps with an edge drawn round each, lilac on their shaded sides, and past 5 km
+   small white caps hung in the air over them. Every puff of cloud is cut from one sheet of sixteen shapes, so the sheet was the fault. Now:
+   - **the sheet** (Content/Effects/air-clouds-4x4.png, 2,048 dots a side) holds twelve bodies of cloud worked out in the round by
+     Tools/film_clouds: piled lumps broken up by billows of five sizes, torn where they dry out, with the sun's light walked through
+     them from three sides. Its layout, its four numbers a dot and each shape's mean light are the painted sheet's (AirSky::MakeFragments), so the
+     painter, the chip and both materials take it as it is. The four shapes of a closed deck are still the painted ones: made in the
+     round they looked like fish scales from above;
+   - **the laying** (AirSky::Placing::bFilm): a cloud's far lumps stand on one another and its caps on them, so nothing hangs loose from
+     afar; a lump is shaded less by its own cloud, now that each has light and shade of its own; the shaded sides are a plain blue-grey;
+   - read and given its smaller copies on the pool, as the painted one was (some 21 MB on the chip, was 5).
+   The land and the sea battles still cut theirs from the painted sheet.
+   Off: -TheaterAirOldClouds (all of it), or the file taken away. TC_REBUILD: nothing. To make the sheet again: Tools/film_clouds/make.sh.
+   The log: "the clouds are cut from the sheet of real-looking clouds (air-clouds-4x4.png), 2048 dots a side".
+   Tests: Tools/film_clouds/make.sh check (the layout, the light, one body to a shape, nothing hanging, no black under a clear edge).
+   Picture: 23 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Midway torn, billowing clouds with sunlit tops and flat grey undersides. Wrong: a dark or bright line round a cloud, the same cloud
+   seen twice side by side, a green or lilac shade, crawling edges far off, or fewer pictures a second than with -TheaterAirOldClouds.

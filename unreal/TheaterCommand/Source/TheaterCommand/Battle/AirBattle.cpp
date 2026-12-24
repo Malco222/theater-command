@@ -60,6 +60,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
+#include "ImageUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Materials/Material.h"
@@ -74,6 +75,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "Modules/ModuleManager.h"
 #include "ProceduralMeshComponent.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Serialization/JsonReader.h"
@@ -179,14 +181,66 @@ namespace AirParts
 		return FString(UTF8_TO_TCHAR(Text.c_str()));
 	}
 
-	/** The sheet of cloud shapes (AirSky::MakeFragments, some 190 ms of work): made once a run on the engine's pool of
-	 * threads, begun as the first battle opens (Open) and waited for when its sky is laid, most of it done by then. */
+	/** The sheet of real-looking clouds (AIR-SCENE.md item 164; worked out off the Mac by Tools/film_clouds), and whether
+	 * the clouds are cut from it: unless -TheaterAirOldClouds asks for the shapes the game paints itself, or it is missing. */
+	static FString FilmSheetFile()
+	{
+		return FPaths::ProjectContentDir() / TEXT("Effects/air-clouds-4x4.png");
+	}
+	static bool FilmClouds()
+	{
+		static const bool bFilm = !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldClouds")) && FPaths::FileExists(FilmSheetFile());
+		return bFilm;
+	}
+
+	/** The sheet of cloud shapes (the picture file read, or AirSky::MakeFragments, some 190 ms of work), with its smaller
+	 * copies: made once a run on the engine's pool of threads, begun as the first battle opens (Open) and waited for when
+	 * its sky is laid, most of it done by then. */
 	struct FSheetMaking
 	{
 		TFuture<void> Done;
-		std::vector<uint8_t> Rgba;
+		CampaignTextures::FLevels Levels;
 		bool bBegun = false;
+		bool bFromFile = false;
 	};
+	/** The picture file's numbers, as they stand in it (they are shares of light, not colours: no change of colour space,
+	 * and what lies under clear dots is kept). False, and nothing changed, if it is not a square sheet of whole cells. */
+	static bool ReadFilmSheet(TArray<FColor>& Out, int32& OutSide)
+	{
+		FImage Image;
+		if (!FImageUtils::LoadImage(*FilmSheetFile(), Image) || Image.SizeX != Image.SizeY || Image.SizeX < AirSky::FragmentCells * 64 || Image.SizeX > 4096
+			|| Image.SizeX % AirSky::FragmentCells != 0)
+		{
+			return false;
+		}
+		FImage Pixels;
+		Image.CopyTo(Pixels, ERawImageFormat::BGRA8, EGammaSpace::sRGB);
+		const TArrayView64<FColor> View = Pixels.AsBGRA8();
+		Out.Reset();
+		Out.Append(View.GetData(), static_cast<int32>(View.Num()));
+		OutSide = static_cast<int32>(Pixels.SizeX);
+		return true;
+	}
+	static void MakeSheet(FSheetMaking& Making)
+	{
+		TArray<FColor> Pixels;
+		int32 Side = 0;
+		Making.bFromFile = FilmClouds() && ReadFilmSheet(Pixels, Side);
+		if (!Making.bFromFile)
+		{
+			std::vector<uint8_t> Rgba;
+			AirSky::MakeFragments(Rgba);
+			Side = AirSky::FragmentCells * AirSky::FragmentSize;
+			Pixels.SetNumUninitialized(Side * Side);
+			for (int32 Index = 0; Index < Side * Side; ++Index)
+			{
+				const size_t C = static_cast<size_t>(Index) * 4;
+				Pixels[Index] = FColor(Rgba[C], Rgba[C + 1], Rgba[C + 2], Rgba[C + 3]);
+			}
+		}
+		// (plain numbers, not colours: twice each is the share of the cloud's light)
+		CampaignTextures::MakeLevels(Side, Side, Pixels, false, Making.Levels);
+	}
 	static FSheetMaking& SheetMaking()
 	{
 		static FSheetMaking Making;
@@ -198,10 +252,12 @@ namespace AirParts
 		if (!Making.bBegun)
 		{
 			Making.bBegun = true;
-			Making.Done = Async(EAsyncExecution::ThreadPool, [&Making]() { AirSky::MakeFragments(Making.Rgba); });
+			// (the engine's reader of picture files: a module may be loaded on this thread alone, and used on any)
+			(void)FModuleManager::Get().LoadModule(TEXT("ImageWrapper"));
+			Making.Done = Async(EAsyncExecution::ThreadPool, [&Making]() { MakeSheet(Making); });
 		}
 	}
-	static const std::vector<uint8_t>& WaitSheet()
+	static const FSheetMaking& WaitSheet()
 	{
 		BeginSheet();
 		FSheetMaking& Making = SheetMaking();
@@ -209,7 +265,7 @@ namespace AirParts
 		{
 			Making.Done.Wait();
 		}
-		return Making.Rgba;
+		return Making;
 	}
 
 	/** The painter's four numbers a point (AirSky::Painter::SetSprites) as the mesh's two texture coordinates: the
@@ -1223,6 +1279,19 @@ static bool RaidClockOn()
 	return FLandLive::RuleNow(TEXT("flyRaidClock"));
 }
 
+// (the bombs ridden down, AIR-SCENE.md item 163: the fall as a shot close beside the lead's own stick, low over the town
+// as it strikes, and on while it burns; "-TheaterAirOldBombFall": the fall from where it began, 4 km up, as before)
+static void RideRead(FAirBattleState& S)
+{
+	const bool bRide = S.bBombEye && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldBombFall"));
+	S.BombEye.SetRide(bRide);
+	S.BombEye.Seen = [&S](const AirShow::Vec& From, const AirShow::Vec& To) { return S.SeenPast(From, To); }; // (no deck between them)
+	if (bRide)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the bombs are ridden down, and the eye stays while the target burns (-TheaterAirOldBombFall: as before)."));
+	}
+}
+
 static void LogBombSight(const FAirBattleState& S, bool bClock)
 {
 	if (S.bBombEye)
@@ -1326,6 +1395,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	ShowRowsRead(S);
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, S.Recording.Views.front().Groups, S.Recording.Seed);
 	S.bBombEye = BombEyeOn();
+	RideRead(S);
 	S.SkyPlace.bBreak = BombBreakOn() && AirFeed::BreakOver(S.Board, S.Recording.Views.front().Groups);
 	S.Desk.SetRaidClock(RaidClockOn());
 	LogBombSight(S, RaidClockOn());
@@ -1431,6 +1501,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	ShowRowsRead(S);
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, First.Groups, 0);
 	S.bBombEye = BombEyeOn();
+	RideRead(S);
 	S.SkyPlace.bBreak = BombBreakOn() && AirFeed::BreakOver(S.Board, First.Groups);
 	S.Desk.SetRaidClock(RaidClockOn());
 	LogBombSight(S, RaidClockOn());
@@ -2079,6 +2150,14 @@ bool AAirBattle::Open(const FString& Why)
 		{
 			GroundFx->LayOver(TEXT("battle-fx-air-struck.json"));
 			UE_LOG(LogTheater, Display, TEXT("Air battle: bombs on a ship's deck and burning petrol from the filmed smoke (-TheaterAirOldBursts: as before)."));
+		}
+		// (AIR-SCENE.md item 163: a level raid's bombs on a town, seen from more than 500 m, each a flash in a column of dark
+		// dust from the filmed smoke; from low over the town only the first fifteen of a hundred had been drawn at all)
+		if (S.GroundFireOn == 1 && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldBombDust")))
+		{
+			GroundFx->LayOver(TEXT("battle-fx-air-bombs.json"));
+			S.bRiverMud = true;
+			UE_LOG(LogTheater, Display, TEXT("Air battle: a raid's bombs on a town from the filmed smoke, every one of them drawn (-TheaterAirOldBombDust: as before)."));
 		}
 		if (GroundFx->Begin(Root, UnitsPerMetre, [this](const FVector& Point)
 			{
@@ -3413,6 +3492,7 @@ void AAirBattle::LaySky()
 	const FVector Sun = TowardSun();
 	S.SkyPlace.Sun = AirSky::Vec(Sun.Y, Sun.X, Sun.Z);
 	S.SkyPlace.Ground = S.Show.Ground;
+	S.SkyPlace.bFilm = AirParts::FilmClouds();
 	// ("-TheaterWeather=0.2" lays the day's cloud over that share of the sky, "-TheaterWeather=deck,0.95" a deck of it:
 	// each kind of day for a picture, the battle's own height and seed kept)
 	FString Weather;
@@ -3453,22 +3533,13 @@ void AAirBattle::LaySky()
 	UMaterialInterface* CloudMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_Cloud.M_Cloud"));
 	if (CloudMaterial && !CloudSheet)
 	{
-		const std::vector<uint8_t>& Rgba = AirParts::WaitSheet();
-		const int32 Side = AirSky::FragmentCells * AirSky::FragmentSize;
-		if (Rgba.size() == static_cast<size_t>(Side) * static_cast<size_t>(Side) * 4)
-		{
-			TArray<FColor> Pixels;
-			Pixels.SetNumUninitialized(Side * Side);
-			for (int32 Index = 0; Index < Side * Side; ++Index)
-			{
-				const size_t C = static_cast<size_t>(Index) * 4;
-				Pixels[Index] = FColor(Rgba[C], Rgba[C + 1], Rgba[C + 2], Rgba[C + 3]);
-			}
-			// (plain numbers, not colours: twice each is the share of the cloud's light; the edge held, not repeated)
-			// (a name of its own each battle: a second battle in one run would otherwise make its sheet over the first,
-			// still uncollected, and the engine destroys that one in place on the game thread; the pre-check, 22:11Z)
-			CloudSheet = CampaignTextures::Create(Side, Side, Pixels, false, false, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("AirCloudSheet")));
-		}
+		const AirParts::FSheetMaking& Made = AirParts::WaitSheet();
+		// (the edge held, not repeated)
+		// (a name of its own each battle: a second battle in one run would otherwise make its sheet over the first,
+		// still uncollected, and the engine destroys that one in place on the game thread; the pre-check, 22:11Z)
+		CloudSheet = CampaignTextures::CreateFromLevels(Made.Levels, false, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("AirCloudSheet")));
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the clouds are cut from %s, %d dots a side."),
+			Made.bFromFile ? TEXT("the sheet of real-looking clouds (air-clouds-4x4.png)") : TEXT("the shapes the game paints itself"), Made.Levels.Width);
 	}
 	// (the material asked first: with no M_Cloud no sheet is made, and its missing must still be said; the pre-check, 22:11Z)
 	if (!CloudMaterial)
@@ -4947,8 +5018,16 @@ void AAirBattle::Tick(float DeltaSeconds)
 	// battle's own pace: the flight core's Show::StrikeOn, the realism audit's 4.2)
 	// (and while the last look back at the burning city is on, the row "flyCityBurns")
 	// (and while the attacks on ships are filmed, the row "flyShipFilm")
-	S.Clock.bStrike = S.Show.StrikeOn() || S.LookBack.On() || S.ShipFilm.On();
-	const double Clocked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
+	// (and while the bomb run's eye stays for the fires, AIR-SCENE.md item 163)
+	S.Clock.bStrike = S.Show.StrikeOn() || S.LookBack.On() || S.ShipFilm.On() || S.BombEye.Stays();
+	double Clocked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
+	// (and run on, up to three times the player's pace, while there is nothing to see but the bombs' fall, or the fires after
+	// the last of them: never as they burst; 1 with no bombs ridden down)
+	Clocked *= S.BombEye.Quicken(S.Clock.AirPace(), Real);
+	if (S.BombEye.Quick() && Clocked > 0.0)
+	{
+		S.ClockTag = S.BombEye.Stays() ? "THE TARGET BURNS" : "THE BOMBS FALL";
+	}
 	if (S.LookBack.On() && Clocked > 0.0)
 	{
 		S.ClockTag = "THE TARGET BURNS BEHIND THEM";
@@ -5064,7 +5143,23 @@ void AAirBattle::Tick(float DeltaSeconds)
 		{
 			S.BombEye.GiveUp();
 		}
+		if (S.bCityBurns)
+		{
+			std::vector<AirShow::Vec> Lit; // (the fires alight, for the eye that stays with them)
+			for (size_t K = 0; K < S.CityLit && K < S.City.Fires().size(); ++K)
+			{
+				Lit.push_back(AirShow::Vec(S.City.Fires()[K].X, S.City.Fires()[K].Y, 0.0));
+			}
+			S.BombEye.Burning(Lit);
+		}
+		S.BombEye.SetDeck(S.Sky.Base, S.Sky.DeckTop);
+		const bool bWatching = !S.BombEye.Over();
 		S.BombEye.Watch(S.Show, S.Desk.MySideIndex());
+		if (bWatching && S.BombEye.Over())
+		{
+			UE_LOG(LogTheater, Display, TEXT("Air battle: the bomb run's eye ends at air %.1f s: %.1f air s with the fall, %d bursts seen, %d fires alight."), S.Show.AirNow(),
+				S.BombEye.FallFrom >= 0.0 ? S.Show.AirNow() - S.BombEye.FallFrom : 0.0, S.BombEye.BurstsSeen, static_cast<int32>(S.CityLit));
+		}
 	}
 	CityLook(Real, Clocked > 0.0); // (release 2, row flyCityBurns: the last look back at the city; off, nothing)
 	ShipLook(Real, Clocked > 0.0); // (release 2, row flyShipFilm: the attacks on ships, and the torpedoes' tracks; off, nothing)
@@ -10175,7 +10270,9 @@ void AAirBattle::PlayEffects()
 				{
 					// (a filmed column is seen from as far off as it needs, so no far form beside it; its number is taken all the same)
 					BombNext++;
-					Kit->ShellOfSize(At, AirParts::Wide(SeaSplashRows::InTheAir("bomb", E.Size)), Struck);
+					// (in a river, which the flight core takes for dry land, half of what goes up is its bed: the row river_bomb)
+					const bool bRiver = S.bRiverMud && E.What != "water" && Kit == GroundFx.Get();
+					Kit->ShellOfSize(At, bRiver ? FString(TEXT("river_bomb")) : AirParts::Wide(SeaSplashRows::InTheAir("bomb", E.Size)), Struck);
 				}
 				else
 				{
@@ -10291,6 +10388,33 @@ void AAirBattle::PlayEffects()
 	CityFires(Now); // (row flyCityBurns: the fires whose moment has come; off, none)
 }
 
+void AAirBattle::Iris(double Stops)
+{
+	// (AIR-SCENE.md item 163: the lens opened as the eye that rides the bombs down goes under a deck, and as it was again
+	// once that shot is over)
+	FAirBattleState& S = *State;
+	if (!Eye || (Stops <= 0.0 && !S.bIris))
+	{
+		return;
+	}
+	FPostProcessSettings& Look = Eye->GetCameraComponent()->PostProcessSettings;
+	if (!S.bIris)
+	{
+		S.IrisWas = Look.AutoExposureBias;
+		S.bIrisHad = Look.bOverride_AutoExposureBias;
+		S.bIris = true;
+	}
+	if (Stops <= 0.0)
+	{
+		Look.AutoExposureBias = S.IrisWas;
+		Look.bOverride_AutoExposureBias = S.bIrisHad;
+		S.bIris = false;
+		return;
+	}
+	Look.bOverride_AutoExposureBias = true;
+	Look.AutoExposureBias = (S.bIrisHad ? S.IrisWas : 0.0f) + static_cast<float>(Stops);
+}
+
 bool AAirBattle::BombEyeAim(double Real)
 {
 	// The bomb run watched (release 2, row flyBombEye; AirDesk::BombEye says where the eye stands and looks). Only on
@@ -10329,6 +10453,7 @@ bool AAirBattle::BombEyeAim(double Real)
 			S.BombEye.GiveUp();
 			UE_LOG(LogTheater, Display, TEXT("Air battle: the bomb run's eye given up: the camera is his."));
 		}
+		Iris(0.0);
 		if (bBombEyeOn)
 		{
 			bBombEyeOn = false;
@@ -10368,6 +10493,7 @@ bool AAirBattle::BombEyeAim(double Real)
 	Lens->SetFieldOfView(static_cast<float>(Shot.Lens));
 	Lens->PostProcessSettings.bOverride_MotionBlurAmount = true;
 	Lens->PostProcessSettings.MotionBlurAmount = 0.0f;
+	Iris(Shot.Stops);
 	BombEyeAsked = Asked;
 	S.BombEyeHand = S.Hand;
 	bBombEyeOn = true;
@@ -10384,6 +10510,10 @@ void AAirBattle::AimEye(double Real)
 	FAirBattleState& S = *State;
 	const double U = UnitsPerMetre;
 	UCameraComponent* Lens = Eye->GetCameraComponent();
+	if (S.bIris && S.BombEye.Now().What != AirDesk::BombEye::Part::Fall)
+	{
+		Iris(0.0); // (the bombs' ride is over: the lens as it was before anything is aimed)
+	}
 	// The flyover before the battle: its shots, each eye kept 60 m over the ground; then the glide (below, after the
 	// strategy camera has found its place).
 	if (S.bFlying && S.GlideT < 0.0)
