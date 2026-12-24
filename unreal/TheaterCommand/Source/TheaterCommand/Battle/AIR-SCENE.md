@@ -4105,3 +4105,23 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: `Tools/fx_air_ends`, new: 18 checks, 13 of which the kit fails as it was. A fire put out 2.5 km off: the largest step
    along the trail 0.4 pixels, before 10.6; the fold's 0.2, before 62.9. `Tools/battle_fire/golden-film-off.txt` is made again.
    Look for: a bomber whose crew puts out an engine: the black trail stays, turns white at the engine and thins away.
+142. **Wheeler Field under the American take-off** (release 2, 24 December 2026; inside the row "flyHomeField": no new row, no
+   asset). The Mac's night of 24 December, Oahu: the Warhawks took off over bare golden hills. Items 121 and 127 lay a field only
+   over a country the painter painted; a stage's land is a mesh, a point every 150 m, made to be seen from the raid's height.
+   `Battle/AirStageLand` paints that same land from close to, for that shot alone, by the stage's own colours: where it is
+   green, sugar cane and pineapple in plots with rows and red dirt lanes; where it is red earth, fields newly planted; where
+   dark, forest; wooded gulches between them, plantation camps, the town of Wahiawa and the reservoir where the map has them.
+   Toward the last picture's edge it runs out into the stage's own colours. The pictures lie on the land's own triangles
+   (`Under`) and all that stands there is lifted onto the slope (`Drape`), so nothing hangs in the air or sinks.
+   - The squadron takes off along the stage's own runway (`Flyover::SetStrips`: 70 degrees by the compass at Wheeler), no
+     longer straight at the harbour; so the shot looks north-east over the field to the mountains, not into the low sun.
+   - `Site.bUntouched`: the field as it stood that morning, no hangar burnt, no craters, no flak posts, fourteen Warhawks
+     wing to wing in two rows on the apron, two in pens and four taxiing out; palms along the huts.
+   - The stage's bare gray strip there is left out while the field shows (`ShowRunwayBy`): each runway of a stage is a mesh of
+     its own now (`AirGround::TakePaint`), eleven faces to three on Midway, fifteen to seven on Oahu.
+   - No field where the land is too steep or at the water's edge (Ford Island, Haleiwa): the shot is as it was.
+   It is asked for as the flyover begins, 9.5 s before its shot, for there is no ground of the battle's own to wait for.
+   The log: "the take-off's field, USA: ... faces in ... pieces, ... laid ... s before its shot", or why there is none.
+   Tests: air_field_test, over the Oahu stage itself (`Tools/air_show/stage_ground.h` reads and paints a stage as the scene does).
+   Look for: the first picture of the third shot: a runway under them, hangars and rows of parked fighters to the left, green
+   and red fields beyond, no gray slab across the grass, no edge where the painted ground ends; the glide away clean.

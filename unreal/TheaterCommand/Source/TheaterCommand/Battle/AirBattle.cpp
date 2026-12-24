@@ -4931,6 +4931,16 @@ void AAirBattle::Tick(float DeltaSeconds)
 		S.bFlyTried = true;
 		if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterNoFlyover")) && S.Fly.Begin(S.Show.Groups(), S.Board.TargetX, S.Board.TargetY, S.Board.PlaceKind == "harbour"))
 		{
+			// (a squadron that takes off from one of a stage's own runways runs along it: AIR-SCENE.md item 142)
+			if (S.bHomeField && Stage && Stage->IsRaised())
+			{
+				std::vector<AirDesk::Flyover::Strip> Strips;
+				for (const FStageRunway& Runway : Stage->RunwaysOnBoard())
+				{
+					Strips.push_back({ Runway.At.X, Runway.At.Y, Runway.Heading, Runway.Long });
+				}
+				S.Fly.SetStrips(Strips);
+			}
 			// (the row "flyClimbShot", Brian's item 15: where no guard is up to show, the defence's squadron climbing toward
 			// the raid, staged and drawn only in its shot: AirDesk::Flyover::BeginClimb and Climbers, Draw; off, as it was.
 			// 23 December 2026, "why does the scramble fighters clip new show the fighters": where the defence still
