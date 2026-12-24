@@ -22,6 +22,7 @@ namespace LandFeed
 
 	struct Block
 	{
+		bool operator==(const Block&) const = default;
 		int Id = 0;
 		int Side = -1;
 		std::string Nat, Kind, Name, Short, Parent;
@@ -50,12 +51,14 @@ namespace LandFeed
 	/** A kept point of a track: lerp between them. */
 	struct Point
 	{
+		bool operator==(const Point&) const = default;
 		double T = 0.0, X = 0.0, Y = 0.0, F = 0.0;
 	};
 
 	/** What changed: the pose, the cover, where he fires (while he fires), hidden in ambush, closed up. */
 	struct Change
 	{
+		bool operator==(const Change&) const = default;
 		double T = 0.0;
 		std::string Pose, Cover;
 		bool bAim = false;
@@ -68,6 +71,7 @@ namespace LandFeed
 	 * (0 the ground to 1 the top), of a kind (gouge, hole, scorch, pocks), shown from battle time From. */
 	struct Scar
 	{
+		bool operator==(const Scar&) const = default;
 		std::string Face, Kind;
 		double U = 0.0, H = 0.0, From = 0.0;
 	};
@@ -75,6 +79,7 @@ namespace LandFeed
 	/** One man, tank, gun or lorry of a block, for the whole battle. */
 	struct Track
 	{
+		bool operator==(const Track&) const = default;
 		int Block = 0;
 		int K = 0;
 		/** A follower of key man K in his section (the drill's sections: 1 to n-1), 0 the key man himself (the
@@ -94,6 +99,7 @@ namespace LandFeed
 		 * [[fell, rose]]), in order. Empty for everyone else, and always with the bearers off. */
 		struct Spell
 		{
+			bool operator==(const Spell&) const = default;
 			double Fell = 0.0, Rose = 0.0;
 		};
 		std::vector<Spell> Rises;
@@ -122,11 +128,13 @@ namespace LandFeed
 		 * recording gives one (bSpot). All empty in a recording without them. */
 		struct Span
 		{
+			bool operator==(const Span&) const = default;
 			double From = 0.0, To = 0.0;
 			bool bMove = false;
 		};
 		struct Call
 		{
+			bool operator==(const Call&) const = default;
 			double T = 0.0, X = 0.0, Y = 0.0;
 			bool bSpot = false;
 		};
@@ -143,6 +151,7 @@ namespace LandFeed
 		 * (-1 where the rules named no one found). */
 		struct Carry
 		{
+			bool operator==(const Carry&) const = default;
 			double From = 0.0, To = 0.0;
 			int By1 = -1, By2 = -1;
 		};
@@ -163,6 +172,7 @@ namespace LandFeed
 	 * and Oj the man of his section (0 the key man), on its face Fc at U across and H up (glance, worn, kill). */
 	struct Round
 	{
+		bool operator==(const Round&) const = default;
 		int N = 0;
 		double T = 0.0, L = 0.0;
 		int By = -1, K = -1, J = 0;
@@ -190,6 +200,7 @@ namespace LandFeed
 
 	struct Event
 	{
+		bool operator==(const Event&) const = default;
 		double T = 0.0;
 		std::string What, Side, Text, Cue, Cal, Ground;
 		int Unit = -1, On = -1, By = -1;
@@ -208,6 +219,7 @@ namespace LandFeed
 	 */
 	struct AirNote
 	{
+		bool operator==(const AirNote&) const = default;
 		double T = 0.0;
 		std::string What, Nat, Kind;
 		int Side = -1, Flight = -1, Models = 4, Year = 1944, Chutes = 0;
@@ -220,6 +232,7 @@ namespace LandFeed
 	 * flee, rally, gone, battery, limbered. */
 	struct Phase
 	{
+		bool operator==(const Phase&) const = default;
 		double T = 0.0;
 		std::string Ph;
 	};
@@ -227,6 +240,7 @@ namespace LandFeed
 	/** A block's stand in a view, for the camera and the desk. */
 	struct Unit
 	{
+		bool operator==(const Unit&) const = default;
 		int Id = 0;
 		int Side = -1;
 		double X = 0.0, Y = 0.0, Face = 0.0;
@@ -282,6 +296,7 @@ namespace LandFeed
 	 */
 	struct Cut
 	{
+		bool operator==(const Cut&) const = default;
 		double T0 = 0.0, T1 = 0.0, X = 0.0, Y = 0.0, Yaw = 0.0, Width = 4.0;
 		int Unit = -1;
 	};
@@ -293,12 +308,14 @@ namespace LandFeed
 	 */
 	struct Wire
 	{
+		bool operator==(const Wire&) const = default;
 		int Id = 0, Side = 1, Hq = -1, Unit = -1;
 		std::vector<std::pair<double, double>> Pts;
 	};
 	/** A wire broken at T at X, Y ("wireCuts"), By what: "shell" or "patrol". */
 	struct WireCut
 	{
+		bool operator==(const WireCut&) const = default;
 		double T = 0.0, X = 0.0, Y = 0.0;
 		int Wire = 0;
 		std::string By;
@@ -307,6 +324,7 @@ namespace LandFeed
 	 * (walking in 'reel'), at the cut X, Y from T1, splicing from then to T (-1 where the recording does not say). */
 	struct WireMend
 	{
+		bool operator==(const WireMend&) const = default;
 		double T = 0.0, T0 = -1.0, T1 = -1.0, X = 0.0, Y = 0.0;
 		int Wire = 0, Man = -1;
 	};
@@ -314,12 +332,14 @@ namespace LandFeed
 	 * the rules held it. */
 	struct HeldOrder
 	{
+		bool operator==(const HeldOrder&) const = default;
 		double T = 0.0, Due = 0.0, Went = -1.0;
 		int Unit = -1;
 	};
 	/** A side's aid post ("aid"), where the stretcher bearers carry the wounded. */
 	struct AidPost
 	{
+		bool operator==(const AidPost&) const = default;
 		int Side = 0;
 		double X = 0.0, Y = 0.0;
 	};
@@ -333,8 +353,10 @@ namespace LandFeed
 	 */
 	struct Patrol
 	{
+		bool operator==(const Patrol&) const = default;
 		struct Point
 		{
+			bool operator==(const Point&) const = default;
 			double T = 0.0, X = 0.0, Y = 0.0;
 		};
 		bool bOn = false, bFound = false;
@@ -349,6 +371,7 @@ namespace LandFeed
 	/** A crater the field keeps (view zones, kind crater). */
 	struct Crater
 	{
+		bool operator==(const Crater&) const = default;
 		double X = 0.0, Y = 0.0, R = 0.0, At = 0.0;
 		std::string Cal;
 	};
@@ -361,6 +384,7 @@ namespace LandFeed
 	 */
 	struct Arrival
 	{
+		bool operator==(const Arrival&) const = default;
 		int Id = 0;
 		int Side = -1;
 		int Corps = 0;
@@ -377,6 +401,7 @@ namespace LandFeed
 	 */
 	struct Rider
 	{
+		bool operator==(const Rider&) const = default;
 		int Corps = 0, Side = -1;
 		double X = 0.0, Y = 0.0, Face = 0.0, Speed = 0.0, There = 0.0, Comes = 0.0;
 		/** When his staff fights it, the battle second it reaches his line (-1 where it waits for his orders). */
@@ -389,6 +414,7 @@ namespace LandFeed
 	/** One battle second's view: the bars and the blocks' stands. */
 	struct View
 	{
+		bool operator==(const View&) const = default;
 		double T = 0.0;
 		double BalanceAtt = 0.5, BalanceDef = 0.5;
 		double BreakingAtt = 0.0, BreakingDef = 0.0;
@@ -405,6 +431,7 @@ namespace LandFeed
 
 	struct Field
 	{
+		bool operator==(const Field&) const = default;
 		double W = 0.0, H = 0.0, Cell = 25.0;
 		int Cols = 0, Rows = 0;
 		std::vector<std::string> Grounds;
@@ -435,6 +462,7 @@ namespace LandFeed
 		 */
 		struct SteppeLay
 		{
+			bool operator==(const SteppeLay&) const = default;
 			bool bOn = false;
 			double Turn = 0.0, CX = 0.0, CY = 0.0;
 			std::vector<double> Xs, Ys, Shift;
@@ -454,6 +482,7 @@ namespace LandFeed
 
 	struct Sky
 	{
+		bool operator==(const Sky&) const = default;
 		double Cover = 0.0, Base = 1000.0;
 		std::string Kind = "cumulus";
 		double Lat = 49.0, Lon = 0.0;
@@ -470,11 +499,13 @@ namespace LandFeed
 
 	struct SideInfo
 	{
+		bool operator==(const SideInfo&) const = default;
 		std::string Nat, Adj, Colour, Army, StandIn;
 	};
 
 	struct Over
 	{
+		bool operator==(const Over&) const = default;
 		std::string Winner, How, Level, Broke;
 		double Seconds = 0.0;
 		std::vector<std::string> Lines;
@@ -483,6 +514,7 @@ namespace LandFeed
 
 	struct Recording
 	{
+		bool operator==(const Recording&) const = default;
 		std::string Key, Title, Date;
 		uint64_t Seed = 0;
 		double Dt = 0.1;
@@ -602,6 +634,7 @@ namespace LandFeed
 	 */
 	struct Grown
 	{
+		bool operator==(const Grown&) const = default;
 		/** The men were placed again (the setup step, the player moving a block): every track, view and phase began
 		 * again; build afresh. */
 		bool bReset = false;
@@ -624,6 +657,9 @@ namespace LandFeed
 		bool bOver = false;
 		/** The setup step closed in this delta. */
 		bool bBegun = false;
+		/** The delta's two long lists were read as they went (AppendDelta's bQuick), not into a tree: how it was read,
+		 * nothing of what it brought. */
+		bool bPlain = false;
 	};
 
 	/**
@@ -631,8 +667,11 @@ namespace LandFeed
 	 * points, changes, shots, falls, outs and scars, each moving man's provisional last point (Track::bTail), the rounds,
 	 * events, views (and their craters and crews' names), phases, the contact and the end. A battle grown delta by delta
 	 * is the battle read whole, once over. False (and why) on a fault; the Recording is then as it was up to the fault.
+	 * bQuick (tc.Speed.PlainPiece): the piece's two long lists of plain numbers, the moving men's places now and the kept
+	 * points of the men who only moved, are read as they go and not into a tree; the Recording and Out come out the same
+	 * to the bit, and a piece that is not sound is read by the tree and faulted in its words (Tools/land_piece).
 	 */
-	bool AppendDelta(const std::string& Source, Recording& InOut, Grown& Out, std::string& OutError);
+	bool AppendDelta(const std::string& Source, Recording& InOut, Grown& Out, std::string& OutError, bool bQuick = false);
 
 	/** Where a track is at a battle time: lerped between its kept points, the facing turned the short way, and its speed
 	 * over the ground there (metres a battle second). Before its first point it stands at its first; after its last at

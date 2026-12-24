@@ -649,6 +649,8 @@ namespace TheaterFx
 		void OilFire(double Now, int Id, const Vec& At, double Reach, const char* Kind = "sunk", double Until = 0.0, double Since = 0.0);
 		/** That oil fire goes out: no new flame or smoke; what is in the air thins away on its own. */
 		void OilStop(double Now, int Id);
+		/** Where that oil fire's flames stand round its place: the half axes of their oval, metres. False: no such fire. */
+		bool OilSlick(int Id, Vec& Long, Vec& Wide) const;
 		/** A smoke screen where a smoke round came down (the drill book's screens, 22 November): at At, its burst, and
 		 * then a low white wall laid from where it landed for Seconds, Across metres wide at its fullest, drifting down
 		 * the wind (SetWind) with its lumps swelling as they go, so it stands as one screen through its middle with rags
@@ -1485,6 +1487,12 @@ namespace TheaterFx
 		// distance leaves until TrailLeastWhole, so no strip is ever drawn through the eye's own plane)
 		double TrailNearGone = 0.0, TrailNearWhole = 0.0, TrailLoomsWhole = 0.0, TrailLoomsGone = 0.0, TrailLeastGone = 0.0, TrailLeastWhole = 0.0;
 		double TrailNearK(double OffEye, double HalfWide) const;
+		// (game.trail_near_eye_wide: a trail that looms wide in the picture, wherever it is: an old trail is 15 m across and
+		// its pieces 50 m long, and one that another aircraft left across the eye's way was a flat sheet with ruled edges
+		// over a third of the picture (Brian's Mac, 23 December: a burning Lancaster ridden through the stream's smoke).
+		// All of it while its half width is under TrailWideWhole as a share of its distance from the eye, none of it from
+		// TrailWideGone: the same fade TrailNearK gives by distance, by width in the picture. 0, 0: no such rule)
+		double TrailWideWhole = 0.0, TrailWideGone = 0.0;
 		// (SetLensFade: the land battle's fade by depth in front of the lens, and its near plane. 0, 0: none)
 		double LensGone = 0.0, LensWhole = 0.0, LensPlane = 0.0;
 		// (game.lens_cap, read at Setup: thrown clods fade out between CapThrownGone and CapThrownWhole metres in front of the

@@ -20,6 +20,7 @@ Playwright. Each step reads the last one's file in `$CLOTH_WORK` (`/tmp/cloth_me
 | `weigh.py ARMY` | binds every point to its best two bones over all his clips; keeps straps and packs on the cloth | `ride.py`, `settle.py`, `faces.py` |
 | `export.py ARMY` | `Content/Models/Soldiers/Cloth/soldier_<ARMY>.json` and six pictures `T_Cloth_<ARMY>_*` | `export_paints.py` |
 | `kin.py NAME` | a man of that army with another weapon or dress (USA_radio, GER_lmg, ITA_desert), in the army's pictures | `arms.py` |
+| `limbs.py NAME` | his uniform torn at the elbows, shoulders, knees and hips: `Cloth/soldier_<NAME>_gore.json` | |
 
 A man's hair is made in two halves that the game multiplies: the picture (`cloths.py`) lays an army haircut that keeps
 half of his skin's brightness, and his face's tint (`faces.py`) turns it into his own colour. Judge it from behind and in
@@ -32,6 +33,12 @@ gives it a plain lid for an underside, and `settle.py` (`under_hats`) draws the 
 The Soviet winter dress is a man of its own, `SOV_winter`: the quilted jacket and trousers (`quilt` in `armies.py` is how far
 apart its seams run), felt boots, wool gloves and the fur cap with its ear flaps tied up or, for a third of the men, let
 down. He has his own row, `wintercloth` (`-TheaterLandWinterCloth`), and moves as the summer man does.
+
+A man whose arm or leg a shell takes falls as his file's gore twin (`gore.py`), and `limbs.py` lets him do it in the uniform
+he wore. Its file holds only what is added to his own: every sleeve and trouser leg comes whole, torn at its upper joint and
+torn at its lower one, each a piece of kit, and the game (`Soldier::DressTorn` in `Battle/LandMen`) shows the one that fits
+how his bones lie. So the file goes with his dressed file and is made again after any change to it; the game says so in its
+log and draws him the old way where the two do not match. `-TheaterLandNoTornCloth` draws him the old way too.
 
 The Soviet man was made first and has his own first two steps, `sov.py` and `dress_sov.py`. `weave.py` makes the threads
 that all of them share (`T_Cloth_Weave.png`), once. `man.py` reads a soldier file, `scene.py`, `look2.py`, `squad.py`,

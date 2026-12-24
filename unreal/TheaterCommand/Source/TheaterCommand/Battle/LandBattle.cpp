@@ -2847,6 +2847,28 @@ bool ALandBattle::Open()
 		{
 			Shots.Add({ TEXT("11-the-guns-open"), GunsAt, GunsTrack >= 0 ? Kind(LandEye::Kind::Watch) : Kind(LandEye::Kind::Wide), GunsTrack });
 		}
+		// (a fall to look at: "-TheaterLandShotFall=<battle second>", the man on foot who falls nearest that second, as he falls
+		// and where he lies; the seconds of the men a shell strikes are printed by Tools/land_show's land_cloth_test)
+		float FallAt = -1.0f;
+		if (FParse::Value(FCommandLine::Get(), TEXT("TheaterLandShotFall="), FallAt) && FallAt >= 0.0f)
+		{
+			int32 Falls = -1;
+			for (int32 K = 0; K < static_cast<int32>(Rec.Tracks.size()); ++K)
+			{
+				const LandFeed::Track& T = Rec.Tracks[static_cast<size_t>(K)];
+				if (T.IsMan() && T.Fell >= 0.0 && !T.bTwin
+					&& (Falls < 0 || FMath::Abs(T.Fell - static_cast<double>(FallAt)) < FMath::Abs(Rec.Tracks[static_cast<size_t>(Falls)].Fell - static_cast<double>(FallAt))))
+				{
+					Falls = K;
+				}
+			}
+			if (Falls >= 0)
+			{
+				const double Fell = Rec.Tracks[static_cast<size_t>(Falls)].Fell;
+				Shots.Add({ TEXT("12-he-falls"), Fell + 0.8, Kind(LandEye::Kind::Watch), Falls });
+				Shots.Add({ TEXT("13-where-he-lies"), Fell + 7.0, Kind(LandEye::Kind::Low), Falls });
+			}
+		}
 		Shots.Sort([](const FShot& A, const FShot& B) { return A.At < B.At; });
 	}
 
@@ -4270,7 +4292,7 @@ void ALandBattle::MakeMen()
 	// shell's burst may fall as it (LandMen::Crowd::SetGore). Off: no twin read, every man falls as before.
 	if (FParse::Param(FCommandLine::Get(), TEXT("TheaterLandGore")))
 	{
-		int32 Twins = 0;
+		int32 Twins = 0, Torn = 0;
 		for (const FString& Army : Armies)
 		{
 			FString Text;
@@ -4281,7 +4303,24 @@ void ALandBattle::MakeMen()
 			}
 			LandMen::Soldier Twin;
 			std::string Why;
-			if (!Twin.Load(LandParts::Narrow(Text), Why, bWornMen) || !Crowd->AddGore(LandParts::Narrow(Army), Twin, Why))
+			const bool bTwin = Twin.Load(LandParts::Narrow(Text), Why, bWornMen);
+			// (dressed as his file's men are, with sleeves and trouser legs that tear; drawn the old way where that is not read,
+			// or with -TheaterLandNoTornCloth)
+			const LandMen::Soldier* Own = Crowd->SoldierFile(LandParts::Narrow(Army));
+			FString TornText;
+			std::string TornWhy = "the file could not be read";
+			if (bTwin && Own && Own->Dressed && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoTornCloth")))
+			{
+				if (FFileHelper::LoadFileToString(TornText, *(ClothFolder / (TEXT("soldier_") + Army + TEXT("_gore.json")))) && Twin.DressTorn(*Own, LandParts::Narrow(TornText), TornWhy))
+				{
+					++Torn;
+				}
+				else
+				{
+					UE_LOG(LogTheater, Warning, TEXT("Land battle: Cloth/soldier_%s_gore.json: %s (a man a shell takes a limb off is drawn as before)"), *Army, *LandParts::Wide(TornWhy));
+				}
+			}
+			if (!bTwin || !Crowd->AddGore(LandParts::Narrow(Army), Twin, Why))
 			{
 				UE_LOG(LogTheater, Warning, TEXT("Land battle: soldier_%s_gore.json not used (gore): %s"), *Army, *LandParts::Wide(Why));
 				continue;
@@ -4289,7 +4328,7 @@ void ALandBattle::MakeMen()
 			++Twins;
 		}
 		Crowd->SetGore(true);
-		UE_LOG(LogTheater, Display, TEXT("Land battle: shell and tank hits take limbs off ON (gore twins of %d soldier files)"), Twins);
+		UE_LOG(LogTheater, Display, TEXT("Land battle: shell and tank hits take limbs off ON (gore twins of %d soldier files, %d of them dressed)"), Twins, Torn);
 	}
 	// Men who leave with their block walk or run off, and no man's body is left standing where the camera last saw him
 	// (release 2, on trial: "-TheaterLandTrial=leave", off until a Mac reading; -TheaterLandNoLeave off whatever the word
@@ -4646,7 +4685,7 @@ void ALandBattle::DrawMen(const FVector& EyeWorld)
 		}
 		// Dressed in cloth (release 2, Battle/LandCloth): an instance at his own size in the picture, bent by his bones on
 		// the card, near or far; grown in the mass shot and the general's view as a far man is below. (One who falls as his
-		// file's gore twin is drawn as before from then.)
+		// file's gore twin wears its torn cloth from then, or is drawn as before where it has none.)
 		if (Cloth.IsValid())
 		{
 			bool bPlaced = false;

@@ -77,7 +77,6 @@ describe('the Pacific\'s picture steps for the Mac', () => {
   it('the sheet names the rows as the ship list ships them', () => {
     const ship = readFileSync('unreal/TheaterCommand/Source/TheaterCommand/Release2Ship.cpp', 'utf8') as string;
     const on = (id: string): boolean => new RegExp(`\\{ TEXT\\("${id}"\\), EKind::CampaignRule, TEXT\\(""\\), TEXT\\(""\\), TEXT\\("${id}rule"\\), true,`).test(ship);
-    for (const id of ['parley', 'shorefree', 'takenheld', 'roused', 'roads']) { expect(on(id), id).toBe(true); expect(sheet).toMatch(new RegExp(`\\| \`${id}\` [^|]+\\| (\\*\\*)?ON`)); }
-    for (const id of ['berths', 'exile', 'wider']) { expect(on(id), id).toBe(false); expect(sheet).toMatch(new RegExp(`\\| \`${id}\` [^|]+\\| OFF`)); }
+    for (const id of ['parley', 'shorefree', 'takenheld', 'roused', 'roads', 'berths', 'exile', 'wider']) { expect(on(id), id).toBe(true); expect(sheet).toMatch(new RegExp(`\\| \`${id}\` [^|]+\\| (\\*\\*)?ON`)); }
   });
 });

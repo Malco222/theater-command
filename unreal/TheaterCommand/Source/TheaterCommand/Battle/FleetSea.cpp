@@ -446,19 +446,13 @@ void FFleetSeaSheet::LayFires(double EyeX, double EyeY)
 		const FFire& One = Fires[K];
 		if (One.Bright > 0.01)
 		{
-			Order.Add(TPair<double, int32>(-One.Bright * One.Broad * One.High / (400.0 + FMath::Square(One.X - EyeX) + FMath::Square(One.Y - EyeY)), K));
+			Order.Add(TPair<double, int32>(-One.Bright * FMath::Max(FMath::Abs(One.Ax) + FMath::Abs(One.Ay), FMath::Abs(One.Bx) + FMath::Abs(One.By)) * One.High / (400.0 + FMath::Square(One.X - EyeX) + FMath::Square(One.Y - EyeY)), K));
 		}
 	}
 	Order.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
 	for (int32 K = 0; K < FleetSea::MostFires; ++K)
 	{
-		FleetSea::Fire Mirrored;
-		if (K < Order.Num())
-		{
-			const FFire& One = Fires[Order[K].Value];
-			Mirrored = FleetSea::Fire{ One.X, One.Y, One.High, One.Broad, One.Bright };
-		}
-		FleetSea::NumbersFire(K, Mirrored, EyeX, EyeY, Nums);
+		FleetSea::NumbersFire(K, K < Order.Num() ? Fires[Order[K].Value] : FFire(), EyeX, EyeY, Nums);
 	}
 }
 
@@ -547,7 +541,7 @@ void FFleetSeaSheet::Tick(double BattleT, double RealNow, const FEye& Eye, bool 
 	Wins[1] = Broad.Shown;
 	FleetSea::NumbersNow(Swell, Laid, EyeX, EyeY, EyeUp, Wins, Nums);
 	LayFires(EyeX, EyeY);
-	for (const Number Which : { Number::Fan0, Number::Fan1, Number::Turn0, Number::Turn1, Number::Win0, Number::Win1, Number::Lift, Number::Fire0, Number::Fire1, Number::Fire2, Number::Fire3, Number::Fires })
+	for (const Number Which : { Number::Fan0, Number::Fan1, Number::Turn0, Number::Turn1, Number::Win0, Number::Win1, Number::Lift, Number::Fire0, Number::Fire1, Number::Fire2, Number::Fire3, Number::Fires, Number::Deeps })
 	{
 		Ink->SetVectorParameterValue(FName(FleetSea::NameOf(Which)), FleetSeaParts::Colour(Nums[Which]));
 	}

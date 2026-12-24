@@ -722,6 +722,18 @@ void FBattleEffects::OilStop(int32 Id)
 	});
 }
 
+bool FBattleEffects::OilSlick(int32 Id, FVector2D& Long, FVector2D& Wide) const
+{
+	TheaterFx::Vec A, B;
+	if (!IsReady() || bDrawing || !Core.OilSlick(Id, A, B))
+	{
+		return false;
+	}
+	Long = FVector2D(A.X, A.Y);
+	Wide = FVector2D(B.X, B.Y);
+	return true;
+}
+
 void FBattleEffects::SmokeScreen(const FVector& WorldAt, float AcrossMetres, float Seconds, const FString& Kind, int32 Id)
 {
 	Do([=, this]()
