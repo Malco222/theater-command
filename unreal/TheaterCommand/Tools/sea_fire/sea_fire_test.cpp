@@ -10,6 +10,8 @@
 //   - a fire has flames at every moment from its first seconds to its end, never a gap, and none soon after it; put out,
 //     they sink and are gone; and no flame comes or goes at a stroke (from one frame to the next);
 //   - it takes no more places of the kit's room than the cones and discs did;
+//   - seen from 5 km off, a burning ship's smoke is one trail that hangs together, never a row of dark balls (the Mac's first
+//     pictures from far off, 24 December): of the places it darkens, how many are joined to its biggest part;
 //   - the picture's places on a puff: its corners on the rim, its foot the rim's lower edge, inside it everywhere else.
 //
 //     Tools/sea_fire/run.sh [out folder]
@@ -354,6 +356,137 @@ namespace
 		Check("no more places asked of the kit's room than the cones and discs took", Asked <= AskedPlain);
 	}
 
+	/** What a fire's smoke covers of the picture from far off: the share of it that hangs together with its biggest part. */
+	double HangsTogether(const Battle& Kit, int Puffs, const Battle::View& Eye, const Vec& Fire)
+	{
+		constexpr int Wide = 700, High = 160; // (10 m a place: 7 km along the wind, 1.6 km up)
+		constexpr double Place = 10.0, Dark = 0.35; // (a place this dark is seen against the sky)
+		std::vector<float> Clear(static_cast<size_t>(Wide * High), 1.0f);
+		const int Ring = Kit.Ring(), Quarter = Ring / 4;
+		for (const Piece& P : Pieces(Kit, Puffs))
+		{
+			if (P.Film[0] != 2.0f)
+			{
+				continue;
+			}
+			// (the smoke fills the middle three quarters of its picture, less as it is eaten from its edges in)
+			const Vec Foot = P.Points[1 + Ring], Across = (P.Points[1 + Ring + Quarter] - Foot) * 0.5, Along = (P.Points[1 + 2 * Ring - Quarter] - Foot) * 0.5;
+			const Vec Mid = P.Points[0] - Fire;
+			const double Eaten = P.Film[4], Ink = P.Colours[3] / 255.0 * (1.0 - 0.5 * Eaten), Fills = 0.75 * (1.0 - 0.45 * Eaten);
+			const double AX = Across.Dot(Eye.Right) * Fills, AY = Across.Dot(Eye.Up) * Fills, UX = Along.Dot(Eye.Right) * Fills, UY = Along.Dot(Eye.Up) * Fills;
+			const double Turned = AX * UY - AY * UX;
+			if (std::fabs(Turned) < 1.0)
+			{
+				continue;
+			}
+			const double X = Mid.Dot(Eye.Right) + 0.5 * Wide * Place, Y = Mid.Dot(Eye.Up) + 20.0 * Place;
+			const double Reach = std::hypot(std::hypot(AX, AY), std::hypot(UX, UY));
+			for (int J = std::max(0, static_cast<int>((Y - Reach) / Place)); J <= std::min(High - 1, static_cast<int>((Y + Reach) / Place)); ++J)
+			{
+				for (int I = std::max(0, static_cast<int>((X - Reach) / Place)); I <= std::min(Wide - 1, static_cast<int>((X + Reach) / Place)); ++I)
+				{
+					const double DX = (I + 0.5) * Place - X, DY = (J + 0.5) * Place - Y;
+					const double S = (DX * UY - DY * UX) / Turned, T = (AX * DY - AY * DX) / Turned;
+					if (S * S + T * T < 1.0)
+					{
+						Clear[static_cast<size_t>(J * Wide + I)] *= static_cast<float>(1.0 - Ink);
+					}
+				}
+			}
+		}
+		// (2 where it is dark, 1 where there is any smoke to see: that joins two dark places, bare sky does not)
+		std::vector<uint8_t> Dim(Clear.size());
+		size_t All = 0, Most = 0;
+		for (size_t I = 0; I < Clear.size(); ++I)
+		{
+			Dim[I] = Clear[I] < 1.0 - Dark ? 2 : Clear[I] < 1.0 - Dark * 0.4 ? 1 : 0;
+			All += Dim[I] == 2 ? 1 : 0;
+		}
+		std::vector<int> Next;
+		for (size_t From = 0; From < Dim.size(); ++From)
+		{
+			if (Dim[From] == 0)
+			{
+				continue;
+			}
+			size_t Held = Dim[From] == 2 ? 1 : 0;
+			Dim[From] = 0;
+			Next.assign(1, static_cast<int>(From));
+			while (!Next.empty())
+			{
+				const int At = Next.back();
+				Next.pop_back();
+				for (int DY = -1; DY <= 1; ++DY)
+				{
+					for (int DX = -1; DX <= 1; ++DX)
+					{
+						const int X = At % Wide + DX, Y = At / Wide + DY;
+						if (X >= 0 && X < Wide && Y >= 0 && Y < High && Dim[static_cast<size_t>(Y * Wide + X)] != 0)
+						{
+							Held += Dim[static_cast<size_t>(Y * Wide + X)] == 2 ? 1 : 0;
+							Dim[static_cast<size_t>(Y * Wide + X)] = 0;
+							Next.push_back(Y * Wide + X);
+						}
+					}
+				}
+			}
+			Most = std::max(Most, Held);
+		}
+		return All > 0 ? static_cast<double>(Most) / static_cast<double>(All) : 0.0;
+	}
+
+	/** Seen from 5 km off, across the wind, a burning ship's smoke is one long trail, never a row of dark balls. */
+	void CheckHolds(const FxLamps::JsonRecipe& Recipe)
+	{
+		const Vec Fire(0.0, 0.0, 0.0), OnDeck(0.0, 0.0, 9.0), Wind(6.0, 2.0, 0.0);
+		const Vec Off = Vec(-Wind.Y, Wind.X, 0.0).Unit(Vec(1.0, 0.0, 0.0)) * 5000.0;
+		struct Case
+		{
+			const char* Name;
+			const char* Oil; // (or a fire on her deck)
+			double Across;
+			double Speed; // (under way, up the wind)
+		};
+		for (const Case& C : { Case{ "a sunk ship's oil", "sunk", 110.0, 0.0 }, Case{ "burning oil", "burning", 80.0, 0.0 }, Case{ "a fire 15 m across on a deck", nullptr, 15.0, 0.0 },
+			Case{ "one 30 m across", nullptr, 30.0, 0.0 }, Case{ "one 50 m across", nullptr, 50.0, 0.0 }, Case{ "one on a ship under way", nullptr, 20.0, 12.0 } })
+		{
+			Battle Kit;
+			Begin(Kit, Recipe);
+			Kit.SetFilm(true, true);
+			const Vec Way = Wind.Unit(Vec(1.0, 0.0, 0.0)) * -C.Speed;
+			if (C.Oil != nullptr)
+			{
+				Kit.OilFire(0.0, 1, Fire, C.Across, C.Oil, 1.0e6, 60.0);
+			}
+			else
+			{
+				Kit.Burn(0.0, OnDeck, C.Across, 1.0e6, 1, true);
+			}
+			double Least = 1.0, Sum = 0.0;
+			int Looks = 0;
+			for (int Frame = 0; Frame <= 1500; ++Frame)
+			{
+				const double Now = 0.2 * Frame;
+				const Vec At = Fire + Way * Now;
+				if (C.Speed > 0.0)
+				{
+					Kit.BurnMove(Now, 1, OnDeck + Way * Now, Way);
+				}
+				const Battle::View Eye = Looking(At + Off + Vec(0.0, 0.0, 60.0), At + Vec(0.0, 0.0, 60.0));
+				const int Puffs = Kit.Draw(Now, Eye);
+				if (Now >= 180.0 && Frame % 50 == 0)
+				{
+					const double Holds = HangsTogether(Kit, Puffs, Eye, At);
+					Least = std::min(Least, Holds);
+					Sum += Holds;
+					++Looks;
+				}
+			}
+			Check((std::string("from 5 km off the smoke hangs together: ") + C.Name).c_str(), Least > 0.88 && Sum / Looks > 0.96,
+				std::to_string(Sum / Looks) + " of it in one piece, " + std::to_string(Least) + " at the least");
+		}
+	}
+
 	void CheckOffAgain(const FxLamps::JsonRecipe& Recipe)
 	{
 		Battle Kit, Plain;
@@ -449,6 +582,7 @@ int main(int Count, char** Words)
 	CheckFilmed(Recipe);
 	CheckOffAgain(Recipe);
 	CheckRides(Recipe);
+	CheckHolds(Recipe);
 	std::printf("sea_fire_test: %d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;
 #endif

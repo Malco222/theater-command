@@ -406,6 +406,10 @@ namespace TheaterFx
 		// (smoke in a slipstream, SetFilmFires: FilmWay is which way the fire's wind blows, a unit; the picture's top points
 		// there, drawn out to at least FilmTall metres to each side of its middle, and the fire's glow is gone in a blink)
 		Vec FilmWay;
+		// (smoke gone off down the wind: FilmDrawn times as long as wide along the way it goes by StretchBy seconds;
+		// FilmAstern the speed of the ship that left it, for her trail lies the way it goes from her)
+		double FilmDrawn = 1.0;
+		Vec FilmAstern;
 	};
 
 	class Battle
