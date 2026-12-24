@@ -608,6 +608,15 @@ int main(int Argc, char** Argv)
 		return float3(Base.x * (Key.x * K + Dome.x) + Spec * Key.x, Base.y * (Key.y * K + Dome.y) + Spec * Key.y, Base.z * (Key.z * K + Dome.z) + Spec * Key.z);
 	};
 
+	// (the engine's own haze over whatever stands in the picture, as the Mac's log tells it: from 15 km on, 4.32e-5 a metre at
+	// the water, thinner by half every 1,700 m up)
+	const double Thins = std::max(EyeUp, 1.0) / 1667.0 * std::log(2.0), Air = 4.32e-5 * (1.0 - std::exp(-Thins)) / Thins;
+	auto Aired = [&](const float3& Seen, double Off)
+	{
+		const float K = static_cast<float>(std::exp(-Air * std::max(Off - 15000.0, 0.0)));
+		return float3(Sky.x + (Seen.x - Sky.x) * K, Sky.y + (Seen.y - Sky.y) * K, Sky.z + (Seen.z - Sky.z) * K);
+	};
+
 	// The sky behind.
 	Every(High, [&](int Y)
 	{
@@ -661,7 +670,7 @@ int main(int Argc, char** Argv)
 			float2 Said;
 			Fns.Water(Rest, float2(At.x, At.y), Gx, Gy, V, Off, Num(FN::Turn0), Num(FN::Turn1), Num(FN::Per0), Num(FN::Per1), Num(FN::Foam), Num(FN::Slope), Num(FN::Wind), Num(FN::Sky), Num(FN::High), Num(FN::Deep), Num(FN::Haze),
 				Num(FN::Sun), Num(FN::Win0), Num(FN::Win1), Num(FN::Lift), Num(FN::Fire0), Num(FN::Fire1), Num(FN::Fire2), Num(FN::Fire3), Num(FN::Fires), Num(FN::Deeps), Lean[0], Lean[1], Lean[2], Lean[3], Lace, Mark0, Mark1, Shape0, Shape1, Base, Glow, N, Finish, Said);
-			C.Light[K] = Lit(Base, N, V, Finish.x, Finish.y, Finish.z) + Glow;
+			C.Light[K] = Aired(Lit(Base, N, V, Finish.x, Finish.y, Finish.z) + Glow, Off);
 			Whites += Said.x;
 			++Seen;
 		}

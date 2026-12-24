@@ -21,6 +21,17 @@ namespace FleetSea
 			To[2] = static_cast<float>(C);
 			To[3] = static_cast<float>(D);
 		}
+		// The haze lies low on the sea: half as thick as at the water some sixty metres up, next to none above three hundred.
+		// So an eye near the water looks at the horizon through all of it, and one high up through a little of it, slantwise,
+		// and sees the sea dark (the Mac's first pictures from 1,300 m, 24 December, had it pale grey from edge to edge: the
+		// haze was reckoned by distance alone). What air there is beyond that is the engine's own haze, from 15 km on.
+		constexpr double HazeDeep = 85.0, HazeWay = 8600.0;
+		// (the share of a way's haze that is left when it runs from the water up to an eye that high)
+		double HazeLeft(double EyeUp)
+		{
+			const double Up = std::max(EyeUp, 1.0) / HazeDeep;
+			return (1.0 - std::exp(-Up)) / Up;
+		}
 		double Turned(double At, double Length)
 		{
 			const double T = At / Length;
@@ -78,10 +89,11 @@ namespace FleetSea
 		Put(Out[Number::Sky], By.SkyLow[0], By.SkyLow[1], By.SkyLow[2], 1.0 / 0.105);
 		Put(Out[Number::High], By.SkyLow[0] * By.SkyHigh[0], By.SkyLow[1] * By.SkyHigh[1], By.SkyLow[2] * By.SkyHigh[2], By.Reflect);
 		Put(Out[Number::Deep], 0.0060, 0.0190, 0.0255, 1.0);
-		Put(Out[Number::Haze], 0.94, 1.0 / 9500.0, 1.15, 0.0);
+		Put(Out[Number::Haze], 0.94, 1.0 / HazeWay, 1.15, Sea.FoamMean() - 1.0); // (the second by the eye's height each frame: NumbersNow)
 		Put(Out[Number::Sun], std::cos(By.SunUp) * std::cos(By.SunFrom), std::cos(By.SunUp) * std::sin(By.SunFrom), std::sin(By.SunUp), By.SunShare);
-		// (a crest is thin from half a significant height up)
-		Put(Out[Number::Lift], 1.0 / std::max(0.9 * Sea.Significant(), 0.3), 0.0, 0.0, 0.0);
+		// (a crest is thin from half a significant height up. The squeeze keeps half its spread when a point covers some twelve
+		// of them, measured over winds of 4 to 17 m/s)
+		Put(Out[Number::Lift], 1.0 / std::max(0.9 * Sea.Significant(), 0.3), 0.0, 0.0, 1.0 / std::max(12.5 * Sea.Significant(), 1.0));
 	}
 
 	void NumbersNow(const FleetSwell::Field& Sea, const FleetSwell::Fan& Laid, double EyeX, double EyeY, double EyeUp, const Window (&Wins)[2], Numbers& Out)
@@ -90,6 +102,7 @@ namespace FleetSea
 		float* const F = Out[Number::Fan1];
 		F[0] = static_cast<float>(Laid.Grow);
 		F[3] = static_cast<float>(EyeUp);
+		Out[Number::Haze][1] = static_cast<float>(HazeLeft(EyeUp) / HazeWay);
 		for (int K = 0; K < 2; ++K)
 		{
 			double T[4];
