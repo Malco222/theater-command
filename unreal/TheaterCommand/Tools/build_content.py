@@ -3017,6 +3017,42 @@ def not_edge_on(m, cut, x, y):
     return cast
 
 
+# The bare twigs of the boughs' picture (T_LandBoughs: its fifth row, and in its eighth the three in snow), told from the
+# leaves by where a pixel lies in it. At is the place in the picture, Cut the picture's alpha as the eye has it, Deep how
+# far off the pixel is (cm). Gives back the cut-out, and Shut: how much of the light from behind does not come through, 0
+# on a leaf, 1 on a twig, 0.8 on a fir's bough under its snow (the first two of the sixth row).
+#
+# A leaf is cut out where the alpha is half or more. A twig is a hair: read from 200 m its picture is a blur, the middle
+# of the bough a little over half and its rim a little under, and cut there a bough of twigs is a flat sheet with a torn
+# edge (the MacBook Air at Orel, 24 December 2026: "a heap of paper scraps"). So a twig's alpha is taken for what it is,
+# the share of the pixel that its twigs cover: the pixel is drawn that share of the frames, by a pattern that moves from
+# frame to frame, and the frames laid over each other (the temporal anti-aliasing) show twigs with the sky and the snow
+# between them; a little less than the share, or a crown, three boughs deep, closes again. The pattern turns with the
+# distance, so that one bough behind another does not let the same pixels go.
+TWIG_CUT_HLSL = """float TwigRow = floor(At.y * 8.0f);
+bool bTwig = TwigRow == 4.0f || (TwigRow == 7.0f && At.x < 0.75f);
+Shut = bTwig ? 1.0f : (TwigRow == 5.0f && At.x < 0.5f) ? 0.8f : 0.0f;
+float2 TwigAt = Parameters.SvPosition.xy + float(View.StateFrameIndex % 64u) * float2(32.665f, 11.815f);
+float TwigLot = frac(52.9829189f * frac(dot(TwigAt, float2(0.06711056f, 0.00583715f))) + Deep * 0.0061803f);
+return bTwig ? pow(saturate(Cut), 1.5f) + 0.5f - (0.03f + 0.94f * TwigLot) : Cut;"""
+
+
+def twigs_cut(m, cut, x, y):
+    """The boughs' cut-out with its bare twigs drawn by their share of each pixel (TWIG_CUT_HLSL): the cut-out, and the
+    (node, output) of what lets no light through. Its shadow is cast by the cut-out as it was. The painter's picture does
+    the same (land_field_picture.cpp, Fill)."""
+    O = unreal.CustomMaterialOutputType
+    share = custom(m, x, y, "TwigCut", TWIG_CUT_HLSL,
+                   {"At": node(m, unreal.MaterialExpressionTextureCoordinate, x - 200, y, coordinate_index=0),
+                    "Cut": cut,
+                    "Deep": node(m, unreal.MaterialExpressionPixelDepth, x - 200, y + 200)},
+                   [("Shut", O.CMOT_FLOAT1)], kind=O.CMOT_FLOAT1)
+    cast = node(m, unreal.MaterialExpressionShadowReplace, x + 300, y)
+    connect(share, "", cast, "Default")
+    connect(cut, "", cast, "Shadow")
+    return cast, (share, "Shut")
+
+
 def build_land_leaves(name="M_LandLeaves", picture="T_LandLeaves", edges=False):
     """THE HEDGES' AND THE TREES' LEAVES (release 2; Brian, 22 November: "i want the grass and bushes and plants to
     look more realistic"). The ground battle's shrubs and trees carry their leaves on flat cards (LandField's LeafCard),
@@ -3030,7 +3066,9 @@ def build_land_leaves(name="M_LandLeaves", picture="T_LandLeaves", edges=False):
     leaf by leaf (LandTree, the trial "leaftrees"), whose cards carry whole branch ends and boughs at every distance
     (Tools/land_look/make_bough_textures.py). edges: such a big card seen nearly edge on is a sliver of smeared leaves,
     so it is thinned away as it turns: whole from 23 degrees off its edge, gone under 15. By the card's own face, from
-    the slope of the ground it covers in the picture, as its normals are bent round to the crown's. Its shadow keeps it."""
+    the slope of the ground it covers in the picture, as its normals are bent round to the crown's. Its shadow keeps it.
+    Its bare twigs are drawn by their share of each pixel (twigs_cut), and let no sun through, nor does snow on a fir but
+    for a little: lit as a leaf is, a twig between the eye and a low sun is white, and the snow is mint green."""
     m = new_material(name)
     m.set_editor_property("used_with_instanced_static_meshes", True)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
@@ -3047,10 +3085,14 @@ def build_land_leaves(name="M_LandLeaves", picture="T_LandLeaves", edges=False):
     to_property(painted, "", unreal.MaterialProperty.MP_BASE_COLOR)
     through = times(m, times(m, painted, vector(m, "Through", (0.9, 1.0, 0.45, 1.0), -350, 300), -200, 250),
                     scalar(m, "ThroughStrength", 0.6, -350, 400), -50, 300)
-    to_property(through, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     cut = node_from(m, unreal.MaterialExpressionComponentMask, (leaves, "A"), -500, 500, r=True, g=False, b=False, a=False)
     if edges:
         cut = windy(name + "'s cards seen edge on", lambda: not_edge_on(m, cut, -1500, 700)) or cut
+        twigs = windy(name + "'s bare twigs", lambda: twigs_cut(m, cut, -500, 900))
+        if twigs is not None:
+            cut, shut = twigs
+            through = times(m, through, one_in(m, unreal.MaterialExpressionOneMinus, shut, 100, 400), 200, 300)
+    to_property(through, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     to_property(cut, "", unreal.MaterialProperty.MP_OPACITY_MASK)
     to_property(scalar(m, "Roughness", 0.75, -200, 600), "", unreal.MaterialProperty.MP_ROUGHNESS)
     to_property(scalar(m, "Specular", 0.3, -200, 700), "", unreal.MaterialProperty.MP_SPECULAR)
