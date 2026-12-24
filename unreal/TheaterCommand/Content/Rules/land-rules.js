@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 44fed3f48 2026-12-24. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 8c81248fb 2026-12-24. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -1715,12 +1715,12 @@
       let xr = null, least = Infinity;
       for (const side of [pref, -pref]) for (let off = 200; off <= 400; off += 25) {
         const f = line(heart.x + side * off);
-        let ok3 = true;
-        for (let y = -50; y <= h + 50 && ok3; y += cell) {
+        let ok4 = true;
+        for (let y = -50; y <= h + 50 && ok4; y += cell) {
           const x = f(y);
-          ok3 = Math.abs(x - roadX(Math.min(h, Math.max(0, y)))) >= half + STREAM.road && x >= z.att[0] + 200 && x <= z.att[2] - 200;
+          ok4 = Math.abs(x - roadX(Math.min(h, Math.max(0, y)))) >= half + STREAM.road && x >= z.att[0] + 200 && x <= z.att[2] - 200;
         }
-        const n = ok3 ? drowns(f, true) : Infinity;
+        const n = ok4 ? drowns(f, true) : Infinity;
         if (n < least) {
           least = n;
           xr = f;
@@ -2586,6 +2586,78 @@
     }
   }
 
+  // ../../src/battle/land/stafftanks.ts
+  var TANKWISE = {
+    answer: { on: true, call: 600, clear: 250, dug: true },
+    foot: { across: 9999 },
+    pin: { on: true }
+  };
+  var ok2 = (u) => u.state !== "gone" && u.state !== "withdrawn" && u.state !== "routing";
+  var ofLine2 = (u) => !u.team && u.kind !== "art" && u.kind !== "fort";
+  var tankwise = (b, side) => b.tankwise && b.pierce && b.pierceStaff && (b.tankwiseOnly === null || b.tankwiseOnly === side);
+  function tankFights(b, side, foes) {
+    const out = [];
+    const foot = b.units.filter((f) => f.side === side && ok2(f) && ofLine2(f) && LAND.pierce.foot.includes(f.kind));
+    for (const t of foes) {
+      if (t.kind !== "arm" || t.team || t.hid) continue;
+      const f = foot.filter((q) => q.engaged === t.id || t.engaged === q.id).reduce((m, q) => !m || q.str / q.str0 < m.str / m.str0 ? q : m, null);
+      if (f) out.push({ tank: t, foot: f });
+    }
+    return out;
+  }
+  function answerTanks(b, side, u, foes, barred) {
+    const A = TANKWISE.answer;
+    if (!A.on || u.kind !== "arm" || u.team || u.reserve !== void 0) return false;
+    if (u.order?.kind === "withdraw" || u.waits && !u.waits.free) {
+      b.tankCalls.delete(u.id);
+      return false;
+    }
+    const fights = tankFights(b, side, foes).filter((p) => !barred(p.tank) && dist(p.tank.x, p.tank.y, u.home[0], u.home[1]) <= A.call);
+    const was = b.tankCalls.get(u.id);
+    if (was !== void 0) {
+      const still = fights.some((p) => p.tank.id === was) || u.engaged === was && foes.some((f) => f.id === was && !barred(f) && dist(f.x, f.y, u.home[0], u.home[1]) <= A.call);
+      if (still) {
+        if (!(u.order?.kind === "attack" && u.order.target === was)) b.command({ do: "attack", units: [u.id], target: was }, side);
+        return true;
+      }
+      b.tankCalls.delete(u.id);
+      if (u.order?.kind === "attack" && u.order.target === was && u.engaged !== was) b.command({ do: "move", units: [u.id], x: u.home[0], y: u.home[1], face: Math.PI }, side);
+    }
+    if (!fights.length || u.engaged !== void 0 || u.order) return false;
+    if (!A.dug && u.dug) return false;
+    if (foes.some((f) => !f.hid && b.gap(u, f) <= A.clear)) return false;
+    const on = (t) => {
+      let n = 0;
+      for (const id of b.tankCalls.values()) if (id === t.id) n++;
+      return n;
+    };
+    const pick = fights.reduce((m, p) => {
+      const dm = dist(m.tank.x, m.tank.y, u.x, u.y), dp = dist(p.tank.x, p.tank.y, u.x, u.y);
+      return on(p.tank) < on(m.tank) || on(p.tank) === on(m.tank) && (dp < dm - 1e-9 || Math.abs(dp - dm) <= 1e-9 && p.tank.id < m.tank.id) ? p : m;
+    });
+    b.tankCalls.set(u.id, pick.tank.id);
+    b.command({ do: "attack", units: [u.id], target: pick.tank.id }, side);
+    return true;
+  }
+  function tanksForTanks(b, side, u, partner, foes) {
+    if (!TANKWISE.pin.on || u.kind !== "arm" || u.team) return null;
+    const mine = b.units.filter((q) => q.side === side && ok2(q) && q !== u);
+    const free = foes.filter((f) => f.kind === "arm" && !f.team && !f.hid && Math.abs(f.x - u.x) < LAND.quiet && !mine.some((q) => q.order?.kind === "attack" && q.order.target === f.id));
+    if (!free.length) return null;
+    const foot = partner ? [partner] : mine.filter((q) => ofLine2(q) && LAND.pierce.foot.includes(q.kind));
+    const shy = (f) => foot.some((q) => b.pierceShare(q, f, reachOf(q)) < LAND.pierce.shy);
+    const need2 = free.filter(shy);
+    if (!need2.length) return null;
+    return need2.reduce((m, f) => Math.abs(f.x - u.x) + 0.3 * Math.abs(f.y - u.y) < Math.abs(m.x - u.x) + 0.3 * Math.abs(m.y - u.y) ? f : m, need2[0]);
+  }
+  function footElsewhere(b, u, foes) {
+    const across = TANKWISE.foot.across;
+    if (!(across > 0) || !tankwise(b, u.side)) return null;
+    const wide = foes.filter((f) => f.kind !== "arm" && ofLine2(f) && Math.abs(f.x - u.x) < across);
+    if (!wide.length) return null;
+    return wide.reduce((m, f) => Math.abs(f.x - u.x) + 0.3 * Math.abs(f.y - u.y) < Math.abs(m.x - u.x) + 0.3 * Math.abs(m.y - u.y) ? f : m, wide[0]);
+  }
+
   // ../../data/battle/land-styles.json
   var land_styles_default = {
     _doc: [
@@ -2695,7 +2767,7 @@
   }
 
   // ../../src/battle/land/ai.ts
-  var ok2 = (u) => u.state !== "gone" && u.state !== "withdrawn" && u.state !== "routing";
+  var ok3 = (u) => u.state !== "gone" && u.state !== "withdrawn" && u.state !== "routing";
   var isFoot = (u) => MOTION[u.kind] === "foot";
   var isMobile = (u) => u.kind === "arm" || u.kind === "mot";
   var ownArm = (u) => u.team === "mg" || u.team === "mor";
@@ -2704,10 +2776,10 @@
   var MAIN = 1e5;
   function thinkFor(b, side) {
     const round = b.measured ? flanksNow(b, side) : null;
-    const mine = b.units.filter((u) => u.side === side && ok2(u) && u.kind !== "fort" && !u.taken && !round?.has(u.id));
-    const foes = b.units.filter((u) => u.side !== side && ok2(u) && (!u.hid || side === "att" && b.lostTrack(u) !== null));
+    const mine = b.units.filter((u) => u.side === side && ok3(u) && u.kind !== "fort" && !u.taken && !round?.has(u.id));
+    const foes = b.units.filter((u) => u.side !== side && ok3(u) && (!u.hid || side === "att" && b.lostTrack(u) !== null));
     if (!foes.length) {
-      if (side === "att" && b.units.some((u) => u.side !== side && ok2(u))) probe(b, side, mine);
+      if (side === "att" && b.units.some((u) => u.side !== side && ok3(u))) probe(b, side, mine);
       if (side === "att" && b.hide && b.ambushed.has(side)) searchCover(b, side, mine);
       return;
     }
@@ -2781,7 +2853,7 @@
     for (const u of mine) {
       if (u.kind !== "arm" || u.order?.kind !== "attack" || u.order.target === void 0 || b.flanking.has(u.id)) continue;
       const t = b.unit(u.order.target);
-      if (!t || t.kind !== "arm" || !ok2(t) || t.hid) continue;
+      if (!t || t.kind !== "arm" || !ok3(t) || t.hid) continue;
       const front = b.armourAt(u, t, "front", A.flankAt), sideW = b.armourAt(u, t, "side", A.flankAt), rear = b.armourAt(u, t, "rear", A.flankAt);
       if (front === null || sideW === null || rear === null || front >= A.flankBelow || Math.max(sideW, rear) < A.flankBetter * front) continue;
       const flank = Math.sign(u.x - t.x) || 1, deep = rear > sideW ? dir * (t.d / 2 + u.d / 2 + 60) : 0;
@@ -2797,11 +2869,11 @@
     for (const [id, f] of b.flanking) {
       const u = b.unit(id), t = b.unit(f.target);
       if (!u || u.side !== side) continue;
-      if (!ok2(u) || u.taken || u.order?.kind === "withdraw") {
+      if (!ok3(u) || u.taken || u.order?.kind === "withdraw") {
         b.flanking.delete(id);
         continue;
       }
-      if (!t || !ok2(t)) {
+      if (!t || !ok3(t)) {
         b.flanking.delete(id);
         continue;
       }
@@ -2833,7 +2905,8 @@
     const t = inLane(u, foes);
     if (!knowsKit(b) || t.kind !== "arm" || bite(b, u, t) >= LAND.pierce.shy) return t;
     const others = foes.filter((f) => f.kind !== "arm" && Math.abs(f.x - u.x) < LAND.quiet);
-    return others.length ? inLane(u, others) : t;
+    if (others.length) return inLane(u, others);
+    return footElsewhere(b, u, foes) ?? t;
   }
   function stretchFor(b, u, struck, turn3, foes) {
     const n = struck.length, first = struck[turn3 % n];
@@ -2845,7 +2918,7 @@
     return first;
   }
   function gunsOnTanks(b, side, mine, foes) {
-    const own = b.units.filter((u) => u.side === side && ok2(u) && u.kind !== "art");
+    const own = b.units.filter((u) => u.side === side && ok3(u) && u.kind !== "art");
     const need2 = [];
     for (const t of foes) {
       if (t.kind !== "arm" || t.hid) continue;
@@ -2873,8 +2946,8 @@
   function teamUp(b, side, u, foes) {
     if (!b.sight || u.team !== "mg" && u.team !== "atg" || u.order || u.hid || u.waits && !u.waits.free) return;
     if (foes.some((f) => !f.hid && b.gap(u, f) <= reachOf(u) && b.canSee(u, f))) return;
-    const free = (f) => !(b.teamsRule && ownArm(u)) || Math.abs(f.x - u.x) <= LAND.teamLine.across && !b.units.some((o) => o !== u && o.side === side && o.team === "mg" && ok2(o) && Math.abs((o.order?.x ?? o.x) - f.x) < f.w / 2 && Math.abs((o.order?.y ?? o.y) - f.y) < f.d + 100);
-    const up = b.units.filter((f) => f.side === side && ok2(f) && isFoot(f) && !f.team && f.engaged !== void 0 && free(f)).reduce((m, f) => !m || dist(f.x, f.y, u.x, u.y) < dist(m.x, m.y, u.x, u.y) ? f : m, null);
+    const free = (f) => !(b.teamsRule && ownArm(u)) || Math.abs(f.x - u.x) <= LAND.teamLine.across && !b.units.some((o) => o !== u && o.side === side && o.team === "mg" && ok3(o) && Math.abs((o.order?.x ?? o.x) - f.x) < f.w / 2 && Math.abs((o.order?.y ?? o.y) - f.y) < f.d + 100);
+    const up = b.units.filter((f) => f.side === side && ok3(f) && isFoot(f) && !f.team && f.engaged !== void 0 && free(f)).reduce((m, f) => !m || dist(f.x, f.y, u.x, u.y) < dist(m.x, m.y, u.x, u.y) ? f : m, null);
     if (!up) return;
     const dir = side === "att" ? 1 : -1, y = up.y - dir * ((up.d + u.d) / 2 + 30);
     if (b.teamsRule && ownArm(u)) {
@@ -2892,8 +2965,8 @@
   }
   function goIn(b, side, u, t, foes, together) {
     const F = LAND.los.front;
-    if (b.sight && F > 0 && Math.abs(t.x - u.x) > F && foes.filter(ofLine2).length < 0.5 * b.units.filter((f) => f.side !== side && ok2(f) && ofLine2(f)).length) {
-      const met = foes.find((f) => f.id === u.engaged && ofLine2(f)), near = foes.filter((f) => ofLine2(f) && Math.abs(f.x - u.x) <= F);
+    if (b.sight && F > 0 && Math.abs(t.x - u.x) > F && foes.filter(ofLine3).length < 0.5 * b.units.filter((f) => f.side !== side && ok3(f) && ofLine3(f)).length) {
+      const met = foes.find((f) => f.id === u.engaged && ofLine3(f)), near = foes.filter((f) => ofLine3(f) && Math.abs(f.x - u.x) <= F);
       if (met || near.length) {
         by(b, side, u, met ?? laneFor(b, u, near), together);
         return;
@@ -2906,7 +2979,7 @@
     }
     by(b, side, u, t, together);
   }
-  var ofLine2 = (f) => f.kind !== "art" && f.kind !== "fort";
+  var ofLine3 = (f) => f.kind !== "art" && f.kind !== "fort";
   function gunsUp(b, side, u, foes) {
     if (gunwise(b, side) && supportUp(b, side, u, foes)) return;
     const near = foes.reduce((m, f) => Math.min(m, b.gap(u, f)), Infinity);
@@ -2998,7 +3071,7 @@
   function relieve(b, side, mine, foes) {
     const skip = /* @__PURE__ */ new Set();
     for (const u of struckOf(mine, foes)) if (b.waitWhy(u) === null) b.command({ do: "land:wait", units: [u.id] }, side);
-    const waiting = b.units.filter((u) => u.side === side && ok2(u) && u.waits && !u.waits.free).sort((a, c) => a.str / a.str0 - c.str / c.str0 || a.id - c.id);
+    const waiting = b.units.filter((u) => u.side === side && ok3(u) && u.waits && !u.waits.free).sort((a, c) => a.str / a.str0 - c.str / c.str0 || a.id - c.id);
     for (const w of waiting) {
       skip.add(w.id);
       const near = (r4) => dist(r4.x, r4.y, w.x, w.y);
@@ -3096,9 +3169,9 @@
     }
     return best;
   }
-  var mainNow = (b, P) => P.main.map((id) => b.unit(id)).find((f) => !!f && ok2(f)) ?? null;
+  var mainNow = (b, P) => P.main.map((id) => b.unit(id)).find((f) => !!f && ok3(f)) ?? null;
   function mainTarget(b, P, u, foes) {
-    const stretch = P.main.map((id) => b.unit(id)).filter((f) => !!f && ok2(f) && (!b.sight || foes.includes(f)));
+    const stretch = P.main.map((id) => b.unit(id)).filter((f) => !!f && ok3(f) && (!b.sight || foes.includes(f)));
     if (stretch.length) return stretch.reduce((m, f) => Math.abs(f.x - u.x) < Math.abs(m.x - u.x) ? f : m, stretch[0]);
     return laneFor(b, u, foes);
   }
@@ -3148,7 +3221,12 @@
       const r = role(u);
       if (r === "pin" && isMobile(u)) {
         if (hasTarget(u, foes)) continue;
-        const partner = pinFoot.filter((f) => ok2(f) && f.order?.kind === "attack").reduce((m, f) => !m || Math.abs(f.x - u.x) < Math.abs(m.x - u.x) ? f : m, null);
+        const partner = pinFoot.filter((f) => ok3(f) && f.order?.kind === "attack").reduce((m, f) => !m || Math.abs(f.x - u.x) < Math.abs(m.x - u.x) ? f : m, null);
+        const hers = tankwise(b, side) ? tanksForTanks(b, side, u, partner, foes) : null;
+        if (hers) {
+          goIn(b, side, u, hers, foes);
+          continue;
+        }
         const t2 = partner ? foes.find((f) => f.id === partner.order.target) : void 0;
         if (partner && t2) {
           P.group[u.id] = partner.id;
@@ -3160,7 +3238,7 @@
         if (P.hook[u.id]) continue;
         if (hasTarget(u, foes)) continue;
         if (isMobile(u)) {
-          const foot = rest.filter((f) => role(f) === "main" && !isMobile(f) && ok2(f));
+          const foot = rest.filter((f) => role(f) === "main" && !isMobile(f) && ok3(f));
           const partner = foot.reduce((m, f) => !m || Math.abs(f.x - u.x) < Math.abs(m.x - u.x) ? f : m, null);
           const t2 = partner?.order?.kind === "attack" ? foes.find((f) => f.id === partner.order.target) : void 0;
           if (t2) by(b, side, u, t2, MAIN);
@@ -3193,9 +3271,9 @@
     }
     for (const [id, h] of Object.entries(P.hook)) {
       const u = b.unit(Number(id));
-      if (!u || !ok2(u) || u.order?.kind === "withdraw") continue;
+      if (!u || !ok3(u) || u.order?.kind === "withdraw") continue;
       const tg = b.unit(h.target);
-      if (!tg || !ok2(tg)) {
+      if (!tg || !ok3(tg)) {
         if (!hasTarget(u, foes)) by(b, side, u, mainTarget(b, P, u, foes));
         continue;
       }
@@ -3263,6 +3341,7 @@
         if (!hasTarget(u, foes) && struck.length) sendTo(u);
         continue;
       }
+      if (tankwise(b, side) && answerTanks(b, side, u, foes, outside)) continue;
       if (struck.length && !hasTarget(u, foes) && u.engaged === void 0 && !foes.some((f) => Math.abs(f.x - u.home[0]) < LAND.quiet)) {
         sendTo(u);
         continue;
@@ -4703,9 +4782,9 @@
     }
     /** Undefined where the field has no river, or no deck stands over it (the drill then keeps to the squares, as before). */
     static of(f, decks, n) {
-      const ok3 = (Array.isArray(decks) ? decks : []).filter((d) => d && typeof d === "object" && [d.ax, d.ay, d.bx, d.by, d.half].every((v) => typeof v === "number" && Number.isFinite(v)) && d.half > 0 && Math.hypot(d.bx - d.ax, d.by - d.ay) > 1);
-      if (!ok3.length || !f.ground.some((g) => wetGround(GROUNDS[g]))) return void 0;
-      return new _Ford(f, ok3, n);
+      const ok4 = (Array.isArray(decks) ? decks : []).filter((d) => d && typeof d === "object" && [d.ax, d.ay, d.bx, d.by, d.half].every((v) => typeof v === "number" && Number.isFinite(v)) && d.half > 0 && Math.hypot(d.bx - d.ax, d.by - d.ay) > 1);
+      if (!ok4.length || !f.ground.some((g) => wetGround(GROUNDS[g]))) return void 0;
+      return new _Ford(f, ok4, n);
     }
     /** Whether a point is in the river or within 'bank' metres of its squares: where no vehicle goes but over a deck. */
     wet(x, y) {
@@ -14604,6 +14683,18 @@
       /** (gunwise) The target these habits gave a team or a battery, by its id (staffguns.ts fireWhereTheFightIs): lifted when the habit no longer names one. */
       __publicField(this, "gunAims", /* @__PURE__ */ new Map());
       /**
+       * The general plans around tanks (release 2; the coordinator's job of 24 December 2026 for the computer opponent
+       * thread, after Brian's pick of 22 December on only anti-tank weapons taking a tank: "the computer's army doesn't
+       * plan around it yet"; stafftanks.ts): what a staff that knows what stops a tank (pierce, pierceStaff) does beyond
+       * its four older readings. Staff orders only: no weapon's figure, no die, nothing its side has not found. A real
+       * rule, so off unless turned on, and with it off every staff orders as it did, to the last figure.
+       * tankwiseOnly: a measuring tool's, the one side whose staff has the habits (null: both, as in every played battle).
+       */
+      __publicField(this, "tankwise", false);
+      __publicField(this, "tankwiseOnly", null);
+      /** (tankwise) The enemy tank block a tank block of the line was called out to, by its own id (stafftanks.ts answerTanks). */
+      __publicField(this, "tankCalls", /* @__PURE__ */ new Map());
+      /**
        * The staff's strafing runs fly over what they hit (release 2; the land playtest's HITS-7: men 200 metres from the
        * strip fell to it). Each run is laid where its guns rake the most of what is owed (runsOver), not always down one
        * block's front, and a block no run can reach waits: its share is kept for the next strike, and only the last strike
@@ -15014,16 +15105,16 @@
     /** Where a rider stands: the nearest point to (x, y), outward a half cell at a time, out of the water and off a bridge, clear of every block. */
     riderSpot(x, y) {
       const F = this.field, c = LAND.placeClear;
-      const ok3 = (px, py) => {
+      const ok4 = (px, py) => {
         if (px < 10 || py < 10 || px > F.w - 10 || py > F.h - 10) return false;
         const g = groundAt(F, px, py);
         return !inRiver(g) && g !== "bridge" && !this.units.some((o) => live2(o) && Math.abs(o.x - px) < o.w / 2 + c && Math.abs(o.y - py) < o.d / 2 + c);
       };
       const r13 = (v) => Math.round(v * 10) / 10;
-      if (ok3(r13(x), r13(y))) return [r13(x), r13(y)];
+      if (ok4(r13(x), r13(y))) return [r13(x), r13(y)];
       for (let r = F.cell / 2; r <= 1e3; r += F.cell / 2) for (let a = 0; a < 16; a++) {
         const px = r13(x + Math.sin(a * Math.PI / 8) * r), py = r13(y + Math.cos(a * Math.PI / 8) * r);
-        if (ok3(px, py)) return [px, py];
+        if (ok4(px, py)) return [px, py];
       }
       return [r13(x), r13(y)];
     }
@@ -18747,16 +18838,16 @@
      */
     shore(u, perTurn = 30) {
       const pace = LAND.pace[this.goes(u)], f = this.field;
-      const ok3 = (x, y) => {
+      const ok4 = (x, y) => {
         const g = groundAt(f, x, y);
         return !inRiver(g) && pace[g] > 0;
       };
-      if (ok3(u.x, u.y)) return [u.x, u.y];
+      if (ok4(u.x, u.y)) return [u.x, u.y];
       let best = [u.x, u.y], score = Infinity;
       for (let r = 8; r <= 240 && r < score; r += 8) for (let a = 0; a < 16; a++) {
         const b = u.face + a * Math.PI / 8, x = clamp(u.x + Math.sin(b) * r, 5, f.w - 5), y = clamp(u.y + Math.cos(b) * r, 5, f.h - 5);
         const sc = r + perTurn * Math.abs(turn(u.face, b));
-        if (sc < score && ok3(x, y)) {
+        if (sc < score && ok4(x, y)) {
           score = sc;
           best = [x, y];
         }
@@ -21089,6 +21180,7 @@
       if (opts.longshot === true) sim.long = true;
       if (opts.sight === true) sim.sight = true;
       if (opts.gunwise === true) sim.gunwise = true;
+      if (opts.tankwise === true) sim.tankwise = true;
       sim.siteTeams();
       if (opts.soundranging === true && opts.hide !== false) sim.ranging = true;
       if (opts.trucks === true) sim.trucks = true;
@@ -21400,9 +21492,9 @@
     /** Places one of the player's blocks in the setup step (and, where the rules take it, turns it to face). */
     place(id, x, y, face) {
       if (!this.me || !this.sim.setup) return false;
-      const ok3 = this.sim.command({ do: "land:place", units: [id], x, y, ...face !== void 0 ? { face } : {} }, this.me);
-      if (ok3) this.replace();
-      return ok3;
+      const ok4 = this.sim.command({ do: "land:place", units: [id], x, y, ...face !== void 0 ? { face } : {} }, this.me);
+      if (ok4) this.replace();
+      return ok4;
     }
     /**
      * The 3D field's houses and stone walls as laid (land fix 15 Dec, GROUND-5 and GROUND-13), for the drawn men only: the
@@ -21433,16 +21525,16 @@
      * has run. The men stand again (a reset piece), as their hiding may have changed.
      */
     hedges(hedges, gates) {
-      const ok3 = this.sim.hedgesOn(hedges, gates);
-      if (ok3) this.replace();
-      return ok3;
+      const ok4 = this.sim.hedgesOn(hedges, gates);
+      if (ok4) this.replace();
+      return ok4;
     }
     /** Ends the setup step: the clock may run. */
     begin() {
       if (!this.me || !this.sim.setup) return false;
-      const ok3 = this.sim.command({ do: "land:begin" }, this.me);
-      if (ok3) this.replace();
-      return ok3;
+      const ok4 = this.sim.command({ do: "land:begin" }, this.me);
+      if (ok4) this.replace();
+      return ok4;
     }
     /** The men stand somewhere new before the clock has run: every track starts again from where they stand now. */
     replace() {
@@ -21536,6 +21628,7 @@
         snipers: opts?.snipers === true,
         atguns: opts?.atguns === true,
         gunwise: opts?.gunwise === true,
+        tankwise: opts?.tankwise === true,
         ownkit: opts?.ownkit === true,
         soundranging: opts?.soundranging === true,
         shellwise: opts?.shellwise === true,
@@ -21611,6 +21704,7 @@
         snipers: o.snipers === true,
         atguns: o.atguns === true,
         gunwise: o.gunwise === true,
+        tankwise: o.tankwise === true,
         fog: !!o.fog,
         seen: o.seen ?? [],
         designYears: o.designYears ?? {},
@@ -21633,22 +21727,22 @@
       return live3 ? live3.to(t, maxSteps ?? 50) : none;
     },
     landOrder(c) {
-      const ok3 = need().order(c);
+      const ok4 = need().order(c);
       const o = c;
-      if (!ok3 && o.do === "land:wait" && o.units?.length) return { ok: ok3, why: need().waitWhy(Number(o.units[0])).why ?? "" };
+      if (!ok4 && o.do === "land:wait" && o.units?.length) return { ok: ok4, why: need().waitWhy(Number(o.units[0])).why ?? "" };
       const p = c;
-      if (!ok3 && o.do === "land:cut" && o.units?.length) return { ok: ok3, why: need().cutWhy(Number(o.units[0]), p.x, p.y) ?? "" };
-      if (!ok3 && o.do === "land:smoke" && o.units?.length) return { ok: ok3, why: need().smokeWhy(Number(o.units[0]), p.x0, p.y0, p.x1, p.y1) ?? "" };
-      if (!ok3 && o.do === "land:fallBack") return { ok: ok3, why: need().fallBackWhy() ?? "" };
-      if (!ok3 && need().fallingBack()) return { ok: ok3, why: "Your army is falling back: it takes no new orders." };
+      if (!ok4 && o.do === "land:cut" && o.units?.length) return { ok: ok4, why: need().cutWhy(Number(o.units[0]), p.x, p.y) ?? "" };
+      if (!ok4 && o.do === "land:smoke" && o.units?.length) return { ok: ok4, why: need().smokeWhy(Number(o.units[0]), p.x0, p.y0, p.x1, p.y1) ?? "" };
+      if (!ok4 && o.do === "land:fallBack") return { ok: ok4, why: need().fallBackWhy() ?? "" };
+      if (!ok4 && need().fallingBack()) return { ok: ok4, why: "Your army is falling back: it takes no new orders." };
       const n = c;
-      if (!ok3 && o.do === "land:patrol") return { ok: ok3, why: need().patrolWhy(Number(n.unit ?? o.units?.[0])) ?? "" };
-      if (!ok3) {
+      if (!ok4 && o.do === "land:patrol") return { ok: ok4, why: need().patrolWhy(Number(n.unit ?? o.units?.[0])) ?? "" };
+      if (!ok4) {
         const why = need().orderWhy(c);
-        return why ? { ok: ok3, why } : { ok: ok3 };
+        return why ? { ok: ok4, why } : { ok: ok4 };
       }
       const note = need().orderNote(c);
-      return note ? { ok: ok3, note } : { ok: ok3 };
+      return note ? { ok: ok4, note } : { ok: ok4 };
     },
     landWaitWhy(id) {
       return need().waitWhy(Number(id));
@@ -21668,8 +21762,8 @@
     },
     landPlace(id, x, y, face) {
       const why = need().canPlace(id, x, y);
-      const ok3 = need().place(id, x, y, face ?? void 0);
-      return { ok: ok3, why: ok3 ? "" : why ?? "Not now: the battle has begun." };
+      const ok4 = need().place(id, x, y, face ?? void 0);
+      return { ok: ok4, why: ok4 ? "" : why ?? "Not now: the battle has begun." };
     },
     landBegin() {
       return { ok: need().begin() };
@@ -21678,9 +21772,9 @@
       const l = need();
       const boxes = Array.isArray(solids) ? l.solids(solids) : 0;
       const over = Array.isArray(decks) ? l.decks(decks) : 0;
-      const ok3 = Array.isArray(hedges) && l.hedges(hedges, Array.isArray(gates) ? gates : []);
+      const ok4 = Array.isArray(hedges) && l.hedges(hedges, Array.isArray(gates) ? gates : []);
       const stems = Array.isArray(trunks) ? { trunks: l.trunks(trunks) } : null;
-      return { ok: ok3, hedges: l.sim.hedges.length, gates: l.sim.gates.length, solids: boxes, decks: over, ...stems };
+      return { ok: ok4, hedges: l.sim.hedges.length, gates: l.sim.gates.length, solids: boxes, decks: over, ...stems };
     },
     landResult() {
       return { over: live3?.sim.over ?? null };
