@@ -62,6 +62,11 @@ import * as everyRule from '../../../src/campaign/turn';
 // (the air war's rules by name too: a rule a later version adds is used when the rules have it, and not missed when they have not)
 import * as everyAirRule from '../../../src/campaign/air';
 import { gunsAlone, homeAlarms, type HomeAlarm } from '../../../src/campaign/danger';
+// (Release 2, "run the quiet months"; the campaign playtest of 24 December 2026, finding 1.) What can stop a run, as data
+// (quiet.ts); the warning's own title, to tell a country in danger from the other warnings; and the armies he can see.
+import { IN_DANGER } from '../../../src/campaign/danger';
+import { QUIET_MOST, QUIET_REASONS, quietLine, quietOrder, quietRowMark, quietRowSigns, quietTip, type QuietRowMark, type QuietSign } from '../../../src/campaign/quiet';
+import { visibleArmies } from '../../../src/campaign/turn';
 import { DEPTH, deskDef, deskRan, type DeskId } from '../../../src/campaign/depth';
 import { deskRuns } from '../../../src/campaign/desks';
 import { LEAGUE, leagueFounded, leagueMembers, type PathId } from '../../../src/campaign/league';
@@ -2712,6 +2717,7 @@ function start(options?: { human?: string | null; from?: number; view?: string; 
   monthBook = null;
   lastCard = null;
   todoStood = {};
+  quietRun = null; quietMark = null; quietCard = null; // (release 2, "run the quiet months": no run is carried into another war)
   // Air campaigns are set right after startOpen, as the war runners set them (TC_AC=1), so a war started here is the
   // war the gates measured.
   if (options?.view === 'grand') {
@@ -2780,7 +2786,9 @@ function save() {
   if (!lastMonth && !lastCard && !stood) return { text: saveGame(s) };
   const flags = s.flags as Record<string, unknown>;
   if (lastMonth) flags.monthReport = lastMonth;
-  if (lastCard) flags.monthCard = lastCard;
+  // (Release 2, "run the quiet months": the line a run laid on the card is the sitting's, and is not written into the
+  // save, so a war run by the press and the same months ended one by one give the same save text.)
+  if (lastCard) flags.monthCard = lastCard.quiet ? { ...lastCard, quiet: undefined } : lastCard;
   // (the chief's list: how long each standing job has been left, todoStood)
   if (stood) flags.todoStood = todoStood;
   // (A save keeps only the newest reports of each kind: the mark is moved back by as many as it leaves out, or a month
@@ -2886,6 +2894,7 @@ function load(text: string) {
   lastReel = -9;
   monthBook = bookKept;
   lastCard = kept.card;
+  quietRun = null; quietMark = null; quietCard = null; // (release 2, "run the quiet months": a loaded war begins with no run in hand)
   if (g.human && !humanUp(g)) {
     runOthers(g, null);
     arrive(g);
@@ -4543,6 +4552,13 @@ interface MonthCard {
    * page). All empty ('', false, '') when nothing is offered, and always on the older maps.
    */
   offersRow: { text: string; amber: boolean; act: string };
+  /**
+   * (Release 2, "run the quiet months"; the campaign playtest of 24 December 2026, finding 1.) On the card a run of
+   * quiet months stopped at: the one line it leads with ("Five quiet months passed: it is now March 1941. Stopped because:
+   * Italy has declared war on you.") and the short list of what the months he did not see brought. Absent on every
+   * other card.
+   */
+  quiet?: { line: string; list: string[] };
 }
 
 /** The mark kept as the player's month opened: what the card that closes it is counted from. */
@@ -4653,6 +4669,252 @@ function shownCard(s: Game, c: RuleCard): MonthCard {
   };
 }
 
+// ---- Run the quiet months (release 2) ----------------------------------------------------------------
+// (The campaign playtest of 24 December 2026, finding 1: "Small countries: years with nothing to decide". Greece,
+// Turkey and Hungary had 196 months with no battle and 53 without any order, and no press ended months until
+// something needed the player.) The screen's RUN QUIET MONTHS ends the month as ENTER does and, each time the next
+// month opens, asks TC.needsYou(): while nothing needs him it ends that month too, twelve at most for a press. The
+// months are ended by endMonth itself, one after another, so the war is the war he would have had by pressing ENTER
+// each time. Everything here only reads: what the player is shown (the chief's list, the red alarms, the month's own
+// card, the armies he can see), measured against how things stood as he handed the month over. Nothing of it is kept
+// in a save. Display only.
+
+/** How things stood for the player as he handed a month over: what the month now open is measured against. */
+interface QuietMark {
+  turn: number;
+  /** How long the war's lists were: what came after is the month's own. */
+  h: number; r: number; s: number; a: number; shore: number;
+  /** Who he was at war with, the provinces he held, and the provinces where he saw an enemy army on or beside his ground. */
+  war: string[]; held: number[]; front: number[];
+  /** The chief's list, each row by its class (quiet.ts), and how many formations stood offered to him. */
+  rows: QuietRowMark[]; offers: number;
+  /** How each campaign of his own stood, and its title. */
+  goals: string[]; aims: string[];
+}
+/** A run in hand: the months it has ended, the treasury and every province's holder as it began, and each ended month's news of the world. */
+interface QuietRun { months: number; pp: number; held: string[]; told: { month: string; lines: string[] }[] }
+let quietRun: QuietRun | null = null;
+let quietMark: QuietMark | null = null;
+/** The rules' own card of the month just closed, and the month it was made in: its warnings, deliveries and research are read from it. */
+let quietCard: { turn: number; card: RuleCard } | null = null;
+
+/** The provinces, on or beside ground the player holds, where he can see an army of a country he is at war with; each with whose it is. */
+function quietFront(s: Game, me: string): Map<number, string> {
+  const out = new Map<number, string>();
+  for (const a of visibleArmies(s)) {
+    if (a.mine || out.has(a.reg) || !atWar(s, me, a.nat)) continue;
+    const r = s.regions[a.reg];
+    if (r && (r.ctrl === me || r.nb.some((id) => s.regions[id]?.ctrl === me))) out.set(a.reg, a.nat);
+  }
+  return out;
+}
+
+/** The mark of a hand-over, or null where nobody is at the controls. Taken only while a run is in hand. */
+function quietMarkOf(s: Game): QuietMark | null {
+  const me = s.human && s.nations[s.human]?.alive ? s.nations[s.human] : null;
+  if (!me) return null;
+  let rows: QuietRowMark[] = [];
+  try { rows = todoRows(s).map(quietRowMark); } catch { rows = []; }
+  let offers = 0;
+  try { offers = offersLook(s).count; } catch { offers = 0; }
+  let front: number[] = [];
+  try { front = [...quietFront(s, me.id).keys()]; } catch { front = []; }
+  return {
+    turn: s.turn, h: s.headlines.length, r: s.reports.length, s: s.seaReports.length, a: s.airReports.length, shore: (s.shoreReports ?? []).length,
+    war: [...me.atWar], held: s.regions.filter((r) => r.ctrl === me.id).map((r) => r.id), front, rows, offers,
+    goals: GOAL_KEYS.map((key) => goalState(s, key)), aims: GOAL_KEYS.map((key) => goalOf(s, me.id, key)?.title ?? ''),
+  };
+}
+
+/** The words of the map's names, in small letters, asked for only when a row of the list is told as a sentence (quietSentence). */
+function quietNames(s: Game): (word: string) => boolean {
+  let known: Set<string> | null = null;
+  return (word: string): boolean => {
+    if (!known) {
+      const set = new Set<string>();
+      const add = (t: string): void => { for (const w of t.toLowerCase().split(/[^a-z\u00E0-\u00FF'-]+/)) if (w.length > 1) set.add(w); };
+      for (const r of s.regions) { add(r.name); try { add(townName(r)); } catch { /* the province's own name will do */ } }
+      for (const n of Object.values(s.nations)) { add(n.name); add(n.adj); }
+      // (words of the list's own sentences that are also part of some name on the map)
+      for (const w of ['the', 'of', 'and', 'is', 'in', 'at', 'to', 'an', 'on', 'new', 'road', 'way', 'army', 'town', 'towns', 'guard', 'open', 'peace', 'goal', 'league', 'enemy', 'ground', 'objective', 'last', 'your', 'with', 'are', 'has', 'have', 'no', 'lines', 'line', 'corps']) set.delete(w);
+      known = set;
+    }
+    return known.has(word);
+  };
+}
+
+/** Everything that needs the player as the month now open stands, each with its sentence (quiet.ts orders them). */
+function quietSigns(s: Game): QuietSign[] {
+  const out: QuietSign[] = [];
+  const me = s.human && s.nations[s.human]?.alive ? s.nations[s.human] : null;
+  if (!me || fallenNation || !humanUp(s)) return [{ key: 'over', why: 'Your country has fallen.' }];
+  const act = lastAct(s);
+  if (act?.winner) out.push({ key: 'over', why: `${upFirst(theName(s, act.winner))} has won the world.` });
+  // (The mark is the hand-over of the month that has just closed, or it is not used: a call with no run behind it
+  // is answered from what stands alone.)
+  const mark = quietMark && quietMark.turn === s.turn - 1 ? quietMark : null;
+  const stop = (t: string): string => (/[.!?]$/.test(t) ? t : `${t}.`);
+  // A red alarm stands on his home ground: the row's own first sentence.
+  const alarm = (homeAlarms(s, me.id) ?? []).find((a) => !!a.lines?.[0]);
+  if (alarm) out.push({ key: 'danger', why: stop(alarm.lines[0]) });
+  // The chief's list: a town besieged and a corps without supplies while they stand, the rest in the month it comes.
+  out.push(...quietRowSigns(todoRows(s), mark ? mark.rows : null, quietNames(s)));
+  if (!mark) return out;
+  // Warnings addressed to him since the hand-over, each as the month's news words it.
+  const warned = new Set<string>();
+  for (const h of s.headlines.slice(mark.h)) {
+    if (!h.warn || h.nat !== me.id || warned.has(h.warn)) continue;
+    warned.add(h.warn);
+    out.push({ key: 'warning', why: stop(`${h.warn}: ${quietTip(h.text)}`) });
+  }
+  // The card of the month just closed: the warnings it makes from the position itself (his country in danger, a
+  // seat's stake), what was delivered, and research done with a design team left idle.
+  const card = quietCard && quietCard.turn === s.turn ? quietCard.card : null;
+  if (card) {
+    for (const b of card.bands) {
+      if (b.word !== 'WARNING' || (b.title && warned.has(b.title))) continue;
+      out.push({ key: b.title === IN_DANGER ? 'danger' : 'warning', why: stop(b.title && b.title !== IN_DANGER ? `${b.title}: ${b.head}` : b.head) });
+    }
+    const done = card.home.filter((x) => !x.next);
+    if (done.length) {
+      const said = done.slice(0, 3).map((x) => `${x.bare ? '' : `${x.count} `}${x.bare ? x.text : lowFirst(x.text)}${x.place ? ` at ${x.place}` : ''}`);
+      out.push({ key: 'ready', why: `${upFirst(listNames(said))}${done.length > 3 ? ', and more' : ''}.` });
+    }
+    let idle = 0;
+    try { idle = staffRunsDesk(s, 'research' as DeskId) ? 0 : pictureIdle(s, me.id); } catch { idle = 0; }
+    if (card.research.length && idle > 0) out.push({ key: 'research', why: `Research complete: ${card.research[0]}. ${idle === 1 ? 'A design team is' : `${upFirst(inWords(idle))} design teams are`} idle.` });
+  }
+  // His wars: a country newly at war with him (it declared; or the war came another way, a pact's or an event's, and
+  // then no cause is guessed at), and a war that has ended.
+  const flag = (k: string): number => { const v = (s.flags as Record<string, unknown>)[k]; return typeof v === 'number' ? v : -1; };
+  for (const e of me.atWar) {
+    if (mark.war.includes(e)) continue;
+    out.push({ key: 'war', why: flag(`war:${e}:${me.id}`) >= mark.turn ? `${upFirst(theName(s, e))} has declared war on you.` : `You are now at war with ${theName(s, e)}.` });
+  }
+  for (const e of mark.war) {
+    if (me.atWar.includes(e)) continue;
+    out.push({ key: 'war', why: s.nations[e]?.alive ? `Your war with ${theName(s, e)} is over.` : `${upFirst(theName(s, e))}, your enemy, has fallen.` });
+  }
+  // His ground: a province he held at the hand-over is another's now (the capital told first), or one is newly his.
+  const held = new Set(mark.held);
+  for (const id of mark.held) {
+    const r = s.regions[id];
+    if (!r || r.ctrl === me.id) continue;
+    const seat = id === me.capital || (r.cap && r.owner === me.id);
+    out.push({ key: seat ? 'capital' : 'ground', why: `${seat ? townName(r) : r.name} has fallen to ${theName(s, r.ctrl)}.` });
+  }
+  const gained = s.regions.filter((r) => r.ctrl === me.id && !held.has(r.id));
+  if (gained.length) out.push({ key: 'ground', why: gained.length === 1 ? `${gained[0].name} is now yours.` : `${upFirst(inWords(gained.length))} provinces are now yours: ${listNames(gained.slice(0, 3).map((r) => r.name))}${gained.length > 3 ? ' and more' : ''}.` });
+  // His forces fought since the hand-over: on land, at sea, in the air, or his coast under an enemy fleet's guns.
+  const has = (side: { nat: string }[]): boolean => side.some((u) => u.nat === me.id);
+  const land = s.reports.slice(mark.r).find((r) => r.attNat === me.id || r.defNat === me.id || has(r.attackers) || has(r.defenders));
+  if (land) out.push({ key: 'battle', why: land.attNat === me.id ? `Your army attacked at ${land.regionName}.` : land.defNat === me.id ? `Your army was attacked at ${land.regionName}.` : `Your troops fought at ${land.regionName}.` });
+  const sea = s.seaReports.slice(mark.s).find((r) => r.attNat === me.id || r.defNat === me.id || has(r.att) || has(r.def));
+  if (sea) out.push({ key: 'battle', why: `Your ships fought: ${sea.zoneName}.` });
+  const air = s.airReports.slice(mark.a).find((r) => r.attNat === me.id || r.defNat === me.id || has(r.att) || has(r.def));
+  if (air) out.push({ key: 'battle', why: air.attNat === me.id ? `Your aircraft flew against ${air.place}.` : `Enemy aircraft came over ${air.place}.` });
+  const shore = (s.shoreReports ?? []).slice(mark.shore).find((r) => r.nat === me.id || s.regions[r.region]?.ctrl === me.id);
+  if (shore) out.push({ key: 'battle', why: shore.nat === me.id ? `Your ships shelled ${shore.place}.` : `Enemy ships shelled ${shore.place}.` });
+  // An enemy army he can see, on or beside his ground, in a province where none stood at the hand-over.
+  const stood = new Set(mark.front);
+  for (const [reg, nat] of quietFront(s, me.id)) {
+    if (stood.has(reg)) continue;
+    const r = s.regions[reg], adj = s.nations[nat]?.adj ?? 'Enemy';
+    const beside = r.ctrl === me.id ? null : r.nb.map((id) => s.regions[id]).find((x) => x?.ctrl === me.id);
+    out.push({ key: 'enemy', why: beside ? `${adj} troops now stand at ${r.name}, beside ${beside.name}.` : `${adj} troops now stand on your ground at ${r.name}.` });
+    break;
+  }
+  // Formations offered to him since the hand-over: the card's own row for them.
+  let offers = 0;
+  try { offers = offersLook(s).count; } catch { offers = 0; }
+  if (offers > mark.offers) out.push({ key: 'offer', why: stop(offersRowNow(s).text || 'Formations are offered to you') });
+  // A campaign of his own decided since the hand-over, in the news's own words; or a new one in its place.
+  const told = s.headlines.slice(mark.h).filter((h) => h.kind === 'goal' && h.nat === me.id);
+  GOAL_KEYS.forEach((key, i) => {
+    const title = goalOf(s, me.id, key)?.title ?? '';
+    if (goalState(s, key) !== mark.goals[i]) { if (told.length) out.push({ key: 'goal', why: stop(told[told.length - 1].text) }); }
+    else if (title && title !== mark.aims[i]) out.push({ key: 'goal', why: `A new goal: ${title}.` });
+  });
+  return out;
+}
+
+/**
+ * (Release 2, "run the quiet months".) Whether the month now open needs the player, and the first reason in plain
+ * words: what the screen asks after each month a run has ended. `reasons` is every reason that holds, the most
+ * pressing first (quiet.ts QUIET_REASONS is the whole list); `months` is how many months the run in hand has ended and
+ * `most` the most it may (`full` once it has). Reads only, and reads only what he is shown; asked twice it answers
+ * the same. A reading that fails stops the run: it never runs on blind.
+ */
+function needsYou() {
+  const s = game();
+  let signs: QuietSign[];
+  try { signs = quietOrder(quietSigns(s)); } catch { signs = [{ key: 'list', why: 'The staff could not read this month for you: look at it yourself.' }]; }
+  const months = quietRun ? quietRun.months : 0;
+  return { stop: signs.length > 0, why: signs.length ? signs[0].why : '', key: signs.length ? signs[0].key : '', reasons: signs.slice(0, 8), months, most: QUIET_MOST, full: months >= QUIET_MOST, known: QUIET_REASONS.length };
+}
+
+/** The screen's RUN QUIET MONTHS was pressed: from here each month's end keeps the hand-over's mark and its news of the world, until quietEnd. */
+function quietBegin() {
+  const s = game();
+  const me = s.human && s.nations[s.human]?.alive ? s.nations[s.human] : null;
+  quietMark = null;
+  quietRun = me && humanUp(s) ? { months: 0, pp: me.pp, held: s.regions.map((r) => r.ctrl), told: [] } : null;
+  return { ok: !!quietRun, most: QUIET_MOST };
+}
+
+/** A month of a run has closed (endMonth): it is counted, and its declarations of war and countries fallen or freed are kept for the list. */
+function quietNote(month: number, card: MonthCard | null): void {
+  if (!quietRun) return;
+  quietRun.months++;
+  const lines = card ? card.bands.filter((b) => b.kind === 'WAR' || b.kind === 'FALLEN' || b.kind === 'FREED').map((b) => b.text) : [];
+  quietRun.told.push({ month: turnToDate(month).label, lines });
+}
+
+/** The short list under a run's line: what the months whose cards he did not see brought. The last month's card is the one he reads, whole. */
+function quietMeanwhile(s: Game, run: QuietRun): string[] {
+  const out: string[] = [];
+  const unseen = run.told.slice(0, -1);
+  if (!unseen.length) return out;
+  const me = s.human ? s.nations[s.human] : null;
+  const num = (n: number): string => n.toLocaleString('en-US');
+  if (me && inHand(me.pp) !== inHand(run.pp)) out.push(`The treasury went from ${num(inHand(run.pp))} to ${num(inHand(me.pp))}.`);
+  // Provinces that changed hands elsewhere, counted by who holds them now.
+  const took = new Map<string, number>();
+  s.regions.forEach((r, i) => { if (r.ctrl !== run.held[i] && r.ctrl !== s.human && run.held[i] !== s.human) took.set(r.ctrl, (took.get(r.ctrl) ?? 0) + 1); });
+  if (took.size) {
+    const by = [...took.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+    const all = by.reduce((n, x) => n + x[1], 0);
+    const who = by.slice(0, 3).map(([nat, n]) => `${theName(s, nat)} took ${num(n)}`);
+    out.push(all === 1 ? `Elsewhere one province changed hands: ${theName(s, by[0][0])} took it.` : `Elsewhere ${num(all)} provinces changed hands: ${listNames(who)}${by.length > 3 ? ', others the rest' : ''}.`);
+  }
+  // The world's great news of those months, each with its month; what is over is counted, not lost (the Newsreel has it).
+  const news = unseen.flatMap((m) => m.lines.map((t) => `${m.month}: ${/[.!?]$/.test(t) ? t : `${t}.`}`));
+  out.push(...news.slice(0, 4));
+  if (news.length > 4) out.push(`And ${news.length - 4} more ${news.length - 4 === 1 ? 'line' : 'lines'} of the world's news.`);
+  return out;
+}
+
+/**
+ * A run of quiet months is over: `cause` is 'need' (something needs him: needsYou says what), 'most' (it reached its
+ * limit), 'asked' (he stopped it) or anything else (the screen stopped it). The answer is the one line the card leads
+ * with (quiet.ts quietLine) and the short list under it; both are laid on the card of the last month, which the
+ * screen then opens. With no run in hand, or one that ended no month, there is nothing to say.
+ */
+function quietEnd(cause?: string) {
+  const s = game();
+  const run = quietRun;
+  const need = run && run.months > 0 && cause === 'need' ? needsYou() : null;
+  quietRun = null;
+  quietMark = null;
+  if (!run || run.months < 1) return { ok: false, line: '', list: [] as string[], months: 0, to: '' };
+  const to = turnToDate(s.turn).label;
+  const line = quietLine(run.months, to, cause ?? '', need ? need.why : '');
+  let list: string[] = [];
+  try { list = quietMeanwhile(s, run); } catch { list = []; }
+  if (lastCard && !lastCard.opening) lastCard = { ...lastCard, quiet: { line, list } };
+  return { ok: true, line, list, months: run.months, to };
+}
+
 function endMonth() {
   const s = game();
   const h0 = s.headlines.length;
@@ -4682,6 +4944,9 @@ function endMonth() {
   } else {
     const air0 = lastAirReport(s), sea00 = lastSeaReport(s), month = s.turn, me = s.human;
     const fought0 = s.reports.length, had = s.waits ? s.regions.map((r) => r.ctrl) : null; // (release 2, stormwait.ts)
+    // (Release 2, "run the quiet months"; the playtest of 24 December 2026, finding 1.) While a run is in hand, how
+    // things stand as he hands the month over is kept, for TC.needsYou to measure the month that opens against. Read only.
+    if (quietRun) { try { quietMark = quietMarkOf(s); } catch { quietMark = null; } }
     if (onEve(s)) endEve(s);
     else {
       judgeGoals(s, s.human);
@@ -4877,9 +5142,15 @@ function endMonth() {
     void freed;
     // (The UI director's review of build 1628: no sentence is cut with three dots. The card's rows and boxes wrap and
     // grow here, so the rules give every line whole.)
-    month = fallen || !s.human ? null : shownCard(s, cardOfRules(s, monthBook ?? markBackTo(s, month0), s.human, { whole: true }));
-  } catch { month = null; }
+    // (Release 2, "run the quiet months": the rules' own card is kept beside the shown one while a run is in hand, for
+    // TC.needsYou to read its warnings, deliveries and research. The card itself is made exactly as before.)
+    const ruled = fallen || !s.human ? null : cardOfRules(s, monthBook ?? markBackTo(s, month0), s.human, { whole: true });
+    quietCard = ruled && quietRun ? { turn: s.turn, card: ruled } : null;
+    month = ruled ? shownCard(s, ruled) : null;
+  } catch { month = null; quietCard = null; }
   lastCard = month;
+  // (the month is counted for the run in hand, and its news of the world kept for the list a stop shows)
+  quietNote(month0, month);
   // (as his month opens, with its income in: the standing jobs the list shows him now)
   if (!fallen && s.human && humanUp(s)) { try { noteTodoOpened(s); } catch { /* the list is shown whole without it */ } }
   try { openMonthBook(s); } catch { monthBook = null; }
@@ -12207,6 +12478,9 @@ const battleTable = battleCalls({ game, attack: playerOrder(attack), raid: (k, t
   land, work: playerOrder(work), force, forceOrder: playerOrder(forceOrder), seaReach, bySeaWhy, ship, landingPlan, landOn: playerOrder(landOn, 'march'), record, roll, stance, railReach, rail: playerOrder(sayWhyInside(rail, 'said', (r) => !r.moved.length, (s, cs, [ids, to]) => railTip(ids, to).no || stayLine(s, cs)), 'rail'), railShow, railTip, province, raise: playerOrder(raise), fortify: playerOrder(fortify), cancel, declare, warPlan, diplomacy, court: courtNation, path: takePathOf, invite: inviteNation, page: pageWithNotes, act: playerOrder(actWithNotes, '', (action) => !staffAct(action)), abilities, research, tech, techStart, techStop, teams, bureau, generals, assign, promote: promoteIn, relieve: relieveOf, skill: skillUp, ledger, arsenal, order: playerOrder(order), starts, grand, nationsBook, start, save, peek, peekChart, load, view, reach: reachHand, marchPlan: lookOut(marchPlanOf), nextArmy: nextArmyOf, stand: standOf, hold: holdOf, stands: standsOf, stageGuns, stageCut, stageRecon, stageAgent, stageCaught, agentWhy, move: playerOrder(sayWhyInside(goOut(move), 'note', (r) => !r.moved.length, garrisonOrPlace), 'march'), previewAttack: lookOut(preview), attack: playerOrder(goOut(attack)), takeOutlook: lookOut(takeOutlook), take: playerOrder(goOut(take), 'march'), stormLook, storm: playerOrder(storm), gateAsk, gateOrder, gateLeft: gateLeftOf, approach: approachHand, garrisonWhy, sallyLook, sally: playerOrder(sally), endMonth: endMonthWithLessons, lead: lookOut(leadOf),
   // (Rules 84.3.3) FIRST COMMAND's notes, the Guide's list, the notebook, and the card lesson 1 lies on.
   lessonNow, lessonDeed: lessonDeedOf, lessonAct, notebook: lessonNotebook, guide: lessonGuide, openingCard,
+  // (Release 2, "run the quiet months"; the campaign playtest of 24 December 2026, finding 1.) What the screen's RUN
+  // QUIET MONTHS asks and tells: whether the month now open needs him, and a run's beginning and end.
+  needsYou, quietBegin, quietEnd,
   // The played battles (battle-bridge.ts): the field's own sims on the shared clock, each settled through the player's
   // own order, his attack or his raid, with what the field reports in place of the dice. Taken as his own deeds, as the
   // same orders given from the map are.
