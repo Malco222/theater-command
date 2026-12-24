@@ -143,6 +143,14 @@ public:
 	 */
 	void OrderLive(const FString& CommandJson);
 	void PlaceLive(int32 Block, double X, double Y, double Face);
+	/** Drawing up while he places his army (release 2): several blocks placed as one act, all of them or none
+	 * (LandCommand::General::PlaceMany's list); and his blocks in hand, or all of his, drawn up in a formation (its
+	 * word: line, two, wedge, column). The rules place them and name the one that cannot go. */
+	void PlaceManyLive(const FString& ListJson);
+	void DrawUpLive(const FString& Kind);
+	/** The map of the field pressed or dragged on (release 2): his view glides to that place on the field (metres,
+	 * held to the field), any unit followed let go; the film, where it has the screen, gives it back first. */
+	void GeneralMapLook(double FieldX, double FieldY);
 	void BeginFight();
 	/** The scene's state for the general's screen to change (his hand, what is armed): the screen's own. */
 	FLandBattleState* EditState() { return State.Get(); }
@@ -1034,10 +1042,20 @@ private:
 	/** A block carried in the setup step (-1 none), and its facing. */
 	int32 GeneralCarry = -1;
 	double GeneralCarryFace = 0.0;
+	/** The block carried is one of several in hand, with drawing up on (release 2): they are carried as one. */
+	bool bGeneralCarryAll = false;
+	/** A number group's key last pressed and when (real seconds; release 2): pressed again at once, the view glides to
+	 * its units. */
+	int32 GeneralGroupKey = 0;
+	double GeneralGroupAt = -10.0;
 	/** His last click on open ground with an order given there: when (real seconds) and where (pixels), for a second
 	 * click there that sends them at the double. */
 	double GeneralClickAt = -10.0;
 	FVector2D GeneralClickWhere = FVector2D::ZeroVector;
+	/** The free view (release 2): his unit last taken in hand by a click on the field and when (real seconds), for a
+	 * second click on it that locks the view on it. */
+	int32 GeneralPickBlock = -1;
+	double GeneralPickAt = -10.0;
 	/** Each frame, after the clock: the clipboard brought to the time shown, its tags and routes put on the screen. */
 	void ShowGeneral();
 	/** Field notes: the desk begun when his screen first comes up, its facts read this frame, the notebook written when
@@ -1087,6 +1105,12 @@ private:
 	 * "-TheaterLandViewsAt=<battle seconds>": -1 none; -2 not yet read) and how far it has gone. */
 	double ViewsCheckAt = -2.0;
 	int32 ViewsCheckStep = 0;
+	/** The Mac's check of the free view (release 2, "-TheaterLandFreeViewAt=<battle seconds>": -1 none; -2 not yet
+	 * read), how far it has gone, and the frames drawn and the real seconds gone since its last step. */
+	double FreeCheckAt = -2.0;
+	int32 FreeCheckStep = 0;
+	int32 FreeCheckFrames = 0;
+	double FreeCheckReal = 0.0;
 	/**
 	 * The film in a corner (release 2; Brian, 24 November 20:38Z): while he commands from his own view, the film
 	 * director's shot in a small window. A second picture of the field, drawn small through the film's lens every few
