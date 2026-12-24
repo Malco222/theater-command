@@ -86,9 +86,9 @@ describe('an army for two oceans: the switch', () => {
     for (const on of [false, true]) { setTwoOceans(h, on); expect(twoOceansHelp(h)).not.toMatch(/—|flag|staff/); }
   });
 
-  it('has its row in the ship list, OFF, and its switch under OPTIONS', () => {
+  it('has its row in the ship list, ON since Brian picked "Let America build its army" on 24 December, and its switch under OPTIONS', () => {
     const src = (f: string): string => readFileSync(`unreal/TheaterCommand/Source/TheaterCommand/${f}`, 'utf8');
-    expect(src('Release2Ship.cpp')).toMatch(/\{ TEXT\("twooceans"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("twooceansrule"\), false,/);
+    expect(src('Release2Ship.cpp')).toMatch(/\{ TEXT\("twooceans"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("twooceansrule"\), true,/);
     expect(src('Campaign/CampaignPlayerController.cpp').split('twooceansrule').length - 1).toBe(2);
     expect(src('Campaign/CampaignOptionShelves.h')).toContain('{ TEXT("twooceansrule"), TEXT("rivals") }');
     expect(src('Campaign/CampaignSession.cpp')).toContain('TryGetBoolField(TEXT("twooceans"), Out.bTwoOceans)');
