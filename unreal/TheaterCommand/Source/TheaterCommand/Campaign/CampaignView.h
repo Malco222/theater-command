@@ -1595,6 +1595,7 @@ struct FCampaignView
 	bool bTakenHeld = false; // (release 2, takenheld.ts) taken ground nobody holds goes back to its people (the switch as set)
 	bool bShoreFree = false; // (release 2, pacific.ts) a landing in the Pacific is bound by the country's own shipping, not history's dated landing ships (the switch as set)
 	bool bBerths = false; // (release 2, berths.ts) a raid on a harbour goes for the big ships, and a computer's fleet in a tense peace spends some months at sea (the switch as set)
+	bool bPostRoom = false; // (release 2, postroom.ts) a guard post of a few hundred men takes none of a province's five corps places and none of an island's room (the switch as set)
 	bool bWiderCall = false; // (release 2, wider.ts) the player of a smaller country may call up more of its people, at a price in income and political capital (the switch as set)
 	bool bExile = false; // (release 2, exile.ts) the player's government sails to his colonies and fights on when his home country falls (the switch as set)
 	bool bRoads = false; // (release 2, roads.ts) the computer's Japan chooses among several plans of war, the choice differing from war to war (the switch as set)

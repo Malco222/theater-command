@@ -159,6 +159,7 @@ import { PARLEY, parleyAccept, parleyAsk, parleyHas, parleySet, parleyView, parl
 import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/campaign/takenheld';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
+import { postroomSays, postroomSet, postsSay, setPostroom } from '../../../src/campaign/postroom';
 import { CUTOFF } from '../../../src/campaign/cutoff';
 import { EXILE, exileSet, setExile } from '../../../src/campaign/exile';
 import { WIDER, callWider, setWider, widerHint, widerSet, widerView, widerWords } from '../../../src/campaign/wider';
@@ -1284,6 +1285,8 @@ function drawView(step = false) {
     takenHeld: takenSet(s),
     // (Release 2, berths.ts) Whether a raid on a harbour goes for the big ships and a computer's fleet in a tense peace spends some months at sea (the switch as set: it reads in the grand campaign).
     berths: berthsSet(s),
+    // (Release 2, postroom.ts) Whether a guard post of a few hundred men takes none of a province's five corps places and none of an island's room (the switch as set: it reads on the whole-world chart, at the stops that keep no book).
+    postRoom: postroomSet(s),
     // (Release 2, wider.ts) Whether the player of a smaller country may call up more of its people than the yearly classes bring (the switch as set: it reads in the grand campaign).
     widerCall: widerSet(s),
     // (Release 2, exile.ts) Whether the player's government sails to his colonies and fights on when his home country falls (the switch as set: it reads on the whole-world chart).
@@ -5139,7 +5142,11 @@ function roomWho(s: Game, why: string, r: Region, nat: string): string {
   if (why !== `${r.name} has no room for another corps.`) return why;
   let who = '';
   try { who = holdersLine(s, r, nat); } catch { who = ''; }
-  return who ? `${why.slice(0, -1)}: ${who}.` : why;
+  // (Release 2, postroom.ts, behind its switch: where guard posts of his side stand there too and take none of the
+  // five places, the line ends by saying so, "The guard post there, 750 men, takes no room." Empty with it off.)
+  let posts = '';
+  try { posts = postsSay(s, r, nat); } catch { posts = ''; }
+  return who ? `${why.slice(0, -1)}: ${who}.${posts ? ` ${posts}` : ''}` : why;
 }
 /**
  * (The Pacific playtest of 24 December 2026: "a ship order for five corps moves three and says nothing of the two left
@@ -10368,6 +10375,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = berthsSet(s) ? BERTHS.says.on : BERTHS.says.off;
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'postroomrule') {
+    // (Release 2, postroom.ts) Guard posts take no room, switched in any month. Built switched off, for Brian to choose.
+    setPostroom(s, part[1] === 'on');
+    ok = true;
+    note = postroomSays(postroomSet(s));
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'widerrule') {
     // (Release 2, wider.ts) A wider call-up, switched in any month. Built switched off until it has been seen on the Mac.
     setWider(s, part[1] === 'on');
@@ -12833,6 +12847,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, berths.ts: Ships in harbour, 22 December 2026. Built switched off: its ship list row ships OFF until
   // Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
   berthsrule: (s) => setBerths(s, true),
+  // (Release 2, postroom.ts: Guard posts take no room, 24 December 2026. Built switched off: its ship list row ships
+  // OFF until Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
+  postroomrule: (s) => setPostroom(s, true),
   // (Release 2, takenheld.ts: Taken ground must be held, 22 December 2026. Its ship list row ships ON since Brian chose it that
   // day. The rule itself is off until this or the options row turns it on.)
   takenheldrule: (s) => setTaken(s, true),

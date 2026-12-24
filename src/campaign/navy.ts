@@ -54,6 +54,7 @@ import { harbourName } from './towns';
 import { HISTORY, bookDate, dialDraw, onBook, stopDef, stopOf, theatreOf, unitsFree } from './history';
 import { aloneLine, allied, thornGround, assess, atWar, capture, fights, friendlyUnits, gunsMayFollow, gunsRule, headline, hostileUnits, men, monthsUnfed, placeName, relocate, resolveBattle, roomForAll, routineNews, warning, placed, type Assessment } from './game';
 import { fits, islandOf, roomRefusal, roomSays } from './islands';
+import { placesTaken } from './postroom';
 import { traitFleet, traitSeaLoss } from './traits';
 import { SIEGE, apOutOfTown, arrive, besieged, besiegerOf, feeders, fieldCtrl, garrisonOf, roomIn, siegeRules, housed, whyNotTakeField } from './siege';
 import { harbourOpen, prizeOut } from './prizes';
@@ -1603,7 +1604,8 @@ export function whyNotLand(g: Game, cs: Corps[], to: Region): string | null {
   if (allied(g, nat, to.ctrl) || cs.some((c) => !atWar(g, c.nat, to.ctrl))) return `${to.name} is not enemy ground.`;
   // (Nor on ground the enemy's troops stand on by agreement with an owner any country of the force is at peace with: far.ts.)
   for (const c of cs) if (stationBars(g, c.nat, to)) return whyStationBars(g, c.nat, to);
-  if (cs.length > STACK) return `No more than ${STACK} corps can go ashore in one place.`;
+  // (Release 2, postroom.ts, behind its switch: guard posts of the force are not among the five. Off: cs.length.)
+  if (placesTaken(g, cs) > STACK) return `No more than ${STACK} corps can go ashore in one place.`;
   // (A row that goes with a corps of the force sails in that corps' lift: rider b604 to ruling 234, stations.ts.)
   // (Nor is a dated landing of the book, on the record's own shipping: rider b626.)
   const short = liftShort();

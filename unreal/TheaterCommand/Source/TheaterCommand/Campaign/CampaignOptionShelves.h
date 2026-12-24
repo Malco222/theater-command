@@ -83,7 +83,7 @@ namespace OptionShelves
 			{ TEXT("retrainrule"), TEXT("armies") }, { TEXT("owncorpsrule"), TEXT("armies") }, { TEXT("traitsrule"), TEXT("armies") }, { TEXT("habitsrule"), TEXT("armies") },
 			{ TEXT("handdownrule"), TEXT("armies") }, { TEXT("groupsrule"), TEXT("armies") }, { TEXT("gunsbyresearchrule"), TEXT("armies") }, { TEXT("realluckrule"), TEXT("armies") },
 			{ TEXT("tankstandrule"), TEXT("armies") }, { TEXT("tankworthrule"), TEXT("armies") }, { TEXT("pressedtanksrule"), TEXT("armies") },
-			{ TEXT("fromwaitrule"), TEXT("armies") }, { TEXT("takenheldrule"), TEXT("armies") }, { TEXT("widerrule"), TEXT("armies") },
+			{ TEXT("fromwaitrule"), TEXT("armies") }, { TEXT("takenheldrule"), TEXT("armies") }, { TEXT("postroomrule"), TEXT("armies") }, { TEXT("widerrule"), TEXT("armies") },
 			// ---- SUPPLY
 			{ TEXT("columns"), TEXT("supply") }, { TEXT("logistics:lorryShift"), TEXT("supply") }, { TEXT("logistics:wagons"), TEXT("supply") }, { TEXT("logistics:dumps"), TEXT("supply") },
 			{ TEXT("dumpfiresrule"), TEXT("supply") }, { TEXT("truereachrule"), TEXT("supply") },

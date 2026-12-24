@@ -91,6 +91,7 @@ import { clientWar, tiedPair } from './far';
 import { atomFallen, atomMonth, atomPress } from './atom';
 import { demandInstead, keepersOf, keptForces, pacificWar } from './pacific';
 import { fits, fitCount, islandOf, roomLeft, roomRefusal, roomSays, swapFits, swapRefusal, roomForDivision } from './islands';
+import { takesNoRoom } from './postroom';
 import { frontOfRow, onLiveFront } from './planfronts';
 import { bookKept } from './stations';
 import { floorWords, witherAt, witherDrop, witherFed, witherMonth, withered } from './wither';
@@ -722,8 +723,12 @@ export const friendlyUnits = (g: Game, r: Region, nat: string): Corps[] => r.uni
 export const fortRows = (g: Game): boolean => g.flags.open === 1 && g.flags.fortRows === 1;
 /** True for a fortress row under the fortress rows' rules: any corps of the fortress kind, every nation's, the book's rows and release 1's alike. */
 export const fortRow = (g: Game, u: Corps): boolean => u.kind === 'fort' && g.flags.fortRows === 1 && g.flags.open === 1;
-/** True for a corps that takes no place among the five a province holds: fortress troops, as engineers do not (06:12Z). */
-export const roomless = fortRow;
+/**
+ * True for a corps that takes no place among the five a province holds: fortress troops, as engineers do not (06:12Z).
+ * (Release 2, postroom.ts, behind its own switch: and a guard post in the field, a corps of a few hundred men, among
+ * the first few of its side there. With that switch off this is `fortRow` and nothing more.)
+ */
+export const roomless = (g: Game, u: Corps): boolean => fortRow(g, u) || takesNoRoom(g, u);
 /**
  * The fortress rows' share of a defence (06:15Z (a)), by their base strength against everyone's: their works face
  * every attacker, those come from behind as well, while the field corps in the intervals keep the outflanked rule.
