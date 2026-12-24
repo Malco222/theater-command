@@ -240,6 +240,12 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> LivelyBoughInk;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> PalmBoughInk;
+	/** The slabs of grass and flowers, and the corn's, which sway each their own way (release 2's trial "thickgrass",
+	 * LandGrass; M_LandGrass); none without the material or the word, and the grass is then the one before. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SlabInk;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SlabCornInk;
 	/** The corn's stalks near a low lens (M_LandStalks: lit as foliage, faded in past the lens and out where the bundles
 	 * take over; build_content.py); none without it, and then the corn keeps its bundles to the lens. */
 	UPROPERTY()
@@ -507,6 +513,8 @@ private:
 	 * StalkClear of it, only then: from above, a clearing would be a bald ring in the corn). */
 	bool bStalksMade = false;
 	bool bStalksShown = false;
+	/** The grass and the corn are this field's slabs (the trial "thickgrass": LandGrass, BaseMesh::bGrass). */
+	bool bSlabsLaid = false;
 	/** The shell holes (LandCrater): torn earth on the ground's own paint, one mesh a patch (a 64 m square of the
 	 * field, by its number), one section for each 24 of its holes. */
 	UPROPERTY()

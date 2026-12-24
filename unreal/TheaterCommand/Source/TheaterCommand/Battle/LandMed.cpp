@@ -778,6 +778,13 @@ namespace LandScape
 				return A - G * std::round(A / G);
 			}
 
+			/** (on trial, "thickgrass": which of its clutter is grass or corn) */
+			LandGrass::Slab SlabOf(int Slot) const override
+			{
+				using LandGrass::Slab;
+				return Slot == CGrass ? Slab::Tuft : Slab::None;
+			}
+
 			Grown Grow(const Spot& S, double Pick) const override
 			{
 				if (S.Drawn == 9 || S.Drawn == 11 || S.Kind == KWater) return Grown{};
