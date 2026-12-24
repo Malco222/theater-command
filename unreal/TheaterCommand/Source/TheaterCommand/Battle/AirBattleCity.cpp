@@ -38,14 +38,14 @@ void AAirBattle::CityRead()
 	}
 }
 
-void AAirBattle::CityStruck(double Now, double X, double Y, double Kilograms, const FString& Ground)
+void AAirBattle::CityStruck(double Now, double X, double Y, double Kilograms, const FString& OnWhat)
 {
 	FAirBattleState& S = *State;
 	if (!S.bCityBurns)
 	{
 		return;
 	}
-	if (const AirCityFire::Fire* Fire = S.City.Struck(Now, X, Y, Kilograms, std::string(TCHAR_TO_UTF8(*Ground))))
+	if (const AirCityFire::Fire* Fire = S.City.Struck(Now, X, Y, Kilograms, std::string(TCHAR_TO_UTF8(*OnWhat))))
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: fire %d takes hold at air %.1f s, %.0f m across."), Fire->Number + 1, Fire->LitAt, Fire->Across);
 	}
