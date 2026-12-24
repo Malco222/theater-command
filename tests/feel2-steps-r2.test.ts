@@ -52,6 +52,9 @@ describe('the second round\'s picture steps say what the rules give', () => {
     expect(entry.rows[0].title).toBe('\u25CB  2 research projects finished');
     expect(entry.rows[0].lines).toEqual(['1 finished today: one more to come. 2 of your research teams stand idle: open RESEARCH and give them work.']);
     says(entry.rows[0].lines[0]);
+    // (the screen the aim speaks of is one press away)
+    expect(entry.rows[0].buttons.map((b: { label: string; act: string }) => [b.label, b.act])).toEqual([['OPEN RESEARCH', 'open:research']]);
+    says(`with a button ${entry.rows[0].buttons[0].label}`);
   }, 60000);
 
   it('Finland: the board says what comes first, and the list has five rows', () => {

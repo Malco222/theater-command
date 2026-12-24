@@ -118,6 +118,8 @@ export interface DryHelp {
   peace?: boolean;
   /** Where the most of it goes: said after what would bring more in. */
   drain?: boolean;
+  /** Something to order on the RESEARCH screen: the page gives it a button that opens it. */
+  research?: boolean;
 }
 
 /** How far a field may lie from his ground to be called in reach: provinces by land, and a sea counted as one. */
@@ -228,7 +230,7 @@ function oilHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[
     for (const id of T.done) had += TECH.techs.find((t) => t.id === id)?.oil ?? 0;
     for (const r of g.regions) if (r.owner === nat && r.ctrl === nat && !r.overseas) works += workingFactories(g, r) * (1 - oilHeld(g, r));
     const gives = (plantRate(g, nat, had + next.oil!) - (had ? plantRate(g, nat, had) : 0)) * works;
-    if (gives >= 0.3) out.push({ text: T.work.some((w) => w.id === next.id) ? `Your design team is at work on ${next.name}: it will make about ${num(gives)} a month in your factories.` : `Research ${next.name}: it would make about ${num(gives)} a month in your factories.`, gain: gives, region: -1 });
+    if (gives >= 0.3) out.push({ text: T.work.some((w) => w.id === next.id) ? `Your design team is at work on ${next.name}: it will make about ${num(gives)} a month in your factories.` : `Research ${next.name}: it would make about ${num(gives)} a month in your factories.`, gain: gives, region: -1, research: true });
   }
   // Where the most of it goes, for what can be told to burn less. (The same playtest, J52: he flew no raid for a month to
   // save oil, and it saved none. An air group burns the same flying or idle, resources.ts oilUse, so that is said.)

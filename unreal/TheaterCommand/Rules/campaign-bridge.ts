@@ -9565,6 +9565,16 @@ function todoRoom<T extends { t: string }>(rows: TodoRow[], fold: (rows: TodoRow
   return bare;
 }
 
+/** The screen an aim's own words send him to, as a button on its row ("open RESEARCH and give them work"). None for an aim on the map: GO THERE is its way. */
+function aimDoor(id: string): Page['sections'][number]['rows'][number]['buttons'] {
+  const door = (label: string, act: string, tip: string) => [{ label, act, ok: true, tip }];
+  if (id === 'research') return door('OPEN RESEARCH', 'open:research', 'The design offices: put a team to work there.');
+  if (id === 'friend') return door('OPEN DIPLOMACY', 'open:diplomacy', 'The countries of the world, and what each would say to you today.');
+  if (id === 'trade') return door('TRADE AGREEMENTS', 'open:trade', 'What the commerce of your towns is traded for, and who would sign.');
+  if ((id === 'build' || id === 'army' || id === 'lift') && homeFrontOn()) return door('OPEN BUILD', 'open:home', 'Every town of yours on one board, with raising forces and everything on order.');
+  return [];
+}
+
 /** The fourth entry of the objectives page: NEXT AIM, its sentence, how it stands in figures and the months left. Null where the aims are off or none has been laid. */
 function aimSection(s: Game, me: string): Page['sections'][number] | null {
   const a = aimView(s, me);
@@ -9578,7 +9588,7 @@ function aimSection(s: Game, me: string): Page['sections'][number] | null {
     text: `${a.text}${a.state === 'open' ? '\nAn offer, never a duty: nothing is lost by leaving it, and another follows.' : ''}\n${standing}`,
     rows: [{
       nat: r ? r.ctrl : '', title: `${a.done ? '\u2713' : '\u25CB'}  ${a.label}`, lines: [a.line],
-      buttons: r ? [{ label: 'GO THERE', act: `goto:region:${r.id}`, ok: true, tip: 'Looks at the place on the map.' }] : [],
+      buttons: [...(r ? [{ label: 'GO THERE', act: `goto:region:${r.id}`, ok: true, tip: 'Looks at the place on the map.' }] : []), ...(a.state === 'open' && !a.done ? aimDoor(a.id) : [])],
     }],
   };
 }
