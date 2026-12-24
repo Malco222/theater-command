@@ -67,7 +67,7 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     expect(bare(before)[0]).toBe('NEXT AIM: TAKE KATOWICE');
     // (The Pacific playtest of the same day, find J61: with a red row on the list, what only offers him something, here
     // the idle design teams and the towns that can build, stands after every other job.)
-    const offers = (t: string): boolean => /DESIGN TEAMS|TOWNS CAN BUILD/.test(t), jobs = bare(before).slice(1);
+    const offers = (t: string): boolean => /DESIGN TEAMS|WORTH BUILDING IN$/.test(t), jobs = bare(before).slice(1);
     expect(jobs.filter(offers)).toHaveLength(2);
     expect(bare(after.slice(1))).toEqual([...jobs.filter((t) => !offers(t)), ...jobs.filter(offers)]);
     expect(after.some((r) => /CHORES|NEXT AIM/.test(r.t))).toBe(false);
