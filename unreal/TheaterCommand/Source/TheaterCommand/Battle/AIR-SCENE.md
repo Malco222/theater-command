@@ -3587,6 +3587,27 @@ with what they send (nothing of it is in any recording today, so every golden st
    chase-view, strike-marks, dead-engine and ace stills pick their own aircraft as before. `RideTypeOnly` in
    `AirBattle.cpp` and its one call where a ride is chosen: Unreal-only, not built in the cloud. Asked for by the Mac
    update, 23 December, to see the finer Dauntless's gunner and her stars close up (items 117 and 118).
+   **The picture of the moment** (24 December 2026; a picture run only, nothing in a battle he plays). The still
+   "10-dead-engine" rides a bomber whose engine is already dead, so no picture from the Mac had the wing going down or
+   the airscrew winding to its stop. The picture run now has "10b-engine-dies". `Battle/AirDiesShot.h` (plain C++,
+   flown by the tests) keeps every aircraft's dead engines from frame to frame; the frame a bomber shown and flying,
+   her bay shut, loses her first engine, one off her centre line, the run's eye goes to her at once, on the side of
+   that engine, in the ride view the dead-engine still uses. Her picture is taken `AirDiesShot::After` air seconds
+   later, 1.9 with the show's numbers as shipped: her wing 7.3 of its 8 degrees down and only just on its way back,
+   the airscrew at an eighth of its speed, a turn and a half an air second, its blades seen. It is taken only if it
+   shows what it is for: the airscrew feathered and its blades told as seen, and her wing 3 degrees or more down
+   toward it (`WingLeast`). If not, or if she falls, goes out of sight, opens her bay or loses the ride first, she
+   is let go and the next bomber's first engine is waited for. The eye goes to her only once the formations have
+   met, with the row on, with no ride, ships, guns or parachutes picture holding it and none due within 8 real
+   seconds (`DiesClear`); from then until her picture is taken or she is let go every other picture waits, two
+   seconds at a time, as a ride picture waits for the ships picture. Measured by `air_engine_out_test` at his pace:
+   over Bremen two such bombers are let go first (one of them for an airscrew that windmills unfeathered), the
+   third has it, 61 air seconds after the run up, her wing 5.9 degrees down and the blades turning 9 degrees a frame;
+   taken each as it comes the raid has 3 such moments, the Lancasters' 4, the Heinkels' 10; with the row off none.
+   On the Mac the eye will mostly be another picture's at Bremen's first, so look for her in the log: "engine dies
+   picture: the eye on key N", then "engine dies picture on key N: her wing X degrees down", or "let go". The lines
+   in `AAirBattle::TakeShots`, the eye's side in the ride view, and the new members are Unreal-only, not built in
+   the cloud; `air_engine_out_test` T4 pins them. Not yet seen on the Mac.
 124. **Aircraft that look flown** (release 2, 23 December 2026, small hours; the Battle rules card's new row
    `flyPlaneGrit`, ON in `Release2Ship.cpp` since Brian's yes on his card, 23 December 12:41Z, which the card ties to
    its looking right on his MacBook Air on Saturday 26 December (shipped OFF until then); -TheaterAirPlaneGrit on for
