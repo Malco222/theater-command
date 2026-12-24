@@ -9000,13 +9000,27 @@ function tradePage(s: Game): Page | null {
     ].filter(Boolean),
     buttons: [{ label: 'END IT', act: `trade:end:${d.nat}`, ok: up, tip: up ? 'Ends the agreement. The trading house is free for another.' : 'It is not your month.', danger: true }],
   }));
-  // (those that could be signed now first, then those wanting only a trading house or political capital, then the rest)
-  const rank = (o: { why: string | null; pays: number; poor: boolean; full: boolean; way: string }): number => (o.why === null ? 3e9 : o.poor || o.full ? 2e9 : o.way !== 'none' ? 1e9 : 0) + o.pays;
-  const offers: PageRow[] = b.offers.slice().sort((x, y) => rank(y) - rank(x)).slice(0, 16).map((o) => ({
-    nat: o.nat, title: `${o.name}  \u00B7  +${moneyWords(o.pays)} a month`,
-    lines: [o.route, o.why ?? ''].filter(Boolean),
-    buttons: [{ label: 'SIGN', act: `trade:sign:${o.nat}`, ok: up && o.why === null, tip: !up ? 'It is not your month.' : o.why ?? `Costs ${b.cost} political capital and one trading house on each side.` }],
+  // (The campaign playtest of 24 December 2026: sixteen countries stood under COUNTRIES YOU COULD SIGN WITH, each with a
+  // SIGN that could not be pressed.) Only a country that would sign today is an offer with a button. Those that want
+  // nothing but a trading house or political capital of his come next, the five best, with no button; the rest are told
+  // in a line for each reason, with a count.
+  const title = (o: { name: string; pays: number }): string => `${o.name}  \u00B7  +${moneyWords(o.pays)} a month`;
+  const byPay = b.offers.slice().sort((x, y) => y.pays - x.pays);
+  const offers: PageRow[] = byPay.filter((o) => o.why === null).slice(0, 16).map((o) => ({
+    nat: o.nat, title: title(o), lines: [o.route].filter(Boolean),
+    buttons: [{ label: 'SIGN', act: `trade:sign:${o.nat}`, ok: up, tip: up ? `Costs ${b.cost} political capital and one trading house on each side.` : 'It is not your month.' }],
   }));
+  const waits = byPay.filter((o) => o.why !== null && (o.poor || o.full)), away = byPay.filter((o) => o.why !== null && !o.poor && !o.full);
+  const lacks = waits.some((o) => o.full) ? 'A TRADING HOUSE FREE' : 'THE POLITICAL CAPITAL';
+  const groups = new Map<string, string[]>();
+  for (const o of away) {
+    // (what stands in the way on their side: a full house of his own hides it)
+    const why = whyNoTradeWith(s, s.human!, o.nat, new Map(), false) ?? o.why!;
+    const head = / has no trading house free\.$/.test(why) ? 'No trading house of their own free' : /^You are at war with /.test(why) ? 'At war with you'
+      : /^Feeling in /.test(why) ? 'Feeling runs too strongly against it' : /^No way is open /.test(why) ? 'No way open for the goods' : / will not sign with you\.$/.test(why) ? 'They will not sign with you' : why.replace(/\.$/, '');
+    groups.set(head, [...(groups.get(head) ?? []), theName(s, o.nat)]);
+  }
+  const some = (names: string[]): string => (names.length <= 5 ? listOf(names) : `${names.slice(0, 4).join(', ')} and ${names.length - 4} more`);
   return {
     id: 'trade', title: 'TRADE AGREEMENTS',
     headline: `${b.used} of ${b.houses} trading house${b.houses === 1 ? '' : 's'} in use  \u00B7  +${moneyWords(b.income)} a month`,
@@ -9014,7 +9028,12 @@ function tradePage(s: Game): Page | null {
     top: [{ label: 'TOWNS TO BUILD UP', act: 'open:towns', ok: true, tip: 'Where commerce buildings could go up.' }],
     sections: [
       { heading: 'AGREEMENTS IN FORCE', text: deals.length ? '' : 'None yet.', rows: deals },
-      { heading: 'COUNTRIES YOU COULD SIGN WITH', text: free > 0 ? `${free} trading house${free === 1 ? '' : 's'} free.` : 'Every trading house is in use: end an agreement or build more commerce to sign another.', rows: offers },
+      { heading: 'COUNTRIES YOU COULD SIGN WITH', text: `${free > 0 ? `${free} trading house${free === 1 ? '' : 's'} free.` : 'Every trading house is in use: end an agreement or build more commerce to sign another.'}${free > 0 && !offers.length ? ' No country can sign with you today.' : ''}`, rows: offers },
+      ...(waits.length ? [{
+        heading: `THEY WOULD SIGN IF YOU HAD ${lacks}`, text: waits.length > 5 ? `The five that would pay most, of ${waits.length}.` : '',
+        rows: waits.slice(0, 5).map((o): PageRow => ({ nat: o.nat, title: title(o), lines: [o.route, o.poor ? o.why! : ''].filter(Boolean), buttons: [] })),
+      }] : []),
+      ...(away.length ? [{ heading: 'NOT TODAY', text: `${away.length === 1 ? 'One more country has' : `${away.length} more countries have`} nothing to sign:\n${[...groups].map(([why, names]) => `${why}: ${some(names)}.`).join('\n')}`, rows: [] }] : []),
     ],
   };
 }

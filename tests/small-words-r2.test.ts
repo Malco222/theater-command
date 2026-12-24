@@ -98,3 +98,23 @@ describe('an idle research team is named for whose it is', () => {
     expect(row()?.t).toMatch(/DESIGN TEAMS? (IS|ARE) IDLE$/);
   });
 });
+
+describe('the trade page: a button only where a country would sign', () => {
+  interface Row { nat: string; title: string; lines: string[]; buttons: { label: string; ok: boolean }[] }
+  const sections = (): { heading: string; text: string; rows: Row[] }[] => (TC().page('trade') as { sections: { heading: string; text: string; rows: Row[] }[] }).sections;
+  it('no dead SIGN, and the others counted with their reason', () => {
+    start('GRE');
+    const book = (): Row[] => sections().find((x) => x.heading === 'COUNTRIES YOU COULD SIGN WITH')!.rows;
+    expect(sections().flatMap((x) => x.rows).flatMap((r) => r.buttons).filter((b) => b.label === 'SIGN' && !b.ok)).toEqual([]);
+    for (let i = 0; i < 9 && book().length; i++) expect((TC().act(`trade:sign:${book()[0].nat}`) as { ok: boolean }).ok).toBe(true);
+    // Every house is in use now (or the political capital is spent): nothing to press, and the page says what is wanting.
+    expect(book()).toEqual([]);
+    const wait = sections().find((x) => x.heading.startsWith('THEY WOULD SIGN IF YOU HAD'))!;
+    expect(wait.rows.length).toBeGreaterThan(0);
+    expect(wait.rows.length).toBeLessThanOrEqual(5);
+    expect(wait.rows.every((r) => r.buttons.length === 0)).toBe(true);
+    const rest = sections().find((x) => x.heading === 'NOT TODAY');
+    if (rest) expect(rest.text).toMatch(/^(One more country has|\d+ more countries have) nothing to sign:\n/);
+    expect(rest?.rows ?? []).toEqual([]);
+  });
+});
