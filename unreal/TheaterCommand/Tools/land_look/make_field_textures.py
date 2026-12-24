@@ -1,0 +1,198 @@
+"""
+Paints the two pictures of how a field lies (release 2, the row "fieldrows"), which M_LandFields (Tools/build_content.py,
+build_land_surface) lays over the fields' vertex colours. Everything here is made from numbers with a fixed seed: nothing
+is fetched and nothing copied.
+
+    python3 Tools/land_look/make_field_textures.py        (numpy and Pillow; about half a minute)
+
+writes, beside this script:
+
+T_LandLie.png      1024 px, about 40 m a repeat: T_LandPatch's own four numbers (make_ground_textures.py) painted again
+                   with something to see in them from the general's height: tufts at three sizes, each a little dome dark
+                   at its foot, ragged patches of dry seedheads and of clover, rank clumps, hoof-worn places. From 250 m
+                   up a pixel is some 20 cm of ground, where T_LandPatch holds only soft shapes a metre wide and more.
+                   R  value (0.5 as painted)   G  warmth: + dry and yellow, - lush and blue-green
+                   B  wear: where the grass is trodden or grazed to the soil (0 none)
+                   A  tussocks: the rank clumps the cattle leave (0 none)
+T_LandRows.png     1024 px, 24 m across the rows (u) by 64 m along them (v): a brightness, 0.5 "as painted".
+                   R  corn standing in its drill rows (18 cm), each pass of the drill (2.7 m) its own tone, an open seam
+                      between two passes, thin places
+                   G  stubble or mown hay: the cutter's swaths (1.6 m), straw along their middles, the wheels' lines
+                   B  ploughed land: the slices' lit crests and dark furrows (28 cm), clods, an open furrow every 8 m
+                   A  beet, potatoes, beans, maize: plants in rows (65 cm), here and there one missing
+
+Every picture repeats without a seam. Alpha is never 0, because Unreal's PNG import fills the colour of fully clear pixels.
+"""
+import os
+import numpy as np
+from make_ground_textures import coarse, save
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SEED = 19440
+
+
+def centred(x, spread):
+    """Numbers round a half, spread so (their standard deviation), kept within 0 and 1."""
+    return np.clip(0.5 + (x - x.mean()) / x.std() * spread, 0.0, 1.0)
+
+
+def normalised(x):
+    return ((x - x.mean()) / x.std()).astype(np.float32)
+
+
+# ------------------------------------------------------------------------------------------------ the lie of a field
+
+LIE = 2048        # (painted at twice its size and made smaller at the end)
+LIE_METRES = 40.0
+
+
+def noise(rng, low, high, power=1.0):
+    """Noise that repeats, its waves between LIE/high and LIE/low pixels long, their strength falling as 1/f**power."""
+    fx, fy = np.fft.rfftfreq(LIE) * LIE, np.fft.fftfreq(LIE) * LIE
+    f = np.hypot(fy[:, None], fx[None, :])
+    strength = np.where((f >= low) & (f <= high), 1.0 / np.maximum(f, 1.0) ** power, 0.0)
+    waves = np.fft.rfft2(rng.standard_normal((LIE, LIE)).astype(np.float32)) * strength
+    return normalised(np.fft.irfft2(waves, s=(LIE, LIE)))
+
+
+def cells(rng, k, wander_x, wander_y):
+    """k by k seeds, one to a square, jittered: each pixel's nearest one, and its distance to that and to the next (in
+    squares), every place first moved by the wander."""
+    ys, xs = np.mgrid[0:LIE, 0:LIE].astype(np.float32)
+    size = LIE / k
+    seed = rng.uniform(0.05, 0.95, (k, k, 2)).astype(np.float32) * size
+    y, x = ys + wander_y, xs + wander_x
+    row, column = np.floor(y / size).astype(np.int32), np.floor(x / size).astype(np.int32)
+    first = np.full((LIE, LIE), 1e9, np.float32)
+    second, near = first.copy(), np.zeros((LIE, LIE), np.int32)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            ny, nx = row + dy, column + dx
+            wy, wx = ny % k, nx % k
+            d = np.hypot(y - (ny * size + seed[wy, wx, 0]), x - (nx * size + seed[wy, wx, 1]))
+            closer = d < first
+            second = np.where(closer, first, np.minimum(second, d))
+            near = np.where(closer, wy * k + wx, near)
+            first = np.where(closer, d, first)
+    return near, first / size, second / size
+
+
+def lie(rng):
+    """T_LandLie's four numbers."""
+    def wander(k, by):
+        return noise(rng, k, 6 * k, 0.8) * by, noise(rng, k, 6 * k, 0.8) * by
+
+    value, warmth = np.zeros((LIE, LIE), np.float32), np.zeros((LIE, LIE), np.float32)
+    rank = noise(rng, 3, 40, 1.0)  # where it stands rank, and where it is grazed short
+    # the sward's tufts at three sizes: each a little dome of its own tone, dark where it meets the next
+    for metres, tone, rim, hue in ((0.16, 0.55, 0.5, 0.35), (0.34, 0.75, 0.8, 0.5), (0.8, 0.55, 0.55, 0.45)):
+        k = int(round(LIE_METRES / metres))
+        near, first, second = cells(rng, k, *wander(k, LIE / k * 0.28))
+        its_tone, its_hue = (rng.normal(0, 1, k * k).astype(np.float32) for _ in range(2))
+        dome = np.clip(1.0 - 2.0 * first / (first + second), 0.0, 1.0)
+        value += tone * its_tone[near] * np.clip(dome * 2.2, 0, 1) + rim * (np.sqrt(dome) - 0.55)
+        warmth += hue * its_hue[near]
+    # the blades, strongest where it is rank
+    blade = noise(rng, 220, 1000, 0.35)
+    value += blade * (0.55 + 0.12 * rank)
+    # patches with ragged edges: dry seedheads, pale; clover, low and dark
+    ragged = noise(rng, 30, 400, 0.9)
+    dry = 1.0 / (1.0 + np.exp(-(noise(rng, 4, 60, 1.15) + 0.22 * ragged - 0.75) * 7.0))
+    low = 1.0 / (1.0 + np.exp(-(noise(rng, 5, 70, 1.1) + 0.22 * ragged - 0.95) * 7.0))
+    value += 1.1 * dry - 1.0 * low + 0.28 * noise(rng, 2, 14, 0.8)
+    warmth += 1.5 * dry - 0.9 * low + 0.35 * noise(rng, 2, 14, 0.8)
+    # the rank clumps the cattle leave, gathered in some places
+    k = 70
+    near, first, _ = cells(rng, k, *wander(k, LIE / k * 0.22))
+    gathered = np.clip(0.35 + 0.6 * noise(rng, 2, 12, 0.9), 0, 1.4)
+    chance, reach = rng.random(k * k).astype(np.float32), 0.16 + 0.22 * rng.random(k * k).astype(np.float32)
+    clump = np.clip((reach[near] * (0.75 + 0.15 * ragged.clip(-1.5, 1.5)) - first) / 0.05, 0, 1) * (chance[near] < gathered * 0.42)
+    clump *= 0.65 + 0.35 * np.clip(1.0 - first / np.maximum(reach[near], 1e-3), 0, 1)
+    # the bare places, small and ragged, where hooves have poached it
+    wear = np.clip((noise(rng, 4, 40, 1.1) + 0.3 * ragged - 1.55) / 0.35, 0, 1) * (0.75 + 0.25 * np.clip(blade + 0.5, 0, 1))
+    return centred(value, 0.19), centred(warmth + 0.8 * wear, 0.17), np.clip(wear, 0, 1), np.clip(clump * (1.0 - wear), 0, 1)
+
+
+def halved(x):
+    return (x[::2, ::2] + x[1::2, ::2] + x[::2, 1::2] + x[1::2, 1::2]) / 4.0
+
+
+# ------------------------------------------------------------------------------------------------ the rows of a field
+
+ROWS = 1024
+ACROSS, ALONG = 24.0, 64.0  # metres (Battle/LandRowsChip.inl, Turned)
+
+
+def rows(rng):
+    """T_LandRows' four brightnesses: across the rows is axis 1, along them axis 0."""
+    def drift(across, along, power=1.0):
+        """Noise that repeats, no wave of it shorter than so many metres across the rows and along them."""
+        fx, fy = np.fft.rfftfreq(ROWS) * ROWS / ACROSS, np.fft.fftfreq(ROWS) * ROWS / ALONG
+        r = np.hypot(fy[:, None] * along, fx[None, :] * across)
+        strength = np.where((r <= 1.0) & (r > 0.0), np.maximum(r, 1e-3) ** -power, 0.0)
+        return normalised(np.fft.irfft2(np.fft.rfft2(rng.standard_normal((ROWS, ROWS))) * strength, s=(ROWS, ROWS)))
+
+    u, v = np.meshgrid((np.arange(ROWS) + 0.5) / ROWS * ACROSS, (np.arange(ROWS) + 0.5) / ROWS * ALONG)
+
+    def cut(count, wander):
+        """The width cut into so many rows that wander by so many metres: how far across its own each pixel is (0 to 1),
+        and which one it is."""
+        p = (u + wander) / ACROSS * count
+        k = np.floor(p).astype(int)
+        return p - k, k % count
+
+    def each(count):
+        """A number of its own for each row."""
+        return rng.normal(0.0, 1.0, count)
+
+    fine, ears = drift(0.03, 0.13, 0.2), drift(0.06, 0.2, 0.5)
+
+    # standing corn
+    wander = 0.05 * drift(4, 9)
+    f, k = cut(132, wander)
+    pass_f, pass_k = cut(9, wander)
+    seam = np.exp(-(np.minimum(pass_f, 1 - pass_f) * ACROSS / 9 / 0.12) ** 2)
+    corn = (0.55 * np.cos(2 * np.pi * (f - 0.5)) + 0.45 * each(132)[k] + 0.5 * each(9)[pass_k]
+            - 2.1 * seam * (0.55 + 0.45 * drift(0.8, 5, 0.6).clip(-1, 1.5)) + 0.75 * ears + 0.6 * fine
+            - 1.5 * np.clip(drift(0.5, 2.0, 0.8) - 1.6, 0, 1) + 0.5 * drift(1.2, 6, 0.9))
+
+    # stubble and mown hay
+    wander = 0.10 * drift(4, 11)
+    f, k = cut(15, wander)
+    straw = np.exp(-((f - 0.5 + 0.05 * drift(0.6, 1.5, 0.7)) / 0.16) ** 2)
+    wheels = np.exp(-((f - 0.06) / 0.035) ** 2) + 0.6 * np.exp(-((f - 0.90) / 0.03) ** 2)
+    stalks, _ = cut(132, wander)
+    swath = (1.9 * straw * (0.8 + 0.45 * drift(0.3, 0.9, 0.5)) - 1.2 * wheels + 0.5 * each(15)[k] + 0.3 * np.cos(2 * np.pi * stalks)
+             + 0.75 * drift(0.035, 0.3, 0.25) * (0.6 + 0.7 * straw) + 0.45 * fine)
+
+    # ploughed land
+    wander = 0.05 * drift(3, 8)
+    f, k = cut(86, wander + 0.03 * drift(0.25, 0.5, 0.5))
+    open_f, _ = cut(3, wander)
+    slices = np.where(f < 0.62, np.clip(np.sin(np.pi * f / 0.62), 0, 1) ** 0.7, -0.75)
+    opened = np.exp(-(np.minimum(open_f, 1 - open_f) * ACROSS / 3 / 0.28) ** 2)
+    plough = (slices + 0.35 * each(86)[k] + 0.95 * drift(0.09, 0.12, 0.3) + 0.4 * fine
+              - 1.9 * opened * (0.6 + 0.4 * drift(0.8, 5, 0.6).clip(-1, 1.5)) + 0.5 * drift(1.0, 4, 0.9))
+
+    # plants in rows
+    f, k = cut(37, 0.04 * drift(4, 9))
+    step = 0.32
+    count = int(ALONG / step)
+    place = (v + rng.uniform(0, step, 37)[k]) / step
+    which = np.floor(place).astype(int) % count
+    tone, grows = rng.normal(0, 1, (37, count))[k, which], rng.random((37, count))[k, which] > 0.06
+    leaf = np.exp(-((f - 0.5) / (0.17 + 0.03 * tone.clip(-1, 1))) ** 2) * (0.75 + 0.25 * np.cos(2 * np.pi * (place - np.floor(place) - 0.5))) * grows
+    plant = 3.0 * leaf * (1.0 + 0.18 * tone) + 0.6 * drift(0.06, 0.1, 0.3) * (0.5 + leaf) + 0.35 * fine
+
+    return centred(corn, 0.16), centred(swath, 0.17), centred(plough, 0.18), centred(plant, 0.2)
+
+
+def main():
+    value, warmth, wear, clump = (halved(x) for x in lie(np.random.default_rng(SEED)))
+    save(os.path.join(HERE, "T_LandLie.png"), [coarse(value, 6), coarse(warmth, 5), coarse(wear, 5), coarse(clump, 5, 1)])
+    corn, swath, plough, plant = rows(np.random.default_rng(SEED + 4))
+    save(os.path.join(HERE, "T_LandRows.png"), [coarse(corn, 6), coarse(swath, 6), coarse(plough, 6), coarse(plant, 6, 1)])
+
+
+if __name__ == "__main__":
+    main()

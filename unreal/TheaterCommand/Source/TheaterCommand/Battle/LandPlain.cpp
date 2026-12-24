@@ -771,6 +771,19 @@ namespace LandScape
 				}
 				return Word(C);
 			}
+			bool LiesInStrips(int C) const override { return Tilled(C) && C != Terrace; }
+			LandField::Lies LiesAt(const Spot& S, double& Angle) const override
+			{
+				using LandField::Lies;
+				if (!LiesInStrips(S.Crop)) return Lies::None;
+				const Strip St = StripOf(S);
+				Angle = St.Angle;
+				const int C = StripCrop(S, St);
+				if (C == Fallow) return Lies::Ploughed;
+				const Life L = ParcelLife(C, T0() + St.Jit);
+				if (!L.bUp) return L.Since < 1.5 ? Lies::Swaths : Lies::Ploughed;
+				return L.Crop == Soy || (L.Crop == Gao && L.High < 0.7) ? Lies::Planted : Lies::Standing;
+			}
 			bool IsCorn(int C) const override
 			{
 				// (the gaoliang over a man's head, the millet to his chest: a tank lays them flat)
