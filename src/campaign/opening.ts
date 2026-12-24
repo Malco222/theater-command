@@ -20,7 +20,7 @@ import openingsData from '../../data/campaign/openings.json';
 import type { Game, Nation } from './types';
 import { allied, atWar, bloc, fieldArmy, headline, homeLost, theName, warning } from './game';
 import { stopOf } from './history';
-import { acrossSea, bigEnough, covets, homeFrontier, numbersOn, wants } from './ownwars';
+import { acrossSea, bigEnough, bordering, covets, homeFrontier, numbersOn, wants } from './ownwars';
 import { noScript } from './noscript';
 import { SIGHT } from './intel';
 import { characterOf, monthly, ops, type Character, type Front, type Op } from './staff';
@@ -717,7 +717,12 @@ export function pounceTold(g: Game, nat: string, x: string, what: 'up' | 'off' |
   openingWatch.tell?.({ turn: g.turn, nat, on: x, what, why: r?.why, tied: r?.tied, with: r?.with, friend: r?.friend });
   if (what === 'go') {
     delete g.flags[key]; delete g.flags[warned];
-    if (own) { g.flags[`own:last:${nat}`] = g.turn; return `Its staff wants ${wants(g, nat, x)} and reckons its army the stronger.`; }
+    if (own) {
+      g.flags[`own:last:${nat}`] = g.turn;
+      // (A war begun with ships does not wait a year to look for its beach: staff.ts seaFoe, as for a claim across the sea.)
+      if (!bordering(g, nat, x)) g.flags[`st:claim:${nat}`] = Object.keys(g.nations).indexOf(x) + 1;
+      return `Its staff wants ${wants(g, nat, x)} and reckons its army the stronger.`;
+    }
     // (Said so that it is true of a country that took a part as of one that took the whole.)
     if (r?.why === 'took' && r.friend) return `It means to take back what ${x === me ? 'you' : nameOf(g, x)} took from ${nameOf(g, r.friend)}.`;
     if (r?.why === 'help' && r.friend) return `It comes in to take the weight off ${r.friend === me ? 'you' : nameOf(g, r.friend)}.`;
