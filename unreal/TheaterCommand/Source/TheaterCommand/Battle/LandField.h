@@ -126,7 +126,7 @@ namespace LandField
 		 * frame rate: words between commas ("houses": the bocage's farmhouses, barns and byres built to the vehicles' detail, LandHouse, kit
 		 * models drawn by level in place of their plain built boxes; "church": a church in the farmland's villages; "walltop": Italy's walls
 		 * broken along their tops; "spruce": the winter spruce dark from above; "edge": the woods beyond the field held
-		 * back from its edge along a wandering line; "kunai": a plume on one kunai clump in six; "wet": the thaw's wet ground where Weather lays the mud; "worn" and "captured": LandMen's uniforms that age and LandKit's captured kit, set by LandBattle; "runs": LandMen's run styles, each man his own runner; "city": LandScape's ruined city look where the rules laid a town or a city with streets; "ruinash": the steppe's burnt-out cottages on burnt ground laid for each; "rollingground": gentle rises and dips over the fields), or "all". The game's "-TheaterLandTrial=", the cloud test's LAND_FIELD_TRIAL. Empty:
+		 * back from its edge along a wandering line; "kunai": a plume on one kunai clump in six; "wet": the thaw's wet ground where Weather lays the mud; "worn" and "captured": LandMen's uniforms that age and LandKit's captured kit, set by LandBattle; "runs": LandMen's run styles, each man his own runner; "city": LandScape's ruined city look where the rules laid a town or a city with streets; "ruinash": the steppe's burnt-out cottages on burnt ground laid for each; "worndown": the cattle's paths worn into the ground's own mesh, not laid on it in pieces; "rollingground": gentle rises and dips over the fields), or "all". The game's "-TheaterLandTrial=", the cloud test's LAND_FIELD_TRIAL. Empty:
 		 * every ground as passed.
 		 */
 		std::string Trial;
@@ -620,6 +620,12 @@ namespace LandField
 		 * the eye (some 40 to 80 m): about one thing a square metre in grass, two in standing corn.
 		 */
 		void Clutter(double X0, double Y0, double X1, double Y1, std::vector<Placed>& Out) const;
+		/**
+		 * Where the cattle's paths are trodden bare in a box: a place every half metre along them, none where one is
+		 * grassed over, none under snow. The same places whether the clutter lays their earth in pieces or the ground
+		 * itself is worn along them (on trial, "worndown").
+		 */
+		void TroddenIn(double X0, double Y0, double X1, double Y1, std::vector<std::pair<double, double>>& Out) const;
 		/**
 		 * Burnt ground for the clutter (the scorch layer's, LandScorch): a round at X, Y in which the near clutter thins
 		 * and dries. Within Core metres 3 things in 10 stay (the same ones each time, by each thing's own number); from

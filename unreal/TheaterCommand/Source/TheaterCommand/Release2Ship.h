@@ -26,8 +26,10 @@
  * - A console variable: set to 1 at start.
  *
  * For a test run, -TheaterR2Off leaves the whole list off (release 2 as it was before this list: everything as its own
- * switch has it) and -TheaterR2Without=Key,Key leaves the named ones off. A feature that the list holds off can still
- * be turned on for a run by typing its own launch words.
+ * switch has it), -TheaterR2Without=Key,Key leaves the named ones off, and -TheaterR2With=Key,Key turns on the named
+ * ones that the list holds off, beside all that ship (not a grand campaign rule, which a war would keep). A launch-word
+ * feature that the list holds off can also be turned on by typing its own words; a ground look on trial cannot, since a
+ * -TheaterLandTrial= typed on the launch takes the place of all the others.
  */
 namespace Release2Ship
 {
