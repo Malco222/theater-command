@@ -44,8 +44,18 @@ The Soviet man was made first and has his own first two steps, `sov.py` and `dre
 that all of them share (`T_Cloth_Weave.png`), once. `man.py` reads a soldier file, `scene.py`, `look2.py`, `squad.py`,
 `draw.py`, `filed.py` and `render.cjs` draw one.
 
-`gaits/` holds each man's extra ways of running. They come from `run_styles/gaits.py`, which is not on this branch but in
-commit 02ca7cb92 (`python3 gaits.py` there, one file a soldier).
+`gaits/` holds each man's extra ways of running, one file a soldier, from `run_styles/gaits.py`.
+
+A section's machine gunner is made in five steps, here the British one with his Bren (`mg_gun_bren.py` draws the gun; the row
+`gunners` shows him in the game):
+
+    python3 ../mg_gunners.py --build UK --out OUT      his rifleman's file with the gun, and its gore twin
+    python3 ../run_styles/gaits.py --stage OUT2 UK_lmg --src OUT      how he runs with it: soldier_UK_lmg.gaits.json
+    (both of OUT's files into Content/Models/Soldiers, the gaits into gaits/)
+    python3 kin.py UK_lmg                              dressed like the rest of his army
+    python3 limbs.py UK_lmg                            and his uniform torn
+
+`gaits.py` ends with FAIL where a gun's butt is too long or too deep: it runs into his hip as he runs tired.
 
 After a change: `Tools/build_content.sh` brings the pictures in (`TC_REBUILD=M_LandCloth,M_LandClothFar` makes them and the
 two materials again), and `Tools/land_show/run.sh` runs `land_cloth_test.cpp`, which reads every file here, draws whole

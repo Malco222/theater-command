@@ -11,6 +11,7 @@
 // Usage: land_hands_test <Content folder> <battle folder> [--from T] [--to T] [--shot <file.bin> <block> <k> <T>] ...
 // (--every N: the battle's teams take every machine gun and mortar there is in turn, from the Nth on, not their own army's)
 // (--shot: the gun, her crew and her rounds at battle time T as triangles, for picture.cjs; --old: with the switch off)
+// (--scene <file.bin> <T> <x> <y> <r>: every man and vehicle within r metres of a place at battle time T, in the same form)
 
 #include "Battle/Fates.h"
 #include "Battle/LandFeed.h"
@@ -201,6 +202,8 @@ int main(int Argc, char** Argv)
 	bool bOld = false;
 	int Every = -1;
 	std::vector<Want> Wants;
+	struct SceneAt { std::string File; double T, X, Y, R; bool bDone = false; };
+	std::vector<SceneAt> Scenes;
 	for (int I = 3; I < Argc; ++I)
 	{
 		const std::string A = Argv[I];
@@ -208,6 +211,11 @@ int main(int Argc, char** Argv)
 		else if (A == "--to" && I + 1 < Argc) To = std::atof(Argv[++I]);
 		else if (A == "--old") bOld = true;
 		else if (A == "--every" && I + 1 < Argc) Every = std::max(0, std::atoi(Argv[++I]));
+		else if (A == "--scene" && I + 5 < Argc)
+		{
+			Scenes.push_back({ Argv[I + 1], std::atof(Argv[I + 2]), std::atof(Argv[I + 3]), std::atof(Argv[I + 4]), std::atof(Argv[I + 5]) });
+			I += 5;
+		}
 		else if (A == "--shot" && I + 4 < Argc)
 		{
 			Wants.push_back({ Argv[I + 1], std::atoi(Argv[I + 2]), std::atoi(Argv[I + 3]), std::atof(Argv[I + 4]) });
@@ -552,6 +560,30 @@ int main(int Argc, char** Argv)
 					std::printf("\n");
 				}
 			}
+		}
+		for (SceneAt& W : Scenes)
+		{
+			if (W.bDone || T + Dt / 2.0 <= W.T) continue;
+			W.bDone = true;
+			Soup Out;
+			Out.X = W.X; Out.Y = W.Y; Out.Z = HeightAt(W.X, W.Y);
+			int Men = 0, Cars = 0;
+			for (int Man = 0; Man < C.Count(); ++Man)
+			{
+				double X = 0.0, Y = 0.0; float F = 0.f;
+				C.RulesPlaceOf(Man, X, Y, F);
+				if (!C.Visible(Man) || std::hypot(X - W.X, Y - W.Y) > W.R) continue;
+				Out.Man(C, Man); ++Men;
+			}
+			for (const LandKit::Vehicle& V : All)
+			{
+				if (V.Bodies().empty()) continue;
+				const LandKit::V3 P = V.Bodies()[0].Point(LandKit::V3(0, 0, 0));
+				if (std::hypot(P.X - W.X, P.Y - W.Y) > W.R) continue;
+				Out.Gun(V); ++Cars;
+			}
+			std::printf("scene %s t %.1f: %d men, %d vehicles, %zu triangles\n", W.File.c_str(), T, Men, Cars, Out.All.size() / 3);
+			if (!Out.Write(W.File)) Fail("cannot write %s", W.File.c_str());
 		}
 		for (Want& W : Wants)
 		{
