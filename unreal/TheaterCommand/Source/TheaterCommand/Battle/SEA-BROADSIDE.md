@@ -1,4 +1,4 @@
-# A broadside true to life (release 2, row `seabroadside`, OFF until the Mac has shown it and the owner has said yes)
+# A broadside true to life (release 2, row `seabroadside`, ON by the owner's choice of 24 December 2026, off again if the Mac shows it wrong or slow)
 
 The owner, 24 December 2026: "For the battleships in the sea battles, should they rock back a little bit when after they
 fire their main cannons or is that not realistic?" This page has the figures, what the game does with them, and where the
