@@ -32,7 +32,7 @@ CLOSE = {"cockpit": ((2.2, -3.6, 0.9), (-0.1, -0.1, -0.25), 50, -30.0),
 SQUADRON = 11                                          # (the middle one of AirHullOwn::DirtOf's dozen)
 
 
-def mark(tag, r, px):
+def mark(tag, r, px, ink="F2F0E8"):
     """a country's mark, r metres its radius: (picture, width, height) or None for one that is not drawn here"""
     import marks as K
     disc = lambda q: Point(0, 0).buffer(q, 96)
@@ -56,7 +56,7 @@ def mark(tag, r, px):
     if tag.startswith("UK") or tag.startswith("FRA"):
         w = 2 * r + 0.02; out, inn = ((22, 32, 58), (140, 30, 26)) if tag.startswith("UK") else ((140, 30, 26), (22, 32, 58))
         return K.draw([(disc(r), out), (disc(r * 0.66), K.WHITE), (disc(r * 0.34), inn)], w, w, px), w, w
-    if tag == "#": return K.word("24", r, 0.15 * r, px, K.WHITE)      # (r is a number's whole height: CampaignMiniatures.cpp, PaintedNumerals)
+    if tag == "#": return K.word("24", r, 0.15 * r, px, tuple(int(ink[i:i + 2], 16) for i in (0, 2, 4)))      # (r is a number's whole height: CampaignMiniatures.cpp, PaintedNumerals)
     return None
 
 
@@ -86,7 +86,7 @@ def main():
                 else: L(q, n.inputs[i])
             return n.outputs[0]
         for k in D["marks"]:
-            got = mark(k["tag"], k["radius"], 240)
+            got = mark(k["tag"], k["radius"], 240, D.get("number_ink", "F2F0E8"))
             if got is None: continue
             a, w, h = got; im = bpy.data.images.new("mark", a.shape[1], a.shape[0], alpha=True); im.pixels.foreach_set((a[::-1].astype(np.float32) / 255).ravel()); im.pack()
             x, y, z = k["at"]; wing = k.get("place") == "wing"

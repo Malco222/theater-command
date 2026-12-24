@@ -280,6 +280,7 @@ namespace AirHull
 			{
 				Corners.push_back(Painted(Stars, I));
 			}
+			AirHullPack::WaysOf(Corners);
 			// (over a group's colours: a tail in them carries her number)
 			const int32 Under = Coat.Points.Num() > 0 ? 1 : 0;
 			const std::vector<uint8_t> Coats = AirHullPack::CoatsUnder(Corners);

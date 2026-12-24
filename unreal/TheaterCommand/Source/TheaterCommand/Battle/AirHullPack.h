@@ -432,6 +432,7 @@ namespace AirHullPack
 	{
 		V3 At, Out;
 		uint8_t Rgb[3] = { 255, 255, 255 };
+		V3 Way = {}; // (a marking's: the way it is set down on her there, WaysOf; nothing for Out)
 	};
 
 	/** The longest edge paint is laid with, metres; how far an edge may cut across her curve, and the shortest cut for it; how far the battle's shape may lie off
@@ -446,34 +447,35 @@ namespace AirHullPack
 	constexpr double FarInkEdge = 0.5, FarInkBend = 0.003, FarInkCoat = 0.0035;
 	inline double LiftOf(int Level, int Over) { return Level == 0 ? InkLift[0] + InkCoat * Over : InkLift[Level] + FarInkBend + FarInkCoat * Over; }
 
-	/** How many coats lie under each triangle of a list of markings, given the bottom coat first as they are painted: a run
-	 * of touching triangles of one colour is one coat, and lies on the coats before it that it meets. One a triangle. */
-	inline std::vector<uint8_t> CoatsUnder(const std::vector<Painted>& Corners)
+	/** One coat of a list of markings, its triangles from First up to End and the room it takes: a run of touching triangles of
+	 * one colour. */
+	struct CoatRun
 	{
-		struct Box
+		size_t First = 0, End = 0;
+		V3 Low, High;
+		int Over = 0;
+		bool Meets(const CoatRun& O, double Near) const
 		{
-			V3 Low, High;
-			int Over = 0;
-			bool Meets(const Box& O, double Near) const
-			{
-				return Low.X < O.High.X + Near && O.Low.X < High.X + Near && Low.Y < O.High.Y + Near && O.Low.Y < High.Y + Near && Low.Z < O.High.Z + Near && O.Low.Z < High.Z + Near;
-			}
-			void Add(const V3& P)
-			{
-				Low = { std::min(Low.X, P.X), std::min(Low.Y, P.Y), std::min(Low.Z, P.Z) };
-				High = { std::max(High.X, P.X), std::max(High.Y, P.Y), std::max(High.Z, P.Z) };
-			}
-		};
-		std::vector<uint8_t> Each(Corners.size() / 3, 0);
-		std::vector<Box> Laid;
-		for (size_t T = 0; T < Each.size();)
+			return Low.X < O.High.X + Near && O.Low.X < High.X + Near && Low.Y < O.High.Y + Near && O.Low.Y < High.Y + Near && Low.Z < O.High.Z + Near && O.Low.Z < High.Z + Near;
+		}
+		void Add(const V3& P)
 		{
-			const size_t First = T;
-			Box Coat;
+			Low = { std::min(Low.X, P.X), std::min(Low.Y, P.Y), std::min(Low.Z, P.Z) };
+			High = { std::max(High.X, P.X), std::max(High.Y, P.Y), std::max(High.Z, P.Z) };
+		}
+	};
+	inline std::vector<CoatRun> CoatsOf(const std::vector<Painted>& Corners)
+	{
+		std::vector<CoatRun> All;
+		const size_t Triangles = Corners.size() / 3;
+		for (size_t T = 0; T < Triangles;)
+		{
+			CoatRun Coat;
+			Coat.First = T;
 			Coat.Low = Coat.High = Corners[T * 3].At;
-			for (; T < Each.size() && std::memcmp(Corners[T * 3].Rgb, Corners[First * 3].Rgb, 3) == 0; ++T)
+			for (; T < Triangles && std::memcmp(Corners[T * 3].Rgb, Corners[Coat.First * 3].Rgb, 3) == 0; ++T)
 			{
-				Box One;
+				CoatRun One;
 				One.Low = One.High = Corners[T * 3].At;
 				One.Add(Corners[T * 3 + 1].At);
 				One.Add(Corners[T * 3 + 2].At);
@@ -481,14 +483,48 @@ namespace AirHullPack
 				Coat.Add(One.Low);
 				Coat.Add(One.High);
 			}
-			for (const Box& Old : Laid)
+			Coat.End = T;
+			All.push_back(Coat);
+		}
+		return All;
+	}
+
+	/** How many coats lie under each triangle of a list of markings, given the bottom coat first as they are painted: a coat
+	 * lies on the coats before it that it meets. One a triangle. */
+	inline std::vector<uint8_t> CoatsUnder(const std::vector<Painted>& Corners)
+	{
+		std::vector<uint8_t> Each(Corners.size() / 3, 0);
+		std::vector<CoatRun> Coats = CoatsOf(Corners);
+		for (size_t C = 0; C < Coats.size(); ++C)
+		{
+			CoatRun& Coat = Coats[C];
+			for (size_t Old = 0; Old < C; ++Old)
 			{
-				if (Old.Meets(Coat, 0.01)) Coat.Over = std::max(Coat.Over, Old.Over + 1);
+				if (Coats[Old].Meets(Coat, 0.01)) Coat.Over = std::max(Coat.Over, Coats[Old].Over + 1);
 			}
-			std::fill(Each.begin() + static_cast<std::ptrdiff_t>(First), Each.begin() + static_cast<std::ptrdiff_t>(T), static_cast<uint8_t>(std::min(Coat.Over, MostCoats)));
-			Laid.push_back(Coat);
+			std::fill(Each.begin() + static_cast<std::ptrdiff_t>(Coat.First), Each.begin() + static_cast<std::ptrdiff_t>(Coat.End), static_cast<uint8_t>(std::min(Coat.Over, MostCoats)));
 		}
 		return Each;
+	}
+
+	/** The way each coat of a list of markings is set down on her: the middle of the ways its triangles face, one for the whole
+	 * coat, so that two triangles set their shared edge down in one place. (A slab's inner face goes the other way; its rim,
+	 * square to both, is little and evens out.) */
+	inline void WaysOf(std::vector<Painted>& Corners)
+	{
+		for (const CoatRun& Coat : CoatsOf(Corners))
+		{
+			const V3 First = Corners[Coat.First * 3].Out;
+			V3 Sum;
+			for (size_t T = Coat.First; T < Coat.End; ++T)
+			{
+				const Painted* C = &Corners[T * 3];
+				const double Wide = (C[1].At - C[0].At).Cross(C[2].At - C[0].At).Size();
+				Sum = Sum + C[0].Out * (C[0].Out.Dot(First) < 0.0 ? -Wide : Wide);
+			}
+			const V3 Way = Sum.Unit(First);
+			for (size_t K = Coat.First * 3; K < Coat.End * 3; ++K) Corners[K].Way = Way * (Corners[K].Out.Dot(Way) < 0.0 ? -1.0 : 1.0);
+		}
 	}
 
 	/** One triangle more of paint. */
@@ -538,11 +574,11 @@ namespace AirHullPack
 		uint8_t Over = 0;
 		bool bMark = false;
 
-		/** A corner and where on her skin it lies. */
+		/** A corner and where on her skin it lies: her nearest skin, and where it is set down (a marking's: Straight). */
 		struct Spot
 		{
 			Painted Is;
-			Skin::Place On;
+			Skin::Place On, In;
 			bool bOn = false;
 		};
 
@@ -551,7 +587,28 @@ namespace AirHullPack
 			Spot S;
 			S.Is = P;
 			S.bOn = On.On(P.At, P.Out, bMark ? MarkReach : InkReach, S.On);
+			S.In = S.On;
+			if (bMark && S.bOn) Straight(P.At, P.Out, WayOf(P), S.In);
 			return S;
+		}
+
+		static V3 WayOf(const Painted& P) { return P.Way.Unit(P.Out); }
+
+		/** Where a marking's point comes down on her: straight in from where it stands off her, not at her nearest skin (Found,
+		 * as On has it), for beside a raised rib that is the rib's edge, and a line of skin there stayed bare. Found.Away stays
+		 * the nearest's. */
+		void Straight(const V3& P, const V3& Out, const V3& Way, Skin::Place& Found) const
+		{
+			const double Away = Found.Away;
+			for (int Look = 0; Look < 2; ++Look)
+			{
+				const double In = (P - Found.At).Dot(Way);
+				if (In <= 0.0) break;
+				const V3 Down = P - Way * In;
+				const double Aside = (Found.At - Down).Size();
+				if (Aside < 0.001 || !On.On(Down, Out, Aside, Found)) break;
+			}
+			Found.Away = Away;
 		}
 
 		void Cut(const Spot& A, const Spot& B, const Spot& C, int Deep)
@@ -570,9 +627,11 @@ namespace AirHullPack
 				Painted Mid;
 				Mid.At = (From0.Is.At + To0.Is.At) * 0.5;
 				Mid.Out = (From0.Is.Out + To0.Is.Out).Unit(From0.Is.Out);
+				Mid.Way = (WayOf(From0.Is) + WayOf(To0.Is)).Unit(From0.Is.Out);
 				for (int R = 0; R < 3; ++R) Mid.Rgb[R] = static_cast<uint8_t>((From0.Is.Rgb[R] + To0.Is.Rgb[R] + 1) / 2);
 				M[K] = Spotted(Mid);
-				bCut[K] = Long > Edge || (Long > InkLeast && From0.bOn && To0.bOn && M[K].bOn && (M[K].On.At - (From0.On.At + To0.On.At) * 0.5).Size() > Bend);
+				const auto Off = [&](const Skin::Place& At, const Skin::Place& From1, const Skin::Place& To1) { return (At.At - (From1.At + To1.At) * 0.5).Size() > Bend; };
+				bCut[K] = Long > Edge || (Long > InkLeast && From0.bOn && To0.bOn && M[K].bOn && (Off(M[K].On, From0.On, To0.On) || (bMark && Off(M[K].In, From0.In, To0.In))));
 				Many += bCut[K] ? 1 : 0;
 			}
 			if (Many == 0 || Deep >= 8)
@@ -614,6 +673,7 @@ namespace AirHullPack
 			const V3 Out = (P[0]->Is.Out + P[1]->Is.Out + P[2]->Is.Out).Unit({});
 			Skin::Place Here;
 			const bool bOn = On.On(Mid, Out, bMark ? MarkReach : InkReach, Here);
+			if (bMark && bOn) Straight(Mid, Out, (WayOf(P[0]->Is) + WayOf(P[1]->Is) + WayOf(P[2]->Is)).Unit(Out), Here);
 			if (bMark && (!bOn || Here.Out.Dot(Out) < 0.5)) return;
 			// (a marking is a slab, its inner face and its rim turned away from the skin it lies on: within MarkReach they find
 			// the far side of a thin wing or fin, its edge, or a dive brake under it, and the marking showed there too. So it is
@@ -633,7 +693,7 @@ namespace AirHullPack
 			for (int K = 0; K < 3; ++K)
 			{
 				const Painted& Is = P[K]->Is;
-				Skin::Place Own = P[K]->On;
+				Skin::Place Own = P[K]->In;
 				if (!bOn)
 				{
 					// (nothing of her skin here: it stays where it is, on the sheet's white)
