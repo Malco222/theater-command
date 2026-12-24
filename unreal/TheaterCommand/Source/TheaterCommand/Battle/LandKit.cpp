@@ -5973,10 +5973,11 @@ namespace LandKit
 		{
 			DustRight = Root.At;
 		}
-		// (the front corners of her footprint, at her dust's height: her tracks' marks start under her)
+		// (the middles of her two tracks' length on the ground, at her dust's height: her marks start under her, and where she
+		// turns they turn as she does. At her front corners they swung out sideways, and a turn on the spot drew a kite)
 		const bool bFoot = M.Foot[0].X > 0.0 && M.Foot[1].X > 0.0 && M.Foot[0].Y < M.Foot[1].Y;
-		TreadLeft = bFoot ? Root.Point(V3(M.Foot[0].X, M.Foot[0].Y, 0.05)) : DustLeft;
-		TreadRight = bFoot ? Root.Point(V3(M.Foot[1].X, M.Foot[1].Y, 0.05)) : DustRight;
+		TreadLeft = bFoot ? Root.Point(V3(0.5 * (M.Foot[0].X + M.Foot[2].X), M.Foot[0].Y, 0.05)) : DustLeft;
+		TreadRight = bFoot ? Root.Point(V3(0.5 * (M.Foot[1].X + M.Foot[3].X), M.Foot[1].Y, 0.05)) : DustRight;
 	}
 
 	void Vehicle::Update(double T, std::vector<Event>* Out)
