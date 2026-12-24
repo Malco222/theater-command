@@ -5,9 +5,9 @@
 import { describe, expect, it } from 'vitest';
 import ownData from '../data/campaign/ownwars.json';
 import { allied, atWar, createGame, setWar } from '../src/campaign/game';
-import { ANYTHING, noScript } from '../src/campaign/noscript';
+import { ANYTHING, dealtClaims, noScript } from '../src/campaign/noscript';
 import { isOpeningOp, pounceRead, pounceTold, setOpenings } from '../src/campaign/opening';
-import { FRIEND_OP, OWN, OWN_OP, behind, choosesOwn, covets, facing, friendCalls, isOwnOp, markOf, nerveDealt, numbersOn, ownOps, wants, willOf } from '../src/campaign/ownwars';
+import { FRIEND_OP, OWN, OWN_OP, behind, bordering, choosesOwn, covets, facing, friendCalls, grudgeOf, isOwnOp, markOf, nerveDealt, numbersOn, ownOps, passOver, wants, willOf } from '../src/campaign/ownwars';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { decide, ops, opsOf, startOpen, temper } from '../src/campaign/staff';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
@@ -176,6 +176,31 @@ describe('the neighbour a staff marks', () => {
     expect(covets(g, 'GER', 'POL', true)).toBe(true);
     army(g, 'POL', 60);
     expect(covets(g, 'GER', 'POL', true)).toBe(false);
+  });
+
+  it('is likelier the one whose ground it claims', () => {
+    const g = sandbox(), c = dealtClaims(g).find((a) => a.nat === 'GER')!;
+    expect(grudgeOf(g, 'GER', c.on)).toBeGreaterThanOrEqual(OWN.mark.claim);
+    const least = Math.min(...Object.keys(g.nations).filter((x) => x !== 'GER' && x !== c.on).map((x) => grudgeOf(g, 'GER', x)));
+    expect(least).toBeLessThan(0.2);
+  });
+
+  it('is passed over for a while when the ground shows it too strong', () => {
+    const g = seedWhere((h) => { h.turn = 40; return markOf(h, 'GER') !== null; });
+    const x = markOf(g, 'GER')!;
+    passOver(g, 'GER', x);
+    expect(markOf(g, 'GER')).not.toBe(x);
+    g.turn += OWN.mark.pass;
+    expect(markOf(g, 'GER')).toBe(x);
+  });
+
+  it('lies across ground of its own, never across a colony\'s frontier alone', () => {
+    const g = calm(sandbox());
+    const far = g.regions.find((r) => r.overseas && r.ctrl === r.owner && r.nb.some((j) => { const z = g.regions[j].ctrl; return z !== r.ctrl && facing(g, r.ctrl, z) && !bordering(g, r.ctrl, z); }))!;
+    const z = far.nb.map((j) => g.regions[j].ctrl).find((y) => y !== far.ctrl && !bordering(g, far.ctrl, y))!;
+    army(g, far.ctrl, 400);
+    expect(covets(g, far.ctrl, z, true)).toBe(false);
+    expect(pounceRead(g, far.ctrl, z)).toBeNull();
   });
 
   it('is weighed with the friends who would stand beside it', () => {

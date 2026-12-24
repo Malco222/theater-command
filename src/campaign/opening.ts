@@ -20,7 +20,8 @@ import openingsData from '../../data/campaign/openings.json';
 import type { Game, Nation } from './types';
 import { allied, atWar, bloc, fieldArmy, headline, homeLost, theName, warning } from './game';
 import { stopOf } from './history';
-import { covets, wants } from './ownwars';
+import { bordering, covets, numbersOn, wants } from './ownwars';
+import { noScript } from './noscript';
 import { SIGHT } from './intel';
 import { characterOf, monthly, ops, type Character, type Front, type Op } from './staff';
 import { armyReckoned, reckonSeen, staffEye, unseenSpread, type StaffEye } from './staffknows';
@@ -640,6 +641,9 @@ function pounceNow(g: Game, nat: string, x: string, keeping: boolean): Reason | 
     const r = tiedOf(g, nat, x);
     if (fieldArmy(g, nat) < OPENINGS.atPeace.alone * r.army * (1 - r.tied)) return null;
   }
+  // (Anything goes with no script, where any country may go for any: over a frontier of its own ground and not a
+  // colony's, and with as many divisions as the other has free. Liberia went for France in its first test war.)
+  if (noScript(g) && (!bordering(g, nat, x) || numbersOn(g, nat, x) < 1)) return null;
   // Nor does a staff knock down the country that keeps a dangerous neighbour busy.
   if (shieldOf(g, nat, x)) return null;
   // Nor does it turn its back on a strong neighbour that is at war and free to march.

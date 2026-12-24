@@ -8,12 +8,13 @@
     "wakes": [2, 30],
     "early": 1.5,
     "keen": [0.08, 0.26],
-    "bar": [1.15, 1.8],
+    "bar": [0.95, 1.5],
     "prep": 3
   },
   "mark": {
-    "_about": "How a staff chooses among its neighbours: a grudge dealt from the seed for the pair, what the neighbour's ground is worth beside its own ('vp', 'fac' and 'oil' say how a province counts), and how far its army outnumbers the one it would meet. The best mark is taken if it reaches 'least'. 'friends': the share of the free army of the neighbour's allies that is counted with his own, whole where they stand on the staff's frontier too. 'held': while the army is coming up the mark is kept as long as the numbers stay above this share of the bar. 'behind': a neighbour at war with this share of the staff's own army standing beside its ground is not left at its back. 'pass': the months in which a staff looks elsewhere after it found its mark too strong on the ground. 'rest': the months after a war of its own choosing in which a staff begins no other.",
+    "_about": "How a staff chooses among its neighbours: a grudge dealt from the seed for the pair (from 0 to 1, and from 'claim' to 1 against the one whose ground it claims), what the neighbour's ground is worth beside its own ('vp', 'fac' and 'oil' say how a province counts), and how far its army outnumbers the one it would meet. The best mark is taken if it reaches 'least'. 'friends': the share of the free army of the neighbour's allies that is counted with his own, whole where they stand on the staff's frontier too. 'held': while the army is coming up the mark is kept as long as the numbers stay above this share of the bar. 'behind': a neighbour at war with this share of the staff's own army standing beside its ground is not left at its back. 'pass': the months in which a staff looks elsewhere after it found its mark too strong on the ground. 'rest': the months after a war of its own choosing in which a staff begins no other.",
     "grudge": 0.4,
+    "claim": 0.6,
     "prize": 0.4,
     "odds": 0.2,
     "vp": 1,
