@@ -14,6 +14,7 @@
 
 #include "Battle/LandBattle.h"
 #include "Battle/LandArmourInk.h"
+#include "Battle/LandCrewEye.h"
 
 #include "Battle/LandBattleState.h"
 #include "Battle/LandFell.h"
@@ -31,9 +32,11 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
+#include "Tasks/Task.h"
 #include "TheaterCommand.h"
 
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -48,6 +51,15 @@ namespace
 	{
 		const FTCHARToUTF8 Utf8(*Text);
 		return std::string(Utf8.Get(), static_cast<size_t>(Utf8.Length()));
+	}
+
+	/** Whether a piece places the men again before the clock runs (its "reset"), read off its head: the rules write it
+	 * after the time and before the men (src/battle/land/live.ts, delta). A piece with no men in it is no piece: true, so
+	 * it is read, and refused, as before. */
+	bool PlacedAgain(const std::string& Delta)
+	{
+		const size_t Men = Delta.find("\"men\"");
+		return Men == std::string::npos || std::string_view(Delta).substr(0, Men).find("\"reset\"") != std::string_view::npos;
 	}
 
 	/** Whether the drawn vehicles cross a river only by its bridges as drawn (release 2, the trial word "bridgeonly").
@@ -222,7 +234,7 @@ bool ALandBattle::BeginLiveFrom(const FString& InKey, int32 Seed, const FString&
 			LorryPanAt, LorryPanFor, LorryPanBlock >= 0 ? *FString::Printf(TEXT(" of block %d"), LorryPanBlock) : TEXT(""));
 	}
 	// (the placed eyes: "-TheaterLandEyes=<battle s>/<seconds>/<x>/<y>/<up>/<look x>/<look y>/<look up>[/<fov>]", a comma
-	// between two; PlacedEye in LandBattle.cpp)
+	// between two; PlacedEye in LandBattle.cpp; or "mg/<battle s>/<seconds>": by the first such crew at work then)
 	PlacedEyes.Reset();
 	PlacedEyeNow = -1;
 	PlacedPace = 1.0;
@@ -235,6 +247,21 @@ bool ALandBattle::BeginLiveFrom(const FString& InKey, int32 Seed, const FString&
 		{
 			TArray<FString> N;
 			One.ParseIntoArray(N, TEXT("/"), false);
+			// (by a crew at work, wherever it stands then)
+			if (N.Num() >= 3 && LandCrewEye::Names(TCHAR_TO_UTF8(*N[0])))
+			{
+				FPlacedEye E;
+				E.By = N[0];
+				E.At = FMath::Max(0.0, FCString::Atod(*N[1]));
+				E.For = FMath::Clamp(FCString::Atod(*N[2]), 1.0, 180.0);
+				const double Far = N.Num() > 3 ? FCString::Atod(*N[3]) : 0.0, Up = N.Num() > 4 ? FCString::Atod(*N[4]) : 0.0, Turn = N.Num() > 5 ? FCString::Atod(*N[5]) : 0.0;
+				E.Far = Far > 0.0 ? FMath::Clamp(Far, 1.5, 60.0) : LandCrewEye::FarFor(TCHAR_TO_UTF8(*N[0]));
+				E.Up = Up > 0.0 ? FMath::Clamp(Up, 0.3, 60.0) : 1.4;
+				E.Turn = Turn != 0.0 ? Turn : LandCrewEye::Stand::Own;
+				E.Fov = N.Num() > 6 ? FMath::Clamp(FCString::Atod(*N[6]), 5.0, 90.0) : 45.0;
+				PlacedEyes.Add(E);
+				continue;
+			}
 			if (N.Num() < 8)
 			{
 				UE_LOG(LogTheater, Warning, TEXT("Land battle (live): a placed eye takes eight numbers or nine: %s"), *One);
@@ -448,9 +475,25 @@ void ALandBattle::PumpLive()
 		{
 			S.General.bAllBack = false;
 		}
+		// (after the break, release 2 `pursue`: an answer the rules would not take may be given again)
+		if (!A.bOk && A.Kind == TEXT("order") && (A.Asked.Contains(TEXT("land:pursue")) || A.Asked.Contains(TEXT("land:end"))))
+		{
+			S.AfterSent = 0;
+		}
 		if (!A.bOk && A.Kind != TEXT("hedges"))
 		{
 			S.Note = NoteOf(!A.Why.IsEmpty() ? A.Why : A.Kind == TEXT("place") ? FString(TEXT("The block cannot stand there")) : FString(TEXT("The order was not taken")));
+			S.NoteAge = 0.0;
+			// (a formation the rules would not draw up is not lit)
+			if (A.Kind == TEXT("drawup"))
+			{
+				S.General.DrawnUp.clear();
+			}
+		}
+		else if (A.bOk && !A.Note.IsEmpty())
+		{
+			// (a yes with a word to it: some units left where they are dug in, or the formation stood a way off)
+			S.Note = NoteOf(A.Note);
 			S.NoteAge = 0.0;
 		}
 		// (an order taken with the rules' word on it: a block held in close combat pulls out only slowly, AI-8)
@@ -501,7 +544,41 @@ void ALandBattle::PumpLive()
 		LandFeed::Grown G;
 		std::string Error;
 		LandFell::Phase("live: a piece read", Taken);
-		if (!LandFeed::AppendDelta(Delta, S.Rec, G, Error, bLivePlain))
+		// (tc.Speed.NewsCores: the piece's three readers at once. The recording and the men are plain data nobody else
+		// touches here, each read on a worker; the vehicles stay with the game thread, for a new one's skin is Unreal's,
+		// and it spreads the working out itself (LandKit::Battle::SetRun). All three are done before anything else of the
+		// piece is. A piece cut short is refused by each, with nothing of it taken. Not for the men placed again before the
+		// clock runs: there the vehicles are looked at first, below)
+		const bool bNewsCores = TheaterSpeed::NewsCores() && S.Men && S.Armour && !PlacedAgain(Delta);
+		bool bMenGrown = true, bArmourGrown = true;
+		std::string MenWhy, ArmourWhy;
+		if (bNewsCores)
+		{
+			bool bRead = false;
+			UE::Tasks::TTask<void> Recording = UE::Tasks::Launch(TEXT("Land battle: a piece's recording"), [&S, &Delta, &G, &Error, &bRead, bPlain = bLivePlain]()
+			{
+				bRead = LandFeed::AppendDelta(Delta, S.Rec, G, Error, bPlain);
+				if (bRead)
+				{
+					S.Play.Extend(G);
+				}
+			}, UE::Tasks::ETaskPriority::High);
+			UE::Tasks::TTask<void> Men = UE::Tasks::Launch(TEXT("Land battle: a piece's men"), [&S, &Delta, &MenWhy, &bMenGrown]()
+			{
+				bMenGrown = S.Men->Extend(Delta, MenWhy);
+			}, UE::Tasks::ETaskPriority::High);
+			bArmourGrown = S.Armour->Extend(Delta, ArmourWhy);
+			Lap(MsTanks);
+			Recording.Wait();
+			Men.Wait();
+			if (!bRead)
+			{
+				++LiveUnread;
+				UE_LOG(LogTheater, Warning, TEXT("Land battle (live): a piece at %.1f s not read: %s"), S.Rec.Fought, *WideOf(Error));
+				continue;
+			}
+		}
+		else if (!LandFeed::AppendDelta(Delta, S.Rec, G, Error, bLivePlain))
 		{
 			// (SCREEN-4: counted, so a battle whose last piece is not read is offered its way on, WatchLive)
 			++LiveUnread;
@@ -512,12 +589,29 @@ void ALandBattle::PumpLive()
 		++LivePieces;
 		LivePlain += G.bPlain ? 1 : 0;
 		Lap(MsRead);
-		S.Play.Extend(G);
+		if (!bNewsCores)
+		{
+			S.Play.Extend(G);
+		}
+		// (after the break, release 2 `pursue`: the phase moved on, so his answer was taken; said once in the log. An army
+		// that pursues, or is pursued, is not asked whether it all falls back)
+		if (S.Rec.After != S.AfterSeen)
+		{
+			S.AfterSeen = S.Rec.After;
+			S.AfterSent = 0;
+			S.General.bAllBackAsk = S.General.bAllBackAsk && S.Rec.After == 0;
+			UE_LOG(LogTheater, Display, TEXT("Land battle (live): after the break at %.1f s: %s"), S.Rec.AfterAt,
+				S.Rec.After == 1 ? TEXT("the player who won is asked, PURSUE or END; the clock stands") : S.Rec.After == 2 ? TEXT("the winner pursues") : TEXT("over"));
+		}
 		Lap(MsPlay);
 		LandFell::Phase("live: the men grown", G.bReset ? 1 : 0);
-		if (S.Men && !S.Men->Extend(Delta, Error))
+		if (S.Men && !bNewsCores)
 		{
-			UE_LOG(LogTheater, Warning, TEXT("Land battle (live): the men not grown at %.1f s: %s"), G.T, *WideOf(Error));
+			bMenGrown = S.Men->Extend(Delta, MenWhy);
+		}
+		if (S.Men && !bMenGrown)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Land battle (live): the men not grown at %.1f s: %s"), G.T, *WideOf(MenWhy));
 		}
 		Lap(MsMen);
 		// (the men's crowd, SO1: the body sets and helmets these men bring made now, before they are drawn; a set whose mid
@@ -536,6 +630,7 @@ void ALandBattle::PumpLive()
 			LandFell::Phase("live: the dressed men grown");
 			if (!Cloth->Grow(*S.Men, G.bReset))
 			{
+				UE_LOG(LogTheater, Warning, TEXT("Land battle (live): the dressed men could not be made at %.1f s: all %d men are drawn undressed, as before"), G.T, S.Men->Count());
 				S.Men->SetCloth(false);
 				Cloth->OutAll();
 			}
@@ -543,7 +638,8 @@ void ALandBattle::PumpLive()
 		Lap(MsCrowd);
 		// (a reset made her vehicles again: kept as they are drawn if they are the same vehicles in the same order)
 		std::vector<LandKit::TrackWords> WordsBefore;
-		if (G.bReset && S.Armour)
+		// (tc.Speed.NewsCores never has a reset: PlacedAgain. Were one missed, no words are kept here and they count as new)
+		if (G.bReset && S.Armour && !bNewsCores)
 		{
 			for (const LandKit::Vehicle& V : S.Armour->Vehicles())
 			{
@@ -551,9 +647,13 @@ void ALandBattle::PumpLive()
 			}
 		}
 		LandFell::Phase("live: the tanks grown", G.bReset ? 1 : 0);
-		if (S.Armour && !S.Armour->Extend(Delta, Error))
+		if (S.Armour && !bNewsCores)
 		{
-			UE_LOG(LogTheater, Warning, TEXT("Land battle (live): the tanks not grown at %.1f s: %s"), G.T, *WideOf(Error));
+			bArmourGrown = S.Armour->Extend(Delta, ArmourWhy);
+		}
+		if (S.Armour && !bArmourGrown)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Land battle (live): the tanks not grown at %.1f s: %s"), G.T, *WideOf(ArmourWhy));
 		}
 		bool bVehiclesKept = true;
 		if (G.bReset && S.Armour)
@@ -578,8 +678,8 @@ void ALandBattle::PumpLive()
 		if (PieceMs > 50.0)
 		{
 			const int32 VehiclesNow = S.Armour ? static_cast<int32>(S.Armour->Vehicles().size()) : 0;
-			UE_LOG(LogTheater, Display, TEXT("Land battle (live): a slow piece, %.0f ms at %.1f s (%d KB%s, piece %d of this frame; %d men, %d tracks, %d vehicles, %d new): read %.0f, play %.0f, men %.0f, crowd %.0f, tanks %.0f, mapped and bodies made %.0f"),
-				PieceMs, G.T, PieceKb, G.bReset ? (bVehiclesKept ? TEXT(", a reset, vehicles kept") : TEXT(", a reset, vehicles made again")) : TEXT(""), Taken,
+			UE_LOG(LogTheater, Display, TEXT("Land battle (live): a slow piece%s, %.0f ms at %.1f s (%d KB%s, piece %d of this frame; %d men, %d tracks, %d vehicles, %d new): read %.0f, play %.0f, men %.0f, crowd %.0f, tanks %.0f, mapped and bodies made %.0f"),
+				bNewsCores ? TEXT(" (its readers at once: the tanks, then what was left to wait for)") : TEXT(""), PieceMs, G.T, PieceKb, G.bReset ? (bVehiclesKept ? TEXT(", a reset, vehicles kept") : TEXT(", a reset, vehicles made again")) : TEXT(""), Taken,
 				S.Men ? S.Men->Count() : 0, static_cast<int32>(S.Rec.Tracks.size()), VehiclesNow, FMath::Max(0, VehiclesNow - VehiclesBefore),
 				MsRead, MsPlay, MsMen, MsCrowd, MsTanks, MsMap);
 		}
@@ -711,7 +811,8 @@ void ALandBattle::StallDo(const FString& What)
 		LiveStaffAt = RealT;
 		S.Note = "YOUR STAFF ARE FINISHING THE BATTLE";
 		S.NoteAge = -1.0;
-		OrderLive(TEXT("{\"do\":\"dice\"}"));
+		// (once an army has broken the day is decided and there is nothing to roll: his staff end the pursuit, `pursue`)
+		OrderLive(S.Rec.After != 0 ? TEXT("{\"do\":\"land:end\"}") : TEXT("{\"do\":\"dice\"}"));
 		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %s: handed to his staff to finish (dice)"), *Key);
 		return;
 	}
@@ -727,6 +828,11 @@ void ALandBattle::MapLive(int32 TracksFrom, int32 VehiclesFrom, bool bReset, boo
 	{
 		S.ManOf.assign(Tracks, -1);
 		S.VehicleOf.assign(Tracks, -1);
+		// (every man made again: those who served a gun or a team's weapon are to be told so anew, also where there are as
+		// many tracks as before, which their own counts of the tracks would pass over)
+		S.CrewGuns.clear();
+		S.CrewGunsSeen = 0;
+		TeamGunTracksSeen = MAX_int32;
 	}
 	else
 	{
@@ -844,11 +950,14 @@ double ALandBattle::LiveClock(double From, double To, double Real)
 	if (!S.Rec.bOver)
 	{
 		// Never past what the rules have decided, less the margin: the clock waits there for them (forward only).
-		const double Cap = FMath::Max(From, S.Rec.Fought - LiveMargin);
+		// (After the break, release 2 `pursue`: while the player who won is asked nothing more is decided until he
+		// answers, so the clock comes right up to the break, where the battle's last words are, and stands there for him:
+		// no wait on the rules, so neither the note below nor the question of a battle that stopped coming through.)
+		const double Cap = FMath::Max(From, S.Rec.After == 1 ? S.Rec.AfterAt : S.Rec.Fought - LiveMargin);
 		if (To > Cap + 1e-9)
 		{
 			To = Cap;
-			LiveHeld += Real;
+			LiveHeld = S.Rec.After == 1 && S.AfterSent == 0 ? 0.0 : LiveHeld + Real;
 		}
 		else
 		{
@@ -865,6 +974,40 @@ double ALandBattle::LiveClock(double From, double To, double Real)
 		{
 			S.Note.clear();
 			S.NoteAge = -1.0;
+		}
+	}
+	const bool bAskUp = !S.Rec.bOver && !bLiveBroken && S.Rec.After == 1 && S.Rec.AfterWinner == S.Rec.Me && S.AfterSent == 0 && To >= S.Rec.AfterAt - 1e-6;
+	S.AfterUp = bAskUp ? S.AfterUp + FMath::Max(Real, 1e-4) : 0.0;
+	// (a run with nobody at the keys must not stand at the question for ever: "-TheaterLandAfterBreak=pursue" or "=end"
+	// answers it in code once it has stood four seconds; a picture run and the walk pressed in code, -TheaterLandScript,
+	// pursue where that is not given, the walk with a still of the question and one of the pursuit 15 battle seconds on.
+	// A run by a step file, -TheaterSteps, ends the battle there where nothing else is given, won or lost, as every file
+	// written before the pursuit expects of it; the question stands ten seconds first, so that a step may answer it)
+	static const FString InCode = [] { FString Given; FParse::Value(FCommandLine::Get(), TEXT("TheaterLandAfterBreak="), Given); return Given; }();
+	static const bool bBySteps = [] { FString Given; return FParse::Value(FCommandLine::Get(), TEXT("TheaterSteps="), Given, false); }();
+	const bool bFolder = !ScriptFolder.IsEmpty() || !ShotFolder.IsEmpty();
+	if (InCode.IsEmpty() && !bFolder && bBySteps && S.Rec.Me >= 0)
+	{
+		if (S.AfterUp > 10.0 || (S.Rec.After == 2 && S.Rec.AfterWinner != S.Rec.Me && !S.Rec.bOver && !bLiveBroken && To >= S.Rec.AfterAt + 5.0))
+		{
+			GeneralDo(TEXT("endbattle")); // (sent once: GeneralDo keeps what is already on its way)
+		}
+	}
+	else if ((!InCode.IsEmpty() || bFolder) && S.Rec.Me >= 0)
+	{
+		if (S.AfterStills == 0 && S.AfterUp > 2.0)
+		{
+			S.AfterStills = 1;
+			ScriptStill(TEXT("break-asked"));
+		}
+		else if (S.AfterStills < 2 && !S.Rec.bOver && S.Rec.After == 2 && To >= S.Rec.AfterAt + 15.0)
+		{
+			S.AfterStills = 2;
+			ScriptStill(TEXT("break-pursuit"));
+		}
+		if (S.AfterUp > 4.0)
+		{
+			GeneralDo(InCode == TEXT("end") ? TEXT("endbattle") : TEXT("pursue"));
 		}
 	}
 	if (Live.IsValid())
@@ -900,6 +1043,24 @@ void ALandBattle::PlaceLive(int32 Block, double X, double Y, double Face)
 		{
 			++State->FieldPlaced; // (field notes: a unit set down)
 		}
+	}
+}
+
+void ALandBattle::PlaceManyLive(const FString& ListJson)
+{
+	if (Live.IsValid() && !ListJson.IsEmpty())
+	{
+		Live->PlaceMany(ListJson);
+	}
+}
+
+void ALandBattle::DrawUpLive(const FString& Kind)
+{
+	if (Live.IsValid() && State.IsValid())
+	{
+		Live->DrawUp(WideOf(State->General.Clipboard.DrawUp(NarrowOf(Kind))), Kind);
+		// (lit at once; put out again if the rules refuse it, PumpLive)
+		State->General.DrawnUp = NarrowOf(Kind);
 	}
 }
 

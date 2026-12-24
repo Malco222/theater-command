@@ -22,6 +22,11 @@
  * engine's procedural mesh reaches into its own kind of proxy for them: SetMeshSectionVisible and UpdateMeshSection.
  * Use a plain UProceduralMeshComponent for anything that needs them.
  *
+ * Because its points cannot change under its proxy, a still mesh also tells Unreal that its shape stands (it is not
+ * "deformable"), and the shadows under it are kept from frame to frame like a stored model's, where a procedural mesh's
+ * are drawn again every frame (tc.Speed.StillShade; 24 December 2026). That rests on the two calls above never being
+ * used on one: tests/speed-still-shade.test.ts holds it.
+ *
  * tc.Speed.StillMeshes 0 draws every still mesh the old way again, from the next frame.
  */
 UCLASS()

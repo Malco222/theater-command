@@ -2338,16 +2338,7 @@ namespace LandHulk
 		};
 		F.Trodden = [Gp](double X0, double Y0, double X1, double Y1, std::vector<std::pair<double, double>>& Out)
 		{
-			std::vector<LandField::Placed> Laid;
-			Gp->Clutter(X0, Y0, X1, Y1, Laid);
-			Out.clear();
-			for (const LandField::Placed& P : Laid)
-			{
-				if (P.Kind == LandField::Base::Trodden)
-				{
-					Out.emplace_back(P.X, P.Y);
-				}
-			}
+			Gp->TroddenIn(X0, Y0, X1, Y1, Out);
 		};
 		F.DrawnZ = [Gp](double X, double Y) { return Gp->DrawnZ(X, Y); };
 		F.DrawnUp = [Gp](double X, double Y, double& OutX, double& OutY, double& OutZ) { Gp->DrawnUp(X, Y, OutX, OutY, OutZ); };

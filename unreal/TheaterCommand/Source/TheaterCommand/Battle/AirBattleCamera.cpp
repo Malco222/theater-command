@@ -10,11 +10,13 @@
 //     AimEye's close view.
 //   "The defence climbs in the opening" (flyClimbShot, item 15): Tick's flyover and Draw.
 //   "Click an aircraft to fly with it" (flyLockOn, item 25): PickCamera, LockOn, AimLock, LockLetGo, LockGlide.
+// And the eye's lens: "The dark film look in the air" (flyFilmLook, 24 December 2026): FilmLook, as the eye is made.
 
 #include "Battle/AirBattle.h"
 
 #include "Battle/AirBattleState.h"
 #include "Battle/AirDesk.h"
+#include "Battle/AirFilmLook.h"
 #include "Battle/AirShow.h"
 #include "Battle/FreeEye.h"
 #include "Battle/LandLive.h"
@@ -80,6 +82,56 @@ namespace
 	{
 		return S.ViewportPixels.X > 0.0 && S.ViewportPixels.Y > 0.0 ? S.ViewportPixels.X / S.ViewportPixels.Y : 16.0 / 9.0;
 	}
+}
+
+void AAirBattle::FilmLook(FPostProcessSettings& Lens) const
+{
+	// (without the battles' grade there is nothing to lay it over)
+	if (!State.IsValid() || !FLandLive::RuleNow(TEXT("flyFilmLook")) || FParse::Param(FCommandLine::Get(), TEXT("TheaterNoBattleGrade")))
+	{
+		return;
+	}
+	const bool bOverLand = State->Board.StageKey.empty() && !State->Board.Land.empty(); // (as the grade's warmth is told)
+	const AirFilmLook::Lens* Film = AirFilmLook::Of(State->Board.bNight, bOverLand);
+	if (!Film)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the dark film look is left out by night."));
+		return;
+	}
+	AirFilmLook::Lens L = *Film;
+	FString Asked;
+	if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirFilm="), Asked, false)) // (others to try, in the header's order)
+	{
+		TArray<FString> Parts;
+		Asked.ParseIntoArray(Parts, TEXT(","), false);
+		double* Into[] = { &L.Stops, &L.Contrast, &L.DarkGain, &L.DarkMost, &L.Darks, &L.Middles, &L.Brights, &L.Red, &L.Blue };
+		for (int32 K = 0; K < Parts.Num() && K < static_cast<int32>(UE_ARRAY_COUNT(Into)); ++K)
+		{
+			if (!Parts[K].TrimStartAndEnd().IsEmpty())
+			{
+				*Into[K] = FCString::Atod(*Parts[K]);
+			}
+		}
+	}
+	const auto All = [](double Of) { return FVector4(Of, Of, Of, 1.0); };
+	Lens.bOverride_AutoExposureBias = true;
+	Lens.AutoExposureBias = static_cast<float>(FMath::Clamp(L.Stops, -4.0, 4.0));
+	Lens.bOverride_ColorContrast = true;
+	Lens.ColorContrast = All(FMath::Clamp(L.Contrast, 0.5, 2.0));
+	Lens.bOverride_ColorGainShadows = true;
+	Lens.ColorGainShadows = All(FMath::Clamp(L.DarkGain, 0.25, 4.0));
+	Lens.bOverride_ColorCorrectionShadowsMax = true;
+	Lens.ColorCorrectionShadowsMax = static_cast<float>(FMath::Clamp(L.DarkMost, 0.01, 0.5));
+	Lens.bOverride_ColorSaturationShadows = true;
+	Lens.ColorSaturationShadows = All(FMath::Clamp(L.Darks, 0.0, 2.0));
+	Lens.bOverride_ColorSaturationMidtones = true;
+	Lens.ColorSaturationMidtones = All(FMath::Clamp(L.Middles, 0.0, 2.0));
+	Lens.bOverride_ColorSaturationHighlights = true;
+	Lens.ColorSaturationHighlights = All(FMath::Clamp(L.Brights, 0.0, 2.0));
+	Lens.bOverride_ColorGain = true;
+	Lens.ColorGain = FVector4(FMath::Clamp(L.Red, 0.5, 1.5), 1.0, FMath::Clamp(L.Blue, 0.5, 1.5), 1.0);
+	UE_LOG(LogTheater, Display, TEXT("Air battle: the dark film look is on (%s): %.2f stops, contrast %.2f, the darks up to %.2f given %.2f times their light back; colour kept %.2f, %.2f, %.2f; red %.2f, blue %.2f."),
+		bOverLand ? TEXT("over land") : TEXT("at sea or over an island"), L.Stops, L.Contrast, L.DarkMost, L.DarkGain, L.Darks, L.Middles, L.Brights, L.Red, L.Blue);
 }
 
 void AAirBattle::CameraRowsRead()

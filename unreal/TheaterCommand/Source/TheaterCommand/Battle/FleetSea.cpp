@@ -286,6 +286,7 @@ bool FFleetSeaSheet::Begin(const FRoom& In)
 	{
 		Ink->SetVectorParameterValue(FName(FleetSea::NameOf(static_cast<Number>(K))), Colour(Nums.V[K]));
 	}
+	Sent = Nums;
 	Now = Making = INDEX_NONE;
 	// (each battle begins at its own moment of the sea)
 	SeaT = static_cast<double>((Room.Seed * 40503ull) % 3600ull) * 0.1;
@@ -541,9 +542,14 @@ void FFleetSeaSheet::Tick(double BattleT, double RealNow, const FEye& Eye, bool 
 	Wins[1] = Broad.Shown;
 	FleetSea::NumbersNow(Swell, Laid, EyeX, EyeY, EyeUp, Wins, Nums);
 	LayFires(EyeX, EyeY);
-	for (const Number Which : { Number::Fan0, Number::Fan1, Number::Turn0, Number::Turn1, Number::Win0, Number::Win1, Number::Lift, Number::Fire0, Number::Fire1, Number::Fire2, Number::Fire3, Number::Fires, Number::Deeps })
+	// (each one that is not what the material was last told, whichever they are)
+	for (int32 K = 0; K < FleetSea::NumberCount; ++K)
 	{
-		Ink->SetVectorParameterValue(FName(FleetSea::NameOf(Which)), FleetSeaParts::Colour(Nums[Which]));
+		if (FMemory::Memcmp(Sent.V[K], Nums.V[K], sizeof(Nums.V[K])) != 0)
+		{
+			Ink->SetVectorParameterValue(FName(FleetSea::NameOf(static_cast<Number>(K))), FleetSeaParts::Colour(Nums.V[K]));
+			FMemory::Memcpy(Sent.V[K], Nums.V[K], sizeof(Nums.V[K]));
+		}
 	}
 	// (the point of the still sea under the eye, from the sheet's own middle, in the world's axes and units)
 	Ink->SetVectorParameterValue(TEXT("Eye"), FLinearColor(static_cast<float>(Eye.At.X - Room.Middle.Y * U), static_cast<float>(Eye.At.Y - Room.Middle.X * U), 0.0f, static_cast<float>(U)));

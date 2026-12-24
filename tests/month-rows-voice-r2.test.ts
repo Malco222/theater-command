@@ -1,0 +1,274 @@
+// The rows of the month's card in the player's own voice, one a place (the Pacific playtest of 24 December 2026, Japan
+// played by hand from 1939 to 1946: its notes J5, J26, J27, J41, J45 and J55).
+//
+//   J26  the lead after an attack thrown back said "their works still stand" where the battle report said the works
+//        lost a month.
+//   J5   Nanchang, lost with nobody in it, was three rows, two of them in the taker's words: "LOST: The bridges over
+//        the Yangtze were taken intact.", "LOST: Japanese troops tear up the railway at Nanchang as they fall back."
+//   J27  Canton, a port and the supply base of seven corps, fell as "The Chinese front LOST: No battle was fought."
+//   J45  one unopposed landing at Davao was four rows, the last step first.
+//   and two raids on one town, or two fights for one sky, were two rows.
+//   J55  "The oil has run out." came a month late, the third line at home, under a lorry strafing.
+//
+// The months are built as tests/month-lead-outcome-r2 builds them. Display only: the card reads the game and changes
+// nothing in it.
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { atWar, createGame, declareWar } from '../src/campaign/game';
+import { monthCard, monthMark, type CardRow, type MonthCard } from '../src/campaign/monthcard';
+import { loadGame, saveGame } from '../src/campaign/save';
+import { startOpen } from '../src/campaign/staff';
+import { prizeOf, townSize } from '../src/campaign/towns';
+import type { AirReport, BattleReport, Game, Headline, Region } from '../src/campaign/types';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+
+const ME = 'GER';
+/** September 1939 with nobody playing, Germany at war with Poland. */
+const START = ((): string => {
+  const g = startOpen(createGame(25, null));
+  if (!atWar(g, ME, 'POL')) declareWar(g, ME, 'POL');
+  return saveGame(g);
+})();
+const game = (): Game => loadGame(START)!;
+const isCity = (g: Game, r: Region): boolean => ['capital', 'city'].includes(townSize(g, r));
+const fields = (g: Game): Region[] => g.regions.filter((r) => r.owner === 'POL' && r.ctrl === 'POL' && townSize(g, r) === 'village' && !r.port);
+/** German provinces Germany holds with no city, no harbour, and no more than a factory in them. */
+const home = (g: Game): Region[] => g.regions.filter((r) => r.owner === ME && r.ctrl === ME && !isCity(g, r) && !r.port && prizeOf(g, r.id, ME)?.factories === 1);
+/** A German city with factories that is no capital, and no goal of Germany's. */
+const works = (g: Game): Region => g.regions.find((r) => r.owner === ME && r.ctrl === ME && isCity(g, r) && !r.cap && (prizeOf(g, r.id, ME)?.factories ?? 0) > 1)!;
+const hold = (who: string, ...rs: Region[]): void => { for (const r of rs) r.ctrl = who; };
+
+let nextId = 9500;
+const unit = (nat: string, men = 30000): BattleReport['attackers'][number] => ({ name: 'I Corps', nat, kind: 'inf', divs: 3, men, lost: 0, fate: '' });
+function land(g: Game, at: Region, o: Partial<BattleReport> = {}): void {
+  const attNat = o.attNat ?? ME, defNat = o.defNat ?? 'POL';
+  g.reports.push({
+    id: nextId++, turn: g.turn, week: 2, region: at.id, regionName: at.name, attNat, defNat, attackers: [unit(attNat)], defenders: [unit(defNat)],
+    lines: [], aPower: 2, dPower: 1, odds: 2, level: 'win', taken: true, attLost: 1000, defLost: 2000, prisoners: 0, ...o,
+  } as unknown as BattleReport);
+}
+/** A fight in the air over a province: 200 bombers of the attacker's, `hit` or beaten off. */
+function air(g: Game, at: Region, o: Partial<AirReport> & { attLost?: number; defLost?: number }): void {
+  const attNat = o.attNat ?? 'POL', defNat = o.defNat ?? ME, side = (nat: string, bmr: number, ftr: number, lost: number) => ({ nat, group: 'I Group', name: 'I Group', bmr, ftr, lostBmr: bmr ? lost : 0, lostFtr: bmr ? 0 : lost });
+  const sky = o.mission === 'superiority';
+  g.airReports.push({
+    id: nextId++, turn: g.turn, mission: 'factories', region: at.id, zone: -1, place: at.name, attNat, defNat, lines: [], odds: 1, level: 'win', won: true, sky: true, hold: 1, result: 'Its output is down.',
+    ...o, att: [side(attNat, sky ? 0 : 200, sky ? 100 : 0, o.attLost ?? 0)], def: [side(defNat, 0, 50, o.defLost ?? 0)],
+  } as unknown as AirReport);
+}
+const news = (g: Game, h: Partial<Headline> & Pick<Headline, 'kind' | 'text'>): void => { g.headlines.push({ turn: g.turn, week: 2, ...h }); };
+const order = (c: MonthCard): CardRow[] => [...(c.lead ? [c.lead] : []), ...c.rows];
+const at = (c: MonthCard, r: Region): CardRow[] => order(c).filter((x) => x.region === r.id);
+const card = (g: Game, mark: ReturnType<typeof monthMark>): MonthCard => monthCard(g, mark, ME, { whole: true });
+const say = (r: CardRow): string => `${r.place} ${r.tag} ${r.join ? `${r.join.word} ${r.join.name}` : ''}: ${r.line}`;
+
+describe('an attack thrown back says what the battle report says of their works (J26)', () => {
+  it('a month off them, all of them, or no word', () => {
+    const g = game(), mark = monthMark(g, ME), [a, b, c] = fields(g);
+    const of = (r: Region): string => at(card(g, mark), r)[0].follows;
+    land(g, a, { taken: false, worn: 1, works: 1.5 });
+    land(g, b, { taken: false, worn: 0.6, works: 0 });
+    land(g, c, { taken: false });
+    expect(of(a)).toBe('The attack gained no ground, but it took a month off their works: they stand at 1.5 of 3 months.');
+    expect(of(b)).toBe('The attack gained no ground, but nothing is left of their works.');
+    expect(of(c)).toBe('The attack gained no ground.');
+  });
+});
+
+describe('one row a place that changed hands without a battle, in his own voice (J5 and J27)', () => {
+  it('lost with nobody in it: one row, with its bridges and its railway in it', () => {
+    const g = game(), mark = monthMark(g, ME), [x] = home(g);
+    hold('POL', x);
+    news(g, { kind: 'battle', arm: 'land', text: `Polish troops seize the bridges over the Oder at ${x.name} before they can be blown.`, nat: 'POL', won: 'POL', lost: ME, region: x.id });
+    news(g, { kind: 'battle', arm: 'land', text: `German troops tear up the railway at ${x.name} as they fall back.`, nat: ME, won: 'POL', lost: ME, region: x.id });
+    const c = card(g, mark);
+    expect(at(c, x).map(say)).toEqual([`${x.name} LOST to Poland: Lost without a battle: no corps of yours stood there. Polish troops took the Oder bridges intact. The railway there was torn up first. Its factory is lost to you.`]);
+    expect(c.lead).toMatchObject({ head: `${x.name} is lost to Poland` });
+  });
+  it('taken the same way: his own troops have the bridges', () => {
+    const g = game(), mark = monthMark(g, ME), [a] = fields(g);
+    hold(ME, a);
+    news(g, { kind: 'battle', arm: 'land', text: `German troops seize the bridges over the Warta at ${a.name} before they can be blown.`, nat: ME, won: ME, lost: 'POL', region: a.id });
+    expect(at(card(g, mark), a).map(say)).toEqual([`${a.name} WON from Poland: Taken without a battle. Your troops took the Warta bridges intact.`]);
+  });
+  it('ground its people took back is told in their words, once', () => {
+    const g = game(), mark = monthMark(g, ME), [x, y, z] = home(g);
+    hold('POL', x, y, z);
+    news(g, { kind: 'battle', arm: 'land', text: `Polish guerrillas take back ${x.name} and ${y.name}: none of your troops had stood there or next door for three months.`, nat: 'POL', won: 'POL', lost: ME, region: x.id });
+    const rows = order(card(g, mark));
+    expect(rows.map((r) => `${r.place}: ${r.line} ${r.figures[0].n}`)).toEqual([
+      `${x.name}: Polish guerrillas take back ${x.name} and ${y.name}: none of your troops had stood there or next door for three months. 2`,
+      `${z.name}: Lost without a battle: no corps of yours stood there. Its factory is lost to you. 1`]);
+  });
+  it('a city lost with two open provinces is named, with its factories; the count names the others', () => {
+    const g = game(), mark = monthMark(g, ME), city = works(g), [x, y] = home(g);
+    hold('POL', city, x, y);
+    const c = card(g, mark), n = prizeOf(g, city.id, ME)!.factories;
+    expect(c.lead).toMatchObject({ region: city.id, tag: 'LOST', head: `${city.name} is lost to Poland`, picture: 'town' });
+    expect(c.lead!.line).toBe(`Lost without a battle: no corps of yours stood there. Its ${n} factories are lost to you.`);
+    const front = c.rows.find((r) => r.place === 'The Polish front')!;
+    expect([`Lost without a battle: ${x.name} and ${y.name}.`, `Lost without a battle: ${y.name} and ${x.name}.`]).toContain(front.line);
+    expect(front.figures).toEqual([{ n: '2', label: 'provinces' }]);
+  });
+  it('never says nobody stood there where troops of his laid down their arms, or a battle of an ally was fought', () => {
+    const g = game(), mark = monthMark(g, ME), [x, y] = home(g);
+    hold('POL', x);
+    news(g, { kind: 'battle', arm: 'land', text: `Cut off and out of supply, III Corps lays down its arms at ${x.name}.`, nat: ME, lost: ME, region: x.id });
+    expect(at(card(g, mark), x).map((r) => r.line)).toContain('Lost without a battle. Its factory is lost to you.');
+    const h = game(), m2 = monthMark(h, ME), y2 = h.regions[y.id];
+    hold('POL', y2);
+    land(h, y2, { attNat: 'POL', defNat: 'HUN' });
+    expect(at(card(h, m2), y2).map((r) => r.line)).toEqual(['Lost without a battle. Its factory is lost to you.']);
+  });
+  it('a town a campaign of his asks for says so as it falls', () => {
+    const g = game(), warsaw = g.byName['Warsaw'];
+    hold(ME, warsaw);
+    const mark = monthMark(g, ME);
+    hold('POL', warsaw);
+    const line = at(card(g, mark), warsaw)[0].line;
+    expect(line).toMatch(/^Lost without a battle: no corps of yours stood there\./);
+    expect(line).toMatch(/ Your (short|long|bold) campaign asks for it\.$/);
+  });
+  it('the cabinet\'s yes is one row, not one a country with "No battle was fought"', () => {
+    const g = game(), mark = monthMark(g, 'SOV');
+    const baltic = g.regions.filter((r) => ['EST', 'LAT', 'LIT'].includes(r.owner));
+    expect(baltic.length).toBeGreaterThan(3);
+    hold('SOV', ...baltic);
+    news(g, { kind: 'event', text: 'Our troops entered Estonia, Latvia and Lithuania.', nat: 'SOV' });
+    const c = monthCard(g, mark, 'SOV', { whole: true });
+    expect(order(c).filter((r) => r.cls === 3).map((r) => `${r.place} ${r.tag}: ${r.line} ${r.figures[0].n}`)).toEqual([
+      `Estonia, Latvia and Lithuania WON: Your troops marched in on your order to the cabinet. No shot was fired. ${baltic.length}`]);
+  });
+  it('a landing by a friend is not "against" the friend', () => {
+    const g = game(), mark = monthMark(g, ME), [x] = home(g);
+    g.nations.HUN.align = 'axis';
+    news(g, { kind: 'battle', arm: 'land', text: `Hungarian troops land at ${x.name} from the sea.`, nat: 'HUN', won: 'HUN', lost: 'POL', region: x.id });
+    expect(at(card(g, mark), x)[0]).toMatchObject({ theirs: 'POL', join: { word: 'against', name: 'Poland' } });
+  });
+});
+
+describe('one landing, one row, its steps in the order they were taken (J45)', () => {
+  it('landed, closed round the town, and the gates opened', () => {
+    const g = game(), mark = monthMark(g, ME);
+    const beach = g.regions.find((r) => r.owner === 'POL' && r.ctrl === 'POL' && r.port)!;
+    hold(ME, beach);
+    // (The rules write the lines from the inside out: the town before the landing that took it.)
+    const by = { kind: 'battle' as const, arm: 'land' as const, nat: ME, won: ME, lost: 'POL', region: beach.id };
+    news(g, { ...by, text: `German troops close round ${beach.name}: the town is under siege, with only its guard inside.` });
+    news(g, { ...by, text: `${beach.name} opens its gates to German troops without a fight.` });
+    news(g, { ...by, nat: 'POL', text: `${beach.name} falls to German forces.` });
+    news(g, { ...by, text: `German troops land at ${beach.name} from the sea.` });
+    const rows = at(card(g, mark), beach);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ tag: 'WON', head: `${beach.name} is taken from the sea`, line: 'Your troops landed from the sea and closed round the town, which opened its gates without a fight.' });
+  });
+});
+
+describe('bridges seized on ground that is not his own (J5)', () => {
+  it('a loss says who took them; a win keeps its words', () => {
+    const g = game(), mark = monthMark(g, ME), [a, b] = fields(g);
+    news(g, { kind: 'battle', arm: 'land', text: `Polish troops seize the bridges over the Vistula at ${a.name} before they can be blown.`, nat: 'POL', won: 'POL', lost: ME, region: a.id });
+    news(g, { kind: 'battle', arm: 'land', text: `German troops seize the bridges over the San at ${b.name} before they can be blown.`, nat: ME, won: ME, lost: 'POL', region: b.id });
+    const c = card(g, mark);
+    expect(at(c, a).map((r) => [r.tag, r.line])).toEqual([['LOST', 'Polish troops took the bridges over the Vistula intact.']]);
+    expect(at(c, b).map((r) => [r.tag, r.line])).toEqual([['WON', 'The bridges over the San were taken intact.']]);
+  });
+});
+
+describe('one row a place and kind in the air and at sea', () => {
+  it('two raids on one town that hit: one row, the losses added', () => {
+    const g = game(), mark = monthMark(g, ME), city = works(g);
+    air(g, city, { mission: 'night', attLost: 3 });
+    air(g, city, { mission: 'night', attLost: 4 });
+    const rows = at(card(g, mark), city);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ tag: 'HIT', tone: 'bad', line: 'Their bombers hit its factories by night in two raids.', head: `${city.name} is bombed twice`, figures: [{ n: '7', label: 'shot down' }] });
+    expect(rows[0].facts.map((f) => `${f.n} ${f.label}`)).toEqual(['400 aircraft came', '0 lost', '7 of theirs shot down']);
+  });
+  it('his own raids, one beaten off: both results in the line', () => {
+    const g = game(), mark = monthMark(g, ME), [a] = fields(g);
+    air(g, a, { attNat: ME, defNat: 'POL', attLost: 3 });
+    air(g, a, { attNat: ME, defNat: 'POL', attLost: 9, won: false });
+    const rows = at(card(g, mark), a);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ tag: 'HIT', tone: 'good', line: 'One of two raids hit its factories; the other was beaten off.', figures: [{ n: '12', label: 'bombers lost' }] });
+  });
+  it('a sky won and then lost is lost, whoever flew at whom', () => {
+    const g = game(), mark = monthMark(g, ME), [a, b] = fields(g);
+    air(g, a, { mission: 'superiority', attNat: ME, defNat: 'POL', attLost: 5, defLost: 8 });
+    air(g, a, { mission: 'superiority', attNat: 'POL', defNat: ME, attLost: 2, defLost: 6 });
+    air(g, b, { mission: 'superiority', attNat: ME, defNat: 'POL', attLost: 1 });
+    air(g, b, { mission: 'superiority', attNat: ME, defNat: 'POL', attLost: 2 });
+    const c = card(g, mark);
+    expect(at(c, a).map((r) => `${r.place} ${r.tag}: ${r.line} ${r.figures[0].n} ${r.figures[0].label}`)).toEqual([`The sky over ${a.name} LOST: Won at first and lost again in the month: their fighters hold the sky there. 11 aircraft lost`]);
+    expect(at(c, b).map((r) => `${r.tag}: ${r.line}`)).toEqual(['WON: Your fighters won both fights and hold the sky there.']);
+  });
+  it('a raid on the factories and a raid on the rail yard stay two rows', () => {
+    const g = game(), mark = monthMark(g, ME), city = works(g);
+    air(g, city, {});
+    air(g, city, { mission: 'line' });
+    expect(at(card(g, mark), city)).toHaveLength(2);
+  });
+  it('two submarines sunk in one sea by two countries are one row of two', () => {
+    const g = game(), mark = monthMark(g, ME);
+    news(g, { kind: 'battle', arm: 'sea', text: 'Polish aircraft sink 1 German submarine in the Baltic Sea.', nat: 'POL', won: 'POL', lost: ME });
+    news(g, { kind: 'battle', arm: 'sea', text: 'British aircraft sink 1 German submarine in the Baltic Sea.', nat: 'UK', won: 'UK', lost: ME });
+    const rows = order(card(g, mark)).filter((r) => r.tag === 'SUNK');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].figures).toEqual([{ n: '2', label: 'submarines lost' }]);
+    expect(rows[0].line).toBe('Polish aircraft sink 1 German submarine. British aircraft sink 1 German submarine.');
+  });
+});
+
+describe('an empty store is the first line at home, every month it is empty (J55)', () => {
+  const RAN = 'The oil has run out. Only 50% of what the forces need came in this month: tanks, aircraft and ships are short of fuel. Open Oil on the top bar to see where it comes from and what is stopping it.';
+  /** Germany's stores as they stand, and two lines of news that stood before the oil's. */
+  const stores = (oil: number, oilMet: number, sup = 10, supMet = 1) => {
+    const g = game(), mark = monthMark(g, ME);
+    g.nations[ME].res = { oil, sup, oilMet, supMet };
+    news(g, { kind: 'info', text: 'Enemy fighters strafe the lorries near Warsaw.', nat: ME });
+    news(g, { kind: 'info', text: 'The 3rd Division has landed at Memel.', nat: ME });
+    return { g, mark };
+  };
+  it('the month it runs dry with the need still met, the month it bites, and the months after', () => {
+    // June 1943 in Japan's war: nothing left, 99.6% of the need met, and the rules write no news of it yet.
+    let { g, mark } = stores(0, 0.9963);
+    let c = card(g, mark);
+    expect(c.dry).toBe(1);
+    expect(c.also[0]).toBe('The oil has run out: from now on the forces have only what comes in each month.');
+    expect(c.also).toHaveLength(3);
+    // July: the rules' own line falls here, and is not said twice.
+    ({ g, mark } = stores(0, 0.503));
+    news(g, { kind: 'info', text: RAN, nat: ME });
+    c = card(g, mark);
+    expect(c.also.filter((t) => /oil/.test(t))).toEqual(['The oil has run out: only 50% of what the forces need came in this month.']);
+    expect(c.also[0]).toMatch(/^The oil has run out/);
+    expect(c.alsoFull[0]).toBe(RAN);
+    // August: no news of it at all, and the line stands.
+    ({ g, mark } = stores(0, 0.61));
+    expect(card(g, mark).also[0]).toBe('The oil has run out: only 61% of what the forces need came in this month.');
+  });
+  it('supplies the same, both together, and neither where there is a store or no books are kept', () => {
+    let { g, mark } = stores(0, 0.4, 0, 0.72);
+    expect(card(g, mark).also.slice(0, 2)).toEqual(['The oil has run out: only 40% of what the forces need came in this month.', 'The depots are empty: only 72% of the supplies the nation needs came in this month.']);
+    // (The browser's narrow box says it short.)
+    expect(monthCard(g, mark, ME).also.slice(0, 2)).toEqual(['The oil has run out.', 'The depots are empty.']);
+    ({ g, mark } = stores(3, 1));
+    expect([card(g, mark).dry, card(g, mark).also[0]]).toEqual([undefined, 'Enemy fighters strafe the lorries near Warsaw.']);
+    delete g.nations[ME].res;
+    expect(card(g, mark).dry).toBeUndefined();
+    expect(g.nations[ME].res).toBeUndefined(); // (the card reads the books and opens none)
+  });
+  it('in the 3D game\'s card it stands before what was delivered', () => {
+    const TC = (globalThis as unknown as { TC: Record<string, (...a: unknown[]) => any> }).TC;
+    const text = readFileSync(new URL('../unreal/TheaterCommand/Tools/map_feel/feel3-sov-dec1941.save.json', import.meta.url), 'utf8') as string;
+    const g = loadGame(text)!;
+    g.nations.SOV.res!.oil = -1e6; // (no month brings that much in: the store stands at nothing when it ends)
+    TC.load(saveGame(g));
+    const home = TC.endMonth().month.home as { text: string; count: string }[];
+    expect(home[0].text).toMatch(/^The oil has run out: only \d+% of what the forces need came in this month\.$/);
+    expect(home.filter((x) => /oil has run out/.test(x.text))).toHaveLength(1);
+    expect(home.slice(1).some((x) => x.count)).toBe(true);
+  }, 120000);
+});

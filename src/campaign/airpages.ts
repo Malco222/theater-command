@@ -408,8 +408,11 @@ function rebasePage(g: Game, id: number): Page | null {
   const far = ferryOn(g) ? farRows(g, x, rows.map((r) => r.title)) : [];
   if (far.length) sections.push({ heading: 'FARTHER, BY STAGES', text: `It flies from field to field, up to ${FERRY.perMonth} hops a month, and is out of the fight until it gets there. A closed sky holds it where it is. Where enemy fighters are known within reach of the way it can be caught, and fights.`, rows: far });
   else if (over.length) sections.push({ heading: 'ACROSS THE OCEAN, BY SEA', text: SHIP_AIR_TIP, rows: over });
+  // (The Pacific playtest of 24 December 2026: "6 airfields it could move to" over 13 more offered below.) The head
+  // counts the second list too, by the name of the section that carries it.
+  const more = far.length ? `, and ${far.length} farther off by stages` : over.length ? `, and ${over.length} more across the ocean by sea` : '';
   return {
-    id: `rebase:${id}`, title: `A NEW AIRFIELD  ·  ${x.name.toUpperCase()}`, headline: `${rows.length} airfield${rows.length === 1 ? '' : 's'} it could move to, nearest first`,
+    id: `rebase:${id}`, title: `A NEW AIRFIELD  ·  ${x.name.toUpperCase()}`, headline: `${rows.length} airfield${rows.length === 1 ? '' : 's'} it could move to, nearest first${more}`,
     note: `${x.name} is based at ${placeName(x.baseName)}. Aircraft can be based only where there is an airfield: engineers lay new ones out, and the treasury enlarges them. A group reaches farther into enemy country from a field nearer the front.`,
     top: [{ label: 'BACK', act: `open:group:${id}`, ok: true, tip: '' }], sections,
   };

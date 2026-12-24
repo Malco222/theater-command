@@ -37,6 +37,7 @@ import { FRESH, PRODUCTION, corpsCost, specOf } from './economy';
 import { SIGHT, sightOf } from './intel';
 import { raiseMorale } from './morale';
 import { planAt } from './plannow';
+import { takesNoRoom } from './postroom';
 import { raisedXp } from './stories';
 import { TEAMS, isTeam } from './teams';
 import { STACK, type Corps, type Game, type Kind, type Region } from './types';
@@ -135,7 +136,9 @@ export class Reckoning {
     const queued = g.nations[nat].queue.filter((b) => b.what === 'corps' && b.kind === kind && b.divs).map((b) => b.divs!);
     let best = 0;
     for (const f of this.fronts) {
-      if (friendlyUnits(g, f.r, nat).length >= STACK) continue;
+      // (Release 2, postroom.ts, behind its switch: a front held by guard posts is not full. `roomless` is the
+      // posts alone here: a fortress crew is counted as it always was.)
+      if (friendlyUnits(g, f.r, nat).filter((u) => !takesNoRoom(g, u)).length >= STACK) continue;
       if (isTeam({ kind }) && f.mine.filter(isTeam).length >= TEAMS.frontage) continue;
       const before = queued.map((d) => this.standIn(kind, d, f));
       best = Math.max(best, this.gain(f, before, [...before, this.standIn(kind, divs, f)]));

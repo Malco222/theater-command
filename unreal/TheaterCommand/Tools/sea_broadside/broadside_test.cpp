@@ -701,7 +701,7 @@ namespace
 		}
 		const size_t Row = Ship.find("TEXT(\"seabroadside\")");
 		const std::string Line = Row == std::string::npos ? std::string() : Ship.substr(Row, Ship.find("\n", Row) - Row);
-		Check(Has(Line, "TEXT(\"-TheaterSeaBroadside=1\"), false,") && Has(Line, "off until the Mac has shown it and the owner has said yes"), "its row on OPTIONS, off as made", "Release2Ship.cpp");
+		Check(Has(Line, "TEXT(\"-TheaterSeaBroadside=1\"), true,") && Has(Line, "only if it looks right and sea battles stay smooth on the Mac, else off"), "its row on OPTIONS, on by the owner's choice", "Release2Ship.cpp");
 	}
 }
 

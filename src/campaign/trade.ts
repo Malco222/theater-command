@@ -291,10 +291,11 @@ export function dealWorth(g: Game, a: string, b: string, keeps = 1): number {
 
 const barred = (a: string, b: string): boolean => TRADE.never.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
 
+const the = (n: Nation): string => (/^(United|Soviet|Netherlands|Dominican Republic)/.test(n.name) ? `the ${n.name}` : n.name);
+
 /** Why two countries cannot sign a trade agreement now; null when they can. Written for the first of the two. */
 export function whyNoTrade(g: Game, a: string, b: string, ctx: TradeCtx = new Map(), ownHouse = true): string | null {
   const A = g.nations[a], B = g.nations[b];
-  const the = (n: Nation): string => (/^(United|Soviet|Netherlands|Dominican Republic)/.test(n.name) ? `the ${n.name}` : n.name);
   const The = (n: Nation): string => { const s = the(n); return s[0].toUpperCase() + s.slice(1); };
   if (!tradeRules(g)) return 'Trade agreements are signed in the grand campaign.';
   if (!A || !B || a === b) return 'There is nobody to sign with.';
@@ -510,7 +511,7 @@ export interface TradeBook {
 
 const routeWords = (g: Game, r: { way: 'land' | 'sea' | 'none'; seas: number[]; via?: number; through?: string[] }): string => {
   if (r.way === 'land') {
-    if (r.through?.length) { const ns = r.through.map((c) => g.nations[c]?.name ?? c); return `Overland across ${ns.length <= 1 ? ns.join('') : `${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}`}`; }
+    if (r.through?.length) { const ns = r.through.map((c) => (g.nations[c] ? the(g.nations[c]) : c)); return `Overland across ${ns.length <= 1 ? ns.join('') : `${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}`}`; }
     return r.via !== undefined && g.regions[r.via] ? `Overland, by way of ${g.regions[r.via].name}` : 'Overland';
   }
   if (r.way === 'none' || !r.seas.length) return 'No way open';

@@ -15,6 +15,8 @@
 //   L4 "Wing marks lie on the skin" (flyMarkFit): every flat mark of every aircraft in Content/Models laid on its skin:
 //      before, how far its rim stood off the skin (the Spitfire's upper roundel 6 cm at the leading edge); after, every
 //      point that has skin under it within MaxLiftM and its layer of the skin, and how many have none (an overhang).
+//   L4c A number stands clear of the star, cross or roundel beside it on every aircraft in Content/Models, the star with its
+//      bars, for every number to 99 (the Wildcat's stood in her star's bar: AIR-SCENE.md item 137).
 //   L5 The game's side read from its source (it cannot be built here): each row's key, card line and launch words, its
 //      ship line ON, read once a battle into the state, and the lines that draw it behind the row; and the plain bug fix
 //      for Sweden's crowns (the battle wears the close marks, the crowns edged in black, under the wings before 1945).
@@ -27,6 +29,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <cstdlib>
 #include <fstream>
 #include <map>
@@ -884,6 +887,46 @@ int main(int Argc, char** Argv)
 		Check(Marks >= 40, "every flat national mark of every aircraft laid on its skin, near and far", Fmt("%.0f marks; %.0f with a point past an edge", Marks, Overhung));
 		Check(MostBefore > 0.05, "before: a flat mark's rim stood off a cambered wing", Fmt("up to %.1f cm", MostBefore * 100.0));
 		Check(MostAfter <= AirLooks::MaxLiftM + 0.01, "after: every point with skin under it lies within a centimetre of its middle's own height off the skin", Fmt("worst %.1f cm", MostAfter * 100.0) + " (" + Worst + ")");
+	}
+
+	// ---- L4c ----
+	std::printf("L4c a number stands clear of the mark beside it\n");
+	{
+		int Numbered = 0;
+		double Least = 1e9;
+		std::string LeastOf, Touch;
+		for (const auto& Entry : std::filesystem::directory_iterator(Content + "/Models"))
+		{
+			std::string Text;
+			Json File;
+			if (Entry.path().extension() != ".json" || !ReadText(Entry.path().string(), Text) || Text.find("\"tag\":\"#\"") == std::string::npos
+				|| !Parse(Text, File) || !File.Get("marks")) continue;
+			++Numbered;
+			for (const Json& No : File.Get("marks")->A)
+			{
+				if (!No.Get("tag") || No.Get("tag")->S != "#") continue;
+				const std::vector<double> At = Numbers(No.Get("at"));
+				const double High = No.Get("radius")->N, Half = 0.7 * High; // (two of PaintedNumerals' figures, 1.4 as wide as high)
+				for (const Json& M : File.Get("marks")->A)
+				{
+					const std::vector<double> By = Numbers(M.Get("at")), Face = Numbers(M.Get("facing"));
+					const double R = M.Get("radius") ? M.Get("radius")->N : 0.0;
+					if (!M.Get("tag") || M.Get("tag")->S == "#" || By.size() != 3 || Face.size() != 3 || std::fabs(Face[1]) < 0.6 || R <= 0.0) continue;
+					// (a star wears its bars whatever the file's own tag: "mark_months")
+					const bool bStar = M.Get("tag")->S.find("USA") == 0;
+					const double X = std::fabs(At[0] - By[0]) - Half, Z = std::fabs(At[2] - By[2]) - High * 0.5;
+					const double Disc = std::max(X, Z) - R, Bars = bStar ? std::max(X - 2.05 * R, Z - 0.3 * R) : Disc;
+					if (std::min(Disc, Bars) < Least)
+					{
+						Least = std::min(Disc, Bars);
+						LeastOf = Entry.path().stem().string();
+					}
+					if (std::min(Disc, Bars) < 0.02) Touch += " " + Entry.path().stem().string();
+				}
+			}
+		}
+		Check(Numbered >= 29 && Touch.empty(), "every aircraft's number stands clear of its star, cross or roundel",
+			std::to_string(Numbered) + " files; the closest " + std::to_string(static_cast<int>(std::lround(Least * 100.0))) + " cm (" + LeastOf + ")" + (Touch.empty() ? "" : "; touching:" + Touch));
 	}
 
 	// ---- L5 ----

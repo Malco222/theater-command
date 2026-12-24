@@ -487,6 +487,19 @@ namespace LandScape
 		return MeanZ + 14.0 * Fbm(X, Y, 2600.0, 3, Seed ^ 0xB1) + 4.0 * Fbm(X, Y, 700.0, 2, Seed ^ 0xB2);
 	}
 
+	LandField::Lies LiesOfWord(const char* Word)
+	{
+		using LandField::Lies;
+		const std::string W = Word ? Word : "";
+		for (const char* K : { "wheat", "winter wheat", "spring corn", "oats", "rye", "strips", "gaoliang", "jowar", "millet", "bajra", "mustard" })
+			if (W == K) return Lies::Standing;
+		if (W == "stubble") return Lies::Swaths;
+		if (W == "plough" || W == "ploughed") return Lies::Ploughed;
+		for (const char* K : { "corn", "roots", "soybeans", "pulses", "dry field" })
+			if (W == K) return Lies::Planted;
+		return Lies::None;
+	}
+
 	int Region::DrawStep() const
 	{
 		// (the budget's steps: the jungle a step nearer, the temperate woods two, the northern forest three, olives on a
@@ -593,7 +606,7 @@ namespace LandScape
 	std::unique_ptr<Snow> MakeSnow(double Cover, Look L, uint64_t S, const LandField::Field& F)
 	{
 		if (!(Cover > 0.02)) return nullptr;
-		return MakeSnowCover(std::min(1.0, Cover), L, S, !F.Trial.empty() && F.Tried("wintergrass"));
+		return MakeSnowCover(std::min(1.0, Cover), L, S, !F.Trial.empty() && F.Tried("wintergrass"), !F.Trial.empty() && F.Tried("gritty"));
 	}
 
 	// ------------------------------------------------------------------ the writer

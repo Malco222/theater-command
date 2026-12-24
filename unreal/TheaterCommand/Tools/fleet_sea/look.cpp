@@ -379,9 +379,10 @@ int main(int Argc, char** Argv)
 	Every(4, [&](int B)
 	{
 		FleetSwell::Sheet Before;
-		for (int K = 24; K >= 0; --K)
+		// (the old foam gathers for some fifteen seconds; the last two in steps like the game's)
+		for (int K = 90; K >= 0; --K)
 		{
-			Sea.Make(B, T - 0.25 * K, &Before, Frames[B]);
+			Sea.Make(B, T - (K < 60 ? K / 30.0 : 2.0 + 0.5 * (K - 60)), &Before, Frames[B]);
 			if (K > 0) { std::swap(Before, Frames[B]); }
 		}
 		Load(Frames[B].Place, Place[static_cast<size_t>(B)]);
@@ -525,7 +526,7 @@ int main(int Argc, char** Argv)
 		for (FleetSea::Fire& Burning : Fires)
 		{
 			// (LightRealSea's: a burning deck's flames are 16 m high, burning oil's 12 at most)
-			if (Burning.High > 14.0) { Kit->Deck(Id++, Burning.X, Burning.Y, 9.0, std::max(2.0 * std::hypot(Burning.Ax, Burning.Ay), 6.0)); continue; }
+			if (Burning.High > 14.0) { Kit->Deck(Id++, Burning.X, Burning.Y, Ask.Of("deckup", 9.0), std::max(2.0 * std::hypot(Burning.Ax, Burning.Ay), 6.0)); continue; }
 			Kit->Oil(Id, Burning.X, Burning.Y, Ask.Of("reach", std::max(std::hypot(Burning.Ax, Burning.Ay) / 0.4, 20.0)), Ask.Kind.c_str(), 60.0);
 			Kit->Stands(Id++, Burning.Ax, Burning.Ay, Burning.Bx, Burning.By);
 			for (FleetWake::Patch& Oil : Marks.Patches)
@@ -673,6 +674,15 @@ int main(int Argc, char** Argv)
 		return float3(Base.x * (Key.x * K + Dome.x) + Spec * Key.x, Base.y * (Key.y * K + Dome.y) + Spec * Key.y, Base.z * (Key.z * K + Dome.z) + Spec * Key.z);
 	};
 
+	// (the engine's own haze over whatever stands in the picture, as the Mac's log tells it: from 15 km on, 4.32e-5 a metre at
+	// the water, thinner by half every 1,700 m up)
+	const double Thins = std::max(EyeUp, 1.0) / 1667.0 * std::log(2.0), Air = 4.32e-5 * (1.0 - std::exp(-Thins)) / Thins;
+	auto Aired = [&](const float3& Seen, double Off)
+	{
+		const float K = static_cast<float>(std::exp(-Air * std::max(Off - 15000.0, 0.0)));
+		return float3(Sky.x + (Seen.x - Sky.x) * K, Sky.y + (Seen.y - Sky.y) * K, Sky.z + (Seen.z - Sky.z) * K);
+	};
+
 	// The sky behind.
 	Every(High, [&](int Y)
 	{
@@ -724,9 +734,9 @@ int main(int Argc, char** Argv)
 			float3 Base, Glow, N;
 			float3 Finish;
 			float2 Said;
-			Fns.Water(Rest, float2(At.x, At.y), Gx, Gy, V, Off, Num(FN::Turn0), Num(FN::Turn1), Num(FN::Per0), Num(FN::Per1), Num(FN::Foam), Num(FN::Slope), Num(FN::Wind), Num(FN::Sky), Num(FN::High), Num(FN::Deep), Num(FN::Haze),
-				Num(FN::Sun), Num(FN::Win0), Num(FN::Win1), Num(FN::Lift), Num(FN::Fire0), Num(FN::Fire1), Num(FN::Fire2), Num(FN::Fire3), Num(FN::Fires), Num(FN::Deeps), Lean[0], Lean[1], Lean[2], Lean[3], Lace, Mark0, Mark1, Shape0, Shape1, Base, Glow, N, Finish, Said);
-			C.Light[K] = Lit(Base, N, V, Finish.x, Finish.y, Finish.z) + Glow;
+			Fns.Water(Rest, float2(At.x, At.y), At.z, Gx, Gy, V, Off, Num(FN::Turn0), Num(FN::Turn1), Num(FN::Per0), Num(FN::Per1), Num(FN::Foam), Num(FN::Slope), Num(FN::Wind), Num(FN::Sky), Num(FN::High), Num(FN::Deep), Num(FN::Haze),
+				Num(FN::Sun), Num(FN::Win0), Num(FN::Win1), Num(FN::Lift), Num(FN::Kept), Num(FN::Fire0), Num(FN::Fire1), Num(FN::Fire2), Num(FN::Fire3), Num(FN::Fires), Num(FN::Deeps), Lean[0], Lean[1], Lean[2], Lean[3], Lace, Mark0, Mark1, Shape0, Shape1, Base, Glow, N, Finish, Said);
+			C.Light[K] = Aired(Lit(Base, N, V, Finish.x, Finish.y, Finish.z) + Glow, Off);
 			Whites += Said.x;
 			++Seen;
 		}

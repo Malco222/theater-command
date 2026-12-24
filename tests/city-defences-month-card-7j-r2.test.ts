@@ -243,8 +243,10 @@ describe('7j, item 8: the article on sky, land and shore rows', () => {
       expect(r).toHaveLength(1);
       return r[0];
     };
-    expect([lost(true).place, lost(true).head]).toEqual(['The Saar', '1 province lost to Poland']);
-    expect([lost(false).place, lost(false).head]).toEqual(['Saar', '1 province lost to Poland']);
+    // (The campaign playtest of 24 December 2026, find 2a: a province lost without a battle may now lead the month, and
+    // its headline names it; it read "1 province lost to Poland", which over the picture named no place.)
+    expect([lost(true).place, lost(true).head]).toEqual(['The Saar', 'The Saar is lost to Poland']);
+    expect([lost(false).place, lost(false).head]).toEqual(['Saar', 'Saar is lost to Poland']);
     expect(rest(lost(true))).toBe(rest(lost(false)));
     const ring = (on: boolean, at = 'Valdai'): CardRow => {
       const c = cardWith(on, (g) => pushed(g.headlines, { turn: g.turn, week: 2, kind: 'event', arm: 'land', nat: ME, won: ME, lost: 'POL', region: regionOf(g, at),

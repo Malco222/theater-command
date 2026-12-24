@@ -12,7 +12,7 @@ from PIL import Image
 
 from bake import closest, raster, rays_ao
 from cloth import vert_n
-from fewer import fewer, helmet
+from fewer import fewer, helmet, sewn
 from gunview import hard
 from man import paints
 from outfit import Outfit, budget
@@ -42,7 +42,8 @@ DENS = dict(
 def one(d):
     """fewer triangles for one piece; what each new point is on the fine one"""
     want = WANT.get(d['name']) or len(d['t'])
-    p, t = (helmet if d['name'] == 'helmet' else fewer)(d['p'], d['t'], want)
+    p, t = sewn(d['p'], d['t']) if d['name'] in ('cap', 'cap_turnup') and want < 100 else (d['p'], d['t'])
+    p, t = (helmet if d['name'] == 'helmet' else fewer)(p, t, want)
     hn = d['n'] if 'n' in d else vert_n(d['p'], d['t'])
     if d['kind'] in SHARP:
         q, T, n = hard(p, t)

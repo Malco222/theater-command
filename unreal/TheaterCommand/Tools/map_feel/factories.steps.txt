@@ -1,0 +1,40 @@
+# Factories that stand out on the campaign map (release 2, rows "factorysign", tc.Map.FactorySign, and "bigworks", tc.Map.BigWorks;
+# Brian, 24 December 2026: "Make factories more noticeable on the map because they are strategic assets to attack or try to
+# capture"). How to run it, what to time and what makes either row stay off: NOTES-factories.md beside this.
+# Played with both rows on, and with -TheaterR2Without=factorysign,bigworks for the pictures "before"; both times with
+# -TheaterWrecked=Berlin:2,Hamburg:1, which puts two of Berlin's four works and one of Hamburg's two out of use.
+# Each step's picture is step-NNN.png.
+
+# 001-003: Germany, September 1939, at war with Poland, Britain and France
+start	GER 1939-09 seed 1
+key	space
+close
+# 004: Europe from high up. Must show: gold signs in Germany (Ruhr 5, Berlin 2/4 beside its name, Hamburg 1/2, Bohemia 3), red ones
+# in Poland, Britain and France (Warsaw 2, London 4, Paris 4), grey ones in Italy and the Soviet Union (Moscow 6); only towns of two
+# or more at this height; no sign over a country's name, a flag or another sign; thin smoke over the greatest works, no fog of it
+look-at	Berlin far
+# 005: the height he plays at. Must show: every town with a factory wears its sign, to the right of its name or under it, also the
+# towns of one (Magdeburg, Hanover); brick halls with tall chimneys beside Berlin, counted without effort; the names all still there
+look-at	Berlin middle
+# 006: Berlin near: four halls in its yard, two smoking, two roofless with cold broken stacks; the sign "2/4" bright gold as far as the 2, and dark from there on;
+# the yard on flat ground beside the town, on no river, no railway and under no army
+look-at	Berlin near
+# 007: the pointer on Berlin: "... 4 factories (2 out of use) ..."
+point-at	Berlin
+# 008: the Ruhr near: five halls, five plumes drifting one way; soot-dark brick, warm light in the windows' band, nothing clean or new
+look-at	Ruhr near
+# 009: Warsaw at the height he plays at: a red 2, and its halls plain among the armies; the front line and the flags easy to read
+look-at	Warsaw middle
+# 010: London: red 4 under the fog; the halls stand as dim as the town does (what he cannot see is not told: no wrecks there)
+look-at	London middle
+# 011-012: grey signs of countries at peace with him: Stockholm 1, and Moscow 6 with six halls
+look-at	Stockholm middle
+look-at	Moscow middle
+# 013-015: towns with an airfield's or a harbour's badge beside them: no sign over a badge, no badge over a sign
+look-at	Vienna near
+look-at	Northumbria near
+look-at	Hamburg near
+# 016-018: ten seconds each of moving and zooming, for the frame rate: high up, at working height, and close over the most halls
+pan-zoom	Berlin far
+pan-zoom	Berlin middle
+pan-zoom	Ruhr near

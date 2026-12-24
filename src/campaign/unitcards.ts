@@ -38,7 +38,7 @@ import { lentDiv } from './ground';
 
 export const CADRE = (data as unknown as { cadre: { minXp: number; minStr: number; str: number; xp: number; share: number; every: number } }).cadre;
 export const RUSH = (data as unknown as { rush: { price: number; xp: number; most: number } }).rush;
-export const REFILL = (data as unknown as { refill: { premium: number; least: number } }).refill;
+export const REFILL = (data as unknown as { refill: { premium: number; least: number; small?: number } }).refill;
 const PER_DIV = (data2 as unknown as { replacementCost: number }).replacementCost;
 
 const tenth = (x: number): number => Math.round(x * 10) / 10;
@@ -253,6 +253,17 @@ export function refillTerms(g: Game, c: Corps): { men: number; price: number } {
   return { men, price: tenth(REFILL.premium * PER_DIV * men) };
 }
 
+/**
+ * (The Pacific playtest of 24 December 2026: the Guam garrison, 750 men, read 5% and "It is at full strength.") A corps
+ * at its ceiling. One whose own ceiling is well under a division's (a setup row's 'est', under unitcards.json
+ * refill.small) says that it is small by design, so that its card's low figure is not read as losses nobody makes good.
+ */
+function fullWords(c: Corps): string {
+  const top = (c.full ?? 1) * ownShare(c);
+  if (c.full === undefined || top >= (REFILL.small ?? 0)) return 'It is at full strength.';
+  return `It is a small ${c.town !== undefined || /garrison/i.test(c.name) ? 'garrison' : 'unit'} by design: ${Math.round(c.divs * top * MEN_PER_DIV).toLocaleString('en-US')} men is its full strength.`;
+}
+
 /** Why a corps cannot be sent replacements now; null when it can. (Already sent: the order can be taken back.) */
 export function whyNoRefill(g: Game, c: Corps): string | null {
   if (!refillOn(g)) return 'Refill from the card is switched off in Options.';
@@ -261,7 +272,7 @@ export function whyNoRefill(g: Game, c: Corps): string | null {
   if (c.vol) return 'A volunteer legion takes its men from its own country.';
   if (!draftsReach(g, c)) return 'It is cut off: no replacements can reach it until its supply line is open again.';
   const t = refillTerms(g, c);
-  if (t.men < REFILL.least * c.divs - 1e-9) return 'It is at full strength.';
+  if (t.men < REFILL.least * c.divs - 1e-9) return fullWords(c);
   if (menLeft(g, c.nat) < t.men - 1e-9) return 'The reserve of men cannot fill it: the month\'s drafts share out what there is.';
   const pp = g.nations[c.nat].pp;
   if (pp < t.price) return `Its replacements cost ${money(t.price)}; the treasury has ${money(pp)}.`;

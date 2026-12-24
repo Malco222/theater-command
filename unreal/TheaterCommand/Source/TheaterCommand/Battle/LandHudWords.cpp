@@ -1,0 +1,343 @@
+#include "Battle/LandHudWords.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <unordered_map>
+
+namespace LandHudWords
+{
+	namespace
+	{
+		std::string ClockOf(double Seconds)
+		{
+			const int Whole = std::max(0, static_cast<int>(std::ceil(Seconds - 1e-6)));
+			char Buffer[24];
+			std::snprintf(Buffer, sizeof(Buffer), "%d:%02d", Whole / 60, Whole % 60);
+			return Buffer;
+		}
+
+		/** What several units of a kind are told to be doing: after "5 of your units" or "5 enemy units". Small: the news
+		 * that gives way first. */
+		struct Kind
+		{
+			const char* What;
+			const char* Do;
+			bool bSmall;
+		};
+		constexpr Kind Kinds[] = {
+			{ "contact", "are in action", false },
+			{ "flanked", "are hit from the side or from behind", false },
+			{ "wavering", "are wavering", false },
+			{ "routing", "break and run", false },
+			{ "rallied", "have rallied", false },
+			{ "gone", "have fled the field", false },
+			{ "withdrawn", "have fallen back out of the battle", false },
+			{ "land:found", "have left cover and can be seen", false },
+			{ "land:hidden", "have gone to ground", true },
+			{ "land:smoke", "lay smoke screens", true },
+			{ "land:bearers", "carry back their wounded", true },
+			{ "land:wire", "have telephone lines cut", true },
+			{ "land:mend", "have their telephone lines mended", true },
+			{ "land:cut", "cut gaps through the hedges", true },
+			{ "land:lane", "flatten ways through the hedges", true } };
+
+		const Kind* KindOf(const std::string& What)
+		{
+			for (const Kind& One : Kinds)
+			{
+				if (What == One.What) return &One;
+			}
+			return nullptr;
+		}
+	}
+
+	std::string Aim::Line() const
+	{
+		return Task.empty() || Time.empty() ? Task : Task + "  \xC2\xB7  " + Time;
+	}
+
+	Aim AimAt(const LandFeed::Recording& Rec, double Battle, bool bFallingBack)
+	{
+		Aim Out;
+		if (!Rec.bLive || Rec.Me < 0 || Rec.bOver) return Out;
+		if (Rec.After > 0 && Battle >= Rec.AfterAt - 1e-6)
+		{
+			Out.Task = Rec.AfterWinner == Rec.Me ? "THEIR ARMY HAS BROKEN" : "YOUR ARMY HAS BROKEN";
+			return Out;
+		}
+		if (bFallingBack)
+		{
+			Out.Task = "YOUR ARMY IS FALLING BACK";
+			return Out;
+		}
+		Out.Task = Rec.Me == 0 ? "BREAK THEIR ARMY" : "HOLD YOUR GROUND";
+		if (Rec.Limit > 0.0)
+		{
+			const double Left = std::max(0.0, Rec.Limit - (Rec.bSetup ? 0.0 : Battle));
+			Out.Time = Rec.bSetup ? (Rec.Me == 0 ? "IN " : "FOR ") + ClockOf(Left) : ClockOf(Left) + " LEFT";
+			Out.bLast = !Rec.bSetup && Left <= 60.0;
+		}
+		return Out;
+	}
+
+	std::vector<LandDesk::Line> Gather(const LandFeed::Recording& Rec, double Battle, size_t Most)
+	{
+		struct Group
+		{
+			const Kind* Is = nullptr;
+			std::string What, Text;
+			int Side = -1;
+			double First = 0.0, Last = 0.0;
+			std::vector<int> Units;
+		};
+		std::vector<Group> Groups;
+		// (every group from the battle's start, so that one never changes its members as the clock moves on)
+		for (const LandFeed::Event& E : Rec.Events)
+		{
+			if (E.T > Battle) break;
+			if (E.Text.empty() || E.What == "shell" || E.What == "end") continue;
+			const Kind* Is = KindOf(E.What);
+			const int Side = LandFeed::SideOf(E.Side);
+			Group* Into = nullptr;
+			if (Is && E.Unit >= 0)
+			{
+				for (auto It = Groups.rbegin(); It != Groups.rend() && E.T - It->First <= Together; ++It)
+				{
+					if (It->What == E.What && It->Side == Side)
+					{
+						Into = &*It;
+						break;
+					}
+				}
+			}
+			if (!Into)
+			{
+				Groups.push_back({ Is, E.What, E.Text, Side, E.T, E.T, {} });
+				Into = &Groups.back();
+			}
+			Into->Last = E.T;
+			Into->Text = E.Text;
+			if (E.Unit >= 0 && std::find(Into->Units.begin(), Into->Units.end(), E.Unit) == Into->Units.end()) Into->Units.push_back(E.Unit);
+		}
+		std::vector<Group> Up;
+		for (Group& G : Groups)
+		{
+			if (Battle - G.Last <= Stays) Up.push_back(std::move(G));
+		}
+		std::stable_sort(Up.begin(), Up.end(), [](const Group& A, const Group& B) { return A.Last < B.Last; });
+		while (Up.size() > Most)
+		{
+			const auto Small = std::find_if(Up.begin(), Up.end(), [](const Group& G) { return G.Is && G.Is->bSmall; });
+			Up.erase(Small != Up.end() ? Small : Up.begin());
+		}
+		std::vector<LandDesk::Line> Out;
+		for (const Group& G : Up)
+		{
+			LandDesk::Line L;
+			L.T = G.Last;
+			L.Side = G.Side;
+			L.Age = std::clamp((Battle - G.Last) / Stays, 0.0, 1.0);
+			// (the enemy's by number as well: they are told one by one today, so nothing new is given away)
+			L.Text = G.Is && G.Units.size() > 1
+				? std::to_string(G.Units.size()) + (G.Side == Rec.Me ? " of your units " : " enemy units ") + G.Is->Do + "."
+				: G.Text;
+			Out.push_back(L);
+		}
+		return Out;
+	}
+
+	bool TellsLossesOnly(const std::string& Line)
+	{
+		return Line.rfind("By the day's end, ", 0) == 0 || Line.rfind("In all, ", 0) == 0;
+	}
+
+	Day DayOf(const LandFeed::Recording& Rec)
+	{
+		Day Out;
+		if (!Rec.bLive || !Rec.bOver || Rec.Me < 0 || Rec.Me > 1 || Rec.Views.empty()) return Out;
+		const int Me = Rec.Me;
+		std::unordered_map<int, const LandFeed::Unit*> Last;
+		for (const LandFeed::Unit& U : Rec.Views.back().Units) Last[U.Id] = &U;
+		std::unordered_map<int, const LandFeed::Block*> Blocks;
+		for (const LandFeed::Block& B : Rec.Blocks) Blocks[B.Id] = &B;
+
+		// ---- The losses: the men as the campaign's bill counts them, the tanks by what is left of each tank block. ----
+		const int Lost[2] = { Rec.Result.MenAtt, Rec.Result.MenDef };
+		int Tanks[2] = { 0, 0 }, Brought[2] = { 0, 0 };
+		double Down[2] = { 0.0, 0.0 };
+		for (const LandFeed::Block& B : Rec.Blocks)
+		{
+			const auto It = Last.find(B.Id);
+			if (It == Last.end() || B.Side < 0 || B.Side > 1) continue;
+			Brought[B.Side] += B.Men0;
+			Tanks[B.Side] += B.Afv;
+			Down[B.Side] += B.Afv * std::clamp(1.0 - It->second->Str, 0.0, 1.0);
+		}
+		if (Brought[0] <= 0 || Brought[1] <= 0) return Out;
+		for (int K = 0; K < 2; ++K)
+		{
+			const int Side = K == 0 ? Me : 1 - Me;
+			Out.Men[K] = Brought[Side];
+			Out.MenLost[K] = std::clamp(Lost[Side], 0, Brought[Side]);
+			Out.Tanks[K] = Tanks[Side];
+			Out.TanksLost[K] = static_cast<int>(std::lround(Down[Side]));
+		}
+
+		// ---- Who did the harm: each block's losses shared out over those whose rounds struck its men or tanks down. ----
+		std::unordered_map<int, std::unordered_map<int, int>> Struck;
+		std::unordered_map<int, int> Fired;
+		for (const LandFeed::Round& R : Rec.Rounds)
+		{
+			if (R.By < 0) continue;
+			++Fired[R.By];
+			if (R.R == LandFeed::Result::Kill && R.On >= 0) ++Struck[R.On][R.By];
+		}
+		std::unordered_map<int, double> Harm;
+		double AllHarm = 0.0;
+		for (const auto& [On, By] : Struck)
+		{
+			const auto B = Blocks.find(On);
+			const auto U = Last.find(On);
+			if (B == Blocks.end() || U == Last.end() || B->second->Side == Me) continue;
+			int Falls = 0;
+			for (const auto& Each : By) Falls += Each.second;
+			const double Cost = B->second->Men0 * std::clamp(1.0 - U->second->Str, 0.0, 1.0);
+			for (const auto& Each : By)
+			{
+				const double Part = Cost * Each.second / Falls;
+				Harm[Each.first] += Part;
+				AllHarm += Part;
+			}
+		}
+
+		// ---- His units, in his cards' order. ----
+		int Idle = 0, Flanked = 0;
+		std::string FirstIdle;
+		const DayUnit* Best = nullptr;
+		double BestHarm = 0.0;
+		size_t Worst = 0;
+		double WorstLeft = 1.0;
+		for (const LandFeed::Block& B : Rec.Blocks)
+		{
+			if (B.Side != Me || B.Kind == "hq" || B.Men0 <= 0) continue;
+			const auto It = Last.find(B.Id);
+			DayUnit Unit;
+			Unit.Block = B.Id;
+			Unit.Name = B.Short.empty() ? B.Name : B.Short;
+			if (It == Last.end())
+			{
+				if (!B.bJoins) continue;
+				Unit.Word = "NEVER CAME UP";
+				Unit.bMarked = true;
+				Out.Units.push_back(Unit);
+				continue;
+			}
+			const std::string& State = It->second->State;
+			Unit.Left = std::clamp(It->second->Str, 0.0, 1.0);
+			Unit.bMarked = true;
+			if (State == "routing" || State == "gone") Unit.Word = "BROKE";
+			else if (State == "withdrawn") Unit.Word = "FELL BACK";
+			else if (State == "wavering") Unit.Word = "SHAKEN";
+			else if (Fired.find(B.Id) == Fired.end() && B.bJoins) Unit.Word = "CAME TOO LATE";
+			else if (Fired.find(B.Id) == Fired.end())
+			{
+				Unit.Word = "NEVER FIRED";
+				if (Idle++ == 0) FirstIdle = B.Name;
+			}
+			else
+			{
+				Unit.Word = "STEADY";
+				Unit.bMarked = false;
+			}
+			if (Unit.Left < WorstLeft)
+			{
+				WorstLeft = Unit.Left;
+				Worst = Out.Units.size();
+			}
+			Out.Units.push_back(Unit);
+		}
+		if (Out.Units.empty()) return Out;
+		if (WorstLeft < 0.75 && Out.Units[Worst].Word == "STEADY")
+		{
+			Out.Units[Worst].Word = "HARDEST HIT";
+			Out.Units[Worst].bMarked = true;
+		}
+		for (DayUnit& Unit : Out.Units)
+		{
+			const auto It = Harm.find(Unit.Block);
+			if (It != Harm.end() && It->second > BestHarm)
+			{
+				BestHarm = It->second;
+				Best = &Unit;
+			}
+		}
+		if (Best && Out.Units.size() > 1 && AllHarm > 0.0)
+		{
+			const double Share = BestHarm / AllHarm;
+			const int Per = static_cast<int>(std::lround(Share * 20.0)) * 5;
+			const std::string Part = Share >= 0.6 ? "more than half" : Share >= 0.45 ? "about half" : Share >= 0.29 ? "about a third" : Share >= 0.22 ? "about a quarter" : "about " + std::to_string(std::max(5, Per)) + "%";
+			Out.Best = Blocks.at(Best->Block)->Name + " did the most: " + Part + " of the harm your army did.";
+			for (DayUnit& Unit : Out.Units) Unit.bBest = Unit.Block == Best->Block;
+		}
+		Out.bShow = true;
+
+		// ---- One thing to do better, on a day lost or narrowly won. ----
+		for (const LandFeed::Event& E : Rec.Events)
+		{
+			if (E.What == "flanked" && LandFeed::SideOf(E.Side) == Me) ++Flanked;
+		}
+		const bool bWon = LandFeed::SideOf(Rec.Result.Winner) == Me;
+		if (Rec.Result.How == "withdrew" || (bWon && Rec.Result.Level.rfind("Close", 0) != 0)) return Out;
+		if (Idle > 0)
+		{
+			Out.Tip = Idle == 1 ? FirstIdle + " never fired a shot. Bring every unit near enough to fight."
+				: std::to_string(Idle) + " of your units never fired a shot. Bring every unit near enough to fight.";
+		}
+		else if (Flanked >= 3)
+		{
+			Out.Tip = "Your units were hit from the side or from behind " + std::to_string(Flanked) + " times, where a hit does up to twice the harm. Keep them side by side, facing the enemy.";
+		}
+		return Out;
+	}
+
+	std::string HintOf(const std::string& Action)
+	{
+		struct Hint
+		{
+			const char* Action;
+			const char* Says;
+		};
+		static constexpr Hint Hints[] = {
+			{ "speed:0", "Stop the clock. You can look around and give orders while it stands." },
+			{ "speed:1", "The battle at its own pace." },
+			{ "speed:2", "Twice as fast." },
+			{ "speed:4", "Four times as fast." },
+			{ "general:allback", "Break off the whole battle. You are asked once more before it is done." },
+			{ "general:begin", "Start the clock. Your staff fights every unit you give no order." },
+			{ "general:endbattle", "End the battle now. What is left of the beaten army gets away." },
+			{ "general:map", "Back to your own view of the whole battle." },
+			{ "general:film", "Watch the battle as a film. C or Esc brings you back." },
+			{ "general:topview", "Look straight down on the field. Press again to go back." },
+			{ "general:hillview", "Look along the ground from low down. Press again to go back." },
+			{ "general:lockon", "Follow the unit in hand as it moves. Press again to let go." },
+			{ "general:ride", "Watch the unit in hand from close by, as a film. C or Esc brings you back." },
+			{ "general:double", "Then click the ground: they go there at a run, faster but easier to hit, and short of breath on arrival." },
+			{ "general:hold", "Stand where they are and fight whatever comes." },
+			{ "general:fire", "Then click an enemy: your guns fire on it from where they stand. Click a wood or a house and anyone fires into it." },
+			{ "general:smoke", "Then click where the smoke goes, or drag a line for it: it hides whoever stands behind it." },
+			{ "general:gap", "Then click a hedge: a tank with hedge cutters opens a way through it." },
+			{ "general:fallback", "Pull back out of the fight toward your own edge of the field." },
+			{ "general:wait", "Dig in and hold until the help on its way arrives." },
+			{ "general:staff", "Hand them back: your staff gives them their orders again." },
+			{ "general:patrol", "Send men out tonight to find where the enemy stands." },
+			{ "map:fold", "Show or hide the small map of the field." } };
+		for (const Hint& One : Hints)
+		{
+			if (Action == One.Action) return One.Says;
+		}
+		if (Action.rfind("general:view:", 0) == 0) return "Fly to a view you kept. Shift and click keeps the view you have now.";
+		if (Action.rfind("general:group:", 0) == 0) return "The units you tied to this number. The number key takes them in hand.";
+		return std::string();
+	}
+}

@@ -26,9 +26,19 @@ A man's hair is made in two halves that the game multiplies: the picture (`cloth
 half of his skin's brightness, and his face's tint (`faces.py`) turns it into his own colour. Judge it from behind and in
 the shade with the battle camera's contrast on: without that, hair that will come out black looks right.
 
+Skin is weathered in the same tint (`weathered` in `faces.py`), at every size: sun and wind all over, a raw nose, ears and
+cheekbones, and grime in the neck, along the jaw, under the eyes and on the hands, each man his own share, less of it on a
+darker man. It is no part of the pictures, so a change to it needs `export.py`, `kin.py` and `limbs.py` and nothing else.
+
+Judge cloth and skin in the light they are fought in. A winter battle has the sun 8 degrees up and warm: the Soviet winter
+cotton, light enough to look right under a high sun, came out tan there and the necks nearly white. Its paints are dark
+(`export_paints.py`) for that reason, and where snow lies the game lays wet earth on the men, not the summer's pale dust.
+
 A man far off has to be looked at with every hat and kit he may wear, one size at a time (`filed.py NAME C`): what is thinned
 badly shows there and in no test. A helmet is three sheets a few millimetres apart, so `fewer.py` thins its steel alone and
-gives it a plain lid for an underside, and `settle.py` (`under_hats`) draws the skull in until every hat covers it.
+gives it a plain lid for an underside, and `settle.py` (`under_hats`) draws the skull in until every hat covers it. A side
+cap's seams at the brow and the nape are edges that only touch; `sewn` joins them first, or they part and the field shows
+through his head.
 
 The Soviet winter dress is a man of its own, `SOV_winter`: the quilted jacket and trousers (`quilt` in `armies.py` is how far
 apart its seams run), felt boots, wool gloves and the fur cap with its ear flaps tied up or, for a third of the men, let
@@ -44,8 +54,18 @@ The Soviet man was made first and has his own first two steps, `sov.py` and `dre
 that all of them share (`T_Cloth_Weave.png`), once. `man.py` reads a soldier file, `scene.py`, `look2.py`, `squad.py`,
 `draw.py`, `filed.py` and `render.cjs` draw one.
 
-`gaits/` holds each man's extra ways of running. They come from `run_styles/gaits.py`, which is not on this branch but in
-commit 02ca7cb92 (`python3 gaits.py` there, one file a soldier).
+`gaits/` holds each man's extra ways of running, one file a soldier, from `run_styles/gaits.py`.
+
+A section's machine gunner is made in five steps, here the British one with his Bren (`mg_gun_bren.py` draws the gun; the row
+`gunners` shows him in the game):
+
+    python3 ../mg_gunners.py --build UK --out OUT      his rifleman's file with the gun, and its gore twin
+    python3 ../run_styles/gaits.py --stage OUT2 UK_lmg --src OUT      how he runs with it: soldier_UK_lmg.gaits.json
+    (both of OUT's files into Content/Models/Soldiers, the gaits into gaits/)
+    python3 kin.py UK_lmg                              dressed like the rest of his army
+    python3 limbs.py UK_lmg                            and his uniform torn
+
+`gaits.py` ends with FAIL where a gun's butt is too long or too deep: it runs into his hip as he runs tired.
 
 After a change: `Tools/build_content.sh` brings the pictures in (`TC_REBUILD=M_LandCloth,M_LandClothFar` makes them and the
 two materials again), and `Tools/land_show/run.sh` runs `land_cloth_test.cpp`, which reads every file here, draws whole

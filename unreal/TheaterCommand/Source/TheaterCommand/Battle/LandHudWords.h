@@ -1,0 +1,86 @@
+#pragma once
+
+#include "Battle/LandDesk.h"
+
+#include <string>
+#include <vector>
+
+/**
+ * The plainer battle screen's words (release 2, the land rule row `clearhud`; Brian, 24 December 2026 12:37Z: "making sure
+ * the gameplay during the battles is easy and fun"), plain C++ (LandBattleScreen draws them): the one line that says
+ * what wins the battle and the time left, the dispatches gathered so that a dozen units meeting the enemy in the same
+ * second are one line and not a dozen, and what each button does, for the pointer over it. Words only: nothing in the
+ * fight reads them. Tools/land_live/hud_words.sh is their cloud test.
+ */
+namespace LandHudWords
+{
+	/** What the player has to do to win, one line in capitals. */
+	struct Aim
+	{
+		/** The task ("BREAK THEIR ARMY"); empty where there is none to give (a film, the battle over). */
+		std::string Task;
+		/** The time it has to be done in ("4:20 LEFT", "IN 6:00" before the clock runs); empty where time is no part of it. */
+		std::string Time;
+		/** Its last minute: the screen shows it in amber. */
+		bool bLast = false;
+		/** The task and the time as the screen writes them, with the kit's dot between. */
+		std::string Line() const;
+	};
+
+	/**
+	 * The player's aim at a battle time. An attack wins by breaking the enemy's army before the day is done, a defence by
+	 * still standing when it is (sim.ts judge). Limit is the day's length in battle seconds as the live header has it.
+	 * bFallingBack: ALL FALL BACK has been given.
+	 */
+	Aim AimAt(const LandFeed::Recording& Rec, double Battle, bool bFallingBack);
+
+	/** Seconds one dispatch stays up, as the desk's; and how near in time several of a kind are told as one. */
+	constexpr double Stays = 9.0, Together = 5.0;
+
+	/**
+	 * The dispatches up at a battle time, oldest first, Most of them at the most: those of one kind and one side that came
+	 * within Together of the first of them are one line with their number ("5 of your units are in action."). Where there
+	 * are more than Most, the small news goes first (stretcher bearers, smoke, telephone lines), then the oldest.
+	 */
+	std::vector<LandDesk::Line> Gather(const LandFeed::Recording& Rec, double Battle, size_t Most);
+
+	/** One of his units on the after card: what is left of it (0 to 1) and how it ended the day. */
+	struct DayUnit
+	{
+		int Block = -1;
+		std::string Name;
+		double Left = 1.0;
+		/** STEADY, SHAKEN, BROKE, FELL BACK, HARDEST HIT, NEVER FIRED, and of a corps from next door CAME TOO LATE or NEVER
+		 * CAME UP. */
+		std::string Word;
+		/** It ended the day badly or took no part: the screen writes its word in the darker ink. */
+		bool bMarked = false;
+		bool bBest = false;
+	};
+
+	/** The day in numbers, for the after card of a battle of his own; bShow false where the recording has none to give. */
+	struct Day
+	{
+		bool bShow = false;
+		/** His side's first, then the enemy's: men lost and brought, tanks lost and brought (0 brought: no tanks there). */
+		int MenLost[2] = { 0, 0 }, Men[2] = { 0, 0 }, TanksLost[2] = { 0, 0 }, Tanks[2] = { 0, 0 };
+		std::vector<DayUnit> Units;
+		/** "4th Armored Division did about a third of the harm your army did."; empty where nobody stood out. */
+		std::string Best;
+		/** One thing to do better, from what happened (his defeats and narrow days alone; else empty). */
+		std::string Tip;
+	};
+
+	/**
+	 * The day of a battle that is over, for the side Me commanded. A unit's harm is its share of the men and tanks that fell
+	 * in each block it fired on (the rounds the recording stamps), weighed by what that block lost; the losses are the
+	 * rules' own. Nothing is guessed: a tip names only what the recording shows.
+	 */
+	Day DayOf(const LandFeed::Recording& Rec);
+
+	/** Whether an after line only tells both sides' losses, which the day's numbers say already. */
+	bool TellsLossesOnly(const std::string& Line);
+
+	/** What a button of the battle's screen does, by its action word, in a sentence or two; empty for one that needs none. */
+	std::string HintOf(const std::string& Action);
+}

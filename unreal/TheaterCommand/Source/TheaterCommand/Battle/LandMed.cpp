@@ -381,6 +381,7 @@ namespace LandScape
 			double Rolling(double X, double Y, double MeanZ) const override { return MeanZ + 5.0 * Fbm(X, Y, 1500.0, 2, Seed ^ 0xB1); }
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return 0.3; }
 			double LaneHalf(bool bVillage, double U) const override { return (bVillage ? 3.0 : 2.4) + 0.8 * U; }
+			double LaneGreen() const override { return 1.0 - 0.7 * Dry; }
 
 			// ------------------------------------------------------------------ the parcels
 
@@ -775,6 +776,13 @@ namespace LandScape
 			{
 				const double G = RowGap(S.Key), A = S.Across - G * Unit(Mix(S.Key ^ 0x71E6));
 				return A - G * std::round(A / G);
+			}
+
+			/** (on trial, "thickgrass": which of its clutter is grass or corn) */
+			LandGrass::Slab SlabOf(int Slot) const override
+			{
+				using LandGrass::Slab;
+				return Slot == CGrass ? Slab::Tuft : Slab::None;
 			}
 
 			Grown Grow(const Spot& S, double Pick) const override
