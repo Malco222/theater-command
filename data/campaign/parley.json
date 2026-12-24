@@ -68,6 +68,7 @@
     "powerOffer": "{Name} has offered you peace: open PEACE TALKS.",
     "powerWont": "{Name} will not talk peace yet ({count}).",
     "pageTitle": "PEACE TALKS",
+    "pageOffered": "{Name} has offered you peace.",
     "pageSign": "{Name} will sign if you ask.",
     "pageSignMany": "{n} of your enemies will sign if you ask.",
     "pageWont": "Nobody you are fighting will talk yet.",
