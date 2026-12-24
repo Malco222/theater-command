@@ -4698,6 +4698,113 @@ def build_sea_fire_or_tell():
             unreal.log_error("Theater Command: and the half-built M_SeaFire could not be removed:\n" + traceback.format_exc())
 
 
+# What a piece of the land or air battle's kit looks like (build_battle_fire): as M_BattlePuffs draws it, or, where it says
+# that it shows a picture (Shows.x over 0: TheaterFx::Battle::Films), the flame's own colour and edge out of the sheet, at
+# the picture it is at blended into the next. Every point of a piece says the same, so smoke, dust and flashes skip the
+# reads. (the slopes are taken before the branch, where every pixel has them)
+BATTLE_FIRE_LOOK_HLSL = """
+float3 Lit = pow(max(Paint, 0.0), 2.2) * Brightness;
+float There = PaintSeen * Opacity;
+float2 Grid = float2(Across, 64.0 / Across);
+float2 Dx = ddx(Spot) / Grid;
+float2 Dy = ddy(Spot) / Grid;
+[branch]
+if (Shows.x > 0.5)
+{
+	float2 Own = clamp(Spot, 0.004, 0.996);
+	float Frame = Shows.y + 0.01;
+	float One = fmod(floor(Frame), 64.0);
+	float Two = fmod(One + 1.0, 64.0);
+	float4 Is = Texture2DSampleGrad(Sheet, SheetSampler, (float2(fmod(One, Across), floor(One / Across)) + Own) / Grid, Dx, Dy);
+	float4 Next = Texture2DSampleGrad(Sheet, SheetSampler, (float2(fmod(Two, Across), floor(Two / Across)) + Own) / Grid, Dx, Dy);
+	float4 Film = lerp(Is, Next, frac(Frame));
+	Lit *= pow(max(Film.rgb, 0.0), 2.2) * FlameGain;
+	There *= Film.a;
+}
+Seen = saturate(There);
+return max(Lit, 0.0) * Tint;
+"""
+
+
+def battle_fire_sheet(name):
+    """One of the sheets that Tools/battle_fire/make_sheets.sh paints (kept beside its makers): brought in under
+    /Game/Campaign/Textures/Battle as plain numbers, BC7, always whole in memory, as the sea fire's is."""
+    import os
+    folder = "/Game/Campaign/Textures/Battle"
+    source = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools", "battle_fire", name + ".png")
+    if not os.path.isfile(source):
+        raise RuntimeError(f"{source} is missing: run Tools/battle_fire/make_sheets.sh")
+    task = unreal.AssetImportTask()
+    for key, value in (("filename", source), ("destination_path", folder), ("destination_name", name), ("automated", True), ("replace_existing", True), ("save", False)):
+        task.set_editor_property(key, value)
+    asset_tools.import_asset_tasks([task])
+    texture = unreal.load_asset(f"{folder}/{name}")
+    if texture is None:
+        raise RuntimeError(f"{folder}/{name} was not imported")
+    texture.set_editor_property("srgb", False)
+    texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+    texture.set_editor_property("never_stream", True)
+    eal.save_asset(texture.get_path_name(), only_if_is_dirty=False)
+    unreal.log(f"Theater Command: wrote {texture.get_path_name()}")
+    return texture
+
+
+def build_battle_fire(name, sheet_name, across, soft):
+    """M_LandFire and M_AirFire, the land and air battles' fires as moving pictures (release 2, the rows "landfire" and
+    "airfire"; the owner, 24 December 2026, of the sea's filmed fire: "Can we have that same fire in air and land
+    battles?"). Every piece as M_BattlePuffs draws it (soft: as M_BattlePuffsSoft does, thinning out within FadeCm of the
+    ground or a hull), and a piece may show a picture of a flame out of its sheet, pictures standing Across to a row
+    (FBattleEffects::OfferFilmFires; TheaterFx::Battle::SetFilmFires)."""
+    m = new_material(name)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    texture = battle_fire_sheet(sheet_name)
+    sheet = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -250, parameter_name="Sheet", texture=texture, sampler_type=sampler_for(texture))
+    spot, shows = (node(m, unreal.MaterialExpressionTextureCoordinate, -1150, 150 * k, coordinate_index=k) for k in range(2))
+    paint = node(m, unreal.MaterialExpressionVertexColor, -1150, 350)
+    tint = node_from(m, unreal.MaterialExpressionComponentMask, vector(m, "Tint", (1.0, 1.0, 1.0, 1.0), -1350, 900), -1150, 900, r=True, g=True, b=True, a=False)
+    look = custom(m, -600, 0, name[2:] + "Look", BATTLE_FIRE_LOOK_HLSL,
+                  {"Sheet": sheet, "Spot": spot, "Shows": shows, "Paint": paint, "PaintSeen": (paint, "A"),
+                   "Across": node(m, unreal.MaterialExpressionConstant, -1150, 450, r=float(across)),
+                   "Brightness": scalar(m, "Brightness", 1.0, -1150, 550), "Opacity": scalar(m, "Opacity", 1.0, -1150, 650),
+                   "FlameGain": scalar(m, "FlameGain", 3.0, -1150, 750), "Tint": tint}, (("Seen", unreal.CustomMaterialOutputType.CMOT_FLOAT1),))
+    to_property(look, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    if soft:
+        # (as M_BattlePuffsSoft: how far in front of the opaque world this pixel is, as a share of FadeCm)
+        gap = node(m, unreal.MaterialExpressionSubtract, -700, 480)
+        connect(node(m, unreal.MaterialExpressionSceneDepth, -900, 440), "", gap, "A")
+        connect(node(m, unreal.MaterialExpressionPixelDepth, -900, 540), "", gap, "B")
+        share = node(m, unreal.MaterialExpressionDivide, -550, 480)
+        connect(gap, "", share, "A")
+        connect(scalar(m, "FadeCm", 10.0, -700, 600), "", share, "B")
+        touch = one_in(m, unreal.MaterialExpressionSaturate, share, -400, 480)
+        faded = node(m, unreal.MaterialExpressionMultiply, -250, 300)
+        connect(look, "Seen", faded, "A")
+        connect(touch, "", faded, "B")
+        to_property(faded, "", unreal.MaterialProperty.MP_OPACITY)
+    else:
+        to_property(look, "Seen", unreal.MaterialProperty.MP_OPACITY)
+    # (marks where its pieces are, as M_BattlePuffs does)
+    m.set_editor_property("allow_translucent_custom_depth_writes", True)
+    m.set_editor_property("opacity_mask_clip_value", 0.1)
+    finish(m)
+
+
+def build_battle_fire_or_tell(name, *how):
+    """The land and air battles' fires burn as before without these: whatever goes wrong in one is told, and the rest of the
+    content is built as before."""
+    import traceback
+    try:
+        build_battle_fire(name, *how)
+    except Exception:
+        unreal.log_error(f"Theater Command: {name} was not built (its battles' fires burn as before):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/{name}"):
+                eal.delete_asset(f"{MATERIALS}/{name}")
+        except Exception:
+            unreal.log_error(f"Theater Command: and the half-built {name} could not be removed:\n" + traceback.format_exc())
+
+
 # The fire's spread, after the scene's grade: in the post-process input (the picture as the screen shows it), a pixel
 # the kit marked and the opaque world does not hide has its colour spread from its own grey by Spread when it is fire's
 # (orange to yellow, deep in colour, or bright and a little coloured) or a bluish-green light (bright and coloured: a
@@ -4775,6 +4882,13 @@ if REBUILD == "all" or "M_SeaFire" in REBUILD.split(",") or not eal.does_asset_e
     build_sea_fire_or_tell()
 else:
     unreal.log(f"Theater Command: {MATERIALS}/M_SeaFire already exists, left alone")
+# (M_LandFire and M_AirFire, the land and air battles' fires as moving pictures (FBattleEffects::OfferFilmFires): built when
+# missing, or with TC_REBUILD=M_LandFire,M_AirFire or all, which also brings their sheets in again)
+for name, *how in (("M_LandFire", "T_LandFire", 8, True), ("M_AirFire", "T_AirFire", 4, False)):
+    if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
+        build_battle_fire_or_tell(name, *how)
+    else:
+        unreal.log(f"Theater Command: {MATERIALS}/{name} already exists, left alone")
 # (M_TallyMark, the air battle's aces' marks: built when missing, or with TC_REBUILD=M_TallyMark or all. Without it no
 # ace's victories are painted)
 if REBUILD == "all" or "M_TallyMark" in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/M_TallyMark"):

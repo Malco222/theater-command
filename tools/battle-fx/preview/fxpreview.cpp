@@ -94,6 +94,10 @@
 // of the middle puts the trail's point (2.9, the cowl; 1, the wing root). map is the strategy
 // camera: the guns firing seen from FX_DIST metres (1400) high abeam, where flashes are held at their pixel floor.
 //
+// FX_FILM_LAND=<sheet>, FX_FILM_AIR=<sheet>: the filmed fires of the land and air battles (SetFilmFires), out of
+// Tools/battle_fire's sheets as unpack.py lays them down. FX_MODEL=<file.tri>: one of the game's own models in place of
+// the box hull or the plain fighter (model.py makes it out of the .glb; FX_MODEL_SOOT darkens it, 0 to 1).
+//
 // It draws what the game's mesh would carry: the same puffs, in the same order, with the same colours and alphas,
 // laid over a plain field (grass, a gentle swell, a sky) with five men of 1.75 m standing round the hit. The flash's
 // lamp lifts the ground round it as the game's lamp would. Unreal's tone curve is not copied: the colours here are
@@ -413,7 +417,82 @@ namespace
 	}
 	const double SoftFadeM = SoftWanted();
 
-	void Triangle(Canvas& C, const Camera& Cam, const Vec P[3], const unsigned char* Rgba[3])
+	/** The filmed fires' sheets (Battle::SetFilmFires; Tools/battle_fire), as the material reads them. FX_FILM_LAND and
+	 * FX_FILM_AIR name them unpacked (unpack.py T_LandFire.png land.bin): two int32, wide and high, then four bytes a dot.
+	 * Without one that battle's fires are the tongues. */
+	struct FilmSheet
+	{
+		struct Level
+		{
+			int Wide = 0, High = 0;
+			std::vector<uint8_t> At;
+		};
+		std::vector<Level> Levels; // (each half the last: a small fire far off is read from a smaller one, as the chip does)
+		int Across = 8, Down = 8;
+
+		FilmSheet(const char* Name, int InAcross, int InDown) : Across(InAcross), Down(InDown)
+		{
+			const char* Path = std::getenv(Name);
+			std::ifstream File(Path ? Path : "", std::ios::binary);
+			int Size[2] = { 0, 0 };
+			if (!Path || !File.read(reinterpret_cast<char*>(Size), sizeof(Size)) || Size[0] < 8 || Size[1] < 8 || Size[0] > 8192 || Size[1] > 8192)
+			{
+				return;
+			}
+			Level L{ Size[0], Size[1], std::vector<uint8_t>(static_cast<size_t>(Size[0]) * static_cast<size_t>(Size[1]) * 4) };
+			File.read(reinterpret_cast<char*>(L.At.data()), static_cast<std::streamsize>(L.At.size()));
+			while (File && L.Wide >= 64 && L.High >= 64)
+			{
+				Levels.push_back(L);
+				Level Half{ L.Wide / 2, L.High / 2, std::vector<uint8_t>(L.At.size() / 4) };
+				for (size_t Y = 0; Y < static_cast<size_t>(Half.High); ++Y)
+				{
+					for (size_t X = 0; X < static_cast<size_t>(Half.Wide) * 4; ++X)
+					{
+						const size_t Row = static_cast<size_t>(L.Wide) * 4, From = 2 * Y * Row + (X / 4) * 8 + X % 4;
+						Half.At[Y * static_cast<size_t>(Half.Wide) * 4 + X] = static_cast<uint8_t>((L.At[From] + L.At[From + 4] + L.At[From + Row] + L.At[From + Row + 4] + 2) / 4);
+					}
+				}
+				L = std::move(Half);
+			}
+		}
+		bool Is() const { return !Levels.empty(); }
+		/** One picture at a place on it, a pixel of the frame covering Dots dots of the sheet each way. */
+		void Read(int Picture, double U, double V, double Dots, double Into[4]) const
+		{
+			const Level& L = Levels[static_cast<size_t>(std::clamp(static_cast<int>(std::lround(std::log2(std::max(Dots, 1.0)))), 0, static_cast<int>(Levels.size()) - 1))];
+			const double X = (Picture % Across + std::clamp(U, 0.004, 0.996)) / Across * L.Wide - 0.5, Y = (Picture / Across + std::clamp(V, 0.004, 0.996)) / Down * L.High - 0.5;
+			const int X0 = static_cast<int>(std::floor(X)), Y0 = static_cast<int>(std::floor(Y));
+			const double Fx = X - X0, Fy = Y - Y0;
+			auto Dot = [&L](int Xx, int Yy) { return &L.At[(static_cast<size_t>(std::clamp(Yy, 0, L.High - 1)) * static_cast<size_t>(L.Wide) + static_cast<size_t>(std::clamp(Xx, 0, L.Wide - 1))) * 4]; };
+			const uint8_t *A = Dot(X0, Y0), *B = Dot(X0 + 1, Y0), *C = Dot(X0, Y0 + 1), *D = Dot(X0 + 1, Y0 + 1);
+			for (int K = 0; K < 4; ++K)
+			{
+				Into[K] = ((A[K] * (1.0 - Fx) + B[K] * Fx) * (1.0 - Fy) + (C[K] * (1.0 - Fx) + D[K] * Fx) * Fy) / 255.0;
+			}
+		}
+	};
+	const FilmSheet& LandFilm()
+	{
+		static const FilmSheet Sheet("FX_FILM_LAND", 8, 8);
+		return Sheet;
+	}
+	const FilmSheet& AirFilm()
+	{
+		static const FilmSheet Sheet("FX_FILM_AIR", 4, 16);
+		return Sheet;
+	}
+	/** What a triangle of a filmed piece shows: the sheet, the picture (its part after the point how far on to the next) and
+	 * where on it each corner lies. */
+	struct FilmOf
+	{
+		const FilmSheet* Sheet = nullptr;
+		double Picture = 0.0;
+		double U[3] = {}, V[3] = {};
+	};
+	constexpr double FlameGain = 3.0; // (the material's, BATTLE_FIRE_LOOK_HLSL)
+
+	void Triangle(Canvas& C, const Camera& Cam, const Vec P[3], const unsigned char* Rgba[3], const FilmOf* Film = nullptr)
 	{
 		double Sx[3], Sy[3], Z[3];
 		for (int K = 0; K < 3; ++K)
@@ -427,6 +506,13 @@ namespace
 		if (!(std::fabs(Area) >= 1e-9) || !std::isfinite(Area))
 		{
 			return; // (no area, or a corner that is no number: an aircraft of a span without end draws nothing)
+		}
+		double Dots = 1.0;
+		if (Film)
+		{
+			const double Told = ((Film->U[1] - Film->U[0]) * (Film->V[2] - Film->V[0]) - (Film->U[2] - Film->U[0]) * (Film->V[1] - Film->V[0]));
+			const FilmSheet::Level& L = Film->Sheet->Levels[0];
+			Dots = std::sqrt(std::fabs(Told) * L.Wide / Film->Sheet->Across * L.High / Film->Sheet->Down / std::fabs(Area));
 		}
 		// (a corner a thousand million pixels off, a ship at a wild speed: held before it is made a whole number)
 		auto Whole = [](double Is) { return static_cast<int>(std::clamp(Is, -1.0e9, 1.0e9)); };
@@ -452,7 +538,21 @@ namespace
 				{
 					continue; // (behind the ground or a man: as Unreal's depth test for see-through things)
 				}
-				double A = (W0 * Rgba[0][3] + W1 * Rgba[1][3] + W2 * Rgba[2][3]) / 255.0;
+				double Shows[4] = { 1.0, 1.0, 1.0, 1.0 };
+				if (Film)
+				{
+					const double U = W0 * Film->U[0] + W1 * Film->U[1] + W2 * Film->U[2], V = W0 * Film->V[0] + W1 * Film->V[1] + W2 * Film->V[2];
+					const int One = static_cast<int>(Film->Picture) % Battle::FilmFrames;
+					double Two[4];
+					Film->Sheet->Read(One, U, V, Dots, Shows);
+					Film->Sheet->Read((One + 1) % Battle::FilmFrames, U, V, Dots, Two);
+					for (int K = 0; K < 4; ++K)
+					{
+						Shows[K] += (Two[K] - Shows[K]) * (Film->Picture - std::floor(Film->Picture));
+						Shows[K] = K < 3 ? std::pow(Shows[K], 2.2) * FlameGain : Shows[K];
+					}
+				}
+				double A = (W0 * Rgba[0][3] + W1 * Rgba[1][3] + W2 * Rgba[2][3]) / 255.0 * Shows[3];
 				if (SoftFadeM > 0.0)
 				{
 					A *= std::clamp((C.Depth[I] - Deep) / SoftFadeM, 0.0, 1.0);
@@ -464,9 +564,9 @@ namespace
 				// (the material reads the bytes as the GPU blends them across the triangle, and M_BattlePuffs then raises
 				// that to 2.2)
 				auto Read = [](double Blended) { return GammaBytes ? std::pow(Blended, 2.2) : Blended; };
-				const double Cr = Read((W0 * Rgba[0][0] + W1 * Rgba[1][0] + W2 * Rgba[2][0]) / 255.0) * PictureGain;
-				const double Cg = Read((W0 * Rgba[0][1] + W1 * Rgba[1][1] + W2 * Rgba[2][1]) / 255.0) * PictureGain;
-				const double Cb = Read((W0 * Rgba[0][2] + W1 * Rgba[1][2] + W2 * Rgba[2][2]) / 255.0) * PictureGain;
+				const double Cr = Read((W0 * Rgba[0][0] + W1 * Rgba[1][0] + W2 * Rgba[2][0]) / 255.0) * PictureGain * Shows[0];
+				const double Cg = Read((W0 * Rgba[0][1] + W1 * Rgba[1][1] + W2 * Rgba[2][1]) / 255.0) * PictureGain * Shows[1];
+				const double Cb = Read((W0 * Rgba[0][2] + W1 * Rgba[1][2] + W2 * Rgba[2][2]) / 255.0) * PictureGain * Shows[2];
 				C.R[I] = C.R[I] * (1.0 - A) + Cr * A;
 				C.G[I] = C.G[I] * (1.0 - A) + Cg * A;
 				C.B[I] = C.B[I] * (1.0 - A) + Cb * A;
@@ -524,6 +624,68 @@ namespace
 		}
 	}
 
+	/** One of the game's own models in place of the plain aircraft or tank (FX_MODEL=<file>: model.py makes it from a .glb;
+	 * FX_MODEL_SOOT=share of its paint's light left, 1). Each triangle: its corners (forward, right, up; metres), its way out
+	 * and its paint, linear. */
+	struct ModelFace
+	{
+		float At[9], Out[3], Paint[3];
+	};
+	const std::vector<ModelFace>& Model()
+	{
+		static const std::vector<ModelFace> Faces = []()
+		{
+			std::vector<ModelFace> Read;
+			const char* Path = std::getenv("FX_MODEL");
+			std::ifstream File(Path ? Path : "", std::ios::binary);
+			ModelFace F;
+			while (Path && File.read(reinterpret_cast<char*>(&F), sizeof(F)))
+			{
+				Read.push_back(F);
+			}
+			return Read;
+		}();
+		return Faces;
+	}
+	/** It, where Place puts a point of it and Turn a way, lit by the sun, the sky and the kit's lamps (LampK of their light). */
+	template <class PlaceIt, class TurnIt>
+	void DrawModel(Canvas& C, const Camera& Cam, const PlaceIt& Place, const TurnIt& Turn, const Vec& Sun, double SunShare, const Battle::Lamp* Lamps, int NLamps, double LampK)
+	{
+		const char* SootIs = std::getenv("FX_MODEL_SOOT");
+		const double Soot = SootIs ? std::clamp(std::atof(SootIs), 0.0, 1.0) : 1.0;
+		for (const ModelFace& F : Model())
+		{
+			Vec P[3];
+			for (int K = 0; K < 3; ++K)
+			{
+				P[K] = Place(Vec(F.At[K * 3], F.At[K * 3 + 1], F.At[K * 3 + 2]));
+			}
+			const Vec Mid = (P[0] + P[1] + P[2]) * (1.0 / 3.0);
+			Vec N = Turn(Vec(F.Out[0], F.Out[1], F.Out[2])).Unit(Vec(0.0, 0.0, 1.0));
+			N = N.Dot(Cam.Eye - Mid) < 0.0 ? N * -1.0 : N;
+			const double Lit = (1.0 - SunShare) * (0.6 + 0.4 * N.Z) + SunShare * std::max(0.0, N.Dot(Sun)) * 1.6;
+			double Col[3] = { Lit, Lit, Lit };
+			for (int L = 0; L < NLamps; ++L)
+			{
+				const Vec To = Lamps[L].At - Mid;
+				const double Dist = To.Length();
+				if (Dist < Lamps[L].Radius && Dist > 1e-6)
+				{
+					const double Window = 1.0 - std::pow(Dist / Lamps[L].Radius, 4.0);
+					const double Fl = LampK * Lamps[L].Strength * 64.0 / std::max(Dist * Dist, 1.0) * Window * Window * std::max(0.0, N.Dot(To * (1.0 / Dist)));
+					Col[0] += Fl * Lamps[L].Col.R / std::max(0.01f, Lamps[L].Col.G);
+					Col[1] += Fl;
+					Col[2] += Fl * Lamps[L].Col.B / std::max(0.01f, Lamps[L].Col.G);
+				}
+			}
+			for (int K = 0; K < 3; ++K)
+			{
+				Col[K] *= F.Paint[K] * Soot;
+			}
+			Solid(C, Cam, P, Col, 0);
+		}
+	}
+
 	void Puffs(Canvas& C, const Camera& Cam, const Battle& Fx, int N)
 	{
 		const std::vector<Vec>& P = Fx.Points();
@@ -534,11 +696,26 @@ namespace
 		for (int Each = 0; Each < N; ++Each)
 		{
 			const int First = Each * Fx.PerPuff();
+			// (a piece that shows a picture, SetFilmFires)
+			const size_t Tell = static_cast<size_t>(Each) * Battle::FilmTold;
+			const int Shown = Fx.Films().size() >= Tell + Battle::FilmTold ? static_cast<int>(Fx.Films()[Tell]) : 0;
+			const FilmSheet* Sheet = Shown == 3 && LandFilm().Is() ? &LandFilm() : Shown == 4 && AirFilm().Is() ? &AirFilm() : nullptr;
 			auto Tri = [&](int A, int B, int Cc)
 			{
 				const Vec Pts[3] = { P[static_cast<size_t>(A)], P[static_cast<size_t>(B)], P[static_cast<size_t>(Cc)] };
 				const unsigned char* Cols[3] = { &Rgba[static_cast<size_t>(A) * 4], &Rgba[static_cast<size_t>(B) * 4], &Rgba[static_cast<size_t>(Cc) * 4] };
-				Triangle(C, Cam, Pts, Cols);
+				FilmOf Film;
+				if (Sheet)
+				{
+					Film.Sheet = Sheet;
+					Film.Picture = Fx.Films()[Tell + 1];
+					const int At[3] = { A - First, B - First, Cc - First };
+					for (int K = 0; K < 3; ++K)
+					{
+						Fx.FilmSpot(At[K], Film.U[K], Film.V[K]);
+					}
+				}
+				Triangle(C, Cam, Pts, Cols, Sheet ? &Film : nullptr);
 			};
 			for (int K = 0; K < Rim; ++K)
 			{
@@ -566,6 +743,7 @@ namespace
 		Fx.SetSrgbBytes(GammaWanted()); // (FX_BYTES=srgb: as the game draws with M_BattlePuffs)
 		Fx.SetLandGrade(LandGradeWanted());
 		Fx.SetSoftContact(SoftWanted());
+		Fx.SetFilmFires(LandFilm().Is(), AirFilm().Is());
 		Fx.SetFromAbove(std::getenv("FX_FROM_ABOVE") != nullptr); // (FX_FROM_ABOVE=1: as a scene seen from high above asks, game.from_above)
 		SkyFromEnv(Fx);
 		Fx.SetWind(Vec(EnvNum("FX_WIND_X", 3.0), EnvNum("FX_WIND_Y", 0.8), 0.0));
@@ -700,6 +878,7 @@ namespace
 		Fx.SetSrgbBytes(GammaWanted()); // (FX_BYTES=srgb: as the game draws with M_BattlePuffs)
 		Fx.SetLandGrade(LandGradeWanted());
 		Fx.SetSoftContact(SoftWanted());
+		Fx.SetFilmFires(LandFilm().Is(), AirFilm().Is());
 		Fx.SetFromAbove(std::getenv("FX_FROM_ABOVE") != nullptr); // (FX_FROM_ABOVE=1: as a scene seen from high above asks, game.from_above)
 		SkyFromEnv(Fx);
 		Fx.SetGroundColour(&GroundPaint, nullptr);
@@ -920,6 +1099,7 @@ namespace
 		Fx.SetSrgbBytes(GammaWanted()); // (FX_BYTES=srgb: as the game draws with M_BattlePuffs)
 		Fx.SetLandGrade(LandGradeWanted());
 		Fx.SetSoftContact(SoftWanted());
+		Fx.SetFilmFires(LandFilm().Is(), AirFilm().Is());
 		Fx.SetFromAbove(std::getenv("FX_FROM_ABOVE") != nullptr); // (FX_FROM_ABOVE=1: as a scene seen from high above asks, game.from_above)
 		SkyFromEnv(Fx);
 		if (ShotName != "above")
@@ -1400,7 +1580,11 @@ namespace
 				}
 			}
 			// the aircraft: a plain olive-drab shape, lit by the sun, so the flash and streams are judged on a wing
-			if (!(bFall && FallKind == "explode" && Now > FallFrom))
+			if (!Model().empty() && !(bFall && FallKind == "explode" && Now > FallFrom))
+			{
+				DrawModel(C, Cam, [&](const Vec& A) { return Place(F, A); }, [&](const Vec& A) { return F.Fw * A.X + F.Right * A.Y + F.Up * A.Z; }, View.Sun.Unit(), 0.6, nullptr, 0, 0.0);
+			}
+			else if (!(bFall && FallKind == "explode" && Now > FallFrom))
 			{
 				const Vec Sun = View.Sun.Unit();
 				const double Base[3] = { ToLinear(92), ToLinear(98), ToLinear(74) };
@@ -1639,6 +1823,7 @@ namespace
 		Fx.SetSrgbBytes(GammaWanted()); // (FX_BYTES=srgb: as the game draws with M_BattlePuffs)
 		Fx.SetLandGrade(LandGradeWanted());
 		Fx.SetSoftContact(SoftWanted());
+		Fx.SetFilmFires(LandFilm().Is(), AirFilm().Is());
 		Fx.SetFromAbove(std::getenv("FX_FROM_ABOVE") != nullptr); // (FX_FROM_ABOVE=1: as a scene seen from high above asks, game.from_above)
 		SkyFromEnv(Fx);
 		Fx.SetGroundColour(&GroundPaint, nullptr);
@@ -1873,7 +2058,11 @@ namespace
 			Paint(C, Cam, Lamps, NL, Men, false);
 			const Vec Sun = View.Sun.Unit();
 			const double SunShare = bDusk ? 0.0 : 0.6;
-			if (!bNoTank)
+			if (!bNoTank && !Model().empty())
+			{
+				DrawModel(C, Cam, [&](const Vec& A) { return A + Vec(0.0, 0.0, G); }, [](const Vec& A) { return A; }, Sun, SunShare, Lamps, NL, 0.12);
+			}
+			else if (!bNoTank)
 			{
 				LitBox(C, Cam, Vec(-3.2, -1.75, G), Vec(3.2, -1.15, G + 1.2), Track3, Lamps, NL, Sun, SunShare);
 				LitBox(C, Cam, Vec(-3.2, 1.15, G), Vec(3.2, 1.75, G + 1.2), Track3, Lamps, NL, Sun, SunShare);
@@ -1935,6 +2124,7 @@ namespace
 		Fx.SetSrgbBytes(GammaWanted()); // (FX_BYTES=srgb: as the game draws with M_BattlePuffs)
 		Fx.SetLandGrade(LandGradeWanted());
 		Fx.SetSoftContact(SoftWanted());
+		Fx.SetFilmFires(LandFilm().Is(), AirFilm().Is());
 		Fx.SetFromAbove(std::getenv("FX_FROM_ABOVE") != nullptr); // (FX_FROM_ABOVE=1: as a scene seen from high above asks, game.from_above)
 		SkyFromEnv(Fx);
 		Fx.SetWind(Vec(EnvNum("FX_WIND_X", 3.0), EnvNum("FX_WIND_Y", 0.8), 0.0));
@@ -2127,6 +2317,7 @@ namespace
 		Fx.SetSrgbBytes(GammaWanted()); // (FX_BYTES=srgb: as the game draws with M_BattlePuffs)
 		Fx.SetLandGrade(LandGradeWanted());
 		Fx.SetSoftContact(SoftWanted());
+		Fx.SetFilmFires(LandFilm().Is(), AirFilm().Is());
 		Fx.SetFromAbove(std::getenv("FX_FROM_ABOVE") != nullptr); // (FX_FROM_ABOVE=1: as a scene seen from high above asks, game.from_above)
 		SkyFromEnv(Fx);
 		const bool bScreen = Shot.compare(0, 6, "screen") == 0;
@@ -2347,6 +2538,7 @@ namespace
 		Fx.SetSrgbBytes(GammaWanted()); // (FX_BYTES=srgb: as the game draws with M_BattlePuffs)
 		Fx.SetLandGrade(LandGradeWanted());
 		Fx.SetSoftContact(SoftWanted());
+		Fx.SetFilmFires(LandFilm().Is(), AirFilm().Is());
 		Fx.SetFromAbove(std::getenv("FX_FROM_ABOVE") != nullptr); // (FX_FROM_ABOVE=1: as a scene seen from high above asks, game.from_above)
 		SkyFromEnv(Fx);
 		Fx.SetGroundColour(&GroundPaint, nullptr);
@@ -2563,6 +2755,7 @@ namespace
 		Fx.SetSrgbBytes(GammaWanted()); // (FX_BYTES=srgb: as the game draws with M_BattlePuffs)
 		Fx.SetLandGrade(LandGradeWanted());
 		Fx.SetSoftContact(SoftWanted());
+		Fx.SetFilmFires(LandFilm().Is(), AirFilm().Is());
 		Fx.SetFromAbove(std::getenv("FX_FROM_ABOVE") != nullptr); // (FX_FROM_ABOVE=1: as a scene seen from high above asks, game.from_above)
 		SkyFromEnv(Fx);
 		Fx.SetWind(Vec(EnvNum("FX_WIND_X", 1.6), EnvNum("FX_WIND_Y", 0.4), 0.0)); // (the game's own wind until a scene sets one)
@@ -2703,6 +2896,7 @@ namespace
 		Fx.SetSrgbBytes(GammaWanted()); // (FX_BYTES=srgb: as the game draws with M_BattlePuffs)
 		Fx.SetLandGrade(LandGradeWanted());
 		Fx.SetSoftContact(SoftWanted());
+		Fx.SetFilmFires(LandFilm().Is(), AirFilm().Is());
 		Fx.SetFromAbove(std::getenv("FX_FROM_ABOVE") != nullptr); // (FX_FROM_ABOVE=1: as a scene seen from high above asks, game.from_above)
 		SkyFromEnv(Fx);
 		Fx.SetDrawBeyond(Fx.AirBeyond()); // (as the air scene: UseAirDistance)
@@ -3074,6 +3268,7 @@ int main(int Argc, char** Argv)
 	Fx.SetSrgbBytes(GammaWanted()); // (FX_BYTES=srgb: as the game draws with M_BattlePuffs)
 		Fx.SetLandGrade(LandGradeWanted());
 		Fx.SetSoftContact(SoftWanted());
+		Fx.SetFilmFires(LandFilm().Is(), AirFilm().Is());
 		Fx.SetFromAbove(std::getenv("FX_FROM_ABOVE") != nullptr); // (FX_FROM_ABOVE=1: as a scene seen from high above asks, game.from_above)
 	SkyFromEnv(Fx);
 	Fx.SetGroundColour(&GroundPaint, nullptr);

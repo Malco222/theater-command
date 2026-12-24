@@ -1991,6 +1991,9 @@ bool AAirBattle::Open(const FString& Why)
 			}
 		}
 		AirParts::UseAirDistance(Effects.Get());
+		// (the owner, 24 December 2026: the sea's filmed fire on burning engines and falling aircraft too. tc.Battle.AirFire,
+		// the row "airfire". The ground's own kit below keeps its fires: they are seen from miles up)
+		Effects->OfferFilmFires(FBattleEffects::EFilmFires::Air);
 		// (with the kit's far trails on, game.air_far.trails_on: past 1.2 km a trail is some 40 pieces, not 128, so the scene
 		// may light 60 at once, the battle-scale plan's room at 150 aircraft; the art director passed them, 19:25Z 22 November.
 		// -TheaterTrailRoom= tries another, 10 to 120)

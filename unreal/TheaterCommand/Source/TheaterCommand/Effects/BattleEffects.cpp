@@ -7,6 +7,7 @@
 #include "Engine/Scene.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
@@ -20,6 +21,15 @@
 
 #include <array>
 #include <string_view>
+
+namespace
+{
+	// (release 2's rows "landfire" and "airfire" set them: Release2Ship.cpp)
+	TAutoConsoleVariable<int32> LandFireSwitch(TEXT("tc.Battle.LandFire"), 0,
+		TEXT("1: burning vehicles, wrecks and houses in a land battle carry moving pictures of a real fuel fire. 0: the drawn tongues."));
+	TAutoConsoleVariable<int32> AirFireSwitch(TEXT("tc.Battle.AirFire"), 0,
+		TEXT("1: a burning engine's or tank's flame in an air battle is a moving picture of a fire in the slipstream. 0: the drawn tongues."));
+}
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The recipe
@@ -206,6 +216,9 @@ void FBattleEffects::End()
 	Mesh.Reset();
 	Ink.Reset();
 	bSoftInk = false;
+	SoftMetres = 0.0f;
+	FilmFires = EFilmFires::None;
+	bFilmFires = bNoFilmFires = false;
 	Holder.Reset();
 	AskedRule = TheaterFx::Battle::LampRule(); // (a kit begun again for another scene hands its lamps out as ever until that one asks)
 	Core.Clear();
@@ -867,6 +880,11 @@ bool FBattleEffects::SetSoftContact(float Metres)
 		UE_LOG(LogTheater, Warning, TEXT("Battle effects: soft contact asked before Begin; none"));
 		return false;
 	}
+	if (bFilmFires)
+	{
+		bFilmFires = false; // (its material goes with the change; the next Tick hangs the pictures' again)
+		HangInk(PlainInk());
+	}
 	const bool bWanted = Metres > 0.0f && Metres < 100.0f;
 	UMaterialInterface* Soft = bWanted && bOwnPuffs ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_BattlePuffsSoft.M_BattlePuffsSoft"), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
 	if (bWanted && !Soft)
@@ -892,6 +910,7 @@ bool FBattleEffects::SetSoftContact(float Metres)
 		Ink = Instance;
 		bSoftInk = bSoft;
 	}
+	SoftMetres = bSoft ? Metres : 0.0f;
 	if (bSoft)
 	{
 		Ink->SetScalarParameterValue(TEXT("FadeCm"), static_cast<float>(Metres * UnitsPerMetre)); // (the material's depths are in world units)
@@ -963,6 +982,77 @@ bool FBattleEffects::SetFilm(bool bOn)
 	});
 	UE_LOG(LogTheater, Log, TEXT("Battle effects: fires and their smoke from the filmed sheet (M_SeaFire)"));
 	return true;
+}
+
+UMaterialInterface* FBattleEffects::PlainInk() const
+{
+	return LoadObject<UMaterialInterface>(nullptr, bSoftInk ? TEXT("/Game/Campaign/Materials/M_BattlePuffsSoft.M_BattlePuffsSoft")
+		: bOwnPuffs ? TEXT("/Game/Campaign/Materials/M_BattlePuffs.M_BattlePuffs") : TEXT("/Game/Campaign/Materials/M_Highlight.M_Highlight"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+}
+
+bool FBattleEffects::HangInk(UMaterialInterface* Base)
+{
+	if (!Base || !Mesh.IsValid())
+	{
+		return false;
+	}
+	UMaterialInstanceDynamic* Instance = UMaterialInstanceDynamic::Create(Base, Mesh.Get());
+	Instance->SetScalarParameterValue(TEXT("Brightness"), InkBrightness);
+	Instance->SetScalarParameterValue(TEXT("FadeCm"), FMath::Max(0.01f, static_cast<float>(SoftMetres * UnitsPerMetre))); // (soft contact off: a fade too thin to see. A material without the number passes it by)
+	float Gain = 0.0f;
+	if (FParse::Value(FCommandLine::Get(), TEXT("TheaterFilmGain="), Gain) && Gain > 0.0f && Gain < 20.0f)
+	{
+		Instance->SetScalarParameterValue(TEXT("FlameGain"), Gain);
+	}
+	for (int32 Section = 0; Section < FMath::Max(Sections, 1); ++Section)
+	{
+		Mesh->SetMaterial(Section, Instance);
+	}
+	Ink = Instance;
+	return true;
+}
+
+void FBattleEffects::OfferFilmFires(EFilmFires Which)
+{
+	// (on this thread only, as SetSoftContact; and the mesh, made at the first frame drawn, must be made with the places the
+	// pictures lie at, whose corners fall on points of a puff's rings only when these divide by four)
+	const bool bFits = Mesh.IsValid() && Ink.IsValid() && bOwnPuffs && !bFilmInk && Sections == 0 && Core.Ring() % 4 == 0;
+	if (Which != EFilmFires::None && !bFits)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Battle effects: filmed fires asked with %d points a ring and %d sections made, M_BattlePuffs %s and the sea's film %s, so fires burn as before"),
+			Core.Ring(), Sections, bOwnPuffs ? TEXT("there") : TEXT("missing"), bFilmInk ? TEXT("on") : TEXT("off"));
+		return;
+	}
+	FilmFires = Which;
+}
+
+void FBattleEffects::ReadFilmFires()
+{
+	// (on this thread, the kit not drawing)
+	if (FilmFires == EFilmFires::None)
+	{
+		return;
+	}
+	const bool bLand = FilmFires == EFilmFires::Land;
+	const bool bWant = !bNoFilmFires && (bLand ? LandFireSwitch : AirFireSwitch).GetValueOnGameThread() != 0;
+	if (bWant == bFilmFires)
+	{
+		return;
+	}
+	const TCHAR* Name = bLand ? TEXT("M_LandFire") : TEXT("M_AirFire");
+	UMaterialInterface* Base = bWant ? LoadObject<UMaterialInterface>(nullptr, bLand ? TEXT("/Game/Campaign/Materials/M_LandFire.M_LandFire") : TEXT("/Game/Campaign/Materials/M_AirFire.M_AirFire"), nullptr, LOAD_NoWarn | LOAD_Quiet) : PlainInk();
+	if (!HangInk(Base))
+	{
+		if (bWant)
+		{
+			bNoFilmFires = true;
+			UE_LOG(LogTheater, Warning, TEXT("Battle effects: %s is missing, so fires burn as before (run Tools/build_content.sh with TC_REBUILD=%s)"), Name, Name);
+		}
+		return;
+	}
+	bFilmFires = bWant;
+	Core.SetFilmFires(bWant && bLand, bWant && !bLand);
+	UE_LOG(LogTheater, Log, TEXT("Battle effects: fires %s"), bWant ? *FString::Printf(TEXT("from the filmed sheet (%s)"), Name) : TEXT("as drawn tongues"));
 }
 
 bool FBattleEffects::FillFilm(int32 FirstPuff, int32 Puffs)
@@ -1042,7 +1132,7 @@ void FBattleEffects::MakeSections(const FVector& Fill)
 	Sections = FMath::Max(1, FMath::DivideAndRoundUp(Core.Room(), PuffsASection));
 	FilmSpots.Reset(); // (empty without SetFilm: the mesh as before)
 	FilmedSections.Reset();
-	if (bFilmInk)
+	if (bFilmInk || FilmFires != EFilmFires::None)
 	{
 		FilmSpots.SetNum(Points.Num());
 		for (int32 Index = 0; Index < Points.Num(); ++Index)
@@ -1171,6 +1261,7 @@ bool FBattleEffects::Ahead(double Now, const FVector& Eye, const FRotator& Facin
 	{
 		return false;
 	}
+	ReadFilmFires();
 	Clock = Now;
 	PlayTest(Now);
 	const TheaterFx::Vec EyeAt = ToFx(Eye);
@@ -1247,7 +1338,9 @@ void FBattleEffects::Lay(double Now, const FVector& Eye, int32 Drawn, double Day
 			Points[Index] = Fold;
 			Colours[Index] = FColor(0, 0, 0, 0);
 		}
-		SendSection(Section, bFilmInk && FillFilm(FirstPuff, Real / PerPuff));
+		// (a section that held a picture is told once more that it holds none, also when the pictures are switched off)
+		const bool bTell = bFilmInk || bFilmFires || (FilmedSections.IsValidIndex(Section) && FilmedSections[Section]);
+		SendSection(Section, bTell && FillFilm(FirstPuff, Real / PerPuff));
 		const bool bUse = Section < Used;
 		if (bUse != (Section < SectionsUsed))
 		{
