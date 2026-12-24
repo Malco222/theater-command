@@ -489,13 +489,19 @@
 //   TC.seaLook()                 -> { actions: [{ key, title, ticket }] }: the player's fleet actions the month's end
 //                                   will bring, found on a copy of the game (call it only when the player has asked to
 //                                   fight his fleet actions: it plays the computer's months once more on the copy)
-//   TC.seaStart(key)             -> { field: { size, edge, zoneName, ownWater? }, view }: that action, opened paused.
-//                                   ownWater: true only where release 2's own water is on for it (its ticket's
+//   TC.seaMaybe()                -> true or false, at once: whether a fleet of his could be in one at all this month.
+//                                   Never false where seaLook would find one
+//   TC.seaStart(key)             -> { field: { size, edge, zoneName, ownWater? }, head, look, view }: that action, opened
+//                                   paused. ownWater: true only where release 2's own water is on for it (its ticket's
 //                                   place.ownWater, as the sim reads it), for the scene's "Friendly torpedoes" words;
-//                                   off, there is no key. Look only
+//                                   off, there is no key. Look only. head: what stands over the battle (its title, the
+//                                   two sides, the staff's odds and his chance). look: the field with everything the
+//                                   scene dresses it by, as a recording's field has it (SeaFeed.cpp ReadField). A
+//                                   view of a fleet action carries 'sea', what the admiral's desk reads (looks only;
+//                                   src/battle/sea/desk.ts). All of it in full: Battle/SEA-LIVE.md
 // then tick, speed, order, view as above (the sea's own orders: { do: 'sea:speed', units, speed: 'slow' | 'cruise' |
 // 'flank' }; the carrier strike is the core's ability command with key 'strike'), and TC.battleEnd() -> { key, R,
-// level, lines, sunk, burnt } once it is over. Nothing is booked yet: the played result waits until TC.endMonth()
+// level, lines, sunk, burnt, after } once it is over (after: the after card, from his side). Nothing is booked yet: the played result waits until TC.endMonth()
 // reaches that action, and stands in for the dice there (navy.ts seaField). An action not fought, or one that comes
 // out of the month with other fleets in it, rolls the dice as before. Each sea unit's extra carries its class (cls),
 // its ships afloat and sunk, and its fleet; 'loop' comes from src/battle/sea/cues.ts.
@@ -533,9 +539,12 @@ import { groundWeather, wreckLook, type FieldBill } from '../../../src/campaign/
 import { seaField } from '../../../src/campaign/navy';
 import { attackOutlook, endEve, endHuman, humanUp, onEve, stepAI } from '../../../src/campaign/turn';
 import { seaLoop } from '../../../src/battle/sea/cues';
-import { foughtOf, playedHook, seaAhead, type SeaAhead, type SeaPlayed } from '../../../src/battle/sea/handoff';
+import { sceneField, seaAfter, seaDesk, seaHead, type FieldLook, type SeaDesk } from '../../../src/battle/sea/desk';
+import { foughtOf, playedHook, seaAhead, seaMaybe, type SeaAhead, type SeaPlayed } from '../../../src/battle/sea/handoff';
 import { SEA } from '../../../src/battle/sea/numbers';
 import { SeaSim, type SeaLosses } from '../../../src/battle/sea/sim';
+import type { SeaTicket, SeaUnit } from '../../../src/battle/sea/types';
+import { turnToDate } from '../../../src/core/ticket';
 import { kitLook, pressedOn } from '../../../src/campaign/pressed';
 
 export interface BattleHooks {
@@ -557,6 +566,8 @@ interface Session {
   byHand?: boolean;
   /** The card's band where it did not know the defence (b453): the staff speaks only this, never the true odds. */
   band?: { lo: number; hi: number };
+  /** A fleet action's desk as last told: once the action is over its odds keep the figure they last showed (b476). */
+  desk?: SeaDesk;
 }
 
 /** An air group's loop: its engines while it flies, nothing on the ground or once it is gone. */
@@ -578,13 +589,18 @@ export function unitOut(u: UnitBase, t = 0): Record<string, unknown> {
   // pack's field table).
   const town = !air && u.act === 'fight' && (u.cover === 'buildings' || u.cover === 'suburb' || u.cover === 'industry') && !!loops && motion !== 'guns';
   const drops = air ? undefined : town ? TOWN.drops : motion && motion !== 'fixed' ? DROPS[motion as keyof typeof LOOPS]?.[u.act] : undefined;
+  // A sea piece's navy, for the ship it is drawn as, and a carrier's strike: whether its aircraft are in the air.
+  const sea = !air && !!(u.extra as { cls?: string } | undefined)?.cls;
+  const strike = sea ? (u as SeaUnit).abilities?.find((a) => a.key === 'strike') : undefined;
   const extra = air ? { ...(u.extra ?? {}), n: air.n, n0: air.n0, band: air.band, alt: Math.round(air.alt), job: air.job.do, per: air.per } : u.extra;
   return {
     id: u.id, side: u.side, kind: u.kind, name: u.name, x: Math.round(u.x * 10) / 10, y: Math.round(u.y * 10) / 10, face: Math.round(u.face * 1000) / 1000,
     str: Math.round(u.str * 1000) / 1000, mor: Math.round(u.mor * 1000) / 1000, state: u.state, figures0: u.figures0, figures: u.figures,
     w: u.w, d: u.d, act: u.act, speed: Math.round(u.speed * 10) / 10, engaged: u.engaged ?? -1, cover: u.cover ?? '',
-    loop: air ? airLoop(air) : (u.extra as { cls?: string } | undefined)?.cls ? seaLoop((u.extra as { cls?: string }).cls, u.act) : town ? TOWN.loop : loops?.[u.act] ?? '',
+    loop: air ? airLoop(air) : sea ? seaLoop((u.extra as { cls?: string }).cls, u.act) : town ? TOWN.loop : loops?.[u.act] ?? '',
     ...(drops ? { drops: { takes: drops.takes, every: drops.every } } : {}),
+    ...(sea ? { nat: u.nat } : {}),
+    ...(strike ? { abilities: [{ key: 'strike', winding: !!strike.winding }] } : {}),
     // A land block's name for a card and what it belongs to under it ("11th Infantry" over "I Corps"), beside its full name.
     ...(land.short ? { short: land.short, parent: land.parent } : {}),
     // A tank block's crews' own marks (b477): names, with their English meaning, or Germany's kill rings, per tank.
@@ -662,6 +678,7 @@ function viewOut(s: Session, v: BattleView): Record<string, unknown> {
   const land = s.sim instanceof LandBattle ? s.sim : null;
   return {
     ...(s.sim instanceof AirSim ? { sky: skyOut(s.sim, s.me) } : {}),
+    ...(s.sim instanceof SeaSim ? { sea: (s.desk = seaDesk(s.sim, s.me, s.desk)) } : {}),
     t: v.t, limit: v.limit, speed: s.clock.speed, units: v.units.map((u) => (land && !land.known(u as LandUnit) ? hiddenOut(u) : unitOut(u, v.t))), balance: v.balance, events: v.events, zones: v.zones, ai: v.ai, over: v.over, me: s.me,
     ...(v.breaking ? { breaking: { att: Math.round(v.breaking.att * 1000) / 1000, def: Math.round(v.breaking.def * 1000) / 1000 } } : {}),
     // What drives each bar (b496(2)): plain numbers, to three places already. Under fog, of the enemy only its bar
@@ -773,6 +790,31 @@ export function battleCalls(h: BattleHooks) {
       view: viewOut(ses, sim.view(ses.me)),
     };
   }
+  /**
+   * A fleet action opened on the shared clock from its ticket: a month's action (seaStart) or a battle of his own
+   * (seaStartOn). 'P' says where and when it is dressed for; 'settle' takes the result, and what it answers is
+   * battleEnd's answer, 'after' put beside it where it brings none of its own.
+   */
+  function seaBegin(ticket: SeaTicket, P: FieldLook, settle: (r: FieldResult) => object) {
+    const sim = new SeaSim(ticket);
+    const ses = begin(sim, (r) => { const out = settle(r); return 'after' in out ? out : { ...out, after: seaAfter(ticket, r, ses.me) }; });
+    return {
+      // (ownWater: on only where the ticket has it on, as the recorder writes it; off, the field is as before)
+      field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: ticket.place.zoneName, ...(ticket.place.ownWater ? { ownWater: true as const } : {}) },
+      head: seaHead(ticket, ses.me), look: sceneField(ticket, sim, P), view: viewOut(ses, sim.view(ses.me)),
+    };
+  }
+  /** What battleEnd answers of a fleet action beside its after card. */
+  const seaBooked = (r: FieldResult) => {
+    const x = r.extra as unknown as SeaLosses;
+    return { R: r.R, level: r.level, lines: r.lines, sunk: x.sunk, burnt: x.burnt };
+  };
+  /** Where and when a month's action is fought: its sea's place on the map, and its month. */
+  const seaPlaceOf = (g: Game, zone: number, turn: number): FieldLook => {
+    const { year, month } = turnToDate(turn), z = g.seas[zone], [lat, lon] = z ? latLonOf(z.x, z.y) : [0, 0];
+    const r2 = (x: number): number => Math.round(x * 100) / 100 + 0;
+    return { when: { year, month }, latLon: [r2(lat), r2(lon)] };
+  };
   /**
    * The land battles handed back (battleSettleLand), so the same result asked again is settled once: kept by the campaign
    * they were settled in (a load or a new campaign is another game, and starts with none), every one of its month, each
@@ -1007,15 +1049,21 @@ export function battleCalls(h: BattleHooks) {
     seaStart(key: string) {
       const a = seaAhead0.find((x) => x.key === key);
       if (!a) return null;
-      const sim = new SeaSim(a.ticket);
-      const ses = begin(sim, (r) => {
+      return seaBegin(a.ticket, seaPlaceOf(h.game(), a.meeting.zone, a.meeting.turn), (r) => {
         seaPlayed.set(a.key, { meeting: a.meeting, fought: foughtOf(r) });
-        const x = r.extra as unknown as SeaLosses;
-        return { key: a.key, R: r.R, level: r.level, lines: r.lines, sunk: x.sunk, burnt: x.burnt };
+        return { key: a.key, ...seaBooked(r) };
       });
-      // (ownWater: on only where the ticket has it on, as the recorder writes it; off, the field is as before)
-      const field = { size: SEA.field.size, edge: SEA.field.edge, zoneName: a.ticket.place.zoneName, ...(a.ticket.place.ownWater ? { ownWater: true as const } : {}) };
-      return { field, view: viewOut(ses, sim.view(ses.me)) };
+    },
+    seaMaybe: () => seaMaybe(h.game()),
+    // (For the month that stops at sea, Rules/sea-offer.ts, which finds the actions as the month itself is played: the
+    // actions seaStart opens, and the results kept for the month's end.)
+    seaDoor: { met: (list: SeaAhead[]): void => { seaAhead0 = list; }, played: seaPlayed },
+    /**
+     * A battle of your own at sea (release 2, custom-bridge.ts): the same battle from a ticket written on a war of only
+     * the two fleets. 'settle' books it on that war and may bring the after card. The grand campaign is not touched.
+     */
+    seaStartOn(ticket: SeaTicket, P: FieldLook, settle: (r: FieldResult, me: Side) => object) {
+      return seaBegin(ticket, P, (r) => ({ ...seaBooked(r), ...settle(r, ticket.att.human ? 'att' : 'def') }));
     },
     airKinds(kinds?: string[]) {
       return { kinds: flyKinds(Array.isArray(kinds) ? kinds.map(String) : undefined) };

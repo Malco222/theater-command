@@ -29,6 +29,7 @@
 #include "Campaign/CampaignHUD.h"
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/CampaignMiniatures.h"
+#include "Campaign/CampaignSession.h"
 #include "Campaign/CampaignTextures.h"
 #include "Campaign/TheaterStillMesh.h"
 #include "Components/AudioComponent.h"
@@ -1480,6 +1481,18 @@ namespace SeaParts
 		return FVector2D(FMath::Clamp(Gain.X, 0.5, 1.5), FMath::Clamp(Gain.Y, 0.5, 1.5));
 	}
 
+	/** The sun's warmth (K), "-TheaterSeaWarmth=" to try others. The table's 4,900 K (red over blue 1.66), the grade's
+	 * contrast (1.42, which raises that ratio to 2.05) and the air's own reddening turned the Royal Navy's blue-grey hulls
+	 * (110, 119, 126) desert sand on the Mac (24 December: 205, 185, 161 on a gun house in the sun, red over blue 1.71).
+	 * At 5,800 K a sunlit hull is grey with a little warmth, about 1.15. (Land raids in the air took theirs to 6,500 K for
+	 * the same cause, without the grade's gain.) */
+	static float KeyWarmth()
+	{
+		float Warmth = 5800.0f;
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaWarmth="), Warmth);
+		return FMath::Clamp(Warmth, 1700.0f, 12000.0f);
+	}
+
 	/** The light (as the engine takes it, before the battle's grade) that a battle camera shows as a still's pixel (0 to
 	 * 1), under a grade of these red and blue gains: the grade and its tone curve undone, as the Mac's first sea frames
 	 * fit them (22 November: the engine's ACES curve at 1.58 of the light, within two levels; under the battle grade,
@@ -1708,6 +1721,22 @@ FVector ASeaBattle::BoardOf(const FVector& WorldAt) const
 // ---------------------------------------------------------------------------------------------------------------
 // Opening the scene.
 
+void ASeaBattle::TakeBench()
+{
+	// (the release 2 ocean plan, step 0: a bench run, Tools/sea_bench.sh's "-TheaterSeaBench=drop,span": the frames by
+	// thread counted only after the first drop seconds of play, while the fanless Air warms, and the scene quits span
+	// seconds after that, or at the battle's end, its lines said; "drop,end" plays to the battle's end, the fight with
+	// it; it draws nothing differently)
+	FString Bench;
+	TArray<FString> BenchBits;
+	if (FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaBench="), Bench, false) && Bench.ParseIntoArray(BenchBits, TEXT(","), false) == 2)
+	{
+		ThreadsFrom = FMath::Max(1.0, FCString::Atod(*BenchBits[0]));
+		const double BenchSpan = FCString::Atod(*BenchBits[1]);
+		BenchUntil = BenchSpan > 0.0 ? ThreadsFrom + FMath::Max(10.0, BenchSpan) : 1.0e12;
+	}
+}
+
 bool ASeaBattle::BeginReplay(const FString& InKey)
 {
 	if (bBegun || State.IsValid())
@@ -1719,20 +1748,7 @@ bool ASeaBattle::BeginReplay(const FString& InKey)
 	float Pace = 1.0f;
 	FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaBattleSpeed="), Pace);
 	Speed = FMath::Clamp(static_cast<double>(Pace), 0.25, 4.0);
-	// (the release 2 ocean plan, step 0: a bench run, Tools/sea_bench.sh's "-TheaterSeaBench=drop,span": the frames by
-	// thread counted only after the first drop seconds of play, while the fanless Air warms, and the scene quits span
-	// seconds after that, or at the battle's end, its lines said; "drop,end" plays to the battle's end, the fight with
-	// it; it draws nothing differently)
-	{
-		FString Bench;
-		TArray<FString> BenchBits;
-		if (FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaBench="), Bench, false) && Bench.ParseIntoArray(BenchBits, TEXT(","), false) == 2)
-		{
-			ThreadsFrom = FMath::Max(1.0, FCString::Atod(*BenchBits[0]));
-			const double BenchSpan = FCString::Atod(*BenchBits[1]);
-			BenchUntil = BenchSpan > 0.0 ? ThreadsFrom + FMath::Max(10.0, BenchSpan) : 1.0e12;
-		}
-	}
+	TakeBench();
 	// U1 hook (under water): a recording named by its path ("-TheaterSeaBattle=Tools/sea_show/stand-ins/convoy-night.json"),
 	// so a Mac can play a convoy night before the battle's own recordings of one land; its pictures named by its file. Only
 	// in a development build: a shipped game plays what is staged with it.
@@ -1801,7 +1817,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	// -TheaterSeaFreeEyeDrive= (tour, or a drive file: the Mac's check) only with it; their values in force written back
 	// for the "Sea look:" line. Off, nothing of it runs.)
 	{
-		const SeaFreeEye::Taken FreeTaken = SeaFreeEye::Take(SeaLook, !bMonthScene && ShotFolder.IsEmpty());
+		const SeaFreeEye::Taken FreeTaken = SeaFreeEye::Take(SeaLook, !bMonthScene && !bLiveBattle && ShotFolder.IsEmpty()); // (the live battle's camera is its own: LiveAim)
 		bFreeEye = FreeTaken.bOn;
 		bFreeRide = FreeTaken.bRide;
 		Free = FreeEye::Eye();
@@ -1863,6 +1879,17 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		if (bRefused)
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaBroadside=1 refused: its smoke is the filmed fires', and -TheaterSeaFire=1 is not on. Taken as off."));
+		}
+	}
+	// (and the columns of water, which stood like white claws on the owner's Mac, 24 December: a few strips with gaps between
+	// them. -TheaterSeaSplashFilm=1: moving pictures of a simulated column, in the filmed fires' material; without those it is
+	// refused and taken as off. It shows the naval rows' columns, -TheaterSeaSplashes=1 and -TheaterSeaTorpedoColumn=1)
+	{
+		bool bRefused = false;
+		bFilmedColumns = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaSplashFilm=", bFilmedFires, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaSplashFilm=1 refused: its pictures are drawn with the filmed fires', and -TheaterSeaFire=1 is not on. Taken as off."));
 		}
 	}
 	// (the ship detail plan, round 1: the ships at sea, each off by default and each for review pictures until the art
@@ -1978,7 +2005,8 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	// fight. "-TheaterSeaShowAll" draws every boat (the art director's look at a whole night).
 	S.Show.SetMine(FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaShowAll")) ? -1 : SeaFeed::SideOf(S.Rec.Views.front().Head.Me));
 	S.BeginT = S.Rec.Views.front().Head.T;
-	S.EndT = S.Rec.Views.back().Head.T;
+	// (a live battle's end is not known: long past any, for what lasts to the end)
+	S.EndT = S.Rec.Views.back().Head.T + (bLiveBattle ? 8.0 * 3600.0 : 0.0);
 	S.BattleT = S.BeginT;
 	RecordKey = InKey;
 	UWorld* Here = GetWorld();
@@ -2057,7 +2085,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		Effects->SetWind(FVector(Blow.Y, Blow.X, 0.0));
 		if (bFilmedFires)
 		{
-			bFilmedFires = Effects->SetFilm(true); // (without its sheet: a line in the log, and the fires as before)
+			bFilmedFires = Effects->SetFilm(true, bFilmedColumns); // (without a sheet: a line in the log, and the fires or the columns as before)
 			// (burning oil's flames ride the real water, row "realsea": its waves are this frame's, since TickRealSea comes
 			// before the kit's Tick; 0 with the flat sea)
 			Effects->SetSeaUp([this](const FVector& World)
@@ -2327,7 +2355,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			SkyWeather->SetDayLight(Day.UnlitShare); // (step 11: the dome, the sheets and the rain dim with the day)
 		}
 	}
-	if (bFreeEye)
+	if (bFreeEye || bLiveBattle)
 	{
 		// (the sea free eye: its ceiling under this battle's sky, 150 m under a deck the dome draws, fixed for the battle
 		// as the day is laid once; the player's side for Tab, as the views' "me")
@@ -2407,7 +2435,10 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		bDomeLaid = false;
 	}
 
-	PlanShots();
+	if (!bLiveBattle) // (nobody knows yet what there will be to see)
+	{
+		PlanShots();
+	}
 	if (bReel || bRideStrip)
 	{
 		ReelPlan(); // (the ship detail plan, R1.1: the reel's shots kept, or the ride strip's one)
@@ -2433,6 +2464,11 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			SkipTo(FMath::Min(S.Rec.Beats.front().From, S.EndT));
 			bStartedLater = true;
 		}
+	}
+	else if (bLiveBattle)
+	{
+		// (the ships laid where they begin before the first frame: his camera opens on them)
+		SkipTo(S.BattleT);
 	}
 	else
 	{
@@ -2475,7 +2511,14 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		// (a recording that opens on the battle under way, a convoy night's window, its first view after the battle's own
 		// start: where the action stands then, not level and sliding over with nothing happening)
 		MoveKnot(0.0, bStartedLater || S.BeginT > 0.0);
-		ShowScreen();
+		if (bLiveBattle)
+		{
+			ShowLiveScreen();
+		}
+		else
+		{
+			ShowScreen();
+		}
 	}
 	// The eye on its first shot before the first frame (not the camera's spawn spot), told as a cut; and again on the
 	// first tick, when the stage has the ships where the action has them.
@@ -2504,6 +2547,10 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		{
 			Campaign->DuckForScene(true);
 		}
+	}
+	else if (bLiveBattle)
+	{
+		TakeLiveHands();
 	}
 	else if (bFreeEye)
 	{
@@ -2683,6 +2730,7 @@ void ASeaBattle::LightTheBattle()
 {
 	// The battle's day, as the air battle's: every lamp white, the key at the table's day strength and warmth, the
 	// others at the fill's, the sky's light the day's; said again where the room has changed it.
+	const float Warmth = SeaParts::KeyWarmth();
 	for (const FKeptLamp& Kept : KeptLamps)
 	{
 		UDirectionalLightComponent* Light = Kept.Lamp.Get();
@@ -2706,16 +2754,16 @@ void ASeaBattle::LightTheBattle()
 		}
 		if (bMain && bFieldDay)
 		{
-			// (field mode's warmth: today's 4,900 K above 12 degrees of sun, easing to twilight's, then the night's)
+			// (field mode's warmth: today's 5,800 K above 12 degrees of sun, easing to twilight's, then the night's)
 			if (!FMath::IsNearlyEqual(Light->Temperature, static_cast<float>(Day.Kelvin), 1.0f))
 			{
 				Light->SetTemperature(static_cast<float>(Day.Kelvin));
 			}
 			continue;
 		}
-		if (bMain && !FMath::IsNearlyEqual(Light->Temperature, 4900.0f, 1.0f))
+		if (bMain && !FMath::IsNearlyEqual(Light->Temperature, Warmth, 1.0f))
 		{
-			Light->SetTemperature(4900.0f);
+			Light->SetTemperature(Warmth);
 		}
 	}
 	for (const FKeptSky& Kept : KeptSkies)
@@ -3238,6 +3286,10 @@ void ASeaBattle::PlayEffects(bool bSkip)
 	FSeaBattleState& S = *State;
 	const double Now = S.BattleT;
 	FBattleEffects* Kit = Effects.Get();
+	if (LivePart)
+	{
+		LiveNote(S.Show, Now); // (the film's camera hears of every blow, watched or not)
+	}
 	// (the words, each said once a step: six carriers flying off alike at one moment are one line, "(6 times)")
 	TArray<TPair<FString, int32>> Said;
 	for (const SeaShow::Fx& E : S.Show.Effects)
@@ -7691,6 +7743,15 @@ void ASeaBattle::AimEye()
 		}
 	}
 	// SeaFreeEye block ends
+	if (bLiveBattle)
+	{
+		// (the battle he commands: his own camera, and the desk's sight of the same picture; there are no shots planned, so
+		// what stands above is only the whole battle's)
+		LiveAim(S.Show, S.BattleT, From, To, Lens, bFreeCut);
+		bFreeNow = true;
+		UnderWindow = INDEX_NONE;
+		EyeSubject = FreeHero;
+	}
 	// A cut: a new shot whose eye is not where the last left it, the first, or after a skip. (The ride strip's pictures
 	// follow on from each other, the eye carried with her: no cut, the history kept.) U1 hook (under water): through the
 	// sea's face, and from one window to another, always a clean cut.
@@ -8331,6 +8392,22 @@ void ASeaBattle::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	UWorld* Here = GetWorld();
+	if (!PendingLive.IsEmpty())
+	{
+		// (a battle of his own from the command line: once the table is up and the rules have opened)
+		ACampaignGameMode* Campaign = Cast<ACampaignGameMode>(UGameplayStatics::GetGameMode(this));
+		FCampaignSession* Rules = Campaign ? Campaign->GetSession() : nullptr;
+		if (Here && Here->GetTimeSeconds() > 2.0 && Rules && Rules->IsReady())
+		{
+			const FString Spec = PendingLive;
+			PendingLive.Empty();
+			if (!BeginLiveCall(Rules, TEXT("customSeaStart"), TEXT("[") + Spec + TEXT("]")))
+			{
+				Destroy();
+			}
+		}
+		return;
+	}
 	if (!PendingReplay.IsEmpty())
 	{
 		if (Here && Here->GetTimeSeconds() > 2.0)
@@ -8419,7 +8496,12 @@ void ASeaBattle::Tick(float DeltaSeconds)
 	// U1 hook (under water): under the sea no faster than one and a half times, so the charges are seen to sink (a
 	// picture run and the month's scene keep their own pace: their windows are timed)
 	const double Pace = Under ? Under->PaceCap(Speed, bMonthScene || !ShotFolder.IsEmpty()) : Speed;
-	StepTo(FMath::Min(S.BattleT + Dt * Pace, S.EndT + 12.0), false);
+	double StepT = FMath::Min(S.BattleT + Dt * Pace, S.EndT + 12.0);
+	if (bLiveBattle && !StepLive(S.Rec.Views, StepT))
+	{
+		return; // (he has closed it: the scene is taken down, and nothing of it is touched after)
+	}
+	StepTo(StepT, false);
 	MoveKnot(Dt, bSkippedOn);
 	for (int32 K = FlakLater.Num() - 1; K >= 0; --K)
 	{
@@ -8451,7 +8533,7 @@ void ASeaBattle::Tick(float DeltaSeconds)
 	// charges sinking, the sounds) and the U key; through the face, the lamps said again this same frame.
 	if (Under)
 	{
-		Under->Tick(S.Show, S.BattleT, EyeAt, EyeFacing, UnderWindow, bSkipping || bSkippedOn, !bMonthScene && ShotFolder.IsEmpty() && !bFreeEye);
+		Under->Tick(S.Show, S.BattleT, EyeAt, EyeFacing, UnderWindow, bSkipping || bSkippedOn, !bMonthScene && ShotFolder.IsEmpty() && !bFreeEye && !bLiveBattle);
 		if (Under->Crossed())
 		{
 			RoomCheckedAt = -10.0;
@@ -8490,6 +8572,10 @@ void ASeaBattle::Tick(float DeltaSeconds)
 	// film critic: the camera as drawn this frame (its shake on), its shot and whether it cut
 	if (FilmCritic::On() && Eye) { FilmCritic::Sea(this, *Eye, UnitsPerMetre, DeltaSeconds, S.BattleT, TicksSinceCut == 0, Shots.IsValidIndex(ShotNow) ? Shots[ShotNow].Name : FString(), Shots.IsValidIndex(ShotNow) ? Shots[ShotNow].Subject : -1); }
 	TakePictures();
+	if (bLiveBattle)
+	{
+		DriveLive(S.BattleT);
+	}
 	if (!ShotFolder.IsEmpty() && RealT > 1500.0)
 	{
 		Quit(TEXT("the picture run took more than 25 minutes"));
@@ -8558,6 +8644,10 @@ void ASeaBattle::UnderKey(bool bShift)
 
 bool ASeaBattle::FreeKey(SeaFreeEye::KeyName Key, bool bDown, bool bShift, bool bRepeat, bool bChord)
 {
+	if (bLiveBattle)
+	{
+		return LiveKey(Key, bDown, bShift, bRepeat, bChord);
+	}
 	if (!bFreeEye)
 	{
 		return false;
@@ -8581,20 +8671,21 @@ bool ASeaBattle::FreeKey(SeaFreeEye::KeyName Key, bool bDown, bool bShift, bool 
 
 void ASeaBattle::FreeWheel(float Notches)
 {
-	if (bFreeEye && FMath::IsFinite(Notches))
+	SeaFreeEye::Hands* Hands = bLiveBattle ? LiveHands() : bFreeEye ? &FreeState.H : nullptr;
+	if (Hands && FMath::IsFinite(Notches))
 	{
-		FreeState.H.Wheel += Notches;
+		Hands->Wheel += Notches;
 	}
 }
 
 void ASeaBattle::FreeGesture(double SlideRight, double SlideAhead, double Pinch, double Twist)
 {
-	if (bFreeEye)
+	if (SeaFreeEye::Hands* Hands = bLiveBattle ? LiveHands() : bFreeEye ? &FreeState.H : nullptr)
 	{
-		FreeState.H.SlideRight += FMath::IsFinite(SlideRight) ? SlideRight : 0.0;
-		FreeState.H.SlideAhead += FMath::IsFinite(SlideAhead) ? SlideAhead : 0.0;
-		FreeState.H.Pinch += FMath::IsFinite(Pinch) ? Pinch : 0.0;
-		FreeState.H.Twist += FMath::IsFinite(Twist) ? Twist : 0.0;
+		Hands->SlideRight += FMath::IsFinite(SlideRight) ? SlideRight : 0.0;
+		Hands->SlideAhead += FMath::IsFinite(SlideAhead) ? SlideAhead : 0.0;
+		Hands->Pinch += FMath::IsFinite(Pinch) ? Pinch : 0.0;
+		Hands->Twist += FMath::IsFinite(Twist) ? Twist : 0.0;
 	}
 }
 
@@ -8623,6 +8714,11 @@ void ASeaBattle::FreeClick(const FVector2D& Share, bool bDouble)
 
 void ASeaBattle::FreeLetGoKeys()
 {
+	if (SeaFreeEye::Hands* Hands = LiveHands())
+	{
+		SeaFreeEye::LetGoKeys(*Hands);
+		return;
+	}
 	SeaFreeEye::ScreenLostKeys(FreeState);
 }
 
@@ -8799,6 +8895,7 @@ void ASeaBattle::EndMonthScene()
 
 void ASeaBattle::EndPlay(const EEndPlayReason::Type Reason)
 {
+	const FString Answer = LiveAnswer();
 	SayFrameTimes();
 	if (RealSea) // (the real water: whatever it is still working out waited for, its sheet taken down)
 	{
@@ -8846,9 +8943,10 @@ void ASeaBattle::EndPlay(const EEndPlayReason::Type Reason)
 			Map->SetPutAway(false);
 		}
 	}
-	if (bMonthScene)
+	if (bMonthScene || bLiveBattle)
 	{
 		bMonthScene = false;
+		bLiveBattle = false;
 		if (ACampaignGameMode* Campaign = Cast<ACampaignGameMode>(UGameplayStatics::GetGameMode(this)))
 		{
 			Campaign->DuckForScene(false);
@@ -8878,7 +8976,14 @@ void ASeaBattle::EndPlay(const EEndPlayReason::Type Reason)
 		Eye = nullptr;
 	}
 	State.Reset();
+	LivePart.Reset();
 	Super::EndPlay(Reason);
+	if (Reason == EEndPlayReason::Destroyed)
+	{
+		// (the battle he commanded, closed or taken down without its card: the door that opened it goes on, with the rules'
+		// answer or with none, the map its own again)
+		GiveBack(Answer);
+	}
 }
 
 bool ASeaBattle::GetBar(double& OutKnot, UTexture2D*& OutMine, UTexture2D*& OutTheirs) const

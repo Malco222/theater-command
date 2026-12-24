@@ -6,10 +6,14 @@
 
 import { turn } from '../core/geometry';
 import type { FieldEvent, Side } from '../core/types';
+import { aircraftLeft, aircraftOf, live, shownName } from '../sea/desk';
 import { SEA } from '../sea/numbers';
 import type { SeaSim } from '../sea/sim';
 import type { SeaClass, SeaTicket, SeaUnit } from '../sea/types';
 import { toField, toScreen, type Scene } from './draw';
+
+// (a piece's name and a carrier's aircraft are the desk's: src/battle/sea/desk.ts, which the 3D game reads too)
+export { aircraftOf, live, shownName };
 
 const BRASS = '#e0b872';
 const ALARM = '#c4553f';
@@ -149,40 +153,6 @@ export interface SeaScene extends Scene {
 
 /** How long an oil slick lies on the water, in battle seconds (the art director: fading over a few battle minutes). */
 const SLICK_FOR = 240;
-
-export const live = (u: SeaUnit): boolean => u.state !== 'gone' && u.state !== 'withdrawn';
-
-/** A carrier's aircraft when its wings are full, from the ticket: its fleet's aircraft shared over its fleet's carriers,
- *  each carrier sailing alone (as the sim counts a strike). 0 for any other ship, or a carrier with no wing aboard. */
-export function aircraftOf(t: SeaTicket, u: SeaUnit): number {
-  if (u.extra.cls !== 'cv') return 0;
-  const f = t.place.fleets.find((x) => x.id === u.corps);
-  return f && f.ships.cv > 0 ? Math.round(f.bombers / f.ships.cv) : 0;
-}
-
-/** A carrier's aircraft still able to fly, once worn; null while they are whole, or for a ship that carries none. Counted
- *  as its strike counts the bombers it flies off (sim.ts strike: its aircraft at full strength times its output over its
- *  whole weight), so the card and the dispatch never give two numbers: what the sim's wear has left of its aircraft
- *  (extra.planes, worn with every blow on its fleet) and, once the carrier itself is struck, of its deck (its hull, down
- *  to fire.damaged for a wreck). "None" only when none at all are left. */
-export function aircraftLeft(t: SeaTicket, u: SeaUnit): { left: number; full: number } | null {
-  const full = aircraftOf(t, u);
-  if (full <= 0) return null;
-  const n0 = Math.max(1, u.extra.ships0), afloat = u.extra.ships, deck = u.extra.planes ?? 1, D = SEA.fire.damaged;
-  const share = afloat <= 0 ? 0 : (deck * (afloat * D + (1 - D) * u.str * n0)) / n0;
-  const left = deck <= 0 || share <= 0 ? 0 : Math.max(1, Math.min(full, Math.round(full * share)));
-  return left < full ? { left, full } : null;
-}
-
-/** A piece's name as every place shows it, numbered in kind, with what it has lost: "Cruiser 2", "Destroyers 4 · 3 of 4",
- *  and a carrier's aircraft once they are worn, counted as ships are: "Carrier 1 · 18 aircraft", "Carrier 1 · no aircraft".
- *  The count shows only while some ships of a piece of more than one are still afloat: a piece with none left stands
- *  bare, "Cruiser 1", "Destroyers 2", and its state says "Lost" (the UI director, 2b1f0e3), never "0 of 1". */
-export const shownName = (u: SeaUnit, t?: SeaTicket): string => {
-  if (u.extra.ships <= 0) return u.name;
-  const air = t ? aircraftLeft(t, u) : null;
-  return `${u.name}${u.extra.ships0 > 1 && u.extra.ships < u.extra.ships0 ? ` · ${u.extra.ships} of ${u.extra.ships0}` : ''}${air ? ` · ${air.left ? `${air.left} aircraft` : 'no aircraft'}` : ''}`;
-};
 
 /** What a carrier's worn aircraft mean, for the hover on its name (the UI director, keep-together). */
 export function aircraftSaid(t: SeaTicket, u: SeaUnit): string {
