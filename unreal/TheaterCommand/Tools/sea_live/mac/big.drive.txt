@@ -1,0 +1,27 @@
+# The battle fleets, three battleships and a carrier a side: the heaviest battle he can open, for its speed and its look.
+2.5     picture 01-the-card
+4       press begin
+12      picture 02-the-fleet
+13      key 1
+13.5    order enemy 0
+14      press speed:4
+@200    press speed:1
+@204    picture 03-the-guns
+@210    press low
+@220    picture 04-low
+@224    press ride
+@236    picture 05-riding
+@240    press back
+@245    wheel -8
+@252    picture 06-from-high-up
+@254    pick enemy 0
+@256    press strike
+@260    press speed:4
+@500    press speed:1
+@504    press low
+@512    picture 07-late-in-the-fight
+@514    press speed:4
+over+1  picture 08-the-end
+over+6  picture 09-the-reckoning
+over+9  press continue
+over+13 quit

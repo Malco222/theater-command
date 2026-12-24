@@ -1,0 +1,37 @@
+# One battleship a side, with cruisers and destroyers: the whole of a battle he commands, from its card to its end.
+# (Battle/SeaLiveDrive.h says what each line does. Tools/sea_live/run.sh plays this same file against the rules first.)
+2.5     picture 01-the-card
+4       press begin
+6.5     picture 02-beside-his-flagship
+12      picture 03-risen-over-the-fleet
+13      pick mine 0
+14      picture 04-a-ship-picked
+14.5    order enemy 0
+15.5    picture 05-the-order-on-the-sea
+16      press speed:4
+@240    press speed:1
+@245    press low
+@255    picture 06-low-beside-her
+@262    press ride
+@275    picture 07-riding-her
+@280    press back
+@282    press plot
+@286    picture 08-the-chart
+@288    press plot
+@290    key Space
++2      picture 09-held
++0.5    key 1
++0.5    order sea 0.72 0.45
++1.5    picture 10-an-order-while-held
++0.5    key Space
+@300    down D
++1      picture 11-his-hand-at-the-camera
++0.2    up D
+@308    press film
+@320    picture 12-the-film
+@322    press back
+@324    press speed:4
+over+1  picture 13-the-end
+over+6  picture 14-the-reckoning
+over+9  press continue
+over+13 quit

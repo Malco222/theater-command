@@ -181,6 +181,21 @@ namespace SeaAdmiral
 		P->bSmoke = X["smoke"].Truth();
 	}
 
+	void Desk::Inner::TieFirst()
+	{
+		int Number = 0;
+		for (const Kind What : { Kind::Battleship, Kind::Carrier, Kind::Cruiser, Kind::Destroyer })
+		{
+			std::vector<int> Us;
+			for (const Piece& P : Pieces)
+				if (P.bMine && P.What == What && P.Heeds()) Us.push_back(P.Id);
+			if (Us.empty()) continue;
+			++Number;
+			for (const int Id : Us) Find(Id)->Group = Number;
+			Groups[static_cast<size_t>(Number)] = std::move(Us);
+		}
+	}
+
 	void Desk::Inner::ReadView(const Json& View)
 	{
 		if (!View.IsObject()) return;
@@ -1710,6 +1725,7 @@ namespace SeaAdmiral
 		In->bWaiting = true;
 		In->ReadHead(Opened);
 		In->ReadView(Opened["view"]);
+		In->TieFirst();
 		In->bBegun = true;
 		In->ShownT = In->T;
 	}

@@ -274,6 +274,16 @@ void ACampaignGameMode::InitGame(const FString& MapName, const FString& Options,
 			Sea->ReplayWhenReady(SeaKey);
 		}
 	}
+	// "-TheaterSeaLive=<file>": a battle of his own at sea, fought by hand in the same scene (release 2, Battle/SEA-LIVE.md);
+	// the file is customSeaStart's spec. The Mac's check: with "-TheaterSeaLiveDrive=<file>" it plays itself.
+	FString SeaSpec;
+	if (SeaKey.IsEmpty() && ASeaBattle::WantsLive(SeaSpec))
+	{
+		if (ASeaBattle* Sea = World->SpawnActor<ASeaBattle>(FVector::ZeroVector, FRotator::ZeroRotator))
+		{
+			Sea->LiveWhenReady(SeaSpec);
+		}
+	}
 
 	// (D1, ruling 241) The month's submarine scene, opened with the month in a played campaign (Battle/MonthSeaScene): the
 	// rules asked as the month's card lies open, the scene played once it is put away. "-TheaterSubScene=all|mine|never|off"

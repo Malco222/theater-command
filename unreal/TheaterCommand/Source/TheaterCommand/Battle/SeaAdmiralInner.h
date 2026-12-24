@@ -296,6 +296,8 @@ namespace SeaAdmiral
 		bool InTheBox(int Id) const { return std::find(Boxed.begin(), Boxed.end(), Id) != Boxed.end(); }
 		void ReadHead(const Json& Opened);
 		void ReadView(const Json& View);
+		/** His groups as the battle opens, a number for each kind of ship he brought: 1 the battleships, and so on down. */
+		void TieFirst();
 		void ReadPiece(const Json& U);
 		void ReadEvents(const Json& Events);
 		void Hear(const Json& E);

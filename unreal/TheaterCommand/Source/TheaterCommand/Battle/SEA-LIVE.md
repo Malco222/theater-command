@@ -26,7 +26,8 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
 - Torpedoes running at his ships are cried out, with the side they come from. Every ship turns away from them by herself: the
   rules have no order for it, so the screen has no button.
 - Space PAUSE and go; - and + the pace (x1, x2, x4). The numbers are NOT the pace: 1 to 9 are his groups, as in every battle
-  (Command with a number, Control elsewhere, ties those in hand; the number takes them; twice glides to them).
+  (Command with a number, Control elsewhere, ties those in hand; the number takes them; twice glides to them). They are tied from the
+  start, a number for each kind of ship he brought: battleships, carriers, cruisers, destroyers.
 - W A S D and the arrows, Q E, Shift+W S, the wheel, a middle drag and the trackpad fly his view (the sea free eye). J LOCK ON
   (follow the ship in hand; a double click on her card too). I the look from her deck height. V RIDE WITH HER. O the plot, large (the TOP
   VIEW); M folds the small plot at the bottom right. C FILM; C or Esc back. The battle takes orders by the tray and the plot in every view.
@@ -161,5 +162,8 @@ nothing Slate would lay in another order.
 ## Switches
 
 Row `seacommand`, "Command your own sea battles", OFF in the ship list with this note: "off until the Mac has run one and
-the owner has said yes". `-TheaterSeaCommand=1` turns it on for one run. `-TheaterSeaLive=<spec json or a practice key>`
-opens a battle of his own straight from the command line, `-TheaterSeaLiveDrive=<file>` presses keys and takes pictures by itself.
+the owner has said yes". `-TheaterSeaCommand=1` turns it on for one run. `-TheaterSeaLive=<file>` opens a battle of his own straight from the
+command line (the file: `TC.customSeaStart`'s spec as JSON), `-TheaterSeaLiveDrive=<file>` plays it by itself, step by step
+(`Battle/SeaLiveDrive.h`), and `-TheaterSeaLivePictures=<folder>` says where its pictures go (`Saved/SeaLive`). Paths are the
+project folder's or whole ones. Three such battles, already played against the rules by `Tools/sea_live/run.sh`, are in
+`Tools/sea_live/mac/`: line (a battleship a side, every screen of it), big (the battle fleets) and carriers.

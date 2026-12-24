@@ -16,12 +16,14 @@
 #include "Battle/SeaNight.h" // (the release 2 ocean, step 11: night fighting's looks, -TheaterSeaNightFight=)
 #include "Battle/SeaDayCore.h" // (the release 2 ocean, step 11: the battle's light from its field, -TheaterSeaDay=field)
 #include "Battle/SeaNightDome.h" // (the release 2 ocean, step 11(f): the moon and the stars, with the field's day)
+#include "Battle/SeaFeed.h" // (the live battle's views)
 #include "GameFramework/Actor.h"
 #include "SeaBattle.generated.h"
 
 class AAirStage;
 class ACameraActor;
 class ACampaignEnvironment;
+class FCampaignSession;
 class FJsonObject;
 class UAudioComponent;
 class UDirectionalLightComponent;
@@ -39,6 +41,8 @@ class UTexture2D;
 class SSeaBattleScreen;
 class SWidget;
 struct FSeaBattleState;
+struct FSeaLivePart;
+namespace SeaAdmiral { class Desk; }
 
 /** The sea battle camera's kinds of shot (ASeaBattle::ShotEye). */
 enum class ESeaShot : uint8 { Fleets, Line, Broadside, Rangefinder, Hit, Tracks, Strike, Sinking, Overview, Burning, Funnels, Water, BothLines, Under /* U1 hook (under water) */ };
@@ -57,7 +61,11 @@ enum class ESeaShot : uint8 { Fleets, Line, Broadside, Rangefinder, Hit, Tracks,
  * once it forms, a battleship's broadside, the fall of shot
  * through a rangefinder's long lens, a hit, the torpedo tracks, a strike diving, a ship going down, the whole battle from
  * above, its end). With "-TheaterSeaBattleShots=<folder>" it takes those as the art director's pictures, skipping the
- * quiet stretches between them, and quits. The live battle (TC.seaStart and battleCalls) comes with the shared wiring.
+ * quiet stretches between them, and quits.
+ *
+ * The other feed is the live battle, his to command (the row "seacommand", Battle/SEA-LIVE.md; SeaBattleLive.cpp): the
+ * rules' own battle, opened by BeginLiveCall, asked for its next second as the picture needs it (Battle/SeaLive), under the
+ * admiral's desk (Battle/SeaAdmiral, SSeaAdmiralScreen) and a camera of his own (Battle/SeaLiveEye); handed back at its end.
  *
  * Over it the screen (SSeaBattleScreen): for now the tug-of-war bar alone at the top, each side's flag at its end and
  * the knot sliding toward the side that is losing (SeaFeed::KnotOf on the view the picture has reached, eased here);
@@ -103,6 +111,21 @@ public:
 	/** The month's scene's caption as the screen shows it now: its lines, and how far it has come up (0 to 1); false
 	 * while none is shown. */
 	bool GetCaption(TArray<FString>& OutLines, float& OutShown) const;
+	/** The row "seacommand" (Command your own sea battles), or -TheaterSeaCommand=1: the command line read afresh each time. */
+	static bool CommandOn();
+	/** A battle he commands (Battle/SEA-LIVE.md), opened by the rules' own call: Function customSeaStart or seaStart,
+	 * ArgumentsJson its JSON array. False: nothing is on the screen, and the door takes the actor away. */
+	bool BeginLiveCall(FCampaignSession* InSession, const FString& Function, const FString& ArgumentsJson);
+	/** Run once, as the live battle closes, with no call on the rules still running: TC.battleEnd's answer, empty where the
+	 * rules failed (the action is the staff's then). */
+	TFunction<void(const FString& EndJson)> HandBack;
+	/** "-TheaterSeaLive=<file>": a battle of his own from the command line (the file: customSeaStart's spec), for the Mac's
+	 * check; "-TheaterSeaLiveDrive=<file>" plays it by itself (Battle/SeaLiveDrive.h). */
+	static bool WantsLive(FString& OutSpec);
+	void LiveWhenReady(const FString& Spec);
+	/** The live battle's desk (null in any other), and the flags on its card: 0 his, 1 the enemy's (SSeaAdmiralScreen). */
+	SeaAdmiral::Desk* Admiral();
+	UTexture2D* AdmiralFlag(int32 Which);
 	/** The month's scene skipped (a key or a click on its screen): it closes on the next frame. */
 	void SkipMonthScene() { bMonthEnding = bMonthScene; }
 	/** U1 hook (under water): the month scene's U and Shift+U, handed over by its screen (which takes every key there). */
@@ -598,6 +621,27 @@ private:
 	/** The show on to battle time To at once, keeping what lasts (ships gone down, oil burning), the camera cut: a
 	 * picture run's skip, or the month's scene's cut between its windows. */
 	void SkipTo(double To);
+	/** "-TheaterSeaBench=drop,span" read (Tools/sea_bench.sh): a recording's, or a live battle's from the command line. */
+	void TakeBench();
+	/** The live battle (SeaBattleLive.cpp), the frame's parts: his orders to the rules, the battle moved on at his pace and its
+	 * new views put after Views (the battle time to show; false: he has closed it, and the scene is taken down); his camera's
+	 * picture and the desk's sight of it; the check's own hand. Then its screen, the keys, the pointer, the table and the
+	 * music taken as it opens; a key of the camera's; and the close. */
+	bool StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT);
+	void LiveAim(const SeaShow::Show& Show, double BattleT, FVector& From, FVector& To, double& Lens, bool& bOutCut);
+	void DriveLive(double BattleT);
+	void ShowLiveScreen();
+	void TakeLiveHands();
+	bool LiveKey(SeaFreeEye::KeyName Key, bool bDown, bool bShift, bool bRepeat, bool bChord);
+	SeaFreeEye::Hands* LiveHands();
+	void CloseLive();
+	/** TC.battleEnd's answer as it came (empty: none), and HandBack run with it, once. */
+	FString LiveAnswer() const;
+	void GiveBack(const FString& Answer);
+	TSharedPtr<FSeaLivePart> LivePart;
+	/** A live battle is being opened or fought in this scene. */
+	bool bLiveBattle = false;
+	FString PendingLive;
 	/** The month's scene (BeginMonthScene): its windows played in turn, the pace of the one in hand, the caption and
 	 * the end. Each tick before the show is stepped; true where it cut ahead. */
 	bool RunMonthScene();

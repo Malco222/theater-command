@@ -6,11 +6,17 @@
 //       a whole battle by an admiral who points and clicks. Manner: fight (to the end), look (to the end, his hands at the
 //       camera all the time), staff (handed over at 90 s), broken (the rules stop answering at 60 s), hiccup (one call in
 //       fifty fails)
+//   live_test drive <serve.mjs> <rules.js> <spec.json> <drive.txt>
+//       the Mac's own check (Tools/sea_live/mac), played here first: every step of it has to be taken
 
 #include "stage.h"
 
+#include "Battle/SeaLiveDrive.h"
+
 #include <algorithm>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <random>
 
 using FreeEye::Vec;
@@ -52,6 +58,70 @@ namespace
 			const bool bOpen = A.Begin([&](const std::string&, const std::string&, std::string& Reply, std::string& Error) { (bAnswers ? Reply : Error) = Answer; return bAnswers; }, "customSeaStart", "[{}]", Why);
 			Is(!bOpen && !Why.empty(), "no battle from '" + Answer + "', and it says why");
 		}
+
+		// The text a battle plays itself by.
+		SeaLive::Drive Drive;
+		std::string Why;
+		Is(SeaLive::ReadDrive("# his check\n\n2.5 press begin # now\r\n@600 order sea 0.5 0.25\nover+3 quit\n", Drive, Why) && Drive.Steps.size() == 3 && Drive.Steps[1].Number(2) == 0.25, "a drive reads: " + Why);
+		Is(!Drive.Due(2.4, 900.0, -1.0) && Drive.Due(2.5, 0.0, -1.0) && !Drive.Due(99.0, 599.0, -1.0) && Drive.Due(99.0, 600.0, -1.0) && !Drive.Due(99.0, 900.0, -1.0) && !Drive.Due(99.0, 900.0, 2.9)
+			&& Drive.Due(99.0, 900.0, 3.0) && !Drive.On(), "each step in its turn, by its own clock");
+		Is(SeaLive::ReadDrive("3 key N\n+1.5 quit", Drive, Why) && Drive.Due(3.2, 0.0, -1.0) && !Drive.Due(4.6, 0.0, -1.0) && Drive.Due(4.7, 0.0, -1.0), "and by the step before it");
+		for (const char* Wrong : { "press begin", "4", "4 dance", "4 pick mine", "over3 quit", "@ quit", "+ quit", "4x quit" })
+			Is(!SeaLive::ReadDrive(Wrong, Drive, Why) && !Drive.On() && Why.rfind("line 1: ", 0) == 0, std::string("it says what is wrong with '") + Wrong + "'");
+	}
+
+	std::string TextOf(const char* Path)
+	{
+		std::ifstream In(Path, std::ios::binary);
+		if (!In) throw std::runtime_error(std::string("no file ") + Path);
+		return std::string(std::istreambuf_iterator<char>(In), {});
+	}
+
+	int DriveIt(char** Argv)
+	{
+		LiveBench::Pipe Rules(Argv[2], Argv[3]);
+		LiveBench::Stage S([&](const std::string& Function, const std::string& Arguments, std::string& Reply, std::string& Why) { return Rules.Ask(Function, Arguments, Reply, Why); });
+		SeaLive::Drive Drive;
+		std::string Why;
+		Is(SeaLive::ReadDrive(TextOf(Argv[5]), Drive, Why), "the drive reads: " + Why);
+		std::string Spec = TextOf(Argv[4]);
+		std::replace(Spec.begin(), Spec.end(), '\n', ' '); // (the pipe asks in lines)
+		if (!S.Open("customSeaStart", "[" + Spec + "]")) throw std::runtime_error("it did not open: " + S.Why);
+		SeaLive::Bench Hand;
+		std::vector<int> Sides;
+		Hand.Desk = &S.Live.Desk();
+		Hand.Hands = &S.Hands;
+		Hand.Stands = &S.Stands;
+		Hand.Sides = &Sides;
+		Hand.MySide = S.Side;
+		Hand.Wide = S.Wide;
+		Hand.High = S.High;
+		double Real = 0.0, OverFor = -1.0;
+		int Pictures = 0;
+		bool bQuit = false;
+		while (!bQuit && !S.Live.Closed() && Real < 1500.0)
+		{
+			const double Dt = 1.0 / 30.0;
+			S.Frame(Dt);
+			Real += Dt;
+			OverFor = S.Live.Over() ? std::max(OverFor, 0.0) + Dt : -1.0;
+			SeaLive::SidesOf(*S.Show, S.Stands, Sides);
+			Hand.Glass = SeaLive::GlassOf(S.Seen.Eye, S.Seen.Look, S.Seen.Lens, S.Wide / S.High);
+			const SeaLive::DriveStep* Step = Drive.Due(Real, S.T, OverFor);
+			if (!Step) continue;
+			std::string Words;
+			for (const std::string& Word : Step->Words) Words += " " + Word;
+			const int Sent = S.Live.OrdersSent;
+			const bool bTook = SeaLive::Do(*Step, Hand);
+			if (std::getenv("SEA_LIVE_WORDS")) std::printf("    %6.1f s, battle %6.1f: %s%s%s, eye %.0f %.0f %.0f, orders %d\n", Real, S.T, Step->Verb.c_str(), Words.c_str(), bTook ? "" : " (NOT TAKEN)", S.Seen.Eye.X, S.Seen.Eye.Y, S.Seen.Eye.Z, Sent);
+			Is(bTook, Said("battle %.0f s: ", S.T) + Step->Verb + Words + " was not taken");
+			Pictures += Step->Verb == "picture" ? 1 : 0;
+			bQuit = Step->Verb == "quit";
+		}
+		Is(S.Live.Closed() || bQuit, "it plays to its end");
+		Is(S.Live.OrdersSent > 0 && S.Live.OrdersRefused == 0, Said("the rules take its orders: %.0f sent, %.0f refused", S.Live.OrdersSent, S.Live.OrdersRefused));
+		std::printf("  %s: %.0f battle s in %.0f s, %d pictures, %d orders\n", Argv[5], S.T, Real, Pictures, S.Live.OrdersSent);
+		return Failed ? 1 : 0;
 	}
 
 	struct Admiral
@@ -327,6 +397,7 @@ int main(int Argc, char** Argv)
 	const std::string What = Argc > 1 ? Argv[1] : "";
 	if (What == "small") Small();
 	else if (What == "play") Play(Argc, Argv);
+	else if (What == "drive" && Argc > 5) DriveIt(Argv);
 	else { std::printf("usage: see live_test.cpp\n"); return 2; }
 	std::printf("%s: %d checks, %d failed\n", What.c_str(), Checks, Failed);
 	return Failed ? 1 : 0;

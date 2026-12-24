@@ -626,6 +626,19 @@ namespace
 		std::printf("Groups\n");
 		Table A;
 		A.Key("Space");
+		{
+			const std::vector<int> None;
+			std::vector<int> Before, First;
+			for (const char* Number : { "1", "2", "3", "4" })
+			{
+				A.Key(Number);
+				if (std::string(Number) == "1") First = A.S.D.InHand();
+				if (A.S.D.InHand() == Before) break;
+				Before = A.S.D.InHand();
+			}
+			Check(First != None && Before != First, "each kind of ship is a group of its own from the start");
+			A.Key("Esc");
+		}
 		A.ClickCard(1);
 		A.ClickCard(3, true);
 		A.Key("2", false, true);

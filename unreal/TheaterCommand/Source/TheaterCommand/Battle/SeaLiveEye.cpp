@@ -316,6 +316,17 @@ namespace SeaLiveEye
 			{
 				Free.Want(Kept, Kept, Free.ZoomOf(1100.0));
 			}
+			// (near the water already and she is some way off: a cut to her, for the glide would run through the ships between)
+			const Vec At{ Ship->At.X, Ship->At.Y, Ship->Heave + 0.045 * Long }, From = Free.Pivot();
+			const double Arm = Free.ArmOf(Free.WantZoom());
+			if (Free.Arm() < 500.0 && std::hypot(At.X - From.X, At.Y - From.Y) > 2.0 * std::max(std::min(Free.Arm(), Arm), 60.0))
+			{
+				const double To = Free.WantHeading(), Tilt = Free.WantTilt();
+				const Vec F{ std::sin(To) * std::cos(Tilt), std::cos(To) * std::cos(Tilt), -std::sin(Tilt) };
+				Free.Begin(At - F * Arm, At, Water);
+				bOwedCut = true;
+				bDown = false;
+			}
 		}
 		// Aboard her the view turns as she turns, but never faster than an easy swing of the head: at a fast pace she would
 		// whip it round.
