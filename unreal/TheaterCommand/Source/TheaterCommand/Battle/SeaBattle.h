@@ -156,7 +156,8 @@ private:
 		int32 Other = -1;        // the ship she fires on (Broadside), her piece (Fleets), the side (Line), 1 for a salvo
 		                         // from a boat the player has not found (Tracks: a lookout's view), or -1
 		FVector2D Spot = FVector2D::ZeroVector; // board metres: where it happens (a splash, a track's start, an oil fire)
-		FVector2D Way = FVector2D::ZeroVector;  // a track's way; a ridden shot's (BothLines) speed, board metres a second
+		FVector2D Way = FVector2D::ZeroVector;  // a track's way; a ridden shot's (BothLines) speed, board metres a second;
+		                                        // the Broadside's, not a way: the end and the side of her its camera took
 		/** A shot PlanShots weighed whole (BothLines): the eye and the point it looks at as it cuts in (board metres, Z up),
 		 * the lens, and how long it holds (seconds from the cut) before the camera goes up to the whole battle. */
 		FVector EyeFrom = FVector::ZeroVector, LookAt = FVector::ZeroVector;

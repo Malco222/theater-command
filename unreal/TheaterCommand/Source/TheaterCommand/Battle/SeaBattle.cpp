@@ -3,6 +3,7 @@
 #include "Battle/AirStage.h"
 #include "Battle/DeckCrewCore.h"
 #include "Battle/SeaBattleScreen.h"
+#include "Battle/SeaBroadside.h" // (her own guns: the lean, the recoil, the broadside's camera)
 #include "Battle/SeaFeed.h"
 #include "Battle/SeaLookField.h" // (the release 2 ocean, step 11: the field's hour, sun and night for the day)
 #include "Battle/SeaLookSwitches.h" // (the release 2 ocean, step 0: the "Sea look:" line)
@@ -1620,6 +1621,28 @@ namespace SeaParts
 			return TEXT("naval_heavy");
 		}
 		return CalibreMm >= 150.0 || (What == "ca" && CalibreMm >= 127.0) ? TEXT("naval_medium") : TEXT("naval_light");
+	}
+
+	/** The end of her the broadside's camera stands off (1 her bow, -1 her quarter: SeaBroadside::EndOf), by the wind, her own
+	 * way and the ships about her. */
+	static int32 BroadsideEnd(const SeaBroadside::Shot& Of, const SeaShow::Show& Show, int32 Key)
+	{
+		SeaBroadside::Spot Drift{ Show.Wind().X, Show.Wind().Y };
+		std::vector<SeaBroadside::Other> Others;
+		for (const SeaShow::ShipOut& Ship : Show.Ships())
+		{
+			if (Ship.Key == Key)
+			{
+				const FVector2D Way = Ahead(Ship.Heading) * Ship.Speed;
+				Drift.X -= Way.X;
+				Drift.Y -= Way.Y;
+			}
+			else if (Ship.bShown)
+			{
+				Others.push_back({ { Ship.At.X, Ship.At.Y }, Ship.Long });
+			}
+		}
+		return SeaBroadside::EndOf(Of, Drift, Others);
 	}
 }
 
@@ -6387,6 +6410,15 @@ void ASeaBattle::PlanShots()
 					Broadside.Subject = E.Key;
 					Broadside.Other = From ? From->Aim : -1;
 					Broadside.Spot = FVector2D(E.Aim.X, E.Aim.Y);
+					Broadside.Way = FVector2D::ZeroVector;
+					if (From)
+					{
+						// (which end of her its camera stands off, and which side, taken now and kept: Battle/SeaBroadside.h)
+						const SeaShow::ShipOut* On = Trial.Ship(From->Aim);
+						const SeaBroadside::Shot Of{ { From->At.X, From->At.Y }, From->Heading, From->Long, On ? SeaBroadside::Spot{ On->At.X, On->At.Y } : SeaBroadside::Spot{ E.Aim.X, E.Aim.Y }, 0.0 };
+						SeaBroadside::BearingOf(Of, Broadside.Way.Y);
+						Broadside.Way.X = SeaParts::BroadsideEnd(Of, Trial, E.Key);
+					}
 					bBigGuns = E.What == "bb";
 				}
 				break;
@@ -7075,7 +7107,9 @@ bool ASeaBattle::ShotEye(const FShot& Shot, FVector& OutEye, FVector& OutLook, d
 	}
 	case ESeaShot::Broadside:
 	{
-		// On her far side from her target, low, looking over her toward the enemy: her guns against the sky.
+		// On the side she fires to, off her bow or her quarter, low (Battle/SeaBroadside.h): her guns' fire, the sea beaten
+		// white under it and the smoke it leaves, with the whole ship. (Until 24 December it stood on her other side, her hull
+		// between it and all of that.)
 		if (!Find(Shot.Subject, P, Heading, Long))
 		{
 			return false;
@@ -7090,12 +7124,12 @@ bool ASeaBattle::ShotEye(const FShot& Shot, FVector& OutEye, FVector& OutLook, d
 				Target = Shot.Spot;
 			}
 		}
-		const FVector2D To = (Target - P).GetSafeNormal();
-		const FVector2D From = P - To * (Long * 0.95) - Ahead(Heading) * (Long * 0.55);
-		const FVector2D Over = P + To * 2000.0;
-		OutEye = World(From.X, From.Y, 24.0);
-		OutLook = World(Over.X, Over.Y, 12.0);
-		OutLens = 55.0;
+		const SeaBroadside::Shot Of{ { P.X, P.Y }, Heading, Long, { Target.X, Target.Y }, Shot.Way.Y };
+		const int32 End = Shot.Way.X != 0.0 ? (Shot.Way.X > 0.0 ? 1 : -1) : SeaParts::BroadsideEnd(Of, S.Show, Shot.Subject);
+		const SeaBroadside::Eye Stands = SeaBroadside::EyeOf(Of, End);
+		OutEye = World(Stands.At.X, Stands.At.Y, Stands.Up);
+		OutLook = World(Stands.Look.X, Stands.Look.Y, Stands.LookUp);
+		OutLens = Stands.Lens;
 		return true;
 	}
 	case ESeaShot::Rangefinder:
