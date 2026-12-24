@@ -137,6 +137,22 @@ describe('the BUILD screen', () => {
     expect(r.note).toMatch(/Only 1 could be ordered/);
   });
 
+  it('offers a great power on the first day the tanks its money buys, not a corps it must save for', () => {
+    screen('GER', 44);
+    TC().r2Ship(['owncorpsrule']);
+    const of = (id: string) => TC().raiseBoard(-1).units.find((u: { id: string }) => u.id === id);
+    const arm = of('arm');
+    expect([arm.key, arm.size, arm.state]).toEqual(['corps:arm@1', '1 division', 'ready']);
+    expect(['inf', 'mot', 'art'].map((id) => of(id).state)).toEqual(['ready', 'ready', 'ready']);
+    // With the money for it, the arm's own size; and a month short of the smallest, that size too.
+    screen('GER', 100);
+    TC().r2Ship(['owncorpsrule']);
+    expect(of('arm').key).toBe('corps:arm');
+    screen('GER', 2);
+    TC().r2Ship(['owncorpsrule']);
+    expect([of('arm').key, of('arm').state]).toEqual(['corps:arm', 'poor']);
+  });
+
   it('says when a busy factory is free again', () => {
     const g = war('GRE');
     g.nations.GRE.pp = 500;

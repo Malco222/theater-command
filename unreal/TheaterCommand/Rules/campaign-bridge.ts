@@ -9919,6 +9919,8 @@ function againPlan(s: Game): { when: string; go: { key: string; region: number; 
  * size can be ordered now or is no more than two months of saving away with the men in reserve. Otherwise the biggest
  * smaller size that can be ordered today; failing that, the biggest that six months of saving pays for; failing that,
  * one division. `fullIn` is the months of saving the arm's own size is away, and `fullMen` whether the reserve could fill it.
+ * (With Quick building on a card offers what this turn's money buys, however near the arm's own size is: on the war's
+ * first day Germany's 4,414 is short of a corps of tanks at 6,600, and pays for one division of them at 3,300.)
  */
 /** The divisions in an arsenal offer's size ("3 divisions"), 0 where it names none. */
 const specDivs = (size: string): number => { const m = /^(\d+) division/.exec(size); return m ? Number(m[1]) : 0; };
@@ -9932,7 +9934,8 @@ function boardSize(s: Game, nat: string, o: ReturnType<typeof arsenalOffers>[num
   const saving = (cost: number): number => { if (n.pp >= cost) return 0; const gain = shown(net()); return gain > 0 ? Math.max(1, Math.ceil((shown(cost) - have) / gain - 1e-9)) : Infinity; };
   const menFor = (d: number): boolean => menLeft(s, nat) >= d - 1e-9;
   const fullIn = saving(o.cost);
-  if (menFor(own) && fullIn <= 2) return null;
+  const near = menFor(own) && fullIn <= 2;
+  if (near && !quick(s)) return null;
   const sizes: { divs: number; cost: number; months: number; ok: boolean; men: boolean; wait: number }[] = [];
   for (let d = own - 1; d >= SIZES.least; d--) {
     const t = sizeTerms(s, nat, kind, d);
@@ -9940,7 +9943,7 @@ function boardSize(s: Game, nat: string, o: ReturnType<typeof arsenalOffers>[num
     const cost = handDownPrice(s, nat, kind, o.at, t.cost);
     sizes.push({ divs: d, cost, months: corpsTurns(s, kind, o.at, t.months), ok: whyNoSize(s, nat, kind, d, o.at) === null, men: menFor(d), wait: saving(cost) });
   }
-  const pick = sizes.find((x) => x.ok) ?? sizes.find((x) => x.men && x.wait <= 6) ?? sizes[sizes.length - 1];
+  const pick = sizes.find((x) => x.ok) ?? (near ? undefined : sizes.find((x) => x.men && x.wait <= 6) ?? sizes[sizes.length - 1]);
   return pick ? { divs: pick.divs, own, cost: pick.cost, months: pick.months, ok: pick.ok, men: pick.men, fullMen: menFor(own), fullIn } : null;
 }
 
