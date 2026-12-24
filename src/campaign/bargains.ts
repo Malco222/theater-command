@@ -366,6 +366,13 @@ function refresh(g: Game, row: BargainRow, h: BargainHeld, ctx: TradeCtx): void 
   }
 }
 
+/**
+ * "sells Swedish iron ore", and for a bargain that gives the use of a base (the Azores, Brazil's airfields) "leases the
+ * use of the Azores": no ground changes hands, and "Portugal sells the Azores to Australia" read as if it did (24
+ * December 2026, from a war as America). Words only.
+ */
+const sellsWords = (row: BargainRow): string => (row.gives.base ? `leases the use of ${row.name}` : `sells ${row.name}`);
+
 /** Starts a term: the seller sells to this buyer (or to nobody) for the next 'term' months. */
 function setTerm(g: Game, row: BargainRow, buyer: string | null, price: number, ctx: TradeCtx, quiet = false, from = g.turn): void {
   const h = held(g, row.id), was = h.buyer;
@@ -375,8 +382,8 @@ function setTerm(g: Game, row: BargainRow, buyer: string | null, price: number, 
   if (quiet) return;
   const S = g.nations[row.seller], B = buyer ? g.nations[buyer] : null;
   // (The price is the winning sealed bid: only the seller and the buyer are told it. Everyone else hears who buys.)
-  const plain = B ? `${S.name} sells ${row.name} to ${theName(B)} for a year.` : `${S.name} sells ${row.name} to nobody this year.`;
-  const words = B ? `${S.name} sells ${row.name} to ${theName(B)} for a year, at ${money(price)} a month.` : plain;
+  const plain = B ? `${S.name} ${sellsWords(row)} to ${theName(B)} for a year.` : `${S.name} ${sellsWords(row)} to nobody this year.`;
+  const words = B ? `${S.name} ${sellsWords(row)} to ${theName(B)} for a year, at ${money(price)} a month.` : plain;
   const me = g.human;
   if (me && (me === row.seller || me === buyer)) headline(g, 'info', words, me, capOf(g, row.seller));
   else if (me && was === me) headline(g, 'info', `${plain} Your term is over.`, me, capOf(g, row.seller));
@@ -406,7 +413,7 @@ function openRound(g: Game, row: BargainRow, ctx: TradeCtx): void {
   const me = g.human, S = g.nations[row.seller];
   if (!me) return;
   if (me === row.seller) headline(g, 'info', `The countries at war are bidding for ${yours(row)}. Click ${letterAt(g, S)} to choose a buyer, or sell to nobody.`, me, S.capital);
-  else if (bidders.includes(me)) headline(g, 'info', `${S.name} is selling ${row.name} for a year. Click ${letterAt(g, S)} to make your offer this month.`, me, S.capital);
+  else if (bidders.includes(me)) headline(g, 'info', `${S.name} is ${row.gives.base ? `offering the use of ${row.name}` : `selling ${row.name}`} for a year. Click ${letterAt(g, S)} to make your offer this month.`, me, S.capital);
 }
 
 /** Ends a term: nobody buys from now until a round chooses again. Its seller and buyer, if one is the player, are told why. */
