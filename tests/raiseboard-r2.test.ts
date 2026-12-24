@@ -164,7 +164,19 @@ describe('the BUILD screen', () => {
     expect(of('arm').key).toBe('corps:arm');
     screen('GER', 2);
     TC().r2Ship(['owncorpsrule']);
-    expect([of('arm').key, of('arm').state]).toEqual(['corps:arm', 'poor']);
+    expect([of('arm').key, of('arm').state]).toEqual(['corps:arm@1', 'poor']);
+  });
+
+  it('keeps the size and the price on a card when the order empties the treasury', () => {
+    // (The first look on the Mac, 24 December 2026: one division of tanks ordered for 3,300, and the card then said 6,600.)
+    screen('GER', 44);
+    TC().r2Ship(['owncorpsrule']);
+    const of = (id: string) => TC().raiseBoard(-1).units.find((u: { id: string }) => u.id === id);
+    const before = of('arm');
+    expect((TC().act(`raise:order:1:-1:${before.key}`) as { ok: boolean }).ok).toBe(true);
+    const after = of('arm');
+    expect([after.key, after.size, after.cost, after.state]).toEqual([before.key, '1 division', before.cost, 'poor']);
+    for (const u of TC().raiseBoard(-1).units.filter((x: { state: string; key: string }) => x.state === 'poor' && x.key.startsWith('corps:'))) expect([u.id, u.size]).toEqual([u.id, '1 division']);
   });
 
   it('takes every order it calls ready, and none it does not', () => {

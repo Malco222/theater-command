@@ -3053,6 +3053,15 @@ void ACampaignMapActor::LoadMaterials()
 		UE_LOG(LogTheater, Warning, TEXT("Soft fog: M_MapShroud is missing (run Tools/build_content.sh to make it). Towns and woods out of sight are drawn lighter, but no mist lies over them."));
 	}
 	SceneryMaterial = MakeSurface(0.85f, 0.2f, 0.0f, 0.0f, Shroud);
+	// (Release 2, the BUILD screen's first look on the Mac, 24 December 2026: every Greek man, tank and aircraft came out bare
+	// grey. The studio stands high over the middle of the table, so in the towns' paint its models read the fog of war, and
+	// the weather, that lay over the middle of the map: out of that country's sight, they were drawn as unseen ground is.
+	// The studio has a matt paint of its own that knows neither, and only the film look's darker tone.)
+	StudioMaterial = MakeSurface(0.85f, 0.2f, 0.0f, 0.0f);
+	if (FilmLook::On())
+	{
+		StudioMaterial->SetVectorParameterValue(TEXT("Tint"), FLinearColor(1.0f, 0.95f, 0.88f) * FilmLook::Numbers().Town);
+	}
 	WoodsMaterial = MakeSurface(0.85f, 0.2f, 0.0f, 0.0f, Shroud);
 	// (Release 2, the land as it lies: the trees as painted cards, and the dark that lies under them and along the rivers.)
 	bTrueWoods = false;
@@ -16413,7 +16422,7 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 	StagedPoints = MoveTemp(Framing);
 	Stage->ClearAllMeshSections();
 	Stage->CreateMeshSection(0, Built.Vertices, Built.Triangles, Built.Normals, TArray<FVector2D>(), Built.Colors, TArray<FProcMeshTangent>(), false);
-	Stage->SetMaterial(0, SceneryMaterial);
+	Stage->SetMaterial(0, StudioMaterial);
 	// (release 2, tc.UI.BattlePortraits: his feet stand where the figure was built from, under the middle by its height)
 	SetStudioBackdrop(Stage, bBattleLook, -Middle.Z);
 	return true;
