@@ -6,6 +6,8 @@ import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { addCorps, assess, atWar, createGame, computeSupply, handsUpIn, monthsUnfed, setWar } from '../src/campaign/game';
 import { turnToDate } from '../src/core/ticket';
 import { carrierRules } from '../src/campaign/air';
+import { AIR } from '../src/campaign/air';
+import { UNOPPOSED_SKY, planRaid } from '../src/campaign/airwar';
 import { aAn } from '../src/campaign/articles';
 import { fleetKnown } from '../src/campaign/carriers';
 import { fogOn } from '../src/campaign/intel';
@@ -273,5 +275,28 @@ describe('mend 4: "a" or "an" before a nation\'s name', () => {
     expect(r.taken).toBe(false);
     expect(g.headlines.some((h) => h.text === 'An Italian landing at Malta is thrown back into the sea.')).toBe(true);
     for (const n of Object.values(g.nations)) expect(`${aAn(n.adj)} ${n.adj}`).not.toMatch(/^a [AEIO]|^an [^AEIOU]/);
+  });
+});
+
+describe('mend 5: a fight for the sky that nobody can come up to', () => {
+  it('is not called a coin toss: the card says the sky is won unopposed, and a fight that is met keeps its own chance', () => {
+    const g = startOpen(createGame(3, null));
+    g.human = 'GER';
+    g.flags.nofog = 1;
+    setWar(g, 'GER', 'UK');
+    setWar(g, 'GER', 'FRA');
+    const targets = g.regions.filter((r) => r.ctrl === 'UK' || r.ctrl === 'FRA');
+    const ids = g.airFleets.filter((a) => a.nat === 'GER').map((a) => a.id);
+    const met = targets.map((r) => planRaid(g, 'superiority', r.id, ids, 'GER')).find((p) => !p.why && p.meets.length > 0 && p.fighters >= AIR.sky.least && !p.tooFew);
+    expect(met).toBeDefined();
+    expect(met!.verdict).not.toBe(UNOPPOSED_SKY);
+    // The same sky with every enemy air group gone: nobody can come up.
+    const before = saveGame(g);
+    g.airFleets = g.airFleets.filter((a) => a.nat !== 'UK' && a.nat !== 'FRA');
+    const free = targets.map((r) => planRaid(g, 'superiority', r.id, ids, 'GER')).find((p) => !p.why && p.meets.length === 0 && p.fighters >= AIR.sky.least && !p.tooFew);
+    expect(free).toBeDefined();
+    expect([free!.success, free!.verdict]).toEqual([1, 'No fighters will come up: the sky is yours for the flying']);
+    expect(free!.effects.join(' ')).toContain('Fighter odds overwhelming going in');
+    expect(before.length).toBeGreaterThan(0);
   });
 });
