@@ -18624,8 +18624,13 @@ void ACampaignPlayerController::MonthAnswered()
 	// the rest of the month waits on his answer (which comes back here, through TakeScrambleAnswer). With the switch off
 	// a scramble that still comes is left to his staff at once, and the month goes on below as it always has.
 	// (Release 2, tc.UI.QuietMonths: an enemy raid that meets his fighters is a battle of his. Its card comes as ever, and
-	// a run of quiet months stops with this month whatever he answers. So does his fleet meeting the enemy's.)
-	if (QuietRun.bOn && (Month.Sea.bValid || Month.Scramble.bValid))
+	// a run of quiet months stops with this month whatever he answers.)
+	if (QuietRun.bOn && Month.Scramble.bValid)
+	{
+		QuietRun.bCardCame = true;
+	}
+	// (And so it does where a fleet of his has met the enemy.)
+	if (QuietRun.bOn && Month.Sea.bValid)
 	{
 		QuietRun.bCardCame = true;
 	}
