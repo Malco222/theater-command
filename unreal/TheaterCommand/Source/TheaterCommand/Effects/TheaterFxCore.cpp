@@ -13592,6 +13592,7 @@ namespace TheaterFx
 			Held2(R.LineWide, 0.05, 4.0, 0.8, 1.2);
 			R.LineTall = Range(P + "line_tall", 1.8, 2.4);
 			Held2(R.LineTall, 0.5, 4.0, 1.8, 2.4);
+			R.LineFoot = SafeNum(Num(P + "line_foot", 0.0), 0.0, 2.0, 0.0);
 			R.SideSeats = static_cast<int>(SafeNum(Num(P + "side_seats", 0.0), 0.0, 24.0, 0.0));
 			R.SideHigh = SafeNum(Num(P + "side_high_m", 12.0), 0.0, 100.0, 12.0);
 			R.SideWide = Range(P + "side_wide", 0.3, 0.6);
@@ -14734,7 +14735,7 @@ namespace TheaterFx
 				const double Hot = static_cast<double>(S.Seed % 6283ull) * 0.001;
 				At = S.At + On.A * Along + On.B * (Hand * (bSide ? 1.0 + 1.5 / std::max(On.B.Length(), 1.0) : Seat.U(0.05, 0.6)));
 				At.Z = S.At.Z - (bSide ? S.Oil.SideDown.Pick(Seat) : 0.0);
-				Size = bSide ? Seat.U(0.6, 1.35) : 0.78 + 0.42 * std::cos(4.2 * Along + Hot) + Seat.U(-0.12, 0.12);
+				Size = bSide ? Seat.U(0.6, 1.35) : 0.9 + 0.32 * std::cos(4.2 * Along + Hot) + Seat.U(-0.12, 0.12);
 			}
 			if (bStart)
 			{
@@ -14765,6 +14766,7 @@ namespace TheaterFx
 				{
 					W = std::clamp((bSide ? S.Oil.SideWide : S.Oil.LineWide).Pick(D) * 2.0 * S.SlickB.Length() * Size, 1.0, 60.0) * (0.35 + 0.65 * On.Low);
 					F.FilmTall = S.Oil.LineTall.Pick(D);
+					F.FilmFoot = bSide ? 0.0 : S.Oil.LineFoot;
 				}
 				F.R0 = F.R1 = 0.5 * W;
 				F.FilmLean = On.Lean * D.U(0.8, 1.2);
@@ -14830,6 +14832,11 @@ namespace TheaterFx
 		const Vec Facing = Across_.Cross(In);
 		const Vec Lifted = (ZUp * (1.0 - 0.75 * Steep) + (Facing.Z < 0.0 ? Facing * -1.0 : Facing) * (0.75 * Steep)).Unit(ZUp);
 		const Vec Side = Across_ * (B.FilmFlip ? -HalfW : HalfW);
+		// (line_foot: a picture has the straight foot of a fire seen from its side, and on a deck looked down on that is a line
+		// ruled across it. From above its foot comes round toward the eye, as the near edge of a burning patch does, no two
+		// alike, and thins out at its ends)
+		const double Above = B.FilmFoot > 0.0 ? Eased((-In.Z - 0.05) / 0.4) : 0.0;
+		const Vec Toward = Vec(-In.X, -In.Y, 0.0).Unit(Vec()) * (B.FilmFoot * HalfW * Above);
 		const size_t First = static_cast<size_t>(Slot) * PointsPerPuff;
 		const double Own = 1.0 / LitGain; // (white: the picture has the fire's colour)
 		const uint8_t White = bSrgbBytes ? ByteGamma(Own) : Byte(Own), Seen = Byte(Clamp01(A * B.Alpha));
@@ -14842,6 +14849,13 @@ namespace TheaterFx
 			Out[O] = Foot + Side * (2.0 * U - 1.0) + Lifted * (High * Tall) + B.FilmLean * (Tall * High * (0.35 + 0.65 * High));
 			OutRgba[O * 4 + 0] = OutRgba[O * 4 + 1] = OutRgba[O * 4 + 2] = White;
 			OutRgba[O * 4 + 3] = Seen;
+			if (Above > 0.0 && I > Sides && High < 0.8)
+			{
+				const double Off = 2.0 * U - 1.0, Ragged = 0.5 + 0.5 * std::sin(1.7 * B.FilmFrom + 9.0 * U);
+				const bool bFoot = High < 1e-6, bEnd = std::fabs(Off) > 0.99;
+				Out[O] = Out[O] + (bFoot ? Toward * (0.2 + 0.8 * Ragged - Off * Off) : Vec());
+				OutRgba[O * 4 + 3] = Byte(Clamp01(A * B.Alpha * (1.0 - Above * (bEnd ? 0.6 : bFoot ? 0.5 * Ragged : 0.0))));
+			}
 		}
 		double Frame = std::fmod(B.FilmFrom + Age * B.FilmRate, static_cast<double>(FilmFrames));
 		Frame = Frame >= 0.0 && Frame < FilmFrames ? Frame : 0.0;
@@ -15194,6 +15208,7 @@ namespace TheaterFx
 		if (S.bLine)
 		{
 			B.FilmSeat = Vec(B.From.X, B.From.Y, S.At.Z);
+			B.FilmFloor = S.Oil.LineFoot > 0.0 ? S.At.Z : B.FilmFloor;
 			B.FilmReach = S.Oil.FilmReachM > 0.0 ? S.Oil.FilmReachM : B.FilmReach;
 			B.FilmGlow = B.FilmGlow > 0.0 ? S.Oil.FilmGlow.Pick(D) : 0.0;
 		}
@@ -15226,7 +15241,7 @@ namespace TheaterFx
 			return LayBlast(Slot, B, Age, At, Half, Left, Come, Old, Eaten, Dark, Lit, Eye);
 		}
 		// (it stands on the sea and is never cut by it)
-		const double Low = Height(At.X, At.Y) + 0.8 * Half;
+		const double Low = std::max(Height(At.X, At.Y), B.FilmFloor) + 0.8 * Half;
 		const Vec Mid(At.X, At.Y, std::max(At.Z, Low));
 		// (a piece of a column lies along the way it goes, as far as the eye sees it go: upright over the fire, bent over
 		// with the column down the wind)

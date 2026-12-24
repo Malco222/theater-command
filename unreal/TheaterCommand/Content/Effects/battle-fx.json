@@ -6250,6 +6250,7 @@
    ],
    "film_reach_m": 16,
    "line_up": 0.08,
+   "line_foot": 0.4,
    "lamp_out": 1.6,
    "line_wide": [
     0.9,
