@@ -4,6 +4,8 @@
 // dropped on a knee before he had stopped; a block jostled by the one beside it turned its men about at every step, or
 // had them get up and walk back; a gun laid a few degrees over and back sent her crew with her; a man through a gate went
 // back into it for the next hedge; the base of fire ran back into line under fire; a rifleman turned back for a tank.
+// A lorry went round and round by a gate she was through, a tank left behind swung about between two places, and men fired
+// through the backs of friends (Drill.holds).
 // And the men who threw themselves down and were on their feet again within a second, or up and down again (Drill.keepsTo).
 import { describe, expect, it } from 'vitest';
 import { LandBattle, sampleTicket, withTeams } from '../src/battle/land';
@@ -15,9 +17,9 @@ const ROWS: LiveOpts = {
   tankmind: true, pierce: true, runs: true, longshot: true, sight: true, exits: true, fallen: true, ownpace: true, mech: true, spg: true, td: true, cars: true, aa: true, light: true, blast: true, trucks: true, wet: true,
   wrecks: true, ownkit: true, soundranging: true, snowquiet: true, crossing: true,
 };
-interface M { n: number; role: string; pose: string; x: number; y: number; v: number; face: number; until: number; spot: [number, number]; tall?: number; tallAt?: number; aim?: unknown; pr?: unknown; esc?: number; fell?: number; job?: unknown; hp?: string }
-interface Sq { u: { id: number; kind: string; side: string; x: number; y: number; face: number; engaged?: number }; men: M[]; phase: string; since: number; heading: number; speed: number; nextThink: number }
-interface D { squads: Map<number, Sq>; stands(sq: Sq, m: M): boolean; pairs(sq: Sq): void; leadOf(sq: Sq, m: M): M | undefined; step(): void; go(sq: Sq, m: M, p: [number, number], pose: string, pace: number, until: number): void; arrive(sq: Sq, m: M): void }
+interface M { n: number; role: string; pose: string; x: number; y: number; v: number; face: number; until: number; spot: [number, number]; tall?: number; tallAt?: number; aim?: unknown; pr?: unknown; esc?: number; fell?: number; job?: unknown; hp?: string; burst?: number; bar?: number; cover?: string; k: number; slotAt: [number, number]; tm?: { ph: string } }
+interface Sq { u: { id: number; kind: string; side: string; x: number; y: number; face: number; w: number; d: number; engaged?: number }; men: M[]; veh: M[]; phase: string; since: number; heading: number; speed: number; nextThink: number }
+interface D { squads: Map<number, Sq>; holds(sq: Sq, m: M, aim: [number, number]): boolean; thisSide(sq: Sq, v: M, p: [number, number]): [number, number]; mindPlace(u: Sq['u'], m: M, form: 'line' | 'wedge'): [number, number]; stands(sq: Sq, m: M): boolean; pairs(sq: Sq): void; leadOf(sq: Sq, m: M): M | undefined; step(): void; go(sq: Sq, m: M, p: [number, number], pose: string, pace: number, until: number): void; arrive(sq: Sq, m: M): void }
 const drillOf = (L: LiveBattle): D => L.drill as unknown as D;
 const RIDES = new Set(['tank', 'lorry', 'gun']), GOING = new Set(['walk', 'run', 'advance', 'creep', 'crawl', 'flee']);
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -112,6 +114,63 @@ describe('the drawn men are steady', () => {
     // and no man on foot goes 50 m round for a gate: over the bank he is sooner there
     expect(s.gateOn(955, 995, 950, 1005)).toBeNull();
     expect(s.gateOn(985, 995, 985, 1005)).toMatchObject({ x: 1000, y: 1000 });
+    // a lorry goes on through till her tail is clear of it, and then no more round to its mouth (she went round and round)
+    expect(s.gateOn(1000, 1002, 1010, 1060, 0, 3.5)).toMatchObject({ x: 1000, y: 1000 });
+    expect(s.gateOn(1000, 1006, 1010, 1060, 0, 3.5)).toBeNull();
+  });
+
+  it('a lorry parks this side of a hedge she has no gate through', () => {
+    const L = livePiece('normandy-1944', 7, ROWS), d = drillOf(L);
+    const sq = [...d.squads.values()].find((q) => q.u.kind === 'mot' && q.veh.length)!, v = sq.veh[0], u = sq.u;
+    // (a metres to its right, l metres behind its line)
+    const at = (a: number, l: number): [number, number] => [u.x + a * Math.cos(u.face) - (l + u.d / 2) * Math.sin(u.face), u.y - a * Math.sin(u.face) - (l + u.d / 2) * Math.cos(u.face)];
+    const lay = (l: number, gate?: number): void => {
+      const [x, y] = at(gate ?? 0, l);
+      expect(L.hedges([{ kind: 'hedgerow', points: gate === undefined ? [at(-150, l), at(150, l)] : [at(-150, l), at(gate - 2, l)] }, { kind: 'hedgerow', points: [at((gate ?? 0) + 2, l), at(150, l)] }] as never, (gate === undefined ? [] : [{ x, y, width: 4 }]) as never)).toBe(true);
+    };
+    [v.x, v.y] = at(0, 20);
+    const p = at(0, 110);
+    lay(70);
+    const [x, y] = d.thisSide(sq, v, p), l = -((x - u.x) * Math.sin(u.face) + (y - u.y) * Math.cos(u.face)) - u.d / 2;
+    expect(l).toBeGreaterThan(55);
+    expect(l).toBeLessThan(67);
+    // (one with a gate in it she goes through, and one hard behind the line is no place to park)
+    lay(70, 20);
+    expect(d.thisSide(sq, v, p)).toBe(p);
+    lay(35);
+    expect(d.thisSide(sq, v, p)).toBe(p);
+  });
+
+  it('nobody fires through the back of a friend, or before he has turned to his target: he waits, or steps across to a clear line', () => {
+    const L = livePiece('prokhorovka-1943', 14, ROWS), d = drillOf(L);
+    let m!: M, aim!: [number, number];
+    const across = (o: M): number => (o.x - m.x) * Math.cos(m.face) - (o.y - m.y) * Math.sin(m.face), ahead = (o: M): number => (o.x - m.x) * Math.sin(m.face) + (o.y - m.y) * Math.cos(m.face);
+    const sq = until(L, 60, (q) => q.u.kind === 'inf' && q.phase === 'fight' && q.men.some((o) => {
+      if (o.role !== 'rifle' || o.pose !== 'fire_prone' || !o.aim || o.v > 0 || o.pr || o.esc !== undefined || o.cover !== 'none' || !d.stands(q, o)) return false;
+      m = o; aim = [o.x + 300 * Math.sin(o.face), o.y + 300 * Math.cos(o.face)];
+      // (nobody near his line but those who lie, and room beside him)
+      return !d.holds(q, o, aim) && [...d.squads.values()].every((s) => s.men.every((x) => x === o || Math.abs(across(x)) > 6 || Math.abs(ahead(x)) > 20));
+    }));
+    const mate = sq.men.find((o) => o !== m && o.role === 'rifle' && !o.pr && d.stands(sq, o))!, t = L.sim.t;
+    Object.assign(mate, { x: m.x + 5 * Math.sin(m.face), y: m.y + 5 * Math.cos(m.face), v: 0 });
+    mate.spot = [mate.x, mate.y];
+    mate.pose = 'fire_prone';
+    expect(d.holds(sq, m, aim)).toBe(false);
+    mate.pose = 'fire_kneel';
+    expect(d.holds(sq, m, aim)).toBe(true);
+    expect(m.burst).toBeCloseTo(t + 0.3, 5);
+    expect(m.pose).toBe('fire_prone');
+    // (held up for two seconds, by one who kneels there still)
+    m.bar = t - 2;
+    expect(d.holds(sq, m, aim)).toBe(true);
+    expect(m.pose).toBe('crawl');
+    const by = Math.hypot(m.spot[0] - m.x, m.spot[1] - m.y);
+    expect(by).toBeGreaterThan(0.8);
+    expect(by).toBeLessThan(3);
+    [m.x, m.y] = m.spot; m.pose = 'fire_prone'; m.v = 0;
+    expect(d.holds(sq, m, aim)).toBe(false);
+    m.face += 1;
+    expect(d.holds(sq, m, aim)).toBe(true);
   });
 
   it('the men beside a gunner or an officer stay where they lie while he looks about', () => {
@@ -133,6 +192,28 @@ describe('the drawn men are steady', () => {
       }
     }
     expect(n).toBeGreaterThan(100);
+  });
+
+  it('a tank keeps to her side of her platoon leader, in line and in wedge, and one left behind makes for that same place', () => {
+    const L = livePiece('normandy-1944', 7, ROWS), d = drillOf(L);
+    let last!: M;
+    const sq = until(L, 5, (q) => {
+      const tanks = q.men.filter((m) => m.role === 'tank' && d.stands(q, m));
+      last = tanks.find((m) => m.k === 3)!;
+      return q.u.kind === 'arm' && (q.phase === 'deploy' || q.phase === 'bound') && q.speed > 3 && tanks.length === 4 && last.tm?.ph === q.phase;
+    });
+    for (const m of sq.men.filter((o) => o.role === 'tank' && o.k > 0)) {
+      const line = d.mindPlace(sq.u, m, 'line')[0] - d.mindPlace(sq.u, sq.men.find((o) => o.k === 0)!, 'line')[0], wedge = d.mindPlace(sq.u, m, 'wedge')[0];
+      expect(Math.sign(line)).toBe(Math.sign(wedge));
+    }
+    // (left 90 m behind, she made for a rifleman's place at the other end of the block, and at each order for her own again)
+    const fx = Math.sin(sq.u.face), fy = Math.cos(sq.u.face), own = d.mindPlace(sq.u, last, 'wedge')[0];
+    last.x = sq.u.x - 90 * fx; last.y = sq.u.y - 90 * fy;
+    for (let k = 0; k < 20; k++) {
+      L.tick(0.1, 1);
+      const [rx, ry] = [Math.cos(sq.u.face), -Math.sin(sq.u.face)];
+      expect(Math.abs((last.slotAt[0] - sq.u.x) * rx + (last.slotAt[1] - sq.u.y) * ry - own)).toBeLessThan(12);
+    }
   });
 
   it('a gun crew keeps its posts while she is laid a few degrees over and back', () => {
