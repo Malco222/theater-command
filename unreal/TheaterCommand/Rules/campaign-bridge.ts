@@ -2432,21 +2432,45 @@ function stepOne(s: Game, steps: unknown[] | null): void {
     }
     // (A place fought over twice in the month is named once.)
     const some = (all: string[]): string => { const names = [...new Set(all)]; return names.length <= 3 ? names.join(', ') : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`; };
-    const won = reps.filter((r) => r.taken).map((r) => r.regionName);
-    const held = reps.filter((r) => !r.taken).map((r) => r.regionName);
-    const walked = taken.filter((id) => !reps.some((r) => r.taken && r.region === id)).map((id) => s.regions[id].name);
-    const said = [
-      won.length ? `took ${some(won)}` : '',
-      walked.length ? `moved into ${some(walked)}` : '',
-      held.length ? `${won.length || walked.length ? 'and were' : 'were'} thrown back at ${some(held)}` : '',
-    ].filter(Boolean);
+    // Who did it (the campaign playtest of 24 December 2026: "Uruguayan forces moved into Petsamo", and into Estonia, Latvia
+    // and Courland). The last country of the month has the month's end in its step, and with it every province that changes
+    // hands by a treaty, a pact or a fall. So each battle is told of the army that attacked, and ground nobody fought for of
+    // the country whose turn it was only where its own troops stand on it: otherwise of the country that holds it now.
+    // (A field won round a town that holds out is a siege begun, and a siege raised is not ground taken, as in the browser.)
+    const lines: { nat: string; won: string[]; laid: string[]; raised: string[]; walked: string[]; held: string[] }[] = [];
+    const deeds = (who: string) => { let x = lines.find((y) => y.nat === who); if (!x) lines.push(x = { nat: who, won: [], laid: [], raised: [], walked: [], held: [] }); return x; };
+    for (const r of reps) {
+      const x = deeds(r.attNat);
+      if (!r.taken) x.held.push(r.regionName);
+      else if (r.siege) x.laid.push(townName(s.regions[r.region]));
+      else if (r.sally || r.relief) x.raised.push(townName(s.regions[r.region]));
+      else x.won.push(r.regionName);
+    }
+    for (const id of taken) {
+      if (reps.some((r) => r.taken && r.region === id)) continue;
+      const r = s.regions[id];
+      deeds(r.ctrl === nat || r.units.some((u) => u.nat === nat && !u.dead) ? nat : r.ctrl).walked.push(r.name);
+    }
+    lines.sort((x, y) => Number(y.nat === nat) - Number(x.nat === nat)); // (whose turn it is first, the rest as they came)
+    const said = lines.map((x) => {
+      const did = [
+        x.won.length ? `took ${some(x.won)}` : '',
+        x.laid.length ? `laid siege to ${some(x.laid)}` : '',
+        x.raised.length ? `raised the siege of ${some(x.raised)}` : '',
+        x.walked.length ? `moved into ${some(x.walked)}` : '',
+      ].filter(Boolean);
+      if (x.held.length) did.push(`${did.length ? 'and were' : 'were'} thrown back at ${some(x.held)}`);
+      return `${s.nations[x.nat]?.adj ?? x.nat} forces ${did.join(', ')}.`;
+    });
+    // (The flag over the sentence is the first country's it names. Never the player's own: the watch is of the others' month.)
+    const shownNat = lines.some((x) => x.nat === nat) ? nat : lines.find((x) => x.nat !== s.human)?.nat ?? nat;
     // (Version 63) Where the player's own troops fought, the price of the costliest battle: men lost on each side, and the share of those sent in.
     const own = reps.filter((r) => !r.yielded && !!s.human && (r.defenders.some((u) => u.nat === s.human) || r.attackers.some((u) => u.nat === s.human)))
       .sort((a, b) => b.attLost + b.defLost - (a.attLost + a.defLost));
     const price = own.length ? ` At ${own[0].regionName} ${priceLine(s, own[0]).replace(/^I/, 'i')}` : '';
     steps.push({
-      nat,
-      note: `${s.nations[nat].adj} forces ${said.join(', ')}.${price}${shore.notes.length ? ` ${shore.notes[0]}` : ''}${raidNote ? ` ${raidNote}` : ''}`,
+      nat: shownNat,
+      note: `${said.join(' ')}${price}${shore.notes.length ? ` ${shore.notes[0]}` : ''}${raidNote ? ` ${raidNote}` : ''}`,
       taken,
       raids: air.flights,
       seas: sea.zones,
