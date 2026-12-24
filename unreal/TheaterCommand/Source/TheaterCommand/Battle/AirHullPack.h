@@ -615,10 +615,18 @@ namespace AirHullPack
 			Skin::Place Here;
 			const bool bOn = On.On(Mid, Out, bMark ? MarkReach : InkReach, Here);
 			if (bMark && (!bOn || Here.Out.Dot(Out) < 0.5)) return;
-			// (a marking is a slab: where her wing or fin is thinner than MarkReach, the slab's inner face finds the skin of the
-			// far side, and the marking showed there too; her skin on this side, turned the other way, is nearer to it)
-			Skin::Place Nearer;
-			if (bMark && On.On(Mid, {}, Here.Away, Nearer) && Nearer.Out.Dot(Out) < 0.0) return;
+			// (a marking is a slab, its inner face and its rim turned away from the skin it lies on: within MarkReach they find
+			// the far side of a thin wing or fin, its edge, or a dive brake under it, and the marking showed there too. So it is
+			// left out where the nearest of her skin is turned from it; and what lies under the skin it found, where that is not
+			// the nearest or it is past that skin's edge. A ledge beside it, a tailplane's root by a number, is square to it)
+			if (bMark)
+			{
+				const V3 To = Here.At - Mid;
+				const bool bUnder = To.Dot(Out) > 0.0;
+				Skin::Place Nearer;
+				if (bUnder && (To - Here.Out * To.Dot(Here.Out)).Size() > 0.01) return;
+				if (On.On(Mid, {}, Here.Away, Nearer) && Nearer.Out.Dot(Out) < (bUnder ? 0.5 : -0.5)) return;
+			}
 			const int Kind = bOn ? Here.Kind : 1;
 			uint32_t Corner[3];
 			V3 At[3];
