@@ -7620,8 +7620,14 @@ void ALandBattle::HideTheTable()
 					CloudShadeInk->SetVectorParameterValue(TEXT("SunWay"), FLinearColor(static_cast<float>(TowardSun.X), static_cast<float>(TowardSun.Y), static_cast<float>(TowardSun.Z), 0.0f));
 					CloudShadeInk->SetScalarParameterValue(TEXT("CloudBase"), static_cast<float>(Day.Base));
 					// (a cumulus' shadow is a little smaller than the cloud seen from the side: four fifths of the cover, and
-					// never more than 0.4 of the field, the art director's round 1: sun between the shadows)
-					CloudShadeInk->SetScalarParameterValue(TEXT("Cover"), static_cast<float>(FMath::Clamp(0.8 * Day.Cover, 0.0, 0.4)));
+					// never more than 0.4 of the field, the art director's round 1: sun between the shadows; then halfway
+					// between two clouds' numbers, which the picture holds as so many 55ths (make_sky_textures.py's clouds and
+					// FULL_COVER). A cover that fell on a cloud's own number let that cloud through block by block, wherever
+					// the picture's packing had put the number one off: about six dark square tiles on Prokhorovka's plough,
+					// pale rings and hooks in the shade at Vinnitsa, the Mac's stills of 24 December 2026)
+					constexpr double PaintedClouds = 55.0, PaintedCover = 0.41;
+					const double Cover = FMath::Max(1.0, FMath::RoundToDouble(FMath::Clamp(0.8 * Day.Cover, 0.0, 0.4) / PaintedCover * PaintedClouds)) / PaintedClouds * PaintedCover;
+					CloudShadeInk->SetScalarParameterValue(TEXT("Cover"), static_cast<float>(Cover));
 					CloudShadeInk->SetScalarParameterValue(TEXT("Strength"), 1.0f);
 					// The opening in sun, as a film crew waits for it: the picture's clear disc (280 m round its middle,
 					// make_sky_textures.py) over what the opening shot looks at (the director's first pose, between the two
@@ -7639,7 +7645,36 @@ void ALandBattle::HideTheTable()
 						const double Climb = (Day.Base - Mid.Z) / FMath::Max(TowardSun.Z, 0.15);
 						const double UnderX = Mid.X + TowardSun.X * Climb, UnderY = Mid.Y + TowardSun.Y * Climb;
 						const double ShadeSize = 4000.0;
-						CloudShadeInk->SetVectorParameterValue(TEXT("Anchor"), FLinearColor(static_cast<float>(0.5 - FMath::Frac(UnderX / ShadeSize)), static_cast<float>(0.5 - FMath::Frac(UnderY / ShadeSize)), 0.0f, 0.0f));
+						const FLinearColor Anchor(static_cast<float>(0.5 - FMath::Frac(UnderX / ShadeSize)), static_cast<float>(0.5 - FMath::Frac(UnderY / ShadeSize)), 0.0f, 0.0f);
+						CloudShadeInk->SetVectorParameterValue(TEXT("Anchor"), Anchor);
+						// The ground and the grass on it told of the same shade (build_content.py's cloud_tone), to be a darker
+						// green under a cloud and not a blue: the sky's light is all that is left there, and a summer pasture in
+						// it read as water (Vinnitsa, the Mac's stills of 24 December 2026). Under snow less of it, as snow in
+						// the shade is blue. Paints built before cloud_tone do not know it: more of the sun is let through then,
+						// the only other way to less blue. "-TheaterLandCloudTone=1.13,1.08,0.82" tries others, 1,1,1 none.
+						double ToneR = 1.13, ToneG = 1.08, ToneB = 0.82;
+						LandLook::Asked(TEXT("TheaterLandCloudTone="), { &ToneR, &ToneG, &ToneB });
+						const float ToneShare = static_cast<float>(1.0 - (State->Field ? FMath::Clamp(State->Field->SnowLying(), 0.0, 1.0) : 0.0));
+						bCloudToned = false;
+						for (UMaterialInstanceDynamic* Paint : { GroundInk.Get(), SlabInk.Get(), SlabCornInk.Get() })
+						{
+							if (!Paint || Paint->K2_GetScalarParameterValue(TEXT("CloudsFullCover")) <= 0.0f)
+							{
+								continue;
+							}
+							bCloudToned |= Paint == GroundInk.Get();
+							Paint->SetVectorParameterValue(TEXT("CloudsSunWay"), FLinearColor(static_cast<float>(TowardSun.X), static_cast<float>(TowardSun.Y), static_cast<float>(TowardSun.Z), 0.0f));
+							Paint->SetScalarParameterValue(TEXT("CloudsCloudBase"), static_cast<float>(Day.Base));
+							Paint->SetScalarParameterValue(TEXT("CloudsCover"), static_cast<float>(Cover));
+							Paint->SetVectorParameterValue(TEXT("CloudsAnchor"), Anchor);
+							Paint->SetVectorParameterValue(TEXT("CloudsTone"), FMath::Lerp(FLinearColor::White,
+								FLinearColor(static_cast<float>(ToneR), static_cast<float>(ToneG), static_cast<float>(ToneB), 1.0f), ToneShare));
+						}
+						float SunLeft = 0.2f;
+						if (!FParse::Value(FCommandLine::Get(), TEXT("TheaterLandCloudShadows="), SunLeft))
+						{
+							CloudShadeInk->SetScalarParameterValue(TEXT("Dark"), bCloudToned ? 0.26f : 0.42f);
+						}
 					}
 					KeyLight->SetLightFunctionMaterial(CloudShadeInk);
 					KeyLight->SetLightFunctionFadeDistance(5.0e6f);
@@ -7677,7 +7712,8 @@ void ALandBattle::HideTheTable()
 					KeyLight->SetBloomTint(FColor(255, 236, 200));
 				}
 				UE_LOG(LogTheater, Display, TEXT("Land battle look: the clouds' shadows %s, the sun's shafts %s"),
-					bShadows ? *FString::Printf(TEXT("ON (cover %.2f, %.2f of the sun under a cloud)"), FMath::Min(0.8 * Day.Cover, 0.4), CloudShadeInk->K2_GetScalarParameterValue(TEXT("Dark")))
+					bShadows ? *FString::Printf(TEXT("ON (cover %.3f, %.2f of the sun under a cloud, the ground's paint %s)"), CloudShadeInk->K2_GetScalarParameterValue(TEXT("Cover")), CloudShadeInk->K2_GetScalarParameterValue(TEXT("Dark")),
+								  bCloudToned ? TEXT("answering it") : TEXT("as it was: built before cloud_tone"))
 							 : CloudShadeInk ? TEXT("off for this day (overcast, clear or no clouds)") : TEXT("off"),
 					bShafts ? *FString::Printf(TEXT("ON (bloom %.2f)"), SunShaftBloom) : bSunShafts ? (bLowSun ? TEXT("off for this day (overcast)") : TEXT("off for this hour (the sun over 25 degrees)")) : TEXT("off"));
 				KeyLight->MarkRenderStateDirty();
@@ -8136,7 +8172,18 @@ void ALandBattle::DrawSky()
 	{
 		const AirSky::Vec ShadeDrift = Day.Clouds.DriftAt(State->Battle);
 		const FVector ShadeCarried = WorldWay(ShadeDrift.X, ShadeDrift.Y, 0.0);
-		CloudShadeInk->SetVectorParameterValue(TEXT("Drift"), FLinearColor(static_cast<float>(ShadeCarried.X), static_cast<float>(ShadeCarried.Y), 0.0f, 0.0f));
+		const FLinearColor Carry(static_cast<float>(ShadeCarried.X), static_cast<float>(ShadeCarried.Y), 0.0f, 0.0f);
+		CloudShadeInk->SetVectorParameterValue(TEXT("Drift"), Carry);
+		if (bCloudToned)
+		{
+			for (UMaterialInstanceDynamic* Paint : { GroundInk.Get(), SlabInk.Get(), SlabCornInk.Get() })
+			{
+				if (Paint)
+				{
+					Paint->SetVectorParameterValue(TEXT("CloudsDrift"), Carry);
+				}
+			}
+		}
 	}
 	if (Day.Chip.IsValid())
 	{
