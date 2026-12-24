@@ -2990,6 +2990,11 @@ namespace AirLand
 
 	int Painter::What(double X, double Y) const { return Inner->What(X, Y); }
 
+	const char* BurstsOn(int What)
+	{
+		return What == 0 || What == 3 ? "water" : What == 2 ? "woods" : What >= 4 ? "town" : "earth";
+	}
+
 	void Painter::PaintSpan(const Frame& F, int Row, int Col0, int Col1, uint8_t* Rgba, float* Heights) const
 	{
 		if (Col1 <= Col0)

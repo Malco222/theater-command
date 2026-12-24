@@ -103,6 +103,7 @@ void AAirBattle::HomeSun()
 	const FVector Sun = TowardSun().GetSafeNormal();
 	AirSky::DeckShade Shade = AirSky::ShadeOf(State->Sky);
 	const AirSky::Vec Middle(X, Y, AirGround::BoardLand::LandHigh), Toward(Sun.Y, Sun.X, Sun.Z);
+	AirSky::OpenTarget(Shade, State->Sky, Toward); // (kept: the picture is laid whole again)
 	const double Was = Shade.At(Middle, Toward);
 	AirSky::OpenOver(Shade, Middle, Toward, HomeSunWhole, HomeSunFade);
 	UTexture2D* Sheet = DeckShadePicture(Shade);

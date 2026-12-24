@@ -115,6 +115,10 @@ namespace AirLand
 		std::string Climate;   // the country it is painted as (AirLandClimate::Line)
 	};
 
+	/** The effects kit's ground for a bomb bursting on what Painter::What says is there: "water" (the sea, a river: a column
+	 * of water, and no crater), "town" (a town, a village: brick dust and gray smoke), "woods" or "earth". */
+	const char* BurstsOn(int What);
+
 	class Painter
 	{
 	public:
@@ -156,7 +160,7 @@ namespace AirLand
 		/** The season's plain grass as the country is painted (sRGB), for ground laid over it (Battle/AirField). */
 		void GrassInk(uint8_t Rgb[3]) const;
 
-		/** What is at a board point, for the picture tests' measures: 0 sea, 1 fields, 2 woods, 3 river, 4 town, 5 old town, 6 village. */
+		/** What is at a board point, for a bomb's burst (BurstsOn; about a microsecond) and the picture tests' measures: 0 sea, 1 fields, 2 woods, 3 river, 4 town, 5 old town, 6 village. */
 		int What(double X, double Y) const;
 
 	private:
