@@ -211,13 +211,15 @@ function readFront(g: Game, me: string, list: { reg: number; corps: Corps[]; unt
     return v;
   };
 
-  // One army a goal. The ground with the fewest armies beside it is given first, his own before the enemy's, a capital and
-  // the works before the rest; each goal gets the strongest fighting corps still free of the army with the most of them.
+  // One army a goal. Ground where the enemy next door outweighs all that could walk in comes last (the press for all leaves
+  // it alone, so it takes nobody from the rest); then the ground with the fewest armies beside it is given first, his own
+  // before the enemy's, a capital and the works before the rest; each goal gets the strongest fighting corps still free of the army with the most of them.
   const spare = new Map<number, Corps[]>(), given = new Map<number, Corps[]>(), by = new Map<number, { reg: number; corps: Corps[] }>();
   const spareOf = (a: { reg: number; corps: Corps[] }): Corps[] => { let v = spare.get(a.reg); if (!v) spare.set(a.reg, (v = [...mayGo(a).go].sort((p, q) => q.divs * q.str - p.divs * p.str || p.id - q.id))); return v; };
+  const heavy = (j: number): boolean => beside(j).weight > OUTWEIGHED * Math.max(...open.get(j)!.map((x) => weight(g, mayGo(x.a).go.filter((c) => x.can.includes(c)))));
   const order = [...open.keys()].filter((j) => !bar.has(j)).sort((p, q) => {
     const x = g.regions[p], y = g.regions[q];
-    return open.get(p)!.length - open.get(q)!.length || Number(y.owner === me) - Number(x.owner === me) || Number(!!y.cap) - Number(!!x.cap) || (y.fac ?? 0) - (x.fac ?? 0) || p - q;
+    return Number(heavy(p)) - Number(heavy(q)) || open.get(p)!.length - open.get(q)!.length || Number(y.owner === me) - Number(x.owner === me) || Number(!!y.cap) - Number(!!x.cap) || (y.fac ?? 0) - (x.fac ?? 0) || p - q;
   });
   for (const j of order) {
     const hands = open.get(j)!.map((x) => ({ x, able: spareOf(x.a).filter((c) => fights(c) && x.can.includes(c)) })).filter((h) => h.able.length).sort((p, q) => q.able.length - p.able.length || p.x.a.reg - q.x.a.reg);
