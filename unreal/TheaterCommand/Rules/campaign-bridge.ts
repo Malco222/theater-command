@@ -2734,6 +2734,10 @@ function nationsBook(world = false) {
   return Object.values(s.nations).map((n) => ({ tag: n.id, name: n.name, adjective: n.adj, colour: n.color, alignment: n.align }));
 }
 
+/**
+ * Names in a sentence: "A", "A and B", "A, B, C and D", and from five on "A, B, C and 2 more". (The campaign playtest of
+ * 24 December 2026, second look: "X, Y and Z and 1 more wait behind". Whoever lists some of many hands them all to this.)
+ */
 function listNames(names: string[]): string {
   if (names.length <= 2) return names.join(' and ');
   if (names.length > 4) return `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
@@ -3834,7 +3838,7 @@ function frontLine(s: Game, ids: number[], to: number): { label: string; value: 
   const gunsOver = s.flags.open === 1 && sent.some((c) => c.kind === 'art') && (!!s.regions[to].fort || s.regions[to].units.some((u) => !u.dead && u.dug && !!s.human && atWar(s, s.human, u.nat)));
   return {
     label: 'The front', value: `${going.size} of ${all.length} corps go in`,
-    effect: `Only ${cap} corps can attack ${s.regions[to].terrain === 'plains' ? 'open country' : s.regions[to].terrain === 'mountain' ? 'mountains' : 'this ground'} from one side${wider ? ` (one more than usual, as the attack comes in from ${sides} sides)` : ''}, the strongest first.${gunsOver ? ` Against works up to ${DEFENCE.frontage.guns} artillery corps fire over their heads and take no room on the roads.` : ''} ${listOf(left.slice(0, 3).map((c) => c.name))}${left.length > 3 ? ` and ${left.length - 3} more` : ''} ${left.length === 1 ? 'waits' : 'wait'} behind.`,
+    effect: `Only ${cap} corps can attack ${s.regions[to].terrain === 'plains' ? 'open country' : s.regions[to].terrain === 'mountain' ? 'mountains' : 'this ground'} from one side${wider ? ` (one more than usual, as the attack comes in from ${sides} sides)` : ''}, the strongest first.${gunsOver ? ` Against works up to ${DEFENCE.frontage.guns} artillery corps fire over their heads and take no room on the roads.` : ''} ${listNames(left.map((c) => c.name))} ${left.length === 1 ? 'waits' : 'wait'} behind.`,
   };
 }
 
@@ -5013,7 +5017,7 @@ function quietSigns(s: Game): QuietSign[] {
     out.push({ key: seat ? 'capital' : 'ground', why: `${seat ? townName(r) : r.name} has fallen to ${theName(s, r.ctrl)}.` });
   }
   const gained = s.regions.filter((r) => r.ctrl === me.id && !held.has(r.id));
-  if (gained.length) out.push({ key: 'ground', why: gained.length === 1 ? `${gained[0].name} is now yours.` : `${upFirst(inWords(gained.length))} provinces are now yours: ${listNames(gained.slice(0, 3).map((r) => r.name))}${gained.length > 3 ? ' and more' : ''}.` });
+  if (gained.length) out.push({ key: 'ground', why: gained.length === 1 ? `${gained[0].name} is now yours.` : `${upFirst(inWords(gained.length))} provinces are now yours: ${listNames(gained.map((r) => r.name))}.` });
   // His forces fought since the hand-over: on land, whatever it cost; in the air and at sea, where it cost more than a
   // little (the playtest of 24 December 2026, second look, fix 1); or his coast came under an enemy fleet's guns.
   const has = (side: { nat: string }[]): boolean => side.some((u) => u.nat === me.id);
@@ -5361,7 +5365,7 @@ function endMonth() {
     const held = s.regions.filter((r) => r.ctrl === me.id).length, own = s.regions.filter((r) => r.owner === me.id).length;
     const divs = s.corps.filter((c) => !c.dead && c.nat === me.id).reduce((n, c) => n + c.divs, 0);
     const lines = [
-      foes.length ? `At war with ${listOf(foes.slice(0, 5).map((id) => theName(s, id)))}${foes.length > 5 ? ` and ${foes.length - 5} more` : ''}.` : 'At peace.',
+      foes.length ? `At war with ${foes.length > 5 ? listNames(foes.map((id) => theName(s, id))) : listOf(foes.map((id) => theName(s, id)))}.` : 'At peace.',
       `${held} province${held === 1 ? '' : 's'} under your flag${held > own ? `, ${held - own} more than your own country` : held < own ? `, ${own - held} of your own in other hands` : ''}. ${divs} division${divs === 1 ? '' : 's'} in the field.`,
     ];
     for (const key of GOAL_KEYS) {
@@ -7136,7 +7140,7 @@ function todoRows(s: Game): TodoRow[] {
       out.push({
         k: 'page:spies',
         t: found.length === 1 ? (found[0].watch ? 'AN ENEMY WATCHER IS UNCOVERED' : 'AN ENEMY AGENT IS UNCOVERED') : `${found.length} ENEMY AGENTS ARE UNCOVERED`,
-        tip: `${upFirst(theWords(listNames(found.slice(0, 3).map((f) => `${aAn(what(f))} ${what(f)}`))))}${found.length > 3 ? ' and more' : ''}. ${watchers === found.length ? 'A watcher helps their side\'s attacks until arrested.' : watchers ? 'A saboteur strikes when their time comes, and a watcher helps their side\'s attacks, until arrested.' : 'A saboteur strikes when their time comes unless arrested.'} They stand on the map in their country\'s colours. Open THE SECRET SERVICE to arrest ${found.length === 1 ? 'them' : 'each'}${room.doubles ? ' or turn them' : ''}.`,
+        tip: `${upFirst(theWords(listNames(found.map((f) => `${aAn(what(f))} ${what(f)}`))))}. ${watchers === found.length ? 'A watcher helps their side\'s attacks until arrested.' : watchers ? 'A saboteur strikes when their time comes, and a watcher helps their side\'s attacks, until arrested.' : 'A saboteur strikes when their time comes unless arrested.'} They stand on the map in their country\'s colours. Open THE SECRET SERVICE to arrest ${found.length === 1 ? 'them' : 'each'}${room.doubles ? ' or turn them' : ''}.`,
       });
     }
     const laid = room ? room.agents.filter((a) => s.intel.agents.find((x) => x.id === a.id)?.net && a.atWork && s.intel.agents.find((x) => x.id === a.id)?.ready === s.turn) : [];
@@ -8306,7 +8310,7 @@ function goalLine(s: Game, me: string, c: GoalCheck): string {
     case 'own': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? 'Under your flag.' : allied(s, me, r.ctrl) ? `${upFirst(theName(s, r.ctrl))} keeps it: it must be under your own flag.` : `In the hands of ${theName(s, r.ctrl)}: it must be under your own flag.`;
     case 'all': {
       const lost = c.names ?? [];
-      return c.done ? 'All of them are under your flag.' : `${listNames(lost.slice(0, 3))}${lost.length > 3 ? ` and ${lost.length - 3} more` : ''} ${lost.length === 1 ? 'is' : 'are'} in other hands. Take ${lost.length === 1 ? 'it' : 'them'} back before the day and the goal still stands.`;
+      return c.done ? 'All of them are under your flag.' : `${listNames(lost)} ${lost.length === 1 ? 'is' : 'are'} in other hands. Take ${lost.length === 1 ? 'it' : 'them'} back before the day and the goal still stands.`;
     }
     case 'land': return c.done ? `${n(c.have ?? 0)} today.` : `${n(c.have ?? 0)} today: ${n((c.need ?? 0) - (c.have ?? 0))} more to take.`;
     case 'div': return c.done ? `${n(c.have ?? 0)} today, forts not counted.` : `${n(c.have ?? 0)} today, forts not counted: ${n((c.need ?? 0) - (c.have ?? 0))} more to raise. Open ${orderDoor()} to raise them.`;
