@@ -879,6 +879,12 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, foreseen.ts; Brian 23 December 2026: he has read your book.)
 			Add(TEXT("foreseenrule"), TEXT("He has read your book"), TEXT("Attack the same province in three of six months and be thrown back each time, and its holder expects you there: his troops defend the place 15% stronger against you while you keep coming, and a computer-led staff keeps a reserve in it. Your attack card warns you one failed attack ahead, and the news says when the enemy waits for you. It works for you too: when an enemy keeps coming at a province of yours, your troops there gain the same. Off: nobody draws a lesson from where he was attacked before."),
 				Now.bForeseen ? TEXT("ON") : TEXT("OFF"), Now.bForeseen);
+			// (Release 2, frontier.ts; the campaign playtest's find of 24 December 2026: a prepared war came without a word.)
+			Add(TEXT("postsrule"), TEXT("Frontier posts"), TEXT("When a country at peace with you brings an army up to your border and your own map shows it, you get a warning with the count: how many corps your posts see, how many they saw before, and how many you have there. It is judged only by what you can see, never by the other side's plans, so an army you cannot see gives no warning, and an army that gathers is not always meant for you. Off: nobody tells you when an army gathers on your border in peacetime."),
+				Now.bPosts ? TEXT("ON") : TEXT("OFF"), Now.bPosts);
+			// (Release 2, coastheld.ts; the campaign playtest's find of 24 December 2026: the conquered coast stood empty.)
+			Add(TEXT("coastheldrule"), TEXT("The conquered coast is watched"), TEXT("A computer country at war with a sea power keeps corps in the harbours it has conquered, not only in those of its homeland: as many as that enemy's ships could land in a month, and more when its own scouts see an army gathering in his ports. Never more than about one corps in eight. Once you are ashore the watch is dropped and every spare corps goes for your landing. Off: a computer country guards only its home harbours, and meets a landing on conquered ground with its reserves."),
+				Now.bCoastHeld ? TEXT("ON") : TEXT("OFF"), Now.bCoastHeld);
 		}
 	}
 	// (The front door, 25 November 2026; Brian: "why can't you play as Japan?") Which map the game lays: the whole world,
@@ -1331,6 +1337,44 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bForeseen;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("postsrule"))
+	{
+		// (Release 2, frontier.ts: frontier posts; the campaign playtest's find of 24 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bPosts;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("coastheldrule"))
+	{
+		// (Release 2, coastheld.ts: the conquered coast is watched; the campaign playtest's find of 24 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bCoastHeld;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
