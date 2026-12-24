@@ -822,6 +822,7 @@ namespace AirLand
 		{
 			double X = 0.0, Y = 0.0, High = 70.0;
 			bool bChurch = true; // with its nave (east to west); else a chimney
+			bool bWet = false;   // it fell on the river: not laid where a texel is finer than CloseUp
 		};
 
 		struct Town
@@ -840,6 +841,7 @@ namespace AirLand
 			}
 			bool bRampart = false;
 			int CoreSide = 0; // which side of its river the old town lies (Near::Side's sign), 0 none near
+			int CoreLine = -1; // (and which river that is)
 			double RampartR = 650.0;
 			int Bastions = 9;
 			std::vector<Zone> Zones;
@@ -1579,6 +1581,7 @@ namespace AirLand
 				if (AtCore.S[0] && AtCore.D[0] < 2500.0)
 				{
 					Tn.CoreSide = AtCore.Side[0] > 0.0 ? 1 : -1;
+					Tn.CoreLine = AtCore.S[0]->Line;
 				}
 			}
 			// Bridges: the roads and railways that cross a river.
@@ -1596,6 +1599,12 @@ namespace AirLand
 						Seen[static_cast<size_t>(S.Line)] = 1;
 					}
 				}
+			}
+			for (Spire& S : Spires)
+			{
+				Near By;
+				L.Query(S.X, S.Y, By);
+				S.bWet = By.S[0] && By.D[0] < By.Half[0] + 10.0;
 			}
 			IndexSpires(BX0, BY0, BX1, BY1);
 		}
@@ -2200,6 +2209,13 @@ namespace AirLand
 			{
 				Out = Roof(Out, Box, -Across, NormE, NormN, Bright(TileOf(HBd, 0.18), Tone), High * (0.85 + 0.3 * Unit(HBd, 5)), T);
 			}
+			if (T < CloseUp && Edge > Depth && Unit(HBd, 8) < 0.55 && Edge < Depth + 8.0 + 16.0 * Unit(HBd, 9))
+			{
+				// (from close to: the wings that run back from the front houses into the yard)
+				const double Mid = Front - (static_cast<double>(Which) + 0.5) * Piece, Half = 3.5 + 1.5 * Unit(HBd, 10);
+				Out = Roof(Out, std::max(std::fabs(Mid) - Half, Edge - Depth - 8.0 - 16.0 * Unit(HBd, 9)), Mid, bAlongU ? CA : -SA, bAlongU ? SA : CA,
+					Bright(TileOf(HBd ^ 3, 0.3), 0.92 * Tone), High * (0.6 + 0.3 * Unit(HBd, 11)), T);
+			}
 			// the streets
 			Out = Over(Out, Street(T), Cover(std::min(ToStreetU, ToStreetV), StreetHalf, T));
 			// a texel that holds many blocks sees their average: roofs, yards, streets and the roofs' shade
@@ -2306,6 +2322,56 @@ namespace AirLand
 			return Out;
 		}
 
+		/** Texels finer than this (metres) show a house from its neighbour: the target's quarter through a bomb sight
+		 * (AirLand::SharpFrame), and the take-off field's own ground. */
+		static constexpr double CloseUp = 4.0;
+
+		/** One block of the old town as it is from close to: Its lies turned its own way, its houses in rows behind one another,
+		 * each its own width, height and roof, small yards between. (The plots of OldTownHouses all lie one way and run
+		 * through their block: from close to the whole town was one piece of corduroy.) WU, WV: the town's own frame. */
+		Ink OldTownClose(int64_t Its, uint64_t HK, double WU, double WV, double SA, double CA, double Lane, double Tone, double T) const
+		{
+			const double Turn = (Unit(HK, 11) < 0.5 ? 0.0 : 0.5 * Pi) + 0.7 * (Unit(HK, 12) - 0.5), CT = std::cos(Turn), ST = std::sin(Turn);
+			const double PU = WU * CT + WV * ST, PV = -WU * ST + WV * CT;
+			const double Row = 12.0 + 6.0 * Unit(HK, 13), OV = PV / Row + Unit(HK, 14), IV = std::floor(OV), FV = OV - IV;
+			const uint64_t HR = Hash3(Its, static_cast<int64_t>(IV), 3, Seed ^ 0xEA);
+			const double Wide = 7.5 + 5.0 * Unit(HR, 1);
+			auto PlotEdge = [&](double K) { return (K + 0.55 * (Unit(Hash3(Its, static_cast<int64_t>(K), static_cast<int64_t>(IV), Seed ^ 0xEB)) - 0.5)) * Wide; };
+			const double OU = PU + Wide * Unit(HR, 2);
+			double K = std::floor(OU / Wide);
+			double Lo = PlotEdge(K), Hi = PlotEdge(K + 1.0);
+			if (OU < Lo)
+			{
+				K -= 1.0;
+				Hi = Lo;
+				Lo = PlotEdge(K);
+			}
+			else if (OU >= Hi)
+			{
+				K += 1.0;
+				Lo = Hi;
+				Hi = PlotEdge(K + 1.0);
+			}
+			const uint64_t HP = Hash3(Its, static_cast<int64_t>(K), static_cast<int64_t>(IV), Seed ^ 0xEC);
+			Ink Out;
+			if (Unit(HP, 3) < (Lane > 16.0 ? 0.3 : 0.05))
+			{
+				Out = Tall(Vary(Rgb(78, 74, 68), HP, 0.1, 0.03), 0.0); // (a yard)
+			}
+			else
+			{
+				// (its ridge along the lane or back from it; a roof between two slopes falls away from the ridge both ways)
+				const bool bAlong = Unit(HP, 6) < 0.6;
+				const double From = bAlong ? FV - 0.5 : (OU - 0.5 * (Lo + Hi)) / std::max(Hi - Lo, 1.0);
+				const double DU = bAlong ? -ST : CT, DV = bAlong ? CT : ST; // (the way its slopes look, in the town's own frame)
+				const double DE = DU * SA + DV * CA, DN = DU * CA - DV * SA;
+				const double Toward = (From > 0.0 ? 1.0 : -1.0) * ((DE * EX + DN * NX) * SunDX + (DE * EY + DN * NY) * SunDY);
+				const Ink Tile = Bright(TileOf(HP, 0.3), Tone * (0.86 + 0.28 * Unit(HP, 4)));
+				Out = Tall(Bright(Tile, 1.0 + 0.3 * Toward), 11.0 + 8.0 * Unit(HP, 5) - 7.0 * std::fabs(From));
+			}
+			return Over(Out, Tall(Rgb(66, 64, 61), 0.0), LineCover(Lane, 1.8, T) * 0.85);
+		}
+
 		Ink OldTownHouses(const Town& Tn, double E, double N, double T) const
 		{
 			// (the old town's own frame: U along its long way, by the river, V across; pulled about so no lane is straight)
@@ -2318,6 +2384,10 @@ namespace AirLand
 			const uint64_t HK = Hash(Bk.IX, Bk.IY, Seed ^ 0xE5);
 			const double Lane = Bk.Border * BV; // (near enough, in metres)
 			const double Tone = 0.84 + 0.24 * Unit(HK, 1);
+			if (T < CloseUp)
+			{
+				return OldTownClose(Bk.IX * 977 + Bk.IY, HK, WU, WV, SA, CA, Lane, Tone, T);
+			}
 			// the plots: narrow, side by side along the block, each its own width (6 to 14 m) and roof
 			const double PW = 6.5 + 4.0 * Unit(HK, 2);
 			auto PlotEdge = [&](double K) { return (K + 0.42 * (Unit(Hash3(Bk.IX * 977 + Bk.IY, static_cast<int64_t>(K), 5, Seed ^ 0xE6)) - 0.5)) * PW; };
@@ -2681,6 +2751,12 @@ namespace AirLand
 				{
 					continue;
 				}
+				// (nor across it by its other arm, whose own sides say nothing of the old town's: pieces of the moat lay
+				// between the houses there)
+				if (T < CloseUp && Tn.CoreSide != 0 && Nr.S[0] && Nr.D[0] < 2500.0 && Nr.S[0]->Line != Tn.CoreLine)
+				{
+					continue;
+				}
 				// (the bastions' points: the moat's line a zig-zag round the town, each point some 120 m out)
 				const double U = DE * std::sin(Tn.CoreAxis) + DN * std::cos(Tn.CoreAxis), V = DE * std::cos(Tn.CoreAxis) - DN * std::sin(Tn.CoreAxis);
 				const double Ang = std::atan2(V * Tn.CoreLong, U / Tn.CoreLong);
@@ -2874,6 +2950,10 @@ namespace AirLand
 					for (const int K : SpireGrid[static_cast<size_t>(J) * SpireNX + I])
 					{
 						const Spire& Sp = Spires[K];
+						if (Sp.bWet && T < CloseUp)
+						{
+							continue;
+						}
 						double DE = 0.0, DN = 0.0;
 						// (in compass: a church's nave runs east from its tower)
 						const double DX = X - Sp.X, DY = Y - Sp.Y;
@@ -2951,6 +3031,11 @@ namespace AirLand
 		Out[1] = { P.AimX - 24576.0, P.AimY - 34816.0, 24.0, 2048, 2048, 9000.0, 96.0 };
 		Out[2] = { P.AimX - 98304.0, P.AimY - 116736.0, 96.0, 2048, 2048 };
 		return Out;
+	}
+
+	Frame TownFrame(const Place& P)
+	{
+		return { P.AimX - 2048.0, P.AimY - 2048.0, 2.0, 2048, 2048, 600.0, 8.0 };
 	}
 
 	void SunAt(double Latitude, int Month, double Hour, double NorthX, double NorthY, double& X, double& Y, double& Z)
