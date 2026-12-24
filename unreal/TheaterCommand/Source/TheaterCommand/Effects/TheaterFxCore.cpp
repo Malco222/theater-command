@@ -22,6 +22,7 @@ namespace TheaterFx
 		// flame turns to smoke past half its length)
 		constexpr double BurnPicture = 2.2, BurnTall = 2.0, StreamPicture = 2.1, StreamAcross = 0.25, StreamBright = 1.4;
 		constexpr double BillowInk = 3.0; // (LandBillow)
+		constexpr double FilmTightM = 160.0; // (SetFilm: as fire.smoke_column.tight_m, for the film's smoke)
 		constexpr double SlipInk = 3.0, SlipBehind = 40.0; // (SlipBillow)
 
 		double EasedIn(double K)
@@ -14788,6 +14789,7 @@ namespace TheaterFx
 			B.From = Vec(S.At.X + 0.7 * (B.From.X - S.At.X), S.At.Y + 0.7 * (B.From.Y - S.At.Y), S.At.Z + Up) + On.Lean * (0.7 * Up);
 			B.FadeIn = std::max(B.FadeIn, 1.2);
 		}
+		B.SunYoung = 1.0; // (the film darkens its young smoke itself, LaySmokeFilm: dimmed twice, a deck fire's column was one flat black)
 		B.Film = 2;
 		B.FilmFlip = D.U() < 0.5;
 		B.FilmFrom = D.U(0.0, 0.2 * FilmFrames) + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0); // (either of its two films)
@@ -14811,17 +14813,18 @@ namespace TheaterFx
 		// (thin smoke is smoke eaten away from its edges in, a rag of itself: so as it ages, and so too where the recipe lays
 		// it thin)
 		const double Eaten = 0.85 * (1.0 - (1.0 - 0.5 * Clamp01((Old - 0.25) / 0.75)) * Solid);
-		const double A = Left * Clamp01(8.0 * Come);
+		const double A = Left * Clamp01(8.0 * Come) * (B.FilmDrawn > 1.0 ? 1.0 - 0.75 * Clamp01((Old - 0.2) / 0.8) : 1.0); // (gone off down the wind, it is thin haze by its end)
 		// (it stands on the sea and is never cut by it)
 		const double Low = Height(At.X, At.Y) + 0.8 * Half;
 		const Vec Mid(At.X, At.Y, std::max(At.Z, Low));
 		// (a piece of a column lies along the way it goes, as far as the eye sees it go: upright over the fire, bent over
 		// with the column down the wind)
-		const Vec Goes = bSlip ? B.FilmWay : Going(B, Age);
+		const Vec Goes = bSlip ? B.FilmWay : B.FilmDrawn > 1.0 ? Going(B, Age) - B.FilmAstern : Going(B, Age);
 		const double GoesRight = Goes.Dot(Eye.Right), GoesUp = Goes.Dot(Eye.Up), Seen = std::hypot(GoesRight, GoesUp);
-		const double Turn = B.Turn + (bSlip ? (Seen > 1e-3 ? std::atan2(-GoesRight, GoesUp) : 0.0)
+		const double Drawn = B.FilmDrawn > 1.0 ? 1.0 + (B.FilmDrawn - 1.0) * (B.StretchBy > 0.0 ? Clamp01(Age / B.StretchBy) : 1.0) * Clamp01(Seen / std::max(Goes.Length(), 1e-3)) : 1.0;
+		const double Turn = B.Turn + (bSlip || Drawn > 1.0 ? (Seen > 1e-3 ? std::atan2(-GoesRight, GoesUp) : 0.0)
 			: Seen > 1e-3 ? std::clamp(std::atan2(-GoesRight, GoesUp), -1.2, 1.2) * Clamp01(Seen / 6.0) : 0.0);
-		const double HalfUp = bSlip ? Half + (std::max(B.FilmTall, 1.9 * Half) * (0.3 + 0.7 * Come) - Half) * Seen : Half; // (drawn out along its way, as far as the eye sees that; just out of the flame it does not reach ahead over the aircraft)
+		const double HalfUp = bSlip ? Half + (std::max(B.FilmTall, 1.9 * Half) * (0.3 + 0.7 * Come) - Half) * Seen : Drawn > 1.0 ? Half * Drawn / (0.4 + 0.6 * Left) : Half; // (drawn out along its way, as far as the eye sees that; just out of the flame it does not reach ahead over the aircraft. The smoke gone off down the wind shrinks across it at its end, never along it, or it breaks up into dashes)
 		// (the sun, as the picture is turned: how much of it comes from its side, from above and from behind the eye)
 		const double Cos = std::cos(Turn), Sin = std::sin(Turn);
 		const Vec Right = Eye.Right * Cos + Eye.Up * Sin, Up = Eye.Up * Cos - Eye.Right * Sin;
@@ -15030,6 +15033,19 @@ namespace TheaterFx
 			}
 			// (seen from the air, a wide old puff that has wandered down would be cut by the sea along a straight line)
 			B.Rest = R.PallRest;
+			if (bFilmSmoke)
+			{
+				// (SetFilm: a piece of the film is a lump with torn edges, not a soft disc. Laid as the discs were, thin, each
+				// blown at a pace of its own and no longer than wide, they came apart down the wind into separate dark balls
+				// (the Mac's first pictures from far off, 24 December). So each is as wide as the column where it leaves it,
+				// goes nearly at the others' pace, is thicker, and is drawn out along the wind far enough to reach the next)
+				const double Middle = 0.5 * (R.PallWindage.A + R.PallWindage.B);
+				B.Windage = Middle + 0.4 * (B.Windage - Middle);
+				B.Grow = std::min(B.Grow, 0.6);
+				B.R1 *= 0.85;
+				B.Alpha = std::min(0.95, 1.3 * B.Alpha);
+				B.FilmDrawn = B.Stretch;
+			}
 		}
 		if (R.PaleUpM > 0.0)
 		{
@@ -15159,7 +15175,8 @@ namespace TheaterFx
 						}
 						// (and a moving ship's column, BurnMove, of any width: her puffs are left astern at her own speed, far
 						// apart for their size, a row of beads. Each is as wide as the way to the next, as a small fire's)
-						if (R.TightM > 0.0 && (S.Across < R.TightM || S.bMoves))
+						const double TightM = R.TightM > 0.0 && bFilmSmoke ? std::max(R.TightM, FilmTightM) : R.TightM; // (SetFilm: its lumps have edges, so any that strays shows)
+						if (TightM > 0.0 && (S.Across < TightM || S.bMoves))
 						{
 							// (the art director on the looks' first cuts, 15:40Z: "at 300 m the ship fire's smoke breaks into a
 							// scatter of separate flakes. Each puff should overlap the next at every distance, at least 1.5
@@ -15171,10 +15188,16 @@ namespace TheaterFx
 							// least overlap times as wide as the way to the next, young and old, with what scatter is left.
 							// No dice are thrown; at tight_m or wider, or without the key, nothing is changed)
 							Bit& Held = Bits.back();
-							const double Keep = Clamp01(S.Across / R.TightM);
+							const double Keep = Clamp01(S.Across / TightM);
 							const double Big = std::pow(S.Across / 100.0, 0.4);
-							const Span& Blown = bPall ? R.PallWindage : R.Windage;
-							const double Level = bPall ? 0.5 * (R.PallLevel.A + R.PallLevel.B) : 1.0;
+							const bool bOwnWay = bPall && !bFilmSmoke;
+							const Span& Blown = bOwnWay ? R.PallWindage : R.Windage;
+							const double Level = bOwnWay ? 0.5 * (R.PallLevel.A + R.PallLevel.B) : 1.0;
+							if (bPall && bFilmSmoke)
+							{
+								// (SetFilm: the pall goes the column's own way, or its young pieces hang beside it in a row of their own)
+								Held.Windage += 0.5 * (R.Windage.A + R.Windage.B - R.PallWindage.A - R.PallWindage.B);
+							}
 							const double BlownMid = 0.5 * (Blown.A + Blown.B), PushMid = 0.5 * (R.Burst.A + R.Burst.B) * Big * Level;
 							Held.Windage = BlownMid + (Held.Windage - BlownMid) * Keep;
 							Held.Vel = Vec(Held.Vel.X * Keep, Held.Vel.Y * Keep, PushMid + (Held.Vel.Z - PushMid) * Keep);
@@ -15184,27 +15207,48 @@ namespace TheaterFx
 								// fire, and run out ahead of the column as stray flakes. A small fire's smoke thins away
 								// before it makes a sheet: its pall keeps its share of its ink, and of its slow wander)
 								Held.Rise *= Keep;
-								Held.Alpha *= Keep;
+								if (!bFilmSmoke)
+								{
+									Held.Alpha *= Keep;
+								}
+								else
+								{
+									// (SetFilm: thinned so, it was a row of specks far down the wind. A small fire's is as thick
+									// and only sooner gone)
+									Held.Life *= 0.35 + 0.65 * Clamp01(S.Across / R.TightM);
+								}
 							}
-							else if (R.Overlap > 0.0)
+							if (R.Overlap > 0.0 && (!bPall || bFilmSmoke))
 							{
 								const Vec TrueAir = Wind.X == Wind.X && Wind.Y == Wind.Y && Wind.Z == Wind.Z ? Wind : Vec();
 								const Vec Air = S.bMoves ? TrueAir - S.Vel : TrueAir; // (a moving ship's, BurnMove: her puffs are left astern at her own speed)
 								const double Blow = std::min(Air.Length(), 60.0);
 								const double Spent = std::exp(-std::max(Held.Drag, 0.0) * Held.Life);
 								const double Pushed = Held.Drag > 1e-6 ? (1.0 - Spent) / Held.Drag : Held.Life;
-								const double StepNow = Step * (bFlames ? 1.0 : 2.0);
+								const double StepNow = (bPall ? R.PallEvery / std::max(Held.FilmDrawn, 1.0) : Step) * (bFlames ? 1.0 : 2.0);
 								const double Young = (Held.Vel + Air * Held.Windage).Length();
 								const double Old = (Held.Vel * Spent + Air * Held.Windage + ZUp * std::max(0.0, Held.Rise - Held.Gravity * Held.Life)).Length();
 								// (two throws of a range lie a third of it apart, taken one with another)
 								const double Scatter = Keep * ((Blown.B - Blown.A) * Blow * Held.Life + (R.Burst.B - R.Burst.A) * Big * Pushed) / 3.0;
 								const double Widest = std::min(400.0, 2.0 * S.Across);
-								const double Wide0 = std::min(Widest, 0.5 * R.Overlap * Young * StepNow);
-								const double Wide1 = std::min(Widest, 0.5 * R.Overlap * (Old * StepNow + (1.0 - Keep) * Scatter));
+								const double Lap = bFilmSmoke ? 1.5 * R.Overlap : R.Overlap; // (an old piece of the film is worn to two thirds of its width)
+								const double Wide0 = std::min(Widest, 0.5 * Lap * Young * StepNow);
+								const double Wide1 = std::min(Widest, 0.5 * Lap * (Old * StepNow + (1.0 - Keep) * Scatter));
 								if (Wide0 == Wide0 && Wide1 == Wide1)
 								{
-									Held.R0 = std::max(Held.R0, Wide0);
+									Held.R0 = bPall ? Held.R0 : std::max(Held.R0, Wide0); // (a pall's piece comes up inside the column)
 									Held.R1 = std::max(Held.R1, std::max(Wide1, Held.R0));
+									if (bPall)
+									{
+										// (and each is drawn out as far as the next, or the trail ends in a row of dashes)
+										Held.FilmDrawn = std::max(Held.FilmDrawn, std::min(5.0, 0.5 * Lap * Old * R.PallEvery / std::max(Held.R1, 1.0)));
+									}
+									if (bPall && S.bMoves)
+									{
+										// (a ship under way lays the same smoke along more sea: it is sooner gone)
+										Held.Life *= std::clamp(TrueAir.Length() / std::max(Blow, 1.0), 0.35, 1.0);
+										Held.FilmAstern = S.Vel;
+									}
 								}
 							}
 							if (R.ColumnLeastPx > 0.0)
@@ -15498,6 +15542,21 @@ namespace TheaterFx
 							// where its lumps' lives ended)
 							Bit& Lump = Bits.back();
 							Lump.Rise = std::max(Lump.Rise, 0.85 * std::hypot(Lump.Vel.X, Lump.Vel.Y));
+							const auto Own = std::find_if(Sources.begin(), Sources.end(), [&S](const Source& C) { return S.Column >= 0 && C.Kind == 3 && C.Id == S.Column; });
+							if (Own != Sources.end())
+							{
+								// (only the foot of the fire's own column, as black, and gone up the way that goes: at a pace of its
+								// own and older it came out above the column pale and alone, or ran off low as a second one)
+								const OilRow& Up = Own->Oil;
+								const double Big = std::pow(Own->Across / 100.0, 0.4);
+								Lump.Life *= 0.4;
+								Lump.Vel = Vec(0.3 * Lump.Vel.X, 0.3 * Lump.Vel.Y, 0.5 * (Up.Burst.A + Up.Burst.B) * Big);
+								Lump.Drag = Up.BurstDrag;
+								Lump.Rise = 0.5 * (Up.Rise.A + Up.Rise.B) * Big;
+								Lump.Windage = 0.5 * (Up.Windage.A + Up.Windage.B);
+								Lump.Col = Lump.Col.Mix(Up.Col, 0.7);
+								Lump.Col2 = Lump.Col2.Mix(Up.Col, 0.7);
+							}
 							AsBillow(Lump, S);
 						}
 						else if (bBurns)
