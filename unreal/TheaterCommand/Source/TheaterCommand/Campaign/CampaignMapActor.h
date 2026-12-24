@@ -943,6 +943,8 @@ private:
 	void ClearBigWorksTrees();
 	/** How far a point of the map lies outside a province's yard (nought in it, very far where it has none). */
 	double OffBigWorks(int32 RegionId, const FVector2D& Spot) const;
+	/** Whether a province's name lettered there would lie on its own yard or a neighbour's, or behind its halls (TheaterBigWorks::HidesWord). */
+	bool BigWorksHideWord(int32 RegionId, const FVector2D& Spot, double HalfLong, double Tall, double Behind) const;
 	/** Whether the yard stands in among the town's roofs, so that the town leaves it clear. */
 	bool BigWorksInTown(int32 RegionId) const;
 	/** The yard as a row of round places so far apart, for what keeps off round places (trees, agents, guns). None where there is no yard. */

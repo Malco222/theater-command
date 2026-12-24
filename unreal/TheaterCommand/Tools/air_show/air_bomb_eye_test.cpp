@@ -157,7 +157,7 @@ namespace
 		// bomber on her near shape; the screen's line)
 		const size_t Tick = CountWithin(Battle, "void AAirBattle::Tick(", "S.BombEye.Watch(S.Show, S.Desk.MySideIndex());");
 		const size_t TickOrder = Battle.find("S.BombEye.Watch(S.Show, S.Desk.MySideIndex());") < Battle.find("\tPlayEffects();\n", Battle.find("void AAirBattle::Tick(")) ? 1 : 0;
-		const size_t Aim = CountWithin(Battle, "void AAirBattle::AimEye(", "if (S.bBombEye && BombEyeAim(Real))");
+		const size_t Aim = CountWithin(Battle, "void AAirBattle::AimEye(", "if ((S.bBombEye || S.bCityBurns) && BombEyeAim(Real))");
 		const size_t Ridden = Count(Battle, "|| (bBombEyeOn && S.BombEye.Now().Plane == P.Key)");
 		const size_t Given = CountWithin(Battle, "bool AAirBattle::BombEyeAim(", "S.BombEye.GiveUp();");
 		const size_t Line = Count(Screen, "if (!W.RunLine.empty())");

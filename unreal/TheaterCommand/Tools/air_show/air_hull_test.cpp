@@ -530,14 +530,8 @@ namespace
 			for (int Way = 0; Way < (K.bBoth ? 2 : 1); ++Way)
 			{
 				const double Hand = Way == 0 ? 1.0 : -1.0;
-				const V3 At{ K.At[0], K.At[1] * Hand, K.At[2] }, Out = V3{ K.Facing[0], K.Facing[1] * Hand, K.Facing[2] }.Unit({ 0.0, 1.0, 0.0 });
-				const V3 Top = std::fabs(Out.Z) > 0.8 ? V3{ 1.0, 0.0, 0.0 } : V3{ 0.0, 0.0, 1.0 }, Up = (Top - Out * Top.Dot(Out)).Unit({ 1.0, 0.0, 0.0 }), Along = Up.Cross(Out);
-				const V3 Foot = At + (std::fabs(Out.Z) > 0.8 ? Up * (AirHullOwn::TriWingX - AirHullOwn::WingX) : V3{ AirHullOwn::TriFinX - AirHullOwn::FinX, 0.0, AirHullOwn::TriFinZ - AirHullOwn::FinSquareZ });
-				const auto Put = [&](int A, int B)
-				{
-					const std::array<double, 2> Tri = AirHullOwn::TriAt(A * 0.5 - 1.0, B * 0.25);
-					return Painted{ bTriangle ? Foot + Along * Tri[0] + Up * Tri[1] : At + Along * (K.Radius * (A * 0.5 - 1.0)) + Up * (K.Radius * (B * 0.5 - 1.0)), Out, { 206, 204, 192 } };
-				};
+				const AirHullOwn::GroupShape Shape({ K.At[0], K.At[1] * Hand, K.At[2] }, { K.Facing[0], K.Facing[1] * Hand, K.Facing[2] }, K.Radius, bTriangle);
+				const auto Put = [&Shape](int A, int B) { return Painted{ Shape.Point(A * 0.5 - 1.0, B * 0.25), Shape.Out, { 206, 204, 192 } }; };
 				for (int A = 0; A < 4; ++A)
 				{
 					for (int B = 0; B < 4; ++B)
@@ -1087,16 +1081,15 @@ int main(int Argc, char** Argv)
 				for (const double Hand : { 1.0, -1.0 })
 				{
 					if (Hand < 0.0 && !K.bBoth) continue;
-					const V3 At{ K.At[0], K.At[1] * Hand, K.At[2] }, Out = bWing ? V3{ 0.0, 0.0, 1.0 } : V3{ 0.0, Hand, 0.0 }, Up = bWing ? V3{ 1.0, 0.0, 0.0 } : V3{ 0.0, 0.0, 1.0 }, Along = Up.Cross(Out);
-					const V3 Foot = bWing ? At + Up * (AirHullOwn::TriWingX - AirHullOwn::WingX) : At + V3{ AirHullOwn::TriFinX - AirHullOwn::FinX, 0.0, AirHullOwn::TriFinZ - AirHullOwn::FinSquareZ };
+					const V3 Out = bWing ? V3{ 0.0, 0.0, 1.0 } : V3{ 0.0, Hand, 0.0 };
+					const AirHullOwn::GroupShape Shape({ K.At[0], K.At[1] * Hand, K.At[2] }, Out, K.Radius, bTriangle);
 					for (int Side = 0; Side < (bTriangle ? 3 : 4); ++Side)
 					{
 						for (int Step = 0; Step < 24; ++Step)
 						{
 							const double Go = Step / 24.0, Turn = 2.0 * Go - 1.0;
-							const double Square[4][2] = { { Turn, -1.0 }, { 1.0, Turn }, { -Turn, 1.0 }, { -1.0, -Turn } }, Three[3][2] = { { Turn, 0.0 }, { 1.0, Go }, { -1.0, 1.0 - Go } };
-							const std::array<double, 2> Tri = AirHullOwn::TriAt(Three[Side % 3][0], Three[Side % 3][1]);
-							const V3 Want = bTriangle ? Foot + Along * Tri[0] + Up * Tri[1] : At + (Along * Square[Side][0] + Up * Square[Side][1]) * K.Radius;
+							const double Square[4][2] = { { Turn, 0.0 }, { 1.0, Go }, { -Turn, 1.0 }, { -1.0, 1.0 - Go } }, Three[3][2] = { { Turn, 0.0 }, { 1.0, Go }, { -1.0, 1.0 - Go } };
+							const V3 Want = bTriangle ? Shape.Point(Three[Side % 3][0], Three[Side % 3][1]) : Shape.Point(Square[Side][0], Square[Side][1]);
 							Skin::Place Here;
 							if (!S.On(Want, Out, 0.6, Here)) { ++Lost; continue; }
 							const V3 Off = Here.At - Want;
@@ -1109,6 +1102,64 @@ int main(int Argc, char** Argv)
 			}
 			Check(Lost == 0 && Steepest < 15.0 && Past < 0.03, bTriangle ? "a group's triangle lies flat on her, wrapped round no edge" : "a group's square lies flat on her, wrapped round no edge",
 				Said("%.1f degrees at the steepest, %.0f mm past her at most, %.0f lost", Steepest, Past * 1000.0, static_cast<double>(Lost)));
+		}
+		// (Brian, 24 December 2026: "The C on the bomber isn't centered": every group's letter in the middle of its shape, on
+		// both sides of her fin and on her wing: as much white to its left as to its right, and on her fin and on her wing its
+		// top the way the triangle points. The shape's middle is the game's own, by the function that lays it.)
+		{
+			double Aside = 0.0, White = 1.0, Low = 1.0;
+			size_t Many = 0;
+			for (int Each = 0; Each < 52; ++Each)
+			{
+				const bool bTriangle = Each >= 26;
+				AirHullOwn::Wear W;
+				W.Group = static_cast<char>('A' + Each % 26);
+				W.bTriangle = bTriangle;
+				W.Raids = 0;
+				Ink Drawn;
+				AirHullOwn::Lay(H, S, W, 0, Drawn);
+				for (const AirUnitColours::MarkPlace& K : M.Marks)
+				{
+					if (K.Tag != "USA-GROUP") continue;
+					for (const double Hand : { 1.0, -1.0 })
+					{
+						if (Hand < 0.0 && !K.bBoth) continue;
+						const AirHullOwn::GroupShape Shape({ K.At[0], K.At[1] * Hand, K.At[2] }, { K.Facing[0], K.Facing[1] * Hand, K.Facing[2] }, K.Radius, bTriangle);
+						const V3 Foot = Shape.Point(0.0, 0.0);
+						const double Tall = (Shape.Point(0.0, 1.0) - Foot).Dot(Shape.Up);
+						double Left = 1e9, Right = -1e9, Lowest = 1e9, Highest = -1e9, Edge = 1e9;
+						for (const Ink::Laid& P : Drawn.Of)
+						{
+							for (size_t I = 0; I < P.At.size(); ++I)
+							{
+								if (P.Colour[I * 3] != AirHullOwn::Dark.R || P.Colour[I * 3 + 1] != AirHullOwn::Dark.G || P.Colour[I * 3 + 2] != AirHullOwn::Dark.B) continue;
+								const V3 Off = P.At[I] - Foot;
+								const double U = Off.Dot(Shape.Along), V = Off.Dot(Shape.Up);
+								if (std::fabs(U) > 1.5 || V < -1.0 || V > Tall + 1.0 || P.Out[I].Dot(Shape.Out) < 0.5) continue;
+								Left = std::min(Left, U);
+								Right = std::max(Right, U);
+								Lowest = std::min(Lowest, V);
+								Highest = std::max(Highest, V);
+								const double Half = bTriangle ? AirHullOwn::TriHalf * (1.0 - V / Tall) : K.Radius;
+								Edge = std::min(Edge, Half - std::fabs(U));
+							}
+						}
+						if (Right < Left) continue;
+						++Many;
+						Aside = std::max(Aside, std::fabs(Left + Right) * 0.5);
+						White = std::min(White, Edge);
+						Low = std::min(Low, std::min(Lowest, Tall - Highest));
+					}
+				}
+			}
+			Check(Many == 156 && Aside < 0.02 && White > 0.09 && Low > 0.1, "every group's letter in the middle of its square and of its triangle, with white all round it",
+				Said("%.0f letters, %.0f mm to one side at most, %.0f mm of white at the least beside one and %.0f over or under it", static_cast<double>(Many), Aside * 1000.0, White * 1000.0, Low * 1000.0));
+			// (the game's own lines can't be run here: that they lay the shape by that function, in her file's frame, is read)
+			std::string Lays;
+			const bool bReads = ReadAll(std::string(Argv[2]) + "/Campaign/CampaignMiniatures.cpp", Lays);
+			Check(bReads && Lays.find("AirHullOwn::GroupShape Shape({ -At.X, -At.Y, At.Z }, { -Facing.X, -Facing.Y, Facing.Z }, Mark.Radius, bGroupTriangle);") != std::string::npos
+				&& Lays.find("return FVector(-P.X, -P.Y, P.Z);") != std::string::npos && Lays.find("AirHullOwn::Tri") == std::string::npos,
+				"the game lays the white shape in the same frame as its letter");
 		}
 		for (const char* Named : { "303rd Bomb Group", "91st Bomb Group", "384th Bomb Group" })
 		{

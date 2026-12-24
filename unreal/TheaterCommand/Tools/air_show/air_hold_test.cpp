@@ -1,0 +1,420 @@
+// What the strategy camera holds when nothing is chosen (Battle/AirHold; AIR-SCENE.md item 146, the Battle rules card's row
+// "flyHoldFight"; 24 December 2026, the Mac's own pictures of Bremen, Midway and Oahu: minutes of cloud with one to three
+// specks in it; Brian, that day: "easy and fun yet realistic like I'm watching a World War II movie").
+//
+// It plays each recorded battle as the scene does (AAirBattle::Tick: the clock at x1 with the slower pace, the show) under
+// the strategy camera of AimEye, once as it was and once with the row on, and measures each real second the camera is the
+// player's: how many aircraft stand in the picture at 40 pixels or more (of 1920), how often it is all but empty, how large
+// the largest is, how often it changes to something else, and how evenly it moves. Then the same with a fighter squadron
+// followed. Then what the law must do on skies made up for it, and, with --source, the scene's hooks.
+//
+// Usage: air_hold_test <recording.json> ...
+//        air_hold_test --source <Source/TheaterCommand>
+// Exit 1 on a failure.
+
+#include "Battle/AirDesk.h"
+#include "Battle/AirFeed.h"
+#include "Battle/AirGround.h"
+#include "Battle/AirHold.h"
+#include "Battle/AirShow.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace
+{
+	using Vec = AirShow::Vec;
+	constexpr double Pi = 3.14159265358979323846;
+	int Failed = 0;
+
+	void Check(bool bOk, const std::string& What, const std::string& Detail)
+	{
+		std::printf("  %s: %s%s%s%s\n", bOk ? "pass" : "FAIL", What.c_str(), Detail.empty() ? "" : " (", Detail.c_str(), Detail.empty() ? "" : ")");
+		Failed += bOk ? 0 : 1;
+	}
+
+	bool ReadText(const std::string& Path, std::string& Out)
+	{
+		std::ifstream In(Path, std::ios::binary);
+		if (!In) return false;
+		std::stringstream Text;
+		Text << In.rdbuf();
+		Out = Text.str();
+		return true;
+	}
+
+	std::string Said(const char* How, double A, double B = 0.0, double C = 0.0)
+	{
+		char Line[240];
+		std::snprintf(Line, sizeof Line, How, A, B, C);
+		return Line;
+	}
+
+	/** The strategy camera, as AimEye has it at the player's own zoom, turn and tilt (800 m, along his raid, -12). */
+	struct Camera
+	{
+		bool bHold = false;
+		int Watch = -1;
+		AirHold Hold;
+		AirDesk::Overview Over;
+		std::vector<AirShow::PlaneOut> Seen;
+		int Anchor = -1, Cuts = 0;
+		bool bSet = false;
+		Vec Look, F, Eye;
+		// (measured)
+		double Real = 0.0, Empty = 0.0, Bare = 0.0;
+		std::vector<double> Counts, Largest, Steps;
+		Vec EyeWas[2];
+		int Run = 0;
+
+		void Aim(const AirShow::Show& Show, int Mine, double Yaw, double Dt)
+		{
+			std::vector<int> Picked;
+			for (const auto& Pair : Show.Groups())
+				if (Watch >= 0 ? Pair.first == Watch : Pair.second.Doing == AirShow::Act::Fight) Picked.push_back(Pair.first);
+			if (Picked.empty())
+				for (const auto& Pair : Show.Groups())
+					if (Pair.second.Side == Mine && !Pair.second.bFighter && Pair.second.Doing != AirShow::Act::Down) Picked.push_back(Pair.first);
+			AirDesk::Overview::Aim A;
+			const std::set<int>* Keys = nullptr;
+			if (bHold)
+			{
+				AirHold::Told Told;
+				Told.Real = Dt;
+				Told.MySide = Mine;
+				Told.Only = Watch;
+				Told.Heading = Yaw;
+				Told.bCut = !bSet;
+				const AirHold::Aim& Held = Hold.Step(Show.Planes(), Show.Groups(), Told);
+				if (!Held.Keys.empty())
+				{
+					if (Held.bCut) { bSet = false; ++Cuts; Run = 0; }
+					Seen.clear();
+					for (const AirShow::PlaneOut& P : Show.Planes())
+					{
+						AirShow::PlaneOut S;
+						S.Key = P.Key;
+						S.Group = Held.Keys.count(P.Key) ? 1 : 0;
+						S.At = P.At;
+						S.Span = P.Span;
+						S.bShown = P.bShown;
+						S.bFalling = P.bFalling;
+						S.bOnGround = P.bOnGround;
+						Seen.push_back(S);
+					}
+					Keys = &Held.Keys;
+					A = Over.Step(Seen, { 1 }, Dt, Anchor, !bSet, Held.Away);
+				}
+			}
+			if (!Keys) A = Over.Step(Show.Planes(), Picked, Dt, Anchor, !bSet);
+			if (A.bFound)
+			{
+				Look = bSet ? Over.Look(Look, A.Focus, Dt) : A.Focus;
+				bSet = true;
+			}
+			const double H = Yaw * Pi / 180.0, P = -12.0 * Pi / 180.0;
+			F = Vec(std::sin(H) * std::cos(P), std::cos(H) * std::cos(P), std::sin(P));
+			Eye = Look - F * A.TypeAway;
+		}
+
+		void Measure(const AirShow::Show& Show, double Dt, bool bCount)
+		{
+			// (only while the picture is the player's: not under the bombs' own shots or a cut in time)
+			if (!bCount) { Run = 0; return; }
+			// (how evenly the eye goes: each frame's step past the last frame's own, in pixels at what it looks at)
+			const double Away = std::max(1.0, (Look - Eye).Length()), Half = std::tan(27.5 * Pi / 180.0);
+			if (Run >= 2) Steps.push_back((Eye - EyeWas[0] - (EyeWas[0] - EyeWas[1])).Length() * 1920.0 / (2.0 * Half * Away));
+			EyeWas[1] = EyeWas[0];
+			EyeWas[0] = Eye;
+			Run = std::min(Run + 1, 2);
+			Vec R(F.Y, -F.X, 0.0);
+			R = R * (1.0 / std::sqrt(R.Dot(R)));
+			const Vec U(R.Y * F.Z - R.Z * F.Y, R.Z * F.X - R.X * F.Z, R.X * F.Y - R.Y * F.X);
+			int In = 0;
+			double Big = 0.0;
+			for (const AirShow::PlaneOut& Q : Show.Planes())
+			{
+				if (!Q.bShown || Q.bOnGround) continue;
+				const Vec D = Q.At - Eye;
+				const double Z = D.Dot(F);
+				if (Z < 5.0 || std::fabs(D.Dot(R)) > 0.97 * Z * Half || std::fabs(D.Dot(U)) > 0.97 * Z * Half * 9.0 / 16.0) continue;
+				const double Pixels = (Q.Span > 1.0 ? Q.Span : 12.0) * 1920.0 / (2.0 * Half * Z);
+				In += Pixels >= 40.0 ? 1 : 0;
+				Big = std::max(Big, Pixels);
+			}
+			Real += Dt;
+			Empty += In <= 1 ? Dt : 0.0;
+			Bare += Big < 60.0 ? Dt : 0.0;
+			Counts.push_back(In);
+			Largest.push_back(Big);
+		}
+
+		double EmptyShare() const { return Empty / std::max(Real, 1e-9); }
+		double BareShare() const { return Bare / std::max(Real, 1e-9); }
+
+		static double Nth(std::vector<double> Of, double Share)
+		{
+			if (Of.empty()) return 0.0;
+			const size_t N = static_cast<size_t>(Share * static_cast<double>(Of.size() - 1));
+			std::nth_element(Of.begin(), Of.begin() + static_cast<std::ptrdiff_t>(N), Of.end());
+			return Of[N];
+		}
+	};
+
+	void Play(const std::string& Path)
+	{
+		std::string Text, Error;
+		AirFeed::Recording Rec;
+		if (!ReadText(Path, Text) || !AirFeed::ReadRecording(Text, Rec, Error))
+		{
+			Check(false, "read " + Path, Error);
+			return;
+		}
+		AirShow::Show Show(Rec.Seed ? Rec.Seed : 238);
+		AirFeed::Apply(Rec.Board, Show);
+		Show.SetSmooth(true);
+		Show.SetBombRun(true);
+		const std::shared_ptr<const AirGround::BoardLand> Land =
+			Rec.Board.StageKey.empty() ? std::make_shared<const AirGround::BoardLand>(Rec.Board.Land) : std::shared_ptr<const AirGround::BoardLand>();
+		if (Land && !Land->IsEmpty()) Show.Ground = [Land](double X, double Y) { return Land->At(X, Y); };
+		AirDesk::Desk Desk;
+		Desk.Begin(Rec.Board, Rec.Views.front().Head.Me);
+		const int Mine = Desk.MySideIndex();
+		AirDesk::Clock Clock;
+		Clock.Speed = 1.0;
+		Clock.SetRealPace(true);
+		AirDesk::BombEye Bombs;
+		AirDesk::TimeCut Cut;
+		size_t Taken = 0;
+		auto TakeNext = [&]() {
+			const AirFeed::Frame& F = Rec.Views[Taken++];
+			Show.Take(F.Head.T, F.Groups, F.Events, F.Ships, &F.Marks);
+			Desk.Take(F);
+		};
+		double T = Rec.Views.front().Head.T, Yaw = 200.0;
+		const double EndT = Rec.Views.back().Head.T, Scale = std::max(0.1, Rec.Board.Scale), Dt = 1.0 / 20.0;
+		while (Taken < Rec.Views.size() && Rec.Views[Taken].Head.T <= T + 1.0 + 1e-9) TakeNext();
+		Show.Advance(T);
+		int Squadron = -1;
+		for (const auto& Pair : Show.Groups())
+		{
+			const AirShow::Group& G = Pair.second;
+			if (G.Side == Mine && !G.bFighter && Yaw == 200.0) Yaw = G.Face * 180.0 / Pi;
+			if (G.Side == Mine && G.bFighter && Squadron < 0) Squadron = G.Id;
+		}
+		Camera Was, Now, FollowWas, FollowNow;
+		Now.bHold = FollowNow.bHold = true;
+		FollowWas.Watch = FollowNow.Watch = Squadron;
+		while (T < EndT - 1e-9)
+		{
+			Clock.bStrike = Show.StrikeOn();
+			std::string Tag;
+			const double Asked = Clock.Step(Dt, Desk.Head(), Scale, Tag);
+			const double Run = Cut.Step(Asked, Clock.PlayerRun(), Clock.FastShare(), Clock.Home(), Dt, Scale);
+			if (Run <= 0.0 && Desk.Head().bOver) break;
+			T = std::min(EndT, T + Run);
+			while (Taken < Rec.Views.size() && Rec.Views[Taken].Head.T <= T + 1.0 + 1e-9) TakeNext();
+			Show.Advance(T);
+			Desk.Reach(Show.Shown());
+			Bombs.Watch(Show, Mine);
+			Show.Effects.clear();
+			const bool bHis = Bombs.Now().What == AirDesk::BombEye::Part::None && Cut.Cover() <= 0.0;
+			bool bUp = false;
+			for (const AirShow::PlaneOut& P : Show.Planes()) bUp = bUp || (P.Group == Squadron && P.bShown && !P.bFalling && !P.bOnGround);
+			for (Camera* C : { &Was, &Now })
+			{
+				C->Aim(Show, Mine, Yaw, Dt);
+				C->Measure(Show, Dt, bHis);
+			}
+			if (Squadron < 0 || !bUp) continue;
+			for (Camera* C : { &FollowWas, &FollowNow })
+			{
+				C->Aim(Show, Mine, Yaw, Dt);
+				C->Measure(Show, Dt, bHis);
+			}
+		}
+		std::printf("%s\n", Rec.Key.c_str());
+		const auto Tell = [](const char* Name, const Camera& C) {
+			std::printf("    %-34s %4.0f real s: all but empty %2.0f%%, nothing of 60 px %2.0f%%, middle count %2.0f, middle largest %3.0f px, step 99%% %.2f px, most %.1f; %d changes, %d of them cuts\n", Name, C.Real,
+				100.0 * C.EmptyShare(), 100.0 * C.BareShare(), Camera::Nth(C.Counts, 0.5), Camera::Nth(C.Largest, 0.5), Camera::Nth(C.Steps, 0.99), Camera::Nth(C.Steps, 1.0), C.Hold.Changes, C.Cuts);
+		};
+		Tell("nothing chosen, as it was", Was);
+		Tell("nothing chosen, held", Now);
+		if (Squadron >= 0) Tell("a fighter squadron, as it was", FollowWas);
+		if (Squadron >= 0) Tell("a fighter squadron, held", FollowNow);
+		// (nothing chosen: never an empty sky again, whatever the battle; and less often one of specks than before)
+		Check(Now.EmptyShare() <= 0.02 && Now.EmptyShare() <= Was.EmptyShare() + 1e-9, "nothing chosen: there is always something to look at", Said("all but empty %.1f%% of the time, was %.1f%%", 100.0 * Now.EmptyShare(), 100.0 * Was.EmptyShare()));
+		Check(Now.BareShare() <= 0.15 && Now.BareShare() <= std::max(Was.BareShare(), 0.05) + 0.01, "and it is near enough to tell what it is", Said("nothing of 60 px %.1f%% of the time, was %.1f%%", 100.0 * Now.BareShare(), 100.0 * Was.BareShare()));
+		Check(Camera::Nth(Now.Largest, 0.5) >= std::min(80.0, Camera::Nth(Was.Largest, 0.5)), "the largest aircraft as large as before, or 80 pixels", Said("%.0f px, was %.0f", Camera::Nth(Now.Largest, 0.5), Camera::Nth(Was.Largest, 0.5)));
+		Check(Camera::Nth(Now.Steps, 0.99) <= std::max(6.0, Camera::Nth(Was.Steps, 0.99)) && Camera::Nth(Now.Steps, 1.0) <= 40.0, "it moves evenly between its cuts", Said("the uneven part of a frame's step %.2f px in the 99th of 100, %.1f px at most", Camera::Nth(Now.Steps, 0.99), Camera::Nth(Now.Steps, 1.0)));
+		Check(Now.Cuts <= std::ceil(Now.Real / 60.0), "a cut a minute at most", Said("%.0f in %.0f real s", Now.Cuts, Now.Real));
+		if (Squadron < 0) return;
+		Check(FollowNow.BareShare() <= 0.2 && FollowNow.EmptyShare() <= FollowWas.EmptyShare(), "a fighter squadron followed: near enough to see, and with company more often than before",
+			Said("nothing of 60 px %.1f%%, all but empty %.1f%%, was %.1f%%", 100.0 * FollowNow.BareShare(), 100.0 * FollowNow.EmptyShare(), 100.0 * FollowWas.EmptyShare()));
+		Check(FollowNow.Cuts <= std::ceil(FollowNow.Real / 30.0), "and two cuts a minute at most", Said("%.0f in %.0f real s", FollowNow.Cuts, FollowNow.Real));
+	}
+
+	// ---- The law, on skies made up for it: a formation of ours, one of theirs, and a fight elsewhere ----
+	struct Sky
+	{
+		std::vector<AirShow::PlaneOut> Planes;
+		std::map<int, AirShow::Group> Groups;
+
+		void Put(int Group, int Side, bool bFighter, int Count, const Vec& At, double Apart, bool bBombsGone = false)
+		{
+			AirShow::Group& G = Groups[Group];
+			G.Id = Group;
+			G.Side = Side;
+			G.bFighter = bFighter;
+			G.Doing = AirShow::Act::Fight;
+			for (int I = 0; I < Count; ++I)
+			{
+				AirShow::PlaneOut P;
+				P.Key = Group * 100 + I;
+				P.Group = Group;
+				P.Side = Side;
+				P.bFighter = bFighter;
+				P.Span = bFighter ? 11.0 : 31.6;
+				P.At = At + Vec(Apart * (I % 4), Apart * (I / 4), 0.0);
+				P.bBombsGone = bBombsGone;
+				Planes.push_back(P);
+			}
+		}
+
+		void Drop(int Key)
+		{
+			for (AirShow::PlaneOut& P : Planes) P.bFalling = P.bFalling || P.Key == Key;
+		}
+	};
+
+	/** Which group is held after so many real seconds of this sky, and how many cuts it took. */
+	int Held(AirHold& Hold, const Sky& In, double Seconds, int Only = -1, double Quiet = 1e9, int* Cuts = nullptr)
+	{
+		AirHold::Aim Last;
+		for (double At = 0.0; At < Seconds; At += 0.05)
+		{
+			AirHold::Told Told;
+			Told.Real = 0.05;
+			Told.QuietFor = Quiet;
+			Told.Only = Only;
+			Last = Hold.Step(In.Planes, In.Groups, Told);
+			if (Cuts) *Cuts += Last.bCut ? 1 : 0;
+		}
+		return Last.Keys.empty() ? -1 : Last.Group;
+	}
+
+	void Law()
+	{
+		std::printf("the law, on skies made up for it\n");
+		const Vec Here(0.0, 0.0, 7000.0), There(9000.0, 0.0, 7000.0);
+		{
+			Sky In;
+			In.Put(1, 0, false, 12, Here, 60.0);
+			In.Put(2, 0, true, 8, There, 60.0);
+			In.Put(3, 1, true, 8, There, 60.0);
+			AirHold Hold;
+			Check(Held(Hold, In, 60.0) == 1 && Hold.Changes == 0, "bombers with their bombs aboard are held, whatever is fought elsewhere", "");
+			// (homeward, and left alone: the fight elsewhere is what there is to see)
+			for (AirShow::PlaneOut& P : In.Planes) P.bBombsGone = !P.bFighter;
+			int Cuts = 0;
+			Check(Held(Hold, In, 60.0, -1, 1.0) == 1, "his hand on the camera: it stays with what it held", "");
+			const int Next = Held(Hold, In, 30.0, -1, 1e9, &Cuts);
+			Check((Next == 2 || Next == 3) && Cuts == 1 && Hold.Changes == 1, "their bombs gone and nobody at them, it goes over to the fight, in one cut", Said("group %.0f, %.0f cuts", Next, Cuts));
+		}
+		{
+			Sky In;
+			In.Put(1, 0, false, 12, Here, 60.0, true);
+			In.Put(2, 0, true, 8, There, 60.0);
+			In.Put(3, 1, true, 8, Here + Vec(200.0, 200.0, 100.0), 60.0);
+			In.Put(4, 1, true, 8, There, 60.0);
+			AirHold Hold;
+			Check(Held(Hold, In, 60.0) == 1, "homeward with the enemy's fighters at them they are still what it holds", "");
+			const std::vector<AirShow::PlaneOut> All = In.Planes;
+			for (const AirShow::PlaneOut& P : All) if (P.Group == 1) In.Drop(P.Key);
+			int Cuts = 0;
+			const int Next = Held(Hold, In, 0.05, -1, 0.0, &Cuts);
+			Check(Next > 1 && Hold.Changes == 1, "the whole formation shot down: it goes over at once, his hand on the camera or not", Said("group %.0f", Next));
+		}
+		{
+			// (a squadron followed: two alone, six in a fight; the camera is with the six)
+			Sky In;
+			In.Put(2, 0, true, 2, Here, 60.0);
+			In.Put(2, 0, true, 6, There, 60.0);
+			for (size_t I = 0; I < In.Planes.size(); ++I) In.Planes[I].Key = static_cast<int>(200 + I);
+			In.Put(3, 1, true, 6, There, 60.0);
+			In.Put(1, 0, false, 12, Here + Vec(0.0, 4000.0, 0.0), 60.0);
+			AirHold Hold;
+			AirHold::Told Told;
+			Told.Only = 2;
+			const AirHold::Aim& Aim = Hold.Step(In.Planes, In.Groups, Told);
+			Check(Aim.Group == 2 && Aim.Plane >= 202 && Aim.Keys.count(300) == 1 && Aim.Keys.count(100) == 0, "a squadron he follows is his: the one of them in the fight is held, not the bombers", Said("aircraft %.0f", Aim.Plane));
+			for (AirShow::PlaneOut& P : In.Planes) P.bShown = P.Group != 2;
+			Check(Hold.Step(In.Planes, In.Groups, Told).Keys.empty(), "none of them up: nothing held, and the scene looks as it did", "");
+		}
+		{
+			// (how near: nine in ten of them within the picture, never larger than the most, never farther than it was)
+			Sky Close, Wide;
+			Close.Put(1, 0, false, 3, Here, 20.0);
+			Wide.Put(1, 0, false, 12, Here, 140.0);
+			AirHold A, B;
+			const double Near = A.Step(Close.Planes, Close.Groups, AirHold::Told()).Away, Far = B.Step(Wide.Planes, Wide.Groups, AirHold::Told()).Away;
+			const double Most = 31.6 * 1920.0 / (AirHold::MostPixels * 2.0 * std::tan(27.5 * Pi / 180.0));
+			Check(std::fabs(Near - Most) < 1.0 && Far > Near && Far <= AirDesk::Overview::TypeAwayOf(31.6) + 1e-9, "it stands as near as they fit, no nearer than an aircraft of 130 pixels", Said("%.0f m for three close together, %.0f m for a dozen spread out", Near, Far));
+		}
+	}
+
+	// ---- The scene's side, read from its source ----
+	size_t Count(const std::string& Text, const std::string& What)
+	{
+		size_t N = 0;
+		for (size_t At = Text.find(What); At != std::string::npos; At = Text.find(What, At + What.size())) ++N;
+		return N;
+	}
+
+	/** The body of the function whose definition starts with Head: to the first brace at a line's start. */
+	std::string Body(const std::string& Text, const std::string& Head)
+	{
+		const size_t From = Text.find(Head);
+		return From == std::string::npos ? std::string() : Text.substr(From, Text.find("\n}", From) - From);
+	}
+
+	void Source(const std::string& Root)
+	{
+		std::printf("the scene's side, from its source (%s)\n", Root.c_str());
+		std::string Rules, Ship, Scene, Mine;
+		if (!ReadText(Root + "/Battle/LandLive.cpp", Rules) || !ReadText(Root + "/Release2Ship.cpp", Ship) || !ReadText(Root + "/Battle/AirBattle.cpp", Scene) || !ReadText(Root + "/Battle/AirBattleHold.cpp", Mine))
+		{
+			Check(false, "read the scene's source", Root);
+			return;
+		}
+		Check(Count(Rules, "{ TEXT(\"flyHoldFight\"), TEXT(\"The camera keeps to the fight\")") == 1 && Count(Rules, "TEXT(\"TheaterAirNoHoldFight\"), false, TEXT(\"TheaterAirHoldFight\") }") == 1
+			&& Count(Ship, "{ TEXT(\"flyHoldFight\"), EKind::LandRule") == 1 && Count(Mine, "return FLandLive::RuleNow(TEXT(\"flyHoldFight\"));") == 1, "the row flyHoldFight on the card and in the ship list, read by the air battle", "");
+		Check(Count(Body(Scene, "bool AAirBattle::BeginReplay("), "\tHoldRead();") == 1 && Count(Body(Scene, "bool AAirBattle::BeginLiveCall("), "\tHoldRead();") == 1, "read once as each battle opens, a recording's and a live one's", "");
+		const size_t Steady = Scene.find("if (S.Show.Smooth() && S.bSteadyEye)"), Asked = Scene.find("if (HoldAim(Real, HeldAt, CrowdSpan, OverAway))"), Old = Scene.find("S.Over.Step(S.Show.Planes(), Picked, Real, FocusAnchor, !bLookSet);");
+		Check(Steady < Asked && Asked < Old && Old != std::string::npos && Count(Scene, "HoldAim(") == 1, "asked in the strategy camera alone, the old pick of groups where it holds nothing", "");
+		const std::string Held_ = Body(Mine, "bool AAirBattle::HoldAim(");
+		Check(Count(Held_, "(S.Watch < 0 && !S.Hand.empty())") == 1 && Count(Held_, "Told.Only = S.Watch;") == 1 && Count(Held_, "Told.QuietFor = S.HoldQuiet;") == 1, "several squadrons in his hand: as it was; one followed: his; his hand on the camera told", "");
+		// (each switch's Off leaves the state it had: nothing before the row's own test but how long his hand has been off)
+		Check(Held_.find("if (!S.bHoldFight ") < Held_.find("S.Hold.Step(") && Held_.find("if (!S.bHoldFight ") < Held_.find("bLookSet = false;"), "off, nothing of it runs", "");
+	}
+}
+
+int main(int Argc, char** Argv)
+{
+	if (Argc == 3 && std::string(Argv[1]) == "--source") Source(Argv[2]);
+	else
+	{
+		Law();
+		for (int I = 1; I < Argc; ++I) Play(Argv[I]);
+	}
+	std::printf("%s\n", Failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
+	return Failed ? 1 : 0;
+}

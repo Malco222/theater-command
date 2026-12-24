@@ -11499,6 +11499,7 @@ void ACampaignMapActor::BuildWords()
 			// wholly on its own province's open ground: at the province's middle where that is clear of the town,
 			// or else round the town, the nearest clear place first, north before south.
 			const double Roofs = TownRadius(Region.Id) + 2.5, HalfWide = 0.55 * Tall * Region.Name.Len() + 0.5;
+			double BehindWorks = 0.0; // (release 2, tc.Map.BigWorks: see below)
 			auto Clear = [&](const FVector2D& Spot)
 			{
 				if (Data.FindRegionAt(Spot.X, Spot.Y) != Region.Id || GroundAt(Spot.X, Spot.Y) <= 0.0f)
@@ -11525,7 +11526,7 @@ void ACampaignMapActor::BuildWords()
 						}
 					}
 				}
-				return true;
+				return BehindWorks <= 0.0 || !BigWorksHideWord(Region.Id, Spot, HalfWide, Tall, BehindWorks);
 			};
 			// (The art director, 18 November 2026, on build 1668: Holland's "H" sat on Amsterdam's harbour crane at the
 			// coast. A name keeps off the coast and the quays: every part of it lies on dry land with a letter's
@@ -11563,27 +11564,38 @@ void ACampaignMapActor::BuildWords()
 				}
 				return true;
 			};
-			const bool bWasClear = Clear(At);
-			bool bPlaced = bWasClear && OffShore(At);
-			for (double Out = Roofs + 1.5; Out < Roofs + 26.0 && !bPlaced; Out += 3.0)
+			bool bWasClear = false, bPlaced = false;
+			// (release 2, tc.Map.BigWorks: clear of the great works too, their stacks and all; or at least of the halls; and
+			// where the province has no such place, where the name lies without them. With no yards that is the first look.)
+			for (const double Behind : { 9.0, 3.5, 0.0 })
 			{
-				for (const double Bearing : { 0.0, -45.0, 45.0, -90.0, 90.0, 180.0, -135.0, 135.0 })
+				if (bPlaced || (Behind > 0.0 && BigWorksYards.Num() == 0))
 				{
-					const double Turn = FMath::DegreesToRadians(Bearing);
-					const FVector2D Spot = Region.Center + FVector2D(FMath::Sin(Turn) * (Out + FMath::Abs(FMath::Sin(Turn)) * HalfWide), -FMath::Cos(Turn) * Out);
-					if (Clear(Spot) && OffShore(Spot))
+					continue;
+				}
+				BehindWorks = Behind;
+				bWasClear = Clear(At);
+				bPlaced = bWasClear && OffShore(At);
+				for (double Out = Roofs + 1.5; Out < Roofs + 26.0 && !bPlaced; Out += 3.0)
+				{
+					for (const double Bearing : { 0.0, -45.0, 45.0, -90.0, 90.0, 180.0, -135.0, 135.0 })
 					{
-						At = Spot;
-						bPlaced = true;
-						if (bWasClear)
+						const double Turn = FMath::DegreesToRadians(Bearing);
+						const FVector2D Spot = Region.Center + FVector2D(FMath::Sin(Turn) * (Out + FMath::Abs(FMath::Sin(Turn)) * HalfWide), -FMath::Cos(Turn) * Out);
+						if (Clear(Spot) && OffShore(Spot))
 						{
-							++NamesOffShore;
+							At = Spot;
+							bPlaced = true;
+							if (bWasClear)
+							{
+								++NamesOffShore;
+							}
+							else
+							{
+								++NamesMoved;
+							}
+							break;
 						}
-						else
-						{
-							++NamesMoved;
-						}
-						break;
 					}
 				}
 			}
@@ -17906,20 +17918,38 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		const FVector Leeward = Wind.GetSafeNormal();
 		const FLinearColor Sooty(0.150f, 0.132f, 0.112f), Paled(0.36f, 0.33f, 0.295f), Thin(0.46f, 0.46f, 0.47f), Hearth(1.0f, 0.42f, 0.12f);
 		const float WorksDark = FMath::SmoothStep(0.25f, 0.8f, NightNow);
+		// (the armies that stand in sight, for the smoke to thin before; from high up it is left alone)
+		const double VeilLeast = TheaterBigWorks::VeilLeast(CameraDistance);
+		const TheaterBigWorks::FBody VeilEye{ EyeAt.X, EyeAt.Y, EyeAt.Z, 0.0 };
+		std::vector<TheaterBigWorks::FBody> VeilArmies;
+		if (Smoking.Num() > 0 && VeilLeast < 1.0)
+		{
+			for (const TObjectPtr<AArmyPiece>& Stands : Pieces)
+			{
+				if (Stands && !Stands->IsHidden())
+				{
+					const FVector Foot = Stands->GetActorLocation();
+					const double Broad = Stands->GetBaseRadius() * Stands->GetActorScale3D().X;
+					VeilArmies.push_back(TheaterBigWorks::FBody{ Foot.X, Foot.Y, Foot.Z + 0.4 * Broad, Broad });
+				}
+			}
+		}
 		for (const TPair<double, int32>& Each : Smoking)
 		{
 			const FBigWorksStack& Stack = BigWorksStacks[Each.Value];
 			const bool bIdle = IdleIn.Contains(Stack.Region);
 			const double Large = Stack.Size * (bOneEach ? TheaterBigWorks::Together(Stack.Of) * TheaterBigWorks::Farther(CameraDistance) : 1.0);
+			const TheaterBigWorks::FVeil Veil = TheaterBigWorks::VeilOf(VeilEye, TheaterBigWorks::FBody{ Stack.Top.X, Stack.Top.Y, Stack.Top.Z, 0.0 }, Leeward.X, Leeward.Y, Large, bIdle, VeilLeast, VeilArmies);
 			const int32 Puffs = bIdle ? TheaterBigWorks::IdlePuffs : TheaterBigWorks::BusyPuffs;
 			for (int32 K = 0; K < Puffs; ++K)
 			{
 				const double Turned = Now / TheaterBigWorks::PuffLife + static_cast<double>(K) / Puffs + Each.Value * 0.137;
-				const TheaterBigWorks::FPuff Of = TheaterBigWorks::PuffAt(FMath::Frac(Turned), bIdle);
+				const double Age = FMath::Frac(Turned);
+				const TheaterBigWorks::FPuff Of = TheaterBigWorks::PuffAt(Age, bIdle);
 				// (each puff a little larger or smaller than the last and a little to one side, the same for its whole life)
 				const double Own = FMath::Frac(FMath::Sin(FMath::FloorToDouble(Turned) * 12.9898 + K * 78.233 + Each.Value * 3.7) * 43758.5453);
 				const FVector At = Stack.Top + FVector(0.0, 0.0, Of.Up * Large) + Leeward * (Of.Lee * Large) + Right * ((Own - 0.5) * 0.5 * Of.Out * Large);
-				Draw(At, Of.Out * (0.85 + 0.3 * Own) * Large, bIdle ? Thin : FMath::Lerp(Sooty, Paled, static_cast<float>(Of.Paled)), static_cast<float>(Of.Thick * BigWorksSmokeThick()));
+				Draw(At, Of.Out * (0.85 + 0.3 * Own) * Large, bIdle ? Thin : FMath::Lerp(Sooty, Paled, static_cast<float>(Of.Paled)), static_cast<float>(Of.Thick * Veil.At(Age) * BigWorksSmokeThick()));
 			}
 			if (WorksDark > 0.02f && !bIdle && !bOneEach)
 			{

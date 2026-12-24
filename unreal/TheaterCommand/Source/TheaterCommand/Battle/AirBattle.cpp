@@ -1308,6 +1308,8 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	S.Desk.SetRaidClock(RaidClockOn());
 	LogBombSight(S, RaidClockOn());
 	bBombEyeOn = false;
+	CityRead(); // (the row "flyCityBurns", read once as the battle opens; off, nothing of it runs)
+	HoldRead(); // (the row "flyHoldFight", read once as the battle opens; off, nothing of it runs)
 	S.Desk.Begin(S.Board, S.Recording.Views.front().Head.Me);
 	PilotRows(S); // (the fighter pilots' rows, read once as the battle begins)
 	RadioRead(S, S.Recording.Seed ? S.Recording.Seed : 238); // (the crew radio's row, read once as the battle begins; off, nothing)
@@ -1408,6 +1410,8 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	S.Desk.SetRaidClock(RaidClockOn());
 	LogBombSight(S, RaidClockOn());
 	bBombEyeOn = false;
+	CityRead(); // (the row "flyCityBurns", read once as the battle opens; off, nothing of it runs)
+	HoldRead(); // (the row "flyHoldFight", read once as the battle opens; off, nothing of it runs)
 	S.Desk.Begin(S.Board, First.Head.Me);
 	PilotRows(S); // (the fighter pilots' rows, read once as the battle begins)
 	// (Release 2, the scramble offer; Brian, 24 November 2026 22:21Z: "i want every air battle playable". With the Battle
@@ -4861,8 +4865,13 @@ void AAirBattle::Tick(float DeltaSeconds)
 	S.Clock.bFlyover = S.bFlying;
 	// (and at the player's pace while the strike is on and 5 s after, so the bombs and the dives are seen at the
 	// battle's own pace: the flight core's Show::StrikeOn, the realism audit's 4.2)
-	S.Clock.bStrike = S.Show.StrikeOn();
+	// (and while the last look back at the burning city is on, the row "flyCityBurns")
+	S.Clock.bStrike = S.Show.StrikeOn() || S.LookBack.On();
 	const double Clocked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
+	if (S.LookBack.On() && Clocked > 0.0)
+	{
+		S.ClockTag = "THE TARGET BURNS BEHIND THEM";
+	}
 	// (the row "flyTimeCut", Brian, 22 December 2026: "the bombers are still flying to fast past the clouds": the clock's
 	// own fast run, until the formations meet and on the way home, is flown behind a black and never seen: AirDesk::TimeCut.
 	// While the black stands or moves nothing is eased, the pace taken at once as off a hold; off, as it was)
@@ -4972,6 +4981,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 		}
 		S.BombEye.Watch(S.Show, S.Desk.MySideIndex());
 	}
+	CityLook(Real, Clocked > 0.0); // (release 2, row flyCityBurns: the last look back at the city; off, nothing)
 	// (release 2, row flyCrewRadio: the crew radio steps on the show just advanced and on its effects, before they are
 	// played and cleared; off, S.Radio is null and nothing here runs)
 	if (S.Radio)
@@ -9022,6 +9032,7 @@ void AAirBattle::Draw(double Real)
 		// (the timing eye's "box" rider, -TheaterAirTimeEye, ridden as the close view rides: TimeEyeKey is -1 otherwise)
 		// (release 2, row flyBombEye: the bomber the bomb run's eye goes with, ridden as the close view's)
 		const bool bRidden = (S.bClose && S.Subject.Plane == P.Key) || (bBombEyeOn && S.BombEye.Now().Plane == P.Key)
+			|| (bBombEyeOn && S.LookBack.On() && S.LookBack.Now().Plane == P.Key) // (row flyCityBurns: the one looked back past)
 			|| (TimeEyeKey >= 0 && P.Key == TimeEyeKey);
 		// (held on the near shape while its bay doors are open: the far shape has no bay, the art director, 06:48Z)
 		// (a finer B-17 past the most close-up copies a battle keeps stays on her far shape, as a copy with the rest, and a new
@@ -10063,6 +10074,7 @@ void AAirBattle::PlayEffects()
 			{
 				AirParts::BombBurst(Kit, Now, 1 << 28 | (BombNext++ & 0xFFFFF), At, E.Size >= 500.0 ? TEXT("bomb500") : TEXT("bomb250"), Struck);
 			}
+			CityStruck(Now, E.At.X, E.At.Y, E.Size > 0.0 ? E.Size : 250.0, Struck); // (row flyCityBurns; off, nothing)
 			if (Struck != TEXT("water"))
 			{
 				ScarLand(E.At.X, E.At.Y, E.Size > 0.0 ? E.Size : 250.0);
@@ -10166,6 +10178,7 @@ void AAirBattle::PlayEffects()
 		}
 	}
 	S.Show.Effects.clear();
+	CityFires(Now); // (row flyCityBurns: the fires whose moment has come; off, none)
 }
 
 bool AAirBattle::BombEyeAim(double Real)
@@ -10177,7 +10190,9 @@ bool AAirBattle::BombEyeAim(double Real)
 	// its way, it waits for it.
 	FAirBattleState& S = *State;
 	UCameraComponent* Lens = Eye->GetCameraComponent();
-	const AirDesk::BombEye::Shot& Shot = S.BombEye.Now();
+	// (the row flyCityBurns: the last look back at the burning city is laid the same way; the two are never on together)
+	const bool bLookBack = S.LookBack.On();
+	const AirDesk::BombEye::Shot& Shot = bLookBack ? S.LookBack.Now() : S.BombEye.Now();
 	const FVector Asked(Distance, Yaw, Pitch);
 	const bool bHis = S.bClose || S.bFlying || !ShotFolder.IsEmpty() || TimeEyeKey >= 0
 		|| (bBombEyeOn && (S.Hand != S.BombEyeHand || S.ZoomWant >= 0.0 || !Asked.Equals(BombEyeAsked, 1e-3)));
@@ -10187,7 +10202,12 @@ bool AAirBattle::BombEyeAim(double Real)
 	}
 	if (Shot.What == AirDesk::BombEye::Part::None || bHis)
 	{
-		if (bHis && Shot.What != AirDesk::BombEye::Part::None)
+		if (bHis && bLookBack)
+		{
+			S.LookBack.GiveUp();
+			UE_LOG(LogTheater, Display, TEXT("Air battle: the last look back given up: the camera is his."));
+		}
+		else if (bHis && Shot.What != AirDesk::BombEye::Part::None)
 		{
 			S.BombEye.GiveUp();
 			UE_LOG(LogTheater, Display, TEXT("Air battle: the bomb run's eye given up: the camera is his."));
@@ -10200,7 +10220,7 @@ bool AAirBattle::BombEyeAim(double Real)
 		}
 		return false;
 	}
-	if (!bBombEyeOn)
+	if (!bBombEyeOn && !bLookBack)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: the bomb run's eye on group %d, bomber %d."), S.BombEye.Box(), Shot.Plane);
 	}
@@ -10527,8 +10547,9 @@ void AAirBattle::AimEye(double Real)
 		}
 		S.bClose = false;
 	}
-	// (release 2, row flyBombEye: the bomb run watched on the strategy camera, AirDesk::BombEye; off, nothing)
-	if (S.bBombEye && BombEyeAim(Real))
+	// (release 2, row flyBombEye: the bomb run watched on the strategy camera, AirDesk::BombEye; row flyCityBurns: the last
+	// look back at the burning city, AirLookBack; both off, nothing)
+	if ((S.bBombEye || S.bCityBurns) && BombEyeAim(Real))
 	{
 		return;
 	}
@@ -10590,17 +10611,32 @@ void AAirBattle::AimEye(double Real)
 	double OverAway = -1.0;
 	if (S.Show.Smooth() && S.bSteadyEye)
 	{
-		const AirDesk::Overview::Aim OverAim = S.Over.Step(S.Show.Planes(), Picked, Real, FocusAnchor, !bLookSet);
-		if (OverAim.bFound)
+		// (release 2, row flyHoldFight: one formation or one fight held, as near as it fits, AirHold; off, or with several
+		// squadrons in hand, the crowd of the groups picked above)
+		const bool bWasSet = bLookSet;
+		FVector HeldAt;
+		if (HoldAim(Real, HeldAt, CrowdSpan, OverAway))
 		{
-			Focus = OverAim.Focus;
-			CrowdSpan = OverAim.Span;
+			Focus = AirShow::Vec(HeldAt.X, HeldAt.Y, HeldAt.Z);
+			if (bWasSet && !bLookSet)
+			{
+				AirParts::TellCut(GetWorld());
+			}
 		}
-		else if (Count > 0)
+		else
 		{
-			Focus = Sum * (1.0 / Count);
+			const AirDesk::Overview::Aim OverAim = S.Over.Step(S.Show.Planes(), Picked, Real, FocusAnchor, !bLookSet);
+			if (OverAim.bFound)
+			{
+				Focus = OverAim.Focus;
+				CrowdSpan = OverAim.Span;
+			}
+			else if (Count > 0)
+			{
+				Focus = Sum * (1.0 / Count);
+			}
+			OverAway = OverAim.TypeAway;
 		}
-		OverAway = OverAim.TypeAway;
 	}
 	else if (AirDesk::CrowdOf(S.Show.Planes(), Picked, 1200.0, FocusAnchor, Crowd))
 	{

@@ -98,6 +98,16 @@ namespace TheaterBigWorks
 	/** How far a point X, Y from the yard's middle lies outside the yard (0 inside it). */
 	inline double OffYard(double X, double Y, double Wide, double Deep) { return std::hypot(std::fmax(std::fabs(X) - Wide, 0.0), std::fmax(std::fabs(Y) - Deep, 0.0)); }
 
+	/**
+	 * Whether a word lettered on the ground is lost at a yard: X, Y from the yard's middle to the word's, half its length and
+	 * how tall it is. The halls hide a little of the ground behind them from a player who looks north, and their stacks more
+	 * of it (Behind says how much counts; 9 is all that a stack covers but its smoke).
+	 */
+	inline bool HidesWord(double X, double Y, double Wide, double Deep, double HalfLong, double Tall, double Behind)
+	{
+		return std::fabs(X) < Wide + HalfLong + 0.4 && Y < Deep + 0.5 * Tall + 0.4 && Y > -(Deep + 0.5 * Tall + Behind);
+	}
+
 	/** What a yard would cost at a place: its ground first, at its corners, its sides and its middle; then what stands there. Stops once it is past Enough. */
 	template <class GroundAt>
 	double CostOf(double X, double Y, double Wide, double Deep, const std::vector<FPlace>& Places, const std::vector<FLine>& Rails, double Enough, GroundAt&& Ground)
@@ -248,6 +258,77 @@ namespace TheaterBigWorks
 		const double Born = Age < 0.07 ? Age / 0.07 : 1.0, Left = 1.0 - Age;
 		return bIdle ? FPuff{ 3.0 * Age, 0.3 * Age + 1.5 * Age * Age, 0.13 + 0.5 * Age, 0.2 * Born * Left, 1.0 }
 			: FPuff{ 7.0 * Age, 0.8 * Age + 5.6 * Age * Age, 0.4 + 2.7 * Age, 0.92 * Born * std::pow(Left, 1.1), std::pow(Age, 0.7) };
+	}
+
+	// ---- (The Mac's pictures of 24 December: the smoke of London and of Cologne lay over the army beside them.) A plume
+	// thins out where it would pass before an army, and stays thin from there on, as smoke does that the wind has torn; the
+	// army is seen through it. All in the table's units, z up.
+
+	/** A round body on the table: a puff of smoke, or an army's models on their base; or the eye, which has no breadth. */
+	struct FBody
+	{
+		double X, Y, Z, Radius;
+	};
+	inline double Eased(double T)
+	{
+		const double C = std::fmin(std::fmax(T, 0.0), 1.0);
+		return C * C * (3.0 - 2.0 * C);
+	}
+	/** How far a puff lies over an army as the eye sees them: 1 where it is before it, 0 beside it or behind it. */
+	inline double Covers(const FBody& Eye, const FBody& Puff, const FBody& Army)
+	{
+		const double DX = Puff.X - Eye.X, DY = Puff.Y - Eye.Y, DZ = Puff.Z - Eye.Z, Far = std::sqrt(DX * DX + DY * DY + DZ * DZ);
+		if (Far < 1.0 || Army.Radius <= 0.0)
+		{
+			return 0.0;
+		}
+		const double AX = Army.X - Eye.X, AY = Army.Y - Eye.Y, AZ = Army.Z - Eye.Z, Along = (AX * DX + AY * DY + AZ * DZ) / Far;
+		if (Along <= Far)
+		{
+			return 0.0; // (the army stands before the smoke)
+		}
+		const double Off = std::sqrt(std::fmax(AX * AX + AY * AY + AZ * AZ - Along * Along, 0.0)), Broad = Puff.Radius * Along / Far;
+		return Eased((Along - Far) / (0.5 * Army.Radius)) * (1.0 - Eased((Off - Army.Radius - 0.6 * Broad) / (0.4 * Army.Radius + 0.4 * Broad)));
+	}
+	/** How much of a plume's thickness is left along its way, at so many ages from the stack's mouth to its end. */
+	constexpr int VeilSteps = 9;
+	struct FVeil
+	{
+		double Left[VeilSteps];
+		double At(double Age) const
+		{
+			const double Step = std::fmin(std::fmax(Age, 0.0), 1.0) * (VeilSteps - 1);
+			const int Low = Step >= VeilSteps - 1 ? VeilSteps - 2 : static_cast<int>(Step);
+			return Left[Low] + (Left[Low + 1] - Left[Low]) * (Step - Low);
+		}
+	};
+	/** The least of it that is left before an army, by the eye's distance: from high up a town of factories is told by its smoke, and there it is left alone. */
+	inline double VeilLeast(double EyeDistance) { return 0.22 + 0.78 * Eased((EyeDistance - 7000.0) / 4000.0); }
+	/** The plume of the stack whose mouth is at Top, Large as it is drawn and blown toward LeeX, LeeY (of length 1), before these armies. */
+	inline FVeil VeilOf(const FBody& Eye, const FBody& Top, double LeeX, double LeeY, double Large, bool bIdle, double Least, const std::vector<FBody>& Armies)
+	{
+		FVeil Veil;
+		double Covered[VeilSteps] = {};
+		for (const FBody& Army : Armies)
+		{
+			// (none that the plume cannot reach on the screen: it is some seven of its measures long and as high, and seen from forty degrees up at the lowest)
+			if (std::hypot(Army.X - Top.X, Army.Y - Top.Y) > 20.0 * Large + 2.0 * Army.Radius)
+			{
+				continue;
+			}
+			for (int Step = 0; Step < VeilSteps; ++Step)
+			{
+				const FPuff Of = PuffAt(static_cast<double>(Step) / (VeilSteps - 1), bIdle);
+				const FBody Puff{ Top.X + LeeX * Of.Lee * Large, Top.Y + LeeY * Of.Lee * Large, Top.Z + Of.Up * Large, Of.Out * Large };
+				Covered[Step] = std::fmax(Covered[Step], Covers(Eye, Puff, Army));
+			}
+		}
+		for (int Step = 0; Step < VeilSteps; ++Step)
+		{
+			Covered[Step] = std::fmax(Covered[Step], Step > 0 ? Covered[Step - 1] : 0.0);
+			Veil.Left[Step] = 1.0 - (1.0 - Least) * Covered[Step];
+		}
+		return Veil;
 	}
 }
 // ---- (end release 2)
