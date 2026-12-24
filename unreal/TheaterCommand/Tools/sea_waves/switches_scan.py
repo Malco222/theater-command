@@ -84,6 +84,7 @@ TABLE = [
     ("TheaterSeaLimpLooks=", "0, 1 (a ship leaving the line plays a look for a ship out of the fight)", "0", "own", "M10.7", True),
     # (the real water of 23 December: the owner's "lets make the water more real"; Battle/FleetSea)
     ("TheaterSeaRealWater=", "0, 1 (real waves, with the wakes, the oil and the fires' light in them; needs M_FleetSea)", "0", "own", "real water", True),
+    ("TheaterSeaFoam=", "0, 1 (the flat sea's wakes, bow waves and near whitecaps as torn foam with holes; needs M_SeaFoam)", "0", "own", "foam", True),
     # (the dramatic splashes: the shells', bombs', near misses' and hits' naval columns; and a torpedo's, the air scene's too)
     ("TheaterSeaSplashes=", "0, 1 (naval columns of water by the shell's calibre)", "0", "own", "splashes", True),
     ("TheaterSeaTorpedoColumn=", "0, 1 (a torpedo's column against a ship's side; Pearl Harbor and Midway too)", "0", "own", "splashes", True),

@@ -1530,7 +1530,7 @@ void ALandBattle::LoadInks()
 		}
 		// (the grain laid on steep faces too, by their own side: release 2's "bankfaces", with LandField's ShapeBanks, and "trenches", whose
 		// walls are cut earth)
-		if (LandParts::OnTrial("bankfaces") || LandParts::OnTrial("trenches")) GroundInk->SetScalarParameterValue(TEXT("Faces"), 1.0f);
+		if (LandParts::OnTrial("bankfaces") || LandParts::OnTrial("trenches") || LandParts::OnTrial("riverwater")) GroundInk->SetScalarParameterValue(TEXT("Faces"), 1.0f);
 	}
 	else
 	{

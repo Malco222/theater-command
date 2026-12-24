@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """A picture of the trees, their shade and the rivers that land_test planted and laid in its own country, drawn as the
 graphics chip draws them, to look at them without the engine: land_test land out.txt && draw_land.py out.txt land.png
-[map x] [map y] [distance]. Needs numpy and Pillow."""
+[map x] [map y] [distance]. The rivers, tracks and bridges round a place of Europe, without trees: land_test bridges
+rivers.txt net.txt <x> <y> out.txt && draw_land.py out.txt bridges.png 120 120 500. Needs numpy and Pillow."""
 import sys
 
 import numpy as np
@@ -56,6 +57,13 @@ for what in ("ground", "dark", "water"):
             colour = colour * (0.45 + 1.1 * max(0.0, float(n @ lamp)))
             depth[y0:y1, x0:x1][within] = deep[within]
         part[within] = colour[within]
+def save():
+    Image.fromarray((np.clip(picture * 1.6, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save(sys.argv[2])
+
+
+if not trees:
+    save()
+    sys.exit()
 side = 2048 if len(open(sys.argv[1] + ".sheet", "rb").read()) == 2048 * 2048 * 4 else 1024
 sheet = np.fromfile(sys.argv[1] + ".sheet", np.uint8).reshape(side, side, 4).astype(np.float32) / 255
 trees = np.array(trees)
@@ -80,4 +88,4 @@ for k in order:
     colour = (np.array([r, g, b]) / 255) ** 2.2 * dots[..., 2:3] * (0.45 + 1.1 * lit[..., None])
     within = (dots[..., 3] > 0.45) & (depth[y0:y1, x0:x1] > deep)
     picture[y0:y1, x0:x1][within] = colour[within]
-Image.fromarray((np.clip(picture * 1.6, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save(sys.argv[2])
+save()

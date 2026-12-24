@@ -2483,6 +2483,7 @@ void ACampaignMapActor::DressBeyond(UMaterialInstanceDynamic* Sheet) const
 		Sheet->SetVectorParameterValue(TEXT("QuiltMean"), QuiltMean);
 		Sheet->SetScalarParameterValue(TEXT("FieldBond"), 0.37f);
 		Sheet->SetScalarParameterValue(TEXT("FieldsCrisp"), 1.0f);
+		Sheet->SetScalarParameterValue(TEXT("FieldsFogged"), 0.0f);
 		Sheet->SetScalarParameterValue(TEXT("FieldStrip"), 2.2f);
 		Sheet->SetScalarParameterValue(TEXT("FieldsStrength"), FMath::Max(FieldsShown, 0.0f));
 		Sheet->SetScalarParameterValue(TEXT("HedgeStrength"), FMath::Max(HedgesShown, 0.0f));
@@ -3052,6 +3053,15 @@ void ACampaignMapActor::LoadMaterials()
 		UE_LOG(LogTheater, Warning, TEXT("Soft fog: M_MapShroud is missing (run Tools/build_content.sh to make it). Towns and woods out of sight are drawn lighter, but no mist lies over them."));
 	}
 	SceneryMaterial = MakeSurface(0.85f, 0.2f, 0.0f, 0.0f, Shroud);
+	// (Release 2, the BUILD screen's first look on the Mac, 24 December 2026: every Greek man, tank and aircraft came out bare
+	// grey. The studio stands high over the middle of the table, so in the towns' paint its models read the fog of war, and
+	// the weather, that lay over the middle of the map: out of that country's sight, they were drawn as unseen ground is.
+	// The studio has a matt paint of its own that knows neither, and only the film look's darker tone.)
+	StudioMaterial = MakeSurface(0.85f, 0.2f, 0.0f, 0.0f);
+	if (FilmLook::On())
+	{
+		StudioMaterial->SetVectorParameterValue(TEXT("Tint"), FLinearColor(1.0f, 0.95f, 0.88f) * FilmLook::Numbers().Town);
+	}
 	WoodsMaterial = MakeSurface(0.85f, 0.2f, 0.0f, 0.0f, Shroud);
 	// (Release 2, the land as it lies: the trees as painted cards, and the dark that lies under them and along the rivers.)
 	bTrueWoods = false;
@@ -3337,6 +3347,7 @@ void ACampaignMapActor::PaintGround()
 			LandMaterial->SetScalarParameterValue(TEXT("FieldBond"), 0.0f);
 			LandMaterial->SetScalarParameterValue(TEXT("FieldStrip"), 1.0f);
 			LandMaterial->SetScalarParameterValue(TEXT("FieldsCrisp"), 30.0f);
+			LandMaterial->SetScalarParameterValue(TEXT("FieldsFogged"), TrueLand::Numbers().FieldsFogged);
 			bTrueFields = TrueFieldsPicture != nullptr;
 		}
 		else
@@ -5462,6 +5473,7 @@ void ACampaignMapActor::SetLand(const FLandFeatures& InLand)
 	bLandLaid = true;
 	bWorksShown = false;
 	BuildWaterways();
+	SeatBridges(); // (release 2, tc.Map.TrueRivers: every bridge on its river as it is drawn, under the track that crosses there)
 	BuildRailways();
 	BuildWorks();
 	PlantBanks(); // (release 2, tc.Map.TrueWoods: the trees along the rivers, and none on the railways)
@@ -8312,7 +8324,13 @@ void ACampaignMapActor::BuildWorks()
 		{
 			continue;
 		}
-		const FVector2D Way = (Data.Regions[Crossing.B].Center - Data.Regions[Crossing.A].Center).GetSafeNormal();
+		// (release 2, tc.Map.TrueRivers: one with a track over it is stood by StandBridges below; one with none lies square over its river)
+		const FDrawnBridge* Drawn = DrawnBridges.FindByPredicate([K](const FDrawnBridge& Each) { return Each.Crossing == K; });
+		if (Drawn && Drawn->bRail)
+		{
+			continue;
+		}
+		const FVector2D Way = Drawn ? (Drawn->To - Drawn->From).GetSafeNormal() : (Data.Regions[Crossing.B].Center - Data.Regions[Crossing.A].Center).GetSafeNormal();
 		const FVector A = MapToWorld(0.0, 0.0), B = MapToWorld(Way.X, Way.Y);
 		const double Turn = FMath::RadiansToDegrees(FMath::Atan2(B.Y - A.Y, B.X - A.X));
 		const FVector Middle = SurfacePointOver(Crossing.At.X, Crossing.At.Y, 0.12);
@@ -8353,23 +8371,25 @@ void ACampaignMapActor::BuildWorks()
 				continue;
 			}
 		}
+		const double SpanLong = Drawn ? FVector2D::Distance(Drawn->From, Drawn->To) / 3.0 : 1.5;
 		for (int32 Span = -1; Span <= 1; ++Span)
 		{
-			const FVector At = Middle + Facing.RotateVector(FVector(Span * 1.5 * U, 0.0, 0.0));
+			const FVector At = Middle + Facing.RotateVector(FVector(Span * SpanLong * U, 0.0, 0.0));
 			if (bDown && Span == 0)
 			{
 				// The fallen span: a broken slab in the water, scorched.
-				Model.Box(At + FVector(0.0, 0.0, 0.05 * U), FVector(1.2, 0.9, 0.12) * U, Scorch, Turn, 18.0);
+				Model.Box(At + FVector(0.0, 0.0, 0.05 * U), FVector(0.8 * SpanLong, 0.9, 0.12) * U, Scorch, Turn, 18.0);
 				continue;
 			}
-			Model.Box(At + FVector(0.0, 0.0, 0.42 * U), FVector(1.5, 1.0, 0.16) * U, Stone, Turn);
+			Model.Box(At + FVector(0.0, 0.0, 0.42 * U), FVector(SpanLong, 1.0, 0.16) * U, Stone, Turn);
 			Model.Box(At + FVector(0.0, 0.0, 0.2 * U), FVector(0.34, 1.0, 0.4) * U, Shadow, Turn);
 			for (const double Edge : { -1.0, 1.0 })
 			{
-				Model.Box(At + Facing.RotateVector(FVector(0.0, Edge * 0.47 * U, 0.56 * U)), FVector(1.5, 0.06, 0.12) * U, Shadow, Turn);
+				Model.Box(At + Facing.RotateVector(FVector(0.0, Edge * 0.47 * U, 0.56 * U)), FVector(SpanLong, 0.06, 0.12) * U, Shadow, Turn);
 			}
 		}
 	}
+	StandBridges(Model); // (release 2, tc.Map.TrueRivers: those a railway runs over; none with the switch off)
 	// Where a railway is cut: a red bar across the line at the middle of the region.
 	for (const int32 RegionId : ShownCut)
 	{
@@ -8466,6 +8486,10 @@ void ACampaignMapActor::BuildWorks()
 			for (const FLandCrossing& Crossing : Land.Crossings)
 			{
 				bCrossingNear |= FVector2D::Distance(Crossing.At, At) < 4.0;
+			}
+			for (const FDrawnBridge& Other : DrawnBridges) // (release 2, tc.Map.TrueRivers: and clear of the railways' own)
+			{
+				bCrossingNear |= FVector2D::Distance((Other.From + Other.To) * 0.5, At) < 0.5 * FVector2D::Distance(Other.From, Other.To) + 1.2;
 			}
 			if (bCrossingNear)
 			{
@@ -16398,7 +16422,7 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 	StagedPoints = MoveTemp(Framing);
 	Stage->ClearAllMeshSections();
 	Stage->CreateMeshSection(0, Built.Vertices, Built.Triangles, Built.Normals, TArray<FVector2D>(), Built.Colors, TArray<FProcMeshTangent>(), false);
-	Stage->SetMaterial(0, SceneryMaterial);
+	Stage->SetMaterial(0, StudioMaterial);
 	// (release 2, tc.UI.BattlePortraits: his feet stand where the figure was built from, under the middle by its height)
 	SetStudioBackdrop(Stage, bBattleLook, -Middle.Z);
 	return true;

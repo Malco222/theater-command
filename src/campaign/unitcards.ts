@@ -36,6 +36,7 @@ import { KIND, MEN_PER_DIV, type Build, type Corps, type Game, type Kind, type R
 import { COMMAND, generalOf } from './commanders';
 import { techMul } from './research';
 import { lentDiv } from './ground';
+import { whyNoPlace } from './billets';
 
 export const CADRE = (data as unknown as { cadre: { minXp: number; minStr: number; str: number; xp: number; share: number; every: number } }).cadre;
 export const RUSH = (data as unknown as { rush: { price: number; xp: number; most: number } }).rush;
@@ -516,10 +517,14 @@ export function sizeTerms(g: Game, nat: string, kind: Kind, divs: number): { div
  */
 export function whyNoSize(g: Game, nat: string, kind: Kind, divs: number, region = -1): string | null {
   if (!ownCorpsOn(g)) return 'Building your own corps is switched off in Options.';
-  if (!mine(g, nat)) return 'Only your own corps can be built to size.';
+  // (Also while his staff runs the building desk: he may order the arm's own size then, and a small country's treasury
+  // seldom covers that. Hungary with 3,249 in hand read "The treasury cannot cover it" on a division at 1,600.)
+  if (nat !== g.human || !budgeted(g) || !g.nations[nat]?.alive) return 'Only your own corps can be built to size.';
   if (isTeam({ kind }) || kind === 'fort') return 'A support team is one brigade.';
   if (!specOf(g, kind)) return 'That arm cannot be raised.';
   if (!Number.isInteger(divs) || divs < SIZES.least || divs > SIZES.most) return `A corps has ${SIZES.least} to ${SIZES.most} divisions.`;
+  const full = whyNoPlace(g, nat, kind, divs, region);
+  if (full) return full;
   const t = sizeTerms(g, nat, kind, divs)!;
   const cost = handDownPrice(g, nat, kind, region, t.cost);
   if (g.nations[nat].pp < cost) return `A corps of ${divs} division${divs === 1 ? '' : 's'} costs ${money(cost)}; the treasury has ${money(g.nations[nat].pp)}.`;

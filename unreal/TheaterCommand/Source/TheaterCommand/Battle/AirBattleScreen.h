@@ -81,6 +81,10 @@ private:
 	/** Whether he has sent fighters somewhere with the right button yet: until then the foot says that he can. */
 	bool bPointed = false;
 	FVector2D HoverAt = FVector2D(-1.0, -1.0);
+	/** Where the pointer was when it last really moved, and the clock then (the screen's own, that runs on while the battle is
+	 * paused): what it rests on says what it is for a few seconds only (AirHudWords::HintShown). A press ends it at once. */
+	FVector2D RestedAt = FVector2D(-1.0, -1.0);
+	double RestedFrom = -1.0e9;
 	uint32 ViewKeys = 0;
 	/** The map of the sky as last drawn: its box (local units; no width: none), and the board in it, the raid flying from
 	 * its left to its right: units a metre, and the board's x at its middle. */

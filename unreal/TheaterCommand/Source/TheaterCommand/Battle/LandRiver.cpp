@@ -533,13 +533,32 @@ namespace LandRiver
 		return LevelIn(X, Y);
 	}
 
-	double Water::Steep(double X, double Y) const { return Smooth(-0.12, 0.3, Noise(X / 62.0, Y / 62.0, Of.Seed ^ 0x71D5) + 0.35 * Noise(X / 19.0, Y / 19.0, Of.Seed ^ 0x71D6)); }
+	double Water::Steep(double X, double Y) const
+	{
+		return std::max(Smooth(-0.12, 0.3, Noise(X / 62.0, Y / 62.0, Of.Seed ^ 0x71D5) + 0.35 * Noise(X / 19.0, Y / 19.0, Of.Seed ^ 0x71D6)), Quay(X, Y));
+	}
+
+	double Water::Quay(double X, double Y) const
+	{
+		if (Of.Built.empty()) return 0.0;
+		const int I = static_cast<int>(std::floor(X / Of.Cell)), J = static_cast<int>(std::floor(Y / Of.Cell));
+		double Best = 1e9;
+		for (int B = std::max(0, J - 1); B <= std::min(Of.Rows - 1, J + 1); ++B)
+			for (int A = std::max(0, I - 1); A <= std::min(Of.Cols - 1, I + 1); ++A)
+			{
+				if (!Of.Built[static_cast<size_t>(B) * Of.Cols + A]) continue;
+				const double DX = std::max({ 0.0, A * Of.Cell - X, X - (A + 1) * Of.Cell }), DY = std::max({ 0.0, B * Of.Cell - Y, Y - (B + 1) * Of.Cell });
+				Best = std::min(Best, DX * DX + DY * DY);
+			}
+		return Best > 400.0 ? 0.0 : Smooth(20.0, 9.0, std::sqrt(Best));
+	}
 
 	/**
 	 * The ground by the water. In it, a bed that falls away: at once under a cut bank, over a dozen metres off a beach.
 	 * Out of it, either the bank stands as the last flood left it, a face of earth a metre high with a foot of mud, and the
 	 * field runs down to it; or it comes down gently and goes on under. Where the land beside it lies too low (out in the
-	 * country, where nothing was laid for a river) it is given a bank to lie behind.
+	 * country, where nothing was laid for a river) it is given a bank to lie behind. By a town's houses the whole bank is one
+	 * wall, and what stands behind it stands as it did.
 	 */
 	double Water::Cut(double X, double Y, double Z) const
 	{
@@ -554,7 +573,7 @@ namespace LandRiver
 		}
 		const double Bank = std::max(LeastBank, Z - At), Up = Off1 / Reach;
 		const double Gentle = Bank * (0.12 * Up + 0.88 * Smooth(0.0, 1.0, Up));
-		const double Lip = std::min(0.8 * Bank, 1.0 + 0.35 * Noise(X / 8.0, Y / 8.0, Of.Seed ^ 0x71D7));
+		const double Lip = Lerp(std::min(0.8 * Bank, 1.0 + 0.35 * Noise(X / 8.0, Y / 8.0, Of.Seed ^ 0x71D7)), Bank, Quay(X, Y));
 		const double Sheer = 0.12 * std::min(1.0, Off1 / 0.7) * Lip + 0.88 * Lip * Smooth(0.55, 1.75, Off1) + (Bank - Lip) * Smooth(1.2, Reach, Off1);
 		return Lerp(At + Lerp(Gentle, Sheer, Face), Z, Smooth(0.6 * Reach, Reach, Off1));
 	}

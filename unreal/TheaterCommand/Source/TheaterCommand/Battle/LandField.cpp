@@ -859,6 +859,10 @@ namespace LandField
 		int TilesX() const { return static_cast<int>(std::ceil((FW + 2.0 * Band) / TileSize - 1e-6)); }
 		int TilesY() const { return static_cast<int>(std::ceil((FH + 2.0 * Band) / TileSize - 1e-6)); }
 		double Canopy(double X, double Y) const;
+		double FilmLid(double X, double Y, double Apart) const;
+		Col FarWoodSide(double X, double Y) const;
+		Col FarHedgeSide(const Col& C, bool bTop) const;
+		void LineFarWoods(const std::function<Mesh*(double, double)>& RingOf, double IX0, double IY0, double IX1, double IY1);
 
 		// building
 		void ReadCells();
@@ -911,6 +915,7 @@ namespace LandField
 		bool bTrenches = false;
 		void MakeTrenches();
 		void DigTrenches();
+		void LayRiverWalls();
 		/** The bare soil of the works at a place: as the works were painted, no grass in it. */
 		Col DugSoil(double X, double Y) const;
 		/** The ground's colour with the grass trodden away about the trenches. */
@@ -1878,6 +1883,11 @@ namespace LandField
 				P.Rows = R;
 				P.Cell = Fd.Cell;
 				P.Wet = Runs1;
+				std::vector<uint8_t> Homes(Fd.Grounds.size(), 0);
+				for (size_t K = 0; K < Fd.Grounds.size(); ++K) Homes[K] = Fd.Grounds[K] == "buildings" || Fd.Grounds[K] == "suburb" || Fd.Grounds[K] == "industry" ? 1 : 0;
+				P.Built.assign(N, 0);
+				for (size_t K = 0; K < N; ++K)
+					if (const int G = Fd.Ground[K]; G >= 0 && static_cast<size_t>(G) < Homes.size()) P.Built[K] = Homes[static_cast<size_t>(G)];
 				P.Band = Band;
 				P.Res = Res;
 				P.Seed = Seed ^ 0x51E7;
@@ -4808,7 +4818,7 @@ namespace LandField
 		if (Off < -2.6 || Off > 1.4 || LookIs == LandScape::Look::Desert) return 0.0;
 		// (in beds some 10 to 30 m long with open water between, where the bank is low, thickest at the water's edge)
 		const double Bed = Smooth(0.0, 0.3, Noise(X / 19.0, Y / 19.0, Seed ^ 0x8EED) + 0.35 * Noise(X / 4.3, Y / 4.3, Seed ^ 0x8EEE));
-		return Bed * (1.0 - 0.85 * River.Steep(X, Y)) * Smooth(-2.6, -1.4, Off) * Smooth(1.4, 0.6, Off);
+		return Bed * (1.0 - 0.85 * River.Steep(X, Y)) * Smooth(-2.6, -1.4, Off) * Smooth(1.4, 0.6, Off) * Smooth(0.5, 0.1, River.Quay(X, Y));
 	}
 
 	void Ground::Impl::MakeBankPlants()
@@ -4824,7 +4834,7 @@ namespace LandField
 			{
 				const uint64_t H = Hash(Seed ^ 0xBA2C, static_cast<uint64_t>(I), static_cast<uint64_t>(J));
 				const double X = At.X0 + (I + Unit(H)) * Step, Y = At.Y0 + (J + Unit(Mix(H))) * Step, Off = River.Off(X, Y);
-				if (Off < 0.7 || Off > 6.5 || !InRaster(X, Y)) continue;
+				if (Off < 0.7 || Off > 6.5 || !InRaster(X, Y) || River.Quay(X, Y) > 0.2) continue;
 				const size_t P = Pix(X, Y);
 				if ((OccR[P] & (OcHouse | OcNear | OcWall | OcVehicle)) || LaneD[P] < 5.0) continue;
 				const int Cell = CellAt(X, Y);
@@ -5970,7 +5980,10 @@ namespace LandField
 		// The cut one: earth from the mud at its foot to the turf, washed in streaks, darkest just under the lip.
 		const double Lip = Smooth(1.35, 1.95, Off);
 		const Col Raw = Scaled(Soil, (0.86 + 0.16 * N2) * Lerp(1.0, 0.72, Smooth(0.9, 1.6, Off)));
-		const Col Cut = Mixed(Mixed(Silt, Raw, Smooth(0.05, 0.3, High)), C, Lip);
+		// (a town's: a wall of stone, wet and green at its foot, a paler coping along its top)
+		const double Town = River.Quay(X, Y);
+		const Col Stone = Varied(Mixed(Rgb(46, 50, 40), Mixed(Rgb(84, 80, 73), Rgb(74, 78, 60), Smooth(0.1, 0.5, N1)), Smooth(0.1, 0.9, High + 0.2 * N1)), (0.95 + 0.14 * N2) * (1.0 + 0.3 * Smooth(1.2, 1.7, Off) * Smooth(2.6, 1.9, Off)), 0.0);
+		const Col Cut = Mixed(Mixed(Mixed(Silt, Raw, Smooth(0.05, 0.3, High)), Stone, Town), C, Town > 0.0 ? Lerp(Lip, Smooth(1.9, 2.7, Off), Town) : Lip);
 		Col Is = Mixed(Beach, Cut, Face);
 		if (SnowLay)
 		{
@@ -8144,6 +8157,106 @@ namespace LandField
 	}
 
 	/**
+	 * A town's river wall (on trial, "riverwater"): where houses stand by the water its bank is a wall (LandRiver's Quay), and
+	 * here it is faced with stone, course on course of squared blocks of many sizes, no two of one tone, green and dark
+	 * where the water wets them, a few shot out; a coping of flat slabs along its top. Its line is the water's edge, cell by
+	 * cell of a raster 2 m wide.
+	 */
+	void Ground::Impl::LayRiverWalls()
+	{
+		constexpr double Face = -0.2, Back = 2.1, Slab = 0.2, Joint = 0.014;
+		const LandRiver::Water::Place At = River.PlaceOf(4.0, 2.0);
+		const auto Off = [this, &At](int I, int J) { return River.Off(At.X0 + I * At.Metre, At.Y0 + J * At.Metre) - Face; };
+		const Col Mortar = Rgb(50, 48, 42), Wet = Rgb(40, 45, 32);
+		for (int J = 0; J < At.H; ++J)
+			for (int I = 0; I < At.W; ++I)
+			{
+				const double X0 = At.X0 + I * At.Metre, Y0 = At.Y0 + J * At.Metre, MX = X0 + 0.5 * At.Metre, MY = Y0 + 0.5 * At.Metre;
+				if (!(MX > -Band && MY > -Band && MX < FW + Band && MY < FH + Band)) continue;
+				if (std::fabs(River.Off(MX, MY)) > 3.0) continue;
+				const double Town = River.Quay(MX, MY);
+				if (Town < 0.5) continue;
+				// (where the water's edge crosses the cell's four sides)
+				const double C[4] = { Off(I, J), Off(I + 1, J), Off(I + 1, J + 1), Off(I, J + 1) };
+				const V2 Corner[4] = { { X0, Y0 }, { X0 + At.Metre, Y0 }, { X0 + At.Metre, Y0 + At.Metre }, { X0, Y0 + At.Metre } };
+				V2 Ends[4];
+				int N = 0;
+				for (int K = 0; K < 4; ++K)
+				{
+					const double A = C[K], B = C[(K + 1) % 4];
+					if ((A < 0.0) == (B < 0.0)) continue;
+					const double T = A / (A - B);
+					Ends[N++] = { Lerp(Corner[K].X, Corner[(K + 1) % 4].X, T), Lerp(Corner[K].Y, Corner[(K + 1) % 4].Y, T) };
+				}
+				if (N != 2) continue;
+				const double Long = std::hypot(Ends[1].X - Ends[0].X, Ends[1].Y - Ends[0].Y);
+				if (Long < 0.05) continue;
+				// (Land: which way the bank lies)
+				const auto Inland = [this](V2 P) {
+					const double Gx = River.Off(P.X + 1.0, P.Y) - River.Off(P.X - 1.0, P.Y), Gy = River.Off(P.X, P.Y + 1.0) - River.Off(P.X, P.Y - 1.0), L = std::hypot(Gx, Gy);
+					return L > 1e-6 ? V2{ Gx / L, Gy / L } : V2{ 0.0, 0.0 };
+				};
+				const V2 Bankward[2] = { Inland(Ends[0]), Inland(Ends[1]) };
+				double Top[2];
+				for (int K = 0; K < 2; ++K) Top[K] = Land(Ends[K].X + Bankward[K].X * (Back - Face), Ends[K].Y + Bankward[K].Y * (Back - Face)) + 0.05;
+				const double Level = River.Level(MX, MY), Low = Level - 0.7;
+				if (std::min(Top[0], Top[1]) < Level + 0.5) continue;
+				const V3 Out{ -0.5 * (Bankward[0].X + Bankward[1].X), -0.5 * (Bankward[0].Y + Bankward[1].Y), 0.0 };
+				const uint64_t H = Hash(Seed ^ 0x9A77, static_cast<uint64_t>(I), static_cast<uint64_t>(J));
+				Builder B(TileList[TileAt(MX, MY)].Built);
+				const auto Place = [&Ends, &Out](double T, double Z, double By) { return V3{ Lerp(Ends[0].X, Ends[1].X, T) + Out.X * By, Lerp(Ends[0].Y, Ends[1].Y, T) + Out.Y * By, Z }; };
+				B.Quad1(Place(0.0, Low, 0.0), Place(1.0, Low, 0.0), Place(1.0, Top[1] - Slab, 0.0), Place(0.0, Top[0] - Slab, 0.0), Mortar, Out);
+				// (the courses lie at the same heights all along the river, higher ones lower down)
+				double Z0 = std::floor(Low / 2.0) * 2.0;
+				for (int Row = 0; Row < 40; ++Row)
+				{
+					constexpr double Highs[] = { 0.42, 0.36, 0.38, 0.30, 0.54 }; // (two metres in all)
+					const double Z1 = Z0 + Highs[Row % 5];
+					const uint64_t Hr = Hash(H, static_cast<uint64_t>(Row));
+					const int Blocks = std::max(1, static_cast<int>(std::lround(Long / (0.55 + 0.35 * Unit(Hr)))));
+					double T0 = 0.0;
+					for (int K = 0; K < Blocks; ++K)
+					{
+						const uint64_t Hb = Hash(Hr, static_cast<uint64_t>(K) + 7);
+						const double T1 = K + 1 == Blocks ? 1.0 : (K + 1 + 0.36 * (Unit(Hb) - 0.5)) / Blocks;
+						const double Up = std::min(Z1, Lerp(Top[0], Top[1], 0.5 * (T0 + T1)) - Slab), Under1 = std::max(Z0, Low);
+						if (Up > Under1 + 0.08 && Unit(Mix(Hb)) > 0.007)
+						{
+							// (at a cell's own ends most courses run on without a joint, or the joints would stand in one line)
+							const double Gap = Joint / Long, From = K > 0 || Row % 3 == 0 ? Gap : 0.0, To = K + 1 < Blocks || Row % 3 == 0 ? Gap : 0.0;
+							const double By = 0.02 + 0.045 * Unit(Hash(Hb, 1)), High = Under1 - Level, Tone = Unit(Hash(Hb, 2));
+							Col Stone = Varied(Mixed(Rgb(122, 114, 100), Rgb(96, 95, 90), 0.75 * Unit(Hash(Hb, 3))), 0.87 + 0.2 * Tone, 0.02 * (Unit(Hash(Hb, 4)) - 0.5));
+							Stone = Mixed(Stone, Wet, 0.75 * Smooth(0.7, 0.05, High + 0.35 * (Tone - 0.5)));
+							B.Quad(Place(T0 + From, Under1 + Joint, By), Place(T1 - To, Under1 + Joint, By), Place(T1 - To, Up - Joint, By), Place(T0 + From, Up - Joint, By), Scaled(Stone, 0.86), Scaled(Stone, 0.86), Stone, Stone, Out);
+						}
+						T0 = T1;
+					}
+					Z0 = Z1;
+					if (Z0 > std::max(Top[0], Top[1])) break;
+				}
+				// The coping: flat slabs from a hand over the wall's face to the ground behind it.
+				const Col Flag = Varied(Rgb(134, 128, 116), 0.86 + 0.22 * Unit(Hash(H, 91)), 0.0);
+				V3 Fore[2], Aft[2];
+				for (int K = 0; K < 2; ++K)
+				{
+					Fore[K] = { Ends[K].X - Bankward[K].X * 0.12, Ends[K].Y - Bankward[K].Y * 0.12, Top[K] };
+					Aft[K] = { Ends[K].X + Bankward[K].X * (Back - Face), Ends[K].Y + Bankward[K].Y * (Back - Face), Top[K] };
+				}
+				const V3 Drop{ 0.0, 0.0, Slab };
+				B.Quad1(Fore[0], Fore[1], Aft[1], Aft[0], Flag, { 0.0, 0.0, 1.0 });
+				B.Quad(Fore[0] - Drop, Fore[1] - Drop, Fore[1], Fore[0], Scaled(Flag, 0.72), Scaled(Flag, 0.72), Scaled(Flag, 0.9), Scaled(Flag, 0.9), Out);
+				B.Quad1(Fore[0] - Drop, Fore[1] - Drop, Place(1.0, Top[1] - Slab, 0.0), Place(0.0, Top[0] - Slab, 0.0), Scaled(Flag, 0.4), { 0.0, 0.0, -1.0 });
+				// (where the wall gives way to an open bank: its end)
+				if (Town < 0.8)
+					for (int K = 0; K < 2; ++K)
+					{
+						const V3 Away{ (Ends[K].X - Ends[1 - K].X) / Long, (Ends[K].Y - Ends[1 - K].Y) / Long, 0.0 };
+						B.Quad1({ Fore[K].X, Fore[K].Y, Low }, { Aft[K].X, Aft[K].Y, Low }, Aft[K], Fore[K], Scaled(Flag, 0.66), Away);
+					}
+			}
+	}
+
+	/**
 	 * What a burnt-out cottage left on the ground round its stove (on trial, "ruinash"; seen from the air on Brian's Mac,
 	 * 24 December: the kit's ruin stands on a flat, all but black oval, its edge as if cut out, and reads as a hole in the
 	 * ground). Laid on the ground as it is drawn, its own colour at every edge: inside the walls ash and char in drifts;
@@ -8717,6 +8830,186 @@ namespace LandField
 	}
 
 	/**
+	 * The same wood's top as a film shows it (the trial "filmtrees"; Brian, 24 December 2026, "Make it look great": the
+	 * Mac's Prokhorovka had its far woods on the skyline as table mountains, a level lid on sloping sides): lumpy with
+	 * crowns, a little lower than the trees that stand out of it, and raised only where the ring's next points (Apart
+	 * metres off) lie in the wood too, so that it falls away behind the trees along its edge (LineFarWoods) and never
+	 * slopes out in front of them.
+	 */
+	double Ground::Impl::FilmLid(double X, double Y, double Apart) const
+	{
+		const double Old = Canopy(X, Y);
+		if (Old <= 0.0) return 0.0;
+		for (const V2 D : { V2{ Apart, 0.0 }, V2{ -Apart, 0.0 }, V2{ 0.0, Apart }, V2{ 0.0, -Apart } })
+			if (!WoodsBeyond(X + D.X, Y + D.Y)) return 0.0;
+		const double Lumps = 2.6 * Noise(X / 14.0, Y / 14.0, Seed ^ 0xDD) + 1.8 * Noise(X / 41.0, Y / 41.0, Seed ^ 0xDE);
+		const double Top = Old * 0.74 + Lumps * Smooth(0.0, 12.0, Old);
+		return Top > 14.0 ? 14.0 + 0.25 * (Top - 14.0) : Top; // (never over the trees that stand out of it)
+	}
+
+	/** The colour of the woods beyond the tiles seen from the side: as from above, but greener than the dust makes the ground
+	 * ("gritty" browns a wood's top as if feet had been over it), and with the leaves down a haze of brown twigs, for the
+	 * snow lies under them and not on them (firs stay green). */
+	Col Ground::Impl::FarWoodSide(double X, double Y) const
+	{
+		const Col C = FarColour(X, Y);
+		if (!SnowLay && !LandScape::LeaflessOf(Fd, LookIs)) return bGritty ? Mixed(C, Scaled(FarBare(X, Y), 0.76), 0.7) : C;
+		if (C.G > C.R + 3.0) return C;
+		return Mixed(C, Rgb(72, 62, 54), 0.68);
+	}
+
+	/** A hedgerow beyond the tiles in the colours of the hedges and trees on them (the trial "filmtrees"): it kept its
+	 * bright summer green under the dust, in winter and in snow. */
+	Col Ground::Impl::FarHedgeSide(const Col& C, bool bTop) const
+	{
+		if (!SnowLay && !LandScape::LeaflessOf(Fd, LookIs)) return Scaled(Mixed(C, Rgb(70, 70, 44), bGritty ? 0.25 : 0.0), bGritty ? 0.74 : 0.9);
+		const Col Bare = Mixed(C, Rgb(72, 62, 54), 0.85);
+		return SnowLay && bTop ? Mixed(Bare, Rgb(206, 212, 220), 0.3 * std::clamp(SnowIs, 0.0, 1.0)) : Bare;
+	}
+
+	/**
+	 * The trees of the woods beyond the tiles (the trial "filmtrees"): along each wood's edge a ragged line of crowns 11 to
+	 * 18 m high, dark under them and light on top, and behind it, inside the wood, rows of crowns standing out of its top
+	 * (FilmLid). Strips swept into the ring's own meshes: no new mesh, material or draw. A point every 4 m near the tiles,
+	 * farther apart the farther out, to FarLine, where the haze has the rest.
+	 */
+	void Ground::Impl::LineFarWoods(const std::function<Mesh*(double, double)>& RingOf, double IX0, double IY0, double IX1, double IY1)
+	{
+		constexpr double Px = 16.0, FarLine = 3000.0, RowsTo = 1600.0, Step = 4.0;
+		const double WX0 = IX0 - FarLine, WY0 = IY0 - FarLine;
+		const int Across = static_cast<int>(std::ceil((IX1 - IX0 + 2.0 * FarLine) / Px)), Along = static_cast<int>(std::ceil((IY1 - IY0 + 2.0 * FarLine) / Px));
+		auto Off = [&](V2 P) { return std::hypot(std::max({ 0.0, IX0 - P.X, P.X - IX1 }), std::max({ 0.0, IY0 - P.Y, P.Y - IY1 })); };
+		auto Lab = [Across](std::vector<int32_t>& L, int I, int J) -> int32_t& { return L[static_cast<size_t>(J) * Across + I]; };
+		// How deep in a wood each square lies, in squares from its edge (0 in the open, -1 on the tiles).
+		std::vector<int32_t> Deep(static_cast<size_t>(Across) * Along);
+		for (int J = 0; J < Along; ++J)
+			for (int I = 0; I < Across; ++I)
+			{
+				const double X = WX0 + (I + 0.5) * Px, Y = WY0 + (J + 0.5) * Px;
+				const bool bTiles = X > IX0 && X < IX1 && Y > IY0 && Y < IY1;
+				Lab(Deep, I, J) = bTiles ? -1 : WoodsBeyond(X, Y) ? 99 : 0;
+			}
+		auto Shallower = [&](int I, int J, int DI, int DJ) {
+			const int A = I + DI, B = J + DJ;
+			int32_t& D = Lab(Deep, I, J);
+			if (D <= 0 || A < 0 || B < 0 || A >= Across || B >= Along) return;
+			const int32_t N = Lab(Deep, A, B);
+			if (N >= 0) D = std::min(D, N + 1);
+		};
+		for (int J = 0; J < Along; ++J)
+			for (int I = 0; I < Across; ++I)
+			{
+				Shallower(I, J, -1, 0);
+				Shallower(I, J, 0, -1);
+			}
+		for (int J = Along - 1; J >= 0; --J)
+			for (int I = Across - 1; I >= 0; --I)
+			{
+				Shallower(I, J, 1, 0);
+				Shallower(I, J, 0, 1);
+			}
+		std::vector<int32_t> Mask(Deep.size());
+		// (the edge itself, then rows of crowns some 30, 80 and 140 m in)
+		for (const int Row : { 0, 2, 5, 9 })
+		{
+			for (size_t K = 0; K < Deep.size(); ++K) Mask[K] = Deep[K] < 0 ? -1 : Deep[K] > Row ? 1 : 0;
+			for (const Boundary& B : TraceEdges(Mask, Across, Along, WX0, WY0, Px, [](int32_t A, int32_t Bq) { return A >= 0 && Bq >= 0 && A + Bq == 1; }))
+			{
+				Line L = Chaikin(Simplify(B.P, 0.6 * Px), 2);
+				const double Total = LineLength(L);
+				if (Total < (Row ? 120.0 : 40.0)) continue;
+				L = Resample(L, Step);
+				const V2 Mark = L[L.size() / 2];
+				const uint64_t Key = Hash(Seed ^ 0xF4B1, static_cast<uint64_t>(std::lround(Mark.X * 4.0) + 1000000), static_cast<uint64_t>(std::lround(Mark.Y * 4.0) + 1000000));
+				Rng R(Key);
+				// (a wood still green with the leaves down is a fir wood)
+				const Col Side = FarWoodSide(Mark.X, Mark.Y);
+				const double Firs = (SnowLay || LandScape::LeaflessOf(Fd, LookIs)) && Side.G > Side.R + 3.0 ? 0.9 : 0.2;
+				struct Crown
+				{
+					double S = 0.0, High = 0.0, Wide = 0.0, Tone = 1.0;
+					bool bFir = false;
+				};
+				std::vector<Crown> Crowns;
+				for (double S = R.Range(0.0, 6.0); S < Total; S += R.Range(4.5, 9.5))
+				{
+					Crown C;
+					C.S = S;
+					C.High = R.Range(11.0, 18.5);
+					C.Wide = R.Range(4.0, 6.5);
+					C.Tone = R.Range(0.82, 1.18);
+					C.bFir = R.Range(0.0, 1.0) < Firs;
+					Crowns.push_back(C);
+				}
+				// (a traced edge has its wood on one side all along)
+				int Left = 0;
+				for (size_t K = 1; K + 1 < L.size(); ++K)
+				{
+					const V2 Beside = Perp(Unit2(L[K + 1] - L[K - 1])) * (0.6 * Px);
+					auto Inside = [&](V2 P) {
+						const int I = static_cast<int>(std::floor((P.X - WX0) / Px)), J = static_cast<int>(std::floor((P.Y - WY0) / Px));
+						return I >= 0 && J >= 0 && I < Across && J < Along && Lab(Mask, I, J) == 1 ? 1 : 0;
+					};
+					Left += Inside(L[K] + Beside) - Inside(L[K] - Beside);
+				}
+				std::vector<Section> Secs;
+				size_t From = 0;
+				for (size_t K = 0; K < L.size(); ++K)
+				{
+					const double S = std::min(Total, static_cast<double>(K) * Step), Out = Off(L[K]);
+					if (Row && Out > RowsTo)
+					{
+						Sweep(Secs, RingOf);
+						Secs.clear();
+						continue;
+					}
+					const size_t Every = (Out < 700.0 ? 1 : Out < 1500.0 ? 2 : 3) + (Row ? 1 : 0);
+					if (K % Every != 0 && K + 1 != L.size()) continue;
+					while (From < Crowns.size() && Crowns[From].S < S - 7.0) ++From;
+					double High = 6.5 + 1.5 * Noise(S / 9.0, static_cast<double>(Key % 997), Seed ^ 0xF4B2), Tone = 0.86;
+					for (size_t C = From; C < Crowns.size() && Crowns[C].S < S + 7.0; ++C)
+					{
+						const Crown& Cr = Crowns[C];
+						const double D = std::fabs(S - Cr.S) / Cr.Wide;
+						if (D > 1.0) continue;
+						const double Z = Cr.High * (Cr.bFir ? 1.12 - 0.7 * D : 1.0 - 0.42 * D * D);
+						if (Z > High)
+						{
+							High = Z;
+							Tone = Cr.Tone * (Cr.bFir ? 0.78 : 1.0);
+						}
+					}
+					// (they rise with the wood's top over the first 30 m past the tiles, whose own trees stand there)
+					High *= 0.3 + 0.7 * Smooth(0.0, 30.0, Out);
+					const V2 Way = Unit2(L[std::min(K + 1, L.size() - 1)] - L[K > 0 ? K - 1 : 0]), Inward = Perp(Way) * (Left > 0 ? 1.0 : -1.0);
+					const V2 At = L[K] + Inward * (2.5 * Noise(S / 13.0, static_cast<double>(Key % 991), Seed ^ 0xF4B3));
+					const Col Leaves = Varied(FarWoodSide(L[K].X + Inward.X * 20.0, L[K].Y + Inward.Y * 20.0), Tone, 0.0);
+					// (from the wood's outside to its inside: the foot in the dark, the crown's shoulder, its top, and down behind;
+					// a row within has no foot to see)
+					struct Point
+					{
+						double Depth = 0.0, Up = 0.0, Light = 1.0;
+					};
+					const Point Edge[4] = { { 0.4, -3.0, 0.36 }, { -1.8, 0.62 * High, 0.8 }, { 1.0, High, 1.16 }, { 8.0, 6.5, 0.8 } };
+					const Point Within[3] = { { -4.0, 6.0, 0.6 }, { 0.0, High, 1.14 }, { 4.5, 6.0, 0.8 } };
+					const Point* const Of = Row ? Within : Edge;
+					const int Points = Row ? 3 : 4;
+					Section Sc;
+					for (int Q = 0; Q < Points; ++Q)
+					{
+						const Point& Pt = Of[Left > 0 ? Q : Points - 1 - Q];
+						const V2 P = At + Inward * Pt.Depth;
+						Sc.P.push_back({ P.X, P.Y, Land(P.X, P.Y) + Pt.Up });
+						Sc.C.push_back(Varied(Leaves, Pt.Light, 0.0));
+					}
+					Secs.push_back(std::move(Sc));
+				}
+				Sweep(Secs, RingOf);
+			}
+		}
+	}
+
+	/**
 	 * The ring: the country beyond the tiles out to RingOut past the field's edges, in tiles of about a kilometre whose
 	 * ground is 12.5 m apart near the field and 25, 50 and 100 m farther out (the haze has it all by then); its parcels
 	 * coloured by the same seeds as the band's, its woods raised to their canopy; and for the first kilometre its
@@ -8739,11 +9032,19 @@ namespace LandField
 		const std::vector<double> XE = Edges(IX0, IX1), YE = Edges(IY0, IY1);
 		const int NXT = static_cast<int>(XE.size()) - 1, NYT = static_cast<int>(YE.size()) - 1;
 		std::vector<int> Which(static_cast<size_t>(NXT) * NYT, -1);
+		const bool bFilm = Fd.FilmTrees();
 		auto RingZ = [this](double X, double Y) { return Land(X, Y) + Canopy(X, Y); };
 		Finer Shore; // (a river running on out there: its banks 4 m a point while the ring's own points are not too far apart)
 		Shore.Is = [this](double X0, double Y0, double Across) { return Across < 30.0 && OnShore(X0, Y0, Across); };
 		Shore.Shift = [](V2 P) { return P; };
-		auto RingCol = [this](double X, double Y) { return FarColour(X, Y); };
+		const bool bTwigs = SnowLay || LandScape::LeaflessOf(Fd, LookIs);
+		auto RingCol = [this, bFilm, bTwigs](double X, double Y) {
+			const Col C = FarColour(X, Y);
+			if (!bFilm || !WoodsBeyond(X, Y)) return C;
+			// (with the leaves down a wood's top is a coat of twigs, darker where it is thick: twice as mottled as leaves)
+			const double Coat = bTwigs ? 0.92 + 0.62 * Noise(X / 10.0, Y / 10.0, Seed ^ 0xDF) : 0.94 + 0.3 * Noise(X / 14.0, Y / 14.0, Seed ^ 0xDD);
+			return Varied(Mixed(C, FarWoodSide(X, Y), bTwigs ? 0.92 : 0.75), Coat, 0.0);
+		};
 		for (int J = 0; J < NYT; ++J)
 			for (int I = 0; I < NXT; ++I)
 			{
@@ -8767,7 +9068,10 @@ namespace LandField
 				G.NY = std::max(1, static_cast<int>(std::lround(G.SY / Spacing)));
 				G.Skirt = 2.0 + Spacing / 25.0;
 				Shore.By = Spacing < 20.0 ? 3 : 5;
-				GridMesh(T.Near, G, RingZ, RingCol, River.Empty() ? nullptr : &Shore);
+				const Finer* const Banks = River.Empty() ? nullptr : &Shore;
+				// ("filmtrees": near enough to be made out, a wood is a line of trees with a lumpy top behind it, LineFarWoods)
+				if (bFilm && Spacing < 90.0) GridMesh(T.Near, G, [this, Spacing](double X, double Y) { return Land(X, Y) + FilmLid(X, Y, Spacing); }, RingCol, Banks);
+				else GridMesh(T.Near, G, RingZ, RingCol, Banks);
 				Which[static_cast<size_t>(J) * NXT + I] = static_cast<int>(RingList.size());
 				RingList.push_back(std::move(T));
 			}
@@ -8778,6 +9082,7 @@ namespace LandField
 			const int K = Which[static_cast<size_t>(J) * NXT + I];
 			return K >= 0 ? &RingList[static_cast<size_t>(K)].Near : nullptr;
 		};
+		if (bFilm) LineFarWoods(RingOf, IX0, IY0, IX1, IY1);
 		if (Sp)
 		{
 			// The steppe has no hedgerows to the horizon. Its railway runs on: in full a kilometre past the tiles each way,
@@ -8871,7 +9176,8 @@ namespace LandField
 					const double Z = Land(P.X, P.Y) + (Q == 0 ? High : -0.4);
 					Sc.P.push_back({ P.X, P.Y, Z });
 					const double Tone = 0.9 + 0.2 * (0.5 + 0.5 * Noise(S / 6.0, static_cast<double>(Key % 991), Seed ^ 0xF4A4));
-					Sc.C.push_back(Q == 0 ? Varied(bTree ? CrownCol : RidgeCol, Tone, 0.0) : Varied(FarHedge, Tone * 0.9, 0.0));
+					const Col Leaves = Q == 0 ? Varied(bTree ? CrownCol : RidgeCol, Tone, 0.0) : Varied(FarHedge, Tone * 0.9, 0.0);
+					Sc.C.push_back(bFilm ? FarHedgeSide(Q == 0 ? Leaves : Scaled(Leaves, 0.8), Q == 0) : Leaves);
 				}
 				Secs.push_back(std::move(Sc));
 			}
@@ -10700,6 +11006,7 @@ namespace LandField
 		MakeFeet();
 		MakeTiles();
 		if (!Trench.Empty()) DigTrenches();
+		if (!River.Empty()) LayRiverWalls();
 		if (!River.Empty()) RiverSheet = River.Sheet([this](double X, double Y) { return Land(X, Y); });
 		MakeRing();
 		// (the grass thin and dry on a ruin's ashes)

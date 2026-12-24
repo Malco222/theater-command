@@ -1318,6 +1318,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
 	EngineOutRead(S.Show); // (an engine's death marked: the wing drop, the way lost, the airscrew run down; off, nothing changes)
 	ShipStruckRead(S.Show); // (a ship hit as the dive bomber's bomb lands on her; off, nothing changes)
+	S.Desk.SetLanded(S.Show.ShipStruck()); // (and the words on the screen wait for it too)
 	GunsTurnRead(S); // (the guns drawn turned to their fire, read once as the battle opens; off, nothing changes)
 	ShipFlakRead(S); // (the ships' wall of fire, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
@@ -1422,6 +1423,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
 	EngineOutRead(S.Show); // (an engine's death marked: the wing drop, the way lost, the airscrew run down; off, nothing changes)
 	ShipStruckRead(S.Show); // (a ship hit as the dive bomber's bomb lands on her; off, nothing changes)
+	S.Desk.SetLanded(S.Show.ShipStruck()); // (and the words on the screen wait for it too)
 	GunsTurnRead(S); // (the guns drawn turned to their fire, read once as the battle opens; off, nothing changes)
 	ShipFlakRead(S); // (the ships' wall of fire, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
@@ -2856,6 +2858,7 @@ void AAirBattle::ScarLand(double X, double Y, double Kilograms)
 		// (the picture and its three smaller copies, down to 64 m a pixel: above that a crater is lost in its pixel)
 		CampaignTextures::UpdateBoxAll(LandPictures[0], LandNear, Box[0], Box[1], Box[2], Box[3], 3);
 	}
+	TownScar(X, Y, Kilograms); // (the row "flySharpTown": the same on the finer picture over it; off, nothing)
 }
 
 void AAirBattle::HideTheTable()
@@ -5049,6 +5052,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	}
 	PlayEffects();
 	S.Desk.Struck(S.Show.Marks(), S.Show.MarksCut()); // (release 2: a raid on troops' column as drawn struck, for its words; returns at once on any other raid)
+	S.Desk.Landed(S.Show.Landed()); // (row flyShipStruck: the words keep to what the bombs have been seen to do; off, returns at once)
 	S.Desk.Write(Real, S.Show.Groups(), S.ClockTag, S.Words);
 	if (MetRealT < 0.0 && S.Desk.Head().Contact >= 0.0)
 	{
@@ -5063,6 +5067,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	AimEye(Real);
 	TimeEyeAim(Real); // (development only, -TheaterAirTimeEye=box or =far: the Mac's timing run; nothing without the word)
 	HomeStep(); // (the row "flyHomeField": the field under the opening's take-off, AirBattleHome.cpp)
+	TownStep(); // (the row "flySharpTown": the target's quarter painted finer, AirBattleTown.cpp)
 	Draw(Real);
 	// The effects kits' own frames in two halves (the production lead's FX2, the kit's TickBegin and TickEnd): each
 	// kit's Draw on a worker while the sky is painted, begun once the frame's shells, fires and trails are given and the
@@ -8750,6 +8755,12 @@ void AAirBattle::WarmUp()
 			WarmKeep.Add(Plain);
 			WarmKeep.Add(Ink);
 			Quad(TEXT("AirWarmLand"), Ink, true, false);
+			if (State->bSharpTown)
+			{
+				UMaterialInstanceDynamic* Town = TownInkOf(Plain);
+				WarmKeep.Add(Town);
+				Quad(TEXT("AirWarmTown"), Town, true, false);
+			}
 		}
 	}
 	if (PlaneInk)

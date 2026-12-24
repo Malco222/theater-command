@@ -227,6 +227,13 @@ namespace AirDesk
 		Said.clear();
 		Heard = AirHudWords::Feed();
 		HitNow = SunkNow = 0;
+		bHeld = false;
+		HeadRead = AirFeed::Top();
+		ShipsRead.clear();
+		HitBefore.clear();
+		SunkBefore.clear();
+		WorthShown = ChanceBefore = 0.0;
+		SunkTold = 0;
 		Turned = AirHudWords::Swing();
 		EngagedOnce.clear();
 		Ahead.clear();
@@ -284,15 +291,69 @@ namespace AirDesk
 		return MyIndex == 0;
 	}
 
+	void Desk::Landed(const AirShow::Show::Fallen& Shown)
+	{
+		if (!bLanded || !bStarted) return;
+		const AirFeed::Top& Is = HeadRead;
+		// The ships, each as she has been shown; at the end as the battle has them.
+		int Counted = 0, Seen = 0;
+		HitNow = SunkNow = 0;
+		for (const AirFeed::ShipRow& Row : ShipsRead)
+		{
+			const bool bSunk = Row.bSunk && (Is.bOver || SunkBefore.count(Row.Id) > 0 || Shown.Sunk.count(Row.Id) > 0);
+			const bool bHit = bSunk || (Row.Hits > 0 && (Is.bOver || HitBefore.count(Row.Id) > 0 || Shown.Hit.count(Row.Id) > 0));
+			HitNow += bHit ? 1 : 0;
+			SunkNow += bSunk ? 1 : 0;
+			if (!Row.bSunk || SunkBefore.count(Row.Id) > 0) continue;
+			++Counted;
+			Seen += bSunk ? 1 : 0;
+		}
+		// What the bombs count for: on ships, as the ships they sank have been seen to go; elsewhere, as the bombs land.
+		const double Share = Is.bOver ? 1.0 : Counted > 0 ? static_cast<double>(Seen) / Counted : std::clamp(Shown.Bombs, 0.0, 1.0);
+		WorthShown = std::min(Is.Worth, std::max(WorthShown, Is.Worth * Share));
+		bHeld = WorthShown < Is.Worth - 1e-6;
+		HeadNow = Is;
+		if (bHeld)
+		{
+			HeadNow.Worth = WorthShown;
+			// (the battle's own measure: src/battle/air/sim.ts, score())
+			HeadNow.Ratio = (Is.LostDef + WorthShown + 10.0) / (Is.LostAtt + 10.0);
+			HeadNow.Chance = ChanceBefore + (Is.Chance - ChanceBefore) * WorthShown / Is.Worth;
+		}
+		if (Share < 0.5) HeadNow.bCut = HeadNow.bRuined = false;
+		// (who is ahead is told as it turns: with a ship seen to go down, or once the last bomb is down, not at each bomb)
+		if (bHeld && SunkNow == SunkTold) return;
+		SunkTold = SunkNow;
+		const std::string News = Turned.Read(HeadNow.Ratio, HeadNow.Worth, HeadNow.LostAtt + HeadNow.LostDef, MyIndex);
+		Heard.Say("swing", News, MyIndex, -1, Turned.Way() > 0);
+	}
+
 	void Desk::Read(const AirFeed::Frame& View)
 	{
-		HeadNow = View.Head;
+		if (bLanded)
+		{
+			// (the staff's chance as it stood before the bombs counted for more)
+			if (!bStarted || (!bHeld && View.Head.Worth > HeadRead.Worth + 1e-6)) ChanceBefore = bStarted ? HeadRead.Chance : View.Head.Chance;
+			if (!View.ShipRows.empty()) ShipsRead = View.ShipRows;
+			if (!bStarted)
+			{
+				WorthShown = View.Head.Worth;
+				for (const AirFeed::ShipRow& Row : ShipsRead)
+				{
+					if (Row.Hits > 0 || Row.bSunk) HitBefore.insert(Row.Id);
+					if (Row.bSunk) SunkBefore.insert(Row.Id);
+				}
+			}
+			HeadRead = View.Head;
+		}
+		const bool bTell = !bLanded || !bStarted; // (else Landed does, this same frame)
+		if (bTell) HeadNow = View.Head;
 		bStarted = true;
 		// (release 2, a raid on troops: the view's marks are not read here, but from the show, as its pieces are drawn
 		// struck: Struck)
 		for (const auto& Pair : View.Head.Called) Called[Pair.first] = Pair.second;
 		for (const AirFeed::Label& L : View.Labels) LabelsNow[L.Id] = L;
-		if (!View.ShipRows.empty())
+		if (bTell && !View.ShipRows.empty())
 		{
 			HitNow = SunkNow = 0;
 			for (const AirFeed::ShipRow& Row : View.ShipRows)
@@ -301,6 +362,7 @@ namespace AirDesk
 				SunkNow += Row.bSunk ? 1 : 0;
 			}
 		}
+		if (bTell)
 		{
 			const std::string News = Turned.Read(HeadNow.Ratio, HeadNow.Worth, HeadNow.LostAtt + HeadNow.LostDef, MyIndex);
 			Heard.Say("swing", News, MyIndex, -1, Turned.Way() > 0);
@@ -664,7 +726,9 @@ namespace AirDesk
 		// the chance the staff give him his own, not the raider's)
 		const bool bDefending = DefendRead();
 		std::string Q = bSky || bDefending ? "Hand the fight to the staff?" : "Hand the raid to the staff?";
-		const double Yours = bDefending ? 1.0 - HeadNow.Chance : HeadNow.Chance;
+		// (SetLanded: the battle's own chance, not the one the bar shows while the bombs fall: he decides by it)
+		const double Raiders = bLanded ? HeadRead.Chance : HeadNow.Chance;
+		const double Yours = bDefending ? 1.0 - Raiders : Raiders;
 		if (!HeadNow.bFired) return Q + " No shot has been fired: they settle the whole raid at once. They give you about " + Percent(Yours) + " to win it.";
 		return Q + " They settle the rest at once, from where it stands now. They give you about " + Percent(Yours) + " to win it.";
 	}

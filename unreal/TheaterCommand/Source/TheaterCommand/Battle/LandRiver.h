@@ -30,6 +30,9 @@ namespace LandRiver
 		double Cell = 25.0;
 		/** 1 for a square of water, a bridge's and a blown bridge's among them. */
 		std::vector<uint8_t> Wet;
+		/** 1 for a square with houses on it (may be left empty): there the bank is a wall of stone, and the ground behind it
+		 * stays as it was, for the houses stand on it. */
+		std::vector<uint8_t> Built;
 		/** How far past the field's edges the near ground reaches, metres, and the raster's pixel. */
 		double Band = 250.0, Res = 2.0;
 		uint64_t Seed = 1;
@@ -60,6 +63,8 @@ namespace LandRiver
 		double Cut(double X, double Y, double Z) const;
 		/** 0 where the bank is a gentle beach, 1 where it is a cut face. */
 		double Steep(double X, double Y) const;
+		/** 1 where the bank is a town's, walled with stone, 0 in the open. */
+		double Quay(double X, double Y) const;
 		/** Which way it runs at a place in it (a unit way). */
 		void Runs(double X, double Y, double& OutX, double& OutY) const;
 

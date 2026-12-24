@@ -39,6 +39,7 @@ import { HAND_DOWN, handDownPrice } from './unitcards';
 import { theGroupName } from './groupname';
 import { QUICK, quick, quickNeeds, quickTurns, worksAreFactories } from './quickbuild';
 import { busyWords, buildsWing, captured, cityTurns, corpsTurns, kindSlot, pickSite, wingSite, worksAt } from './lines';
+import { joinsWords, noRoomAtAll, whyNoPlace } from './billets';
 
 export type Wing = 'ftr' | 'bmr';
 export type Hull = ShipClass | 'tp';
@@ -690,7 +691,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
       key: second ? `elite:${u.id}` : 'elite', group: 'army', ...(second ? { kind: u.kind } : {}), label: u.label, blurb: `${u.text} ${eliteRule(u)}`, size: plural(u.divs, 'division'), cost, months: corpsTurns(g, u.kind, at, eliteMonths(g, u)),
       upkeep: corpsUpkeep(u.kind, u.divs), at,
       note: at < 0 ? '' : `Forms up at ${g.regions[at].name}. ${eliteCount(g, nat, quick(g) ? u.id : undefined)} of ${u.most} in the field or on order.`,
-      why: no ?? (at < 0 ? noSite(g, nat, u.kind, need) : noMen(u.divs) ?? noRifles(u.divs) ?? poor(cost)),
+      why: no ?? (at < 0 ? noSite(g, nat, u.kind, need) : whyNoPlace(g, nat, u.kind, u.divs, at, true) ?? noMen(u.divs) ?? noRifles(u.divs) ?? poor(cost)),
       ...(held ? { tech: held.tech } : {}),
       ...menFor(u.divs),
       ...riflesFor(u.divs),
@@ -710,7 +711,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
       blurb: `The cadre of a ${orderNoun(c.kind)} whose men were folded into another: its staff, its name, its record and its honours. Raised again it is the same ${orderNoun(c.kind)} filled with new men, and it keeps ${Math.round(MANPOWER.fold.xp * 100)}% of what it knew.`,
       size: plural(c.divs, 'division'), cost: t.cost, months: corpsTurns(g, c.kind, at, t.months), upkeep: budgeted(g) ? corpsUpkeep(c.kind, c.divs) : 0, at,
       note: at < 0 ? '' : `Forms up at ${g.regions[at].name}, for ${Math.round(MANPOWER.fold.price * 100)}% of the price of a new ${orderNoun(c.kind)}.`,
-      why: whyNoCadre(g, nat, c) ?? (at < 0 ? (quick(g) ? noSite(g, nat, c.kind, needsOf(g, c.kind)) : 'There is no home ground left to raise troops on.') : noMen(t.divs) ?? noRifles(t.divs, c.kind) ?? poor(t.cost)),
+      why: whyNoCadre(g, nat, c) ?? (at < 0 ? (quick(g) ? noSite(g, nat, c.kind, needsOf(g, c.kind)) : 'There is no home ground left to raise troops on.') : whyNoPlace(g, nat, c.kind, t.divs, at, true) ?? noMen(t.divs) ?? noRifles(t.divs, c.kind) ?? poor(t.cost)),
       ...menFor(t.divs),
       ...riflesFor(t.divs),
     });
@@ -726,8 +727,9 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
     out.push({
       key: `corps:${kind}`, group: 'army', label: spec.label, blurb: spec.blurb, size: plural(spec.divs, 'division'), cost, months: corpsTurns(g, kind, at, spec.months),
       upkeep: budgeted(g) ? corpsUpkeep(kind, spec.divs) : 0, at,
-      note: at < 0 ? '' : `Forms up at ${where}${at !== sel && r && canRaiseKind(g, nat, r, kind) ? `: ${r.name} is busy` : need && at !== sel && r && canRaise(g, nat, r) ? `: ${r.name} has not the ${plural(need, 'factory', 'factories')} this needs` : ''}.${cost < listed ? ` Old guns wait in its depot: ${Math.round(HAND_DOWN.off * 100)}% off.` : ''}`,
-      why: held?.why ?? (at < 0 ? noSite(g, nat, kind, need) : noMen(spec.divs) ?? noRifles(spec.divs, kind) ?? poor(cost)),
+      note: at < 0 ? '' : joinsWords(g, nat, kind, spec.divs, at) || `Forms up at ${where}${at !== sel && r && canRaiseKind(g, nat, r, kind) ? `: ${r.name} is busy` : need && at !== sel && r && canRaise(g, nat, r) ? `: ${r.name} has not the ${plural(need, 'factory', 'factories')} this needs` : ''}.${cost < listed ? ` Old guns wait in its depot: ${Math.round(HAND_DOWN.off * 100)}% off.` : ''}`,
+      // (Where one division would still find room, the men come before the room: with none left it is men he wants, and a call-up brings them.)
+      why: held?.why ?? (at < 0 ? noSite(g, nat, kind, need) : noRoomAtAll(g, nat, kind, spec.divs, at) ?? noMen(spec.divs) ?? whyNoPlace(g, nat, kind, spec.divs, at) ?? noRifles(spec.divs, kind) ?? poor(cost)),
       ...(held ? { tech: held.tech } : {}),
       ...menFor(spec.divs),
       ...riflesFor(spec.divs),
@@ -744,7 +746,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
       key: 'para', group: 'army', label: p.label, blurb: p.blurb, size: plural(p.divs, 'division'), cost, months: paraMonths(g),
       upkeep: corpsUpkeep('inf', p.divs), at,
       note: at < 0 ? '' : `Forms up at ${g.regions[at].name}. ${paraCount(g, nat)} of ${p.most} in the field or on order.`,
-      why: held?.why ?? whyNoPara(g, nat) ?? (at < 0 ? noSite(g, nat, 'inf', 0) : noMen(p.divs) ?? noRifles(p.divs) ?? poor(cost)),
+      why: held?.why ?? whyNoPara(g, nat) ?? (at < 0 ? noSite(g, nat, 'inf', 0) : whyNoPlace(g, nat, 'inf', p.divs, at, true) ?? noMen(p.divs) ?? noRifles(p.divs) ?? poor(cost)),
       ...(held ? { tech: held.tech } : {}),
       ...menFor(p.divs),
       ...riflesFor(p.divs),
@@ -897,6 +899,7 @@ function tanksAbroad(g: Game, nat: string): Omit<Offer, 'poor'> | null {
   const why = !seller ? `No great power will sell tanks to ${theName(n)} now: each is at war with it or allied to its enemies.`
     : at < 0 ? 'There is no home ground left to receive them on.'
     : coming ? 'One shipment is on its way already: a second waits for it.'
+    : whyNoPlace(g, nat, 'arm', A.divs, at) !== null ? whyNoPlace(g, nat, 'arm', A.divs, at)
     : raisable(g, nat, A.divs) < 1 ? `${NO_MEN} to crew them.`
     : n.pp < cost ? POOR : null;
   return {

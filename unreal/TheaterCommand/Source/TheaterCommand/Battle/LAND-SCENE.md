@@ -534,6 +534,9 @@ water", "Make it look great".) A river was a blue paint on the ground's own swel
   meets nothing, the silt and the bed under it, ice with snow on it along the edge on a snow field. The battle has no mirror
   of its own (no screen-space one either), so the mirror is given as the water's own light, with the ambient occlusion at 0:
   the table's sky light mirrors a room.
+- Where the rules' squares by the water hold houses the bank is a town's (`LandRiver`'s `Quay`): one wall, the ground behind
+  it as high as it was, or the houses would hang over the slope; `LayRiverWalls` faces it with courses of stone and a
+  coping, into the tiles' own Built meshes.
 - Reeds and bulrushes (`Base::Reed`) stand within a few metres of the edge, willows and shrubs on the banks; corn keeps 20 m
   off; nothing stands in the water but reeds and the bridge's piers.
 - `-TheaterLandRiver=mirror,ripples,slow,pace,zenith,shade` tries other numbers on the Mac without a build. Without

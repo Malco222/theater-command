@@ -4372,3 +4372,81 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: the dust orange from inside before the bombardier's view ends; in the look back one burning quarter by the river under one
    leaning pall, black at its foot. Wrong: a black or glowing square on the ground, soot on the river, flames standing off the burnt
    houses, single torches with stalks, a jerk as the bombs land (the fires being caught), or a smooth orange fog over it.
+154. **The target seen close: one house at a time** (release 2, 24 December 2026; the row flySharpTown, ON for Brian's "Make this the new
+   go forward standard on all graphicw", on the terms of the card for the burning city: only if it looks right and battles stay smooth on the
+   MacBook Air, else off and Brian is told).
+   What was wrong: under the bomb sight and in the look back the city was one painted point for every 8 m, a blur (the Mac's pictures of
+   24 December show it too), so item 153's fires read as many small flames of one size sprinkled on a map, the houses' shells could
+   not be made out, and flames filmed from the side lay on the roofs like stickers.
+   - **The picture** (`Battle/AirBattleTown`, `AirLand::TownFrame`): the 4 km round the aim painted once more at 2 m a point by the same
+     painter, laid 0.6 m over the country's near sheet on that sheet's own cells. Asked for once the country lies and the
+     take-off's field is done with; painted on the pool's threads at the background's priority (5 s of one cloud core in all). If a fire
+     already burns by then it is left out, and the log says so. Bombs that fell meanwhile leave their holes on it as it is laid.
+   - **What the painter draws only finer than 4 m a point** (`AirLand.cpp`, `CloseUp`): an old town's crooked plots, roofs with their two slopes,
+     yards with their wings. Two old faults show at that size and are mended there: churches that stood in the river, and the
+     moat's ponds where it crosses it. At 8 m and coarser every picture is the same to the byte (Tools/air_ground).
+   - **What burns** (`Battle/AirCityHouses`): item 153's way from house to house (now shared, `AirCitySpread.h`), but each house is its own:
+     the fire breaks through its roof and the rooms glow, great blocks brightest and up to four minutes long, the small ones between a
+     quarter to one and a half; the streets stay dark. Then walls round black rooms, some grey with ash. Outside the great blocks it passes by one house in ten. No
+     water burns. A fire that could reach past the picture's edge burns on the near picture as before.
+   - **Its light** (`M_AirTown`, new in Tools/build_content.py): the picture's fourth byte says how hot a point glows, and the material
+     shines it `Fire` times (tc.Battle.TownFire, 2.5). Without the material the houses burn unlit, and the log says that.
+   - **Its flames** (`oil_fires.block`): a few great ones on the hottest blocks, many small ones between. `house_above` 0.15: to an eye
+     straight above, a flame filmed from the side fades to a trace and the glow in the houses is the fire.
+   - **The bombs' dust and spray** (`far.bombs`): `ground_lingers.town` 0.35, for the dust hung pale before the fires for two
+     minutes; `ground_light.water` 0.42 and looser spouts, for a stick of bombs in the river was a row of white balls. These two hold
+     with the row off as well, and Midway's bombs in the sea seen from far above have the looser, greyer spouts too.
+   Costs: 21 MB kept for its points and 22 MB on the chip; catching a fire 3 to 5 ms in its one frame, painting one 0.3 ms twice a second (a
+   cloud machine). The kit's pieces are as item 153's.
+   Off: -TheaterAirNoSharpTown (the ground as item 153 has it). On for a run: -TheaterAirSharpTown. The log: "the target seen close
+   (flySharpTown): 4.1 km square at 2 m a point, painted aside in ... s, laid ... s after it was asked for".
+   TC_REBUILD: nothing the first time (M_AirTown is made when missing); TC_REBUILD=M_AirTown after a change to it.
+   Tests: air_city_burn_test ("the target seen close: one house at a time", every recorded raid, the scene's side), Tools/fx_air_ends (the
+   dust and the river), Tools/air_ground, Tools/battle_fire and Tools/sea_fire (the same to the byte), graph_pin.py.
+   Look for: roofs and yards sharp under the bomb sight; rows of houses glowing with dark streets between them, bright through the
+   smoke; in the look back glowing blocks by the river, black shells beside them. Wrong: a sharp square with an edge where the coarse town
+   begins, the ground flickering as the eye moves (the two sheets fighting), a jerk in the flyover as it is laid, burning houses that are
+   white or plain orange paint (turn tc.Battle.TownFire down or up), black squares, or fewer pictures a second than without it.
+155. **The words wait for the bombs** (release 2, 24 December 2026; a mend of item 148's row flyShipStruck, ON; no row of its own).
+   What was wrong: at Midway the line at the top said "sunk: 3" and gave the staff's odds for a won battle while the torpedoes were still in
+   the water (the Mac's film of 24 December). The battle counts all that a raid's bombs will do in the moment they are let go, and the
+   screen told it 58 to 65 real seconds before the picture did: a film with its ending read out first.
+   - **What has landed** (`AirShow::Show::Landed`, told to `AirDesk::Desk` each frame): the share of the raid's bombs that are down, with
+     about a stick still to come for each bomber on her run with her doors open; which ships have been seen struck, and which seen to sink.
+   - **What the words do with it**: ships hit and sunk are counted as they are seen; what the bombs count for, who is ahead, and the staff's
+     chance go up with them, on a town with the bombs that land. Until then the line says "The attack on the ships is going in", or "The
+     bombs are falling" over a town. A railway cut or a works wrecked is told once half the bombs are down, and its smoke rises then.
+   - **What stays the battle's own**: the odds in the question "Hand the raid to the staff?", since the player decides by them; and at
+     the battle's end every number is the battle's, whatever has been drawn.
+   Off: flyShipStruck off, or -TheaterAirNoShipStruck: every word as before, to the byte.
+   Tests: air_ship_struck_test ("the words wait for the bombs", on Midway, Oahu, Bremen and the fleets), Tools/air_screen/hud_words.sh.
+   Look for: at Midway the line at the top counts a carrier only as she is hit in the picture, one after another. Wrong: "sunk" before a hit is
+   seen, a count that stands still after the last carrier is hit, or numbers on the closing screen other than the battle's report.
+156. **An aircraft blowing up, and a fire put out, in filmed smoke** (release 2, 24 December 2026; with the filmed fires, row airfire, ON;
+   no row of its own). The owner of the burning carrier's first picture: "Make this the new go forward standard on all graphics".
+   What was wrong, on the Mac's films of 24 December: the instant a bomber blew up she was "a stack of brown bubbles", since the torn
+   fireball's clumps have one colour each and a hard edge; and where an engine's fire went out, the extinguisher's white strip lay as a
+   solid band from the wing to past her tail.
+   - **The blast** (`TheaterFxCore`'s `FilmBlast`, in place of `TornFireball`): 22 to 39 billows of the sea fire's filmed smoke, each one
+     billow for its whole life. Born white-hot and thrown out from the middle, its skin goes through orange and red to black within about a
+     second while the fire still shows in its folds, and then it is the black smoke that hangs, thinning over half a minute. A thick middle
+     and four to six arms of smaller and smaller billows, so she tears and is never a ball. The burning pieces, sparks and lamp are as they were.
+     The trick, for whoever wants it elsewhere: a filmed smoke piece's own colour may be brighter than white and its under-glow (Films()'
+     sixth number) may pass 1, so smoke can be alight without a new material. `air_debris.explode.film_s` (0.4) is how long the
+     fire lasts, `film_hot` (1) how bright; neither is written in the recipe.
+   - **The fire put out** (`air_trails.doused` and `.streak`: `film_colour`, `film_alpha`, `film_over_s`, `film_long`): the same torn billows as the fire's,
+     going from its black to a dirty grey within a second and on into the dead engine's thin smoke, one trail without a seam. Nothing white.
+     Every engine that is out trails this streak now, near the eye; far off it is the soft strip it was.
+   Off: tc.Battle.AirFire 0, or the row airfire: both as before, to the byte. TC_REBUILD: nothing.
+   Tests: Tools/battle_fire ("blows up": white-hot at once, black in three seconds, one to three spans across, gone in fifteen to forty
+   seconds, no two alike; "a fire put out": nothing paler than a mid grey, no gap, no step in its shade), Tools/fx_air_ends, fx_air_ten,
+   fx_lamps, sea_fire, convoy_looks. Pictures: 16 and 17 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: over Bremen or Midway a flash, a ragged orange burst with black arms, a black cloud left behind the formation. Wrong: brown
+   or cream balls with an edge, a square or a cut edge in the fireball, a white strip behind a dead engine, fewer pictures a second with
+   several going up at once.
+157. **The note under the pointer goes away** (release 2, 24 December 2026; row flyClearHud, ON). What was wrong: "303rd Bomb Group ...
+   Click to watch it" stood over the picture for as long as the mouse lay still. Now what the pointer rests on says what it is after a fifth
+   of a second, stays twice as long as it takes to read (4 to 12 s), fades, and comes again when the mouse moves; a click ends it at once. A
+   squadron that flies under a mouse lying still says nothing. (`AirHudWords::HintShown`, `SAirBattleScreen::PaintHint`; it goes by the
+   clock on the wall, so it goes while the battle is paused too.)
+   Tests: Tools/air_screen/hud_words.sh. Look for: rest the mouse on a card, and in about ten seconds the note is gone.
