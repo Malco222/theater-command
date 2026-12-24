@@ -537,6 +537,9 @@ describe('the Soviet Union: a rival on its border', () => {
     expect(demandOnPlayer(g)).toMatchObject({ rival: 'land' });
     addCorps(g, 'SOV', 'Sakhalin Corps', 'inf', C.thin + 1, 'North Sakhalin', {});
     expect(moment(g, japans(g))).toBeNull();
+    // (the list keeps the place in its title, though "IS" no longer fits beside so long a name)
+    opening(g);
+    expect(row(g)!.t).toBe('JAPAN HELD OFF AT NORTH SAKHALIN');
   }, 600000);
 });
 
