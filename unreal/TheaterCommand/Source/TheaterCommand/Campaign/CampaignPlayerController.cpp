@@ -15274,6 +15274,19 @@ void ACampaignPlayerController::OrderTo(int32 RegionId, const FVector* CarriedFr
 				Notify(Why, 10.0);
 				return;
 			}
+			// (Release 2, the Mac's pictures of 23 December 2026.) A coast across the water: "They cannot get there" is
+			// untrue where the ships could take them this month, so the line names the button that does it. The one place
+			// is asked first, for the whole list is the longer question; an army with no way by sea hears the old line.
+			if (Session->WhyNotBySea(PickedCorps, RegionId).IsEmpty())
+			{
+				TArray<int32> Ports, Beaches;
+				Session->SeaReach(PickedCorps, Ports, Beaches);
+				if (Ports.Contains(RegionId) || Beaches.Contains(RegionId))
+				{
+					Notify(TEXT("They cannot march there this month. By sea they can: press BY SEA on the army's bar, then right-click there again."), 9.0);
+					return;
+				}
+			}
 		}
 		if (bBySea)
 		{
@@ -16305,7 +16318,12 @@ namespace
 		// (He has read your book, release 2, foreseen.ts: its two lines, "Your habit" the warning one failed attack ahead
 		// and "Expected" the defence waiting for him, are among the lines that matter most. A warning folded away behind
 		// SHOW ALL LINES warns nobody. Neither line is ever on a ticket while that rule is off.)
-		static const TCHAR* const Key[] = { TEXT("Forces"), TEXT("Troops"), TEXT("Dug in"), TEXT("Supply"), TEXT("Earlier attacks"), TEXT("Weight of attack"), TEXT("Your habit"), TEXT("Expected") };
+		// (Release 2, the Mac's pictures of 23 and 24 December 2026.) So are the lines that answer an order of the
+		// player's own: radio silence, and the surprise it was kept for or why there is none (radiosilence.ts), the storm an army waited for
+		// (stormwait.ts), and after the battle what the prisoners say (spychecks.ts). They were folded away, and the card
+		// never told the player that the month's waiting had paid. Each is on a ticket only when its order was given.
+		static const TCHAR* const Key[] = { TEXT("Forces"), TEXT("Troops"), TEXT("Dug in"), TEXT("Supply"), TEXT("Earlier attacks"), TEXT("Weight of attack"), TEXT("Your habit"), TEXT("Expected"),
+			TEXT("Radio silence"), TEXT("Surprise"), TEXT("No surprise yet"), TEXT("Under the storm"), TEXT("Prisoners talk") };
 		TArray<FString> Lines, Main;
 		for (const FTicketLine& Line : Ticket)
 		{
