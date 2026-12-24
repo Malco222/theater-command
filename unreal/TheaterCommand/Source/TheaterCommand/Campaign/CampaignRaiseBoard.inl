@@ -73,6 +73,17 @@ static int32 RaiseSign(const FString& Kind)
 	return Sign ? *Sign : 10;
 }
 
+/** One of those signs drawn. A factory's is the very picture the map hangs beside a town's name (Campaign/FactorySign.h), so that a card's need and the place on the map are one sign. */
+static TSharedRef<SWidget> RaiseIcon(int32 Sign, float Size, float Weight, const FLinearColor& Ink)
+{
+	const FSlateBrush* const Works = Sign == 41 ? TheaterFactorySign::Brush() : nullptr;
+	if (Works)
+	{
+		return SNew(SBox).WidthOverride(Size).HeightOverride(Size)[SNew(SImage).Image(Works).ColorAndOpacity(Ink)];
+	}
+	return SNew(SLineIcon).Kind(Sign).Size(Size).Weight(Weight).Ink(Ink);
+}
+
 /**
  * The studio's model for a unit, in its own country's dress: the tank, the gun and the lorry it has by now, its fighter and
  * its bomber, its ships; and the crews with the country's own machine gun, mortar and anti-tank gun ("Team:GER:HmgMG34").
@@ -176,7 +187,7 @@ TSharedRef<SWidget> RaiseNeedSigns(const FRaiseUnit& Unit)
 			continue;
 		}
 		TSharedRef<SHorizontalBox> Each = SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SLineIcon).Kind(RaiseSign(Need.Kind)).Size(13.0f).Weight(1.2f).Ink(Need.bOk ? Brass : Cream)];
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[RaiseIcon(RaiseSign(Need.Kind), 13.0f, 1.2f, Need.bOk ? Brass : Cream)];
 		if (Need.Count > 0)
 		{
 			Each->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(3.0f, 0.0f, 0.0f, 0.0f)
@@ -351,7 +362,7 @@ TSharedRef<SWidget> RaiseNeedLine(const FRaiseNeed& Need)
 				]
 			]
 		]
-		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0.0f, 1.0f, 8.0f, 0.0f)[SNew(SLineIcon).Kind(RaiseSign(Need.Kind)).Size(17.0f).Weight(1.4f).Ink(Need.bOk ? Brass : Cream)]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0.0f, 1.0f, 8.0f, 0.0f)[RaiseIcon(RaiseSign(Need.Kind), 17.0f, 1.4f, Need.bOk ? Brass : Cream)]
 		+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Top)[Words];
 }
 
@@ -502,13 +513,13 @@ TSharedRef<SWidget> RaisePlace(const FRaiseSlot& Place, const FString& Tag)
 			[
 				SNew(SBorder).BorderImage(&Look.SlotFree).Padding(FMargin(0.0f)).HAlign(HAlign_Center).VAlign(VAlign_Center)
 				[
-					SNew(SLineIcon).Kind(RaiseSign(Place.Slot)).Size(17.0f).Weight(1.2f).Ink(Faint)
+					RaiseIcon(RaiseSign(Place.Slot), 17.0f, 1.2f, Faint)
 				]
 			];
 	}
 	const bool bGoing = Place.Slot == TEXT("new"); // (a factory or a shipyard going up: a place to come)
 	TSharedRef<SWidget> Inside = bGoing
-		? StaticCastSharedRef<SWidget>(SNew(SBox).WidthOverride(Across - 2.0f).HeightOverride(High - 2.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(SLineIcon).Kind(Place.Name.Contains(TEXT("yard")) ? 43 : 41).Size(17.0f).Weight(1.2f).Ink(BrightBrass)])
+		? StaticCastSharedRef<SWidget>(SNew(SBox).WidthOverride(Across - 2.0f).HeightOverride(High - 2.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)[RaiseIcon(Place.Name.Contains(TEXT("yard")) ? 43 : 41, 17.0f, 1.2f, BrightBrass)])
 		: RaisePicture(Tag, Place.Id, Across - 2.0f, High - 2.0f, false);
 	const FString Tip = FString::Printf(TEXT("%s: ready in %s.%s"), *Place.Name, *RaiseTurns(Place.Left), Place.Act.IsEmpty() ? TEXT("") : TEXT(" Press to take the order back; the money is returned."));
 	return SNew(SBox).WidthOverride(Across).HeightOverride(High)
@@ -643,7 +654,7 @@ TSharedRef<SWidget> RaiseOrders(const FHomeBoard& Board, const FString& Tag)
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[
 				Each.Unit.IsEmpty()
-					? StaticCastSharedRef<SWidget>(SNew(SBox).WidthOverride(92.0f).HeightOverride(56.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(SLineIcon).Kind(41).Size(30.0f).Weight(1.4f).Ink(Brass)])
+					? StaticCastSharedRef<SWidget>(SNew(SBox).WidthOverride(92.0f).HeightOverride(56.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)[RaiseIcon(41, 30.0f, 1.4f, Brass)])
 					: RaisePicture(Tag, Each.Unit, 92.0f, 56.0f, false)
 			]
 			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(12.0f, 0.0f, 0.0f, 0.0f)
