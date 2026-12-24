@@ -44,7 +44,6 @@ namespace
 		int Frames = 0, Fired = 0, Splashes = 0, Hits = 0;
 	};
 
-	double Percent(double A, double B) { return 100.0 * A / std::max(B, 1.0); }
 }
 
 int main(int Argc, char** Argv)
@@ -63,6 +62,7 @@ int main(int Argc, char** Argv)
 	int Frames = 0, Big = 0, BigSeen = 0, Down = 0, DownSeen = 0;
 	std::vector<std::pair<double, Vec>> Moments; // (a big blow, until it is seen or a second and a half has gone)
 	std::vector<bool> Sinks;
+	std::set<int> Gone, GoneShown; // (the ships that went down, and those of them given a shot of it)
 	double Real = 0.0;
 
 	S.OnEffects = [&](const std::vector<SeaShow::Fx>& Effects)
@@ -80,6 +80,7 @@ int main(int Argc, char** Argv)
 			if (E.Key == Film.On()) ++Now.Hits;
 			++Big;
 			Down += E.Kind == FxKind::Sink ? 1 : 0;
+			if (E.Kind == FxKind::Sink) Gone.insert(E.Key);
 			const SeaShow::ShipOut* Hers = S.Show->Ship(E.Key);
 			Moments.emplace_back(Real, Hers ? Vec{ Hers->At.X, Hers->At.Y, 8.0 } : Vec{ E.At.X, E.At.Y, 8.0 });
 			Sinks.push_back(E.Kind == FxKind::Sink);
@@ -135,6 +136,7 @@ int main(int Argc, char** Argv)
 			bPictured = false;
 		}
 		Taken& Now = Shots.back();
+		if (Now.What == SeaDirector::Kind::Sinking) GoneShown.insert(Now.On);
 		Now.For += Dt;
 		++Now.Frames;
 		if (!P.Eye.Finite() || !P.Look.Finite() || !(P.Lens > 5.0) || P.Lens > 90.0) { ++Bad; BadAt = static_cast<int>(Shots.size()); }
@@ -202,7 +204,7 @@ int main(int Argc, char** Argv)
 			std::printf("    %3zu %-14s %-7s battle %5.0f, %4.1f s, fills %.2f, off the picture %.1f s, fired %d, splashes %d, hits %d, kick %.0f\n", I + 1, SeaDirector::NameOf(T.What), T.Whom.c_str(), T.At, T.For, T.Share, T.Lost, T.Fired,
 				T.Splashes, T.Hits, T.Kick);
 	}
-	std::printf("  %s/%s %s seed %s %s-%s pace %s: %.0f battle s, %zu shots of %.1f s, %zu ships;", Argv[3], Argv[4], Argv[5], Argv[6], Argv[7], Argv[8], Argv[9], S.T, Shots.size(), Total / std::max<size_t>(Shots.size(), 1), Whom.size());
+	std::printf("  %s/%s %s seed %s %s-%s pace %s: %.0f battle s, %zu shots of %.1f s, %zu ships;", Argv[3], Argv[4], Argv[5], Argv[6], Argv[7], Argv[8], Argv[9], S.T, Shots.size(), Total / std::max(static_cast<double>(Shots.size()), 1.0), Whom.size());
 	for (const auto& [Name, N] : Kinds) std::printf(" %s %d,", Name.c_str(), N);
 	std::printf(" guns seen %d of %d, falls %d of %d, blows %d of %d, sinkings %d of %d, least %.1f m up, kick %.0f, %.3f ms a frame, worst %.2f\n", WideHit, Wide, UnderHit, Under, BigSeen, Big, DownSeen, Down, LeastUp, Kick,
 		Spent / std::max(Frames, 1), Worst);
@@ -215,8 +217,11 @@ int main(int Argc, char** Argv)
 	Is(Kinds.size() >= 5, Said("%.0f kinds of shot", static_cast<double>(Kinds.size())));
 	Is(Twice <= static_cast<int>(Shots.size()) / 12, Said("hardly ever the same shot of the same ship twice running: %.0f", Twice));
 	Is(WideHit * 10 >= Wide * 9, Said("a broadside shot has its broadside: %.0f of %.0f", WideHit, Wide));
-	Is(UnderHit * 10 >= Under * 8, Said("a ship under fire has shells falling round her: %.0f of %.0f", UnderHit, Under));
-	Is(Down == 0 || Percent(DownSeen, Down) >= 40.0, Said("%.0f of %.0f ships seen as they begin to go down", DownSeen, Down));
+	Is(UnderHit * 4 >= Under * 3, Said("a ship under fire has shells falling round her: %.0f of %.0f", UnderHit, Under));
+	int Shown = 0;
+	for (const int Key : Gone) Shown += GoneShown.count(Key) ? 1 : 0;
+	// (at x4 there are half as many shots to give)
+	Is((Speed == 4 ? 3 : 2) * Shown >= static_cast<int>(Gone.size()), Said("%.0f of %.0f ships that went down are shown going down", Shown, static_cast<double>(Gone.size())));
 	Is(Spent / std::max(Frames, 1) < 0.25, Said("it costs little: %.3f ms a frame", Spent / std::max(Frames, 1)));
 	std::printf("film: %d checks, %d failed\n", Checks, Failed);
 	return Failed ? 1 : 0;

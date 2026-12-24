@@ -1005,7 +1005,7 @@ namespace SeaAdmiral
 	bool Desk::Inner::Rushing() const
 	{
 		if (bWaiting || bOver || bEnded || !bBegun) return false;
-		return Broken >= 0 ? !bChaseHand : bQuiet && !bApproachHand;
+		return Broken >= 0 ? !bChaseHand : bQuiet && !bApproachHand && (bRaidWaved || Now >= RaidUntil);
 	}
 
 	double Desk::Inner::PaceNow() const
@@ -1423,7 +1423,7 @@ namespace SeaAdmiral
 			if (bHeld) { bHeld = false; PaceAt = Now; Ring("tick"); Learn(2); }
 			else if (Rushing()) Say("\xC3\x97" "8 is the fastest.", 1.8);
 			else if (Speed < 4) SetSpeed(Speed * 2);
-			else if (bQuiet || Broken >= 0) { (Broken >= 0 ? bChaseHand : bApproachHand) = false; PaceAt = Now; Ring("tick"); }
+			else if (bQuiet || Broken >= 0) { (Broken >= 0 ? bChaseHand : bApproachHand) = false; bRaidWaved = true; PaceAt = Now; Ring("tick"); }
 			else Say("\xC3\x97" "4 is the fastest while the guns fire.", 1.8);
 			return true;
 		}
@@ -1686,6 +1686,23 @@ namespace SeaAdmiral
 				P->SFace = S.Face;
 				P->SLong = S.Long > 1.0 ? S.Long : Rule::Long[static_cast<int>(P->What)];
 			}
+		int Raided = 0; // (1 his ships, 2 theirs)
+		for (const Stand& S : Ships)
+			if (const Piece* P = Find(S.Piece); P && S.bShown && S.bRaided && Raided != 1) Raided = P->bMine ? 1 : 2;
+		if (Raided && !bWaiting && !bOver && !bEnded)
+		{
+			// (a lull of half a minute between two waves is one raid)
+			if (Now - RaidUntil > 25.0)
+			{
+				bRaidWaved = false;
+				if (Raided == 1) Ring("bell");
+				const char* Words = Raided == 1 ? "AIRCRAFT OVER YOUR FLEET" : "YOUR AIRCRAFT ARE GOING IN";
+				// (once the guns are at it the pace is as he set it)
+				if (bQuiet) SlowDown(Words);
+				else Announce(Words, 2.5);
+			}
+			RaidUntil = Now + 4.0;
+		}
 		// (the news ages only while the battle runs, so what he stopped to read stays)
 		if (PaceNow() <= 0.0 && !bEnded)
 			for (News& N : Said) N.Born += Dt;

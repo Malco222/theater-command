@@ -9,6 +9,7 @@
 #include "Battle/SeaAdmiral.h"
 #include "Battle/SeaAdmiralScreen.h"
 #include "Battle/SeaBattleScreen.h"
+#include "Battle/SeaDirector.h"
 #include "Battle/SeaLive.h"
 #include "Battle/SeaLiveDrive.h"
 #include "Battle/SeaLiveEye.h"
@@ -39,6 +40,8 @@ struct FSeaLivePart
 {
 	SeaLive::Action Action;
 	SeaLiveEye::Keeper Camera;
+	/** The film's own camera, while he watches it (C). */
+	SeaDirector::Director Film;
 	SeaFreeEye::Hands Hands;
 	std::vector<SeaAdmiral::Stand> Stands;
 	/** (for the check's drive) Whose each of Stands is: 0 the attacker's, 1 the defender's. */
@@ -254,6 +257,11 @@ bool ASeaBattle::StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT)
 	return true;
 }
 
+void ASeaBattle::LiveNote(const SeaShow::Show& Show, double BattleT)
+{
+	LivePart->Film.Note(Show.Effects, BattleT);
+}
+
 void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& From, FVector& To, double& Lens, bool& bOutCut)
 {
 	FSeaLivePart& L = *LivePart;
@@ -285,8 +293,24 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	In.Sea = &FreeFloor;
 	In.BoardSize = Show.Board().Size;
 	In.Ceiling = FreeCeiling;
-	L.Seen = L.Camera.Frame(In, Desk, L.Hands, nullptr);
-	FreeHero = L.Camera.Following();
+	const bool bFilm = Desk.Looking() == SeaAdmiral::View::Film;
+	SeaLiveEye::Shot Filmed;
+	if (bFilm)
+	{
+		// (where the sun stands on the board: a ship lit from the side has a shape)
+		const FVector Sun = bFieldDay ? DayKeyWay() : (Stage ? Stage->TowardSun() : FVector::ZeroVector);
+		const FVector Origin = World(0.0, 0.0, 0.0);
+		const double East = FVector::DotProduct(Sun, World(1.0, 0.0, 0.0) - Origin), North = FVector::DotProduct(Sun, World(0.0, 1.0, 0.0) - Origin);
+		L.Film.bSun = East * East + North * North > 1.0e-6;
+		L.Film.SunFrom = L.Film.bSun ? FMath::RadiansToDegrees(FMath::Atan2(East, North)) : 0.0;
+		Filmed = L.Film.Frame(In, BattleT);
+	}
+	else
+	{
+		L.Film.Leave();
+	}
+	L.Seen = L.Camera.Frame(In, Desk, L.Hands, bFilm ? &Filmed : nullptr);
+	FreeHero = bFilm ? L.Film.On() : L.Camera.Following();
 	bOutCut = L.Seen.bCut;
 	From = World(L.Seen.Eye.X, L.Seen.Eye.Y, L.Seen.Eye.Z);
 	To = World(L.Seen.Look.X, L.Seen.Look.Y, L.Seen.Look.Z);

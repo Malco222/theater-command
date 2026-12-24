@@ -4,6 +4,7 @@
 // (Battle/SeaLive), the show, the admiral's desk and the camera, in the order ASeaBattle runs them each frame.
 
 #include "Battle/SeaAdmiral.h"
+#include "Battle/SeaDirector.h"
 #include "Battle/SeaLive.h"
 #include "Battle/SeaLiveEye.h"
 
@@ -102,7 +103,8 @@ namespace LiveBench
 		std::string Why;
 		/** Called with the frame's effects before they are cleared (the film camera's tests, the pictures). */
 		std::function<void(const std::vector<SeaShow::Fx>&)> OnEffects;
-		/** The film's picture while the desk looks at the film; none: the desk's film is not given one. */
+		/** The game's own film camera, and another's picture in its place while the desk looks at the film. */
+		SeaDirector::Director Reel;
 		std::function<SeaLiveEye::Shot(double Dt)> Film;
 
 		SeaLiveEye::Seen Looking(double Dt) const
@@ -156,9 +158,11 @@ namespace LiveBench
 			Show->Advance(T);
 			SeaLive::StandsOf(*Show, Long, Stands);
 			SeaLiveEye::Shot Filmed;
-			const bool bFilm = Film && D.Looking() == SeaAdmiral::View::Film;
-			if (bFilm) Filmed = Film(Dt);
+			const bool bFilm = D.Looking() == SeaAdmiral::View::Film;
+			Reel.Note(Show->Effects, T);
 			if (OnEffects) OnEffects(Show->Effects);
+			if (bFilm) Filmed = Film ? Film(Dt) : Reel.Frame(Looking(Dt), T);
+			else Reel.Leave();
 			Show->Effects.clear();
 			Seen = Camera.Frame(Looking(Dt), D, Hands, bFilm ? &Filmed : nullptr);
 			D.Room(Wide, High, 1.0);

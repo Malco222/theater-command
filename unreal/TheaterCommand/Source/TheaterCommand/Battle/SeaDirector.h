@@ -100,9 +100,13 @@ namespace SeaDirector
 		static const SeaShow::ShipOut* Afloat(const SeaLiveEye::Seen& In, int Key);
 		static double LongOf(const SeaLiveEye::Seen& In, const SeaShow::ShipOut& Ship);
 		void Look(const SeaLiveEye::Seen& In, double BattleT, std::vector<Beat>& Out) const;
+		static void Idles(const SeaLiveEye::Seen& In, double Since, std::vector<Beat>& Out);
 		bool Begin(const SeaLiveEye::Seen& In, const Beat& From);
-		/** The shot of a ship from one way round her: how good it is, below 0 where it cannot be used. */
+		/** The shot of a ship from one way round her, and how good it is (0 or below: not one). */
 		double Try(const SeaLiveEye::Seen& In, const Beat& From, const SeaShow::ShipOut& Ship, double Bear, Take& Out) const;
+		/** Clear water for a shot's camera and nothing between it and her as the ships go on: 2 all the way, 1 all but the end,
+		 * 0 not. */
+		int Clears(const SeaLiveEye::Seen& In, const Take& Of, const SeaShow::ShipOut& Ship) const;
 		/** Where a shot's camera stands and looks, U of the way through it, with what it shows at Ship. */
 		static void Lay(const Take& Of, double U, const Vec& Ship, double Heading, const Vec& Other, Vec& Eye, Vec& At);
 		SeaLiveEye::Shot Picture(const SeaLiveEye::Seen& In, double Dt);

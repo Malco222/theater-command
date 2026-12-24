@@ -28,10 +28,13 @@
 +1      picture 11-his-hand-at-the-camera
 +0.2    up D
 @308    press film
-@320    picture 12-the-film
-@322    press back
-@324    press speed:4
-over+1  picture 13-the-end
-over+6  picture 14-the-reckoning
+@311    picture 12-the-film
+@318    picture 13-the-film
+@326    picture 14-the-film
+@334    picture 15-the-film
+@344    press back
+@346    press speed:4
+over+1  picture 16-the-end
+over+6  picture 17-the-reckoning
 over+9  press continue
 over+13 quit

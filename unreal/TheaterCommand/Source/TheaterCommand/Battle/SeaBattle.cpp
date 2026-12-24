@@ -3254,6 +3254,10 @@ void ASeaBattle::PlayEffects(bool bSkip)
 	FSeaBattleState& S = *State;
 	const double Now = S.BattleT;
 	FBattleEffects* Kit = Effects.Get();
+	if (LivePart)
+	{
+		LiveNote(S.Show, Now); // (the film's camera hears of every blow, watched or not)
+	}
 	// (the words, each said once a step: six carriers flying off alike at one moment are one line, "(6 times)")
 	TArray<TPair<FString, int32>> Said;
 	for (const SeaShow::Fx& E : S.Show.Effects)

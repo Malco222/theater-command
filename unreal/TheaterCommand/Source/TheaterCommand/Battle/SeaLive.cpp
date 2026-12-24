@@ -310,6 +310,13 @@ namespace SeaLive
 			S.Long = Long.DrawnLong(Ship);
 			S.bShown = Ship.bShown;
 			S.bAfire = Ship.bBurning;
+			for (const SeaShow::PlaneOut& Plane : Show.Planes())
+			{
+				if (Plane.Side == Ship.Side || !Plane.bShown || Plane.bFalling || S.bRaided) continue;
+				// (coming on within three kilometres of her, or about her ears)
+				const double Dx = Ship.At.X - Plane.At.X, Dy = Ship.At.Y - Plane.At.Y, Off = std::hypot(Dx, Dy), H = Plane.Heading * Pi / 180.0;
+				S.bRaided = Off < 900.0 || (Off < 3000.0 && Dx * std::sin(H) + Dy * std::cos(H) > 0.85 * Off);
+			}
 			Out.push_back(S);
 		}
 	}

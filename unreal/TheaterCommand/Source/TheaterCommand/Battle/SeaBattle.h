@@ -624,10 +624,11 @@ private:
 	/** "-TheaterSeaBench=drop,span" read (Tools/sea_bench.sh): a recording's, or a live battle's from the command line. */
 	void TakeBench();
 	/** The live battle (SeaBattleLive.cpp), the frame's parts: his orders to the rules, the battle moved on at his pace and its
-	 * new views put after Views (the battle time to show; false: he has closed it, and the scene is taken down); his camera's
-	 * picture and the desk's sight of it; the check's own hand. Then its screen, the keys, the pointer, the table and the
-	 * music taken as it opens; a key of the camera's; and the close. */
+	 * new views put after Views (the battle time to show; false: he has closed it, and the scene is taken down); the frame's
+	 * blows told to the film's camera; his camera's picture (or the film's) and the desk's sight of it; the check's own hand.
+	 * Then its screen, the keys, the pointer, the table and the music taken as it opens; a key of the camera's; and the close. */
 	bool StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT);
+	void LiveNote(const SeaShow::Show& Show, double BattleT);
 	void LiveAim(const SeaShow::Show& Show, double BattleT, FVector& From, FVector& To, double& Lens, bool& bOutCut);
 	void DriveLive(double BattleT);
 	void ShowLiveScreen();

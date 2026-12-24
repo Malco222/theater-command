@@ -33,6 +33,7 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
   VIEW); M folds the small plot at the bottom right. C FILM; C or Esc back. The battle takes orders by the tray and the plot in every view.
 - One line at the top centre says THE AIM: what wins.
 - Time runs x8 until the fleets are in range and again in the chase, the picture saying so; any pace key takes it in hand.
+  Aircraft going in on a ship bring it back to the battle's own pace until they are done (Stand::bRaided).
 - The keys and words above are those of the land and air battles (the thread "Make battles easy and fun" keeps the shared list).
 - ALL BREAK OFF and HAND IT TO THE STAFF each ask once, and say what the answer costs. In the chase (the enemy has broken off)
   the rules take a hold, a break off or a course for home as the end of the battle, so these ask END THE CHASE? first.
@@ -144,8 +145,11 @@ std::vector<int> InHand() const;  int EnemyInMind() const;  int Side() const;
 SeaAdmiral::Desk* Admiral();                         // null: nothing is drawn or taken
 UTexture2D* AdmiralFlag(int32 Which);                // 0 his, 1 the enemy's; null: the first letters of the country's word
 
-// SeaDirector.h (the film camera of a live battle; namespace SeaDirector; plain C++): from the show's ships and what has
-// just happened, which shot to cut to now: ASeaBattle::ShotEye's own kinds.
+// SeaDirector.h (the film camera of a live battle; namespace SeaDirector; plain C++): Note(effects, battle time) every frame,
+// before the scene spends them; Frame(seen, battle time) while the desk's View is Film, the picture given to
+// SeaLiveEye::Keeper::Frame as its Film; Leave() while it is not. It is there first: SeaShow's NextSalvo (a ship's next salvo
+// while her guns bear) and InTheAir (the salvos on their way, and whether they strike). Tools/sea_director/run.sh films whole
+// battles with it.
 ```
 
 The desk never sends an order twice and never answers one itself: an order shows softer (dotted, a paler word) until a view says

@@ -12,7 +12,7 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 SRC="$ROOT/Source/TheaterCommand"
 OUT="${1:-${TMPDIR:-/tmp}/sea_live_run}"
 mkdir -p "$OUT"
-UNITS=(Battle/SeaLive Battle/SeaLiveEye Battle/SeaLiveDrive Battle/SeaAdmiral Battle/SeaAdmiralPaint Battle/LandTags Battle/SeaShow Battle/ShipGuns
+UNITS=(Battle/SeaLive Battle/SeaLiveEye Battle/SeaLiveDrive Battle/SeaDirector Battle/SeaAdmiral Battle/SeaAdmiralPaint Battle/LandTags Battle/SeaShow Battle/ShipGuns
   Battle/SeaFeed Battle/AirFeed Battle/FreeEye Battle/SeaFreeEyeGlue Battle/ConvoyLooksCore Battle/Fates
   Effects/TheaterFxCore)
 STRICT="-std=c++20 -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion -Werror"
@@ -47,7 +47,7 @@ if [ -z "${SEA_LIVE_SHORT:-}" ]; then
   BATTLES+=("play gcc 0 1 att 6 USA JAP broken" "play gcc 1 0 def 2 GER UK hiccup" "play gcc 6 1 att 10 GER FRA look" "play gcc 2 0 att 4 USA JAP look"
     "play gcc 3 3 def 21 UK GER look" "play gcc 1 2 att 22 FRA ITA look" "play gcc 0 2 att 26 ITA FRA look" "drive gcc line" "drive gcc big" "drive gcc carriers")
   if command -v clang++ > /dev/null; then
-    for UNIT in Battle/SeaLive Battle/SeaLiveEye Battle/SeaLiveDrive; do clang++ -fsyntax-only $STRICT -Wunreachable-code-aggressive -I"$SRC" "$SRC/$UNIT.cpp"; done
+    for UNIT in Battle/SeaLive Battle/SeaLiveEye Battle/SeaLiveDrive Battle/SeaDirector; do clang++ -fsyntax-only $STRICT -Wunreachable-code-aggressive -I"$SRC" "$SRC/$UNIT.cpp"; done
   fi
   # (and once with every address and every sum watched)
   build watched "${CXX:-g++}" -O1 -g1 -std=c++20 -fsanitize=address,undefined -fno-sanitize-recover=undefined

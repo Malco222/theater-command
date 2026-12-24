@@ -38,6 +38,8 @@ namespace SeaAdmiral
 		double Long = 0.0;
 		/** She is drawn (afloat, or going down). A piece not shown has no tag. */
 		bool bShown = false;
+		/** The other side's aircraft are going in on her or hers: a raid is watched at the battle's own pace, not rushed by. */
+		bool bRaided = false;
 		/** Flames stand on her in the picture (her tag says ON FIRE); left out, her tag says only how badly she is hit. */
 		bool bAfire = false;
 	};
