@@ -10,7 +10,7 @@ What they do:
 - `factorysign`: a stamped plate with a works on it and a number, to the right of a town's name (under it where there is no room). Gold is the player's, red a country's he is at war with,
   grey anyone else's. "3/5" says that two of five are out of use, only where the rules let him know. From high up a town of two or more keeps it where its name is hidden. The notches on
   the number tag's foot go.
-- `bigworks`: one brick hall with a tall chimney for each factory, in a yard beside its town, on flat ground clear of rivers, railways, airfields and armies. Works out of use lie in ruins;
+- `bigworks`: one brick hall with a tall chimney for each factory (six at most, the sign has the true number), in a yard beside its town, on flat ground clear of rivers, railways, airfields and armies. Works out of use lie in ruins;
   thin smoke says nothing is on order there. The old small sheds among the houses go.
 
 The rows count from the game's next start. Six short launches, about 13 minutes, straight after each other:
