@@ -125,7 +125,9 @@ export function joinHome(g: Game, nat: string, b: Build, xp: number, org: number
 export function waitForRoom(g: Game, nat: string, b: Build): void {
   if (b.waits === undefined) {
     b.waits = g.turn;
-    headline(g, 'event', `${b.name} is ready, but every province at home holds five corps. It waits until one marches out; or take the order back for its price and its men.`, nat, b.region);
+    // (In a country overrun it is ground he wants, not room.)
+    const why = homePlaces(g, nat).all > 0 ? 'every province at home holds five corps. It waits until one marches out' : 'no home ground is left for it to form up on. It waits until you have some back';
+    headline(g, 'event', `${b.name} is ready, but ${why}; or take the order back for its price and its men.`, nat, b.region);
   }
   b.eta = g.turn + 1;
   g.nations[nat].queue.push(b);

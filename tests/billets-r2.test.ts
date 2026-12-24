@@ -13,7 +13,7 @@
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { homePlaces, placesLeft, roomsFor, whyNoPlace } from '../src/campaign/billets';
+import { homePlaces, placesLeft, roomsFor, waitForRoom, whyNoPlace } from '../src/campaign/billets';
 import { canRaise } from '../src/campaign/economy';
 import { addCorps } from '../src/campaign/game';
 import { busyLines } from '../src/campaign/lines';
@@ -123,6 +123,13 @@ describe('a corps that is ready and finds no room', () => {
     load(g); TC().endMonth(); g = game();
     expect(g.nations.HUN.queue.some((x) => x.id === b.id)).toBe(false);
     expect(corps(g).some((c) => c.name === b.name)).toBe(true);
+  }, 120_000);
+  it('in a country overrun is told that it is ground it wants', () => {
+    const g = late(), b = g.nations.HUN.queue.find((x) => x.what === 'corps')!;
+    for (const r of g.regions) if (canRaise(g, 'HUN', r)) r.ctrl = 'YUG';
+    delete b.waits;
+    waitForRoom(g, 'HUN', b);
+    expect(told(g, /is ready, but no home ground is left for it to form up on\. It waits until you have some back; or take the order back/)).toHaveLength(1);
   }, 120_000);
   it('can be taken back for its price and its men', () => {
     const g = late(), b = g.nations.HUN.queue.find((x) => x.what === 'corps')!, no = g.nations.HUN.corpsNo;
